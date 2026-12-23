@@ -267,6 +267,10 @@ impl<'l> Machine<'l> {
         self.fork().within(steps)
     }
 
+    pub fn steps_left(&self) -> u64 {
+        self.steps_left
+    }
+
     pub(super) fn within(self, steps: u64) -> Self {
         Machine { steps_left: steps, counts_items: true, ..self }
     }

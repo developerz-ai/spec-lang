@@ -197,6 +197,8 @@ pub struct Encoder<'l> {
     /// What is being unfolded around here.
     calls: Vec<Callee>,
     unfolded: u32,
+    /// How many entries of the log are what is known of the states at the start.
+    of_states: usize,
     /// Whether what is claimed here is claimed by the declaration that is looked at.
     own: bool,
     /// How many handlers of failures stand around here.
@@ -258,6 +260,7 @@ impl<'l> Encoder<'l> {
             under: Vec::new(),
             calls: Vec::new(),
             unfolded: 0,
+            of_states: 0,
             own: true,
             handled: 0,
             asked: None,
@@ -300,6 +303,7 @@ impl<'l> Encoder<'l> {
             self.typed(v, &s.check)?;
             inputs.world.push(v);
         }
+        self.of_states = self.log.len();
         for p in params {
             let v = self.input(&p.ty)?;
             self.typed(v, &p.check)?;
@@ -310,6 +314,51 @@ impl<'l> Encoder<'l> {
         let flow =
             Flow { live, locals: Vec::new(), world: inputs.world.clone(), fails: Vec::new(), returns: Vec::new() };
         Ok((flow, inputs))
+    }
+
+    /// Drops what is known of the states that nothing else speaks of. It would be looked at in every question and on every
+    /// run, and knowing less proves nothing that is false.
+    pub fn forget_states(&mut self, outcome: Option<&Outcome>) -> R<()> {
+        let (mut seen, mut spoken) = (BTreeSet::new(), BTreeSet::new());
+        for entry in &self.log[self.of_states..] {
+            match entry {
+                Entry::Fact { term, .. } => self.terms.vars_in(*term, &mut seen, &mut spoken)?,
+                Entry::Claim(c) => {
+                    self.terms.vars_in(c.path, &mut seen, &mut spoken)?;
+                    self.terms.vars_in(c.goal, &mut seen, &mut spoken)?;
+                }
+            }
+        }
+        if let Some(o) = outcome {
+            let written = o.world.iter().zip(&self.inputs.world).filter(|(now, was)| now != was).map(|(now, _)| *now);
+            for t in [Some(o.gives), o.value, o.failure].into_iter().flatten().chain(written) {
+                self.terms.vars_in(t, &mut seen, &mut spoken)?;
+            }
+        }
+        // A fact of one state may speak of another.
+        let mut facts = Vec::with_capacity(self.of_states);
+        for entry in &self.log[..self.of_states] {
+            let mut vars = BTreeSet::new();
+            if let Entry::Fact { term, .. } = entry {
+                self.terms.vars_in(*term, &mut BTreeSet::new(), &mut vars)?;
+            }
+            facts.push(vars);
+        }
+        loop {
+            let before = spoken.len();
+            for vars in &facts {
+                if !vars.is_disjoint(&spoken) {
+                    spoken.extend(vars);
+                }
+            }
+            if spoken.len() == before {
+                break;
+            }
+        }
+        let mut facts = facts.into_iter();
+        self.log.retain(|_| facts.next().is_none_or(|vars| vars.is_empty() || !vars.is_disjoint(&spoken)));
+        self.of_states = 0;
+        Ok(())
     }
 
     fn input(&mut self, t: &LTy) -> R {

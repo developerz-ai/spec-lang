@@ -18,10 +18,10 @@ const ROUNDS: [usize; 4] = [1, 2, 4, usize::MAX];
 
 impl Asked<'_> {
     /// The facts of each round, by number.
-    pub(super) fn rounds(&self) -> Vec<Vec<usize>> {
-        let names: Vec<BTreeSet<TermId>> = self.known.iter().map(|&t| names(self.bank, t)).collect();
+    pub(super) fn rounds(&self, looks: &mut u64) -> Vec<Vec<usize>> {
+        let names: Vec<BTreeSet<TermId>> = self.known.iter().map(|&t| names_in(self.bank, t, looks)).collect();
         let mut far = vec![usize::MAX; self.known.len()];
-        let mut reached = names_of_goal(self.bank, self.goal);
+        let mut reached = names_in(self.bank, self.goal, looks);
         for step in 1..=self.known.len() + 1 {
             let mut new = BTreeSet::new();
             for (i, names) in names.iter().enumerate() {
@@ -56,12 +56,8 @@ impl Asked<'_> {
     }
 }
 
-fn names_of_goal(bank: &Bank, t: TermId) -> BTreeSet<TermId> {
-    names(bank, t)
-}
-
 /// The variables and the values of functions in a term.
-fn names(bank: &Bank, t: TermId) -> BTreeSet<TermId> {
+fn names_in(bank: &Bank, t: TermId, looks: &mut u64) -> BTreeSet<TermId> {
     let mut out = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut work = vec![t];
@@ -75,6 +71,7 @@ fn names(bank: &Bank, t: TermId) -> BTreeSet<TermId> {
         }
         work.extend(&term.args);
     }
+    *looks = looks.saturating_sub(seen.len() as u64);
     out
 }
 

@@ -47,6 +47,8 @@ pub enum Why {
     Stuck,
     /// The steps ran out.
     Steps,
+    /// What the declaration may look at ran out.
+    Looks,
     /// The certificate is larger than the kernel reads: it was neither accepted nor found wrong.
     Large,
     /// The kernel did not take a step, or what the search found: a defect of the search.
@@ -60,11 +62,12 @@ impl From<Fault> for Why {
 }
 
 /// Looks for a proof, with the facts nearest to the goal first. `steps` is for the last round, that has all of them; each
-/// before it has half of what the next one has.
-pub fn solve(asked: &Asked<'_>, steps: u32) -> Found {
+/// before it has half of what the next one has. Every term that is looked at is taken from `looks`: a step costs as many
+/// as its branch knows of.
+pub fn solve(asked: &Asked<'_>, steps: u32, looks: &mut u64) -> Found {
     let mut why = Why::Stuck;
     let mut before = 0;
-    let rounds = asked.rounds();
+    let rounds = asked.rounds(looks);
     let last = rounds.len() - 1;
     for (n, round) in rounds.into_iter().enumerate() {
         // A round that adds no fact finds nothing new.
@@ -76,7 +79,11 @@ pub fn solve(asked: &Asked<'_>, steps: u32) -> Found {
             Ok(made) => made,
             Err(f) => return Found::Open(f.into()),
         };
-        match search::search(&problem, (steps >> (last - n)).max(1)) {
+        *looks = looks.saturating_sub(problem.bank.size() as u64);
+        if *looks == 0 {
+            return Found::Open(Why::Looks);
+        }
+        match search::search(&problem, (steps >> (last - n)).max(1), looks) {
             Ok(cert) => match accepted(&problem, &cert) {
                 Ok(used) => {
                     let known = used.hyps.iter().filter_map(|&h| known.get(h as usize).copied()).collect();
@@ -87,6 +94,9 @@ pub fn solve(asked: &Asked<'_>, steps: u32) -> Found {
             Err(stop) => {
                 if !matches!(why, Why::Refused(_)) {
                     why = stop;
+                }
+                if *looks == 0 {
+                    break;
                 }
             }
         }

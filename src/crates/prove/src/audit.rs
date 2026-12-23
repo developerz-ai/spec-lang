@@ -6,7 +6,7 @@
 //! declaration is proven then. The same runs try to break each claim, whoever says that it is proven.
 
 use crate::claim::End;
-use crate::draw::{self, Decl, Ended, Start};
+use crate::draw::{self, Decl, Ended, Ran, Start};
 use crate::encode::{Encoder, Entry, Inputs, Outcome, Since};
 use crate::model::Model;
 use crate::term::Terms;
@@ -75,9 +75,12 @@ pub struct Auditor<'a, 'l> {
     pub decl: Decl,
     pub inputs: &'a Inputs,
     pub outcome: Option<&'a Outcome>,
+    /// What may still be looked at: terms, and steps of runs. At 0 no more is tried.
+    pub looks: u64,
 }
 
 /// One run beside the terms.
+#[derive(Default)]
 struct Look {
     /// Of each claim, by its place in the log: whether the run came to it, and what it showed.
     claims: BTreeMap<usize, (bool, Bears)>,
@@ -111,7 +114,12 @@ impl<'l> Auditor<'_, 'l> {
         let mut seen: BTreeMap<usize, Seen<'l>> = claims.map(|(n, _)| (n, Seen::default())).collect();
         let mut tried = BTreeSet::new();
         for n in 0..runs {
-            let Some(start) = draw::start(self.at, self.decl, mentions, seed, n) else {
+            if self.looks == 0 {
+                break;
+            }
+            let (start, steps) = draw::start(self.at, self.decl, mentions, seed, n);
+            self.looks = self.looks.saturating_sub(steps);
+            let Some(start) = start else {
                 audit.undecided += 1;
                 continue;
             };
@@ -126,11 +134,13 @@ impl<'l> Auditor<'_, 'l> {
         let (at, decl) = (self.at, self.decl);
         let own = heard.iter().map(|c| Some(Start { world: c.world.clone(), args: c.args.clone() }));
         let more = (runs..runs.saturating_mul(MORE)).map(|n| draw::start(at, decl, mentions, seed, n));
-        for start in own.clone().chain(more).flatten() {
-            if left.is_empty() {
+        for (start, steps) in own.clone().map(|start| (start, 0)).chain(more) {
+            self.looks = self.looks.saturating_sub(steps);
+            let Some(start) = start else { continue };
+            if left.is_empty() || self.looks == 0 {
                 break;
             }
-            let ran = draw::run(at, decl, &start);
+            let ran = self.run_from(&start);
             // One that is stopped may be stopped by such a claim, whatever its proof says.
             if matches!(ran.ended, Ended::Stops(_)) || left.values().any(|place| ran.past.contains(place)) {
                 self.weigh(start, &mut audit, &mut seen, &mut tried);
@@ -140,7 +150,7 @@ impl<'l> Auditor<'_, 'l> {
         let mut broken: Vec<_> = seen.iter_mut().filter(|(_, s)| s.broken.is_some()).collect();
         if !broken.is_empty() {
             for start in own.flatten() {
-                let ran = draw::run(at, decl, &start);
+                let ran = self.run_from(&start);
                 let ended = matches!(ran.ended, Ended::Gives(_) | Ended::Fails(_));
                 for (n, s) in &mut broken {
                     s.own +=
@@ -196,17 +206,22 @@ impl<'l> Auditor<'_, 'l> {
         }
     }
 
+    fn run_from(&mut self, start: &Start<'l>) -> Ran<'l> {
+        let ran = draw::run(self.at, self.decl, start);
+        self.looks = self.looks.saturating_sub(ran.steps);
+        ran
+    }
+
     fn smallest(&mut self, start: Start<'l>, claim: usize) -> Broken<'l> {
         let (at, decl) = (self.at, self.decl);
         let start = draw::shrink(at, decl, start, |s| {
             let look = self.look(s);
             self.broken(&look) == Some(claim)
         });
-        let look = self.look(&start);
-        let says = match (look.stopped, look.failed) {
-            (Some(d), _) => d.message,
-            (None, Some(name)) => format!("fails with {name}"),
-            (None, None) => String::new(),
+        let says = match self.run_from(&start).ended {
+            Ended::Stops(d) => d.message,
+            Ended::Fails(f) => format!("fails with {}", f.name),
+            Ended::Gives(_) | Ended::Undecided => String::new(),
         };
         Broken { from_the_start: start.world == at.world, says, start }
     }
@@ -239,7 +254,7 @@ impl<'l> Auditor<'_, 'l> {
 
     /// Runs from `start`, and works out the terms there.
     fn look(&mut self, start: &Start<'l>) -> Look {
-        let ran = draw::run(self.at, self.decl, start);
+        let ran = self.run_from(start);
         let mut look = Look {
             claims: BTreeMap::new(),
             facts: BTreeMap::new(),
@@ -274,7 +289,7 @@ impl<'l> Auditor<'_, 'l> {
             look.failed = Some(f.name.clone());
         }
         let log = std::mem::take(&mut self.enc.log);
-        let mut model = Model::new(self.enc, self.at, vars);
+        let mut model = Model::new(self.enc, self.at, vars, self.looks);
         for (n, entry) in log.iter().enumerate() {
             match entry {
                 Entry::Fact { term, since, .. } => {
@@ -323,7 +338,12 @@ impl<'l> Auditor<'_, 'l> {
         if let Some(o) = self.outcome {
             same(&mut model, o, &ran.ended, gave, &world, (self.at.lir.has_labels(), &mut look.wrong));
         }
+        self.looks = model.looks;
         self.enc.log = log;
+        if self.looks == 0 {
+            // What was not worked out to the end shows nothing.
+            return Look::default();
+        }
         if let Ended::Stops(d) = ran.ended {
             let explained = look.claims.values().any(|(_, b)| *b != Bears::Not) || self.enc.hidden > 0;
             look.stopped = Some(*d);

@@ -42,6 +42,8 @@ pub enum Answer {
 #[derive(Debug)]
 pub struct Sums {
     pub rows: Vec<(Row, From)>,
+    /// What may still be looked at.
+    pub looks: u64,
 }
 
 /// A row that is worked on, as a sum of rows by number.
@@ -67,6 +69,12 @@ impl Row {
     }
 }
 
+/// `None` when no look is left.
+fn pay(looks: &mut u64, n: usize) -> Option<()> {
+    *looks = looks.saturating_sub(n as u64);
+    (*looks > 0).then_some(())
+}
+
 fn bump<K: Ord>(into: &mut BTreeMap<K, i128>, key: K, by: i128) -> Option<()> {
     let sum = into.remove(&key).unwrap_or(0).checked_add(by)?;
     if sum != 0 {
@@ -86,8 +94,8 @@ impl Work {
 }
 
 impl Sums {
-    pub fn new(rows: Vec<Row>) -> Sums {
-        Sums { rows: rows.into_iter().enumerate().map(|(n, r)| (r, From::Given(n))).collect() }
+    pub fn new(rows: Vec<Row>, looks: u64) -> Sums {
+        Sums { rows: rows.into_iter().enumerate().map(|(n, r)| (r, From::Given(n))).collect(), looks }
     }
 
     pub fn solve(&mut self) -> Answer {
@@ -105,6 +113,7 @@ impl Sums {
         // Each with the atom it says the value of, for the numbers at the end.
         let mut solved: Vec<(u32, Row)> = Vec::new();
         loop {
+            pay(&mut self.looks, work.len())?;
             let mut next = None;
             for (i, w) in work.iter_mut().enumerate() {
                 let row = &w.row;
@@ -144,6 +153,7 @@ impl Sums {
             if let Some((atom, c)) = by {
                 for w in &mut work {
                     if let Some(&d) = w.row.atoms.get(&atom) {
+                        pay(&mut self.looks, used.row.atoms.len() + used.of.len())?;
                         w.plus(&used, d.checked_mul(-c)?)?;
                     }
                 }
@@ -193,7 +203,7 @@ impl Sums {
             }
         }
         let bounds: Vec<Work> = kept.into_values().collect();
-        match simplex(&bounds)? {
+        match simplex(&bounds, &mut self.looks)? {
             Simplex::Never(factors) => {
                 let mut sum = Work { row: Row::default(), of: BTreeMap::new() };
                 for (i, c) in factors {
@@ -249,7 +259,7 @@ enum Simplex {
 
 /// Whether some fractions meet every bound. Unknowns `0..n` are the atoms, which have no bounds; behind them stands one
 /// for the sum of each row, which has an upper one.
-fn simplex(rows: &[Work]) -> Option<Simplex> {
+fn simplex(rows: &[Work], looks: &mut u64) -> Option<Simplex> {
     let mut atoms: Vec<u32> = rows.iter().flat_map(|w| w.row.atoms.keys().copied()).collect();
     atoms.sort_unstable();
     atoms.dedup();
@@ -263,6 +273,7 @@ fn simplex(rows: &[Work]) -> Option<Simplex> {
         basic.insert(n + i, w.row.atoms.iter().map(|(&a, &c)| (at(a), Ratio::int(c))).collect());
     }
     for _ in 0..PIVOTS {
+        pay(looks, basic.len())?;
         let mut broken = None;
         for &b in basic.keys() {
             if b >= n && value[b].cmp(most[b - n])? == Ordering::Greater {
@@ -312,6 +323,7 @@ fn simplex(rows: &[Work]) -> Option<Simplex> {
         sum.insert(b, inverse);
         for other in basic.values_mut() {
             let Some(d) = other.remove(&x) else { continue };
+            pay(looks, sum.len())?;
             for (&y, &e) in &sum {
                 let new = other.get(&y).copied().unwrap_or(Ratio::ZERO).add(d.mul(e)?)?;
                 if new.num == 0 {

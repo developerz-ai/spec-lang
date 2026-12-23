@@ -335,3 +335,44 @@ fn who_can_make_the_call() {
     assert!(says.ends_with("; 1 call of the program's tests gets past here"), "{says}");
     assert_eq!(of("rule"), ("module", String::new()));
 }
+
+/// The looks of a declaration run out in the middle of it: each claim is ruled on or listed as not looked into, none is
+/// left out, and one that a run breaks is refuted all the same.
+#[test]
+fn no_claim_is_lost_where_the_looks_run_out() {
+    let fields: Vec<String> = (1..=200).map(|i| format!("a{i}: 0..=9")).collect();
+    let lets: String = (1..=8).map(|i| format!("let x{i}: 0..=9 = b.a{i};\n")).collect();
+    let text =
+        format!("type Wide({});\npub fn f(b: Wide, n: 0..=9) -> 0..=3 = {{\n{lets}return n; }}", fields.join(", "));
+    let claims = |steps| {
+        let r = reports_of(&text, Options { steps, ..Options::default() }).remove(0);
+        assert!(
+            r.not_seen.iter().all(|n| n.what.ends_with("for a claim; `--budget 2` gives twice as many")),
+            "{:?}",
+            r.not_seen
+        );
+        let refuted = r.claims.iter().any(|c| c.key == "m.f#result" && matches!(c.level, Level::Refuted(_)));
+        (r.claims.len(), r.not_seen.len(), r.count("proven"), refuted)
+    };
+    let (all, none, proven, refuted) = claims(4_000);
+    assert!(none == 0 && proven == 8 && refuted, "{all} {none} {proven} {refuted}");
+    let (ruled, left, fewer, refuted) = claims(1);
+    assert!(ruled + left == all && left > 0 && fewer < proven && refuted, "{ruled} {left} {fewer} {refuted}");
+}
+
+/// One of sixteen texts against one of sixteen: what is worked out of a part that both sides share is worked out once.
+/// Each time anew it is hundreds of millions of times, and the body counts as too large.
+#[test]
+fn a_choice_against_a_choice() {
+    let of = |f: fn(usize) -> String| (0..16).map(f).collect::<Vec<_>>().join(", ");
+    let text = format!(
+        "type Sixteen({});\n\
+         pub fn f(r: Sixteen, n: 0..=15, m: 0..=15) -> 0..=1 = {{\n\
+         let all = [{}];\nreturn if all[n] == all[m] then 1 else 0; }}",
+        of(|i| format!("a{i}: Text")),
+        of(|i| format!("r.a{i}"))
+    );
+    let r = reports(&text).remove(0);
+    assert!(r.not_seen.is_empty(), "{:?}", r.not_seen);
+    proven(&text, "f#result");
+}

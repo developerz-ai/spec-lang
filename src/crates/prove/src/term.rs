@@ -4,7 +4,7 @@
 //! evaluates them.
 
 use spec_lang_proof::{Bank, ConId, Fault, Op, Sort, SortId, Term, TermId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub type Made<T = TermId> = Result<T, Fault>;
 
@@ -47,7 +47,29 @@ pub struct Terms {
     by_symbol: BTreeMap<u32, Coll>,
     /// One above the greatest bound variable that is loose in each term, by its number.
     loose: Vec<u32>,
+    /// What was worked out of terms that share their parts: each part once, or a deep term takes for ever.
+    worked: BTreeMap<Asked, TermId>,
+    shows: BTreeMap<TermId, bool>,
+    numbers: BTreeMap<TermId, bool>,
+    /// How often one was.
+    steps: u32,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Asked {
+    Eq(TermId, TermId),
+    Sel(ConId, u32, TermId),
+    Is(ConId, TermId),
+    Item(TermId, TermId),
+    Has(TermId, TermId),
+    Get(TermId, TermId),
+    Agg(TermId, TermId),
+    Le(TermId, TermId),
+    Times(TermId, i128),
+}
+
+/// How many times a term may be worked out for one declaration. Far above what a body of [`crate::encode`]'s size takes.
+const STEPS: u32 = 2_000_000;
 
 /// `c1*x1 + ... + constant`; no factor is 0.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -183,6 +205,22 @@ impl Terms {
         self.bank.term(t)
     }
 
+    /// Adds the variables of a term to `out`. Terms in `seen` were looked at before.
+    pub fn vars_in(&self, t: TermId, seen: &mut BTreeSet<TermId>, out: &mut BTreeSet<TermId>) -> Made<()> {
+        let mut work = vec![t];
+        while let Some(t) = work.pop() {
+            if !seen.insert(t) {
+                continue;
+            }
+            let term = self.bank.term(t)?;
+            if matches!(term.op, Op::Var(..)) {
+                out.insert(t);
+            }
+            work.extend(&term.args);
+        }
+        Ok(())
+    }
+
     // ---- truths
 
     pub fn truth(&self, b: bool) -> TermId {
@@ -301,10 +339,24 @@ impl Terms {
         if a == b { Ok(a) } else { self.bank.ite(c, a, b) }
     }
 
-    pub fn eq(&mut self, a: TermId, b: TermId) -> Made {
-        if a == b {
-            return Ok(Self::TRUE);
+    fn once(&mut self, asked: Asked, work: impl FnOnce(&mut Self) -> Made) -> Made {
+        if let Some(&known) = self.worked.get(&asked) {
+            return Ok(known);
         }
+        self.steps += 1;
+        if self.steps > STEPS {
+            return Err(Fault::TooMany);
+        }
+        let made = work(self)?;
+        self.worked.insert(asked, made);
+        Ok(made)
+    }
+
+    pub fn eq(&mut self, a: TermId, b: TermId) -> Made {
+        if a == b { Ok(Self::TRUE) } else { self.once(Asked::Eq(a, b), |s| s.eq_of(a, b)) }
+    }
+
+    fn eq_of(&mut self, a: TermId, b: TermId) -> Made {
         let sort = self.bank.sort_of(a)?;
         if sort == Bank::INT {
             return self.eq_int(a, b);
@@ -427,6 +479,10 @@ impl Terms {
 
     /// `a <= b`, as `c1*x1 + ... <= n` with factors that have no common divisor and the first above 0, or its `Not`.
     pub fn le(&mut self, a: TermId, b: TermId) -> Made {
+        self.once(Asked::Le(a, b), |s| s.le_of(a, b))
+    }
+
+    fn le_of(&mut self, a: TermId, b: TermId) -> Made {
         if let Some(r) = self.on_branches(a, b, Terms::le)? {
             return Ok(r);
         }
@@ -466,7 +522,7 @@ impl Terms {
     }
 
     fn eq_int(&mut self, a: TermId, b: TermId) -> Made {
-        if let Some(r) = self.on_branches(a, b, Terms::eq_int)? {
+        if let Some(r) = self.on_branches(a, b, Terms::eq)? {
             return Ok(r);
         }
         let raw = (a.min(b), a.max(b));
@@ -519,12 +575,18 @@ impl Terms {
         Ok(None)
     }
 
-    fn is_choice_of_numbers(&self, t: TermId) -> bool {
-        match self.bank.term(t) {
-            Ok(Term { op: Op::Int(_), .. }) => true,
-            Ok(Term { op: Op::Ite, args }) => args[1..].iter().all(|&a| self.is_choice_of_numbers(a)),
-            _ => false,
+    fn is_choice_of_numbers(&mut self, t: TermId) -> bool {
+        if let Some(&known) = self.numbers.get(&t) {
+            return known;
         }
+        let ways = match self.bank.term(t) {
+            Ok(Term { op: Op::Int(_), .. }) => return true,
+            Ok(Term { op: Op::Ite, args }) => args[1..].to_vec(),
+            _ => return false,
+        };
+        let is = ways.into_iter().all(|a| self.is_choice_of_numbers(a));
+        self.numbers.insert(t, is);
+        is
     }
 
     /// The remainder by `m`, which is not 0, with the sign of `m`.
@@ -572,6 +634,10 @@ impl Terms {
 
     /// Field `n` of a value built by `con`.
     pub fn sel(&mut self, con: ConId, n: u32, of: TermId) -> Made {
+        self.once(Asked::Sel(con, n, of), |s| s.sel_of(con, n, of))
+    }
+
+    fn sel_of(&mut self, con: ConId, n: u32, of: TermId) -> Made {
         let term = self.bank.term(of)?.clone();
         match term.op {
             Op::Con(c) if c == con => term.args.get(n as usize).copied().ok_or(Fault::IllSorted),
@@ -584,6 +650,10 @@ impl Terms {
     }
 
     pub fn is(&mut self, con: ConId, of: TermId) -> Made {
+        self.once(Asked::Is(con, of), |s| s.is_of(con, of))
+    }
+
+    fn is_of(&mut self, con: ConId, of: TermId) -> Made {
         if self.bank.cons_of(self.bank.sort_of(of)?)?.len() == 1 {
             return Ok(Self::TRUE);
         }
@@ -599,12 +669,18 @@ impl Terms {
     }
 
     /// Whether some branch of nested `Ite`s is built by a constructor.
-    fn shows_con(&self, t: TermId) -> bool {
-        match self.bank.term(t) {
-            Ok(Term { op: Op::Con(_), .. }) => true,
-            Ok(Term { op: Op::Ite, args }) => args[1..].iter().any(|&a| self.shows_con(a)),
-            _ => false,
+    fn shows_con(&mut self, t: TermId) -> bool {
+        if let Some(&known) = self.shows.get(&t) {
+            return known;
         }
+        let ways = match self.bank.term(t) {
+            Ok(Term { op: Op::Con(_), .. }) => return true,
+            Ok(Term { op: Op::Ite, args }) => args[1..].to_vec(),
+            _ => return false,
+        };
+        let shows = ways.into_iter().any(|a| self.shows_con(a));
+        self.shows.insert(t, shows);
+        shows
     }
 
     // ---- collections
@@ -639,6 +715,10 @@ impl Terms {
 
     /// Whether `x` is a key of the map, or an item of the sequence.
     pub fn has(&mut self, of: TermId, x: TermId) -> Made {
+        self.once(Asked::Has(of, x), |s| s.has_of(of, x))
+    }
+
+    fn has_of(&mut self, of: TermId, x: TermId) -> Made {
         let term = self.bank.term(of)?.clone();
         match (&term.op, &term.args[..]) {
             (Op::Empty(_), _) => Ok(Self::FALSE),
@@ -669,6 +749,10 @@ impl Terms {
 
     /// The value at a key. At an absent one: any.
     pub fn get(&mut self, map: TermId, key: TermId) -> Made {
+        self.once(Asked::Get(map, key), |s| s.get_of(map, key))
+    }
+
+    fn get_of(&mut self, map: TermId, key: TermId) -> Made {
         let term = self.bank.term(map)?.clone();
         match (&term.op, &term.args[..]) {
             (Op::Ite, &[c, a, b]) => {
@@ -686,6 +770,10 @@ impl Terms {
     /// The sum of `weight` over a map or a sequence: over a map `Bound(1)` is the key and `Bound(0)` the value, over a
     /// sequence `Bound(0)` is the item.
     pub fn agg(&mut self, of: TermId, weight: TermId) -> Made {
+        self.once(Asked::Agg(of, weight), |s| s.agg_of(of, weight))
+    }
+
+    fn agg_of(&mut self, of: TermId, weight: TermId) -> Made {
         if self.number(weight) == Some(0) {
             return Ok(weight);
         }
@@ -836,6 +924,10 @@ impl Terms {
 
     /// The item at a place from 0 of a sequence. Outside: any.
     pub fn item(&mut self, of: TermId, at: TermId) -> Made {
+        self.once(Asked::Item(of, at), |s| s.item_of(of, at))
+    }
+
+    fn item_of(&mut self, of: TermId, at: TermId) -> Made {
         let sort = match *self.bank.sort_at(self.bank.sort_of(of)?)? {
             Sort::Seq(e) => e,
             _ => return Err(Fault::IllSorted),
@@ -894,6 +986,10 @@ impl Terms {
 
     /// `by * t`, on each branch of an `Ite`.
     fn times(&mut self, t: TermId, by: i128) -> Made {
+        self.once(Asked::Times(t, by), |s| s.times_of(t, by))
+    }
+
+    fn times_of(&mut self, t: TermId, by: i128) -> Made {
         let term = self.bank.term(t)?.clone();
         if by == 1 || term.op != Op::Ite {
             return self.scale(by, t);

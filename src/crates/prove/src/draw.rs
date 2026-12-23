@@ -60,12 +60,20 @@ pub struct Ran<'l> {
     pub world: Vec<Value<'l>>,
     /// The places it got past, by file, first and last byte.
     pub past: BTreeSet<(u32, u32, u32)>,
+    pub steps: u64,
 }
 
-/// Every other run starts from the world the program starts from.
-pub fn start<'l>(at: &Machine<'l>, decl: Decl, mentions: &'l Mentions, seed: u64, run: u32) -> Option<Start<'l>> {
+/// Every other run starts from the world the program starts from. With the steps it took to draw it.
+pub fn start<'l>(
+    at: &Machine<'l>,
+    decl: Decl,
+    mentions: &'l Mentions,
+    seed: u64,
+    run: u32,
+) -> (Option<Start<'l>>, u64) {
     let lir = at.lir;
     let mut m = at.fork();
+    let from = m.steps_left();
     let mut rng = Rng::new(seed_for(seed, &decl.info(lir).qualified, u64::from(run)));
     let mut world = at.world.clone();
     if run % 2 == 1 {
@@ -80,8 +88,8 @@ pub fn start<'l>(at: &Machine<'l>, decl: Decl, mentions: &'l Mentions, seed: u64
         }
     }
     let mut new = Draw::new(&mut rng, Around::world(&world), mentions);
-    let args = decl.params(lir).iter().map(|p| draw(&mut m, &mut new, &p.check).ok()).collect::<Option<Vec<_>>>()?;
-    Some(Start { world, args })
+    let args = decl.params(lir).iter().map(|p| draw(&mut m, &mut new, &p.check).ok()).collect::<Option<Vec<_>>>();
+    (args.map(|args| Start { world, args }), from - m.steps_left())
 }
 
 pub fn run<'l>(at: &Machine<'l>, decl: Decl, from: &Start<'l>) -> Ran<'l> {
@@ -99,13 +107,14 @@ pub fn run<'l>(at: &Machine<'l>, decl: Decl, from: &Start<'l>) -> Ran<'l> {
         Err(Halt::Fatal(d)) if says_something(&d) => Ended::Stops(d),
         Err(Halt::Fatal(_) | Halt::Check(_) | Halt::Blocked(_) | Halt::Pass(_)) => Ended::Undecided,
     };
+    let steps = STEPS - m.steps_left();
     let mut past = m.past.unwrap_or_default();
     if let Ended::Gives(_) = ended {
         // The result is owed where the declaration stands.
         let at = decl.info(at.lir).span;
         past.insert((at.file.0, at.lo, at.hi));
     }
-    Ran { ended, world: m.world, past }
+    Ran { ended, world: m.world, past, steps }
 }
 
 /// Not of a form that does not run, and not of a run that took too long or went too deep.

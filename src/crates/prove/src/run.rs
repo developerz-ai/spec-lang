@@ -24,7 +24,8 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
-    /// Steps of the search, for each question and each round of it.
+    /// Steps of the search, for each question and each round of it. A declaration as a whole ends after [`LOOKS`] times
+    /// as many looks.
     pub steps: u32,
     /// Runs each declaration is held against.
     pub runs: u32,
@@ -32,6 +33,12 @@ pub struct Options {
     /// Threads. No answer depends on it.
     pub jobs: usize,
 }
+
+/// How many looks a declaration has for each step of [`Options::steps`]: once for the search, once for the audit. A look
+/// is a term that is looked at, or a step of a run. So `prove` ends, on every machine after the same claim.
+pub const LOOKS: u64 = 5_000;
+/// The part of them that one claim may use, so that a hard one leaves enough for those behind it.
+const SHARE: u64 = 8;
 
 impl Default for Options {
     fn default() -> Options {
@@ -300,6 +307,7 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
         Err(gone) => {
             let (span, what) = match gone {
                 Gone::Lost { span, what } => (span.or(Some(info.span)), what),
+                Gone::Fault(Fault::TooMany) => (Some(info.span), "a body too large to be written as terms".into()),
                 Gone::Fault(f) => (Some(info.span), format!("a term that could not be made: {f:?}")),
             };
             enc.not_seen.push(NotSeen { span, what });
@@ -307,15 +315,25 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
             (enc.inputs.clone(), None)
         }
     };
+    if let Err(gone) = enc.forget_states(outcome.as_ref()) {
+        enc.not_seen.push(NotSeen { span: Some(info.span), what: format!("a term that could not be read: {gone:?}") });
+    }
     let log = std::mem::take(&mut enc.log);
     let claims =
         || log.iter().enumerate().filter_map(|(n, e)| if let Entry::Claim(c) = e { Some((n, c)) } else { None });
-    let mut found: BTreeMap<usize, Result<Found, Fault>> =
-        claims().map(|(n, c)| (n, asked(&mut enc, &log[..n], c, options.steps))).collect();
+    let looks = u64::from(options.steps) * LOOKS;
+    let mut left = looks;
+    let mut found: BTreeMap<usize, Result<Found, Fault>> = BTreeMap::new();
+    for (n, c) in claims() {
+        let share = left.min(looks / SHARE);
+        let mut own = share;
+        found.insert(n, asked(&mut enc, &log[..n], c, options.steps, &mut own));
+        left -= share - own;
+    }
     let proved = found.iter().filter(|(_, f)| matches!(f, Ok(Found::Proved { goal: true, .. }))).map(|(&n, _)| n);
     let proved: BTreeSet<usize> = proved.collect();
     enc.log = log;
-    let mut auditor = Auditor { enc: &mut enc, at: &at, decl, inputs: &inputs, outcome: outcome.as_ref() };
+    let mut auditor = Auditor { enc: &mut enc, at: &at, decl, inputs: &inputs, outcome: outcome.as_ref(), looks };
     let (audit, seen) = auditor.run((&text.mentions, heard), &proved, options.seed, options.runs);
     let log = std::mem::take(&mut enc.log);
     for (n, entry) in log.iter().enumerate() {
@@ -325,6 +343,17 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
             (Ok(Found::Proved { .. }), Some(_)) => report.unsound.push(c.key.clone()),
             (Ok(Found::Open(Why::Refused(f))), _) => report.refused.push(format!("{}: {f}", c.key)),
             _ => {}
+        }
+        if matches!(found, Ok(Found::Open(Why::Looks))) && seen.broken.is_none() {
+            let twice = options.steps.saturating_mul(2);
+            let what = format!(
+                "`{}`: the looks are used up, {looks} for a declaration and {} for a claim; `--budget {twice}` gives \
+                 twice as many",
+                c.key,
+                looks / SHARE
+            );
+            report.not_seen.push(NotSeen { span: Some(c.span), what });
+            continue;
         }
         let level = level(&enc, &at, (decl, &text.caller), &audit, c, found, &seen);
         report.claims.push(Ruling { key: c.key.clone(), kind: c.kind, span: c.span, level, reached: seen.reached });
@@ -394,7 +423,10 @@ fn level<'l>(
 }
 
 /// Asks whether a claim follows from what is known when a run comes to it.
-fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32) -> Result<Found, Fault> {
+fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32, looks: &mut u64) -> Result<Found, Fault> {
+    if *looks == 0 {
+        return Ok(Found::Open(Why::Looks));
+    }
     let mut known: Vec<TermId> = Vec::new();
     for entry in before {
         match entry {
@@ -412,7 +444,7 @@ fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32) -> Resu
     }
     known.retain(|&t| t != Terms::TRUE);
     let goal = enc.terms.implies(c.path, c.goal)?;
-    Ok(solve(&Asked { bank: &enc.terms.bank, known: &known, goal }, steps))
+    Ok(solve(&Asked { bank: &enc.terms.bank, known: &known, goal }, steps, looks))
 }
 
 /// What a proof would have needed, as far as it shows.
@@ -421,7 +453,7 @@ fn missing(enc: &Encoder<'_>, c: &Claim, why: Why) -> String {
     let of = if opaque.is_empty() { String::new() } else { format!(": nothing is known of {}", opaque.join(", ")) };
     match why {
         Why::Stuck => format!("it does not follow from what is known{of}"),
-        Why::Steps => format!("the search ended before an answer{of}"),
+        Why::Steps | Why::Looks => format!("the search ended before an answer{of}"),
         Why::Large => "the search found a proof larger than the kernel reads".into(),
         Why::Refused(f) => format!("the search found a proof the kernel does not take: {f}"),
     }

@@ -14,12 +14,13 @@ const CHAIN: u32 = 3;
 /// How many cases may stand inside each other.
 const DEEP: u32 = 60;
 
-pub(super) fn search(problem: &Problem, steps: u32) -> Result<Cert, Why> {
-    run(problem, steps).unwrap_or_else(|f| Err(f.into()))
+pub(super) fn search(problem: &Problem, steps: u32, looks: &mut u64) -> Result<Cert, Why> {
+    // The kernel's branch stops by the looks too.
+    run(problem, steps, looks).unwrap_or_else(|f| Err(if f == Fault::Budget { Why::Looks } else { f.into() }))
 }
 
-fn run(problem: &Problem, steps: u32) -> Result<Result<Cert, Why>, Fault> {
-    let branch = Branch::new(problem, Budget { cells: u64::MAX, visits: u64::MAX })?;
+fn run(problem: &Problem, steps: u32, looks: &mut u64) -> Result<Result<Cert, Why>, Fault> {
+    let branch = Branch::new(problem, Budget { cells: u64::MAX, visits: *looks })?;
     let known = branch.bank.size();
     let first = u32::try_from(branch.facts().len()).map_err(|_| Fault::TooMany)?;
     let vars = branch.facts().iter().map(|&f| branch.bank.vars(f)).collect::<Result<Vec<_>, _>>()?;
@@ -34,7 +35,7 @@ fn run(problem: &Problem, steps: u32) -> Result<Result<Cert, Why>, Fault> {
         tried: BTreeSet::new(),
     };
     let facts = branch.facts().to_vec();
-    let mut s = Search { branch, next: first, fresh, steps, born: BTreeMap::new(), deep: 0 };
+    let mut s = Search { branch, next: first, fresh, steps, looks, born: BTreeMap::new(), deep: 0 };
     for (n, &f) in (0..first).zip(&facts) {
         s.learn(&mut state, f, n)?;
     }
@@ -44,12 +45,14 @@ fn run(problem: &Problem, steps: u32) -> Result<Result<Cert, Why>, Fault> {
     })
 }
 
-struct Search {
+struct Search<'a> {
     /// The kernel's own branch: a fact is what the kernel says the rule gives.
     branch: Branch,
     next: Name,
     fresh: u32,
     steps: u32,
+    /// Terms that may still be looked at.
+    looks: &'a mut u64,
     /// How many made-up members led to a made-up one, by its number.
     born: BTreeMap<u32, u32>,
     deep: u32,
@@ -74,9 +77,30 @@ struct State {
 type Steps = Vec<(Rule, Name)>;
 type Step<T> = Result<T, Fault>;
 
-impl Search {
+impl Search<'_> {
     fn bank(&self) -> &Bank {
         &self.branch.bank
+    }
+
+    /// Every term of these facts is looked at, by the kernel.
+    fn look_under(&mut self, st: &State, uses: &[FactId], gives: TermId) -> Step<()> {
+        let mut seen = BTreeSet::new();
+        let mut work = vec![gives];
+        for f in uses {
+            work.push(self.fact(st, f.0)?);
+        }
+        while let Some(t) = work.pop() {
+            if seen.insert(t) {
+                work.extend(&self.bank().term(t)?.args);
+            }
+        }
+        self.look(seen.len());
+        Ok(())
+    }
+
+    /// So many terms are looked at.
+    fn look(&mut self, n: usize) {
+        *self.looks = self.looks.saturating_sub(n as u64);
     }
 
     fn term(&self, t: TermId) -> Step<Term> {
@@ -93,6 +117,9 @@ impl Search {
     /// Adds what a rule gives. The rule names facts by their names.
     fn apply(&mut self, st: &mut State, steps: &mut Steps, rule: Rule) -> Step<Name> {
         self.steps = self.steps.saturating_sub(1);
+        if let Rule::Congruence { uses, gives } = &rule {
+            self.look_under(st, uses, *gives)?;
+        }
         let mut placed = rule.clone();
         for f in facts(&mut placed) {
             let place = st.names.binary_search(&f.0).map_err(|_| Fault::NoFact(*f))?;
@@ -161,6 +188,11 @@ impl Search {
         loop {
             if self.steps == 0 {
                 return Ok(Err(Why::Steps));
+            }
+            // Each round goes over all of them, and a split copies them.
+            self.look(st.graph.terms().len());
+            if *self.looks == 0 {
+                return Ok(Err(Why::Looks));
             }
             self.steps -= 1;
             if st.graph.conflict() {
@@ -410,9 +442,11 @@ impl Search {
             rows.push(row);
             from.push(s);
         }
-        let mut sums = Sums::new(rows);
+        let mut sums = Sums::new(rows, *self.looks);
         self.steps = self.steps.saturating_sub(1);
-        match sums.solve() {
+        let answer = sums.solve();
+        *self.looks = sums.looks;
+        match answer {
             Answer::Never(factors) => {
                 let mut lines = Lines { sums: &sums, from: &from, called: &called, cuts: BTreeMap::new() };
                 let uses = self.uses(st, steps, &mut lines, &factors)?;
@@ -589,7 +623,7 @@ impl Search {
             let term = self.term(forall)?;
             let (Op::Forall(sort), &[body]) = (term.op, &term.args[..]) else { continue };
             for at in self.candidates(st, body, sort)? {
-                if self.steps == 0 {
+                if self.steps == 0 || *self.looks == 0 {
                     return Ok(());
                 }
                 let seen = |st: &State, at| {
@@ -610,7 +644,7 @@ impl Search {
     }
 
     /// Terms at which the body says something about a term there is: those that stand where its variable does.
-    fn candidates(&self, st: &State, body: TermId, sort: SortId) -> Step<Vec<TermId>> {
+    fn candidates(&mut self, st: &State, body: TermId, sort: SortId) -> Step<Vec<TermId>> {
         let mut triggers = Vec::new();
         let mut equal = Vec::new();
         let mut seen = BTreeSet::new();
@@ -647,6 +681,7 @@ impl Search {
                 work.push((a, if i + 1 == term.args.len() { depth + binds } else { depth }));
             }
         }
+        self.look(seen.len() + triggers.len() * st.graph.terms().len());
         let mut out = equal;
         for &t in st.graph.terms() {
             let term = self.bank().term(t)?;

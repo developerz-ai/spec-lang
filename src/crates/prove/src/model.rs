@@ -44,12 +44,14 @@ pub struct Model<'a, 'l> {
     known: BTreeMap<TermId, Option<Val>>,
     /// Calls, by their arguments and the states.
     called: BTreeMap<(FnId, Vec<Val>), Called>,
+    /// Terms that may still be looked at. At 0 nothing more is known, and what was found out here counts for nothing.
+    pub looks: u64,
 }
 
 impl<'a, 'l> Model<'a, 'l> {
-    pub fn new(enc: &'a mut Encoder<'l>, machine: &'a Machine<'l>, vars: BTreeMap<TermId, Val>) -> Self {
+    pub fn new(enc: &'a mut Encoder<'l>, machine: &'a Machine<'l>, vars: BTreeMap<TermId, Val>, looks: u64) -> Self {
         let Encoder { terms, sorts, meanings, .. } = enc;
-        Model { terms, sorts, meanings, machine, vars, known: BTreeMap::new(), called: BTreeMap::new() }
+        Model { terms, sorts, meanings, machine, vars, known: BTreeMap::new(), called: BTreeMap::new(), looks }
     }
 
     pub fn truth(&mut self, t: TermId) -> Option<bool> {
@@ -72,6 +74,10 @@ impl<'a, 'l> Model<'a, 'l> {
         let open = self.terms.loose(t).ok()? > 0;
         if let (false, Some(known)) = (open, self.known.get(&t)) {
             return known.clone();
+        }
+        self.looks = self.looks.saturating_sub(1);
+        if self.looks == 0 {
+            return None;
         }
         let v = self.work_out(t, bound);
         if !open {
@@ -282,6 +288,10 @@ impl<'a, 'l> Model<'a, 'l> {
         if !seen.insert((t, depth)) || self.terms.loose(t).is_ok_and(|n| n <= depth) {
             return true;
         }
+        self.looks = self.looks.saturating_sub(1);
+        if self.looks == 0 {
+            return false;
+        }
         let Ok(term) = self.terms.op(t).cloned() else { return false };
         let own = |s: &Self, a: TermId| matches!(s.terms.op(a).map(|t| &t.op), Ok(Op::Bound(n, _)) if *n == depth);
         // What stands beside the variable is looked at from outside the body, where the variables bound in it are open.
@@ -477,6 +487,7 @@ impl<'a, 'l> Model<'a, 'l> {
                     Some(known) => known.clone(),
                     None => {
                         let given = self.call(&mut machine, *f, &values);
+                        self.looks = self.looks.saturating_sub(STEPS - machine.steps_left());
                         self.called.insert((*f, values), given.clone());
                         given
                     }
