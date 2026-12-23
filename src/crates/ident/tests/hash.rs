@@ -192,6 +192,11 @@ fn params_of(d: &Decl) -> Vec<Span> {
     own.chain(operations.iter().flat_map(params_of)).collect()
 }
 
+/// Whether nobody chose the name `word`, which stands for something in `of`: `result` of a `@post` is none that is written.
+fn is_given(of: &str, word: &str) -> bool {
+    ["it", "self"].contains(&word) || of != word
+}
+
 /// Every local of a program at once, but its parameters: a caller writes those.
 #[test]
 fn renamed_locals_change_no_hash() {
@@ -202,7 +207,7 @@ fn renamed_locals_change_no_hash() {
         let params: HashSet<Span> = decls.filter_map(|d| p.ast_of(*d)).flat_map(params_of).collect();
         let count = std::cell::Cell::new(0);
         let new = renamed(&dir, &p, |to, word| match to {
-            NameTarget::Local(bound) if !params.contains(bound) && !["it", "self"].contains(&p.snippet(word)) => {
+            NameTarget::Local(bound) if !params.contains(bound) && !is_given(p.snippet(*bound), p.snippet(word)) => {
                 count.set(count.get() + 1);
                 Some(format!("{}_new", p.snippet(word)))
             }

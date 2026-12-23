@@ -181,6 +181,8 @@ enum Part<'p> {
     /// Of a flow.
     Edge(usize),
     Guard(usize),
+    Pre(usize),
+    Post(usize),
     Case(usize),
     Given(usize),
     Body,
@@ -354,6 +356,8 @@ fn at(parts: &[Part<'_>]) -> String {
         Part::Access(i) => format!("access[{i}]"),
         Part::Edge(i) => format!("edge[{i}]"),
         Part::Guard(i) => format!("guard[{i}]"),
+        Part::Pre(i) => format!("pre[{i}]"),
+        Part::Post(i) => format!("post[{i}]"),
         Part::Case(i) => format!("case[{i}]"),
         Part::Given(i) => format!("given[{i}]"),
         Part::Body => "body".into(),

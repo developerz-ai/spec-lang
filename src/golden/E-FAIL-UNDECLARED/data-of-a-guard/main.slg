@@ -1,0 +1,23 @@
+// What a guard refuses with is said by the guard. Its data is worked out, and that can fail with something else.
+
+state left: Int = 10;
+
+@why("only what divides evenly")
+@uses(left.write)
+@guard(left mod 2 == 0 else Rest(left mod n))
+pub rule share(n: Int) = { //~ E-FAIL-UNDECLARED
+  left = 0;
+}
+
+@why("a clause before it has seen that nobody asks for no share")
+@uses(left.write)
+@guard(n != 0 else Nobody, left mod 2 == 0 else Rest(left mod n))
+pub rule share_of_some(n: Int) = {
+  left = 0;
+}
+
+test there_is_no_rest = {
+  share(2);
+  share_of_some(2);
+  assert left == 0;
+}

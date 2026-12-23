@@ -51,7 +51,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-FAIL-UNDECLARED` | a `pub` declaration can fail, by itself or by what it calls, with an error that its guards and `@fails` do not name; `Missing` owes nothing | `30` section 8 |
 | `E-WORLD` | two items of a `@given` that leave one module, one place of a state or the clock different, or ran another pretend for one handler | `06-logic-and-tests.md`: what a test starts from |
 | `E-APP-TRIGGER` | an app parameter names a rule without the trigger its library's app shape requires (`app Game(@on(tick) tick: rule, ...)`) | the library's `vocab.slg` |
-| `E-GUARD-FORM` | a `@guard` clause is not `condition else Error`, or what stands behind the `else` of a clause of `@guard` or `@access` is no name | card, Core notes: `@guard(p else Err)`, `@access(p else Err)` |
+| `E-GUARD-FORM` | a `@guard` clause is not `condition else Error`, or what stands behind the `else` is no error: a name, of a `@guard` also with data | card, Core notes: `@guard(p else Err)`, `@access(p else Err)` |
 | `E-ACCESS-MISSING` | a rule that a trigger or an app lets the outside call and that takes the caller, `by`, without an `@access`; it offers the `fn`s of its module that ask about `by` | `27-authorization.md`; `30` section 9, N-Access |
 | `E-ACCESS-ORPHAN` | an `@access` that names `by` on a declaration without that parameter | `30` section 9, N-Access |
 | `E-FLOW-EDGE` | an `@edge` that is no move between two variants of the field, that nothing takes, whose `via:` is no rule or one that never writes the field, whose `by:` is no `fn` asked about the caller or stands where there is none, or that is there twice; an `after:` of no time at all, into a variant that holds data, or beside another out of the same variant; a second `flow` of one field | card, `@edge` |
@@ -86,6 +86,8 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `F-LAW` | a law was false on a generated trace or a prefix of one, the empty one included, or, without a trace, of drawn values (shrunk counterexample; says whether it started from a reached or a random lawful world, and offers a missing state law when one fits) | card, How it runs 2; Traces |
 | `F-BLOCKED` | a test did not run: its `@given` parent failed, or it reached a `?hole`; a law asks of the time after a trace what no end of it shows or rules out; unlike `B-FOREIGN`, it fails the run | `06-logic-and-tests.md` |
 | `E-CLAIM` | a value broke a range or a `where` claim: an argument, a result, a field, an initial value, a `@given`, or a write: to a state or a `var`, to a part of one (the claims of every type around the part are asked again), under a map key of the wrong type; a write or a call whose entry only the run can tell, and that `@uses` does not name. `spec-lang prove` reports with it every promise that a run breaks | `30` section 5, O-Sub; section 8 |
+| `E-CLAIM-PRE` | a call whose `@pre` is false or fails: its caller owes it, so no `else` handles it. In a trace whoever generates a call is its caller, and does not make this one | `30` sections 5 and 10 |
+| `E-CLAIM-POST` | a body gave what its own `@post` rules out, or an `old(..)` of it fails | `30` sections 5 and 10 |
 | `E-RUNTIME` | evaluation stopped: a type error found by running, an overflow beyond the engine's integers, a step budget, an evaluation nested too deep (a recursion that does not end) | `src/README.md`, Limits |
 | `E-GEN` | no value of a parameter's type could be generated | `06-logic-and-tests.md`: tight claims are an error, not a skip |
 | `E-SPECIAL` | a branch on a value that no type, constant, state or law names, and without which only the examples with that value fail; a warning of `spec-lang test` | `08-approval-and-anti-cheating.md` |
@@ -122,8 +124,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | Code | Means | Owner |
 |---|---|---|
 | `E-LABEL-FLOW` | a labelled value reaches a place that does not admit the label | types |
-| `E-CLAIM-PRE` | a caller broke a `@pre` | types |
-| `E-CLAIM-POST` | a body broke its own `@post` | types |
 | `E-HOLE` | a hole in something that is built or landed | verbs |
 | `E-NOTE-CLASH` | two notes that exclude each other | types |
 | `W-LINT-CONTAINS` | `xs.contains(x)` where `x in xs` is the one spelling | types |

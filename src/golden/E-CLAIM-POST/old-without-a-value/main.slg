@@ -1,0 +1,13 @@
+// `old(..)` is read before every call, also where the condition would not come to it.
+
+state seats: Map[Int, Text];
+
+@post(n in old(seats) implies old(seats[n]) == "ana") //~ E-CLAIM-POST
+rule leave(n: Int) = { seats.remove(n); }
+
+@given(seats -> Map(1 -> "ana"))
+test the_second_is_free = {
+  leave(1);
+  leave(2);
+  assert seats.size == 0;
+}

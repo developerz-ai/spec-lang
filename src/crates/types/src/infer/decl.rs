@@ -6,8 +6,8 @@ use super::{Body, Infer, Part};
 use crate::ty::{Type, erase};
 use spec_lang_ir::visit::claims_in;
 use spec_lang_ir::{
-    Body as Code, Case, DeclInfo, DeclRef, EventDecl, Expr, ExprId, Field, FlowDecl, Given, Guard, HandlerId, LawId,
-    NoteSig, OpKind, Param, PretendId, Program, Trigger, Ty, TypeDef, TypeId, TypedArg,
+    Body as Code, Case, Contract, DeclInfo, DeclRef, EventDecl, Expr, ExprId, Field, FlowDecl, Given, Guard, HandlerId,
+    LawId, NoteSig, OpKind, Param, PretendId, Program, Trigger, Ty, TypeDef, TypeId, TypedArg,
 };
 use spec_lang_syntax::Span;
 
@@ -56,7 +56,9 @@ impl<'p> Infer<'p> {
                 let f = p.func(f);
                 let mut b = self.body(&f.info).with_generics(&f.generics);
                 b.params(&f.params);
+                b.contracts(Part::Pre, &f.pre);
                 let given = b.code(&f.body, f.result.as_ref());
+                b.post(&f.post, f.result.as_ref(), &given);
                 self.inferred(d, f.result.as_ref(), given);
                 let result = self.result(d, f.result.as_ref(), &[]);
                 let mut b = self.body(&f.info).with_generics(&f.generics);
@@ -86,9 +88,11 @@ impl<'p> Infer<'p> {
                 r.entry_moves.iter().for_each(|m| {
                     b.place(&m.place);
                 });
+                b.contracts(Part::Pre, &r.pre);
                 b.guards(&r.guards);
                 r.entries.iter().for_each(|e| b.entry(&e.place));
                 let given = b.code(&r.body, r.result.as_ref());
+                b.post(&r.post, r.result.as_ref(), &given);
                 self.inferred(d, r.result.as_ref(), given);
             }
             DeclRef::Test(t) => {
@@ -370,6 +374,24 @@ impl<'p> Body<'_, 'p> {
                 b.failure(&g.error);
             });
         }
+    }
+
+    /// What a condition binds is gone behind it.
+    fn contracts(&mut self, part: fn(usize) -> Part<'p>, all: &'p [Contract]) {
+        for (i, c) in all.iter().enumerate() {
+            self.part(part(i), |b| {
+                b.scope(|b| b.check(&c.cond, &Type::Bool, Why::Truth("the condition of a contract")));
+            });
+        }
+    }
+
+    /// The conditions of a `@post`, which know the `result`: what is written, or what the body gives.
+    fn post(&mut self, post: &'p [Contract], written: Option<&'p Ty>, given: &Type) {
+        let result = written.map_or_else(|| given.clone(), |t| erase(self.p, t, &[]));
+        self.scope(|b| {
+            b.bind("result", result);
+            b.contracts(Part::Post, post);
+        });
     }
 
     /// What the body gives: the written result when there is one.

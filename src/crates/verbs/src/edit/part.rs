@@ -4,7 +4,7 @@
 //! | Part | Is |
 //! |---|---|
 //! | `@why`, `@guard[1]` | a note; with a number, from 0, where it has several of that name |
-//! | `guard[i]` `case[i]` `given[i]` | a clause of the `@guard` notes, a row of `@cases`, an item of `@given` |
+//! | `guard[i]` `pre[i]` `post[i]` `case[i]` `given[i]` | a clause of the notes `@guard`, `@pre`, `@post`, a row of `@cases`, an item of `@given` |
 //! | `param[name]` | a parameter, also a field of a record |
 //! | `body` | all that follows the `=` |
 //! | `body.stmt[i]` | a statement |
@@ -55,7 +55,8 @@ pub(crate) struct Parts {
 }
 
 /// The notes whose values are parts, and what a value is called.
-const VALUES: [(&str, &str); 3] = [("guard", "guard"), ("cases", "case"), ("given", "given")];
+const VALUES: [(&str, &str); 5] =
+    [("guard", "guard"), ("pre", "pre"), ("post", "post"), ("cases", "case"), ("given", "given")];
 
 /// The note a row of values stands in: `cases` for `case`.
 pub(crate) fn note_of(row: &str) -> Option<&'static str> {

@@ -104,6 +104,9 @@ impl Lowerer {
             if n == "try_call" {
                 return self.lower_try_call(cx, args, span);
             }
+            if n == "old" {
+                return self.lower_old(cx, args, span);
+            }
             return match Word::named(n) {
                 Some(word) => self.of_word(cx, Callee::Word(word), args, span),
                 None => Err(self.unknown_name(cx, n, callee.span)),

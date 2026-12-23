@@ -1,0 +1,86 @@
+// contracts pins: `@pre` is asked of every call before its guards, `@post` of what it gives, with `result` and with
+// `old(e)`, which is what `e` was before the body. One that is false, or fails, stops the check, which `else` does not
+// handle. In a trace a call that its own `@pre` rules out is not made; one that a body makes is the body's mistake.
+
+type Account = 1..=4;
+
+state balance: Map[Account, 0..=100] = Map(1 -> 50, 2 -> 0);
+state moves: Int = 0;
+
+@pre(n >= 0, n < 1000)
+@post(result * result <= n, (result + 1) * (result + 1) > n)
+@cases(0 -> 0, 1 -> 1, 24 -> 4, 25 -> 5, 999 -> 31)
+pub fn root(n: Int) -> Int = {
+  var r = 0;
+  while (r + 1) * (r + 1) <= n { r = r + 1; }
+  return r;
+}
+
+@post(result.size == xs.size, result.all(old(xs).contains(it)), xs.all(result.contains(it)))
+@cases([] -> [], [3, 1, 2] -> [1, 2, 3])
+fn sorted(xs: List[Int]) -> List[Int] = xs.sort();
+
+@pre(from != to)
+@guard(from in balance else Unknown)
+@guard(balance[from] >= n else Insufficient)
+@guard((balance[to] else 0) + n <= 100 else Full)
+@post(
+  balance.values.sum() == old(balance.values.sum()),
+  moves == old(moves) + 1,
+  balance[from].is(left) and left == old(balance)[from] - n,
+)
+rule pay(from: Account, to: Account, n: 1..=60) = {
+  balance[from] = balance[from] - n;
+  balance[to] = (balance[to] else 0) + n;
+  moves = moves + 1;
+}
+
+@post(result == old(moves))
+rule next_number() -> Int = {
+  let now = moves;
+  moves = moves + 1;
+  return now;
+}
+
+test the_order_of_a_call = {
+  pay(3, to: 1, n: 5) -> fail Unknown;
+  pay(2, to: 1, n: 5) -> fail Insufficient;
+  pay(1, to: 2, n: 5);
+  next_number() -> 1;
+  assert balance == Map(1 -> 45, 2 -> 5) and moves == 2;
+}
+
+test the_pre_comes_before_the_guards = {
+  pay(3, to: 3, n: 5) -> fail Unknown;
+}
+
+@pre(at >= 0)
+fn item(xs: List[Int], at: Int) -> Int = xs[at];
+
+test no_else_takes_it = {
+  assert (item([5], at: 1) else 0) == 0;
+  assert (item([5], at: -1) else 0) == 0;
+}
+
+// A contract that fails is no failure of the `fn`, so its `@fails` has nothing to say.
+@pre(60 mod n == 0)
+@cases(4 -> 56, 60 -> 0)
+pub fn rest_of_an_hour(n: 1..=60) -> Int = 60 - n;
+
+test roots(n: 0..=999) = {
+  assert root(n) <= 31;
+}
+
+test not_of_every_number(n: -5..=5) = {
+  assert root(n) <= 2;
+}
+
+test sorting_keeps_what_is_there(xs: List[-9..=9]) = {
+  assert sorted(xs).reversed() == xs.sort(it, desc: true);
+}
+
+law money_stays(t: Trace[pay]) =
+  t.states.all(s => s.balance.values.sum() == 50);
+
+law nobody_pays_himself(t: Trace[pay]) =
+  t.steps.all(s => not s.event.is(pay(1, to: 1)));

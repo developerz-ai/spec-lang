@@ -72,6 +72,8 @@ pub struct Machine {
     pub(crate) left: Vec<Value>,
     /// The arguments of the call under way, once its defaults are known.
     pub(crate) bound: Option<Vec<Value>>,
+    /// The last call from outside stopped because its own `@pre` did not hold: one that its caller may not make.
+    pub unowed: bool,
     /// The edges of flows that were taken, by their place in the flow.
     pub edges: BTreeSet<(FlowId, u32)>,
     /// The moves that the caller of the rule under way was asked about before it ran: a place, and what it held.

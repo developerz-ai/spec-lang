@@ -163,8 +163,8 @@ impl Interp<'_> {
             }
             ExprKind::ArrayFill(x) => self.array_fill(env, x, e.span),
             ExprKind::Lambda(id) => {
-                let (captured, targs) = (env.all(), env.targs.clone());
-                Ok(Value::Func(Rc::new(Closure { lambda: *id, captured, targs })))
+                let (captured, targs, olds) = (env.all(), env.targs.clone(), env.olds.clone());
+                Ok(Value::Func(Rc::new(Closure { lambda: *id, captured, targs, olds })))
             }
             ExprKind::If { cond, then, els } => {
                 let mark = env.mark();
@@ -214,7 +214,7 @@ impl Interp<'_> {
             },
             ExprKind::EffectRead(x) => self.run_effect(*x, Vec::new(), e.span),
             ExprKind::Hole { name, .. } => Err(Halt::hole(name, e.span)),
-            ExprKind::Old(x) => self.old(env, x, e.span),
+            ExprKind::Old(x) => self.old(env, x),
             ExprKind::Emit { event, args } => self.emit(env, *event, args, e.span),
             ExprKind::Start { task, args } => self.start(env, *task, args, e.span),
             ExprKind::All { branches } => self.all(env, branches, e.span),
@@ -293,6 +293,7 @@ impl Interp<'_> {
             ));
         }
         let mut env = Env::of_lambda(&c.targs, &c.captured, lambda.params.len());
+        env.olds.clone_from(&c.olds);
         for (p, a) in lambda.params.iter().zip(args) {
             env.push(*p, a);
         }

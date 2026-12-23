@@ -324,6 +324,12 @@ In a trace, `capture` is a whole run, retries included. What is enumerated is on
 
 `?name` type-checks, runs until reached, then yields `Blocked` with what was known. A blocked test is never green, and never hides the others.
 
+The seats of [24](24-examples.md) with one rule left to write, and what is said of it:
+
+```slg
+rule release(n: SeatNo) = { ?release; }
+```
+
 ```json
 {"hole":"release.?release","type":"()","uses":[],
  "reached":[{"by":"lapsed_hold_is_released","live":{"n":1,"seats[1]":"Held(#1, 10min)","now":"10min"},

@@ -29,6 +29,7 @@ impl Lowerer {
         // A `fn` writes nothing, so an entry in its note is refused as an effect it cannot have.
         let (uses, _) = self.uses_of(m, &mut cx, &decl.notes)?;
         let fails = self.errors_of(m, &decl.notes)?;
+        let (pre, post) = (self.pre_of(&mut cx, &decl.notes)?, self.post_of(&mut cx, &decl.notes)?);
         let body = match &decl.tail {
             Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
             _ => self.written_body(&mut cx, decl)?,
@@ -36,7 +37,9 @@ impl Lowerer {
         let sig = self.sigs.get(&Callee::Fn(f)).cloned().unwrap_or_default();
         let cases = self.lower_cases(m, &sig, decl)?;
         let x = &mut self.prog.fns[f.index()];
+        x.pre = pre;
         x.body = body;
+        x.post = post;
         x.cases = cases;
         x.uses = uses;
         x.fails = fails;

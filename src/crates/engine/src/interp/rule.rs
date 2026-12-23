@@ -7,6 +7,7 @@ use crate::machine::{Frame, Refusal, RefusedBy};
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 
 impl Interp<'_> {
     /// Call a rule: all its writes or none. A failure restores the world and
@@ -36,6 +37,7 @@ impl Interp<'_> {
         let d = self.prog.rule(r);
         let mut env = self.bind(&d.info, &d.params, args)?;
         self.made(DeclRef::Rule(r), &env);
+        let is_from_outside = self.machine.bound.is_none();
         self.machine.bound.get_or_insert_with(|| env.values());
         self.access(&mut env, r, &d.access)?;
         let keyed = self.keyed(&mut env, r, d)?;
@@ -45,9 +47,14 @@ impl Interp<'_> {
             return Ok(reply);
         }
         self.entry_moves(&mut env, r, &d.entry_moves)?;
-        self.check_pre(&mut env, &d.info, &d.pre)?;
+        let owed = self.check_pre(&mut env, &d.info, &d.pre);
+        // One that a condition breaks on its way is the condition's mistake.
+        let is_own = |at: Option<Span>| d.pre.iter().any(|c| at == Some(c.span));
+        self.machine.unowed =
+            is_from_outside && matches!(&owed, Err(Halt::Fatal(e)) if e.code == "E-CLAIM-PRE" && is_own(e.span));
+        owed?;
         d.guards.iter().try_for_each(|g| self.clause(&mut env, r, "guard", g))?;
-        self.save_old(&mut env, &d.post)?;
+        self.save_old(&mut env, &d.info, &d.post)?;
         let v = self.named_body(&mut env, d)?;
         self.check_result(&env, &d.info, &d.result, &v)?;
         self.check_post(&mut env, &d.info, &d.post, &v)?;

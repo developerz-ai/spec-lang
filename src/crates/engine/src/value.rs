@@ -5,7 +5,7 @@
 
 use crate::world::World;
 use spec_lang_ir::num::{Dim, F64, Ratio, Word};
-use spec_lang_ir::{Date, FlowId, LambdaId, Name, RuleId, TyArg, TypeId};
+use spec_lang_ir::{Date, ExprId, FlowId, LambdaId, Name, RuleId, TyArg, TypeId};
 use spec_lang_world::Automaton;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -89,6 +89,8 @@ pub struct Closure {
     pub captured: Rc<Vec<(Name, Value)>>,
     /// The type arguments of the body it was made in.
     pub targs: Vec<TyArg>,
+    /// What each `old(..)` of a `@post` around it was.
+    pub olds: Vec<(ExprId, Value)>,
 }
 
 /// A failure: its error and the data it holds.
@@ -355,8 +357,14 @@ mod tests {
         let automaton = || Automaton { classes: Vec::new(), next: Vec::new(), accept: Vec::new() };
         let regex = |s: &str| Value::Regex(Rc::new(Regex { text: s.into(), automaton: automaton() }));
         let date = |day| Value::Date(Date { year: 2026, month: 1, day });
-        let closure =
-            || Value::Func(Rc::new(Closure { lambda: LambdaId(0), captured: Rc::default(), targs: Vec::new() }));
+        let closure = || {
+            Value::Func(Rc::new(Closure {
+                lambda: LambdaId(0),
+                captured: Rc::default(),
+                targs: Vec::new(),
+                olds: Vec::new(),
+            }))
+        };
         let (f, g) = (closure(), closure());
         let two = |make: &dyn Fn(i128) -> Value| (make(1), make(2));
         vec![

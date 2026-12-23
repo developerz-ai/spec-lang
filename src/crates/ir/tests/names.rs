@@ -244,7 +244,7 @@ fn a_word_is_the_name_of_what_it_means() {
                 NameTarget::Decl(d) => p.info(*d).name.rsplit('.').next() == Some(word),
                 NameTarget::Variant(..) => meaning(&p, &n.to).ends_with(&format!(".{word}")),
                 NameTarget::Module(m) => format!(".{}", p.module(*m).name).ends_with(&format!(".{word}")),
-                NameTarget::Local(bound) if ["it", "self"].contains(&word) => {
+                NameTarget::Local(bound) if ["it", "self", "result"].contains(&word) && p.snippet(*bound) != word => {
                     bound.file == n.span.file && bound.lo <= n.span.lo && n.span.hi <= bound.hi
                 }
                 NameTarget::Local(bound) => {

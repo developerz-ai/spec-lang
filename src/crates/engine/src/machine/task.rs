@@ -158,7 +158,7 @@ impl Interp<'_> {
             })?;
             Rc::make_mut(&mut self.run_now()?.journal).admitted.insert(at);
         }
-        self.save_old(&mut env, &d.post)?;
+        self.save_old(&mut env, &d.info, &d.post)?;
         let v = self.named_body(&mut env, d)?;
         self.check_result(&env, &d.info, &d.result, &v)?;
         self.check_post(&mut env, &d.info, &d.post, &v)?;

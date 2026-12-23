@@ -130,7 +130,8 @@ impl<'p> Around<'p> {
         if let DeclRef::Rule(r) = d {
             let r = p.rule(r);
             for (i, g) in r.guards.iter().enumerate() {
-                let behind = r.guards[i + 1..].iter().map(|g| g.cond.span);
+                // A clause with its error, whose data may divide too.
+                let behind = r.guards[i + 1..].iter().map(|g| g.span);
                 let behind = behind.chain(r.body.expr().map(|b| b.span)).chain(r.post.iter().map(|c| c.cond.span));
                 behind.for_each(|within| self.learn(&g.cond, true, within));
             }

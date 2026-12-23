@@ -1,6 +1,6 @@
 # Examples
 
-> **Design.** None of these programs runs: each uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. They parse with the [grammar](25-grammar.md); types, names and meaning are unchecked.
+> **Design.** The programs named in [`green.txt`](../../scripts/programs/green.txt) run in the engine, and the gate keeps them so. Each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist: it parses with the [grammar](25-grammar.md), and its types, names and meaning are unchecked.
 
 ## Seats: pure logic, scenarios, laws
 
@@ -36,7 +36,10 @@ pub rule hold(by: Id[User], n: SeatNo) -> Time = {
 @guard(seats[n].is(Held(by, until)) and now() < until else NotHeld)
 pub rule buy(by: Id[User], n: SeatNo) = { seats[n] = Sold(by); }
 
-rule release(n: SeatNo) = ?release;
+@why("a hold that ran out goes back on sale without waiting for a buyer")
+@uses(seats.write, clock.read)
+@guard(seats[n].is(Held(_, until)) and now() >= until else NotLapsed)
+rule release(n: SeatNo) = { seats[n] = Free; }
 
 law sold_is_final(t: Trace[hold | buy | release], n: SeatNo) =
   t.steps.all(it.before[n].is(Sold(_)) implies it.after[n] == it.before[n]);
@@ -57,6 +60,14 @@ test unpaid_hold_lapses = {
   buy(ana, 1) -> fail NotHeld;
   hold(bob, 1) -> 20min;
   seats[1] -> Held(bob, 20min);
+}
+
+@given(ana_holds)
+test lapsed_hold_is_released = {
+  release(1) -> fail NotLapsed;
+  clock.advance(10min);
+  release(1);
+  seats[1] -> Free;
 }
 ```
 

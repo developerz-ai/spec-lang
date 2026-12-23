@@ -135,6 +135,7 @@ impl<'p> Body<'_, 'p> {
                 let t = self.number(x, Why::Bound);
                 self.spread(&t, x, by)
             }
+            K::Old(before) => self.expr(before, goal),
             K::Num(n) => match self.literal(n, e.span) {
                 Some(t) => t,
                 None => self.unsupported(e.span, e.kind.form()),
@@ -144,7 +145,6 @@ impl<'p> Body<'_, 'p> {
             | K::Lit(_)
             | K::Generic(_)
             | K::ArrayFill(_)
-            | K::Old(_)
             | K::Atomic { .. }
             | K::Device { .. }
             | K::DeviceWrites(_) => self.unsupported(e.span, e.kind.form()),

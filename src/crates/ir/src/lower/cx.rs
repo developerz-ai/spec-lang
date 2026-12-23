@@ -52,6 +52,8 @@ pub(crate) struct Cx {
     /// The functions and loops around this place, the outermost first, that take something of the law's trace: each by
     /// the name of what it takes.
     pub(super) visits: Vec<Visit>,
+    /// In a `@post`: how many of the locals have a value before the body, those that `old(..)` may name.
+    pub(super) before: Option<usize>,
 }
 
 /// What a function or a loop takes one after the other.
@@ -75,6 +77,7 @@ impl Cx {
             old: Vec::new(),
             stmt: None,
             visits: Vec::new(),
+            before: None,
         }
     }
 

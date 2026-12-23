@@ -1,6 +1,6 @@
 # Domain tour
 
-> **Design.** `desktop`, `devops`, `scientific`, `distributed`, `compiler-pass` and `cli` run in the engine; each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. `bin/programs` says how far each gets. One short program per domain, to show what one declaration shape covers and where it stops.
+> **Design.** The programs named in [`green.txt`](../../scripts/programs/green.txt) run in the engine, and the gate keeps them so; each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. `bin/programs` says how far each gets. One short program per domain, to show what one declaration shape covers and where it stops.
 
 Every program is rules over state, plus tasks where it must wait on the outside ([card](01-language-card.md)). A domain adds kinds, notes and effects through `use`; it never adds grammar. Each program below parses. Kinds, notes and library names that are not on the card (`database`, `plant`, `@sync`) are **proposals** for that vocabulary; their rules live in [09](09-vocabularies.md).
 

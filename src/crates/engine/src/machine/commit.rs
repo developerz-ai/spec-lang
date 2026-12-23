@@ -74,6 +74,7 @@ impl Interp<'_> {
         let before = self.machine.log.is_some().then(|| self.world.clone());
         let frame = std::mem::replace(&mut self.machine.frame, Frame::Rule(r));
         self.machine.bound = None;
+        self.machine.unowed = false;
         let result = self.ordered(|it| it.call_rule(r, args.clone()));
         self.machine.frame = frame;
         if self.world.flight.queue.last().is_some_and(|i| i.commit == self.world.flight.commits) {

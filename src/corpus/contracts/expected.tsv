@@ -1,0 +1,4 @@
+contracts.no_else_takes_it	fail	E-CLAIM-PRE
+contracts.not_of_every_number	fail	E-CLAIM-PRE
+contracts.the_pre_comes_before_the_guards	fail	E-CLAIM-PRE
+owing.a_body_that_owes	fail	E-CLAIM-PRE

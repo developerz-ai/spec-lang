@@ -123,6 +123,25 @@ test a_stranger_learns_nothing = {
 }
 ```
 
+## `@pre` `@post` `result` `old`
+
+> caller's duty · promise; `result`, `old(x)` available in `@post`
+
+```slg
+state left: Int = 5;
+
+@pre(n > 0)
+@post(result == left, left == old(left) - n)
+rule take(n: Int) -> Int = {
+  left = left - n;
+  return left;
+}
+
+test two_are_gone = {
+  take(2) -> 3;
+}
+```
+
 ## `fail` `else`
 
 > `fail Err`; `x else fail Err`; a failure passes up by itself

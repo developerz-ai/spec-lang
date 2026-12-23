@@ -1,0 +1,10 @@
+@post(old(result) == n) //~ E-NAME-UNKNOWN
+fn same(n: Int) -> Int = n;
+
+@pre(old(n) > 0) //~ E-NAME-UNKNOWN
+fn half(n: Int) -> Int = n.div(2, floor);
+
+@post([1, 2].all(k => old(k) == k)) //~ E-NAME-UNKNOWN
+fn one(n: Int) -> Int = n - n + 1;
+
+test they_run = { assert same(1) == 1 and half(2) == 1 and one(3) == 1; }

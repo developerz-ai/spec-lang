@@ -55,7 +55,7 @@ Callers never change when the body does.
 | Note | Means |
 |---|---|
 | `@why("...")` | the reason; tracked to laws and tests, never itself "proven" |
-| `@pre(p)` `@post(p)` | caller's duty · promise; `result`, `old(x)` available in `@post` |
+| `@pre(p)` `@post(p)` | caller's duty · promise; `result`, `old(x)` available in `@post`; a broken one stops the run, no `else` handles it |
 | `@guard(p else Err)` | runtime refusal with a typed error, checked before the body; names bound by a pattern in it are usable in the body |
 | `@uses(store.write, clock.read)` | effects; inferred when private, written when `pub`. `seats[k].write` is the entry `k` alone, read before the rule: a write to another is refused, or stops where only the run can tell |
 | `@fails(Err, ...)` | errors the body can raise beyond its guards, the edges of a `flow` and `Missing` |

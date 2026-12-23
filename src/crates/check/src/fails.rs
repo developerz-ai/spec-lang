@@ -1,6 +1,5 @@
 //! What each `fn` and `rule` can fail with, and `E-FAIL-UNDECLARED` for a `pub` one that does not say it.
 
-use crate::effects::checked;
 use crate::flows::refusals;
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::walk_expr;
@@ -69,14 +68,17 @@ impl<'p> Fails<'p> {
         ends
     }
 
-    /// What the body of a `fn` ends with, its access refusals aside.
+    /// What the body of a `fn` ends with, its access refusals aside. A contract that fails stops the run, which is no
+    /// failure.
     fn of_fn(&self, f: &'p spec_lang_ir::FnDecl) -> Ends<'p> {
-        self.look(&run(&f.params, &f.body, checked(&[], &[], &f.pre, &f.post)))
+        self.look(&run(&f.params, &f.body, Vec::new()))
     }
 
-    /// What the body of a rule ends with, its guards aside: a condition that fails gives the error of its guard.
+    /// What the body of a rule ends with, its guards aside: a condition that fails gives the error of its guard. The data
+    /// of that error may fail by itself.
     fn of_rule(&self, r: &'p spec_lang_ir::RuleDecl) -> Ends<'p> {
-        self.look(&run(&r.params, &r.body, checked(&[], &[], &r.pre, &r.post)))
+        let data = r.guards.iter().flat_map(|g| g.error.args.iter().flatten()).collect();
+        self.look(&run(&r.params, &r.body, data))
     }
 
     pub(crate) fn look(&self, exprs: &[&'p Expr]) -> Ends<'p> {

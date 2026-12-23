@@ -12,7 +12,7 @@ use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::Binding;
 use crate::name::Name;
 use crate::names::NameTarget;
-use crate::program::Module;
+use crate::program::{Contract, Module};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -21,14 +21,14 @@ pub(super) const SPECS: &[NoteSpec] = &[
         name: "pre",
         takes: Takes::Clauses("condition"),
         on: &["fn", "rule", "task"],
-        means_on: &[],
+        means_on: &["fn", "rule"],
         repeats: false,
     },
     NoteSpec {
         name: "post",
         takes: Takes::Clauses("condition"),
         on: &["fn", "rule", "task"],
-        means_on: &[],
+        means_on: &["fn", "rule"],
         repeats: false,
     },
     NoteSpec {
@@ -55,6 +55,40 @@ pub(super) const SPECS: &[NoteSpec] = &[
 ];
 
 impl Lowerer {
+    /// The conditions of `@pre`, where `cx` has the parameters.
+    pub(crate) fn pre_of(&mut self, cx: &mut Cx, notes: &[ast::Note]) -> R<Vec<Contract>> {
+        self.contracts(cx, notes, "pre")
+    }
+
+    /// The conditions of `@post`: `result` is what the call gives.
+    pub(crate) fn post_of(&mut self, cx: &mut Cx, notes: &[ast::Note]) -> R<Vec<Contract>> {
+        let Some(all) = clauses(notes, "post").map(|c| c.span).reduce(|a, b| a.to(b)) else { return Ok(Vec::new()) };
+        if cx.is_local("result", all) {
+            let what = "`result` in a `@post` is what the call gives, and a parameter has that name";
+            return Err(IrError::error("E-NAME-SHADOW", all, what).with_note("rename the parameter"));
+        }
+        let mark = cx.mark();
+        cx.before = Some(mark);
+        cx.push_implicit("result", all);
+        let post = self.contracts(cx, notes, "post");
+        cx.pop_to(mark);
+        cx.before = None;
+        post
+    }
+
+    /// What a condition binds is gone behind it.
+    fn contracts(&mut self, cx: &mut Cx, notes: &[ast::Note], name: &str) -> R<Vec<Contract>> {
+        let mut out = Vec::new();
+        for clause in clauses(notes, name) {
+            let mark = cx.mark();
+            let cond = self.lower_condition(cx, clause);
+            cx.pop_to(mark);
+            let cond = cond.map_err(|e| e.with_at(format!("{name}[{}]", out.len())))?;
+            out.push(Contract { cond, span: clause.span });
+        }
+        Ok(out)
+    }
+
     /// `@uses(...)` as written. A label is an effect of a handler, which needs a `use` of a library or a module that
     /// offers the handler, or reads or writes a state, or emits an event.
     pub(crate) fn uses_of(&mut self, m: ModuleId, cx: &mut Cx, notes: &[ast::Note]) -> R<(Vec<String>, Vec<Named>)> {

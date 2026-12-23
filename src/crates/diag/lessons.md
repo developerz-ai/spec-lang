@@ -198,6 +198,20 @@ test pays_what_is_there = {
 }
 ```
 
+## `E-CLAIM-PRE` `E-CLAIM-POST`
+
+> a broken one stops the run, no `else` handles it
+
+```slg
+@pre(n > 0)
+@post(result * n <= total)
+fn share(total: Int, n: Int) -> Int = total.div(n, floor);
+
+test the_caller_asks_for_what_it_may = {
+  assert share(7, n: 2) == 3;
+}
+```
+
 ## `E-TYPE-ARITY`
 
 > Name arguments after the first unless the type makes order obvious.

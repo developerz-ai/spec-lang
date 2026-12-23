@@ -1,0 +1,8 @@
+state n: Int = 0;
+
+rule up() -> Int = { n = n + 1; return n; }
+
+@post(up() > 0) //~ E-EFFECT-KIND
+rule down() = { n = n - 1; }
+
+test it_runs = { down(); assert n == -1; }

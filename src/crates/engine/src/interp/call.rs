@@ -75,7 +75,7 @@ impl Interp<'_> {
         self.made(DeclRef::Fn(f), &env);
         self.check_pre(&mut env, &d.info, &d.pre)?;
         self.cached(&mut env, d, |it, env| {
-            it.save_old(env, &d.post)?;
+            it.save_old(env, &d.info, &d.post)?;
             let v = it.body(env, &d.info, &d.body)?;
             it.check_result(env, &d.info, &d.result, &v)?;
             it.check_post(env, &d.info, &d.post, &v)?;

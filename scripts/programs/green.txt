@@ -1,3 +1,4 @@
+seats
 desktop
 distributed
 compiler-pass

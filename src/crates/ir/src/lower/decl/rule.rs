@@ -40,6 +40,7 @@ impl Lowerer {
             cx.pop_to(mark);
         }
         let idempotent = self.idempotent_of(&mut cx, decl)?;
+        let (pre, post) = (self.pre_of(&mut cx, &decl.notes)?, self.post_of(&mut cx, &decl.notes)?);
         let mut guards = Vec::new();
         for clause in clauses(&decl.notes, "guard") {
             let at = format!("guard[{}]", guards.len());
@@ -63,6 +64,7 @@ impl Lowerer {
         let x = &mut self.prog.rules[r.index()];
         x.access = access;
         x.idempotent = idempotent;
+        x.pre = pre;
         x.guards = guards;
         x.uses = uses;
         x.entries = entries;
@@ -71,21 +73,28 @@ impl Lowerer {
         x.retry = retry;
         x.budget.within = within;
         x.body = body;
+        x.post = post;
         Ok(())
     }
 
-    /// `condition else Error` of a `@guard`.
+    /// `condition else Error` or `condition else Error(data)` of a `@guard`. The data is asked for where the condition does
+    /// not hold, so it knows no name that the condition binds.
     fn guard_clause(&mut self, cx: &mut Cx, clause: &ast::Expr) -> R<Guard> {
         let AK::Else(cond, err) = &clause.kind else {
             return Err(IrError::error("E-GUARD-FORM", clause.span, "a guard clause is `condition else Error`")
                 .with_edit(clause.span, format!("{} else Refused", self.prog.snippet(clause.span))));
         };
-        let error = self.clause_error(cx, err)?;
+        let name = if let AK::Call(name, _) = &err.kind { name } else { err };
+        if name.as_name().is_none() {
+            let what = "the error of a clause is a name, or a name with its data: `Full(cap)`";
+            return Err(IrError::error("E-GUARD-FORM", err.span, what));
+        }
+        let error = self.lower_failure(cx, err)?;
         let cond = self.lower_condition(cx, cond)?;
         Ok(Guard { cond, error, span: clause.span })
     }
 
-    /// The error behind the `else` of a clause: what `fail` of that name raises.
+    /// The error behind the `else` of an `@access` clause, which tells nobody more than its name.
     pub(crate) fn clause_error(&mut self, cx: &mut Cx, err: &ast::Expr) -> R<Failure> {
         if err.as_name().is_none() {
             return Err(IrError::error("E-GUARD-FORM", err.span, "the error of a clause is a name"));

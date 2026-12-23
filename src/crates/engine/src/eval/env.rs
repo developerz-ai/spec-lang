@@ -1,7 +1,7 @@
 //! The locals of one body.
 
 use crate::value::Value;
-use spec_lang_ir::{Name, Size, Ty, TyArg};
+use spec_lang_ir::{ExprId, Name, Size, Ty, TyArg};
 use spec_lang_types::TypeArg;
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -14,6 +14,8 @@ pub struct Env {
     /// What a lambda saw where it was made, before everything it binds itself. Its calls share it.
     seen: Rc<Vec<(Name, Value)>>,
     vars: Vec<(Name, Value)>,
+    /// What each `old(..)` of the declaration that is running was before its body.
+    pub(super) olds: Vec<(ExprId, Value)>,
 }
 
 impl Env {
@@ -24,7 +26,7 @@ impl Env {
 
     /// The locals of one call of a lambda that `saw` these.
     pub(super) fn of_lambda(targs: &[TyArg], saw: &Rc<Vec<(Name, Value)>>, params: usize) -> Env {
-        Env { targs: targs.to_vec(), seen: saw.clone(), vars: Vec::with_capacity(params) }
+        Env { targs: targs.to_vec(), seen: saw.clone(), vars: Vec::with_capacity(params), olds: Vec::new() }
     }
 
     /// The locals as they are, for a lambda that is made here.

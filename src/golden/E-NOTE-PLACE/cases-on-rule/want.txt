@@ -7,4 +7,4 @@ check   error    1 error
     | ^^^^^^^^^^^^^^^^
      = expected fn, test, found rule
      = a rule changes the world, so its example is a `test` that calls it
-     = on a `rule` may stand `@why`, `@guard`, `@fails`, `@uses`, `@access`, `@on`, `@idempotent`
+     = on a `rule` may stand `@why`, `@pre`, `@post`, `@guard`, `@fails`, `@uses`, `@access`, `@on`, `@idempotent`

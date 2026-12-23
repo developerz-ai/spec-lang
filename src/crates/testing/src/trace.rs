@@ -332,7 +332,11 @@ fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, 
                 return Ok(false);
             }
             let span = ctx.prog.rule(rule).info.name_span;
-            let done = it.step(rule, e.args.clone()).map(|_| true);
+            let done = match it.step(rule, e.args.clone()) {
+                // Whoever draws a call is its caller, and does not make one that the rule's own `@pre` rules out.
+                Err(_) if it.machine.unowed => Ok(false),
+                made => made.map(|_| true),
+            };
             done.map_err(|h| halt_diag(ctx.prog, h, Some(span)).with_note(format!("while running {call}")))
         }
         Next::Ready(n) => ran(it.run_ready(*n as usize)),

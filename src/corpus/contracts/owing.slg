@@ -1,0 +1,14 @@
+// owing pins: a rule whose body breaks the `@pre` of what it calls is wrong, in a trace too.
+
+state level: 0..=9 = 0;
+
+@pre(by > 0)
+rule fill(by: 0..=2) = {
+  level = (level + by).min(9);
+}
+
+// It keeps that `@pre` only for `n` other than 0.
+rule fill_on(n: 0..=2) = fill(n);
+
+law a_body_that_owes(t: Trace[fill_on]) =
+  t.states.all(s => s.level <= 9);

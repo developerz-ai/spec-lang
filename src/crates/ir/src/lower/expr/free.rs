@@ -4,7 +4,7 @@ use crate::error::IrError;
 use crate::expr::{Expr, ExprKind};
 use crate::ids::DeclRef;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Cx, R};
+use crate::lower::cx::{Cx, Local, R};
 use crate::lower::scope::Binding;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
@@ -30,6 +30,31 @@ impl Lowerer {
             .with_expected("a call: `f(x)`", self.prog.snippet(arg.span)));
         }
         Ok(Expr::new(ExprKind::TryCall(Box::new(call)), span))
+    }
+
+    /// `old(e)`: what `e` is before the body.
+    pub(super) fn lower_old(&mut self, cx: &mut Cx, args: &[ast::Arg], span: Span) -> R<Expr> {
+        let Some(before) = cx.before.take() else {
+            let what = "`old(..)` stands in a `@post`, and not in another `old(..)`";
+            return Err(IrError::error("E-NAME-UNKNOWN", span, what));
+        };
+        let behind = cx.locals.split_off(before);
+        let value = match args {
+            [ast::Arg { name: None, value, .. }] => self.lower_expr(cx, value),
+            _ => Err(IrError::error("E-TYPE-ARITY", span, "`old` takes one value")),
+        };
+        let value = value.map_err(|e| {
+            let is_behind = |l: &Local| e.span.is_some_and(|at| self.prog.snippet(at) == l.name);
+            if e.code != "E-NAME-UNKNOWN" || !behind.iter().any(is_behind) {
+                return e;
+            }
+            e.with_note(
+                "`old(..)` is read before the body: there is no `result` yet, and nothing that the condition binds",
+            )
+        });
+        cx.locals.extend(behind);
+        cx.before = Some(before);
+        Ok(Expr::new(ExprKind::Old(Box::new(value?)), span))
     }
 
     /// What `callee(args)` is when it asks something of the world; `None` for any other call.
