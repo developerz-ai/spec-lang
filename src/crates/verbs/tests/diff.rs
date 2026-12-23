@@ -10,16 +10,20 @@ use spec_lang_verbs::{Loaded, Overlay, Project};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-fn load(name: &str, text: &str) -> Loaded<Checked> {
+fn load(name: &str, files: &[(&str, &str)]) -> Loaded<Checked> {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("diff-{name}"));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("m.slg"), text).unwrap();
+    files.iter().for_each(|(file, text)| std::fs::write(dir.join(file), text).unwrap());
     let checked = Project::open(&dir).and_then(|p| p.check(&Overlay::new()));
     checked.unwrap_or_else(|s| panic!("{name}: {:?}", s.errors()))
 }
 
 /// `name` keeps the files of one test from those of another.
 fn between(name: &str, old: &str, new: &str) -> Difference {
+    between_files(name, &[("m.slg", old)], &[("m.slg", new)])
+}
+
+fn between_files(name: &str, old: &[(&str, &str)], new: &[(&str, &str)]) -> Difference {
     let (old, new) = (load(&format!("{name}-old"), old), load(&format!("{name}-new"), new));
     diff(&old, &new, &[], Config { traces: 60, ..Config::default() }).unwrap()
 }
@@ -148,6 +152,77 @@ rule keep(no: 1..=9) = { held.remove(no); }
     let shown = (w.line(), w.after.clone(), w.now.clone());
     assert_eq!(shown, ("keep(1): ok -> fail Late".into(), vec!["m.hold(1)".into()], Some("20min".into())), "{w:#?}");
     assert_eq!(w.details()[..2], ["after m.hold(1)", "when it is 20min"]);
+}
+
+/// A use of a kind is one change, whatever it stands for: only the parts that answer otherwise are shown.
+#[test]
+fn a_use_of_a_kind_changes_once() {
+    let house = "\
+use vocab;
+@allows(module)
+kind counter -> Int {
+  pub state this: Int = 0;
+  pub const most: Int = body;
+  pub const twice: Int = 2 * this.most;
+  @uses(this.write)
+  @guard(this + by <= this.most else Full)
+  pub rule up(by: 1..=9) = { this = this + by; }
+  @uses(this.write)
+  pub rule clear() = { this = 0; }
+}
+";
+    let hall = |most: u32| format!("use house.counter;\ncounter seats = {most};\ncounter doors = 2;\n");
+    let [old, new] = [3, 4].map(hall);
+    let d = between_files(
+        "kinds",
+        &[("house.slg", house), ("hall.slg", &old)],
+        &[("house.slg", house), ("hall.slg", &new)],
+    );
+    let names = |all: &[Compared]| all.iter().map(|c| c.is.decl.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&d.changed), ["hall.seats"], "{d:#?}");
+    assert_eq!(d.changed[0].is.kind, "counter");
+    assert_eq!(names(&d.through), ["hall.seats.most", "hall.seats.twice", "hall.seats.up"], "{d:#?}");
+    assert!(d.through.iter().all(|c| c.through == ["hall.seats"]), "{d:#?}");
+    assert_eq!(d.leaning, 1);
+}
+
+/// What a rule promises whoever calls it is told where it is another, though nothing that the rule does is.
+#[test]
+fn a_wider_promise_is_told() {
+    let old = "\
+use cli;
+type Org = 1..=4;
+type User = 1..=4;
+type Role = Owner | Member;
+type Seat(org: Org, user: User);
+state seats: Map[Seat, Role];
+@uses(seats[Seat(org, user: user)].write)
+@guard(Seat(org, user: user) in seats else NotIn)
+rule promote(org: Org, user: User) = { seats[Seat(org, user: user)] = Owner; }
+";
+    let shape = |name: &str, old: &str, new: &str| {
+        let d = between(name, old, new);
+        let promote = of(&d, "m.promote");
+        assert!(promote.witnesses.is_empty() && promote.runs > 0, "{promote:#?}");
+        promote.shape.clone()
+    };
+    let wide = old.replace("seats[Seat(org, user: user)].write", "seats.write");
+    let seat = "`seats[Seat(org, user: user)]`";
+    assert_eq!(shape("wider", old, &wide), [format!("may write any entry of `seats`; before, only {seat}")]);
+    assert_eq!(shape("narrower", &wide, old), [format!("may write only {seat}; before, any entry of `seats`")]);
+    let uses = "@uses(seats[Seat(org, user: user)].write";
+    let more = old.replace(uses, &format!("@fails(Odd)\n{uses}, out.write"));
+    assert_eq!(
+        shape("more", &old.replace("@uses", "@fails(Late)\n@uses"), &more),
+        ["may write `out`; before, nothing of it", "may fail `Odd` too", "fails `Late` no more"]
+    );
+    // A private rule without a note promises nothing, so nothing of it is wider.
+    let silent = old.replace(&format!("{uses})\n"), "");
+    assert_eq!(shape("silent", old, &silent), [""; 0]);
+    // What is only renamed is the same promise.
+    let renamed = wide.replace("seats", "places").replace("else NotIn", "else NotHere");
+    let d = between("wider-renamed", &wide, &renamed);
+    assert_eq!(of(&d, "m.promote").shape, [""; 0]);
 }
 
 /// The smallest value is one of its type, inside a record too.
@@ -296,7 +371,7 @@ fn a_loop_that_no_longer_ends_is_a_difference() {
 #[test]
 fn the_answer_does_not_depend_on_the_threads() {
     let new = SHOP.replace("days > 30", "days > 60").replace(".day <= 30", ".day <= 20");
-    let (old, new) = (load("jobs-old", SHOP), load("jobs-new", &new));
+    let (old, new) = (load("jobs-old", &[("m.slg", SHOP)]), load("jobs-new", &[("m.slg", &new)]));
     let with = |jobs| diff(&old, &new, &[], Config { traces: 60, jobs, ..Config::default() }).unwrap();
     assert_eq!(with(1), with(7));
 }

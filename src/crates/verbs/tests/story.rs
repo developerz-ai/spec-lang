@@ -80,6 +80,29 @@ fn a_property_by_the_smallest_values_that_break_it() {
     assert!(story.text().contains(shown), "{}", story.text());
 }
 
+/// An id says what it is of, wherever its type is known.
+#[test]
+fn an_id_goes_by_what_it_is_of() {
+    let text = told(&corpus("types-ids"), "blog.ids_are_keys").remove(0).text();
+    let shown = "  When     somebody joins user 1, with name \"ana\"\n  And      somebody posts user 1, with post 7\n";
+    assert!(text.contains(shown) && text.contains("is root (user 1)"), "{text}");
+    let law = "type User(name: Text);\nstate users: Map[Id[User], User];\nstate last: Option[Id[User]] = none;\n\
+               rule join(u: Id[User]) = { users[u] = User(\"\"); last = Some(u); }\n\
+               law nobody(t: Trace[join]) = t.steps.size < 2;\n";
+    let text = of("ids", law, "m.nobody").text();
+    assert!(text.contains("When     somebody joins user ") && text.contains("last is now user "), "{text}");
+}
+
+/// `seats.refill` is done to the seats, and a `by` that a rule counts with is nobody.
+#[test]
+fn a_rule_of_a_use_acts_on_what_is_used() {
+    let story = |name: &str| told(&corpus("vocab-own-kind"), name).remove(0);
+    let text = story("hall.a_step_goes_up_to_the_limit").text();
+    let shown = "  When     somebody does \"up\" to seats by 2\n  Then     it gives 2\n";
+    assert!(text.contains(shown) && text.contains("When     somebody refills seats\n"), "{text}");
+    assert_eq!(story("hall.seats.within").title, "seats within");
+}
+
 #[test]
 fn a_law_by_the_run_that_breaks_it() {
     let text = format!(

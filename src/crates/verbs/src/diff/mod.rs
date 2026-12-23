@@ -9,6 +9,7 @@
 //! | `look`, `values` | which questions are tried |
 //! | `smaller` | the smallest question that tells the two apart |
 //! | `one` | one question to a program and the same with a change in a body, for `ask` |
+//! | `promises` | what a declaration says it may write, use and fail with |
 //! | `sides` | the two programs somebody names: a folder, a file, a commit |
 //! | `tell` | the answer as text, Markdown and JSON |
 //!
@@ -19,6 +20,7 @@ mod carry;
 mod look;
 mod one;
 mod pair;
+mod promises;
 mod sides;
 mod smaller;
 mod tell;
@@ -66,7 +68,8 @@ pub struct Difference {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Named {
     pub decl: String,
-    pub kind: &'static str,
+    /// The word it is declared with, `counter` for a use of that kind.
+    pub kind: String,
     /// `todo/board.slg:47:10`.
     pub at: String,
 }
@@ -77,7 +80,8 @@ pub struct Compared {
     pub is: Named,
     /// What it leans on that changed, when it did not itself.
     pub through: Vec<String>,
-    /// Fields, variants and parameters that are new, gone or taken to be renamed.
+    /// Fields, variants and parameters that are new, gone or taken to be renamed, and what it promises that it did not
+    /// before, or no more: what it may write, what else it uses, and how it may fail.
     pub shape: Vec<String>,
     pub witnesses: Vec<Witness>,
     pub runs: u32,
@@ -187,21 +191,26 @@ pub fn diff(
 
 fn named(pairs: &Pairs<'_>, which: Which, e: &DeclEntry) -> Named {
     let p = pairs.program(which);
-    Named { decl: e.name.clone(), kind: p.kind_of(e.r), at: p.location(p.info(e.r).span).to_string() }
+    let kind = if p.is_part(e.r) { p.kind_of(e.r) } else { p.written_kind(e.r) };
+    Named { decl: e.name.clone(), kind: kind.to_string(), at: p.location(p.info(e.r).span).to_string() }
 }
 
-/// What to look at: all that is written differently, and every `fn` and rule that leans on it.
+/// What to look at: all that is written differently, and every `fn` and rule that leans on it. What a use of a kind
+/// stands for is written nowhere but in the use, so each part of it leans on that.
 fn items<'a>(pairs: &'a Pairs<'_>, is_asked: &dyn Fn(&DeclRef) -> bool) -> Vec<Item<'a>> {
     let [old, new] = &pairs.indexes;
     let mut out = Vec::new();
     for entry in &new.decls {
         let there = pairs.there(Which::New, entry.r).and_then(|d| old.get(d));
         let Some(was) = there.filter(|_| is_asked(&entry.r)) else { continue };
-        let changed = was.body != entry.body;
-        let through = if changed || !matches!(entry.r, DeclRef::Fn(_) | DeclRef::Rule(_)) {
-            Vec::new()
-        } else {
-            leans_on(pairs, was, entry)
+        let differs = was.body != entry.body;
+        let p = pairs.program(Which::New);
+        let of = p.expansion(entry.r).filter(|_| differs && p.is_part(entry.r));
+        let changed = differs && of.is_none();
+        let through = match (of, entry.r) {
+            (Some(of), _) => vec![format!("{}.{}", p.module(of.module).name, of.name)],
+            (None, DeclRef::Fn(_) | DeclRef::Rule(_)) if !changed => leans_on(pairs, was, entry),
+            _ => Vec::new(),
         };
         if changed || !through.is_empty() {
             let cases_only = changed && was.runs == entry.runs;
@@ -294,10 +303,11 @@ fn asked(duo: &mut Duo<'_>, item: &Item<'_>, is: Named, config: Config) -> Compa
         _ => (false, false),
     };
     let ((foreign, generic), (foreign_now, generic_now)) = (of(p, item.refs[0]), of(q, item.refs[1]));
-    let shape = match (params_of(p, item.refs[0]), params_of(q, item.refs[1])) {
+    let mut shape = match (params_of(p, item.refs[0]), params_of(q, item.refs[1])) {
         (Some(a), Some(b)) => params_said(p, a, q, b),
         _ => Vec::new(),
     };
+    shape.extend(promises::said(duo.pairs, item.refs));
     if foreign || foreign_now {
         return Compared { shape, ..Compared::not(is, "its body is `foreign`: only a backend runs it") };
     }

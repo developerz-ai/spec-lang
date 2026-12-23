@@ -60,9 +60,10 @@ fn told(program: &Checked, law: LawId, run: &Retold, others: &[(String, Value)])
                 say(Word::Given, format!("{} is {}", words(&p.state(*s).info.name), e.value_as(labels, v)));
             }
             Value::Map(entries) if !entries.is_empty() => {
-                entries.iter().for_each(|(k, v)| say(Word::Given, e.is_now(&e.entry(*s, &e.value(k)), "is", v)));
+                let item = p.state(*s).ty.item();
+                entries.iter().for_each(|(k, v)| say(Word::Given, e.is_now(&e.entry_of(*s, k), "is", item, v)));
             }
-            v => say(Word::Given, e.is_now(&words(&p.state(*s).info.name), "is", v)),
+            v => say(Word::Given, e.is_now(&words(&p.state(*s).info.name), "is", Some(&p.state(*s).ty), v)),
         }
     }
     for (name, v) in others {
@@ -127,16 +128,18 @@ fn reply(reply: &Value) -> &Value {
 fn changes(e: English<'_>, before: &World, after: &World) -> Vec<String> {
     let mut out = Vec::new();
     for (s, (a, b)) in states(e.p).zip(before.states.iter().zip(&after.states)).filter(|(_, (a, b))| a != b) {
-        let name = words(&e.p.state(s).info.name);
+        let StateDecl { info, ty, .. } = e.p.state(s);
+        let name = words(&info.name);
         if !labels(e.p, s).is_empty() {
             out.push(format!("{name} is now another"));
         } else if let (Value::Map(a), Value::Map(b)) = (a, b) {
             for (k, v) in b.iter().filter(|(k, v)| a.get(k) != Some(v)) {
-                out.push(e.is_now(&e.entry(s, &e.value(k)), "is now", v));
+                out.push(e.is_now(&e.entry_of(s, k), "is now", ty.item(), v));
             }
-            out.extend(a.keys().filter(|k| !b.contains_key(k)).map(|k| format!("{} is gone", e.entry(s, &e.value(k)))));
+            out.extend(a.keys().filter(|k| !b.contains_key(k)).map(|k| format!("{} is gone", e.entry_of(s, k))));
         } else {
-            out.push(format!("{name} is now {}, it was {}", e.value(b), e.value(a)));
+            let [a, b] = [a, b].map(|v| e.typed(Some(ty), v));
+            out.push(format!("{name} is now {b}, it was {a}"));
         }
     }
     out

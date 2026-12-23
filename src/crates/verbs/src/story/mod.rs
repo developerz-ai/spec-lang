@@ -94,7 +94,7 @@ pub(crate) fn story(program: &Checked, check: Check, judged: &Judged, config: Co
     let mut out = Story {
         check: check.name(p),
         kind: check.kind().as_str(),
-        title: words(info.name.rsplit('.').next().unwrap_or(&info.name)),
+        title: words(&info.name),
         whys: Vec::new(),
         claims: Vec::new(),
         lines: Vec::new(),

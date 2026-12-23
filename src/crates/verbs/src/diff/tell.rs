@@ -60,7 +60,7 @@ impl Witness {
 
 impl Named {
     fn json(&self) -> Object {
-        Object::new().set("decl", &self.decl).set("kind", self.kind).set("at", &self.at)
+        Object::new().set("decl", &self.decl).set("kind", &self.kind).set("at", &self.at)
     }
 }
 

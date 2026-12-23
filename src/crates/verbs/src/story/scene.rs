@@ -69,13 +69,13 @@ impl<'p> Scene<'p> {
             && !entries.is_empty()
         {
             for (k, v) in entries {
-                self.say(depth, Word::Given, e.is(&e.entry(*s, &e.expr(k)), v));
+                self.say(depth, Word::Given, e.is(&e.entry_at(*s, k), v));
             }
             return;
         }
         let name = match (&place.root, &place.path[..]) {
             (PlaceRoot::State(s), []) => words(&e.p.state(*s).info.name),
-            (PlaceRoot::State(s), [PlaceStep::Index(key)]) => e.entry(*s, &e.expr(key)),
+            (PlaceRoot::State(s), [PlaceStep::Index(key)]) => e.entry_at(*s, key),
             _ => format!("`{}`", one_line(e.p.snippet(place.span))),
         };
         self.say(depth, Word::Given, e.is(&name, value));

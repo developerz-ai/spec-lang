@@ -3,6 +3,8 @@
 
 use spec_lang_engine::display::show;
 use spec_lang_engine::{Event, Failure, Source, Value};
+use spec_lang_ir::shape::open;
+use spec_lang_ir::visit::{exprs_of, walk_expr};
 use spec_lang_ir::*;
 
 /// `set_limit` is `set limit`, `LastOwner` is `last owner`.
@@ -40,6 +42,11 @@ fn one_of(name: &str) -> String {
 
 /// What somebody does who calls the rule `name`: `accepts`, `sets limit`; `marks done`, where it says what is so then.
 fn does(name: &str) -> String {
+    // `seats.refill` is what a use of a kind or a type has: `refills seats`.
+    if let Some((owner, name)) = name.rsplit_once('.') {
+        let (does, owner) = (does(name), words(owner));
+        return if does.ends_with('"') { format!("{does} to {owner}") } else { format!("{does} {owner}") };
+    }
     let all = words(name);
     let (verb, rest) =
         all.split_once(' ').map_or((all.as_str(), String::new()), |(verb, rest)| (verb, format!(" {rest}")));
@@ -93,9 +100,20 @@ pub(super) enum Moment {
 /// Parameters whose name says no more than the number does.
 const NUMBERS: [&str; 5] = ["no", "id", "n", "nr", "number"];
 
+/// Whether a value says by itself what the parameter `name` is: `user 2` for `user`, and an id for a single letter.
+fn says_it(name: &str, v: &str) -> bool {
+    let of = v.split_once(' ').filter(|(_, no)| no.bytes().all(|b| b.is_ascii_digit())).map(|(of, _)| of);
+    let name = words(name);
+    v == name || of.is_some_and(|of| of == name || name.len() == 1)
+}
+
+/// `day 3`, but `user 2` for a `user`.
+fn named((name, v): (&str, String)) -> String {
+    if says_it(name, &v) { v } else { format!("{} {v}", words(name)) }
+}
+
 /// `, to bob, with today and priority high`: what is called today is what is given for it.
 fn with<'a>(args: impl Iterator<Item = (&'a str, String)>) -> String {
-    let named = |(param, v): (&str, String)| if v == words(param) { v } else { format!("{} {v}", words(param)) };
     let joins = |param: &str| ["to", "from", "into", "at", "in", "on", "by", "for", "of", "until"].contains(&param);
     let (joined, others): (Vec<_>, Vec<_>) = args.partition(|(param, _)| joins(param));
     let joined = joined.into_iter().map(|x| format!(", {}", named(x))).collect::<String>();
@@ -118,8 +136,10 @@ impl<'p> English<'p> {
 
     /// Who does what: `ana accepts "t1"`, `somebody adds "milk", with priority high`. The caller is the parameter `by`.
     /// A number alone does not say what it counts: `user 1 promotes org 1, with user 2`.
-    fn act(&self, name: &str, args: Vec<(&str, String)>) -> String {
-        let (by, others): (Vec<_>, Vec<_>) = args.into_iter().partition(|(param, _)| *param == "by");
+    fn act(&self, rule: RuleId, args: Vec<(&str, String)>) -> String {
+        let name = &self.p.rule(rule).info.name;
+        let acts = |param: &str| param == "by" && !self.is_amount(rule);
+        let (by, others): (Vec<_>, Vec<_>) = args.into_iter().partition(|(param, _)| acts(param));
         let who = by.into_iter().next().map_or_else(|| "somebody".to_string(), |(_, who)| who);
         let mut others = others.into_iter();
         let is_told = |param: &str, v: &str| !v.starts_with(|c: char| c.is_ascii_digit()) || NUMBERS.contains(&param);
@@ -135,19 +155,33 @@ impl<'p> English<'p> {
         let given = rule.params.iter().zip(args.iter()).filter_map(|(x, a)| {
             let a = a.as_ref()?;
             let has_name = matches!(a.kind, ExprKind::Const(_) | ExprKind::Local(_));
-            Some((x.name.as_str(), if has_name { self.expr(a) } else { self.who(x, self.expr(a)) }))
+            Some((x.name.as_str(), if has_name { self.expr(a) } else { self.who(r, x, self.expr_of(&x.ty, a)) }))
         });
-        self.act(&rule.info.name, given.collect())
+        self.act(r, given.collect())
+    }
+
+    /// Whether the `by` of a rule says how much and not who: nobody counts with a caller.
+    fn is_amount(&self, rule: RuleId) -> bool {
+        let is_by = |x: &Expr| matches!(&x.kind, ExprKind::Local(name) if *name == "by");
+        let mut counts = false;
+        for e in exprs_of(self.p, DeclRef::Rule(rule)) {
+            walk_expr(self.p, e, &mut |x| {
+                if let ExprKind::Binary(BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod, a, b) = &x.kind
+                {
+                    counts |= is_by(a) || is_by(b);
+                }
+            });
+        }
+        counts
     }
 
     /// `user 4`: whoever acts and has no name goes by the type.
-    fn who(&self, x: &Param, v: String) -> String {
+    fn who(&self, rule: RuleId, x: &Param, v: String) -> String {
         match &x.ty {
-            _ if x.name != "by" => v,
-            Ty::Named(t, _) | Ty::Id(Brand::Type(t)) => {
-                let name = words(&self.p.ty(*t).info.name);
-                format!("{} {v}", name.strip_suffix(" id").unwrap_or(&name))
-            }
+            _ if x.name != "by" || self.is_amount(rule) => v,
+            // An id says itself what it is of.
+            Ty::Id(_) => v,
+            Ty::Named(t, _) => format!("{} {v}", self.of_type(*t)),
             _ => format!("caller {v}"),
         }
     }
@@ -166,8 +200,8 @@ impl<'p> English<'p> {
             Source::Rule(r) => {
                 let rule = self.p.rule(r);
                 let given = rule.params.iter().zip(&e.args);
-                let given = given.map(|(x, v)| (x.name.as_str(), self.who(x, self.given_to(x, v))));
-                self.act(&rule.info.name, given.collect())
+                let given = given.map(|(x, v)| (x.name.as_str(), self.who(r, x, self.given_to(x, v))));
+                self.act(r, given.collect())
             }
             Source::Deadline { flow, .. } => format!("the time of {} runs out", words(&self.p.flow(flow).info.name)),
         }
@@ -190,24 +224,42 @@ impl<'p> English<'p> {
         self.refused(&f.name, &self.each(fields, &f.data))
     }
 
+    /// What one of a type is called: `user` for a `UserId`.
+    fn of_type(&self, t: TypeId) -> String {
+        let name = words(&self.p.ty(t).info.name);
+        name.strip_suffix(" id").unwrap_or(&name).to_string()
+    }
+
     /// A value from where these labels are, as [`Self::value`]: of a labelled one only that it is.
     pub(super) fn value_as(&self, labels: LabelSet, v: &Value) -> String {
+        self.hidden(labels).unwrap_or_else(|| self.value(v))
+    }
+
+    fn hidden(&self, labels: LabelSet) -> Option<String> {
         match labels {
-            LabelSet { secret: true, .. } => "a secret".into(),
-            LabelSet { pii: true, .. } => "a private value".into(),
-            LabelSet::NONE => self.value(v),
+            LabelSet { secret: true, .. } => Some("a secret".into()),
+            LabelSet { pii: true, .. } => Some("a private value".into()),
+            LabelSet::NONE => None,
         }
+    }
+
+    /// A value in a place of the type `ty` with these labels on it.
+    fn placed(&self, on: &[Label], ty: &Ty, v: &Value) -> String {
+        self.hidden(self.p.labels_of(on, ty)).unwrap_or_else(|| self.typed(Some(ty), v))
     }
 
     /// The argument for `x`.
     pub(super) fn given_to(&self, x: &Param, v: &Value) -> String {
-        self.value_as(self.p.labels_of(&x.labels, &x.ty), v)
+        self.placed(&x.labels, &x.ty, v)
     }
 
     /// The value of each of these fields.
     fn each(&self, fields: &[Field], xs: &[Value]) -> Vec<String> {
-        let labels = |i: usize| fields.get(i).map_or(LabelSet::NONE, |f| self.p.labels_of(&f.labels, &f.ty));
-        xs.iter().enumerate().map(|(i, x)| self.value_as(labels(i), x)).collect()
+        let one = |(i, x): (usize, &Value)| match fields.get(i) {
+            Some(f) => self.placed(&f.labels, &f.ty, x),
+            None => self.value(x),
+        };
+        xs.iter().enumerate().map(one).collect()
     }
 
     /// The labels of the type of a record or a variant.
@@ -217,8 +269,17 @@ impl<'p> English<'p> {
 
     /// A value as somebody says it.
     pub(super) fn value(&self, v: &Value) -> String {
-        let all = |xs: &mut dyn Iterator<Item = &Value>| xs.map(|x| self.value(x)).collect::<Vec<_>>();
+        self.typed(None, v)
+    }
+
+    /// The same of a value whose type is known: an id goes by what it is of, `user 1`.
+    pub(super) fn typed(&self, ty: Option<&Ty>, v: &Value) -> String {
+        let ty = ty.map(|ty| open(self.p, ty).0);
+        let ty = ty.as_deref();
+        let item = ty.and_then(|ty| if let Ty::Set(x) | Ty::Option(x) = ty { Some(&**x) } else { ty.item() });
+        let all = |xs: &mut dyn Iterator<Item = &Value>| xs.map(|x| self.typed(item, x)).collect::<Vec<_>>();
         match v {
+            Value::Id(n) => format!("{} {n}", if let Some(Ty::Id(of)) = ty { self.brand(of) } else { "id".into() }),
             Value::Unit => "nothing".into(),
             Value::Bool(b) => if *b { "true" } else { "false" }.into(),
             Value::List(xs) if xs.is_empty() => "empty".into(),
@@ -227,7 +288,8 @@ impl<'p> English<'p> {
             Value::List(xs) => in_order(&all(&mut xs.iter())),
             Value::Set(xs) => format!("exactly {}", listed(&all(&mut xs.iter()))),
             Value::Map(xs) => {
-                let each = xs.iter().map(|(k, x)| format!("{}: {}", self.value(k), self.value(x)));
+                let key = ty.and_then(Ty::key);
+                let each = xs.iter().map(|(k, x)| format!("{}: {}", self.typed(key, k), self.typed(item, x)));
                 format!("[{}]", each.collect::<Vec<_>>().join("; "))
             }
             Value::Record(t, _) | Value::Variant(t, ..) if !self.type_of(*t).is_empty() => {
@@ -255,8 +317,36 @@ impl<'p> English<'p> {
         }
     }
 
+    fn brand(&self, of: &Brand) -> String {
+        match of {
+            Brand::Type(t) => self.of_type(*t),
+            Brand::Name(name) => words(name),
+            Brand::Param(_) => "id".into(),
+        }
+    }
+
+    /// `Id(1)` where one of the type `ty` stands.
+    fn expr_of(&self, ty: &Ty, e: &Expr) -> String {
+        let id = if let ExprKind::Call { callee: Callee::Id, args, .. } = &e.kind { args.first() } else { None };
+        match (ty, id) {
+            (Ty::Id(of), Some(Some(no))) => format!("{} {}", self.brand(of), self.expr(no)),
+            _ => self.expr(e),
+        }
+    }
+
+    /// The entry of a state under a key that was made.
+    pub(super) fn entry_of(&self, state: StateId, key: &Value) -> String {
+        self.entry(state, &self.typed(self.p.state(state).ty.key(), key))
+    }
+
+    /// The entry of a state under a key as it is written.
+    pub(super) fn entry_at(&self, state: StateId, key: &Expr) -> String {
+        let of = self.p.state(state).ty.key();
+        self.entry(state, &of.map_or_else(|| self.expr(key), |ty| self.expr_of(ty, key)))
+    }
+
     /// The entry `key` of a state: `order 1`.
-    pub(super) fn entry(&self, state: StateId, key: &str) -> String {
+    fn entry(&self, state: StateId, key: &str) -> String {
         let one = one_of(&self.p.state(state).info.name);
         // `seat (org 1, user 2)` says already what it is.
         let says_so = key.strip_prefix(one.as_str()).is_some_and(|rest| rest.starts_with(' '));
@@ -277,7 +367,7 @@ impl<'p> English<'p> {
     }
 
     /// [`Self::is`] of a value.
-    pub(super) fn is_now(&self, what: &str, is: &str, v: &Value) -> String {
+    pub(super) fn is_now(&self, what: &str, is: &str, ty: Option<&Ty>, v: &Value) -> String {
         if let Value::Record(t, xs) = v
             && let TypeDef::Record(fields) = &self.p.ty(*t).def
             && !xs.is_empty()
@@ -285,7 +375,7 @@ impl<'p> English<'p> {
         {
             return has(what, fields.iter().map(|f| f.name.as_str()).zip(self.each(fields, xs)).collect());
         }
-        format!("{what} {is} {}", self.value(v))
+        format!("{what} {is} {}", self.typed(ty, v))
     }
 
     /// Of an expression that is a world at the moment spoken of: when that is.
@@ -387,6 +477,7 @@ impl<'p> English<'p> {
                 _ => format!("the {} of {}", words(name), self.part(recv)),
             },
             ExprKind::Index { recv, key } => match &recv.kind {
+                ExprKind::State(s) if matches!(self.p.state(*s).ty.key(), Some(Ty::Id(_))) => self.entry_at(*s, key),
                 ExprKind::State(s) => self.entry(*s, &self.part(key)),
                 ExprKind::Prop { recv: moment, name } if self.is_state(name) && self.when(moment).is_some() => {
                     format!("{} {}{}", one_of(name), self.part(key), self.when(moment).unwrap_or_default())
@@ -443,13 +534,15 @@ impl<'p> English<'p> {
             Callee::Rule(r) => self.call(*r, args),
             Callee::Fn(f) => {
                 let f = p.func(*f);
-                let each = self.given(f.params.iter().map(|x| x.name.as_str()).collect(), args);
-                bracketed(&f.info.name, each)
+                let given = f.params.iter().zip(args.iter());
+                let each = given.filter_map(|(x, a)| Some((x.name.as_str(), self.expr_of(&x.ty, a.as_ref()?))));
+                bracketed(&f.info.name, each.collect())
             }
             Callee::Record(t) => match &p.ty(*t).def {
                 TypeDef::Record(fields) => holds(&p.ty(*t).info.name, fields),
                 _ => return None,
             },
+            Callee::Id => format!("id {}", self.expr(args.first()?.as_ref()?)),
             Callee::Variant(t, _) if *t == p.option_type => self.given(vec!["value"], args).pop()?.1,
             Callee::Variant(t, tag) => {
                 let v = self.variant(*t, *tag)?;
@@ -491,6 +584,7 @@ impl<'p> English<'p> {
             Ty::Text => "any text".into(),
             Ty::Bool => "true or false".into(),
             Ty::Named(t, _) => format!("any {}", words(&self.p.ty(*t).info.name)),
+            Ty::Id(of) => format!("any {} id", self.brand(of)),
             Ty::Option(inner) => format!("{} or nothing", self.any(inner)),
             ty => match ty {
                 Ty::Range(r) if r.base == Ty::Int && r.whole().is_ok() => {
@@ -505,7 +599,7 @@ impl<'p> English<'p> {
 
 /// `order (day 3, paid true)`: by name, so that nothing depends on the order.
 fn bracketed(name: &str, each: Vec<(&str, String)>) -> String {
-    let each: Vec<String> = each.into_iter().map(|(name, v)| format!("{} {v}", words(name))).collect();
+    let each: Vec<String> = each.into_iter().map(named).collect();
     if each.is_empty() { words(name) } else { format!("{} ({})", words(name), each.join(", ")) }
 }
 
@@ -514,7 +608,7 @@ fn held(name: &str, fields: &[Field], values: Vec<String>) -> String {
 }
 
 fn has(what: &str, each: Vec<(&str, String)>) -> String {
-    let each: Vec<String> = each.into_iter().map(|(name, v)| format!("{} {v}", words(name))).collect();
+    let each: Vec<String> = each.into_iter().map(named).collect();
     format!("{what} has {}", listed(&each))
 }
 
