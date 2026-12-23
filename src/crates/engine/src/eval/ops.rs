@@ -150,11 +150,24 @@ impl Interp<'_> {
         rest: &[(CmpOp, Expr)],
         mut see: impl FnMut(CmpOp, (Span, &Value), (Span, &Value), bool),
     ) -> Halted<Value> {
-        let (mut left, mut at) = (self.eval(env, first)?, first.span);
+        let mut left = match self.glance(env, first) {
+            Some(left) => {
+                // Most are of two sides, both to be looked at.
+                if let [(op, e)] = rest
+                    && let Some(right) = self.glance(env, e)
+                {
+                    let holds = self.link(*op, &left, &right, e.span)?;
+                    see(*op, (first.span, &left), (e.span, &right), holds);
+                    return Ok(Value::Bool(holds));
+                }
+                left.into_owned()
+            }
+            None => self.eval(env, first)?,
+        };
+        let mut at = first.span;
         for (op, e) in rest {
             let right = self.eval(env, e)?;
-            let holds = self.compare_one(*op, &left, &right, e.span)?;
-            self.watch.iter().for_each(|w| w.part(e.span, holds));
+            let holds = self.link(*op, &left, &right, e.span)?;
             see(*op, (at, &left), (e.span, &right), holds);
             if !holds {
                 return Ok(Value::Bool(false));
@@ -164,7 +177,14 @@ impl Interp<'_> {
         Ok(Value::Bool(true))
     }
 
-    fn compare_one(&mut self, op: CmpOp, a: &Value, b: &Value, span: Span) -> Halted<bool> {
+    /// Whether a link of a comparison holds. `span` is that of its right side.
+    fn link(&self, op: CmpOp, left: &Value, right: &Value, span: Span) -> Halted<bool> {
+        let holds = self.compare_one(op, left, right, span)?;
+        self.watch.iter().for_each(|w| w.part(span, holds));
+        Ok(holds)
+    }
+
+    fn compare_one(&self, op: CmpOp, a: &Value, b: &Value, span: Span) -> Halted<bool> {
         match op {
             CmpOp::Eq | CmpOp::Ne => {
                 self.need_comparable(a, span)?;
@@ -195,7 +215,7 @@ impl Interp<'_> {
     }
 
     /// `x in c`.
-    pub(crate) fn contains(&mut self, c: &Value, x: &Value, span: Span) -> Halted<bool> {
+    pub(crate) fn contains(&self, c: &Value, x: &Value, span: Span) -> Halted<bool> {
         match c {
             Value::List(xs) => Ok(xs.contains(x)),
             Value::Set(xs) => Ok(xs.contains(x)),

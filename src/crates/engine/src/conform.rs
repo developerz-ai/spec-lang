@@ -54,7 +54,30 @@ impl Interp<'_> {
     }
 
     fn held(&mut self, v: &Value, ty: &Ty, asked: Asked) -> Halted<Option<String>> {
+        if self.is_held_plainly(v, ty, asked) {
+            return Ok(None);
+        }
         self.nest(None, |it| it.held_kind(v, ty, asked))
+    }
+
+    /// What most values are asked, and most are: a look at the kind, or at the bounds of a range of whole numbers. `false`
+    /// says nothing.
+    fn is_held_plainly(&self, v: &Value, ty: &Ty, asked: Asked) -> bool {
+        let plainly = match (ty, v) {
+            (Ty::Bool, Value::Bool(_))
+            | (Ty::Int, Value::Int(_))
+            | (Ty::Text, Value::Text(_))
+            | (Ty::Time, Value::Time(_))
+            | (Ty::Unit, Value::Unit) => true,
+            (Ty::Range(r), Value::Int(n)) if r.base == Ty::Int => {
+                r.whole().is_ok_and(|(lo, hi)| lo <= *n && if r.inclusive { *n <= hi } else { *n < hi })
+            }
+            (Ty::Named(t, args), Value::Record(u, _) | Value::Variant(u, ..)) => {
+                u == t && args.is_empty() && asked.made == Made::Here && !self.shapes.nests(*t)
+            }
+            _ => false,
+        };
+        plainly && self.looks_as_deep_as(1)
     }
 
     fn held_kind(&mut self, v: &Value, ty: &Ty, asked: Asked) -> Halted<Option<String>> {

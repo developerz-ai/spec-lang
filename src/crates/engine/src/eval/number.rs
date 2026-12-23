@@ -252,7 +252,7 @@ impl Interp<'_> {
     }
 
     /// How `a` stands to `b`, where one of them at least is no plain `Int`.
-    pub(super) fn order(&mut self, a: &Value, b: &Value, span: Span) -> Halted<Ordering> {
+    pub(super) fn order(&self, a: &Value, b: &Value, span: Span) -> Halted<Ordering> {
         if self.one_kind(a, b) { Ok(a.cmp(b)) } else { Err(self.not_one_kind(a, b, span)) }
     }
 

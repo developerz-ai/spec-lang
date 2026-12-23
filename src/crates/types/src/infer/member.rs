@@ -530,7 +530,7 @@ impl<'p> Body<'_, 'p> {
                 .wrong(d.with_note(format!("a sum begins with 0: `xs.fold(0, {})`", self.p.snippet(f.value.span))));
         }
         // `s.card` of a world with the one state `cards`, which also stands for that state.
-        let state = self.it.typed.only_state.get(&recv.id).map(|s| self.p.state(*s).info.name.clone());
+        let state = self.it.typed.only_state.get(recv.id).map(|s| self.p.state(*s).info.name.clone());
         let other = OTHER_NAMES.iter().find(|(theirs, _)| *theirs == name).map(|(_, ours)| (*ours).to_string());
         let alike = |n: &String| n.chars().next() == name.chars().next();
         let state = state.filter(|state| nearest(name, std::iter::once(state)).is_some());

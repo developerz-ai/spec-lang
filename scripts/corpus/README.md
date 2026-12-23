@@ -118,6 +118,10 @@ A program can behave right and still be one that nobody would take. So a target 
 | … by the clock | 1,800 s, 7,200 s for a build, for a command that gets on but too slowly: `the machine was busy`. What it ended is `not judged`, as is every side of a program whose engine was: no disagreement, but the judge does not exit 0 either |
 | `--times` | CPU seconds per side for printing, building and running, and each side's longest runs. A result that was already known costs nothing and is not in it: add `--force` |
 
+## Whether an engine answers as before
+
+`src/bin/same <binary>` asks another binary of the toolchain, one built before a change, and the one of now to test every program of the corpus, every POC and every program of `golden/`, and compares the whole replies byte for byte, digests and diagnostics with them. The one of now is asked once with one thread and once with four. It is no leg of the gate, for nothing there has the binary from before: whoever makes the interpreter faster runs it. It samples a fifth of what `test` does; `--full` samples all of it.
+
 ## Limits
 
 - Agreement is of statuses and digests: a diagnostic's code and message are compared for the engine alone, through `expected.tsv`.

@@ -28,6 +28,11 @@ impl Env {
         &self.targs
     }
 
+    /// The same for a call of so many parameters. There is room for a few locals more.
+    pub(super) fn for_call(targs: Vec<TyArg>, params: usize) -> Env {
+        Env { targs, vars: Vec::with_capacity(params + 4), ..Env::default() }
+    }
+
     /// The locals of one call of a lambda that `saw` these.
     pub(super) fn of_lambda(targs: &[TyArg], saw: &Rc<Vec<(Name, Value)>>, params: usize) -> Env {
         Env { targs: targs.to_vec(), seen: saw.clone(), vars: Vec::with_capacity(params), olds: Vec::new() }
@@ -66,6 +71,17 @@ impl Env {
 
     pub fn push(&mut self, name: Name, v: Value) {
         self.vars.push((name, v));
+    }
+
+    /// So many locals are about to be bound.
+    pub(crate) fn reserve(&mut self, more: usize) {
+        self.vars.reserve(more);
+    }
+
+    /// The value of the local that was bound when there were `n`.
+    pub(crate) fn nth(&self, n: usize) -> Option<&Value> {
+        let own = n.checked_sub(self.seen.len());
+        own.map_or_else(|| self.seen.get(n), |own| self.vars.get(own)).map(|(_, v)| v)
     }
 
     fn iter(&self) -> impl DoubleEndedIterator<Item = &(Name, Value)> {

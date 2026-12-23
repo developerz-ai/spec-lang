@@ -3,6 +3,7 @@
 //! (`xs.reversed()`). A name used the other way round is an error that says so.
 
 mod bytes;
+mod each;
 mod id;
 mod int;
 mod list;
@@ -94,22 +95,21 @@ impl Interp<'_> {
         let v = if let Value::Array(xs) = v { Value::List(xs) } else { v };
         let args = self.by_parameter(&v, name, args, span)?;
         let r = match &v {
-            Value::List(_) | Value::Set(_) | Value::Range(_) if name == "sum" => Some(self.sum(&v, &args, call)?),
             Value::Text(t) => self.text_method(t.clone(), name, &args, span)?,
-            Value::List(xs) => self.seq_method(Seq::List, xs, name, args, span)?,
+            Value::List(xs) => self.seq_method(Seq::List, xs, name, args, call)?,
             Value::Set(xs) if name == "contains" => match args.as_slice() {
                 [Some(x)] => Some(Value::Bool(xs.contains(x))),
                 _ => return Err(wrong_args(span, name, "one value")),
             },
             Value::Set(xs) => {
                 let items: Vec<Value> = xs.iter().cloned().collect();
-                self.seq_method(Seq::Set, &items, name, args, span)?
+                self.seq_method(Seq::Set, &items, name, args, call)?
             }
             Value::Range(_) => {
                 let items = self.items(v.clone(), span)?;
-                self.seq_method(Seq::Range, &items, name, args, span)?
+                self.seq_method(Seq::Range, &items, name, args, call)?
             }
-            Value::Map(m) => self.map_method(m, name, args, span)?,
+            Value::Map(m) => self.map_method(m, name, args, call)?,
             Value::Int(n) if name == "div" => self.int_div(*n, &args, span)?,
             Value::Int(n) => int::int_method(*n, name, &args),
             v if v.is_measure() => self.measure_method(v, name, args, call)?,
@@ -166,7 +166,7 @@ impl Interp<'_> {
     pub(crate) fn option(&self, v: Option<Value>) -> Value {
         match v {
             Some(x) => Value::Variant(self.prog.option_type, SOME_TAG, Rc::new(vec![x])),
-            None => Value::Variant(self.prog.option_type, NONE_TAG, Rc::new(Vec::new())),
+            None => Value::Variant(self.prog.option_type, NONE_TAG, self.nothing.clone()),
         }
     }
 }

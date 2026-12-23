@@ -5,7 +5,7 @@ use super::seq::Seq;
 use crate::error::Halted;
 use crate::interp::Interp;
 use crate::value::Value;
-use spec_lang_syntax::Span;
+use spec_lang_ir::Expr;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -28,13 +28,13 @@ impl Interp<'_> {
         m: &BTreeMap<Value, Value>,
         name: &str,
         args: Args,
-        span: Span,
+        call: &Expr,
     ) -> Halted<Option<Value>> {
         match (name, args.as_slice()) {
             ("get", [Some(k)]) => Ok(Some(self.option(m.get(k).cloned()))),
             ("filter" | "sort", _) => {
                 let values: Vec<Value> = m.values().cloned().collect();
-                self.seq_method(Seq::List, &values, name, args, span)
+                self.seq_method(Seq::List, &values, name, args, call)
             }
             _ => Ok(None),
         }

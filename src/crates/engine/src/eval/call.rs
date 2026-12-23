@@ -18,6 +18,13 @@ struct Lent<'a> {
     keys: Vec<Key>,
 }
 
+/// Whether each parameter has its argument, written in the order of the parameters, and none is lent to be changed.
+fn is_as_declared(args: &Args) -> bool {
+    let is_plain =
+        |x: &Option<Expr>| x.as_ref().is_some_and(|x| !matches!(x.kind, ExprKind::Borrow { mutable: true, .. }));
+    args.iter().all(is_plain) && args.written().is_sorted()
+}
+
 impl Interp<'_> {
     pub(crate) fn eval_call(
         &mut self,
@@ -33,6 +40,17 @@ impl Interp<'_> {
             Callee::Record(_) | Callee::Variant(..) => self.parts_of(env, e),
             _ => env.found(self.typed.inst(e)),
         };
+        if let Callee::Fn(f) = callee
+            && is_as_declared(args)
+        {
+            let params = &self.prog.func(f).params;
+            let mut own = Env::for_call(targs, params.len());
+            for (p, x) in params.iter().zip(args.iter().flatten()) {
+                let v = self.eval(env, x)?;
+                own.push(p.name, v);
+            }
+            return self.call_bound(f, own).map_err(|halt| self.at_argument(halt, callee, args, span));
+        }
         let (vals, lent) = self.args_and_lent(env, args)?;
         let gave = self.call(callee, &targs, vals, span).map_err(|halt| self.at_argument(halt, callee, args, span))?;
         if !lent.is_empty() {

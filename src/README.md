@@ -754,6 +754,19 @@ No check reports `proven`: that is what `spec-lang prove` says of claims (below)
 
 The extra user time is the cost of a fresh interpreter per run and of threads; it was not profiled. A world is a vector of shared roots, so copying one per step costs a few pointer copies; that was left as is.
 
+**What evaluation does not do twice.** Nobody can tell any of it: each takes the evaluation steps and the depth of the long way, so a run comes to the end of its budget at the same place, and the digests are the same.
+
+| Where | Instead of |
+|---|---|
+| a local, a state, a field, an argument of an event and what is reached through them is read where it stands (`engine/src/eval/glance.rs`) | a copy of each value on the way |
+| the function written in `xs.all(..)`, `map`, `filter` and the like runs among the locals that are there (`engine/src/stdlib/each.rs`) | a value made of it that holds a copy of every local, and a call of that for each item |
+| the arguments of a call are evaluated into the locals of its body (`engine/src/eval/call.rs`) | a list by parameter, and a second one by name |
+| a value of a plain type, a range of whole numbers or a record is checked by a look (`engine/src/conform.rs`) | the walk that a claim needs |
+| what a member of an expression names stands in a table by the expression's number (`types/src/by_expr.rs`) | a search in a tree |
+| a draw goes only into those parts of a world whose type can hold what it looks for (`testing/src/reach.rs`) | a walk through all of it |
+
+Measured on 2026-12-23, processor seconds of `spec-lang test pocs/<name>/src --no-cache --jobs 2`, development build, before and after: sheet 26.6 and 22.7, platformer 16.6 and 12.8, chess 5.1 and 3.7. One run each on a busy machine, the two builds in turn; `src/bin/same` shows that the replies are the same.
+
 ## `spec-lang prove`
 
 ```bash

@@ -23,19 +23,32 @@ impl<'p> Interp<'p> {
         params: &[Param],
         args: Vec<Option<Value>>,
     ) -> Halted<Env> {
-        let mut vals = Vec::new();
+        let before = env.mark();
+        env.reserve(params.len());
         for (p, a) in params.iter().zip(args) {
             let v = match (a, &p.default) {
                 (Some(v), _) => v,
-                (None, Some(d)) => self.eval(&mut env, d)?,
+                (None, Some(d)) => {
+                    let mark = env.mark();
+                    let v = self.eval(&mut env, d);
+                    env.truncate(mark);
+                    v?
+                }
                 (None, None) => {
                     return Err(Diag::error("E-TYPE-ARITY", p.span, format!("missing argument `{}`", p.name)).into());
                 }
             };
-            env.push(p.name, v.clone());
-            vals.push(v);
+            env.push(p.name, v);
         }
-        for (p, a) in params.iter().zip(&vals) {
+        self.check_bound(&env, before, decl, params)?;
+        Ok(env)
+    }
+
+    /// Whether each argument is of the type of its parameter, claims included. The first was bound when there were
+    /// `before` locals.
+    fn check_bound(&mut self, env: &Env, before: usize, decl: &DeclInfo, params: &[Param]) -> Halted<()> {
+        for (i, p) in params.iter().enumerate() {
+            let Some(a) = env.nth(before + i) else { break };
             let ty = env.ty(&p.ty);
             if let Some(reason) = self.conform(a, &ty, self.labels.at(p.span))? {
                 return Err(Diag::error(
@@ -48,7 +61,7 @@ impl<'p> Interp<'p> {
                 .into());
             }
         }
-        Ok(env)
+        Ok(())
     }
 
     /// Whether `v` is of the declared result type, claims included.
@@ -71,7 +84,19 @@ impl<'p> Interp<'p> {
     /// claims included.
     pub fn call_fn(&mut self, f: FnId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.func(f);
-        let mut env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
+        let env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
+        self.run_fn(f, env)
+    }
+
+    /// The same where `env` has the arguments and nothing else, and nobody has looked at them yet.
+    pub(crate) fn call_bound(&mut self, f: FnId, env: Env) -> Halted<Value> {
+        let d = self.prog.func(f);
+        self.check_bound(&env, 0, &d.info, &d.params)?;
+        self.run_fn(f, env)
+    }
+
+    fn run_fn(&mut self, f: FnId, mut env: Env) -> Halted<Value> {
+        let d = self.prog.func(f);
         self.made(DeclRef::Fn(f), &env);
         if d.access.is_empty() {
             self.answer(&mut env, f)

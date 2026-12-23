@@ -1,5 +1,6 @@
 //! What List, Set and range share: methods over their elements in order.
 
+use super::each::Way;
 use super::{Args, wrong_args};
 use crate::display::show;
 use crate::error::{Halt, Halted};
@@ -11,7 +12,7 @@ use spec_lang_ir::num::{Dim, F64, Ratio};
 use spec_lang_ir::{BinOp, Expr};
 use spec_lang_syntax::Span;
 use spec_lang_types::Type;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// Which collection a sequence method was called on: `map` of a `Set` is a `Set`.
@@ -23,37 +24,31 @@ pub(crate) enum Seq {
 }
 
 impl Interp<'_> {
-    fn rebuild(&self, kind: Seq, items: Vec<Value>) -> Value {
+    pub(super) fn rebuild(&self, kind: Seq, items: Vec<Value>) -> Value {
         match kind {
             Seq::Set => Value::Set(Rc::new(items.into_iter().collect::<BTreeSet<_>>())),
             Seq::List | Seq::Range => Value::list(items),
         }
     }
 
-    /// Apply a predicate and require a Bool.
-    fn holds(&mut self, f: &Value, arg: Value, span: Span) -> Halted<bool> {
-        let r = self.apply(f, [arg], span)?;
-        self.truth(r, span)
-    }
-
-    fn truth(&self, v: Value, span: Span) -> Halted<bool> {
+    pub(super) fn truth(&self, v: Value, span: Span) -> Halted<bool> {
         match v {
             Value::Bool(b) => Ok(b),
             other => Err(self.not_bool(&other, span)),
         }
     }
 
-    /// `call`: a `sum` of what `v` holds. That of no items is zero, of the type the call has.
-    pub(crate) fn sum(&mut self, v: &Value, args: &Args, call: &Expr) -> Halted<Value> {
+    /// `call`: a `sum` of what `f` gives of each item. That of no items is zero, of the type the call has.
+    pub(super) fn sum(
+        &mut self,
+        items: impl ExactSizeIterator<Item = Value>,
+        call: &Expr,
+        f: &mut dyn FnMut(&mut Self, Value) -> Halted<Value>,
+    ) -> Halted<Value> {
         let span = call.span;
-        let f = match args.as_slice() {
-            [] | [None] => None,
-            [Some(f @ Value::Func(_))] => Some(f),
-            _ => return Err(wrong_args(span, "sum", "at most one function")),
-        };
         let mut total = match self.typed.ty(call) {
             Some(Type::Time) => Value::Time(0),
-            Some(Type::Float(unit)) => return self.sum_of_floats(v, f, unit, span),
+            Some(Type::Float(unit)) => return self.sum_of_floats(items, unit, span, f),
             Some(Type::Decimal(scale, unit)) => {
                 with_unit(Value::Dec(Dec { value: Ratio::ZERO, scale: scale.digits(unit) }), unit)
             }
@@ -61,11 +56,8 @@ impl Interp<'_> {
         };
         let is_exact = matches!(self.typed.ty(call), Some(Type::Decimal(scale, unit)) if scale.digits(unit).is_none());
         let mut fractions = Vec::new();
-        for x in self.items(v.clone(), span)? {
-            let x = match f {
-                Some(f) => self.apply(f, vec![x], span)?,
-                None => x,
-            };
+        for x in items {
+            let x = f(self, x)?;
             // Fractions are added when all of them are there, as floats are.
             if is_exact {
                 fractions.push(x);
@@ -77,13 +69,16 @@ impl Interp<'_> {
     }
 
     /// Of floats the order of the additions shows: it is one fixed tree.
-    fn sum_of_floats(&mut self, v: &Value, f: Option<&Value>, unit: &Dim, span: Span) -> Halted<Value> {
-        let mut floats = Vec::new();
-        for x in self.items(v.clone(), span)? {
-            let x = match f {
-                Some(f) => self.apply(f, vec![x], span)?,
-                None => x,
-            };
+    fn sum_of_floats(
+        &mut self,
+        items: impl ExactSizeIterator<Item = Value>,
+        unit: &Dim,
+        span: Span,
+        f: &mut dyn FnMut(&mut Self, Value) -> Halted<Value>,
+    ) -> Halted<Value> {
+        let mut floats = Vec::with_capacity(items.len());
+        for x in items {
+            let x = f(self, x)?;
             let number = if let Value::Qty(x, _) = &x { x } else { &x };
             let Value::Float(x) = number else {
                 return Err(Diag::error("E-TYPE-MISMATCH", span, "`sum` adds numbers of one type")
@@ -101,51 +96,25 @@ impl Interp<'_> {
         items: &[Value],
         name: &str,
         args: Args,
-        span: Span,
+        call: &Expr,
     ) -> Halted<Option<Value>> {
+        let span = call.span;
         let given: Vec<&Value> = args.iter().flatten().collect();
-        let f = args.first().cloned().flatten();
-        let one_fn = |what: &str| {
-            f.clone().filter(|v| matches!(v, Value::Func(_))).ok_or_else(|| wrong_args(span, what, "one function"))
-        };
+        if let Some(way) = Way::of(name) {
+            let f = match (way, args.as_slice()) {
+                (Way::Sum | Way::Min | Way::Max, [] | [None]) => None,
+                (Way::Sum, [Some(f @ Value::Func(_))]) => Some(f),
+                (Way::Sum, _) => return Err(wrong_args(span, name, "at most one function")),
+                (_, [Some(f @ Value::Func(_)), ..]) => Some(f),
+                _ => return Err(wrong_args(span, name, "one function")),
+            };
+            let asks = &mut |it: &mut Self, x| match f {
+                Some(f) => it.apply(f, [x], span),
+                None => Ok(x),
+            };
+            return self.of_each(kind, items.iter().cloned(), way, call, asks).map(Some);
+        }
         let v = match name {
-            "filter" => {
-                let f = one_fn(name)?;
-                let mut out = Vec::new();
-                for x in items {
-                    if self.holds(&f, x.clone(), span)? {
-                        out.push(x.clone());
-                    }
-                }
-                self.rebuild(kind, out)
-            }
-            "map" => {
-                let f = one_fn(name)?;
-                let mut out = Vec::new();
-                for x in items {
-                    out.push(self.apply(&f, [x.clone()], span)?);
-                }
-                self.rebuild(kind, out)
-            }
-            "flat_map" => {
-                let f = one_fn(name)?;
-                let mut out = Vec::new();
-                for x in items {
-                    match self.apply(&f, [x.clone()], span)? {
-                        Value::List(ys) => out.extend(ys.iter().cloned()),
-                        other => {
-                            return Err(Diag::error(
-                                "E-TYPE-MISMATCH",
-                                span,
-                                "`flat_map` needs a function giving a List",
-                            )
-                            .with_expected("List", show(self.prog, &other))
-                            .into());
-                        }
-                    }
-                }
-                Value::list(out)
-            }
             "fold" => {
                 let [start, f] = given.as_slice() else {
                     return Err(wrong_args(span, name, "a start value and a function"));
@@ -155,50 +124,6 @@ impl Interp<'_> {
                     acc = self.apply(f, [acc, x.clone()], span)?;
                 }
                 acc
-            }
-            "all" | "any" => {
-                let f = one_fn(name)?;
-                let want = name == "any";
-                for (i, x) in items.iter().enumerate() {
-                    if self.holds(&f, x.clone(), span)? == want {
-                        self.stopped = i;
-                        return Ok(Some(Value::Bool(want)));
-                    }
-                }
-                Value::Bool(!want)
-            }
-            "find" | "position" => {
-                let f = one_fn(name)?;
-                for (i, x) in items.iter().enumerate() {
-                    if self.holds(&f, x.clone(), span)? {
-                        let found = if name == "find" { x.clone() } else { Value::Int(i as i128) };
-                        return Ok(Some(self.option(Some(found))));
-                    }
-                }
-                self.option(None)
-            }
-            "min" | "max" => {
-                let mut best: Option<(Value, &Value)> = None;
-                for x in items {
-                    let k = match &f {
-                        Some(f) => self.apply(f, [x.clone()], span)?,
-                        None => x.clone(),
-                    };
-                    let better = match &best {
-                        None => true,
-                        Some((bk, _)) => {
-                            if name == "min" {
-                                k < *bk
-                            } else {
-                                k > *bk
-                            }
-                        }
-                    };
-                    if better {
-                        best = Some((k, x));
-                    }
-                }
-                best.map(|(_, x)| x.clone()).ok_or_else(Halt::missing)?
             }
             "contains" => match given.as_slice() {
                 [x] => Value::Bool(items.contains(x)),
@@ -214,9 +139,10 @@ impl Interp<'_> {
                     Some(Value::Bool(true)) => true,
                     Some(_) => return Err(wrong_args(span, name, "`desc: Bool`")),
                 };
+                let by = args.first().and_then(Option::as_ref);
                 let mut keyed = Vec::new();
                 for x in items {
-                    let k = match &f {
+                    let k = match by {
                         Some(f) => self.apply(f, [x.clone()], span)?,
                         None => x.clone(),
                     };
@@ -250,16 +176,6 @@ impl Interp<'_> {
                 [Value::List(_)] => return Err(Halt::fail("Uneven")),
                 _ => return Err(wrong_args(span, name, "one List")),
             },
-            "group_by" => {
-                let f = one_fn(name)?;
-                let mut groups: BTreeMap<Value, Vec<Value>> = BTreeMap::new();
-                for x in items {
-                    let k = self.apply(&f, [x.clone()], span)?;
-                    self.need_comparable(&k, span)?;
-                    groups.entry(k).or_default().push(x.clone());
-                }
-                Value::Map(Rc::new(groups.into_iter().map(|(k, v)| (k, Value::list(v))).collect()))
-            }
             "get" if kind == Seq::List => self.list_get(items, name, &given, span)?,
             "join" if kind == Seq::List => self.list_join(items, name, &given, span)?,
             _ => return Ok(None),

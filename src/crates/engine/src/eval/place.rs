@@ -59,6 +59,12 @@ impl<'p> Interp<'p> {
     /// holds the claims of what encloses the place. Only then is it stored.
     pub(crate) fn assign(&mut self, env: &mut Env, p: &Place, keys: &[Key], v: Value) -> Halted<()> {
         let prog = self.prog;
+        if let (PlaceRoot::Local { name, ty: None }, []) = (&p.root, keys)
+            && let Some(at) = env.slot(*name)
+        {
+            *at = v;
+            return Ok(());
+        }
         let root = self.root(env, p)?;
         let types = self.place_types(env, p, &root, keys);
         let key = keys.last().and_then(|k| match k {

@@ -58,6 +58,71 @@ pub(crate) struct Sight<'p> {
     pub(crate) under: LabelSet,
 }
 
+/// What a draw looks for in what is around it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Sought {
+    At(Ty),
+    Numbers,
+    Texts,
+}
+
+/// Where a value of what is sought can stand: nobody looks into anything else.
+#[derive(Debug)]
+pub(crate) struct Holders {
+    sought: Sought,
+    /// By the number of a declared type, whether it can hold one.
+    named: Vec<bool>,
+}
+
+impl Holders {
+    pub(crate) fn of(p: &Program, sought: Sought) -> Self {
+        let mut found = Holders { sought, named: vec![false; p.types.len()] };
+        let mut grows = true;
+        while grows {
+            grows = false;
+            for (i, t) in p.types.iter().enumerate() {
+                if !found.named[i] && found.finds(&t.def) {
+                    (found.named[i], grows) = (true, true);
+                }
+            }
+        }
+        found
+    }
+
+    fn finds(&self, def: &TypeDef) -> bool {
+        match def {
+            TypeDef::Alias(t) => self.may(t),
+            TypeDef::Record(fields) => fields.iter().any(|f| self.may(&f.ty)),
+            TypeDef::Sum(variants) => variants.iter().flat_map(|v| &v.fields).any(|f| self.may(&f.ty)),
+            TypeDef::Rules(_) => false,
+        }
+    }
+
+    /// Whether a value that stands at `ty` is one.
+    fn is(&self, ty: &Ty) -> bool {
+        match &self.sought {
+            Sought::At(sought) => ty == sought,
+            Sought::Numbers => is_number(ty),
+            Sought::Texts => *ty == Ty::Text,
+        }
+    }
+
+    /// Whether one may stand at `ty`, or inside of it. What an argument of a type leads to is not worked out: one may.
+    fn may(&self, ty: &Ty) -> bool {
+        self.is(ty)
+            || match ty {
+                Ty::Named(t, args) => !args.is_empty() || self.named.get(t.index()) != Some(&false),
+                Ty::Param(_) => true,
+                Ty::Where(t, _) | Ty::Len(t, ..) | Ty::Atomic(t) | Ty::Replicated(t, _) => self.may(t),
+                Ty::Option(t) | Ty::List(t) | Ty::Set(t) | Ty::Array(t, _) => self.may(t),
+                Ty::Map(k, t) => self.may(k) || self.may(t),
+                Ty::Tuple(ts) => ts.iter().any(|t| self.may(t)),
+                // [`Sight::inside`] goes into no other.
+                _ => false,
+            }
+    }
+}
+
 /// The values that a draw under these labels finds at a type.
 type Asked = (LabelSet, Ty, Rc<Vec<Value>>);
 
@@ -70,11 +135,38 @@ pub(crate) struct Known {
     consts: Vec<(ConstId, Value)>,
     /// What was asked for once.
     asked: RefCell<Vec<Asked>>,
+    holders: RefCell<Vec<Rc<Holders>>>,
 }
 
 impl Known {
     pub(crate) fn new(mentions: Mentions, consts: Vec<(ConstId, Value)>) -> Self {
-        Known { numbers: Numbers::mentioned(&mentions), mentions, consts, asked: RefCell::default() }
+        Known {
+            numbers: Numbers::mentioned(&mentions),
+            mentions,
+            consts,
+            asked: RefCell::default(),
+            holders: RefCell::default(),
+        }
+    }
+
+    /// Where values of what is sought can stand.
+    pub(crate) fn holders(
+        &self,
+        p: &Program,
+        is_sought: impl Fn(&Sought) -> bool,
+        sought: impl FnOnce() -> Sought,
+    ) -> Rc<Holders> {
+        if let Some(known) = self.holders.borrow().iter().find(|h| is_sought(&h.sought)) {
+            return known.clone();
+        }
+        let now = Rc::new(Holders::of(p, sought()));
+        self.holders.borrow_mut().push(now.clone());
+        now
+    }
+
+    /// Those of `ty` itself.
+    pub(crate) fn holders_of(&self, p: &Program, ty: &Ty) -> Rc<Holders> {
+        self.holders(p, |s| matches!(s, Sought::At(t) if t == ty), || Sought::At(ty.clone()))
     }
 
     /// The values of the constants that stand at exactly the type `ty`.
@@ -82,15 +174,13 @@ impl Known {
         if let Some((.., values)) = self.asked.borrow().iter().find(|(by, t, _)| *by == sight.under && t == ty) {
             return values.clone();
         }
+        let p = &sight.marks.program.prog;
         let mut out = Vec::new();
+        let into = self.holders_of(p, ty);
         for (c, v) in &self.consts {
-            let c = sight.marks.program.prog.constant(*c);
+            let c = p.constant(*c);
             if let Some(declared) = &c.ty {
-                sight.each(sight.marks.constant(c), declared, v, &mut |t, v| {
-                    if t == ty {
-                        out.push(v.clone());
-                    }
-                });
+                sight.each(sight.marks.constant(c), declared, v, &into, &mut |v| out.push(v.clone()));
             }
         }
         let values = Rc::new(out);
@@ -112,44 +202,35 @@ impl<'w> Around<'w> {
         Around { call: None, world: Some(world) }
     }
 
-    /// Every value here that is in `sight`, with the type it stands at: the arguments of the call, then the states, each
-    /// value before what it holds.
-    fn each(&self, sight: Sight<'_>, f: &mut dyn FnMut(&Ty, &'w Value)) {
+    /// Every value here that is sought and in `sight`: the arguments of the call, then the states, each value before what
+    /// it holds.
+    fn each(&self, sight: Sight<'_>, into: &Holders, f: &mut dyn FnMut(&'w Value)) {
         let (p, marks) = (&sight.marks.program.prog, sight.marks);
         if let Some((call, rule)) = self.call.and_then(|call| Some((call, call.rule()?))) {
             let args = p.rule(rule).params.iter().zip(&call.args);
-            args.for_each(|(x, v)| sight.each(marks.param(x), &x.ty, v, f));
+            args.for_each(|(x, v)| sight.each(marks.param(x), &x.ty, v, into, f));
         }
         if let Some(world) = self.world {
-            p.states.iter().zip(&world.states).for_each(|(s, v)| sight.each(marks.state(s), &s.ty, v, f));
+            p.states.iter().zip(&world.states).for_each(|(s, v)| sight.each(marks.state(s), &s.ty, v, into, f));
         }
     }
 
-    /// Those that stand at exactly the type `ty`.
-    fn of(&self, sight: Sight<'_>, ty: &Ty) -> Vec<&'w Value> {
+    fn values(&self, sight: Sight<'_>, into: &Holders) -> Vec<&'w Value> {
         let mut out = Vec::new();
-        self.each(sight, &mut |t, v| {
-            if t == ty {
-                out.push(v);
-            }
-        });
+        self.each(sight, into, &mut |v| out.push(v));
         out
     }
 
-    fn numbers(&self, sight: Sight<'_>) -> Numbers {
+    fn numbers(&self, sight: Sight<'_>, into: &Holders) -> Numbers {
         let mut out = Numbers::default();
-        self.each(sight, &mut |t, v| {
-            if is_number(t) {
-                out.add(v);
-            }
-        });
+        self.each(sight, into, &mut |v| out.add(v));
         out
     }
 
-    fn texts(&self, sight: Sight<'_>) -> Vec<&'w str> {
+    fn texts(&self, sight: Sight<'_>, into: &Holders) -> Vec<&'w str> {
         let mut out = Vec::new();
-        self.each(sight, &mut |t, v| {
-            if let (Ty::Text, Value::Text(x)) = (t, v) {
+        self.each(sight, into, &mut |v| {
+            if let Value::Text(x) = v {
                 out.push(&**x);
             }
         });
@@ -161,33 +242,41 @@ impl<'w> Around<'w> {
 #[derive(Debug)]
 pub(crate) struct There<'w> {
     around: Around<'w>,
+    known: &'w Known,
     values: Vec<(LabelSet, Ty, Vec<&'w Value>)>,
     numbers: [Option<Numbers>; LabelSet::ALL.len()],
     texts: [Option<Vec<&'w str>>; LabelSet::ALL.len()],
 }
 
 impl<'w> There<'w> {
-    pub(crate) fn new(around: Around<'w>) -> Self {
-        There { around, values: Vec::new(), numbers: Default::default(), texts: Default::default() }
+    pub(crate) fn new(around: Around<'w>, known: &'w Known) -> Self {
+        There { around, known, values: Vec::new(), numbers: Default::default(), texts: Default::default() }
     }
 
-    /// [`Around::of`].
+    /// The values that stand at exactly the type `ty`.
     pub(crate) fn of(&mut self, sight: Sight<'_>, ty: &Ty) -> &[&'w Value] {
         let at = self.values.iter().position(|(by, t, _)| *by == sight.under && t == ty).unwrap_or_else(|| {
-            self.values.push((sight.under, ty.clone(), self.around.of(sight, ty)));
+            let into = self.known.holders_of(&sight.marks.program.prog, ty);
+            self.values.push((sight.under, ty.clone(), self.around.values(sight, &into)));
             self.values.len() - 1
         });
         &self.values[at].2
     }
 
-    /// [`Around::numbers`].
     pub(crate) fn numbers(&mut self, sight: Sight<'_>) -> &Numbers {
-        self.numbers[sight.at()].get_or_insert_with(|| self.around.numbers(sight))
+        self.numbers[sight.at()].get_or_insert_with(|| {
+            let p = &sight.marks.program.prog;
+            let into = self.known.holders(p, |s| *s == Sought::Numbers, || Sought::Numbers);
+            self.around.numbers(sight, &into)
+        })
     }
 
-    /// [`Around::texts`].
     pub(crate) fn texts(&mut self, sight: Sight<'_>) -> &[&'w str] {
-        self.texts[sight.at()].get_or_insert_with(|| self.around.texts(sight))
+        self.texts[sight.at()].get_or_insert_with(|| {
+            let p = &sight.marks.program.prog;
+            let into = self.known.holders(p, |s| *s == Sought::Texts, || Sought::Texts);
+            self.around.texts(sight, &into)
+        })
     }
 }
 
@@ -197,35 +286,45 @@ impl Sight<'_> {
         usize::from(self.under.bits())
     }
 
-    /// `v`, in a place of type `ty` with these labels, and all that it holds, as far as it is seen.
-    fn each<'v>(self, labels: LabelSet, ty: &Ty, v: &'v Value, f: &mut dyn FnMut(&Ty, &'v Value)) {
+    /// What is sought of `v`, in a place of type `ty` with these labels, and of all that it holds, as far as it is seen.
+    fn each<'v>(self, labels: LabelSet, ty: &Ty, v: &'v Value, into: &Holders, f: &mut dyn FnMut(&'v Value)) {
         if labels.within(self.under) {
-            self.inside(ty, v, f);
+            self.inside(ty, v, into, f);
         }
     }
 
-    fn inside<'v>(self, ty: &Ty, v: &'v Value, f: &mut dyn FnMut(&Ty, &'v Value)) {
-        f(ty, v);
-        match (ty, v) {
-            (Ty::Where(t, _) | Ty::Len(t, ..) | Ty::Atomic(t) | Ty::Replicated(t, _), v) => self.inside(t, v, f),
-            (Ty::Option(t), Value::Variant(_, _, xs)) => xs.iter().for_each(|x| self.inside(t, x, f)),
-            (Ty::List(t), Value::List(xs)) | (Ty::Array(t, _), Value::Array(xs)) => {
-                xs.iter().for_each(|x| self.inside(t, x, f));
+    fn inside<'v>(self, ty: &Ty, v: &'v Value, into: &Holders, f: &mut dyn FnMut(&'v Value)) {
+        if !into.may(ty) {
+            return;
+        }
+        if into.is(ty) {
+            f(v);
+        }
+        let mut all = |t: &Ty, xs: &mut dyn Iterator<Item = &'v Value>| {
+            if into.may(t) {
+                xs.for_each(|x| self.inside(t, x, into, f));
             }
-            (Ty::Set(t), Value::Set(xs)) => xs.iter().for_each(|x| self.inside(t, x, f)),
+        };
+        match (ty, v) {
+            (Ty::Where(t, _) | Ty::Len(t, ..) | Ty::Atomic(t) | Ty::Replicated(t, _), v) => self.inside(t, v, into, f),
+            (Ty::Option(t), Value::Variant(_, _, xs)) => all(t, &mut xs.iter()),
+            (Ty::List(t), Value::List(xs)) | (Ty::Array(t, _), Value::Array(xs)) => all(t, &mut xs.iter()),
+            (Ty::Set(t), Value::Set(xs)) => all(t, &mut xs.iter()),
             (Ty::Map(k, t), Value::Map(m)) => {
                 for (key, x) in m.iter() {
-                    self.inside(k, key, f);
-                    self.inside(t, x, f);
+                    self.inside(k, key, into, f);
+                    self.inside(t, x, into, f);
                 }
             }
-            (Ty::Tuple(ts), Value::Tuple(xs)) => ts.iter().zip(xs.iter()).for_each(|(t, x)| self.inside(t, x, f)),
+            (Ty::Tuple(ts), Value::Tuple(xs)) => {
+                ts.iter().zip(xs.iter()).for_each(|(t, x)| self.inside(t, x, into, f));
+            }
             (Ty::Named(id, args), v) => match (&self.marks.program.prog.ty(*id).def, v) {
-                (TypeDef::Alias(t), v) => self.inside(&t.subst(args), v, f),
-                (TypeDef::Record(fields), Value::Record(_, xs)) => self.parts(fields, args, xs, f),
+                (TypeDef::Alias(t), v) => self.inside(&t.subst(args), v, into, f),
+                (TypeDef::Record(fields), Value::Record(_, xs)) => self.parts(fields, args, xs, into, f),
                 (TypeDef::Sum(vs), Value::Variant(_, tag, xs)) => {
                     if let Some(variant) = vs.get(*tag as usize) {
-                        self.parts(&variant.fields, args, xs, f);
+                        self.parts(&variant.fields, args, xs, into, f);
                     }
                 }
                 _ => {}
@@ -234,9 +333,16 @@ impl Sight<'_> {
         }
     }
 
-    fn parts<'v>(self, fields: &[Field], args: &[TyArg], xs: &'v [Value], f: &mut dyn FnMut(&Ty, &'v Value)) {
+    fn parts<'v>(
+        self,
+        fields: &[Field],
+        args: &[TyArg],
+        xs: &'v [Value],
+        into: &Holders,
+        f: &mut dyn FnMut(&'v Value),
+    ) {
         for (field, x) in fields.iter().zip(xs) {
-            self.each(self.marks.field(field), &field.ty.subst(args), x, f);
+            self.each(self.marks.field(field), &field.ty.subst(args), x, into, f);
         }
     }
 }
@@ -267,17 +373,21 @@ mod tests {
             let id = p.types.iter().position(|t| t.info.name == name).unwrap();
             Ty::Named(TypeId(u32::try_from(id).unwrap()), Vec::new())
         };
-        let shown = |ty: &Ty| around.of(sight, ty).iter().map(|v| show(p, v)).collect::<Vec<_>>();
+        let into = |sought| Holders::of(p, sought);
+        let shown = |ty: &Ty| {
+            around.values(sight, &into(Sought::At(ty.clone()))).iter().map(|v| show(p, v)).collect::<Vec<_>>()
+        };
         assert_eq!(shown(&named("No")), ["5", "6", "7", "8", "9"]);
         assert_eq!(shown(&named("Name")), ["\"b\"", "\"a\""]);
         assert_eq!(shown(&named("Way")), ["On(9)"]);
         assert_eq!(shown(&named("Row")).len(), 2);
         // A value stands at each type on the way: `No` is a range, and only the items of the list stand at `Int`.
         assert_eq!(shown(&Ty::Int), ["1", "1"]);
-        let ints =
-            |around: Around<'_>| Whole::among(&around.numbers(sight)).iter().map(|Whole(n)| *n).collect::<Vec<_>>();
+        let ints = |around: Around<'_>| {
+            Whole::among(&around.numbers(sight, &into(Sought::Numbers))).iter().map(|Whole(n)| *n).collect::<Vec<_>>()
+        };
         assert_eq!(ints(around), [5, 6, 7, 8, 9, 1, 1]);
-        assert_eq!(around.texts(sight), ["b", "a"]);
+        assert_eq!(around.texts(sight, &into(Sought::Texts)), ["b", "a"]);
         assert!(ints(Around::default()).is_empty());
     }
 
@@ -298,9 +408,10 @@ mod tests {
         let around = Around::world(&world);
         let seen = LabelSet::ALL.map(|under| {
             let sight = Sight { marks: Marks::new(&program), under };
-            let numbers = around.numbers(sight);
+            let [numbers, texts] = [Sought::Numbers, Sought::Texts].map(|sought| Holders::of(&program.prog, sought));
+            let numbers = around.numbers(sight, &numbers);
             let ints: Vec<_> = Whole::among(&numbers).iter().map(|Whole(n)| *n).collect();
-            (around.texts(sight).concat(), ints)
+            (around.texts(sight, &texts).concat(), ints)
         });
         let of = |texts: &str, ints: &[i128]| (texts.to_string(), ints.to_vec());
         assert_eq!(seen, [of("a", &[2]), of("ab", &[2]), of("ac", &[1, 2]), of("abcd", &[1, 2])]);

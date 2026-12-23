@@ -170,7 +170,7 @@ impl Meter {
 /// What one interpreter may still spend.
 #[derive(Debug)]
 pub(crate) struct Fuel {
-    pub(crate) left: u64,
+    pub(crate) left: Cell<u64>,
     pub(crate) full: u64,
     meters: [Option<Meter>; 2],
 }
@@ -180,13 +180,23 @@ impl Fuel {
     pub(crate) fn of(watch: Option<&Watch>) -> Fuel {
         let full = watch.map_or(DEFAULT_BUDGET, |w| w.meter.left().min(w.meter.allowed.each).min(DEFAULT_BUDGET));
         let meters = [watch.map(|w| w.meter.clone()), watch.and_then(|w| w.beside.borrow().clone())];
-        Fuel { left: full, full, meters }
+        Fuel { left: Cell::new(full), full, meters }
+    }
+
+    /// `false`, and nothing is spent, where there is not so much.
+    #[inline]
+    pub(crate) fn spend(&self, steps: u64) -> bool {
+        let left = self.left.get().checked_sub(steps);
+        left.is_some_and(|left| {
+            self.left.set(left);
+            true
+        })
     }
 }
 
 impl Drop for Fuel {
     fn drop(&mut self) {
-        let took = self.full - self.left;
+        let took = self.full - self.left.get();
         for meter in self.meters.iter().flatten() {
             meter.spent.fetch_add(took, Ordering::Relaxed);
             meter.most.fetch_max(took, Ordering::Relaxed);

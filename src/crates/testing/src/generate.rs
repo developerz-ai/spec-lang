@@ -84,7 +84,16 @@ impl<'a> Draw<'a> {
         known: &'a Known,
     ) -> Self {
         let sight = Sight { marks, under: LabelSet::NONE };
-        Draw { rng, there: There::new(around), fits, known, sight, drawn: Default::default(), left: NESTED, inside: 0 }
+        Draw {
+            rng,
+            there: There::new(around, known),
+            fits,
+            known,
+            sight,
+            drawn: Default::default(),
+            left: NESTED,
+            inside: 0,
+        }
     }
 
     /// Whether a state of a start world stays as it is in the initial one.
