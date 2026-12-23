@@ -13,3 +13,4 @@ web
 embedded
 robotics
 data-and-ml
+kernel-page-allocator

@@ -641,7 +641,9 @@ A pass holds a path, `[]` at first, and in it a count of steps and one of looks,
 
 ### Not settled
 
-Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `List` or a `Set`; a call, from a task, of a task with `@retry` or `@idempotent`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task; `eventually` and `within` over a trace (what the engine takes for their fair end: `crates/testing/src/tail.rs`).
+Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `List` or a `Set`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task; `eventually` and `within` over a trace (what the engine takes for their fair end: `crates/testing/src/tail.rs`).
+
+Settled and not lowered yet, refused the same way: a call, from a task, of a task with `@retry` or `@idempotent` ([016](../../../docs/decisions/016-a-called-task-has-its-own-run.md)).
 
 ### Vectors
 

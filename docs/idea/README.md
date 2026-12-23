@@ -47,7 +47,7 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 
 ## What runs
 
-> `As of 2026-12-21`. The only dated status in the design docs. `bun scripts/docs/status.ts` fails on a row that names no evidence, and on a refused form without a row.
+> `As of 2026-12-23`. The only dated status in the design docs. `bun scripts/docs/status.ts` fails on a row that names no evidence, and on a refused form without a row.
 
 A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and `pocs/` that are green on the engine; a `refused` by a case of [`src/golden/`](../../src/golden/README.md), which holds the program and the code it gets, or by a command `spec-lang` does not have. A form in no row is not claimed.
 
