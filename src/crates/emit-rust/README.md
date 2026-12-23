@@ -92,7 +92,7 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 | What | Result |
 |---|---|
 | Corpus | 76 of 78 programs agree with the engine in the status and the digest of every check; two are refused by name |
-| Values | 2,293 of 2,293 lines of `values.tsv` hold in the runtime, and as printed programs, each on parameters and on literals |
+| Values | 2,850 of 2,850 lines of `values.tsv` (2026-12-23) hold in the runtime, and as printed programs, each on parameters and on literals |
 | The world | the 236 checks of `lir/vectors/world` end with the model's digest, from seed 0, one trace a law; `clippy --all-targets -D warnings` finds nothing in the programs printed |
 | `todo-app/gen/rust` | `bin/check` green; parity 68 of 68, 68 of 68 taking turns with `out/rust` over one store (`--mix`), `--race 40` with it loses none |
 | `platformer/gen/rust` | `bin/check` green; parity 46 of 46; 4 of 4 machine-dependent lines, shot hashes among them, alike with `out/rust` |

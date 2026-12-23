@@ -456,6 +456,66 @@ SORT = [NAN, 2.0, INF, 0.0, -INF, -1.5, NAN, TINY]
 line("list.sort", SORT, False, gives=lambda: sorted(SORT, key=rank))
 line("list.sort", SORT, True, gives=lambda: sorted(SORT, key=rank, reverse=True))
 
+# ---- shifts, parts, limits ----
+
+
+def shifted(a, by, width, gives):
+    if not 0 <= by < width:
+        raise Stop("stop E-CLAIM")
+    return gives(by)
+
+
+for width, signed in WORDS:
+    half = 2 ** (width - 1)
+    low, high = (-half, half - 1) if signed else (0, 2 * half - 1)
+    for a in [low, high, 1, 5, high // 3]:
+        for by in [0, 1, width // 2, width - 1, width, -1, MOST]:
+            line("int.wrap_shl", a, by, width, signed,
+                 gives=lambda: shifted(a, by, width, lambda by: wrap(a * 2**by, width, signed)))
+            line("int.wrap_shr", a, by, width, gives=lambda: shifted(a, by, width, lambda by: a // 2**by))
+
+
+def split(a, parts):
+    if parts < 0:
+        raise Stop("stop E-CLAIM")
+    if parts == 0:
+        raise Stop("fail DivByZero")
+    if parts > 10**7:
+        raise Stop("stop E-RUNTIME")
+    each, more = divmod(abs(a), parts)
+    sign = -1 if a < 0 else 1
+    return [sign * (each + (i < more)) for i in range(parts)]
+
+
+for a, parts in [(7, 3), (-7, 3), (0, 4), (5, 1), (3, 5), (-3, 5), (1000, 7), (7, 0), (0, 0), (7, -1), (7, -(10**9)),
+                 (7, 10**7 + 1), (MOST, 2), (LEAST, 1), (LEAST, 3), (MOST, 10)]:
+    line("int.split", a, parts, gives=lambda: split(a, parts))
+
+
+def clamped(x, lo, hi, key=lambda x: x):
+    if key(lo) > key(hi):
+        raise Stop("stop E-TYPE-MISMATCH")
+    return min(max(x, lo, key=key), hi, key=key)
+
+
+for x, lo, hi in [(F(1, 3), F(0), F(1)), (F(-1, 3), F(0), F(1)), (F(4, 3), F(0), F(1)), (F(1, 3), F(1, 3), F(1, 3)),
+                  (F(1, 2), F(1), F(1, 3)), (F(LEAST), F(LEAST), F(MOST)), (F(1, MOST), F(1, LEAST + 2), F(0))]:
+    line("exact.clamp", x, lo, hi, gives=lambda: clamped(x, lo, hi))
+for x, lo, hi in [(0.5, 0.0, 1.0), (-0.5, 0.0, 1.0), (1.5, 0.0, 1.0), (NAN, 0.0, 1.0), (NAN, 0.0, NAN), (0.5, 1.0, NAN),
+                  (0.5, NAN, 1.0), (0.5, 1.0, 0.0), (INF, -INF, INF), (-INF, 0.0, INF), (0.0, NAN, NAN)]:
+    line("float.clamp", x, lo, hi, gives=lambda: clamped(x, lo, hi, rank))
+
+
+def exactly(x):
+    if not math.isfinite(x):
+        raise Stop("fail NotFinite")
+    return exact(Fraction(x))
+
+
+for x in [0.0, 0.1, -0.1, 1.08, 1.0, -2.5, 1e30, 1e38, 2.0**126, 2.0**127, -(2.0**127), 2.0**-126, 2.0**-127, 1e-30, TINY,
+          HUGE, INF, -INF, NAN]:
+    line("float.exact", x, gives=lambda: exactly(x))
+
 # ---- bytes ----
 
 SOME = [b"", b"a", b"ab", b"\x00\xff", bytes(range(8)), b"b"]
