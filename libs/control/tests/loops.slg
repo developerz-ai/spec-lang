@@ -17,7 +17,8 @@ law what_is_missing(want: 1m..=5m, share: 0.1..=1.5) = {
     memory: (),
     control: (t, _) => Fill(want, measured: t.level, share: share),
     act: (t, inflow) => t.with(inflow: inflow),
-    moved: (t, at, dt) => t.with(level: t.level + at.inflow * dt),
+    slope: t => t.inflow,
+    along: (t, d, dt) => t.with(level: t.level + d * dt),
     every: Fill.period,
     span: 2s,
   );
@@ -50,7 +51,8 @@ law stays_between(up: 0.001[K/s]..=0.01[K/s], down: 0.001[K/s]..=0.01[K/s], star
     memory: Off,
     control: (r, was) => Keep(r.temp, was: was),
     act: (r, heat) => r.with(heat: heat),
-    moved: (r, at, dt) => r.with(temp: r.temp + (if at.heat == On then up else -down) * dt),
+    slope: r => if r.heat == On then up else -down,
+    along: (r, d, dt) => r.with(temp: r.temp + d * dt),
     every: Keep.period,
     span: 2h,
   ).all(s => LOW - down * (Keep.period + 1ms) <= s.plant.temp

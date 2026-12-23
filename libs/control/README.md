@@ -21,8 +21,8 @@ law stays_warm(start: 292K..=294K) =
       memory: Off,
       control: (room, was) => Keep(room.temp, was: was),
       act: (room, heat) => room.with(heat: heat),
-      moved: (room, at, dt) =>
-        room.with(temp: room.temp + (if at.heat == On then 0.01[K/s] else -0.01[K/s]) * dt),
+      slope: room => if room.heat == On then 0.01[K/s] else -0.01[K/s],
+      along: (room, d, dt) => room.with(temp: room.temp + d * dt),
       every: Keep.period,
       span: 2h,
     )
@@ -36,7 +36,7 @@ law stays_warm(start: 292K..=294K) =
 | `Keep.period` | the time of its `@period`, written once for the body, the run and the platform |
 | `control.simulate(..)` | a list of `control.Sample(at, plant)`, from `0s` to the last whole period in `span` |
 
-At each sample the controller is asked once, `act` puts its answer on the plant, and the plant moves for one period under it, by one step of [`science.rk4`](../science/README.md). `moved` is the function that `rk4` takes. A controller that remembers nothing gives its answer alone, and `control:` gives `(answer, ())`.
+At each sample the controller is asked once, `act` puts its answer on the plant, and the plant moves for one period under it, by one step of [`science.rk4`](../science/README.md). `slope` and `along` are the functions that `rk4` takes. A controller that remembers nothing gives its answer alone, and `control:` gives `(answer, ())`.
 
 **What it remembers is a value**, a field with a default: what it begins with. A law can run a controller from any memory, as often as it likes, and nothing is left over from one run to the next. A `state` or a `mut` parameter would need a rule to run it, and no law calls a rule.
 
@@ -55,5 +55,4 @@ A memory that is lost, a controller that sees the plant a period late or whose a
 - No app can name a controller that remembers: that takes a rule which keeps the memory between two samples, and a template cannot leave a field of a use out of the parameters of a part.
 - No platform calls `sample`: there is no runtime for any.
 - One step of `rk4` a period. A plant that is quick beside its period, `dt / tau` near 1 and above, wants a shorter period or an integrator of its own.
-- `@period(0s)` is refused where a run takes it, not where it is written: the claims of a note's arguments are not checked.
 - What is measured is exact and at once: no noise, no delay, no rounding of a sensor. A program puts them into `control:`.

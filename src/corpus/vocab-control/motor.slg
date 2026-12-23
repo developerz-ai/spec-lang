@@ -34,8 +34,7 @@ pub type Motor(
 );
 
 @why("w' = (k * duty - w) / tau")
-pub fn turned(m: Motor, at: Motor, dt: Float[s]) -> Motor =
-  m.with(w: m.w + (at.k * at.duty - at.w) / at.tau * dt);
+pub fn turning(m: Motor) -> Float[rad/s²] = (m.k * m.duty - m.w) / m.tau;
 
 law hot_is_off(
   r: 0[rad/s]..=250[rad/s],

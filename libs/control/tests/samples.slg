@@ -12,7 +12,8 @@ fn counted(span: Time) -> List[Sample[Int]] = simulate(
   memory: 0,
   control: (_, before) => Asked(before),
   act: (sum, times) => sum + times,
-  moved: (sum, at, _) => sum,
+  slope: _ => (),
+  along: (sum, d, _) => sum,
   every: Asked.period,
   span: span,
 );

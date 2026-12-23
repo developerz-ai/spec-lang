@@ -447,15 +447,15 @@ type Motor(
 );
 
 @why("w' = (k * duty - w) / tau")
-fn turned(m: Motor, at: Motor, dt: Float[s]) -> Motor =
-  m.with(w: m.w + (at.k * at.duty - at.w) / at.tau * dt);
+fn turning(m: Motor) -> Float[rad/s²] = (m.k * m.duty - m.w) / m.tau;
 
 fn run(motor: Motor, want: Float[rad/s]) -> List[control.Sample[Motor]] = control.simulate(
   motor,
   memory: Memory(),
   control: (p, m) => Speed(want, measured: p.w, temp: p.temp, m: m),
   act: (p, duty) => p.with(duty: duty),
-  moved: (p, at, dt) => turned(p, at: at, dt: dt),
+  slope: p => turning(p),
+  along: (p, d, dt) => p.with(w: p.w + d * dt),
   every: Speed.period,
   span: 2s,
 );

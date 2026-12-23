@@ -6,11 +6,13 @@ use science.verlet;
 type Swing(x: Float, v: Float);
 
 @why("a swing without friction, one radian in a second: x' = v, v' = -x")
-fn swung(s: Swing, at: Swing, dt: Float[s]) -> Swing =
-  s.with(x: s.x + at.v * dt / 1[s], v: s.v - at.x * dt / 1[s]);
+fn slope(s: Swing) -> Swing = Swing(x: s.v, v: -s.x);
+
+fn along(s: Swing, d: Swing, dt: Float[s]) -> Swing =
+  Swing(x: s.x + d.x * dt / 1[s], v: s.v + d.v * dt / 1[s]);
 
 fn swing(s: Swing, dt: Time) -> Swing =
-  rk4(s, moved: (a, at, d) => swung(a, at: at, dt: d), dt: dt);
+  rk4(s, slope: a => slope(a), along: (a, d, t) => along(a, d: d, dt: t), dt: dt);
 
 fn energy(s: Swing) -> Float = s.x * s.x + s.v * s.v;
 
@@ -24,10 +26,10 @@ law energy_of_a_step(x: 0.5..=2.0, v: -2.0..=2.0, dt: 1ms..=1s) = {
 type Curve(x: Float = 0.0, y: Float = 0.0);
 
 @why("y' = 1 / (3x - 2y + 1): a slope that changes with x and with y")
-fn along(c: Curve, at: Curve, dt: Float[s]) -> Curve = {
-  let dx = dt / 1[s];
-  return c.with(x: c.x + dx, y: c.y + dx / (3 * at.x - 2 * at.y + 1));
-}
+fn steep(c: Curve) -> Float[1/s] = 1[1/s] / (3 * c.x - 2 * c.y + 1);
+
+fn onward(c: Curve, d: Float[1/s], dt: Float[s]) -> Curve =
+  Curve(x: c.x + dt / 1[s], y: c.y + d * dt);
 
 // Ten steps of 0.1 from y(0) = 0, as another program printed them: Mathematica Tutorial, part 1.3, "Runge-Kutta 4",
 // Brown University, https://www.cfm.brown.edu/people/dobrush/am33/Mathematica/ch3/RK4.html
@@ -38,7 +40,7 @@ const PRINTED: List[Float] = [
 test a_printed_table = {
   var c = Curve();
   for y in PRINTED {
-    c = rk4(c, moved: (a, at, d) => along(a, at: at, dt: d), dt: 100ms);
+    c = rk4(c, slope: a => steep(a), along: (a, d, dt) => onward(a, d: d, dt: dt), dt: 100ms);
     assert c.y in y ± 0.0000006;
   }
 }

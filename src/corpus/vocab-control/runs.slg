@@ -5,14 +5,15 @@ use control.simulate;
 use motor.Memory;
 use motor.Motor;
 use motor.Speed;
-use motor.turned;
+use motor.turning;
 
 fn run(m: Motor, want: Float[rad/s], span: Time) -> List[Sample[Motor]] = simulate(
   m,
   memory: Memory(),
   control: (p, kept) => Speed(want, measured: p.w, temp: p.temp, m: kept),
   act: (p, duty) => p.with(duty: duty),
-  moved: (p, at, dt) => turned(p, at: at, dt: dt),
+  slope: p => turning(p),
+  along: (p, d, dt) => p.with(w: p.w + d * dt),
   every: Speed.period,
   span: span,
 );

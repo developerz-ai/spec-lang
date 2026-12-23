@@ -6,7 +6,7 @@ What moves by a law of motion, and the two waves it takes. `use science;` gives 
 |---|---|
 | `solve(from, method:, step:, span:)` | the states of a run: the first, then one after each whole `step` in `span`. A `step` below zero goes back in time |
 | `verlet(s, kick:, drift:, dt:)` | `s` after one step of the method of Störmer and Verlet, which keeps energy near what it was however long the run |
-| `rk4(s, moved:, dt:)` | `s` after one step of the classical method of Runge and Kutta: four slopes, a far smaller error at each step, and energy that slowly goes away |
+| `rk4(s, slope:, along:, dt:)` | `s` after one step of the classical method of Runge and Kutta: four slopes, a far smaller error at each step, and energy that slowly goes away |
 | `sin(x)` `cos(x)` | of an angle, `Float[rad]`; no number for one without an end |
 
 A program says how its state moves in functions of its own units, each over a time `dt` in seconds. For `verlet` they are two: `kick` changes the speeds by the forces where things are, `drift` the places by the speeds.
@@ -29,23 +29,25 @@ law it_stays_within(x: 0.1m..=1m) =
     .all(it.x.abs() <= x * 100.1%);
 ```
 
-For `rk4` it is one, `moved(s, at, dt)`: `s` is what moves, `at` is where the slope is read. So `w' = (k - w) / tau` is:
+For `rk4` they are `slope`, how fast `s` changes, and `along`, `s` a time further along a slope. What a slope is, the program says: a quantity where one thing moves, a tuple or a record where more do. So `w' = (k - w) / tau` is:
 
 ```slg
 use science;
 
 type Motor(w: Float[rad/s] = 0[rad/s], k: Float[rad/s] = 300[rad/s], tau: Time = 50ms);
 
-fn turned(m: Motor, at: Motor, dt: Float[s]) -> Motor =
-  m.with(w: m.w + (at.k - at.w) / at.tau * dt);
-
 test one_step_up = {
-  let next = science.rk4(Motor(), moved: (m, at, dt) => turned(m, at: at, dt: dt), dt: 10ms);
+  let next = science.rk4(
+    Motor(),
+    slope: m => (m.k - m.w) / m.tau,
+    along: (m, d, dt) => m.with(w: m.w + d * dt),
+    dt: 10ms,
+  );
   assert next.w in 54.38[rad/s] ± 0.01%;
 }
 ```
 
-The units of a slope are checked where it is used, and a field that does not move, `k`, keeps its claims. There is no type for the slopes and no way to add two states: no method here needs either.
+The units of a slope are checked where it is used, and a field that does not move, `k`, keeps its claims. The slope is asked four times in a step, `along` seven times.
 
 ## How it is known
 
