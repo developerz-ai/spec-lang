@@ -34,14 +34,12 @@ pub fn through(
                     return Ok(way.to_owned());
                 }
                 if !met.contains(&to) {
-                    let tmp1 = to.clone();
-                    met.insert(tmp1);
-                    let tmp2 = rt::list::concat(way, std::slice::from_ref(&to));
-                    longer.push(tmp2);
+                    met.insert(to.clone());
+                    longer.push(rt::list::concat(way, &[to]));
                 }
             }
         }
-        ways = longer.clone();
+        ways = longer;
     }
     Ok(Vec::<crate::sheet::cell::Cell>::new())
 }

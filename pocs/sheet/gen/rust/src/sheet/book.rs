@@ -83,10 +83,9 @@ pub fn reads(
         crate::sheet::cell::Block,
     >::new();
     for b in blocks(c)? {
-        let tmp1 = b.clone();
-        found.insert(tmp1);
+        found.insert(b);
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// Fn `sheet.book.blocks`, `sheet/book.slg:39`.
@@ -187,7 +186,7 @@ pub fn sight(
             found.insert(tmp4, tmp3);
         }
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// Fn `sheet.book.worth`, `sheet/book.slg:76`.
@@ -228,7 +227,7 @@ pub fn read_by(
     )? {
         found = rt::list::union(&found, rt::list::map_at(&m.world.readers, &b)?);
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// Fn `sheet.book.set_of`, `sheet/book.slg:90`.
@@ -239,10 +238,9 @@ pub fn set_of(
         crate::sheet::cell::Cell,
     >::new();
     for at in those {
-        let tmp1 = at.to_owned();
-        found.insert(tmp1);
+        found.insert(at.to_owned());
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// of the cells that wait for one another, those that wait for themselves; the others only read one that does
@@ -282,12 +280,12 @@ pub fn circles(
             &reads_of,
         )?;
         if rt::int::count(way.len()) > 0 {
-            let tmp3 = way.clone();
-            let tmp4 = at.clone();
+            let tmp3 = way;
+            let tmp4 = at;
             found.insert(tmp4, tmp3);
         }
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// Fn `sheet.book.plan`, `sheet/book.slg:115`.
@@ -330,8 +328,7 @@ pub fn plan(m: &mut Machine, changed: &[crate::sheet::cell::Cell]) -> R<Plan> {
                 )?;
                 let tmp4 = reader.clone();
                 waits.insert(tmp4, tmp3);
-                let tmp5 = reader.clone();
-                next.insert(tmp5);
+                next.insert(reader);
             }
         }
         front = rt::list::filter(
@@ -347,7 +344,7 @@ pub fn plan(m: &mut Machine, changed: &[crate::sheet::cell::Cell]) -> R<Plan> {
             .cloned()
             .collect::<Vec<_>>();
     }
-    Plan::new(Some(feeds.clone()), Some(waits.clone()))
+    Plan::new(Some(feeds), Some(waits))
 }
 
 /// what a move writes: the step it makes, the last one the other way round, or the last one taken back
@@ -382,7 +379,7 @@ pub fn turned(
         let tmp2 = at.clone();
         found.insert(tmp2, tmp1);
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// Fn `sheet.book.fits`, `sheet/book.slg:187`.
@@ -425,7 +422,7 @@ pub fn change(
         let tmp4 = at.clone();
         step.insert(tmp4, tmp3);
     }
-    Ok(step.clone())
+    Ok(step)
 }
 
 /// what is typed in a cell once its formula reads the lines where they are now
@@ -457,7 +454,7 @@ pub fn shifted(
         Opt<crate::sheet::content::Content>,
     > = BTreeMap::<crate::sheet::cell::Cell, Opt<crate::sheet::content::Content>>::new();
     for at in m.world.cells.keys().cloned().collect::<Vec<_>>() {
-        let tmp1 = at.clone();
+        let tmp1 = at;
         now.insert(tmp1, Opt::None);
     }
     for from in m.world.cells.keys().cloned().collect::<Vec<_>>() {
@@ -473,7 +470,7 @@ pub fn shifted(
             Opt::None => {}
         };
     }
-    Ok(now.clone())
+    Ok(now)
 }
 
 /// nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back
@@ -621,7 +618,7 @@ pub fn settle(m: &mut Machine, changed: &BTreeSet<crate::sheet::cell::Cell>) -> 
                 crate::sheet::cell::Cell,
                 BTreeSet<crate::sheet::cell::Cell>,
             > = order.feeds.clone();
-            let mut waits: BTreeMap<crate::sheet::cell::Cell, Int> = order.waits.clone();
+            let mut waits: BTreeMap<crate::sheet::cell::Cell, Int> = order.waits;
             let used: crate::sheet::cell::Block = extent(m)?;
             let mut rings: BTreeMap<
                 crate::sheet::cell::Cell,
@@ -651,22 +648,20 @@ pub fn settle(m: &mut Machine, changed: &BTreeSet<crate::sheet::cell::Cell>) -> 
                     )?;
                     front = rings.keys().cloned().collect::<Vec<_>>();
                     for at in &front {
-                        let tmp1 = at.to_owned();
-                        waits.remove(&tmp1);
+                        waits.remove(&at.to_owned());
                     }
                 }
                 let mut next: BTreeSet<crate::sheet::cell::Cell> = BTreeSet::<
                     crate::sheet::cell::Cell,
                 >::new();
                 for at in &front {
-                    let tmp2 = rt::list::map_get(&m.world.cells, at);
-                    match &tmp2 {
+                    let tmp1 = rt::list::map_get(&m.world.cells, at);
+                    match &tmp1 {
                         Opt::None => {
-                            let tmp3 = at.to_owned();
-                            m.remove_values(tmp3);
+                            m.remove_values(at.to_owned());
                         }
                         Opt::Some(c) => {
-                            let tmp5 = if rings.contains_key(at) {
+                            let tmp3 = if rings.contains_key(at) {
                                 crate::sheet::value::Value::Bad {
                                     is: crate::sheet::value::Trouble::Circle {
                                         through: rt::list::map_at(&rings, at)?.to_owned(),
@@ -675,8 +670,8 @@ pub fn settle(m: &mut Machine, changed: &BTreeSet<crate::sheet::cell::Cell>) -> 
                             } else {
                                 worth(m, c, &used)?
                             };
-                            let tmp6 = at.to_owned();
-                            m.set_values_at(tmp6, tmp5);
+                            let tmp4 = at.to_owned();
+                            m.set_values_at(tmp4, tmp3);
                         }
                     };
                     for reader in rt::list::filter(
@@ -688,14 +683,12 @@ pub fn settle(m: &mut Machine, changed: &BTreeSet<crate::sheet::cell::Cell>) -> 
                             Ok(waits.contains_key(it))
                         },
                     )? {
-                        let tmp7 = rt::int::sub(*rt::list::map_at(&waits, &reader)?, 1)?;
-                        let tmp8 = reader.clone();
-                        waits.insert(tmp8, tmp7);
+                        let tmp5 = rt::int::sub(*rt::list::map_at(&waits, &reader)?, 1)?;
+                        let tmp6 = reader.clone();
+                        waits.insert(tmp6, tmp5);
                         if *rt::list::map_at(&waits, &reader)? == 0 {
-                            let tmp9 = reader.clone();
-                            waits.remove(&tmp9);
-                            let tmp10 = reader.clone();
-                            next.insert(tmp10);
+                            waits.remove(&reader.clone());
+                            next.insert(reader);
                         }
                     }
                 }
@@ -726,28 +719,25 @@ pub fn go(m: &mut Machine, r#move: &Move) -> R<()> {
             match r#move {
                 Move::Do { .. } => {
                     if rt::int::count(step.len()) > 0 {
-                        let tmp2 = step.clone();
-                        m.push_past(tmp2);
+                        m.push_past(step.clone());
                         m.set_future(
                             Vec::<BTreeMap<crate::sheet::cell::Cell, Change>>::new(),
                         );
                     }
                 }
                 Move::Back => {
-                    let tmp3 = rt::list::last(&m.world.past)?.to_owned();
-                    m.push_future(tmp3);
-                    let tmp4 = rt::int::count(m.world.past.len()) - 1;
-                    let tmp5 = m.world.past.clone();
-                    let tmp6 = rt::list::remove(&tmp5, tmp4)?;
-                    m.set_past(tmp6);
+                    m.push_future(rt::list::last(&m.world.past)?.to_owned());
+                    let tmp2 = rt::int::count(m.world.past.len()) - 1;
+                    let tmp3 = m.world.past.clone();
+                    let tmp4 = rt::list::remove(&tmp3, tmp2)?;
+                    m.set_past(tmp4);
                 }
                 Move::Again => {
-                    let tmp7 = step.clone();
-                    m.push_past(tmp7);
-                    let tmp8 = rt::int::count(m.world.future.len()) - 1;
-                    let tmp9 = m.world.future.clone();
-                    let tmp10 = rt::list::remove(&tmp9, tmp8)?;
-                    m.set_future(tmp10);
+                    m.push_past(step.clone());
+                    let tmp5 = rt::int::count(m.world.future.len()) - 1;
+                    let tmp6 = m.world.future.clone();
+                    let tmp7 = rt::list::remove(&tmp6, tmp5)?;
+                    m.set_future(tmp7);
                 }
             };
             for at in step.keys().cloned().collect::<Vec<_>>() {
@@ -756,13 +746,12 @@ pub fn go(m: &mut Machine, r#move: &Move) -> R<()> {
                     .cloned()
                     .collect::<Vec<_>>()
                 {
-                    let tmp11 = at.clone();
-                    let tmp12 = b.clone();
-                    m.take_readers_at(tmp12, tmp11)?;
+                    let tmp8 = at.clone();
+                    let tmp9 = b.clone();
+                    m.take_readers_at(tmp9, tmp8)?;
                     if rt::int::count(rt::list::map_at(&m.world.readers, &b)?.len()) == 0
                     {
-                        let tmp13 = b.clone();
-                        m.remove_readers(tmp13);
+                        m.remove_readers(b.clone());
                     }
                 }
                 for b in reads(&rt::list::map_at(&step, &at)?.now)?
@@ -770,26 +759,25 @@ pub fn go(m: &mut Machine, r#move: &Move) -> R<()> {
                     .cloned()
                     .collect::<Vec<_>>()
                 {
-                    let tmp14 = rt::list::union(
+                    let tmp10 = rt::list::union(
                         &match rt::list::map_get(&m.world.readers, &b) {
                             Opt::Some(x) => x,
                             Opt::None => BTreeSet::<crate::sheet::cell::Cell>::new(),
                         },
                         &BTreeSet::from([at.clone()]),
                     );
-                    let tmp15 = b.clone();
-                    m.set_readers_at(tmp15, tmp14);
+                    let tmp11 = b.clone();
+                    m.set_readers_at(tmp11, tmp10);
                 }
-                let tmp16 = &rt::list::map_at(&step, &at)?.now;
-                match tmp16 {
+                let tmp12 = &rt::list::map_at(&step, &at)?.now;
+                match tmp12 {
                     Opt::Some(c) => {
-                        let tmp18 = c.to_owned();
-                        let tmp19 = at.clone();
-                        m.set_cells_at(tmp19, tmp18);
+                        let tmp14 = c.to_owned();
+                        let tmp15 = at.clone();
+                        m.set_cells_at(tmp15, tmp14);
                     }
                     Opt::None => {
-                        let tmp20 = at.clone();
-                        m.remove_cells(tmp20);
+                        m.remove_cells(at);
                     }
                 };
             }
@@ -838,7 +826,7 @@ pub fn open(m: &mut Machine, rows: &[Vec<String>]) -> R<()> {
         Opt<crate::sheet::content::Content>,
     > = BTreeMap::<crate::sheet::cell::Cell, Opt<crate::sheet::content::Content>>::new();
     for at in m.world.cells.keys().cloned().collect::<Vec<_>>() {
-        let tmp1 = at.clone();
+        let tmp1 = at;
         now.insert(tmp1, Opt::None);
     }
     for row in (Range {

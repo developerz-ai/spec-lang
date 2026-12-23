@@ -4,6 +4,9 @@
 use super::program::Program;
 use super::rng::Rng;
 use super::{Int, R};
+use std::any::Any;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// Some of the values that were seen.
 pub type Of<P, T> = fn(&Seen<<P as Program>::Typed>) -> &[T];
@@ -41,6 +44,25 @@ pub struct Mentions<P: Program> {
 
 impl<P: Program> Mentions<P> {
     pub const NONE: Self = Mentions { ints: &[], times: &[], fractions: &[], texts: &[], consts: |_, _| Ok(()) };
+}
+
+thread_local! {
+    /// The values in the constants of the check that asked last, by the function that shows them.
+    static CONSTANTS: RefCell<Option<(usize, Rc<dyn Any>)>> = const { RefCell::new(None) };
+}
+
+/// What `shown` shows. Constants stay as they are, so one walk through them does for all the draws of a check.
+fn constants<P: Program>(m: &mut P, shown: fn(&mut P, &mut Seen<P::Typed>) -> R<()>) -> R<Rc<Seen<P::Typed>>> {
+    let by = shown as usize;
+    let kept = CONSTANTS.with_borrow(|kept| kept.as_ref().filter(|(of, _)| *of == by).map(|(_, seen)| seen.clone()));
+    if let Some(Ok(seen)) = kept.map(Rc::downcast) {
+        return Ok(seen);
+    }
+    let mut seen = Seen::default();
+    shown(m, &mut seen)?;
+    let seen = Rc::new(seen);
+    CONSTANTS.set(Some((by, seen.clone())));
+    Ok(seen)
 }
 
 /// A number with others beside it. `None`: past what the type holds.
@@ -92,8 +114,7 @@ impl<'a, P: Program> Draw<'a, P> {
             return Ok(None);
         }
         if way == 4 {
-            let mut seen = Seen::default();
-            (self.mentions.consts)(m, &mut seen)?;
+            let seen = constants(m, self.mentions.consts)?;
             return Ok(self.rng.pick(of(&seen.of)).cloned());
         }
         let there = of(&self.there.of);

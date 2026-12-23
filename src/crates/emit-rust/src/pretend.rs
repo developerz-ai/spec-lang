@@ -4,7 +4,7 @@ use crate::code::{Code, Fx, params, uses};
 use crate::cx::Cx;
 use crate::expr::tuple_text;
 use crate::machine::{OWN, empty_of};
-use crate::names::ident;
+use crate::names::{self, ident};
 use crate::undo::{Change, Root, Writes};
 use spec_lang_emit::names::{Unique, pascal};
 use spec_lang_ir::HandlerId;
@@ -190,8 +190,8 @@ pub fn op_item(cx: &mut Cx<'_>, id: HandlerId, index: u32, op: &HandlerOp) -> St
     let given: Vec<&Param> = op.params.iter().flatten().collect();
     let own = lir.pretend_of(h).filter(|_| is_alone(lir, id));
     let names: Vec<String> = match own.and_then(|p| arm(p, index)) {
-        Some(arm) => arm.params.iter().map(|(n, _)| ident(n)).collect(),
-        None => given.iter().map(|p| ident(&p.name)).collect(),
+        Some(arm) => names::params_named(arm.params.iter().map(|(n, _)| n.as_str())),
+        None => names::params(op.params.as_deref().unwrap_or_default()),
     };
     let mut list = vec!["m: &mut Machine".to_string()];
     list.extend(names.iter().zip(&given).map(|(n, p)| format!("{n}: {}", cx.ty(&p.ty, None))));

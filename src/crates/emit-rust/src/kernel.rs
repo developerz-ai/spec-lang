@@ -4,7 +4,7 @@
 use crate::code::{Code, Fx, declared, ok};
 use crate::cx::Cx;
 use crate::expr::tuple_text;
-use crate::names::ident;
+use crate::names::{self, ident};
 use crate::undo::{Change, Root, Writes};
 use spec_lang_ir::{EngineOp, FnId, HandlerId, Over, RuleId, RuleKind};
 use spec_lang_lir::node::{Expr, ExprKind};
@@ -146,7 +146,7 @@ fn matched(on: &str, arms: &[String]) -> String {
 
 /// `Event::Reserve { n, by }`: a call of a rule whose parameters are locals here.
 fn event(cx: &Cx<'_>, r: RuleId) -> String {
-    let names: Vec<String> = cx.lir.rule(r).params.iter().map(|p| ident(&p.name)).collect();
+    let names = names::params(&cx.lir.rule(r).params);
     format!("crate::machine::Event::{} {{ {} }}", cx.names.event(r), names.join(", "))
 }
 
@@ -159,8 +159,8 @@ fn called(path: &str, args: &[String]) -> String {
 /// parameter's name. A default is a part of the call's commit, so it is evaluated there, and again when the commit is.
 fn with_defaults(cx: &mut Cx<'_>, r: RuleId, given: &[bool], made: &str) -> String {
     let mut lines = Vec::new();
-    for (p, given) in cx.lir.rule(r).params.iter().zip(given) {
-        let name = ident(&p.name);
+    let params = &cx.lir.rule(r).params;
+    for ((p, name), given) in params.iter().zip(names::params(params)).zip(given) {
         match &p.default {
             _ if *given && cx.copy(&p.ty) => {}
             _ if *given => lines.push(format!("let {name} = {name}.clone();")),
@@ -180,7 +180,7 @@ fn come(cx: &mut Cx<'_>, k: &Kernel, r: RuleId, given: &[bool], timer: bool) -> 
         return format!("m.begin({event})");
     }
     if k.runs.iter().any(|t| t.task == r) {
-        let names = cx.lir.rule(r).params.iter().map(|p| ident(&p.name)).collect();
+        let names = names::params(&cx.lir.rule(r).params);
         let args = with_defaults(cx, r, given, &tuple_text(names));
         return format!("rt::task::begin_with::<_, {}>(m, {args})", cx.names.event(r));
     }
@@ -355,11 +355,11 @@ fn fall(cx: &mut Cx<'_>, roles: &Roles<'_>) -> String {
             Fall::Deadline(r) => {
                 let rule = roles.lir.rule(*r);
                 let event = event(cx, *r);
-                let copied = |(p, lent): (&Param, bool)| {
-                    if lent || cx.copy(&p.ty) { ident(&p.name) } else { format!("{}.clone()", ident(&p.name)) }
+                let copied = |((p, name), lent): ((&Param, String), bool)| {
+                    if lent || cx.copy(&p.ty) { name } else { format!("{name}.clone()") }
                 };
-                let copies: Vec<String> =
-                    rule.params.iter().zip(cx.lent_by(&rule.params, &rule.body)).map(copied).collect();
+                let named = rule.params.iter().zip(names::params(&rule.params));
+                let copies: Vec<String> = named.zip(cx.lent_by(&rule.params, &rule.body)).map(copied).collect();
                 let copies: Vec<&str> = copies.iter().map(String::as_str).collect();
                 format!(
                     "{} => {{ {}?; rt::world::passed(m, {event}, crate::machine::Out::{}(())); Ok(()) }}",
@@ -387,7 +387,7 @@ fn begin(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
         .runs
         .iter()
         .map(|t| {
-            let names: Vec<String> = cx.lir.rule(t.task).params.iter().map(|p| ident(&p.name)).collect();
+            let names = names::params(&cx.lir.rule(t.task).params);
             let task = cx.names.event(t.task);
             let event = format!("crate::machine::Event::{task} {{ {} }}", names.join(", "));
             format!("{event} => rt::task::begin::<_, {task}>(self, {}),", tuple_text(names))
@@ -451,7 +451,7 @@ fn task(cx: &mut Cx<'_>, t: &TaskRuns) -> String {
     let runs = cx.state(t.runs);
     let entry = lir.kernel.as_ref().map_or(LTy::Unit, |k| LTy::Named(k.entry));
     let entry = cx.ty(&entry, None);
-    let names: Vec<String> = rule.params.iter().map(|p| ident(&p.name)).collect();
+    let names = names::params(&rule.params);
     let params = tuple_text(names.clone());
     let tys: Vec<LTy> = rule.params.iter().map(|p| p.ty.clone()).collect();
     let given: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -702,10 +702,10 @@ impl Fx<'_, '_> {
         let rule = self.cx.lir.rule(r);
         let ty = self.ty(&rule.result);
         let (mut pre, mut names, mut values) = (Vec::new(), Vec::new(), Vec::new());
-        for (p, e) in rule.params.iter().zip(args).filter_map(|(p, a)| Some((p, a.as_ref()?))) {
+        for (name, e) in names::params(&rule.params).into_iter().zip(args).filter_map(|(n, a)| Some((n, a.as_ref()?))) {
             let v = self.value(e);
             pre.extend(v.pre);
-            names.push(ident(&p.name));
+            names.push(name);
             values.push(v.text);
         }
         let text = if values.len() == rule.params.len() {

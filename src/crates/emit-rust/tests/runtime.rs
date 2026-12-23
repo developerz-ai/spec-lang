@@ -418,3 +418,31 @@ fn a_memo_computes_again_only_what_it_does_not_hold() {
     // A failure is not kept.
     assert_eq!((computed(10), computed(10)), ((None, 1), (None, 1)));
 }
+
+thread_local! {
+    static WALKS: Cell<u32> = const { Cell::new(0) };
+}
+
+const fn holds(consts: fn(&mut Counter, &mut Seen<Vec<Int>>) -> R<()>) -> Mentions<Counter> {
+    Mentions { consts, ..Mentions::NONE }
+}
+
+fn walked(seen: &mut Seen<Vec<Int>>, n: Int) -> R<()> {
+    WALKS.set(WALKS.get() + 1);
+    seen.of.push(n);
+    Ok(())
+}
+
+#[test]
+fn the_constants_of_a_check_are_walked_once() {
+    let (threes, fours) = (holds(|_, seen| walked(seen, 3)), holds(|_, seen| walked(seen, 4)));
+    let mut m = Counter::start().expect("starts");
+    let mut rng = rt::rng::Rng::new(1);
+    for (mentions, n) in [(&threes, 3), (&fours, 4)] {
+        WALKS.set(0);
+        let mut again = || Draw::new(&mut rng, mentions, Seen::default()).again(&mut m, |of| &of[..]);
+        let drawn: Vec<Int> = (0..200).filter_map(|_| again().expect("draws")).collect();
+        assert!(drawn.len() > 10 && drawn.iter().all(|d| *d == n), "{drawn:?}");
+        assert_eq!(WALKS.get(), 1);
+    }
+}

@@ -228,8 +228,8 @@ pub fn best(
         )?;
         if v > most {
             most = v;
-            chosen = Opt::Some(m_.clone());
+            chosen = Opt::Some(m_);
         }
     }
-    Ok(chosen.clone())
+    Ok(chosen)
 }

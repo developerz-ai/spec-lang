@@ -175,29 +175,31 @@ pub fn words(typed: &str) -> R<Vec<Word>> {
             i += 1;
         } else if c == "\"" {
             let size: Int = closing(&rt::list::drop(&rest, 1)?)?;
-            let tmp1 = Word::Quoted {
-                is: rt::text::replace(
-                    &rt::list::take(&rt::list::drop(&rest, 1)?, size)?.join(""),
-                    "\"\"",
-                    "\"",
-                )?,
-            };
-            found.push(tmp1);
+            found
+                .push(Word::Quoted {
+                    is: rt::text::replace(
+                        &rt::list::take(&rt::list::drop(&rest, 1)?, size)?.join(""),
+                        "\"\"",
+                        "\"",
+                    )?,
+                });
             i = rt::int::add(rt::int::add(i, size)?, 2)?;
         } else if in_word(&c)? {
             let word: String = rt::list::take(&rest, run(&rest)?)?.join("");
             let is_figure: bool = c == "." || ("0" <= c.as_str() && c.as_str() <= "9");
-            let tmp2 = if is_figure {
-                Word::new_figure(
-                    match rt::handled(crate::sheet::number::unsigned(&word))? {
-                        Some(Opt::Some(x)) => x,
-                        _ => return Err(rt::fail("Unreadable", vec![])),
+            found
+                .push(
+                    if is_figure {
+                        Word::new_figure(
+                            match rt::handled(crate::sheet::number::unsigned(&word))? {
+                                Some(Opt::Some(x)) => x,
+                                _ => return Err(rt::fail("Unreadable", vec![])),
+                            },
+                        )?
+                    } else {
+                        Word::Letters { is: word.clone() }
                     },
-                )?
-            } else {
-                Word::Letters { is: word.clone() }
-            };
-            found.push(tmp2);
+                );
             i = rt::int::add(i, rt::text::size(&word))?;
         } else if c == "#" {
             let here: String = rt::text::drop(typed, i);
@@ -215,28 +217,22 @@ pub fn words(typed: &str) -> R<Vec<Word>> {
                 Some(Opt::Some(x)) => x,
                 _ => return Err(rt::fail("Unreadable", vec![])),
             };
-            let tmp3 = Word::Wrong { code: code.clone() };
-            found.push(tmp3);
+            found.push(Word::Wrong { code: code.clone() });
             i = rt::int::add(
                 i,
                 rt::text::size(&crate::sheet::formula::code_text(&code)?),
             )?;
         } else {
             let pair: String = rt::list::take(&rest, 2)?.join("");
-            let mark: String = if long_marks()?.contains(&pair) {
-                pair.clone()
-            } else {
-                c.clone()
-            };
+            let mark: String = if long_marks()?.contains(&pair) { pair } else { c };
             if !(long_marks()?.contains(&mark) || short_marks()?.contains(&mark)) {
                 return Err(rt::fail("Unreadable", vec![]));
             }
-            let tmp4 = Word::Mark { is: mark.clone() };
-            found.push(tmp4);
+            found.push(Word::Mark { is: mark.clone() });
             i = rt::int::add(i, rt::text::size(&mark))?;
         }
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// Fn `sheet.reader.marked`, `sheet/reader.slg:92`.
@@ -276,7 +272,7 @@ pub fn joined(ws: &[Word], at: Int, least: Int) -> R<Read> {
         };
         let mine: Int = crate::sheet::formula::strength(&sign)?;
         if mine < least {
-            return Ok(left.clone());
+            return Ok(left);
         }
         let right: Read = joined(
             ws,
@@ -285,15 +281,15 @@ pub fn joined(ws: &[Word], at: Int, least: Int) -> R<Read> {
         )?;
         left = Read {
             expr: crate::sheet::formula::Expr::Two {
-                op: sign.clone(),
-                left: Box::new(left.expr.clone()),
+                op: sign,
+                left: Box::new(left.expr),
                 right: Box::new(right.expr.clone()),
             },
             next: right.next,
         };
         op = operator(ws, left.next)?;
     }
-    Ok(left.clone())
+    Ok(left)
 }
 
 /// Fn `sheet.reader.hundredths`, `sheet/reader.slg:114`.
@@ -309,7 +305,7 @@ pub fn hundredths(ws: &[Word], at: Int) -> R<Read> {
             next: rt::int::add(found.next, 1)?,
         };
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// a minus belongs to what follows it before anything else does; a plus says nothing
@@ -440,14 +436,10 @@ pub fn listed(ws: &[Word], at: Int) -> R<ReadList> {
     loop {
         rt::budget::turn()?;
         let arg: Read = joined(ws, next, 1)?;
-        let tmp1 = arg.expr.clone();
-        found.push(tmp1);
+        found.push(arg.expr.clone());
         next = rt::int::add(arg.next, 1)?;
         if marked(ws, arg.next, ")")? {
-            return Ok(ReadList {
-                exprs: found.clone(),
-                next,
-            });
+            return Ok(ReadList { exprs: found, next });
         }
         if !marked(ws, arg.next, ",")? {
             return Err(rt::fail("Unreadable", vec![]));
@@ -525,7 +517,7 @@ pub fn reference(word: &str) -> R<Opt<crate::sheet::formula::Ref>> {
     let row_fixed: bool = digits.starts_with("$");
     let tmp1 = (
         crate::sheet::cell::row_named(
-            &(if row_fixed { rt::text::drop(&digits, 1) } else { digits.clone() }),
+            &(if row_fixed { rt::text::drop(&digits, 1) } else { digits }),
         )?,
         crate::sheet::cell::col_named(&rt::text::take(&bare, split))?,
     );
@@ -554,5 +546,5 @@ pub fn read(typed: &str) -> R<crate::sheet::formula::Expr> {
     if found.next != rt::int::count(ws.len()) {
         return Err(rt::fail("Unreadable", vec![]));
     }
-    Ok(found.expr.clone())
+    Ok(found.expr)
 }

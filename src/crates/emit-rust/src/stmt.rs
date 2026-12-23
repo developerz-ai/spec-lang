@@ -189,7 +189,7 @@ impl Fx<'_, '_> {
                     let body = self.nested(body);
                     self.lent = around;
                     let one = declared(&n, &body);
-                    let (one, own) = match (is_lent || one.starts_with('_'), self.cx.copy(item)) {
+                    let (one, own) = match (is_lent || !uses(&body, &n), self.cx.copy(item)) {
                         (true, _) => (one, String::new()),
                         (_, true) => (format!("&{one}"), String::new()),
                         _ => (one, format!("let {n} = {n}.to_owned();")),
@@ -287,19 +287,30 @@ impl Fx<'_, '_> {
             .collect()
     }
 
+    /// The value for a write, then the place's keys. `alone`: nothing but the write needs the value, so it stands in
+    /// the write itself, unless something between the two has to happen after it.
+    fn value_and_keys(&mut self, place: &Place, v: Code, alone: bool, out: &mut Vec<String>) -> (String, Vec<String>) {
+        let keys: Vec<Code> = walk::keys(place).map(|e| self.value(e)).collect();
+        let plain = keys.iter().all(|k| k.simple && !k.m && k.pre.is_empty()) && self.unchecked(place.key.as_ref());
+        // `m.set_x(..)` has the machine: its arguments may read it, not change it.
+        let free = matches!(place.root, PlaceRoot::Local(_)) || !borrows_machine(&v.text);
+        let value = if alone && plain && free {
+            out.extend(v.pre.iter().cloned());
+            v.text
+        } else {
+            self.bind(v, out)
+        };
+        (value, keys.into_iter().map(|k| self.bind(k, out)).collect())
+    }
+
     fn assign(&mut self, place: &Place, v: Code, out: &mut Vec<String>) {
         if let ([], PlaceRoot::Local(n), true) = (place.path.as_slice(), &place.root, self.unchecked(place.asks())) {
             out.extend(v.pre.iter().cloned());
             out.push(assigned(&ident(n), &v.text));
             return;
         }
-        let value = if place.path.is_empty() && self.unchecked(place.asks()) && !borrows_machine(&v.text) {
-            out.extend(v.pre.iter().cloned());
-            v.text
-        } else {
-            self.bind(v, out)
-        };
-        let keys = self.keys(place, out);
+        let alone = place.around.is_empty() && self.unchecked(place.asks());
+        let (value, keys) = self.value_and_keys(place, v, alone, out);
         self.store(place, &keys, &value, out);
     }
 
@@ -310,19 +321,24 @@ impl Fx<'_, '_> {
     /// An operation on the collection at a place: in place when nothing but the item it adds needs a check, else on
     /// a copy that is checked and stored whole.
     fn mutate(&mut self, place: &Place, op: Prim, args: &[Expr], out: &mut Vec<String>) {
+        if let ([a], Some(change)) = (args, self.in_place(place, op)) {
+            let v = self.value(a);
+            let check = place.check.as_ref().and_then(|d| self.added(d, change));
+            // `remove(&x)` looks at a value that stands for itself.
+            let stands = v.atomic || !matches!(change, Change::Take | Change::Remove);
+            let (value, keys) = self.value_and_keys(place, v, check.is_none() && stands, out);
+            if let Some(d) = check {
+                out.extend(self.check(&d, &value, &format!("a write to {}", self.place_name(place))));
+            }
+            self.write(place, &keys, change, &value, out);
+            return;
+        }
         let mut vals = Vec::new();
         for a in args {
             let c = self.value(a);
             vals.push((self.bind(c, out), a.ty.clone()));
         }
         let keys = self.keys(place, out);
-        if let ([(value, _)], Some(change)) = (vals.as_slice(), self.in_place(place, op)) {
-            if let Some(d) = place.check.as_ref().and_then(|d| self.added(d, change)) {
-                out.extend(self.check(&d, value, &format!("a write to {}", self.place_name(place))));
-            }
-            self.write(place, &keys, change, value, out);
-            return;
-        }
         let cur = self.tmp();
         out.push(format!("let {cur} = {};", self.owned(self.read(place, &keys), &place.ty).text));
         let mut items = vec![(Code { place: true, copy: self.cx.copy(&place.ty), ..Code::lit(cur) }, place.ty.clone())];

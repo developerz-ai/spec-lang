@@ -168,8 +168,11 @@ impl<'a> Fx<'a> {
         self.scopes.bind(spec, &name, mutable || self.whiles > 0)
     }
 
-    /// A parameter of a block or a lambda.
+    /// A parameter of a block or a lambda. Nothing reads a `_`, so Ruby takes any number of them; `_2` is its own.
     pub(crate) fn bind_param(&mut self, spec: &str) -> String {
+        if spec == "_" {
+            return spec.to_string();
+        }
         self.scopes.bind(spec, &names::local(spec), false)
     }
 

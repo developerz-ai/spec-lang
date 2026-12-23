@@ -109,8 +109,7 @@ pub fn edit(m: &mut Machine, who: Int, at: Int, cut: Int, add: &str) -> R<()> {
             let tmp1 = did.desk.clone();
             rt::claim(crate::conform::seat(&who)?, "a write to together.room.desks")?;
             m.set_desks_at(who, tmp1);
-            let tmp2 = did.change.clone();
-            m.push_sent(tmp2);
+            m.push_sent(did.change);
             Ok(())
         },
     )
@@ -138,8 +137,7 @@ pub fn undo(m: &mut Machine, who: Int) -> R<()> {
             let tmp1 = did.desk.clone();
             rt::claim(crate::conform::seat(&who)?, "a write to together.room.desks")?;
             m.set_desks_at(who, tmp1);
-            let tmp2 = did.change.clone();
-            m.push_sent(tmp2);
+            m.push_sent(did.change);
             Ok(())
         },
     )
@@ -167,8 +165,7 @@ pub fn redo(m: &mut Machine, who: Int) -> R<()> {
             let tmp1 = did.desk.clone();
             rt::claim(crate::conform::seat(&who)?, "a write to together.room.desks")?;
             m.set_desks_at(who, tmp1);
-            let tmp2 = did.change.clone();
-            m.push_sent(tmp2);
+            m.push_sent(did.change);
             Ok(())
         },
     )

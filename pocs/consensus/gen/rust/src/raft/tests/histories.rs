@@ -37,7 +37,7 @@ pub fn talk(
         )?;
         next = between(&now, a, b)?;
     }
-    Ok(now.clone())
+    Ok(now)
 }
 
 /// Fn `raft.tests.histories.between`, `raft/tests/histories.slg:29`.
@@ -88,7 +88,7 @@ pub fn led_by(
     }
     rt::list::fold(
         votes,
-        now.clone(),
+        now,
         |all: crate::raft::cluster::World, &n: &Int| -> R<crate::raft::cluster::World> {
             talk(&all, no, n)
         },

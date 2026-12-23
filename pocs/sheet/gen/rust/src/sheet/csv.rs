@@ -88,14 +88,12 @@ pub fn read(typed: &str) -> R<Vec<Vec<String>>> {
                 &rt::list::drop(rt::list::first(&lines)?, 1)?,
             );
             if rt::int::count(lines.len()) > 1 {
-                let tmp1 = fields.clone();
-                done.push(tmp1);
+                done.push(fields);
                 for line in rt::list::take(
                     &rt::list::drop(&lines, 1)?,
                     rt::int::count(lines.len()) - 2,
                 )? {
-                    let tmp2 = line.clone();
-                    done.push(tmp2);
+                    done.push(line);
                 }
                 fields = rt::list::last(&lines)?.to_owned();
             }
@@ -112,12 +110,9 @@ pub fn read(typed: &str) -> R<Vec<Vec<String>>> {
     }
     Ok(
         if open.is_empty() && rt::int::count(row.len()) == 0 && !quoted {
-            done.clone()
+            done
         } else {
-            rt::list::concat(
-                &done,
-                &[rt::list::concat(&row, std::slice::from_ref(&open))],
-            )
+            rt::list::concat(&done, &[rt::list::concat(&row, &[open])])
         },
     )
 }

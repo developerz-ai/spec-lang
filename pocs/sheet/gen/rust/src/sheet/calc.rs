@@ -443,12 +443,12 @@ pub fn total(
         if next == Opt::None {
             return Ok(Opt::None);
         }
-        sum = match next.clone() {
+        sum = match next {
             Opt::Some(x) => x,
             Opt::None => crate::sheet::number::zero()?.to_owned(),
         };
     }
-    Ok(Opt::Some(sum.clone()))
+    Ok(Opt::Some(sum))
 }
 
 /// Fn `sheet.calc.mean`, `sheet/calc.slg:187`.
@@ -484,13 +484,7 @@ pub fn least(ns: &[crate::sheet::number::Number]) -> R<crate::sheet::number::Num
             found: crate::sheet::number::Number,
             n: &crate::sheet::number::Number,
         | -> R<crate::sheet::number::Number> {
-            Ok(
-                if crate::sheet::number::less(n, &found)? {
-                    n.to_owned()
-                } else {
-                    found.clone()
-                },
-            )
+            Ok(if crate::sheet::number::less(n, &found)? { n.to_owned() } else { found })
         },
     )
 }
@@ -507,13 +501,7 @@ pub fn most(ns: &[crate::sheet::number::Number]) -> R<crate::sheet::number::Numb
             found: crate::sheet::number::Number,
             n: &crate::sheet::number::Number,
         | -> R<crate::sheet::number::Number> {
-            Ok(
-                if crate::sheet::number::less(&found, n)? {
-                    n.to_owned()
-                } else {
-                    found.clone()
-                },
-            )
+            Ok(if crate::sheet::number::less(&found, n)? { n.to_owned() } else { found })
         },
     )
 }
@@ -764,7 +752,7 @@ pub fn worth(
                 is: crate::sheet::number::zero()?.to_owned(),
             }
         } else {
-            found.clone()
+            found
         },
     )
 }

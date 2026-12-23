@@ -18,6 +18,7 @@ mod expr;
 mod kernel;
 mod logic;
 mod machine;
+mod moves;
 mod names;
 mod pat;
 mod pending;

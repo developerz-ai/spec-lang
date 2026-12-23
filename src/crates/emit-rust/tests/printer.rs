@@ -503,6 +503,9 @@ fn what_is_printed_passes_the_linter() {
         ("looked", LOOKED_AT),
         ("large", LARGE_AND_SMALL),
         ("asked", ASKED),
+        ("sent", SENT),
+        ("kept", KEPT),
+        ("left_out", LEFT_OUT),
     ];
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
@@ -734,7 +737,7 @@ fn a_pretend_answers_with_what_it_is_told() {
     assert!(send.contains("Post::Late(by_2) => {") && send.contains("let by = by_2.by;"), "{send}");
     assert!(send.contains("m.set_post(Post::Late(Late { sent, ..by_2 }));"), "{send}");
     // An arm has its statements as they are, then writes what it changed.
-    let kept = "sent.push(tmp1);\n            m.set_post(Post::Kept(Kept { sent }));";
+    let kept = "sent.push(to.clone());\n            m.set_post(Post::Kept(Kept { sent }));";
     assert!(send.contains(kept), "{send}");
     assert!(module(&lir, "checks").contains("Given::Answer(given_1_0)"));
 }
@@ -774,4 +777,127 @@ fn a_pattern_reads_each_datum_by_its_own_type() {
     let asked = function(&gate, "asked");
     assert!(asked.contains(".datum::<(Int, String)>(1)") && asked.contains(".datum::<Int>(0)"), "{asked}");
     assert!(gate.contains("rt::datum::<Int>(n)") && gate.contains("rt::datum::<(Int, String)>("), "{gate}");
+}
+
+const KEPT: &str = r#"
+type Row(name: Text, cells: List[Int]);
+type Pair(a: Row, b: Row);
+type Seen(all: Option[Row], one: Row);
+
+fn grown(r: Row) -> Row = {
+  var cells = r.cells;
+  cells.push(1);
+  return Row(r.name, cells);
+}
+
+fn twice(r: Row) -> Pair = {
+  let row = grown(r);
+  return Pair(row, row);
+}
+
+fn renamed(r: Row) -> Row = {
+  let row = grown(r);
+  return Row("{row.name}!", row.cells);
+}
+
+fn look(r: Row, n: Int) -> Option[Row] = if n > 0 then Some(grown(r)) else none;
+
+fn seen(r: Row, n: Int) -> Option[Seen] = {
+  let got = look(r, n);
+  match got {
+    Some(one) => { return Some(Seen(got, one)); }
+    none => { return none; }
+  }
+}
+
+fn all_of(r: Row, n: Int) -> List[Row] = {
+  var out: List[Row] = [];
+  let row = grown(r);
+  for i in 0..<n {
+    out.push(row);
+  }
+  let last = grown(row);
+  if n > 3 { return [last]; }
+  out.push(last);
+  return out;
+}
+
+fn or_else(r: Row, n: Int) -> Row = {
+  let row = grown(r);
+  let other = look(row, n) else row;
+  return other;
+}
+
+fn changed(r: Row, n: Int) -> List[Row] = {
+  let row = grown(r);
+  let names = [1, 2].map(it + row.cells.size + n);
+  return [row.with(cells: names), row];
+}
+
+test a_copy_is_no_part_of_another = {
+  let r = Row("a", [7]);
+  assert twice(r) == Pair(Row("a", [7, 1]), Row("a", [7, 1]));
+  assert renamed(r) == Row("a!", [7, 1]);
+  assert seen(r, 0) == none and seen(r, 1) == Some(Seen(Some(Row("a", [7, 1])), Row("a", [7, 1])));
+  assert all_of(r, 2).size == 3 and all_of(r, 4) == [Row("a", [7, 1, 1])];
+  assert or_else(r, 0) == Row("a", [7, 1]) and or_else(r, 1) == Row("a", [7, 1, 1]);
+  assert changed(r, 1) == [Row("a", [4, 5]), Row("a", [7, 1])];
+}
+"#;
+
+#[test]
+fn a_last_read_gives_the_value_and_no_other_does() {
+    let printed = module(&source("demo", KEPT), "demo");
+    let shown = [
+        // The first of two keeps a copy, the last one takes the value, or the part it reads.
+        ("twice", "Pair { a: row.clone(), b: row }"),
+        ("renamed", "cells: row.cells,"),
+        // A loop may come by again; after it, and on the way out before it, the read is the last.
+        ("all_of", "out.push(row.clone());"),
+        ("all_of", "return Ok(vec![last]);"),
+        ("all_of", "out.push(last);"),
+        // `one` is a part of `got`, which is there as long as it.
+        ("seen", "all: got.clone(),"),
+        // A function that runs later has read it before.
+        ("changed", "Ok(vec![tmp1, row])"),
+        // The fallback comes when the value is known not to be there.
+        ("or_else", "_ => row,"),
+    ];
+    for (name, text) in shown {
+        assert!(function(&printed, name).contains(text), "{name}: no `{text}` in\n{}", function(&printed, name));
+    }
+}
+
+const LEFT_OUT: &str = r#"
+fn thrice(f: (Int, Text, Bool) -> Int) -> Int = f(1, "a", true);
+
+type Few = 0..=100;
+
+fn third(_: Few, _: Few, n: Int) -> Int = n;
+
+fn skipped(xs: List[Int]) -> Int = xs.fold(0, (_, _) => 1) + thrice((a, _, _) => a);
+
+state sold: Int = 0;
+
+@uses(sold.write)
+rule sell(_: Int, _: Text, n: Int) = {
+  for _ in 0..<2 {
+    sold = n;
+  }
+}
+
+law kept(t: Trace[sell]) = t.steps.all(s => s.event.is(sell(_, _, _)));
+"#;
+
+#[test]
+fn a_parameter_left_out_is_left_out() {
+    let lir = source("demo", LEFT_OUT);
+    let printed = module(&lir, "demo");
+    // Nothing reads what a lambda leaves out; what a declaration does, its callers and its traces name.
+    let skipped = function(&printed, "skipped");
+    assert!(skipped.contains("|_: Int, _: &Int|") && skipped.contains("(a, _, _): (Int, String, bool)"), "{skipped}");
+    let third = function(&printed, "third");
+    assert!(third.contains("few(&left_out)?") && third.contains("few(&left_out_2)?"), "{third}");
+    let machine = module(&lir, "machine");
+    assert!(machine.contains("Sell { left_out: Int, left_out_2: String, n: Int },"), "{machine}");
 }

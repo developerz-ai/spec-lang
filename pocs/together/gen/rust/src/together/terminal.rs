@@ -55,8 +55,7 @@ pub fn edit(m: &mut Machine, at: Int, cut: Int, add: &str) -> R<()> {
                 add,
             )?;
             m.set_mine(Opt::Some(did.desk.clone()));
-            let tmp1 = did.change.clone();
-            m.push_log(tmp1);
+            m.push_log(did.change.clone());
             crate::machine::out_line(m, crate::together::wire::say(&did.change)?)?;
             Ok(())
         },
@@ -76,8 +75,7 @@ pub fn undo(m: &mut Machine) -> R<()> {
                 &here(m)?,
             )?;
             m.set_mine(Opt::Some(did.desk.clone()));
-            let tmp1 = did.change.clone();
-            m.push_log(tmp1);
+            m.push_log(did.change.clone());
             crate::machine::out_line(m, crate::together::wire::say(&did.change)?)?;
             Ok(())
         },
@@ -97,8 +95,7 @@ pub fn redo(m: &mut Machine) -> R<()> {
                 &here(m)?,
             )?;
             m.set_mine(Opt::Some(did.desk.clone()));
-            let tmp1 = did.change.clone();
-            m.push_log(tmp1);
+            m.push_log(did.change.clone());
             crate::machine::out_line(m, crate::together::wire::say(&did.change)?)?;
             Ok(())
         },
@@ -127,11 +124,10 @@ pub fn hear(m: &mut Machine, lines: &str) -> R<()> {
                             .len(),
                     ) > 0
                     {
-                        let tmp1 = c.clone();
-                        m.push_log(tmp1);
+                        m.push_log(c.clone());
                     }
-                    let tmp2 = Opt::Some(crate::together::desk::hear(&here(m)?, &c)?);
-                    m.set_mine(tmp2);
+                    let tmp1 = Opt::Some(crate::together::desk::hear(&here(m)?, &c)?);
+                    m.set_mine(tmp1);
                 }
             }
             Ok(())
@@ -180,7 +176,7 @@ pub fn play(m: &mut Machine, told: &str) -> R<()> {
         m,
         |m| {
             for line in crate::together::story::play(told)? {
-                crate::machine::out_line(m, line.clone())?;
+                crate::machine::out_line(m, line)?;
             }
             Ok(())
         },

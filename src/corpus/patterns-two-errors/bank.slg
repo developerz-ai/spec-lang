@@ -1,0 +1,16 @@
+// patterns-two-errors pins: two modules may each declare the data of an error by the same name, and a pattern into it
+// goes by the record its own module sees.
+
+type Refused(by: Option[Int]);
+
+fn take(n: Int) -> Int = if n > 0 then n else fail Refused(if n == 0 then none else Some(n));
+
+fn who(n: Int) -> Int = match try_call(take(n)) {
+  Ok(m) => m;
+  Err(Refused(Some(by))) => by * 10;
+  Err(_) => 100;
+}
+
+test a_bank_says_who = {
+  assert who(3) == 3 and who(-2) == -20 and who(0) == 100;
+}

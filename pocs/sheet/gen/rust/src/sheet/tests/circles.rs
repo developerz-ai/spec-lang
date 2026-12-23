@@ -45,7 +45,7 @@ pub fn needs(
             );
         }
     }
-    Ok(known.clone())
+    Ok(known)
 }
 
 /// Fn `sheet.tests.circles.as_cells`, `sheet/tests/circles.slg:24`.
@@ -64,14 +64,13 @@ pub fn as_cells(
             crate::sheet::cell::Cell,
         >::new();
         for to in rt::list::map_at(who, &s)?.iter().cloned().collect::<Vec<_>>() {
-            let tmp1 = crate::sheet::tests::corner::at(&to)?;
-            those.insert(tmp1);
+            those.insert(crate::sheet::tests::corner::at(&to)?);
         }
-        let tmp2 = those.clone();
-        let tmp3 = crate::sheet::tests::corner::at(&s)?;
-        found.insert(tmp3, tmp2);
+        let tmp1 = those;
+        let tmp2 = crate::sheet::tests::corner::at(&s)?;
+        found.insert(tmp2, tmp1);
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// the way round that a value names

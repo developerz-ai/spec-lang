@@ -532,10 +532,7 @@ pub fn between(a: &Ref, b: &Ref) -> R<Corners> {
         let from: Ref = if a.row <= b.row { a.to_owned() } else { b.to_owned() };
         let to: Ref = if a.row <= b.row { b.to_owned() } else { a.to_owned() };
         if from.col <= to.col {
-            break 'b1 Corners {
-                from: from.clone(),
-                to: to.clone(),
-            };
+            break 'b1 Corners { from, to };
         }
         let mut tmp1 = from.clone();
         let tmp2 = to.col;
@@ -544,7 +541,7 @@ pub fn between(a: &Ref, b: &Ref) -> R<Corners> {
         let tmp3 = to.col_fixed;
         tmp1.col_fixed = tmp3;
         let tmp7 = tmp1;
-        let mut tmp4 = to.clone();
+        let mut tmp4 = to;
         let tmp5 = from.col;
         rt::claim(crate::conform::col_no(&tmp5)?, "field `col`")?;
         tmp4.col = tmp5;

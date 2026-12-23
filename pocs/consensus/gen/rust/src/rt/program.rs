@@ -20,7 +20,7 @@ pub trait Program: Clone + Debug + 'static {
     /// What a rule gives, one variant per result type.
     type Out: Clone + Debug + Ord + Show;
     /// The values of each type of which one may be drawn again (`draw.rs`).
-    type Typed: Clone + Debug + Default;
+    type Typed: Clone + Debug + Default + 'static;
     /// What puts one write back, one variant per way the program writes (`undo.rs`).
     type Undo: Clone + Debug;
 

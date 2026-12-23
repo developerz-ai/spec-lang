@@ -2,7 +2,7 @@
 
 use crate::code::{As, Code, Fx, uses};
 use crate::cx::given_anew;
-use crate::names::ident;
+use crate::names::{self, ident};
 use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, LambdaBody, Pat, PatStep, PathStep, Stmt, StmtKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{Field, LTy, Lir, TypeDecl, TypeDef, walk};
@@ -297,7 +297,7 @@ impl Fx<'_, '_> {
                     }
                     PathStep::EventArg { rule, index } => {
                         let r = lir.rule(*rule);
-                        let pname = r.params.get(*index as usize).map_or("x".to_string(), |p| ident(&p.name));
+                        let pname = names::params(&r.params).into_iter().nth(*index as usize).unwrap_or_default();
                         ch.links.push(Link::Let {
                             pat: format!(
                                 "crate::machine::Event::{} {{ {pname}: {p}, .. }}",

@@ -1,6 +1,7 @@
 //! What every part of the printer reads: the LIR and its facts, names, Rust types, and what printing one file asks of
 //! another (checks of declared types, generators, writes to undo).
 
+use crate::moves::Moves;
 use crate::names::{Names, of_core};
 use crate::undo::Writes;
 use crate::value::Units;
@@ -63,6 +64,8 @@ pub struct Cx<'a> {
     pub lir: &'a Lir,
     pub facts: Facts,
     pub names: Names,
+    /// The reads of a local that give its value away.
+    pub moves: Moves,
     pub pretends: crate::pretend::Types,
     /// The names the program gives, and the units it counts in.
     pub spoken: BTreeSet<String>,
@@ -91,6 +94,7 @@ impl<'a> Cx<'a> {
             lir,
             facts: Facts::of(lir),
             names: Names::new(lir),
+            moves: Moves::of(lir),
             pretends: crate::pretend::Types::of(lir),
             spoken: crate::value::spoken(lir),
             units: Units::of(lir),

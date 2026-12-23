@@ -160,7 +160,7 @@ pub fn erasers(
             by.insert(tmp2, tmp1);
         }
     }
-    Ok(by.clone())
+    Ok(by)
 }
 
 /// Fn `together.laws.erased_in`, `together/laws.slg:92`.
@@ -193,16 +193,14 @@ pub fn undone(
         match &c.act {
             crate::together::model::Act::Edit { .. } => {}
             crate::together::model::Act::Undo { no, .. } => {
-                let tmp2 = crate::together::model::Name::new(c.name.by, *no)?;
-                gone.insert(tmp2);
+                gone.insert(crate::together::model::Name::new(c.name.by, *no)?);
             }
             crate::together::model::Act::Redo { no, .. } => {
-                let tmp4 = crate::together::model::Name::new(c.name.by, *no)?;
-                gone.remove(&tmp4);
+                gone.remove(&crate::together::model::Name::new(c.name.by, *no)?);
             }
         };
     }
-    Ok(gone.clone())
+    Ok(gone)
 }
 
 /// Fn `together.laws.common`, `together/laws.slg:124`.
@@ -421,7 +419,7 @@ pub fn stems(
     from: &Opt<crate::together::model::Key>,
 ) -> R<bool> {
     let mut at: Opt<crate::together::model::Key> = c.after.clone();
-    for __ in line {
+    for _ in line {
         if at == *from {
             return Ok(true);
         }

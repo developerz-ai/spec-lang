@@ -125,6 +125,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `verbs-edges` | 7 | every body, both sides of every guard and of its edges, every branch and arm is gone by an example, so `test --coverage` lists nothing |
 | `verbs-premises` | 9 | what a check waits for and seldom gets, but does get, so `E-VACUOUS` is not said: the left of an `implies`, an `assert` behind an `if`, a test that was run for its child |
 | `rule-sets-anywhere` | 6 | a rule set used before it is declared: alone, beside a rule, in another set, from a module read later; the two laws that must fail say no rule is lost |
+| `patterns-two-errors` | 3 | three modules each declare the data of an error by the same name: a pattern goes by the record its own module sees |
+| `names-left-out` | 6 | a `_` leaves something out as often as it stands there: two and three in the parameters of a lambda, a function, a rule, a law and an operation, in a pattern of a sum and of a tuple |
 | `unread-names` | 8 | names nothing reads, in every place that gives one, claims and lambdas included: no target refuses the program for them |
 | `world-given` | 18 | a `@given` with several items: tests about different modules put together in either order, with the replies their rules have kept and the pretends they ran; parents that agree; a module left as it began |
 | `world-idempotent` | 14 (1 fails) | the first reply under a key, kept with its arguments: it comes back before the guards and to nobody whom `@access` denies, `KeyReused` for other arguments, nothing kept of a refusal or of a caller that failed, the key from before the body; what is kept is no part of a world, compared or shown |

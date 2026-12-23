@@ -106,7 +106,7 @@ pub fn pawn_targets(p: &crate::chess::position::Position, from: Int) -> R<Vec<In
             to.push(s);
         }
     }
-    Ok(to.clone())
+    Ok(to)
 }
 
 /// Fn `chess.moves.promoted`, `chess/moves.slg:39`.
@@ -206,7 +206,7 @@ pub fn tries_of(p: &crate::chess::position::Position, from: Int) -> R<Vec<Move>>
         if kind == crate::chess::board::Kind::King {
             rt::list::concat(&goes, &castlings(p)?)
         } else {
-            goes.clone()
+            goes
         },
     )
 }
@@ -234,36 +234,41 @@ pub fn moved(
             .to_owned();
         let mut b: BTreeMap<Int, crate::chess::board::Piece> = p.board.clone();
         b.remove(&m_.from);
-        let tmp2 = match &m_.promotion {
-            Opt::None => piece.clone(),
-            Opt::Some(kind) => {
-                crate::chess::board::Piece {
-                    side: p.turn.clone(),
-                    kind: kind.to_owned(),
+        b.insert(
+            m_.to,
+            match &m_.promotion {
+                Opt::None => piece.clone(),
+                Opt::Some(kind) => {
+                    crate::chess::board::Piece {
+                        side: p.turn.clone(),
+                        kind: kind.to_owned(),
+                    }
                 }
-            }
-        };
-        b.insert(m_.to, tmp2);
+            },
+        );
         if in_passing(p, m_)? {
-            let tmp3 = rt::int::sub(
-                m_.to,
-                rt::int::mul(8, crate::chess::board::ahead(&p.turn)?)?,
-            )?;
-            b.remove(&tmp3);
+            b.remove(
+                &rt::int::sub(
+                    m_.to,
+                    rt::int::mul(8, crate::chess::board::ahead(&p.turn)?)?,
+                )?,
+            );
         }
         if piece.kind == crate::chess::board::Kind::King {
             for c in crate::chess::position::castles()? {
                 if c.king == m_.from && c.king_to == m_.to {
                     b.remove(&c.rook);
-                    let tmp4 = crate::chess::board::Piece {
-                        side: p.turn.clone(),
-                        kind: crate::chess::board::Kind::Rook,
-                    };
-                    b.insert(c.rook_to, tmp4);
+                    b.insert(
+                        c.rook_to,
+                        crate::chess::board::Piece {
+                            side: p.turn.clone(),
+                            kind: crate::chess::board::Kind::Rook,
+                        },
+                    );
                 }
             }
         }
-        b.clone()
+        b
     };
     rt::claim(crate::conform::board(&result)?, "the result of chess.moves.moved")?;
     Ok(result)

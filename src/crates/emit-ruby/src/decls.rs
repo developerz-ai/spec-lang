@@ -11,7 +11,6 @@ use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::{Body, DTy, Extern, Field, Guard, Info, Param, TypeDecl, TypeDef};
-use spec_lang_syntax::Span;
 
 /// The file of module `m`, or nothing when it declares nothing that runs.
 pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
@@ -130,12 +129,11 @@ struct Prologue<'a> {
 }
 
 /// `check` of every argument that its declared type may refuse, but of a trusted one.
-pub(crate) fn argument_checks(fx: &mut Fx<'_>, at: Span, params: &[Param]) -> R<Vec<String>> {
+pub(crate) fn argument_checks(fx: &mut Fx<'_>, params: &[Param]) -> R<Vec<String>> {
     let mut lines = Vec::new();
-    for p in params {
+    for (p, local) in params.iter().zip(names::params(params)) {
         if fx.strict(&p.check) {
             if !p.trusted {
-                let local = fx.lookup(&p.name, at)?;
                 lines.push(fx.checked(&p.check, local, &format!("argument `{}`", p.name))?);
             }
             fx.proved.push((p.name.clone(), p.check.clone()));
@@ -171,7 +169,7 @@ fn callable(g: &Gen<'_>, info: &Info, does: &Prologue<'_>, body: &Body, result: 
     if turn {
         lines.push("Spec.turn".into());
     }
-    lines.extend(argument_checks(&mut fx, info.span, params)?);
+    lines.extend(argument_checks(&mut fx, params)?);
     lines.extend(self::guards(&mut fx, guards)?);
     let check = fx.result_type(result)?;
     lines.extend(body_lines(&mut fx, info, params, body, check)?);

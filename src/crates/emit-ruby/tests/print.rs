@@ -206,6 +206,11 @@ fn a_row_on_a_test_is_a_run_of_it() {
     agrees("rows");
 }
 
+#[test]
+fn a_parameter_left_out_is_checked_by_its_own_type() {
+    agrees("left-out");
+}
+
 /// No pretend, several of which a test names none, and one without an arm: each stops the check, and says so by its code.
 #[test]
 fn a_handler_nobody_answers_for_stops_the_check() {

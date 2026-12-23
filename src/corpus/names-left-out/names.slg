@@ -1,0 +1,83 @@
+// names-left-out pins: a `_` leaves something out, as often as it stands there: two and three in the parameters of a
+// lambda, a function, a rule, a law and an operation, in a pattern of a sum and of a tuple; and one in a loop in a loop.
+
+type Move = Go(x: Int, y: Int, z: Int) | Turn(by: Int, at: Int) | Stay;
+
+type Few = 0..=100;
+
+state sold: Int = 0;
+
+@uses(post.write)
+handler post {
+  @uses(post.write)
+  rule send(to: Text, n: Int);
+}
+
+handler Deaf() = {
+  post.send(_, _) -> ();
+}
+
+fn thrice(f: (Int, Text, Bool) -> Int) -> Int = f(1, "ab", true) + f(20, "c", false);
+
+fn third(_: Int, _: Text, n: Int) -> Int = n;
+
+fn moved(m: Move) -> Int = match m {
+  Go(_, _, 0) => 1;
+  Go(_, by, _) => by;
+  Turn(_, _) => 2;
+  Stay => 0;
+}
+
+fn side(at: (Int, Int, Int)) -> Text = match at {
+  (0, _, _) => "left";
+  (_, 0, _) => "top";
+  (_, _, 0) => "front";
+  (_, _, _) => "inside";
+}
+
+fn both(a: (Int, Int), b: Option[(Text, Text)]) -> Bool = match (a, b) {
+  ((_, _), Some((_, _))) => true;
+  (_, _) => false;
+}
+
+@uses(post.write, sold.write)
+rule sell(_: Int, _: Text, n: Few) = {
+  for _ in 0..<2 {
+    for _ in 0..<3 {
+      sold = sold + n;
+    }
+  }
+  let _ = n + 1;
+  let _ = n + 2;
+  post.send("a", n: n);
+}
+
+test lambdas = {
+  let xs = [5, 6];
+  assert xs.map(_ => 7) == [7, 7] and xs.fold(0, (_, _) => 1) == 1;
+  assert xs.fold(0, (n, _) => n + 1) == 2 and xs.fold(0, (_, x) => x) == 6;
+  assert xs.fold(0, (_, _) => { return xs.fold(3, (_, _) => 4); }) == 4;
+  assert thrice((_, _, _) => 1) == 2 and thrice((a, _, _) => a) == 21 and thrice((_, t, _) => t.size) == 3;
+}
+
+test arms = {
+  assert moved(Go(1, y: 2, z: 0)) == 1 and moved(Go(1, y: 2, z: 3)) == 2;
+  assert moved(Turn(1, at: 2)) == 2 and moved(Stay) == 0;
+  assert Turn(1, at: 2).is(Turn(_, _)) and not Turn(1, at: 2).is(Go(_, _, _));
+}
+
+test tuples = {
+  assert [(0, 1, 1), (1, 0, 1), (1, 1, 0), (1, 1, 1)].map(side(it)) == ["left", "top", "front", "inside"];
+  assert both((1, 2), b: Some(("a", "b"))) and not both((1, 2), b: none);
+}
+
+test parameters = {
+  assert third(1, "a", n: 3) == 3;
+  sell(1, "a", n: 2);
+  assert sold == 12;
+}
+
+law drawn(_: Int, _: Bool) = third(1, "a", n: 2) == 2;
+
+law every_sale_counts(t: Trace[sell]) = t.steps.all(s =>
+  s.event.is(sell(_, _, _)) and s.after.sold == s.before.sold + 6 * s.event.n);

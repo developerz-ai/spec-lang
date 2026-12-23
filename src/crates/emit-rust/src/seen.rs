@@ -6,7 +6,7 @@ use crate::cx::Cx;
 use crate::dty::{Number, repeats};
 use crate::expr::int_lit;
 use crate::kernel::is_event;
-use crate::names::ident;
+use crate::names::{self, ident};
 use spec_lang_emit::model::shown;
 use spec_lang_ir::{Mentions, RuleId, StateId};
 use spec_lang_lir::node::{Expr, ExprKind};
@@ -161,9 +161,9 @@ fn places(cx: &mut Cx<'_>) -> [String; 2] {
     for id in traced {
         let (mut names, mut sees) = (Vec::new(), Vec::new());
         let params = &lir.rule(id).params;
-        for (i, p) in params.iter().enumerate() {
+        for (i, (p, name)) in params.iter().zip(names::params(params)).enumerate() {
             if let Some(s) = see(cx, &p.check, &format!("x{i}")) {
-                names.push(format!("{}: x{i}", ident(&p.name)));
+                names.push(format!("{name}: x{i}"));
                 sees.push(s);
             }
         }

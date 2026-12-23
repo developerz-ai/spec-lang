@@ -24,7 +24,7 @@ pub fn answer(m: &mut Machine, depth: Option<Int>) -> R<crate::chess::moves::Mov
                 _ => return Err(rt::fail("GameOver", vec![])),
             };
             crate::chess::game::play(m, &r#move)?;
-            Ok(r#move.clone())
+            Ok(r#move)
         },
     )
 }

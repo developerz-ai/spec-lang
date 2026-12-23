@@ -88,10 +88,7 @@ pub fn act(d: &Desk, a: &crate::together::model::Act) -> R<Did> {
     let mut tmp1 = d.to_owned();
     let tmp2 = crate::together::shared::hear(&d.text, &change)?;
     tmp1.text = tmp2;
-    Ok(Did {
-        desk: tmp1,
-        change: change.clone(),
-    })
+    Ok(Did { desk: tmp1, change })
 }
 
 /// the character a new one is typed after: the one a person sees there, not an erased one behind it
@@ -164,10 +161,10 @@ pub fn edit(d: &Desk, at: Int, cut: Int, add: &str) -> R<Did> {
     let did: Did = act(
         d,
         &(crate::together::model::Act::Edit {
-            erased: erased.clone(),
+            erased,
             typed: add.to_owned(),
-            after: if add.is_empty() { Opt::None } else { after.clone() },
-            before: before.clone(),
+            after: if add.is_empty() { Opt::None } else { after },
+            before,
         }),
     )?;
     let tmp4 = did.clone();

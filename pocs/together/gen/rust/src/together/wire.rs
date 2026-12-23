@@ -215,7 +215,7 @@ pub fn heard(line: &str) -> R<crate::together::model::Change> {
     if say(&c)? != *line {
         return Err(rt::fail("NotAChange", vec![]));
     }
-    Ok(c.clone())
+    Ok(c)
 }
 
 /// what one program writes another reads, whatever was typed

@@ -67,7 +67,7 @@ pub fn which(
     )? {
         return Ok(rt::text::drop(&from, 1));
     }
-    Ok(from.clone())
+    Ok(from)
 }
 
 /// one of the moves that may be played, as players write it down: Nf3, exd5, e8=Q+, O-O, Qh7#

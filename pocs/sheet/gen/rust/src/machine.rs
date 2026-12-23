@@ -412,8 +412,7 @@ impl Program for Machine {
 /// `out.write` of library `pipe`: in checks, its pretend runs.
 pub fn out_write(m: &mut Machine, text: String) -> R<()> {
     let mut sent = m.handlers.out.sent.clone();
-    let tmp1 = text.clone();
-    sent.push(tmp1);
+    sent.push(text.clone());
     m.set_out_sent(sent);
     Ok(())
 }

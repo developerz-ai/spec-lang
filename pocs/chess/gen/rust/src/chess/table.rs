@@ -12,7 +12,7 @@ pub fn position_of(t: &str) -> R<crate::chess::position::Position> {
         if !crate::chess::position::lawful(&p)? {
             return Err(rt::fail("NotLawful", vec![]));
         }
-        p.clone()
+        p
     };
     rt::claim(
         crate::conform::lawful(&result)?,
@@ -48,7 +48,7 @@ pub fn show_board(m: &mut Machine) -> R<()> {
         m,
         |m| {
             for l in crate::chess::render::lines(&m.world.current)? {
-                crate::machine::out_line(m, l.clone())?;
+                crate::machine::out_line(m, l)?;
             }
             let tmp1 = m.world.current.clone();
             let tmp2 = crate::chess::render::sentence(
@@ -236,7 +236,7 @@ pub fn claim(m: &mut Machine, before: Option<Opt<String>>) -> R<()> {
                     Opt::Some(
                         move_of(
                             m,
-                            &match before.clone() {
+                            &match before {
                                 Opt::Some(x) => x,
                                 Opt::None => String::from(""),
                             },

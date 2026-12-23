@@ -283,14 +283,14 @@ pub fn take_in(s: &Shared, c: &crate::together::model::Change) -> R<Shared> {
     let mut heard: BTreeMap<Int, Int> = s.heard.clone();
     heard.insert(c.name.by, c.name.no);
     let mut tmp1 = s.to_owned();
-    let tmp2 = heard.clone();
+    let tmp2 = heard;
     rt::claim(crate::conform::map_site_no(&tmp2)?, "field `heard`")?;
     tmp1.heard = tmp2;
     let next: Shared = tmp1;
     Ok(
         match &c.act {
             crate::together::model::Act::Edit { erased, typed, after, before, .. } => {
-                let mut tmp7 = next.clone();
+                let mut tmp7 = next;
                 let tmp8 = insert(
                     &erase(&s.line, erased, &c.name)?,
                     &cells(&c.name, typed, after, before)?,
@@ -299,7 +299,7 @@ pub fn take_in(s: &Shared, c: &crate::together::model::Change) -> R<Shared> {
                 tmp7
             }
             crate::together::model::Act::Undo { no, .. } => {
-                let mut tmp10 = next.clone();
+                let mut tmp10 = next;
                 let tmp11 = rt::list::union(
                     &s.taken_back,
                     &BTreeSet::from([crate::together::model::Name::new(c.name.by, *no)?]),
@@ -308,7 +308,7 @@ pub fn take_in(s: &Shared, c: &crate::together::model::Change) -> R<Shared> {
                 tmp10
             }
             crate::together::model::Act::Redo { no, .. } => {
-                let mut tmp13 = next.clone();
+                let mut tmp13 = next;
                 let tmp14 = rt::list::difference(
                     &s.taken_back,
                     &BTreeSet::from([crate::together::model::Name::new(c.name.by, *no)?]),
@@ -348,5 +348,5 @@ pub fn hear(s: &Shared, c: &crate::together::model::Change) -> R<Shared> {
             }
         }
     }
-    Ok(now.clone())
+    Ok(now)
 }

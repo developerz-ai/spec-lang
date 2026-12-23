@@ -6,7 +6,7 @@ use crate::cx::Cx;
 use crate::decls::VALUE;
 use crate::dty::draw;
 use crate::kernel::is_event;
-use crate::names::ident;
+use crate::names;
 use spec_lang_ir::{HandlerId, RuleId, RuleKind, StateId};
 use spec_lang_lir::{LTy, State, StateRole};
 use std::collections::BTreeSet;
@@ -169,7 +169,7 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
     let (mut variants, mut shows, mut calls) = (Vec::new(), Vec::new(), Vec::new());
     for (i, r) in lir.rules.iter().enumerate().filter(|(i, _)| is_event(lir, RuleId(*i as u32))) {
         let v = cx.names.event(RuleId(i as u32)).to_string();
-        let names: Vec<String> = r.params.iter().map(|p| ident(&p.name)).collect();
+        let names = names::params(&r.params);
         let fields: Vec<String> =
             names.iter().zip(&r.params).map(|(n, p)| format!("{n}: {}", cx.ty(&p.ty, None))).collect();
         variants.push(format!("/// `{}`\n{v} {{ {} }},", r.info.qualified, fields.join(", ")));
@@ -252,7 +252,7 @@ fn draws(cx: &mut Cx<'_>) -> String {
     for id in traced {
         let params = &lir.rule(id).params;
         let fields: Vec<String> =
-            params.iter().map(|p| format!("{}: {}", ident(&p.name), draw(cx, &p.check))).collect();
+            params.iter().zip(names::params(params)).map(|(p, n)| format!("{n}: {}", draw(cx, &p.check))).collect();
         arms.push(format!("{} => Ok(Event::{} {{ {} }}),", id.index(), cx.names.event(id), fields.join(", ")));
     }
     let event = if arms.is_empty() {

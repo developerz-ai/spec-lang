@@ -1,0 +1,17 @@
+// A third, whose record begins like the bank's and is asked for a number alone: what a pattern reads is one value of
+// the data, whatever stands beside it in another record of the name.
+
+type Refused(n: Int, at: (Int, Int));
+
+fn pass(n: Int) -> Int = if n > 0 then n else fail Refused(n, (n, n + 1));
+
+fn asked(n: Int) -> Int = match try_call(pass(n)) {
+  Ok(_) => 0;
+  Err(Refused(_, (-1, m))) => m + 50;
+  Err(Refused(m, _)) => m;
+  Err(_) => 100;
+}
+
+test a_gate_says_how_far = {
+  assert asked(2) == 0 and asked(-1) == 50 and asked(-7) == -7;
+}

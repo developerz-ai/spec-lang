@@ -110,11 +110,10 @@ pub fn play(m: &mut Machine, r#move: &crate::chess::moves::Move) -> R<()> {
                 crate::chess::moves::allowed(&m.world.current, r#move),
                 "Illegal",
             )?;
-            let tmp1 = Ply::new(m.world.current.clone(), r#move.to_owned())?;
-            m.push_past(tmp1);
-            let tmp2 = crate::chess::moves::after(&m.world.current, r#move)?;
-            rt::claim(crate::conform::lawful(&tmp2)?, "a write to chess.game.current")?;
-            m.set_current(tmp2);
+            m.push_past(Ply::new(m.world.current.clone(), r#move.to_owned())?);
+            let tmp1 = crate::chess::moves::after(&m.world.current, r#move)?;
+            rt::claim(crate::conform::lawful(&tmp1)?, "a write to chess.game.current")?;
+            m.set_current(tmp1);
             Ok(())
         },
     )
@@ -162,15 +161,14 @@ pub fn claim_draw(
             )?;
             let mut seen: Vec<crate::chess::position::Position> = line(m)?;
             if before != Opt::None {
-                let r#move: crate::chess::moves::Move = match before.clone() {
+                let r#move: crate::chess::moves::Move = match before {
                     Opt::Some(x) => x,
                     Opt::None => return Err(rt::fail("Illegal", vec![])),
                 };
                 if !crate::chess::moves::allowed(&m.world.current, &r#move)? {
                     return Err(rt::fail("Illegal", vec![]));
                 }
-                let tmp1 = crate::chess::moves::after(&m.world.current, &r#move)?;
-                seen.push(tmp1);
+                seen.push(crate::chess::moves::after(&m.world.current, &r#move)?);
             }
             let claim: crate::chess::ending::Reason = match rt::handled(
                 crate::chess::ending::claimable(&seen),
@@ -179,7 +177,7 @@ pub fn claim_draw(
                 _ => return Err(rt::fail("NothingToClaim", vec![])),
             };
             m.set_claimed(Opt::Some(claim.clone()));
-            Ok(claim.clone())
+            Ok(claim)
         },
     )
 }

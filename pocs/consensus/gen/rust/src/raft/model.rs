@@ -355,7 +355,7 @@ pub fn members(log: &[Entry]) -> R<BTreeSet<Int>> {
             What::Put { .. } => {}
         };
     }
-    Ok(latest.clone())
+    Ok(latest)
 }
 
 /// any two majorities of one configuration share a server

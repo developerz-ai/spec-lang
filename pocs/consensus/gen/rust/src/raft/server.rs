@@ -96,7 +96,7 @@ pub fn time_out(me: Int, s: &crate::raft::model::Server) -> R<Turn> {
         },
     )?;
     let mut tmp4 = s.to_owned();
-    let tmp5 = kept.clone();
+    let tmp5 = kept;
     tmp4.kept = tmp5;
     let turn: Turn = counted(me, &tmp4, &BTreeSet::from([me]))?;
     let mut tmp6 = turn.clone();
@@ -164,7 +164,7 @@ pub fn new_leader(log: &[crate::raft::model::Entry]) -> R<crate::raft::model::Ro
         rt::claim(crate::conform::server_no(&n)?, "a write to next")?;
         next.insert(n, tmp1);
     }
-    crate::raft::model::Role::new_leader(next.clone(), BTreeMap::<Int, Int>::new())
+    crate::raft::model::Role::new_leader(next, BTreeMap::<Int, Int>::new())
 }
 
 /// a leader keeps telling every other member what it lacks, or that it lacks nothing (§5.2, §5.3)
@@ -201,7 +201,7 @@ pub fn shown(
                         to,
                         s.kept.term,
                         crate::raft::model::Says::new_append(
-                            after.clone(),
+                            after,
                             rt::list::drop(&log, *rt::list::map_at(next, &to)?)?,
                             s.commit,
                         )?,
@@ -230,7 +230,7 @@ pub fn append(
     );
     let tmp3 = s.to_owned();
     let mut tmp1 = s.kept.clone();
-    let tmp2 = log.clone();
+    let tmp2 = log;
     tmp1.log = tmp2;
     let mut tmp4 = tmp3;
     let tmp5 = tmp1;
@@ -289,7 +289,7 @@ pub fn hear(
                 if timely && *yes {
                     voted(me, &now, m_.from)?
                 } else {
-                    Turn::new(now.clone(), None)?
+                    Turn::new(now, None)?
                 }
             }
             crate::raft::model::Says::Append { after, entries, commit, .. } => {
@@ -308,7 +308,7 @@ pub fn hear(
                 if timely {
                     told(me, &now, m_.from, upto)?
                 } else {
-                    Turn::new(now.clone(), None)?
+                    Turn::new(now, None)?
                 }
             }
         },
@@ -412,7 +412,7 @@ pub fn follow(
         entries,
     )?;
     let mut tmp3 = s.kept.clone();
-    let tmp4 = log.clone();
+    let tmp4 = log;
     tmp3.log = tmp4;
     let now: crate::raft::model::Server = crate::raft::model::Server::new(
         tmp3,
@@ -477,31 +477,36 @@ pub fn told(
                 match upto {
                     Opt::Some(i) => {
                         let mut known: BTreeMap<Int, Int> = held.to_owned();
-                        let tmp4 = (*i).max(held.get(&by).copied().unwrap_or_default());
-                        known.insert(by, tmp4);
+                        known
+                            .insert(
+                                by,
+                                (*i).max(held.get(&by).copied().unwrap_or_default()),
+                            );
                         let mut after: BTreeMap<Int, Int> = next.to_owned();
-                        let tmp5 = rt::int::add(*rt::list::map_at(&known, &by)?, 1)?;
-                        after.insert(by, tmp5);
-                        let mut tmp6 = s.to_owned();
-                        let tmp7 = crate::raft::model::Role::new_leader(
-                            after.clone(),
-                            known.clone(),
-                        )?;
-                        tmp6.role = tmp7;
-                        Turn::new(settled(me, &tmp6)?, None)?
+                        after
+                            .insert(
+                                by,
+                                rt::int::add(*rt::list::map_at(&known, &by)?, 1)?,
+                            );
+                        let mut tmp4 = s.to_owned();
+                        let tmp5 = crate::raft::model::Role::new_leader(after, known)?;
+                        tmp4.role = tmp5;
+                        Turn::new(settled(me, &tmp4)?, None)?
                     }
                     Opt::None => {
                         let mut after: BTreeMap<Int, Int> = next.to_owned();
-                        let tmp8 = rt::int::sub(*rt::list::map_at(next, &by)?, 1)?
-                            .max(1);
-                        after.insert(by, tmp8);
-                        let mut tmp9 = s.to_owned();
-                        let tmp10 = crate::raft::model::Role::new_leader(
-                            after.clone(),
+                        after
+                            .insert(
+                                by,
+                                rt::int::sub(*rt::list::map_at(next, &by)?, 1)?.max(1),
+                            );
+                        let mut tmp6 = s.to_owned();
+                        let tmp7 = crate::raft::model::Role::new_leader(
+                            after,
                             held.to_owned(),
                         )?;
-                        tmp9.role = tmp10;
-                        let now: crate::raft::model::Server = tmp9;
+                        tmp6.role = tmp7;
+                        let now: crate::raft::model::Server = tmp6;
                         Turn::new(now.clone(), Some(shown(me, &now, by)?))?
                     }
                 }
@@ -582,7 +587,7 @@ pub fn change(me: Int, s: &crate::raft::model::Server, who: Int) -> R<Turn> {
     };
     Ok(
         if rt::int::count(next.len()) > 0 && may_change(s)? {
-            append(me, s, &crate::raft::model::What::new_cluster(next.clone())?)?
+            append(me, s, &crate::raft::model::What::new_cluster(next)?)?
         } else {
             Turn::new(s.to_owned(), None)?
         },

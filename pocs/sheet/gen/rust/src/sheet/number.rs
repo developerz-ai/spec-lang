@@ -235,7 +235,7 @@ pub fn raise(a: &Number, times: Int) -> R<Opt<Number>> {
     })
         .list()?
     {
-        let so_far: Number = match found.clone() {
+        let so_far: Number = match found {
             Opt::Some(x) => x,
             Opt::None => zero()?.to_owned(),
         };
@@ -244,7 +244,7 @@ pub fn raise(a: &Number, times: Int) -> R<Opt<Number>> {
             return Ok(Opt::None);
         }
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// to so many decimals, a half away from zero; fewer than none counts tens and hundreds

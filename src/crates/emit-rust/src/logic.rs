@@ -79,7 +79,7 @@ pub fn or(found: &str, other: &str) -> Code {
     if empty || ["0", "false", "String::new()"].contains(&other) {
         return Code::val(format!("{found}.unwrap_or_default()"));
     }
-    if other.chars().all(|c| c.is_ascii_alphanumeric() || "_:-".contains(c)) {
+    if other == "()" || other.chars().all(|c| c.is_ascii_alphanumeric() || "_:-".contains(c)) {
         return Code::val(format!("{found}.unwrap_or({other})"));
     }
     Code::val(format!("match {found} {{ Some(x) => x, None => {other} }}"))

@@ -43,8 +43,8 @@ pub fn add(
                 no,
                 title.to_owned(),
                 None,
-                Some(priority.clone()),
-                Some(tags.clone()),
+                Some(priority),
+                Some(tags),
             )?;
             rt::claim(crate::conform::task_no(&no)?, "a write to todo.board.tasks")?;
             m.set_tasks_at(no, tmp1);
@@ -185,12 +185,11 @@ pub fn rename(m: &mut Machine, no: Int, title: &str) -> R<()> {
             if !m.world.tasks.contains_key(&no) {
                 return Err(rt::fail("NoTask", vec![]));
             }
-            let tmp1 = title.to_owned();
-            m.set_tasks_at_title(no, tmp1)?;
-            let tmp2 = crate::todo::render::line(
+            m.set_tasks_at_title(no, title.to_owned())?;
+            let tmp1 = crate::todo::render::line(
                 rt::list::map_at(&m.world.tasks, &no)?,
             )?;
-            crate::machine::out_line(m, tmp2)?;
+            crate::machine::out_line(m, tmp1)?;
             Ok(())
         },
     )

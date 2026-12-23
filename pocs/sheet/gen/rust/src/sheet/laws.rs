@@ -76,16 +76,15 @@ pub fn hangs_together(
             {
                 return Ok(false);
             }
-            let tmp1 = if back { change.was.clone() } else { change.now.clone() };
+            let tmp1 = if back { change.was } else { change.now };
             match &tmp1 {
                 Opt::Some(c) => {
                     let tmp3 = c.to_owned();
-                    let tmp4 = at.clone();
+                    let tmp4 = at;
                     now.insert(tmp4, tmp3);
                 }
                 Opt::None => {
-                    let tmp5 = at.clone();
-                    now.remove(&tmp5);
+                    now.remove(&at);
                 }
             };
         }
@@ -179,7 +178,7 @@ pub fn moved(
             };
         }
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// Fn `sheet.laws.read_on`, `sheet/laws.slg:112`.

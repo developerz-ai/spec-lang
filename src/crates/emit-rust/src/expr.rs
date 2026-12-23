@@ -113,7 +113,8 @@ impl Fx<'_, '_> {
             ExprKind::Local(n) => {
                 let n = ident(n);
                 let (atomic, text) = if self.lent.contains_key(&n) { (false, format!("*{n}")) } else { (true, n) };
-                Code { place: true, copy: self.cx.copy(&e.ty), atomic, ..Code::lit(text) }
+                let last = atomic && self.cx.moves.takes(e);
+                Code { place: true, copy: self.cx.copy(&e.ty), atomic, last, ..Code::lit(text) }
             }
             ExprKind::Const(c) => {
                 let d = lir.constant(*c);
@@ -575,13 +576,14 @@ impl Fx<'_, '_> {
         self.lent = around;
         let mut params = Vec::new();
         for (i, (n, t)) in l.params.iter().enumerate() {
+            let is_read = crate::code::uses(&body, &ident(n));
             let name = crate::code::declared(&ident(n), &body);
             params.push(match (refs[i], is_lent(i)) {
                 (true, _) => format!("{name}: &{}", self.ty(t)),
                 (_, false) => format!("{name}: {}", self.ty(t)),
-                _ if self.cx.copy(t) && !name.starts_with('_') => format!("&{name}: &{}", self.ty(t)),
+                _ if self.cx.copy(t) && is_read => format!("&{name}: &{}", self.ty(t)),
                 _ => {
-                    if !name.starts_with('_') {
+                    if is_read {
                         body = format!("let {name} = {name}.to_owned(); {body}");
                     }
                     format!("{name}: &{}", self.ty(t))

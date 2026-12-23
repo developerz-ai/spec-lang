@@ -340,8 +340,7 @@ impl Program for Machine {
 /// `out.line` of library `cli`: in checks, its pretend runs.
 pub fn out_line(m: &mut Machine, text: String) -> R<()> {
     let mut sent = m.handlers.out.sent.clone();
-    let tmp1 = text.clone();
-    sent.push(tmp1);
+    sent.push(text.clone());
     m.set_out_sent(sent);
     Ok(())
 }

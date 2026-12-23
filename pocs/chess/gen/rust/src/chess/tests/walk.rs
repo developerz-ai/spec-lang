@@ -55,7 +55,7 @@ pub fn wander(n: Int, pick: Int) -> R<crate::chess::position::Position> {
     )?;
     Ok(
         match &tmp1 {
-            Opt::None => p.clone(),
+            Opt::None => p,
             Opt::Some(m_) => crate::chess::moves::after(&p, m_)?,
         },
     )

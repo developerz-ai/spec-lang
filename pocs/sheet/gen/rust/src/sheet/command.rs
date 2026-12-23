@@ -142,11 +142,10 @@ pub fn run(m: &mut Machine, input: &str, words: &[String]) -> R<()> {
                 let tmp1 = command(&word)?;
                 match &tmp1 {
                     Command::Ask { formula, .. } => {
-                        let tmp3 = format!(
-                            "{}\n",
-                            crate::sheet::book::asked(m, formula)?,
-                        );
-                        answers.push(tmp3);
+                        answers
+                            .push(
+                                format!("{}\n", crate::sheet::book::asked(m, formula)?),
+                            );
                     }
                     Command::Put { at, typed, .. } => {
                         crate::sheet::book::put(m, at, typed)?;
@@ -165,12 +164,12 @@ pub fn run(m: &mut Machine, input: &str, words: &[String]) -> R<()> {
                     }
                 };
             }
-            let tmp8 = if rt::int::count(answers.len()) > 0 {
+            let tmp7 = if rt::int::count(answers.len()) > 0 {
                 answers.join("")
             } else {
                 crate::sheet::csv::write(&crate::sheet::book::table(m, as_typed)?)?
             };
-            crate::machine::out_write(m, tmp8)?;
+            crate::machine::out_write(m, tmp7)?;
             Ok(())
         },
     )

@@ -12,6 +12,7 @@
 | `names.rs` | every Rust name a declaration, a local or a claim gets |
 | `cx.rs` | Rust types, which fields are boxed, which checks are trivial, which declarations need the machine |
 | `code.rs` | a printed expression and what must run before it; argument order |
+| `moves.rs` | which reads of a local give its value away |
 | `expr.rs` `stmt.rs` `pat.rs` `prim.rs` | every node, statement, place and pattern; the primitives |
 | `logic.rs` | questions, and a value or another in its place |
 | `decls.rs` | a module's file |
@@ -49,6 +50,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | A question | as clippy would have it: `(1..=5).contains(&n)`, `a >= b` for `not (a < b)`, `Ok(c)` for `if c { return true; } return false;` |
 | `x else y` | `m.get(k).copied().unwrap_or(y)` where only the key can be missing, else `rt::handled(..)?`, which lets a stop through |
 | What an arm binds | lent, by its name in the pattern: `Num { of: n, .. } => *n` |
+| A read that is the last | takes the value, `Pair { a: row.clone(), b: row }`: what `lir::facts::LastReads` says, but where Rust still holds a reference into the local (`moves.rs`). One mistaken for the last would not compile |
 | A constant | a literal is a `const`; any other is a function, `move_table()?`, that lends the one value it works out the first time |
 | `@memo(size: n)` | `rt::memo::kept`, per thread: the last `n` arguments with what they gave |
 | `fits` | `a + b` where `lir::facts` says the result is an `Int`; else `rt::int::add(a, b)?` |

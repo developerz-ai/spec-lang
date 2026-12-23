@@ -49,10 +49,10 @@ pub fn told(p: &Person, news: &[crate::together::model::Change]) -> R<Person> {
     for c in crate::together::desk::lacks(&p.desk, news)? {
         now = Person::new(
             crate::together::desk::hear(&now.desk, &c)?,
-            Some(rt::list::concat(&now.log, std::slice::from_ref(&c))),
+            Some(rt::list::concat(&now.log, &[c])),
         )?;
     }
-    Ok(now.clone())
+    Ok(now)
 }
 
 /// Fn `together.story.step`, `together/story.slg:31`.
@@ -112,12 +112,13 @@ pub fn play(story: &str) -> R<Vec<String>> {
             let words: Vec<String> = rt::text::split(&line, " ")?;
             let who: Int = crate::together::wire::counted(rt::list::at(&words, 0)?)?;
             if rt::list::at(&words, 1)? == "reads" {
-                let tmp1 = crate::together::wire::on_one_line(
-                    &crate::together::shared::text(
-                        &rt::list::map_at(&people, &who)?.desk.text,
+                read.push(
+                    crate::together::wire::on_one_line(
+                        &crate::together::shared::text(
+                            &rt::list::map_at(&people, &who)?.desk.text,
+                        )?,
                     )?,
-                )?;
-                read.push(tmp1);
+                );
             } else {
                 let p: Person = match people.get(&who).cloned() {
                     Some(x) => x,
@@ -128,18 +129,18 @@ pub fn play(story: &str) -> R<Vec<String>> {
                         )?
                     }
                 };
-                let tmp2 = step(
+                let tmp1 = step(
                     &p,
                     rt::list::at(&words, 1)?,
                     &rt::list::drop(&words, 2)?,
                     &people,
                 )?;
                 rt::claim(crate::conform::site(&who)?, "a write to people")?;
-                people.insert(who, tmp2);
+                people.insert(who, tmp1);
             }
         }
     }
-    Ok(read.clone())
+    Ok(read)
 }
 
 /// figure 1: two people add a line under the same one

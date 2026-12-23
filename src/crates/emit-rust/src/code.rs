@@ -26,6 +26,8 @@ pub struct Code {
     pub simple: bool,
     /// A place of a `Copy` type: read without `.clone()`.
     pub copy: bool,
+    /// A local of one's own, or a part of it, that nothing reads after this: who keeps the value takes it.
+    pub last: bool,
     /// Of a question, the text that asks the opposite, where Rust has an operator for it.
     pub not: Option<String>,
 }
@@ -88,6 +90,7 @@ impl Code {
     pub fn taken(&self) -> String {
         match self.behind() {
             _ if !self.place || self.copy => self.text.clone(),
+            None if self.last => self.text.clone(),
             Some(reference) => format!("{reference}.to_owned()"),
             None => format!("{}.clone()", self.operand()),
         }
@@ -289,8 +292,11 @@ pub fn caught(c: &Code) -> String {
 }
 
 /// Whether `text` reads the name: the word itself, not in a string literal, nor a field (`x.name`) or a path segment
-/// (`a::name`).
+/// (`a::name`). A `_` is no name.
 pub fn uses(text: &str, name: &str) -> bool {
+    if name == "_" {
+        return false;
+    }
     let (mut quoted, mut escaped, mut from) = (false, false, 0);
     for (i, c) in text.char_indices() {
         match c {
@@ -346,9 +352,13 @@ pub fn match_stmt(on: &str, arms: &[(String, String)], rest: bool) -> String {
     }
 }
 
-/// A parameter or local as it is declared: `_x` when the code after it never reads it.
+/// A parameter or local as it is declared: `_x` when the code after it never reads it, unless it says so itself.
 pub fn declared(name: &str, text: &str) -> String {
-    if uses(text, name) { name.to_string() } else { format!("_{}", name.trim_start_matches("r#")) }
+    if name.starts_with('_') || uses(text, name) {
+        name.to_string()
+    } else {
+        format!("_{}", name.trim_start_matches("r#"))
+    }
 }
 
 /// A parameter list with the names `body` never reads marked as such.

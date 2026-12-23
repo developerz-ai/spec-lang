@@ -26,7 +26,7 @@ pub fn readers(
             found.insert(tmp2, tmp1);
         }
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// which cells each cell reads, of those that hold anything
@@ -50,17 +50,16 @@ pub fn reads(
                     crate::sheet::cell::holds(&b, it)
                 },
             )? {
-                let tmp1 = to.clone();
-                those.insert(tmp1);
+                those.insert(to);
             }
         }
         if rt::int::count(those.len()) > 0 {
-            let tmp2 = those.clone();
-            let tmp3 = at.clone();
-            found.insert(tmp3, tmp2);
+            let tmp1 = those;
+            let tmp2 = at;
+            found.insert(tmp2, tmp1);
         }
     }
-    Ok(found.clone())
+    Ok(found)
 }
 
 /// Fn `sheet.plain.blocks_of`, `sheet/plain.slg:37`.
@@ -113,7 +112,7 @@ pub fn values(
         if rt::int::count(way.len()) > 0 {
             let tmp1 = crate::sheet::value::Value::Bad {
                 is: crate::sheet::value::Trouble::Circle {
-                    through: way.clone(),
+                    through: way,
                 },
             };
             let tmp2 = at.clone();
@@ -158,5 +157,5 @@ pub fn values(
             }
         }
     }
-    Ok(found.clone())
+    Ok(found)
 }

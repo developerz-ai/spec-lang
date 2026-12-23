@@ -73,7 +73,7 @@ fn runs(g: &Gen<'_>, t: &TaskRuns) -> R<String> {
         let mut fx = Fx::outside(g);
         let params = names::params(&task.params);
         task.params.iter().zip(&params).for_each(|(p, ruby)| fx.bind_named(&p.name, ruby));
-        let mut lines = decls::argument_checks(&mut fx, task.info.span, &task.params)?;
+        let mut lines = decls::argument_checks(&mut fx, &task.params)?;
         lines.extend(decls::guards(&mut fx, task.guards.iter().filter(|g| g.kind == GuardKind::Access))?);
         crate::expr::lambda_text(&params, &lines)
     } else {

@@ -6,7 +6,7 @@ use crate::kernel::{is_event, is_made};
 use spec_lang_emit::names::{Unique, distinct, pascal, screaming, snake, state_names, value_word};
 use spec_lang_ir::{ConstId, HandlerId, ModuleId, RuleId, StateId, TypeId};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, Module, Prim, TypeDecl, TypeDef};
+use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, Module, Param, Prim, TypeDecl, TypeDef};
 use std::collections::BTreeMap;
 
 const KEYWORDS: &[&str] = &[
@@ -53,6 +53,18 @@ pub fn ident(name: &str) -> String {
         return format!("tmp_{temporary}");
     }
     raw(apart(name, |n| RESERVED.contains(&n) || VALUES.contains(&n) || is_temporary(n)))
+}
+
+/// The names of one declaration's parameters: its own, and `left_out` for a `_`. The body never reads that, but what
+/// records the call, checks its type or passes it on does.
+pub fn params(params: &[Param]) -> Vec<String> {
+    params_named(params.iter().map(|p| p.name.as_str()))
+}
+
+pub fn params_named<'a>(names: impl Iterator<Item = &'a str> + Clone) -> Vec<String> {
+    let mut taken = Unique::new("_");
+    names.clone().filter(|n| *n != "_").for_each(|n| taken.reserve(ident(n)));
+    names.map(|n| if n == "_" { taken.take("left_out") } else { ident(n) }).collect()
 }
 
 /// The runtime's name for a type of core that it has: the six ways to round, the leg of a call that is lost, a run that

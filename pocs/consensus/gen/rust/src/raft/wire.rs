@@ -85,7 +85,7 @@ pub fn read(line: &str) -> R<crate::raft::model::Message> {
     if written(&m_)? != *line {
         return Err(rt::fail("NotAMessage", vec![]));
     }
-    Ok(m_.clone())
+    Ok(m_)
 }
 
 /// Fn `raft.wire.parsed`, `raft/wire.slg:74`.
@@ -161,7 +161,7 @@ pub fn entry_of(word: &str) -> R<crate::raft::model::Entry> {
     }
     crate::raft::model::Entry::new(
         number_of(rt::list::at(&parts, 0)?)?,
-        crate::raft::model::What::new_cluster(of.clone())?,
+        crate::raft::model::What::new_cluster(of)?,
     )
 }
 

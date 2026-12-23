@@ -244,25 +244,27 @@ pub fn scene(v: &crate::hop::world::View) -> R<Frame> {
         let tmp2 = rt::int::add(g.at.y, bob(v.ticks)?)?;
         rt::claim(crate::conform::sub(&tmp2)?, "field `y`")?;
         tmp1.y = tmp2;
-        let tmp3 = Draw::new_mesh(
-            Asset::GemMesh,
-            tmp1,
-            rt::int::modulo(rt::int::mul(v.ticks, 3)?, 360)?,
-        )?;
-        draws.push(tmp3);
+        draws
+            .push(
+                Draw::new_mesh(
+                    Asset::GemMesh,
+                    tmp1,
+                    rt::int::modulo(rt::int::mul(v.ticks, 3)?, 360)?,
+                )?,
+            );
     }
     for c in &v.crawlers {
-        let tmp4 = Draw::new_mesh(
-            Asset::CrawlerMesh,
-            c.at.clone(),
-            if c.dir < 0 { 180 } else { 0 },
-        )?;
-        draws.push(tmp4);
+        draws
+            .push(
+                Draw::new_mesh(
+                    Asset::CrawlerMesh,
+                    c.at.clone(),
+                    if c.dir < 0 { 180 } else { 0 },
+                )?,
+            );
     }
-    let tmp5 = Draw::new_mesh(Asset::FlagMesh, v.stage.goal.clone(), 0)?;
-    draws.push(tmp5);
-    let tmp6 = Draw::new_mesh(Asset::PipMesh, v.player.at.clone(), v.player.yaw)?;
-    draws.push(tmp6);
+    draws.push(Draw::new_mesh(Asset::FlagMesh, v.stage.goal.clone(), 0)?);
+    draws.push(Draw::new_mesh(Asset::PipMesh, v.player.at.clone(), v.player.yaw)?);
     let hud: Vec<Label> = vec![
         Label {
             x: 16,
@@ -286,9 +288,9 @@ pub fn scene(v: &crate::hop::world::View) -> R<Frame> {
     Ok(Frame {
         sky: sky()?.to_owned(),
         eye: crate::hop::geom::plus(&target, eye_offset()?)?,
-        target: target.clone(),
+        target,
         time: v.ticks,
-        world: draws.clone(),
+        world: draws,
         labels: rt::list::concat(&hud, &banner(&v.mode)?),
     })
 }

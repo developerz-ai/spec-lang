@@ -3,7 +3,7 @@
 use crate::code::{As, Fx};
 use crate::cx::{Cx, Mode, doc};
 use crate::kernel::Caller;
-use crate::names::{bare, ident, is_literal, of_core};
+use crate::names::{self, bare, ident, is_literal, of_core};
 use spec_lang_emit::model::shown;
 use spec_lang_emit::names::snake;
 use spec_lang_ir::{ConstId, FnId, ModuleId, RuleId, RuleKind, TypeId};
@@ -39,7 +39,7 @@ fn heading(cx: &Cx<'_>, info: &Info, what: &str) -> String {
 
 /// Every local name a body may declare or read, as Rust names.
 pub fn locals(params: &[Param], exprs: &[&Expr]) -> BTreeSet<String> {
-    let mut out: BTreeSet<String> = params.iter().map(|p| ident(&p.name)).collect();
+    let mut out: BTreeSet<String> = names::params(params).into_iter().collect();
     for e in exprs {
         walk::exprs(e, &mut |x| match &x.kind {
             ExprKind::Local(n) => {
@@ -53,20 +53,21 @@ pub fn locals(params: &[Param], exprs: &[&Expr]) -> BTreeSet<String> {
 }
 
 fn sig(cx: &Cx<'_>, params: &[Param], lent: &[bool], module: Option<ModuleId>) -> Vec<String> {
-    let one = |(i, p): (usize, &Param)| {
+    let one = |(i, (p, name)): (usize, (&Param, String))| {
         let t = match (p.default.is_some(), lent.get(i)) {
             (true, _) => format!("Option<{}>", cx.ty(&p.ty, module)),
             (_, Some(true)) => cx.lent_ty(&p.ty, module),
             _ => cx.ty(&p.ty, module),
         };
-        format!("{}: {t}", ident(&p.name))
+        format!("{name}: {t}")
     };
-    params.iter().enumerate().map(one).collect()
+    params.iter().zip(names::params(params)).enumerate().map(one).collect()
 }
 
 /// The parameters that are lent, for the printer of the body.
 fn lent_names(params: &[Param], lent: &[bool]) -> BTreeMap<String, As> {
-    params.iter().zip(lent).filter(|(_, lent)| **lent).map(|(p, _)| (ident(&p.name), As::of(&p.ty))).collect()
+    let named = names::params(params).into_iter().zip(params).zip(lent);
+    named.filter(|(_, lent)| **lent).map(|((name, p), _)| (name, As::of(&p.ty))).collect()
 }
 
 /// `let n = n.unwrap_or_default();` for a default that is the type's zero, else the default evaluated when absent.
@@ -97,18 +98,18 @@ fn prologue(fx: &mut Fx<'_, '_>, params: &[Param], body: &Body, decl: &str) -> V
         Body::Expr(e) | Body::Machine(e) => walk::locals(e).written,
         Body::Extern(_) | Body::Template => BTreeSet::new(),
     };
-    for p in params {
-        let n = ident(&p.name);
+    let names = names::params(params);
+    for (p, n) in params.iter().zip(&names) {
         if let Some(d) = &p.default {
-            out.push(default_line(fx, &n, d));
+            out.push(default_line(fx, n, d));
         }
         if written.contains(&p.name) {
             out.push(format!("let mut {n} = {n};"));
         }
     }
     // Whoever calls has made sure of a trusted one.
-    for p in params.iter().filter(|p| !p.trusted) {
-        if let Some(line) = fx.check(&p.check, &ident(&p.name), &format!("argument `{}` of {decl}", p.name)) {
+    for (p, n) in params.iter().zip(&names).filter(|(p, _)| !p.trusted) {
+        if let Some(line) = fx.check(&p.check, n, &format!("argument `{}` of {decl}", p.name)) {
             out.push(line);
         }
     }
@@ -130,7 +131,7 @@ fn body(
             let sep = if x.library.is_empty() { "" } else { "#" };
             let written = format!("foreign {} \"{}{sep}{}\"", x.lang, x.library, x.symbol);
             if fx.cx.mode == Mode::App {
-                let names: Vec<String> = params.iter().map(|p| ident(&p.name)).collect();
+                let names = names::params(params);
                 let given = crate::app::extern_call(fx, x, result, &names);
                 out.push(given.call);
                 match check.and_then(|d| fx.check(d, "result", &format!("the result of {}", info.qualified))) {
@@ -446,14 +447,12 @@ fn memo(fx: &mut Fx<'_, '_>, info: &Info, params: &[Param], result: &LTy, size: 
         fx.cx.unsupported(info.span, "`@memo` on a function that reads the world or takes a function");
     }
     let tys: Vec<LTy> = params.iter().map(|p| p.ty.clone()).collect();
-    let args = params.iter().map(|p| {
-        let n = ident(&p.name);
-        match (fx.cx.copy(&p.ty), fx.lent.contains_key(&n)) {
+    let args =
+        params.iter().zip(names::params(params)).map(|(p, n)| match (fx.cx.copy(&p.ty), fx.lent.contains_key(&n)) {
             (true, _) => n,
             (_, true) => format!("{n}.to_owned()"),
             _ => format!("{n}.clone()"),
-        }
-    });
+        });
     let args = crate::expr::tuple_text(args.collect());
     let kept = format!("std::cell::RefCell<rt::memo::Memo<{}, {}>>", fx.cx.tuple_ty(&tys, fx.module), fx.ty(result));
     let new = format!("const {{ std::cell::RefCell::new(rt::memo::Memo::new({size})) }}");
@@ -515,14 +514,14 @@ fn rule_item(cx: &mut Cx<'_>, module: ModuleId, id: RuleId) -> String {
 
 /// A run of the test begins, whose name says its arguments as they are given.
 fn begins(t: &Test) -> String {
-    let one = |p: &Param| match p.default {
-        Some(_) => format!("{}.as_ref().map_or_else(|| \"_\".to_string(), Show::show)", ident(&p.name)),
-        None => format!("{}.show()", ident(&p.name)),
+    let one = |(p, name): (&Param, String)| match p.default {
+        Some(_) => format!("{name}.as_ref().map_or_else(|| \"_\".to_string(), Show::show)"),
+        None => format!("{name}.show()"),
     };
     if t.params.is_empty() {
         return format!("rt::world::test(m, \"{}()\");", t.info.qualified);
     }
-    let args: Vec<String> = t.params.iter().map(one).collect();
+    let args: Vec<String> = t.params.iter().zip(names::params(&t.params)).map(one).collect();
     let holes = vec!["{}"; args.len()].join(", ");
     format!("rt::world::test(m, &format!(\"{}({holes})\", {}));", t.info.qualified, args.join(", "))
 }
@@ -540,7 +539,8 @@ fn test_item(cx: &mut Cx<'_>, module: ModuleId, t: &Test) -> String {
     }
     let mut lines = Vec::from_iter(begins);
     lines.extend(prologue(&mut fx, &t.params, &steps, &t.info.qualified));
-    lines.extend(t.params.iter().map(|p| format!("rt::digest::value({:?}, &{});", p.name, ident(&p.name))));
+    let named = t.params.iter().zip(names::params(&t.params));
+    lines.extend(named.map(|(p, name)| format!("rt::digest::value({:?}, &{name});", p.name)));
     lines.extend(body(&mut fx, &t.info, &t.params, &steps, &t.result, t.result_check.as_ref()));
     function(&head, &ident(&t.info.name), &params, &ret, &lines.join(" "))
 }

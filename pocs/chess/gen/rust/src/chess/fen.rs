@@ -130,7 +130,7 @@ pub fn row_text(b: &BTreeMap<Int, crate::chess::board::Piece>, rank: Int) -> R<S
         .join("");
     rt::list::fold(
         &[8, 7, 6, 5, 4, 3, 2],
-        ones.clone(),
+        ones,
         |t: String, &n: &Int| -> R<String> {
             rt::text::replace(&t, &rt::text::take("11111111", n), &n.show())
         },
@@ -200,7 +200,7 @@ pub fn squares_of(row: &str) -> R<Vec<Opt<crate::chess::board::Piece>>> {
                         inclusive: true,
                     })
                         .list()?,
-                    |__: &Int| -> R<Opt<crate::chess::board::Piece>> { Ok(Opt::None) },
+                    |_: &Int| -> R<Opt<crate::chess::board::Piece>> { Ok(Opt::None) },
                 );
             }
             let side: crate::chess::board::Side = if *c == rt::text::lower(c) {
@@ -229,8 +229,8 @@ pub fn squares_of(row: &str) -> R<Vec<Opt<crate::chess::board::Piece>>> {
             Ok(
                 vec![
                     Opt::Some(crate::chess::board::Piece {
-                        side: side.clone(),
-                        kind: kind.clone(),
+                        side,
+                        kind,
                     }),
                 ],
             )
@@ -318,8 +318,7 @@ pub fn read(t: &str) -> R<crate::chess::position::Position> {
             tmp5.contains(tmp4.as_str())
         };
         if tmp6 {
-            let tmp7 = r.to_owned();
-            rights.insert(tmp7);
+            rights.insert(r.to_owned());
         }
     }
     let round: Int = number_of(rt::list::at(&parts, 5)?)?;
@@ -327,13 +326,13 @@ pub fn read(t: &str) -> R<crate::chess::position::Position> {
         return Err(rt::fail("NotAPosition", vec![]));
     }
     let p: crate::chess::position::Position = crate::chess::position::Position::new(
-        b.clone(),
+        b,
         if rt::list::at(&parts, 1)? == "w" {
             crate::chess::board::Side::White
         } else {
             crate::chess::board::Side::Black
         },
-        Some(rights.clone()),
+        Some(rights),
         Some(
             if rt::list::at(&parts, 3)? == "-" {
                 Opt::None
@@ -357,5 +356,5 @@ pub fn read(t: &str) -> R<crate::chess::position::Position> {
     if write(&p)? != *t {
         return Err(rt::fail("NotAPosition", vec![]));
     }
-    Ok(p.clone())
+    Ok(p)
 }

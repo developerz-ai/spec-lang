@@ -199,7 +199,7 @@ pub fn founded(by: &BTreeSet<Int>) -> R<World> {
         rt::claim(crate::conform::server_no(&n)?, "a write to servers")?;
         servers.insert(n, tmp1);
     }
-    World::new(servers.clone(), None, None, None)
+    World::new(servers, None, None, None)
 }
 
 /// a move that is not possible changes nothing; otherwise one server is as it leaves it, what that server says is under way, and history notes who led and what was applied
@@ -284,15 +284,17 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
     let now: crate::raft::model::Server = turn.now.clone();
     let term: Int = now.kept.term;
     let mut servers: BTreeMap<Int, crate::raft::model::Server> = w.servers.clone();
-    let tmp17 = now.clone();
-    servers.insert(no, tmp17);
+    servers.insert(no, now.clone());
     let mut elected: BTreeMap<Int, BTreeSet<Int>> = w.elected.clone();
     if crate::raft::server::leads(&now)? {
-        let tmp18 = rt::list::union(
-            &elected.get(&term).cloned().unwrap_or_default(),
-            &BTreeSet::from([no]),
-        );
-        elected.insert(term, tmp18);
+        elected
+            .insert(
+                term,
+                rt::list::union(
+                    &elected.get(&term).cloned().unwrap_or_default(),
+                    &BTreeSet::from([no]),
+                ),
+            );
     }
     let mut applied: BTreeSet<Applied> = w.applied.clone();
     for i in (Range {
@@ -302,14 +304,14 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
     })
         .list()?
     {
-        let tmp19 = Applied::new(i, rt::list::at(&now.kept.log, i)?.to_owned(), term)?;
-        applied.insert(tmp19);
+        applied
+            .insert(Applied::new(i, rt::list::at(&now.kept.log, i)?.to_owned(), term)?);
     }
     World::new(
-        servers.clone(),
+        servers,
         Some(rt::list::concat(&net, &turn.says)),
-        Some(elected.clone()),
-        Some(applied.clone()),
+        Some(elected),
+        Some(applied),
     )
 }
 
@@ -363,18 +365,20 @@ pub fn happens(
             let mut now: World = after(&m.world.world, what)?;
             for &n in arrivals {
                 if rt::int::count(now.net.len()) > 0 {
-                    let tmp1 = rt::list::at(
-                            &now.net,
-                            rt::int::modulo(n, rt::int::count(now.net.len()))?,
-                        )?
-                        .to_owned();
-                    heard.push(tmp1);
+                    heard
+                        .push(
+                            rt::list::at(
+                                    &now.net,
+                                    rt::int::modulo(n, rt::int::count(now.net.len()))?,
+                                )?
+                                .to_owned(),
+                        );
                     now = after(&now, &Move::new_deliver(n, false)?)?;
                 }
             }
             m.set_world(now.clone());
             m.set_seen(now.show());
-            Ok(heard.clone())
+            Ok(heard)
         },
     )
 }

@@ -67,7 +67,7 @@ pub fn holds(from: &crate::raft::cluster::World, steps: &[Vec<Step>]) -> R<bool>
         {
             return Ok(false);
         }
-        now = next.clone();
+        now = next;
     }
     Ok(true)
 }

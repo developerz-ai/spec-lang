@@ -274,7 +274,7 @@ pub fn told(
         &(if side == 1 {
             {
                 let tmp4 = m.world.table.clone();
-                let tmp5 = here.clone();
+                let tmp5 = here;
                 let mut tmp6 = tmp4;
                 let tmp7 = tmp5;
                 tmp6.left = tmp7;
@@ -288,7 +288,7 @@ pub fn told(
                 let mut tmp10 = tmp9;
                 let tmp11 = sends(&m.world.table.left, &d.change)?;
                 tmp10.left = tmp11;
-                let tmp12 = here.clone();
+                let tmp12 = here;
                 tmp10.right = tmp12;
                 tmp10
             }
@@ -466,14 +466,14 @@ pub fn pointed(m: &mut Machine, side: Int, at: Int) -> R<()> {
         if side == 1 {
             {
                 let mut tmp4 = m.world.table.clone();
-                let tmp5 = here.clone();
+                let tmp5 = here;
                 tmp4.left = tmp5;
                 tmp4
             }
         } else {
             {
                 let mut tmp6 = m.world.table.clone();
-                let tmp7 = here.clone();
+                let tmp7 = here;
                 tmp6.right = tmp7;
                 tmp6
             }

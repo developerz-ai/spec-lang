@@ -50,13 +50,13 @@ pub fn position(
             .to_owned();
         let tmp1 = crate::chess::board::Piece {
             side: crate::chess::board::other(&piece.side)?,
-            kind: piece.kind.clone(),
+            kind: piece.kind,
         };
         let tmp2 = square(s)?;
         turned.insert(tmp2, tmp1);
     }
     let mut tmp3 = p.to_owned();
-    let tmp4 = turned.clone();
+    let tmp4 = turned;
     rt::claim(crate::conform::board(&tmp4)?, "field `board`")?;
     tmp3.board = tmp4;
     let tmp5 = crate::chess::board::other(&p.turn)?;

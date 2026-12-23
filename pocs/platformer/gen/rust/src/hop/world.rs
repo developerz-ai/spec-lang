@@ -150,8 +150,7 @@ pub fn start(m: &mut Machine, level: Int) -> R<()> {
             m.set_taken(BTreeSet::<Int>::new());
             m.set_crawlers(BTreeMap::<Int, crate::hop::model::Crawler>::new());
             for c in &l.crawlers {
-                let tmp1 = c.to_owned();
-                m.set_crawlers_at(c.no, tmp1);
+                m.set_crawlers_at(c.no, c.to_owned());
             }
             m.set_lives(3);
             m.set_mode(crate::hop::model::Mode::Playing);
@@ -260,7 +259,7 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                 crate::hop::geom::approach(was.vel.x, target.x, accel)?,
                 &m.world.stage.solids,
             )?;
-            let mut tmp1 = at.clone();
+            let mut tmp1 = at;
             let tmp2 = sx.pos;
             rt::claim(crate::conform::sub(&tmp2)?, "field `x`")?;
             tmp1.x = tmp2;
@@ -270,7 +269,7 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                 crate::hop::geom::approach(was.vel.z, target.z, accel)?,
                 &m.world.stage.solids,
             )?;
-            let mut tmp3 = at.clone();
+            let mut tmp3 = at;
             let tmp4 = sz.pos;
             rt::claim(crate::conform::sub(&tmp4)?, "field `z`")?;
             tmp3.z = tmp4;
@@ -281,7 +280,7 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                 &m.world.stage.solids,
                 &tops,
             )?;
-            let mut tmp5 = at.clone();
+            let mut tmp5 = at;
             let tmp6 = f.y;
             rt::claim(crate::conform::sub(&tmp6)?, "field `y`")?;
             tmp5.y = tmp6;
@@ -302,13 +301,12 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                         },
                     ),
                     Some(pad.jump),
-                    Some(f.riding.clone()),
+                    Some(f.riding),
                     Some(crate::hop::physics::facing(pad, was.yaw)?),
                 )?,
             );
             for c in m.world.crawlers.values().cloned().collect::<Vec<_>>() {
-                let tmp7 = crate::hop::physics::patrol(&c)?;
-                m.set_crawlers_at(c.no, tmp7);
+                m.set_crawlers_at(c.no, crate::hop::physics::patrol(&c)?);
             }
             for g in m.world.stage.gems.clone() {
                 if !m.world.taken.contains(&g.no)
@@ -337,19 +335,19 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                 {
                     if crate::hop::physics::stomps(at.y, vy, &c)? {
                         m.remove_crawlers(c.no);
-                        let tmp10 = m.world.player.clone();
-                        let mut tmp8 = m.world.player.vel.clone();
-                        let tmp9 = crate::hop::physics::STOMP_BOUNCE;
-                        rt::claim(crate::conform::sub(&tmp9)?, "field `y`")?;
-                        tmp8.y = tmp9;
-                        let mut tmp11 = tmp10;
-                        let tmp12 = tmp8;
-                        tmp11.vel = tmp12;
-                        let tmp13 = false;
-                        tmp11.grounded = tmp13;
-                        let tmp14 = Opt::None;
-                        tmp11.riding = tmp14;
-                        m.set_player(tmp11);
+                        let tmp9 = m.world.player.clone();
+                        let mut tmp7 = m.world.player.vel.clone();
+                        let tmp8 = crate::hop::physics::STOMP_BOUNCE;
+                        rt::claim(crate::conform::sub(&tmp8)?, "field `y`")?;
+                        tmp7.y = tmp8;
+                        let mut tmp10 = tmp9;
+                        let tmp11 = tmp7;
+                        tmp10.vel = tmp11;
+                        let tmp12 = false;
+                        tmp10.grounded = tmp12;
+                        let tmp13 = Opt::None;
+                        tmp10.riding = tmp13;
+                        m.set_player(tmp10);
                         crate::machine::out_line(
                             m,
                             format!("{} stomp {}", t.show(), c.no.show()),
