@@ -1,0 +1,26 @@
+// machine-ring: a queue between one writer and one reader that never wait for each other, such as an interrupt and the
+// program it interrupts. Each changes one end and reads the other; an item is written before the end says it is there,
+// and read before the end says its slot is free.
+
+// Two numbers that only grow: what was put in, and what was taken out. They go on at 0 past the largest `u32`.
+pub type Ring(head: Atomic[u32] = 0, tail: Atomic[u32] = 0, slots: Array[u8, 8] = Array(fill: 0)) {
+  @why("whoever puts more in than the reader takes out is told, and loses nothing")
+  @fails(Full)
+  pub rule push(r: mut Ring, b: u8) = machine {
+    let tail = r.tail.load(relaxed);
+    let head = r.head.load(acquire);
+    if u32.wrap(tail.int - head.int) == 8 { fail Full; }
+    r.slots[tail mod 8] = b;
+    r.tail.store(u32.wrap(tail.int + 1), release);
+  }
+
+  @why("an item leaves the way it came, the oldest first")
+  @fails(Empty)
+  pub rule pop(r: mut Ring) -> u8 = machine {
+    let head = r.head.load(relaxed);
+    if head == r.tail.load(acquire) { fail Empty; }
+    let b = r.slots[head mod 8];
+    r.head.store(u32.wrap(head.int + 1), release);
+    return b;
+  }
+}

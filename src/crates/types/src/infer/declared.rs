@@ -143,7 +143,7 @@ impl<'p> Body<'_, 'p> {
             return self
                 .wrong(Diag::error("E-TYPE-MISMATCH", world.span, what).with_expected("a world", self.text(&t)));
         }
-        Type::List(Box::new(Type::Named(ty, Vec::new())))
+        Type::list(erase(self.p, &Ty::Named(ty, Vec::new()), &[]))
     }
 
     /// `count` of `Bitmap.count`.

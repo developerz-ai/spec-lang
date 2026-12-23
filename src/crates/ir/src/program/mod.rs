@@ -140,6 +140,12 @@ impl Program {
     pub fn kind(&self, id: KindId) -> &KindSig {
         &self.kinds[id.index()]
     }
+    /// The device whose registers are the fields of `ty`.
+    pub fn device_of(&self, ty: TypeId) -> Option<DeviceId> {
+        let at = self.devices.iter().position(|d| d.ty == ty)?;
+        u32::try_from(at).ok().map(DeviceId)
+    }
+
     pub fn device(&self, id: DeviceId) -> &DeviceDecl {
         &self.devices[id.index()]
     }

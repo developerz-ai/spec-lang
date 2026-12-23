@@ -143,7 +143,10 @@ impl Lowerer {
     pub(super) fn type_signature(&mut self, t: TypeId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let def = std::mem::replace(&mut self.prog.types[t.index()].def, TypeDef::Alias(Ty::Unit));
         let def = match def {
-            TypeDef::Record(_) => TypeDef::Record(self.lower_fields(m, decl.params.as_deref().unwrap_or(&[]))?),
+            TypeDef::Record(_) => match self.prog.device_of(t) {
+                Some(d) => TypeDef::Record(self.registers(d, m, decl)?),
+                None => TypeDef::Record(self.lower_fields(m, decl.params.as_deref().unwrap_or(&[]))?),
+            },
             TypeDef::Sum(mut variants) => {
                 let body = body_expr(decl);
                 let mut alts = Vec::new();

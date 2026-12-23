@@ -87,6 +87,13 @@ impl<'p> Body<'_, 'p> {
             }
             StmtKind::Assign { place, value } => {
                 let want = self.place(place);
+                if let Type::Atomic(_) = self.it.solver.shallow(&want)
+                    && !self.undisturbed
+                {
+                    let what = "an atomic place changes in one step, in the order that the change names";
+                    let note = format!("`{}.store(.., release);` in a `machine` body", self.p.snippet(place.span));
+                    self.wrong(Diag::error("E-PLACE-ASSIGN", s.span, what).with_note(note));
+                }
                 let given = self.check(value, &want, Why::Place);
                 self.fits_at(value, place);
                 given != Type::Never
@@ -285,7 +292,7 @@ impl<'p> Body<'_, 'p> {
                 Some(t) => t.clone(),
                 None => return self.unsupported(place.span, format!("`{name}`, which has no value here")),
             },
-            PlaceRoot::Device(_) => return self.unsupported(place.span, place.root.form()),
+            PlaceRoot::Device(d) => Type::Named(p.device(*d).ty, Vec::new()),
         };
         for step in &place.path {
             t = match (step, self.known(&t)) {

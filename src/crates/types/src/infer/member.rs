@@ -71,7 +71,7 @@ impl<'p> Body<'_, 'p> {
     /// `recv.name`.
     #[inline(never)]
     pub(super) fn prop(&mut self, e: &'p Expr, recv: &'p Expr, name: &'p str) -> Type {
-        let t = self.synth(recv);
+        let t = self.before(recv);
         let t = self.known(&t);
         let t = match t {
             Type::World(m) if self.states_named(m, name).is_empty() => {
@@ -80,6 +80,8 @@ impl<'p> Body<'_, 'p> {
                 }
                 self.only_state(recv, t)
             }
+            // An atomic place has no field: what it holds has.
+            Type::Atomic(_) => self.read(recv, t),
             t => t,
         };
         let found = match &t {
@@ -236,15 +238,21 @@ impl<'p> Body<'_, 'p> {
         args: &'p [Arg],
         goal: Goal<'_, 'p>,
     ) -> Type {
-        let t = self.synth(recv);
+        let t = self.before(recv);
         let t = self.known(&t);
+        // A law reads what an atomic place holds, and what that has.
+        let t = if self.undisturbed { self.read(recv, t) } else { t };
+        self.it.set(recv, &t);
         let t = self.only_state(recv, t);
         if let Some(d) = self.member_of(&t, name) {
             return self.member_as_value(e, recv, &t, d, args);
         }
         let row = self.row(&t, name).and_then(|(head, sig)| Some((head, sig, sig.params.as_ref()?)));
         let (head, sig, params) = match row {
-            Some((head, sig, params)) if sig.kind != OpKind::Rule && !NOT_BUILT.contains(&(head, name)) => {
+            // What changes an atomic place may also give what was there.
+            Some((head, sig, params))
+                if (sig.kind != OpKind::Rule || head == CoreHead::Atomic) && !NOT_BUILT.contains(&(head, name)) =>
+            {
                 (head, sig, params)
             }
             _ => return self.no_method(e, recv, name, args, t),

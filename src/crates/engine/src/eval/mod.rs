@@ -229,11 +229,11 @@ impl Interp<'_> {
             ExprKind::Borrow { place, .. } => self.borrow(env, place),
             ExprKind::Take { name, how } => self.take(env, *name, *how, e.span),
             ExprKind::Mint { ty, value } => self.mint(env, *ty, value),
-            ExprKind::Atomic { place, op, args, order } => self.atomic(env, place, *op, args, *order, e.span),
-            ExprKind::Device { device, field, op, value } => {
-                self.device(env, *device, *field, *op, value.as_deref(), e.span)
+            ExprKind::Atomic { place, op, args, order: _ } => self.atomic(env, place, *op, args, e.span),
+            ExprKind::Device { device, field, op: _, value } => {
+                self.device(env, (*device, *field), value.as_deref(), e.span)
             }
-            ExprKind::DeviceWrites(d) => self.device_writes(*d, e.span),
+            ExprKind::DeviceWrites(d) => self.device_writes(*d),
             ExprKind::LiveValues { world, ty } => self.live_values(env, world, *ty, e.span),
         }
     }

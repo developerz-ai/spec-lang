@@ -50,9 +50,6 @@ fn expressions(state: StateId) -> Vec<Expr> {
         call(Callee::Id),
         call(Callee::Token),
         call(Callee::OnType(Word::U8, OnType::OfBytes)),
-        ExprKind::Atomic { place: place(), op: AtomicOp::Load, args: Vec::new(), order: Order::Seq },
-        ExprKind::Device { device: DeviceId(0), field: 0, op: DevOp::Read, value: None },
-        ExprKind::DeviceWrites(DeviceId(0)),
     ];
     let mut all: Vec<Expr> = kinds.into_iter().map(expr).collect();
     for e in &all {
@@ -62,10 +59,9 @@ fn expressions(state: StateId) -> Vec<Expr> {
     let (lo, hi) = (Num { mant: 1, scale: 1, suffix: Suffix::None }, Num { mant: 5, scale: 0, suffix: Suffix::None });
     all.push(expr(is(Pattern::Range { lo, hi, inclusive: true, span: HERE }, &[])));
 
-    let device = Place { root: PlaceRoot::Device(DeviceId(0)), path: Vec::new(), span: HERE };
     let statements = [StmtKind::MemberCall { place: place(), name: "clear".into(), args: Vec::new() }];
     statements.iter().for_each(|s| assert_ne!(s.form(), "a statement"));
-    all.extend(statements.into_iter().chain([StmtKind::Assign { place: device, value: one() }]).map(block));
+    all.extend(statements.into_iter().map(block));
     all
 }
 

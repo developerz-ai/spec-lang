@@ -60,13 +60,18 @@ pub(crate) fn interface<'p>(
     Some(out)
 }
 
-/// The labels of a body's effects, each state, event and handler by its identity. A write covers a read.
+/// The labels of a body's effects, each state, event, device and handler by its identity. A write covers a read, but
+/// that of a device, which can tell the two apart.
 fn labels(p: &Program, ids: &Identities<'_>, e: &Effects) -> BTreeSet<String> {
     let of = |s: &StateId, verb: &str| format!("{}.{verb}", ids.id(DeclRef::State(*s)));
     let writes = e.writes.iter().map(|s| of(s, "write"));
     let reads = e.reads.difference(&e.writes).map(|s| of(s, "read"));
     let emits = e.emits.iter().map(|e| format!("{}.emit", ids.id(DeclRef::Event(*e))));
-    writes.chain(reads).chain(emits).chain(e.world.iter().map(|l| world(p, ids, l))).collect()
+    let devices = e.devices.iter().map(|(d, written)| {
+        let verb = if *written { "write" } else { "read" };
+        format!("{}.{verb}", ids.id(DeclRef::Type(p.device(*d).ty)))
+    });
+    writes.chain(reads).chain(emits).chain(devices).chain(e.world.iter().map(|l| world(p, ids, l))).collect()
 }
 
 /// An effect of a handler. One that the program declares goes by its identity; a library's word is part of its hash.
@@ -93,7 +98,9 @@ fn written(p: &Program, ids: &Identities<'_>, m: ModuleId, label: &str) -> Strin
         };
         let events = (0..p.events.len()).filter_map(|i| u32::try_from(i).ok()).map(EventId);
         let emits = events.map(|e| Effects { emits: [e].into(), ..Effects::default() });
-        let mut named = states.map(effect).chain(emits).filter(|e| e.labels(p, m).contains(label));
+        let devices = (0..).map(DeviceId).take(p.devices.len());
+        let accesses = devices.map(|d| Effects { devices: [(d, verb == "write")].into(), ..Effects::default() });
+        let mut named = states.map(effect).chain(emits).chain(accesses).filter(|e| e.labels(p, m).contains(label));
         named.next().and_then(|e| labels(p, ids, &e).pop_first())
     });
     found.unwrap_or_else(|| world(p, ids, label))

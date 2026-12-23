@@ -1,0 +1,72 @@
+// machine-uart pins: a device. Its registers stand where the layout puts them, each access of a rule happens once and in
+// order, a test plays the device and sees what was written, and in a trace the device changes what can be read.
+
+use kernel;
+use uart.Uart;
+
+state waiting: List[u8] = [];
+state sent: List[u8] = [];
+state asked: List[u8] = [];
+state arrived: List[u8] = [];
+
+@why("the speed is set while the device is asleep")
+@uses(uart.Uart.write)
+pub rule start(baud: u32) = machine {
+  Uart.ier.write(0);
+  Uart.baud.write(baud);
+  Uart.ier.write(1);
+}
+
+rule ask(b: u8) = {
+  waiting.push(b);
+  asked.push(b);
+}
+
+@on(irq(10))
+@uses(uart.Uart.read, arrived.write)
+rule receive() = machine {
+  if Uart.has_byte(Uart.lsr.read()) { arrived.push(Uart.rbr.read()); }
+}
+
+@why("whatever can be missing is asked before the device is, which nobody takes back")
+@guard(waiting != [] else Idle)
+rule send() -> Bool = machine {
+  let b = waiting[0];
+  if not Uart.has_room(Uart.lsr.read()) { return false; }
+  Uart.thr.write(b);
+  waiting = waiting.drop(1);
+  sent.push(b);
+  return true;
+}
+
+test every_write_in_its_order = {
+  start(115_200);
+  assert Uart.writes == [("ier", 0), ("baud", 115_200), ("ier", 1)];
+}
+
+@given(Uart.lsr -> 0x01, Uart.rbr -> 65)
+test a_byte_arrives_when_the_device_says_so = {
+  receive();
+  Uart.rbr = 66;
+  receive();
+  Uart.lsr = 0;
+  receive();
+  assert arrived == [65, 66] and Uart.writes == [];
+}
+
+test a_byte_leaves_when_there_is_room = {
+  send() -> fail Idle;
+  ask(7);
+  ask(8);
+  send() -> false;
+  Uart.lsr = 0x20;
+  send() -> true;
+  send() -> true;
+  assert Uart.writes == [("thr", 7), ("thr", 8)] and waiting == [];
+}
+
+law nothing_is_lost(t: Trace[ask | send]) =
+  t.states.all(s => s.sent + s.waiting == s.asked);
+
+law only_what_the_status_says(t: Trace[receive]) =
+  t.steps.all(s => s.after.arrived.size <= s.before.arrived.size + 1);

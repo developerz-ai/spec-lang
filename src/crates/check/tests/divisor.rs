@@ -108,6 +108,8 @@ fn what_may_be_zero_is_owed() {
         "(a: Int, b: 0..=3) -> Int = a mod (b + b)",
         "(a: Int, b: 0..=3) -> Int = a mod (2 * b)",
         "(a: u8, b: u8) -> u8 = if b > 0 then a mod (b + b) else a",
+        "[n: Int](a: Int) -> Int = a mod n",
+        "[n: Int](a: Int) -> Int = if n >= 0 then a mod n else a",
     ];
     for f in may_be_zero {
         let failure = checked(&format!("pub fn f{f};")).err().unwrap_or_else(|| panic!("nothing is owed: {f}"));
@@ -117,6 +119,7 @@ fn what_may_be_zero_is_owed() {
         "(a: Int, xs: List[Int]) -> Int = a mod (xs.size + 1)",
         "(a: Int, b: 0..=3) -> Int = a mod (b + 1)",
         "(a: Int, b: 1..=3) -> Int = a mod (2 * b)",
+        "[n: Int](a: Int) -> Int = if n > 0 then a mod (2 * n) else a mod 3",
     ];
     for f in never {
         assert!(checked(&format!("pub fn f{f};")).is_ok(), "{f}");

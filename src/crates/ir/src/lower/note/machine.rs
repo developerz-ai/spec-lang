@@ -11,7 +11,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
         means_on: &["fn", "rule"],
         repeats: false,
     },
-    NoteSpec { name: "mmio", takes: Takes::one("an address"), on: &["layout"], means_on: &[], repeats: false },
+    NoteSpec { name: "mmio", takes: Takes::one("an address"), on: &["layout"], means_on: &["layout"], repeats: false },
     NoteSpec {
         name: "place",
         takes: Takes::Word("the name of a place"),

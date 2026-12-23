@@ -1,4 +1,0 @@
-// The toolchain opens no kind yet: a use is refused, never left out.
-use pack;
-
-packed Header(size: Int); //~ E-UNSUPPORTED

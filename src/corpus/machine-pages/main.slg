@@ -1,0 +1,58 @@
+// machine-pages: the page allocator of a kernel. A page has one owner from `alloc` to `release`, its bit is set as long
+// as it has one, and no two owners ever hold the same page.
+
+use kernel;
+
+// A multiple of 64, or the last word of the bitmap hands out more.
+const FRAMES: Int = 128;
+
+type Frame = kernel.Addr where self mod 4096 == 0;
+
+state used: kernel.Bitmap[FRAMES];
+
+fn frame_at(n: 0..<128) -> Frame = u64(n) * 4096;
+
+fn index_of(f: Frame) -> Int = f.div(4096, floor).int;
+
+@why("boot CPU only; SMP needs a lock")
+@fails(OutOfMemory)
+@uses(used.write, irq.off)
+pub rule alloc() -> own Frame = machine {
+  let word = used.words.position(w => w != 0xFFFF_FFFF_FFFF_FFFF) else fail OutOfMemory;
+  let bit = used.words[word].invert().trailing_zeros();
+  used.words[word] = used.words[word] bor (1u64 shl bit);
+  return frame_at(word * 64 + bit);
+}
+
+@why("a page goes back once, and whoever gives it back has it no more")
+@uses(used.write, irq.off)
+pub rule release(f: own Frame) = machine {
+  used.clear(index_of(f));
+}
+
+law never_shared(t: Trace[alloc | release]) =
+  t.states.all(s => s.live(Frame).distinct().size == s.live(Frame).size);
+
+law conserved(t: Trace[alloc | release]) =
+  t.states.all(s => s.used.count() == s.live(Frame).size);
+
+@why("without it a lawful world may hold a page whose bit is clear, and alloc hands it out again")
+law marked(t: Trace[alloc | release]) =
+  t.states.all(s => s.live(Frame).all(f => s.used.test(index_of(f))));
+
+test the_lowest_that_is_free = {
+  let a = alloc();
+  let b = alloc();
+  assert a == 0 and b == 4096;
+  release(a);
+  let c = alloc();
+  assert c == 0 and used.count() == 2;
+}
+
+test all_of_them_and_no_more = {
+  for i in 0..<FRAMES {
+    let f = alloc();
+    assert index_of(f) == i;
+  }
+  alloc() -> fail OutOfMemory;
+}

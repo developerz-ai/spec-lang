@@ -5,6 +5,7 @@ use crate::effects::Effects;
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{exprs_of, walk_block, walk_expr};
 use spec_lang_ir::*;
+use std::collections::BTreeSet;
 
 /// `rules` are the effects of each rule, all it calls included.
 pub(crate) fn check_places(p: &Program, rules: &[Effects]) -> Vec<Diag> {
@@ -24,8 +25,85 @@ pub(crate) fn check_places(p: &Program, rules: &[Effects]) -> Vec<Diag> {
         if let DeclRef::Test(t) = d {
             walk_block(p, &p.test(t).body, &mut one);
         }
+        found.extend(atomic(p, d));
         found.extend(from_outside(p, d));
         out.extend(found.into_iter().map(|e| e.with_decl(p.qualified(p.info(d)))));
+    }
+    out
+}
+
+/// Whether the device lets `e` do that to its register.
+fn accessed(p: &Program, e: &Expr, register: Option<&Register>, op: DevOp) -> Option<Diag> {
+    let what = match (register?.access, op) {
+        (RegisterAccess::ReadOnly, DevOp::Write) => "the register is `@ro`: the device changes it, and nobody else",
+        (RegisterAccess::WriteOnly, DevOp::Read) => "the register is `@wo`: what stands there is not what was written",
+        _ => return None,
+    };
+    Some(Diag::error("E-PLACE-ASSIGN", e.span, format!("`{}`: {what}", p.snippet(e.span))))
+}
+
+/// What only a `machine` body of `d` may do: atomic operations, on a place that others see, in an order the access has;
+/// and accesses of registers.
+fn atomic(p: &Program, d: DeclRef) -> Vec<Diag> {
+    let (params, body) = match d {
+        DeclRef::Fn(f) => (&p.func(f).params[..], Some(&p.func(f).body)),
+        DeclRef::Rule(r) => (&p.rule(r).params[..], Some(&p.rule(r).body)),
+        _ => (&[][..], None),
+    };
+    let mut machine = BTreeSet::new();
+    if let Some(Body::Machine(e)) = body {
+        walk_expr(p, e, &mut |x| _ = machine.insert(x.id));
+    }
+    let mut out = Vec::new();
+    let mut one = |e: &Expr| {
+        if let ExprKind::Device { device, field, op, .. } = &e.kind {
+            out.extend(accessed(p, e, p.device(*device).registers.get(*field as usize), *op));
+            if !machine.contains(&e.id) {
+                let what = "a register is accessed in a `machine` body: `rule rx() = machine { .. }`";
+                out.push(Diag::error("E-ALTITUDE", e.span, what));
+            }
+            return;
+        }
+        let ExprKind::Atomic { place, op, order, .. } = &e.kind else {
+            if let ExprKind::Method { recv, name, args } = &e.kind
+                && let Some(last) = args.last()
+                && matches!(last.value.kind, ExprKind::Variant { ty, .. } if p.ty(ty).info.name == "Ordering")
+            {
+                let what = format!("`{name}` changes or reads a place, and this is a value");
+                out.push(Diag::error("E-PLACE-ASSIGN", recv.span, what));
+            }
+            return;
+        };
+        let wrong = |code, at, what: &str| Diag::error(code, at, what);
+        if !machine.contains(&e.id) {
+            let what = "an atomic operation is for a `machine` body: `rule push(..) = machine { .. }`";
+            out.push(wrong("E-ALTITUDE", e.span, what));
+        }
+        if let PlaceRoot::Local { name, .. } = &place.root {
+            let mode = params.iter().find(|x| x.name == *name).map(|x| x.mode);
+            match (mode, op) {
+                (Some(Mode::Mut), _) | (Some(Mode::Ref), AtomicOp::Load) => {}
+                (Some(Mode::Ref), _) => {
+                    let what = format!("`{name}` is lent to be read: only `mut` lets it change");
+                    out.push(wrong("E-PLACE-ASSIGN", place.span, &what));
+                }
+                _ => {
+                    let what =
+                        format!("nobody else sees `{name}`: an atomic is of a `state`, or of a place that is lent");
+                    out.push(wrong("E-PLACE-ASSIGN", place.span, &what));
+                }
+            }
+        }
+        let right = match (op, order) {
+            (AtomicOp::Load, Order::Release) => Some("a read is `relaxed`, `acquire` or `seq`"),
+            (AtomicOp::Store, Order::Acquire) => Some("a write is `relaxed`, `release` or `seq`"),
+            _ => None,
+        };
+        out.extend(right.map(|what| wrong("E-TYPE-MISMATCH", e.span, what)));
+    };
+    exprs_of(p, d).into_iter().for_each(|e| walk_expr(p, e, &mut one));
+    if let DeclRef::Test(t) = d {
+        walk_block(p, &p.test(t).body, &mut one);
     }
     out
 }

@@ -87,7 +87,9 @@ impl<'w, 't> Standing<'w, 't> {
         self.out.natives.extend(opened.natives);
         for (part, at, d) in opened.parts {
             let (this, role) = (named(this, &part, at), joined(role, &part));
-            self.settle(template.module, Piece { role, word: kind.clone(), decl: d }, &this)?;
+            let piece = Piece { role, word: kind.clone(), decl: d };
+            // What the toolchain opens is what it declares: no word of a library is left in it.
+            if template.made.is_some() { self.push(piece)? } else { self.settle(template.module, piece, &this)? }
         }
         self.within.pop();
         Ok(Some((template.module, opened.read)))

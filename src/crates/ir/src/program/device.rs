@@ -10,7 +10,14 @@ pub struct DeviceDecl {
     pub ty: TypeId,
     pub addr: u64,
     /// By field of `ty`.
-    pub access: Vec<RegisterAccess>,
+    pub registers: Vec<Register>,
+}
+
+/// Where a register stands behind the address of its device, in bytes, and who may use it how.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Register {
+    pub offset: u64,
+    pub access: RegisterAccess,
 }
 
 /// `@ro`, `@wo`, else both.

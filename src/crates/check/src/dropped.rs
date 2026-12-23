@@ -4,8 +4,8 @@
 use crate::effects::{Effects, direct};
 use crate::fails::Fails;
 use spec_lang_diag::Diag;
-use spec_lang_ir::visit::{exprs_of, walk_stmts_in_block, walk_stmts_in_expr};
-use spec_lang_ir::{CmpOp, DeclInfo, DeclRef, Expr, ExprKind, PlaceRoot, Program, Stmt, StmtKind};
+use spec_lang_ir::visit::{exprs_of, walk_expr, walk_stmts_in_block, walk_stmts_in_expr};
+use spec_lang_ir::{AtomicOp, CmpOp, DeclInfo, DeclRef, Expr, ExprKind, PlaceRoot, Program, Stmt, StmtKind};
 use spec_lang_syntax::Span;
 use spec_lang_types::{Type, Typed};
 use std::collections::BTreeSet;
@@ -51,6 +51,10 @@ impl<'p> Acts<'p> {
     /// Whether somebody can tell that `e` ran.
     pub(crate) fn acts(&self, e: &'p Expr) -> bool {
         let own = direct(self.p, &[e]);
+        let mut writes = false;
+        walk_expr(self.p, e, &mut |x| {
+            writes |= matches!(&x.kind, ExprKind::Atomic { op, .. } if *op != AtomicOp::Load);
+        });
         let (mut set, mut own_locals, mut asks) = (BTreeSet::new(), BTreeSet::new(), false);
         walk_stmts_in_expr(self.p, e, &mut |s| match &s.kind {
             StmtKind::Let { name, .. } => _ = own_locals.insert(name),
@@ -60,7 +64,8 @@ impl<'p> Acts<'p> {
             StmtKind::MemberCall { .. } | StmtKind::Assert(_) | StmtKind::Expect { .. } => asks = true,
             _ => {}
         });
-        asks || !set.is_subset(&own_locals)
+        asks || writes
+            || !set.is_subset(&own_locals)
             || self.fails.can(&self.fails.look(&[e]))
             || changes(&own)
             || own.fns.iter().any(|f| changes(&self.fns[f.index()]))
@@ -170,7 +175,7 @@ fn of_arm<'p>(value: &'p Expr, arm: Span, out: &mut Vec<Given<'p>>) {
 pub(crate) fn changes(e: &Effects) -> bool {
     !e.writes.is_empty()
         || !e.emits.is_empty()
-        || !e.unknown.is_empty()
+        || !e.devices.is_empty()
         || e.world.iter().any(|label| !label.ends_with(".read"))
 }
 

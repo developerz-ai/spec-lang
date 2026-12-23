@@ -182,6 +182,20 @@ test t = { adds(top(1)) -> 3; fails() -> fail No; }
 }
 
 #[test]
+fn a_member_is_typed_before_who_calls_it_behind_a_dot() {
+    let p = program(
+        "state filled: Box[Int] = Box(of: 1);
+rule fill() = { filled.put(2); }
+fn sized(b: Box[Text]) = b.twice().size;
+type Box[T](of: T) {
+  rule put(b: mut Box[T], x: T) = machine { b.of = x; }
+  fn twice(b: Box[T]) = [b.of, b.of];
+}",
+    );
+    assert!(infer(&p).1.is_empty(), "{:#?}", infer(&p).1);
+}
+
+#[test]
 fn a_text_nested_as_deep_as_the_parser_reads_is_typed() {
     let n = 990;
     let nested = [

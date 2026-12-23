@@ -19,6 +19,7 @@ mod access;
 mod budget;
 mod closed;
 mod defaults;
+mod devices;
 mod dropped;
 pub mod effects;
 mod entries;
@@ -72,6 +73,7 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     errors.extend(fails.undeclared());
     errors.extend(fails.pretended());
     let acts = Acts { p: &prog, typed: &typed, fns: &fns, rules: &rules, fails: &fails };
+    errors.extend(devices::check_devices(&acts));
     errors.extend(dropped::check_dropped(&acts, &errors));
     errors.extend(vacuous::check_vacuous(&acts));
     let mut labels = Labels::default();

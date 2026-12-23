@@ -70,6 +70,12 @@ fn choices(
             Next::Again(_) => "// once more runs ",
             Next::Due(_) => "// falls due ",
         };
+        for (device, field, v) in &choice.registers {
+            let device = prog.device(*device);
+            let TypeDef::Record(fields) = &prog.ty(device.ty).def else { continue };
+            let name = fields.get(*field as usize).map_or("", |f| f.name.as_str());
+            lines.push(format!("{}.{name} = {};", device.info.name, show(prog, v)));
+        }
         if beside.by != 0 {
             lines.push(format!("clock.advance({});", show(prog, &Value::Time(beside.by))));
         }

@@ -45,6 +45,8 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-PLACE-ALIAS` | two arguments of a call that may be one place, one of them `mut`; a place that is lent while the call, or another argument of it, changes it | `30` section 7 |
 | `E-PLACE-ESCAPE` | a borrow outside the arguments of a call, or as its result; a rule called from where nobody has a place to lend, or would own what it gives: in a trace, an app, behind `@on` or `@idempotent` | `30` section 7 |
 | `E-PLACE-CAPTURE` | a lambda writes a `var` around it or lends it to a call that does, which would be lost, or is kept and reads one, which would be an old value; or it ends an owned value, which ends once | `30` section 4, St-Var; section 7 |
+| `E-PLACE-UNDO` | something in a rule can fail behind its first access of a device, itself or through a rule it calls | `14-systems.md`: a rule that fails changes nothing, and nobody takes back what a device was told |
+| `E-LAYOUT` | a register that has no width of 1, 2, 4 or 8 bytes, stands at no multiple of it, or shares its bytes with another that is not the other half of a `@ro` and `@wo` pair | `29-first-vocabularies.md`, `layout` |
 | `E-PLACE-MOVED` | an owned value is used after it was handed on, given back or read to its end; or is handed on in a loop that may run again | `30` section 7, M-Move |
 | `E-PLACE-LEAK` | in a `machine` body an owned value has an owner still where the body, a block or one of several ways ends, or never had one | `30` section 7, M-Leak |
 | `E-BUDGET` | a body under `@alloc(none)` makes, grows or copies a value of any size, a text or a collection, or calls what does or what nobody can look into | `30` section 5, O-Budget; card, Core notes |
@@ -128,9 +130,7 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `E-HOLE` | a hole in something that is built or landed | verbs |
 | `E-NOTE-CLASH` | two notes that exclude each other | types |
 | `W-LINT-CONTAINS` | `xs.contains(x)` where `x in xs` is the one spelling | types |
-| `E-PLACE-UNDO` | a rule that can fail after it touched a device | machine |
 | `E-PLACE-SPAN` | a rule that touches two places, or waits for another | machine |
-| `E-LAYOUT` | bytes that overlap, leave a gap, or miss the size | machine |
 | `W-LINT-WITHIN` | the limits of the callees add up to more than the caller's | machine |
 | `E-PLAN-REFUSED` | the target cannot keep a claim, a place or a budget; one per need | LIR |
 | `E-VOCAB-OVERLAP` | two libraries that give one declaration two meanings | vocab |

@@ -2,7 +2,7 @@
 //! between them. Two traces drawn apart from each other hardly ever look alike to anybody, and what a law over two of
 //! them asks begins with that.
 
-use super::{Chances, Choice, Moves, Next, Start, TraceRun, lead, next, random_event, traced};
+use super::{Chances, Choice, Moves, Next, Start, TraceRun, lead, next, random_event, registers, traced};
 use crate::owned;
 use crate::scenario::Ctx;
 use spec_lang_diag::Diag;
@@ -72,7 +72,7 @@ impl Pair {
         'run: for (at, place) in places(rng, choices.len()).into_iter().enumerate() {
             for _ in 0..place.own {
                 let Some(next) = next(ctx, &mut it, rng, moves)? else { continue };
-                let own = Choice { next, order: rng.next_u64() };
+                let own = Choice { registers: registers(ctx, &mut it, rng, &next)?, next, order: rng.next_u64() };
                 pair.turn(ctx, &mut it, Turn { first: None, second: Some(own) }, done);
                 if pair.second.stopped.is_some() {
                     break 'run;
@@ -174,5 +174,5 @@ fn changed(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, choice: &Choice) -
     let at = usize::try_from(rng.below(event.args.len() as u64)).unwrap_or(0);
     let mut args = event.args.clone();
     args[at] = other.args[at].clone();
-    Ok(Some(Choice { next: Next::Call(Rc::new(Event { source: event.source, args })), order: choice.order }))
+    Ok(Some(Choice { next: Next::Call(Rc::new(Event { source: event.source, args })), ..choice.clone() }))
 }

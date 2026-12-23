@@ -173,7 +173,9 @@ impl Shelf {
             l.offers.iter().find(|o| o.rsplit('.').next() == rest.split('.').next())?;
             all().find(|w| w.name == rest)
         });
-        if let Some(word) = offered {
+        // `kernel.irq` is the handler that kernel declares, though it offers a trigger of that name.
+        let is_own = all().any(|w| w.full() == topic);
+        if let Some(word) = offered.filter(|_| !is_own) {
             return vec![word];
         }
         let mut named: Vec<&Word> = all().filter(|w| w.name == topic || w.full() == topic).collect();

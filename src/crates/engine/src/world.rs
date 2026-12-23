@@ -1,13 +1,13 @@
 //! The world: all that a rule commits or rolls back. Cloning shares structure.
 
 use crate::value::{Failure, Value};
-use spec_lang_ir::{EventId, RuleId, TypeId};
+use spec_lang_ir::{DeviceId, EventId, RuleId, TypeId};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-/// Two worlds are equal, and ordered, by `states`, `live` and `devices`: what is under way and the time are how they
-/// came to be.
+/// Two worlds are equal, and ordered, by `states`, `live` and `devices`: what is under way, the time and what was written
+/// to a device are how they came to be.
 #[derive(Clone, Debug, Default)]
 pub struct World {
     /// Indexed by `StateId`.
@@ -19,12 +19,23 @@ pub struct World {
     pub live: Rc<BTreeMap<TypeId, Vec<Value>>>,
     /// The registers, by device, by field.
     pub devices: Rc<Vec<Vec<Value>>>,
+    /// What devices were told, each write in its order: the device, the field, the value. It is how the world came to
+    /// be, and no part of what it is.
+    pub written: Rc<Vec<(DeviceId, u32, Value)>>,
 }
 
 impl World {
     /// A world that begins with these states.
     pub fn new(states: Vec<Value>) -> World {
         World { states, ..World::default() }
+    }
+
+    /// A device changes one of its registers, which is no access.
+    pub fn put(&mut self, device: DeviceId, field: u32, v: Value) {
+        let registers = Rc::make_mut(&mut self.devices);
+        if let Some(register) = registers.get_mut(device.index()).and_then(|d| d.get_mut(field as usize)) {
+            *register = v;
+        }
     }
 
     /// `v` is owned from now on. An equal one that is owned already stays another.

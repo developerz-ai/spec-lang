@@ -28,6 +28,8 @@ use std::rc::Rc;
 /// One thing that happens next, and the row of numbers that says which of several comes first while it does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
+    /// What devices put into their registers before it: the device, the field, the value.
+    pub registers: Vec<(DeviceId, u32, Value)>,
     pub next: Next,
     pub order: u64,
 }
@@ -49,7 +51,7 @@ pub enum Next {
 
 impl Choice {
     pub fn calls(e: Rc<Event>) -> Self {
-        Choice { next: Next::Call(e), order: 0 }
+        Choice { registers: Vec::new(), next: Next::Call(e), order: 0 }
     }
 
     /// The call it is, if it is one.
@@ -279,7 +281,8 @@ impl TraceRun {
 
     /// [`Self::step`] with `next`. What it draws on its way comes from `rng`, which goes on after it.
     fn draw(&mut self, ctx: &Ctx<'_>, it: &mut Interp<'_>, next: Next, rng: &mut Rng) -> Result<bool, Diag> {
-        let done = self.step(ctx, it, Choice { next, order: rng.state() })?;
+        let registers = registers(ctx, it, rng, &next)?;
+        let done = self.step(ctx, it, Choice { registers, next, order: rng.state() })?;
         if let Picks::Drawn(after) = std::mem::take(&mut it.machine.picks) {
             *rng = after;
         }
@@ -377,6 +380,9 @@ fn longest(ctx: &Ctx<'_>, law: LawId) -> Option<i128> {
 fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, Diag> {
     let ran = |r: Halted<bool>| r.map_err(|h| halt_diag(ctx.prog, h, None));
     it.machine.picks = Picks::Drawn(Rng::new(choice.order));
+    for (device, field, v) in &choice.registers {
+        it.world.put(*device, *field, v.clone());
+    }
     match &choice.next {
         Next::Call(e) => {
             let call = spec_lang_engine::display::call(ctx.prog, e);
@@ -488,6 +494,32 @@ pub(crate) fn random_event(
         });
     }
     Ok(Rc::new(Event::call(rule, args)))
+}
+
+/// What the devices of the program may have changed before `next`, when that is a call: of each register that can be read,
+/// every other time, a value of its type.
+fn registers(
+    ctx: &Ctx<'_>,
+    it: &mut Interp<'_>,
+    rng: &mut Rng,
+    next: &Next,
+) -> Result<Vec<(DeviceId, u32, Value)>, Diag> {
+    let p = ctx.prog;
+    let mut out = Vec::new();
+    if p.devices.is_empty() || !matches!(next, Next::Call(_)) {
+        return Ok(out);
+    }
+    let (world, known) = (it.world.clone(), ctx.known()?);
+    let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, &known);
+    for (d, device) in (0..).map(DeviceId).zip(&p.devices) {
+        let TypeDef::Record(fields) = &p.ty(device.ty).def else { continue };
+        for (i, (f, register)) in (0..).zip(fields.iter().zip(&device.registers)) {
+            if register.access != RegisterAccess::WriteOnly && draw.keeps() {
+                out.push((d, i, value(it, &mut draw, &f.ty).map_err(|e| e.into_diag(f.span))?));
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn count(n: usize) -> u32 {

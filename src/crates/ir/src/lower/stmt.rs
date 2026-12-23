@@ -287,6 +287,14 @@ impl Lowerer {
                     Err(if d.notes.is_empty() { d.with_note(declared) } else { d })
                 }
             },
+            AK::Field(_, name) if let Some((d, _)) = self.register_named(cx, e) => {
+                if cx.body != BodyKind::Test {
+                    let what = format!("a register changes by an access: `{}.write(..)`", self.prog.snippet(e.span));
+                    return Err(IrError::error("E-PLACE-ASSIGN", e.span, what));
+                }
+                let path = vec![PlaceStep::Field(Name::new(&name.name))];
+                Ok(Place { root: PlaceRoot::Device(d), path, span: e.span })
+            }
             AK::Field(recv, name) => {
                 if let Some(Ok(Binding::Decl(DeclRef::State(st)))) = self.part_of(cx, recv, name) {
                     return of_state(self, cx, st);

@@ -60,7 +60,7 @@ pub(super) fn lawful_world(
             };
             states.push(drawn);
         }
-        let world = World::new(states);
+        let world = World { devices: initial.devices.clone(), ..World::new(states) };
         match admits(ctx, law, &world, rng)? {
             Admitted::No(by) => {
                 refused_by.insert(by);

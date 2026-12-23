@@ -18,6 +18,7 @@ struct Parts {
 fn parts(kind: &str) -> Option<Parts> {
     let (data, result, body, form) = match kind {
         "type" => (true, false, true, "`type Name(field: T);` or `type Name = T;`"),
+        "layout" => (true, false, false, "`layout Name(field: u8);`"),
         "const" => (false, true, true, "`const Name: T = value;`"),
         "state" => (false, true, true, "`state Name: T = value;`"),
         "law" => (true, false, true, "`law Name(t: Trace[rule]) = claim;`"),

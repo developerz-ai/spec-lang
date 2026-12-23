@@ -1,0 +1,7 @@
+rule mine(seen: ref Atomic[u32]) = machine {
+  seen.store(1, release); //~ E-PLACE-ASSIGN
+}
+
+rule copy(seen: Atomic[u32]) -> u32 = machine {
+  return seen.load(relaxed); //~ E-PLACE-ASSIGN
+}

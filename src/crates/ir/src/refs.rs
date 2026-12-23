@@ -533,7 +533,7 @@ impl Collector<'_> {
         }
         match &place.root {
             PlaceRoot::State(s) => self.to(how, DeclRef::State(*s)),
-            PlaceRoot::Device(d) => self.to(how, DeclRef::Device(*d)),
+            PlaceRoot::Device(d) => self.to(how, DeclRef::Type(self.p.device(*d).ty)),
             PlaceRoot::Local { .. } => {}
         }
     }
@@ -674,9 +674,9 @@ impl Collector<'_> {
                     DevOp::Read => RefKind::Reads,
                     DevOp::Write => RefKind::Writes,
                 };
-                self.to(how, DeclRef::Device(*device));
+                self.to(how, DeclRef::Type(self.p.device(*device).ty));
             }
-            ExprKind::DeviceWrites(d) => self.to(RefKind::Reads, DeclRef::Device(*d)),
+            ExprKind::DeviceWrites(d) => self.to(RefKind::Reads, DeclRef::Type(self.p.device(*d).ty)),
             ExprKind::LiveValues { world, ty } => {
                 self.expr(world);
                 self.to(RefKind::Uses, DeclRef::Type(*ty));

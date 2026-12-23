@@ -1,0 +1,5 @@
+state hits: Atomic[u32];
+
+rule reset() = {
+  hits = 0; //~ E-PLACE-ASSIGN
+}

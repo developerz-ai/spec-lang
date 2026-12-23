@@ -220,12 +220,16 @@ type Id {
   fn text -> Text;
 }
 
+// In a `machine` body, on a place that a state or a parameter holds.
 type Atomic[T] {
   fn load(o: Ordering) -> T;
   rule store(x: T, o: Ordering);
 
   @fails(Changed)
   rule replace_if(old: T, new: T, o: Ordering);
+
+  // Gives what was there. Past the largest value it goes on at the smallest, as the machine does.
+  rule fetch_add(n: T, o: Ordering) -> T;
 }
 
 // Read as a list, never longer or shorter. An index outside is `E-CLAIM`, no failure.

@@ -67,8 +67,8 @@ impl Script {
     }
 
     /// With something else there. Which of several comes first while it happens is drawn as before.
-    fn with(mut self, slot: Slot, by: Next) -> Option<Script> {
-        self.at(slot)?.next = by;
+    fn with(mut self, slot: Slot, change: impl FnOnce(&mut Choice)) -> Option<Script> {
+        change(self.at(slot)?);
         if let Slot::Both(i) = slot {
             let turn = self.turns.get_mut(i)?;
             turn.second.clone_from(&turn.first);
@@ -182,6 +182,7 @@ impl Shrinker<'_, '_, '_> {
         while let Some(slot) = self.best.script().slots().get(i).copied() {
             i += 1;
             let Some(choice) = self.best.script().at(slot).cloned() else { continue };
+            changed |= self.shrink_registers(slot);
             match choice.next {
                 Next::Call(event) => {
                     let params = event.rule().map_or(&[][..], |r| &self.ctx.prog.rule(r).params);
@@ -196,6 +197,19 @@ impl Shrinker<'_, '_, '_> {
                 Next::Advance(by) => changed |= self.shrink_advance(slot, by),
                 Next::Ready(0) | Next::Again(0) | Next::Due(0) | Next::Crash => {}
             }
+        }
+        changed
+    }
+
+    /// Fewer registers that a device changed before it, and smaller values in them.
+    fn shrink_registers(&mut self, slot: Slot) -> bool {
+        let (mut changed, mut at) = (false, 0);
+        while let Some((_, _, v)) = self.best.script().at(slot).and_then(|c| c.registers.get(at)).cloned() {
+            let fewer = self.spend() && self.change(slot, |c| _ = c.registers.remove(at));
+            let smaller = |v| self.spend() && self.change(slot, |c| c.registers[at].2 = v);
+            let made = fewer || candidates(&v).into_iter().any(smaller);
+            changed |= made;
+            at += usize::from(!made);
         }
         changed
     }
@@ -236,7 +250,11 @@ impl Shrinker<'_, '_, '_> {
     }
 
     fn replace(&mut self, slot: Slot, by: Next) -> bool {
-        self.best.script().with(slot, by).is_some_and(|script| self.keep(&script))
+        self.change(slot, |c| c.next = by)
+    }
+
+    fn change(&mut self, slot: Slot, change: impl FnOnce(&mut Choice)) -> bool {
+        self.best.script().with(slot, change).is_some_and(|script| self.keep(&script))
     }
 
     /// Whether the value is one of the type.

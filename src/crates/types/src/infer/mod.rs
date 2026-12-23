@@ -7,6 +7,7 @@
 //! | `decl` | a declaration: its parameters, claims, notes, body |
 //! | `expr` | expressions |
 //! | `call` `member` `num` | what is called, what stands after a dot, what is computed |
+//! | `atomic` | what a machine changes in one step, and who may read it as it is |
 //! | `declared` | what stands after a dot, declared in the braces of a type |
 //! | `instance` | what the type parameters of a generic declaration stand for where it is used |
 //! | `stmt` `pattern` `arms` | statements and places, patterns, whether those of a `match` are enough |
@@ -17,6 +18,7 @@
 //! mistake is reported once: what holds it is a [`Type::Error`], which fits everywhere.
 
 mod arms;
+mod atomic;
 mod call;
 mod decl;
 mod declared;
@@ -43,7 +45,7 @@ use num::Written;
 use say::Why;
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{exprs_of, walk_expr};
-use spec_lang_ir::{Callee, DeclInfo, DeclRef, Expr, ExprId, ExprKind, Generic, Program, StateId, Ty};
+use spec_lang_ir::{Callee, DeclInfo, DeclRef, Expr, ExprId, ExprKind, Generic, Program, StateId, Ty, TypeId};
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -66,6 +68,7 @@ pub(crate) fn program(p: &Program) -> (Typed, Vec<Diag>) {
         instances: Vec::new(),
         ids: Vec::new(),
         matches: Vec::new(),
+        atomic: atomic::holders(p),
     };
     it.declarations();
     it.finish()
@@ -91,6 +94,8 @@ struct Infer<'p> {
     ids: Vec<(Span, Type, String)>,
     /// Every `match`. Whether its arms are enough is known when its value's type is.
     matches: Vec<Arms<'p>>,
+    /// The declared types that hold an `Atomic`, at any depth.
+    atomic: BTreeSet<TypeId>,
 }
 
 impl<'p> Infer<'p> {
@@ -226,12 +231,19 @@ struct Body<'i, 'p> {
     returns: Vec<Returns<'p>>,
     /// Of `a + b + c` what is added to the sum that is read, and where that whole sum stands: the innermost last.
     sums: Vec<(&'p Expr, Span)>,
+    /// Nobody else runs while a law or a test looks: an `Atomic[T]` is a `T` there.
+    undisturbed: bool,
 }
 
 impl<'i, 'p> Body<'i, 'p> {
     fn new(it: &'i mut Infer<'p>, decl: &'p DeclInfo) -> Self {
         let p = it.p;
-        Body { it, p, decl, generics: &[], at: Vec::new(), locals: Vec::new(), returns: Vec::new(), sums: Vec::new() }
+        let (at, locals, returns, sums) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        Body { it, p, decl, generics: &[], at, locals, returns, sums, undisturbed: false }
+    }
+
+    fn undisturbed(self) -> Self {
+        Body { undisturbed: true, ..self }
     }
 
     fn with_generics(self, generics: &'p [Generic]) -> Self {

@@ -85,6 +85,10 @@ impl Lowerer {
         let made = |kind| Some(Expr::new(kind, span));
         match ty {
             Ty::Where(t, _) => self.start_of(t, span),
+            Ty::Atomic(t) => match **t {
+                Ty::Bool => made(ExprKind::Bool(false)),
+                _ => made(ExprKind::Int(0)),
+            },
             Ty::Named(t, args) => match &self.prog.ty(*t).def {
                 TypeDef::Alias(of) => self.start_of(&of.subst(args), span),
                 TypeDef::Record(fields) if fields.iter().all(|f| f.default.is_some()) => {

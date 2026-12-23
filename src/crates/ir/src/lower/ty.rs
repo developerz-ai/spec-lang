@@ -69,8 +69,10 @@ impl Lowerer {
                     let what = format!("the arguments of `{name}` have no names: `{name}[...]` takes them by position");
                     return Err(IrError::error("E-TYPE-ARITY", n.span, what));
                 }
-                if name == "Array" {
-                    return self.array_ty(m, e, args);
+                match name {
+                    "Array" => return self.array_ty(m, e, args),
+                    "Atomic" => return self.atomic_ty(m, e, args),
+                    _ => {}
                 }
                 if CoreHead::named(name).is_none() && name != "Option" {
                     return match self.named_ty(m, base)? {
@@ -290,6 +292,21 @@ impl Lowerer {
                 Err(IrError::unsupported(size.span, format!("an array of more than {MOST_ITEMS} items")))
             }
             _ => Ok(Ty::Array(Box::new(item), n)),
+        }
+    }
+
+    /// `Atomic[u32]`: what a machine reads and writes in one step.
+    fn atomic_ty(&mut self, m: ModuleId, e: &ast::Expr, args: &[ast::Arg]) -> R<Ty> {
+        let [of] = args else {
+            return Err(IrError::error("E-TYPE-ARITY", e.span, "`Atomic[..]` takes what it holds: `Atomic[u32]`"));
+        };
+        match self.lower_ty(m, &of.value)? {
+            t @ (Ty::Word(_) | Ty::Bool) => Ok(Ty::Atomic(Box::new(t))),
+            _ => {
+                let what = "a machine changes no such value in one step";
+                Err(IrError::error("E-TYPE-MISMATCH", of.span, what)
+                    .with_expected("a sized integer or `Bool`", self.prog.snippet(of.span)))
+            }
         }
     }
 

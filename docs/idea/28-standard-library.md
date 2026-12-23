@@ -280,6 +280,7 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `load(o: Ordering) -> T` | - | on `Atomic[T]`; `relaxed acquire release seq` ([23](23-memory-concurrency-distribution.md)) |
 | `store(x: T, o: Ordering)` | - | |
 | `replace_if(old: T, new: T, o: Ordering)` | `Changed` | **new**; one atomic step |
+| `fetch_add(n: T, o: Ordering) -> T` | - | one atomic step; gives what was there, and goes on at the smallest value past the largest |
 | `read() -> T` | - | on an `@mmio` field; effect `Uart.read`, named by the layout |
 | `write(x: T)` | - | on an `@mmio` field; effect `Uart.write` |
 | `size: Int` | - | on `Array[T, n]`, known at build |

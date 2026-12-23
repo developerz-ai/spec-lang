@@ -108,7 +108,7 @@ impl<'p> Infer<'p> {
             }
             DeclRef::Test(t) => {
                 let t = p.test(t);
-                let mut b = self.body(&t.info);
+                let mut b = self.body(&t.info).undisturbed();
                 t.given.iter().enumerate().for_each(|(i, g)| b.part(Part::Given(i), |b| b.given(g)));
                 b.params(&t.params);
                 let goal = t.result.as_ref().map(|r| {
@@ -119,7 +119,7 @@ impl<'p> Infer<'p> {
                     b.part(Part::Body, |b| b.value_block(&t.body, goal.as_ref().map(|want| (want, Why::Result))));
                 self.inferred(d, t.result.as_ref(), given);
                 let result = self.result(d, t.result.as_ref(), &[]);
-                self.body(&t.info).cases(&t.cases, &t.params, &result);
+                self.body(&t.info).undisturbed().cases(&t.cases, &t.params, &result);
             }
             DeclRef::Law(l) => self.law(l),
             DeclRef::Event(e) => self.event(p.event(e)),
@@ -255,7 +255,7 @@ impl<'p> Infer<'p> {
 
     fn law(&mut self, l: LawId) {
         let l = self.p.law(l);
-        let mut b = self.body(&l.info);
+        let mut b = self.body(&l.info).undisturbed();
         l.given.iter().enumerate().for_each(|(i, g)| b.part(Part::Given(i), |b| b.given(g)));
         b.params(&l.params);
         b.part(Part::Body, |b| b.check(&l.body, &Type::Bool, Why::Truth("a law")));

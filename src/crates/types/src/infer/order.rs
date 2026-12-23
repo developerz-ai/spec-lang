@@ -1,7 +1,7 @@
 //! Which declarations are typed first: one whose result nobody wrote, after those of its kind that it needs.
 
-use spec_lang_ir::visit::walk_expr;
-use spec_lang_ir::{Callee, DeclRef, Expr, ExprKind, Program};
+use spec_lang_ir::visit::{walk_expr, walk_stmts_in_expr};
+use spec_lang_ir::{Callee, DeclRef, Expr, ExprKind, Program, StmtKind};
 use std::collections::BTreeSet;
 
 /// Every declaration once: those without a written result, each behind what it needs, then the others as they stand.
@@ -47,7 +47,8 @@ fn body(p: &Program, d: DeclRef) -> Option<&Expr> {
     }
 }
 
-/// The declarations without a written result that the body of `d` names, the first last.
+/// The declarations without a written result that the body of `d` names, the first last. Whose member `x.f` is nobody knows
+/// yet: it is each of that name.
 fn needs(p: &Program, d: DeclRef) -> Vec<DeclRef> {
     let mut out = Vec::new();
     if let Some(e) = body(p, d) {
@@ -58,6 +59,14 @@ fn needs(p: &Program, d: DeclRef) -> Vec<DeclRef> {
                 ExprKind::Call { callee: Callee::Rule(r), .. } => Some(DeclRef::Rule(r)),
                 _ => None,
             });
+            if let ExprKind::Method { name, .. } = &x.kind {
+                out.extend(p.members_named(name));
+            }
+        });
+        walk_stmts_in_expr(p, e, &mut |s| {
+            if let StmtKind::MemberCall { name, .. } = &s.kind {
+                out.extend(p.members_named(name));
+            }
         });
     }
     out.retain(|d| body(p, *d).is_some());

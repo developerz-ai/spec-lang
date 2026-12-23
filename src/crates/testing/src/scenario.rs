@@ -318,15 +318,27 @@ impl<'p> Ctx<'p> {
             let refused = |span, form: &str| Run::Fail(Diag::unsupported(span, form).with_decl(decl.clone()));
             match g {
                 Given::Place { place, value, span } => {
-                    let PlaceRoot::State(state) = &place.root else {
-                        return Err(refused(place.span, "a place that is no state in `@given`"));
+                    let clash = |d: Diag| Run::Fail(d.with_decl(decl.clone()).with_at(at.clone()));
+                    let give = |it: &mut Interp<'p>| {
+                        let given = it.give(place, value);
+                        given.map_err(|h| {
+                            Run::Fail(halt_diag(self.prog, h, Some(*span)).in_decl(&decl).with_at(at.clone()))
+                        })
+                    };
+                    let state = match &place.root {
+                        PlaceRoot::State(state) => state,
+                        PlaceRoot::Device(device) => {
+                            let keys = give(&mut it)?;
+                            stated.register(self.prog, *device, keys, *span).map_err(clash)?;
+                            continue;
+                        }
+                        PlaceRoot::Local { .. } => {
+                            return Err(refused(place.span, "a place that is no state in `@given`"));
+                        }
                     };
                     if !place.path.is_empty() {
-                        let keys = it.give(place, value).map_err(|h| {
-                            Run::Fail(halt_diag(self.prog, h, Some(*span)).in_decl(&decl).with_at(at.clone()))
-                        })?;
+                        let keys = give(&mut it)?;
                         it.begins_anew(*state);
-                        let clash = |d: Diag| Run::Fail(d.with_decl(decl.clone()).with_at(at.clone()));
                         stated.part(self.prog, *state, keys, *span).map_err(clash)?;
                         continue;
                     }

@@ -143,6 +143,8 @@ impl<'t> Template<'t> {
         }
         match (&of.tail, self.body) {
             (Tail::Semi, UseBody::None) | (Tail::Body(Body::Value(_)), UseBody::Of | UseBody::Own(_)) => Ok(()),
+            // What the toolchain makes is a type, and has members as one.
+            (Tail::Children(_), UseBody::None) if self.made.is_some() => Ok(()),
             (Tail::Children(_), _) => wrong(of.name.span, "has no declarations in it"),
             (Tail::Semi, _) => wrong(of.name.span, "has a body: `= ..`"),
             (Tail::Body(_), UseBody::None) => wrong(of.name.span, "has no body"),

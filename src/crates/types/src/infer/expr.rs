@@ -8,8 +8,8 @@ use crate::ty::{Type, erase, holds_float};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{Dim, Word};
 use spec_lang_ir::{
-    Arm, Branch, Callee, CmpOp, DeclRef, Expr, ExprKind as K, Failure, InterpPart, LambdaBody, LambdaId, Lit, NONE_TAG,
-    Name, Pattern, Program, SOME_TAG, Scale, Size, Ty, TypeDef, TypeId, UnOp, nearest, relative,
+    Arm, Branch, Callee, CmpOp, DeclRef, DeviceId, Expr, ExprKind as K, Failure, InterpPart, LambdaBody, LambdaId, Lit,
+    NONE_TAG, Name, Pattern, Program, SOME_TAG, Scale, Size, Ty, TypeDef, TypeId, UnOp, nearest, relative,
 };
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -21,6 +21,7 @@ impl<'p> Body<'_, 'p> {
     /// The type of `e`.
     pub(super) fn synth(&mut self, e: &'p Expr) -> Type {
         let t = self.of(e, None);
+        let t = self.read(e, t);
         self.it.set(e, &t);
         t
     }
@@ -29,7 +30,9 @@ impl<'p> Body<'_, 'p> {
     /// wrong, else `want`.
     pub(super) fn check(&mut self, e: &'p Expr, want: &Type, why: Why<'p>) -> Type {
         let errors = self.it.errors.len();
+        let want = self.wants(e, want);
         let found = self.of(e, Some((want, why)));
+        let found = self.read(e, found);
         self.it.set(e, &found);
         match found {
             Type::Never => Type::Never,
@@ -54,7 +57,7 @@ impl<'p> Body<'_, 'p> {
     ///
     /// A text nests 1000 deep and this follows it on whatever stack the caller has, so a form with something to keep
     /// while it reads its parts has a frame of its own, and only that form pays for it: `inline(never)`.
-    fn of(&mut self, e: &'p Expr, goal: Goal<'_, 'p>) -> Type {
+    pub(super) fn of(&mut self, e: &'p Expr, goal: Goal<'_, 'p>) -> Type {
         let p = self.p;
         match &e.kind {
             K::Unit => Type::Unit,
@@ -128,6 +131,8 @@ impl<'p> Body<'_, 'p> {
             K::Race { branches, timeout } => self.race(branches, timeout.as_deref(), goal),
             K::Borrow { place, .. } => self.place(place),
             K::Generic(_) => Type::int(),
+            K::Device { device, field, value, .. } => self.register(*device, *field, value.as_deref()),
+            K::DeviceWrites(_) => Type::list(Type::Tuple(vec![Type::Text, Type::int()])),
             K::ArrayFill(x) => self.array_fill(x, goal, e.span),
             K::LiveValues { world, ty } => self.live_values(world, *ty),
             // [`crate::settle_owned`] writes them, into a program that is typed.
@@ -144,9 +149,7 @@ impl<'p> Body<'_, 'p> {
             },
             K::Lit(Lit::Bytes(_)) => Type::Bytes,
             K::Lit(Lit::Date(_)) => Type::Date,
-            K::Quant(..) | K::Lit(_) | K::Atomic { .. } | K::Device { .. } | K::DeviceWrites(_) => {
-                self.unsupported(e.span, e.kind.form())
-            }
+            K::Quant(..) | K::Lit(_) | K::Atomic { .. } => self.unsupported(e.span, e.kind.form()),
         }
     }
 
@@ -251,6 +254,22 @@ impl<'p> Body<'_, 'p> {
         match size {
             Some(n) => Type::Array(Box::new(item), n),
             None => Type::list(item),
+        }
+    }
+
+    /// `Uart.data.read()` gives what the register holds, `Uart.data.write(x)` takes it.
+    #[inline(never)]
+    fn register(&mut self, device: DeviceId, field: u32, value: Option<&'p Expr>) -> Type {
+        let p = self.p;
+        let TypeDef::Record(fields) = &p.ty(p.device(device).ty).def else { return Type::Error };
+        let Some(f) = fields.get(field as usize) else { return Type::Error };
+        let t = erase(p, &f.ty, &[]);
+        match value {
+            Some(x) => {
+                self.check(x, &t, Why::Argument { name: "x", of: "write" });
+                Type::Unit
+            }
+            None => t,
         }
     }
 
@@ -373,7 +392,7 @@ impl<'p> Body<'_, 'p> {
 
     #[inline(never)]
     fn index(&mut self, recv: &'p Expr, key: &'p Expr) -> Type {
-        let t = self.synth(recv);
+        let t = self.before(recv);
         let t = self.known(&t);
         match self.only_state(recv, t) {
             Type::Map(k, v) => {

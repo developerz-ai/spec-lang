@@ -1,0 +1,95 @@
+// machine-ring pins: `Atomic[T]` in a state, in a record and lent to a rule. It starts at zero or at a plain value;
+// `load` `store` `replace_if` `fetch_add` with their orders, `replace_if` that fails `Changed` and changes nothing,
+// `fetch_add` that gives what was there and goes on at zero; a law and a test read what it holds.
+
+use ring.Ring;
+
+state rx: Ring;
+state given: List[u8] = [];
+state taken: List[u8] = [];
+state hits: Atomic[u8];
+state held: Atomic[Bool];
+
+rule arrives(b: u8) = {
+  rx.push(b);
+  given.push(b);
+}
+
+rule next() -> u8 = {
+  let b = Ring.pop(mut rx);
+  taken.push(b);
+  return b;
+}
+
+rule hit() -> u8 = machine {
+  hits.fetch_add(0, seq);
+  return hits.fetch_add(1, relaxed);
+}
+
+rule lock() = machine {
+  held.replace_if(false, new: true, o: acquire) else fail Busy;
+}
+
+rule unlock() = machine {
+  held.store(false, release);
+}
+
+test one_after_the_other = {
+  next() -> fail Empty;
+  arrives(7);
+  arrives(9);
+  next() -> 7;
+  arrives(7);
+  next() -> 9;
+  next() -> 7;
+  next() -> fail Empty;
+  assert rx.head == 3 and rx.tail == 3;
+}
+
+test full_is_told_and_nothing_is_lost = {
+  for b in 1..=8 { arrives(u8(b)); }
+  arrives(9) -> fail Full;
+  next() -> 1;
+  arrives(9);
+  assert rx.slots == [9, 2, 3, 4, 5, 6, 7, 8] and rx.tail == 9;
+}
+
+@given(rx -> Ring(head: 4_294_967_295, tail: 4_294_967_295))
+test past_the_largest_number = {
+  arrives(1);
+  arrives(2);
+  assert rx.tail == 1;
+  next() -> 1;
+  next() -> 2;
+  assert rx.head == 1;
+}
+
+@given(hits -> 254)
+test what_was_there_before = {
+  hit() -> 254;
+  hit() -> 255;
+  hit() -> 0;
+  assert hits == 1;
+}
+
+test one_holds_it = {
+  assert not held;
+  lock();
+  lock() -> fail Busy;
+  assert held;
+  unlock();
+  lock();
+}
+
+law in_the_order_they_came(t: Trace[arrives | next]) =
+  t.states.all(s =>
+    s.given == s.taken + waiting(s.rx.head, tail: s.rx.tail, slots: s.rx.slots.list));
+
+law never_more_than_fit(t: Trace[arrives | next]) =
+  t.states.all(s => between(s.rx.head, tail: s.rx.tail) <= 8);
+
+// How many are in there; the ends go on at 0 past the largest number.
+fn between(head: u32, tail: u32) -> Int = u32.wrap(tail.int - head.int).int;
+
+fn waiting(head: u32, tail: u32, slots: List[u8]) -> List[u8] =
+  (0..<between(head, tail: tail).min(8)).map(i => slots[(head.int + i) mod 8]);

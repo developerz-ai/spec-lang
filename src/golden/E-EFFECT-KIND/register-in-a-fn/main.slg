@@ -1,0 +1,12 @@
+use kernel;
+
+@mmio(0x4000_0000)
+layout Uart(data: u8);
+
+fn ask() -> u8 = machine {
+  return Uart.data.read(); //~ E-EFFECT-KIND
+}
+
+rule told() -> Int = machine {
+  return Uart.writes.size; //~ E-EFFECT-KIND
+}

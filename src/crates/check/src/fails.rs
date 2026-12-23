@@ -4,8 +4,8 @@ use crate::flows::refusals;
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{exprs_of, walk_expr};
 use spec_lang_ir::{
-    BinOp, Body, Callee, CoreHead, DeclInfo, DeclRef, ErrorRef, Expr, ExprKind, Guard, HandlerId, HandlerOp, OpKind,
-    Over, Param, Program, RuleKind,
+    AtomicOp, BinOp, Body, Callee, CoreHead, DeclInfo, DeclRef, ErrorRef, Expr, ExprKind, Guard, HandlerId, HandlerOp,
+    OpKind, Over, Param, Program, RuleKind,
 };
 use spec_lang_syntax::Span;
 use spec_lang_types::{Member, Type, Typed};
@@ -113,6 +113,7 @@ impl<'p> Fails<'p> {
         match &x.kind {
             ExprKind::Fail(f) => _ = out.insert(&f.error.name),
             ExprKind::Index { .. } => _ = out.insert("Missing"),
+            ExprKind::Atomic { op: AtomicOp::ReplaceIf, .. } => _ = out.insert("Changed"),
             ExprKind::Race { timeout: Some(_), .. } => _ = out.insert("Timeout"),
             ExprKind::Call { callee: Callee::Effect(e), .. } | ExprKind::EffectRead(e) => {
                 out.extend(self.p.effect_op(*e).and_then(|op| op.fails.as_deref()));
@@ -148,6 +149,21 @@ impl<'p> Fails<'p> {
     pub(crate) fn can(&self, ends: &Ends<'p>) -> bool {
         let fails = |e: &Ends<'p>| e.open || !e.names.is_empty();
         fails(ends) || ends.calls.iter().any(|c| fails(&self.of[*c]))
+    }
+
+    /// Whether `x`, its parts apart, can end in a failure: by itself, or by what it calls.
+    pub(crate) fn may(&self, x: &'p Expr) -> bool {
+        let fails = |i: usize| self.of[i].open || !self.of[i].names.is_empty();
+        match &x.kind {
+            ExprKind::Call { callee: Callee::Fn(f), .. } => fails(f.index()),
+            ExprKind::Call { callee: Callee::Rule(r), .. } => fails(self.p.fns.len() + r.index()),
+            ExprKind::CallValue { .. } => true,
+            _ => {
+                let mut names = BTreeSet::new();
+                self.failures(x, &mut names);
+                !names.is_empty()
+            }
+        }
     }
 
     /// `E-FAIL-UNDECLARED`. `Missing` owes nothing: an index in the body says it, as the edges of a flow say what they

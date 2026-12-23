@@ -61,6 +61,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
 | a bound on a type parameter, one on a `rule`, a function type outside a `fn`, `@cases` of a generic `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-cases, E-UNSUPPORTED/generic-growing |
 | `fn` `rule` `law` `test` in the braces of a type: `s.end()`, `Span.until(3)` | yes | types-members |
+| `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; the engine runs them one after the other, the printers refuse them | yes | machine-ring |
 | `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type; the engine runs them, the printers refuse them | yes | machine-arrays |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values |
@@ -79,12 +80,13 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list; kinds and notes of the modules it uses | yes | vocab-type-and-state, vocab-lists, vocab-nested |
 | in the template of a `kind`: a `handler`, type parameters, copies of copies, a local called as one in a use | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies, E-UNSUPPORTED/local-of-a-template |
 | in the template of a `kind`: `@each` on a parameter, `this.kept.f`, `f.lent`; `@requires` on a kind | yes | vocab-remembers, vocab-systems, vocab-lent |
-| a kind that the toolchain opens, `foreign expand "layout"` | refused | E-UNSUPPORTED/kind-of-the-toolchain |
+| `@mmio(addr) layout` of `use kernel;`, a kind that the toolchain opens (`foreign expand "layout"`): registers, `.read()`, `.write(x)`, `@ro` `@wo` `@at`, `Uart.writes` in a test; the engine runs them, the printers refuse them | yes | machine-uart |
+| a `layout` that is no device: `encode`, `decode`, bits | refused | E-UNSUPPORTED/layout-in-memory |
 | a note that stands for declarations beside the one it is on, a use of a kind too | yes | vocab-notes, vocab-systems |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
 | `entity`, `query` and `page` of `libs/web`, `@on(http.post(..))`, `payments.charge`; nothing listens on a path, and no browser shows a page | yes | vocab-web-order, vocab-web-todo |
-| a kind of a library that the module does not use; `layout`, which no library has | refused | E-KIND-UNKNOWN/domain-kind |
+| a kind of a library that the module does not use | refused | E-KIND-UNKNOWN/domain-kind |
 | **Bodies** | | |
 | an expression or a block | yes | f18-lambdas, f19-loops-var-return |
 | `foreign`: a check that reaches one is blocked | yes | f31-foreign |

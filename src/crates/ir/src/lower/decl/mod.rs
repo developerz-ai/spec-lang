@@ -4,6 +4,7 @@
 mod app;
 mod budget;
 mod data;
+mod device;
 mod event;
 mod flow;
 mod func;
@@ -175,7 +176,7 @@ impl Lowerer {
             ..DeclInfo::new(m, name, decl.span, decl.name.span)
         };
         if let Tail::Children(_) = decl.tail
-            && !matches!(kind.as_str(), "type" | "note" | "handler" | "kind")
+            && !matches!(kind.as_str(), "type" | "layout" | "note" | "handler" | "kind")
         {
             self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
             return None;
@@ -195,6 +196,13 @@ impl Lowerer {
             decl.params.iter().flatten().map(|p| (p.name.name.clone(), p.default.is_some())).collect();
         let r = match kind.as_str() {
             "type" => self.declare_type(info),
+            "layout" => match self.declare_layout(info, decl) {
+                Ok(d) => d,
+                Err(e) => {
+                    self.err(e);
+                    return None;
+                }
+            },
             "const" => self.declare_const(info),
             "state" => self.declare_state(info),
             "fn" => self.declare_fn(info, generics),

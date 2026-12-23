@@ -251,9 +251,8 @@ impl<'a, 't> Opening<'a, 't> {
 
     /// Every child with its role, in the order of the template: `@each` copies one, `@when` leaves one out.
     fn children(&self) -> R<Vec<(&'t Decl, String, Decl)>> {
-        if let Some(made) = self.template.made {
-            let what = format!("a kind that the toolchain opens (`foreign {} \"{}\"`)", made.stage(), made.symbol());
-            return Err(IrError::unsupported(self.of.kind.span, what));
+        if self.template.made.is_some() {
+            return Ok(vec![(self.template.decl, String::new(), self.layout())]);
         }
         let mut out = Vec::new();
         for child in self.template.children {
@@ -272,6 +271,14 @@ impl<'a, 't> Opening<'a, 't> {
             }
         }
         Ok(out)
+    }
+
+    /// `foreign expand "layout"`: the use as it is written, whatever its library calls the kind. The lowering knows what it
+    /// declares.
+    fn layout(&self) -> Decl {
+        let span = self.of.kind.span;
+        let kind = Path { segments: vec![Ident { name: "layout".into(), span }], span };
+        Decl { notes: Vec::new(), kind, ..self.of.clone() }
     }
 
     /// `@each(u in unique)`: what the copies of a child or a parameter with these notes call an item, and the list.

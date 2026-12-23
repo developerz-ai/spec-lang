@@ -48,14 +48,32 @@ impl Sign {
     }
 }
 
+/// What a condition may speak of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Of<'p> {
+    Local(&'p str),
+    /// A value parameter, `n` of `Ring[T, n: Int]`: it keeps its value.
+    Generic(u32),
+}
+
+impl<'p> Of<'p> {
+    fn read(e: &'p Expr) -> Option<Self> {
+        match &e.kind {
+            ExprKind::Local(name) => Some(Of::Local(name)),
+            ExprKind::Generic(i) => Some(Of::Generic(*i)),
+            _ => None,
+        }
+    }
+}
+
 /// A name, and where in the text something is known of it.
 struct Known<'p> {
     within: Span,
-    name: &'p str,
+    name: Of<'p>,
 }
 
 impl Known<'_> {
-    fn covers(&self, name: &str, at: Span) -> bool {
+    fn covers(&self, name: Of<'_>, at: Span) -> bool {
         let Span { file, lo, hi } = self.within;
         self.name == name && at.file == file && lo <= at.lo && at.hi <= hi
     }
@@ -116,7 +134,7 @@ impl<'p> Around<'p> {
                 if x.mode == Mode::Val {
                     self.typed_as(&x.ty, within, &x.name);
                 } else {
-                    self.changes.push(Known { within, name: &x.name });
+                    self.changes.push(Known { within, name: Of::Local(&x.name) });
                 }
             }
         }
@@ -125,7 +143,7 @@ impl<'p> Around<'p> {
         self.steps.iter().for_each(|b| walk_blocks(p, b, &mut |b| blocks.push(b)));
         for (within, name, mutable, ..) in blocks.iter().flat_map(|b| lets(b)) {
             if mutable {
-                self.changes.push(Known { within, name });
+                self.changes.push(Known { within, name: Of::Local(name) });
             }
         }
         let (pre, guards, body, post) = match d {
@@ -165,7 +183,7 @@ impl<'p> Around<'p> {
             }
             for sign in SIGNS {
                 if !mutable && self.is(sign, value) {
-                    self.signs.push((sign, Known { within, name }));
+                    self.signs.push((sign, Known { within, name: Of::Local(name) }));
                 }
             }
         }
@@ -175,7 +193,7 @@ impl<'p> Around<'p> {
     /// What the type says that is written for a name.
     fn typed_as(&mut self, ty: &Ty, within: Span, name: &'p str) {
         let said = SIGNS.into_iter().filter(|sign| says(self.p, ty, *sign));
-        self.signs.extend(said.map(|sign| (sign, Known { within, name })));
+        self.signs.extend(said.map(|sign| (sign, Known { within, name: Of::Local(name) })));
     }
 
     /// `cond` is `holds` within `within`: what is known of names there.
@@ -190,8 +208,10 @@ impl<'p> Around<'p> {
     }
 
     fn is(&self, sign: Sign, e: &Expr) -> bool {
+        if let Some(name) = Of::read(e) {
+            return self.signs.iter().any(|(f, k)| *f == sign && k.covers(name, e.span));
+        }
         match &e.kind {
-            ExprKind::Local(name) => self.signs.iter().any(|(f, k)| *f == sign && k.covers(name, e.span)),
             // Only an `Int` is exact: a machine word wraps to 0, and a `Float` near 0 becomes one.
             ExprKind::Binary(op @ (BinOp::Add | BinOp::Mul), a, b)
                 if matches!(self.typed.ty(e), Some(Type::Int(_))) =>
@@ -265,12 +285,12 @@ fn says(p: &Program, ty: &Ty, sign: Sign) -> bool {
         || claims.iter().any(|c| {
             let mut found = Vec::new();
             said_by(p, &p.claim(c.id).expr, true, &mut found);
-            found.iter().any(|(f, name, _)| *f == sign && *name == "self")
+            found.iter().any(|(f, name, _)| *f == sign && *name == Of::Local("self"))
         })
 }
 
 /// What follows for the names in `cond` where it is `holds`.
-fn said_by<'p>(p: &'p Program, cond: &'p Expr, holds: bool, out: &mut Vec<(Sign, &'p str, Span)>) {
+fn said_by<'p>(p: &'p Program, cond: &'p Expr, holds: bool, out: &mut Vec<(Sign, Of<'p>, Span)>) {
     match &cond.kind {
         ExprKind::Unary(UnOp::Not, x) => said_by(p, x, !holds, out),
         ExprKind::Binary(op, a, b) => {
@@ -288,9 +308,9 @@ fn said_by<'p>(p: &'p Program, cond: &'p Expr, holds: bool, out: &mut Vec<(Sign,
             let mut left = &**first;
             for (op, right) in rest {
                 for (x, op, by) in [(left, *op, right), (right, turned(*op), left)] {
-                    if let (ExprKind::Local(name), Some(n)) = (&x.kind, number(p, by)) {
+                    if let (Some(name), Some(n)) = (Of::read(x), number(p, by)) {
                         let signs = SIGNS.into_iter().filter(|sign| sign.follows(op, n, holds));
-                        out.extend(signs.map(|sign| (sign, &**name, x.span)));
+                        out.extend(signs.map(|sign| (sign, name, x.span)));
                     }
                 }
                 left = right;

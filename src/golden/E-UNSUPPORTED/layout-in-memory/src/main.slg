@@ -1,0 +1,6 @@
+// A library calls the kind what it likes: `packed` is a `layout`. One that is no device says how bytes stand in memory.
+use pack;
+
+@mmio(0x4000_0000)
+packed Port(data: u8);
+packed Header(size: u32); //~ E-UNSUPPORTED

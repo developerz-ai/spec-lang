@@ -556,8 +556,8 @@ What the controller remembers is a value: it is given a `Memory` and gives the n
 use kernel;
 
 const FRAMES: Int = 128;                                   // a multiple of 64, or the last word hands out more
-type Frame = Addr where self mod 4KiB == 0;
-state used: Bitmap[FRAMES];
+type Frame = kernel.Addr where self mod 4KiB == 0;
+state used: kernel.Bitmap[FRAMES];
 
 fn frame_at(n: 0..<128) -> Frame = u64(n) * 4KiB;
 fn index_of(f: Frame) -> Int = f.div(4KiB, floor).int;

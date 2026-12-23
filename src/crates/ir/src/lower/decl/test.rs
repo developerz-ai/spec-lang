@@ -8,6 +8,7 @@ use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::note::clauses;
 use crate::lower::scope::Binding;
+use crate::name::Name;
 use crate::program::*;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail};
@@ -101,6 +102,10 @@ impl Lowerer {
 
     /// `seats[1]`: a state of this module, and the way into it. `None`: it is no state.
     fn given_place(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Option<Place>> {
+        if let (Some((d, _)), AK::Field(_, name)) = (self.register_named(cx, e), &e.kind) {
+            let path = vec![PlaceStep::Field(Name::new(&name.name))];
+            return Ok(Some(Place { root: PlaceRoot::Device(d), path, span: e.span }));
+        }
         if let Some(found) = self.binding_of(cx, e) {
             let Binding::Decl(DeclRef::State(state)) = self.scopes.as_value(found?) else { return Ok(None) };
             let owner = self.prog.state(state).info.module;

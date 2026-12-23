@@ -4,7 +4,7 @@
 use spec_lang_diag::Diag;
 use spec_lang_engine::world::FlowPlace;
 use spec_lang_engine::{Key, Value, World};
-use spec_lang_ir::{ModuleId, Program, StateId};
+use spec_lang_ir::{DeviceId, ModuleId, Program, StateId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -18,6 +18,10 @@ pub(crate) struct Stated {
     modules: BTreeMap<ModuleId, Span>,
     /// Each part of a state that one of them gave: `seats[1]`.
     parts: Vec<(StateId, Vec<Key>, Span)>,
+    /// Each device that one of them gave, with the last that did.
+    devices: BTreeMap<DeviceId, Span>,
+    /// Each register that one of them gave: `Uart.lsr`.
+    registers: Vec<(DeviceId, Vec<Key>, Span)>,
     /// The last that set the clock.
     clock: Option<Span>,
 }
@@ -40,6 +44,17 @@ impl Stated {
         Ok(())
     }
 
+    /// `Uart.lsr -> 0x20`: what the device has put into a register, which it can say once.
+    pub(crate) fn register(&mut self, prog: &Program, device: DeviceId, keys: Vec<Key>, at: Span) -> Result<(), Diag> {
+        if let Some((.., first)) = self.registers.iter().find(|(d, k, _)| *d == device && *k == keys) {
+            return Err(twice(prog, "give one register", *first, at));
+        }
+        self.registers.push((device, keys, at));
+        self.devices.insert(device, at);
+        self.last = Some(at);
+        Ok(())
+    }
+
     /// A call of a test's operation: `clock.at(5s)`.
     pub(crate) fn did(&mut self, sets_the_clock: bool, at: Span) {
         self.last = Some(at);
@@ -49,7 +64,7 @@ impl Stated {
     }
 
     /// Another test, which ended in `end`: it gives every module that it left other than it `began`, whatever happened
-    /// on the way, and the clock when it moved it. What an item before it gave stays, and where both gave one module, or
+    /// on the way, every device that is not as it was or was told something, and the clock when it moved it. What an item before it gave stays, and where both gave one module, or
     /// the clock, they have to agree.
     pub(crate) fn test(
         &mut self,
@@ -65,6 +80,10 @@ impl Stated {
         }
         let moved = end.now != began.now;
         gives.retain(|_, states| states.iter().any(|i| end.states[*i] != began.states[*i]));
+        let told =
+            |w: &World, d: DeviceId| -> Vec<_> { w.written.iter().filter(|(of, ..)| *of == d).cloned().collect() };
+        let mut devices: Vec<DeviceId> = (0..).map(DeviceId).take(prog.devices.len()).collect();
+        devices.retain(|d| end.devices[d.index()] != began.devices[d.index()] || !told(&end, *d).is_empty());
         if let Some(before) = self.last.replace(at) {
             for (m, states) in &gives {
                 let agree = states.iter().all(|i| end.states[*i] == world.states[*i]);
@@ -78,6 +97,18 @@ impl Stated {
                     .with_note("start from a test that does both, or write states after the one test"));
                 }
                 states.iter().for_each(|i| world.states[*i] = end.states[*i].clone());
+            }
+            for d in &devices {
+                let (registers, writes) = (&end.devices[d.index()], told(&end, *d));
+                if *registers == world.devices[d.index()] && writes == told(world, *d) {
+                    continue;
+                }
+                if let Some(first) = self.devices.get(d) {
+                    let what = format!("leave the device `{}` different", prog.device(*d).info.name);
+                    return Err(twice(prog, &what, *first, at));
+                }
+                Rc::make_mut(&mut world.devices)[d.index()].clone_from(registers);
+                Rc::make_mut(&mut world.written).extend(writes);
             }
             let flight = Rc::make_mut(&mut world.flight);
             // Its records have their variants since then.
@@ -127,6 +158,7 @@ impl Stated {
             self.clock = Some(at);
         }
         self.modules.extend(gives.into_keys().map(|m| (m, at)));
+        self.devices.extend(devices.into_iter().map(|d| (d, at)));
         Ok(())
     }
 }

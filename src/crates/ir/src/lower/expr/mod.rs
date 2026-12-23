@@ -2,6 +2,7 @@
 
 pub(super) mod call;
 mod cond;
+mod device;
 mod free;
 mod lambda;
 mod literal;
@@ -70,6 +71,9 @@ impl Lowerer {
                         ExprKind::Prop { recv: Box::new(self.lower_expr(cx, world)?), name: Name::new(&state) },
                         span,
                     ));
+                }
+                if let Some(of_device) = self.device_field(cx, e)? {
+                    return Ok(of_device);
                 }
                 ExprKind::Prop { recv: Box::new(self.lower_expr(cx, recv)?), name: Name::new(&name.name) }
             }

@@ -189,6 +189,7 @@ impl Lowerer {
         let named = self.prog.modules.iter().filter(meant).filter_map(|x| {
             match self.scopes.as_value(self.scopes.member(x.id, &name)?) {
                 Binding::Decl(d @ (DeclRef::State(_) | DeclRef::Event(_))) => Some((x.id, d)),
+                Binding::Decl(d @ DeclRef::Type(t)) if self.prog.device_of(t).is_some() => Some((x.id, d)),
                 _ => None,
             }
         });
@@ -213,8 +214,11 @@ impl Lowerer {
             return Ok(if let [(_, decl)] = named[..] { Some(decl) } else { None });
         }
         let is_event = named.iter().all(|(_, d)| matches!(d, DeclRef::Event(_)));
-        let (what, may) =
-            if is_event { ("an event is emitted", "emit") } else { ("a state is read or written", "read or write") };
+        let (what, may) = if is_event {
+            ("an event is emitted", "emit")
+        } else {
+            ("a state or a device is read or written", "read or write")
+        };
         let what = format!("{what}, not `{}`", verb.name);
         Err(IrError::error("E-NOTE-ARG", verb.span, what).with_expected(may, &verb.name))
     }

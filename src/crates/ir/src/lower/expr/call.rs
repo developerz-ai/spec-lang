@@ -92,6 +92,11 @@ impl Lowerer {
         if let Some(call) = self.world_call(cx, callee, args, span)? {
             return Ok(call);
         }
+        if let AK::Field(recv, name) = &callee.kind
+            && let Some(access) = self.device_call(cx, (recv, name), args, span)?
+        {
+            return Ok(access);
+        }
         if let Some(b) = self.binding_of(cx, callee) {
             let c = match b? {
                 Binding::Decl(DeclRef::Fn(f)) => Callee::Fn(f),

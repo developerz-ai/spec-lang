@@ -26,20 +26,21 @@ pub struct Effects {
     pub world: BTreeSet<String>,
     /// Events announced: `published.emit`.
     pub emits: BTreeSet<EventId>,
+    /// Devices accessed, and whether they were written. To a device each access is one it can tell, a read too.
+    pub devices: BTreeSet<(DeviceId, bool)>,
     pub rules: BTreeSet<RuleId>,
     pub fns: BTreeSet<FnId>,
-    /// The forms of the body itself whose effects nobody knows yet, and where.
-    pub unknown: Vec<(Span, &'static str)>,
 }
 
 impl Effects {
     fn join(&mut self, o: &Effects) -> bool {
-        let size = |e: &Effects| (e.reads.len(), e.writes.len(), e.world.len(), e.emits.len());
+        let size = |e: &Effects| (e.reads.len(), e.writes.len(), e.world.len(), e.emits.len(), e.devices.len());
         let before = size(self);
         self.reads.extend(&o.reads);
         self.writes.extend(&o.writes);
         self.world.extend(o.world.iter().cloned());
         self.emits.extend(&o.emits);
+        self.devices.extend(&o.devices);
         before != size(self)
     }
 
@@ -57,6 +58,11 @@ impl Effects {
         let mut out: BTreeSet<String> = self.writes.iter().map(|s| format!("{}.write", name(s))).collect();
         out.extend(self.reads.iter().filter(|s| !self.writes.contains(s)).map(|s| format!("{}.read", name(s))));
         out.extend(self.emits.iter().map(|e| format!("{}.emit", named(&p.event(*e).info))));
+        out.extend(
+            self.devices.iter().map(|(d, written)| {
+                format!("{}.{}", named(&p.device(*d).info), if *written { "write" } else { "read" })
+            }),
+        );
         out.extend(self.world.iter().cloned());
         out
     }
@@ -69,13 +75,19 @@ fn stated(p: &Program, uses: &[String]) -> Effects {
     Effects { world, ..Effects::default() }
 }
 
+/// What a `machine` body says of the chip and no line of it shows: the labels of a handler without an operation, such as
+/// `irq.off`.
+fn said(p: &Program, uses: &[String]) -> Effects {
+    let silent: BTreeSet<&String> = p.handlers.iter().filter(|h| h.ops.is_empty()).flat_map(|h| &h.labels).collect();
+    Effects { world: uses.iter().filter(|u| silent.contains(u)).cloned().collect(), ..Effects::default() }
+}
+
 impl Effects {
     /// Add another set and its callees.
     fn join_calls(&mut self, o: Effects) {
         self.join(&o);
         self.rules.extend(o.rules);
         self.fns.extend(o.fns);
-        self.unknown.extend(o.unknown);
     }
 }
 
@@ -128,9 +140,12 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
                 if *mutable { &mut e.writes } else { &mut e.reads }.insert(s);
             }
         }
-        ExprKind::Atomic { .. }
-        | ExprKind::Device { .. }
-        | ExprKind::DeviceWrites(_) => e.unknown.push((x.span, x.kind.form())),
+        ExprKind::Device { device, op, .. } => _ = e.devices.insert((*device, *op == DevOp::Write)),
+        ExprKind::Atomic { place, op, .. } => {
+            if let PlaceRoot::State(s) = place.root {
+                if *op == AtomicOp::Load { &mut e.reads } else { &mut e.writes }.insert(s);
+            }
+        }
         ExprKind::Unit
         | ExprKind::Bool(_)
         | ExprKind::Int(_)
@@ -176,6 +191,7 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
         | ExprKind::Race { .. }
         | ExprKind::Take { .. }
         | ExprKind::Mint { .. }
+        | ExprKind::DeviceWrites(_)
         | ExprKind::Liveness { .. }
         | ExprKind::LiveValues { .. } => {}
     }
@@ -185,7 +201,12 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
 fn body(p: &Program, body: &Body, uses: &[String]) -> Effects {
     match body {
         Body::Foreign(_) | Body::Native(_) => stated(p, uses),
-        Body::Define(e) | Body::Machine(e) => direct(p, &[e]),
+        Body::Define(e) => direct(p, &[e]),
+        Body::Machine(e) => {
+            let mut e = direct(p, &[e]);
+            e.join(&said(p, uses));
+            e
+        }
         Body::Declared => Effects::default(),
     }
 }
@@ -255,15 +276,11 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
 /// one, and every `pub fn` with a world effect and without one.
 /// `E-EFFECT-KIND` for a `fn` that writes, or says it does, for one that reads the clock or draws, and for
 /// a guard or a key that does more than ask. `E-UNSUPPORTED` for a
-/// `foreign` declaration whose `@uses` names more than world effects, and for a form whose effects are not known.
+/// `foreign` declaration whose `@uses` names more than world effects.
 pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]) -> Vec<Diag> {
     let mut out = Vec::new();
     let fns = || p.fns.iter().zip(all_fns).filter(|(f, _)| !p.is_core(&f.info));
     let rules = || p.rules.iter().zip(all_rules).filter(|(r, _)| !p.is_core(&r.info));
-    let effects = fns().map(|(f, e)| (&f.info, e)).chain(rules().map(|(r, e)| (&r.info, e)));
-    for (info, e) in effects {
-        out.extend(e.unknown.iter().map(|(at, form)| Diag::unsupported(*at, form).with_decl(p.qualified(info))));
-    }
     out.extend(fns().filter_map(|(f, _)| foreign_uses(p, &f.info, f.body.foreign().is_some(), &f.uses)));
     out.extend(rules().filter_map(|(r, _)| foreign_uses(p, &r.info, r.body.foreign().is_some(), &r.uses)));
     for (f, eff) in fns() {

@@ -96,6 +96,7 @@ impl<'p> Interp<'p> {
             }
         }
         it.world.states = states;
+        it.world.devices = Rc::new(prog.devices.iter().map(|d| zeros(prog, d)).collect());
         it.handlers = vec![Vec::new(); prog.handlers.len()];
         for pretend in prog.handlers.iter().filter_map(|h| h.pretend) {
             it.install(pretend, vec![None; prog.pretend(pretend).config.len()])?;
@@ -140,4 +141,11 @@ impl<'p> Interp<'p> {
             | Ty::Array(..) => None,
         }
     }
+}
+
+/// The registers of a device before anybody touched it. What a chip begins with is for a test to say.
+fn zeros(p: &Program, d: &DeviceDecl) -> Vec<Value> {
+    let TypeDef::Record(fields) = &p.ty(d.ty).def else { return Vec::new() };
+    let zero = |f: &Field| if let Ty::Word(w) = f.ty { Value::Word(w, 0) } else { Value::Int(0) };
+    fields.iter().map(zero).collect()
 }
