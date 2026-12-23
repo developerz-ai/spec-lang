@@ -21,9 +21,10 @@ pub fn whole_decides(p: &Program, l: LawId) -> bool {
 ///
 /// A law over single states, `t.states.all(..)` or some joined by `and`, says of `l` itself what holds before each
 /// step, so `l` rests on itself: with the initial world and every step of its rules checked, that is induction. It says
-/// it of the traces of another law only when every rule that writes what it reads is one it traces, else a rule it
-/// never looked at may lead to the world it rules out; and only when both trace a rule of one module, wherever the laws
-/// themselves are written. A law with a `@given` speaks of what one world leads to, and says it of no start.
+/// it of the traces of another law only when every rule that writes what it reads is one it traces, or writes it through
+/// those alone, else a rule it never looked at may lead to the world it rules out; and only when both trace a rule of
+/// one module, wherever the laws themselves are written. A law with a `@given` speaks of what one world leads to, and
+/// says it of no start.
 pub fn narrowing(p: &Program, l: LawId) -> Vec<LawId> {
     Narrowing::of(p).by(l)
 }
@@ -120,11 +121,40 @@ fn all_writes(p: &Program) -> Vec<BTreeSet<StateId>> {
 }
 
 /// Whether a law over single states is kept by every rule that could break it, if it holds at all: it traces every
-/// rule that writes a state it reads.
+/// rule that writes a state it reads, but those that only call a traced one for it.
 fn keeps(p: &Program, l: LawId, written: &[BTreeSet<StateId>]) -> bool {
     let Some(reads) = states_read(p, l) else { return false };
     let traced = p.law(l).trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
-    rules(p).zip(written).all(|(r, writes)| writes.is_disjoint(&reads) || traced.contains(&r))
+    let by_others = |r: RuleId| !traced.contains(&r) && !only_calls(p, r, traced, &reads);
+    rules(p).zip(written).all(|(r, writes)| writes.is_disjoint(&reads) || !by_others(r))
+}
+
+/// Whether what a call of `r` does to the states `read` is done by the `traced` rules that it calls, each in a world
+/// where a trace could call it too: what `r` writes besides is neither read nor written by them, and not among `read`.
+fn only_calls(p: &Program, r: RuleId, traced: &[RuleId], read: &BTreeSet<StateId>) -> bool {
+    let (mut besides, mut touched) = (BTreeSet::new(), read.clone());
+    let mut todo = vec![(DeclRef::Rule(r), false)];
+    let mut seen: BTreeSet<(DeclRef, bool)> = todo.iter().copied().collect();
+    while let Some((d, is_traced)) = todo.pop() {
+        for x in refs_of(p, d) {
+            match (x.kind, x.to) {
+                (RefKind::Reads | RefKind::Writes, Target::Decl(DeclRef::State(s))) if is_traced => {
+                    touched.insert(s);
+                }
+                (RefKind::Writes, Target::Decl(DeclRef::State(s))) => {
+                    besides.insert(s);
+                }
+                (RefKind::Calls, Target::Decl(to)) => {
+                    let next = (to, is_traced || matches!(to, DeclRef::Rule(r) if traced.contains(&r)));
+                    if seen.insert(next) {
+                        todo.push(next);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    besides.is_disjoint(&touched)
 }
 
 /// The laws that say what every world the program reaches is: over single states, and kept by every rule that could

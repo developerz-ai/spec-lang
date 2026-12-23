@@ -137,10 +137,66 @@ fn a_rule_writes_what_the_rules_it_calls_write() {
             law other(t: Trace[aside]) = t.steps.all(it.after.n == it.before.n);"
         )
     };
-    for (trace, want) in [("inner | outer | outermost", 1), ("inner | outer", 0), ("outer | outermost", 0)] {
+    // Who only calls a traced rule leads to nothing that a trace does not; `inner` is the one that writes.
+    for (trace, want) in [("inner | outer | outermost", 1), ("inner", 1), ("outer | outermost", 0)] {
         let p = program(&[("m", &text(trace))]);
         assert_eq!(narrowing(&p, law(&p, "m.other")).len(), want, "Trace[{trace}]");
     }
+}
+
+/// A rule that the law does not trace, and that calls the one it traces: is the world of that call one where a trace
+/// could make it?
+#[test]
+fn a_caller_that_is_not_traced_may_write_only_what_the_traced_rules_never_look_at() {
+    let rows = [
+        ("put(1);", true),
+        ("for k in [1, 2] { put(k); }", true),
+        ("said = said + 1; put(1);", true),
+        ("aside(); put(1);", true),
+        // The law reads it, itself or through a rule that is not traced either.
+        ("put(1); n = 2;", false),
+        ("reset(); put(1);", false),
+        // `put` reads it in its guard, its body and in what it calls, so it runs in a world that is not finished.
+        ("most = 9; put(1);", false),
+        ("least = 0; put(1);", false),
+        ("step = 5; put(1);", false),
+    ];
+    for (body, want) in rows {
+        let shelf = "
+            state n: Int = 0;
+            state most: Int = 5;
+            state least: Int = 0;
+            state step: Int = 1;
+            state said: Int = 0;
+            @guard(k < most else Full) rule put(k: Int) = { n = n + k * by(); if n < least { n = least; } }
+            fn by() -> Int = step;
+            rule aside() = { said = 0; }
+            rule reset() = { n = 0; }
+            rule other() = { most = 5; }
+            law kept(t: Trace[put | reset]) = t.states.all(it.n >= 0);
+            law few(t: Trace[other]) = t.steps.all(it.after.most == 5);";
+        // `reset` is traced here, and not where the row has it called.
+        let traced = if body.contains("reset") { shelf.replace("put | reset", "put") } else { shelf.to_string() };
+        let p = program(&[("m", &format!("{traced} rule both() = {{ {body} }}"))]);
+        assert_eq!(names(&p, narrowing(&p, law(&p, "m.few"))) == ["m.kept"], want, "{body}");
+        assert_eq!(binds_stored(&p, law(&p, "m.kept")), want, "{body}");
+    }
+}
+
+/// The caller stands in another module, as a command does that calls the rules of the document.
+#[test]
+fn a_caller_of_another_module_does_not_keep_a_law_from_narrowing() {
+    let p = program(&[
+        ("book", "state cells: Map[Int, Int]; pub rule put(at: Int) = { cells[at] = 1; }"),
+        ("command", "use book; state line: Text = \"\"; pub rule type_in(at: Int) = { line = \"\"; book.put(at); }"),
+        (
+            "laws",
+            "use book; use command;
+            law ones(t: Trace[book.put]) = t.states.all(it.cells.values.all(v => v == 1));
+            law one_more(t: Trace[book.put]) = t.steps.all(it.after.cells.size >= it.before.cells.size);",
+        ),
+    ]);
+    assert_eq!(names(&p, narrowing(&p, law(&p, "laws.one_more"))), ["laws.ones"]);
 }
 
 /// A rule that an event calls takes part in the trace of the one that emits it, and still counts by its own name.
