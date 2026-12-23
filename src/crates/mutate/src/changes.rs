@@ -133,11 +133,18 @@ impl<'p> Changes<'p> {
         }
     }
 
-    /// Each move of a flow, and who may make it.
+    /// Each move of a flow, who may make it, and when it is made by itself.
     fn edges(&mut self, flow: &Decl) {
         for edge in flow.notes.iter().filter(|n| n.path.dotted() == "edge") {
             self.put(Op::EdgeGone, edge.span, "");
             let args = edge.args.as_deref().unwrap_or(&[]);
+            for after in args.iter().filter(|a| a.name.as_ref().is_some_and(|n| n.name == "after")) {
+                if let ExprKind::Num(n) = &after.value.kind
+                    && let Some(more) = another(n, |n| n.checked_add(1))
+                {
+                    self.put(Op::Number, after.value.span, more);
+                }
+            }
             for (before, by) in args.iter().zip(args.iter().skip(1)) {
                 if by.name.as_ref().is_some_and(|n| n.name == "by") {
                     self.put(Op::GuardGone, Span::new(by.span.file, before.span.hi, by.span.hi), "");

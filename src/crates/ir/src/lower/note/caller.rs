@@ -20,7 +20,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
         name: "access",
         takes: Takes::Clauses("condition else Error"),
         on: &["rule", "task", "entity"],
-        means_on: &["rule"],
+        means_on: &["rule", "task"],
         repeats: true,
     },
     NoteSpec {

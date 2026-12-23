@@ -215,12 +215,21 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
     // No clause of `@access` sees what another binds.
     let access = d.access.iter().map(|g| (g, GuardKind::Access, &[][..]));
     let asked = d.guards.iter().enumerate().map(|(i, g)| (g, GuardKind::Guard, &written[..i]));
+    let mut moves = super::flows::edge_guards(&mut t, id, &d.entry_moves)?;
     for (g, kind, before) in access.chain(asked) {
+        if kind == GuardKind::Guard {
+            guards.append(&mut moves);
+        }
+        // `@access(true)` lets everybody in: it is for who reads the program.
+        if let ir::ExprKind::Bool(true) = g.cond.kind {
+            continue;
+        }
         let unmet = |_: &ir::Guard| Expr::new(ExprKind::Bool(false), LTy::Bool, g.span);
         let cond = t.behind(before, &g.cond, &unmet)?;
         let error = Refusal { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
         guards.push(Guard { cond, error, kind, span: g.span, via: Via::default() });
     }
+    guards.append(&mut moves);
     let (body, result, result_check) = body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| {
         t.naming(d, |t| {
             t.behind(&written, e, &|g| {

@@ -362,6 +362,42 @@ fn a_handled_inner_refusal_undoes_the_inner_rules_writes() {
     green(&l);
 }
 
+/// Who may move is asked behind who may call and before what must be so, and only where the record is there and leaves by
+/// that edge. A clause that lets everybody in is no guard.
+#[test]
+fn who_may_move_is_a_guard_between_the_others() {
+    use spec_lang_lir::GuardKind::{Access, Edge, Guard};
+    let (_, l) = lir("type Status = Open | Done;
+type Task(owner: Int, status: Status = Open);
+state tasks: Map[Int, Task];
+fn owns(by: Int, t: Task) -> Bool = t.owner == by;
+@edge(Open -> Done, via: close, by: owns)
+@edge(Done -> Open, via: reopen)
+flow Life(at: Task.status);
+@access(by > 0, true)
+@guard(id < 9 else Far)
+rule close(by: Int, id: Int) = { tasks[id].status = Done; }
+@access(true)
+rule reopen(by: Int, id: Int) = { tasks[id].status = Open; }
+@given(tasks -> Map(1 -> Task(owner: 7), 9 -> Task(owner: 7)))
+test asked = {
+  close(0, id: 1) -> fail NotFound;
+  close(8, id: 9) -> fail Forbidden;
+  close(7, id: 9) -> fail Far;
+  close(8, id: 2) -> fail Missing;
+  close(7, id: 1);
+  close(8, id: 1) -> fail IllegalMove;
+  reopen(8, id: 1);
+}");
+    let kinds = |name: &str| {
+        let rule = l.rules.iter().find(|r| r.info.name == name).unwrap();
+        rule.guards.iter().map(|g| g.kind).collect::<Vec<_>>()
+    };
+    assert_eq!(kinds("close"), [Access, Edge, Guard]);
+    assert_eq!(kinds("reopen"), []);
+    green(&l);
+}
+
 #[test]
 fn a_rule_is_a_guarded_atomic_transition() {
     let (_, l) = lir(

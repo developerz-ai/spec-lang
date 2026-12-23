@@ -134,7 +134,8 @@ impl<'l> Out<'_, 'l> {
             String::new()
         };
         let name = string_literal(&p.name);
-        format!("{{ name: {name}, type: {ty}, hasDefault: {}{default} }}", p.default.is_some())
+        let unseen = if let DTy::Unchecked(_) = p.check { ", unseen: true" } else { "" };
+        format!("{{ name: {name}, type: {ty}, hasDefault: {}{default}{unseen} }}", p.default.is_some())
     }
 
     /// `(w, a) => add(w, a[0] as string)`: the declaration as a function of the world and an array of arguments.

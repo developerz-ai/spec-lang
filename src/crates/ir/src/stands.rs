@@ -53,6 +53,33 @@ impl Program {
         self.ways_of_flows().1
     }
 
+    /// What a deadline of the records of stand number `n` is called: `Life`, as the flow where they stand in one way
+    /// only, else `Life_orders_item`, with the state and the fields on the way.
+    pub fn name_of_stand(&self, n: u32) -> Option<String> {
+        let stands = self.stands();
+        let stand = stands.get(n as usize)?;
+        let mut name = self.flow(stand.flow).info.name.clone();
+        if stands.iter().filter(|s| s.flow == stand.flow).count() > 1 {
+            let state = self.state(stand.state);
+            name = format!("{name}_{}", state.info.name);
+            let mut at = state.ty.clone();
+            for hop in &stand.hops {
+                let ty = open(self, &at).0.into_owned();
+                at = match (hop, ty) {
+                    (Hop::Field(i), Ty::Named(t, args)) => {
+                        let TypeDef::Record(fields) = &self.ty(t).def else { return Some(name) };
+                        let field = fields.get(*i as usize)?;
+                        name = format!("{name}_{}", field.name);
+                        field.ty.subst(&args).into_owned()
+                    }
+                    (Hop::MapValue, Ty::Map(_, v)) => *v,
+                    _ => return Some(name),
+                };
+            }
+        }
+        Some(name)
+    }
+
     /// The sum that the field of `flow` holds.
     pub fn flow_sum(&self, flow: &FlowDecl) -> Option<TypeId> {
         self.sum_at(flow.record, flow.field)

@@ -109,6 +109,19 @@ flow Life(at: Task.status);";
     assert_eq!(said(text, "m.Life", repairs), [""; 0]);
 }
 
+/// A record that leaves by itself leaves too late.
+#[test]
+fn when_it_follows() {
+    let text = "type Status = Open | Done;
+type Task(status: Status);
+state tasks: Map[Int, Task];
+@edge(Open -> Done, after: 7d)
+flow Life(at: Task.status);";
+    let gone = "edge gone: @edge(Open -> Done, after: 7d) | ".to_string();
+    assert_eq!(said(text, "m.Life", changes), [gone, "number: 7d | 8d".into()]);
+    assert_eq!(said(text, "m.Life", repairs), ["number: 7d | 6d", "number: 7d | 8d"]);
+}
+
 /// A mend that turns a subject round lets in whom it kept out. What only a guard asks can be mended.
 #[test]
 fn who_tells_who_may_call_is_not_mended() {

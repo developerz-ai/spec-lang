@@ -4,7 +4,7 @@
 use crate::value::{Source, Value};
 use spec_lang_ir::num::time_text;
 use spec_lang_ir::{
-    DeclRef, ModuleId, Name, Program, RuleDecl, RuleKind, Ty, TyText, TypeDef, TypeId, dim_text, quote_bytes,
+    DeclRef, FlowId, ModuleId, Name, Program, RuleDecl, RuleKind, Ty, TyText, TypeDef, TypeId, dim_text, quote_bytes,
 };
 
 /// A value as spec-lang source: `Task(1, title: "milk", ...)`, `Set("a")`.
@@ -192,7 +192,7 @@ fn by_module(p: &Program, r: &RuleDecl) -> String {
 fn called(n: &Names<'_>, e: &crate::value::Event, name: impl Fn(&RuleDecl) -> String) -> String {
     let r = match e.source {
         Source::Rule(r) => n.p.rule(r),
-        Source::Deadline { flow, edge } => return format!("{}'s deadline {edge}", n.p.flow(flow).info.name),
+        Source::Deadline { flow, stand, .. } => return expired(n, flow, stand, &e.args),
     };
     let arg = |(i, a): (usize, &Value)| match i {
         0 => text(n, a),
@@ -200,6 +200,17 @@ fn called(n: &Names<'_>, e: &crate::value::Event, name: impl Fn(&RuleDecl) -> St
     };
     let args: Vec<String> = e.args.iter().enumerate().map(arg).collect();
     format!("{}({})", name(r), args.join(", "))
+}
+
+/// `m.Life(1, to: Expired)`.
+fn expired(n: &Names<'_>, flow: FlowId, stand: u32, args: &[Value]) -> String {
+    let info = &n.p.flow(flow).info;
+    let module = n.p.module(info.module).name.rsplit('.').next().unwrap_or("");
+    let name = n.p.name_of_stand(stand).unwrap_or_else(|| info.name.clone());
+    let Some((to, key)) = args.split_last() else { return format!("{module}.{name}()") };
+    let key = key.iter().map(|k| text(n, k));
+    let args: Vec<String> = key.chain([format!("to: {}", text(n, to))]).collect();
+    format!("{module}.{name}({})", args.join(", "))
 }
 
 /// Text with escapes, in quotes.

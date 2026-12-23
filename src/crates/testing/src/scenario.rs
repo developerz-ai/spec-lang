@@ -269,6 +269,7 @@ impl<'p> Ctx<'p> {
                         let keys = it.give(place, value).map_err(|h| {
                             Run::Fail(halt_diag(self.prog, h, Some(*span)).in_decl(&decl).with_at(at.clone()))
                         })?;
+                        it.begins_anew(*state);
                         let clash = |d: Diag| Run::Fail(d.with_decl(decl.clone()).with_at(at.clone()));
                         stated.part(self.prog, *state, keys, *span).map_err(clash)?;
                         continue;
@@ -281,6 +282,7 @@ impl<'p> Ctx<'p> {
                         Ok(None) => {
                             stated.place(self.prog, *state, *span);
                             it.world.states[state.index()] = v;
+                            it.begins_anew(*state);
                         }
                         Ok(Some(reason)) => {
                             return Err(Run::Fail(

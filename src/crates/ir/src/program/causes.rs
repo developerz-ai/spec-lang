@@ -5,7 +5,8 @@ use crate::expr::{Callee, Effect, ExprKind};
 use crate::ids::*;
 use crate::native::EngineOp;
 use crate::num::Suffix;
-use crate::refs::{Target, refs_of};
+use crate::refs::{RefKind, Target, refs_of};
+use crate::stands::Stand;
 use crate::ty::TraceSet;
 use crate::visit::{exprs_of, walk_expr};
 use std::collections::BTreeSet;
@@ -105,12 +106,14 @@ impl Program {
     }
 
     /// Whether time passes in a trace of `set`: a timer calls a rule of it, a task runs in it, or something that runs in
-    /// it reads the clock.
+    /// it reads the clock or writes a state in which a record takes an edge by itself.
     pub fn is_timed(&self, set: &TraceSet) -> bool {
         let by_timer = self.timers().iter().any(|(r, ..)| set.rules.contains(r));
         by_timer || {
             let caused = self.caused_by(set);
-            caused.iter().any(|r| self.rule(*r).kind == RuleKind::Task) || self.asks(caused, is_clock)
+            caused.iter().any(|r| self.rule(*r).kind == RuleKind::Task)
+                || self.asks(caused.clone(), is_clock)
+                || self.writes_what_leaves(caused)
         }
     }
 
@@ -130,21 +133,36 @@ impl Program {
         self.asks(vec![r], |op| op.is_some_and(|op| op.kind == OpKind::Task && op.native.is_none()))
     }
 
-    /// Whether one of `rules`, or anything they reach, does an operation of a handler that `is` one of those. What two of
-    /// them reach is looked at once.
+    /// Whether one of `rules`, or anything they reach, does an operation of a handler that `is` one of those.
     fn asks(&self, rules: Vec<RuleId>, is: impl Fn(Option<&HandlerOp>) -> bool) -> bool {
-        let mut todo: Vec<DeclRef> = rules.into_iter().map(DeclRef::Rule).collect();
-        let mut seen: BTreeSet<DeclRef> = todo.iter().copied().collect();
-        while let Some(d) = todo.pop() {
-            let mut found = false;
-            for e in exprs_of(self, d) {
+        self.reach(rules, |d| {
+            exprs_of(self, d).into_iter().any(|e| {
+                let mut found = false;
                 walk_expr(self, e, &mut |x| {
                     if let ExprKind::EffectRead(e) | ExprKind::Call { callee: Callee::Effect(e), .. } = &x.kind {
                         found |= is(self.effect_op(*e));
                     }
                 });
-            }
-            if found {
+                found
+            })
+        })
+    }
+
+    /// Whether one of `rules`, or anything they reach, writes a state in which a record takes an edge by itself.
+    fn writes_what_leaves(&self, rules: Vec<RuleId>) -> bool {
+        let leaves = |s: &Stand| self.flow(s.flow).edges.iter().any(|e| e.after.is_some());
+        let states: BTreeSet<StateId> = self.stands().iter().filter(|s| leaves(s)).map(|s| s.state).collect();
+        let is_one = |to: Target| matches!(to, Target::Decl(DeclRef::State(s)) if states.contains(&s));
+        !states.is_empty()
+            && self.reach(rules, |d| refs_of(self, d).iter().any(|r| r.kind == RefKind::Writes && is_one(r.to)))
+    }
+
+    /// Whether `found` says so of one of `rules` or of anything they reach. What two of them reach is looked at once.
+    fn reach(&self, rules: Vec<RuleId>, found: impl Fn(DeclRef) -> bool) -> bool {
+        let mut todo: Vec<DeclRef> = rules.into_iter().map(DeclRef::Rule).collect();
+        let mut seen: BTreeSet<DeclRef> = todo.iter().copied().collect();
+        while let Some(d) = todo.pop() {
+            if found(d) {
                 return true;
             }
             let named = refs_of(self, d).into_iter();
@@ -158,6 +176,9 @@ impl Program {
     pub fn lengths(&self) -> BTreeSet<i128> {
         let mut out = BTreeSet::new();
         for d in self.own().filter(|d| !matches!(d, DeclRef::Test(_))) {
+            if let DeclRef::Flow(f) = d {
+                out.extend(self.flow(f).edges.iter().filter_map(|e| e.after));
+            }
             for e in exprs_of(self, d) {
                 walk_expr(self, e, &mut |x| {
                     if let ExprKind::Num(n) = &x.kind

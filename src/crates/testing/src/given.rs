@@ -2,6 +2,7 @@
 //! without a word.
 
 use spec_lang_diag::Diag;
+use spec_lang_engine::world::FlowPlace;
 use spec_lang_engine::{Key, World};
 use spec_lang_ir::{ModuleId, Program, StateId};
 use spec_lang_syntax::Span;
@@ -79,6 +80,15 @@ impl Stated {
                 states.iter().for_each(|i| world.states[*i] = end.states[*i].clone());
             }
             let flight = Rc::make_mut(&mut world.flight);
+            // Its records have their variants since then.
+            let stands = prog.stands();
+            let given = |place: &FlowPlace| {
+                let state = stands.get(place.stand as usize).map(|s| s.state.index());
+                state.is_some_and(|s| gives.values().flatten().any(|i| *i == s))
+            };
+            flight.entered.retain(|place, _| !given(place));
+            let entered = end.flight.entered.iter().filter(|(place, _)| given(place));
+            flight.entered.extend(entered.map(|(place, at)| (place.clone(), *at)));
             if moved && end.now != world.now {
                 if let Some(first) = self.clock {
                     return Err(twice(prog, "leave the clock at different times", first, at));

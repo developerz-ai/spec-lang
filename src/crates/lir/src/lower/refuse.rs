@@ -25,12 +25,13 @@ pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
             | ir::DeclRef::Law(_)
             | ir::DeclRef::App(_)
             | ir::DeclRef::Handler(_)
-            | ir::DeclRef::Pretend(_) => {}
+            | ir::DeclRef::Pretend(_)
+            | ir::DeclRef::Flow(_) => {}
             // It is data on the declarations that carry it.
             ir::DeclRef::Note(_) => continue,
             // Each use of it is among the declarations.
             ir::DeclRef::Kind(_) => continue,
-            ir::DeclRef::Flow(_) | ir::DeclRef::Device(_) => {
+            ir::DeclRef::Device(_) => {
                 let form = format!("kind `{}`", prog.kind_of(d));
                 out.push(Diag::unsupported(info.name_span, form).with_decl(prog.qualified(info)));
             }
@@ -161,7 +162,8 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         triggers: _,
         retry,
         budget,
-        entry_moves,
+        // [`super::flows::edge_guards`].
+        entry_moves: _,
     } = d;
     none((*kind == ir::RuleKind::Task).then_some(info.name_span), "kind `task`")?;
     header(info, params, *result_own)?;
@@ -171,7 +173,6 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         "the data of a guard's error",
     )?;
     none(retry.first().map(|r| r.span), "`@retry`")?;
-    none(entry_moves.first().map(|m| m.place.span), "a move of a `flow`")?;
     cost(budget)
 }
 

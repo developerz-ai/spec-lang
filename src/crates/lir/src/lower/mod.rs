@@ -8,6 +8,7 @@ mod cond;
 mod decls;
 mod entries;
 mod expr;
+mod flows;
 mod handlers;
 mod instance;
 mod member;
@@ -63,6 +64,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     // An arm takes what its operation does, so a handler that did not lower leaves its pretends unread.
     let read = if handlers.len() == own.first_handler.index() { prog.pretends.len() } else { 0 };
     let pretends = each(&mut errors, read, |i| handlers::lower_pretend(&mut low, ir::PretendId(i), &handlers));
+    let flows = each(&mut errors, prog.flows.len(), |i| flows::lower_flow(&mut low, ir::FlowId(i)));
     let tests = each(&mut errors, prog.tests.len(), |i| checks::lower_test(&mut low, ir::TestId(i)));
     let laws = each(&mut errors, prog.laws.len(), |i| checks::lower_law(&mut low, ir::LawId(i)));
     let checks = checks::checks(&mut low).unwrap_or_else(|d| {
@@ -133,7 +135,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         pretends,
         events,
         // The lowering takes no form yet that would fill these.
-        flows: Vec::new(),
+        flows,
         kernel: None,
         durations: Vec::new(),
         patterns: Vec::new(),

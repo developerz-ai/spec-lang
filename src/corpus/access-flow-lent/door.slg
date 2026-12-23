@@ -1,4 +1,4 @@
-// access-flow-edges: a move that a call makes in a place it is lent is one of the rule that lent it.
+// access-flow-lent: a move that a call makes in a place it is lent is one of the rule that lent it.
 
 type Door = Shut | Open | Locked;
 

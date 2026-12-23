@@ -56,7 +56,7 @@ impl<'p> Interp<'p> {
     /// Write `v` at a place, as an obligation of every declared type on the
     /// way (O-Sub): the value and a map's key meet theirs, and the value made
     /// holds the claims of what encloses the place. Only then is it stored.
-    pub(super) fn assign(&mut self, env: &mut Env, p: &Place, keys: &[Key], v: Value) -> Halted<()> {
+    pub(crate) fn assign(&mut self, env: &mut Env, p: &Place, keys: &[Key], v: Value) -> Halted<()> {
         let prog = self.prog;
         let root = self.root(env, p)?;
         let types = self.place_types(env, p, &root, keys);

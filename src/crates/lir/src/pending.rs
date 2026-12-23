@@ -407,7 +407,8 @@ pub fn budgets(lir: &Lir) -> Vec<Diag> {
 /// Events, timers, deadlines and tasks: whatever waits.
 pub fn kernel(lir: &Lir) -> Vec<Diag> {
     let events = lir.events.iter().map(|e| of(&e.info, "an `event`"));
-    let flows = lir.flows.iter().map(|f| of(&f.info, "a `flow`"));
+    let falls_due = |f: &&Flow| f.edges.iter().any(|e| e.after.is_some());
+    let flows = lir.flows.iter().filter(falls_due).map(|f| of(&f.info, "`after` on an `@edge`"));
     let tasks = lir.rules.iter().filter(|r| r.kind == RuleKind::Task).map(|r| of(&r.info, "a `task`"));
     let timers =
         lir.kernel.iter().flat_map(|k| &k.timers).map(|t| of(&lir.rule(t.rule).info, "a trigger that is a timer"));

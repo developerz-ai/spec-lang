@@ -234,6 +234,8 @@ impl Interp<'_> {
         let mut env = self.bind(&d.info, &d.params, args)?;
         self.made(DeclRef::Rule(task), &env);
         let args = Rc::new(env.values());
+        // Before the key: a stranger neither takes one nor learns that somebody has it.
+        self.access(&mut env, task, &d.access)?;
         let key = self.run_key(&mut env, task, d)?;
         let known = self.world.flight.runs.get(&key);
         let attempt = match known {

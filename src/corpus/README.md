@@ -128,7 +128,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `world-given` | 18 | a `@given` with several items: tests about different modules put together in either order, with the replies their rules have kept and the pretends they ran; parents that agree; a module left as it began |
 | `world-idempotent` | 14 (1 fails) | the first reply under a key, kept with its arguments: it comes back before the guards and to nobody whom `@access` denies, `KeyReused` for other arguments, nothing kept of a refusal or of a caller that failed, the key from before the body; what is kept is no part of a world, compared or shown |
 | `access-rules` | 11 | `@access` before every guard: a clause that is false or fails gives `NotFound` or the error it names, the first that says no; a rule inside a rule is asked too; what a clause binds is its own; a law that only who may changes a row |
-| `access-flow-edges` | 13 | a `flow`: a move that no `@edge` allows is `IllegalMove`, one to the same variant needs an edge too, a whole record moves where its variant differs, one that appears has not moved; `by:` is asked before the guards, or at the write where only the run knows the place; the rule that writes is the one that moves; one that a call makes in a place it is lent is the lender's |
+| `access-flow-edges` | 11 | a `flow`: a move that no `@edge` allows is `IllegalMove`, one to the same variant needs an edge too, a whole record moves where its variant differs, one that appears has not moved; `by:` is asked before the guards; the rule that writes is the one that moves |
+| `access-flow-asked` | 5 | `by:` where only the run knows what moves, in a loop, behind a `return`, in a whole record: asked at each write, of the record and the world as they were before it; one no undoes all; only the engine has it |
+| `access-flow-deadline` | 9 | `after:` on an `@edge`: a record takes it by itself, at the nanosecond, counted from when it took its variant; a move to the same variant, a new record and a `@given` begin the time anew, a refusal does not; what the clock was put past happens as soon as time passes; in a trace between the calls; C++ refuses it |
+| `access-flow-lent` | 1 | a move that a call makes in a place it is lent, `mut gate.door`, is one of the rule that lent it; only the engine has it |
 | `world-random` | 14 (1 fails) | `random.int` under a seed as a model of SplitMix64 gives it, a failed rule that gives back what it drew, a child that goes on; `store.conflict`: a lost commit runs again, the fifth is `Contended`, two of them add up |
 | `world-events` | 18 (1 fails) | an event reaches its listeners after the commit and in the order one rule emitted, each in a commit of its own; a refused rule emitted nothing; a listener's refusal stops nobody; a law that only a late delivery breaks |
 | `world-clock` | 22 (2 fail) | a world begins at `0s`; `now()` is one value in a whole rule; `clock.at` and `clock.advance`, also as an item of `@given`; a guard that nothing but the clock refuses, which a trace finds |
@@ -179,8 +182,8 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 | `Id(1)` | `E-NAME-UNKNOWN` no `Id` in scope | p01 to p04 |
 | `@access(..)` on a rule | runs | p01, p03 |
 | `@idempotent(request)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p02 |
-| `flow` with `@edge` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p03 |
-| `after: 7d` on an `@edge` | `E-UNSUPPORTED` unsupported: `after`, a move that falls due by itself | p03 |
+| `flow` with `@edge` | runs | p03 |
+| `after: 7d` on an `@edge` | runs; `spec-lang build` says `E-UNSUPPORTED` for C++, and a port is judged on every target | p03 |
 | `event`, `accepted.emit(..)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p03 |
 | `@secret token: Token` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | p03 |
 | `random.token()` | `E-UNSUPPORTED` unsupported: `random.token` | p03 |

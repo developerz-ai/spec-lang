@@ -3,14 +3,16 @@
 //! Every write to a state is looked at by itself, after it was made: the records of a flow that it touched, as they were
 //! and as they are.
 
+use super::clock::{Due, Waits};
 use super::{Frame, Refusal, RefusedBy};
 use crate::error::{Halt, Halted};
 use crate::eval::{Env, Key, part};
 use crate::interp::Interp;
-use crate::value::Value;
+use crate::value::{Event, Source, Value};
 use crate::world::FlowPlace;
 use spec_lang_ir::*;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// The records of one [`Stand`] below a place, by the keys on the way to each.
 type Records = BTreeMap<Vec<Value>, Value>;
@@ -98,13 +100,24 @@ impl<'p> Interp<'p> {
             if let Some(v) = self.lies_at(touched.state, &keys[..held.keys]) {
                 records(&v, &stand.hops[held.hops..], &mut path(&keys[..held.keys]), &mut after);
             }
+            let timed = is_timed(flow);
+            if timed {
+                for path in held.before.keys().filter(|path| !after.contains_key(*path)) {
+                    self.stays(FlowPlace { stand: held.stand, path: path.clone() }, None);
+                }
+            }
             for (path, row) in after {
+                let place = FlowPlace { stand: held.stand, path };
                 // One that appears may have any variant.
-                let Some(was) = held.before.get(&path) else { continue };
-                let (Some(from), Some(to)) = (tag(was, flow), tag(&row, flow)) else { continue };
-                if held.is_move || from != to {
-                    let place = FlowPlace { stand: held.stand, path };
+                if let Some(was) = held.before.get(&place.path) {
+                    let (Some(from), Some(to)) = (tag(was, flow), tag(&row, flow)) else { continue };
+                    if !held.is_move && from == to {
+                        continue;
+                    }
                     self.makes_move(env, stand.flow, &place, (from, to), was, touched)?;
+                }
+                if timed {
+                    self.stays(place, Some(self.world.now));
                 }
             }
         }
@@ -161,6 +174,111 @@ impl<'p> Interp<'p> {
         if may { Ok(()) } else { Err(self.refused(Halt::fail("Forbidden"), RefusedBy::Edge { flow: f, edge: n })) }
     }
 
+    /// Since when the record at `place` has its variant; `None`: it is gone.
+    fn stays(&mut self, place: FlowPlace, since: Option<i128>) {
+        let entered = &mut Rc::make_mut(&mut self.world.flight).entered;
+        match since {
+            Some(at) => drop(entered.insert(place, at)),
+            None => drop(entered.remove(&place)),
+        }
+    }
+
+    /// A state was written from outside every rule, by a `@given`: each record of a flow in it has its variant from now on.
+    pub fn begins_anew(&mut self, state: StateId) {
+        let stands = self.stands.clone();
+        for (i, stand) in (0..).zip(stands.iter()) {
+            if stand.state != state || !is_timed(self.prog.flow(stand.flow)) {
+                continue;
+            }
+            Rc::make_mut(&mut self.world.flight).entered.retain(|place, _| place.stand != i);
+            for path in self.stand(stand).into_keys() {
+                self.stays(FlowPlace { stand: i, path }, Some(self.world.now));
+            }
+        }
+    }
+
+    /// The records of one stand, as they are now.
+    fn stand(&self, stand: &Stand) -> Records {
+        let mut out = Records::new();
+        if let Some(v) = self.world.states.get(stand.state.index()) {
+            records(v, &stand.hops, &mut Vec::new(), &mut out);
+        }
+        out
+    }
+
+    /// Every record that will take an edge by itself, and when: a stand after the other, in each by the keys.
+    pub(super) fn deadlines(&self) -> Vec<Due> {
+        let mut out = Vec::new();
+        for (i, stand) in (0..).zip(self.stands.iter()) {
+            let flow = self.prog.flow(stand.flow);
+            if !is_timed(flow) {
+                continue;
+            }
+            for (path, row) in self.stand(stand) {
+                let from = tag(&row, flow);
+                let edge = flow.edges.iter().enumerate().filter(|(_, e)| Some(e.from) == from);
+                let Some((n, after)) = edge.filter_map(|(n, e)| Some((n, e.after?))).next() else { continue };
+                let place = FlowPlace { stand: i, path };
+                let since = self.world.flight.entered.get(&place).copied().unwrap_or(0);
+                out.push(Due { at: since.saturating_add(after), what: Waits::Deadline(place, next_id(n)) });
+            }
+        }
+        out
+    }
+
+    /// The flow of a place, and its `n`-th edge.
+    pub(super) fn edge_of(&self, place: &FlowPlace, n: u32) -> Option<(&'p FlowDecl, &'p Edge)> {
+        let flow = self.prog.flow(self.stands.get(place.stand as usize)?.flow);
+        Some((flow, flow.edges.get(n as usize)?))
+    }
+
+    /// The record at `place` takes the `n`-th edge of its flow by itself: a commit that nobody called.
+    pub(super) fn expire(&mut self, place: &FlowPlace, n: u32) -> Halted<()> {
+        let Some((flow, edge)) = self.edge_of(place, n) else { return Ok(()) };
+        let (Some(stand), Some(sum)) = (self.stands.get(place.stand as usize).cloned(), self.prog.flow_sum(flow))
+        else {
+            return Ok(());
+        };
+        let to = Value::Variant(sum, edge.to, Rc::new(Vec::new()));
+        let mut args: Vec<Value> = match &place.path[..] {
+            [] | [_] => place.path.clone(),
+            several => vec![Value::Tuple(Rc::new(several.to_vec()))],
+        };
+        args.push(to.clone());
+        let source = Source::Deadline { flow: stand.flow, stand: place.stand, edge: n };
+        let event = Event { source, args };
+        let before = self.machine.log.is_some().then(|| self.world.clone());
+        let at = Place { root: PlaceRoot::State(stand.state), path: Vec::new(), span: edge.span };
+        let keys = self.way(&stand, flow, &place.path);
+        self.assign(&mut Env::default(), &at, &keys, to).map_err(|h| self.while_running(h, &event))?;
+        self.stays(place.clone(), Some(self.world.now));
+        self.machine.edges.insert((stand.flow, n));
+        if let Some(before) = before {
+            self.note_step(event, &Ok(Value::Unit), before);
+        }
+        Ok(())
+    }
+
+    /// The keys that lead to the field of the flow in the record of `stand` at `path`, as those of a place in the source.
+    fn way(&self, stand: &Stand, flow: &FlowDecl, path: &[Value]) -> Vec<Key> {
+        let mut path = path.iter();
+        let mut keys: Vec<Key> = Vec::new();
+        for hop in &stand.hops {
+            match hop {
+                Hop::MapValue => keys.extend(path.next().cloned().map(Key::Index)),
+                Hop::Field(i) => {
+                    let of = self.lies_at(stand.state, &keys);
+                    keys.extend(of.and_then(|v| field_name(self.prog, &v, *i)).map(Key::Field));
+                }
+                Hop::Data { .. } | Hop::Some | Hop::Item(_) => {}
+            }
+        }
+        if let TypeDef::Record(fields) = &self.prog.ty(flow.record).def {
+            keys.extend(fields.get(flow.field as usize).map(|f| Key::Field(f.name)));
+        }
+        keys
+    }
+
     /// `h`, a failure, and what refused it.
     fn refused(&mut self, h: Halt, by: RefusedBy) -> Halt {
         if let (Halt::Fail(failure), Some(rule)) = (&h, self.mover()) {
@@ -178,6 +296,17 @@ impl<'p> Interp<'p> {
     fn lies_at(&self, state: StateId, keys: &[Key]) -> Option<Value> {
         keys.iter().try_fold(self.world.states.get(state.index())?.clone(), |v, k| part(self.prog, &v, k))
     }
+}
+
+/// Whether a record leaves some variant of `flow` by itself.
+fn is_timed(flow: &FlowDecl) -> bool {
+    flow.edges.iter().any(|e| e.after.is_some())
+}
+
+fn field_name(prog: &Program, v: &Value, i: u32) -> Option<Name> {
+    let Value::Record(t, _) = v else { return None };
+    let TypeDef::Record(fields) = &prog.ty(*t).def else { return None };
+    fields.get(i as usize).map(|f| f.name)
 }
 
 /// The keys of maps among the keys of a place.

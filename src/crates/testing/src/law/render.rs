@@ -8,7 +8,7 @@ use crate::trace::{Beside, Choice, Next, Pair, Part, TraceRun};
 use spec_lang_diag::contract::{Counterexample, Reached, Start};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{call, made, show};
-use spec_lang_engine::machine::clock::Tie;
+use spec_lang_engine::machine::clock::{Tie, Waits};
 use spec_lang_engine::machine::faults::{Fate, Wrong};
 use spec_lang_engine::{Event, Tail, Value, World};
 use spec_lang_ir::*;
@@ -117,7 +117,15 @@ fn side_by_side(
 
 /// A test runs what falls due together as it stands in the source; the trace had another order, or a call in between.
 fn together(prog: &Program, tie: &Tie) -> String {
-    let name = |r: &RuleId| format!("`{}`", prog.rule(*r).info.name);
+    let name = |what: &Waits| match what {
+        Waits::Timer(rule, _) => format!("`{}`", prog.rule(*rule).info.name),
+        Waits::Run(run) => format!("`{}`", prog.rule(run.task).info.name),
+        Waits::Deadline(place, _) => {
+            let key: Vec<String> = place.path.iter().map(|k| show(prog, k)).collect();
+            let name = prog.name_of_stand(place.stand).unwrap_or_default();
+            if key.is_empty() { format!("`{name}`") } else { format!("`{name}` of {}", key.join(", ")) }
+        }
+    };
     let others: Vec<String> = tie.others.iter().map(name).collect();
     let at = show(prog, &Value::Time(tie.at));
     format!("// due together at {at}: {} first, then {}", name(&tie.first), others.join(" and "))

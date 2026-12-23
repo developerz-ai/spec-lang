@@ -105,8 +105,9 @@ pub struct Failure {
 pub enum Source {
     /// A call, a delivery or a firing of a rule, the end of a task's run, or `crash`.
     Rule(RuleId),
-    /// A flow's place stayed in a variant as long as the flow allows.
-    Deadline { flow: FlowId, edge: u32 },
+    /// A flow's place stayed in a variant as long as the flow allows. Its arguments are the key of the place, if it has
+    /// one, several as a tuple, and the variant it has then.
+    Deadline { flow: FlowId, stand: u32, edge: u32 },
 }
 
 /// What happened, with the arguments of its rule in the order of the parameters.

@@ -67,12 +67,14 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a task that calls one with a key or with tries of its own | refused | E-UNSUPPORTED/task-in-task |
 | a call of a `task` in a test while the run of its key waits for its next try | refused | E-UNSUPPORTED/call-of-a-waiting-run |
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; C++ refuses it | yes | world-events |
-| `flow` with `@edge`, `via:` and `by:`; the engine runs it, the printers refuse it | yes | access-flow-edges |
-| `after:` on an `@edge`; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/edge-after, E-UNSUPPORTED/flow-in-a-list |
 | `kind`: a library's, or of a module of the program | yes | vocab-errors, vocab-own-kind |
 | in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list | yes | vocab-type-and-state, vocab-lists |
 | in the template of a `kind`: a `handler`, type parameters, kinds of others, copies of copies, a local called as one in a use | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies, E-UNSUPPORTED/local-of-a-template |
 | a note that stands for declarations | refused | E-UNSUPPORTED/note-template |
+| `flow` with `@edge`, `via:` and `by:` | yes | access-flow-edges |
+| a `by:` that only the write can ask about; the engine runs it, the printers refuse it | yes | access-flow-asked |
+| `after:` on an `@edge`, a length of time: the record takes the edge by itself; C++ refuses it | yes | access-flow-deadline |
+| an `after:` that is no length of time as it stands; a flow with one of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/after-of-a-constant, E-UNSUPPORTED/after-inside-an-option, E-UNSUPPORTED/flow-in-a-list |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
 | domain kinds: `entity`, `query`, `page`, `layout` | refused | E-KIND-UNKNOWN/domain-kind |
@@ -102,6 +104,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
 | `@access` on a `rule`, over `by`, the parameters, states and `fn`s | yes | access-rules |
 | `@fails(Err, ...)` on a `fn`, a `rule` and a `task`; what a `pub` one can fail with is in it | yes | types-fails, world-task-steps |
+| `@access` on a `task`, asked at each start and call; the engine runs it, the printers refuse it | yes | access-task |
 | `@assume` on anything else, `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
 | `@pii` `@secret` `@tenant`, any note on a parameter or a field | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
 | **Data** | | |

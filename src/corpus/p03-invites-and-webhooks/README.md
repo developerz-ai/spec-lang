@@ -11,11 +11,11 @@ Port of `docs/pocs/03-invites-and-webhooks/program.md` (invites only, as the des
 | Form in the design | The engine says | The port |
 |---|---|---|
 | `Id[Invite]`, `Id[User]`, `Id(1)` | `E-UNSUPPORTED` unsupported: the type `Id[Invite]`; `E-NAME-UNKNOWN` no `Id` in scope | `type InviteId = 1..=4;`, `type UserId = 1..=4;`, literals |
-| `flow InviteLife(at: Invite.status);` with four `@edge` notes | runs but for `after:`; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | dropped. The three moves made by rules are still refused elsewhere by each rule's `Pending` guard; nothing refuses a fourth writer with `IllegalMove` |
-| `@edge(Pending -> Expired, after: 7d)` | `E-UNSUPPORTED` unsupported: `after`, a move that falls due by itself | dropped: no invite expires. `Expired` stays in the type |
+| `flow InviteLife(at: Invite.status);` with four `@edge` notes | runs; the port is older | dropped. The three moves made by rules are still refused elsewhere by each rule's `Pending` guard; nothing refuses a fourth writer with `IllegalMove` |
+| `@edge(Pending -> Expired, after: 7d)` | runs; `spec-lang build` says `E-UNSUPPORTED` for C++, and a port is judged on every target | dropped: no invite expires. `Expired` stays in the type |
 | `event accepted(id: Id[Invite], user: Id[User]);` | `E-UNSUPPORTED` unsupported: kind `event` | dropped |
 | `accepted.emit(id, user: by);` | `E-NAME-UNKNOWN` no `accepted` in scope | dropped; nothing in the design listens to it |
-| `@access(id in invites and invites[id].token == token)`, `@access(admin(by))` | runs; `spec-lang build` says `E-UNSUPPORTED` for Ruby and C++, and a port is judged on every target | **a model, not the form**: a first guard with the same condition, `else NotFound` |
+| `@access(id in invites and invites[id].token == token)`, `@access(admin(by))` | runs; the port is older | **a model, not the form**: a first guard with the same condition, `else NotFound` |
 | `@secret token: Token` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | the parameter without its label |
 | `@pii email`, `@secret token` on the fields of `Invite` | `E-UNSUPPORTED` unsupported: notes on fields | the fields without their labels: nothing here keeps an address or a token out of an output |
 | `random.token()` | `E-NAME-UNKNOWN` no `random` in scope | **a model**: `resend` takes the new token as an argument, `fresh: Text` |

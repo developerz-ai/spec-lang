@@ -63,7 +63,8 @@ pub struct Flight {
     pub runs: BTreeMap<RunKey, Run>,
     /// First replies of `@idempotent` rules, by rule and key.
     pub replies: BTreeMap<(RuleId, Value), Stored>,
-    /// Since when each place of a flow has its variant.
+    /// Since when each place has its variant, of a flow with an edge that is taken by itself. One that is missing: since
+    /// the world began.
     pub entered: BTreeMap<FlowPlace, i128>,
     /// The runs that failed their last try, in the order they ended.
     pub dead: Vec<Dead>,

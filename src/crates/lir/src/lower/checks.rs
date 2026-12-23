@@ -80,6 +80,7 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     let steps = traced.and_then(|(i, _)| params.get(i)).map(|p| &p.ty);
     let caused = if let Some(LTy::Trace(rules)) = steps { rules.clone() } else { Vec::new() };
     let body = t.expr(&d.body)?;
+    let timed = traced.is_some_and(|(_, set)| prog.is_timed(set));
     Ok(Law {
         info,
         params,
@@ -91,15 +92,21 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         starts_under: narrowing(prog, id),
         binds_stored: binds_stored(prog, id),
         caused,
-        // Nothing here falls due or can be cut short.
-        deadlines: Vec::new(),
+        deadlines: if timed { deadlines(prog) } else { Vec::new() },
+        // Nothing here can be cut short.
         crash: false,
-        timed: traced.is_some_and(|(_, set)| prog.is_timed(set)),
+        timed,
         horizon: None,
         eventually: false,
         body,
         mentions: mentions(prog, DeclRef::Law(id)),
     })
+}
+
+/// Every edge that a record takes by itself: where time passes, each may fall due.
+fn deadlines(prog: &ir::Program) -> Vec<(ir::FlowId, u32)> {
+    let flows = (0..).map(ir::FlowId).zip(&prog.flows);
+    flows.flat_map(|(f, d)| (0..).zip(&d.edges).filter(|(_, e)| e.after.is_some()).map(move |(i, _)| (f, i))).collect()
 }
 
 /// One `@cases` row.

@@ -1,0 +1,22 @@
+// One flow each, for what an edge that is taken by itself can have wrong.
+
+type Status = Open | Late | Done(by: Int);
+type A(status: Status);
+type B(status: Status);
+type C(status: Status);
+type D(status: Status);
+
+fn anybody(by: Int) -> Bool = by > 0;
+
+@edge(Open -> Late, after: 0s) //~ E-FLOW-EDGE
+flow AtOnce(at: A.status);
+
+@edge(Open -> Done, after: 7d) //~ E-FLOW-EDGE
+flow ToWhatHoldsData(at: B.status);
+
+@edge(Open -> Late, after: 7d, by: anybody) //~ E-FLOW-EDGE
+flow NobodyCallsIt(at: C.status);
+
+@edge(Open -> Late, after: 7d)
+@edge(Open -> Open, after: 9d) //~ E-FLOW-EDGE
+flow NeverReached(at: D.status);

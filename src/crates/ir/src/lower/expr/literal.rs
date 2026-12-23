@@ -8,7 +8,7 @@ use crate::num::{ArithError, Num, NumError, Suffix, UnitLit, unit_expr};
 use spec_lang_syntax::{Span, ast};
 
 impl Lowerer {
-    pub(super) fn lower_number(&self, s: &str, span: Span) -> R<ExprKind> {
+    pub(in crate::lower) fn lower_number(&self, s: &str, span: Span) -> R<ExprKind> {
         match (parse_int(s), Num::parse(s)) {
             (Some(n), _) => Ok(ExprKind::Int(n)),
             (None, Ok(n)) if matches!(n.suffix, Suffix::Time(_)) => match n.whole() {

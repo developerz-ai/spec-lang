@@ -3,6 +3,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_engine::display::show;
+use spec_lang_engine::machine::clock::Waits;
 use spec_lang_engine::machine::policy::{Policy, Timers};
 use spec_lang_engine::{Env, Halt, Interp};
 use spec_lang_ir::{RuleId, load_sources};
@@ -100,8 +101,9 @@ fn in_a_trace_either_comes_first_and_a_call_comes_between() {
         let want = format!(r#"["second 2s", "{} 4s", "said 4s", "{} 4s"]"#, names[n], names[1 - n]);
         assert_eq!(state(&it, "log"), want);
         let tie = &it.machine.ties[0];
-        assert_eq!((tie.at, tie.first), (4 * S, rule(&p, names[n])));
-        assert_eq!((tie.others.as_slice(), it.machine.ties.len()), (&[rule(&p, names[1 - n])][..], 1));
+        let [first, other] = [n, 1 - n].map(|n| Waits::Timer(rule(&p, names[n]), 0));
+        assert_eq!((tie.at, &tie.first), (4 * S, &first));
+        assert_eq!((tie.others.as_slice(), it.machine.ties.len()), (&[other][..], 1));
     }
 }
 

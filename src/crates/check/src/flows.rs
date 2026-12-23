@@ -15,6 +15,7 @@ pub(crate) fn check_flows(p: &Program, fns: &[Effects]) -> Vec<Diag> {
     let stands = p.stands();
     let lost = p.nameless();
     let mut out: Vec<Diag> = lost.iter().map(|(f, s)| nameless(p, *f, *s)).collect();
+    out.extend(stands.iter().filter_map(|s| hidden(p, s)));
     let writes: Vec<Vec<Write<'_>>> = (0..p.rules.len()).map(|r| writes(p, &stands, RuleId(next_id(r)))).collect();
     for (f, flow) in p.flows.iter().enumerate() {
         let f = FlowId(next_id(f));
@@ -84,6 +85,18 @@ fn nameless(p: &Program, f: FlowId, s: StateId) -> Diag {
     Diag::unsupported(flow.info.name_span, format!("a flow of a `{record}` that stands in a list, a set or a key"))
         .with_decl(p.qualified(&flow.info))
         .with_note(format!("in the state `{state}` no key says which `{record}` is which: keep them in a Map"))
+}
+
+/// A deadline writes its record as a statement would, and none reaches into an `Option`, a variant or a tuple.
+fn hidden(p: &Program, stand: &Stand) -> Option<Diag> {
+    let flow = p.flow(stand.flow);
+    let (i, edge) = flow.edges.iter().enumerate().find(|(_, e)| e.after.is_some())?;
+    if stand.hops.iter().all(|h| matches!(h, Hop::Field(_) | Hop::MapValue)) {
+        return None;
+    }
+    let (record, state) = (&p.ty(flow.record).info.name, p.qualified(&p.state(stand.state).info));
+    let what = format!("`after` where a `{record}` stands in an `Option`, a variant or a tuple, as in `{state}`");
+    Some(Diag::unsupported(edge.span, what).with_decl(p.qualified(&flow.info)).with_at(format!("edge[{i}]")))
 }
 
 /// An edge whose rule never writes what the flow is about.

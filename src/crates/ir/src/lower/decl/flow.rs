@@ -7,6 +7,7 @@ use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::Binding;
 use crate::names::NameTarget;
+use crate::num::Suffix;
 use crate::program::*;
 use crate::stands::{Reach, Stand};
 use crate::visit::{walk_expr, walk_stmts_in_expr};
@@ -82,6 +83,14 @@ impl Lowerer {
             let at = format!("edge[{}]", edges.len());
             let edge = self.edge(m, sum, n).map_err(|e| e.with_at(at.clone()))?;
             let same = |e: &&Edge| (e.from, e.to, e.via) == (edge.from, edge.to, edge.via);
+            let sooner = edges.iter().find(|e| e.from == edge.from && e.after.is_some());
+            if edge.after.is_some()
+                && let Some(first) = sooner
+            {
+                let what =
+                    format!("a record leaves by itself once: `{}` says when already", self.prog.snippet(first.span));
+                return Err(wrong(n.span, what).with_at(at).with_note("the longer of two times is never reached"));
+            }
             if edges.iter().any(|e| same(&e)) {
                 return Err(wrong(n.span, "this move is there already").with_at(at));
             }
@@ -100,11 +109,13 @@ impl Lowerer {
             return Err(wrong(args.first().map_or(n.span, |a| a.span), "an edge starts with the move: `A -> B`"));
         };
         let (from, to) = (self.variant_of(sum, from)?, self.variant_of(sum, to)?);
-        if let Some(after) = named("after") {
-            return Err(IrError::unsupported(after.span, "`after`, a move that falls due by itself"));
-        }
+        let after = named("after").map(|t| self.stay(sum, to, t)).transpose()?;
         let Some(rule) = named("via") else {
-            return Err(wrong(n.span, "nothing takes this edge: `via:` names a rule, `after:` a time"));
+            return match (after, named("by")) {
+                (None, _) => Err(wrong(n.span, "nothing takes this edge: `via:` names a rule, `after:` a time")),
+                (_, Some(by)) => Err(wrong(by.span, "nobody calls what falls due by itself, so there is no `by:`")),
+                (Some(_), None) => Ok(Edge { from, to, via: None, by: None, after, span: n.span }),
+            };
         };
         let via = match self.binding_of(&Cx::new(m, BodyKind::Value), rule) {
             Some(b) => match b? {
@@ -117,7 +128,30 @@ impl Lowerer {
             },
         };
         let by = named("by").map(|subject| self.subject(m, via, subject)).transpose()?;
-        Ok(Edge { from, to, via: Some(via), by, after: None, span: n.span })
+        Ok(Edge { from, to, via: Some(via), by, after, span: n.span })
+    }
+
+    /// `after: 7d`, in nanoseconds: how long a record has one variant before it takes the variant `to` by itself.
+    fn stay(&self, sum: TypeId, to: u32, e: &ast::Expr) -> R<i128> {
+        let written = if let AK::Num(s) = &e.kind { Some(self.lower_number(s, e.span)?) } else { None };
+        let after = match &written {
+            Some(ExprKind::Num(n)) if matches!(n.suffix, Suffix::Time(_)) => n.whole().ok(),
+            _ => None,
+        };
+        let Some(after) = after else {
+            return Err(IrError::unsupported(e.span, "an `after` that is not written as a length of time: `7d`"));
+        };
+        if after == 0 {
+            return Err(wrong(e.span, "after no time at all a record would never be in this variant"));
+        }
+        let TypeDef::Sum(variants) = &self.prog.ty(sum).def else { return Ok(after) };
+        match variants.get(to as usize) {
+            Some(v) if !v.fields.is_empty() => {
+                let what = format!("`{}` holds data, and nobody is there to say it when the time is over", v.name);
+                Err(wrong(e.span, what))
+            }
+            _ => Ok(after),
+        }
     }
 
     /// `admin`, a `fn` that is asked about the caller of `via`, and about the row when it takes a second parameter.

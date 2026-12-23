@@ -1,0 +1,64 @@
+// Who may call a task: asked before anything else of it, before a kept reply too, by a call and by a start.
+
+type Person = Ann | Bob;
+
+state drafts: Map[1..=3, Person];
+state printed: List[1..=3];
+
+fn wrote(by: Person, id: 1..=3) -> Bool = drafts[id] == by;
+
+rule write(by: Person, id: 1..=3) = {
+  drafts[id] = by;
+}
+
+rule print_one(id: 1..=3) = {
+  printed.push(id);
+}
+
+@access(wrote(by, id: id))
+@idempotent(id)
+@guard(printed.size < 2 else NoPaper)
+task publish(by: Person, id: 1..=3) -> Int = {
+  print_one(id);
+  return printed.size;
+}
+
+test only_who_wrote_it = {
+  write(Ann, id: 1);
+  publish(Bob, id: 1) -> fail NotFound;
+  publish(Ann, id: 2) -> fail NotFound;
+  publish(Ann, id: 1) -> 1;
+  assert printed == [1];
+}
+
+// The reply of a key is kept for who may ask for it. A stranger hears what they hear of a key that nobody used.
+test a_kept_reply_is_not_for_strangers = {
+  write(Ann, id: 1);
+  publish(Ann, id: 1) -> 1;
+  publish(Bob, id: 1) -> fail NotFound;
+  publish(Ann, id: 1) -> 1;
+  assert printed == [1];
+}
+
+test who_may_is_asked_before_what_must_be = {
+  write(Ann, id: 1);
+  write(Ann, id: 2);
+  write(Ann, id: 3);
+  publish(Ann, id: 1);
+  publish(Ann, id: 2);
+  publish(Bob, id: 3) -> fail NotFound;
+  publish(Ann, id: 3) -> fail NoPaper;
+}
+
+// Whoever starts it is asked there, before the key: a stranger neither takes it nor learns that somebody has it.
+test a_start_is_asked_before_its_key = {
+  write(Ann, id: 1);
+  publish.start(Bob, id: 1) -> fail NotFound;
+  publish.start(Ann, id: 1);
+  assert printed == [1] and tasks.dead == [];
+  publish.start(Bob, id: 1) -> fail NotFound;
+}
+
+law nothing_is_printed_for_a_stranger(t: Trace[write | publish]) =
+  t.steps.all(s => s.event.is(publish(who, id: n)) and s.reply.is(Ok(_)) implies
+    s.before.drafts[n] == who or s.before.printed.any(it == n));

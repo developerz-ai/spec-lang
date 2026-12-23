@@ -404,7 +404,7 @@ fn event() -> Event {
 
 fn flow() -> Flow {
     let span = one().span;
-    let edges = vec![Edge { from: 0, to: 1, via: Some(RuleId(0)), by: None, after: None, span }];
+    let edges = vec![Edge { from: 0, to: 1, via: None, by: None, after: Some(5), span }];
     Flow { info: info("w"), record: TypeId(2), field: 0, edges }
 }
 

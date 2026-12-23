@@ -6,9 +6,9 @@ use super::policy::Timers;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
-use crate::world::RunKey;
+use crate::world::{FlowPlace, RunKey};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{EngineOp, RuleId, RuleKind, Timer};
+use spec_lang_ir::{EngineOp, ModuleId, RuleId, RuleKind, Timer};
 use spec_lang_syntax::Span;
 use std::rc::Rc;
 
@@ -25,24 +25,16 @@ pub enum Waits {
     Timer(RuleId, u32),
     /// A run whose backoff is over: it may go on.
     Run(RunKey),
-}
-
-impl Waits {
-    /// The rule or the task it is about.
-    pub fn rule(&self) -> RuleId {
-        match self {
-            Waits::Timer(rule, _) => *rule,
-            Waits::Run(run) => run.task,
-        }
-    }
+    /// A record that takes an edge of its flow by itself, by the place of the edge among those of the flow.
+    Deadline(FlowPlace, u32),
 }
 
 /// Several things were due together, and one of them came first: in a trace any may ([`super::policy::Policy::ties`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tie {
     pub at: i128,
-    pub first: RuleId,
-    pub others: Vec<RuleId>,
+    pub first: Waits,
+    pub others: Vec<Waits>,
 }
 
 /// A timer: its rule and its place among the triggers of the rule.
@@ -104,15 +96,13 @@ impl<'p> Interp<'p> {
         self.first_of(&timers)
     }
 
-    /// `tasks.drain()`: everything that runs goes on to its end, and the clock moves to where the next one wakes. The
-    /// timers that it jumps over are gone.
+    /// `tasks.drain()`: everything that runs goes on to its end, and the clock moves to where the next one wakes, with
+    /// the deadlines on the way. The timers that it jumps over are gone.
     pub(super) fn drain(&mut self) -> Halted<()> {
         self.settle()?;
-        loop {
+        while self.world.flight.runs.values().any(|run| run.due.is_some()) {
             let due = self.first_of(&[])?;
-            if !self.fall_due(&due, 0)? {
-                break;
-            }
+            self.fall_due(&due, 0)?;
             self.settle()?;
         }
         self.forget_timers();
@@ -147,28 +137,32 @@ impl<'p> Interp<'p> {
                 Some(at) => *at,
                 None => self.set_timer(*rule, *i, timer, self.world.now)?,
             };
-            if first.first().is_some_and(|d| at < d.at) {
-                first.clear();
-            }
-            if first.first().is_none_or(|d| at == d.at) {
-                first.push(Due { at, what: Waits::Timer(*rule, *i) });
-            }
+            first.push(Due { at, what: Waits::Timer(*rule, *i) });
         }
         let asleep = self.world.flight.runs.iter().filter_map(|(key, run)| Some((run.due?, run.seq, key)));
-        let least = asleep.clone().map(|(at, ..)| at).chain(first.first().map(|d| d.at)).min();
+        let mut asleep: Vec<(u64, Due)> =
+            asleep.map(|(at, seq, key)| (seq, Due { at, what: Waits::Run(key.clone()) })).collect();
+        asleep.sort_by_key(|(seq, _)| *seq);
+        first.extend(asleep.into_iter().map(|(_, due)| due));
+        first.extend(self.deadlines());
+        let least = first.iter().map(|d| d.at).min();
         first.retain(|d| Some(d.at) == least);
-        let mut woken: Vec<(u64, Due)> = asleep
-            .filter(|(at, ..)| Some(*at) == least)
-            .map(|(at, seq, key)| (seq, Due { at, what: Waits::Run(key.clone()) }))
-            .collect();
-        woken.sort_by_key(|(seq, _)| *seq);
-        first.extend(woken.into_iter().map(|(_, due)| due));
-        // Of one task its timers come before its runs: the order is kept where the place is one.
-        first.sort_by_key(|d| {
-            let info = &self.prog.rule(d.what.rule()).info;
-            (info.module, info.span.lo)
-        });
+        // Where the place is one the order stays: of a task its timers before its runs, of an edge by its records.
+        first.sort_by_key(|d| self.stands_at(&d.what));
         Ok(first)
+    }
+
+    /// Where the source says it: the rule, the task or the `@edge`.
+    fn stands_at(&self, what: &Waits) -> (ModuleId, u32) {
+        let rule = match what {
+            Waits::Timer(rule, _) => *rule,
+            Waits::Run(run) => run.task,
+            Waits::Deadline(place, edge) => {
+                return self.edge_of(place, *edge).map_or((ModuleId(0), 0), |(f, e)| (f.info.module, e.span.lo));
+            }
+        };
+        let info = &self.prog.rule(rule).info;
+        (info.module, info.span.lo)
     }
 
     /// The timer is due next at its first time after `after`.
@@ -196,9 +190,8 @@ impl<'p> Interp<'p> {
         let Some(due) = all.get(n) else { return Ok(false) };
         self.world.now = self.world.now.max(due.at);
         if self.machine.policy.ties && all.len() > 1 {
-            let others = all.iter().enumerate().filter(|(i, _)| *i != n);
-            let others = others.map(|(_, due)| due.what.rule()).collect();
-            self.machine.ties.push(Tie { at: due.at, first: due.what.rule(), others });
+            let others = all.iter().enumerate().filter(|(i, _)| *i != n).map(|(_, d)| d.what.clone()).collect();
+            self.machine.ties.push(Tie { at: due.at, first: due.what.clone(), others });
         }
         let (rule, i) = match &due.what {
             Waits::Timer(rule, i) => (*rule, *i),
@@ -208,6 +201,7 @@ impl<'p> Interp<'p> {
                 }
                 return Ok(true);
             }
+            Waits::Deadline(place, edge) => return self.expire(place, *edge).map(|()| true),
         };
         if let Some((_, _, timer)) = self.prog.timers().into_iter().find(|(r, j, _)| (*r, *j) == (rule, i)) {
             self.set_timer(rule, i, timer, due.at)?;
