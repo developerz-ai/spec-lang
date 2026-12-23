@@ -33,7 +33,6 @@ some cmake "printed C++" "CMake 3.28 or newer"
 some c++ "printed C++" "g++ 14 or clang 19, or newer"
 some clang-format "printed C++" "uv tool install clang-format==22.1.8"
 some Xvfb "the platformer" "apt install xvfb"
-some cargo-deny "the leg \`deny\`" "cargo binstall cargo-deny@0.22.3"
 some docker "the leg \`devcontainer\`" "https://docs.docker.com/engine/install"
 some ccache "speed: with it the judge of C++ compiles only what changed" "apt install ccache"
 pkg-config --exists xrandr xinerama xcursor xi gl 2>/dev/null ||

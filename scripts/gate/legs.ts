@@ -15,13 +15,12 @@ export const TOOLS = [
   "cpp", // cmake, a C++23 compiler, the pinned clang-format
   "clang", // Clang beside GCC, one that knows std::expected
   "raylib", // raylib in pocs/platformer/vendor, a virtual X server, software GL
-  "deny", // cargo-deny
   "docker",
 ] as const;
 export type Tool = (typeof TOOLS)[number];
 
 /** What a machine has on its PATH when it has the tool. Of the others bin/setup says that there is no gate without. */
-const COMMANDS: Partial<Record<Tool, string>> = { ruby: "ruby", cpp: "cmake", raylib: "Xvfb", deny: "cargo-deny", docker: "docker" };
+const COMMANDS: Partial<Record<Tool, string>> = { ruby: "ruby", cpp: "cmake", raylib: "Xvfb", docker: "docker" };
 
 /** The command that a leg asks and this machine lacks: bin/check leaves the leg to CI then, unless it is asked for by its name. */
 export const lacking = ({ tools }: Pick<Leg, "tools">, has = Bun.which as (command: string) => string | null): string | undefined =>
@@ -129,7 +128,7 @@ const PROGRAMS = ["src/corpus/**", "libs/**/*.slg", "pocs/{todo-app,platformer}/
 const GOLDEN = "src/golden/**";
 
 /** What a poc.json may name: the gates of a printed program ask nothing of src/. */
-const POC_TOOLS = TOOLS.filter((t) => !["compiler", "target", "deny", "docker"].includes(t));
+const POC_TOOLS = TOOLS.filter((t) => !["compiler", "target", "docker"].includes(t));
 
 /** The legs of a proof of concept; `assets`: it has models, sounds or pictures, with a gate of their own. An exclusion may name nothing: not every one has docs/ or a hand-written out/. */
 export function poc({ name, tools, assets }: Poc): Leg[] {
@@ -236,7 +235,7 @@ export const LEGS: Leg[] = [
     tools: [],
     run: [
       "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p .",
-      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release}/*.sh scripts/poc/template/bin/* scripts/hooks/pre-commit .devcontainer/check",
+      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release,gate}/*.sh scripts/poc/template/bin/* scripts/hooks/pre-commit .devcontainer/check",
     ],
     fix: ["cd scripts && bun install --frozen-lockfile --silent && bunx biome check --write ."],
     landing: true,
@@ -319,9 +318,11 @@ export const LEGS: Leg[] = [
     area: "src",
     // An advisory comes without a commit: the run from scratch of every week asks again, and Dependabot does each day.
     about: "the crates of others in the toolchain: their licences, where they come from, and what is known against them",
-    inputs: ["src/deny.toml", "src/Cargo.lock", "src/Cargo.toml", "src/crates/*/Cargo.toml", "rust-toolchain.toml"],
-    tools: ["rust", "deny"],
-    run: ["cd src && cargo deny --locked check"],
+    inputs: ["src/deny.toml", "src/Cargo.lock", "src/Cargo.toml", "src/crates/*/Cargo.toml", "rust-toolchain.toml", "scripts/gate/deny.sh"],
+    tools: ["rust"],
+    run: ["scripts/gate/deny.sh"],
+    // A licence comes with a crate, so it is said before the crate lands.
+    landing: ["src/deny.toml", "src/Cargo.lock", "src/Cargo.toml", "src/crates/*/Cargo.toml", "scripts/gate/deny.sh"],
     seconds: 5,
   },
   {
