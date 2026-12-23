@@ -1,0 +1,3 @@
+bell.nobody_is_named	fail	E-NAME-AMBIG
+bell.there_is_nobody	fail	E-UNSUPPORTED
+bell.it_has_no_arm	fail	E-UNSUPPORTED

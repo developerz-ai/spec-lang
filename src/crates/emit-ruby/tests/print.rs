@@ -217,8 +217,7 @@ fn a_handler_nobody_answers_for_stops_the_check() {
     if !ruby() {
         return;
     }
-    agrees("who-answers");
-    let dir = printed("who-answers-codes", &programs().join("who-answers"));
+    let dir = printed("who-answers", &repo().join("src/corpus/vocab-who-answers"));
     let (lines, _) = run(&dir, &["--jobs", "1"]);
     let code = |line: &String| field(line, "why").and_then(|why| why.split_once(':')).map(|(code, _)| code.to_string());
     let codes: Vec<Option<String>> = lines.iter().map(code).collect();

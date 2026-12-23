@@ -9,10 +9,13 @@ handler bell {
   fn rung -> Int;
 }
 
-@uses(lamp.write)
+@uses(lamp.write, lamp.read)
 handler lamp {
   @uses(lamp.write)
   rule light(room: Int);
+
+  @uses(lamp.read)
+  fn lit -> Int;
 }
 
 handler Soft(most: Int, rings: mut List[Int] = []) = {
@@ -36,10 +39,12 @@ rule show(room: Int) = {
 
 test nobody_is_named = {
   call(1);
+  assert bell.rung == 1;
 }
 
 test there_is_nobody = {
   show(1);
+  assert lamp.lit == 1;
 }
 
 @given(Soft(1))

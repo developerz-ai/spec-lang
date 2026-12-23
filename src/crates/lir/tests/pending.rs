@@ -4,15 +4,16 @@
 
 use spec_lang_ir::num::{Dim, F64, Word};
 use spec_lang_ir::{
-    Brand, EngineOp, EventId, FlowId, FnId, HandlerId, Level, Mentions, Over, PretendId, RuleId, RuleKind, StateId,
-    TestId, TypeId,
+    Brand, EngineOp, EventId, FlowId, FnId, HandlerId, Level, Mentions, Over, RuleId, RuleKind, StateId, TestId, TypeId,
 };
 use spec_lang_lir::build::*;
 use spec_lang_lir::eval::{Halt, Machine};
 use spec_lang_lir::facts::Facts;
 use spec_lang_lir::manifest::{Note, NoteArg, NoteValue};
 use spec_lang_lir::node::*;
-use spec_lang_lir::pending::{self, Form};
+use spec_lang_lir::pending::{
+    self, Form,
+};
 use spec_lang_lir::print::{json, text as as_text};
 use spec_lang_lir::program::*;
 use spec_lang_lir::{DTy, LTy, Prim};
@@ -84,7 +85,6 @@ const FORMS: &[(&str, Form)] = forms![
     given_places,
     given_joins,
     given_calls,
-    installs,
     value_laws,
     laws,
     pairs,
@@ -464,23 +464,6 @@ fn what_a_declaration_has_is_named_by_its_form() {
             l.tests[0].given.push(Given::Join { test: TestId(0), takes: Vec::new(), call: *one() });
         }),
         ("given_calls", |l| l.tests[0].given.push(Given::Do(*one()))),
-        ("installs", |l| {
-            let handler = HandlerId(0);
-            let (config, state, arms) = (Vec::new(), Vec::new(), vec![None]);
-            l.pretends.push(Pretend { name: "Off".into(), span: one().span, handler, config, state, arms });
-            l.tests[0].given.push(Given::Install { pretend: PretendId(0), args: Vec::new() });
-            l.handlers[0].pretend = Some(PretendId(0));
-        }),
-        ("installs", |l| {
-            let config = vec![param("after", LTy::Int, DTy::Int)];
-            let (name, state, arms) = ("Off".into(), Vec::new(), vec![None]);
-            l.pretends.push(Pretend { name, span: one().span, handler: HandlerId(0), config, state, arms });
-            l.handlers[0].pretend = Some(PretendId(0));
-        }),
-        ("installs", |l| {
-            let (name, config, state, arms) = ("Off".into(), Vec::new(), Vec::new(), vec![None]);
-            l.pretends.push(Pretend { name, span: one().span, handler: HandlerId(0), config, state, arms });
-        }),
         ("value_laws", |l| l.laws[0].trace = None),
         ("laws", |l| l.laws[0].crash = true),
         ("laws", |l| l.laws[0].deadlines.push((FlowId(0), 0))),

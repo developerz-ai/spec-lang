@@ -157,6 +157,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-handler` | 7 | a handler and its pretends that a module declares: configuration in order, by name and by default, a start that reads it, which pretend answers, a parent's pretend and one in its place, a refusal inside a pretend |
 | `vocab-note-values` | 2 | notes and triggers that a module declares, one parameter of each type, its arguments in order, by name and left out: a note is data and changes nothing that runs |
 | `vocab-pretend-told` | 6 (1 fails) | what a pretend is told is held to its claims, a default reads what stands before it, what a refused rule changed in a pretend goes back, two pretends in one `@given` |
+| `vocab-who-answers` | 5 (3 fail) | who answers for a handler when a test names nobody and two could, when there is nobody, and when the one named has no arm for it; what a pretend is told stays with it, also from a parent |
 | `vocab-own-kind` | 9 | kinds that a module declares: a state with rules and a law, a function of the use's own result type; notes that decide which parts a use has, names that template and use both have, parts reached from another module |
 | `vocab-type-and-state` | 5 | a use of a kind that is a type and a state of one name: which of them is meant in each place, from another module, in `@given`, in a trace and in a law of the template |
 | `vocab-task` | 2 | a task as a part of a use of a kind, called by a test and by another task |

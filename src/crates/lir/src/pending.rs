@@ -449,24 +449,6 @@ pub fn given_calls(lir: &Lir) -> Vec<Diag> {
     })
 }
 
-/// `@given(Offline(after: 2))`, a pretend with a configuration that answers unasked, and a handler for which a test has
-/// to name the one that answers.
-pub fn installs(lir: &Lir) -> Vec<Diag> {
-    let mut out = given(lir, "a handler in `@given`", |g| matches!(g, Given::Install { .. }));
-    for (h, handler) in lir.handlers.iter().enumerate() {
-        let (at, what) = match lir.pretend_of(handler) {
-            Some(own) if own.config.is_empty() => continue,
-            Some(own) => (own, format!("pretend `{}`, which is told how to behave", own.name)),
-            None => match lir.pretends.iter().find(|p| p.handler.index() == h) {
-                Some(one) => (one, format!("handler `{}`, whose pretend a test names", handler.name)),
-                None => continue,
-            },
-        };
-        out.push(Diag::unsupported(at.span, what));
-    }
-    out
-}
-
 /// A law without a trace.
 pub fn value_laws(lir: &Lir) -> Vec<Diag> {
     lir.laws.iter().filter(|l| l.trace.is_none()).map(|l| of(&l.info, "a law without a trace")).collect()
