@@ -39,6 +39,7 @@ const RUNTIME: &[(&str, &str)] = &[
 
 /// What only some programs use: a type of values each, what their arithmetic leans on, a mark. `mod.rs` names every one.
 const FAMILIES: &[(&str, &str)] = &[
+    ("ahead", include_str!("../runtime/rt/ahead.rs")),
     ("array", include_str!("../runtime/rt/array.rs")),
     ("bytes", include_str!("../runtime/rt/bytes.rs")),
     ("chance", include_str!("../runtime/rt/chance.rs")),
@@ -52,10 +53,12 @@ const FAMILIES: &[(&str, &str)] = &[
     ("draw_time", include_str!("../runtime/rt/draw_time.rs")),
     ("draw_url", include_str!("../runtime/rt/draw_url.rs")),
     ("exact", include_str!("../runtime/rt/exact.rs")),
+    ("faults", include_str!("../runtime/rt/faults.rs")),
     ("float", include_str!("../runtime/rt/float.rs")),
     ("id", include_str!("../runtime/rt/id.rs")),
     ("interval", include_str!("../runtime/rt/interval.rs")),
     ("memo", include_str!("../runtime/rt/memo.rs")),
+    ("owned", include_str!("../runtime/rt/owned.rs")),
     ("pair", include_str!("../runtime/rt/pair.rs")),
     ("pattern", include_str!("../runtime/rt/pattern.rs")),
     ("rate", include_str!("../runtime/rt/rate.rs")),

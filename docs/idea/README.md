@@ -176,7 +176,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)` | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named |
 | `mut` on a parameter of a rule, `mut place` at the call, `ref` into a `machine` body | yes | machine-members, machine-lent, access-flow-lent |
-| `own T` into and out of a `machine` rule, `s.live(T)` in a law; the engine and the LIR run them, the printers refuse them | yes | machine-own |
+| `own T` into and out of a `machine` rule, `s.live(T)` in a law; TypeScript, Ruby and C++ refuse them | yes | machine-own |
 | **Modules** | | |
 | path is the module, `use`, `pub`, a module owns its `state` | yes | f26-state-ownership, f33-modules-consts |
 | **Tests** | | |
@@ -185,12 +185,12 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a `law` over `Trace[lines]` of a state: every rule that writes it | yes | laws-of-a-state, vocab-table |
 | `Trace[lines]` that is no parameter of a law or a `fn`; a state in a named set of rules | refused | E-UNSUPPORTED/trace-of-a-state, E-UNSUPPORTED/state-in-a-rule-set |
 | `tasks.drain`, `tasks.dead` | yes | world-retry |
-| `crash`, `net.drop`, `net.duplicate`; the printers refuse a law whose tasks call the outside | yes | world-crash |
+| `crash`, `net.drop`, `net.duplicate`; TypeScript, Ruby and C++ refuse a law whose tasks call the outside | yes | world-crash |
 | a `law` over two traces of the same rules; the engine runs it; the evaluator and the printers run it where nothing happens but calls | yes | laws-over-two-traces, laws-over-two-traces-that-draw |
 | time that passes in a trace, `at` of a step | yes | world-clock, world-timers |
-| faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine and the evaluator run them, the printers refuse such a law | yes | world-faults |
 | `@given` on a law: every trace starts in that world; TypeScript and C++ refuse it | yes | laws-given-a-world, draws-from-a-given |
-| `t.eventually`, `t.within`; `at` of a state of a trace; the engine and the evaluator run them, the printers refuse them | yes | world-liveness |
+| faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; TypeScript, Ruby and C++ refuse such a law | yes | world-faults |
+| `t.eventually`, `t.within`; `at` of a state of a trace; TypeScript, Ruby and C++ refuse them | yes | world-liveness |
 | `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index, E-UNSUPPORTED/liveness-of-two-traces |
 | **Verbs** | | |
 | `test`; with `--watch` again at every save, what is red first | yes | spec-lang test |

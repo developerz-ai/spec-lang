@@ -213,9 +213,12 @@ fn body<R: Rewrite + ?Sized>(b: &mut Body, r: &mut R) {
     }
 }
 
-/// Every body of a program that may have an effect: of its rules, its tests and their `@given`, its laws.
+/// Every body of a program that may have an effect: of its rules, its tests and their `@given`, its laws, and what a
+/// pretend answers.
 pub fn program<R: Rewrite + ?Sized>(lir: &mut Lir, r: &mut R) {
     lir.rules.iter_mut().for_each(|d| rule(d, r));
+    let arms = lir.pretends.iter_mut().flat_map(|p| p.arms.iter_mut().flatten());
+    arms.for_each(|arm| r.expr(&mut arm.body));
     for t in &mut lir.tests {
         givens(&mut t.given, r);
         r.block(&mut t.body);

@@ -1,41 +1,10 @@
-//! `@pre`, `@post` and `old(..)` around a body (`rt::contract`), and which of the calls that a trace draws are not made.
+//! `@pre`, `@post` and `old(..)` around a body (`rt::contract`).
 
 use crate::code::{Fx, caught, declared, uses};
-use crate::cx::Cx;
 use crate::names::ident;
-use spec_lang_ir::{RuleId, RuleKind};
+use spec_lang_ir::RuleId;
 use spec_lang_lir::node::Expr;
-use spec_lang_lir::{Contract, Info, Lir};
-use std::collections::BTreeSet;
-
-/// The rule by whose name a trace draws the call that asks the `@pre` of `r`: itself, or the one with `@idempotent` that
-/// it is the first call of. `None` where no trace draws one: a task's is asked when its run has begun.
-pub fn drawn_as(lir: &Lir, r: RuleId) -> Option<RuleId> {
-    let rule = lir.rule(r);
-    let of = rule.first_of.unwrap_or(r);
-    let is_drawn = || lir.laws.iter().any(|l| l.traced.contains(&of) || l.start_rules.contains(&of));
-    (!rule.pre.is_empty() && rule.kind != RuleKind::Task && is_drawn()).then_some(of)
-}
-
-/// The hook of `Program` that a program has in whose traces a `@pre` may rule a drawn call out.
-pub fn hook(cx: &Cx<'_>) -> Option<String> {
-    let rules = (0..cx.lir.rules.len()).filter_map(|r| drawn_as(cx.lir, RuleId(r as u32)));
-    let rules: BTreeSet<RuleId> = rules.collect();
-    if rules.is_empty() {
-        return None;
-    }
-    let mut arms: Vec<String> =
-        rules.iter().map(|r| format!("Event::{} {{ .. }} => {},", cx.names.event(*r), r.index())).collect();
-    let events = (0..cx.lir.rules.len()).filter(|r| crate::kernel::is_event(cx.lir, RuleId(*r as u32))).count();
-    if events > rules.len() {
-        arms.push("_ => return call(self, event).map(Some),".into());
-    }
-    Some(format!(
-        "fn drawn<T>(&mut self, event: Event, call: impl FnOnce(&mut Self, Event) -> R<T>) -> R<Option<T>> {{ \
-         let rule = match &event {{ {} }}; rt::contract::drawn(rule, || call(self, event)) }}",
-        arms.join(" ")
-    ))
-}
+use spec_lang_lir::{Contract, Info};
 
 impl Fx<'_, '_> {
     /// What a call owes. `drawn`: the rule by whose name a trace draws it.

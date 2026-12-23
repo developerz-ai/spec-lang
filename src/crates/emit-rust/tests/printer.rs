@@ -550,6 +550,86 @@ law never_less(t: Trace[fill], name: Text) =
   t.states.all(w => w.level >= 2) and t.steps.all(s => not s.event.is(fill(0, name)));
 ";
 
+/// Laws that look past the end of a trace, one of them over a task whose calls are made to go wrong.
+const AHEAD: &str = r#"@why("another machine: it may do what it is asked and not be heard")
+@uses(bank.write)
+handler bank {
+  @uses(bank.write)
+  @fails(Unreachable)
+  task charge(order: Int, note: Text);
+}
+
+@why("counts how often it was asked")
+handler PretendBank(asked: mut List[Int] = []) = {
+  bank.charge(order, note) -> asked.push(order);
+}
+
+type OrderNo = 0..=5;
+
+state captured: Set[OrderNo];
+state failed: Set[OrderNo];
+state since: Option[Time] = none;
+
+rule keep(order: OrderNo) = {
+  captured.insert(order);
+}
+
+rule give_up(order: OrderNo, note: Text) = {
+  failed.insert(order);
+}
+
+@retry(3, backoff: 2s, on: Unreachable, exhausted: give_up)
+task capture(order: OrderNo, note: Text) = {
+  bank.charge(order, note: note);
+  keep(order);
+}
+
+@guard(since == none else IsRunning)
+rule begin() = {
+  since = Some(now());
+}
+
+@on(every(1min))
+rule stop_old() = {
+  if since != none and now() - (since else 0s) >= 2min { since = none; }
+}
+
+law it_settles(t: Trace[capture | crash], o: OrderNo, no: OrderNo, note: Text, more: Option[Text]) =
+  t.steps.any(it.event.is(capture(o, note))) implies t.eventually(o in it.captured or o in it.failed or no == 9);
+
+law it_stops(t: Trace[begin | stop_old]) =
+  t.steps.all(s => s.event.is(begin()) and s.reply.is(Ok(_)) implies t.within(3min, it.since == none) and s.before.at <= s.at);
+"#;
+
+/// Owned values: a trace hands on those that somebody has.
+const HELD: &str = r#"type Slot(no: 0..<4);
+
+state free: Set[0..<4] = Set(0, 1, 2, 3);
+
+@guard(free != Set() else Full)
+rule claim() -> own Slot = machine {
+  let no = free.list.min() else fail Full;
+  free.remove(no);
+  return Slot(no: no);
+}
+
+rule release(other: own Slot, why: Text) = machine {
+  free.insert(other.no);
+}
+
+@pre(times > 0)
+rule swap(a: own Slot, b: own Slot, times: Int) -> own Slot = machine {
+  release(b, why: "swapped");
+  return a;
+}
+
+law held_or_free(t: Trace[claim | release | swap]) =
+  t.states.all(s => s.free.size + s.live(Slot).size == 4);
+
+law of_two_runs(a: Trace[claim | release], b: Trace[claim | release]) =
+  a.states.first == b.states.first and b.states.all(s => s.free.size + s.live(Slot).size == 4);
+"#;
+
 /// Writes a printed workspace over the one of an earlier run, whose build it goes on with. The workspace takes every folder
 /// in it as a member, so a program that is not printed any more has to go: it would be linted beside a runtime of today.
 fn write_workspace(dir: &Path, files: Vec<OutFile>) {
@@ -595,6 +675,8 @@ fn what_is_printed_passes_the_linter() {
         ("kept", KEPT),
         ("left_out", LEFT_OUT),
         ("owed", OWED),
+        ("ahead", AHEAD),
+        ("held", HELD),
     ];
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));

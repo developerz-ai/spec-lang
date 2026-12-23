@@ -527,7 +527,7 @@ fn rule_item(cx: &mut Cx<'_>, module: ModuleId, id: RuleId) -> String {
     lines.extend(prologue(&mut fx, &r.params, &r.body, &r.info.qualified));
     let (first, then) = r.around_pre();
     lines.extend(first.iter().map(|g| guard(&mut fx, g)));
-    lines.extend(fx.pre(&r.info, &r.pre, crate::contract::drawn_as(fx.cx.lir, id)));
+    lines.extend(fx.pre(&r.info, &r.pre, crate::drawn::drawn_as(fx.cx.lir, id)));
     lines.extend(then.iter().map(|g| guard(&mut fx, g)));
     let gives = Gives { ty: &r.result, check: r.asks(), post: &r.post };
     let body = body(&mut fx, &r.info, &r.params, &r.body, gives);

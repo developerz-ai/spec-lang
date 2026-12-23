@@ -449,14 +449,15 @@ pub fn kernel(lir: &Lir) -> Vec<Diag> {
     }
 }
 
-/// `@mmio`, and the owned values of a type.
+/// `@mmio`.
 pub fn devices(lir: &Lir) -> Vec<Diag> {
-    let what = |s: &State| match s.role {
-        StateRole::Program | StateRole::Kernel => None,
-        StateRole::Device => Some("a device"),
-        StateRole::Ledger(_) => Some("a type whose values are owned"),
-    };
-    lir.states.iter().filter_map(|s| what(s).map(|w| of(&s.info, w))).collect()
+    lir.states.iter().filter(|s| s.role == StateRole::Device).map(|s| of(&s.info, "a device")).collect()
+}
+
+/// The owned values of a type.
+pub fn ledgers(lir: &Lir) -> Vec<Diag> {
+    let ledgers = lir.states.iter().filter(|s| matches!(s.role, StateRole::Ledger(_)));
+    ledgers.map(|s| of(&s.info, "a type whose values are owned")).collect()
 }
 
 /// `Replicated[T, eventual]`.

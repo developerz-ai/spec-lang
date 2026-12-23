@@ -179,10 +179,12 @@ const fn law(
         traced: &[0],
         start: &[0],
         whole_decides: false,
+        ahead: false,
         starts_under,
         binds_stored: false,
         has_params,
         compares: None,
+        planned: None,
         mentions: NOTHING,
         draw,
     }

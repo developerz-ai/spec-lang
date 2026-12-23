@@ -1,6 +1,6 @@
 # emit-rust
 
-> **Status `As of 2026-12-23`.** The Rust printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target rust` agrees on every program that the LIR runs, 161; the todo app and the platformer build from it and pass their gates and parity suites.
+> **Status `As of 2026-12-23`.** The Rust printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target rust` agrees on every program that the LIR runs, 205; the todo app and the platformer build from it and pass their gates and parity suites.
 
 `Rust` implements `spec_lang_lir::Printer` for `@target(rust)`. `tests(lir)` is a Cargo project whose `bin/test` runs every check; `batch(programs)` is one such project for many programs; `app(lir, name)` adds the manifest as Rust data and the runtimes of the app's libraries. It names no program and no library.
 
@@ -20,6 +20,8 @@
 | `seen.rs` | `seen.rs`: every value a world, a call or a constant holds, by the type it stands at: what a draw takes again |
 | `machine.rs` `undo.rs` `checks.rs` | the world and traces; what a write leaves to undo; every check as data |
 | `pretend.rs` | handlers as checks run them: which pretend answers, and what each operation does then |
+| `drawn.rs` | the calls that a trace draws and nobody makes: whose `@pre` does not hold, and that hand on what nobody owns |
+| `faults.rs` | the call that a trace with planned faults begins with, and which of its arguments a law is then asked of |
 | `kernel.rs` | `waits.rs`: what the runtime asks of a program in which something waits, and what a call from outside every rule is |
 | `project.rs` `batch.rs` `app.rs` | the Cargo project of one program, of many, of an app with its manifest and library runtimes |
 | `runtime/rt/` | the prelude, copied into each project; a file per type of values (`time.rs`, `exact.rs`) only into one that names it, a batch has them all |
@@ -65,6 +67,9 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | A draw | `rt/draw.rs` has whole numbers, texts and sizes; `draw_time.rs`, `draw_date.rs`, `draw_url.rs`, `draw_amount.rs` and `draw_float.rs` the others, each only in a program that draws one. `Typed`, printed, is what was seen: the values of each type, and the numbers of each kind, for a length of time leans on no `Int` |
 | A recursive type | drawn as the engine draws it: past the fifth level only the variants of least height |
 | A law | a trace is judged with eight sets of its other parameters; one that starts in a drawn world some set refutes, where the law is assumed, says nothing. The world of a `@given` is built once, as a test's is, and each trace starts from a copy of that machine |
+| `own T` | a ledger, the list of the values that somebody owns, is a state of the `World` that no digest and no draw has. A trace hands on one of its values (`rt/owned.rs`), and calls no rule that wants more of them than there are (`Program::may_call`) |
+| `t.eventually`, `t.within` | after the last step a copy of the machine goes on by itself (`rt/ahead.rs`), and what it shows is the trace's tail: the claim holds, is false, or is open, which is `F-BLOCKED`. Only a law that asks has one |
+| A fault that no test lists | `LawDecl::planned` is `Some` for a law whose traces lead to a call of the outside: `rt/faults.rs` follows a few calls to their end, and each again with one thing going wrong, behind the drawn traces |
 | A failure's data | kept as `show` prints it, so two values that show alike are equal there |
 | A handler in a check | a struct with what its pretend is told and what it keeps. Where a test may name another, `Handlers` has an enum of those that may answer, and an operation asks which it is; with none that answers unasked it is an `Option`, and `None` stops `E-NAME-AMBIG`. `@given(Late(by: 3))` is `Given::Answer`: every pretend begins before the rest of the world is set, a parent's first |
 | A handler in an app | its pretend runs there too; the library's runtime reads the result (`out.text`) after the rule commits |
@@ -95,7 +100,7 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 
 | What | Result |
 |---|---|
-| Corpus | 161 of 180 programs agree with the engine in the status and the digest of every check (2026-12-23); 19 hold a form that is not lowered yet and are refused by name |
+| Corpus | 205 of 215 programs, POCs and libraries' suites among them, agree with the engine in the status and the digest of every check (2026-12-23); 10 hold a form that is not lowered yet and are refused by name |
 | Values | 2,961 of 2,961 lines of `values.tsv` (2026-12-23) hold in the runtime, and as printed programs, each on parameters and on literals |
 | The world | the 247 checks of `lir/vectors/world` end with the model's digest, from seed 0, one trace a law; `clippy --all-targets -D warnings` finds nothing in the programs printed |
 | `todo-app/gen/rust` | `bin/check` green; parity 68 of 68, 68 of 68 taking turns with `out/rust` over one store (`--mix`), `--race 40` with it loses none |
@@ -117,6 +122,6 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 - The `game` runtime checks the app's shape (the tick rule takes one record of `Bool` fields) when the app starts, not when it is built.
 - `tests/runtime.rs` leaves out the `raylib` runtime, which links a C library: only the platformer's gate runs it.
 - Provenance is per item, not per expression.
-- No generator draws a date, an address, bytes, or a text or list of a declared size: a property or a law with one is refused by name.
+- No generator draws bytes, a pattern, `Data` or a function, and neither does the engine's: a property or a law with one is refused by name.
 - `play` is checked by nobody but a person at the keyboard.
 - Two programs judged the apps; another will find what the runtimes lack.

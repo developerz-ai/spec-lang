@@ -74,7 +74,7 @@ An instance is one declaration for all claims its arguments could have, so `Tree
 
 A ledger is a part of a world for `==`, and nowhere else: it is not in the digest, no draw leans on what it holds, and a drawn world has it empty. How a trace uses it: [a choice](#traces). `@given` of two tests: [given worlds](#given-worlds).
 
-Refused, `E-UNSUPPORTED`: a `foreign` body with a `mut` parameter, for nothing says what the library leaves there. A program that has a ledger is refused by every printer, by the form `devices`.
+Refused, `E-UNSUPPORTED`: a `foreign` body with a `mut` parameter, for nothing says what the library leaves there. A printer that does not run ledgers refuses a program that has one, by the form `ledgers`.
 
 ### In the tree, not made by the lowering
 

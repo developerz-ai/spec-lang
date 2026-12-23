@@ -433,7 +433,8 @@ impl Fx<'_, '_> {
                     ..Code::default()
                 }
             }
-            Prim::StepAt => pure(format!("Time({}.at)", v(0))),
+            Prim::StepAt => pure(format!("{}({}.at)", self.cx.runtime_type("Time"), v(0))),
+            Prim::WorldAt => pure(format!("{}(rt::trace::Moment::at({}))", self.cx.runtime_type("Time"), r(0))),
             // `pending` refuses a program with any other.
             _ => pure(UNPRINTED.into()),
         };

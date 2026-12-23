@@ -1,11 +1,11 @@
 //! What happens in a trace of a program in which something waits: from its start, one choice after another, each drawn as
 //! the engine draws it.
 
-use super::law::{Executed, random_event};
+use super::law::{Executed, callable, random_event};
 use super::rng::Rng;
 use super::runner::Note;
 use super::time::Time;
-use super::world::{Happened, Traced, Waits, advance, first_due, happened, pick, what_is_due};
+use super::world::{Happened, Outside, Traced, Waits, advance, first_due, happened, pick, what_is_due};
 use super::{Int, R};
 
 /// How much of what waits runs after each call that leads to a start.
@@ -22,6 +22,10 @@ pub struct Passing {
     pub fires: &'static [usize],
     /// The rules that a step can be of, by their numbers.
     pub caused: &'static [usize],
+    /// The rules that it calls and that lead to a call to the outside, by their numbers.
+    pub calls_out: &'static [usize],
+    /// The longest time that it asks about after a step; `None` where it asks for more than one can say.
+    pub horizon: Option<Time>,
 }
 
 /// A program whose traces have more in them than calls.
@@ -34,6 +38,10 @@ pub trait Passes: Waits {
     fn forget(&mut self) -> R<()>;
     /// The call that a crash is.
     fn crash() -> Option<(Self::Event, Self::Out)>;
+    /// The tasks, by the numbers of their rules.
+    fn tasks() -> &'static [usize] {
+        &[]
+    }
     /// The tasks that have a run under way, each by the number of its rule and its name.
     fn under_way(&self) -> Vec<(usize, &'static str)> {
         Vec::new()
@@ -84,7 +92,7 @@ fn length(rng: &mut Rng, named: &[Time]) -> Time {
 }
 
 /// Runs `f` with the trace's own stream for every order that it draws.
-fn drawing<P: Waits, T>(m: &mut P, rng: &mut Rng, f: impl FnOnce(&mut P) -> R<T>) -> R<T> {
+pub(super) fn drawing<P: Waits, T>(m: &mut P, rng: &mut Rng, f: impl FnOnce(&mut P) -> R<T>) -> R<T> {
     m.between().order = Some(rng.clone());
     let given = f(m);
     if let Some(after) = m.between().order.take() {
@@ -122,7 +130,8 @@ pub fn start<P: Passes>(m: &mut P, l: usize) -> R<()> {
         m.forget()?;
     }
     let passing = &P::passing()[l];
-    m.between().traced = Some(Traced { fires: passing.fires, lossy: Some(passing.crash), ..Traced::default() });
+    let outside = Some(Outside::Drawn { crash: passing.crash });
+    m.between().traced = Some(Traced { fires: passing.fires, outside, ..Traced::default() });
     Ok(())
 }
 
@@ -141,7 +150,7 @@ pub fn step<P: Passes>(m: &mut P, event: P::Event, run: &mut Executed<P>) -> Res
 }
 
 /// The steps that happened since somebody last took them.
-fn taken<P: Passes>(m: &mut P, run: &mut Executed<P>) {
+pub(super) fn taken<P: Passes>(m: &mut P, run: &mut Executed<P>) {
     let steps = m.between().traced.as_mut().map(|t| std::mem::take(&mut t.steps));
     for Happened { event, reply, at, world } in steps.into_iter().flatten() {
         run.push(event, reply, at.0, world);
@@ -154,7 +163,7 @@ fn choose<P: Passes>(m: &mut P, rng: &mut Rng, l: usize) -> Result<bool, Note> {
     let mut ready = m.ready().map_err(note)?;
     let again = m.between().traced.as_ref().map_or(0, |t| t.again.len());
     let kinds = [
-        (4, !law.traced.is_empty(), Kind::Call),
+        (4, !callable(m, law.traced).is_empty(), Kind::Call),
         (4, !ready.is_empty(), Kind::Ready),
         (2, passing.timed, Kind::Advance),
         (1, again > 0, Kind::Again),
@@ -162,7 +171,7 @@ fn choose<P: Passes>(m: &mut P, rng: &mut Rng, l: usize) -> Result<bool, Note> {
     ];
     let Some(kind) = kind(rng, kinds) else { return Ok(false) };
     if kind == Kind::Call {
-        let event = random_event(m, rng, &law.mentions, law.traced)?;
+        let Some(event) = random_event(m, rng, &law.mentions, law.traced)? else { return Ok(false) };
         drawing(m, rng, |m| m.drawn(event, P::begin)).map_err(note)?;
         return Ok(true);
     }

@@ -18,13 +18,11 @@ pub const PENDING: &[Form] = &[
     given_calls_of_rules,
     large_arrays,
     limits,
-    liveness,
     note_values,
     notes,
     odd_operations,
     passes,
     places,
-    planned_faults,
     replicated,
 ];
 

@@ -353,9 +353,11 @@ impl Fx<'_, '_> {
                 self.of_task(e)
             }
             ExprKind::Engine { op, args } => self.engine(*op, args, e),
+            ExprKind::Liveness { trace, here, within, pred } => {
+                self.liveness(trace, here.as_deref(), within.as_deref(), pred)
+            }
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Liveness { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => {
@@ -363,6 +365,40 @@ impl Fx<'_, '_> {
                 Code::lit(UNPRINTED)
             }
         }
+    }
+
+    /// `t.within(d, p)`, `t.eventually(p)`.
+    fn liveness(&mut self, trace: &Expr, here: Option<&Expr>, within: Option<&Expr>, pred: &Expr) -> Code {
+        let mut items = vec![self.expr(trace)];
+        // The world after a step is the first that counts.
+        items.push(match here {
+            None => Code::lit("0"),
+            Some(x) => {
+                let c = self.expr(x);
+                let after = if matches!(x.ty, LTy::Step(_)) { ".after" } else { "" };
+                let at = if after.is_empty() { c.reference() } else { format!("&{}{after}", c.receiver()) };
+                Code { text: format!("rt::trace::Moment::index({at})"), atomic: true, place: false, ..c }
+            }
+        });
+        items.push(match within {
+            None => Code::lit("None"),
+            Some(d) => {
+                let c = self.value(d);
+                Code { text: format!("Some({})", c.text), atomic: true, ..c }
+            }
+        });
+        items.push(match &pred.kind {
+            ExprKind::Lambda(l) => self.lambda_inline(l, false),
+            _ => {
+                let f = self.expr(pred);
+                Code { text: format!("|world| {}.call(m, (world.clone(),))", f.receiver()), place: false, m: true, ..f }
+            }
+        });
+        let (pre, items) = self.args(items, false);
+        let [trace, here, within, pred] = items.as_slice() else { return Code::lit(UNPRINTED) };
+        let trace = self.lend(trace);
+        let text = format!("rt::ahead::comes({trace}, {}, {}, {})?", here.text, within.text, pred.text);
+        Code { pre, ..Code::val(text) }.failing().m(items.iter().any(|c| c.m))
     }
 
     fn collection(&mut self, xs: &[Expr], ty: &LTy, full: &str, empty: &str) -> Code {

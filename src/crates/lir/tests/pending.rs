@@ -81,6 +81,7 @@ const FORMS: &[(&str, Form)] = forms![
     budgets,
     kernel,
     devices,
+    ledgers,
     replicated,
     given_places,
     given_joins,
@@ -456,7 +457,7 @@ fn what_a_declaration_has_is_named_by_its_form() {
         ("kernel", |l| (l.rules[0].kind, l.rules[0].task) = (RuleKind::Task, Some(task()))),
         ("kernel", |l| l.kernel = Some(kernel())),
         ("devices", |l| l.states[0].role = StateRole::Device),
-        ("devices", |l| l.states[0].role = StateRole::Ledger(TypeId(2))),
+        ("ledgers", |l| l.states[0].role = StateRole::Ledger(TypeId(2))),
         ("replicated", |l| l.states[0].level = Some(Level::Eventual)),
         ("given_places", |l| {
             let place = Place { path: vec![PlaceStep::Field { ty: TypeId(2), index: 0 }], ..whole() };

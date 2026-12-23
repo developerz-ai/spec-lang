@@ -164,7 +164,7 @@ impl<'a> Cx<'a> {
             LTy::Reply(_) => "crate::machine::Reply".into(),
             LTy::Failure => "rt::Failure".into(),
             LTy::Step(_) => "crate::machine::Step".into(),
-            LTy::World => "crate::machine::World".into(),
+            LTy::World => "crate::machine::Moment".into(),
             LTy::Trace(_) => "crate::machine::Trace".into(),
             LTy::Never => "Never".into(),
         }

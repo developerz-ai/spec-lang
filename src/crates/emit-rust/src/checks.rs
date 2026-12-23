@@ -219,18 +219,22 @@ fn given_items(cx: &mut Cx<'_>, of: &str, name: &str, all: &[Given], items: &mut
 /// is asked of more than one prefix.
 fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) -> String {
     let f = format!("law_{number}");
-    let mut lines = Vec::new();
+    let (mut lines, mut seen) = (Vec::new(), Vec::new());
     let mut args = vec!["m".to_string()];
     let beside = if l.beside.is_some() { "beside" } else { "_" };
+    let (taken, written) = crate::faults::taken(cx, l);
     for (pi, p) in l.params.iter().enumerate() {
         if matches!(p.ty, LTy::Trace(_)) {
             args.push(if Some(pi) == l.trace { "t" } else { beside }.into());
             continue;
         }
-        lines.push(format!("let a{pi} = {};", draw_for(cx, &p.labels, &p.check)));
-        lines.push(format!("rt::digest::value({:?}, &a{pi});", p.name));
+        let mutable = if written.contains(&pi) { "mut " } else { "" };
+        lines.push(format!("let {mutable}a{pi} = {};", draw_for(cx, &p.labels, &p.check)));
+        seen.push(format!("rt::digest::value({:?}, &a{pi});", p.name));
         args.push(if cx.copy(&p.ty) { format!("a{pi}") } else { format!("a{pi}.clone()") });
     }
+    lines.extend(taken);
+    lines.extend(seen);
     let path = cx.names.path(None, l.info.module, &ident(&l.info.name));
     let drawn = lines.join(" ");
     lines.push(format!("Ok(Box::new(move |m: &mut Machine, t: Trace, {beside}: Trace| {path}({})))", args.join(", ")));
@@ -243,15 +247,17 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
     let numbers = |ids: &mut dyn Iterator<Item = usize>| ids.map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
     let given = given_items(cx, &l.info.qualified, &format!("given_law_{number}"), &l.given, items);
     format!(
-        "LawDecl {{ name: {:?}, given: &[{given}], traced: &[{}], start: &[{}], whole_decides: {}, starts_under: &[{}], binds_stored: {}, has_params: {}, compares: {}, mentions: {}, draw: {f} }},",
+        "LawDecl {{ name: {:?}, given: &[{given}], traced: &[{}], start: &[{}], whole_decides: {}, ahead: {}, starts_under: &[{}], binds_stored: {}, has_params: {}, compares: {}, planned: {}, mentions: {}, draw: {f} }},",
         l.info.qualified,
         numbers(&mut l.traced.iter().map(|r| r.index())),
         numbers(&mut l.start_rules.iter().map(|r| r.index())),
         l.whole_decides,
+        l.ahead,
         numbers(&mut l.starts_under.iter().map(|l| traced(cx.lir, *l))),
         l.binds_stored,
         l.others().next().is_some(),
         if l.beside.is_some() { "Some(rt::pair::runs)" } else { "None" },
+        if l.calls_out.is_empty() { "None" } else { "Some(rt::faults::planned)" },
         mentions(&l.mentions, &format!("law_{number}"))
     )
 }
