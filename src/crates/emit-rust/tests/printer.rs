@@ -8,6 +8,7 @@ use spec_lang_emit_rust::PRINTER;
 use spec_lang_ir::LibPath;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use spec_lang_wire::Scratch;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -549,6 +550,39 @@ law never_less(t: Trace[fill], name: Text) =
   t.states.all(w => w.level >= 2) and t.steps.all(s => not s.event.is(fill(0, name)));
 ";
 
+/// Writes a printed workspace over the one of an earlier run, whose build it goes on with. The workspace takes every folder
+/// in it as a member, so a program that is not printed any more has to go: it would be linted beside a runtime of today.
+fn write_workspace(dir: &Path, files: Vec<OutFile>) {
+    let printed: BTreeSet<_> = files.iter().filter_map(|f| f.path.split('/').next().map(str::to_string)).collect();
+    for old in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = old.file_name().to_string_lossy().into_owned();
+        if old.path().is_dir() && name != "target" && !printed.contains(&name) {
+            std::fs::remove_dir_all(old.path()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+    }
+    for f in files {
+        let path = dir.join(&f.path);
+        let made = std::fs::create_dir_all(path.parent().unwrap_or(dir));
+        made.and_then(|()| std::fs::write(&path, f.bytes)).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    }
+}
+
+#[test]
+fn a_program_that_is_not_printed_any_more_leaves_the_workspace() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-rust-workspace");
+    let print = |names: &[&'static str]| {
+        let lir = source("demo", "fn one() -> Int = 1;\n");
+        let programs: Vec<_> = names.iter().map(|n| (*n, &lir)).collect();
+        write_workspace(&dir, PRINTER.batch(&programs).unwrap_or_else(|ds| panic!("{ds:?}")));
+    };
+    let built = dir.join("target/kept");
+    std::fs::create_dir_all(&built).unwrap_or_else(|e| panic!("{e}"));
+    print(&["first", "second"]);
+    assert!(dir.join("first").is_dir() && dir.join("second").is_dir());
+    print(&["second"]);
+    assert!(!dir.join("first").exists() && dir.join("second").is_dir() && built.is_dir());
+}
+
 #[test]
 fn what_is_printed_passes_the_linter() {
     let programs = [
@@ -566,11 +600,7 @@ fn what_is_printed_passes_the_linter() {
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
     let files = PRINTER.batch(&programs).unwrap_or_else(|ds| panic!("{ds:?}"));
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-rust-linted");
-    for f in files {
-        let path = dir.join(&f.path);
-        let made = std::fs::create_dir_all(path.parent().unwrap_or(&dir));
-        made.and_then(|()| std::fs::write(&path, f.bytes)).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    }
+    write_workspace(&dir, files);
     let mut run = Command::new(env!("CARGO"));
     run.args(["clippy", "--quiet", "--offline", "--workspace", "--all-targets", "--", "-D", "warnings"]);
     let out = run.current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target")).output();
