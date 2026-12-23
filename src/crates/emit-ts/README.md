@@ -119,6 +119,17 @@ One machine under other load, `bun` 1.5.0. A write is wall time over 20,000 writ
 
 The platformer's checks take 13 s of CPU time (`user`, three runs on a busy machine: 12.2, 12.6 and 13.5 s). A third of it draws values, by `bun --cpu-prof`, and most of that goes through the world for one to draw again; what the constants hold is gone through once for a check.
 
+One start of the to-do app, in CPU time (`user` and `system`, 20 starts, least of five rounds on the same machine):
+
+| | ms |
+|---|---|
+| a program of one line, built as `bin/build` builds | 8.0 |
+| the app built by `bin/build`, its modules loaded and nothing done | 8.0 |
+| `--help` | 10.0 |
+| `list` | 11.5 |
+| `list`, built without bytecode | 19.0 |
+| `list` from the source, `bun src/main.ts` | 34 |
+
 ## Open choices
 
 | Question | Chosen |
