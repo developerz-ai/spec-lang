@@ -190,3 +190,33 @@ fn the_same_error_again_is_said_to_be_the_same_and_its_lesson_is_taught_once() {
     assert_eq!(has("3 edits in a row"), [false, false, true], "{reds:#?}");
     assert_eq!(has("\"lesson\""), [true, false, false], "{reds:#?}");
 }
+
+/// The name of a component is a type and its rows: a rename finds it in an effect too.
+#[test]
+fn a_component_is_renamed_in_the_effects_that_name_it() {
+    let rows = "\
+use game;
+
+component Pos(x: Int);
+
+system move(pos: mut Pos) = {
+  pos.x = pos.x + 1;
+}
+
+@uses(Pos.write)
+rule step() = {
+  move();
+}
+
+@given(Pos[Id(1)] -> Pos(0))
+test once = {
+  step();
+  assert Pos[Id(1)] == Pos(1);
+}
+";
+    let mut w = World::new("component");
+    std::fs::write(w.dir.join("m.slg"), rows).unwrap();
+    let reply = w.ask(0, r#"{"op":"rename","target":"Pos","to":"Place"}"#, true);
+    assert!(reply.ok, "{}", said(&reply));
+    assert_eq!(w.disk(), rows.replace("Pos", "Place"));
+}

@@ -43,3 +43,14 @@ law hot_is_off(
   i: -9rad..=9rad,
 ) =
   Speed(r, measured: w, temp: temp, m: Memory(i, last: 0[rad/s])) == (0%, Memory());
+
+@why("a platform's samples: the integral of the first is in the second, and a hot motor forgets it")
+test samples = {
+  assert Speed.sample(100[rad/s], measured: 99[rad/s], temp: 293K)
+    == Speed(100[rad/s], measured: 99[rad/s], temp: 293K);
+  assert Speed.sample(100[rad/s], measured: 99[rad/s], temp: 293K)
+    == Speed(100[rad/s], measured: 99[rad/s], temp: 293K, m: Memory(0.01rad, last: 1[rad/s]));
+  assert Speed.sample(100[rad/s], measured: 99[rad/s], temp: 360K) == (0%, Memory());
+  assert Speed.sample(100[rad/s], measured: 99[rad/s], temp: 293K)
+    == Speed(100[rad/s], measured: 99[rad/s], temp: 293K);
+}

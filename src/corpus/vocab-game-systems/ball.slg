@@ -1,0 +1,60 @@
+// vocab-game-systems pins: `system` of `libs/game`: what is done to each thing that has a row in all of some components.
+// What falls has a weight, what moves a speed.
+use game;
+
+const GRAVITY: Float[m/s²] = 9.81[m/s²];
+const STEP: Float[s] = 1[s] / 60;
+
+component Pos(x: Float[m], y: Float[m]);
+component Vel(x: Float[m/s] = 0[m/s], y: Float[m/s] = 0[m/s]);
+component Weight(pull: Float[m/s²] = GRAVITY);
+
+const ball: Id[Entity] = Id(1);
+const crate: Id[Entity] = Id(2);
+
+system fall(vel: mut Vel, weight: Weight) = {
+  vel.y = vel.y - weight.pull * STEP;
+}
+
+system move(pos: mut Pos, vel: Vel) = {
+  pos.x = pos.x + vel.x * STEP;
+  pos.y = (pos.y + vel.y * STEP).max(0m);
+}
+
+@on(tick(60Hz))
+@uses(Pos.write, Vel.write, Weight.read)
+rule step() = {
+  fall();
+  move();
+}
+
+@why("nothing passes through the ground")
+law no_tunnelling(t: Trace[step]) =
+  t.states.all(s => s.Pos.values.all(it.y >= 0m));
+
+@given(
+  Pos[ball] -> Pos(0m, y: 10m),
+  Vel[ball] -> Vel(3[m/s]),
+  Weight[ball] -> Weight(),
+  Pos[crate] -> Pos(5m, y: 0m),
+  Vel[crate] -> Vel(1[m/s]),
+)
+test falls_one_second = {
+  for _ in 1..=60 { step(); }
+  assert Pos[ball].y in 5.01325m ± 0.00001m;
+  assert Pos[ball].x in 3m ± 0.00001m;
+  assert Pos[crate].x in 6m ± 0.00001m;
+  assert Pos[crate].y == 0m and Vel[crate] == Vel(1[m/s]);
+}
+
+@given(Pos[crate] -> Pos(5m, y: 3m), Weight[crate] -> Weight(), Vel[ball] -> Vel(1[m/s]))
+test a_system_asks_for_all_of_its_components = {
+  step();
+  assert Pos[crate] == Pos(5m, y: 3m) and Pos.size == 1 and Vel[ball] == Vel(1[m/s]);
+}
+
+test one_thing_without_a_world = {
+  var pos = Pos(0m, y: 1m);
+  move.one(mut pos, vel: Vel(y: -90[m/s]));
+  assert pos == Pos(0m, y: 0m);
+}

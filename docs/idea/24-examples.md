@@ -386,7 +386,7 @@ test falls_one_second = {
 
 A place is its two fields and each is moved by itself, because `+` on a record would be a second meaning of `+` that a reader has to look up ([03](03-types-and-claims.md#limits)). A thing in the world is an `Id[Entity]`, and what it is made of are the components that have a row for it, so a test gives the rows and asks for them like those of any map.
 
-`component` runs ([`libs/game`](../../libs/game/README.md)); `system`, `@post`, `@within` with `per:` and `@alloc` do not yet.
+`component` and `system` run ([`libs/game`](../../libs/game/README.md)); `@post`, `@within` with `per:` and `@alloc` on a system do not.
 
 ## Kubernetes service
 
@@ -503,7 +503,7 @@ app Drive(rules: [Speed.sample]);
 
 What the controller remembers is a value: it is given a `Memory` and gives the next one back, so a law can run it. A `mut` parameter would need a place to lend, and a law has none. `k` and `tau` are parameters of the laws, so each holds for every motor of the series and a counterexample names the motor. `settles` starts at 1 rad/s, because 2% of the smallest set points is less than a `Float` can tell apart. That a hot motor gets no current is a branch of the controller, where a law sees it.
 
-It runs but for `Speed.sample`, the rule that a platform calls once a period and that keeps the memory in between ([`libs/control`](../../libs/control/README.md#limits)).
+`Speed.sample` is the rule that a platform calls once a period; it keeps the memory in between ([`libs/control`](../../libs/control/README.md)). All of this runs in the engine, where `@alloc(none)` is checked and `@within` is stated: nothing there measures it, and no printer has a Cortex-M4.
 
 ## Kernel page allocator
 

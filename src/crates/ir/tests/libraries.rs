@@ -89,9 +89,10 @@ fn a_contract_is_a_module_named_after_its_library() {
     assert_eq!(p.library("raylib").unwrap().module, m.id);
     let f = p.fns.iter().find(|f| f.info.name == "is_key_down").unwrap();
     assert_eq!(f.body.foreign().unwrap().symbol, "raylib#IsKeyDown");
-    // The contract uses `game` for its effects, so loading raylib loaded game, and game loaded cli.
+    // The contract uses `game` for its effects, so loading raylib loaded game, and game loaded cli and the words
+    // that its kinds are written with.
     let names: Vec<&str> = p.libraries.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names, ["cli", "game", "raylib"]);
+    assert_eq!(names, ["cli", "vocab", "game", "raylib"]);
 }
 
 /// The words of a library are in a module of its own, behind every other, and that module has no declarations.

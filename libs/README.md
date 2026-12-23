@@ -6,7 +6,7 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 |---|---|
 | [`core`](core/README.md) | what every program has without a `use`: the members of the built-in types, `clock`, `random`, `tasks` and the faults a test can set |
 | [`cli`](cli/README.md) | a program run from a shell: trigger `cli`, app notes `@bin` `@store`, handler `out` |
-| [`game`](game/README.md) | a fixed-tick game with a window: trigger `tick`, app notes `@bin` `@window`, an app shape, handlers `screen` `keys`; offers `cli`'s `out` |
+| [`game`](game/README.md) | a fixed-tick game with a window: kinds `component` and `system`, trigger `tick`, app notes `@bin` `@window`, an app shape, handlers `screen` `keys`; offers `cli`'s `out` |
 | [`errors`](errors/README.md) | the kind `error`, with `@status` `@fix` `@retryable`: a refusal with a cause, a code and a status |
 | [`infra`](infra/README.md) | the kinds `database`, with backups that a drill reads back, `service` and `network`; a cloud and a cluster that can go wrong |
 | [`jobs`](jobs/README.md) | triggers of the calendar, `daily` and `cron`; what a task asks of its run, `run.attempt`, `run.due` and `run.key` |

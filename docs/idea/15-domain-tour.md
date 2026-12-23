@@ -255,7 +255,7 @@ app Rover(rules: [Follow.sample]);
 | Foreign | perception, localisation, motor firmware |
 | Hard | the law covers `speed`, not the room. Lidar error and braking distance need a plant model, and that model is `assumed` |
 
-A robot's loop is a [`controller`](../../libs/control/README.md) like any other, so it takes no words of its own. `Follow.sample` is the rule that a platform calls once a period. `@within` on a function is not built, and no platform is.
+A robot's loop is a [`controller`](../../libs/control/README.md) like any other, so it takes no words of its own. `Follow.sample` is the rule that a platform calls once a period. It runs in the engine, which states `@within` and measures nothing; no platform is built.
 
 ## Data and ML: promote a model only if it is better
 

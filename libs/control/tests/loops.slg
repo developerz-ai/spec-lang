@@ -57,3 +57,21 @@ law stays_between(up: 0.001[K/s]..=0.01[K/s], down: 0.001[K/s]..=0.01[K/s], star
     span: 2h,
   ).all(s => LOW - down * (Keep.period + 1ms) <= s.plant.temp
     and s.plant.temp <= HIGH + up * (Keep.period + 1ms));
+
+@why("as a platform runs it: what it remembers is kept between the samples and is told to nobody")
+test sampled_as_called(temps: List[290K..=296K]) = {
+  var was = Off;
+  for temp in temps {
+    let answer = Keep(temp, was: was);
+    assert Keep.sample(temp) == answer;
+    match answer {
+      (_, next) => { was = next; }
+    }
+  }
+}
+
+test begins_with_its_default = {
+  assert Keep.sample(293K) == (Off, Off);
+  assert Keep.sample(291K) == (On, On);
+  assert Keep.sample(293K) == (On, On);
+}
