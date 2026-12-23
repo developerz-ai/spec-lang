@@ -326,6 +326,14 @@ List<V> values(const Map<K, V>& m) {
   for (const auto& [k, v] : m) out.push_back(v);
   return out;
 }
+// `m.entries`: a record of the program for each key, with its value.
+template <class Entry, class K, class V>
+List<Entry> entries(const Map<K, V>& m) {
+  List<Entry> out;
+  out.reserve(m.size());
+  for (const auto& [k, v] : m) out.push_back(Entry{k, v});
+  return out;
+}
 template <class K, class V>
 Option<V> get(const Map<K, V>& m, const std::type_identity_t<K>& key) {
   const auto it = m.find(key);

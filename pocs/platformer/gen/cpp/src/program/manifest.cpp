@@ -552,7 +552,7 @@ return to_data(slg_program::hop::world::far(rt::from<slg_program::hop::geom::Vec
 }},
 },
 .states = {{"hop.world.stage", "stage", &type_level}, {"hop.world.ticks", "ticks", &type_int}, {"hop.world.player", "player", &type_player}, {"hop.world.taken", "taken", &type_set_int}, {"hop.world.crawlers", "crawlers", &type_map_int_crawler}, {"hop.world.lives", "lives", &type_range_0_3}, {"hop.world.mode", "mode", &type_mode}},
-.world = [](const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.stage), to_data(ctx.world.ticks), to_data(ctx.world.player), to_data(ctx.world.taken), to_data(ctx.world.crawlers), to_data(ctx.world.lives), to_data(ctx.world.mode)}); },
+.world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.stage), to_data(ctx.world.ticks), to_data(ctx.world.player), to_data(ctx.world.taken), to_data(ctx.world.crawlers), to_data(ctx.world.lives), to_data(ctx.world.mode)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.stage);
 from_data(data.values().at(1), ctx.world.ticks);

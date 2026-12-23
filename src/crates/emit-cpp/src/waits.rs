@@ -358,7 +358,7 @@ fn task(g: &Gen<'_>, t: &TaskRuns, out: &mut String) {
     if rule.guards.iter().any(|x| x.kind == GuardKind::Access) {
         let mut fx = Fx::new(g, Some("ctx"), rule.info.span);
         fx.caller = Caller::Task;
-        let (plain, _) = params(g, &mut fx, &rule.params, Some(&machine_param()));
+        let plain = params(g, &mut fx, &rule.params, Some(&machine_param())).plain;
         let mut body = String::new();
         guards(&mut fx, &rule.guards, GuardKind::Access, &mut body);
         let head = format!("// Who may call {} from outside.\nvoid {name}_access({plain})", rule.info.qualified);

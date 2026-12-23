@@ -102,7 +102,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         match &s.kind {
             StmtKind::Let { name, mutable, check, value, ty } => {
                 let v = self.expr(value);
-                let Declared { mark: unused, name: cpp } = self.declare(name);
+                let Declared { mark: unused, name: cpp, .. } = self.declare(name);
                 let konst = if *mutable { "" } else { "const " };
                 // A variable that is assigned later keeps its declared type, whatever the first value's C++ type.
                 let decl = if *mutable || matches!(value.ty, LTy::Never) { self.g.ty(ty) } else { "auto".into() };
@@ -151,7 +151,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                     items = copy;
                 }
                 self.push_scope();
-                let Declared { mark: unused, name } = self.declare(var);
+                let Declared { mark: unused, name, .. } = self.declare(var);
                 let _ = writeln!(out, "for ({unused}const auto& {name} : {items}) {{");
                 self.nested(body, out, ret);
                 self.pop_scope();
@@ -330,7 +330,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// The value, then the keys, then `conform` of both, then the write, then the claims around it.
-    fn assign(&mut self, p: &Place, value: &Expr, out: &mut String) {
+    pub fn assign(&mut self, p: &Place, value: &Expr, out: &mut String) {
         let keys: Vec<&Expr> = walk::keys(p).collect();
         let checked = p.asks().filter(|c| self.g.checks(c));
         let key_checked = p.key.as_ref().filter(|c| self.g.checks(c));

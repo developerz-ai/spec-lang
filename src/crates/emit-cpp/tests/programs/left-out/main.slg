@@ -1,0 +1,27 @@
+// Each parameter that is only a `_` is held against its own type, whoever leaves it out: a function, or a pretend.
+type Few = 0..=100;
+
+@uses(post.write)
+handler post {
+  @uses(post.write)
+  rule send(a: Few, b: Few);
+}
+
+handler Deaf() = {
+  post.send(_, _) -> ();
+}
+
+fn third(_: Few, _: Few, n: Int) -> Int = n;
+
+fn named(_: Few, _: Text, n: Int) -> Int = n;
+
+@uses(post.write)
+rule tell(a: Int, b: Int) = { post.send(a, b); }
+
+test the_first_is_no_few = { assert third(1000, 1, n: 1) == 1; }
+test the_second_is_no_few = { assert third(1, 1000, n: 1) == 1; }
+test both_are = { assert third(1, 1, n: 1) == 1; }
+test the_first_beside_a_text_is_no_few = { assert named(1000, "a", n: 1) == 1; }
+test each_is_its_own = { assert named(1, "a", n: 1) + named(1, "b", n: 2) == 3; }
+test told_no_few = { tell(1000, 1); }
+test told_two = { tell(1, 2); }

@@ -30,17 +30,6 @@ void from_data(const rt::Data& data, Piece& value) {
   from_data(data.values().at(1), value.kind);
 }
 
-rt::Data to_data(const Step& value) {
-  using rt::to_data;
-  return rt::Data::fields(0, {to_data(value.files), to_data(value.ranks)});
-}
-
-void from_data(const rt::Data& data, Step& value) {
-  using rt::from_data;
-  from_data(data.values().at(0), value.files);
-  from_data(data.values().at(1), value.ranks);
-}
-
 }  // namespace slg_program::chess::board
 
 namespace slg_program::chess::ending {
@@ -51,43 +40,6 @@ rt::Data to_data(Reason value) {
 
 void from_data(const rt::Data& data, Reason& value) {
   value = static_cast<Reason>(data.variant());
-}
-
-rt::Data to_data(const Verdict& value) {
-  using rt::to_data;
-  if ([[maybe_unused]] const auto* v = std::get_if<Verdict::Open>(&value.alt)) {
-    return rt::Data::fields(0, {});
-  }
-  if (const auto* v = std::get_if<Verdict::Mate>(&value.alt)) {
-    return rt::Data::fields(1, {to_data(v->winner)});
-  }
-  if (const auto* v = std::get_if<Verdict::Draw>(&value.alt)) {
-    return rt::Data::fields(2, {to_data(v->by)});
-  }
-  rt::stop("E-RUNTIME", "a sum without a variant");
-}
-
-void from_data(const rt::Data& data, Verdict& value) {
-  using rt::from_data;
-  switch (data.variant()) {
-    case 0: {
-      Verdict::Open v;
-      value.alt = std::move(v);
-      break;
-    }
-    case 1: {
-      Verdict::Mate v;
-      from_data(data.values().at(0), v.winner);
-      value.alt = std::move(v);
-      break;
-    }
-    default: {
-      Verdict::Draw v;
-      from_data(data.values().at(0), v.by);
-      value.alt = std::move(v);
-      break;
-    }
-  }
 }
 
 }  // namespace slg_program::chess::ending
@@ -147,24 +99,6 @@ void from_data(const rt::Data& data, Position& value) {
   from_data(data.values().at(3), value.passed);
   from_data(data.values().at(4), value.quiet);
   from_data(data.values().at(5), value.round);
-}
-
-rt::Data to_data(const Castle& value) {
-  using rt::to_data;
-  return rt::Data::fields(0, {to_data(value.right), to_data(value.side), to_data(value.king), to_data(value.king_to),
-                              to_data(value.rook), to_data(value.rook_to), to_data(value.empty), to_data(value.safe)});
-}
-
-void from_data(const rt::Data& data, Castle& value) {
-  using rt::from_data;
-  from_data(data.values().at(0), value.right);
-  from_data(data.values().at(1), value.side);
-  from_data(data.values().at(2), value.king);
-  from_data(data.values().at(3), value.king_to);
-  from_data(data.values().at(4), value.rook);
-  from_data(data.values().at(5), value.rook_to);
-  from_data(data.values().at(6), value.empty);
-  from_data(data.values().at(7), value.safe);
 }
 
 }  // namespace slg_program::chess::position

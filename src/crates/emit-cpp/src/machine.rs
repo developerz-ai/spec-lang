@@ -2,7 +2,7 @@
 //! pretends, and `program::Machine`: the world and the handlers, written
 //! through `rt::Atomic`, which takes both back on a failure.
 
-use crate::decls::{ModuleDecls, Unit, banner, origin, params, prologue};
+use crate::decls::{ModuleDecls, Params, Unit, banner, origin, params, prologue};
 use crate::emit::{Declared, Fx, Gen, Ret};
 use crate::family::Family;
 use crate::names::{HandlerNames, PretendNames, different, ident, path, string_literal};
@@ -85,7 +85,7 @@ fn pretend_decl(
     );
     if is_told(g, p) {
         let mut fx = Fx::new(g, None, p.span);
-        let (_, defaulted) = params(g, &mut fx, &p.config, None);
+        let defaulted = params(g, &mut fx, &p.config, None).defaulted;
         let explicit = if p.config.is_empty() { "" } else { "explicit " };
         let head = fx.resolve(&format!("{explicit}{class}({defaulted});\n"));
         out.push_str(&head.replace("[[maybe_unused]] ", ""));
@@ -113,9 +113,9 @@ fn pretend_decl(
 fn told(g: &Gen<'_>, p: &Pretend, names: &PretendNames, out: &mut String) {
     let mut fx = Fx::new(g, None, p.span);
     names.told.iter().chain(&names.state).for_each(|n| fx.reserve(n));
-    let (plain, _) = params(g, &mut fx, &p.config, None);
+    let Params { plain, names: told, .. } = params(g, &mut fx, &p.config, None);
     let mut body = String::new();
-    prologue(&mut fx, &p.config, &mut body);
+    prologue(&mut fx, &p.config, &told, &mut body);
     for (c, name) in p.config.iter().zip(&names.told).filter(|(c, _)| is_read(p, c)) {
         let _ = writeln!(body, "{name} = {};", fx.local(&c.name));
     }
@@ -177,13 +177,13 @@ fn pretend_impl(
         members.for_each(|(s, member)| fx.bind(&s.name, member));
         let mut params = Vec::new();
         let mut body = String::new();
-        for (param, (source, _)) in ps.iter().zip(&arm.params) {
-            let Declared { mark, name } = fx.declare(source);
+        let locals: Vec<Declared> = arm.params.iter().map(|(source, _)| fx.declare(source)).collect();
+        for (param, Declared { mark, name, .. }) in ps.iter().zip(&locals) {
             params.push(format!("{mark}{} {name}", g.param_ty(&param.ty)));
         }
         // To ask for the name of one without claims would count as a use of it.
-        for (param, (source, _)) in ps.iter().zip(&arm.params).filter(|(p, _)| g.checks(&p.check)) {
-            let cpp = fx.local(source);
+        for (param, local) in ps.iter().zip(&locals).filter(|(p, _)| g.checks(&p.check)) {
+            let cpp = fx.read(local);
             if let Some(c) = fx.conform(&param.check, &cpp) {
                 let what = string_literal(&format!("argument `{}` of `{}.{}`", param.name, h.name, o.name));
                 let _ = writeln!(body, "rt::claim({c}, {what});");
@@ -387,7 +387,7 @@ fn externs<'a>(g: &Gen<'a>) -> Vec<Foreign<'a>> {
 
 /// Whether the program declares a foreign symbol.
 pub fn has_foreign(g: &Gen<'_>) -> bool {
-    !g.names.foreign.is_empty()
+    !g.names.foreign.symbols.is_empty()
 }
 
 /// `include/program/foreign.hpp`, and its two bodies: blocked for tests, and bound to the libraries'
@@ -425,7 +425,7 @@ pub fn foreign(g: &Gen<'_>, real: bool) -> Vec<Unit> {
     }
     bound.push('\n');
     for library in libraries {
-        let ns = Gen::foreign_ns(library);
+        let ns = g.foreign_ns(library);
         for text in [&mut h, &mut blocked, &mut bound] {
             let _ = writeln!(text, "namespace {ns} {{");
         }

@@ -557,7 +557,7 @@ return rt::Data{rt::unit};
 .fns = {
 },
 .states = {{"sheet.book.cells", "cells", &type_map_cell_content}, {"sheet.book.values", "values", &type_map_cell_value}, {"sheet.book.readers", "readers", &type_map_block_set_cell}, {"sheet.book.past", "past", &type_list_edit}, {"sheet.book.future", "future", &type_list_edit}},
-.world = [](const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.cells), to_data(ctx.world.values), to_data(ctx.world.readers), to_data(ctx.world.past), to_data(ctx.world.future)}); },
+.world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.cells), to_data(ctx.world.values), to_data(ctx.world.readers), to_data(ctx.world.past), to_data(ctx.world.future)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.cells);
 from_data(data.values().at(1), ctx.world.values);

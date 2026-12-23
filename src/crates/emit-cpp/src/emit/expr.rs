@@ -4,6 +4,7 @@
 
 use super::pattern::is_place;
 use super::{Caller, Code, Declared, Fx, Ret, prims, value};
+use crate::headers::Apart;
 use crate::names::string_literal;
 use spec_lang_ir::{HandlerId, TypeId};
 use spec_lang_lir::facts::Effects;
@@ -16,6 +17,25 @@ use std::fmt::Write;
 impl<'g, 'a> Fx<'g, 'a> {
     /// `e` as a C++ expression.
     pub fn expr(&mut self, e: &Expr) -> Code {
+        match self.g.apart(e) {
+            Some(apart) => self.call_apart(apart, e),
+            None => self.here(e),
+        }
+    }
+
+    /// The value of a default that is a function of its own, as that function gives it.
+    pub fn opened(&mut self, default: &Expr) -> String {
+        self.here(default).at(2)
+    }
+
+    fn call_apart(&mut self, apart: &Apart<'a>, e: &Expr) -> Code {
+        let mut args: Vec<String> = self.g.needs_ctx(e).then(|| self.ctx(e.span)).into_iter().collect();
+        args.extend(apart.reads.iter().map(|p| self.local(&p.name)));
+        let ns = self.g.module_ns(apart.module);
+        Code::atom(format!("{ns}::{}({})", apart.name, args.join(", ")))
+    }
+
+    fn here(&mut self, e: &Expr) -> Code {
         match &e.kind {
             ExprKind::Unit => Code::atom("rt::unit"),
             ExprKind::Bool(b) => Code::atom(if *b { "true" } else { "false" }),
@@ -179,6 +199,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// A value of a type the context already names: an empty collection or `none` is `{}`.
     pub fn expr_typed(&mut self, e: &Expr) -> String {
         match &e.kind {
+            _ if self.g.is_apart(e) => self.expr(e).at(2),
             ExprKind::None => "{}".into(),
             ExprKind::List(xs) | ExprKind::SetOf(xs) if xs.is_empty() => "{}".into(),
             ExprKind::MapOf(xs) if xs.is_empty() => "{}".into(),
@@ -333,7 +354,8 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     /// How many arguments a call writes: the last are left to the defaults of the C++ function.
     fn written(&self, params: &[Param], args: &[Option<Expr>]) -> usize {
-        args.iter().rposition(Option::is_some).map_or(0, |i| i + 1).max(self.g.first_cpp_default(params))
+        let given = args.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
+        if given == params.len() { given } else { given.max(self.g.first_cpp_default(params)) }
     }
 
     /// The arguments a call writes, unless a default that stands for one reads the parameters before it.
@@ -372,7 +394,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             .params
             .iter()
             .map(|(n, t)| {
-                let Declared { mark, name } = self.declare(n);
+                let Declared { mark, name, .. } = self.declare(n);
                 format!("{mark}{} {name}", self.g.param_ty(t))
             })
             .collect();

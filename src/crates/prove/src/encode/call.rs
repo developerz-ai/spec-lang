@@ -21,7 +21,7 @@ impl<'l> Encoder<'l> {
 
     pub(super) fn call_fn(&mut self, fl: &mut Flow<'l>, f: FnId, args: Given<'l>, span: Span) -> R<Sv<'l>> {
         let d = self.lir.func(f);
-        let Some(params) = self.prologue(fl, &d.info, &d.params, args, span)? else { return Ok(Sv::Dead) };
+        let Some(params) = self.prologue(fl, Callee::Fn(f), args, span)? else { return Ok(Sv::Dead) };
         let own = std::mem::replace(&mut self.own, false);
         let (path, handled, unknowns) = (self.path.len(), self.handled, self.unknowns);
         let (log, calls, under) = (self.log.len(), self.calls.len(), self.under.len());
@@ -87,22 +87,32 @@ impl<'l> Encoder<'l> {
     }
 
     /// The parameters as locals: absent ones by their defaults, which see those before them, then the check of each. The
-    /// caller answers for all of them, at `span`; the evaluator says it where the parameters are declared.
+    /// caller answers for all of them, at `span`; the evaluator says it where the parameters are declared. A default whose
+    /// own calls come back to it ends where a run has the argument for it, and as terms never.
     fn prologue(
         &mut self,
         fl: &mut Flow<'l>,
-        info: &'l Info,
-        params: &'l [Param],
+        callee: Callee,
         args: Given<'l>,
         span: Span,
     ) -> R<Option<Vec<Local<'l>>>> {
+        let (info, params): (&'l Info, &'l [Param]) = match callee {
+            Callee::Fn(f) => (&self.lir.func(f).info, &self.lir.func(f).params),
+            Callee::Rule(r) => (&self.lir.rule(r).info, &self.lir.rule(r).params),
+        };
         let own = std::mem::replace(&mut self.own, false);
         let (around, mark) = (std::mem::take(&mut fl.locals), fl.fails.len());
         let mut values = Ok(());
         for (p, a) in params.iter().zip(args) {
             let value = match (a, &p.default) {
                 (Some(v), _) => Ok(v),
-                (None, Some(d)) => self.expr(fl, d),
+                (None, Some(_)) if self.defaults.contains(&callee) => lost(span, "a default that leaves itself out"),
+                (None, Some(d)) => {
+                    self.defaults.push(callee);
+                    let value = self.expr(fl, d);
+                    self.defaults.pop();
+                    value
+                }
                 (None, None) => lost(info.span, "an argument that is missing"),
             };
             match value {
@@ -220,7 +230,7 @@ impl<'l> Encoder<'l> {
         if d.kind == RuleKind::Task {
             return lost(span, "a call of a task");
         }
-        let Some(params) = self.prologue(fl, &d.info, &d.params, args, span)? else { return Ok(Sv::Dead) };
+        let Some(params) = self.prologue(fl, Callee::Rule(r), args, span)? else { return Ok(Sv::Dead) };
         if self.unfolds(Callee::Rule(r)) {
             let (own, locals) = (std::mem::replace(&mut self.own, false), fl.locals.clone());
             let (path, handled, calls, under) = (self.path.len(), self.handled, self.calls.len(), self.under.len());

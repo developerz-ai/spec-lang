@@ -10,6 +10,7 @@ mod decls;
 mod drawn;
 mod emit;
 mod family;
+mod headers;
 mod machine;
 mod names;
 mod patterns;
@@ -28,7 +29,6 @@ use spec_lang_emit::project::Project;
 use spec_lang_lir::pending::refuse;
 use spec_lang_lir::program::StateRole;
 use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode};
-use std::collections::BTreeMap;
 
 /// The C++ printer.
 pub struct Cpp<'k> {
@@ -61,13 +61,10 @@ fn printable(lir: &Lir) -> Result<(), Vec<Diag>> {
 /// The program's own code: its modules, the machine, the foreign declarations, the checks.
 fn code(g: &Gen<'_>, real_foreign: bool) -> Vec<Unit> {
     let used = reach::variant_fields(g.lir);
-    let (mut units, mut heads) = (Vec::new(), BTreeMap::new());
+    let mut units = Vec::new();
     for m in &g.lir.modules {
-        let (own, needs) = decls::module(g, m.id, &used);
-        units.extend(own);
-        heads.insert(m.id, needs);
+        units.extend(decls::module(g, m.id, &used));
     }
-    decls::no_circle(g, heads);
     units.extend(patterns::patterns(g.lir));
     units.extend(machine::machine(g));
     units.extend(waits::waits(g));

@@ -61,6 +61,18 @@ fn a_range_is_off_by_one() {
     refuted("pub fn f(n: Int) -> 0..=9 = if n >= 0 or n <= 9 then n else 0;", "f#result");
 }
 
+/// The default of `below` calls `steps` and leaves `below` out there. As terms that has no end, so nothing is known of it;
+/// a call that says it, and defaults that lean on each other and end, are looked into.
+#[test]
+fn a_default_that_leaves_itself_out() {
+    let steps = "fn steps(n: 0..=9, below: Int = if n > 0 then steps(n - 1) + 1 else 0) -> Int = below;";
+    open(&format!("{steps}\npub fn down(n: 0..=9) -> 0..=9 = steps(n);"), "down#result");
+    proven(&format!("{steps}\npub fn said(n: 0..=9) -> 0..=9 = steps(n, below: n);"), "said#result");
+    let circle = "fn far(n: Int, more: Int = near(1)) -> Int = more + n;
+        fn near(n: Int, by: Int = if n > 0 then far(0, more: 2) else 3) -> Int = n * by;";
+    proven(&format!("{circle}\npub fn there(n: 0..=9) -> 2..=11 = far(n);"), "there#result");
+}
+
 #[test]
 fn whole_numbers_are_not_fractions() {
     proven("pub fn f(n: Int) -> 0..=6 = n mod 7;", "f#result");

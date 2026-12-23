@@ -122,6 +122,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
 | `types-generics` | 7 | types and functions with type parameters, each used at several types: a tree, a pair, claims, defaults and an alias on a parameter, functions as arguments, writes inside a generic record |
 | `types-generics-names` | 5 | what an instance is called meets a declared name (`Pair[Int, Text]` beside a `PairIntText`, `twice[Int]` beside a `twice_int`), arguments of every kind; `show` writes the name in the source |
+| `types-generics-lent` | 1 | a function whose result is another module's generic type over one of its own module |
 | `types-fails` | 4 | `@fails` of a `pub` declaration: its own errors, those of what it calls, not `Missing`, not what `else` handles |
 | `types-is-bindings` | 13 | names that `.is(..)` binds: in scope of the rest of an `and`, of what an `implies`, an `if` or a `while` decides, of later guards and the body; they keep their value when the place they came from is written; the left side runs once |
 | `types-match-arms` | 3 | the arms of a statement `match` give values of several types, or none |
@@ -135,6 +136,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
 | `values-lent` | 35 | what a function gives another, what a loop or a library function is asked about, and a constant stay what they are, whatever is done to a copy: items of items, a part given while the world changes, texts in order beside an item |
 | `defaults-that-map` | 3 | a constant and a default that take a function of their own: read by another constant, last among the parameters, before others, in a field |
+| `defaults-in-circles` | 7 | a default that leans on what leans on it: through another function, through its own with itself left out, through a value of its field's type |
+| `defaults-that-read` | 1 | a default that is a function which reads a state |
 | `world-given-away` | 13 | what a rule is given out of the world is what stood there when it was called, whatever it writes; the same of a function, a loop, a tuple, a map and a text that read the world before a rule beside them writes it; a loop over an item of a value that has no place |
 | `verbs-edges` | 7 | every body, both sides of every guard and of its edges, every branch and arm is gone by an example, so `test --coverage` lists nothing |
 | `verbs-premises` | 9 | what a check waits for and seldom gets, but does get, so `E-VACUOUS` is not said: the left of an `implies`, an `assert` behind an `if`, a test that was run for its child |

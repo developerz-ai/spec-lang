@@ -30,7 +30,8 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
 | `src/drawn.rs` | what the checks draw: the types that are refused by name, and which kinds of number, of which each has a pool of known ones |
 | `src/waits.rs` | `program/waits.cpp`: which state, function or rule of the kernel has which part; what a call from outside every rule is, by a test or by a task |
 | `src/names.rs` | every C++ name once, before anything is printed: two declared names never meet, whatever C++ or the runtime keeps for itself |
-| `src/decls.rs` | a module's header in an order C++ accepts; a type that holds itself keeps that field in `rt::Box` |
+| `src/decls.rs` | a module's declarations and their definitions; a type that holds itself keeps that field in `rt::Box` |
+| `src/headers.rs` | what stands in which header, in an order C++ accepts. Modules whose headers would include each other have one for all of them: `boxes.Box[Thing]` holds what `shop` declares, and `shop` a function that gives one |
 | `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core, and none for a unit whose layout an earlier build kept (`Printer::keeping`) |
 | `runtime/include/rt` | `Int`, `Text` by code point, `Option`, ordered `Set` and `Map` (`std::set`, `std::map` over `<=>`), `show`, failures, traces, `Atomic`, the budget |
 | `runtime/tests/rt` | the test runner, the digest, and the engine's draws that need no type of the program (`draw`; `draw_time`, `draw_amount` and `draw_float` for the programs whose checks draw such numbers; `choice` for the traces of one in which something waits) |
@@ -62,7 +63,8 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | a call that can be lost | `ctx.send("Unreachable", ..)`: the request or the reply may be lost, or it comes twice |
 | a run of a check | from one seed: `rt::Between` has the order in which things overtake each other, the faults a test asked for, and what a trace has seen. A trace of a program in which something waits draws each step among calls, passing time, faults and crashes |
 | a pattern | what it asks, joined by `&&`, then the names it binds: a name written twice compares the two parts. An error is asked by its name, and its data is read at the types of the record of that name. A `match` on an `enum class` is a `switch` |
-| a default | a C++ default when it reads no other parameter; otherwise it is written at the call, after the arguments given |
+| a default | a C++ default when it reads no other parameter; otherwise it is written at the call, after the arguments given. One that leaves itself out in a call, or that its header would need itself for, is a function: `steps_below(n)` |
+| `@given(a, b)` | `suite.starts_from(ctx, ..)` for the first test, `suite.joins(..)` for one behind another item: what it changed is put over the world that stands by a rule of the kernel, whose refusal is `E-WORLD` |
 
 ## Run it
 
@@ -119,8 +121,8 @@ A hundred lambdas with blocks inside each other, and a hundred matches, print in
 - `Text.lower` uses tables taken from the Rust standard library of the toolchain that printed the project, so it lowers as `spec-lang test` does and no better.
 - A lambda that is kept (returned, stored) and reaches a state is printed only inside a body whose machine is named `ctx`; another shape is `E-UNSUPPORTED`.
 - An app in which something waits is `E-UNSUPPORTED`: nothing keeps its queue, its journals or its clock from one start to the next.
-- Of what waits, the judge sees all but a `task` and a call that is lost: the lowering of the source still refuses those, and the vectors alone hold them.
-- A reply pattern over rules with different result types (`Ok(v)` binding `v`) is `E-UNSUPPORTED`; no corpus program writes one. So is a variant inside the data of an error whose name two records have with different fields.
+- Of what waits, the judge sees all but a crash and a call that is lost or comes twice: the lowering of the source still refuses those, and the vectors alone hold them.
+- A pattern into the data of an error is `E-UNSUPPORTED` when it does not say of which type a part is, no record of its module is called so, and those of others disagree.
 - The printed checks run on one thread per process; `--shard` splits them. Every gate builds with GCC. Clang 22 takes the checks of every corpus program and both POCs' apps without a warning (`-fsyntax-only`: nothing it built was run); `tests/compilers.rs` keeps the to-do app so, where there is a `clang++`. The generated project needs CMake 3.28, GCC with C++23, POSIX threads, and `clang-format` for its gate; the printer itself needs `clang-format` on the path for `tests` and `app`, and fails with a load error without it.
 - An app's parameters and results must be plain data to cross to a library (`rt::Data`); a rule taking a function is refused in an app.
 - The raylib runtime links raylib 5.5 from `RAYLIB_ROOT` (default `../../vendor/raylib` from the project); the shader's file names and the asset folder layout are the platformer's, written into the runtime because the card has no form for a resource.

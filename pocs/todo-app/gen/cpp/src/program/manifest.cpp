@@ -200,7 +200,7 @@ return rt::Data{rt::unit};
 .fns = {
 },
 .states = {{"todo.board.tasks", "tasks", &type_map_task_no_task}, {"todo.board.next_no", "next_no", &type_task_no}},
-.world = [](const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.tasks), to_data(ctx.world.next_no)}); },
+.world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.tasks), to_data(ctx.world.next_no)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.tasks);
 from_data(data.values().at(1), ctx.world.next_no);

@@ -1,4 +1,4 @@
-//! A few programs of the corpus printed as one batch project: every check ends in C++ as it does in the LIR's
+//! A few programs of the corpus, and one of `tests/programs`, printed as one batch project: every check ends in C++ as it does in the LIR's
 //! evaluator, whole and in shards. It needs `cmake` and `c++`, as every printed project does.
 
 #![allow(clippy::panic, clippy::expect_used)]
@@ -6,7 +6,7 @@
 mod support;
 
 use spec_lang_lir::Lir;
-use spec_lang_lir::eval::{Config, run_all};
+use spec_lang_lir::eval::{CheckOutcome, Config, run_all};
 use std::path::Path;
 use support::{Batch, field};
 
@@ -23,13 +23,15 @@ const PROGRAMS: [&str; 8] = [
 ];
 
 fn programs() -> Vec<(String, Lir)> {
-    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
-    let lowered = |name: &str| {
-        let program = spec_lang_ir::load_project(&corpus.join(name)).unwrap_or_else(|f| panic!("{}", f.render()));
+    let own = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let lowered = |dir: &Path| {
+        let program = spec_lang_ir::load_project(dir).unwrap_or_else(|f| panic!("{}", f.render()));
         let program = spec_lang_check::check(program).unwrap_or_else(|f| panic!("{:?}", f.errors));
         spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"))
     };
-    PROGRAMS.iter().map(|name| (name.to_string(), lowered(name))).collect()
+    let corpus = PROGRAMS.iter().map(|name| (*name, own.join("../../corpus").join(name)));
+    let all = corpus.chain(["caused", "left-out"].map(|name| (name, own.join("tests/programs").join(name))));
+    all.map(|(name, dir)| (name.to_string(), lowered(&dir))).collect()
 }
 
 #[test]
@@ -37,11 +39,11 @@ fn every_check_ends_as_the_evaluator_says() {
     let programs = programs();
     let batch = Batch::built("agree", &programs.iter().map(|(name, lir)| (name.clone(), lir)).collect::<Vec<_>>());
     for (name, lir) in &programs {
-        let expected: Vec<(String, &str)> =
-            run_all(lir, Config::default()).into_iter().map(|c| (c.name, c.status.as_str())).collect();
+        let end = |c: CheckOutcome| (c.name, c.status.as_str(), c.diag.map(|d| d.code.to_string()));
+        let expected: Vec<_> = run_all(lir, Config::default()).into_iter().map(end).collect();
         let (code, said, complaint) = batch.run(name, &[]);
-        let got: Vec<(String, &str)> =
-            said.lines().map(|l| (field(l, "check").to_string(), field(l, "status"))).collect();
+        let got = |l| (field(l, "check").to_string(), field(l, "status"), support::said(l, "code").map(str::to_string));
+        let got: Vec<_> = said.lines().map(got).collect();
         assert_eq!(got, expected, "{name}: {said}{complaint}");
         assert_eq!(code, Some(0), "{name}: a failing check is a line, not an exit code");
 

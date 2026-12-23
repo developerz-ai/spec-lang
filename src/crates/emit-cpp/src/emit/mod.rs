@@ -10,6 +10,7 @@ mod stmt;
 pub mod value;
 
 use crate::family::Family;
+use crate::headers::{Apart, Headers};
 use crate::names::{Names, ident, namespace};
 use crate::reach::Reach;
 use spec_lang_diag::Diag;
@@ -25,7 +26,7 @@ use spec_lang_lir::program::StateRole;
 use spec_lang_lir::{DTy, Extern, Info, LTy, Lir, Param, State, TypeDef, walk};
 use spec_lang_syntax::Span;
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A C++ expression with the precedence of its outermost operator: 16 a primary or postfix expression, down to 1 for a
 /// comma.
@@ -64,6 +65,9 @@ pub struct Gen<'a> {
     fn_ctx: Vec<bool>,
     /// Per constant: it can stand in a header as its value.
     plain_consts: Vec<bool>,
+    /// The defaults that are functions of their own.
+    pub(crate) apart: BTreeMap<*const Expr, Apart<'a>>,
+    pub headers: Headers,
 }
 
 impl<'a> Gen<'a> {
@@ -77,10 +81,14 @@ impl<'a> Gen<'a> {
             families: RefCell::new(BTreeSet::new()),
             fn_ctx: vec![false; lir.fns.len()],
             plain_consts: Vec::new(),
+            apart: BTreeMap::new(),
+            headers: Headers::default(),
         };
         while g.find_fn_ctx() {}
         g.plain_consts = g.find_plain_consts();
+        g.set_circles();
         while g.unmake_plain_consts() {}
+        g.set_headers();
         g
     }
 
@@ -135,8 +143,8 @@ impl<'a> Gen<'a> {
             .collect()
     }
 
-    /// Whether evaluating `e`, or a lambda it makes, needs the machine. No claim and no default does: `check` refuses
-    /// one that reads a state.
+    /// Whether evaluating `e`, or a lambda it makes, needs the machine. No claim does: `check` refuses one that reads a
+    /// state. A default does by a lambda alone.
     pub fn needs_ctx(&self, e: &Expr) -> bool {
         let mut needs = false;
         walk::exprs(e, &mut |x| {
@@ -293,17 +301,17 @@ impl<'a> Gen<'a> {
     }
 
     /// The namespace of a library's foreign functions; those of no library stand in the outer one.
-    pub fn foreign_ns(library: &str) -> String {
-        if library.is_empty() { "foreign".into() } else { format!("foreign::{}", ident(library)) }
+    pub fn foreign_ns(&self, library: &str) -> String {
+        self.names.foreign.libraries.get(library).map_or("foreign".into(), |name| format!("foreign::{name}"))
     }
 
     /// The function a foreign declaration is bound to.
     pub fn foreign_name(&self, x: &Extern) -> String {
-        format!("{}::{}", Self::foreign_ns(&x.library), self.foreign_symbol(x))
+        format!("{}::{}", self.foreign_ns(&x.library), self.foreign_symbol(x))
     }
 
     pub fn foreign_symbol(&self, x: &Extern) -> &str {
-        self.names.foreign.get(&(x.library.clone(), x.symbol.clone())).map_or("", String::as_str)
+        self.names.foreign.symbols.get(&(x.library.clone(), x.symbol.clone())).map_or("", String::as_str)
     }
 
     /// The rule's number, as generated code names it.
@@ -468,7 +476,7 @@ impl<'a> Gen<'a> {
     /// The first parameter from which every later one has a closed default, a C++ default argument. Arguments before it
     /// are always written at the call.
     pub fn first_cpp_default(&self, params: &[Param]) -> usize {
-        let stands = |d: &Expr| closed(d) && self.stands_outside(d);
+        let stands = |d: &Expr| closed(d) && !self.needs_ctx(d) && self.stands_outside(d);
         params.iter().rposition(|p| !p.default.as_ref().is_some_and(stands)).map_or(0, |i| i + 1)
     }
 
@@ -476,6 +484,9 @@ impl<'a> Gen<'a> {
     /// collection of them, could need its own struct whole there: it is written where a constructor leaves it out.
     pub fn default_in_struct<'f>(&self, field: &'f spec_lang_lir::Field) -> Option<&'f Expr> {
         let default = field.default.as_ref()?;
+        if self.is_apart(default) {
+            return Some(default);
+        }
         let mut recursive = self.lir.holds_recursive(&field.check);
         walk::exprs(default, &mut |x| {
             if let ExprKind::Construct { ty, .. } | ExprKind::Variant { ty, .. } = &x.kind {
@@ -526,6 +537,7 @@ pub fn machine_param() -> String {
 pub struct Declared {
     pub mark: String,
     pub name: String,
+    number: u32,
 }
 
 impl<'g, 'a> Fx<'g, 'a> {
@@ -575,7 +587,13 @@ impl<'g, 'a> Fx<'g, 'a> {
     pub fn declare(&mut self, name: &str) -> Declared {
         self.declared += 1;
         let mark = format!("\u{1}{}\u{2}", self.declared);
-        Declared { mark, name: self.locals.bind(name, &ident(name), self.declared) }
+        Declared { mark, name: self.locals.bind(name, &ident(name), self.declared), number: self.declared }
+    }
+
+    /// The C++ name of a local that this body reads, whatever its name stands for by now.
+    pub fn read(&mut self, local: &Declared) -> String {
+        self.read.insert(local.number);
+        local.name.clone()
     }
 
     /// A source local that is some C++ expression (a claim's `self`, a pretend's state).

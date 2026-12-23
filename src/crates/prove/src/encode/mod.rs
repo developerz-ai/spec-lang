@@ -196,6 +196,8 @@ pub struct Encoder<'l> {
     under: Vec<TermId>,
     /// What is being unfolded around here.
     calls: Vec<Callee>,
+    /// Whose defaults are worked out around here.
+    defaults: Vec<Callee>,
     unfolded: u32,
     /// How many entries of the log are what is known of the states at the start.
     of_states: usize,
@@ -259,6 +261,7 @@ impl<'l> Encoder<'l> {
             path: Vec::new(),
             under: Vec::new(),
             calls: Vec::new(),
+            defaults: Vec::new(),
             unfolded: 0,
             of_states: 0,
             own: true,

@@ -71,6 +71,10 @@ pub fn on(g: &Gen<'_>, op: Prim, args: &[&Expr], a: &[Code], ty: &LTy) -> Code {
         Prim::ArrayFill => {
             return Code::atom(format!("{}({}, {})", g.ty(ty), whole(1), a[0].at(2)));
         }
+        Prim::MapEntries => {
+            let LTy::List(entry) = ty else { return Code::atom(UNPRINTED) };
+            return Code::atom(format!("rt::entries<{}>({})", g.ty(entry), a[0].at(2)));
+        }
         // Words add up to an Int.
         Prim::ListSum | Prim::ListSumBy if matches!(ty, LTy::Word(_)) => return value::named(apply(op, a), ty),
         _ => {}

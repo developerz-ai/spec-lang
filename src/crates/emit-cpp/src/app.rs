@@ -7,7 +7,7 @@ use crate::names::{comment, path, string_literal};
 use crate::project::{self, file, script};
 use spec_lang_diag::Diag;
 use spec_lang_emit::library::{Runtime, Runtimes};
-use spec_lang_emit::model::{AppModel, Callable, FieldShape, Shape, TypeIndex};
+use spec_lang_emit::model::{AppModel, Callable, FieldShape, Shape, TypeIndex, TypeShape};
 use spec_lang_emit::names::snake;
 use spec_lang_emit::project::Project;
 use spec_lang_ir::TypeId;
@@ -15,23 +15,24 @@ use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::print::text::note as written;
 use spec_lang_lir::{DTy, Keeps, LTy, Lir, Manifest, OutFile, TypeDef};
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
-/// `include/program/data.hpp` and its source: every record and sum as `rt::Data` and back.
-fn data(g: &Gen<'_>) -> Vec<Unit> {
+/// `include/program/data.hpp` and its source: every record and sum a library can meet as `rt::Data` and back.
+fn data(g: &Gen<'_>, model: &AppModel) -> Vec<Unit> {
     let lir = g.lir;
+    let of = |t: &TypeShape| match t.shape {
+        Shape::Record { ty, .. } | Shape::Sum { ty, .. } => Some(ty),
+        _ => None,
+    };
+    let met: BTreeSet<TypeId> = model.types.iter().filter_map(of).collect();
     let mut h = banner("the program's types");
-    h.push_str("// Every record and sum as rt::Data and back: how a library's runtime reads and makes the program's values.\n#pragma once\n\n#include \"rt/data.hpp\"\n#include \"rt/prelude.hpp\"\n");
+    h.push_str("// The records and sums of the app's rules, states and foreign declarations as rt::Data and back: how a library's\n// runtime reads and makes the program's values.\n#pragma once\n\n#include \"rt/data.hpp\"\n#include \"rt/prelude.hpp\"\n");
     let mut c = banner("the program's types");
     c.push_str("#include \"program/data.hpp\"\n\n");
     for m in &lir.modules {
         let decls = ModuleDecls::of(g, m.id);
-        let types: Vec<TypeId> = decls
-            .types
-            .iter()
-            .copied()
-            .filter(|t| matches!(lir.ty(*t).def, TypeDef::Record { .. } | TypeDef::Sum { .. }))
-            .collect();
+        let types: Vec<TypeId> = decls.types.iter().copied().filter(|t| met.contains(t)).collect();
         if types.is_empty() {
             continue;
         }
@@ -328,7 +329,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     }
     let _ = writeln!(
         c,
-        "const rt::meta::App& app() {{\nstatic const rt::meta::App app{{\n.name = {},\n.qualified = {},\n.module = {},\n.target = {},\n.shape = {},\n.notes = {{{}}},\n.params = {{{}}},\n.rules = {{\n{rules}}},\n.fns = {{\n{fns}}},\n.states = {{{}}},\n.world = [](const Machine& ctx) {{ return rt::Data::fields(0, {{{}}}); }},\n.set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {{\n{set}}},\n.lawful = [](const Machine& ctx) {{\nconst rt::Trace<World> still{{{{}}, {{ctx.world}}}};\ntry {{\nfor (const auto law : laws) {{\nMachine fresh;\nif (!law(fresh, still)) {{\nreturn false;\n}}\n}}\n}} catch (const rt::Failure&) {{\nreturn false;\n}} catch (const rt::Stop&) {{\nreturn false;\n}}\nreturn true;\n}},\n}};\nreturn app;\n}}\n\n}}  // namespace program",
+        "const rt::meta::App& app() {{\nstatic const rt::meta::App app{{\n.name = {},\n.qualified = {},\n.module = {},\n.target = {},\n.shape = {},\n.notes = {{{}}},\n.params = {{{}}},\n.rules = {{\n{rules}}},\n.fns = {{\n{fns}}},\n.states = {{{}}},\n.world = []([[maybe_unused]] const Machine& ctx) {{ return rt::Data::fields(0, {{{}}}); }},\n.set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {{\n{set}}},\n.lawful = [](const Machine& ctx) {{\nconst rt::Trace<World> still{{{{}}, {{ctx.world}}}};\ntry {{\nfor (const auto law : laws) {{\nMachine fresh;\nif (!law(fresh, still)) {{\nreturn false;\n}}\n}}\n}} catch (const rt::Failure&) {{\nreturn false;\n}} catch (const rt::Stop&) {{\nreturn false;\n}}\nreturn true;\n}},\n}};\nreturn app;\n}}\n\n}}  // namespace program",
         string_literal(&model.name),
         string_literal(&model.qualified),
         string_literal(&model.module),
@@ -457,7 +458,7 @@ pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFi
 
     let what = format!("app {} ({}.slg)", app.qualified, app.module.replace('.', "/"));
     let mut printed = crate::program(&g, true);
-    printed.units.extend(data(&g));
+    printed.units.extend(data(&g, &model));
     printed.units.extend(manifest(&g, &model, &what));
     printed.units.push(main(&g, &libs.runner, entry, module, &what));
     printed.plain.extend(project::runtime_files(project::APP_RUNTIME));

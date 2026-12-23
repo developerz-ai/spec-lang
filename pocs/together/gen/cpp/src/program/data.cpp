@@ -16,17 +16,6 @@ void from_data(const rt::Data& data, Desk& value) {
   from_data(data.values().at(3), value.text);
 }
 
-rt::Data to_data(const Did& value) {
-  using rt::to_data;
-  return rt::Data::fields(0, {to_data(value.desk), to_data(value.change)});
-}
-
-void from_data(const rt::Data& data, Did& value) {
-  using rt::from_data;
-  from_data(data.values().at(0), value.desk);
-  from_data(data.values().at(1), value.change);
-}
-
 }  // namespace slg_program::together::desk
 
 namespace slg_program::together::model {
@@ -122,58 +111,6 @@ void from_data(const rt::Data& data, Change& value) {
 
 }  // namespace slg_program::together::model
 
-namespace slg_program::together::page {
-
-rt::Data to_data(const Pane& value) {
-  using rt::to_data;
-  return rt::Data::fields(0, {to_data(value.desk), to_data(value.caret), to_data(value.coming)});
-}
-
-void from_data(const rt::Data& data, Pane& value) {
-  using rt::from_data;
-  from_data(data.values().at(0), value.desk);
-  from_data(data.values().at(1), value.caret);
-  from_data(data.values().at(2), value.coming);
-}
-
-rt::Data to_data(const Table& value) {
-  using rt::to_data;
-  return rt::Data::fields(0, {to_data(value.left), to_data(value.right), to_data(value.apart)});
-}
-
-void from_data(const rt::Data& data, Table& value) {
-  using rt::from_data;
-  from_data(data.values().at(0), value.left);
-  from_data(data.values().at(1), value.right);
-  from_data(data.values().at(2), value.apart);
-}
-
-rt::Data to_data(const Splice& value) {
-  using rt::to_data;
-  return rt::Data::fields(0, {to_data(value.at), to_data(value.cut), to_data(value.add)});
-}
-
-void from_data(const rt::Data& data, Splice& value) {
-  using rt::from_data;
-  from_data(data.values().at(0), value.at);
-  from_data(data.values().at(1), value.cut);
-  from_data(data.values().at(2), value.add);
-}
-
-rt::Data to_data(const Piece& value) {
-  using rt::to_data;
-  return rt::Data::fields(0, {to_data(value.text), to_data(value.by), to_data(value.gone)});
-}
-
-void from_data(const rt::Data& data, Piece& value) {
-  using rt::from_data;
-  from_data(data.values().at(0), value.text);
-  from_data(data.values().at(1), value.by);
-  from_data(data.values().at(2), value.gone);
-}
-
-}  // namespace slg_program::together::page
-
 namespace slg_program::together::shared {
 
 rt::Data to_data(const Shared& value) {
@@ -191,35 +128,3 @@ void from_data(const rt::Data& data, Shared& value) {
 }
 
 }  // namespace slg_program::together::shared
-
-namespace slg_program::together::story {
-
-rt::Data to_data(const Person& value) {
-  using rt::to_data;
-  return rt::Data::fields(0, {to_data(value.desk), to_data(value.log)});
-}
-
-void from_data(const rt::Data& data, Person& value) {
-  using rt::from_data;
-  from_data(data.values().at(0), value.desk);
-  from_data(data.values().at(1), value.log);
-}
-
-}  // namespace slg_program::together::story
-
-namespace slg_program::together::tests::page {
-
-rt::Data to_data(const Stroke& value) {
-  using rt::to_data;
-  return rt::Data::fields(0, {to_data(value.side), to_data(value.at), to_data(value.add), to_data(value.plug)});
-}
-
-void from_data(const rt::Data& data, Stroke& value) {
-  using rt::from_data;
-  from_data(data.values().at(0), value.side);
-  from_data(data.values().at(1), value.at);
-  from_data(data.values().at(2), value.add);
-  from_data(data.values().at(3), value.plug);
-}
-
-}  // namespace slg_program::together::tests::page

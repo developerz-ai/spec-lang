@@ -366,7 +366,7 @@ return rt::Data{rt::unit};
 .fns = {
 },
 .states = {{"chess.game.current", "current", &type_lawful}, {"chess.game.past", "past", &type_list_ply}, {"chess.game.claimed", "claimed", &type_option_claim}},
-.world = [](const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.current), to_data(ctx.world.past), to_data(ctx.world.claimed)}); },
+.world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.current), to_data(ctx.world.past), to_data(ctx.world.claimed)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.current);
 from_data(data.values().at(1), ctx.world.past);

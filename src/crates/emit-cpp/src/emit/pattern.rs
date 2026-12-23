@@ -107,18 +107,36 @@ impl<'g, 'a> Fx<'g, 'a> {
         (cur, at)
     }
 
-    /// The type of a datum of the error that `pat` names at `path`: that of its field, where one record has the name.
+    /// The type of a datum of the error that `pat` names at `path`: what the pattern asks for there, or that of the field
+    /// in a record so called. Two modules may each declare one: this module's comes first.
     fn error_data(&self, pat: &Pat, path: &[PathStep], index: u32) -> Option<LTy> {
+        let lir = self.g.lir;
+        let asked = pat.steps.iter().find_map(|s| {
+            let (at, ty) = match s {
+                PatStep::Bind { path, ty, .. } => (path, ty.clone()),
+                PatStep::Equals { path, value } => (path, value.ty.clone()),
+                PatStep::Tag { path, ty, .. } if !lir.ty(*ty).builtin => (path, LTy::Named(*ty)),
+                _ => return None,
+            };
+            let there = at.split_last().is_some_and(|(last, of)| *last == PathStep::ErrorData(index) && of == path);
+            there.then_some(ty)
+        });
+        if asked.is_some() {
+            return asked;
+        }
         let error = pat.steps.iter().find_map(|s| match s {
             PatStep::Error { path: at, name } if at.as_slice() == path => Some(name),
             _ => None,
         })?;
-        let mut declared = self.g.lir.types.iter().filter(|t| t.info.name == *error).filter_map(|t| match &t.def {
-            TypeDef::Record { fields } => fields.get(index as usize).map(|f| &f.ty),
+        let declared = lir.types.iter().filter(|t| t.info.name == *error).filter_map(|t| match &t.def {
+            TypeDef::Record { fields } => Some((t.info.span.file, &fields.get(index as usize)?.ty)),
             _ => None,
         });
-        let first = declared.next()?;
-        declared.all(|t| t == first).then(|| first.clone())
+        let declared: Vec<_> = declared.collect();
+        let (_, first) = declared.first()?;
+        let own = declared.iter().find(|(file, _)| *file == self.span.file);
+        let only = declared.iter().all(|(_, ty)| ty == first).then_some(*first);
+        own.map(|(_, ty)| *ty).or(only).cloned()
     }
 
     fn steps(&mut self, scrut: &Code, ty: &LTy, pat: &Pat) -> Steps {
@@ -142,8 +160,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                             Code::atom(format!("std::holds_alternative<{variant}>({whole}.alt)"))
                         }
                         At::Dyn => {
-                            self.g
-                                .unsupported(self.span, "a variant pattern on a reply of rules with different results");
+                            self.g.unsupported(self.span, "a variant pattern on a value whose type is not known");
                             Code::atom("false")
                         }
                     });
@@ -181,7 +198,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 PatStep::Never => out.tests.push(Code::atom("false")),
                 PatStep::Bind { name, path, ty: bound } => {
                     let cur = self.part(scrut, ty, pat, path, bound);
-                    let Declared { mark, name } = self.declare(name);
+                    let Declared { mark, name, .. } = self.declare(name);
                     out.binds.push(format!("{mark}const auto {name} = {};\n", cur.at(2)));
                 }
             }

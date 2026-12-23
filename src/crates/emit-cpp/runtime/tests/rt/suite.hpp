@@ -11,6 +11,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -207,15 +209,24 @@ class Suite {
 
   // `@given(test)`: this machine goes on from the end of another test, which is run once and remembered.
   void starts_from(Machine& m, int test, const char* name, const Given& given, const Steps& steps) {
-    const RunT& r = remembered(test, given, steps);
-    if (r.diag && weight(*r.diag) == Weight::Foreign) {
-      throw GivenEnd{Diag{"B-FOREIGN", std::string{"blocked by "} + name + ", which reached a foreign body"}};
-    }
-    if (r.diag) throw GivenEnd{Diag{"F-BLOCKED", std::string{"blocked by "} + name}};
-    m.world = r.machine->world;
+    const Machine& end = end_of(test, name, given, steps);
+    m.world = end.world;
     // Where something waits, that goes on too, and the seed with it.
-    if constexpr (requires { m.kernel; }) m.kernel = r.machine->kernel;
+    if constexpr (requires { m.kernel; }) m.kernel = end.kernel;
     if constexpr (requires { m.between; }) m.between.goes_on = true;
+  }
+
+  // The same behind another item: `join` puts the end of that test over the world that stands, and fails where an item
+  // before says otherwise.
+  template <class Join>
+  void joins(int test, const char* name, const Given& given, const Steps& steps, const Join& join) {
+    const Machine& end = end_of(test, name, given, steps);
+    try {
+      join(end);
+    } catch (const Failure&) {
+      const char* why = " and an item of the `@given` before it leave different worlds";
+      throw GivenEnd{Diag{"E-WORLD", std::string{"`"} + name + "`" + why}};
+    }
   }
 
   // A test without parameters, as a check.
@@ -414,6 +425,16 @@ class Suite {
   const RunT& remembered(int test, const Given& given, const Steps& steps) {
     const auto found = ends_.find(test);
     return found != ends_.end() ? found->second : ends_.emplace(test, run(given, steps)).first->second;
+  }
+
+  // Where a test ended that another starts from; when it did not end well, neither does the other.
+  const Machine& end_of(int test, const char* name, const Given& given, const Steps& steps) {
+    const RunT& r = remembered(test, given, steps);
+    if (!r.diag) return *r.machine;
+    if (weight(*r.diag) == Weight::Foreign) {
+      throw GivenEnd{Diag{"B-FOREIGN", std::string{"blocked by "} + name + ", which reached a foreign body"}};
+    }
+    throw GivenEnd{Diag{"F-BLOCKED", std::string{"blocked by "} + name}};
   }
 
   static void expect_row(const Answer& answer) {

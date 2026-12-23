@@ -10,7 +10,7 @@ use crate::program::*;
 use crate::ty::{DTy, LTy};
 use crate::walk;
 use spec_lang_diag::Diag;
-use spec_lang_ir::{EngineOp, RuleKind};
+use spec_lang_ir::RuleKind;
 use spec_lang_syntax::Span;
 
 /// One form: where a program uses it.
@@ -441,12 +441,9 @@ pub fn given_joins(lir: &Lir) -> Vec<Diag> {
     given(lir, "a test after another item of a `@given`", |g| matches!(g, Given::Join { .. }))
 }
 
-/// `@given(add(1))`. `clock.at(9h)` and `random.seed(7)` there only set the world.
+/// `@given(add(1))`, of a rule. What a test says of its world, `clock.at(9h)`, it may say there.
 pub fn given_calls(lir: &Lir) -> Vec<Diag> {
-    given(lir, "a call in `@given`", |g| {
-        let Given::Do(e) = g else { return false };
-        !matches!(e.kind, ExprKind::Engine { op: EngineOp::ClockAt | EngineOp::RandomSeed, .. })
-    })
+    given(lir, "a call in `@given`", |g| matches!(g, Given::Do(e) if !matches!(e.kind, ExprKind::Engine { .. })))
 }
 
 /// The traces of a law that start from its `@given`.

@@ -28,8 +28,13 @@ fn project(path: &str) -> Lir {
 
 /// One module, `m`, over the repository's libraries.
 fn module(text: &str) -> Lir {
+    modules(&[("m", text)])
+}
+
+fn modules(all: &[(&str, &str)]) -> Lir {
     let libs = LibPath { dirs: vec![repo().join("libs")], ..LibPath::default() };
-    lowered(spec_lang_ir::load_sources_with(vec![("m".into(), "spec/m.slg".into(), text.into())], &libs))
+    let sources = all.iter().map(|(name, text)| (name.to_string(), format!("spec/{name}.slg"), text.to_string()));
+    lowered(spec_lang_ir::load_sources_with(sources.collect(), &libs))
 }
 
 fn text<'a>(files: &'a [OutFile], path: &str) -> &'a str {
@@ -443,4 +448,48 @@ fn a_program_pays_for_the_numbers_it_draws() {
     assert_eq!(draws(LTy::option(LTy::Time), DTy::Option(Box::new(DTy::Time))), ["time"]);
     assert_eq!(draws(LTy::Decimal { scale: 2 }, DTy::Decimal { scale: 2 }), ["amount"]);
     assert_eq!(draws(LTy::Float, DTy::Float), ["float"]);
+}
+
+/// `boxes` prints a `Box[Thing]`, which holds what `shop` declares, and `shop` a function that gives one.
+#[test]
+fn modules_that_need_each_other_share_a_header() {
+    let boxes = "pub type Box[T](held: T);\n";
+    let shop = "use boxes;\ntype Thing(n: Int);\npub fn sold(n: Int) -> boxes.Box[Thing] = boxes.Box(Thing(n));\n";
+    let files = printed(PRINTER.tests(&modules(&[("boxes", boxes), ("shop", shop)]), &TestsMode::default()));
+    let [one, other] = ["include/boxes.hpp", "include/shop.hpp"].map(|path| text(&files, path));
+    let (all, lent) = if one.contains("struct Thing") { (one, other) } else { (other, one) };
+    let at = |what: &str| all.find(what).unwrap_or_else(|| panic!("no {what} in\n{all}"));
+    assert!(at("struct Thing {") < at("struct BoxThing {") && at("struct BoxThing {") < at(" sold("));
+    assert!(!all.contains("boxes.hpp") && !all.contains("shop.hpp"), "{all}");
+    assert_eq!(lent.matches("#include").count(), 1, "{lent}");
+}
+
+/// Written where it is left out, the default of `steps` would be written in itself, without end.
+#[test]
+fn a_default_that_leaves_itself_out_is_a_function() {
+    let lir = module(
+        "fn steps(n: 0..=9, below: Int = if n > 0 then steps(n - 1) + 1 else 0) -> Int = below;\n\
+         pub fn down(n: 0..=9) -> Int = steps(n);\nfn plain(n: Int, by: Int = 2) -> Int = n * by;\n\
+         pub fn twice(n: Int) -> Int = plain(n);\n",
+    );
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
+    let header = text(&files, "include/m.hpp");
+    assert!(header.contains("rt::Int steps_below(rt::Int n);"), "{header}");
+    assert!(header.contains("rt::Int plain(rt::Int n, rt::Int by = 2_i);"), "{header}");
+    assert_eq!(text(&files, "src/m.cpp").matches("steps_below(").count(), 3);
+}
+
+/// `train.py` is no C++ name, `train_py` is another library, and a function of no library may be called like one.
+#[test]
+fn every_foreign_library_has_a_namespace_of_its_own() {
+    let lir = module(
+        "fn fit(n: Int) -> Int = foreign python \"train.py#fit\";\nfn fits(n: Int) -> Int = foreign c \"train_py#fit\";\n\
+         fn train(n: Int) -> Int = foreign c \"train.py\";\npub fn all(n: Int) -> Int = fit(n) + fits(n) + train(n);\n",
+    );
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
+    let header = text(&files, "include/program/foreign.hpp");
+    for declared in ["namespace foreign::train_py {", "namespace foreign::train_py2 {", "rt::Int train_py3(rt::Int n);"]
+    {
+        assert!(header.contains(declared), "no {declared} in\n{header}");
+    }
 }

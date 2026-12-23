@@ -361,7 +361,7 @@ return rt::Data{rt::unit};
 .fns = {
 },
 .states = {{"raft.node.me", "me", &type_server_no}, {"raft.node.here", "here", &type_server}},
-.world = [](const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.me), to_data(ctx.world.here)}); },
+.world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.me), to_data(ctx.world.here)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.me);
 from_data(data.values().at(1), ctx.world.here);

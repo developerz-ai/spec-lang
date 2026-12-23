@@ -486,7 +486,7 @@ return rt::Data{rt::unit};
 .fns = {
 },
 .states = {{"together.terminal.mine", "mine", &type_option_desk}, {"together.terminal.log", "log", &type_list_change}},
-.world = [](const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.mine), to_data(ctx.world.log)}); },
+.world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.mine), to_data(ctx.world.log)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.mine);
 from_data(data.values().at(1), ctx.world.log);

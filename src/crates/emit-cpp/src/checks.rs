@@ -1,7 +1,7 @@
 //! `tests/checks.cpp`: every check of the program as the suite runs it, with
 //! the generators its properties and laws draw from.
 
-use crate::decls::{ModuleDecls, Unit, banner, body, origin, params, prologue, result};
+use crate::decls::{ModuleDecls, Params, Unit, banner, body, origin, params, prologue, result};
 use crate::drawn::{Pool, pools};
 use crate::emit::{Caller, Code, Declared, Fx, Gen, Ret, int_literal, machine_param, value};
 use crate::family::Family;
@@ -12,7 +12,7 @@ use crate::waits;
 use spec_lang_ir::num::F64;
 use spec_lang_ir::{PretendId, RuleId, TestId};
 use spec_lang_lir::facts::Effects;
-use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_lir::node::{Expr, ExprKind, PlaceRoot};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{Kernel, StateRole};
 use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Given, Info, LTy, Law, Lir, TypeDef};
@@ -263,7 +263,7 @@ fn given_cycle(g: &Gen<'_>, t: TestId) -> bool {
     let mut next = vec![t];
     while let Some(cur) = next.pop() {
         for item in &g.lir.test(cur).given {
-            if let Given::Test(p) = item {
+            if let Given::Test(p) | Given::Join { test: p, .. } = item {
                 if *p == t {
                     return true;
                 }
@@ -286,7 +286,7 @@ fn given_fn(g: &Gen<'_>, t: TestId) -> String {
 fn installs<'l>(lir: &'l Lir, t: TestId, met: &mut BTreeSet<TestId>, out: &mut Vec<(PretendId, &'l [Option<Expr>])>) {
     met.insert(t);
     for item in &lir.test(t).given {
-        if let Given::Test(parent) = item
+        if let Given::Test(parent) | Given::Join { test: parent, .. } = item
             && !met.contains(parent)
         {
             installs(lir, *parent, met, out);
@@ -331,8 +331,15 @@ fn given(g: &Gen<'_>, t: TestId) -> String {
     for item in &test.given {
         match item {
             Given::Place { place, value } => {
+                let since = |state| {
+                    let all = lir.kernel.iter().flat_map(|k| &k.since).filter(move |s| s.state == state);
+                    all.map(|s| waits::since(g, s, "ctx", "ctx.")).collect::<String>()
+                };
                 let Some(state) = place.whole_state() else {
-                    g.unsupported(value.span, "a place inside a state in `@given`");
+                    fx.assign(place, value, &mut out);
+                    if let PlaceRoot::State(state) = &place.root {
+                        out.push_str(&since(*state));
+                    }
                     continue;
                 };
                 let s = lir.state(state);
@@ -343,31 +350,36 @@ fn given(g: &Gen<'_>, t: TestId) -> String {
                     let _ = writeln!(out, "rt::claim({c}, {what});");
                 }
                 let _ = writeln!(out, "ctx.world.{} = std::move({v});", g.state_field(state));
-                let since = lir.kernel.iter().flat_map(|k| &k.since).filter(|s| s.state == state);
-                out.extend(since.map(|s| waits::since(g, s, "ctx", "ctx.")));
+                out.push_str(&since(state));
             }
             // `clock.at(9h)`, `random.seed(7)`.
             Given::Do(call) => fx.discard(call, &mut out),
-            Given::Join { .. } => out.push_str(UNPRINTED),
             // Before the rest.
             Given::Install { .. } => {}
-            Given::Test(parent) if !lir.test(*parent).params.is_empty() => {
+            Given::Test(parent) | Given::Join { test: parent, .. } if !lir.test(*parent).params.is_empty() => {
                 out.push_str("rt::stop(\"E-TYPE-MISMATCH\", \"`@given` names a test with parameters; it has no one end world\");\n");
             }
-            Given::Test(parent) if !cycle => {
-                let _ = writeln!(
-                    out,
-                    "suite.starts_from(ctx, {}, {}, {}, steps_{});",
-                    parent.0,
-                    string_literal(&lir.test(*parent).info.qualified),
-                    given_fn(g, *parent),
-                    test_fn(g, *parent)
-                );
+            Given::Test(_) | Given::Join { .. } if cycle => {}
+            Given::Test(parent) => {
+                let _ = writeln!(out, "suite.starts_from(ctx, {});", ended(g, *parent));
             }
-            Given::Test(_) => {}
+            Given::Join { test: parent, takes, call } => {
+                fx.push_scope();
+                takes.iter().for_each(|(name, state)| fx.bind(name, &format!("end.{}", g.member(*state))));
+                let mut join = String::new();
+                fx.discard(call, &mut join);
+                fx.pop_scope();
+                let _ = writeln!(out, "suite.joins({}, [&](const Machine& end) {{\n{join}}});", ended(g, *parent));
+            }
         }
     }
     fx.resolve(&out)
+}
+
+/// A test that another starts from, as the suite asks for its end.
+fn ended(g: &Gen<'_>, t: TestId) -> String {
+    let name = string_literal(&g.lir.test(t).info.qualified);
+    format!("{}, {name}, {}, steps_{}", t.0, given_fn(g, t), test_fn(g, t))
 }
 
 /// `rt::test::begins(ctx, "shop.sells(3, _)");`: a run of a test begins, whose name has its arguments as they are given.
@@ -397,7 +409,7 @@ fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
         let _ = writeln!(def, "{head} {{\n{}}}", given(g, t));
     }
     let mut fx = Fx::new(g, Some("ctx"), d.info.span);
-    let (plain, defaulted) = params(g, &mut fx, &d.params, Some(&machine_param()));
+    let Params { plain, defaulted, names } = params(g, &mut fx, &d.params, Some(&machine_param()));
     let res = result(g, &d.result, &d.result_check);
     let mut out = String::new();
     if g.lir.kernel.is_some() {
@@ -406,12 +418,12 @@ fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
             out.push_str(&begins(&mut fx, &d.info, Vec::new()));
         }
     }
-    prologue(&mut fx, &d.params, &mut out);
-    for p in &d.params {
-        let _ = writeln!(out, "rt::test::argument({}, {});", string_literal(&p.name), fx.local(&p.name));
+    prologue(&mut fx, &d.params, &names, &mut out);
+    for (p, local) in d.params.iter().zip(&names) {
+        let _ = writeln!(out, "rt::test::argument({}, {});", string_literal(&p.name), fx.read(local));
     }
     let steps = Body::Expr(Expr::new(ExprKind::Block(d.body.clone()), d.result.clone(), d.info.span));
-    body(&mut fx, &steps, &d.params, &d.result, d.result_check.as_ref(), &mut out);
+    body(&mut fx, &steps, &names, &d.result, d.result_check.as_ref(), &mut out);
     decl.push_str(&fx.resolve(&format!("{res} steps_{name}({defaulted});\n")).replace("[[maybe_unused]] ", ""));
     let _ = writeln!(def, "{}", fx.resolve(&format!("{res} steps_{name}({plain}) {{\n{out}}}\n")));
     (decl, g.marked("test", &d.info, &def))
@@ -447,7 +459,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         let mut lines = Vec::new();
         let (mut trace, mut beside) = (String::from("trace"), String::new());
         for (i, p) in l.params.iter().enumerate() {
-            let Declared { mark, name } = fx.declare(&p.name);
+            let Declared { mark, name, .. } = fx.declare(&p.name);
             if Some(i) == l.trace {
                 trace = name;
             } else if Some(i) == l.beside {

@@ -36,6 +36,17 @@ fn check(compiler: &str, app: &Path, source: &str) -> Command {
     c
 }
 
+/// `c++` takes these files of an app of a program in one module.
+fn compiles(program: &str, app: &str, sources: &[&str]) {
+    let libs = LibPath { dirs: vec![repo().join("libs")], ..LibPath::default() };
+    let files = vec![("m".into(), "spec/m.slg".into(), program.into())];
+    let (out, _) = written(spec_lang_ir::load_sources_with(files, &libs), app);
+    for source in sources {
+        let compiled = check("c++", &out, source).output().expect("c++ starts");
+        assert!(compiled.status.success(), "{source}: {}", String::from_utf8_lossy(&compiled.stderr));
+    }
+}
+
 /// An app of the `cli` library: the program, the runtime, the manifest, the library's own files, the checks.
 #[test]
 fn clang_takes_a_printed_app() {
@@ -82,9 +93,54 @@ pub rule show_gcd(a: 0..=1000, b: 0..=1000) = {
 @bin("gcd")
 app Gcd(rules: [show_gcd]);
 "#;
-    let libs = LibPath { dirs: vec![repo().join("libs")], ..LibPath::default() };
-    let files = vec![("m".into(), "spec/m.slg".into(), program.into())];
-    let (out, _) = written(spec_lang_ir::load_sources_with(files, &libs), "Gcd");
-    let compiled = check("c++", &out, "src/main.cpp").output().expect("c++ starts");
-    assert!(compiled.status.success(), "{}", String::from_utf8_lossy(&compiled.stderr));
+    compiles(program, "Gcd", &["src/main.cpp"]);
+}
+
+/// A record that no library meets may hold what `rt::Data` has no shape for, and a program may have no state.
+#[test]
+fn an_app_without_a_state_whose_records_hold_quantities_compiles() {
+    let program = r#"
+use cli;
+
+pub type Seen(at: Time, high: Float[m], share: Float);
+
+pub fn seen(n: Int) -> Seen = Seen(n * 1s, high: n.float * 1.5m, share: n.float / 2);
+
+@on(cli("say"))
+@uses(out.write)
+pub rule say(n: Int) = {
+  let s = seen(n);
+  out.line("{s.at / 1s} {s.high / 1m} {s.share}");
+}
+
+@target(cpp)
+@bin("seen")
+app Says(rules: [say]);
+"#;
+    compiles(program, "Says", &["src/program/data.cpp", "src/program/manifest.cpp"]);
+}
+
+/// `Row` and `Mark` are met as a state holds them: behind another name with a claim, and inside another record.
+#[test]
+fn a_record_that_a_library_meets_behind_another_name_crosses() {
+    let program = r#"
+use cli;
+
+type Mark = Plain | Starred(times: Int);
+type Row(from: Int, to: Int, mark: Mark = Plain);
+type Ordered = Row where self.from <= self.to;
+
+state rows: List[Ordered];
+
+@on(cli("add"))
+@uses(rows.write)
+pub rule add(n: 0..=9) = {
+  rows.push(Row(n, to: n + 1, mark: Starred(n)));
+}
+
+@target(cpp)
+@bin("rows")
+app Rows(rules: [add]);
+"#;
+    compiles(program, "Rows", &["src/program/data.cpp", "src/program/manifest.cpp"]);
 }

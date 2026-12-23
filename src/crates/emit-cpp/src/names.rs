@@ -3,7 +3,7 @@
 
 use spec_lang_emit::marks::is_mark;
 use spec_lang_emit::names::{Unique, distinct, snake, state_names};
-use spec_lang_ir::HandlerId;
+use spec_lang_ir::{HandlerId, ModuleId};
 use spec_lang_lir::program::StateRole;
 use spec_lang_lir::{Body, Field, Info, Lir, Pretend, TypeDef};
 use std::collections::BTreeMap;
@@ -177,8 +177,9 @@ pub struct Names {
     /// Per test: the end of the names of its functions.
     pub tests: Vec<String>,
     pub handlers: Vec<HandlerNames>,
-    /// Per library and symbol of a foreign declaration: the function in the library's namespace.
-    pub foreign: BTreeMap<(String, String), String>,
+    pub foreign: Foreign,
+    /// Per module: the names its namespace has.
+    spaces: Vec<Unique>,
 }
 
 /// The names around one handler.
@@ -280,7 +281,8 @@ impl Names {
             rule_numbers: numbered(lir.rules.iter().map(|r| &r.info)),
             tests: numbered(lir.tests.iter().map(|t| &t.info)),
             handlers: handlers(lir),
-            foreign: foreign(lir),
+            foreign: Foreign::of(lir),
+            spaces: Vec::new(),
         };
         for m in &lir.modules {
             names.module(lir, m);
@@ -333,6 +335,12 @@ impl Names {
                 *name = all.take(&format!("valid_{}", snake(&d.info.name)));
             }
         }
+        self.spaces.push(all);
+    }
+
+    /// A name for a function of the printer's own in the namespace of a module.
+    pub fn helper(&mut self, m: ModuleId, name: &str) -> String {
+        self.spaces[m.index()].take(&ident(&snake(name)))
     }
 }
 
@@ -384,20 +392,36 @@ fn handlers(lir: &Lir) -> Vec<HandlerNames> {
         .collect()
 }
 
-/// A symbol can be more than a C++ name: `Time.now`.
-fn foreign(lir: &Lir) -> BTreeMap<(String, String), String> {
-    let bodies = lir.fns.iter().map(|f| &f.body).chain(lir.rules.iter().map(|r| &r.body));
-    let mut taken: BTreeMap<&str, Unique> = BTreeMap::new();
-    let mut out = BTreeMap::new();
-    for body in bodies {
-        let Body::Extern(x) = body else { continue };
-        out.entry((x.library.clone(), x.symbol.clone())).or_insert_with(|| {
-            let name = x.symbol.replace(|c: char| !c.is_ascii_alphanumeric() && c != '_', "_");
-            let name = if name.starts_with(|c: char| c.is_ascii_digit()) { format!("n{name}") } else { name };
-            taken.entry(&x.library).or_insert_with(|| Unique::new("")).take(&ident(&name))
-        });
+/// The names of foreign declarations. A library and a symbol can be more than a C++ name: `train.py`, `Time.now`.
+#[derive(Debug, Default)]
+pub struct Foreign {
+    /// Per library, the namespace of its functions. That of no library is the outer one.
+    pub libraries: BTreeMap<String, String>,
+    /// Per library and symbol, the function in that namespace.
+    pub symbols: BTreeMap<(String, String), String>,
+}
+
+impl Foreign {
+    fn of(lir: &Lir) -> Foreign {
+        let plain = |text: &str| {
+            let name = text.replace(|c: char| !c.is_ascii_alphanumeric() && c != '_', "_");
+            ident(&if name.starts_with(|c: char| c.is_ascii_digit()) { format!("n{name}") } else { name })
+        };
+        let bodies = lir.fns.iter().map(|f| &f.body).chain(lir.rules.iter().map(|r| &r.body));
+        let mut out = Foreign::default();
+        // The functions of no library stand beside the namespaces of the others.
+        let mut taken: BTreeMap<&str, Unique> = BTreeMap::new();
+        for body in bodies {
+            let Body::Extern(x) = body else { continue };
+            let mut new = |of, text| taken.entry(of).or_insert_with(|| Unique::new("")).take(&plain(text));
+            if !x.library.is_empty() {
+                out.libraries.entry(x.library.clone()).or_insert_with(|| new("", &x.library));
+            }
+            let symbol = (x.library.clone(), x.symbol.clone());
+            out.symbols.entry(symbol).or_insert_with(|| new(&x.library, &x.symbol));
+        }
+        out
     }
-    out
 }
 
 /// Text as `//` lines. A character that would end the line, join the next one to it or turn the text round is shown
