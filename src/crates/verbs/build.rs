@@ -5,7 +5,10 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 fn main() -> std::io::Result<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../golden").canonicalize()?;
+    // Not `env!`: two copies of the repository that share a build folder share this program.
+    let here =
+        std::env::var_os("CARGO_MANIFEST_DIR").ok_or_else(|| std::io::Error::other("cargo sets CARGO_MANIFEST_DIR"))?;
+    let root = Path::new(&here).join("../../golden").canonicalize()?;
     println!("cargo::rerun-if-changed={}", root.display());
     let mut table = String::from("const GOLDEN: &[Case] = &[\n");
     for code in directories(&root)? {

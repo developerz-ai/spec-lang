@@ -57,6 +57,7 @@ fn a_wrong_command_line_ends_with_2_and_says_why() {
         (&["edges"], "name a fn or a rule"),
         (&["edges", "a/b", "c", "d"], "unexpected argument \"d\""),
         (&["edges", "a", "--markdown"], "unknown flag --markdown"),
+        (&["ask", "a", "--markdown"], "unknown flag --markdown"),
         (&["prove", "a", "--fast"], "unknown flag --fast"),
         (&["prove", "a", "--budget", "0"], "--budget: at least 1"),
         (&["prove", "a", "b", "--check"], "--check compares the evidence of the whole program"),

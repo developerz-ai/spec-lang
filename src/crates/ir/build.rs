@@ -7,7 +7,10 @@ use std::path::Path;
 const READ: [&str; 3] = ["contract.slg", "pretend.slg", "vocab.slg"];
 
 fn main() -> std::io::Result<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../libs").canonicalize()?;
+    // Not `env!`: two copies of the repository that share a build folder share this program.
+    let here =
+        std::env::var_os("CARGO_MANIFEST_DIR").ok_or_else(|| std::io::Error::other("cargo sets CARGO_MANIFEST_DIR"))?;
+    let root = Path::new(&here).join("../../../libs").canonicalize()?;
     println!("cargo::rerun-if-changed={}", root.display());
     let mut found = Vec::new();
     for library in std::fs::read_dir(&root)? {

@@ -44,9 +44,13 @@ impl<'a> Trial<'a> {
 
     /// `None` when what comes out is no program.
     pub(crate) fn load(&self, m: &Mutant) -> Option<Loaded<Checked>> {
+        self.project.check_known(&self.overlay(m)?, &self.store).ok()
+    }
+
+    /// The change as an unwritten edit.
+    pub(crate) fn overlay(&self, m: &Mutant) -> Option<Overlay> {
         let file = self.base.program.prog.sources.get(m.span.file)?;
-        let path = self.project.path_of(&file.path)?;
-        self.project.check_known(&Overlay::from([(path, Some(m.apply(&file.text)?))]), &self.store).ok()
+        Some(Overlay::from([(self.project.path_of(&file.path)?, Some(m.apply(&file.text)?))]))
     }
 
     /// The checks of a changed program that could say something else than without the change, the quick kinds first.

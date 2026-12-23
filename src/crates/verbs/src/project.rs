@@ -135,7 +135,12 @@ impl Stopped {
 impl Project {
     /// The project of a command that names none: the nearest directory from `here` up that has a lock file, else `here`.
     pub fn nearest(here: &Path) -> &Path {
-        here.ancestors().find(|dir| dir.join(Lock::FILE).is_file()).unwrap_or(here)
+        here.ancestors().find(|dir| Project::is_marked(dir)).unwrap_or(here)
+    }
+
+    /// Whether a directory says that it is a project.
+    pub fn is_marked(dir: &Path) -> bool {
+        dir.join(Lock::FILE).is_file()
     }
 
     /// Read a project: a directory, or one `.slg` file.

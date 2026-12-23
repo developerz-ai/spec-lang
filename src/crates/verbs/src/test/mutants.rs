@@ -53,11 +53,15 @@ impl Fates {
     }
 }
 
-enum Fate {
+/// What became of one mutant.
+pub(crate) enum Fate<T> {
     Refused,
+    /// The check that stopped on it.
     Undecided(String),
+    /// The first check that noticed it.
     Noticed(String),
-    Unnoticed { seen_by: Vec<String> },
+    /// What somebody made of the changed program.
+    Unnoticed(T),
 }
 
 /// Try the mutants of `decls` on a program whose checks are green. Each is judged by the checks that could read the
@@ -71,33 +75,38 @@ pub fn mutants(
 ) -> Mutants {
     let p = &loaded.program.prog;
     let trial = Trial::of(project, loaded, config, store);
-    let mut runs = trial.runs(loaded, Config { digests: true, ..trial.config }, Allowance::default());
-    let passed = all(loaded).into_iter().map(|c| runs.check(c)).filter(|c| c.status == Status::Pass);
-    let saw = passed.map(|c| (c.name, c.digest)).collect();
-    // All of the checks with one change may take twice what they take without it, if that is more.
-    let together = ALLOWED.together.max(runs.steps().saturating_mul(2));
-    let judge = Judge { saw, allowed: like(runs.longest(), Allowance { together, ..ALLOWED }), trial: &trial };
+    let judge = Judge::of(&trial);
     let of = |make: fn(&_, _) -> Vec<Mutant>| decls.iter().flat_map(|d| make(p, *d)).collect::<Vec<Mutant>>();
     Mutants { changes: judge.fates(&of(changes), config.jobs), denials: judge.fates(&of(denials), config.jobs) }
 }
 
-struct Judge<'a> {
+/// Says of a mutant what the checks notice that pass without it.
+pub(crate) struct Judge<'a> {
     trial: &'a Trial<'a>,
     allowed: Allowance,
     /// What each check sees that passes without a change.
     saw: BTreeMap<String, Option<Digest>>,
 }
 
-impl Judge<'_> {
+impl<'a> Judge<'a> {
+    pub(crate) fn of(trial: &'a Trial<'a>) -> Self {
+        let mut runs = trial.runs(trial.base, Config { digests: true, ..trial.config }, Allowance::default());
+        let passed = all(trial.base).into_iter().map(|c| runs.check(c)).filter(|c| c.status == Status::Pass);
+        let saw = passed.map(|c| (c.name, c.digest)).collect();
+        // All of the checks with one change may take twice what they take without it, if that is more.
+        let together = ALLOWED.together.max(runs.steps().saturating_mul(2));
+        Judge { saw, allowed: like(runs.longest(), Allowance { together, ..ALLOWED }), trial }
+    }
+
     fn fates(&self, mutants: &[Mutant], jobs: usize) -> Fates {
-        let judged = Trial::each(mutants, jobs, |m| self.fate(m));
+        let judged = Trial::each(mutants, jobs, |m| self.fate(m, |changed, checks| self.seen_by(changed, checks)));
         let mut fates = Fates::default();
         for (m, fate) in mutants.iter().zip(judged) {
             match fate {
                 Fate::Refused => fates.refused += 1,
                 Fate::Undecided(check) => *fates.undecided.entry(check).or_default() += 1,
                 Fate::Noticed(check) => *fates.noticed.entry(check).or_default() += 1,
-                Fate::Unnoticed { seen_by } => fates.unnoticed.push(self.unnoticed(m, seen_by)),
+                Fate::Unnoticed(seen_by) => fates.unnoticed.push(self.unnoticed(m, seen_by)),
             }
         }
         fates
@@ -115,7 +124,8 @@ impl Judge<'_> {
         }
     }
 
-    fn fate(&self, m: &Mutant) -> Fate {
+    /// `then` is told the program with a mutant that no check notices, and the checks that could have.
+    pub(crate) fn fate<T>(&self, m: &Mutant, then: impl FnOnce(&Loaded<Checked>, &[Check]) -> T) -> Fate<T> {
         let Some(changed) = self.trial.load(m) else { return Fate::Refused };
         let p = &changed.program.prog;
         // A test or a law that asks for the opposite is asked itself.
@@ -126,9 +136,15 @@ impl Judge<'_> {
         if let Some(red) = checks.iter().map(|c| runs.check(*c)).find(is_red) {
             return if runs.ran_out() { Fate::Undecided(red.name) } else { Fate::Noticed(red.name) };
         }
-        let mut runs = self.trial.runs(&changed, Config { digests: true, ..self.trial.config }, Allowance::default());
+        Fate::Unnoticed(then(&changed, &checks))
+    }
+
+    /// Those of `checks` that see something else in the changed program.
+    fn seen_by(&self, changed: &Loaded<Checked>, checks: &[Check]) -> Vec<String> {
+        let p = &changed.program.prog;
+        let mut runs = self.trial.runs(changed, Config { digests: true, ..self.trial.config }, Allowance::default());
         let other = |c: &Check| self.saw.get(&c.name(p)) != Some(&runs.check(*c).digest);
-        Fate::Unnoticed { seen_by: checks.iter().copied().filter(other).map(|c| c.name(p)).collect() }
+        checks.iter().copied().filter(other).map(|c| c.name(p)).collect()
     }
 }
 

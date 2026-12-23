@@ -7,6 +7,7 @@ use spec_lang_diag::Diag;
 use spec_lang_engine::display::{show_as, show_param};
 use spec_lang_engine::watch::Allowance;
 use spec_lang_engine::{Event, Interp, Value, World};
+use spec_lang_ident::DeclEntry;
 use spec_lang_ir::*;
 use spec_lang_testing::{Config, Made, Sampler, examples};
 use spec_lang_types::Checked;
@@ -58,9 +59,34 @@ pub(super) enum Asks {
     },
 }
 
+/// Where something stands that is not alike, as the new program calls it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    State(StateId),
+    /// The values of this type that somebody owns.
+    Owned(TypeId),
+    /// What the pretend of a handler keeps.
+    Sent(HandlerId),
+    /// What a test reads of it: `out.text`.
+    Shown(Effect),
+}
+
+/// What two programs left behind at one place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Left {
+    pub(crate) place: Place,
+    /// Those of the place.
+    pub(crate) labels: LabelSet,
+    /// Of a map: the key of the one entry it is about.
+    pub(crate) key: Option<Value>,
+    /// What each program has there; `None` for an entry that it has not.
+    pub(crate) values: [Option<Value>; 2],
+}
+
 /// Something of the two worlds after a call that is not alike.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Differs {
+    pub(super) left: Left,
     pub(super) what: String,
     pub(super) old: String,
     pub(super) new: String,
@@ -131,9 +157,13 @@ impl<'p> Duo<'p> {
     }
 
     /// The calls of `d` that the examples of `side` make: whatever the two programs do differently in one of them, they do
-    /// at a call of something that changed.
+    /// at a call of something that changed. An example that both have makes the same calls up to there, so it is run only
+    /// on the old side.
     pub(super) fn examples(&self, side: Which, d: DeclRef, cfg: Config) -> Vec<Made> {
-        let leaning = self.pairs.indexes[side.i()].leaning_on(d);
+        let [old, index] = [Which::Old, side].map(|w| &self.pairs.indexes[w.i()]);
+        let is_known = |e: &DeclEntry| side == Which::New && old.by_id(&e.id).is_some_and(|was| was.body == e.body);
+        let mut leaning = index.leaning_on(d);
+        leaning.retain(|check| !index.get(*check).is_some_and(is_known));
         // One scripted run may be long.
         let steps = Allowance { together: ENOUGH, each: ENOUGH };
         examples(self.checked[side.i()], cfg, steps, &[d].into(), |check| leaning.contains(&check))
@@ -146,18 +176,24 @@ impl<'p> Duo<'p> {
 
     /// Put `case` to both.
     pub(super) fn ask(&self, case: &Case) -> Asked {
-        self.asked(case).unwrap_or_else(|why| Asked::Nothing(why.0))
+        self.asked(case).map_or_else(|why| Asked::Nothing(why.0), |(asked, _)| asked)
     }
 
-    fn asked(&self, case: &Case) -> Result<Asked, Lost> {
+    /// The same, and each program as it is after it.
+    pub(super) fn asked(&self, case: &Case) -> Result<(Asked, [Interp<'p>; 2]), Lost> {
         let mut its = [self.interp(Which::Old)?, self.interp(Which::New)?];
+        let asked = self.put(case, &mut its)?;
+        Ok((asked, its))
+    }
+
+    fn put(&self, case: &Case, its: &mut [Interp<'p>; 2]) -> Result<Asked, Lost> {
         for call in &case.given {
             for which in Which::BOTH {
                 self.install(&mut its[which.i()], which, case.side, call)?;
             }
         }
         if let Some(world) = &case.world {
-            self.start(case, world, &mut its)?;
+            self.start(case, world, its)?;
         }
         for call in &case.before {
             for which in Which::BOTH {
@@ -167,13 +203,13 @@ impl<'p> Duo<'p> {
                 }
             }
         }
-        if !case.before.is_empty() && !self.differs(&its)?.is_empty() {
+        if !case.before.is_empty() && !self.differs(its)?.is_empty() {
             return Ok(Asked::Nothing("the worlds differ before it is asked".into()));
         }
         its.iter_mut().for_each(|it| it.world.now = case.now);
         match &case.asks {
-            Asks::Call(call) => self.called(&mut its, case.side, call),
-            Asks::Law { law, calls, others } => self.law(case.side, *law, calls, others, &its),
+            Asks::Call(call) => self.called(its, case.side, call),
+            Asks::Law { law, calls, others } => self.law(case.side, *law, calls, others, its),
         }
     }
 
@@ -231,7 +267,7 @@ impl<'p> Duo<'p> {
     }
 
     /// The arguments of a call of `side` as `which` takes them.
-    fn args(&self, which: Which, side: Which, call: &Call) -> Result<(DeclRef, Vec<Option<Value>>), Lost> {
+    pub(super) fn args(&self, which: Which, side: Which, call: &Call) -> Result<(DeclRef, Vec<Option<Value>>), Lost> {
         if which == side {
             return Ok((call.to, call.args.clone()));
         }
@@ -285,16 +321,17 @@ impl<'p> Duo<'p> {
     /// What of the worlds and of what was sent out of them is not alike, of all that both programs have.
     fn differs(&self, its: &[Interp<'p>; 2]) -> Result<Vec<Differs>, Lost> {
         let mut out = Vec::new();
-        let mut look = |name: &dyn Fn() -> String, labels: LabelSet, a: Option<&Value>, b: Option<&Value>| {
+        type At<'x> = &'x dyn Fn() -> (String, Place);
+        let mut look = |place: At<'_>, labels: LabelSet, a: Option<&Value>, b: Option<&Value>| {
             let (Some(a), Some(b)) = (a, b) else { return Ok(()) };
             if self.shapes.shared(Which::Old, a)? != self.shapes.shared(Which::New, b)? {
-                out.extend(self.apart(&name(), labels, [a, b])?);
+                out.extend(self.apart(place(), labels, [a, b])?);
             }
             Ok(())
         };
         for [a, b] in self.pairs.all() {
             if let (DeclRef::State(a), DeclRef::State(b)) = (a, b) {
-                let name = || self.pairs.program(Which::New).state(b).info.name.clone();
+                let name = || (self.pairs.program(Which::New).state(b).info.name.clone(), Place::State(b));
                 let labels = |w: Which, s: StateId| {
                     let (p, s) = (self.pairs.program(w), self.pairs.program(w).state(s));
                     p.labels_of(&s.info.labels, &s.ty)
@@ -306,10 +343,11 @@ impl<'p> Duo<'p> {
         let owned = |w: Which, ty| Value::list(its[w.i()].world.live.get(&ty).cloned().unwrap_or_default());
         for [a, b] in self.pairs.all().filter(|_| its.iter().any(|it| !it.world.live.is_empty())) {
             if let (DeclRef::Type(a), DeclRef::Type(b)) = (a, b) {
-                let name = || format!("every owned {}", self.pairs.program(Which::New).ty(b).info.name);
+                let every =
+                    || (format!("every owned {}", self.pairs.program(Which::New).ty(b).info.name), Place::Owned(b));
                 let labels = |w: Which, ty| LabelSet::of(&self.pairs.program(w).ty(ty).info.labels);
                 let labels = labels(Which::Old, a).join(labels(Which::New, b));
-                look(&name, labels, Some(&owned(Which::Old, a)), Some(&owned(Which::New, b)))?;
+                look(&every, labels, Some(&owned(Which::Old, a)), Some(&owned(Which::New, b)))?;
             }
         }
         for s in &self.sent {
@@ -319,17 +357,22 @@ impl<'p> Duo<'p> {
                 it.machine.installed.get(&handler).filter(|x| x.pretend == pretend)?;
                 it.handlers.get(handler.index())?.get(i)
             };
-            look(&|| s.name.clone(), s.labels, at(Which::Old), at(Which::New))?;
+            let place = || {
+                let (pretend, _) = s.at[Which::New.i()];
+                (s.name.clone(), Place::Sent(self.pairs.program(Which::New).pretend(pretend).handler))
+            };
+            look(&place, s.labels, at(Which::Old), at(Which::New))?;
         }
         Ok(out)
     }
 
     /// Two values of one place that are not alike: of maps only the entries that are not.
-    fn apart(&self, name: &str, labels: LabelSet, raw: [&Value; 2]) -> Result<Vec<Differs>, Lost> {
+    fn apart(&self, (name, place): (String, Place), labels: LabelSet, raw: [&Value; 2]) -> Result<Vec<Differs>, Lost> {
         let shown = |w: Which, v: &Value| show_as(self.pairs.program(w), labels, v);
         let ([Value::Map(a), Value::Map(b)], [old, new], true) = (raw, Which::BOTH, labels.is_empty()) else {
             let [a, b] = raw;
-            return Ok(vec![Differs { what: name.into(), old: shown(Which::Old, a), new: shown(Which::New, b) }]);
+            let left = Left { place, labels, key: None, values: raw.map(|v| Some(v.clone())) };
+            return Ok(vec![Differs { left, what: name, old: shown(Which::Old, a), new: shown(Which::New, b) }]);
         };
         // An entry is known by the part of its key that both have.
         let mut entries: BTreeMap<Value, [Option<(&Value, &Value)>; 2]> = BTreeMap::new();
@@ -344,9 +387,12 @@ impl<'p> Duo<'p> {
             if value(old, x)? == value(new, y)? {
                 continue;
             }
-            let key = y.map(|(k, _)| shown(new, k)).or(x.map(|(k, _)| shown(old, k))).unwrap_or_default();
+            let shown_key = y.map(|(k, _)| shown(new, k)).or(x.map(|(k, _)| shown(old, k))).unwrap_or_default();
             let said = |w, e: &Option<(&Value, &Value)>| e.map_or("nothing".into(), |(_, v)| shown(w, v));
-            out.push(Differs { what: format!("{name}[{key}]"), old: said(old, x), new: said(new, y) });
+            let key = y.or(*x).map(|(k, _)| k.clone());
+            let left = Left { place, labels, key, values: [x, y].map(|e| e.map(|(_, v)| v.clone())) };
+            let what = format!("{name}[{shown_key}]");
+            out.push(Differs { left, what, old: said(old, x), new: said(new, y) });
         }
         Ok(out)
     }

@@ -1,0 +1,15 @@
+Ask a person what no check can say: whether this is what the program should do.
+
+usage: spec-lang ask [<project>] [<name>]... [options]
+       spec-lang ask <file.slg> [options]
+
+Each small change of the program that no check would notice is a question, asked with the smallest input on which it
+shows. The answer is a row or a test. Those come first where a wrong answer costs most: who may, money, what is kept,
+what is sent. Ten at a time; what a check answers is not asked again.
+
+  --json              one JSON object on one line: `yes`, `no` and `mend` are requests that `spec-lang edit -` takes
+  --no-cache          every check, and keep no result
+  --seed, --runs, --traces, --steps, --jobs: as `spec-lang test` takes them
+
+Examples
+  spec-lang ask cards.join              what is not said about one rule

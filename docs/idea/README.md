@@ -181,7 +181,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `build` into Rust, TypeScript, Ruby and C++ | yes | spec-lang build |
 | `bench`: the time of the checks in the interpreter and in each printed language, where the answers are equal | yes | spec-lang bench |
 | `view` of a declaration, as pseudocode, as a diagram | yes | spec-lang view |
-| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff, spec-lang story, spec-lang edges |
+| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff, spec-lang story, spec-lang edges, spec-lang ask |
 | `edit`: a change by name, several at once or none, with the outcome of every check it touches | yes | spec-lang edit |
 | `diff`: what two folders, files or commits do differently, by the smallest input or the shortest run that shows it; as text, Markdown or JSON | yes | spec-lang diff |
 | `run`, `repl`: what a call answers and changes, from the initial world on | yes | spec-lang run, spec-lang repl |
@@ -189,7 +189,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `story`: a check, or the run that breaks a law, as given, when, then in plain words; `--markdown` with a sequence diagram | yes | spec-lang story |
 | `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion by type, each check run from its line | yes | spec-lang lsp |
 | `edges`: of each guard and branch of a `fn` or a rule the two calls beside it, and the `@cases` rows that pin them | yes | spec-lang edges |
-| `init`; `mcp`: `view`, `edit`, `test`, `build`, `diff`, `story` and `edges` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
+| `ask`: each small mistake that no check notices as a question to a person, with the smallest input and the answers as edits | yes | spec-lang ask |
+| `init`; `mcp`: `view`, `edit`, `test`, `build`, `diff`, `story`, `edges` and `ask` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
 | `prove`: the claims of types, operations and indexes in the bodies of functions and rules, each looked at alone; no law, no `@post` | yes | spec-lang prove |
 | `land` | refused | spec-lang land |
 

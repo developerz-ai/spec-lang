@@ -151,5 +151,21 @@
       }
     },
     "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "ask",
+    "title": "Ask a person what no check says",
+    "description": "Questions for the person you work for: what the program does now that no test, case or law says, each with the smallest input on which it shows, those first where a wrong answer costs most, ten at a time. Show `lines`, `today` and `otherwise` unchanged, and do not answer for them. `yes` and `no` are requests for the tool `edit`: a row or a test that pins what happens today, or one that asks for the opposite and is red until `mend` or another edit follows. What is answered is not asked again.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "only": {"type": "array", "items": {"type": "string"}, "description": "declarations and modules, all when absent"},
+        "session": {"type": "string", "description": "ask about what this session has, unwritten edits included"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "the calls drawn for each change, 100 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
   }
 ]

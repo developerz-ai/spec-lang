@@ -8,6 +8,7 @@
 //! | `ask` | one question put to both, and whether the answers are alike |
 //! | `look`, `values` | which questions are tried |
 //! | `smaller` | the smallest question that tells the two apart |
+//! | `one` | one question to a program and the same with a change in a body, for `ask` |
 //! | `sides` | the two programs somebody names: a folder, a file, a commit |
 //! | `tell` | the answer as text, Markdown and JSON |
 //!
@@ -16,19 +17,22 @@
 mod ask;
 mod carry;
 mod look;
+mod one;
 mod pair;
 mod sides;
 mod smaller;
 mod tell;
 mod values;
 
+pub(crate) use ask::{Left, Place};
+pub(crate) use one::{Called, Parted, Parting, parting};
 pub use pair::Which;
 pub use sides::{NoSides, Sides, sides};
 
 use crate::Loaded;
 use crate::test::Trial;
 use ask::{Duo, params_of};
-use look::{Found, Looked, callable, look, study, trace};
+use look::{Found, Looked, SHOWN, callable, look, study, trace};
 use pair::Pairs;
 use smaller::smallest;
 use spec_lang_diag::Diag;
@@ -297,7 +301,7 @@ fn asked(duo: &mut Duo<'_>, item: &Item<'_>, is: Named, config: Config) -> Compa
     if generic || generic_now {
         return Compared { shape, ..Compared::not(is, "it has type parameters: nobody says of which types") };
     }
-    let Looked { found, runs, silent, why } = look(duo, item.refs, &item.entry.id, config);
+    let Looked { found, runs, silent, why } = look(duo, item.refs, &item.entry.id, SHOWN, config);
     let witnesses = found.iter().map(|f| witness(duo, f)).collect();
     Compared { shape, witnesses, runs, silent, why, ..Compared::new(is) }
 }

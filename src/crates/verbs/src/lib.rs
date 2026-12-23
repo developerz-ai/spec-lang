@@ -6,6 +6,7 @@
 //! answer turns into a [`Reply`], which has one form whatever the verb.
 
 mod again;
+pub mod ask;
 pub mod batch;
 pub mod bench;
 pub mod build;
@@ -29,6 +30,7 @@ mod project;
 pub mod prove;
 pub mod repair;
 mod reply;
+mod rows;
 pub mod run;
 pub mod session;
 pub mod story;

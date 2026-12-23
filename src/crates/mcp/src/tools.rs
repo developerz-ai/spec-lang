@@ -4,6 +4,7 @@ use crate::brief::{Long, brief};
 use crate::schema::holds;
 use spec_lang_cache::Store;
 use spec_lang_testing::Config;
+use spec_lang_verbs::ask::ask;
 use spec_lang_verbs::build::{self, Target};
 use spec_lang_verbs::diff::{diff, sides};
 use spec_lang_verbs::edges;
@@ -165,6 +166,18 @@ impl Tools {
                     Ok(found) => found.reply(&loaded),
                 },
             },
+            "ask" => match project.check(&unwritten) {
+                Err(stopped) => stopped.reply("ask"),
+                Ok(loaded) => {
+                    let project = project.with(&unwritten)?;
+                    let asked = declarations(&loaded, &args.texts("only"))
+                        .and_then(|decls| ask(&project, &loaded, &decls, args.config(), &self.store));
+                    match asked {
+                        Err(why) => Reply::unanswered(&loaded, "ask", &why),
+                        Ok(asked) => asked.reply(&loaded),
+                    }
+                }
+            },
             _ => match project.check(&unwritten) {
                 Err(stopped) => stopped.reply("build"),
                 Ok(loaded) => {
@@ -185,7 +198,7 @@ impl Tools {
 }
 
 fn verb(tool: &str) -> &'static str {
-    ["view", "edit", "test", "diff", "story", "edges"].into_iter().find(|verb| *verb == tool).unwrap_or("build")
+    ["view", "edit", "test", "diff", "story", "edges", "ask"].into_iter().find(|verb| *verb == tool).unwrap_or("build")
 }
 
 /// Arguments of the right types.

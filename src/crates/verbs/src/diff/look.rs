@@ -23,7 +23,7 @@ const LOTS: u32 = 4;
 const TRACE: u64 = 6;
 
 /// The witnesses of one declaration, each of another kind.
-const SHOWN: usize = 3;
+pub(super) const SHOWN: usize = 3;
 
 /// A question that tells the programs apart, as small as it gets.
 #[derive(Debug)]
@@ -127,8 +127,9 @@ impl Ground {
     }
 }
 
-/// Looks for questions about the declaration `d`, a `fn`, a rule or a law of both programs.
-pub(super) fn look(duo: &mut Duo<'_>, d: [DeclRef; 2], name: &str, cfg: Config) -> Looked {
+/// Looks for questions about the declaration `d`, a `fn`, a rule or a law of both programs: `most` of them, each of
+/// another kind.
+pub(super) fn look(duo: &mut Duo<'_>, d: [DeclRef; 2], name: &str, most: usize, cfg: Config) -> Looked {
     study(duo, [&d[..1], &d[1..]]);
     let ground = Ground::of(duo, d, cfg);
     let mut seen = Seen::default();
@@ -151,7 +152,7 @@ pub(super) fn look(duo: &mut Duo<'_>, d: [DeclRef; 2], name: &str, cfg: Config) 
             break;
         }
     }
-    Looked { found: shown(duo, seen.found.into_values().collect()), ..seen.looked }
+    Looked { found: shown(duo, seen.found.into_values().collect(), most), ..seen.looked }
 }
 
 /// What the questions came to so far: of each kind of difference the first, or the first after calls.
@@ -182,9 +183,9 @@ impl Seen {
 }
 
 /// The most telling of what was found, made as small as they get.
-fn shown(duo: &Duo<'_>, mut found: Vec<Found>) -> Vec<Found> {
+fn shown(duo: &Duo<'_>, mut found: Vec<Found>, most: usize) -> Vec<Found> {
     found.sort_by_key(|f| weight(&f.apart));
-    found.truncate(SHOWN);
+    found.truncate(most);
     found.into_iter().map(|f| smallest(duo, f)).collect()
 }
 

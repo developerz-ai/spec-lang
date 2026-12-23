@@ -2,42 +2,16 @@
 
 use super::ints::Case;
 use super::look::Shown;
-use crate::gave::Gave;
+use crate::rows::{args, in_a_test, params_of, row, set};
 use spec_lang_engine::Value;
-use spec_lang_engine::display::{is_said, show, show_param, show_state};
+use spec_lang_engine::display::{is_said, show};
 use spec_lang_ir::*;
 use std::collections::BTreeSet;
 
-/// `today: 31`, and without the name for the first.
-fn args(p: &Program, params: &[Param], values: &[Value]) -> String {
-    let one = |(i, (x, v)): (usize, (&Param, &Value))| {
-        if i == 0 { show_param(p, x, v) } else { format!("{}: {}", x.name, show_param(p, x, v)) }
-    };
-    params.iter().zip(values).enumerate().map(one).collect::<Vec<_>>().join(", ")
-}
-
-fn params_of(p: &Program, d: DeclRef) -> &[Param] {
-    match d {
-        DeclRef::Fn(f) => &p.func(f).params,
-        DeclRef::Rule(r) => &p.rule(r).params,
-        _ => &[],
-    }
-}
-
 /// `refund(1, today: 31)`.
 pub(super) fn call(p: &Program, d: DeclRef, values: &[Value]) -> String {
-    format!("{}({})", p.info(d).name, args(p, params_of(p, d), values))
-}
-
-/// A row; `None` for a call that ended in no reply.
-fn row(p: &Program, params: &[Param], reply: LabelSet, s: &Shown) -> Option<String> {
-    let gives = match &s.gave {
-        Gave::Ok(Value::Unit) => "()".to_string(),
-        gave @ (Gave::Ok(_) | Gave::Refused(_)) => gave.text(p, reply),
-        _ => return None,
-    };
-    let asked = args(p, params, &s.case.args);
-    Some(if params.len() == 1 { format!("{asked} -> {gives}") } else { format!("({asked}) -> {gives}") })
+    let info = p.info(d);
+    format!("{}({})", info.name, args(p, info.module, params_of(p, d), values))
 }
 
 type World<'a> = Vec<(&'a StateDecl, &'a Value)>;
@@ -66,6 +40,7 @@ pub(super) fn of<'a>(
     rows: &[&'a Shown],
     world: &dyn Fn(&'a Case) -> World<'a>,
 ) -> Table {
+    let home = p.info(d).module;
     let mut worlds: Vec<(World<'a>, Option<String>, Vec<String>)> = Vec::new();
     let (mut out_of_reach, mut hidden) = (BTreeSet::new(), 0);
     let is_all_said = |s: &Shown, w: &World<'_>| {
@@ -74,10 +49,10 @@ pub(super) fn of<'a>(
         args && states && s.gave.is_said(p, reply)
     };
     for s in rows {
-        let Some(row) = row(p, params, reply, s) else { continue };
+        let Some(row) = row(p, home, params, &s.case.args, reply, &s.gave) else { continue };
         let w = world(&s.case);
         let others: Vec<String> =
-            w.iter().filter(|(s, _)| s.info.module != p.info(d).module).map(|(s, _)| p.qualified(&s.info)).collect();
+            w.iter().filter(|(s, _)| s.info.module != home).map(|(s, _)| p.qualified(&s.info)).collect();
         if !others.is_empty() {
             out_of_reach.extend(others);
             continue;
@@ -99,9 +74,7 @@ pub(super) fn of<'a>(
         }
     }
     let name = &p.info(d).name;
-    // `Bits.has` is no name for a test.
-    let test = name.replace('.', "_").to_lowercase();
-    let test = if name.contains('.') { &test } else { name };
+    let test = in_a_test(name);
     let note =
         |rows: &[String]| format!("@cases(\n{})\n", rows.iter().map(|r| format!("  {r},\n")).collect::<String>());
     let mut out = Vec::new();
@@ -117,7 +90,7 @@ pub(super) fn of<'a>(
             }
             continue;
         }
-        let states = world.iter().map(|(s, v)| format!("{} -> {}", s.info.name, show_state(p, s, v)));
+        let states = world.iter().map(|(s, v)| set(p, home, s, v));
         let given: Vec<String> = now.iter().cloned().chain(states).collect();
         let mut text = if given.is_empty() { String::new() } else { format!("@given({})\n", given.join(", ")) };
         let result = match d {

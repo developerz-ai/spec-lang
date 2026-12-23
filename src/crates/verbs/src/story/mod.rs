@@ -11,7 +11,8 @@ mod tell;
 
 use crate::Loaded;
 use crate::test::named;
-use english::{English, Moment, words};
+pub(crate) use english::words;
+use english::{English, Moment};
 use scene::Scene;
 use spec_lang_ir::*;
 use spec_lang_testing::{Check, Config, Counterexample, Evidence, Judged, Runner, Status, Table, retold};
@@ -84,7 +85,8 @@ pub fn stories(loaded: &Loaded<Checked>, names: &[&str], config: Config) -> Resu
     Ok(checks.into_iter().map(|check| story(&loaded.program, check, &runner.check(check), config)).collect())
 }
 
-fn story(program: &Checked, check: Check, judged: &Judged, config: Config) -> Story {
+/// The story of a check that was run.
+pub(crate) fn story(program: &Checked, check: Check, judged: &Judged, config: Config) -> Story {
     let p = &program.prog;
     let e = English::of(p);
     let result = &judged.check;

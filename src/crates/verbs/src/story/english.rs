@@ -6,7 +6,7 @@ use spec_lang_engine::{Event, Failure, Source, Value};
 use spec_lang_ir::*;
 
 /// `set_limit` is `set limit`, `LastOwner` is `last owner`.
-pub(super) fn words(name: &str) -> String {
+pub(crate) fn words(name: &str) -> String {
     let mut out = String::new();
     let mut before = ' ';
     for c in name.chars() {
@@ -71,6 +71,11 @@ pub(super) fn listed(all: &[String]) -> String {
     }
 }
 
+/// The items of a list that is not empty.
+fn in_order(all: &[String]) -> String {
+    if let [one] = all { format!("only {one}") } else { format!("{}, in this order", listed(all)) }
+}
+
 /// Text as it is written, for what has no words.
 pub(super) fn quoted(text: &str) -> String {
     format!("`{}`", text.split_whitespace().collect::<Vec<_>>().join(" "))
@@ -84,6 +89,9 @@ pub(super) enum Moment {
     /// `t.steps.all(s => ..)`: a step, with a world before and one after.
     Step,
 }
+
+/// Parameters whose name says no more than the number does.
+const NUMBERS: [&str; 5] = ["no", "id", "n", "nr", "number"];
 
 /// `, to bob, with today and priority high`: what is called today is what is given for it.
 fn with<'a>(args: impl Iterator<Item = (&'a str, String)>) -> String {
@@ -109,11 +117,15 @@ impl<'p> English<'p> {
     }
 
     /// Who does what: `ana accepts "t1"`, `somebody adds "milk", with priority high`. The caller is the parameter `by`.
+    /// A number alone does not say what it counts: `user 1 promotes org 1, with user 2`.
     fn act(&self, name: &str, args: Vec<(&str, String)>) -> String {
         let (by, others): (Vec<_>, Vec<_>) = args.into_iter().partition(|(param, _)| *param == "by");
         let who = by.into_iter().next().map_or_else(|| "somebody".to_string(), |(_, who)| who);
         let mut others = others.into_iter();
-        let first = others.next().map(|(_, v)| format!(" {v}")).unwrap_or_default();
+        let is_told = |param: &str, v: &str| !v.starts_with(|c: char| c.is_ascii_digit()) || NUMBERS.contains(&param);
+        let first =
+            others.next().map(|(param, v)| if is_told(param, &v) { v } else { format!("{} {v}", words(param)) });
+        let first = first.map(|first| format!(" {first}")).unwrap_or_default();
         format!("{who} {}{first}{}", does(name), with(others))
     }
 
@@ -132,7 +144,10 @@ impl<'p> English<'p> {
     fn who(&self, x: &Param, v: String) -> String {
         match &x.ty {
             _ if x.name != "by" => v,
-            Ty::Named(t, _) | Ty::Id(Brand::Type(t)) => format!("{} {v}", words(&self.p.ty(*t).info.name)),
+            Ty::Named(t, _) | Ty::Id(Brand::Type(t)) => {
+                let name = words(&self.p.ty(*t).info.name);
+                format!("{} {v}", name.strip_suffix(" id").unwrap_or(&name))
+            }
             _ => format!("caller {v}"),
         }
     }
@@ -209,7 +224,7 @@ impl<'p> English<'p> {
             Value::List(xs) if xs.is_empty() => "empty".into(),
             Value::Set(xs) if xs.is_empty() => "empty".into(),
             Value::Map(xs) if xs.is_empty() => "empty".into(),
-            Value::List(xs) => format!("{}, in this order", listed(&all(&mut xs.iter()))),
+            Value::List(xs) => in_order(&all(&mut xs.iter())),
             Value::Set(xs) => format!("exactly {}", listed(&all(&mut xs.iter()))),
             Value::Map(xs) => {
                 let each = xs.iter().map(|(k, x)| format!("{}: {}", self.value(k), self.value(x)));
@@ -242,7 +257,10 @@ impl<'p> English<'p> {
 
     /// The entry `key` of a state: `order 1`.
     pub(super) fn entry(&self, state: StateId, key: &str) -> String {
-        format!("{} {key}", one_of(&self.p.state(state).info.name))
+        let one = one_of(&self.p.state(state).info.name);
+        // `seat (org 1, user 2)` says already what it is.
+        let says_so = key.strip_prefix(one.as_str()).is_some_and(|rest| rest.starts_with(' '));
+        if says_so { key.to_string() } else { format!("{one} {key}") }
     }
 
     /// `order 1 has day 3 and paid true`, `order 1 is gone`.
@@ -399,7 +417,7 @@ impl<'p> English<'p> {
             },
             ExprKind::Tuple(xs) => format!("({})", all(xs).join(", ")),
             ExprKind::List(xs) if xs.is_empty() => "empty".into(),
-            ExprKind::List(xs) => format!("{}, in this order", listed(&all(xs))),
+            ExprKind::List(xs) => in_order(&all(xs)),
             ExprKind::SetOf(xs) if xs.is_empty() => "empty".into(),
             ExprKind::SetOf(xs) => format!("exactly {}", listed(&all(xs))),
             ExprKind::MapOf(xs) if xs.is_empty() => "empty".into(),

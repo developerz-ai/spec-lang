@@ -250,6 +250,40 @@ test refund_at_its_edges(no: 1..=9, today: 0..=2000) = {
 | `a and b`, `a or b`, `a < b < c` | each part is shown by itself, a call for which it holds and one for which it does not; one that no call asked says `no call found`. A comparison that no branch asks is shown too, unless it goes both ways in every call, as in a loop |
 | A `fn` gets rows for its own `@cases`, without those it has; a rule gets a test for each world | the world is as small as it gets, and one no law rules out. A `@given` sets the states of its own module only: a call that needs another's is shown and not in the table |
 
+### What nobody has said
+
+A mistake that no check notices is a question that nobody has answered. `ask` makes the small mistakes of `--mutate`, finds for each that stays unnoticed the smallest input on which it shows, and asks a person whether what the program does there today is right.
+
+```bash
+spec-lang ask seats.remove
+```
+
+```text
+1. who may: m.remove
+   given  seat 1 is member
+   when   user 1 removes user 1
+   today  it is refused: not found. Is that right?
+   yes    add to m
+            @given(seats -> Map(1 -> Member))
+            test remove_fails_not_found = {
+              remove(1, user: 1) -> fail NotFound;
+            }
+   no     it goes through, without `owns(by)`: m.slg:5:8
+```
+
+| Rule | Means |
+|---|---|
+| Nothing is asked that was not run | the check for yes passes on the program and fails on the changed one, the check for no the other way round. The question is the [story](#a-check-in-plain-words) of the first, so its words are names of the program and values that were there. A change that shows in no way a test can say is counted, not asked |
+| No secret is shown | a change that shows only with a `@pii` or a `@secret` value is counted too: `show with a private or a secret value, which is not shown` |
+| An answer is an edit | yes is a row or a test that is green now; no is a test that is red until the program does the other. With `--json` both are requests that `spec-lang edit -` takes, and so is `mend`, the change with which no is green. Nothing is written by `ask` |
+| Asked once | a change that the answer to an earlier question would notice is no question of its own: `settles` counts them. What a check answers is not asked again |
+| What a wrong answer costs says the order | who may (a guard that names `by`, `@access`, the `by:` of an `@edge`, or a `fn` one of them calls), money, what is kept, what is sent, any other answer; last, which of two refusals somebody gets |
+| Ten at a time | what can cost most is tried first, 40 changes at once, until ten questions are found that nothing untried can go before. The last line says how many changes were tried and how many wait |
+| Of a `fn` | first the rules that come to it are asked, up to four, for that is what somebody does; then the `fn` itself |
+| A program with a red check | has another question to answer first: `ask` names the check and stops |
+
+It is a search, as `diff` is: `answer alike as far as was looked` may mean the same or hide a difference. Only small changes are tried, so a rule that is missing altogether is no question here.
+
 ### The same error again
 
 A [session](#editing) counts how many edits in a row ended with one error: the same code, declaration and place, and a counterexample that calls the same rules. Another counterexample is progress and starts the count again.
@@ -386,7 +420,7 @@ A printed program that has a label anywhere says of a check that failed only its
 
 ### The reply
 
-With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `story` and `edges` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges` and `ask` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
 
 ```json
 {"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
@@ -422,7 +456,8 @@ With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `story` and `ed
 | `diff` | `old`, `new`: `name` and `program` of each; `changed` and `through`, the declarations that say something else and those that only answer differently: `decl`, `kind`, `at`, `through` (what they lean on that changed), `shape` (fields, variants and parameters that are new, gone or taken to be renamed), `witnesses`, how many `runs` there were, how many were `silent` and `why`; `leaning`, how many others lean on a change and showed nothing; `renamed`, `added`, `gone`; `whole`: the `traces` and `steps` of whole programs. A witness: what it `asks` (`was`, where the old program writes that otherwise), the answers `old` and `new`, the `start` as in a counterexample, the `trace` of a law, and what `differs` in the world after it. On a program with errors `side` says which |
 | `story` | `stories`, of each check: `check`, `kind`, `title`, `whys` (`of`, `why`), `claims`, `lines` (`word`, `text`, `depth`, and `broke` on the one that went wrong), `status`, `ends` in words, `diagram` in Mermaid |
 | `edges` | `decl`, `kind`, `at`; `choices`: `kind` (`access`, `guard`, `if`, `while`, `arm`, `compare`), `asks` as it is written, `at`, `holds` and `fails` (`asks`, `gives`, `world`: absent when no call was found), `edge` when nothing is between the two; `table`, the texts to paste; `outOfReach`, the states of other modules that some calls need; `hidden`, how many calls have a value that is not shown and are not in the table; `runs`, `seed` |
-| `view`, `build`, `diff`, `story`, `edges`, asked for what the program does not have | `why` |
+| `ask` | `questions`: `about` (what a wrong answer costs), `decl`, `lines` as in a story, `today`, `otherwise`, the change (`op`, `at`, `was`, `is`), `yes`, `no` and `mend` as requests to `edit`, `settles`; how many changes were `tried`, are `waiting`, were `unnoticed`, and of those `alike`, `unsaid`, `hidden`; how many were `undecided`, for the steps they took |
+| `view`, `build`, `diff`, `story`, `edges`, `ask`, asked for what the program does not have; `ask` of a program with a red check | `why` |
 
 `lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
 
@@ -459,7 +494,7 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 
 ### Tools for an agent
 
-`spec-lang mcp [<project>]` serves `view`, `edit`, `test`, `build`, `diff`, `story` and `edges` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
+`spec-lang mcp [<project>]` serves `view`, `edit`, `test`, `build`, `diff`, `story`, `edges` and `ask` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
 
 | It | Does |
 |---|---|
@@ -508,7 +543,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds |
 | `prove` | what a body claims of its values as terms of the kernel, the search for certificates, and the audit that holds the terms against runs of the LIR evaluator |
-| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
+| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges`, `ask` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
 | `lsp` | the language server of the editors: the open documents over the files, what is asked about a place in one. What it gives: [`editors/README.md`](../editors/README.md#the-language-server) |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |

@@ -14,6 +14,7 @@ pub(crate) use choice::keys;
 pub use choice::{all, declarations, named, since};
 pub use coverage::with_coverage;
 pub use find::{Answer, NoAnswer, Search, find};
+pub(crate) use mutants::{Fate, Judge};
 pub use mutants::{Fates, Mutants, Unnoticed, mutants};
 pub use on::{Divergence, NoParity, Parity, agree, on, with_parity};
 use pending::{pending, pending_json};
