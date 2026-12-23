@@ -8,9 +8,6 @@ use spec_lang_verbs::{Overlay, Project};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// The programs with a form that the engine refuses. One that it takes does not belong here.
-const REFUSED: [&str; 2] = ["chance", "faults"];
-
 /// How a law ended that held also where a fault was planned (`crates/lir/README.md`, Planned faults). Its digest is of
 /// those traces too, and the vectors have the first drawn one alone: there is nothing to compare it with.
 const HELD: &str = "held with planned faults";
@@ -20,10 +17,10 @@ fn vectors() -> PathBuf {
 }
 
 /// Each check of `program` and how it ended: its digest, [`HELD`], or `fail CODE`.
-fn ended(program: &Path, traces: u32) -> Result<BTreeMap<String, String>, Vec<String>> {
+fn ended(program: &Path, traces: u32) -> BTreeMap<String, String> {
     let project = Project::open(program).unwrap();
     let loaded = project.check(&Overlay::new());
-    let loaded = loaded.map_err(|s| s.errors().iter().map(|d| d.code.to_string()).collect::<Vec<_>>())?;
+    let loaded = loaded.unwrap_or_else(|s| panic!("{}: {:?}", program.display(), s.errors()));
     let checks = run_all(&loaded.program, Config { digests: true, traces, ..Config::default() }).checks;
     let ends = checks.into_iter().map(|c| {
         let code = c.diag.as_ref().map_or("without a word".to_string(), |d| d.code.to_string());
@@ -35,7 +32,7 @@ fn ended(program: &Path, traces: u32) -> Result<BTreeMap<String, String>, Vec<St
         };
         (c.decl.clone(), end)
     });
-    Ok(ends.collect())
+    ends.collect()
 }
 
 fn programs() -> Vec<(String, PathBuf)> {
@@ -55,22 +52,14 @@ fn every_check_ends_as_the_text_says() {
     }
     let mut held = BTreeSet::new();
     for (name, path) in programs() {
-        match ended(&path, 1) {
-            Ok(found) => {
-                let said = said.get_mut(name.as_str()).unwrap();
-                for (law, _) in found.iter().filter(|(_, end)| *end == HELD) {
-                    let digest = said.insert(law.clone(), HELD.to_string());
-                    assert!(digest.is_some_and(|d| !d.starts_with("fail")), "{law}");
-                    held.insert(name.clone());
-                }
-                assert_eq!(&found, said, "{name}");
-            }
-            Err(codes) => {
-                assert!(REFUSED.contains(&name.as_str()), "{name}: {codes:?}");
-                assert!(codes.iter().all(|c| c == "E-UNSUPPORTED"), "{name}: {codes:?}");
-            }
+        let mut said = said.remove(name.as_str()).unwrap_or_else(|| panic!("{name} has no line in digests.tsv"));
+        let found = ended(&path, 1);
+        for (law, _) in found.iter().filter(|(_, end)| *end == HELD) {
+            let digest = said.insert(law.clone(), HELD.to_string());
+            assert!(digest.is_some_and(|d| !d.starts_with("fail")), "{law}");
+            held.insert(name.clone());
         }
-        assert!(said.remove(name.as_str()).is_some(), "{name} has no line in digests.tsv");
+        assert_eq!(found, said, "{name}");
     }
     assert_eq!(said, BTreeMap::new(), "of no program");
     // Those with a law whose traces have a task that calls out.
@@ -80,8 +69,8 @@ fn every_check_ends_as_the_text_says() {
 /// Every law of them holds, whatever is drawn.
 #[test]
 fn the_laws_hold_in_many_traces() {
-    for (name, path) in programs().into_iter().filter(|(name, _)| !REFUSED.contains(&name.as_str())) {
-        let broken = ended(&path, 50).unwrap().into_iter().filter(|(_, end)| end.starts_with("fail F-"));
+    for (name, path) in programs() {
+        let broken = ended(&path, 50).into_iter().filter(|(_, end)| end.starts_with("fail F-"));
         assert_eq!(broken.collect::<Vec<_>>(), [], "{name}");
     }
 }

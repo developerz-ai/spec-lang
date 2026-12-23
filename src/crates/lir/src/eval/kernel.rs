@@ -503,7 +503,7 @@ impl<'l> Machine<'l> {
                 let r = hi.abs_diff(lo).checked_add(1).map_or(r, |span| r % span);
                 Value::Int(lo.wrapping_add_unsigned(r))
             }
-            (EngineOp::RandomToken, _) => Value::text(&format!("{:032x}", self.two_words(k))),
+            (EngineOp::RandomToken, _) => Value::Token(format!("{:032x}", self.two_words(k)).into()),
             _ => return Err(mismatch(span, format!("`{}` of other arguments", op.symbol()))),
         })
     }

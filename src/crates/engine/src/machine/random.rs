@@ -44,6 +44,10 @@ impl Interp<'_> {
                 }
                 _ => Err(Diag::error("E-CLAIM", span, "`random.int` of an empty range: no number is in it").into()),
             },
+            (EngineOp::RandomToken, []) => {
+                let (high, low) = self.entropy(|rng| (rng.next_u64(), rng.next_u64()));
+                Ok(Value::Token(format!("{high:016x}{low:016x}").into()))
+            }
             (EngineOp::RandomSeed, [Value::Int(n)]) => {
                 // The lowest 64 bits of it, also of a negative one.
                 Rc::make_mut(&mut self.world.flight).drawn.entropy = *n as u64;

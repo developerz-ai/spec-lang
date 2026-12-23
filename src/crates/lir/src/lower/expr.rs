@@ -283,6 +283,7 @@ impl<'p> Code<'_, 'p> {
                 | EngineOp::ClockAt
                 | EngineOp::ClockAdvance
                 | EngineOp::RandomInt
+                | EngineOp::RandomToken
                 | EngineOp::RandomSeed
                 | EngineOp::StoreConflict),
             ) => Ok(Some(op)),

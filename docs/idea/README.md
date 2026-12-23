@@ -123,7 +123,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `Id[T]`, `Id(1)` in tests and constants | yes | types-ids |
 | `Id.fresh()`; every target refuses it | yes | world-ids |
 | `random.int`, `random.seed`, and in a test `store.conflict`; C++ refuses them | yes | world-random |
-| `random.token` | refused | E-UNSUPPORTED/core-token |
+| `random.token`; C++ refuses it | yes | world-token |
 | `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%` | yes | num-money |
 | `Float`, `sqrt` | yes | num-float |
 | `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps | yes | num-words |

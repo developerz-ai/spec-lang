@@ -1,0 +1,62 @@
+// world-token pins: `random.token()` takes the next two words the world has, as 32 hexadecimal digits, the high word first.
+// It draws from the same row as `random.int`, which takes two words as well, and a failed rule gives back what it drew.
+//
+// The digits were worked out by a model of SplitMix64 outside this repository's code. Under seed 7 the first two tokens are
+// 63cbe1e459320dd7044c3cd7f43c661c and e6984080bab12a02953aeb70673e29cb, and the first die is 1.
+
+state handed_out: List[Token];
+
+@why("a key that nobody guesses")
+@uses(handed_out.write, random.read)
+pub rule hand_out() -> Token = {
+  let key = random.token();
+  handed_out.push(key);
+  return key;
+}
+
+@why("draws, and then takes everything back")
+@fails(Dropped)
+@uses(handed_out.write, random.read)
+pub rule hand_out_and_drop() = {
+  hand_out();
+  fail Dropped;
+}
+
+@why("one die")
+@uses(random.read)
+pub rule throw() -> Int = random.int(1..=6);
+
+test a_seed_is_a_row = {
+  random.seed(7);
+  hand_out() -> Token("63cbe1e459320dd7044c3cd7f43c661c");
+  hand_out() -> Token("e6984080bab12a02953aeb70673e29cb");
+  assert handed_out.size == 2;
+}
+
+// The low word of the one begins with a nought, the high word of the other.
+test it_is_always_32_digits = {
+  random.seed(7);
+  assert "{random.token()}" == "63cbe1e459320dd7044c3cd7f43c661c";
+  random.seed(10);
+  assert "{random.token()}" == "088712be8a582fcabbff7c596e26ce46";
+}
+
+test numbers_and_tokens_share_a_row = {
+  random.seed(7);
+  throw() -> 1;
+  hand_out() -> Token("e6984080bab12a02953aeb70673e29cb");
+}
+
+test a_failed_rule_gives_back_what_it_drew = {
+  random.seed(7);
+  hand_out_and_drop() -> fail Dropped;
+  hand_out() -> Token("63cbe1e459320dd7044c3cd7f43c661c");
+}
+
+test two_are_not_one = {
+  assert random.token() != random.token();
+}
+
+law no_key_twice(t: Trace[hand_out]) =
+  t.states.first.handed_out == [] implies
+  t.states.last.handed_out.distinct() == t.states.last.handed_out;
