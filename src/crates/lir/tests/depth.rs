@@ -59,3 +59,25 @@ fn every_recursion_ends_as_a_failed_check() {
         assert!(too_deep(d.code, &d.message), "{}: {}: {}", c.name, d.code, d.message);
     }
 }
+
+/// Each step asks of the value it makes only what is new in it: neither the steps nor the depth of a check run out.
+#[test]
+fn a_value_that_grows_by_one_record_a_step_costs_one_record_a_step() {
+    let program = "
+        type Chain = End | Link(rest: Chain, n: Int where self >= 0);
+        fn grown(n: Int) -> Chain = { var c: Chain = End; for i in 0..<n { c = Link(c, n: i); } return c; }
+        fn top(c: Chain) -> Int = match c { End => -1; Link(_, n) => n; }
+        test a_long_one = { assert top(grown(5000)) == 4999; }
+        test a_wrong_one = { let c = Link(Link(grown(50), n: 3), n: -1); }
+    ";
+    let program = Checked::typed(load_sources(vec![("m".into(), "m.slg".into(), program.into())]).unwrap()).unwrap();
+    let engine: Vec<_> = run_all(&program, Config::default()).checks.into_iter().map(|c| c.diag).collect();
+    let lir: Vec<_> = eval::run_all(&lower(&program).unwrap(), Config::default()).into_iter().map(|c| c.diag).collect();
+    for ends in [engine, lir] {
+        assert_eq!(
+            ends.iter().map(|d| d.as_ref().map(|d| d.code)).collect::<Vec<_>>(),
+            [None, Some("E-CLAIM")],
+            "{ends:?}"
+        );
+    }
+}

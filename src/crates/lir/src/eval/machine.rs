@@ -1,6 +1,7 @@
 //! One evaluator over one world: calls, atomic rules, effects.
 
 use super::asked::Notes;
+use super::conform::Found;
 use super::heard::{Callee, Heard};
 use super::kernel::Around;
 use super::value::{Failure, Value};
@@ -171,6 +172,8 @@ pub struct Machine<'l> {
     pub past: Option<BTreeSet<(u32, u32, u32)>>,
     /// The place of the item at which the last `list.all` or `list.any` that stopped did so.
     pub(super) stopped: usize,
+    /// The values that were held to their types already (`conform.rs`).
+    pub(super) found: Found<'l>,
     /// Reads that take the value out of the local: how the test of [`crate::facts::LastReads`] sees one that is wrong.
     #[cfg(test)]
     pub(crate) last: Option<Rc<crate::facts::LastReads<'l>>>,
@@ -194,6 +197,7 @@ impl<'l> Machine<'l> {
             heard: None,
             past: None,
             stopped: 0,
+            found: Found::default(),
             #[cfg(test)]
             last: None,
         };
@@ -247,6 +251,7 @@ impl<'l> Machine<'l> {
             heard: None,
             past: None,
             stopped: 0,
+            found: Found::default(),
             #[cfg(test)]
             last: self.last.clone(),
         }
