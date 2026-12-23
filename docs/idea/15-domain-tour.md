@@ -192,22 +192,22 @@ app Panel(rules: [button]);
 ## Robotics: slow down near obstacles
 
 ```slg
-use robotics;
+use control;
 
 type Drive(speed: Float[m/s], turn: Float[rad/s]);
 
 fn speed(clear: Float[m]) -> Float[m/s] =
   if clear < 0.5m then 0[m/s] else if clear < 2m then 0.3[m/s] else 1[m/s];
 
-@on(every(20ms))
+@period(20ms)
 @within(5ms)
 controller Follow(clear: Float[m], bearing: Float[rad]) -> Drive =
-  Drive(speed(clear), turn: bearing.clamp(-1rad, 1rad) / 1s);
+  Drive(speed(clear), turn: bearing.clamp(-1rad, hi: 1rad) / 1s);
 
 law closer_is_never_faster(a: 0m..=10m, b: 0m..=10m) = a <= b implies speed(a) <= speed(b);
 
 @target(ros2)
-app Rover(rules: [Follow]);
+app Rover(rules: [Follow.sample]);
 ```
 
 | | |
@@ -215,6 +215,8 @@ app Rover(rules: [Follow]);
 | Derived | node, topics, timer, units check, replay of recorded runs |
 | Foreign | perception, localisation, motor firmware |
 | Hard | the law covers `speed`, not the room. Lidar error and braking distance need a plant model, and that model is `assumed` |
+
+A robot's loop is a [`controller`](../../libs/control/README.md) like any other, so it takes no words of its own. `Follow.sample` is the rule that a platform calls once a period. `@within` on a function is not built, and no platform is.
 
 ## Data and ML: promote a model only if it is better
 
@@ -252,28 +254,41 @@ law no_user_in_both(rows: List[Reviews]) =
 ## Scientific: a pendulum
 
 ```slg
-use science;
+use science.cos;
+use science.sin;
+use science.solve;
+use science.verlet;
 
 const G: Float[m/s²] = 9.81[m/s²];
 
-plant Pendulum(angle: Float[rad], rate: Float[rad/s], length: 0.5m..=2m) = {
-  der(angle) = rate;
-  der(rate) = -(G / length) * sin(angle) * 1rad;
-}
+type Pendulum(angle: Float[rad], length: 0.5m..=2m, rate: Float[rad/s] = 0[rad/s]);
+
+@why("angle' = rate, rate' = -(G / length) * sin(angle)")
+fn swung(p: Pendulum, dt: Time) -> Pendulum = verlet(
+  p,
+  kick: (a, d) => a.with(rate: a.rate - G / a.length * sin(a.angle) * 1rad * d),
+  drift: (a, d) => a.with(angle: a.angle + a.rate * d),
+  dt: dt,
+);
 
 fn energy(p: Pendulum) -> Float[J/kg] =
   (p.rate * p.length / 1rad)^2 / 2 + G * p.length * (1 - cos(p.angle));
 
-law energy_holds(a: 0.1rad..=1rad, l: 0.5m..=2m) =
-  solve(Pendulum(a, rate: 0[rad/s], length: l), span: 10s, step: 1ms, method: verlet)
-    .all(energy(it) in energy(Pendulum(a, rate: 0[rad/s], length: l)) ± 0.1%);
+law energy_holds(a: 0.1rad..=1rad, l: 0.5m..=2m) = {
+  let start = Pendulum(a, length: l);
+  let near = energy(start) ± 0.1%;
+  return solve(start, method: (p, dt) => swung(p, dt: dt), step: 10ms, span: 10s)
+    .all(energy(it) in near);
+}
 ```
 
 | | |
 |---|---|
 | Derived | solver loop, unit check, vectorised backend, parameter sweep |
 | Foreign | BLAS, stiff solvers, meshers |
-| Hard | floating point differs across backends; the claim is a tolerance, `sampled`. The 0.1% has not been run |
+| Hard | the claim is a tolerance, `sampled` at 100 pendulums of 1,000 steps each. A stiff system or a million particles want a solver made for them |
+
+[`libs/science`](../../libs/science/README.md) has the solver and the waves. The method takes the motion as two functions, what the forces do to the speeds and what the speeds do to the places, because it needs them apart.
 
 ## Distributed: a lease with fencing
 

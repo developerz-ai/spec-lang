@@ -1,0 +1,57 @@
+// The suite of control. `src/corpus/vocab-control` is a program that uses it.
+use control;
+use control.simulate;
+
+// A tank that fills as fast as its controller says: a share of what is missing goes in within one period.
+
+type Tank(level: Float[m] = 0m, inflow: Float[m/s] = 0[m/s]);
+
+@period(200ms)
+controller Fill(want: Float[m], measured: Float[m], share: Float) -> (Float[m/s], ()) =
+  ((want - measured) * share / Fill.period, ());
+
+@why("what is missing shrinks by the same factor at each sample, from the first one on")
+law what_is_missing(want: 1m..=5m, share: 0.1..=1.5) = {
+  let run = simulate(
+    Tank(),
+    memory: (),
+    control: (t, _) => Fill(want, measured: t.level, share: share),
+    act: (t, inflow) => t.with(inflow: inflow),
+    moved: (t, at, dt) => t.with(level: t.level + at.inflow * dt),
+    every: Fill.period,
+    span: 2s,
+  );
+  var missing = want;
+  for sample in run {
+    if (want - sample.plant.level - missing).abs() > 0.000000001m { return false; }
+    missing = missing * (1 - share);
+  }
+  return true;
+}
+
+// A heater that is on or off, and remembers which it is between two temperatures.
+
+type Heat = On | Off;
+type Room(temp: Float[K], heat: Heat = Off);
+
+const LOW: Float[K] = 292K;
+const HIGH: Float[K] = 294K;
+
+@period(1min)
+controller Keep(temp: Float[K], was: Heat = Off) -> (Heat, Heat) = {
+  let heat = if temp <= LOW then On else if temp >= HIGH then Off else was;
+  return (heat, heat);
+}
+
+@why("it leaves the two temperatures by no more than what the room does in one period")
+law stays_between(up: 0.001[K/s]..=0.01[K/s], down: 0.001[K/s]..=0.01[K/s], start: 292K..=294K) =
+  simulate(
+    Room(start),
+    memory: Off,
+    control: (r, was) => Keep(r.temp, was: was),
+    act: (r, heat) => r.with(heat: heat),
+    moved: (r, at, dt) => r.with(temp: r.temp + (if at.heat == On then up else -down) * dt),
+    every: Keep.period,
+    span: 2h,
+  ).all(s => LOW - down * (Keep.period + 1ms) <= s.plant.temp
+    and s.plant.temp <= HIGH + up * (Keep.period + 1ms));

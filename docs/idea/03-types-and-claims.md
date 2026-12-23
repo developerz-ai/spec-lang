@@ -11,7 +11,7 @@ Every guarantee in the language is a claim. Claims differ only in what they are 
 | Subject | A claim about | Written as | Checked by |
 |---|---|---|---|
 | value | `self` | `T where p`, ranges, `@pre`, `@post`, `@guard` | structural check, then prover |
-| grade | an index from an algebra | `Money[USD]`, `Vec3[m/s]`, `@pii`, `@within` | unification or lattice join |
+| grade | an index from an algebra | `Money[USD]`, `Float[m/s]`, `@pii`, `@within` | unification or lattice join |
 | computation | what running does | `@uses`, `@fails`, `@alloc` | row inference |
 | place | where a value lives | `own`, `ref`, `mut`, `layout` | borrow check |
 | trace | sequences of states | `law f(t: Trace[a \| b])`, `flow` | induction, bounded search, simulation |
@@ -82,14 +82,14 @@ A grade is a type index drawn from a declared algebra. The checker is generic ov
 | ordered monoid | `@within`, `@alloc`, stack, tokens, money spent | sequence adds, branches take the maximum, loops multiply by a bound | only when every loop has a bound |
 
 ```slg
-const G: Vec3[m/s²] = (0, -9.81, 0)[m/s²];
+const G: Float[m/s²] = 9.81[m/s²];
 
-fn fall(v: Vec3[m/s], dt: Time) -> Vec3[m/s] = v + G * dt;
+fn fall(up: Float[m/s], dt: Time) -> Float[m/s] = up - G * dt;
 
 fn convert(x: Money[EUR], rate: Float[USD/EUR]) -> Money[USD] = (x * rate).round(half_even);
 ```
 
-`Vec3` comes from a library, and a library adds no operator, so `v + G * dt` waits for a decision on vector arithmetic ([Limits](#limits)). A currency is a dimension with no conversion, so adding `Money[USD]` to `Money[EUR]` is a type error and a conversion needs a rate whose unit says what it is. `Int` is exact and unbounded; a backend picks a machine width from the value claims, and overflow is an obligation, never a behaviour.
+A currency is a dimension with no conversion, so adding `Money[USD]` to `Money[EUR]` is a type error and a conversion needs a rate whose unit says what it is. `Int` is exact and unbounded; a backend picks a machine width from the value claims, and overflow is an obligation, never a behaviour.
 
 ## Money transfer
 
@@ -194,7 +194,7 @@ A `law` whose parameter is a `Trace` quantifies over every reachable interleavin
 
 ## Limits
 
-- **Vectors have no arithmetic yet.** `+`, `-` and a scalar `*` on a library's record would be a user operator, which the card excludes. Either vectors join the core or their sums are written as calls: open.
+- **Vectors have no operators.** `v + g * dt` over a record or a tuple would be a second meaning of `+` that a reader has to look up. A sum of vectors is written field by field, or by the functions of a library's type.
 - **The prover's fragment is small.** Linear arithmetic, equality, bit-vectors, finite collections and algebraic data are decidable. Nonlinear arithmetic, text predicates, unbounded quantifiers and heap shapes will often come back open. The language makes that visible; it does not make it go away.
 - **Narrowing is local.** A claim established in one rule does not survive a write by another, or a step boundary in a `task`, unless it is a `law`.
 - **The wrong law, proven, is still wrong.** Required witnesses for every `@pre` catch vacuous claims only.

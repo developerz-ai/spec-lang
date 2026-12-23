@@ -10,6 +10,8 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | [`errors`](errors/README.md) | the kind `error`, with `@status` `@fix` `@retryable`: a refusal with a cause, a code and a status |
 | [`ml`](ml/README.md) | the kind `dataset`, with `@split`: rows to learn from and rows to judge on that share no key; `accuracy`, the effect `gpu` |
 | [`vocab`](vocab/README.md) | what the template of a kind is written with: `given`, `path`, `raised`, `@when` |
+| [`control`](control/README.md) | the kind `controller` with `@period`, and the run of a plant under one: `control.simulate` |
+| [`science`](science/README.md) | what moves by a law of motion: `science.solve` with a step of `verlet` or `rk4`, and `sin` and `cos` |
 | [`text`](text/README.md) | parts of a `Text` by position: `text.slice`, `text.splice` |
 | [`desktop`](desktop/README.md) | a program in a window of its platform: trigger `key` |
 | [`raylib`](raylib/README.md) | raylib 5.5's calls as `foreign` declarations; offers `game`'s `screen` and `keys` |

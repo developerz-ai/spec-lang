@@ -1,0 +1,44 @@
+// The suite of `sin` and `cos`. The values are from outside: the series in exact fractions to 45 digits, rounded once.
+use science.cos;
+use science.sin;
+
+const NEAR: Float = 0.0000000000000002;
+
+@cases(
+  (0rad, 0.0, 1.0) -> (),
+  (0.5rad, 0.479425538604203, 0.8775825618903728) -> (),
+  (0.7853981633974483rad, 0.7071067811865475, 0.7071067811865476) -> (),
+  (0.7853981633974484rad, 0.7071067811865476, 0.7071067811865475) -> (),
+  (1rad, 0.8414709848078965, 0.5403023058681398) -> (),
+  (2rad, 0.9092974268256817, -0.4161468365471424) -> (),
+  (-1rad, -0.8414709848078965, 0.5403023058681398) -> (),
+  (4rad, -0.7568024953079282, -0.6536436208636119) -> (),
+  (5.5rad, -0.7055403255703919, 0.70866977429126) -> (),
+  (10rad, -0.5440211108893698, -0.8390715290764524) -> (),
+  (100rad, -0.5063656411097588, 0.8623188722876839) -> (),
+  (-1000rad, -0.8268795405320025, 0.5623790762907029) -> (),
+  (12345.678rad, -0.7040813137533816, 0.7101193587160628) -> (),
+  (1000000rad, -0.34999350217129294, 0.9367521275331447) -> (),
+)
+test as_the_series(x: Float[rad], sine: Float, cosine: Float) = {
+  assert sin(x) in sine ± NEAR and cos(x) in cosine ± NEAR;
+}
+
+@why("where one of them is nearly nothing, its first digits count as much")
+test near_nothing = {
+  assert cos(1.5707963267948966rad) == 0.00000000000000006123233995736766;
+  assert sin(3.141592653589793rad) == 0.00000000000000012246467991473532;
+}
+
+test no_end_no_number = {
+  let far = 1rad / none_at_all();
+  assert "{sin(far)} {cos(far)}" == "nan nan";
+}
+
+fn none_at_all() -> Float = 0.0;
+
+law on_the_circle(x: -1_000_000rad..=1_000_000rad) =
+  sin(x) * sin(x) + cos(x) * cos(x) in 1 ± 0.0000000000000005;
+
+law odd_and_even(x: -1_000_000rad..=1_000_000rad) =
+  sin(-x) == -sin(x) and cos(-x) == cos(x);

@@ -1,0 +1,46 @@
+// A motor whose speed a PID controller holds, in units; what it remembers does not wind up at the end stop.
+use control;
+
+pub type Duty = -100%..=100%;
+
+const KP: Float[s/rad] = 0.004[s/rad];
+const KI: Float[1/rad] = 0.06[1/rad];
+const KD: Float[s²/rad] = 0.00001[s²/rad];
+
+pub type Memory(i: Float[rad] = 0rad, last: Float[rad/s] = 0[rad/s]);
+
+@why("the motor must not overshoot into the end stop")
+@period(10ms)
+pub controller Speed(
+  want: Float[rad/s],
+  measured: Float[rad/s],
+  temp: Float[K],
+  m: Memory = Memory(),
+) -> (Duty, Memory) = {
+  if temp > 80°C { return (0%, Memory()); }
+  let dt = Speed.period;
+  let e = want - measured;
+  let u = KP * e + KI * m.i + KD * (e - m.last) / dt;
+  let out = u.clamp(-100%, hi: 100%);
+  return (out, Memory(if out == u then m.i + e * dt else m.i, last: e));
+}
+
+pub type Motor(
+  k: 280[rad/s]..=320[rad/s],
+  tau: 40ms..=60ms,
+  w: Float[rad/s] = 0[rad/s],
+  temp: Float[K] = 293K,
+  duty: Duty = 0%,
+);
+
+@why("w' = (k * duty - w) / tau")
+pub fn turned(m: Motor, at: Motor, dt: Float[s]) -> Motor =
+  m.with(w: m.w + (at.k * at.duty - at.w) / at.tau * dt);
+
+law hot_is_off(
+  r: 0[rad/s]..=250[rad/s],
+  w: 0[rad/s]..=320[rad/s],
+  temp: 354K..=500K,
+  i: -9rad..=9rad,
+) =
+  Speed(r, measured: w, temp: temp, m: Memory(i, last: 0[rad/s])) == (0%, Memory());

@@ -3,6 +3,14 @@
 
 use cli.out;
 
+@why("a thing in the world: what it is made of are the components that have a row for it")
+@allows(module)
+kind component(fields: List[Field]) {
+  pub type this(fields);
+
+  pub state this: Map[Id[Entity], this];
+}
+
 @why("called once per tick of play, at that rate, with the controls of that tick")
 @allows(on)
 note tick(rate: 1Hz..=1000Hz);

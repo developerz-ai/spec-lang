@@ -1,0 +1,50 @@
+// vocab-science pins: `solve`, `verlet`, `sin` and `cos` of `libs/science`. A pendulum in units, let go at an angle that
+// is not small: its energy stays, a run backwards leads to where it began, and it takes the time that is known for it.
+use science.cos;
+use science.sin;
+use science.solve;
+use science.verlet;
+
+const G: Float[m/s²] = 9.81[m/s²];
+
+type Pendulum(angle: Float[rad], length: 0.5m..=2m, rate: Float[rad/s] = 0[rad/s]);
+
+@why("angle' = rate, rate' = -(G / length) * sin(angle)")
+fn swung(p: Pendulum, dt: Time) -> Pendulum = verlet(
+  p,
+  kick: (a, d) => a.with(rate: a.rate - G / a.length * sin(a.angle) * 1rad * d),
+  drift: (a, d) => a.with(angle: a.angle + a.rate * d),
+  dt: dt,
+);
+
+fn swing(p: Pendulum, step: Time, span: Time) -> List[Pendulum] =
+  solve(p, method: (a, dt) => swung(a, dt: dt), step: step, span: span);
+
+fn energy(p: Pendulum) -> Float[J/kg] =
+  (p.rate * p.length / 1rad) ^ 2 / 2 + G * p.length * (1 - cos(p.angle));
+
+law energy_holds(a: 0.1rad..=1rad, l: 0.5m..=2m) = {
+  let start = Pendulum(a, length: l);
+  let near = energy(start) ± 0.1%;
+  return swing(start, step: 10ms, span: 1s).all(energy(it) in near);
+}
+
+law back_to_the_start(a: 0.1rad..=3rad, l: 0.5m..=2m) = {
+  let there = swing(Pendulum(a, length: l), step: 10ms, span: 500ms).last;
+  let back = swing(there, step: -10ms, span: 500ms).last;
+  return back.angle in a ± 0.0000001% and back.rate in 0[rad/s] ± 0.00000001[rad/s];
+}
+
+// A quarter of its period, 2 pi sqrt(l/g) / agm(1, cos(a/2)) by Gauss, in 1,000 steps: it hangs straight down, and in
+// twice that time it stands as far on the other side.
+@cases(
+  (0.1rad, 0.5m, 354848ns) -> (),
+  (1rad, 1m, 534784ns) -> (),
+  (1rad, 2m, 756299ns) -> (),
+  (2.5rad, 1m, 823983ns) -> (),
+)
+test takes_its_time(a: Float[rad], l: 0.5m..=2m, step: Time) = {
+  let run = swing(Pendulum(a, length: l), step: step, span: 2000 * step);
+  assert run[1000].angle in 0rad ± 0.00001rad;
+  assert run.last.angle in -a ± 0.0001%;
+}

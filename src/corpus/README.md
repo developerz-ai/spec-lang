@@ -149,6 +149,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-ml-hash` | 13 | which of 10,000 parts a key is in, and on which side of a share: `ml.bucket` and `ml.is_for_training`, held to values of another program |
 | `vocab-ml-gate` | 6 | `dataset` of `libs/ml`: sides by a field and by a computed key, one without `@split`, `accuracy` in a guard that lets a model in only if it is better, and a law that nothing worse goes live |
 | `vocab-ml-train` | 2 (1 blocked) | a task that trains on `Data`, which `foreign python` performs with the effect `gpu` |
+| `vocab-control` | 8 | `controller` and `simulate` of `libs/control`: a motor whose speed a PID controller holds, in units, for every motor of a series; it settles, does not overshoot and is off when hot, and its speed is that of a model outside whose motor moves by the exact exponential |
+| `vocab-science` | 6 | `solve`, `verlet`, `sin` and `cos` of `libs/science`: a pendulum in units, let go at an angle that is not small; its energy stays, a run backwards leads to where it began, and its period is the closed form's |
+| `vocab-game` | 3 | `component` of `libs/game`: a type and its rows under one name, keyed by an `Id[Entity]`; a rule moves what has a place and a speed, a law that nothing passes through the ground, a fall of 60 steps against its closed form |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 

@@ -1,0 +1,47 @@
+// vocab-game pins: `component` of `libs/game`: a type and its rows under one name, keyed by the thing they are part of.
+// A rule moves what has a place and a speed; what stands on the ground does not fall.
+use game;
+
+const GRAVITY: Float[m/s²] = 9.81[m/s²];
+const STEP: Float[s] = 1[s] / 60;
+
+component Pos(x: Float[m], y: Float[m]);
+component Vel(x: Float[m/s] = 0[m/s], y: Float[m/s] = 0[m/s]);
+component Grounded(on: Bool = false);
+
+const ball: Id[Entity] = Id(1);
+const crate: Id[Entity] = Id(2);
+
+@uses(Pos.write, Vel.write, Grounded.read)
+rule move() = {
+  for id in Pos.keys.filter(it in Vel) {
+    let falls = not (Grounded[id] else Grounded()).on;
+    if falls { Vel[id].y = Vel[id].y - GRAVITY * STEP; }
+    Pos[id].x = Pos[id].x + Vel[id].x * STEP;
+    Pos[id].y = (Pos[id].y + Vel[id].y * STEP).max(0m);
+  }
+}
+
+@why("nothing passes through the ground")
+law no_tunnelling(t: Trace[move]) =
+  t.states.all(s => s.Pos.values.all(it.y >= 0m));
+
+@given(
+  Pos[ball] -> Pos(0m, y: 10m),
+  Vel[ball] -> Vel(3[m/s]),
+  Pos[crate] -> Pos(5m, y: 0m),
+  Vel[crate] -> Vel(),
+  Grounded[crate] -> Grounded(true),
+)
+test falls_one_second = {
+  for _ in 1..=60 { move(); }
+  assert Pos[ball].y in 5.01325m ± 0.00001m;
+  assert Pos[ball].x in 3m ± 0.00001m;
+  assert Pos[crate] == Pos(5m, y: 0m) and Vel[crate] == Vel();
+}
+
+@given(Pos[crate] -> Pos(5m, y: 3m))
+test without_a_speed_it_hangs = {
+  move();
+  assert Pos[crate] == Pos(5m, y: 3m) and Pos.size == 1 and Vel.size == 0;
+}

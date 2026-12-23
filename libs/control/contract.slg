@@ -1,0 +1,35 @@
+// A plant under its controller. The slopes of a plant are `libs/science`'s to take.
+use science;
+
+@why("a time that passes")
+pub type Period = Time where self > 0s;
+
+@why("a plant at one sample of its run")
+pub type Sample[P](at: Time, plant: P);
+
+@why("a plant under its controller, sample by sample from the start to `span`: what the controller says at one holds until the next")
+pub fn simulate[P, M, U](
+  plant: P,
+  memory: M,
+  control: (P, M) -> (U, M),
+  act: (P, U) -> P,
+  moved: (P, P, Float[s]) -> P,
+  every: Period,
+  span: Time,
+) -> List[Sample[P]] = {
+  var now = plant;
+  var kept = memory;
+  var run = [Sample(0s, plant: plant)];
+  var at = every;
+  while at <= span {
+    match control(now, kept) {
+      (out, next) => {
+        now = science.rk4(act(now, out), moved: moved, dt: every);
+        kept = next;
+      }
+    }
+    run.push(Sample(at, plant: now));
+    at = at + every;
+  }
+  return run;
+}

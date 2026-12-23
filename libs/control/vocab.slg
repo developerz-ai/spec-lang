@@ -1,0 +1,20 @@
+// control: a controller, called once a period with what is measured, and the run of a plant under it.
+// What a controller remembers is a value that it is given and gives back, so a law can run it as often as it likes.
+
+use vocab;
+
+@why("how long from one sample to the next; the controller, its run and its platform read this one")
+@allows(controller)
+note period(of: Period);
+
+@why("what is measured, and what it remembers, to what it does")
+@allows(module)
+kind controller[T](inputs: List[Field]) -> T {
+  pub fn this(inputs) -> T = body;
+
+  pub const period: Time = period.of;
+
+  @when(not inputs.any(f => f.optional))
+  @why("one sample, as a platform asks for it once a period")
+  pub rule sample(inputs) -> T = this(inputs);
+}

@@ -21,7 +21,12 @@ mod tests {
 
     #[test]
     fn a_library_is_known_by_its_directory() {
-        assert_eq!(names(), ["cli", "desktop", "errors", "game", "ml", "raylib", "text", "vocab"]);
+        let libs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../libs");
+        let entries = std::fs::read_dir(libs).unwrap().map(|e| e.unwrap()).filter(|e| e.path().is_dir());
+        let mut here: Vec<String> = entries.map(|e| e.file_name().into_string().unwrap()).collect();
+        here.retain(|name| name != "core");
+        here.sort();
+        assert_eq!(names(), here);
         assert!(bundled("cli/vocab.slg").is_some_and(|text| text.contains("handler out")));
         // Every program has `core` without a `use`; `text` brings no words.
         assert_eq!((bundled("core/vocab.slg"), bundled("text/vocab.slg")), (None, None));

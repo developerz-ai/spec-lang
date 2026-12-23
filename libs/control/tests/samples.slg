@@ -1,0 +1,35 @@
+// What a controller remembers, and when it is asked, counted in whole numbers.
+use control;
+use control.Sample;
+use control.simulate;
+
+@why("it does as often as it has been asked before")
+@period(3s)
+controller Asked(before: Int = 0) -> (Int, Int) = (before, before + 1);
+
+fn counted(span: Time) -> List[Sample[Int]] = simulate(
+  0,
+  memory: 0,
+  control: (_, before) => Asked(before),
+  act: (sum, times) => sum + times,
+  moved: (sum, at, _) => sum,
+  every: Asked.period,
+  span: span,
+);
+
+test each_sample = {
+  let run = counted(12s);
+  assert run.map(it.at) == [0s, 3s, 6s, 9s, 12s];
+  assert run.map(it.plant) == [0, 0, 1, 3, 6];
+  assert counted(14s) == run and counted(0s) == [Sample(0s, plant: 0)];
+}
+
+// One that remembers nothing has a rule for its platform.
+
+@period(20ms)
+controller Halved(measured: Int) -> Int = measured.div(2, floor);
+
+test a_rule_for_the_platform = {
+  Halved.sample(7) -> 3;
+  assert Halved(7) == 3 and Halved.period == 20ms;
+}

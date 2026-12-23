@@ -346,28 +346,36 @@ app Webhooks(rules: [add, remove, announce, deliver], http: [add, remove]);
 ```slg
 use game;
 
-component Pos(at: Vec3[m]);
-component Vel(v: Vec3[m/s]);
+component Pos(x: Float[m], y: Float[m]);
+component Vel(x: Float[m/s] = 0[m/s], y: Float[m/s] = 0[m/s]);
 component Grounded(on: Bool);
-const GRAVITY: Vec3[m/s²] = (0, -9.81, 0)[m/s²];
+
+const GRAVITY: Float[m/s²] = 9.81[m/s²];
+const STEP: Float[s] = 1[s] / 60;
+const ball: Id[Entity] = Id(1);
 
 @on(tick(60Hz))
 @within(0.5ms, per: 10_000)
 @alloc(none)
-@post(pos.at.y >= 0m)
-system movement(pos: mut Pos, vel: mut Vel, g: Grounded, dt: Time) = {
-  if not g.on { vel.v = vel.v + GRAVITY * dt; }
-  pos.at = (pos.at + vel.v * dt).clamp_y(0m);
+@post(pos.y >= 0m)
+system movement(pos: mut Pos, vel: mut Vel, g: Grounded) = {
+  if not g.on { vel.y = vel.y - GRAVITY * STEP; }
+  pos.x = pos.x + vel.x * STEP;
+  pos.y = (pos.y + vel.y * STEP).max(0m);
 }
 
-law no_tunnelling(t: Trace[movement]) = t.states.all(s => s.each(Pos).all(p => p.at.y >= 0m));
+law no_tunnelling(t: Trace[movement]) = t.states.all(s => s.Pos.values.all(it.y >= 0m));
 
-@given(spawn(Pos((0, 10, 0)[m]), Vel((0, 0, 0)[m/s]), Grounded(false)))
+@given(Pos[ball] -> Pos(0m, y: 10m), Vel[ball] -> Vel(), Grounded[ball] -> Grounded(false))
 test falls_one_second = {
-  world.run(60);
-  world.one(Pos).at.y -> 5.01m ± 0.1m;
+  for _ in 1..=60 { movement(); }
+  assert Pos[ball].y in 5.01m ± 0.1m;
 }
 ```
+
+A place is its two fields and each is moved by itself, because `+` on a record would be a second meaning of `+` that a reader has to look up ([03](03-types-and-claims.md#limits)). A thing in the world is an `Id[Entity]`, and what it is made of are the components that have a row for it, so a test gives the rows and asks for them like those of any map.
+
+`component` runs ([`libs/game`](../../libs/game/README.md)); `system`, `@post`, `@within` with `per:` and `@alloc` do not yet.
 
 ## Kubernetes service
 
@@ -410,46 +418,64 @@ const KP: Float[s/rad] = 0.004[s/rad];
 const KI: Float[1/rad] = 0.06[1/rad];
 const KD: Float[s²/rad] = 0.00001[s²/rad];
 
+type Memory(i: Float[rad] = 0rad, last: Float[rad/s] = 0[rad/s]);
+
 @why("the motor must not overshoot into the end stop")
-@on(every(10ms))
+@period(10ms)
 @within(200us)
 @alloc(none)
-@stop(Motor.temp > 80°C -> shutdown(Motor))
 controller Speed(
   want: Float[rad/s],
   measured: Float[rad/s],
-  i: mut Float[rad] = 0rad,
-  last: mut Float[rad/s] = 0[rad/s],
-) -> Duty = {
-  let dt = 10ms;
+  temp: Float[K],
+  m: Memory = Memory(),
+) -> (Duty, Memory) = {
+  if temp > 80°C { return (0%, Memory()); }
+  let dt = Speed.period;
   let e = want - measured;
-  let u = KP * e + KI * i + KD * (e - last) / dt;
-  let out = u.clamp(-100%, 100%);
-  if out == u { i = i + e * dt; }
-  last = e;
-  return out;
+  let u = KP * e + KI * m.i + KD * (e - m.last) / dt;
+  let out = u.clamp(-100%, hi: 100%);
+  return (out, Memory(if out == u then m.i + e * dt else m.i, last: e));
 }
 
-plant Motor(
-  w: Float[rad/s] = 0[rad/s],
-  temp: Float[K] = 293[K],
-  duty: Duty,
+type Motor(
   k: 280[rad/s]..=320[rad/s],
   tau: 40ms..=60ms,
-) = {
-  der(w) = (k * duty - w) / tau;
-  der(temp) = 0[K/s];
-}
+  w: Float[rad/s] = 0[rad/s],
+  temp: Float[K] = 293K,
+  duty: Duty = 0%,
+);
 
-law settles(r: 0[rad/s]..=250[rad/s]) =
-  simulate(Speed, Motor, want: r, measured: it.w, span: 2s).after(1s).all(it.w in r ± 2%);
+@why("w' = (k * duty - w) / tau")
+fn turned(m: Motor, at: Motor, dt: Float[s]) -> Motor =
+  m.with(w: m.w + (at.k * at.duty - at.w) / at.tau * dt);
 
-law no_overshoot(r: 0[rad/s]..=250[rad/s]) =
-  simulate(Speed, Motor, want: r, measured: it.w, span: 2s).all(it.w <= r * 101%);
+fn run(motor: Motor, want: Float[rad/s]) -> List[control.Sample[Motor]] = control.simulate(
+  motor,
+  memory: Memory(),
+  control: (p, m) => Speed(want, measured: p.w, temp: p.temp, m: m),
+  act: (p, duty) => p.with(duty: duty),
+  moved: (p, at, dt) => turned(p, at: at, dt: dt),
+  every: Speed.period,
+  span: 2s,
+);
+
+law settles(k: 280[rad/s]..=320[rad/s], tau: 40ms..=60ms, r: 1[rad/s]..=250[rad/s]) =
+  run(Motor(k: k, tau: tau), want: r).all(it.at < 1s or it.plant.w in r ± 2%);
+
+law no_overshoot(k: 280[rad/s]..=320[rad/s], tau: 40ms..=60ms, r: 0[rad/s]..=250[rad/s]) =
+  run(Motor(k: k, tau: tau), want: r).all(it.plant.w <= r * 101%);
+
+law hot_is_off(r: 0[rad/s]..=250[rad/s], w: 0[rad/s]..=320[rad/s], temp: 354K..=500K) =
+  Speed(r, measured: w, temp: temp, m: Memory()) == (0%, Memory());
 
 @target(cortex_m4)
-app Drive(rules: [Speed]);
+app Drive(rules: [Speed.sample]);
 ```
+
+What the controller remembers is a value: it is given a `Memory` and gives the next one back, so a law can run it. A `mut` parameter would need a place to lend, and a law has none. `k` and `tau` are parameters of the laws, so each holds for every motor of the series and a counterexample names the motor. `settles` starts at 1 rad/s, because 2% of the smallest set points is less than a `Float` can tell apart. That a hot motor gets no current is a branch of the controller, where a law sees it.
+
+It runs but for two things: `@within` and `@alloc` on a function, and `Speed.sample`, the rule that a platform calls once a period and that keeps the memory in between ([`libs/control`](../../libs/control/README.md#limits)).
 
 ## Kernel page allocator
 
@@ -568,4 +594,4 @@ law durable(t: Trace[put | commit | evict | crash]) =
 
 ## Limits
 
-All designer-written. None has run, so an example may hold a logic error that a test would find at once. The page's search and insert are holes. Movement adds and scales vectors with operators, which no doc allows yet ([03](03-types-and-claims.md#limits)). The PID gains were picked with a throwaway Python simulation of the plant (nine corners of `k` and `tau`, six set points, 10 ms steps); that run is not the law being checked, and the script is not in this repo.
+All designer-written. But for the PID controller none has run, so an example may hold a logic error that a test would find at once. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.
