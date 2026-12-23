@@ -15,19 +15,22 @@
 //! | `build` | a file the build runs or includes |
 //! | `waits` | the directory of what only an app needs in which something waits: a printed project has it then alone |
 //! | `stays` | `trigger.text`: the command of such an app that is the runtime's own, `cli.serve` |
+//! | `keeps` | the app note without which nothing is kept between two runs: `store` |
 //!
 //! `requires`, `provides` and `package` may stand on several lines. Any other key is an error.
 
+use crate::model::Waits;
 use crate::names::kebab;
 use crate::real::{CONF, Real};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::LibFrom;
-use spec_lang_lir::facts::Facts;
+use spec_lang_ir::{LibFrom, RuleKind};
+use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::manifest::{Manifest, Note, NoteValue};
+use spec_lang_lir::plan;
 use spec_lang_lir::{Body, Info, Lir, OutFile};
 use std::collections::{BTreeMap, BTreeSet};
 
-const ONCE: &[&str] = &["entry", "module", "executable", "link", "build", "waits", "stays"];
+const ONCE: &[&str] = &["entry", "module", "executable", "link", "build", "waits", "stays", "keeps"];
 const REPEATED: &[&str] = &["requires", "provides", "package"];
 
 /// A library's runtime for one language.
@@ -142,9 +145,29 @@ impl Runtimes {
         std::iter::once(&self.runner).chain(&self.others)
     }
 
-    /// Refuses a rule whose command the runner has itself in an app that stays: `@on(cli("serve"))`.
-    pub fn leaves_free(&self, lir: &Lir, app: &Manifest) -> Result<(), Vec<Diag>> {
-        let Some((trigger, own)) = self.runner.get("stays").and_then(|s| s.split_once('.')) else { return Ok(()) };
+    /// Refuses what an app in which something waits cannot have of its runner.
+    pub fn takes_waits(&self, lir: &Lir, facts: &Facts, app: &Manifest, waits: &Waits) -> Result<(), Vec<Diag>> {
+        let mut refused = if waits.falls { self.own_command(lir, app) } else { Vec::new() };
+        refused.extend(self.unkept_tasks(lir, facts, app));
+        if refused.is_empty() { Ok(()) } else { Err(refused) }
+    }
+
+    /// A task of an app that keeps nothing.
+    fn unkept_tasks(&self, lir: &Lir, facts: &Facts, app: &Manifest) -> Vec<Diag> {
+        if self.runner.get("keeps").is_none_or(|note| app.notes.iter().any(|n| n.name == note)) {
+            return Vec::new();
+        }
+        let what = "a task in an app that keeps nothing: a kill would lose which of its steps were done";
+        let task = |c: Callee| if let Callee::Rule(r) = c { Some(lir.rule(r)) } else { None };
+        let tasks = plan::reached(lir, facts, app).into_iter().filter_map(task).filter(|r| r.kind == RuleKind::Task);
+        tasks.map(|r| Diag::unsupported(r.info.span, what).with_decl(&r.info.qualified)).collect()
+    }
+
+    /// A rule whose command the runner has itself in an app that stays: `@on(cli("serve"))`.
+    fn own_command(&self, lir: &Lir, app: &Manifest) -> Vec<Diag> {
+        let Some((trigger, own)) = self.runner.get("stays").and_then(|s| s.split_once('.')) else {
+            return Vec::new();
+        };
         let is_own = |n: &Note| {
             let text = n.args.first().map(|a| &a.value);
             n.library == self.runner.library
@@ -153,9 +176,7 @@ impl Runtimes {
         };
         let taken = app.rules.iter().map(|r| lir.rule(*r)).filter(|r| r.triggers.iter().any(is_own));
         let what = format!("the command `{own}`, which an app has itself when something falls due in it");
-        let refused: Vec<Diag> =
-            taken.map(|r| Diag::unsupported(r.info.span, &what).with_decl(&r.info.qualified)).collect();
-        if refused.is_empty() { Ok(()) } else { Err(refused) }
+        taken.map(|r| Diag::unsupported(r.info.span, &what).with_decl(&r.info.qualified)).collect()
     }
 
     /// The runtime that fills a role: its library is called that, or it `provides` it.

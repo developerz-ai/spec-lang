@@ -10,6 +10,7 @@ use spec_lang_ir::{Brand, FnId, RuleId, RuleKind, StateId, TypeId, dim_text};
 use spec_lang_lir::facts::{Callee, Effects, Facts};
 use spec_lang_lir::manifest::{Manifest, Named, Note};
 use spec_lang_lir::plan::{self, Need};
+use spec_lang_lir::print;
 use spec_lang_lir::program::{State, StateRole};
 use spec_lang_lir::{Body, DTy, Extern, Info, LTy, Lir, Param, TypeDef};
 use std::collections::{BTreeMap, BTreeSet};
@@ -52,6 +53,19 @@ pub struct Waits {
     pub states: Vec<StateShape>,
     /// Something can fall due.
     pub falls: bool,
+    /// The tasks of the program, as `Kernel::runs` has them.
+    pub tasks: Vec<TaskShape>,
+}
+
+/// What a store says of a task beside its runs.
+#[derive(Clone, Debug)]
+pub struct TaskShape {
+    pub task: RuleId,
+    /// Its runs, by key.
+    pub runs: StateId,
+    /// The hash of what a pass over a run evaluates by itself ([`print::pass_hash`]).
+    /// A run finishes on the body it began with.
+    pub body: String,
 }
 
 /// A declared type a library can meet.
@@ -83,6 +97,9 @@ pub enum Shape {
     Set(TypeIndex),
     Map(TypeIndex, TypeIndex),
     Tuple(Vec<TypeIndex>),
+    /// What a step gave, in the journal of a run. No store has one: an attempt ends in the turn it began in, and its
+    /// journal with it.
+    Outcome,
     Record {
         ty: TypeId,
         fields: Vec<FieldShape>,
@@ -405,7 +422,10 @@ impl Builder<'_> {
             errors.push(Diag::unsupported(info.span, what).with_decl(&info.qualified));
         };
         for r in runs.iter().filter(|r| lir.rule(**r).kind == RuleKind::Task) {
-            refuse(*r, "a task in an app");
+            // One with a library's trigger is a command, and nobody says what it answers while its run waits.
+            if !lir.rule(*r).triggers.is_empty() {
+                refuse(*r, "a task that a command calls: let a rule start it");
+            }
         }
         let timers = lir.kernel.iter().flat_map(|k| &k.timers).map(|t| t.rule);
         for r in timers.filter(|r| !runs.contains(r)) {
@@ -419,7 +439,9 @@ impl Builder<'_> {
                 None => errors.push(not_data(&s.info, "what an app keeps for later")),
             }
         }
-        Waits { states, falls: lir.kernel.as_ref().is_some_and(|k| !k.falls.is_empty()) }
+        let tasks = lir.kernel.iter().flat_map(|k| &k.runs);
+        let tasks = tasks.map(|r| TaskShape { task: r.task, runs: r.runs, body: print::pass_hash(lir, r) }).collect();
+        Waits { states, falls: lir.kernel.as_ref().is_some_and(|k| !k.falls.is_empty()), tasks }
     }
 
     /// Whether every value of the type is plain data.
@@ -474,6 +496,7 @@ impl Builder<'_> {
             DTy::Int | DTy::Range { .. } => Shape::Int,
             DTy::Text => Shape::Text,
             DTy::Time => Shape::Time,
+            DTy::Unchecked(of) if matches!(**of, LTy::Outcome(_)) => Shape::Outcome,
             DTy::Unchecked(of) => return self.shape(&declared(of)?),
             DTy::Where(base, _) | DTy::Len { of: base, .. } => self.shape(base)?,
             DTy::Option(x) => Shape::Option(self.ty(x)?),
@@ -523,7 +546,9 @@ fn is_data(lir: &Lir, time: bool, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool 
     match d {
         DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } => true,
         DTy::Time => time,
-        DTy::Unchecked(of) => declared(of).is_some_and(|d| is_data(lir, time, &d, seen)),
+        DTy::Unchecked(of) => {
+            matches!(**of, LTy::Outcome(_)) || declared(of).is_some_and(|d| is_data(lir, time, &d, seen))
+        }
         DTy::Trace(_) => false,
         // Not until a [`Shape`] says how a library sees one.
         DTy::Decimal { .. }

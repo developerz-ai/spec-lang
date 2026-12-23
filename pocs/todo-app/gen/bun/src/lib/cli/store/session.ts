@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import * as rt from "../../../runtime/index.ts";
 import { replaceAtomically } from "./atomic-write.ts";
-import { type Form, Full, OtherStates, Unfit } from "./codec.ts";
+import { type Form, Full, OtherApp, Unfit } from "./codec.ts";
 import { readJson } from "./json-reader.ts";
 import { LOCK_WAIT_MS, type LockMode, lock } from "./lock.ts";
 import type { StoreError } from "./store-error.ts";
@@ -44,7 +44,7 @@ export function load<W extends rt.Machine, V>(
     form.decode(json.value, w);
     if (!rt.lawful(program, w, rt.still)) return unreadable;
   } catch (e) {
-    if (e instanceof OtherStates) return { ok: false, error: `unreadable: ${e.message}` };
+    if (e instanceof OtherApp) return { ok: false, error: e.error };
     if (e instanceof Unfit || e instanceof rt.Failure || e instanceof rt.Stop) return unreadable;
     throw e;
   }

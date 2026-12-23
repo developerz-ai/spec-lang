@@ -61,6 +61,13 @@ pub(super) fn id32(i: usize) -> u32 {
     u32::try_from(i).unwrap_or(u32::MAX)
 }
 
+/// Whether the key of an `@idempotent` has every parameter in it: then no call with other arguments comes with the same
+/// one, and none is `KeyReused`.
+pub(super) fn is_whole_call(key: &Expr, params: &[Named]) -> bool {
+    let parts = if let ExprKind::Tuple(parts) = &key.kind { parts.as_slice() } else { std::slice::from_ref(key) };
+    params.iter().all(|(name, _)| parts.iter().any(|k| matches!(&k.kind, ExprKind::Local(local) if local == name)))
+}
+
 impl At {
     pub(super) fn e(self, kind: ExprKind, ty: LTy) -> Expr {
         Expr { kind, ty, span: self.span, via: self.via }

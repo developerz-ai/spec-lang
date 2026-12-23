@@ -86,7 +86,7 @@ A program without events, timers, deadlines, tasks, kept replies, clock or chanc
 
 `World` has an `engine`, given by whoever runs the program. An engine says what is its own by overriding: `pick` (which of several comes next), `answer` (how a call to the outside ends), `happened` and `taken` (what a trace records), `newSteps`, `due`, `fire`, `randomInt`, `randomToken`.
 
-An app of such a program has `waits` beside its manifest in `src/app.ts`, and `src/main.ts` hands it to the library: `rt.start(app, program, [cli(waits)])`. What it does with it is [the library's contract](../../../libs/cli/real/README.md#what-waits), in `libs/cli/real/ts/waits/`. A task in an app is refused.
+An app of such a program has `waits` beside its manifest in `src/app.ts`, and `src/main.ts` hands it to the library: `rt.start(app, program, [cli(waits)])`. What it does with it is [the library's contract](../../../libs/cli/real/README.md#what-waits), in `libs/cli/real/ts/waits/`.
 
 `tests/world.rs` prints every program of `lir/vectors/world` and compares each check's digest with what the model in `lir/vectors/model.py` says: 236 checks, tests and the first trace of each law.
 

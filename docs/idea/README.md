@@ -100,7 +100,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)`; C++ and TypeScript print them, Rust and Ruby refuse them | yes | world-given, world-clock |
 | `@given` a pretend, told how to behave | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
-| an app in which something waits: each command does what fell due, `serve` stays; Rust, Ruby and C++ refuse it, and all do with a `task` | yes | app-remind, app-offers |
+| an app in which something waits: each command does what fell due, `serve` stays; Rust, Ruby and C++ refuse it | yes | app-remind, app-offers, app-parcels |
 | `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library | yes | world-timers |
 | `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")` | yes | vocab-jobs-calendar |

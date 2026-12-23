@@ -59,15 +59,15 @@ The first two ask for a document that is JSON and whose `version` is 1, and go b
 
 ## What waits
 
-For an app of a program with events, timers (`every`, `cron`), deadlines (`after`), kept replies or chance. The meaning is [the world](../../../src/crates/lir/README.md#the-world)'s: an app is that world, moved by the system's clock as `clock.advance` moves it. So what a law was checked for holds of the app too, and the app's world is a function of its commands, their times and what chance gave. No kill changes it, and no time spent switched off.
+For an app of a program with events, tasks, timers (`every`, `cron`), deadlines (`after`), kept replies or chance. The meaning is [the world](../../../src/crates/lir/README.md#the-world)'s: an app is that world, moved by the system's clock as `clock.advance` moves it. So what a law was checked for holds of the app too, and the app's world is a function of its commands, their times and what chance gave. No kill changes it, and no time spent switched off.
 
 **Time.** `now()` is the time since 1970-01-01 00:00 UTC by the system's clock, in whole milliseconds, and never less than the store has seen. A new store begins at that time: a timer is due at its first time after it, and a place of the initial world has been where it is since then. Whatever is due is done before anything else happens, the first first. It sees **the time it was due** as `now()`, however late it is, and each due time comes once: a day switched off is 24 runs of `every(1h)`, not one and not none.
 
-**A turn** is one hold of the exclusive lock: read the file and the clock, commit, write once, let go. Killed before the write, nothing of the turn happened, and the next turn does it; after it, all of it did. So a delivery, a kept reply and what they changed are never apart. A turn ends after 10,000 calls, and the next goes on. Of what is ready it takes the first, never a drawn one. One that changed nothing but the time and the number of commits is not written before the file is a minute behind, since it will be done again, the same: an idle `serve` with `every(1s)` writes once a minute. Nobody sleeps with the lock.
+**A turn** is one hold of the exclusive lock: read the file and the clock, commit, write once, let go. Killed before the write, nothing of the turn happened, and the next turn does it; after it, all of it did. So a delivery, an attempt of a task, a kept reply and what they changed are never apart. A turn ends after 10,000 calls, and the next goes on. Of what is ready it takes the first, never a drawn one. One that changed nothing but the time and the number of commits is not written before the file is a minute behind, since it will be done again, the same: an idle `serve` with `every(1s)` writes once a minute. Nobody sleeps with the lock.
 
 | | Does |
 |---|---|
-| a command | reads the clock once, for what is due and for its rule; does what is due, its rule, then all that is ready, and ends. A refusal undoes the rule alone. A rule that only reads takes the shared lock and writes nothing, unless something is due, ready or not sent |
+| a command | reads the clock once, for what is due and for its rule; does what is due, its rule, then all that is ready, and ends. A refusal undoes the rule alone. A run that sleeps until its next attempt stays in the store. A rule that only reads takes the shared lock and writes nothing, unless something is due, ready or not sent |
 | `<bin> serve` | stays: a turn, then sleep until the next due time, 1 s at most, and look at the clock and the file again. So it sees what another process wrote, a clock that was set and a machine that slept. It takes no arguments, and `--help` lists it last. Only an app in which something can fall due has it |
 
 SIGINT and SIGTERM end `serve` with exit code 0, after the turn under way and its lines. It does not give up on the lock; an unreadable store ends it with 3, a standard output that nobody reads any more with 1, `error: standard output is closed`, and what was not sent stays kept.
@@ -76,13 +76,15 @@ SIGINT and SIGTERM end `serve` with exit code 0, after the turn under way and it
 
 **Catching up is seen.** When what is due does not fit into one turn, the app says so on standard error at the end of the first, `catching up: due since 2025-12-23T00:00:01.000Z`, and when it is done, `caught up: 86400 done`. How many there will be nobody knows before: a deadline can follow from any of them.
 
-**In the file**, after the app's states: `"kernel":{"lines":[..],<states>}`, the states of the module `kernel` by the table above and in its order. A state of the program called `kernel` goes by its whole path.
+**In the file**, after the app's states: `"kernel":{"code":{..},"lines":[..],<states>}`, the states of the module `kernel` by the table above and in its order. A state of the program called `kernel` goes by its whole path. An attempt ends in the turn it began in, so the journal of a run is always empty there.
+
+**A run finishes on the body it began with** ([22](../../../docs/idea/22-lifecycle.md)). `code`, which only a program with tasks has, holds for each task of which a run lives `"parcels.bring":["9f3c0a71d25be846",3]`: a hash, and the number of the first such run. The hash is of what a pass evaluates by itself (`print::pass` of the LIR): guards, body, `@retry` and `@within`, with every `fn`, constant, claim and type they reach. A rule that a step calls is not in it, since a pass has of it what it gave: it may be mended meanwhile. Where the hash is another, the app ends with exit code 3, leaves the file as it is, and says the way out: `error: store <path>: run 3 of "parcels.bring" was begun by another version of this program, which can finish it`. That version's `serve` does, or a command of it when the run is due.
 
 **Chance.** `random.int` and `random.token` are the system's, new at each call. `Id.fresh()` is the world's: a seed drawn when the store begins and a count, both in the file, so no two are equal.
 
 **Without `@store`** all of it is in memory, as long as the process lives.
 
-**Refused** when the app is built, `E-UNSUPPORTED` at file and line: a timer whose rule is not among the app's, since the app moves the time past it; a command `serve` of the program's own; a task.
+**Refused** when the app is built, `E-UNSUPPORTED` at file and line: a timer whose rule is not among the app's, since the app moves the time past it; a command `serve` of the program's own; a task in an app without `@store`, since a kill would lose which of its steps were done; a command that is a task, since nobody says what it answers while its run sleeps.
 
 **In a test from outside**, `<BIN>_CLOCK` names a file that says the time in place of the system's clock: milliseconds since 1970 in digits, read at each look. The corpus judge [kills an app](../../../scripts/corpus/README.md#an-app-that-is-killed) at drawn moments by it, and asks the engine for the same world.
 
@@ -93,5 +95,6 @@ SIGINT and SIGTERM end `serve` with exit code 0, after the turn under way and it
 - A `Shape` of the app model is what a store can hold: a state of another type (`Decimal[2]`, `Id`, `Bytes`) refuses the app with `E-UNSUPPORTED`. So does `Time` in Rust, Ruby and C++.
 - [What waits](#what-waits) runs in TypeScript. The other languages refuse such an app.
 - A clock that was wrongly far ahead has done every due time up to there, for good. `now()` then stands still, and nothing falls due, until the real time has caught up.
-- Catching up takes as long as it has calls, before the first command answers. The app of `src/corpus/app-remind` with two reminders, in TypeScript, takes 0.5 s of processor time for a day of `every(1s)` and 1.8 s for a week, 604,800 calls (measured once, on a busy machine).
+- A call to the outside from a task (`http`) is not lowered yet. It will be the last of its turn, with a write before it and one for its reply.
+- Catching up takes as long as it has calls, before the first command answers. The app of `src/corpus/app-remind` with two reminders, in TypeScript, takes 0.5 s of processor time for a day of `every(1s)` and 1.8 s for a week, 604,800 calls: some 3 µs a call, so a `list` takes longer than a few seconds from about a million on (measured once, on a busy machine).
 - A stop (a broken claim, a `?hole`) in something that waits ends the app, and its turn is not written: the next start meets it again.

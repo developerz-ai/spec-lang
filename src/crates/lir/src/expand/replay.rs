@@ -1,7 +1,7 @@
 //! `@idempotent` on a rule: one that keeps the first reply under a key, around one that has everything else
 //! (`README.md`, A call of a rule).
 
-use super::make::{Making, Named, all_of, flat, id32, named, place};
+use super::make::{Making, Named, all_of, flat, id32, is_whole_call, named, place};
 use crate::node::*;
 use crate::program::*;
 use crate::{LTy, Prim};
@@ -52,6 +52,7 @@ fn one(m: &mut Making<'_>, id: RuleId, key_of: Expr) -> Option<StateId> {
     std::mem::swap(&mut f.body, &mut d.body);
 
     let args = at.all_of(at.locals(&params));
+    let is_whole = is_whole_call(&key_of, &params);
     let (key, bind_key) = at.let_(&key, key_of);
     let all = at.state(replies, &table);
     let (known, bind) = at.let_(&known, at.prim(Prim::MapGet, vec![all, at.local(&key)], LTy::option(shape.ty())));
@@ -61,8 +62,11 @@ fn one(m: &mut Making<'_>, id: RuleId, key_of: Expr) -> Option<StateId> {
     let keep = at.assign(entry, at.record(&shape, vec![args.clone(), at.local(&reply)]));
     let run = at.value(vec![bind_reply, keep, at.ret(at.local(&reply))], result.clone());
     let old = named(&kept, shape.ty());
-    let same = at.eq(at.field(&shape, at.local(&old), "args"), args);
-    let answer = at.if_else(same, at.field(&shape, at.local(&old), "reply"), at.fail("KeyReused"));
+    let mut answer = at.field(&shape, at.local(&old), "reply");
+    if !is_whole {
+        let same = at.eq(at.field(&shape, at.local(&old), "args"), args);
+        answer = at.if_else(same, answer, at.fail("KeyReused"));
+    }
     let answer = at.if_some(m.lir.option_type, at.local(&known), &old.0, answer, run);
     let body = at.value(vec![bind_key, bind, at.ret(answer)], result);
     m.lir.rules[id.index()].body = Body::Expr(body);

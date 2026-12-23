@@ -2,54 +2,13 @@
 //! a compact prefix form (`list.filter(xs, (t: Task) => ...)`), every
 //! binding with its type. Stable: same program, same bytes.
 
+use crate::facts::Callee;
 use crate::manifest::{Named, Note, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, LTy};
 use spec_lang_ir::num::time_text;
 use spec_lang_ir::{Backoff, Brand, Mentions, RuleId, StateId, TypeId, dim_text};
-
-fn ty_with(t: &LTy, name: &dyn Fn(TypeId) -> String) -> String {
-    let list = |ts: &[LTy]| ts.iter().map(|x| ty_with(x, name)).collect::<Vec<_>>().join(", ");
-    let rules = |rs: &[RuleId]| rs.iter().map(|r| format!("#{}", r.0)).collect::<Vec<_>>().join(" | ");
-    match t {
-        LTy::Unit => "()".into(),
-        LTy::Bool => "Bool".into(),
-        LTy::Int => "Int".into(),
-        LTy::Text => "Text".into(),
-        LTy::Time => "Time".into(),
-        LTy::Decimal { scale } => format!("Decimal[{scale}]"),
-        LTy::Exact => "Exact".into(),
-        LTy::Word(w) => w.name().into(),
-        LTy::Id(of) => brand(of, name),
-        LTy::Date => "Date".into(),
-        LTy::Url => "Url".into(),
-        LTy::Token => "Token".into(),
-        LTy::Regex => "Regex".into(),
-        LTy::Float => "Float".into(),
-        LTy::Bytes => "Bytes".into(),
-        LTy::Data => "Data".into(),
-        LTy::Qty(x, unit) => format!("{}[{}]", ty_with(x, name), dim_text(unit)),
-        LTy::Named(id) => name(*id),
-        LTy::Option(x) => format!("Option[{}]", ty_with(x, name)),
-        LTy::List(x) => format!("List[{}]", ty_with(x, name)),
-        LTy::Set(x) => format!("Set[{}]", ty_with(x, name)),
-        LTy::Map(k, v) => format!("Map[{}, {}]", ty_with(k, name), ty_with(v, name)),
-        LTy::Tuple(ts) => format!("({})", list(ts)),
-        LTy::Outcome(x) => format!("Outcome[{}]", ty_with(x, name)),
-        // A range of `Int` says no more.
-        LTy::Range(x) if **x == LTy::Int => "Range".into(),
-        LTy::Range(x) => format!("Range[{}]", ty_with(x, name)),
-        LTy::Func(ps, r) => format!("({}) -> {}", list(ps), ty_with(r, name)),
-        LTy::Event(rs) => format!("Event[{}]", rules(rs)),
-        LTy::Reply(rs) => format!("Reply[{}]", rules(rs)),
-        LTy::Failure => "Failure".into(),
-        LTy::Step(rs) => format!("Step[{}]", rules(rs)),
-        LTy::World => "World".into(),
-        LTy::Trace(rs) => format!("Trace[{}]", rules(rs)),
-        LTy::Never => "Never".into(),
-    }
-}
 
 fn brand(b: &Brand, name: &dyn Fn(TypeId) -> String) -> String {
     match b {
@@ -65,26 +24,95 @@ fn dots(inclusive: bool) -> &'static str {
 
 /// Renders a whole program.
 #[derive(Debug)]
-struct Printer<'l> {
+pub(super) struct Printer<'l> {
     lir: &'l Lir,
     out: String,
+    /// Of some declarations alone: without the numbers that hang on what else the program has, and without what the
+    /// optimiser found out from it.
+    alone: bool,
 }
 
 /// The whole program as text.
 pub fn program(lir: &Lir) -> String {
-    let mut p = Printer { lir, out: String::new() };
+    let mut p = Printer { lir, out: String::new(), alone: false };
     p.all();
     p.out
 }
 
-impl Printer<'_> {
+impl<'l> Printer<'l> {
+    pub(super) fn alone(lir: &'l Lir) -> Printer<'l> {
+        Printer { lir, out: String::new(), alone: true }
+    }
+
+    /// One declaration.
+    pub(super) fn declaration(&mut self, c: Callee) -> String {
+        let lir = self.lir;
+        match c {
+            Callee::Fn(f) => self.func(lir.func(f)),
+            Callee::Rule(r) => self.rule(lir.rule(r)),
+            Callee::Const(k) => self.constant(lir.constant(k)),
+            Callee::Claim(k) => {
+                let c = lir.claim(k);
+                let s = format!("claim {}: {} = {}", c.text, self.lty(&c.self_ty), self.expr(&c.body, 1));
+                self.line(&s);
+            }
+        }
+        std::mem::take(&mut self.out)
+    }
+
+    /// The number of a step, for its entry in a journal.
+    fn site(&self, site: u32) -> String {
+        if self.alone { String::new() } else { format!("#{site}") }
+    }
+
     fn name(&self, id: TypeId) -> String {
         let t = self.lir.ty(id);
         if t.builtin { t.info.name.clone() } else { t.info.qualified.clone() }
     }
 
     fn lty(&self, t: &LTy) -> String {
-        ty_with(t, &|id| self.name(id))
+        let list = |ts: &[LTy]| ts.iter().map(|x| self.lty(x)).collect::<Vec<_>>().join(", ");
+        let rule = |r: &RuleId| {
+            if self.alone { self.lir.rule(*r).info.qualified.clone() } else { format!("#{}", r.0) }
+        };
+        let rules = |rs: &[RuleId]| rs.iter().map(rule).collect::<Vec<_>>().join(" | ");
+        match t {
+            LTy::Unit => "()".into(),
+            LTy::Bool => "Bool".into(),
+            LTy::Int => "Int".into(),
+            LTy::Text => "Text".into(),
+            LTy::Time => "Time".into(),
+            LTy::Decimal { scale } => format!("Decimal[{scale}]"),
+            LTy::Exact => "Exact".into(),
+            LTy::Word(w) => w.name().into(),
+            LTy::Id(of) => brand(of, &|id| self.name(id)),
+            LTy::Date => "Date".into(),
+            LTy::Url => "Url".into(),
+            LTy::Token => "Token".into(),
+            LTy::Regex => "Regex".into(),
+            LTy::Float => "Float".into(),
+            LTy::Bytes => "Bytes".into(),
+            LTy::Data => "Data".into(),
+            LTy::Qty(x, unit) => format!("{}[{}]", self.lty(x), dim_text(unit)),
+            LTy::Named(id) => self.name(*id),
+            LTy::Option(x) => format!("Option[{}]", self.lty(x)),
+            LTy::List(x) => format!("List[{}]", self.lty(x)),
+            LTy::Set(x) => format!("Set[{}]", self.lty(x)),
+            LTy::Map(k, v) => format!("Map[{}, {}]", self.lty(k), self.lty(v)),
+            LTy::Tuple(ts) => format!("({})", list(ts)),
+            LTy::Outcome(x) => format!("Outcome[{}]", self.lty(x)),
+            // A range of `Int` says no more.
+            LTy::Range(x) if **x == LTy::Int => "Range".into(),
+            LTy::Range(x) => format!("Range[{}]", self.lty(x)),
+            LTy::Func(ps, r) => format!("({}) -> {}", list(ps), self.lty(r)),
+            LTy::Event(rs) => format!("Event[{}]", rules(rs)),
+            LTy::Reply(rs) => format!("Reply[{}]", rules(rs)),
+            LTy::Failure => "Failure".into(),
+            LTy::Step(rs) => format!("Step[{}]", rules(rs)),
+            LTy::World => "World".into(),
+            LTy::Trace(rs) => format!("Trace[{}]", rules(rs)),
+            LTy::Never => "Never".into(),
+        }
     }
 
     fn dty(&self, t: &DTy) -> String {
@@ -121,6 +149,7 @@ impl Printer<'_> {
                 format!("({}) -> {}", params.join(", "), self.lty(r))
             }
             DTy::Unchecked(t) => self.lty(t),
+            DTy::Where(b, c) if self.alone => format!("{} where {}", self.dty(b), self.lir.claim(*c).text),
             DTy::Where(b, c) => format!("{} where claim#{}", self.dty(b), c.0),
             DTy::Trace(rs) => {
                 format!(
@@ -193,10 +222,7 @@ impl Printer<'_> {
             self.line(&s);
         }
         self.line("");
-        for c in &lir.consts {
-            let s = format!("const {}: {} = {}", c.info.qualified, self.lty(&c.ty), self.expr(&c.value, 1));
-            self.line(&s);
-        }
+        lir.consts.iter().for_each(|c| self.constant(c));
         for s in &lir.states {
             let init = match &s.init {
                 Some(e) => self.expr(e, 1),
@@ -206,55 +232,8 @@ impl Printer<'_> {
             self.line(&l);
         }
         self.line("");
-        for f in &lir.fns {
-            let head = format!(
-                "fn {}({}) -> {}",
-                f.info.qualified,
-                self.params(&f.params),
-                self.result(&f.result, &f.result_check)
-            );
-            self.line(&head);
-            self.guards(&f.guards);
-            self.contracts(&f.pre, &f.olds, &f.post);
-            self.budget(&f.budget);
-            if let Some(n) = f.memo {
-                self.line(&format!("  memo {n}"));
-            }
-            let b = self.body(&f.body);
-            self.line(&format!("  = {b}"));
-        }
-        for r in &lir.rules {
-            let trig: Vec<String> = r.triggers.iter().map(note).collect();
-            let head = format!(
-                "{} {}({}) -> {}{}",
-                r.kind.as_str(),
-                r.info.qualified,
-                self.params(&r.params),
-                self.result(&r.result, &r.result_check),
-                if trig.is_empty() { String::new() } else { format!(" on {}", trig.join(", ")) }
-            );
-            self.line(&head);
-            self.guards(&r.guards);
-            if let Some(x) = &r.replay {
-                self.line(&format!("  replay by {}", self.expr(&x.key, 2)));
-            }
-            self.contracts(&r.pre, &r.olds, &r.post);
-            self.budget(&r.budget);
-            if let Some(t) = &r.task {
-                for x in &t.retry {
-                    let on = x.on.as_deref().unwrap_or("any failure");
-                    let end = x.exhausted.as_ref().map(|e| format!(", then {}", lir.rule(e.rule).info.qualified));
-                    let wait = match x.backoff {
-                        Backoff::None => "at once".to_string(),
-                        Backoff::Fixed(d) => format!("after {d}ns"),
-                        Backoff::Exponential => "later each time".to_string(),
-                    };
-                    self.line(&format!("  retry {} on {on} {wait}{}", x.tries, end.unwrap_or_default()));
-                }
-            }
-            let b = self.body(&r.body);
-            self.line(&format!("  = {b}"));
-        }
+        lir.fns.iter().for_each(|f| self.func(f));
+        lir.rules.iter().for_each(|r| self.rule(r));
         self.line("");
         for t in &lir.tests {
             let result = self.result(&t.result, &t.result_check);
@@ -367,6 +346,63 @@ impl Printer<'_> {
         }
     }
 
+    fn constant(&mut self, c: &Const) {
+        let s = format!("const {}: {} = {}", c.info.qualified, self.lty(&c.ty), self.expr(&c.value, 1));
+        self.line(&s);
+    }
+
+    fn func(&mut self, f: &Func) {
+        let head = format!(
+            "fn {}({}) -> {}",
+            f.info.qualified,
+            self.params(&f.params),
+            self.result(&f.result, &f.result_check)
+        );
+        self.line(&head);
+        self.guards(&f.guards);
+        self.contracts(&f.pre, &f.olds, &f.post);
+        self.budget(&f.budget);
+        if let Some(n) = f.memo {
+            self.line(&format!("  memo {n}"));
+        }
+        let b = self.body(&f.body);
+        self.line(&format!("  = {b}"));
+    }
+
+    fn rule(&mut self, r: &Rule) {
+        let lir = self.lir;
+        let trig: Vec<String> = r.triggers.iter().map(note).collect();
+        let head = format!(
+            "{} {}({}) -> {}{}",
+            r.kind.as_str(),
+            r.info.qualified,
+            self.params(&r.params),
+            self.result(&r.result, &r.result_check),
+            if trig.is_empty() { String::new() } else { format!(" on {}", trig.join(", ")) }
+        );
+        self.line(&head);
+        self.guards(&r.guards);
+        if let Some(x) = &r.replay {
+            self.line(&format!("  replay by {}", self.expr(&x.key, 2)));
+        }
+        self.contracts(&r.pre, &r.olds, &r.post);
+        self.budget(&r.budget);
+        if let Some(t) = &r.task {
+            for x in &t.retry {
+                let on = x.on.as_deref().unwrap_or("any failure");
+                let end = x.exhausted.as_ref().map(|e| format!(", then {}", lir.rule(e.rule).info.qualified));
+                let wait = match x.backoff {
+                    Backoff::None => "at once".to_string(),
+                    Backoff::Fixed(d) => format!("after {d}ns"),
+                    Backoff::Exponential => "later each time".to_string(),
+                };
+                self.line(&format!("  retry {} on {on} {wait}{}", x.tries, end.unwrap_or_default()));
+            }
+        }
+        let b = self.body(&r.body);
+        self.line(&format!("  = {b}"));
+    }
+
     fn named(&self, d: Named) -> String {
         let lir = self.lir;
         let info = match d {
@@ -400,14 +436,14 @@ impl Printer<'_> {
 
     fn budget(&mut self, b: &Budget) {
         if let Some(w) = &b.within {
-            self.line(&format!("  within {}ns", w.limit));
+            self.line(&format!("  within {}ns, over {:?}", w.limit, w.over));
         }
         if b.no_alloc {
             self.line("  allocates nothing");
         }
     }
 
-    fn type_decl(&self, t: &TypeDecl) -> String {
+    pub(super) fn type_decl(&self, t: &TypeDecl) -> String {
         let fields = |fs: &[Field]| -> String {
             fs.iter()
                 .map(|f| {
@@ -566,7 +602,7 @@ impl Printer<'_> {
             ExprKind::Effect { name, args, .. } => format!("effect {name}({})", self.args(args, d)),
             ExprKind::EffectRead { name, .. } => format!("effect {name}"),
             ExprKind::Prim { op, args, fits, .. } => {
-                format!("{}{}({})", op.name(), if *fits { "!" } else { "" }, self.args(args, d))
+                format!("{}{}({})", op.name(), if *fits && !self.alone { "!" } else { "" }, self.args(args, d))
             }
             ExprKind::Lambda(l) => {
                 let ps: Vec<String> = l.params.iter().map(|(n, t)| format!("{n}: {}", self.lty(t))).collect();
@@ -643,12 +679,12 @@ impl Printer<'_> {
             ExprKind::Start { task, args } => {
                 format!("{}.start({})", self.lir.rule(*task).info.qualified, self.opt_args(args, d))
             }
-            ExprKind::Step { site, call } => format!("step#{site}({})", self.expr(call, d)),
-            ExprKind::Look { site, value } => format!("look#{site}({})", self.expr(value, d)),
-            ExprKind::All { site, branches } => format!("all#{site}({})", self.args(branches, d)),
+            ExprKind::Step { site, call } => format!("step{}({})", self.site(*site), self.expr(call, d)),
+            ExprKind::Look { site, value } => format!("look{}({})", self.site(*site), self.expr(value, d)),
+            ExprKind::All { site, branches } => format!("all{}({})", self.site(*site), self.args(branches, d)),
             ExprKind::Race { site, branches, timeout } => {
                 let limit = timeout.as_ref().map(|x| format!("; timeout {}", self.expr(x, d))).unwrap_or_default();
-                format!("race#{site}({}{limit})", self.args(branches, d))
+                format!("race{}({}{limit})", self.site(*site), self.args(branches, d))
             }
             ExprKind::Engine { op, args } => format!("engine {}({})", op.symbol(), self.args(args, d)),
             ExprKind::Liveness { trace, here, within, pred } => {

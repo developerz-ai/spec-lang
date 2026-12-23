@@ -8,8 +8,9 @@ use spec_lang_emit::names::{Unique, distinct, kebab, state_names};
 use spec_lang_ir::{FnId, HandlerId, LawId, ModuleId, PretendId, RuleId, StateId, TypeId};
 use spec_lang_lir::facts::Facts;
 use spec_lang_lir::node::{Expr, ExprKind, StmtKind};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{Body, Field, Info, TypeDef};
-use spec_lang_lir::{ClaimId, DTy, Lir, Prim, walk};
+use spec_lang_lir::{ClaimId, DTy, LTy, Lir, Prim, walk};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// First parts of a module's path that the project has files or directories for, in `src/` or in `test/`.
@@ -297,6 +298,13 @@ impl<'l> Plan<'l> {
             return "error";
         }
         self.fields[ty.index()].get(tag).and_then(|v| v.get(index)).map_or("", String::as_str)
+    }
+
+    /// What a field of a record is called here, by its name in the program.
+    pub fn field_named(&self, ty: &LTy, name: &str) -> &str {
+        let LTy::Named(id) = ty else { return UNPRINTED };
+        let TypeDef::Record { fields } = &self.lir.ty(*id).def else { return UNPRINTED };
+        fields.iter().position(|f| f.name == name).map_or(UNPRINTED, |i| self.field(*id, 0, i))
     }
 
     pub fn fields(&self, ty: TypeId, tag: usize) -> &[String] {

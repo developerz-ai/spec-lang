@@ -4,24 +4,11 @@
 import { statSync } from "node:fs";
 import * as rt from "../../../runtime/index.ts";
 import { Out } from "../out.ts";
-import {
-  document,
-  encode,
-  entriesOf,
-  type Form,
-  Full,
-  inOrder,
-  layout,
-  members,
-  OtherStates,
-  setStates,
-  unfit,
-} from "../store/codec.ts";
-import type { Json } from "../store/json-reader.ts";
 import { LOCK_WAIT_MS, type LockMode, lock } from "../store/lock.ts";
 import { load, type Session, save } from "../store/session.ts";
 import { isSystemError } from "../store/system-error.ts";
 import { type Clock, MS } from "./clock.ts";
+import { beside, formOf, type Kept } from "./form.ts";
 
 /** How much one turn does: whoever waits for the lock has it soon. */
 const MOST = 10_000;
@@ -62,12 +49,11 @@ export interface App<W extends rt.Machine, V> {
 }
 
 /** The world of a turn. */
-class Held<W extends rt.Machine, V> {
+class Held<W extends rt.Machine, V> implements Kept {
   readonly out = new Out();
   readonly w: W;
   readonly live: rt.Live<W> | undefined;
   lines: readonly string[] = [];
-  /** No turn was before: the world begins. */
   begins = true;
 
   constructor(app: App<W, V>) {
@@ -187,14 +173,14 @@ export class Turns<W extends rt.Machine, V> {
     if (!locked.ok) return locked;
     try {
       const held = new Held(app);
-      const form = formOf(app, held);
+      const form = formOf(app.program, app.manifest, app.waits, held);
       const loaded = load(app.program, form, held.w, app.path);
       if (!loaded.ok) return loaded;
       const at = held.live?.now() ?? 0n;
-      const before = held.begins ? undefined : beside(form, held);
+      const before = held.begins ? undefined : beside(form, held.w, held.live);
       const { write, value, last } = body(held);
       const late = (held.live?.now() ?? 0n) - at >= BEHIND;
-      if (write && (late || before === undefined || before !== beside(form, held))) {
+      if (write && (late || before === undefined || before !== beside(form, held.w, held.live))) {
         const saved = save(form, held.w, app.path, loaded.value);
         if (!saved.ok) return saved;
       }
@@ -205,61 +191,6 @@ export class Turns<W extends rt.Machine, V> {
       locked.release();
     }
   }
-}
-
-interface KernelForm<W> extends Form<W> {
-  /** The document without what says how late it is. */
-  readonly beside: (w: W) => string;
-}
-
-/** The states of the kernel that move with the time: how late it is, when each timer is due next, and the count. */
-const MOVING = ["now", "due_next", "counters"];
-
-/** What a turn can change beside the time; undefined for what the store cannot hold. */
-function beside<W extends rt.Machine, V>(form: KernelForm<W>, { w, live }: Held<W, V>): string | undefined {
-  const { commits: _, ...counted } = live?.kernel.counters.get(w) ?? { commits: 0n };
-  try {
-    return `${form.beside(w)} ${Object.values(counted).join(" ")}`;
-  } catch (e) {
-    if (e instanceof Full) return undefined;
-    throw e;
-  }
-}
-
-/** The app's states as in any store, then the kernel's under one key, with the lines that nobody has sent. */
-function formOf<W extends rt.Machine, V>(app: App<W, V>, held: Held<W, V>): KernelForm<W> {
-  const own = layout(app.program, app.manifest);
-  const kernel = inOrder(app.waits.states.map((state) => ({ key: state.name, state })));
-  const resting = kernel.filter((s) => !MOVING.includes(s.key));
-  const lines = new rt.ListType(rt.text);
-  const write = (w: W, states: typeof kernel) => {
-    const kept = [`"lines":${encode(lines, held.lines)}`, ...members(states, w)];
-    return document([...members(own, w), `"kernel":{${kept.join(",")}}`]);
-  };
-  return {
-    encode: (w) => write(w, kernel),
-    beside: (w) => write(w, resting),
-    decode: (json, w) => {
-      const entries = new Map(entriesOf(json));
-      const kept = entries.get("kernel");
-      if (kept === undefined) throw new OtherStates('no state "kernel"');
-      entries.delete("kernel");
-      setStates(own, entries, w);
-      held.lines = kernelOf(kept, (states) => setStates(kernel, states, w));
-      held.begins = false;
-    },
-  };
-}
-
-/** The kept lines; the other members are for `set`. */
-function kernelOf(json: Json, set: (states: ReadonlyMap<string, Json>) => void): readonly string[] {
-  if (json.kind !== "object") unfit("`kernel` is not an object");
-  const states = new Map(json.entries);
-  const lines = states.get("lines");
-  if (lines?.kind !== "array") unfit("no lines");
-  states.delete("lines");
-  set(states);
-  return lines.items.map((l) => (l.kind === "string" ? l.value : unfit("not a line")));
 }
 
 /** Which file it is, and when it was written: a replaced store is another one. */

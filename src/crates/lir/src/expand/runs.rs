@@ -1,7 +1,7 @@
 //! The runs of a task, by key, and the rules that take one from its start to its end (`README.md`, Tasks).
 
 use super::kernel::{Queue, upper};
-use super::make::{At, Cases, Making, Named, Shape, all_of, flat, id32, named, place, step};
+use super::make::{At, Cases, Making, Named, Shape, all_of, flat, id32, is_whole_call, named, place, step};
 use crate::node::*;
 use crate::program::*;
 use crate::{LTy, Lir, Prim};
@@ -267,6 +267,7 @@ impl Runs {
     fn start_rule(&self, m: &mut Making<'_>, at: At, shared: &Shared<'_>, key_of: Option<Expr>) -> RuleId {
         let q = shared.queue;
         let keyed = key_of.is_some();
+        let is_whole = key_of.as_ref().is_some_and(|key| is_whole_call(key, &self.args));
         let [key, known, old] = ["run_key", "known", "old"].map(|n| m.unused(n));
         let (key, bind) = at.let_(&key, key_of.unwrap_or_else(|| q.count(at, "starts")));
         let args = at.all_of(at.locals(&self.args));
@@ -279,8 +280,10 @@ impl Runs {
             let run = named(&old, self.run.ty());
             let known = |then: Expr, els: Expr| at.if_some(m.lir.option_type, at.local(&known), &old, then, els);
             let field = |f| at.field(&self.run, at.local(&run), f);
-            let same = known(at.eq(field("args"), args.clone()), at.bool(true));
-            stmts.push(at.when(at.not(same), vec![at.s(StmtKind::Expr(at.fail("KeyReused")))]));
+            if !is_whole {
+                let same = known(at.eq(field("args"), args.clone()), at.bool(true));
+                stmts.push(at.when(at.not(same), vec![at.s(StmtKind::Expr(at.fail("KeyReused")))]));
+            }
             let live = known(self.is(at, field("end"), LIVE), at.bool(false));
             let joined = || at.variant(&self.started, JOINED, Vec::new());
             stmts.push(at.when(live, vec![at.ret(joined())]));

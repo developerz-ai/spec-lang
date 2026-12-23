@@ -10,12 +10,12 @@ use crate::plan::Plan;
 use crate::program::note;
 use crate::project;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_emit::model::{AppModel, CallableIndex, StateShape, Waits};
+use spec_lang_emit::model::{AppModel, CallableIndex, StateShape, TaskShape, Waits};
 use spec_lang_emit::names::kebab;
 use spec_lang_emit::{Project, Runtimes};
-use spec_lang_lir::OutFile;
 use spec_lang_lir::manifest::Named;
 use spec_lang_lir::pending::UNPRINTED;
+use spec_lang_lir::{LTy, OutFile};
 
 pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result<Vec<OutFile>, Vec<Diag>> {
     let lir = plan.lir;
@@ -24,8 +24,8 @@ pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result
     };
     let runtimes = Runtimes::of(lir, &plan.facts, app, "ts")?;
     let model = AppModel::waiting(lir, &plan.facts, app)?;
-    if model.waits.as_ref().is_some_and(|w| w.falls) {
-        runtimes.leaves_free(lir, app)?;
+    if let Some(waits) = &model.waits {
+        runtimes.takes_waits(lir, &plan.facts, app, waits)?;
     }
     printed.push(manifest_file(plan, &model)?);
     printed.push(main_file(plan, &model, &runtimes)?);
@@ -97,13 +97,30 @@ impl Out<'_, '_> {
             "undefined"
         };
         let states: Vec<String> = w.states.iter().map(|s| self.kernel_state(s)).collect();
+        let tasks: Vec<String> = w.tasks.iter().map(|t| self.task_body(t)).collect();
         self.file.blank();
         self.file.line("/** What waits and what falls due, and what the store keeps of it. */");
         self.file.line(format!(
-            "export const waits: {class}<{world}> = {{ kernel: {kernel}, falls: {}, states: [{}] }};",
+            "export const waits: {class}<{world}> = {{ kernel: {kernel}, falls: {}, tasks: [{}], states: [{}] }};",
             w.falls,
+            tasks.join(", "),
             states.join(", ")
         ));
+    }
+
+    /// A task as its app's store sees it.
+    fn task_body(&self, t: &TaskShape) -> String {
+        let lir = self.plan.lir;
+        let (id, body) = (string_literal(&lir.rule(t.task).info.qualified), string_literal(&t.body));
+        let runs = self.plan.state(t.runs);
+        // The names that `expand` gives the fields of a run.
+        let [end, number] = ["end", "number"].map(|name| match &lir.state(t.runs).ty {
+            LTy::Map(_, run) => self.plan.field_named(run, name),
+            _ => UNPRINTED,
+        });
+        format!(
+            "{{ task: {id}, body: {body}, living: (w) => w.{runs}.values().filter((r) => r.{end}.kind === \"Live\").map((r) => r.{number}) }}"
+        )
     }
 
     /// A state of the kernel, which the program as data does not name.

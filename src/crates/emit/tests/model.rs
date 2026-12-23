@@ -160,6 +160,19 @@ fn an_app_names_every_timer_of_its_program() {
 }
 
 #[test]
+fn no_command_is_a_task() {
+    let text = "state n: Int = 0;
+rule one() = { n = 1; }
+@on(cmd(\"work\"))
+task work() = { one(); }
+@bin(\"a\") app A(rules: [work]);";
+    let p = over_shell("task_command", &[("m", text)]);
+    let refused = AppModel::waiting(&p.lir, &p.facts, p.app()).expect_err("a refusal");
+    let said: Vec<_> = refused.iter().map(|d| (d.decl.as_deref(), d.message.as_str())).collect();
+    assert_eq!(said, [(Some("m.work"), "unsupported: a task that a command calls: let a rule start it")]);
+}
+
+#[test]
 fn a_runtime_that_calls_and_ends_is_given_no_app_in_which_something_waits() {
     let p = over_shell("calls_only", WAITS);
     let refused = AppModel::of(&p.lir, &p.facts, &p.lir.apps[0]).expect_err("a refusal");

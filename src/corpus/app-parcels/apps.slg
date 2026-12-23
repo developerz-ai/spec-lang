@@ -1,0 +1,28 @@
+// One app, once for each language.
+
+use cli;
+use parcels;
+
+@why("parcels as one static binary")
+@target(rust)
+@bin("parcels")
+@store(file(".parcels.json"))
+app ParcelsRust(rules: [parcels.send, parcels.home, parcels.list]);
+
+@why("parcels as a Bun program")
+@target(bun)
+@bin("parcels")
+@store(file(".parcels.json"))
+app ParcelsBun(rules: [parcels.send, parcels.home, parcels.list]);
+
+@why("parcels as a Ruby program")
+@target(ruby)
+@bin("parcels")
+@store(file(".parcels.json"))
+app ParcelsRuby(rules: [parcels.send, parcels.home, parcels.list]);
+
+@why("parcels as one static binary")
+@target(cpp)
+@bin("parcels")
+@store(file(".parcels.json"))
+app ParcelsCpp(rules: [parcels.send, parcels.home, parcels.list]);

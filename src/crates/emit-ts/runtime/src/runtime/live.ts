@@ -14,8 +14,18 @@ export interface Waits<W> {
   readonly kernel: Kernel<W> | undefined;
   /** Something can fall due. */
   readonly falls: boolean;
+  readonly tasks: readonly TaskBody<W>[];
   /** The states of the module `kernel`, by name. */
   readonly states: readonly StateInfo<W>[];
+}
+
+/** A task, by name: a run finishes on the body it began with. */
+export interface TaskBody<W> {
+  readonly task: string;
+  /** The hash of what a pass over a run evaluates by itself. */
+  readonly body: string;
+  /** The numbers of the runs that live. */
+  living(w: W): readonly bigint[];
 }
 
 /** What one step was: something that was ready, or something that fell due. */

@@ -4,6 +4,7 @@
 
 import * as rt from "../../../runtime/index.ts";
 import { isReadable, type Json } from "./json-reader.ts";
+import type { StoreError } from "./store-error.ts";
 
 /** A value the store cannot hold: an Int past 2^53, or one nested too deep. */
 export class Full extends Error {}
@@ -11,8 +12,12 @@ export class Full extends Error {}
 /** Valid JSON that is not a world of this program. */
 export class Unfit extends Error {}
 
-/** A state the app does not store, or none for one it does: another app wrote it, or another version of this one. */
-export class OtherStates extends Error {}
+/** What another app wrote, or another version of this one: a state more or less, or a run of another task. */
+export class OtherApp extends Error {
+  constructor(readonly error: StoreError) {
+    super(error);
+  }
+}
 
 export function unfit(why: string): never {
   throw new Unfit(why);
@@ -249,10 +254,10 @@ export function entriesOf(json: Json): ReadonlyMap<string, Json> {
 
 export function setStates<W>(layout: readonly Stored<W>[], entries: ReadonlyMap<string, Json>, w: W): void {
   const unknown = [...entries.keys()].find((k) => !layout.some((s) => s.key === k));
-  if (unknown !== undefined) throw new OtherStates(`unknown state ${quote(unknown)}`);
+  if (unknown !== undefined) throw new OtherApp(`unreadable: unknown state ${quote(unknown)}`);
   const read = layout.map((s) => {
     const j = entries.get(s.key);
-    if (j === undefined) throw new OtherStates(`no state ${quote(s.key)}`);
+    if (j === undefined) throw new OtherApp(`unreadable: no state ${quote(s.key)}`);
     return { ...s, json: j };
   });
   for (const s of read) {
