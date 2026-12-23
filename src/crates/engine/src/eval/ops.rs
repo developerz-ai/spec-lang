@@ -6,6 +6,7 @@ use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
+use spec_lang_ir::num::Word;
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use std::rc::Rc;
@@ -107,6 +108,7 @@ impl Interp<'_> {
                 v.extend(y.iter().cloned());
                 Ok(Value::list(v))
             }
+            (BinOp::Add, Value::Bytes(x), Value::Bytes(y)) => Ok(Value::Bytes([&**x, &**y].concat().into())),
             (BinOp::Add, Value::Set(x), Value::Set(y)) => Ok(Value::Set(Rc::new(x.union(y).cloned().collect()))),
             (BinOp::Sub, Value::Set(x), Value::Set(y)) => Ok(Value::Set(Rc::new(x.difference(y).cloned().collect()))),
             (BinOp::Add, Value::Text(_), Value::Text(_)) => {
@@ -123,7 +125,8 @@ impl Interp<'_> {
     }
 
     pub(super) fn not_one_kind(&self, a: &Value, b: &Value, span: Span) -> Halt {
-        let what = format!("`<` compares numbers or Text, not {} and {}", show(self.prog, a), show(self.prog, b));
+        let what =
+            format!("`<` compares numbers, Text or Bytes, not {} and {}", show(self.prog, a), show(self.prog, b));
         Diag::error("E-TYPE-MISMATCH", span, what).into()
     }
 
@@ -165,6 +168,7 @@ impl Interp<'_> {
                         x.cmp(y)
                     }
                     (Value::Text(x), Value::Text(y)) => x.cmp(y),
+                    (Value::Bytes(x), Value::Bytes(y)) => x.cmp(y),
                     _ if a.is_measure() || b.is_measure() => self.order(a, b, span)?,
                     _ => return Err(self.not_one_kind(a, b, span)),
                 };
@@ -204,6 +208,10 @@ impl Interp<'_> {
             (Value::Map(m), _) => m.get(k).cloned().ok_or_else(Halt::missing),
             (Value::List(xs), Value::Int(i) | Value::Word(_, i)) => {
                 usize::try_from(*i).ok().and_then(|i| xs.get(i)).cloned().ok_or_else(Halt::missing)
+            }
+            (Value::Bytes(b), Value::Int(i) | Value::Word(_, i)) => {
+                let byte = usize::try_from(*i).ok().and_then(|i| b.get(i)).ok_or_else(Halt::missing)?;
+                Ok(Value::Word(Word::U8, i128::from(*byte)))
             }
             (Value::Text(_), _) => {
                 Err(Diag::error("E-TYPE-MISMATCH", span, "Text has no index").with_note("use `take` and `drop`").into())

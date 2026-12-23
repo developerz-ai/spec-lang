@@ -6,9 +6,9 @@ use crate::ElseKind;
 use crate::dim;
 use crate::ty::{Type, erase, holds_float};
 use spec_lang_diag::Diag;
-use spec_lang_ir::num::Dim;
+use spec_lang_ir::num::{Dim, Word};
 use spec_lang_ir::{
-    Arm, Branch, Callee, CmpOp, DeclRef, Expr, ExprKind as K, Failure, InterpPart, LambdaBody, LambdaId, NONE_TAG,
+    Arm, Branch, Callee, CmpOp, DeclRef, Expr, ExprKind as K, Failure, InterpPart, LambdaBody, LambdaId, Lit, NONE_TAG,
     Name, Pattern, Program, SOME_TAG, Scale, Ty, TypeDef, TypeId, UnOp, nearest, relative,
 };
 use spec_lang_syntax::Span;
@@ -135,6 +135,7 @@ impl<'p> Body<'_, 'p> {
                 Some(t) => t,
                 None => self.unsupported(e.span, e.kind.form()),
             },
+            K::Lit(Lit::Bytes(_)) => Type::Bytes,
             K::Quant(..)
             | K::Lit(_)
             | K::Generic(_)
@@ -359,6 +360,10 @@ impl<'p> Body<'_, 'p> {
                 self.count(key, Why::Position);
                 *item
             }
+            Type::Bytes => {
+                self.count(key, Why::Position);
+                Type::Word(Word::U8)
+            }
             other => {
                 self.synth(key);
                 self.no_index(recv, &other)
@@ -375,7 +380,7 @@ impl<'p> Body<'_, 'p> {
             _ => {
                 self.blame(recv);
                 let mut d = Diag::error("E-TYPE-MISMATCH", recv.span, format!("{} has no index", self.text(other)))
-                    .with_expected("a Map or a List", self.text(other));
+                    .with_expected("a Map, a List or Bytes", self.text(other));
                 if *other == Type::Text {
                     d = d.with_note("the first letters are `t.take(n)`, the rest `t.drop(n)`");
                 }
@@ -597,12 +602,13 @@ impl<'p> Body<'_, 'p> {
             | Type::Time
             | Type::Date
             | Type::Text
+            | Type::Bytes
             | Type::Error => next,
             Type::Var(_) => self.ambiguous(left.span, "`<`"),
             other => {
                 let text = self.text(&other);
                 self.wrong(
-                    Diag::error("E-TYPE-MISMATCH", left.span, "`<` compares numbers and Text")
+                    Diag::error("E-TYPE-MISMATCH", left.span, "`<` compares numbers, Text and Bytes")
                         .with_expected("a number or a Text", text)
                         .with_note("`sort`, `min` and `max` put values of any type in order"),
                 )

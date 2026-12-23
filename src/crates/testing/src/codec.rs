@@ -19,6 +19,7 @@ use std::rc::Rc;
 /// | `1.50` `1/3` | `{"decimal": "1.50"}`, all its digits; `{"fraction": [1, 3]}`, a decimal without a scale |
 /// | `200u8` | `{"word": "u8", "value": 200}` |
 /// | `19.90USD` `9.81[m/s^2]` | what its number is, with `"unit": {"USD": 1}`, `{"m": 1, "s": -2}` |
+/// | `b"a\x00"` | `{"bytes": "6100"}`, two lower-case hexadecimal digits for each |
 /// | `0.1` as a `Float` | `{"float": "0.1"}`, the shortest digits that read back |
 /// | list, tuple, set, range | `{"list": [..]}` `{"tuple": [..]}` `{"set": [..]}` `{"range": [lo, hi, inclusive]}` |
 /// | map | `{"map": [[key, value], ..]}` |
@@ -39,6 +40,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         Value::Id(n) => one("id", (*n).into()),
         Value::Time(n) => one("time", (*n).into()),
         Value::Float(x) => one("float", x.to_string().into()),
+        Value::Bytes(b) => one("bytes", b.iter().map(|x| format!("{x:02x}")).collect::<String>().into()),
         Value::Word(w, n) => Some(Object::default().set("word", w.name()).set("value", *n).into()),
         Value::Dec(Dec { value, scale: None }) => {
             one("fraction", vec![Json::from(value.num()), Json::from(value.den())].into())
@@ -75,7 +77,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         | Value::Step(_)
         | Value::Trace(_) => None,
         // What a literal with a suffix or a prefix stands for: these have no JSON yet, and no program makes one.
-        Value::Date(_) | Value::Url(_) | Value::Token(_) | Value::Bytes(_) | Value::Regex(_) | Value::Array(_) => None,
+        Value::Date(_) | Value::Url(_) | Value::Token(_) | Value::Regex(_) | Value::Array(_) => None,
     }
 }
 
@@ -99,6 +101,9 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
     }
     if let Some(n) = j.get("time") {
         return n.as_int().map(Value::Time);
+    }
+    if let Some(digits) = j.get("bytes") {
+        return of_digits(digits.as_str()?).map(|b| Value::Bytes(b.into()));
     }
     if let Some(word) = j.get("word") {
         let (word, n) = (Word::named(word.as_str()?)?, j.get("value")?.as_int()?);
@@ -143,6 +148,13 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
     }
 }
 
+/// `6100`: two lower-case hexadecimal digits for each byte.
+fn of_digits(text: &str) -> Option<Vec<u8>> {
+    let digit = |c: &u8| u8::try_from("0123456789abcdef".find(char::from(*c))?).ok();
+    let pairs = text.as_bytes().chunks(2);
+    pairs.map(|pair| if let [high, low] = pair { Some(digit(high)? << 4 | digit(low)?) } else { None }).collect()
+}
+
 fn number(j: &Json) -> Option<Value> {
     if let Some(text) = j.get("float") {
         return F64::parse(text.as_str()?).map(Value::Float);
@@ -165,3 +177,7 @@ fn type_name(p: &Program, t: TypeId) -> String {
 fn type_named(p: &Program, name: &str) -> Option<TypeId> {
     (0u32..).zip(&p.types).find(|(_, t)| p.qualified(&t.info) == name).map(|(i, _)| TypeId(i))
 }
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::unwrap_used)]
+mod tests;

@@ -62,8 +62,8 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 
 | Where | What |
 |---|---|
-| `LTy`, `DTy` | `Id Date Url Token Regex Bytes Data`; as declared, also `Len`. `Id` and `Date` are whole numbers at run time, as `Time`, `Decimal` and `Word` are: the type is what `show`, `conform` and a draw go by |
-| `ExprKind` | `Bytes Project` · `Start`, which `expand` takes away as it does `Emit` · of a task `Step Look All Race` · `Engine` of a task, an outage, an `Id` or a token · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
+| `LTy`, `DTy` | `Id Date Url Token Regex Data`; as declared, also `Len`. `Id` and `Date` are whole numbers at run time, as `Time`, `Decimal` and `Word` are: the type is what `show`, `conform` and a draw go by |
+| `ExprKind` | `Project` · `Start`, which `expand` takes away as it does `Emit` · of a task `Step Look All Race` · `Engine` of a task, an outage, an `Id` or a token · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
 | `Place` | `PlaceStep::ArrayIndex` |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; `labels`; the `role` and `level` of a state |
@@ -124,7 +124,7 @@ A unit is its powers above 0 joined by `*`, or `1`, then `/` before each one bel
 
 140, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
 
-Where one that gives an `Int` stands at a `Word`, a result outside of the word stops `E-CLAIM`, as a `Cast` into it does; after an `int.wrap..` there is none.
+Where one that gives an `Int` stands at a `Word`, a result outside of the word stops `E-CLAIM`, as a `Cast` into it does; after an `int.wrap..` there is none. Where one that gives a `List[Int]` stands at a List of something else, each item is what the node says: `int.split` of an amount, `bytes.list` as `List[u8]`.
 
 | Primitive | Signature | Meaning |
 |---|---|---|
@@ -275,7 +275,7 @@ The next ones are for the numbers beyond `Int`.
 | `float.sum` | `(List[Float]) -> Float` | 0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length |
 | `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
 
-The last ones are for `Bytes`, patterns over text, arrays, data and the time of a step. The lowering makes none of them; the evaluator runs `bytes.*` and `step.at` and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
+The last ones are for `Bytes`, patterns over text, arrays, data and the time of a step. Of these the lowering makes only `bytes.*`; the evaluator runs `bytes.*` and `step.at` and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
 
 | Primitive | Signature | Meaning |
 |---|---|---|
@@ -311,6 +311,7 @@ A primitive computes with the number that is stored, whatever the type of its ar
 | `Money * Float`, a rate | `exact.mul` with `float.exact` |
 | `u8 .. i64` | `+ - -x` and `invert` are `int.wrap` of the exact answer, `* ^ shl shr` have a primitive of their own, `mod div abs` give an `Int` that has to fit. `band bor bxor` take the low bits of a word below 0, by `int.wrap` without a sign, and wrap the answer. `u8(n)` and `w.int` are a `Cast`, and so is a word used as an index or a count of bits |
 | `Float` | `float.*`. `^` multiplies one after another and `sum` adds in one fixed tree, for each rounding shows |
+| `Bytes` | `bytes.*`. `x.to_bytes(little)` is `bytes.of_int` of the bytes that the word has; `u16.of_bytes(b, big)` asks `bytes.size` first, fails `BadLayout` when it is not 2, and is `bytes.int` |
 | `x ± by` | the range from `x - by` to `x + by`, both computed once; a share is `by` times the size of `x` |
 | `xs.sum(f)` | whole numbers as `list.sum_by`; fractions and floats as `exact.sum` or `float.sum` of `list.map` |
 

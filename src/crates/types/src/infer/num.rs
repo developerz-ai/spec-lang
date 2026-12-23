@@ -306,7 +306,7 @@ impl<'p> Body<'_, 'p> {
         let text = self.text(t);
         let numbers = Diag::error("E-TYPE-MISMATCH", l.span, format!("`{}` does not apply to {text}", symbol(op)));
         let takes = match op {
-            BinOp::Add => "a number, a Time, a List or a Set",
+            BinOp::Add => "a number, a Time, a List, a Set or Bytes",
             BinOp::Sub => "a number, a Time or a Set",
             BinOp::Mul | BinOp::Div => "a number or a Time",
             _ => "an Int",
@@ -448,7 +448,7 @@ pub(super) fn is_number(t: &Type) -> bool {
 fn applies(op: BinOp, t: &Type) -> bool {
     match (op, t) {
         (_, Type::Error) => true,
-        (BinOp::Add, Type::List(_)) => true,
+        (BinOp::Add, Type::List(_) | Type::Bytes) => true,
         (BinOp::Add | BinOp::Sub, Type::Set(_)) => true,
         (BinOp::Add | BinOp::Sub, t) => is_number(t),
         (_, Type::Int(unit)) => unit.is_none(),

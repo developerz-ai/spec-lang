@@ -52,6 +52,11 @@ fn a_word_is_what_another_program_says() {
     agree(include_str!("../vectors/words.tsv"), 11352);
 }
 
+#[test]
+fn bytes_are_what_another_program_says() {
+    agree(include_str!("../vectors/bytes.tsv"), 1174);
+}
+
 /// The rows of `next_every` and `next_tick` in `libs/core/vocab.slg`.
 #[test]
 fn the_times_of_core_fall_due_as_their_rows_say() {

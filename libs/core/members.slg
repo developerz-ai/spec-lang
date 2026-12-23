@@ -25,6 +25,11 @@ type Word {
   @on_type
   fn wrap(n: Int) -> Self;
 
+  @on_type
+  @fails(BadLayout)
+  fn of_bytes(b: Bytes, e: Endian) -> Self;
+
+  fn to_bytes(e: Endian) -> Bytes;
   fn int -> Int;
   fn abs() -> Self;
   fn min(b: Self) -> Self;
@@ -94,6 +99,9 @@ type Text {
 
 type Bytes {
   fn size -> Int;
+  fn list -> List[u8];
+  fn take(n: Int) -> Bytes;
+  fn drop(n: Int) -> Bytes;
 
   @fails(NotText)
   fn text() -> Text;

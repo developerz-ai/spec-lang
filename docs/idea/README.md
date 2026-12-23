@@ -119,8 +119,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `random.token` | refused | E-UNSUPPORTED/core-token |
 | `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%` | yes | num-money |
 | `Float`, `sqrt` | yes | num-float |
-| `Bytes` `Token` | refused | E-NAME-UNKNOWN/type-bytes, E-NAME-UNKNOWN/type-token |
 | `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps | yes | num-words |
+| `Bytes`, `b"a\x00"`, `b[i]`, `x.to_bytes(little)`, `u16.of_bytes(b, big)` | yes | num-bytes |
+| `Token` | refused | E-NAME-UNKNOWN/type-token |
 | `Replicated[T, how]` | refused | E-NAME-UNKNOWN/type-replicated |
 | **Expressions** | | |
 | `if`, `match`, `and or not implies`, chained comparison, `in` | yes | f02-sums, f20-conditions-logic |
@@ -139,9 +140,10 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | patterns: a range of `Int`, a record; every value has an arm and every arm a value | yes | types-patterns |
 | a pattern that is a range of another type | refused | E-UNSUPPORTED/pattern-range-of-text |
 | `"hi {name}"` | yes | f09-text-interpolation |
-| `date".."` `re".."` `url".."` `b".."` | refused | E-UNSUPPORTED/text-prefix |
 | `Time`: `90s`, `1.5h`, `t in 9h..<17h`, `t.div(1min, floor)` | yes | num-time |
 | `Float[m/s²]`, `3kg`, `9.81[m/s²]`, `4KiB`, `x ± 2%` | yes | num-units |
+| `date".."` `re".."` `url".."` | refused | E-UNSUPPORTED/text-prefix |
+| an escape that no text and no `Bytes` has: `"\q"`, `b"\q"` | refused | E-UNSUPPORTED/bytes-escape |
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
 | `mut` on a parameter of a rule, `mut place` at the call, `ref` into a `machine` body; the engine runs them, the printers refuse them | yes | machine-members |

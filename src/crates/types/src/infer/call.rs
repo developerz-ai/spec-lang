@@ -6,7 +6,7 @@ use super::say::Why;
 use crate::ty::{Type, TypeArg, erase};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{
-    Callee, DeclRef, EventDecl, Expr, Field, OnType, Param, Pretend, Program, Ty, TyArg, TypeDef, TypeId,
+    Callee, CoreHead, DeclRef, EventDecl, Expr, Field, OnType, Param, Pretend, Program, Ty, TyArg, TypeDef, TypeId,
 };
 use spec_lang_syntax::Span;
 
@@ -57,7 +57,12 @@ impl<'p> Body<'_, 'p> {
                 }
                 Type::Word(word)
             }
-            Callee::Token | Callee::OnType(..) => self.unsupported(span, callee.form()),
+            Callee::OnType(word, OnType::OfBytes) => {
+                let row = p.core.members.get(CoreHead::Word, "of_bytes").and_then(|sig| sig.params.as_deref());
+                self.args(args, params("of_bytes", row.unwrap_or_default()), &[], span);
+                Type::Word(word)
+            }
+            Callee::Token => self.unsupported(span, callee.form()),
             Callee::Id => {
                 args.iter()
                     .flatten()

@@ -116,10 +116,10 @@ impl Lowerer {
         {
             return match name.name.as_str() {
                 "wrap" => self.of_word(cx, Callee::OnType(word, OnType::Wrap), args, span),
-                "of_bytes" => Err(IrError::unsupported(span, format!("`{}.of_bytes(..)`", word.name()))),
+                "of_bytes" => self.of_bytes(cx, word, args, span),
                 other => {
                     let what = format!("the type {} has no `{other}`", word.name());
-                    let note = format!("it has `{}.wrap(n)`", word.name());
+                    let note = format!("it has `{0}.wrap(n)` and `{0}.of_bytes(b, little)`", word.name());
                     Err(IrError::error("E-TYPE-MISMATCH", name.span, what).with_note(note))
                 }
             };
@@ -185,6 +185,25 @@ impl Lowerer {
             return Err(IrError::error("E-TYPE-ARITY", span, "a conversion takes one Int"));
         }
         Ok(Expr::new(ExprKind::Call { callee, targs: Vec::new(), args: Args::positional(args) }, span))
+    }
+
+    /// `u32.of_bytes(b, little)`.
+    fn of_bytes(&mut self, cx: &mut Cx, word: Word, args: &[ast::Arg], span: Span) -> R<Expr> {
+        let slots = slots_of(&["b", "e"], written(args))?;
+        let mut out = Args::none(2);
+        for (a, slot) in args.iter().zip(slots) {
+            let value = match self.member_choice("of_bytes", slot, a) {
+                Some(choice) => choice,
+                None => self.lower_expr(cx, &a.value)?,
+            };
+            out.give(slot, value);
+        }
+        if out.iter().any(Option::is_none) {
+            let what = format!("`{}.of_bytes(b, e)` takes bytes, and `little` or `big`", word.name());
+            return Err(IrError::error("E-TYPE-ARITY", span, what));
+        }
+        let callee = Callee::OnType(word, OnType::OfBytes);
+        Ok(Expr::new(ExprKind::Call { callee, targs: Vec::new(), args: out }, span))
     }
 
     /// The argument `at` of a member `name`, when it is a word that core gives a meaning there: `floor`.

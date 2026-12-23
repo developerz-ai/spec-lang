@@ -10,7 +10,7 @@ use crate::class::params_text;
 use crate::facts::{Facts, Kind};
 use spec_lang_ir::{
     Arg, Arm, BinOp, Block, Body, Callee, CmpOp, DeclRef, Expect, Expr, ExprKind, Failure, InterpPart, LambdaBody,
-    MutOp, NoteValue, OnType, PatArg, Pattern, Place, PlaceRoot, PlaceStep, Stmt, StmtKind, Trigger, TypeDef, UnOp,
+    MutOp, NoteValue, PatArg, Pattern, Place, PlaceRoot, PlaceStep, Stmt, StmtKind, Trigger, TypeDef, UnOp,
 };
 use std::fmt::Write as _;
 
@@ -119,8 +119,7 @@ impl Printer<'_, '_> {
             Callee::Id => ("Id".to_string(), Vec::new()),
             Callee::Token => ("Token".to_string(), Vec::new()),
             Callee::Word(w) => (w.name().to_string(), Vec::new()),
-            Callee::OnType(w, OnType::Wrap) => (format!("{}.wrap", w.name()), Vec::new()),
-            Callee::OnType(w, OnType::OfBytes) => (format!("{}.of_bytes", w.name()), Vec::new()),
+            Callee::OnType(w, on) => (format!("{}.{}", w.name(), on.name()), Vec::new()),
         }
     }
 

@@ -4,6 +4,7 @@
 use super::{Env, runtime};
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
+use crate::stdlib::word_of;
 use crate::value::{Dec, RangeValue, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{ArithError, Base, Dim, DimAtom, F64, Num, Ratio, Suffix, Word};
@@ -269,8 +270,11 @@ impl Interp<'_> {
         }
     }
 
-    pub(super) fn literal(&mut self, _l: &Lit, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "a literal with a prefix"))
+    pub(super) fn literal(&mut self, l: &Lit, span: Span) -> Halted<Value> {
+        match l {
+            Lit::Bytes(bytes) => Ok(Value::Bytes(bytes.as_slice().into())),
+            Lit::Regex(_) | Lit::Url(_) | Lit::Date(_) => Err(Halt::unsupported(span, "a literal with a prefix")),
+        }
     }
 
     /// `x ± by`: from `x - by` to `x + by`, both included. A share is one of the size of `x`.
@@ -305,6 +309,10 @@ impl Interp<'_> {
     pub(super) fn on_type(&mut self, w: Word, op: OnType, args: Vec<Option<Value>>, span: Span) -> Halted<Value> {
         match (op, args.as_slice()) {
             (OnType::Wrap, [Some(Value::Int(n))]) => Ok(Value::Word(w, w.wrap(*n))),
+            (OnType::OfBytes, [Some(Value::Bytes(b)), Some(e)]) => match self.little(e) {
+                Some(little) => word_of(w, b, little).map(|n| Value::Word(w, n)).ok_or_else(|| Halt::fail("BadLayout")),
+                None => Err(Halt::unsupported(span, "this order of bytes")),
+            },
             _ => Err(Halt::unsupported(span, "a member called on a type")),
         }
     }

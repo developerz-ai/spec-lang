@@ -269,6 +269,7 @@ impl Lowerer {
             None => match e.as_name() {
                 Some("Time") => Ok(Ty::Time),
                 Some("Float") => Ok(Ty::Float),
+                Some("Bytes") => Ok(Ty::Bytes),
                 Some("Decimal") => Ok(Ty::Decimal(Scale::Exact)),
                 Some(n) if let Some(word) = Word::named(n) => Ok(Ty::Word(word)),
                 Some(n) => Err(self.unknown_name(&cx, n, e.span)),

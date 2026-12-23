@@ -83,6 +83,8 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | `invert() -> Self` | - | **new**; every bit flipped |
 | `trailing_zeros() -> Int` | - | **new**; `leading_zeros` likewise; of 0, the width |
 | `count_ones() -> Int` | - | **new** |
+| `to_bytes(e: Endian) -> Bytes` | - | **new**; as many bytes as the type has, two's complement; `e` is `little` or `big` |
+| `of_bytes(b: Bytes, e: Endian) -> Self` | `BadLayout` | **new**, on the type: `u32.of_bytes(b, big)`; `b` has exactly the bytes of the type |
 
 `u8(n)` is an obligation that `n` fits. `+ - *` wrap; `div` and `mod` as for `Int`. `shl` and `shr` need a count below the width; `shr` keeps the sign of `i` types. Mixing widths is an error; an index and a shift count may be an `Int` or any width.
 
@@ -135,6 +137,7 @@ An exact count of nanoseconds, positive or negative. `ns us ms s min h d`; a `d`
 | `size: Int` | - | code points; on `Bytes`, bytes |
 | `bytes: Bytes` | - | UTF-8 |
 | `text() -> Text` | `NotText` | **new**, on `Bytes`; strict UTF-8 |
+| `list: List[u8]` | - | **new**, on `Bytes` |
 | `split(sep: Text) -> List[Text]` | - | keeps empty pieces; `"".split(",") == [""]`; `sep` not empty |
 | `join(sep: Text) -> Text` | - | on `List[Text]` |
 | `trim() -> Text` | - | both ends, Unicode white space |
@@ -142,10 +145,10 @@ An exact count of nanoseconds, positive or negative. `ns us ms s min h d`; a `d`
 | `starts_with(x: Text) -> Bool` | - | |
 | `contains(x: Text) -> Bool` | - | substring; `x in t` |
 | `replace(old: Text, new: Text) -> Text` | - | every match, left to right; `old` not empty |
-| `take(n: Int) -> Text` | - | first code points; `drop` likewise |
+| `take(n: Int) -> Text` | - | first code points, of `Bytes` the first bytes; `drop` likewise; a negative `n` is 0 |
 | `matches(r: Regex) -> Bool` | - | the whole text is one match of the pattern |
 
-Unicode tables are pinned in the lock file. Escapes: `\n \t \\ \" \{ \u{1F600}`. `"{x}"` prints any data except `@secret`. `t[i]` is an error (`take`, `drop`); `b[i]` is a `u8`.
+Unicode tables are pinned in the lock file. Escapes: `\n \t \\ \" \{ \u{1F600}`. `"{x}"` prints any data except `@secret`. `t[i]` is an error (`take`, `drop`); `b[i]` is a `u8`, and fails `Missing` outside of `b`. `a + b` joins two `Bytes`; they are ordered byte by byte, a prefix first. `b"ab\x00"` holds printable ASCII and the escapes `\n \t \\ \" \xNN`, and interpolates nothing.
 
 ## List
 

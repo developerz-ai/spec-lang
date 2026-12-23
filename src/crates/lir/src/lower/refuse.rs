@@ -78,6 +78,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Int
         | Ty::Text
         | Ty::Time
+        | Ty::Bytes
         | Ty::Float
         | Ty::Word(_)
         | Ty::Decimal(_)
@@ -93,8 +94,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Where(..)
         | Ty::Trace(_) => true,
         Ty::Named(_, args) => !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t)),
-        Ty::Bytes
-        | Ty::Regex
+        Ty::Regex
         | Ty::Url
         | Ty::Date
         | Ty::Token

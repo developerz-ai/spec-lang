@@ -3,6 +3,7 @@
 //! (`xs.reversed()`). A name used the other way round is an error that says so.
 
 mod array;
+mod bytes;
 mod id;
 mod int;
 mod list;
@@ -18,6 +19,7 @@ use crate::display::show;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::{Dec, Value};
+pub(crate) use bytes::word_of;
 use seq::Seq;
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{F64, Ratio};
@@ -60,7 +62,8 @@ impl Interp<'_> {
             Value::Int(n) if name == "decimal" => Some(Value::Dec(Dec { value: Ratio::from(*n), scale: None })),
             Value::Int(n) if name == "float" => Some(Value::Float(F64::ratio(*n, 1))),
             v if v.is_measure() => self.measure_prop(v, &name, span)?,
-            Value::Bytes(_) | Value::Array(_) => self.array_prop(&v, &name, span)?,
+            Value::Bytes(b) => bytes::bytes_prop(b, &name),
+            Value::Array(_) => self.array_prop(&v, &name, span)?,
             Value::Group(items) => items.iter().find(|(n, _)| *n == name).map(|(_, x)| x.clone()),
             _ => None,
         };
@@ -107,7 +110,8 @@ impl Interp<'_> {
             Value::Int(n) if name == "div" => self.int_div(*n, &args, span)?,
             Value::Int(n) => int::int_method(*n, name, &args),
             v if v.is_measure() => self.measure_method(v, name, args, call)?,
-            Value::Bytes(_) | Value::Array(_) => self.array_method(&v, name, args, span)?,
+            Value::Bytes(b) => bytes::bytes_method(b, name, &args)?,
+            Value::Array(_) => self.array_method(&v, name, args, span)?,
             _ => None,
         };
         r.ok_or_else(|| self.no_member(&v, name, true, span))
@@ -124,6 +128,8 @@ impl Interp<'_> {
             Value::Map(_) => CoreHead::Map,
             Value::Range(_) => CoreHead::Range,
             Value::Int(_) => CoreHead::Int,
+            Value::Bytes(_) => CoreHead::Bytes,
+            Value::Word(..) => CoreHead::Word,
             Value::Time(_) => CoreHead::Time,
             Value::Float(_) => CoreHead::Float,
             Value::Dec(_) => CoreHead::Decimal,

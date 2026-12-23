@@ -17,8 +17,10 @@ pub(super) enum Piece {
 impl Lowerer {
     /// Escapes `\n \t \\ \" \{ \u{...}`; `{expr}` interpolates (any data prints).
     pub(crate) fn lower_text(&mut self, cx: &mut Cx, t: &TextLit) -> R<Expr> {
-        if let Some(p) = &t.prefix {
-            return Err(IrError::unsupported(t.span, format!("the `{p}\"...\"` literal")));
+        match t.prefix.as_deref() {
+            None => {}
+            Some("b") => return Ok(Expr::new(ExprKind::Lit(Lit::Bytes(bytes_of(t)?)), t.span)),
+            Some(p) => return Err(IrError::unsupported(t.span, format!("the `{p}\"...\"` literal"))),
         }
         let mut pieces = self.pieces(t)?;
         if let [] | [Piece::Lit(_)] = pieces.as_slice() {
@@ -136,6 +138,77 @@ pub fn quote(t: &str) -> String {
     out
 }
 
+/// What `b"..."` holds.
+fn bytes_of(t: &TextLit) -> R<Vec<u8>> {
+    byte_literal(&t.raw).map_err(|bad| {
+        let at = |i: usize| t.raw_offset.saturating_add(u32::try_from(i).unwrap_or(u32::MAX));
+        let span = Span::new(t.span.file, at(bad.at.start), at(bad.at.end));
+        match bad.instead {
+            Some(bytes) => {
+                let what = "only a character of printable ASCII stands for one byte";
+                IrError::error("E-TYPE-MISMATCH", span, what).with_edit(span, bytes)
+            }
+            None => IrError::unsupported(span, "this escape: `\\n \\t \\\\ \\\" \\xNN`"),
+        }
+    })
+}
+
+/// What stands in a literal of bytes and cannot.
+struct BadByte {
+    at: std::ops::Range<usize>,
+    /// The bytes of a character that is not one, as the literal writes them. `None`: it is an escape that there is none of.
+    instead: Option<String>,
+}
+
+/// The bytes of `b"raw"`: printable ASCII is itself, and nothing is interpolated.
+fn byte_literal(raw: &str) -> Result<Vec<u8>, BadByte> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(c) = raw[i..].chars().next() {
+        let bad = |len: usize, instead| BadByte { at: i..i + len, instead };
+        let (byte, len) = match c {
+            '\\' => byte_escape(&raw[i..]).ok_or_else(|| bad(raw[i..].len().min(2), None))?,
+            ' '..='~' => (c as u8, 1),
+            _ => {
+                let mut buffer = [0; 4];
+                let bytes = c.encode_utf8(&mut buffer).bytes();
+                return Err(bad(c.len_utf8(), Some(bytes.map(|b| format!("\\x{b:02x}")).collect())));
+            }
+        };
+        out.push(byte);
+        i += len;
+    }
+    Ok(out)
+}
+
+/// One escape at the start of `s` (which starts with `\`): the byte and how much of `s` it is.
+fn byte_escape(s: &str) -> Option<(u8, usize)> {
+    match s.as_bytes().get(1)? {
+        b'n' => Some((b'\n', 2)),
+        b't' => Some((b'\t', 2)),
+        b'\\' => Some((b'\\', 2)),
+        b'"' => Some((b'"', 2)),
+        b'x' => {
+            let digits = s.get(2..4).filter(|d| d.bytes().all(|b| b.is_ascii_hexdigit()))?;
+            Some((u8::from_str_radix(digits, 16).ok()?, 4))
+        }
+        _ => None,
+    }
+}
+
+/// `b"ab\x00"`: bytes as source writes them.
+pub fn quote_bytes(bytes: &[u8]) -> String {
+    let one = |b: &u8| match b {
+        b'"' => "\\\"".into(),
+        b'\\' => "\\\\".into(),
+        b'\n' => "\\n".into(),
+        b'\t' => "\\t".into(),
+        b' '..=b'~' => char::from(*b).to_string(),
+        _ => format!("\\x{b:02x}"),
+    };
+    format!("b\"{}\"", bytes.iter().map(one).collect::<String>())
+}
+
 /// One escape at the start of `s` (which starts with `\`): the character and the bytes used.
 pub fn escape(s: &str) -> Option<(char, usize)> {
     let mut it = s.chars();
@@ -158,7 +231,7 @@ pub fn escape(s: &str) -> Option<(char, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{holes, note_text, quote};
+    use super::{byte_literal, holes, note_text, quote, quote_bytes};
 
     #[test]
     fn a_hole_is_what_stands_between_two_braces() {
@@ -176,5 +249,19 @@ mod tests {
             assert_eq!(note_text(raw).as_deref(), Ok(t), "{quoted}");
         }
         assert_eq!(quote("a\"{\u{85}"), r#""a\"\{\u{85}""#);
+    }
+
+    #[test]
+    fn quoted_bytes_read_as_themselves() {
+        let all: Vec<u8> = (0..=255).collect();
+        for bytes in [&all[..], b"", b"a\"\\{x}\n\t\0"] {
+            let quoted = quote_bytes(bytes);
+            let raw = quoted.strip_prefix("b\"").and_then(|q| q.strip_suffix('"')).unwrap();
+            assert_eq!(byte_literal(raw).ok().as_deref(), Some(bytes), "{quoted}");
+        }
+        for (raw, at, instead) in [("a\u{e9}", 1..3, Some("\\xc3\\xa9")), ("\\x1", 0..2, None), ("ab\\q", 2..4, None)] {
+            let bad = byte_literal(raw).err().unwrap();
+            assert_eq!((bad.at, bad.instead.as_deref()), (at, instead), "{raw}");
+        }
     }
 }

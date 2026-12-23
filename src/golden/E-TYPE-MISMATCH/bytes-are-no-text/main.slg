@@ -1,0 +1,6 @@
+const name: Text = b"abc"; //~ E-TYPE-MISMATCH
+const raw: Bytes = "abc"; //~ E-TYPE-MISMATCH
+
+pub fn starts(b: Bytes) -> Bool = b < "b"; //~ E-TYPE-MISMATCH
+
+pub fn header(size: Int) -> Bytes = size.to_bytes(little); //~ E-TYPE-MISMATCH

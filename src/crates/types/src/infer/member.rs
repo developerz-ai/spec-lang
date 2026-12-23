@@ -188,7 +188,7 @@ impl<'p> Body<'_, 'p> {
             let d = if bare { d.with_edit(call, format!(".{name}()")) } else { d };
             return Some((Member::Core(head), self.wrong(d)));
         }
-        // The engine has no Bytes yet: it gives the numbers.
+        // The numbers, until every program that reads them says `.bytes.list`.
         if (head, name) == (CoreHead::Text, "bytes") {
             return Some((Member::Core(head), Type::list(Type::int())));
         }

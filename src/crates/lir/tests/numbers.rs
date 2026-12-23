@@ -45,6 +45,11 @@ fn a_quantity_is_what_another_program_says() {
 }
 
 #[test]
+fn bytes_are_what_another_program_says() {
+    rows::agree(include_str!("../../engine/vectors/bytes.tsv"), 1174, values);
+}
+
+#[test]
 fn a_word_is_what_another_program_says() {
     rows::agree(include_str!("../../engine/vectors/words.tsv"), 11352, values);
 }

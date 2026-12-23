@@ -1,6 +1,7 @@
 //! Members of the numbers that are no `Int`: machine words, `Decimal`, `Money`, `Float`, `Time`, `Date`, units.
 
 use super::Args;
+use super::bytes::bytes_of;
 use crate::error::{Halt, Halted};
 use crate::eval::{decimal, exact, fitting, runtime, with_unit};
 use crate::interp::Interp;
@@ -58,6 +59,7 @@ impl Interp<'_> {
                 None => None,
             },
             ("abs", []) => Some(fitting(w, n.abs(), span)?),
+            ("to_bytes", [Some(e)]) => self.little(e).map(|little| Value::Bytes(bytes_of(w, n, little).into())),
             ("invert", []) => Some(Value::Word(w, w.wrap(!n))),
             ("trailing_zeros", []) => count(low.trailing_zeros().min(w.bits())),
             ("leading_zeros", []) => count(low.leading_zeros() - (64 - w.bits())),
@@ -158,6 +160,14 @@ impl Interp<'_> {
     }
 
     /// What `floor`, `half_even` and the others of `Rounding` stand for.
+    /// Whether `v` is core's `little`; `None` when it is no `Endian`.
+    pub(crate) fn little(&self, v: &Value) -> Option<bool> {
+        match v {
+            Value::Variant(t, tag, _) if *t == self.prog.core.ids.endian => Some(*tag == 0),
+            _ => None,
+        }
+    }
+
     fn rounding(&self, v: &Value) -> Option<Rounding> {
         match v {
             Value::Variant(t, tag, _) if *t == self.prog.core.ids.rounding => Rounding::of_tag(*tag),

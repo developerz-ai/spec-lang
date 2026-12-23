@@ -37,6 +37,11 @@ pub fn list(b: &Bytes) -> Vec<Int> {
     b.0.iter().map(|x| Int::from(*x)).collect()
 }
 
+/// The same as `u8`s.
+pub fn words(b: &Bytes) -> Vec<u8> {
+    b.0.clone()
+}
+
 /// An item that is no byte stops `E-CLAIM`.
 pub fn of_list(xs: &[Int]) -> R<Bytes> {
     let byte = |x: &Int| u8::try_from(*x).map_err(|_| stop("E-CLAIM", format!("{x} is no byte")));

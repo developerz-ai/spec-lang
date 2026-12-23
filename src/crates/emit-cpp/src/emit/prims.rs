@@ -31,8 +31,11 @@ pub fn on(g: &Gen<'_>, op: Prim, args: &[&Expr], a: &[Code], ty: &LTy) -> Code {
                 value::named(call("wrapping_shr", &[bare(0).at(2), bare(1).at(2), whole(2).to_string()]), ty)
             };
         }
-        Prim::IntSplit => {
-            let parts = call("split", &[bare(0).at(2), bare(1).at(2)]);
+        Prim::IntSplit | Prim::BytesList => {
+            let parts = match op {
+                Prim::IntSplit => call("split", &[bare(0).at(2), bare(1).at(2)]),
+                _ => call("list", &[a[0].at(2)]),
+            };
             return match ty {
                 LTy::List(of) if **of != LTy::Int => {
                     let named = value::named(Code::atom("n"), of);
@@ -63,6 +66,7 @@ pub fn on(g: &Gen<'_>, op: Prim, args: &[&Expr], a: &[Code], ty: &LTy) -> Code {
             };
             return value::named(call("to_int", &[a[0].at(2), little, a[2].at(2)]), ty);
         }
+        Prim::BytesIndex => return value::named(call("at", &[a[0].at(2), bare(1).at(2)]), ty),
         Prim::TextBytes if *ty == LTy::Bytes => return call("to_bytes", &[bare(0).at(2)]),
         Prim::ArrayFill => {
             return Code::atom(format!("{}({}, {})", g.ty(ty), whole(1), a[0].at(2)));
@@ -286,11 +290,9 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::FloatRound => call("round"),
         Prim::FloatExact => call("exact"),
         Prim::BytesSize => call("size"),
-        Prim::BytesIndex => call("at"),
         Prim::BytesTake => call("take"),
         Prim::BytesDrop => call("drop"),
         Prim::BytesText => call("to_text"),
-        Prim::BytesList => call("list"),
         Prim::BytesOfList => call("to_bytes"),
         Prim::ArrayIndex => call("item"),
         Prim::TextMatches => Code::atom(format!("{}.matches({})", a[1].at(16), a[0].at(2))),

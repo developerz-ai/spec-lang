@@ -5,7 +5,7 @@ use crate::flows::refusals;
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::Ratio;
 use spec_lang_ir::visit::walk_expr;
-use spec_lang_ir::{BinOp, Body, Callee, DeclInfo, ErrorRef, Expr, ExprKind, Guard, Over, Param, Program};
+use spec_lang_ir::{BinOp, Body, Callee, CoreHead, DeclInfo, ErrorRef, Expr, ExprKind, Guard, Over, Param, Program};
 use spec_lang_syntax::Span;
 use spec_lang_types::{Member, Type, Typed};
 use std::collections::BTreeSet;
@@ -96,7 +96,7 @@ impl<'p> Fails<'p> {
                     }
                     ExprKind::Call { callee: Callee::Fn(f), .. } => out.calls.push(f.index()),
                     ExprKind::Call { callee: Callee::Rule(r), .. } => out.calls.push(self.p.fns.len() + r.index()),
-                    ExprKind::CallValue { .. } | ExprKind::Call { callee: Callee::OnType(..), .. } => out.open = true,
+                    ExprKind::CallValue { .. } => out.open = true,
                     _ => self.failures(x, &mut out.names),
                 }
             });
@@ -112,6 +112,10 @@ impl<'p> Fails<'p> {
             ExprKind::Race { timeout: Some(_), .. } => _ = out.insert("Timeout"),
             ExprKind::Call { callee: Callee::Effect(e), .. } | ExprKind::EffectRead(e) => {
                 out.extend(self.p.effect_op(*e).and_then(|op| op.fails.as_deref()));
+            }
+            ExprKind::Call { callee: Callee::OnType(_, on), .. } => {
+                let sig = self.p.core.members.get(CoreHead::Word, on.name());
+                out.extend(sig.into_iter().flat_map(|sig| &sig.fails).map(String::as_str));
             }
             ExprKind::Binary(op, a, b) => out.extend(self.of_numbers(*op, a, b)),
             ExprKind::Method { name, .. } | ExprKind::Prop { name, .. } => {

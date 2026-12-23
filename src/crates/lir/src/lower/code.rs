@@ -195,6 +195,7 @@ impl Lowerer<'_> {
             Type::Map(k, v) => LTy::map(one(k)?, one(v)?),
             Type::Tuple(ts) => LTy::Tuple(ts.iter().map(one).collect::<Option<_>>()?),
             Type::Time => LTy::Time,
+            Type::Bytes => LTy::Bytes,
             Type::Word(w) => LTy::Word(*w),
             Type::Decimal(scale, unit) => with_unit(decimal(*scale, unit), unit),
             Type::Float(unit) => with_unit(LTy::Float, unit),
@@ -209,7 +210,6 @@ impl Lowerer<'_> {
             Type::World(_) => LTy::World,
             Type::Never => LTy::Never,
             Type::Int(_)
-            | Type::Bytes
             | Type::Regex
             | Type::Url
             | Type::Date

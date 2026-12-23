@@ -42,6 +42,7 @@ impl<'p> Code<'_, 'p> {
             K::Int(n) => self.literal(e, &Num::from(*n))?,
             K::Num(n) => self.literal(e, n)?,
             K::Text(t) => ExprKind::Text(t.clone()),
+            K::Lit(ir::Lit::Bytes(bytes)) => ExprKind::Bytes(bytes.clone()),
             K::Interp(parts) => {
                 let mut out = Vec::new();
                 for p in parts {
@@ -81,6 +82,7 @@ impl<'p> Code<'_, 'p> {
                 let key = self.expr(key)?;
                 let (op, key) = match of.ty {
                     LTy::List(_) => (Prim::ListIndex, count(key)),
+                    LTy::Bytes => (Prim::BytesIndex, count(key)),
                     _ => (Prim::MapIndex, key),
                 };
                 ExprKind::Prim { op, args: vec![of, key], fits: false }
@@ -340,7 +342,8 @@ impl<'p> Code<'_, 'p> {
             }
             Callee::Word(w) => self.of_word(w, false, args, span)?,
             Callee::OnType(w, ir::OnType::Wrap) => self.of_word(w, true, args, span)?,
-            Callee::Id | Callee::Token | Callee::OnType(..) => {
+            Callee::OnType(w, ir::OnType::OfBytes) => self.of_bytes(w, args, span)?.kind,
+            Callee::Id | Callee::Token => {
                 return Err(self.unsupported(span, callee.form()));
             }
         })

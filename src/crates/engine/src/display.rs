@@ -3,7 +3,9 @@
 
 use crate::value::{Source, Value};
 use spec_lang_ir::num::time_text;
-use spec_lang_ir::{DeclRef, ModuleId, Name, Program, RuleDecl, RuleKind, Ty, TyText, TypeDef, TypeId, dim_text};
+use spec_lang_ir::{
+    DeclRef, ModuleId, Name, Program, RuleDecl, RuleKind, Ty, TyText, TypeDef, TypeId, dim_text, quote_bytes,
+};
 
 /// A value as spec-lang source: `Task(1, title: "milk", ...)`, `Set("a")`.
 pub fn show(p: &Program, v: &Value) -> String {
@@ -77,7 +79,8 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
             }
         }
         Value::Word(w, n) => out.push_str(&format!("{n}{}", w.name())),
-        Value::Date(_) | Value::Url(_) | Value::Token(_) | Value::Bytes(_) | Value::Regex(_) => {
+        Value::Bytes(b) => out.push_str(&quote_bytes(b)),
+        Value::Date(_) | Value::Url(_) | Value::Token(_) | Value::Regex(_) => {
             out.push_str(&format!("<{}>", literal(v)))
         }
         Value::Group(xs) => list(xs.iter().map(|(name, x)| format!("{name}: {}", show(x))), "all(", ")", out),
@@ -148,7 +151,6 @@ fn literal(v: &Value) -> &'static str {
         Value::Date(_) => "Date",
         Value::Url(_) => "Url",
         Value::Token(_) => "Token",
-        Value::Bytes(_) => "Bytes",
         Value::Regex(_) => "Regex",
         _ => "number",
     }

@@ -3,6 +3,7 @@
 
 use crate::code::{As, Code, Fx};
 use crate::value::on_stored;
+use spec_lang_ir::num::Word;
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, Prim};
@@ -373,6 +374,7 @@ impl Fx<'_, '_> {
             Prim::BytesDrop => pure(format!("rt::bytes::drop({}, {})", r(0), o(1))),
             Prim::BytesConcat => pure(format!("rt::bytes::concat({}, {})", r(0), r(1))),
             Prim::BytesText => call(format!("rt::bytes::text({})?", r(0))),
+            Prim::BytesList if *ty == LTy::list(LTy::Word(Word::U8)) => pure(format!("rt::bytes::words({})", r(0))),
             Prim::BytesList => pure(format!("rt::bytes::list({})", r(0))),
             Prim::BytesOfList => call(format!("rt::bytes::of_list({})?", r(0))),
             Prim::BytesOfInt => pure(format!("rt::bytes::of_int({}, {}, {})", o(0), o(1), o(2))),

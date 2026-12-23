@@ -1,0 +1,117 @@
+// num-bytes pins: `Bytes`. Literals and their escapes, `+`, order, an index that is a `u8`, `take` and `drop`, the bytes
+// as a list, strict UTF-8, a word as bytes in both orders and back, bytes as a key, a claim and state, a frame that is
+// written and read, and laws of both ways.
+
+type Tag = Bytes where self.size == 2;
+type Frame(tag: Tag, kind: u8, size: u16);
+
+const magic: Tag = b"\x7fS";
+
+@cases((b"", b"") -> b"", (b"ab", b"") -> b"ab", (b"a", b"\x00") -> b"a\x00")
+pub fn joined(a: Bytes, b: Bytes) -> Bytes = a + b;
+
+@cases(
+  (b"abc", 0) -> 97,
+  (b"abc", 2) -> 99,
+  (b"abc", 3) -> fail Missing,
+  (b"", 0) -> fail Missing,
+  (b"a", -1) -> fail Missing,
+)
+pub fn at(b: Bytes, i: Int) -> u8 = b[i];
+
+@cases(
+  (b"abc", 1) -> (b"a", b"bc"),
+  (b"abc", 0) -> (b"", b"abc"),
+  (b"abc", 9) -> (b"abc", b""),
+  (b"abc", -1) -> (b"", b"abc"),
+)
+pub fn cut(b: Bytes, n: Int) -> (Bytes, Bytes) = (b.take(n), b.drop(n));
+
+@cases(
+  (b"hi") -> "hi",
+  (b"\xc3\xa9") -> "é",
+  (b"\xc3") -> fail NotText,
+  (b"\xed\xa0\x80") -> fail NotText,
+)
+@fails(NotText)
+pub fn read(b: Bytes) -> Text = b.text();
+
+@cases((b"a\"\\{x}\n\t\x00\xff") -> "b\"a\\\"\\\\\{x}\\n\\t\\x00\\xff\"")
+pub fn shown(b: Bytes) -> Text = "{b}";
+
+@cases(
+  (b"", b"a") -> true,
+  (b"a", b"a") -> false,
+  (b"a", b"a\x00") -> true,
+  (b"\xff", b"\x00\x00") -> false,
+)
+pub fn before(a: Bytes, b: Bytes) -> Bool = a < b;
+
+@cases(
+  (0x01020304) -> (b"\x04\x03\x02\x01", b"\x01\x02\x03\x04"),
+  (0) -> (b"\x00\x00\x00\x00", b"\x00\x00\x00\x00"),
+)
+pub fn both_orders(n: u32) -> (Bytes, Bytes) = (n.to_bytes(little), n.to_bytes(big));
+
+@cases((-2) -> b"\xfe\xff", (-32_768) -> b"\x00\x80", (258) -> b"\x02\x01")
+pub fn signed(n: i16) -> Bytes = n.to_bytes(little);
+
+@cases(
+  (b"\x02\x01") -> (258, 513),
+  (b"\x02") -> fail BadLayout,
+  (b"\x02\x01\x00") -> fail BadLayout,
+)
+@fails(BadLayout)
+pub fn numbers(b: Bytes) -> (u16, u16) = (u16.of_bytes(b, little), u16.of_bytes(b, big));
+
+@cases((b"\xfe\xff\xff\xff\xff\xff\xff\xff") -> -2, (b"") -> fail BadLayout)
+@fails(BadLayout)
+pub fn long(b: Bytes) -> i64 = i64.of_bytes(b, little);
+
+@cases((b"\x01\x02\xff") -> 258)
+pub fn total(b: Bytes) -> Int = b.list.map(x => x.int).sum();
+
+pub fn encode(f: Frame) -> Bytes = f.tag + f.kind.to_bytes(little) + f.size.to_bytes(big);
+
+@cases(
+  (b"\x7fS\x05\x01\x00") -> Frame(b"\x7fS", 5, 256),
+  (b"\x7fS\x05\x01") -> fail BadLayout,
+  (b"\x7f") -> fail BadLayout,
+)
+@fails(BadLayout)
+pub fn decode(b: Bytes) -> Frame = {
+  if b.size != 5 { fail BadLayout; }
+  return Frame(b.take(2), b[2], u16.of_bytes(b.drop(3), big));
+}
+
+test a_frame_comes_back = {
+  assert encode(Frame(magic, 1, 0xABCD)) == b"\x7fS\x01\xab\xcd";
+  assert decode(encode(Frame(magic, 1, 0xABCD))) == Frame(magic, 1, 0xABCD);
+}
+
+test a_word_comes_back(a: u8, b: u16, c: u32, d: u64, e: i8, f: i16, g: i32, h: i64) = {
+  assert u8.of_bytes(a.to_bytes(big), big) == a and i8.of_bytes(e.to_bytes(little), little) == e;
+  assert u16.of_bytes(b.to_bytes(big), big) == b and i16.of_bytes(f.to_bytes(little), little) == f;
+  assert u32.of_bytes(c.to_bytes(little), little) == c and i32.of_bytes(g.to_bytes(big), big) == g;
+  assert u64.of_bytes(d.to_bytes(little), little) == d and i64.of_bytes(h.to_bytes(big), big) == h;
+}
+
+/// One order is the other one, back to front.
+test the_orders_mirror(n: u64) = {
+  let little_first = n.to_bytes(little);
+  assert little_first.size == 8 and little_first.list == n.to_bytes(big).list.reversed();
+}
+
+state files: Map[Bytes, Bytes];
+
+rule put(name: Bytes, value: Bytes) = {
+  files[name] = value;
+}
+
+test bytes_are_keys = {
+  put(name: b"b", value: b"2");
+  put(name: b"a", value: b"1");
+  put(name: b"a", value: b"\x00");
+  assert files == Map(b"a" -> b"\x00", b"b" -> b"2");
+  assert files.keys == [b"a", b"b"];
+}

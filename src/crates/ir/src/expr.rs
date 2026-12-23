@@ -401,6 +401,15 @@ pub enum OnType {
     OfBytes,
 }
 
+impl OnType {
+    pub fn name(self) -> &'static str {
+        match self {
+            OnType::Wrap => "wrap",
+            OnType::OfBytes => "of_bytes",
+        }
+    }
+}
+
 /// An operation of a library's handler ([`crate::Program::effect_op`]);
 /// [`crate::Program::effect_name`] gives it as written (`out.line`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

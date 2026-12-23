@@ -41,7 +41,7 @@ fn claim<'l>(span: Span, what: impl Into<String>) -> Halt<'l> {
 
 /// Whether `op` computes with numbers, whatever their type says of them.
 fn is_arithmetic(op: Prim) -> bool {
-    matches!(op, Prim::ListSum | Prim::ListSumBy)
+    matches!(op, Prim::ListSum | Prim::ListSumBy | Prim::BytesIndex | Prim::BytesInt | Prim::BytesOfInt)
         || ["int.", "exact.", "float."].iter().any(|family| op.name().starts_with(family))
 }
 
@@ -69,7 +69,7 @@ impl<'l> Machine<'l> {
             return map::entries(&vals, ty).ok_or_else(|| no_fit(op, span));
         }
         match (self.apply_prim(op, vals, span)?, ty) {
-            (Value::List(parts), LTy::List(item)) if op == Prim::IntSplit => {
+            (Value::List(parts), LTy::List(item)) if matches!(op, Prim::IntSplit | Prim::BytesList) => {
                 let parts = parts.iter().map(|x| self.dressed(x.clone(), item, span));
                 Ok(Value::list(parts.collect::<Halted<_>>()?))
             }

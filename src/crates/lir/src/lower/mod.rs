@@ -1,6 +1,7 @@
 //! IR to LIR, each declaration on its own. Every type is the one the program was given (`spec_lang_types`): nothing is
 //! typed here, so a program that is ill-typed never arrives. Anything the LIR cannot say is `E-UNSUPPORTED` at its span.
 
+mod bytes;
 mod checks;
 mod code;
 mod cond;
@@ -291,6 +292,7 @@ impl<'p> Lowerer<'p> {
             Ty::Int => DTy::Int,
             Ty::Text => DTy::Text,
             Ty::Time => DTy::Time,
+            Ty::Bytes => DTy::Bytes,
             Ty::Float => DTy::Float,
             Ty::Word(w) => DTy::Word(*w),
             Ty::Decimal(_) => number::digits(t).map_or(DTy::Exact, |scale| DTy::Decimal { scale }),
@@ -324,8 +326,7 @@ impl<'p> Lowerer<'p> {
             }
             Ty::Trace(set) => DTy::Trace(set.rules.clone()),
             // `refuse::types` lets none of these through.
-            Ty::Bytes
-            | Ty::Regex
+            Ty::Regex
             | Ty::Url
             | Ty::Date
             | Ty::Token

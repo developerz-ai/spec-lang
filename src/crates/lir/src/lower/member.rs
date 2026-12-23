@@ -137,6 +137,8 @@ fn property(of: &LTy, name: &str) -> Option<Prim> {
         (LTy::Trace(_), "states") => Prim::TraceStates,
         (LTy::Text, "size") => Prim::TextSize,
         (LTy::Text, "bytes") => Prim::TextBytes,
+        (LTy::Bytes, "size") => Prim::BytesSize,
+        (LTy::Bytes, "list") => Prim::BytesList,
         (LTy::List(_), "size") => Prim::ListSize,
         (LTy::List(_), "first") => Prim::ListFirst,
         (LTy::List(_), "last") => Prim::ListLast,
@@ -161,6 +163,9 @@ fn scalar(head: CoreHead, name: &str) -> Option<Prim> {
         (CoreHead::Text, "replace") => Prim::TextReplace,
         (CoreHead::Text, "take") => Prim::TextTake,
         (CoreHead::Text, "drop") => Prim::TextDrop,
+        (CoreHead::Bytes, "take") => Prim::BytesTake,
+        (CoreHead::Bytes, "drop") => Prim::BytesDrop,
+        (CoreHead::Bytes, "text") => Prim::BytesText,
         (CoreHead::Map, "get") => Prim::MapGet,
         _ => return None,
     })

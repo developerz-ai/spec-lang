@@ -42,12 +42,12 @@ fn is_decimal(t: &LTy) -> bool {
     matches!(number(t), LTy::Decimal { .. } | LTy::Exact)
 }
 
-fn int(n: impl Into<i128>, span: Span) -> Expr {
+pub(super) fn int(n: impl Into<i128>, span: Span) -> Expr {
     Expr::new(ExprKind::Int(n.into()), LTy::Int, span)
 }
 
 /// The width of a word, as the primitives on bits take it.
-fn width(w: Word, span: Span) -> [Expr; 2] {
+pub(super) fn width(w: Word, span: Span) -> [Expr; 2] {
     [int(w.bits(), span), Expr::new(ExprKind::Bool(w.min() < 0), LTy::Bool, span)]
 }
 
@@ -131,11 +131,11 @@ fn extreme(name: &str, of: &LTy) -> Option<Prim> {
 
 /// `<` and the others, of two of `of`. `None`: they have no order.
 fn order(op: CmpOp, of: &LTy) -> Option<Prim> {
-    let [int, exact, float, text] = match op {
-        CmpOp::Lt => [Prim::IntLt, Prim::ExactLt, Prim::FloatLt, Prim::TextLt],
-        CmpOp::Le => [Prim::IntLe, Prim::ExactLe, Prim::FloatLe, Prim::TextLe],
-        CmpOp::Gt => [Prim::IntGt, Prim::ExactGt, Prim::FloatGt, Prim::TextGt],
-        CmpOp::Ge => [Prim::IntGe, Prim::ExactGe, Prim::FloatGe, Prim::TextGe],
+    let [int, exact, float, text, bytes] = match op {
+        CmpOp::Lt => [Prim::IntLt, Prim::ExactLt, Prim::FloatLt, Prim::TextLt, Prim::BytesLt],
+        CmpOp::Le => [Prim::IntLe, Prim::ExactLe, Prim::FloatLe, Prim::TextLe, Prim::BytesLe],
+        CmpOp::Gt => [Prim::IntGt, Prim::ExactGt, Prim::FloatGt, Prim::TextGt, Prim::BytesGt],
+        CmpOp::Ge => [Prim::IntGe, Prim::ExactGe, Prim::FloatGe, Prim::TextGe, Prim::BytesGe],
         CmpOp::Eq | CmpOp::Ne | CmpOp::In => return None,
     };
     match number(of) {
@@ -143,12 +143,13 @@ fn order(op: CmpOp, of: &LTy) -> Option<Prim> {
         LTy::Exact => Some(exact),
         LTy::Float => Some(float),
         LTy::Text => Some(text),
+        LTy::Bytes => Some(bytes),
         _ => None,
     }
 }
 
 /// Whether evaluating `x` twice, or later, is evaluating it once.
-fn is_plain(x: &Expr) -> bool {
+pub(super) fn is_plain(x: &Expr) -> bool {
     match &x.kind {
         ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Local(_) | ExprKind::Const(_) | ExprKind::State(_) => true,
         ExprKind::Field { recv, .. } => is_plain(recv),
@@ -240,6 +241,7 @@ impl<'p> Code<'_, 'p> {
             (Pow, LTy::Decimal { .. } | LTy::Exact, _) => (Prim::ExactPow, vec![exact(l), r]),
 
             (Add, LTy::List(_), _) => (Prim::ListConcat, vec![l, r]),
+            (Add, LTy::Bytes, _) => (Prim::BytesConcat, vec![l, r]),
             (Add, LTy::Set(_), _) => (Prim::SetUnion, vec![l, r]),
             (Sub, LTy::Set(_), _) => (Prim::SetDifference, vec![l, r]),
             _ => return Err(self.unsupported(span, refused)),
@@ -380,6 +382,7 @@ impl<'p> Code<'_, 'p> {
                 call(Prim::ExactRound, times, vec![int(0, span), mode.clone()], ty)
             }
             ("split", LTy::Decimal { .. }, [_]) => call(Prim::IntSplit, x, args, ty),
+            ("to_bytes", LTy::Word(w), [order]) => self.to_bytes(x, *w, order, span),
             ("invert", LTy::Word(w), []) => {
                 Ok(wrap(Expr::prim(Prim::IntSub, vec![int(-1, span), x], LTy::Int, span), *w, span))
             }

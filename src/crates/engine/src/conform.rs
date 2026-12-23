@@ -63,6 +63,7 @@ impl Interp<'_> {
             (Ty::Bool, _) => no("a Bool"),
             (Ty::Int, _) => no("an Int"),
             (Ty::Text, _) => no("Text"),
+            (Ty::Bytes, _) => no("Bytes"),
             (Ty::Time, _) => no("a Time"),
             (Ty::Float, _) => no("a Float"),
             (Ty::Decimal(scale), Value::Dec(x)) if x.scale == scale.digits(&Dim::NONE) => Ok(None),
@@ -166,18 +167,9 @@ impl Interp<'_> {
             (Ty::Func(..), _) => no("a function"),
             (Ty::RangeOf(_), _) => no("a range"),
             (Ty::Atomic(inner) | Ty::Replicated(inner, _), _) => self.held(v, inner, made),
-            (
-                Ty::Bytes
-                | Ty::Regex
-                | Ty::Url
-                | Ty::Date
-                | Ty::Token
-                | Ty::Data
-                | Ty::Id(_)
-                | Ty::Len(..)
-                | Ty::Array(..),
-                _,
-            ) => self.conform_value(v, ty),
+            (Ty::Regex | Ty::Url | Ty::Date | Ty::Token | Ty::Data | Ty::Id(_) | Ty::Len(..) | Ty::Array(..), _) => {
+                self.conform_value(v, ty)
+            }
             // The body of a generic declaration run by itself: any value is one.
             (Ty::Param(_), _) => Ok(None),
         }
