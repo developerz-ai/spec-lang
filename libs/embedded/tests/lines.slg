@@ -1,0 +1,27 @@
+use embedded;
+
+state presses: 0..=3 = 0;
+state last: Int = 0;
+
+@on(irq(5))
+rule pressed() = {
+  presses = (presses + 1).min(3);
+  last = 5;
+}
+
+@on(irq(7))
+rule cleared() = {
+  presses = 0;
+  last = 7;
+}
+
+test a_test_calls_the_rule_itself = {
+  pressed();
+  pressed();
+  assert presses == 2 and last == 5;
+  cleared();
+  assert presses == 0 and last == 7;
+}
+
+law the_last_line_cleared_or_counted(t: Trace[pressed | cleared]) =
+  t.steps.all(s => s.after.last == 7 implies s.after.presses == 0);

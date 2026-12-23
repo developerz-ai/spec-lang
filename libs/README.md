@@ -18,6 +18,7 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | [`storage`](storage/README.md) | the kind `log`: what is written, what is on the disk, and what a power cut leaves |
 | [`text`](text/README.md) | parts of a `Text` by position: `text.slice`, `text.splice` |
 | [`desktop`](desktop/README.md) | a program in a window of its platform: trigger `key` |
+| [`embedded`](embedded/README.md) | a program on a chip without an operating system: trigger `irq` |
 | [`raylib`](raylib/README.md) | raylib 5.5's calls as `foreign` declarations; offers `game`'s `screen` and `keys` |
 
 ## One library
@@ -50,8 +51,8 @@ Nothing else is ever read: no install step, no code runs at load.
 ## Limits
 
 - Steps 1 and 2 are a stopgap. A lock file with a commit and a hash per library ([35](../docs/idea/35-packages.md)) replaces them; until then, two checkouts can see different libraries under one name.
-- `cli`, `game` and `raylib` are written for two POCs, `text`, `desktop` and `fs` for one example of the docs. A second program of each kind will find what they lack.
-- `cli` and `game` have a runtime for Rust, TypeScript, Ruby and C++, lifted from one POC's hand-written backends; `desktop` and `fs` have none.
+- `cli`, `game` and `raylib` are written for two POCs, `text`, `desktop`, `embedded` and `fs` for one example of the docs each. A second program of each kind will find what they lack.
+- `cli` and `game` have a runtime for Rust, TypeScript, Ruby and C++, lifted from one POC's hand-written backends; `desktop`, `embedded` and `fs` have none.
 - A note may say that it stands on any kind. Only a runtime reads what it says, and the four that exist read the notes of an `app` alone.
 - `@exposed` in an app shape is refused (`E-UNSUPPORTED`). So is every use of a kind that the toolchain opens, `kind packed(data: List[Field]) = foreign expand "layout";`.
 - An app that names a use of a kind which is neither a rule nor a `fn` runs on the engine alone: the LIR and the printers refuse it.

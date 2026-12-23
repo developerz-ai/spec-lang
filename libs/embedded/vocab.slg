@@ -1,0 +1,5 @@
+// A program on a chip without an operating system: what its interrupts do.
+
+@why("an interrupt of the chip, by its number: `irq(5)`")
+@allows(on)
+note irq(line: Int);
