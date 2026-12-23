@@ -28,6 +28,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::num::F64;
 use spec_lang_ir::{ConstId, DeclRef, EventId, FnId, RangeTy, RuleId, StateId, Ty, TyArg};
+use spec_lang_syntax::Span;
 use spec_lang_types::{Checked, TypeArg, Typed};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -80,10 +81,12 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
             claim += 1;
         } else if let Some((of, args)) = low.instances.types.get(ty).cloned() {
             low.targs = args;
+            errors.extend(refuse::word(prog, DeclRef::Type(of)));
             keep(&mut errors, &mut types, decls::lower_type(&mut low, of));
             ty += 1;
         } else if let Some((of, args)) = low.instances.fns.get(func).cloned() {
             low.targs = args;
+            errors.extend(refuse::word(prog, DeclRef::Fn(of)));
             keep(&mut errors, &mut fns, decls::lower_fn(&mut low, of));
             func += 1;
         } else {
@@ -98,6 +101,14 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
             break;
         }
     }
+    let made = types.iter_mut().skip(own.first_type.index()).map(|t| &mut t.info);
+    let made = made.chain(fns.iter_mut().skip(own.first_fn.index()).map(|f| &mut f.info));
+    let made = made.map(|info| (&mut info.module, info.span));
+    let modules = modules(prog, made.chain(claims.iter_mut().map(|c| (&mut c.module, c.body.span))).collect());
+    let modules = modules.unwrap_or_else(|d| {
+        errors.push(d);
+        Vec::new()
+    });
     if !errors.is_empty() {
         let mut seen = Vec::new();
         errors.retain(|d: &Diag| {
@@ -110,17 +121,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     }
     let ticks = std::mem::take(&mut low.ticks);
     let mut lir = Lir {
-        modules: prog
-            .modules
-            .iter()
-            .filter(|m| !m.is_words_only())
-            .map(|m| Module {
-                id: m.id,
-                name: m.name.clone(),
-                path: m.path.clone(),
-                vocabularies: m.vocabularies.clone(),
-            })
-            .collect(),
+        modules,
         types,
         claims,
         consts,
@@ -168,6 +169,33 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     let intervals = crate::facts::bounds::mark(&mut lir);
     crate::trust::trust(&mut lir, &intervals);
     Ok(lir)
+}
+
+/// The modules of the program, and behind them each library of nothing but words of which something is in `made`: the
+/// modules that types, functions and claims stand in, which get the number it has here.
+fn modules(prog: &ir::Program, mut made: Vec<(&mut ir::ModuleId, Span)>) -> R<Vec<Module>> {
+    let module = |m: &ir::Module, id: ir::ModuleId| Module {
+        id,
+        name: m.name.clone(),
+        path: m.path.clone(),
+        vocabularies: m.vocabularies.clone(),
+    };
+    let mut out: Vec<Module> = prog.modules.iter().filter(|m| !m.is_words_only()).map(|m| module(m, m.id)).collect();
+    // They are the last, so no number given here is that of a later one.
+    for words in prog.modules.iter().filter(|m| m.is_words_only()) {
+        let id = ir::ModuleId(id32(out.len()));
+        let mut first = None;
+        for (m, span) in made.iter_mut().filter(|(m, _)| **m == words.id) {
+            **m = id;
+            first = first.or(Some(*span));
+        }
+        let Some(first) = first else { continue };
+        if out.iter().any(|m| m.name == words.name) {
+            return Err(Diag::unsupported(first, format!("a module with the name of the library `{}`", words.name)));
+        }
+        out.push(module(words, id));
+    }
+    Ok(out)
 }
 
 /// The lengths of time a trace may let pass (`README.md`, Lengths). A constant without a value fails where it is read.

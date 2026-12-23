@@ -1,4 +1,4 @@
-# The words of a library are not lowered, and neither ts nor cpp prints a decimal that nobody rounds.
+# `Example[Digit, Bool]`: a type argument with a claim is not lowered.
 lir E-UNSUPPORTED
 rust E-UNSUPPORTED
 ts E-UNSUPPORTED

@@ -36,10 +36,7 @@ pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
                 out.push(Diag::unsupported(info.name_span, form).with_decl(prog.qualified(info)));
             }
         }
-        // A program's own say nothing to a runtime; one of a library does, and no printer hands it on.
-        let told = info.words.iter().find(|w| prog.is_word(ir::DeclRef::Note(w.note)));
-        out.extend(told.map(|w| Diag::unsupported(w.span, "a note of a library").with_decl(prog.qualified(info))));
-        out.extend(names(prog, d));
+        out.extend(says(prog, d));
     }
     let words = prog.modules.iter().skip(1).filter(|m| m.library.is_some()).map(|m| &m.words);
     for w in words {
@@ -49,20 +46,25 @@ pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
     out
 }
 
-/// What `d` names that no table of the LIR has: a type without a form there, a type or a function that a library
-/// declares beside its words.
+/// The same of a declaration that a library makes its words of, which is asked when the program names it.
+pub(super) fn word(prog: &ir::Program, d: ir::DeclRef) -> Vec<Diag> {
+    if prog.is_word(d) { says(prog, d) } else { Vec::new() }
+}
+
+/// What stands on `d` or in it and has no form in the LIR.
+fn says(prog: &ir::Program, d: ir::DeclRef) -> Vec<Diag> {
+    let info = prog.info(d);
+    // A program's own notes say nothing to a runtime; one of a library does, and no printer hands it on.
+    let told = info.words.iter().find(|w| prog.is_word(ir::DeclRef::Note(w.note)));
+    let told = told.map(|w| Diag::unsupported(w.span, "a note of a library").with_decl(prog.qualified(info)));
+    told.into_iter().chain(names(prog, d)).collect()
+}
+
+/// The types that `d` names and the LIR has no form for.
 fn names(prog: &ir::Program, d: ir::DeclRef) -> Vec<Diag> {
     let info = prog.info(d);
-    let types =
-        ir::visit::types_of(prog, d).into_iter().filter_map(|t| ty(prog, t)).map(|t| no_type(prog, info.name_span, t));
-    let beside = ir::refs::refs_of(prog, d).into_iter().filter_map(|r| match r.to {
-        ir::refs::Target::Decl(to @ (ir::DeclRef::Type(_) | ir::DeclRef::Fn(_))) if prog.is_word(to) => {
-            Some(prog.info(to))
-        }
-        _ => None,
-    });
-    let beside = beside.map(|to| Diag::unsupported(info.name_span, format!("`{}` of a vocabulary", to.name)));
-    types.chain(beside).map(|e| e.with_decl(prog.qualified(info))).collect()
+    let types = ir::visit::types_of(prog, d).into_iter().filter_map(|t| ty(prog, t));
+    types.map(|t| no_type(prog, info.name_span, t).with_decl(prog.qualified(info))).collect()
 }
 
 fn no_type(prog: &ir::Program, at: Span, t: &ir::Ty) -> Diag {

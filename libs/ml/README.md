@@ -36,4 +36,4 @@ The key as text, its 64-bit FNV-1a hash modulo 10,000: below the share of `train
 - `Data` is a type and no lock: an author who writes `Data(rows)` says so in the open.
 - `accuracy` is a number about these examples. Many promotions against one test overfit it, and nothing here counts them.
 - A `Model` holds an answer for each input it was asked, so it fits a gate and not a service that meets new inputs.
-- The engine runs all of it, the printers `ml.bucket` and `ml.is_for_training` alone: they refuse the words of a library.
+- The engine runs all of it. The printers take `dataset`, `Model` and `accuracy` ([`vocab-ml-gate`](../../src/corpus/README.md)), but no type argument with a claim, as `Model[Digit, Bool]` where a `Digit` is `0..=9`: so they refuse this library's own [suite](tests/judge.slg).

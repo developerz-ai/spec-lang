@@ -8,7 +8,6 @@ use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::node::{ExprKind, PatStep};
 use spec_lang_lir::{Body, DTy, Given, LTy, Lir, Prim, TypeDef};
 use spec_lang_types::Checked;
-use std::collections::BTreeMap;
 
 fn program(src: &str) -> Checked {
     let text = format!("use cli;\n{src}");
@@ -318,15 +317,26 @@ fn an_empty_literal_nothing_types_is_unit() {
 }
 
 /// What the lowering says to `src`, which may use the library `made`.
+const MADE: &str =
+    "@allows(rule)\nnote slow(n: Int);\npub type Ink = dark | light;\npub fn dry(i: Ink) -> Bool = i == dark;
+pub type Drop(size: Int where self > 0);\npub type Pot[T](of: T, drops: List[Drop] = [Drop(1)]);
+pub fn full[T](p: Pot[T], from: Int) -> Bool = p.drops.map(it.size).sum() >= from;";
+
+/// Modules that may use the libraries of `held`, each with its name and its words.
+fn with_held(held: &[(&str, &str)], modules: &[(&str, &str)]) -> Checked {
+    let files = held.iter().map(|(name, text)| (format!("held/{name}/vocab.slg").into(), text.to_string()));
+    let libs = LibPath { dirs: vec!["held".into()], files: files.collect(), bundled: false };
+    let sources = modules.iter().map(|(name, src)| (name.to_string(), format!("{name}.slg"), src.to_string()));
+    let prog = spec_lang_ir::load_sources_with(sources.collect(), &libs);
+    Checked::typed(prog.unwrap_or_else(|f| panic!("{}", f.render()))).unwrap()
+}
+
 fn refusals(src: &str) -> Vec<(String, u32)> {
-    let made = "@allows(rule)\nnote slow(n: Int);\npub type Ink = dark | light;\npub fn ink() -> Ink = dark;";
-    let files = BTreeMap::from([("held/made/vocab.slg".into(), made.into())]);
-    let libs = LibPath { dirs: vec!["held".into()], files, bundled: false };
-    let sources = vec![("m".into(), "m.slg".into(), src.into())];
-    let p =
-        Checked::typed(spec_lang_ir::load_sources_with(sources, &libs).unwrap_or_else(|f| panic!("{}", f.render())));
-    let p = p.unwrap();
-    let ds = spec_lang_lir::lower(&p).unwrap_err();
+    refusals_of(&with_held(&[("made", MADE)], &[("m", src)]))
+}
+
+fn refusals_of(p: &Checked) -> Vec<(String, u32)> {
+    let ds = spec_lang_lir::lower(p).unwrap_err();
     assert!(ds.iter().all(|d| d.code == "E-UNSUPPORTED"), "{ds:?}");
     ds.into_iter().map(|d| (d.message, p.prog.sources.location(d.span.unwrap()).line)).collect()
 }
@@ -335,7 +345,34 @@ fn refusals(src: &str) -> Vec<(String, u32)> {
 fn what_a_library_says_and_no_table_holds_is_refused() {
     let one = |what: &str, line: u32| vec![(format!("unsupported: {what}"), line)];
     assert_eq!(refusals("use made;\n@slow(3)\nrule go() = { }"), one("a note of a library", 2));
-    assert_eq!(refusals("use made;\nfn dry(i: Ink) -> Bool = true;"), one("`Ink` of a vocabulary", 2));
+    // `jar` offers what takes an `Ink` of `made`, a name that the program has for a module of its own.
+    let made =
+        format!("{MADE}\n@uses(well.write)\nhandler well {{\n  @uses(well.write)\n  rule fill(i: Ink = dark);\n}}");
+    let go = "use jar;\n@uses(well.write)\nrule go() = { well.fill(); }";
+    let modules = [("made", "fn wet() -> Bool = true;"), ("m", go)];
+    let taken = refusals_of(&with_held(&[("made", &made), ("jar", "use made.well;")], &modules));
+    assert_eq!(taken, one("a module with the name of the library `made`", 3));
+}
+
+/// What a library makes its words of stands in a module of its name, behind those of the program, and only when named.
+#[test]
+fn a_type_and_a_function_beside_the_words_of_a_library_are_declarations_like_any() {
+    let modules = |src: &str| {
+        let l =
+            spec_lang_lir::lower(&with_held(&[("made", MADE)], &[("m", src)])).unwrap_or_else(|ds| panic!("{ds:?}"));
+        green(&l);
+        for info in l.types.iter().map(|t| &t.info).chain(l.fns.iter().map(|f| &f.info)) {
+            let module = &l.modules[info.module.index()];
+            assert_eq!((module.id, info.qualified.starts_with(&format!("{}.", module.name))), (info.module, true));
+        }
+        l.modules.iter().map(|m| m.name.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(modules("use made;\ntest t = { assert dry(dark) and not dry(light); }"), ["core", "m", "made"]);
+    let pots = "use made;\nstate pot: Pot[Text] = Pot(\"red\");
+@uses(pot.write) rule pour(n: Int) = { pot = pot.with(drops: [Drop(n)]); }
+test one_is_too_few = { assert not full(pot, from: 2); pour(4); assert full(pot, from: 4) and \"{pot.of}\" == \"red\"; }";
+    assert_eq!(modules(pots), ["core", "m", "made"]);
+    assert_eq!(modules("use made;\ntest t = { assert 1 < 2; }"), ["core", "m"]);
 }
 
 #[test]

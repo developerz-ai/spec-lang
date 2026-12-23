@@ -799,7 +799,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 ## Not lowered
 
-Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); an error whose declared data has a claim or takes a default; the machine-only operators `own`, `ref`, `mut`. An ill-typed program never gets here: `lower` takes a `Checked`.
+Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); a type argument with a claim, since an instance is one declaration for all of them; an error whose declared data has a claim or takes a default; a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; the machine-only operators `own`, `ref`, `mut`. An ill-typed program never gets here: `lower` takes a `Checked`.
 
 ## Where the LIR differs from the engine
 

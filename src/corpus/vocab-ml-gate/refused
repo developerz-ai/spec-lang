@@ -1,6 +1,2 @@
-# The words of a library are not lowered, and neither ts nor cpp prints a decimal that nobody rounds.
-lir E-UNSUPPORTED
-rust E-UNSUPPORTED
-ts E-UNSUPPORTED
-ruby E-UNSUPPORTED
+# Its module and that of the library hold types of each other, and each header would have to include the other.
 cpp E-UNSUPPORTED

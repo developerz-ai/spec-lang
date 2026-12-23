@@ -8,9 +8,9 @@ use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::print::text::note;
-use spec_lang_lir::program::{Func, Guard, GuardKind, Refusal};
+use spec_lang_lir::program::{Func, Guard, GuardKind, Refusal, TypeDecl};
 use spec_lang_lir::{Body, DTy, Info, LTy, Param, TypeDef};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 /// A file before formatting.
@@ -676,12 +676,30 @@ fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
     }
 }
 
-/// The header and the source of one module.
-pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<Unit> {
+/// Refuses headers that include each other in a circle: a value in place needs its whole type before it. A generic type of
+/// a library that holds a type of the program is one, when the program's module names that instance. `heads` are the
+/// modules that the header of each needs.
+pub fn no_circle(g: &Gen<'_>, mut heads: BTreeMap<ModuleId, BTreeSet<ModuleId>>) {
+    while let Some(m) = heads.iter().find(|(m, needs)| needs.iter().all(|n| n == *m || !heads.contains_key(n))) {
+        let m = *m.0;
+        heads.remove(&m);
+    }
+    let mut left = heads.keys().map(|m| g.lir.modules[m.index()].name.as_str());
+    if let (Some(a), Some(b)) = (left.next(), left.next()) {
+        let in_it = |t: &&TypeDecl| heads.contains_key(&t.info.module);
+        let first = g.lir.types.iter().filter(in_it).max_by_key(|t| t.info.args.len());
+        if let Some(t) = first {
+            g.unsupported(t.info.span, format!("types of `{a}` and `{b}`, which hold each other's"));
+        }
+    }
+}
+
+/// The header and the source of one module, and the modules its header needs.
+pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> (Vec<Unit>, BTreeSet<ModuleId>) {
     let lir = g.lir;
     let decls = ModuleDecls::of(g, m);
     if decls.is_empty() {
-        return Vec::new();
+        return (Vec::new(), BTreeSet::new());
     }
     let module = &lir.modules[m.index()];
     let ns = g.module_ns(m);
@@ -804,10 +822,11 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
         }
     }
     let _ = writeln!(source, "\nnamespace {ns} {{\n\n{c}}}  // namespace {ns}");
-    vec![
+    let units = vec![
         Unit { path: format!("include/{here}.hpp"), text: header },
         Unit { path: format!("src/{here}.cpp"), text: source },
-    ]
+    ];
+    (units, head.modules)
 }
 
 /// What the default arguments C++ holds name.

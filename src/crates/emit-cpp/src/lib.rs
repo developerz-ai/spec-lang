@@ -26,6 +26,7 @@ use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
 use spec_lang_lir::pending::refuse;
 use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode};
+use std::collections::BTreeMap;
 
 /// The C++ printer.
 pub struct Cpp<'k> {
@@ -58,10 +59,13 @@ fn printable(lir: &Lir) -> Result<(), Vec<Diag>> {
 /// The program's own code: its modules, the machine, the foreign declarations, the checks.
 fn code(g: &Gen<'_>, real_foreign: bool) -> Vec<Unit> {
     let used = reach::variant_fields(g.lir);
-    let mut units = Vec::new();
+    let (mut units, mut heads) = (Vec::new(), BTreeMap::new());
     for m in &g.lir.modules {
-        units.extend(decls::module(g, m.id, &used));
+        let (own, needs) = decls::module(g, m.id, &used);
+        units.extend(own);
+        heads.insert(m.id, needs);
     }
+    decls::no_circle(g, heads);
     units.extend(patterns::patterns(g.lir));
     units.extend(machine::machine(g));
     units.extend(machine::foreign(g, real_foreign));
