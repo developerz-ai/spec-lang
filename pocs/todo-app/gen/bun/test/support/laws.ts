@@ -68,7 +68,8 @@ function drawOthers<W extends rt.Machine, V>(
   if (law.params.length === 1) return [];
   const at = rng.below(trace.states.length);
   const call = trace.steps[at - 1]?.event;
-  const places = call ? call.rule.params.map((p, i): Place => [p.type, call.args[i]]) : [];
+  const args = call ? call.rule.params.map((p, i) => ({ ...p, value: call.args[i] })) : [];
+  const places = args.filter((a) => !a.unseen).map((a): Place => [a.type, a.value]);
   const draw = r.draw(rng, id, r.seen([...places, ...r.places(trace.states[at] as V)]));
   return law.params.filter((_, i) => i !== law.trace).map((p) => [p, draw.value(p.type)] as const);
 }

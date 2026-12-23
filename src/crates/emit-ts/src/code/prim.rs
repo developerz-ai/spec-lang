@@ -134,6 +134,7 @@ impl Code<'_, '_, '_> {
             Prim::SetRemove | Prim::MapRemove => Method("remove"),
             Prim::MapKeys => Method("keys"),
             Prim::MapValues => Method("values"),
+            Prim::MapEntries => Method("entries"),
             Prim::MapGet => Method("get"),
             Prim::MapIndex => Method("at"),
             Prim::TraceSteps => Property("steps"),

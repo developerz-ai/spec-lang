@@ -40,6 +40,8 @@ export interface ParamInfo<W = never> {
   readonly default?: () => unknown;
   /** Any other default, of a program in which something waits: from the world and the arguments before it. */
   readonly fills?: (w: W, a: readonly unknown[]) => unknown;
+  /** No program declares it, as with a deadline: no draw has its value in reach. */
+  readonly unseen?: true;
 }
 
 /** A library's note or trigger: `cli("add")`, `tick(60Hz)`. */
