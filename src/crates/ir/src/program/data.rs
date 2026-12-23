@@ -3,6 +3,7 @@
 use super::DeclInfo;
 use crate::expr::Expr;
 use crate::ids::FnId;
+use crate::name::Name;
 use crate::ty::{Generic, TraceSet, Ty};
 use spec_lang_syntax::Span;
 
@@ -27,7 +28,7 @@ pub enum TypeDef {
 
 #[derive(Debug)]
 pub struct Field {
-    pub name: String,
+    pub name: Name,
     pub ty: Ty,
     /// Evaluated in the type's module when the field is not given.
     pub default: Option<Expr>,
@@ -62,7 +63,7 @@ pub struct StateDecl {
 /// A parameter of a `fn`, `rule`, `test` or `law`.
 #[derive(Debug)]
 pub struct Param {
-    pub name: String,
+    pub name: Name,
     pub mode: Mode,
     pub ty: Ty,
     /// Evaluated in the declaring module, with earlier parameters in scope.

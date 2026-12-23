@@ -112,7 +112,7 @@ pub(super) fn other_params(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, rng: &m
     let mut it = ctx.interp()?;
     let mut out = Vec::new();
     for p in law.params.iter().filter(|p| !matches!(p.ty, Ty::Trace(_))) {
-        out.push((p.name.clone(), value(&mut it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span))?));
+        out.push((p.name.to_string(), value(&mut it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span))?));
     }
     Ok(out)
 }

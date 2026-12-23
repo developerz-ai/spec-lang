@@ -30,7 +30,7 @@ impl Lowerer {
                 let has: Vec<&str> = e.params.iter().map(|q| q.name.as_str()).collect();
                 let what = format!("the event `{}` has no `{}` to give this parameter", e.info.name, p.name);
                 Err(IrError::error("E-NOTE-ARG", span, what)
-                    .with_expected(format!("parameters named as the event's: {}", has.join(", ")), p.name.clone())
+                    .with_expected(format!("parameters named as the event's: {}", has.join(", ")), p.name.as_str())
                     .with_note("a listener takes the event's parameters by name; one the event lacks needs a default"))
             }
         };
@@ -64,7 +64,7 @@ impl Lowerer {
                 .with_note("elsewhere, call the rule that emits it"));
         }
         let sig: Vec<(String, bool)> =
-            self.prog.event(event).params.iter().map(|p| (p.name.clone(), p.default.is_some())).collect();
+            self.prog.event(event).params.iter().map(|p| (p.name.to_string(), p.default.is_some())).collect();
         let args = self.bind_with(cx, &sig, args, span)?;
         Ok(Expr::new(ExprKind::Emit { event, args }, span))
     }

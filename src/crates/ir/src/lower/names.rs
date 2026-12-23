@@ -219,9 +219,10 @@ impl Lowerer {
 }
 
 /// The candidate at most two slips from `name`, one when it is short, and the first of equals in the alphabet.
-pub fn nearest<'a>(name: &str, candidates: impl Iterator<Item = &'a String>) -> Option<String> {
+pub fn nearest<'a, T: AsRef<str> + ?Sized + 'a>(name: &str, candidates: impl Iterator<Item = &'a T>) -> Option<String> {
     let far = if name.chars().count() < 5 { 1 } else { 2 };
-    candidates.map(|c| (slips(c, name), c)).filter(|(d, c)| *d <= far && *d < c.len()).min().map(|(_, c)| c.clone())
+    let near = candidates.map(|c| (slips(c.as_ref(), name), c.as_ref())).filter(|(d, c)| *d <= far && *d < c.len());
+    near.min().map(|(_, c)| c.to_string())
 }
 
 /// How many letters are wrong, missing, too many, or changed places with the next.

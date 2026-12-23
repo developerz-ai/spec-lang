@@ -28,7 +28,7 @@ impl<'p> Code<'_, 'p> {
             P::Wild => Ok(()),
             P::Bind(n, _) => {
                 self.bind(n, ty.clone());
-                out.steps.push(PatStep::Bind { name: n.clone(), path: path.to_vec(), ty: ty.clone() });
+                out.steps.push(PatStep::Bind { name: n.to_string(), path: path.to_vec(), ty: ty.clone() });
                 Ok(())
             }
             P::Value(e) => {
@@ -65,7 +65,7 @@ impl<'p> Code<'_, 'p> {
                     let Some(v) = vs.get(*tag as usize) else {
                         return Err(self.unsupported(span, "no such variant"));
                     };
-                    v.fields.iter().map(|f| (f.name.clone(), self.low.field(*own, &f.ty))).collect()
+                    v.fields.iter().map(|f| (f.name.to_string(), self.low.field(*own, &f.ty))).collect()
                 };
                 out.steps.push(PatStep::Tag { path: path.to_vec(), ty: *own, tag: *tag });
                 self.pat_args(args, &fields, span, out, |i| {
@@ -78,7 +78,7 @@ impl<'p> Code<'_, 'p> {
                     return Err(self.unsupported(span, "a record pattern on a type that is no record"));
                 };
                 let fields: Vec<(String, LTy)> =
-                    declared.iter().map(|f| (f.name.clone(), self.low.field(*own, &f.ty))).collect();
+                    declared.iter().map(|f| (f.name.to_string(), self.low.field(*own, &f.ty))).collect();
                 self.pat_args(args, &fields, span, out, |i| at(PathStep::Field { ty: *own, index: i }))
             }
             P::Range { lo, hi, inclusive, span } => {
@@ -104,7 +104,7 @@ impl<'p> Code<'_, 'p> {
             P::Failure { error, args, .. } => {
                 let fields: Vec<(String, LTy)> = match error.ty.map(|t| &prog.ty(t).def) {
                     Some(ir::TypeDef::Record(fields)) => {
-                        fields.iter().map(|f| (f.name.clone(), self.low.erase(&f.ty))).collect()
+                        fields.iter().map(|f| (f.name.to_string(), self.low.erase(&f.ty))).collect()
                     }
                     _ => Vec::new(),
                 };
@@ -113,7 +113,7 @@ impl<'p> Code<'_, 'p> {
             }
             P::Call { rule, args, .. } => {
                 let fields: Vec<(String, LTy)> =
-                    prog.rule(*rule).params.iter().map(|p| (p.name.clone(), self.low.erase(&p.ty))).collect();
+                    prog.rule(*rule).params.iter().map(|p| (p.name.to_string(), self.low.erase(&p.ty))).collect();
                 out.steps.push(PatStep::Event { path: path.to_vec(), rule: *rule });
                 self.pat_args(args, &fields, span, out, |i| at(PathStep::EventArg { rule: *rule, index: i }))
             }

@@ -88,7 +88,7 @@ impl Found {
                 let (traced, _) = p.law(l).trace()?;
                 let with = json.get("with")?.as_obj()?;
                 let params = p.law(l).params.iter().enumerate().filter(|(i, _)| *i != traced);
-                let others = params.map(|(_, q)| Some((q.name.clone(), decode(p, with.get(&q.name)?)?)));
+                let others = params.map(|(_, q)| Some((q.name.to_string(), decode(p, with.get(&q.name)?)?)));
                 let seed = match json.get("seed") {
                     Some(written) => u64::try_from(written.as_int()?).ok()?,
                     None => 0,

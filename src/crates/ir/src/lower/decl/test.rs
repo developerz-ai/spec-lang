@@ -114,7 +114,7 @@ impl Lowerer {
             return Ok(Some(Place { root: PlaceRoot::State(state), path: Vec::new(), span: e.span }));
         }
         let (within, step) = match &e.kind {
-            AK::Field(within, name) => (within, PlaceStep::Field(name.name.clone())),
+            AK::Field(within, name) => (within, PlaceStep::Field((&name.name).into())),
             AK::Index(within, args) => match args.as_slice() {
                 [ast::Arg { name: None, value, .. }] => (within, PlaceStep::Index(self.lower_expr(cx, value)?)),
                 _ => return Ok(None),
@@ -170,7 +170,7 @@ impl Lowerer {
 
     /// The parameters of a pretend that an argument gives: those without `mut`.
     fn sigs_of_pretend(&self, h: PretendId) -> Vec<(String, bool)> {
-        self.prog.pretend(h).config.iter().map(|p| (p.name.clone(), p.default.is_some())).collect()
+        self.prog.pretend(h).config.iter().map(|p| (p.name.to_string(), p.default.is_some())).collect()
     }
 
     /// `@cases(input -> expected, ...)`: inputs bound like a call's arguments.

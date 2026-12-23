@@ -18,6 +18,7 @@ pub use walk::is_keyed;
 
 use crate::expr::{Callee, ExprKind, Place, PlaceRoot, PlaceStep};
 use crate::ids::{RuleId, StateId};
+use crate::name::Name;
 use crate::program::Program;
 use crate::visit::walk_expr;
 use spec_lang_syntax::Span;
@@ -76,7 +77,7 @@ pub struct Hidden {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
-    Field(String),
+    Field(Name),
     At(Key),
 }
 

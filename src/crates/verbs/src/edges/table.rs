@@ -113,8 +113,10 @@ pub(super) fn of<'a>(
         }
         text += &note(rows);
         let taken: Vec<&str> = params.iter().map(|x| p.snippet(x.span)).collect();
-        let passed =
-            params.iter().enumerate().map(|(i, x)| if i == 0 { x.name.clone() } else { format!("{0}: {0}", x.name) });
+        let passed = params
+            .iter()
+            .enumerate()
+            .map(|(i, x)| if i == 0 { x.name.to_string() } else { format!("{0}: {0}", x.name) });
         let call = format!("{name}({})", passed.collect::<Vec<_>>().join(", "));
         let (gives, body) = match result {
             Some(ty) => (format!(" -> {}", spec_lang_engine::display::show_ty(p, ty)), format!("return {call};")),

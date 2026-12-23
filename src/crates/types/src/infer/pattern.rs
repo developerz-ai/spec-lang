@@ -185,7 +185,7 @@ impl<'p> Body<'_, 'p> {
     fn caught(&mut self, args: &'p [PatArg], span: Span) -> Vec<(&'p str, Type)> {
         for a in args {
             if let Pattern::Bind(n, _) = &a.pattern
-                && self.it.errors_named().contains(n)
+                && self.it.errors_named().contains(n.as_str())
             {
                 let d = Diag::error("E-NAME-AMBIG", span, format!("`{n}` is an error of the program"))
                     .with_note(format!("in `Err({n})` it is a new name, which every error matches: bind another"));

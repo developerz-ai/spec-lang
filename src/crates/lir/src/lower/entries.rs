@@ -21,7 +21,7 @@ pub(crate) struct Names<'p> {
 /// One step of a path, its key in a local or worked out where it stands.
 #[derive(Clone, Debug)]
 enum Part {
-    Field(String),
+    Field(ir::Name),
     /// With whether it is an Option: `none` where the key failed.
     Key(Expr, bool),
 }
@@ -61,7 +61,7 @@ impl<'p> Code<'_, 'p> {
             let mut path = Vec::new();
             for step in &n.place.path {
                 path.push(match step {
-                    ir::PlaceStep::Field(f) => Part::Field(f.clone()),
+                    ir::PlaceStep::Field(f) => Part::Field(*f),
                     ir::PlaceStep::Index(key) => {
                         let key = self.expr(key)?;
                         let may_fail = !is_total(&key);
@@ -121,7 +121,7 @@ impl<'p> Code<'_, 'p> {
                     *key = held.clone();
                     Part::Key(held, false)
                 }
-                (PlaceStep::Field { .. }, ir::PlaceStep::Field(name)) => Part::Field(name.clone()),
+                (PlaceStep::Field { .. }, ir::PlaceStep::Field(name)) => Part::Field(*name),
                 (PlaceStep::Field { .. }, ir::PlaceStep::Index(_)) => return kind,
             });
         }
@@ -145,7 +145,7 @@ impl<'p> Code<'_, 'p> {
             };
             let value = self.hold("argument", value, &mut stmts);
             if let ExprKind::Local(name) = &value.kind {
-                self.stands_for.push((param.name.clone(), name.clone()));
+                self.stands_for.push((param.name, name.clone()));
             }
             held.push(Some(value));
         }

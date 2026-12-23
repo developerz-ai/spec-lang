@@ -43,7 +43,7 @@ impl<'p> Code<'_, 'p> {
                 let check = ty.as_ref().map(|t| self.low.dty(t));
                 let lty = ty.as_ref().map_or_else(|| v.ty.clone(), |t| self.low.erase(t));
                 self.bind(name, lty.clone());
-                StmtKind::Let { name: name.clone(), mutable: *mutable, ty: lty, check, value: v }
+                StmtKind::Let { name: name.to_string(), mutable: *mutable, ty: lty, check, value: v }
             }
             S::Assign { place, value } => {
                 let v = self.expr(value)?;
@@ -73,7 +73,7 @@ impl<'p> Code<'_, 'p> {
                 self.bind(var, item.clone());
                 let body = self.block(body);
                 self.reset(mark);
-                StmtKind::For { var: var.clone(), ty: item, iter, body: body? }
+                StmtKind::For { var: var.to_string(), ty: item, iter, body: body? }
             }
             S::Match { scrutinee, arms } => {
                 let scrutinee = self.expr(scrutinee)?;
@@ -164,7 +164,7 @@ impl<'p> Code<'_, 'p> {
             }
             ir::PlaceRoot::Local { name, ty: written } => {
                 let ty = self.local(name, p.span)?;
-                (PlaceRoot::Local(name.clone()), ty, written.as_ref().map(Cow::from))
+                (PlaceRoot::Local(name.to_string()), ty, written.as_ref().map(Cow::from))
             }
             ir::PlaceRoot::Device(_) => return Err(self.unsupported(p.span, p.root.form())),
         };

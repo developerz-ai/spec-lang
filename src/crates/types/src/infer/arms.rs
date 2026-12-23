@@ -43,7 +43,9 @@ impl<'p> Body<'_, 'p> {
     fn declared(&self, e: &'p Expr) -> Option<Cow<'p, Ty>> {
         let p = self.p;
         match &e.kind {
-            ExprKind::Local(name) => self.locals.iter().rev().find(|l| l.name == name)?.written.map(Cow::Borrowed),
+            ExprKind::Local(name) => {
+                self.locals.iter().rev().find(|l| l.name == name.as_str())?.written.map(Cow::Borrowed)
+            }
             ExprKind::State(s) => Some(Cow::Borrowed(&p.state(*s).ty)),
             ExprKind::Const(c) => p.constant(*c).ty.as_ref().map(Cow::Borrowed),
             ExprKind::Call { callee: Callee::Fn(f), .. } if p.func(*f).generics.is_empty() => {

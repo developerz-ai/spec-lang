@@ -80,7 +80,7 @@ pub(crate) fn made(it: &mut Interp<'_>, to: DeclRef, args: Vec<Option<Value>>) -
         _ => return None,
     };
     let bound = match it.bind(p.info(to), params, args) {
-        Ok(env) => params.iter().filter_map(|x| env.get(&x.name).cloned()).collect::<Vec<_>>(),
+        Ok(env) => params.iter().filter_map(|x| env.get(x.name).cloned()).collect::<Vec<_>>(),
         Err(Halt::Fatal(d)) if d.code == "E-CLAIM" => return Some(Gave::NotTaken(d)),
         Err(h) => return Some(halted(it, h)),
     };

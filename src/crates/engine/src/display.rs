@@ -3,7 +3,7 @@
 
 use crate::value::{Source, Value};
 use spec_lang_ir::num::time_text;
-use spec_lang_ir::{DeclRef, ModuleId, Program, RuleDecl, RuleKind, Ty, TyText, TypeDef, TypeId, dim_text};
+use spec_lang_ir::{DeclRef, ModuleId, Name, Program, RuleDecl, RuleKind, Ty, TyText, TypeDef, TypeId, dim_text};
 
 /// A value as spec-lang source: `Task(1, title: "milk", ...)`, `Set("a")`.
 pub fn show(p: &Program, v: &Value) -> String {
@@ -86,8 +86,8 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
         Value::Map(m) => list(m.iter().map(|(k, x)| format!("{} -> {}", show(k), show(x))), "Map(", ")", out),
         Value::Tuple(xs) => list(xs.iter().map(show), "(", tuple_end(xs.len()), out),
         Value::Record(t, fields) => {
-            let names: Vec<String> = match &p.ty(*t).def {
-                TypeDef::Record(fs) => fs.iter().map(|f| f.name.clone()).collect(),
+            let names: Vec<Name> = match &p.ty(*t).def {
+                TypeDef::Record(fs) => fs.iter().map(|f| f.name).collect(),
                 _ => Vec::new(),
             };
             let items = fields.iter().enumerate().map(|(i, x)| match (i, names.get(i)) {
@@ -97,9 +97,9 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
             list(items, &format!("{}(", n.ty(*t)), ")", out);
         }
         Value::Variant(t, tag, fields) => {
-            let (name, names): (String, Vec<String>) = match &p.ty(*t).def {
+            let (name, names): (String, Vec<Name>) = match &p.ty(*t).def {
                 TypeDef::Sum(vs) => match vs.get(*tag as usize) {
-                    Some(v) => (v.name.clone(), v.fields.iter().map(|f| f.name.clone()).collect()),
+                    Some(v) => (v.name.clone(), v.fields.iter().map(|f| f.name).collect()),
                     None => ("?".into(), Vec::new()),
                 },
                 _ => ("?".into(), Vec::new()),

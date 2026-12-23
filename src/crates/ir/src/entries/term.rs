@@ -2,6 +2,7 @@
 
 use crate::expr::{BinOp, Callee, CmpOp, Lit, UnOp};
 use crate::ids::{ConstId, StateId, TypeId};
+use crate::name::Name;
 use crate::num::{Dim, Num};
 use crate::program::{Program, TypeDef};
 
@@ -9,7 +10,7 @@ use crate::program::{Program, TypeDef};
 /// one value too, and nobody looks into that: a key is written one way.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
-    Param(String),
+    Param(Name),
     Const(ConstId),
     /// What the state held before the rule.
     State(StateId),
@@ -33,10 +34,10 @@ pub enum Term {
 pub enum Head {
     Call(Callee),
     /// A member of a value, and the names its arguments were given by.
-    Member(String, Vec<Option<String>>),
-    Field(String),
+    Member(Name, Vec<Option<String>>),
+    Field(Name),
     Index,
-    With(Vec<String>),
+    With(Vec<Name>),
     Unary(UnOp),
     Binary(BinOp),
     Compare(Vec<CmpOp>),

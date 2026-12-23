@@ -31,8 +31,8 @@ impl Interp<'_> {
     }
 
     /// Apply a predicate and require a Bool.
-    fn holds(&mut self, f: &Value, args: Vec<Value>, span: Span) -> Halted<bool> {
-        let r = self.apply(f, args, span)?;
+    fn holds(&mut self, f: &Value, arg: Value, span: Span) -> Halted<bool> {
+        let r = self.apply(f, [arg], span)?;
         self.truth(r, span)
     }
 
@@ -98,7 +98,7 @@ impl Interp<'_> {
     pub(crate) fn seq_method(
         &mut self,
         kind: Seq,
-        items: Vec<Value>,
+        items: &[Value],
         name: &str,
         args: Args,
         span: Span,
@@ -113,8 +113,8 @@ impl Interp<'_> {
                 let f = one_fn(name)?;
                 let mut out = Vec::new();
                 for x in items {
-                    if self.holds(&f, vec![x.clone()], span)? {
-                        out.push(x);
+                    if self.holds(&f, x.clone(), span)? {
+                        out.push(x.clone());
                     }
                 }
                 self.rebuild(kind, out)
@@ -123,7 +123,7 @@ impl Interp<'_> {
                 let f = one_fn(name)?;
                 let mut out = Vec::new();
                 for x in items {
-                    out.push(self.apply(&f, vec![x], span)?);
+                    out.push(self.apply(&f, [x.clone()], span)?);
                 }
                 self.rebuild(kind, out)
             }
@@ -131,7 +131,7 @@ impl Interp<'_> {
                 let f = one_fn(name)?;
                 let mut out = Vec::new();
                 for x in items {
-                    match self.apply(&f, vec![x], span)? {
+                    match self.apply(&f, [x.clone()], span)? {
                         Value::List(ys) => out.extend(ys.iter().cloned()),
                         other => {
                             return Err(Diag::error(
@@ -152,15 +152,15 @@ impl Interp<'_> {
                 };
                 let mut acc = (*start).clone();
                 for x in items {
-                    acc = self.apply(f, vec![acc, x], span)?;
+                    acc = self.apply(f, [acc, x.clone()], span)?;
                 }
                 acc
             }
             "all" | "any" => {
                 let f = one_fn(name)?;
                 let want = name == "any";
-                for (i, x) in items.into_iter().enumerate() {
-                    if self.holds(&f, vec![x], span)? == want {
+                for (i, x) in items.iter().enumerate() {
+                    if self.holds(&f, x.clone(), span)? == want {
                         self.stopped = i;
                         return Ok(Some(Value::Bool(want)));
                     }
@@ -169,19 +169,19 @@ impl Interp<'_> {
             }
             "find" | "position" => {
                 let f = one_fn(name)?;
-                for (i, x) in items.into_iter().enumerate() {
-                    if self.holds(&f, vec![x.clone()], span)? {
-                        let found = if name == "find" { x } else { Value::Int(i as i128) };
+                for (i, x) in items.iter().enumerate() {
+                    if self.holds(&f, x.clone(), span)? {
+                        let found = if name == "find" { x.clone() } else { Value::Int(i as i128) };
                         return Ok(Some(self.option(Some(found))));
                     }
                 }
                 self.option(None)
             }
             "min" | "max" => {
-                let mut best: Option<(Value, Value)> = None;
+                let mut best: Option<(Value, &Value)> = None;
                 for x in items {
                     let k = match &f {
-                        Some(f) => self.apply(f, vec![x.clone()], span)?,
+                        Some(f) => self.apply(f, [x.clone()], span)?,
                         None => x.clone(),
                     };
                     let better = match &best {
@@ -198,7 +198,7 @@ impl Interp<'_> {
                         best = Some((k, x));
                     }
                 }
-                best.map(|(_, x)| x).ok_or_else(Halt::missing)?
+                best.map(|(_, x)| x.clone()).ok_or_else(Halt::missing)?
             }
             "contains" => match given.as_slice() {
                 [x] => Value::Bool(items.contains(x)),
@@ -206,7 +206,7 @@ impl Interp<'_> {
             },
             "distinct" => {
                 let mut seen = BTreeSet::new();
-                Value::list(items.into_iter().filter(|x| seen.insert(x.clone())).collect())
+                Value::list(items.iter().filter(|x| seen.insert(*x)).cloned().collect())
             }
             "sort" => {
                 let desc = match args.get(1).and_then(Option::as_ref) {
@@ -217,23 +217,23 @@ impl Interp<'_> {
                 let mut keyed = Vec::new();
                 for x in items {
                     let k = match &f {
-                        Some(f) => self.apply(f, vec![x.clone()], span)?,
+                        Some(f) => self.apply(f, [x.clone()], span)?,
                         None => x.clone(),
                     };
                     self.need_comparable(&k, span)?;
                     keyed.push((k, x));
                 }
                 keyed.sort_by(|a, b| if desc { b.0.cmp(&a.0) } else { a.0.cmp(&b.0) });
-                Value::list(keyed.into_iter().map(|(_, x)| x).collect())
+                Value::list(keyed.into_iter().map(|(_, x)| x.clone()).collect())
             }
-            "reversed" if args.is_empty() => Value::list(items.into_iter().rev().collect()),
+            "reversed" if args.is_empty() => Value::list(items.iter().rev().cloned().collect()),
             "take" | "drop" => match given.as_slice() {
                 [Value::Int(n)] if *n >= 0 => {
                     let n = usize::try_from(*n).unwrap_or(usize::MAX);
                     let out: Vec<Value> = if name == "take" {
-                        items.into_iter().take(n).collect()
+                        items.iter().take(n).cloned().collect()
                     } else {
-                        items.into_iter().skip(n).collect()
+                        items.iter().skip(n).cloned().collect()
                     };
                     self.rebuild(if kind == Seq::Set { Seq::List } else { kind }, out)
                 }
@@ -241,7 +241,11 @@ impl Interp<'_> {
             },
             "zip" => match given.as_slice() {
                 [Value::List(ys)] if ys.len() == items.len() => Value::list(
-                    items.into_iter().zip(ys.iter().cloned()).map(|(a, b)| Value::Tuple(Rc::new(vec![a, b]))).collect(),
+                    items
+                        .iter()
+                        .zip(ys.iter())
+                        .map(|(a, b)| Value::Tuple(Rc::new(vec![a.clone(), b.clone()])))
+                        .collect(),
                 ),
                 [Value::List(_)] => return Err(Halt::fail("Uneven")),
                 _ => return Err(wrong_args(span, name, "one List")),
@@ -250,13 +254,13 @@ impl Interp<'_> {
                 let f = one_fn(name)?;
                 let mut groups: BTreeMap<Value, Vec<Value>> = BTreeMap::new();
                 for x in items {
-                    let k = self.apply(&f, vec![x.clone()], span)?;
+                    let k = self.apply(&f, [x.clone()], span)?;
                     self.need_comparable(&k, span)?;
-                    groups.entry(k).or_default().push(x);
+                    groups.entry(k).or_default().push(x.clone());
                 }
                 Value::Map(Rc::new(groups.into_iter().map(|(k, v)| (k, Value::list(v))).collect()))
             }
-            "get" if kind == Seq::List => self.list_get(&items, name, &given, span)?,
+            "get" if kind == Seq::List => self.list_get(items, name, &given, span)?,
             "join" if kind == Seq::List => self.list_join(items, name, &given, span)?,
             _ => return Ok(None),
         };

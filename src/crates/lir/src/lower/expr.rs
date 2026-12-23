@@ -56,7 +56,8 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::Interp(out)
             }
             K::Local(n) => {
-                let n = self.stands_for.iter().find(|(of, _)| of == n).map_or(n, |(_, local)| local).clone();
+                let held = self.stands_for.iter().find(|(of, _)| of == n);
+                let n = held.map_or_else(|| n.to_string(), |(_, local)| local.clone());
                 self.local(&n, span)?;
                 ExprKind::Local(n)
             }
@@ -180,7 +181,7 @@ impl<'p> Code<'_, 'p> {
         Ok(Expr::new(kind, self.ty(e)?, span))
     }
 
-    fn with(&mut self, recv: &'p ir::Expr, fields: &'p [(String, ir::Expr)], span: Span) -> R<ExprKind> {
+    fn with(&mut self, recv: &'p ir::Expr, fields: &'p [(ir::Name, ir::Expr)], span: Span) -> R<ExprKind> {
         let recv = self.boxed(recv)?;
         let record = match recv.ty {
             LTy::Named(t) => Some((t, &self.low.prog.ty(self.low.declared(t).0).def)),
@@ -241,7 +242,7 @@ impl<'p> Code<'_, 'p> {
         };
         let captures = self.close_lambda();
         self.reset(mark);
-        let params = lam.params.iter().cloned().zip(params).collect();
+        let params = lam.params.iter().map(ToString::to_string).zip(params).collect();
         Ok(ExprKind::Lambda(Box::new(Lambda { params, captures, result, body: body? })))
     }
 

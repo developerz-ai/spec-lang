@@ -278,11 +278,11 @@ fn parts(
     let default = |of: Which, f: &Field| f.default.as_ref().and_then(|e| its[of.i()].fork().eval_closed(e).ok());
     let fields = there.iter().enumerate().map(|(j, f)| match same.iter().find(|(_, b)| *b == j) {
         Some((i, _)) => Comes::Field(*i),
-        None => default(from.other(), f).map_or_else(|| Comes::Nowhere(f.name.clone()), Comes::Default),
+        None => default(from.other(), f).map_or_else(|| Comes::Nowhere(f.name.to_string()), Comes::Default),
     });
     let fields = fields.collect();
     let left = here.iter().enumerate().filter(|(i, _)| !same.iter().any(|(a, _)| a == i));
-    let left = left.map(|(i, f)| (i, f.name.clone(), default(from, f))).collect();
+    let left = left.map(|(i, f)| (i, f.name.to_string(), default(from, f))).collect();
     Parts { tag: u32::try_from(tag).unwrap_or(0), fields, left }
 }
 

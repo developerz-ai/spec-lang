@@ -61,7 +61,7 @@ pub(super) fn lower_pretend(low: &mut Lowerer<'_>, id: ir::PretendId, handlers: 
         };
         let tys: Vec<LTy> = op.params.iter().flatten().map(|p| p.ty.clone()).collect();
         let mark = t.mark();
-        let params: Vec<(String, LTy)> = arm.params.iter().cloned().zip(tys).collect();
+        let params: Vec<(String, LTy)> = arm.params.iter().map(ToString::to_string).zip(tys).collect();
         for (n, ty) in &params {
             t.bind(n, ty.clone());
         }

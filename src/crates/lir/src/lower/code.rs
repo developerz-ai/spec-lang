@@ -34,7 +34,7 @@ pub(crate) struct Code<'l, 'p> {
     pub(crate) names: Names<'p>,
     /// The locals that hold the arguments of a call, by the parameters they are for: while something of the called
     /// declaration is lowered in its caller.
-    pub(crate) stands_for: Vec<(String, String)>,
+    pub(crate) stands_for: Vec<(ir::Name, String)>,
 }
 
 impl<'l, 'p> Code<'l, 'p> {

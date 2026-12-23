@@ -8,6 +8,7 @@ use super::scope::{Binding, LookupError};
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::DeclRef;
+use crate::name::Name;
 use crate::num::Num;
 use crate::program::{ERR_TAG, NONE_TAG};
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, UnOp as AU};
@@ -18,7 +19,7 @@ impl Lowerer {
         match &e.kind {
             AK::Name(n) if n == "_" => Ok(Pattern::Wild),
             AK::Name(n) => match self.resolve(cx, n, e.span) {
-                Ok(Named::Local) => Ok(Pattern::Value(Expr::new(ExprKind::Local(n.clone()), e.span))),
+                Ok(Named::Local) => Ok(Pattern::Value(Expr::new(ExprKind::Local(Name::new(n)), e.span))),
                 Ok(Named::Bind(Binding::Variant(ty, tag))) => {
                     Ok(Pattern::Variant { ty, tag, args: Vec::new(), span: e.span })
                 }
@@ -40,7 +41,7 @@ impl Lowerer {
                 Err(LookupError::Unknown) => {
                     self.push_local(cx, n, false, e.span);
                     binds.push(n.clone());
-                    Ok(Pattern::Bind(n.clone(), e.span))
+                    Ok(Pattern::Bind(Name::new(n), e.span))
                 }
             },
             AK::Num(_) | AK::Text(_) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),

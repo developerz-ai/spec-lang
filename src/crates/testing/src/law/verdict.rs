@@ -95,9 +95,9 @@ pub(super) fn ask(ctx: &Ctx<'_>, law: &LawDecl, trace: Value, others: &Others) -
     let mut others = others.iter();
     for p in &law.params {
         if matches!(p.ty, Ty::Trace(_)) {
-            env.push(&p.name, trace.clone());
-        } else if let Some((name, v)) = others.next() {
-            env.push(name, v.clone());
+            env.push(p.name, trace.clone());
+        } else if let Some((_, v)) = others.next() {
+            env.push(p.name, v.clone());
         }
     }
     claim(ctx, law, &mut it, &mut env)

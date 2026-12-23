@@ -53,9 +53,8 @@ fn every_member_read_is_one_offered() {
         let typed = infer(&p).0;
         for e in expressions(&p) {
             let (recv, name) = match &e.kind {
-                spec_lang_ir::ExprKind::Prop { recv, name } | spec_lang_ir::ExprKind::Method { recv, name, .. } => {
-                    (recv, name)
-                }
+                spec_lang_ir::ExprKind::Prop { recv, name } => (recv, name.as_str()),
+                spec_lang_ir::ExprKind::Method { recv, name, .. } => (recv, name.as_str()),
                 _ => continue,
             };
             let t = typed.ty(recv).unwrap();

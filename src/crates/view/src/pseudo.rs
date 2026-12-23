@@ -85,13 +85,15 @@ impl Printer<'_, '_> {
     fn callee(&self, callee: Callee) -> (String, Vec<String>) {
         let p = self.f.p;
         match callee {
-            Callee::Fn(id) => (self.name(DeclRef::Fn(id)), p.func(id).params.iter().map(|x| x.name.clone()).collect()),
+            Callee::Fn(id) => {
+                (self.name(DeclRef::Fn(id)), p.func(id).params.iter().map(|x| x.name.to_string()).collect())
+            }
             Callee::Rule(id) => {
-                (self.name(DeclRef::Rule(id)), p.rule(id).params.iter().map(|x| x.name.clone()).collect())
+                (self.name(DeclRef::Rule(id)), p.rule(id).params.iter().map(|x| x.name.to_string()).collect())
             }
             Callee::Record(id) => {
                 let names = match &p.ty(id).def {
-                    TypeDef::Record(fields) => fields.iter().map(|x| x.name.clone()).collect(),
+                    TypeDef::Record(fields) => fields.iter().map(|x| x.name.to_string()).collect(),
                     _ => Vec::new(),
                 };
                 (self.name(DeclRef::Type(id)), names)
@@ -100,7 +102,7 @@ impl Printer<'_, '_> {
                 let names = match &p.ty(id).def {
                     TypeDef::Sum(vs) => vs
                         .get(tag as usize)
-                        .map(|v| v.fields.iter().map(|x| x.name.clone()).collect())
+                        .map(|v| v.fields.iter().map(|x| x.name.to_string()).collect())
                         .unwrap_or_default(),
                     _ => Vec::new(),
                 };
@@ -108,7 +110,11 @@ impl Printer<'_, '_> {
             }
             Callee::Effect(e) => (
                 p.effect_name(e),
-                p.effect_op(e).into_iter().flat_map(|o| o.params.iter().flatten()).map(|x| x.name.clone()).collect(),
+                p.effect_op(e)
+                    .into_iter()
+                    .flat_map(|o| o.params.iter().flatten())
+                    .map(|x| x.name.to_string())
+                    .collect(),
             ),
             Callee::Id => ("Id".to_string(), Vec::new()),
             Callee::Token => ("Token".to_string(), Vec::new()),
@@ -146,7 +152,7 @@ impl Printer<'_, '_> {
     fn pattern(&self, pat: &Pattern) -> String {
         match pat {
             Pattern::Wild => "_".to_string(),
-            Pattern::Bind(n, _) => n.clone(),
+            Pattern::Bind(n, _) => n.to_string(),
             Pattern::Value(e) => self.expr(e, Level::Lowest),
             Pattern::Variant { ty, tag, args, .. } if args.is_empty() => self.f.variant_name(*ty, *tag),
             Pattern::Variant { ty, tag, args, .. } => {
@@ -164,7 +170,7 @@ impl Printer<'_, '_> {
     fn place(&self, place: &Place) -> String {
         let mut s = match &place.root {
             PlaceRoot::State(id) => self.name(DeclRef::State(*id)),
-            PlaceRoot::Local { name, .. } => name.clone(),
+            PlaceRoot::Local { name, .. } => name.to_string(),
             PlaceRoot::Device(id) => self.name(DeclRef::Device(*id)),
         };
         for step in &place.path {
@@ -216,7 +222,7 @@ impl Printer<'_, '_> {
                 s.push('"');
                 atom(s)
             }
-            ExprKind::Local(n) => atom(n.clone()),
+            ExprKind::Local(n) => atom(n.to_string()),
             ExprKind::Const(id) => atom(self.name(DeclRef::Const(*id))),
             ExprKind::State(id) => atom(self.name(DeclRef::State(*id))),
             ExprKind::Variant { ty, tag } => atom(self.f.variant_name(*ty, *tag)),
@@ -321,8 +327,8 @@ impl Printer<'_, '_> {
             ExprKind::Lambda(id) => {
                 let l = self.f.p.lambda(*id);
                 let params = match l.params.as_slice() {
-                    [one] => one.clone(),
-                    many => format!("({})", many.join(", ")),
+                    [one] => one.to_string(),
+                    many => format!("({})", many.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")),
                 };
                 let body = match &l.body {
                     LambdaBody::Expr(x) => self.expr(x, Level::Implies),

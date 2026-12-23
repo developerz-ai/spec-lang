@@ -304,11 +304,14 @@ pub(crate) fn value(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result
 fn part(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenError> {
     let repeats = repeats(it.prog, ty);
     for _ in 0..TRIES {
-        let v = match if repeats && draw.may_take(ty) { draw.again(it.prog, ty) } else { None } {
+        let there = if repeats && draw.may_take(ty) { draw.again(it.prog, ty) } else { None };
+        // One that is there stands at a `ty` already, and with another field it is still of a type that claims nothing.
+        let known = there.is_some() || is_only_its_parts(ty);
+        let v = match there {
             Some(v) => other_field(it, draw, ty, v)?,
             None => base(it, draw, ty)?,
         };
-        if it.conform(&v, ty)?.is_none() {
+        if known || it.conform(&v, ty)?.is_none() {
             if repeats {
                 draw.keep(ty, &v);
             }
@@ -316,6 +319,12 @@ fn part(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         }
     }
     Err(GenError::Exhausted(show_ty(it.prog, ty)))
+}
+
+/// Whether a value made of parts that are what they were drawn for is a `ty`: a name for another type, or a type that
+/// asks nothing but that of its parts.
+fn is_only_its_parts(ty: &Ty) -> bool {
+    matches!(ty, Ty::Named(..) | Ty::Option(_) | Ty::List(_) | Ty::Set(_) | Ty::Map(..) | Ty::Tuple(_))
 }
 
 /// Whether a value of `ty` may be drawn again: a number, a text, a record, a sum with data, under any name and claim.

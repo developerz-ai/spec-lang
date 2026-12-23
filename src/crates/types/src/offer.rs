@@ -57,7 +57,7 @@ fn colon(p: &Program, t: &Ty) -> String {
 
 /// The fields of a record, or those of any variant.
 fn fields(p: &Program, ty: TypeId) -> Vec<Offer> {
-    let one = |f: &Field, member: Member| Offer { name: f.name.clone(), form: colon(p, &f.ty), member };
+    let one = |f: &Field, member: Member| Offer { name: f.name.to_string(), form: colon(p, &f.ty), member };
     let at = |i: usize| u32::try_from(i).unwrap_or(u32::MAX);
     match &p.ty(ty).def {
         TypeDef::Record(fields) => {
@@ -84,7 +84,7 @@ fn arguments_of(p: &Program, rules: &[RuleId]) -> Vec<Offer> {
     let place = |r: &RuleId, name: &str| p.rule(*r).params.iter().position(|x| x.name == name).map(at);
     let params = rules.iter().flat_map(|r| &p.rule(*r).params);
     let one = |x: &spec_lang_ir::Param| Offer {
-        name: x.name.clone(),
+        name: x.name.to_string(),
         form: colon(p, &x.ty),
         member: Member::EventArg { by_rule: rules.iter().map(|r| (*r, place(r, &x.name))).collect() },
     };

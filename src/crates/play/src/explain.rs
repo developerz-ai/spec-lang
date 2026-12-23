@@ -43,7 +43,7 @@ pub fn why<'p>(
             Some((_, v)) => v.clone(),
             None => Value::Trace(std::rc::Rc::new(trace.trace.clone())),
         };
-        env.push(&p.name, v);
+        env.push(p.name, v);
     }
     let mut path = Path::default();
     let (claim, mut env) = innermost(it, &trace, env, &law.body, &mut path)?;
@@ -116,7 +116,7 @@ fn failing<'e>(
     };
     for x in elements {
         let mut inner = env.clone();
-        inner.push(name, x.clone());
+        inner.push(*name, x.clone());
         if it.eval_in(&mut inner, body).ok()? == Value::Bool(false) {
             *env = inner;
             return Some((body, element(it.prog, trace, name, &x)));

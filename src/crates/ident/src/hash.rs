@@ -25,7 +25,7 @@ impl Parts {
     /// One part, which is these texts joined.
     pub(crate) fn push(&mut self, texts: &[&[u8]]) {
         let len: usize = texts.iter().map(|t| t.len()).sum();
-        self.0.extend((len as u64).to_be_bytes());
+        self.0.extend_from_slice(&(len as u64).to_be_bytes());
         texts.iter().for_each(|t| self.0.extend_from_slice(t));
     }
 

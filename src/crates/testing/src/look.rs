@@ -91,7 +91,7 @@ fn step(it: &mut Interp<'_>, env: &mut Env, s: &Stmt) -> Result<(Option<String>,
     }
     let flow = it.exec(env, s)?;
     let bound = match &s.kind {
-        StmtKind::Let { name, .. } => env.get(name).and_then(|v| shown(it, v)),
+        StmtKind::Let { name, .. } => env.get(*name).and_then(|v| shown(it, v)),
         _ => None,
     };
     Ok((bound, matches!(flow, Flow::Normal)))

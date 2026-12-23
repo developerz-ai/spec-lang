@@ -4,6 +4,7 @@
 use super::{DeclInfo, Param};
 use crate::expr::Expr;
 use crate::ids::{HandlerId, NoteId, PretendId};
+use crate::name::Name;
 use crate::native::EngineOp;
 use crate::ty::{Generic, Ty};
 use spec_lang_syntax::Span;
@@ -79,7 +80,7 @@ impl Pretend {
 
 #[derive(Debug)]
 pub struct PretendArm {
-    pub params: Vec<String>,
+    pub params: Vec<Name>,
     pub body: Expr,
     pub span: Span,
 }

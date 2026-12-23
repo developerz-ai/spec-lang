@@ -10,6 +10,7 @@ use crate::lower::Lowerer;
 use crate::lower::core::CORE;
 use crate::lower::cx::{Cx, R};
 use crate::lower::scope::Binding;
+use crate::name::Name;
 use crate::names::NameTarget;
 use crate::program::Module;
 use spec_lang_syntax::Span;
@@ -108,7 +109,7 @@ impl Lowerer {
                 AK::Index(_, args) if args.len() == 1 && args[0].name.is_none() => {
                     PlaceStep::Index(self.lower_expr(cx, &args[0].value)?)
                 }
-                AK::Field(_, name) => PlaceStep::Field(name.name.clone()),
+                AK::Field(_, name) => PlaceStep::Field(Name::new(&name.name)),
                 _ => return Err(self.no_place(step)),
             });
         }

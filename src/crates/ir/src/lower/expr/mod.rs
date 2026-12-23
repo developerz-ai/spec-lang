@@ -15,6 +15,7 @@ use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
+use crate::name::Name;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, UnOp as AU};
 
@@ -55,7 +56,7 @@ impl Lowerer {
                     let b = self.member(m, &name.name, name.span)?;
                     return self.lower_binding(cx, b, &name.name, span);
                 }
-                ExprKind::Prop { recv: Box::new(self.lower_expr(cx, recv)?), name: name.name.clone() }
+                ExprKind::Prop { recv: Box::new(self.lower_expr(cx, recv)?), name: Name::new(&name.name) }
             }
             AK::Call(callee, args) => return self.lower_call(cx, callee, args, span),
             AK::Index(recv, args) => {

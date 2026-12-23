@@ -122,7 +122,7 @@ impl Interp<'_> {
     }
 
     /// `r.with(f: v)`: a copy of a record with fields changed, claims checked.
-    pub(crate) fn with(&mut self, env: &Env, e: &Expr, r: Value, changes: Vec<(String, Value)>) -> Halted<Value> {
+    pub(crate) fn with(&mut self, env: &Env, e: &Expr, r: Value, changes: Vec<(Name, Value)>) -> Halted<Value> {
         let (span, targs) = (e.span, self.parts_of(env, e));
         let Value::Record(t, vals) = r else {
             return Err(runtime(span, format!("`.with` needs a record, found {}", show(self.prog, &r))));
@@ -130,7 +130,7 @@ impl Interp<'_> {
         let TypeDef::Record(fields) = &self.prog.ty(t).def else {
             return Err(runtime(span, "not a record type"));
         };
-        let mut vals = (*vals).clone();
+        let mut vals = Rc::unwrap_or_clone(vals);
         for (name, v) in changes {
             let Some(i) = fields.iter().position(|f| f.name == name) else {
                 return Err(Diag::error(

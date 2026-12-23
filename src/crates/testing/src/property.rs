@@ -80,7 +80,7 @@ fn law_of(ctx: &Ctx<'_>, l: LawId, args: &[Value]) -> Ran {
     };
     let (mut env, mut record) = (Env::default(), Record::default());
     for (p, v) in law.params.iter().zip(args) {
-        env.push(&p.name, v.clone());
+        env.push(p.name, v.clone());
         if ctx.cfg.digests {
             record.value(&p.name, &show(ctx.prog, v));
         }

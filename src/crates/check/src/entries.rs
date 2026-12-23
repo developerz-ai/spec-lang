@@ -113,7 +113,7 @@ fn key_term(p: &Program, d: &RuleDecl, n: &Named) -> Option<Term> {
 /// `t` of a caller as the called rule can say it, whose parameters were `given` these.
 fn from_inside(t: &Term, given: &[(String, Key)]) -> Option<Term> {
     if let Some((name, _)) = given.iter().find(|(_, key)| *key == Key::Seen(vec![t.clone()])) {
-        return Some(Term::Param(name.clone()));
+        return Some(Term::Param(Name::new(name)));
     }
     match t {
         Term::Param(_) => None,
@@ -241,7 +241,7 @@ fn text(p: &Program, d: &RuleDecl, t: &Term) -> Option<String> {
         Some(format!("{name}({})", out.join(", ")))
     };
     Some(match t {
-        Term::Param(name) => name.clone(),
+        Term::Param(name) => name.to_string(),
         Term::Const(c) => own(&p.constant(*c).info)?,
         Term::State(s) => own(&p.state(*s).info)?,
         Term::Fresh => "Id.fresh()".to_string(),

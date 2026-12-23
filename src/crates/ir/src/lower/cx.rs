@@ -3,6 +3,7 @@
 use crate::error::IrError;
 use crate::expr::PlaceRoot;
 use crate::ids::ModuleId;
+use crate::name::Name;
 use crate::ty::Ty;
 use spec_lang_syntax::Span;
 
@@ -76,6 +77,6 @@ impl Cx {
     /// The place a changeable local names; `None` for a `let`, a parameter or a loop variable.
     pub(crate) fn place_root(&self, name: &str) -> Option<PlaceRoot> {
         let l = self.local(name).filter(|l| l.mutable)?;
-        Some(PlaceRoot::Local { name: l.name.clone(), ty: l.ty.clone() })
+        Some(PlaceRoot::Local { name: Name::new(&l.name), ty: l.ty.clone() })
     }
 }

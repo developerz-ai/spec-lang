@@ -62,10 +62,10 @@ impl Interp<'_> {
     pub(crate) fn did(&self, env: &Env, s: &Stmt, end: &Halted<Flow>) {
         let Some(log) = self.log() else { return };
         let now = match &s.kind {
-            StmtKind::Let { name, .. } => env.get(name),
+            StmtKind::Let { name, .. } => env.get(*name),
             StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } => match &place.root {
                 PlaceRoot::State(s) => self.world.states.get(s.index()),
-                PlaceRoot::Local { name, .. } => env.get(name),
+                PlaceRoot::Local { name, .. } => env.get(*name),
                 PlaceRoot::Device(_) => None,
             },
             // What is in them has its own lines, or is a call.

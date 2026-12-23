@@ -55,7 +55,7 @@ impl Interp<'_> {
                     )
                     .into());
                 }
-                env.push(name, v);
+                env.push(*name, v);
             }
             StmtKind::Assign { place, value } => {
                 let v = self.eval(env, value)?;
@@ -100,7 +100,7 @@ impl Interp<'_> {
                 let items = self.items(it, iter.span)?;
                 for x in items {
                     let mark = env.mark();
-                    env.push(var, x);
+                    env.push(*var, x);
                     let r = self.exec_block(env, body);
                     env.truncate(mark);
                     if let Flow::Return(v) = r? {

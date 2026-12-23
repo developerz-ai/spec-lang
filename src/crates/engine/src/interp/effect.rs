@@ -57,17 +57,17 @@ impl Interp<'_> {
         }
         let mut env = Env::default();
         for (p, v) in pretend.config.iter().zip(config) {
-            env.push(&p.name, v);
+            env.push(p.name, v);
         }
         let state = self.handlers.get(e.handler.index()).cloned().unwrap_or_default();
         for (p, v) in pretend.state.iter().zip(state) {
-            env.push(&p.name, v);
+            env.push(p.name, v);
         }
         for (n, v) in arm.params.iter().zip(args) {
-            env.push(n, v);
+            env.push(*n, v);
         }
         let v = self.eval(&mut env, &arm.body)?;
-        let state: Vec<Value> = pretend.state.iter().filter_map(|p| env.get(&p.name).cloned()).collect();
+        let state: Vec<Value> = pretend.state.iter().filter_map(|p| env.get(p.name).cloned()).collect();
         if let Some(slot) = self.handlers.get_mut(e.handler.index()) {
             *slot = state;
         }
@@ -91,7 +91,7 @@ impl Interp<'_> {
                     return Err(Diag::error("E-TYPE-ARITY", span, format!("`{name}` needs its `{}`", p.name)).into());
                 }
             };
-            env.push(&p.name, v.clone());
+            env.push(p.name, v.clone());
             given.push(v);
         }
         Ok(given)

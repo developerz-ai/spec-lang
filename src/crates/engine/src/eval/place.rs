@@ -16,7 +16,7 @@ impl<'p> Interp<'p> {
         match &p.root {
             PlaceRoot::State(s) => self.state(*s, p.span),
             PlaceRoot::Local { name, .. } => {
-                env.get(name).cloned().ok_or_else(|| runtime(p.span, format!("`{name}` has no value")))
+                env.get(*name).cloned().ok_or_else(|| runtime(p.span, format!("`{name}` has no value")))
             }
             PlaceRoot::Device(d) => self.registers(*d, p.span),
         }
@@ -36,7 +36,7 @@ impl<'p> Interp<'p> {
         p.path
             .iter()
             .map(|step| match step {
-                PlaceStep::Field(f) => Ok(Key::Field(f.clone())),
+                PlaceStep::Field(f) => Ok(Key::Field(*f)),
                 PlaceStep::Index(k) => Ok(Key::Index(self.eval(env, k)?)),
             })
             .collect()
@@ -46,7 +46,7 @@ impl<'p> Interp<'p> {
     pub(super) fn read(&mut self, mut v: Value, keys: &[Key], span: spec_lang_syntax::Span) -> Halted<Value> {
         for k in keys {
             v = match k {
-                Key::Field(f) => self.prop(v, f, span)?,
+                Key::Field(f) => self.prop(v, *f, span)?,
                 Key::Index(k) => self.index(&v, k, span)?,
             };
         }
@@ -140,7 +140,7 @@ impl<'p> Interp<'p> {
     fn slot<'v>(&'v mut self, env: &'v mut Env, p: &Place) -> Option<&'v mut Value> {
         match &p.root {
             PlaceRoot::State(s) => self.world.states.get_mut(s.index()),
-            PlaceRoot::Local { name, .. } => env.slot(name),
+            PlaceRoot::Local { name, .. } => env.slot(*name),
             PlaceRoot::Device(_) => None,
         }
     }
@@ -178,10 +178,10 @@ impl<'p> Interp<'p> {
             (key, value) = match (k, inner, &at) {
                 (Key::Index(_), Some(t), _) => (within(&t, Ty::key), within(&t, Ty::item)),
                 (Key::Field(f), Some(t), _) => match &*t {
-                    Ty::Named(id, args) => (None, field_ty(prog, *id, f).map(|ty| ty.subst(args))),
+                    Ty::Named(id, args) => (None, field_ty(prog, *id, *f).map(|ty| ty.subst(args))),
                     _ => (None, None),
                 },
-                (Key::Field(f), None, Some(Value::Record(t, _))) => (None, field_ty(prog, *t, f).map(Cow::Borrowed)),
+                (Key::Field(f), None, Some(Value::Record(t, _))) => (None, field_ty(prog, *t, *f).map(Cow::Borrowed)),
                 (Key::Index(_) | Key::Field(_), None, _) => (None, None),
             };
             at = at.and_then(|v| part(prog, &v, k));
@@ -217,7 +217,7 @@ fn part_mut<'v>(prog: &Program, v: &'v mut Value, keys: &[Key], span: spec_lang_
                 &mut Rc::make_mut(xs)[i]
             }
             (Value::Record(t, fs), Key::Field(f)) => {
-                let i = field_index(prog, *t, f).ok_or_else(|| runtime(span, format!("no field `{f}`")))?;
+                let i = field_index(prog, *t, *f).ok_or_else(|| runtime(span, format!("no field `{f}`")))?;
                 &mut Rc::make_mut(fs)[i]
             }
             (other, _) => return Err(runtime(span, format!("cannot write inside {}", show(prog, other)))),
@@ -258,7 +258,7 @@ fn mutated(prog: &Program, at: &mut Value, op: MutOp, args: Vec<Value>, span: sp
 /// One step into a place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Key {
-    Field(String),
+    Field(Name),
     Index(Value),
 }
 
@@ -272,14 +272,14 @@ struct PlaceTypes<'a> {
     around: Vec<(usize, ClaimUse)>,
 }
 
-fn field_index(prog: &Program, t: TypeId, name: &str) -> Option<usize> {
+fn field_index(prog: &Program, t: TypeId, name: Name) -> Option<usize> {
     match &prog.ty(t).def {
         TypeDef::Record(fields) => fields.iter().position(|f| f.name == name),
         _ => None,
     }
 }
 
-fn field_ty<'a>(prog: &'a Program, t: TypeId, name: &str) -> Option<&'a Ty> {
+fn field_ty(prog: &Program, t: TypeId, name: Name) -> Option<&Ty> {
     match &prog.ty(t).def {
         TypeDef::Record(fields) => fields.iter().find(|f| f.name == name).map(|f| &f.ty),
         _ => None,
@@ -289,7 +289,7 @@ fn field_ty<'a>(prog: &'a Program, t: TypeId, name: &str) -> Option<&'a Ty> {
 /// The part of `v` one key leads to, if it is there.
 pub(crate) fn part(prog: &Program, v: &Value, k: &Key) -> Option<Value> {
     match (v, k) {
-        (Value::Record(t, xs), Key::Field(f)) => xs.get(field_index(prog, *t, f)?).cloned(),
+        (Value::Record(t, xs), Key::Field(f)) => xs.get(field_index(prog, *t, *f)?).cloned(),
         (Value::Map(m), Key::Index(k)) => m.get(k).cloned(),
         (Value::List(xs), Key::Index(Value::Int(i))) => xs.get(usize::try_from(*i).ok()?).cloned(),
         _ => None,

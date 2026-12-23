@@ -34,7 +34,7 @@ const PROPERTIES: &[&str] = &[
 ];
 
 impl Interp<'_> {
-    pub(crate) fn prop(&mut self, v: Value, name: &str, span: Span) -> Halted<Value> {
+    pub(crate) fn prop(&mut self, v: Value, name: Name, span: Span) -> Halted<Value> {
         let found = match &v {
             Value::Record(t, fields) => match &self.prog.ty(*t).def {
                 TypeDef::Record(fs) => fs.iter().position(|f| f.name == name).and_then(|i| fields.get(i).cloned()),
@@ -47,23 +47,23 @@ impl Interp<'_> {
                     .and_then(|i| fields.get(i).cloned()),
                 _ => None,
             },
-            Value::World(w) => self.world_prop(w, name, span)?,
-            Value::Event(e) => self.event_prop(e, name, span)?,
-            Value::Step(s) => world::step_prop(s, name),
-            Value::Trace(t) => world::trace_prop(t, name),
-            Value::Text(t) => text::text_prop(t, name),
-            Value::List(xs) => list::list_prop(xs, name)?,
-            Value::Set(xs) => set::set_prop(xs, name),
-            Value::Map(m) => map::map_prop(m, name),
-            Value::Range(_) => self.range_prop(&v, name, span)?,
+            Value::World(w) => self.world_prop(w, &name, span)?,
+            Value::Event(e) => self.event_prop(e, &name, span)?,
+            Value::Step(s) => world::step_prop(s, &name),
+            Value::Trace(t) => world::trace_prop(t, &name),
+            Value::Text(t) => text::text_prop(t, &name),
+            Value::List(xs) => list::list_prop(xs, &name)?,
+            Value::Set(xs) => set::set_prop(xs, &name),
+            Value::Map(m) => map::map_prop(m, &name),
+            Value::Range(_) => self.range_prop(&v, &name, span)?,
             Value::Int(n) if name == "decimal" => Some(Value::Dec(Dec { value: Ratio::from(*n), scale: None })),
             Value::Int(n) if name == "float" => Some(Value::Float(F64::ratio(*n, 1))),
-            v if v.is_measure() => self.measure_prop(v, name, span)?,
-            Value::Bytes(_) | Value::Array(_) => self.array_prop(&v, name, span)?,
-            Value::Group(items) => items.iter().find(|(n, _)| n == name).map(|(_, x)| x.clone()),
+            v if v.is_measure() => self.measure_prop(v, &name, span)?,
+            Value::Bytes(_) | Value::Array(_) => self.array_prop(&v, &name, span)?,
+            Value::Group(items) => items.iter().find(|(n, _)| *n == name).map(|(_, x)| x.clone()),
             _ => None,
         };
-        found.ok_or_else(|| self.no_member(&v, name, false, span))
+        found.ok_or_else(|| self.no_member(&v, &name, false, span))
     }
 
     fn no_member(&self, v: &Value, name: &str, called: bool, span: Span) -> Halt {
@@ -89,11 +89,18 @@ impl Interp<'_> {
         let r = match &v {
             Value::List(_) | Value::Set(_) | Value::Range(_) if name == "sum" => Some(self.sum(&v, &args, call)?),
             Value::Text(t) => self.text_method(t.clone(), name, &args, span)?,
-            Value::List(xs) => self.seq_method(Seq::List, (**xs).clone(), name, args, span)?,
-            Value::Set(xs) => self.seq_method(Seq::Set, xs.iter().cloned().collect(), name, args, span)?,
+            Value::List(xs) => self.seq_method(Seq::List, xs, name, args, span)?,
+            Value::Set(xs) if name == "contains" => match args.as_slice() {
+                [Some(x)] => Some(Value::Bool(xs.contains(x))),
+                _ => return Err(wrong_args(span, name, "one value")),
+            },
+            Value::Set(xs) => {
+                let items: Vec<Value> = xs.iter().cloned().collect();
+                self.seq_method(Seq::Set, &items, name, args, span)?
+            }
             Value::Range(_) => {
                 let items = self.items(v.clone(), span)?;
-                self.seq_method(Seq::Range, items, name, args, span)?
+                self.seq_method(Seq::Range, &items, name, args, span)?
             }
             Value::Map(m) => self.map_method(m, name, &args),
             Value::Int(n) if name == "div" => self.int_div(*n, &args, span)?,

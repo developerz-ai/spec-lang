@@ -6,6 +6,7 @@ use crate::ids::{LambdaId, next_id};
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
 use crate::lower::text::Piece;
+use crate::name::Name;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -57,7 +58,7 @@ impl Lowerer {
         })();
         cx.pop_to(mark);
         Ok(self.push_lambda(Lambda {
-            params: names.into_iter().map(|(n, _)| n).collect(),
+            params: names.into_iter().map(|(n, _)| Name::from(n)).collect(),
             body: lowered?,
             module: cx.module,
             span,

@@ -242,7 +242,7 @@ fn read_machines(f: &Facts<'_>) -> Vec<Machine> {
                         None => End::Computed,
                     };
                     let t = step(End::Outside, to, None);
-                    let m = rd.machine(Site::Field(rec, field.name.clone()), sum);
+                    let m = rd.machine(Site::Field(rec, field.name.to_string()), sum);
                     if !m.transitions.contains(&t) {
                         m.transitions.push(t);
                     }
@@ -258,7 +258,7 @@ fn read_machines(f: &Facts<'_>) -> Vec<Machine> {
                             let mut owner = place.clone();
                             owner.path.pop();
                             match f.place_ty(&owner).and_then(|t| f.record_of(t)) {
-                                Some(rec) => Site::Field(rec, name.clone()),
+                                Some(rec) => Site::Field(rec, name.to_string()),
                                 None => continue,
                             }
                         }
@@ -299,7 +299,7 @@ fn read_machines(f: &Facts<'_>) -> Vec<Machine> {
                         for field in fields {
                             let Some(sum) = f.sum_of(&field.ty) else { continue };
                             let t = step(End::Any, End::Outside, None);
-                            let m = rd.machine(Site::Field(rec, field.name.clone()), sum);
+                            let m = rd.machine(Site::Field(rec, field.name.to_string()), sum);
                             if !m.transitions.contains(&t) {
                                 m.transitions.push(t);
                             }

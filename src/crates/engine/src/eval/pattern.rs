@@ -21,7 +21,7 @@ impl Interp<'_> {
         match p {
             Pattern::Wild => Ok(true),
             Pattern::Bind(n, _) => {
-                env.push(n, v.clone());
+                env.push(*n, v.clone());
                 Ok(true)
             }
             Pattern::Value(e) => {
@@ -30,14 +30,12 @@ impl Interp<'_> {
             }
             Pattern::Variant { ty, tag, args, .. } => match v {
                 Value::Variant(t, g, fields) if t == ty && g == tag => {
-                    let names: Vec<String> = match &self.prog.ty(*ty).def {
-                        TypeDef::Sum(vs) => vs
-                            .get(*tag as usize)
-                            .map(|x| x.fields.iter().map(|f| f.name.clone()).collect())
-                            .unwrap_or_default(),
-                        _ => Vec::new(),
+                    let prog = self.prog;
+                    let declared = match &prog.ty(*ty).def {
+                        TypeDef::Sum(vs) => vs.get(*tag as usize).map_or(&[][..], |x| &x.fields),
+                        _ => &[],
                     };
-                    self.match_args(env, fields, &names, args)
+                    self.match_args(env, fields, |n| declared.iter().position(|f| f.name == *n), args)
                 }
                 _ => Ok(false),
             },
@@ -59,18 +57,19 @@ impl Interp<'_> {
             },
             Pattern::Failure { error, args, .. } => match v {
                 Value::Failure(f) if f.name == error.name => {
-                    let names: Vec<String> = match error.ty.map(|t| &self.prog.ty(t).def) {
-                        Some(TypeDef::Record(fields)) => fields.iter().map(|x| x.name.clone()).collect(),
-                        _ => Vec::new(),
+                    let prog = self.prog;
+                    let declared = match error.ty.map(|t| &prog.ty(t).def) {
+                        Some(TypeDef::Record(fields)) => fields.as_slice(),
+                        _ => &[],
                     };
-                    self.match_args(env, &f.data, &names, args)
+                    self.match_args(env, &f.data, |n| declared.iter().position(|f| f.name == *n), args)
                 }
                 _ => Ok(false),
             },
             Pattern::Call { rule, args, .. } => match v {
                 Value::Event(e) if e.rule() == Some(*rule) => {
-                    let names: Vec<String> = self.prog.rule(*rule).params.iter().map(|p| p.name.clone()).collect();
-                    self.match_args(env, &e.args, &names, args)
+                    let params = &self.prog.rule(*rule).params;
+                    self.match_args(env, &e.args, |n| params.iter().position(|p| p.name == *n), args)
                 }
                 _ => Ok(false),
             },
@@ -81,8 +80,7 @@ impl Interp<'_> {
     fn record_pattern(&mut self, env: &mut Env, v: &Value, ty: TypeId, args: &[PatArg]) -> Halted<bool> {
         match (v, &self.prog.ty(ty).def) {
             (Value::Record(t, fields), TypeDef::Record(declared)) if *t == ty => {
-                let names: Vec<String> = declared.iter().map(|f| f.name.clone()).collect();
-                self.match_args(env, fields, &names, args)
+                self.match_args(env, fields, |n| declared.iter().position(|f| f.name == *n), args)
             }
             _ => Ok(false),
         }
@@ -90,10 +88,16 @@ impl Interp<'_> {
 
     /// Positional patterns match fields in order; named ones by name. Fields
     /// a pattern does not mention match anything.
-    fn match_args(&mut self, env: &mut Env, fields: &[Value], names: &[String], args: &[PatArg]) -> Halted<bool> {
+    fn match_args(
+        &mut self,
+        env: &mut Env,
+        fields: &[Value],
+        named: impl Fn(&str) -> Option<usize>,
+        args: &[PatArg],
+    ) -> Halted<bool> {
         for (i, a) in args.iter().enumerate() {
             let idx = match &a.name {
-                Some(n) => names.iter().position(|x| x == n),
+                Some(n) => named(n),
                 None => Some(i),
             };
             let Some(x) = idx.and_then(|i| fields.get(i)) else {

@@ -31,7 +31,7 @@ pub(super) struct Walk<'p> {
 
 impl<'p> Walk<'p> {
     pub(super) fn of(p: &'p Program, rule: RuleId) -> Self {
-        let own = |x: &'p Param| (x.name.as_str(), Key::Seen(vec![Term::Param(x.name.clone())]));
+        let own = |x: &'p Param| (x.name.as_str(), Key::Seen(vec![Term::Param(x.name)]));
         let locals = p.rule(rule).params.iter().map(own).collect();
         Walk { p, rule, locals, written: BTreeSet::new(), out: Vec::new(), called: BTreeMap::new() }
     }
@@ -158,7 +158,7 @@ impl<'p> Walk<'p> {
 
     pub(super) fn steps(&mut self, place: &'p Place) -> Vec<Step> {
         let step = |step: &'p PlaceStep| match step {
-            PlaceStep::Field(name) => Step::Field(name.clone()),
+            PlaceStep::Field(name) => Step::Field(*name),
             PlaceStep::Index(key) => Step::At(self.value(key)),
         };
         place.path.iter().map(step).collect()
@@ -191,13 +191,13 @@ impl<'p> Walk<'p> {
             ExprKind::Call { callee, args, .. } => self.call(e, *callee, args),
             ExprKind::Method { recv, name, args } => {
                 let of = std::iter::once(&**recv).chain(args.iter().map(|a| &a.value));
-                self.made(Head::Member(name.clone(), args.iter().map(|a| a.name.clone()).collect()), of)
+                self.made(Head::Member(*name, args.iter().map(|a| a.name.clone()).collect()), of)
             }
-            ExprKind::Prop { recv, name } => self.made(Head::Field(name.clone()), [&**recv]),
+            ExprKind::Prop { recv, name } => self.made(Head::Field(*name), [&**recv]),
             ExprKind::Index { recv, key } => self.made(Head::Index, [&**recv, key]),
             ExprKind::With { recv, fields } => {
                 let of = std::iter::once(&**recv).chain(fields.iter().map(|(_, x)| x));
-                self.made(Head::With(fields.iter().map(|(name, _)| name.clone()).collect()), of)
+                self.made(Head::With(fields.iter().map(|(name, _)| *name).collect()), of)
             }
             ExprKind::Quant(x, dim) => self.made(Head::Quant(dim.clone()), [&**x]),
             ExprKind::Interp(parts) => {

@@ -9,7 +9,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::num::Dim;
 use spec_lang_ir::{
     Arm, Branch, Callee, CmpOp, DeclRef, Expr, ExprKind as K, Failure, InterpPart, LambdaBody, LambdaId, NONE_TAG,
-    Pattern, Program, SOME_TAG, Scale, Ty, TypeDef, TypeId, UnOp, nearest, relative,
+    Name, Pattern, Program, SOME_TAG, Scale, Ty, TypeDef, TypeId, UnOp, nearest, relative,
 };
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -377,7 +377,7 @@ impl<'p> Body<'_, 'p> {
 
     /// `recv.with(f: v, ..)`.
     #[inline(never)]
-    fn with(&mut self, recv: &'p Expr, changes: &'p [(String, Expr)]) -> Type {
+    fn with(&mut self, recv: &'p Expr, changes: &'p [(Name, Expr)]) -> Type {
         let t = self.synth(recv);
         let t = self.known(&t);
         let p = self.p;

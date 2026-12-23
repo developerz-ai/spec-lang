@@ -125,7 +125,7 @@ fn unknown(p: &Program, error: &Diag) -> Option<Unknown> {
         walk_expr(p, e, &mut |e| {
             if let ExprKind::Method { recv, name, .. } | ExprKind::Prop { recv, name } = &e.kind
                 && is_word_of(e, recv, word)
-                && p.snippet(word) == name
+                && *name == p.snippet(word)
             {
                 let other = match &e.kind {
                     ExprKind::Method { args, .. } if args.is_empty() => Other::Bare,

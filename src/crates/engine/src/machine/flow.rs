@@ -148,7 +148,7 @@ impl<'p> Interp<'p> {
     /// is one that says no.
     fn may_take(&mut self, env: &Env, f: FlowId, n: u32, edge: &Edge, row: &Value) -> Halted<()> {
         let Some(by) = edge.by else { return Ok(()) };
-        let mut args = vec![env.get("by").cloned()];
+        let mut args = vec![env.get(Name::new("by")).cloned()];
         args.extend(by.takes_row.then(|| Some(row.clone())));
         let answer = self.call_fn(by.f, &[], args);
         let may = match &answer {

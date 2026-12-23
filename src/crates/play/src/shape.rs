@@ -80,7 +80,8 @@ pub fn value(p: &Program, v: &Value) -> Object {
         },
         _ => return text,
     };
-    let field = |(f, v): (&spec_lang_ir::Field, &Value)| Object::new().set("name", &f.name).set("text", show(p, v));
+    let field =
+        |(f, v): (&spec_lang_ir::Field, &Value)| Object::new().set("name", f.name.as_str()).set("text", show(p, v));
     text.set("head", head).set("fields", arr(names.iter().zip(fields.iter()), field))
 }
 

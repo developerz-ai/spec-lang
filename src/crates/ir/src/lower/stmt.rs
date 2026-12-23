@@ -7,6 +7,7 @@ use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::DeclRef;
+use crate::name::Name;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, StmtKind as SK};
 
@@ -113,7 +114,7 @@ impl Lowerer {
                 if let Some(ty) = &ty {
                     cx.type_last(ty);
                 }
-                StmtKind::Let { name: name.name.clone(), mutable: *mutable, ty, value }
+                StmtKind::Let { name: Name::new(&name.name), mutable: *mutable, ty, value }
             }
             SK::Return(v) => StmtKind::Return(match v {
                 Some(v) => Some(self.lower_value(cx, v)?),
@@ -130,7 +131,7 @@ impl Lowerer {
                 let mark = cx.mark();
                 let body = self.bind_local(cx, &var.name, false, var.span).and_then(|()| self.lower_block(cx, body));
                 cx.pop_to(mark);
-                StmtKind::For { var: var.name.clone(), iter, body: body? }
+                StmtKind::For { var: Name::new(&var.name), iter, body: body? }
             }
             SK::While { cond, body } => {
                 let mark = cx.mark();
@@ -229,7 +230,7 @@ impl Lowerer {
                     };
                 }
                 let mut p = self.lower_place(cx, recv)?;
-                p.path.push(PlaceStep::Field(name.name.clone()));
+                p.path.push(PlaceStep::Field(Name::new(&name.name)));
                 p.span = e.span;
                 Ok(p)
             }

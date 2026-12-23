@@ -9,6 +9,7 @@ use crate::lower::cx::{Cx, R};
 use crate::lower::names::{Core, Named};
 use crate::lower::pattern::no_item_names;
 use crate::lower::scope::{Binding, LookupError};
+use crate::name::Name;
 use crate::num::Word;
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
@@ -107,7 +108,7 @@ impl Lowerer {
                             "`.with` takes named fields: `x.with(f: v)`",
                         ));
                     };
-                    fields.push((n.name.clone(), self.lower_expr(cx, &a.value)?));
+                    fields.push((Name::new(&n.name), self.lower_expr(cx, &a.value)?));
                 }
                 Ok(Expr::new(ExprKind::With { recv, fields }, span))
             }
@@ -130,7 +131,7 @@ impl Lowerer {
                     };
                     out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value, span: a.span });
                 }
-                Ok(Expr::new(ExprKind::Method { recv, name: m.to_string(), args: out }, span))
+                Ok(Expr::new(ExprKind::Method { recv, name: Name::new(m), args: out }, span))
             }
         }
     }

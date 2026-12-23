@@ -40,7 +40,7 @@ fn key_fields(prog: &Program) -> Vec<Candidate> {
             if f.ty != **k {
                 continue;
             }
-            let (m, field) = (s.info.name.clone(), f.name.clone());
+            let (m, field) = (s.info.name.clone(), f.name);
             out.push(Candidate {
                 state: StateId(u32::try_from(i).unwrap_or(0)),
                 name: format!("{m}_under_their_{field}"),

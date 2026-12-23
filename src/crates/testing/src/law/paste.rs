@@ -145,7 +145,7 @@ impl Home<'_> {
             match world {
                 "after" => reads.push((e.span, here)),
                 "before" => {
-                    before.insert(name.clone(), here);
+                    before.insert(name.to_string(), here);
                     reads.push((e.span, format!("before_{name}")));
                 }
                 _ => {}

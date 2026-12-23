@@ -10,6 +10,7 @@ use crate::lower::core::CORE;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::library::form;
 use crate::lower::note::clauses;
+use crate::name::Name;
 use crate::names::NameTarget;
 use crate::native::Native;
 use crate::program::*;
@@ -197,7 +198,7 @@ impl Lowerer {
             };
             self.bind_local(&mut cx, &p.name.name, false, p.name.span)?;
             of.push(Param {
-                name: p.name.name.clone(),
+                name: Name::new(&p.name.name),
                 mode: Mode::Val,
                 ty,
                 default,
@@ -287,7 +288,7 @@ impl Lowerer {
                 .try_for_each(|(n, word)| self.bind_local(&mut cx, n, false, *word))
                 .and_then(|()| self.arm_body(&mut cx, acts, reply));
             cx.pop_to(mark);
-            let params = names.into_iter().map(|(n, _)| n).collect();
+            let params = names.into_iter().map(|(n, _)| Name::from(n)).collect();
             arms[i] = Some(PretendArm { params, body: body?, span });
         }
         self.prog.pretends[id.index()].arms = arms;

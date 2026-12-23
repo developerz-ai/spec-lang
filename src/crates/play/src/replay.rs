@@ -170,7 +170,7 @@ fn test(mut it: Interp<'_>, t: TestId, args: &[Value]) -> Option<Object> {
     let p = it.prog;
     let test = p.test(t);
     let start = world(&it);
-    let with: Vec<(String, Value)> = test.params.iter().map(|x| x.name.clone()).zip(args.iter().cloned()).collect();
+    let with: Vec<(String, Value)> = test.params.iter().map(|x| x.name.to_string()).zip(args.iter().cloned()).collect();
     let mut env = it.bind(&test.info, &test.params, args.iter().cloned().map(Some).collect()).ok()?;
     let mut shown = Vec::new();
     for s in &test.body.stmts {
@@ -223,7 +223,7 @@ fn inside(it: &Interp<'_>, r: RuleId, args: Vec<Option<Value>>) -> Vec<Object> {
     for s in &body.stmts {
         let end = copy.exec(&mut env, s);
         let bound = match &s.kind {
-            StmtKind::Let { name, .. } => env.get(name).map(|v| format!("{name} = {}", show(p, v))),
+            StmtKind::Let { name, .. } => env.get(*name).map(|v| format!("{name} = {}", show(p, v))),
             _ => None,
         };
         let failed = match &end {

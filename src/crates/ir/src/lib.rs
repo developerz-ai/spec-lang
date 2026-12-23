@@ -37,6 +37,7 @@ pub mod library;
 mod load;
 mod lower;
 mod mentions;
+pub mod name;
 pub mod names;
 mod native;
 pub mod num;
@@ -60,6 +61,7 @@ pub use load::{
 pub use lower::text::{escape, note_text, quote};
 pub use lower::{core_notes, nearest, slots_of, variant_written};
 pub use mentions::{Mentions, mentions};
+pub use name::Name;
 pub use names::{NameTarget, NameUse};
 pub use native::{CheckOp, EngineOp, ExpandOp, Native};
 pub use program::*;

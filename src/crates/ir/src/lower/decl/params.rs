@@ -5,6 +5,7 @@ use crate::ids::ModuleId;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::library::form;
+use crate::name::Name;
 use crate::native::Native;
 use crate::program::*;
 use crate::ty::Ty;
@@ -46,7 +47,7 @@ impl Lowerer {
             };
             self.bind_local(&mut cx, &p.name.name, false, p.name.span)?;
             out.push(Param {
-                name: p.name.name.clone(),
+                name: Name::new(&p.name.name),
                 mode: Mode::Val,
                 ty,
                 default,
@@ -105,11 +106,11 @@ pub(super) fn without_notes(p: &ast::Param) -> R<()> {
 }
 
 /// The name of a field none of `fields` has.
-pub(super) fn new_field(fields: &[Field], name: &ast::Ident) -> R<String> {
+pub(super) fn new_field(fields: &[Field], name: &ast::Ident) -> R<Name> {
     if fields.iter().any(|f| f.name == name.name) {
         return Err(IrError::error("E-NAME-AMBIG", name.span, format!("field `{}` is declared twice", name.name)));
     }
-    Ok(name.name.clone())
+    Ok(Name::new(&name.name))
 }
 
 pub(super) fn body_value(decl: &ast::Decl) -> Option<&ast::Value> {

@@ -8,6 +8,7 @@
 //! [`ExprKind::Method`] (`xs.filter(...)`) are looked up on the value.
 
 use crate::ids::*;
+use crate::name::Name;
 use crate::num::{Dim, Num, Suffix, Word};
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
@@ -76,7 +77,7 @@ pub enum ExprKind {
     // ---- names ----
     /// A parameter, `let`/`var`, `for` variable, pattern binding, lambda
     /// parameter, `it`, or `self` in a claim.
-    Local(String),
+    Local(Name),
     Const(ConstId),
     /// Reads the state's current value.
     State(StateId),
@@ -108,14 +109,14 @@ pub enum ExprKind {
     /// `recv.name(args)`: a member of a type, looked up on the value.
     Method {
         recv: Box<Expr>,
-        name: String,
+        name: Name,
         args: Vec<Arg>,
     },
     /// `recv.name`: a record field, a member without parentheses (`size`, `keys`,
     /// `steps`, ...), a state of a world, or an argument of an event.
     Prop {
         recv: Box<Expr>,
-        name: String,
+        name: Name,
     },
     /// `recv[key]`: fails `Missing` when absent.
     Index {
@@ -125,7 +126,7 @@ pub enum ExprKind {
     /// `recv.with(f: v, ...)`.
     With {
         recv: Box<Expr>,
-        fields: Vec<(String, Expr)>,
+        fields: Vec<(Name, Expr)>,
     },
     /// An operation of a library's handler read as a value, without a call:
     /// `out.text`, a test handler.
@@ -223,7 +224,7 @@ pub enum ExprKind {
     },
     /// A use of a local that owns its value.
     Take {
-        name: String,
+        name: Name,
         how: Take,
     },
     /// A plain value becoming owned: the `return` of a result `own T`.
@@ -441,7 +442,7 @@ pub struct Stmt {
 #[derive(Clone, Debug)]
 pub enum StmtKind {
     Let {
-        name: String,
+        name: Name,
         mutable: bool,
         ty: Option<Ty>,
         value: Expr,
@@ -468,7 +469,7 @@ pub enum StmtKind {
     Return(Option<Expr>),
     Assert(Expr),
     For {
-        var: String,
+        var: Name,
         iter: Expr,
         body: Block,
     },
@@ -534,7 +535,7 @@ pub enum PlaceRoot {
     State(StateId),
     /// A `var`, and the type written on it: every write keeps it.
     Local {
-        name: String,
+        name: Name,
         ty: Option<Ty>,
     },
     /// `Uart.data = 65;` in a test: a register, set from the device's side.
@@ -543,14 +544,14 @@ pub enum PlaceRoot {
 
 #[derive(Clone, Debug)]
 pub enum PlaceStep {
-    Field(String),
+    Field(Name),
     Index(Expr),
 }
 
 /// `x => body`, `(a, b) => body`, or an argument that mentions `it`.
 #[derive(Clone, Debug)]
 pub struct Lambda {
-    pub params: Vec<String>,
+    pub params: Vec<Name>,
     pub body: LambdaBody,
     pub module: ModuleId,
     pub span: Span,
@@ -575,7 +576,7 @@ pub enum Pattern {
     /// `_`.
     Wild,
     /// A name not in scope: binds it.
-    Bind(String, Span),
+    Bind(Name, Span),
     /// A literal, or a name in scope: compares equal.
     Value(Expr),
     /// `Held(by, _)`, `Some(x)`, `Open`, and a trace reply's `Ok(v)`, `Err(_)`.

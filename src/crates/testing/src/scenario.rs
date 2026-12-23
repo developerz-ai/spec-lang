@@ -494,7 +494,7 @@ impl<'p> Ctx<'p> {
             Err(h) => return stopped(it, h, test.info.name_span, None),
         };
         if let Some(record) = &mut it.record {
-            for (p, v) in test.params.iter().filter_map(|p| Some((p, env.get(&p.name)?))) {
+            for (p, v) in test.params.iter().filter_map(|p| Some((p, env.get(p.name)?))) {
                 record.value(&p.name, &show(self.prog, v));
             }
         }

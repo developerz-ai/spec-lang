@@ -197,7 +197,7 @@ impl Interp<'_> {
     pub(crate) fn claim(&mut self, v: &Value, of: &ClaimUse) -> Halted<Option<String>> {
         let claim = self.prog.claim(of.id);
         let mut env = Env::of(&of.args);
-        env.push("self", v.clone());
+        env.push(Name::new("self"), v.clone());
         match self.eval(&mut env, &claim.expr) {
             Ok(Value::Bool(true)) => Ok(None),
             Ok(Value::Bool(false)) => {

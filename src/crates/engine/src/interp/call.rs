@@ -32,7 +32,7 @@ impl Interp<'_> {
                     return Err(Diag::error("E-TYPE-ARITY", p.span, format!("missing argument `{}`", p.name)).into());
                 }
             };
-            env.push(&p.name, v.clone());
+            env.push(p.name, v.clone());
             vals.push(v);
         }
         for (p, a) in params.iter().zip(&vals) {

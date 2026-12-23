@@ -69,7 +69,7 @@ impl Interp<'_> {
                 Ok(Value::text(&s))
             }
             ExprKind::Local(n) => {
-                env.get(n).cloned().ok_or_else(|| runtime(e.span, format!("`{n}` has no value here")))
+                env.get(*n).cloned().ok_or_else(|| runtime(e.span, format!("`{n}` has no value here")))
             }
             ExprKind::Const(c) => self.constant(*c),
             ExprKind::State(s) if matches!(self.machine.frame, Frame::Task(_)) => self.look(*s, e.span),
@@ -83,7 +83,7 @@ impl Interp<'_> {
             ExprKind::TryCall(x) => self.try_call(env, x),
             ExprKind::CallValue { callee, args } => {
                 let f = self.eval(env, callee)?;
-                let mut vals = Vec::new();
+                let mut vals = Vec::with_capacity(args.len());
                 for a in args {
                     vals.push(self.eval(env, a)?);
                 }
@@ -98,7 +98,7 @@ impl Interp<'_> {
                 if let (Value::World(w), Some(Member::WorldState(s))) = (&r, self.typed.member(e)) {
                     return self.state_of(w, *s, e.span);
                 }
-                self.prop(self.stands_for(recv, r), name, e.span)
+                self.prop(self.stands_for(recv, r), *name, e.span)
             }
             ExprKind::Index { recv, key } => {
                 let r = self.eval(env, recv).map(|v| self.stands_for(recv, v))?;
@@ -109,7 +109,7 @@ impl Interp<'_> {
                 let r = self.eval(env, recv)?;
                 let mut vals = Vec::new();
                 for (n, x) in fields {
-                    vals.push((n.clone(), self.eval(env, x)?));
+                    vals.push((*n, self.eval(env, x)?));
                 }
                 self.with(env, e, r, vals)
             }
@@ -159,7 +159,7 @@ impl Interp<'_> {
             }
             ExprKind::ArrayFill(x) => self.array_fill(env, x, e.span),
             ExprKind::Lambda(id) => {
-                let (captured, targs) = (env.vars.clone(), env.targs.clone());
+                let (captured, targs) = (env.all(), env.targs.clone());
                 Ok(Value::Func(Rc::new(Closure { lambda: *id, captured, targs })))
             }
             ExprKind::If { cond, then, els } => {
@@ -277,7 +277,13 @@ impl Interp<'_> {
     }
 
     /// Call a function value with positional arguments.
-    pub(crate) fn apply(&mut self, f: &Value, args: Vec<Value>, span: spec_lang_syntax::Span) -> Halted<Value> {
+    pub(crate) fn apply(
+        &mut self,
+        f: &Value,
+        args: impl IntoIterator<Item = Value, IntoIter: ExactSizeIterator>,
+        span: spec_lang_syntax::Span,
+    ) -> Halted<Value> {
+        let args = args.into_iter();
         let Value::Func(c) = f else {
             return Err(runtime(span, format!("{} is not a function", show(self.prog, f))));
         };
@@ -288,9 +294,9 @@ impl Interp<'_> {
                 format!("the function takes {} argument(s), given {}", lambda.params.len(), args.len()),
             ));
         }
-        let mut env = Env { targs: c.targs.clone(), vars: c.captured.clone() };
+        let mut env = Env::of_lambda(&c.targs, &c.captured, lambda.params.len());
         for (p, a) in lambda.params.iter().zip(args) {
-            env.push(p, a);
+            env.push(*p, a);
         }
         match &lambda.body {
             LambdaBody::Expr(x) => self.eval(&mut env, x),

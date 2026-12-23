@@ -153,7 +153,7 @@ impl Lowerer {
                             let field = |f: &Field, inside: &mut Vec<TypeId>| {
                                 let ty = self.data_ty(&f.ty, inside)?;
                                 let written = self.prog.snippet(f.span).to_string();
-                                Some(NoteParam { name: f.name.clone(), ty, written, default: None })
+                                Some(NoteParam { name: f.name.to_string(), ty, written, default: None })
                             };
                             let params = v.fields.iter().map(|f| field(f, inside)).collect::<Option<_>>()?;
                             Some(NoteVariant { name: v.name.clone(), params })
