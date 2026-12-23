@@ -91,6 +91,8 @@ export type Answer = "replies" | "loses the request" | "loses the reply" | "come
 /** How much may follow one call before it is taken for a circle. */
 const SETTLE = 100_000;
 
+const HALF = (1n << 32n) - 1n;
+
 /** The property that a table names. */
 const read = (v: Tagged, name: string): unknown => (v as unknown as Record<string, unknown>)[name];
 
@@ -123,12 +125,18 @@ export abstract class Engine<W extends Machine> extends Passes<W> {
     return this.kernel.now.get(this.w);
   }
 
-  /** `Id.fresh()`. */
-  abstract freshId(): bigint;
   /** `random.int(lo..=hi)`. */
   abstract randomInt(range: Range): bigint;
   /** `random.token()`. */
   abstract randomToken(): string;
+
+  /** `Id.fresh()`: of one seed no two are equal, and their order says nothing. */
+  freshId(): bigint {
+    const n = this.count("ids", (ids) => ids + 1n);
+    if (n > HALF) stop("E-RUNTIME", "2^32 fresh ids were taken");
+    const low = this.kernel.counters.get(this.w).seed & HALF;
+    return HALF + 1n + (((n ^ low) * 0x9e3779b1n) & HALF);
+  }
 
   // ---- calls ----
 

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { lock } from "../lib/lock.ts";
 import { filesHash, filesUnder, keep, sync } from "./files.ts";
 import { type Checks, differences, lastLines, objects, type Refusal, refusalProblems, sideChecks } from "./judge.ts";
+import { engineOf, playKills } from "./kills.ts";
 import { type Pool, shards } from "./pool.ts";
 import { BUILD_LIMITS, capture, type Ran } from "./process.ts";
 import type { Program } from "./programs.ts";
@@ -164,21 +165,27 @@ async function check(run: Run, target: string, project: string, p: Program, chec
 /** Where a printed app's `bin/build` puts its executable. */
 const EXECUTABLES: Record<string, string> = { rust: "target/release", ts: "dist", ruby: "exe", cpp: "build" };
 
-/** Prints the program's app into `dir`; gives the hash of its files and of what it must do. */
+/** Prints the program's app into `dir`; gives the hash of its files and of what it must do. One to be refused is. */
 async function printApp(run: Run, target: string, p: Program, runs: Runs, dir: string): Promise<string> {
   rmSync(dir, { recursive: true, force: true });
   const ran = await capture([run.spec, "build", p.path, "--app", runs.apps.get(target) ?? "", "--out", dir], BUILD_LIMITS);
   run.times.add(target, "print", ran.cost);
+  const code = runs.refused.get(target);
+  if (code !== undefined) {
+    const codes = [...ran.err.matchAll(/^error\[([A-Z-]+)\]/gm)].map((m) => m[1]);
+    if (ran.code !== 0 && codes.length > 0 && codes.every((c) => c === code)) return ` refused ${code}`;
+    throw new Error(`${target}: the app of ${p.name} is not refused with ${code}\n${lastLines(ran.err, 15).join("\n")}`);
+  }
   if (ran.code !== 0) throw new Error(`${target}: the app of ${p.name} is not printed\n${lastLines(ran.err, 15).join("\n")}`);
   return filesHash(
     dir,
     filesUnder(dir),
-    JSON.stringify(runs, (_, v) => (v instanceof Map ? [...v] : v)),
+    JSON.stringify([runs, p.kills], (_, v) => (v instanceof Map ? [...v] : v)),
   );
 }
 
 /** Builds the printed app and plays its cases; gives what is wrong, or the side of one the busy machine stopped. */
-async function playApp(run: Run, target: string, runs: Runs, dir: string): Promise<string[] | Side> {
+async function playApp(run: Run, target: string, p: Program, runs: Runs, dir: string): Promise<string[] | Side> {
   const built = await capture([join(dir, "bin/build")], BUILD_LIMITS, CXX_CACHE);
   run.times.add(target, "build", built.cost);
   if (built.ended === "clock") return unjudged(target, lastLines(built.err, 25));
@@ -191,7 +198,8 @@ async function playApp(run: Run, target: string, runs: Runs, dir: string): Promi
     if (ran.ended === "clock") late = ran;
     return ran;
   });
-  return late === undefined ? wrong : unjudged(target, lastLines(late.err, 5));
+  if (late !== undefined) return unjudged(target, lastLines(late.err, 5));
+  return p.kills === undefined ? wrong : [...wrong, ...(await playKills(p.kills, executable, runs.bin, engineOf(run.spec, p.path)))];
 }
 
 /** Judge every program on one target. */
@@ -224,17 +232,28 @@ export async function judgeTarget(run: Run, target: string, programs: Program[],
     if (due.length === 0) return sides;
 
     sync(join(printed, target), [...shared, ...due.flatMap((p) => own.get(p.name) ?? [])], project);
+    const taken = due.filter((p) => p.runs !== undefined && !p.runs.refused.has(target));
+    const appDir = join(run.work, "apps", target);
+    for (const { name } of taken) {
+      const from = join(run.work, "printed-apps", target, name);
+      sync(from, filesUnder(from), join(appDir, name));
+    }
     const app = (p: Program): Promise<string[] | Side> => {
       const { runs } = p;
-      if (runs === undefined) return Promise.resolve([]);
-      const from = join(run.work, "printed-apps", target, p.name);
-      const dir = join(run.work, "apps", target, p.name);
-      sync(from, filesUnder(from), dir);
-      return run.pool.run(Number.POSITIVE_INFINITY, () => playApp(run, target, runs, dir));
+      if (runs === undefined || !taken.includes(p)) return Promise.resolve([]);
+      return run.pool.run(Number.POSITIVE_INFINITY, () => playApp(run, target, p, runs, join(appDir, p.name)));
     };
     const names = due.map((p) => p.name);
     const broken = await build(run, target, project, names);
     await read(run, target, project, names, broken);
+    // An app also has the runtimes of its libraries, which no check meets.
+    await read(
+      run,
+      target,
+      appDir,
+      taken.map((p) => p.name),
+      broken,
+    );
     await Promise.all(
       due.map(async (p) => {
         const unbuilt = broken.get(p.name);

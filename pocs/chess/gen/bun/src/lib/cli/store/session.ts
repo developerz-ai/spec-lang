@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import * as rt from "../../../runtime/index.ts";
 import { replaceAtomically } from "./atomic-write.ts";
-import { decodeWorld, encodeWorld, Full, OtherStates, type Stored, Unfit } from "./codec.ts";
+import { type Form, Full, OtherStates, Unfit } from "./codec.ts";
 import { readJson } from "./json-reader.ts";
 import { LOCK_WAIT_MS, type LockMode, lock } from "./lock.ts";
 import type { StoreError } from "./store-error.ts";
@@ -17,9 +17,9 @@ export type Session<T> = { readonly ok: true; readonly value: T } | { readonly o
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** A missing store is the initial world; anything else that is not a world of the program is unreadable. */
-function load<W extends rt.Machine, V>(
+export function load<W extends rt.Machine, V>(
   program: rt.Program<W, V>,
-  layout: readonly Stored<W>[],
+  form: Form<W>,
   w: W,
   path: string,
 ): Session<Uint8Array | undefined> {
@@ -41,7 +41,7 @@ function load<W extends rt.Machine, V>(
   const json = readJson(text);
   if (!json.ok) return unreadable;
   try {
-    decodeWorld(layout, json.value, w);
+    form.decode(json.value, w);
     if (!rt.lawful(program, w, rt.still)) return unreadable;
   } catch (e) {
     if (e instanceof OtherStates) return { ok: false, error: `unreadable: ${e.message}` };
@@ -51,13 +51,30 @@ function load<W extends rt.Machine, V>(
   return { ok: true, value: bytes };
 }
 
+/** Replaces the store by the world as it is now, unless it holds that already: `old` is what was read. */
+export function save<W>(form: Form<W>, w: W, path: string, old: Uint8Array | undefined): Session<undefined> {
+  let text: string;
+  try {
+    text = form.encode(w);
+  } catch (e) {
+    if (e instanceof Full) return { ok: false, error: "full" };
+    throw e;
+  }
+  const bytes = Buffer.from(text, "utf8");
+  // Byte-identical: the commit is already on disk, so the replace is skipped.
+  if (old !== undefined && bytes.equals(old)) return { ok: true, value: undefined };
+  return replaceAtomically(path, bytes, process.pid)
+    ? { ok: true, value: undefined }
+    : { ok: false, error: "unwritable" };
+}
+
 /**
  * Runs `body` on the stored world with the lock held from before the read until after the write. `commit` false
  * (a refusal, or a rule that only reads) leaves the store as it is. A shared lock is never followed by a write.
  */
 export function withStore<W extends rt.Machine, V, T>(
   program: rt.Program<W, V>,
-  layout: readonly Stored<W>[],
+  form: Form<W>,
   w: W,
   path: string,
   mode: LockMode,
@@ -66,23 +83,13 @@ export function withStore<W extends rt.Machine, V, T>(
   const held = lock(path, mode, LOCK_WAIT_MS);
   if (!held.ok) return held;
   try {
-    const loaded = load(program, layout, w, path);
+    const loaded = load(program, form, w, path);
     if (!loaded.ok) return loaded;
     const step = body();
     if (!step.commit) return { ok: true, value: step.value };
     if (mode === "shared") throw new Error("a rule under a shared lock tried to write the store");
-    let text: string;
-    try {
-      text = encodeWorld(layout, program.value(w));
-    } catch (e) {
-      if (e instanceof Full) return { ok: false, error: "full" };
-      throw e;
-    }
-    const bytes = Buffer.from(text, "utf8");
-    // Byte-identical: the commit is already on disk, so the replace is skipped.
-    if (loaded.value !== undefined && bytes.equals(loaded.value)) return { ok: true, value: step.value };
-    if (!replaceAtomically(path, bytes, process.pid)) return { ok: false, error: "unwritable" };
-    return { ok: true, value: step.value };
+    const saved = save(form, w, path, loaded.value);
+    return saved.ok ? { ok: true, value: step.value } : saved;
   } finally {
     held.release();
   }

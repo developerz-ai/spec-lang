@@ -31,6 +31,7 @@ use plan::Plan;
 use spec_lang_diag::Diag;
 use spec_lang_emit::Project;
 use spec_lang_lir::pending::refuse;
+use spec_lang_lir::plan::Need;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 
 /// The printer `spec-lang build` finds by target.
@@ -43,6 +44,11 @@ pub static PRINTER: TypeScript = TypeScript;
 impl Printer for TypeScript {
     fn targets(&self) -> &'static [&'static str] {
         &["ts", "bun"]
+    }
+
+    /// An app in which something waits: its libraries' runtimes perform it (`libs/cli/real/ts/waits/`).
+    fn takes(&self) -> &'static [Need] {
+        &[Need::Kernel]
     }
 
     fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {

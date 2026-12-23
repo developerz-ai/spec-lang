@@ -125,12 +125,14 @@ export function commands<W>(app: rt.App<W>): readonly Command<W>[] {
   return out;
 }
 
-export function helpText<W>(bin: string, commands: readonly Command<W>[]): string {
+/** What `--help` prints; `own` are the commands that no rule of the program is. */
+export function helpText<W>(bin: string, commands: readonly Command<W>[], own: readonly string[] = []): string {
   return [
     `usage: ${bin} <command> [args]`,
     "",
     "commands:",
     ...commands.map((c) => ["  ", c.name, ...c.params.map((p) => ` ${p.usage}`)].join("")),
+    ...own.map((name) => `  ${name}`),
     "",
   ].join("\n");
 }

@@ -55,6 +55,29 @@ fn a_runtime_is_copied_without_what_is_the_directorys_own() {
 }
 
 #[test]
+fn what_only_an_app_that_waits_needs_is_copied_into_none_other() {
+    let conf = "executable = bin.name\nwaits = later\nstays = cmd.serve\n";
+    let libs = directory(
+        "later",
+        &[
+            ("shell/vocab.slg", SHELL),
+            ("shell/real/lang/runtime.conf", conf),
+            ("shell/real/lang/later/loop.x", "loop"),
+            ("shell/real/lang/later.x", "main"),
+        ],
+    );
+    let body = format!("@on(cmd(\"serve\"))\nrule go() = {{ }}\n@on(cmd(\"list\"))\nrule list() = {{ }}\n{APP}");
+    let p = program(libs, &[("m", &body)]);
+    let r = of(&p).unwrap();
+    let paths = |files: Vec<spec_lang_lir::OutFile>| files.into_iter().map(|f| f.path).collect::<Vec<_>>();
+    assert_eq!(paths(r.runner.files("lib").unwrap()), ["lib/later.x"]);
+    assert_eq!(paths(r.runner.files_waiting("lib").unwrap()), ["lib/later.x", "lib/later/loop.x"]);
+    let taken = r.leaves_free(&p.lir, p.app()).expect_err("the command is the app's own");
+    assert_eq!(taken.len(), 1);
+    assert_eq!(taken[0].decl.as_deref(), Some("m.go"));
+}
+
+#[test]
 fn a_handler_and_a_foreign_call_bring_their_libraries() {
     let libs = directory(
         "needed",

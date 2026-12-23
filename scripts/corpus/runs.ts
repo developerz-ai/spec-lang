@@ -13,13 +13,17 @@ export type Step =
   | { kind: "seed"; text: string }
   | { kind: "store"; text: string | null }
   /** For every call after it in the case. */
-  | { kind: "env"; name: string; value: string };
+  | { kind: "env"; name: string; value: string }
+  /** For every call after it, the time instead of the system's: milliseconds since 1970. */
+  | { kind: "clock"; ms: string };
 export type Case = { name: string; steps: Step[] };
 export type Runs = {
   bin: string;
   store: string;
   /** By target, the app that is printed for it. */
   apps: Map<string, string>;
+  /** By target, the code its app is refused with, while its checks are not. */
+  refused: Map<string, string>;
   cases: Case[];
 };
 
@@ -37,16 +41,18 @@ function argsOf(rest: string): string[] {
 }
 
 export function parseRuns(text: string, targets: string[]): Runs {
-  const runs: Runs = { bin: "", store: "", apps: new Map(), cases: [] };
+  const runs: Runs = { bin: "", store: "", apps: new Map(), refused: new Map(), cases: [] };
   let call: Call | undefined;
   const head = (line: string): void => {
-    const [word, name = "", app = "", ...rest] = line.split(" ");
+    const [word, name = "", app = "", code, ...rest] = line.split(" ");
     if ((word === "bin" || word === "store") && name !== "" && app === "" && runs[word] === "") runs[word] = name;
-    else if (word === "app" && targets.includes(name) && app !== "" && rest.length === 0 && !runs.apps.has(name)) runs.apps.set(name, app);
-    else throw new Error("not `bin <name>`, `store <path>` or `app <target> <App>`, each once");
+    else if (word === "app" && targets.includes(name) && app !== "" && rest.length === 0 && !runs.apps.has(name)) {
+      runs.apps.set(name, app);
+      if (code !== undefined) runs.refused.set(name, code);
+    } else throw new Error("not `bin <name>`, `store <path>` or `app <target> <App> [<code>]`, each once");
   };
   const step = (steps: Step[], line: string): void => {
-    const [, sigil = "", rest = ""] = /^([$><=!?&]j?)(?: (.*))?$/.exec(line) ?? [];
+    const [, sigil = "", rest = ""] = /^([$><=!?&@]j?)(?: (.*))?$/.exec(line) ?? [];
     if (sigil === "$") {
       call = { kind: "call", args: argsOf(rest), out: "", err: "", code: 0 };
       steps.push(call);
@@ -56,7 +62,8 @@ export function parseRuns(text: string, targets: string[]): Runs {
       const [, name = "", value = ""] = /^(\w+)=(.*)$/.exec(rest) ?? [];
       if (name === "") throw new Error("not a variable and its value");
       steps.push({ kind: "env", name, value });
-    } else if (call === undefined || steps.at(-1) !== call) throw new Error("no step, and no call before it to say more of");
+    } else if (sigil === "@" && /^\d+$/.test(rest)) steps.push({ kind: "clock", ms: rest });
+    else if (call === undefined || steps.at(-1) !== call) throw new Error("no step, and no call before it to say more of");
     else if (sigil[0] === ">") call.out += `${textOf(sigil, rest)}\n`;
     else if (sigil[0] === "!") call.err += `${textOf(sigil, rest)}\n`;
     else if (sigil === "?" && /^\d+$/.test(rest)) call.code = Number(rest);
@@ -80,15 +87,19 @@ export function parseRuns(text: string, targets: string[]): Runs {
   return runs;
 }
 
+/** The variable by which an app is told something: `BOOK_SHELF_STORE`. */
+export const variableOf = (bin: string, name: string): string => `${bin.toUpperCase().replaceAll("-", "_")}_${name}`;
+
 /** Runs the executable with these arguments in a directory, with these variables. */
 export type Shell = (args: string[], cwd: string, env: Record<string, string>) => Promise<Ran>;
 
 const quoted = (text: string | null): string => (text === null ? "no file" : JSON.stringify(text));
 
 /** The first step of a case where the app does something else; undefined when it does as the case says. */
-async function play(c: Case, store: string, shell: Shell): Promise<string | undefined> {
+async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string | undefined> {
   const dir = mkdtempSync(join(tmpdir(), "corpus-app-"));
   const path = join(dir, store);
+  const clock = join(dir, ".clock");
   const env: Record<string, string> = {};
   try {
     for (const s of c.steps) {
@@ -99,7 +110,10 @@ async function play(c: Case, store: string, shell: Shell): Promise<string | unde
         const held = existsSync(path) ? readFileSync(path, "utf8") : null;
         if (held !== s.text) return `the store is ${quoted(held)}, not ${quoted(s.text)}`;
       } else if (s.kind === "env") env[s.name] = s.value;
-      else {
+      else if (s.kind === "clock") {
+        writeFileSync(clock, s.ms);
+        env[variableOf(bin, "CLOCK")] = clock;
+      } else {
         const ran = await shell(s.args, dir, env);
         const call = JSON.stringify(s.args);
         if (ran.out !== s.out) return `${call} prints ${quoted(ran.out)}, not ${quoted(s.out)}`;
@@ -117,7 +131,7 @@ async function play(c: Case, store: string, shell: Shell): Promise<string | unde
 export async function playAll(runs: Runs, shell: Shell): Promise<string[]> {
   const said: string[] = [];
   for (const c of runs.cases) {
-    const wrong = await play(c, runs.store, shell);
+    const wrong = await play(c, runs, shell);
     if (wrong !== undefined) said.push(`runs.txt, ${c.name}: ${wrong}`);
   }
   return said;

@@ -82,6 +82,8 @@ fn shape_text(app: &AppModel, shape: &Shape) -> String {
         Shape::Bool => "Shape::Bool".into(),
         Shape::Int => "Shape::Int".into(),
         Shape::Text => "Shape::Text".into(),
+        // `AppModel::of` refuses it.
+        Shape::Time => UNPRINTED.into(),
         Shape::Option(x) => format!("Shape::Option({})", of(x)),
         Shape::List(x) => format!("Shape::List({})", of(x)),
         Shape::Set(x) => format!("Shape::Set({})", of(x)),
@@ -190,6 +192,7 @@ fn as_data_items(cx: &mut Cx<'_>, app: &AppModel) -> BTreeMap<TypeId, String> {
             | Shape::Bool
             | Shape::Int
             | Shape::Text
+            | Shape::Time
             | Shape::Option(_)
             | Shape::List(_)
             | Shape::Set(_)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseRuns, playAll } from "./runs.ts";
 
@@ -15,6 +15,7 @@ describe("runs.txt", () => {
       bin: "shop",
       store: ".shop.json",
       apps: new Map([["ts", "ShopTs"]]),
+      refused: new Map(),
       cases: [
         {
           name: "one",
@@ -30,8 +31,15 @@ describe("runs.txt", () => {
     });
   });
 
+  it("names the code with which an app is refused, and sets the time", () => {
+    const runs = parseRuns(`${HEAD}app ruby ShopRuby E-UNSUPPORTED\n# case: one\n@ 1500\n`, ["ts", "ruby"]);
+    expect([...runs.apps.keys()]).toEqual(["ts", "ruby"]);
+    expect(runs.refused).toEqual(new Map([["ruby", "E-UNSUPPORTED"]]));
+    expect(runs.cases[0]?.steps).toEqual([{ kind: "clock", ms: "1500" }]);
+  });
+
   it("refuses a line that is none, and a file that leaves something out", () => {
-    for (const line of ["> before a call", '$ "add"', "$ add", "? x", "+ x", '>j "', "& no value"])
+    for (const line of ["> before a call", '$ "add"', "$ add", "? x", "+ x", '>j "', "& no value", "@ noon"])
       expect(() => parse(`# case: one\n${line}\n`)).toThrow("runs.txt:5");
     expect(() => parse('# case: one\n$ ["a"]\n= x\n> late\n')).toThrow("runs.txt:7");
     for (const line of ["app go ShopGo", "app ts Twice", "bin", "bin other", "name shop"])
@@ -51,6 +59,15 @@ describe("a case", () => {
   it("is right when what is printed, the exit code and the store are", async () => {
     const right = '# case: right\n$ ["a","b"]\n> 2\n? 2\n= a b\n& SHOP=x\n$ ["a"]\n> 1\n? 1\n= a x\n';
     expect(await playAll(parse(right), keeps)).toEqual([]);
+  });
+
+  it("has the time in a file that a variable names", async () => {
+    const reads = async (_: string[], cwd: string, env: Record<string, string>) => {
+      const out = `${readFileSync(env.SHOP_CLOCK ?? "", "utf8")}\n`;
+      expect(env.SHOP_CLOCK?.startsWith(cwd)).toBe(true);
+      return { code: 0, out, err: "", cost: { wall: 0, cpu: 0 } };
+    };
+    expect(await playAll(parse('# case: time\n@ 5\n$ ["a"]\n> 5\n@ 70\n$ ["a"]\n> 70\n'), reads)).toEqual([]);
   });
 
   it("says the first thing that is not as written", async () => {

@@ -6,9 +6,11 @@
 
 use crate::names::{Unique, distinct, type_word};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{Brand, FnId, RuleId, StateId, TypeId, dim_text};
+use spec_lang_ir::{Brand, FnId, RuleId, RuleKind, StateId, TypeId, dim_text};
 use spec_lang_lir::facts::{Callee, Effects, Facts};
 use spec_lang_lir::manifest::{Manifest, Named, Note};
+use spec_lang_lir::plan::{self, Need};
+use spec_lang_lir::program::{State, StateRole};
 use spec_lang_lir::{Body, DTy, Extern, Info, LTy, Lir, Param, TypeDef};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -37,8 +39,19 @@ pub struct AppModel {
     pub externs: Vec<Foreign>,
     /// The states the app stores between its runs, by id: [`stored`].
     pub states: Vec<StateShape>,
+    /// Something of the app waits, falls due or is answered once: [`AppModel::waiting`] only.
+    pub waits: Option<Waits>,
     /// `rules: [...]`, then the shape's parameters.
     pub params: Vec<AppParam>,
+}
+
+/// What the app's store keeps for the kernel, and whether the app can stay (`libs/cli/real/README.md`, What waits).
+#[derive(Clone, Debug)]
+pub struct Waits {
+    /// The states of the kernel, by id, each under its name.
+    pub states: Vec<StateShape>,
+    /// Something can fall due.
+    pub falls: bool,
 }
 
 /// A declared type a library can meet.
@@ -63,13 +76,21 @@ pub enum Shape {
     Bool,
     Int,
     Text,
+    /// In [`AppModel::waiting`] only.
+    Time,
     Option(TypeIndex),
     List(TypeIndex),
     Set(TypeIndex),
     Map(TypeIndex, TypeIndex),
     Tuple(Vec<TypeIndex>),
-    Record { ty: TypeId, fields: Vec<FieldShape> },
-    Sum { ty: TypeId, variants: Vec<VariantShape> },
+    Record {
+        ty: TypeId,
+        fields: Vec<FieldShape>,
+    },
+    Sum {
+        ty: TypeId,
+        variants: Vec<VariantShape>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,18 +150,25 @@ pub struct StateShape {
 }
 
 /// The states an app stores between its runs, by id, each with its key: those of the modules that hold a rule the app
-/// can reach. Only a rule of its own module writes a state, so in a run of the app every other keeps its initial value.
-/// A key is the state's name, or its whole path when that name is another stored state's or [`VERSION`].
-pub fn stored(lir: &Lir, app: &Manifest) -> Vec<(StateId, String)> {
-    let modules: BTreeSet<_> = app.rules.iter().map(|r| lir.rule(*r).info.module).collect();
-    let states: Vec<_> = (0..).zip(&lir.states).filter(|(_, s)| modules.contains(&s.info.module)).collect();
+/// can reach, listeners included. Only a rule of its own module writes a state, so in a run of the app every other keeps
+/// its initial value. The kernel's are not among them.
+/// A key is the state's name, or its whole path when that name is another stored state's or one of [`OWN`].
+pub fn stored(lir: &Lir, facts: &Facts, app: &Manifest) -> Vec<(StateId, String)> {
+    let modules: BTreeSet<_> = rules_of(lir, facts, app).map(|r| lir.rule(r).info.module).collect();
+    let kept = |s: &State| s.role != StateRole::Kernel && modules.contains(&s.info.module);
+    let states: Vec<_> = (0..).zip(&lir.states).filter(|(_, s)| kept(s)).collect();
     let keys = distinct(states.iter().map(|(_, s)| &s.info), "_", str::to_string);
-    let whole = |key: String, info: &Info| if key == VERSION { info.qualified.clone() } else { key };
+    let whole = |key: String, info: &Info| if OWN.contains(&key.as_str()) { info.qualified.clone() } else { key };
     states.iter().zip(keys).map(|((i, s), key)| (StateId(*i), whole(key, &s.info))).collect()
 }
 
-/// The key a store keeps for itself: the version of its form.
-const VERSION: &str = "version";
+/// Every rule that runs in the app.
+fn rules_of(lir: &Lir, facts: &Facts, app: &Manifest) -> impl Iterator<Item = RuleId> {
+    plan::reached(lir, facts, app).into_iter().filter_map(|c| if let Callee::Rule(r) = c { Some(r) } else { None })
+}
+
+/// The keys a store keeps for itself: the version of its form, and what waits.
+const OWN: [&str; 2] = ["version", "kernel"];
 
 /// A parameter of the app and the declarations it names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,8 +185,22 @@ pub enum CallableIndex {
 }
 
 impl AppModel {
+    /// For a target whose runtimes run a rule and end. An app in which something waits is refused.
     pub fn of(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
-        let mut b = Builder { lir, facts, types: Vec::new(), index: BTreeMap::new(), words: Unique::new("_") };
+        let what = "an app in which something waits, falls due or is answered once";
+        if plays(lir, facts, app) {
+            return Err(vec![Diag::unsupported(app.span, what).with_decl(&app.qualified)]);
+        }
+        Self::build(lir, facts, app, false)
+    }
+
+    /// For a target whose runtimes also perform what waits, and store a `Time`.
+    pub fn waiting(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
+        Self::build(lir, facts, app, true)
+    }
+
+    fn build(lir: &Lir, facts: &Facts, app: &Manifest, waiting: bool) -> Result<AppModel, Vec<Diag>> {
+        let mut b = Builder { lir, facts, waiting, types: Vec::new(), index: BTreeMap::new(), words: Unique::new("_") };
         let mut errors = Vec::new();
         let named: Vec<Named> = app.params.iter().flat_map(|p| &p.decls).copied().collect();
 
@@ -186,13 +228,14 @@ impl AppModel {
             }
         }
         let mut states = Vec::new();
-        for (id, key) in stored(lir, app) {
+        for (id, key) in stored(lir, facts, app) {
             let s = lir.state(id);
             match b.ty(&s.check) {
                 Some(ty) => states.push(StateShape { id, key, qualified: s.info.qualified.clone(), ty }),
                 None => errors.push(not_data(&s.info, "a state an app stores")),
             }
         }
+        let waits = plays(lir, facts, app).then(|| b.waits(app, &mut errors));
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -219,6 +262,7 @@ impl AppModel {
             fns,
             externs,
             states,
+            waits,
             params,
         })
     }
@@ -250,6 +294,24 @@ fn fns_of(lir: &Lir, named: &[Named]) -> Vec<FnId> {
     out
 }
 
+/// Whether the app needs more of a runtime than to call a rule: something of it waits, falls due, reads the clock, takes
+/// from chance, or keeps replies.
+fn plays(lir: &Lir, facts: &Facts, app: &Manifest) -> bool {
+    let kernel = |s: &StateId| lir.state(*s).role == StateRole::Kernel;
+    let touches = |c: Callee| facts.callee(c).reads.iter().chain(&facts.callee(c).writes).any(kernel);
+    let stored: BTreeSet<StateId> = stored(lir, facts, app).into_iter().map(|(s, _)| s).collect();
+    let deadline = lir.kernel.iter().flat_map(|k| &k.since).any(|s| stored.contains(&s.state));
+    // A timer that writes what the app stores, whether the app names it or not.
+    let timers = lir.kernel.iter().flat_map(|k| &k.timers);
+    let timer =
+        timers.into_iter().any(|t| facts.callee(Callee::Rule(t.rule)).writes.iter().any(|s| stored.contains(s)));
+    let asked = plan::needs(lir, Some(app));
+    deadline
+        || timer
+        || asked.iter().any(|a| a.need == Need::Kernel)
+        || plan::reached(lir, facts, app).into_iter().any(touches)
+}
+
 fn not_data(info: &Info, what: &str) -> Diag {
     let what = format!("{what} whose type is not plain data: `{}`", info.qualified);
     Diag::unsupported(info.span, what).with_decl(info.qualified.clone())
@@ -258,6 +320,8 @@ fn not_data(info: &Info, what: &str) -> Diag {
 struct Builder<'a> {
     lir: &'a Lir,
     facts: &'a Facts,
+    /// See [`AppModel::waiting`].
+    waiting: bool,
     types: Vec<TypeShape>,
     index: BTreeMap<DTy, TypeIndex>,
     words: Unique,
@@ -332,11 +396,42 @@ impl Builder<'_> {
         out
     }
 
+    /// The kernel's states, and what of the program an app that waits cannot have.
+    fn waits(&mut self, app: &Manifest, errors: &mut Vec<Diag>) -> Waits {
+        let lir = self.lir;
+        let runs: BTreeSet<RuleId> = rules_of(lir, self.facts, app).collect();
+        let mut refuse = |r: RuleId, what: &str| {
+            let info = &lir.rule(r).info;
+            errors.push(Diag::unsupported(info.span, what).with_decl(&info.qualified));
+        };
+        for r in runs.iter().filter(|r| lir.rule(**r).kind == RuleKind::Task) {
+            refuse(*r, "a task in an app");
+        }
+        let timers = lir.kernel.iter().flat_map(|k| &k.timers).map(|t| t.rule);
+        for r in timers.filter(|r| !runs.contains(r)) {
+            refuse(r, &format!("a timer that the app `{}` does not name: its times would pass unseen", app.name));
+        }
+        let mut states = Vec::new();
+        for (id, s) in (0..).map(StateId).zip(&lir.states).filter(|(_, s)| s.role == StateRole::Kernel) {
+            let (key, qualified) = (s.info.name.clone(), s.info.qualified.clone());
+            match declared(&s.ty).and_then(|d| self.ty(&d)) {
+                Some(ty) => states.push(StateShape { id, key, qualified, ty }),
+                None => errors.push(not_data(&s.info, "what an app keeps for later")),
+            }
+        }
+        Waits { states, falls: lir.kernel.as_ref().is_some_and(|k| !k.falls.is_empty()) }
+    }
+
+    /// Whether every value of the type is plain data.
+    fn is_data(&self, d: &DTy) -> bool {
+        is_data(self.lir, self.waiting, d, &mut BTreeSet::new())
+    }
+
     /// The parameters and the result, `None` when one is not plain data.
     fn signature(&mut self, ps: &[Param], result: &LTy, check: Option<&DTy>) -> Option<(Vec<ParamShape>, TypeIndex)> {
         let of_value = declared(result);
         let result = check.or(of_value.as_ref())?;
-        if !ps.iter().map(|p| &p.check).chain([result]).all(|d| is_data(self.lir, d, &mut BTreeSet::new())) {
+        if !ps.iter().map(|p| &p.check).chain([result]).all(|d| self.is_data(d)) {
             return None;
         }
         let shape = |b: &mut Self, p: &Param| {
@@ -351,7 +446,7 @@ impl Builder<'_> {
         if let Some(i) = self.index.get(d) {
             return Some(*i);
         }
-        if !is_data(self.lir, d, &mut BTreeSet::new()) {
+        if !self.is_data(d) {
             return None;
         }
         let i = self.types.len();
@@ -378,16 +473,17 @@ impl Builder<'_> {
             DTy::Bool => Shape::Bool,
             DTy::Int | DTy::Range { .. } => Shape::Int,
             DTy::Text => Shape::Text,
+            DTy::Time => Shape::Time,
+            DTy::Unchecked(of) => return self.shape(&declared(of)?),
             DTy::Where(base, _) => self.shape(base)?,
             DTy::Option(x) => Shape::Option(self.ty(x)?),
             DTy::List(x) => Shape::List(self.ty(x)?),
             DTy::Set(x) => Shape::Set(self.ty(x)?),
             DTy::Map(k, v) => Shape::Map(self.ty(k)?, self.ty(v)?),
             DTy::Tuple(xs) => Shape::Tuple(xs.iter().map(|x| self.ty(x)).collect::<Option<_>>()?),
-            DTy::Trace(_) | DTy::Unchecked(_) => return None,
+            DTy::Trace(_) => return None,
             // No runtime has a shape for these: `spec_lang_lir::pending` refuses a program with one.
-            DTy::Time
-            | DTy::Decimal { .. }
+            DTy::Decimal { .. }
             | DTy::Exact
             | DTy::Word(_)
             | DTy::Id(_)
@@ -423,14 +519,15 @@ impl Builder<'_> {
     }
 }
 
-/// Whether every value of the type is plain data: no event and no trace inside.
-fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
+/// Whether every value of the type is plain data: no event and no trace inside, and a `Time` only where `time`.
+fn is_data(lir: &Lir, time: bool, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
     match d {
         DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } => true,
-        DTy::Trace(_) | DTy::Unchecked(_) => false,
+        DTy::Time => time,
+        DTy::Unchecked(of) => declared(of).is_some_and(|d| is_data(lir, time, &d, seen)),
+        DTy::Trace(_) => false,
         // Not until a [`Shape`] says how a library sees one.
-        DTy::Time
-        | DTy::Decimal { .. }
+        DTy::Decimal { .. }
         | DTy::Exact
         | DTy::Word(_)
         | DTy::Id(_)
@@ -446,18 +543,18 @@ fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
         | DTy::FloatRange { .. }
         | DTy::Len { .. }
         | DTy::Func(..) => false,
-        DTy::Option(x) | DTy::List(x) | DTy::Set(x) | DTy::Where(x, _) => is_data(lir, x, seen),
-        DTy::Map(k, v) => is_data(lir, k, seen) && is_data(lir, v, seen),
-        DTy::Tuple(xs) => xs.iter().all(|x| is_data(lir, x, seen)),
+        DTy::Option(x) | DTy::List(x) | DTy::Set(x) | DTy::Where(x, _) => is_data(lir, time, x, seen),
+        DTy::Map(k, v) => is_data(lir, time, k, seen) && is_data(lir, time, v, seen),
+        DTy::Tuple(xs) => xs.iter().all(|x| is_data(lir, time, x, seen)),
         DTy::Named(t) if !seen.insert(*t) => true,
         DTy::Named(t) => {
             let d = lir.ty(*t);
             match &d.def {
                 _ if d.builtin => false,
-                TypeDef::Alias { of } => is_data(lir, of, seen),
-                TypeDef::Record { fields } => fields.iter().all(|f| is_data(lir, &f.check, seen)),
+                TypeDef::Alias { of } => is_data(lir, time, of, seen),
+                TypeDef::Record { fields } => fields.iter().all(|f| is_data(lir, time, &f.check, seen)),
                 TypeDef::Sum { variants } => {
-                    variants.iter().flat_map(|v| &v.fields).all(|f| is_data(lir, &f.check, seen))
+                    variants.iter().flat_map(|v| &v.fields).all(|f| is_data(lir, time, &f.check, seen))
                 }
                 TypeDef::RuleSet { .. } | TypeDef::Template => false,
             }

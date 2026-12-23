@@ -26,6 +26,10 @@ The file of `@store` holds the states of the modules that have a rule the app ca
 
 The whole format is in [`real/README.md`](real/README.md#the-store).
 
+## An app in which something waits
+
+A timer, a deadline or an event works in an app as it does in a test, with the real clock for `clock.advance`. Each command first does what fell due since the last one, each thing once and at its own time. `<bin> serve` stays and does it when it is due. A kill at any moment loses nothing and does nothing twice; the one line that can come twice is one that was being sent. [What waits](real/README.md#what-waits) has the rules, `src/corpus/app-remind` an example. TypeScript runs such an app; the other languages refuse it.
+
 ## Limits
 
 - One POC wrote it, for one program. Derived parsing (flags, sets, sums as words) is a table in the POC's card, not a declaration here: the toolchain checks a rule's trigger, not that its parameters have a command-line form.

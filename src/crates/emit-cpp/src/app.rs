@@ -132,6 +132,8 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
             Shape::Bool => ("Bool", None),
             Shape::Int => ("Int", None),
             Shape::Text => ("Text", None),
+            // `AppModel::of` refuses it.
+            Shape::Time => (UNPRINTED, None),
             Shape::Option(x) => ("Option", Some(format!(".args = {{{}}}", refs(&[*x])))),
             Shape::List(x) => ("List", Some(format!(".args = {{{}}}", refs(&[*x])))),
             Shape::Set(x) => ("Set", Some(format!(".args = {{{}}}", refs(&[*x])))),

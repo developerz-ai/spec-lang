@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import type { Expected } from "./judge.ts";
+import { type Kills, parseKills } from "./kills.ts";
 import type { Status } from "./reply.ts";
 import { parseRuns, type Runs } from "./runs.ts";
 
@@ -18,6 +19,8 @@ export type Program = {
   warns: Set<string>;
   /** What its app does at a shell, when it says so. */
   runs?: Runs;
+  /** What is drawn from while that app is killed. */
+  kills?: Kills;
 };
 
 /** `spec-lang test`'s options for every program: it has no warning but those it names. */
@@ -71,7 +74,7 @@ function read(name: string, path: string, sides: string[]): Program {
     const refused = existsSync(join(ROOT, path, "refused")) ? parseRefused(file("refused"), sides) : new Map<string, string>();
     // The LIR evaluator prints no app, and neither does a target that refuses the program.
     const targets = sides.filter((s) => s !== "lir" && !refused.has(s));
-    const runs = file("runs.txt");
+    const [runs, kills] = [file("runs.txt"), file("kills.txt")];
     return {
       name,
       path,
@@ -79,6 +82,7 @@ function read(name: string, path: string, sides: string[]): Program {
       refused,
       warns: parseWarns(file("warns")),
       ...(runs && { runs: parseRuns(runs, targets) }),
+      ...(kills && { kills: parseKills(kills) }),
     };
   } catch (e) {
     throw new Error(`${path}/${(e as Error).message}`);

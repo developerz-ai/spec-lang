@@ -79,11 +79,14 @@ A program without events, timers, deadlines, tasks, kept replies, clock or chanc
 |---|---|
 | `runtime/src/runtime/kernel.ts` | `rt.Kernel<W>`, the table; `rt.Engine<W>`: what is one commit, what runs next, what falls due |
 | `runtime/src/runtime/task.ts` | a pass over a run of a task: the journal, `all`, `race`, the end of an attempt |
+| `runtime/src/runtime/live.ts` | the engine of an app, and `rt.Waits<W>`, what the app hands its library's runtime: the first of what is ready, the time it is told, chance from the system |
 | `runtime/test/support/world.ts` | the engine of a test: `clock.advance`, `tasks.drain`, faults, chance from a seed |
 | `runtime/test/support/trace.ts` | the engine of a trace: one choice after another, every order drawn |
 | `runtime/test/support/waiting.ts` | what the checks' runner asks of such a program: seeds, a world that goes on, a trace |
 
-`World` has an `engine`, given by whoever runs the program. An engine says what is its own by overriding: `pick` (which of several comes next), `answer` (how a call to the outside ends), `happened` and `taken` (what a trace records), `newSteps`, `due`, `fire`, `freshId`, `randomInt`, `randomToken`. An app's runtime has none yet: an app of such a program does not run.
+`World` has an `engine`, given by whoever runs the program. An engine says what is its own by overriding: `pick` (which of several comes next), `answer` (how a call to the outside ends), `happened` and `taken` (what a trace records), `newSteps`, `due`, `fire`, `randomInt`, `randomToken`.
+
+An app of such a program has `waits` beside its manifest in `src/app.ts`, and `src/main.ts` hands it to the library: `rt.start(app, program, [cli(waits)])`. What it does with it is [the library's contract](../../../libs/cli/real/README.md#what-waits), in `libs/cli/real/ts/waits/`. A task in an app is refused.
 
 `tests/world.rs` prints every program of `lir/vectors/world` and compares each check's digest with what the model in `lir/vectors/model.py` says: 236 checks, tests and the first trace of each law.
 
@@ -103,7 +106,7 @@ A program without events, timers, deadlines, tasks, kept replies, clock or chanc
 
 ## A library's runtime
 
-`libs/<name>/real/ts/index.ts` exports `const <name>: rt.Library`: `handlers` (real ones, by name), `foreign` (calls by symbol) and `main(app, program, libraries)` when it runs apps. It reads `rt.App` and `rt.Program` and imports nothing generated. `runtime.conf` beside it ([keys](../emit/README.md)) names the app note with the executable's name, the roles it needs and fills, and a script for `bin/build` to run first. The first library given to `rt.start` runs the app.
+`libs/<name>/real/ts/index.ts` exports `const <name>: rt.Library`: `handlers` (real ones, by name), `foreign` (calls by symbol) and `main(app, program, libraries)` when it runs apps. It reads `rt.App` and `rt.Program` and imports nothing generated. `runtime.conf` beside it ([keys](../emit/README.md)) names the app note with the executable's name, the roles it needs and fills, and a script for `bin/build` to run first. With `waits = <dir>` an app in which something waits gets that directory too, whose `index.ts` exports `const <name>: (waits: rt.Waits<W>) => rt.Library`. The first library given to `rt.start` runs the app.
 
 Printed code never waits: no `async` outside `src/lib/`.
 

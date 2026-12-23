@@ -14,7 +14,7 @@ export class Unfit extends Error {}
 /** A state the app does not store, or none for one it does: another app wrote it, or another version of this one. */
 export class OtherStates extends Error {}
 
-function unfit(why: string): never {
+export function unfit(why: string): never {
   throw new Unfit(why);
 }
 
@@ -34,10 +34,13 @@ function nullable(t: rt.Type): boolean {
   return b instanceof rt.OptionType || b instanceof rt.UnitType;
 }
 
+/** A whole number as `String` writes it. */
+const WHOLE = /^(0|-?[1-9][0-9]*)$/;
+
 // biome-ignore lint/suspicious/noControlCharactersInRegex: JSON requires these escaped.
 const ESCAPE = /["\\\x00-\x1f]/g;
 
-function quote(s: string): string {
+export function quote(s: string): string {
   return `"${s.replace(ESCAPE, (c) => (c === '"' || c === "\\" ? `\\${c}` : `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`))}"`;
 }
 
@@ -56,6 +59,8 @@ export function encode(t: rt.Type, v: unknown): string {
     if (n > MAX_INT || n < -MAX_INT) throw new Full();
     return String(n);
   }
+  // Its nanoseconds have more digits than most readers of JSON keep of a number.
+  if (b.key === "Time") return quote(String(v));
   if (b instanceof rt.TextType) return quote(v as string);
   if (b instanceof rt.BoolType) return String(v);
   if (b instanceof rt.UnitType) return "null";
@@ -108,6 +113,8 @@ export function decode(t: rt.Type, json: Json): unknown {
     if (json.integer > MAX_INT || json.integer < -MAX_INT) unfit("integer out of range");
     return json.integer;
   }
+  if (b.key === "Time")
+    return json.kind === "string" && WHOLE.test(json.value) ? BigInt(json.value) : unfit("not a time");
   if (b instanceof rt.TextType) return json.kind === "string" ? json.value : unfit("not a string");
   if (b instanceof rt.BoolType) return json.kind === "bool" ? json.value : unfit("not a boolean");
   if (b instanceof rt.UnitType) return json.kind === "null" ? null : unfit("not null");
@@ -190,6 +197,11 @@ export function layout<W extends rt.Machine, V>(program: rt.Program<W, V>, app: 
   const all = app.stored.flatMap(({ state, key }) =>
     program.states.filter((s) => s.name === state).map((s): Stored<W> => ({ key, state: s })),
   );
+  return inOrder(all);
+}
+
+/** The states that are not a collection, then the collections. */
+export function inOrder<W>(all: readonly Stored<W>[]): readonly Stored<W>[] {
   const collection = ({ state }: Stored<W>) => {
     const b = base(state.type);
     return b instanceof rt.ListType || b instanceof rt.SetType || b instanceof rt.MapType;
@@ -197,25 +209,49 @@ export function layout<W extends rt.Machine, V>(program: rt.Program<W, V>, app: 
   return [...all.filter((s) => !collection(s)), ...all.filter(collection)];
 }
 
-/** The world's bytes. Throws `Full` when a value does not fit. */
-export function encodeWorld<W, V>(layout: readonly Stored<W>[], world: V): string {
-  const parts = layout.map(
-    (s) => `${quote(s.key)}:${encode(s.state.type, (world as Record<string, unknown>)[s.state.prop])}`,
-  );
-  const text = `{${['"version":1', ...parts].join(",")}}\n`;
+/** What a store holds of a world, and how. */
+export interface Form<W> {
+  /** The world's bytes. Throws `Full` when a value does not fit. */
+  encode(w: W): string;
+  /** Sets the stored states of `w`; each value is checked against its declared type. */
+  decode(json: Json, w: W): void;
+}
+
+/** The form of a store that holds these states alone. */
+export function worldForm<W>(layout: readonly Stored<W>[]): Form<W> {
+  return {
+    encode: (w) => document(members(layout, w)),
+    decode: (json, w) => setStates(layout, entriesOf(json), w),
+  };
+}
+
+/** The states of `w` as members of an object. */
+export function members<W>(layout: readonly Stored<W>[], w: W): readonly string[] {
+  const world = w as Record<string, unknown>;
+  return layout.map((s) => `${quote(s.key)}:${encode(s.state.type, world[s.state.prop])}`);
+}
+
+export function document(members: readonly string[]): string {
+  const text = `{${['"version":1', ...members].join(",")}}\n`;
   if (!isReadable(text)) throw new Full();
   return text;
 }
 
-/** Sets the stored states of `w` from the JSON; each value is checked against its declared type. */
-export function decodeWorld<W>(layout: readonly Stored<W>[], json: Json, w: W): void {
+/** What a document holds beside its version. */
+export function entriesOf(json: Json): ReadonlyMap<string, Json> {
   if (json.kind !== "object") unfit("not an object");
-  const version = json.entries.get("version");
+  const held = new Map(json.entries);
+  const version = held.get("version");
   if (version?.kind !== "number" || version.integer !== 1n) unfit("not version 1");
-  const unknown = [...json.entries.keys()].find((k) => k !== "version" && !layout.some((s) => s.key === k));
+  held.delete("version");
+  return held;
+}
+
+export function setStates<W>(layout: readonly Stored<W>[], entries: ReadonlyMap<string, Json>, w: W): void {
+  const unknown = [...entries.keys()].find((k) => !layout.some((s) => s.key === k));
   if (unknown !== undefined) throw new OtherStates(`unknown state ${quote(unknown)}`);
   const read = layout.map((s) => {
-    const j = json.entries.get(s.key);
+    const j = entries.get(s.key);
     if (j === undefined) throw new OtherStates(`no state ${quote(s.key)}`);
     return { ...s, json: j };
   });

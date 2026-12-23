@@ -18,9 +18,16 @@ export class Out implements rt.Handler {
 
   /** The lines sent since the last take, each ending in a newline; the handler keeps none. */
   take(): string {
-    const text = this.sent.map((l) => `${l}\n`).join("");
+    return this.drain()
+      .map((l) => `${l}\n`)
+      .join("");
+  }
+
+  /** The same, line by line. */
+  drain(): readonly string[] {
+    const lines = this.sent;
     this.sent = [];
-    return text;
+    return lines;
   }
 
   save(): unknown {

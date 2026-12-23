@@ -174,13 +174,6 @@ export class TestEngine<W extends rt.Machine> extends rt.Engine<W> {
     return (high << 64n) | this.word();
   }
 
-  freshId(): bigint {
-    const n = this.count("ids", (ids) => ids + 1n);
-    if (n > HALF) rt.stop("E-RUNTIME", "2^32 fresh ids were taken");
-    const low = this.kernel.counters.get(this.w).seed & HALF;
-    return HALF + 1n + (((n ^ low) * 0x9e3779b1n) & HALF);
-  }
-
   randomInt(range: rt.Range): bigint {
     const last = range.inclusive ? range.hi : range.hi - 1n;
     if (last < range.lo) rt.stop("E-CLAIM", "a number of an empty range");

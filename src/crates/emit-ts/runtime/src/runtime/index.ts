@@ -12,6 +12,7 @@ export * from "./float.ts";
 export * from "./identity.ts";
 export * from "./int.ts";
 export * from "./kernel.ts";
+export * from "./live.ts";
 export * from "./memo.ts";
 export * from "./pattern.ts";
 export * from "./program.ts";

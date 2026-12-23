@@ -1,0 +1,33 @@
+// One app, once for each language.
+
+use cli;
+use offers;
+
+@why("offers as one static binary")
+@target(rust)
+@bin("offers")
+@store(file(".offers.json"))
+app OffersRust(rules: [offers.make, offers.buy, offers.list]);
+
+@why("offers as a Bun program")
+@target(bun)
+@bin("offers")
+@store(file(".offers.json"))
+app OffersBun(rules: [offers.make, offers.buy, offers.list]);
+
+@why("offers as a Ruby program")
+@target(ruby)
+@bin("offers")
+@store(file(".offers.json"))
+app OffersRuby(rules: [offers.make, offers.buy, offers.list]);
+
+@why("offers as one static binary")
+@target(cpp)
+@bin("offers")
+@store(file(".offers.json"))
+app OffersCpp(rules: [offers.make, offers.buy, offers.list]);
+
+@why("offers that nobody keeps")
+@target(bun)
+@bin("offers")
+app OffersLost(rules: [offers.make, offers.buy, offers.list]);

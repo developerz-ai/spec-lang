@@ -23,6 +23,7 @@ const FILES: &[(&str, &str)] = &[
     ("identity.ts", include_str!("../runtime/src/runtime/identity.ts")),
     ("int.ts", include_str!("../runtime/src/runtime/int.ts")),
     ("kernel.ts", include_str!("../runtime/src/runtime/kernel.ts")),
+    ("live.ts", include_str!("../runtime/src/runtime/live.ts")),
     ("memo.ts", include_str!("../runtime/src/runtime/memo.ts")),
     ("pattern.ts", include_str!("../runtime/src/runtime/pattern.ts")),
     ("program.ts", include_str!("../runtime/src/runtime/program.ts")),

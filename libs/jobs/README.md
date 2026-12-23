@@ -53,6 +53,6 @@ The [suite](tests/calendar.slg) holds the calendar to rows written by a program 
 - A zone is UTC or a fixed distance from it. `Europe/Paris` is refused: a summer needs a table that is not here.
 - The names of months and days, `@daily` and `L` are not read.
 - A weekly trigger is a line of cron: `cron("0 9 * * 1")`.
-- What is due while a program is down is the backend's to make good. Nothing here says that it does.
+- What is due while an app is down is made good by the next start of a `cli` app, one run per due time ([what waits](../cli/real/README.md#what-waits)). TypeScript does it; the other languages refuse such an app.
 - `@retain` and the limits on runs of [29](../../docs/idea/29-first-vocabularies.md#jobs) are not here.
 - `run.*` runs in the engine; every printer refuses a program with a task.

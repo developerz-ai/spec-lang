@@ -138,7 +138,7 @@ fn falls(k: &Kernel, r: RuleId) -> Option<&'static str> {
 }
 
 /// Every declaration that runs in the app: what its own can call, and what those leave to the kernel.
-fn reached(lir: &Lir, facts: &Facts, app: &Manifest) -> BTreeSet<Callee> {
+pub fn reached(lir: &Lir, facts: &Facts, app: &Manifest) -> BTreeSet<Callee> {
     let named = app.params.iter().flat_map(|p| &p.decls).filter_map(|d| match d {
         Named::Rule(r) => Some(Callee::Rule(*r)),
         Named::Fn(f) => Some(Callee::Fn(*f)),

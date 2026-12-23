@@ -283,7 +283,7 @@ fn app(g: &Gen<'_>, a: &Manifest) -> String {
         .iter()
         .map(|p| format!("{} => {}", code::string(&p.name), code::words(&p.decls.iter().map(decl).collect::<Vec<_>>())))
         .collect();
-    let states: Vec<String> = stored(lir, a)
+    let states: Vec<String> = stored(lir, &g.facts, a)
         .iter()
         .map(|(s, key)| format!("{} => {}", code::string(&lir.state(*s).info.qualified), code::string(key)))
         .collect();

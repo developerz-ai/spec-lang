@@ -38,17 +38,31 @@ Checks never meet what a library's runtime does for an app: its arguments, its s
 | Line | Means |
 |---|---|
 | `bin book-shelf` · `store .shelf.json` | at the top: the executable, and the file its store is |
-| `app rust ShelfRust` | at the top, for each target: the app that is printed for it |
+| `app rust ShelfRust` | at the top, for each target: the app that is printed for it. With a code behind it, `app rust RemindRust E-UNSUPPORTED`, the app must be refused with that one, though the program's checks are not |
 | `# case: <name>` | starts a case, in a new empty directory |
 | `$ ["add","x"]` | a call with these arguments, a JSON array |
 | `> text` · `! text` | the call's next line on standard output, on standard error; none means that nothing is written there |
 | `? 3` | the call's exit code; 0 where the line is missing |
 | `& NAME=value` | sets a variable for every call after it in the case |
+| `@ 1766448000000` | sets the app's clock, `<BIN>_CLOCK`, for every call after it: milliseconds since 1970 |
 | `< text` | writes the store: the text and a line feed |
 | `= text` · `= absent` | the store holds exactly the text and a line feed; there is no file |
 | `>j` `!j` `<j` `=j` | the same, with the text as a JSON string literal |
 
 These are the lines of the [parity suite](../../pocs/todo-app/parity/README.md) of the to-do app.
+
+## An app that is killed
+
+`kills.txt` beside a `runs.txt` says that nothing is lost when the app is killed (`kills.ts`). The app has a clock that the judge moves. In each round the clock goes on, `serve` begins, dies at a drawn moment or lives on, and one of the calls is made, every second one with a `SIGKILL` after a drawn time. Of a call that was killed the app is asked whether it was done: what it answers must be the engine's world with that call or the one without. At the end `serve` alone must do and say all that is due, and end with 0 when it is asked to.
+
+| Line | Means |
+|---|---|
+| `rounds 40` | how many calls are drawn |
+| `due ^\d+: ` | a pattern of the lines that something due says, and no answer to a call has; without it none is said |
+| `call ["add","tea","2"] add("tea", seconds: 2)` | one that can be drawn, as a shell has it and as a test says it. The first is never refused; what it makes wait is due within a minute |
+| `ask ["list"] list()` | one that only reads; together they show the states |
+
+The engine's world is `spec-lang run <program> '<the statements>'`. Every line of `due` that it has must be in the output, in the engine's order; after a kill the app may go back to one it has said, once for each kill. What is drawn follows from a seed, which a failure names with the statements so far; which moment of the app a kill meets does not.
 
 ## The digest
 
@@ -90,7 +104,7 @@ A batch project holds each program under `<name>/`; every other file is shared a
 
 ## What a strict reader says
 
-A program can behave right and still be one that nobody would take. So a target whose language has a type checker and a linter that a printed project brings along is read by both (`strict.ts`), and a program with an error or a warning does not agree. TypeScript is: `tsc` once over all programs that are due, `biome check --error-on-warnings` for each, both at the versions of the printed `bun.lock`. The first time, `bun install` fetches them. What it costs stands under `build` in `--times`.
+A program can behave right and still be one that nobody would take. So a target whose language has a type checker and a linter that a printed project brings along is read by both (`strict.ts`), and a program with an error or a warning does not agree. TypeScript is, with the app of a program that has a `runs.txt`: `tsc` once over all programs that are due, `biome check --error-on-warnings` for each, both at the versions of the printed `bun.lock`. The first time, `bun install` fetches them. What it costs stands under `build` in `--times`.
 
 ## Time
 

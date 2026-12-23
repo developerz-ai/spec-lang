@@ -1,0 +1,68 @@
+// app-offers: an offer lapses by itself, and a key buys once. What an app keeps for that: since when an offer is open,
+// and what was answered to which key.
+use cli;
+
+type Status = Open | Bought(by: Text) | Lapsed;
+type Offer(what: Text, status: Status = Open);
+type Key = Text where 0 < self.size;
+
+state offers: Map[Int, Offer] = Map(1 -> Offer("the first"));
+state sold: Int = 0;
+
+@edge(Open -> Bought, via: mark)
+@edge(Open -> Lapsed, after: 5s)
+flow Life(at: Offer.status);
+
+@why("a new offer, open for five seconds")
+@on(cli("offer"))
+@uses(offers.write, out.write)
+pub rule make(what: Text) = {
+  let no = offers.size + 1;
+  offers[no] = Offer(what);
+  out.line("{no} is open");
+}
+
+@uses(offers[no].write)
+rule mark(no: Int, buyer: Text) = {
+  offers[no].status = Bought(buyer);
+}
+
+@why("the same key again is the same purchase: its answer comes again, and nothing is bought twice")
+@on(cli("buy"))
+@idempotent(key)
+@fails(IllegalMove, Missing)
+@uses(offers[no].write, sold.write, out.write)
+pub rule buy(no: Int, buyer: Text, key: Key) -> Int = {
+  mark(no, buyer: buyer);
+  sold = sold + 1;
+  out.line("{offers[no].what} goes to {buyer}");
+  return sold;
+}
+
+@why("every offer as it stands")
+@on(cli("list"))
+@uses(offers.read, sold.read, out.write)
+pub rule list() = {
+  for no in offers.keys { out.line("{no}: {offers[no].what}, {offers[no].status}"); }
+  out.line("{sold} sold");
+}
+
+@given(clock.at(0s))
+test lapses_by_itself = {
+  make("tea");
+  clock.advance(5s);
+  offers[2].status -> Lapsed;
+  buy(2, buyer: "ana", key: "k") -> fail IllegalMove;
+}
+
+test a_key_buys_once = {
+  make("tea");
+  buy(2, buyer: "ana", key: "k") -> 1;
+  buy(2, buyer: "ana", key: "k") -> 1;
+  buy(1, buyer: "ana", key: "k") -> fail KeyReused;
+  buy(1, buyer: "bob", key: "l") -> 2;
+  out.text -> "2 is open\ntea goes to ana\nthe first goes to bob\n";
+}
+
+law a_sale_is_an_offer_that_was_bought(t: Trace[make | buy]) =
+  t.states.all(s => s.sold == s.offers.values.filter(it.status.is(Bought(_))).size);

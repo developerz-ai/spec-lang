@@ -13,6 +13,8 @@
 //! | `link` | what the build links |
 //! | `package` | a package of the language's registry and its version: `ffi 1.17.4` |
 //! | `build` | a file the build runs or includes |
+//! | `waits` | the directory of what only an app needs in which something waits: a printed project has it then alone |
+//! | `stays` | `trigger.text`: the command of such an app that is the runtime's own, `cli.serve` |
 //!
 //! `requires`, `provides` and `package` may stand on several lines. Any other key is an error.
 
@@ -21,11 +23,11 @@ use crate::real::{CONF, Real};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::LibFrom;
 use spec_lang_lir::facts::Facts;
-use spec_lang_lir::manifest::{Manifest, NoteValue};
+use spec_lang_lir::manifest::{Manifest, Note, NoteValue};
 use spec_lang_lir::{Body, Info, Lir, OutFile};
 use std::collections::{BTreeMap, BTreeSet};
 
-const ONCE: &[&str] = &["entry", "module", "executable", "link", "build"];
+const ONCE: &[&str] = &["entry", "module", "executable", "link", "build", "waits", "stays"];
 const REPEATED: &[&str] = &["requires", "provides", "package"];
 
 /// A library's runtime for one language.
@@ -64,9 +66,21 @@ impl Runtime {
     }
 
     /// Its files, under `into` (empty: the project's root), in path order. Not `runtime.conf`, a `README.md` or a
-    /// dotfile: those are the directory's own.
+    /// dotfile: those are the directory's own. Nor what stands in its directory `waits`.
     pub fn files(&self, into: &str) -> Result<Vec<OutFile>, Diag> {
+        self.files_of(into, false)
+    }
+
+    /// [`Runtime::files`], and those of its directory `waits`: for an app in which something waits.
+    pub fn files_waiting(&self, into: &str) -> Result<Vec<OutFile>, Diag> {
+        self.files_of(into, true)
+    }
+
+    fn files_of(&self, into: &str, waiting: bool) -> Result<Vec<OutFile>, Diag> {
         let mut out = self.real.files().map_err(|e| unreadable(&self.real, &e))?;
+        if let Some(dir) = self.get("waits").filter(|_| !waiting) {
+            out.retain(|f| !f.path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/')));
+        }
         if !into.is_empty() {
             out.iter_mut().for_each(|f| f.path = format!("{into}/{}", f.path));
         }
@@ -126,6 +140,22 @@ impl Runtimes {
     /// Every runtime, the runner first.
     pub fn all(&self) -> impl Iterator<Item = &Runtime> {
         std::iter::once(&self.runner).chain(&self.others)
+    }
+
+    /// Refuses a rule whose command the runner has itself in an app that stays: `@on(cli("serve"))`.
+    pub fn leaves_free(&self, lir: &Lir, app: &Manifest) -> Result<(), Vec<Diag>> {
+        let Some((trigger, own)) = self.runner.get("stays").and_then(|s| s.split_once('.')) else { return Ok(()) };
+        let is_own = |n: &Note| {
+            let text = n.args.first().map(|a| &a.value);
+            n.library == self.runner.library
+                && n.name == trigger
+                && matches!(text, Some(NoteValue::Text(t)) if t == own)
+        };
+        let taken = app.rules.iter().map(|r| lir.rule(*r)).filter(|r| r.triggers.iter().any(is_own));
+        let what = format!("the command `{own}`, which an app has itself when something falls due in it");
+        let refused: Vec<Diag> =
+            taken.map(|r| Diag::unsupported(r.info.span, &what).with_decl(&r.info.qualified)).collect();
+        if refused.is_empty() { Ok(()) } else { Err(refused) }
     }
 
     /// The runtime that fills a role: its library is called that, or it `provides` it.

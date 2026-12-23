@@ -45,6 +45,7 @@ const AROUND: &[&str] = &[
     "app",
     "engine",
     "kernelTable",
+    "waits",
 ];
 
 /// What every world, and every handler, has beside the program's own.
