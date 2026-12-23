@@ -3,82 +3,177 @@
 
 use spec_lang_cache::{Runs, Store};
 use spec_lang_diag::Diag;
-use spec_lang_testing::{Check, Config, Status};
+use spec_lang_testing::{Check, CheckResult, Config, Coverage, Status, checks, covered};
 use spec_lang_types::Checked;
-use spec_lang_verbs::Loaded;
+use spec_lang_verbs::edges::{Edges, edges};
+use spec_lang_verbs::repair::{Among, repair};
+use spec_lang_verbs::story::{Story, told};
+use spec_lang_verbs::{Loaded, Project};
 use spec_lang_world::stack::with_stack;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
+/// A run that takes long says how far it is this often.
+const BREATH: Duration = Duration::from_millis(500);
 /// The message a run sends to the server itself when it has something to say.
 pub(crate) const NEWS: &str = "$/spec-lang/checks";
 
-/// One run of checks of a program. It ends early when this is dropped.
+/// Work on a program beside the server. It ends early when this is dropped.
 pub(crate) struct Run(Arc<Shared>);
 
 /// How one check ended.
 pub(crate) struct Ended {
     /// The whole name of its declaration.
     pub(crate) decl: String,
+    /// Its place in a `@cases`.
+    pub(crate) row: Option<usize>,
+    /// [`Check::name`].
+    pub(crate) name: String,
     pub(crate) status: Status,
     pub(crate) evidence: String,
     pub(crate) diag: Option<Diag>,
 }
 
+/// What a run has found out.
+pub(crate) enum News {
+    Ended(Ended),
+    /// Every check it was to run has ended. It goes on for those that are red.
+    Checked,
+    /// How a red check came to be so.
+    Told(Story),
+    /// The same check again, with the edits that mend it.
+    Mended(Ended),
+    Covered(Coverage),
+    /// The calls at the edges of a declaration, or why there are none.
+    Pinned(Result<Edges, String>),
+}
+
 #[derive(Default)]
 struct Shared {
-    found: Mutex<Vec<Ended>>,
-    done: AtomicBool,
+    news: Mutex<Vec<News>>,
+    /// No news comes after those that are there.
+    over: AtomicBool,
     stop: AtomicBool,
 }
 
-impl Shared {
-    fn found(&self) -> std::sync::MutexGuard<'_, Vec<Ended>> {
-        self.found.lock().unwrap_or_else(PoisonError::into_inner)
+/// Where the work tells what it finds, and hears that nobody wants more.
+struct Desk {
+    shared: Arc<Shared>,
+    tell: Sender<Option<String>>,
+}
+
+impl Desk {
+    fn put(&self, news: News) {
+        self.shared.news.lock().unwrap_or_else(PoisonError::into_inner).push(news);
+    }
+
+    fn say(&self, news: News) {
+        self.put(news);
+        self.ring();
+    }
+
+    fn ring(&self) {
+        // The server may have ended.
+        let _ = self.tell.send(Some(format!(r#"{{"method":"{NEWS}"}}"#)));
+    }
+
+    fn is_unwanted(&self) -> bool {
+        self.shared.stop.load(Ordering::Relaxed)
     }
 }
 
 impl Run {
-    pub(crate) fn start(
+    fn begin(tell: Sender<Option<String>>, work: impl Fn(&Desk) + Send + Sync + 'static) -> Run {
+        let shared = Arc::new(Shared::default());
+        let desk = Desk { shared: Arc::clone(&shared), tell };
+        std::thread::spawn(move || {
+            with_stack(|| work(&desk));
+            desk.shared.over.store(true, Ordering::Release);
+            desk.ring();
+        });
+        Run(shared)
+    }
+
+    /// Run these checks of the program that `project` is, and then find out more about the red ones: how each came to
+    /// be so, and which edits mend it.
+    pub(crate) fn checks(
+        project: Project,
         program: Arc<Loaded<Checked>>,
         chosen: Vec<Check>,
         store: Arc<Store>,
         tell: Sender<Option<String>>,
     ) -> Run {
-        let shared = Arc::new(Shared::default());
-        let run = Run(Arc::clone(&shared));
-        std::thread::spawn(move || {
-            let news = || {
-                // The server may have ended.
-                let _ = tell.send(Some(format!(r#"{{"method":"{NEWS}"}}"#)));
-            };
-            with_stack(|| {
-                let mut runs = Runs::new(&program.program, program.index(), Config::default(), &store);
-                for check in &chosen {
-                    if shared.stop.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let ended = runs.check(*check);
-                    let red = ended.diag.is_some();
-                    let evidence = ended.evidence.to_string();
-                    shared.found().push(Ended { decl: ended.decl, status: ended.status, evidence, diag: ended.diag });
-                    if red {
-                        news();
-                    }
+        Run::begin(tell, move |desk| {
+            let config = Config::default();
+            let mut runs = Runs::new(&program.program, program.index(), config, &store);
+            let mut results: Vec<CheckResult> = Vec::new();
+            let mut said = Instant::now();
+            for check in &chosen {
+                if desk.is_unwanted() {
+                    return;
                 }
-            });
-            shared.done.store(true, Ordering::Release);
-            news();
-        });
-        run
+                let ended = runs.check(*check);
+                let is_red = ended.diag.is_some();
+                desk.put(News::Ended(Ended::of(&ended)));
+                results.push(ended);
+                if is_red || said.elapsed() > BREATH {
+                    desk.ring();
+                    said = Instant::now();
+                }
+            }
+            desk.say(News::Checked);
+            for (check, _) in chosen.iter().zip(&results).filter(|(_, r)| r.status == Status::Fail) {
+                if desk.is_unwanted() {
+                    return;
+                }
+                desk.say(News::Told(told(&program, *check, config)));
+            }
+            if desk.is_unwanted() {
+                return;
+            }
+            repair(&project, &program, &mut results, Among::All, config, &store);
+            let mended = results.iter().filter(|r| r.diag.as_ref().is_some_and(|d| !d.fixes.is_empty()));
+            mended.for_each(|r| desk.put(News::Mended(Ended::of(r))));
+        })
     }
 
-    /// The checks that ended since this was last asked, and whether those are the last of them.
-    pub(crate) fn news(&self) -> (Vec<Ended>, bool) {
+    /// Run every check, whatever is known of it, and find out where none of them went.
+    pub(crate) fn coverage(program: Arc<Loaded<Checked>>, tell: Sender<Option<String>>) -> Run {
+        Run::begin(tell, move |desk| {
+            let all = checks(&program.program.prog);
+            desk.put(News::Covered(covered(&program.program, &all, Config::default()).1));
+        })
+    }
+
+    /// Look for the calls at the edges of a declaration.
+    pub(crate) fn edges(program: Arc<Loaded<Checked>>, decl: String, tell: Sender<Option<String>>) -> Run {
+        Run::begin(tell, move |desk| {
+            let found = program.program.prog.find_decl(&decl).map_err(|_| format!("nothing is called {decl}"));
+            desk.put(News::Pinned(found.and_then(|d| edges(&program, d, Config::default()))));
+        })
+    }
+
+    /// What it has found since this was last asked, and whether that is the last of it.
+    pub(crate) fn news(&self) -> (Vec<News>, bool) {
         // Asked first: what is found before the end is there when the end is.
-        let done = self.0.done.load(Ordering::Acquire);
-        (std::mem::take(&mut *self.0.found()), done)
+        let over = self.0.over.load(Ordering::Acquire);
+        (std::mem::take(&mut *self.0.news.lock().unwrap_or_else(PoisonError::into_inner)), over)
+    }
+}
+
+impl Ended {
+    fn of(result: &CheckResult) -> Ended {
+        let row = result.name.strip_prefix(&result.decl).and_then(|row| row.strip_prefix(" case["));
+        Ended {
+            decl: result.decl.clone(),
+            row: row.and_then(|row| row.strip_suffix(']')?.parse().ok()),
+            name: result.name.clone(),
+            status: result.status,
+            evidence: result.evidence.to_string(),
+            diag: result.diag.clone(),
+        }
     }
 }
 

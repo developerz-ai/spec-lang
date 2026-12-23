@@ -30,6 +30,8 @@ pub struct Edges {
     pub choices: Vec<Choice>,
     /// The table to paste: rows of its own `@cases` for a `fn`, a test for a rule.
     pub table: Vec<String>,
+    /// The rows of its own `@cases` in that, one by one: for a `fn` that has some they go behind those.
+    pub rows: Vec<String>,
     /// The use of a kind that stands for it, `counter seats`: its text is the kind's, so no table goes beside it.
     pub part_of: Option<String>,
     /// What it does hangs on numbers or identities that it draws. A test draws others, so no row can say what comes.
@@ -134,6 +136,7 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
         at: p.location(p.info(d).span).to_string(),
         choices: shown.iter().map(choice).collect(),
         table: table.texts,
+        rows: table.rows,
         part_of,
         drawn,
         out_of_reach: table.out_of_reach,

@@ -1,15 +1,17 @@
-//! What is wrong, as an editor shows it, and the edits that would mend it.
+//! What is wrong, as an editor shows it, and the edits that would mend it ([`crate::act`] offers them).
 
 use crate::checks::Ended;
 use crate::place;
-use crate::workspace::{Doc, Workspace};
 use spec_lang_diag::{Diag, Edit, Saw, Severity};
 use spec_lang_ir::Program;
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_verbs::Project;
-use spec_lang_wire::{Json, Object};
+use spec_lang_wire::Object;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+
+/// Where each code has a page: what it means, a program that has it, and what mends that.
+const PAGES: &str = "https://developerz-ai.github.io/spec-lang/errors/";
 
 /// A diagnostic, and the text it is about.
 pub(crate) struct Found {
@@ -19,8 +21,11 @@ pub(crate) struct Found {
     /// What would mend it, each with what it does.
     pub(crate) fixes: Vec<Fix>,
     pub(crate) span: Option<Span>,
+    pub(crate) code: &'static str,
     /// The declaration whose check found it.
     pub(crate) check_of: Option<String>,
+    /// That check.
+    pub(crate) check: Option<String>,
 }
 
 pub(crate) struct Fix {
@@ -33,8 +38,8 @@ pub(crate) struct Fix {
 
 impl Found {
     pub(crate) fn nowhere(d: Diag) -> Found {
-        let range = place::range("", 0, 0);
-        Found { path: None, diagnostic: shown(&d, range), fixes: Vec::new(), span: None, check_of: None }
+        let diagnostic = shown(&d, place::range("", 0, 0));
+        Found { path: None, diagnostic, fixes: Vec::new(), span: None, code: d.code, check_of: None, check: None }
     }
 }
 
@@ -53,14 +58,15 @@ pub(crate) fn found(project: &Project, sources: &SourceMap, d: &Diag) -> Option<
         }
         Some(out)
     };
-    let sure = (!d.edits.is_empty())
-        .then(|| Some(Fix { title: title(&d.edits, sources), sure: true, edits: edits(&d.edits)? }));
+    let sure =
+        (!d.edits.is_empty()).then(|| Some(Fix { title: title(d, sources), sure: true, edits: edits(&d.edits)? }));
     let ran = d.fixes.iter().map(|f| Some(Fix { title: f.does.clone(), sure: true, edits: edits(&f.edits)? }));
     let offered = d.alternatives.iter().filter(|a| !a.edits.is_empty());
     let offered = offered.map(|a| Some(Fix { title: a.does.clone(), sure: false, edits: edits(&a.edits)? }));
     let fixes = sure.into_iter().chain(ran).chain(offered).flatten().collect();
     let diagnostic = shown(d, place::range(&file.text, span.lo, span.hi));
-    Some(Found { path: Some(PathBuf::from(&file.path)), diagnostic, fixes, span: Some(span), check_of: None })
+    let path = Some(PathBuf::from(&file.path));
+    Some(Found { path, diagnostic, fixes, span: Some(span), code: d.code, check_of: None, check: None })
 }
 
 /// What a check found. The test that shows a broken law can be put below it.
@@ -68,6 +74,7 @@ pub(crate) fn found_by(project: &Project, p: &Program, ended: &Ended) -> Option<
     let d = ended.diag.as_ref()?;
     let mut found = found(project, &p.sources, d)?;
     found.check_of = Some(ended.decl.clone());
+    found.check = Some(ended.name.clone());
     let law = p.find_decl(&ended.decl).ok().map(|law| p.info(law).span);
     if let (Some(c), Some(at)) = (&d.counterexample, law)
         && let Some(file) = p.sources.get(at.file)
@@ -82,16 +89,18 @@ pub(crate) fn found_by(project: &Project, p: &Program, ended: &Ended) -> Option<
     Some(found)
 }
 
-fn title(edits: &[Edit], sources: &SourceMap) -> String {
+/// What the edits of a diagnostic do.
+fn title(d: &Diag, sources: &SourceMap) -> String {
     let quote = |text: &str| {
         let line = text.trim().lines().next().unwrap_or("").trim();
         if text.trim().lines().count() > 1 { format!("`{line} ..`") } else { format!("`{line}`") }
     };
-    match edits {
+    match d.edits.as_slice() {
+        _ if d.code == "E-MATCH-MISSING" => "Write the arms that are missing".into(),
         [one] if one.text.is_empty() => format!("Take out {}", quote(sources.slice(one.span))),
         [one] if one.span.lo == one.span.hi => format!("Add {}", quote(&one.text)),
         [one] => format!("Write {}", quote(&one.text)),
-        _ => format!("Make the {} edits this needs", edits.len()),
+        edits => format!("Make the {} edits this needs", edits.len()),
     }
 }
 
@@ -105,6 +114,7 @@ fn shown(d: &Diag, range: Object) -> Object {
         .set("range", range)
         .set("severity", severity)
         .set("code", d.code)
+        .set("codeDescription", Object::new().set("href", format!("{PAGES}{}", d.code)))
         .set("source", "spec-lang")
         .set("message", message(d))
 }
@@ -133,21 +143,4 @@ fn message(d: &Diag) -> String {
     }
     lines.extend(d.notes.iter().cloned());
     lines.join("\n")
-}
-
-/// `textDocument/codeAction`: the edits for what is wrong in this range.
-pub(crate) fn actions(w: &Workspace, doc: &Doc, lo: u32, hi: u32) -> Json {
-    let Some(state) = w.state(doc) else { return Json::Arr(Vec::new()) };
-    let own = crate::uri::path(&doc.uri);
-    let there = |f: &&Found| f.path == own && f.span.is_some_and(|s| s.lo <= hi && lo <= s.hi);
-    let action = |f: &Found, fix: &Fix| {
-        let changes = fix.edits.iter().filter_map(|(path, edits)| Some((w.text(path)?.0, Json::from(edits.clone()))));
-        Object::new()
-            .set("title", &fix.title)
-            .set("kind", "quickfix")
-            .set("diagnostics", [f.diagnostic.clone()].into_iter().collect::<Json>())
-            .set("isPreferred", fix.sure)
-            .set("edit", Object::new().set("changes", changes.collect::<Object>()))
-    };
-    state.found.iter().filter(there).flat_map(|f| f.fixes.iter().map(move |fix| action(f, fix))).collect()
 }

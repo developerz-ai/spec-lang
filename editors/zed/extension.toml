@@ -1,0 +1,18 @@
+id = "spec-lang"
+name = "spec-lang"
+description = "Colours, outline and the language server of spec-lang (.slg)"
+version = "0.1.0"
+schema_version = 1
+authors = ["developerz.ai"]
+repository = "https://github.com/developerz-ai/spec-lang"
+
+[language_servers.spec-lang]
+name = "spec-lang"
+languages = ["spec-lang"]
+
+# Zed builds the parser from a commit. After a change of tree-sitter-slg/src, name one that has it.
+# sha256 of src/parser.c there: dd370ab747af686adb0bc61e176a9e2cf6974ef68440d591f8cfaf89d556e2bd
+[grammars.slg]
+repository = "https://github.com/developerz-ai/spec-lang"
+rev = "12a6ac36954f5d0a8dc404df825bd132645c9407"
+path = "editors/tree-sitter-slg"

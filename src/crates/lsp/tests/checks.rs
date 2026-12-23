@@ -5,7 +5,7 @@
 mod support;
 
 use spec_lang_wire::Json;
-use support::{Editor, get, json, range};
+use support::{Editor, get, range};
 
 const CARDS: &str = "\
 type Person = Ana | Bob;
@@ -92,7 +92,7 @@ fn what_cannot_run_says_why() {
     e.change(AT, &CARDS.replace("cups * 3", "cups * thrice"));
     assert!(why(&mut e, "cards.price").contains("the program has errors"));
     let other = e.ask("workspace/executeCommand", r#"{"command":"rm"}"#).unwrap_err();
-    assert!(get(&other, "message").as_str().unwrap().contains("this server has the command spec-lang.run"));
+    assert!(get(&other, "message").as_str().unwrap().contains("no `rm` with such arguments"));
 }
 
 /// The law shows the calls that break it, and one action keeps them as a test below it.
@@ -133,7 +133,8 @@ fn the_lenses_are_drawn_anew() {
     let can = r#"{"workspace":{"codeLens":{"refreshSupport":true}}}"#;
     let hello = format!(r#"{{"processId":null,"rootUri":"{folder}","capabilities":{can}}}"#);
     let offers = e.ask("initialize", &hello).unwrap();
-    assert_eq!(get(&offers, "capabilities/executeCommandProvider"), &json(r#"{"commands":["spec-lang.run"]}"#));
+    let commands = get(&offers, "capabilities/executeCommandProvider/commands");
+    assert_eq!(get(commands, "0"), &Json::from("spec-lang.run"));
     e.tell("initialized", "{}");
     e.open(AT);
     let shown = e.shows(AT, &["F-LAW 18:2-18:77"]);

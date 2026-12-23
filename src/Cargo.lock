@@ -381,6 +381,7 @@ dependencies = [
  "spec-lang-testing",
  "spec-lang-types",
  "spec-lang-verbs",
+ "spec-lang-view",
  "spec-lang-wire",
  "spec-lang-world",
 ]

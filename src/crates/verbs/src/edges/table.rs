@@ -25,6 +25,8 @@ pub(super) fn state(p: &Program, d: DeclRef, s: &StateDecl) -> String {
 pub(super) struct Table {
     /// The rows of a `fn` that it does not have; for a rule a test for each world it was called in.
     pub(super) texts: Vec<String>,
+    /// The rows among them that are of the `@cases` of a `fn`, one by one.
+    pub(super) rows: Vec<String>,
     /// The states of other modules that some of the calls need: a `@given` sets those of its own module and no others.
     pub(super) out_of_reach: Vec<String>,
     /// The calls with a value that is not shown: a row with a hole in it is no example.
@@ -77,7 +79,7 @@ pub(super) fn of<'a>(
     let test = in_a_test(name);
     let note =
         |rows: &[String]| format!("@cases(\n{})\n", rows.iter().map(|r| format!("  {r},\n")).collect::<String>());
-    let mut out = Vec::new();
+    let (mut out, mut own) = (Vec::new(), Vec::new());
     for (i, (world, now, rows)) in worlds.iter().enumerate() {
         if let (DeclRef::Fn(f), true) = (d, world.is_empty()) {
             let is_there = |r: &&String| {
@@ -87,6 +89,7 @@ pub(super) fn of<'a>(
             let new: Vec<String> = rows.iter().filter(is_there).cloned().collect();
             if !new.is_empty() {
                 out.push(note(&new));
+                own = new;
             }
             continue;
         }
@@ -119,5 +122,5 @@ pub(super) fn of<'a>(
         };
         out.push(format!("{text}test {test}_at_its_edges{number}({}){gives} = {{\n  {body}\n}}\n", taken.join(", ")));
     }
-    Table { texts: out, out_of_reach: out_of_reach.into_iter().collect(), hidden }
+    Table { texts: out, rows: own, out_of_reach: out_of_reach.into_iter().collect(), hidden }
 }

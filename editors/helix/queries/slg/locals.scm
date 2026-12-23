@@ -1,0 +1,1 @@
+../../../tree-sitter-slg/queries/locals.scm

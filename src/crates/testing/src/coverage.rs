@@ -17,6 +17,17 @@ pub struct Coverage {
     pub uncovered: Vec<Uncovered>,
     /// The refusals that only generated runs came to, as `module.rule.Error`: no example says that one is right.
     pub derived_only: Vec<String>,
+    /// Every place that was looked at, for whoever shows the text: those with nothing missing too.
+    pub looked_at: Vec<LookedAt>,
+}
+
+/// A body or a choice, and the ways through it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LookedAt {
+    pub what: What,
+    pub at: Span,
+    pub went: Vec<&'static str>,
+    pub missing: Vec<&'static str>,
 }
 
 /// One way that no run went.
@@ -78,10 +89,14 @@ pub fn covered(program: &Checked, checks: &[Check], config: Config) -> (Report, 
             .map(|(r, g)| format!("{}.{}", p.qualified(&r.info), g.error.error.name))
             .collect();
         examples.add(drawn);
-        let look = |d| Look { p, came: &examples, decl: d, found: Vec::new() }.of();
-        let uncovered = p.own().flat_map(look).collect();
+        let (mut uncovered, mut looked_at) = (Vec::new(), Vec::new());
+        for decl in p.own() {
+            let look = Look { p, came: &examples, decl, found: Vec::new(), looked_at: Vec::new() }.of();
+            uncovered.extend(look.found);
+            looked_at.extend(look.looked_at);
+        }
         let report = Report { config, checks: results, micros: clock.elapsed().as_micros() };
-        (report, Coverage { uncovered, derived_only })
+        (report, Coverage { uncovered, derived_only, looked_at })
     })
 }
 
@@ -91,10 +106,11 @@ struct Look<'a> {
     came: &'a Came,
     decl: DeclRef,
     found: Vec<Uncovered>,
+    looked_at: Vec<LookedAt>,
 }
 
 impl<'a> Look<'a> {
-    fn of(mut self) -> Vec<Uncovered> {
+    fn of(mut self) -> Self {
         let p = self.p;
         let (body, guards) = match self.decl {
             DeclRef::Fn(f) => (&p.func(f).body, Vec::new()),
@@ -105,20 +121,26 @@ impl<'a> Look<'a> {
             }
             DeclRef::Law(l) => {
                 self.body(&p.law(l).body);
-                return self.found;
+                return self;
             }
-            _ => return self.found,
+            _ => return self,
         };
         let name = p.info(self.decl).name_span;
         guards.iter().for_each(|g| self.guard(g));
-        let Some(body) = body.expr() else { return self.found };
+        let Some(body) = body.expr() else { return self };
+        self.look(What::Body, name, &[(self.ways(name).yes, "run")]);
         if self.ways(name).yes {
             self.body(body);
         } else if guards.iter().all(|g| self.ways(g.cond.span).yes) {
             // Else a guard that never let anybody through says why.
             self.miss(What::Body, name, "run", None);
         }
-        self.found
+        self
+    }
+
+    fn look(&mut self, what: What, at: Span, ways: &[(bool, &'static str)]) {
+        let that = |came: bool| ways.iter().filter(|w| w.0 == came).map(|w| w.1).collect();
+        self.looked_at.push(LookedAt { what, at, went: that(true), missing: that(false) });
     }
 
     fn ways(&self, at: Span) -> Ways {
@@ -131,10 +153,12 @@ impl<'a> Look<'a> {
 
     fn guard(&mut self, g: &'a Guard) {
         let ways = self.ways(g.cond.span);
+        let both = [(ways.yes, "accepted"), (ways.no, "refused")];
+        self.look(What::Guard, g.cond.span, &both);
         if ways == Ways::default() {
             return;
         }
-        for (went, missing) in [(ways.yes, "accepted"), (ways.no, "refused")] {
+        for (went, missing) in both {
             if !went {
                 self.miss(What::Guard, g.cond.span, missing, None);
             }
@@ -186,6 +210,10 @@ impl<'a> Look<'a> {
         choices.sort_by_key(|(_, at)| (at.lo, at.hi));
         for (what, at) in choices {
             let ways = self.ways(at);
+            match what {
+                What::Arm => self.look(what, at, &[(ways.yes, "taken")]),
+                _ => self.look(what, at, &[(ways.yes, "true"), (ways.no, "false")]),
+            }
             match what {
                 What::Arm if !ways.yes => self.miss(what, at, "taken", None),
                 What::Arm => {}

@@ -50,15 +50,28 @@ pub(crate) fn name_states(p: &mut Program) -> (Typed, Vec<Diag>) {
 
 /// Every expression of the program's own declarations, those of their claims included.
 pub(crate) fn expressions(p: &Program) -> Vec<&Expr> {
+    p.own().flat_map(|d| expressions_of(p, d)).collect()
+}
+
+/// Every expression of one declaration, those of its claims included.
+pub(crate) fn expressions_of(p: &Program, d: DeclRef) -> Vec<&Expr> {
     let mut out = Vec::new();
-    for d in p.own() {
-        let mut claims = Vec::new();
-        types_of(p, d).into_iter().for_each(|t| claims_in(t, &mut claims));
-        let roots = exprs_of(p, d).into_iter().chain(claims.into_iter().map(|c| &p.claim(c).expr));
-        roots.for_each(|e| walk_expr(p, e, &mut |x| out.push(x)));
-        if let DeclRef::Test(t) = d {
-            walk_block(p, &p.test(t).body, &mut |x| out.push(x));
-        }
+    let mut claims = Vec::new();
+    types_of(p, d).into_iter().for_each(|t| claims_in(t, &mut claims));
+    let roots = exprs_of(p, d).into_iter().chain(claims.into_iter().map(|c| &p.claim(c).expr));
+    roots.for_each(|e| walk_expr(p, e, &mut |x| out.push(x)));
+    if let DeclRef::Test(t) = d {
+        walk_block(p, &p.test(t).body, &mut |x| out.push(x));
+    }
+    out
+}
+
+/// Every statement of one declaration.
+pub(crate) fn statements_of(p: &Program, d: DeclRef) -> Vec<&Stmt> {
+    let mut out = Vec::new();
+    exprs_of(p, d).into_iter().for_each(|e| walk_stmts_in_expr(p, e, &mut |s| out.push(s)));
+    if let DeclRef::Test(t) = d {
+        walk_stmts_in_block(p, &p.test(t).body, &mut |s| out.push(s));
     }
     out
 }
@@ -163,15 +176,9 @@ fn written(p: &Program, typed: &Typed, slot: Slot, out: &mut Vec<Span>) {
         out.extend(fields.zip(words).filter(|(is_it, _)| *is_it).map(|(_, word)| word));
     };
     let mut places = Vec::new();
-    let mut stmt = |s: &Stmt| {
+    for s in p.own().flat_map(|d| statements_of(p, d)) {
         if let StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } = &s.kind {
             places.push(place.clone());
-        }
-    };
-    for d in p.own() {
-        exprs_of(p, d).into_iter().for_each(|e| walk_stmts_in_expr(p, e, &mut stmt));
-        if let DeclRef::Test(t) = d {
-            walk_stmts_in_block(p, &p.test(t).body, &mut stmt);
         }
     }
     let mut expr = |e: &Expr| {

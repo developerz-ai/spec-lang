@@ -1,11 +1,15 @@
 //! What a word means: its declaration, its uses, what is said of it, and another name for it.
 
+use crate::colour::written;
 use crate::place;
-use crate::workspace::{Here, Workspace};
+use crate::state::State;
+use crate::view::Here;
+use crate::workspace::Workspace;
 use spec_lang_ir::{DeclRef, NameTarget, Program};
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::Span;
 use spec_lang_verbs::names::{Named, at, declared, rename, type_at, type_of_local, uses};
+use spec_lang_verbs::story::Story;
 use spec_lang_verbs::view::card;
 use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
@@ -16,8 +20,8 @@ const LINES: usize = 16;
 
 /// The word at a place, what it means, and the place.
 pub(crate) struct Word<'w> {
-    here: Here<'w>,
-    what: Named,
+    pub(crate) here: Here<'w>,
+    pub(crate) what: Named,
     span: Span,
 }
 
@@ -38,7 +42,23 @@ pub(crate) fn hover_type(w: &Workspace, uri: &str, offset: u32) -> Option<Json> 
     Some(Object::new().set("contents", contents).set("range", place::range(&now.text, now.lo, now.hi)).into())
 }
 
-fn location(w: &Workspace, p: &Program, span: Span) -> Option<Object> {
+/// What is said of a place in a red check that means nothing by itself, its `law` or a sign: how it came to be red.
+pub(crate) fn hover_story(w: &Workspace, uri: &str, offset: u32) -> Option<Json> {
+    let here = w.here(uri, offset)?;
+    let holds = |s: Span| s.file == here.file && s.lo <= here.offset && here.offset <= s.hi;
+    let d = here.p.own().find(|d| holds(here.p.info(*d).span))?;
+    let told = stories(here.state, &here.p.qualified(here.p.info(d)))?;
+    Some(Object::new().set("contents", Object::new().set("kind", "markdown").set("value", told)).into())
+}
+
+/// The runs that make the checks of a declaration red, told; `None` where there are none.
+pub(crate) fn stories(state: &State, decl: &str) -> Option<String> {
+    let red = state.ended.get(decl)?.iter().filter_map(|e| state.stories.get(&e.name));
+    let told: Vec<String> = red.map(Story::markdown).collect();
+    (!told.is_empty()).then(|| told.join("\n"))
+}
+
+pub(crate) fn location(w: &Workspace, p: &Program, span: Span) -> Option<Object> {
     let now = w.now(p, span)?;
     Some(Object::new().set("uri", now.uri).set("range", place::range(&now.text, now.lo, now.hi)))
 }
@@ -55,6 +75,21 @@ impl Word<'_> {
         let declared = declared(p, self.what);
         let all = uses(p, self.what)?.into_iter().filter(|s| with_declaration || Some(*s) != declared);
         Ok(all.filter_map(|s| location(w, p, s)).collect())
+    }
+
+    /// Every use in this document: where it is written, and where it is read.
+    pub(crate) fn highlights(&self, w: &Workspace, uri: &str) -> Option<Json> {
+        const READ: u32 = 2;
+        const WRITE: u32 = 3;
+        let (p, view) = (self.here.p, w.view(uri)?);
+        let (declared, written) = (declared(p, self.what), written(&view));
+        let here = uses(p, self.what).ok()?.into_iter().filter(|s| s.file == self.here.file);
+        let one = |s: Span| {
+            let (lo, hi) = view.now(s)?;
+            let kind = if Some(s) == declared || written.contains(&s.lo) { WRITE } else { READ };
+            Some(Object::new().set("range", view.lines.range(lo, hi)).set("kind", kind))
+        };
+        Some(here.filter_map(one).collect())
     }
 
     pub(crate) fn hover(&self, w: &Workspace) -> Option<Json> {
@@ -104,6 +139,9 @@ impl Word<'_> {
         if let Ok(card) = card(p, &name) {
             out += &format!("\n\n`{name}`: {}", counted(card.checks.len(), "check reaches", "checks reach"));
             out += &format!(" it, {} it.", counted(card.named_by.len(), "declaration names", "declarations name"));
+        }
+        if let Some(told) = stories(self.here.state, &name) {
+            out += &format!("\n\n---\n\n{told}");
         }
         Some(out)
     }

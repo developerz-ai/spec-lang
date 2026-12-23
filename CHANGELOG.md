@@ -14,7 +14,7 @@ The first release of a programming language for AI authors: write rules, tests a
 - **`spec-lang prove`**: claims of types, operations and indexes, for every input and not only the drawn ones, one body at a time.
 - **`spec-lang build`** prints the software: Rust, TypeScript, Ruby and C++, each as a project with a `bin/build` and a `bin/check` of its own. A form that a language cannot take is refused with `E-UNSUPPORTED` and its place.
 - **Libraries**: `cli`, and `game` with `raylib`, in all four languages. The others (web pages, jobs, storage, payments, science and more) are there to check and test with, and have no runtime yet.
-- **For agents and editors**: `spec-lang mcp`, `spec-lang lsp`, a VS Code extension, a tree-sitter grammar.
+- **For agents and editors**: `spec-lang mcp`; `spec-lang lsp`, with edits that mend a mistake and the run that breaks a law as a story; a VS Code extension with a test explorer, coverage and diagrams; a tree-sitter grammar, and what Neovim, Helix and Zed need for it.
 - **To install**: a program without dependencies for Linux, macOS and Windows, by `install.sh`, `install.ps1` or the action for GitHub workflows, with sums, an SBOM and a signed statement of which workflow built each file.
 
 ### Known gaps
@@ -23,5 +23,6 @@ The first release of a programming language for AI authors: write rules, tests a
 - A printed app refuses a number past 2^53 in its store file.
 - Printed code is slower than what a person would write by hand; [the to-do app](https://github.com/developerz-ai/spec-lang/blob/main/pocs/todo-app/README.md) has the measurement.
 - `prove` says nothing yet of laws and of `@post`.
+- Nobody has run the extension for Zed.
 
 [1.0.0]: https://github.com/developerz-ai/spec-lang/releases/tag/v1.0.0

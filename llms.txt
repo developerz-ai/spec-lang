@@ -17,7 +17,7 @@ The order below is the order to read in. A size is that of the file, about four 
 ## To use the tool
 
 - [The toolchain](src/README.md): every command with its options, the reply of `--json`, editing by name, the MCP tools. Long: search it for the command you need (114 kB)
-- [Editors](https://raw.githubusercontent.com/developerz-ai/spec-lang/main/editors/README.md): the language server, VS Code, Neovim, Helix (10 kB)
+- [Editors](https://raw.githubusercontent.com/developerz-ai/spec-lang/main/editors/README.md): the language server, VS Code, Neovim, Helix (15 kB)
 - [Stability](docs/STABILITY.md): what a version promises, and what may move (4 kB)
 
 ## To work on this repository

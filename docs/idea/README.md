@@ -204,7 +204,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `run`, `repl`: what a call answers and changes, from the initial world on | yes | spec-lang run, spec-lang repl |
 | `explain`: ten lessons, each word with a program, each code with a wrong one and a right one, each word of a library with its form and the `use` that brings it; `doctor`: the compilers a build needs | yes | spec-lang explain, spec-lang doctor |
 | `story`: a check, or the run that breaks a law, as given, when, then in plain words; `--markdown` with a sequence diagram | yes | spec-lang story |
-| `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion by type, each check run from its line | yes | spec-lang lsp |
+| `lsp`: diagnostics while somebody types, the edits that mend them, hover, definition, references, rename, formatting, outline, completion by type, signatures, colours by meaning, hints, who calls whom, each check run from its line, the run that breaks a law as a story | yes | spec-lang lsp |
 | `edges`: of each guard and branch of a `fn` or a rule the two calls beside it, and the `@cases` rows that pin them | yes | spec-lang edges |
 | `ask`: each small mistake that no check notices as a question to a person, with the smallest input and the answers as edits | yes | spec-lang ask |
 | `prove`: the claims of types, operations, indexes, `@pre` and `@post` in the bodies of functions and rules, each looked at alone; no law | yes | spec-lang prove |

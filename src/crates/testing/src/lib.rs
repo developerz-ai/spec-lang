@@ -45,12 +45,12 @@ mod trace;
 mod watched;
 
 pub use counterexample::{BrokenPair, BrokenTrace, Counterexample, Judged};
-pub use coverage::{Coverage, Uncovered, What, covered};
+pub use coverage::{Coverage, LookedAt, Uncovered, What, covered};
 pub use found::{Found, Since};
 pub use law::{Retold, RetoldStep, retold};
 pub use look::{Looked, look};
 pub use pending::Pending;
-pub use plan::{Check, Table, checks, checks_of, plan};
+pub use plan::{Check, Table, checks, checks_of, plan, rows_of};
 pub use premises::{Premise, Waits};
 pub use reads::Reads;
 pub use report::{Begun, Calls, CheckResult, Evidence, Kind, Listing, Pairs, Report, Status, Traces};

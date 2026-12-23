@@ -1,16 +1,28 @@
 {
   "name": "spec-lang",
   "displayName": "spec-lang",
-  "description": "Colours, snippets and a language server for spec-lang (.slg)",
+  "description": "Colours, snippets, checks in the test explorer, diagrams and a language server for spec-lang (.slg)",
   "version": "0.1.0",
   "publisher": "developerz-ai",
   "private": true,
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/developerz-ai/spec-lang.git", "directory": "editors/vscode" },
-  "engines": { "vscode": "^1.91.0" },
-  "categories": ["Programming Languages", "Snippets"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/developerz-ai/spec-lang.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Testing"
+  ],
   "main": "./dist/extension.js",
-  "scripts": { "vscode:prepublish": "cd .. && bun run build" },
+  "scripts": {
+    "vscode:prepublish": "cd .. && bun run build"
+  },
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": true,
@@ -29,26 +41,193 @@
         }
       }
     },
+    "commands": [
+      {
+        "command": "spec-lang.newProject",
+        "title": "New project",
+        "category": "spec-lang"
+      },
+      {
+        "command": "spec-lang.showDiagram",
+        "title": "Show a diagram of the program",
+        "category": "spec-lang",
+        "icon": "$(type-hierarchy)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "spec-lang.showDiagram",
+          "when": "editorLangId == slg"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "spec-lang.showDiagram",
+          "when": "editorLangId == slg",
+          "group": "navigation"
+        }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "spec-lang",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "A verb of spec-lang: test, fmt, build"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What stands behind it"
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "spec-lang",
+        "label": "spec-lang",
+        "owner": "spec-lang-task",
+        "source": "spec-lang",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "severity": "error",
+        "pattern": [
+          {
+            "regexp": "^(error|warning|failure|blocked)\\[([A-Z][A-Z0-9-]*)\\]: (.*)$",
+            "severity": 1,
+            "code": 2,
+            "message": 3
+          },
+          {
+            "regexp": "^\\s+--> (.+?):(\\d+):(\\d+)-(\\d+):(\\d+)(?:\\s|$)",
+            "file": 1,
+            "line": 2,
+            "column": 3,
+            "endLine": 4,
+            "endColumn": 5
+          }
+        ]
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "First minutes with spec-lang",
+        "description": "A program that says what must hold, and an interpreter that looks for a run that breaks it.",
+        "steps": [
+          {
+            "id": "program",
+            "title": "Get the program",
+            "description": "Everything but the colours comes from `spec-lang` itself. It has to be on the PATH, or the setting says where it is.\n[Open the setting](command:workbench.action.openSettings?%5B%22spec-lang.server.path%22%5D)",
+            "media": {
+              "markdown": "./walkthrough/program.md"
+            }
+          },
+          {
+            "id": "project",
+            "title": "Begin a project",
+            "description": "A directory with a small program that is green.\n[New project](command:spec-lang.newProject)",
+            "media": {
+              "markdown": "./walkthrough/project.md"
+            },
+            "completionEvents": [
+              "onCommand:spec-lang.newProject"
+            ]
+          },
+          {
+            "id": "law",
+            "title": "Break a law",
+            "description": "Change a rule, save, and read the run that breaks what you promised.",
+            "media": {
+              "markdown": "./walkthrough/law.md"
+            },
+            "completionEvents": [
+              "onCommand:spec-lang.showStory"
+            ]
+          },
+          {
+            "id": "checks",
+            "title": "See every check",
+            "description": "The test explorer has them all, and coverage shows where none of them went.\n[Open the test explorer](command:workbench.view.testing.focus)",
+            "media": {
+              "markdown": "./walkthrough/checks.md"
+            },
+            "completionEvents": [
+              "onView:workbench.view.testing"
+            ]
+          },
+          {
+            "id": "diagram",
+            "title": "See the program",
+            "description": "What uses what, who writes which state, which rule takes a value from one variant to another.\n[Show a diagram](command:spec-lang.showDiagram)",
+            "media": {
+              "markdown": "./walkthrough/diagram.md"
+            },
+            "completionEvents": [
+              "onCommand:spec-lang.showDiagram"
+            ]
+          }
+        ]
+      }
+    ],
     "languages": [
       {
         "id": "slg",
-        "aliases": ["spec-lang", "slg"],
-        "extensions": [".slg"],
-        "configuration": "./language-configuration.json"
+        "aliases": [
+          "spec-lang",
+          "slg"
+        ],
+        "extensions": [
+          ".slg"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/slg-light.svg",
+          "dark": "./icons/slg-dark.svg"
+        }
       }
     ],
     "grammars": [
-      { "language": "slg", "scopeName": "source.slg", "path": "./syntaxes/slg.tmLanguage.json" },
+      {
+        "language": "slg",
+        "scopeName": "source.slg",
+        "path": "./syntaxes/slg.tmLanguage.json"
+      },
       {
         "scopeName": "markdown.slg.codeblock",
         "path": "./syntaxes/slg.markdown.tmLanguage.json",
-        "injectTo": ["text.html.markdown"],
-        "embeddedLanguages": { "meta.embedded.block.slg": "slg" }
+        "injectTo": [
+          "text.html.markdown"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.slg": "slg"
+        }
       }
     ],
-    "snippets": [{ "language": "slg", "path": "./snippets/slg.json" }],
+    "snippets": [
+      {
+        "language": "slg",
+        "path": "./snippets/slg.json"
+      }
+    ],
     "configurationDefaults": {
-      "[slg]": { "editor.tabSize": 2, "editor.insertSpaces": true }
+      "[slg]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
+      }
     }
-  }
+  },
+  "activationEvents": [
+    "onCommand:spec-lang.newProject"
+  ]
 }

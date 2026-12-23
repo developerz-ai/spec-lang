@@ -18,6 +18,7 @@ spec-lang-world.workspace = true
 spec-lang-cache.workspace = true
 spec-lang-ledger.workspace = true
 spec-lang-verbs.workspace = true
+spec-lang-view.workspace = true
 
 [lints]
 workspace = true

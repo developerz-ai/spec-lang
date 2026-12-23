@@ -2,7 +2,9 @@
 
 use crate::checks::Ended;
 use crate::place;
-use crate::workspace::{Doc, State, Workspace, file_at};
+use crate::state::State;
+use crate::view::file_at;
+use crate::workspace::{Doc, Workspace};
 use spec_lang_ir::DeclRef;
 use spec_lang_testing::{Status, checks_of};
 use spec_lang_wire::{Json, Object};
@@ -33,7 +35,7 @@ fn title(state: &State, decl: &str, count: usize) -> String {
     let checks = |n: usize| if n == 1 { "1 check".to_string() } else { format!("{n} checks") };
     match (ended, not_green(Status::Fail), not_green(Status::Blocked)) {
         _ if ended.len() < count => {
-            let going = if state.run.is_some() { "running" } else { "run" };
+            let going = if state.is_checking { "running" } else { "run" };
             format!("{going} {}", checks(count))
         }
         ([one], 0, 0) => format!("passes, {}", one.evidence),

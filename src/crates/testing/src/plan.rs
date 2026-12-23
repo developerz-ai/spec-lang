@@ -5,6 +5,7 @@ use crate::property::Subject;
 use crate::report::Kind;
 use spec_lang_engine::display::show_ty;
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 
 /// One check of a program. Like an id, it means something only in the program it is of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -49,6 +50,16 @@ pub fn checks_of(prog: &Program, d: DeclRef) -> Vec<Check> {
         DeclRef::Law(l) => vec![Check::Law(l)],
         _ => Vec::new(),
     }
+}
+
+/// The rows of the `@cases` of `d`, as they stand in the source.
+pub fn rows_of(prog: &Program, d: DeclRef) -> Vec<Span> {
+    let table = match d {
+        DeclRef::Fn(f) => Table::Fn(f),
+        DeclRef::Test(t) => Table::Test(t),
+        _ => return Vec::new(),
+    };
+    table.rows(prog).iter().map(|row| row.span).collect()
 }
 
 impl Table {

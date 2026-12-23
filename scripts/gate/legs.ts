@@ -455,8 +455,18 @@ export const LEGS: Leg[] = [
   {
     name: "editors",
     area: "editors",
-    about: "the TextMate and tree-sitter grammars colour and parse every .slg file and slg fence of the repository",
-    inputs: ["editors/**", "**/*.slg", "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh"],
+    about: "the grammars colour and parse every .slg file and slg fence of the repository; the extension and what other editors read fit",
+    inputs: [
+      "editors/**",
+      "**/*.slg",
+      "bin/slg-check",
+      "scripts/slg/**",
+      "scripts/lib/*.sh",
+      // The extension's tests hold it against the server's commands, the reports of the toolchain and a program's diagrams.
+      "src/crates/lsp/src/*.rs",
+      "src/golden/**/*.txt",
+      "pocs/todo-app/docs/views/*.json",
+    ],
     fences: ["**/*.md"],
     tools: [],
     run: ["editors/bin/check"],

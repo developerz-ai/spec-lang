@@ -1,6 +1,8 @@
-//! What a text declares, and its one layout. Both need the text alone.
+//! What a text declares, and its one layout, both by the text alone; and what all the open projects declare.
 
+use crate::navigate::location;
 use crate::place;
+use crate::workspace::Workspace;
 use spec_lang_syntax::ast::{Decl, Tail};
 use spec_lang_syntax::{FileId, format, parse_all};
 use spec_lang_wire::{Json, Object};
@@ -26,8 +28,33 @@ fn symbol(text: &str, d: &Decl) -> Object {
         .set("children", children)
 }
 
+/// `workspace/symbol`: the declarations of the open projects with the letters of `query` in this order.
+pub(crate) fn found(w: &Workspace, query: &str) -> Json {
+    let wanted = query.to_lowercase();
+    let fits = |name: &str| {
+        let mut letters = name.chars().flat_map(char::to_lowercase);
+        wanted.chars().all(|c| letters.any(|l| l == c))
+    };
+    let mut out = Vec::new();
+    for (project, p) in w.programs() {
+        let own = p.own().filter(|d| !p.is_part(*d) && fits(&p.qualified(p.info(*d))));
+        for d in own {
+            let info = p.info(d);
+            let is_here = p.sources.get(info.name_span.file).is_some_and(|f| project.path_of(&f.path).is_some());
+            if let Some(at) = is_here.then(|| location(w, p, info.name_span)).flatten() {
+                let symbol = Object::new()
+                    .set("name", &info.name)
+                    .set("kind", number(p.kind_of(d)))
+                    .set("containerName", &p.module(info.module).name);
+                out.push(symbol.set("location", at));
+            }
+        }
+    }
+    out.into()
+}
+
 /// The nearest `SymbolKind` of the protocol; a law is what it calls a boolean, a test an event.
-fn number(kind: &str) -> u32 {
+pub(crate) fn number(kind: &str) -> u32 {
     match kind {
         "type" => 23,
         "const" => 14,

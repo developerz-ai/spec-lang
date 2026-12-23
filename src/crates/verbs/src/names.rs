@@ -3,14 +3,15 @@
 
 use crate::edit::rename::{slots, words};
 use crate::edit::{Refused, give};
-use crate::members::{Slot, expressions};
+use crate::members::{expressions, expressions_of, statements_of};
 use crate::{Loaded, Overlay, Project};
-use spec_lang_ir::{DeclRef, ExprKind, NameTarget, Program};
+use spec_lang_ir::{DeclRef, Expr, ExprKind, NameTarget, Program, Stmt};
 use spec_lang_syntax::{FileId, Span};
 use spec_lang_types::{Offer, infer, members_of};
 use std::borrow::Borrow;
 
 pub use crate::edit::rename::Named;
+pub use crate::members::Slot;
 
 /// What the word at byte `offset` of a file means, and the word. The words that have an entry in `Program::names`, and
 /// the fields and parameters that only a type or a call tells.
@@ -44,6 +45,26 @@ fn named(slot: Slot, declared: Span) -> Named {
 
 fn holds(outer: Span, inner: Span) -> bool {
     outer.file == inner.file && outer.lo <= inner.lo && inner.hi <= outer.hi
+}
+
+/// The declarations that a file of the program writes.
+pub fn written_in(p: &Program, file: FileId) -> impl Iterator<Item = DeclRef> {
+    p.own().filter(move |d| p.info(*d).span.file == file)
+}
+
+/// The expressions that a file writes: what a use of a kind stands for is written elsewhere.
+pub fn expressions_in(p: &Program, file: FileId) -> impl Iterator<Item = &Expr> {
+    written_in(p, file).flat_map(|d| expressions_of(p, d)).filter(move |e| e.span.file == file)
+}
+
+/// The statements that a file writes.
+pub fn statements_in(p: &Program, file: FileId) -> impl Iterator<Item = &Stmt> {
+    written_in(p, file).flat_map(|d| statements_of(p, d)).filter(move |s| s.span.file == file)
+}
+
+/// The parameters and fields that a file declares, each by its word.
+pub fn slots_in(p: &Program, file: FileId) -> impl Iterator<Item = (Slot, Span)> {
+    written_in(p, file).flat_map(|d| slots(p, d)).map(|(slot, word, _)| (slot, word))
 }
 
 /// The word that byte `offset` is in, or right behind.

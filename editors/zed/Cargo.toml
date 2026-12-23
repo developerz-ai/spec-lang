@@ -1,0 +1,16 @@
+[package]
+name = "spec-lang-zed"
+description = "Starts `spec-lang lsp` in Zed."
+version = "0.0.0" # nobody publishes it; the version of the extension stands in extension.toml
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+zed_extension_api = "0.7"
+
+# It is built by Zed, not with the toolchain in src/.
+[workspace]

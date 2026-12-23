@@ -1,0 +1,12 @@
+name = "spec-lang"
+grammar = "slg"
+path_suffixes = ["slg"]
+line_comments = ["// "]
+tab_size = 2
+autoclose_before = ";,:.)]}\" \n\t"
+brackets = [
+  { start = "{", end = "}", close = true, newline = true },
+  { start = "[", end = "]", close = true, newline = true, not_in = ["string", "comment"] },
+  { start = "(", end = ")", close = true, newline = true, not_in = ["string", "comment"] },
+  { start = "\"", end = "\"", close = true, newline = false, not_in = ["string", "comment"] },
+]

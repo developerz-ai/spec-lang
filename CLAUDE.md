@@ -31,7 +31,7 @@ Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End s
 | `src/` | the toolchain, Rust: parser, engine, LIR, and a printer each for Rust, TypeScript, Ruby, C++; own `CLAUDE.md` |
 | `pocs/` | runnable proofs: spec-lang source, hand-projected backends, their gate; each has its own `CLAUDE.md` |
 | `libs/` | libraries a program `use`s: `vocab.slg`, `contract.slg`, `pretend.slg`, `real/<lang>/` runtimes ([009](docs/decisions/009-one-compiler-any-language.md)) |
-| `editors/` | colours, folding and snippets: a VS Code extension, a tree-sitter grammar for Neovim and Helix |
+| `editors/` | a VS Code extension with test explorer and diagrams, a tree-sitter grammar, and what Neovim, Helix and Zed need for it |
 | `play/` | the playground: the interpreter as WebAssembly in one page, laws breaking as you type; `play/bin/build` writes it |
 
 Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `play/` and the repo tooling in `bin/` and `scripts/`: one gate, `bin/check`, runs all of it.
