@@ -51,7 +51,6 @@ pub fn reduced(price: Money[USD], off: Decimal[2]) -> Money[USD] =
   (-0.10USD, 3) -> [-0.04USD, -0.03USD, -0.03USD],
   (5USD, 1) -> [5USD],
 )
-@fails(DivByZero)
 pub fn shares(whole: Money[USD], n: 1..=20) -> List[Money[USD]] = whole.split(n);
 
 @cases((1USD, 3USD) -> 0.3333, (2USD, 3USD) -> 0.6667, (-1USD, 8USD) -> -0.1250)

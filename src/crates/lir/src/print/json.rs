@@ -190,9 +190,11 @@ pub fn expr(e: &Expr) -> Object {
         ExprKind::EffectRead { handler, op, name } => {
             node("effect_read").set("handler", handler.0).set("op", *op).set("name", name)
         }
-        ExprKind::Prim { op, args, fits } => {
-            node("prim").set("op", op.name()).set("args", arr(args, expr)).set_opt("fits", fits.then_some(true))
-        }
+        ExprKind::Prim { op, args, fits, divides } => node("prim")
+            .set("op", op.name())
+            .set("args", arr(args, expr))
+            .set_opt("fits", fits.then_some(true))
+            .set_opt("divides", divides.then_some(true)),
         ExprKind::Lambda(l) => node("lambda")
             .set("params", arr(&l.params, |(n, t)| Object::new().set("name", n).set("ty", lty(t))))
             .set("captures", arr(&l.captures, |(n, t)| Object::new().set("name", n).set("ty", lty(t))))

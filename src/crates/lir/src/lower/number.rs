@@ -168,7 +168,7 @@ impl<'p> Code<'_, 'p> {
             LTy::Exact => n.ratio().ok().and_then(|x| {
                 let (units, scale) = (0..=MOST_DIGITS).find_map(|scale| Some((x.exactly(scale).ok()?, scale)))?;
                 let args = vec![int(units, e.span), int(scale, e.span)];
-                Some(ExprKind::Prim { op: Prim::ExactOf, args, fits: false })
+                Some(ExprKind::Prim { op: Prim::ExactOf, args, fits: false, divides: false })
             }),
             // A `-` before it makes `128i8` the least one: the sum of the two wraps to it.
             LTy::Word(w) => n.whole().ok().map(|n| ExprKind::Int(w.wrap(n))),

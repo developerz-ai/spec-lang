@@ -54,7 +54,7 @@ impl Code<'_, '_, '_> {
             ExprKind::Prim { op: Prim::Not, args, .. } => {
                 args.first().map_or_else(|| Text::atom(UNPRINTED), |x| self.negation(x))
             }
-            ExprKind::Prim { op, args, fits } => {
+            ExprKind::Prim { op, args, fits, .. } => {
                 let given = self.plain(*op, *fits, args).unwrap_or_else(|| {
                     let texts: Vec<Text> = args.iter().enumerate().map(|(i, a)| self.argument(*op, i, a)).collect();
                     self.prim(*op, &texts, &args.iter().collect::<Vec<_>>(), &e.ty)

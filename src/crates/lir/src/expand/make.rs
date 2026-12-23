@@ -88,7 +88,7 @@ impl At {
         self.e(ExprKind::State(s), ty.clone())
     }
     pub(super) fn prim(self, op: Prim, args: Vec<Expr>, ty: LTy) -> Expr {
-        self.e(ExprKind::Prim { op, args, fits: false }, ty)
+        self.e(ExprKind::Prim { op, args, fits: false, divides: false }, ty)
     }
     pub(super) fn add(self, a: Expr, b: impl Into<i128>) -> Expr {
         let ty = a.ty.clone();

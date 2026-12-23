@@ -184,7 +184,7 @@ impl Fx<'_, '_> {
                 let p = format!("crate::machine::{}", self.cx.names.op(*handler, *op));
                 self.call(p, true, Vec::new())
             }
-            ExprKind::Prim { op, args, fits } => self.prim(*op, args, *fits, &e.ty),
+            ExprKind::Prim { op, args, fits, .. } => self.prim(*op, args, *fits, &e.ty),
             ExprKind::Lambda(l) => self.lambda_value(l),
             ExprKind::CallLambda { callee, args } => {
                 let mut items = vec![self.expr(callee)];

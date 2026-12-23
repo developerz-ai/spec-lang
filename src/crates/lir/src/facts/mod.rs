@@ -419,8 +419,11 @@ impl Facts {
                 fx.outside = true;
             }
             ExprKind::EffectRead { handler, op, .. } => fx = self.op(*handler, *op),
-            ExprKind::Prim { op, args, .. } => {
+            ExprKind::Prim { op, args, divides, .. } => {
                 fx = prims::effects(*op, args.first(), args.get(1..).unwrap_or(&[]));
+                if *divides {
+                    fx.fails.remove("DivByZero");
+                }
                 args.iter().filter(|a| matches!(a.ty, LTy::Func(..))).for_each(|a| fx.add(&self.apply(a)));
             }
             ExprKind::CallLambda { callee, .. } => fx = self.apply(callee),

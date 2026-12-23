@@ -3,7 +3,6 @@
 use crate::effects::checked;
 use crate::flows::refusals;
 use spec_lang_diag::Diag;
-use spec_lang_ir::num::Ratio;
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{BinOp, Body, Callee, CoreHead, DeclInfo, ErrorRef, Expr, ExprKind, Guard, Over, Param, Program};
 use spec_lang_syntax::Span;
@@ -117,35 +116,24 @@ impl<'p> Fails<'p> {
                 let sig = self.p.core.members.get(CoreHead::Word, on.name());
                 out.extend(sig.into_iter().flat_map(|sig| &sig.fails).map(String::as_str));
             }
-            ExprKind::Binary(op, a, b) => out.extend(self.of_numbers(*op, a, b)),
+            ExprKind::Binary(op, a, b) => out.extend(self.of_numbers(x, *op, a, b)),
             ExprKind::Method { name, .. } | ExprKind::Prop { name, .. } => {
                 let Some(Member::Core(head)) = self.typed.member(x) else { return };
-                let divides = matches!(&x.kind, ExprKind::Method { args, .. } if args.first().is_some_and(|a| self.is_divisor(&a.value)));
                 let sig = self.p.core.members.get(*head, name);
                 let names = sig.into_iter().flat_map(|sig| &sig.fails).map(String::as_str);
-                out.extend(names.filter(|name| !(divides && *name == "DivByZero")));
+                out.extend(names.filter(|name| !(*name == "DivByZero" && self.typed.divides(x))));
             }
             _ => {}
         }
     }
 
-    /// A constant that is not 0, by its number or by its name.
-    fn is_divisor(&self, by: &Expr) -> bool {
-        match by.kind {
-            ExprKind::Int(n) => n != 0,
-            ExprKind::Num(ref n) => n.ratio().is_ok_and(|n| n != Ratio::ZERO),
-            ExprKind::Const(c) => self.is_divisor(&self.p.constant(c).value),
-            _ => false,
-        }
-    }
-
-    /// How `a op b` fails. A `Float` has an answer for everything, so only exact numbers can be without one.
-    fn of_numbers(&self, op: BinOp, a: &Expr, b: &Expr) -> Option<&'static str> {
+    /// How `x`, which is `a op b`, fails. A `Float` has an answer for everything, so only exact numbers can be without one.
+    fn of_numbers(&self, x: &Expr, op: BinOp, a: &Expr, b: &Expr) -> Option<&'static str> {
         let is = |e: &Expr, kind: fn(&Type) -> bool| self.typed.ty(e).is_some_and(kind);
         let (exact, float) = (|t: &Type| matches!(t, Type::Decimal(..)), |t: &Type| matches!(t, Type::Float(_)));
         match op {
-            BinOp::Mod if !self.is_divisor(b) => Some("DivByZero"),
-            BinOp::Div if is(a, exact) && !self.is_divisor(b) => Some("DivByZero"),
+            BinOp::Mod if !self.typed.divides(x) => Some("DivByZero"),
+            BinOp::Div if is(a, exact) && !self.typed.divides(x) => Some("DivByZero"),
             BinOp::Mul if is(a, exact) && is(b, float) || is(a, float) && is(b, exact) => Some("NotFinite"),
             _ => None,
         }
@@ -171,16 +159,19 @@ impl<'p> Fails<'p> {
     /// `W-LINT-FAIL-UNUSED`: an error that `@fails` names and the body cannot give.
     pub(crate) fn unused(&self) -> Vec<Diag> {
         let p = self.p;
-        let fns = p.fns.iter().filter(|f| !p.is_core(&f.info) && f.body.expr().is_some());
-        let fns = fns.map(|f| (&f.info, self.of_fn(f), &f.fails));
-        let rules = p.rules.iter().zip(&self.moves).filter(|(r, _)| !p.is_core(&r.info) && r.body.expr().is_some());
-        let rules = rules.map(|(r, moves)| {
+        let fns = p.fns.iter().enumerate().filter(|(_, f)| !p.is_core(&f.info) && f.body.expr().is_some());
+        let fns = fns.map(|(i, f)| (i, &f.info, self.of_fn(f), &f.fails));
+        let rules = p.rules.iter().zip(&self.moves).enumerate();
+        let rules = rules.filter(|(_, (r, _))| !p.is_core(&r.info) && r.body.expr().is_some());
+        let rules = rules.map(|(i, (r, moves))| {
             let mut ends = self.of_rule(r);
             ends.names.extend(moves);
-            (&r.info, ends, &r.fails)
+            (p.fns.len() + i, &r.info, ends, &r.fails)
         });
         let mut out = Vec::new();
-        for (info, ends, says) in fns.chain(rules).filter(|(.., says)| !says.is_empty()) {
+        for (at, info, mut ends, says) in fns.chain(rules).filter(|(.., says)| !says.is_empty()) {
+            // What it says itself is no reason to say it: a call of itself gives what the rest of the body does.
+            ends.calls.retain(|c| *c != at);
             let called = || ends.calls.iter().map(|c| &self.of[*c]);
             if ends.open || called().any(|e| e.open) {
                 continue;

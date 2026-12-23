@@ -780,6 +780,7 @@ Two more stand beside it, for a printer that wants plain code:
 | Fact | Says |
 |---|---|
 | `fits` of `ExprKind::Prim`, set by the lowering | the result of this `int.*` stays inside 128 bits: write `+`, not a checked one. What a negative operand or a zero does is another question. False says nothing |
+| `divides` of `ExprKind::Prim`, set by the lowering | the check stage saw that the divisor is no 0 (docs/idea/30, Fails), so `DivByZero` is no failure of it in the facts. It may still stop: the least `Int` by -1. A printer may leave its check |
 | `LastReads::of(&lir).is_last(e)` | nothing that runs after this read of a local, in the order "What each node means" gives, reads the same value of it again: move it, copy the others. A printer that evaluates in another order, or holds a reference across, must look again |
 
 Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every program of the corpus that lowers, those of `pocs/todo-app` and `pocs/platformer`, and 1,000 drawn ones, with each number looking at its own interval, and with each last read taking the value away.

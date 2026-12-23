@@ -1,0 +1,57 @@
+// A divisor that is seen to be no 0 owes nothing: its written type leaves 0 out, or the place is reached only where it is
+// not 0; a sum of what is never negative with one part above 0, and a product without a 0. What takes a proof is owed, and
+// a state may have changed since it was asked.
+type Size = Int where self >= 0;
+type Some = Int where self > 0;
+type Eur = Money[EUR];
+state among: Int = 1;
+state each: 1..=9 = 3;
+
+pub fn gcd(a: Size, b: Size) -> Size = if b == 0 then a else gcd(b, b: a mod b);
+pub fn by_claim(a: Int, b: Some) -> Int = a mod b;
+pub fn by_range(a: Int, b: 1..=9) -> Int = a.div(b, floor);
+pub fn by_state(a: Int) -> Int = a mod each;
+pub fn shared(sum: Eur, n: Some) -> List[Eur] = sum.split(n);
+pub fn rate(sum: Eur, n: Int) -> Eur = if n > 0 then (sum / n).round(half_even) else sum;
+pub fn steps(all: Time, one: Time) -> Int = {
+  if one != 0s { return all.div(one, floor); } else { return 0; }
+}
+pub fn by_let(a: Int, b: Int) -> Int = {
+  let n: Some = b.max(1);
+  return a mod n;
+}
+
+pub fn by_right_side(a: Int, b: Int) -> Bool = b != 0 implies a mod b == 0;
+pub fn by_sum(a: Int, b: Size) -> Int = a mod (b + 1);
+pub fn by_length(a: Int, xs: List[Int]) -> Int = {
+  let many = xs.size;
+  return a mod (many + 1);
+}
+pub fn by_product(a: Int, b: Some) -> Int = a mod (2 * b);
+
+@guard(among == 0 or n != 0 else Nobody)
+@uses(among.read)
+pub rule either(n: Int) -> Int = 7 mod n; //~ E-FAIL-UNDECLARED
+
+@guard(n != 0 else Nobody)
+pub rule all_of(n: Int) -> Int = 7 mod n;
+
+pub fn plain(a: Int, b: Int) -> Int = a mod b; //~ E-FAIL-UNDECLARED
+pub fn size(a: Int, b: Size) -> Int = a mod b; //~ E-FAIL-UNDECLARED
+pub fn wrong_way(a: Int, b: Int) -> Int = if b == 0 then a mod b else a; //~ E-FAIL-UNDECLARED
+pub fn may_be(a: Int, b: Int) -> Int = if b >= 0 then a mod b else a; //~ E-FAIL-UNDECLARED
+pub fn by_proof(a: Int, b: Int) -> Int = a mod (b * b + 1); //~ E-FAIL-UNDECLARED
+pub fn by_other_side(a: Int, b: Int) -> Bool = b != 0 or a mod b == 0; //~ E-FAIL-UNDECLARED
+pub fn by_negative(a: Int, b: Int) -> Int = a mod (b + 1); //~ E-FAIL-UNDECLARED
+pub fn by_empty(a: Int, xs: List[Int]) -> Int = a mod xs.size; //~ E-FAIL-UNDECLARED
+pub fn by_double(a: Int, b: Size) -> Int = a mod (2 * b); //~ E-FAIL-UNDECLARED
+pub fn by_word(a: u8, b: u8) -> u8 = if b > 0 then a mod (b + b) else a; //~ E-FAIL-UNDECLARED
+pub fn by_asked(a: Int) -> Int = if among != 0 then a mod among else a; //~ E-FAIL-UNDECLARED
+pub fn by_var(a: Int, b: Int) -> Int = { //~ E-FAIL-UNDECLARED
+  var n = b;
+  if n != 0 {
+    n = n - 1;
+    return a mod n;
+  }
+  return a;
+}

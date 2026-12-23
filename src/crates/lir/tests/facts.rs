@@ -548,9 +548,9 @@ fn every_refusal_the_corpus_expects_is_a_fact() {
     assert!(seen > 100, "only {seen} refusals: is src/corpus there?");
 }
 
-/// `@fails` is checked before there is a LIR, by a walk that shares nothing with the facts. So on every program, what a
-/// `pub` declaration says and what the facts find are one set, `Missing` and what an edge refuses
-/// aside: they owe nothing. Neither does what a constant could fail with: the check has worked it out, which the facts do not know.
+/// `@fails` is checked before there is a LIR, by a walk that shares one thing with the facts: which divisions meet no 0,
+/// and those `check/tests/divisor.rs` runs. So on every program, what a `pub` declaration says and what the facts find are
+/// one set, `Missing` and what an edge refuses aside: they owe nothing. Neither does what a constant could fail with: the check has worked it out, which the facts do not know.
 /// `KeyReused` is said by the `@idempotent` of the rule itself, and an error that only a pretend gives is of its test: the
 /// operation does not declare it.
 #[test]

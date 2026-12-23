@@ -223,7 +223,7 @@ fn a_memo(own: u32) -> Func {
 
 /// `-(n * 3 - (n - 1)) + 1`, of whose results the optimiser knows that each is an `Int`.
 fn arithmetic_that_fits() -> Func {
-    let fits = |op: Prim, args: Vec<Expr>| node(ExprKind::Prim { op, args, fits: true }, LTy::Int);
+    let fits = |op: Prim, args: Vec<Expr>| node(ExprKind::Prim { op, args, fits: true, divides: false }, LTy::Int);
     let less = fits(Prim::IntSub, vec![at("n"), n(1)]);
     let inner = fits(Prim::IntSub, vec![fits(Prim::IntMul, vec![at("n"), n(3)]), less]);
     of_n("arithmetic_that_fits", fits(Prim::IntAdd, vec![fits(Prim::IntNeg, vec![inner]), n(1)]))

@@ -43,7 +43,7 @@ impl Fx<'_> {
                 code::call("Spec.effect", &all)
             }
             ExprKind::EffectRead { handler, name, .. } => code::call("Spec.effect", &self.effect_head(*handler, name)),
-            ExprKind::Prim { op, args, fits } => {
+            ExprKind::Prim { op, args, fits, .. } => {
                 let given = if *fits { self.fitting(*op, args)? } else { self.prim(*op, args)? };
                 match e.ty {
                     LTy::Word(w) if may_leave(*op) => Text::atom(self.checked(&DTy::Word(w), given.s, op.name())?),

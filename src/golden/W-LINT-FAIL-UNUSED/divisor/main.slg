@@ -1,0 +1,19 @@
+// What cannot happen is not said, by the same rule: the type of the divisor, or a condition around the place.
+type Size = Int where self >= 0;
+
+@fails(DivByZero) //~ W-LINT-FAIL-UNUSED
+fn gcd(a: Size, b: Size) -> Size = if b == 0 then a else gcd(b, b: a mod b);
+
+@fails(DivByZero) //~ W-LINT-FAIL-UNUSED
+fn digit(n: Int, base: 2..=16) -> Int = n mod base;
+
+@fails(DivByZero) //~ W-LINT-FAIL-UNUSED
+fn place(n: Int, among: Size) -> Int = n mod (among + 1);
+
+@fails(DivByZero)
+fn left(n: Int, among: Size) -> Int = n mod among;
+
+test all = {
+  assert gcd(12, b: 18) == 6 and digit(255, base: 16) == 15 and left(7, among: 4) == 3
+    and place(7, among: 4) == 2;
+}

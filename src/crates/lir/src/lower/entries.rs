@@ -189,8 +189,12 @@ fn holds(name: &[Part], path: &[Part], at: Span) -> Option<Expr> {
             (Part::Key(a, a_fails), Part::Key(b, b_fails)) => {
                 let lift =
                     |x: &Expr, fails: bool| if fails || !(*a_fails || *b_fails) { x.clone() } else { some(x.clone()) };
-                let kind =
-                    ExprKind::Prim { op: Prim::Eq, args: vec![lift(b, *b_fails), lift(a, *a_fails)], fits: false };
+                let kind = ExprKind::Prim {
+                    op: Prim::Eq,
+                    args: vec![lift(b, *b_fails), lift(a, *a_fails)],
+                    fits: false,
+                    divides: false,
+                };
                 let same = Expr::new(kind, LTy::Bool, at);
                 if *b_fails { logic(Logic::Or, is_none(b, at), same) } else { same }
             }
@@ -212,7 +216,7 @@ fn logic(op: Logic, left: Expr, right: Expr) -> Expr {
 /// A key that failed names no entry, so there is none to be named here.
 fn is_none(x: &Expr, at: Span) -> Expr {
     let none = Expr::new(ExprKind::None, x.ty.clone(), at);
-    Expr::new(ExprKind::Prim { op: Prim::Eq, args: vec![x.clone(), none], fits: false }, LTy::Bool, at)
+    Expr::new(ExprKind::Prim { op: Prim::Eq, args: vec![x.clone(), none], fits: false, divides: false }, LTy::Bool, at)
 }
 
 fn some(x: Expr) -> Expr {

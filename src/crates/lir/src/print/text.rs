@@ -551,7 +551,7 @@ impl Printer<'_> {
             }
             ExprKind::Effect { name, args, .. } => format!("effect {name}({})", self.args(args, d)),
             ExprKind::EffectRead { name, .. } => format!("effect {name}"),
-            ExprKind::Prim { op, args, fits } => {
+            ExprKind::Prim { op, args, fits, .. } => {
                 format!("{}{}({})", op.name(), if *fits { "!" } else { "" }, self.args(args, d))
             }
             ExprKind::Lambda(l) => {

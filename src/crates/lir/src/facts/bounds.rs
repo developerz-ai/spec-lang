@@ -303,7 +303,7 @@ impl Bounds<'_, '_> {
                 self.forget_states();
                 self.rules[rule.index()].clone()
             }
-            ExprKind::Prim { op, args, fits } => {
+            ExprKind::Prim { op, args, fits, .. } => {
                 let (op, known) = (*op, self.prim(*op, args));
                 self.applies(args.iter());
                 match int_op(op, &known) {

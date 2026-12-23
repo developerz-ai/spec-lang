@@ -8,6 +8,7 @@
 //! the others are of numbers with units.
 
 mod dim;
+mod divisor;
 mod exhaust;
 mod infer;
 mod oblige;
@@ -33,7 +34,9 @@ use std::sync::OnceLock;
 /// Types every declaration. It does not stop at an error: what has one has no type, everything else has its own. The
 /// errors are in the order of the text, one for each mistake.
 pub fn infer(prog: &Program) -> (Typed, Vec<Diag>) {
-    infer::program(prog)
+    let (mut typed, errors) = infer::program(prog);
+    typed.divides = divisor::divisions(prog, &typed);
+    (typed, errors)
 }
 
 /// [`infer`], and where nothing is wrong the calls of members that it found are made ([`settle`]).
@@ -62,6 +65,7 @@ pub struct Typed {
     /// What each `fn`, rule and task can fail with.
     pub fails: BTreeMap<DeclRef, BTreeSet<ErrorName>>,
     pub obligations: Vec<Obligation>,
+    divides: BTreeSet<ExprId>,
 }
 
 impl Typed {
@@ -81,6 +85,11 @@ impl Typed {
 
     pub fn else_kind(&self, e: &Expr) -> Option<ElseKind> {
         self.elses.get(&e.id).copied()
+    }
+
+    /// Whether the divisor of this `mod`, `/`, `div` or `split` is seen to be no 0, so that it cannot fail for one.
+    pub fn divides(&self, e: &Expr) -> bool {
+        self.divides.contains(&e.id)
     }
 
     /// The fields a place goes through, in its order.

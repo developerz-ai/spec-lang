@@ -114,6 +114,8 @@ pub enum ExprKind {
         args: Vec<Expr>,
         /// The optimiser showed that the result of an `int.*` stays inside 128 bits.
         fits: bool,
+        /// The check stage saw that the divisor is no 0 (`Typed::divides`).
+        divides: bool,
     },
     Lambda(Box<Lambda>),
     /// Call a function value.
@@ -578,7 +580,7 @@ impl Expr {
 
     /// An operation on these values that may leave 128 bits.
     pub fn prim(op: Prim, args: Vec<Expr>, ty: LTy, span: Span) -> Self {
-        Expr::new(ExprKind::Prim { op, args, fits: false }, ty, span)
+        Expr::new(ExprKind::Prim { op, args, fits: false, divides: false }, ty, span)
     }
 }
 

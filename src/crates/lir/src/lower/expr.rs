@@ -34,6 +34,14 @@ impl<'p> Code<'_, 'p> {
     }
 
     pub(crate) fn expr(&mut self, e: &'p ir::Expr) -> R<Expr> {
+        let mut x = self.expr_here(e)?;
+        if self.low.typed.divides(e) {
+            mark_division(&mut x);
+        }
+        Ok(x)
+    }
+
+    fn expr_here(&mut self, e: &'p ir::Expr) -> R<Expr> {
         let span = e.span;
         let prog = self.low.prog;
         let kind = match &e.kind {
@@ -85,7 +93,7 @@ impl<'p> Code<'_, 'p> {
                     LTy::Bytes => (Prim::BytesIndex, count(key)),
                     _ => (Prim::MapIndex, key),
                 };
-                ExprKind::Prim { op, args: vec![of, key], fits: false }
+                ExprKind::Prim { op, args: vec![of, key], fits: false, divides: false }
             }
             K::With { recv, fields } => self.with(recv, fields, span)?,
             // Nothing reads its names, unless its own pattern does.
@@ -107,7 +115,9 @@ impl<'p> Code<'_, 'p> {
                 self.reset(mark);
                 ExprKind::Is { value, pat }
             }
-            K::Unary(UnOp::Not, x) => ExprKind::Prim { op: Prim::Not, args: vec![self.expr(x)?], fits: false },
+            K::Unary(UnOp::Not, x) => {
+                ExprKind::Prim { op: Prim::Not, args: vec![self.expr(x)?], fits: false, divides: false }
+            }
             K::Unary(UnOp::Neg, x) => {
                 let x = self.expr(x)?;
                 return Ok(self.negated(x, span));
@@ -418,6 +428,19 @@ fn wrapped(option: ir::TypeId, e: Expr) -> Expr {
     let none = Expr::new(ExprKind::None, ty.clone(), span);
     let arms = vec![Arm { pat: there, value: some }, Arm { pat: Pat::default(), value: none }];
     Expr::new(ExprKind::Match { scrutinee: Box::new(e), arms }, ty, span)
+}
+
+/// The divisor of the division that `e` was lowered to is no 0. It may stand in what rounds it, or cuts it to a word.
+fn mark_division(e: &mut Expr) {
+    match &mut e.kind {
+        ExprKind::Prim { op: Prim::IntMod | Prim::IntDivRound | Prim::IntSplit | Prim::ExactDiv, divides, .. } => {
+            *divides = true;
+        }
+        ExprKind::Prim { op: Prim::ExactRound | Prim::IntWrap, args, .. } => {
+            args.first_mut().into_iter().for_each(mark_division);
+        }
+        _ => {}
+    }
 }
 
 /// Whether every value of its representation is one of `t`.
