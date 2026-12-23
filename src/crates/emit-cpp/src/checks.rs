@@ -121,8 +121,8 @@ impl<'g, 'a> Gens<'g, 'a> {
                     "rt::stop(\"E-GEN\", \"no value of a rule set can be drawn\");".into()
                 }
             },
-            DTy::Id(_)
-            | DTy::Date
+            DTy::Id(_) => format!("return {ty}{{g.rng.between(rt::Int{{1}}, rt::Int{{9}})}};"),
+            DTy::Date
             | DTy::Url
             | DTy::Regex
             | DTy::Bytes

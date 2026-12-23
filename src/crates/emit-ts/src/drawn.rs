@@ -90,7 +90,6 @@ fn rare(plan: &Plan<'_>, t: &DTy, seen: &mut BTreeSet<TypeId>, found: &mut Vec<R
         DTy::Float => Rare::Drawn(("draw-float.ts", FLOATS)),
         DTy::Word(_) => Rare::Drawn(("draw-word.ts", "words")),
         DTy::Between { of, .. } if matches!(**of, DTy::Word(_)) => Rare::Undrawn("range of machine words"),
-        DTy::Id(_) => Rare::Undrawn("Id"),
         DTy::Date => Rare::Undrawn("Date"),
         DTy::Url => Rare::Undrawn("Url"),
         DTy::Regex => Rare::Undrawn("Regex"),

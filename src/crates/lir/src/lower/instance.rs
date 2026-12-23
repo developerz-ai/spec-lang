@@ -5,8 +5,8 @@
 use super::{Lowerer, id32};
 use crate::ty::LTy;
 use spec_lang_ir as ir;
-use spec_lang_ir::{FnId, Ty, TyArg, TypeId};
-use spec_lang_types::{TypeArg, erase};
+use spec_lang_ir::{Brand, FnId, Ty, TyArg, TypeId};
+use spec_lang_types::{Type, TypeArg, erase};
 use std::collections::BTreeMap;
 
 /// How many a program may have. The typer refuses the recursion that would have no end; this is the net below it.
@@ -28,6 +28,20 @@ impl Instances {
 }
 
 impl Lowerer<'_> {
+    /// What an id is of. What has another number here than in the program, or none, goes by its name: a type of a library,
+    /// and any that is built in, which only a type parameter stands for.
+    pub(crate) fn brand(&self, of: &Type) -> Brand {
+        match of {
+            Type::Param(i) => match self.targs.get(*i as usize).and_then(TypeArg::ty) {
+                Some(known) => self.brand(known),
+                None => Brand::Param(*i),
+            },
+            Type::Named(t, _) if *t < self.prog.core.ids.first_type => Brand::Type(*t),
+            Type::Named(t, _) => Brand::Name(self.prog.ty(*t).info.name.clone()),
+            _ => Brand::Name(of.text(self.prog)),
+        }
+    }
+
     /// The id here of the type `t` with `args`, which stand for no parameter themselves.
     pub(crate) fn type_instance(&mut self, t: TypeId, args: Vec<TypeArg>) -> TypeId {
         let first = self.prog.core.ids.first_type;

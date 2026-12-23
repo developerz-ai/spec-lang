@@ -294,6 +294,7 @@ impl<'p> Code<'_, 'p> {
                 op @ (EngineOp::ClockNow
                 | EngineOp::ClockAt
                 | EngineOp::ClockAdvance
+                | EngineOp::IdFresh
                 | EngineOp::RandomInt
                 | EngineOp::RandomToken
                 | EngineOp::RandomSeed
@@ -376,7 +377,12 @@ impl<'p> Code<'_, 'p> {
                 _ => return Err(self.unsupported(span, callee.form())),
             },
             Callee::Id => {
-                return Err(self.unsupported(span, callee.form()));
+                let [Some(n)] = &**args else { return Err(self.unsupported(span, "an id of no number")) };
+                match self.expr(n)? {
+                    // As it is written anywhere else: a literal of the type.
+                    Expr { kind: ExprKind::Int(n), .. } => ExprKind::Int(n),
+                    n => ExprKind::Cast(Box::new(n)),
+                }
             }
         })
     }

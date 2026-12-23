@@ -118,7 +118,6 @@ fn pools_in(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>, out: &mut BTreeSet<
 /// What in the type the runner cannot draw.
 fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static str> {
     match t {
-        DTy::Id(_) => Some("Id"),
         DTy::Date => Some("Date"),
         DTy::Url => Some("Url"),
         DTy::Regex => Some("Regex"),

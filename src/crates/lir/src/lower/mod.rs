@@ -375,12 +375,18 @@ impl<'p> Lowerer<'p> {
                 DTy::Where(Box::new(base), self.claim(c))
             }
             Ty::Trace(set) => DTy::Trace(set.rules.clone()),
+            Ty::Id(_) => {
+                if let LTy::Id(of) = self.erase(t) {
+                    DTy::Id(of)
+                } else {
+                    DTy::Unit
+                }
+            }
             // `refuse::types` lets none of these through.
             Ty::Regex
             | Ty::Url
             | Ty::Date
             | Ty::Data
-            | Ty::Id(_)
             | Ty::RangeOf(_)
             | Ty::Len(..)
             | Ty::Replicated(..)

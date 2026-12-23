@@ -80,7 +80,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `app-without-store` | 1 | an app that names no `@store`: each run begins at the first value of every state, and `<BIN>_STORE` makes no store. `runs.txt` plays it in every target |
 | `names-that-collide` | 4 | names a target language reserves, beside names that are what those become |
 | `limits-no-end` | 5 | a loop and a recursion without end stop; a long loop and values of recursive types finish |
-| `types-ids` | 5 | ids of a type, of a name and of a parameter: as keys, drawn, printed; only the engine has them |
+| `types-ids` | 5 | ids of a type, of a name and of a parameter: as keys, drawn, printed |
 | `draws-of-a-seed` | 14 | what a seed draws, value by value: every way there is to draw one. `digests.tsv` and `lines.txt` are worked out by `vectors.py`, which shares no code with the engine, the evaluator or a printer, from the rules in [`crates/lir/README.md`](../crates/lir/README.md) |
 | `draws-in-named-collections` | 3 | what a list, a map or an option holds is in reach of a draw also where that collection has a name of its own: as a state, a field, a constant, and under a name for a name |
 | `draws-of-time` | 4 | what a seed draws of a `Time` and of ranges of one; its digests are worked out by `times.py` beside it |
@@ -199,8 +199,7 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 
 | Form | The engine says | Ports |
 |---|---|---|
-| `Id[Org]` | `E-UNSUPPORTED` unsupported: the type `Id[Org]` | p01 to p04 |
-| `Id(1)` | `E-NAME-UNKNOWN` no `Id` in scope | p01 to p04 |
+| `Id[Org]`, `Id(1)` | runs | p01 to p04 |
 | `@access(..)` on a rule | runs | p01, p03 |
 | `@idempotent(request)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p02 |
 | `flow` with `@edge` | runs | p03 |

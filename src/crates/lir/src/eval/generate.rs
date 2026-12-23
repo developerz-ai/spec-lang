@@ -391,8 +391,9 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
                 TypeDef::Template => return Err(GenError::Exhausted("a generic declaration".into())),
             }
         }
-        DTy::Id(_)
-        | DTy::Date
+        // Few, so that two are often one.
+        DTy::Id(_) => Value::Id(draw.rng.between(1, 9)),
+        DTy::Date
         | DTy::Url
         | DTy::Regex
         | DTy::Bytes

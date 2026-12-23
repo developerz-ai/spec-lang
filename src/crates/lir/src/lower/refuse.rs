@@ -88,6 +88,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Decimal(_)
         | Ty::Qty(..)
         | Ty::Range(_)
+        | Ty::Id(_)
         | Ty::Option(_)
         | Ty::List(_)
         | Ty::Set(_)
@@ -102,7 +103,6 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Url
         | Ty::Date
         | Ty::Data
-        | Ty::Id(_)
         | Ty::RangeOf(_)
         | Ty::Len(..)
         | Ty::Replicated(..)

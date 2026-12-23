@@ -173,14 +173,7 @@ impl Lowerer<'_> {
             Type::Bool => LTy::Bool,
             Type::Int(unit) if *unit == ir::num::Dim::NONE => LTy::Int,
             Type::Text => LTy::Text,
-            Type::Id(of) => {
-                let known = if let Type::Param(i) = &**of {
-                    self.targs.get(*i as usize)?.ty()?.clone()
-                } else {
-                    (**of).clone()
-                };
-                LTy::Id(known.brand()?)
-            }
+            Type::Id(of) => LTy::Id(self.brand(of)),
             Type::Named(id, args) => {
                 let args = self.closed(args);
                 LTy::Named(self.type_instance(*id, args))

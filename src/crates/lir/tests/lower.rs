@@ -3,7 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::LibPath;
+use spec_lang_ir::{Brand, LibPath};
 use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::node::{ExprKind, PatStep};
 use spec_lang_lir::{Body, DTy, Given, LTy, Lir, Prim, TypeDef};
@@ -396,6 +396,22 @@ fn a_law_over_two_traces_is_refused_where_more_happens_than_calls() {
             "{rules}: {said:?}"
         );
     }
+}
+
+/// Its number is the one it has in the program; the types of a library have others here, or none.
+#[test]
+fn an_id_of_a_type_of_a_library_goes_by_its_name() {
+    let src = "use made;\nstate worn: Set[Id[Ink]];\n@uses(worn.write)\nrule wear(i: Id[Ink]) = { worn.insert(i); }
+test t = { for n in 3..=4 { wear(Id(n)); } assert worn == Set(Id(3), Id(4)); }
+type Tag[T](of: Id[T]);
+test u = { let tag: Tag[Int] = Tag(Id(4)); assert tag.of == Id(4); }";
+    let l = spec_lang_lir::lower(&with_held(&[("made", MADE)], &[("m", src)])).unwrap_or_else(|ds| panic!("{ds:?}"));
+    green(&l);
+    let named = |name: &str| Brand::Name(name.into());
+    assert_eq!(l.states[0].ty, LTy::set(LTy::Id(named("Ink"))));
+    let tag = l.types.iter().find(|t| !t.info.args.is_empty()).unwrap();
+    let TypeDef::Record { fields } = &tag.def else { panic!("{tag:?}") };
+    assert_eq!(fields[0].check, DTy::Id(named("Int")));
 }
 
 #[test]

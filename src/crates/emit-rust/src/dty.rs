@@ -411,8 +411,8 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
             Some(kind) => number(cx, kind, d),
             None => UNPRINTED.into(),
         },
-        DTy::Id(_)
-        | DTy::Date
+        DTy::Id(_) => format!("{}(draw.rng.between(1, 9))", cx.runtime_type("Id")),
+        DTy::Date
         | DTy::Url
         | DTy::Regex
         | DTy::Bytes

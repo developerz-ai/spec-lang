@@ -1,6 +1,4 @@
-# Until each of them lowers `Id[T]`.
-lir E-UNSUPPORTED
+# A place inside a state in `@given`.
 rust E-UNSUPPORTED
-ts E-UNSUPPORTED
 ruby E-UNSUPPORTED
 cpp E-UNSUPPORTED
