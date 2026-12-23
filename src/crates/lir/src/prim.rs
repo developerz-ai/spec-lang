@@ -202,6 +202,11 @@ prims! {
     BytesGt = "bytes.gt", "(Bytes, Bytes) -> Bool", "byte order";
     BytesGe = "bytes.ge", "(Bytes, Bytes) -> Bool", "byte order";
 
+    DateYear = "date.year", "(Date) -> Int", "the year, 1 to 9999";
+    DateMonth = "date.month", "(Date) -> Int", "the month, 1 to 12";
+    DateDay = "date.day", "(Date) -> Int", "the day of the month, 1 to 31";
+    DateWeekday = "date.weekday", "(Date) -> Int", "1 for Monday to 7 for Sunday";
+
     ArrayIndex = "array.index", "(List[T], Int) -> T", "the item at i of an array; outside stops E-CLAIM";
     ArrayFill = "array.fill", "(T, n: Int) -> List[T]", "n times the value; `n` is a literal";
     RangeHasOf = "range.has_of", "(Range[T], T) -> Bool", "`x in lo..=hi` over any ordered type but Int, by the value order";

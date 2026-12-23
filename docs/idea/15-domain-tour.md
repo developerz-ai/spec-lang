@@ -98,7 +98,7 @@ test nobody_answers = {
 use mobile;
 use crdt;
 
-type Point(at: Instant, lat: -90_000_000..=90_000_000, lon: -180_000_000..=180_000_000);  // millionths of a degree
+type Point(at: Time, lat: -90_000_000..=90_000_000, lon: -180_000_000..=180_000_000);  // millionths of a degree
 
 @access(owner -> all)
 @sync(on: online, merge: merge)

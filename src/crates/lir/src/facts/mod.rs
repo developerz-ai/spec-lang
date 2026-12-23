@@ -448,7 +448,7 @@ impl Facts {
             }
             ExprKind::Match { scrutinee, arms } => fx.stops |= !self.covers(&scrutinee.ty, arms),
             ExprKind::Hole(_) => fx.blocks = true,
-            ExprKind::Cast(_) => fx.stops |= matches!(e.ty, LTy::Word(_)),
+            ExprKind::Cast(_) => fx.stops |= matches!(e.ty, LTy::Word(_) | LTy::Date),
             ExprKind::Project { .. } => fx.stops = true,
             // Not looked into: never too little.
             ExprKind::Emit { .. }

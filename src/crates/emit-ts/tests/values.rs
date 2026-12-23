@@ -98,9 +98,10 @@ fn give(test: &str, wanted: Vec<(Expr, &str)>) {
     assert_eq!(said(test, &build::lir(fns, Vec::new()), CALLS), expected);
 }
 
-/// JavaScript has a zero with a sign, which only a quotient could show; and a calendar goes on before its first year.
+/// JavaScript has a zero with a sign, which only a quotient could show; and its own calendar
+/// takes a year below 100 for one of 1900.
 #[test]
-fn a_zero_has_no_sign_and_a_date_may_lie_before_the_first_year() {
+fn a_zero_has_no_sign_and_the_first_years_are_not_those_of_1900() {
     let two = |op, a, b| prim(op, vec![a, b], LTy::Float);
     let zeros = [
         two(Prim::FloatMul, float(0.0), float(-1.0)),
@@ -114,9 +115,7 @@ fn a_zero_has_no_sign_and_a_date_may_lie_before_the_first_year() {
         wanted.push((shown(prim(Prim::Eq, vec![zero.clone(), float(0.0)], LTy::Bool)), "true"));
         wanted.push((shown(two(Prim::FloatDiv, float(1.0), zero)), "inf"));
     }
-    for (days, date) in
-        [(-719_468, "date\"0000-03-01\""), (-719_469, "date\"0000-02-29\""), (-719_528, "date\"0000-01-01\"")]
-    {
+    for (days, date) in [(-719_162, "0001-01-01"), (-718_008, "0004-02-29"), (-682_944, "0100-03-01")] {
         wanted.push((shown(int(days, LTy::Date)), date));
     }
     give("zeros", wanted);

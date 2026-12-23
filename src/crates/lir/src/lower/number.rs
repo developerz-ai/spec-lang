@@ -139,7 +139,7 @@ fn order(op: CmpOp, of: &LTy) -> Option<Prim> {
         CmpOp::Eq | CmpOp::Ne | CmpOp::In => return None,
     };
     match number(of) {
-        LTy::Int | LTy::Time | LTy::Word(_) | LTy::Decimal { .. } | LTy::Never => Some(int),
+        LTy::Int | LTy::Time | LTy::Date | LTy::Word(_) | LTy::Decimal { .. } | LTy::Never => Some(int),
         LTy::Exact => Some(exact),
         LTy::Float => Some(float),
         LTy::Text => Some(text),
@@ -203,6 +203,13 @@ impl<'p> Code<'_, 'p> {
             (Shl, LTy::Int | LTy::Never, _) => (Prim::IntShl, vec![l, count(r)]),
             (Shr, LTy::Int | LTy::Never, _) => (Prim::IntShr, vec![l, count(r)]),
 
+            // Days beside days; a sum is a day only where the calendar has it, which the cast asks.
+            (Sub, LTy::Date, LTy::Date) => (Prim::IntSub, vec![l, r]),
+            (Add | Sub, LTy::Date, _) => {
+                let days = if op == Add { Prim::IntAdd } else { Prim::IntSub };
+                let day = Expr::prim(days, vec![l, r], LTy::Int, span);
+                return Ok(Expr::new(ExprKind::Cast(Box::new(day)), ty, span));
+            }
             (Add, LTy::Int | LTy::Time | LTy::Never, _) => (Prim::IntAdd, vec![l, r]),
             (Sub, LTy::Int | LTy::Time | LTy::Never, _) => (Prim::IntSub, vec![l, r]),
             (Mul, LTy::Int | LTy::Never, LTy::Int | LTy::Time | LTy::Decimal { .. } | LTy::Never)

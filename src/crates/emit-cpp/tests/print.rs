@@ -426,12 +426,12 @@ fn property(ty: spec_lang_lir::LTy, check: spec_lang_lir::DTy) -> spec_lang_lir:
 #[test]
 fn a_check_that_draws_what_the_runner_cannot_is_refused_by_name() {
     use spec_lang_lir::{DTy, LTy};
-    let lir = property(LTy::option(LTy::Date), DTy::Option(Box::new(DTy::Date)));
-    let refused = PRINTER.tests(&lir, &TestsMode::default()).expect_err("no draw for a Date");
+    let lir = property(LTy::option(LTy::Url), DTy::Option(Box::new(DTy::Url)));
+    let refused = PRINTER.tests(&lir, &TestsMode::default()).expect_err("no draw for a Url");
     let said: Vec<_> = refused.iter().map(|d| (d.code, d.message.as_str(), d.decl.as_deref())).collect();
     assert_eq!(
         said,
-        [("E-UNSUPPORTED", "unsupported: the C++ printer does not print a generated Date", Some("m.later"))]
+        [("E-UNSUPPORTED", "unsupported: the C++ printer does not print a generated Url", Some("m.later"))]
     );
 }
 

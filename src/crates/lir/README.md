@@ -103,7 +103,7 @@ The engine is the authority; these are its semantics, written so a printer can f
 
 ### The text of a value
 
-`show` writes a value as source that reads back, wherever the language has such source. `"{x}"` is the same, but for `Text`, `Url` and `Token`, which it writes raw.
+`show` writes a value as source that reads back, wherever the language has such source. `"{x}"` is the same, but for `Text`, `Url` and `Token`, which it writes raw, and a `Date`, which it writes without `date` and its quotes: `2026-12-23`.
 
 | Type | Text |
 |---|---|
@@ -275,7 +275,7 @@ The next ones are for the numbers beyond `Int`.
 | `float.sum` | `(List[Float]) -> Float` | 0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length |
 | `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
 
-The last ones are for `Bytes`, patterns over text, arrays, data and the time of a step. Of these the lowering makes only `bytes.*`; the evaluator runs `bytes.*` and `step.at` and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
+The last ones are for `Bytes`, dates, patterns over text, arrays, data and the time of a step. Of these the lowering makes only `bytes.*` and `date.*`; the evaluator runs these and `step.at` and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
 
 | Primitive | Signature | Meaning |
 |---|---|---|
@@ -294,6 +294,10 @@ The last ones are for `Bytes`, patterns over text, arrays, data and the time of 
 | `bytes.le` | `(Bytes, Bytes) -> Bool` | byte order |
 | `bytes.gt` | `(Bytes, Bytes) -> Bool` | byte order |
 | `bytes.ge` | `(Bytes, Bytes) -> Bool` | byte order |
+| `date.year` | `(Date) -> Int` | the year, 1 to 9999 |
+| `date.month` | `(Date) -> Int` | the month, 1 to 12 |
+| `date.day` | `(Date) -> Int` | the day of the month, 1 to 31 |
+| `date.weekday` | `(Date) -> Int` | 1 for Monday to 7 for Sunday |
 | `array.index` | `(List[T], Int) -> T` | the item at i of an array; outside stops E-CLAIM |
 | `array.fill` | `(T, n: Int) -> List[T]` | n times the value; `n` is a literal |
 | `data.field` | `(Data, Text) -> Data` | the field or named argument; absent fails Missing |
@@ -305,6 +309,7 @@ A primitive computes with the number that is stored, whatever the type of its ar
 
 | Written | Lowered |
 |---|---|
+| `Date`: days from 1970-01-01 | `<` and `late - due` as an `Int`; `due + 3` and `due - 3` are the sum as an `Int` and a `Cast` of it: a day the calendar does not have, before 0001-01-01 or after 9999-12-31, -719162 to 2932896, stops `E-CLAIM` there |
 | `Time` | `+ - * <` and `min max clamp abs` as an `Int`; `a / b` is `float.ratio`; beside a `Float` it is `float.ratio(t, 1000000000)`, its seconds |
 | `Decimal[s]`, `Money`: whole numbers of the last digit | as an `Int` where both have one scale, and times an `Int`. A sum of two scales first brings the one with fewer digits to the other by `int.mul` with a power of ten; a comparison of two scales, any other product, `/` and `^` take both as fractions by `exact.of` |
 | `Decimal`: a fraction | `exact.*`. `.round(mode)` is `exact.round` to the digits its place keeps; `a.div(b, mode)` is `int.div_round` of two amounts of one scale, else `exact.round` of the quotient to no digit; `split` is `int.split` |
@@ -673,7 +678,7 @@ What a draw knows:
 
 | | Holds |
 |---|---|
-| `mentions` | of the check (`Test.mentions`, `Law.mentions`): written in it, its `@given` too, and in all it reaches, for a law what its trace causes and its start rules, which one with a `@given` has none of, the rows of `@cases` apart; in a condition or a key of a note as in a body, but not in how often a task tries: the whole numbers, the lengths of time in nanoseconds, every other number as an exact fraction in base units (the ends of ranges as they are written, one after `-` with its sign and without; none past 128 bits) and the texts of 1 to 24 code points, those between the holes of a text included, each once and ascending; and the constants with a written type, in the order of the program (`spec_lang_ir::mentions`) |
+| `mentions` | of the check (`Test.mentions`, `Law.mentions`): written in it, its `@given` too, and in all it reaches, for a law what its trace causes and its start rules, which one with a `@given` has none of, the rows of `@cases` apart; in a condition or a key of a note as in a body, but not in how often a task tries: the whole numbers, the lengths of time in nanoseconds, the dates in days from 1970-01-01, every other number as an exact fraction in base units (the ends of ranges as they are written, one after `-` with its sign and without; none past 128 bits) and the texts of 1 to 24 code points, those between the holes of a text included, each once and ascending; and the constants with a written type, in the order of the program (`spec_lang_ir::mentions`) |
 | the values in reach | those of the world the draw is for, a state after the other in the order of the program, each value before what it holds, an entry's key before its value; where a call led to that world, its arguments before them; a deadline and a crash add none |
 | the values drawn | since the arguments of this call, this start world, this run or this set of parameters began: of a type that repeats, those that met it, in the order they were done |
 
@@ -684,7 +689,7 @@ What a draw knows:
 | the states of a start world | the initial world |
 | one set of a law's other parameters | one world of the trace, by `below` their number, and the call that led there |
 
-**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. A number, a `Time`, `Text`, a text by its size, a `Token`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
+**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. A number, a `Time`, a `Date`, `Text`, a text by its size, a `Token`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
 
 | `below(8)` | Takes |
 |---|---|
@@ -721,6 +726,15 @@ A size above the most is the most.
 | 9 to 13 | a few: one of the units `ns us ms s min h d` by `pick`, times `between(1, 60)` |
 | 14 | a few, negative |
 | 15 | a magnitude, as of an `Int` |
+
+| `below(16)` | A `Date`, in days from 1970-01-01 |
+|---|---|
+| 0 to 6 | near a known date; without one a day of these years |
+| 7 to 10 | a day of these years: `between` 2020-01-01 and 2031-12-31 |
+| 11, 12 | the end of a February: 1 March of the year `between(1890, 2110)`, minus `below(3)` |
+| 13 | the end of a year: 1 January of the year `between(1890, 2110)`, minus `below(2)` |
+| 14 | the end of a month: the first of a month, first the year `between(2020, 2031)`, then the month `between(1, 12)`, minus `below(2)` |
+| 15 | any: `between` 0001-01-01 and 9999-12-31 |
 
 | `below(16)` | A `Decimal[s]` or a `Money`, in units of its last digit |
 |---|---|
@@ -767,6 +781,8 @@ What falls outside the range, or is no number, is `between(lo, hi)` instead. A `
 What falls outside it is one drawn inside. Of `lo..<hi` the last one is the `Float` before `hi`.
 
 **Near a known number.** Known are the mentioned numbers, those in reach and those drawn, of the types `Int`, `Word` and range. For a `Time` and a range of them the lengths of time are known instead, in nanoseconds: the two never lean on each other. `below(4)` says where to look first: 0 and 1 the mentioned, 2 in reach, 3 the drawn; the first of the three, from there round, that has any gives one by `pick`. Then `below(8)`: 0 is that number minus another known one, found the same way; 1 times `between(2, 50)`; 2 to 4 itself; 5 one less; 6 and 7 one more. Outside 128 bits it is no number.
+
+**Near a known date.** Known are the mentioned dates, those in reach and those drawn, at `Date`; `below(4)` chooses among them as above. Then `below(8)`: 0 is `between(2, 400)` days earlier and 1 that many later; 2 to 4 itself; 5 the day before; 6 and 7 the day after. A day outside the calendar is none.
 
 **Near a known amount.** For decimals and money the mentioned fractions are known and after them the mentioned whole numbers; in reach and drawn are those of the types `Decimal`, `Decimal[s]`, `Money` and range of `Money`, whatever their scale and currency. The same two draws choose, and the third is the same but for its step: one less and one more is a unit of the last digit, of a `Decimal` without a scale a hundredth. The answer is cut to its digits, downwards.
 

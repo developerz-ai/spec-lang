@@ -1,6 +1,7 @@
-//! What a declaration mentions: the constants it reaches, the whole numbers, the lengths of time and the texts written in
+//! What a declaration mentions: the constants it reaches, the whole numbers, the lengths of time, the dates and the texts written in
 //! it and in everything it reaches. A program breaks near the values it is written with, so a check draws near them.
 
+use crate::date::Date;
 use crate::expr::*;
 use crate::ids::{ConstId, DeclRef, ExprId};
 use crate::laws::start_rules;
@@ -19,6 +20,7 @@ pub struct Mentions {
     pub ints: Vec<i128>,
     /// Lengths of time, in nanoseconds.
     pub times: Vec<i128>,
+    pub dates: Vec<Date>,
     /// Every other number, a quantity in base units: `0.5`, `70%`, `19.99USD`, `36[km/h]`, which is 10. None is past
     /// 128 bits.
     pub decimals: Vec<Ratio>,
@@ -36,6 +38,7 @@ impl Mentions {
             consts: all(self.consts, other.consts),
             ints: all(self.ints, other.ints),
             times: all(self.times, other.times),
+            dates: all(self.dates, other.dates),
             decimals: all(self.decimals, other.decimals),
             texts: all(self.texts, other.texts),
         }
@@ -49,8 +52,14 @@ const LONGEST: usize = 24;
 /// those its trace causes. The rows of a `@cases` are examples of a declaration, not part of it: they do not count, and
 /// neither does what only they reach.
 pub fn mentions(p: &Program, d: DeclRef) -> Mentions {
-    let mut found =
-        Found { p, ints: BTreeSet::new(), times: BTreeSet::new(), decimals: BTreeSet::new(), texts: BTreeSet::new() };
+    let mut found = Found {
+        p,
+        ints: BTreeSet::new(),
+        times: BTreeSet::new(),
+        dates: BTreeSet::new(),
+        decimals: BTreeSet::new(),
+        texts: BTreeSet::new(),
+    };
     let mut todo = vec![d];
     if let DeclRef::Law(l) = d
         && let Some((_, set)) = p.law(l).trace()
@@ -80,6 +89,7 @@ pub fn mentions(p: &Program, d: DeclRef) -> Mentions {
         consts: consts.collect(),
         ints: found.ints.into_iter().collect(),
         times: found.times.into_iter().collect(),
+        dates: found.dates.into_iter().collect(),
         decimals: found.decimals.into_iter().collect(),
         texts: found.texts.into_iter().collect(),
     }
@@ -89,6 +99,7 @@ struct Found<'p> {
     p: &'p Program,
     ints: BTreeSet<i128>,
     times: BTreeSet<i128>,
+    dates: BTreeSet<Date>,
     decimals: BTreeSet<Ratio>,
     texts: BTreeSet<String>,
 }
@@ -148,6 +159,7 @@ impl Found<'_> {
                 ExprKind::Num(n) => self.number(n, true),
                 _ => {}
             },
+            ExprKind::Lit(Lit::Date(d)) => _ = self.dates.insert(*d),
             ExprKind::Text(t) => self.text(t),
             ExprKind::Interp(parts) => parts.iter().for_each(|part| {
                 if let InterpPart::Lit(t) = part {

@@ -162,6 +162,10 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::FloatSum
         | Prim::TextMatches
         | Prim::BytesSize
+        | Prim::DateYear
+        | Prim::DateMonth
+        | Prim::DateDay
+        | Prim::DateWeekday
         | Prim::BytesInt
         | Prim::BytesLt
         | Prim::BytesLe

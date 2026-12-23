@@ -17,6 +17,7 @@ use crate::node::Expr;
 use crate::prim::Prim;
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
+use spec_lang_ir::Date;
 use spec_lang_syntax::Span;
 
 fn overflow<'l>(span: Span) -> Halt<'l> {
@@ -246,6 +247,7 @@ impl<'l> Machine<'l> {
             | Prim::BytesLe
             | Prim::BytesGt
             | Prim::BytesGe => bytes::apply(op, a, span),
+            Prim::DateYear | Prim::DateMonth | Prim::DateDay | Prim::DateWeekday => date(op, a, span),
             Prim::ArrayIndex | Prim::ArrayFill => array::apply(op, a, span),
             Prim::TextMatches | Prim::DataField => Err(unsupported(op, span)),
         }
@@ -279,4 +281,18 @@ impl<'l> Machine<'l> {
             _ => return Err(no_fit(op, span)),
         })
     }
+}
+
+/// A part of a day of the calendar.
+fn date<'l>(op: Prim, a: &[Value<'l>], span: Span) -> Halted<'l, Value<'l>> {
+    let day = if let [Value::Date(days)] = a { Date::from_days(*days) } else { None };
+    let day = day.ok_or_else(|| no_fit(op, span))?;
+    let (year, month, of_month) = day.parts();
+    let part = match op {
+        Prim::DateYear => year,
+        Prim::DateMonth => month,
+        Prim::DateDay => of_month,
+        _ => day.weekday(),
+    };
+    Ok(Value::Int(part.into()))
 }

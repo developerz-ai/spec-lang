@@ -2,6 +2,7 @@
 
 use super::Lowerer;
 use super::cx::{Cx, R};
+use crate::date::Date;
 use crate::error::IrError;
 use crate::expr::*;
 use spec_lang_syntax::ast::{self, TextLit};
@@ -20,6 +21,7 @@ impl Lowerer {
         match t.prefix.as_deref() {
             None => {}
             Some("b") => return Ok(Expr::new(ExprKind::Lit(Lit::Bytes(bytes_of(t)?)), t.span)),
+            Some("date") => return Ok(Expr::new(ExprKind::Lit(Lit::Date(date_of(t)?)), t.span)),
             // `f"n is {n}"` of Python: a text takes values as it is.
             Some("f") => {
                 let prefix = Span { hi: t.span.lo + 1, ..t.span };
@@ -158,6 +160,10 @@ fn bytes_of(t: &TextLit) -> R<Vec<u8>> {
             None => IrError::unsupported(span, "this escape: `\\n \\t \\\\ \\\" \\xNN`"),
         }
     })
+}
+
+fn date_of(t: &TextLit) -> R<Date> {
+    Date::read(&t.raw).map_err(|why| IrError::error("E-CLAIM", t.span, why))
 }
 
 /// What stands in a literal of bytes and cannot.

@@ -3,7 +3,7 @@
 
 use spec_lang_engine::Value;
 use spec_lang_ir::num::{F64, Ratio};
-use spec_lang_ir::{Mentions, Ty};
+use spec_lang_ir::{Date, Mentions, Ty};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Whole(pub(crate) i128);
@@ -17,6 +17,7 @@ pub(crate) struct Nanos(pub(crate) i128);
 pub(crate) struct Numbers {
     ints: Vec<Whole>,
     times: Vec<Nanos>,
+    dates: Vec<Date>,
     amounts: Vec<Ratio>,
     floats: Vec<F64>,
 }
@@ -28,6 +29,7 @@ impl Numbers {
         Numbers {
             ints: m.ints.iter().map(|n| Whole(*n)).collect(),
             times: m.times.iter().map(|n| Nanos(*n)).collect(),
+            dates: m.dates.clone(),
             floats: amounts.iter().map(|x| F64::ratio(x.num(), x.den())).collect(),
             amounts,
         }
@@ -36,14 +38,15 @@ impl Numbers {
     pub(crate) fn add(&mut self, v: &Value) {
         self.ints.extend(Whole::of(v));
         self.times.extend(Nanos::of(v));
+        self.dates.extend(<Date as Number>::of(v));
         self.amounts.extend(Ratio::of(v));
         self.floats.extend(F64::of(v));
     }
 }
 
-/// Whether a number stands at `ty` itself; one behind a name or a claim stands at what is inside it too.
+/// Whether a number, or a day, stands at `ty` itself; one behind a name or a claim stands at what is inside it too.
 pub(crate) fn is_number(ty: &Ty) -> bool {
-    matches!(ty, Ty::Int | Ty::Word(_) | Ty::Time | Ty::Range(_) | Ty::Decimal(_) | Ty::Float | Ty::Qty(..))
+    matches!(ty, Ty::Int | Ty::Word(_) | Ty::Time | Ty::Date | Ty::Range(_) | Ty::Decimal(_) | Ty::Float | Ty::Qty(..))
 }
 
 /// `units` of the last of `digits` after the point.
@@ -62,6 +65,15 @@ impl Number for Whole {
     }
     fn among(numbers: &Numbers) -> &[Whole] {
         &numbers.ints
+    }
+}
+
+impl Number for Date {
+    fn of(v: &Value) -> Option<Date> {
+        if let Value::Date(d) = v { Some(*d) } else { None }
+    }
+    fn among(numbers: &Numbers) -> &[Date] {
+        &numbers.dates
     }
 }
 

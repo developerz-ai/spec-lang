@@ -62,6 +62,38 @@ pub fn few(rng: &mut Rng) -> i128 {
     unit * rng.between(1, 60)
 }
 
+/// A day of the calendar, in days from 1970-01-01: one of these years, one where February, a year or a month ends, or
+/// any there is.
+pub fn date(rng: &mut Rng) -> Drawn<i128> {
+    Drawn::Value(match rng.below(16) {
+        0..7 => return Drawn::Near,
+        7..11 => day(rng),
+        11..13 => first_of(rng.between(1890, 2110), 3) - i128::from(rng.below(3)),
+        13 => first_of(rng.between(1890, 2110), 1) - i128::from(rng.below(2)),
+        14 => {
+            let year = rng.between(2020, 2031);
+            first_of(year, rng.between(1, 12)) - i128::from(rng.below(2))
+        }
+        _ => rng.between(FIRST_DAY, LAST_DAY),
+    })
+}
+
+/// 0001-01-01 and 9999-12-31, in days from 1970-01-01.
+const FIRST_DAY: i128 = -719_162;
+const LAST_DAY: i128 = 2_932_896;
+
+/// A day of these years: 2020-01-01 to 2031-12-31.
+pub fn day(rng: &mut Rng) -> i128 {
+    rng.between(18_262, 22_644)
+}
+
+/// The first of a month, in days from 1970-01-01.
+fn first_of(year: i128, month: i128) -> i128 {
+    // Years that begin in March end with the day that not every year has.
+    let (year, month) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
+    365 * year + year.div_euclid(4) - year.div_euclid(100) + year.div_euclid(400) + (153 * month + 2) / 5 - 719_468
+}
+
 /// A decimal with `digits` after the point, in units of the last one.
 pub fn units(rng: &mut Rng, digits: u32) -> Drawn<i128> {
     Drawn::Value(match rng.below(16) {

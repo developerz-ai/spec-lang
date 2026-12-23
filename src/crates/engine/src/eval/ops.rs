@@ -11,6 +11,14 @@ use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use std::rc::Rc;
 
+/// The day that many days from 1970-01-01.
+fn date(days: Option<i128>, span: Span) -> Halted<Value> {
+    let day = days.and_then(Date::from_days).map(Value::Date);
+    let no_day =
+        || Diag::error("E-CLAIM", span, format!("no Date: the calendar has {} to {}", Date::FIRST, Date::LAST));
+    day.ok_or_else(|| no_day().into())
+}
+
 fn overflow(span: Span) -> Halt {
     runtime(span, "an Int beyond the engine's 128-bit range (the language's Int is unbounded; this engine is not)")
 }
@@ -114,6 +122,9 @@ impl Interp<'_> {
             (BinOp::Add, Value::Text(_), Value::Text(_)) => {
                 Err(Diag::error("E-TYPE-MISMATCH", span, "`+` does not join Text").with_note("write \"{a}{b}\"").into())
             }
+            (BinOp::Add, Value::Date(d), Int(n)) => date(d.days().checked_add(*n), span),
+            (BinOp::Sub, Value::Date(d), Int(n)) => date(d.days().checked_sub(*n), span),
+            (BinOp::Sub, Value::Date(d), Value::Date(from)) => Ok(Int(d.days() - from.days())),
             _ if a.is_measure() || b.is_measure() => self.measures(op, a, b, span),
             _ => Err(self.does_not_apply(op, &a, &b, span)),
         }
@@ -169,6 +180,7 @@ impl Interp<'_> {
                     }
                     (Value::Text(x), Value::Text(y)) => x.cmp(y),
                     (Value::Bytes(x), Value::Bytes(y)) => x.cmp(y),
+                    (Value::Date(x), Value::Date(y)) => x.cmp(y),
                     _ if a.is_measure() || b.is_measure() => self.order(a, b, span)?,
                     _ => return Err(self.not_one_kind(a, b, span)),
                 };

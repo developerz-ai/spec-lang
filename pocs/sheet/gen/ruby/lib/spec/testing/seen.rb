@@ -7,13 +7,13 @@ module Spec
   module Testing
     # What a check and all it reaches is written with. `consts` gives [type, value] for each constant with a written type.
     # `decimals` are its other numbers, each a Rational.
-    Mentions = Struct.new(:ints, :texts, :times, :decimals, :consts, keyword_init: true)
+    Mentions = Struct.new(:ints, :texts, :times, :dates, :decimals, :consts, keyword_init: true)
 
     # Whether a value of the type may be drawn again: a number, a text, a record, a sum with data, under any name and
     # claim. Of the others every value comes soon, or what they hold is drawn again.
     def self.repeats?(type)
       case type.kind
-      when :int, :range, :time, :text, :sized, :token, :where, :record, :word, :decimal, :exact, :float then true
+      when :int, :range, :time, :date, :text, :sized, :token, :where, :record, :word, :decimal, :exact, :float then true
       when :alias, :between, :measured then repeats?(type.of)
       when :sum then type.variants.any?(Class)
       else false
@@ -23,9 +23,10 @@ module Spec
     # Values by the type they stand at, in the order they were seen: those of a world, of the call that led to it, of
     # the constants a check reaches, or those drawn a moment ago.
     class Seen
-      # `ints` stand at `Int`, at a range or at a machine word, `times` at `Time`, `amounts` at decimals and money, each
-      # as a Rational, `floats` at `Float`, the finite ones, and `texts` at `Text`; with a range or a unit or without.
-      attr_reader :ints, :times, :amounts, :floats, :texts
+      # `ints` stand at `Int`, at a range or at a machine word, `times` at `Time`, `dates` at `Date`, `amounts` at
+      # decimals and money, each as a Rational, `floats` at `Float`, the finite ones, and `texts` at `Text`; with a range
+      # or a unit or without.
+      attr_reader :ints, :times, :dates, :amounts, :floats, :texts
 
       # The value of each [type, value], then what it holds, in order.
       def self.all(places) = new.tap { |seen| places.each { |type, value| seen.within(type, value) } }
@@ -36,6 +37,7 @@ module Spec
       def initialize
         @ints = []
         @times = []
+        @dates = []
         @amounts = []
         @floats = []
         @texts = []
@@ -72,6 +74,7 @@ module Spec
         case type.kind
         when :int, :range, :word then @ints << value
         when :time then @times << value
+        when :date then @dates << value
         when :decimal then @amounts << Rational(value, 10**type.scale)
         when :exact then @amounts << value
         when :float then @floats << value if value.finite?

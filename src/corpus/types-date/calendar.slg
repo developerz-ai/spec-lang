@@ -1,0 +1,180 @@
+// types-date pins: a `Date` is a day of the calendar, 0001-01-01 to 9999-12-31, without a time or a zone. A date and a
+// number of days is a date, two dates are the days between them, `<` is their order, and a text shows one as it is written.
+// The tables are what Python's `datetime` says (`calendar.py` beside this file).
+
+type Loan(book: Text, due: Date, back: Option[Date] = none);
+type ThisCentury = Date where date"2000-01-01" <= self and self < date"2100-01-01";
+
+const opened: Date = date"2026-12-23";
+
+state loans: Map[Int, Loan];
+
+@cases( // later, by calendar.py
+  (date"1900-02-28", 1) -> date"1900-03-01",
+  (date"1900-02-28", 2) -> date"1900-03-02",
+  (date"1900-02-28", 31) -> date"1900-03-31",
+  (date"1900-02-28", 365) -> date"1901-02-28",
+  (date"1900-02-28", 366) -> date"1901-03-01",
+  (date"1900-02-28", 36524) -> date"2000-02-28",
+  (date"1900-02-28", 146097) -> date"2300-02-28",
+  (date"2000-02-28", 1) -> date"2000-02-29",
+  (date"2000-02-28", 2) -> date"2000-03-01",
+  (date"2000-02-28", 31) -> date"2000-03-30",
+  (date"2000-02-28", 365) -> date"2001-02-27",
+  (date"2000-02-28", 366) -> date"2001-02-28",
+  (date"2000-02-28", 36524) -> date"2100-02-27",
+  (date"2000-02-28", 146097) -> date"2400-02-28",
+  (date"2023-02-28", 1) -> date"2023-03-01",
+  (date"2023-02-28", 2) -> date"2023-03-02",
+  (date"2023-02-28", 31) -> date"2023-03-31",
+  (date"2023-02-28", 365) -> date"2024-02-28",
+  (date"2023-02-28", 366) -> date"2024-02-29",
+  (date"2023-02-28", 36524) -> date"2123-02-28",
+  (date"2023-02-28", 146097) -> date"2423-02-28",
+  (date"2024-02-28", 1) -> date"2024-02-29",
+  (date"2024-02-28", 2) -> date"2024-03-01",
+  (date"2024-02-28", 31) -> date"2024-03-30",
+  (date"2024-02-28", 365) -> date"2025-02-27",
+  (date"2024-02-28", 366) -> date"2025-02-28",
+  (date"2024-02-28", 36524) -> date"2124-02-28",
+  (date"2024-02-28", 146097) -> date"2424-02-28",
+  (date"2100-02-28", 1) -> date"2100-03-01",
+  (date"2100-02-28", 2) -> date"2100-03-02",
+  (date"2100-02-28", 31) -> date"2100-03-31",
+  (date"2100-02-28", 365) -> date"2101-02-28",
+  (date"2100-02-28", 366) -> date"2101-03-01",
+  (date"2100-02-28", 36524) -> date"2200-02-28",
+  (date"2100-02-28", 146097) -> date"2500-02-28",
+  (date"2026-01-31", 1) -> date"2026-02-01",
+  (date"2026-01-31", 2) -> date"2026-02-02",
+  (date"2026-01-31", 31) -> date"2026-03-03",
+  (date"2026-01-31", 365) -> date"2027-01-31",
+  (date"2026-01-31", 366) -> date"2027-02-01",
+  (date"2026-01-31", 36524) -> date"2126-01-31",
+  (date"2026-01-31", 146097) -> date"2426-01-31",
+  (date"2026-04-30", 1) -> date"2026-05-01",
+  (date"2026-04-30", 2) -> date"2026-05-02",
+  (date"2026-04-30", 31) -> date"2026-05-31",
+  (date"2026-04-30", 365) -> date"2027-04-30",
+  (date"2026-04-30", 366) -> date"2027-05-01",
+  (date"2026-04-30", 36524) -> date"2126-04-30",
+  (date"2026-04-30", 146097) -> date"2426-04-30",
+  (date"2026-12-31", 1) -> date"2027-01-01",
+  (date"2026-12-31", 2) -> date"2027-01-02",
+  (date"2026-12-31", 31) -> date"2027-01-31",
+  (date"2026-12-31", 365) -> date"2027-12-31",
+  (date"2026-12-31", 366) -> date"2028-01-01",
+  (date"2026-12-31", 36524) -> date"2126-12-31",
+  (date"2026-12-31", 146097) -> date"2426-12-31",
+  (date"1969-12-31", 1) -> date"1970-01-01",
+  (date"1969-12-31", 2) -> date"1970-01-02",
+  (date"1969-12-31", 31) -> date"1970-01-31",
+  (date"1969-12-31", 365) -> date"1970-12-31",
+  (date"1969-12-31", 366) -> date"1971-01-01",
+  (date"1969-12-31", 36524) -> date"2069-12-30",
+  (date"1969-12-31", 146097) -> date"2369-12-31",
+  (date"0001-01-01", 1) -> date"0001-01-02",
+  (date"0001-01-01", 2) -> date"0001-01-03",
+  (date"0001-01-01", 31) -> date"0001-02-01",
+  (date"0001-01-01", 365) -> date"0002-01-01",
+  (date"0001-01-01", 366) -> date"0002-01-02",
+  (date"0001-01-01", 36524) -> date"0101-01-01",
+  (date"0001-01-01", 146097) -> date"0401-01-01",
+  (date"9999-12-31", -1) -> date"9999-12-30",
+  (date"9999-12-31", -2) -> date"9999-12-29",
+  (date"9999-12-31", -31) -> date"9999-11-30",
+  (date"9999-12-31", -365) -> date"9998-12-31",
+  (date"9999-12-31", -366) -> date"9998-12-30",
+  (date"9999-12-31", -36524) -> date"9899-12-31",
+  (date"9999-12-31", -146097) -> date"9599-12-31",
+)
+pub fn later(day: Date, days: Int) -> Date = day + days;
+
+@cases( // between, by calendar.py
+  (date"2024-02-28", date"2024-03-01") -> 2,
+  (date"2025-02-28", date"2025-03-01") -> 1,
+  (date"1900-01-01", date"1901-01-01") -> 365,
+  (date"2000-01-01", date"2001-01-01") -> 366,
+  (date"1970-01-01", date"2026-12-23") -> 20810,
+  (date"2026-12-23", date"1970-01-01") -> -20810,
+  (date"0001-01-01", date"9999-12-31") -> 3652058,
+  (date"2026-12-23", date"2026-12-23") -> 0,
+)
+pub fn between(from: Date, to: Date) -> Int = to - from;
+
+@cases( // parts, by calendar.py
+  (date"2026-12-21") -> (2026, 12, 21, 1),
+  (date"2026-12-22") -> (2026, 12, 22, 2),
+  (date"2026-12-23") -> (2026, 12, 23, 3),
+  (date"2026-12-24") -> (2026, 12, 24, 4),
+  (date"2026-12-25") -> (2026, 12, 25, 5),
+  (date"2026-12-26") -> (2026, 12, 26, 6),
+  (date"2026-12-27") -> (2026, 12, 27, 7),
+  (date"0001-01-01") -> (1, 1, 1, 1),
+  (date"1600-02-29") -> (1600, 2, 29, 2),
+  (date"1900-02-28") -> (1900, 2, 28, 3),
+  (date"1900-03-01") -> (1900, 3, 1, 4),
+  (date"1969-12-31") -> (1969, 12, 31, 3),
+  (date"1970-01-01") -> (1970, 1, 1, 4),
+  (date"2000-02-29") -> (2000, 2, 29, 2),
+  (date"2023-12-31") -> (2023, 12, 31, 7),
+  (date"2024-01-01") -> (2024, 1, 1, 1),
+  (date"2024-02-29") -> (2024, 2, 29, 4),
+  (date"2100-03-01") -> (2100, 3, 1, 1),
+  (date"9999-12-31") -> (9999, 12, 31, 5),
+)
+pub fn parts(day: Date) -> (Int, Int, Int, Int) = (day.year, day.month, day.day, day.weekday);
+
+@why("three weeks, whatever the months are")
+@guard(not (no in loans) else Lent)
+@uses(loans[no].write)
+pub rule lend(no: Int, book: Text, today: Date) = {
+  loans[no] = Loan(book, due: today + 21);
+}
+
+@why("once")
+@guard(loans[no].back == none else IsBack)
+@uses(loans[no].write)
+pub rule give_back(no: Int, today: Date) = {
+  loans[no].back = Some(today);
+}
+
+pub fn days_late(loan: Loan, today: Date) -> Int = ((loan.back else today) - loan.due).max(0);
+
+test three_weeks = {
+  lend(1, book: "Emma", today: opened);
+  assert loans[1].due == date"2027-01-13";
+  assert days_late(loans[1], today: date"2027-01-13") == 0;
+  assert days_late(loans[1], today: date"2027-02-01") == 19;
+  give_back(1, today: date"2027-01-14");
+  assert days_late(loans[1], today: date"2027-02-01") == 1;
+  give_back(1, today: date"2027-01-15") -> fail IsBack;
+}
+
+test as_it_is_written = {
+  let soon = [opened + 9, opened];
+  let old = date"0987-06-05";
+  assert "{opened}" == "2026-12-23" and "since {old}" == "since 0987-06-05";
+  assert "{soon}" == "[date\"2027-01-01\", date\"2026-12-23\"]";
+}
+
+test in_order = {
+  let days = [date"2026-03-01", date"0999-12-31", date"2026-02-28"];
+  assert days.sort(it) == [date"0999-12-31", date"2026-02-28", date"2026-03-01"];
+  assert days.max(it) == date"2026-03-01" and days.min(it) == date"0999-12-31";
+  assert date"2026-02-28" < date"2026-03-01" <= date"2026-03-01";
+  assert not (date"2026-03-01" > date"2026-03-01");
+}
+
+test a_key_and_an_item = {
+  let names = Map(date"2026-12-24" -> "eve", date"2026-12-25" -> "day");
+  assert names[opened + 1] == "eve" and not (opened in names);
+  assert Set(opened, opened + 0, opened + 1).size == 2;
+}
+
+test there_and_back(day: ThisCentury, days: -36_000..=36_000) = {
+  assert day + days - days == day;
+  assert (day + days) - day == days;
+  assert (day < day + days) == (days > 0);
+  assert (day + 7 * days).weekday == day.weekday;
+}

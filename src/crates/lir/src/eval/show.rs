@@ -30,6 +30,7 @@ pub fn exact(lir: &Lir, v: &Value<'_>) -> String {
 pub fn interpolate(lir: &Lir, v: &Value<'_>) -> String {
     match v {
         Value::Text(t) | Value::Url(t) | Value::Token(t) => t.to_string(),
+        Value::Date(days) => date_text(*days),
         _ => exact(lir, v),
     }
 }

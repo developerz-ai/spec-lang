@@ -35,6 +35,8 @@ pub struct Mentions<P: Program> {
     pub ints: &'static [Int],
     /// Lengths of time, in nanoseconds.
     pub times: &'static [Int],
+    /// Dates, in days from 1970-01-01.
+    pub dates: &'static [Int],
     /// Every other number, as a numerator and a denominator.
     pub fractions: &'static [(Int, Int)],
     pub texts: &'static [&'static str],
@@ -43,7 +45,8 @@ pub struct Mentions<P: Program> {
 }
 
 impl<P: Program> Mentions<P> {
-    pub const NONE: Self = Mentions { ints: &[], times: &[], fractions: &[], texts: &[], consts: |_, _| Ok(()) };
+    pub const NONE: Self =
+        Mentions { ints: &[], times: &[], dates: &[], fractions: &[], texts: &[], consts: |_, _| Ok(()) };
 }
 
 thread_local! {

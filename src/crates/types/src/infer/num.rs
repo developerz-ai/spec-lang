@@ -162,6 +162,7 @@ impl<'p> Body<'_, 'p> {
                 self.joined(l, r, span)
             }
             known if is_number(&known) => self.arithmetic(op, l, &known, r, span),
+            Type::Date if matches!(op, BinOp::Add | BinOp::Sub) => self.days(op, r),
             known if !applies(op, &known) => {
                 self.synth(r);
                 self.no_operator(op, l, &known)
@@ -172,6 +173,48 @@ impl<'p> Body<'_, 'p> {
                     return Type::Error;
                 }
                 known
+            }
+        }
+    }
+
+    /// `due + 3`, `due - 3`, `late - due`: a date and a number of days, or the days between two.
+    #[inline(never)]
+    fn days(&mut self, op: BinOp, r: &'p Expr) -> Type {
+        let t = self.synth(r);
+        let t = self.held(t);
+        let is_open = self.it.solver.is_open_number(&t) || op == BinOp::Add && matches!(self.known(&t), Type::Var(_));
+        if is_open && self.unify(&t, &Type::int()) {
+            return Type::Date;
+        }
+        match self.known(&t) {
+            Type::Error => Type::Error,
+            Type::Int(unit) if unit.is_none() => Type::Date,
+            Type::Date if op == BinOp::Sub => Type::int(),
+            Type::Var(_) => self.ambiguous(r.span, format!("`{}`", symbol(op))),
+            other => {
+                self.blame(r);
+                let takes = if op == BinOp::Add { "an Int, of days" } else { "an Int, of days, or a Date" };
+                let text = self.text(&other);
+                let what = format!("`{}` does not take Date and {text} together", symbol(op));
+                let d = Diag::error("E-TYPE-MISMATCH", r.span, what).with_expected(takes, text);
+                self.wrong(if other == Type::Time { self.no_length(d, op, r) } else { d })
+            }
+        }
+    }
+
+    /// `due + 3d`: with the days that the literal `r` is, or how to say them of another length of time.
+    fn no_length(&self, d: Diag, op: BinOp, r: &Expr) -> Diag {
+        const DAY: i128 = 86_400_000_000_000;
+        let d = d.with_note("a date has no hours, and `1d` is 24 of them: what is added is a number of days, an Int");
+        let length = if let ExprKind::Num(n) = &r.kind { n.whole().ok() } else { None };
+        match length {
+            Some(n) if n % DAY == 0 => d.with_edit(r.span, (n / DAY).to_string()),
+            Some(_) => d,
+            None => {
+                let length = self.p.snippet(r.span);
+                let is_name = length.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.');
+                let (op, length) = (symbol(op), if is_name { length.to_string() } else { format!("({length})") });
+                d.with_note(format!("the whole days in it: `{op} {length}.div(1d, floor)`"))
             }
         }
     }
@@ -322,8 +365,8 @@ impl<'p> Body<'_, 'p> {
         let text = self.text(t);
         let numbers = Diag::error("E-TYPE-MISMATCH", l.span, format!("`{}` does not apply to {text}", symbol(op)));
         let takes = match op {
-            BinOp::Add => "a number, a Time, a List, a Set or Bytes",
-            BinOp::Sub => "a number, a Time or a Set",
+            BinOp::Add => "a number, a Time, a Date, a List, a Set or Bytes",
+            BinOp::Sub => "a number, a Time, a Date or a Set",
             BinOp::Mul | BinOp::Div => "a number or a Time",
             _ => "an Int",
         };

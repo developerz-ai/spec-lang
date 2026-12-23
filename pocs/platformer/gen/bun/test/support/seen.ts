@@ -16,6 +16,8 @@ export interface Numbers {
   readonly ints: bigint;
   /** Lengths of time, in nanoseconds. */
   readonly times: bigint;
+  /** Dates, in days from 1970-01-01. */
+  readonly dates: bigint;
   /** Those at `Float` that are finite, whatever their unit. */
   readonly floats: number;
 }

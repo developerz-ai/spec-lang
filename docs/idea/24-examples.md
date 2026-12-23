@@ -164,7 +164,7 @@ A page is a value ([015](../decisions/015-a-page-is-a-value.md)), and so is what
 
 What laws over presses are for: take the line with `NoTitle` out, and the law of every entity, that a new row changes no other, finds it. On its way it presses `Create("")`, which breaks the claim of `create`: whoever sends the form empty would meet a crash and no answer.
 
-Refused today: `@tenant`, the type `Date`, and `User`, which the program does not declare. Without the first, and with `Time` and `@access(true)` in place of the others, its tests and laws pass in the engine. No target prints `@post`; without it the program runs as Rust, TypeScript and Ruby too: [`vocab-web-todo`](../../src/corpus/vocab-web-todo/todo.slg).
+Refused today: `@tenant`, and `User`, which the program does not declare. Without the first, and with `@access(true)` in place of `by in User`, its tests and laws pass in the engine. No target prints `@post`; without it, and with `Time` for `Date`, the program runs as Rust, TypeScript and Ruby too: [`vocab-web-todo`](../../src/corpus/vocab-web-todo/todo.slg).
 
 ## Webhooks: tasks, retries, signing
 
@@ -189,7 +189,7 @@ entity Endpoint(
   url: Url,
   @secret secret: Token,
   disabled: Option[Text[1..=200]] = none,
-  created: Instant,
+  created: Time,
 );
 
 @why("every attempt is a fact: appended, never updated")
@@ -210,11 +210,11 @@ entity Delivery(
   took: Time,
   error: Option[Text[1..=500]] = none,
   streak: Int,
-  at: Instant,
+  at: Time,
 );
 
 type Issued(id: Id[Endpoint], url: Url, secret: Token);
-type Announced(id: Id[posts.Post], slug: Text, title: Text, at: Option[Instant]);
+type Announced(id: Id[posts.Post], slug: Text, title: Text, at: Option[Time]);
 
 @status(409)
 @fix("remove(org: {org}, id) as the org's owner frees a slot")
@@ -254,7 +254,7 @@ fn screen(url: Url, local: Bool) -> Url = {
 pub rule add(by: Id[orgs.Member], org: Id[orgs.Org], url: Url) -> Issued = {
   let ok = screen(url, local: env.local);
   let secret = random.token();
-  let id = Endpoint.add(org, url: ok, secret: secret, created: clock.instant());
+  let id = Endpoint.add(org, url: ok, secret: secret, created: now());
   return Issued(id, url: ok, secret: secret);
 }
 
@@ -296,12 +296,12 @@ task deliver(post: Id[posts.Post], endpoint: Id[Endpoint]) = {
   let p = posts.Post[post];
   if e.disabled != none or p.status != posts.Published { return; }
   let body = Announced(p.id, slug: p.slug, title: p.title, at: p.published_at);
-  let began = clock.instant();
+  let began = now();
   let out = match try_call(http.call(e.url, topic: TOPIC, sign: e.secret, body: body)) {
     Ok(reply) => Answered(reply.status);
     Err(x) => Failed(x.text);
   }
-  record(e.id, post: post, attempt: run.attempt, out: out, took: clock.instant() - began);
+  record(e.id, post: post, attempt: run.attempt, out: out, took: now() - began);
   if not delivered(out) { fail Unreachable; }
 }
 
@@ -318,7 +318,7 @@ rule record(endpoint: Id[Endpoint], post: Id[posts.Post], attempt: Int, out: Out
   Delivery.add(
     e.org, endpoint: e.id, seq: mine.size + 1, webhook: "deliver", event: post.text,
     topic: TOPIC, attempt: attempt, ok: delivered(out), status: status, took: took, error: error,
-    streak: streak, at: clock.instant(),
+    streak: streak, at: now(),
   );
   if streak >= DISABLE_AFTER and e.disabled == none {
     Endpoint[e.id].disabled = Some("{streak} consecutive failures");

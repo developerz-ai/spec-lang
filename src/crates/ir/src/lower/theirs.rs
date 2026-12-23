@@ -28,7 +28,7 @@ const NAMES: &[(&[&str], Option<&str>, &str)] = &[
     (&["Money"], None, "an amount names its currency: `Money[EUR]`"),
     (&["usize", "isize", "byte", "short"], None, RANGE),
     (&["Token", "Url", "Regex"], None, NOT_YET),
-    (&["DateTime", "Date", "Instant", "Duration", "Timestamp"], Some("Time"), TIME),
+    (&["DateTime", "Instant", "Duration", "Timestamp"], Some("Time"), TIME),
     (&["Vec", "Seq", "array", "list", "vector"], Some("List"), "a list is a `List[T]`"),
     (&["HashMap", "Dict", "dict", "Hash", "BTreeMap", "dictionary"], Some("Map"), "a map is a `Map[K, V]`"),
     (&["HashSet", "BTreeSet"], Some("Set"), "a set is a `Set[T]`"),

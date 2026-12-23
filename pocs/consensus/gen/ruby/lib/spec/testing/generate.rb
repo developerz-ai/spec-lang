@@ -101,6 +101,7 @@ module Spec
         when :range then in_range(type.lo, type.last) { near(:ints) }
         when :int then int
         when :time then time
+        when :date then date
         when :between then type.of.kind == :time ? in_range(type.lo, type.last) { near(:times) } : number(type)
         when :word, :decimal, :exact, :float, :measured then number(type)
         when :bool then @rng.chance(1, 2)
@@ -221,6 +222,39 @@ module Spec
 
       # One to sixty of one unit of time.
       def few = @rng.pick(UNITS) * @rng.between(1, 60)
+
+      # In days from 1970-01-01: near a known date, of these years, the end of a February, of a year or of a month, or any.
+      def date
+        case @rng.below(16)
+        when 0..6 then near_date || of_these_years
+        when 7..10 then of_these_years
+        when 11..12 then begins(@rng.between(1890, 2110), 3) - @rng.below(3)
+        when 13 then begins(@rng.between(1890, 2110), 1) - @rng.below(2)
+        when 14 then begins(@rng.between(2020, 2031), @rng.between(1, 12)) - @rng.below(2)
+        else @rng.between(Dates::ALL.min, Dates::ALL.max)
+        end
+      end
+
+      def of_these_years = @rng.between(begins(2020, 1), begins(2032, 1) - 1)
+
+      # A known date, the day before or after it, or one some days away.
+      def near_date
+        day = known(:dates)
+        return nil if day.nil?
+
+        day +=
+          case @rng.below(8)
+          when 0 then -@rng.between(2, 400)
+          when 1 then @rng.between(2, 400)
+          when 2..4 then 0
+          when 5 then -1
+          else 1
+          end
+        day if Dates::ALL.cover?(day)
+      end
+
+      # The first of a month.
+      def begins(year, month) = ::Time.utc(year, month).to_i / Dates::DAY
 
       # Of a length in bits drawn first; one in four is negative.
       def magnitude

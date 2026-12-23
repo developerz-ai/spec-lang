@@ -308,6 +308,11 @@ pub fn bytes_prims(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| p.name().starts_with("bytes."))
 }
 
+/// `date.*`.
+pub fn date_prims(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| p.name().starts_with("date."))
+}
+
 /// `array.*`.
 pub fn array_prims(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| p.name().starts_with("array."))

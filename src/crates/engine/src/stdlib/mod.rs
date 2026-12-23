@@ -32,7 +32,7 @@ pub(crate) type Args = Vec<Option<Value>>;
 /// Names read without parentheses.
 const PROPERTIES: &[&str] = &[
     "size", "bytes", "first", "last", "keys", "values", "entries", "list", "steps", "states", "event", "reply",
-    "before", "after",
+    "before", "after", "year", "month", "day", "weekday",
 ];
 
 impl Interp<'_> {
@@ -63,6 +63,7 @@ impl Interp<'_> {
             Value::Int(n) if name == "float" => Some(Value::Float(F64::ratio(*n, 1))),
             v if v.is_measure() => self.measure_prop(v, &name, span)?,
             Value::Bytes(b) => bytes::bytes_prop(b, &name),
+            Value::Date(d) => date_prop(*d, &name),
             Value::Group(items) => items.iter().find(|(n, _)| *n == name).map(|(_, x)| x.clone()),
             _ => None,
         };
@@ -153,6 +154,18 @@ impl Interp<'_> {
             None => Value::Variant(self.prog.option_type, NONE_TAG, Rc::new(Vec::new())),
         }
     }
+}
+
+fn date_prop(d: Date, name: &str) -> Option<Value> {
+    let (year, month, day) = d.parts();
+    let part = match name {
+        "year" => year,
+        "month" => month,
+        "day" => day,
+        "weekday" => d.weekday(),
+        _ => return None,
+    };
+    Some(Value::Int(part.into()))
 }
 
 pub(crate) fn wrong_args(span: Span, name: &str, want: &str) -> Halt {

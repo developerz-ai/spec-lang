@@ -7,6 +7,7 @@
 //! access on a value: [`ExprKind::Prop`] (`x.size`, `t.status`) and
 //! [`ExprKind::Method`] (`xs.filter(...)`) are looked up on the value.
 
+use crate::date::Date;
 use crate::ids::*;
 use crate::name::Name;
 use crate::num::{Dim, Num, Suffix, Word};
@@ -266,14 +267,6 @@ pub enum Lit {
     Regex(String),
     Url(String),
     Date(Date),
-}
-
-/// A calendar day; days are ordered.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Date {
-    pub year: i32,
-    pub month: u8,
-    pub day: u8,
 }
 
 /// One call of `all` or `race`.

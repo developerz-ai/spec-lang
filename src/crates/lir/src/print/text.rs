@@ -161,9 +161,10 @@ impl Printer<'_> {
 
     /// What the draws of a check lean on.
     fn mentions(&mut self, m: &Mentions) {
-        let Mentions { ints, times, decimals, texts, consts } = m;
+        let Mentions { ints, times, dates, decimals, texts, consts } = m;
         let mut said: Vec<String> = ints.iter().map(i128::to_string).collect();
         said.extend(times.iter().map(|t| time_text(*t)));
+        said.extend(dates.iter().map(|d| format!("date\"{d}\"")));
         said.extend(decimals.iter().map(|n| n.text(None)));
         said.extend(texts.iter().map(|t| format!("{t:?}")));
         said.extend(consts.iter().map(|c| self.lir.constant(*c).info.qualified.clone()));

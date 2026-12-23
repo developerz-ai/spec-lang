@@ -6,12 +6,21 @@ nothing else: no line of it comes from the engine, the evaluator or a printer.
     python3 vectors.py lines   > lines.txt       what a digest is made of, for a few short runs
 """
 import sys
+from datetime import date, timedelta
 
 M64 = (1 << 64) - 1
 RUNS, TRACES, STEPS, PREFIX = 100, 200, 40, 10
 TRIES, WORLD_TRIES, SETS, NESTED = 400, 200, 8, 5
 MOST = [40, 8, 3, 2]
 LEAST_INT, MOST_INT = -(1 << 127), (1 << 127) - 1
+EPOCH = date(1970, 1, 1)
+
+
+def days(year, month, day):
+    return (date(year, month, day) - EPOCH).days
+
+
+FIRST_DAY, LAST_DAY = days(1, 1, 1), days(9999, 12, 31)
 
 # ---- the numbers of a seed ----
 
@@ -130,6 +139,19 @@ class Span(Range):
 
     count = "time"
     show = Time.show
+
+
+class Date(Type):
+    """In days from 1970-01-01."""
+
+    repeats = True
+    count = "date"
+
+    def fresh(self, d):
+        return d.date()
+
+    def show(self, v):
+        return f'date"{(EPOCH + timedelta(v)).isoformat()}"'
 
 
 class Text(Type):
@@ -341,9 +363,9 @@ EDGES = [1 << 7, 1 << 8, 1 << 15, 1 << 16, 1 << 31, 1 << 32, 1 << 53, 1 << 63, 1
 
 
 class Mentions:
-    def __init__(self, ints, texts=(), consts=(), times=()):
+    def __init__(self, ints, texts=(), consts=(), times=(), dates=()):
         self.ints, self.texts, self.consts = sorted(set(ints)), sorted(set(texts)), consts
-        self.counts = {"int": self.ints, "time": sorted(set(times))}
+        self.counts = {"int": self.ints, "time": sorted(set(times)), "date": sorted(set(dates))}
 
 
 def each(places):
@@ -491,6 +513,39 @@ class Draw:
         if way < 14:
             return self.few()
         return -self.few() if way == 14 else self.magnitude()
+
+    def day(self):
+        return self.rng.between(days(2020, 1, 1), days(2031, 12, 31))
+
+    def near_date(self):
+        n = self.known("date")
+        if n is None:
+            return None
+        way = self.rng.below(8)
+        if way < 2:
+            away = self.rng.between(2, 400)
+            n = n - away if way == 0 else n + away
+        elif way == 5:
+            n = n - 1
+        elif way > 5:
+            n = n + 1
+        return n if FIRST_DAY <= n <= LAST_DAY else None
+
+    def date(self):
+        way = self.rng.below(16)
+        if way < 7:
+            n = self.near_date()
+            return self.day() if n is None else n
+        if way < 11:
+            return self.day()
+        if way < 13:
+            return days(self.rng.between(1890, 2110), 3, 1) - self.rng.below(3)
+        if way == 13:
+            return days(self.rng.between(1890, 2110), 1, 1) - self.rng.below(2)
+        if way == 14:
+            year = self.rng.between(2020, 2031)
+            return days(year, self.rng.between(1, 12), 1) - self.rng.below(2)
+        return self.rng.between(FIRST_DAY, LAST_DAY)
 
     def range(self, count, lo, hi):
         way = self.rng.below(16)

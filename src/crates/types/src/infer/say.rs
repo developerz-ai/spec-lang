@@ -148,6 +148,9 @@ impl<'p> Body<'_, 'p> {
             };
         } else if matches!(why, Why::Operand(BinOp::Add)) && (*want == Type::Text || *found == Type::Text) {
             d = d.with_note("values and text become one text in braces: `\"{a} of {b}\"`");
+        } else if let (Why::Operand(BinOp::Add), Type::Date, Type::Int(_)) = (why, self.known(found), self.known(want))
+        {
+            d = d.with_note(format!("the date stands first: `{} + ..`", self.p.snippet(e.span)));
         }
         self.wrong(d)
     }

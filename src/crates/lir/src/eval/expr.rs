@@ -326,9 +326,10 @@ impl<'l> Machine<'l> {
         Ok(true)
     }
 
-    /// `x`, a number or a text, as a `ty`; one that its word does not hold breaks the claim that a width is.
+    /// `x`, a number or a text, as a `ty`; one that its word or the calendar does not hold breaks the claim that a type is.
     pub(crate) fn dressed(&self, x: Value<'l>, ty: &LTy, span: Span) -> Halted<'l, Value<'l>> {
-        x.dressed(ty).ok_or_else(|| Diag::error("E-CLAIM", span, "the number does not fit its width").into())
+        let no = if *ty == LTy::Date { "the calendar has no such day" } else { "the number does not fit its width" };
+        x.dressed(ty).ok_or_else(|| Diag::error("E-CLAIM", span, no).into())
     }
 
     pub(crate) fn check_field(&mut self, f: &crate::program::Field, v: &Value<'l>, span: Span) -> Halted<'l, ()> {

@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Pool {
     Lengths,
+    Days,
     Amounts,
     Floats,
 }
@@ -21,6 +22,7 @@ impl Pool {
     pub fn of(d: &DTy) -> Option<Pool> {
         match d {
             DTy::Time => Some(Pool::Lengths),
+            DTy::Date => Some(Pool::Days),
             DTy::Decimal { .. } | DTy::Exact => Some(Pool::Amounts),
             DTy::Float => Some(Pool::Floats),
             DTy::Qty(of, _) | DTy::Between { of, .. } | DTy::FloatRange { of, .. } => Pool::of(of),
@@ -32,6 +34,7 @@ impl Pool {
     pub fn member(self) -> &'static str {
         match self {
             Pool::Lengths => "lengths",
+            Pool::Days => "days",
             Pool::Amounts => "amounts",
             Pool::Floats => "floats",
         }
@@ -39,7 +42,7 @@ impl Pool {
 
     pub fn item(self) -> &'static str {
         match self {
-            Pool::Lengths => "rt::Int",
+            Pool::Lengths | Pool::Days => "rt::Int",
             Pool::Amounts => "rt::Exact",
             Pool::Floats => "rt::Float",
         }
@@ -48,6 +51,7 @@ impl Pool {
     pub fn family(self) -> Family {
         match self {
             Pool::Lengths => Family::DrawTime,
+            Pool::Days => Family::DrawDate,
             Pool::Amounts => Family::DrawAmount,
             Pool::Floats => Family::DrawFloat,
         }
@@ -118,7 +122,6 @@ fn pools_in(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>, out: &mut BTreeSet<
 /// What in the type the runner cannot draw.
 fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static str> {
     match t {
-        DTy::Date => Some("Date"),
         DTy::Url => Some("Url"),
         DTy::Regex => Some("Regex"),
         DTy::Bytes => Some("Bytes"),

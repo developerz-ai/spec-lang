@@ -2730,14 +2730,71 @@ show	Id	7	"Id(7)"
 show	Id	4294967301	"Id(4294967301)"
 show	Id	0	"Id(0)"
 show	Date	0	"date\"1970-01-01\""
+print	Date	0	"1970-01-01"
 show	Date	20781	"date\"2026-11-24\""
+print	Date	20781	"2026-11-24"
 show	Date	11016	"date\"2000-02-29\""
+print	Date	11016	"2000-02-29"
 show	Date	-25508	"date\"1900-03-01\""
+print	Date	-25508	"1900-03-01"
 show	Date	-1	"date\"1969-12-31\""
+print	Date	-1	"1969-12-31"
 show	Date	-719162	"date\"0001-01-01\""
+print	Date	-719162	"0001-01-01"
 show	Date	2932896	"date\"9999-12-31\""
+print	Date	2932896	"9999-12-31"
 show	Date	20088	"date\"2024-12-31\""
+print	Date	20088	"2024-12-31"
 show	Date	-135081	"date\"1600-02-29\""
+print	Date	-135081	"1600-02-29"
+date.year	0	1970
+date.month	0	1
+date.day	0	1
+date.weekday	0	4
+date.year	-1	1969
+date.month	-1	12
+date.day	-1	31
+date.weekday	-1	3
+date.year	20814	2026
+date.month	20814	12
+date.day	20814	27
+date.weekday	20814	7
+date.year	19782	2024
+date.month	19782	2
+date.day	19782	29
+date.weekday	19782	4
+date.year	19783	2024
+date.month	19783	3
+date.day	19783	1
+date.weekday	19783	5
+date.year	47540	2100
+date.month	47540	2
+date.day	47540	28
+date.weekday	47540	7
+date.year	47541	2100
+date.month	47541	3
+date.day	47541	1
+date.weekday	47541	1
+date.year	10956	1999
+date.month	10956	12
+date.day	10956	31
+date.weekday	10956	5
+date.year	11016	2000
+date.month	11016	2
+date.day	11016	29
+date.weekday	11016	2
+date.year	-719162	1
+date.month	-719162	1
+date.day	-719162	1
+date.weekday	-719162	1
+date.year	-718008	4
+date.month	-718008	2
+date.day	-718008	29
+date.weekday	-718008	7
+date.year	2932896	9999
+date.month	2932896	12
+date.day	2932896	31
+date.weekday	2932896	5
 show	Url	"https://a.example/b?c=1"	"url\"https://a.example/b?c=1\""
 print	Url	"https://a.example/b?c=1"	"https://a.example/b?c=1"
 show	Url	"x\"\\{\n"	"url\"x\\\"\\\\\\{\\n\""

@@ -138,7 +138,7 @@ impl Code<'_, '_, '_> {
 
     /// A number at its type: one that its machine word does not hold stops the check.
     fn held(&mut self, x: Text, ty: &LTy) -> Text {
-        if !matches!(ty, LTy::Word(_)) {
+        if !matches!(ty, LTy::Word(_) | LTy::Date) {
             return x;
         }
         let ty = self.out.type_value(ty);
@@ -175,6 +175,7 @@ impl Code<'_, '_, '_> {
                     let value = self.expr(x).s;
                     let shown = match &x.ty {
                         LTy::Text | LTy::Url | LTy::Token | LTy::Int | LTy::Bool => value,
+                        LTy::Date => format!("{}.text({value})", self.out.type_value(&x.ty)),
                         t => format!("{}.show({value})", self.out.type_value(t)),
                     };
                     out.push_str(&format!("${{{shown}}}"));

@@ -127,6 +127,7 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
         | DTy::Range { .. }
         | DTy::Word(_)
         | DTy::Time
+        | DTy::Date
         | DTy::Decimal { .. }
         | DTy::Exact
         | DTy::Float
@@ -135,7 +136,7 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
         | DTy::FloatRange { .. }
         | DTy::Id(_)
         | DTy::Token => {}
-        DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => out.push(UNPRINTED.into()),
+        DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => out.push(UNPRINTED.into()),
     }
     out.join(" ")
 }
@@ -185,9 +186,10 @@ fn places(cx: &mut Cx<'_>) -> [String; 2] {
 /// The `Mentions` of the check `name`; what stands in its constants is seen by a function of this file.
 pub fn mentions(m: &Mentions, name: &str) -> String {
     let int = |n: i128| int_lit(n).text;
-    let lists: [(&str, Vec<String>); 4] = [
+    let lists: [(&str, Vec<String>); 5] = [
         ("ints", m.ints.iter().map(|n| int(*n)).collect()),
         ("times", m.times.iter().map(|n| int(*n)).collect()),
+        ("dates", m.dates.iter().map(|d| int(d.days())).collect()),
         ("fractions", m.decimals.iter().map(|x| format!("({}, {})", int(x.num()), int(x.den()))).collect()),
         ("texts", m.texts.iter().map(|t| format!("{t:?}")).collect()),
     ];
@@ -198,7 +200,7 @@ pub fn mentions(m: &Mentions, name: &str) -> String {
     }
     match fields.len() {
         0 => "Mentions::NONE".into(),
-        5 => format!("Mentions {{ {} }}", fields.join(", ")),
+        6 => format!("Mentions {{ {} }}", fields.join(", ")),
         _ => format!("Mentions {{ {}, ..Mentions::NONE }}", fields.join(", ")),
     }
 }
@@ -231,6 +233,7 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         .collect();
     let numbers = [
         (Number::Length, "Every length of time, in nanoseconds."),
+        (Number::Day, "Every date, in days from 1970-01-01."),
         (Number::Amount(None), "Every decimal and every amount of money."),
         (Number::Float, "Every `Float` with an end."),
     ];

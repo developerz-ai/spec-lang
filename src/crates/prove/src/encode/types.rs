@@ -3,7 +3,7 @@
 use super::{Encoder, Flow, Gone, Local, Meaning, R, Since, Sv, lost};
 use crate::claim::{End, Kind};
 use crate::term::Terms;
-use spec_lang_ir::TypeId;
+use spec_lang_ir::{Date, TypeId};
 use spec_lang_lir::{ClaimId, DTy, LTy, Prim, TypeDef};
 use spec_lang_proof::{Bank, Sort, TermId};
 use spec_lang_syntax::Span;
@@ -19,7 +19,7 @@ impl<'l> Encoder<'l> {
         self.claim(fl, goal, Kind::Type, span, end, name)
     }
 
-    /// Whether every value conforms: no range, no length and no claim anywhere inside.
+    /// Whether every value conforms: no range, no date, no length and no claim anywhere inside.
     pub(super) fn says_nothing(&self, t: &DTy) -> bool {
         self.trivial(t, &mut Vec::new())
     }
@@ -30,6 +30,7 @@ impl<'l> Encoder<'l> {
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
             | DTy::Len { .. }
+            | DTy::Date
             | DTy::Where(..) => false,
             DTy::Named(id) => {
                 let d = self.lir.ty(*id);
@@ -56,7 +57,6 @@ impl<'l> Encoder<'l> {
             // Whatever has the type is one that fits: a number that does not has stopped the run where it was made.
             | DTy::Word(_)
             | DTy::Id(_)
-            | DTy::Date
             | DTy::Url
             | DTy::Token
             | DTy::Regex
@@ -96,6 +96,8 @@ impl<'l> Encoder<'l> {
     fn conform_kind(&mut self, v: TermId, t: &DTy) -> R {
         match t {
             DTy::Range { lo, hi, inclusive } => self.inside(*lo, v, *hi, *inclusive),
+            // The days of the calendar.
+            DTy::Date => self.inside(Date::FIRST.days(), v, Date::LAST.days(), true),
             DTy::Between { of, lo, hi, inclusive } => {
                 let all = [self.conform(v, of)?, self.inside(*lo, v, *hi, *inclusive)?];
                 Ok(self.terms.and(&all)?)
@@ -176,7 +178,6 @@ impl<'l> Encoder<'l> {
             | DTy::Exact
             | DTy::Word(_)
             | DTy::Id(_)
-            | DTy::Date
             | DTy::Url
             | DTy::Token
             | DTy::Regex

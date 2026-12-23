@@ -1,0 +1,30 @@
+// draws-of-dates pins: what a seed draws of a `Date`, value by value: near the dates the program mentions and holds, and
+// where a February, a month and a year end. No check here can fail; `digests.tsv` has what each check sees from `dates.py`, which shares no code
+// with any side. A date leans on dates alone: the number 2026 says nothing of one.
+
+type Stay(from: Date, to: Date);
+
+const opened: Date = date"2026-12-23";
+
+state stays: List[Stay] = [];
+state nights: Int = 0;
+
+rule book(from: Date, nights_booked: Int) = {
+  if 0 < nights_booked and nights_booked < 1000 and from < date"9000-01-01" {
+    stays = stays + [Stay(from, to: from + nights_booked)];
+    nights = nights + nights_booked;
+  }
+}
+
+test days(a: Date, b: Date, n: Int) = {
+  assert a - b == -(b - a);
+  assert a != date"2024-02-29" or n != 2026 or a == a;
+}
+
+test one_that_is_near(day: Date, stay: Stay) = {
+  assert day < opened or day >= opened;
+  assert stay == stay;
+}
+
+law of_what_is_booked(t: Trace[book], day: Date, n: Int) =
+  t.states.all(w => w.stays == w.stays and w.nights == w.nights) or day == date"2100-02-28" + n;

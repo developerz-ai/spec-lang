@@ -30,7 +30,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 |---|---|---|
 | Map and Set iteration | ascending key order, always | equal values must iterate equally, on every backend |
 | order of any data | `false < true`; numbers by value; `Text` by code point; records field by field; sums by declared variant, then fields; lists and tuples item by item | any value except a function or `Float` can be a key |
-| `<` in source | numbers, `Time`, `Text`, vocabulary dates | sort keys use the order above |
+| `<` in source | numbers, `Time`, `Date`, `Text`, `Bytes` | sort keys use the order above |
 | sort | stable, both directions | `xs.sort(k).reversed()` also reverses ties; `desc: true` does not |
 | ties in `min(f)`, `max(f)` | the earliest | one answer |
 | index | from 0; no negative index; outside fails `Missing` | |
@@ -129,6 +129,21 @@ An exact count of nanoseconds, positive or negative. `ns us ms s min h d`; a `d`
 | `abs() -> Time` | - | `min max clamp` as for `Int` |
 
 `Time + Time`, `Int * Time` are `Time`. `Time / Time` is `Float`; use `div` where the answer must be exact.
+
+## Date
+
+A day of the Gregorian calendar, which counts back to days before it was in use too: `date"2026-12-23"`. It has no time and no zone, so nothing about it depends on where a program runs. There are the days a literal can write, `date"0001-01-01"` to `date"9999-12-31"`; one that the calendar does not have, `date"2026-02-29"`, is `E-CLAIM`.
+
+`due + n` and `due - n` are the `Date` that many days later and earlier, `n` an `Int`; `later - earlier` is the `Int` of days between them, negative where the first one is the earlier. A result outside the calendar is no `Date` and stops the run with `E-CLAIM`, as `u8(300)` does. `<` is the order of the days, `"{due}"` is `2026-12-23`, and a `Date` can be a key.
+
+| Signature | Fails | Means |
+|---|---|---|
+| `year -> Int`, `month -> Int`, `day -> Int` | - | 2026, 12 and 23 of `date"2026-12-23"` |
+| `weekday -> Int` | - | 1 is Monday, 7 is Sunday (ISO 8601) |
+
+`due + 3d` is refused: `3d` is 72 hours, a length of time, and a date has no hours. Nothing makes a `Date` from `now()`: a `Time` counts from the beginning of the world, and which day that is depends on a zone. A rule takes `today` as an argument, or reads it from whoever knows it.
+
+There is no "a month later". One month after 31 January is 28 February, 3 March or nothing, and each is right in some contract, so the program says which it means.
 
 ## Text, Bytes
 

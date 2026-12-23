@@ -26,6 +26,7 @@
 //! `unsupported`, never a silent drop.
 
 pub mod core;
+mod date;
 pub mod entries;
 pub mod error;
 mod expand;
@@ -51,6 +52,7 @@ pub mod ty;
 pub mod visit;
 
 pub use core::{Core, CoreHead, CoreIds, CoreSig, CoreTable};
+pub use date::Date;
 pub use error::IrError;
 pub use expand::CORE_KINDS;
 pub use expr::*;

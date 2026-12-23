@@ -2,6 +2,7 @@
 //! and shrinking repeats from it.
 
 use spec_lang_engine::{Dec, Value};
+use spec_lang_ir::Date;
 use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_world::draw::UNITS;
 use std::rc::Rc;
@@ -21,6 +22,7 @@ pub fn candidates(v: &Value) -> Vec<Value> {
             ints(*n).into_iter().filter(|x| *x <= w.max()).map(|x| Value::Word(w, x)).collect()
         }
         Value::Time(n) => times(*n).into_iter().map(Value::Time).collect(),
+        Value::Date(d) => dates(*d).into_iter().map(Value::Date).collect(),
         Value::Dec(x) => {
             decimals(x.value, x.scale).into_iter().map(|value| Value::Dec(Dec { value, scale: x.scale })).collect()
         }
@@ -111,7 +113,6 @@ pub fn candidates(v: &Value) -> Vec<Value> {
         Value::Unit
         | Value::Bool(false)
         | Value::Id(_)
-        | Value::Date(_)
         | Value::Url(_)
         | Value::Token(_)
         | Value::Bytes(_)
@@ -126,6 +127,12 @@ pub fn candidates(v: &Value) -> Vec<Value> {
         | Value::Step(_)
         | Value::Trace(_) => Vec::new(),
     }
+}
+
+/// Days nearer to 2000-01-01, a day that says of itself that nobody chose it.
+fn dates(d: Date) -> Vec<Date> {
+    let plain = Date::of(2000, 1, 1).map_or(0, Date::days);
+    ints(d.days() - plain).into_iter().filter_map(|n| Date::from_days(plain + n)).collect()
 }
 
 /// Whole numbers nearer to zero than `n`, and `n` without its sign.

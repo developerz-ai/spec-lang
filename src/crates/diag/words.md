@@ -499,6 +499,24 @@ test there_and_back = {
 }
 ```
 
+## `Date`
+
+> `date"2026-12-23"` is a `Date`: a day of the calendar, without a time and without a zone. `due + 3` is three days later, `later - earlier` an `Int` of days.
+
+```slg
+type Loan(book: Text, due: Date);
+
+fn lend(book: Text, today: Date) -> Loan = Loan(book, due: today + 21);
+fn days_late(loan: Loan, today: Date) -> Int = (today - loan.due).max(0);
+
+test three_weeks = {
+  let loan = lend("Emma", today: date"2026-12-23");
+  assert loan.due == date"2027-01-13" and loan.due.weekday == 3;
+  assert days_late(loan, today: date"2027-01-15") == 2;
+  assert date"2024-03-01" - date"2024-02-28" == 2;
+}
+```
+
 ## `Bool` `and` `or` `not`
 
 > `and or not implies`; `a <= b <= c` means both

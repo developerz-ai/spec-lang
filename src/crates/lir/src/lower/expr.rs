@@ -51,6 +51,7 @@ impl<'p> Code<'_, 'p> {
             K::Num(n) => self.literal(e, n)?,
             K::Text(t) => ExprKind::Text(t.clone()),
             K::Lit(ir::Lit::Bytes(bytes)) => ExprKind::Bytes(bytes.clone()),
+            K::Lit(ir::Lit::Date(day)) => ExprKind::Int(day.days()),
             K::Interp(parts) => {
                 let mut out = Vec::new();
                 for p in parts {
@@ -476,7 +477,7 @@ fn mark_division(e: &mut Expr) {
 /// Whether every value of its representation is one of `t`.
 fn plain(t: &ir::Ty) -> bool {
     use ir::Ty::*;
-    matches!(t, Unit | Bool | Int | Text | Time | Float | Word(_) | Decimal(_) | Qty(..))
+    matches!(t, Unit | Bool | Int | Text | Time | Date | Float | Word(_) | Decimal(_) | Qty(..))
         || matches!(t, Option(_) | List(_) | Set(_) | Map(..) | Tuple(_)) && t.inside().into_iter().all(plain)
 }
 

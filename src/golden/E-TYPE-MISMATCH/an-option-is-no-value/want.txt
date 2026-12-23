@@ -12,7 +12,7 @@ check   error    3 errors
     |
   5 | fn more(item: Text) -> Int = stock.get(item) + 1; //~ E-TYPE-MISMATCH
     |                              ^^^^^^^^^^^^^^^
-     = expected a number, a Time, a List, a Set or Bytes, found Option[Int]
+     = expected a number, a Time, a Date, a List, a Set or Bytes, found Option[Int]
      = it may be `none`: `stock.get(item) else ..` says what holds then; `stock[item]` is for one that has to be there
   error[E-TYPE-MISMATCH]: Option[Int] has no `unwrap`
     --> <dir>/main.slg:7:46-7:52  in main.some body

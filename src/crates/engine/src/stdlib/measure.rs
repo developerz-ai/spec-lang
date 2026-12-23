@@ -1,4 +1,4 @@
-//! Members of the numbers that are no `Int`: machine words, `Decimal`, `Money`, `Float`, `Time`, `Date`, units.
+//! Members of the numbers that are no `Int`: machine words, `Decimal`, `Money`, `Float`, `Time`, units.
 
 use super::Args;
 use super::bytes::bytes_of;

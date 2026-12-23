@@ -346,6 +346,7 @@ impl<'p> Lowerer<'p> {
             Ty::Int => DTy::Int,
             Ty::Text => DTy::Text,
             Ty::Time => DTy::Time,
+            Ty::Date => DTy::Date,
             Ty::Bytes => DTy::Bytes,
             Ty::Token => DTy::Token,
             Ty::Float => DTy::Float,
@@ -393,14 +394,9 @@ impl<'p> Lowerer<'p> {
                 }
             }
             // `refuse::types` lets none of these through.
-            Ty::Regex
-            | Ty::Url
-            | Ty::Date
-            | Ty::Data
-            | Ty::RangeOf(_)
-            | Ty::Replicated(..)
-            | Ty::Atomic(_)
-            | Ty::Array(..) => DTy::Unit,
+            Ty::Regex | Ty::Url | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) | Ty::Array(..) => {
+                DTy::Unit
+            }
         }
     }
 

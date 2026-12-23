@@ -101,7 +101,7 @@ impl<'a> Cx<'a> {
             mode,
             conforms: Registry::new(""),
             // The fields of `Typed` go by these names, beside its lists of numbers.
-            gens: Registry::new("").beside(&["times", "amounts", "floats"]),
+            gens: Registry::new("").beside(&["times", "dates", "amounts", "floats"]),
             errors: crate::pat::errors_read(lir),
             sees: Registry::new("see_"),
             writes: Writes::default(),

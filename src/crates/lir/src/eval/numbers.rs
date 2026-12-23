@@ -1,5 +1,5 @@
 //! The numbers a draw leans on. Those of one kind lean on each other, two kinds never (`README.md`, "Near a known
-//! number"): whole numbers and words, lengths of time, amounts, floats.
+//! number"): whole numbers and words, lengths of time, dates, amounts, floats.
 
 use super::value::Value;
 use crate::ty::DTy;
@@ -13,6 +13,10 @@ pub struct Whole(pub i128);
 #[derive(Clone, Copy, Debug)]
 pub struct Nanos(pub i128);
 
+/// A day of the calendar, in days from 1970-01-01.
+#[derive(Clone, Copy, Debug)]
+pub struct Day(pub i128);
+
 /// Whether a number stands at `ty` itself; one behind a name or a claim stands at what is inside it too.
 pub fn is_number(ty: &DTy) -> bool {
     matches!(
@@ -22,6 +26,7 @@ pub fn is_number(ty: &DTy) -> bool {
             | DTy::Range { .. }
             | DTy::Between { .. }
             | DTy::Time
+            | DTy::Date
             | DTy::Decimal { .. }
             | DTy::Exact
             | DTy::Float
@@ -56,6 +61,15 @@ impl Number for Nanos {
     }
     fn mentioned(m: &Mentions) -> Vec<Nanos> {
         m.times.iter().copied().map(Nanos).collect()
+    }
+}
+
+impl Number for Day {
+    fn of(v: &Value<'_>) -> Option<Day> {
+        if let Value::Date(n) = v { Some(Day(*n)) } else { None }
+    }
+    fn mentioned(m: &Mentions) -> Vec<Day> {
+        m.dates.iter().map(|d| Day(d.days())).collect()
     }
 }
 

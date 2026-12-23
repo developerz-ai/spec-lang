@@ -260,6 +260,7 @@ fn signature(op: Prim) -> Result<(Vec<(LTy, bool)>, LTy), String> {
             "Bool" => LTy::Bool,
             "Text" => LTy::Text,
             "Bytes" => LTy::Bytes,
+            "Date" => LTy::Date,
             "Exact" => LTy::Exact,
             "Rounding" => LTy::Named(ROUNDING),
             "List[Int]" => LTy::list(LTy::Int),

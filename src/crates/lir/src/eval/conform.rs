@@ -7,7 +7,7 @@ use super::show::{said, show};
 use super::value::{Value, new_type};
 use crate::program::{Field, TypeDef, set_of};
 use crate::ty::{ClaimId, DTy};
-use spec_lang_ir::{LabelSet, TypeId, dim_text};
+use spec_lang_ir::{Date, LabelSet, TypeId, dim_text};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
@@ -64,10 +64,10 @@ impl<'l> Machine<'l> {
             | (DTy::Id(_), Value::Id(_))
             | (DTy::Text, Value::Text(_))
             | (DTy::Float, Value::Float(_))
-            | (DTy::Date, Value::Date(_))
             | (DTy::Url, Value::Url(_))
             | (DTy::Token, Value::Token(_))
             | (DTy::Bytes, Value::Bytes(_)) => Ok(None),
+            (DTy::Date, Value::Date(days)) if Date::from_days(*days).is_some() => Ok(None),
             (DTy::Decimal { scale }, Value::Decimal(_, s)) if s == scale => Ok(None),
             (DTy::Exact, Value::Exact(_)) => Ok(None),
             (DTy::Word(w), Value::Word(v, _)) if v == w => Ok(None),

@@ -577,6 +577,7 @@ pub(crate) fn head(t: &Type) -> Option<CoreHead> {
         Type::Decimal(..) => CoreHead::Decimal,
         Type::Float(_) => CoreHead::Float,
         Type::Time => CoreHead::Time,
+        Type::Date => CoreHead::Date,
         Type::Text => CoreHead::Text,
         Type::Bytes => CoreHead::Bytes,
         Type::List(_) => CoreHead::List,

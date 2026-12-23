@@ -339,7 +339,12 @@ impl Fx<'_, '_> {
             ExprKind::Project { value, path } => self.project(value, path, &e.ty),
             ExprKind::Cast(x) => {
                 let c = self.expr(x);
-                self.named(self.stored(c, &x.ty), &e.ty)
+                let c = self.stored(c, &x.ty);
+                if e.ty == LTy::Date {
+                    let text = format!("{}::of({})?", self.cx.runtime_type("Date"), c.text);
+                    return Code { text, atomic: true, place: false, simple: false, fail: true, ..c };
+                }
+                self.named(c, &e.ty)
             }
             ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
                 self.of_task(e)
@@ -388,8 +393,9 @@ impl Fx<'_, '_> {
                         let c = if matches!(x.ty, LTy::Text | LTy::Url | LTy::Token) {
                             self.stored(c, &x.ty)
                         } else {
+                            let shown = if x.ty == LTy::Date { "text" } else { "show" };
                             Code {
-                                text: format!("{}.show()", c.receiver()),
+                                text: format!("{}.{shown}()", c.receiver()),
                                 atomic: true,
                                 place: false,
                                 simple: false,

@@ -325,7 +325,7 @@ checks=\"$(dirname \"$0\")/../build/bin/$program\"
 pub fn batch_shared() -> Project {
     let mut project = Project::new();
     project.extend(runtime_files(RUNTIME).chain(runtime_files(TEST_RUNTIME)));
-    project.extend(Family::ALL.into_iter().flat_map(|f| runtime_files(f.files())));
+    project.extend(Family::ALL.iter().flat_map(|f| runtime_files(f.files())));
     project.add(lower_table());
     let cmake = format!(
         "{CMAKE_BANNER}several programs' checks, each an executable, over one runtime.\n{}{}{CMAKE_BATCH}",

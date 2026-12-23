@@ -217,6 +217,7 @@ impl Lowerer {
                 "Time" => Ty::Time,
                 "Regex" => Ty::Regex,
                 "Token" => Ty::Token,
+                "Date" => Ty::Date,
                 "Float" => Ty::Float,
                 "Decimal" => Ty::Decimal(Scale::Exact),
                 word => match Word::named(word) {

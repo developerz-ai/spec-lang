@@ -214,12 +214,14 @@ pub fn repeats(cx: &Cx<'_>, d: &DTy) -> bool {
     }
 }
 
-/// The numbers a draw may lean on are of four kinds, and none leans on another.
+/// The numbers a draw may lean on are of five kinds, and none leans on another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Number {
     Whole,
     /// A length of time, in nanoseconds.
     Length,
+    /// A day of the calendar, in days from 1970-01-01.
+    Day,
     /// With so many digits after the point, or with all of them.
     Amount(Option<u32>),
     Float,
@@ -230,6 +232,7 @@ impl Number {
         match d {
             DTy::Int | DTy::Word(_) | DTy::Range { .. } => Some(Number::Whole),
             DTy::Time => Some(Number::Length),
+            DTy::Date => Some(Number::Day),
             DTy::Decimal { scale } => Some(Number::Amount(Some(*scale))),
             DTy::Exact => Some(Number::Amount(None)),
             DTy::Float | DTy::FloatRange { .. } => Some(Number::Float),
@@ -243,6 +246,7 @@ impl Number {
         match self {
             Number::Whole => ("ints", None),
             Number::Length => ("times", Some("Int")),
+            Number::Day => ("dates", Some("Int")),
             Number::Amount(_) => ("amounts", Some("Exact")),
             Number::Float => ("floats", Some("Float")),
         }
@@ -267,6 +271,7 @@ impl Number {
         match self {
             Number::Whole => format!("{seen}.ints.push({n});"),
             Number::Length => format!("{seen}.of.times.push({n});"),
+            Number::Day => format!("{seen}.of.dates.push({n});"),
             Number::Amount(Some(scale)) => format!("{seen}.of.amounts.extend(rt::exact::of({n}, {scale}));"),
             Number::Amount(None) => format!("{seen}.of.amounts.push({n});"),
             Number::Float if n.starts_with('*') => format!("{seen}.of.floats.extend({v}.finite());"),
@@ -291,6 +296,7 @@ fn number(cx: &mut Cx<'_>, kind: Number, d: &DTy) -> String {
         (Number::Whole, ..) => "draw.int()".to_string(),
         (Number::Length, _, Some(ends)) => format!("rt::draw_time::between({}, {ends})", of("times")),
         (Number::Length, ..) => format!("rt::draw_time::any({})", of("times")),
+        (Number::Day, ..) => format!("rt::draw_date::any({})", of("dates")),
         (Number::Amount(Some(scale)), _, Some(ends)) => {
             format!("rt::draw_amount::between({}, {scale}, {ends})", of("amounts"))
         }
@@ -403,6 +409,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
         | DTy::Range { .. }
         | DTy::Word(_)
         | DTy::Time
+        | DTy::Date
         | DTy::Decimal { .. }
         | DTy::Exact
         | DTy::Float
@@ -413,9 +420,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
             None => UNPRINTED.into(),
         },
         DTy::Id(_) => format!("{}(draw.rng.between(1, 9))", cx.runtime_type("Id")),
-        DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
-            UNPRINTED.into()
-        }
+        DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => UNPRINTED.into(),
         DTy::Trace(_) => "return Err(rt::stop(\"E-GEN\", \"a Trace is not generated\"))".into(),
     }
 }

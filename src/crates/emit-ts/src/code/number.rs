@@ -139,6 +139,10 @@ impl Code<'_, '_, '_> {
             Prim::FloatRound => Runtime("roundFloat"),
             Prim::FloatSum => Runtime("sumFloats"),
 
+            Prim::DateYear => Runtime("date.year"),
+            Prim::DateMonth => Runtime("date.month"),
+            Prim::DateDay => Runtime("date.day"),
+            Prim::DateWeekday => Runtime("date.weekday"),
             Prim::BytesSize => Whole(Text::new(format!("BigInt({}.length)", arg(0).at(prec::CALL)), prec::CALL)),
             Prim::BytesIndex => Runtime("byteAt"),
             Prim::BytesTake => Runtime("takeBytes"),

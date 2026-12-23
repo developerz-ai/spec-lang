@@ -54,7 +54,8 @@ impl<'g, 'a> Gens<'g, 'a> {
             DTy::Text => "return g.text();".into(),
             DTy::Token => "return rt::Token{g.text()};".into(),
             DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => format!("return {};", number(d, None).s),
-            DTy::Time | DTy::Decimal { .. } | DTy::Exact | DTy::Float => format!("return {};", number(d, None).s),
+            DTy::Time | DTy::Date => format!("return {};", number(d, None).s),
+            DTy::Decimal { .. } | DTy::Exact | DTy::Float => format!("return {};", number(d, None).s),
             DTy::Between { .. } | DTy::FloatRange { .. } => format!("return {};", number(d, None).s),
             // At its depth limit a collection that could hold another recursive value is empty, with nothing drawn.
             DTy::Option(_) | DTy::List(_) | DTy::Set(_) | DTy::Map(..) if ends && g.lir.holds_recursive(d) => {
@@ -125,7 +126,7 @@ impl<'g, 'a> Gens<'g, 'a> {
                 }
             },
             DTy::Id(_) => format!("return {ty}{{g.rng.between(rt::Int{{1}}, rt::Int{{9}})}};"),
-            DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
+            DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
                 format!("return {UNPRINTED};")
             }
             DTy::Trace(_) => "rt::stop(\"E-GEN\", \"no value of `Trace` can be drawn\");".into(),
@@ -231,6 +232,7 @@ fn number(d: &DTy, ends: Option<(i128, i128)>) -> Code {
             let ends = ends_as(&|n| value::number(n, &LTy::Time).s);
             format!("rt::test::draw_time({}{ends})", known(Pool::Lengths))
         }
+        DTy::Date => format!("rt::test::draw_date({})", known(Pool::Days)),
         DTy::Decimal { scale } => {
             let ends = ends_as(&whole);
             format!("rt::Decimal<{scale}>{{rt::test::draw_units({}, {scale}{ends})}}", known(Pool::Amounts))

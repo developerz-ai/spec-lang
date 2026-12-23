@@ -598,6 +598,12 @@ for y, m, d in [(1970, 1, 1), (2026, 11, 24), (2000, 2, 29), (1900, 3, 1), (1969
                 (2024, 12, 31), (1600, 2, 29)]:
     assert d <= calendar.monthrange(y, m)[1]
     shown("Date", (datetime.date(y, m, d) - EPOCH).days, f'date"{y:04}-{m:02}-{d:02}"')
+    line("print", Raw("Date"), (datetime.date(y, m, d) - EPOCH).days, gives=lambda: f"{y:04}-{m:02}-{d:02}")
+for y, m, d in [(1970, 1, 1), (1969, 12, 31), (2026, 12, 27), (2024, 2, 29), (2024, 3, 1), (2100, 2, 28), (2100, 3, 1),
+                (1999, 12, 31), (2000, 2, 29), (1, 1, 1), (4, 2, 29), (9999, 12, 31)]:
+    day = datetime.date(y, m, d)
+    for part, gives in [("year", y), ("month", m), ("day", d), ("weekday", day.isoweekday())]:
+        line(f"date.{part}", (day - EPOCH).days, gives=lambda: gives)
 for ty, open_, close in [("Url", "url", ""), ("Token", "Token(", ")")]:
     for t in ["https://a.example/b?c=1", 'x"\\{\n']:
         shown(ty, t, open_ + quoted(t) + close)

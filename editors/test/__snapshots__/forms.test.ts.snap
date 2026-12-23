@@ -952,7 +952,7 @@ const day: Date = date"2026-11-24";
     const  storage.type.kind.slg
     day  variable.other.constant.slg constant.other.slg
     :  punctuation.separator.type.slg
-    Date  entity.name.type.class.slg
+    Date  entity.name.type.slg support.type.core.slg
     =  keyword.operator.assignment.slg
     date  string.quoted.double.slg storage.type.string.slg
     "  string.quoted.double.slg punctuation.definition.string.begin.slg

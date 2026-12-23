@@ -204,6 +204,10 @@ impl<'l> Encoder<'l> {
             | Prim::FloatExact
             | Prim::FloatSum
             | Prim::BytesSize
+            | Prim::DateYear
+            | Prim::DateMonth
+            | Prim::DateDay
+            | Prim::DateWeekday
             | Prim::BytesIndex
             | Prim::BytesTake
             | Prim::BytesDrop

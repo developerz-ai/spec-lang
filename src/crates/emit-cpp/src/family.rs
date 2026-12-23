@@ -14,6 +14,7 @@ pub enum Family {
     Date,
     Decimal,
     DrawAmount,
+    DrawDate,
     DrawFloat,
     DrawTime,
     Exact,
@@ -38,7 +39,7 @@ pub enum Family {
 }
 
 impl Family {
-    pub const ALL: [Family; 27] = [
+    pub const ALL: &'static [Family] = &[
         Family::Array,
         Family::Bytes,
         Family::Chance,
@@ -46,6 +47,7 @@ impl Family {
         Family::Date,
         Family::Decimal,
         Family::DrawAmount,
+        Family::DrawDate,
         Family::DrawFloat,
         Family::DrawTime,
         Family::Exact,
@@ -143,6 +145,7 @@ impl Family {
             Family::DrawAmount => &[Family::Exact, Family::Rounding, Family::Wide],
             Family::DrawFloat => &[Family::Float, Family::Rounding, Family::Wide],
             Family::DrawTime => &[Family::Time],
+            Family::DrawDate => &[Family::Date],
             Family::Rate => &[Family::Exact, Family::Float, Family::Rounding, Family::Wide],
             Family::World => &[Family::Time],
             Family::Task => &[Family::Outcome, Family::Time, Family::World],
@@ -197,6 +200,7 @@ impl Family {
             Family::Date => files!("date", source),
             Family::Decimal => files!("decimal", source),
             Family::DrawAmount => files!("draw_amount", tests),
+            Family::DrawDate => files!("draw_date", tests),
             Family::DrawFloat => files!("draw_float", tests),
             Family::DrawTime => files!("draw_time", tests),
             Family::Exact => files!("exact", source),

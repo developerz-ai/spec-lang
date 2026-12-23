@@ -132,6 +132,7 @@ impl Fx<'_> {
                 let given = self.expr(x)?;
                 match &e.ty {
                     LTy::Word(w) if x.ty != e.ty => Text::atom(self.checked(&DTy::Word(*w), given.s, "a number")?),
+                    LTy::Date => code::call("Spec::Type::DATE.check", &[given.s, code::string("a sum")]),
                     _ => given,
                 }
             }
@@ -242,6 +243,7 @@ impl Fx<'_> {
                     let c = self.expr(x)?;
                     let shown = match x.ty {
                         LTy::Text | LTy::Url | LTy::Token | LTy::Int | LTy::Bool => c.s,
+                        LTy::Date => code::call("Spec::Dates.text", &[c.s]).s,
                         _ => self.show(c.s, &x.ty),
                     };
                     body.push_str(&format!("#{{{shown}}}"));

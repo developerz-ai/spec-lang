@@ -206,6 +206,10 @@ fn ours(name: &str, a: &[&str]) -> Option<R<String>> {
         "bytes.le" => two(a, |x: Bytes, y| x <= y),
         "bytes.gt" => two(a, |x: Bytes, y| x > y),
         "bytes.ge" => two(a, |x: Bytes, y| x >= y),
+        "date.year" => Ok(rt::date::Date(read(a[0])).year().write()),
+        "date.month" => Ok(rt::date::Date(read(a[0])).month().write()),
+        "date.day" => Ok(rt::date::Date(read(a[0])).day().write()),
+        "date.weekday" => Ok(rt::date::Date(read(a[0])).weekday().write()),
         "show" => Ok(shown(a[0], a[1])?.write()),
         // Rust has them for each word.
         "int.trailing_zeros" | "int.leading_zeros" | "int.count_ones" | "print" => return None,

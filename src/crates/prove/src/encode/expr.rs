@@ -7,7 +7,7 @@ use crate::claim::{End, Kind};
 use crate::term::Terms;
 use spec_lang_ir::{ERR_TAG, NONE_TAG, OK_TAG, SOME_TAG};
 use spec_lang_lir::node::*;
-use spec_lang_lir::{LTy, TypeDef, walk};
+use spec_lang_lir::{DTy, LTy, TypeDef, walk};
 use spec_lang_proof::TermId;
 use spec_lang_syntax::Span;
 use std::rc::Rc;
@@ -375,6 +375,13 @@ impl<'l> Encoder<'l> {
                 let con = self.sorts.con(&mut self.terms, &e.ty, 0)?;
                 let inclusive = self.terms.truth(*inclusive);
                 t(self.terms.con(con, &[lo, hi, inclusive])?)
+            }
+            ExprKind::Cast(x) if e.ty == LTy::Date && x.ty != LTy::Date => {
+                let Some(days) = self.value(fl, x)? else { return Ok(Sv::Dead) };
+                let there = self.conform(days, &DTy::Date)?;
+                let end = End::Stop { code: "E-CLAIM", span, says: "the calendar has no such day".into() };
+                self.claim(fl, there, Kind::Type, span, end, "date")?;
+                t(days)
             }
             // The number or the text stays what it is.
             ExprKind::Cast(x) => match (x.ty.bare(), e.ty.bare()) {

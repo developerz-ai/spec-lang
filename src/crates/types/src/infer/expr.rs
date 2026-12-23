@@ -143,6 +143,7 @@ impl<'p> Body<'_, 'p> {
                 None => self.unsupported(e.span, e.kind.form()),
             },
             K::Lit(Lit::Bytes(_)) => Type::Bytes,
+            K::Lit(Lit::Date(_)) => Type::Date,
             K::Quant(..) | K::Lit(_) | K::Atomic { .. } | K::Device { .. } | K::DeviceWrites(_) => {
                 self.unsupported(e.span, e.kind.form())
             }
@@ -635,8 +636,8 @@ impl<'p> Body<'_, 'p> {
             other => {
                 let text = self.text(&other);
                 self.wrong(
-                    Diag::error("E-TYPE-MISMATCH", left.span, "`<` compares numbers, Text and Bytes")
-                        .with_expected("a number or a Text", text)
+                    Diag::error("E-TYPE-MISMATCH", left.span, "`<` compares numbers, dates, Text and Bytes")
+                        .with_expected("a number, a Date or a Text", text)
                         .with_note("`sort`, `min` and `max` put values of any type in order"),
                 )
             }

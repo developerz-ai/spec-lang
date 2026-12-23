@@ -8,6 +8,7 @@
 #include "rt/date.hpp"
 #include "rt/decimal.hpp"
 #include "rt/draw_amount.hpp"
+#include "rt/draw_date.hpp"
 #include "rt/draw_float.hpp"
 #include "rt/draw_time.hpp"
 #include "rt/exact.hpp"
@@ -305,6 +306,8 @@ void a_draw_stays_in_its_range() {
   const std::vector<rt::Exact> amounts{rt::Exact::of(Int::min()), rt::Exact::of(1) / rt::Exact::of(highest)};
   const std::vector<rt::Float> floats{rt::Float{0.0}, rt::Float{-1.7976931348623157e308}, rt::Float{5e-324}};
   const Known<Int> times{lengths, lengths, {}};
+  const std::vector<Int> ends{rt::first_date.n, rt::last_date.n};
+  const Known<Int> days{ends, {}, ends};
   const Known<rt::Exact> decimals{amounts, {}, amounts};
   const Known<rt::Float> reals{{}, floats, floats};
   for (std::uint64_t seed = 0; seed < 2'000; ++seed) {
@@ -316,6 +319,8 @@ void a_draw_stays_in_its_range() {
     const rt::Time time = rt::test::draw_time(rng, times, 1_s, 2_s);
     expect(1_s <= time && time <= 2_s, "a length of time");
     expect(rt::test::draw_time(rng, times, 1_s, 1_s) == 1_s, "the only one");
+    const rt::Date day = rt::test::draw_date(rng, days);
+    expect(rt::first_date <= day && day <= rt::last_date, "a day of the calendar");
     const Int any = rt::test::draw_units(rng, decimals, 2, Int::min(), highest);
     const Int units = rt::test::draw_units(rng, decimals, 2, -3, 3);
     expect(any == any && -3_i <= units && units <= 3_i, "a decimal");

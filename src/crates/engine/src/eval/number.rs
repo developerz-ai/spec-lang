@@ -264,7 +264,8 @@ impl Interp<'_> {
     pub(super) fn literal(&mut self, l: &Lit, span: Span) -> Halted<Value> {
         match l {
             Lit::Bytes(bytes) => Ok(Value::Bytes(bytes.as_slice().into())),
-            Lit::Regex(_) | Lit::Url(_) | Lit::Date(_) => Err(Halt::unsupported(span, "a literal with a prefix")),
+            Lit::Date(d) => Ok(Value::Date(*d)),
+            Lit::Regex(_) | Lit::Url(_) => Err(Halt::unsupported(span, "a literal with a prefix")),
         }
     }
 

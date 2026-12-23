@@ -45,6 +45,11 @@ fn so_do_those_of_every_other_number() {
 }
 
 #[test]
+fn so_do_those_of_dates() {
+    agree(drawn!("draws-of-dates"), 4);
+}
+
+#[test]
 fn so_do_those_of_tokens() {
     agree(drawn!("draws-of-tokens"), 4);
 }

@@ -435,11 +435,11 @@ fn property(name: &str, params: Vec<Param>, mentions: Mentions) -> Lir {
 /// What no check can draw yet is refused where it is drawn, by name.
 #[test]
 fn a_generated_value_nobody_can_draw_is_refused() {
-    let dates = vec![param("t", LTy::list(LTy::Date), DTy::List(boxed(DTy::Date)))];
-    let lir = property("m.any", dates, Mentions::default());
+    let urls = vec![param("t", LTy::list(LTy::Url), DTy::List(boxed(DTy::Url)))];
+    let lir = property("m.any", urls, Mentions::default());
     let refused = PRINTER.tests(&lir, &TestsMode::default()).err().unwrap_or_default();
     let said: Vec<(&str, &str)> = refused.iter().map(|d| (d.code, d.message.as_str())).collect();
-    assert_eq!(said, [("E-UNSUPPORTED", "unsupported: Ruby: a generated Date")]);
+    assert_eq!(said, [("E-UNSUPPORTED", "unsupported: Ruby: a generated Url")]);
 }
 
 /// Nobody pays for a family of values that the program has none of.

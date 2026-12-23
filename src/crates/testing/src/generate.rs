@@ -164,6 +164,30 @@ impl<'a> Draw<'a> {
         }
     }
 
+    fn date(&mut self, p: &Program) -> Date {
+        let day = match draw::date(self.rng) {
+            draw::Drawn::Value(day) => Some(day),
+            draw::Drawn::Near => self.near_date(p),
+        };
+        day.and_then(Date::from_days).unwrap_or_else(|| self.day_of_these_years())
+    }
+
+    fn day_of_these_years(&mut self) -> Date {
+        Date::from_days(draw::day(self.rng)).unwrap_or(Date::FIRST)
+    }
+
+    /// As [`Draw::near`], in days from 1970-01-01: what lies between two dates is days, not a date.
+    fn near_date(&mut self, p: &Program) -> Option<i128> {
+        let day = self.number::<Date>(p)?.days();
+        Some(match self.rng.below(8) {
+            0 => day - self.rng.between(2, 400),
+            1 => day + self.rng.between(2, 400),
+            2..5 => day,
+            5 => day - 1,
+            _ => day + 1,
+        })
+    }
+
     /// A decimal with `digits` after the point.
     fn decimal(&mut self, p: &Program, digits: u32) -> Option<Ratio> {
         let units = match draw::units(self.rng, digits) {
@@ -389,6 +413,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         Ty::Id(_) => Value::Id(draw.rng.between(1, 9)),
         Ty::Token => Value::Token(draw.text(prog).as_str().into()),
         Ty::Time => Value::Time(draw.time(prog)),
+        Ty::Date => Value::Date(draw.date(prog)),
         Ty::Float => Value::Float(draw.float(prog)),
         Ty::Word(w) => {
             let w = *w;
@@ -455,7 +480,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         },
         Ty::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
         Ty::Func(..) | Ty::RangeOf(_) => return Err(GenError::Exhausted(show_ty(prog, ty))),
-        Ty::Bytes | Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Param(_) => {
+        Ty::Bytes | Ty::Regex | Ty::Url | Ty::Data | Ty::Param(_) => {
             return Err(GenError::Undrawn(show_ty(prog, ty)));
         }
     })

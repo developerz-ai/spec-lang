@@ -20,7 +20,7 @@ pub fn repeats(g: &Gen<'_>, d: &DTy) -> bool {
     match d {
         DTy::Text | DTy::Token | DTy::Where(..) | DTy::Len { .. } => true,
         DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => true,
-        DTy::Time | DTy::Decimal { .. } | DTy::Exact | DTy::Float => true,
+        DTy::Time | DTy::Date | DTy::Decimal { .. } | DTy::Exact | DTy::Float => true,
         DTy::Between { .. } | DTy::FloatRange { .. } => true,
         DTy::Named(t) => match &g.lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(g, of),
@@ -45,6 +45,7 @@ pub fn noted(pools: &BTreeSet<Pool>, d: &DTy, v: &str, to: &str) -> String {
         DTy::Text => kept("texts", v.into()),
         DTy::Word(_) => kept("ints", format!("rt::Int{{{v}}}")),
         DTy::Time => kept("of.lengths", format!("{v}.n")),
+        DTy::Date => kept("of.days", format!("{v}.n")),
         DTy::Decimal { scale } => kept("of.amounts", format!("rt::Exact::of({v}.n, {scale})")),
         DTy::Exact => kept("of.amounts", v.into()),
         DTy::Float => format!("rt::test::see({to}.of.floats, {v});\n"),
@@ -137,7 +138,7 @@ impl<'g, 'a> Sees<'g, 'a> {
         };
         match d {
             DTy::Int | DTy::Text | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => self.note(d),
-            DTy::Time | DTy::Decimal { .. } | DTy::Exact | DTy::Float => self.note(d),
+            DTy::Time | DTy::Date | DTy::Decimal { .. } | DTy::Exact | DTy::Float => self.note(d),
             DTy::Between { .. } | DTy::FloatRange { .. } => self.note(d),
             // What the kernel holds is in nobody's reach.
             DTy::Unit | DTy::Bool | DTy::Trace(_) | DTy::Unchecked(_) => String::new(),
@@ -173,7 +174,7 @@ impl<'g, 'a> Sees<'g, 'a> {
                 }
                 TypeDef::RuleSet { .. } | TypeDef::Template => String::new(),
             },
-            DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => UNPRINTED.into(),
+            DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => UNPRINTED.into(),
         }
     }
 
@@ -213,6 +214,7 @@ fn mentioned(pool: Pool, m: &Mentions) -> Option<String> {
     let fractions = m.decimals.iter().copied().chain(m.ints.iter().copied().map(Ratio::from));
     let all: Vec<String> = match pool {
         Pool::Lengths => m.times.iter().map(|n| whole(*n)).collect(),
+        Pool::Days => m.dates.iter().map(|d| whole(d.days())).collect(),
         Pool::Amounts => fractions.map(|x| exact(&x)).collect(),
         Pool::Floats => fractions.map(|x| float(F64::ratio(x.num(), x.den())).s).collect(),
     };

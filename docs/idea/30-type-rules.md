@@ -54,7 +54,7 @@ A vocabulary kind is checked on its expansion into core declarations; diagnostic
 ## 3. Types and subtyping
 
 ```text
-T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Token | Time | lo..=hi | lo..<hi
+T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Token | Time | Date | lo..=hi | lo..<hi
     | N | Id[N] | Option[T] | List[T] | Set[T] | Map[T, T] | (T, ..., T)
     | B[u]                       B numeric, u a unit                    (§5)
     | T where φ                  φ : Bool with `self` bound
@@ -92,7 +92,7 @@ Literals, lambdas, `[]`, `Map()`, `none` and holes are **checked**; everything e
 
 ```text
 T-Var     Γ(x) = T @ m ,  m ≠ moved                    ⊢ x ⇒ T (and T where self == x)
-T-Lit     n : n..=n      10ms : Time      19.99USD : Money[USD]      9.81[u] : Float[u]
+T-Lit     n : n..=n      10ms : Time      date"2026-12-23" : Date      19.99USD : Money[USD]      9.81[u] : Float[u]
 T-Call    Σ(f) = (x_i: T_i) -> R ! ε_f;F_f  with @pre P, @post Q
           e_i ⇐ T_i[e/x]      O += { Φ ⊨ P[e/x] }      Φ += Q[e/x, call/result]
           F_f joins the caller's F, unless `else`, try_call or a test arrow handles it here
@@ -165,7 +165,7 @@ Units form the free abelian group over base symbols; a unit is a map from symbol
 ```text
 U-Mul    B[u] * B[v] : B[u+v]         U-Div   B[u] / B[v] : B[u-v]        U-Pow   x² : B[2u]
 U-Add    B[u] + B[u] : B[u]           unequal units: E-UNIT-MISMATCH
-U-Zero   B[0] is plain B ;  Time / Time : Float ;  Int * Time : Time ;  70% : scale 1/100, unit 0 ;
+U-Zero   B[0] is plain B ;  Time / Time : Float ;  Int * Time : Time ;  Date ± Int : Date ;  Date - Date : Int ;  70% : scale 1/100, unit 0 ;
          4KiB : Int, scale 2^12, unit 0
 U-Var    unit variables in generics are solved by abelian-group unification (decidable, principal)
 U-Money  Money[c] is a Decimal of unit c at the currency's scale. * and / by a number give an

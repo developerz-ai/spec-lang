@@ -194,12 +194,12 @@ bunx spec-lang build webhooks           # rewrites generated files, runs x db ge
 bunx spec-lang land webhooks            # hashes match, then x verify with the lowered tests
 ```
 
-The edit adds `enabled_at: Option[Instant] = none` to `Endpoint`, adds `enable` to the app's `http:` list, and:
+The edit adds `enabled_at: Option[Time] = none` to `Endpoint`, adds `enable` to the app's `http:` list, and:
 
 ```slg
 @status(429)
 @fix("call enable again after {retry_at}")
-error EnableTooSoon(id: Id[Endpoint], retry_at: Instant) =
+error EnableTooSoon(id: Id[Endpoint], retry_at: Time) =
   "endpoint {id} was re-enabled less than an hour ago";
 
 @why("an owner who fixed the receiver should not wait for support, and should not flap it")
@@ -208,11 +208,11 @@ error EnableTooSoon(id: Id[Endpoint], retry_at: Instant) =
 @guard(id in Endpoint and Endpoint[id].org == org else NotFound(id))
 pub rule enable(by: Id[orgs.Member], org: Id[orgs.Org], id: Id[Endpoint]) -> Id[Endpoint] = {
   match Endpoint[id].enabled_at {
-    Some(t) => { if t + 1h > clock.instant() { fail EnableTooSoon(id, retry_at: t + 1h); } }
+    Some(t) => { if t + 1h > now() { fail EnableTooSoon(id, retry_at: t + 1h); } }
     none => {}
   }
   Endpoint[id].disabled = none;
-  Endpoint[id].enabled_at = Some(clock.instant());
+  Endpoint[id].enabled_at = Some(now());
   return id;
 }
 

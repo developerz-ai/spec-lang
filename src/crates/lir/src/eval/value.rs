@@ -10,7 +10,7 @@ use crate::node::Lambda;
 use crate::ty::{DTy, LTy};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::num::{Dim, F64, Ratio, Word};
-use spec_lang_ir::{RuleId, TypeId};
+use spec_lang_ir::{Date, RuleId, TypeId};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -127,12 +127,12 @@ impl<'l> Value<'l> {
         }
     }
 
-    /// `self`, a number or a text, as a `ty`. `None`: a word does not hold it.
+    /// `self`, a number or a text, as a `ty`. `None`: a word does not hold it, or the calendar has no such day.
     pub fn dressed(self, ty: &LTy) -> Option<Self> {
         Some(match (ty, self) {
             (LTy::Time, Value::Int(n)) => Value::Time(n),
             (LTy::Id(_), Value::Int(n)) => Value::Id(n),
-            (LTy::Date, Value::Int(n)) => Value::Date(n),
+            (LTy::Date, Value::Int(n)) => return Date::from_days(n).map(|_| Value::Date(n)),
             (LTy::Url, Value::Text(t)) => Value::Url(t),
             (LTy::Token, Value::Text(t)) => Value::Token(t),
             (LTy::Decimal { scale }, Value::Int(n)) => Value::Decimal(n, *scale),

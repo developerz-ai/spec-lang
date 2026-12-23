@@ -83,6 +83,19 @@ type Time {
   fn clamp(lo: Time, hi: Time) -> Time;
 }
 
+type Date {
+  fn year -> Int;
+
+  // 1 to 12.
+  fn month -> Int;
+
+  // 1 to 31.
+  fn day -> Int;
+
+  // 1 is Monday, 7 is Sunday.
+  fn weekday -> Int;
+}
+
 type Text {
   fn size -> Int;
   fn bytes -> Bytes;

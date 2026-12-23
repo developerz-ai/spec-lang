@@ -236,10 +236,7 @@ impl Value {
 
     /// Whether it is a number that is no plain `Int`: `eval/number.rs` computes with it.
     pub(crate) fn is_measure(&self) -> bool {
-        matches!(
-            self,
-            Value::Word(..) | Value::Float(_) | Value::Dec(_) | Value::Time(_) | Value::Qty(..) | Value::Date(_)
-        )
+        matches!(self, Value::Word(..) | Value::Float(_) | Value::Dec(_) | Value::Time(_) | Value::Qty(..))
     }
 
     /// Whether `==` is defined: everything but functions.
@@ -356,7 +353,7 @@ mod tests {
         let metres = Rc::new(Dim::product([(DimAtom::Base(spec_lang_ir::num::Base::M), 1)]).unwrap_or_default());
         let automaton = || Automaton { classes: Vec::new(), next: Vec::new(), accept: Vec::new() };
         let regex = |s: &str| Value::Regex(Rc::new(Regex { text: s.into(), automaton: automaton() }));
-        let date = |day| Value::Date(Date { year: 2026, month: 1, day });
+        let date = |day| Value::Date(Date::of(2026, 1, day).unwrap());
         let closure = || {
             Value::Func(Rc::new(Closure {
                 lambda: LambdaId(0),

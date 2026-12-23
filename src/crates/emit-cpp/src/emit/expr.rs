@@ -88,7 +88,13 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let g = self.g;
                 self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| prims::on(g, *op, &refs, a, &e.ty))
             }
-            ExprKind::Cast(x) => value::named(value::inside(&self.expr(x), &x.ty), &e.ty),
+            ExprKind::Cast(x) => {
+                let given = value::inside(&self.expr(x), &x.ty);
+                match e.ty {
+                    LTy::Date => Code::atom(format!("rt::to_date({})", given.at(2))),
+                    _ => value::named(given, &e.ty),
+                }
+            }
             ExprKind::Lambda(l) => self.lambda(l, false),
             ExprKind::CallLambda { callee, args } => {
                 let mut refs: Vec<&Expr> = vec![callee];
@@ -286,6 +292,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             match p {
                 Part::Lit(l) => items.push(string_literal(l)),
                 Part::Show(x) if is_text(&x.ty) => items.push(value::inside(&self.expr(x), &x.ty).at(2)),
+                Part::Show(x) if x.ty == LTy::Date => items.push(format!("rt::written({})", self.expr(x).at(2))),
                 Part::Show(x) => items.push(format!("rt::str({})", self.expr(x).at(2))),
             }
         }

@@ -8,6 +8,7 @@ use crate::decls::VALUE;
 use crate::expr::{int_lit, spelled};
 use crate::names::of_core;
 use spec_lang_emit::names::{Unique, pascal};
+use spec_lang_ir::Date;
 use spec_lang_ir::num::{Dim, DimAtom, Word};
 use spec_lang_ir::ty::dim_text;
 use spec_lang_lir::node::{Expr, ExprKind};
@@ -137,6 +138,12 @@ impl Fx<'_, '_> {
         match t {
             LTy::Word(w) => Code { atomic: n >= 0, ..Code::lit(format!("{n}_{}", w.name())) },
             LTy::Regex => Code::lit(format!("&crate::patterns::P{n}")),
+            LTy::Date => match Date::from_days(n).map(Date::parts) {
+                Some((year, month, day)) => {
+                    Code::lit(format!("{}::on({year}, {month}, {day})", self.cx.runtime_type("Date")))
+                }
+                None => self.named(int_lit(n), t),
+            },
             _ => self.named(int_lit(n), t),
         }
     }

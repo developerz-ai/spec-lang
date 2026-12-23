@@ -82,6 +82,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Int
         | Ty::Text
         | Ty::Time
+        | Ty::Date
         | Ty::Bytes
         | Ty::Token
         | Ty::Float
@@ -104,14 +105,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
             let sized = args.iter().any(|a| matches!(a, ir::TyArg::Size(_)));
             !sized && !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t))
         }
-        Ty::Regex
-        | Ty::Url
-        | Ty::Date
-        | Ty::Data
-        | Ty::RangeOf(_)
-        | Ty::Replicated(..)
-        | Ty::Atomic(_)
-        | Ty::Array(..) => false,
+        Ty::Regex | Ty::Url | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) | Ty::Array(..) => false,
     };
     if taken { t.inside().into_iter().find_map(|t| ty(prog, t)) } else { Some(t) }
 }

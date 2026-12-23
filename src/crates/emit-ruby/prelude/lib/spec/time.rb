@@ -24,12 +24,31 @@ module Spec
   module Dates
     DAY = 86_400
 
+    # The days a literal can write: `0001-01-01` to `9999-12-31`.
+    ALL = (-719_162..2_932_896)
+
     # The day so many days after 1970-01-01, in the calendar of today at any time.
-    def self.text(days) = ::Time.at(days * DAY).utc.strftime('date"%Y-%m-%d"')
+    def self.at(days) = ::Time.at(days * DAY).utc
+
+    # `2026-12-23`.
+    def self.text(days) = at(days).strftime("%Y-%m-%d")
+
+    def self.year(days) = at(days).year
+    def self.month(days) = at(days).month
+    def self.day(days) = at(days).day
+
+    # 1 for Monday to 7 for Sunday.
+    def self.weekday(days) = ((at(days).wday - 1) % 7) + 1
   end
 
   class Type
     TIME = Scalar.new(:time, "a Time", Integer) { |value| Times.text(value) }
-    DATE = Scalar.new(:date, "a Date", Integer) { |value| Dates.text(value) }
+
+    # A day that the calendar has.
+    class Day < Scalar
+      def reject(value) = super || (Dates::ALL.cover?(value) ? nil : "the calendar has no such day")
+    end
+
+    DATE = Day.new(:date, "a Date", Integer) { |value| "date\"#{Dates.text(value)}\"" }
   end
 end

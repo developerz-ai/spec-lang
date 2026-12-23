@@ -2,15 +2,14 @@
 //! algorithm, step for step, so the same seed gives the same values.
 
 use super::machine::{Halt, Machine};
-use super::numbers::{Nanos, Number, Steps, Whole, is_number, of_units};
+use super::numbers::{Day, Nanos, Number, Steps, Whole, is_number, of_units};
 use super::reach::{Around, each};
 use super::value::{Value, new_type};
 use crate::program::{Field, Lir, TypeDecl, TypeDef, Variant};
 use crate::ty::DTy;
 use spec_lang_diag::Diag;
-use spec_lang_ir::LabelSet;
-use spec_lang_ir::Mentions;
 use spec_lang_ir::num::{F64, Ratio, Rounding};
+use spec_lang_ir::{Date, LabelSet, Mentions};
 use spec_lang_syntax::Span;
 use spec_lang_world::{Rng, draw};
 use std::collections::{BTreeMap, BTreeSet};
@@ -174,6 +173,26 @@ impl<'a, 'l> Draw<'a, 'l> {
             draw::Drawn::Near => self.near_time(lir),
         };
         drawn.unwrap_or_else(|| draw::few(self.rng))
+    }
+
+    fn date(&mut self, lir: &Lir) -> i128 {
+        let drawn = match draw::date(self.rng) {
+            draw::Drawn::Value(day) => Some(day),
+            draw::Drawn::Near => self.near_date(lir).filter(|day| Date::from_days(*day).is_some()),
+        };
+        drawn.unwrap_or_else(|| draw::day(self.rng))
+    }
+
+    /// Near a known date: what lies between two of them is days, not a date.
+    fn near_date(&mut self, lir: &Lir) -> Option<i128> {
+        let Day(day) = self.known(lir)?;
+        Some(match self.rng.below(8) {
+            0 => day - self.rng.between(2, 400),
+            1 => day + self.rng.between(2, 400),
+            2..=4 => day,
+            5 => day - 1,
+            _ => day + 1,
+        })
     }
 
     /// A decimal of `digits` after the point, in units of the last one.
@@ -341,6 +360,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
             Value::Word(w, draw.range(w.min(), w.max(), |draw| draw.near_whole(lir)))
         }
         DTy::Time => Value::Time(draw.time(lir)),
+        DTy::Date => Value::Date(draw.date(lir)),
         DTy::Decimal { scale } => Value::Decimal(draw.units(lir, *scale), *scale),
         DTy::Exact => Value::Exact(draw.fraction(lir).ok_or_else(|| new_type(ty))?),
         DTy::Float => Value::Float(F64::new(draw.float(lir))),
@@ -397,7 +417,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         }
         // Few, so that two are often one.
         DTy::Id(_) => Value::Id(draw.rng.between(1, 9)),
-        DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
+        DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
             return Err(new_type(ty).into());
         }
         DTy::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
