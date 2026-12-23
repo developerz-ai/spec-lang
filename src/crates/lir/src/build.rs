@@ -104,6 +104,7 @@ pub fn rule(name: &str, params: Vec<Param>, body: Expr) -> Rule {
         triggers: Vec::new(),
         budget: Budget::default(),
         task: None,
+        first_of: None,
     }
 }
 

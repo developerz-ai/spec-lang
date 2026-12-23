@@ -240,6 +240,59 @@ test grows = { raise(3); let t = Node(1, Pair(Leaf, second: Leaf)); assert first
     green(&l);
 }
 
+/// The body of a `fn` with an `@access` sees the rows that its caller may read, and so does a contract around it: where the
+/// LIR would ask it of all the rows, it says so.
+#[test]
+fn a_contract_of_what_a_caller_may_read_is_refused() {
+    let rows = "type Note(owner: Text, text: Text);
+@access(owner -> all) state notes: Map[Int, Note];
+@access(true) fn mine(by: Text) -> Int = count(1);";
+    for count in [
+        "fn count(more: Int) -> Int = notes.size + more;",
+        "@pre(more > 0) fn count(more: Int) -> Int = notes.size + more;",
+    ] {
+        let made = spec_lang_lir::lower(&program(&format!("{rows}\n{count}")));
+        let refused =
+            made.err().is_some_and(|errors| errors.iter().all(|d| d.message.contains("the rows its caller may read")));
+        assert_eq!(refused, count.starts_with("@pre"), "{count}");
+    }
+}
+
+/// All the data of an error is there before any of it is checked, and it is computed in the order written. Where the LIR
+/// has another order and it can be told, it says so.
+#[test]
+fn data_of_an_error_whose_order_can_be_told_is_refused() {
+    let claimed = "data of an error that may fail, behind data that has a claim";
+    let turned = "data of an error that is written in another order than its type has it, and may fail";
+    for (text, what) in [
+        ("fn f(xs: List[Int], n: Int) -> Int = if n > 0 then n else fail Off(n, by: xs[0]);", claimed),
+        ("@guard(n > 0 else Off(n, by: xs[0]))\nrule f(xs: List[Int], n: Int) -> Int = n;", claimed),
+        ("@guard(n > 0 else Two(b: xs[0], a: xs[1]))\nrule f(xs: List[Int], n: Int) -> Int = n;", turned),
+    ] {
+        let src = format!("type Off(at: 0..=9, by: Int);\ntype Two(a: Int, b: Int);\n{text}");
+        let errors = spec_lang_lir::lower(&program(&src)).unwrap_err();
+        assert!(errors.iter().all(|d| d.code == "E-UNSUPPORTED" && d.message.contains(what)), "{text}: {errors:?}");
+    }
+}
+
+/// A broken contract says which call broke it, and in that call no value that has a label.
+#[test]
+fn a_broken_contract_says_no_value_with_a_label() {
+    let (_, l) = lir("@secret type Secret = Text;
+fn mark() -> Secret = [\"zz\", \"qq\"].join(\"\");
+@pre(key == \"\") fn needs(n: Int, @secret key: Text) -> Int = n;
+@post(result == \"\") fn echo(n: Int, key: Secret) -> Secret = if n > 0 then key else \"\";
+test pre = { assert needs(7, key: mark()) == 7; }
+test post = { assert echo(7, key: mark()) == \"\"; }");
+    let said: Vec<Vec<String>> =
+        eval::run_all(&l, Config { jobs: 1, ..Config::default() }).into_iter().map(|c| c.diag.unwrap().notes).collect();
+    assert_eq!(
+        said,
+        [["in the call needs(n: 7, key: ?secret)"], ["echo(n: 7, key: ?secret) gave ?secret"]],
+        "a value with a label was said"
+    );
+}
+
 /// A value of `Pair[Seat]` is made as a `Pair[Int]`, so nothing would check it for being a seat.
 #[test]
 fn a_claim_inside_a_type_argument_is_refused() {

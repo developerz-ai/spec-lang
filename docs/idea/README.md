@@ -105,7 +105,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@on(every(..))`, `@on(tick(..))` without a library | yes | world-timers |
 | `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")` | yes | vocab-jobs-calendar |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
-| `@pre` `@post`, `result`, `old(..)`; the engine runs them, the printers refuse them | yes | contracts |
+| `@pre` `@post`, `result`, `old(..)`; the engine and the LIR run them, the printers refuse them | yes | contracts |
 | `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
 | `@within(d, over: stop)`, `over: refuse`, on a `task` | yes | world-crash |
 | `@idempotent` | yes | world-idempotent, world-retry |
@@ -150,7 +150,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `let var for while return assert` | yes | f19-loops-var-return |
 | `return` in an arm of a statement `match` | yes | types-match-return |
 | `+ - * ^ mod`, `band bor bxor shl shr` | yes | f04-int-edges, f05-int-mod, f06-bits |
-| an error with data in a guard: `else Full(cap)`; the engine runs it, the printers refuse it | yes | errors-with-data |
+| an error with data in a guard: `else Full(cap)` | yes | errors-with-data |
 | `fail E`, `x else v`, `x else fail E` | yes | f16-option-else, f25-rules-in-rules |
 | `try_call`, and an error's name in `Err(..)` | yes | types-try-call |
 | the data of an error that no `type` declares, in a pattern | refused | E-UNSUPPORTED/error-data-in-a-pattern |

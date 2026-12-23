@@ -81,8 +81,8 @@ The engine is the authority; these are its semantics, written so a printer can f
 | Order | left to right: a call's arguments in the order its parameters are declared, then the callee. A source runs them as they are written: where that is another order and somebody can tell, the lowering puts them aside, `{ let $arg1 = ..; let $arg2 = ..; return f($arg2, $arg1); }`; a primitive's arguments in its signature's order; `Construct` evaluates the given arguments, then per field in order its default (evaluated in no scope) when absent, then `conform` |
 | `conform(v, DTy)` | the base first, then the claim (`true` holds; `false`, a failure or a non-`Bool` does not); collections item by item (a map's keys, then its values); records and variants field by field; `Option`'s payload; `Result` and builtin sums are not looked into. Broken: stops `E-CLAIM` |
 | Where `conform` runs | every argument after defaults are filled (a `fn`'s and a rule's prologue), every result, every constructed field, every `.with` change, a typed `let`, every write ("Writes", below), every `@given` state value, every state's initial value, a handler operation's arguments. A `const` is not checked at run time (the check stage does). What is `trusted` gets no value that fails, so a printer leaves the check out: a parameter (`Facts::asks`), a result (`Func::asks`, `Rule::asks`), an assignment (`Place::asks`). `src/trust.rs` follows the argument of every call, what a body gives and what is assigned to where they come from: a place that is always held to a type that says as much, a value built of parts that conform, a number whose interval lies inside the range. The evaluator keeps every check, and `tests/agree.rs` finds by it what is trusted wrongly |
-| `fn` | prologue: absent arguments take their default with the earlier parameters in scope; then `conform` each; an `Extern` body blocks (`B-FOREIGN`); else the body; then `conform` the result |
-| rule | prologue as `fn`; guards in order: `false`, or a failure while evaluating the condition, fails with that guard's error; then the body. **Atomic**: on any halt, the world and every handler's pretend state go back to what they were before the call, for a rule called inside a rule as well (its failure, when the caller handles it with `else`, undoes only its own writes); otherwise an inner rule joins the caller's step |
+| `fn` | prologue: absent arguments take their default with the earlier parameters in scope; then `conform` each; an `Extern` body blocks (`B-FOREIGN`); else `pre`, `olds`, the body; then `conform` the result, and `post` |
+| rule | prologue as `fn`; guards in order: `false`, or a failure while evaluating the condition, fails with that guard's error, whose data is evaluated only then; then the body. Its contracts stand between them as the table of a call says. **Atomic**: on any halt, the world and every handler's pretend state go back to what they were before the call, for a rule called inside a rule as well (its failure, when the caller handles it with `else`, undoes only its own writes); otherwise an inner rule joins the caller's step |
 | a named entry | `@uses(s[k].write)` is no form here. Where the text does not tell whether a write goes to `k`, the body begins with `let $entry = k` (`Some(k) else none` where `k` may fail), and before the write stands `let $named: 1..=1 = if $key == $entry then 1 else 0`: an ordinary claim, broken `E-CLAIM`. A call of a rule asks the same of the entries its note names, before it |
 | `Effect` | the arm of the pretend that answers for the handler runs: what the pretend was told, its state and the arguments are locals, the body runs, the state's locals as they end are the new state; the body's value is the reply. A runtime does the real thing (a line on standard output) |
 | Failure | `fail E(data)`, `Missing` (absent key or index, empty `first`/`min`), `DivByZero`, `Uneven`: handled by `else`, a rule's refusal, a test's `-> fail E`. Anything else halts the check |
@@ -367,6 +367,23 @@ How these stand in a LIR, and what is left to a runtime: "In the LIR", below.
 - "Equal arguments" are all of them, defaults filled in, `by` included.
 - A refusal is never kept: the next call with that key runs.
 - On an exposed call (a trigger with a caller, a surface of an app) a refusal `Missing` leaves as `NotFound`. A call in a test sees `Missing`.
+
+### `@pre`, `@post` and `old`
+
+A `fn` and a rule have `pre` and `post`, conditions in the order written, and `olds`, the values that `post` reads from before the body, each with the name of a local. A rule asks them where the table above says; a call of a `fn` is: arguments, defaults and `conform`; `pre`; `olds`; the body; `conform` of the result; `post`.
+
+| Part | Scope | When it says no |
+|---|---|---|
+| `pre`, each in turn | the parameters | false, or a failure while it is evaluated: stops `E-CLAIM-PRE` at `Contract::span` |
+| `olds`, each in turn | the parameters | a failure: stops `E-CLAIM-POST` at the span of the value |
+| `post`, each in turn | the parameters, the locals of `olds`, and `result`, which is what the call gives | false, or a failure: stops `E-CLAIM-POST` at `Contract::span` |
+
+- **A broken one is no failure.** It halts the check as a broken claim does. No `else` and no `try_call` handles it, `@fails` says nothing of it, and a rule that it stops leaves the world as it was.
+- **`olds` are read once, all of them, before the body**, also those that `post` then does not come to. A state in `post` outside of them is as the body left it. `old(balance)[from]` reads the state before, and `from` as it is.
+- What a condition binds (`x.is(Some(v)) and v > 0`) is gone behind it.
+- Every call is asked, also one inside a rule, one inside a condition, a row of `@cases` and one that a test makes. A reply that `replay` kept asks neither. Of a `fn` with `memo`, `pre` is asked of every call, the rest only where the body runs.
+- A `fn` that sees only the rows its caller may read (Rows) has no contract here: it would be asked of all of them, so it is `E-UNSUPPORTED`.
+- **A drawn call is its drawer's.** One that a `pre` of the rule itself rules out is not made: it is no step of the trace, nothing has changed, and the trace goes on with its next choice, out of the same stream. Any other broken `pre` is a fault of the program and ends the law: of a rule that a body calls, and of a `fn` that a condition calls on its way.
 
 ### Commits and conflicts
 

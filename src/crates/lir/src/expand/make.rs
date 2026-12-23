@@ -403,6 +403,7 @@ impl Making<'_> {
             triggers: Vec::new(),
             budget: Budget::default(),
             task: None,
+            first_of: None,
         });
         id
     }

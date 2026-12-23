@@ -6,6 +6,7 @@ use super::number::count;
 use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
+use crate::program::Refusal;
 use crate::ty::LTy;
 use spec_lang_ir as ir;
 use spec_lang_ir::num::Num;
@@ -22,15 +23,56 @@ impl<'p> Code<'_, 'p> {
         self.expr(x).map(Box::new)
     }
 
-    /// The data of a failure, every field given. What the type of an error claims of its data is not checked here.
+    /// The data of a failure, every field given.
     pub(crate) fn failure(&mut self, f: &'p ir::Failure) -> R<Vec<Expr>> {
-        if let Some(ir::TypeDef::Record(fields)) = f.error.ty.map(|t| &self.low.prog.ty(t).def)
-            && fields.iter().any(|f| !plain(&f.ty))
-        {
-            return Err(self.unsupported(f.error.span, "an error whose data has a claim"));
-        }
         let data: Option<Vec<Expr>> = self.args(&f.args)?.into_iter().collect();
-        data.ok_or_else(|| self.unsupported(f.error.span, "an error's field that takes its default"))
+        let data = data.ok_or_else(|| self.unsupported(f.error.span, "an error's field that takes its default"))?;
+        self.claimed(f, data)
+    }
+
+    /// The error of a clause of `@guard`, whose data may read what the clauses `before` it bind.
+    pub(super) fn refusal(&mut self, before: &[&'p ir::Guard], f: &'p ir::Failure) -> R<Refusal> {
+        let written = f.args.written();
+        let args: Option<Vec<&ir::Expr>> = f.args.iter().map(Option::as_ref).collect();
+        let args = args.ok_or_else(|| self.unsupported(f.error.span, "an error's field that takes its default"))?;
+        if !written.is_sorted() && args.iter().any(|a| self.may_fail(a)) {
+            let what = "data of an error that is written in another order than its type has it, and may fail";
+            return Err(self.unsupported(f.error.span, what));
+        }
+        let args = args.into_iter().map(|a| self.behind(before, a, &Self::refused)).collect::<R<Vec<Expr>>>()?;
+        Ok(Refusal { name: f.error.name.clone(), ty: f.error.ty, args: self.claimed(f, args)? })
+    }
+
+    /// The `data` of an error, each checked against the field that its type declares.
+    fn claimed(&mut self, f: &'p ir::Failure, data: Vec<Expr>) -> R<Vec<Expr>> {
+        let prog = self.low.prog;
+        let Some(ir::TypeDef::Record(fields)) = f.error.ty.map(|t| &prog.ty(t).def) else { return Ok(data) };
+        // All of it is there before any of it is checked.
+        let claims = fields.iter().position(|field| !plain(&field.ty)).unwrap_or(fields.len());
+        if f.args.iter().skip(claims + 1).flatten().any(|a| self.may_fail(a)) {
+            let what = "data of an error that may fail, behind data that has a claim";
+            return Err(self.unsupported(f.error.span, what));
+        }
+        let span = f.error.span;
+        let checked = data.into_iter().zip(fields).map(|(value, field)| {
+            if plain(&field.ty) {
+                return value;
+            }
+            let (name, ty) = (self.name("data"), value.ty.clone());
+            let check = Some(self.low.dty(&field.ty));
+            let held = StmtKind::Let { name: name.clone(), mutable: false, ty: ty.clone(), check, value };
+            let gives = StmtKind::Return(Some(Expr::new(ExprKind::Local(name), ty.clone(), span)));
+            let stmts = vec![Stmt::new(held, span), Stmt::new(gives, span)];
+            Expr::new(ExprKind::Block(Block { stmts, ty: ty.clone(), span }), ty, span)
+        });
+        Ok(checked.collect())
+    }
+
+    /// `fail` with the error of a clause, for the place where the clause has not held.
+    pub(super) fn refused(&mut self, g: &'p ir::Guard) -> R<Expr> {
+        let args = self.failure(&g.error)?;
+        let kind = ExprKind::Fail { name: g.error.error.name.clone(), ty: g.error.error.ty, args };
+        Ok(Expr::new(kind, LTy::Never, g.span))
     }
 
     pub(crate) fn expr(&mut self, e: &'p ir::Expr) -> R<Expr> {
@@ -68,6 +110,12 @@ impl<'p> Code<'_, 'p> {
             K::Local(n) => {
                 let held = self.stands_for.iter().find(|(of, _)| of == n);
                 let n = held.map_or_else(|| n.to_string(), |(_, local)| local.clone());
+                self.local(&n, span)?;
+                ExprKind::Local(n)
+            }
+            K::Old(before) => {
+                let held = self.olds.iter().find(|(of, _)| *of == before.id).map(|(_, local)| local.clone());
+                let n = held.ok_or_else(|| self.unsupported(span, "`old` outside a `@post`"))?;
                 self.local(&n, span)?;
                 ExprKind::Local(n)
             }
@@ -197,7 +245,6 @@ impl<'p> Code<'_, 'p> {
             | K::Lit(_)
             | K::Generic(_)
             | K::ArrayFill(_)
-            | K::Old(_)
             | K::Liveness { .. }
             | K::Borrow { .. }
             | K::Take { .. }

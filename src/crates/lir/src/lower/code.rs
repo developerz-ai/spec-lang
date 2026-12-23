@@ -38,6 +38,8 @@ pub(crate) struct Code<'l, 'p> {
     /// The locals that hold the arguments of a call, by the parameters they are for: while something of the called
     /// declaration is lowered in its caller.
     pub(crate) stands_for: Vec<(ir::Name, String)>,
+    /// While a `@post` is lowered: the local that holds each `old(e)`, by `e`.
+    pub(super) olds: Vec<(ir::ExprId, String)>,
 }
 
 impl<'l, 'p> Code<'l, 'p> {
@@ -52,6 +54,7 @@ impl<'l, 'p> Code<'l, 'p> {
             made: 0,
             names: Names::default(),
             stands_for: Vec::new(),
+            olds: Vec::new(),
         }
     }
 

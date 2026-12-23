@@ -209,15 +209,18 @@ pub(super) fn random_event<'l>(
 }
 
 impl<'l> Machine<'l> {
-    /// A call of a trace: of a rule from outside, or the start of a task.
+    /// A call of a trace: of a rule from outside, or the start of a task. Whoever draws it is its caller, and does not
+    /// make one that the rule's own `@pre` rules out.
     pub(super) fn happens(&mut self, e: &Event<'l>) -> Halted<'l, ()> {
         let args = e.args.iter().cloned().map(Some).collect();
-        match self.kernel().and_then(|k| k.runs.iter().find(|t| t.task == e.rule)) {
-            Some(t) => self.begin(t, args)?,
-            None => self.outcome(e.rule, args)?,
+        let made = match self.kernel().and_then(|k| k.runs.iter().find(|t| t.task == e.rule)) {
+            Some(t) => self.begin(t, args),
+            None => self.outcome(e.rule, args),
+        };
+        match made {
+            Err(_) if self.around.unowed => Ok(()),
+            made => made.map(|_| ()),
         }
-        .ok();
-        Ok(())
     }
 
     /// The world of a program's own states, as it is drawn or given: the kernel's begin with it, at time 0.

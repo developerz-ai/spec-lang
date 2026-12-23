@@ -7,6 +7,7 @@
 
 mod asked;
 mod conform;
+mod contract;
 mod expr;
 mod faults;
 mod generate;

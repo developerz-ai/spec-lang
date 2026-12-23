@@ -12,6 +12,8 @@ use spec_lang_syntax::Span;
 use spec_lang_types::Member;
 use std::collections::BTreeSet;
 
+/// What stands where a clause of `@guard` has not held.
+type Unheld<'a, 'l, 'p> = &'a dyn Fn(&mut Code<'l, 'p>, &'p ir::Guard) -> R<Expr>;
 /// What a condition decides, lowered where its names are in scope.
 type Decided<'a, 'c, 'l, 'p, T> = &'a mut (dyn FnMut(&mut Code<'l, 'p>) -> R<T> + 'c);
 
@@ -146,17 +148,13 @@ impl<'l, 'p> Code<'l, 'p> {
 
     /// `e`, which stands behind `guards`: where it reads a name one of them binds, inside that one's condition. The
     /// condition has held, and nothing was written since; `els` says what stands where it would not.
-    pub(super) fn behind(
-        &mut self,
-        guards: &[&'p ir::Guard],
-        e: &'p ir::Expr,
-        els: &dyn Fn(&ir::Guard) -> Expr,
-    ) -> R<Expr> {
+    pub(super) fn behind(&mut self, guards: &[&'p ir::Guard], e: &'p ir::Expr, els: Unheld<'_, 'l, 'p>) -> R<Expr> {
         let mut read = locals(self.low.prog, e);
         let mut needed = Vec::new();
         for g in guards.iter().rev() {
             if bound(&g.cond).iter().any(|n| read.contains(n)) {
                 read.extend(locals(self.low.prog, &g.cond));
+                g.error.args.iter().flatten().for_each(|a| read.extend(locals(self.low.prog, a)));
                 needed.push(*g);
             }
         }
@@ -165,16 +163,13 @@ impl<'l, 'p> Code<'l, 'p> {
         self.inside(&needed, &ty, e, els)
     }
 
-    fn inside(
-        &mut self,
-        guards: &[&'p ir::Guard],
-        ty: &LTy,
-        e: &'p ir::Expr,
-        els: &dyn Fn(&ir::Guard) -> Expr,
-    ) -> R<Expr> {
+    fn inside(&mut self, guards: &[&'p ir::Guard], ty: &LTy, e: &'p ir::Expr, els: Unheld<'_, 'l, 'p>) -> R<Expr> {
         match guards {
             [] => self.expr(e),
-            [g, rest @ ..] => self.held(&g.cond, ty, &els(g), &mut |code| code.inside(rest, ty, e, els)),
+            [g, rest @ ..] => {
+                let unheld = els(self, g)?;
+                self.held(&g.cond, ty, &unheld, &mut |code| code.inside(rest, ty, e, els))
+            }
         }
     }
 

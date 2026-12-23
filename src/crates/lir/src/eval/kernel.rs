@@ -79,6 +79,10 @@ pub(super) struct Around<'l> {
     pub(super) traced: Option<Traced<'l>>,
     /// The arguments of the last call from outside, defaults filled in.
     pub(super) bound: Option<Vec<Value<'l>>>,
+    /// The rule of that call, until its own `@pre` is asked.
+    pub(super) owing: Option<RuleId>,
+    /// That call stopped at a `@pre` of its own: one that its caller may not make.
+    pub(super) unowed: bool,
     /// `random.seed(n)` was called.
     pub(super) seeded: bool,
     /// The world is the end of another test's: its seed too.
@@ -150,7 +154,7 @@ impl<'l> Machine<'l> {
 
     /// A call from outside every rule: one commit, or nothing at all.
     pub(super) fn outside(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
-        self.around.bound = None;
+        (self.around.bound, self.around.owing, self.around.unowed) = (None, None, false);
         let frame = std::mem::replace(&mut self.around.frame, Frame::Rule);
         let mut lost = 0;
         let given = loop {

@@ -47,8 +47,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f20-conditions-logic` | 58 | `if then else` as a value, `and or not implies` precedence and short circuit, chained comparisons, `in` |
 | `f21-tuples` | 30 | tuples as values, keys and sort keys, `match` on a tuple, nested tuples, `()` |
 | `f22-range-values` | 52 | `a..=b`, `a..<b`, empty when reversed, `size list map filter all any sum fold`, bounds past a word |
-| `contracts` | 18 (4 fail) | `@pre` before the guards, `@post` with `result` and `old(..)`; a broken one stops, a drawn call that owes one is not made |
-| `errors-with-data` | 5 (1 fails) | a guard's error with data, in the scope of the clauses before it; data that fails |
+| `contracts` | 21 (5 fail) | `@pre` before the guards and behind a kept reply, `@post` with `result` and `old(..)`; a broken one stops, a drawn call that owes one is not made |
+| `errors-with-data` | 8 (3 fail) | a guard's error with data, in the scope of the clauses before it; data that fails, data that breaks what the error's type claims |
 | `f23-rule-guards` | 10 | guards in written order across and inside notes, a failing condition gives its guard's error, replies |
 | `f24-rule-atomic` | 11 | a failure mid-body undoes every write and drops the buffered `out.line` lines; earlier calls stay |
 | `f25-rules-in-rules` | 12 | an inner refusal fails and undoes the outer rule, three levels deep; `inner() else fail E`; a handled guard refusal; a handled failure after writes leaves nothing |

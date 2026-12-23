@@ -129,9 +129,9 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         result_own,
         // [`crate::Lir::queries`].
         access: _,
-        pre,
+        pre: _,
         body: _,
-        post,
+        post: _,
         cases: _,
         uses: _,
         // What it may fail with is checked before anything is lowered.
@@ -141,7 +141,6 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
     } = d;
     sized(generics)?;
     header(info, params, *result_own)?;
-    contracts(pre, post)?;
     cost(budget)?;
     none(memo.as_ref().map(|m| m.span), "`@memo`")
 }
@@ -154,10 +153,10 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         params,
         result: _,
         result_own,
-        access,
+        access: _,
         idempotent: _,
         pre,
-        guards,
+        guards: _,
         body: _,
         post,
         uses: _,
@@ -172,13 +171,10 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
     } = d;
     none(generics.first().map(|g| g.span), "a rule with type parameters")?;
     header(info, params, *result_own)?;
-    contracts(pre, post)?;
-    none(
-        access.iter().chain(guards).find(|g| !g.error.args.is_empty()).map(|g| g.error.error.span),
-        "the data of a guard's error",
-    )?;
     // How long a task may take, and what happens then, is of the kernel; `ir` refuses `@retry` on a rule.
     let task = *kind == ir::RuleKind::Task;
+    let contract = pre.first().or(post.first()).filter(|_| task);
+    none(contract.map(|c| c.span), "`@pre` and `@post` of a task")?;
     none(retry.first().filter(|_| !task).map(|r| r.span), "`@retry`")?;
     if task { none(budget.no_alloc, "`@alloc`") } else { cost(budget) }
 }
@@ -231,11 +227,6 @@ pub(super) fn params(params: &[ir::Param]) -> R<()> {
 
 pub(super) fn fields(fields: &[ir::Field]) -> R<()> {
     none(fields.iter().find(|f| other(&f.labels)).map(|f| f.span), "a label")
-}
-
-fn contracts(pre: &[ir::Contract], post: &[ir::Contract]) -> R<()> {
-    none(pre.first().map(|c| c.span), "`@pre`")?;
-    none(post.first().map(|c| c.span), "`@post`")
 }
 
 fn cost(b: &ir::Budget) -> R<()> {

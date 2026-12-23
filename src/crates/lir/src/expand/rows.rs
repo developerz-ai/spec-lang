@@ -40,8 +40,7 @@ pub(super) fn make(m: &mut Making<'_>) -> Result<(), Vec<Diag>> {
     }
     let tables = (0..m.lir.rows.len()).filter_map(|i| table(m, i)).collect::<Vec<_>>();
     writes(m, &tables)?;
-    queries(m, &tables);
-    Ok(())
+    queries(m, &tables)
 }
 
 fn table(m: &mut Making<'_>, i: usize) -> Option<Table> {
@@ -373,10 +372,10 @@ impl Asks<'_, '_> {
 // ---- answers ----
 
 /// Every `fn` with an `@access` sees of a state the rows that its caller may read, and so does what it calls.
-fn queries(m: &mut Making<'_>, tables: &[Table]) {
+fn queries(m: &mut Making<'_>, tables: &[Table]) -> Result<(), Vec<Diag>> {
     let queries = m.lir.queries.clone();
-    let mut sees =
-        Sees { m, tables, queries: &queries, reach: BTreeMap::new(), made: BTreeMap::new(), views: Vec::new() };
+    let (reach, made, views, refused) = (BTreeMap::new(), BTreeMap::new(), Vec::new(), Vec::new());
+    let mut sees = Sees { m, tables, queries: &queries, reach, made, views, refused };
     for f in queries.iter().copied() {
         let views = sees.reach(f);
         let Some(by) = sees.m.lir.func(f).params.iter().find(|p| p.name == CALLER).map(|p| named(CALLER, p.ty.clone()))
@@ -386,6 +385,7 @@ fn queries(m: &mut Making<'_>, tables: &[Table]) {
         if views.is_empty() {
             continue;
         }
+        sees.no_contracts(f);
         let at = sees.m.at(sees.m.lir.func(f).info.span, "access");
         let Body::Expr(e) = &mut sees.m.lir.fns[f.index()].body else { continue };
         let mut body = std::mem::replace(e, Expr::new(ExprKind::Unit, LTy::Unit, e.span));
@@ -401,6 +401,7 @@ fn queries(m: &mut Making<'_>, tables: &[Table]) {
         stmts.push(at.ret(body));
         sees.m.lir.fns[f.index()].body = Body::Expr(at.value(stmts, ty));
     }
+    if sees.refused.is_empty() { Ok(()) } else { Err(sees.refused) }
 }
 
 struct Sees<'a, 'b> {
@@ -412,6 +413,7 @@ struct Sees<'a, 'b> {
     made: BTreeMap<FnId, FnId>,
     /// The tables that the body under way has as locals.
     views: Vec<usize>,
+    refused: Vec<Diag>,
 }
 
 impl Sees<'_, '_> {
@@ -445,12 +447,22 @@ impl Sees<'_, '_> {
         out
     }
 
+    /// A contract sees the same rows as the body it stands around, and stands outside of it here.
+    fn no_contracts(&mut self, f: FnId) {
+        let d = self.m.lir.func(f);
+        if let Some(c) = d.pre.first().or(d.post.first()) {
+            let what = "`@pre` and `@post` of a `fn` that sees only the rows its caller may read";
+            self.refused.push(Diag::unsupported(c.span, what).with_decl(d.info.qualified.clone()));
+        }
+    }
+
     /// `f` over what its caller has seen: the views first, then its own parameters.
     fn over_views(&mut self, f: FnId) -> FnId {
         if let Some(made) = self.made.get(&f) {
             return *made;
         }
         let views = self.reach(f);
+        self.no_contracts(f);
         let d = self.m.lir.func(f);
         let (span, name) = (d.info.span, format!("{}_seen", flat(&d.info)));
         let (own, result, check) = (d.params.clone(), d.result.clone(), d.result_check.clone());

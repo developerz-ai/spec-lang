@@ -52,6 +52,17 @@ const TYPES: &str = "
     fn use_it(n: Small) -> Int = n;
 ";
 
+/// The call in a `@pre` runs before any clause of `@guard`, so what those say is not known in it. Behind them it is, and
+/// so is what a `@pre` says.
+#[test]
+fn a_pre_is_asked_before_the_guards() {
+    let rule = |notes: &str| format!("{TYPES}\n{notes}\nrule asked(i: Int) -> Int = i;");
+    let small = "i >= 0 and i <= 9";
+    assert!(trusted(&rule(&format!("@pre(use_it(i) >= 0)\n@guard({small} else Off)"))).is_empty());
+    assert_eq!(trusted(&rule(&format!("@pre({small}, use_it(i) >= 0)"))), ["use_it.n"]);
+    assert_eq!(trusted(&rule(&format!("@pre({small})\n@guard(use_it(i) >= 0 else Off)"))), ["use_it.n"]);
+}
+
 /// What is given to `use_it`, and whether that says enough. `n` is a `Small`, `i` an `Int`, `p` a `Point`, `ns` a
 /// `List[Small]`.
 #[test]

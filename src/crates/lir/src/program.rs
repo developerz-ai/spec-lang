@@ -544,6 +544,16 @@ pub struct Rule {
     pub budget: Budget,
     /// What makes it a task.
     pub task: Option<Task>,
+    /// The rule with `@idempotent` whose guards, contracts and body this one has. It runs where no reply is kept yet.
+    pub first_of: Option<RuleId>,
+}
+
+impl Rule {
+    /// The guards that are asked before `pre`, which are access and the edges of flows, and those behind it.
+    pub fn around_pre(&self) -> (&[Guard], &[Guard]) {
+        let late = |g: &Guard| g.kind == GuardKind::Guard;
+        self.guards.split_at(self.guards.iter().position(late).unwrap_or(self.guards.len()))
+    }
 }
 
 #[derive(Clone, Debug)]

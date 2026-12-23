@@ -449,13 +449,15 @@ impl<'l> Machine<'l> {
         let mut env = self.prologue(&d.info, &d.params, args)?;
         self.is_called(Callee::Fn(f), &env);
         self.guards(&mut env, &d.guards)?;
-        contracts(&d.pre, &d.post)?;
+        self.owes(&mut env, &d.info, &d.params, &d.pre)?;
         if d.memo.is_some() {
             return Err(Diag::unsupported(d.info.span, "`@memo`").into());
         }
+        self.before(&mut env, &d.info, &d.olds)?;
         let body = Self::body(&d.info, &d.body)?;
         let v = self.eval(&mut env, body)?;
         self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
+        self.promised(&mut env, &d.info, &d.params, &d.post, &v)?;
         Ok(v)
     }
 
@@ -489,12 +491,24 @@ impl<'l> Machine<'l> {
         }
         if self.around.traced.is_some() && self.around.bound.is_none() {
             self.around.bound = Some(env.vars.iter().map(|(_, v)| v.clone()).collect());
+            self.around.owing = Some(r);
         }
-        self.guards(&mut env, &d.guards)?;
-        contracts(&d.pre, &d.post)?;
+        let (first, then) = d.around_pre();
+        self.guards(&mut env, first)?;
+        let answers_for = |of: RuleId| of == r && !d.pre.is_empty() || d.first_of == Some(of);
+        let is_drawn = self.around.owing.take_if(|of| answers_for(*of)).is_some();
+        let owed = self.owes(&mut env, &d.info, &d.params, &d.pre);
+        // One that a condition breaks on its way is the condition's mistake.
+        let is_own = |at: Option<Span>| d.pre.iter().any(|c| at == Some(c.span));
+        self.around.unowed =
+            is_drawn && matches!(&owed, Err(Halt::Fatal(e)) if e.code == "E-CLAIM-PRE" && is_own(e.span));
+        owed?;
+        self.guards(&mut env, then)?;
+        self.before(&mut env, &d.info, &d.olds)?;
         let body = Self::body(&d.info, &d.body)?;
         let v = self.eval(&mut env, body)?;
         self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
+        self.promised(&mut env, &d.info, &d.params, &d.post, &v)?;
         Ok(v)
     }
 
@@ -567,13 +581,5 @@ impl<'l> Machine<'l> {
     /// The current world as a value.
     pub fn world_value(&self) -> Value<'l> {
         Value::World(Rc::new(self.seen()))
-    }
-}
-
-/// Contracts around a body, which the evaluator does not check.
-fn contracts<'l>(pre: &[Contract], post: &[Contract]) -> Halted<'l, ()> {
-    match pre.iter().chain(post).next() {
-        Some(c) => Err(Diag::unsupported(c.span, "`@pre` and `@post`").into()),
-        None => Ok(()),
     }
 }

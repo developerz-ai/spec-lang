@@ -251,15 +251,23 @@ impl Bounds<'_, '_> {
     }
 
     fn prologue(&mut self, guards: &mut [Guard], pre: &mut [Contract], olds: &mut [(String, Expr)]) {
+        // `pre` is asked before the clauses of `@guard`, so nothing that they say is known in it.
+        let late = guards.iter().position(|g| g.kind == GuardKind::Guard).unwrap_or(guards.len());
+        let (first, then) = guards.split_at_mut(late);
+        self.guards(first);
+        self.contracts(pre);
+        self.guards(then);
+        for (name, e) in olds {
+            let known = self.known(e);
+            self.set(Key::Local(name.clone()), known);
+        }
+    }
+
+    fn guards(&mut self, guards: &mut [Guard]) {
         for g in guards {
             self.known(&mut g.cond);
             self.maybe(|b| g.error.args.iter_mut().for_each(|a| drop(b.known(a))));
             self.assume(&g.cond, true);
-        }
-        self.contracts(pre);
-        for (name, e) in olds {
-            let known = self.known(e);
-            self.set(Key::Local(name.clone()), known);
         }
     }
 

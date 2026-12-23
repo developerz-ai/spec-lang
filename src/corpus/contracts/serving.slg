@@ -1,0 +1,24 @@
+// serving pins: `@pre` behind `@idempotent`. A key that is known answers before it is asked, by the kept reply or by
+// `KeyReused`; a first call is asked, and a drawn one that it rules out is not made.
+
+state served: Int = 0;
+
+@pre(guest > 0)
+@idempotent(ticket)
+rule serve(ticket: 1..=3, guest: 0..=2) -> Int = {
+  served = served + 1;
+  return served;
+}
+
+law nobody_serves_no_guest(t: Trace[serve]) =
+  t.steps.all(s => s.event.is(serve(1, guest: 0)) implies s.reply.is(Err(_)));
+
+test a_kept_reply_asks_nothing = {
+  serve(1, guest: 2) -> 1;
+  serve(1, guest: 2) -> 1;
+  assert served == 1;
+}
+
+test a_first_call_is_asked = {
+  serve(2, guest: 0) -> 1;
+}

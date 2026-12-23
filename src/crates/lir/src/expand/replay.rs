@@ -48,6 +48,7 @@ fn one(m: &mut Making<'_>, id: RuleId, key_of: Expr) -> Option<StateId> {
     f.guards = d.guards.extract_if(.., |g| g.kind != GuardKind::Access).collect();
     (f.pre, f.post, f.olds) = (std::mem::take(&mut d.pre), std::mem::take(&mut d.post), std::mem::take(&mut d.olds));
     f.uses.clone_from(&d.uses);
+    f.first_of = Some(id);
     std::mem::swap(&mut f.body, &mut d.body);
 
     let args = at.all_of(at.locals(&params));

@@ -173,6 +173,48 @@ fn body<'p>(
     Ok((Body::Expr(x), ty, declared.map(|(_, d)| d)))
 }
 
+/// What stands around a body.
+#[derive(Default)]
+struct Contracts {
+    pre: Vec<Contract>,
+    olds: Vec<(String, Expr)>,
+    post: Vec<Contract>,
+}
+
+/// The contracts of a declaration whose parameters are bound, and which gives a `result`.
+fn contracts<'p>(
+    t: &mut Code<'_, 'p>,
+    pre: &'p [ir::Contract],
+    post: &'p [ir::Contract],
+    result: &LTy,
+) -> R<Contracts> {
+    let prog = t.low.prog;
+    let one = |t: &mut Code<'_, 'p>, c: &'p ir::Contract| {
+        Ok(Contract { cond: t.expr(&c.cond)?, span: c.span, text: prog.snippet(c.span).to_string() })
+    };
+    let pre = pre.iter().map(|c| one(t, c)).collect::<R<Vec<_>>>()?;
+    let mut before = Vec::new();
+    for c in post {
+        ir::visit::walk_expr(prog, &c.cond, &mut |x| {
+            if let ir::ExprKind::Old(e) = &x.kind {
+                before.push(&**e);
+            }
+        });
+    }
+    let mut olds = Vec::new();
+    for e in before {
+        olds.push((t.name("old"), t.expr(e)?));
+        t.olds.extend(olds.last().map(|(name, _)| (e.id, name.clone())));
+    }
+    let mark = t.mark();
+    olds.iter().for_each(|(name, e)| t.bind(name, e.ty.clone()));
+    t.bind("result", result.clone());
+    let post = post.iter().map(|c| one(t, c)).collect::<R<Vec<_>>>()?;
+    t.reset(mark);
+    t.olds.clear();
+    Ok(Contracts { pre, olds, post })
+}
+
 pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
     let prog = low.prog;
     let d = prog.func(id);
@@ -180,12 +222,14 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
     let info = low.info(&d.info);
     let template = is_template(low, &d.generics);
     let mut t = Code::new(low, info.qualified.clone());
-    let (params, guards, (body, result, result_check)) = if template {
-        (Vec::new(), Vec::new(), (Body::Template, LTy::Unit, None))
+    let (params, guards, (body, result, result_check), contracts) = if template {
+        (Vec::new(), Vec::new(), (Body::Template, LTy::Unit, None), Contracts::default())
     } else {
         let params = params(&mut t, &d.params)?;
         let guards = access(&mut t, &d.access)?;
-        (params, guards, body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| t.expr(e))?)
+        let made = body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| t.expr(e))?;
+        let contracts = contracts(&mut t, &d.pre, &d.post, &made.1)?;
+        (params, guards, made, contracts)
     };
     // `refuse::func` lets through nothing that would fill the empty ones.
     Ok(Func {
@@ -195,10 +239,10 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
         result_check,
         result_trusted: false,
         guards,
-        pre: Vec::new(),
+        pre: contracts.pre,
         body,
-        post: Vec::new(),
-        olds: Vec::new(),
+        post: contracts.post,
+        olds: contracts.olds,
         uses: d.uses.clone(),
         budget: Budget::default(),
         memo: None,
@@ -225,6 +269,7 @@ pub(super) fn crash(low: &mut Lowerer<'_>) -> Rule {
         triggers: Vec::new(),
         budget: Budget::default(),
         task: None,
+        first_of: None,
     }
 }
 
@@ -242,16 +287,14 @@ fn retry(r: &ir::Retry) -> Retry {
 fn access<'p>(t: &mut Code<'_, 'p>, clauses: &'p [ir::Guard]) -> R<Vec<Guard>> {
     // `@access(true)` lets everybody in: it is for who reads the program.
     let asks = clauses.iter().filter(|g| !matches!(g.cond.kind, ir::ExprKind::Bool(true)));
-    asks.map(|g| {
-        let cond = t.behind(&[], &g.cond, &|_| Expr::new(ExprKind::Bool(false), LTy::Bool, g.span))?;
-        Ok(guard(g, GuardKind::Access, cond))
-    })
-    .collect()
+    asks.map(|g| guard(t, &[], g, GuardKind::Access)).collect()
 }
 
-fn guard(g: &ir::Guard, kind: GuardKind, cond: Expr) -> Guard {
-    let error = Refusal { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
-    Guard { cond, error, kind, span: g.span, via: Via::default() }
+/// A clause that may read what those `before` it bind.
+fn guard<'p>(t: &mut Code<'_, 'p>, before: &[&'p ir::Guard], g: &'p ir::Guard, kind: GuardKind) -> R<Guard> {
+    let cond = t.behind(before, &g.cond, &|_, _| Ok(Expr::new(ExprKind::Bool(false), LTy::Bool, g.span)))?;
+    let error = t.refusal(before, &g.error)?;
+    Ok(Guard { cond, error, kind, span: g.span, via: Via::default() })
 }
 
 pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
@@ -266,18 +309,12 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
     let mut guards = access(&mut t, &d.access)?;
     guards.append(&mut super::flows::edge_guards(&mut t, id, &d.entry_moves)?);
     for (i, g) in d.guards.iter().enumerate() {
-        let unmet = |_: &ir::Guard| Expr::new(ExprKind::Bool(false), LTy::Bool, g.span);
-        let cond = t.behind(&written[..i], &g.cond, &unmet)?;
-        guards.push(guard(g, GuardKind::Guard, cond));
+        guards.push(guard(&mut t, &written[..i], g, GuardKind::Guard)?);
     }
     let (body, result, result_check) = body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| {
-        t.naming(d, |t| {
-            t.behind(&written, e, &|g| {
-                let kind = ExprKind::Fail { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
-                Expr::new(kind, LTy::Never, g.span)
-            })
-        })
+        t.naming(d, |t| t.behind(&written, e, &Code::refused))
     })?;
+    let contracts = contracts(&mut t, &d.pre, &d.post, &result)?;
     let mut triggers = Vec::new();
     for word in &d.triggers {
         match word {
@@ -302,13 +339,14 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
         kind: d.kind,
         guards,
         replay,
-        pre: Vec::new(),
+        pre: contracts.pre,
         body,
-        post: Vec::new(),
-        olds: Vec::new(),
+        post: contracts.post,
+        olds: contracts.olds,
         uses: d.uses.clone(),
         triggers,
         budget: Budget { within: d.budget.within.as_ref().map(within), no_alloc: false },
         task: (d.kind == RuleKind::Task).then(|| Task { retry: d.retry.iter().map(retry).collect() }),
+        first_of: None,
     })
 }
