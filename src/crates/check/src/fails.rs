@@ -91,7 +91,9 @@ impl<'p> Fails<'p> {
                     return;
                 }
                 match &x.kind {
-                    ExprKind::Else { value, .. } | ExprKind::TryCall(value) => handled = Some(value.span),
+                    ExprKind::Else { value, .. } | ExprKind::TryCall(value) | ExprKind::Premise(value) => {
+                        handled = Some(value.span);
+                    }
                     ExprKind::Call { callee: Callee::Fn(f), .. } => out.calls.push(f.index()),
                     ExprKind::Call { callee: Callee::Rule(r), .. } => out.calls.push(self.p.fns.len() + r.index()),
                     ExprKind::CallValue { .. } | ExprKind::Call { callee: Callee::OnType(..), .. } => out.open = true,

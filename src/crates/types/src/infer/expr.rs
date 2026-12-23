@@ -105,6 +105,10 @@ impl<'p> Body<'_, 'p> {
                 self.failure(f);
                 Type::Never
             }
+            K::Premise(holds) => {
+                self.check(holds, &Type::Bool, Why::Logic("implies"));
+                Type::Bool
+            }
             K::TryCall(call) => {
                 let t = self.synth(call);
                 Type::Result(Box::new(self.held(t)))

@@ -1,6 +1,6 @@
 # Proofs of concept
 
-> **Design.** 08 to 13 run; of 01 to 05, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
+> **Design.** 08 to 13 run, and 01 and 02 in the engine; of 03 to 05, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
 
 | # | POC | Drives | Needs a backend |
 |---|---|---|---|
@@ -44,7 +44,7 @@ No number without its method. A result against the language is as useful as one 
 
 ## Status of these programs
 
-They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05 was checked as Python transliterations: 3,000 to 4,000 random runs each, with the laws as assertions. That checks the idea and not this text. As written here, each of 01 to 05 uses a form [the status](../idea/README.md#what-runs) lists as refused. The part the engine runs is ported as [`p01` to `p05`](../../src/corpus/README.md#ports-of-the-design-pocs), each with the list of what it had to cut. 06 and 07 are not started.
+They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05 was checked as Python transliterations: 3,000 to 4,000 random runs each, with the laws as assertions. That checks the idea and not this text. As written here, 01 and 02 pass every check in the engine (`bin/programs`); no printer takes them yet, and each of 03 to 05 uses a form [the status](../idea/README.md#what-runs) lists as refused. What every backend runs is ported as [`p01` to `p05`](../../src/corpus/README.md#ports-of-the-design-pocs), each with the list of what it had to cut. 06 and 07 are not started.
 
 ## Limits
 

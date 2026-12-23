@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { read, sections } from "./board.ts";
+import { compare, read, sections } from "./board.ts";
 
 test("a program is named by its heading, and keeps the document's line numbers", () => {
   const doc = "# Tour\n\n## Web: pay for an order\n\n```slg\nfn a() -> Int = 1;\n```\n\n```text\nno\n```\n";
@@ -31,4 +31,13 @@ test("green is every check passed, a warning is no problem, and nothing printed 
   expect(tested(2)).toEqual({ stage: "green", passed: 2, checks: 2, codes: [] });
   expect(tested(1).stage).toBe("test");
   expect(read("").stage).toBe("crashed");
+});
+
+test("the list of green programs grows in the order of the documents and says what it lost", () => {
+  const all = ["seats", "todo", "web", "cli"];
+  expect(compare(["web"], ["seats", "web"], all, all)).toEqual({ lost: [], won: ["seats"], names: ["seats", "web"] });
+  expect(compare(["seats", "web"], ["cli"], all, all)).toEqual({ lost: ["seats", "web"], won: ["cli"], names: ["seats", "web", "cli"] });
+  // One that did not run is not lost; one that no document has is.
+  expect(compare(["seats", "web"], ["web"], all, ["web"]).lost).toEqual([]);
+  expect(compare(["old"], [], all, ["web"])).toEqual({ lost: ["old"], won: [], names: ["old"] });
 });

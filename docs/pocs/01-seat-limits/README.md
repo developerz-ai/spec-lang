@@ -1,6 +1,6 @@
 # 01 Seat limits
 
-> **Design.** What of it runs: [the port](../../../src/corpus/p01-seat-limits/README.md). An organisation has a limited number of seats and always at least one owner.
+> **Design.** It runs in the engine as it stands here; in every backend, [the port](../../../src/corpus/p01-seat-limits/README.md). An organisation has a limited number of seats and always at least one owner.
 
 **Why this one.** "At most ten" is a guard over a count: trivial to say, and wrong on most real stores under concurrency.
 

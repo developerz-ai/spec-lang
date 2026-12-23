@@ -73,11 +73,11 @@ impl Code<'_, '_, '_> {
                 if !matches!(scrutinee.kind, ExprKind::Local(_)) {
                     self.tail(scrutinee, Sink::Discard);
                 }
-                self.match_arms("", arms, sink);
+                self.match_arms("", &scrutinee.ty, arms, sink);
             }
             ExprKind::Match { scrutinee, arms } => {
                 let subject = self.subject(scrutinee);
-                self.match_arms(&subject, arms, sink);
+                self.match_arms(&subject, &scrutinee.ty, arms, sink);
             }
             // TypeScript sees that nothing follows these.
             ExprKind::Fail { .. } | ExprKind::Hole(_) => {
@@ -222,12 +222,12 @@ impl Code<'_, '_, '_> {
         self.locals.push();
         if blocks_read_subject(arms) {
             let subject = self.subject(scrutinee);
-            self.match_blocks(&subject, arms);
+            self.match_blocks(&subject, &scrutinee.ty, arms);
         } else {
             if !matches!(scrutinee.kind, ExprKind::Local(_)) {
                 self.tail(scrutinee, Sink::Discard);
             }
-            self.match_blocks("", arms);
+            self.match_blocks("", &scrutinee.ty, arms);
         }
         self.locals.merge();
     }

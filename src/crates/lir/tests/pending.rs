@@ -67,6 +67,7 @@ const FORMS: &[(&str, Form)] = forms![
     range_has,
     data_field,
     step_time,
+    map_entries,
     places,
     notes,
     labels,

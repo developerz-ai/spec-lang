@@ -604,6 +604,7 @@ impl Collector<'_> {
             ExprKind::Unary(_, x)
             | ExprKind::Quant(x, _)
             | ExprKind::TryCall(x)
+            | ExprKind::Premise(x)
             | ExprKind::ArrayFill(x)
             | ExprKind::Old(x) => self.expr(x),
             ExprKind::Around { x, by } => {

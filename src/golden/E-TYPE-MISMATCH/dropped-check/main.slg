@@ -8,5 +8,6 @@ test counts = {
 }
 law grows(t: Trace[inc]) = {
   t.states.all(it.n < 0); //~ E-TYPE-MISMATCH
+  [t.states[9].n > 0 implies true]; //~ E-TYPE-MISMATCH
   return true;
 }

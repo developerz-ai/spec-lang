@@ -209,6 +209,7 @@ Where one that gives an `Int` stands at a `Word`, a result outside of the word s
 | `map.size` | `(Map[K, V]) -> Int` | number of entries |
 | `map.keys` | `(Map[K, V]) -> List[K]` | keys ascending |
 | `map.values` | `(Map[K, V]) -> List[V]` | values in ascending key order |
+| `map.entries` | `(Map[K, V]) -> List[Entry[K, V]]` | each key with its value, in ascending key order |
 | `map.get` | `(Map[K, V], K) -> Option[V]` | the value at k, or none |
 | `map.index` | `(Map[K, V], K) -> V` | `m[k]`: the value at k; absent fails Missing |
 | `map.has` | `(Map[K, V], K) -> Bool` | `k in m`: k is a key |

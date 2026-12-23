@@ -133,6 +133,8 @@ pub enum ExprKind {
     EffectRead(Effect),
     /// `try_call(f(x))`: what the call replies, a failure too. Its operand is a [`ExprKind::Call`].
     TryCall(Box<Expr>),
+    /// What stands left of an `implies` in a law: false where it fails. It binds what it holds.
+    Premise(Box<Expr>),
     Lambda(LambdaId),
     // ---- operators ----
     Unary(UnOp, Box<Expr>),

@@ -58,6 +58,7 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         ExprKind::Unary(_, x)
         | ExprKind::Quant(x, _)
         | ExprKind::TryCall(x)
+        | ExprKind::Premise(x)
         | ExprKind::ArrayFill(x)
         | ExprKind::Old(x)
         | ExprKind::Mint { value: x, .. }

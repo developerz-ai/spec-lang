@@ -100,6 +100,7 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::SetRemove
         | Prim::MapKeys
         | Prim::MapValues
+        | Prim::MapEntries
         | Prim::MapRemove => fx.allocates = true,
 
         Prim::TextSplit | Prim::TextReplace => {

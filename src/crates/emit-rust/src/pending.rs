@@ -15,6 +15,7 @@ pub const PENDING: &[Form] = &[
     conversions,
     passes,
     data_field,
+    map_entries,
     places,
     notes,
     labels,

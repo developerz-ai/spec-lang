@@ -1,0 +1,6 @@
+premises.not_the_right_side	fail	F-LAW
+premises.not_right_of_a_name	fail	F-LAW
+premises.false_where_it_does_not_fail	fail	F-LAW
+premises.not_a_hole	blocked	F-BLOCKED
+premises.not_in_a_test	fail	F-TEST
+premises.false_for_a_name_it_binds	fail	F-LAW

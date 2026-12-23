@@ -313,6 +313,11 @@ pub fn array_prims(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| p.name().starts_with("array."))
 }
 
+/// `map.entries`.
+pub fn map_entries(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| matches!(p, Prim::MapEntries))
+}
+
 /// `text.matches`.
 pub fn matches_prim(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| matches!(p, Prim::TextMatches))

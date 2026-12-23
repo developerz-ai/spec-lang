@@ -12,6 +12,7 @@ pub const PENDING: &[Form] = &[
     passes,
     data_field,
     step_time,
+    map_entries,
     places,
     notes,
     labels,

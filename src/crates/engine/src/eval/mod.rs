@@ -81,6 +81,10 @@ impl Interp<'_> {
                 .ok_or_else(|| runtime(e.span, "this parameter of the type has no value here")),
             ExprKind::Call { callee, targs, args } => self.eval_call(env, e, *callee, targs, args),
             ExprKind::TryCall(x) => self.try_call(env, x),
+            ExprKind::Premise(x) => match self.eval(env, x) {
+                Err(Halt::Fail(_)) => Ok(Value::Bool(false)),
+                holds => holds,
+            },
             ExprKind::CallValue { callee, args } => {
                 let f = self.eval(env, callee)?;
                 let mut vals = Vec::with_capacity(args.len());

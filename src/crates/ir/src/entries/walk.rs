@@ -265,7 +265,7 @@ impl<'p> Walk<'p> {
             ExprKind::MapOf(pairs) => self.all(pairs.iter().flat_map(|(k, v)| [k, v])),
             ExprKind::Range { lo, hi, .. } => self.all([&**lo, hi]),
             ExprKind::Around { x, by } => self.all([&**x, by]),
-            ExprKind::TryCall(x) | ExprKind::ArrayFill(x) | ExprKind::Old(x) => self.all([&**x]),
+            ExprKind::TryCall(x) | ExprKind::ArrayFill(x) | ExprKind::Old(x) | ExprKind::Premise(x) => self.all([&**x]),
             ExprKind::Is { value: x, .. } | ExprKind::LiveValues { world: x, .. } => self.all([&**x]),
             ExprKind::Device { value, .. } => self.all(value.as_deref()),
             ExprKind::State(_)

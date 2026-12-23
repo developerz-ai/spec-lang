@@ -5,8 +5,8 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::EngineOp;
 use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::pending::{
-    Form, contracts, conversions, data, data_field, devices, given_places, labels, liveness, note_values, notes,
-    passes, replays,
+    Form, contracts, conversions, data, data_field, devices, given_places, labels, liveness, map_entries, note_values,
+    notes, passes, replays,
 };
 use spec_lang_lir::{Given, Info, Lir, walk};
 
@@ -17,6 +17,7 @@ pub const PENDING: &[Form] = &[
     conversions,
     passes,
     data_field,
+    map_entries,
     notes,
     labels,
     replays,

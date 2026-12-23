@@ -148,6 +148,7 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
         | ExprKind::Index { .. }
         | ExprKind::With { .. }
         | ExprKind::TryCall(_)
+        | ExprKind::Premise(_)
         | ExprKind::Lambda(_)
         | ExprKind::Unary(..)
         | ExprKind::Binary(..)

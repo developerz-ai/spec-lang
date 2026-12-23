@@ -4,6 +4,7 @@ use super::no_fit;
 use crate::eval::machine::{Halt, Halted, Machine};
 use crate::eval::value::Value;
 use crate::prim::Prim;
+use crate::ty::LTy;
 use spec_lang_syntax::Span;
 use std::rc::Rc;
 
@@ -25,4 +26,12 @@ impl<'l> Machine<'l> {
             _ => return Err(no_fit(op, span)),
         })
     }
+}
+
+/// `map.entries`, whose result says which record an entry is.
+pub(super) fn entries<'l>(args: &[Value<'l>], ty: &LTy) -> Option<Value<'l>> {
+    let ([Value::Map(m)], LTy::List(entry)) = (args, ty) else { return None };
+    let LTy::Named(entry) = **entry else { return None };
+    let record = |(k, v): (&Value<'l>, &Value<'l>)| Value::Record(entry, Rc::new(vec![k.clone(), v.clone()]));
+    Some(Value::list(m.iter().map(record).collect()))
 }

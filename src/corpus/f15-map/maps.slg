@@ -139,3 +139,16 @@ test get_and_index_agree(m: Map[-4..=4, Int], k: -4..=4) = {
   if k in m { assert m.get(k) == Some(m[k]); }
   assert (m[k] else 77) == (m.get(k) else 77);
 }
+
+@cases(
+  (Map(1 -> 5, 2 -> 0, 3 -> 7), 1) -> [5, 7],
+  (Map(1 -> 5, 2 -> 0, 3 -> 7), 9) -> [],
+  (Map(), 0) -> [],
+)
+pub fn at_least(m: Map[Int, Int], n: Int) -> List[Int] = m.filter(it >= n);
+
+test sort_is_over_the_values = {
+  let m = Map(1 -> 5, 2 -> 0, 3 -> 7);
+  assert m.sort() == [0, 5, 7] and m.sort(it, desc: true) == [7, 5, 0] and m.sort(-it) == [7, 5, 0];
+  assert Map("a" -> "zz", "b" -> "y").sort(it.size) == ["y", "zz"];
+}

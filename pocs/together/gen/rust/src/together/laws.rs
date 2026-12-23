@@ -690,8 +690,15 @@ pub fn nothing_waits_for_ever(_m: &mut Machine, t: crate::machine::Trace) -> R<b
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |d: &crate::together::desk::Desk| -> R<bool> {
                     Ok(
-                        rt::int::count(crate::together::desk::lacks(d, &w.sent)?.len())
-                            != 0 || rt::int::count(d.text.waiting.len()) == 0,
+                        !rt::handled(
+                                rt::catch(|| Ok(
+                                    rt::int::count(
+                                        crate::together::desk::lacks(d, &w.sent)?.len(),
+                                    ) == 0,
+                                )),
+                            )?
+                            .unwrap_or_default()
+                            || rt::int::count(d.text.waiting.len()) == 0,
                     )
                 },
             )

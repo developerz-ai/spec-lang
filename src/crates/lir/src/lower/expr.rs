@@ -93,7 +93,9 @@ impl<'p> Code<'_, 'p> {
             }
             K::Binary(op @ (BinOp::And | BinOp::Implies), l, r) if binds(l) => {
                 let unmet = Expr::new(ExprKind::Bool(*op == BinOp::Implies), LTy::Bool, span);
-                return self.held(l, &LTy::Bool, &unmet, &mut |code| code.expr(r));
+                // It stands where the whole does: a law that is one has it for its text.
+                let whole = self.held(l, &LTy::Bool, &unmet, &mut |code| code.expr(r))?;
+                return Ok(Expr { span, ..whole });
             }
             K::If { cond, then, els } if binds(cond) => return self.choice(e, cond, then, els),
             K::Is { value, pattern, .. } => {
@@ -155,6 +157,10 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::Match { scrutinee, arms: out }
             }
             K::TryCall(call) => ExprKind::TryCall(self.boxed(call)?),
+            K::Premise(holds) if self.may_fail(holds) => {
+                either(self.expr(holds)?, Expr::new(ExprKind::Bool(false), LTy::Bool, span), false)
+            }
+            K::Premise(holds) => return self.expr(holds),
             K::Block(b) => {
                 let ty = self.ty(e)?;
                 ExprKind::Block(self.value_block(b, ty)?)

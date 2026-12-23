@@ -253,7 +253,12 @@ module Together
     def self.nothing_waits_for_ever(t)
       t.states.all? do |w|
         w.desks.values.all? do |d|
-          !(Together::Desk.lacks(d, w.sent).size == 0) || d.text.waiting.size == 0
+          !(begin
+            Together::Desk.lacks(d, w.sent).size == 0
+          rescue Spec::Failure
+            false
+          end) ||
+            d.text.waiting.size == 0
         end
       end
     end

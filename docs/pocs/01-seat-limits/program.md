@@ -1,6 +1,6 @@
 # 01 Program
 
-> **Design.** What of it runs: [the port](../../../src/corpus/p01-seat-limits/README.md). The whole module.
+> **Design.** It runs in the engine as it stands here; in every backend, [the port](../../../src/corpus/p01-seat-limits/README.md). The whole module.
 
 ```slg
 type Role = Owner | Member;

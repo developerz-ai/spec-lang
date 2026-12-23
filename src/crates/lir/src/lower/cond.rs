@@ -3,12 +3,13 @@
 //! In the LIR a `match` binds, and nothing else. What stands left of `.is` is read once, before what the condition
 //! decides, so a name keeps its value when the place it came from is written.
 
-use super::{Code, R};
+use super::{Code, R, id32};
 use crate::node::*;
 use crate::ty::LTy;
 use spec_lang_ir as ir;
-use spec_lang_ir::{BinOp, ExprKind as K};
+use spec_lang_ir::{BinOp, Callee, ExprKind as K};
 use spec_lang_syntax::Span;
+use spec_lang_types::Member;
 use std::collections::BTreeSet;
 
 /// What a condition decides, lowered where its names are in scope.
@@ -24,6 +25,7 @@ fn bound(c: &ir::Expr) -> Vec<&str> {
     match &c.kind {
         K::Is { binds, .. } => binds.iter().map(String::as_str).collect(),
         K::Binary(BinOp::And, l, r) => bound(l).into_iter().chain(bound(r)).collect(),
+        K::Premise(holds) => bound(holds),
         _ => Vec::new(),
     }
 }
@@ -60,9 +62,86 @@ impl<'l, 'p> Code<'l, 'p> {
                 }
                 ExprKind::Match { scrutinee: Box::new(scrutinee), arms }
             }
+            K::Premise(holds) if binds(c) && self.may_fail(holds) => return self.premise(holds, ty, els, then),
+            K::Premise(holds) if binds(c) => return self.held(holds, ty, els, then),
             _ => ExprKind::If { cond: self.boxed(c)?, then: Box::new(then(self)?), els: Box::new(els.clone()) },
         };
         Ok(Expr::new(kind, ty.clone(), c.span))
+    }
+
+    /// [`Self::held`] of a condition that is false where it fails. What it binds is one value, `none` where it does not
+    /// hold or fails, so that a failure of `then` stays one.
+    fn premise(&mut self, c: &'p ir::Expr, ty: &LTy, els: &Expr, then: Decided<'_, '_, 'l, 'p, Expr>) -> R<Expr> {
+        let (names, span) = (bound(c), c.span);
+        let mut types = Vec::new();
+        let no = |ty: &LTy| Expr::new(ExprKind::None, ty.clone(), span);
+        // The types are known only where the names are in scope.
+        self.held(c, &LTy::Unit, &Expr::new(ExprKind::Unit, LTy::Unit, span), &mut |code| {
+            types = names.iter().map(|n| code.local(n, span)).collect::<R<_>>()?;
+            Ok(Expr::new(ExprKind::Unit, LTy::Unit, span))
+        })?;
+        let all = LTy::Tuple(types.clone());
+        let maybe = LTy::option(all.clone());
+        let met = self.held(c, &maybe, &no(&maybe), &mut |_| {
+            let local = |(n, t): (&&str, &LTy)| Expr::new(ExprKind::Local(n.to_string()), t.clone(), span);
+            let value = Expr::new(ExprKind::Tuple(names.iter().zip(&types).map(local).collect()), all.clone(), span);
+            Ok(Expr::new(ExprKind::Some(Box::new(value)), maybe.clone(), span))
+        })?;
+        let met = ExprKind::Else { value: Box::new(met), fallback: Box::new(no(&maybe)), unwrap: false };
+        let option = self.low.prog.option_type;
+        let inside = PathStep::VariantField { ty: option, tag: ir::SOME_TAG, index: 0 };
+        let mut steps = vec![PatStep::Tag { path: Vec::new(), ty: option, tag: ir::SOME_TAG }];
+        let mark = self.mark();
+        for (i, (name, ty)) in names.iter().zip(&types).enumerate() {
+            self.bind(name, ty.clone());
+            let path = vec![inside.clone(), PathStep::TupleItem(id32(i))];
+            steps.push(PatStep::Bind { name: name.to_string(), path, ty: ty.clone() });
+        }
+        let then = then(self)?;
+        self.reset(mark);
+        let arms = vec![Arm { pat: Pat { steps }, value: then }, Arm { pat: Pat::default(), value: els.clone() }];
+        let scrutinee = Box::new(Expr::new(met, maybe, span));
+        Ok(Expr::new(ExprKind::Match { scrutinee, arms }, ty.clone(), span))
+    }
+
+    /// Whether `e` can fail, as far as its own text and that of the `fn`s it calls that are one expression say. A yes may
+    /// be wrong, a no never is.
+    pub(super) fn may_fail(&self, e: &'p ir::Expr) -> bool {
+        let p = self.low.prog;
+        let (mut found, mut left, mut seen) = (false, vec![e], BTreeSet::new());
+        while let Some(e) = left.pop() {
+            ir::visit::walk_expr(p, e, &mut |x| match &x.kind {
+                K::Index { .. } | K::Fail(_) | K::CallValue { .. } | K::Block(_) => found = true,
+                K::Binary(op, ..) => {
+                    found |=
+                        !matches!(op, BinOp::And | BinOp::Or | BinOp::Implies | BinOp::Add | BinOp::Sub | BinOp::Mul)
+                }
+                K::Method { name, .. } | K::Prop { name, .. } => {
+                    found |= match self.low.typed.member(x) {
+                        Some(Member::Core(head)) => {
+                            p.core.members.get(*head, name).is_none_or(|row| !row.fails.is_empty())
+                        }
+                        // A part that is not there stops the run, which is no failure.
+                        Some(
+                            Member::Field { .. }
+                            | Member::VariantField { .. }
+                            | Member::WorldState(_)
+                            | Member::EventArg { .. }
+                            | Member::Trace,
+                        ) => false,
+                        Some(Member::Decl(_) | Member::GroupItem(_)) | None => true,
+                    };
+                }
+                K::Call { callee: Callee::Fn(f), .. } => match &p.func(*f).body {
+                    ir::Body::Define(body) if seen.insert(*f) => left.push(body),
+                    ir::Body::Define(_) => {}
+                    _ => found = true,
+                },
+                K::Lambda(l) => found |= matches!(p.lambda(*l).body, ir::LambdaBody::Block(_)),
+                _ => {}
+            });
+        }
+        found
     }
 
     /// `e`, which stands behind `guards`: where it reads a name one of them binds, inside that one's condition. The

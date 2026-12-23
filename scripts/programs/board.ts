@@ -1,5 +1,5 @@
 // How far each example program of the design gets in the toolchain, as the documents have it: the measure of what is
-// left to build. A program that is all green today must stay so: `--floor` compares with scripts/programs/green.txt.
+// left to build. A program that is green stays so: scripts/programs/green.txt names them, and only grows.
 // Usage: bin/programs --help
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -15,14 +15,14 @@ const POCS = "docs/pocs/*/program.md";
 const FLOOR = "scripts/programs/green.txt";
 const WORK = join(ROOT, "tmp/programs");
 
-const HELP = `Usage: bin/programs [name]... [--floor]
+const HELP = `Usage: bin/programs [name]... [--floor] [--add]
 
 Runs each larger program of the docs, as its document has it, through \`spec-lang test\`, and says how far it gets:
 its name, the stage it reached (parse, check, test, green), the checks that passed, and the codes that stopped it.
 With names: only those, each with the first thing that stopped it.
 
-  --floor    exit 1 unless the green ones are exactly those of ${FLOOR}: a program
-             that was green may not be lost, and one that is new to it is added there by hand
+  --floor    exit 1 when a program that ${FLOOR} names is not green any more
+  --add      write the green ones that it does not name into it; it never takes one out
   --help     this text
 
 The binary is the one in SPEC_LANG, or else what bin/toolchain builds.`;
@@ -103,11 +103,24 @@ function row(e: Example, r: Result): string {
   return [...cells, r.codes.map(([code, n]) => (n > 1 ? `${code} x${n}` : code)).join(", ")].join(" ").trimEnd();
 }
 
+/** What the list of green programs says against a run of `ran`: those it lost, those it does not name yet, and the list
+ * with them, in the order of the documents. A name that no document has any more is lost: whoever renames one says so. */
+export function compare(kept: string[], green: string[], all: string[], ran: string[]) {
+  const lost = kept.filter((n) => !green.includes(n) && (ran.includes(n) || !all.includes(n)));
+  const won = green.filter((n) => !kept.includes(n));
+  const gone = kept.filter((n) => !all.includes(n));
+  return { lost, won, names: [...all.filter((n) => kept.includes(n) || won.includes(n)), ...gone] };
+}
+
 async function main(args: string[]): Promise<number> {
   const { values, positionals: names } = parseArgs({
     args,
     allowPositionals: true,
-    options: { help: { type: "boolean", short: "h" }, floor: { type: "boolean", default: false } },
+    options: {
+      help: { type: "boolean", short: "h" },
+      floor: { type: "boolean", default: false },
+      add: { type: "boolean", default: false },
+    },
   });
   if (values.help) {
     console.log(HELP);
@@ -128,13 +141,23 @@ async function main(args: string[]): Promise<number> {
   }
   const green = results.filter(({ r }) => r.stage === "green").map(({ e }) => e.name);
   console.log(`\n${green.length} of ${chosen.length} green`);
-  if (!values.floor) return 0;
-  const kept = readFileSync(join(ROOT, FLOOR), "utf8").split("\n").filter(Boolean);
-  const lost = kept.filter((n) => chosen.some((e) => e.name === n) && !green.includes(n));
-  const won = green.filter((n) => !kept.includes(n));
-  if (lost.length) console.error(`no longer green: ${lost.join(" ")}`);
-  if (won.length) console.error(`green and not in ${FLOOR}, add: ${won.join(" ")}`);
-  return lost.length || won.length ? 1 : 0;
+  const file = join(ROOT, FLOOR);
+  const kept = readFileSync(file, "utf8").split("\n").filter(Boolean);
+  const {
+    lost,
+    won,
+    names: grown,
+  } = compare(
+    kept,
+    green,
+    all.map((e) => e.name),
+    chosen.map((e) => e.name),
+  );
+  if (won.length && values.add) writeFileSync(file, `${grown.join("\n")}\n`);
+  if (won.length) console.log(values.add ? `added to ${FLOOR}: ${won.join(" ")}` : `green and not in ${FLOOR}: ${won.join(" ")} (--add)`);
+  if (!values.floor || !lost.length) return 0;
+  console.error(`no longer green: ${lost.join(" ")}`);
+  return 1;
 }
 
 if (import.meta.main) {

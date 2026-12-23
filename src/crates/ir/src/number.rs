@@ -154,6 +154,7 @@ impl Numbers {
             ExprKind::Unary(_, x)
             | ExprKind::Quant(x, _)
             | ExprKind::TryCall(x)
+            | ExprKind::Premise(x)
             | ExprKind::ArrayFill(x)
             | ExprKind::Old(x)
             | ExprKind::Mint { value: x, .. }

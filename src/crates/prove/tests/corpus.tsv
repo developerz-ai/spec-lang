@@ -1,6 +1,7 @@
 program	proven	refuted	unknown	not looked into
 access-rules	24	0	10	0
 app-store	8	1	6	0
+app-without-store	0	0	1	0
 claims-that-loop	2	0	5	0
 counts-past-a-word	0	2	0	0
 defaults-that-end	0	0	5	1
@@ -52,7 +53,9 @@ laws-on-prefixes	1	0	1	0
 laws-over-values	2	0	2	0
 laws-that-stop	9	0	0	0
 laws-where-they-start	10	0	5	0
+laws-with-a-premise-that-fails	3	0	1	0
 limits-no-end	4	0	8	0
+map-entries	2	0	0	4
 names-of-a-runtime	0	0	4	0
 names-of-rust	6	1	9	0
 names-that-collide	1	0	10	0
@@ -79,6 +82,7 @@ state-undeclared-writes	0	0	3	0
 state-write-order	0	2	3	0
 test-rows-in-a-world	0	0	2	0
 types-generics	11	0	7	7
+types-generics-names	2	0	3	0
 types-in-circles	1	0	1	0
 types-is-bindings	4	0	10	0
 types-match-arms	1	0	0	0
@@ -93,5 +97,7 @@ verbs-edges	8	0	4	0
 verbs-premises	6	0	1	0
 vocab-handler	3	0	0	0
 vocab-note-values	0	0	3	0
+vocab-pretend-told	2	0	0	0
 world-given-away	5	0	13	1
+writes-name-entries	8	5	11	0
 todo-app	25	0	5	0

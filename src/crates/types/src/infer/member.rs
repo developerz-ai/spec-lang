@@ -17,8 +17,7 @@ use spec_lang_ir::{
 use spec_lang_syntax::Span;
 
 /// Rows that nothing computes yet: a call of one is refused, not run into.
-pub(crate) const NOT_BUILT: &[(CoreHead, &str)] =
-    &[(CoreHead::Text, "matches"), (CoreHead::Map, "entries"), (CoreHead::Map, "filter"), (CoreHead::Map, "sort")];
+pub(crate) const NOT_BUILT: &[(CoreHead, &str)] = &[(CoreHead::Text, "matches")];
 
 /// What other languages call a member, and what this one does (`docs/idea/28-standard-library.md`, The trial's
 /// questions).

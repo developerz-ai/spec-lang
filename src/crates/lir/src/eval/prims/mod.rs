@@ -63,8 +63,11 @@ impl<'l> Machine<'l> {
         self.computed(op, vals, ty, span)
     }
 
-    /// What `op` gives, as a `ty`: arithmetic knows the number alone.
+    /// What `op` gives, as a `ty`: arithmetic knows the number alone, and an entry of a Map not which record it is.
     pub(crate) fn computed(&mut self, op: Prim, vals: Vec<Value<'l>>, ty: &LTy, span: Span) -> Halted<'l, Value<'l>> {
+        if op == Prim::MapEntries {
+            return map::entries(&vals, ty).ok_or_else(|| no_fit(op, span));
+        }
         match (self.apply_prim(op, vals, span)?, ty) {
             (Value::List(parts), LTy::List(item)) if op == Prim::IntSplit => {
                 let parts = parts.iter().map(|x| self.dressed(x.clone(), item, span));
@@ -178,6 +181,7 @@ impl<'l> Machine<'l> {
             Prim::MapSize
             | Prim::MapKeys
             | Prim::MapValues
+            | Prim::MapEntries
             | Prim::MapGet
             | Prim::MapIndex
             | Prim::MapHas

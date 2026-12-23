@@ -13,7 +13,7 @@ pub(crate) use literal::parse_int;
 pub(crate) use live::looped;
 
 use super::Lowerer;
-use super::cx::{Cx, R};
+use super::cx::{BodyKind, Cx, R};
 use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::*;
@@ -95,10 +95,12 @@ impl Lowerer {
             }
             AK::Binary(AB::Implies, l, r) => {
                 let mark = cx.mark();
-                let l = Box::new(self.lower_condition(cx, l)?);
+                let l = self.lower_condition(cx, l)?;
                 let r = self.lower_expr(cx, r);
                 cx.pop_to(mark);
-                ExprKind::Binary(BinOp::Implies, l, Box::new(r?))
+                let at = l.span;
+                let l = if cx.body == BodyKind::Law { Expr::new(ExprKind::Premise(Box::new(l)), at) } else { l };
+                ExprKind::Binary(BinOp::Implies, Box::new(l), Box::new(r?))
             }
             AK::Binary(op, l, r) => {
                 let bop = match op {

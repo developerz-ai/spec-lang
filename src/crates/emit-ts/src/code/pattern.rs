@@ -40,9 +40,9 @@ impl Body<'_> {
 }
 
 impl Code<'_, '_, '_> {
-    /// The pattern on `subject`, a text that can be read more than once. What it binds is in scope from here on, read
-    /// from the subject.
-    pub(super) fn pattern(&mut self, subject: &str, pat: &Pat) -> Matched {
+    /// The pattern on `subject`, a text of the type `of` that can be read more than once. What it binds is in scope from
+    /// here on, read from the subject.
+    pub(super) fn pattern(&mut self, subject: &str, of: &LTy, pat: &Pat) -> Matched {
         let mut out = Matched { tests: Vec::new(), bindings: Vec::new() };
         // The calls and the failures whose parts have a type from their test on.
         let mut typed: Vec<&[PathStep]> = Vec::new();
@@ -75,9 +75,9 @@ impl Code<'_, '_, '_> {
                 PatStep::Never => out.tests.push(Text::atom("false")),
                 PatStep::Bind { name, path, ty } => {
                     let at = self.path(subject, path);
-                    // A traced call's arguments and a failure's data have no type of their own.
-                    let untyped = |s: &PathStep| matches!(s, PathStep::EventArg { .. } | PathStep::ErrorData(_));
-                    let is_typed = !path.iter().any(untyped) || typed.iter().any(|whole| path.starts_with(whole));
+                    let lir = self.out.plan.lir;
+                    let has_type = path.iter().try_fold(of.clone(), |of, step| part(lir, &of, step)).is_some();
+                    let is_typed = has_type || typed.iter().any(|whole| path.starts_with(whole));
                     let value = if is_typed { at } else { format!("({at} as {})", self.out.type_text(ty)) };
                     self.bind_as(name, &value, false);
                     out.bindings.push(Binding { name: name.clone(), value });
@@ -140,24 +140,24 @@ impl Code<'_, '_, '_> {
     }
 
     /// The arms of a `match` as statements: each returns its value, or all are one `if` whose branches run.
-    pub(super) fn match_arms(&mut self, subject: &str, arms: &[Arm], sink: Sink<'_>) {
+    pub(super) fn match_arms(&mut self, subject: &str, of: &LTy, arms: &[Arm], sink: Sink<'_>) {
         let arms: Vec<(&Pat, Body<'_>)> = arms.iter().map(|a| (&a.pat, Body::Value(&a.value, sink))).collect();
-        self.branches(subject, &arms);
+        self.branches(subject, of, &arms);
     }
 
     /// The arms of a statement: one `if` whose branches are theirs.
-    pub(super) fn match_blocks(&mut self, subject: &str, arms: &[StmtArm]) {
+    pub(super) fn match_blocks(&mut self, subject: &str, of: &LTy, arms: &[StmtArm]) {
         let arms: Vec<(&Pat, Body<'_>)> = arms.iter().map(|a| (&a.pat, Body::Block(&a.body))).collect();
-        self.branches(subject, &arms);
+        self.branches(subject, of, &arms);
     }
 
-    fn branches(&mut self, subject: &str, arms: &[(&Pat, Body<'_>)]) {
+    fn branches(&mut self, subject: &str, of: &LTy, arms: &[(&Pat, Body<'_>)]) {
         let returns = matches!(arms, [(_, Body::Value(_, Sink::Return)), ..]);
         let chain = !returns;
         let mut open = false;
         for (pat, body) in arms {
             self.locals.push();
-            let matched = self.pattern(subject, pat);
+            let matched = self.pattern(subject, of, pat);
             let always = matched.tests.is_empty();
             if always && open && matches!(body, Body::Block(b) if b.stmts.is_empty()) {
                 self.locals.pop();
@@ -209,8 +209,8 @@ impl Code<'_, '_, '_> {
     }
 }
 
-/// The type of what a step leads to from a value of the type `of`; an argument of a traced call and the data of a failure
-/// have none of their own.
+/// The type of what a step leads to from a value of the type `of`. An argument and the reply of a traced call and the data
+/// of a failure have none of their own.
 pub(super) fn part(lir: &Lir, of: &LTy, step: &PathStep) -> Option<LTy> {
     let field = |ty: TypeId, tag: u32, index: u32| {
         let fields = match &lir.ty(ty).def {
@@ -222,6 +222,7 @@ pub(super) fn part(lir: &Lir, of: &LTy, step: &PathStep) -> Option<LTy> {
     };
     match (step, of) {
         (PathStep::VariantField { tag: 0, .. }, LTy::Option(of) | LTy::Outcome(of)) => Some(LTy::clone(of)),
+        (PathStep::VariantField { tag: 0, .. }, LTy::Reply(_)) => None,
         (PathStep::VariantField { .. }, LTy::Outcome(_) | LTy::Reply(_)) => Some(LTy::Failure),
         (PathStep::VariantField { ty, tag, index }, _) => field(*ty, *tag, *index),
         (PathStep::Field { ty, index }, _) => field(*ty, 0, *index),

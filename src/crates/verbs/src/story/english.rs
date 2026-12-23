@@ -274,6 +274,7 @@ impl<'p> English<'p> {
     /// The left of an operator that goes from left to right: the same operator there needs no brackets.
     fn left(&self, op: BinOp, e: &Expr) -> String {
         match &e.kind {
+            ExprKind::Premise(holds) => self.left(op, holds),
             ExprKind::Binary(same, ..) if *same == op => self.expr(e),
             _ => self.part(e),
         }

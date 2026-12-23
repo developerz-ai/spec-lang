@@ -107,7 +107,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | structural `==`, one order of values | yes | f17-equality-order |
 | the core library on these types, but for the row below | yes | f05-int-mod, f07-text-size, f08-text-trim, f10-text-ops, f12-list-transform, f13-list-order |
 | `a.div(b, floor)` of whole numbers | yes | num-rounding |
-| `entries` | refused | E-UNSUPPORTED/map-entries |
+| `entries` of a `Map`; the engine and the evaluator run it, the printers refuse it | yes | map-entries |
 | `/` on `Int` | refused | E-OPEN/division |
 | `now()`, `clock.at`, `clock.advance`; the engine runs them, the printers refuse them | yes | world-clock |
 | `Id[T]`, `Id(1)` in tests and constants | yes | types-ids |

@@ -30,7 +30,8 @@ pub(crate) type Args = Vec<Option<Value>>;
 
 /// Names read without parentheses.
 const PROPERTIES: &[&str] = &[
-    "size", "bytes", "first", "last", "keys", "values", "list", "steps", "states", "event", "reply", "before", "after",
+    "size", "bytes", "first", "last", "keys", "values", "entries", "list", "steps", "states", "event", "reply",
+    "before", "after",
 ];
 
 impl Interp<'_> {
@@ -54,7 +55,7 @@ impl Interp<'_> {
             Value::Text(t) => text::text_prop(t, &name),
             Value::List(xs) => list::list_prop(xs, &name)?,
             Value::Set(xs) => set::set_prop(xs, &name),
-            Value::Map(m) => map::map_prop(m, &name),
+            Value::Map(m) => self.map_prop(m, &name),
             Value::Range(_) => self.range_prop(&v, &name, span)?,
             Value::Int(n) if name == "decimal" => Some(Value::Dec(Dec { value: Ratio::from(*n), scale: None })),
             Value::Int(n) if name == "float" => Some(Value::Float(F64::ratio(*n, 1))),
@@ -102,7 +103,7 @@ impl Interp<'_> {
                 let items = self.items(v.clone(), span)?;
                 self.seq_method(Seq::Range, &items, name, args, span)?
             }
-            Value::Map(m) => self.map_method(m, name, &args),
+            Value::Map(m) => self.map_method(m, name, args, span)?,
             Value::Int(n) if name == "div" => self.int_div(*n, &args, span)?,
             Value::Int(n) => int::int_method(*n, name, &args),
             v if v.is_measure() => self.measure_method(v, name, args, call)?,

@@ -48,7 +48,7 @@ impl Code<'_, '_, '_> {
         let subject = if once { Some(self.unknown(value).at(prec::CALL)) } else { self.settled(value) };
         if let Some(subject) = subject {
             self.locals.push();
-            let conds = self.pattern(&subject, pat).tests;
+            let conds = self.pattern(&subject, &value.ty, pat).tests;
             self.locals.pop();
             return all_of(conds);
         }
@@ -56,7 +56,7 @@ impl Code<'_, '_, '_> {
         let ty = self.out.type_text(&value.ty);
         self.locals.push();
         let subject = self.locals.fresh(if tested { "subject" } else { "_subject" });
-        let conds = self.pattern(&subject, pat).tests;
+        let conds = self.pattern(&subject, &value.ty, pat).tests;
         self.locals.pop();
         let holds = all_of(conds).at(prec::ARROW);
         Text::new(format!("(({subject}: {ty}) => {holds})({value_text})"), prec::CALL)
@@ -82,11 +82,11 @@ impl Code<'_, '_, '_> {
             return self.called(ty, |c| {
                 if !reads_subject(arms) {
                     c.tail(scrutinee, Sink::Discard);
-                    return c.match_arms("", arms, Sink::Return);
+                    return c.match_arms("", &scrutinee.ty, arms, Sink::Return);
                 }
                 let value = c.unknown(scrutinee).s;
                 let subject = c.hold("subject", &value, None);
-                c.match_arms(&subject, arms, Sink::Return);
+                c.match_arms(&subject, &scrutinee.ty, arms, Sink::Return);
             });
         };
         let mut chain: Vec<(Text, Text)> = Vec::new();
@@ -94,7 +94,7 @@ impl Code<'_, '_, '_> {
         let before = self.known.clone();
         for arm in arms {
             self.locals.push();
-            let conds = self.pattern(&subject, &arm.pat).tests;
+            let conds = self.pattern(&subject, &scrutinee.ty, &arm.pat).tests;
             let value = self.apart(|c| {
                 c.assume_pattern(&subject, &arm.pat, true);
                 c.expr(&arm.value)

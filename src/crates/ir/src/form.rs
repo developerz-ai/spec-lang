@@ -10,6 +10,7 @@ impl ExprKind {
             ExprKind::Lit(_) => "a literal with a prefix",
             ExprKind::Generic(_) => "a value parameter of a type",
             ExprKind::TryCall(_) => "`try_call`",
+            ExprKind::Premise(_) => "the left of an `implies`",
             ExprKind::Around { .. } => "`±`",
             ExprKind::ArrayFill(_) => "`Array(fill: ..)`",
             ExprKind::Old(_) => "`old`",

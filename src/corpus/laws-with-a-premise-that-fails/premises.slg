@@ -1,0 +1,69 @@
+// laws-with-a-premise-that-fails pins: in a law what stands left of `implies` and fails is false, so the implication
+// is true. Not in a test, not right of `implies`, and not for a hole: those stop. The names a premise binds are in
+// scope behind it, also of one that can fail.
+
+type Seat = Free | Held(by: Int);
+
+state seats: Map[1..=3, Seat] = Map(1 -> Free, 2 -> Free);
+
+fn rest(a: Int, b: Int) -> Int = {
+  if b == 0 { fail NoRest; }
+  return a mod b;
+}
+
+fn later(n: Int) -> Bool = ?later;
+
+rule hold(by: 1..=2, n: 1..=3) = {
+  if seats[n] != Free { fail Taken; }
+  seats[n] = Held(by);
+}
+
+rule leave(n: 1..=3) = {
+  seats[n] = Free;
+}
+
+law an_index_that_is_not_there(xs: List[Int]) =
+  xs[1] == xs[0] implies xs.size >= 2;
+
+law a_failure_of_a_fn(a: 0..=9, b: 0..=3) =
+  rest(a, b: b) > 0 implies b > 1 and a > 0;
+
+law one_side_of_an_and(xs: List[Int], n: 0..=4) =
+  n < 5 and xs[n] == 0 implies 0 in xs;
+
+law a_failure_decides_before_an_or(xs: List[Int]) =
+  xs[0] == 1 or true implies xs.size > 0;
+
+law a_name_it_binds(m: Map[1..=3, Seat], n: 1..=3) =
+  m[n].is(Held(by)) implies m.get(n) == Some(Held(by));
+
+law two_names(xs: List[Int], m: Map[1..=3, Seat], n: 1..=3) =
+  xs.find(it > 0).is(Some(x)) and m[n].is(Held(by)) and xs[x mod 2] > by implies
+  x > 0 and m.size > 0 and xs.size > x mod 2;
+
+law one_in_another(xs: List[Int], ys: List[Int]) =
+  xs[0] > 0 implies (ys[0] > 0 implies xs.size + ys.size >= 2);
+
+law of_a_trace(t: Trace[hold | leave], n: 1..=3) =
+  t.steps.all(s => s.before.seats[n].is(Held(by)) and s.event.is(hold(_, n)) implies
+    s.reply.is(Err(_)));
+
+law not_the_right_side(xs: List[Int], n: 0..=2) =
+  n > 0 implies xs[n] == xs[n];
+
+law not_right_of_a_name(xs: List[Int], n: 0..=2) =
+  xs.find(it > 0).is(Some(x)) implies xs[n] != x or x > 0;
+
+law false_where_it_does_not_fail(xs: List[Int]) =
+  xs[0] > 0 implies xs.size > 1;
+
+law not_a_hole(xs: List[Int]) =
+  later(xs.size) implies xs.size > 0;
+
+test not_in_a_test(n: 0..=2) = {
+  let xs = [0, 1];
+  assert xs[n] > 1 implies n == 2;
+}
+
+law false_for_a_name_it_binds(m: Map[1..=3, Seat], n: 1..=3) =
+  m[n].is(Held(by)) implies m.size > 40 and by > 0;

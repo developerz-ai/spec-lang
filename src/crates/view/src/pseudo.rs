@@ -358,6 +358,7 @@ impl Printer<'_, '_> {
                 atom(format!("match {} {{ {} }}", self.expr(scrutinee, Level::Implies), arms.join("; ")))
             }
             ExprKind::Block(b) => atom(self.inline_block(b)),
+            ExprKind::Premise(x) => self.expr_level(x),
             ExprKind::EffectRead(e) => atom(self.f.p.effect_name(*e)),
             ExprKind::Hole { name, .. } => atom(format!("?{name}")),
             // Pseudocode has no words of its own for these: they read as they are written.
