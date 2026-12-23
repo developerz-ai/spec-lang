@@ -108,28 +108,33 @@ impl Program {
     /// it reads the clock.
     pub fn is_timed(&self, set: &TraceSet) -> bool {
         let by_timer = self.timers().iter().any(|(r, ..)| set.rules.contains(r));
-        by_timer || self.caused_by(set).into_iter().any(|r| self.rule(r).kind == RuleKind::Task || self.reads_clock(r))
+        by_timer || {
+            let caused = self.caused_by(set);
+            caused.iter().any(|r| self.rule(*r).kind == RuleKind::Task) || self.asks(caused, is_clock)
+        }
     }
 
     /// Whether a call of `r` that changes nothing changes nothing at any other time either, in the same states: neither
     /// it nor anything it reaches asks a handler, the clock and chance among them.
     pub fn is_the_same_at_any_time(&self, r: RuleId) -> bool {
-        !self.asks(r, |_| true)
+        !self.asks(vec![r], |_| true)
     }
 
     /// Whether `r`, or anything it reaches, reads the time.
     pub fn reads_clock(&self, r: RuleId) -> bool {
-        self.asks(r, |op| op.is_some_and(|op| op.native == Some(EngineOp::ClockNow)))
+        self.asks(vec![r], is_clock)
     }
 
     /// Whether `r`, or anything it reaches, waits for a reply from outside.
     pub fn calls_out(&self, r: RuleId) -> bool {
-        self.asks(r, |op| op.is_some_and(|op| op.kind == OpKind::Task && op.native.is_none()))
+        self.asks(vec![r], |op| op.is_some_and(|op| op.kind == OpKind::Task && op.native.is_none()))
     }
 
-    /// Whether `r`, or anything it reaches, does an operation of a handler that `is` one of those.
-    fn asks(&self, r: RuleId, is: impl Fn(Option<&HandlerOp>) -> bool) -> bool {
-        let (mut seen, mut todo) = (BTreeSet::from([DeclRef::Rule(r)]), vec![DeclRef::Rule(r)]);
+    /// Whether one of `rules`, or anything they reach, does an operation of a handler that `is` one of those. What two of
+    /// them reach is looked at once.
+    fn asks(&self, rules: Vec<RuleId>, is: impl Fn(Option<&HandlerOp>) -> bool) -> bool {
+        let mut todo: Vec<DeclRef> = rules.into_iter().map(DeclRef::Rule).collect();
+        let mut seen: BTreeSet<DeclRef> = todo.iter().copied().collect();
         while let Some(d) = todo.pop() {
             let mut found = false;
             for e in exprs_of(self, d) {
@@ -193,4 +198,8 @@ impl Program {
     pub fn emitted(&self) -> BTreeSet<EventId> {
         self.own().flat_map(|d| if let DeclRef::Rule(r) = d { self.emitted_by(r) } else { BTreeSet::new() }).collect()
     }
+}
+
+fn is_clock(op: Option<&HandlerOp>) -> bool {
+    op.is_some_and(|op| op.native == Some(EngineOp::ClockNow))
 }

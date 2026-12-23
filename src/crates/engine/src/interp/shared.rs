@@ -26,6 +26,8 @@ pub(super) struct Shared(Arc<Mutex<Known>>);
 
 #[derive(Default)]
 struct Known {
+    /// Whether there is an initial world.
+    begins: Option<bool>,
     start: Option<Arc<Start>>,
     constants: BTreeMap<ConstId, Arc<Again<Constant>>>,
 }
@@ -49,6 +51,14 @@ impl std::fmt::Debug for Shared {
 impl Shared {
     fn known(&self) -> MutexGuard<'_, Known> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn begins(&self) -> Option<bool> {
+        self.known().begins
+    }
+
+    pub(super) fn tell_begins(&self, begins: bool) {
+        self.known().begins = Some(begins);
     }
 
     pub(super) fn constant(&self, c: ConstId) -> Option<Constant> {

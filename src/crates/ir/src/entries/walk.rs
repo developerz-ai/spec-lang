@@ -6,12 +6,14 @@ use crate::ids::{DeclRef, FnId, RuleId, StateId};
 use crate::laws;
 use crate::native::EngineOp;
 use crate::program::{Body, Param, Program, TypeDef};
+use crate::refs::Refs;
 use crate::shape::{open, within};
 use crate::ty::Ty;
 use crate::visit::walk_expr;
 use spec_lang_syntax::Span;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// More ways than this for one key are none that anybody follows.
 const WAYS: usize = 8;
@@ -19,6 +21,7 @@ const WAYS: usize = 8;
 /// What is known at one point of the body, and the writes up to it.
 pub(super) struct Walk<'p> {
     p: &'p Program,
+    refs: Rc<Refs<'p>>,
     rule: RuleId,
     /// Nothing shadows, so a name is there once.
     locals: Vec<(&'p str, Key)>,
@@ -31,9 +34,14 @@ pub(super) struct Walk<'p> {
 
 impl<'p> Walk<'p> {
     pub(super) fn of(p: &'p Program, rule: RuleId) -> Self {
+        Walk::within(Rc::new(Refs::of(p)), rule)
+    }
+
+    fn within(refs: Rc<Refs<'p>>, rule: RuleId) -> Self {
+        let p = refs.p;
         let own = |x: &'p Param| (x.name.as_str(), Key::Seen(vec![Term::Param(x.name)]));
         let locals = p.rule(rule).params.iter().map(own).collect();
-        Walk { p, rule, locals, written: BTreeSet::new(), out: Vec::new(), called: BTreeMap::new() }
+        Walk { p, refs, rule, locals, written: BTreeSet::new(), out: Vec::new(), called: BTreeMap::new() }
     }
 
     pub(super) fn body(mut self) -> Vec<Write> {
@@ -388,7 +396,7 @@ impl<'p> Walk<'p> {
             });
             self.out.push(Write { state: w.state, path, at, through: Some(r), hidden });
         }
-        self.written.extend(laws::writes(self.p, r));
+        self.written.extend(laws::writes(&self.refs, r));
         Key::Unseen
     }
 
@@ -419,9 +427,9 @@ impl<'p> Walk<'p> {
         let at = self.p.rule(r).info.name_span;
         let writes = if calls(self.p, r).contains(&r) {
             let all = |state| Write { state, path: Vec::new(), at, through: None, hidden: None };
-            laws::writes(self.p, r).into_iter().map(all).collect()
+            laws::writes(&self.refs, r).into_iter().map(all).collect()
         } else {
-            let mut inside = Walk::of(self.p, r);
+            let mut inside = Walk::within(self.refs.clone(), r);
             inside.called = std::mem::take(&mut self.called);
             if let Body::Define(e) | Body::Machine(e) = &self.p.rule(r).body {
                 inside.value(e);

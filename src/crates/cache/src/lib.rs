@@ -7,6 +7,8 @@
 //! libraries, the settings its kind samples by, and [`ENGINE`]. What a key
 //! covers too much of costs a run; what it left out would be a stale pass.
 //!
+//! What the check stage evaluates is known the same way ([`values`]).
+//!
 //! A pass counts for the binary that got it and for no other, whatever the two were built from.
 //!
 //! Only passes are looked up by key. A failure keeps its counterexample
@@ -22,11 +24,13 @@ mod open;
 mod replay;
 mod run;
 mod store;
+mod values;
 
 pub use key::{Key, Keys};
 pub use replay::{Replayed, replay};
 pub use run::{Cost, Hears, Runs, State, Store, Tested, run, run_heard, watched};
 pub use store::{Cache, Shelf, Trouble};
+pub use values::values;
 
 /// The hash of all that makes a verdict but the program: this toolchain's sources and the compiler that built it.
 pub const ENGINE: &str = env!("SPEC_LANG_ENGINE");

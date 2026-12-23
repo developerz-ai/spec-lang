@@ -1,6 +1,7 @@
 //! What a word behind a `.` means where only a type tells: the state in `w.tasks`, the field in `t.title`, the
 //! parameter in `s.event.no`. Then the names given at a call, `add("milk", tags: Set())`, which no table keeps.
 
+use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{
     claims_in, exprs_of, types_of, walk_block, walk_expr, walk_stmts_in_block, walk_stmts_in_expr,
 };
@@ -8,17 +9,16 @@ use spec_lang_ir::{DeclRef, Expansion, Expr, ExprKind, NameTarget, NameUse, Plac
 use spec_lang_syntax::lexer::lex_from;
 use spec_lang_syntax::token::{Punct, Token, TokenKind};
 use spec_lang_syntax::{FileId, Span, ast};
-use spec_lang_types::{Member, Type, Typed, infer, settle};
+use spec_lang_types::{Member, Type, Typed, infer, infer_and_settle};
 
 /// Add to [`Program::names`] each state read from a world of a trace, and each member of a declared type. A rename then
-/// reaches it, and a hash knows it by its declaration. False for a program that is ill-typed: it has none of them, and
-/// its hashes hold these words as written.
-pub(crate) fn name_states(p: &mut Program) -> bool {
-    let (mut typed, errors) = infer(p);
+/// reaches it, and a hash knows it by its declaration. What is wrong with the types of the program comes with them: one
+/// that is ill-typed has none of these names, and its hashes hold these words as written.
+pub(crate) fn name_states(p: &mut Program) -> (Typed, Vec<Diag>) {
+    let (typed, errors) = infer_and_settle(p);
     if !errors.is_empty() {
-        return false;
+        return (typed, errors);
     }
-    settle(p, &mut typed);
     let mut found = Vec::new();
     for e in expressions(p) {
         if let Some(Member::WorldState(state)) = typed.member(e) {
@@ -36,7 +36,7 @@ pub(crate) fn name_states(p: &mut Program) -> bool {
     p.names.extend(found);
     p.names.sort_by_key(|n| (n.span.file, n.span.lo));
     p.names.dedup_by_key(|n| (n.span.file, n.span.lo));
-    true
+    (typed, errors)
 }
 
 /// Every expression of the program's own declarations, those of their claims included.

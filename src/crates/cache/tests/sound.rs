@@ -10,11 +10,12 @@ mod edits;
 mod pool;
 
 use edits::Texts;
-use spec_lang_cache::{Cache, Store, Tested, run};
+use spec_lang_cache::{Cache, Store, Tested, run, values};
+use spec_lang_check::{CheckFailure, check_forms, check_values};
 use spec_lang_ident::{Index, Moves};
 use spec_lang_ir::{LibPath, load_texts, read_project};
 use spec_lang_testing::{CheckResult, Config, Evidence, Status, checks};
-use spec_lang_types::Checked;
+use spec_lang_types::{Checked, infer_and_settle};
 use spec_lang_world::{Digest, Rng, seed_for};
 use std::path::{Path, PathBuf};
 
@@ -59,9 +60,19 @@ fn cache(name: &str) -> Store {
     Store::On(Cache::at(&dir))
 }
 
-/// `None` for texts that are no program.
-fn checked(dir: &Path, libs: &LibPath, texts: &Texts) -> Option<Checked> {
-    spec_lang_check::check(load_texts(dir, texts, libs).ok()?).ok()
+/// `None` for texts that are no program. What is wrong with its values is the same whether or not `store` is asked.
+fn checked(dir: &Path, libs: &LibPath, texts: &Texts, store: &Store) -> Option<Checked> {
+    let forms = || {
+        let mut p = load_texts(dir, texts, libs).ok()?;
+        let types = infer_and_settle(&mut p);
+        check_forms(p, types).ok()
+    };
+    let p = forms()?;
+    let index = Index::of(&p.prog, &Moves::default());
+    let (kept, fresh) = (values(p, &index, store), check_values(forms()?));
+    let wrong = |r: &Result<Checked, Box<CheckFailure>>| r.as_ref().err().map(|f| format!("{:?}", f.errors));
+    assert_eq!(wrong(&kept), wrong(&fresh), "{texts:?}");
+    kept.ok()
 }
 
 /// What a report says of each check, but the time it took. A run without digests is one half of what the other says.
@@ -117,7 +128,7 @@ fn walk(program: &str, edits: usize, seed: u64) -> [usize; 3] {
         if edits::grows_without_end(&next, &first) {
             continue;
         }
-        let Some(p) = checked(dir, &libs, &next) else { continue };
+        let Some(p) = checked(dir, &libs, &next, &store) else { continue };
         let (index, all) = (Index::of(&p.prog, &Moves::default()), checks(&p.prog));
         let fresh = run(&p, &index, &all, CONFIG, &Store::Off);
         for digests in [true, false] {

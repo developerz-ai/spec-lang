@@ -2,13 +2,14 @@
 //! has one path, and so has changing it.
 
 use crate::{git, members};
-use spec_lang_check::CheckFailure;
+use spec_lang_cache::{Store, values};
+use spec_lang_check::{CheckFailure, check_forms, check_values};
 use spec_lang_diag::Diag;
 use spec_lang_ident::{Index, Moves};
 use spec_lang_ir::{LibFrom, LibPath, LoadFailure, Program, Texts, is_source, load_texts, not_read, read_project};
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::SourceMap;
-use spec_lang_types::Checked;
+use spec_lang_types::{Checked, Typed};
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -197,11 +198,18 @@ impl Project {
 
     /// The program with `edits`.
     pub fn load(&self, edits: &Overlay) -> Result<Loaded, Stopped> {
+        self.load_typed(edits).map(|(loaded, _)| loaded)
+    }
+
+    /// The same, with what the types of its expressions are and what is wrong with them.
+    fn load_typed(&self, edits: &Overlay) -> Result<(Loaded, (Typed, Vec<Diag>)), Stopped> {
         let mut program = load_texts(&self.dir, &self.texts(edits), &self.libs).map_err(Stopped::loading)?;
-        let names_states = members::name_states(&mut program);
+        let types = members::name_states(&mut program);
+        let names_states = types.1.is_empty();
         let lock = self.lock(edits).map_err(|why| Stopped::at(&self.dir.join(Lock::FILE), why))?;
         let not_read = self.not_read.clone();
-        Ok(Loaded { program, not_read, names_states, moves: Moves::new(lock.moves), index: OnceLock::new() })
+        let moves = Moves::new(lock.moves);
+        Ok((Loaded { program, not_read, names_states, moves, index: OnceLock::new() }, types))
     }
 
     /// The project as it would be with `edits` on disk.
@@ -252,8 +260,20 @@ impl Project {
 
     /// [`Project::load`], and the program passes the check stage.
     pub fn check(&self, edits: &Overlay) -> Result<Loaded<Checked>, Stopped> {
-        let Loaded { program, not_read, names_states, moves, index } = self.load(edits)?;
-        match spec_lang_check::check(program) {
+        self.check_known(edits, &Store::Off)
+    }
+
+    /// [`Project::check`]. Where `store` knows that the values of the program are right, they are not worked out again.
+    pub fn check_known(&self, edits: &Overlay, store: &Store) -> Result<Loaded<Checked>, Stopped> {
+        let (Loaded { program, not_read, names_states, moves, index }, types) = self.load_typed(edits)?;
+        let checked = check_forms(program, types).and_then(|program| match store {
+            Store::Off | Store::Homeless(_) => check_values(program),
+            Store::On(_) | Store::Trials(_) => {
+                let index = index.get_or_init(|| Index::of(&program.prog, &moves));
+                values(program, index, store)
+            }
+        });
+        match checked {
             Ok(program) => Ok(Loaded { program, not_read, names_states, moves, index }),
             Err(failure) => {
                 let CheckFailure { prog: program, errors } = *failure;

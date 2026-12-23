@@ -2,6 +2,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_cache::Store;
 use spec_lang_diag::Diag;
 use spec_lang_testing::Config;
 use spec_lang_verbs::{Overlay, Project};
@@ -18,7 +19,7 @@ fn mistake(text: &str) -> Diag {
     let project = Project::open(&dir).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     let config = Config { jobs: 1, ..Config::default() };
-    let stopped = project.check_and_advise(&Overlay::new(), config).expect_err(text);
+    let stopped = project.check_and_advise(&Overlay::new(), config, &Store::Off).expect_err(text);
     let [one] = stopped.errors() else { panic!("{text}: {:?}", stopped.errors()) };
     one.clone()
 }

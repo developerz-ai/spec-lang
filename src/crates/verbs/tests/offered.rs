@@ -3,6 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_cache::Store;
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::Config;
@@ -28,7 +29,7 @@ fn told(project: &Project, edits: &Overlay) -> Vec<Told> {
         };
         said.iter().map(one).collect()
     };
-    match project.check_and_advise(edits, Config { jobs: 1, ..Config::default() }) {
+    match project.check_and_advise(edits, Config { jobs: 1, ..Config::default() }, &Store::Off) {
         Ok(loaded) => {
             let suite = Suite::of(loaded, false);
             all(&suite.warnings, &suite.loaded.program.prog.sources)

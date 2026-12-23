@@ -46,7 +46,7 @@ impl<'a> Trial<'a> {
     pub(crate) fn load(&self, m: &Mutant) -> Option<Loaded<Checked>> {
         let file = self.base.program.prog.sources.get(m.span.file)?;
         let path = self.project.path_of(&file.path)?;
-        self.project.check(&Overlay::from([(path, Some(m.apply(&file.text)?))])).ok()
+        self.project.check_known(&Overlay::from([(path, Some(m.apply(&file.text)?))]), &self.store).ok()
     }
 
     /// The checks of a changed program that could say something else than without the change, the quick kinds first.

@@ -9,6 +9,7 @@ use spec_lang_check::effects;
 use spec_lang_ir::refs::decl_refs;
 use spec_lang_ir::*;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 /// How the part of a hash begins that says which declaration is named.
 const NAMED: &[u8] = b"@";
@@ -67,6 +68,8 @@ pub struct Index {
     rank: Vec<usize>,
     /// The places of what each declaration names, itself apart. By its own place.
     reach: Vec<Vec<usize>>,
+    /// The same backwards, once somebody asks: the places of what names it.
+    named_by: OnceLock<Vec<Vec<usize>>>,
     /// Name and hash.
     libraries: Vec<(String, Hash)>,
 }
@@ -109,6 +112,7 @@ impl Index {
             libraries: ids.libraries.iter().map(|(name, hash)| (name.to_string(), *hash)).collect(),
             decls,
             reach,
+            named_by: OnceLock::new(),
         }
     }
 
@@ -155,12 +159,15 @@ impl Index {
 
     /// Everything that leans on `d`, itself included: whatever has it among what it [`Index::reached`].
     pub fn leaning_on(&self, d: DeclRef) -> BTreeSet<DeclRef> {
-        let mut named_by = vec![Vec::new(); self.decls.len()];
-        for (from, to) in self.reach.iter().enumerate() {
-            to.iter().for_each(|to| named_by[*to].push(from));
-        }
+        let named_by = self.named_by.get_or_init(|| {
+            let mut named_by = vec![Vec::new(); self.decls.len()];
+            for (from, to) in self.reach.iter().enumerate() {
+                to.iter().for_each(|to| named_by[*to].push(from));
+            }
+            named_by
+        });
         let mut found = BTreeSet::new();
-        self.walk(&[d], &named_by, |at| found.extend([self.decls[at].r]));
+        self.walk(&[d], named_by, |at| found.extend([self.decls[at].r]));
         found
     }
 

@@ -117,7 +117,7 @@ impl Tools {
                     }
                 },
             },
-            "test" => match project.check_and_advise(&unwritten, args.config()) {
+            "test" => match project.check_and_advise(&unwritten, args.config(), &self.store) {
                 Err(stopped) => stopped.reply("test"),
                 Ok(loaded) => {
                     let (config, project) = (args.config(), project.with(&unwritten)?);

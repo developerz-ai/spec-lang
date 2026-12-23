@@ -6,7 +6,8 @@ use spec_lang_ir::visit::{exprs_of, named_types, walk_expr};
 use spec_lang_ir::{DeclRef, ExprKind, InterpPart, Program, RuleKind, Ty, TypeDef};
 use spec_lang_testing::{Check, Config, Reads, Table};
 use spec_lang_wire::{Sha256, sha256};
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeMap;
 
 /// The hash of all a check could read. Equal keys, equal results.
 pub type Key = Hash;
@@ -28,6 +29,8 @@ pub struct Keys<'a> {
     begun: Sha256,
     /// Of each declaration, by its place in the index, all that counts where another one is checked.
     of_decls: Vec<OnceCell<[Hash; 2]>>,
+    /// Of each declaration, all that a row of its table comes to: the same for every one of them.
+    of_rows: RefCell<BTreeMap<DeclRef, Hash>>,
 }
 
 impl<'a> Keys<'a> {
@@ -41,7 +44,7 @@ impl<'a> Keys<'a> {
         }
         begun.part(b"");
         let of_decls = vec![OnceCell::new(); index.decls.len()];
-        Keys { p, index, config: *config, reads: Reads::of(p, config), begun, of_decls }
+        Keys { p, index, config: *config, reads: Reads::of(p, config), begun, of_decls, of_rows: RefCell::default() }
     }
 
     /// The key of `check`.
@@ -68,6 +71,26 @@ impl<'a> Keys<'a> {
             self.reads.lengths(l).iter().for_each(|d| h.part(&d.to_be_bytes()));
             h.part(b"");
         }
+        h.part(&self.read_by(check).0);
+        Hash(h.finish())
+    }
+
+    /// The hash of the declarations that `check` could come to.
+    fn read_by(&self, check: Check) -> Hash {
+        if !matches!(check, Check::Row(..)) {
+            return self.reached(check);
+        }
+        let known = self.of_rows.borrow().get(&check.decl()).copied();
+        known.unwrap_or_else(|| {
+            let now = self.reached(check);
+            self.of_rows.borrow_mut().insert(check.decl(), now);
+            now
+        })
+    }
+
+    fn reached(&self, check: Check) -> Hash {
+        let Keys { p, index, config, .. } = self;
+        let mut h = Sha256::new();
         let roots: Vec<_> = self.reads.by(check).into_iter().collect();
         let reached = index.places(&roots);
         let mut written: Vec<_> = (0u32..).zip(&reached).map(|(at, place)| (place, at)).collect();

@@ -12,12 +12,13 @@ spec-lang-world.workspace = true
 spec-lang-ir.workspace = true
 spec-lang-types.workspace = true
 spec-lang-diag.workspace = true
+spec-lang-check.workspace = true
+spec-lang-engine.workspace = true
 spec-lang-ident.workspace = true
 spec-lang-testing.workspace = true
 
 [dev-dependencies]
 spec-lang-syntax.workspace = true
-spec-lang-check.workspace = true
 
 [build-dependencies]
 spec-lang-wire.workspace = true

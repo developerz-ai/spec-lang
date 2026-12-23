@@ -94,7 +94,7 @@ impl<'p> Runner<'p> {
 
     /// Whether the program has an initial world. Without one no check passes, whatever it reads.
     pub fn starts(&self) -> bool {
-        self.ctx.interp().is_ok()
+        Interp::starts(self.ctx.program)
     }
 
     /// An interpreter at the `@given` world of `t`; `None` when that world cannot be built.

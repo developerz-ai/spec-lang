@@ -1,6 +1,6 @@
 //! The initial world can start, and defaults and constants are of their declared types, claims included.
 
-use crate::note_args::check_note_args;
+use crate::note_args::{check_note_args, given};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{show, show_ty};
 use spec_lang_engine::{Halt, Halted, Interp, Value};
@@ -9,6 +9,28 @@ use spec_lang_types::Checked;
 
 /// The code of a value that is not of its declared type.
 const MISFIT: &str = "E-TYPE-MISMATCH";
+
+/// The declarations that hold a value which [`check_defaults`] works out, in the order of the program.
+pub fn valued(p: &Program) -> Vec<DeclRef> {
+    let any = |params: &[Param]| params.iter().any(|x| x.default.is_some());
+    let holds = |d: DeclRef| match d {
+        DeclRef::Const(_)
+        | DeclRef::State(_)
+        | DeclRef::Handler(_)
+        | DeclRef::Pretend(_)
+        | DeclRef::Device(_)
+        | DeclRef::Note(_)
+        | DeclRef::Kind(_) => true,
+        DeclRef::Type(t) => {
+            matches!(&p.ty(t).def, TypeDef::Record(fields) if fields.iter().any(|f| f.default.is_some()))
+        }
+        DeclRef::Fn(f) => any(&p.func(f).params),
+        DeclRef::Rule(r) => any(&p.rule(r).params),
+        DeclRef::Test(t) => any(&p.test(t).params),
+        DeclRef::Law(_) | DeclRef::App(_) | DeclRef::Event(_) | DeclRef::Flow(_) => false,
+    };
+    p.own().filter(|d| holds(*d) || !given(p, *d).is_empty()).collect()
+}
 
 pub(crate) fn check_defaults(program: &Checked) -> Vec<Diag> {
     let p = &program.prog;

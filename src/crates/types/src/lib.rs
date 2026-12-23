@@ -36,6 +36,15 @@ pub fn infer(prog: &Program) -> (Typed, Vec<Diag>) {
     infer::program(prog)
 }
 
+/// [`infer`], and where nothing is wrong the calls of members that it found are made ([`settle`]).
+pub fn infer_and_settle(prog: &mut Program) -> (Typed, Vec<Diag>) {
+    let (mut typed, errors) = infer(prog);
+    if errors.is_empty() {
+        settle(prog, &mut typed);
+    }
+    (typed, errors)
+}
+
 /// What typing learned, by expression.
 #[derive(Debug, Default)]
 pub struct Typed {
@@ -171,11 +180,7 @@ impl Checked {
 
     /// `prog` with its types, none of the other rules of the check stage applied: for the test of a later one.
     pub fn typed(mut prog: Program) -> Result<Checked, Vec<Diag>> {
-        let (mut typed, errors) = infer(&prog);
-        if !errors.is_empty() {
-            return Err(errors);
-        }
-        settle(&mut prog, &mut typed);
-        Ok(Checked::new(prog, typed))
+        let (typed, errors) = infer_and_settle(&mut prog);
+        if errors.is_empty() { Ok(Checked::new(prog, typed)) } else { Err(errors) }
     }
 }

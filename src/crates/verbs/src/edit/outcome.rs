@@ -91,7 +91,7 @@ pub struct Changed {
 
 /// Make `request` on `project` with `unwritten`, and see what comes of it. Nothing is written to disk.
 pub fn edit(project: &Project, unwritten: &Overlay, request: &Request, config: Config, store: &Store) -> Edited {
-    let (edits, came) = match accept(project, unwritten, request) {
+    let (edits, came) = match accept(project, unwritten, request, store) {
         Err(why) => (unwritten.clone(), Came::Refused(why)),
         Ok(Accepted { proposal, before, after: Err(stopped) }) => {
             let mut changes = Changes::between(project, unwritten, &proposal, request);
@@ -124,10 +124,10 @@ pub struct Accepted {
 }
 
 /// [`propose`], and nothing means something else after it but what the request names.
-pub fn accept(project: &Project, unwritten: &Overlay, request: &Request) -> Result<Accepted, Refused> {
+pub fn accept(project: &Project, unwritten: &Overlay, request: &Request, store: &Store) -> Result<Accepted, Refused> {
     let proposal = propose(project, unwritten, request)?;
-    let before = project.check(unwritten);
-    let after = project.check_and_advise(&proposal.edits, Config::default());
+    let before = project.check_known(unwritten, store);
+    let after = project.check_and_advise(&proposal.edits, Config::default(), store);
     let strange = after.as_ref().ok().and_then(|a| match &before {
         Ok(b) => strange(b, a, &proposal),
         Err(Stopped::Checking { loaded: b, .. }) => strange(b, a, &proposal),

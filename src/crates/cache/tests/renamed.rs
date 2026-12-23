@@ -35,7 +35,9 @@ fn checked(p: Program) -> Checked {
 /// been checked: which member `x.f()` calls, only a type tells.
 fn renamed(p: &Program, libs: &LibPath, is: fn(DeclRef) -> bool) -> (Checked, Moves) {
     // A part of a use of a kind is called as its kind says, behind the name of the use.
-    let is = |d: DeclRef| is(d) && !p.is_part(d) && p.own().any(|own| own == d);
+    // The text of a library is not the program's to change.
+    let is_ours = |d: DeclRef| p.own().any(|own| own == d) && p.module(p.info(d).module).library.is_none();
+    let is = |d: DeclRef| is(d) && !p.is_part(d) && is_ours(d);
     let own = p.modules.iter().skip(1).filter(|m| m.library.is_none());
     let sources = own.map(|m| {
         let file = m.ast.as_ref().unwrap().span.file;

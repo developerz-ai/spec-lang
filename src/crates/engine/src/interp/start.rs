@@ -38,10 +38,23 @@ impl<'p> Interp<'p> {
             names: None,
         };
         if !shared.starts(&mut it) {
-            it = it.started()?;
+            let started = it.started();
+            shared.tell_begins(started.is_ok());
+            it = started?;
             shared.tell_start(&it);
         }
         Ok(it)
+    }
+
+    /// Whether the program has an initial world.
+    pub fn starts(program: &'p Checked) -> bool {
+        let known = program.found::<Shared>().and_then(Shared::begins);
+        known.unwrap_or_else(|| Interp::new(program).is_ok())
+    }
+
+    /// Whether it has one is known from before: nobody has to make it to find out.
+    pub fn told(program: &'p Checked, starts: bool) {
+        program.found::<Shared>().into_iter().for_each(|shared| shared.tell_begins(starts));
     }
 
     fn started(self) -> Halted<Self> {

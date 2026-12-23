@@ -19,6 +19,8 @@ pub struct Reads<'p> {
     /// What takes part in every run, and with digests every state: the digest of a run is of its whole end world.
     always: BTreeSet<DeclRef>,
     narrowing: Narrowing,
+    /// Whether time passes in the traces of a law, once a check asks. By law.
+    timed: Vec<OnceCell<bool>>,
     /// The lengths of time that the program names, once a check asks.
     lengths: OnceCell<Vec<i128>>,
 }
@@ -30,6 +32,7 @@ impl<'p> Reads<'p> {
             prog,
             always: declared(prog).filter(is_seen).collect(),
             narrowing: Narrowing::of(prog),
+            timed: vec![OnceCell::new(); prog.laws.len()],
             lengths: OnceCell::new(),
         }
     }
@@ -57,7 +60,8 @@ impl<'p> Reads<'p> {
     }
 
     fn is_timed(&self, l: LawId) -> bool {
-        self.prog.law(l).trace().is_some_and(|(_, set)| self.prog.is_timed(set))
+        let is_timed = || self.prog.law(l).trace().is_some_and(|(_, set)| self.prog.is_timed(set));
+        *self.timed[l.index()].get_or_init(is_timed)
     }
 
     /// The lengths of time by which it passes in the traces of `l`: any declaration names one, also one that `l` never

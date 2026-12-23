@@ -5,6 +5,7 @@
 
 use crate::test::{Trial, all};
 use crate::{Loaded, Overlay, Project, Stopped};
+use spec_lang_cache::Store;
 use spec_lang_diag::{Alternative, Diag, Edit};
 use spec_lang_ir::visit::{exprs_of, walk_expr};
 use spec_lang_ir::{DeclRef, Expr, ExprKind, Program};
@@ -40,10 +41,10 @@ enum Fate {
 type Way<'a> = (&'a str, &'a Edit);
 
 impl Project {
-    /// [`Project::check`] for whoever mends what it says: a member that does not exist is answered with the ones that
+    /// [`Project::check_known`] for whoever mends what it says: a member that does not exist is answered with the ones that
     /// do what the program asks for. It takes one check of the program for each member of the type.
-    pub fn check_and_advise(&self, edits: &Overlay, config: Config) -> Result<Loaded<Checked>, Stopped> {
-        self.check(edits).map_err(|mut stopped| {
+    pub fn check_and_advise(&self, edits: &Overlay, config: Config, store: &Store) -> Result<Loaded<Checked>, Stopped> {
+        self.check_known(edits, store).map_err(|mut stopped| {
             advise(self, edits, &mut stopped, config);
             stopped
         })

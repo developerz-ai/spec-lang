@@ -4,7 +4,7 @@
 use crate::expr::*;
 use crate::ids::*;
 use crate::program::*;
-use crate::refs::{RefKind, Target, refs_of};
+use crate::refs::{RefKind, Refs, Target, refs_of};
 use crate::ty::TraceSet;
 use crate::visit::{reaches_foreign, walk_expr};
 use std::collections::BTreeSet;
@@ -38,11 +38,11 @@ pub struct Narrowing {
 
 impl Narrowing {
     pub fn of(p: &Program) -> Self {
-        let mut written = None;
+        let (refs, mut written) = (Refs::of(p), None);
         let laws = laws(p).map(|l| {
             // What holds of all that one world leads to says nothing of a world somewhere else.
             let alone = p.law(l).given.is_empty() && speaks_of_states(p, l);
-            let inductive = alone && keeps(p, l, written.get_or_insert_with(|| all_writes(p)));
+            let inductive = alone && keeps(&refs, l, written.get_or_insert_with(|| all_writes(&refs)));
             (traced_modules(p, l), alone, inductive)
         });
         Narrowing { laws: laws.collect() }
@@ -112,31 +112,33 @@ pub fn beside(p: &Program, traced: &[RuleId]) -> impl Iterator<Item = RuleId> {
 
 /// The rules that write a state of `states`, themselves or through what they call.
 pub fn writers(p: &Program, states: &BTreeSet<StateId>) -> Vec<RuleId> {
-    rules(p).filter(|r| !writes(p, *r).is_disjoint(states)).collect()
+    let refs = Refs::of(p);
+    rules(p).filter(|r| !writes(&refs, *r).is_disjoint(states)).collect()
 }
 
 /// What a call of each rule writes, by rule.
-fn all_writes(p: &Program) -> Vec<BTreeSet<StateId>> {
-    rules(p).map(|r| writes(p, r)).collect()
+fn all_writes(refs: &Refs<'_>) -> Vec<BTreeSet<StateId>> {
+    rules(refs.p).map(|r| writes(refs, r)).collect()
 }
 
 /// Whether a law over single states is kept by every rule that could break it, if it holds at all: it traces every
 /// rule that writes a state it reads, but those that only call a traced one for it.
-fn keeps(p: &Program, l: LawId, written: &[BTreeSet<StateId>]) -> bool {
+fn keeps(refs: &Refs<'_>, l: LawId, written: &[BTreeSet<StateId>]) -> bool {
+    let p = refs.p;
     let Some(reads) = states_read(p, l) else { return false };
     let traced = p.law(l).trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
-    let by_others = |r: RuleId| !traced.contains(&r) && !only_calls(p, r, traced, &reads);
+    let by_others = |r: RuleId| !traced.contains(&r) && !only_calls(refs, r, traced, &reads);
     rules(p).zip(written).all(|(r, writes)| writes.is_disjoint(&reads) || !by_others(r))
 }
 
 /// Whether what a call of `r` does to the states `read` is done by the `traced` rules that it calls, each in a world
 /// where a trace could call it too: what `r` writes besides is neither read nor written by them, and not among `read`.
-fn only_calls(p: &Program, r: RuleId, traced: &[RuleId], read: &BTreeSet<StateId>) -> bool {
+fn only_calls(refs: &Refs<'_>, r: RuleId, traced: &[RuleId], read: &BTreeSet<StateId>) -> bool {
     let (mut besides, mut touched) = (BTreeSet::new(), read.clone());
     let mut todo = vec![(DeclRef::Rule(r), false)];
     let mut seen: BTreeSet<(DeclRef, bool)> = todo.iter().copied().collect();
     while let Some((d, is_traced)) = todo.pop() {
-        for x in refs_of(p, d) {
+        for x in refs.by(d).iter() {
             match (x.kind, x.to) {
                 (RefKind::Reads | RefKind::Writes, Target::Decl(DeclRef::State(s))) if is_traced => {
                     touched.insert(s);
@@ -160,14 +162,16 @@ fn only_calls(p: &Program, r: RuleId, traced: &[RuleId], read: &BTreeSet<StateId
 /// The laws that say what every world the program reaches is: over single states, and kept by every rule that could
 /// break them.
 pub fn of_every_world(p: &Program) -> Vec<LawId> {
-    let written = all_writes(p);
-    laws(p).filter(|l| keeps(p, *l, &written)).collect()
+    let refs = Refs::of(p);
+    let written = all_writes(&refs);
+    laws(p).filter(|l| keeps(&refs, *l, &written)).collect()
 }
 
 /// Whether a world that was stored must meet the law: it says what every world the program reaches is, and says it
 /// without another parameter.
 pub fn binds_stored(p: &Program, l: LawId) -> bool {
-    p.law(l).params.len() == 1 && p.law(l).given.is_empty() && keeps(p, l, &all_writes(p))
+    let refs = Refs::of(p);
+    p.law(l).params.len() == 1 && p.law(l).given.is_empty() && keeps(&refs, l, &all_writes(&refs))
 }
 
 fn laws(p: &Program) -> impl Iterator<Item = LawId> {
@@ -292,12 +296,12 @@ fn read_of(p: &Program, m: ModuleId, asks: &Lambda) -> BTreeSet<StateId> {
 }
 
 /// The states a call of `r` writes, itself or through what it calls.
-pub(crate) fn writes(p: &Program, r: RuleId) -> BTreeSet<StateId> {
+pub(crate) fn writes(refs: &Refs<'_>, r: RuleId) -> BTreeSet<StateId> {
     let mut out = BTreeSet::new();
     let mut seen = BTreeSet::from([DeclRef::Rule(r)]);
     let mut todo = vec![DeclRef::Rule(r)];
     while let Some(d) = todo.pop() {
-        for r in refs_of(p, d) {
+        for r in refs.by(d).iter() {
             match (r.kind, r.to) {
                 (RefKind::Writes, Target::Decl(DeclRef::State(s))) => {
                     out.insert(s);

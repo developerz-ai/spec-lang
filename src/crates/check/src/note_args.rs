@@ -5,6 +5,7 @@ use crate::defaults::halt;
 use spec_lang_diag::Diag;
 use spec_lang_engine::Interp;
 use spec_lang_engine::display::{show, show_ty};
+use spec_lang_ir::{DeclRef, Program, TypedArg};
 use spec_lang_types::Checked;
 
 /// The code of every wrong argument of a note.
@@ -15,9 +16,7 @@ pub(crate) fn check_note_args(program: &Checked, it: &mut Interp<'_>) -> Vec<Dia
     let p = &program.prog;
     let mut out = Vec::new();
     let declared = p.notes.iter().flat_map(|sig| sig.typed_defaults().into_iter().map(|arg| (&sig.info, arg)));
-    let given = p.own().flat_map(|d| {
-        p.note_uses(d).into_iter().flat_map(|word| word.typed_given(p.note(word.note))).map(move |arg| (p.info(d), arg))
-    });
+    let given = p.own().flat_map(|d| given(p, d).into_iter().map(move |arg| (p.info(d), arg)));
     for (info, arg) in declared.chain(given) {
         let Some(ty) = arg.ty.filter(|_| arg.constant) else { continue };
         let e = arg.expr;
@@ -35,4 +34,10 @@ pub(crate) fn check_note_args(program: &Checked, it: &mut Interp<'_>) -> Vec<Dia
         out.extend(wrong.map(|d| d.with_decl(p.qualified(info))));
     }
     out
+}
+
+/// The values that the notes on `d` are given.
+pub(crate) fn given(p: &Program, d: DeclRef) -> Vec<TypedArg<'_>> {
+    let args = p.note_uses(d).into_iter().flat_map(|word| word.typed_given(p.note(word.note)));
+    args.filter(|arg| arg.constant && arg.ty.is_some()).collect()
 }

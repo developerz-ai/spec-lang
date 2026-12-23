@@ -104,8 +104,8 @@ pub(crate) struct Ctx<'p> {
     pub(crate) program: &'p Checked,
     pub(crate) prog: &'p Program,
     pub(crate) cfg: Config,
-    /// An interpreter at the initial world, or why there is none.
-    base: Result<Interp<'p>, Diag>,
+    /// An interpreter at the initial world, or why there is none, once something runs.
+    base: OnceCell<Result<Interp<'p>, Diag>>,
     pub(crate) shapes: Shapes,
     known: Result<Rc<Known>, Diag>,
     /// Each with what it came to: the check of a test that was run for a child has to know.
@@ -129,17 +129,24 @@ impl<'p> Ctx<'p> {
     pub(crate) fn watching(program: &'p Checked, cfg: Config, together: &Together) -> Self {
         let prog = &program.prog;
         let watched = together.watch();
-        let mut base = Interp::new(program).map_err(|h| halt_diag(prog, h, None));
-        base.iter_mut().for_each(|it| it.watch = Some(watched.by.clone()));
         let (shapes, end_worlds, running) = (Shapes::of(prog), HashMap::new(), Vec::new());
         let (known, draws, counted, durations) = (Ok(Rc::default()), prog.draws(), BTreeSet::new(), OnceCell::new());
+        let base = OnceCell::new();
         Ctx { program, prog, cfg, base, shapes, known, end_worlds, counted, running, watched, draws, durations }
     }
 
     /// The lengths of time that the program names, and 0, ascending, in nanoseconds: a trace lets time pass by those.
     /// Evaluated for the draws alone, so the check has not come to them, and one without time does not ask.
     pub(crate) fn durations(&self) -> &[i128] {
-        self.durations.get_or_init(|| self.base.as_ref().map_or_else(|_| Vec::new(), durations))
+        self.durations.get_or_init(|| self.base().as_ref().map_or_else(|_| Vec::new(), durations))
+    }
+
+    fn base(&self) -> &Result<Interp<'p>, Diag> {
+        self.base.get_or_init(|| {
+            let mut base = Interp::new(self.program).map_err(|h| halt_diag(self.prog, h, None));
+            base.iter_mut().for_each(|it| it.watch = Some(self.watched.by.clone()));
+            base
+        })
     }
 
     /// What other threads need to run the check of now with this one.
@@ -179,7 +186,7 @@ impl<'p> Ctx<'p> {
 
     /// An interpreter at the initial world, with a full budget.
     pub(crate) fn interp(&self) -> Result<Interp<'p>, Diag> {
-        match &self.base {
+        match self.base() {
             Ok(base) => Ok(base.fork()),
             Err(d) => Err(d.clone()),
         }

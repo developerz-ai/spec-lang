@@ -11,7 +11,9 @@ use crate::shape::open;
 use crate::ty::{Brand, TraceSet, Ty, TyArg};
 use crate::visit::{keys, walk_expr};
 use spec_lang_syntax::Span;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// How one declaration refers to another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -87,6 +89,22 @@ pub fn refs_of(p: &Program, d: DeclRef) -> Vec<Ref> {
     c.decl(d);
     c.constants_of_types(d);
     c.refs
+}
+
+/// [`refs_of`] for whoever comes to one declaration again and again: each is read once.
+pub(crate) struct Refs<'p> {
+    pub(crate) p: &'p Program,
+    known: RefCell<BTreeMap<DeclRef, Rc<[Ref]>>>,
+}
+
+impl<'p> Refs<'p> {
+    pub(crate) fn of(p: &'p Program) -> Self {
+        Refs { p, known: RefCell::default() }
+    }
+
+    pub(crate) fn by(&self, d: DeclRef) -> Rc<[Ref]> {
+        self.known.borrow_mut().entry(d).or_insert_with(|| refs_of(self.p, d).into()).clone()
+    }
 }
 
 /// The states a law, or a `fn` it hands its trace, reads from the worlds of the trace: `w.tasks`. Only a type tells

@@ -32,19 +32,24 @@ mod settled;
 mod unread;
 mod vacuous;
 
+pub use defaults::valued;
 use dropped::Acts;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Expr, ExprKind, Program};
-use spec_lang_types::{Checked, Typed, infer, settle};
+use spec_lang_types::{Checked, Typed, infer_and_settle};
 use spec_lang_world::stack::with_stack;
 
 /// The check stage: every error, those of one step in declaration order. A program whose types or effects are wrong
 /// is not evaluated: its constants may lean on a world.
 pub fn check(mut prog: Program) -> Result<Checked, Box<CheckFailure>> {
-    let (mut typed, mut errors) = infer(&prog);
-    if errors.is_empty() {
-        settle(&mut prog, &mut typed);
-    }
+    let types = infer_and_settle(&mut prog);
+    check_values(check_forms(prog, types)?)
+}
+
+/// The first part of [`check`], for whoever has what [`infer_and_settle`] says of the program already: all that no value
+/// decides. What passes is no [`Checked`] to run before [`check_values`] has seen it.
+pub fn check_forms(prog: Program, types: (Typed, Vec<Diag>)) -> Result<Checked, Box<CheckFailure>> {
+    let (typed, mut errors) = types;
     let (fns, rules) = effects::infer(&prog);
     errors.extend(effects::check_uses(&prog, &fns, &rules));
     errors.extend(access::check_access(&prog));
@@ -58,10 +63,17 @@ pub fn check(mut prog: Program) -> Result<Checked, Box<CheckFailure>> {
     let acts = Acts { p: &prog, typed: &typed, fns: &fns, rules: &rules, fails: &fails };
     errors.extend(dropped::check_dropped(&acts, &errors));
     errors.extend(vacuous::check_vacuous(&acts));
-    let program = Checked::new(prog, typed);
-    if errors.is_empty() {
-        errors = with_stack(|| defaults::check_defaults(&program));
-    }
+    passed(Checked::new(prog, typed), errors)
+}
+
+/// The second part: the initial world, the constants, the defaults and the arguments of notes, each evaluated. What it
+/// says hangs on [`valued`] alone, and on what that leans on.
+pub fn check_values(program: Checked) -> Result<Checked, Box<CheckFailure>> {
+    let errors = with_stack(|| defaults::check_defaults(&program));
+    passed(program, errors)
+}
+
+fn passed(program: Checked, mut errors: Vec<Diag>) -> Result<Checked, Box<CheckFailure>> {
     if errors.is_empty() {
         return Ok(program);
     }
