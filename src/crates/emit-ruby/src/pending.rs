@@ -2,10 +2,9 @@
 //! A form leaves the list with the code that prints it.
 
 use spec_lang_diag::Diag;
-use spec_lang_ir::EngineOp;
 use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::pending::*;
-use spec_lang_lir::{Given, Info, Lir, walk};
+use spec_lang_lir::{Lir, walk};
 
 pub const PENDING: &[Form] = &[
     contracts,
@@ -13,32 +12,17 @@ pub const PENDING: &[Form] = &[
     data,
     data_field,
     devices,
-    given_calls,
-    given_joins,
-    given_places,
     law_starts,
     liveness,
     note_values,
     notes,
     operations,
     passes,
+    places,
     planned_faults,
     replays,
+    replicated,
 ];
-
-fn of(info: &Info, what: &str) -> Diag {
-    Diag::unsupported(info.span, what).with_decl(&info.qualified)
-}
-
-/// A call in `@given`, but for one that sets the clock or the seed.
-fn given_calls(lir: &Lir) -> Vec<Diag> {
-    let sets = |g: &Given| {
-        let Given::Do(call) = g else { return true };
-        matches!(call.kind, ExprKind::Engine { op: EngineOp::ClockAt | EngineOp::RandomSeed, .. })
-    };
-    let tests = lir.tests.iter().filter(|t| !t.given.iter().all(sets));
-    tests.map(|t| of(&t.info, "a call in `@given`")).collect()
-}
 
 /// An operation that takes any argument, or that the kernel performs.
 fn operations(lir: &Lir) -> Vec<Diag> {

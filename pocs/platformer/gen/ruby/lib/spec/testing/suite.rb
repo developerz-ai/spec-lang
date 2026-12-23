@@ -80,14 +80,16 @@ module Spec
     # One `test`: its parameters, its `@given` items, its steps.
     Test = Data.define(:name, :body, :params, :given)
 
-    # A `@given` item: a state set to a value, or the end world of another test.
+    # A `@given` item: a state set to a value; a write to a place inside one; the end world of another test. Behind
+    # another item `over` puts that end over the world that stands there, and refuses where the two say different things.
     SetState = Data.define(:state, :value)
-    After = Data.define(:test)
+    Put = Data.define(:state, :write)
+    After = Data.define(:test, :over)
 
     # A `@given` item that says which pretend answers for its handler, and what it is told.
     Answers = Data.define(:pretend, :args)
 
-    # A `@given` item that sets the clock or the seed.
+    # A `@given` item that is a call: of a rule, or of what sets the clock or the seed.
     Does = Data.define(:call)
 
     # What a `@cases` row expects: a value, or a refusal by name and, when there is any, by data.
@@ -126,7 +128,11 @@ module Spec
 
       def set(state, &value) = SetState.new(state:, value:)
 
-      def after(test) = After.new(test:)
+      def put(state, &write) = Put.new(state:, write:)
+
+      def after(test) = After.new(test:, over: nil)
+
+      def join(test, &over) = After.new(test:, over:)
 
       def with(pretend, &args) = Answers.new(pretend:, args: args || NO_DATA)
 
@@ -279,8 +285,9 @@ module Spec
           case item
           when Answers then next
           when SetState then set_state(at, item)
+          when Put then put_inside(at, item)
           when Does then Spec.on(at, &item.call)
-          else go_on(at, parent_world(test, item.test))
+          else start_from(at, item, parent_world(test, item.test))
           end
         end
         at
@@ -299,16 +306,28 @@ module Spec
         end
       end
 
+      def state_of(item) = @program.states.find { |state| state.name == item.state }
+
       def set_state(at, item)
-        state = @program.states.find { |s| s.name == item.state }
+        state = state_of(item)
         value = Spec.on(at) { item.value.call }
         state.type.check(value, "this `@given` value")
         at.world = at.world.with(state.member => value)
         at.placed(state) if @program.schedule
       end
 
-      def go_on(at, world)
-        @program.schedule ? at.go_on(world) : at.world = world
+      def put_inside(at, item)
+        Spec.on(at, &item.write)
+        at.placed(state_of(item)) if @program.schedule
+      end
+
+      def start_from(at, item, ended)
+        if item.over then Spec.on(at) { item.over.call(ended) }
+        elsif @program.schedule then at.go_on(ended)
+        else at.world = ended
+        end
+      rescue Failure
+        raise Ended.new("E-WORLD", "`#{item.test}` and an item of the `@given` before it leave different worlds")
       end
 
       def parent_world(test, parent)

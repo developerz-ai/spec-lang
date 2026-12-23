@@ -97,7 +97,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@why` `@guard` `@uses` | yes | f23-rule-guards, f24-rule-atomic |
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
-| `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)`; C++ and TypeScript print them, Rust and Ruby refuse them | yes | world-given, world-clock |
+| `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)` | yes | world-given, world-clock |
 | `@given` a pretend, told how to behave | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | an app in which something waits: each command does what fell due, `serve` stays; Rust, Ruby and C++ refuse it | yes | app-remind, app-offers, app-parcels |
@@ -108,12 +108,11 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@pre` `@post`, `result`, `old(..)`; the engine and the LIR run them, the printers refuse them | yes | contracts |
 | `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
 | `@within(d, over: stop)`, `over: refuse`, on a `task` | yes | world-crash |
-| `@idempotent` | yes | world-idempotent, world-retry |
 | `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time | yes | world-crash |
 | `@within(d)` on a `rule` or a `fn`: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one; the printers refuse both | yes | notes-budgets |
 | `per:` of `@within`; `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-per, E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
 | `@retry` on a `task` | yes | world-retry |
-| `@idempotent`; the printers refuse it on a `task` | yes | world-idempotent, world-retry |
+| `@idempotent`, on a `rule` and on a `task` | yes | world-idempotent, world-retry |
 | `run.attempt`, `run.due`, `run.key` of `jobs` in the body of a `task`; the engine runs them, the printers refuse them | yes | world-run-facts |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
@@ -132,9 +131,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | structural `==`, one order of values | yes | f17-equality-order |
 | the core library on these types, but for the row below | yes | f05-int-mod, f07-text-size, f08-text-trim, f10-text-ops, f12-list-transform, f13-list-order |
 | `a.div(b, floor)` of whole numbers | yes | num-rounding |
-| `entries` of a `Map`; C++ and TypeScript print it, Rust and Ruby refuse it | yes | map-entries |
+| `entries` of a `Map` | yes | map-entries |
 | `/` on `Int` | refused | E-OPEN/division |
-| `now()`, `clock.at`, `clock.advance`; C++ and TypeScript print them, Rust and Ruby refuse them | yes | world-clock |
+| `now()`, `clock.at`, `clock.advance` | yes | world-clock |
 | `Id[T]`, `Id(1)` in tests and constants | yes | types-ids |
 | `Id.fresh()` | yes | world-ids |
 | `random.token` | yes | world-token |

@@ -1,0 +1,37 @@
+// What a `@given` cannot build: two items that leave one module different, and a place in a row that is not there.
+
+type Lamp(is_lit: Bool, turns: Int = 0);
+
+state lamps: Map[Int, Lamp];
+
+rule add(no: Int, is_lit: Bool) = {
+  lamps[no] = Lamp(is_lit);
+}
+
+test one_is_lit = {
+  add(1, is_lit: true);
+}
+
+test one_is_dark = {
+  add(1, is_lit: false);
+}
+
+@given(one_is_lit, one_is_dark)
+test which_is_meant = {
+  assert lamps.size == 1;
+}
+
+@given(lamps[1] -> Lamp(true), one_is_lit)
+test both_say_the_same = {
+  assert lamps[1].is_lit;
+}
+
+@given(one_is_lit, lamps[1].turns -> 7)
+test a_part_of_a_row = {
+  assert lamps[1] == Lamp(true, turns: 7);
+}
+
+@given(lamps[2].turns -> 7)
+test a_part_of_no_row = {
+  assert lamps.size == 0;
+}

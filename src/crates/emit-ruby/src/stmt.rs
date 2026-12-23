@@ -313,7 +313,7 @@ impl Fx<'_> {
     }
 
     /// `place = value`: the value, the keys, the value's check, the last key's, then the write.
-    fn assign(&mut self, at: Span, place: &Place, value: &Expr) -> R<Vec<String>> {
+    pub(crate) fn assign(&mut self, at: Span, place: &Place, value: &Expr) -> R<Vec<String>> {
         let mut lines = Vec::new();
         let facts = &self.g.facts;
         let gives = facts.expr(value);

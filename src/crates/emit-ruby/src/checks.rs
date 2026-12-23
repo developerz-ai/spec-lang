@@ -8,8 +8,8 @@ use crate::file::{ModuleFile, Printed};
 use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use crate::program::{labels, pretend_name};
-use spec_lang_ir::{Mentions, ModuleId};
-use spec_lang_lir::node::{Expected, Expr, ExprKind};
+use spec_lang_ir::{Mentions, ModuleId, TestId};
+use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
 use spec_lang_lir::{CaseTarget, Check, CheckWhat, Given, Test, set_of};
 
 fn fx<'a>(g: &'a Gen<'a>) -> Fx<'a> {
@@ -67,39 +67,62 @@ fn test(g: &Gen<'_>, t: &Test) -> R<String> {
         args.push(format!("params: {}", code::list("", "[", &arguments, "]")));
     }
     if !t.given.is_empty() {
-        let mut given = Vec::new();
-        for item in &t.given {
-            given.push(match item {
-                Given::Test(parent) => format!("SUITE.after({})", code::string(&g.lir.test(*parent).info.qualified)),
-                Given::Place { place, value } => {
-                    let Some(state) = place.whole_state() else {
-                        return Err(g.unsupported(value.span, "a place inside a state in `@given`"));
-                    };
-                    let head = format!("SUITE.set({})", code::string(&g.lir.state(state).info.qualified));
-                    let value = f.scoped(|f| f.value_lines(value))?;
-                    code::block(&head, &[], &value).s
-                }
-                Given::Do(call) => {
-                    let call = f.scoped(|f| f.value_lines(call))?;
-                    code::block("SUITE.does", &[], &call).s
-                }
-                Given::Join { call, .. } => {
-                    return Err(g.unsupported(call.span, "a test after another item of a `@given`"));
-                }
-                Given::Install { pretend, args } => {
-                    let head = format!("SUITE.with({})", code::string(&pretend_name(g.lir, *pretend)));
-                    let absent =
-                        |a: &Option<Expr>| if let Some(a) = a { Ok(f.expr(a)?.s) } else { Ok("Spec::ABSENT".into()) };
-                    match args.iter().map(absent).collect::<R<Vec<_>>>()?.as_slice() {
-                        [] => head,
-                        told => code::block(&head, &[], &[code::list("", "[", told, "]")]).s,
-                    }
-                }
-            });
-        }
-        args.push(format!("given: {}", code::list("", "[", &given, "]")));
+        let given = given(&mut f, &t.given)?;
+        args.push(format!("given: {given}"));
     }
     Ok(format!("{}\n{}", def(name, &params, &body), code::call("SUITE.test", &args).s))
+}
+
+/// The items of a `@given`, in order: `[SUITE.set("shop.open") { true }, SUITE.after("shop.sells")]`.
+fn given(f: &mut Fx<'_>, items: &[Given]) -> R<String> {
+    let lir = f.g.lir;
+    let named = |t: &TestId| code::string(&lir.test(*t).info.qualified);
+    let mut given = Vec::new();
+    for item in items {
+        given.push(match item {
+            Given::Test(parent) => format!("SUITE.after({})", named(parent)),
+            Given::Place { place, value } => {
+                let PlaceRoot::State(state) = &place.root else {
+                    return Err(f.g.unsupported(value.span, "a place in no state in `@given`"));
+                };
+                let state = code::string(&lir.state(*state).info.qualified);
+                let (does, lines) = if place.path.is_empty() {
+                    ("set", f.in_block(|f| f.value_lines(value))?)
+                } else {
+                    ("put", f.in_block(|f| f.assign(value.span, place, value))?)
+                };
+                code::block(&format!("SUITE.{does}({state})"), &[], &lines).s
+            }
+            Given::Do(call) => {
+                let call = f.in_block(|f| f.value_lines(call))?;
+                code::block("SUITE.does", &[], &call).s
+            }
+            Given::Join { test, takes, call } => {
+                let (ended, call) = f.in_block(|f| {
+                    let ended = f.fresh("ended");
+                    for (name, state) in takes {
+                        f.bind_named(name, &format!("{ended}.{}", f.g.names.world[state.index()]));
+                    }
+                    // The rule is a part of no commit.
+                    let outside = std::mem::replace(&mut f.outside_rules, false);
+                    let call = f.value_lines(call);
+                    f.outside_rules = outside;
+                    Ok((ended, call?))
+                })?;
+                code::block(&format!("SUITE.join({})", named(test)), &[ended], &call).s
+            }
+            Given::Install { pretend, args } => {
+                let head = format!("SUITE.with({})", code::string(&pretend_name(lir, *pretend)));
+                let absent =
+                    |a: &Option<Expr>| if let Some(a) = a { Ok(f.expr(a)?.s) } else { Ok("Spec::ABSENT".into()) };
+                match args.iter().map(absent).collect::<R<Vec<_>>>()?.as_slice() {
+                    [] => head,
+                    told => code::block(&head, &[], &[code::list("", "[", told, "]")]).s,
+                }
+            }
+        });
+    }
+    Ok(code::list("", "[", &given, "]"))
 }
 
 fn check(g: &Gen<'_>, c: &Check) -> R<String> {

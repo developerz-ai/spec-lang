@@ -207,6 +207,12 @@ fn a_parameter_left_out_is_checked_by_its_own_type() {
     agrees("left-out");
 }
 
+/// The evaluator fails two of them before their first step, `E-WORLD` and for want of a row, and so does Ruby.
+#[test]
+fn a_given_world_that_cannot_be_is_a_failure() {
+    agrees("two-worlds");
+}
+
 /// No pretend, several of which a test names none, and one without an arm: each stops the check, and says so by its code.
 #[test]
 fn a_handler_nobody_answers_for_stops_the_check() {
