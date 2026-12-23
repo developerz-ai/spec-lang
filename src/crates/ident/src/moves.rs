@@ -47,7 +47,7 @@ impl Moves {
         let gone = before.decls.iter().filter(|d| after.by_id(&d.id).is_none());
         let new: Vec<&DeclEntry> = after.decls.iter().filter(|d| before.by_id(&d.id).is_none()).collect();
         let mut pairs: Vec<Pair> = gone
-            .flat_map(|g| new.iter().filter(|n| n.shape == g.shape).map(move |n| Pair { gone: g, new: n }))
+            .flat_map(|g| new.iter().filter(|n| n.is_shaped_as(g)).map(move |n| Pair { gone: g, new: n }))
             .collect();
         keep_agreeing(&mut pairs, before, after);
         let only =

@@ -129,9 +129,7 @@ impl<'p> Ctx<'p> {
     pub(crate) fn watching(program: &'p Checked, cfg: Config, together: &Together) -> Self {
         let prog = &program.prog;
         let watched = together.watch();
-        let base =
-            together.shared.as_ref().map_or_else(|| Interp::new(program), |known| Interp::beside(program, known));
-        let mut base = base.map_err(|h| halt_diag(prog, h, None));
+        let mut base = Interp::new(program).map_err(|h| halt_diag(prog, h, None));
         base.iter_mut().for_each(|it| it.watch = Some(watched.by.clone()));
         let (shapes, end_worlds, running) = (Shapes::of(prog), HashMap::new(), Vec::new());
         let (known, draws, counted, durations) = (Ok(Rc::default()), prog.draws(), BTreeSet::new(), OnceCell::new());
@@ -145,8 +143,8 @@ impl<'p> Ctx<'p> {
     }
 
     /// What other threads need to run the check of now with this one.
-    pub(crate) fn together(&mut self) -> Together {
-        self.watched.together().knowing(self.base.as_mut().ok().map(Interp::share))
+    pub(crate) fn together(&self) -> Together {
+        self.watched.together()
     }
 
     /// The same, its draws leaning on what a check mentions.

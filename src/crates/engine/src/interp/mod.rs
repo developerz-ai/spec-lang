@@ -17,7 +17,7 @@ use crate::value::{Failure, Snapshot, Value};
 use crate::watch::{Fuel, Watch};
 use crate::world::World;
 use constants::Constants;
-pub use shared::Shared;
+use shared::Shared;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
 use spec_lang_types::Typed;

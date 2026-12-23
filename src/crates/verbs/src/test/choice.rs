@@ -40,8 +40,8 @@ fn one(loaded: &Loaded<Checked>, all: &[Check], name: &str) -> Result<Vec<Check>
 
 /// The checks of `all` that reach a declaration through what is named.
 pub(super) fn reaching(loaded: &Loaded<Checked>, all: &[Check], d: DeclRef) -> Vec<Check> {
-    let reaches = |c: &Check| loaded.index().reached(&[c.decl()]).iter().any(|e| e.r == d);
-    all.iter().copied().filter(reaches).collect()
+    let leaning = loaded.index().leaning_on(d);
+    all.iter().copied().filter(|c| leaning.contains(&c.decl())).collect()
 }
 
 /// Whoever names what no check is of is told so, not that all is well.

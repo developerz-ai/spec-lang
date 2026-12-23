@@ -1,4 +1,4 @@
-//! Constants: each is evaluated once for an interpreter, all its forks and those that share with it ([`Shared`]).
+//! Constants: each is evaluated once for all interpreters of a program ([`Shared`]).
 //!
 //! Nobody can tell. A constant names no state and has no effect, so it is the same value wherever it is read. What
 //! evaluating it took, in steps and in depth, is spent by every fork that reads it for the first time: a run comes to
@@ -39,8 +39,7 @@ pub(super) struct Constants {
     made: Rc<RefCell<Vec<Option<Constant>>>>,
     /// Which of them this interpreter has read.
     pub(super) read: Vec<bool>,
-    /// Those that share with this one; `None` while it is alone.
-    pub(super) shared: Option<Shared>,
+    shared: Shared,
     /// The one that is evaluated now.
     making: Option<Making>,
 }
@@ -56,9 +55,9 @@ struct Making {
 }
 
 impl Constants {
-    pub(super) fn none_of(all: usize) -> Constants {
+    pub(super) fn none_of(all: usize, shared: Shared) -> Constants {
         let made = Rc::new(RefCell::new(vec![None; all]));
-        Constants { made, read: vec![false; all], shared: None, making: None }
+        Constants { made, read: vec![false; all], shared, making: None }
     }
 
     /// An evaluation begins with so much depth left.
@@ -68,21 +67,11 @@ impl Constants {
         }
     }
 
-    /// What one of those that share has made of `c`, if this one has not.
+    /// What another interpreter has made of `c`, if this one and its forks have not.
     fn hear(&self, c: ConstId) {
-        if let Some(shared) = &self.shared
-            && let Some(slot @ None) = self.made.borrow_mut().get_mut(c.index())
-        {
-            *slot = shared.constant(c);
+        if let Some(slot @ None) = self.made.borrow_mut().get_mut(c.index()) {
+            *slot = self.shared.constant(c);
         }
-    }
-
-    /// Everything that is known so far goes to `shared` too, and all that is made from here on.
-    pub(super) fn tell(&mut self, shared: &Shared) {
-        for (c, constant) in (0u32..).zip(self.made.borrow().iter()) {
-            constant.iter().for_each(|constant| shared.tell(ConstId(c), constant));
-        }
-        self.shared = Some(shared.clone());
     }
 
     fn value(&self, c: ConstId) -> Option<Value> {
@@ -152,7 +141,7 @@ impl Interp<'_> {
         if let Some(Making { deepest, reads, theirs, .. }) = made {
             let (steps, depth) = (steps - self.steps_left() - theirs, from - deepest);
             let constant = Constant { value: value.clone(), steps, depth, reads };
-            self.constants.shared.iter().for_each(|shared| shared.tell(c, &constant));
+            self.constants.shared.tell(c, &constant);
             self.constants.made.borrow_mut()[c.index()] = Some(constant);
         }
         Ok(value)

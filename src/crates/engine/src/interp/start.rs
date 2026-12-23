@@ -16,39 +16,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 impl<'p> Interp<'p> {
-    /// What others need who [`Interp::beside`] this one, now and as it finds out more.
-    pub fn share(&mut self) -> Shared {
-        if let Some(shared) = &self.constants.shared {
-            return shared.clone();
-        }
-        let shared = Shared::default();
-        self.constants.tell(&shared);
-        shared.tell_start(self);
-        shared
-    }
-
-    /// An interpreter of the same `program` at its initial world, which works out nothing that is known already.
-    pub fn beside(program: &'p Checked, shared: &Shared) -> Halted<Self> {
-        let mut it = Interp::nowhere(program);
-        it.constants.tell(shared);
-        if shared.starts(&mut it) { Ok(it) } else { it.started() }
-    }
-
-    /// An interpreter at the initial world: every state at its initial value.
+    /// An interpreter at the initial world: every state at its initial value. What another one of the `program` has
+    /// worked out is not worked out again.
     pub fn new(program: &'p Checked) -> Halted<Self> {
-        Interp::nowhere(program).started()
-    }
-
-    /// One without a world.
-    fn nowhere(program: &'p Checked) -> Self {
         let prog = &program.prog;
-        Interp {
+        let shared = program.found::<Shared>().cloned().unwrap_or_default();
+        let mut it = Interp {
             prog,
             typed: &program.typed,
             world: World::default(),
             handlers: Vec::new(),
             machine: Machine::default(),
-            constants: Constants::none_of(prog.consts.len()),
+            constants: Constants::none_of(prog.consts.len(), shared.clone()),
             fuel: Fuel::of(None),
             depth_left: stack::depth_limit(),
             shapes: Rc::new(Shapes::of(prog)),
@@ -57,7 +36,12 @@ impl<'p> Interp<'p> {
             stopped: 0,
             watch: None,
             names: None,
+        };
+        if !shared.starts(&mut it) {
+            it = it.started()?;
+            shared.tell_start(&it);
         }
+        Ok(it)
     }
 
     fn started(self) -> Halted<Self> {

@@ -131,11 +131,10 @@ impl<'p> Duo<'p> {
     /// The calls of `d` that the examples of `side` make: whatever the two programs do differently in one of them, they do
     /// at a call of something that changed.
     pub(super) fn examples(&self, side: Which, d: DeclRef, cfg: Config) -> Vec<Made> {
-        let index = &self.pairs.indexes[side.i()];
-        let reaches = |check: DeclRef| index.reached(&[check]).iter().any(|e| e.r == d);
+        let leaning = self.pairs.indexes[side.i()].leaning_on(d);
         // One scripted run may be long.
         let steps = Allowance { together: ENOUGH, each: ENOUGH };
-        examples(self.checked[side.i()], cfg, steps, &[d].into(), reaches)
+        examples(self.checked[side.i()], cfg, steps, &[d].into(), |check| leaning.contains(&check))
     }
 
     /// The evaluation steps that its questions took so far.

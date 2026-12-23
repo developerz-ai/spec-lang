@@ -34,6 +34,17 @@ impl Parts {
         h.bytes(&self.0);
         Hash(h.finish())
     }
+
+    /// Each part, in order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &[u8]> {
+        let mut rest = self.0.as_slice();
+        std::iter::from_fn(move || {
+            let (len, after) = rest.split_first_chunk::<8>()?;
+            let (part, after) = after.split_at_checked(usize::try_from(u64::from_be_bytes(*len)).ok()?)?;
+            rest = after;
+            Some(part)
+        })
+    }
 }
 
 /// All 64 digits.

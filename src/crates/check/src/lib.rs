@@ -53,7 +53,7 @@ pub fn check(prog: Program) -> Result<Checked, Box<CheckFailure>> {
     let acts = Acts { p: &prog, typed: &typed, fns: &fns, rules: &rules, fails: &fails };
     errors.extend(dropped::check_dropped(&acts, &errors));
     errors.extend(vacuous::check_vacuous(&acts));
-    let program = Checked { prog, typed };
+    let program = Checked::new(prog, typed);
     if errors.is_empty() {
         errors = with_stack(|| defaults::check_defaults(&program));
     }

@@ -79,3 +79,19 @@ fn a_rule_set_is_reached_through_a_trace() {
     let names: Vec<String> = index(&p).closure(&[decl(&p, "small")]).into_keys().collect();
     assert_eq!(names, ["a.down", "a.n", "a.up", "m.Change", "m.small"]);
 }
+
+#[test]
+fn what_leans_on_a_declaration_is_what_reaches_it() {
+    let p = load(&corpus().pop().unwrap().1);
+    let index = index(&p);
+    let mut some = 0;
+    for to in &index.decls {
+        let leaning = index.leaning_on(to.r);
+        for from in &index.decls {
+            let reaches = index.reached(&[from.r]).iter().any(|d| d.r == to.r);
+            assert_eq!(leaning.contains(&from.r), reaches, "{} to {}", from.name, to.name);
+            some += usize::from(reaches);
+        }
+    }
+    assert!(some > 2 * index.decls.len(), "{some}");
+}

@@ -44,7 +44,7 @@ fn again(program: &str) -> Duration {
 
 #[test]
 fn an_unchanged_program_is_answered_at_once() {
-    for (program, budget) in [("pocs/todo-app/src", 50), ("pocs/platformer/src", 200)] {
+    for (program, budget) in [("pocs/todo-app/src", 50), ("pocs/platformer/src", 200), ("pocs/chess/src", 300)] {
         let took = again(program);
         assert!(took <= Duration::from_millis(budget), "{program}: {took:?}, and {budget} ms are allowed");
     }

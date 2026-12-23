@@ -203,6 +203,9 @@ impl<'l, 'p> Reader<'l, 'p> {
     /// All a word that nobody recorded could mean. `elseb` is `else b` where no name can stand, which only the
     /// parser knows, so the rest of such a word counts too.
     fn meanings(&mut self, word: &str) {
+        if word.is_empty() {
+            return;
+        }
         self.out.extend(self.cx.scope.meanings(word).iter().map(|m| match *m {
             Meaning::Decl(d) => Piece::Decl(d),
             Meaning::Variant(t, name) => Piece::Variant(t, name),

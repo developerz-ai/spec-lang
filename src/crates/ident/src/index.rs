@@ -8,7 +8,10 @@ use crate::{Handle, HandleError, Hash, Moves, Prefix, Space, iface};
 use spec_lang_check::effects;
 use spec_lang_ir::refs::decl_refs;
 use spec_lang_ir::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// How the part of a hash begins that says which declaration is named.
+const NAMED: &[u8] = b"@";
 
 /// One declaration.
 #[derive(Clone, Debug)]
@@ -25,8 +28,8 @@ pub struct DeclEntry {
     pub runs: Hash,
     /// How long it is, notes included, in words of the grammar.
     pub lexemes: usize,
-    /// What [`DeclEntry::body`] is the hash of, without which declarations it names, and these in order.
-    pub(crate) shape: Parts,
+    /// What [`DeclEntry::body`] is the hash of, and which declarations it names, in order.
+    says: Parts,
     pub(crate) mentions: Vec<DeclRef>,
 }
 
@@ -44,6 +47,12 @@ impl DeclEntry {
     pub fn iface_handle(&self) -> Handle {
         Handle { space: Space::Iface, hash: self.iface }
     }
+
+    /// Whether the two bodies say the same but for which declarations they name.
+    pub(crate) fn is_shaped_as(&self, other: &DeclEntry) -> bool {
+        let is_said = |part: &&[u8]| !part.starts_with(NAMED);
+        self.says.iter().filter(is_said).eq(other.says.iter().filter(is_said))
+    }
 }
 
 /// Every declaration, in module order, then source order. The core library has no text and is not in it.
@@ -53,6 +62,9 @@ pub struct Index {
     by_ref: BTreeMap<DeclRef, usize>,
     by_name: BTreeMap<String, usize>,
     by_id: BTreeMap<String, usize>,
+    /// The places in the order of the program's tables; and of each place, which one it is there.
+    order: Vec<usize>,
+    rank: Vec<usize>,
     /// The places of what each declaration names, itself apart. By its own place.
     reach: Vec<Vec<usize>>,
     /// Name and hash.
@@ -85,7 +97,12 @@ impl Index {
             named.iter().filter_map(|to| by_ref.get(to).copied()).collect()
         });
         let reach = reach.collect();
+        let order: Vec<usize> = by_ref.values().copied().collect();
+        let mut rank = vec![0; order.len()];
+        order.iter().enumerate().for_each(|(i, at)| rank[*at] = i);
         Index {
+            order,
+            rank,
             by_ref,
             by_name: decls.iter().enumerate().map(|(i, d)| (d.name.clone(), i)).collect(),
             by_id: decls.iter().enumerate().map(|(i, d)| (d.id.clone(), i)).collect(),
@@ -130,14 +147,33 @@ impl Index {
 
     /// [`Index::reached`], each by its place in [`Index::decls`].
     pub fn places(&self, roots: &[DeclRef]) -> Vec<usize> {
+        let mut ranks = Vec::new();
+        self.walk(roots, &self.reach, |at| ranks.push(self.rank[at]));
+        ranks.sort_unstable();
+        ranks.into_iter().map(|i| self.order[i]).collect()
+    }
+
+    /// Everything that leans on `d`, itself included: whatever has it among what it [`Index::reached`].
+    pub fn leaning_on(&self, d: DeclRef) -> BTreeSet<DeclRef> {
+        let mut named_by = vec![Vec::new(); self.decls.len()];
+        for (from, to) in self.reach.iter().enumerate() {
+            to.iter().for_each(|to| named_by[*to].push(from));
+        }
+        let mut found = BTreeSet::new();
+        self.walk(&[d], &named_by, |at| found.extend([self.decls[at].r]));
+        found
+    }
+
+    /// Meets each place once that `roots` lead to, themselves included.
+    fn walk(&self, roots: &[DeclRef], to: &[Vec<usize>], mut meet: impl FnMut(usize)) {
         let mut seen = vec![false; self.decls.len()];
         let mut open: Vec<usize> = roots.iter().filter_map(|d| self.place(*d)).collect();
         while let Some(at) = open.pop() {
             if !std::mem::replace(&mut seen[at], true) {
-                open.extend(self.reach[at].iter().filter(|to| !seen[**to]));
+                meet(at);
+                open.extend(to[at].iter().filter(|to| !seen[**to]));
             }
         }
-        self.by_ref.values().copied().filter(|at| seen[*at]).collect()
     }
 
     /// [`Index::reached`] by identity, each with its body's hash. When all of it is unchanged, so is what `roots` mean.
@@ -218,7 +254,7 @@ impl<'p> Identities<'p> {
     /// The declaration a piece mentions, by its identity.
     fn target(&self, piece: &Piece<'p>, own: DeclRef, out: &mut Parts) {
         if let Some(d) = mentioned(piece).filter(|d| *d != own) {
-            out.push(&[b"@", self.id(d).as_bytes()]);
+            out.push(&[NAMED, self.id(d).as_bytes()]);
         }
     }
 
@@ -239,10 +275,9 @@ impl<'p> Identities<'p> {
         let runs = lexed.has("cases").then(|| self.encode(&lexed.but(&["why", "cases"], cx), d).hash());
         let name = p.qualified(info);
         let id = self.id(d).to_string();
-        let body = self.encode(&pieces, d).hash();
+        let says = self.encode(&pieces, d);
+        let body = says.hash();
         let iface = iface::interface(p, self, cx, &lexed, d, inferred).map_or(body, |parts| parts.hash());
-        let mut shape = Parts::default();
-        pieces.iter().for_each(|x| self.shape(x, d, &mut shape));
         let why: Vec<&[u8]> = lexed.why().map(str::as_bytes).collect();
         DeclEntry {
             r: d,
@@ -253,7 +288,7 @@ impl<'p> Identities<'p> {
             body,
             runs: runs.unwrap_or(body),
             lexemes: lexed.count(),
-            shape,
+            says,
             mentions: pieces.iter().filter_map(mentioned).filter(|m| *m != d).collect(),
         }
     }

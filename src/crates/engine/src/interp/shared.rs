@@ -22,7 +22,7 @@ type Again<T = Value> = Box<dyn Fn() -> T + Send + Sync>;
 
 /// What is known of one program. Whoever is given it adds what they find out.
 #[derive(Clone, Default)]
-pub struct Shared(Arc<Mutex<Known>>);
+pub(super) struct Shared(Arc<Mutex<Known>>);
 
 #[derive(Default)]
 struct Known {
@@ -240,16 +240,15 @@ state seen: Set[Int];
 
     /// Whether the constants were read before the others came, or one of them was the first to.
     #[test]
-    fn who_is_beside_another_finds_what_it_would_alone() {
-        let p = program();
-        let alone = all(&Interp::new(&p).unwrap());
+    fn who_comes_after_another_finds_what_it_would_alone() {
+        let alone = all(&Interp::new(&program()).unwrap());
         for read_first in [true, false] {
-            let mut first = Interp::new(&p).unwrap();
+            let p = program();
+            let first = Interp::new(&p).unwrap();
             if read_first {
                 all(&first);
             }
-            let shared = first.share();
-            let there = || all(&Interp::beside(&p, &shared).unwrap());
+            let there = || all(&Interp::new(&p).unwrap());
             assert_eq!(elsewhere(there), alone, "read first: {read_first}");
             assert_eq!(elsewhere(there), alone, "read first: {read_first}, the second to come");
             assert_eq!(all(&first), alone, "read first: {read_first}, the first of all");
@@ -259,9 +258,8 @@ state seen: Set[Int];
     #[test]
     fn what_shares_its_parts_is_worked_out_by_each() {
         let p = program();
-        let mut first = Interp::new(&p).unwrap();
-        all(&first);
-        let shared = first.share();
+        all(&Interp::new(&p).unwrap());
+        let shared: &Shared = p.found().unwrap();
         let known: Vec<ConstId> = shared.known().constants.keys().copied().collect();
         let names: Vec<&str> = p.prog.consts.iter().map(|c| c.info.name.as_str()).collect();
         let told: Vec<&str> = known.iter().map(|c| names[c.index()]).collect();

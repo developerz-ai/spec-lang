@@ -23,8 +23,10 @@ pub use ty::{Type, TypeArg, arg, erase};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, Place, Program, RuleId, StateId, TypeId};
 use spec_lang_syntax::FileId;
+use std::any::Any;
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 /// Types every declaration. It does not stop at an error: what has one has no type, everything else has its own. The
 /// errors are in the order of the text, one for each mistake.
@@ -124,11 +126,12 @@ pub enum ElseKind {
 }
 
 /// A program and its types: what the interpreter, the tests and the LIR take. `spec_lang_check::check` makes one, of a
-/// program that passes the whole stage.
+/// program that passes the whole stage. Nobody changes one: what was found out about it stays true.
 #[derive(Debug)]
 pub struct Checked {
     pub prog: Program,
     pub typed: Typed,
+    found: OnceLock<Box<dyn Any + Send + Sync>>,
 }
 
 impl Borrow<Program> for Checked {
@@ -138,9 +141,19 @@ impl Borrow<Program> for Checked {
 }
 
 impl Checked {
+    pub fn new(prog: Program, typed: Typed) -> Checked {
+        Checked { prog, typed, found: OnceLock::new() }
+    }
+
+    /// What whoever runs the program finds out and keeps with it, so that nobody has to do it again. It is of the type
+    /// that the first call asks for, empty then; there is none of another.
+    pub fn found<T: Any + Default + Send + Sync>(&self) -> Option<&T> {
+        self.found.get_or_init(|| Box::new(T::default())).downcast_ref()
+    }
+
     /// `prog` with its types, none of the other rules of the check stage applied: for the test of a later one.
     pub fn typed(prog: Program) -> Result<Checked, Vec<Diag>> {
         let (typed, errors) = infer(&prog);
-        if errors.is_empty() { Ok(Checked { prog, typed }) } else { Err(errors) }
+        if errors.is_empty() { Ok(Checked::new(prog, typed)) } else { Err(errors) }
     }
 }

@@ -34,7 +34,7 @@ use instance::Instances;
 
 /// Lower a whole program. Every error found is returned, deduplicated.
 pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
-    let Checked { prog, typed } = program;
+    let Checked { prog, typed, .. } = program;
     let mut errors = refuse::program(prog);
     if !errors.is_empty() {
         return Err(errors);

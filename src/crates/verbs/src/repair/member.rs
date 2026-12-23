@@ -180,9 +180,9 @@ fn fate(project: &Project, edits: &Overlay, p: &Program, of: &Unknown, edit: &Ed
             return Some(if unfit { Fate::Unfit } else { Fate::Unclear });
         }
     };
-    let reaches = |c: &Check| loaded.index().reached(&[c.decl()]).iter().any(|e| e.r == of.decl);
+    let leaning = loaded.index().leaning_on(of.decl);
     let quick = all(&loaded).into_iter().filter(|c| matches!(c.kind(), Kind::Case | Kind::Test));
-    let checks: Vec<Check> = quick.filter(reaches).collect();
+    let checks: Vec<Check> = quick.filter(|c| leaning.contains(&c.decl())).collect();
     let config = Config { jobs: 1, digests: false, verdict_only: true, ..config };
     let mut runner = Runner::allowed(&loaded.program, config, ALLOWED);
     let green = checks.iter().all(|c| runner.check(*c).check.status == Status::Pass);
