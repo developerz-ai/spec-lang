@@ -7,7 +7,7 @@ import { markdownFiles, ROOT, treeFiles } from "../lib/files.ts";
 import { quoted, renew, type Source } from "./quotes.ts";
 
 const FILE = ["module A", "  # rule done", "  def done", "    nil", "  end", "end", ""].join("\n");
-const from: Source = { run: (command) => `said by ${command}\nok in 0.31s\n`, read: () => FILE };
+const from: Source = { run: (args) => `said by spec-lang ${args.join(" ")}\nok in 0.31s\n`, read: () => FILE };
 const fence = (language: string, ...lines: string[]) => ["```", language, "\n", ...lines.map((l) => `${l}\n`), "```"].join("");
 const quote = '<!-- quote a.rb "# rule done" "end" -->\n';
 
@@ -29,6 +29,22 @@ describe("a quoted command", () => {
   it("is one of the tool", () => {
     expect(() => renew(fence("console", "$ rm -r x"), from)).toThrow("a console fence begins with");
     expect(() => renew(fence("console", "text"), from)).toThrow("a console fence begins with");
+  });
+});
+
+describe("whoever writes a page", () => {
+  const asked = (command: string) => () => renew(fence("console", command), from);
+
+  it("cannot have the gate run anything but the tool, on plain words", () => {
+    for (const tail of ["; id", "&& id", "| sh", "$(id)", "`id`", "> README.md", "$HOME", "'a b'", "a\\ b", "*"]) {
+      expect(asked(`$ spec-lang test a ${tail}`)).toThrow("is no plain word");
+    }
+    expect(asked("$ spec-lang test a.slg --seed=3 --runs 5")).not.toThrow();
+  });
+
+  it("cannot have it write: only verbs that read are quoted", () => {
+    for (const verb of ["build", "edit", "fmt", "init", "", "test;"])
+      expect(asked(`$ spec-lang ${verb} a`)).toThrow("a page quotes one of");
   });
 });
 
