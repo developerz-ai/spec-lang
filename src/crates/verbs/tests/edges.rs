@@ -206,14 +206,14 @@ fn pasted_holds(dir: &Path, config: Config) -> Count {
     let mut pasted: BTreeMap<FileId, Vec<(usize, String)>> = BTreeMap::new();
     let mut names = Vec::new();
     for d in p.own().filter(|d| matches!(d, DeclRef::Fn(_) | DeclRef::Rule(_))) {
-        let Ok(e) = edges(&loaded, d, config) else { continue };
-        let with_edge = e.choices.iter().filter(|c| c.is_edge).count();
         let info = p.info(d);
         let file = p.sources.get(info.span.file).unwrap();
         if project.path_of(&file.path).is_none() {
-            // Of a library: nothing is pasted there.
+            // Of a library: nothing is pasted there, so nothing is looked for, which takes seconds a function.
             continue;
         }
+        let Ok(e) = edges(&loaded, d, config) else { continue };
+        let with_edge = e.choices.iter().filter(|c| c.is_edge).count();
         for table in &e.table {
             let own = table.contains("\ntest ") || table.starts_with("test ");
             if !own && matches!(d, DeclRef::Fn(f) if !p.func(f).cases.is_empty()) {
