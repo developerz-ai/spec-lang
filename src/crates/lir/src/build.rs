@@ -63,7 +63,7 @@ pub fn info(name: &str) -> Info {
 
 /// A parameter without a default.
 pub fn param(name: &str, ty: LTy, check: DTy) -> Param {
-    Param { name: name.into(), ty, check, default: None, labels: Vec::new(), trusted: false }
+    Param { name: name.into(), ty, check, default: None, labels: Vec::new(), trusted: false, owned: None }
 }
 
 /// A `fn` that gives `body`.

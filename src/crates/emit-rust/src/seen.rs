@@ -144,8 +144,9 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
         | DTy::Between { .. }
         | DTy::FloatRange { .. }
         | DTy::Id(_)
+        | DTy::Url
         | DTy::Token => {}
-        DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => out.push(UNPRINTED.into()),
+        DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => out.push(UNPRINTED.into()),
     }
     out.join(" ")
 }
@@ -195,10 +196,11 @@ fn places(cx: &mut Cx<'_>) -> [String; 2] {
 /// The `Mentions` of the check `name`; what stands in its constants is seen by a function of this file.
 pub fn mentions(m: &Mentions, name: &str) -> String {
     let int = |n: i128| int_lit(n).text;
-    let lists: [(&str, Vec<String>); 5] = [
+    let lists: [(&str, Vec<String>); 6] = [
         ("ints", m.ints.iter().map(|n| int(*n)).collect()),
         ("times", m.times.iter().map(|n| int(*n)).collect()),
         ("dates", m.dates.iter().map(|d| int(d.days())).collect()),
+        ("urls", m.urls.iter().map(|t| format!("{t:?}")).collect()),
         ("fractions", m.decimals.iter().map(|x| format!("({}, {})", int(x.num()), int(x.den()))).collect()),
         ("texts", m.texts.iter().map(|t| format!("{t:?}")).collect()),
     ];
@@ -209,7 +211,7 @@ pub fn mentions(m: &Mentions, name: &str) -> String {
     }
     match fields.len() {
         0 => "Mentions::NONE".into(),
-        6 => format!("Mentions {{ {} }}", fields.join(", ")),
+        7 => format!("Mentions {{ {} }}", fields.join(", ")),
         _ => format!("Mentions {{ {}, ..Mentions::NONE }}", fields.join(", ")),
     }
 }

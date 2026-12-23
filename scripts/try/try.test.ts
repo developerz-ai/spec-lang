@@ -261,5 +261,14 @@ describe("what must not be published", () => {
     for (const file of [".env", "x/.env.local", "id_rsa", "a/server.pem", "credentials.json"])
       expect(`${file} ${found(file, "")}`).toBe(`${file} 1`);
     for (const file of [".env.example", "a.md", "keys.ts"]) expect(`${file} ${found(file, "me@example.com")}`).toBe(`${file} 0`);
+    expect(found("a.md", ["ana", "mail.example"].join("@"))).toBe(0);
+  });
+
+  it("is not the test data of a standard, as long as it is what the standard published", () => {
+    const file = "src/crates/ir/vectors/urltestdata.json";
+    const data = readFileSync(join(ROOT, file));
+    expect(privateIn(file, data)).toEqual([]);
+    expect(privateIn(file, Buffer.concat([data, Buffer.from("\n")])).length).toBeGreaterThan(0);
+    expect(privateIn("other.json", data).length).toBeGreaterThan(0);
   });
 });

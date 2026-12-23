@@ -2,6 +2,7 @@
 
 use super::Lowerer;
 use super::entries::Names;
+use super::lent::changed;
 use super::number::{decimal, with_unit};
 use crate::node::{Block, Expr, ExprKind, Stmt, StmtKind};
 use crate::ty::LTy;
@@ -35,8 +36,8 @@ pub(crate) struct Code<'l, 'p> {
     made: usize,
     /// What the rule's note names, for the writes that ask.
     pub(crate) names: Names<'p>,
-    /// The locals that hold the arguments of a call, by the parameters they are for: while something of the called
-    /// declaration is lowered in its caller.
+    /// The locals that hold what a parameter does: of a called rule, while something of it is lowered in its caller; of
+    /// a place that the rule being lowered changes.
     pub(crate) stands_for: Vec<(ir::Name, String)>,
     /// While a `@post` is lowered: the local that holds each `old(e)`, by `e`.
     pub(super) olds: Vec<(ir::ExprId, String)>,
@@ -114,6 +115,9 @@ impl<'l, 'p> Code<'l, 'p> {
     /// Arguments in the order they are written, each with its parameter, as a list by parameter. The LIR runs them by
     /// parameter: where that is another order and it can be told, they are put aside first.
     pub(crate) fn by_place(&mut self, n: usize, written: &[(usize, &'p ir::Expr)]) -> R<Vec<Option<Expr>>> {
+        // A local tells when it is read, where another argument lends it to be changed.
+        let lends = written.iter().any(|(_, x)| !changed(self.low.prog, x).is_empty());
+        let is_quiet = |x: &ir::Expr| !lends && is_quiet(x);
         let told: Vec<usize> = written.iter().filter(|(_, x)| !is_quiet(x)).map(|(i, _)| *i).collect();
         let aside = !told.is_sorted();
         let mut out: Vec<Option<Expr>> = (0..n).map(|_| None).collect();
@@ -142,6 +146,11 @@ impl<'l, 'p> Code<'l, 'p> {
     pub(crate) fn name(&mut self, what: &str) -> String {
         self.made += 1;
         format!("${what}{}", self.made)
+    }
+
+    /// The local that holds what the source calls `name`.
+    pub(crate) fn stand_in<'n>(&'n self, name: &'n str) -> &'n str {
+        self.stands_for.iter().find(|(of, _)| of == name).map_or(name, |(_, local)| local)
     }
 
     /// A local's type; a lambda that reads an outer local captures it.
@@ -192,6 +201,7 @@ impl Lowerer<'_> {
             Type::Tuple(ts) => LTy::Tuple(ts.iter().map(one).collect::<Option<_>>()?),
             Type::Time => LTy::Time,
             Type::Date => LTy::Date,
+            Type::Url => LTy::Url,
             Type::Bytes => LTy::Bytes,
             Type::Token => LTy::Token,
             Type::Word(w) => LTy::Word(*w),
@@ -210,7 +220,6 @@ impl Lowerer<'_> {
             Type::Never => LTy::Never,
             Type::Int(_)
             | Type::Regex
-            | Type::Url
             | Type::Data
             | Type::Brand(_)
             | Type::Atomic(_)

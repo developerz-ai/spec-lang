@@ -94,6 +94,7 @@ impl<'p> Code<'_, 'p> {
             K::Text(t) => ExprKind::Text(t.clone()),
             K::Lit(ir::Lit::Bytes(bytes)) => ExprKind::Bytes(bytes.clone()),
             K::Lit(ir::Lit::Date(day)) => ExprKind::Int(day.days()),
+            K::Lit(ir::Lit::Url(t)) => ExprKind::Text(t.clone()),
             K::Interp(parts) => {
                 let mut out = Vec::new();
                 for p in parts {
@@ -108,8 +109,7 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::Interp(out)
             }
             K::Local(n) => {
-                let held = self.stands_for.iter().find(|(of, _)| of == n);
-                let n = held.map_or_else(|| n.to_string(), |(_, local)| local.clone());
+                let n = self.stand_in(n).to_string();
                 self.local(&n, span)?;
                 ExprKind::Local(n)
             }
@@ -130,8 +130,23 @@ impl<'p> Code<'_, 'p> {
                 return Err(self.unsupported(span, "a type argument with a claim"));
             }
             K::Call { callee, args, .. } => {
+                if let Some(call) = self.lending_expr(e)? {
+                    return Ok(call);
+                }
                 return self.as_written(|t| Ok(Expr::new(t.call(e, *callee, args)?, t.ty(e)?, span)));
             }
+            K::Borrow { mutable: false, place } => {
+                let place = self.place(place)?;
+                return self.read(&place, span);
+            }
+            K::Take { name, how: ir::Take::Move } => {
+                let n = self.stand_in(name).to_string();
+                self.local(&n, span)?;
+                ExprKind::Local(n)
+            }
+            K::Take { name, how: ir::Take::Consume(ty) } => return self.end(name, *ty, span),
+            K::Mint { ty, value } => return self.mint(*ty, value, span),
+            K::LiveValues { world, ty } => return self.live(world, *ty, span),
             K::CallValue { callee, args } => {
                 ExprKind::CallLambda { callee: self.boxed(callee)?, args: self.exprs(args)? }
             }
@@ -240,19 +255,23 @@ impl<'p> Code<'_, 'p> {
                 branches: self.branches(branches)?,
                 timeout: timeout.as_ref().map(|t| self.boxed(t)).transpose()?,
             },
+            K::Liveness { trace, here, within, pred } => {
+                let mut named = |n: &ir::Name| -> R<Box<Expr>> {
+                    Ok(Box::new(Expr::new(ExprKind::Local(n.to_string()), self.local(n, span)?, span)))
+                };
+                let (trace, here) = (named(trace)?, here.as_ref().map(named).transpose()?);
+                let within = within.as_ref().map(|d| self.boxed(d)).transpose()?;
+                ExprKind::Liveness { trace, here, within, pred: self.boxed(pred)? }
+            }
             K::Hole { name, .. } => ExprKind::Hole(name.clone()),
             K::Quant(..)
             | K::Lit(_)
             | K::Generic(_)
             | K::ArrayFill(_)
-            | K::Liveness { .. }
             | K::Borrow { .. }
-            | K::Take { .. }
-            | K::Mint { .. }
             | K::Atomic { .. }
             | K::Device { .. }
-            | K::DeviceWrites(_)
-            | K::LiveValues { .. } => return Err(self.unsupported(span, e.kind.form())),
+            | K::DeviceWrites(_) => return Err(self.unsupported(span, e.kind.form())),
         };
         Ok(Expr::new(kind, self.ty(e)?, span))
     }

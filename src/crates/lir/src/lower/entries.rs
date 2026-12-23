@@ -76,7 +76,7 @@ impl<'p> Code<'_, 'p> {
     }
 
     /// `value` in a new local, bound at the end of `stmts`.
-    fn hold(&mut self, name: &str, value: Expr, stmts: &mut Vec<Stmt>) -> Expr {
+    pub(super) fn hold(&mut self, name: &str, value: Expr, stmts: &mut Vec<Stmt>) -> Expr {
         let (name, ty, span) = (self.name(name), value.ty.clone(), value.span);
         self.bind(&name, ty.clone());
         let kind = StmtKind::Let { name: name.clone(), mutable: false, ty: ty.clone(), check: None, value };

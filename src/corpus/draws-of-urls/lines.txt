@@ -1,0 +1,80 @@
+# draws.one, run 0
+u = url"https://b.example/a@b:1"
+t = "olZyn0lq"
+# draws.one, run 1
+u = url"postgres://www.a.example/a@b:1"
+t = "ZixDO-p0ZG*d"
+# draws.one, run 2
+u = url"https://[2001:db8::1]:65535/a%20b"
+t = "zB1tA"
+# draws.one, run 3
+u = url"https://localhost//a"
+t = "40x3p"
+# draws.one_that_is_known, run 0
+u = url"http://10.0.0.1/a"
+h = Hook(url"wss://ada:pw@[2001:db8::1]:8080/", seen: -4)
+# draws.one_that_is_known, run 1
+u = url"https://hooks.example.com/shop/1"
+h = Hook(url"https://hooks.example.com/shop/1", seen: 9)
+# draws.one_that_is_known, run 2
+u = url"https://hooks.example.com/shop/1"
+h = Hook(url"https://127.0.0.1/a?a=1", seen: 8)
+# draws.one_that_is_known, run 3
+u = url"https://hooks.example.com/shop/1"
+h = Hook(url"https://hooks.example.com/shop/1", seen: 0)
+# draws.nobody_is_forgotten, trace 0
+draws.add(url"https://hooks.example.com/shop/1") -> Ok(())
+draws.add(url"https://[2001:db8::1]:8080/") -> Ok(())
+draws.add(url"https://hooks.example.com/shop/1") -> Ok(())
+draws.add(url"http://localhost/") -> Ok(())
+draws.hooks = [Hook(url"https://hooks.example.com/shop/1", seen: 0), Hook(url"https://hooks.example.com/shop/1", seen: 0), Hook(url"https://[2001:db8::1]:8080/", seen: 0), Hook(url"https://hooks.example.com/shop/1", seen: 0)]
+u = url"https://[2001:db8::1]:8080/"
+u = url"wss://b.example:8443/a"
+u = url"https://hooks.example.com/shop/1"
+u = url"https://[2001:db8::1]:8080/"
+u = url"wss://www.a.example//a#a"
+u = url"https://www.a.example/a/b"
+u = url"https://hooks.example.com/shop/1"
+u = url"https://ada:pw@127.0.0.1//a?a=/?@:"
+# draws.nobody_is_forgotten, trace 1
+draws.add(url"https://hooks.example.com/shop/1") -> Ok(())
+draws.add(url"wss://ada@localhost/a%20b") -> Ok(())
+draws.add(url"https://hooks.example.com/shop/1") -> Ok(())
+draws.add(url"https://ada@a.example/a/b") -> Ok(())
+draws.hooks = [Hook(url"https://b.example/a@b:1#a#b", seen: -5), Hook(url"postgres://www.a.example/a@b:1", seen: 2147483647), Hook(url"https://hooks.example.com/shop/1", seen: 2147483646), Hook(url"https://hooks.example.com/shop/1", seen: 0), Hook(url"wss://ada@localhost/a%20b", seen: 0), Hook(url"https://hooks.example.com/shop/1", seen: 0), Hook(url"https://ada@a.example/a/b", seen: 0)]
+u = url"https://b.example/a@b:1#a#b"
+u = url"https://127.0.0.1/a/b?"
+u = url"https://hooks.example.com/shop/1"
+u = url"https://hooks.example.com/shop/1"
+u = url"https://hooks.example.com/shop/1"
+u = url"https://hooks.example.com/shop/1"
+u = url"http://localhost/"
+u = url"https://hooks.example.com/shop/1"
+# draws.nobody_is_forgotten, trace 2
+draws.add(url"https://www.a.example//a") -> Ok(())
+draws.add(url"https://hooks.example.com/shop/1") -> Ok(())
+draws.add(url"http://localhost/") -> Ok(())
+draws.add(url"https://localhost/") -> Ok(())
+draws.hooks = [Hook(url"https://www.a.example//a", seen: 0), Hook(url"https://hooks.example.com/shop/1", seen: 0), Hook(url"https://localhost/", seen: 0)]
+u = url"https://hooks.example.com/shop/1"
+u = url"wss://localhost:8443/a"
+u = url"https://www.a.example//a"
+u = url"http://www.a.example/a%20b#a"
+u = url"https://hooks.example.com/shop/1"
+u = url"https://www.a.example//a"
+u = url"https://hooks.example.com/shop/1"
+u = url"https://ada@127.0.0.1/"
+# draws.nobody_is_forgotten, trace 3
+draws.add(url"https://a.example//a") -> Ok(())
+draws.add(url"https://[2001:db8::1]/a/?") -> Ok(())
+draws.add(url"https://hooks.example.com/shop/1") -> Ok(())
+draws.add(url"http://localhost/") -> Ok(())
+draws.hooks = [Hook(url"postgres://[::1]:8443/?", seen: 10), Hook(url"postgres://[::1]:8443/?", seen: 10), Hook(url"postgres://[::1]:8443/?", seen: -1), Hook(url"https://ada@127.0.0.1/a", seen: 9), Hook(url"http://localhost/", seen: 9), Hook(url"https://ada@127.0.0.1/a", seen: 9), Hook(url"https://hooks.example.com/shop/1", seen: 9), Hook(url"http://www.a.example/a/#a", seen: 6539), Hook(url"https://a.example//a", seen: 0), Hook(url"https://[2001:db8::1]/a/?", seen: 0), Hook(url"https://hooks.example.com/shop/1", seen: 0)]
+u = url"https://a.example//a"
+u = url"https://ada@127.0.0.1/a"
+u = url"https://hooks.example.com/shop/1"
+u = url"postgres://[2001:db8::1]/a?a=1#a"
+u = url"http://localhost/"
+u = url"https://[2001:db8::1]:65535/a/#"
+u = url"http://localhost/"
+u = url"wss://10.0.0.1/a/b"

@@ -62,6 +62,7 @@ const FORMS: &[(&str, Form)] = forms![
     rates,
     bytes_prims,
     date_prims,
+    url_prims,
     array_prims,
     matches_prim,
     range_has,
@@ -78,7 +79,6 @@ const FORMS: &[(&str, Form)] = forms![
     memos,
     budgets,
     kernel,
-    machine_bodies,
     devices,
     replicated,
     given_places,
@@ -219,8 +219,8 @@ fn a_node_is_named_by_its_form() {
 #[test]
 fn a_node_the_evaluator_does_not_have_is_refused() {
     let has = |e: &Expr| {
-        use ExprKind::{Bytes, Cast, Float, Look, Project, TryCall};
-        matches!(e.kind, Bytes(_) | Cast(_) | Float(_) | Project { .. } | Look { .. } | TryCall(_))
+        use ExprKind::{Bytes, Cast, Float, Liveness, Look, Project, TryCall};
+        matches!(e.kind, Bytes(_) | Cast(_) | Float(_) | Liveness { .. } | Project { .. } | Look { .. } | TryCall(_))
     };
     for e in nodes().into_iter().filter(|e| !has(e)) {
         let what = pending::name(&e.kind);
@@ -348,8 +348,8 @@ fn plain() -> Lir {
         crash: false,
         calls_out: Vec::new(),
         timed: false,
+        ahead: false,
         horizon: None,
-        eventually: false,
         mentions: Mentions::default(),
         body: *one(),
     });
@@ -454,7 +454,6 @@ fn what_a_declaration_has_is_named_by_its_form() {
         ("kernel", |l| l.flows.push(flow())),
         ("kernel", |l| (l.rules[0].kind, l.rules[0].task) = (RuleKind::Task, Some(task()))),
         ("kernel", |l| l.kernel = Some(kernel())),
-        ("machine_bodies", |l| l.fns[0].body = Body::Machine(*one())),
         ("devices", |l| l.states[0].role = StateRole::Device),
         ("devices", |l| l.states[0].role = StateRole::Ledger(TypeId(2))),
         ("replicated", |l| l.states[0].level = Some(Level::Eventual)),

@@ -391,7 +391,7 @@ fn is_only_its_parts(ty: &Ty) -> bool {
 /// Of the others every value comes soon, or what they hold is drawn again.
 fn repeats(p: &Program, ty: &Ty) -> bool {
     match ty {
-        Ty::Text | Ty::Token | Ty::Where(..) | Ty::Len(..) => true,
+        Ty::Text | Ty::Token | Ty::Url | Ty::Where(..) | Ty::Len(..) => true,
         _ if is_number(ty) => true,
         Ty::Named(t, _) => match &p.ty(*t).def {
             TypeDef::Alias(t) => repeats(p, t),
@@ -447,6 +447,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         Ty::Text => Value::text(&draw.text()),
         // Few, so that two are often one.
         Ty::Id(_) => Value::Id(draw.rng.between(1, 9)),
+        Ty::Url => Value::Url(draw::url(draw.rng, &draw.known.mentions.urls).as_str().into()),
         Ty::Token => Value::Token(draw.text().as_str().into()),
         Ty::Time => Value::Time(draw.time()),
         Ty::Date => Value::Date(draw.date()),
@@ -512,7 +513,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         },
         Ty::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
         Ty::Func(..) | Ty::RangeOf(_) => return Err(GenError::Exhausted(show_ty(prog, ty))),
-        Ty::Bytes | Ty::Regex | Ty::Url | Ty::Data | Ty::Param(_) => {
+        Ty::Bytes | Ty::Regex | Ty::Data | Ty::Param(_) => {
             return Err(GenError::Undrawn(show_ty(prog, ty)));
         }
     })

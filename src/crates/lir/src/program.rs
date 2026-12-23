@@ -405,6 +405,8 @@ pub struct Param {
     pub labels: Vec<LabelKind>,
     /// The optimiser showed that every caller gives a value that conforms: no check at entry.
     pub trusted: bool,
+    /// Of `own T`: the ledger of `T`. A trace takes the argument from there, for nobody hands on what nobody owns.
+    pub owned: Option<StateId>,
 }
 
 /// The body of a `fn` or rule.
@@ -714,6 +716,9 @@ pub enum Fall {
 pub struct Timer {
     pub rule: RuleId,
     pub fired: RuleId,
+    /// A call of `rule` that changes nothing changes nothing at a later time either, in the same states: it asks no
+    /// handler, the clock and chance among them.
+    pub timeless: bool,
 }
 
 /// The runs of a task, by key, and what takes one from its start to its end.
@@ -818,10 +823,10 @@ pub struct Law {
     pub calls_out: Vec<RuleId>,
     /// Time passes in its trace.
     pub timed: bool,
-    /// The largest `within`, in nanoseconds.
+    /// It says `eventually` or `within`: what comes after the last step of its trace counts too.
+    pub ahead: bool,
+    /// The longest `within`, in nanoseconds; `None` where it says `eventually` too, or a length that only a trace gives.
     pub horizon: Option<i128>,
-    /// It says `eventually`.
-    pub eventually: bool,
     pub body: Expr,
     /// What the draws of its traces lean on.
     pub mentions: Mentions,

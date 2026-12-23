@@ -32,6 +32,17 @@ module Spec
       ].freeze
       SEPARATORS = [" ", ",", "\n", "-", ".", "/", ":", ", "].freeze
 
+      # Scheme, user, host, port, path, query and fragment of an address: how rarely each is there, and what it is one of.
+      URL_PARTS = [
+        [1, %w[https:// https:// https:// http:// wss:// postgres://]],
+        [8, %w[ada@ ada:pw@]],
+        [1, %w[a.example b.example www.a.example localhost 127.0.0.1 10.0.0.1 [::1] [2001:db8::1]]],
+        [4, %w[:1 :8080 :8443 :65535]],
+        [1, %w[/ / /a /a/b /a/ /a%20b //a /a@b:1]],
+        [4, %w[?a=1 ?a=1&b=%26 ? ?a=/?@:]],
+        [8, ["#a", "#", "#a?b/c", "#a#b"]]
+      ].freeze
+
       def initialize(rng, mentions, there = Sights.new)
         @rng = rng
         @mentions = mentions
@@ -117,6 +128,7 @@ module Spec
         when :bool then @rng.chance(1, 2)
         when :id then @rng.between(1, 9)
         when :text, :token then text
+        when :url then url
         when :alias then draw(type.of)
         when :where then draw(type.base)
         when :sized then sized(draw(type.of), type.lo, type.hi)
@@ -267,6 +279,13 @@ module Spec
 
       # The first of a month.
       def begins(year, month) = ::Time.utc(year, month).to_i / Dates::DAY
+
+      # One that the program mentions, or one made of parts that are easily taken for others.
+      def url
+        return @rng.pick(@mentions.urls) if @rng.below(16) < 5 && @mentions.urls.any?
+
+        URL_PARTS.filter_map { |odds, some| @rng.pick(some) if odds == 1 || @rng.chance(1, odds) }.join
+      end
 
       # Of a length in bits drawn first; one in four is negative.
       def magnitude

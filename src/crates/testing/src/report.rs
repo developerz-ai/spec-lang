@@ -95,6 +95,24 @@ pub struct Traces {
     pub calls: Vec<Calls>,
     /// Of a law that compares two traces: all the above counts pairs of them, and this what only pairs have.
     pub pairs: Option<Pairs>,
+    /// No evidence: whoever keeps results is told of it apart ([`crate::Judged::begun`]).
+    pub(crate) begun: Begun,
+}
+
+/// What the traces of a law took from the laws that narrow their starts ([`crate::Runner::begun`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Begun {
+    /// Of each trace with a drawn start, in the order of the traces.
+    pub says: Vec<String>,
+    /// To draw those starts, and to ask the laws about them.
+    pub took: Took,
+}
+
+impl Begun {
+    fn add(&mut self, later: Begun) {
+        self.says.extend(later.says);
+        self.took = self.took.and(later.took);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -140,6 +158,7 @@ impl Tally for Traces {
         self.faults += later.faults;
         self.given = self.given.take().or(later.given);
         self.refused_by.extend(later.refused_by);
+        self.begun.add(later.begun);
         self.pairs = match (self.pairs, later.pairs) {
             (Some(a), Some(b)) => Some(Pairs { met: a.met.zip(b.met).map(|(a, b)| a + b) }),
             (one, other) => one.or(other),

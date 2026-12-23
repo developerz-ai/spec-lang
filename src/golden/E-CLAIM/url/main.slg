@@ -1,0 +1,15 @@
+// An address is written in one way, that of the URL standard, so that equal ones are one text. What it is not yet, the
+// edit makes of it.
+const good: Url = url"https://a.example/x?y=1#z";
+const no_path: Url = url"https://a.example"; //~ E-CLAIM
+const other_case: Url = url"HTTPS://A.Example/X"; //~ E-CLAIM
+const port_it_has_anyway: Url = url"https://a.example:443/"; //~ E-CLAIM
+const up_and_down: Url = url"https://a.example/x/../y"; //~ E-CLAIM
+const a_space: Url = url"https://a.example/a b"; //~ E-CLAIM
+const short_number: Url = url"http://127.1/"; //~ E-CLAIM
+const no_scheme: Url = url"a.example/x"; //~ E-CLAIM
+const no_host: Url = url"mailto:ada@a.example"; //~ E-CLAIM
+const a_file: Url = url"file:///tmp/x"; //~ E-CLAIM
+const a_large_port: Url = url"https://a.example:65536/"; //~ E-CLAIM
+const no_number: Url = url"https://1.2.3.256/"; //~ E-CLAIM
+const from_a_value: Url = url"https://{no_scheme.host}/"; //~ E-CLAIM

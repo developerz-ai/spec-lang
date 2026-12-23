@@ -355,7 +355,7 @@
         { "name": "support.function.core.slg", "match": "\\b(?:now|try_call|all|race|timeout)\\b(?=\\s*\\()" },
         {
           "name": "entity.name.type.slg support.type.core.slg",
-          "match": "\\b(?:Int|Decimal|Money|Float|Time|Date|Text|Bytes|Bool|Option|Result|List|Set|Map|Range|Id|Trace|Token|Atomic|Array|Replicated|[ui](?:8|16|32|64))\\b"
+          "match": "\\b(?:Int|Decimal|Money|Float|Time|Date|Text|Bytes|Bool|Option|Result|List|Set|Map|Range|Id|Trace|Token|Url|Atomic|Array|Replicated|[ui](?:8|16|32|64))\\b"
         },
         { "name": "variable.other.constant.slg constant.other.slg", "match": "\\b[A-Z][A-Z0-9_]+(?!(?![²³])\\w)" },
         { "name": "entity.name.type.class.slg", "match": "\\p{Lu}(?:(?![²³])\\w)*" },

@@ -7,7 +7,7 @@ use spec_lang_ir::{DeclRef, ExprKind, InterpPart, Program, RuleKind, Ty, TypeDef
 use spec_lang_testing::{Check, Config, Reads, Table};
 use spec_lang_wire::{Sha256, sha256};
 use std::cell::{OnceCell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The hash of all a check could read. Equal keys, equal results.
 pub type Key = Hash;
@@ -49,6 +49,24 @@ impl<'a> Keys<'a> {
 
     /// The key of `check`.
     pub fn key(&self, check: Check) -> Key {
+        self.of_reads(check, &self.reads.by(check), true)
+    }
+
+    /// The key of a law without the laws that narrow its starts. With what those made of the worlds that were drawn
+    /// ([`spec_lang_testing::Runner::begun`]) it says as much as [`Keys::key`]. `None`: no other law narrows them.
+    pub fn apart(&self, check: Check) -> Option<Key> {
+        let Check::Law(l) = check else { return None };
+        let others: Vec<DeclRef> =
+            self.reads.narrowed_by(l).into_iter().filter(|k| *k != l).map(DeclRef::Law).collect();
+        let mut roots = self.reads.by(check);
+        for k in &others {
+            roots.remove(k);
+        }
+        (!others.is_empty()).then(|| self.of_reads(check, &roots, false))
+    }
+
+    /// Of all that `roots` come to. `narrowed`: also of which laws narrow the starts.
+    fn of_reads(&self, check: Check, roots: &BTreeSet<DeclRef>, narrowed: bool) -> Key {
         let Keys { p, index, config, .. } = self;
         let mut h = self.begun.clone();
         let kind = check.kind();
@@ -62,7 +80,9 @@ impl<'a> Keys<'a> {
         samples(p, check, config).iter().for_each(|n| h.part(&n.to_be_bytes()));
         if let Check::Law(l) = check {
             // Which laws narrow its starts hangs on rules it does not read, those that write what the laws read.
-            self.reads.narrowed_by(l).iter().for_each(|k| h.part(p.qualified(&p.law(*k).info).as_bytes()));
+            if narrowed {
+                self.reads.narrowed_by(l).iter().for_each(|k| h.part(p.qualified(&p.law(*k).info).as_bytes()));
+            }
             h.part(b"");
             // So do which rules lead to one, and how far time goes at once.
             let starting = self.reads.starting(l).into_iter().filter_map(|r| index.get(DeclRef::Rule(r)));
@@ -71,27 +91,27 @@ impl<'a> Keys<'a> {
             self.reads.lengths(l).iter().for_each(|d| h.part(&d.to_be_bytes()));
             h.part(b"");
         }
-        h.part(&self.read_by(check).0);
+        h.part(&self.read_by(check, roots).0);
         Hash(h.finish())
     }
 
     /// The hash of the declarations that `check` could come to.
-    fn read_by(&self, check: Check) -> Hash {
+    fn read_by(&self, check: Check, roots: &BTreeSet<DeclRef>) -> Hash {
         if !matches!(check, Check::Row(..)) {
-            return self.reached(check);
+            return self.reached(check, roots);
         }
         let known = self.of_rows.borrow().get(&check.decl()).copied();
         known.unwrap_or_else(|| {
-            let now = self.reached(check);
+            let now = self.reached(check, roots);
             self.of_rows.borrow_mut().insert(check.decl(), now);
             now
         })
     }
 
-    fn reached(&self, check: Check) -> Hash {
+    fn reached(&self, check: Check, roots: &BTreeSet<DeclRef>) -> Hash {
         let Keys { p, index, config, .. } = self;
         let mut h = Sha256::new();
-        let roots: Vec<_> = self.reads.by(check).into_iter().collect();
+        let roots: Vec<_> = roots.iter().copied().collect();
         let reached = index.places(&roots);
         let mut written: Vec<_> = (0u32..).zip(&reached).map(|(at, place)| (place, at)).collect();
         written.sort_unstable();

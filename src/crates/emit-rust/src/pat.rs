@@ -580,8 +580,15 @@ impl Fx<'_, '_> {
         self.arms(scrutinee, &arms)
     }
 
-    /// The part of `value` at `path`, where a pattern has held.
+    /// The part of `value` at `path`, where a pattern has held. An item of a tuple is always there, as a field is.
     pub fn project(&mut self, value: &Expr, path: &[PathStep], ty: &LTy) -> Code {
+        let items: Vec<u32> =
+            path.iter().filter_map(|s| if let PathStep::TupleItem(i) = s { Some(*i) } else { None }).collect();
+        if items.len() == path.len() {
+            let of = self.expr(value);
+            let text = items.iter().fold(of.receiver(), |text, i| format!("{text}.{i}"));
+            return Code { text, atomic: true, simple: of.simple && of.place, copy: self.cx.copy(ty), ..of };
+        }
         let part = Expr { kind: ExprKind::Local("part".into()), ty: ty.clone(), ..value.clone() };
         let bind = PatStep::Bind { name: "part".into(), path: path.to_vec(), ty: ty.clone() };
         self.arms(value, &[(&Pat { steps: vec![bind] }, Does::Give(&part))])

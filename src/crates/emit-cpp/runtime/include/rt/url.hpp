@@ -5,6 +5,8 @@
 
 namespace rt {
 
+// In the normal form of the URL standard, which whoever makes one has seen to: equal ones are one text, and each part
+// only has to be cut out of it.
 struct Url {
   Text text;
   friend std::strong_ordering operator<=>(const Url&, const Url&) = default;
@@ -13,5 +15,15 @@ struct Url {
     return "url" + show(value.text);
   }
 };
+
+// `https`.
+Text scheme(const Url& url);
+// `a.example`, and `[::1]` with its brackets.
+Text host(const Url& url);
+Option<Int> port(const Url& url);
+// `/a/b`, or nothing where nothing follows the host.
+Text path(const Url& url);
+Option<Text> query(const Url& url);
+Option<Text> fragment(const Url& url);
 
 }  // namespace rt

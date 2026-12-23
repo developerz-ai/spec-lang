@@ -80,7 +80,7 @@ class Sights {
 template <class Typed>
 struct Mentions : Plain {
   std::function<void(Seen<Typed>&)> consts = {};
-  // Only the numbers that are no Int.
+  // Only the numbers that are no Int, and the addresses.
   Typed of = {};
 };
 

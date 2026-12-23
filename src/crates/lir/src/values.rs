@@ -225,6 +225,8 @@ fn value(ty: &LTy, written: &str) -> Result<Expr, String> {
             let items = items.split(',').filter(|s| !s.is_empty()).map(|x| value(of, x));
             node(ExprKind::List(items.collect::<Result<_, _>>()?), ty.clone())
         }
+        LTy::Option(_) if written == "none" => node(ExprKind::None, ty.clone()),
+        LTy::Option(of) => node(ExprKind::Some(Box::new(value(of, written)?)), ty.clone()),
         LTy::Qty(of, _) => Expr { ty: ty.clone(), ..value(of, written)? },
         _ => int(number(written)?, ty.clone()),
     })
@@ -261,6 +263,9 @@ fn signature(op: Prim) -> Result<(Vec<(LTy, bool)>, LTy), String> {
             "Text" => LTy::Text,
             "Bytes" => LTy::Bytes,
             "Date" => LTy::Date,
+            "Url" => LTy::Url,
+            "Option[Int]" => LTy::option(LTy::Int),
+            "Option[Text]" => LTy::option(LTy::Text),
             "Exact" => LTy::Exact,
             "Rounding" => LTy::Named(ROUNDING),
             "List[Int]" => LTy::list(LTy::Int),

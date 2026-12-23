@@ -46,7 +46,7 @@ const FAMILIES: &[Family] = &[
     (file!("float.rb"), &["Spec::Floats", "Spec.float", "Spec::Type::FLOAT"]),
     (file!("bytes.rb"), &["Spec::Bytes", "Spec::Type::BYTES"]),
     (file!("time.rb"), &["Spec::Type::TIME", "Spec::Type::DATE", "Spec::Dates"]),
-    (file!("identity.rb"), &["Spec::Type.id", "Spec::Type::URL", "Spec::Type::TOKEN"]),
+    (file!("identity.rb"), &["Spec::Type.id", "Spec::Type::URL", "Spec::Urls", "Spec::Type::TOKEN"]),
     (file!("unit.rb"), &["Spec::Type.measured", "Spec::Type.money"]),
     (file!("array.rb"), &["Spec::Arrays"]),
     (file!("interval.rb"), &["Spec::Interval", "Spec::Intervals"]),

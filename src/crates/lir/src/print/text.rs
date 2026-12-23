@@ -190,10 +190,11 @@ impl<'l> Printer<'l> {
 
     /// What the draws of a check lean on.
     fn mentions(&mut self, m: &Mentions) {
-        let Mentions { ints, times, dates, decimals, texts, consts } = m;
+        let Mentions { ints, times, dates, urls, decimals, texts, consts } = m;
         let mut said: Vec<String> = ints.iter().map(i128::to_string).collect();
         said.extend(times.iter().map(|t| time_text(*t)));
         said.extend(dates.iter().map(|d| format!("date\"{d}\"")));
+        said.extend(urls.iter().map(|t| format!("url\"{t}\"")));
         said.extend(decimals.iter().map(|n| n.text(None)));
         said.extend(texts.iter().map(|t| format!("{t:?}")));
         said.extend(consts.iter().map(|c| self.lir.constant(*c).info.qualified.clone()));
@@ -478,7 +479,8 @@ impl<'l> Printer<'l> {
         ps.iter()
             .map(|p| {
                 let d = p.default.as_ref().map(|e| format!(" = {}", self.expr(e, 1))).unwrap_or_default();
-                format!("{}: {} check {}{d}", p.name, self.lty(&p.ty), self.dty(&p.check))
+                let own = if p.owned.is_some() { "own " } else { "" };
+                format!("{}: {own}{} check {}{d}", p.name, self.lty(&p.ty), self.dty(&p.check))
             })
             .collect::<Vec<_>>()
             .join(", ")

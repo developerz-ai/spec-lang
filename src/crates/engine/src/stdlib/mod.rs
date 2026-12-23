@@ -32,7 +32,7 @@ pub(crate) type Args = Vec<Option<Value>>;
 /// Names read without parentheses.
 const PROPERTIES: &[&str] = &[
     "size", "bytes", "first", "last", "keys", "values", "entries", "list", "steps", "states", "event", "reply",
-    "before", "after", "year", "month", "day", "weekday",
+    "before", "after", "year", "month", "day", "weekday", "scheme", "host", "port", "path", "query", "fragment",
 ];
 
 impl Interp<'_> {
@@ -64,6 +64,7 @@ impl Interp<'_> {
             v if v.is_measure() => self.measure_prop(v, &name, span)?,
             Value::Bytes(b) => bytes::bytes_prop(b, &name),
             Value::Date(d) => date_prop(*d, &name),
+            Value::Url(t) => self.url_prop(t, &name),
             Value::Group(items) => items.iter().find(|(n, _)| *n == name).map(|(_, x)| x.clone()),
             _ => None,
         };
@@ -146,6 +147,20 @@ impl Interp<'_> {
             out[slot] = Some(v);
         }
         Ok(out)
+    }
+
+    fn url_prop(&self, t: &str, name: &str) -> Option<Value> {
+        let url = Address::read(t).ok()?;
+        let text = |t: Option<String>| self.option(t.map(|t| Value::text(&t)));
+        Some(match name {
+            "scheme" => Value::text(&url.scheme),
+            "host" => Value::text(&url.host?),
+            "port" => self.option(url.port.map(|n| Value::Int(n.into()))),
+            "path" => Value::text(&url.path.to_string()),
+            "query" => text(url.query),
+            "fragment" => text(url.fragment),
+            _ => return None,
+        })
     }
 
     pub(crate) fn option(&self, v: Option<Value>) -> Value {

@@ -3,13 +3,16 @@
 use crate::open::Open;
 use crate::{Cache, Key, Keys, Shelf, Trouble, replay};
 use spec_lang_ident::{Hash, Index};
+use spec_lang_ir::LawId;
 use spec_lang_testing::{
-    Allowance, Check, CheckResult, Config, Counterexample, Coverage, Found, Kind, Report, Runner, Seen, Status, covered,
+    Allowance, Begun, Check, CheckResult, Config, Counterexample, Coverage, Found, Kind, Report, Runner, Seen, Status,
+    covered,
 };
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object, sha256};
 use spec_lang_world::Stopwatch;
 use spec_lang_world::stack::with_stack;
+use std::collections::BTreeMap;
 
 /// Whether a run may lean on earlier ones. Without a cache every check runs and nothing is kept.
 #[derive(Debug)]
@@ -178,6 +181,8 @@ pub struct Runs<'a> {
     /// Whether what broke a check is tried again.
     tries_again: bool,
     runner: Runner<'a>,
+    /// What the laws that narrow the starts of a law make of them, once it was asked for. By law.
+    begun: BTreeMap<LawId, Option<Begun>>,
     pub cost: Cost,
 }
 
@@ -199,7 +204,7 @@ impl<'a> Runs<'a> {
         };
         let tries_again = matches!(store, Store::On(_));
         let keys = Keys::of(&program.prog, index, &config);
-        Runs { program, keys, config, cache, tries_again, runner, cost: Cost::default() }
+        Runs { program, keys, config, cache, tries_again, runner, begun: BTreeMap::new(), cost: Cost::default() }
     }
 
     /// The evaluation steps of the checks, also of those whose pass is known ([`Runner::steps`]).
@@ -219,9 +224,9 @@ impl<'a> Runs<'a> {
 
     /// The result of a check that passed when all it reads was as it is now, unless a case has been found since that it
     /// was not tried on.
-    pub fn known(&self, check: Check) -> Option<CheckResult> {
+    pub fn known(&mut self, check: Check) -> Option<CheckResult> {
         let (cache, key) = self.place(check)?;
-        let passed = Passed::of(cache, &key)?;
+        let passed = self.passed(cache, check, &key)?;
         (passed.tried == self.open(cache, check).stamp()).then(|| self.report(check, &passed.seen))?
     }
 
@@ -237,7 +242,7 @@ impl<'a> Runs<'a> {
             return self.runner.check(check).check;
         };
         let open = self.open(cache, check);
-        let passed = Passed::of(cache, &key).and_then(|p| Some((self.report(check, &p.seen)?, p)));
+        let passed = self.passed(cache, check, &key).and_then(|p| Some((self.report(check, &p.seen)?, p)));
         // What the other checks may take does not hang on what is known: a pass costs what it took.
         let passed = passed.filter(|(result, _)| self.runner.count(result.took));
         if let Some((result, _)) = passed.as_ref().filter(|(_, p)| p.tried == open.stamp()) {
@@ -251,22 +256,52 @@ impl<'a> Runs<'a> {
         }
         // What broke it before, then what it passed on, else a run as if nothing were known.
         let again = open.still_broken(&mut self.runner);
-        let (mut result, found) = match (again, passed) {
-            (Some(again), _) => (again.check, again.found),
-            (None, Some((passed, _))) => (passed, None),
+        let (mut result, found, begun) = match (again, passed) {
+            (Some(again), _) => (again.check, again.found, None),
+            (None, Some((passed, _))) => (passed, None, None),
             (None, None) => {
                 let now = self.runner.check(check);
-                (now.check, now.found)
+                (now.check, now.found, Some(now.begun))
             }
         };
         if result.status == Status::Pass {
-            Passed { seen: Seen::of(&result), tried: open.stamp() }.keep(cache, &key);
+            let passed = Passed { seen: Seen::of(&result), tried: open.stamp() };
+            passed.keep(cache, &key);
+            if let (Some(apart), Some(begun)) = (self.apart(cache, check), begun)
+                && let Some(seen) = passed.seen.without(begun.took)
+            {
+                cache.put(Shelf::Passes, &apart.any, true);
+                Passed { seen, ..passed }.keep(cache, &apart.of(&begun.says));
+            }
         }
         if let Some(found) = found.filter(|_| self.tries_again) {
             self.name(cache, check, &mut result, &found);
             open.keep(cache, &key, &result, &found);
         }
         result
+    }
+
+    /// The kept pass of a check, by all it reads. An edit of a law is one of what each law reads whose starts it narrows,
+    /// and mostly lets the same worlds in as before: then what they gave stands, which costs the drawing of the starts.
+    fn passed(&mut self, cache: &Cache, check: Check, key: &Hash) -> Option<Passed> {
+        if let Some(passed) = Passed::of(cache, key) {
+            return Some(passed);
+        }
+        let Check::Law(l) = check else { return None };
+        // Where the law itself is another, or what it traces, nothing is kept of it, and its starts are not drawn.
+        let apart = self.apart(cache, check).filter(|apart| cache.get(Shelf::Passes, &apart.any).is_some())?;
+        let begun = self.begun.entry(l).or_insert_with(|| self.runner.begun(l)).as_ref()?;
+        let own = Passed::of(cache, &apart.of(&begun.says))?;
+        let passed = Passed { seen: own.seen.and(begun.took), ..own };
+        passed.keep(cache, key);
+        Some(passed)
+    }
+
+    /// Where a law is kept apart from those that narrow its starts, with the steps of its own runs alone. Not among
+    /// trials: they may take so many steps together, and drawing the starts to look is none of them.
+    fn apart(&self, cache: &Cache, check: Check) -> Option<Apart> {
+        let own = self.keys.apart(check).filter(|_| self.tries_again)?;
+        Some(Apart { any: cache.own(&Hash(sha256(&[b"apart", &own.0])))?, own: cache.own(&own)? })
     }
 
     /// What breaks a check that is red: a kept case that does so still, else what a run comes to.
@@ -306,6 +341,22 @@ impl<'a> Runs<'a> {
     /// The hash of all that `check` could read.
     pub fn key(&self, check: Check) -> Key {
         self.keys.key(check)
+    }
+}
+
+/// The places of a law whose starts other laws narrow.
+struct Apart {
+    /// Says that a pass is kept under some starts.
+    any: Hash,
+    own: Hash,
+}
+
+impl Apart {
+    /// Where the pass is that began so.
+    fn of(&self, begun: &[String]) -> Hash {
+        let parts: Vec<&[u8]> =
+            [b"begun".as_slice(), &self.own.0].into_iter().chain(begun.iter().map(String::as_bytes)).collect();
+        Hash(sha256(&parts))
     }
 }
 

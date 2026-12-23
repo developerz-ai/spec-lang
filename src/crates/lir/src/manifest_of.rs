@@ -22,6 +22,8 @@ fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
                 ir::NoteValue::Variant { name, args: inner } => {
                     NoteValue::Variant { name: name.clone(), args: args(inner, span)? }
                 }
+                // Of a declared type, whose claim `check` has asked: `http.post("/orders/pay")`.
+                ir::NoteValue::Value(ir::Expr { kind: ir::ExprKind::Text(t), .. }) => NoteValue::Text(t.clone()),
                 ir::NoteValue::Bool(_)
                 | ir::NoteValue::Name(_)
                 | ir::NoteValue::Value(_)

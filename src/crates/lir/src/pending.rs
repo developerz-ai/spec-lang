@@ -195,9 +195,11 @@ pub fn engine(lir: &Lir) -> Vec<Diag> {
     nodes(lir, |e| matches!(e, ExprKind::Engine { .. } | ExprKind::Emit { .. } | ExprKind::Start { .. }))
 }
 
-/// `eventually` and `within`.
+/// `eventually` and `within`, and the time of a state of a trace.
 pub fn liveness(lir: &Lir) -> Vec<Diag> {
-    nodes(lir, |e| matches!(e, ExprKind::Liveness { .. }))
+    let mut all = nodes(lir, |e| matches!(e, ExprKind::Liveness { .. }));
+    all.extend(prims(lir, |p| matches!(p, Prim::WorldAt)));
+    all
 }
 
 /// `ToData` and `FromData`.
@@ -313,6 +315,11 @@ pub fn date_prims(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| p.name().starts_with("date."))
 }
 
+/// `url.*`.
+pub fn url_prims(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| p.name().starts_with("url."))
+}
+
 /// `array.*`.
 pub fn array_prims(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| p.name().starts_with("array."))
@@ -408,13 +415,6 @@ pub fn kernel(lir: &Lir) -> Vec<Diag> {
         (Some(k), true) => vec![of(&lir.state(k.now).info, "a program that reads the clock")],
         _ => found,
     }
-}
-
-/// `machine { }`.
-pub fn machine_bodies(lir: &Lir) -> Vec<Diag> {
-    let bodies = lir.fns.iter().map(|f| &f.body).chain(lir.rules.iter().map(|r| &r.body));
-    let machine = |b: &Body| if let Body::Machine(e) = b { Some(e.span) } else { None };
-    bodies.filter_map(machine).map(|at| refused(at, "a `machine` body")).collect()
 }
 
 /// `@mmio`, and the owned values of a type.

@@ -38,9 +38,7 @@ pub(super) fn of(facts: &Facts, r: &Rule) -> Commit {
     }
     r.olds.iter().for_each(|(_, e)| at.expr(e));
     match &r.body {
-        Body::Expr(e) => at.expr(e),
-        // Nobody has looked into one.
-        Body::Machine(_) => (at.ever, at.late) = (true, true),
+        Body::Expr(e) | Body::Machine(e) => at.expr(e),
         // Nothing of the program to put back: what a library did stays done.
         Body::Extern(_) | Body::Template => {}
     }

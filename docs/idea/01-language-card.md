@@ -101,6 +101,7 @@ rule pay(id: Id[Account], n: Cents) = {
 | Equality | `==` is structural on every type |
 | `Time` or `Duration` | one type, `Time`; `now()` is time since the world began, `10min` is the same unit. A moment is a `Time` too: there is no `Instant` |
 | Dates | `date"2026-12-23"` is a `Date`: a day of the calendar, without a time and without a zone. `due + 3` is three days later, `later - earlier` an `Int` of days. None is made from a `Time`: which day it is depends on where, so whoever calls says it |
+| Addresses | `url"https://a.example/x?y=1"` is a `Url`: an address with a host, in the one form that the URL standard gives it, so equal ones are one text. `u.scheme`, `u.host` and `u.path` are `Text`; `u.port`, `u.query` and `u.fragment` are there or `none`. It is no `Text`, `"{u}"` is |
 | Arithmetic | `+ - * /`; `Time / Time` is a number, `Int * Time` is a `Time`; on `Int` use `a.div(b, floor)`, because `/` on `Int` is an open choice; `/` on `Money` and `Decimal` gives an unrounded `Decimal` |
 | Ids, random | `Id.fresh()`, `random.token()`, `random.int(1..=6)`: effects, seeded and replayable in tests |
 | Errors | a name after `fail` or `else` declares itself; give it data with `type Held(by: Id[User]);` |

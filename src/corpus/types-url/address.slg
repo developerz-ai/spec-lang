@@ -1,0 +1,423 @@
+// types-url pins: a `Url` is an address with a host, in the one form in which the URL standard writes it, so two are equal
+// when their texts are. Its parts are cut out of that text; none of them can be mistaken for another.
+// The rows of `parts` are what the test data of the standard says of these addresses (`rows.py` beside this file).
+
+use errors;
+
+type Parts(
+  scheme: Text,
+  host: Text,
+  port: Option[Int],
+  path: Text,
+  query: Option[Text],
+  fragment: Option[Text],
+);
+
+type Safe = Url where self.scheme == "https" and self.port == none;
+type Hook(to: Safe, seen: Int = 0);
+
+const home: Url = url"https://hooks.example.com/shop/1";
+
+state hooks: Map[Int, Hook];
+
+@cases( // parts, by rows.py
+  (url"http://example.org/") -> Parts("http", "example.org", none, "/", none, none),
+  (url"http://user:pass@foo:21/bar;par?b#c")
+    -> Parts("http", "foo", Some(21), "/bar;par", Some("b"), Some("c")),
+  (url"https://test@test/") -> Parts("https", "test", none, "/", none, none),
+  (url"https://test/") -> Parts("https", "test", none, "/", none, none),
+  (url"non-special://test@test/x") -> Parts("non-special", "test", none, "/x", none, none),
+  (url"non-special://test/x") -> Parts("non-special", "test", none, "/x", none, none),
+  (url"http://example.org/foo/foo.com")
+    -> Parts("http", "example.org", none, "/foo/foo.com", none, none),
+  (url"http://example.org/foo/:foo.com")
+    -> Parts("http", "example.org", none, "/foo/:foo.com", none, none),
+  (url"http://f:21/%20b%20?%20d%20#%20e")
+    -> Parts("http", "f", Some(21), "/%20b%20", Some("%20d%20"), Some("%20e")),
+  (url"http://f/c") -> Parts("http", "f", none, "/c", none, none),
+  (url"http://f:0/c") -> Parts("http", "f", Some(0), "/c", none, none),
+  (url"http://example.org/foo/:foo.com/")
+    -> Parts("http", "example.org", none, "/foo/:foo.com/", none, none),
+  (url"http://example.org/foo/bar#/")
+    -> Parts("http", "example.org", none, "/foo/bar", none, Some("/")),
+  (url"http://example.org/foo/bar#;?")
+    -> Parts("http", "example.org", none, "/foo/bar", none, Some(";?")),
+  (url"http://example.org/:23") -> Parts("http", "example.org", none, "/:23", none, none),
+  (url"http://x/hello") -> Parts("http", "x", none, "/hello", none, none),
+  (url"http://a:b@c:29/d") -> Parts("http", "c", Some(29), "/d", none, none),
+  (url"http://%C3%A9@example.com/") -> Parts("http", "example.com", none, "/", none, none),
+  (url"http://example.org/foo/:@c:29")
+    -> Parts("http", "example.org", none, "/foo/:@c:29", none, none),
+  (url"http://&a:foo(b%5Dc@d:2/") -> Parts("http", "d", Some(2), "/", none, none),
+  (url"http://:%3A%40c@d:2/") -> Parts("http", "d", Some(2), "/", none, none),
+  (url"http://foo.com:b@d/") -> Parts("http", "d", none, "/", none, none),
+  (url"http://foo.com//@") -> Parts("http", "foo.com", none, "//@", none, none),
+  (url"http://foo.com/") -> Parts("http", "foo.com", none, "/", none, none),
+  (url"http://a:b@c/") -> Parts("http", "c", none, "/", none, none),
+  (url"ws://a@b/c") -> Parts("ws", "b", none, "/c", none, none),
+  (url"http://foo/bar") -> Parts("http", "foo", none, "/bar", none, none),
+  (url"http://foo/path;a??e#f#g") -> Parts("http", "foo", none, "/path;a", Some("?e"), Some("f#g")),
+  (url"http://foo/abcd?efgh?ijkl") -> Parts("http", "foo", none, "/abcd", Some("efgh?ijkl"), none),
+  (url"http://foo/abcd#foo?bar") -> Parts("http", "foo", none, "/abcd", none, Some("foo?bar")),
+  (url"http://[2001::1]/") -> Parts("http", "[2001::1]", none, "/", none, none),
+  (url"http://[::7f00:1]/") -> Parts("http", "[::7f00:1]", none, "/", none, none),
+  (url"http://[::d01:4403]/") -> Parts("http", "[::d01:4403]", none, "/", none, none),
+  (url"http://example.com/") -> Parts("http", "example.com", none, "/", none, none),
+  (url"ftp://example.com/") -> Parts("ftp", "example.com", none, "/", none, none),
+  (url"https://example.com/") -> Parts("https", "example.com", none, "/", none, none),
+  (url"ws://example.com/") -> Parts("ws", "example.com", none, "/", none, none),
+  (url"wss://example.com/") -> Parts("wss", "example.com", none, "/", none, none),
+  (url"http://example.org/foo/example.com/")
+    -> Parts("http", "example.org", none, "/foo/example.com/", none, none),
+  (url"http://example.org/foo/bar#%CE%B2")
+    -> Parts("http", "example.org", none, "/foo/bar", none, Some("%CE%B2")),
+  (url"ssh://example.com/foo/bar.git")
+    -> Parts("ssh", "example.com", none, "/foo/bar.git", none, none),
+  (url"file://server/file") -> Parts("file", "server", none, "/file", none, none),
+  (url"file://test/") -> Parts("file", "test", none, "/", none, none),
+  (url"http://example.com/foo/") -> Parts("http", "example.com", none, "/foo/", none, none),
+  (url"http://example.com/foo/bar/") -> Parts("http", "example.com", none, "/foo/bar/", none, none),
+  (url"http://example.com/(%28:%3A%29)")
+    -> Parts("http", "example.com", none, "/(%28:%3A%29)", none, none),
+  (url"http://example.com//foo//bar")
+    -> Parts("http", "example.com", none, "//foo//bar", none, none),
+  (url"http://example.com/@asdf%40") -> Parts("http", "example.com", none, "/@asdf%40", none, none),
+  (url"http://www.google.com/foo?bar=baz#")
+    -> Parts("http", "www.google.com", none, "/foo", Some("bar=baz"), Some("")),
+  (url"http://www.google.com/foo?bar=baz#%20%C2%BB")
+    -> Parts("http", "www.google.com", none, "/foo", Some("bar=baz"), Some("%20%C2%BB")),
+  (url"http://www.google.com/") -> Parts("http", "www.google.com", none, "/", none, none),
+  (url"http://192.168.0.1/") -> Parts("http", "192.168.0.1", none, "/", none, none),
+  (url"http://www/foo%2Ehtml") -> Parts("http", "www", none, "/foo%2Ehtml", none, none),
+  (url"http://www/foo/html") -> Parts("http", "www", none, "/foo/html", none, none),
+  (url"http://foo:81/") -> Parts("http", "foo", Some(81), "/", none, none),
+  (url"httpa://foo:80/") -> Parts("httpa", "foo", Some(80), "/", none, none),
+  (url"https://foo/") -> Parts("https", "foo", none, "/", none, none),
+  (url"https://foo:80/") -> Parts("https", "foo", Some(80), "/", none, none),
+  (url"ftp://foo/") -> Parts("ftp", "foo", none, "/", none, none),
+  (url"ftp://foo:80/") -> Parts("ftp", "foo", Some(80), "/", none, none),
+  (url"gopher://foo:70/") -> Parts("gopher", "foo", Some(70), "/", none, none),
+  (url"gopher://foo:443/") -> Parts("gopher", "foo", Some(443), "/", none, none),
+  (url"ws://foo/") -> Parts("ws", "foo", none, "/", none, none),
+  (url"ws://foo:81/") -> Parts("ws", "foo", Some(81), "/", none, none),
+  (url"ws://foo:443/") -> Parts("ws", "foo", Some(443), "/", none, none),
+  (url"ws://foo:815/") -> Parts("ws", "foo", Some(815), "/", none, none),
+  (url"wss://foo:80/") -> Parts("wss", "foo", Some(80), "/", none, none),
+  (url"wss://foo:81/") -> Parts("wss", "foo", Some(81), "/", none, none),
+  (url"wss://foo/") -> Parts("wss", "foo", none, "/", none, none),
+  (url"wss://foo:815/") -> Parts("wss", "foo", Some(815), "/", none, none),
+  (url"https://example.com/aaa/?query")
+    -> Parts("https", "example.com", none, "/aaa/", Some("query"), none),
+  (url"http://www.example.com/") -> Parts("http", "www.example.com", none, "/", none, none),
+  (url"http://a:b@www.example.com/") -> Parts("http", "www.example.com", none, "/", none, none),
+  (url"http://pple.com/") -> Parts("http", "pple.com", none, "/", none, none),
+  (url"http://:b@www.example.com/") -> Parts("http", "www.example.com", none, "/", none, none),
+  (url"http://a@www.example.com/") -> Parts("http", "www.example.com", none, "/", none, none),
+  (url"http://www.example.com/aaa/test.txt")
+    -> Parts("http", "www.example.com", none, "/aaa/test.txt", none, none),
+  (url"http://www.example2.com/") -> Parts("http", "www.example2.com", none, "/", none, none),
+  (url"http://googoo.com/") -> Parts("http", "googoo.com", none, "/", none, none),
+  (url"http://www.foo.bar.com/") -> Parts("http", "www.foo.bar.com", none, "/", none, none),
+  (url"https://x/%EF%BF%BD?%EF%BF%BD#%EF%BF%BD")
+    -> Parts("https", "x", none, "/%EF%BF%BD", Some("%EF%BF%BD"), Some("%EF%BF%BD")),
+  (url"http://go.com/") -> Parts("http", "go.com", none, "/", none, none),
+  (url"sc://fa%C3%9F.ExAmPlE/") -> Parts("sc", "fa%C3%9F.ExAmPlE", none, "/", none, none),
+  (url"http://go/@ogle.com") -> Parts("http", "go", none, "/@ogle.com", none, none),
+  (url"http://.//") -> Parts("http", ".", none, "//", none, none),
+  (url"http://./") -> Parts("http", ".", none, "/", none, none),
+  (url"http://google.com/foo/") -> Parts("http", "google.com", none, "/foo/", none, none),
+  (url"wss://camelcase/") -> Parts("wss", "camelcase", none, "/", none, none),
+  (url"http://../") -> Parts("http", "..", none, "/", none, none),
+  (url"h://.") -> Parts("h", ".", none, "", none, none),
+  (url"http://foo:%F0%9F%92%A9@example.com/bar")
+    -> Parts("http", "example.com", none, "/bar", none, none),
+  (url"http://%F0%9F%98%80x@host/") -> Parts("http", "host", none, "/", none, none),
+  (url"http://a:%F0%9F%98%80x@host/") -> Parts("http", "host", none, "/", none, none),
+  (url"http://%F0%9F%98%80@host/") -> Parts("http", "host", none, "/", none, none),
+  (url"https://localhost/?q=%F0%9F%94%A5")
+    -> Parts("https", "localhost", none, "/", Some("q=%F0%9F%94%A5"), none),
+  (url"https://localhost/#%F0%9F%94%A5")
+    -> Parts("https", "localhost", none, "/", none, Some("%F0%9F%94%A5")),
+  (url"https://%40test%40test@example:800/")
+    -> Parts("https", "example", Some(800), "/", none, none),
+  (url"https://%40%40@example/") -> Parts("https", "example", none, "/", none, none),
+  (url"http://host/?%27") -> Parts("http", "host", none, "/", Some("%27"), none),
+  (url"notspecial://host/?'") -> Parts("notspecial", "host", none, "/", Some("'"), none),
+  (url"http://user@example.org/some/path")
+    -> Parts("http", "example.org", none, "/some/path", none, none),
+  (url"http://user:pass@example.org:21/smth")
+    -> Parts("http", "example.org", Some(21), "/smth", none, none),
+  (url"http://user:pass@example.org:21/some/path")
+    -> Parts("http", "example.org", Some(21), "/some/path", none, none),
+  (url"sc://ho/i") -> Parts("sc", "ho", none, "/i", none, none),
+  (url"sc://ho/pa?i") -> Parts("sc", "ho", none, "/pa", Some("i"), none),
+  (url"sc://ho/pa#i") -> Parts("sc", "ho", none, "/pa", none, Some("i")),
+  (url"sc://%C3%B1.test/") -> Parts("sc", "%C3%B1.test", none, "/", none, none),
+  (url"sc://%/") -> Parts("sc", "%", none, "/", none, none),
+  (url"sc://%C3%B1/x") -> Parts("sc", "%C3%B1", none, "/x", none, none),
+  (url"foo://host/") -> Parts("foo", "host", none, "/", none, none),
+  (url"http://host/") -> Parts("http", "host", none, "/", none, none),
+  (url"http://127.0.0.1:10100/relative_import.html")
+    -> Parts("http", "127.0.0.1", Some(10100), "/relative_import.html", none, none),
+  (url"http://facebook.com/?foo=%7B%22abc%22")
+    -> Parts("http", "facebook.com", none, "/", Some("foo=%7B%22abc%22"), none),
+  (url"https://localhost:3000/jqueryui@1.2.3")
+    -> Parts("https", "localhost", Some(3000), "/jqueryui@1.2.3", none, none),
+  (url"http://host:9000/path?query#frag")
+    -> Parts("http", "host", Some(9000), "/path", Some("query"), Some("frag")),
+  (url"http://example.org/foo/bar?a=b&c=d")
+    -> Parts("http", "example.org", none, "/foo/bar", Some("a=b&c=d"), none),
+  (url"http://example.org/foo/bar??a=b&c=d")
+    -> Parts("http", "example.org", none, "/foo/bar", Some("?a=b&c=d"), none),
+  (url"http://foo.bar/baz?qux#foo%08bar")
+    -> Parts("http", "foo.bar", none, "/baz", Some("qux"), Some("foo%08bar")),
+  (url"http://foo.bar/baz?qux#foo%22bar")
+    -> Parts("http", "foo.bar", none, "/baz", Some("qux"), Some("foo%22bar")),
+  (url"http://foo.bar/baz?qux#foo%3Cbar")
+    -> Parts("http", "foo.bar", none, "/baz", Some("qux"), Some("foo%3Cbar")),
+  (url"http://foo.bar/baz?qux#foo%3Ebar")
+    -> Parts("http", "foo.bar", none, "/baz", Some("qux"), Some("foo%3Ebar")),
+  (url"http://foo.bar/baz?qux#foo%60bar")
+    -> Parts("http", "foo.bar", none, "/baz", Some("qux"), Some("foo%60bar")),
+  (url"http://www.example.com/#%41%a")
+    -> Parts("http", "www.example.com", none, "/", none, Some("%41%a")),
+  (url"http://www.example.com/#a%EF%B7%90")
+    -> Parts("http", "www.example.com", none, "/", none, Some("a%EF%B7%90")),
+  (url"http://1.2.3.4/") -> Parts("http", "1.2.3.4", none, "/", none, none),
+  (url"http://192.168.1.1/") -> Parts("http", "192.168.1.1", none, "/", none, none),
+  (url"http://192.168.257.com/") -> Parts("http", "192.168.257.com", none, "/", none, none),
+  (url"http://0.0.1.0/") -> Parts("http", "0.0.1.0", none, "/", none, none),
+  (url"http://256.com/") -> Parts("http", "256.com", none, "/", none, none),
+  (url"http://59.154.201.255/") -> Parts("http", "59.154.201.255", none, "/", none, none),
+  (url"http://999999999.com/") -> Parts("http", "999999999.com", none, "/", none, none),
+  (url"http://10000000000.com/") -> Parts("http", "10000000000.com", none, "/", none, none),
+  (url"http://255.255.255.255/") -> Parts("http", "255.255.255.255", none, "/", none, none),
+  (url"https://0.0.0.0/") -> Parts("https", "0.0.0.0", none, "/", none, none),
+  (url"https://127.0.0.1/") -> Parts("https", "127.0.0.1", none, "/", none, none),
+  (url"http://0.255.255.255/") -> Parts("http", "0.255.255.255", none, "/", none, none),
+  (url"http://0.0.255.255/") -> Parts("http", "0.0.255.255", none, "/", none, none),
+  (url"http://0.255.0.0/") -> Parts("http", "0.255.0.0", none, "/", none, none),
+  (url"http://0.0.255.0/") -> Parts("http", "0.0.255.0", none, "/", none, none),
+  (url"http://192.168.0.1../") -> Parts("http", "192.168.0.1..", none, "/", none, none),
+  (url"http://0.0.0.000000000000000000z/")
+    -> Parts("http", "0.0.0.000000000000000000z", none, "/", none, none),
+  (url"http://0.0.0.100000000000000000z/")
+    -> Parts("http", "0.0.0.100000000000000000z", none, "/", none, none),
+  (url"asdf://%43%7C/") -> Parts("asdf", "%43%7C", none, "/", none, none),
+  (url"file://h/C:/") -> Parts("file", "h", none, "/C:/", none, none),
+  (url"file://h/") -> Parts("file", "h", none, "/", none, none),
+  (url"file://spider///") -> Parts("file", "spider", none, "///", none, none),
+  (url"file://lion//localhost//pig") -> Parts("file", "lion", none, "//localhost//pig", none, none),
+  (url"file://tea/rooibos") -> Parts("file", "tea", none, "/rooibos", none, none),
+  (url"file://tea/?chai") -> Parts("file", "tea", none, "/", Some("chai"), none),
+  (url"file://host/C:") -> Parts("file", "host", none, "/C:", none, none),
+  (url"file://host/C:/") -> Parts("file", "host", none, "/C:/", none, none),
+  (url"file://host/dir/C") -> Parts("file", "host", none, "/dir/C", none, none),
+  (url"file://host/c:/foo/bar") -> Parts("file", "host", none, "/c:/foo/bar", none, none),
+  (url"abc://x/y/z/") -> Parts("abc", "x", none, "/y/z/", none, none),
+  (url"file://x/C:/") -> Parts("file", "x", none, "/C:/", none, none),
+  (url"file://example.net/C:/") -> Parts("file", "example.net", none, "/C:/", none, none),
+  (url"file://1.2.3.4/C:/") -> Parts("file", "1.2.3.4", none, "/C:/", none, none),
+  (url"file://[1::8]/C:/") -> Parts("file", "[1::8]", none, "/C:/", none, none),
+  (url"file://one/two") -> Parts("file", "one", none, "/two", none, none),
+  (url"http://[1::]/") -> Parts("http", "[1::]", none, "/", none, none),
+  (url"http://[::]/") -> Parts("http", "[::]", none, "/", none, none),
+  (url"http://[0:1:2:3:4:5:6:7]/") -> Parts("http", "[0:1:2:3:4:5:6:7]", none, "/", none, none),
+  (url"http://[a:b:c:de:ff:0:1:ac]/")
+    -> Parts("http", "[a:b:c:de:ff:0:1:ac]", none, "/", none, none),
+  (url"http://[1::2:0:0:3:0]/") -> Parts("http", "[1::2:0:0:3:0]", none, "/", none, none),
+  (url"http://[1:2:3:4:5:6:0:8]/") -> Parts("http", "[1:2:3:4:5:6:0:8]", none, "/", none, none),
+  (url"http://[::8]/") -> Parts("http", "[::8]", none, "/", none, none),
+  (url"http://[2001::c0a8:1]/") -> Parts("http", "[2001::c0a8:1]", none, "/", none, none),
+  (url"sc://%C3%B1") -> Parts("sc", "%C3%B1", none, "", none, none),
+  (url"sc://%C3%B1?x") -> Parts("sc", "%C3%B1", none, "", Some("x"), none),
+  (url"sc://%C3%B1#x") -> Parts("sc", "%C3%B1", none, "", none, Some("x")),
+  (url"tftp://foobar.com/someconfig;mode=netascii")
+    -> Parts("tftp", "foobar.com", none, "/someconfig;mode=netascii", none, none),
+  (url"ut2004://10.10.10.10:7777/Index.ut2")
+    -> Parts("ut2004", "10.10.10.10", Some(7777), "/Index.ut2", none, none),
+  (url"redis://foo:bar@somehost:6379/0?baz=bam&qux=baz")
+    -> Parts("redis", "somehost", Some(6379), "/0", Some("baz=bam&qux=baz"), none),
+  (url"rsync://foo@host:911/sup") -> Parts("rsync", "host", Some(911), "/sup", none, none),
+  (url"git://github.com/foo/bar.git")
+    -> Parts("git", "github.com", none, "/foo/bar.git", none, none),
+  (url"irc://myserver.com:6999/channel?passwd")
+    -> Parts("irc", "myserver.com", Some(6999), "/channel", Some("passwd"), none),
+  (url"dns://fw.example.org:9999/foo.bar.org?type=TXT")
+    -> Parts("dns", "fw.example.org", Some(9999), "/foo.bar.org", Some("type=TXT"), none),
+  (url"ldap://localhost:389/ou=People,o=JNDITutorial")
+    -> Parts("ldap", "localhost", Some(389), "/ou=People,o=JNDITutorial", none, none),
+  (url"git+https://github.com/foo/bar")
+    -> Parts("git+https", "github.com", none, "/foo/bar", none, none),
+  (url"non-special://%E2%80%A0/") -> Parts("non-special", "%E2%80%A0", none, "/", none, none),
+  (url"non-special://H%4fSt/path") -> Parts("non-special", "H%4fSt", none, "/path", none, none),
+  (url"non-special://[1:2:0:0:5::]/")
+    -> Parts("non-special", "[1:2:0:0:5::]", none, "/", none, none),
+  (url"non-special://[1:2::3]/") -> Parts("non-special", "[1:2::3]", none, "/", none, none),
+  (url"non-special://[1:2::3]:80/") -> Parts("non-special", "[1:2::3]", Some(80), "/", none, none),
+  (url"http://0x7f.0.0.0x7g/") -> Parts("http", "0x7f.0.0.0x7g", none, "/", none, none),
+  (url"http://[0:1:0:1:0:1:0:1]/") -> Parts("http", "[0:1:0:1:0:1:0:1]", none, "/", none, none),
+  (url"http://[1:0:1:0:1:0:1:0]/") -> Parts("http", "[1:0:1:0:1:0:1:0]", none, "/", none, none),
+  (url"http://example.org/test?%22")
+    -> Parts("http", "example.org", none, "/test", Some("%22"), none),
+  (url"http://example.org/test?%3C")
+    -> Parts("http", "example.org", none, "/test", Some("%3C"), none),
+  (url"http://example.org/test?%3E")
+    -> Parts("http", "example.org", none, "/test", Some("%3E"), none),
+  (url"http://example.org/test?%E2%8C%A3")
+    -> Parts("http", "example.org", none, "/test", Some("%E2%8C%A3"), none),
+  (url"http://example.org/test?%23%23")
+    -> Parts("http", "example.org", none, "/test", Some("%23%23"), none),
+  (url"http://example.org/test?%GH")
+    -> Parts("http", "example.org", none, "/test", Some("%GH"), none),
+  (url"http://example.org/test?a#%EF")
+    -> Parts("http", "example.org", none, "/test", Some("a"), Some("%EF")),
+  (url"http://example.org/test?a#%GH")
+    -> Parts("http", "example.org", none, "/test", Some("a"), Some("%GH")),
+  (url"a://b/test-a-colon-slash-slash-b.html")
+    -> Parts("a", "b", none, "/test-a-colon-slash-slash-b.html", none, none),
+  (url"http://example.org/test?a#b%00c")
+    -> Parts("http", "example.org", none, "/test", Some("a"), Some("b%00c")),
+  (url"non-spec://example.org/test?a#b%00c")
+    -> Parts("non-spec", "example.org", none, "/test", Some("a"), Some("b%00c")),
+  (url"file://ab/p") -> Parts("file", "ab", none, "/p", none, none),
+  (url"https://example.org/#link") -> Parts("https", "example.org", none, "/", none, Some("link")),
+  (url"https://www.example.com/path%7B%7Fpath.html?query%27%7F=query#fragment%3C%7Ffragment")
+    -> Parts(
+      "https",
+      "www.example.com",
+      none,
+      "/path%7B%7Fpath.html",
+      Some("query%27%7F=query"),
+      Some("fragment%3C%7Ffragment"),
+    ),
+  (url"https://user:pass%5B%7F@foo/bar") -> Parts("https", "foo", none, "/bar", none, none),
+  (url"foo://%20!%22$%&'()*+,-.%3B%3C%3D%3E%40%5B%5C%5D%5E_%60%7B%7C%7D~@host/")
+    -> Parts("foo", "host", none, "/", none, none),
+  (url"wss://%20!%22$%&'()*+,-.%3B%3C%3D%3E%40%5B%5D%5E_%60%7B%7C%7D~@host/")
+    -> Parts("wss", "host", none, "/", none, none),
+  (url"foo://joe:%20!%22$%&'()*+,-.%3A%3B%3C%3D%3E%40%5B%5C%5D%5E_%60%7B%7C%7D~@host/")
+    -> Parts("foo", "host", none, "/", none, none),
+  (url"wss://joe:%20!%22$%&'()*+,-.%3A%3B%3C%3D%3E%40%5B%5D%5E_%60%7B%7C%7D~@host/")
+    -> Parts("wss", "host", none, "/", none, none),
+  (url"wss://host/%20!%22$%&'()*+,-./:;%3C=%3E@[/]%5E_%60%7B|%7D~")
+    -> Parts("wss", "host", none, "/%20!%22$%&'()*+,-./:;%3C=%3E@[/]%5E_%60%7B|%7D~", none, none),
+  (url"http://foo.09../") -> Parts("http", "foo.09..", none, "/", none, none),
+  (url"https://x/%00y") -> Parts("https", "x", none, "/%00y", none, none),
+  (url"https://x/?%00y") -> Parts("https", "x", none, "/", Some("%00y"), none),
+  (url"https://x/?#%00y") -> Parts("https", "x", none, "/", Some(""), Some("%00y")),
+  (url"https://x/?%EF%BF%BFy") -> Parts("https", "x", none, "/", Some("%EF%BF%BFy"), none),
+  (url"https://x/?#%EF%BF%BFy") -> Parts("https", "x", none, "/", Some(""), Some("%EF%BF%BFy")),
+  (url"https://ab/") -> Parts("https", "ab", none, "/", none, none),
+  (url"constructor://HOST:80") -> Parts("constructor", "HOST", Some(80), "", none, none),
+  (url"data://example.com:8080/pathname?search#hash")
+    -> Parts("data", "example.com", Some(8080), "/pathname", Some("search"), Some("hash")),
+  (url"data://test/b") -> Parts("data", "test", none, "/b", none, none),
+  (url"javascript://example.com:8080/pathname?search#hash")
+    -> Parts("javascript", "example.com", Some(8080), "/pathname", Some("search"), Some("hash")),
+  (url"javascript://test/b") -> Parts("javascript", "test", none, "/b", none, none),
+  (url"mailto://example.com:8080/pathname?search#hash")
+    -> Parts("mailto", "example.com", Some(8080), "/pathname", Some("search"), Some("hash")),
+  (url"mailto://test/b") -> Parts("mailto", "test", none, "/b", none, none),
+  (url"intent://example.com:8080/pathname?search#hash")
+    -> Parts("intent", "example.com", Some(8080), "/pathname", Some("search"), Some("hash")),
+  (url"intent://test/b") -> Parts("intent", "test", none, "/b", none, none),
+  (url"urn://example.com:8080/pathname?search#hash")
+    -> Parts("urn", "example.com", Some(8080), "/pathname", Some("search"), Some("hash")),
+  (url"urn://test/b") -> Parts("urn", "test", none, "/b", none, none),
+  (url"turn://example.com:8080/pathname?search#hash")
+    -> Parts("turn", "example.com", Some(8080), "/pathname", Some("search"), Some("hash")),
+  (url"turn://test/b") -> Parts("turn", "test", none, "/b", none, none),
+  (url"stun://example.com:8080/pathname?search#hash")
+    -> Parts("stun", "example.com", Some(8080), "/pathname", Some("search"), Some("hash")),
+  (url"stun://test/b") -> Parts("stun", "test", none, "/b", none, none),
+  (url"w://x:0") -> Parts("w", "x", Some(0), "", none, none),
+  (url"west://x:0") -> Parts("west", "x", Some(0), "", none, none),
+  (url"android://x:0/a") -> Parts("android", "x", Some(0), "/a", none, none),
+  (url"drivefs://x:0/a") -> Parts("drivefs", "x", Some(0), "/a", none, none),
+  (url"chromeos-steam://x:0/a") -> Parts("chromeos-steam", "x", Some(0), "/a", none, none),
+  (url"steam://x:0/a") -> Parts("steam", "x", Some(0), "/a", none, none),
+  (url"materialized-view://x:0/a") -> Parts("materialized-view", "x", Some(0), "/a", none, none),
+  (url"android-app://x:0") -> Parts("android-app", "x", Some(0), "", none, none),
+  (url"chrome-distiller://x:0") -> Parts("chrome-distiller", "x", Some(0), "", none, none),
+  (url"chrome-extension://x:0") -> Parts("chrome-extension", "x", Some(0), "", none, none),
+  (url"chrome-native://x:0") -> Parts("chrome-native", "x", Some(0), "", none, none),
+  (url"chrome-resource://x:0") -> Parts("chrome-resource", "x", Some(0), "", none, none),
+  (url"chrome-search://x:0") -> Parts("chrome-search", "x", Some(0), "", none, none),
+  (url"fuchsia-dir://x:0") -> Parts("fuchsia-dir", "x", Some(0), "", none, none),
+  (url"isolated-app://x:0") -> Parts("isolated-app", "x", Some(0), "", none, none),
+  (url"http://test/") -> Parts("http", "test", none, "/", none, none),
+  (url"file://a/") -> Parts("file", "a", none, "/", none, none),
+  (url"git://host/p") -> Parts("git", "host", none, "/p", none, none),
+  (url"git://host?q2") -> Parts("git", "host", none, "", Some("q2"), none),
+  (url"git://host?q#h") -> Parts("git", "host", none, "", Some("q"), Some("h")),
+)
+pub fn parts(of: Url) -> Parts = Parts(
+  of.scheme,
+  host: of.host,
+  port: of.port,
+  path: of.path,
+  query: of.query,
+  fragment: of.fragment,
+);
+
+@why("what is signed goes over https, and to nobody on this machine")
+@guard(to.scheme == "https" else Refused("it goes over {to.scheme}"))
+@guard(to.host != "localhost" else Refused("{to.host} is this machine"))
+@guard(to.port == none else Refused("no other port"))
+@uses(hooks[id].write)
+pub rule add(id: Int, to: Url) = {
+  hooks[id] = Hook(to);
+}
+
+error Refused(why: Text) = "the address is refused: {why}";
+
+test one_that_goes = {
+  add(1, to: home);
+  assert hooks[1].to == url"https://hooks.example.com/shop/1";
+  assert "{hooks[1].to}" == "https://hooks.example.com/shop/1";
+}
+
+test those_that_do_not = {
+  add(1, to: url"http://hooks.example.com/shop/1") -> fail Refused("it goes over http");
+  add(1, to: url"https://localhost/") -> fail Refused("localhost is this machine");
+  add(1, to: url"https://hooks.example.com:8443/") -> fail Refused("no other port");
+  assert hooks == Map();
+}
+
+// Whoever reads the first name in it goes to the wrong place.
+test the_host_is_behind_the_at = {
+  assert url"https://shop.example@evil.example/".host == "evil.example";
+  assert url"https://evil.example/@shop.example".host == "evil.example";
+  assert url"https://evil.example/?@shop.example".host == "evil.example";
+}
+
+test a_key_and_an_item = {
+  let names = Map(home -> "shop", url"https://a.example/" -> "a");
+  assert names[url"https://a.example/"] == "a";
+  assert "{names}"
+    == "Map(url\"https://a.example/\" -> \"a\", url\"https://hooks.example.com/shop/1\" -> \"shop\")";
+  assert Set(home, url"https://a.example/", home).size == 2;
+  assert [home, url"https://a.example/"].sort("{it}").first == url"https://a.example/";
+}
+
+test the_parts_make_the_whole(u: Url) = {
+  let port = match u.port {
+    Some(n) => ":{n}";
+    none => "";
+  }
+  let query = match u.query {
+    Some(t) => "?{t}";
+    none => "";
+  }
+  let fragment = match u.fragment {
+    Some(t) => "#{t}";
+    none => "";
+  }
+  let behind = "{u.host}{port}{u.path}{query}{fragment}";
+  assert "{u}" == "{u.scheme}://{behind}" or "{u}".split("@").size > 1;
+}
+
+test a_safe_one_has_no_port(u: Safe) = {
+  assert u.port == none and u.scheme == "https";
+}

@@ -242,7 +242,7 @@ fn timers(m: &mut Making<'_>, at: At, clock: Clock, timers: Vec<Tick>) -> (State
         let to = place(PlaceRoot::State(due), vec![PlaceStep::ListIndex(at.int(id32(i)))], LTy::Time);
         let body = at.value(vec![at.assign(to, next(t, one))], LTy::Unit);
         let name = format!("fired{i}");
-        made.push(Timer { rule: t.rule, fired: m.rule(at, &name, &[], body) });
+        made.push(Timer { rule: t.rule, fired: m.rule(at, &name, &[], body), timeless: t.timeless });
     }
     let t = named("to", LTy::Time);
     let set = vec![

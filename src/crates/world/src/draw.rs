@@ -94,6 +94,31 @@ fn first_of(year: i128, month: i128) -> i128 {
     365 * year + year.div_euclid(4) - year.div_euclid(100) + year.div_euclid(400) + (153 * month + 2) / 5 - 719_468
 }
 
+/// An address in its normal form: one that the check mentions, or one made of parts that are easily taken for others.
+pub fn url(rng: &mut Rng, mentioned: &[String]) -> String {
+    if rng.below(16) < 5
+        && let Some(url) = rng.pick(mentioned)
+    {
+        return url.clone();
+    }
+    URL_PARTS
+        .iter()
+        .filter_map(|(odds, some)| if *odds == 1 || rng.chance(1, *odds) { rng.pick(some) } else { None })
+        .copied()
+        .collect()
+}
+
+/// Scheme, user, host, port, path, query and fragment: how rarely each is there, and what it is one of.
+const URL_PARTS: &[(u64, &[&str])] = &[
+    (1, &["https://", "https://", "https://", "http://", "wss://", "postgres://"]),
+    (8, &["ada@", "ada:pw@"]),
+    (1, &["a.example", "b.example", "www.a.example", "localhost", "127.0.0.1", "10.0.0.1", "[::1]", "[2001:db8::1]"]),
+    (4, &[":1", ":8080", ":8443", ":65535"]),
+    (1, &["/", "/", "/a", "/a/b", "/a/", "/a%20b", "//a", "/a@b:1"]),
+    (4, &["?a=1", "?a=1&b=%26", "?", "?a=/?@:"]),
+    (8, &["#a", "#", "#a?b/c", "#a#b"]),
+];
+
 /// A decimal with `digits` after the point, in units of the last one.
 pub fn units(rng: &mut Rng, digits: u32) -> Drawn<i128> {
     Drawn::Value(match rng.below(16) {

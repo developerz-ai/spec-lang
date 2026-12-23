@@ -3,6 +3,7 @@
 
 use super::kernel::Traced;
 use super::machine::{Halted, Machine};
+use super::owned;
 use super::run::{Ctx, halt_diag};
 use super::task::{Answer, Outside, Planned};
 use super::trace::{TraceRun, begun, drawing, lead, random_event};
@@ -76,15 +77,17 @@ pub(super) fn follow<'l>(ctx: &Ctx<'l>, law: &'l Law, point: Point) -> Result<Fo
     }
     let outside = Outside::Planned { plan: point.plan, made: Vec::new() };
     m.around.traced = Some(Traced { fires: law.fires.clone(), outside: Some(outside), ..Traced::default() });
-    let start = m.seen();
+    let mut run = TraceRun::from(m.seen(), m.now());
     let calls: Vec<RuleId> = law.traced.iter().copied().filter(|r| law.calls_out.contains(r)).collect();
+    let calls = owned::callable(ctx.lir, &calls, &m.world);
     // Where only time starts the run nobody calls.
     let call = if calls.is_empty() { None } else { Some(random_event(ctx, &mut m, &mut rng, &calls, &law.mentions)?) };
     let end = drawing(&mut m, &mut rng, |m| m.scene(call.as_ref(), point.twice));
     let traced = m.around.traced.take().unwrap_or_default();
     let made = if let Some(Outside::Planned { made, .. }) = traced.outside { made } else { Vec::new() };
-    let stopped = end.err().map(|h| halt_diag(h, ctx.lir));
-    Ok(Followed { run: TraceRun { lawful_start: false, start, steps: traced.log, stopped }, call, made })
+    (run.steps, run.stopped) = (traced.log, end.err().map(|h| halt_diag(h, ctx.lir)));
+    run.look_ahead(ctx, &mut m, law);
+    Ok(Followed { run, call, made })
 }
 
 impl<'l> Machine<'l> {

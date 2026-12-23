@@ -10,6 +10,7 @@ mod list;
 mod map;
 mod set;
 mod text;
+mod url;
 
 use super::machine::{Env, Halt, Halted, Machine, mismatch, runtime, too_long};
 use super::value::Value;
@@ -103,7 +104,8 @@ impl<'l> Machine<'l> {
             | Prim::StepReply
             | Prim::StepBefore
             | Prim::StepAfter
-            | Prim::StepAt => self.general(op, a, span),
+            | Prim::StepAt
+            | Prim::WorldAt => self.general(op, a, span),
             Prim::IntAdd
             | Prim::IntSub
             | Prim::IntMul
@@ -248,6 +250,9 @@ impl<'l> Machine<'l> {
             | Prim::BytesGt
             | Prim::BytesGe => bytes::apply(op, a, span),
             Prim::DateYear | Prim::DateMonth | Prim::DateDay | Prim::DateWeekday => date(op, a, span),
+            Prim::UrlScheme | Prim::UrlHost | Prim::UrlPort | Prim::UrlPath | Prim::UrlQuery | Prim::UrlFragment => {
+                self.url(op, a, span)
+            }
             Prim::ArrayIndex | Prim::ArrayFill => array::apply(op, a, span),
             Prim::TextMatches | Prim::DataField => Err(unsupported(op, span)),
         }
@@ -278,6 +283,7 @@ impl<'l> Machine<'l> {
             (Prim::StepBefore, [V::Step(s)]) => s.before.clone(),
             (Prim::StepAfter, [V::Step(s)]) => s.after.clone(),
             (Prim::StepAt, [V::Step(s)]) => V::Time(s.at),
+            (Prim::WorldAt, [V::World(w)]) => V::Time(w.at),
             _ => return Err(no_fit(op, span)),
         })
     }

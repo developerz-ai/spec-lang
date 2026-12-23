@@ -60,7 +60,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | A check of a value | where a value is made or a part written, and where data comes from outside (a store, a foreign body). A record's or a sum's own claims are not asked again of a value that has its type, unless they read a state |
 | A write to a part | the claims of every place around it are asked of the changed copy before it is stored |
 | A program without end | a `while` turn costs one of 20,000,000 a check may spend; a call that can reach itself costs one of 30,000 levels. Out of either stops `E-RUNTIME`. Nothing else is counted |
-| A draw | `rt/draw.rs` has whole numbers, texts and sizes; `draw_time.rs`, `draw_date.rs`, `draw_amount.rs` and `draw_float.rs` the others, each only in a program that draws one. `Typed`, printed, is what was seen: the values of each type, and the numbers of each kind, for a length of time leans on no `Int` |
+| A draw | `rt/draw.rs` has whole numbers, texts and sizes; `draw_time.rs`, `draw_date.rs`, `draw_url.rs`, `draw_amount.rs` and `draw_float.rs` the others, each only in a program that draws one. `Typed`, printed, is what was seen: the values of each type, and the numbers of each kind, for a length of time leans on no `Int` |
 | A recursive type | drawn as the engine draws it: past the fifth level only the variants of least height |
 | A law | a trace is judged with eight sets of its other parameters; one that starts in a drawn world some set refutes, where the law is assumed, says nothing |
 | A failure's data | kept as `show` prints it, so two values that show alike are equal there |
@@ -94,7 +94,7 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 | What | Result |
 |---|---|
 | Corpus | 161 of 180 programs agree with the engine in the status and the digest of every check (2026-12-23); 19 hold a form that is not lowered yet and are refused by name |
-| Values | 2,850 of 2,850 lines of `values.tsv` (2026-12-23) hold in the runtime, and as printed programs, each on parameters and on literals |
+| Values | 2,961 of 2,961 lines of `values.tsv` (2026-12-23) hold in the runtime, and as printed programs, each on parameters and on literals |
 | The world | the 247 checks of `lir/vectors/world` end with the model's digest, from seed 0, one trace a law; `clippy --all-targets -D warnings` finds nothing in the programs printed |
 | `todo-app/gen/rust` | `bin/check` green; parity 68 of 68, 68 of 68 taking turns with `out/rust` over one store (`--mix`), `--race 40` with it loses none |
 | `platformer/gen/rust` | `bin/check` green; parity 46 of 46; 4 of 4 machine-dependent lines, shot hashes among them, alike with `out/rust` |

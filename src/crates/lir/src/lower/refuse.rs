@@ -83,6 +83,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Text
         | Ty::Time
         | Ty::Date
+        | Ty::Url
         | Ty::Bytes
         | Ty::Token
         | Ty::Float
@@ -105,7 +106,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
             let sized = args.iter().any(|a| matches!(a, ir::TyArg::Size(_)));
             !sized && !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t))
         }
-        Ty::Regex | Ty::Url | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) | Ty::Array(..) => false,
+        Ty::Regex | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) | Ty::Array(..) => false,
     };
     if taken { t.inside().into_iter().find_map(|t| ty(prog, t)) } else { Some(t) }
 }
@@ -126,7 +127,8 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         generics,
         params,
         result: _,
-        result_own,
+        // `ir` lets no `fn` give one.
+        result_own: _,
         // [`crate::Lir::queries`].
         access: _,
         pre: _,
@@ -140,7 +142,7 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         memo,
     } = d;
     sized(generics)?;
-    header(info, params, *result_own)?;
+    header(info, params)?;
     cost(budget)?;
     none(memo.as_ref().map(|m| m.span), "`@memo`")
 }
@@ -152,7 +154,8 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         generics,
         params,
         result: _,
-        result_own,
+        // Its `return`s enter it in a ledger.
+        result_own: _,
         access: _,
         idempotent: _,
         pre,
@@ -170,7 +173,7 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         entry_moves: _,
     } = d;
     none(generics.first().map(|g| g.span), "a rule with type parameters")?;
-    header(info, params, *result_own)?;
+    header(info, params)?;
     // How long a task may take, and what happens then, is of the kernel; `ir` refuses `@retry` on a rule.
     let task = *kind == ir::RuleKind::Task;
     let contract = pre.first().or(post.first()).filter(|_| task);
@@ -180,9 +183,9 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
 }
 
 pub(super) fn handler(h: &ir::Handler) -> R<()> {
-    let ir::Handler { info, labels: _, ops, triggers, pretend: _ } = h;
+    // Its triggers are words: a rule that has one says so itself.
+    let ir::Handler { info, labels: _, ops, triggers: _, pretend: _ } = h;
     declaration(info)?;
-    none((!triggers.is_empty()).then_some(info.name_span), "a trigger inside a handler")?;
     if is_of_the_engine(h) {
         return Ok(());
     }
@@ -202,10 +205,9 @@ pub(super) fn pretend(p: &ir::Pretend) -> R<()> {
     none(config.iter().chain(state).find(|s| !s.labels.is_empty()).map(|s| s.span), "a label")
 }
 
-fn header(info: &ir::DeclInfo, params: &[ir::Param], result_own: bool) -> R<()> {
+fn header(info: &ir::DeclInfo, params: &[ir::Param]) -> R<()> {
     declaration(info)?;
-    self::params(params)?;
-    none(result_own.then_some(info.name_span), "a result that is owned")
+    self::params(params)
 }
 
 /// What stands on a declaration of any kind. `ir` takes `@assume` on a task only, where it is a reason and no more.
@@ -220,8 +222,6 @@ fn other(labels: &[ir::Label]) -> bool {
 }
 
 pub(super) fn params(params: &[ir::Param]) -> R<()> {
-    let placed = params.iter().find(|p| p.mode != ir::Mode::Val);
-    none(placed.map(|p| p.span), "a parameter that is `own`, `ref` or `mut`")?;
     none(params.iter().find(|p| other(&p.labels)).map(|p| p.span), "a label")
 }
 

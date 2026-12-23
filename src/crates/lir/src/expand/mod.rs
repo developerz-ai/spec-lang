@@ -38,6 +38,8 @@ pub struct Tick {
     pub rule: RuleId,
     pub next: FnId,
     pub args: Vec<Expr>,
+    /// [`crate::program::Timer::timeless`].
+    pub timeless: bool,
 }
 
 /// Makes ordinary code of every form above. What a program has no meaning for yet is refused at its place.

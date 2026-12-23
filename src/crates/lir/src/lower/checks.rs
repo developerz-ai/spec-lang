@@ -112,8 +112,9 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         crash: traces_crash(prog, d),
         calls_out: called.iter().copied().filter(|r| calls_out(prog, *r)).collect(),
         timed,
+        // [`super::horizons`] says how far.
+        ahead: false,
         horizon: None,
-        eventually: false,
         body,
         mentions: mentions(prog, DeclRef::Law(id)),
     })

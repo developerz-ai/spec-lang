@@ -358,6 +358,12 @@ impl<'l> Machine<'l> {
         Ok(out)
     }
 
+    /// The same, without what each of them holds.
+    pub(super) fn falls(&mut self) -> Halted<'l, Vec<(i128, Fall)>> {
+        let Some(k) = self.kernel() else { return Ok(Vec::new()) };
+        Ok(self.due(k)?.into_iter().map(|(at, fall, _)| (at, *fall)).collect())
+    }
+
     pub(super) fn is_something_due(&mut self) -> Halted<'l, bool> {
         let Some(k) = self.kernel() else { return Ok(false) };
         Ok(!self.due(k)?.is_empty())
@@ -541,7 +547,7 @@ impl<'l> Machine<'l> {
 
     // ---- nodes ----
 
-    /// `Engine` and `Liveness`.
+    /// `Engine`.
     pub(super) fn kernel_node(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         let ExprKind::Engine { op, args } = &e.kind else { return Err(unsupported(e)) };
         let args = self.eval_all(env, args)?;

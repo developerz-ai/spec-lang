@@ -9,7 +9,7 @@ use rt::bytes::{self, Bytes};
 use rt::exact::{self, Exact};
 use rt::float::Float;
 use rt::rounding::{self, Rounding};
-use rt::{Int, R, Show, Why, budget, word};
+use rt::{Int, Opt, R, Show, Why, budget, word};
 use std::collections::BTreeMap;
 
 /// A value as the file writes it.
@@ -113,6 +113,15 @@ impl<T: Written> Written for Vec<T> {
     }
 }
 
+impl<T: Written> Written for Opt<T> {
+    fn read(t: &str) -> Self {
+        if t == "none" { Opt::None } else { Opt::Some(T::read(t)) }
+    }
+    fn write(&self) -> String {
+        if let Opt::Some(x) = self { x.write() } else { "none".into() }
+    }
+}
+
 fn mode(t: &str) -> Rounding {
     use Rounding::*;
     [Floor, Ceil, Trunc, Away, HalfEven, HalfAway].into_iter().find(|m| m.show() == t).unwrap()
@@ -210,6 +219,12 @@ fn ours(name: &str, a: &[&str]) -> Option<R<String>> {
         "date.month" => Ok(rt::date::Date(read(a[0])).month().write()),
         "date.day" => Ok(rt::date::Date(read(a[0])).day().write()),
         "date.weekday" => Ok(rt::date::Date(read(a[0])).weekday().write()),
+        "url.scheme" => Ok(rt::url::Url(read(a[0])).scheme().write()),
+        "url.host" => Ok(rt::url::Url(read(a[0])).host().write()),
+        "url.port" => Ok(rt::url::Url(read(a[0])).port().write()),
+        "url.path" => Ok(rt::url::Url(read(a[0])).path().write()),
+        "url.query" => Ok(rt::url::Url(read(a[0])).query().write()),
+        "url.fragment" => Ok(rt::url::Url(read(a[0])).fragment().write()),
         "show" => Ok(shown(a[0], a[1])?.write()),
         // Rust has them for each word.
         "int.trailing_zeros" | "int.leading_zeros" | "int.count_ones" | "print" => return None,

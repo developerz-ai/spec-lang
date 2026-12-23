@@ -265,7 +265,8 @@ impl Interp<'_> {
         match l {
             Lit::Bytes(bytes) => Ok(Value::Bytes(bytes.as_slice().into())),
             Lit::Date(d) => Ok(Value::Date(*d)),
-            Lit::Regex(_) | Lit::Url(_) => Err(Halt::unsupported(span, "a literal with a prefix")),
+            Lit::Url(t) => Ok(Value::Url(t.as_str().into())),
+            Lit::Regex(_) => Err(Halt::unsupported(span, "a literal with a prefix")),
         }
     }
 

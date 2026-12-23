@@ -18,7 +18,7 @@ use std::fmt::Write;
 /// the others every value comes soon, or what they hold is drawn again.
 pub fn repeats(g: &Gen<'_>, d: &DTy) -> bool {
     match d {
-        DTy::Text | DTy::Token | DTy::Where(..) | DTy::Len { .. } => true,
+        DTy::Text | DTy::Token | DTy::Url | DTy::Where(..) | DTy::Len { .. } => true,
         DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => true,
         DTy::Time | DTy::Date | DTy::Decimal { .. } | DTy::Exact | DTy::Float => true,
         DTy::Between { .. } | DTy::FloatRange { .. } => true,
@@ -155,7 +155,7 @@ impl<'g, 'a> Sees<'g, 'a> {
             DTy::Between { .. } | DTy::FloatRange { .. } => self.note(d),
             // What the kernel holds is in nobody's reach.
             DTy::Unit | DTy::Bool | DTy::Trace(_) | DTy::Unchecked(_) => String::new(),
-            DTy::Id(_) | DTy::Token => String::new(),
+            DTy::Id(_) | DTy::Token | DTy::Url => String::new(),
             DTy::Where(x, _) | DTy::Len { of: x, .. } => self.call(x, "value"),
             DTy::Option(x) => match self.call(x, "*value") {
                 none if none.is_empty() => none,
@@ -188,7 +188,7 @@ impl<'g, 'a> Sees<'g, 'a> {
                 }
                 TypeDef::RuleSet { .. } | TypeDef::Template => String::new(),
             },
-            DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => UNPRINTED.into(),
+            DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => UNPRINTED.into(),
         }
     }
 
@@ -218,7 +218,7 @@ impl<'g, 'a> Sees<'g, 'a> {
     }
 }
 
-/// The numbers of a kind that a check mentions, as the member that keeps them; the fractions, then the whole ones.
+/// What a check mentions of a pool, as the member that keeps it; of the numbers the fractions, then the whole ones.
 fn mentioned(pool: Pool, m: &Mentions) -> Option<String> {
     let whole = |n: i128| int_literal(n).s;
     let exact = |x: &Ratio| match x.den() {
@@ -231,12 +231,13 @@ fn mentioned(pool: Pool, m: &Mentions) -> Option<String> {
         Pool::Days => m.dates.iter().map(|d| whole(d.days())).collect(),
         Pool::Amounts => fractions.map(|x| exact(&x)).collect(),
         Pool::Floats => fractions.map(|x| float(F64::ratio(x.num(), x.den())).s).collect(),
+        Pool::Addresses => m.urls.iter().map(|t| format!("rt::Url{{{}}}", string_literal(t))).collect(),
     };
     (!all.is_empty()).then(|| format!(".{} = {{{}}}", pool.member(), all.join(", ")))
 }
 
-/// The struct of the values kept: those of each type that is drawn, and of which one may be drawn again; and the numbers
-/// that are no Int, by kind.
+/// The struct of the values kept: those of each type that is drawn, and of which one may be drawn again; and what each of
+/// the pools has.
 pub fn typed(g: &Gen<'_>, drawn: &[DTy], pools: &BTreeSet<Pool>) -> String {
     let mut out = String::from("// The values of each type of which one may be drawn again.\nstruct Typed {\n");
     let sets = if g.lir.has_labels() { LabelSet::ALL.len() } else { 1 };

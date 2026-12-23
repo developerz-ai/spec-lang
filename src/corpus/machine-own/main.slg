@@ -106,3 +106,26 @@ law nobody_twice(t: Trace[claim | release | through]) =
 
 law a_ticket_ends_when_punched(t: Trace[issue | punch]) =
   t.states.all(s => s.live(Ticket) == s.live(Ticket).sort());
+
+// What the call of the second run would hand on may have ended there: then it is not made.
+law of_two_runs(a: Trace[claim | release | either], b: Trace[claim | release | either]) =
+  a.states.first == b.states.first
+  and b.states.all(s => slots(s.free, held: s.live(Slot))
+    == slots(b.states.first.free, held: b.states.first.live(Slot)));
+
+fn slots(there: Set[0..<4], held: List[Slot]) -> Int = there.size + held.size;
+
+test one_is_held = {
+  let a = claim();
+  assert a.no == 0;
+}
+
+test the_same_one = {
+  claim() -> Slot(no: 0);
+}
+
+// Two worlds that say the same of a module have the same owners there.
+@given(one_is_held, the_same_one)
+law from_two_worlds(t: Trace[claim | release]) =
+  t.states.first.live(Slot) == [Slot(no: 0)]
+  and t.states.all(s => s.free.size + s.live(Slot).size == 4);

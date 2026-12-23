@@ -3,7 +3,7 @@
 
 use crate::found::Found;
 use crate::pending::Pending;
-use crate::report::{CheckResult, Status};
+use crate::report::{Begun, CheckResult, Status};
 use crate::trace::{Choice, Start, Turn};
 use spec_lang_diag::Diag;
 use spec_lang_engine::machine::faults::Planned;
@@ -18,6 +18,8 @@ pub struct Judged {
     pub found: Option<Found>,
     /// What its runs came to. Of a check that did not pass it depends on how many of them were still begun.
     pub came: Came,
+    /// Of a law what its traces took from the laws that narrow their starts ([`crate::Runner::begun`]).
+    pub begun: Begun,
 }
 
 /// The smallest case found that breaks a property or a law.

@@ -54,7 +54,7 @@ A vocabulary kind is checked on its expansion into core declarations; diagnostic
 ## 3. Types and subtyping
 
 ```text
-T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Token | Time | Date | lo..=hi | lo..<hi
+T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Token | Url | Time | Date | lo..=hi | lo..<hi
     | N | Id[N] | Option[T] | List[T] | Set[T] | Map[T, T] | (T, ..., T)
     | B[u]                       B numeric, u a unit                    (§5)
     | T where φ                  φ : Bool with `self` bound
@@ -92,7 +92,7 @@ Literals, lambdas, `[]`, `Map()`, `none` and holes are **checked**; everything e
 
 ```text
 T-Var     Γ(x) = T @ m ,  m ≠ moved                    ⊢ x ⇒ T (and T where self == x)
-T-Lit     n : n..=n      10ms : Time      date"2026-12-23" : Date      19.99USD : Money[USD]      9.81[u] : Float[u]
+T-Lit     n : n..=n      10ms : Time      date"2026-12-23" : Date      url"https://a.example/" : Url      19.99USD : Money[USD]      9.81[u] : Float[u]
 T-Call    Σ(f) = (x_i: T_i) -> R ! ε_f;F_f  with @pre P, @post Q
           e_i ⇐ T_i[e/x]      O += { Φ ⊨ P[e/x] }      Φ += Q[e/x, call/result]
           F_f joins the caller's F, unless `else`, try_call or a test arrow handles it here

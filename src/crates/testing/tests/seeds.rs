@@ -50,6 +50,11 @@ fn so_do_those_of_dates() {
 }
 
 #[test]
+fn so_do_those_of_addresses() {
+    agree(drawn!("draws-of-urls"), 4);
+}
+
+#[test]
 fn so_do_those_of_tokens() {
     agree(drawn!("draws-of-tokens"), 4);
 }

@@ -156,6 +156,7 @@ impl<'l> Encoder<'l> {
             | Prim::StepBefore
             | Prim::StepAfter
             | Prim::StepAt
+            | Prim::WorldAt
             | Prim::MapEntries
             | Prim::IntDivRound
             | Prim::IntWrap
@@ -208,6 +209,12 @@ impl<'l> Encoder<'l> {
             | Prim::DateMonth
             | Prim::DateDay
             | Prim::DateWeekday
+            | Prim::UrlScheme
+            | Prim::UrlHost
+            | Prim::UrlPort
+            | Prim::UrlPath
+            | Prim::UrlQuery
+            | Prim::UrlFragment
             | Prim::BytesIndex
             | Prim::BytesTake
             | Prim::BytesDrop

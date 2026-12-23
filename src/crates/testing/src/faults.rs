@@ -141,10 +141,10 @@ fn settles(ctx: &Ctx<'_>, run: &mut TraceRun, it: &mut Interp<'_>, rng: &mut Rng
     for _ in 0..FOLLOWED {
         let next = if it.waiting() > 0 {
             Next::Ready(0)
-        } else if it.only_rings(|_, _| true) {
-            return true;
-        } else {
+        } else if it.is_a_run_asleep() {
             Next::Due(0)
+        } else {
+            return true;
         };
         if !run.goes(ctx, it, next, rng) {
             return false;

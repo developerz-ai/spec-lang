@@ -16,9 +16,10 @@ use crate::faults::{self, Point, points};
 use crate::found::Found;
 use crate::plan::Check;
 use crate::premises::premises;
-use crate::report::{Calls, Pairs, Traces};
+use crate::report::{Begun, Calls, Pairs, Traces};
 use crate::scenario::{Ctx, Run};
 use crate::trace::{Choice, Moves, Pair, Start, generate};
+use crate::watched::Together;
 pub(crate) use again::again;
 pub use retold::{Retold, RetoldStep, retold};
 use runs::{Places, Runs};
@@ -34,7 +35,7 @@ use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
-use start::{Admitted, admits, lawful_world, other_params, sets, with_arguments};
+use start::{Admitted, Begins, admits, began, lawful_world, other_params, sets, with_arguments};
 use std::collections::BTreeSet;
 pub(crate) use verdict::claim;
 use verdict::{Break, How, is_open, judge};
@@ -177,6 +178,7 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
             Ok(t) => t,
             Err(d) => return RunResult { tally: Traces::default(), failure: Some(Failure::Stopped(d)), record: None },
         };
+        let begun = t.begun.clone();
         let record = ctx.cfg.digests.then(|| t.record(ctx));
         let (judged, came) = watch.alone(watch.text(), || t.judge(ctx, &law));
         let tally = |t: &OneTrace| t.tally(ctx.prog, &law, &came);
@@ -192,7 +194,7 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
         };
         watch.add(if judged.judged == 0 { came.but(watch.text()) } else { came });
         let refused_by = refused_by.into_iter().map(|l| ctx.prog.qualified(&ctx.prog.law(l).info)).collect();
-        let tally = Traces { refused_by, ..judged };
+        let tally = Traces { refused_by, begun, ..judged };
         RunResult { tally, failure, record }
     };
     let together = ctx.together();
@@ -301,6 +303,7 @@ enum Judged {
 struct OneTrace {
     /// The laws that were false of the worlds drawn for its start, when none was left.
     refused_by: BTreeSet<LawId>,
+    begun: Begun,
     runs: Runs,
     sets: Vec<Others>,
     index: u32,
@@ -408,7 +411,7 @@ fn planned_trace(ctx: &Ctx<'_>, law: &Law<'_>, point: Point, index: u32) -> Resu
         *first = with_arguments(ctx, law.decl, std::mem::take(first), call);
     }
     let runs = Runs::One(run);
-    Ok(OneTrace { refused_by: BTreeSet::new(), runs, sets, index, seed, point: Some(point) })
+    Ok(OneTrace { refused_by: BTreeSet::new(), begun: Begun::default(), runs, sets, index, seed, point: Some(point) })
 }
 
 /// Trace number `i` of a law, and the one beside it where the law compares two: a pure function of the base seed, the
@@ -418,11 +421,11 @@ fn one_trace(ctx: &Ctx<'_>, law: &Law<'_>, i: u32) -> Result<OneTrace, Diag> {
     let decl = ctx.prog.qualified(&law.decl.info);
     let seed = seed_for(ctx.cfg.seed, &decl, u64::from(i));
     let mut rng = Rng::new(seed);
-    let (mut start, mut broke_with, mut refused_by) = (Start::Reached, None, BTreeSet::new());
-    if !law.decl.given.is_empty() {
-        start = Start::Given;
-    } else if i % 2 == 1 && !ctx.cfg.reached_only {
-        match lawful_world(ctx, law, &mut rng).map_err(|d| d.in_decl(&decl))? {
+    let mut start = if law.decl.given.is_empty() { Start::Reached } else { Start::Given };
+    let (mut broke_with, mut refused_by) = (None, BTreeSet::new());
+    let (drawn, begun) = first_world(ctx, law, i, &mut rng)?;
+    if let Some(drawn) = drawn {
+        match drawn {
             Ok(drawn) => (start, broke_with) = (Start::Drawn(drawn.world), drawn.broke_with),
             Err(laws) => refused_by = laws,
         }
@@ -442,7 +445,39 @@ fn one_trace(ctx: &Ctx<'_>, law: &Law<'_>, i: u32) -> Result<OneTrace, Diag> {
             .collect::<Result<_, _>>()
             .map_err(|d| d.in_decl(&decl))?,
     };
-    Ok(OneTrace { refused_by, runs, sets, index: i, seed, point: None })
+    Ok(OneTrace { refused_by, begun, runs, sets, index: i, seed, point: None })
+}
+
+/// The drawn world that trace number `i` starts from, or the laws that left none. `None`: it starts from a reached one, or
+/// from that of the law's `@given`. With it what it took from those laws.
+fn first_world(ctx: &Ctx<'_>, law: &Law<'_>, i: u32, rng: &mut Rng) -> Result<(Option<Begins>, Begun), Diag> {
+    if !law.decl.given.is_empty() || i.is_multiple_of(2) || ctx.cfg.reached_only {
+        return Ok((None, Begun::default()));
+    }
+    let (drawn, took) = ctx.watched.by.metered(|| lawful_world(ctx, law, rng));
+    let drawn = drawn.map_err(|d| d.in_decl(&ctx.prog.qualified(&law.decl.info)))?;
+    let begun = Begun { says: vec![began(ctx, &drawn)], took };
+    Ok((Some(drawn), begun))
+}
+
+/// What the traces of a law take from the laws that narrow its starts ([`Traces::begun`]), without a step of any.
+/// `None` where the law says so itself, or a start cannot be drawn.
+pub(crate) fn begun(ctx: &mut Ctx<'_>, l: LawId) -> Option<Begun> {
+    let (program, prog, cfg) = (ctx.program, ctx.prog, ctx.cfg);
+    let law = Law::new(prog, l).filter(|law| law.decl.given.is_empty())?;
+    let name = prog.qualified(&law.decl.info);
+    let one = |ctx: &mut Ctx<'_>, i| {
+        let mut rng = Rng::new(seed_for(cfg.seed, &name, u64::from(i)));
+        let (begun, failure) = match first_world(ctx, &law, i, &mut rng) {
+            Ok((_, begun)) => (begun, None),
+            Err(d) => (Begun::default(), Some(Failure::Stopped(d))),
+        };
+        RunResult { tally: Traces { begun, ..Traces::default() }, failure, record: None }
+    };
+    let together = Together::default();
+    let start = || Ctx::watching(program, cfg, &together).studied(&law.mentions);
+    let merged = decide(cfg.traces, cfg.jobs, Failure::weight, start, one);
+    merged.first.is_none().then_some(merged.tally.begun)
 }
 
 /// What trace number `i` of a law saw.

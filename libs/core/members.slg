@@ -96,6 +96,15 @@ type Date {
   fn weekday -> Int;
 }
 
+type Url {
+  fn scheme -> Text;
+  fn host -> Text;
+  fn port -> Option[Int];
+  fn path -> Text;
+  fn query -> Option[Text];
+  fn fragment -> Option[Text];
+}
+
 type Text {
   fn size -> Int;
   fn bytes -> Bytes;

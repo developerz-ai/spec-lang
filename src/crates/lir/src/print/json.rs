@@ -15,11 +15,12 @@ fn arr<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Json {
 }
 
 fn mentions(m: &Mentions) -> Object {
-    let Mentions { ints, times, dates, decimals, texts, consts } = m;
+    let Mentions { ints, times, dates, urls, decimals, texts, consts } = m;
     Object::new()
         .set("ints", arr(ints, |n| *n))
         .set("times", arr(times, |n| *n))
         .set("dates", arr(dates, |d| d.days()))
+        .set("urls", arr(urls, |t| t.clone()))
         .set("decimals", arr(decimals, |n| n.text(None)))
         .set("texts", arr(texts, |t| t.clone()))
         .set("consts", arr(consts, |c| c.0))
@@ -414,6 +415,7 @@ fn params(ps: &[Param]) -> Json {
             .set("default", opt(&p.default))
             .set_opt("labels", labels(&p.labels))
             .set_opt("trusted", p.trusted.then_some(true))
+            .set_opt("owned", p.owned.map(|s| s.0))
     })
 }
 
@@ -548,7 +550,15 @@ fn kernel(k: &Kernel) -> Object {
         .set("take", k.take.0)
         .set("due", k.due.0)
         .set("falls", arr(&k.falls, fall))
-        .set("timers", arr(&k.timers, |t| Object::new().set("rule", t.rule.0).set("fired", t.fired.0)))
+        .set(
+            "timers",
+            arr(&k.timers, |t| {
+                Object::new()
+                    .set("rule", t.rule.0)
+                    .set("fired", t.fired.0)
+                    .set_opt("timeless", t.timeless.then_some(true))
+            }),
+        )
         .set("set", k.set.0)
         .set("runs", arr(&k.runs, runs))
         .set("entry", k.entry.0)
@@ -815,7 +825,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("calls_out", some(&l.calls_out, |r| r.0))
                     .set_opt("timed", l.timed.then_some(true))
                     .set_opt("horizon", l.horizon)
-                    .set_opt("eventually", l.eventually.then_some(true))
+                    .set_opt("ahead", l.ahead.then_some(true))
                     .set("mentions", mentions(&l.mentions))
             }),
         )

@@ -11,8 +11,10 @@ mod expr;
 mod flows;
 mod handlers;
 mod instance;
+mod lent;
 mod member;
 mod number;
+mod owned;
 mod pattern;
 mod refuse;
 mod stmt;
@@ -21,9 +23,10 @@ mod worlds;
 use crate::eval::value::Value;
 use crate::eval::{Env, Machine};
 use crate::expand::{Tick, expand};
-use crate::node::Via;
+use crate::node::{Expr, ExprKind, Via};
 use crate::program::*;
 use crate::ty::{ClaimId, DTy, LTy};
+use crate::walk::exprs;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::num::F64;
@@ -52,12 +55,14 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         instances: Instances::default(),
         targs: Vec::new(),
         flat: flat_names(prog),
+        owned: owned::types(prog),
         ticks: Vec::new(),
     };
     let own = prog.core.ids;
     let mut types = each(&mut errors, own.first_type.index(), |i| decls::lower_type(&mut low, ir::TypeId(i)));
     let consts = each(&mut errors, prog.consts.len(), |i| decls::lower_const(&mut low, ConstId(i)));
-    let states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
+    let mut states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
+    states.append(&mut low.ledgers());
     let mut fns = each(&mut errors, own.first_fn.index(), |i| decls::lower_fn(&mut low, FnId(i)));
     let mut rules = each(&mut errors, own.first_rule.index(), |i| decls::lower_rule(&mut low, RuleId(i)));
     if prog.laws.iter().any(|l| checks::traces_crash(prog, l)) {
@@ -174,6 +179,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     if lir.laws.iter().any(|l| l.timed) {
         lir.durations = durations(prog, &lir);
     }
+    horizons(&mut lir);
     crate::names::instances(&mut lir);
     let facts = crate::facts::Facts::of(&lir);
     for a in &prog.apps {
@@ -230,6 +236,29 @@ fn durations(prog: &ir::Program, lir: &Lir) -> Vec<i128> {
     all.into_iter().collect()
 }
 
+/// Which laws ask what comes after their trace, and for how long at most (`README.md`, The fair end).
+fn horizons(lir: &mut Lir) {
+    let mut asked = Vec::new();
+    for l in &lir.laws {
+        let mut limits: Vec<Option<&Expr>> = Vec::new();
+        exprs(&l.body, &mut |x| {
+            if let ExprKind::Liveness { within, .. } = &x.kind {
+                limits.push(within.as_deref());
+            }
+        });
+        let mut m = Machine::nowhere(lir);
+        let ahead = !limits.is_empty();
+        let times = limits.into_iter().map(|d| match m.eval(&mut Env::default(), d?) {
+            Ok(Value::Time(d)) => Some(d),
+            _ => None,
+        });
+        asked.push((ahead, times.collect::<Option<Vec<i128>>>().and_then(|all| all.into_iter().max())));
+    }
+    for (l, (ahead, horizon)) in lir.laws.iter_mut().zip(asked) {
+        (l.ahead, l.horizon) = (ahead, horizon);
+    }
+}
+
 /// The program's files again, for [`Lir::sources`].
 fn copy_sources(from: &spec_lang_syntax::SourceMap) -> spec_lang_syntax::SourceMap {
     let mut to = spec_lang_syntax::SourceMap::new();
@@ -281,6 +310,8 @@ pub(crate) struct Lowerer<'p> {
     pub(crate) instances: Instances,
     /// What the type parameters of the declaration being lowered stand for; none of a generic one, which is no body.
     pub(crate) targs: Vec<TypeArg>,
+    /// The types with a ledger.
+    owned: Vec<ir::TypeId>,
     /// The triggers met so far that fall due by themselves.
     pub(crate) ticks: Vec<Tick>,
     /// What a part of a use of a kind, `Taken.status`, or a member of a type is called as one word: `Taken_status`.
@@ -347,6 +378,7 @@ impl<'p> Lowerer<'p> {
             Ty::Text => DTy::Text,
             Ty::Time => DTy::Time,
             Ty::Date => DTy::Date,
+            Ty::Url => DTy::Url,
             Ty::Bytes => DTy::Bytes,
             Ty::Token => DTy::Token,
             Ty::Float => DTy::Float,
@@ -394,9 +426,7 @@ impl<'p> Lowerer<'p> {
                 }
             }
             // `refuse::types` lets none of these through.
-            Ty::Regex | Ty::Url | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) | Ty::Array(..) => {
-                DTy::Unit
-            }
+            Ty::Regex | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) | Ty::Array(..) => DTy::Unit,
         }
     }
 

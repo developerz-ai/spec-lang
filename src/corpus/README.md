@@ -47,7 +47,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f20-conditions-logic` | 58 | `if then else` as a value, `and or not implies` precedence and short circuit, chained comparisons, `in` |
 | `f21-tuples` | 30 | tuples as values, keys and sort keys, `match` on a tuple, nested tuples, `()` |
 | `f22-range-values` | 52 | `a..=b`, `a..<b`, empty when reversed, `size list map filter all any sum fold`, bounds past a word |
-| `contracts` | 21 (5 fail) | `@pre` before the guards and behind a kept reply, `@post` with `result` and `old(..)`; a broken one stops, a drawn call that owes one is not made |
+| `contracts` | 24 (7 fail) | `@pre` before the guards and behind a kept reply, `@post` with `result` and `old(..)`, both of a place that is lent; a broken one stops, a drawn call that owes one is not made |
 | `errors-with-data` | 8 (3 fail) | a guard's error with data, in the scope of the clauses before it; data that fails, data that breaks what the error's type claims |
 | `f23-rule-guards` | 10 | guards in written order across and inside notes, a failing condition gives its guard's error, replies |
 | `f24-rule-atomic` | 11 | a failure mid-body undoes every write and drops the buffered `out.line` lines; earlier calls stay |
@@ -92,8 +92,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `draws-of-time` | 4 | what a seed draws of a `Time` and of ranges of one; its digests are worked out by `times.py` beside it |
 | `num-sizes` | 13 | the ends of a range type from constants: declared later, of another module, below zero, computed; the same constant in a type and in a body |
 | `draws-of-numbers` | 7 | what a seed draws of `Decimal`, `Decimal[s]`, `Money`, `Float`, ranges of the last two and machine words; its digests are worked out by `amounts.py` beside it |
+| `types-url` | 255 | a `Url`: its scheme, host, port, path, query and fragment, for the addresses of the URL standard's own test data that can be one; the host behind an `@`; as a text and as source, equality, a key; a guard and a claim over its parts; a hook that goes over `https` alone |
 | `types-date` | 109 | a `Date`: days after a day and between two, its year, month, day and weekday, by Python's calendar, above all around a February that is long, is not, or would be without the rule of 100; `<`, `sort`, a key; as a text and as source; a loan that is late |
 | `types-token` | 4 | a `Token`: made of a text in a test and a constant, kept in a state and in a record, given to a rule and compared, its text and its source, a key of a map; an invitation that takes the right one once and says the same of a wrong one as of none |
+| `draws-of-urls` | 3 | what a seed draws of a `Url`; its digests are worked out by `urls.py` beside it |
 | `draws-of-dates` | 3 | what a seed draws of a `Date`; its digests are worked out by `dates.py` beside it |
 | `draws-of-tokens` | 3 | what a seed draws of a `Token`; its digests are worked out by `tokens.py` beside it |
 | `draws-from-a-given` | 4 | what a seed draws of a law with a `@given`: nothing for the start, every trace is in that world, and what the law mentions leaves the start rules out; its digests are worked out by `given.py` beside it. The engine and the LIR evaluator alone run it |
@@ -105,9 +107,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `num-words` | 43 | machine words: what wraps and what does not, bits, shifts, an Int made of one and back, a word as an index, a key, a claim and state, a checksum |
 | `num-units` | 38 | quantities: literals in any unit, products, quotients and roots of units, a `Time` beside one, a rate between currencies, byte sizes, `±`, a quantity as a range, a field and state |
 | `num-time` | 46 | `Time`: literals in every unit and their text, sums, multiples, order, the members, `div` beside a state that is called `floor`, ranges, a pattern, a key, a state, a law |
-| `machine-members` | 6 | `machine` bodies and `mut` parameters: a local, a field, an item is changed where it stands, lent on from rule to rule, as it was when the call fails; members that change their value; the printers refuse it |
+| `machine-members` | 6 | `machine` bodies and `mut` parameters: a local, a field, an item is changed where it stands, lent on from rule to rule, as it was when the call fails; members that change their value |
+| `machine-lent` | 11 (2 fail) | when a call that changes places does what: arguments as they are written, a key worked out once, the writes behind the call, a reply from the middle of a loop, `ref`; a claim of the place and an entry that `@uses` does not name stop the run |
 | `machine-arrays` | 8 | `Array[T, n]` and value parameters: zeros at the start, items as places, read as a list, sizes computed in the type of a field, a bitmap whose rules and functions stand in the braces of its type; the printers refuse it |
-| `machine-own` | 8 | owned values: handed on, given back, read to their end, given back by a refused call; `s.live(T)` in laws whose traces call with what somebody owns; the printers refuse it |
+| `machine-own` | 12 | owned values: handed on, given back, read to their end, given back by a refused call; `s.live(T)` in laws whose traces call with what somebody owns, two runs side by side and two given worlds among them; the printers refuse it |
 | `notes-budgets` | 3 | `@alloc(none)` on a `fn` and a rule that look at collections, write places and read the clock, and keep nothing of unknown size; `@within` of both, stated; the printers refuse it |
 | `machine-pages` | 5 | the page allocator of a kernel, on `kernel.Bitmap`: a page has one owner from `alloc` to `release`, and no two owners ever hold one; the printers refuse it |
 | `machine-ring` | 7 | `Atomic[T]` in a state, in a record and lent: `load` `store` `replace_if` `fetch_add` in their orders, past the largest number, a queue between a writer and a reader, `s.head` in laws; the printers refuse it |
@@ -160,7 +163,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `access-flow-edges` | 11 | a `flow`: a move that no `@edge` allows is `IllegalMove`, one to the same variant needs an edge too, a whole record moves where its variant differs, one that appears has not moved; `by:` is asked before the guards; the rule that writes is the one that moves |
 | `access-flow-asked` | 10 | `by:` where only the run knows what moves, in a loop, behind a `return`, in a whole record: asked at each write, of the record and the world as they were before it; one no undoes all; also behind two keys, in an `Option`, and of several that one write moves, up to the first that no edge allows |
 | `access-flow-deadline` | 9 | `after:` on an `@edge`: a record takes it by itself, at the nanosecond, counted from when it took its variant; a move to the same variant, a new record and a `@given` begin the time anew, a refusal does not; what the clock was put past happens as soon as time passes; in a trace between the calls; C++ refuses it |
-| `access-flow-lent` | 1 | a move that a call makes in a place it is lent, `mut gate.door`, is one of the rule that lent it; only the engine has it |
+| `access-flow-lent` | 1 | a move that a call makes in a place it is lent, `mut gate.door`, is one of the rule that lent it |
 | `world-random` | 14 (1 fails) | `random.int` under a seed as a model of SplitMix64 gives it, a failed rule that gives back what it drew, a child that goes on; `store.conflict`: a lost commit runs again, the fifth is `Contended`, two of them add up |
 | `world-ids` | 11 | `Id.fresh()`: no two of a world are equal, whatever the seed, and none is one a test writes by hand; what it is of, the place says; a refused rule leaves none, a lost commit runs again, a child goes on |
 | `world-token` | 6 | `random.token()` under a seed as a model of SplitMix64 gives it: 32 digits whatever they begin with, one row with `random.int`, a failed rule that gives back what it drew |
@@ -175,7 +178,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `world-called` | 13 | a task that a task calls: the caller waits for the end of its run, one run for each key, a kept reply, `KeyReused`, the last failure, `all`, a `timeout`, a budget, a crash; and a call of a key whose run waits for its next try. One law is false, since the end of the run and what follows are two commits |
 | `world-run-facts` | 7 | `run.attempt`, `run.due` and `run.key` in the body of a task: through its tries, calls and starts, for a timer, without a key, and `@idempotent(run.due)` |
 | `world-faults` | 6 (4 fail) | what goes wrong with a task and nobody listed: a lost reply, a lost request, an outage and a crash at each call to the outside, and a start that comes twice |
-| `world-liveness` | 12 (5 fail) | `t.eventually` and `t.within`: from the step or the state they are written in; what still waits after the last step, a timer that turns idle, one that reads the clock, a run after a crash; `at` of a state |
+| `world-liveness` | 14 (6 fail) | `t.eventually` and `t.within`: from the step or the state they are written in; what still waits after the last step, a timer that turns idle, one that reads the clock, a run after a crash, a deadline; `at` of a state |
 | `vocab-handler` | 8 | a handler and its pretends that a module declares: configuration in order, by name and by default, a start that reads it, which pretend answers, a parent's pretend and one in its place, a refused rule that takes back what it sent |
 | `vocab-note-values` | 2 | notes and triggers that a module declares, one parameter of each type, its arguments in order, by name and left out: a note is data and changes nothing that runs |
 | `vocab-pretend-told` | 6 (1 fails) | what a pretend is told is held to its claims, a default reads what stands before it, what a refused rule changed in a pretend goes back, two pretends in one `@given` |
@@ -187,7 +190,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-nested` | 8 | a kind made of the kinds and the notes of another module: parts of parts, each use with its own, laws of an inner template |
 | `vocab-remembers` | 4 | a rule of a kind that takes some of the fields as its parameters, and a state for each of the others, which it reads by the name of the field |
 | `vocab-systems` | 3 | a kind whose use is a rule, which calls a part of its own for each key that all of the named states have; a note on the use stands for a rule that calls it |
-| `vocab-lent` | 4 (1 fails) | the same, and the rows that the use says are `mut` are lent to that part, whose contract is the one that the use states; the LIR and the printers refuse it |
+| `vocab-lent` | 4 (1 fails) | the same, and the rows that the use says are `mut` are lent to that part, whose contract is the one that the use states, for which the printers refuse it |
 | `vocab-table` | 4 | a kind whose laws ask of every rule that writes its rows: each under its own number, and no two alike in what `@unique` names |
 | `vocab-lists` | 6 | what a template makes of the lists of a use: a part for each field and each note, a condition over them, their names and types, a note that stands on a use more than once |
 | `vocab-errors` | 4 | `error` of `libs/errors`: raised by a guard and by `fail` with data, its code, cause, fix and status, the default status by where it is raised |

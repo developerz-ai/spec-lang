@@ -53,7 +53,7 @@ pub use pending::Pending;
 pub use plan::{Check, Table, checks, checks_of, plan};
 pub use premises::{Premise, Waits};
 pub use reads::Reads;
-pub use report::{Calls, CheckResult, Evidence, Kind, Listing, Pairs, Report, Status, Traces};
+pub use report::{Begun, Calls, CheckResult, Evidence, Kind, Listing, Pairs, Report, Status, Traces};
 pub use runner::{Runner, run_all};
 pub use sampler::{Place, Sampler, examples};
 pub use seen::Seen;

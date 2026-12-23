@@ -64,6 +64,17 @@ fn a_clause_that_nobody_wrote_for_the_last_try_is_found() {
     assert!(notes.contains("the replies are lost, from call 1 to the outside on"), "{notes}");
 }
 
+/// Such a trace ends with the last run. A deadline that is still on the way is no run.
+#[test]
+fn nobody_waits_for_a_deadline() {
+    let flow =
+        "type Door = Open | Shut; type Room(door: Door = Open); state rooms: Map[0..=2, Room] = Map(0 -> Room());
+        @edge(Open -> Shut, after: 1h) flow DoorLife(at: Room.door);
+        law law_(t: Trace[capture]) = t.states.all(w => w.rooms[0].door == Open);";
+    let found = law(&format!("{} {flow}", capture("")), only_planned());
+    assert!(found.status == Status::Pass && planned(&found) > 0, "{found:?}");
+}
+
 /// A call that nobody heard of is made again: the bank was asked twice.
 #[test]
 fn one_lost_reply_or_one_stop_is_enough_where_a_second_call_shows() {

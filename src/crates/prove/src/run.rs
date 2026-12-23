@@ -240,7 +240,7 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
         return Err(match halt {
             Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d) => *d,
             Halt::Fail(f) => Diag::load(format!("the program does not start: it fails with {}", f.name)),
-            Halt::Pass(_) => Diag::load("the program does not start"),
+            Halt::Pass(_) | Halt::Open => Diag::load("the program does not start"),
         });
     }
     let texts: Vec<Written> = decls.iter().map(|d| Written::of(prog, lir, *d)).collect();

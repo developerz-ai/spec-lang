@@ -166,13 +166,15 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::DateMonth
         | Prim::DateDay
         | Prim::DateWeekday
+        | Prim::UrlPort
         | Prim::BytesInt
         | Prim::BytesLt
         | Prim::BytesLe
         | Prim::BytesGt
         | Prim::BytesGe
         | Prim::RangeHasOf
-        | Prim::StepAt => {}
+        | Prim::StepAt
+        | Prim::WorldAt => {}
         Prim::IntWrapPow
         | Prim::IntWrapShl
         | Prim::IntWrapShr
@@ -218,6 +220,11 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::BytesConcat
         | Prim::BytesList
         | Prim::BytesOfInt
+        | Prim::UrlScheme
+        | Prim::UrlHost
+        | Prim::UrlPath
+        | Prim::UrlQuery
+        | Prim::UrlFragment
         | Prim::ArrayFill => fx.allocates = true,
     }
     fx

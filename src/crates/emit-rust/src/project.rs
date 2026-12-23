@@ -49,6 +49,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("draw_date", include_str!("../runtime/rt/draw_date.rs")),
     ("draw_float", include_str!("../runtime/rt/draw_float.rs")),
     ("draw_time", include_str!("../runtime/rt/draw_time.rs")),
+    ("draw_url", include_str!("../runtime/rt/draw_url.rs")),
     ("exact", include_str!("../runtime/rt/exact.rs")),
     ("float", include_str!("../runtime/rt/float.rs")),
     ("id", include_str!("../runtime/rt/id.rs")),

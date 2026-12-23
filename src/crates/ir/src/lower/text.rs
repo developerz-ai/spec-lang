@@ -5,6 +5,7 @@ use super::cx::{Cx, R};
 use crate::date::Date;
 use crate::error::IrError;
 use crate::expr::*;
+use crate::url::{Address, NoAddress};
 use spec_lang_syntax::ast::{self, TextLit};
 use spec_lang_syntax::{Span, parse_expr};
 use std::ops::Range;
@@ -22,6 +23,7 @@ impl Lowerer {
             None => {}
             Some("b") => return Ok(Expr::new(ExprKind::Lit(Lit::Bytes(bytes_of(t)?)), t.span)),
             Some("date") => return Ok(Expr::new(ExprKind::Lit(Lit::Date(date_of(t)?)), t.span)),
+            Some("url") => return Ok(Expr::new(ExprKind::Lit(Lit::Url(url_of(t)?)), t.span)),
             // `f"n is {n}"` of Python: a text takes values as it is.
             Some("f") => {
                 let prefix = Span { hi: t.span.lo + 1, ..t.span };
@@ -164,6 +166,25 @@ fn bytes_of(t: &TextLit) -> R<Vec<u8>> {
 
 fn date_of(t: &TextLit) -> R<Date> {
     Date::read(&t.raw).map_err(|why| IrError::error("E-CLAIM", t.span, why))
+}
+
+fn url_of(t: &TextLit) -> R<String> {
+    if t.raw.contains(['{', '}']) {
+        return Err(IrError::error("E-CLAIM", t.span, "a Url is written out: no value is put into it"));
+    }
+    match Address::as_written(&t.raw) {
+        // The standard leaves one in a query as it is; as source it would not read back.
+        Ok(_) if t.raw.contains('\\') => Err(IrError::unsupported(t.span, "a `\\` in a Url")),
+        Ok(_) => Ok(t.raw.clone()),
+        Err((NoAddress::Unicode, _)) => Err(IrError::unsupported(
+            t.span,
+            "a host outside of ASCII, `xn--` included: which names there are is not known",
+        )),
+        Err((NoAddress::Wrong(why), form)) => {
+            let no = IrError::error("E-CLAIM", t.span, why);
+            Err(if let Some(form) = form { no.with_edit(t.span, format!("url\"{form}\"")) } else { no })
+        }
+    }
 }
 
 /// What stands in a literal of bytes and cannot.

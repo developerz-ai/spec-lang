@@ -2,7 +2,7 @@
 
 use crate::pending::Pending;
 use crate::plan::Check;
-use crate::report::{Calls, CheckResult, Evidence, Pairs, Traces};
+use crate::report::{Begun, Calls, CheckResult, Evidence, Pairs, Traces};
 use spec_lang_engine::watch::Took;
 use spec_lang_ir::Program;
 use spec_lang_wire::{Json, Object};
@@ -29,6 +29,16 @@ impl Seen {
         Seen { traces, digest: result.digest, unmet, vacuous, pending, took }
     }
 
+    /// The same of a law, but for the runs that drew its starts; `None` when that is not known ([`Took::without`]).
+    pub fn without(&self, starts: Took) -> Option<Seen> {
+        Some(Seen { took: self.took.without(starts)?, ..self.clone() })
+    }
+
+    /// The same with other runs that draw the same starts.
+    pub fn and(self, starts: Took) -> Seen {
+        Seen { took: self.took.and(starts), ..self }
+    }
+
     pub fn evidence(&self, prog: &Program, check: Check, config: &Config) -> Evidence {
         Evidence::of(prog, check, config, self.traces.clone())
     }
@@ -49,7 +59,7 @@ impl Seen {
     }
 
     pub fn json(&self) -> Object {
-        let Traces { judged, steps, lawful, faults, fair: _, given, refused_by, calls, pairs } = &self.traces;
+        let Traces { judged, steps, lawful, faults, fair: _, given, refused_by, calls, pairs, begun: _ } = &self.traces;
         let refused_by: Vec<Json> = refused_by.iter().map(|law| Json::from(law.as_str())).collect();
         let counted =
             Object::new().set("judged", *judged).set("steps", *steps).set("lawful", *lawful).set("faults", *faults);
@@ -89,6 +99,7 @@ impl Seen {
                 Some(written) => Some(written.as_str()?.to_string()),
                 None => None,
             },
+            begun: Begun::default(),
             refused_by: refused_by.collect::<Option<_>>()?,
             calls: calls.collect::<Option<_>>()?,
             pairs: match traces.get("pairs") {

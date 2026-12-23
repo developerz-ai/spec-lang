@@ -149,6 +149,7 @@ impl<'p> Body<'_, 'p> {
             },
             K::Lit(Lit::Bytes(_)) => Type::Bytes,
             K::Lit(Lit::Date(_)) => Type::Date,
+            K::Lit(Lit::Url(_)) => Type::Url,
             K::Quant(..) | K::Lit(_) | K::Atomic { .. } => self.unsupported(e.span, e.kind.form()),
         }
     }

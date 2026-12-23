@@ -3,6 +3,7 @@
 
 use super::kernel::Traced;
 use super::machine::Machine;
+use super::owned;
 use super::run::{Ctx, halt_diag};
 use super::show::show;
 use super::trace::{TraceRun, random_event};
@@ -107,7 +108,11 @@ impl<'l> Pair<'l> {
         let mut run = Second { m, chances: chances.beside(), stopped: None, ends: vec![[0, 0]], parted: None };
         'run: for (at, place) in places(rng, first.steps.len()).into_iter().enumerate() {
             for _ in 0..place.own {
-                let own = random_event(ctx, &mut run.m, rng, &law.traced, &law.mentions)?;
+                let rules = owned::callable(ctx.lir, &law.traced, &run.m.world);
+                if rules.is_empty() {
+                    continue;
+                }
+                let own = random_event(ctx, &mut run.m, rng, &rules, &law.mentions)?;
                 // The order in which what a call causes would come.
                 rng.next_u64();
                 run.turn(None, at, Some(own));
@@ -128,7 +133,8 @@ impl<'l> Pair<'l> {
         }
         let Second { mut m, stopped, ends, parted, .. } = run;
         let steps = m.around.traced.take().unwrap_or_default().log;
-        let second = TraceRun { lawful_start: first.lawful_start, start: first.start.clone(), steps, stopped };
+        let begun = TraceRun::from(first.start.clone(), first.begins);
+        let second = TraceRun { lawful_start: first.lawful_start, steps, stopped, ..begun };
         Ok(Pair { second, parted: parted.unwrap_or(ends.len()), ends })
     }
 }
@@ -142,7 +148,7 @@ fn changed<'l>(
     law: &'l Law,
     event: &Event<'l>,
 ) -> Result<Option<Event<'l>>, Diag> {
-    if event.args.is_empty() {
+    if event.args.is_empty() || owned::callable(ctx.lir, &[event.rule], &m.world).is_empty() {
         return Ok(None);
     }
     let mut other = random_event(ctx, m, rng, &[event.rule], &law.mentions)?;

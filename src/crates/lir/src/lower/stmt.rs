@@ -39,14 +39,14 @@ impl<'p> Code<'_, 'p> {
         let span = s.span;
         let kind = match &s.kind {
             S::Let { name, mutable, ty, value } => {
-                let v = self.expr(value)?;
+                let v = self.value(value, out)?;
                 let check = ty.as_ref().map(|t| self.low.dty(t));
                 let lty = ty.as_ref().map_or_else(|| v.ty.clone(), |t| self.low.erase(t));
                 self.bind(name, lty.clone());
                 StmtKind::Let { name: name.to_string(), mutable: *mutable, ty: lty, check, value: v }
             }
             S::Assign { place, value } => {
-                let v = self.expr(value)?;
+                let v = self.value(value, out)?;
                 let write = StmtKind::Assign { place: self.place(place)?, value: v };
                 self.ask_write(place, false, write, out)
             }
@@ -60,8 +60,11 @@ impl<'p> Code<'_, 'p> {
                 self.ask_write(place, is_keyed, StmtKind::Mutate { place: p, op, args }, out)
             }
             S::MemberCall { .. } => return Err(self.unsupported(span, s.kind.form())),
-            S::Expr(e) => self.alone(e)?,
-            S::Return(v) => StmtKind::Return(v.as_ref().map(|e| self.expr(e)).transpose()?),
+            S::Expr(e) => match self.lending_stmt(e, out)? {
+                true => return Ok(()),
+                false => self.alone(e)?,
+            },
+            S::Return(v) => StmtKind::Return(v.as_ref().map(|e| self.value(e, out)).transpose()?),
             S::Assert(e) => StmtKind::Assert(self.expr(e)?),
             S::For { var, iter, body } => {
                 let iter = items(self.expr(iter)?);
@@ -169,8 +172,9 @@ impl<'p> Code<'_, 'p> {
                 (PlaceRoot::State(*s), self.low.erase(st), Some(st.into()))
             }
             ir::PlaceRoot::Local { name, ty: written } => {
-                let ty = self.local(name, p.span)?;
-                (PlaceRoot::Local(name.to_string()), ty, written.as_ref().map(Cow::from))
+                let name = self.stand_in(name).to_string();
+                let ty = self.local(&name, p.span)?;
+                (PlaceRoot::Local(name), ty, written.as_ref().map(Cow::from))
             }
             ir::PlaceRoot::Device(_) => return Err(self.unsupported(p.span, p.root.form())),
         };

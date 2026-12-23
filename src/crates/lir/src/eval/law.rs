@@ -17,7 +17,7 @@ use super::reach::Around;
 use super::run::{Ctx, Ended, args_of, halt_diag, passed, stopped, world};
 use super::show::exact;
 use super::trace::{Start, TraceRun, generate};
-use super::value::{Step, Trace, Value};
+use super::value::{Step, Trace, Value, World};
 use crate::program::{CheckWhat, Law, Lir, StateRole};
 use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
@@ -32,18 +32,21 @@ const WORLD_TRIES: u32 = 200;
 
 /// The run as a law sees it.
 fn trace<'l>(run: &TraceRun<'l>) -> Trace<'l> {
-    let states: Vec<Value<'l>> = run.worlds().map(|w| Value::World(Rc::new(w.clone()))).collect();
-    let steps = run.steps.iter().zip(states.iter().zip(states.iter().skip(1)));
-    let steps = steps.map(|(step, (before, after))| {
+    let worlds = run.worlds().enumerate();
+    let states: Vec<Value<'l>> =
+        worlds.map(|(index, (w, at))| Value::World(Rc::new(World { states: w.clone(), at, index }))).collect();
+    let steps = run.steps.iter().enumerate().zip(states.iter().zip(states.iter().skip(1)));
+    let steps = steps.map(|((index, step), (before, after))| {
         Value::Step(Rc::new(Step {
             event: Value::Event(step.event.clone()),
             reply: step.reply.clone(),
             before: before.clone(),
             after: after.clone(),
             at: step.at,
+            index,
         }))
     });
-    Trace { steps: steps.collect(), states }
+    Trace { steps: steps.collect(), states, tail: run.tail.clone() }
 }
 
 /// What a law is judged on: a run, or two that begin in one world.
@@ -79,8 +82,10 @@ impl<'l> Places<'l> {
 
     /// The traces at a place, in the order the law names them.
     fn at(&self, at: usize) -> Vec<Trace<'l>> {
-        let prefix =
-            |(t, n): (&Trace<'l>, &usize)| Trace { steps: t.steps[..*n].to_vec(), states: t.states[..=*n].to_vec() };
+        let prefix = |(t, n): (&Trace<'l>, &usize)| {
+            let (steps, states) = (t.steps[..*n].to_vec(), t.states[..=*n].to_vec());
+            Trace { steps, states, tail: t.tail.clone() }
+        };
         self.traces.iter().zip(&self.ends[at]).map(prefix).collect()
     }
 }
@@ -90,6 +95,9 @@ enum How {
     False,
     /// It gives no Bool: a failure, an error, a hole.
     Stopped(Diag),
+    /// What comes after the trace was watched for as long as anybody looks, and neither shows nor rules out what the law
+    /// asks of it. It does not break the law, and does not say that it holds.
+    Open,
 }
 
 impl How {
@@ -97,6 +105,7 @@ impl How {
         match self {
             How::False => Weight::Failed,
             How::Stopped(d) => Weight::of(d.code),
+            How::Open => Weight::of("F-BLOCKED"),
         }
     }
 }
@@ -121,11 +130,13 @@ fn ask<'l>(ctx: &Ctx<'l>, law: &'l Law, traces: Vec<Trace<'l>>, others: &[Value<
             Diag::new(Severity::Failure, "F-LAW", format!("the law failed with {} instead of giving a Bool", f.name))
                 .with_span(law.body.span),
         )),
+        Err(super::machine::Halt::Open) => Some(How::Open),
         Err(h) => Some(How::Stopped(halt_diag(h, ctx.lir))),
     }
 }
 
-/// The law at every place, the start included. Of those that break it the heaviest, then the first, with its number.
+/// The law at every place, the start included; one that asks what comes after its trace, of all of it. Of those that
+/// break it the heaviest, then the first, with its number.
 fn judge<'l>(ctx: &Ctx<'l>, law: &'l Law, places: &Places<'l>, others: &[Value<'l>]) -> Option<(usize, How)> {
     let ask = |at| {
         let apart = (at < places.parted).then(|| ctx.notes.read(None));
@@ -134,6 +145,10 @@ fn judge<'l>(ctx: &Ctx<'l>, law: &'l Law, places: &Places<'l>, others: &[Value<'
         how
     };
     let last = places.ends.len() - 1;
+    // What comes after a prefix was not watched, and such traces are drawn short and long.
+    if law.ahead {
+        return ask(last).map(|how| (last, how));
+    }
     if law.whole_decides && ask(last).is_none() {
         return None;
     }
@@ -171,6 +186,7 @@ fn of_values(ctx: &Ctx<'_>, l: LawId) -> Ended {
                     seed_for(cfg.seed, &law.info.qualified, u64::from(run))
                 )),
             How::Stopped(d) => d,
+            How::Open => undecided(law),
         });
         let mut record = Record::default();
         with(lir, law, &args, &mut record);
@@ -229,7 +245,7 @@ fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
         };
         let record = cfg.digests.then(|| recorded(lir, law, &runs, &sets));
         let places = Places::of(&runs);
-        let mut worst: Option<(usize, How)> = None;
+        let (mut worst, mut open): (Option<(usize, How)>, bool) = (None, false);
         for others in &sets {
             match judge(ctx, law, &places, others) {
                 // The start was drawn before the sets. Where one refutes it, it was never allowed: nothing counts.
@@ -237,6 +253,7 @@ fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
                     ctx.notes.take();
                     return RunResult { tally: Asked::default(), failure: None, record };
                 }
+                Some((_, How::Open)) => open = true,
                 Some(found) if worst.as_ref().is_none_or(|(_, how)| how.weight() < found.1.weight()) => {
                     worst = Some(found);
                 }
@@ -257,7 +274,7 @@ fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
             ),
             Some((_, How::Stopped(d))) => Some(d),
             // Of a trace that stopped nothing more is known.
-            None => runs.all().find_map(|run| run.stopped.clone()),
+            _ => runs.all().find_map(|run| run.stopped.clone()).or_else(|| open.then(|| undecided(law))),
         };
         let mut asked = ctx.notes.take();
         for step in runs.all().flat_map(|run| &run.steps).filter(|s| law.traced.contains(&s.event.rule)) {
@@ -282,6 +299,14 @@ fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
         None => passed(merged.digest, merged.tally),
         Some((_, d)) => stopped(d),
     }
+}
+
+/// Of a trace after which something goes on for ever: what the law asks for may still come.
+fn undecided(law: &Law) -> Diag {
+    let what = format!("what law {} asks of the time after a trace is neither shown nor ruled out", law.info.name);
+    Diag::new(Severity::Failure, "F-BLOCKED", what)
+        .with_span(law.body.span)
+        .with_note("things went on falling due after it for as long as anybody looks, and something may still change")
 }
 
 /// What was seen: of each run every call and what it gave, and the world after the last; each set of the law's other
@@ -358,7 +383,8 @@ fn lawful_world<'l>(ctx: &Ctx<'l>, l: LawId, rng: &mut Rng) -> Result<Option<Dra
         let mut states = Vec::new();
         let mut draw = Draw::new(rng, Around::world(&initial), &lir.law(l).mentions);
         for (s, at_first) in lir.states.iter().zip(&initial) {
-            let keeps = s.role == StateRole::Kernel || attempt > 0 && draw.keeps();
+            // Nobody owns anything in a world that no call has led to.
+            let keeps = s.role != StateRole::Program || attempt > 0 && draw.keeps();
             let drawn = if keeps {
                 at_first.clone()
             } else {
@@ -392,7 +418,7 @@ fn admits<'l>(ctx: &Ctx<'l>, l: LawId, states: &[Value<'l>], rng: &mut Rng) -> R
         for _ in 0..sets(asked) {
             let others = other_params(ctx, asked, &alone, &lir.law(l).mentions, rng)?;
             match ask(ctx, asked, vec![trace(&alone)], &others) {
-                None => {}
+                None | Some(How::Open) => {}
                 Some(How::False) => return Ok(Admitted::No(*under)),
                 // Only a clean `false` says no. The law itself is judged on this world; another is red by its own
                 // check.

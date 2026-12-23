@@ -107,11 +107,99 @@ fn a_new_declaration_runs_what_draws_on_its_kind() {
     let add = |text: &str| todo.reruns(&[(BOARD, "state next_no", &format!("{text}\nstate next_no"))], FEW);
     assert_eq!(add("fn unused(n: Int) -> Int = n;"), NONE);
     assert_eq!(named(&add("test one = { assert 1 == 1; }")), ["todo.board.one"]);
-    // Every law draws a world of every state, and holds it against the laws that say what every world is: this one
-    // traces the only rule that writes what it reads.
-    let laws = add("law positive(t: Trace[add]) = t.states.all(w => w.next_no > 0);");
+    // Every law draws a world of every state, and holds it against the laws that say what every world is: one of these
+    // traces the only rule that writes what it reads. This one lets in what was let in without it.
+    // Two of the laws run all the same: their longest run was one that drew a start, so what their own took is not known.
+    let positive = "law positive(t: Trace[add]) = t.states.all(w => w.next_no > 0);";
+    let own_took_less = ["todo.laws.others_untouched", "todo.laws.refusal_changes_nothing"];
+    assert_eq!(named(&add(positive)), [&["todo.board.positive"][..], &own_took_less].concat());
+    // And this one does not.
+    let laws = add(&positive.replace("> 0", "> 1"));
     assert_eq!((laws.len(), laws.iter().filter(|c| c.starts_with("todo.laws.")).count()), (8, 7), "{laws:?}");
     assert_eq!(add("state more: Int = 0;").len(), 7);
+}
+
+/// A world is drawn state by state from one stream: what a state that only the narrowing law reads is made of says which
+/// worlds there are, also where as many are let in as before.
+#[test]
+fn a_state_that_only_the_narrowing_law_reads_is_part_of_the_starts() {
+    const MANY: Config = Config { traces: 40, digests: true, ..FEW };
+    let checked = |most: &str, first: &str, small: &str| {
+        let text = format!(
+            "state m: 0..={most} = {first};
+state n: 0..=99 = 0;
+rule up() = {{ if n < 50 {{ n = n + 1; }} }}
+law small(t: Trace[up]) = t.states.all(w => {small});
+law grows(t: Trace[up]) = t.steps.all(it.after.n >= it.before.n);
+law stays(t: Trace[up]) = t.steps.all(it.before.n >= 50 implies it.after.n == it.before.n);
+"
+        );
+        let p = load_sources(vec![("m".into(), "m.slg".into(), text)]).unwrap_or_else(|e| panic!("{}", e.render()));
+        spec_lang_check::check(p).unwrap_or_else(|e| panic!("{:?}", e.errors))
+    };
+    let store = Store::On(Cache::at(&fresh("starts-of-another")));
+    // The law always lets the first world in, so how many were drawn tells the programs apart nowhere.
+    let edits = [
+        ("9", "0", "w.m <= 9 and w.n <= 99"),
+        ("900", "0", "w.m <= 900 and w.n <= 99"),
+        ("900", "7", "w.m <= 900 and w.n <= 99"),
+        ("900", "7", "w.m <= 901 and w.n <= 99"),
+        ("900", "7", "w.n <= 99"),
+        ("3", "1", "w.n <= 99"),
+    ];
+    for (most, first, small) in edits {
+        let p = checked(most, first, small);
+        let index = Index::of(&p.prog, &Moves::default());
+        let all = checks(&p.prog);
+        let (kept, anew) = (run(&p, &index, &all, MANY, &store), run(&p, &index, &all, MANY, &Store::Off));
+        for (kept, anew) in kept.report.checks.iter().zip(&anew.report.checks) {
+            assert_eq!(
+                (kept.status, kept.digest, &kept.evidence),
+                (anew.status, anew.digest, &anew.evidence),
+                "0..={most} = {first}, {small}"
+            );
+        }
+    }
+}
+
+/// A law over single states says where the traces of the others start. What they take from it is the worlds it lets in,
+/// not its words: an edit that lets the same ones in runs that law alone.
+#[test]
+fn a_law_that_lets_the_same_worlds_in_runs_no_other() {
+    const MANY: Config = Config { traces: 40, digests: true, ..FEW };
+    let checked = |small: &str, rule: &str| {
+        let text = format!(
+            "state n: 0..=99 = 0;
+rule up() = {{ if n < {rule} {{ n = n + 1; }} }}
+law small(t: Trace[up]) = t.states.all(w => {small});
+law grows(t: Trace[up]) = t.steps.all(it.after.n >= it.before.n);
+law stays(t: Trace[up]) = t.steps.all(it.before.n >= 50 implies it.after.n == it.before.n);
+"
+        );
+        let p = load_sources(vec![("m".into(), "m.slg".into(), text)]).unwrap_or_else(|e| panic!("{}", e.render()));
+        spec_lang_check::check(p).unwrap_or_else(|e| panic!("{:?}", e.errors))
+    };
+    let store = Store::On(Cache::at(&fresh("starts")));
+    let ran = |small: &str, rule: &str| {
+        let p = checked(small, rule);
+        let index = Index::of(&p.prog, &Moves::default());
+        let all = checks(&p.prog);
+        let (kept, anew) = (run(&p, &index, &all, MANY, &store), run(&p, &index, &all, MANY, &Store::Off));
+        for (kept, anew) in kept.report.checks.iter().zip(&anew.report.checks) {
+            assert_eq!(
+                (kept.status, kept.digest, &kept.evidence),
+                (anew.status, anew.digest, &anew.evidence),
+                "{small}"
+            );
+        }
+        kept.cost.ran
+    };
+    assert_eq!([ran("w.n <= 50", "50"), ran("w.n <= 50", "50")], [3, 0]);
+    assert_eq!([ran("w.n < 51", "50"), ran("50 >= w.n", "50")], [1, 1]);
+    // Other worlds are let in, and then those of the start again.
+    assert_eq!([ran("w.n <= 70", "50"), ran("not (w.n > 50)", "50")], [3, 1]);
+    // What the laws trace is another rule: the worlds are the same, and nothing is known.
+    assert_eq!(ran("w.n <= 50", "(40 + 10)"), 3);
 }
 
 /// A setting counts where it is used. A seed is used everywhere: the order in which events arrive comes from it, and

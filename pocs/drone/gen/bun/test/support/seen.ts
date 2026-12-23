@@ -27,10 +27,12 @@ export type Kind = keyof Numbers;
 /** Numbers by what a draw may take them as. */
 export type Known = { readonly [K in Kind]?: readonly Numbers[K][] };
 
-/** The numbers and the texts that a check and all it reaches is written with. */
+/** The numbers, the texts and the addresses that a check and all it reaches is written with. */
 export interface Mentioned extends Known {
   readonly ints: readonly bigint[];
   readonly texts: readonly string[];
+  /** Addresses. */
+  readonly urls?: readonly string[];
 }
 
 /** What a check and all it reaches is written with. */
@@ -55,6 +57,8 @@ export interface Drawing<K extends Kind = Kind> {
 /** What a `Drawing` draws with. */
 export interface Digits {
   readonly rng: Rng;
+  /** What the check is written with. */
+  readonly mentions: Mentioned;
   /** One the check mentions, one of the world, or one drawn a moment ago. */
   known<K extends Kind>(of: K): Numbers[K] | undefined;
   near(of: "ints" | "times"): bigint | undefined;

@@ -147,7 +147,7 @@ impl<'l> Machine<'l> {
                 _ => Err(runtime(span, "a field of a value that is not a sum")),
             },
             ExprKind::WorldState { recv, state } => match self.eval(env, recv)? {
-                Value::World(w) => w.get(state.index()).cloned().ok_or_else(|| runtime(span, "no such state")),
+                Value::World(w) => w.states.get(state.index()).cloned().ok_or_else(|| runtime(span, "no such state")),
                 _ => Err(runtime(span, "a state of a value that is not a world")),
             },
             ExprKind::EventArg { recv, name, by_rule } => match self.eval(env, recv)? {
@@ -256,7 +256,10 @@ impl<'l> Machine<'l> {
             ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
                 self.task_node(env, e)
             }
-            ExprKind::Engine { .. } | ExprKind::Liveness { .. } => self.kernel_node(env, e),
+            ExprKind::Engine { .. } => self.kernel_node(env, e),
+            ExprKind::Liveness { trace, here, within, pred } => {
+                self.liveness(env, [trace, pred], here.as_deref(), within.as_deref(), span)
+            }
             ExprKind::Project { value, path } => {
                 let v = self.eval(env, value)?;
                 at(&v, path).ok_or_else(|| mismatch(span, "a part that this value does not have"))
