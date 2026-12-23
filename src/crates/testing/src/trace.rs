@@ -263,7 +263,6 @@ impl TraceRun {
         flight.queue.clear();
         flight.runs.retain(|_, run| !matches!(run.state, RunState::Live));
         it.machine.policy.outside = self.faults.map_or(Outside::Drawn, Outside::Planned);
-        it.machine.outside.clear();
         self.prefix = std::mem::take(&mut self.steps);
         self.before = std::mem::take(&mut self.after);
         self.worlds = vec![it.world.clone()];

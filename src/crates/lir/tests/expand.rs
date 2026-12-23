@@ -187,7 +187,7 @@ fn a_rule_left_behind_is_told_all_it_asks_for() {
     assert!(refused.iter().all(|d| d.contains("takes its default")), "{refused:?}");
 }
 
-/// No source says `over: report` until a report does, so no program of `vectors/world` has it.
+/// No program of `vectors/world` says `over: report`.
 #[test]
 fn a_task_over_its_budget_that_only_reports_goes_on() {
     let traces = |change: &dyn Fn(String) -> String| {

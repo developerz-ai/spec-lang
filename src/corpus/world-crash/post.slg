@@ -173,6 +173,8 @@ task stopped(n: 1..=3) = {
   finish(n);
 }
 
+// Without `over:` it is only stated: nothing ends, and nothing fails.
+@within(5s)
 @idempotent(n)
 task without(n: 1..=3) = {
   stamp(n);
@@ -197,7 +199,7 @@ law a_stopped_run_is_well(t: Trace[stopped]) =
 law a_refused_run_is_well(t: Trace[refused]) =
   t.steps.all(s => s.reply.is(Ok(_)));
 
-// False: without a limit a step waits as long as it likes.
+// False: a limit that only reports makes no step wait less.
 law no_limit_no_haste(t: Trace[without], n: 1..=3) =
   t.steps.all(s => s.event.is(finish(n)) and n in s.before.stamped implies
     s.at <= s.before.stamped[n] + 5s);

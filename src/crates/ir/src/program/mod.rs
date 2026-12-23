@@ -214,6 +214,15 @@ impl Program {
         infos.filter_map(|info| Some((self.qualified(info), info.assume.as_ref()?.reason.as_str())))
     }
 
+    /// The limits of time that are written and that nothing here can judge, each with its declaration: `@within(30s)` of a
+    /// task without `over:`. In a test no time passes within an attempt, and in a trace any does.
+    pub fn stated(&self) -> impl Iterator<Item = (String, &str)> {
+        let rules = self.own().filter_map(|d| if let DeclRef::Rule(r) = d { Some(self.rule(r)) } else { None });
+        let reports = rules.filter_map(|r| Some((&r.info, r.budget.within.as_ref()?)));
+        let reports = reports.filter(|(_, w)| w.over == Over::Report);
+        reports.map(|(info, w)| (self.qualified(info), self.snippet(w.span)))
+    }
+
     /// The state of a module that has one: a world seen from there stands for it (`s.before[k]`).
     pub fn only_state(&self, m: ModuleId) -> Option<StateId> {
         let mut own =

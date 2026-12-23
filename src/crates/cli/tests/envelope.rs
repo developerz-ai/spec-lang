@@ -193,3 +193,15 @@ fn the_same_question_has_the_same_reply() {
     assert_eq!(one, two);
     assert!(list(one.get("result").unwrap(), "checks").iter().all(|c| c.get("digest").is_some()));
 }
+
+/// A limit that nothing here can judge is said where it stands: in the reply, and at the end of the text.
+#[test]
+fn a_limit_that_only_reports_is_listed() {
+    let (reply, _) = ask("test", "src/corpus/world-crash", &[]);
+    let [stated] = list(reply.get("result").unwrap(), "stated") else { panic!("{reply}") };
+    assert_eq!((text(stated, "decl"), text(stated, "claim")), ("post.without", "@within(5s)"));
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/world-crash");
+    let out = Command::new(env!("CARGO_BIN_EXE_spec-lang")).args(["test", "--no-cache"]).arg(project).output().unwrap();
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert!(said.contains("stated of post.without, measured by nothing here: @within(5s)\n"), "{said}");
+}

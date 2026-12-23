@@ -151,7 +151,7 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
         Some((i, Failure::Law(set, _))) => match trace_of(ctx, &law, &points, i) {
             Ok(mut t) => {
                 let of = match t.point {
-                    Some(point) => format!("{}, trace {} of {planned} with a fault", point.text(), i - cfg.traces),
+                    Some(point) => format!("trace {} of {planned} with a fault ({})", i - cfg.traces, point.text()),
                     None => format!("trace {i} of {}", cfg.traces),
                 };
                 let how = format!("{of}, seed {} (base seed {})", t.seed, cfg.seed);
@@ -320,7 +320,7 @@ impl OneTrace {
 
     fn at(&self) -> String {
         match self.point {
-            Some(point) => format!("{}, seed {}", point.text(), self.seed),
+            Some(point) => format!("a trace with a fault ({}), seed {}", point.text(), self.seed),
             None => format!("trace {}, seed {}", self.index, self.seed),
         }
     }

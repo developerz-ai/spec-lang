@@ -167,6 +167,8 @@ impl Suite {
             .set_opt("notChosen", Some(self.not_chosen(tested)).filter(|n| *n > 0));
         let assumed: Vec<Object> =
             p.assumed().map(|(decl, reason)| Object::new().set("decl", decl).set("reason", reason)).collect();
+        let stated: Vec<Object> =
+            p.stated().map(|(decl, claim)| Object::new().set("decl", decl).set("claim", claim)).collect();
         let left_out: Vec<String> = self.loaded.not_read.iter().map(|dir| dir.display().to_string()).collect();
         let result = Object::new()
             .set("stage", Stage::Test.as_str())
@@ -175,6 +177,7 @@ impl Suite {
             .set("checks", checks.into_iter().collect::<Json>())
             .set("cost", Object::new().set("ran", tested.cost.ran).set("cached", tested.cost.cached))
             .set_opt("assumed", Some(assumed).filter(|a| !a.is_empty()))
+            .set_opt("stated", Some(stated).filter(|s| !s.is_empty()))
             .set_opt("cache", tested.cache.json())
             .set_opt("notRead", Some(&left_out).filter(|dirs| !dirs.is_empty()));
         Reply::about(&self.loaded, "test", self.green(tested), result, diagnostics)

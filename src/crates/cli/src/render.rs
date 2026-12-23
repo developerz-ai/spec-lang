@@ -91,10 +91,14 @@ pub fn indented(text: &str) -> String {
     text.lines().map(|l| if l.is_empty() { "\n".to_string() } else { format!("  {l}\n") }).collect()
 }
 
-/// The counts of a run, what the program assumes, and what was not run or went wrong with the cache.
+/// The counts of a run, what the program assumes or only states, and what was not run or went wrong with the cache.
 pub fn counts(t: &Tested, p: &Program) -> String {
     let mut out = format!("{}\n", t.report.summary());
     out += &p.assumed().map(|(decl, reason)| format!("assumed of {decl}: {reason}\n")).collect::<String>();
+    out += &p
+        .stated()
+        .map(|(decl, limit)| format!("stated of {decl}, measured by nothing here: {limit}\n"))
+        .collect::<String>();
     if t.cost.cached > 0 {
         out += &format!("{} run; {} unchanged since passing\n", t.cost.ran, t.cost.cached);
     }

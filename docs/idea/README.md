@@ -92,8 +92,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
 | `@pre` `@post` | refused | E-UNSUPPORTED/note-pre, E-UNSUPPORTED/note-post |
 | `@within(d, over: stop)`, `over: refuse`, on a `task`; the engine runs it, the printers refuse it | yes | world-crash |
-| `@within` that only reports, or on a `rule` or `fn`; `@alloc` | refused | E-UNSUPPORTED/within-reports, E-UNSUPPORTED/note-within, E-UNSUPPORTED/note-alloc |
 | `@idempotent`; C++ refuses it, and all printers do on a `task` | yes | world-idempotent, world-retry |
+| `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time; the printers refuse it | yes | world-crash |
+| `@within` on a `rule` or `fn`, `per:` on a `task`; `@alloc` | refused | E-UNSUPPORTED/note-within, E-UNSUPPORTED/within-per, E-UNSUPPORTED/note-alloc |
 | `@retry` on a `task`; the engine runs it, the printers refuse it | yes | world-retry |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |

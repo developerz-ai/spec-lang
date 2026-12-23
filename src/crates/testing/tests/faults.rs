@@ -114,6 +114,52 @@ fn a_law_says_how_many_it_was_asked_of() {
     assert_eq!(n(&format!("{safe} law law_(t: Trace[capture]) = true;")), 4);
 }
 
+/// The second of two calls that can be lost, and no test can say so of that one alone.
+#[test]
+fn a_later_call_goes_wrong_too() {
+    let task = "task twice(n: 0..=5) = { bank.charge(n); bank.charge(n + 10) else give_up(n); }";
+    let text = |law: &str| format!("{SHOP} {task} law law_(t: Trace[twice]) = {law};");
+    assert_eq!(planned(&law(&text("true"), Config::default())), 4 * (2 * 3 + 1));
+    let (test, notes) = broken(&text("t.states.all(it.failed == t.states.first.failed)"));
+    assert!(!test.contains("net.drop") && test.contains("// the reply to `bank.charge(1"), "{test}");
+    assert!(notes.contains("the reply to call 2 to the outside is lost"), "{notes}");
+}
+
+/// An outage loses what can be lost and nothing else.
+#[test]
+fn what_cannot_be_lost_is_not_lost_in_an_outage() {
+    let text = "handler post { @fails(Lost) task send(n: Int); task keep(n: Int); }
+        handler PretendPost(all: mut List[Int] = []) = { post.send(n) -> all.push(n); post.keep(n) -> all.push(n); }
+        state done: Set[Int]; rule note(n: Int) = { done.insert(n); }
+        task deliver(n: Int) = { post.send(n) else (); post.keep(n); note(n); }
+        law law_(t: Trace[deliver]) = t.steps.all(it.reply.is(Ok(_)));";
+    let found = law(text, only_planned());
+    assert_eq!((found.status, planned(&found)), (Status::Pass, 4 * 4), "{:?}", found.diag);
+}
+
+/// A law about the run asks with what the run was given: five numbers are not drawn alike by chance.
+#[test]
+fn the_law_is_asked_with_the_arguments_of_the_call() {
+    let five = "a: Int, b: Int, c: Int, d: Int, e: Int";
+    let text = format!(
+        "{SHOP} state noted: Int = 0; rule note() = {{ noted = noted + 1; }}
+        @retry(2) task capture({five}) = {{ bank.charge(a + b + c + d + e); note(); }}
+        law law_(t: Trace[capture], {five}) =
+          t.steps.any(it.event.is(capture(a, b, c, d, e))) implies t.states.last.noted > t.states.first.noted;"
+    );
+    let (test, _) = broken(&text);
+    assert!(test.contains("net.drop(2);"), "{test}");
+}
+
+/// What breaks the law without a fault is shown without one.
+#[test]
+fn a_fault_that_is_not_needed_is_not_shown() {
+    let task = capture("@retry(5)");
+    let (test, notes) = broken(&format!("{task} law law_(t: Trace[capture]) = t.states.all(it.charged.size == 0);"));
+    assert!(!test.contains("lost") && !test.contains("net.drop"), "{test}");
+    assert!(notes.contains("trace 0 of 16 with a fault"), "{notes}");
+}
+
 #[test]
 fn the_verdict_does_not_hang_on_the_number_of_threads() {
     let text = format!("{} {SETTLES}", capture("@retry(5, backoff: 2s)"));

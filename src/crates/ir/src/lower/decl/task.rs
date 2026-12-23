@@ -174,7 +174,8 @@ impl Lowerer {
         }
     }
 
-    /// `@within(30s, over: stop)` of a task: no step begins later than that after the attempt did.
+    /// `@within(30s, over: stop)` of a task: no step begins later than that after the attempt did. Without `over:` nothing
+    /// ends and nothing fails: it is stated ([`Program::stated`]).
     pub(super) fn within_of(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Option<Within>> {
         let Some(note) = notes_named(&decl.notes, "within").next() else { return Ok(None) };
         let form = |span, what: &str| IrError::error("E-NOTE-ARG", span, what);
@@ -194,10 +195,6 @@ impl Lowerer {
             }
         }
         let limit = limit.filter(|d| *d > 0).ok_or_else(|| form(note.span, "`@within` takes a time above `0s`"))?;
-        if over == Over::Report {
-            let what = "a `@within` that only reports: `over: stop` or `over: refuse` acts";
-            return Err(IrError::unsupported(note.span, what));
-        }
         Ok(Some(Within { limit, per: None, over, span: note.span }))
     }
 
