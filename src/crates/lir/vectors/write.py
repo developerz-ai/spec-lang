@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Writes the vectors: `draws.tsv`, `digests.tsv`, and each program of `programs.py` as `world/<name>.slg` and
-`world/<name>.json`, with what `model.py` says of it. Run it without arguments; a second run changes nothing.
+`world/<name>.json`, with what `model.py` says of it; those of `AHEAD` the same into `ahead/`, with digests of their own.
+Run it without arguments; a second run changes nothing.
 
     python3 write.py
 """
@@ -9,7 +10,7 @@ import pathlib
 import re
 
 from model import Rng, choice, duration, fresh_id, next_every, next_tick, seed_for
-from programs import PROGRAMS
+from programs import AHEAD, PROGRAMS
 from runs import (STEPS, Tests, atoms, calls_out, digest, lengths, mentioned, planned, reads_clock, said, show, show_rows,
                   starts, timed, trace_zero, uses_rows)
 
@@ -291,17 +292,22 @@ def draws():
 
 
 def main():
-    (HERE / "world").mkdir(exist_ok=True)
     rows = ["\t".join([name, *map(str, args), str(result)]) for name, args, result in draws()]
     (HERE / "draws.tsv").write_text("\n".join(rows) + "\n")
+    write_programs(PROGRAMS, HERE / "world", HERE / "digests.tsv", HERE / "planned.tsv")
+    write_programs(AHEAD, HERE / "ahead", HERE / "ahead" / "digests.tsv", HERE / "ahead" / "planned.tsv")
+
+
+def write_programs(programs, folder, table, of_faults):
+    folder.mkdir(exist_ok=True)
     digests, faults = [], []
-    for prog in PROGRAMS:
+    for prog in programs:
         checks = Tests(prog)
         source = Source(prog)
         written = "\n".join(source.flow() + [source.decl(d) for d in prog["decls"]])
         assert set(lengths(prog)) == {0} | {int(n) for n in re.findall(r"(\d+)ns", written)}, prog["name"]
-        (HERE / "world" / f"{prog['name']}.slg").write_text(source.write(checks))
-        (HERE / "world" / f"{prog['name']}.json").write_text(as_json(prog, checks))
+        (folder / f"{prog['name']}.slg").write_text(source.write(checks))
+        (folder / f"{prog['name']}.json").write_text(as_json(prog, checks))
         for t in prog["tests"]:
             lines, _, said = checks.run(t["name"])
             end = digest(lines) if lines is not None else f"fail {said[-1][1][1]}"
@@ -311,8 +317,9 @@ def main():
             if out := calls_out(prog, law):
                 both = digest(trace_zero(prog, law) + planned(prog, law))
                 faults.append(f"{prog['name']}.{law['name']}\t{' '.join(out)}\t{both}")
-    (HERE / "digests.tsv").write_text("\n".join(digests) + "\n")
-    (HERE / "planned.tsv").write_text("\n".join(faults) + "\n")
+    table.write_text("\n".join(digests) + "\n")
+    if faults:
+        of_faults.write_text("\n".join(faults) + "\n")
 
 
 def as_json(prog, checks):

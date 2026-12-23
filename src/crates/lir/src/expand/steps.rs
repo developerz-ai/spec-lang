@@ -57,8 +57,9 @@ fn refused(lir: &Lir, task: &Rule) -> Vec<Diag> {
         walk::exprs(e, &mut |x| {
             if let ExprKind::CallRule { rule, .. } = &x.kind {
                 let called = lir.rule(*rule);
-                if called.replay.is_some() || called.task.as_ref().is_some_and(|t| !t.retry.is_empty()) {
-                    let what = "a call of a task with `@retry` or `@idempotent` from a task: start it";
+                let ends = called.budget.within.is_some_and(|w| w.over != Over::Report);
+                if ends || called.replay.is_some() || called.task.as_ref().is_some_and(|t| !t.retry.is_empty()) {
+                    let what = "a call, from a task, of a task that has a run of its own: start it";
                     found.extend((called.kind == RuleKind::Task).then(|| Diag::unsupported(x.span, what)));
                 }
             }

@@ -1,0 +1,420 @@
+// A task called by a task: with a key, tries or a budget that ends it, it has a run of its own, waited for.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+rule tell() = {
+  log.push("now {now().div(1ns, floor)}");
+}
+
+rule mark(n: 0..=9) = {
+  log.push("mark {n} {now().div(1ns, floor)}");
+}
+
+rule until(n: 0..=9) = {
+  if log.size < n {
+    fail Early;
+  }
+  log.push("enough {n}");
+}
+
+rule give_up(n: 0..=9) = {
+  log.push("give up {n} {now().div(1ns, floor)}");
+}
+
+rule got(a: 0..=1000000000000000000, b: 0..=1000000000000000000) = {
+  log.push("got {a} {b} {now().div(1ns, floor)}");
+}
+
+@on(every(3000000000ns))
+rule beat() = {
+  log.push("beat {now().div(1ns, floor)}");
+}
+
+@assume("every try leaves its lines")
+@idempotent(n)
+@retry(3, backoff: 1000000000ns, exhausted: give_up)
+task keyed(n: 0..=9) -> Int = {
+  mark(n);
+  until(n);
+  return n + 10;
+}
+
+@assume("every try leaves its lines")
+@retry(2)
+task twice(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+task steps(n: 0..=9) -> Int = {
+  mark(n);
+  mark(n);
+  return n;
+}
+
+task one_call(n: 0..=9) = {
+  let a = keyed(n);
+  got(a, b: n);
+}
+
+task caught(n: 0..=9) = {
+  let a = keyed(n) else 0;
+  got(a, b: 1);
+}
+
+task through(n: 0..=9) = {
+  one_call(n);
+  mark(n);
+}
+
+task asks_twice(n: 0..=9) = {
+  let a = keyed(n);
+  let b = keyed(n);
+  got(a, b: b);
+}
+
+task no_key(n: 0..=9) = {
+  twice(n);
+  twice(n);
+}
+
+task both(n: 0..=9) = {
+  let all_a_b = all(a: keyed(n), b: keyed(4));
+  got(all_a_b.a, b: all_a_b.b);
+}
+
+task mixed(n: 0..=9) = {
+  let all_a_b = all(a: keyed(n), b: steps(5));
+  got(all_a_b.a, b: all_a_b.b);
+}
+
+task raced(n: 0..=9) = {
+  let a = race(keyed(n), timeout(1500000000ns)) else 7;
+  got(a, b: 2);
+}
+
+task either(n: 0..=9) = {
+  let a = race(keyed(n), steps(5));
+  got(a, b: 3);
+}
+
+@assume("every try leaves its lines")
+@retry(2, backoff: 1000000000ns)
+task again(n: 0..=9) = {
+  let a = keyed(n);
+  got(a, b: 4);
+  fail Late;
+}
+
+@within(500000000ns, over: refuse)
+task brief(n: 0..=9) -> Int = {
+  let a = keyed(n);
+  mark(n);
+  return a;
+}
+
+task patient(n: 0..=9) = {
+  let a = brief(n) else 0;
+  got(a, b: 5);
+}
+
+@idempotent(n)
+task there(n: 0..=9) = {
+  back(n + 1);
+}
+
+@idempotent(n)
+task back(n: 0..=9) = {
+  there(n + (-1));
+}
+
+test it_waits = {
+  one_call.start(0) -> ();
+  log.drop(0) -> ["mark 0 0", "enough 0", "got 10 0 0"];
+  one_call.start(6) -> ();
+  log.drop(3) -> ["mark 6 0"];
+  clock.advance(1000000000ns);
+  log.drop(4) -> ["mark 6 1000000000"];
+  clock.advance(1000000000ns);
+  log.drop(5) -> ["mark 6 2000000000", "enough 6", "got 16 6 2000000000"];
+  tell() -> ();
+  log.drop(8) -> ["now 2000000000"];
+}
+
+test a_call_lets_time_pass = {
+  one_call(3) -> ();
+  log.drop(0) -> ["mark 3 0", "mark 3 1000000000", "mark 3 2000000000", "enough 3", "got 13 3 2000000000"];
+  tell() -> ();
+  log.drop(5) -> ["now 2000000000"];
+}
+
+test it_fails_as_the_run_does = {
+  one_call(9) -> fail Early;
+  log.drop(0) -> ["mark 9 0", "mark 9 1000000000", "mark 9 2000000000", "give up 9 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.keyed 9 3 Early 2000000000"];
+  log.size -> 4;
+  tell() -> ();
+  log.drop(4) -> ["now 2000000000"];
+}
+
+test a_failure_is_caught = {
+  caught(9) -> ();
+  log.drop(0) -> ["mark 9 0", "mark 9 1000000000", "mark 9 2000000000", "got 0 1 2000000000", "give up 9 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.keyed 9 3 Early 2000000000"];
+  log.size -> 5;
+}
+
+test in_a_task_without_a_run = {
+  through(2) -> ();
+  log.drop(0) -> ["mark 2 0", "mark 2 1000000000", "enough 2", "got 12 2 1000000000", "mark 2 1000000000"];
+  through.start(9) -> ();
+  log.drop(5) -> ["mark 9 1000000000"];
+  tasks.drain();
+  log.drop(6) -> ["mark 9 2000000000", "mark 9 3000000000", "give up 9 3000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.keyed 9 3 Early 3000000000", "called.through #2 1 Early 3000000000"];
+  log.size -> 9;
+}
+
+test one_run_for_all = {
+  one_call.start(5) -> ();
+  log.drop(0) -> ["mark 5 0"];
+  one_call.start(5) -> ();
+  log.size -> 1;
+  keyed.start(5) -> ();
+  log.size -> 1;
+  caught.start(5) -> ();
+  log.size -> 1;
+  tasks.drain();
+  log.drop(1) -> ["mark 5 1000000000", "mark 5 2000000000", "give up 5 2000000000", "got 0 1 2000000000"];
+}
+
+test a_kept_reply = {
+  keyed(0) -> 10;
+  log.drop(0) -> ["mark 0 0", "enough 0"];
+  one_call(0) -> ();
+  log.drop(2) -> ["got 10 0 0"];
+  asks_twice(0) -> ();
+  log.drop(3) -> ["got 10 10 0"];
+  asks_twice(8) -> fail Early;
+  log.drop(4) -> ["mark 8 0", "mark 8 1000000000", "mark 8 2000000000", "give up 8 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.keyed 8 3 Early 2000000000"];
+  log.size -> 8;
+}
+
+test without_a_key_a_run_each = {
+  no_key(0) -> ();
+  log.drop(0) -> ["mark 0 0", "enough 0", "mark 0 0", "enough 0"];
+  no_key(9) -> fail Early;
+  log.drop(4) -> ["mark 9 0", "mark 9 0"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.twice #4 2 Early 0"];
+  log.size -> 6;
+}
+
+test all_of_two = {
+  both(1) -> ();
+  log.drop(0) -> ["mark 4 0", "mark 1 0", "enough 1", "mark 4 1000000000", "enough 4", "got 11 14 1000000000"];
+  both(8) -> ();
+  log.drop(6) -> ["mark 8 1000000000", "mark 8 2000000000", "enough 8", "got 18 14 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 10;
+}
+
+test beside_other_steps = {
+  mixed(3) -> ();
+  log.drop(0) -> ["mark 5 0", "mark 5 0", "mark 3 0", "enough 3", "got 13 5 0"];
+  mixed(9) -> ();
+  log.drop(5) -> ["mark 5 0", "mark 5 0", "mark 9 0", "mark 9 1000000000", "enough 9", "got 19 5 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 11;
+}
+
+test no_longer_than_the_timeout = {
+  raced(9) -> ();
+  log.drop(0) -> ["mark 9 0", "mark 9 1000000000", "got 7 2 1500000000"];
+  tell() -> ();
+  log.drop(3) -> ["now 1500000000"];
+  tasks.drain();
+  log.drop(4) -> ["mark 9 2000000000", "give up 9 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.keyed 9 3 Early 2000000000"];
+  log.size -> 6;
+}
+
+test drain_stops_at_the_timeout = {
+  raced.start(9) -> ();
+  log.drop(0) -> ["mark 9 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 9 1000000000", "got 7 2 1500000000", "mark 9 2000000000", "give up 9 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.keyed 9 3 Early 2000000000"];
+  log.size -> 5;
+}
+
+test who_loses_goes_on = {
+  either(9) -> ();
+  log.drop(0) -> ["mark 5 0", "mark 5 0", "got 5 3 0", "mark 9 0"];
+  tasks.drain();
+  log.drop(4) -> ["mark 9 1000000000", "mark 9 2000000000", "give up 9 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.keyed 9 3 Early 2000000000"];
+  log.size -> 7;
+}
+
+test the_next_attempt_asks_again = {
+  again.start(0) -> ();
+  log.drop(0) -> ["mark 0 0", "enough 0", "got 10 4 0"];
+  tasks.drain();
+  log.drop(3) -> ["got 10 4 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.again #0 2 Late 1000000000"];
+  log.size -> 4;
+}
+
+test each_has_its_own_budget = {
+  patient(0) -> ();
+  log.drop(0) -> ["mark 0 0", "enough 0", "mark 0 0", "got 10 5 0"];
+  patient(7) -> ();
+  log.drop(4) -> ["mark 7 0", "mark 7 1000000000", "mark 7 2000000000", "enough 7", "got 0 5 2000000000"];
+  tell() -> ();
+  log.drop(9) -> ["now 2000000000"];
+}
+
+test a_start_can_lose = {
+  store.conflict(5);
+  log.size -> 0;
+  one_call(0) -> fail Contended;
+  log.size -> 0;
+  one_call(0) -> ();
+  log.drop(0) -> ["mark 0 0", "enough 0", "got 10 0 0"];
+}
+
+test a_waiting_run_is_joined = {
+  keyed.start(3) -> ();
+  log.drop(0) -> ["mark 3 0"];
+  keyed(3) -> 13;
+  log.drop(1) -> ["mark 3 1000000000", "mark 3 2000000000", "enough 3"];
+  keyed(3) -> 13;
+  log.size -> 4;
+  tell() -> ();
+  log.drop(4) -> ["now 2000000000"];
+}
+
+test the_joined_run_fails = {
+  keyed.start(9) -> ();
+  log.drop(0) -> ["mark 9 0"];
+  keyed(9) -> fail Early;
+  log.drop(1) -> ["mark 9 1000000000", "mark 9 2000000000", "give up 9 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.keyed 9 3 Early 2000000000"];
+  log.size -> 4;
+  keyed(9) -> fail Early;
+  log.drop(4) -> ["mark 9 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.keyed 9 3 Early 2000000000"];
+  log.size -> 5;
+}
+
+test time_passes_for_all = {
+  keyed.start(9) -> ();
+  log.drop(0) -> ["mark 9 0"];
+  one_call(9) -> fail Early;
+  log.drop(1) -> ["mark 9 1000000000", "mark 9 2000000000", "give up 9 2000000000"];
+  tell() -> ();
+  log.drop(4) -> ["now 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["called.keyed 9 3 Early 2000000000"];
+  log.size -> 5;
+}
+
+test they_wait_for_each_other = {
+  // F-BLOCKED: the test ends here.
+  there(1);
+}
+
+test also_when_started = {
+  // F-BLOCKED: the test ends here.
+  back.start(2);
+}
+
+test started_0 = {
+  both.start(0) -> ();
+  log.drop(0) -> ["mark 0 0", "enough 0", "mark 4 0"];
+  mixed.start(9) -> ();
+  log.drop(3) -> ["mark 5 0", "mark 5 0", "mark 9 0"];
+  caught.start(0) -> ();
+  log.drop(6) -> ["got 10 1 0"];
+  tasks.drain();
+  log.drop(7) -> ["mark 4 1000000000", "enough 4", "got 10 14 1000000000", "mark 9 1000000000", "enough 9", "got 19 5 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 13;
+}
+
+test started_1 = {
+  both.start(1) -> ();
+  log.drop(0) -> ["mark 4 0", "mark 1 0", "enough 1"];
+  mixed.start(8) -> ();
+  log.drop(3) -> ["mark 5 0", "mark 5 0", "mark 8 0"];
+  caught.start(1) -> ();
+  log.drop(6) -> ["got 11 1 0"];
+  tasks.drain();
+  log.drop(7) -> ["mark 4 1000000000", "enough 4", "got 11 14 1000000000", "mark 8 1000000000", "enough 8", "got 18 5 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 13;
+}
+
+test started_2 = {
+  both.start(2) -> ();
+  log.drop(0) -> ["mark 2 0", "mark 4 0"];
+  mixed.start(7) -> ();
+  log.drop(2) -> ["mark 5 0", "mark 5 0", "mark 7 0"];
+  caught.start(2) -> ();
+  log.size -> 5;
+  tasks.drain();
+  log.drop(5) -> ["mark 2 1000000000", "enough 2", "got 12 1 1000000000", "mark 4 1000000000", "enough 4", "got 12 14 1000000000", "mark 7 1000000000", "enough 7", "got 17 5 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 14;
+}
+
+test started_3 = {
+  both.start(3) -> ();
+  log.drop(0) -> ["mark 4 0", "mark 3 0"];
+  mixed.start(6) -> ();
+  log.drop(2) -> ["mark 5 0", "mark 5 0", "mark 6 0"];
+  caught.start(3) -> ();
+  log.size -> 5;
+  tasks.drain();
+  log.drop(5) -> ["mark 4 1000000000", "enough 4", "mark 3 1000000000", "enough 3", "got 13 14 1000000000", "got 13 1 1000000000", "mark 6 1000000000", "enough 6", "got 16 5 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 14;
+}
+
+test started_4 = {
+  both.start(4) -> ();
+  log.drop(0) -> ["mark 4 0"];
+  mixed.start(5) -> ();
+  log.drop(1) -> ["mark 5 0", "mark 5 0", "mark 5 0"];
+  caught.start(4) -> ();
+  log.size -> 4;
+  tasks.drain();
+  log.drop(4) -> ["mark 4 1000000000", "enough 4", "got 14 14 1000000000", "got 14 1 1000000000", "mark 5 1000000000", "enough 5", "got 15 5 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 11;
+}
+
+law w1(t: Trace[one_call | both | mixed]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[one_call | both | mixed]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[one_call | both | mixed]) = t.states.size == t.steps.size + 1;
+
+law w4(t: Trace[one_call | both | mixed]) = t.states.size == t.steps.size + 1;
+
+law c1(t: Trace[one_call | raced | either | crash]) = t.states.size == t.steps.size + 1;
+
+law c2(t: Trace[one_call | raced | either | crash]) = t.states.size == t.steps.size + 1;
+
+law c3(t: Trace[one_call | raced | either | crash]) = t.states.size == t.steps.size + 1;
+
+law c4(t: Trace[one_call | raced | either | crash]) = t.states.size == t.steps.size + 1;
+
+law b1(t: Trace[patient | again | keyed]) = t.states.size == t.steps.size + 1;
+
+law b2(t: Trace[patient | again | keyed]) = t.states.size == t.steps.size + 1;
+
+law n1(t: Trace[no_key | crash]) = t.states.size == t.steps.size + 1;
+
+law n2(t: Trace[no_key | crash]) = t.states.size == t.steps.size + 1;

@@ -370,7 +370,7 @@ One call from outside is one commit, however many rules it calls. `store.conflic
 ### Events and the queue
 
 1. `e.emit(args)`: the arguments are evaluated, defaults filled, each `conform`s; then one delivery per listener goes to the end of the queue, listeners in the order of `Event.listeners`. It carries the number of the commit it is a part of. Nothing runs before that commit.
-2. A **lane** is a commit and a listener. Within a lane, deliveries keep their order; lanes overtake each other. What may run now, `ready`, is: the first of each lane, in queue order; then the runs that live and do not sleep, by number.
+2. A **lane** is a commit and a listener. Within a lane, deliveries keep their order; lanes overtake each other. What may run now, `ready`, is: the first of each lane, in queue order; then the runs that live and neither sleep nor wait for another, by number.
 3. A delivery leaves the queue and calls its listener from outside: `Listener.args` says which argument of the event each parameter takes, one without has its default. When the listener refuses, the delivery was made all the same; it is not tried again, and it fails nobody else. A stop (`E-CLAIM`, a hole, a foreign body) ends the check.
 4. A listener that is a task: the delivery starts a run ("Tasks", 1). `KeyReused` is then its refusal.
 5. To settle: while something is `ready`, `perform` number `pick(ready)`. In a test the stream is `Rng(seed_for(seed, "<check>#order", 0))`, one for the whole test, `<check>` as in the world's seed. More than 100,000 in one settle stop `E-RUNTIME`.
@@ -386,7 +386,7 @@ One call from outside is one commit, however many rules it calls. `store.conflic
 | `tasks.drain()` | settle; while a run sleeps: take the first of deadlines and sleeping runs, as above. Then each timer is due next after `now`: what passed is gone |
 
 - **Only `clock.advance` and `tasks.drain` make due things happen.** Something overdue waits for the next of them, `clock.advance(0s)` included.
-- What falls due: a timer (it calls its rule, or starts its task, and is due next at `next(due)`), a deadline of a flow, a run whose backoff is over (it stops sleeping, so the settle takes it up).
+- What falls due: a timer (it calls its rule, or starts its task, and is due next at `next(due)`), a deadline of a flow, a run whose backoff is over (it stops sleeping, so the settle takes it up). A run that waits for another inside a `timeout` sleeps so until that is over ("Tasks", 6).
 - **The first** is the one with the least time; at one time, the one that stands first in the source: modules in the order of `Lir.modules`, then the position of the rule, the `@edge` or the task. Of one rule or task: its timers, as its `@on` stand, before its runs that sleep; the runs by number. Two deadlines of one edge go by place, in the value order.
 - `every(d)`: at every multiple of `d`: `(t div d + 1) * d` after `t`. `tick(r)`: the k-th time is `floor(k * 10^9 / r)`, so it never drifts; after `t`, `k = ceil((t + 1) * r / 10^9)`.
 - A timer whose rule refuses is not tried again before its next time.
@@ -446,7 +446,21 @@ A **run** is one start of a task, with one key. An **attempt** is one pass over 
 2. **An attempt** evaluates the guards (`Access`, `Edge`, `pre`, `Guard`) and the body from the beginning. A yes of the guards is journalled: it is asked once per attempt.
 3. **A step** is a call of a rule, `t.start(..)`, a call to the outside, a read of core (`now()`, `Id.fresh()`, `random.*`), an `all` or a `race`. Steps of one body are numbered from 0 as they are reached; the number is their place in the journal. Its arguments are no part of a step: they are evaluated when it is reached, which in a branch may be long before it is made. What a rule gives, its value or its failure, is journalled in the rule's own commit; what the outside gives, after the reply. A step in the journal is not done again: it gives what it gave.
 4. **A look** is a read of state by the body itself. It is no step and takes no number; it is journalled under a count of its own, so a body that is evaluated again takes the same branches.
-5. A task called by a task is no run: its body is a part of this one, a block with one branch (6). A task with `@retry` or `@idempotent` can only be started from a task, not called.
+5. **A task called by a task.** One that promises something of its runs, by `@idempotent`, `@retry`, or `@within` with `over: stop` or `over: refuse`, has a run of its own, whoever calls it ([016](../../../docs/decisions/016-a-called-task-has-its-own-run.md)):
+
+   | | |
+   |---|---|
+   | the call | is one step: it starts the run as in 1, a commit of its own. Where that is refused, the step fails so; where a kept reply answers, the step gives it. A run that it began or joined is written into the journal in that commit, and the caller **waits** for it |
+   | while it waits | the caller is not `ready`. A crash loses nothing: the journal says what it waits for, and the call is not made again |
+   | when that run ends | its value or its failure takes the place of the waiting in every journal that has it, in the same commit, and each run that waits for it is `ready`: its body is looked at, and may have to wait on |
+   | what the caller sees | how the run ended, and nothing of its tries. Backoffs, budget, `exhausted` and the line in `tasks.dead` are the called task's |
+   | the caller's next attempt | calls again: it joins the run that lives, or gets the reply that was kept |
+
+   Any other task that a task calls is no run: its body is a part of this one, a block with one branch (6).
+
+   A run that waits only for runs which come to wait for it never ends. Where the text shows it, the check refuses the call, `E-DECL-CYCLE`; else a check that comes there ends `F-BLOCKED`, when the last of them begins to wait.
+
+   **Not in the LIR yet:** `expand` refuses a call of a task that has a run of its own, and the kernel a direct call of a key whose run lives (12), `E-UNSUPPORTED` each. `vectors/ahead/called.slg` is what they have to give.
 6. **`all` and `race`** are one step, number `i`, of which branch `b` has steps `[i, b, 0]`, `[i, b, 1]`, ... Look at every branch in source order, each as far as it gets without a new step. Then:
 
    | | `all` | `race` |
@@ -454,9 +468,10 @@ A **run** is one start of a task, with one key. An **attempt** is one pass over 
    | first | a branch failed: the block fails as the lowest of them | a branch ended well: the value of the lowest of them |
    | then | all ended: the tuple of their values | all failed: fails as the lowest |
    | then | | `now >= start + d` of its `timeout(d)`: fails `Timeout` |
+   | then | no branch that is left needs a new step, each waits for a run: the block waits for all of these | the same, until `start + d` at most, which falls due as the end of a backoff does |
    | else | branch `pick(n)` of the `n` that need a new step makes it, and the block is looked at again | the same |
 
-   `start` is journalled when the block is reached, its outcome when it has one. The branches left over make no more steps, and what they committed stays. A `timeout` is no branch.
+   `start` is journalled when the block is reached, its outcome when it has one. The branches left over make no more steps, what they committed stays, and a run that one of them called goes on by itself. A `timeout` is no branch.
 7. **The key of a call to the outside** is the run's key and the step's number, equal in every attempt: `<task>/<key>/<number>`, the numbers of a branch joined by dots.
 8. **The end of an attempt.** Its value, after `conform` and `post`, ends the run well. On a failure `e`, the clause of `@retry` that counts is the first with `on: e` or without `on`:
 
@@ -469,7 +484,7 @@ A **run** is one start of a task, with one key. An **attempt** is one pass over 
 9. **Attempts are numbered by key**, from 1, over all runs and direct calls of it (`run.attempt`); `@retry` counts those of the run.
 10. **What stays of a run:** with `@idempotent`, its arguments, its number of attempts and how it ended; without, nothing. `tasks.dead` lists the started runs that ended in failure: `task` by its whole name, `key` as `show` prints it, the last `attempt`, `error` as it stands after `fail`, `at`. A key is in it once, and leaves it when it ends well.
 11. A failed attempt undoes nothing: what its steps committed stays.
-12. **A direct call in a test** is one attempt, done to its end before anything else runs: access first, then the key as in 1 (a run that ended well gives its reply), then the body. It never sleeps, and it calls no `exhausted`. A call of a key whose run sleeps is refused, `E-UNSUPPORTED`.
+12. **A direct call in a test** is one attempt: access first, then the key as in 1 (a run that ended well gives its reply), then the body. It calls no `exhausted` and is not in `tasks.dead`. Nothing else runs before it has ended, unless it waits for a run that it called. From then on, until it has ended: the test settles, with this run among those that are `ready`; then the first thing that is due happens, as in `clock.advance`, timers and deadlines too, and the test settles again. `now` stays where that ends. A call of a key whose run **lives** joins that run: it does the same until the run has ended, with all tries that run has left, and how it ended is the reply.
 13. **In a test** a run that is picked goes to the end of its attempt; **in a trace** it makes one new step and all that needs none after it.
 14. **A crash** loses where evaluation stood, never the journal: the run goes on from it. A crash inside a call to the outside, after the call was made and before its reply was journalled, makes that call again, with the same key.
 15. `@within(d)` of a task counts from the beginning of the attempt. Before each new step, when `now - began > d`: `over: stop` ends the attempt well with `()`, which only a task without a result may say; `over: refuse` fails it with `Overrun`; `over: report` lets it go on. An attempt has no items to count, so `per` on a task is `E-UNSUPPORTED`. On a `fn` or a rule it is data in a check, where no time passes inside one; an app asks its target for it (`plan.rs`).
@@ -542,7 +557,7 @@ One `below(sum of the weights)` chooses; where only a call is possible nothing i
 | a timer's rule changed no state, refused nothing and made nothing run: no more is `ready` after it than before | none: five minutes of `every(1s)` would be 300 steps of nothing |
 | a run ended | the task's call with its reply, `before == after`: what it changed are the steps of its rules |
 | a call or delivery of a task was answered by a kept reply, or was refused | that call and reply |
-| a start began a run or joined one; a `t.start(..)` in a rule | none |
+| a start began a run or joined one; a `t.start(..)` in a rule; the call of a task by a task | none |
 | an attempt failed and another follows | none |
 | a deadline | a call of the flow, `Ok(())`: `m.Life(1, to: Expired)`. Its first argument is the key of the place, several keys on the way are one tuple, and without a key it has none |
 | a crash | `core.crash()`, `Ok(())`, `before == after` |
@@ -620,6 +635,7 @@ Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `L
 | `planned.tsv` | the laws that are asked of planned faults: a law, what of its trace leads there, and the digest at `--traces 1`, which is of trace 0 and then of every planned one | the engine and `lir`, from the source; a printer once it has them |
 | `wild.py <dir> <from> <to>` | makes programs that nobody thought of, in the form of `world/`, with their digests. `LIR_WORLD=<dir> cargo test -p spec-lang-lir --test world` judges the evaluator on them | whoever builds this section |
 | `libs/wire` | the library of `world/outside.slg`: `send`, kept by the pretend, and `ask`, answered `n + 1000`; a call of either may be lost; `sure`, answered `n + 2000`, which names no failure; `jot`, which a rule calls and which goes when the rule does | the same |
+| `ahead/<paragraph>.slg`, `.json`, `digests.tsv` | the same of what the LIR does not do yet: there `expand` refuses it by name | the engine; whoever teaches the LIR moves it to `world/` |
 
 ## Tests as data
 

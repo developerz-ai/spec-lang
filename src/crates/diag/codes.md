@@ -22,7 +22,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-UNIT-ROUND` | what has more digits than its place keeps: a literal (`0.5ns`, `0.125USD`), or a product or quotient nobody has rounded | `30` section 5, units; `28`, Time |
 | `E-UNIT-MISMATCH` | two units or currencies that do not agree | `30` section 5, units |
 | `E-USE-CYCLE` | modules `use` each other in a cycle | card, Names: `use` has no cycles |
-| `E-DECL-CYCLE` | a declaration needs itself: an alias or a rule set of itself, a constant whose value reads it, a type no finite value has | `30` section 2 |
+| `E-DECL-CYCLE` | a declaration needs itself: an alias or a rule set of itself, a constant whose value reads it, a type no finite value has; a task that waits for its own run | `30` section 2 |
 | `E-KIND-UNKNOWN` | a declaration's kind is neither core nor from a used library | card, One declaration shape |
 | `E-KIND-FORM` | a declaration has a part its kind has no use for: a `const` with parameters, a `law` with a result, an `app` with a body or with a parameter given twice over (`rules: [a] = [b]`); a `flow` that is not about one field, `flow Name(at: Record.field);`; a use of a library's kind without a part its header asks for, or with one more | card, One declaration shape |
 | `E-KIND-LOCAL` | a kind used in the module that declares it: it is for the modules that `use` that one | `docs/idea/09-vocabularies.md`, A kind is a template |

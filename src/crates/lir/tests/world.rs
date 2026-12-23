@@ -24,10 +24,15 @@ fn world() -> (PathBuf, PathBuf) {
 }
 
 fn programs(dir: &Path) -> Vec<Lir> {
+    made(dir).into_iter().map(|lir| lir.unwrap_or_else(|e| panic!("{e}"))).collect()
+}
+
+/// The LIR of each program, or why there is none.
+fn made(dir: &Path) -> Vec<Result<Lir, String>> {
     let paths = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
     let paths = paths.filter(|p| p.extension().is_some_and(|e| e == "json"));
     let json = |p: PathBuf| Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap();
-    paths.map(|p| vectors::world(&json(p)).unwrap_or_else(|e| panic!("{e}"))).collect()
+    paths.map(|p| vectors::world(&json(p))).collect()
 }
 
 /// By seed and name.
@@ -91,6 +96,17 @@ fn every_check_ends_as_the_model_says() {
     }
     assert!(wrong.is_empty(), "{} of {asked}\n{}", wrong.len(), wrong.join("\n"));
     assert!(wanted.keys().any(|(seed, _)| *seed > 0) || asked == wanted.len(), "{asked} of {}", wanted.len());
+}
+
+/// What the model and the engine do and `expand` has not learned. One that it takes belongs into `vectors/world`.
+#[test]
+fn what_is_ahead_is_refused_by_name() {
+    let ahead = made(&vectors().join("ahead"));
+    assert!(!ahead.is_empty());
+    for lir in ahead {
+        let why = lir.map(|_| ()).unwrap_err();
+        assert!(why.contains("E-UNSUPPORTED") && why.contains("a task that has a run of its own"), "{why}");
+    }
 }
 
 /// The same programs as source: the front end and the lowering make of them what the model says.

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Programs that nobody thought of: drawn ones of the form of `programs.py`, each written as `write.py` writes its own.
 
-    python3 wild.py <dir> <from> <to> [seeds]
+    python3 wild.py <dir> <from> <to> [seeds] [ahead]
 
 `<dir>` must be new. Program `g<n>` is the same in every run. `<dir>/digests.tsv` has `seed TAB check TAB digest` for
-each seed below `seeds` (1 when left out). A program that stops, or that the model needs more than a few seconds for, is left out.
+each seed below `seeds` (1 when left out). With `ahead` its tasks call any task, also one that has a run of its own, which
+only the engine does so far. A program that stops, or that the model needs more than a few seconds for, is left out.
 """
 import json
 import pathlib
@@ -12,7 +13,7 @@ import random
 import signal
 import sys
 
-from model import SECOND, Stop
+from model import SECOND, Stop, promises
 from runs import Tests, atoms, digest, trace_zero, uses_rows
 from write import Source, as_json
 
@@ -29,8 +30,9 @@ class Wild:
     """One program. A declaration calls only those before it, and emits only events that nobody before it hears, so no
     program goes round for ever."""
 
-    def __init__(self, n):
+    def __init__(self, n, ahead=False):
         self.r = r = random.Random(n)
+        self.ahead = ahead
         self.decls, self.names = [], 0
         self.flow = r.random() < 0.45
         self.rows = self.flow or r.random() < 0.3
@@ -88,7 +90,7 @@ class Wild:
 
     def from_task(self, names):
         c = self.r.random()
-        plain = [d for d in self.earlier("task") if "retry" not in d and "key" not in d]
+        plain = [d for d in self.earlier("task") if self.ahead or not promises(d)]
         if self.wire and c < 0.35:
             return [self.r.choice(["ask", "ask", "send", "sure"]), self.value(names)]
         if plain and c < 0.5:
@@ -298,18 +300,19 @@ def slow(*_):
     raise Slow
 
 
-def main(to, first, last, seeds=1):
+def main(to, first, last, seeds=1, ahead=None):
     to = pathlib.Path(to)
     to.mkdir()
     signal.signal(signal.SIGALRM, slow)
     lines, left_out = [], 0
     for n in range(int(first), int(last)):
-        prog = Wild(n).program()
+        prog = Wild(n, ahead == "ahead").program()
         # Something reads `rows`, and nothing declares them.
         if not uses_rows(prog) and any(f'"{op}"' in json.dumps(prog["decls"]) for op in ("is", "has", "move", "drop")):
             left_out += 1
             continue
-        signal.alarm(PATIENCE)
+        # Again each second: what a test does last (`finally`) may take long too.
+        signal.setitimer(signal.ITIMER_REAL, PATIENCE, 1)
         try:
             found = [f"{seed}\t{prog['name']}.{name}\t{end}" for seed in range(int(seeds)) for name, end in ends(prog, seed)]
             checks = Tests(prog)
@@ -318,7 +321,7 @@ def main(to, first, last, seeds=1):
             left_out += 1
             continue
         finally:
-            signal.alarm(0)
+            signal.setitimer(signal.ITIMER_REAL, 0)
         lines += found
         (to / f"{prog['name']}.slg").write_text(source)
         (to / f"{prog['name']}.json").write_text(data)

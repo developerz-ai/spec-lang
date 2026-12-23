@@ -205,6 +205,13 @@ impl RuleDecl {
         }
     }
 
+    /// Whether it promises something of its runs, a key, tries or a budget that ends one: then a task that calls it waits
+    /// for a run of it. The steps of any other are steps of who calls it.
+    pub fn has_own_run(&self) -> bool {
+        let ends = self.budget.within.as_ref().is_some_and(|w| w.over != Over::Report);
+        self.kind == RuleKind::Task && (self.idempotent.is_some() || !self.retry.is_empty() || ends)
+    }
+
     /// Every clause of `@access` and of `@guard` with the name of its note, in the order they are asked.
     pub fn clauses(&self) -> impl Iterator<Item = (&'static str, &Guard)> {
         let named = |note, of: &'static str| std::iter::repeat(of).zip(note);

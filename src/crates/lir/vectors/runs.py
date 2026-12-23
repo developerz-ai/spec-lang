@@ -78,7 +78,11 @@ class Tests:
         for i, g in enumerate(test.get("given", [])):
             if g[0] == "test":
                 assert i == 0, "a test comes first"
-                w = self.run(g[1])[1].child()
+                w = self.run(g[1])[1]
+                if w is None:
+                    # Nothing starts where a test stopped. `wild.py` leaves such a program out.
+                    raise Stop("E-RUNTIME")
+                w = w.child()
             elif g[0] == "rows":
                 w.rows, w.since = dict(g[1]), dict.fromkeys(g[1], w.now)
             else:

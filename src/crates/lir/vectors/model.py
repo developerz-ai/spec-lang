@@ -182,11 +182,22 @@ class Run:
         self.attempt, self.tries = attempt, 1
         self.wakes, self.began, self.strand = None, None, None
         self.ended = None
+        # The runs it waits for, while it can do nothing else.
+        self.waits = []
+        # Of a call that a test made: one attempt.
+        self.once = False
 
 
 class Step:
     def __init__(self, act):
         self.act = act
+
+
+class Called:
+    """A task that has a run of its own, called by a task: made once, and then it is waited for."""
+
+    def __init__(self, start):
+        self.start, self.run = start, None
 
 
 class Block:
@@ -233,7 +244,7 @@ class Strand:
             except Fail as f:
                 self.want, self.end = None, ("fail", f)
                 return
-            if isinstance(self.want, Step):
+            if isinstance(self.want, (Step, Called)):
                 return
             given = self.want.look()
             if given is None:
@@ -244,16 +255,43 @@ class Strand:
             outcome = self.want.look()
             if outcome:
                 self.go(outcome)
+        elif isinstance(self.want, Called) and self.want.run and self.want.run.ended:
+            self.go(self.want.run.ended)
+
+    def is_open(self):
+        """Whether it could make a new step."""
+        if self.end:
+            return False
+        if isinstance(self.want, Block):
+            return any(s.is_open() for s in self.want.strands)
+        return not (isinstance(self.want, Called) and self.want.run)
+
+    def waits(self):
+        """The runs it waits for, and until when at most."""
+        if self.end or isinstance(self.want, Step):
+            return [], None
+        if isinstance(self.want, Called):
+            return [self.want.run], None
+        inner = [s.waits() for s in self.want.strands]
+        untils = [u for _, u in inner] + [self.want.until]
+        return [r for runs, _ in inner for r in runs], min((u for u in untils if u is not None), default=None)
 
     def step(self, pick):
         """One new step, and all that needs none after it."""
         if isinstance(self.want, Block):
-            live = [s for s in self.want.strands if not s.end]
+            live = [s for s in self.want.strands if s.is_open()]
             live[pick(len(live))].step(pick)
             self.refresh()
             return
         try:
-            given = ("ok", self.want.act())
+            if isinstance(self.want, Called):
+                how = self.want.start()
+                if how[0] != "ok":
+                    self.want.run = how[1]
+                    return
+                given = how
+            else:
+                given = ("ok", self.want.act())
         except Fail as f:
             given = ("fail", f)
         except Crashed:
@@ -263,6 +301,11 @@ class Strand:
 
 class Crashed(Exception):
     """The call was made and nobody wrote down what came back."""
+
+
+def promises(d):
+    """Whether a task has a run of its own when a task calls it."""
+    return "key" in d or bool(d.get("retry")) or d.get("within", (0, "report"))[1] != "report"
 
 
 KEPT = "log rows queue replies since ids words seed starts runs sent".split()
@@ -453,8 +496,10 @@ class World:
         if what == "call":
             values = [self.value(env, a) for a in args[1]]
             if self.decls[args[0]]["kind"] == "task":
-                # Inline: its steps are steps of this run.
                 inner = self.decls[args[0]]
+                if promises(inner):
+                    return (yield Called(lambda: self.commit(lambda: self.start(args[0], values))))
+                # Inline: its steps are steps of this run.
                 return (yield from self.inline(inner, self.bound(inner, values)))
             if d["kind"] == "task":
                 return (yield Step(lambda: self.outcome(args[0], values)))
@@ -575,7 +620,7 @@ class World:
                 self.queue.append({"commit": self.commits, "to": d["name"], "args": given, "event": True})
 
     def ready(self):
-        """What may run now: the first of each lane in the order asked, then the runs that do not sleep."""
+        """What may run now: the first of each lane in the order asked, then the runs that neither sleep nor wait."""
         lanes, heads = set(), []
         for item in self.queue:
             lane = (item["commit"], item["to"])
@@ -583,7 +628,7 @@ class World:
                 lanes.add(lane)
                 heads.append(item)
         runs = [r for by_key in self.runs.values() for r in by_key.values()]
-        runs = [r for r in runs if not r.ended and r.wakes is None]
+        runs = [r for r in runs if not r.ended and r.wakes is None and not r.waits]
         return heads + sorted(runs, key=lambda r: r.number)
 
     def perform(self, thing, pick):
@@ -630,7 +675,7 @@ class World:
     # -- runs --
 
     def start(self, name, args):
-        """In a commit. ("ok", reply) when it is done already, ("began",) or ("joined",)."""
+        """In a commit. ("ok", reply) when it is done already, else ("began", run) or ("joined", run)."""
         d = self.decls[name]
         env = self.bound(d, args)
         # Who may not start it takes no key, and learns of none.
@@ -642,13 +687,14 @@ class World:
             if known.args != args:
                 raise Fail("KeyReused")
             if not known.ended:
-                return ("joined",)
+                return ("joined", known)
             if known.ended[0] == "ok":
                 return known.ended
             attempt = known.attempt + 1
         self.starts += 1
-        self.keep(Run(name, key, number, args, attempt))
-        return ("began",)
+        run = Run(name, key, number, args, attempt)
+        self.keep(run)
+        return ("began", run)
 
     def keep(self, run):
         self.runs = {**self.runs, run.task: {**self.runs.get(run.task, {}), run.key: run}}
@@ -664,6 +710,9 @@ class World:
             run.began, run.strand = self.now, self.strand(run)
         run.strand.refresh()
         while not run.strand.end:
+            if not run.strand.is_open():
+                self.wait(run)
+                return
             limit = d.get("within")
             if limit and self.now - run.began > limit[0] and limit[1] != "report":
                 run.strand.end = ("ok", None) if limit[1] == "stop" else ("fail", Fail("Overrun"))
@@ -673,9 +722,29 @@ class World:
                 break
         if run.strand.end:
             self.attempt_over(d, run, run.strand.end)
+        elif not run.strand.is_open():
+            self.wait(run)
+
+    def wait(self, run):
+        run.waits, run.wakes = run.strand.waits()
+        # Does anything it waits for, or that one waits for, still go on?
+        seen, todo = [], [run]
+        while todo:
+            at = todo.pop()
+            if at.wakes is not None or not at.waits:
+                return
+            seen.append(at)
+            todo += [r for r in at.waits if r not in seen]
+        raise Stop("F-BLOCKED")
 
     def attempt_over(self, d, run, end):
         run.strand = None
+        if run.once:
+            dead = self.dead
+            self.over(d, run, end)
+            if end[0] == "fail":
+                self.dead = dead
+            return
         if end[0] == "fail":
             clauses = d.get("retry", [])
             clause = next((c for c in clauses if c.get("on") in (None, end[1].name)), None)
@@ -696,8 +765,12 @@ class World:
         self.recorded(run.task, run.args, end)
 
     def over(self, d, run, end):
-        """The run has ended: a key keeps how."""
+        """The run has ended: a key keeps how, and whoever waits for it looks."""
         run.ended = end
+        for by_key in self.runs.values():
+            for r in by_key.values():
+                if run in r.waits:
+                    r.waits, r.wakes = [], None
         self.dead = [x for x in self.dead if x[:2] != (run.task, run.key)]
         if "key" in d:
             self.keep(run)
@@ -711,7 +784,7 @@ class World:
         return how or 0
 
     def direct(self, name, args, pick):
-        """A test calls a task: one attempt."""
+        """A test calls a task: one attempt, or what the run that lives comes to."""
         d = self.decls[name]
         env = self.bound(d, args)
         self.admit(d, env, "access")
@@ -719,21 +792,26 @@ class World:
         if known and known.args != args:
             raise Fail("KeyReused")
         if known and not known.ended:
-            raise Stop("E-UNSUPPORTED")
+            return self.awaited(known, pick)
         if known and known.ended[0] == "ok":
             return known.ended[1]
         run = Run(name, self.key(d, env) if "key" in d else f"#{self.starts}", self.starts, args)
         self.starts += 1
         run.attempt = known.attempt + 1 if known else 1
-        run.began, run.strand = self.now, self.strand(run)
-        while not run.strand.end:
-            run.strand.step(pick)
-        end, dead = run.strand.end, self.dead
-        self.over(d, run, end)
-        if end[0] == "fail":
-            self.dead = dead
-            raise end[1]
-        return end[1]
+        run.once = True
+        self.keep(run)
+        self.advance_run(run, pick)
+        return self.awaited(run, pick)
+
+    def awaited(self, run, pick):
+        """How the run ended. Until then all that is ready runs, and then the first thing that is due happens."""
+        while not run.ended:
+            self.settle(pick)
+            if not run.ended:
+                self.first_due(self.due(), pick)
+        if run.ended[0] == "fail":
+            raise run.ended[1]
+        return run.ended[1]
 
     # -- the outside --
 
@@ -798,7 +876,7 @@ class World:
             pass
 
     def wake(self, run):
-        run.wakes = None
+        run.waits, run.wakes = [], None
 
     def advance(self, d, pick):
         if d < 0:

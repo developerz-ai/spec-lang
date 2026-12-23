@@ -588,7 +588,7 @@ pub(crate) fn halt_diag(prog: &Program, h: Halt, span: Option<spec_lang_syntax::
             Diag::new(Severity::Failure, "F-TEST", format!("failed with {}", show(prog, &Value::Failure(f))))
         }
         Halt::Blocked(d) => *d,
-        Halt::Paused | Halt::Crashed | Halt::Unknown => Halt::escaped(),
+        Halt::Paused | Halt::Held(_) | Halt::Crashed | Halt::Unknown => Halt::escaped(),
     };
     match (d.span, span) {
         (None, Some(s)) => d.with_span(s),

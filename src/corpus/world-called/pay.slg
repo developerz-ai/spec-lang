@@ -1,0 +1,208 @@
+// world-called pins: a task that a task calls. With a key, tries or a budget that ends it, it has a run of its own: the
+// call starts that run or joins the one with its key, and waits for how it ends. In a test, a call of a key whose run
+// waits for its next try joins it too, and time passes until it has ended.
+
+state notes: List[Text];
+state charges: List[Int];
+state delivered: List[Int];
+state ordered: List[Int];
+state begun: List[Int];
+state beats: Int = 0;
+
+rule note(what: Text) = {
+  notes.push("{what} at {now()}");
+}
+
+rule wait_for(t: Time) = {
+  if now() < t { fail Early; }
+}
+
+rule take(n: Int) = {
+  charges.push(n);
+}
+
+rule hand_over(n: Int) = {
+  delivered.push(n);
+}
+
+rule give_up(n: Int) = {
+  note("gave up {n}");
+}
+
+@on(every(4s))
+rule beat() = {
+  beats = beats + 1;
+}
+
+@assume("each try is noted")
+@idempotent(n)
+@retry(3, backoff: 5s, exhausted: give_up)
+task charge(n: Int, until: Time) -> Int = {
+  note("try {n}");
+  wait_for(until);
+  take(n);
+  return n * 10;
+}
+
+task deliver(n: Int, until: Time) = {
+  let got = charge(n, until: until);
+  hand_over(n);
+  note("paid {got}");
+}
+
+// ---- what the caller sees ----
+
+test it_waits_for_the_end = {
+  deliver.start(1, until: 5s);
+  notes -> ["try 1 at 0s"];
+  clock.advance(5s);
+  assert notes == ["try 1 at 0s", "try 1 at 5s", "paid 10 at 5s"];
+  assert (charges, delivered) == ([1], [1]);
+}
+
+// A direct call of the caller is one attempt, and time passes while that waits.
+test a_call_waits_too = {
+  deliver(2, until: 10s);
+  assert now() == 10s and beats == 2;
+  assert notes == ["try 2 at 0s", "try 2 at 5s", "try 2 at 10s", "paid 20 at 10s"];
+}
+
+// The three tries are those of `charge`, and so are the rule it leaves behind and the line among the dead.
+test it_fails_as_the_run_did = {
+  deliver(3, until: 1min) -> fail Early;
+  assert notes == ["try 3 at 0s", "try 3 at 5s", "try 3 at 10s", "gave up 3 at 10s"];
+  assert tasks.dead.map((it.task, it.attempt)) == [("pay.charge", 3)];
+  assert delivered == [];
+}
+
+// ---- one run for each key ----
+
+test two_callers_have_one_run = {
+  deliver.start(4, until: 5s);
+  deliver.start(4, until: 5s);
+  assert notes == ["try 4 at 0s"];
+  clock.advance(5s);
+  assert notes == ["try 4 at 0s", "try 4 at 5s", "paid 40 at 5s", "paid 40 at 5s"];
+  assert (charges, delivered) == ([4], [4, 4]);
+}
+
+test a_kept_reply_answers = {
+  charge(5, until: 0s) -> 50;
+  deliver(5, until: 0s);
+  assert notes == ["try 5 at 0s", "paid 50 at 0s"];
+  deliver(5, until: 1s) -> fail KeyReused;
+}
+
+// ---- a call while the run waits for its next try ----
+
+test the_call_joins_the_run = {
+  charge.start(6, until: 10s);
+  clock.advance(1s);
+  charge(6, until: 10s) -> 60;
+  // Neither sooner nor once more, and what falls due on the way has happened.
+  assert now() == 10s and beats == 2;
+  assert notes == ["try 6 at 0s", "try 6 at 5s", "try 6 at 10s"];
+}
+
+test it_gets_the_failure_too = {
+  charge.start(7, until: 1min);
+  charge(7, until: 1min) -> fail Early;
+  assert now() == 10s and tasks.dead.size == 1;
+  charge(7, until: 1min) -> fail Early;
+  // That was one attempt more, and one more only.
+  assert now() == 10s and notes.filter(it == "try 7 at 10s").size == 2;
+}
+
+// ---- beside other steps ----
+
+task hasty(n: Int, until: Time) = {
+  let got = race(charge(n, until: until), timeout(7s)) else 0;
+  note("got {got}");
+}
+
+test a_timeout_ends_the_wait_and_not_the_run = {
+  hasty(8, until: 10s);
+  assert now() == 7s;
+  assert notes == ["try 8 at 0s", "try 8 at 5s", "got 0 at 7s"];
+  clock.advance(3s);
+  assert notes.last == "try 8 at 10s";
+  assert charges == [8];
+}
+
+task both(a: Int, b: Int) = {
+  let got = all(a: charge(a, until: 5s), b: charge(b, until: 10s));
+  note("both {got.a + got.b}");
+}
+
+test it_waits_for_all = {
+  both(1, b: 2);
+  assert now() == 10s and notes.last == "both 30 at 10s";
+  assert charges == [1, 2];
+}
+
+// ---- a budget of its own ----
+
+@within(3s, over: refuse)
+task brief(n: Int) = {
+  charge(n, until: 5s);
+  note("not in time");
+}
+
+task patient(n: Int) = {
+  brief(n) else note("too late");
+  note("goes on");
+}
+
+// `charge` takes five seconds, which `brief` does not have, and `patient` does.
+test each_has_its_own_time = {
+  patient(9);
+  assert notes == ["try 9 at 0s", "try 9 at 5s", "too late at 5s", "goes on at 5s"];
+}
+
+// ---- a stop on the way ----
+
+rule begin(n: Int) = {
+  begun.push(n);
+}
+
+// No key, so a second call would be a second run.
+@retry(2)
+@assume("nothing here fails")
+task once(n: Int) = {
+  begin(n);
+  begin(n);
+}
+
+task single(n: Int) = {
+  once(n);
+  hand_over(n);
+}
+
+rule order(n: Int) = {
+  ordered.push(n);
+  single.start(n);
+}
+
+// The process stops anywhere, and waits on where it waited.
+law it_is_not_called_again(t: Trace[order | crash]) =
+  t.states.all(w => since(t.states.first.begun, now: w.begun)
+      <= 2 * since(t.states.first.ordered, now: w.ordered)
+    and 2 * since(t.states.first.delivered, now: w.delivered)
+      <= since(t.states.first.begun, now: w.begun));
+
+fn since(before: List[Int], now: List[Int]) -> Int = now.size - before.size;
+
+law one_charge_for_each_key(t: Trace[deliver | charge | crash]) =
+  t.states.all(w => each_once(w.charges.drop(t.states.first.charges.size)));
+
+fn each_once(xs: List[Int]) -> Bool = xs.distinct() == xs;
+
+task prepaid(n: Int) = {
+  charge(n, until: 0s);
+  hand_over(n);
+}
+
+// False: the end of the run and what the caller does with it are two commits.
+law paid_is_delivered(t: Trace[prepaid | crash]) =
+  t.states.all(w => since(t.states.first.charges, now: w.charges)
+    == since(t.states.first.delivered, now: w.delivered));

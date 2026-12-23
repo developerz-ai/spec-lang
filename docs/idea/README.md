@@ -66,8 +66,10 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values |
 | `app` | yes | pocs/todo-app, pocs/platformer |
 | `task`: its steps, `start`, `all`, `race` with `timeout` | yes | world-task-steps, world-all-race |
-| a task that calls one with a key or with tries of its own | refused | E-UNSUPPORTED/task-in-task |
-| a call of a `task` in a test while the run of its key waits for its next try | refused | E-UNSUPPORTED/call-of-a-waiting-run |
+| a task that calls one with a key, with tries or with a budget that ends it, and waits for how that run ends; the engine runs it, the LIR and the printers refuse it | yes | world-called |
+| a call of a `task` in a test while the run of its key waits for its next try: it joins that run; the engine alone | yes | world-called |
+| a task that waits for its own run | refused | E-DECL-CYCLE/a-task-that-waits-for-itself |
+| two runs that wait for each other, by keys that are computed: only a run finds them, and says who waits for whom | yes | F-BLOCKED/two-runs-that-wait |
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace | yes | world-events |
 | `kind`: a library's, or of a module of the program | yes | vocab-errors, vocab-own-kind |
 | `flow` with `@edge`, `via:` and `by:` | yes | access-flow-edges |

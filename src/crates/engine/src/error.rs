@@ -1,6 +1,7 @@
 //! Why evaluation stopped.
 
 use crate::value::Failure;
+use crate::world::Held;
 use spec_lang_diag::Diag;
 use std::rc::Rc;
 
@@ -20,6 +21,8 @@ pub enum Halt {
     Blocked(Box<Diag>),
     /// A task reached a second new step: it goes on from its journal, at a later choice. Never leaves `machine`.
     Paused,
+    /// A task waits for runs that it called. It goes on when one ends, or at a time. Never leaves `machine`.
+    Held(Box<Held>),
     /// The world stopped inside an outside call. Never leaves `machine`.
     Crashed,
     /// `eventually` or `within` of a trace that neither shows it nor rules it out. Only a law can end so.

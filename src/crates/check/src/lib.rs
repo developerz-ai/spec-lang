@@ -33,6 +33,7 @@ mod repeat;
 mod settled;
 mod unread;
 mod vacuous;
+mod waits;
 
 pub use defaults::valued;
 use dropped::Acts;

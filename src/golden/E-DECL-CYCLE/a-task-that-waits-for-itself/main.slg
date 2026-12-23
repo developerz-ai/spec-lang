@@ -1,0 +1,41 @@
+// A task with a key has a run of its own, whoever calls it, and the caller waits for its end. The run that has the key here
+// is the one that calls.
+state n: Int = 0;
+
+rule set(v: Int) = {
+  n = v;
+}
+
+@idempotent(v)
+task again(v: Int) = {
+  set(v);
+  again(v); //~ E-DECL-CYCLE
+}
+
+@idempotent((a, 1))
+task ping(a: Int, b: Int) = {
+  pong(b, y: a); //~ E-DECL-CYCLE
+}
+
+@idempotent(y)
+task pong(x: Int, y: Int) = {
+  through(y, b: x);
+}
+
+// No run of its own: what it calls, `pong` waits for.
+task through(a: Int, b: Int) = {
+  ping(a, b: b);
+}
+
+// Another key each time, and it ends.
+@idempotent(v)
+task down(v: Int) = {
+  if v > 0 { down(v - 1); }
+}
+
+// Something else may end the wait, and a start is none.
+@idempotent(v)
+task lucky(v: Int) = {
+  race(lucky(v), timeout(1s)) else set(v);
+  lucky.start(v);
+}

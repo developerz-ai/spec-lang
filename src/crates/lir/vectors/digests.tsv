@@ -180,7 +180,6 @@ retry.each_clause_has_its_end	1a6c85ddc8843005
 retry.no_longer_than_an_hour	3eb9b8a9c51638a2
 retry.an_end_loses_no_race	de3d4963e61f8336
 retry.each_end_is_a_commit	dd58506151e7310c
-retry.a_direct_call_of_a_waiting_run	fail E-UNSUPPORTED
 retry.w1	008c18667c0a6f7e
 retry.w2	72e035fa1977c457
 retry.w3	f07811ee8aa39a77

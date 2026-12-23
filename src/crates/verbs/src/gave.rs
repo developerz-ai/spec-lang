@@ -159,7 +159,7 @@ pub(crate) fn halted(it: &Interp<'_>, h: Halt) -> Gave {
         _ if it.steps_left() == 0 => Gave::NoEnd,
         Halt::Fail(f) => Gave::Refused(f),
         Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d) => Gave::Stopped(d),
-        Halt::Paused | Halt::Crashed | Halt::Unknown => {
+        Halt::Paused | Halt::Held(_) | Halt::Crashed | Halt::Unknown => {
             let why = "it stopped where nothing goes on";
             Gave::Stopped(Box::new(Diag::new(Severity::Error, "E-RUNTIME", why)))
         }

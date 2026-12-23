@@ -36,7 +36,7 @@ impl GenError {
                 Diag::error("E-GEN", span, format!("a claim failed with {} while generating", f.name))
             }
             GenError::Halt(Halt::Blocked(d)) => d.with_note("while generating a value"),
-            GenError::Halt(Halt::Paused | Halt::Crashed | Halt::Unknown) => Halt::escaped(),
+            GenError::Halt(Halt::Paused | Halt::Held(_) | Halt::Crashed | Halt::Unknown) => Halt::escaped(),
         }
     }
 }

@@ -2,7 +2,7 @@
 //! the test shows nothing of what becomes of the task, so somebody has to say it.
 
 use spec_lang_engine::display::show;
-use spec_lang_engine::world::RunState;
+use spec_lang_engine::world::{Run, RunState};
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::visit::walk_block;
 use spec_lang_ir::{Callee, EngineOp, ExprKind, Program, TestId};
@@ -52,7 +52,9 @@ pub(crate) struct Starts {
 /// What the steps of `t` started that still waits in the world they led to. Empty when the test asks about its tasks:
 /// then it says itself what it takes for right. What a `@given` parent started is the parent's to say.
 pub(crate) fn pending(p: &Program, t: TestId, starts: &Starts, end: &World) -> Vec<Pending> {
-    let runs = end.flight.runs.iter().filter(|(_, r)| matches!(r.state, RunState::Live) && r.seq >= starts.before);
+    // One that waits for a run that it called has nothing of its own to come: that run is here.
+    let waits = |r: &Run| matches!(r.state, RunState::Live) && r.waits_for.is_empty();
+    let runs = end.flight.runs.iter().filter(|(_, r)| waits(r) && r.seq >= starts.before);
     let mut left: Vec<(u64, Pending)> = runs
         .map(|(key, run)| {
             let step = starts.after.iter().take_while(|n| **n <= run.seq).count();

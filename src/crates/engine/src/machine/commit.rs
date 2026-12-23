@@ -32,6 +32,7 @@ impl Interp<'_> {
             }
             Frame::Task(_) => match self.prog.rule(r).kind {
                 RuleKind::Rule => self.step_of_task(|it| it.commit(r, targs, args)),
+                RuleKind::Task if self.prog.rule(r).has_own_run() => self.call_run(r, args),
                 RuleKind::Task => self.inline(r, args),
             },
         }

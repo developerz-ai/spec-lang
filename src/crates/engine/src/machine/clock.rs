@@ -23,7 +23,7 @@ pub struct Due {
 pub enum Waits {
     /// The rule of a timer, by its place among the triggers of the rule; of a task, its start.
     Timer(RuleId, u32),
-    /// A run whose backoff is over: it may go on.
+    /// A run whose backoff is over, or the `timeout` around what it waits for: it may go on.
     Run(RunKey),
     /// A record that takes an edge of its flow by itself, by the place of the edge among those of the flow.
     Deadline(FlowPlace, u32),
@@ -186,7 +186,7 @@ impl<'p> Interp<'p> {
 
     /// The `n`-th of what is due happens now, or at its time when that is still ahead. A rule that refuses is not called
     /// again before the timer is due next. `false`: there are not that many.
-    fn fall_due(&mut self, all: &[Due], n: usize) -> Halted<bool> {
+    pub(super) fn fall_due(&mut self, all: &[Due], n: usize) -> Halted<bool> {
         let Some(due) = all.get(n) else { return Ok(false) };
         self.world.now = self.world.now.max(due.at);
         if self.machine.policy.ties && all.len() > 1 {
@@ -197,7 +197,7 @@ impl<'p> Interp<'p> {
             Waits::Timer(rule, i) => (*rule, *i),
             Waits::Run(key) => {
                 if let Some(run) = Rc::make_mut(&mut self.world.flight).runs.get_mut(key) {
-                    run.due = None;
+                    run.wake();
                 }
                 return Ok(true);
             }

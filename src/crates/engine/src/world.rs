@@ -162,8 +162,12 @@ pub struct Run {
     pub tries: u32,
     /// When this attempt began: at its first turn.
     pub began: Option<i128>,
-    /// Until when it sleeps.
+    /// Until when it sleeps, or waits at most.
     pub due: Option<i128>,
+    /// The runs that it called and waits for, when it can do nothing else.
+    pub waits_for: Vec<RunKey>,
+    /// A call of a test made it: one attempt, and nothing follows a failure.
+    pub once: bool,
     pub journal: Rc<Journal>,
     pub state: RunState,
 }
@@ -171,12 +175,31 @@ pub struct Run {
 impl Run {
     pub fn new(seq: u64, at: i128, args: Rc<Vec<Value>>, attempt: u32) -> Run {
         let journal = Rc::default();
-        Run { seq, at, args, attempt, tries: 1, began: None, due: None, journal, state: RunState::Live }
+        let state = RunState::Live;
+        Run {
+            seq,
+            at,
+            args,
+            attempt,
+            tries: 1,
+            began: None,
+            due: None,
+            waits_for: Vec::new(),
+            once: false,
+            journal,
+            state,
+        }
     }
 
     /// It may make its next step now.
     pub fn is_awake(&self) -> bool {
-        matches!(self.state, RunState::Live) && self.due.is_none()
+        matches!(self.state, RunState::Live) && self.due.is_none() && self.waits_for.is_empty()
+    }
+
+    /// Its body is looked at again: what it waited for has come, or the time is over.
+    pub fn wake(&mut self) {
+        self.due = None;
+        self.waits_for.clear();
     }
 }
 
@@ -203,6 +226,23 @@ pub struct Journal {
 pub enum Entry {
     Done(Value),
     Failed(Rc<Failure>),
+    /// It called this run, whose end is what the step gives.
+    Called(RunKey),
+}
+
+/// What a body waits for when no step of its own is left to do.
+#[derive(Clone, Debug, Default)]
+pub struct Held {
+    pub on: Vec<RunKey>,
+    /// Until when at most: a `timeout` around it.
+    pub until: Option<i128>,
+}
+
+impl Held {
+    pub fn join(&mut self, other: Held) {
+        self.on.extend(other.on);
+        self.until = [self.until, other.until].into_iter().flatten().min();
+    }
 }
 
 /// The number of a step, or before it branch and number of each step around it.

@@ -268,6 +268,8 @@ A `rule` is atomic: nothing to interrupt. A `task` is a **run** with one key, ma
 | `@retry` after a failure | a new attempt **repeats every step** | same |
 | the trigger delivered twice | `@idempotent` replays a success; a failure runs again | same |
 
+A task that a task calls keeps its promises: with a key, tries or a budget that ends it, it has a run of its own. The call starts that run or joins the one with its key, and the caller waits, sees how it ended, and after a crash waits on. So `deliver` can say `let r = charge(order) else fail Unpaid;`, and `charge` is tried five times, two seconds apart, and once for each order, whoever asks. Two tasks that wait for each other would never end: `E-DECL-CYCLE` where the text shows it, `F-BLOCKED` where only a run does. In a test, a call of a key whose run waits for its next try joins that run: time passes until it has ended ([016](../decisions/016-a-called-task-has-its-own-run.md)).
+
 So a step under `@retry` must be safe to repeat. `record` is (an order is captured or not). A rule that is not, and has no `@idempotent`, is `E-OPEN`. Charging a card is safe only if the provider deduplicates: the call carries its key, and the report lists that as `assumed`. `@assume` says it in the author's words.
 
 ```slg

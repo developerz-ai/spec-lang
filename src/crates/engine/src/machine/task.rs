@@ -9,10 +9,11 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::Interp;
 use crate::value::{Event, Failure, Value};
-use crate::world::{Cause, Entry, Item, Run, RunId, RunKey, RunState, StepPath};
-use spec_lang_diag::Diag;
+use crate::world::{Cause, Entry, Held, Item, Run, RunId, RunKey, RunState, StepPath};
+use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// Where in a run of a task evaluation is.
@@ -32,9 +33,9 @@ pub(super) type End = Result<Value, Rc<Failure>>;
 
 /// What a start came to.
 pub(super) enum Started {
-    Began,
+    Began(RunKey),
     /// A run with this key lives: they are one.
-    Joined,
+    Joined(RunKey),
     /// The run with this key ended well.
     Replayed(Value),
 }
@@ -71,6 +72,7 @@ impl Interp<'_> {
         Ok(entry.map(|e| match e {
             Entry::Done(v) => Ok(v),
             Entry::Failed(f) => Err(Halt::Fail(f)),
+            Entry::Called(run) => Err(Halt::Held(Box::new(Held { on: vec![run], until: None }))),
         }))
     }
 
@@ -131,7 +133,30 @@ impl Interp<'_> {
         Ok((gave, left))
     }
 
-    /// A task that a task calls: its steps are steps of this run.
+    /// A call of a task that has runs of its own: the step starts one or joins the one that has its key, and gives what
+    /// that comes to. That it was called is written down with the start, so nothing calls it twice.
+    pub(super) fn call_run(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
+        let path = self.next_step()?;
+        if let Some(gave) = self.done(&path)? {
+            return gave;
+        }
+        self.new_step()?;
+        let frame = std::mem::replace(&mut self.machine.frame, Frame::Read);
+        let came = self.commit_start(r, args);
+        self.machine.frame = frame;
+        let gave = match came {
+            Ok(Started::Began(run) | Started::Joined(run)) => {
+                Rc::make_mut(&mut self.run_now()?.journal).steps.insert(path.clone(), Entry::Called(run));
+                return self.done(&path)?.unwrap_or_else(|| Err(lost()));
+            }
+            Ok(Started::Replayed(v)) => Ok(v),
+            Err(h) => Err(h),
+        };
+        self.write_down(path, &gave)?;
+        gave
+    }
+
+    /// Any other task that a task calls: its steps are steps of this run.
     pub(super) fn inline(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
         let path = self.next_step()?;
         if let Some(gave) = self.done(&path)? {
@@ -204,27 +229,27 @@ impl Interp<'_> {
         let given: Vec<Value> = args.iter().map_while(Option::clone).collect();
         let before = self.machine.log.is_some().then(|| self.world.clone());
         let gave = self.commit_start(task, args);
-        if let Some(before) = before
-            && let Some(reply) = gave.as_ref().map_or_else(|h| Some(Err(h.clone())), |kept| kept.clone().map(Ok))
-        {
+        let reply = match &gave {
+            Ok(Started::Began(_) | Started::Joined(_)) => None,
+            Ok(Started::Replayed(v)) => Some(Ok(v.clone())),
+            Err(h) => Some(Err(h.clone())),
+        };
+        if let (Some(before), Some(reply)) = (before, reply) {
             self.note_step(Event::call(task, given), &reply, before);
         }
         gave.map(drop)
     }
 
-    /// The reply that is kept, when the run under the key is done.
-    fn commit_start(&mut self, task: RuleId, args: Vec<Option<Value>>) -> Halted<Option<Value>> {
-        let mut kept = None;
+    /// [`Self::start_run`] as a commit of its own.
+    fn commit_start(&mut self, task: RuleId, args: Vec<Option<Value>>) -> Halted<Started> {
+        let mut came = None;
         self.ordered(|it| {
             it.reading(|it| {
-                kept = match it.start_run(task, args.clone())? {
-                    Started::Replayed(v) => Some(v),
-                    Started::Began | Started::Joined => None,
-                };
+                came = Some(it.start_run(task, args.clone())?);
                 Ok(Value::Unit)
             })
         })?;
-        Ok(kept)
+        came.ok_or_else(lost)
     }
 
     /// The run under the key of this start: a new one, one that lives, or one that ended well.
@@ -249,13 +274,13 @@ impl Interp<'_> {
         let attempt = match known {
             None => 1,
             Some(run) if run.args != args => return Err(Halt::fail("KeyReused")),
-            Some(Run { state: RunState::Live, .. }) => return Ok(Started::Joined),
+            Some(Run { state: RunState::Live, .. }) => return Ok(Started::Joined(key)),
             Some(Run { state: RunState::Done(v), .. }) => return Ok(Started::Replayed(v.clone())),
             // A run that ended in failure may be started again under its key.
             Some(Run { state: RunState::Ended(_), attempt, .. }) => attempt + 1,
         };
-        self.new_run(key, args, attempt);
-        Ok(Started::Began)
+        self.new_run(key.clone(), args, attempt);
+        Ok(Started::Began(key))
     }
 
     /// The `@idempotent` key, or the number of the start.
@@ -320,13 +345,38 @@ impl Interp<'_> {
             (_, Ok(v)) => Ok(Some(Ok(v))),
             (_, Err(Halt::Fail(f))) => Ok(Some(Err(f))),
             (_, Err(Halt::Paused | Halt::Crashed)) => Ok(None),
+            (_, Err(Halt::Held(held))) => self.hold(key, *held).map(|()| None),
             (_, Err(h)) => Err(h),
         }
     }
 
-    /// An attempt of a started run is over: another one follows, or the run has ended.
+    /// The run waits for others, unless nothing could ever wake it.
+    fn hold(&mut self, key: &RunKey, held: Held) -> Halted<()> {
+        let run = Rc::make_mut(&mut self.world.flight).runs.get_mut(key).ok_or_else(lost)?;
+        (run.waits_for, run.due) = (held.on, held.until);
+        let (mut seen, mut todo) = (BTreeSet::from([key]), vec![key]);
+        while let Some(at) = todo.pop() {
+            let Some(run) = self.world.flight.runs.get(at) else { continue };
+            if run.due.is_some() || run.waits_for.is_empty() {
+                return Ok(());
+            }
+            todo.extend(run.waits_for.iter().filter(|on| seen.insert(on)));
+        }
+        let named = |key: &RunKey| crate::display::call(self.prog, &self.event_of(key));
+        let others: Vec<String> = seen.iter().filter(|on| **on != key).map(|on| format!("`{}`", named(on))).collect();
+        let on = if others.is_empty() { "itself".to_string() } else { others.join(", ") };
+        let what = format!("`{}` waits for {on}, and nothing is left that could end one of them", named(key));
+        let d = Diag::new(Severity::Failure, "F-BLOCKED", what);
+        Err(Halt::Blocked(Box::new(d.with_span(self.prog.rule(key.task).info.name_span))))
+    }
+
+    /// An attempt is over: another one follows, or the run has ended.
     fn attempt_over(&mut self, key: &RunKey, end: End) -> Halted<()> {
         let d = self.prog.rule(key.task);
+        if self.world.flight.runs.get(key).is_some_and(|run| run.once) {
+            self.over(key, &end, false);
+            return Ok(());
+        }
         let event = self.event_of(key);
         let before = self.machine.log.is_some().then(|| self.world.clone());
         let now = self.world.now;
@@ -359,8 +409,10 @@ impl Interp<'_> {
         Ok(())
     }
 
-    /// The run has ended. What stays of it is what its key has to answer, and what `tasks.dead` lists.
+    /// The run has ended. What stays of it is its answer to whoever waits, what its key has to answer, and what
+    /// `tasks.dead` lists.
     fn over(&mut self, key: &RunKey, end: &End, started: bool) {
+        self.tell_end(key, end);
         let now = self.world.now;
         let flight = Rc::make_mut(&mut self.world.flight);
         if end.is_ok() || started {
@@ -381,8 +433,27 @@ impl Interp<'_> {
         }
     }
 
-    /// `deliver(post)` in a test: one attempt, done to its end before anything else runs. It never sleeps, and nothing
-    /// follows a failure.
+    /// What `key` came to is what the steps that called it give, and who waited for it goes on.
+    fn tell_end(&mut self, key: &RunKey, end: &End) {
+        let of_key = |e: &Entry| matches!(e, Entry::Called(run) if run == key);
+        for run in Rc::make_mut(&mut self.world.flight).runs.values_mut() {
+            if run.journal.steps.values().any(of_key) {
+                for e in Rc::make_mut(&mut run.journal).steps.values_mut().filter(|e| of_key(e)) {
+                    *e = end.clone().map_or_else(Entry::Failed, Entry::Done);
+                }
+            }
+            // One that has ended, or that a branch left behind, is in the journal of a run that waits for others.
+            if run.waits_for.contains(key) {
+                run.wake();
+            }
+        }
+        if let Some((_, answer)) = self.machine.awaited.as_mut().filter(|(run, _)| run == key) {
+            *answer = Some(end.clone());
+        }
+    }
+
+    /// `deliver(post)` in a test: one attempt, and nothing follows a failure. It is done to its end before anything else
+    /// runs, unless it waits for a run that it called. Where a run with its key lives the call joins that one.
     pub(super) fn direct(&mut self, task: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.rule(task);
         let mut env = self.bind(&d.info, &d.params, args)?;
@@ -397,15 +468,33 @@ impl Interp<'_> {
             Some(run) if run.args != args => return Err(Halt::fail("KeyReused")),
             Some(Run { state: RunState::Done(v), .. }) => return Ok(v.clone()),
             Some(Run { state: RunState::Ended(_), attempt, .. }) => attempt + 1,
-            Some(Run { state: RunState::Live, .. }) => {
-                let what = format!("calling `{}` while the run of this key waits to be tried again", d.info.name);
-                return Err(Halt::unsupported(d.info.name_span, what));
-            }
+            Some(Run { state: RunState::Live, .. }) => return self.await_end(key),
         };
         self.new_run(key.clone(), args, attempt);
-        let end = self.pass(&key, May::Go)?.ok_or_else(lost)?;
-        self.over(&key, &end, false);
-        end.map_err(Halt::Fail)
+        Rc::make_mut(&mut self.world.flight).runs.get_mut(&key).ok_or_else(lost)?.once = true;
+        match self.pass(&key, May::Go)? {
+            Some(end) => {
+                self.over(&key, &end, false);
+                end.map_err(Halt::Fail)
+            }
+            None => self.await_end(key),
+        }
+    }
+
+    /// What the run comes to: everything that waits runs, and when nothing does the clock moves to what falls due next, as
+    /// `clock.advance` moves it, until the run has ended.
+    fn await_end(&mut self, key: RunKey) -> Halted<Value> {
+        self.machine.awaited = Some((key, None));
+        loop {
+            self.settle()?;
+            if let Some((_, Some(end))) = self.machine.awaited.take_if(|(_, end)| end.is_some()) {
+                return end.map_err(Halt::Fail);
+            }
+            let due = self.due()?;
+            if !self.fall_due(&due, 0)? {
+                return Err(lost());
+            }
+        }
     }
 
     /// `tasks.drain()`, `tasks.dead`.

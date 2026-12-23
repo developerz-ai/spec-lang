@@ -484,7 +484,6 @@ RETRY = {
         test("no_longer_than_an_hour", start("long", 1), ("drain",), ("dead",)),
         test("an_end_loses_no_race", start("idle", 1), ("conflict", 5), ("advance", S), call("tell")),
         test("each_end_is_a_commit", *[call("three", n) for n in (1, 2, 3, 4)]),
-        test("a_direct_call_of_a_waiting_run", start("keyed", 7), call("keyed", 7)),
     ],
     "laws": laws(["w1", "w2", "w3"], ["tries", "mark"])
     + laws(["k1", "k2", "k3", "k8"], ["order_it", "two", "crash"]),
@@ -596,4 +595,77 @@ BUDGET = {
     "laws": laws(["w1", "w2", "w3", "w4"], ["stops", "refuses"]),
 }
 
+CALLED = {
+    "name": "called",
+    "about": "A task called by a task: with a key, tries or a budget that ends it, it has a run of its own, waited for.",
+    "decls": [
+        TELL,
+        rule("mark", [("n", R9)], [["log", "mark {n} {now}"]]),
+        rule("until", [("n", R9)], [["if", ["lt", ["seen"], "n"], [["fail", "Early"]], []], ["log", "enough {n}"]]),
+        rule("give_up", [("n", R9)], [["log", "give up {n} {now}"]]),
+        rule("got", [("a", ANY), ("b", ANY)], [["log", "got {a} {b} {now}"]]),
+        rule("beat", [], [["log", "beat {now}"]], on=[["every", 3 * S]]),
+        task("keyed", [("n", R9)], [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]],
+                                    ["return", ["add", "n", 10]]], key="n",
+             retry=[{"tries": 3, "backoff": S, "exhausted": "give_up"}]),
+        task("twice", [("n", R9)], [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]]],
+             retry=[{"tries": 2}]),
+        task("steps", [("n", R9)], [["do", ["call", "mark", ["n"]]], ["do", ["call", "mark", ["n"]]], ["return", "n"]]),
+        task("one_call", [("n", R9)], [["let", "a", ["call", "keyed", ["n"]]], ["do", ["call", "got", ["a", "n"]]]]),
+        task("caught", [("n", R9)], [["let", "a", ["else", ["call", "keyed", ["n"]], 0]],
+                                     ["do", ["call", "got", ["a", 1]]]]),
+        task("through", [("n", R9)], [["do", ["call", "one_call", ["n"]]], ["do", ["call", "mark", ["n"]]]]),
+        task("asks_twice", [("n", R9)], [["let", "a", ["call", "keyed", ["n"]]], ["let", "b", ["call", "keyed", ["n"]]],
+                                         ["do", ["call", "got", ["a", "b"]]]]),
+        task("no_key", [("n", R9)], [["do", ["call", "twice", ["n"]]], ["do", ["call", "twice", ["n"]]]]),
+        task("both", [("n", R9)], [["all", ["a", "b"], [["call", "keyed", ["n"]], ["call", "keyed", [4]]]],
+                                   ["do", ["call", "got", ["a", "b"]]]]),
+        task("mixed", [("n", R9)], [["all", ["a", "b"], [["call", "keyed", ["n"]], ["call", "steps", [5]]]],
+                                    ["do", ["call", "got", ["a", "b"]]]]),
+        task("raced", [("n", R9)], [["let", "a", ["else", ["race", [["call", "keyed", ["n"]]], S + S // 2], 7]],
+                                    ["do", ["call", "got", ["a", 2]]]]),
+        task("either", [("n", R9)], [["let", "a", ["race", [["call", "keyed", ["n"]], ["call", "steps", [5]]], None]],
+                                     ["do", ["call", "got", ["a", 3]]]]),
+        task("again", [("n", R9)], [["let", "a", ["call", "keyed", ["n"]]], ["do", ["call", "got", ["a", 4]]],
+                                    ["fail", "Late"]], retry=[{"tries": 2, "backoff": S}]),
+        task("brief", [("n", R9)], [["let", "a", ["call", "keyed", ["n"]]], ["do", ["call", "mark", ["n"]]],
+                                    ["return", "a"]], within=[S // 2, "refuse"]),
+        task("patient", [("n", R9)], [["let", "a", ["else", ["call", "brief", ["n"]], 0]],
+                                      ["do", ["call", "got", ["a", 5]]]]),
+        task("there", [("n", R9)], [["do", ["call", "back", [["add", "n", 1]]]]], key="n"),
+        task("back", [("n", R9)], [["do", ["call", "there", [["add", "n", -1]]]]], key="n"),
+    ],
+    "tests": [
+        test("it_waits", start("one_call", 0), start("one_call", 6), ("advance", S), ("advance", S), call("tell")),
+        test("a_call_lets_time_pass", call("one_call", 3), call("tell")),
+        test("it_fails_as_the_run_does", call("one_call", 9), ("dead",), call("tell")),
+        test("a_failure_is_caught", call("caught", 9), ("dead",)),
+        test("in_a_task_without_a_run", call("through", 2), start("through", 9), ("drain",), ("dead",)),
+        test("one_run_for_all", start("one_call", 5), start("one_call", 5), start("keyed", 5), start("caught", 5), ("drain",)),
+        test("a_kept_reply", call("keyed", 0), call("one_call", 0), call("asks_twice", 0), call("asks_twice", 8), ("dead",)),
+        test("without_a_key_a_run_each", call("no_key", 0), call("no_key", 9), ("dead",)),
+        test("all_of_two", call("both", 1), call("both", 8), ("dead",)),
+        test("beside_other_steps", call("mixed", 3), call("mixed", 9), ("dead",)),
+        test("no_longer_than_the_timeout", call("raced", 9), call("tell"), ("drain",), ("dead",)),
+        test("drain_stops_at_the_timeout", start("raced", 9), ("drain",), ("dead",)),
+        test("who_loses_goes_on", call("either", 9), ("drain",), ("dead",)),
+        test("the_next_attempt_asks_again", start("again", 0), ("drain",), ("dead",)),
+        test("each_has_its_own_budget", call("patient", 0), call("patient", 7), call("tell")),
+        test("a_start_can_lose", ("conflict", 5), call("one_call", 0), call("one_call", 0)),
+        test("a_waiting_run_is_joined", start("keyed", 3), call("keyed", 3), call("keyed", 3), call("tell")),
+        test("the_joined_run_fails", start("keyed", 9), call("keyed", 9), ("dead",), call("keyed", 9), ("dead",)),
+        test("time_passes_for_all", start("keyed", 9), call("one_call", 9), call("tell"), ("dead",)),
+        test("they_wait_for_each_other", call("there", 1)),
+        test("also_when_started", start("back", 2)),
+        *[test(f"started_{i}", start("both", i), start("mixed", 9 - i), start("caught", i), ("drain",), ("dead",))
+          for i in range(5)],
+    ],
+    "laws": laws(["w1", "w2", "w3", "w4"], ["one_call", "both", "mixed"])
+    + laws(["c1", "c2", "c3", "c4"], ["one_call", "raced", "either", "crash"])
+    + laws(["b1", "b2"], ["patient", "again", "keyed"])
+    + laws(["n1", "n2"], ["no_key", "crash"]),
+}
+
 PROGRAMS = [CLOCK, STILL, STARTS, OFTEN, TIMERS, TICKS, TIES, EVENTS, CHAINS, ACCESS, IDEMPOTENT, FLOWS, CHANCE, FAULTS, TASKS, RETRY, OUTSIDE, BLOCKS, BUDGET]
+# What the LIR and the printers refuse as yet.
+AHEAD = [CALLED]

@@ -317,13 +317,6 @@ test each_end_is_a_commit = {
   log.drop(9) -> ["give up 5 0", "give up 4 0", "give up 6 0"];
 }
 
-test a_direct_call_of_a_waiting_run = {
-  keyed.start(7) -> ();
-  log.drop(0) -> ["mark 7 0"];
-  // E-UNSUPPORTED: the test ends here.
-  keyed(7);
-}
-
 law w1(t: Trace[tries | mark]) = t.states.size == t.steps.size + 1;
 
 law w2(t: Trace[tries | mark]) = t.states.size == t.steps.size + 1;

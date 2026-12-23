@@ -13,8 +13,8 @@ use std::collections::BTreeSet;
 
 impl Program {
     /// The rules and tasks of a trace and those they cause, to the last: who listens to an event that one of them emits,
-    /// a task that one of them starts, the rules that are steps of a task, and the one it leaves behind when it fails for
-    /// good. In the order of the ids. A rule that is only called inside another is no step of its own, and is not among
+    /// a task that one of them starts, the rules and runs that are steps of a task, and the one it leaves behind when it
+    /// fails for good. In the order of the ids. A rule that is only called inside another is no step of its own, and is not among
     /// them.
     pub fn caused_by(&self, set: &TraceSet) -> Vec<RuleId> {
         let mut caused: BTreeSet<RuleId> = set.rules.iter().copied().collect();
@@ -31,16 +31,17 @@ impl Program {
         caused.into_iter().collect()
     }
 
-    /// The rules that the task `r` calls, itself or in a task that it calls: each is a commit of its own.
+    /// What the task `r` calls, itself or in a task whose steps are its own: each rule is a commit, each task a run.
     fn steps_of(&self, r: RuleId) -> BTreeSet<RuleId> {
         let mut out = BTreeSet::new();
         let (mut seen, mut todo) = (BTreeSet::from([r]), vec![r]);
         while let Some(r) = todo.pop() {
             for x in self.called_in(r) {
-                match self.rule(x).kind {
-                    RuleKind::Rule => drop(out.insert(x)),
-                    RuleKind::Task if seen.insert(x) => todo.push(x),
-                    RuleKind::Task => {}
+                let called = self.rule(x);
+                if called.kind == RuleKind::Rule || called.has_own_run() {
+                    out.insert(x);
+                } else if seen.insert(x) {
+                    todo.push(x);
                 }
             }
         }

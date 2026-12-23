@@ -116,7 +116,7 @@ pub(crate) fn halt(h: Halt, code: &'static str, span: Option<spec_lang_syntax::S
             return Some(Diag { severity: Severity::Error, code, message: format!("it {}", d.message), ..*d });
         }
         Halt::Fail(f) => format!("evaluating it failed with {}", f.name),
-        Halt::Paused | Halt::Crashed | Halt::Unknown => return Some(Halt::escaped()),
+        Halt::Paused | Halt::Held(_) | Halt::Crashed | Halt::Unknown => return Some(Halt::escaped()),
     };
     let d = Diag::new(Severity::Error, code, message);
     Some(span.map_or(d.clone(), |s| d.with_span(s)))

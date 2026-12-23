@@ -5,7 +5,7 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::Interp;
 use crate::value::{Failure, Value};
-use crate::world::StepPath;
+use crate::world::{Held, StepPath};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Branch, Expr, Over};
 use spec_lang_syntax::Span;
@@ -22,8 +22,17 @@ pub(super) enum May {
     Look,
 }
 
-/// How a branch stands: what it gave, its failure, or `None` while it needs a new step.
+/// What a branch gave, or its failure; `None` while it has not ended.
 type Stands = Option<Result<Value, Rc<Failure>>>;
+
+/// How a branch stands.
+enum Branched {
+    Ended(Result<Value, Rc<Failure>>),
+    /// It needs a new step.
+    Open,
+    /// It can do none before a run that it called has ended.
+    Held(Held),
+}
 
 impl Interp<'_> {
     /// A step that no journal holds is to be done. A run that is past its time (`@within`) does none any more.
@@ -49,7 +58,7 @@ impl Interp<'_> {
 
     /// `all(a: f(x), b: g(y))`: what each gives, or the failure of the first in the source that failed.
     pub(crate) fn all(&mut self, env: &mut Env, branches: &[Branch], _span: Span) -> Halted<Value> {
-        self.wait_for(env, branches, |stands, _| {
+        self.wait_for(env, branches, None, |stands, _| {
             if let Some(f) = stands.iter().flatten().find_map(|s| s.as_ref().err()) {
                 return Some(Err(f.clone()));
             }
@@ -78,7 +87,7 @@ impl Interp<'_> {
             Some(Value::Time(d)) if d >= 0 => Some(d),
             Some(_) => return Err(Diag::error("E-CLAIM", span, "a `timeout` of less than nothing").into()),
         };
-        self.wait_for(env, branches, |stands, waited| {
+        self.wait_for(env, branches, limit, |stands, waited| {
             if let Some(v) = stands.iter().flatten().find_map(|s| s.as_ref().ok()) {
                 return Some(Ok(v.clone()));
             }
@@ -91,11 +100,13 @@ impl Interp<'_> {
     }
 
     /// Each branch goes as far as it gets without a new step. While `ends` says that this decides nothing, one of those
-    /// that need one makes it. `ends` is told how long the step waits already.
+    /// that need one makes it, and when all that are left wait for runs, so does this, for `limit` at most. `ends` is told
+    /// how long the step waits already.
     fn wait_for(
         &mut self,
         env: &mut Env,
         branches: &[Branch],
+        limit: Option<i128>,
         ends: impl Fn(&[Stands], i128) -> Stands,
     ) -> Halted<Value> {
         let path = self.next_step()?;
@@ -106,16 +117,30 @@ impl Interp<'_> {
         let began = *Rc::make_mut(&mut self.run_now()?.journal).began.entry(path.clone()).or_insert(now);
         loop {
             let mut stands = Vec::with_capacity(branches.len());
+            let (mut open, mut held) = (Vec::new(), Held::default());
             for (b, branch) in (0..).zip(branches) {
-                stands.push(self.in_branch(env, &path, b, May::Look, branch)?);
+                stands.push(match self.in_branch(env, &path, b, May::Look, branch)? {
+                    Branched::Ended(end) => Some(end),
+                    Branched::Open => {
+                        open.push(b);
+                        None
+                    }
+                    Branched::Held(on) => {
+                        held.join(on);
+                        None
+                    }
+                });
             }
             if let Some(end) = ends(&stands, now - began) {
                 let gave = end.map_err(Halt::Fail);
                 self.write_down(path, &gave)?;
                 return gave;
             }
+            if open.is_empty() {
+                held.join(Held { on: Vec::new(), until: limit.map(|limit| began.saturating_add(limit)) });
+                return Err(Halt::Held(Box::new(held)));
+            }
             self.new_step()?;
-            let open: Vec<u32> = (0..).zip(&stands).filter(|(_, s)| s.is_none()).map(|(b, _)| b).collect();
             let which = self.machine.picks.pick(u32::try_from(open.len()).unwrap_or(u32::MAX));
             let b = open.get(which as usize).copied().ok_or_else(lost)?;
             let branch = branches.get(b as usize).ok_or_else(lost)?;
@@ -123,12 +148,13 @@ impl Interp<'_> {
         }
     }
 
-    fn in_branch(&mut self, env: &Env, path: &StepPath, b: u32, may: May, branch: &Branch) -> Halted<Stands> {
+    fn in_branch(&mut self, env: &Env, path: &StepPath, b: u32, may: May, branch: &Branch) -> Halted<Branched> {
         let mut env = env.clone();
         match self.branch(path, b, may, |it| it.eval(&mut env, &branch.value))?.0 {
-            Ok(v) => Ok(Some(Ok(v))),
-            Err(Halt::Fail(f)) => Ok(Some(Err(f))),
-            Err(Halt::Paused) => Ok(None),
+            Ok(v) => Ok(Branched::Ended(Ok(v))),
+            Err(Halt::Fail(f)) => Ok(Branched::Ended(Err(f))),
+            Err(Halt::Paused) => Ok(Branched::Open),
+            Err(Halt::Held(held)) => Ok(Branched::Held(*held)),
             Err(h) => Err(h),
         }
     }

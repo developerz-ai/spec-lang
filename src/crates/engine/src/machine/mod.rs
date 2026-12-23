@@ -33,7 +33,7 @@ mod task;
 mod wait;
 
 use crate::value::{Event, Failure, Value};
-use crate::world::{FlowPlace, World};
+use crate::world::{FlowPlace, RunKey, World};
 use clock::Tie;
 use faults::{Faults, Wrong};
 use policy::Policy;
@@ -66,6 +66,8 @@ pub struct Machine {
     pub wrong: Vec<Wrong>,
     /// Of each call to the outside so far whether it can be lost, where what goes wrong is planned.
     pub outside: Vec<bool>,
+    /// The run whose end a call of the test waits for, and that end once it is there.
+    pub(crate) awaited: Option<(RunKey, Option<task::End>)>,
     /// What `@within` says of the attempt under way, once it is past its time.
     pub(crate) over: Option<Over>,
     /// The last call that was refused, and by what: the failure says it only to who may know.

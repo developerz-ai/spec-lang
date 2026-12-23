@@ -10,23 +10,16 @@ use spec_lang_syntax::Span;
 use spec_lang_types::{Type, Typed};
 use std::collections::BTreeSet;
 
-/// `E-OPEN` for each step of a task that is tried again and would do something else then; `E-UNSUPPORTED` for a task
-/// that another one calls and that has a run or tries of its own.
+/// `E-OPEN` for each step of a task that is tried again and would do something else then; `E-DECL-CYCLE` for a task that
+/// waits for itself.
 pub(crate) fn check_repeat(p: &Program, typed: &Typed, rules: &[Effects]) -> Vec<Diag> {
-    let mut out = Vec::new();
+    let (mut out, mut rings) = (Vec::new(), BTreeSet::new());
     for (id, task) in (0..).map(RuleId).zip(&p.rules) {
         if task.kind != RuleKind::Task || p.is_core(&task.info) {
             continue;
         }
-        let (steps, _) = calls_in(p, task);
         let of_task = |r: &RuleId| p.rule(*r).kind == RuleKind::Task;
-        for (r, at) in steps.iter().filter(|(r, _)| of_task(r)) {
-            let callee = p.rule(*r);
-            if callee.idempotent.is_some() || !callee.retry.is_empty() {
-                let what = "a call, from a task, of a task with `@idempotent` or `@retry`: `start` it";
-                out.push(Diag::unsupported(*at, what).with_decl(p.qualified(&task.info)));
-            }
-        }
+        out.extend(crate::waits::for_itself(p, id, &mut rings));
         if task.retry.iter().any(|r| r.on.is_some()) {
             let fails = failures(p, task);
             let unknown = task.retry.iter().filter_map(|r| r.on.as_ref()).filter(|e| !fails.contains(e.name.as_str()));
@@ -71,13 +64,14 @@ fn calls_in(p: &Program, task: &RuleDecl) -> (Named, Named) {
     (calls, starts)
 }
 
-/// [`calls_in`] of `task` and of every task that it calls: the steps of that one are steps of `task`.
+/// [`calls_in`] of `task` and of every task that it calls, whose steps come again with the call. Those of one with a key do
+/// not: the call joins its run or gets its reply.
 fn steps_with(p: &Program, task: &RuleDecl) -> (Named, Named) {
     let (mut calls, mut starts) = calls_in(p, task);
     let (mut seen, mut at) = (BTreeSet::new(), 0);
     while let Some((r, _)) = calls.get(at) {
         let callee = p.rule(*r);
-        if callee.kind == RuleKind::Task && seen.insert(*r) {
+        if callee.kind == RuleKind::Task && callee.idempotent.is_none() && seen.insert(*r) {
             let (more, started) = calls_in(p, callee);
             calls.extend(more);
             starts.extend(started);

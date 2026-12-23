@@ -1,0 +1,14 @@
+// Each waits for the other. The keys are computed, so only a run shows that they meet.
+@idempotent(n)
+task there(n: Int) = {
+  back(n + 1);
+}
+
+@idempotent(n)
+task back(n: Int) = { //~ F-BLOCKED
+  there(n - 1);
+}
+
+test they_meet = {
+  there(1) -> ();
+}
