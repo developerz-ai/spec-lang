@@ -120,6 +120,8 @@ impl Near for Int {
 pub struct Draw<'a, P: Program> {
     pub rng: &'a mut Rng,
     pub mentions: &'a Mentions<P>,
+    /// The call that a trace with planned faults began with: its arguments stand for what is drawn for a law.
+    pub call: Option<&'a P::Event>,
     /// The values in reach, for each set of labels.
     there: Vec<Seen<P::Typed>>,
     /// What was drawn so far, for each set of labels.
@@ -134,7 +136,7 @@ pub struct Draw<'a, P: Program> {
 
 impl<'a, P: Program> Draw<'a, P> {
     pub fn new(rng: &'a mut Rng, mentions: &'a Mentions<P>, there: Vec<Seen<P::Typed>>) -> Self {
-        Draw { rng, mentions, there, drawn: Seen::none(P::SETS), under: 0, left: LEVELS, inside: 0 }
+        Draw { rng, mentions, call: None, there, drawn: Seen::none(P::SETS), under: 0, left: LEVELS, inside: 0 }
     }
 
     /// Goes to a place with these labels beside those around it; gives what [`Draw::come_from`] takes.

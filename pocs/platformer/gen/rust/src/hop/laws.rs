@@ -9,7 +9,7 @@ use crate::machine::Machine;
 pub fn the_stage_is_a_level(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::any(
                 &(Range {
                     lo: 1,

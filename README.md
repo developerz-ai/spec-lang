@@ -113,7 +113,7 @@ No database, container, network or target compiler took part. The interpreter ho
 
 ## Try it
 
-With Rust, and [Bun](https://bun.sh) for the last line, since this app is printed as TypeScript:
+With Rust 1.100 or newer, and [Bun](https://bun.sh) for the last line, since this app is printed as TypeScript:
 
 ```bash
 cargo install --locked --git https://github.com/developerz-ai/spec-lang spec-lang-cli

@@ -1356,10 +1356,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[10],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1451,10 +1453,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1546,10 +1550,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1641,10 +1647,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1736,10 +1744,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1831,10 +1841,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[10, 12, 11],
         start: &[10, 11, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1927,10 +1939,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[10, 12, 11],
         start: &[10, 11, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -2024,10 +2038,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[10, 12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -2119,10 +2135,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[10, 12, 11],
         start: &[10, 11, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -2214,10 +2232,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[10, 12, 11],
         start: &[10, 11, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -2309,10 +2329,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[10, 12, 11],
         start: &[10, 11, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -2404,10 +2426,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[10, 12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,

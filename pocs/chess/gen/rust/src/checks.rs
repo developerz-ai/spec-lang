@@ -1958,10 +1958,12 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         traced: &[17, 18],
         start: &[17, 18],
         whole_decides: true,
+        ahead: false,
         starts_under: &[],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -2,

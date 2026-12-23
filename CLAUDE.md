@@ -51,10 +51,13 @@ bin/tidy                  # what the project holds on the disk, and frees what n
 bin/trial --model <cmd>   # a model writes programs from the card alone, checked by tests it never sees (scripts/trials/)
 bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first; `--release` rehearses one
 bin/take, bin/land        # a copy for one of many agents, and handing it in: Many agents, below
+bin/slot bin/test engine  # a build or a test in line with those of the other agents on this machine
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`
 bin/help                  # every command
 ```
-Before you write spec-lang read `.claude/skills/slg/SKILL.md`; `.claude/commands/` has the steps of a decision, a POC and a red CI, `.claude/agents/doc-reviewer.md` the checklist for prose. Claude Code has them as skill `slg`, `/decision`, `/poc`, `/fix-ci` and the agent. Run `bin/check` before every commit.
+Before you write spec-lang read `.claude/skills/slg/SKILL.md`; `.claude/commands/` has the steps of a new form, a wrong answer, a decision, a POC, a red CI and a round with many agents, `.claude/agents/` the checklists of three reviewers: of the toolchain, of prose, and one who has never seen the language. Claude Code has them as skill `slg`, `/form`, `/wrong-answer`, `/decision`, `/poc`, `/fix-ci`, `/hive` and the agents. Run `bin/check` before every commit.
+
+**Hooks** for Claude Code (`.claude/settings.json`, `scripts/claude/`): a saved file is put in its layout and parsed at once; a command that has hung agents or printed keys is refused, with what to do instead; a session begins with where the work stands.
 
 **The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow; a POC is no row, its `poc.json` names its tools. A leg is trusted green by the hash of its own row and its `inputs`, so they must name everything its commands read: after a change of them, `bun scripts/gate/audit.ts <leg>` lists every file a leg opens and does not name. A leg has a `TMPDIR` of its own and is red when something is left in it.
 
@@ -70,7 +73,8 @@ bin/land --withdraw             # in the copy: takes back what it handed in, als
 bin/land --reserve              # others land faster than you can merge: for 15 minutes nobody lands what would conflict with you
 ```
 
-- Land small and whole: a step with its tests and docs. Go on working in the copy while it waits; what you write then stays yours.
+- Every build and test goes through `bin/slot`, one command a call; whole legs go to GitHub with `bin/try`.
+- Land whole: a step with its tests and docs, and what was tested together in one landing. Go on working in the copy while it waits; what you write then stays yours.
 - A copy knows which commit it stands on (`.git/queue.json`), and so does a copy of it. Never bring files over from an older copy by hand: that takes back what others landed, and is refused.
 - What waits together is checked in one run, with the legs that have `landing` in `legs.ts`; layouts and printed code (`fix`) the queue mends itself. Whoever makes the run red is told, the others land. CI asks the rest.
 - Nobody commits to `queue` by hand (`git config queue.branch` names another), and nobody has it checked out. Whoever leads merges it and pushes: the queue never touches the checkout or a remote.

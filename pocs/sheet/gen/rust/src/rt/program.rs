@@ -3,12 +3,12 @@
 //! so none of them names a program and each can be tested against a small one written by hand.
 
 use super::draw::{Draw, Mentions, Seen};
-use super::law::{Executed, Runs, random_event, step};
+use super::law::{Executed, Laws, Runs, random_event, step};
 use super::rng::Rng;
 use super::runner::Note;
-use super::trace::Trace;
+use super::trace::{Tail, Trace};
 use super::undo::Log;
-use super::{Failure, R, Show};
+use super::{Failure, Int, R, Show};
 use std::fmt::Debug;
 
 /// One run of a program: the world and the handlers' state, with what a refused step puts back.
@@ -52,6 +52,10 @@ pub trait Program: Clone + Debug + 'static {
     fn random_world(&mut self, draw: &mut Draw<'_, Self>, whole: bool) -> R<Self::World>;
     /// A call of rule number `rule` with arguments drawn from its parameters' types.
     fn random_event(&mut self, draw: &mut Draw<'_, Self>, rule: usize) -> R<Self::Event>;
+    /// Whether there is a call of rule number `rule` here: one that hands on owned values wants as many.
+    fn may_call(&self, _rule: usize) -> bool {
+        true
+    }
     /// The call as one step from outside: its value or its refusal.
     fn call(&mut self, event: &Self::Event) -> R<Result<Self::Out, Failure>>;
     /// Makes a call that a trace drew; `None` where nobody may make it (`contract.rs`).
@@ -61,8 +65,12 @@ pub trait Program: Clone + Debug + 'static {
 
     // A program in which something waits does these another way (`world.rs`, `choice.rs`).
 
-    /// A run of a check begins, or trace `i` of the law with this name.
-    fn prepare(&mut self, _seed: u64, _trace: Option<(&'static str, u32)>) {}
+    /// The nanoseconds since the world began.
+    fn clock(&self) -> Int {
+        0
+    }
+    /// A run of a check begins; or a trace, in a world of the seed `trace`.
+    fn prepare(&mut self, _seed: u64, _trace: Option<u64>) {}
     /// Goes on from the end of another run.
     fn go_on(&mut self, from: &Self) {
         self.set_world(from.world().clone());
@@ -84,10 +92,14 @@ pub trait Program: Clone + Debug + 'static {
     fn stray(&self, _law: usize) -> Option<&'static str> {
         None
     }
+    /// What comes after the last of its steps, of which there are so many.
+    fn ahead(&mut self, _law: usize, _steps: usize) -> R<Tail<Self::World>> {
+        Ok(Tail { rest: true, ..Tail::default() })
+    }
     /// What happens next in it; false when nothing can.
     fn next(&mut self, rng: &mut Rng, law: usize, run: &mut Executed<Self>) -> Result<bool, Note> {
         let decl = &Self::laws()[law];
-        let event = random_event(self, rng, &decl.mentions, decl.traced)?;
+        let Some(event) = random_event(self, rng, &decl.mentions, decl.traced)? else { return Ok(false) };
         step(self, event, run)?;
         Ok(true)
     }
@@ -104,6 +116,11 @@ pub type LawBody<P> = Box<dyn Fn(&mut P, TraceOf<P>, TraceOf<P>) -> R<bool>>;
 
 /// Two runs that begin where a machine stands, of a law, of that many calls, in a world of that seed (`pair.rs`).
 pub type Compares<P> = fn(P, &mut Rng, &LawDecl<P>, u32, u64) -> Result<Runs<P>, Note>;
+
+/// The traces of a law, by its number, in which something is planned to go wrong (`faults.rs`).
+pub type Planned<P> = fn(&Laws<'_, P>, usize) -> Vec<Follow<P>>;
+/// Makes one of them: the trace, and the call that it began with.
+pub type Follow<P> = Box<dyn Fn(&Laws<'_, P>) -> Result<(Executed<P>, Option<<P as Program>::Event>), Note>>;
 
 /// The claim of a law without a trace, its parameters drawn.
 pub type Claim<P> = Box<dyn FnOnce(&mut P) -> R<bool>>;
@@ -140,6 +157,8 @@ pub struct LawDecl<P: Program> {
     pub start: &'static [usize],
     /// Whether the law, when it holds of a trace, holds of every prefix of it. Any other is judged on each prefix.
     pub whole_decides: bool,
+    /// It says `eventually` or `within`: what comes after the last step of its trace counts too.
+    pub ahead: bool,
     /// The laws, by number, whose `false` on a drawn world keeps a trace of this one from starting there; this one is
     /// among them when it is assumed there.
     pub starts_under: &'static [usize],
@@ -149,6 +168,8 @@ pub struct LawDecl<P: Program> {
     pub has_params: bool,
     /// What makes the two runs that it compares; `None`: it is of one.
     pub compares: Option<Compares<P>>,
+    /// Its traces with planned faults, where a task that they lead to calls the outside.
+    pub planned: Option<Planned<P>>,
     /// What the draws of its traces lean on.
     pub mentions: Mentions<P>,
     /// Draws the parameters besides the trace.

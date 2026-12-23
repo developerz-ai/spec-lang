@@ -143,6 +143,7 @@ struct End<P: Program> {
 type Run<P> = Result<End<P>, Note>;
 
 /// The machine at the initial world, made once; every run starts from a copy of it with a full budget.
+#[derive(Debug)]
 pub(super) struct Start<P>(R<P>);
 
 impl<P: Program> Start<P> {

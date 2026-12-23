@@ -13,7 +13,48 @@
       "Bash(bun scripts/*:*)",
       "Bash(pocs/todo-app/bin/*:*)",
       "Bash(gh run view:*)",
-      "Bash(gh run list:*)"
+      "Bash(gh run list:*)",
+      "Bash(bin/programs:*)",
+      "Bash(bin/take:*)",
+      "Bash(bin/land --status)",
+      "Bash(bin/new-poc:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bun > /dev/null || exit 0; exec bun \"$CLAUDE_PROJECT_DIR/scripts/claude/start.ts\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bun > /dev/null || exit 0; exec bun \"$CLAUDE_PROJECT_DIR/scripts/claude/guard.ts\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v bun > /dev/null || exit 0; exec bun \"$CLAUDE_PROJECT_DIR/scripts/claude/saved.ts\"",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }

@@ -441,7 +441,7 @@ pub fn a_change_follows_what_it_speaks_of(
 ) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &(Range {
                     lo: 0,
@@ -466,7 +466,7 @@ pub fn a_desk_is_what_its_person_did(
 ) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.desks.keys().cloned().collect::<Vec<_>>(),
                 |&k: &Int| -> R<bool> {
@@ -536,7 +536,7 @@ pub fn a_text_holds_what_its_changes_say(
 ) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |d: &crate::together::desk::Desk| -> R<bool> {
@@ -591,7 +591,7 @@ pub fn a_text_holds_what_its_changes_say(
 pub fn same_changes_same_text(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |a: &crate::together::desk::Desk| -> R<bool> {
@@ -617,7 +617,7 @@ pub fn same_changes_same_text(_m: &mut Machine, t: crate::machine::Trace) -> R<b
 pub fn one_order_for_all(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |a: &crate::together::desk::Desk| -> R<bool> {
@@ -683,7 +683,7 @@ pub fn what_comes_is_kept(_m: &mut Machine, t: crate::machine::Trace) -> R<bool>
 pub fn nothing_waits_for_ever(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |d: &crate::together::desk::Desk| -> R<bool> {
@@ -798,7 +798,7 @@ pub fn an_edit_does_what_it_says(_m: &mut Machine, t: crate::machine::Trace) -> 
 pub fn nothing_typed_is_lost(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |d: &crate::together::desk::Desk| -> R<bool> {
@@ -924,7 +924,7 @@ pub fn typed_onward_stays_together(
 ) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |d: &crate::together::desk::Desk| -> R<bool> { onward(&d.text.line) },
@@ -942,7 +942,7 @@ pub fn typed_backward_stays_together(
 ) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |d: &crate::together::desk::Desk| -> R<bool> { backward(&d.text.line) },
@@ -960,7 +960,7 @@ pub fn a_tie_goes_to_the_lower_number(
 ) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |d: &crate::together::desk::Desk| -> R<bool> {

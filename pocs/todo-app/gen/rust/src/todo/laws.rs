@@ -13,7 +13,7 @@ pub type Change = crate::machine::Event;
 pub fn numbers_below_next(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.tasks.keys().cloned().collect::<Vec<_>>(),
                 |&it: &Int| -> R<bool> { Ok(it < w.next_no) },
@@ -118,7 +118,7 @@ pub fn refusal_changes_nothing(_m: &mut Machine, t: crate::machine::Trace) -> R<
 pub fn stored_under_its_number(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.tasks.keys().cloned().collect::<Vec<_>>(),
                 |&k: &Int| -> R<bool> { Ok(rt::list::map_at(&w.tasks, &k)?.no == k) },
