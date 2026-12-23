@@ -11,8 +11,14 @@ export function matching(globs: string[], files: string[]): string[] {
   return files.filter((f) => include.some((g) => g.match(f)) && !exclude.some((g) => g.match(f)));
 }
 
+const whole = (leg: Leg): string[] => [...leg.inputs, ...COMMON_INPUTS];
+
 /** The globs of everything that may decide a leg. */
-export const reads = (leg: Leg): string[] => [...leg.inputs, ...COMMON_INPUTS];
+export const reads = (leg: Leg): string[] => [...whole(leg), ...(leg.fences ?? [])];
+
+/** The `slg` fences of a Markdown text, as the parser, the reference checker and the editors' tests all find them. */
+export const fencesOf = (text: string): string[] =>
+  [...text.replaceAll("\r\n", "\n").matchAll(/^```slg\n(.*?)^```/gms)].map(([, body = ""]) => body);
 
 /** Hashes files once per run of the gate, however many legs read them. */
 export class Tree {
@@ -33,20 +39,38 @@ export class Tree {
     return hash;
   }
 
+  private fences(file: string): string | undefined {
+    const fences = fencesOf(readFileSync(join(this.root, file), "utf8"));
+    return fences.length > 0 ? new Bun.CryptoHasher("sha256").update(JSON.stringify(fences)).digest("hex") : undefined;
+  }
+
   /** The hash of every file, or of those the globs name. */
   hashes(globs = ["**"]): Record<string, string> {
     return Object.fromEntries(matching(globs, this.files).map((f) => [f, this.content(f)]));
   }
 
-  hash(globs: string[], salt: string[] = []): string {
+  /** The hash of what the leg reads of every file it reads. */
+  of(leg: Leg): Record<string, string> {
+    const fences = matching(leg.fences ?? [], this.files).flatMap((f) => {
+      const hash = this.fences(f);
+      return hash ? [[f, hash]] : [];
+    });
+    return { ...Object.fromEntries(fences), ...this.hashes(whole(leg)) };
+  }
+
+  private digest(files: Record<string, string>, salt: string[]): string {
     const h = new Bun.CryptoHasher("sha256");
     for (const s of salt) h.update(`${s}\0`);
-    for (const f of matching(globs, this.files)) h.update(`${f}\0${this.content(f)}\0`);
+    for (const [f, hash] of Object.entries(files)) h.update(`${f}\0${hash}\0`);
     return h.digest("hex").slice(0, 20);
   }
 
+  hash(globs: string[], salt: string[] = []): string {
+    return this.digest(this.hashes(globs), salt);
+  }
+
   leg(leg: Leg): string {
-    return this.hash(reads(leg), [leg.name, ...leg.run]);
+    return this.digest(this.of(leg), [leg.name, ...leg.run]);
   }
 
   compiler(): string {

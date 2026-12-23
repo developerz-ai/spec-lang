@@ -107,6 +107,7 @@ describe("a printer's list of what it does not print yet", () => {
 
   it("is merged by its names when one side has put it in another order", () => {
     expect(names(["d", "b", "a", "c"], ["a", "b", "c", "d"], ["d", "a", "c", "e"])).toEqual(["a", "c", "d", "e"]);
-    expect(names(["a", "b", "c", "d"], ["d", "b", "a", "c"], ["b", "c", "d"])).toEqual(["d", "b", "c"]);
+    expect(names(["d", "b", "a", "c"], ["d", "a", "c", "e"], ["a", "b", "c", "d"])).toEqual(["a", "c", "d", "e"]);
+    expect(names(["b", "a", "c", "d"], ["d", "b", "a", "c"], ["b", "a", "d"])).toEqual(["d", "b", "a"]);
   });
 });

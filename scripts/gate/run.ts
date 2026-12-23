@@ -6,7 +6,7 @@ import { ROOT } from "../lib/files.ts";
 import { inFront } from "../lib/front.ts";
 import { again, failures, redIn, secondTry } from "./again.ts";
 import { each } from "./each.ts";
-import { reads, Tree } from "./inputs.ts";
+import { Tree } from "./inputs.ts";
 import { asked, isQuick, type Leg, select, shardOf, UsageError } from "./legs.ts";
 import { Progress } from "./progress.ts";
 import { toolchain } from "./toolchain.ts";
@@ -140,7 +140,7 @@ async function main(): Promise<number> {
   const hashes = new Map(legs.map((l) => [l, tree.leg(l)]));
   const hashOf = (l: Leg) => hashes.get(l) as string;
   const due = legs.filter((l) => values.force || !isGreen(l.name, hashOf(l)));
-  const reason = (l: Leg) => (isGreen(l.name, hashOf(l)) ? "--force" : why(lastGreen(l.name), tree.hashes(reads(l))));
+  const reason = (l: Leg) => (isGreen(l.name, hashOf(l)) ? "--force" : why(lastGreen(l.name), tree.of(l)));
   if (values.list) {
     list(legs, new Set(due), reason);
     return 0;
@@ -192,7 +192,7 @@ async function main(): Promise<number> {
     // A verdict belongs to the files the leg read: if they moved while it ran, it proves nothing about either state.
     if (new Tree().leg(leg) === hashOf(leg)) {
       markGreen(leg.name, hashOf(leg));
-      noteGreen(leg.name, { files: tree.hashes(reads(leg)), ms: r.ms });
+      noteGreen(leg.name, { files: tree.of(leg), ms: r.ms });
     } else progress.say(`  ${leg.name}: its inputs changed while it ran, so this green is not remembered`);
     return "go on";
   });

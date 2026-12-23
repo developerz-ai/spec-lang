@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { privateIn } from "../docs/private.ts";
+import { gateOf } from "../gate/legs.ts";
 import { ROOT } from "../lib/files.ts";
 import { lock } from "../lib/lock.ts";
 import { jobLog } from "../pr/gh.ts";
@@ -121,7 +122,7 @@ async function watch(run: Run): Promise<number> {
       seen.add(job.id);
       // The last job only reports the others.
       if (["success", "skipped", "cancelled"].includes(job.conclusion ?? "") || job.name === "check") continue;
-      console.log(`✗ ${job.name}   here: bin/check ${job.name}   ${job.url}`);
+      console.log(`✗ ${job.name}   here: ${gateOf(job.name)}   ${job.url}`);
       for (const line of failure(await jobLog(job.id, POLL_MS / 5)).slice(-TAIL)) console.log(`  ${line}`);
     }
     if (now?.done) {

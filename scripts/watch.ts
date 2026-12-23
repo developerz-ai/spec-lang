@@ -16,7 +16,7 @@ const SETTLE_MS = 200; // an editor or a formatter writes several files at once
 /** The legs that read one of the files, the shortest first. */
 export function legsFor(files: string[], legs: Leg[] = LEGS): string[] {
   return legs
-    .filter((l) => matching(l.inputs, files).length > 0)
+    .filter((l) => matching([...l.inputs, ...(l.fences ?? [])], files).length > 0)
     .sort((a, b) => a.seconds - b.seconds)
     .map((l) => l.name);
 }

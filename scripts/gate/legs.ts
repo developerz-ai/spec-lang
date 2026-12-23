@@ -25,6 +25,8 @@ export type Leg = {
   about: string;
   /** Globs over tracked and new files, from the repository root. A leading `!` takes files out again. */
   inputs: string[];
+  /** Markdown files that the leg reads for their `slg` fences alone: a change of the prose around them asks nothing of it. */
+  fences?: string[];
   tools: Tool[];
   /** Shell commands, run in order from the repository root; the first failure ends the leg. FIX is set under `bin/check --fix`. */
   run: string[];
@@ -214,7 +216,7 @@ export const LEGS: Leg[] = [
       "bin/{take,land,try}",
     ],
     tools: [],
-    run: [`cd scripts && bun install --frozen-lockfile --silent && bun test --timeout 120000 ${ON_TOYS.join(" ")}`],
+    run: [`cd scripts && bun install --frozen-lockfile --silent && bun test --parallel=4 --timeout 120000 ${ON_TOYS.join(" ")}`],
     landing: true,
     seconds: 36,
   },
@@ -239,7 +241,7 @@ export const LEGS: Leg[] = [
     inputs: ["**"],
     tools: [],
     run: [
-      "cd scripts && bun install --frozen-lockfile --silent && bun test --timeout 60000 " +
+      "cd scripts && bun install --frozen-lockfile --silent && bun test --parallel=4 --timeout 60000 " +
         ON_TOYS.map((dir) => `--path-ignore-patterns '${dir}**'`).join(" "),
     ],
     landing: true,
@@ -281,12 +283,13 @@ export const LEGS: Leg[] = [
     inputs: [
       "src/**",
       "!src/bin/**",
-      "libs/**",
-      "docs/**/*.{md,slg}",
-      "README.md",
+      "libs/**/*.slg",
+      "docs/**/*.slg",
+      "docs/idea/{01-language-card,07-agent-loop,25-grammar}.md",
       "pocs/{todo-app,platformer}/src/**",
       "rust-toolchain.toml",
     ],
+    fences: ["README.md", "{docs,libs}/**/*.md"],
   },
   tests("ir", ["wire", "world", "ir", "ident", "ledger", "mutate", "view"], [...PROGRAMS, GRAMMAR, "pocs/todo-app/docs/views/**"], [], 60),
   tests("engine", ["types", "check", "engine", "testing"], PROGRAMS, [], 60),
@@ -319,10 +322,9 @@ export const LEGS: Leg[] = [
       GRAMMAR,
       "scripts/slg/**",
       "src/bin/lark-diff",
-      "{docs,libs,src/corpus}/**/*.md",
       "{libs,src/corpus,pocs/*/src}/**/*.slg",
-      "README.md",
     ],
+    fences: ["README.md", "{docs,libs,src/corpus}/**/*.md"],
     tools: ["compiler"],
     run: ['"$(bin/toolchain)" parse README.md docs libs src/corpus pocs/*/src', "src/bin/lark-diff"],
     seconds: 10,
@@ -368,7 +370,8 @@ export const LEGS: Leg[] = [
     name: "editors",
     area: "editors",
     about: "the TextMate and tree-sitter grammars colour and parse every .slg file and slg fence of the repository",
-    inputs: ["editors/**", "**/*.slg", "**/*.md", "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh"],
+    inputs: ["editors/**", "**/*.slg", "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh"],
+    fences: ["**/*.md"],
     tools: [],
     run: ["editors/bin/check"],
     landing: true,
@@ -389,6 +392,9 @@ export const LEGS: Leg[] = [
     seconds: 37,
   },
 ];
+
+/** What runs here what a job of CI ran: its name is its legs. The first job may have run some itself, and says which. */
+export const gateOf = (job: string): string => (job === "scope" ? "bin/check" : `bin/check ${job}`);
 
 /** The command line asked for something that does not exist. */
 export class UsageError extends Error {}

@@ -8,7 +8,8 @@ import { Tree } from "./inputs.ts";
 import { LEGS, type Leg, parts, select } from "./legs.ts";
 import { greenKey, keptIn } from "./verdicts.ts";
 
-export type Scope = { compiler: string; build: boolean; now: Job[]; after: Job[]; skipped: string[] };
+/** `here`: legs that the first job runs itself, and then there are no others. */
+export type Scope = { compiler: string; build: boolean; here: string; now: Job[]; after: Job[]; skipped: string[] };
 /** One matrix entry: legs that one runner runs one after the other (`a b`), and all their tools as `,x,y,` for `contains`. */
 export type Job = { name: string; tools: string };
 
@@ -17,6 +18,8 @@ export type Job = { name: string; tools: string };
  * seconds together. Legs that waited for the toolchain are nearer to the end, so they get less.
  */
 const TOGETHER = { now: 45, after: 40 };
+/** A change of prose asks a few legs that need no tool: no second runner is set up for so many seconds. */
+const HERE = 25;
 
 export const compilerKey = (hash: string): string => `spec-lang-${hash}`;
 
@@ -56,12 +59,16 @@ export function scope(tree: Pick<Tree, "leg" | "compiler">, cached: Set<string>,
   const due = open.filter((l) => !isGreen(l));
   const [after, now] = [due.filter((l) => l.tools.includes("compiler")), due.filter((l) => !l.tools.includes("compiler"))];
   const compiler = compilerKey(tree.compiler());
+  const skipped = [...known, ...open.filter(isGreen)].map((l) => l.name);
+  if (due.every((l) => l.tools.length === 0) && due.reduce((sum, l) => sum + l.seconds, 0) <= HERE)
+    return { compiler, build: false, here: due.map((l) => l.name).join(" "), now: [], after: [], skipped };
   return {
     compiler,
+    here: "",
     build: after.length > 0 && !cached.has(compiler),
     now: pack(now, TOGETHER.now),
     after: pack(after, TOGETHER.after),
-    skipped: [...known, ...open.filter(isGreen)].map((l) => l.name),
+    skipped,
   };
 }
 
@@ -110,10 +117,12 @@ async function main(): Promise<void> {
   const s = scope(new Tree(), cached, legs);
   console.log(`compiler=${s.compiler}`);
   console.log(`build=${s.build}`);
+  console.log(`here=${s.here}`);
   console.log(`now=${JSON.stringify(s.now)}`);
   console.log(`after=${JSON.stringify(s.after)}`);
   console.error(`unchanged since green: ${s.skipped.join(", ") || "none"}`);
-  console.error(`to run, a job each: ${[...s.now, ...s.after].map((j) => j.name).join(", ") || "none"}`);
+  if (s.here) console.error(`to run, in this job: ${s.here}`);
+  else console.error(`to run, a job each: ${[...s.now, ...s.after].map((j) => j.name).join(", ") || "none"}`);
 }
 
 if (import.meta.main) {

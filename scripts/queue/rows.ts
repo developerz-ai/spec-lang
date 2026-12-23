@@ -60,14 +60,14 @@ function mergeRows(base: string[], ours: string[], theirs: string[], path: strin
 const lines = (text: string): string[] => text.split("\n").slice(0, -1);
 const textOf = (rows: string[]): string => rows.map((l) => `${l}\n`).join("");
 
-/** Gives the three files the list that both sides want, in the order ours has: by the alphabet, if it is. */
+/** Gives the three files the list that both sides want: by the alphabet if one of them has it so, else in the order of ours. */
 function mergeList(files: [string, string, string], path: string): void {
   const texts = files.map((file) => readFileSync(file, "latin1"));
   const [base, ours, theirs, ...more] = texts.flatMap((text) => text.match(LIST) ?? []).map(lines);
   if (!base || !ours || !theirs || more.length > 0 || texts.some((text) => !text.match(LIST))) return;
   const merged = mergeRows(base, ours, theirs, path);
   if (!merged || merged.length === 0) return;
-  if (ours.join() === ours.toSorted().join()) merged.sort();
+  if ([ours, theirs].some((side) => side.join() === side.toSorted().join())) merged.sort();
   for (const [i, file] of files.entries()) writeFileSync(file, (texts[i] as string).replace(LIST, textOf(merged)), "latin1");
 }
 

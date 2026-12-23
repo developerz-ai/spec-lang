@@ -58,6 +58,26 @@ describe("a leg's inputs", () => {
     expect(hash(["docs/a.md", "src/a.rs"])).not.toBe(first);
   });
 
+  it("of a Markdown file it reads for its fences, only those count", () => {
+    const files = ["a.md", "b.md"];
+    const write = (f: string, text: string) => writeFileSync(join(dir, f), text);
+    const hash = (l: Partial<Leg> = {}) => new Tree(files, dir).leg(leg({ inputs: [], fences: ["*.md"], ...l }));
+    write("a.md", "One.\n\n```slg\nfn a();\n```\n");
+    write("b.md", "Two.\n");
+    const first = hash();
+    write("a.md", "Another word, and more.\n\n```slg\nfn a();\n```\n\n```ts\nx;\n```\n");
+    write("b.md", "Three.\n");
+    expect(hash()).toBe(first);
+    const whole = hash({ inputs: ["a.md"] });
+    write("a.md", "One.\n\n```slg\nfn a();\n```\n");
+    expect(hash({ inputs: ["a.md"] })).not.toBe(whole);
+    write("b.md", "Three.\n\n```slg\nfn b();\n```\n");
+    expect(hash()).not.toBe(first);
+    write("b.md", "Three.\n");
+    write("a.md", "One.\n\n```slg\nfn b();\n```\n");
+    expect(hash()).not.toBe(first);
+  });
+
   it("the compiler's key covers every file its sources embed", () => {
     const files = treeFiles();
     const key = new Set(matching(COMPILER_INPUTS, files));
@@ -70,7 +90,7 @@ describe("a leg's inputs", () => {
     const files = treeFiles();
     const mayBeEmpty = (g: string) => g.startsWith("!pocs/"); // not every proof of concept has docs/ or out/
     for (const l of LEGS)
-      for (const g of l.inputs.filter((g) => !mayBeEmpty(g)))
+      for (const g of [...l.inputs, ...(l.fences ?? [])].filter((g) => !mayBeEmpty(g)))
         expect(`${l.name} ${g} ${matching([g.replace(/^!/, "")], files).length > 0}`).toBe(`${l.name} ${g} true`);
   });
 });
@@ -136,6 +156,22 @@ describe("what CI runs", () => {
     expect(s.build).toBe(false);
     expect(s.after).toEqual([]);
     expect(s.skipped).toEqual(["corpus"]);
+  });
+
+  it("a few legs that need no tool in the first job, when nothing else is due", () => {
+    const prose = [leg({ name: "docs" }), leg({ name: "scripts" }), legs[1] as Leg];
+    const green = greenKey("corpus", "h-corpus");
+    expect(scope(tree, new Set([green]), prose)).toEqual({
+      compiler: compilerKey("c"),
+      build: false,
+      here: "docs scripts",
+      now: [],
+      after: [],
+      skipped: ["corpus"],
+    });
+    expect(scope(tree, new Set(), prose)).toMatchObject({ here: "", now: [{ name: "docs scripts" }] });
+    expect(scope(tree, new Set([green]), [...prose, leg({ name: "long" })]).here).toBe("");
+    expect(scope(tree, new Set([green]), [leg({ name: "lint", tools: ["rust"] }), ...prose.slice(2)]).here).toBe("");
   });
 
   it("knows a verdict by the job that recorded it: several legs in one entry, one part of a leg", () => {

@@ -1,10 +1,11 @@
 # The gate, on GitHub: the legs of scripts/gate/legs.ts, the same ones bin/check runs on a laptop.
 #
-#   scope      hashes what each leg reads, drops the legs already green for that hash, and packs the others into jobs
+#   scope      hashes what each leg reads, drops the legs already green for that hash, and packs the others into jobs;
+#              when only a few short ones are left, as after a change of prose, it runs them itself
 #   toolchain  builds the spec-lang binary once, only when its sources changed
 #   legs       the jobs that need no binary, at once; the others when it is there
 #   check      the one check to require: red when any of the above is
-#   tidy       takes away what earlier runs built
+#   tidy       takes away what earlier runs built, and says how long this one took beside the last ones
 name: ci
 
 on:
@@ -70,6 +71,12 @@ jobs:
           flags=("--verdicts=$VERDICTS" "${legs[@]}")
           if [[ $SCRATCH == true ]]; then flags+=(--all); fi
           bun scripts/gate/scope.ts "${flags[@]}" 2> >(tee -a "$GITHUB_STEP_SUMMARY" >&2) >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.here != ''
+        uses: ./.github/actions/leg
+        with:
+          name: ${{ steps.scope.outputs.here }}
+          tools: ","
+          compiler: ${{ steps.scope.outputs.compiler }}
 
   toolchain:
     needs: scope
@@ -180,6 +187,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+      - run: bun scripts/gate/times.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: bun scripts/gate/tidy.ts
         env:
           GITHUB_TOKEN: ${{ github.token }}
