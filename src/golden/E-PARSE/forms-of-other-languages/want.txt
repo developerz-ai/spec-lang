@@ -1,0 +1,59 @@
+parse   error    8 errors
+  error[E-PARSE]: expected `)`, found `;`
+    --> <dir>/main.slg:1:19-1:20
+    |
+  1 | type Cup(size: Int; milk: Bool); //~ E-PARSE
+    |                   ^
+     = edit: replace `;` with `,`
+     = items are separated by `,`
+  error[E-PARSE]: expected `)`, found `?`
+    --> <dir>/main.slg:5:18-5:19
+    |
+  5 | fn first(cup: Cup?) -> Int = 1; //~ E-PARSE
+    |                  ^
+     = edit: replace `Cup?` with `Option[Cup]`
+     = what may not be there is an `Option[T]`
+  error[E-PARSE]: expected `;`, found name `minutes`
+    --> <dir>/main.slg:7:26-7:33
+    |
+  7 | const patience: Time = 5 minutes; //~ E-PARSE
+    |                          ^^^^^^^
+     = edit: replace `5 minutes` with `5min`
+     = a time is a number with its unit, in one word: `5min`
+  error[E-PARSE]: expected `{`, found name `cups`
+    --> <dir>/main.slg:10:17-10:21
+     |
+  10 |   if (size > 0) cups.push(Cup(size, milk: false)); //~ E-PARSE
+     |                 ^^^^
+     = edit: insert `{ ` at 10:17
+     = edit: insert ` }` at 10:51
+     = a body stands in braces: `if c { .. }`
+  error[E-PARSE]: expected an expression, found `.`
+    --> <dir>/main.slg:13:40-13:41
+     |
+  13 | fn more(xs: List[Int]) -> List[Int] = [...xs, 1]; //~ E-PARSE
+     |                                        ^
+     = edit: replace `[...xs, 1]` with `xs + [1]`
+     = a longer list is `xs + [1]`, a changed record `c.with(size: 1)`
+  error[E-PARSE]: expected an expression, found `.`
+    --> <dir>/main.slg:15:34-15:35
+     |
+  15 | fn larger(cup: Cup) -> Cup = Cup(...cup, size: 9); //~ E-PARSE
+     |                                  ^
+     = edit: replace `Cup(...cup, size: 9)` with `cup.with(size: 9)`
+     = a longer list is `xs + [1]`, a changed record `c.with(size: 1)`
+  error[E-PARSE]: expected `;`, found `,`
+    --> <dir>/main.slg:19:24-19:25
+     |
+  19 |   assert cups.size == 1, "one cup"; //~ E-PARSE
+     |                        ^
+     = edit: delete `, "one cup"`
+     = an `assert` carries no text: the name of its test says what holds
+  error[E-PARSE]: expected an expression, found `fail`
+    --> <dir>/main.slg:23:25-23:29
+     |
+  23 |   assert first(none) == fail Missing; //~ E-PARSE
+     |                         ^^^^
+     = edit: delete `assert `
+     = edit: replace `==` with `->`
+     = a test says what a call answers with an arrow: `buy(0) -> fail Nothing;`

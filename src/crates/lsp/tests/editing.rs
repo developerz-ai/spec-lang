@@ -296,6 +296,29 @@ fn a_name_is_offered_where_it_means_something() {
     );
 }
 
+/// Where a declaration begins, its kind is asked for: one of the language or of a library that the module uses.
+#[test]
+fn a_kind_is_offered_where_a_declaration_begins() {
+    let mut e = todo("kinds");
+    e.open(BOARD_AT);
+    let with_a_library = format!("use errors;\n{BOARD}");
+    let mut offered = |text: &str, mark: &str| {
+        e.change(BOARD_AT, text);
+        let params = e.at(BOARD_AT, mark, "");
+        let found = e.ask("textDocument/completion", &params).unwrap();
+        found.as_arr().unwrap().iter().map(|i| get(i, "label").as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    // The words of a library are known from the last text that was a program.
+    offered(&with_a_library, "state |tasks");
+    for (typed, mark) in [("ta\n", "ta|\n"), ("pub ta\n", "pub ta|\n")] {
+        let all = offered(&format!("{with_a_library}\n{typed}"), &format!("\n{mark}"));
+        for kind in ["type", "state", "rule", "task", "flow", "law", "kind", "error"] {
+            assert!(all.iter().any(|a| a == kind), "{kind} in {all:?}");
+        }
+        assert!(!all.iter().any(|a| ["let", "tasks", "Int"].contains(&a.as_str())), "{all:?}");
+    }
+}
+
 /// A file that another program writes counts as soon as the editor says so.
 #[test]
 fn a_file_on_disk_counts_when_no_editor_has_it() {

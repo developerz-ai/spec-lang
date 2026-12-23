@@ -89,7 +89,9 @@ impl Lowerer {
                     }
                 },
                 _ => {
-                    self.err(IrError::unsupported(alt.span, "an alternative that is neither a variant nor a rule"));
+                    let what = "an alternative that is neither a variant nor a rule";
+                    let e = IrError::unsupported(alt.span, what);
+                    self.err(e.with_note("each alternative is a name: `type Size = Small | Large;`"));
                     return;
                 }
             };

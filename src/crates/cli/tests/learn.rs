@@ -5,7 +5,7 @@
 #[path = "support/files.rs"]
 mod files;
 
-use spec_lang_verbs::explain::LESSONS;
+use spec_lang_verbs::explain::{LESSONS, explain};
 use spec_lang_wire::Json;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -83,4 +83,25 @@ fn a_lesson_is_written_run_and_built() {
         assert_eq!(code, 0, "{said}");
         assert!(dir.join(target).join("StampCard/bin/build").is_file(), "{said}");
     }
+}
+
+/// Where the lessons end the README names words to ask for: each has a page, and what is said of `prove` is true.
+#[test]
+fn what_comes_after_the_ten_can_be_asked_for() {
+    let readme = std::fs::read_to_string(files::repo("docs/learn/README.md")).unwrap();
+    let after = readme.split_once("\n## After the ten\n").unwrap().1.split_once("\nThen: ").unwrap().0;
+    let asked: Vec<&str> =
+        after.lines().filter(|l| l.contains("explain ")).flat_map(|l| l.split('`').skip(1).step_by(2)).collect();
+    let topics: Vec<&str> = asked.iter().map(|a| a.trim_start_matches("spec-lang explain ")).collect();
+    assert!(topics.len() > 15, "{topics:?}");
+    for topic in topics.into_iter().filter(|t| !["errors", "spec-lang prove"].contains(t)) {
+        let page = explain(Some(topic), Path::new(".")).unwrap_or_else(|why| panic!("{why}"));
+        assert!(!page.programs.is_empty(), "{topic}");
+    }
+    let dir = empty("proven");
+    std::fs::write(dir.join("rest.slg"), &explain(Some("proven"), &dir).unwrap().programs[0].source).unwrap();
+    let (code, tested) = run(&dir, &["test", ".", "--no-cache"]);
+    assert!(code == 0 && tested.contains("sampled(100)"), "{tested}");
+    let (code, proved) = run(&dir, &["prove"]);
+    assert!(code == 0 && proved.contains("2 claims: 2 proven, 0 refuted, 0 unknown"), "{proved}");
 }

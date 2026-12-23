@@ -43,7 +43,7 @@ parse   error    8 errors
   16 | pub enum Answer { Yes, No { why: Text } } //~ E-PARSE
      |                      ^
      = edit: replace `enum` with `type`
-     = edit: replace ` { ` with ` =`
+     = edit: replace ` { ` with ` = `
      = edit: replace `,` with ` |`
      = edit: replace ` { ` with `(`
      = edit: replace ` }` with `)`

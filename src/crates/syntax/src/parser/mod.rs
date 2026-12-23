@@ -75,7 +75,13 @@ pub fn parse_expr(file: FileId, src: &str, start: usize, end: usize) -> PResult<
     let mut p = Parser::new(file, head, lex_from(file, head, start));
     let e = p.expr()?;
     if !p.at_eof() {
-        return Err(p.expected("the end of the interpolated expression"));
+        let e = p.expected("the end of the interpolated expression");
+        // `"{x:.2f}"` of Python.
+        return Err(if p.is_punct(Punct::Colon) {
+            e.with_help("a value prints as it is, and how many places it has is its type: `Decimal[2]`")
+        } else {
+            e
+        });
     }
     Ok(e)
 }

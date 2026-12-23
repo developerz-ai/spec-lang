@@ -18,4 +18,6 @@ check   error    3 errors
      |
   10 |   bought = sold + 1; //~ E-NAME-UNKNOWN
      |   ^^^^^^
+     = edit: insert `let ` at 10:3
      = what a rule changes is declared beside it: `state bought: Int = 0;`
+     = a new name begins with `let`, or with `var` when it changes

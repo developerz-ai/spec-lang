@@ -2,7 +2,7 @@
 //! that a user writes is explained like one of the toolchain: its `@why`, its form, the `use` that brings it, and a
 //! program that uses it, out of the library's own suite or of `src/corpus/`.
 
-use super::{Case, GOLDEN, LESSONS, Page, lines_of_code};
+use super::{GOLDEN, LESSONS, Page, lines_of_code, said_of_text};
 use spec_lang_diag::{word, words};
 use spec_lang_ir::LibPath;
 use spec_lang_syntax::ast::{Body, Decl, ExprKind, File, Note, Tail};
@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 
 include!(concat!(env!("OUT_DIR"), "/library_programs.rs"));
 
+const NOT_YET: &str = "of the language, and this toolchain does not have it yet";
 /// The library that every program has without a `use`.
 const CORE: &str = "core";
 
@@ -78,7 +79,10 @@ impl Shelf {
     /// Every word, also as `library.word`.
     pub(super) fn names(&self) -> impl Iterator<Item = String> {
         let words = self.libraries.iter().flat_map(|l| &l.words);
-        let words = words.flat_map(|w| [w.name.clone(), w.full()]);
+        let words = words.flat_map(|w| {
+            let ty = (w.role == Role::Member).then(|| w.owner().to_string());
+            [w.name.clone(), w.full()].into_iter().chain(ty)
+        });
         words.chain(self.libraries().map(str::to_string))
     }
 
@@ -97,22 +101,29 @@ impl Shelf {
         let several = found.len() > 1;
         let of = |w: &Word, text: String| if several { format!("in {}: {text}", w.library) } else { text };
         let says: Vec<String> = found.iter().map(|w| of(w, w.says())).collect();
+        if found.is_empty() {
+            return self.members_of(topic);
+        }
         let mut page = Page::new(topic, says.join("\n"));
-        found.first()?;
         for word in found {
             let form = self.form(word);
-            page = page.shows(of(word, "its form".into()), &form, None).and(of(word, self.brings(word)));
+            page = page.shows(of(word, "its form".into()), &form, None);
+            // What is written `x.load(..)` may be another `load`, so the type is asked before an example is looked for.
+            let missing = self.refused_with_its_type(word);
+            let example = if missing.is_none() { word.example(libs) } else { None };
+            if let Some((from, source)) = example {
+                page = page.shows(of(word, format!("for example, {from}")), &source, None);
+            } else if let Some((source, answer)) = missing.or_else(|| word.refused()) {
+                page = page.shows(of(word, "refused".into()), &source, Some(answer));
+                page = page.and(of(word, NOT_YET.into()));
+                continue;
+            } else {
+                page = page.and(of(word, format!("no program that comes with it uses `{}`", word.name)));
+            }
+            page = page.and(of(word, self.brings(word)));
             if let Some(written) = word.written(&form) {
                 page = page.and(of(word, written));
             }
-            page = match (word.example(libs), word.refused()) {
-                (Some((from, source)), _) => page.shows(of(word, format!("for example, {from}")), &source, None),
-                (None, Some(refused)) => {
-                    let page = page.and(of(word, "this toolchain does not have it yet".into()));
-                    page.shows("refused", &refused.source(), refused.answer("E-UNSUPPORTED"))
-                }
-                (None, None) => page.and(of(word, format!("no program that comes with it uses `{}`", word.name))),
-            };
         }
         // `given` of the library vocab is not the `@given` that begins a test.
         let note = format!("@{topic}");
@@ -120,6 +131,32 @@ impl Shelf {
             page = page.and(format!("`{note}` is a note of the language: `spec-lang explain {note}`"));
         }
         Some(page)
+    }
+
+    /// `Range`: a type that no page of the language is about is what a value of it has.
+    fn members_of(&self, ty: &str) -> Option<Page> {
+        let sources = self.libraries.iter().flat_map(|l| &l.sources);
+        let mut rows = sources.flat_map(|s| s.tree.decls.iter().filter(|d| is_members(d)).map(move |d| (s, d)));
+        let (source, decl) = rows.find(|(_, d)| d.name.name == ty)?;
+        let refused = said_of_type(decl, "E-UNSUPPORTED");
+        let says = if refused.is_some() {
+            NOT_YET
+        } else if said_of_type(decl, "E-NAME-UNKNOWN").is_some() {
+            "what the core calls the values that have these members; a program does not write the name"
+        } else {
+            "a type that every program has: it needs no `use`"
+        };
+        let page = Page::new(ty, says).shows("what a value of it has", &source.outline(decl), None);
+        let page = refused.into_iter().fold(page, |page, (text, said)| page.shows("refused", &text, Some(said)));
+        let member = self.libraries.iter().flat_map(|l| &l.words).find(|w| w.role == Role::Member && w.owner() == ty);
+        Some(member.into_iter().fold(page, |page, w| page.and(format!("one of them: `spec-lang explain {}`", w.name))))
+    }
+
+    /// `Atomic.load`, where the toolchain does not have the type `Atomic`.
+    fn refused_with_its_type(&self, word: &Word) -> Option<(String, String)> {
+        let library = self.libraries.iter().find(|l| l.name == word.library && word.role == Role::Member)?;
+        let mut rows = library.sources.get(word.source)?.tree.decls.iter();
+        said_of_type(rows.find(|d| is_members(d) && d.name.name == word.owner())?, "E-UNSUPPORTED")
     }
 
     /// The words that `topic` means: by the whole name, else by its last part, `slice` for `text.slice`.
@@ -330,6 +367,16 @@ fn is_members(d: &Decl) -> bool {
     !d.is_pub && matches!(d.tail, Tail::Children(_))
 }
 
+/// A program that writes the type of a row of `members.slg`, and what the toolchain says to it with `code`. It is asked,
+/// so no list here has to know which types it has.
+fn said_of_type(row: &Decl, code: &str) -> Option<(String, String)> {
+    let args = vec!["Int"; row.generics.as_ref().map_or(0, Vec::len)].join(", ");
+    let args = if args.is_empty() { args } else { format!("[{args}]") };
+    let text = format!("fn given(x: {}{args}) -> Int = 1;", row.name.name);
+    let said = said_of_text(&text, code)?;
+    Some((text, said))
+}
+
 /// What a note or a kind says it may stand on.
 fn allows(decl: &Decl) -> Vec<String> {
     let note = decl.notes.iter().find(|n| n.path.dotted() == "allows");
@@ -352,11 +399,12 @@ impl Word {
     }
 
     /// The program that shows that this toolchain refuses it: `E-UNSUPPORTED/core-token` for `random.token`.
-    fn refused(&self) -> Option<&'static Case> {
+    fn refused(&self) -> Option<(String, String)> {
         let last = self.name.rsplit('.').next().unwrap_or(&self.name);
         let names = [self.name.replace('.', "-"), format!("{CORE}-{last}")]
             .map(|n| format!("E-UNSUPPORTED/{n}").to_lowercase());
-        GOLDEN.iter().find(|c| names.contains(&c.name.to_lowercase()))
+        let case = GOLDEN.iter().find(|c| names.contains(&c.name.to_lowercase()))?;
+        Some((case.source(), case.answer("E-UNSUPPORTED")?))
     }
 
     fn shown(&self) -> String {

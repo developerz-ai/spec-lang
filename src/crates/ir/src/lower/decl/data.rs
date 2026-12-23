@@ -9,7 +9,7 @@ use crate::lower::cx::{BodyKind, Cx, R};
 use crate::program::*;
 use crate::ty::Ty;
 use spec_lang_syntax::Span;
-use spec_lang_syntax::ast;
+use spec_lang_syntax::ast::{self, ExprKind as AK};
 
 impl Lowerer {
     pub(super) fn declare_const(&mut self, info: DeclInfo) -> DeclRef {
@@ -45,7 +45,16 @@ impl Lowerer {
         let ty = match &decl.result {
             Some(r) if r.sep == ast::ResultSep::Colon => self.lower_ty(m, &r.ty)?,
             _ => {
-                return Err(IrError::error("E-TYPE-MISMATCH", decl.span, "a state needs a type: `state x: T;`"));
+                let d = IrError::error("E-TYPE-MISMATCH", decl.span, "a state needs a type: `state x: T;`");
+                let ast::Tail::Body(ast::Body::Value(ast::Value::Expr(value))) = &decl.tail else { return Err(d) };
+                let name = decl.name.span;
+                let behind = Span { lo: name.hi, ..name };
+                return Err(match &value.kind {
+                    AK::Num(n) if n.bytes().all(|b| b.is_ascii_digit()) => d.with_edit(behind, ": Int"),
+                    AK::Text(t) if t.prefix.is_none() => d.with_edit(behind, ": Text"),
+                    AK::Name(n) if n == "true" || n == "false" => d.with_edit(behind, ": Bool"),
+                    _ => d,
+                });
             }
         };
         self.prog.states[s.index()].ty = ty;

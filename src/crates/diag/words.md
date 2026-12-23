@@ -166,6 +166,56 @@ test pays_what_is_there = {
 }
 ```
 
+## `@fails`
+
+> errors the body can raise beyond its guards, the edges of a `flow` and `Missing`
+
+```slg
+state balance: Map[Text, Int];
+
+@fails(NoAccount)
+pub fn of(who: Text) -> Int = balance[who] else fail NoAccount;
+
+@fails(NoAccount)
+@why("a debt is written down")
+@uses(balance[who].write)
+@guard(n > 0 else Nothing)
+pub rule pay(who: Text, n: Int) = {
+  balance[who] = of(who) - n;
+}
+
+test only_who_has_an_account_pays = {
+  pay("ana", n: 1) -> fail NoAccount;
+  pay("ana", n: 0) -> fail Nothing;
+}
+```
+
+## `try_call`
+
+> `match try_call(f) { Ok(v) => ...; Err(e) => ...; }` handles a failure here
+
+```slg
+state left: Int = 1;
+
+@guard(left > 0 else SoldOut)
+rule take() -> Int = {
+  left = left - 1;
+  return left;
+}
+
+rule ask() -> Text = {
+  match try_call(take()) {
+    Ok(n) => { return "yes, and {n} left"; }
+    Err(_) => { return "none left"; }
+  }
+}
+
+test a_refusal_is_answered = {
+  ask() -> "yes, and 0 left";
+  ask() -> "none left";
+}
+```
+
 ## `test` `assert` `property`
 
 > parameters: values are generated from their types and shrunk
@@ -392,6 +442,63 @@ test counts = {
 }
 ```
 
+## `Time` `1min` `9h`
+
+> one type, `Time`; `now()` is time since the world began, `10min` is the same unit
+
+```slg
+state until: Time = 0s;
+
+@guard(until <= now() else Taken)
+rule hold(minutes: 1..=10) = {
+  until = now() + minutes * 1min;
+}
+
+@given(clock.at(9h))
+test a_hold_ends = {
+  hold(10);
+  clock.advance(9min);
+  hold(1) -> fail Taken;
+  clock.advance(1min);
+  hold(1);
+  assert until == 9h + 11min;
+}
+```
+
+## `Money` `Decimal` `split` `round` `half_even`
+
+> `.round(half_even)` is how `Decimal` and `Money` come back to their scale
+
+```slg
+const vat: Decimal = 0.19;
+
+@cases((10.00EUR) -> 11.90EUR, (0.99EUR) -> 1.18EUR)
+fn with_vat(net: Money[EUR]) -> Money[EUR] = (net * (1 + vat)).round(half_even);
+
+test three_share_a_bill = {
+  assert 10.00EUR.split(3) == [3.34EUR, 3.33EUR, 3.33EUR];
+}
+```
+
+## `Bytes` `to_bytes` `of_bytes`
+
+> `b"..."`
+
+```slg
+const magic: Bytes = b"\x7fS";
+
+// A word becomes bytes and back in an order that is named: the lowest byte first is `little`.
+fn head(size: u16) -> Bytes = magic + size.to_bytes(little);
+
+fn size_of(b: Bytes) -> u16 = u16.of_bytes(b.drop(2), little);
+
+test there_and_back = {
+  assert head(258) == b"\x7fS\x02\x01";
+  assert head(258)[2] == 2;
+  assert size_of(head(258)) == 258;
+}
+```
+
 ## `Bool` `and` `or` `not`
 
 > `and or not implies`; `a <= b <= c` means both
@@ -421,6 +528,37 @@ pub rule visit() = {
 test counts = {
   visit();
   assert visits == 1;
+}
+```
+
+## `Id`
+
+> `Id.fresh()`, `random.token()`, `random.int(1..=6)`: effects, seeded and replayable in tests
+
+```slg
+type User(name: Text);
+type Room(seats: Int);
+
+state users: Map[Id[User], User];
+state guests: Map[Id[Room], Id[User]];
+
+// An id that nobody has; what it is an id of, the place says that it goes to.
+rule join(name: Text) -> Id[User] = {
+  let who: Id[User] = Id.fresh();
+  users[who] = User(name);
+  return who;
+}
+
+// `take(who, room: who)` does not check: an id of a user is none of a room.
+rule take(who: Id[User], room: Id[Room]) = {
+  guests[room] = who;
+}
+
+// A test may write an id by hand.
+test a_room_knows_its_guest = {
+  let ana = join("Ana");
+  take(ana, room: Id(7));
+  assert users[guests[Id(7)]].name == "Ana";
 }
 ```
 
@@ -715,6 +853,58 @@ test what_is_done_stays_done = {
 }
 ```
 
+## `note` `@allows`
+
+> `@allows` says where a new note may go: kinds, or `on` for a trigger
+
+```slg
+@why("how long a rule may be reviewed after it changed")
+@allows(rule)
+note reviewed(by: Text, days: 1..=90 = 30);
+
+state open: Bool = false;
+
+@reviewed("ana", days: 7)
+rule unlock() = {
+  open = true;
+}
+
+test unlocks = {
+  unlock();
+  assert open;
+}
+```
+
+## `handler`
+
+> extend the vocabulary · declare or implement an effect · compose and pick targets
+
+```slg
+@why("letters that leave the house")
+@uses(post.write)
+handler post {
+  @uses(post.write)
+  rule send(to: Text);
+
+  test sent -> List[Text];
+}
+
+// What a test runs instead of a postman.
+handler Pretend(all: mut List[Text] = []) = {
+  post.send(to) -> all.push(to);
+  post.sent -> all;
+}
+
+rule invite(who: Text) = {
+  post.send(who);
+}
+
+test an_invitation_is_a_letter = {
+  invite("ana");
+  assert post.sent == ["ana"];
+}
+```
+
 ## `kind`
 
 > A `kind` is the declarations that a use of it stands for, written as they would stand in the module:
@@ -751,6 +941,81 @@ fn bucket(h: Int) -> Int = h mod 8;
 
 test buckets(h: Int) = {
   assert bucket(h) in 0..=7;
+}
+```
+
+## `machine`
+
+> machine: memory, layout, interrupts
+
+```slg
+type Marks(bits: u64 = 0) {
+  fn has(m: Marks, i: 0..<64) -> Bool = m.bits band (1u64 shl i) != 0;
+
+  // What is lent by `mut` is changed where it stands.
+  rule set(m: mut Marks, i: 0..<64) = machine {
+    m.bits = m.bits bor (1u64 shl i);
+  }
+}
+
+state seen: Marks = Marks();
+
+rule mark(i: 0..<64) = {
+  seen.set(i);
+}
+
+test only_what_was_marked = {
+  mark(3);
+  assert seen.has(3) and not seen.has(4);
+}
+```
+
+## `mut` `own`
+
+> `mut` on a parameter anywhere; `own` in `machine` only
+
+```slg
+type Ticket(no: Int);
+
+state next: Int = 1;
+state back: List[Int];
+
+rule raise(n: mut Int, by: Int) = {
+  n = n + by;
+}
+
+// What is given as `own` has one owner, who gives it on or gives it back, once.
+rule take() -> own Ticket = machine {
+  let no = next;
+  raise(mut next, by: 1);
+  return Ticket(no);
+}
+
+rule give_back(t: own Ticket) = machine {
+  back.push(t.no);
+}
+
+test there_and_back = {
+  let first = take();
+  let second = take();
+  give_back(first);
+  assert second.no == 2 and back == [1];
+}
+```
+
+## `proven` `sampled` `prove`
+
+> **proven > bounded(k) > sampled > assumed > stated**
+
+```slg
+type Percent = 0..=100;
+
+// `spec-lang test` draws a hundred values of `n` for the test: sampled. `spec-lang prove` shows of every `n` that what
+// `rest` gives is a `Percent` again: proven.
+fn rest(n: Percent) -> Percent = 100 - n;
+
+test nothing_is_lost(n: Percent) = {
+  assert n + rest(n) == 100;
 }
 ```
 

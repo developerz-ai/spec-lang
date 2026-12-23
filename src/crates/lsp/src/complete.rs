@@ -1,9 +1,9 @@
 //! What could be written at a place: names that mean something there, by the text up to it.
 
 use crate::workspace::{Doc, Workspace};
-use spec_lang_ir::{DeclRef, Module, Program, TypeDef, UseItem, core_notes};
+use spec_lang_ir::{CORE_KINDS, DeclRef, Module, Program, TypeDef, UseItem, core_notes};
 use spec_lang_syntax::lexer::lex;
-use spec_lang_syntax::token::{Punct, Token, TokenKind};
+use spec_lang_syntax::token::{Punct, RESERVED, Token, TokenKind};
 use spec_lang_syntax::{FileId, parse_all};
 use spec_lang_types::Member;
 use spec_lang_verbs::names::members_in_place_of;
@@ -11,12 +11,8 @@ use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// The words that begin a statement, and those of an expression that a reader does not guess.
-const KEYWORDS: [&str; 18] = [
-    "let", "var", "for", "while", "if", "else", "match", "return", "assert", "fail", "in", "and", "or", "not",
-    "implies", "mod", "where", "it",
-];
-const BUILT_IN: [&str; 7] = ["Int", "Text", "Bool", "List", "Set", "Map", "Option"];
+const BUILT_IN: [&str; 13] =
+    ["Int", "Text", "Bool", "List", "Set", "Map", "Option", "Id", "Time", "Decimal", "Money", "Float", "Trace"];
 
 /// Kinds of `CompletionItemKind`.
 const METHOD: u32 = 2;
@@ -72,15 +68,33 @@ pub(crate) fn offers(w: &Workspace, uri: &str, offset: u32) -> Json {
                 || of_handler(p, name, &mut out)
                 || any_member(p, &mut out);
         }
+    } else if ["", "pub "].contains(&&head[head.rfind('\n').map_or(0, |i| i + 1)..]) {
+        kinds(module, &mut out);
     } else {
         locals(before, &mut out);
         if let Some((p, m)) = module {
             names(p, m, &mut out);
         }
-        KEYWORDS.iter().for_each(|word| out.add(word, KEYWORD, ""));
+        RESERVED.iter().chain(&["it"]).for_each(|word| out.add(word, KEYWORD, ""));
         BUILT_IN.iter().for_each(|name| out.add(name, CLASS, "built in"));
     }
     out.json()
+}
+
+/// Where a declaration begins: the kinds of the language, and those that the module declares or a library brings.
+fn kinds(module: Option<(&Program, &Module)>, out: &mut Offers) {
+    ["pub", "use"].iter().for_each(|word| out.add(word, KEYWORD, ""));
+    CORE_KINDS.iter().for_each(|kind| out.add(kind, KEYWORD, "kind"));
+    let Some((p, m)) = module else { return };
+    let used = m.uses.iter().filter_map(|u| match u {
+        UseItem::Vocabulary { name, .. } => p.library(name).map(|l| l.module),
+        UseItem::Module { module, .. } => Some(*module),
+        UseItem::Decl { .. } => None,
+    });
+    for of in used.map(|of| p.module(of)).chain([m]) {
+        let kinds = of.words.kinds.iter().map(|k| &p.kind(*k).info.name);
+        kinds.for_each(|name| out.add(name, KEYWORD, format!("kind of {}", of.name)));
+    }
 }
 
 fn is_path(text: &str) -> bool {

@@ -58,6 +58,10 @@ fn advise(project: &Project, edits: &Overlay, stopped: &mut Stopped, config: Con
     let Stopped::Checking { loaded, errors } = stopped else { return };
     let ([error], p) = (&mut errors[..], &loaded.program) else { return };
     let Some(unknown) = unknown(p, error) else { return };
+    // `m.has(k)` as `k in m`: more than the word is wrong, and what is meant is known.
+    if error.edits.iter().any(|e| e.span != unknown.word) {
+        return;
+    }
     let fate = |(_, edits_of): &(String, Vec<Edit>)| -> Fate {
         let mut last = Fate::Unfit;
         for edit in edits_of {

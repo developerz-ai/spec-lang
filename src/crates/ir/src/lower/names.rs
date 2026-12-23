@@ -6,10 +6,12 @@ use super::core::CORE;
 use super::cx::{Cx, Local, R};
 use super::scope::{Binding, LookupError};
 use super::theirs::{Ours, called, ours};
+use crate::core::CoreHead;
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::names::{NameTarget, NameUse};
+use crate::num::Word;
 use crate::program::{ERR_TAG, OK_TAG, SOME_TAG, TypeDef};
 use crate::ty::{Bound, Ty};
 use spec_lang_diag::Edit;
@@ -204,7 +206,17 @@ impl Lowerer {
                 let d = IrError::error("E-NAME-UNKNOWN", word, format!("no `{name}` in scope"));
                 d.with_edit(span, text).with_note(says)
             }
-            None => self.unknown_name(cx, name, word),
+            None => {
+                let d = self.unknown_name(cx, name, word);
+                let is_type = |name: &str| CoreHead::named(name).is_some() || Word::named(name).is_some();
+                if !is_type(name) && !ours(name).and_then(|o| o.word).is_some_and(is_type) {
+                    return d;
+                }
+                IrError::error(d.code, word, d.message).with_note(
+                    "no type is called: a value becomes one of another by a member, `n.float`, `x.round(half_even)`, and \
+                     in a text by braces, `\"{n}\"`",
+                )
+            }
         }
     }
 
@@ -384,10 +396,13 @@ impl Lowerer {
     }
 }
 
-/// The candidate at most two slips from `name`, one when it is short, and the first of equals in the alphabet.
+/// The candidate at most two slips from `name`, one when it is short, and the first of equals in the alphabet. Of the
+/// letters of `name` one at least is right: nothing is near to `x`.
 pub fn nearest<'a, T: AsRef<str> + ?Sized + 'a>(name: &str, candidates: impl Iterator<Item = &'a T>) -> Option<String> {
     let far = if name.chars().count() < 5 { 1 } else { 2 };
-    let near = candidates.map(|c| (slips(c.as_ref(), name), c.as_ref())).filter(|(d, c)| *d <= far && *d < c.len());
+    let near = candidates
+        .map(|c| (slips(c.as_ref(), name), c.as_ref()))
+        .filter(|(d, c)| *d <= far && *d < c.len().min(name.len()));
     near.min().map(|(_, c)| c.to_string())
 }
 

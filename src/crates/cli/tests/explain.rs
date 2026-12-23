@@ -133,9 +133,11 @@ fn every_word_of_every_library_has_its_form_its_use_and_a_program_that_checks() 
             let (_, errors) = parse_all(FileId(0), &page.programs[0].source);
             assert!(errors.is_empty(), "{full}: {}", page.programs[0].source);
             let brings = if library == "core" { "every program has it".into() } else { format!("`use {library};`") };
-            assert!(page.more.iter().any(|m| m.starts_with(&brings)), "{full}: {:?}", page.more);
-            let says_it_is_missing = page.more.iter().any(|m| m == "this toolchain does not have it yet");
-            assert_eq!(says_it_is_missing, page.programs.iter().any(|p| p.answer.is_some()), "{full}: {page:?}");
+            // It is there by its `use`, or the page says that it is not there yet and shows how it is refused.
+            let is_there = page.more.iter().any(|m| m.starts_with(&brings));
+            let is_missing = page.more.iter().any(|m| m == "of the language, and this toolchain does not have it yet");
+            let is_refused = page.programs.iter().any(|p| p.answer.is_some());
+            assert!(is_there != is_missing && is_missing == is_refused, "{full}: {page:?}");
             match page.programs.get(1) {
                 Some(shown) => {
                     examples.insert((shown.title.clone(), shown.source.clone(), shown.answer.is_some()));
@@ -175,6 +177,17 @@ fn a_word_of_a_library_comes_with_what_a_use_of_it_stands_for() {
     assert_eq!(page("game.out.line").programs, line.programs);
     assert!(line.more.contains(&"`use cli;` brings it, and so does `use game;`".to_string()), "{:?}", line.more);
     assert!(page("slice").programs[0].source.contains("fn slice(t: Text, at: Count, size: Count) -> Text;"));
+}
+
+#[test]
+fn a_type_is_there_if_the_toolchain_says_so() {
+    let (_, bytes, _) = run(&["Bytes.size"]);
+    assert!(bytes.contains("every program has it"), "{bytes}");
+    let (_, range, _) = run(&["Range"]);
+    assert!(range.contains("a program does not write the name") && range.contains("fn map[U]"), "{range}");
+    // While `Atomic` is refused its page shows that, and so does the page of a member of it.
+    let refused = page("Atomic").programs.iter().any(|p| p.answer.is_some());
+    assert_eq!(page("Atomic.load").programs.iter().any(|p| p.answer.is_some()), refused);
 }
 
 #[test]

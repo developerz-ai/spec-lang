@@ -148,10 +148,12 @@ impl Lowerer {
             ),
             AK::Compare(first, rest) => self.lower_compare(cx, first, rest)?,
             AK::Lambda(params, body) => ExprKind::Lambda(self.lower_lambda(cx, params, body, span)?),
-            AK::Arrow(..) => {
-                return Err(IrError::error("E-TYPE-MISMATCH", span, "`a -> b` is no value").with_note(
-                    "it stands in a step of a test, in `@cases`, in `@given` and in `Map(...)`; two values are `(a, b)`",
-                ));
+            AK::Arrow(from, to) => {
+                let d = IrError::error("E-TYPE-MISMATCH", span, "`a -> b` is no value").with_note(
+                    "it stands in a step of a test, in `@cases`, in `@given` and in `Map(...)`; two values are `(a, b)`, and a small function is `x => x + 1`",
+                );
+                let arrow = Span { lo: from.span.hi, hi: to.span.lo, ..span };
+                return Err(if from.as_name().is_some() { d.with_edit(arrow, " => ") } else { d });
             }
             AK::Else(v, f) => self.lower_else(cx, v, f)?,
             AK::Cond(c, a, b) => self.lower_cond(cx, c, a, b)?,

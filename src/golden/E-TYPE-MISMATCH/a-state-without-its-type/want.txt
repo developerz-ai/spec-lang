@@ -1,0 +1,19 @@
+parse   ok       
+check   error    3 errors
+  error[E-TYPE-MISMATCH]: a state needs a type: `state x: T;`
+    --> <dir>/main.slg:1:1-1:19  in main.open
+    |
+  1 | state open = true; //~ E-TYPE-MISMATCH
+    | ^^^^^^^^^^^^^^^^^^
+     = edit: insert `: Bool` at 1:11
+  error[E-TYPE-MISMATCH]: a state needs a type: `state x: T;`
+    --> <dir>/main.slg:3:1-3:16  in main.sold
+    |
+  3 | state sold = 0; //~ E-TYPE-MISMATCH
+    | ^^^^^^^^^^^^^^^
+     = edit: insert `: Int` at 3:11
+  error[E-TYPE-MISMATCH]: a state needs a type: `state x: T;`
+    --> <dir>/main.slg:5:1-5:18  in main.names
+    |
+  5 | state names = []; //~ E-TYPE-MISMATCH
+    | ^^^^^^^^^^^^^^^^^

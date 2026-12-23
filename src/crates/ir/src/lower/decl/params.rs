@@ -102,7 +102,14 @@ impl Lowerer {
                 }
             },
             Some(r) => {
-                Err(IrError::error("E-TYPE-MISMATCH", r.ty.span, "a result is written `-> T`").with_expected("->", ":"))
+                let d =
+                    IrError::error("E-TYPE-MISMATCH", r.ty.span, "a result is written `-> T`").with_expected("->", ":");
+                let before = self.prog.sources.get(r.ty.span.file).and_then(|f| f.text.get(..r.ty.span.lo as usize));
+                let colon = before.and_then(|text| text.rfind(':')).and_then(|at| u32::try_from(at).ok());
+                Err(match colon {
+                    Some(lo) => d.with_edit(Span { lo, hi: r.ty.span.lo, ..r.ty.span }, " -> "),
+                    None => d,
+                })
             }
         }
     }

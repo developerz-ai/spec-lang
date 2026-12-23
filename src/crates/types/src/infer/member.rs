@@ -524,6 +524,14 @@ impl<'p> Body<'_, 'p> {
         if let Some((edit, says)) = self.written_elsewhere(e, recv, t, name) {
             return self.wrong(d.with_edit(edit.span, edit.text).with_note(says));
         }
+        if let ("reduce" | "inject", ExprKind::Method { args, .. }) = (name, &e.kind)
+            && let ([f], Type::List(_)) = (args.as_slice(), t)
+        {
+            self.blind(&f.value);
+            d.message = format!("{text} has no `{name}`: it has `fold`, which begins with a value");
+            return self
+                .wrong(d.with_note(format!("a sum begins with 0: `xs.fold(0, {})`", self.p.snippet(f.value.span))));
+        }
         // `s.card` of a world with the one state `cards`, which also stands for that state.
         let state = self.it.typed.only_state.get(&recv.id).map(|s| self.p.state(*s).info.name.clone());
         let other = OTHER_NAMES.iter().find(|(theirs, _)| *theirs == name).map(|(_, ours)| (*ours).to_string());

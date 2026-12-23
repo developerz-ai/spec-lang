@@ -41,6 +41,7 @@ const IN_A_BODY: &[(&str, Option<&str>, &str)] = &[
     ("foreach", Some("for"), "it is `for x in xs { .. }`"),
     ("new", Some(""), "a value is made by the name of its type: `Item(\"tea\", price: 3)`"),
     ("await", Some(""), "nothing says `await`: a call is over when its value is there"),
+    ("forall", None, "a law asks it of a list: `t.states.all(w => w.cups >= 0)`"),
     ("delete", None, "an entry goes by `m.remove(key);`"),
     ("del", None, "an entry goes by `m.remove(key);`"),
     ("case", Some(""), "an arm is `pattern => value;`"),
@@ -52,6 +53,13 @@ const IN_A_BODY: &[(&str, Option<&str>, &str)] = &[
 impl Parser<'_> {
     /// What the text at the cursor is here, if it is a form of another language.
     pub(super) fn of_another_language(&self) -> Vec<Guess> {
+        if self.pos == self.trail.start
+            && let Some((_, ours)) =
+                [("let", "const"), ("var", "state")].iter().find(|(w, _)| *w == self.word_at(self.pos))
+        {
+            let help = "a value of a module is a `const`, and one that changes a `state`: `state cups: Int = 0;`";
+            return Guess::edit(help, vec![(self.nth(self.pos).span, ours.to_string())]).or_said();
+        }
         let prev = self.pos.saturating_sub(1);
         let some = |guess: Option<Guess>| guess.map(|g| vec![g]);
         let is = |p: Punct| self.nth(self.pos).kind == TokenKind::Punct(p);
@@ -67,6 +75,9 @@ impl Parser<'_> {
             TokenKind::Punct(LParen) => some(self.for_in_parentheses(prev)).or_else(|| some(self.test_as_a_call())),
             TokenKind::Punct(LBrace) => some(self.record_in_braces(prev)),
             TokenKind::Punct(Bar) => some(self.closure()),
+            TokenKind::Punct(Question) if self.is_type(prev) => some(self.option(prev)),
+            TokenKind::Punct(Question) if self.is_at(self.pos + 1, Colon) => some(self.optional_field(prev)),
+            TokenKind::Punct(Semi) => some(self.semi_between_items()),
             TokenKind::Punct(Question) if self.kind_at(self.pos + 1) == TokenKind::Punct(Question) => {
                 let both = self.nth(self.pos).span.to(self.nth(self.pos + 1).span);
                 Some(vec![Guess::edit("a value for one that is missing: `x else 0`", vec![(both, "else".into())])])
@@ -128,6 +139,51 @@ impl Parser<'_> {
 
     fn text_between(&self, from: usize, to: usize) -> &str {
         self.src.get(self.nth(from).span.lo as usize..self.nth(to).span.hi as usize).unwrap_or("")
+    }
+
+    /// Whether token `at` ends a type: `Cup` or `List[Cup]` behind a `:`, a `->` or inside of `[ ]`.
+    fn is_type(&self, at: usize) -> bool {
+        let first = self.type_begins(at);
+        let before = first.checked_sub(1).map(|i| self.kind_at(i));
+        self.word_at(first).starts_with(char::is_uppercase)
+            && matches!(before, Some(TokenKind::Punct(Colon | Arrow | LBracket)))
+    }
+
+    fn type_begins(&self, at: usize) -> usize {
+        if !self.is_at(at, RBracket) {
+            return at;
+        }
+        (self.trail.start..at).rev().find(|&i| self.closing(i) == Some(at)).map_or(at, |open| open.saturating_sub(1))
+    }
+
+    /// `Cup?`.
+    fn option(&self, prev: usize) -> Option<Guess> {
+        let first = self.type_begins(prev);
+        let at = self.nth(first).span.to(self.nth(self.pos).span);
+        let ours = format!("Option[{}]", self.text_between(first, prev));
+        Some(Guess::edit("what may not be there is an `Option[T]`", vec![(at, ours)]))
+    }
+
+    /// `milk?: Bool`.
+    fn optional_field(&self, prev: usize) -> Option<Guess> {
+        let open = self.around(self.pos).filter(|&open| self.is_at(open, LParen) && !self.word_at(prev).is_empty())?;
+        let first = self.pos + 2;
+        let end = (first..self.toks.len()).find(|&i| {
+            self.around(i) == Some(open) && matches!(self.kind_at(i), TokenKind::Punct(Comma | RParen | Semi | Eq))
+        })?;
+        let ty = self.nth(first).span.to(self.nth(end - 1).span);
+        let ours = format!("Option[{}]", self.text_between(first, end - 1));
+        let edits = vec![(self.nth(self.pos).span, String::new()), (ty, ours)];
+        (end > first).then(|| Guess::edit("what may not be there is an `Option[T]`", edits))
+    }
+
+    /// `type Cup(size: Int; milk: Bool)`.
+    fn semi_between_items(&self) -> Option<Guess> {
+        let open = self.around(self.pos).filter(|&open| self.is_at(open, LParen))?;
+        let is_item = !self.word_at(self.pos + 1).is_empty() && self.is_at(self.pos + 2, Colon);
+        let close = self.closing(open).filter(|_| is_item)?;
+        let all = (open..close).filter(|&i| self.is_at(i, Semi) && self.around(i) == Some(open));
+        Some(Guess::edit("items are separated by `,`", all.map(|i| (self.nth(i).span, ",".to_string())).collect()))
     }
 
     /// `Item[]`.
@@ -356,11 +412,13 @@ impl Parser<'_> {
     }
 
     /// `struct Cup { size: u8 }` and `interface Cup { size: number; }` are a record, `enum Size { Small, Large }` a choice.
-    fn type_in_braces(&self) -> Option<Guess> {
+    pub(super) fn type_in_braces(&self) -> Option<Guess> {
         let kind = self.kind_word();
         let is_choice = self.word_at(kind) == "enum";
-        let open = kind + 2;
-        if !(is_choice || ["struct", "interface"].contains(&self.word_at(kind))) || !self.is_at(open, LBrace) {
+        // `type Cup = { size: number };`
+        let open = kind + 2 + usize::from(self.word_at(kind) == "type" && self.is_at(kind + 2, Eq));
+        let is_record = ["struct", "interface", "class", "record", "type"].contains(&self.word_at(kind));
+        if !(is_choice || is_record) || !self.is_at(open, LBrace) {
             return None;
         }
         let close = self.closing(open).filter(|&close| self.pos > kind && close > open + 1)?;
@@ -368,8 +426,20 @@ impl Parser<'_> {
         if self.word_at(self.trail.start) == "export" {
             edits.push((self.nth(self.trail.start).span, "pub".to_string()));
         }
+        let brace = Span { lo: self.nth(kind + 1).span.hi, ..self.brace(open) };
+        let ends_line = self.nth(open + 1).span.lo > brace.hi;
         edits.push((self.nth(kind).span, "type".to_string()));
-        edits.push((self.brace(open), if is_choice { " =" } else { "(" }.to_string()));
+        edits.push((
+            brace,
+            if !is_choice {
+                "("
+            } else if ends_line {
+                " ="
+            } else {
+                " = "
+            }
+            .to_string(),
+        ));
         // A separator behind the last one goes with the brace.
         let last = close - usize::from(self.is_at(close - 1, Comma) || self.is_at(close - 1, Semi));
         let mut depth = 0;
@@ -397,6 +467,11 @@ impl Parser<'_> {
         let end = Span { lo: self.nth(last - 1).span.hi, ..self.nth(close).span };
         let semi = if self.is_at(close + 1, Semi) { "" } else { ";" };
         edits.push((end, format!("{}{semi}", if is_choice { "" } else { ")" })));
+        if self.word_at(kind) == "type" {
+            edits.retain(|(span, _)| *span != self.nth(kind).span);
+            let help = "the fields of a record stand in parentheses: `type Cup(size: Int, milk: Bool);`";
+            return Some(Guess::edit(help, edits));
+        }
         let form = if is_choice { "`type Size = Small | Large;`" } else { "`type Order(cups: Int);`" };
         Some(Guess::edit(&format!("there is no `{}` here: write {form}", self.word_at(kind)), edits))
     }
@@ -414,7 +489,7 @@ impl Parser<'_> {
             return self.return_in_an_arm(self.pos).map(Guess::or_said);
         }
         // The first word of a declaration is a kind.
-        if prev == self.trail.start || self.word_at(prev).is_empty() {
+        if prev <= self.kind_word() || self.word_at(prev).is_empty() {
             return None;
         }
         if self.word_at(self.pos) == "of" && self.word_at(prev.saturating_sub(1)) == "for" {
@@ -460,7 +535,7 @@ impl Parser<'_> {
     fn last_value(&self, prev: usize) -> Option<Vec<Guess>> {
         let first = self.statement_of(self.pos);
         let words = ["return", "let", "var", "assert", "fail", "if", "else", "for", "while", "match"];
-        let assigns = (first..self.pos).any(|i| self.is_at(i, Eq));
+        let assigns = (first..self.pos).any(|i| self.is_at(i, Eq) || self.is_at(i, FatArrow));
         let gives = (self.trail.start..self.pos).take_while(|&i| !self.is_at(i, Eq)).any(|i| self.is_at(i, Arrow));
         if first >= self.pos || self.is_at(prev, Semi) || words.contains(&self.word_at(first)) || assigns || !gives {
             return None;

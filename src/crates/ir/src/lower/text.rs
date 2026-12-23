@@ -20,6 +20,13 @@ impl Lowerer {
         match t.prefix.as_deref() {
             None => {}
             Some("b") => return Ok(Expr::new(ExprKind::Lit(Lit::Bytes(bytes_of(t)?)), t.span)),
+            // `f"n is {n}"` of Python: a text takes values as it is.
+            Some("f") => {
+                let prefix = Span { hi: t.span.lo + 1, ..t.span };
+                return Err(IrError::error("E-UNSUPPORTED", t.span, "unsupported: the `f\"...\"` literal")
+                    .with_edit(prefix, "")
+                    .with_note("every text takes values in braces: `\"{n} cups\"`"));
+            }
             Some(p) => return Err(IrError::unsupported(t.span, format!("the `{p}\"...\"` literal"))),
         }
         let mut pieces = self.pieces(t)?;

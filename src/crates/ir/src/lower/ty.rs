@@ -150,6 +150,12 @@ impl Lowerer {
                 };
                 Ok(Ty::Range(Box::new(RangeTy { base, lo, hi, inclusive: *op == AB::RangeIncl })))
             }
+            // `[Int]` of Rust, Swift and Haskell.
+            AK::List(items) if items.len() == 1 => {
+                let of = self.prog.snippet(items[0].value.span);
+                let d = IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)));
+                Err(d.with_edit(e.span, format!("List[{of}]")).with_note("a list of them is `List[Int]`"))
+            }
             _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
         }
     }

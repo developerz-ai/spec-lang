@@ -137,6 +137,15 @@ impl<'p> Body<'_, 'p> {
             && self.could_be(&inside, want)
         {
             d = d.with_note(self.none_there(e));
+        } else if let Type::Option(_) = self.known(found)
+            && matches!(why, Why::Truth(_) | Why::Logic(_))
+        {
+            // `if o`, and `o or 0`, where a value that is missing counts as false.
+            let src = self.p.snippet(e.span);
+            d = match why {
+                Why::Logic("or") => d.with_note(self.none_there(e)),
+                _ => d.with_edit(e.span, format!("{src} != none")).with_note("nothing counts as true but `true`"),
+            };
         } else if matches!(why, Why::Operand(BinOp::Add)) && (*want == Type::Text || *found == Type::Text) {
             d = d.with_note("values and text become one text in braces: `\"{a} of {b}\"`");
         }

@@ -254,6 +254,29 @@ fn the_nearest_legal_form_is_offered_with_the_edit_that_makes_it() {
             "type Size =\n  Small |\n  Large(by: u8);",
         ),
         ("fn f() = match a { B(n): n; }", "an arm is `pattern => value;`", "fn f() = match a { B(n) => n; }"),
+        ("fn f(c: Cup?) = 1;", "is an `Option[T]`", "fn f(c: Option[Cup]) = 1;"),
+        ("fn f() -> List[Cup]? = 1;", "is an `Option[T]`", "fn f() -> Option[List[Cup]] = 1;"),
+        ("type Cup(size: Int; milk: Bool; at: Int);", "separated by `,`", "type Cup(size: Int, milk: Bool, at: Int);"),
+        ("test t = { assert a == b, \"why\"; }", "carries no text", "test t = { assert a == b; }"),
+        ("test t = { assert f(0) == fail No; }", "with an arrow", "test t = { f(0) -> fail No; }"),
+        ("fn f() = 5 minutes;", "`5min`", "fn f() = 5min;"),
+        ("rule f() = { if (a) b(); }", "stands in braces", "rule f() = { if (a) { b(); } }"),
+        ("fn f() = [...xs, 1, 2];", "`xs + [1]`", "fn f() = xs + [1, 2];"),
+        ("fn f() = Cup(...c, size: 1);", "`c.with(size: 1)`", "fn f() = c.with(size: 1);"),
+        ("fn f() = a > b ? a : b;", "`if c then a else b`", "fn f() = if a > b then a else b;"),
+        ("fn f() = { return g(a ? b : c); }", "`if c then a else b`", "fn f() = { return g(if a then b else c); }"),
+        ("type Cup = { size: Int; milk: Bool };", "stand in parentheses", "type Cup(size: Int, milk: Bool);"),
+        ("type Cup { size: Int, milk: Bool }", "stand in parentheses", "type Cup(size: Int, milk: Bool);"),
+        ("type Cup(size: Int, milk?: Bool);", "is an `Option[T]`", "type Cup(size: Int, milk: Option[Bool]);"),
+        ("enum Size { Small, Large }", "`type Size = Small | Large;`", "type Size = Small | Large;"),
+        ("export const LIMIT: Int = 5;", "lets other modules name it", "pub const LIMIT: Int = 5;"),
+        ("let limit = 5;", "of a module is a `const`", "const limit = 5;"),
+        ("var limit: Int = 5;", "of a module is a `const`", "state limit: Int = 5;"),
+        ("fn f(a: &List[Int]) = 1;", "nothing is borrowed with `&`", "fn f(a: List[Int]) = 1;"),
+        ("fn f() = Cup(size = 1);", "is named with `:`", "fn f() = Cup(size: 1);"),
+        ("fn f() = match a { B => 1; _ => 2 }", "put `;` after", "fn f() = match a { B => 1; _ => 2; }"),
+        ("const a = {\"a\": 1, \"b\": 2};", "a map is `Map(", "const a = Map(\"a\" -> 1, \"b\" -> 2);"),
+        ("const a = Map(\"a\": 1);", "a map is `Map(", "const a = Map(\"a\" -> 1);"),
         ("fn f() = n ** 2;", "a power is `n ^ 2`", "fn f() = n ^ 2;"),
         ("fn f() = xs[1:3];", "`xs.drop(1).take(2)`", "fn f() = xs.drop(1).take(2);"),
         ("fn f() = xs[n:];", "`xs.drop(1).take(2)`", "fn f() = xs.drop(n);"),
@@ -306,6 +329,13 @@ fn an_edit_is_offered_though_the_text_has_another_error_further_on() {
 }
 
 #[test]
+fn a_value_in_a_text_has_no_format() {
+    let said = |src: &str| super::parse_expr(FileId(0), src, 0, src.len()).unwrap_err().to_string();
+    assert!(said("x:.2f").contains("how many places it has is its type"), "{}", said("x:.2f"));
+    assert!(!said("x y").contains("places"), "{}", said("x y"));
+}
+
+#[test]
 fn a_form_that_is_certain_is_said_though_its_edit_is_not_enough() {
     let found = errors("fn f() = {\n  if a { return 1 }\n  elif b { return 2 }\n}");
     assert!(found[1].ends_with("it is two words: `else if c { .. }`"), "{found:?}");
@@ -315,6 +345,10 @@ fn a_form_that_is_certain_is_said_though_its_edit_is_not_enough() {
 fn a_form_that_is_not_certain_comes_without_an_edit() {
     for (src, help) in [
         ("fn f() = { a += 1 }", "write `x = x + 1;`"),
+        ("fn f() -> Cup = { size: 1 };", "its type with its fields"),
+        ("fn f() = n is Int;", "`x.is(Small)`"),
+        ("/* why */ fn f() = 1;", "a comment starts with `//`"),
+        ("law l = forall w in ws: w.a;", "`t.states.all(w => w.cups >= 0)`"),
         ("fn f() = xs[:-1];", "`xs.drop(1).take(2)`"),
         ("fn f() = if a { b(); c } else { d };", "`if c then a else b`"),
         ("rule f() = { for (k, v) in m { a(); } }", "`e.key` and `e.value`"),
@@ -322,7 +356,6 @@ fn a_form_that_is_not_certain_comes_without_an_edit() {
         ("fn f() = match n { x if x > 1 => 1; }", "an arm has no condition"),
         ("fn f() = n as u8;", "by a member, `n.float`"),
         ("rule f() = { delete m[1]; }", "`m.remove(key);`"),
-        ("fn f() = a ? b : c;", "a choice is `if c then a else b`"),
         ("fn f() = g(a, b = 1);", "an argument is named with `:`, and `==` compares"),
         ("type A = 1..2;", "`1..=9` has the 9, `1..<9` has not"),
         ("pub @n fn f() = 1;", "notes stand before `pub`"),

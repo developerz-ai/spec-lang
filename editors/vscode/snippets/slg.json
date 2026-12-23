@@ -45,6 +45,36 @@
       "$0"
     ]
   },
+  "Error: a refusal that says why": {
+    "prefix": "error",
+    "description": "A cause, a code and a status for whoever is refused; it needs `use errors;` at the top of the file",
+    "body": ["@status(${1:409})", "error ${2:SeatTaken}(${3:no}: ${4:Int}) = \"${5:that seat is held}\";", "$0"]
+  },
+  "Task: steps that wait": {
+    "prefix": "task",
+    "description": "Each rule it calls commits alone, and after a crash it goes on where it was; `name.start()` starts it",
+    "body": [
+      "@retry(${1:3}, backoff: ${2:5s})",
+      "@idempotent(${3:no})",
+      "task ${4:confirm}(${5:no: SeatNo}) = {",
+      "  ${6:hold(no, by: \"desk\")};",
+      "}",
+      "$0"
+    ]
+  },
+  "Event: a fact and who listens": {
+    "prefix": "event",
+    "description": "`name.emit(..)` in a rule tells it once the rule has committed; each listener is a rule of its own",
+    "body": [
+      "event ${1:released}(${2:no: SeatNo});",
+      "",
+      "@on(${1:released})",
+      "rule ${3:free_again}(${2:no: SeatNo}) = {",
+      "  ${4:seats[no] = Free};",
+      "}",
+      "$0"
+    ]
+  },
   "Function by cases: match": {
     "prefix": "match",
     "description": "Writes nothing. The arms cover every variant; `_` is any value",

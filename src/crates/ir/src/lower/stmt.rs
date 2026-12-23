@@ -132,7 +132,7 @@ impl Lowerer {
             SK::Assert(e) => StmtKind::Assert(self.lower_expr(cx, e)?),
             SK::Expr(e) => return self.lower_expr_stmt(cx, e, s.span),
             SK::Assign { place, value } => {
-                let place = self.lower_place(cx, place)?;
+                let place = self.lower_place(cx, place).map_err(|e| no_place(place, e))?;
                 StmtKind::Assign { place, value: self.lower_value(cx, value)? }
             }
             SK::For { var, iter, body } => {
@@ -392,4 +392,14 @@ fn returns(m: &ast::Match) -> bool {
         ast::Value::Match(m) => returns(m),
         ast::Value::Expr(_) => false,
     })
+}
+
+/// `x = 1;` of Python, where `x` is new: a name says how it begins.
+fn no_place(place: &ast::Expr, e: IrError) -> IrError {
+    let is_new = e.code == "E-NAME-UNKNOWN" && e.edits.is_empty() && place.as_name().is_some();
+    if !is_new {
+        return e;
+    }
+    e.with_edit(Span { hi: place.span.lo, ..place.span }, "let ")
+        .with_note("a new name begins with `let`, or with `var` when it changes")
 }

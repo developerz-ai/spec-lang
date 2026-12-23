@@ -27,7 +27,7 @@ spec-lang doctor   # it is there, and so are the compilers a build needs
 | Rename | the one of [`spec-lang edit`](../src/README.md#editing): every file, and refused where a word would then mean something else. The lock file of a project that has one is changed with it: save it too |
 | Formatting | the one layout, as `spec-lang fmt` |
 | Outline | what a text declares |
-| Completion | the names that mean something at a place, the notes after `@`, modules in a `use`; after a dot the members of the type that stands before it, with their form, also while the line lacks its end |
+| Completion | the names that mean something at a place, the kinds where a declaration begins, those of the used libraries too, the notes after `@`, modules in a `use`; after a dot the members of the type that stands before it, with their form, also while the line lacks its end |
 
 The project of a file is the nearest directory upward with a `spec-lang.lock`, which `spec-lang init` makes. Without one it is the directory, no higher than the folder that is open, in which the modules are that the files beside it `use`.
 
@@ -46,7 +46,7 @@ Reload the window. After a pull, do it again. When the server is not on the `PAT
 | Marked as an error | a text that never ends, an escape or `{` that means nothing, a bare `..`, a character the language does not have |
 | `slg` fences in Markdown | the same colours |
 | Typing | brackets and quotes close, also `{` inside a text; Enter indents after an open bracket and after a `=` that ends its line |
-| Snippets | type the prefix: `rule` `law` `cases` `test` `record` `sum` `claim` `state` `match` `app`. Left at their defaults, they fit together as one small program |
+| Snippets | type the prefix: `rule` `law` `cases` `test` `record` `sum` `claim` `state` `match` `error` `task` `event` `app`. Left at their defaults, they fit together as one small program |
 
 ## Neovim
 

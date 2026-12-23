@@ -322,6 +322,12 @@ impl Case {
     }
 }
 
+/// The first thing the toolchain says of a program of one file with this code.
+fn said_of_text(text: &str, code: &str) -> Option<String> {
+    let texts = Texts::from_iter([(PathBuf::from("main.slg"), text.to_string())]);
+    said(&Project::of_texts(texts, LibPath::bundled()), code)
+}
+
 /// What `prove` says of a program, and of the evidence `kept` beside it.
 fn said_of_proofs(project: &Project, code: &str, kept: Option<&str>) -> Option<String> {
     let loaded = project.check(&Overlay::new()).ok()?;

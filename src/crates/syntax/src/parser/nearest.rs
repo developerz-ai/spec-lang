@@ -164,7 +164,11 @@ impl Parser<'_> {
                 return vec![Guess::edit("a state begins with a value: `@given(stock -> 3)`", edit)];
             }
             TokenKind::Punct(Punct::Eq) if before(2).is_some_and(|t| is(t, Punct::LParen) || is(t, Punct::Comma)) => {
-                return vec![Guess::say("an argument is named with `:`, and `==` compares")];
+                let help = "an argument is named with `:`, and `==` compares";
+                // `Cup(size = 1)`: nobody compares a field with its value there.
+                let next = self.nth(self.pos + 1).span;
+                let named = vec![(Span { lo: prev.span.hi, hi: next.lo, ..found.span }, ": ".to_string())];
+                return if self.is_of_a_type() { vec![Guess::edit(help, named)] } else { vec![Guess::say(help)] };
             }
             TokenKind::Punct(Punct::Eq) => {
                 return vec![
@@ -179,7 +183,8 @@ impl Parser<'_> {
                 )];
             }
             TokenKind::Punct(Punct::Question) => {
-                return vec![Guess::say("a choice is `if c then a else b`; `?name` alone is a hole")];
+                let said = Guess::say("a choice is `if c then a else b`; `?name` alone is a hole");
+                return self.choice_with_a_question().into_iter().chain([said]).collect();
             }
             TokenKind::Punct(Punct::Dot) if is(prev, Punct::Dot) => {
                 return vec![Guess::say("a range says whether its end is in it: `1..=9` has the 9, `1..<9` has not")];
@@ -250,7 +255,7 @@ impl Parser<'_> {
                 vec![(prev.span, "fail".into())],
             )),
             _ if is(Punct::Semi) && is_local => Some(Guess::say("a local has its value at once: `var x: Int = 0;`")),
-            _ if is(Punct::Colon) && self.text_of(kind) == "type" => {
+            _ if is(Punct::Colon) && self.text_of(kind) == "type" && self.type_in_braces().is_none() => {
                 Some(Guess::say("the fields of a record stand in parentheses: `type Cup(size: Int, milk: Bool);`"))
             }
             _ => None,
@@ -310,6 +315,12 @@ impl Parser<'_> {
             return edit("logic is in words: `a and b`", span(2), "and");
         }
         match rest.chars().next() {
+            Some('&') => {
+                let space = rest.get(1..).map_or(0, |rest| rest.len() - rest.trim_start_matches(' ').len());
+                let help =
+                    "nothing is borrowed with `&`: a value is given as it is, and a place that a rule changes is `mut`";
+                Guess::edit(help, vec![(span(1 + space), String::new())]).or_said()
+            }
             Some('!') => edit("logic is in words: `not a`", span(1), "not"),
             Some('%') => edit("`%` is only percent; the remainder is `a mod b`", span(1), "mod"),
             Some('#') => vec![Guess::edit("a comment starts with `//`", vec![(span(1), "//".to_string())])],

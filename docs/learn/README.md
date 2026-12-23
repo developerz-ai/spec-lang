@@ -23,6 +23,22 @@ spec-lang test cup_price.slg   # run it, change it, run it again
 
 All ten in one go, for a model that has never seen the language: `spec-lang explain language`, or the tool `view` of `spec-lang mcp` with `explain: "language"`.
 
+## After the ten
+
+Each has a program that runs, and says what the lessons left out:
+
+| You want | Ask |
+|---|---|
+| steps that wait, are tried again and go on after a crash | `spec-lang explain task`, `@retry`, `race`, `crash` |
+| a fact that others listen to | `spec-lang explain event` |
+| to say what a call can fail with, and to answer it | `spec-lang explain @fails`, `try_call` |
+| a refusal with a cause and a status | `spec-lang explain error`, of the library `errors` |
+| ids that are not mixed up, times, amounts of money | `spec-lang explain Id`, `Time`, `Money` |
+| what a caller owes a rule, and what it promises | `spec-lang explain @post` |
+| a place that is lent and changed where it stands, a value with one owner, bytes | `spec-lang explain machine`, `own`, `Bytes` |
+| words of your own | `spec-lang explain kind`, `note`, `handler` |
+| to know more than a hundred draws can tell | `spec-lang explain proven`, then `spec-lang prove` |
+
 Then: [the language card](../idea/01-language-card.md), the whole language on one page; `spec-lang explain <word>` for one word with a program; `spec-lang explain <CODE>` for a message; after a change `spec-lang diff HEAD`, the smallest input on which the program answers otherwise than the last commit.
 
 ## Working on it

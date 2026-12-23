@@ -171,11 +171,20 @@ impl Lowerer {
                 let world = Box::new(self.lower_expr(cx, recv)?);
                 Ok(Expr::new(ExprKind::LiveValues { world, ty }, span))
             }
-            m if self.prog.core.members.changes_place(m) => Err(IrError::error(
-                "E-PLACE-ASSIGN",
-                span,
-                format!("`{m}` changes a place and returns nothing: use it as a statement"),
-            )),
+            m if self.prog.core.members.changes_place(m) => {
+                let text = format!("`{m}` changes a place and returns nothing: use it as a statement");
+                let d = IrError::error("E-PLACE-ASSIGN", span, text);
+                // `A => xs.push(1);` and `rule add() = xs.push(1);`: the statement lacks its block.
+                let source = self.prog.sources.get(span.file).map_or("", |f| f.text.as_str());
+                let before = source.get(..span.lo as usize).unwrap_or("").trim_end();
+                let is_ended = source.get(span.hi as usize..).is_some_and(|rest| rest.starts_with(';'));
+                Err(if is_ended && (before.ends_with("=>") || before.ends_with(") =")) {
+                    let end = span.hi + 1;
+                    d.with_edit(Span { hi: span.lo, ..span }, "{ ").with_edit(Span { lo: end, hi: end, ..span }, " }")
+                } else {
+                    d
+                })
+            }
             m => {
                 if let Some(live) = self.liveness(cx, recv, name, args, span) {
                     return live;
