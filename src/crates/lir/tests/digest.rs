@@ -58,3 +58,46 @@ fn so_do_lengths_of_time() {
 fn so_does_every_other_number() {
     agree(drawn!("draws-of-numbers"));
 }
+
+#[test]
+fn so_does_a_trace_from_a_given() {
+    agree(drawn!("draws-from-a-given"));
+}
+
+/// The world of a law's `@given` and what a trace from there draws are the same on both: ids, a test behind another item, a
+/// second trace, and a row of numbers that is the trace's own or a given one.
+#[test]
+fn a_given_world_draws_the_same_on_both() {
+    let shop = "
+        pub type Order(n: Int);
+        pub state orders: Map[Id[Order], Order];
+        pub rule order(n: 0..=9) = { orders[Id.fresh()] = Order(n); }
+        test one = { order(3); }";
+    let dice = "
+        pub state thrown: List[Int];
+        pub rule throw() = { thrown.push(random.int(1..=6)); }
+        test two = { throw(); throw(); }";
+    let laws = "
+        use shop.one;
+        use shop.order;
+        use shop.orders;
+        use dice.throw;
+        use dice.thrown;
+        use dice.two;
+        @given(one, two)
+        law both(t: Trace[order | throw]) = t.states.all(w => w.orders.size >= 1 and w.thrown.size >= 2);
+        @given(one, two)
+        law beside(t: Trace[order | throw], u: Trace[order | throw]) =
+            t.states.last.orders.size >= 1 and u.states.last.thrown.size >= 2;
+        @given(one, random.seed(7))
+        law row(t: Trace[order | throw]) = t.states.all(w => w.thrown.take(8) == [1, 4, 2, 5, 2, 3, 5, 1].take(w.thrown.size));";
+    let sources = [("shop", shop), ("dice", dice), ("laws", laws)];
+    let sources = sources.map(|(m, text)| (m.into(), format!("{m}.slg"), text.into())).to_vec();
+    let program = Checked::typed(load_sources(sources).unwrap_or_else(|e| panic!("{}", e.render()))).unwrap();
+    let lir = spec_lang_lir::lower(&program).unwrap_or_else(|d| panic!("{d:?}"));
+    let cfg = Config { digests: true, ..Config::default() };
+    let engine: Vec<_> = run_all(&program, cfg).checks.iter().map(|c| c.digest).collect();
+    let evaluator: Vec<_> = eval::run_all(&lir, cfg).iter().map(|c| c.digest).collect();
+    assert!(engine.iter().all(Option::is_some), "{engine:?}");
+    assert_eq!(engine, evaluator);
+}

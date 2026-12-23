@@ -5,7 +5,7 @@
 
 use spec_lang_engine::{Interp, Outcome, Value};
 use spec_lang_ir::{DeclRef, load_sources};
-use spec_lang_testing::{Check, Config, Counterexample, Found, Runner, Since, plan, run_all};
+use spec_lang_testing::{Check, Config, Counterexample, Found, Runner, Since, Start, plan, run_all};
 use spec_lang_types::Checked;
 
 const PURSE: &str = "
@@ -69,7 +69,7 @@ fn a_broken_law_gives_the_trace_that_breaks_it() {
     let args = &t.steps[0].call().unwrap().args;
     assert_eq!(args[0], args[1]);
     let mut it = Interp::new(&p).unwrap();
-    if let Some(w) = t.start {
+    if let Start::Drawn(w) = t.start {
         it.world = w;
     }
     let total = |it: &Interp<'_>| match &it.world.states[0] {

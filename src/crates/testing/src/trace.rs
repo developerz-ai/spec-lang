@@ -168,12 +168,29 @@ impl Part {
     }
 }
 
+/// What a trace starts from.
+#[derive(Clone, Debug, Default)]
+pub enum Start {
+    /// The initial world, and the calls that lead on from it.
+    #[default]
+    Reached,
+    /// A world drawn from the types and the laws. Nobody looked for calls that lead there.
+    Drawn(World),
+    /// The world of the law's `@given` as the program has it now. What waits there goes on in the trace.
+    Given,
+}
+
+impl Start {
+    /// The world that was drawn.
+    pub fn drawn(&self) -> Option<&World> {
+        if let Start::Drawn(world) = self { Some(world) } else { None }
+    }
+}
+
 /// One executed trace.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TraceRun {
-    /// A start world drawn from the types and laws, when the trace did not
-    /// start from the initial world.
-    pub(crate) start: Option<World>,
+    pub(crate) start: Start,
     /// What its world draws from.
     pub(crate) seed: u64,
     /// Which of its calls to the outside go wrong; `None`: it is drawn for each.
@@ -199,7 +216,7 @@ pub(crate) struct TraceRun {
 impl TraceRun {
     /// A trace without steps, from `w`.
     pub(crate) fn at(w: World) -> Self {
-        TraceRun { start: Some(w.clone()), worlds: vec![w], ..TraceRun::default() }
+        TraceRun { start: Start::Drawn(w.clone()), worlds: vec![w], ..TraceRun::default() }
     }
 
     /// The run as a law sees it.
@@ -286,7 +303,7 @@ impl TraceRun {
         rng: &mut Rng,
         moves: &Moves,
     ) -> Result<(), Diag> {
-        let calls = if self.start.is_some() { 0 } else { rng.below(u64::from(ctx.cfg.prefix) + 1) };
+        let calls = if let Start::Reached = self.start { rng.below(u64::from(ctx.cfg.prefix) + 1) } else { 0 };
         // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be
         // reached.
         let calls = if moves.prefix.is_empty() { 0 } else { calls };
@@ -330,12 +347,15 @@ impl TraceRun {
     }
 
     /// Take what happened so far as what led to the start, which is where `it` is. A delivery made before it does not
-    /// come again after it: no step of the trace caused that one. From here on the outside may fail.
+    /// come again after it: no step of the trace caused that one. What is under way goes on only from a `@given`, which
+    /// says that it is. From here on the outside may fail.
     pub(crate) fn starts(&mut self, it: &mut Interp<'_>, moves: &Moves) {
         let flight = Rc::make_mut(&mut it.world.flight);
         flight.again.clear();
-        flight.queue.clear();
-        flight.runs.retain(|_, run| !matches!(run.state, RunState::Live));
+        if !matches!(self.start, Start::Given) {
+            flight.queue.clear();
+            flight.runs.retain(|_, run| !matches!(run.state, RunState::Live));
+        }
         it.machine.policy.outside = self.faults.map_or(Outside::Drawn, Outside::Planned);
         self.prefix = std::mem::take(&mut self.steps);
         self.before = std::mem::take(&mut self.after);
@@ -420,13 +440,18 @@ impl Moves {
 
 /// An interpreter that keeps what happens, step by step, and lets a delivery come twice. Of the timers only those that
 /// the law traces fire.
-pub(crate) fn traced<'p>(ctx: &Ctx<'p>, moves: &Moves, start: &Option<World>, seed: u64) -> Result<Interp<'p>, Diag> {
-    let mut it = ctx.interp()?;
-    if let Some(w) = start {
+pub(crate) fn traced<'p>(ctx: &Ctx<'p>, moves: &Moves, start: &Start, seed: u64) -> Result<Interp<'p>, Diag> {
+    let mut it = match start {
+        Start::Given => ctx.at_the_given()?,
+        Start::Reached | Start::Drawn(_) => ctx.interp()?,
+    };
+    if let Start::Drawn(w) = start {
         it.world = w.clone();
     }
-    if ctx.draws {
-        it.seed(seed);
+    match start {
+        _ if !ctx.draws => {}
+        Start::Given if ctx.row_is_given => it.seed_ids(seed),
+        _ => it.seed(seed),
     }
     it.machine.log = Some(Vec::new());
     it.machine.policy = Policy {
@@ -499,15 +524,9 @@ fn passes(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng) -> Result<Next, Dia
     Ok(Next::Advance(choice::length(rng, ctx.durations()).max(1)))
 }
 
-/// Generate and run one trace of what `moves` allows: from `start` if given, else from the initial world and up to
-/// `prefix` random calls. It is an error when it has no start.
-pub(crate) fn generate(
-    ctx: &Ctx<'_>,
-    rng: &mut Rng,
-    moves: &Moves,
-    start: Option<World>,
-    seed: u64,
-) -> Result<TraceRun, Diag> {
+/// Generate and run one trace of what `moves` allows, from `start`: from the initial world after up to `prefix` random
+/// calls. It is an error when it has no start.
+pub(crate) fn generate(ctx: &Ctx<'_>, rng: &mut Rng, moves: &Moves, start: Start, seed: u64) -> Result<TraceRun, Diag> {
     let mut it = traced(ctx, moves, &start, seed)?;
     let mut run = TraceRun { start, seed, ..TraceRun::default() };
     run.is_led_to(ctx, &mut it, rng, moves)?;
@@ -527,7 +546,7 @@ pub(crate) fn generate(
 pub(crate) fn replay(
     ctx: &Ctx<'_>,
     moves: &Moves,
-    start: &Option<World>,
+    start: &Start,
     seed: u64,
     faults: Option<Planned>,
     prefix: &[Choice],
@@ -545,7 +564,7 @@ pub(crate) fn replay(
 fn lead<'p>(
     ctx: &Ctx<'p>,
     moves: &Moves,
-    start: &Option<World>,
+    start: &Start,
     seed: u64,
     faults: Option<Planned>,
     prefix: &[Choice],
@@ -555,7 +574,9 @@ fn lead<'p>(
     for c in prefix {
         run.step(ctx, &mut it, c.clone())?;
     }
-    run.settle(ctx, &mut it, &mut Rng::new(0))?;
+    if !matches!(run.start, Start::Given) {
+        run.settle(ctx, &mut it, &mut Rng::new(0))?;
+    }
     run.starts(&mut it, moves);
     Ok((run, it))
 }

@@ -168,6 +168,7 @@ fn a_start_says_how_it_is_reached() {
             r#""reached":"none found, bounded(6)""#,
         ),
         (Reached::NotSearched, "not searched", r#""reached":"not searched""#),
+        (Reached::Given, "the world of the `@given`", r#""reached":"the world of the `@given`""#),
     ];
     for (reached, text, json) in cases {
         let c = d.counterexample.as_mut().unwrap();

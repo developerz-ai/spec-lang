@@ -17,6 +17,11 @@ impl Interp<'_> {
         (drawn.seed, drawn.entropy) = (seed, seed);
     }
 
+    /// The identities it makes come from `seed` from here on; the row of its numbers goes on as it is.
+    pub fn seed_ids(&mut self, seed: u64) {
+        Rc::make_mut(&mut self.world.flight).drawn.seed = seed;
+    }
+
     /// `Id.fresh()`, `random.int(r)`, `random.token()`, `random.seed(n)`.
     pub(crate) fn random(&mut self, op: EngineOp, args: Vec<Value>, span: Span) -> Halted<Value> {
         match (op, args.as_slice()) {

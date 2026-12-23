@@ -18,7 +18,7 @@ use crate::plan::Check;
 use crate::premises::premises;
 use crate::report::{Calls, Pairs, Traces};
 use crate::scenario::{Ctx, Run};
-use crate::trace::{Choice, Moves, Pair, generate};
+use crate::trace::{Choice, Moves, Pair, Start, generate};
 pub(crate) use again::again;
 pub use retold::{Retold, RetoldStep, retold};
 use runs::{Places, Runs};
@@ -72,6 +72,18 @@ impl<'p> Law<'p> {
         [names.next().unwrap_or_default(), names.next().unwrap_or_default()]
     }
 
+    /// One trace, or one pair, that it was judged on.
+    fn judged(&self, prog: &Program, runs: &Runs) -> Traces {
+        let start = &runs.first().start;
+        Traces {
+            judged: 1,
+            steps: u32::try_from(runs.steps()).unwrap_or(u32::MAX),
+            lawful: u32::from(start.drawn().is_some()),
+            given: matches!(start, Start::Given).then(|| render::given_text(prog, self.decl)),
+            ..Traces::default()
+        }
+    }
+
     /// Whether no trace starts where the law itself is false.
     fn assumed_at_the_start(&self) -> bool {
         self.starts_under.contains(&self.id)
@@ -81,7 +93,8 @@ impl<'p> Law<'p> {
 /// The law's other parameters, by name.
 type Others = Vec<(String, Value)>;
 
-/// The world of a law's `@given`, once for the check: it can be built, and no law that speaks of it is false of it.
+/// The world of a law's `@given`, for its traces to start from: it can be built, and no law that speaks of it is false
+/// of it.
 fn given(ctx: &mut Ctx<'_>, law: &Law<'_>) -> Result<(), Ended> {
     let Some(item) = law.decl.given.first() else { return Ok(()) };
     let decl = ctx.prog.qualified(&law.decl.info);
@@ -106,8 +119,8 @@ fn given(ctx: &mut Ctx<'_>, law: &Law<'_>) -> Result<(), Ended> {
             "it goes on: `{task}` in the `Trace[..]` of the law; it is over: `tasks.drain();` in the test that starts it"
         ))));
     }
-    // The draws of a trace from such a world are not built.
-    Err(Ended::stopped(Diag::unsupported(item.span(), "a trace from the `@given` of a law").with_decl(decl)))
+    ctx.start_at(law.id, it);
+    Ok(())
 }
 
 /// `task` in each `Trace[..]` of the law. None where the law's module has no name for it.
@@ -183,7 +196,11 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
         RunResult { tally, failure, record }
     };
     let together = ctx.together();
-    let start = || Ctx::watching(program, cfg, &together).studied(&law.mentions);
+    let start = || {
+        let mut ctx = Ctx::watching(program, cfg, &together).studied(&law.mentions);
+        ctx.stand_at(law.id);
+        ctx
+    };
     let planned = u32::try_from(points.len()).unwrap_or(u32::MAX);
     let merged = decide(cfg.traces.saturating_add(planned), cfg.jobs, Failure::weight, start, one);
     *counted = merged.tally;
@@ -237,7 +254,7 @@ fn as_drawn(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, how: Strin
 /// How it ends on a run that is as small as it gets, and that `broke` says breaks it.
 fn shown(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, broke: &Break, how: String, from: usize) -> Ended {
     let mut d = render::counterexample(ctx, law, &runs, &others, broke, from);
-    if let (How::False, Some(w)) = (&broke.how, &runs.first().start) {
+    if let (How::False, Start::Drawn(w)) = (&broke.how, &runs.first().start) {
         d = crate::missing::offer(ctx, law.id, w, d);
     }
     let d = d.in_decl(&ctx.prog.qualified(&law.decl.info)).with_note(how.clone());
@@ -247,7 +264,10 @@ fn shown(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, broke: &Break
 /// Whether what breaks the law is only that it does not hold of a drawn world, where it is assumed: no trace starts
 /// there. An error is never that: it is the law's own.
 fn never_allowed(law: &Law<'_>, runs: &Runs, found: &Break) -> bool {
-    runs.first().start.is_some() && law.assumed_at_the_start() && found.at == 0 && matches!(found.how, How::False)
+    runs.first().start.drawn().is_some()
+        && law.assumed_at_the_start()
+        && found.at == 0
+        && matches!(found.how, How::False)
 }
 
 /// Why a trace did not hold. Values stay on their thread; a trace that breaks the law is run again from its number on
@@ -343,7 +363,7 @@ impl OneTrace {
             .decl
             .is_of_pairs()
             .then(|| Pairs { met: (!law.premises.is_empty()).then(|| u32::from(law.premises.iter().any(is_met))) });
-        Traces { calls, pairs, ..Traces::one(self.runs.steps(), self.runs.first().start.is_some()) }
+        Traces { calls, pairs, ..law.judged(prog, &self.runs) }
     }
 
     /// What came of the steps of one rule.
@@ -391,16 +411,19 @@ fn planned_trace(ctx: &Ctx<'_>, law: &Law<'_>, point: Point, index: u32) -> Resu
     Ok(OneTrace { refused_by: BTreeSet::new(), runs, sets, index, seed, point: Some(point) })
 }
 
-/// Trace number `i` of a law, and the one beside it where the law compares two: a pure function of the base seed, the law's name and `i`. Odd traces start from a random
+/// Trace number `i` of a law, and the one beside it where the law compares two: a pure function of the base seed, the
+/// law's name and `i`. With a `@given` it starts there, and draws nothing for it. Else odd traces start from a random
 /// lawful world, unless [`Config::reached_only`], even ones from a reached one.
 fn one_trace(ctx: &Ctx<'_>, law: &Law<'_>, i: u32) -> Result<OneTrace, Diag> {
     let decl = ctx.prog.qualified(&law.decl.info);
     let seed = seed_for(ctx.cfg.seed, &decl, u64::from(i));
     let mut rng = Rng::new(seed);
-    let (mut start, mut broke_with, mut refused_by) = (None, None, BTreeSet::new());
-    if i % 2 == 1 && !ctx.cfg.reached_only {
+    let (mut start, mut broke_with, mut refused_by) = (Start::Reached, None, BTreeSet::new());
+    if !law.decl.given.is_empty() {
+        start = Start::Given;
+    } else if i % 2 == 1 && !ctx.cfg.reached_only {
         match lawful_world(ctx, law, &mut rng).map_err(|d| d.in_decl(&decl))? {
-            Ok(drawn) => (start, broke_with) = (Some(drawn.world), drawn.broke_with),
+            Ok(drawn) => (start, broke_with) = (Start::Drawn(drawn.world), drawn.broke_with),
             Err(laws) => refused_by = laws,
         }
     }

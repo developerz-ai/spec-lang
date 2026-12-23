@@ -250,7 +250,7 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `net.duplicate(n: Int)` | test | **new**; delivers the next `n` twice |
 | `random.int(r: Range) -> Int` | `random.read` | |
 | `random.token() -> Token` | `random.read` | unguessable in software, seeded in tests. A `Token` has `==` and no order, and prints as text; `Token("t1")` builds one in tests and constants |
-| `random.seed(n: Int)` | test | **new** |
+| `random.seed(n: Int)` | test | **new**; the numbers from here on; in the `@given` of a law over one trace, those of every trace |
 | `store.conflict(n: Int)` | test | **new**; the next `n` commits lose a race and rerun |
 | `crash()` | test | **new**; stop and restart here; in a `Trace`, anywhere |
 | `tasks.drain()` | test | **new**; runs started tasks and deliveries until none is left, moving the clock across backoff waits; it fires no `every` or `tick` |

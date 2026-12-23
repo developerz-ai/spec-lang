@@ -7,7 +7,7 @@ use crate::shape::{arr, place, world};
 use spec_lang_engine::display::{call, show, show_as, show_param};
 use spec_lang_engine::{Env, Event, Flow, Halt, Halted, Interp, Step, Trace, Value};
 use spec_lang_ir::*;
-use spec_lang_testing::{BrokenTrace, Counterexample, Runner};
+use spec_lang_testing::{BrokenTrace, Counterexample, Runner, Start};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 use std::rc::Rc;
@@ -23,7 +23,7 @@ pub fn of(
 ) -> Option<Object> {
     let p = &program.prog;
     match (decl, broken) {
-        (DeclRef::Law(l), Some(Counterexample::Trace(t))) => trace(program, p.law(l), t),
+        (DeclRef::Law(l), Some(Counterexample::Trace(t))) => trace(runner.starts_at(l, t)?, p.law(l), t),
         (DeclRef::Test(t), Some(Counterexample::Args(args))) => test(runner.given(t)?, t, args),
         (DeclRef::Test(t), None) if p.test(t).params.is_empty() => test(runner.given(t)?, t, &[]),
         _ => None,
@@ -96,12 +96,8 @@ fn named(p: &Program, params: &[Param], values: &[(String, Value)]) -> Json {
 }
 
 /// The counterexample of a law, from the world it starts in to the step that breaks it.
-fn trace(program: &Checked, law: &LawDecl, t: &BrokenTrace) -> Option<Object> {
-    let p = &program.prog;
-    let mut it = Interp::new(program).ok()?;
-    if let Some(w) = &t.start {
-        it.world = w.clone();
-    }
+fn trace<'p>(mut it: Interp<'p>, law: &'p LawDecl, t: &BrokenTrace) -> Option<Object> {
+    let p = it.prog;
     let start = world(&it);
     let mut shown = Vec::new();
     let mut seen = Trace::default();
@@ -130,7 +126,11 @@ fn trace(program: &Checked, law: &LawDecl, t: &BrokenTrace) -> Option<Object> {
         last.broke = true;
     }
     let why = explain::why(&mut it, law, seen, &t.others, t.prefix.len());
-    let from = if t.start.is_some() { "allowed" } else { "initial" };
+    let from = match t.start {
+        Start::Drawn(_) => "allowed",
+        Start::Reached => "initial",
+        Start::Given => "given",
+    };
     Some(replay(from, start, shown, named(p, &law.params, &t.others), why))
 }
 

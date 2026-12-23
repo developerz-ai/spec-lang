@@ -131,6 +131,34 @@ impl Printer<'_> {
         }
     }
 
+    /// What a test or the traces of a law start from, a line for each item.
+    fn givens(&mut self, given: &[Given]) {
+        let lir = self.lir;
+        for g in given {
+            let s = match g {
+                Given::Place { place, value } => {
+                    let at = match place.whole_state() {
+                        Some(state) => lir.state(state).info.qualified.clone(),
+                        None => self.place(place, 2),
+                    };
+                    format!("  given {at} -> {}", self.expr(value, 2))
+                }
+                Given::Do(call) => format!("  given {}", self.expr(call, 2)),
+                Given::Install { pretend, args } => {
+                    format!("  given pretend {}({})", lir.pretends[pretend.index()].name, self.opt_args(args, 2))
+                }
+                Given::Test(id) => format!("  given test {}", lir.test(*id).info.qualified),
+                Given::Join { test, takes, call } => {
+                    let name = |(n, s): &(String, StateId)| format!("{n} = {}", lir.state(*s).info.qualified);
+                    let takes: Vec<String> = takes.iter().map(name).collect();
+                    let test = &lir.test(*test).info.qualified;
+                    format!("  given test {test}, with {}: {}", takes.join(", "), self.expr(call, 2))
+                }
+            };
+            self.line(&s);
+        }
+    }
+
     /// What the draws of a check lean on.
     fn mentions(&mut self, m: &Mentions) {
         let Mentions { ints, times, decimals, texts, consts } = m;
@@ -230,29 +258,7 @@ impl Printer<'_> {
         for t in &lir.tests {
             let result = self.result(&t.result, &t.result_check);
             self.line(&format!("test {}({}) -> {result}", t.info.qualified, self.params(&t.params)));
-            for g in &t.given {
-                let s = match g {
-                    Given::Place { place, value } => {
-                        let at = match place.whole_state() {
-                            Some(state) => lir.state(state).info.qualified.clone(),
-                            None => self.place(place, 2),
-                        };
-                        format!("  given {at} -> {}", self.expr(value, 2))
-                    }
-                    Given::Do(call) => format!("  given {}", self.expr(call, 2)),
-                    Given::Install { pretend, args } => {
-                        format!("  given pretend {}({})", lir.pretends[pretend.index()].name, self.opt_args(args, 2))
-                    }
-                    Given::Test(id) => format!("  given test {}", lir.test(*id).info.qualified),
-                    Given::Join { test, takes, call } => {
-                        let name = |(n, s): &(String, StateId)| format!("{n} = {}", lir.state(*s).info.qualified);
-                        let takes: Vec<String> = takes.iter().map(name).collect();
-                        let test = &lir.test(*test).info.qualified;
-                        format!("  given test {test}, with {}: {}", takes.join(", "), self.expr(call, 2))
-                    }
-                };
-                self.line(&s);
-            }
+            self.givens(&t.given);
             if !t.params.is_empty() {
                 self.mentions(&t.mentions);
             }
@@ -265,6 +271,7 @@ impl Printer<'_> {
             self.line(&format!("law {}({})", l.info.qualified, self.params(&l.params)));
             let traces = if l.beside.is_some() { "two traces of" } else { "traces" };
             self.line(&format!("  {traces} {}; start worlds from {}", traced.join(" | "), start.join(", ")));
+            self.givens(&l.given);
             let under: Vec<&str> = l.starts_under.iter().map(|u| lir.law(*u).info.qualified.as_str()).collect();
             let asked = if l.whole_decides { "asked of each trace" } else { "asked of each prefix" };
             self.line(&format!(

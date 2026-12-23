@@ -365,22 +365,12 @@ pub fn program_exprs<'a>(lir: &'a Lir, f: &mut dyn FnMut(&'a Expr)) {
     }
     for t in &lir.tests {
         params(&t.params, f);
-        for g in &t.given {
-            match g {
-                Given::Place { place, value } => {
-                    place_exprs(place, f);
-                    exprs(value, f);
-                }
-                Given::Test(_) => {}
-                Given::Join { call, .. } => exprs(call, f),
-                Given::Do(call) => exprs(call, f),
-                Given::Install { args, .. } => args.iter().flatten().for_each(|a| exprs(a, f)),
-            }
-        }
+        given_exprs(&t.given, f);
         block_exprs(&t.body, f);
     }
     for l in &lir.laws {
         params(&l.params, f);
+        given_exprs(&l.given, f);
         exprs(&l.body, f);
     }
     for c in &lir.checks {
@@ -390,6 +380,20 @@ pub fn program_exprs<'a>(lir: &'a Lir, f: &mut dyn FnMut(&'a Expr)) {
                 expected_exprs(expect, f);
             }
             CheckWhat::Test(_) | CheckWhat::Property(_) | CheckWhat::Law(_) => {}
+        }
+    }
+}
+
+fn given_exprs<'a>(given: &'a [Given], f: &mut dyn FnMut(&'a Expr)) {
+    for g in given {
+        match g {
+            Given::Place { place, value } => {
+                place_exprs(place, f);
+                exprs(value, f);
+            }
+            Given::Test(_) => {}
+            Given::Do(call) | Given::Join { call, .. } => exprs(call, f),
+            Given::Install { args, .. } => args.iter().flatten().for_each(|a| exprs(a, f)),
         }
     }
 }

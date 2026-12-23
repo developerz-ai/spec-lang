@@ -61,4 +61,4 @@ pub use shrink::candidates as smaller;
 pub use spec_lang_engine::watch::{Allowance, Came, Made, Took, Ways, place};
 pub use spec_lang_world::Config;
 pub use steps::steps;
-pub use trace::{Choice, Next, Turn};
+pub use trace::{Choice, Next, Start, Turn};

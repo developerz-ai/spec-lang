@@ -5,7 +5,7 @@ use super::verdict::{Break, How};
 use super::{Law, Others, paste};
 use crate::owned::Names;
 use crate::scenario::Ctx;
-use crate::trace::{Beside, Choice, Next, Pair, Part, TraceRun};
+use crate::trace::{Beside, Choice, Next, Pair, Part, Start as From, TraceRun};
 use spec_lang_diag::contract::{Counterexample, Reached, Replay, Start};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{Named, call_with, made, show, show_as, show_param, show_state};
@@ -159,6 +159,12 @@ fn went_wrong(Wrong { call, fate }: &Wrong) -> String {
     }
 }
 
+/// What a law's `@given` says, as it is written, on one line: `three_servers`, `level -> 8`.
+pub(super) fn given_text(prog: &Program, law: &LawDecl) -> String {
+    let item = |g: &Given| prog.snippet(g.span()).split_whitespace().collect::<Vec<_>>().join(" ");
+    law.given.iter().map(item).collect::<Vec<_>>().join(", ")
+}
+
 fn calls(n: usize) -> String {
     format!("{n} {}", if n == 1 { "call" } else { "calls" })
 }
@@ -208,7 +214,11 @@ pub(super) fn counterexample(
         }
     };
     let size = runs.size();
-    let from_where = if run.start.is_some() { "from a random lawful world" } else { "from a reached world" };
+    let from_where = match &run.start {
+        From::Drawn(_) => "from a random lawful world".to_string(),
+        From::Reached => "from a reached world".to_string(),
+        From::Given => format!("from {}", given_text(prog, law.decl)),
+    };
     let found = match runs {
         Runs::One(_) => format!("after {} {from_where}", calls(size)),
         Runs::Two(pair) => {
@@ -223,7 +233,7 @@ pub(super) fn counterexample(
         }
         How::Stopped(d) => d.clone().with_note(format!("law {name} has no answer {found}")),
     };
-    if run.start.is_some() {
+    if let From::Drawn(_) = run.start {
         d = d.with_note(
             "nobody searched for calls that reach the start world: a missing state law is as likely as a bug",
         );
@@ -247,7 +257,11 @@ pub(super) fn counterexample(
         replay: Replay::Unasked,
         start: Start {
             world: run.worlds.first().map(states).unwrap_or_default(),
-            reached: if run.start.is_some() { Reached::NotSearched } else { Reached::By(prefix) },
+            reached: match run.start {
+                From::Drawn(_) => Reached::NotSearched,
+                From::Reached => Reached::By(prefix),
+                From::Given => Reached::Given,
+            },
         },
         trace,
         broke_at,
@@ -263,7 +277,7 @@ pub(super) fn counterexample(
         test: paste::tests(ctx, law, runs, others),
     });
     match (broke.at, &broke.how, &run.start) {
-        (0, How::False, Some(_)) => {
+        (0, How::False, From::Drawn(_)) => {
             d.with_note("only a law that is `t.states.all(..)` itself is assumed of a start world")
         }
         _ => d,

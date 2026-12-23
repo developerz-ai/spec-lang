@@ -173,6 +173,7 @@ impl fmt::Display for Reached {
             Reached::By(calls) => f.write_str(&calls.join("; ")),
             Reached::NotFound { within } => write!(f, "none found, {within}"),
             Reached::NotSearched => f.write_str("not searched"),
+            Reached::Given => f.write_str("the world of the `@given`"),
         }
     }
 }

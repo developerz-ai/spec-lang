@@ -211,6 +211,7 @@ fn traces(p: &Program, narrowed_by: Vec<LawId>, l: LawId, evidence: &Evidence) -
         .set_opt("fair", t.fair.then_some(true))
         .set_opt("pairs", t.pairs.map(|_| true))
         .set_opt("met", t.pairs.and_then(|p| p.met))
+        .set_opt("given", t.given.as_deref())
         .set("restsOn", rests_on);
     Some(counted.set_opt("closedBy", Some(closed_by).filter(|laws| !laws.is_empty())))
 }

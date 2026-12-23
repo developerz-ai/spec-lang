@@ -1,0 +1,148 @@
+# draws.who_sits_stays, trace 0
+draws.sell(9) -> Ok(())
+draws.sell(9007199254740991) -> Ok(())
+draws.hold(3, who: "north side") -> Err(fail Taken)
+draws.hold(1, who: "rc") -> Err(fail Taken)
+draws.held = Map(1 -> "north side", 3 -> "bo")
+draws.sold = 1123
+seat = 3
+who = ""
+seat = 3
+who = "bo"
+seat = 1
+who = "-1s"
+seat = 3
+who = "north sid"
+seat = 3
+who = ""
+seat = 4
+who = "992fkd3"
+seat = 3
+who = ", s7"
+seat = 3
+who = "bo"
+# draws.who_sits_stays, trace 1
+draws.sell(123) -> Ok(())
+draws.sell(246) -> Ok(())
+draws.sell(-1119099766120808997) -> Ok(())
+draws.hold(1, who: "bo") -> Err(fail Taken)
+draws.held = Map(1 -> "north side", 3 -> "bo")
+draws.sold = 495
+seat = 3
+who = "boa"
+seat = 3
+who = "6"
+seat = 3
+who = ""
+seat = 4
+who = "(QKuj6mhe"
+seat = 1
+who = ""
+seat = 3
+who = "‍}-\n\"Σ"
+seat = 4
+who = "\u{7F}‍e\{"
+seat = 3
+who = "north side"
+# draws.who_sits_stays, trace 2
+draws.hold(1, who: "-ffoZ") -> Err(fail Taken)
+draws.hold(3, who: "north side") -> Err(fail Taken)
+draws.hold(3, who: "f-i0ndp") -> Err(fail Taken)
+draws.hold(1, who: "\t\u{D}\n") -> Err(fail Taken)
+draws.held = Map(1 -> "north side", 3 -> "bo")
+draws.sold = 123
+seat = 1
+who = ""
+seat = 1
+who = "bo"
+seat = 1
+who = "٣"
+seat = 3
+who = "bo"
+seat = 4
+who = "bo"
+seat = 3
+who = "*>4K^o7i\\P"
+seat = 1
+who = "﻿\u{0}\u{0}ß😀/٣é"
+seat = 1
+who = "bo"
+# draws.who_sits_stays, trace 3
+draws.hold(3, who: ",") -> Err(fail Taken)
+draws.sell(104462046594) -> Ok(())
+draws.sell(-1) -> Ok(())
+draws.sell(1716) -> Ok(())
+draws.held = Map(1 -> "north side", 3 -> "bo")
+draws.sold = 2432
+seat = 3
+who = "north side"
+seat = 1
+who = "中\" \"%\t"
+seat = 1
+who = "qA7"
+seat = 1
+who = "tfA5bcry"
+seat = 2
+who = "v"
+seat = 1
+who = "north side"
+seat = 3
+who = "\u{7F}\\-"
+seat = 4
+who = "hs-"
+# draws.an_empty_seat_was_released, trace 0
+draws.hold(2, who: "eve") -> Err(fail Taken)
+draws.release(2) -> Ok(())
+draws.release(2) -> Ok(())
+draws.release(3) -> Ok(())
+draws.held = Map()
+draws.sold = 400
+# draws.an_empty_seat_was_released, trace 1
+draws.hold(2, who: "50cf66y") -> Err(fail Taken)
+draws.hold(2, who: "eve") -> Err(fail Taken)
+draws.release(2) -> Ok(())
+draws.release(4) -> Ok(())
+draws.held = Map()
+draws.sold = 400
+# draws.an_empty_seat_was_released, trace 2
+draws.hold(2, who: "ev") -> Err(fail Taken)
+draws.release(2) -> Ok(())
+draws.hold(4, who: "\u{D}aΣǅ\u{0}\u{3000}ß") -> Ok(())
+draws.release(2) -> Ok(())
+draws.held = Map(4 -> "\u{D}aΣǅ\u{0}\u{3000}ß")
+draws.sold = 400
+# draws.an_empty_seat_was_released, trace 3
+draws.release(1) -> Ok(())
+draws.release(2) -> Ok(())
+draws.release(1) -> Ok(())
+draws.release(2) -> Ok(())
+draws.held = Map()
+draws.sold = 400
+# draws.nobody_is_twice, trace 0
+draws.hold(4, who: " \\\nZe") -> Err(fail Taken)
+draws.hold(4, who: "\u{7F}٣%\u{3000}‍​") -> Err(fail Taken)
+draws.release(4) -> Ok(())
+draws.release(2) -> Ok(())
+draws.held = Map()
+draws.sold = 0
+# draws.nobody_is_twice, trace 1
+draws.hold(3, who: "k5oe#OHDS@Y") -> Err(fail Taken)
+draws.hold(3, who: "\u{1}-\u{3000}́ß中") -> Err(fail Taken)
+draws.hold(3, who: "epe") -> Err(fail Taken)
+draws.release(4) -> Ok(())
+draws.held = Map(2 -> "k5oe#OHDS@Y", 3 -> "epe")
+draws.sold = 255
+# draws.nobody_is_twice, trace 2
+draws.release(4) -> Ok(())
+draws.release(2) -> Ok(())
+draws.hold(1, who: "9u") -> Err(fail Taken)
+draws.hold(4, who: "yZgj") -> Ok(())
+draws.held = Map(1 -> "k0k0k0k0", 4 -> "yZgj")
+draws.sold = 809
+# draws.nobody_is_twice, trace 3
+draws.release(1) -> Ok(())
+draws.release(2) -> Ok(())
+draws.hold(1, who: "b2///q3l2vvB6") -> Ok(())
+draws.release(4) -> Ok(())
+draws.held = Map(1 -> "b2///q3l2vvB6")
+draws.sold = -8

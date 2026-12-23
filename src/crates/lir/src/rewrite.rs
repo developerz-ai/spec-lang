@@ -217,17 +217,24 @@ fn body<R: Rewrite + ?Sized>(b: &mut Body, r: &mut R) {
 pub fn program<R: Rewrite + ?Sized>(lir: &mut Lir, r: &mut R) {
     lir.rules.iter_mut().for_each(|d| rule(d, r));
     for t in &mut lir.tests {
-        for g in &mut t.given {
-            match g {
-                Given::Place { place, value } => {
-                    keys(place, r);
-                    r.expr(value);
-                }
-                Given::Do(value) | Given::Join { call: value, .. } => r.expr(value),
-                Given::Test(_) | Given::Install { .. } => {}
-            }
-        }
+        givens(&mut t.given, r);
         r.block(&mut t.body);
     }
-    lir.laws.iter_mut().for_each(|l| r.expr(&mut l.body));
+    for l in &mut lir.laws {
+        givens(&mut l.given, r);
+        r.expr(&mut l.body);
+    }
+}
+
+fn givens<R: Rewrite + ?Sized>(all: &mut [Given], r: &mut R) {
+    for g in all {
+        match g {
+            Given::Place { place, value } => {
+                keys(place, r);
+                r.expr(value);
+            }
+            Given::Do(value) | Given::Join { call: value, .. } => r.expr(value),
+            Given::Test(_) | Given::Install { .. } => {}
+        }
+    }
 }

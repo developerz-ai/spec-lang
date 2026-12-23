@@ -148,7 +148,8 @@ impl Lir {
     /// The pretends that may answer for `h`: its own, and those a test names.
     pub fn answers(&self, h: HandlerId) -> Vec<&Pretend> {
         let named = |g: &Given| if let Given::Install { pretend, .. } = g { Some(*pretend) } else { None };
-        let named = self.tests.iter().flat_map(|t| &t.given).filter_map(named);
+        let all = self.tests.iter().flat_map(|t| &t.given).chain(self.laws.iter().flat_map(|l| &l.given));
+        let named = all.filter_map(named);
         let all: BTreeSet<PretendId> = named.chain(self.handler(h).pretend).collect();
         all.into_iter().map(|p| &self.pretends[p.index()]).filter(|p| p.handler == h).collect()
     }
@@ -698,7 +699,8 @@ pub struct Timer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TaskRuns {
     pub task: RuleId,
-    /// `Map[key, Run(number, key, args, attempt, tries, began, sleeps, journal, end)]`.
+    /// `Map[key, Run(number, key, args, attempt, tries, began, sleeps, journal, end)]`, with `end` one of
+    /// `Live | Well(reply) | Failed`.
     pub runs: StateId,
     /// `rule (the task's parameters) -> Started`: `Began(key) | Joined | Known(reply)`.
     pub start: RuleId,
@@ -766,13 +768,15 @@ pub struct Law {
     /// Which parameter is a second trace, of the same rules and from the same start: the law compares two runs. In
     /// neither does anything happen but calls.
     pub beside: Option<usize>,
+    /// The world that every trace starts from, items applied as those of a [`Test`]. Empty: the starts are drawn.
+    pub given: Vec<Given>,
     /// The rules the trace calls. After `expand`, neither one of a timer nor one that listens to an event which the
     /// trace emits: those run when their time or their event comes.
     pub traced: Vec<RuleId>,
     /// Of the rules the law names, those of timers: the only ones that fire in its trace. Made by `expand`.
     pub fires: Vec<RuleId>,
     /// The rules that may build a reached start world: those of the traced rules' modules that a caller of the program
-    /// reaches (`spec_lang_ir::laws::start_rules`). After `expand`, no task, no rule of a timer and none that listens to
+    /// reaches (`spec_lang_ir::laws::start_rules`); none for a law with a `given`. After `expand`, no task, no rule of a timer and none that listens to
     /// an event the program emits.
     pub start_rules: Vec<RuleId>,
     /// Whether the law, when it holds of a trace, holds of every prefix of it. Any other law is judged on each prefix.

@@ -63,6 +63,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `laws-on-prefixes` | 11 (6 fail) | a law is asked of every prefix of a trace, the empty one included: a size that only the whole trace has, a first or last step without a guard, something that is undone again |
 | `laws-where-they-start` | 14 (4 fail) | which laws keep a trace from starting in a drawn world: not one that leaves out a rule that writes what it reads, not one of another module's rules, not one that stops; a law that is not over each state is refuted by a drawn start it is false of; a rule that only rules call leads to no start, and is no writer that a law has to trace |
 | `map-entries` | 12 | `m.entries`: records of the core in key order, sorted, looped over, after `group_by` |
+| `laws-given-a-world` | 11 (5 fail) | a `@given` on a law: every trace starts there and none elsewhere, with the clock it sets and the runs it left waiting; false there without a step; it keeps no trace of another law from starting where it is false |
 | `laws-that-stop` | 6 (3 fail, 1 blocked) | a law without an answer on a drawn world is red by itself and hides no world from the laws beside it |
 | `runs-of-a-check` | 13 (8 fail, 5 blocked) | what a property or a law says when some of its runs fail and others meet a hole or a `foreign` body; a trace that a call stops half way |
 | `f31-foreign` | 20 (8 blocked) | a check that reaches a `foreign` body is blocked, one that does not runs; guards first; blocked parents and laws |
@@ -88,6 +89,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `draws-of-numbers` | 7 | what a seed draws of `Decimal`, `Decimal[s]`, `Money`, `Float`, ranges of the last two and machine words; its digests are worked out by `amounts.py` beside it |
 | `types-token` | 4 | a `Token`: made of a text in a test and a constant, kept in a state and in a record, given to a rule and compared, its text and its source, a key of a map; an invitation that takes the right one once and says the same of a wrong one as of none |
 | `draws-of-tokens` | 3 | what a seed draws of a `Token`; its digests are worked out by `tokens.py` beside it |
+| `draws-from-a-given` | 4 | what a seed draws of a law with a `@given`: nothing for the start, every trace is in that world, and what the law mentions leaves the start rules out; its digests are worked out by `given.py` beside it. The engine and the LIR evaluator alone run it |
 | `num-money` | 51 | `Money` and `Decimal`: digits and text by currency, products and quotients that keep every digit until they are rounded, the six roundings, `split`, percents, a price as a range, a pattern, a key and state, and a law that no cent is lost |
 | `num-float` | 43 | `Float`: its text, arithmetic to the last bit, NaN and the infinities in one order, `round`, `sqrt`, the tree a sum is added up in, a range and a law |
 | `num-bytes` | 39 | bytes: literals, joining, order, an index, UTF-8, a word as bytes in both orders and back, a frame written and read, bytes as a key, a claim and state |

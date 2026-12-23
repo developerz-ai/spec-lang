@@ -6,7 +6,7 @@
 use crate::law::Law;
 use crate::owned;
 use crate::scenario::Ctx;
-use crate::trace::{Next, TraceRun, random_event, traced};
+use crate::trace::{Next, Start, TraceRun, random_event, traced};
 use spec_lang_diag::Diag;
 use spec_lang_engine::Event;
 use spec_lang_engine::Interp;
@@ -15,7 +15,8 @@ use spec_lang_ir::*;
 use spec_lang_world::{Rng, seed_for};
 use std::rc::Rc;
 
-/// The calls that are tried, each from a start of its own; the first starts from the initial world.
+/// The calls that are tried, each from a start of its own; the first starts from the initial world, all of them from the
+/// `@given` of a law that has one.
 const SCENES: u32 = 4;
 /// The calls to the outside of one scene that are made to go wrong.
 const CALLS: usize = 8;
@@ -100,8 +101,9 @@ fn calls_out(p: &Program, set: &TraceSet) -> bool {
 fn follow(ctx: &Ctx<'_>, law: &Law<'_>, point: Point) -> Result<(TraceRun, Vec<bool>), Diag> {
     let (p, moves, seed) = (ctx.prog, &law.moves, seed(ctx, law, point));
     let mut rng = Rng::new(seed);
-    let mut it = traced(ctx, moves, &None, seed)?;
-    let mut run = TraceRun { seed, faults: Some(point.plan), ..TraceRun::default() };
+    let start = if law.decl.given.is_empty() { Start::Reached } else { Start::Given };
+    let mut it = traced(ctx, moves, &start, seed)?;
+    let mut run = TraceRun { start, seed, faults: Some(point.plan), ..TraceRun::default() };
     if point.scene == 0 {
         run.starts(&mut it, moves);
     } else {

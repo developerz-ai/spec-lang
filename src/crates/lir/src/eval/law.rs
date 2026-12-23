@@ -1,7 +1,8 @@
 //! Laws over random traces, drawn as the engine draws them: trace `i` of a
 //! law uses seed `seed_for(seed, law, i)`; odd traces start from a random
 //! lawful world, even ones from the initial world after up to `prefix`
-//! random calls of the law's start rules; then `steps` random calls of the
+//! random calls of the law's start rules, all of them from the world of its
+//! `@given` when it has one; then `steps` random calls of the
 //! traced rules; then the other parameters. The law must hold of every prefix.
 //! A law over two traces is asked of such a run and one beside it (`pair.rs`), as far as they had come after each turn.
 //! A law without a trace is asked of drawn values, as a property is.
@@ -14,7 +15,7 @@ use super::pair::Pair;
 use super::reach::Around;
 use super::run::{Ctx, Ended, args_of, halt_diag, passed, stopped, world};
 use super::show::exact;
-use super::trace::{TraceRun, generate};
+use super::trace::{Start, TraceRun, generate};
 use super::value::{Step, Trace, Value};
 use crate::program::{CheckWhat, Law, Lir, StateRole};
 use crate::ty::LTy;
@@ -149,7 +150,7 @@ fn judge<'l>(ctx: &Ctx<'l>, law: &'l Law, places: &Places<'l>, others: &[Value<'
     found
 }
 
-pub(crate) fn run_law(ctx: &Ctx<'_>, l: LawId) -> Ended {
+pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
     if ctx.lir.law(l).trace.is_none() { of_values(ctx, l) } else { of_traces(ctx, l) }
 }
 
@@ -183,7 +184,33 @@ fn of_values(ctx: &Ctx<'_>, l: LawId) -> Ended {
     }
 }
 
-fn of_traces(ctx: &Ctx<'_>, l: LawId) -> Ended {
+/// The world of a law's `@given`, once for the check: it can be built, no law that narrows the starts is false of it, and
+/// no run is under way there whose steps the law's traces cannot have.
+fn given(ctx: &mut Ctx<'_>, l: LawId) -> Result<(), Diag> {
+    let lir = ctx.lir;
+    let law = lir.law(l);
+    if law.given.is_empty() {
+        return Ok(());
+    }
+    ctx.stand_at(l)?;
+    let m = ctx.at_the_given()?;
+    let world = m.seen();
+    if let Admitted::No(by) = admits(ctx, l, &world, &mut Rng::new(0))? {
+        let what = format!("law `{}` is false of the world this `@given` makes", lir.law(by).info.name);
+        return Err(Diag::error("E-WORLD", law.info.span, what));
+    }
+    if let Some(task) = m.under_way().find(|task| !law.caused.contains(task)) {
+        let what =
+            format!("`{}` waits in this world, and `{}` does not trace it", lir.rule(task).info.name, law.info.name);
+        return Err(Diag::error("E-OPEN", law.info.span, what));
+    }
+    Ok(())
+}
+
+fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
+    if let Err(d) = given(ctx, l) {
+        return stopped(d);
+    }
     let lir = ctx.lir;
     let cfg = ctx.cfg;
     let law = lir.law(l);
@@ -236,7 +263,16 @@ fn of_traces(ctx: &Ctx<'_>, l: LawId) -> Ended {
         }
         RunResult { tally: asked, failure, record }
     };
-    let start = ctx.others(text(lir, &CheckWhat::Law(l)));
+    let like = ctx.others(text(lir, &CheckWhat::Law(l)));
+    let start = || {
+        let mut ctx = like();
+        // It was built before: nobody asks what comes of it now.
+        let own = ctx.notes.take();
+        let _ = ctx.stand_at(l);
+        ctx.notes.take();
+        ctx.notes.add(own);
+        ctx
+    };
     let merged = decide(cfg.traces, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
     match merged.first {
         None => passed(merged.digest, merged.tally),
@@ -267,10 +303,14 @@ fn one_trace<'l>(ctx: &Ctx<'l>, l: LawId, i: u32) -> Result<(Runs<'l>, Vec<Vec<V
     let law = ctx.lir.law(l);
     let seed = seed_for(ctx.cfg.seed, &law.info.qualified, u64::from(i));
     let mut rng = Rng::new(seed);
-    let drawn = if i % 2 == 1 { lawful_world(ctx, l, &mut rng)? } else { None };
-    let (start, broke_with) = drawn.unzip();
+    let drawn = if law.given.is_empty() && i % 2 == 1 { lawful_world(ctx, l, &mut rng)? } else { None };
+    let (start, broke_with) = match drawn {
+        Some((world, broke_with)) => (Start::Drawn(world), broke_with),
+        None if law.given.is_empty() => (Start::Reached, None),
+        None => (Start::Given, None),
+    };
     let (first, pair) = generate(ctx, &mut rng, law, i, start)?;
-    let sets = match broke_with.flatten() {
+    let sets = match broke_with {
         Some(others) => vec![others],
         None => {
             (0..sets(law)).map(|_| other_params(ctx, law, &first, &law.mentions, &mut rng)).collect::<Result<_, _>>()?
@@ -288,7 +328,7 @@ fn lawful_world<'l>(ctx: &Ctx<'l>, l: LawId, rng: &mut Rng) -> Result<Option<Dra
     let lir = ctx.lir;
     let mut m = ctx.machine()?;
     let initial = m.world.clone();
-    'worlds: for attempt in 0..WORLD_TRIES {
+    for attempt in 0..WORLD_TRIES {
         let rng = &mut Rng::new(rng.next_u64());
         let mut states = Vec::new();
         let mut draw = Draw::new(rng, Around::world(&initial), &lir.law(l).mentions);
@@ -301,25 +341,42 @@ fn lawful_world<'l>(ctx: &Ctx<'l>, l: LawId, rng: &mut Rng) -> Result<Option<Dra
             };
             states.push(drawn);
         }
-        let alone = TraceRun::at(states.clone());
-        let mut broke_with = None;
-        for under in &lir.law(l).starts_under {
-            let asked = lir.law(*under);
-            for _ in 0..sets(asked) {
-                let others = other_params(ctx, asked, &alone, &lir.law(l).mentions, rng)?;
-                match ask(ctx, asked, vec![trace(&alone)], &others) {
-                    None => {}
-                    Some(How::False) => continue 'worlds,
-                    // Only a clean `false` says no. The law itself is judged on this world; another is red by its own
-                    // check.
-                    Some(How::Stopped(_)) if *under == l && broke_with.is_none() => broke_with = Some(others),
-                    Some(How::Stopped(_)) => {}
-                }
-            }
+        match admits(ctx, l, &states, rng)? {
+            Admitted::No(_) => {}
+            Admitted::Yes(broke_with) => return Ok(Some((states, broke_with))),
         }
-        return Ok(Some((states, broke_with)));
     }
     Ok(None)
+}
+
+/// What the laws that narrow the starts of a law say of a world.
+enum Admitted<'l> {
+    /// This one is false of it.
+    No(LawId),
+    /// With the parameters, if any, with which the law itself cannot be evaluated on it.
+    Yes(Option<Vec<Value<'l>>>),
+}
+
+/// Asks those laws in their order, each with its sets of parameters; the first `false` ends it.
+fn admits<'l>(ctx: &Ctx<'l>, l: LawId, states: &[Value<'l>], rng: &mut Rng) -> Result<Admitted<'l>, Diag> {
+    let lir = ctx.lir;
+    let alone = TraceRun::at(states.to_vec());
+    let mut broke_with = None;
+    for under in &lir.law(l).starts_under {
+        let asked = lir.law(*under);
+        for _ in 0..sets(asked) {
+            let others = other_params(ctx, asked, &alone, &lir.law(l).mentions, rng)?;
+            match ask(ctx, asked, vec![trace(&alone)], &others) {
+                None => {}
+                Some(How::False) => return Ok(Admitted::No(*under)),
+                // Only a clean `false` says no. The law itself is judged on this world; another is red by its own
+                // check.
+                Some(How::Stopped(_)) if *under == l && broke_with.is_none() => broke_with = Some(others),
+                Some(How::Stopped(_)) => {}
+            }
+        }
+    }
+    Ok(Admitted::Yes(broke_with))
 }
 
 /// How many sets of its other parameters a law is asked with. Without any there is one way to ask.

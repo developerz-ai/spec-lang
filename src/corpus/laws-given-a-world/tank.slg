@@ -1,0 +1,77 @@
+// laws-given-a-world pins: a `@given` on a law. Every trace starts in that world: none is drawn, and no calls lead to one.
+// The law says nothing of any other start, so it keeps no trace of another law from starting where it is false.
+
+state level: -5..=9 = 0;
+state log: List[Time];
+
+@guard(level + by <= 9 else Full)
+rule fill(by: 1..=3) = {
+  level = level + by;
+}
+
+rule look() = {
+  log.push(now());
+}
+
+rule refuse() = {
+  fail Busy;
+}
+
+@assume("each try is a look of its own")
+@retry(3, backoff: 5s)
+task watch() = {
+  look();
+  refuse();
+}
+
+test at_seven = {
+  fill(3);
+  fill(3);
+  fill(1);
+  assert level == 7;
+}
+
+test a_watch_waits = {
+  watch.start();
+  assert log == [0s] and tasks.dead == [];
+}
+
+// Seven is where it starts, and `fill` never takes away. Without the `@given` a trace starts at 0 too, and anywhere else.
+@given(at_seven)
+law never_below_seven(t: Trace[fill]) =
+  t.states.all(w => w.level >= 7);
+
+law false_at_the_beginning(t: Trace[fill]) =
+  t.states.first.level >= 7;
+
+// One call of `fill(1)`, from 8, is what breaks it.
+@given(level -> 8)
+law nothing_fits(t: Trace[fill]) =
+  t.states.last.level == 8;
+
+@given(level -> 8)
+law only_one_fits(t: Trace[fill]) =
+  t.states.last.level <= 9 and t.states.last.level >= 8;
+
+// False of the world it is given, before any call: a counterexample without a step.
+@given(level -> 8)
+law another_world(t: Trace[fill]) =
+  t.states.first.level == 7;
+
+// What `never_below_seven` says of its own start it says of no other. A tank that starts at -5 is allowed here.
+law never_below_nothing(t: Trace[fill]) =
+  t.states.last.level >= 0;
+
+// The clock is where the `@given` sets it.
+@given(clock.at(9h))
+law nobody_looks_before_nine(t: Trace[look]) =
+  t.steps.all(s => s.at >= 9h);
+
+@given(clock.at(9h), at_seven)
+law several_items(t: Trace[fill]) =
+  t.states.first.level == 7 and t.steps.all(s => s.at >= 9h);
+
+// What its parent left waiting goes on: a second look comes, and it comes at 5s.
+@given(a_watch_waits)
+law it_looks_only_once(t: Trace[look | watch]) =
+  t.states.last.log.size == 1;

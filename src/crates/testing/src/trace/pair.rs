@@ -2,11 +2,11 @@
 //! between them. Two traces drawn apart from each other hardly ever look alike to anybody, and what a law over two of
 //! them asks begins with that.
 
-use super::{Chances, Choice, Moves, Next, TraceRun, lead, next, random_event, traced};
+use super::{Chances, Choice, Moves, Next, Start, TraceRun, lead, next, random_event, traced};
 use crate::owned;
 use crate::scenario::Ctx;
 use spec_lang_diag::Diag;
-use spec_lang_engine::{Event, Interp, Trace, World};
+use spec_lang_engine::{Event, Interp, Trace};
 use spec_lang_world::Rng;
 use spec_lang_world::beside::{Beside, places};
 use std::rc::Rc;
@@ -55,7 +55,7 @@ impl Reached {
 impl Pair {
     /// A run and one that stands where it began, and the interpreter this one goes on in.
     fn beside<'p>(ctx: &Ctx<'p>, moves: &Moves, first: TraceRun) -> Result<(Pair, Interp<'p>), Diag> {
-        let mut it = traced(ctx, moves, &None, first.seed)?;
+        let mut it = traced(ctx, moves, &first.start, first.seed)?;
         it.world = first.worlds.first().cloned().unwrap_or_default();
         let mut second = TraceRun { start: first.start.clone(), seed: first.seed, ..TraceRun::default() };
         second.starts(&mut it, moves);
@@ -97,7 +97,7 @@ impl Pair {
     pub(crate) fn replay(
         ctx: &Ctx<'_>,
         moves: &Moves,
-        start: &Option<World>,
+        start: &Start,
         seed: u64,
         prefix: &[Choice],
         turns: &[Turn],

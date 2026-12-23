@@ -27,10 +27,12 @@ pub fn steps(program: &Checked, config: Config, check: Check, case: Option<&Coun
         (_, Some(Counterexample::Args(args))) => run_with(&mut ctx, check.of_values(&program.prog)?, args),
         (Check::Law(l), Some(Counterexample::Trace(t))) => {
             let moves = Moves::of(ctx.prog, ctx.prog.law(l).trace()?.1);
+            ctx.stand_at(l);
             drop(replay(&ctx, &moves, &t.start, t.seed, t.faults, &t.prefix, &t.steps));
         }
         (Check::Law(l), Some(Counterexample::Pair(t))) => {
             let moves = Moves::of_law(ctx.prog, l)?;
+            ctx.stand_at(l);
             drop(Pair::replay(&ctx, &moves, &t.start, t.seed, &t.prefix, &t.turns));
         }
         _ => return None,

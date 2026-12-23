@@ -3,10 +3,10 @@
 use super::Law;
 use crate::counterexample::{BrokenPair, BrokenTrace, Counterexample};
 use crate::scenario::Ctx;
-use crate::trace::{Choice, Pair, TraceRun, Turn, replay};
+use crate::trace::{Choice, Pair, Start, TraceRun, Turn, replay};
 use spec_lang_diag::Diag;
 use spec_lang_engine::machine::faults::Planned;
-use spec_lang_engine::{Trace, Value, World};
+use spec_lang_engine::{Trace, Value};
 use std::rc::Rc;
 
 #[derive(Clone, Debug)]
@@ -18,7 +18,7 @@ pub(super) enum Runs {
 /// What makes runs, to make them again: how they begin, what leads to their start, and the turns from there.
 #[derive(Clone, Debug)]
 pub(super) struct Script {
-    pub(super) start: Option<World>,
+    pub(super) start: Start,
     pub(super) seed: u64,
     pub(super) faults: Option<Planned>,
     pub(super) prefix: Vec<Choice>,

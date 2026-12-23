@@ -79,7 +79,7 @@ pub(super) struct Around<'l> {
     /// The arguments of the last call from outside, defaults filled in.
     pub(super) bound: Option<Vec<Value<'l>>>,
     /// `random.seed(n)` was called.
-    seeded: bool,
+    pub(super) seeded: bool,
     /// The world is the end of another test's: its seed too.
     pub(super) goes_on: bool,
 }
@@ -312,6 +312,13 @@ impl<'l> Machine<'l> {
         }
         .ok();
         Ok(())
+    }
+
+    /// The tasks that have a run under way: one that has not ended, whether it sleeps or not.
+    pub(crate) fn under_way(&self) -> impl Iterator<Item = RuleId> {
+        let lives = |run: &Value<'l>| matches!(run, Value::Record(_, fields) if matches!(fields.last(), Some(Value::Variant(_, 0, _))));
+        let any = move |t: &&TaskRuns| matches!(self.world.get(t.runs.index()), Some(Value::Map(runs)) if runs.values().any(lives));
+        self.kernel().into_iter().flat_map(|k| &k.runs).filter(any).map(|t| t.task)
     }
 
     // ---- time ----

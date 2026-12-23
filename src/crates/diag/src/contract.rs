@@ -58,6 +58,8 @@ pub enum Reached {
     NotFound { within: String },
     /// Nobody looked.
     NotSearched,
+    /// The law's `@given` says that it starts there.
+    Given,
 }
 
 /// One side of a contradiction. A contradiction does not say which side is wrong.

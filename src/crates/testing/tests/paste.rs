@@ -129,3 +129,18 @@ law none(t: Trace[take]) = t.states.all(w => w.held == 0);";
     green("use words;\n@counted(0) state n: Int = 0;\n", no_form);
     green(&format!("{COUNT}law short(t: Trace[up]) = t.steps.size < 2;"), "  up(1) -> ");
 }
+
+#[test]
+fn it_starts_from_the_given_of_the_law() {
+    let (test, ended) = pasted(
+        "state n: Int = 0;
+state far: Bool = false;
+rule up(by: 1..=3) = { n = n + by; }
+test at_five = { up(3); up(2); }
+@given(at_five, far -> true)
+law short(t: Trace[up]) = t.states.all(w => w.n <= 7);",
+    );
+    assert!(test.starts_with("@given(\n  at_five,\n  far -> true,\n)\ntest short_counterexample = {"), "{test}");
+    assert!(test.contains("assert n <= 7;"), "{test}");
+    assert_eq!((ended.status, ended.diag.unwrap().code), (Status::Fail, "F-TEST"));
+}

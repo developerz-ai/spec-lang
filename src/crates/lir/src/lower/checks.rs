@@ -15,8 +15,21 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     refuse::declaration(&d.info)?;
     refuse::params(&d.params)?;
     let info = low.info(&d.info);
+    let given = givens(low, &d.given, &info.qualified)?;
+    let mut t = Code::new(low, info.qualified.clone());
+    let params = decls::params(&mut t, &d.params)?;
+    let result = t.low.result(ir::DeclRef::Test(id), d.result.as_ref())?;
+    let body = t.value_block(&d.body, result.clone())?;
+    let result_check = d.result.as_ref().map(|r| t.low.dty(r));
+    let mentions = if params.is_empty() { Mentions::default() } else { mentions(prog, ir::DeclRef::Test(id)) };
+    Ok(Test { info, params, result, result_check, given, body, mentions })
+}
+
+/// What a test, or the traces of a law, start from.
+fn givens<'p>(low: &mut Lowerer<'p>, all: &'p [ir::Given], decl: &str) -> R<Vec<Given>> {
+    let prog = low.prog;
     let mut given = Vec::new();
-    for g in &d.given {
+    for g in all {
         given.push(match g {
             ir::Given::Place { place, value, .. } => {
                 let ir::PlaceRoot::State(state) = &place.root else {
@@ -31,13 +44,13 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
                     key: None,
                     around: Vec::new(),
                 });
-                let mut code = Code::new(low, info.qualified.clone());
+                let mut code = Code::new(low, decl.to_string());
                 let place = whole.map_or_else(|| code.place(place), Ok)?;
                 Given::Place { place, value: code.expr(value)? }
             }
             ir::Given::Test { test, .. } => Given::Test(*test),
             ir::Given::Do { call, span } => {
-                let call = Code::new(low, info.qualified.clone()).expr(call)?;
+                let call = Code::new(low, decl.to_string()).expr(call)?;
                 let ExprKind::Engine { .. } = call.kind else {
                     return Err(Diag::unsupported(*span, "a call in `@given`"));
                 };
@@ -46,19 +59,13 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
             ir::Given::Install { pretend, args, .. } => {
                 let mut told = Vec::new();
                 for a in args.iter() {
-                    told.push(a.as_ref().map(|a| Code::new(low, info.qualified.clone()).expr(a)).transpose()?);
+                    told.push(a.as_ref().map(|a| Code::new(low, decl.to_string()).expr(a)).transpose()?);
                 }
                 Given::Install { pretend: *pretend, args: told }
             }
         });
     }
-    let mut t = Code::new(low, info.qualified.clone());
-    let params = decls::params(&mut t, &d.params)?;
-    let result = t.low.result(ir::DeclRef::Test(id), d.result.as_ref())?;
-    let body = t.value_block(&d.body, result.clone())?;
-    let result_check = d.result.as_ref().map(|r| t.low.dty(r));
-    let mentions = if params.is_empty() { Mentions::default() } else { mentions(prog, ir::DeclRef::Test(id)) };
-    Ok(Test { info, params, result, result_check, given, body, mentions })
+    Ok(given)
 }
 
 /// Whether the process may stop in a trace of the law.
@@ -70,11 +77,9 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     let prog = low.prog;
     let d = prog.law(id);
     refuse::declaration(&d.info)?;
-    if let Some(g) = d.given.first() {
-        return Err(Diag::unsupported(g.span(), "a `@given` on a law"));
-    }
     refuse::params(&d.params)?;
     let info = low.info(&d.info);
+    let given = givens(low, &d.given, &info.qualified)?;
     let traced = d.trace();
     let mut called = traced.map(|(_, set)| set.rules.clone()).unwrap_or_default();
     called.retain(|r| *r != prog.core.ids.crash);
@@ -89,9 +94,10 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         params,
         trace: traced.map(|(i, _)| i),
         beside: d.traces().nth(1).map(|(i, _)| i),
+        given,
         traced: called,
         fires: Vec::new(),
-        start_rules: traced.map(|(_, set)| start_rules(prog, set)).unwrap_or_default(),
+        start_rules: traced.filter(|_| d.given.is_empty()).map(|(_, set)| start_rules(prog, set)).unwrap_or_default(),
         whole_decides: whole_decides(prog, id),
         starts_under: narrowing(prog, id),
         binds_stored: binds_stored(prog, id),

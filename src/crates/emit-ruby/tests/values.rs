@@ -215,6 +215,7 @@ fn a_step_of_a_trace_shows_its_reply_as_the_rule_declares_it() {
         params: vec![param("t", LTy::Trace(traced.clone()), DTy::Trace(traced.clone()))],
         beside: None,
         trace: Some(0),
+        given: Vec::new(),
         traced: traced.clone(),
         fires: Vec::new(),
         start_rules: Vec::new(),

@@ -4,7 +4,7 @@
 use crate::found::Found;
 use crate::pending::Pending;
 use crate::report::{CheckResult, Status};
-use crate::trace::{Choice, Turn};
+use crate::trace::{Choice, Start, Turn};
 use spec_lang_diag::Diag;
 use spec_lang_engine::machine::faults::Planned;
 use spec_lang_engine::watch::Came;
@@ -36,8 +36,8 @@ impl Counterexample {
     pub fn drawn_start(&self) -> Option<&World> {
         match self {
             Counterexample::Args(_) => None,
-            Counterexample::Trace(t) => t.start.as_ref(),
-            Counterexample::Pair(t) => t.start.as_ref(),
+            Counterexample::Trace(t) => t.start.drawn(),
+            Counterexample::Pair(t) => t.start.drawn(),
         }
     }
 }
@@ -45,8 +45,7 @@ impl Counterexample {
 /// A trace on which a law is false.
 #[derive(Clone, Debug)]
 pub struct BrokenTrace {
-    /// The random lawful world it starts from; `None`: the initial world.
-    pub start: Option<World>,
+    pub start: Start,
     /// What its world draws from.
     pub seed: u64,
     /// Which of its calls to the outside go wrong, where that was planned.
@@ -65,7 +64,7 @@ pub struct BrokenTrace {
 #[derive(Clone, Debug)]
 pub struct BrokenPair {
     /// As of a [`BrokenTrace`], for both.
-    pub start: Option<World>,
+    pub start: Start,
     pub seed: u64,
     pub prefix: Vec<Choice>,
     /// What makes the traces, side by side.

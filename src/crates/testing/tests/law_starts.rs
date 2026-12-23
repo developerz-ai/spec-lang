@@ -129,3 +129,67 @@ fn a_law_that_was_never_judged_from_a_drawn_world_says_which_laws_left_none() {
     let Evidence::Traces(open) = evidence("0") else { panic!() };
     assert_eq!((open.lawful, open.closed_by()), (100, vec![]));
 }
+
+/// Every trace of a law with a `@given` starts there, odd ones too, and the evidence says from where.
+#[test]
+fn every_trace_starts_from_the_given() {
+    let of = |given: &str, claim: &str| {
+        law(&format!(
+            "state n: Int = 0;
+            state seen: Set[Int];
+            rule up(by: 1..=3) = {{ n = n + by; }}
+            rule see(x: Int) = {{ seen.insert(x); }}
+            test at_five = {{ up(3); up(2); see(7); }}
+            {given}
+            law keyed(t: Trace[up]) = {claim};"
+        ))
+    };
+    let held = of("@given(at_five)", "t.states.first.n == 5 and t.states.first.seen == Set(7)");
+    assert_eq!(held.status, Status::Pass, "{:?}", held.diag);
+    assert_eq!(held.evidence.to_string(), "sampled(200 traces of up to 6 steps from at_five)");
+    let written = of("@given(at_five, n ->\n  40)", "t.states.first.n == 40 and t.states.first.seen == Set(7)");
+    assert_eq!(written.status, Status::Pass, "{:?}", written.diag);
+    assert_eq!(written.evidence.to_string(), "sampled(200 traces of up to 6 steps from at_five, n -> 40)");
+    // The same without one is false: it starts at 0, or anywhere.
+    assert_eq!(of("", "t.states.first.n == 5").status, Status::Fail);
+}
+
+/// What breaks it is told from that world: no missing law is offered, for nobody drew the start, and the test starts there.
+#[test]
+fn a_law_that_is_false_from_its_given_says_so() {
+    let law = law("state n: Int = 0;
+        rule up(by: 1..=3) = { n = n + by; }
+        test at_five = { up(3); up(2); }
+        @given(at_five)
+        law keyed(t: Trace[up]) = t.states.all(w => w.n <= 7);");
+    let said = law.diag.unwrap();
+    assert_eq!((law.status, said.code), (Status::Fail, "F-LAW"));
+    assert_eq!(said.message, "law keyed is false after 1 call from at_five");
+    assert!(said.alternatives.is_empty() && !said.notes.iter().any(|n| n.contains("missing")), "{said:?}");
+    let shown = said.counterexample.unwrap();
+    assert_eq!((shown.broke_at, shown.start.reached), (1, Reached::Given));
+    assert_eq!(shown.start.world, [("m.n".to_string(), "5".to_string())]);
+    assert!(shown.test.starts_with("@given(\n  at_five,\n)\ntest keyed_counterexample = {\n"), "{}", shown.test);
+}
+
+/// Each trace draws numbers of its own, also from one world; `random.seed(n)` in the `@given` says which they are.
+#[test]
+fn a_row_of_numbers_that_is_given_is_the_row_of_every_trace() {
+    let of = |given: &str| {
+        law(&format!(
+            "state thrown: List[Int];
+            rule throw() = {{ thrown.push(random.int(1..=6)); }}
+            test nothing = {{ assert thrown == []; }}
+            @given({given})
+            law keyed(t: Trace[throw]) = t.states.all(w => w.thrown == [1, 4, 2, 5, 2, 3].take(w.thrown.size));"
+        ))
+    };
+    // The row of seed 7, as `corpus/world-random` has it from a model of its own.
+    let held = of("random.seed(7)");
+    assert_eq!(held.status, Status::Pass, "{:?}", held.diag);
+    let drawn = of("nothing").diag.unwrap().counterexample.unwrap().test;
+    assert!(drawn.contains("  random.seed("), "{drawn}");
+    let given = of("random.seed(8)").diag.unwrap().counterexample.unwrap().test;
+    assert!(given.starts_with("@given(\n  random.seed(8),\n)") && !given.contains("\n  random.seed(1"), "{given}");
+    assert_eq!(given.matches("random.seed(").count(), 1, "{given}");
+}

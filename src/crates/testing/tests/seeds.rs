@@ -49,6 +49,12 @@ fn so_do_those_of_tokens() {
     agree(drawn!("draws-of-tokens"), 4);
 }
 
+#[test]
+fn so_do_those_that_start_from_a_given() {
+    agree(drawn!("draws-from-a-given"), 1);
+    agree(drawn!("draws-from-a-given"), 4);
+}
+
 /// A law over values draws what a test of its name with its parameters draws. Without a state both see those alone.
 #[test]
 fn a_law_over_values_sees_what_a_property_sees() {

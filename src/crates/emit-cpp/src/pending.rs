@@ -13,6 +13,7 @@ pub const PENDING: &[Form] = &[
     given_calls,
     given_joins,
     given_places,
+    law_starts,
     liveness,
     machine_bodies,
     map_entries,

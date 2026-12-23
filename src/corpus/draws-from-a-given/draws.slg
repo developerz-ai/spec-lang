@@ -1,0 +1,40 @@
+// draws-from-a-given pins: the traces of a law with a `@given`. Every one starts in that world, the odd ones too, and its
+// seed draws nothing for the start: neither how many calls lead there nor a world. What the `@given` is written with, and
+// the test it names, is near at hand for the draws. No check here can fail. `digests.tsv` has what each sees from
+// `given.py`, which shares no code with any side.
+
+type Seat = 1..=4;
+
+state held: Map[Seat, Text];
+state sold: Int = 0;
+
+@guard(not (seat in held) else Taken)
+rule hold(seat: Seat, who: Text) = {
+  held[seat] = who;
+}
+
+rule release(seat: Seat) = {
+  held.remove(seat);
+}
+
+rule sell(n: Int) = {
+  sold = sold + n mod 1000;
+}
+
+test two_are_held = {
+  hold(1, who: "north side");
+  hold(3, who: "bo");
+  sell(7123);
+}
+
+@given(two_are_held)
+law who_sits_stays(t: Trace[hold | sell], seat: Seat, who: Text) =
+  t.states.all(w => w.held[1] == "north side" and w.held[3] == "bo" and w.sold >= 123);
+
+@given(held -> Map(2 -> "eve"), sold -> 400)
+law an_empty_seat_was_released(t: Trace[hold | release]) =
+  t.states.all(w => w.sold == 400 and w.held.size <= 4);
+
+// The same rules without a `@given`: half of these start in a drawn world, the other half after calls.
+law nobody_is_twice(t: Trace[hold | release]) =
+  t.states.all(w => w.held.size <= 4);

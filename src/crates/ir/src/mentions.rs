@@ -55,7 +55,9 @@ pub fn mentions(p: &Program, d: DeclRef) -> Mentions {
     if let DeclRef::Law(l) = d
         && let Some((_, set)) = p.law(l).trace()
     {
-        todo.extend(start_rules(p, set).into_iter().chain(p.caused_by(set)).map(DeclRef::Rule));
+        // From a `@given` no calls lead to a start.
+        let starts = if p.law(l).given.is_empty() { start_rules(p, set) } else { Vec::new() };
+        todo.extend(starts.into_iter().chain(p.caused_by(set)).map(DeclRef::Rule));
     }
     let mut seen: BTreeSet<DeclRef> = todo.iter().copied().collect();
     while let Some(d) = todo.pop() {

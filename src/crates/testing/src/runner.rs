@@ -1,7 +1,7 @@
 //! Run the checks of a program, in module order then declaration order: all
 //! of them ([`run_all`]), or one declaration or check at a time ([`Runner`]).
 
-use crate::counterexample::{Ended, Judged};
+use crate::counterexample::{BrokenTrace, Ended, Judged};
 use crate::found::{Found, Since};
 use crate::law::{self, run_law};
 use crate::plan::{Check, at_row, checks, checks_of};
@@ -9,6 +9,7 @@ use crate::premises::Asked;
 use crate::property::{self, run_property};
 use crate::report::{CheckResult, Evidence, Report, Status, Traces};
 use crate::scenario::{Ctx, Ran, run_case};
+use crate::trace::Start;
 use crate::watched::Together;
 use spec_lang_engine::Interp;
 use spec_lang_engine::watch::{Allowance, Meter, Took};
@@ -102,6 +103,17 @@ impl<'p> Runner<'p> {
         self.ctx.given(t).ok()
     }
 
+    /// An interpreter where the trace `t` of `l` begins, or the calls that lead to its start; `None` when that world
+    /// cannot be built.
+    pub fn starts_at(&mut self, l: LawId, t: &BrokenTrace) -> Option<Interp<'p>> {
+        self.ctx.stand_at(l);
+        let mut it = if let Start::Given = t.start { self.ctx.at_the_given() } else { self.ctx.interp() }.ok()?;
+        if let Start::Drawn(w) = &t.start {
+            it.world = w.clone();
+        }
+        Some(it)
+    }
+
     /// Every check of `d`, in source order.
     pub fn run(&mut self, d: DeclRef) -> Vec<Judged> {
         checks_of(self.prog, d).into_iter().map(|c| self.check(c)).collect()
@@ -126,7 +138,7 @@ impl<'p> Runner<'p> {
         self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
         let (ended, traces) = match (check.of_values(self.prog), check) {
             (Some(subject), _) => (property::again(&mut self.ctx, subject, found, since)?, Traces::default()),
-            (None, Check::Law(l)) => law::again(&self.ctx, l, found, since)?,
+            (None, Check::Law(l)) => law::again(&mut self.ctx, l, found, since)?,
             (None, _) => return None,
         };
         Some(self.judged(check, ended, traces, &start))

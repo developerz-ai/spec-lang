@@ -3,22 +3,22 @@
 use super::runs::{Runs, Script};
 use super::start::{Admitted, admits};
 use super::verdict::judge;
-use super::{Law, Others, broken, never_allowed, shown};
+use super::{Law, Others, broken, given, never_allowed, shown};
 use crate::counterexample::{Counterexample, Ended};
 use crate::found::{Found, Since};
 use crate::report::{Pairs, Traces};
 use crate::scenario::Ctx;
-use crate::trace::{Choice, Turn};
+use crate::trace::{Choice, Start, Turn};
 use spec_lang_engine::{Interp, Value};
 use spec_lang_ir::*;
 use spec_lang_world::{Rng, Weight};
 
 /// What `found` shows of the law, and the one trace or pair it was judged on. `None` when the law holds of it, or when it is
 /// no trace of this law any more: a rule that is not traced, a value of another type, a start the laws rule out.
-pub(crate) fn again(ctx: &Ctx<'_>, l: LawId, found: Found, since: Since) -> Option<(Ended, Traces)> {
+pub(crate) fn again(ctx: &mut Ctx<'_>, l: LawId, found: Found, since: Since) -> Option<(Ended, Traces)> {
     let law = Law::new(ctx.prog, l)?;
     let case = Case::of(&law, found.case)?;
-    if !fits(ctx, &law, &case)? {
+    if given(ctx, &law).is_err() || !fits(ctx, &law, &case)? {
         return None;
     }
     let runs = Runs::replay(ctx, &law, &case.script).ok()?;
@@ -27,7 +27,7 @@ pub(crate) fn again(ctx: &Ctx<'_>, l: LawId, found: Found, since: Since) -> Opti
         return None;
     }
     let pairs = law.decl.is_of_pairs().then(Pairs::default);
-    let traces = Traces { pairs, ..Traces::one(runs.steps(), runs.first().start.is_some()) };
+    let traces = Traces { pairs, ..law.judged(ctx.prog, &runs) };
     let ended = match since {
         Since::Nothing => shown(ctx, &law, runs, case.others, &broke, found.how, found.from),
         Since::Edits => broken(ctx, &law, runs, case.others, found.how, found.from),
@@ -75,8 +75,10 @@ fn fits(ctx: &Ctx<'_>, law: &Law<'_>, case: &Case) -> Option<bool> {
     let others: Vec<&Value> = case.others.iter().map(|(_, v)| v).collect();
     let asked: Vec<&Ty> = law.decl.others().map(|q| &q.ty).collect();
     let starts = match &case.script.start {
-        None => true,
-        Some(w) => {
+        Start::Given => !law.decl.given.is_empty(),
+        _ if !law.decl.given.is_empty() => false,
+        Start::Reached => true,
+        Start::Drawn(w) => {
             let tys: Vec<&Ty> = p.states.iter().map(|s| &s.ty).collect();
             conform(&w.states.iter().collect::<Vec<_>>(), &tys)
                 && !matches!(admits(ctx, law, w, &mut Rng::new(0)), Ok(Admitted::No(_)) | Err(_))

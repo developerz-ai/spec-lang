@@ -890,6 +890,7 @@ impl<'j> Reader<'j> {
                 params: vec![param("t", LTy::Trace(caused.clone()), DTy::Trace(traced.clone()))],
                 trace: Some(0),
                 beside: None,
+                given: Vec::new(),
                 traced,
                 fires: Vec::new(),
                 start_rules,

@@ -273,6 +273,20 @@ fn what_no_question_reaches_is_not_called_the_same() {
 }
 
 #[test]
+fn a_law_with_a_given_is_not_asked_about_other_worlds() {
+    let kept =
+        "\n@given(orders -> Map(1 -> Order(3)))\nlaw kept(t: Trace[place]) = t.states.all(s => 1 in s.orders);\n";
+    let old = format!("{SHOP}{kept}");
+    let d = between("given", &old, &old.replace("Order(3)", "Order(4)"));
+    let kept = of(&d, "m.kept");
+    assert!(kept.witnesses.is_empty() && !kept.was_asked(), "{kept:#?}");
+    assert_eq!(
+        kept.why.as_deref(),
+        Some("it speaks only of what follows from its `@given`: `test` says what it finds")
+    );
+}
+
+#[test]
 fn a_loop_that_no_longer_ends_is_a_difference() {
     let old = "fn down(n: 0..=9) -> Int = {\n  var x = n;\n  while x > 0 { x = x - 1; }\n  return x;\n}\n";
     let d = between("loop", old, &old.replace("x > 0", "x != 1"));

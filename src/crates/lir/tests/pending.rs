@@ -83,6 +83,7 @@ const FORMS: &[(&str, Form)] = forms![
     given_places,
     given_joins,
     given_calls,
+    law_starts,
     value_laws,
     laws,
     pairs,
@@ -334,6 +335,7 @@ fn plain() -> Lir {
         params: Vec::new(),
         trace: Some(0),
         beside: None,
+        given: Vec::new(),
         traced: vec![RuleId(0)],
         fires: Vec::new(),
         start_rules: vec![RuleId(0)],
@@ -462,6 +464,7 @@ fn what_a_declaration_has_is_named_by_its_form() {
             l.tests[0].given.push(Given::Join { test: TestId(0), takes: Vec::new(), call: *one() });
         }),
         ("given_calls", |l| l.tests[0].given.push(Given::Do(*one()))),
+        ("law_starts", |l| l.laws[0].given.push(Given::Test(TestId(0)))),
         ("value_laws", |l| l.laws[0].trace = None),
         ("laws", |l| l.laws[0].crash = true),
         ("laws", |l| l.laws[0].deadlines.push((FlowId(0), 0))),

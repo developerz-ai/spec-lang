@@ -6,7 +6,7 @@ use super::runs::Runs;
 use super::{Law, Others};
 use crate::owned::Names;
 use crate::scenario::Ctx;
-use crate::trace::{Beside, Choice, Part, TraceRun};
+use crate::trace::{Beside, Choice, Part, Start, TraceRun};
 use spec_lang_engine::display::{Named, call_with, made, made_in, show_in};
 use spec_lang_engine::machine::faults::Fate;
 use spec_lang_engine::{Event, Value, World};
@@ -42,11 +42,15 @@ fn test(ctx: &Ctx<'_>, law: &Law<'_>, first: &TraceRun, run: &TraceRun, others: 
     let (p, info) = (ctx.prog, &law.decl.info);
     let home = Home { p, program: ctx.program, module: info.module };
     let (mut given, mut body) = (Vec::new(), Vec::new());
-    if let Some(start) = &first.start {
-        let initial = ctx.interp().map(|it| it.world).unwrap_or_default();
-        home.start(start, &initial, &mut given, &mut body);
+    match &first.start {
+        Start::Reached => {}
+        Start::Drawn(start) => {
+            let initial = ctx.interp().map(|it| it.world).unwrap_or_default();
+            home.start(start, &initial, &mut given, &mut body);
+        }
+        Start::Given => given.extend(law.decl.given.iter().map(|g| format!("  {},", p.snippet(g.span())))),
     }
-    if ctx.draws {
+    if ctx.draws && !(ctx.row_is_given && matches!(first.start, Start::Given)) {
         // The test's own world would draw other numbers.
         body.push(format!("random.seed({});", run.seed));
     }

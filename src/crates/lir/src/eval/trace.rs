@@ -7,14 +7,25 @@ use super::pair::{Chances, Pair};
 use super::reach::Around;
 use super::run::{Ctx, halt_diag};
 use super::value::{Event, Value};
-use crate::program::{Law, StateRole};
+use crate::node::ExprKind;
+use crate::program::{Given, Law, StateRole};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{Mentions, RuleId, StateId};
+use spec_lang_ir::{EngineOp, Mentions, RuleId, StateId};
 use spec_lang_world::choice::{self, Kind, View};
 use spec_lang_world::{Rng, seed_for};
 
 /// How much of what waits runs after each call that leads to a start.
 const SETTLED: u32 = 100;
+
+/// What a trace starts from.
+pub(super) enum Start<'l> {
+    /// The initial world, and the calls of the law's start rules that lead on from it.
+    Reached,
+    /// This drawn world.
+    Drawn(Vec<Value<'l>>),
+    /// The world of the law's `@given`.
+    Given,
+}
 
 /// One executed trace.
 pub(super) struct TraceRun<'l> {
@@ -39,44 +50,48 @@ impl<'l> TraceRun<'l> {
     }
 }
 
-/// Trace `i` of a law, from `start` or from where random calls of its start rules lead, and the run beside it where the
-/// law compares two.
+/// Trace `i` of a law, from `start`, and the run beside it where the law compares two.
 pub(super) fn generate<'l>(
     ctx: &Ctx<'l>,
     rng: &mut Rng,
     law: &'l Law,
     i: u32,
-    start: Option<Vec<Value<'l>>>,
+    start: Start<'l>,
 ) -> Result<(TraceRun<'l>, Option<Pair<'l>>), Diag> {
     let stopped = |h| halt_diag(h, ctx.lir);
-    let mut m = ctx.machine()?;
-    let lawful_start = start.is_some();
+    let mut m = if let Start::Given = start { ctx.at_the_given()? } else { ctx.machine()? };
+    let lawful_start = matches!(start, Start::Drawn(_));
+    let is_seed = |g: &Given| matches!(g, Given::Do(call) if matches!(call.kind, ExprKind::Engine { op: EngineOp::RandomSeed, .. }));
+    m.around.seeded = law.given.iter().any(is_seed);
     let seed = seed_for(ctx.cfg.seed, &format!("{}#world", law.info.qualified), u64::from(i));
     m.seed(seed);
     m.around.traced = Some(Traced::default());
-    if let Some(world) = start {
-        m.stand(world).map_err(stopped)?;
-    } else {
-        let calls = rng.below(u64::from(ctx.cfg.prefix) + 1);
-        // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be
-        // reached.
-        for _ in 0..if law.start_rules.is_empty() { 0 } else { calls } {
-            let event = random_event(ctx, &mut m, rng, &law.start_rules, &law.mentions)?;
-            drawing(&mut m, rng, |m| {
-                m.happens(&event)?;
-                for _ in 0..SETTLED {
-                    let ready = m.ready()?;
-                    if ready.is_empty() {
-                        break;
+    match start {
+        // What is under way there goes on in the trace.
+        Start::Given => {}
+        Start::Drawn(world) => m.stand(world).map_err(stopped)?,
+        Start::Reached => {
+            let calls = rng.below(u64::from(ctx.cfg.prefix) + 1);
+            // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be
+            // reached.
+            for _ in 0..if law.start_rules.is_empty() { 0 } else { calls } {
+                let event = random_event(ctx, &mut m, rng, &law.start_rules, &law.mentions)?;
+                drawing(&mut m, rng, |m| {
+                    m.happens(&event)?;
+                    for _ in 0..SETTLED {
+                        let ready = m.ready()?;
+                        if ready.is_empty() {
+                            break;
+                        }
+                        let n = m.pick(ready.len());
+                        m.perform(&ready[n])?;
                     }
-                    let n = m.pick(ready.len());
-                    m.perform(&ready[n])?;
-                }
-                Ok(())
-            })
-            .map_err(stopped)?;
+                    Ok(())
+                })
+                .map_err(stopped)?;
+            }
+            m.forget().map_err(stopped)?;
         }
-        m.forget().map_err(stopped)?;
     }
     m.around.traced = Some(Traced { fires: law.fires.clone(), lossy: Some(law.crash), ..Traced::default() });
     let mut run = TraceRun { lawful_start, start: m.seen(), steps: Vec::new(), stopped: None };

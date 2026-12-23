@@ -770,27 +770,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set("params", params(&t.params))
                     .set("result", lty(&t.result))
                     .set("result_check", t.result_check.as_ref().map(dty))
-                    .set(
-                        "given",
-                        arr(&t.given, |g| match g {
-                            Given::Place { place: p, value } => match p.whole_state() {
-                                Some(state) => node("state").set("state", state.0).set("value", expr(value)),
-                                None => node("place").set("place", place(p)).set("value", expr(value)),
-                            },
-                            Given::Do(call) => node("do").set("call", expr(call)),
-                            Given::Install { pretend, args } => {
-                                node("install").set("pretend", pretend.0).set("args", arr(args, opt))
-                            }
-                            Given::Test(id) => node("test").set("test", id.0),
-                            Given::Join { test, takes, call } => node("join")
-                                .set("test", test.0)
-                                .set(
-                                    "takes",
-                                    arr(takes, |(n, s)| node("take").set("name", n.as_str()).set("state", s.0)),
-                                )
-                                .set("call", expr(call)),
-                        }),
-                    )
+                    .set("given", arr(&t.given, given))
                     .set("body", block(&t.body))
                     .set("mentions", mentions(&t.mentions))
             }),
@@ -809,6 +789,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set("binds_stored", l.binds_stored)
                     .set("body", expr(&l.body))
                     .set_opt("beside", l.beside.and_then(|i| i128::try_from(i).ok()))
+                    .set_opt("given", some(&l.given, given))
                     .set_opt("fires", some(&l.fires, |r| r.0))
                     .set_opt("caused", (l.caused != l.traced).then(|| rules(&l.caused)))
                     .set_opt("deadlines", some(&l.deadlines, |(f, e)| Object::new().set("flow", f.0).set("edge", *e)))
@@ -856,4 +837,21 @@ pub fn program(lir: &Lir) -> Object {
             "vias",
             (lir.vias.len() > 1).then(|| arr(&lir.vias, |names| names.iter().map(String::as_str).collect::<Json>())),
         )
+}
+
+/// What a test or the traces of a law start from.
+fn given(g: &Given) -> Object {
+    match g {
+        Given::Place { place: p, value } => match p.whole_state() {
+            Some(state) => node("state").set("state", state.0).set("value", expr(value)),
+            None => node("place").set("place", place(p)).set("value", expr(value)),
+        },
+        Given::Do(call) => node("do").set("call", expr(call)),
+        Given::Install { pretend, args } => node("install").set("pretend", pretend.0).set("args", arr(args, opt)),
+        Given::Test(id) => node("test").set("test", id.0),
+        Given::Join { test, takes, call } => node("join")
+            .set("test", test.0)
+            .set("takes", arr(takes, |(n, s)| node("take").set("name", n.as_str()).set("state", s.0)))
+            .set("call", expr(call)),
+    }
 }

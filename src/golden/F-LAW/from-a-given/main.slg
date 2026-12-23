@@ -1,0 +1,26 @@
+// A law with a `@given` is judged from that world alone: the counterexample says so, offers no missing law, and the test to
+// paste starts there too.
+state level: Int = 0;
+state log: List[Text];
+
+rule up(by: 1..=3) = {
+  level = level + by;
+}
+
+rule note(what: Text) = {
+  log.push(what);
+}
+
+test at_three = {
+  up(3);
+  assert level == 3;
+}
+
+@given(at_three)
+law never_above_nine(t: Trace[up]) =
+  t.states.all(w => w.level <= 9); //~ F-LAW
+
+// False before any call.
+@given(at_three, log -> ["opened"])
+law begins_empty(t: Trace[note]) =
+  t.states.all(w => w.log.size == 0); //~ F-LAW

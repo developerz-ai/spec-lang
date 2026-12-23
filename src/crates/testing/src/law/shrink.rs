@@ -7,7 +7,7 @@ use super::verdict::{Break, judge};
 use super::{Law, Others, never_allowed};
 use crate::scenario::Ctx;
 use crate::shrink::candidates;
-use crate::trace::{Choice, Next, Turn};
+use crate::trace::{Choice, Next, Start, Turn};
 use spec_lang_engine::machine::faults::Planned;
 use spec_lang_engine::{Event, Value};
 use spec_lang_ir::{Mode, Ty};
@@ -153,7 +153,7 @@ impl Shrinker<'_, '_, '_> {
 
     fn shrink_state(&mut self) -> bool {
         let script = self.best.script();
-        let Some(start) = &script.start else { return false };
+        let Start::Drawn(start) = &script.start else { return false };
         for (i, state) in self.ctx.prog.states.iter().enumerate() {
             for c in candidates(&start.states[i]) {
                 if !self.spend() {
@@ -166,7 +166,7 @@ impl Shrinker<'_, '_, '_> {
                 world.states[i] = c;
                 let lawful =
                     !matches!(admits(self.ctx, self.law, &world, &mut Rng::new(0)), Ok(Admitted::No(_)) | Err(_));
-                if lawful && self.keep(&Script { start: Some(world), ..script.clone() }) {
+                if lawful && self.keep(&Script { start: Start::Drawn(world), ..script.clone() }) {
                     return true;
                 }
             }

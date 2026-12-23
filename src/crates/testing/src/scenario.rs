@@ -36,11 +36,15 @@ fn durations(base: &Interp<'_>) -> Vec<i128> {
     all.into_iter().collect()
 }
 
+/// The operation of a test that `call` is.
+fn native(prog: &Program, call: &Expr) -> Option<EngineOp> {
+    let ExprKind::Call { callee: Callee::Effect(e), .. } = &call.kind else { return None };
+    prog.effect_op(*e).and_then(|o| o.native)
+}
+
 /// Whether it is `clock.at(t)` or `clock.advance(d)`.
 fn sets_the_clock(prog: &Program, call: &Expr) -> bool {
-    let ExprKind::Call { callee: Callee::Effect(e), .. } = &call.kind else { return false };
-    let op = prog.effect_op(*e).and_then(|o| o.native);
-    matches!(op, Some(EngineOp::ClockAt | EngineOp::ClockAdvance))
+    matches!(native(prog, call), Some(EngineOp::ClockAt | EngineOp::ClockAdvance))
 }
 
 /// How one run of a test ended.
@@ -116,6 +120,10 @@ pub(crate) struct Ctx<'p> {
     pub(crate) watched: Watched,
     /// Whether the program draws numbers of its own, so that a run needs a seed for them.
     pub(crate) draws: bool,
+    /// At the `@given` world of the law that is checked, where its traces start.
+    law_start: Option<Interp<'p>>,
+    /// Whether the numbers that a trace from there draws go on from there too.
+    pub(crate) row_is_given: bool,
     /// [`Self::durations`], once a trace has asked for them.
     durations: OnceCell<Vec<i128>>,
 }
@@ -132,7 +140,23 @@ impl<'p> Ctx<'p> {
         let (shapes, end_worlds, running) = (Shapes::of(prog), HashMap::new(), Vec::new());
         let (known, draws, counted, durations) = (Ok(Rc::default()), prog.draws(), BTreeSet::new(), OnceCell::new());
         let base = OnceCell::new();
-        Ctx { program, prog, cfg, base, shapes, known, end_worlds, counted, running, watched, draws, durations }
+        let law_start = None;
+        Ctx {
+            program,
+            prog,
+            cfg,
+            base,
+            shapes,
+            known,
+            end_worlds,
+            counted,
+            running,
+            watched,
+            draws,
+            law_start,
+            row_is_given: false,
+            durations,
+        }
     }
 
     /// The lengths of time that the program names, and 0, ascending, in nanoseconds: a trace lets time pass by those.
@@ -238,6 +262,38 @@ impl<'p> Ctx<'p> {
     /// A fresh interpreter at the `@given` world of a law, where each of its traces begins with a seed of its own.
     pub(crate) fn given_of_law(&mut self, l: LawId) -> Result<Interp<'p>, Run> {
         self.start_of(DeclRef::Law(l), None)
+    }
+
+    /// From here on the traces of a law start at the world of its `@given`, where `it` is. The steps that led there
+    /// count now, for the law, and not for whoever is checked when nobody needs the world any more.
+    pub(crate) fn start_at(&mut self, l: LawId, it: Interp<'p>) {
+        self.law_start = Some(it.fork());
+        self.row_is_given = self.gives_a_row(l);
+    }
+
+    /// The same for a law whose world somebody has built and judged already: nobody hears of how it is built again.
+    pub(crate) fn stand_at(&mut self, l: LawId) {
+        self.law_start = None;
+        if self.prog.law(l).given.is_empty() {
+            return;
+        }
+        let mut quiet = Ctx::new(self.program, self.cfg);
+        self.law_start = quiet.given_of_law(l).ok();
+        self.row_is_given = self.gives_a_row(l);
+        self.law_start.iter_mut().for_each(|it| it.watch = Some(self.watched.by.clone()));
+    }
+
+    /// `random.seed(n)` in the `@given` of a law: every trace draws the row that begins there.
+    fn gives_a_row(&self, l: LawId) -> bool {
+        let is_seed =
+            |g: &Given| matches!(g, Given::Do { call, .. } if native(self.prog, call) == Some(EngineOp::RandomSeed));
+        self.prog.law(l).given.iter().any(is_seed)
+    }
+
+    /// An interpreter at the world of the `@given` of the law that is checked, with a full budget.
+    pub(crate) fn at_the_given(&self) -> Result<Interp<'p>, Diag> {
+        let none = || Diag::new(Severity::Error, "E-RUNTIME", "no world of a `@given` was built for this trace");
+        self.law_start.as_ref().map(Interp::fork).ok_or_else(none)
     }
 
     /// What `@given` says of a test or a law, item by item, and nothing of any other declaration.

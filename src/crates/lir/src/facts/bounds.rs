@@ -85,22 +85,27 @@ fn run(lir: &mut Lir, seen: Option<Seen<'_>>) {
         b.reset();
     }
     for t in &mut lir.tests {
-        for g in &mut t.given {
-            match g {
-                Given::Place { value, .. } | Given::Do(value) => drop(b.known(value)),
-                // The rule it calls is trusted, and its arguments are of the types of the states.
-                Given::Join { .. } => {}
-                Given::Test(_) | Given::Install { .. } => {}
-            }
-        }
+        givens(&mut b, &mut t.given);
         b.params(&mut t.params);
         b.block(&mut t.body);
         b.reset();
     }
     for l in &mut lir.laws {
+        givens(&mut b, &mut l.given);
         b.params(&mut l.params);
         b.known(&mut l.body);
         b.reset();
+    }
+}
+
+fn givens(b: &mut Bounds<'_, '_>, given: &mut [Given]) {
+    for g in given {
+        match g {
+            Given::Place { value, .. } | Given::Do(value) => drop(b.known(value)),
+            // The rule it calls is trusted, and its arguments are of the types of the states.
+            Given::Join { .. } => {}
+            Given::Test(_) | Given::Install { .. } => {}
+        }
     }
 }
 

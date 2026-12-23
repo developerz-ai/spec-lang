@@ -449,6 +449,11 @@ pub fn given_calls(lir: &Lir) -> Vec<Diag> {
     })
 }
 
+/// The traces of a law that start from its `@given`.
+pub fn law_starts(lir: &Lir) -> Vec<Diag> {
+    lir.laws.iter().filter(|l| !l.given.is_empty()).map(|l| of(&l.info, "the `@given` of a law")).collect()
+}
+
 /// A law without a trace.
 pub fn value_laws(lir: &Lir) -> Vec<Diag> {
     lir.laws.iter().filter(|l| l.trace.is_none()).map(|l| of(&l.info, "a law without a trace")).collect()

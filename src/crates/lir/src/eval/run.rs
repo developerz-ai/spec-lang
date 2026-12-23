@@ -11,7 +11,7 @@ use super::value::{Failure, Value};
 use crate::node::Expected;
 use crate::program::*;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{Mentions, TestId};
+use spec_lang_ir::{LawId, Mentions, TestId};
 use spec_lang_syntax::Span;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::stack::with_stack;
@@ -90,7 +90,7 @@ fn run_checks(mut ctx: Ctx<'_>) -> Vec<CheckOutcome> {
                     run.failure().map_or_else(|| passed(digest, asked), stopped)
                 }
                 CheckWhat::Property(t) => property(&ctx, *t),
-                CheckWhat::Law(l) => super::law::run_law(&ctx, *l),
+                CheckWhat::Law(l) => super::law::run_law(&mut ctx, *l),
             };
             CheckOutcome {
                 name: c.name.clone(),
@@ -156,6 +156,8 @@ pub(crate) struct Ctx<'l> {
     end_worlds: BTreeMap<TestId, (Ran<'l>, Asked)>,
     pub(crate) notes: Rc<Notes>,
     running: Vec<TestId>,
+    /// At the `@given` world of the law that is checked, where its traces start.
+    law_start: Option<Machine<'l>>,
     /// Whether a last read takes the value out of its local.
     #[cfg(test)]
     takes: bool,
@@ -184,6 +186,7 @@ impl<'l> Ctx<'l> {
             end_worlds: BTreeMap::new(),
             notes,
             running: Vec::new(),
+            law_start: None,
             #[cfg(test)]
             takes: false,
         }
@@ -233,12 +236,38 @@ impl<'l> Ctx<'l> {
         r
     }
 
+    /// From here on the traces of a law start at the world of its `@given`.
+    pub(crate) fn stand_at(&mut self, l: LawId) -> Result<(), Diag> {
+        let law = self.lir.law(l);
+        self.law_start = None;
+        if !law.given.is_empty() {
+            let at = self.start_of(None, &law.given, law.info.span);
+            self.law_start = Some(at.map_err(|run| match run {
+                Run::Fail(d) | Run::Blocked(d) | Run::Refused(_, d) => d,
+                Run::Pass { .. } => Diag::unsupported(law.info.span, "this `@given`"),
+            })?);
+        }
+        Ok(())
+    }
+
+    /// A machine at the world of the `@given` of the law that is checked, with a full budget.
+    pub(crate) fn at_the_given(&self) -> Result<Machine<'l>, Diag> {
+        let none = || Diag::new(Severity::Error, "E-RUNTIME", "no world of a `@given` was built for this trace");
+        self.law_start.as_ref().map(Machine::fork).ok_or_else(none)
+    }
+
     /// A fresh machine at a test's `@given` world.
     pub(super) fn given(&mut self, t: TestId) -> Result<Machine<'l>, Run<'l>> {
+        let test = self.lir.test(t);
+        self.start_of(Some(t), &test.given, test.info.span)
+    }
+
+    /// The world that `given` makes, written on the test `of`, or on a law; its name stands at `span`.
+    fn start_of(&mut self, of: Option<TestId>, given: &'l [Given], span: Span) -> Result<Machine<'l>, Run<'l>> {
         let lir = self.lir;
         let mut m = self.machine().map_err(Run::Fail)?;
-        self.installs(&mut m, t, &mut BTreeSet::new()).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
-        for g in &lir.test(t).given {
+        self.installs(&mut m, given, &mut of.into_iter().collect()).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
+        for g in given {
             match g {
                 Given::Place { place, value } => {
                     let Some(state) = place.whole_state() else {
@@ -267,11 +296,11 @@ impl<'l> Ctx<'l> {
                 // Before the rest.
                 Given::Install { .. } => {}
                 Given::Test(test) => {
-                    m.world = self.parent(t, *test)?;
+                    m.world = self.parent(of, span, *test)?;
                     m.around.goes_on = true;
                 }
                 Given::Join { test, takes, call } => {
-                    let end = self.parent(t, *test)?;
+                    let end = self.parent(of, span, *test)?;
                     let mut env = Env::default();
                     for (name, s) in takes {
                         env.push(name, end.get(s.index()).cloned().unwrap_or(Value::Unit));
@@ -281,7 +310,7 @@ impl<'l> Ctx<'l> {
                         Err(Halt::Fail(_)) => {
                             let name = &lir.test(*test).info.qualified;
                             let what = format!("`{name}` and an item of the `@given` before it leave different worlds");
-                            return Err(Run::Fail(Diag::error("E-WORLD", lir.test(t).info.span, what)));
+                            return Err(Run::Fail(Diag::error("E-WORLD", span, what)));
                         }
                         Err(h) => return Err(Run::Fail(halt_diag(h, lir))),
                     }
@@ -291,19 +320,19 @@ impl<'l> Ctx<'l> {
         Ok(m)
     }
 
-    /// The end world of a test that `t` starts from.
-    fn parent(&mut self, t: TestId, parent: TestId) -> Result<Vec<Value<'l>>, Run<'l>> {
+    /// The end world of a test that a `@given` names: that of the test `of`, or of a law.
+    fn parent(&mut self, of: Option<TestId>, span: Span, parent: TestId) -> Result<Vec<Value<'l>>, Run<'l>> {
         let lir = self.lir;
-        let wrong = |what: &str| Err(Run::Fail(Diag::error("E-TYPE-MISMATCH", lir.test(t).info.span, what)));
-        if self.running.contains(&parent) || parent == t {
+        let wrong = |what: &str| Err(Run::Fail(Diag::error("E-TYPE-MISMATCH", span, what)));
+        if self.running.contains(&parent) || Some(parent) == of {
             return wrong("`@given` tests form a cycle");
         }
         if !lir.test(parent).params.is_empty() {
             return wrong("`@given` names a test with parameters; it has no one end world");
         }
-        self.running.push(t);
+        self.running.extend(of);
         let r = self.end_of(parent).run;
-        self.running.pop();
+        self.running.truncate(self.running.len() - usize::from(of.is_some()));
         let name = &lir.test(parent).info.qualified;
         match r {
             Run::Pass { world, .. } => Ok(world),
@@ -320,18 +349,18 @@ impl<'l> Ctx<'l> {
         }
     }
 
-    /// The pretends of a test: those of the tests it starts from, then its own in their place, each at its starting state.
-    fn installs(&self, m: &mut Machine<'l>, t: TestId, met: &mut BTreeSet<TestId>) -> Halted<'l, ()> {
-        met.insert(t);
+    /// The pretends that a `@given` leaves: those of the tests it names, then its own in their place, each at its
+    /// starting state.
+    fn installs(&self, m: &mut Machine<'l>, given: &'l [Given], met: &mut BTreeSet<TestId>) -> Halted<'l, ()> {
         let lir = self.lir;
-        for g in &lir.test(t).given {
+        for g in given {
             if let Given::Test(parent) | Given::Join { test: parent, .. } = g
-                && !met.contains(parent)
+                && met.insert(*parent)
             {
-                self.installs(m, *parent, met)?;
+                self.installs(m, &lir.test(*parent).given, met)?;
             }
         }
-        for g in &lir.test(t).given {
+        for g in given {
             if let Given::Install { pretend, args } = g {
                 let mut told = Vec::new();
                 for a in args {

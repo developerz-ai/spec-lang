@@ -172,7 +172,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `crash`, `net.drop`, `net.duplicate`; the engine runs them, the printers refuse them | yes | world-crash |
 | time that passes in a trace, `at` of a step | yes | world-clock, world-timers |
 | faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine runs them, the printers refuse such a law | yes | world-faults |
-| `@given` on a law | refused | E-UNSUPPORTED/given-on-a-law |
+| `@given` on a law: every trace starts in that world; the engine runs it, the printers refuse it | yes | laws-given-a-world, draws-from-a-given |
 | `t.eventually`, `t.within`; `at` of a state of a trace; the engine runs them, the printers refuse them | yes | world-liveness |
 | `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index, E-UNSUPPORTED/liveness-of-two-traces |
 | **Verbs** | | |

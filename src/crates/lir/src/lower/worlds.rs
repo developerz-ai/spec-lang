@@ -21,46 +21,47 @@ struct Runs<'l> {
 /// By handler, what a test runs where that is not what a machine begins with.
 type Answers<'l> = BTreeMap<HandlerId, Runs<'l>>;
 
-/// The tests that a test starts from.
-fn parents(t: &Test) -> impl Iterator<Item = TestId> {
-    t.given.iter().filter_map(|g| match g {
+/// The tests that a test or a law starts from.
+fn parents(given: &[Given]) -> impl Iterator<Item = TestId> {
+    given.iter().filter_map(|g| match g {
         Given::Test(test) | Given::Join { test, .. } => Some(*test),
         Given::Place { .. } | Given::Do(_) | Given::Install { .. } => None,
     })
 }
 
-/// Refuses each `@given` whose items say one thing twice, `E-WORLD`. A test that starts from several others gets the
-/// pretends they ran as items of its own, so no runtime has to choose between them.
+/// Refuses each `@given` whose items say one thing twice, `E-WORLD`. One that names several tests gets the pretends
+/// they ran as items of its own, so no runtime has to choose between them.
 pub(super) fn settle(lir: &mut Lir) -> Result<(), Vec<Diag>> {
     // A program that does not start says so in each of its checks.
     let Ok(m) = Machine::new(lir) else { return Ok(()) };
     let mut worlds = Worlds { begins: m.fork(), m, lir };
     let (mut errors, mut inherited) = (Vec::new(), Vec::new());
-    for i in 0..lir.tests.len() {
-        let test = TestId(u32::try_from(i).unwrap_or(u32::MAX));
-        errors.extend(worlds.given_twice(lir.test(test)));
-        if parents(lir.test(test)).nth(1).is_none() {
-            continue;
-        }
-        match worlds.inherited(test, &mut Vec::new()) {
-            Ok(from) => {
-                let own = |h: &HandlerId| installs(lir, test).any(|(p, _)| lir.pretends[p.index()].handler == *h);
-                let more = from.into_iter().filter(|(h, _)| !own(h));
-                let more = more.map(|(_, x)| Given::Install { pretend: x.pretend, args: x.args.to_vec() });
-                inherited.push((i, more.collect::<Vec<_>>()));
+    let tests = (0..).map(TestId).zip(&lir.tests).map(|(id, t)| (Some(id), &t.info, &t.given));
+    for (test, info, given) in tests.chain(lir.laws.iter().map(|l| (None, &l.info, &l.given))) {
+        errors.extend(worlds.given_twice(info, given));
+        let mut more = Vec::new();
+        if parents(given).nth(1).is_some() {
+            match worlds.inherited(info, given, &mut test.into_iter().collect()) {
+                Ok(from) => {
+                    let own = |h: &HandlerId| installs(given).any(|(p, _)| lir.pretends[p.index()].handler == *h);
+                    let from = from.into_iter().filter(|(h, _)| !own(h));
+                    more.extend(from.map(|(_, x)| Given::Install { pretend: x.pretend, args: x.args.to_vec() }));
+                }
+                Err(clash) => errors.extend(clash),
             }
-            Err(clash) => errors.extend(clash),
         }
+        inherited.push(more);
     }
-    for (i, items) in inherited {
-        lir.tests[i].given.splice(0..0, items);
+    let all = lir.tests.iter_mut().map(|t| &mut t.given).chain(lir.laws.iter_mut().map(|l| &mut l.given));
+    for (given, more) in all.zip(inherited) {
+        given.splice(0..0, more);
     }
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
-/// The pretends that the test names itself.
-fn installs(lir: &Lir, t: TestId) -> impl Iterator<Item = (PretendId, &[Option<Expr>])> {
-    lir.test(t).given.iter().filter_map(|g| match g {
+/// The pretends that a `@given` names itself.
+fn installs(given: &[Given]) -> impl Iterator<Item = (PretendId, &[Option<Expr>])> {
+    given.iter().filter_map(|g| match g {
         Given::Install { pretend, args } => Some((*pretend, args.as_slice())),
         _ => None,
     })
@@ -75,9 +76,9 @@ struct Worlds<'l> {
 
 impl<'l> Worlds<'l> {
     /// A place inside a state that an item gives and a later one gives anew.
-    fn given_twice(&mut self, t: &'l Test) -> Option<Diag> {
+    fn given_twice(&mut self, info: &Info, given: &'l [Given]) -> Option<Diag> {
         let mut before = Vec::new();
-        for g in &t.given {
+        for g in given {
             let Given::Place { place, value } = g else { continue };
             let PlaceRoot::State(state) = place.root else { continue };
             if place.path.is_empty() {
@@ -88,22 +89,26 @@ impl<'l> Worlds<'l> {
             if before.iter().any(|(s, k): &(_, Vec<_>)| *s == state && k.starts_with(&keys)) {
                 let what =
                     format!("two items of the `@given` give one place of `{}`", self.lir.state(state).info.qualified);
-                return Some(Diag::error("E-WORLD", value.span, what).with_decl(t.info.qualified.clone()));
+                return Some(Diag::error("E-WORLD", value.span, what).with_decl(info.qualified.clone()));
             }
             before.push((state, keys));
         }
         None
     }
 
-    /// What the tests that `t` starts from ran. The error is without a text where it is that of another test, or where
-    /// a configuration has no value, which the test says when it runs.
-    fn inherited(&mut self, t: TestId, path: &mut Vec<TestId>) -> Result<Answers<'l>, Option<Diag>> {
+    /// What the tests ran that the `given` of a test or a law names. The error is without a text where it is that of
+    /// another test, or where a configuration has no value, which the test says when it runs. `path`: the tests that
+    /// led here, the one of this `given` too.
+    fn inherited(
+        &mut self,
+        info: &Info,
+        given: &'l [Given],
+        path: &mut Vec<TestId>,
+    ) -> Result<Answers<'l>, Option<Diag>> {
         let lir = self.lir;
-        let test = lir.test(t);
-        let own = |h: HandlerId| installs(lir, t).any(|(p, _)| lir.pretends[p.index()].handler == h);
+        let own = |h: HandlerId| installs(given).any(|(p, _)| lir.pretends[p.index()].handler == h);
         let mut all: BTreeMap<HandlerId, (Runs<'l>, TestId)> = BTreeMap::new();
-        path.push(t);
-        for parent in parents(test) {
+        for parent in parents(given) {
             if path.contains(&parent) {
                 continue;
             }
@@ -115,20 +120,22 @@ impl<'l> Worlds<'l> {
                     let name = |t: TestId| &lir.test(t).info.qualified;
                     let handler = &lir.handler(h).name;
                     let what = format!("`{}` and `{}` run another pretend for `{handler}`", name(*of), name(parent));
-                    let clash = Diag::error("E-WORLD", test.info.span, what).with_decl(test.info.qualified.clone());
+                    let clash = Diag::error("E-WORLD", info.span, what).with_decl(info.qualified.clone());
                     return Err(Some(clash.with_note("name the one that runs here in this `@given`")));
                 }
                 all.insert(h, (x, parent));
             }
         }
-        path.pop();
         Ok(all.into_iter().map(|(h, (x, _))| (h, x)).collect())
     }
 
     /// What `t` runs: what it has from others, and its own in their place.
     fn answers(&mut self, t: TestId, path: &mut Vec<TestId>) -> Result<Answers<'l>, Option<Diag>> {
-        let mut all = self.inherited(t, path)?;
-        for (pretend, args) in installs(self.lir, t) {
+        let test = self.lir.test(t);
+        path.push(t);
+        let mut all = self.inherited(&test.info, &test.given, path)?;
+        path.pop();
+        for (pretend, args) in installs(&test.given) {
             let decl = &self.lir.pretends[pretend.index()];
             let told = self.told(decl, args).ok_or(None)?;
             all.insert(decl.handler, Runs { pretend, args, told });

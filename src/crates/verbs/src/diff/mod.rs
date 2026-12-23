@@ -243,6 +243,9 @@ fn compare(duo: &mut Duo<'_>, item: &Item<'_>, config: Config) -> Compared {
     let [p, q] = duo.pairs.programs;
     let compared = match (item.refs[0], item.refs[1]) {
         _ if item.cases_only => Compared::not(is, "only its `@cases` are others: `test` runs them"),
+        (DeclRef::Law(a), DeclRef::Law(b)) if !(p.law(a).given.is_empty() && q.law(b).given.is_empty()) => {
+            Compared::not(is, "it speaks only of what follows from its `@given`: `test` says what it finds")
+        }
         (DeclRef::Fn(_) | DeclRef::Rule(_) | DeclRef::Law(_), _) => asked(duo, item, is, config),
         (DeclRef::Type(a), DeclRef::Type(b)) => {
             if !(p.ty(a).generics.is_empty() && q.ty(b).generics.is_empty()) {

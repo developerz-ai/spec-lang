@@ -3,7 +3,7 @@
 use crate::codec::{decode, encode};
 use crate::counterexample::{BrokenPair, BrokenTrace, Counterexample};
 use crate::plan::Check;
-use crate::trace::{Choice, Turn};
+use crate::trace::{Choice, Start, Turn};
 use spec_lang_engine::display::is_said;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::*;
@@ -48,8 +48,8 @@ impl Found {
             }
         };
         let mut events = calls.into_iter().filter_map(|c| Some(Value::Event(c.call()?.clone())));
-        let mut states = p.states.iter().zip(start.iter().flat_map(|w| &w.states));
-        let mut owned = start.iter().flat_map(|w| w.live.iter());
+        let mut states = p.states.iter().zip(start.drawn().into_iter().flat_map(|w| &w.states));
+        let mut owned = start.drawn().into_iter().flat_map(|w| w.live.iter());
         let mut others = others.iter().filter_map(|(name, v)| Some((params.iter().find(|x| x.name == *name)?, v)));
         events.all(|e| said(LabelSet::NONE, &e))
             && states.all(|(s, v)| said(p.labels_of(&s.info.labels, &s.ty), v))
@@ -101,12 +101,13 @@ impl Found {
             }
             Check::Law(l) => {
                 let start = match json.get("start") {
+                    None if json.get("given").is_some() => Start::Given,
+                    None => Start::Reached,
                     Some(written) => {
                         let written = written.as_obj()?;
                         let each = states(p).map(|s| decode(p, written.get(&s)?)).collect::<Option<Vec<_>>>()?;
-                        (written.iter().count() == each.len()).then_some(Some(World::new(each)))?
+                        (written.iter().count() == each.len()).then_some(Start::Drawn(World::new(each)))?
                     }
-                    None => None,
                 };
                 // In the order the law asks for them.
                 let with = json.get("with")?.as_obj()?;
@@ -152,13 +153,15 @@ fn calls(p: &Program, choices: &[Choice]) -> Option<Vec<Json>> {
 }
 
 /// `json` with where the traces begin and what leads there.
-fn led(p: &Program, json: Object, start: &Option<World>, seed: u64, prefix: &[Choice]) -> Option<Object> {
+fn led(p: &Program, json: Object, start: &Start, seed: u64, prefix: &[Choice]) -> Option<Object> {
     let json = match start {
-        Some(w) => {
+        Start::Drawn(w) => {
             let each = states(p).zip(&w.states).map(|(name, v)| Some((name, encode(p, v)?)));
             json.set("start", each.collect::<Option<Object>>()?)
         }
-        None => json,
+        Start::Reached => json,
+        // The program says what it is.
+        Start::Given => json.set("given", true),
     };
     // Only a program that draws has a use for it.
     let json = if p.draws() { json.set("seed", seed) } else { json };

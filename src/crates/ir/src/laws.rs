@@ -58,7 +58,7 @@ impl Narrowing {
     }
 }
 
-/// The rules whose calls may build the world a trace of `set` starts from: every rule beside the traced ones and those
+/// The rules whose calls may build the world a trace of `set` starts from, where no `@given` says what it is: every rule beside the traced ones and those
 /// they cause, except one that can reach a `foreign` body (only a backend runs it; a traced rule that reaches one still
 /// blocks), one that an event of the program or the time calls, a task, whose steps would come later, and one that `set`
 /// does not trace and only rules call ([`from_outside`]).

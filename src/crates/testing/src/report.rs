@@ -79,13 +79,16 @@ pub struct Traces {
     /// The steps of the longest: the law was judged on every prefix of each, or on all of it where it asks what comes
     /// after.
     pub steps: u32,
-    /// Those that started from a random world the types and laws allow; the others from one the rules reached.
+    /// Those that started from a random world the types and laws allow; the others from one the rules reached, or all
+    /// from the one of `given`.
     pub lawful: u32,
     /// Those beside them in which one thing goes wrong with a task, a thing at a call: a law of a trace without a task
     /// that calls out has none.
     pub faults: u32,
     /// The law asks what comes after a trace, and rests on a fair end: nobody calls, nothing goes wrong.
     pub fair: bool,
+    /// What the law's `@given` says, when every trace started there.
+    pub given: Option<String>,
     /// The laws that were false of drawn worlds until a trace had none left to start from, by path.
     pub(crate) refused_by: BTreeSet<String>,
     /// What came of the calls of each rule the law's trace names, in that order.
@@ -117,12 +120,6 @@ impl Calls {
 }
 
 impl Traces {
-    /// One trace of `steps` steps.
-    pub(crate) fn one(steps: usize, lawful: bool) -> Self {
-        let steps = u32::try_from(steps).unwrap_or(u32::MAX);
-        Traces { judged: 1, steps, lawful: u32::from(lawful), ..Traces::default() }
-    }
-
     /// The laws that left no drawn world to start from: the traces speak only of worlds the rules reached. Empty when
     /// one started from a drawn world, or none was drawn.
     pub fn closed_by(&self) -> Vec<&str> {
@@ -141,6 +138,7 @@ impl Tally for Traces {
         self.steps = self.steps.max(later.steps);
         self.lawful += later.lawful;
         self.faults += later.faults;
+        self.given = self.given.take().or(later.given);
         self.refused_by.extend(later.refused_by);
         self.pairs = match (self.pairs, later.pairs) {
             (Some(a), Some(b)) => Some(Pairs { met: a.met.zip(b.met).map(|(a, b)| a + b) }),
@@ -175,16 +173,23 @@ impl std::fmt::Display for Evidence {
             Evidence::Traces(traces) => {
                 let Traces { judged, steps, lawful, pairs, .. } = traces;
                 let of = if pairs.is_some() { "pairs of traces" } else { "traces" };
-                write!(f, "sampled({judged} {of} of up to {steps} steps, ")?;
-                if let Some(met) = pairs.and_then(|pairs| pairs.met) {
-                    write!(f, "the premise held of {met}, ")?;
+                write!(f, "sampled({judged} {of} of up to {steps} steps")?;
+                if let Some(given) = &traces.given {
+                    write!(f, " from {given}")?;
                 }
-                let closed_by = traces.closed_by();
+                if let Some(met) = pairs.and_then(|pairs| pairs.met) {
+                    write!(f, ", the premise held of {met}")?;
+                }
                 let faults = match traces.faults {
                     0 => String::new(),
                     n => format!(", {n} more with a planned fault"),
                 };
                 let end = format!("{faults}{})", if traces.fair { ", each with a fair end" } else { "" });
+                if traces.given.is_some() {
+                    return write!(f, "{end}");
+                }
+                write!(f, ", ")?;
+                let closed_by = traces.closed_by();
                 if closed_by.is_empty() {
                     return write!(f, "{lawful} from lawful worlds{end}");
                 }

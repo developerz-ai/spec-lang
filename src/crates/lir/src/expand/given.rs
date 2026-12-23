@@ -6,6 +6,7 @@ use crate::node::*;
 use crate::program::*;
 use crate::{LTy, Lir, Prim};
 use spec_lang_ir::{EngineOp, ModuleId, StateId};
+use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The first item that says something of the world: a pretend is installed before all of them.
@@ -18,7 +19,8 @@ fn is_test(g: &Given) -> bool {
 }
 
 pub(super) fn is_joined(lir: &Lir) -> bool {
-    lir.tests.iter().any(|t| t.given.iter().skip(first(&t.given) + 1).any(is_test))
+    let mut all = lir.tests.iter().map(|t| &t.given).chain(lir.laws.iter().map(|l| &l.given));
+    all.any(|given| given.iter().skip(first(given) + 1).any(is_test))
 }
 
 /// What the items before a test have settled, as far as the program says it.
@@ -32,33 +34,47 @@ struct Before {
 
 /// `replies`: the tables of kept replies.
 pub(super) fn join(m: &mut Making<'_>, replies: &[StateId]) {
-    let mut made: BTreeMap<Before, (Expr, Vec<(String, StateId)>)> = BTreeMap::new();
+    let mut made = Made::new();
     for t in 0..m.lir.tests.len() {
-        let mut before = Before::default();
-        let first = first(&m.lir.tests[t].given);
-        for i in first..m.lir.tests[t].given.len() {
-            match &m.lir.tests[t].given[i] {
-                Given::Place { place, .. } => {
-                    if let PlaceRoot::State(s) = &place.root {
-                        before.modules.insert(m.lir.state(*s).info.module);
-                    }
+        let (span, mut given) = (m.lir.tests[t].info.span, std::mem::take(&mut m.lir.tests[t].given));
+        items(m, replies, &mut made, span, &mut given);
+        m.lir.tests[t].given = given;
+    }
+    for l in 0..m.lir.laws.len() {
+        let (span, mut given) = (m.lir.laws[l].info.span, std::mem::take(&mut m.lir.laws[l].given));
+        items(m, replies, &mut made, span, &mut given);
+        m.lir.laws[l].given = given;
+    }
+}
+
+/// The call of the rule for each [`Before`], and the state behind each of the names there.
+type Made = BTreeMap<Before, (Expr, Vec<(String, StateId)>)>;
+
+/// The items of one `@given`, on the test or the law whose name stands at `span`.
+fn items(m: &mut Making<'_>, replies: &[StateId], made: &mut Made, span: Span, given: &mut [Given]) {
+    let mut before = Before::default();
+    let first = first(given);
+    for (i, g) in given.iter_mut().enumerate().skip(first) {
+        match g {
+            Given::Place { place, .. } => {
+                if let PlaceRoot::State(s) = &place.root {
+                    before.modules.insert(m.lir.state(*s).info.module);
                 }
-                Given::Do(call) => {
-                    let sets = [EngineOp::ClockAt, EngineOp::ClockAdvance];
-                    before.clock |= matches!(&call.kind, ExprKind::Engine { op, .. } if sets.contains(op));
-                }
-                Given::Test(test) if i > first => {
-                    let test = *test;
-                    if !made.contains_key(&before) {
-                        let at = m.at(m.lir.tests[t].info.span, "given");
-                        let call = over(m, at, &before, replies);
-                        made.insert(before.clone(), call);
-                    }
-                    let (call, takes) = made[&before].clone();
-                    m.lir.tests[t].given[i] = Given::Join { test, takes, call };
-                }
-                Given::Test(_) | Given::Join { .. } | Given::Install { .. } => {}
             }
+            Given::Do(call) => {
+                let sets = [EngineOp::ClockAt, EngineOp::ClockAdvance];
+                before.clock |= matches!(&call.kind, ExprKind::Engine { op, .. } if sets.contains(op));
+            }
+            Given::Test(test) if i > first => {
+                if !made.contains_key(&before) {
+                    let at = m.at(span, "given");
+                    let call = over(m, at, &before, replies);
+                    made.insert(before.clone(), call);
+                }
+                let (call, takes) = made[&before].clone();
+                *g = Given::Join { test: *test, takes, call };
+            }
+            Given::Test(_) | Given::Join { .. } | Given::Install { .. } => {}
         }
     }
 }

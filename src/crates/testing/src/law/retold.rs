@@ -36,7 +36,8 @@ pub struct RetoldStep {
 /// The runs of `case` on the program it was found in, where they break `law`: one, or two that begin alike. What led to
 /// their start is told of the first.
 pub fn retold(program: &Checked, cfg: Config, law: LawId, case: &Counterexample) -> Result<Vec<Retold>, Diag> {
-    let ctx = Ctx::new(program, cfg);
+    let mut ctx = Ctx::new(program, cfg);
+    ctx.stand_at(law);
     let initial = ctx.interp()?.world;
     let moves = Law::new(&program.prog, law).map(|l| l.moves).ok_or_else(|| {
         let what = format!("`{}` is of no trace", program.prog.law(law).info.name);
