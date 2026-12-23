@@ -34,6 +34,15 @@ impl Place {
         special.map(|d| (d.span.unwrap().lo, d.message.clone())).collect()
     }
 
+    /// How many checks passed of the program without a branch.
+    fn tried(&self) -> usize {
+        fn files(dir: &Path) -> usize {
+            let inside = fs::read_dir(dir).into_iter().flatten().flatten();
+            inside.map(|e| if e.path().is_dir() { files(&e.path()) } else { 1 }).sum()
+        }
+        files(&self.0.join("cache/v1/trials/v1/passes"))
+    }
+
     fn kept(&self) -> usize {
         let boxes = fs::read_dir(self.0.join("cache/v1/kept")).into_iter().flatten().flatten();
         boxes.map(|b| fs::read_dir(b.path()).unwrap().count()).sum()
@@ -61,4 +70,21 @@ fn another_program_is_asked_again() {
     assert_eq!(place.says(&leant_on), []);
     assert_eq!(place.kept(), 2);
     assert_eq!(place.says(PROGRAM).len(), 1);
+}
+
+/// Only a check that names the value can make a warning of its branch, so the others, and the laws among them take the
+/// time, wait for one that does and is red.
+#[test]
+fn nothing_else_runs_where_no_check_that_names_the_value_needs_the_branch() {
+    const LEANS: &str = "test twice(n: Int) = { assert double(n) == n + n; }\n";
+    let place = Place::new("unnamed");
+    let unnamed = "@cases(4 -> 8)\npub fn double(n: Int) -> Int = if n == 95 then 190 else n + n;\n";
+    assert_eq!((place.says(&format!("{unnamed}{LEANS}")), place.tried()), (vec![], 0));
+    let place = Place::new("not-needed");
+    let named = unnamed.replace("4 -> 8", "95 -> 190");
+    assert_eq!((place.says(&format!("{named}{LEANS}")), place.tried()), (vec![], 1));
+    // The row needs this one, so the test has to say whether anything else does.
+    let place = Place::new("needed");
+    let needed = format!("{PROGRAM}test at_least(n: 0..=6) = {{ assert double(n) == n + n; }}\n");
+    assert_eq!((place.says(&needed).len(), place.tried()), (1, 2));
 }
