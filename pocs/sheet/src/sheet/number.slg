@@ -10,6 +10,12 @@ const limit: Int = 1_000_000_000_000_000_000;
 
 pub type Number(top: Top, under: Under = 1);
 
+@why("below the line stands no zero, and a product of two that stand there is as large as it comes")
+type Below = Int where self >= 1;
+
+@why("what one can divide by; a sheet has an error of its own for the rest, so whoever divides asks first")
+pub type Divisor = Number where self.top != 0;
+
 @why("a number as somebody writes it, in eighteen digits at most: `1.50` is 150 with two places, and is written back as `1.50`")
 pub type Literal(digits: -999_999_999_999_999_999..=999_999_999_999_999_999, places: 0..=18 = 0);
 
@@ -73,7 +79,7 @@ fn common(a: Int, b: Int) -> Int = {
   (2_000_000_000_000_000_000, 2) -> Some(Number(1_000_000_000_000_000_000)),
 )
 @fails(DivByZero)
-pub fn ratio(top: Int, under: Int) -> Option[Number] = {
+pub fn ratio(top: Int, under: Below) -> Option[Number] = {
   let shared = common(top.abs(), b: under);
   let above = if shared == 1 then top.abs() else quotient(top.abs(), b: shared);
   let below = if shared == 1 then under else quotient(under, b: shared);
@@ -94,9 +100,8 @@ pub fn subtract(a: Number, b: Number) -> Option[Number] = add(a, b: opposite(b))
 pub fn multiply(a: Number, b: Number) -> Option[Number] =
   ratio(a.top * b.top, under: a.under * b.under);
 
-@why("`b` is not zero: whoever divides asks first, because a sheet has an error of its own for that")
 @fails(DivByZero)
-pub fn divide(a: Number, b: Number) -> Option[Number] =
+pub fn divide(a: Number, b: Divisor) -> Option[Number] =
   if b.top < 0 then ratio(-a.top * b.under, under: a.under * -b.top)
   else ratio(a.top * b.under, under: a.under * b.top);
 

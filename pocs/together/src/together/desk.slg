@@ -9,6 +9,7 @@ use together.model.No;
 use together.model.Site;
 use together.place.index;
 use together.shared;
+use together.shared.Count;
 use together.shared.Shared;
 
 @why("undone and done again belong to the person who typed, so only they keep them")
@@ -45,7 +46,7 @@ fn next_in_line(d: Desk, after: Option[Key]) -> Option[Key] = {
   (Desk(1), 1, 0, "a") -> fail PastTheEnd,
 )
 @fails(NotThere, NothingToDo, PastTheEnd)
-pub fn edit(d: Desk, at: Int, cut: Int, add: Text) -> Did = {
+pub fn edit(d: Desk, at: Count, cut: Count, add: Text) -> Did = {
   if cut == 0 and add == "" { fail NothingToDo; }
   if at + cut > shared.shown(d.text).size { fail PastTheEnd; }
   let after = seen_before(d, at: at);

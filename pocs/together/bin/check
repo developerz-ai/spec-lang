@@ -13,3 +13,4 @@ parity() {
 }
 
 gate "$@"
+[ "${1:-}" = apps ] || step "prove: no call breaks what an edit promises" "$(../../bin/toolchain)" prove src together.desk.edit

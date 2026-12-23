@@ -67,7 +67,7 @@ fn arithmetic(op: Reckoning, a: Number, b: Number) -> Value = match op {
   Plus => exact(number.add(a, b: b));
   Minus => exact(number.subtract(a, b: b));
   Times => exact(number.multiply(a, b: b));
-  Over => if b == number.zero then bad(DivZero) else exact(number.divide(a, b: b));
+  Over => if b.top == 0 then bad(DivZero) else exact(number.divide(a, b: b));
   Power => power(a, b: b);
 }
 
