@@ -6,7 +6,7 @@ use crate::node::{Expr, ExprKind, Via};
 use crate::program::*;
 use crate::ty::{ClaimId, LTy};
 use spec_lang_ir as ir;
-use spec_lang_ir::{ConstId, EventId, FnId, RuleId, StateId, TypeId};
+use spec_lang_ir::{ConstId, EventId, FnId, RuleId, RuleKind, StateId, TypeId};
 
 /// Fields of a record or variant: types, checks and defaults (closed expressions).
 fn fields<'p>(low: &mut Lowerer<'p>, decl: &str, fs: &'p [ir::Field]) -> R<Vec<Field>> {
@@ -204,6 +204,39 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
     })
 }
 
+/// `core.crash()` as the call that a step of a trace is: it changes nothing, and nobody makes it.
+pub(super) fn crash(low: &mut Lowerer<'_>) -> Rule {
+    let d = low.prog.rule(low.prog.core.ids.crash);
+    Rule {
+        info: low.info(&d.info),
+        params: Vec::new(),
+        result: LTy::Unit,
+        result_check: None,
+        result_trusted: false,
+        kind: RuleKind::Rule,
+        guards: Vec::new(),
+        replay: None,
+        pre: Vec::new(),
+        body: Body::Expr(Expr::new(ExprKind::Unit, LTy::Unit, d.info.span)),
+        post: Vec::new(),
+        olds: Vec::new(),
+        uses: Vec::new(),
+        triggers: Vec::new(),
+        budget: Budget::default(),
+        task: None,
+    }
+}
+
+fn within(w: &ir::Within) -> Within {
+    Within { limit: w.limit, per: w.per, over: w.over }
+}
+
+fn retry(r: &ir::Retry) -> Retry {
+    let ir::Retry { tries, on, backoff, exhausted, span: _ } = r;
+    let on = on.as_ref().map(|e| e.name.clone());
+    Retry { tries: *tries, on, backoff: *backoff, exhausted: exhausted.clone() }
+}
+
 pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
     let prog = low.prog;
     let d = prog.rule(id);
@@ -270,7 +303,7 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
         olds: Vec::new(),
         uses: d.uses.clone(),
         triggers,
-        budget: Budget::default(),
-        task: None,
+        budget: Budget { within: d.budget.within.as_ref().map(within), no_alloc: false },
+        task: (d.kind == RuleKind::Task).then(|| Task { retry: d.retry.iter().map(retry).collect() }),
     })
 }

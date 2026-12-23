@@ -167,15 +167,16 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         // [`super::flows::edge_guards`].
         entry_moves: _,
     } = d;
-    none((*kind == ir::RuleKind::Task).then_some(info.name_span), "kind `task`")?;
     header(info, params, *result_own)?;
     contracts(pre, post)?;
     none(
         access.iter().chain(guards).find(|g| !g.error.args.is_empty()).map(|g| g.error.error.span),
         "the data of a guard's error",
     )?;
-    none(retry.first().map(|r| r.span), "`@retry`")?;
-    cost(budget)
+    // How long a task may take, and what happens then, is of the kernel; `ir` refuses `@retry` on a rule.
+    let task = *kind == ir::RuleKind::Task;
+    none(retry.first().filter(|_| !task).map(|r| r.span), "`@retry`")?;
+    if task { none(budget.no_alloc, "`@alloc`") } else { cost(budget) }
 }
 
 pub(super) fn handler(h: &ir::Handler) -> R<()> {
@@ -205,9 +206,8 @@ fn header(info: &ir::DeclInfo, params: &[ir::Param], result_own: bool) -> R<()> 
     none(result_own.then_some(info.name_span), "a result that is owned")
 }
 
-/// What stands on a declaration of any kind.
+/// What stands on a declaration of any kind. `ir` takes `@assume` on a task only, where it is a reason and no more.
 pub(super) fn declaration(info: &ir::DeclInfo) -> R<()> {
-    none(info.assume.as_ref().map(|a| a.span), "`@assume`")?;
     none(info.place.as_ref().map(|p| p.span), "`@place`")?;
     none(other(&info.labels).then_some(info.name_span), "a label")
 }

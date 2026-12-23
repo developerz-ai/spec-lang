@@ -235,15 +235,16 @@ impl<'l> Out<'_, 'l> {
         }
     }
 
-    /// What a `foreign` declaration is, beside its function: what a library's runtime binds.
+    /// What a `foreign` declaration is, beside its function: what a library's runtime binds. Its types are asked for when
+    /// it is, as those of a record are: one of another module may not be there yet while the modules load.
     fn foreign_decl(&mut self, info: &Info, x: &Extern, params: &[Param], result: &LTy) {
-        let class = self.rt("ExternInfo");
+        let (make, class) = (self.rt("extern"), self.rt("ExternInfo"));
         let params = self.param_infos(params);
         let result = self.type_value(result);
         let [id, lang, library, symbol] =
             [&info.qualified, &x.lang, &x.library, &x.symbol].map(|text| string_literal(text));
         self.file.line(format!(
-            "export const {}: {class} = {{ id: {id}, lang: {lang}, library: {library}, symbol: {symbol}, params: [{params}], result: {result} }};",
+            "export const {}: {class} = {make}({{ id: {id}, lang: {lang}, library: {library}, symbol: {symbol} }}, () => ({{ params: [{params}], result: {result} }}));",
             self.plan.foreign(info)
         ));
         self.file.blank();

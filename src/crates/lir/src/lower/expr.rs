@@ -11,7 +11,7 @@ use spec_lang_ir as ir;
 use spec_lang_ir::num::Num;
 use spec_lang_ir::{BinOp, Callee, CmpOp, EngineOp, ExprKind as K, InterpPart, LambdaBody as IrBody, UnOp};
 use spec_lang_syntax::Span;
-use spec_lang_types::ElseKind;
+use spec_lang_types::{ElseKind, Type};
 
 impl<'p> Code<'_, 'p> {
     pub(crate) fn exprs(&mut self, xs: &'p [ir::Expr]) -> R<Vec<Expr>> {
@@ -56,6 +56,9 @@ impl<'p> Code<'_, 'p> {
                 for p in parts {
                     out.push(match p {
                         InterpPart::Lit(s) => Part::Lit(s.clone()),
+                        InterpPart::Expr(x) if self.low.typed.ty(x).is_some_and(Type::names_parts) => {
+                            return Err(self.unsupported(x.span, "the text of a tuple whose parts have names"));
+                        }
                         InterpPart::Expr(x) => Part::Show(self.expr(x)?),
                     });
                 }
@@ -180,15 +183,20 @@ impl<'p> Code<'_, 'p> {
             K::EffectRead(x) if let Some(op) = self.engine(*x, span)? => ExprKind::Engine { op, args: Vec::new() },
             K::EffectRead(x) => ExprKind::EffectRead { handler: x.handler, op: x.op, name: prog.effect_name(*x) },
             K::Emit { event, args } => ExprKind::Emit { event: *event, args: self.args(args)? },
+            K::Start { task, args } => ExprKind::Start { task: *task, args: self.args(args)? },
+            // `expand` numbers the sites.
+            K::All { branches } => ExprKind::All { site: 0, branches: self.branches(branches)? },
+            K::Race { branches, timeout } => ExprKind::Race {
+                site: 0,
+                branches: self.branches(branches)?,
+                timeout: timeout.as_ref().map(|t| self.boxed(t)).transpose()?,
+            },
             K::Hole { name, .. } => ExprKind::Hole(name.clone()),
             K::Quant(..)
             | K::Lit(_)
             | K::Generic(_)
             | K::ArrayFill(_)
             | K::Old(_)
-            | K::Start { .. }
-            | K::All { .. }
-            | K::Race { .. }
             | K::Liveness { .. }
             | K::Borrow { .. }
             | K::Take { .. }
@@ -273,6 +281,10 @@ impl<'p> Code<'_, 'p> {
         self.by_place(args.len(), &written)
     }
 
+    fn branches(&mut self, all: &'p [ir::Branch]) -> R<Vec<Expr>> {
+        all.iter().map(|b| self.expr(&b.value)).collect()
+    }
+
     /// What the kernel performs of `x`: the handlers of core are not in the LIR.
     fn engine(&self, x: ir::Effect, span: Span) -> R<Option<EngineOp>> {
         let prog = self.low.prog;
@@ -285,7 +297,9 @@ impl<'p> Code<'_, 'p> {
                 | EngineOp::RandomInt
                 | EngineOp::RandomToken
                 | EngineOp::RandomSeed
-                | EngineOp::StoreConflict),
+                | EngineOp::StoreConflict
+                | EngineOp::TasksDrain
+                | EngineOp::TasksDead),
             ) => Ok(Some(op)),
             Some(_) => Err(self.unsupported(span, format!("`{}`", prog.effect_name(x)))),
         }
@@ -310,6 +324,9 @@ impl<'p> Code<'_, 'p> {
             && let Some(op) = asks(prog, f)
         {
             return Ok(ExprKind::Engine { op, args: Vec::new() });
+        }
+        if callee == Callee::Rule(prog.core.ids.crash) {
+            return Ok(ExprKind::Engine { op: EngineOp::Crash, args: Vec::new() });
         }
         if let Some(info) = info.filter(|info| prog.is_core(info)) {
             return Err(self.unsupported(span, format!("`{}`", info.name)));

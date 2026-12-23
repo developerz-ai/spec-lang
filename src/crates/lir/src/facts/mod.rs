@@ -142,6 +142,9 @@ impl Facts {
             if d.replay.is_some() || d.kind == RuleKind::Task {
                 new.add(&self.anything);
             }
+            // A call of a task finds or makes its run first, and that can refuse the key.
+            let runs = lir.kernel.iter().flat_map(|k| &k.runs).filter(|run| run.task.index() == i);
+            runs.for_each(|run| new.add(&self.rules[run.start.index()]));
             set(&mut self.rules[i], recursive(new, Callee::Rule(RuleId(id32(i)))));
         }
         for (h, handler) in lir.handlers.iter().enumerate() {

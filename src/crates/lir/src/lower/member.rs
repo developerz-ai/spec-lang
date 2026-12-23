@@ -26,6 +26,7 @@ impl<'p> Code<'_, 'p> {
             Some(Member::EventArg { by_rule }) => {
                 ExprKind::EventArg { recv: value, name: name.into(), by_rule: by_rule.clone() }
             }
+            Some(Member::GroupItem(i)) => ExprKind::Project { value, path: vec![PathStep::TupleItem(*i)] },
             Some(Member::Core(CoreHead::Range)) if name == "size" => {
                 return Ok(Expr::prim(Prim::ListSize, vec![items(*value)], ty, span));
             }

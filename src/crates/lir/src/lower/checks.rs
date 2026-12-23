@@ -61,6 +61,11 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     Ok(Test { info, params, result, result_check, given, body, mentions })
 }
 
+/// Whether the process may stop in a trace of the law.
+pub(super) fn traces_crash(prog: &ir::Program, law: &ir::LawDecl) -> bool {
+    law.trace().is_some_and(|(_, set)| set.rules.contains(&prog.core.ids.crash))
+}
+
 pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     let prog = low.prog;
     let d = prog.law(id);
@@ -71,7 +76,8 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     refuse::params(&d.params)?;
     let info = low.info(&d.info);
     let traced = d.trace();
-    let rules = || traced.map(|(_, set)| set.rules.clone()).unwrap_or_default();
+    let mut called = traced.map(|(_, set)| set.rules.clone()).unwrap_or_default();
+    called.retain(|r| *r != prog.core.ids.crash);
     let mut t = Code::new(low, info.qualified.clone());
     let params = decls::params(&mut t, &d.params)?;
     let steps = traced.and_then(|(i, _)| params.get(i)).map(|p| &p.ty);
@@ -83,7 +89,7 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         params,
         trace: traced.map(|(i, _)| i),
         beside: d.traces().nth(1).map(|(i, _)| i),
-        traced: rules(),
+        traced: called,
         fires: Vec::new(),
         start_rules: traced.map(|(_, set)| start_rules(prog, set)).unwrap_or_default(),
         whole_decides: whole_decides(prog, id),
@@ -91,8 +97,7 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         binds_stored: binds_stored(prog, id),
         caused,
         deadlines: if timed { deadlines(prog) } else { Vec::new() },
-        // Nothing here can be cut short.
-        crash: false,
+        crash: traces_crash(prog, d),
         timed,
         horizon: None,
         eventually: false,

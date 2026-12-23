@@ -97,7 +97,7 @@ fn every_check_ends_as_the_model_says() {
 /// that one of the two refuses is named here, and leaves the list with that form.
 #[test]
 fn every_program_ends_the_same_from_its_source() {
-    const REFUSED: &[&str] = &["blocks", "budget", "chance", "faults", "outside", "retry", "tasks", "ties", "timers"];
+    const REFUSED: &[&str] = &["chance", "faults", "outside"];
     let wanted = digests(&vectors().join("digests.tsv"));
     let libs = LibPath { dirs: vec![vectors().join("libs")], ..LibPath::default() };
     let (mut refused, mut wrong, mut asked) = (Vec::new(), Vec::new(), 0);

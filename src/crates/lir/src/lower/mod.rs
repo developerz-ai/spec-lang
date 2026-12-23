@@ -59,7 +59,15 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     let consts = each(&mut errors, prog.consts.len(), |i| decls::lower_const(&mut low, ConstId(i)));
     let states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
     let mut fns = each(&mut errors, own.first_fn.index(), |i| decls::lower_fn(&mut low, FnId(i)));
-    let rules = each(&mut errors, own.first_rule.index(), |i| decls::lower_rule(&mut low, RuleId(i)));
+    let mut rules = each(&mut errors, own.first_rule.index(), |i| decls::lower_rule(&mut low, RuleId(i)));
+    if prog.laws.iter().any(|l| checks::traces_crash(prog, l)) {
+        // A step of a trace can be one. Behind the program's rules it has the number that it has in the source's tree.
+        if own.crash == own.first_rule {
+            rules.push(decls::crash(&mut low));
+        } else {
+            errors.push(Diag::unsupported(prog.rule(own.crash).info.span, "a crash behind another rule of core"));
+        }
+    }
     let events = each(&mut errors, prog.events.len(), |i| decls::lower_event(&mut low, EventId(i)));
     let handlers =
         each(&mut errors, own.first_handler.index(), |i| handlers::lower_handler(&mut low, ir::HandlerId(i)));
@@ -309,9 +317,9 @@ impl<'p> Lowerer<'p> {
             why: i.why.clone(),
             span: i.span,
             args,
+            assume: i.assume.as_ref().map(|a| a.reason.clone()),
             // `refuse::declaration` lets nothing through that would fill these.
             place: None,
-            assume: None,
             notes: Vec::new(),
             labels: kinds(ir::LabelSet::of(&i.labels).join(self.labels.at(i.name_span))),
             via: Via::default(),

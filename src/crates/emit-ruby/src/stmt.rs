@@ -211,7 +211,10 @@ impl Fx<'_> {
                 vec![format!("{iter}.each do |{var}|\n{}\nend", code::indent_lines(&body)).replace("\n\nend", "\nend")]
             }
             StmtKind::While { cond, body } => {
+                // `while f do .. end` would take the `do` of a block for its own.
                 let cond = self.expr(cond)?.s;
+                let block = [" do\n", " do |"].iter().any(|x| cond.contains(x));
+                let cond = if block { format!("({cond})") } else { cond };
                 self.whiles += 1;
                 let body = self.stmts(body);
                 self.whiles -= 1;

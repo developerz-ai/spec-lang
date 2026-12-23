@@ -201,6 +201,7 @@ impl Lowerer<'_> {
             Type::Decimal(scale, unit) => with_unit(decimal(*scale, unit), unit),
             Type::Float(unit) => with_unit(LTy::Float, unit),
             Type::RangeOf(t) => LTy::range(one(t)?),
+            Type::Group(parts) => LTy::Tuple(parts.iter().map(|(_, t)| one(t)).collect::<Option<_>>()?),
             Type::Func(params, result) => LTy::func(params.iter().map(&mut one).collect::<Option<_>>()?, one(result)?),
             Type::Result(t) => LTy::Outcome(Box::new(one(t)?)),
             Type::Failure => LTy::Failure,
@@ -216,7 +217,6 @@ impl Lowerer<'_> {
             | Type::Date
             | Type::Data
             | Type::Brand(_)
-            | Type::Group(_)
             | Type::Atomic(_)
             | Type::Array(..)
             | Type::Var(_)

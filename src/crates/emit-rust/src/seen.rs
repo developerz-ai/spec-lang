@@ -152,8 +152,9 @@ fn places(cx: &mut Cx<'_>) -> [String; 2] {
             world.extend(see(cx, &s.check, &format!("&world.{field}")));
         }
     }
-    let traced: BTreeSet<RuleId> = lir.laws.iter().flat_map(|l| &l.traced).copied().collect();
-    for id in traced {
+    // What a trace causes leads to a world as well as what it calls.
+    let led: BTreeSet<RuleId> = lir.laws.iter().flat_map(|l| l.traced.iter().chain(&l.caused)).copied().collect();
+    for id in led {
         let (mut names, mut sees) = (Vec::new(), Vec::new());
         let params = &lir.rule(id).params;
         for (i, (p, name)) in params.iter().zip(names::params(params)).enumerate() {

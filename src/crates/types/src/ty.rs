@@ -223,6 +223,11 @@ impl Type {
         }
     }
 
+    /// Whether a value of it holds a tuple whose parts have names, which its text shows: `all(a: f(x), b: g(y))`.
+    pub fn names_parts(&self) -> bool {
+        self.any(&|t| matches!(t, Type::Group(_)))
+    }
+
     /// Whether a value of it holds a function, which has no `==`, no order and no text.
     pub fn holds_function(&self) -> bool {
         self.any(&|t| matches!(t, Type::Func(..)))
