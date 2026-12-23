@@ -212,6 +212,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `prove`: the claims of types, operations, indexes, `@pre` and `@post` in the bodies of functions and rules, each looked at alone; no law | yes | spec-lang prove |
 | `init`; `mcp`: `view`, `edit`, `test`, `build`, `diff`, `land`, `story`, `edges` and `ask` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
 | `land`: whether a change may go in: every check passes, and what is weaker than where the change left its branch is said in words, with the smallest input that passes now and did not, and needs a line `Weakens:` in a commit; no policy, no signature, no attestation | yes | spec-lang land |
+| `retrace`: the calls that an app wrote down, made again: where it replied something else than the program does, and which law they break, each with a test to paste; no printed app writes such a log yet | yes | spec-lang retrace |
 
 A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `prove` alone, of a claim whose certificate the kernel accepted; nothing prints `bounded`. A mistyped expression is refused before anything runs, and so are two units or two currencies that do not agree. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 

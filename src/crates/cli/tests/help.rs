@@ -81,6 +81,9 @@ fn every_example_runs() {
             if ["diff", "land"].contains(&command.as_str()) {
                 commit(&dir);
             }
+            if command == "retrace" {
+                std::fs::write(dir.join("calls.jsonl"), "{\"world\":{\"version\":1}}\n").unwrap();
+            }
             let out = run(&dir, args);
             let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
             assert!(out.status.success(), "spec-lang {args:?}\n{}{}", text(&out.stdout), text(&out.stderr));

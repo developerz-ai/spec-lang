@@ -27,6 +27,7 @@ mod prove_cmd;
 mod questions_cmd;
 mod render;
 mod repl_cmd;
+mod retrace_cmd;
 mod run_cmd;
 mod screen;
 mod sources;

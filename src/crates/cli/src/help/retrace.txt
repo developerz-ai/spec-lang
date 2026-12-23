@@ -1,0 +1,20 @@
+Make the calls that an app wrote down again: where it replied otherwise, and which law they break.
+
+usage: spec-lang retrace <log> [<project>] [options]
+
+<log> has one JSON object a line (`-`: the standard input); src/README.md says which. Every call is made in the
+interpreter, from the store that the log begins with, at its own time. For a reply that is not the program's there is a
+test that says what the program does; for a law that is false of the calls, the fewest of them that break it, as a test
+to paste. Both are what no run of `spec-lang test` came to.
+
+  --json              one JSON object on one line
+  --seed <n>          where the other parameters of a law come from (0)
+
+It writes nothing. It ends with
+  0                   every call was made again, every reply is the program's, no law is broken
+  1                   a reply differs, a law is broken, or the program has errors
+  2                   the command line is wrong
+  3                   nothing is wrong in the calls that were made again, and some were not: it says which, and why
+
+Examples
+  spec-lang retrace calls.jsonl

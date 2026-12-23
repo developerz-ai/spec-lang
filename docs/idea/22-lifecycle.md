@@ -133,7 +133,9 @@ claim marked monitored -> sampled check in production -> violation
   -> a person or the law's owner sets it -> runs on every backend, for ever
 ```
 
-A candidate arrives as source, blocked by a hole:
+The first half runs today: [`spec-lang retrace <log>`](../../src/README.md#retrace-the-calls-of-an-app-made-again) makes the calls that an app wrote down again in the interpreter, from the store they began with. A reply that is not the program's is a backend's mistake, and comes with a test that says what the program does; a law that the calls break comes with the fewest of them. No printed app writes such a log yet. A call with a `@pii` or `@secret` value is not in it, so what follows from one is not seen: the verb says at which line it stopped.
+
+The rest is design. A candidate arrives as source, blocked by a hole:
 
 ```slg
 use http;

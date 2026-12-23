@@ -33,6 +33,7 @@ pub mod prove;
 pub mod reading;
 pub mod repair;
 mod reply;
+pub mod retrace;
 mod rows;
 pub mod run;
 pub mod session;

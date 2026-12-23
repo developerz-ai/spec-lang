@@ -17,9 +17,10 @@
 | `ask` | what the program does that no check says, as questions to whoever approves: the smallest input, what happens there today, and each answer as an edit ([08](08-approval-and-anti-cheating.md#approving)) |
 | `prove` | climb the evidence ladder under a deterministic step budget |
 | `build` | generate the software and migrations |
+| `retrace` | the calls that an app wrote down, made again: which reply is not the program's, which law they break ([22](22-lifecycle.md#production-feeds-the-next-test)) |
 | `land` | whether a change may go in: the checks pass, and nothing is weaker without a word ([08](08-approval-and-anti-cheating.md#what-land-does)) |
 
-The same are the MCP tools; a vocabulary adds selectors, never a tool. On the command line output is text for a person and JSON with `--json`; over MCP it is always JSON. A large payload becomes a handle, never a truncation.
+The same, but for `prove` and `retrace`, are the MCP tools; a vocabulary adds selectors, never a tool. On the command line output is text for a person and JSON with `--json`; over MCP it is always JSON. A large payload becomes a handle, never a truncation.
 
 Editing files with ordinary tools stays legal; a daemon parses the change into the same operations.
 

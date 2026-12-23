@@ -26,6 +26,11 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
         Err(why) => {
             match &why {
                 _ if json => render::reply(why.reply("land")),
+                NoSides::Stopped(_, stopped) if markdown => {
+                    let errors = render::count(stopped.errors().len(), "error");
+                    let said = render::diags(stopped.errors(), stopped.sources());
+                    emit(&format!("### Does not land: the program has {errors}\n\n```text\n{said}```\n"));
+                }
                 NoSides::Asked(why) => complain(&format!("error: {why}\n")),
                 NoSides::Stopped(_, stopped) => complain(&render::diags(stopped.errors(), stopped.sources())),
             }

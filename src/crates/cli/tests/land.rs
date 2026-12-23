@@ -310,6 +310,11 @@ weaker, and no commit says why
 ";
     assert!(out.contains(shown), "{out}");
     assert!(include_str!("../../../README.md").contains(shown), "the example of the documentation");
+    let wrong = Repo::new("text-wrong", SHOP);
+    wrong.write(&SHOP.replace("days > 30", "dayz > 30"));
+    let (code, comment, _) = wrong.land(&["HEAD", "--markdown"]);
+    assert!(code == Some(1) && comment.starts_with("### Does not land: the program has 1 error\n"), "{comment}");
+    assert!(comment.contains("error[E-NAME-UNKNOWN]"), "{comment}");
     let (_, comment, _) = repo.land(&["HEAD", "--markdown"]);
     assert!(comment.starts_with("### Does not land yet: 1 is weaker, and no commit says why\n"), "{comment}");
     assert!(comment.contains("- [ ] **`shop.refund`** (rule)\n"), "{comment}");

@@ -401,6 +401,47 @@ Each statement is shown with its answer, the entries of the states it changed, a
 
 `spec-lang repl` takes the same line after line, each behind those before it, and reads the program anew for each. `:undo` takes the last back, `:test` prints the lines as a test, `:again` tries all once more. A line with a mistake is not kept.
 
+## `retrace`: the calls of an app, made again
+
+`test` tries calls that nobody made yet. `spec-lang retrace <log>` makes those that somebody made: it reads what an app wrote down, makes each call in the interpreter, from the same store and at the same time, and says where the app replied something else than the program does, and which law the calls break.
+
+```text
+line 6: take("Ann", by: 3)
+  app    2
+  here   1
+  test   add to bank
+         test take_works = {
+           open("Ann") -> 1;
+           ..
+```
+
+A log is a file of JSON lines, one for each call, in the order in which the store saw them. Values are written as [the store](../libs/cli/real/README.md#the-store) has them.
+
+| Key | Holds |
+|---|---|
+| `rule` | the whole name of the rule that was called: `"todo.board.add"` |
+| `args` | its arguments, an object by the names of the parameters. One that was left out, for it has a default, is not in it |
+| `ok`, or `fails` | what it replied, `null` for nothing; or the name of the error it failed with, `"NotFound"` |
+| `at` | the `now()` of the call, as the store writes a `Time`. Absent where the program reads no clock |
+| `from` | the hash of the store that the call read: FNV-1a, 64 bits, over its bytes, as 16 digits; `"cbf29ce484222325"`, that of no bytes, where there was no file. May be absent |
+| `hidden` | the names of the parameters whose arguments are not shown, for they are `@pii` or `@secret`, and `"reply"` where the reply is. May be absent |
+| `world` | on a line without a `rule`: the store before the next call, or `null` where a state in it is hidden. The first line is one, unless the store was empty |
+
+| Rule | Means |
+|---|---|
+| The program is right | the interpreter is what the source means, so a reply that differs is a mistake of a printer or a runtime, or the app was built from another source. The `test` says what the program does, with as few of the calls before it as lead there. It has been run; there is one for the first such call of each rule |
+| A law is asked of the calls as they were | of up to 100 that follow each other, each such piece half over the next. Shown are the fewest that break it, with the values they had, and the calls before them that lead there, where the log begins with an empty store and at most 100 calls do; `line` is the call after which it was false. A law that compares two runs, one with a `@given` and one without a trace is not asked, and counted |
+| What cannot be followed is said | at an argument that is hidden, a store that is not the one the program has, a call at which the program stops, the calls end, up to the next line with a `world`, or with a `from` that is the hash of the store the program has: what was not made has changed nothing. The reply says at which line, why, and how many calls were not made |
+| A line without an end is left out | the app was stopped while it wrote it, or writes it still |
+
+| Exit code | Is |
+|---|---|
+| 0 | every call was made again, every reply is the program's, no law is broken |
+| 1 | a reply differs, a law is broken, or the program has errors |
+| 3 | nothing is wrong in the calls that were made again, and some were not |
+
+No printed app writes a log yet: `<BIN>_LOG` is to say where, beside `<BIN>_STORE`. A program that draws (`Id.fresh()`, `random.int(..)`) gives other values here than it gave there, so its calls are followed up to the first store that shows one.
+
 ## `explain` and the lessons
 
 `spec-lang explain` lists what there is: the ten lessons of [`docs/learn/`](../docs/learn/README.md), the words of the language, the libraries and the codes.
@@ -511,7 +552,7 @@ A drawn value is told by its own place, so it must not repeat what another place
 
 ### The reply
 
-With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `story`, `edges` and `ask` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges` and `ask` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
 
 ```json
 {"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
@@ -546,6 +587,7 @@ With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `story`
 | `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |
 | `diff` | `old`, `new`: `name` and `program` of each; `changed` and `through`, the declarations that say something else and those that only answer differently: `decl`, `kind`, `at`, `through` (what they lean on that changed), `shape` (fields, variants and parameters that are new, gone or taken to be renamed, and what it promises otherwise), `witnesses`, how many `runs` there were, how many were `silent` and `why`; `leaning`, how many others lean on a change and showed nothing; `renamed`, `added`, `gone`; `whole`: the `traces` and `steps` of whole programs. A witness: what it `asks` (`was`, where the old program writes that otherwise), the answers `old` and `new`, the `start` as in a counterexample, the `trace` of a law, what `differs` in the world after it, and with `--story` its `story`: `lines`, what happens `now`, what `was`, and the `test` for `edit`; `untold` counts those without one. On a program with errors `side` says which |
 | `land` | `verdict`: `lands`, `weaker` or `red`; `base`: `name`, and `program`, `null` where there is none that checks; `weaker`, of each declaration `decl`, `kind`, `at`, whether it is `gone`, `what` is not as it was in words, the witnesses `passesNow` and `refusedNow` as in a `diff`, how hard anybody `looked` where there is none, and what was `said`: `commit`, `of`, `why`, or `null`; `stronger`: `how`; how many others `answers` counts that answer otherwise; `unheard`: words about nothing that is weaker; the `counts` of a `test`; `red`: the names of the checks that do not pass |
+| `retrace` | `verdict`: `agrees`, `wrong` or `partly`; how many `calls` the log has, and how many were `made` again; `differs`: `line`, `call`, what the `app` replied and what the `program` does, `test`, a request to `edit`, absent where none can say it; `laws`: how many were `asked` and `unasked`; `broken`: `law`, `line`, `call`, `null` where the store of the line breaks it, and the diagnostic of each beside; `gaps`: `line`, `why`, how many `calls` were not made for it; whether the last line was `cut`, and whether the laws `ranOut` of steps |
 | `story` | `stories`, of each check: `check`, `kind`, `title`, `whys` (`of`, `why`), `claims`, `lines` (`word`, `text`, `depth`, and `broke` on the one that went wrong), `status`, `ends` in words, `diagram` in Mermaid |
 | `edges` | `decl`, `kind`, `at`; `choices`: `kind` (`access`, `guard`, `if`, `while`, `arm`, `compare`), `asks` as it is written, `at`, `holds` and `fails` (`asks`, `gives`, `world`: absent when no call was found), `edge` when nothing is between the two; `table`, the texts to paste; `drawn`: there is none, since what it does hangs on numbers or ids that it draws, and a test draws others; `outOfReach`, the states of other modules that some calls need; `hidden`, how many calls have a value that is not shown and are not in the table; `runs`, `seed` |
 | `ask` | `questions`: `about` (what a wrong answer costs), `decl`, `lines` as in a story, `today`, `otherwise`, the change (`op`, `at`, `was`, `is`), `yes`, `no` and `mend` as requests to `edit`, `settles`; how many changes were `tried`, are `waiting`, were `unnoticed`, and of those `alike`, `unsaid`, `hidden`; how many were `undecided`, for the steps they took |
@@ -635,7 +677,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds |
 | `prove` | what a body claims of its values as terms of the kernel, the search for certificates, and the audit that holds the terms against runs of the LIR evaluator |
-| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `story`, `edges`, `ask` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
+| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges`, `ask` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
 | `lsp` | the language server of the editors: the open documents over the files, what is asked about a place in one. What it gives: [`editors/README.md`](../editors/README.md#the-language-server) |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |
