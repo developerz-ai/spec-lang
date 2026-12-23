@@ -36,9 +36,16 @@ export async function packages(release: string, out: string): Promise<void> {
   for (const platform of PLATFORMS) {
     const file = binary(platform);
     const { os, cpu, target } = platform;
-    const manifest = { name: nameOf(platform), description: `spec-lang for ${target}`, ...common, os: [os], cpu, files: [file] };
+    const manifest = {
+      name: nameOf(platform),
+      description: `spec-lang for ${target}`,
+      ...common,
+      os: [os],
+      cpu,
+      files: [file, "LICENSES.txt"],
+    };
     await pack(out, manifest, async (dir) => {
-      await Bun.$`tar -xzf ${join(release, archive(platform))} -C ${dir} ${file}`.quiet();
+      await Bun.$`tar -xzf ${join(release, archive(platform))} -C ${dir} ${file} LICENSES.txt`.quiet();
       chmodSync(join(dir, file), 0o755);
     });
   }

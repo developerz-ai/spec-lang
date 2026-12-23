@@ -46,10 +46,6 @@ runs:
     - if: contains(inputs.tools, ',docker,')
       shell: bash
       run: docker version # the image has it
-    - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
-      if: contains(inputs.tools, ',deny,')
-      with:
-        tool: cargo-deny@0.22.3
 
     - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
       if: contains(inputs.tools, ',ruby,')

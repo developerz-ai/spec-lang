@@ -7,6 +7,7 @@ import { ROOT } from "../lib/files.ts";
 import { locked, repeated } from "./bump.ts";
 import { CHANGELOG, notes, sections } from "./changelog.ts";
 import { formula, sums } from "./homebrew.ts";
+import { library, linked, page } from "./licenses.ts";
 import { nameOf, packages } from "./npm.ts";
 import { archive, binary, PLATFORMS } from "./platforms.ts";
 import { broken, promised, promises } from "./promises.ts";
@@ -20,12 +21,13 @@ afterAll(() => rmSync(work, { recursive: true }));
 async function files(): Promise<string> {
   const dir = join(work, "release");
   mkdirSync(join(dir, "in"), { recursive: true });
+  writeFileSync(join(dir, "in/LICENSES.txt"), "- notify 9.0.1: CC0-1.0");
   for (const platform of PLATFORMS) {
     const program = join(dir, "in", binary(platform));
     writeFileSync(program, `#!/bin/sh\necho "${platform.target}: $*"\n[ "$1" != fail ] || exit 3\n[ "$1" != wait ] || exec sleep 60\n`, {
       mode: 0o755,
     });
-    await Bun.$`tar -czf ${join(dir, archive(platform))} -C ${join(dir, "in")} ${binary(platform)}`.quiet();
+    await Bun.$`tar -czf ${join(dir, archive(platform))} -C ${join(dir, "in")} ${binary(platform)} LICENSES.txt`.quiet();
   }
   rmSync(join(dir, "in"), { recursive: true });
   return dir;
@@ -47,6 +49,7 @@ describe("the packages for npm", () => {
       await Bun.$`bun add spec-lang@${version()}`.cwd(app).env(env).quiet();
       const installed = [...new Bun.Glob("node_modules/@spec-lang/*").scanSync({ cwd: app, onlyFiles: false })];
       expect(installed).toEqual([`node_modules/${nameOf(here as (typeof PLATFORMS)[number])}`]);
+      expect(readFileSync(join(app, installed[0] ?? "", "LICENSES.txt"), "utf8")).toContain("notify");
       const program = join(app, "node_modules/.bin/spec-lang");
       const ran = Bun.spawnSync([program, "test", "a b"], { env });
       expect([ran.exitCode, ran.stdout.toString()]).toEqual([0, `${here?.target}: test a b\n`]);
@@ -132,6 +135,59 @@ describe("what a major version promises", () => {
       "the tool view asks for seed now",
       "the tool edit is gone",
     ]);
+  });
+});
+
+describe("cargo binstall", () => {
+  it("finds the files of a release under the names they have", () => {
+    const { package: cli, bin } = Bun.TOML.parse(readFileSync(join(ROOT, "src/crates/cli/Cargo.toml"), "utf8")) as {
+      package: { repository: object; metadata: { binstall: Record<string, string> } };
+      bin: { name: string }[];
+    };
+    const { "pkg-url": url = "", "bin-dir": inside = "" } = cli.metadata.binstall;
+    const fill = (text: string, of: Record<string, string>) => text.replace(/\{ ([a-z-]+) \}/g, (_, name) => of[name] ?? "?");
+    for (const platform of PLATFORMS) {
+      const { target, os } = platform;
+      const all = { repo: "R", version: version(), target, bin: bin[0]?.name ?? "", "binary-ext": os === "win32" ? ".exe" : "" };
+      expect(fill(url, all)).toBe(`R/releases/download/v${version()}/${archive(platform)}`);
+      expect(fill(inside, all)).toBe(binary(platform));
+    }
+  });
+});
+
+describe("the licences", () => {
+  it("name each part, and each text once, however its lines are broken", () => {
+    const part = (name: string, ...texts: string[]) => ({ name, license: "MIT", from: "https://a.example", texts });
+    const text = page("Title", [part("a 1", "MIT\nof Ana"), part("b 2", "\nMIT of\nAna\n", "MIT of Bo")]);
+    expect(text).toStartWith("Title\n\n- a 1: MIT, https://a.example [1]\n- b 2: MIT, https://a.example [1] [2]\n\n---");
+    expect(text.match(/of\s+Ana/g)).toHaveLength(1);
+    expect(text).toContain("[2]\n\nMIT of Bo\n");
+  });
+
+  it("are those of what is linked, on whatever system, and not of what builds or tests it", () => {
+    const crate = (name: string, source: string | null = "registry") => ({
+      id: name,
+      name,
+      version: "1",
+      source,
+      license: "MIT",
+      repository: null,
+      manifest_path: "",
+    });
+    const dep = (pkg: string, ...kinds: (string | null)[]) => ({ pkg, dep_kinds: kinds.map((kind) => ({ kind })) });
+    const nodes = [
+      { id: "cli", deps: [dep("own", null), dep("cc", "build"), dep("rand", "dev")] },
+      { id: "own", deps: [dep("windows", null), dep("both", "dev", null)] },
+      ...["cc", "rand", "windows", "both", "other"].map((id) => ({ id, deps: [] })),
+    ];
+    const packages = [crate("cli", null), crate("own", null), ...["cc", "rand", "windows", "both", "other"].map((n) => crate(n))];
+    expect(linked({ packages, resolve: { nodes } }, "cli").map((p) => p.name)).toEqual(["both", "windows"]);
+  });
+
+  it("of Rust's library are read from its page, and a page of another form is refused", () => {
+    const html = Array.from({ length: 12 }, (_, i) => `<p>x</p><pre>\n&#34;${i}&#34; &lt;a&gt;</pre>`).join("\n");
+    expect(library(html).texts[3]).toBe('\n"3" <a>');
+    expect(() => library("<pre>one</pre>")).toThrow("another form");
   });
 });
 

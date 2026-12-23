@@ -235,7 +235,7 @@ export const LEGS: Leg[] = [
     tools: [],
     run: [
       "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p .",
-      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release,gate}/*.sh scripts/poc/template/bin/* scripts/hooks/pre-commit .devcontainer/check",
+      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release,docs,gate}/*.sh scripts/poc/template/bin/* scripts/hooks/pre-commit .devcontainer/check",
     ],
     fix: ["cd scripts && bun install --frozen-lockfile --silent && bunx biome check --write ."],
     landing: true,
@@ -431,6 +431,15 @@ export const LEGS: Leg[] = [
     fix: [`bun scripts/docs/quotes.ts --write ${QUOTING.join(" ")}`],
     landing: true,
     seconds: 3,
+  },
+  {
+    name: "try-it",
+    area: "src",
+    about: 'what README.md says under "Try it" works, down to the printed app that is built and started',
+    inputs: [...compilerWithout([...othersThan("ts"), ...APART]), "libs/cli/**", "README.md", "scripts/docs/try-it.sh"],
+    tools: ["compiler"],
+    run: ["scripts/docs/try-it.sh"],
+    seconds: 5,
   },
   // As poc() has it for the ones that are there: a change of the language that the template does not follow is seen before it lands.
   {

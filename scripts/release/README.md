@@ -12,6 +12,7 @@ One file for each system, the editor extension, the packages for npm, the Homebr
 | `try-npm.sh`, `try-brew.sh` | installs what npm and Homebrew would get, from a registry and a tap on this machine |
 | `version.sh`, `bump.ts <version>` | the version of this commit, from `src/Cargo.toml`; and setting it there and where it is repeated |
 | `promises.ts`, `promised.json` | the codes and tools that programs go by, as the last release had them: a test asks that none is gone within a major version |
+| `licenses.ts`, `musl.txt` | `LICENSES.txt` in every archive and package: the crates inside, Rust's standard library and musl, each with its notices |
 | `platforms.ts` | the machines there is a release for, and what npm calls them |
 
 | System | Target | Built and tried on |
@@ -62,6 +63,10 @@ From then on publishing a release publishes them, with provenance and without a 
 
 `homebrew.ts` writes the formula from the sums. Once: make a repository `homebrew-tap` in the organisation, give it a deploy key that may write, put its private half here into the secret `HOMEBREW_TAP_KEY` of an environment `homebrew`, and set the variable `HOMEBREW_TAP` to `developerz-ai/homebrew-tap`. Then `brew install developerz-ai/tap/spec-lang` follows each release. Until then the formula is a file of the release.
 
+## Cargo
+
+`cargo binstall --git https://github.com/developerz-ai/spec-lang spec-lang-cli` gets the file of the release instead of building it: `[package.metadata.binstall]` in [the crate](../../src/crates/cli/Cargo.toml) says where it is. `cargo install --locked --git ..` builds it, which the rehearsal does too. The crates are not on crates.io.
+
 ## In somebody else's workflow
 
 ```yaml
@@ -74,9 +79,14 @@ jobs:
     runs-on: ubuntu-latest # or macos-latest, windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # `land` reads what the change is made of
       - uses: developerz-ai/spec-lang/.github/actions/setup@v1.0.0 # or the full commit
       - run: spec-lang fmt --check .
       - run: spec-lang test --deny warnings
+      - if: github.event_name == 'pull_request'
+        shell: bash
+        run: spec-lang land "origin/$GITHUB_BASE_REF" # red when the change weakens a rule, a law or a test and no commit says why
 ```
 
 [The action](../../.github/actions/setup/action.yml) takes the release of the version it is used at, or `version:`, checks its sum and its attestation, and puts it on the `PATH`. Its output `version` is what `spec-lang --version` says.

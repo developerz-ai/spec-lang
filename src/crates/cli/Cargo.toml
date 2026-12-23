@@ -5,10 +5,18 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "spec-lang"
 path = "src/main.rs"
+
+# Where `cargo binstall --git` gets the program from: the files of a release (scripts/release/platforms.ts).
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/spec-lang-{ target }.tar.gz"
+pkg-fmt = "tgz"
+bin-dir = "{ bin }{ binary-ext }"
 
 [dependencies]
 spec-lang-wire.workspace = true

@@ -35,6 +35,7 @@ ${block("linux")}
 
   def install
     bin.install "spec-lang"
+    prefix.install "LICENSES.txt"
     generate_completions_from_executable(bin/"spec-lang", "completions")
   end
 

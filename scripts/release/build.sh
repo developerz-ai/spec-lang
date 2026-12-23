@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build.sh <target> <dir>: the toolchain for one target as <dir>/spec-lang-<target>.tar.gz, one file inside. A binary this machine can run is tried first.
+# build.sh <target> <dir>: the toolchain for one target as <dir>/spec-lang-<target>.tar.gz, and in it LICENSES.txt with the notices of what it holds. A binary this machine can run is tried first.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 target=$1
@@ -24,5 +24,6 @@ if [[ $target == *linux* ]] && ldd "$built" 2>/dev/null | grep -q '=>'; then
 fi
 
 scripts/release/try.sh "$built"
-tar -czf "$dir/spec-lang-$target.tar.gz" -C "$(dirname "$built")" "$file"
+bun scripts/release/licenses.ts > "$(dirname "$built")/LICENSES.txt"
+tar -czf "$dir/spec-lang-$target.tar.gz" -C "$(dirname "$built")" "$file" LICENSES.txt
 echo "$dir/spec-lang-$target.tar.gz"
