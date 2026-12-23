@@ -114,9 +114,10 @@ pub rule step(pad: Pad) = {
 
   for c in crawlers.values { crawlers[c.no] = physics.patrol(c); }
 
+  let hero = physics.body(at);
   for g in stage.gems {
     if not (g.no in taken)
-      and geom.touches(physics.body(at), b: geom.around_centre(g.at, half: physics.gem_half))
+      and geom.touches(hero, b: geom.around_centre(g.at, half: physics.gem_half))
     {
       taken.insert(g.no);
       out.line("{t} gem {g.no}");
@@ -125,7 +126,7 @@ pub rule step(pad: Pad) = {
 
   var alive = true;
   for c in crawlers.values {
-    if alive and geom.touches(physics.body(at), b: physics.crawler_box(c)) {
+    if alive and geom.touches(hero, b: physics.crawler_box(c)) {
       if physics.stomps(at.y, vy: vy, c: c) {
         crawlers.remove(c.no);
         player =
@@ -144,7 +145,7 @@ pub rule step(pad: Pad) = {
   }
 
   let goal = geom.around_feet(stage.goal, half: physics.goal_half);
-  if alive and geom.touches(physics.body(at), b: goal) {
+  if alive and geom.touches(hero, b: goal) {
     mode = Won;
     out.line("{t} won");
   }

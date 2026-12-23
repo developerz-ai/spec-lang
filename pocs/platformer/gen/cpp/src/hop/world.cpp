@@ -23,17 +23,17 @@ bool valid(const View& value) {
          std::ranges::all_of(value.crawlers, [](const auto& item) { return valid(item); });
 }
 
-// fn hop.world.far (hop/world.slg:156)
+// fn hop.world.far (hop/world.slg:157)
 rt::Int far(const slg_program::hop::geom::Vec3& at) {
   return rt::max(rt::abs(at.x), rt::abs(at.z));
 }
 
-// fn hop.world.may_jump (hop/world.slg:163)
+// fn hop.world.may_jump (hop/world.slg:164)
 bool may_jump(const slg_program::hop::model::Player& p) {
   return (p.grounded || p.coyote > 0_i) || p.riding.has_value();
 }
 
-// fn hop.world.on_beat (hop/world.slg:171)
+// fn hop.world.on_beat (hop/world.slg:172)
 bool on_beat(const slg_program::hop::model::Crawler& c, const slg_program::hop::model::Crawler& home) {
   rt::claim(valid(home), "argument `home`");
   return [&] {
@@ -58,7 +58,7 @@ bool on_beat(const slg_program::hop::model::Crawler& c, const slg_program::hop::
   }();
 }
 
-// fn hop.world.mode_text (hop/world.slg:200)
+// fn hop.world.mode_text (hop/world.slg:201)
 rt::Text mode_text(slg_program::hop::model::Mode m) {
   switch (m) {
     case slg_program::hop::model::Mode::Playing: {
@@ -75,7 +75,7 @@ rt::Text mode_text(slg_program::hop::model::Mode m) {
 }
 
 // one line that sums up a run, printed after the last tick
-// fn hop.world.summary (hop/world.slg:206)
+// fn hop.world.summary (hop/world.slg:207)
 rt::Text summary(program::Machine& ctx) {
   return rt::concat({"end ", rt::str(ctx.world.ticks), " ", slg_program::hop::world::mode_text(ctx.world.mode),
                      " gems ", rt::str(rt::size(ctx.world.taken)), "/", rt::str(rt::size(ctx.world.stage.gems)),
@@ -83,7 +83,7 @@ rt::Text summary(program::Machine& ctx) {
                      slg_program::hop::geom::vec_text(ctx.world.player.at)});
 }
 
-// fn hop.world.view (hop/world.slg:221)
+// fn hop.world.view (hop/world.slg:222)
 slg_program::hop::world::View view(program::Machine& ctx) {
   return rt::checked(slg_program::hop::world::View{.stage = ctx.world.stage,
                                                    .ticks = ctx.world.ticks,
@@ -200,19 +200,18 @@ void step(program::Machine& ctx, const slg_program::hop::model::Pad& pad) {
   for (const auto& c : rt::values(ctx.world.crawlers)) {
     ctx.put(ctx.world.crawlers, c.no, slg_program::hop::physics::patrol(c));
   }
+  const auto hero = slg_program::hop::physics::body(at);
   for (const auto& g : ctx.world.stage.gems) {
     if (!rt::contains(ctx.world.taken, g.no) &&
         slg_program::hop::geom::touches(
-            slg_program::hop::physics::body(at),
-            slg_program::hop::geom::around_centre(g.at, slg_program::hop::physics::gem_half))) {
+            hero, slg_program::hop::geom::around_centre(g.at, slg_program::hop::physics::gem_half))) {
       ctx.insert(ctx.world.taken, g.no);
       ctx.use(ctx.out).line(rt::concat({rt::str(t), " gem ", rt::str(g.no)}));
     }
   }
   bool alive = true;
   for (const auto& c : rt::values(ctx.world.crawlers)) {
-    if (alive && slg_program::hop::geom::touches(slg_program::hop::physics::body(at),
-                                                 slg_program::hop::physics::crawler_box(c))) {
+    if (alive && slg_program::hop::geom::touches(hero, slg_program::hop::physics::crawler_box(c))) {
       if (slg_program::hop::physics::stomps(at.y, vy, c)) {
         ctx.erase(ctx.world.crawlers, c.no);
         rt::claim((std::ranges::all_of(ctx.world.crawlers, [](const auto& entry) { return valid(entry.second); })),
@@ -242,7 +241,7 @@ void step(program::Machine& ctx, const slg_program::hop::model::Pad& pad) {
     alive = false;
   }
   const auto goal = slg_program::hop::geom::around_feet(ctx.world.stage.goal, slg_program::hop::physics::goal_half);
-  if (alive && slg_program::hop::geom::touches(slg_program::hop::physics::body(at), goal)) {
+  if (alive && slg_program::hop::geom::touches(hero, goal)) {
     ctx.assign(ctx.world.mode, slg_program::hop::model::Mode::Won);
     ctx.use(ctx.out).line(rt::concat({rt::str(t), " won"}));
   }

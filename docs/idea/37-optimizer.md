@@ -50,9 +50,28 @@ Four rules keep it honest.
 | **Deoptimisation as a contract**: a specialised path is valid only while its assumption holds, and falls back when it fails | HotSpot deopt, Truffle | a strategy's precondition is a stated fact; a pinned strategy whose fact disappears is a build error, not a slow path | by design in the strategy catalogue ([10](10-compiler-and-ir.md)) |
 | **Partial evaluation of an interpreter**: specialise the engine to one program and get compiled code | Truffle and Graal, the Futamura projections | the engine is an interpreter over the IR; a backend for its own language is the first projection | not yet: a route to a native target |
 | **Class-data sharing, snapshots**: start from a saved heap instead of building it | JVM CDS and AppCDS, V8 snapshots | everything pure in an app is known at build time | not yet; Bun's `--bytecode` is the same idea and was used by hand |
+| **Loop-invariant code motion**: a call in a loop or a lambda whose arguments do not change there is worked out once | gcc, LLVM LICM | a `fn` is pure | **counted and dropped**: one program gains, and its source says it now ([below](#counted-and-dropped)) |
 | **Superoptimisation**: search small rewrites and keep the cheapest that passes | Souper, STOKE | the tests and laws are the equivalence oracle | not yet |
 
 The last column is the honest one: half of what is listed was done by hand and is not yet done by the compiler.
+
+### Counted and dropped
+
+A pass that lifts a pure call out of a loop or a lambda. Before it was written, the calls it would lift were counted: of all the nodes that the LIR evaluator evaluates in a program's own checks, the share that goes into evaluating such a call again.
+
+| Program | Places | Share |
+|---|---|---|
+| platformer | 10 | 22.5 % |
+| together | 1 | 0.11 % |
+| chess | 6 | 0.09 % |
+| consensus | 1 | 0.03 % |
+| sheet | 1 | 0.01 % |
+| todo-app | 0 | 0 |
+| `src/corpus`, 125 programs | in 1 program | 0.00 % |
+
+One program gains, and four lines of its source do the same: `let hero = physics.body(at);` before the loops. A pass would need the form at the first use, since the calls can stop by an overflow: a list without an item must not run them, so lifting them to before the loop is not the same program.
+
+Method: 2026-12-23, an evaluator that counts, each check with its standard sample. It counts nodes, not time, and checks, not the apps as they are used; the LIR refuses 17 more programs of the corpus.
 
 ## Representation: the compiler picks the types
 

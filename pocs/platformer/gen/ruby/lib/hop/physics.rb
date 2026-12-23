@@ -156,7 +156,8 @@ module Hop
       if v == 0
         return Axis.new(pos: at.x, vel: 0)
       end
-      hits = solids.select { |s| Hop::Geom.overlaps(body(at.with(x: Spec.int(at.x + v))), s.box) }
+      next_ = body(at.with(x: Spec.int(at.x + v)))
+      hits = solids.select { |s| Hop::Geom.overlaps(next_, s.box) }
       if hits.size == 0
         return Axis.new(pos: Spec.int(at.x + v), vel: v)
       end
@@ -166,12 +167,13 @@ module Hop
       Axis.new(pos: Spec::Lists.max(hits.map { |it| it.box.hi.x }) + body_half.x, vel: 0)
     end
 
-    # fn slide_z (hop/physics.slg:101)
+    # fn slide_z (hop/physics.slg:102)
     def self.slide_z(at, v, solids)
       if v == 0
         return Axis.new(pos: at.z, vel: 0)
       end
-      hits = solids.select { |s| Hop::Geom.overlaps(body(at.with(z: Spec.int(at.z + v))), s.box) }
+      next_ = body(at.with(z: Spec.int(at.z + v)))
+      hits = solids.select { |s| Hop::Geom.overlaps(next_, s.box) }
       if hits.size == 0
         return Axis.new(pos: Spec.int(at.z + v), vel: v)
       end
@@ -181,10 +183,11 @@ module Hop
       Axis.new(pos: Spec::Lists.max(hits.map { |it| it.box.hi.z }) + body_half.z, vel: 0)
     end
 
-    # fn fall (hop/physics.slg:109)
+    # fn fall (hop/physics.slg:111)
     # @why solids stop the body both ways; a mover's top only catches feet that were above it
     def self.fall(at, v, solids, tops)
-      hits = solids.select { |s| Hop::Geom.overlaps(body(at.with(y: Spec.int(at.y + v))), s.box) }
+      next_ = body(at.with(y: Spec.int(at.y + v)))
+      hits = solids.select { |s| Hop::Geom.overlaps(next_, s.box) }
       if hits.size > 0 && v > 0
         return (Fall.new(
           y: Spec::Lists.min(hits.map { |it| it.box.lo.y }) - body_half.y,
@@ -216,7 +219,7 @@ module Hop
       )
     end
 
-    # fn patrol (hop/physics.slg:132)
+    # fn patrol (hop/physics.slg:135)
     # @why a crawler walks to the end of its beat and turns
     def self.patrol(c)
       x = c.at.x + c.dir * c.speed
@@ -229,7 +232,7 @@ module Hop
       c.with(at: c.at.with(x:))
     end
 
-    # fn stomps (hop/physics.slg:146)
+    # fn stomps (hop/physics.slg:149)
     # @why from above and falling, on the upper half: a stomp; any other touch hurts
     def self.stomps(feet, vy, c) = vy < 0 && feet >= c.at.y + stomp_line
   end

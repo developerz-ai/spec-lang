@@ -92,7 +92,8 @@ pub fn facing(pad: Pad, was: Int) -> Int = {
 @why("move on one axis, then stop flush against the first solid in the way")
 pub fn slide_x(at: Vec3, v: Int, solids: List[Solid]) -> Axis = {
   if v == 0 { return Axis(at.x, vel: 0); }
-  let hits = solids.filter(s => geom.overlaps(body(at.with(x: at.x + v)), b: s.box));
+  let next = body(at.with(x: at.x + v));
+  let hits = solids.filter(s => geom.overlaps(next, b: s.box));
   if hits.size == 0 { return Axis(at.x + v, vel: v); }
   if v > 0 { return Axis(hits.map(it.box.lo.x).min() - body_half.x, vel: 0); }
   return Axis(hits.map(it.box.hi.x).max() + body_half.x, vel: 0);
@@ -100,7 +101,8 @@ pub fn slide_x(at: Vec3, v: Int, solids: List[Solid]) -> Axis = {
 
 pub fn slide_z(at: Vec3, v: Int, solids: List[Solid]) -> Axis = {
   if v == 0 { return Axis(at.z, vel: 0); }
-  let hits = solids.filter(s => geom.overlaps(body(at.with(z: at.z + v)), b: s.box));
+  let next = body(at.with(z: at.z + v));
+  let hits = solids.filter(s => geom.overlaps(next, b: s.box));
   if hits.size == 0 { return Axis(at.z + v, vel: v); }
   if v > 0 { return Axis(hits.map(it.box.lo.z).min() - body_half.z, vel: 0); }
   return Axis(hits.map(it.box.hi.z).max() + body_half.z, vel: 0);
@@ -108,7 +110,8 @@ pub fn slide_z(at: Vec3, v: Int, solids: List[Solid]) -> Axis = {
 
 @why("solids stop the body both ways; a mover's top only catches feet that were above it")
 pub fn fall(at: Vec3, v: Int, solids: List[Solid], tops: List[Placed]) -> Fall = {
-  let hits = solids.filter(s => geom.overlaps(body(at.with(y: at.y + v)), b: s.box));
+  let next = body(at.with(y: at.y + v));
+  let hits = solids.filter(s => geom.overlaps(next, b: s.box));
   if hits.size > 0 and v > 0 {
     return Fall(hits.map(it.box.lo.y).min() - body_half.y, vel: 0, grounded: false, riding: none);
   }

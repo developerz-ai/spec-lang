@@ -7,7 +7,7 @@ import * as levels from "./levels.ts";
 import * as model from "./model.ts";
 import * as physics from "./physics.ts";
 
-/** type View (hop/world.slg:210): everything the screen needs, read once per frame */
+/** type View (hop/world.slg:211): everything the screen needs, read once per frame */
 export interface View {
   readonly stage: model.Level;
   readonly ticks: bigint;
@@ -28,17 +28,17 @@ export const View: rt.RecordType<View> = rt.record<View>("hop.world.View", () =>
   rt.field("mode", "mode", model.Mode),
 ]);
 
-/** fn far (hop/world.slg:156) */
+/** fn far (hop/world.slg:157) */
 export function far(at: geom.Vec3): bigint {
   return rt.maxInt(rt.abs(at.x), rt.abs(at.z));
 }
 
-/** fn may_jump (hop/world.slg:163) */
+/** fn may_jump (hop/world.slg:164) */
 export function mayJump(p: model.Player): boolean {
   return p.grounded || p.coyote > 0n || p.riding.kind === "Some";
 }
 
-/** fn on_beat (hop/world.slg:171) */
+/** fn on_beat (hop/world.slg:172) */
 export function onBeat(c: model.Crawler, home: model.Crawler): boolean {
   rt.check(model.Crawler, home, "argument `home`");
   return (
@@ -49,7 +49,7 @@ export function onBeat(c: model.Crawler, home: model.Crawler): boolean {
   );
 }
 
-/** fn mode_text (hop/world.slg:200) */
+/** fn mode_text (hop/world.slg:201) */
 export function modeText(m: model.Mode): string {
   if (m.kind === "Playing") {
     return "playing";
@@ -63,12 +63,12 @@ export function modeText(m: model.Mode): string {
   return rt.noMatch();
 }
 
-/** fn summary (hop/world.slg:206): one line that sums up a run, printed after the last tick */
+/** fn summary (hop/world.slg:207): one line that sums up a run, printed after the last tick */
 export function summary(w: World): string {
   return `end ${w.ticks} ${modeText(w.mode)} gems ${w.taken.size}/${BigInt(w.stage.gems.length)} lives ${w.lives} at ${geom.vecText(w.player.at)}`;
 }
 
-/** fn view (hop/world.slg:221) */
+/** fn view (hop/world.slg:222) */
 export function view(w: World): View {
   return View.make([w.stage, w.ticks, w.player, w.taken, w.crawlers.values(), w.lives, w.mode]);
 }
@@ -156,15 +156,16 @@ export function step(w: World, pad: model.Pad): null {
     for (const c of w.crawlers.values()) {
       w.crawlers = w.crawlers.set(c.no, physics.patrol(c));
     }
+    const hero = physics.body(at);
     for (const g of w.stage.gems) {
-      if (!w.taken.has(g.no) && geom.touches(physics.body(at), geom.aroundCentre(g.at, physics.gemHalf))) {
+      if (!w.taken.has(g.no) && geom.touches(hero, geom.aroundCentre(g.at, physics.gemHalf))) {
         w.taken = w.taken.insert(g.no);
         w.fx.out.line(`${t} gem ${g.no}`);
       }
     }
     let alive: boolean = true;
     for (const c of w.crawlers.values()) {
-      if (alive && geom.touches(physics.body(at), physics.crawlerBox(c))) {
+      if (alive && geom.touches(hero, physics.crawlerBox(c))) {
         if (physics.stomps(at.y, vy, c)) {
           w.crawlers = w.crawlers.remove(c.no);
           w.player = model.Player.with(w.player, {
@@ -184,7 +185,7 @@ export function step(w: World, pad: model.Pad): null {
       alive = false;
     }
     const goal = geom.aroundFeet(w.stage.goal, physics.goalHalf());
-    if (alive && geom.touches(physics.body(at), goal)) {
+    if (alive && geom.touches(hero, goal)) {
       w.mode = model.Mode.make("Won");
       w.fx.out.line(`${t} won`);
     }
@@ -192,7 +193,7 @@ export function step(w: World, pad: model.Pad): null {
   });
 }
 
-/** law a_fall_ends_near (hop/world.slg:158): every tick in the air costs more height than it gives way, so a fall ends below the kill line near the level */
+/** law a_fall_ends_near (hop/world.slg:159): every tick in the air costs more height than it gives way, so a fall ends below the kill line near the level */
 export function aFallEndsNear(t: rt.Trace<WorldValue>): boolean {
   return t.states.every(
     (w2: WorldValue) =>
@@ -201,7 +202,7 @@ export function aFallEndsNear(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law a_jump_starts_near (hop/world.slg:165): whoever may jump stood on a level at most a few ticks ago: 6464 is its farthest edge and half a hero */
+/** law a_jump_starts_near (hop/world.slg:166): whoever may jump stood on a level at most a few ticks ago: 6464 is its farthest edge and half a hero */
 export function aJumpStartsNear(t: rt.Trace<WorldValue>): boolean {
   return t.states.every(
     (w2: WorldValue) =>
@@ -211,7 +212,7 @@ export function aJumpStartsNear(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law crawlers_keep_their_beat (hop/world.slg:176): a crawler is one of the level's and never leaves its beat */
+/** law crawlers_keep_their_beat (hop/world.slg:177): a crawler is one of the level's and never leaves its beat */
 export function crawlersKeepTheirBeat(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.crawlers
@@ -222,14 +223,14 @@ export function crawlersKeepTheirBeat(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law never_inside_a_solid (hop/world.slg:181): the hero is never inside a solid */
+/** law never_inside_a_solid (hop/world.slg:182): the hero is never inside a solid */
 export function neverInsideASolid(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.stage.solids.every((s: model.Solid) => !geom.overlaps(physics.body(w2.player.at), s.box)),
   );
 }
 
-/** law speed_is_bounded (hop/world.slg:186): speeds stay in bounds, so a body never passes through a solid in one tick */
+/** law speed_is_bounded (hop/world.slg:187): speeds stay in bounds, so a body never passes through a solid in one tick */
 export function speedIsBounded(t: rt.Trace<WorldValue>): boolean {
   return t.states.every(
     (w2: WorldValue) =>
@@ -240,12 +241,12 @@ export function speedIsBounded(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law lost_means_no_lives (hop/world.slg:192): no lives left is exactly a lost game */
+/** law lost_means_no_lives (hop/world.slg:193): no lives left is exactly a lost game */
 export function lostMeansNoLives(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) => (w2.lives === 0n) === (w2.mode.kind === "Lost"));
 }
 
-/** law taken_are_real_gems (hop/world.slg:196): a taken gem is one the level has */
+/** law taken_are_real_gems (hop/world.slg:197): a taken gem is one the level has */
 export function takenAreRealGems(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.taken.list().every((n: bigint) => w2.stage.gems.some((it: model.Gem) => it.no === n)),

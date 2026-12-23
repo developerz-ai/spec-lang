@@ -14,7 +14,7 @@ struct World;
 namespace slg_program::hop::world {
 
 // everything the screen needs, read once per frame
-// type hop.world.View (hop/world.slg:210)
+// type hop.world.View (hop/world.slg:211)
 struct View {
   slg_program::hop::model::Level stage;
   rt::Int ticks;
@@ -30,23 +30,23 @@ struct View {
 // Whether a value conforms to View: its claims and its fields'.
 bool valid(const View& value);
 
-// fn hop.world.far (hop/world.slg:156)
+// fn hop.world.far (hop/world.slg:157)
 rt::Int far(const slg_program::hop::geom::Vec3& at);
 
-// fn hop.world.may_jump (hop/world.slg:163)
+// fn hop.world.may_jump (hop/world.slg:164)
 bool may_jump(const slg_program::hop::model::Player& p);
 
-// fn hop.world.on_beat (hop/world.slg:171)
+// fn hop.world.on_beat (hop/world.slg:172)
 bool on_beat(const slg_program::hop::model::Crawler& c, const slg_program::hop::model::Crawler& home);
 
-// fn hop.world.mode_text (hop/world.slg:200)
+// fn hop.world.mode_text (hop/world.slg:201)
 rt::Text mode_text(slg_program::hop::model::Mode m);
 
 // one line that sums up a run, printed after the last tick
-// fn hop.world.summary (hop/world.slg:206)
+// fn hop.world.summary (hop/world.slg:207)
 rt::Text summary(program::Machine& ctx);
 
-// fn hop.world.view (hop/world.slg:221)
+// fn hop.world.view (hop/world.slg:222)
 slg_program::hop::world::View view(program::Machine& ctx);
 
 // every level starts the same way: three lives, nothing taken, every crawler home

@@ -142,9 +142,8 @@ export function slideX(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
   if (v === 0n) {
     return Axis.make([at.x, 0n]);
   }
-  const hits = solids.filter((s: model.Solid) =>
-    geom.overlaps(body(geom.Vec3.with(at, { x: rt.add(at.x, v) })), s.box),
-  );
+  const next = body(geom.Vec3.with(at, { x: rt.add(at.x, v) }));
+  const hits = solids.filter((s: model.Solid) => geom.overlaps(next, s.box));
   if (BigInt(hits.length) === 0n) {
     return Axis.make([rt.add(at.x, v), v]);
   }
@@ -166,15 +165,14 @@ export function slideX(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
   ]);
 }
 
-/** fn slide_z (hop/physics.slg:101) */
+/** fn slide_z (hop/physics.slg:102) */
 export function slideZ(at: geom.Vec3, v: bigint, solids: readonly model.Solid[]): Axis {
   rt.check(geom.Vec3, at, "argument `at`");
   if (v === 0n) {
     return Axis.make([at.z, 0n]);
   }
-  const hits = solids.filter((s: model.Solid) =>
-    geom.overlaps(body(geom.Vec3.with(at, { z: rt.add(at.z, v) })), s.box),
-  );
+  const next = body(geom.Vec3.with(at, { z: rt.add(at.z, v) }));
+  const hits = solids.filter((s: model.Solid) => geom.overlaps(next, s.box));
   if (BigInt(hits.length) === 0n) {
     return Axis.make([rt.add(at.z, v), v]);
   }
@@ -196,12 +194,11 @@ export function slideZ(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
   ]);
 }
 
-/** fn fall (hop/physics.slg:109): solids stop the body both ways; a mover's top only catches feet that were above it */
+/** fn fall (hop/physics.slg:111): solids stop the body both ways; a mover's top only catches feet that were above it */
 export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], tops: readonly Placed[]): Fall {
   rt.check(geom.Vec3, at, "argument `at`");
-  const hits = solids.filter((s: model.Solid) =>
-    geom.overlaps(body(geom.Vec3.with(at, { y: rt.add(at.y, v) })), s.box),
-  );
+  const next = body(geom.Vec3.with(at, { y: rt.add(at.y, v) }));
+  const hits = solids.filter((s: model.Solid) => geom.overlaps(next, s.box));
   if (BigInt(hits.length) > 0n && v > 0n) {
     return Fall.make([
       rt.min(
@@ -247,7 +244,7 @@ export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], t
   ]);
 }
 
-/** fn patrol (hop/physics.slg:132): a crawler walks to the end of its beat and turns */
+/** fn patrol (hop/physics.slg:135): a crawler walks to the end of its beat and turns */
 export function patrol(c: model.Crawler): model.Crawler {
   rt.check(model.Crawler, c, "argument `c`");
   const x = c.at.x + c.dir * c.speed;
@@ -260,7 +257,7 @@ export function patrol(c: model.Crawler): model.Crawler {
   return model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x }) });
 }
 
-/** fn stomps (hop/physics.slg:146): from above and falling, on the upper half: a stomp; any other touch hurts */
+/** fn stomps (hop/physics.slg:149): from above and falling, on the upper half: a stomp; any other touch hurts */
 export function stomps(feet: bigint, vy: bigint, c: model.Crawler): boolean {
   return vy < 0n && feet >= c.at.y + stompLine;
 }
