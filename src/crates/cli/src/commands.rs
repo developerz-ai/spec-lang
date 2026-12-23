@@ -2,8 +2,8 @@
 
 use crate::args::{Args, SAMPLING};
 use crate::{
-    build_cmd, completions_cmd, diff_cmd, doctor_cmd, edges_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd, lir_cmd,
-    lsp_cmd, mcp_cmd, parse_cmd, prove_cmd, repl_cmd, run_cmd, story_cmd, test_cmd, view_cmd,
+    bench_cmd, build_cmd, completions_cmd, diff_cmd, doctor_cmd, edges_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd,
+    lir_cmd, lsp_cmd, mcp_cmd, parse_cmd, prove_cmd, repl_cmd, run_cmd, story_cmd, test_cmd, view_cmd,
 };
 use spec_lang_ir::nearest;
 
@@ -119,6 +119,13 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 options: &[&["--app", "--target", "--out"]],
                 run: build_cmd::run,
             },
+            Command {
+                name: "bench",
+                help: include_str!("help/bench.txt"),
+                switches: &["--json"],
+                options: &[&["--target", "--times", "--out", "--seed", "--runs", "--traces", "--steps"]],
+                run: bench_cmd::run,
+            },
         ],
     ),
     (
@@ -196,6 +203,8 @@ const ALSO: &[(&str, &str)] = &[
     ("format", "fmt"),
     ("compile", "build"),
     ("generate", "build"),
+    ("benchmark", "bench"),
+    ("time", "bench"),
     ("completion", "completions"),
     ("learn", "explain"),
     ("tutorial", "explain"),

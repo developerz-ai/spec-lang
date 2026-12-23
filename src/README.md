@@ -286,6 +286,10 @@ The answers are made by checking the programs when they are asked for, so none c
 
 `spec-lang doctor` asks each compiler that printed code is built with for its version, and says whether the apps of the project can be built on this machine: exit 1 when not.
 
+## `bench`
+
+`spec-lang bench <project>` times the checks of a program in the interpreter and in each printed language, in one table: what was left to build, what a run takes, and which part of the interpreter's time that is. Each side runs all checks with one seed, one after another in one process, in turn with the others; the numbers are processor seconds as `times` of bash counts them, the median of `--times` runs. A side that answers any check otherwise than the interpreter, digest included, has no time and the exit code is 1; one that the printer refuses, or whose compiler is not here, is said to be `not run`. A program with a check that does not pass is not compared.
+
 ## `spec-lang parse` and `spec-lang fmt`
 
 Every command reports every syntax error of a file: after one the parser goes on at the next declaration, statement or arm. An error carries an edit only when the file reads without that error once the edit is made. Nesting stops at 1,000 levels with an error, never an abort.

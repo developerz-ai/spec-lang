@@ -7,6 +7,7 @@
 
 mod args;
 mod ask;
+mod bench_cmd;
 mod build_cmd;
 mod colour;
 mod commands;
