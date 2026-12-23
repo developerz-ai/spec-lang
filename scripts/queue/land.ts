@@ -13,6 +13,7 @@ const HELP = `Usage: bin/land "<message>"      in a copy that bin/take made
        bin/land --reserve        until this copy has landed or was refused, for ${RESERVED_MIN} minutes at most, nobody lands
                                  what would conflict with it; everybody else goes on
        bin/land --release        gives that back
+       bin/land --withdraw       takes back what this copy handed in, also while it is checked; \`--withdraw <name>\` another's
 
 Hands in the copy as it is now: go on working in it while this waits. It is merged with what others landed, the tools
 mend what they can (layouts, printed code), and \`bin/check --landing\` is asked of the result, with up to seven others
@@ -35,6 +36,7 @@ async function main(): Promise<number> {
       status: { type: "boolean" },
       reserve: { type: "boolean" },
       release: { type: "boolean" },
+      withdraw: { type: "boolean" },
     },
   });
   if (values.help) {
@@ -44,6 +46,11 @@ async function main(): Promise<number> {
   const { queue, copy, trailer } = home(ROOT);
   if (values.status) {
     console.log(queue.status());
+    return 0;
+  }
+  const back = values.withdraw ? (positionals[0] ?? copy) : undefined;
+  if (back !== undefined) {
+    console.log(await queue.withdraw(back));
     return 0;
   }
   if (copy === undefined) throw new Error("this folder is no copy: bin/take <name>, in the repository, makes a copy to work and land in");

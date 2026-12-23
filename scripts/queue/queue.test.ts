@@ -592,6 +592,58 @@ describe("a reservation", () => {
 });
 
 describe("one run", () => {
+  it("does not land what is taken back before its turn or while it is checked, and lands the others", async () => {
+    const back = (name: string) => start(copy(name), "land", "--withdraw").done;
+    await take("a");
+    expect((await back("a")).out).toBe("a has nothing handed in\n");
+    const release = await hold();
+    write("a", { "a.txt": "a\n" });
+    const early = land("a");
+    await waits("a");
+    expect((await start(home, "land", "--withdraw", "a").done).out).toBe("withdrawn before its turn\n");
+    expect(await early).toEqual({ code: 1, out: expect.stringMatching(/withdrawn\n$/) });
+    writeFileSync(join(home, "tmp/queue/hold"), "1");
+    release();
+
+    const run = together({ a: { "a.txt": "a\n" }, b: { "b.txt": "b\n" }, c: { "c.txt": "c\n" } });
+    await until(() => existsSync(join(home, "tmp/queue/runs")));
+    expect((await back("b")).out).toBe("withdrawn while it was checked: the run goes on for a, c\n");
+    rmSync(join(home, "tmp/queue/hold"));
+    const answers = await run;
+    expect([answers.a?.code, answers.b?.code, answers.c?.code]).toEqual([0, 1, 0]);
+    expect([titles(), runs().length]).toEqual([["from c", "from a", "start"], 2]);
+  });
+
+  it("does not land what somebody handed in who was ended meanwhile", async () => {
+    for (const name of ["a", "b"]) {
+      await take(name);
+      write(name, { [`${name}.txt`]: `${name}\n` });
+    }
+    const release = await hold();
+    writeFileSync(join(home, "tmp/queue/hold"), "");
+    const [a, b] = ["a", "b"].map((name) => start(copy(name), "land", `from ${name}`)) as [Started, Started];
+    for (const name of ["a", "b"]) await waits(name);
+    b.child.kill("SIGSTOP"); // so that a leads
+    release();
+    await until(() => existsSync(join(home, "tmp/queue/runs")));
+    b.child.kill("SIGKILL");
+    await b.done;
+    rmSync(join(home, "tmp/queue/hold"));
+    expect([(await a.done).code, titles()]).toEqual([0, ["from a", "start"]]);
+  });
+
+  it("ends when the only one in it is taken back, and the next one is checked", async () => {
+    for (const name of ["a", "b"]) await take(name);
+    write("a", { "a.txt": "SLOW\n" });
+    write("b", { "b.txt": "b\n" });
+    const a = land("a");
+    await until(() => existsSync(join(home, "tmp/queue/slow")));
+    const b = land("b");
+    await waits("b");
+    expect((await start(copy("a"), "land", "--withdraw").done).out).toBe("withdrawn while it was checked\n");
+    expect([(await a).code, (await b).code, titles()]).toEqual([1, 0, ["from b", "start"]]);
+  });
+
   it("goes on when the folder its leader was started in is gone", async () => {
     const from = join(all, `gone-${n}`);
     mkdirSync(from);

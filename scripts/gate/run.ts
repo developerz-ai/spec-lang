@@ -4,11 +4,12 @@ import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
 import { inFront } from "../lib/front.ts";
-import { again, failures, redIn, secondTry } from "./again.ts";
+import { again, redIn, secondTry } from "./again.ts";
 import { each } from "./each.ts";
 import { Tree } from "./inputs.ts";
 import { asked, isQuick, type Leg, select, shardOf, UsageError } from "./legs.ts";
 import { Progress } from "./progress.ts";
+import { type Item, redOf, together } from "./together.ts";
 import { toolchain } from "./toolchain.ts";
 import { isGreen, lastGreen, markGreen, noteGreen, why } from "./verdicts.ts";
 
@@ -39,15 +40,17 @@ const TAIL = 60;
 const bold = (s: string) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
-/** `failed`: the command that ended a red leg. */
-type Result = { leg: Leg; failed?: string; ms: number; log: string };
+/** `failed`: the command that ended a red item. */
+type Result = { item: Item; failed?: string; ms: number; log: string };
 /** What a red leg is told to `--result`. */
 export type Red = { leg: string; failed: string[]; log: string };
 type Env = Record<string, string | undefined>;
 
-async function runLeg(leg: Leg, env: Env, verbose: boolean): Promise<Result> {
+const logOf = ({ name }: Item): string => join(LOGS, `${name}.log`);
+
+async function run(item: Item, env: Env, verbose: boolean): Promise<Result> {
   const started = performance.now();
-  const log = join(LOGS, `${leg.name}.log`);
+  const log = logOf(item);
   writeFileSync(log, "");
   const keep = async (from: ReadableStream<Uint8Array>) => {
     for await (const chunk of from) {
@@ -55,15 +58,15 @@ async function runLeg(leg: Leg, env: Env, verbose: boolean): Promise<Result> {
       if (verbose) process.stdout.write(chunk);
     }
   };
-  const own = { ...env, SHARD: shardOf(leg) };
-  for (const command of leg.run) {
+  const own = { ...env, SHARD: shardOf(item.legs[0] as Leg) };
+  for (const command of item.run) {
     appendFileSync(log, `$ ${command}\n`);
     if (verbose) console.log(bold(`$ ${command}`));
     const child = Bun.spawn(["bash", "-c", `set -euo pipefail; ${command}`], { cwd: ROOT, env: own, stdout: "pipe", stderr: "pipe" });
     await Promise.all([keep(child.stdout), keep(child.stderr)]);
-    if ((await child.exited) !== 0) return { leg, failed: command, ms: performance.now() - started, log };
+    if ((await child.exited) !== 0) return { item, failed: command, ms: performance.now() - started, log };
   }
-  return { leg, ms: performance.now() - started, log };
+  return { item, ms: performance.now() - started, log };
 }
 
 /** A log without the colours of the tools. */
@@ -82,15 +85,16 @@ function mend(legs: Leg[]): void {
   }
 }
 
-function report({ leg, failed, ms, log }: Result, verbose: boolean): string {
-  if (failed === undefined) return `✔ ${bold(leg.name)} ${seconds(ms)}`;
+function report({ item, failed, ms, log }: Result, verbose: boolean): string {
+  const names = ({ legs }: Pick<Item, "legs">): string => legs.map((l) => l.name).join(" ");
+  if (failed === undefined) return `✔ ${bold(names(item))} ${seconds(ms)}`;
   const text = plain(log);
   const tail = verbose ? [] : text.trimEnd().split("\n").slice(-TAIL);
   return [
-    `✗ ${bold(leg.name)} ${seconds(ms)}`,
+    `✗ ${bold(names({ legs: redOf(item, text).map((r) => r.leg) }))} ${seconds(ms)}`,
     ...tail.map((l) => `  ${l}`),
     `  log: ${relative(process.cwd(), log)}`,
-    `  again: ${bold(again(leg.name, failed, text))}`,
+    `  again: ${bold(again(names(item), failed, text))}`,
   ].join("\n");
 }
 
@@ -155,7 +159,7 @@ async function main(): Promise<number> {
   let latest = "";
   const finish = (): number => {
     // Whoever reads the end of the log, a person or bin/try, finds there what is red, not what was green after it.
-    if (values.verbose) for (const r of reds.filter((r) => r.leg.name !== latest)) console.log(report(r, false));
+    if (values.verbose) for (const r of reds.filter((r) => r.item.name !== latest)) console.log(report(r, false));
     if (values.result) writeFileSync(values.result, JSON.stringify({ asked: [...answered], red, flaky }));
     if (red.length > 0) console.log(bold(`red: ${red.map((r) => r.leg).join(", ")}`));
     return red.length > 0 ? 1 : 0;
@@ -171,30 +175,34 @@ async function main(): Promise<number> {
   const env: Env = { ...process.env, FIX: values.fix ? "1" : undefined };
   if (due.some((l) => l.tools.includes("compiler"))) env.SPEC_LANG = toolchain(tree);
 
-  const progress = new Progress(due.length, values.verbose);
+  const items = together(due);
+  const progress = new Progress(items.length, values.verbose);
   const known = values.known === undefined ? undefined : new Set(JSON.parse(readFileSync(values.known, "utf8")) as string[]);
-  const expected = (l: Leg) => lastGreen(l.name)?.ms ?? l.seconds * 1000;
-  const order = known ? due.toSorted((a, b) => expected(a) - expected(b)) : due;
-  await each(order, jobs, async (leg) => {
-    progress.start(leg.name, join(LOGS, `${leg.name}.log`), lastGreen(leg.name)?.ms);
-    latest = leg.name;
-    const r = await runLeg(leg, env, streams);
+  // Tests that run as one have no time of their own.
+  const expected = ({ legs: [leg, more] }: Item) => (more ? 0 : (lastGreen((leg as Leg).name)?.ms ?? (leg as Leg).seconds * 1000));
+  const order = known ? items.toSorted((a, b) => expected(a) - expected(b)) : items;
+  await each(order, jobs, async (item) => {
+    progress.start(item.name, logOf(item), item.legs.length > 1 ? undefined : lastGreen(item.name)?.ms);
+    latest = item.name;
+    const r = await run(item, env, streams);
     if (values.verbose && !streams) progress.say(readFileSync(r.log, "utf8"));
-    progress.end(leg.name, report(r, values.verbose));
-    answered.add(leg.name);
+    progress.end(item.name, report(r, values.verbose));
     const log = plain(r.log);
     flaky.push(...secondTry(log));
-    if (r.failed !== undefined) {
-      reds.push(r);
-      red.push({ leg: leg.name, failed: failures(log), log: r.log });
-      return known && red.flatMap(redIn).some((name) => !known.has(name)) ? "enough" : "go on";
+    const wrong = r.failed === undefined ? [] : redOf(item, log);
+    if (wrong.length > 0) reds.push(r);
+    red.push(...wrong.map(({ leg, failed }) => ({ leg: leg.name, failed, log: r.log })));
+    const now = new Tree();
+    for (const leg of item.legs) {
+      answered.add(leg.name);
+      if (wrong.some((w) => w.leg === leg)) continue;
+      // A verdict belongs to the files the leg read: if they moved while it ran, it proves nothing about either state.
+      if (now.leg(leg) === hashOf(leg)) {
+        markGreen(leg.name, hashOf(leg));
+        noteGreen(leg.name, { files: tree.of(leg), ms: item.legs.length > 1 ? (lastGreen(leg.name)?.ms ?? leg.seconds * 1000) : r.ms });
+      } else progress.say(`  ${leg.name}: its inputs changed while it ran, so this green is not remembered`);
     }
-    // A verdict belongs to the files the leg read: if they moved while it ran, it proves nothing about either state.
-    if (new Tree().leg(leg) === hashOf(leg)) {
-      markGreen(leg.name, hashOf(leg));
-      noteGreen(leg.name, { files: tree.of(leg), ms: r.ms });
-    } else progress.say(`  ${leg.name}: its inputs changed while it ran, so this green is not remembered`);
-    return "go on";
+    return known && red.flatMap(redIn).some((name) => !known.has(name)) ? "enough" : "go on";
   });
   progress.stop();
 

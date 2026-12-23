@@ -248,9 +248,32 @@ export class Queue {
     }
   }
 
+  /** The run there is now. */
+  private running(): { of: string[]; since: string } | undefined {
+    return existsSync(join(this.state, "lock")) ? readJson(join(this.state, "run.json")) : undefined;
+  }
+
+  /** Verdicts are given one at a time: what lands is no longer taken back, and what is taken back does not land. */
+  private settling = (): Promise<() => void> => lock(join(this.state, "settling"), () => {});
+
+  /** Takes back what the copy handed in; what became of it. A run that has it goes on for the others. */
+  async withdraw(name: string): Promise<string> {
+    const settled = await this.settling();
+    try {
+      const ticket = this.waiting().find((t) => t.name === name);
+      if (ticket === undefined) return `${name} has nothing handed in`;
+      this.answer(ticket, { landed: false, says: "withdrawn" });
+      const others = this.running()?.of ?? [];
+      if (!others.includes(name)) return "withdrawn before its turn";
+      return `withdrawn while it was checked${others.length > 1 ? `: the run goes on for ${others.filter((n) => n !== name).join(", ")}` : ""}`;
+    } finally {
+      settled();
+    }
+  }
+
   status(): string {
-    const run = readJson<{ of: string[]; since: string }>(join(this.state, "run.json"));
-    const lines = run && existsSync(join(this.state, "lock")) ? [`${run.of.join(", ")} in one run since ${run.since}`] : ["no run"];
+    const run = this.running();
+    const lines = run ? [`${run.of.join(", ")} in one run since ${run.since}`] : ["no run"];
     const rest = this.waiting().filter((t) => !run?.of.includes(t.name));
     if (rest.length > 0) lines.push(`then ${rest.map((t) => t.name).join(", ")}`);
     const r = this.reserved();
@@ -267,8 +290,8 @@ export class Queue {
 
   // --- one run, by whoever has the lock ---
 
-  /** Whether this is what the copy still waits with: a run may come to a ticket that its owner has taken back or renewed. */
-  private waits = (ticket: Ticket): boolean => readJson<Ticket>(this.path("tickets", ticket.name))?.at === ticket.at;
+  /** Whether this is what the copy still waits with: its owner may have taken the ticket back, or renewed it, or have been ended. */
+  private waits = (ticket: Ticket): boolean => readJson<Ticket>(this.path("tickets", ticket.name))?.at === ticket.at && alive(ticket.by);
 
   private changes = ({ commit }: Member): string[] => this.git.changed(`${commit}^`, commit);
 
@@ -295,8 +318,21 @@ export class Queue {
 
     let result = await this.whole(head, members);
     for (;;) {
+      const still = members.filter((m) => this.waits(m.ticket));
+      if (still.length === 0) return true;
+      if (still.length < members.length) {
+        this.say(`no longer handed in: ${of.filter((n) => !still.some((m) => m.ticket.name === n)).join(", ")}; once more without`);
+        const tickets = still.map((m) => m.ticket);
+        members = await this.stack(head, tickets, false);
+        if (members.length === 0) return true;
+        result = await this.whole(head, members);
+        continue;
+      }
       const added = this.newly(result);
-      if (added.length === 0) break;
+      if (added.length === 0) {
+        if (await this.move(head, members, result)) return true;
+        continue;
+      }
       this.say(`red: ${added.join("; ")}`);
       if (await this.learned(head, result)) {
         // It ended at what was red before: once more, with what is known now.
@@ -311,13 +347,11 @@ export class Queue {
       const without = await this.withoutCulprit(head, members, result, added);
       if (without === undefined) {
         this.say("no single one of them: each runs alone now");
-        for (const { ticket } of members) writeJson(this.path("tickets", ticket.name), { ...ticket, alone: true });
+        for (const { ticket } of members) if (this.waits(ticket)) writeJson(this.path("tickets", ticket.name), { ...ticket, alone: true });
         return true;
       }
       ({ members, result } = without);
     }
-    this.move(head, members, result);
-    return true;
   }
 
   /** Every leg a landing asks. Of several one may have to go, and then all is asked again: the first new red is enough. */
@@ -435,7 +469,12 @@ export class Queue {
       stdout: Bun.file(log),
       stderr: Bun.file(log),
     });
+    // When nobody waits for it any more, those behind them do not have to wait for its end either.
+    const wanted = setInterval(() => {
+      if (members.length > 0 && !members.some((m) => this.waits(m.ticket))) endLeftovers(this.state);
+    }, 1000);
     const code = await child.exited;
+    clearInterval(wanted);
     endLeftovers(this.state); // of the legs that a red one ended
     const said = readJson<Result>(result);
     // The next run writes these logs anew, so what is red now is kept where whoever is told can read it.
@@ -482,8 +521,19 @@ export class Queue {
     return undefined;
   }
 
-  /** The branch takes the members, a commit each; what the tools mended goes into the last one. */
-  private move(head: string, members: Member[], result: Result): void {
+  /** The branch takes the members, a commit each; what the tools mended goes into the last one. False when one was taken back. */
+  private async move(head: string, members: Member[], result: Result): Promise<boolean> {
+    const settled = await this.settling();
+    try {
+      if (!members.every((m) => this.waits(m.ticket))) return false;
+      this.landed(head, members, result);
+      return true;
+    } finally {
+      settled();
+    }
+  }
+
+  private landed(head: string, members: Member[], result: Result): void {
     const { asked, flaky = [] } = result;
     const last = members.at(-1) as Member;
     const tree = this.git.read(this.ground, this.path("index", "ground"));

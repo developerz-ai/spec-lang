@@ -64,6 +64,7 @@ bin/take ana                    # in the repository: makes tmp/copies/ana/, whic
 bin/land "fix(x): what and why" # in the copy: hands it in as it is and waits; lands as one commit, or says what is red
 bin/take                        # in the copy: merges what others have landed; conflicts are marked in the files and listed
 bin/land --status               # who is being checked, and who waits
+bin/land --withdraw             # in the copy: takes back what it handed in, also while it is checked
 bin/land --reserve              # others land faster than you can merge: for 15 minutes nobody lands what would conflict with you
 ```
 

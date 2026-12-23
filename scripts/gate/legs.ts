@@ -36,9 +36,14 @@ export type Leg = {
   landing?: true | string[];
   /** About how long the commands take on a runner of CI: what scope.ts packs jobs by. */
   seconds: number;
+  /** Its tests, when it is nothing else: those of several legs run as one (together.ts). */
+  tests?: Tests;
   /** CI runs the leg in so many parts at once: `<name>.1of3`, whose commands get SHARD=1/3. */
   shards?: number;
 };
+
+/** The tests of crates; `runtime`: only the test program of that name, or all but it. */
+export type Tests = { crates: string[]; runtime?: boolean };
 
 /** Changing how the gate runs is a change to every leg. */
 export const COMMON_INPUTS = [
@@ -101,7 +106,7 @@ function corpus(target: keyof typeof PRINTERS, tools: Tool[], seconds: number): 
   };
 }
 
-const nextest = (crates: string[], more = ""): string => `cd src && cargo nextest run --no-fail-fast ${packages(crates)}${more}`;
+export const nextest = (crates: string[], more = ""): string => `cd src && cargo nextest run --no-fail-fast ${packages(crates)}${more}`;
 const PART = ` \${SHARD:+--partition "hash:$SHARD"}`;
 
 /**
@@ -115,6 +120,7 @@ function tests(part: string, crates: string[], reads: string[], tools: Tool[], s
     about: `the tests of ${crates.join(", ")}`,
     inputs: [...testInputs(crates), ...reads],
     tools: ["rust", "target", ...tools],
+    tests: { crates },
     run: [nextest(crates, shards ? PART : "")],
     landing: true,
     seconds,
@@ -297,12 +303,14 @@ export const LEGS: Leg[] = [
   { ...tests("proof", ["proof", "prove"], PROGRAMS, [], 45), landing: ["src/crates/{proof,prove,wire}/**"] },
   {
     ...tests("printers", ["emit", ...Object.values(PRINTERS)], PROGRAMS, ["ruby", "cpp", "clang"], 200, 2),
+    tests: { crates: ["emit", ...Object.values(PRINTERS)], runtime: false },
     run: [nextest(["emit", ...Object.values(PRINTERS)], ` -E 'not binary(runtime)'${PART}`)],
     fix: ["find src/crates/emit-cpp/runtime -name '*.?pp' -exec clang-format -i --style=file:pocs/todo-app/gen/cpp/.clang-format {} +"],
   },
   {
     ...tests("runtimes", RUNTIMES, ["libs/**"], ["cpp"], 60),
     about: `what the printers of ${RUNTIMES.join(" and ")} carry into every app, by itself`,
+    tests: { crates: RUNTIMES, runtime: true },
     run: [nextest(RUNTIMES, " --test runtime")],
     landing: RUNTIMES.map((crate) => `src/crates/${crate}/**`),
   },
