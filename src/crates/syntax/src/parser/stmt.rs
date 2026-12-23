@@ -25,7 +25,6 @@ impl Parser<'_> {
 
     /// `arm: bar "=>" value`.
     pub(super) fn arm(&mut self) -> PResult<Arm> {
-        self.refuse_after_value("a match arm or `}`")?;
         let lo = self.tok().span;
         let pattern = self.bar()?;
         self.expect_punct(Punct::FatArrow)?;
@@ -62,8 +61,7 @@ impl Parser<'_> {
         }
         if self.eat_kw("for") {
             let var = self.expect_name()?;
-            let is_in = self.at_kw_end("in") && self.eat_kw_prefix("in");
-            if !(is_in || self.eat_punct(Punct::Elem)) {
+            if !(self.eat_kw("in") || self.eat_punct(Punct::Elem)) {
                 return Err(self.expected("`in`"));
             }
             let iter = self.expr()?;
@@ -107,7 +105,7 @@ impl Parser<'_> {
         if self.is_punct(Punct::LBrace) {
             return Ok(IfOrCond::Stmt(self.if_rest(lo, cond)?));
         }
-        if !is_wexpr_level(&cond) || !self.at_kw_prefix("then") {
+        if !is_wexpr_level(&cond) || !self.is_kw("then") {
             return Err(self.expected("`{`"));
         }
         let e = self.cond_rest(lo, cond)?;
@@ -118,7 +116,7 @@ impl Parser<'_> {
     fn if_rest(&mut self, lo: crate::span::Span, cond: Expr) -> PResult<IfStmt> {
         let then = self.block()?;
         let els = if self.eat_kw("else") {
-            if self.eat_kw_prefix("if") {
+            if self.eat_kw("if") {
                 let ilo = self.prev_span();
                 let next = self.nest(|p| {
                     let c = p.expr()?;

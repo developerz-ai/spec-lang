@@ -61,12 +61,16 @@ bool valid(const Move& value) {
 }
 
 rt::Text show(const Applied& value) {
-  return rt::Shown("Applied").field("index", value.index).field("entry", value.entry).field("in", value.in).done();
+  return rt::Shown("Applied")
+      .field("index", value.index)
+      .field("entry", value.entry)
+      .field("in_term", value.in_term)
+      .done();
 }
 
 bool valid(const Applied& value) {
   return slg_program::raft::model::valid_index(value.index) && valid(value.entry) &&
-         slg_program::raft::model::valid_term(value.in);
+         slg_program::raft::model::valid_term(value.in_term);
 }
 
 rt::Text show(const World& value) {
@@ -206,8 +210,8 @@ slg_program::raft::cluster::World after(const slg_program::raft::cluster::World&
     }
     rt::Set<slg_program::raft::cluster::Applied> applied = w.applied;
     for (const auto& i : rt::list(rt::Range{rt::at(w.servers, no).commit + 1_i, now.commit, true})) {
-      applied.insert(
-          rt::checked(slg_program::raft::cluster::Applied{.index = i, .entry = rt::at(now.kept.log, i), .in = term}));
+      applied.insert(rt::checked(
+          slg_program::raft::cluster::Applied{.index = i, .entry = rt::at(now.kept.log, i), .in_term = term}));
     }
     return rt::checked(slg_program::raft::cluster::World{
         .servers = servers, .net = rt::concat(net, turn.says), .elected = elected, .applied = applied});

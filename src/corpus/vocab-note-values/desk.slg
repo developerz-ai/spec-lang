@@ -44,7 +44,7 @@ rule rest() = {
 }
 
 @level(high(by: 1, why: "less"))
-@boxed(in: marks.Box(6))
+@boxed(box: marks.Box(6))
 @keyed("one", red)
 rule quiet() = {
   bells = bells - 1;

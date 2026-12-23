@@ -27,7 +27,7 @@ pub type Move =
   | Restart(no: ServerNo);
 
 @why("what a server gave its state machine, and the term it was in")
-pub type Applied(index: Index, entry: Entry, in: Term);
+pub type Applied(index: Index, entry: Entry, in_term: Term);
 
 @why("`net` is sent and not yet delivered; `elected` and `applied` are history, which only laws read")
 pub type World(
@@ -90,7 +90,7 @@ pub fn after(w: World, move: Move) -> World = {
   if server.leads(now) { elected[term] = (elected[term] else Set()) + Set(no); }
   var applied = w.applied;
   for i in w.servers[no].commit + 1..=now.commit {
-    applied.insert(Applied(i, entry: now.kept.log[i], in: term));
+    applied.insert(Applied(i, entry: now.kept.log[i], in_term: term));
   }
   return World(servers, net: net + turn.says, elected: elected, applied: applied);
 }

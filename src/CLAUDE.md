@@ -38,7 +38,7 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 ## Where things are
 | Want to change | File |
 |---|---|
-| a token or keyword rule | `crates/syntax/src/lexer.rs`, `parser/mod.rs` (contextual keywords) |
+| a token or a reserved word | `crates/syntax/src/{lexer,token}.rs`, the [grammar](../docs/idea/25-grammar.md) and the card |
 | a precedence level | `crates/syntax/src/parser/expr.rs` (one function per grammar level) |
 | what a name means | `crates/ir/src/lower/names.rs`, `scope.rs`; what a `use` binds: `uses.rs` |
 | what a declaration becomes | `crates/ir/src/lower/decl/<kind>.rs`, into the tables of `crates/ir/src/program/` |

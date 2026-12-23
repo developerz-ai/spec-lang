@@ -32,13 +32,13 @@ export const Move: rt.SumType<Move> = rt.oneOf<Move>("raft.cluster.Move", () => 
 export interface Applied {
   readonly index: bigint;
   readonly entry: model.Entry;
-  readonly in_: bigint;
+  readonly inTerm: bigint;
 }
 
 export const Applied: rt.RecordType<Applied> = rt.record<Applied>("raft.cluster.Applied", () => [
   rt.field("index", "index", model.Index),
   rt.field("entry", "entry", model.Entry),
-  rt.field("in", "in_", model.Term),
+  rt.field("in_term", "inTerm", model.Term),
 ]);
 
 /** type World (raft/cluster.slg:32): `net` is sent and not yet delivered; `elected` and `applied` are history, which only laws read */

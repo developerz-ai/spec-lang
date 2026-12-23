@@ -34,7 +34,7 @@ def sources(paths):
 
 
 def main() -> int:
-    parser = Lark(grammar(), start="file", parser="lalr", strict=True)
+    parser = Lark(grammar(), start="file", parser="lalr", lexer="basic", strict=True)
     failed = checked = 0
     for name, src, line in sources(sys.argv[1:]):
         checked += 1

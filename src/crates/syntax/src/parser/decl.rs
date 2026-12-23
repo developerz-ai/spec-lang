@@ -1,6 +1,6 @@
 //! Declarations: `use`, `decl`, notes, parameters, tails and bodies.
 
-use super::{EXPR_START_KEYWORDS, PResult, Parser};
+use super::{PResult, Parser};
 use crate::ast::{Arg, Body, Decl, Note, Param, Path, ResultSep, ResultType, Tail, Use, Value};
 use crate::token::{Punct, TokenKind};
 
@@ -23,28 +23,23 @@ impl Parser<'_> {
         Ok(Path { segments, span: self.span_from(lo) })
     }
 
-    /// In the LALR automaton the state after a `path` is shared by `use`,
-    /// notes and declarations, so `pub` (which may follow a note) is a keyword
-    /// right after any path, and a name `pub` there does not parse.
-    fn refuse_pub_after_path(&self) -> PResult<()> {
-        if self.is_kw("pub") { Err(self.expected("a name")) } else { Ok(()) }
-    }
-
     /// `decl: note* "pub"? path NAME generics? params? result? tail`.
     pub(super) fn decl(&mut self) -> PResult<Decl> {
         self.nest(Self::decl_here)
     }
 
     fn decl_here(&mut self) -> PResult<Decl> {
-        self.refuse_after_value("a declaration")?;
         let lo = self.tok().span;
         let mut notes = Vec::new();
         while self.is_punct(Punct::At) {
             notes.push(self.note()?);
         }
         let is_pub = self.eat_kw("pub");
+        if self.name().is_none() {
+            let e = self.expected("a declaration");
+            return Err(if self.is_kw("use") { e.with_help("a `use` stands above every declaration") } else { e });
+        }
         let kind = self.path()?;
-        self.refuse_pub_after_path()?;
         let name = self.expect_name()?;
         let generics = if self.is_punct(Punct::LBracket) { Some(self.generics()?) } else { None };
         let params = if self.is_punct(Punct::LParen) { Some(self.params()?) } else { None };
@@ -111,9 +106,6 @@ impl Parser<'_> {
         while self.is_punct(Punct::At) {
             notes.push(self.note()?);
         }
-        if !notes.is_empty() {
-            self.refuse_pub_after_path()?;
-        }
         let name = self.expect_name()?;
         let ty = if self.eat_punct(Punct::Colon) { Some(self.expr()?) } else { None };
         let default = if self.eat_punct(Punct::Eq) { Some(self.expr()?) } else { None };
@@ -139,10 +131,7 @@ impl Parser<'_> {
     /// `arg: (NAME ":")? expr`.
     pub(super) fn arg(&mut self) -> PResult<Arg> {
         let lo = self.tok().span;
-        let t = self.tok();
-        let named = t.kind == TokenKind::Word
-            && self.tok_at(1).kind == TokenKind::Punct(Punct::Colon)
-            && !EXPR_START_KEYWORDS.contains(&self.text_of(t));
+        let named = self.tok().kind == TokenKind::Word && self.tok_at(1).kind == TokenKind::Punct(Punct::Colon);
         let name = if named {
             let n = self.expect_name()?;
             self.bump();
@@ -193,16 +182,14 @@ impl Parser<'_> {
 
     /// `value: expr ";" | blocky`.
     pub(super) fn value(&mut self) -> PResult<Value> {
-        let v = if self.is_punct(Punct::LBrace) {
-            Value::Block(self.block()?)
-        } else if self.is_kw("match") {
-            Value::Match(self.match_expr()?)
-        } else {
-            let e = self.expr()?;
-            self.expect_punct(Punct::Semi)?;
-            Value::Expr(e)
-        };
-        self.value_end = self.pos;
-        Ok(v)
+        if self.is_punct(Punct::LBrace) {
+            return Ok(Value::Block(self.block()?));
+        }
+        if self.is_kw("match") {
+            return Ok(Value::Match(self.match_expr()?));
+        }
+        let e = self.expr()?;
+        self.expect_punct(Punct::Semi)?;
+        Ok(Value::Expr(e))
     }
 }

@@ -137,17 +137,6 @@ describe("keywords", () => {
   it.each(["pub", "let", "var"])("%s is one before the rest is typed", (word) => {
     expect(scopes(word).get(word)).toMatch(/^storage\./);
   });
-
-  // `pub` alone is never a name after a kind: the grammar has already taken it for the keyword.
-  it.each([...KEYWORDS].filter((k) => k !== "pub"))("%s is a name where only a name can stand", (word) => {
-    const text = `pub fn ${word}(${word}: Int) = a.${word};`;
-    const found = tokenize(text).filter((t) => t.text === word);
-    expect(found.map((t) => t.scopes.at(-1))).toEqual([
-      "entity.name.function.slg",
-      "variable.parameter.slg",
-      "variable.other.property.slg",
-    ]);
-  });
 });
 
 it("the built-in types of libs/core have the colour of a core type", () => {
@@ -166,10 +155,6 @@ it("the built-in types of libs/core have the colour of a core type", () => {
 
 describe("the limits README.md lists", () => {
   it.each([
-    ["assert x == match then 1;", "match", /^keyword\./],
-    ["in (a);", "in", /^keyword\./],
-    ["let storage;", "let", /^storage\.type\.slg/],
-    ["x = a elseb;", "elseb", /^entity\.name\.function\./],
     ["rule\nhold();", "hold", /^entity\.name\.function\.call\./],
     ["a.\nb;", "b", /^variable\.other\.readwrite\./],
     ["note cli(@pii command);", "command", /^variable\.other\.readwrite\./],

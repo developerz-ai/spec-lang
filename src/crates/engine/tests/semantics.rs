@@ -53,7 +53,7 @@ fn guards_run_in_order_and_a_failure_inside_one_is_its_error() {
 #[test]
 fn missing_keys_fail_and_else_handles_them() {
     let p = program(
-        "fn get(m: Map[Int, Text], k: Int) -> Text = m[k];\nfn or(m: Map[Int, Text], k: Int) -> Text = m[k] else \"-\";\n\
+        "fn get(m: Map[Int, Text], k: Int) -> Text = m[k];\nfn given(m: Map[Int, Text], k: Int) -> Text = m[k] else \"-\";\n\
          fn opt(m: Map[Int, Text], k: Int) -> Text = m.get(k) else \"-\";",
     );
     let mut it = Interp::new(&p).unwrap();
@@ -61,7 +61,7 @@ fn missing_keys_fail_and_else_handles_them() {
     assert!(
         matches!(call(&p, &mut it, "get", vec![empty.clone(), Value::Int(1)]), Err(Halt::Fail(f)) if f.name == "Missing")
     );
-    assert_eq!(call(&p, &mut it, "or", vec![empty.clone(), Value::Int(1)]).unwrap(), Value::text("-"));
+    assert_eq!(call(&p, &mut it, "given", vec![empty.clone(), Value::Int(1)]).unwrap(), Value::text("-"));
     assert_eq!(call(&p, &mut it, "opt", vec![empty, Value::Int(1)]).unwrap(), Value::text("-"));
 }
 

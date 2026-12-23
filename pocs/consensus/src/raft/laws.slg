@@ -42,7 +42,7 @@ law leader_completeness(t: Trace[happens]) =
 pub fn leaders_are_complete(w: World) -> Bool = w.servers.values
   .filter(s => s.role.is(Leader(_, _)))
   .all(s =>
-    w.applied.all(a => s.kept.term > a.in implies s.kept.log.get(a.index) == Some(a.entry)));
+    w.applied.all(a => s.kept.term > a.in_term implies s.kept.log.get(a.index) == Some(a.entry)));
 
 @why("State Machine Safety: if a server has applied a log entry at a given index to its state machine, no other server will ever apply a different log entry for the same index. §5.4.3")
 law state_machine_safety(t: Trace[happens]) =

@@ -217,6 +217,7 @@ app Site(rules: [deliver, sweep]);
 | Text | `"hi {name}"`, `date"2026-11-24"`, `re"^a+$"`, `url"..."`, `b"..."` |
 | Step by step | `let`, `var`, `=`, `for x in xs { }`, `while c { }`, `return`, `assert` |
 | Ownership | `mut` on a parameter anywhere; `own` in `machine` only; `ref` there and as an argument of a `foreign` function |
+| Reserved words | no name anywhere, not of a field or a parameter either: `and assert band bor bxor else fail for foreign if implies in let machine match mod mut not or own pub ref return shl shr then use var where while` |
 
 A block's value is its `return`; there is no tail expression. A `return` in a statement `if`, `for`, `while` or `match` leaves the declaration. A statement does something: it writes, has an effect, can fail or gives `()`; any other is E-TYPE-MISMATCH. Statements end in `;` or a closing `}`. Name arguments after the first unless the type makes order obvious. No overloading, shadowing, wildcard import, user operator, implicit conversion, null, exception, `+=` or `? :`. The core free names (`now`, `all`, `race`, ...) are not reserved: a parameter may take one, and that body then cannot call the free one.
 

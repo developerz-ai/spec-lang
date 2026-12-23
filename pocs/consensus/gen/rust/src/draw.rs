@@ -631,7 +631,7 @@ pub fn applied(
             match draw.other_field(3) {
                 Some(0) => v.index = crate::draw::index(m, draw)?,
                 Some(1) => v.entry = crate::draw::entry(m, draw)?,
-                Some(2) => v.r#in = crate::draw::term(m, draw)?,
+                Some(2) => v.in_term = crate::draw::term(m, draw)?,
                 _ => {}
             }
             v
@@ -640,7 +640,7 @@ pub fn applied(
             crate::raft::cluster::Applied {
                 index: crate::draw::index(m, draw)?,
                 entry: crate::draw::entry(m, draw)?,
-                r#in: crate::draw::term(m, draw)?,
+                in_term: crate::draw::term(m, draw)?,
             }
         }
     };

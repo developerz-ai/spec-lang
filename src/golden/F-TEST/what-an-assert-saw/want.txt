@@ -75,12 +75,12 @@ lint    ok       0 warnings
            |                                              ^^^^^^^^^^^^^^^^^^^^^^^
            = n > 1: 2 > 1
            = even(n): true
-    FAIL    test     then                  example
+    FAIL    test     after                 example
         failure[F-TEST]: assert n > 1 implies n > 2 is false
-          --> <dir>/main.slg:18:44-18:63  in main.then body.stmt[1]
+          --> <dir>/main.slg:18:45-18:64  in main.after body.stmt[1]
            |
-        18 | test then = { let n = tasks().size; assert n > 1 implies n > 2; } //~ F-TEST
-           |                                            ^^^^^^^^^^^^^^^^^^^
+        18 | test after = { let n = tasks().size; assert n > 1 implies n > 2; } //~ F-TEST
+           |                                             ^^^^^^^^^^^^^^^^^^^
            = n > 1: 2 > 1
            = n > 2: 2 > 2
     FAIL    test     looks                 example

@@ -180,8 +180,7 @@ impl Lexer<'_> {
     }
 
     /// A `NAME`, or `TEXT` when the word is `[a-z]+` directly followed by a
-    /// closed text literal (`re"^a+$"`). The parser splits that back into a
-    /// name and a text where only a name can stand.
+    /// closed text literal (`re"^a+$"`), whatever the word is.
     fn word_or_prefixed_text(&mut self, lo: usize) {
         self.eat_while(is_name_continue);
         let word = self.src.get(lo..self.pos).unwrap_or("");

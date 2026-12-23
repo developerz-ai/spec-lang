@@ -27,12 +27,12 @@ module Raft
 
     # type Applied (raft/cluster.slg:29)
     # @why what a server gave its state machine, and the term it was in
-    Applied = Data.define(:index, :entry, :in_) do
+    Applied = Data.define(:index, :entry, :in_term) do
       extend Spec::Record
 
-      spec("Applied", %w[index entry in]) { [Raft::Model::Index, Raft::Model::Entry, Raft::Model::Term] }
+      spec("Applied") { [Raft::Model::Index, Raft::Model::Entry, Raft::Model::Term] }
 
-      def initialize(index:, entry:, in_:)
+      def initialize(index:, entry:, in_term:)
         super
         self.class.claim!(self)
       end
@@ -142,7 +142,10 @@ module Raft
       end
       applied = w.applied
       Spec::Ranges.list((Spec.int(Spec::Maps.at(w.servers, no).commit + 1)..now.commit)).each do |i|
-        applied = Spec::Sets.add(applied, Applied.new(index: i, entry: Spec::Lists.at(now.kept.log, i), in_: term))
+        applied = Spec::Sets.add(
+          applied,
+          Applied.new(index: i, entry: Spec::Lists.at(now.kept.log, i), in_term: term)
+        )
       end
       World.new(servers:, net: net + turn.says, elected:, applied:)
     end

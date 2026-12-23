@@ -82,14 +82,14 @@ void from_data(const rt::Data& data, Move& value) {
 
 rt::Data to_data(const Applied& value) {
   using rt::to_data;
-  return rt::Data::fields(0, {to_data(value.index), to_data(value.entry), to_data(value.in)});
+  return rt::Data::fields(0, {to_data(value.index), to_data(value.entry), to_data(value.in_term)});
 }
 
 void from_data(const rt::Data& data, Applied& value) {
   using rt::from_data;
   from_data(data.values().at(0), value.index);
   from_data(data.values().at(1), value.entry);
-  from_data(data.values().at(2), value.in);
+  from_data(data.values().at(2), value.in_term);
 }
 
 rt::Data to_data(const World& value) {

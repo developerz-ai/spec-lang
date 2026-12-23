@@ -331,7 +331,7 @@ fn see_applied(v: &crate::raft::cluster::Applied, seen: &mut Seen<Typed>) {
     seen.of.applied.push(v.to_owned());
     see_index(&v.index, seen);
     see_entry(&v.entry, seen);
-    see_term(&v.r#in, seen);
+    see_term(&v.in_term, seen);
 }
 
 /// A value of `Option[ServerNo]`, and what it holds.

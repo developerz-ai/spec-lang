@@ -7,7 +7,7 @@ const twice: List[Int] = steps.map(it * 2);
 type Row(cells: List[Int] = (0..<3).map(it), size: Int = 3);
 
 fn after(n: Int, by: Int = [1, 2].map(it + 1).sum()) -> Int = n + by;
-fn in_all(n: Int, add: List[Int] = [1, 2].map(it + 1), then: Int = 5) -> Int = n + add.sum() + then;
+fn in_all(n: Int, add: List[Int] = [1, 2].map(it + 1), more: Int = 5) -> Int = n + add.sum() + more;
 
 test constants = {
   assert steps == [0, 10, 20, 30] and third == 20 and twice == [0, 20, 40, 60];
@@ -15,7 +15,7 @@ test constants = {
 
 test parameters = {
   assert after(1) == 6 and after(1, by: 2) == 3;
-  assert in_all(1) == 11 and in_all(1, then: 1) == 7 and in_all(1, add: [4]) == 10;
+  assert in_all(1) == 11 and in_all(1, more: 1) == 7 and in_all(1, add: [4]) == 10;
 }
 
 test fields = {

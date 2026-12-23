@@ -47,7 +47,7 @@ export function leadersAreComplete(w2: cluster.World2): boolean {
       w2.applied
         .list()
         .every(
-          (a: cluster.Applied) => !(s.kept.term > a.in_) || rt.equal(rt.get(s.kept.log, a.index), rt.some(a.entry)),
+          (a: cluster.Applied) => !(s.kept.term > a.inTerm) || rt.equal(rt.get(s.kept.log, a.index), rt.some(a.entry)),
         ),
     );
 }

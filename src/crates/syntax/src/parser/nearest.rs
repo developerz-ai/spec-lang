@@ -152,8 +152,8 @@ impl Parser<'_> {
         if let Some(edits) = self.angle_brackets() {
             out.push(Guess::edit("type arguments stand in `[ ]`: `List[Int]`", edits));
         }
-        if self.text_of(prev) == "mut" && before(2).is_some_and(|t| self.text_of(t) == "let") {
-            let both = before(2).map_or(prev.span, |t| t.span.to(prev.span));
+        if self.text_of(prev) == "let" && self.text_of(found) == "mut" {
+            let both = prev.span.to(found.span);
             out.push(Guess::edit("a local that changes is a `var`", vec![(both, "var".to_string())]));
         }
         let after = Span { lo: prev.span.hi, ..prev.span };

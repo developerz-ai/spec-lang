@@ -128,10 +128,10 @@ app Game(start: rule, @on(tick) tick: rule, input: fn);
 @target(cortex_m4)
 app Site(rules: [deliver, sweep], pages: [web.Dashboard]);
 
-// Any word is a name where only a name can stand
-pub fn match(if: Int, in: Int) -> Int = f(match, in: 1).where + in * 2;
-@if.let fn mod(a: Int) -> Int = a;
-test own = { for match in lib.CAP { f(match); } }
+// A name may begin with a word of the grammar
+pub fn matches(iffy: Int, inner: Int) -> Int = f(matches, inner: 1).wherever + inner * 2;
+@ifs.lets fn modulo(a: Int) -> Int = a;
+test owner = { for matched in lib.CAP { f(matched); } }
 
 // A kind may be a path
 web.page Home(title: Text);

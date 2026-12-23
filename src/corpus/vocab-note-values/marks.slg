@@ -16,7 +16,7 @@ note level(is: Level = high(2, "set"));
 note rated(at: 1Hz..=50Hz, by: Name = clock);
 
 @allows(rule)
-note boxed(in: Box = Box(4), evens: List[Even]);
+note boxed(box: Box = Box(4), evens: List[Even]);
 
 @allows(rule)
 note keyed(key: Expr[Text], names: List[Name]);

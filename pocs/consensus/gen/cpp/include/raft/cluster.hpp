@@ -71,7 +71,7 @@ bool valid(const Move& value);
 struct Applied {
   slg_program::raft::model::Index index;
   slg_program::raft::model::Entry entry;
-  slg_program::raft::model::Term in;
+  slg_program::raft::model::Term in_term;
   friend std::strong_ordering operator<=>(const Applied&, const Applied&) = default;
   friend bool operator==(const Applied&, const Applied&) = default;
   friend rt::Text show(const Applied& value);

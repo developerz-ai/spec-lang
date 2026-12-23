@@ -85,7 +85,7 @@ pub fn leaders_are_complete(w: &crate::raft::cluster::World) -> R<bool> {
                 &w.applied.iter().cloned().collect::<Vec<_>>(),
                 |a: &crate::raft::cluster::Applied| -> R<bool> {
                     Ok(
-                        s.kept.term <= a.r#in
+                        s.kept.term <= a.in_term
                             || rt::list::get(&s.kept.log, a.index)
                                 == Opt::Some(a.entry.clone()),
                     )

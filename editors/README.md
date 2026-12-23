@@ -42,7 +42,7 @@ Reload the window. After a pull, do it again. When the server is not on the `PAT
 
 | Works | How |
 |---|---|
-| Colours | a kind and the name it declares, also a kind a library adds; notes; texts with their `{expr}`; numbers with units; keywords only where they are keywords |
+| Colours | a kind and the name it declares, also a kind a library adds; notes; texts with their `{expr}`; numbers with units; keywords |
 | Marked as an error | a text that never ends, an escape or `{` that means nothing, a bare `..`, a character the language does not have |
 | `slg` fences in Markdown | the same colours |
 | Typing | brackets and quotes close, also `{` inside a text; Enter indents after an open bracket and after a `=` that ends its line |
@@ -148,13 +148,11 @@ What the tests hold both grammars to, over every `.slg` file and every `slg` fen
 - **One error in a project stops what needs the whole of it.** While a text does not load, hover, definition and references answer for the parts that are as they were when it last did, and rename waits.
 - **Files only.** A document that was never saved and a fence in Markdown have no server.
 - **The TextMate grammar reads one line and guesses from the neighbours of a word.** It is wrong where only a parser can tell:
-  - a keyword used as a name where an operand starts (`x == match then 1`, `in (a)`) or as a kind (`let storage;`) keeps the colour of a keyword;
-  - a keyword that touches the next word (`a elseb`, which the language reads as `a else b`) looks like a name;
   - a form broken between its words (a kind on one line and its name on the next, a `.` at the end of a line) loses the colour of its role;
   - a parameter without a type looks like any other name after a note or at the start of a line.
 - **It knows no names.** `Int`, `List` and the other core types are a fixed list, so a type of your own with such a name looks like the core one. The brackets of `(0, 1)[m/s]` look like an index; those of `9.81[m/s²]` are a unit. A `{name}` in a `@why` is coloured, and the checker refuses it.
 - **Names in rare characters differ.** VS Code's regular expressions have their own idea of a letter: it takes a combining accent into a name, which the language does not, and misses `½` and letters newer than its tables.
 - **Texts with a prefix** (`url"..."`) are shown without interpolation: no document says they have any.
-- **tree-sitter accepts a little more than the language**: a quote inside `{...}` of a text, and some words that touch. `bin/slg-check` is the judge of form.
+- **tree-sitter accepts a little more than the language**: a quote inside `{...}` of a text, some words that touch, and a word of the grammar in the place of a name, which is no name (`fn f(in: Int)`). `bin/slg-check` is the judge of form.
 - **Tried by hand, not by the gate**: the colours in VS Code 1.151, Neovim 0.9.5 and Helix 25.07, the server in VS Code 1.151 and 1.91 and in Neovim 0.9.5, on Linux. The lines above the checks were tried in Neovim 0.9.5 alone. The server's lines for Helix were not tried. Zed needs an extension of its own; there is none here.
 - The npm package `tree-sitter-cli` downloads its program from GitHub when it is installed: the version is pinned, the file's hash is not.

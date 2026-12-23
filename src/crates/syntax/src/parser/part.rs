@@ -1,7 +1,6 @@
 //! Reading a text that is not a file but a part of a declaration: what an author writes to put in the place of another.
 //!
-//! Each kind of part is read as the grammar reads it where it stands, from the first word to the last. Where it is
-//! put may still refuse it: a name that starts with a keyword is one word here and may be two behind a value.
+//! Each kind of part is read as the grammar reads it where it stands, from the first word to the last.
 
 use super::{PResult, Parser};
 use crate::ast::{Arg, Arm, Body, Note, Param, Stmt};

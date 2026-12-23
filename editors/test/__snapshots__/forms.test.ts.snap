@@ -1616,19 +1616,19 @@ app Site(rules: [deliver, sweep], pages: [web.Dashboard]);
     )  punctuation.section.parens.end.slg
     ;  punctuation.terminator.statement.slg
 
-// Any word is a name where only a name can stand
+// A name may begin with a word of the grammar
     //  comment.line.double-slash.slg punctuation.definition.comment.slg
-     Any word is a name where only a name can stand  comment.line.double-slash.slg
-pub fn match(if: Int, in: Int) -> Int = f(match, in: 1).where + in * 2;
+     A name may begin with a word of the grammar  comment.line.double-slash.slg
+pub fn matches(iffy: Int, inner: Int) -> Int = f(matches, inner: 1).wherever + inner * 2;
     pub  storage.modifier.visibility.slg
     fn  storage.type.kind.slg
-    match  entity.name.function.slg
+    matches  entity.name.function.slg
     (  punctuation.section.parens.begin.slg
-    if  variable.parameter.slg
+    iffy  variable.parameter.slg
     :  punctuation.separator.type.slg
     Int  entity.name.type.slg support.type.core.slg
     ,  punctuation.separator.comma.slg
-    in  variable.parameter.slg
+    inner  variable.parameter.slg
     :  punctuation.separator.type.slg
     Int  entity.name.type.slg support.type.core.slg
     )  punctuation.section.parens.end.slg
@@ -1637,26 +1637,26 @@ pub fn match(if: Int, in: Int) -> Int = f(match, in: 1).where + in * 2;
     =  keyword.operator.assignment.slg
     f  entity.name.function.call.slg
     (  punctuation.section.parens.begin.slg
-    match  variable.other.readwrite.slg
+    matches  variable.other.readwrite.slg
     ,  punctuation.separator.comma.slg
-    in  variable.parameter.slg
+    inner  variable.parameter.slg
     :  punctuation.separator.type.slg
     1  constant.numeric.decimal.slg
     )  punctuation.section.parens.end.slg
     .  punctuation.accessor.slg
-    where  variable.other.property.slg
+    wherever  variable.other.property.slg
     +  keyword.operator.arithmetic.slg
-    in  variable.other.readwrite.slg
+    inner  variable.other.readwrite.slg
     *  keyword.operator.arithmetic.slg
     2  constant.numeric.decimal.slg
     ;  punctuation.terminator.statement.slg
-@if.let fn mod(a: Int) -> Int = a;
+@ifs.lets fn modulo(a: Int) -> Int = a;
     @  entity.name.function.decorator.slg punctuation.definition.decorator.slg
-    if  entity.name.function.decorator.slg
+    ifs  entity.name.function.decorator.slg
     .  entity.name.function.decorator.slg punctuation.accessor.slg
-    let  entity.name.function.decorator.slg
+    lets  entity.name.function.decorator.slg
     fn  storage.type.kind.slg
-    mod  entity.name.function.slg
+    modulo  entity.name.function.slg
     (  punctuation.section.parens.begin.slg
     a  variable.parameter.slg
     :  punctuation.separator.type.slg
@@ -1667,13 +1667,13 @@ pub fn match(if: Int, in: Int) -> Int = f(match, in: 1).where + in * 2;
     =  keyword.operator.assignment.slg
     a  variable.other.readwrite.slg
     ;  punctuation.terminator.statement.slg
-test own = { for match in lib.CAP { f(match); } }
+test owner = { for matched in lib.CAP { f(matched); } }
     test  storage.type.kind.slg
-    own  entity.name.function.slg
+    owner  entity.name.function.slg
     =  keyword.operator.assignment.slg
     {  punctuation.section.block.begin.slg
     for  keyword.control.loop.slg
-    match  variable.other.readwrite.slg
+    matched  variable.other.readwrite.slg
     in  keyword.operator.wordlike.membership.slg
     lib  variable.other.readwrite.slg
     .  punctuation.accessor.slg
@@ -1681,7 +1681,7 @@ test own = { for match in lib.CAP { f(match); } }
     {  punctuation.section.block.begin.slg
     f  entity.name.function.call.slg
     (  punctuation.section.parens.begin.slg
-    match  variable.other.readwrite.slg
+    matched  variable.other.readwrite.slg
     )  punctuation.section.parens.end.slg
     ;  punctuation.terminator.statement.slg
     }  punctuation.section.block.end.slg
@@ -3259,19 +3259,19 @@ app Site(rules: [deliver, sweep], pages: [web.Dashboard]);
     )  punctuation.bracket
     ;  punctuation.delimiter
 
-// Any word is a name where only a name can stand
-    // Any word is a name where only a name can stand  comment
-pub fn match(if: Int, in: Int) -> Int = f(match, in: 1).where + in * 2;
+// A name may begin with a word of the grammar
+    // A name may begin with a word of the grammar  comment
+pub fn matches(iffy: Int, inner: Int) -> Int = f(matches, inner: 1).wherever + inner * 2;
     pub  keyword.modifier
     fn  keyword
     fn  keyword
-    match  function
+    matches  function
     (  punctuation.bracket
-    if  variable.parameter
+    iffy  variable.parameter
     :  punctuation.delimiter
     Int  type
     ,  punctuation.delimiter
-    in  variable.parameter
+    inner  variable.parameter
     :  punctuation.delimiter
     Int  type
     )  punctuation.bracket
@@ -3281,24 +3281,24 @@ pub fn match(if: Int, in: Int) -> Int = f(match, in: 1).where + in * 2;
     f  function
     (  punctuation.bracket
     ,  punctuation.delimiter
-    in  variable.parameter
+    inner  variable.parameter
     :  punctuation.delimiter
     1  constant.numeric
     )  punctuation.bracket
     .  punctuation.delimiter
-    where  property
+    wherever  property
     +  operator
     *  operator
     2  constant.numeric
     ;  punctuation.delimiter
-@if.let fn mod(a: Int) -> Int = a;
+@ifs.lets fn modulo(a: Int) -> Int = a;
     @  attribute
-    if  attribute
+    ifs  attribute
     .  punctuation.delimiter
-    let  attribute
+    lets  attribute
     fn  keyword
     fn  keyword
-    mod  function
+    modulo  function
     (  punctuation.bracket
     a  variable.parameter
     :  punctuation.delimiter
@@ -3308,10 +3308,10 @@ pub fn match(if: Int, in: Int) -> Int = f(match, in: 1).where + in * 2;
     Int  type
     =  operator
     ;  punctuation.delimiter
-test own = { for match in lib.CAP { f(match); } }
+test owner = { for matched in lib.CAP { f(matched); } }
     test  keyword
     test  keyword
-    own  function
+    owner  function
     =  operator
     {  punctuation.bracket
     for  keyword.repeat

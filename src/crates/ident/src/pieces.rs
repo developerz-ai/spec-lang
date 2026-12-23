@@ -5,7 +5,7 @@ use crate::lexed::Lexed;
 use crate::scope::{Meaning, Scope};
 use spec_lang_ir::*;
 use spec_lang_syntax::lexer::lex_from;
-use spec_lang_syntax::token::{Punct, Token, TokenKind};
+use spec_lang_syntax::token::{Punct, Token, TokenKind, is_reserved};
 use spec_lang_syntax::{FileId, Span};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -37,13 +37,6 @@ impl<'p> Context<'p> {
         Some(&self.names[at].to)
     }
 }
-
-/// Every word the grammar has a use for. Behind one of them a `(` may open a value.
-const KEYWORDS: [&str; 30] = [
-    "and", "assert", "band", "bor", "bxor", "else", "fail", "for", "foreign", "if", "implies", "in", "let", "machine",
-    "match", "mod", "mut", "not", "or", "own", "pub", "ref", "return", "shl", "shr", "then", "use", "var", "where",
-    "while",
-];
 
 /// An open bracket.
 #[derive(Default)]
@@ -104,7 +97,7 @@ impl<'l, 'p> Reader<'l, 'p> {
                     if mark.kind == TokenKind::Punct(Punct::Question) && !self.is_whole(before)),
                 in_head,
                 is_declared: matches!(&toks[..at], [.., kind] if kind.kind == TokenKind::Word
-                    && !KEYWORDS.contains(&self.lexed.text(kind.span))),
+                    && !is_reserved(self.lexed.text(kind.span))),
             };
             match t.kind {
                 TokenKind::Word => {
@@ -147,12 +140,12 @@ impl<'l, 'p> Reader<'l, 'p> {
     }
 
     /// Whether these lexemes end in a name, a value or a type. Behind one, `(` opens arguments or parameters and `?`
-    /// makes a type optional; anywhere else, `(` opens a value and `?` a hole.
+    /// makes a type optional; anywhere else, as behind a word of the grammar, `(` opens a value and `?` a hole.
     fn is_whole(&self, before: &[Token]) -> bool {
         match before {
             [.., dot, name] if dot.kind == TokenKind::Punct(Punct::Dot) => name.kind == TokenKind::Word,
             [.., t] => match t.kind {
-                TokenKind::Word => !KEYWORDS.contains(&self.lexed.text(t.span)),
+                TokenKind::Word => !is_reserved(self.lexed.text(t.span)),
                 TokenKind::Num => true,
                 TokenKind::Punct(p) => matches!(p, Punct::RParen | Punct::RBracket),
                 _ => false,
@@ -197,9 +190,7 @@ impl<'l, 'p> Reader<'l, 'p> {
                 self.push(text.into());
                 // `x.name`, `name:`, `?name` and `law name` never name what a module declares.
                 let inside = place.after_dot || place.before_colon || place.in_hole || place.in_note;
-                if !inside && place.is_declared {
-                    self.behind_keyword(text);
-                } else if !inside {
+                if !inside && !place.is_declared {
                     self.meanings(text);
                 }
             }
@@ -207,23 +198,14 @@ impl<'l, 'p> Reader<'l, 'p> {
         false
     }
 
-    /// All a word that nobody recorded could mean. `elseb` is `else b` where no name can stand, which only the
-    /// parser knows, so the rest of such a word counts too.
+    /// All a word that nobody recorded could mean.
     fn meanings(&mut self, word: &str) {
-        if word.is_empty() {
-            return;
-        }
         self.out.extend(self.cx.scope.meanings(word).iter().map(|m| match *m {
             Meaning::Decl(d) => Piece::Decl(d),
             Meaning::Variant(t, name) => Piece::Variant(t, name),
             Meaning::Module(m) => Piece::Module(m),
             Meaning::Library(name) => Piece::Library(name),
         }));
-        self.behind_keyword(word);
-    }
-
-    fn behind_keyword(&mut self, word: &str) {
-        KEYWORDS.iter().filter_map(|k| word.strip_prefix(k)).for_each(|rest| self.meanings(rest));
     }
 
     /// A variant by the name its type gives it.
@@ -239,8 +221,8 @@ impl<'l, 'p> Reader<'l, 'p> {
     fn text(&mut self, span: Span, in_head: bool) {
         let whole = self.lexed.text(span);
         let quote = whole.find('"').unwrap_or(0);
-        // `else"{n}"` is a keyword and a text. A text with another prefix, `re"a{2}"`, has a syntax of its own.
-        let plain = quote == 0 || KEYWORDS.contains(&&whole[..quote]);
+        // A text with a prefix, `re"a{2}"`, has a syntax of its own.
+        let plain = quote == 0;
         let mut from = 0;
         let mut at = quote;
         while plain && at < whole.len() {
@@ -268,21 +250,7 @@ impl<'l, 'p> Reader<'l, 'p> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
-
-    #[test]
-    fn the_keywords_are_those_of_the_grammar() {
-        let grammar = include_str!("../../../../docs/idea/25-grammar.md");
-        let (_, grammar) = grammar.split_once("```text\n").unwrap();
-        let (grammar, _) = grammar.split_once("\n```").unwrap();
-        let word = |w: &str| w.len() > 1 && w.bytes().all(|b| b.is_ascii_lowercase());
-        // `"use"` in a rule, `/in\b|...` in a terminal.
-        let rules = grammar.split('"').skip(1).step_by(2);
-        let terminals = grammar.split('/').filter_map(|t| Some(t.split_once("\\b")?.0));
-        let found: BTreeSet<&str> = rules.chain(terminals).filter(|w| word(w)).collect();
-        assert_eq!(found, KEYWORDS.into());
-    }
 
     /// Every program of the corpus and of the proofs of concept.
     fn programs() -> impl Iterator<Item = (PathBuf, Program)> {

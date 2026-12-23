@@ -91,7 +91,7 @@ impl Move {
 pub struct Applied {
     pub index: Int,
     pub entry: crate::raft::model::Entry,
-    pub r#in: Int,
+    pub in_term: Int,
 }
 
 impl Show for Applied {
@@ -101,7 +101,7 @@ impl Show for Applied {
             &[
                 ("index", self.index.show()),
                 ("entry", self.entry.show()),
-                ("in", self.r#in.show()),
+                ("in_term", self.in_term.show()),
             ],
         )
     }
@@ -109,10 +109,10 @@ impl Show for Applied {
 
 impl Applied {
     /// Builds one, checking every field in order; a field left out (`None`) takes its default.
-    pub fn new(index: Int, entry: crate::raft::model::Entry, r#in: Int) -> R<Self> {
+    pub fn new(index: Int, entry: crate::raft::model::Entry, in_term: Int) -> R<Self> {
         rt::claim(crate::conform::index(&index)?, "field `index`")?;
-        rt::claim(crate::conform::term(&r#in)?, "field `in`")?;
-        Ok(Applied { index, entry, r#in })
+        rt::claim(crate::conform::term(&in_term)?, "field `in_term`")?;
+        Ok(Applied { index, entry, in_term })
     }
 }
 

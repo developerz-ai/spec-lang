@@ -39,7 +39,7 @@ INSERTS = ["else", "then", "where", "mod", "band", "if", "fail", "not", "in", "a
 TOKEN = re.compile(r'\w+|"[^"\n]*"|\.\.=|\.\.<|->|=>|==|!=|<=|>=|\S|\s+')
 PLACES = ["docs", "README.md", "libs", "src/corpus", "pocs/*/src"]
 
-parser = Lark(grammar(), start="file", parser="lalr", strict=True)
+parser = Lark(grammar(), start="file", parser="lalr", lexer="basic", strict=True)
 texts = [text for _, text, _ in sources([path for p in PLACES for path in sorted(root.glob(p))])]
 rnd = random.Random(seed)
 

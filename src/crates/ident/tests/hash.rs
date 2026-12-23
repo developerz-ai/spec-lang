@@ -83,13 +83,7 @@ fn a_word_that_means_another_declaration_counts() {
         let p = program(&[("a", limit), ("b", limit), ("m", &text)]);
         index(&p).by_name("m.takes").unwrap().clone()
     };
-    // The last two write a keyword and what follows it as one word, which the grammar allows.
-    let bodies = [
-        "if limit > k then \"\" else \"x\"",
-        "\"at {limit}\"",
-        "if k > 0 then \"\" else\"{limit}\"",
-        "if (if k > 0 then k elselimit) > 1 then \"\" else \"x\"",
-    ];
+    let bodies = ["if limit > k then \"\" else \"x\"", "\"at {limit}\"", "if k > 0 then \"\" else \"{limit}\""];
     for body in bodies {
         assert_ne!(user("a.limit", body).body, user("b.limit", body).body, "{body}");
     }

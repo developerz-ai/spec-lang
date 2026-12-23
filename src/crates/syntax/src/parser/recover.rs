@@ -7,10 +7,10 @@
 //! at the next line that can start one. Layout only chooses where reading
 //! goes on after an error; it never makes one, and never takes one back.
 
-use super::{PResult, Parser, VALUE_FOLLOW_KEYWORDS};
+use super::{PResult, Parser};
 use crate::diag::Diagnostic;
 use crate::lexer::margin;
-use crate::token::{Punct, Token, TokenKind};
+use crate::token::{Punct, Token, TokenKind, is_reserved};
 
 /// What the parser remembers of the declaration it reads, for its errors.
 #[derive(Default)]
@@ -128,12 +128,13 @@ impl Parser<'_> {
         (at..end).find(|&i| self.margin_of(i) == Some(margin) && self.starts_declaration(i)).unwrap_or(end)
     }
 
-    /// `@`, or two words of which the first starts no statement: no statement begins like that.
+    /// `@`, or two words of which the first can begin a declaration: no statement begins like that.
     fn starts_declaration(&self, at: usize) -> bool {
         let (t, next) = (self.nth(at), self.nth(at + 1));
         let note = |t: Token| t.kind == TokenKind::Punct(Punct::At);
         let named = next.kind == TokenKind::Word || note(next);
-        note(t) || t.kind == TokenKind::Word && named && !VALUE_FOLLOW_KEYWORDS.contains(&self.text_of(t))
+        let begins = |word: &str| !is_reserved(word) || matches!(word, "pub" | "use");
+        note(t) || t.kind == TokenKind::Word && named && begins(self.text_of(t))
     }
 
     /// `` no `}` closes `rule up() = {` ``: of the open blocks, the one whose `}` another block seems to have taken.

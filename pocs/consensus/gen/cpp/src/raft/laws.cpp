@@ -49,7 +49,7 @@ bool leaders_are_complete(const slg_program::raft::cluster::World& w) {
   }),
                  [&](const slg_program::raft::model::Server& s) {
     return rt::all(rt::list(w.applied), [&](const slg_program::raft::cluster::Applied& a) {
-      return !(s.kept.term > a.in) || rt::get(s.kept.log, a.index) == rt::some(a.entry);
+      return !(s.kept.term > a.in_term) || rt::get(s.kept.log, a.index) == rt::some(a.entry);
     });
   });
 }

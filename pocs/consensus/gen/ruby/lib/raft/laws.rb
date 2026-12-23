@@ -55,7 +55,7 @@ module Raft
     def self.leaders_are_complete(w)
       w.servers.values.select { |s| s.role.is_a?(Raft::Model::Role::Leader) }.all? do |s|
         w.applied.to_a.all? do |a|
-          !(s.kept.term > a.in_) || Spec::Lists.get(s.kept.log, a.index) == Spec::Some.new(a.entry)
+          !(s.kept.term > a.in_term) || Spec::Lists.get(s.kept.log, a.index) == Spec::Some.new(a.entry)
         end
       end
     end

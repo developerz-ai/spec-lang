@@ -455,48 +455,6 @@ app Site(rules: [deliver, sweep]);
           (identifier)
           (identifier))))))
 
-====================================================
-Card: any word is a name where only a name can stand
-====================================================
-
-pub fn match(if: Int, in: Int) -> Int = f(match).where;
-rule use() = { use.pub = var; }
-
----
-
-(source_file
-  (declaration
-    (visibility)
-    kind: (path
-      (name))
-    name: (name)
-    (parameters
-      (parameter
-        name: (name)
-        type: (identifier))
-      (parameter
-        name: (name)
-        type: (identifier)))
-    result: (result
-      (identifier))
-    body: (member
-      of: (call
-        function: (name)
-        (arguments
-          (identifier)))
-      name: (name)))
-  (declaration
-    kind: (path
-      (name))
-    name: (name)
-    (parameters)
-    body: (block
-      (assignment
-        place: (member
-          of: (identifier)
-          name: (name))
-        value: (identifier)))))
-
 =============================
 Doc 24: a layout with members
 =============================

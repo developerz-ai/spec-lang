@@ -446,7 +446,7 @@ slg_program::raft::cluster::Applied draw_29([[maybe_unused]] Gen g) {
         value.entry = draw_38(g);
         break;
       case 2:
-        value.in = draw_23(g);
+        value.in_term = draw_23(g);
         break;
       default:
         break;
@@ -803,7 +803,7 @@ void see_22([[maybe_unused]] const slg_program::raft::cluster::Applied& value, [
   seen.of.of_29.push_back(value);
   see_18(value.index, seen);
   see_32(value.entry, seen);
-  see_20(value.in, seen);
+  see_20(value.in_term, seen);
 }
 
 void see_23([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
