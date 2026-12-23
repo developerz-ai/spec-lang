@@ -5,7 +5,7 @@ use super::Lowerer;
 use super::core::CORE;
 use super::cx::{Cx, Local, R};
 use super::scope::{Binding, LookupError};
-use super::theirs::{Ours, ours};
+use super::theirs::{Ours, called, ours};
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
@@ -193,6 +193,18 @@ impl Lowerer {
                 };
                 IrError::error("E-NAME-AMBIG", span, what)
             }
+        }
+    }
+
+    /// A call of `name`, which means nothing here: `sum(xs)`, `Math.max(a, b)`.
+    pub(crate) fn unknown_call(&self, cx: &Cx, name: &str, word: Span, args: &[ast::Arg], span: Span) -> IrError {
+        let given: Vec<&str> = args.iter().map(|a| self.prog.snippet(a.value.span)).collect();
+        match called(name, &given).filter(|_| args.iter().all(|a| a.name.is_none())) {
+            Some((text, says)) => {
+                let d = IrError::error("E-NAME-UNKNOWN", word, format!("no `{name}` in scope"));
+                d.with_edit(span, text).with_note(says)
+            }
+            None => self.unknown_name(cx, name, word),
         }
     }
 

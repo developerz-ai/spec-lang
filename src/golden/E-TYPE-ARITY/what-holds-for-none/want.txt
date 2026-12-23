@@ -1,0 +1,10 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-TYPE-ARITY]: too many arguments: 1 expected
+    --> <dir>/main.slg:4:33-4:34  in main.more body.stmt[0]
+    |
+  4 |   stock[what] = stock.get(what, 0) + 1; //~ E-TYPE-ARITY
+    |                                 ^
+     = expected 1 argument, found 2
+     = edit: replace `stock.get(what, 0)` with `(stock.get(what) else 0)`
+     = what holds where nothing is stands behind `else`: `m.get(k) else 0`

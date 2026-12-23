@@ -121,12 +121,18 @@ impl Lowerer {
             }
             return match Word::named(n) {
                 Some(word) => self.of_word(cx, Callee::Word(word), args, span),
-                None => Err(self.unknown_name(cx, n, callee.span)),
+                None => Err(self.unknown_call(cx, n, callee.span, args, span)),
             };
         }
         let AK::Field(recv, name) = &callee.kind else {
             return Err(IrError::unsupported(span, "calling the value of an expression"));
         };
+        if let Some(math @ ("Math" | "math")) = recv.as_name()
+            && self.binding_of(cx, recv).is_none()
+        {
+            let d = self.unknown_call(cx, &name.name, recv.span, args, span);
+            return Err(if d.edits.is_empty() { self.unknown_name(cx, math, recv.span) } else { d });
+        }
         if let Some(word) = recv.as_name().and_then(Word::named)
             && self.binding_of(cx, recv).is_none()
         {
@@ -348,7 +354,7 @@ impl Lowerer {
             let value = match ty.and_then(|ty| self.core_choice(ty, &a.value)) {
                 Some(choice) => choice,
                 None if is_fn && self.mentions_it(&a.value) => self.implicit_lambda(cx, &a.value)?,
-                None => self.lower_arg(cx, &a.value)?,
+                None => self.lower_arg(cx, &a.value).map_err(|e| self.as_data(cx, &a.value, e))?,
             };
             slots.give(idx, value);
         }
@@ -363,7 +369,7 @@ impl Lowerer {
 }
 
 /// Text that may be written over several lines, on one.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

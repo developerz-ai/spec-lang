@@ -78,8 +78,10 @@ impl Lowerer {
                 let [arg] = args.as_slice() else {
                     return Err(IrError::unsupported(span, "an index with several arguments"));
                 };
-                if arg.name.is_some() {
-                    return Err(IrError::unsupported(span, "a named index"));
+                // `xs[a:b]` of another language.
+                if let Some(from) = &arg.name {
+                    return Err(IrError::unsupported(span, "a named index")
+                        .with_note(format!("a part of a list is `xs.drop({0}).take(n - {0})`", from.name)));
                 }
                 if let Some(quantity) = self.lower_quantity(recv, &arg.value, span)? {
                     return Ok(Expr::new(quantity, span));

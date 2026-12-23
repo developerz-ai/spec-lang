@@ -407,6 +407,9 @@ impl<'p> Body<'_, 'p> {
                 if *other == Type::Text {
                     d = d.with_note("the first letters are `t.take(n)`, the rest `t.drop(n)`");
                 }
+                if let Type::Tuple(_) = other {
+                    d = d.with_note("a `match` takes it apart: `match p { (a, b) => a; }`");
+                }
                 if let Type::World(_) = other {
                     d = d.with_note("a world stands for a state where its module has one: name the state you mean");
                 }

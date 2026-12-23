@@ -5,6 +5,7 @@ use crate::expr::*;
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
+use crate::lower::expr::call::one_line;
 use crate::lower::note::notes_named;
 use crate::lower::scope::Binding;
 use crate::num::Suffix;
@@ -30,11 +31,31 @@ impl Lowerer {
         }
         let from = if what == "rule" { "a rule, a task or a test" } else { "a task or a test" };
         let e = IrError::error("E-EFFECT-KIND", span, format!("a {what} is called only from {from}"));
-        Err(if body == BodyKind::Rule {
-            e.with_note(format!("a rule starts one and does not wait for it: `{}.start(..)`", of.info.name))
-        } else {
-            e
+        Err(match body {
+            BodyKind::Rule => {
+                e.with_note(format!("a rule starts one and does not wait for it: `{}.start(..)`", of.info.name))
+            }
+            BodyKind::Fn => e.with_note(format!("what calls a {what} is one itself: write `{what}` where `fn` stands")),
+            _ => e,
         })
+    }
+
+    /// A `fn` gives the call of a rule on, `button("Buy", press: buy(3))`: it says what can be done, and does not do it.
+    pub(crate) fn as_data(&self, cx: &Cx, given: &ast::Expr, e: IrError) -> IrError {
+        let AK::Call(callee, _) = &given.kind else { return e };
+        let Some(Ok(Binding::Decl(DeclRef::Rule(r)))) = self.binding_of(cx, callee) else { return e };
+        if cx.body != BodyKind::Fn || e.code != "E-EFFECT-KIND" || e.span != Some(given.span) {
+            return e;
+        }
+        let words = self.prog.rule(r).info.name.split('_').filter_map(|w| w.split_at_checked(1));
+        let act: String = words.map(|(first, rest)| first.to_uppercase() + rest).collect();
+        let data = self.written.get(&Callee::Rule(r)).map_or(&[][..], Vec::as_slice);
+        let data: Vec<String> = data.iter().map(|at| one_line(self.prog.snippet(*at))).collect();
+        let data = if data.is_empty() { String::new() } else { format!("({})", data.join(", ")) };
+        IrError::error(e.code, given.span, e.message).with_note(format!(
+            "a `fn` gives a value and does nothing: name what can be done as a type, `type Act = {act}{data};`, give that \
+             value, and let one rule do it"
+        ))
     }
 
     /// `ship.start(order)`: it runs once this has committed.

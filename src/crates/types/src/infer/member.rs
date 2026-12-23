@@ -337,7 +337,14 @@ impl<'p> Body<'_, 'p> {
     fn not_for(&mut self, recv: &'p Expr, name: &str, args: &'p [Arg], only: &Type, t: &Type) -> Type {
         args.iter().for_each(|a| self.blind(&a.value));
         let d = Diag::error("E-TYPE-MISMATCH", recv.span, format!("only {} has `{name}`", self.text(only)));
-        self.wrong(d.with_expected(self.text(only), self.text(t)))
+        let mut d = d.with_expected(self.text(only), self.text(t));
+        if name == "join" && matches!(t, Type::List(_)) {
+            let end = Span { hi: recv.span.hi, lo: recv.span.hi, ..recv.span };
+            d = d
+                .with_edit(end, ".map(\"{it}\")")
+                .with_note("each becomes a text first: `xs.map(\"{it}\").join(\", \")`");
+        }
+        self.wrong(d)
     }
 
     /// Each argument against its parameter, in the order of the parameters: what `start` is, `f` is told.
@@ -355,7 +362,16 @@ impl<'p> Body<'_, 'p> {
             Ok(slots) => slots,
             Err(d) => {
                 args.iter().for_each(|a| self.blind(&a.value));
-                self.wrong(d.with_note(format!("`{name}` takes {}", listed(&names))));
+                // `m.get(k, 0)`: what holds for a key that is not there stands behind the call.
+                self.wrong(match (name, args) {
+                    ("get", [key, or]) => {
+                        let of = receiver(recv, self.p.snippet(recv.span));
+                        let (key, or) = (self.p.snippet(key.span), self.p.snippet(or.span));
+                        d.with_edit(e.span, format!("({of}.get({key}) else {or})"))
+                            .with_note("what holds where nothing is stands behind `else`: `m.get(k) else 0`")
+                    }
+                    _ => d.with_note(format!("`{name}` takes {}", listed(&names))),
+                });
                 return;
             }
         };
@@ -451,6 +467,23 @@ impl<'p> Body<'_, 'p> {
                 let member = Span { lo: recv.span.hi, ..e.span };
                 let says = format!("nobody walks or copies a value by hand here: `{name}` is left out");
                 (Edit { span: member, text: String::new() }, says)
+            }
+            ("has" | "contains" | "includes" | "has_key" | "hasKey" | "contains_key" | "containsKey", [key])
+                if matches!(t, Type::Map(..)) =>
+            {
+                let key = self.p.snippet(key.value.span);
+                let source = self.p.sources.get(e.span.file).and_then(|f| f.text.get(..e.span.lo as usize));
+                let is_denied = source.is_some_and(|text| text.trim_end().ends_with("not"));
+                let asked = if is_denied { format!("({key} in {before})") } else { format!("{key} in {before}") };
+                (whole(asked), "whether a key is there is asked with `in`: `k in m`".into())
+            }
+            ("set" | "put" | "insert", [key, value]) if matches!(t, Type::Map(..)) => {
+                let (key, value) = (self.p.snippet(key.value.span), self.p.snippet(value.value.span));
+                (whole(format!("{before}[{key}] = {value}")), "an entry is written in its place: `m[k] = v;`".into())
+            }
+            ("reduce" | "inject", [f, start]) if matches!(t, Type::List(_)) => {
+                let (f, start) = (self.p.snippet(f.value.span), self.p.snippet(start.value.span));
+                (whole(format!("{before}.fold({start}, {f})")), "it is `fold`, and begins with the start".into())
             }
             ("to_string" | "toString" | "to_s" | "str", []) => {
                 (whole(format!("\"{}\"", in_text(src)?)), "a value is written into a text in braces".into())

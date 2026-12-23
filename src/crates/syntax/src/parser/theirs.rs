@@ -3,6 +3,8 @@
 //! Every one is known by the tokens around the error. Its edit is checked like any other guess ([`super::nearest`]): one
 //! that does not take the error away is not shown.
 
+mod expr;
+
 use super::Parser;
 use super::nearest::Guess;
 use crate::span::Span;
@@ -39,6 +41,8 @@ const IN_A_BODY: &[(&str, Option<&str>, &str)] = &[
     ("foreach", Some("for"), "it is `for x in xs { .. }`"),
     ("new", Some(""), "a value is made by the name of its type: `Item(\"tea\", price: 3)`"),
     ("await", Some(""), "nothing says `await`: a call is over when its value is there"),
+    ("delete", None, "an entry goes by `m.remove(key);`"),
+    ("del", None, "an entry goes by `m.remove(key);`"),
     ("case", Some(""), "an arm is `pattern => value;`"),
     ("try", None, "a failure passes up by itself; `x else 0` says what holds instead"),
     ("catch", None, "a failure passes up by itself; `x else 0` says what holds instead"),
@@ -71,7 +75,7 @@ impl Parser<'_> {
             TokenKind::Error(LexError::UnexpectedChar) => self.character(prev),
             _ => None,
         };
-        let found = found.or_else(|| self.word_of_a_body(prev));
+        let found = found.or_else(|| self.value_of_another_language(prev)).or_else(|| self.word_of_a_body(prev));
         let found = found.or_else(|| (is(RBrace) && prev > 0).then(|| self.last_value(prev)).flatten());
         found.or_else(|| self.before_a_kind()).unwrap_or_default()
     }

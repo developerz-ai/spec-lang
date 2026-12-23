@@ -1,0 +1,45 @@
+parse   ok       1 file
+check   error    6 errors
+  error[E-TYPE-MISMATCH]: Map[Text, Int] has no `has`
+    --> <dir>/main.slg:3:60-3:63  in main.is_known body
+    |
+  3 | fn is_known(all: Map[Text, Int], what: Text) -> Bool = all.has(what); //~ E-TYPE-MISMATCH
+    |                                                            ^^^
+     = edit: replace `all.has(what)` with `what in all`
+     = whether a key is there is asked with `in`: `k in m`
+  error[E-TYPE-MISMATCH]: Map[Text, Int] has no `has`
+    --> <dir>/main.slg:5:62-5:65  in main.is_new body
+    |
+  5 | fn is_new(all: Map[Text, Int], what: Text) -> Bool = not all.has(what); //~ E-TYPE-MISMATCH
+    |                                                              ^^^
+     = edit: replace `all.has(what)` with `(what in all)`
+     = whether a key is there is asked with `in`: `k in m`
+  error[E-TYPE-MISMATCH]: Map[Text, Int] has no `set`
+    --> <dir>/main.slg:8:9-8:12  in main.fill body.stmt[0]
+    |
+  8 |   stock.set(what, 5); //~ E-TYPE-MISMATCH
+    |         ^^^
+     = edit: replace `stock.set(what, 5)` with `stock[what] = 5`
+     = an entry is written in its place: `m[k] = v;`
+  error[E-TYPE-MISMATCH]: List[Int] has no `reduce`
+    --> <dir>/main.slg:11:37-11:43  in main.total body
+     |
+  11 | fn total(xs: List[Int]) -> Int = xs.reduce((a, b) => a + b, 0); //~ E-TYPE-MISMATCH
+     |                                     ^^^^^^
+     = edit: replace `xs.reduce((a, b) => a + b, 0)` with `xs.fold(0, (a, b) => a + b)`
+     = it is `fold`, and begins with the start
+  error[E-TYPE-MISMATCH]: only List[Text] has `join`
+    --> <dir>/main.slg:13:36-13:38  in main.listed body
+     |
+  13 | fn listed(xs: List[Int]) -> Text = xs.join(", "); //~ E-TYPE-MISMATCH
+     |                                    ^^
+     = expected List[Text], found List[Int]
+     = edit: insert `.map("{it}")` at 13:38
+     = each becomes a text first: `xs.map("{it}").join(", ")`
+  error[E-TYPE-MISMATCH]: (Int, Int) has no index
+    --> <dir>/main.slg:15:34-15:35  in main.first body
+     |
+  15 | fn first(p: (Int, Int)) -> Int = p[0]; //~ E-TYPE-MISMATCH
+     |                                  ^
+     = expected a Map, a List or Bytes, found (Int, Int)
+     = a `match` takes it apart: `match p { (a, b) => a; }`

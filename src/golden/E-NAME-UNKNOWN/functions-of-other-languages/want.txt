@@ -1,0 +1,56 @@
+parse   ok       
+check   error    8 errors
+  error[E-NAME-UNKNOWN]: no `sum` in scope
+    --> <dir>/main.slg:3:34-3:37  in main.total
+    |
+  3 | fn total(ys: List[Int]) -> Int = sum(ys); //~ E-NAME-UNKNOWN
+    |                                  ^^^
+     = edit: replace `sum(ys)` with `ys.sum()`
+     = it is asked of the value: `xs.size`, `a.max(b)`
+  error[E-NAME-UNKNOWN]: no `len` in scope
+    --> <dir>/main.slg:5:37-5:40  in main.how_many
+    |
+  5 | fn how_many(ys: List[Int]) -> Int = len(ys); //~ E-NAME-UNKNOWN
+    |                                     ^^^
+     = edit: replace `len(ys)` with `ys.size`
+     = it is asked of the value: `xs.size`, `a.max(b)`
+  error[E-NAME-UNKNOWN]: no `str` in scope
+    --> <dir>/main.slg:7:28-7:31  in main.shown
+    |
+  7 | fn shown(n: Int) -> Text = str(n); //~ E-NAME-UNKNOWN
+    |                            ^^^
+     = edit: replace `str(n)` with `"{n}"`
+     = a value is written into a text in braces
+  error[E-NAME-UNKNOWN]: no `float` in scope
+    --> <dir>/main.slg:9:28-9:33  in main.real
+    |
+  9 | fn real(n: Int) -> Float = float(n + 1); //~ E-NAME-UNKNOWN
+    |                            ^^^^^
+     = edit: replace `float(n + 1)` with `(n + 1).float`
+     = it is asked of the value: `xs.size`, `a.max(b)`
+  error[E-NAME-UNKNOWN]: no `max` in scope
+    --> <dir>/main.slg:11:36-11:40  in main.larger
+     |
+  11 | fn larger(a: Int, b: Int) -> Int = Math.max(a, b); //~ E-NAME-UNKNOWN
+     |                                    ^^^^
+     = edit: replace `Math.max(a, b)` with `a.max(b)`
+     = it is asked of the value: `xs.size`, `a.max(b)`
+  error[E-NAME-UNKNOWN]: no `Math` in scope
+    --> <dir>/main.slg:13:31-13:35  in main.rounded
+     |
+  13 | fn rounded(x: Float) -> Int = Math.floor(x); //~ E-NAME-UNKNOWN
+     |                               ^^^^
+     = a number has it: `a.max(b)`, `n.abs()`, `a.div(b, floor)`
+  error[E-NAME-UNKNOWN]: no `range` in scope
+    --> <dir>/main.slg:16:12-16:17  in main.fill body.stmt[0]
+     |
+  16 |   for i in range(n) { //~ E-NAME-UNKNOWN
+     |            ^^^^^
+     = edit: replace `range(n)` with `0..<n`
+     = a range without its end is `0..<9`
+  error[E-NAME-UNKNOWN]: no `break` in scope
+    --> <dir>/main.slg:23:22-23:27  in main.until_full body.stmt[0]
+     |
+  23 |     if xs.size > 3 { break; } //~ E-NAME-UNKNOWN
+     |                      ^^^^^
+     = a loop ends when what it asks no longer holds, or with the body, by `return`

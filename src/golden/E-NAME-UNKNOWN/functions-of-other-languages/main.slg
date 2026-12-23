@@ -1,0 +1,26 @@
+state xs: List[Int];
+
+fn total(ys: List[Int]) -> Int = sum(ys); //~ E-NAME-UNKNOWN
+
+fn how_many(ys: List[Int]) -> Int = len(ys); //~ E-NAME-UNKNOWN
+
+fn shown(n: Int) -> Text = str(n); //~ E-NAME-UNKNOWN
+
+fn real(n: Int) -> Float = float(n + 1); //~ E-NAME-UNKNOWN
+
+fn larger(a: Int, b: Int) -> Int = Math.max(a, b); //~ E-NAME-UNKNOWN
+
+fn rounded(x: Float) -> Int = Math.floor(x); //~ E-NAME-UNKNOWN
+
+rule fill(n: Int) = {
+  for i in range(n) { //~ E-NAME-UNKNOWN
+    xs.push(i);
+  }
+}
+
+rule until_full() = {
+  while true {
+    if xs.size > 3 { break; } //~ E-NAME-UNKNOWN
+    xs.push(1);
+  }
+}

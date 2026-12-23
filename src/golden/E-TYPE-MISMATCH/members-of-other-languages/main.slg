@@ -1,0 +1,15 @@
+state stock: Map[Text, Int];
+
+fn is_known(all: Map[Text, Int], what: Text) -> Bool = all.has(what); //~ E-TYPE-MISMATCH
+
+fn is_new(all: Map[Text, Int], what: Text) -> Bool = not all.has(what); //~ E-TYPE-MISMATCH
+
+rule fill(what: Text) = {
+  stock.set(what, 5); //~ E-TYPE-MISMATCH
+}
+
+fn total(xs: List[Int]) -> Int = xs.reduce((a, b) => a + b, 0); //~ E-TYPE-MISMATCH
+
+fn listed(xs: List[Int]) -> Text = xs.join(", "); //~ E-TYPE-MISMATCH
+
+fn first(p: (Int, Int)) -> Int = p[0]; //~ E-TYPE-MISMATCH
