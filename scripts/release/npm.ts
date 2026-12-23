@@ -1,0 +1,70 @@
+// The packages for npm out of the files of a release: `spec-lang`, and the binary of each machine as a package of its own that
+// the first one depends on optionally, so that a machine gets one. No package runs anything when it is installed.
+// Usage: bun scripts/release/npm.ts <dir with the files of the release> <dir for the packages>
+import { chmodSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { ROOT } from "../lib/files.ts";
+import { archive, binary, PLATFORMS, type Platform } from "./platforms.ts";
+import { version } from "./version.ts";
+
+const HERE = join(import.meta.dir, "npm");
+
+const COMMON = {
+  license: "MIT",
+  author: "developerz.ai",
+  homepage: "https://github.com/developerz-ai/spec-lang",
+  repository: { type: "git", url: "git+https://github.com/developerz-ai/spec-lang.git" },
+  bugs: "https://github.com/developerz-ai/spec-lang/issues",
+};
+
+export const nameOf = ({ os, cpu }: Platform): string => `@spec-lang/${os}-${cpu[0]}`;
+
+/** Writes one package below `out`, and packs it there as npm would. */
+async function pack(out: string, manifest: { name: string }, files: (dir: string) => void | Promise<void>): Promise<void> {
+  const dir = join(out, "unpacked", manifest.name.replaceAll("/", "-").replace("@", ""));
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  copyFileSync(join(ROOT, "LICENSE"), join(dir, "LICENSE"));
+  await files(dir);
+  await Bun.$`bun pm pack --quiet --destination ${out}`.cwd(dir).quiet();
+}
+
+export async function packages(release: string, out: string): Promise<void> {
+  mkdirSync(out, { recursive: true });
+  const common = { version: version(), ...COMMON };
+  for (const platform of PLATFORMS) {
+    const file = binary(platform);
+    const { os, cpu, target } = platform;
+    const manifest = { name: nameOf(platform), description: `spec-lang for ${target}`, ...common, os: [os], cpu, files: [file] };
+    await pack(out, manifest, async (dir) => {
+      await Bun.$`tar -xzf ${join(release, archive(platform))} -C ${dir} ${file}`.quiet();
+      chmodSync(join(dir, file), 0o755);
+    });
+  }
+  const manifest = {
+    name: "spec-lang",
+    description: "A programming language for AI authors: logic and tests run at once, the compiler prints the software.",
+    keywords: ["language", "compiler", "ai", "agents", "specification", "testing"],
+    ...common,
+    bin: { "spec-lang": "spec-lang.cjs" },
+    files: ["spec-lang.cjs"],
+    engines: { node: ">=18" },
+    optionalDependencies: Object.fromEntries(PLATFORMS.map((p) => [nameOf(p), common.version])),
+  };
+  await pack(out, manifest, (dir) => {
+    for (const file of ["spec-lang.cjs", "README.md"]) copyFileSync(join(HERE, file), join(dir, file));
+    chmodSync(join(dir, "spec-lang.cjs"), 0o755);
+  });
+  rmSync(join(out, "unpacked"), { recursive: true });
+}
+
+if (import.meta.main) {
+  const [release, out] = process.argv.slice(2);
+  if (!release || !out) {
+    console.error("usage: bun scripts/release/npm.ts <dir with the files of the release> <dir for the packages>");
+    process.exit(2);
+  }
+  await packages(resolve(release), resolve(out));
+  console.log([...new Bun.Glob("*.tgz").scanSync(out)].sort().join("\n"));
+}

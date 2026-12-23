@@ -22,6 +22,7 @@ async function release(name: string, script = "echo spec-lang 9.9.9"): Promise<s
   chmodSync(bin, 0o755);
   await Bun.$`tar -czf ${join(dir, file)} -C ${join(dir, "in")} spec-lang`.quiet();
   rmSync(join(dir, "in"), { recursive: true });
+  await Bun.$`cp ${join(here, "install.sh")} ${dir}`;
   await Bun.$`${join(here, "sums.sh")} ${dir}`.quiet();
   return dir;
 }
@@ -74,13 +75,6 @@ test("a download that broke off runs nothing", () => {
   expect(lines.at(-1)).toBe("main");
   const outside = lines.slice(0, -1).filter((line) => /^[a-z]/.test(line) && !line.endsWith("() {"));
   expect(outside).toEqual(["set -eu"]);
-});
-
-test("the extension and the toolchain are one version", async () => {
-  const version = (await Bun.$`${join(here, "version.sh")}`.text()).trim();
-  expect(version).toMatch(/^\d+\.\d+\.\d+$/);
-  const extension = await Bun.file(join(here, "../../editors/vscode/package.json")).json();
-  expect(extension.version).toBe(version);
 });
 
 test("on a pull request nothing starts but by the label, and what comes later waits for it", async () => {

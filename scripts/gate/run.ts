@@ -5,12 +5,13 @@ import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
 import { inFront } from "../lib/front.ts";
 import { again, redIn, secondTry } from "./again.ts";
+import { annotation } from "./annotation.ts";
 import { each } from "./each.ts";
-import { Tree } from "./inputs.ts";
-import { asked, isQuick, type Leg, select, shardOf, UsageError } from "./legs.ts";
+import { shardOf, Tree } from "./inputs.ts";
+import { asked, isQuick, type Leg, lacking, select, UsageError } from "./legs.ts";
 import { Progress } from "./progress.ts";
 import { leftBehind, Scratch } from "./scratch.ts";
-import { type Item, redOf, together } from "./together.ts";
+import { type Item, redOf, soonest, together } from "./together.ts";
 import { toolchain } from "./toolchain.ts";
 import { isGreen, lastGreen, markGreen, noteGreen, why } from "./verdicts.ts";
 
@@ -18,7 +19,9 @@ const HELP = `Usage: bin/check [leg|area]... [--fix] [--list] [--force] [--jobs 
 
 The gate. Runs every leg, or the legs and areas (docs, scripts, queue, src, pocs, editors, play) named, and skips a leg whose inputs
 have not changed since it was last green. It says first what will run and which files are the reason, and at a failure
-the one command that repeats it. CI runs the same legs from the same table (scripts/gate/legs.ts).
+the one command that repeats it. The shortest legs run first, beside the longest one, and the toolchain is built meanwhile.
+CI runs the same legs from the same table (scripts/gate/legs.ts); one that needs a tool this machine lacks is left to it,
+unless it is named.
 
   --fix       first let the tools mend what they can of the legs that will run: layouts, printed code
   --list      every leg: what it proves, and whether and why it would run now
@@ -29,7 +32,7 @@ the one command that repeats it. CI runs the same legs from the same table (scri
   --landing   the legs the queue asks before a landing (scripts/queue/), of those named
   --changed F the files the landing changes, a line each in F: legs that are asked for some files only
   --quick     those that take seconds and build nothing, of those named
-  --known F   stop at the first leg with something red that F, a list in JSON, does not name; the shortest legs first
+  --known F   stop at the first leg with something red that F, a list in JSON, does not name
   --result F  also write to F, as JSON, which legs came to their end and what is red:
               {"asked": [leg..], "red": [{"leg": .., "failed": [..], "log": ..}]}
 
@@ -152,7 +155,11 @@ async function main(): Promise<number> {
   if (!Number.isInteger(jobs) || jobs < 1) throw new UsageError(`--jobs ${values.jobs}: a whole number from 1`);
 
   const changed = values.changed === undefined ? undefined : readFileSync(values.changed, "utf8").split("\n").filter(Boolean);
-  const legs = select(positionals).filter((l) => (!values.landing || asked(l, changed)) && (isQuick(l) || !values.quick));
+  const wanted = select(positionals).filter((l) => (!values.landing || asked(l, changed)) && (isQuick(l) || !values.quick));
+  const isLeft = (l: Leg) => !values.landing && !positionals.includes(l.name) && lacking(l) !== undefined;
+  const [legs, left] = [wanted.filter((l) => !isLeft(l)), wanted.filter(isLeft)];
+  if (left.length > 0)
+    console.log(`left to CI, for what is not on this machine: ${left.map((l) => `${l.name} (${lacking(l)})`).join(", ")}`);
   if (values.fix) mend(legs);
   const tree = new Tree();
   const hashes = new Map(legs.map((l) => [l, tree.leg(l)]));
@@ -186,25 +193,34 @@ async function main(): Promise<number> {
   }
 
   const env: Env = { ...process.env, FIX: values.fix ? "1" : undefined };
-  if (due.some((l) => l.tools.includes("compiler"))) env.SPEC_LANG = toolchain(tree);
-
   const scratch = new Scratch();
   const items = together(due);
   const progress = new Progress(items.length, values.verbose);
+  // It is built while the legs that ask nothing of it run.
+  let unbuilt: Error | undefined;
+  const spec = due.some((l) => l.tools.includes("compiler"))
+    ? toolchain(tree).catch((e: Error) => {
+        unbuilt = e;
+        progress.say(`✗ ${e.message}`);
+      })
+    : undefined;
   const known = values.known === undefined ? undefined : new Set(JSON.parse(readFileSync(values.known, "utf8")) as string[]);
-  // Tests that run as one have no time of their own.
-  const expected = ({ legs: [leg, more] }: Item) => (more ? 0 : (lastGreen((leg as Leg).name)?.ms ?? (leg as Leg).seconds * 1000));
-  const order = known ? items.toSorted((a, b) => expected(a) - expected(b)) : items;
+  const order = soonest(items, jobs, (leg) => lastGreen(leg.name)?.ms);
   await each(order, jobs, async (item) => {
+    const own = item.legs.some((l) => l.tools.includes("compiler")) ? { ...env, SPEC_LANG: (await spec) ?? undefined } : env;
+    if (own !== env && unbuilt) return "no more";
     progress.start(item.name, logOf(item), item.legs.length > 1 ? undefined : lastGreen(item.name)?.ms);
     latest = item.name;
-    const r = await run(item, env, scratch, streams);
+    const r = await run(item, own, scratch, streams);
     if (values.verbose && !streams) progress.say(readFileSync(r.log, "utf8"));
     progress.end(item.name, report(r, values.verbose));
     const log = plain(r.log);
     flaky.push(...secondTry(log));
     const wrong = r.failed === undefined ? [] : redOf(item, log);
-    if (wrong.length > 0) reds.push(r);
+    if (wrong.length > 0) {
+      reds.push(r);
+      if (process.env.GITHUB_ACTIONS) console.log(annotation(wrong, again(item.name, r.failed ?? "", log), log));
+    }
     red.push(...wrong.map(({ leg, failed }) => ({ leg: leg.name, failed, log: r.log })));
     const now = new Tree();
     for (const leg of item.legs) {
@@ -219,7 +235,7 @@ async function main(): Promise<number> {
     return known && red.flatMap(redIn).some((name) => !known.has(name)) ? "enough" : "go on";
   });
   progress.stop();
-
+  if (unbuilt) throw unbuilt;
   return finish();
 }
 

@@ -2,7 +2,7 @@ version: 2
 # Monthly and grouped: this is a pre-release repo, and a weekly PR per patch release is noise.
 updates:
   - package-ecosystem: github-actions
-    directories: [/, /.github/actions/leg, /.github/actions/rust]
+    directories: [/, /.github/actions/leg, /.github/actions/rust, /.github/actions/scope]
     schedule:
       interval: monthly
     cooldown:
@@ -27,3 +27,19 @@ updates:
       cargo:
         patterns: ["*"]
         update-types: [minor, patch]
+  - package-ecosystem: bun
+    directories: [/scripts, /editors, /play]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      scripts:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /.devcontainer
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14

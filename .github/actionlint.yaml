@@ -1,0 +1,5 @@
+# What actionlint 1.7.12 does not know yet. The leg `workflows` runs it (scripts/gate/legs.ts).
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      - unexpected key "cache-mode" for "workflow" section

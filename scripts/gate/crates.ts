@@ -34,12 +34,21 @@ export function below(names: string[], tests = false): Set<string> {
   return all;
 }
 
+/** What a build script puts into its crate from elsewhere. */
+const EMBEDDED: Record<string, string[]> = {
+  ir: ["libs/*/*.slg"],
+  emit: ["libs/*/real/**"],
+  verbs: ["src/golden/**", "src/corpus/**/*.slg", "libs/*/tests/**", "docs/learn/*.slg"],
+};
+
 /** What building the tests of `names` reads: all of those crates, and of the others below them what a build takes. */
 export function testInputs(names: string[]): string[] {
-  const others = [...below(names, true)].filter((c) => !names.includes(c));
+  const all = [...below(names, true)];
+  const others = all.filter((c) => !names.includes(c));
   return [
     ...names.map((c) => `src/crates/${c}/**`),
     ...others.flatMap((c) => [`src/crates/${c}/**`, `!src/crates/${c}/{tests/**/*.rs,README.md}`]),
+    ...all.flatMap((c) => EMBEDDED[c] ?? []),
     "src/crates/*/Cargo.toml", // cargo reads the whole workspace's
     "src/Cargo.{toml,lock}",
     "src/.{cargo,config}/**",

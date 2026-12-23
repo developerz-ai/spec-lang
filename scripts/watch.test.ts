@@ -4,7 +4,7 @@ import { legsFor } from "./watch.ts";
 describe("bin/watch without a command", () => {
   it("takes the legs that read what changed, the shortest first", () => {
     const printer = legsFor(["src/crates/emit-ts/src/lib.rs"]);
-    expect(printer).toContain("rust-printers");
+    expect(printer).toContain("rust-emit-ts");
     expect(printer).toContain("corpus-ts");
     expect(printer).not.toContain("corpus-ruby");
     expect(printer).not.toContain("rust-lir");

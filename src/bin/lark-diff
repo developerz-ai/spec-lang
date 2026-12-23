@@ -18,7 +18,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/mutants"
 
-uv run -q --with 'lark[interegular]' python -B - "$root" "$work" "$seed" "$count" <<'EOF' || fail "the reference side failed"
+uv run -q --with 'lark[interegular]==1.3.1' python -B - "$root" "$work" "$seed" "$count" <<'EOF' || fail "the reference side failed"
 import pathlib
 import random
 import re

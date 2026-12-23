@@ -1,0 +1,14 @@
+// A machine with everything bin/check asks for: GitHub Codespaces, or "Reopen in Container" of an editor.
+{
+  "name": "spec-lang",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "dev",
+  "hostRequirements": { "cpus": 4, "memory": "8gb", "storage": "32gb" },
+  "postCreateCommand": "bin/setup",
+  "customizations": {
+    "vscode": {
+      "extensions": ["rust-lang.rust-analyzer", "biomejs.biome", "timonwong.shellcheck", "shopify.ruby-lsp"],
+      "settings": { "rust-analyzer.linkedProjects": ["src/Cargo.toml"] }
+    }
+  }
+}

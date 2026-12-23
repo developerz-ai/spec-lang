@@ -1,0 +1,22 @@
+# What the toolchain may take from others: `cargo deny check`, the leg `deny` of bin/check.
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+unmaintained = "workspace"
+
+# The toolchain is MIT, and so is what stands in it: only licences that ask for no more than being named.
+[licenses]
+allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+private = { ignore = true }
+
+# Few on purpose: a crate more is a decision, and is written here.
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

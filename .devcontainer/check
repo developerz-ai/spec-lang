@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Builds the machine of this folder and asks bin/setup in it, on the files that git knows: nothing may be missing there.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+name=spec-lang-devcontainer-check
+docker build --quiet --tag "$name" .devcontainer
+# Of the repository only what bin/setup reads, as a copy of that machine's own user.
+said=$(git ls-files -z --cached --others --exclude-standard -- .bun-version rust-toolchain.toml bin scripts editors play 'pocs/*/*/bun.lock' 'pocs/*/*/package.json' |
+  tar --null --files-from=- --create |
+  docker run --rm --interactive "$name" bash -c '
+    mkdir ~/repo && cd ~/repo && tar -x && git init -q && bin/setup
+    [ "$(bun --version)" = "$(<.bun-version)" ] || echo "!  bun is $(bun --version), .bun-version says $(<.bun-version)"
+    cargo --version && cargo nextest --version | head -1 && c++ --version | head -1 && ruby --version')
+echo "$said"
+missing=$(grep -E '^(!|✗)' <<<"$said" | grep -vE 'no (docker|cargo-deny)' || true)
+[ -z "$missing" ] || { echo "error: .devcontainer/Dockerfile lacks something bin/setup looks for" >&2; exit 1; }

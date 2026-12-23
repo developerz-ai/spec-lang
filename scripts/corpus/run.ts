@@ -6,7 +6,7 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Tree } from "../gate/inputs.ts";
-import { compilerWithout, PRINTERS, SERVERS } from "../gate/legs.ts";
+import { APART, compilerWithout, PRINTERS } from "../gate/sources.ts";
 import { binaryPath, toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
 import { lock } from "../lib/lock.ts";
@@ -165,12 +165,12 @@ async function main(): Promise<number> {
   const { force } = values;
 
   const tree = new Tree();
-  const spec = toolchain(tree);
+  const spec = await toolchain(tree);
   // What the engine and the LIR evaluator answer depends on the program, the libraries it can load and the binary: of one
   // built from this tree on the crates they are made of, which no printer is; of any other on every byte.
   const compiler =
     spec === binaryPath(tree.compiler())
-      ? tree.hash(compilerWithout([...Object.values(PRINTERS), ...SERVERS]))
+      ? tree.hash(compilerWithout([...Object.values(PRINTERS), ...APART]))
       : new Bun.CryptoHasher("sha256").update(readFileSync(spec)).digest("hex");
   const sourceKey = (p: Program) => tree.hash([`${p.path}/**`, "libs/*/*.slg"], [compiler, "--digests", ...STRICT]);
 

@@ -62,10 +62,10 @@ function piece([, file = "", first = "", last = ""]: RegExpExecArray, { read }: 
 }
 
 /** The tool as somebody has it who runs it for the first time: `spec-lang` on the PATH, and nothing kept of earlier runs. */
-function withTool<T>(use: (source: Source) => T): T {
+async function withTool<T>(use: (source: Source) => T): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), "quotes-"));
   try {
-    symlinkSync(toolchain(new Tree()), join(dir, "spec-lang"));
+    symlinkSync(await toolchain(new Tree()), join(dir, "spec-lang"));
     const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, SPEC_LANG_CACHE: join(dir, "cache") };
     const run = (command: string) => {
       const { exitCode, stdout } = Bun.spawnSync(["bash", "-c", `${command} 2>&1`], { cwd: ROOT, env });
@@ -85,7 +85,7 @@ if (import.meta.main) {
     console.error("Usage: bun scripts/docs/quotes.ts [--write] <page>...");
     process.exit(2);
   }
-  const red = withTool((source) =>
+  const red = await withTool((source) =>
     positionals.flatMap((page) => {
       const { text, stale } = renew(readFileSync(join(ROOT, page), "utf8"), source);
       if (values.write) writeFileSync(join(ROOT, page), text);

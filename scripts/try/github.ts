@@ -1,10 +1,11 @@
-// The GitHub side of bin/try: the runs of ci.yml, their jobs, and starting one.
+// The GitHub side of bin/try: the runs of a workflow, their jobs, and starting one.
 import { ask, gh, POLL_MS } from "../pr/gh.ts";
 
 export type Run = { id: number; branch: string; sha: string; done: boolean; conclusion: string; url: string };
 export type Job = { id: number; name: string; status: string; conclusion: string | null; since: number; url: string };
 
-const WORKFLOW = "repos/{owner}/{repo}/actions/workflows/ci.yml";
+export type Workflow = "ci.yml" | "release.yml";
+const at = (workflow: Workflow): string => `repos/{owner}/{repo}/actions/workflows/${workflow}`;
 
 type Answer = { id: number; head_branch: string; head_sha: string; status: string; conclusion: string | null; html_url: string };
 
@@ -33,24 +34,55 @@ const asRun = (r: Answer): Run => ({
 });
 
 /** The newest runs of the workflow, of every branch. */
-export async function runs(): Promise<Run[]> {
-  return (await read<{ workflow_runs: Answer[] }>(`${WORKFLOW}/runs?per_page=50`)).workflow_runs.map(asRun);
+export async function runs(workflow: Workflow = "ci.yml"): Promise<Run[]> {
+  return (await read<{ workflow_runs: Answer[] }>(`${at(workflow)}/runs?per_page=50`)).workflow_runs.map(asRun);
 }
 
 export const runOf = async (id: number): Promise<Run> => asRun(await read<Answer>(`repos/{owner}/{repo}/actions/runs/${id}`));
 
-export async function jobs(run: number): Promise<Job[]> {
+export async function jobs(run: number, repo = "{owner}/{repo}"): Promise<Job[]> {
   type Raw = { id: number; name: string; status: string; conclusion: string | null; created_at: string; html_url: string };
-  const answer = await read<{ jobs: Raw[] }>(`repos/{owner}/{repo}/actions/runs/${run}/jobs?per_page=100`);
+  const answer = await read<{ jobs: Raw[] }>(`repos/${repo}/actions/runs/${run}/jobs?per_page=100`);
   return answer.jobs.map((j) => ({ ...j, since: Date.parse(j.created_at), url: j.html_url }));
 }
 
+/** Whether a job has waited so long for a machine. */
+export const hasWaited = (job: Job, patience: number): boolean => job.status === "queued" && Date.now() - job.since > patience;
+
+/** What `path` answers; undefined when this login may not see it, or it is not there. */
+async function visible<T>(path: string): Promise<T | undefined> {
+  try {
+    return await read<T>(path);
+  } catch (e) {
+    if (/HTTP 40[34]/.test((e as Error).message)) return undefined;
+    throw e;
+  }
+}
+
+const isOfToday = (at: string): boolean => Date.now() - Date.parse(at) < 24 * 60 * 60 * 1000;
+
+/**
+ * Whether a pull request of another repository has waited so long for a machine: those of an organisation share them. It sees what
+ * this login may. Of a day only: GitHub calls runs queued that nothing has come of for months.
+ */
+export async function pullWaitsElsewhere(patience: number): Promise<boolean> {
+  type Repo = { full_name: string; pushed_at: string };
+  const all = (await visible<Repo[]>("orgs/{owner}/repos?sort=pushed&per_page=20")) ?? [];
+  for (const { full_name: repo } of all.filter((r) => r.full_name !== process.env.GH_REPO && isOfToday(r.pushed_at))) {
+    type Waiting = { workflow_runs: { id: number; created_at: string }[] };
+    const waiting = await visible<Waiting>(`repos/${repo}/actions/runs?status=queued&event=pull_request&per_page=20`);
+    for (const run of waiting?.workflow_runs.filter((r) => isOfToday(r.created_at)) ?? [])
+      if ((await jobs(run.id, repo)).some((job) => hasWaited(job, patience))) return true;
+  }
+  return false;
+}
+
 /** GitHub may not know a branch yet that was pushed a moment ago. */
-export async function dispatch(ref: string, inputs: Record<string, string>): Promise<void> {
+export async function dispatch(workflow: Workflow, ref: string, inputs: Record<string, string>): Promise<void> {
   const fields = Object.entries(inputs).flatMap(([name, value]) => ["-f", `inputs[${name}]=${value}`]);
   for (let left = 5; ; left--) {
     try {
-      await ask("api", "--method", "POST", `${WORKFLOW}/dispatches`, "-f", `ref=${ref}`, ...fields);
+      await ask("api", "--method", "POST", `${at(workflow)}/dispatches`, "-f", `ref=${ref}`, ...fields);
       return;
     } catch (e) {
       if (left === 0 || !/no ref found/i.test((e as Error).message)) throw e;

@@ -1,19 +1,18 @@
 // How long a run of CI took, beside the last ones of its branch, and which job grew most: a gate that gets slower by a
-// little with every landing is noticed by nobody until it has doubled. `bin/pr status` says it, and every run of CI in its
-// summary. Usage, in GitHub Actions: bun scripts/gate/times.ts
-import { appendFileSync } from "node:fs";
+// little with every landing is noticed by nobody until it has doubled. `bin/pr status` says it, and report.ts in the summary of
+// every run of CI.
 
 type Run = { id: number; head_branch: string; run_started_at: string };
-type Job = { name: string; conclusion: string | null; started_at: string; completed_at: string | null };
+export type Job = { name: string; conclusion: string | null; started_at: string; completed_at: string | null; html_url?: string };
 export type Timed = { seconds: number; jobs: { name: string; seconds: number }[] };
 
 const RUNS = 10;
 /** A job that so many of them did not have is new, or packed anew, and has not grown. */
 const KNOWN = 3;
 /** They judge nothing, and end after the last leg. */
-const OTHERS = ["check", "tidy"];
+export const OTHERS = ["check", "stop", "tidy"];
 
-const since = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / 1000);
+export const since = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / 1000);
 
 /** From the start of the run to the end of its last leg. */
 export function timed(run: Pick<Run, "run_started_at">, jobs: Job[]): Timed {
@@ -56,21 +55,4 @@ export async function times(ask: (path: string) => Promise<unknown>, id: number 
   const { workflow_runs } = (await ask(`actions/workflows/ci.yml/runs?${query}`)) as { workflow_runs: Run[] };
   const before = workflow_runs.filter((r) => r.id < run.id).slice(0, RUNS);
   return compared(await jobsOf(run), await Promise.all(before.map(jobsOf)));
-}
-
-if (import.meta.main) {
-  const {
-    GITHUB_REPOSITORY: repo,
-    GITHUB_TOKEN: token,
-    GITHUB_API_URL: api,
-    GITHUB_RUN_ID: id = "",
-    GITHUB_STEP_SUMMARY: summary,
-  } = process.env;
-  const says = await times(async (path) => {
-    const reply = await fetch(`${api}/repos/${repo}/${path}`, { headers: { authorization: `Bearer ${token}` } });
-    if (!reply.ok) throw new Error(`GitHub answered ${reply.status} for ${path}`);
-    return reply.json();
-  }, id);
-  console.log(`::notice title=how long this took::${says}`);
-  if (summary) appendFileSync(summary, `${says}\n`);
 }

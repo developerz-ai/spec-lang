@@ -2,9 +2,11 @@
 #
 #   build    one binary for each target, tried on a machine of that kind
 #   editor   the extension for VS Code, packed
-#   sums     the files of the release, together with their sums and the installer
-#   install  the installer and the action, on each system, from these files
-#   draft    only on a tag: attests where the files come from, and drafts the release. A person publishes it.
+#   bundle   the files of the release with their sums, the installers and what is in them; the packages for npm and the formula
+#   install  every way to install, on each system, from these files
+#   clean    the installer on systems that have nothing else
+#   draft    only on a tag: attests where the files come from, and drafts the release. A person publishes it, and then
+#            publish.yml takes it to npm and Homebrew where that is switched on.
 #
 # By hand, or on a pull request that is given the label `release-dry-run`, it is a dry run: everything but the last job.
 # A push to a pull request starts nothing. What needs a job that was skipped is skipped with it.
@@ -19,6 +21,9 @@ on:
 
 permissions:
   contents: read
+
+# What a release is made of comes from the commit and the lock files, and from nothing that another run has left.
+cache-mode: none
 
 concurrency:
   # By its label too: another one that is put on starts a run of its own, which skips every job and must end no dry run.
@@ -54,7 +59,6 @@ jobs:
       - run: rustup target add "$TARGET"
         env:
           TARGET: ${{ matrix.target }}
-      # Without a cache: what a release is made of comes from the commit and the lock file.
       - run: scripts/release/build.sh "$TARGET" release
         env:
           TARGET: ${{ matrix.target }}
@@ -77,6 +81,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+          no-cache: true
       - run: scripts/release/editor.sh release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -85,7 +90,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  sums:
+  bundle:
     needs: [build, editor]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -93,24 +98,37 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: part-*
           path: release
           merge-multiple: true
-      - run: scripts/release/sums.sh release
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-cyclonedx@0.5.10
+      - run: scripts/release/bundle.sh release packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: release/*
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: packages/*
+          if-no-files-found: error
+          retention-days: 7
 
   install:
-    needs: sums
+    needs: bundle
     name: install on ${{ matrix.on }}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -122,34 +140,113 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
       - id: files
         run: echo "url=file://$([[ $RUNNER_OS == Windows ]] && echo "/$(cygpath -m "$PWD")" || echo "$PWD")/release" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/setup
+      - name: by the action
+        uses: ./.github/actions/setup
         with:
           from: ${{ steps.files.outputs.url }}
       - run: scripts/release/try.sh "$(command -v spec-lang)"
+      - name: by npx and bunx
+        run: scripts/release/try-npm.sh packages
+      - name: by brew
+        if: runner.os == 'macOS'
+        run: scripts/release/try-brew.sh release
+      - name: by install.ps1, in both shells of Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          SPEC_LANG_FROM: ${{ steps.files.outputs.url }}
+        run: |
+          foreach ($shell in 'powershell', 'pwsh') {
+            $env:SPEC_LANG_DIR = Join-Path $env:RUNNER_TEMP $shell
+            & $shell -NoProfile -Command 'Get-Content -Raw release/install.ps1 | Invoke-Expression; spec-lang --version'
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            bash scripts/release/try.sh (Join-Path $env:SPEC_LANG_DIR 'spec-lang.exe').Replace('\', '/')
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+  clean:
+    needs: bundle
+    name: install on a clean ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "debian:13-slim", with: apt-get update -qq && apt-get install -y -qq curl ca-certificates }
+          - { image: "ubuntu:22.04", with: apt-get update -qq && apt-get install -y -qq curl ca-certificates }
+          - { image: "fedora:43", with: "true" }
+          - { image: "alpine:3.22", with: apk add --quiet curl bash }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - run: docker run --rm --volume "$PWD:/here:ro" --env SPEC_LANG_FROM=file:///here/release "$IMAGE" sh -c "$WITH && sh /here/release/install.sh && bash /here/scripts/release/try.sh ~/.local/bin/spec-lang"
+        env:
+          IMAGE: ${{ matrix.image }}
+          WITH: ${{ matrix.with }}
+
+  # The way without a binary that README.md names, with the Rust that the machine happens to have.
+  source:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'release-dry-run'
+    name: install from the source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # In a folder of its own: rust-toolchain.toml of the checkout is not what a stranger has.
+      - run: cd "$RUNNER_TEMP" && rustc --version && cargo install --locked --git "https://github.com/$GITHUB_REPOSITORY" --rev "$GITHUB_SHA" spec-lang-cli
+      - run: scripts/release/try.sh ~/.cargo/bin/spec-lang
 
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: install
+    needs: [install, clean, source]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write # the draft of the release
-      id-token: write # signs the statement of who built the files
-      attestations: write # keeps it
+      id-token: write # signs the statements of who built the files and what is in them
+      attestations: write # keeps them
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: release/*
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "spec-lang ${GITHUB_REF_NAME#v}" release/*
+          subject-path: |
+            release/*
+            packages/*.tgz
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/*.tar.gz
+          sbom-path: release/spec-lang.cdx.json
+      - run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "spec-lang ${GITHUB_REF_NAME#v}" --notes-file packages/notes.md release/* packages/*.tgz packages/spec-lang.rb
         env:
           GH_TOKEN: ${{ github.token }}

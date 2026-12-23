@@ -1,0 +1,8 @@
+# What zizmor finds that is meant to be so. The leg `workflows` runs it (scripts/gate/legs.ts).
+rules:
+  self-repository:
+    # `uses: ./x` after a checkout of the same commit is `uses: $/x`, which actionlint 1.7.12 takes for an error.
+    disable: true
+  anonymous-definition:
+    # The name of a job is its key; bin/try, bin/pr and the required check go by it.
+    disable: true

@@ -3,7 +3,8 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { again, failures, secondTry } from "./again.ts";
+import { again, failures, gateOf, secondTry } from "./again.ts";
+import { annotation, placeIn } from "./annotation.ts";
 import { each } from "./each.ts";
 import { lastLine, Progress } from "./progress.ts";
 import { lastGreen, noteGreen, why } from "./verdicts.ts";
@@ -58,6 +59,10 @@ describe("the command that repeats a failure", () => {
     expect(again("todo-app-apps", "pocs/todo-app/bin/check apps", "oh no")).toBe("pocs/todo-app/bin/check apps");
     expect(again("slg-fmt", '"$(bin/toolchain)" fmt', "oh no")).toBe("bin/check slg-fmt");
   });
+
+  it("of a job of CI is its legs, or what the job is about", () => {
+    expect(["scope", "toolchain", "rust-ir docs"].map(gateOf)).toEqual(["bin/check", "bin/toolchain", "bin/check rust-ir docs"]);
+  });
 });
 
 describe("each", () => {
@@ -74,6 +79,16 @@ describe("each", () => {
     expect([seen, Math.max(...most)]).toEqual([[1, 2, 3, 4, 5], 2]);
   });
 
+  it("starts no other when one says so, and waits for what runs", async () => {
+    const ended: string[] = [];
+    await each(["slow", "last", "never"], 2, async (name) => {
+      await Bun.sleep(name === "slow" ? 20 : 1);
+      ended.push(name);
+      return name === "last" ? "no more" : "go on";
+    });
+    expect(ended).toEqual(["last", "slow"]);
+  });
+
   it("returns when one says that is enough, starts no other, and does not wait for what runs", async () => {
     const seen: string[] = [];
     const started = performance.now();
@@ -85,6 +100,25 @@ describe("each", () => {
     });
     expect(seen).toEqual(["slow", "red"]);
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe("a red leg on GitHub", () => {
+  const isThere = (file: string) => ["src/crates/ir/src/a.rs", "libs/web/web.slg"].includes(file);
+
+  it("is shown at the first place its log names that is a file of the repository", () => {
+    const rust = "error[E0308]: mismatched types\n   --> /rustc/x/core.rs:9:9\n   --> crates/ir/src/a.rs:12:5\n";
+    expect(placeIn(rust, isThere)).toBe("file=src/crates/ir/src/a.rs,line=12,col=5,");
+    expect(placeIn("thread 'x' panicked at crates/ir/src/a.rs:7:1:\n", isThere)).toBe("file=src/crates/ir/src/a.rs,line=7,col=1,");
+    expect(placeIn("libs/web/web.slg:3: a link", isThere)).toBe("file=libs/web/web.slg,line=3,");
+    expect(placeIn("at 12:30:01 nothing", isThere)).toBe("");
+  });
+
+  it("says what failed and the command that repeats it, in one line", () => {
+    const red = [{ leg: { name: "rust-ir" }, failed: ["ir a", "ir b"] }];
+    expect(annotation(red, "bin/test ir a", "")).toBe("::error title=rust-ir is red::ir a%0Air b%0Aagain: bin/test ir a");
+    const many = [{ leg: { name: "x" }, failed: ["1", "2", "3", "4", "5", "6", "7"] }];
+    expect(annotation(many, "y", "")).toBe("::error title=x is red::1%0A2%0A3%0A4%0A5%0Aand 2 more%0Aagain: y");
   });
 });
 

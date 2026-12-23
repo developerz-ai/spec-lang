@@ -4,6 +4,7 @@
 // A proof of concept is found by its folder: pocs/<name>/poc.json names its tools, and nothing here names it.
 import { type Poc, pocs } from "../lib/pocs.ts";
 import { packages, testInputs } from "./crates.ts";
+import { APART, compilerWithout, PRINTERS, SERVERS } from "./sources.ts";
 
 /** What a leg needs installed beyond bun and uv. CI's leg action installs exactly these. */
 export const TOOLS = [
@@ -14,8 +15,17 @@ export const TOOLS = [
   "cpp", // cmake, a C++23 compiler, the pinned clang-format
   "clang", // Clang beside GCC, one that knows std::expected
   "raylib", // raylib in pocs/platformer/vendor, a virtual X server, software GL
+  "deny", // cargo-deny
+  "docker",
 ] as const;
 export type Tool = (typeof TOOLS)[number];
+
+/** What a machine has on its PATH when it has the tool. Of the others bin/setup says that there is no gate without. */
+const COMMANDS: Partial<Record<Tool, string>> = { ruby: "ruby", cpp: "cmake", raylib: "Xvfb", deny: "cargo-deny", docker: "docker" };
+
+/** The command that a leg asks and this machine lacks: bin/check leaves the leg to CI then, unless it is asked for by its name. */
+export const lacking = ({ tools }: Pick<Leg, "tools">, has = Bun.which as (command: string) => string | null): string | undefined =>
+  tools.flatMap((tool) => COMMANDS[tool] ?? []).find((command) => has(command) === null);
 
 export type Leg = {
   name: string;
@@ -45,57 +55,30 @@ export type Leg = {
 /** The tests of crates; `runtime`: only the test program of that name, or all but it. */
 export type Tests = { crates: string[]; runtime?: boolean };
 
-/** Changing how the gate runs is a change to every leg. */
-export const COMMON_INPUTS = [
-  "scripts/gate/**",
-  "bin/{check,toolchain}",
-  "scripts/lib/{files,pocs}.ts",
-  ".github/workflows/ci.yml",
-  ".github/actions/{leg,rust}/**",
-  ".bun-version",
-];
-
-/** What a `spec-lang` binary is built from: the key of toolchain.ts. */
-export const COMPILER_INPUTS = [
-  "src/crates/**",
-  "!src/crates/*/tests/**",
-  "!src/crates/*/README.md",
-  "libs/**",
-  "docs/learn/*.slg",
-  "src/golden/**/*.slg",
-  "src/golden/**/edit.json",
-  "src/Cargo.toml",
-  "src/.cargo/**",
-  "src/Cargo.lock",
-  "rust-toolchain.toml",
-];
-
 const GRAMMAR = "docs/idea/25-grammar.md";
 
 /** Two landings that each take their own side out of a program's `refused` leave a file that refuses nothing. */
 const WITHOUT_EMPTY_REFUSED = "find src/corpus libs -name refused ! -exec grep -q '^[a-z]' {} ';' -delete";
 
-export const PRINTERS = { rust: "emit-rust", ts: "emit-ts", ruby: "emit-ruby", cpp: "emit-cpp" };
-
-/**
- * The compiler for a leg that asks nothing of some crates: the binary is the whole toolchain, but what it answers there
- * does not come from them.
- */
-export const compilerWithout = (crates: string[]): string[] => [...COMPILER_INPUTS, ...crates.map((c) => `!src/crates/${c}/**`)];
-
-/** Crates that only serve what the others say, to an editor and to a model. */
-export const SERVERS = ["lsp", "mcp"];
-
 /** Every language of the judge is cut in as many parts, by the same rule: scope.ts puts those of one number in one job. */
-const JUDGES = 8;
+const JUDGES = 12;
 
-function corpus(target: keyof typeof PRINTERS, tools: Tool[], seconds: number): Leg {
-  const others = Object.values(PRINTERS).filter((crate) => crate !== PRINTERS[target]);
+type Language = keyof typeof PRINTERS;
+const othersThan = (target: Language): string[] => Object.values(PRINTERS).filter((crate) => crate !== PRINTERS[target]);
+
+function corpus(target: Language, tools: Tool[], seconds: number): Leg {
   return {
     name: `corpus-${target}`,
     area: "src",
     about: `every corpus program and POC: ${target} output agrees with the engine, check by check`,
-    inputs: [...compilerWithout([...others, ...SERVERS]), "src/bin/corpus", "scripts/corpus/**", "src/corpus/**", "pocs/*/src/**"],
+    inputs: [
+      ...compilerWithout([...othersThan(target), ...APART]),
+      "src/bin/corpus",
+      "scripts/corpus/**",
+      "scripts/lib/lock.ts",
+      "src/corpus/**",
+      "pocs/*/src/**",
+    ],
     tools: ["compiler", ...tools],
     run: [`src/bin/corpus --target ${target} --times \${SHARD:+--shard "$SHARD"} \${FIX:+--fix}`],
     fix: [WITHOUT_EMPTY_REFUSED],
@@ -131,11 +114,22 @@ function tests(part: string, crates: string[], reads: string[], tools: Tool[], s
 /** The tests about the files a printer carries into every app, some of them under sanitizers: a binary of its own in each crate. */
 const RUNTIMES = ["emit-rust", "emit-cpp"];
 
-/** The programs that the tests of the crates read. */
-const PROGRAMS = ["src/{corpus,golden}/**", "docs/learn/*.slg", "libs/**", "pocs/{todo-app,platformer}/src/**"];
+/** The tests of a printer, but for those of its runtime. What only the other languages' projects get is nothing to them. */
+function printer(target: Language, crates: string[], tools: Tool[], seconds: number, shards?: number): Leg {
+  const others = crates.includes("emit") ? [] : compilerWithout(othersThan(target)).filter((glob) => /^!(libs|src.crates)/.test(glob));
+  return {
+    ...tests(`emit-${target}`, crates, [...PROGRAMS, ...others], tools, seconds, shards),
+    tests: { crates, runtime: false },
+    run: [nextest(crates, ` -E 'not binary(runtime)'${shards ? PART : ""}`)],
+  };
+}
+
+/** The programs that the tests of nearly every crate read; those of `src/golden/` few do. */
+const PROGRAMS = ["src/corpus/**", "libs/**/*.slg", "pocs/{todo-app,platformer}/src/**"];
+const GOLDEN = "src/golden/**";
 
 /** What a poc.json may name: the gates of a printed program ask nothing of src/. */
-const POC_TOOLS = TOOLS.filter((t) => t !== "compiler" && t !== "target");
+const POC_TOOLS = TOOLS.filter((t) => !["compiler", "target", "deny", "docker"].includes(t));
 
 /** The legs of a proof of concept; `assets`: it has models, sounds or pictures, with a gate of their own. An exclusion may name nothing: not every one has docs/ or a hand-written out/. */
 export function poc({ name, tools, assets }: Poc): Leg[] {
@@ -148,7 +142,7 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
       name: `${name}-spec`,
       area: "pocs",
       about: `${name}: the program parses, gen/ is what it builds to, its scripts lint and pass`,
-      inputs: [...COMPILER_INPUTS, GRAMMAR, "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh", `${dir}/**`, `!${dir}/out/**`],
+      inputs: [...compilerWithout(SERVERS), GRAMMAR, "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh", `${dir}/**`, `!${dir}/out/**`],
       tools: ["compiler"],
       run: [`${dir}/bin/check printed`],
       fix: [`${dir}/bin/regen`],
@@ -159,7 +153,7 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
       name: `${name}-checks`,
       area: "pocs",
       about: `${name}: its checks are green, warn of nothing and take less than a minute of processor time`,
-      inputs: [...compilerWithout([...Object.values(PRINTERS), ...SERVERS]), `${dir}/{src,bin}/**`, "scripts/lib/*.sh"],
+      inputs: [...compilerWithout([...Object.values(PRINTERS), ...SERVERS, "view"]), `${dir}/{src,bin}/**`, "scripts/lib/*.sh"],
       tools: ["compiler"],
       run: [`${dir}/bin/check checks`],
       // The judge asks every program's checks, these too, when the toolchain changes.
@@ -191,7 +185,7 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
   ];
 }
 
-const TEMPLATE = [...COMPILER_INPUTS, GRAMMAR, "bin/{new-poc,slg-check}", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"];
+const TEMPLATE = [...compilerWithout(SERVERS), GRAMMAR, "bin/{new-poc,slg-check}", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"];
 
 /** The pages with quotes that scripts/docs/quotes.ts renews. */
 const QUOTING = ["README.md", "pocs/todo-app/README.md"];
@@ -238,11 +232,11 @@ export const LEGS: Leg[] = [
     name: "scripts-lint",
     area: "scripts",
     about: "the scripts and commands: shell and TypeScript lint, types",
-    inputs: ["scripts/**", "{bin,src/bin,editors/bin,play/bin}/**", "pocs/*/{bin,scripts}/**", ".bun-version"],
+    inputs: ["scripts/**", "{bin,src/bin,editors/bin,play/bin}/**", "pocs/*/{bin,scripts}/**", ".devcontainer/check", ".bun-version"],
     tools: [],
     run: [
       "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p .",
-      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release}/*.sh scripts/poc/template/bin/*",
+      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release}/*.sh scripts/poc/template/bin/* scripts/hooks/pre-commit .devcontainer/check",
     ],
     fix: ["cd scripts && bun install --frozen-lockfile --silent && bunx biome check --write ."],
     landing: true,
@@ -278,11 +272,25 @@ export const LEGS: Leg[] = [
     seconds: 15,
   },
   {
+    name: "workflows",
+    area: "scripts",
+    about: "the workflows and actions of .github/: their syntax and shell (actionlint), and what an attacker could do with them (zizmor)",
+    inputs: [".github/**"],
+    tools: [],
+    // What uv builds of the first leaves a lock behind in TMPDIR.
+    run: [
+      "(unset TMPDIR && uvx -q --from actionlint-py==1.7.12.25 actionlint)",
+      "uvx -q zizmor==1.33.1 --offline --quiet --persona pedantic .github",
+    ],
+    landing: [".github/**"],
+    seconds: 5,
+  },
+  {
     name: "programs",
     area: "src",
     about: "the example programs of the design that were green once still are (scripts/programs/green.txt)",
     inputs: [
-      ...compilerWithout([...Object.values(PRINTERS), ...SERVERS]),
+      ...compilerWithout([...Object.values(PRINTERS), ...APART]),
       "docs/idea/{15-domain-tour,24-examples}.md",
       "docs/pocs/*/program.md",
       "scripts/programs/**",
@@ -306,6 +314,25 @@ export const LEGS: Leg[] = [
     landing: true,
     seconds: 11,
   },
+  {
+    name: "deny",
+    area: "src",
+    // An advisory comes without a commit: the run from scratch of every week asks again, and Dependabot does each day.
+    about: "the crates of others in the toolchain: their licences, where they come from, and what is known against them",
+    inputs: ["src/deny.toml", "src/Cargo.lock", "src/Cargo.toml", "src/crates/*/Cargo.toml", "rust-toolchain.toml"],
+    tools: ["rust", "deny"],
+    run: ["cd src && cargo deny --locked check"],
+    seconds: 5,
+  },
+  {
+    name: "devcontainer",
+    area: "scripts",
+    about: "the machine of .devcontainer/ builds, and has all that bin/setup looks for",
+    inputs: [".devcontainer/**", "bin/setup", "scripts/lib/help.sh", "**/bun.lock", "rust-toolchain.toml"],
+    tools: ["docker"],
+    run: [".devcontainer/check"],
+    seconds: 100,
+  },
   // The programs these tests read are named, so a proof of concept that no test knows of asks nothing of them.
   // Two crates whose tests go through the texts of the whole repository.
   {
@@ -321,18 +348,26 @@ export const LEGS: Leg[] = [
     ],
     fences: ["README.md", "{docs,libs}/**/*.md"],
   },
-  tests("ir", ["wire", "world", "ir", "ident", "ledger", "mutate", "view"], [...PROGRAMS, GRAMMAR, "pocs/todo-app/docs/views/**"], [], 60),
+  tests(
+    "ir",
+    ["wire", "world", "ir", "ident", "ledger", "mutate", "view"],
+    [...PROGRAMS, GOLDEN, GRAMMAR, "pocs/todo-app/docs/views/**"],
+    [],
+    60,
+  ),
   tests("engine", ["types", "check", "engine", "testing"], PROGRAMS, [], 60),
-  tests("lir", ["lir"], PROGRAMS, [], 200, 2),
+  tests("lir", ["lir"], [...PROGRAMS, GOLDEN, "pocs/*/src/**"], [], 200, 2),
   { ...tests("proof", ["proof", "prove"], PROGRAMS, [], 45), landing: ["src/crates/{proof,prove,wire}/**"] },
+  // `emit` is what the printers share: with one of them, for its own tests take no second.
+  printer("rust", ["emit-rust"], [], 80),
+  printer("ts", ["emit", "emit-ts"], [], 65),
+  printer("ruby", ["emit-ruby"], ["ruby"], 65),
   {
-    ...tests("printers", ["emit", ...Object.values(PRINTERS)], PROGRAMS, ["ruby", "cpp", "clang"], 200, 2),
-    tests: { crates: ["emit", ...Object.values(PRINTERS)], runtime: false },
-    run: [nextest(["emit", ...Object.values(PRINTERS)], ` -E 'not binary(runtime)'${PART}`)],
+    ...printer("cpp", ["emit-cpp"], ["cpp", "clang"], 180, 2),
     fix: ["find src/crates/emit-cpp/runtime -name '*.?pp' -exec clang-format -i --style=file:pocs/todo-app/gen/cpp/.clang-format {} +"],
   },
   {
-    ...tests("runtimes", RUNTIMES, ["libs/**"], ["cpp"], 60),
+    ...tests("runtimes", RUNTIMES, ["!libs/*/real/{ts,ruby}/**"], ["cpp"], 60),
     about: `what the printers of ${RUNTIMES.join(" and ")} carry into every app, by itself`,
     tests: { crates: RUNTIMES, runtime: true },
     run: [nextest(RUNTIMES, " --test runtime")],
@@ -342,8 +377,8 @@ export const LEGS: Leg[] = [
     ...tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 240, 3),
     landing: ["src/crates/{cache,ident,verbs}/**"],
   },
-  tests("verbs", ["verbs"], [...PROGRAMS, "src/README.md"], ["ruby"], 200, 2),
-  tests("cli", ["cli", "mcp", "lsp", "play"], [...PROGRAMS, "src/README.md"], ["ruby"], 95),
+  tests("verbs", ["verbs"], [...PROGRAMS, GOLDEN, "src/README.md"], ["ruby"], 200, 2),
+  tests("cli", ["cli", "mcp", "lsp", "play"], [...PROGRAMS, GOLDEN, "docs/learn/**", "pocs/chess/src/**", "src/README.md"], ["ruby"], 95),
   {
     name: "parser-diff",
     area: "src",
@@ -432,7 +467,7 @@ export const LEGS: Leg[] = [
     area: "play",
     about: "the playground builds to WebAssembly, and every example ends there as in the native binary, check by check",
     inputs: [
-      ...compilerWithout([...Object.values(PRINTERS), ...SERVERS, "mutate", "view"]),
+      ...compilerWithout([...Object.values(PRINTERS), ...APART.filter((crate) => crate !== "play"), "mutate"]),
       "play/**",
       "pocs/todo-app/src/**",
       "scripts/lib/*.sh",
@@ -442,9 +477,6 @@ export const LEGS: Leg[] = [
     seconds: 37,
   },
 ];
-
-/** What runs here what a job of CI ran: its name is its legs. The first job may have run some itself, and says which. */
-export const gateOf = (job: string): string => (job === "scope" ? "bin/check" : `bin/check ${job}`);
 
 /** The command line asked for something that does not exist. */
 export class UsageError extends Error {}
@@ -463,9 +495,6 @@ export function parts(leg: Leg): Leg[] {
   if (shards === 1) return [rest];
   return Array.from({ length: shards }, (_, i) => ({ ...rest, name: `${leg.name}.${i + 1}of${shards}`, seconds: leg.seconds / shards }));
 }
-
-/** What a leg's commands get as SHARD: `2/3` for `<name>.2of3`, nothing for a whole leg. */
-export const shardOf = (leg: Leg): string | undefined => /\.(\d+)of(\d+)$/.exec(leg.name)?.slice(1).join("/");
 
 /** Legs named by a leg name, one part of it, an area or how names begin (`corpus`); every leg, whole, when nothing is named. */
 export function select(wanted: string[], legs: Leg[] = LEGS): Leg[] {

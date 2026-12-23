@@ -1,0 +1,34 @@
+# Labels by area. Whether each rule names something, scripts/gate/gate.test.ts asks.
+"area: language":
+  - changed-files:
+      - any-glob-to-any-file: ["docs/idea/**", "docs/decisions/**", "src/corpus/**", "src/golden/**"]
+"area: engine":
+  - changed-files:
+      - any-glob-to-any-file: ["src/crates/{syntax,ir,types,check,engine,testing,world,wire,cache,ident,mutate,ledger}/**"]
+"area: printers":
+  - changed-files:
+      - any-glob-to-any-file: ["src/crates/{lir,emit,emit-rust,emit-ts,emit-ruby,emit-cpp}/**"]
+"area: prover":
+  - changed-files:
+      - any-glob-to-any-file: ["src/crates/{proof,prove}/**"]
+"area: tools":
+  - changed-files:
+      - any-glob-to-any-file: ["src/crates/{cli,verbs,view,diag,mcp,lsp}/**"]
+"area: libraries":
+  - changed-files:
+      - any-glob-to-any-file: ["libs/**"]
+"area: pocs":
+  - changed-files:
+      - any-glob-to-any-file: ["pocs/**"]
+"area: editors":
+  - changed-files:
+      - any-glob-to-any-file: ["editors/**"]
+"area: playground":
+  - changed-files:
+      - any-glob-to-any-file: ["play/**", "src/crates/play/**"]
+"area: ci":
+  - changed-files:
+      - any-glob-to-any-file: [".github/**", "scripts/**", "bin/**"]
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["*.md", "docs/{learn,pocs}/**", "docs/README.md"]

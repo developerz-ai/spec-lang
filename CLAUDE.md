@@ -38,7 +38,7 @@ Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `play/` and the repo
 
 ## Commands
 ```bash
-bin/setup                 # are the tools there, and what the scripts need; builds nothing
+bin/setup                 # are the tools there, and what the scripts need; builds nothing. `--hooks`: a second of lint before each commit
 bin/check                 # the gate: every leg whose inputs changed since it was last green; CI runs the same legs
 bin/check docs            # one area (docs, scripts, queue, src, pocs, editors, play) or leg; `--list` names them, `--force` reruns green ones
 bin/test engine atomic    # one crate's tests, filtered
@@ -49,14 +49,14 @@ bin/slg-check <path>      # parse .slg files and slg fences
 bin/new-poc <name>        # a proof of concept in pocs/<name>/, green as written; the gate finds it by its folder
 bin/tidy                  # what the project holds on the disk, and frees what nothing reads any more; `--all` all that can be built again
 bin/trial --model <cmd>   # a model writes programs from the card alone, checked by tests it never sees (scripts/trials/)
-bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first
+bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first; `--release` rehearses one
 bin/take, bin/land        # a copy for one of many agents, and handing it in: Many agents, below
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`
 bin/help                  # every command
 ```
 Before you write spec-lang read `.claude/skills/slg/SKILL.md`; `.claude/commands/` has the steps of a decision, a POC and a red CI, `.claude/agents/doc-reviewer.md` the checklist for prose. Claude Code has them as skill `slg`, `/decision`, `/poc`, `/fix-ci` and the agent. Run `bin/check` before every commit.
 
-**The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow; a POC is no row, its `poc.json` names its tools. A leg is trusted green by the hash of its `inputs`, so they must name everything its commands read: after a change of them, `bun scripts/gate/audit.ts <leg>` lists every file a leg opens and does not name. A leg has a `TMPDIR` of its own and is red when something is left in it.
+**The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow; a POC is no row, its `poc.json` names its tools. A leg is trusted green by the hash of its own row and its `inputs`, so they must name everything its commands read: after a change of them, `bun scripts/gate/audit.ts <leg>` lists every file a leg opens and does not name. A leg has a `TMPDIR` of its own and is red when something is left in it.
 
 ## Many agents
 More than four agents writing into one checkout keep it red for each other. Each gets a copy and a name:

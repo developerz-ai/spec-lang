@@ -192,7 +192,7 @@ async function main(args: string[]): Promise<number> {
     return 2;
   }
   const chosen = names.length ? all.filter((e) => names.includes(e.name)) : all;
-  const binary = toolchain(new Tree());
+  const binary = await toolchain(new Tree());
   const results = await Promise.all(chosen.map(async (e) => ({ e, r: await run(binary, e) })));
   for (const { e, r } of results) {
     console.log(row(e, r));

@@ -1,0 +1,27 @@
+# Changelog
+
+What changes for whoever writes a program, builds one or reads what the tools say. The form is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the numbers are [semantic versions](https://semver.org/spec/v2.0.0.html). The notes of a release are its section here.
+
+## [1.0.0] - unreleased
+
+The first release of a programming language for AI authors: write rules, tests and laws, see what breaks them before anything is built, and let the compiler print the software. [What runs](https://github.com/developerz-ai/spec-lang/blob/main/docs/idea/README.md#what-runs) says it form by form, each with the program that shows it. What 1.x promises begins with this version.
+
+### Added
+
+- **The language**: types with claims, functions, rules that are atomic, state, tests, laws over random sequences of calls, properties, tasks that wait and are tried again, events, flows, access rules, and kinds and notes that a library adds. It is on [one page](https://github.com/developerz-ai/spec-lang/blob/main/docs/idea/01-language-card.md).
+- **`spec-lang test`** checks a program and runs its examples, tests and laws in an interpreter: nothing is built, started or installed for it. A law that breaks comes with a short run of calls that breaks it, as a test to keep.
+- **Commands to write with**: `init`, `run`, `repl`, `edit` by the names of a program's parts, `diff` and `edges` by what a program does, `story`, `ask`, `view`, `explain`, `fmt`, `bench`, `doctor`.
+- **`spec-lang prove`**: claims of types, operations and indexes, for every input and not only the drawn ones, one body at a time.
+- **`spec-lang build`** prints the software: Rust, TypeScript, Ruby and C++, each as a project with a `bin/build` and a `bin/check` of its own. A form that a language cannot take is refused with `E-UNSUPPORTED` and its place.
+- **Libraries**: `cli`, and `game` with `raylib`, in all four languages. The others (web pages, jobs, storage, payments, science and more) are there to check and test with, and have no runtime yet.
+- **For agents and editors**: `spec-lang mcp`, `spec-lang lsp`, a VS Code extension, a tree-sitter grammar.
+- **To install**: a program without dependencies for Linux, macOS and Windows, by `install.sh`, `install.ps1` or the action for GitHub workflows, with sums, an SBOM and a signed statement of which workflow built each file.
+
+### Known gaps
+
+- An app in which something waits is printed as TypeScript alone.
+- A printed app refuses a number past 2^53 in its store file.
+- Printed code is slower than what a person would write by hand; [the to-do app](https://github.com/developerz-ai/spec-lang/blob/main/pocs/todo-app/README.md) has the measurement.
+- `prove` says nothing yet of laws and of `@post`.
+
+[1.0.0]: https://github.com/developerz-ai/spec-lang/releases/tag/v1.0.0

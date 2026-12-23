@@ -24,24 +24,32 @@ runs:
       with:
         enable-cache: false
 
-    - name: spec-lang, built once by the toolchain job
+    # Built once, by the toolchain job. Where the cache has lost it, bin/check builds it here, from what an earlier run has built.
+    - name: spec-lang
+      id: compiler
       if: contains(inputs.tools, ',compiler,')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: tmp/toolchain
         key: ${{ inputs.compiler }}
-        fail-on-cache-miss: true
 
     - name: rust, the version rust-toolchain.toml pins
       id: rust
-      if: contains(inputs.tools, ',rust,')
+      if: contains(inputs.tools, ',rust,') || (contains(inputs.tools, ',compiler,') && steps.compiler.outputs.cache-hit != 'true')
       uses: ./.github/actions/rust
       with:
-        target: ${{ contains(inputs.tools, ',target,') && inputs.name || '' }}
+        target: ${{ (contains(inputs.tools, ',target,') && inputs.name) || (contains(inputs.tools, ',compiler,') && steps.compiler.outputs.cache-hit != 'true' && 'rust-cli') || '' }}
     - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
       if: contains(inputs.tools, ',target,')
       with:
         tool: nextest@0.9.152
+    - if: contains(inputs.tools, ',docker,')
+      shell: bash
+      run: docker version # the image has it
+    - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      if: contains(inputs.tools, ',deny,')
+      with:
+        tool: cargo-deny@0.22.3
 
     - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
       if: contains(inputs.tools, ',ruby,')
@@ -167,12 +175,12 @@ runs:
           pocs/*/out/ruby/vendor/bundle
         key: ${{ steps.gems.outputs.cache-primary-key }}
     - name: what this job built, for the next run
-      if: "!cancelled() && env.TRY != 'true' && steps.rust.outputs.save == 'true' && steps.rust.outputs.hit != 'true'"
+      if: "!cancelled() && env.TRY != 'true' && contains(inputs.tools, ',target,') && steps.rust.outputs.save == 'true' && steps.rust.outputs.hit != 'true'"
       shell: bash
       env:
         JOB: ${{ inputs.name }}
       run: bun scripts/gate/target.ts keep "$JOB"
-    - if: "!cancelled() && env.TRY != 'true' && steps.rust.outputs.save == 'true' && steps.rust.outputs.hit != 'true'"
+    - if: "!cancelled() && env.TRY != 'true' && contains(inputs.tools, ',target,') && steps.rust.outputs.save == 'true' && steps.rust.outputs.hit != 'true'"
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

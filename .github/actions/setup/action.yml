@@ -19,6 +19,7 @@ outputs:
 runs:
   using: composite
   steps:
+    # What it puts on the PATH is a folder of its own with one file in it, whose sum was checked.
     - id: install
       shell: bash
       env:
@@ -28,7 +29,7 @@ runs:
         SPEC_LANG_DIR: ${{ runner.temp }}/spec-lang
         SPEC_LANG_ATTESTED: ${{ inputs.from == '' && '1' || '' }}
         GH_TOKEN: ${{ github.token }}
-      run: |
+      run: | # zizmor: ignore[github-env]
         SPEC_LANG_VERSION=${SPEC_LANG_VERSION:-$("$HERE/version.sh")}
         export SPEC_LANG_VERSION
         sh "$HERE/install.sh"

@@ -116,7 +116,7 @@ function check(c: Context): Check {
       ? "pending"
       : c.conclusion === "SUCCESS"
         ? "pass"
-        : c.conclusion === "SKIPPED" || c.conclusion === "NEUTRAL"
+        : c.conclusion === "SKIPPED" || c.conclusion === "NEUTRAL" || c.conclusion === "CANCELLED" // the run was ended: `check` is red
           ? "skipped"
           : "fail";
   return { name: c.name, state, url: c.detailsUrl };

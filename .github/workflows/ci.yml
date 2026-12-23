@@ -2,10 +2,12 @@
 #
 #   scope      hashes what each leg reads, drops the legs already green for that hash, and packs the others into jobs;
 #              when only a few short ones are left, as after a change of prose, it runs them itself
-#   toolchain  builds the spec-lang binary once, only when its sources changed
-#   legs       the jobs that need no binary, at once; the others when it is there
+#   toolchain  builds the spec-lang binary once, only when its sources changed. It waits for no other job, for most wait for it
+#   now        the jobs that need no binary
+#   after      those that do
+#   stop       ends the run when the toolchain does not build: that is what is wrong, and nothing else says more
 #   check      the one check to require: red when any of the above is
-#   tidy       takes away what earlier runs built, and says how long this one took beside the last ones
+#   tidy       says what ran, what was trusted and how long it took beside the last runs; takes away what those built
 name: ci
 
 on:
@@ -51,26 +53,18 @@ jobs:
       actions: read # the caches that hold earlier green verdicts
     outputs:
       compiler: ${{ steps.scope.outputs.compiler }}
-      build: ${{ steps.scope.outputs.build }}
       now: ${{ steps.scope.outputs.now }}
       after: ${{ steps.scope.outputs.after }}
+      trusted: ${{ steps.scope.outputs.trusted }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
       - id: scope
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          LEGS: ${{ inputs.legs }}
-          VERDICTS: ${{ inputs.verdicts }}
-        run: |
-          read -ra legs <<< "$LEGS"
-          flags=("--verdicts=$VERDICTS" "${legs[@]}")
-          if [[ $SCRATCH == true ]]; then flags+=(--all); fi
-          bun scripts/gate/scope.ts "${flags[@]}" 2> >(tee -a "$GITHUB_STEP_SUMMARY" >&2) >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/scope
+        with:
+          legs: ${{ inputs.legs }}
+          verdicts: ${{ inputs.verdicts }}
       - if: steps.scope.outputs.here != ''
         uses: ./.github/actions/leg
         with:
@@ -79,27 +73,45 @@ jobs:
           compiler: ${{ steps.scope.outputs.compiler }}
 
   toolchain:
-    needs: scope
-    if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # the caches, as above
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - id: scope
+        uses: ./.github/actions/scope
         with:
-          bun-version-file: .bun-version
-      - uses: ./.github/actions/rust
+          legs: ${{ inputs.legs }}
+          verdicts: ${{ inputs.verdicts }}
+      - if: steps.scope.outputs.build == 'true'
+        uses: ./.github/actions/rust
         with:
           target: rust-cli # which builds all of this too, and keeps it for the next run while the legs here are at work
-      - run: bin/toolchain
+      - if: steps.scope.outputs.build == 'true'
+        run: bin/toolchain 2> >(tee "$RUNNER_TEMP/said" >&2) || { bun scripts/gate/annotation.ts toolchain bin/toolchain "$RUNNER_TEMP/said"; exit 1; }
         env:
           CARGO_INCREMENTAL: "0"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: steps.scope.outputs.build == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tmp/toolchain
-          key: ${{ needs.scope.outputs.compiler }}
+          key: ${{ steps.scope.outputs.compiler }}
+
+  stop:
+    needs: toolchain
+    if: failure() && !github.event.pull_request.head.repo.fork # whose token may only read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # ends this run
+    steps:
+      - run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   now:
     needs: scope
@@ -109,6 +121,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: ${{ startsWith(github.ref_name, 'try/') && 10 || 256 }} # tries have a share: scripts/try/run.ts
       matrix:
         job: ${{ fromJSON(needs.scope.outputs.now) }}
     steps:
@@ -123,14 +136,13 @@ jobs:
 
   after:
     needs: [scope, toolchain]
-    if: >-
-      !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.after != '[]'
-      && (needs.toolchain.result == 'success' || needs.toolchain.result == 'skipped')
+    if: needs.scope.outputs.after != '[]'
     name: ${{ matrix.job.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: ${{ startsWith(github.ref_name, 'try/') && 10 || 256 }} # tries have a share: scripts/try/run.ts
       matrix:
         job: ${{ fromJSON(needs.scope.outputs.after) }}
     steps:
@@ -153,7 +165,6 @@ jobs:
         env:
           SCOPE: ${{ needs.scope.result }}
           TOOLCHAIN: ${{ needs.toolchain.result }}
-          BUILD: ${{ needs.scope.outputs.build }}
           NOW: ${{ needs.now.result }}
           NOW_LEGS: ${{ needs.scope.outputs.now }}
           AFTER: ${{ needs.after.result }}
@@ -165,16 +176,15 @@ jobs:
             [[ $2 == success || ($2 == skipped && $3 == no) ]] || fail=1
           }
           expect scope "$SCOPE" yes
-          expect toolchain "$TOOLCHAIN" "$([[ $BUILD == true ]] && echo yes || echo no)"
+          expect toolchain "$TOOLCHAIN" yes
           expect now "$NOW" "$([[ $NOW_LEGS == '[]' ]] && echo no || echo yes)"
           expect after "$AFTER" "$([[ $AFTER_LEGS == '[]' ]] && echo no || echo yes)"
           exit "$fail"
 
   # No verdict hangs on this one, and nothing waits for it.
   tidy:
-    needs: [toolchain, now, after]
-    if: >-
-      !cancelled() && !startsWith(github.ref, 'refs/heads/try/') && !github.event.pull_request.head.repo.fork
+    needs: [scope, toolchain, now, after]
+    if: "!cancelled() && !startsWith(github.ref, 'refs/heads/try/')"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -187,9 +197,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
-      - run: bun scripts/gate/times.ts
+      - run: bun scripts/gate/report.ts
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - run: bun scripts/gate/tidy.ts
+          TRUSTED: ${{ needs.scope.outputs.trusted }}
+      - if: "!github.event.pull_request.head.repo.fork"
+        run: bun scripts/gate/tidy.ts
         env:
           GITHUB_TOKEN: ${{ github.token }}

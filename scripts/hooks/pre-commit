@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Before a commit, of its files alone: layouts, lint, nothing private. `bin/setup --hooks` switches it on, `git commit --no-verify` goes past it.
+exec bun "$(dirname "$0")/staged.ts"
