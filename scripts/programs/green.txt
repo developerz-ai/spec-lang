@@ -7,3 +7,4 @@ cli
 04-task-lifecycle
 05-elevator
 scientific
+devops

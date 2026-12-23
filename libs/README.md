@@ -8,6 +8,7 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | [`cli`](cli/README.md) | a program run from a shell: trigger `cli`, app notes `@bin` `@store`, handler `out` |
 | [`game`](game/README.md) | a fixed-tick game with a window: trigger `tick`, app notes `@bin` `@window`, an app shape, handlers `screen` `keys`; offers `cli`'s `out` |
 | [`errors`](errors/README.md) | the kind `error`, with `@status` `@fix` `@retryable`: a refusal with a cause, a code and a status |
+| [`infra`](infra/README.md) | the kind `database`, with `@backup`: backups that the clock takes and a drill reads back, against a cloud that can go wrong |
 | [`jobs`](jobs/README.md) | triggers of the calendar: `daily`, `cron` |
 | [`ml`](ml/README.md) | the kind `dataset`, with `@split`: rows to learn from and rows to judge on that share no key; `accuracy`, the effect `gpu` |
 | [`vocab`](vocab/README.md) | what the template of a kind is written with: `given`, `path`, `raised`, `@when` |

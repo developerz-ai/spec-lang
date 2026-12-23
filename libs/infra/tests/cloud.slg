@@ -1,0 +1,59 @@
+// The laws of the cloud that tests run against: what it gives back is what was there.
+use infra;
+
+type Hour = 0..=6;
+
+fn hour(h: Hour) -> Time = h * 1h;
+
+@why("a backup is what the database held then, whatever it held before and holds since")
+law what_was_there_comes_back(
+  before: List[infra.Did],
+  after: List[infra.Did],
+  what: Text,
+  h: Hour,
+) =
+  not touched(before + after, h: h) implies
+  infra.read_back(
+    before + [infra.Held("db", what: what), infra.Took("db", at: hour(h))] + after,
+    of: "db",
+    from: hour(h),
+  ) == Some(what);
+
+fn touched(log: List[infra.Did], h: Hour) -> Bool = log.any(touches(it, t: hour(h)));
+
+fn touches(did: infra.Did, t: Time) -> Bool = match did {
+  infra.Took(of, at) => of == "db" and at == t;
+  infra.Spoilt(of, at) => of == "db" and at == t;
+  infra.Expired(of, before) => of == "db" and t < before;
+  _ => false;
+}
+
+@why("asked for twice, it is the first that was meant")
+test asked_twice = {
+  let log = [
+    infra.Held("db", what: "one"),
+    infra.Took("db", at: 1h),
+    infra.Held("db", what: "two"),
+    infra.Took("db", at: 1h),
+  ];
+  assert infra.read_back(log, of: "db", from: 1h) == Some("one");
+}
+
+test what_cannot_come_back = {
+  let took = [infra.Held("db", what: "rows"), infra.Took("db", at: 1h)];
+  assert infra.read_back(took, of: "db", from: 2h) == none;
+  assert infra.read_back(took, of: "other", from: 1h) == none;
+  assert infra.read_back(
+    took + [infra.Spoilt("db", at: 1h), infra.Took("db", at: 1h)],
+    of: "db",
+    from: 1h,
+  ) == none;
+  assert infra.read_back(took + [infra.Expired("db", before: 1h)], of: "db", from: 1h)
+    == Some("rows");
+  assert infra.read_back(took + [infra.Expired("db", before: 1h + 1ns)], of: "db", from: 1h)
+    == none;
+}
+
+law a_copy_costs_until_it_is_destroyed(log: List[infra.Did], h: Hour) =
+  ("db", hour(h)) in infra.undestroyed(log + [infra.Made("db", from: hour(h))])
+  and not (("db", hour(h)) in infra.undestroyed(log + [infra.Destroyed("db", from: hour(h))]));

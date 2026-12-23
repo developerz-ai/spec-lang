@@ -1,8 +1,8 @@
 # Domain tour
 
-> **Design.** `desktop`, `distributed`, `compiler-pass` and `cli` run in the engine; each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. `bin/programs` says how far each gets. One short program per domain, to show what one declaration shape covers and where it stops.
+> **Design.** `desktop`, `devops`, `scientific`, `distributed`, `compiler-pass` and `cli` run in the engine; each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. `bin/programs` says how far each gets. One short program per domain, to show what one declaration shape covers and where it stops.
 
-Every program is rules over state, plus tasks where it must wait on the outside ([card](01-language-card.md)). A domain adds kinds, notes and effects through `use`; it never adds grammar. Each program below parses. Kinds, notes and library names that are not on the card (`database`, `plant`, `@sync`, `@connect`) are **proposals** for that vocabulary; their rules live in [09](09-vocabularies.md).
+Every program is rules over state, plus tasks where it must wait on the outside ([card](01-language-card.md)). A domain adds kinds, notes and effects through `use`; it never adds grammar. Each program below parses. Kinds, notes and library names that are not on the card (`database`, `plant`, `@sync`) are **proposals** for that vocabulary; their rules live in [09](09-vocabularies.md).
 
 Three questions per domain: what is **derived** (never written), what stays **foreign** (reached by contract, evidence `assumed`), and what is **hard**. No backend for the targets named here exists.
 
@@ -129,28 +129,34 @@ use infra;
 @region(eu)
 @encrypted
 @backup(every: 1h, keep: 30d)
-@connect(Api -> (read, write))
 database Orders(engine: Engine = postgres, disk: Int = 100GiB);
 
 @on(every(7d))
 @within(2h)
-@uses(infra.restore, alert.send)
 task restore_drill() = {
-  let copy = Orders.restore(latest) else fail RestoreFailed;
+  let copy = Orders.restore(Latest) else fail RestoreFailed;
+  Orders.destroy(copy);
   assert copy.age <= 1h;
-  copy.destroy();
 }
 
-@given(cloud.sim(), Orders.backups -> [])
-test drill_fails_without_backups = { restore_drill() -> fail RestoreFailed; }
+@given(Orders.backups -> [])
+test drill_fails_without_backups = {
+  restore_drill() -> fail RestoreFailed;
+}
+
+test drill_reads_one_back = {
+  clock.advance(1h);
+  restore_drill();
+  assert infra.copies.size == 0;
+}
 
 @target(terraform.aws)
-app Storage(databases: [Orders], rules: [restore_drill]);
+app Storage(rules: [Orders.back_up, restore_drill]);
 ```
 
 | | |
 |---|---|
-| Derived | Terraform, network rules from `@connect`, the schedule, a plan to review |
+| Derived | Terraform, the schedule of `@backup`, a plan to review |
 | Foreign | the cloud provider |
 | Hard | a simulated cloud proves the logic, not the account. Drift and quotas appear only in the real one |
 

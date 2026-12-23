@@ -1,0 +1,68 @@
+// What the parts of a `database` call when they run. The suite, tests/, holds their laws.
+
+@why("a backup is there to be read back; when it was taken is all a program has to know to ask for it")
+pub type Backup(at: Time);
+
+type Times(every: Time where self > 0s, keep: Time);
+
+@why("kept for less than it takes until the next one, there would be times without any")
+pub type Schedule = Times where self.every <= self.keep;
+
+@why("what is older than `keep` goes, and nothing else")
+pub fn kept(backups: List[Backup], keep: Time, at: Time) -> List[Backup] =
+  backups.filter(it.at + keep >= at);
+
+@why("the newest that will do; none is an answer, and nothing is made up")
+pub fn chosen(backups: List[Backup], which: Which) -> Option[Backup] = {
+  let fit = match which {
+    Latest => backups;
+    By(t) => backups.filter(it.at <= t);
+  }
+  return if fit.size == 0 then none else Some(fit.max(it.at));
+}
+
+@why("what happened in a cloud, in order: all that a rehearsal of one has to remember")
+pub type Did =
+  Held(of: Text, what: Text)
+  | Took(of: Text, at: Time)
+  | Expired(of: Text, before: Time)
+  | Spoilt(of: Text, at: Time)
+  | Made(of: Text, from: Time)
+  | Destroyed(of: Text, from: Time);
+
+@why("what a database held when its backup of `from` was taken; none when that is gone, spoilt or was never taken")
+pub fn read_back(log: List[Did], of: Text, from: Time) -> Option[Text] = {
+  var holds = "";
+  var back: Option[Text] = none;
+  for did in log {
+    match did {
+      Held(db, what) => {
+        if db == of { holds = what; }
+      }
+      Took(db, at) => {
+        if db == of and at == from and back == none { back = Some(holds); }
+      }
+      Expired(db, before) => {
+        if db == of and from < before { back = none; }
+      }
+      Spoilt(db, at) => {
+        if db == of and at == from { return none; }
+      }
+      _ => {}
+    }
+  }
+  return back;
+}
+
+@why("the copies that somebody made and nobody destroyed: each of them costs money")
+pub fn undestroyed(log: List[Did]) -> Set[(Text, Time)] = {
+  var open: Set[(Text, Time)] = Set();
+  for did in log {
+    match did {
+      Made(of, from) => { open.insert((of, from)); }
+      Destroyed(of, from) => { open.remove((of, from)); }
+      _ => {}
+    }
+  }
+  return open;
+}

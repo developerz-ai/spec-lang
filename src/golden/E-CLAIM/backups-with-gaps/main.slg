@@ -1,0 +1,9 @@
+// Kept for less than it takes until the next one, there would be times without a backup.
+use infra;
+
+@backup(every: 1d, keep: 6h)
+database Orders(engine: Engine = postgres); //~ E-CLAIM
+
+test it_has_a_size = {
+  assert Orders().engine == postgres;
+}
