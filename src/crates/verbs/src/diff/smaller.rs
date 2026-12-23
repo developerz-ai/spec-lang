@@ -3,8 +3,10 @@
 use super::ask::{Asked, Asks, Call, Case, Duo, ENOUGH};
 use super::look::Found;
 use crate::less::{instead, is_simple, less};
+use crate::numbers::{of_steps, steps as steps_of};
 use spec_lang_engine::{Value, World};
 use std::collections::BTreeSet;
+use std::mem::discriminant;
 
 /// Questions asked while one is made smaller.
 const BUDGET: u32 = 2000;
@@ -60,6 +62,7 @@ fn steps(duo: &Duo<'_>, case: &Case) -> Vec<Case> {
             }));
         }
     }
+    out.extend(both_less(case));
     match &case.asks {
         Asks::Call(call) => {
             let args = one_less(&call.args).into_iter();
@@ -138,31 +141,52 @@ fn one_less(all: &[Option<Value>]) -> Vec<Vec<Option<Value>>> {
 /// The case with a number or a text of its arguments smaller wherever it stands: what one call puts under a number
 /// another finds under the same one.
 fn all_less(case: &Case) -> Vec<Case> {
+    let simple = simple_of(case);
+    simple.iter().flat_map(|from| less(from).into_iter().map(|to| everywhere(case, from, &to))).collect()
+}
+
+/// The case with two of its numbers smaller by the same, one of them asked about. Where only their distance counts, a day
+/// and today, each alone comes down no further than that gives way.
+fn both_less(case: &Case) -> Vec<Case> {
+    let (Asks::Call(Call { args: asked, .. }) | Asks::Law { others: asked, .. }) = &case.asks;
+    let is_asked = |v: &Value| asked.iter().flatten().any(|x| x == v);
+    let numbers: Vec<(Value, i128)> =
+        simple_of(case).into_iter().filter_map(|v| Some((v.clone(), steps_of(&v)?))).collect();
+    let mut out = Vec::new();
+    for (small, n) in numbers.iter().filter(|(_, n)| *n > 0) {
+        let greater = |(v, m): &&(Value, i128)| m > n && discriminant(v) == discriminant(small);
+        for (great, m) in numbers.iter().filter(greater).filter(|(v, _)| is_asked(v) || is_asked(small)) {
+            for to in (0..2).filter(|to| to < n) {
+                let (Some(less), Some(lesser)) = (of_steps(small, to), of_steps(great, m - (n - to))) else { continue };
+                // The greater one is nowhere among what the smaller one became.
+                out.push(everywhere(&everywhere(case, small, &less), great, &lesser));
+            }
+        }
+    }
+    out
+}
+
+/// The numbers and texts that are arguments of the case.
+fn simple_of(case: &Case) -> BTreeSet<Value> {
     let of = |asks: &Asks| match asks {
         Asks::Call(call) => call.args.clone(),
         Asks::Law { calls, others, .. } => calls.iter().flat_map(|c| &c.args).chain(others).cloned().collect(),
     };
     let args = case.given.iter().chain(&case.before).flat_map(|c| c.args.clone()).chain(of(&case.asks)).flatten();
-    let simple: BTreeSet<Value> = args.filter(is_simple).collect();
-    let mut out = Vec::new();
-    for from in simple {
-        for to in less(&from) {
-            let args = |all: &[Option<Value>]| {
-                all.iter().map(|v| v.as_ref().map(|v| instead(v, &from, &to))).collect::<Vec<_>>()
-            };
-            let calls =
-                |all: &[Call]| all.iter().map(|c| Call { args: args(&c.args), ..c.clone() }).collect::<Vec<_>>();
-            let asks = match &case.asks {
-                Asks::Call(call) => Asks::Call(Call { args: args(&call.args), ..call.clone() }),
-                Asks::Law { law, calls: c, others } => Asks::Law { law: *law, calls: calls(c), others: args(others) },
-            };
-            let world =
-                case.world.as_ref().map(|w| World::new(w.states.iter().map(|v| instead(v, &from, &to)).collect()));
-            let (given, before) = (calls(&case.given), calls(&case.before));
-            out.push(Case { side: case.side, given, world, before, now: case.now, asks });
-        }
-    }
-    out
+    args.filter(is_simple).collect()
+}
+
+/// The case with `to` wherever it has `from`.
+fn everywhere(case: &Case, from: &Value, to: &Value) -> Case {
+    let args = |all: &[Option<Value>]| all.iter().map(|v| v.as_ref().map(|v| instead(v, from, to))).collect::<Vec<_>>();
+    let calls = |all: &[Call]| all.iter().map(|c| Call { args: args(&c.args), ..c.clone() }).collect::<Vec<_>>();
+    let asks = match &case.asks {
+        Asks::Call(call) => Asks::Call(Call { args: args(&call.args), ..call.clone() }),
+        Asks::Law { law, calls: c, others } => Asks::Law { law: *law, calls: calls(c), others: args(others) },
+    };
+    let world = case.world.as_ref().map(|w| World::new(w.states.iter().map(|v| instead(v, from, to)).collect()));
+    let (given, before) = (calls(&case.given), calls(&case.before));
+    Case { side: case.side, given, world, before, now: case.now, asks }
 }
 
 /// The smallest value that `tells` something, down from one that does.

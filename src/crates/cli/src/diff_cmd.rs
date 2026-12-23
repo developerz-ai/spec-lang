@@ -2,6 +2,7 @@
 
 use crate::args::Args;
 use crate::render::{self, complain, emit};
+use spec_lang_cache::Store;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::SourceMap;
 use spec_lang_verbs::diff::{NoSides, diff, sides};
@@ -14,6 +15,7 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
         return Err("--json and --markdown are two forms of one answer".into());
     }
     let config = args.config()?;
+    let store = if args.has("--no-cache") { Store::Off } else { Store::of_user() };
     let (old, new) = match args.words[..] {
         [old] => (old, None),
         [old, new] => (old, Some(new)),
@@ -43,11 +45,14 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
         Ok(only) => only,
         Err(why) => return Ok(render::unanswered(&why, new, "diff", json)),
     };
-    let found = match diff(old, new, &only, config) {
+    let mut found = match diff(old, new, &only, config) {
         Ok(found) => found,
         Err(d) if json => return Ok(render::unanswered(&d.message, new, "diff", json)),
         Err(d) => return Ok(cannot_begin(&d)),
     };
+    if args.has("--story") {
+        found.retell(&sides, config, &store);
+    }
     if json {
         render::reply(found.reply(&sides));
     } else {

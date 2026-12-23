@@ -1,6 +1,8 @@
 //! A [`Difference`] as text for a person, as Markdown for a pull request and as the result of a reply.
 
-use super::{Compared, Difference, Named, Sides, Witness};
+use super::{Compared, Difference, Named, Retold, Sides, Witness};
+use crate::edit::Request;
+use crate::pin::{line, said, written};
 use crate::reply::{Diagnostics, Reply};
 use spec_lang_wire::{Json, Object};
 
@@ -55,6 +57,44 @@ impl Witness {
             .set_opt("now", self.now.as_ref())
             .set_opt("trace", some(&self.trace))
             .set("differs", self.differs.iter().map(differs).collect::<Json>())
+            .set_opt("story", self.story.as_ref().map(Retold::json))
+    }
+}
+
+impl Retold {
+    fn text(&self) -> String {
+        let mut out = String::new();
+        for l in &self.lines {
+            out += &format!("      {}{:<6} {}\n", "  ".repeat(l.depth), l.word.as_str(), l.text);
+        }
+        out += &format!("      now    {}\n", said(&self.now));
+        out.extend(self.was.iter().map(|was| format!("      before {}\n", said(was))));
+        out.extend(self.test.iter().map(|test| format!("      test   {}", written(test, 15))));
+        out
+    }
+
+    /// The story as a list, and its test to be opened.
+    fn markdown(&self, decl: &str) -> String {
+        let mut out = format!("\n**{}**\n\n", code(decl));
+        for l in &self.lines {
+            out += &format!("{}- {} {}\n", "  ".repeat(l.depth), l.word.as_str(), plain(&l.text));
+        }
+        out += &format!("- Now {}\n", plain(&said(&self.now)));
+        out.extend(self.was.iter().map(|was| format!("- Before, {}\n", plain(&said(was)))));
+        for e in self.test.iter().flat_map(|test| &test.edits) {
+            let text = e.change.with().unwrap_or_default().trim_end();
+            out += &format!("\n<details><summary>The test that says so, for {}</summary>\n\n", plain(&e.target));
+            out += &format!("```slg\n{text}\n```\n\n</details>\n");
+        }
+        out
+    }
+
+    fn json(&self) -> Object {
+        Object::new()
+            .set("lines", self.lines.iter().map(line).collect::<Json>())
+            .set("now", said(&self.now))
+            .set_opt("was", self.was.as_ref().map(|was| said(was)))
+            .set_opt("test", self.test.as_ref().map(Request::json))
     }
 }
 
@@ -97,6 +137,7 @@ impl Compared {
         for w in &self.witnesses {
             out += &format!("    {}\n", w.line());
             out.extend(w.details().iter().map(|line| format!("      {line}\n")));
+            out.extend(w.story.iter().map(Retold::text));
         }
         if self.witnesses.is_empty() {
             out += &format!("    {}\n", self.tried());
@@ -129,6 +170,11 @@ impl Difference {
         let (traces, steps) = self.traces;
         if traces > 0 {
             out.push(format!("whole programs: {traces} traces of up to {steps} calls on both, seed {}", self.seed));
+        }
+        if let Some(untold) = self.untold.filter(|n| *n > 0) {
+            out.push(format!(
+                "{untold} shown without a story: no test says it, or only with a private or a secret value"
+            ));
         }
         out
     }
@@ -201,6 +247,9 @@ impl Difference {
             }
         }
         lines.extend(self.looked());
+        for c in told() {
+            out.extend(c.witnesses.iter().filter_map(|w| Some(w.story.as_ref()?.markdown(&c.is.decl))));
+        }
         out += if told().next().is_some() { "\n" } else { "" };
         out += &lines.iter().map(|line| format!("- {line}\n")).collect::<String>();
         out + &format!("\n<sub>spec-lang diff, {} against {}</sub>\n", code(&sides.names[1]), code(&sides.names[0]))
@@ -221,7 +270,8 @@ impl Difference {
             .set("renamed", self.renamed.iter().map(moved).collect::<Json>())
             .set("added", self.new.iter().map(Named::json).collect::<Json>())
             .set("gone", self.gone.iter().map(Named::json).collect::<Json>())
-            .set("whole", looked);
+            .set("whole", looked)
+            .set_opt("untold", self.untold);
         Reply::about(&sides.loaded[1], "diff", true, result, Diagnostics::default())
     }
 }
@@ -235,6 +285,20 @@ fn some(all: &Vec<String>) -> Option<Json> {
 fn code(text: &str) -> String {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ").replace('|', "\\|");
     if text.contains('`') { format!("`` {text} ``") } else { format!("`{text}`") }
+}
+
+/// Words of a program as text, whatever Markdown or HTML they would be.
+fn plain(text: &str) -> String {
+    let quoted = text.split('`').enumerate().map(|(i, part)| {
+        // Every other part stands between two ticks, and there nothing means anything.
+        if i % 2 == 1 { part.to_string() } else { escaped(part) }
+    });
+    quoted.collect::<Vec<_>>().join("`")
+}
+
+fn escaped(text: &str) -> String {
+    let one = |c: char| if "\\*_[]<>&#|~".contains(c) { format!("\\{c}") } else { c.to_string() };
+    text.chars().map(one).collect()
 }
 
 /// `after`, `where` or `on the trace` as words, what follows as source.

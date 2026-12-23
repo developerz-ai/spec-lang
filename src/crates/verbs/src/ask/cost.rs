@@ -1,6 +1,6 @@
 //! What a wrong answer to a question costs, which says what is asked first.
 
-use crate::diff::{Parting, Place};
+use crate::diff::{Answer, Place};
 use crate::gave::Gave;
 use spec_lang_engine::Value;
 use spec_lang_ident::Index;
@@ -88,16 +88,18 @@ impl<'p> Costs<'p> {
         }
     }
 
-    pub(super) fn cost(&self, m: &Mutant, parting: &Parting) -> Cost {
-        let values = parting.gave.iter().flat_map(|g| if let Gave::Ok(v) = g { Some(v) } else { None });
-        let there = parting.left.iter().flat_map(|x| x.values.iter().flatten().chain(&x.key));
-        let is_kept = parting.left.iter().any(|x| matches!(x.place, Place::State(_)));
-        let is_sent = parting.left.iter().any(|x| matches!(x.place, Place::Shown(_)));
-        if parting.gave.iter().all(|g| matches!(g, Gave::Refused(_))) {
+    /// What it costs that the program and the changed one do `both`.
+    pub(super) fn cost(&self, m: &Mutant, both: &[Answer; 2]) -> Cost {
+        let left = || both.iter().flat_map(|x| &x.left);
+        let values = both.iter().flat_map(|x| if let Gave::Ok(v) = &x.gave { Some(v) } else { None });
+        let there = left().flat_map(|x| x.value.iter().chain(&x.key));
+        let is_kept = left().any(|x| matches!(x.place, Place::State(_)));
+        let is_sent = left().any(|x| matches!(x.place, Place::Shown(_)));
+        if both.iter().all(|x| matches!(x.gave, Gave::Refused(_))) {
             Cost::Reason
         } else if self.says_who(m) {
             Cost::Who
-        } else if values.chain(there).chain(&parting.call.args).any(has_money) {
+        } else if values.chain(there).chain(both[0].call.args.iter().flatten()).any(has_money) {
             Cost::Money
         } else if is_kept {
             Cost::Stored

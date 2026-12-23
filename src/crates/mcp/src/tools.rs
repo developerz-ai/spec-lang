@@ -143,7 +143,12 @@ impl Tools {
                         let found = only
                             .and_then(|only| diff(&sides.loaded[0], new, &only, args.config()).map_err(|d| d.message));
                         match found {
-                            Ok(found) => found.reply(&sides),
+                            Ok(mut found) => {
+                                if args.flag("story").unwrap_or(false) {
+                                    found.retell(&sides, args.config(), &self.store);
+                                }
+                                found.reply(&sides)
+                            }
                             Err(why) => Reply::unanswered(new, "diff", &why),
                         }
                     }

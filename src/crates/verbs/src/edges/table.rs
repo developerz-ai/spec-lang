@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 /// `refund(1, today: 31)`.
 pub(super) fn call(p: &Program, d: DeclRef, values: &[Value]) -> String {
     let info = p.info(d);
-    format!("{}({})", info.name, args(p, info.module, params_of(p, d), values))
+    format!("{}({})", info.name, args(p, info.module, params_of(p, d), values.iter().map(Some)))
 }
 
 type World<'a> = Vec<(&'a StateDecl, &'a Value)>;

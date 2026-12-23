@@ -11,6 +11,9 @@ use std::path::Path;
 pub struct Sides {
     pub names: [String; 2],
     pub loaded: [Loaded<Checked>; 2],
+    pub projects: [Project; 2],
+    /// What the new one has that its files do not.
+    pub unwritten: Overlay,
 }
 
 /// Why there are no two programs.
@@ -54,7 +57,8 @@ pub fn sides(here: &Path, from: &Path, old: &str, new: Option<&str>, unwritten: 
     };
     let check = |which, p: &Project, edits: &Overlay| p.check(edits).map_err(|s| NoSides::Stopped(which, Box::new(s)));
     let loaded = [check(Which::Old, &old_project, &none)?, check(Which::New, &new_project, edits)?];
-    Ok(Sides { names: [old_name, new_name], loaded })
+    let (projects, unwritten) = ([old_project, new_project], edits.clone());
+    Ok(Sides { names: [old_name, new_name], loaded, projects, unwritten })
 }
 
 /// `HEAD~1 (5cbb545)`.

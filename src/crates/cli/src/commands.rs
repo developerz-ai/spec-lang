@@ -96,7 +96,7 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
             Command {
                 name: "diff",
                 help: include_str!("help/diff.txt"),
-                switches: &["--json", "--markdown"],
+                switches: &["--json", "--markdown", "--story", "--no-cache"],
                 options: &[&SAMPLING, &["--only"]],
                 run: diff_cmd::run,
             },

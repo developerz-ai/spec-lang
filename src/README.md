@@ -139,6 +139,7 @@ A reviewer reads text and has to judge behaviour. `diff` shows the behaviour: fo
 ```bash
 spec-lang diff HEAD                       # the project as it is against its last commit
 spec-lang diff main feature --markdown    # two commits, as a comment for a pull request
+spec-lang diff HEAD --story               # told as given, when and then, each with its test
 spec-lang diff old/ new/ --only board.done
 ```
 
@@ -173,6 +174,26 @@ whole programs: 200 traces of up to 40 calls on both, seed 0
 | A type of another shape | a value goes to the other program when that has a place for all of it: a new field takes its default. Answers are compared by what both have a place for |
 | As small as it gets | calls are left out, the world comes nearer to the initial one, arguments get smaller, as long as the two still come apart in the same way: `ok` against `fail Expired` stays that. Up to three witnesses of a declaration, each of another kind |
 | How hard it looked | lots of `--runs` questions a declaration (100), at most four, and none after one that found something; `--traces` of `--steps` calls for whole programs. A question may take 200,000 evaluation steps; one that takes all of them where the other needs less than a twentieth has `no end`. After 5 million steps no more is asked about a declaration, and the number of runs is the smaller for it |
+
+**`--story` tells each of them** as given, when and then, and writes the test that says what the new program does: whoever changes behaviour on purpose has to write that test, and `diff` has its smallest input already.
+
+```text
+      when   somebody places 1, with day 0
+      when   somebody refunds 1, with today 21
+      now    it is refused: expired
+      before it goes through
+      test   add to shop
+               test refund_fails_expired = {
+                 place(1, day: 0);
+                 refund(1, today: 21) -> fail Expired;
+               }
+```
+
+| Rule | Means |
+|---|---|
+| Both answers were run | the test is run in the new program and passes there; what was `before` is the same question as a test of the old program, run there. It is told as far as such a test says it: `it goes through` where nothing comes back. A `before` that no test of the old program can say is left out |
+| The test is a request | in the JSON it is what `edit` takes: a row for the table of a `fn`, else a test of its module. Rows for one table go in one after another. Where the table has that row already, there is no `test` |
+| What has no story is counted | a run of a law, a value or a type that only one of them takes, a body with no end, and all that would show a `@pii` or a `@secret` value: `untold`, and in the text `2 shown without a story` |
 
 A commit is read as `git` has it, the libraries as they are on disk now. The exit code is 0 whatever is found, and 1 when one of the programs has errors. `crates/verbs/src/diff/` is a function of two loaded programs, for whoever has them from elsewhere.
 
@@ -456,7 +477,7 @@ With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges
 | `view --as ...` | `text`: the page, the diagram or the pseudocode |
 | `edit` | `written`; `changed`: `decl`, `handle` and, when a part of it was changed, its whole `text`; `moved`: `from`, `to`; `removed`; `follow`: those that only call something by its new name; `taken`: when a sum has a new `variant`, each `arm` that takes it without naming it, with its `decl` and where it is; `checks`: how many were `affected`, `passed`, `failed`, `blocked`, the `red` ones each with its `diagnostic`, and what is known of the `others`. Refused: `current`, the texts that have to be read again, and `instead`, a request that does what this one meant. Stopped by an error: `stage` |
 | `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |
-| `diff` | `old`, `new`: `name` and `program` of each; `changed` and `through`, the declarations that say something else and those that only answer differently: `decl`, `kind`, `at`, `through` (what they lean on that changed), `shape` (fields, variants and parameters that are new, gone or taken to be renamed, and what it promises otherwise), `witnesses`, how many `runs` there were, how many were `silent` and `why`; `leaning`, how many others lean on a change and showed nothing; `renamed`, `added`, `gone`; `whole`: the `traces` and `steps` of whole programs. A witness: what it `asks` (`was`, where the old program writes that otherwise), the answers `old` and `new`, the `start` as in a counterexample, the `trace` of a law, and what `differs` in the world after it. On a program with errors `side` says which |
+| `diff` | `old`, `new`: `name` and `program` of each; `changed` and `through`, the declarations that say something else and those that only answer differently: `decl`, `kind`, `at`, `through` (what they lean on that changed), `shape` (fields, variants and parameters that are new, gone or taken to be renamed, and what it promises otherwise), `witnesses`, how many `runs` there were, how many were `silent` and `why`; `leaning`, how many others lean on a change and showed nothing; `renamed`, `added`, `gone`; `whole`: the `traces` and `steps` of whole programs. A witness: what it `asks` (`was`, where the old program writes that otherwise), the answers `old` and `new`, the `start` as in a counterexample, the `trace` of a law, what `differs` in the world after it, and with `--story` its `story`: `lines`, what happens `now`, what `was`, and the `test` for `edit`; `untold` counts those without one. On a program with errors `side` says which |
 | `story` | `stories`, of each check: `check`, `kind`, `title`, `whys` (`of`, `why`), `claims`, `lines` (`word`, `text`, `depth`, and `broke` on the one that went wrong), `status`, `ends` in words, `diagram` in Mermaid |
 | `edges` | `decl`, `kind`, `at`; `choices`: `kind` (`access`, `guard`, `if`, `while`, `arm`, `compare`), `asks` as it is written, `at`, `holds` and `fails` (`asks`, `gives`, `world`: absent when no call was found), `edge` when nothing is between the two; `table`, the texts to paste; `drawn`: there is none, since what it does hangs on numbers or ids that it draws, and a test draws others; `outOfReach`, the states of other modules that some calls need; `hidden`, how many calls have a value that is not shown and are not in the table; `runs`, `seed` |
 | `ask` | `questions`: `about` (what a wrong answer costs), `decl`, `lines` as in a story, `today`, `otherwise`, the change (`op`, `at`, `was`, `is`), `yes`, `no` and `mend` as requests to `edit`, `settles`; how many changes were `tried`, are `waiting`, were `unnoticed`, and of those `alike`, `unsaid`, `hidden`; how many were `undecided`, for the steps they took |

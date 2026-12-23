@@ -182,7 +182,7 @@ fn a_session_shows_what_its_edits_do_before_they_are_written() {
         &[
             call(1, "view", r#"{"session":"a","decl":"more"}"#),
             call(2, "edit", edit),
-            call(3, "diff", r#"{"session":"a","old":"m.slg"}"#),
+            call(3, "diff", r#"{"session":"a","old":"m.slg","story":true}"#),
         ],
     );
     let result = get(&said[2], "result/structuredContent/result");
@@ -191,6 +191,8 @@ fn a_session_shows_what_its_edits_do_before_they_are_written() {
     assert_eq!((text(witness, "asks"), text(witness, "old"), text(witness, "new")), ("more()", "ok", "ok"));
     let differs = get(witness, "differs/0");
     assert_eq!((text(differs, "what"), text(differs, "old"), text(differs, "new")), ("count", "1", "2"));
+    assert_eq!((text(witness, "story/now"), text(witness, "story/was")), ("count is 2", "count is 1"));
+    assert_eq!(text(witness, "story/test/edits/0/target"), "m");
 }
 
 #[test]

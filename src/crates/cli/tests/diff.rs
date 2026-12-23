@@ -101,6 +101,29 @@ fn a_comment_for_a_pull_request() {
 }
 
 #[test]
+fn the_story_of_a_change_and_the_test_that_says_it() {
+    let dir = folder("story");
+    std::fs::write(dir.join("shop/shop.slg"), SHOP).unwrap();
+    commit(&dir);
+    std::fs::write(dir.join("shop/shop.slg"), SHOP.replace("<= 30", "<= 20")).unwrap();
+    let (code, out, err) = diff(&dir.join("shop"), &["HEAD", "--story", "--no-cache"]);
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    let shown = "
+      when   somebody places 1, with day 0
+      when   somebody refunds 1, with today 21
+      now    it is refused: expired
+      before it goes through
+      test   add to shop
+               test refund_fails_expired = {
+                 place(1, day: 0);
+                 refund(1, today: 21) -> fail Expired;
+               }
+";
+    assert!(out.contains(shown), "{out}");
+    assert!(include_str!("../../../README.md").contains(shown), "the example of the documentation");
+}
+
+#[test]
 fn a_side_that_has_errors_is_named() {
     let dir = folder("errors");
     std::fs::write(dir.join("shop/shop.slg"), SHOP).unwrap();

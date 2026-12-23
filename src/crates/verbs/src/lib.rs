@@ -26,6 +26,7 @@ mod listing;
 mod members;
 pub mod names;
 mod numbers;
+mod pin;
 mod project;
 pub mod prove;
 pub mod repair;

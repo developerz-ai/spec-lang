@@ -7,13 +7,18 @@ use spec_lang_engine::display::show_in;
 use spec_lang_ir::*;
 use std::borrow::Cow;
 
-/// `31, today: 2`: the first without its name.
-pub(crate) fn args(p: &Program, home: ModuleId, params: &[Param], values: &[Value]) -> String {
-    let one = |(i, (x, v)): (usize, (&Param, &Value))| {
-        let v = show_in(p, p.labels_of(&x.labels, &x.ty), v, home);
-        if i == 0 { v } else { format!("{}: {v}", x.name) }
+/// `31, today: 2`: the first without its name, and nothing of one that takes its default.
+pub(crate) fn args<'v>(
+    p: &Program,
+    home: ModuleId,
+    params: &[Param],
+    values: impl Iterator<Item = Option<&'v Value>>,
+) -> String {
+    let one = |(i, (x, v)): (usize, (&Param, Option<&Value>))| {
+        let v = show_in(p, p.labels_of(&x.labels, &x.ty), v?, home);
+        Some(if i == 0 { v } else { format!("{}: {v}", x.name) })
     };
-    params.iter().zip(values).enumerate().map(one).collect::<Vec<_>>().join(", ")
+    params.iter().zip(values).enumerate().filter_map(one).collect::<Vec<_>>().join(", ")
 }
 
 /// What stands behind the arrow, of a value with these labels; `None` for a call that ended in no reply.
@@ -35,7 +40,7 @@ pub(crate) fn row(
     of: LabelSet,
     gave: &Gave,
 ) -> Option<String> {
-    let (asked, gives) = (args(p, home, params, values), reply(p, home, of, gave)?);
+    let (asked, gives) = (args(p, home, params, values.iter().map(Some)), reply(p, home, of, gave)?);
     Some(if params.len() == 1 { format!("{asked} -> {gives}") } else { format!("({asked}) -> {gives}") })
 }
 

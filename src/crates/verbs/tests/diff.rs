@@ -3,9 +3,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use spec_lang_cache::Store;
 use spec_lang_testing::Config;
+use spec_lang_testing::{Runner, Status, checks};
 use spec_lang_types::Checked;
-use spec_lang_verbs::diff::{Compared, Difference, Witness, diff};
+use spec_lang_verbs::diff::{Compared, Difference, Retold, Sides, Witness, diff, sides};
+use spec_lang_verbs::edit::{Request, propose};
 use spec_lang_verbs::{Loaded, Overlay, Project};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -77,6 +80,22 @@ fn a_rule_is_shown_by_the_shortest_run_from_the_beginning() {
     // A refusal alone differs in the reply; what the other did is its own to tell.
     let what: Vec<&str> = w.differs.iter().map(|(what, ..)| what.as_str()).collect();
     assert_eq!(what, ["orders[1]", "refunded"]);
+}
+
+/// A day and today: each alone comes down no further than the days between them give way.
+#[test]
+fn two_numbers_come_down_together_where_their_distance_counts() {
+    let new = SHOP.replace(".day <= 30", ".day <= 20").replace("days > 30", "days > 60");
+    let (old, new) = (load("far-old", &[("m.slg", SHOP)]), load("far-new", &[("m.slg", &new)]));
+    for seed in 0..8 {
+        let d = diff(&old, &new, &[], Config { traces: 60, seed, ..Config::default() }).unwrap();
+        let w = &of(&d, "m.refund").witnesses[0];
+        assert_eq!(
+            (w.line(), &w.after[..]),
+            ("refund(1, today: 21): ok -> fail Expired".to_string(), &["m.place(1, day: 0)".to_string()][..]),
+            "seed {seed}"
+        );
+    }
 }
 
 /// Nobody sees what a rule leaves in a place but whoever lent it.
@@ -223,6 +242,82 @@ rule promote(org: Org, user: User) = { seats[Seat(org, user: user)] = Owner; }
     let renamed = wide.replace("seats", "places").replace("else NotIn", "else NotHere");
     let d = between("wider-renamed", &wide, &renamed);
     assert_eq!(of(&d, "m.promote").shape, [""; 0]);
+}
+
+/// Two versions of a program with the stories of what is different.
+struct Told {
+    sides: Sides,
+    found: Difference,
+}
+
+impl Told {
+    fn of(name: &str, old: &str, new: &str) -> Told {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("retold-{name}"));
+        for (side, text) in [("old", old), ("new", new)] {
+            std::fs::create_dir_all(dir.join(side)).unwrap();
+            std::fs::write(dir.join(side).join("m.slg"), text).unwrap();
+        }
+        let sides = sides(&dir, &dir, "old", Some("new"), &Overlay::new()).unwrap();
+        let config = Config { traces: 60, ..Config::default() };
+        let mut found = diff(&sides.loaded[0], &sides.loaded[1], &[], config).unwrap();
+        found.retell(&sides, config, &Store::Off);
+        Told { sides, found }
+    }
+
+    fn story(&self, name: &str) -> &Retold {
+        let c = of(&self.found, name);
+        c.witnesses.iter().find_map(|w| w.story.as_ref()).unwrap_or_else(|| panic!("{c:#?}"))
+    }
+
+    /// The red checks of a side with the test that somebody was told to write.
+    fn red(&self, side: usize, test: &Request) -> Vec<String> {
+        let there = propose(&self.sides.projects[side], &Overlay::new(), test).unwrap().edits;
+        let there = self.sides.projects[side].check(&there).unwrap();
+        let mut runner = Runner::new(&there.program, Config::default());
+        let judged = checks(&there.program.prog).into_iter().map(|c| runner.check(c).check);
+        judged.filter(|c| c.status != Status::Pass).map(|c| c.name).collect()
+    }
+}
+
+/// Who changed it on purpose is given the test of it: it passes now, and did not before.
+#[test]
+fn a_difference_is_told_with_the_test_that_says_it() {
+    let told = Told::of("shop", SHOP, &SHOP.replace(".day <= 30", ".day <= 20").replace("days > 30", "days > 60"));
+    assert_eq!(told.found.untold, Some(0), "{}", told.found.text(&told.sides));
+    let refund = told.story("m.refund");
+    assert_eq!(refund.now, ["it is refused: expired"]);
+    assert_eq!(refund.was.as_deref(), Some(&[][..]));
+    for (name, red) in [("m.refund", "m.refund_fails_expired"), ("m.late", "m.late case[0]")] {
+        let test = told.story(name).test.as_ref().unwrap();
+        assert_eq!(told.red(1, test), [""; 0], "{name}");
+        assert_eq!(told.red(0, test), [red], "{name}");
+    }
+    let page = told.found.markdown(&told.sides);
+    assert!(page.contains("```slg\ntest refund_fails_expired = {\n  place(1, day: 0);\n"), "{page}");
+}
+
+/// What the table of a `fn` says already is not to be written again.
+#[test]
+fn a_row_that_is_there_is_not_asked_for() {
+    let old = "fn late(days: Int) -> Bool = days > 30;\n";
+    let told = Told::of("row", old, "@cases(31 -> false)\nfn late(days: Int) -> Bool = days > 60;\n");
+    let late = told.story("m.late");
+    assert_eq!((&late.now[..], &late.test), (&["late is false".to_string()][..], &None));
+}
+
+/// A witness with a hole in it is a line, and neither a story nor a test.
+#[test]
+fn a_secret_is_in_no_story() {
+    let old = "@secret\ntype Token = Text;\nstate uses: Map[Token, Int];\n\
+               rule issue(token: Token) = { uses[token] = 1; }\n\
+               @given(uses -> Map(\"tok-7\" -> 1))\ntest again = { issue(\"tok-7\"); }\n";
+    let told = Told::of("secret", old, &old.replace("uses[token] = 1;", "uses[token] = 2;"));
+    let issue = of(&told.found, "m.issue");
+    assert!(!issue.witnesses.is_empty() && issue.witnesses.iter().all(|w| w.story.is_none()), "{issue:#?}");
+    assert_eq!(told.found.untold, Some(issue.witnesses.len()));
+    let reply = told.found.reply(&told.sides).json().to_string();
+    let said = [told.found.text(&told.sides), told.found.markdown(&told.sides), reply].concat();
+    assert!(!said.contains("tok-7") && said.contains("shown without a story"), "{said}");
 }
 
 /// The smallest value is one of its type, inside a record too.

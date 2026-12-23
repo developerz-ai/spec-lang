@@ -7,11 +7,12 @@ that says something else: the smallest call, world or run that shows it, or how 
 That is no proof that both do the same.
 
   --only <name>       this declaration, or those of a module; once more for another
+  --story             each as given, when and then, with the test that says what the new program does
   --markdown          as a comment for a pull request
   --json              one JSON object on one line
-  --seed, --runs, --traces, --steps, --jobs: as `spec-lang test` takes them
+  --seed, --runs, --traces, --steps, --jobs, --no-cache: as `spec-lang test` takes them
 
 Examples
   spec-lang diff HEAD                   what the changes since the last commit do
-  spec-lang diff HEAD --markdown > comment.md
+  spec-lang diff HEAD --story --markdown > comment.md
   spec-lang diff HEAD~1 HEAD            what the last commit did

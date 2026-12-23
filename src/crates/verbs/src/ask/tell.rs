@@ -2,28 +2,12 @@
 
 use super::{Asked, Question};
 use crate::Loaded;
-use crate::edit::{Change, Edit, Request};
+use crate::edit::Request;
+use crate::pin::{line, said, written};
 use crate::reply::{Diagnostics, Reply};
 use spec_lang_mutate::Op;
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
-
-/// Where nothing is refused and nothing comes back.
-const DONE: &str = "it goes through";
-
-fn said(then: &[String]) -> String {
-    if then.is_empty() { DONE.to_string() } else { then.join(", and ") }
-}
-
-/// The text an edit brings, below where it goes.
-fn written(r: &Request) -> String {
-    let of = |e: &Edit| {
-        let text: String = e.change.with().unwrap_or_default().lines().map(|l| format!("            {l}\n")).collect();
-        let what = if let Change::Add { place: Some(_), .. } = e.change { "add to the `@cases` of" } else { "add to" };
-        format!("{what} {}\n{text}", e.target)
-    };
-    r.edits.iter().map(of).collect()
-}
 
 fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -47,15 +31,12 @@ impl Question {
             out += &format!("   {}{:<6} {}\n", "  ".repeat(l.depth), l.word.as_str(), l.text);
         }
         out += &format!("   today  {}. Is that right?\n", said(&self.today));
-        out += &format!("   yes    {}", written(&self.yes));
+        out += &format!("   yes    {}", written(&self.yes, 12));
         out += &format!("   no     {}, {}: {}\n", said(&self.otherwise), self.changed(), self.at);
         out
     }
 
     fn json(&self) -> Object {
-        let line = |l: &crate::story::Line| {
-            Object::new().set("depth", l.depth).set("word", l.word.as_str()).set("text", &l.text)
-        };
         Object::new()
             .set("about", self.about.as_str())
             .set("decl", &self.decl)

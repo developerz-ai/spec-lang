@@ -4,29 +4,27 @@
 //! | Module | Holds |
 //! |---|---|
 //! | `cost` | which question comes first |
-//! | `pin` | an answer as a row or a test |
 //! | `tell` | the questions as text and JSON |
 //!
 //! Nothing is asked that was not run: the check for yes passes on the program and fails on the changed one, and the
 //! check for no the other way round. A question is the story of the first.
 
 mod cost;
-mod pin;
 mod tell;
 
-use crate::diff::{Parted, Parting, parting};
+use crate::diff::{Answer, Parted, parting};
 use crate::edit::{Change, Edit, Request, propose};
-use crate::story::{Line, Word, story};
+use crate::pin::{NotTold, Pin, Pinned, Teller, only};
+use crate::story::Line;
 use crate::test::{Fate, Judge, Trial, all, is_red};
 use crate::{Loaded, Overlay, Project};
 pub use cost::Cost;
 use cost::Costs;
-use pin::{Pin, Pinned, Whose};
 use spec_lang_cache::{Store, run_heard};
 use spec_lang_ir::*;
 use spec_lang_mutate::{Mutant, Op, changes};
 use spec_lang_syntax::Span;
-use spec_lang_testing::{Config, Runner, Status};
+use spec_lang_testing::{Config, Runner};
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
 use std::collections::BTreeSet;
@@ -185,6 +183,11 @@ impl<'a> Asker<'a> {
         &self.trial.base.program.prog
     }
 
+    fn teller(&self) -> Teller<'a> {
+        let Trial { project, config, .. } = self.trial;
+        Teller { project, program: self.p(), config: *config, store: &self.trial.store }
+    }
+
     /// The changes of `d`, each with the most that it can cost.
     fn changes(&self, d: DeclRef) -> Vec<(Cost, Mutant)> {
         let all = changes(self.p(), d);
@@ -197,20 +200,21 @@ impl<'a> Asker<'a> {
         match parting(self.trial.base, there, &self.asked(m.decl), self.trial.config) {
             Parted::Alike => Came::Alike,
             Parted::Unsaid => Came::Unsaid,
-            Parted::At(parting) => {
-                let pin = Pin::of(&self.trial.base.program, &parting);
-                if pin.hides() {
+            Parted::At(both) => {
+                // Every declaration of the one is in the other, under the same number and with the same types.
+                let pins = both.each_ref().map(|answer| Pin::of(&self.trial.base.program, answer));
+                if pins.iter().any(Pin::hides) {
                     return Came::Hidden;
                 }
-                self.candidate(m, &parting, &pin).map_or(Came::Unsaid, |c| Came::Asks(Box::new(c)))
+                self.candidate(m, &both, &pins).map_or(Came::Unsaid, |c| Came::Asks(Box::new(c)))
             }
         }
     }
 
-    fn candidate(&self, m: &Mutant, parting: &Parting, pin: &Pin<'_>) -> Option<Candidate> {
+    fn candidate(&self, m: &Mutant, both: &[Answer; 2], [today, changed]: &[Pin<'_>; 2]) -> Option<Candidate> {
+        let (yes, no) = (today.write()?, changed.write()?);
         let changed = self.trial.overlay(m)?;
-        let (yes, no) = (pin.write(Whose::Today)?, pin.write(Whose::Changed)?);
-        let question = self.question(m, parting, &changed, [&yes, &no])?;
+        let question = self.question(m, both, &changed, [&yes, &no])?;
         Some(Candidate { changed, question, yes, no })
     }
 
@@ -231,21 +235,21 @@ impl<'a> Asker<'a> {
     }
 
     /// Both answers written down and run, on both programs.
-    fn question(&self, m: &Mutant, parting: &Parting, changed: &Overlay, [yes, no]: [&Pinned; 2]) -> Option<Question> {
-        let (p, unchanged) = (self.p(), Overlay::new());
-        let today = self.told(&unchanged, yes).ok()?;
-        let otherwise = self.told(changed, no).ok()?;
+    fn question(&self, m: &Mutant, both: &[Answer; 2], changed: &Overlay, [yes, no]: [&Pinned; 2]) -> Option<Question> {
+        let (p, unchanged, teller) = (self.p(), Overlay::new(), self.teller());
+        let today = teller.told(&unchanged, yes).ok()?;
+        let otherwise = teller.told(changed, no).ok()?;
         for (there, pinned) in [(changed, yes), (&unchanged, no)] {
-            if !matches!(self.told(there, pinned), Err(NotTold::Red)) {
+            if !matches!(teller.told(there, pinned), Err(NotTold::Red)) {
                 return None;
             }
         }
         Some(Question {
-            about: self.costs.cost(m, parting),
-            decl: p.qualified(p.info(parting.call.to)),
-            lines: today.0,
-            today: today.1,
-            otherwise: otherwise.1,
+            about: self.costs.cost(m, both),
+            decl: p.qualified(p.info(both[0].call.to)),
+            lines: today.lines,
+            today: today.then,
+            otherwise: otherwise.then,
             op: m.op,
             at: p.location(m.span).to_string(),
             was: m.was(p).to_string(),
@@ -255,31 +259,6 @@ impl<'a> Asker<'a> {
             mend: self.mend(m),
             settles: 1,
         })
-    }
-
-    /// A name that no declaration of the program and none of `others` has.
-    fn free(&self, name: &str, others: &BTreeSet<String>) -> String {
-        let p = self.p();
-        let is_taken = |name: &str| others.contains(name) || p.own().any(|d| p.info(d).name == name);
-        let numbered = (2..).map(|n| format!("{name}_{n}"));
-        std::iter::once(name.to_string()).chain(numbered).find(|name| !is_taken(name)).unwrap_or_default()
-    }
-
-    /// The story of the check that `pinned` makes in the program with `unwritten`, when it passes: what leads there, and
-    /// what comes of it.
-    fn told(&self, unwritten: &Overlay, pinned: &Pinned) -> Result<(Vec<Line>, Vec<String>), NotTold> {
-        let (project, name) = (self.trial.project, self.free(pinned.name(), &BTreeSet::new()));
-        let there = propose(project, unwritten, &only(pinned.edit(&name))).map_err(|_| NotTold::NoProgram)?;
-        let there = project.check_known(&there.edits, &self.trial.store).map_err(|_| NotTold::NoProgram)?;
-        let check = pinned.check(&there.program.prog, &name).ok_or(NotTold::NoProgram)?;
-        let judged = Runner::new(&there.program, self.trial.config).check(check);
-        if judged.check.status != Status::Pass {
-            return Err(NotTold::Red);
-        }
-        let mut lines = story(&there.program, check, &judged, self.trial.config).lines;
-        let from = lines.iter().rposition(|l| l.word != Word::Then).map_or(0, |i| i + 1);
-        let then = lines.split_off(from).into_iter().map(|l| l.text).collect();
-        Ok((lines, then))
     }
 
     /// The change of `m` as a request to `edit`. Who may call only the one who answers can say, in their own words.
@@ -303,7 +282,7 @@ impl<'a> Asker<'a> {
             chosen.questions[i].settles += 1;
             return;
         }
-        let [yes, no] = [&c.yes, &c.no].map(|x| self.free(x.name(), &chosen.names));
+        let [yes, no] = [&c.yes, &c.no].map(|x| self.teller().free(x.name(), &chosen.names));
         chosen.questions.push(Question { yes: only(c.yes.edit(&yes)), no: only(c.no.edit(&no)), ..c.question });
         chosen.names.extend([yes.clone(), no]);
         chosen.checks.push((c.yes, yes));
@@ -328,14 +307,4 @@ impl<'a> Asker<'a> {
             check.is_some_and(|c| is_red(&runner.check(c).check))
         })
     }
-}
-
-/// Why a check has no story to ask with.
-enum NotTold {
-    NoProgram,
-    Red,
-}
-
-fn only(edit: Edit) -> Request {
-    Request { edits: vec![edit], ..Request::default() }
 }

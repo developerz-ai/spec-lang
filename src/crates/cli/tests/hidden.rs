@@ -78,7 +78,9 @@ fn verbs(place: &Place, looks: &str, only: &str) {
     fs::create_dir_all(&old).unwrap();
     let source = fs::read_to_string(place.0.join("src/main.slg")).unwrap();
     fs::write(old.join("main.slg"), source.replace("\"qq{n}\"", "\"qq{n + 1}\"")).unwrap();
-    for form in [&[][..], &["--json"], &["--markdown"]] {
+    for form in
+        [&[][..], &["--json"], &["--markdown"], &["--story"], &["--story", "--json"], &["--story", "--markdown"]]
+    {
         place.hides(&[&["diff", "old", "src"], form, &few].concat(), "");
     }
     // The third time a model gets the same error it is told the run step by step.

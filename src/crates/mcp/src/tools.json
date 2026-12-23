@@ -106,6 +106,7 @@
       "properties": {
         "old": {"type": "string", "description": "a commit, as `HEAD` or `main`; or a folder or `.slg` file"},
         "new": {"type": "string", "description": "the same, instead of the program as it is"},
+        "story": {"type": "boolean", "description": "each witness also as given, when and then, with `test`: the test that says what the new program does, to send to `edit`, those of one table one after another"},
         "only": {"type": "array", "items": {"type": "string"}, "description": "modules or declarations by name; all when absent"},
         "session": {"type": "string", "description": "what this session has, unwritten edits included, is the new program"},
         "seed": {"type": "integer", "minimum": 0},

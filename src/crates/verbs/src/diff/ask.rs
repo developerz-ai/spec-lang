@@ -61,32 +61,23 @@ pub(super) enum Asks {
 
 /// Where something stands that is not alike, as the new program calls it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Place {
+pub(super) enum Spot {
     State(StateId),
     /// The values of this type that somebody owns.
     Owned(TypeId),
     /// What the pretend of a handler keeps.
     Sent(HandlerId),
-    /// What a test reads of it: `out.text`.
-    Shown(Effect),
-}
-
-/// What two programs left behind at one place.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Left {
-    pub(crate) place: Place,
-    /// Those of the place.
-    pub(crate) labels: LabelSet,
-    /// Of a map: the key of the one entry it is about.
-    pub(crate) key: Option<Value>,
-    /// What each program has there; `None` for an entry that it has not.
-    pub(crate) values: [Option<Value>; 2],
 }
 
 /// Something of the two worlds after a call that is not alike.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Differs {
-    pub(super) left: Left,
+    pub(super) spot: Spot,
+    /// Those of the place.
+    pub(super) labels: LabelSet,
+    /// Of a map: the key of the one entry it is about, in each program that has it.
+    pub(super) keys: [Option<Value>; 2],
+    pub(super) values: [Option<Value>; 2],
     pub(super) what: String,
     pub(super) old: String,
     pub(super) new: String,
@@ -130,7 +121,7 @@ pub(super) struct Duo<'p> {
     pub(super) pairs: &'p Pairs<'p>,
     pub(super) shapes: Shapes<'p>,
     pub(super) samplers: [Sampler<'p>; 2],
-    checked: [&'p Checked; 2],
+    pub(super) checked: [&'p Checked; 2],
     /// How the arguments of a `fn`, rule or law of one program go to the other: why not, when they cannot.
     places: [BTreeMap<DeclRef, Result<Places, Lost>>; 2],
     sent: Vec<Sent>,
@@ -309,7 +300,7 @@ impl<'p> Duo<'p> {
         })
     }
 
-    fn alike(&self, gave: &[Gave; 2]) -> Result<bool, Lost> {
+    pub(super) fn alike(&self, gave: &[Gave; 2]) -> Result<bool, Lost> {
         let both = |a: &Value, b: &Value| Ok(self.shapes.shared(Which::Old, a)? == self.shapes.shared(Which::New, b)?);
         match gave {
             [Gave::Ok(a), Gave::Ok(b)] => both(a, b),
@@ -321,7 +312,7 @@ impl<'p> Duo<'p> {
     /// What of the worlds and of what was sent out of them is not alike, of all that both programs have.
     fn differs(&self, its: &[Interp<'p>; 2]) -> Result<Vec<Differs>, Lost> {
         let mut out = Vec::new();
-        type At<'x> = &'x dyn Fn() -> (String, Place);
+        type At<'x> = &'x dyn Fn() -> (String, Spot);
         let mut look = |place: At<'_>, labels: LabelSet, a: Option<&Value>, b: Option<&Value>| {
             let (Some(a), Some(b)) = (a, b) else { return Ok(()) };
             if self.shapes.shared(Which::Old, a)? != self.shapes.shared(Which::New, b)? {
@@ -331,7 +322,7 @@ impl<'p> Duo<'p> {
         };
         for [a, b] in self.pairs.all() {
             if let (DeclRef::State(a), DeclRef::State(b)) = (a, b) {
-                let name = || (self.pairs.program(Which::New).state(b).info.name.clone(), Place::State(b));
+                let name = || (self.pairs.program(Which::New).state(b).info.name.clone(), Spot::State(b));
                 let labels = |w: Which, s: StateId| {
                     let (p, s) = (self.pairs.program(w), self.pairs.program(w).state(s));
                     p.labels_of(&s.info.labels, &s.ty)
@@ -344,7 +335,7 @@ impl<'p> Duo<'p> {
         for [a, b] in self.pairs.all().filter(|_| its.iter().any(|it| !it.world.live.is_empty())) {
             if let (DeclRef::Type(a), DeclRef::Type(b)) = (a, b) {
                 let every =
-                    || (format!("every owned {}", self.pairs.program(Which::New).ty(b).info.name), Place::Owned(b));
+                    || (format!("every owned {}", self.pairs.program(Which::New).ty(b).info.name), Spot::Owned(b));
                 let labels = |w: Which, ty| LabelSet::of(&self.pairs.program(w).ty(ty).info.labels);
                 let labels = labels(Which::Old, a).join(labels(Which::New, b));
                 look(&every, labels, Some(&owned(Which::Old, a)), Some(&owned(Which::New, b)))?;
@@ -359,7 +350,7 @@ impl<'p> Duo<'p> {
             };
             let place = || {
                 let (pretend, _) = s.at[Which::New.i()];
-                (s.name.clone(), Place::Sent(self.pairs.program(Which::New).pretend(pretend).handler))
+                (s.name.clone(), Spot::Sent(self.pairs.program(Which::New).pretend(pretend).handler))
             };
             look(&place, s.labels, at(Which::Old), at(Which::New))?;
         }
@@ -367,12 +358,13 @@ impl<'p> Duo<'p> {
     }
 
     /// Two values of one place that are not alike: of maps only the entries that are not.
-    fn apart(&self, (name, place): (String, Place), labels: LabelSet, raw: [&Value; 2]) -> Result<Vec<Differs>, Lost> {
+    fn apart(&self, (name, spot): (String, Spot), labels: LabelSet, raw: [&Value; 2]) -> Result<Vec<Differs>, Lost> {
         let shown = |w: Which, v: &Value| show_as(self.pairs.program(w), labels, v);
         let ([Value::Map(a), Value::Map(b)], [old, new], true) = (raw, Which::BOTH, labels.is_empty()) else {
             let [a, b] = raw;
-            let left = Left { place, labels, key: None, values: raw.map(|v| Some(v.clone())) };
-            return Ok(vec![Differs { left, what: name, old: shown(Which::Old, a), new: shown(Which::New, b) }]);
+            let (old, new) = (shown(Which::Old, a), shown(Which::New, b));
+            let values = raw.map(|v| Some(v.clone()));
+            return Ok(vec![Differs { spot, labels, keys: [None, None], values, what: name, old, new }]);
         };
         // An entry is known by the part of its key that both have.
         let mut entries: BTreeMap<Value, [Option<(&Value, &Value)>; 2]> = BTreeMap::new();
@@ -389,10 +381,10 @@ impl<'p> Duo<'p> {
             }
             let shown_key = y.map(|(k, _)| shown(new, k)).or(x.map(|(k, _)| shown(old, k))).unwrap_or_default();
             let said = |w, e: &Option<(&Value, &Value)>| e.map_or("nothing".into(), |(_, v)| shown(w, v));
-            let key = y.or(*x).map(|(k, _)| k.clone());
-            let left = Left { place, labels, key, values: [x, y].map(|e| e.map(|(_, v)| v.clone())) };
+            let keys = [x, y].map(|e| e.map(|(k, _)| k.clone()));
+            let values = [x, y].map(|e| e.map(|(_, v)| v.clone()));
             let what = format!("{name}[{shown_key}]");
-            out.push(Differs { left, what, old: said(old, x), new: said(new, y) });
+            out.push(Differs { spot, labels, keys, values, what, old: said(old, x), new: said(new, y) });
         }
         Ok(out)
     }

@@ -8,30 +8,36 @@
 //! | `ask` | one question put to both, and whether the answers are alike |
 //! | `look`, `values` | which questions are tried |
 //! | `smaller` | the smallest question that tells the two apart |
+//! | `answer` | what each answers, in its own values |
 //! | `one` | one question to a program and the same with a change in a body, for `ask` |
 //! | `promises` | what a declaration says it may write, use and fail with |
+//! | `retell` | what is different as given, when and then, with the test that says it |
 //! | `sides` | the two programs somebody names: a folder, a file, a commit |
 //! | `tell` | the answer as text, Markdown and JSON |
 //!
 //! It never says that two declarations do the same. It says how many runs saw no difference.
 
+mod answer;
 mod ask;
 mod carry;
 mod look;
 mod one;
 mod pair;
 mod promises;
+mod retell;
 mod sides;
 mod smaller;
 mod tell;
 mod values;
 
-pub(crate) use ask::{Left, Place};
-pub(crate) use one::{Called, Parted, Parting, parting};
+pub(crate) use answer::{Answer, Called, Left, Place};
+pub(crate) use one::{Parted, parting};
 pub use pair::Which;
+pub use retell::Retold;
 pub use sides::{NoSides, Sides, sides};
 
 use crate::Loaded;
+use crate::pin::Pinned;
 use crate::test::Trial;
 use ask::{Duo, params_of};
 use look::{Found, Looked, SHOWN, callable, look, study, trace};
@@ -63,6 +69,8 @@ pub struct Difference {
     /// Of whole programs: how many traces of how many calls ran on both.
     pub traces: (u32, u32),
     pub seed: u64,
+    /// After [`Difference::retell`]: how many witnesses have no story.
+    pub untold: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,6 +122,10 @@ pub struct Witness {
     pub new: String,
     /// What of the world, and of what was sent, is different after it.
     pub differs: Vec<(String, String, String)>,
+    /// What each program answers as a test of its own.
+    pinned: [Option<Pinned>; 2],
+    /// After [`Difference::retell`].
+    pub story: Option<Retold>,
 }
 
 /// A declaration to look at.
@@ -381,6 +393,8 @@ fn witness(duo: &Duo<'_>, f: &Found) -> Witness {
         old: duo.text(Which::Old, duo.gives(Which::Old, &f.case), &f.apart.gave[0]),
         new: duo.text(Which::New, duo.gives(Which::New, &f.case), &f.apart.gave[1]),
         differs: f.apart.differs.iter().map(|d| (d.what.clone(), d.old.clone(), d.new.clone())).collect(),
+        pinned: retell::pinned(duo, f),
+        story: None,
     }
 }
 
