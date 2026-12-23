@@ -202,7 +202,8 @@ fn is_recursive(cx: &Cx<'_>, d: &DTy) -> bool {
 /// the others every value comes soon, or what they hold is drawn again.
 pub fn repeats(cx: &Cx<'_>, d: &DTy) -> bool {
     match d {
-        DTy::Int | DTy::Text | DTy::Range { .. } | DTy::Where(..) => true,
+        DTy::Text | DTy::Where(..) => true,
+        _ if Number::of(d).is_some() => true,
         DTy::Named(t) => match &cx.lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(cx, of),
             TypeDef::Record { .. } => true,
@@ -211,6 +212,98 @@ pub fn repeats(cx: &Cx<'_>, d: &DTy) -> bool {
         },
         _ => false,
     }
+}
+
+/// The numbers a draw may lean on are of four kinds, and none leans on another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Number {
+    Whole,
+    /// A length of time, in nanoseconds.
+    Length,
+    /// With so many digits after the point, or with all of them.
+    Amount(Option<u32>),
+    Float,
+}
+
+impl Number {
+    pub fn of(d: &DTy) -> Option<Number> {
+        match d {
+            DTy::Int | DTy::Word(_) | DTy::Range { .. } => Some(Number::Whole),
+            DTy::Time => Some(Number::Length),
+            DTy::Decimal { scale } => Some(Number::Amount(Some(*scale))),
+            DTy::Exact => Some(Number::Amount(None)),
+            DTy::Float | DTy::FloatRange { .. } => Some(Number::Float),
+            DTy::Qty(x, _) | DTy::Between { of: x, .. } => Number::of(x),
+            _ => None,
+        }
+    }
+
+    /// Where they are kept once seen: the field of `Seen`, or its type and its field of `Typed`.
+    pub fn list(self) -> (&'static str, Option<&'static str>) {
+        match self {
+            Number::Whole => ("ints", None),
+            Number::Length => ("times", Some("Int")),
+            Number::Amount(_) => ("amounts", Some("Exact")),
+            Number::Float => ("floats", Some("Float")),
+        }
+    }
+
+    /// Whether the generators draw one that leans on those of this kind.
+    pub fn is_drawn(self, cx: &Cx<'_>) -> bool {
+        let list = |n: Number| n.list().0;
+        cx.gens.items.iter().any(|(d, _)| Number::of(d).is_some_and(|n| list(n) == list(self)))
+    }
+
+    /// Keeps the one at `v`, a reference where it is `lent`, among those that `seen` has.
+    pub fn keep(self, d: &DTy, v: &str, lent: bool, seen: &str, cx: &Cx<'_>) -> String {
+        let t = cx.lty(d);
+        let n = match &t {
+            LTy::Word(_) if lent => format!("Int::from(*{v})"),
+            LTy::Word(_) => format!("Int::from({v})"),
+            _ if crate::value::is_named(&t) => format!("{v}.0"),
+            _ if lent => format!("*{v}"),
+            _ => v.to_string(),
+        };
+        match self {
+            Number::Whole => format!("{seen}.ints.push({n});"),
+            Number::Length => format!("{seen}.of.times.push({n});"),
+            Number::Amount(Some(scale)) => format!("{seen}.of.amounts.extend(rt::exact::of({n}, {scale}));"),
+            Number::Amount(None) => format!("{seen}.of.amounts.push({n});"),
+            Number::Float if n.starts_with('*') => format!("{seen}.of.floats.extend({v}.finite());"),
+            Number::Float => format!("{seen}.of.floats.extend({n}.finite());"),
+        }
+    }
+}
+
+/// A fresh number of `d`.
+fn number(cx: &mut Cx<'_>, kind: Number, d: &DTy) -> String {
+    let bounds = |d: &DTy| match d {
+        DTy::Range { lo, hi, inclusive } | DTy::Between { lo, hi, inclusive, .. } => {
+            Some((*lo, if *inclusive { *hi } else { hi - 1 }))
+        }
+        DTy::Word(w) => Some(((*w).min(), (*w).max())),
+        _ => None,
+    };
+    let ends = bounds(d).map(|(lo, hi)| format!("{}, {}", int_lit(lo).text, int_lit(hi).text));
+    let of = |list: &str| format!("draw, |seen| &seen.of.{list}");
+    let raw = match (kind, d, ends) {
+        (Number::Whole, _, Some(ends)) => format!("draw.range({ends})"),
+        (Number::Whole, ..) => "draw.int()".to_string(),
+        (Number::Length, _, Some(ends)) => format!("rt::draw_time::between({}, {ends})", of("times")),
+        (Number::Length, ..) => format!("rt::draw_time::any({})", of("times")),
+        (Number::Amount(Some(scale)), _, Some(ends)) => {
+            format!("rt::draw_amount::between({}, {scale}, {ends})", of("amounts"))
+        }
+        (Number::Amount(Some(scale)), ..) => format!("rt::draw_amount::units({}, {scale})", of("amounts")),
+        (Number::Amount(None), ..) => format!("rt::draw_amount::fraction({})?", of("amounts")),
+        (Number::Float, DTy::FloatRange { lo, hi, inclusive, .. }, _) => {
+            let hi = if *inclusive { hi.get() } else { hi.get().next_down() };
+            format!("rt::draw_float::between({}, {}, {})", of("floats"), cx.float(lo.get()), cx.float(hi))
+        }
+        (Number::Float, ..) => format!("rt::draw_float::any({})", of("floats")),
+    };
+    let t = cx.lty(d);
+    Fx::new(cx, None, false).named(Code::val(raw), &t).text
 }
 
 /// A value of `v`'s type made of the fields at `path`, each drawn in order.
@@ -246,12 +339,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
     match d {
         DTy::Unit => "()".into(),
         DTy::Bool => "draw.rng.chance(1, 2)".into(),
-        DTy::Int => "draw.int()".into(),
         DTy::Text => "draw.text()".into(),
-        DTy::Range { lo, hi, inclusive } => {
-            let hi = if *inclusive { *hi } else { hi - 1 };
-            format!("draw.range({}, {})", int_lit(*lo).text, int_lit(hi).text)
-        }
         DTy::Option(x) => {
             let some = draw(cx, x);
             let ended = if lir.holds_recursive(d) { "draw.ended() || " } else { "" };
@@ -309,21 +397,26 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
                 _ => format!("return Err(rt::stop(\"E-GEN\", \"no value of `{}` is generated\"))", decl.info.qualified),
             }
         }
-        DTy::Time
+        DTy::Int
+        | DTy::Range { .. }
+        | DTy::Word(_)
+        | DTy::Time
         | DTy::Decimal { .. }
         | DTy::Exact
-        | DTy::Word(_)
-        | DTy::Id(_)
+        | DTy::Float
+        | DTy::Qty(..)
+        | DTy::Between { .. }
+        | DTy::FloatRange { .. } => match Number::of(d) {
+            Some(kind) => number(cx, kind, d),
+            None => UNPRINTED.into(),
+        },
+        DTy::Id(_)
         | DTy::Date
         | DTy::Url
         | DTy::Token
         | DTy::Regex
-        | DTy::Float
         | DTy::Bytes
         | DTy::Data
-        | DTy::Qty(..)
-        | DTy::Between { .. }
-        | DTy::FloatRange { .. }
         | DTy::Len { .. }
         | DTy::Func(..)
         | DTy::Unchecked(_) => UNPRINTED.into(),
@@ -374,10 +467,10 @@ pub fn gen_file(cx: &mut Cx<'_>) -> String {
         } else {
             (format!("{{ {fresh} }}"), String::new())
         };
-        match d {
-            DTy::Int | DTy::Range { .. } => keep.push_str("draw.drawn.ints.push(v);"),
-            DTy::Text => keep.push_str("draw.drawn.texts.push(v.clone());"),
-            _ => {}
+        match Number::of(&d) {
+            Some(n) => keep.push_str(&n.keep(&d, "v", false, "draw.drawn", cx)),
+            None if d == DTy::Text => keep.push_str("draw.drawn.texts.push(v.clone());"),
+            None => {}
         }
         let body = if !cx.trivial(&d) {
             let f = conform_fn(cx, &d);

@@ -650,3 +650,34 @@ fn what_a_foreign_body_gives_is_checked() {
         assert_eq!(body.contains("crate::conform::"), checked, "{body}");
     }
 }
+
+const COUNTED: &str = r"
+const START: Time = 90s;
+
+state due: Time = START;
+state seen: Map[Time, Int] = Map(90s -> 2);
+
+pub fn moved(a: u8, n: 0..=7) -> (u8, u8) = (a shl 3, a shr n);
+
+rule times() -> Int = seen[due] else 0;
+
+test a_wait_and_none_is_a_wait(wait: Time) = {
+  assert wait + 0s == wait;
+}
+";
+
+#[test]
+fn numbers_are_moved_and_drawn_by_what_they_are() {
+    let lir = source("demo", COUNTED);
+    let printed = module(&lir, "demo");
+    let files = PRINTER.tests(&lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
+    // A distance that is written is known to be one; another is asked.
+    let moved = function(&printed, "moved");
+    assert!(moved.contains("a << 3") && moved.contains("a >> rt::word::shift(n, 8)?"), "{moved}");
+    // Two parts of the world are looked at where they are.
+    let times = function(&printed, "times");
+    assert!(times.contains("m.world.seen.get(&m.world.due).copied()"), "{times}");
+    // Only what the program draws has its draws.
+    let has = |name: &str| files.iter().any(|f| f.path == format!("src/rt/{name}.rs"));
+    assert!(has("draw_time") && !has("draw_amount") && !has("draw_float"));
+}

@@ -3,7 +3,7 @@
 
 use crate::code::{Fx, match_stmt, params};
 use crate::cx::Cx;
-use crate::dty::repeats;
+use crate::dty::{Number, repeats};
 use crate::expr::int_lit;
 use crate::kernel::is_event;
 use crate::names::ident;
@@ -34,8 +34,11 @@ fn holds_any(cx: &Cx<'_>, d: &DTy, kept: &[(DTy, String)], open: &mut Vec<DTy>) 
     if kept.iter().any(|(k, _)| k == d) {
         return true;
     }
+    if let Some(n) = Number::of(d) {
+        return n == Number::Whole || n.is_drawn(cx);
+    }
     match d {
-        DTy::Int | DTy::Text | DTy::Range { .. } => true,
+        DTy::Text => true,
         DTy::Named(t) => {
             // What a type holds through itself, it holds without.
             if open.contains(d) {
@@ -64,8 +67,10 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
     if let Some((_, field)) = kept(cx).iter().find(|(k, _)| k == d) {
         out.push(format!("seen.of.{field}.push({own});"));
     }
+    // One whose kind nothing draws is only kept for its own type.
+    let number = Number::of(d).filter(|n| *n == Number::Whole || n.is_drawn(cx));
     match d {
-        DTy::Int | DTy::Range { .. } => out.push("seen.ints.push(*v);".into()),
+        _ if number.is_some() => out.extend(number.map(|n| n.keep(d, "v", true, "seen", cx))),
         DTy::Text => out.push("seen.texts.push(v.to_owned());".into()),
         // What the kernel holds is in nobody's reach.
         DTy::Unit | DTy::Bool | DTy::Trace(_) | DTy::Unchecked(_) => {}
@@ -118,21 +123,23 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
             }
             TypeDef::RuleSet { .. } | TypeDef::Template => {}
         },
-        DTy::Time
+        DTy::Int
+        | DTy::Range { .. }
+        | DTy::Word(_)
+        | DTy::Time
         | DTy::Decimal { .. }
         | DTy::Exact
-        | DTy::Word(_)
-        | DTy::Id(_)
+        | DTy::Float
+        | DTy::Qty(..)
+        | DTy::Between { .. }
+        | DTy::FloatRange { .. } => {}
+        DTy::Id(_)
         | DTy::Date
         | DTy::Url
         | DTy::Token
         | DTy::Regex
-        | DTy::Float
         | DTy::Bytes
         | DTy::Data
-        | DTy::Qty(..)
-        | DTy::Between { .. }
-        | DTy::FloatRange { .. }
         | DTy::Len { .. }
         | DTy::Func(..) => out.push(UNPRINTED.into()),
     }
@@ -182,10 +189,23 @@ fn places(cx: &mut Cx<'_>) -> [String; 2] {
 
 /// The `Mentions` of the check `name`; what stands in its constants is seen by a function of this file.
 pub fn mentions(m: &Mentions, name: &str) -> String {
-    let ints: Vec<String> = m.ints.iter().map(|n| int_lit(*n).text).collect();
-    let texts: Vec<String> = m.texts.iter().map(|t| format!("{t:?}")).collect();
-    let consts = if m.consts.is_empty() { "|_, _| Ok(())".into() } else { format!("crate::seen::{name}") };
-    format!("Mentions {{ ints: &[{}], texts: &[{}], consts: {consts} }}", ints.join(", "), texts.join(", "))
+    let int = |n: i128| int_lit(n).text;
+    let lists: [(&str, Vec<String>); 4] = [
+        ("ints", m.ints.iter().map(|n| int(*n)).collect()),
+        ("times", m.times.iter().map(|n| int(*n)).collect()),
+        ("fractions", m.decimals.iter().map(|x| format!("({}, {})", int(x.num()), int(x.den()))).collect()),
+        ("texts", m.texts.iter().map(|t| format!("{t:?}")).collect()),
+    ];
+    let any = lists.iter().filter(|(_, items)| !items.is_empty());
+    let mut fields: Vec<String> = any.map(|(name, items)| format!("{name}: &[{}]", items.join(", "))).collect();
+    if !m.consts.is_empty() {
+        fields.push(format!("consts: crate::seen::{name}"));
+    }
+    match fields.len() {
+        0 => "Mentions::NONE".into(),
+        5 => format!("Mentions {{ {} }}", fields.join(", ")),
+        _ => format!("Mentions {{ {}, ..Mentions::NONE }}", fields.join(", ")),
+    }
 }
 
 /// Every value that stands in the constants a check mentions.
@@ -210,10 +230,21 @@ fn constants(cx: &mut Cx<'_>, m: &Mentions, name: &str, of: &str) -> Option<Stri
 
 /// The file: what is kept, and one function per type something is seen in.
 pub fn file(cx: &mut Cx<'_>) -> String {
-    let fields: Vec<String> = kept(cx)
+    let mut fields: Vec<String> = kept(cx)
         .iter()
         .map(|(d, name)| format!("\n/// `{}`\npub {name}: Vec<{}>,", shown(cx.lir, d), cx.ty(&cx.lty(d), None)))
         .collect();
+    let numbers = [
+        (Number::Length, "Every length of time, in nanoseconds."),
+        (Number::Amount(None), "Every decimal and every amount of money."),
+        (Number::Float, "Every `Float` with an end."),
+    ];
+    for (n, says) in numbers.into_iter().filter(|(n, _)| n.is_drawn(cx)) {
+        if let (list, Some(t)) = n.list() {
+            let t = if t == "Int" { t.to_string() } else { cx.runtime_type(t) };
+            fields.push(format!("\n/// {says}\npub {list}: Vec<{t}>,"));
+        }
+    }
     let mut out = vec![format!(
         "/// The values of each type of which one may be drawn again.\n#[derive(Clone, Debug, Default)]\npub struct Typed {{ {} }}",
         fields.join("\n")

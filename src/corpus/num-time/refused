@@ -1,3 +1,2 @@
-# Until both of them print a `Time`.
-rust E-UNSUPPORTED
+# Until it prints a `Time`.
 cpp E-UNSUPPORTED

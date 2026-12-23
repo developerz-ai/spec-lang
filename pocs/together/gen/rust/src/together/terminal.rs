@@ -24,8 +24,8 @@ pub fn open(m: &mut Machine, site: Int) -> R<()> {
         crate::conform::site(&site)?,
         "argument `site` of together.terminal.open",
     )?;
-    if !(m.world.mine == Opt::None) {
-        return Err(rt::fail("AlreadyOpen", Vec::new()));
+    if m.world.mine != Opt::None {
+        return Err(rt::fail("AlreadyOpen", vec![]));
     }
     m.set_mine(Opt::Some(crate::together::desk::Desk::new(site, None, None, None)?));
     Ok(())
@@ -148,8 +148,8 @@ pub fn say(m: &mut Machine) -> R<()> {
     rt::undo::atomic(
         m,
         |m| {
-            if !(m.world.mine != Opt::None) {
-                return Err(rt::fail("NotOpen", Vec::new()));
+            if m.world.mine == Opt::None {
+                return Err(rt::fail("NotOpen", vec![]));
             }
             for c in m.world.log.clone() {
                 crate::machine::out_line(m, crate::together::wire::say(&c)?)?;

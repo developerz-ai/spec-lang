@@ -412,7 +412,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "\u{2028}",
                 "\u{2029}",
             ],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_0,
     },
@@ -445,7 +445,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "\u{2028}",
                 "\u{2029}",
             ],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_1,
     },
@@ -478,7 +478,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "\u{2028}",
                 "\u{2029}",
             ],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_2,
     },
@@ -511,7 +511,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "\u{2028}",
                 "\u{2029}",
             ],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_3,
     },
@@ -544,7 +544,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "\u{2028}",
                 "\u{2029}",
             ],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_4,
     },
@@ -577,7 +577,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "\u{2028}",
                 "\u{2029}",
             ],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_5,
     },
@@ -610,7 +610,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "\u{2028}",
                 "\u{2029}",
             ],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_6,
     },
@@ -780,7 +780,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "\u{2028}",
                     "\u{2029}",
                 ],
-                consts: |_, _| Ok(()),
+                ..Mentions::NONE
             },
             draw: draw_34,
         },

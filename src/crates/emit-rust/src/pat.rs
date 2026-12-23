@@ -2,10 +2,11 @@
 
 use crate::code::{As, Code, Fx, uses};
 use crate::cx::given_anew;
+use crate::expr::tuple_text;
 use crate::names::ident;
-use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, Pat, PatStep, PathStep};
+use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, LambdaBody, Pat, PatStep, PathStep, Stmt, StmtKind};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{LTy, TypeDef, walk};
+use spec_lang_lir::{LTy, Lir, TypeDef, walk};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A value inside the scrutinee: an expression of type `&T`, and one on which `.field` works.
@@ -147,6 +148,69 @@ fn chain_text(links: &[Link]) -> String {
         })
         .collect();
     if parts.is_empty() { "true".into() } else { parts.join(" && ") }
+}
+
+fn path_of(s: &PatStep) -> Option<&[PathStep]> {
+    match s {
+        PatStep::Tag { path, .. }
+        | PatStep::Equals { path, .. }
+        | PatStep::Within { path, .. }
+        | PatStep::Event { path, .. }
+        | PatStep::Error { path, .. }
+        | PatStep::Bind { path, .. } => Some(path),
+        PatStep::Never => None,
+    }
+}
+
+/// Which of the data of the failure at `of` the step looks at.
+fn data_index(s: &PatStep, of: &[PathStep]) -> Option<u32> {
+    match path_of(s)?.strip_prefix(of)? {
+        [PathStep::ErrorData(i), ..] => Some(*i),
+        _ => None,
+    }
+}
+
+/// The errors whose data a pattern of the program reads, each with the types of its data: those of the record of its name.
+pub fn errors_read(lir: &Lir) -> BTreeMap<String, Vec<LTy>> {
+    let mut read = BTreeSet::new();
+    let mut look = |p: &Pat| {
+        for s in &p.steps {
+            if let PatStep::Error { path, name } = s
+                && p.steps.iter().any(|s| data_index(s, path).is_some())
+            {
+                read.insert(name.clone());
+            }
+        }
+    };
+    let blocks = |e: &Expr, look: &mut dyn FnMut(&Pat)| match &e.kind {
+        ExprKind::Is { pat, .. } => look(pat),
+        ExprKind::Match { arms, .. } => arms.iter().for_each(|a| look(&a.pat)),
+        ExprKind::Block(b) => arms_of(&b.stmts, look),
+        ExprKind::Lambda(l) => {
+            if let LambdaBody::Block(b) = &l.body {
+                arms_of(&b.stmts, look);
+            }
+        }
+        _ => {}
+    };
+    walk::program_exprs(lir, &mut |e| blocks(e, &mut look));
+    lir.tests.iter().for_each(|t| arms_of(&t.body.stmts, &mut look));
+    let data = |name: &String| {
+        lir.types.iter().find_map(|t| match &t.def {
+            TypeDef::Record { fields } if t.info.name == *name => Some(fields.iter().map(|f| f.ty.clone()).collect()),
+            _ => None,
+        })
+    };
+    read.iter().filter_map(|name| Some((name.clone(), data(name)?))).collect()
+}
+
+/// The patterns of the `match` statements among these.
+fn arms_of(stmts: &[Stmt], look: &mut dyn FnMut(&Pat)) {
+    walk::stmts(stmts, &mut |s| {
+        if let StmtKind::Match { arms, .. } = &s.kind {
+            arms.iter().for_each(|a| look(&a.pat));
+        }
+    });
 }
 
 impl Fx<'_, '_> {
@@ -335,7 +399,11 @@ impl Fx<'_, '_> {
                     let range = format!("({}{dots}{})", lo.operand(), hi.operand());
                     ch.links.push(Link::Cond(format!("{range}.contains({})", n.refx)));
                 }
-                PatStep::Error { .. } => ch.links.push(Link::Cond(UNPRINTED.into())),
+                PatStep::Error { path, name } => {
+                    let n = self.node(&mut ch, root, path, Some(&LTy::Failure));
+                    ch.links.push(Link::Cond(format!("{}.name == {name:?}", n.base)));
+                    self.error_data(&mut ch, pat, path, name, &n);
+                }
                 PatStep::Never => ch.links.push(Link::Cond("false".into())),
                 PatStep::Bind { name, path, ty } => {
                     let tests_it = |s: &PatStep| matches!(s, PatStep::Equals { value: Expr { kind: ExprKind::Local(n), .. }, .. } if n == name);
@@ -375,6 +443,31 @@ impl Fx<'_, '_> {
             }
         }
         ch
+    }
+
+    /// The data of the failure `n`, which has this name, as far as the pattern asks for it: `Some((x, _))`.
+    fn error_data(&mut self, ch: &mut Chain, pat: &Pat, of: &[PathStep], name: &str, n: &Node) {
+        let Some(tys) = self.cx.errors.get(name).cloned() else { return };
+        let read: BTreeSet<u32> = pat.steps.iter().filter_map(|s| data_index(s, of)).collect();
+        if read.is_empty() {
+            return;
+        }
+        let mut parts = Vec::new();
+        for (i, ty) in (0..).zip(&tys) {
+            if !read.contains(&i) {
+                parts.push("_".to_string());
+                continue;
+            }
+            let p = self.tmp();
+            let path: Vec<PathStep> = of.iter().cloned().chain([PathStep::ErrorData(i)]).collect();
+            ch.nodes.insert(format!("{path:?}"), Node { refx: p.clone(), base: p.clone(), ty: Some(ty.clone()) });
+            parts.push(p);
+        }
+        let values = self.cx.tuple_ty(&tys, self.module);
+        ch.links.push(Link::Let {
+            pat: format!("Some({})", tuple_text(parts)),
+            of: format!("{}.values::<{values}>()", n.base),
+        });
     }
 
     /// The scrutinee as a root node: a local is read in place, anything else is evaluated once into a temporary.

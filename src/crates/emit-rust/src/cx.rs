@@ -14,7 +14,7 @@ use spec_lang_lir::node::{Expr, ExprKind, Lambda, Pat, PatStep, StmtKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::walk::Piece;
 use spec_lang_lir::{Body, ClaimId, DTy, Field, Info, LTy, Lir, Param, StateRole, TypeDef, walk};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The declared types a file has a function for, each with the function's name.
 #[derive(Debug)]
@@ -28,6 +28,14 @@ impl Registry {
     /// Its functions are named after their types, after `prefix`.
     fn new(prefix: &'static str) -> Self {
         Registry { items: Vec::new(), names: Unique::new("_"), prefix }
+    }
+
+    /// Without these names, which something beside it has.
+    fn beside(mut self, taken: &[&str]) -> Self {
+        for name in taken {
+            self.names.take(name);
+        }
+        self
     }
 
     /// The function's name, registering it on first use.
@@ -61,6 +69,8 @@ pub struct Cx<'a> {
     pub mode: Mode,
     pub conforms: Registry,
     pub gens: Registry,
+    /// The errors whose data some pattern reads, each with the types of that data.
+    pub errors: BTreeMap<String, Vec<LTy>>,
     /// The types in whose values something is seen (`seen.rs`).
     pub sees: Registry,
     pub writes: Writes,
@@ -84,7 +94,9 @@ impl<'a> Cx<'a> {
             units: Units::of(lir),
             mode,
             conforms: Registry::new(""),
-            gens: Registry::new(""),
+            // The fields of `Typed` go by these names, beside its lists of numbers.
+            gens: Registry::new("").beside(&["times", "amounts", "floats"]),
+            errors: crate::pat::errors_read(lir),
             sees: Registry::new("see_"),
             writes: Writes::default(),
             marks: Marks::new(),

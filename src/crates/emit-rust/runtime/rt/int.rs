@@ -77,11 +77,18 @@ pub fn abs(a: Int) -> R<Int> {
     a.checked_abs().ok_or_else(|| mismatch("no `abs` of this Int"))
 }
 
-pub fn clamp(a: Int, lo: Int, hi: Int) -> R<Int> {
-    if lo > hi {
-        return Err(mismatch("`clamp` with lo > hi"));
+/// `b` numbers that sum to `a`: where it does not divide, the first ones are one further from 0. `b == 0` fails
+/// `DivByZero`.
+pub fn split(a: Int, b: Int) -> R<Vec<Int>> {
+    match b {
+        0 => Err(fail("DivByZero", Vec::new())),
+        1..=10_000_000 => {
+            let (part, left) = (a / b, a % b);
+            Ok((0..b).map(|i| if i < left.abs() { part + left.signum() } else { part }).collect())
+        }
+        ..0 => Err(stop("E-CLAIM", "`split` into fewer than no parts")),
+        _ => Err(stop("E-RUNTIME", "`split` into more than ten million parts")),
     }
-    Ok(a.clamp(lo, hi))
 }
 
 /// A count as an `Int`.

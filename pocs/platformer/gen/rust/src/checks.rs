@@ -1434,6 +1434,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_0,
+            ..Mentions::NONE
         },
         draw: law_0,
     },
@@ -1526,6 +1527,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_1,
+            ..Mentions::NONE
         },
         draw: law_1,
     },
@@ -1618,6 +1620,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_2,
+            ..Mentions::NONE
         },
         draw: law_2,
     },
@@ -1710,6 +1713,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_3,
+            ..Mentions::NONE
         },
         draw: law_3,
     },
@@ -1802,6 +1806,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_4,
+            ..Mentions::NONE
         },
         draw: law_4,
     },
@@ -1895,6 +1900,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_5,
+            ..Mentions::NONE
         },
         draw: law_5,
     },
@@ -1989,6 +1995,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_6,
+            ..Mentions::NONE
         },
         draw: law_6,
     },
@@ -2081,6 +2088,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_7,
+            ..Mentions::NONE
         },
         draw: law_7,
     },
@@ -2173,6 +2181,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_8,
+            ..Mentions::NONE
         },
         draw: law_8,
     },
@@ -2265,6 +2274,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_9,
+            ..Mentions::NONE
         },
         draw: law_9,
     },
@@ -2357,6 +2367,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_10,
+            ..Mentions::NONE
         },
         draw: law_10,
     },
@@ -2449,6 +2460,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "ridge",
             ],
             consts: crate::seen::law_11,
+            ..Mentions::NONE
         },
         draw: law_11,
     },
@@ -2638,8 +2650,7 @@ pub static CHECKS: &[Check<Machine>] = &[
             test: 0,
             mentions: Mentions {
                 ints: &[-1048576, 1048576],
-                texts: &[],
-                consts: |_, _| Ok(()),
+                ..Mentions::NONE
             },
             draw: draw_44,
         },

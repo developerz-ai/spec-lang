@@ -123,7 +123,7 @@ pub fn done(m: &mut Machine, no: Int) -> R<()> {
                 "argument `no` of todo.board.done",
             )?;
             if !m.world.tasks.contains_key(&no) {
-                return Err(rt::fail("NoTask", Vec::new()));
+                return Err(rt::fail("NoTask", vec![]));
             }
             rt::guard(
                 rt::catch(|| Ok(
@@ -156,7 +156,7 @@ pub fn reopen(m: &mut Machine, no: Int) -> R<()> {
                 "argument `no` of todo.board.reopen",
             )?;
             if !m.world.tasks.contains_key(&no) {
-                return Err(rt::fail("NoTask", Vec::new()));
+                return Err(rt::fail("NoTask", vec![]));
             }
             rt::guard(
                 rt::catch(|| Ok(
@@ -193,7 +193,7 @@ pub fn rename(m: &mut Machine, no: Int, title: &str) -> R<()> {
                 "argument `title` of todo.board.rename",
             )?;
             if !m.world.tasks.contains_key(&no) {
-                return Err(rt::fail("NoTask", Vec::new()));
+                return Err(rt::fail("NoTask", vec![]));
             }
             let tmp1 = title.to_owned();
             rt::claim(crate::conform::title(&tmp1)?, "a write to todo.board.tasks")?;
@@ -221,7 +221,7 @@ pub fn remove(m: &mut Machine, no: Int) -> R<()> {
                 "argument `no` of todo.board.remove",
             )?;
             if !m.world.tasks.contains_key(&no) {
-                return Err(rt::fail("NoTask", Vec::new()));
+                return Err(rt::fail("NoTask", vec![]));
             }
             m.remove_tasks(no);
             crate::machine::out_line(m, format!("removed {}", no.show()))?;

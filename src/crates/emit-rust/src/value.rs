@@ -178,6 +178,15 @@ impl Fx<'_, '_> {
         }
     }
 
+    /// What gives a list of whole numbers gives one of `item`s.
+    pub fn named_items(&self, c: Code, item: &LTy) -> Code {
+        if !is_named(item) {
+            return c;
+        }
+        let text = format!("{}.into_iter().map({}).collect::<Vec<_>>()", c.text, self.maker(item));
+        Code { text, atomic: true, place: false, ..c }
+    }
+
     /// `Decimal::<2>`, which makes a value of type `t`.
     fn maker(&self, t: &LTy) -> String {
         self.ty(t).replacen('<', "::<", 1)
@@ -226,6 +235,18 @@ impl Fx<'_, '_> {
                 let power = Code { pre, fail: true, ..Code::val(text) }.with(&items.iter().collect::<Vec<_>>());
                 (cast(&power, w), w)
             }
+            (Prim::IntWrapShl, [a, by, bits, signed]) => {
+                let w = word_of(&bits.kind, &signed.kind)?;
+                let a = if a.ty == LTy::Word(w) { self.value(a) } else { self.wrapped(a, w) };
+                (self.shifted(a, "<<", by, w.bits()), w)
+            }
+            (Prim::IntWrapShr, [a, by, bits]) => {
+                let bits = word_of(&bits.kind, &ExprKind::Bool(false))?.bits();
+                let moved = self.value(a);
+                let moved = self.shifted(moved, ">>", by, bits);
+                let LTy::Word(w) = a.ty else { return Some(self.named(moved, ty)) };
+                (moved, w)
+            }
             (Prim::IntTrailingZeros | Prim::IntLeadingZeros | Prim::IntCountOnes, [x, bits]) => {
                 let w = word_of(&bits.kind, &ExprKind::Bool(false))?;
                 let name = match op {
@@ -265,6 +286,26 @@ impl Fx<'_, '_> {
         }
         let code = self.stored(code, &LTy::Word(word));
         Some(self.named(code, ty))
+    }
+
+    /// The bits of `a` moved by `by`, which is below `width`.
+    fn shifted(&mut self, a: Code, sign: &str, by: &Expr, width: u32) -> Code {
+        let by = match by.kind {
+            ExprKind::Int(n) if (0..i128::from(width)).contains(&n) => Code::lit(n.to_string()),
+            _ => {
+                let c = self.value(by);
+                let c = self.stored(c, &by.ty);
+                Code {
+                    fail: true,
+                    m: c.m,
+                    pre: c.pre.clone(),
+                    ..Code::val(format!("rt::word::shift({}, {width})?", c.taken()))
+                }
+            }
+        };
+        let (pre, items) = self.args(vec![a, by], false);
+        let text = format!("{} {sign} {}", items[0].operand(), items[1].text);
+        Code { pre, ..Code::op(text) }.with(&[&items[0], &items[1]])
     }
 
     /// The low bits of the exact `x`.

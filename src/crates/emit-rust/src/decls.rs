@@ -430,12 +430,9 @@ pub fn guard(fx: &mut Fx<'_, '_>, g: &Guard) -> String {
     if g.error.args.is_empty() && !plain {
         return format!("rt::guard({}, {name:?})?;", crate::code::caught(&c));
     }
-    let held = if plain { c.operand() } else { format!("rt::holds({})?", crate::code::caught(&c)) };
-    let items = g.error.args.iter().map(|a| fx.shown_value(a)).collect();
-    let (pre, items) = fx.args(items, false);
-    let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.receiver())).collect();
-    let data = if data.is_empty() { "Vec::new()".to_string() } else { format!("vec![{}]", data.join(", ")) };
-    format!("if !{held} {{ {} return Err(rt::fail({name:?}, {data})); }}", pre.join(" "))
+    let refused = if plain { crate::prim::not(&c).text } else { format!("!rt::holds({})?", crate::code::caught(&c)) };
+    let refusal = fx.refusal(name, &g.error.args);
+    format!("if {refused} {{ {} return Err({}); }}", refusal.pre.join(" "), refusal.text)
 }
 
 /// `@memo(size: n)`: the body runs for arguments whose result is not kept.

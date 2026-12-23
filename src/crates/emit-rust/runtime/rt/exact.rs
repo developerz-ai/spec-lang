@@ -40,6 +40,11 @@ pub fn of(n: Int, scale: u32) -> R<Exact> {
     Ok(Exact { num: signed(n < 0, num)?, den: signed(false, den.ok_or_else(overflow)?)? })
 }
 
+/// `n / d`; divisor 0 fails `DivByZero`.
+pub fn ratio(n: Int, d: Int) -> R<Exact> {
+    div(of(n, 0)?, of(d, 0)?)
+}
+
 /// `a` and `b`, the second with the sign it is given.
 fn sum_signed(a: Exact, b: Exact, b_negative: bool) -> R<Exact> {
     let (p, q) = (a.den.unsigned_abs(), b.den.unsigned_abs());

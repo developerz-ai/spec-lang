@@ -165,7 +165,7 @@ fn draw_hole_first(_: &mut Counter, _: &mut Draw<'_, Counter>) -> R<LawBody<Coun
     ))
 }
 
-const NOTHING: Mentions<Counter> = Mentions { ints: &[], texts: &[], consts: |_, _| Ok(()) };
+const NOTHING: Mentions<Counter> = Mentions::NONE;
 
 const fn law(
     name: &'static str,
@@ -266,7 +266,7 @@ impl Program for Counter {
 }
 
 fn fail_of(name: &'static str, n: Int) -> Failure {
-    Failure { name, data: vec![n.show()] }
+    Failure::new(name, vec![n.show()])
 }
 
 fn verdicts(cfg: Config, part: Shard) -> Vec<(&'static str, Verdict)> {
@@ -340,7 +340,7 @@ fn a_digest_is_of_the_lines_in_order() {
     assert_eq!(of(&|| digest::value("t", &"é😀".to_string())), 0xc324_6ce1_a0f6_3f07);
     let three = || {
         digest::value("n", &(2 as Int));
-        digest::reply::<Int>(&Err(Failure { name: "Missing", data: Vec::new() }));
+        digest::reply::<Int>(&Err(Failure::new("Missing", Vec::new())));
         digest::value("board.next_no", &(3 as Int));
     };
     assert_eq!(of(&three), 0xac78_1f2d_3272_f319);

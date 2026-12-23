@@ -82,6 +82,11 @@ impl Float {
         mode.finish(self.0 < 0.0, size as u128, rest, 4)
     }
 
+    /// Itself, unless it is NaN or without an end.
+    pub fn finite(self) -> Option<Float> {
+        self.0.is_finite().then_some(self)
+    }
+
     /// `0.0` when empty; else `sum(first m) + sum(rest)`, `m` the largest power of two below the length.
     pub fn sum(xs: &[Float]) -> Float {
         match xs {
@@ -96,7 +101,7 @@ impl Float {
 }
 
 /// `2^n`, for an `n` between -1022 and 1023.
-fn two_to(n: i64) -> f64 {
+pub fn two_to(n: i64) -> f64 {
     f64::from_bits(((n + 1023) as u64) << 52)
 }
 

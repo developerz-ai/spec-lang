@@ -53,8 +53,7 @@ pub fn desk_of(m: &mut Machine, who: Int) -> R<crate::together::desk::Desk> {
 ///
 /// Fn `together.room.coming`, `together/room.slg:32`.
 pub fn coming(m: &mut Machine, to: Int) -> R<Vec<crate::together::model::Change>> {
-    let tmp1 = desk_of(m, to)?;
-    crate::together::desk::lacks(&tmp1, &m.world.sent)
+    crate::together::desk::lacks(&desk_of(m, to)?, &m.world.sent)
 }
 
 /// made by anybody, and there already
@@ -93,8 +92,8 @@ pub fn edit(m: &mut Machine, who: Int, at: Int, cut: Int, add: &str) -> R<()> {
                 crate::conform::few(add)?,
                 "argument `add` of together.room.edit",
             )?;
-            if !(rt::int::count(m.world.sent.len()) < ENOUGH) {
-                return Err(rt::fail("Enough", Vec::new()));
+            if rt::int::count(m.world.sent.len()) >= ENOUGH {
+                return Err(rt::fail("Enough", vec![]));
             }
             let d: crate::together::desk::Desk = desk_of(m, who)?;
             let size: Int = rt::int::count(
@@ -130,8 +129,8 @@ pub fn undo(m: &mut Machine, who: Int) -> R<()> {
                 crate::conform::seat(&who)?,
                 "argument `who` of together.room.undo",
             )?;
-            if !(rt::int::count(m.world.sent.len()) < ENOUGH) {
-                return Err(rt::fail("Enough", Vec::new()));
+            if rt::int::count(m.world.sent.len()) >= ENOUGH {
+                return Err(rt::fail("Enough", vec![]));
             }
             let did: crate::together::desk::Did = crate::together::desk::undo(
                 &desk_of(m, who)?,
@@ -159,8 +158,8 @@ pub fn redo(m: &mut Machine, who: Int) -> R<()> {
                 crate::conform::seat(&who)?,
                 "argument `who` of together.room.redo",
             )?;
-            if !(rt::int::count(m.world.sent.len()) < ENOUGH) {
-                return Err(rt::fail("Enough", Vec::new()));
+            if rt::int::count(m.world.sent.len()) >= ENOUGH {
+                return Err(rt::fail("Enough", vec![]));
             }
             let did: crate::together::desk::Did = crate::together::desk::redo(
                 &desk_of(m, who)?,

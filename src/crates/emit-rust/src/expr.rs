@@ -59,6 +59,32 @@ impl Fx<'_, '_> {
         c
     }
 
+    /// What a refusal of this name with this data is made by.
+    pub fn refusal(&mut self, name: &str, args: &[Expr]) -> Code {
+        let items = args.iter().map(|a| self.shown_value(a)).collect();
+        let (mut pre, mut items) = self.args(items, false);
+        let is_read = self.cx.errors.contains_key(name);
+        // What is shown and kept is computed once, and `none` shows only where its type is said.
+        for (c, a) in items.iter_mut().zip(args).filter(|(c, _)| !c.place) {
+            let plain = matches!(a.ty, LTy::Int | LTy::Text | LTy::Bool);
+            if plain && (c.simple || !is_read) {
+                continue;
+            }
+            let once = self.tmp();
+            pre.push(format!("let {once}: {} = {};", self.ty(&a.ty), c.text));
+            *c = Code { place: true, copy: self.cx.copy(&a.ty), m: c.m, ..Code::val(once) };
+        }
+        let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.receiver())).collect();
+        let data = format!("vec![{}]", data.join(", "));
+        let text = if is_read {
+            let values = tuple_text(items.iter().map(Code::taken).collect());
+            format!("rt::fail_with({name:?}, {data}, {values})")
+        } else {
+            format!("rt::fail({name:?}, {data})")
+        };
+        Code { pre, ..Code::val(text) }.m(items.iter().any(|c| c.m))
+    }
+
     pub fn expr(&mut self, e: &Expr) -> Code {
         let around = self.spells_ints;
         self.spells_ints &= is_made_of_parts(&e.kind);
@@ -250,18 +276,8 @@ impl Fx<'_, '_> {
             ExprKind::Compare { first, links } => self.compare(first, links),
             ExprKind::Else { value, fallback, unwrap } => self.else_(value, fallback, *unwrap),
             ExprKind::Fail { name, args, .. } => {
-                let items = args.iter().map(|a| self.shown_value(a)).collect();
-                let (pre, items) = self.args(items, false);
-                let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.receiver())).collect();
-                let m = items.iter().any(|c| c.m);
-                Code {
-                    pre,
-                    text: format!("return Err(rt::fail({name:?}, vec![{}]))", data.join(", ")),
-                    atomic: false,
-                    m,
-                    fail: true,
-                    ..Code::default()
-                }
+                let c = self.refusal(name, args);
+                Code { text: format!("return Err({})", c.text), fail: true, ..c }
             }
             ExprKind::Match { scrutinee, arms } => self.match_(scrutinee, arms),
             ExprKind::Block(b) => self.block_value(b),

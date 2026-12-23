@@ -199,7 +199,9 @@ impl<'c, 'a> Fx<'c, 'a> {
     /// (the callee takes `m` first), every argument that touches `m` is bound too. Returns the statements and the
     /// arguments, now free of statements.
     pub fn args(&mut self, items: Vec<Code>, callee_m: bool) -> (Vec<String>, Vec<Code>) {
-        let last = items.iter().rposition(|c| !c.pre.is_empty() || c.m);
+        // A part of the world that is only looked at is in nobody's way, unless the callee may write to it.
+        let looks = |c: &Code| c.place && c.pre.is_empty() && !c.fail && !c.text.contains('(') && !callee_m;
+        let last = items.iter().rposition(|c| !c.pre.is_empty() || c.m && !looks(c));
         let mut pre = Vec::new();
         let mut out = Vec::with_capacity(items.len());
         for (i, mut c) in items.into_iter().enumerate() {

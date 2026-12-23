@@ -2907,6 +2907,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "yes",
             ],
             consts: crate::seen::law_0,
+            ..Mentions::NONE
         },
         draw: law_0,
     },
@@ -3016,6 +3017,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "yes",
             ],
             consts: crate::seen::law_1,
+            ..Mentions::NONE
         },
         draw: law_1,
     },
@@ -3115,6 +3117,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "yes",
             ],
             consts: crate::seen::law_2,
+            ..Mentions::NONE
         },
         draw: law_2,
     },
@@ -3214,6 +3217,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "yes",
             ],
             consts: crate::seen::law_3,
+            ..Mentions::NONE
         },
         draw: law_3,
     },
@@ -3425,6 +3429,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ints: &[0, 1, 2, 5, 10, 26, 48, 57, 96, 97, 122, 702, 10000],
                 texts: &["0"],
                 consts: crate::seen::test_0,
+                ..Mentions::NONE
             },
             draw: draw_49,
         },
@@ -3817,6 +3822,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "yes",
                 ],
                 consts: crate::seen::test_5,
+                ..Mentions::NONE
             },
             draw: draw_124,
         },
@@ -3917,6 +3923,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "yes",
                 ],
                 consts: crate::seen::test_6,
+                ..Mentions::NONE
             },
             draw: draw_125,
         },
@@ -4315,8 +4322,7 @@ pub static CHECKS: &[Check<Machine>] = &[
             test: 7,
             mentions: Mentions {
                 ints: &[0, 1, 3, 4, 702, 10000],
-                texts: &[],
-                consts: |_, _| Ok(()),
+                ..Mentions::NONE
             },
             draw: draw_223,
         },
@@ -4413,6 +4419,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "yes",
                 ],
                 consts: crate::seen::test_8,
+                ..Mentions::NONE
             },
             draw: draw_224,
         },
@@ -4501,6 +4508,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "true",
                 ],
                 consts: crate::seen::test_9,
+                ..Mentions::NONE
             },
             draw: draw_225,
         },
@@ -4597,6 +4605,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "true",
                 ],
                 consts: crate::seen::test_10,
+                ..Mentions::NONE
             },
             draw: draw_226,
         },
@@ -4685,6 +4694,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "true",
                 ],
                 consts: crate::seen::test_11,
+                ..Mentions::NONE
             },
             draw: draw_227,
         },
@@ -4783,6 +4793,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "true",
                 ],
                 consts: crate::seen::test_12,
+                ..Mentions::NONE
             },
             draw: draw_231,
         },
@@ -4879,6 +4890,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "yes",
                 ],
                 consts: crate::seen::test_13,
+                ..Mentions::NONE
             },
             draw: draw_232,
         },
@@ -4890,7 +4902,7 @@ pub static CHECKS: &[Check<Machine>] = &[
             mentions: Mentions {
                 ints: &[0, 1, 2],
                 texts: &["\n", "\r", "\r\n", "\"", "\"\"", ","],
-                consts: |_, _| Ok(()),
+                ..Mentions::NONE
             },
             draw: draw_233,
         },

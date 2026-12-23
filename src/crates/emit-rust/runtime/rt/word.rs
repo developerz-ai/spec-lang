@@ -8,6 +8,12 @@ pub fn fit<W: TryFrom<Int>>(n: Int) -> R<W> {
     W::try_from(n).map_err(|_| stop("E-CLAIM", format!("{n} does not fit in {}", std::any::type_name::<W>())))
 }
 
+/// How many bits a word of `width` is moved by; none or as many as it has stops `E-CLAIM`.
+pub fn shift(by: Int, width: u32) -> R<u32> {
+    let by = u32::try_from(by).ok().filter(|by| *by < width);
+    by.ok_or_else(|| stop("E-CLAIM", format!("a word of {width} bits is moved by 0 to {}", width - 1)))
+}
+
 /// The low bits of the exact `a^n`; a negative `n` stops `E-CLAIM`.
 pub fn pow(a: Int, n: Int) -> R<Int> {
     if n < 0 {

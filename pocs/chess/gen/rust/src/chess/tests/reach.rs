@@ -37,8 +37,7 @@ pub fn clear(
                             from,
                             rt::int::mul(
                                 i,
-                                (8 * rt::int::clamp(ranks, -1, 1)?)
-                                    + rt::int::clamp(files, -1, 1)?,
+                                (8 * rt::clamp(ranks, -1, 1)?) + rt::clamp(files, -1, 1)?,
                             )?,
                         )?,
                     ),

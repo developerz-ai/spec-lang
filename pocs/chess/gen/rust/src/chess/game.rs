@@ -140,8 +140,8 @@ pub fn take_back(m: &mut Machine) -> R<()> {
     rt::undo::atomic(
         m,
         |m| {
-            if !(rt::int::count(m.world.past.len()) > 0) {
-                return Err(rt::fail("NothingToTakeBack", Vec::new()));
+            if rt::int::count(m.world.past.len()) <= 0 {
+                return Err(rt::fail("NothingToTakeBack", vec![]));
             }
             let tmp1 = rt::list::last(&m.world.past)?.before.clone();
             rt::claim(crate::conform::lawful(&tmp1)?, "a write to chess.game.current")?;

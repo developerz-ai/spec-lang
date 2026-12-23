@@ -5,6 +5,9 @@ use super::program::Program;
 use super::rng::Rng;
 use super::{Int, R};
 
+/// Some of the values that were seen.
+pub type Of<P, T> = fn(&Seen<<P as Program>::Typed>) -> &[T];
+
 /// Tries per value before a claim counts as unmet.
 pub const TRIES: u32 = 400;
 /// With how many sets of its other parameters a law is asked.
@@ -27,16 +30,45 @@ pub struct Seen<T> {
 #[derive(Debug)]
 pub struct Mentions<P: Program> {
     pub ints: &'static [Int],
+    /// Lengths of time, in nanoseconds.
+    pub times: &'static [Int],
+    /// Every other number, as a numerator and a denominator.
+    pub fractions: &'static [(Int, Int)],
     pub texts: &'static [&'static str],
     /// Shows every value that stands in the constants.
     pub consts: fn(&mut P, &mut Seen<P::Typed>) -> R<()>,
+}
+
+impl<P: Program> Mentions<P> {
+    pub const NONE: Self = Mentions { ints: &[], times: &[], fractions: &[], texts: &[], consts: |_, _| Ok(()) };
+}
+
+/// A number with others beside it. `None`: past what the type holds.
+pub trait Near: Copy {
+    fn less(self, by: Self) -> Option<Self>;
+    fn more(self, by: Self) -> Option<Self>;
+    fn times(self, n: Int) -> Option<Self>;
+}
+
+impl Near for Int {
+    fn less(self, by: Int) -> Option<Int> {
+        self.checked_sub(by)
+    }
+
+    fn more(self, by: Int) -> Option<Int> {
+        self.checked_add(by)
+    }
+
+    fn times(self, n: Int) -> Option<Int> {
+        self.checked_mul(n)
+    }
 }
 
 /// The draws of one call, one start world, one run or one set of a law's parameters.
 #[derive(Debug)]
 pub struct Draw<'a, P: Program> {
     pub rng: &'a mut Rng,
-    mentions: &'a Mentions<P>,
+    pub mentions: &'a Mentions<P>,
     /// The values in reach.
     there: Seen<P::Typed>,
     /// What was drawn so far.
@@ -141,24 +173,29 @@ impl<'a, P: Program> Draw<'a, P> {
         n.min(most)
     }
 
-    /// A number the program mentions, one of the world, or one drawn a moment ago.
-    fn known(&mut self) -> Option<Int> {
-        let from = [self.mentions.ints, &self.there.ints, &self.drawn.ints];
+    /// A number the program mentions, one `of` the world, or one of those drawn a moment ago.
+    pub fn known<T: Copy>(&mut self, mentioned: &[T], of: Of<P, T>) -> Option<T> {
+        let from = [mentioned, of(&self.there), of(&self.drawn)];
         let first = [0, 0, 1, 2][self.rng.count(4)];
-        let ints = (first..first + 3).map(|i| from[i % 3]).find(|ints| !ints.is_empty())?;
-        self.rng.pick(ints).copied()
+        let numbers = (first..first + 3).map(|i| from[i % 3]).find(|numbers| !numbers.is_empty())?;
+        self.rng.pick(numbers).copied()
     }
 
-    /// A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance.
-    fn near(&mut self) -> Option<Int> {
-        let n = self.known()?;
+    /// A number a program may treat in a way of its own: one that is known, one a `step` beside it, a multiple, a
+    /// distance.
+    pub fn near<T: Near>(&mut self, mentioned: &[T], of: Of<P, T>, step: T) -> Option<T> {
+        let n = self.known(mentioned, of)?;
         match self.rng.below(8) {
-            0 => n.checked_sub(self.known()?),
-            1 => n.checked_mul(self.rng.between(2, 50)),
+            0 => n.less(self.known(mentioned, of)?),
+            1 => n.times(self.rng.between(2, 50)),
             2..5 => Some(n),
-            5 => n.checked_sub(1),
-            _ => n.checked_add(1),
+            5 => n.less(step),
+            _ => n.more(step),
         }
+    }
+
+    fn near_int(&mut self) -> Option<Int> {
+        self.near(self.mentions.ints, |seen| &seen.ints, 1)
     }
 
     /// A small number, one of any magnitude, one where a machine word breaks, one near a known one.
@@ -174,7 +211,7 @@ impl<'a, P: Program> Draw<'a, P> {
                 let edge = self.rng.pick(EDGES).copied().unwrap_or(0) + self.rng.between(-1, 1);
                 if self.rng.chance(1, 3) { -edge } else { edge }
             }
-            _ => match self.near() {
+            _ => match self.near_int() {
                 Some(n) => n,
                 None => self.magnitude(),
             },
@@ -182,7 +219,7 @@ impl<'a, P: Program> Draw<'a, P> {
     }
 
     /// Of a length in bits drawn first; one in four is negative.
-    fn magnitude(&mut self) -> Int {
+    pub fn magnitude(&mut self) -> Int {
         let n = self.of_bits(63);
         if self.rng.chance(1, 4) { -n } else { n }
     }
@@ -193,12 +230,17 @@ impl<'a, P: Program> Draw<'a, P> {
         self.rng.between(top, 2 * top - 1)
     }
 
-    /// A number of `lo..=hi`: an end, one beside an end, one near a known one, one of any distance from the end closest
-    /// to zero, or any.
+    /// A number of `lo..=hi`.
     pub fn range(&mut self, lo: Int, hi: Int) -> Int {
+        self.range_near(lo, hi, Self::near_int)
+    }
+
+    /// A number of `lo..=hi`: an end, one beside an end, one `near` a known one, one of any distance from the end closest
+    /// to zero, or any.
+    pub fn range_near(&mut self, lo: Int, hi: Int, near: impl FnOnce(&mut Self) -> Option<Int>) -> Int {
         let n = match self.rng.below(16) {
             0..3 => self.rng.pick(&[lo, hi, lo.saturating_add(1), hi.saturating_sub(1)]).copied(),
-            3..7 => self.near(),
+            3..7 => near(self),
             7..10 => {
                 let bits = u64::from(128 - hi.abs_diff(lo).leading_zeros()).clamp(1, 126);
                 let away = self.of_bits(bits);

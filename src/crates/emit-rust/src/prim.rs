@@ -142,14 +142,17 @@ impl Fx<'_, '_> {
             && item.bare() != &**item
         {
             let one = self.stored(Code { place: true, copy: true, atomic: false, ..Code::lit("*x") }, item);
-            let sum = Code::val(format!("rt::list::sum_by({}, |x| Ok({}))?", code.reference(), one.text));
+            let sum = Code::val(format!("rt::list::sum_by({}, |x| Ok({}))?", self.lend(code), one.text));
             return self.named(sum.failing().with(&[code]), ty);
         }
         for a in args.iter_mut().filter(|a| !items_stay && !matches!(a.ty, LTy::Func(..))) {
             a.code = self.stored(std::mem::take(&mut a.code), &a.ty);
         }
         let c = self.applied(op, &args, ty);
-        self.named(c, ty)
+        match (op, ty) {
+            (Prim::IntSplit, LTy::List(part)) => self.named_items(c, part),
+            _ => self.named(c, ty),
+        }
     }
 
     /// `ty` is that of the value.
@@ -196,7 +199,11 @@ impl Fx<'_, '_> {
         let text = |i: usize| {
             if self.is_slice(&args[i].code) { v(i) } else { literal(i).unwrap_or_else(|| format!("{}.as_str()", v(i))) }
         };
-        let cmp = |i: usize| literal(i).unwrap_or_else(|| if literal(1 - i).is_some() { v(i) } else { x(i) });
+        let cmp = |i: usize| match (literal(i), literal(1 - i)) {
+            (Some(literal), _) => literal,
+            (_, Some(_)) if !args[i].code.text.ends_with(".to_owned()") => v(i),
+            _ => x(i),
+        };
         // `a[..] < b[..]` where one of them is a slice, and two texts as `&str` where one is no `String`.
         let slices = args.iter().any(|a| self.is_slice(&a.code));
         let as_str =
@@ -273,7 +280,9 @@ impl Fx<'_, '_> {
             Prim::IntAbs => call(format!("rt::int::abs({})?", o(0))),
             Prim::IntMin | Prim::ExactMin | Prim::FloatMin => pure(format!("{}.min({})", called(0), o(1))),
             Prim::IntMax | Prim::ExactMax | Prim::FloatMax => pure(format!("{}.max({})", called(0), o(1))),
-            Prim::IntClamp => call(format!("rt::int::clamp({}, {}, {})?", o(0), o(1), o(2))),
+            Prim::IntClamp | Prim::ExactClamp | Prim::FloatClamp => {
+                call(format!("rt::clamp({}, {}, {})?", o(0), o(1), o(2)))
+            }
             Prim::TextSize => pure(format!("rt::text::size({})", r(0))),
             Prim::TextBytes => pure(format!("rt::text::bytes({})", r(0))),
             Prim::TextTrim => pure(format!("rt::text::trim({})", r(0))),
@@ -334,6 +343,7 @@ impl Fx<'_, '_> {
             Prim::RangeList => call(format!("{}.list()?", v(0))),
             Prim::RangeHas => pure(format!("{}.has({})", v(0), o(1))),
             Prim::RangeHasOf => pure(format!("{}.has({})", v(0), item(1))),
+            Prim::IntSplit => call(format!("rt::int::split({}, {})?", o(0), o(1))),
             Prim::IntDivRound => call(format!("rt::rounding::div({}, {}, {})?", o(0), o(1), o(2))),
             Prim::ExactOf => call(format!("rt::exact::of({}, {})?", o(0), o(1))),
             Prim::ExactAdd => call(format!("rt::exact::add({}, {})?", o(0), o(1))),
@@ -354,6 +364,7 @@ impl Fx<'_, '_> {
             Prim::FloatPow => call(format!("{}.pow({})?", v(0), o(1))),
             Prim::FloatAbs => pure(format!("{}.abs()", v(0))),
             Prim::FloatSqrt => pure(format!("{}.sqrt()", v(0))),
+            Prim::FloatExact => call(format!("rt::rate::exact({})?", o(0))),
             Prim::FloatRound => call(format!("{}.round({})?", v(0), o(1))),
             Prim::FloatSum => pure(format!("{}::sum({})", self.cx.runtime_type("Float"), r(0))),
             Prim::BytesSize => pure(format!("rt::bytes::size({})", r(0))),

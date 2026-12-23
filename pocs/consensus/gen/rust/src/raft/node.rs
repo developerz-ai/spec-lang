@@ -46,9 +46,8 @@ pub fn start(m: &mut Machine, no: Int) -> R<()> {
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn time_out(m: &mut Machine) -> R<()> {
-    let tmp1 = m.world.me;
-    let tmp2 = crate::raft::server::time_out(tmp1, &m.world.here)?;
-    done(m, &tmp2)?;
+    let tmp1 = crate::raft::server::time_out(m.world.me, &m.world.here)?;
+    done(m, &tmp1)?;
     Ok(())
 }
 
@@ -58,13 +57,12 @@ pub fn time_out(m: &mut Machine) -> R<()> {
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn beat(m: &mut Machine) -> R<()> {
-    let tmp2 = m.world.here.clone();
-    let tmp1 = m.world.me;
-    let tmp3 = crate::raft::server::Turn::new(
-        tmp2,
-        Some(crate::raft::server::beat(tmp1, &m.world.here)?),
+    let tmp1 = m.world.here.clone();
+    let tmp2 = crate::raft::server::Turn::new(
+        tmp1,
+        Some(crate::raft::server::beat(m.world.me, &m.world.here)?),
     )?;
-    done(m, &tmp3)?;
+    done(m, &tmp2)?;
     Ok(())
 }
 
@@ -75,19 +73,15 @@ pub fn beat(m: &mut Machine) -> R<()> {
 /// One atomic step: nothing can end it after its first write.
 pub fn hear(m: &mut Machine, line: &str) -> R<()> {
     rt::guard(
-        rt::catch(|| Ok({
-            let tmp1 = crate::raft::wire::read(line)?.to;
-            tmp1 == m.world.me
-        })),
+        rt::catch(|| Ok(crate::raft::wire::read(line)?.to == m.world.me)),
         "NotForMe",
     )?;
-    let tmp2 = m.world.me;
-    let tmp3 = crate::raft::server::hear(
-        tmp2,
+    let tmp1 = crate::raft::server::hear(
+        m.world.me,
         &m.world.here,
         &crate::raft::wire::read(line)?,
     )?;
-    done(m, &tmp3)?;
+    done(m, &tmp1)?;
     Ok(())
 }
 
@@ -99,13 +93,12 @@ pub fn hear(m: &mut Machine, line: &str) -> R<()> {
 pub fn ask(m: &mut Machine, value: Int) -> R<()> {
     rt::claim(crate::conform::value(&value)?, "argument `value` of raft.node.ask")?;
     rt::guard(crate::raft::server::leads(&m.world.here), "NotLeader")?;
-    let tmp1 = m.world.me;
-    let tmp2 = crate::raft::server::append(
-        tmp1,
+    let tmp1 = crate::raft::server::append(
+        m.world.me,
         &m.world.here,
         &crate::raft::model::What::new_put(value)?,
     )?;
-    done(m, &tmp2)?;
+    done(m, &tmp1)?;
     Ok(())
 }
 
@@ -117,9 +110,8 @@ pub fn ask(m: &mut Machine, value: Int) -> R<()> {
 pub fn change(m: &mut Machine, who: Int) -> R<()> {
     rt::claim(crate::conform::server_no(&who)?, "argument `who` of raft.node.change")?;
     rt::guard(crate::raft::server::leads(&m.world.here), "NotLeader")?;
-    let tmp1 = m.world.me;
     let turn: crate::raft::server::Turn = crate::raft::server::change(
-        tmp1,
+        m.world.me,
         &m.world.here,
         who,
     )?;

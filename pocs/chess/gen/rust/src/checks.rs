@@ -2008,6 +2008,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
                 "w",
             ],
             consts: crate::seen::law_0,
+            ..Mentions::NONE
         },
         draw: law_0,
     },
@@ -2215,6 +2216,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "w",
                 ],
                 consts: crate::seen::test_0,
+                ..Mentions::NONE
             },
             draw: draw_37,
         },
@@ -2270,6 +2272,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "w",
                 ],
                 consts: crate::seen::test_1,
+                ..Mentions::NONE
             },
             draw: draw_38,
         },
@@ -2325,6 +2328,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "w",
                 ],
                 consts: crate::seen::test_2,
+                ..Mentions::NONE
             },
             draw: draw_39,
         },
@@ -2380,6 +2384,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "w",
                 ],
                 consts: crate::seen::test_3,
+                ..Mentions::NONE
             },
             draw: draw_40,
         },
@@ -2435,6 +2440,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "w",
                 ],
                 consts: crate::seen::test_4,
+                ..Mentions::NONE
             },
             draw: draw_41,
         },
@@ -2496,6 +2502,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "x",
                 ],
                 consts: crate::seen::test_5,
+                ..Mentions::NONE
             },
             draw: draw_42,
         },
@@ -2557,6 +2564,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "w",
                 ],
                 consts: crate::seen::test_6,
+                ..Mentions::NONE
             },
             draw: draw_43,
         },
@@ -2729,8 +2737,8 @@ pub static CHECKS: &[Check<Machine>] = &[
             test: 19,
             mentions: Mentions {
                 ints: &[-2, -1, 0, 1, 2, 3, 7, 8, 63],
-                texts: &[],
                 consts: crate::seen::test_19,
+                ..Mentions::NONE
             },
             draw: draw_74,
         },

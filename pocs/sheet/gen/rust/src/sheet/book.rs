@@ -912,8 +912,8 @@ pub fn delete(m: &mut Machine, line: &crate::sheet::cell::Line) -> R<()> {
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn undo(m: &mut Machine) -> R<()> {
-    if !(rt::int::count(m.world.past.len()) > 0) {
-        return Err(rt::fail("NothingToUndo", Vec::new()));
+    if rt::int::count(m.world.past.len()) <= 0 {
+        return Err(rt::fail("NothingToUndo", vec![]));
     }
     go(m, &Move::Back)?;
     Ok(())
@@ -925,8 +925,8 @@ pub fn undo(m: &mut Machine) -> R<()> {
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn redo(m: &mut Machine) -> R<()> {
-    if !(rt::int::count(m.world.future.len()) > 0) {
-        return Err(rt::fail("NothingToRedo", Vec::new()));
+    if rt::int::count(m.world.future.len()) <= 0 {
+        return Err(rt::fail("NothingToRedo", vec![]));
     }
     go(m, &Move::Again)?;
     Ok(())

@@ -857,8 +857,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_0,
     },
@@ -872,8 +871,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_1,
     },
@@ -887,8 +885,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_2,
     },
@@ -902,8 +899,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_3,
     },
@@ -917,8 +913,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_4,
     },
@@ -932,8 +927,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_5,
     },
@@ -947,8 +941,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_6,
     },
@@ -962,8 +955,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_7,
     },
@@ -977,8 +969,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_8,
     },
@@ -992,8 +983,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_9,
     },
@@ -1007,8 +997,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_10,
     },
@@ -1022,8 +1011,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_11,
     },
@@ -1037,8 +1025,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_12,
     },
@@ -1052,8 +1039,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
-            texts: &[],
-            consts: |_, _| Ok(()),
+            ..Mentions::NONE
         },
         draw: law_13,
     },
@@ -1179,8 +1165,7 @@ pub static CHECKS: &[Check<Machine>] = &[
             test: 0,
             mentions: Mentions {
                 ints: &[0, 1],
-                texts: &[],
-                consts: |_, _| Ok(()),
+                ..Mentions::NONE
             },
             draw: draw_28,
         },
@@ -1281,7 +1266,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "\\n",
                     "\\r",
                 ],
-                consts: |_, _| Ok(()),
+                ..Mentions::NONE
             },
             draw: draw_44,
         },
@@ -1460,7 +1445,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "redo",
                     "undo",
                 ],
-                consts: |_, _| Ok(()),
+                ..Mentions::NONE
             },
             draw: draw_80,
         },
@@ -1486,7 +1471,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "\\n",
                     "\\r",
                 ],
-                consts: |_, _| Ok(()),
+                ..Mentions::NONE
             },
             draw: draw_81,
         },

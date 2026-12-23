@@ -171,8 +171,8 @@ pub fn lose(m: &mut Machine, why: &str) -> R<()> {
     rt::undo::atomic(
         m,
         |m| {
-            if !(m.world.mode == crate::hop::model::Mode::Playing) {
-                return Err(rt::fail("Over", Vec::new()));
+            if m.world.mode != crate::hop::model::Mode::Playing {
+                return Err(rt::fail("Over", vec![]));
             }
             let tmp1 = format!("{} {}", m.world.ticks.show(), why);
             crate::machine::out_line(m, tmp1)?;
@@ -209,8 +209,8 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
     rt::undo::atomic(
         m,
         |m| {
-            if !(m.world.mode == crate::hop::model::Mode::Playing) {
-                return Err(rt::fail("Over", Vec::new()));
+            if m.world.mode != crate::hop::model::Mode::Playing {
+                return Err(rt::fail("Over", vec![]));
             }
             let t: Int = rt::int::add(m.world.ticks, 1)?;
             m.set_ticks(t);
@@ -256,39 +256,37 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
             }
             vy = rt::int::sub(vy, crate::hop::physics::GRAVITY)?
                 .max(0 - crate::hop::physics::MAX_FALL);
-            let tmp1 = crate::hop::geom::approach(was.vel.x, target.x, accel)?;
             let sx: crate::hop::physics::Axis = crate::hop::physics::slide_x(
                 &at,
-                tmp1,
+                crate::hop::geom::approach(was.vel.x, target.x, accel)?,
                 &m.world.stage.solids,
             )?;
-            let mut tmp2 = at.clone();
-            let tmp3 = sx.pos;
-            rt::claim(crate::conform::sub(&tmp3)?, "field `x`")?;
-            tmp2.x = tmp3;
-            at = tmp2;
-            let tmp4 = crate::hop::geom::approach(was.vel.z, target.z, accel)?;
+            let mut tmp1 = at.clone();
+            let tmp2 = sx.pos;
+            rt::claim(crate::conform::sub(&tmp2)?, "field `x`")?;
+            tmp1.x = tmp2;
+            at = tmp1;
             let sz: crate::hop::physics::Axis = crate::hop::physics::slide_z(
                 &at,
-                tmp4,
+                crate::hop::geom::approach(was.vel.z, target.z, accel)?,
                 &m.world.stage.solids,
             )?;
-            let mut tmp5 = at.clone();
-            let tmp6 = sz.pos;
-            rt::claim(crate::conform::sub(&tmp6)?, "field `z`")?;
-            tmp5.z = tmp6;
-            at = tmp5;
+            let mut tmp3 = at.clone();
+            let tmp4 = sz.pos;
+            rt::claim(crate::conform::sub(&tmp4)?, "field `z`")?;
+            tmp3.z = tmp4;
+            at = tmp3;
             let f: crate::hop::physics::Fall = crate::hop::physics::fall(
                 &at,
                 vy,
                 &m.world.stage.solids,
                 &tops,
             )?;
-            let mut tmp7 = at.clone();
-            let tmp8 = f.y;
-            rt::claim(crate::conform::sub(&tmp8)?, "field `y`")?;
-            tmp7.y = tmp8;
-            at = tmp7;
+            let mut tmp5 = at.clone();
+            let tmp6 = f.y;
+            rt::claim(crate::conform::sub(&tmp6)?, "field `y`")?;
+            tmp5.y = tmp6;
+            at = tmp5;
             if f.grounded && !was.grounded {
                 crate::machine::out_line(m, format!("{} land", t.show()))?;
             }
@@ -310,8 +308,8 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                 )?,
             );
             for c in m.world.crawlers.values().cloned().collect::<Vec<_>>() {
-                let tmp9 = crate::hop::physics::patrol(&c)?;
-                m.set_crawlers_at(c.no, tmp9);
+                let tmp7 = crate::hop::physics::patrol(&c)?;
+                m.set_crawlers_at(c.no, tmp7);
             }
             for g in m.world.stage.gems.clone() {
                 if !m.world.taken.contains(&g.no)
@@ -340,19 +338,19 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                 {
                     if crate::hop::physics::stomps(at.y, vy, &c)? {
                         m.remove_crawlers(c.no);
-                        let tmp12 = m.world.player.clone();
-                        let mut tmp10 = m.world.player.vel.clone();
-                        let tmp11 = crate::hop::physics::STOMP_BOUNCE;
-                        rt::claim(crate::conform::sub(&tmp11)?, "field `y`")?;
-                        tmp10.y = tmp11;
-                        let mut tmp13 = tmp12;
-                        let tmp14 = tmp10;
-                        tmp13.vel = tmp14;
-                        let tmp15 = false;
-                        tmp13.grounded = tmp15;
-                        let tmp16 = Opt::None;
-                        tmp13.riding = tmp16;
-                        m.set_player(tmp13);
+                        let tmp10 = m.world.player.clone();
+                        let mut tmp8 = m.world.player.vel.clone();
+                        let tmp9 = crate::hop::physics::STOMP_BOUNCE;
+                        rt::claim(crate::conform::sub(&tmp9)?, "field `y`")?;
+                        tmp8.y = tmp9;
+                        let mut tmp11 = tmp10;
+                        let tmp12 = tmp8;
+                        tmp11.vel = tmp12;
+                        let tmp13 = false;
+                        tmp11.grounded = tmp13;
+                        let tmp14 = Opt::None;
+                        tmp11.riding = tmp14;
+                        m.set_player(tmp11);
                         crate::machine::out_line(
                             m,
                             format!("{} stomp {}", t.show(), c.no.show()),

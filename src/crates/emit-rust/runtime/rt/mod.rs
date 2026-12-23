@@ -29,12 +29,16 @@ pub mod chance;
 pub mod choice;
 pub mod date;
 pub mod decimal;
+pub mod draw_amount;
+pub mod draw_float;
+pub mod draw_time;
 pub mod exact;
 pub mod float;
 pub mod id;
 pub mod interval;
 pub mod memo;
 pub mod pattern;
+pub mod rate;
 pub mod rounding;
 pub mod task;
 pub mod time;
@@ -43,6 +47,11 @@ pub mod url;
 pub mod wide;
 pub mod word;
 pub mod world;
+
+use std::any::Any;
+use std::cmp::Ordering;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 
 pub use expect::{assert, expect_fail, expect_value, row_fail, row_value};
 pub use fun::Fun;
@@ -57,6 +66,51 @@ pub type Int = i128;
 pub struct Failure {
     pub name: &'static str,
     pub data: Vec<String>,
+    values: Values,
+}
+
+impl Failure {
+    pub fn new(name: &'static str, data: Vec<String>) -> Self {
+        Failure { name, data, values: Values(None) }
+    }
+
+    /// The data as the values they are, `T` being the tuple of them, of an error that some pattern takes apart.
+    pub fn values<T: 'static>(&self) -> Option<&T> {
+        self.values.0.as_ref()?.downcast_ref()
+    }
+}
+
+/// What a pattern reads of a failure. It says nothing that the data does not show, so it makes no difference.
+#[derive(Clone, Debug)]
+struct Values(Option<Rc<dyn Any>>);
+
+impl PartialEq for Values {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Values {}
+
+impl PartialOrd for Values {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Values {
+    fn cmp(&self, _: &Self) -> Ordering {
+        Ordering::Equal
+    }
+}
+
+impl Hash for Values {
+    fn hash<H: Hasher>(&self, _: &mut H) {}
+}
+
+/// `x` pulled into `lo..=hi`.
+pub fn clamp<T: Ord>(x: T, lo: T, hi: T) -> R<T> {
+    if lo > hi { Err(stop("E-TYPE-MISMATCH", "`clamp` with lo > hi")) } else { Ok(x.clamp(lo, hi)) }
 }
 
 /// Why evaluation gave no value. A pointer: every function of the program gives an `R`, and passes on far more values
@@ -106,7 +160,12 @@ pub type R<T> = Result<T, Halt>;
 
 /// `fail Name(data)`.
 pub fn fail(name: &'static str, data: Vec<String>) -> Halt {
-    Halt::new(Why::Fail(Failure { name, data }))
+    Halt::new(Why::Fail(Failure::new(name, data)))
+}
+
+/// `fail Name(data)` of an error whose data some pattern reads: the tuple of the values too.
+pub fn fail_with<T: 'static>(name: &'static str, data: Vec<String>, values: T) -> Halt {
+    Halt::new(Why::Fail(Failure { values: Values(Some(Rc::new(values))), ..Failure::new(name, data) }))
 }
 
 /// An absent key or index, an empty `first` or `min`.

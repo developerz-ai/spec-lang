@@ -73,8 +73,8 @@ pub fn wander(n: Int, pick: Int) -> R<crate::chess::position::Position> {
 /// One atomic step: nothing can end it after its first write.
 pub fn begin(m: &mut Machine, n: Int) -> R<()> {
     rt::claim(crate::conform::near(&n)?, "argument `n` of chess.tests.walk.begin")?;
-    if !(rt::int::count(m.world.past.len()) == 0) {
-        return Err(rt::fail("FarEnough", Vec::new()));
+    if rt::int::count(m.world.past.len()) != 0 {
+        return Err(rt::fail("FarEnough", vec![]));
     }
     crate::chess::game::set_up(m, rt::list::at(near()?, n)?)?;
     Ok(())
@@ -87,8 +87,8 @@ pub fn begin(m: &mut Machine, n: Int) -> R<()> {
 /// One atomic step: nothing can end it after its first write.
 pub fn step(m: &mut Machine, n: Int) -> R<()> {
     rt::claim(crate::conform::pick(&n)?, "argument `n` of chess.tests.walk.step")?;
-    if !(rt::int::count(m.world.past.len()) == 0) {
-        return Err(rt::fail("FarEnough", Vec::new()));
+    if rt::int::count(m.world.past.len()) != 0 {
+        return Err(rt::fail("FarEnough", vec![]));
     }
     let goes: Vec<crate::chess::moves::Move> = crate::chess::moves::tries(
         &m.world.current,

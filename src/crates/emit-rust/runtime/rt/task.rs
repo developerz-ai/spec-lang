@@ -348,7 +348,7 @@ where
             return Ok(won.map(Ok).or(round.failed.take().map(Err)));
         }
         let late = timeout.is_some_and(|timeout| m.now().0 >= round.began.0.saturating_add(timeout.0));
-        Ok(late.then(|| Err(Failure { name: "Timeout", data: Vec::new() })))
+        Ok(late.then(|| Err(Failure::new("Timeout", Vec::new()))))
     })
 }
 
@@ -404,7 +404,7 @@ fn pass<P: Tasks, T: Task<P>>(m: &mut P, key: &T::Key, left: Left) -> R<Option<E
         Ok(reply) => reply,
         Err(h) => match pass_end(&h) {
             Some(PAUSED) => return Ok(None),
-            Some(OVERRUN) => Err(Failure { name: "Overrun", data: Vec::new() }),
+            Some(OVERRUN) => Err(Failure::new("Overrun", Vec::new())),
             Some(_) => match T::WITHIN {
                 Some(Within { over: Over::Stop(value), .. }) => Ok(value),
                 _ => return Err(h),

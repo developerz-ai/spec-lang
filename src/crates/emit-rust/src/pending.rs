@@ -9,17 +9,11 @@ use spec_lang_lir::{CheckWhat, DTy, Given, Info, Lir, TypeDef};
 use std::collections::BTreeSet;
 
 pub const PENDING: &[Form] = &[
-    unrounded,
-    shifts,
-    splits,
-    clamps,
-    rates,
     draws,
     data,
     liveness,
     conversions,
     passes,
-    error_patterns,
     data_field,
     places,
     notes,
@@ -72,7 +66,7 @@ fn odd_operations(lir: &Lir) -> Vec<Diag> {
     used
 }
 
-/// A property, a law or a start world that draws a number, a text or bytes under a name.
+/// A property, a law or a start world that draws a date, an address, a token, bytes or a text of some size.
 fn draws(lir: &Lir) -> Vec<Diag> {
     let mut drawn: Vec<(&Info, &DTy)> = Vec::new();
     let properties = lir.checks.iter().filter_map(|c| if let CheckWhat::Property(t) = c.what { Some(t) } else { None });
@@ -95,19 +89,13 @@ fn draws(lir: &Lir) -> Vec<Diag> {
 /// Whether a value of `d` holds one that `draw.rs` has no generator for.
 fn undrawn(lir: &Lir, d: &DTy, seen: &mut BTreeSet<usize>) -> bool {
     match d {
-        DTy::Time
-        | DTy::Decimal { .. }
-        | DTy::Word(_)
-        | DTy::Id(_)
+        DTy::Id(_)
         | DTy::Date
         | DTy::Url
         | DTy::Token
         | DTy::Regex
-        | DTy::Float
         | DTy::Bytes
         | DTy::Data
-        | DTy::Between { .. }
-        | DTy::FloatRange { .. }
         | DTy::Len { .. }
         | DTy::Func(..) => true,
         DTy::Named(t) if seen.insert(t.index()) => match &lir.ty(*t).def {
