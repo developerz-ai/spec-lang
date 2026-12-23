@@ -1,0 +1,3 @@
+// A row says of its arguments alone what they are.
+@cases(1 -> []) //~ E-TYPE-AMBIG
+fn none_of[T](n: Int) -> List[T] = [];

@@ -166,7 +166,7 @@ Refused today: a host outside of ASCII and one with `xn--`, because which of the
 
 | Signature | Fails | Means |
 |---|---|---|
-| `size: Int` | - | code points; on `Bytes`, bytes |
+| `size: Int` | - | code points; on `Bytes`, bytes. `Text[1..=200]` and `Bytes[16]` are types by it |
 | `bytes: Bytes` | - | UTF-8 |
 | `text() -> Text` | `NotText` | **new**, on `Bytes`; strict UTF-8 |
 | `list: List[u8]` | - | **new**, on `Bytes` |

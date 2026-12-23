@@ -69,10 +69,7 @@ impl Code<'_, '_, '_> {
                 self.tail_if(cond, then, els, sink);
             }
             ExprKind::Match { scrutinee, arms } if !reads_subject(arms) => {
-                // The first arm takes any value. A name says nothing when it is evaluated.
-                if !matches!(scrutinee.kind, ExprKind::Local(_)) {
-                    self.tail(scrutinee, Sink::Discard);
-                }
+                self.unread_subject(scrutinee);
                 self.match_arms("", &scrutinee.ty, arms, sink);
             }
             ExprKind::Match { scrutinee, arms } => {
@@ -97,6 +94,13 @@ impl Code<'_, '_, '_> {
                 let value = self.expr(e).s;
                 self.sink(&value, sink);
             }
+        }
+    }
+
+    /// The value of a `match` whose first arm takes any and reads nothing of it. A name says nothing when it is evaluated.
+    pub(super) fn unread_subject(&mut self, scrutinee: &Expr) {
+        if !matches!(scrutinee.kind, ExprKind::Local(_)) {
+            self.tail(scrutinee, Sink::Discard);
         }
     }
 
@@ -233,7 +237,7 @@ impl Code<'_, '_, '_> {
     }
 
     /// What the arms of a `match` read: a name, or the value held under one.
-    fn subject(&mut self, scrutinee: &Expr) -> String {
+    pub(super) fn subject(&mut self, scrutinee: &Expr) -> String {
         let value = self.unknown(scrutinee).s;
         match &scrutinee.kind {
             ExprKind::Local(n) if self.local(n, scrutinee.span).0 == value => value,

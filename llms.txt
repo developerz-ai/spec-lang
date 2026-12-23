@@ -38,6 +38,6 @@ The order below is the order to read in. A size is that of the file, about four 
 
 ## Optional
 
-- [Whole programs](docs/idea/24-examples.md): seats, webhooks, a page allocator; some use forms that do not run yet (24 kB)
+- [Whole programs](docs/idea/24-examples.md): seats, webhooks, a page allocator; some use forms that do not run yet (35 kB)
 - [Proofs of concept](docs/pocs/README.md): chess, a spreadsheet, a shared text, Raft, a drone, a 3D game, each printed in four languages (5 kB)
 - [Vocabularies](docs/idea/09-vocabularies.md): how to write words of your own, a `kind`, a `note`, a `handler` (20 kB)

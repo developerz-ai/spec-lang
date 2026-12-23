@@ -565,6 +565,8 @@ pub struct Lambda {
     pub params: Vec<Name>,
     pub body: LambdaBody,
     pub module: ModuleId,
+    /// What stands before the `=>`; of an argument that mentions `it`, all of it.
+    pub head: Span,
     pub span: Span,
 }
 

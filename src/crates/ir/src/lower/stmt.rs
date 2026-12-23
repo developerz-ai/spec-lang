@@ -119,11 +119,11 @@ impl Lowerer {
                     Some(t) => Some(self.lower_ty(cx.module, t)?),
                     None => None,
                 };
-                self.bind_local(cx, &name.name, *mutable, name.span)?;
+                let is = self.bind_local(cx, &name.name, *mutable, name.span)?;
                 if let Some(ty) = &ty {
                     cx.type_last(ty);
                 }
-                StmtKind::Let { name: Name::new(&name.name), mutable: *mutable, ty, value }
+                StmtKind::Let { name: is, mutable: *mutable, ty, value }
             }
             SK::Return(v) => StmtKind::Return(match v {
                 Some(v) => Some(self.lower_value(cx, v)?),
@@ -141,10 +141,12 @@ impl Lowerer {
                 let iter = self.lower_expr(cx, iter)?;
                 let mark = cx.mark();
                 cx.visits.extend(visit);
-                let body = self.bind_local(cx, &var.name, false, var.span).and_then(|()| self.lower_block(cx, body));
+                let bound = self.bind_local(cx, &var.name, false, var.span);
+                let body = bound.and_then(|is| Ok((is, self.lower_block(cx, body)?)));
                 cx.visits.truncate(around);
                 cx.pop_to(mark);
-                StmtKind::For { var: Name::new(&var.name), iter, body: body? }
+                let (var, body) = body?;
+                StmtKind::For { var, iter, body }
             }
             SK::While { cond, body } => {
                 let mark = cx.mark();
@@ -263,7 +265,7 @@ impl Lowerer {
             AK::Name(n) => match self.resolve(cx, n, e.span) {
                 Ok(Named::Local) if !writes => {
                     cx.reads(n, e.span);
-                    whole(PlaceRoot::Local { name: Name::new(n), ty: None })
+                    whole(PlaceRoot::Local { name: cx.called(n, e.span), ty: None })
                 }
                 Ok(Named::Local) => match cx.place_root(n, e.span) {
                     Some(root) => {

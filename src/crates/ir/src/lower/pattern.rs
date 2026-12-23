@@ -1,6 +1,7 @@
 //! Lowering patterns. A name already in scope compares; a new one binds.
 
 use super::Lowerer;
+use super::core::CORE;
 use super::cx::{Cx, R};
 use super::expr::call::{slots_of, written};
 use super::names::{Core, Named};
@@ -8,7 +9,7 @@ use super::scope::{Binding, LookupError};
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::DeclRef;
-use crate::name::Name;
+use crate::names::NameTarget;
 use crate::num::Num;
 use crate::program::{ERR_TAG, NONE_TAG};
 use spec_lang_syntax::Span;
@@ -22,7 +23,7 @@ impl Lowerer {
             AK::Name(n) => match self.resolve(cx, n, e.span) {
                 Ok(Named::Local) => {
                     cx.reads(n, e.span);
-                    Ok(Pattern::Value(Expr::new(ExprKind::Local(Name::new(n)), e.span)))
+                    Ok(Pattern::Value(Expr::new(ExprKind::Local(cx.called(n, e.span)), e.span)))
                 }
                 Ok(Named::Bind(Binding::Variant(ty, tag))) => {
                     Ok(Pattern::Variant { ty, tag, args: Vec::new(), span: e.span })
@@ -41,10 +42,9 @@ impl Lowerer {
                     Err(if d.edits.is_empty() { d.with_note(new) } else { d })
                 }
                 Err(LookupError::Unknown) => {
-                    self.apart(cx, n, e.span)?;
-                    self.push_local(cx, n, false, e.span);
-                    binds.push(n.clone());
-                    Ok(Pattern::Bind(Name::new(n), e.span))
+                    let is = self.push_local(cx, n, false, e.span);
+                    binds.push(is.to_string());
+                    Ok(Pattern::Bind(is, e.span))
                 }
             },
             AK::Num(_) | AK::Text(_) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
@@ -72,26 +72,26 @@ impl Lowerer {
                             Callee::Variant(t, tag) => Some(Ok(Binding::Variant(t, tag))),
                             _ => None,
                         },
-                        _ => self.binding_of(cx, callee),
+                        _ => self.head_of(cx, callee),
                     },
                     _ => self.binding_of(cx, callee),
                 };
                 match target {
-                    Some(Ok(Binding::Variant(ty, tag))) => Ok(Pattern::Variant {
-                        ty,
-                        tag,
-                        args: self.pat_args(cx, Callee::Variant(ty, tag), args, binds)?,
-                        span: e.span,
-                    }),
+                    Some(Ok(Binding::Variant(ty, tag))) => {
+                        let is_err = (ty, tag) == (self.prog.result_type, ERR_TAG);
+                        let args = self.pat_args(Callee::Variant(ty, tag), args, |it, x| {
+                            if is_err { it.lower_error_pattern(cx, x, binds) } else { it.lower_pattern(cx, x, binds) }
+                        })?;
+                        Ok(Pattern::Variant { ty, tag, args, span: e.span })
+                    }
                     Some(Ok(Binding::Decl(DeclRef::Type(ty)))) if self.sigs.contains_key(&Callee::Record(ty)) => {
-                        let args = self.pat_args(cx, Callee::Record(ty), args, binds)?;
+                        let args = self.pat_args(Callee::Record(ty), args, |it, x| it.lower_pattern(cx, x, binds))?;
                         Ok(Pattern::Record { ty, args, span: e.span })
                     }
-                    Some(Ok(Binding::Decl(DeclRef::Rule(rule)))) => Ok(Pattern::Call {
-                        rule,
-                        args: self.pat_args(cx, Callee::Rule(rule), args, binds)?,
-                        span: e.span,
-                    }),
+                    Some(Ok(Binding::Decl(DeclRef::Rule(rule)))) => {
+                        let args = self.pat_args(Callee::Rule(rule), args, |it, x| it.lower_pattern(cx, x, binds))?;
+                        Ok(Pattern::Call { rule, args, span: e.span })
+                    }
                     Some(Err(d)) => Err(d),
                     None if callee.as_name().is_some_and(|n| n.starts_with(char::is_uppercase)) => {
                         Err(self.no_variant(cx, callee.as_name().unwrap_or_default(), callee.span))
@@ -109,6 +109,56 @@ impl Lowerer {
         }
     }
 
+    /// The pattern of a parameter: every value of its type fits it, and each of its names is new.
+    pub(super) fn lower_whole_pattern(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Pattern> {
+        let part = |it: &Self| {
+            let what = format!("a parameter takes every value, and `{}` only some", it.prog.snippet(e.span));
+            Err(IrError::error("E-MATCH-MISSING", e.span, what)
+                .with_note("take the value by a name, and ask it in the body: `x => { match x { .. } }`"))
+        };
+        match &e.kind {
+            AK::Name(n) if n == "_" => Ok(Pattern::Wild),
+            AK::Name(n) => match self.resolve(cx, n, e.span) {
+                Ok(Named::Bind(Binding::Variant(..)) | Named::Core(Core::True | Core::False | Core::None)) => {
+                    part(self)
+                }
+                Err(LookupError::Unknown) if n.starts_with(char::is_uppercase) => Err(self.no_variant(cx, n, e.span)),
+                _ => Ok(Pattern::Bind(self.bind_local(cx, n, false, e.span)?, e.span)),
+            },
+            AK::Group { args, .. } if args.is_empty() => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
+            AK::Group { args, trailing_comma } => {
+                no_item_names(args)?;
+                if let ([one], false) = (args.as_slice(), trailing_comma) {
+                    return self.lower_whole_pattern(cx, &one.value);
+                }
+                let items = args.iter().map(|a| self.lower_whole_pattern(cx, &a.value));
+                Ok(Pattern::Tuple(items.collect::<R<_>>()?, e.span))
+            }
+            AK::Call(callee, args) => match self.head_of(cx, callee) {
+                Some(Ok(Binding::Decl(DeclRef::Type(ty)))) if self.sigs.contains_key(&Callee::Record(ty)) => {
+                    let args = self.pat_args(Callee::Record(ty), args, |it, x| it.lower_whole_pattern(cx, x))?;
+                    Ok(Pattern::Record { ty, args, span: e.span })
+                }
+                Some(Err(d)) => Err(d),
+                _ => part(self),
+            },
+            _ => part(self),
+        }
+    }
+
+    /// What stands before the parentheses of a pattern. A record of core is there too, `Entry(key, value)`: the program
+    /// makes none, and takes apart what it is given.
+    fn head_of(&self, cx: &Cx, callee: &ast::Expr) -> Option<R<Binding>> {
+        self.binding_of(cx, callee).or_else(|| {
+            let record = self.scopes.member(CORE, callee.as_name()?)?;
+            let Binding::Decl(d @ DeclRef::Type(t)) = record else { return None };
+            self.sigs.contains_key(&Callee::Record(t)).then(|| {
+                self.record(callee.span, NameTarget::Decl(d));
+                Ok(record)
+            })
+        })
+    }
+
     fn no_variant(&self, cx: &Cx, name: &str, at: Span) -> IrError {
         let d = IrError::error("E-NAME-UNKNOWN", at, format!("no variant `{name}` in scope"));
         match self.nearest_variant(cx, name) {
@@ -118,19 +168,17 @@ impl Lowerer {
     }
 
     /// The arguments of a constructor's or a rule's pattern. It may leave fields out, but names none that is not there.
-    fn pat_args(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], binds: &mut Vec<String>) -> R<Vec<PatArg>> {
+    fn pat_args(
+        &mut self,
+        c: Callee,
+        args: &[ast::Arg],
+        mut one: impl FnMut(&mut Self, &ast::Expr) -> R<Pattern>,
+    ) -> R<Vec<PatArg>> {
         let fields: Vec<&str> = self.sigs.get(&c).into_iter().flatten().map(|(name, _)| name.as_str()).collect();
         slots_of(&fields, written(args))?;
-        let mut out = Vec::new();
-        for a in args {
-            let pattern = if c == Callee::Variant(self.prog.result_type, ERR_TAG) {
-                self.lower_error_pattern(cx, &a.value, binds)?
-            } else {
-                self.lower_pattern(cx, &a.value, binds)?
-            };
-            out.push(PatArg { name: a.name.as_ref().map(|n| n.name.clone()), pattern });
-        }
-        Ok(out)
+        let arg =
+            |a: &ast::Arg| Ok(PatArg { name: a.name.as_ref().map(|n| n.name.clone()), pattern: one(self, &a.value)? });
+        args.iter().map(arg).collect()
     }
 
     /// What stands in `Err(..)`. A name after `fail` declares itself, so it is in scope here and compares: one with a
@@ -144,7 +192,7 @@ impl Lowerer {
         let Some(name) = name else { return self.lower_pattern(cx, e, binds) };
         let error = self.error_named(cx, name, word.span)?;
         let args = match error.ty {
-            Some(t) => self.pat_args(cx, Callee::Record(t), args, binds)?,
+            Some(t) => self.pat_args(Callee::Record(t), args, |it, x| it.lower_pattern(cx, x, binds))?,
             None => {
                 let one = |a: &ast::Arg| match &a.name {
                     Some(n) => {

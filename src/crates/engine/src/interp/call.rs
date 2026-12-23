@@ -74,16 +74,17 @@ impl<'p> Interp<'p> {
         let mut env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
         self.made(DeclRef::Fn(f), &env);
         if d.access.is_empty() {
-            self.answer(&mut env, d)
+            self.answer(&mut env, f)
         } else {
-            self.query(&mut env, f, |it, env| it.answer(env, d))
+            self.query(&mut env, f, |it, env| it.answer(env, f))
         }
     }
 
-    /// The call of `d` whose arguments are `env`, for whoever may ask.
-    fn answer(&mut self, env: &mut Env, d: &'p FnDecl) -> Halted<Value> {
+    /// The call of `f` whose arguments are `env`, for whoever may ask.
+    fn answer(&mut self, env: &mut Env, f: FnId) -> Halted<Value> {
+        let d = self.prog.func(f);
         self.check_pre(env, &d.info, &d.pre)?;
-        self.cached(env, d, |it, env| {
+        self.cached(env, (f, d), |it, env| {
             it.save_old(env, &d.info, &d.post)?;
             let v = it.body(env, &d.info, &d.params, &d.body)?;
             it.check_result(env, &d.info, &d.result, &v)?;

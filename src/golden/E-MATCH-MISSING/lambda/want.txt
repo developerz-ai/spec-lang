@@ -1,0 +1,20 @@
+parse   ok       
+check   error    3 errors
+  error[E-MATCH-MISSING]: a parameter takes every value, and `Some(n)` only some
+    --> <dir>/main.slg:2:56-2:63  in main.values
+    |
+  2 | fn values(xs: List[Option[Int]]) -> List[Int] = xs.map(Some(n) => n);    //~ E-MATCH-MISSING
+    |                                                        ^^^^^^^
+     = take the value by a name, and ask it in the body: `x => { match x { .. } }`
+  error[E-MATCH-MISSING]: a parameter takes every value, and `1` only some
+    --> <dir>/main.slg:3:55-3:56  in main.ones
+    |
+  3 | fn ones(ps: List[(Int, Int)]) -> List[Int] = ps.map(((1, b)) => b);      //~ E-MATCH-MISSING
+    |                                                       ^
+     = take the value by a name, and ask it in the body: `x => { match x { .. } }`
+  error[E-MATCH-MISSING]: a parameter takes every value, and `true` only some
+    --> <dir>/main.slg:4:57-4:61  in main.flags
+    |
+  4 | fn flags(ps: List[(Bool, Int)]) -> List[Int] = ps.map(((true, b)) => b); //~ E-MATCH-MISSING
+    |                                                         ^^^^
+     = take the value by a name, and ask it in the body: `x => { match x { .. } }`

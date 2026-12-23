@@ -87,6 +87,19 @@ impl Code<'_, '_, '_> {
         out
     }
 
+    /// The names that `arm`, which takes every value, reads of what `scrutinee` is.
+    pub(super) fn take_apart(&mut self, scrutinee: &Expr, arm: &Arm) {
+        if !reads_subject(std::slice::from_ref(arm)) {
+            return self.unread_subject(scrutinee);
+        }
+        let subject = self.subject(scrutinee);
+        let matched = self.pattern(&subject, &scrutinee.ty, &arm.pat);
+        for b in matched.bindings.iter().filter(|b| walk::mentions(&arm.value, &b.name)) {
+            let name = self.bind(&b.name);
+            self.line(format!("const {name} = {};", b.value));
+        }
+    }
+
     /// `at` is in `lo..=hi`, a pattern's constants.
     fn within(&mut self, at: Text, lo: &Expr, hi: &Expr, inclusive: bool) -> Vec<Text> {
         let ends = [lo, hi].map(|end| self.expr(end));

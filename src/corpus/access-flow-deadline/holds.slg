@@ -4,6 +4,8 @@ type Person = Ann | Bob;
 type Status = Held | Paid | Lapsed;
 type Hold(owner: Person, status: Status = Held);
 
+const LAPSE: Time = 10min;
+
 state holds: Map[1..=3, Hold];
 state renewals: Int = 0;
 
@@ -11,7 +13,7 @@ fn owns(by: Person, h: Hold) -> Bool = h.owner == by;
 
 @edge(Held -> Paid, via: pay, by: owns)
 @edge(Held -> Held, via: renew, by: owns)
-@edge(Held -> Lapsed, after: 10min)
+@edge(Held -> Lapsed, after: LAPSE)
 @edge(Lapsed -> Held, via: hold)
 flow HoldLife(at: Hold.status);
 
@@ -39,7 +41,7 @@ rule clear(seat: 1..=3) = {
 
 test it_lapses_when_the_time_is_over = {
   hold(Ann, seat: 1);
-  clock.advance(10min - 1ns);
+  clock.advance(LAPSE - 1ns);
   assert holds[1].status == Held;
   clock.advance(1ns);
   assert holds[1].status == Lapsed;

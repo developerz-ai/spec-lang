@@ -47,7 +47,7 @@ impl Lowerer {
         }
         let here = match cx.visits.last() {
             None => None,
-            Some(Visit::Here(name)) => Some(*name),
+            Some(Visit::Here(name)) => Some(cx.called(name, span)),
             Some(Visit::Made) => {
                 let what = format!("`t.{}` for something made of the steps: nothing says from which on", name.name);
                 return Err(IrError::unsupported(span, what));
@@ -67,7 +67,7 @@ impl Lowerer {
         let pred = &of(names.len() - 1).ok_or_else(missing)?.value;
         cx.runs_the_next_lambda();
         let pred = if self.mentions_it(pred) { self.implicit_lambda(cx, pred)? } else { self.lower_expr(cx, pred)? };
-        Ok(Expr::new(ExprKind::Liveness { trace: Name::new(trace), here, within, pred: Box::new(pred) }, span))
+        Ok(Expr::new(ExprKind::Liveness { trace: cx.called(trace, span), here, within, pred: Box::new(pred) }, span))
     }
 
     /// What the function `f` takes that a member of `recv` calls for its items; `None` where they are nothing of a

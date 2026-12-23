@@ -208,8 +208,8 @@ app Site(rules: [deliver, sweep]);
 | Want | Write |
 |---|---|
 | Type arguments, index | `List[Int]`, `seats[n]` (`<` is only comparison) |
-| Ranges | `1..=200`, `0..<n` (bare `..` is illegal); a range is also a type; `Text[1..=200]`, `Text[6]`: a text by its size, which counts code points |
-| Lambda | `it` for one unnested argument, else `x => ...` |
+| Ranges | `1..=200`, `0..<n` (bare `..` is illegal); a range is also a type; `Text[1..=200]`, `Text[6]`: a text by its size, which counts code points; `Bytes[16]` counts bytes |
+| Lambda | `it` for one unnested argument, else `x => ...`; `(sum, x) => ...` takes two; `((a, b)) => ...` and `Line(sku, qty) => ...` take one and give its parts names |
 | Choice | `if c then a else if d then b else e` as a value; `if c { } else { }` as a statement; `match x { A => 1; B(n) => n; }`; an arm with statements is a block: `A => { assert ok; }` |
 | Test a variant | `x.is(Held(by, _))`: in a pattern, a name already in scope compares, a new one binds (nothing shadows, so never both). Variants begin with a capital letter, names that a pattern binds with a small one |
 | Fail | `fail Err`; `x else fail Err`; a failure passes up by itself. What stands right of `x else` is one value or a `fail`; an operator there needs brackets: `(m[k] else 0) + 1` |
@@ -231,7 +231,7 @@ A block's value is its `return`; there is no tail expression. A `return` in a st
 |---|---|
 | Immutable | the default; `var` a local, `state` a place; `mut` marks a parameter a rule may change, and is a borrow in `machine` |
 | Compile time | nothing: pure with constant inputs is computed in the build, within a counted step budget; host-dependent facts are excluded |
-| Cache | `@memo(size: 1000) fn` (pure only; an error with `@alloc(none)`) |
+| Cache | `@memo(size: 1000) fn`: the last results are kept, so a recurrence takes each step once (pure only, no function as an argument; an error with `@alloc(none)`) |
 | Hardware place | `@mmio(0x4000_0000) layout Uart(...)`: every access kept, in order |
 | Waiting | no async or await; only a `task` waits, and a rule cannot call one: `all(a(), b())`, `race(a(), timeout(5s))`, which fails `Timeout` when the time ends first. A losing branch is cancelled, not undone: rules it committed stay |
 | Parallel | nothing: pure maps may run in any order, rules stay atomic, no locks. `Float` `sum` uses one fixed tree, `fold` runs left to right, the first failure in source order is the one reported |

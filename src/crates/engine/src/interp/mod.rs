@@ -14,6 +14,7 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::eval::entries::Names;
 use crate::machine::Machine;
+use crate::memo::Memos;
 use crate::value::{Failure, Snapshot, Value};
 use crate::watch::{Fuel, Watch};
 use crate::world::World;
@@ -71,6 +72,8 @@ pub struct Interp<'p> {
     pub watch: Option<Rc<Watch>>,
     /// What the note of the rule that runs names, while it has to ask.
     pub(crate) names: Option<Names<'p>>,
+    /// The results that a `fn` with `@memo` keeps; a fork has none.
+    pub(crate) memos: Memos,
 }
 
 impl<'p> Interp<'p> {
@@ -94,6 +97,7 @@ impl<'p> Interp<'p> {
             stopped: 0,
             watch: self.watch.clone(),
             names: None,
+            memos: Memos::new(),
         }
     }
 

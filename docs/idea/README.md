@@ -56,10 +56,13 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | **Kinds** | | |
 | `type`: record, sum, alias, range, `T where claim` | yes | f01-records, f02-sums, f03-ranges-claims |
 | the end of a range in a type: a literal, a constant, whole numbers computed from those | yes | num-sizes |
-| `Text[1..=500]`, `Text[6]`: a text by its size in code points; a literal of another size is an error before the run | yes | types-sized |
-| `type` with a range end that a call gives, a size on anything but `Text` (`Bytes[16]`), a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
+| `Text[1..=500]`, `Text[6]`: a text by its size in code points, `Bytes[16]` by its bytes; a literal of another size is an error before the run | yes | types-sized, types-sized-bytes |
+| `type` with a range end that a call gives, a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
+| a value of `Bytes` or of `Bytes[16]` drawn for a parameter of a test or a law | refused | E-UNSUPPORTED/draw-of-bytes |
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
-| a bound on a type parameter, one on a `rule`, a function type outside a `fn`, `@cases` of a generic `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-cases, E-UNSUPPORTED/generic-growing |
+| `@cases` of a generic `fn`: each row at the types of its own arguments | yes | types-generics-rows |
+| a call of what an expression gives: `adder(2)(n)`, `(x => x + 1)(n)`, `steps[i](n)` | yes | types-called-results |
+| a bound on a type parameter, one on a `rule`, a function type outside a `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-growing |
 | `fn` `rule` `law` `test` in the braces of a type: `s.end()`, `Span.until(3)` | yes | types-members |
 | `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; the engine runs them one after the other, the printers refuse them | yes | machine-ring |
 | `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type; the engine runs them, the printers refuse them | yes | machine-arrays |
@@ -74,11 +77,11 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace | yes | world-events |
 | `kind`: a library's, or of a module of the program | yes | vocab-errors, vocab-own-kind |
 | `flow` with `@edge`, `via:` and `by:` | yes | access-flow-edges |
-| `after:` on an `@edge`, a length of time: the record takes the edge by itself | yes | access-flow-deadline |
+| `after:` on an `@edge`, a length of time or a constant that is one: the record takes the edge by itself | yes | access-flow-deadline |
 | a `by:` that only the write can ask about; the printers refuse a rule that is asked about one move at its start and makes others | yes | access-flow-asked |
-| an `after:` that is no length of time as it stands; a flow with one of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/after-of-a-constant, E-UNSUPPORTED/after-inside-an-option, E-UNSUPPORTED/flow-in-a-list |
-| in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list; kinds and notes of the modules it uses | yes | vocab-type-and-state, vocab-lists, vocab-nested |
-| in the template of a `kind`: a `handler`, type parameters, copies of copies, a local called as one in a use | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies, E-UNSUPPORTED/local-of-a-template |
+| an `after:` of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/after-inside-an-option, E-UNSUPPORTED/flow-in-a-list |
+| in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list; kinds and notes of the modules it uses; locals of its own beside those of a use | yes | vocab-type-and-state, vocab-lists, vocab-nested, vocab-locals |
+| in the template of a `kind`: a `handler`, type parameters, copies of copies | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies |
 | in the template of a `kind`: `@each` on a parameter, `this.kept.f`, `f.lent`; `@requires` on a kind | yes | vocab-remembers, vocab-systems, vocab-lent |
 | `@mmio(addr) layout` of `use kernel;`, a kind that the toolchain opens (`foreign expand "layout"`): registers, `.read()`, `.write(x)`, `@ro` `@wo` `@at`, `Uart.writes` in a test; the engine runs them, the printers refuse them | yes | machine-uart |
 | a `layout` that is no device: `encode`, `decode`, bits | refused | E-UNSUPPORTED/layout-in-memory |
@@ -124,7 +127,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@access(owner -> all)` on a `state` of rows: who may write one, and what a `fn` with an `@access` sees | yes | access-rows |
 | a `task` that asks a `fn` with an `@access` | refused | E-UNSUPPORTED/query-in-a-task |
 | `@access` on a `task`, asked at each start and call | yes | access-task |
-| `@assume` on anything else, `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
+| `@memo(size: n)` on a `fn` that reads no state | yes | notes-memo |
+| `@assume` on anything else, `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-place |
 | `@pii` `@secret` `@tenant`, any note on a parameter or a field | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
 | `@pii` `@secret` on a type, a state, a field, a parameter; the reply of a rule may still have one | yes | types-labels, draws-of-labels |
 | `@tenant`; a note on a parameter of an `app` | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
@@ -159,10 +163,10 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | the data of an error that no `type` declares, in a pattern | refused | E-UNSUPPORTED/error-data-in-a-pattern |
 | a world that stands for the one state of its module: `s.before[k]` | yes | types-single-world |
 | lambdas: `it`, `x => ...`, a block | yes | f18-lambdas |
-| a pattern as a lambda's parameter | refused | E-UNSUPPORTED/lambda-pattern |
 | patterns: literal, variant, tuple, name, `_` | yes | f02-sums, f21-tuples |
 | a `.is(...)` that binds a name | yes | types-is-bindings |
 | patterns: a range of `Int`, a record; every value has an arm and every arm a value | yes | types-patterns |
+| a pattern as a parameter of a lambda: `((a, b), n) => ..`, `Line(sku, qty) => ..` | yes | types-patterns-in-lambdas |
 | a pattern that is a range of another type | refused | E-UNSUPPORTED/pattern-range-of-text |
 | `"hi {name}"` | yes | f09-text-interpolation |
 | `Time`: `90s`, `1.5h`, `t in 9h..<17h`, `t.div(1min, floor)` | yes | num-time |
@@ -173,7 +177,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `re".."` | refused | E-UNSUPPORTED/text-prefix |
 | an escape that no text and no `Bytes` has: `"\q"`, `b"\q"` | refused | E-UNSUPPORTED/bytes-escape |
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
-| `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
+| `grid[1, 2]`, `(x: 1, y: 2)` | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named |
 | `mut` on a parameter of a rule, `mut place` at the call, `ref` into a `machine` body | yes | machine-members, machine-lent, access-flow-lent |
 | `own T` into and out of a `machine` rule, `s.live(T)` in a law; the engine and the LIR run them, the printers refuse them | yes | machine-own |
 | **Modules** | | |

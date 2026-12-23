@@ -1,1 +1,0 @@
-fn f(ps: List[(Int, Int)]) -> List[Int] = ps.map(((a, b), c) => a + b); //~ E-UNSUPPORTED

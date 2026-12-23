@@ -139,12 +139,11 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         // What it may fail with is checked before anything is lowered.
         fails: _,
         budget,
-        memo,
+        memo: _,
     } = d;
     sized(generics)?;
     header(info, params)?;
-    cost(budget)?;
-    none(memo.as_ref().map(|m| m.span), "`@memo`")
+    cost(budget)
 }
 
 pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {

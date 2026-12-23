@@ -168,16 +168,20 @@ impl<'l> Machine<'l> {
                     },
                 }
             }
-            (DTy::Len { of, lo, hi }, Value::Text(t)) if **of == DTy::Text => {
-                let size = t.chars().count() as u64;
+            (DTy::Len { of, lo, hi }, _) => {
+                let size = match (&**of, v) {
+                    (DTy::Text, Value::Text(t)) => t.chars().count() as u64,
+                    (DTy::Bytes, Value::Bytes(b)) => b.len() as u64,
+                    (DTy::Text | DTy::Bytes, _) => return self.conform(v, of, labels),
+                    _ => return Err(new_type(ty)),
+                };
                 if (*lo..=*hi).contains(&size) {
                     Ok(None)
                 } else {
                     no(&format!("of a size in {lo}..={hi}: it has {size}"))
                 }
             }
-            (DTy::Len { of, .. }, _) if **of == DTy::Text => no("Text"),
-            (DTy::Regex | DTy::Data | DTy::Len { .. }, _) => Err(new_type(ty)),
+            (DTy::Regex | DTy::Data, _) => Err(new_type(ty)),
             (DTy::Func(..), Value::Func(_)) | (DTy::Trace(_), Value::Trace(_)) | (DTy::Unchecked(_), _) => Ok(None),
             (DTy::Func(..), _) => no("a function"),
             (DTy::Trace(_), _) => no("a Trace"),

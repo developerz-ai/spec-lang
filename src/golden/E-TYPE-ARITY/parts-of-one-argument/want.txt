@@ -1,0 +1,32 @@
+parse   ok       1 file
+check   error    4 errors
+  error[E-TYPE-ARITY]: the function here is given 1 argument(s), and this one takes 2
+    --> <dir>/main.slg:4:62-4:77  in main.dot body
+    |
+  4 | fn dot(xs: List[Int], ys: List[Int]) -> Int = xs.zip(ys).map((x, y) => x * y).sum(); //~ E-TYPE-ARITY
+    |                                                              ^^^^^^^^^^^^^^^
+     = expected 1 parameter(s), found 2
+     = edit: replace `(x, y)` with `((x, y))`
+     = the one argument is a tuple: a pattern takes it apart
+  error[E-TYPE-ARITY]: the function here is given 1 argument(s), and this one takes 2
+    --> <dir>/main.slg:5:59-5:78  in main.shown body
+    |
+  5 | fn shown(m: Map[Text, Int]) -> List[Text] = m.entries.map((k, v) => "{k}={v}");      //~ E-TYPE-ARITY
+    |                                                           ^^^^^^^^^^^^^^^^^^^
+     = expected 1 parameter(s), found 2
+     = edit: replace `(k, v)` with `Entry(k, v)`
+     = the one argument is a record: a pattern takes it apart
+  error[E-TYPE-ARITY]: the function here is given 1 argument(s), and this one takes 2
+    --> <dir>/main.slg:6:42-6:57  in main.count body
+    |
+  6 | fn count(ls: List[Line]) -> Int = ls.map((_, qty) => qty).sum();                     //~ E-TYPE-ARITY
+    |                                          ^^^^^^^^^^^^^^^
+     = expected 1 parameter(s), found 2
+     = edit: replace `(_, qty)` with `Line(_, qty)`
+     = the one argument is a record: a pattern takes it apart
+  error[E-TYPE-ARITY]: the function here is given 1 argument(s), and this one takes 2
+    --> <dir>/main.slg:7:48-7:63  in main.triple body
+    |
+  7 | fn triple(xs: List[Int]) -> List[Int] = xs.map((a, b) => a + b);                     //~ E-TYPE-ARITY
+    |                                                ^^^^^^^^^^^^^^^
+     = expected 1 parameter(s), found 2

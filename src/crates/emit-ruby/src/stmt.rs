@@ -27,6 +27,7 @@ fn returns_in(b: &Block) -> usize {
             StmtKind::Return(_) => 1,
             StmtKind::For { body, .. } | StmtKind::While { body, .. } => returns_in(body),
             StmtKind::If { then, els, .. } => returns_in(then) + els.as_ref().map_or(0, returns_in),
+            StmtKind::Match { arms, .. } => arms.iter().map(|a| returns_in(&a.body)).sum(),
             _ => 0,
         })
         .sum()

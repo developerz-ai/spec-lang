@@ -4,7 +4,6 @@ use super::{Code, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
 use spec_lang_ir::{HandlerId, TypeId};
-use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, Lambda, LambdaBody};
 use spec_lang_lir::{Info, LTy, walk};
 use spec_lang_syntax::Span;
@@ -42,17 +41,9 @@ impl Code<'_, '_, '_> {
     }
 
     pub(super) fn call_lambda(&mut self, callee: &Expr, args: &[Expr]) -> Text {
-        let facts = &self.out.plan.facts;
-        let mut of_args = Effects::default();
-        args.iter().for_each(|a| of_args.add(&facts.expr(a)));
-        // The arguments come first; JavaScript evaluates the callee before them.
-        let in_order = facts.expr(callee).commutes(&of_args);
         let f = self.expr(callee);
         let args = self.list(args);
-        if in_order {
-            return Text::new(format!("{}({args})", f.at(prec::CALL)), prec::CALL);
-        }
-        self.runtime("apply", &[format!("[{args}]"), format!("() => {}", f.at(prec::ARROW))])
+        Text::new(format!("{}({args})", f.at(prec::CALL)), prec::CALL)
     }
 
     /// A function value. It keeps the values its locals had when it was made, so those that change later are copied.

@@ -189,13 +189,16 @@ impl Interp<'_> {
             (Ty::Func(..), _) => no("a function"),
             (Ty::RangeOf(_), _) => no("a range"),
             (Ty::Atomic(inner) | Ty::Replicated(inner, _), _) => self.held(v, inner, asked),
-            (Ty::Len(of, lo, hi), Value::Text(t)) if **of == Ty::Text => {
-                let size = t.chars().count() as i128;
+            (Ty::Len(of, lo, hi), _) => {
+                let size = match (&**of, v) {
+                    (Ty::Text, Value::Text(t)) => t.chars().count() as i128,
+                    (Ty::Bytes, Value::Bytes(b)) => b.len() as i128,
+                    _ => return self.held(v, of, asked),
+                };
                 let fits = lo.known().is_some_and(|lo| lo <= size) && hi.known().is_some_and(|hi| size <= hi);
                 if fits { Ok(None) } else { no(&format!("a {}: its size is {size}", show_ty(self.prog, ty))) }
             }
-            (Ty::Len(of, ..), _) if **of == Ty::Text => no("Text"),
-            (Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Id(_) | Ty::Len(..), _) => self.conform_value(v, ty),
+            (Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Id(_), _) => self.conform_value(v, ty),
             // The body of a generic declaration run by itself: any value is one.
             (Ty::Param(_), _) => Ok(None),
         }

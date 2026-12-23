@@ -55,6 +55,7 @@ A vocabulary kind is checked on its expansion into core declarations; diagnostic
 
 ```text
 T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Token | Url | Time | Date | lo..=hi | lo..<hi
+    | Text[lo..=hi] | Text[n] | Bytes[lo..=hi] | Bytes[n]     by size, lo and n whole numbers known at build
     | N | Id[N] | Option[T] | List[T] | Set[T] | Map[T, T] | (T, ..., T)
     | B[u]                       B numeric, u a unit                    (§5)
     | T where φ                  φ : Bool with `self` bound
@@ -112,7 +113,10 @@ T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the 
           one text, nor are the place and the value of `n = n;`: either says nothing            E-VACUOUS
 T-Is      e ⇒ T ,  p ⇐ T ⊣ Γ';φ                       ⊢ e.is(p) ⇒ Bool ; where it holds, Γ' and φ are in scope
 T-Match   every arm p_i ⇐ T ; arms exhaustive and none dead (§6) ; result is the join
-T-Lam     checked against (x: S) -> R ;  `it` is the one parameter of an unnested lambda
+T-Lam     checked against (x: S) -> R ;  `it` is the one parameter of an unnested lambda ;
+          a parameter may be a pattern p ⇐ S that every value of S fits: `_`, a new name, a tuple or a record of
+          such. One that leaves a value out: E-MATCH-MISSING. `(a, b) => e` has two parameters, `((a, b)) => e` one
+T-Apply   e ⇒ (x: S) -> R ,  a ⇐ S                     ⊢ e(a) ⇒ R : e runs before a. Any other e is no function: E-TYPE-MISMATCH
 ```
 
 A join needs equal bases and keeps only claims both sides carry. Generic parameters are instantiated by first-order unification of argument types, left to right. A parameter that appears only in the result must be written (`parse[Select](raw)`), else `E-TYPE-AMBIG`. With no overloading and no implicit conversion, synthesis is unique.
@@ -249,7 +253,9 @@ N-Use               n ∈ Σ  (E-NOTE-UNKNOWN) ;  kind(d) ∈ allows(n)  (E-NOTE
                     `self` on a type, `result` and old(...) in @post, `by` in @access
 N-Once              a note appears once per declaration unless declared repeatable
                     (@guard, @edge, @access clauses, @retry)                           E-NOTE-DUP
-N-Clash             pairs declared contradictory, e.g. @memo with @alloc(none)        E-NOTE-CLASH
+N-Clash             pairs declared contradictory: @memo with @alloc(none)             E-NOTE-CLASH
+N-Memo              @memo(size: n) stands on a fn with ε = ∅ whose parameters hold no function; n > 0. @pre is
+                    asked of each call, the body runs where no result is kept, and a failure is not kept
 N-Access            a declaration someone can call in to (a calling trigger, an app surface) has @access;
                     where the trigger has no caller, as a command line, one that takes `by`  E-ACCESS-MISSING
                     a clause that names `by` stands on a declaration with that parameter      E-ACCESS-ORPHAN

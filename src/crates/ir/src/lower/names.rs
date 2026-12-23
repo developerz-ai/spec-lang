@@ -10,6 +10,7 @@ use crate::core::CoreHead;
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
+use crate::name::Name;
 use crate::names::{NameTarget, NameUse};
 use crate::num::Word;
 use crate::program::{ERR_TAG, OK_TAG, SOME_TAG, TypeDef};
@@ -143,7 +144,7 @@ impl Lowerer {
     }
 
     /// Bind a local, refusing to shadow a local or a module-level name.
-    pub(crate) fn bind_local(&self, cx: &mut Cx, name: &str, mutable: bool, word: Span) -> R<()> {
+    pub(crate) fn bind_local(&self, cx: &mut Cx, name: &str, mutable: bool, word: Span) -> R<Name> {
         let own = || match self.in_module(cx.module, name, word).ok()? {
             Binding::Decl(d) => Some(Some(self.prog.info(d).name_span)),
             _ => Some(None),
@@ -159,27 +160,21 @@ impl Lowerer {
                 None => d,
             });
         }
-        self.apart(cx, name, word)?;
-        self.push_local(cx, name, mutable, word);
-        Ok(())
+        Ok(self.push_local(cx, name, mutable, word))
     }
 
-    /// The template of a kind and a use of it do not see each other's locals, and two of one name in one body are not
-    /// told apart behind this stage.
-    pub(crate) fn apart(&self, cx: &Cx, name: &str, word: Span) -> R<()> {
-        if name != "_" && cx.locals.iter().any(|l| l.name == name && l.bound.file != word.file) {
-            let what = format!("`{name}` in both the template of a kind and a use of it");
-            return Err(IrError::unsupported(word, what));
-        }
-        Ok(())
-    }
-
-    /// [`Self::bind_local`] of a name known to be free.
-    pub(crate) fn push_local(&self, cx: &mut Cx, name: &str, mutable: bool, word: Span) {
+    /// [`Self::bind_local`] of a name known to be free. Gives what the local is called from here on: the template of a
+    /// kind and a use of it do not see each other's locals, and behind this stage a name in a body is one local.
+    pub(crate) fn push_local(&self, cx: &mut Cx, name: &str, mutable: bool, word: Span) -> Name {
+        let mut is = Name::new(name);
         if name != "_" {
             self.record(word, NameTarget::Local(word));
+            if cx.locals.iter().any(|l| l.name == name && l.bound.file != word.file) {
+                is = Name::new(&format!("${name}{}", cx.locals.len()));
+            }
         }
-        cx.locals.push(Local { name: name.to_string(), mutable, ty: None, bound: word });
+        cx.locals.push(Local { name: name.to_string(), is, mutable, ty: None, bound: word });
+        is
     }
 
     /// The error of a name that did not resolve.

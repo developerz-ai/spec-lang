@@ -40,6 +40,7 @@ impl<'p> Interp<'p> {
             stopped: 0,
             watch: None,
             names: None,
+            memos: Vec::new(),
         };
         if !shared.starts(&mut it) {
             let started = it.started();

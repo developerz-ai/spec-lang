@@ -11,7 +11,7 @@ use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{ConstId, FnId, HandlerId, PretendId, RuleId, StateId};
 use spec_lang_syntax::Span;
-use spec_lang_world::{Record, stack};
+use spec_lang_world::{Memo, Record, stack};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -181,6 +181,8 @@ pub struct Machine<'l> {
     pub(super) stopped: usize,
     /// The values that were held to their types already (`conform.rs`).
     pub(super) found: Found<'l>,
+    /// The results that a `fn` with `@memo` keeps; a fork has none.
+    memos: BTreeMap<FnId, Memo<Vec<Value<'l>>, Value<'l>>>,
     /// Reads that take the value out of the local: how the test of [`crate::facts::LastReads`] sees one that is wrong.
     #[cfg(test)]
     pub(crate) last: Option<Rc<crate::facts::LastReads<'l>>>,
@@ -205,6 +207,7 @@ impl<'l> Machine<'l> {
             past: None,
             stopped: 0,
             found: Found::default(),
+            memos: BTreeMap::new(),
             #[cfg(test)]
             last: None,
         }
@@ -264,6 +267,7 @@ impl<'l> Machine<'l> {
             past: None,
             stopped: 0,
             found: Found::default(),
+            memos: BTreeMap::new(),
             #[cfg(test)]
             last: self.last.clone(),
         }
@@ -457,14 +461,20 @@ impl<'l> Machine<'l> {
         self.is_called(Callee::Fn(f), &env);
         self.guards(&mut env, &d.guards)?;
         self.owes(&mut env, &d.info, &d.params, &d.pre)?;
-        if d.memo.is_some() {
-            return Err(Diag::unsupported(d.info.span, "`@memo`").into());
+        let args = d.memo.map(|_| env.vars.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>());
+        if let Some(args) = &args
+            && let Some(kept) = self.memos.get(&f).and_then(|m| m.get(args))
+        {
+            return Ok(kept.clone());
         }
         self.before(&mut env, &d.info, &d.olds)?;
         let body = Self::body(&d.info, &d.body)?;
         let v = self.eval(&mut env, body)?;
         self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
         self.promised(&mut env, &d.info, &d.params, &d.post, &v)?;
+        if let (Some(size), Some(args)) = (d.memo, args) {
+            self.memos.entry(f).or_insert_with(|| Memo::new(size)).keep(args, v.clone());
+        }
         Ok(v)
     }
 

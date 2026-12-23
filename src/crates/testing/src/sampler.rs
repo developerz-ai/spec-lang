@@ -3,7 +3,7 @@
 
 use crate::generate::{Draw, value};
 use crate::law::{Law, says, says_of_values};
-use crate::plan::{Check, at_row, checks};
+use crate::plan::{Check, checks};
 use crate::property::{args_of, run_with};
 use crate::reach::Around;
 use crate::scenario::{Ctx, run_case};
@@ -57,7 +57,7 @@ pub fn examples(
         let decl = p.qualified(p.info(check.decl()));
         // How it ends is a check's to say.
         match check {
-            Check::Row(table, i) => drop(run_case(&mut ctx, table, &table.rows(p)[i], &decl, at_row(i))),
+            Check::Row(table, i) => drop(run_case(&mut ctx, table, i, &decl)),
             Check::Test(t) => drop(ctx.run_test(t, Vec::new())),
             Check::Property(_) | Check::Law(_) => {
                 let Some(subject) = check.of_values(p) else { continue };

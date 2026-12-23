@@ -1,0 +1,48 @@
+// vocab-locals pins: the template of a kind and a use of it each have their own locals. A use may call one as the template
+// does, `sum`, `x` or `value`, as a name of a lambda, a `var`, a pattern or a `let`, and each reads its own.
+use house;
+
+counted total(n: Int) = [n, n + 1].map(sum => sum * 10).sum();
+counted nested(n: Int) = [n].map(x => [x].map(sum => sum + x).sum()).sum();
+
+paired both(n: Int) =
+  [n]
+    .map(first => {
+      match (first, 1) {
+        (x, second) => { return x + second; }
+      }
+    })
+    .sum();
+
+kept tally(n: Int) = {
+  let value = n * 2;
+  return value + 1;
+}
+
+kept summed(n: Int) = {
+  var value = n;
+  for data in [1, 2, 3] { value = value + data; }
+  return value;
+}
+
+kept matched(n: Int) = match (n, 1) {
+  (value, data) => value + data;
+}
+
+@cases(1 -> 90, 0 -> 30)
+pub fn total_of(n: Int) -> Int = total(n);
+
+test each_reads_its_own = {
+  nested(5) -> 30;
+  both(3) -> (4, 12);
+}
+
+test a_rule_has_its_own_too = {
+  tally.keep(3);
+  tally.keep(1);
+  assert tally == 10;
+  summed.keep(1);
+  assert summed == 7;
+  matched.keep(5);
+  assert matched == 6;
+}

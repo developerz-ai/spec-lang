@@ -82,7 +82,7 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 
 | Where | What |
 |---|---|
-| `LTy`, `DTy` | `Id Date Url Regex Data`. A `Len` is of `Text` alone: `Text[1..=200]`, its size in code points; the evaluator and the printers take it. `Id` and `Date` are whole numbers at run time, as `Time`, `Decimal` and `Word` are: the type is what `show`, `conform` and a draw go by |
+| `LTy`, `DTy` | `Id Date Url Regex Data`. A `Len` is of `Text` or `Bytes`: `Text[1..=200]`, its size in code points, `Bytes[16]`, in bytes; the evaluator and the printers take it. `Id` and `Date` are whole numbers at run time, as `Time`, `Decimal` and `Word` are: the type is what `show`, `conform` and a draw go by |
 | `ExprKind` | `Project` · `Start`, which `expand` takes away as it does `Emit` · of a task `Step Look All Race` · `Engine` of a task, an outage, an `Id` or a token · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
 | `Place` | `PlaceStep::ArrayIndex` |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `task` of a rule; `Body::Machine`, `Body::Template` |

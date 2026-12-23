@@ -1,2 +1,0 @@
-@memo(size: 1000) //~ E-UNSUPPORTED
-fn square(n: Int) -> Int = n * n;

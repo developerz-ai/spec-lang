@@ -26,6 +26,7 @@ mod entries;
 mod fails;
 mod flows;
 mod lint;
+mod memo;
 mod neighbours;
 mod note_args;
 mod own;
@@ -57,6 +58,7 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     let is_typed = errors.is_empty();
     let (fns, rules) = effects::infer(&prog);
     errors.extend(effects::check_uses(&prog, &fns, &rules));
+    errors.extend(memo::check_memos(&prog, &fns));
     errors.extend(access::check_access(&prog, &fns));
     errors.extend(flows::check_flows(&prog, &fns));
     errors.extend(entries::check_entries(&prog, &rules));

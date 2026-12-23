@@ -24,6 +24,10 @@ impl Env {
         Env { targs: targs.to_vec(), ..Env::default() }
     }
 
+    pub(crate) fn targs(&self) -> &[TyArg] {
+        &self.targs
+    }
+
     /// The locals of one call of a lambda that `saw` these.
     pub(super) fn of_lambda(targs: &[TyArg], saw: &Rc<Vec<(Name, Value)>>, params: usize) -> Env {
         Env { targs: targs.to_vec(), seen: saw.clone(), vars: Vec::with_capacity(params), olds: Vec::new() }

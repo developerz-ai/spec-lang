@@ -112,6 +112,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `machine-arrays` | 8 | `Array[T, n]` and value parameters: zeros at the start, items as places, read as a list, sizes computed in the type of a field, a bitmap whose rules and functions stand in the braces of its type; the printers refuse it |
 | `machine-own` | 12 | owned values: handed on, given back, read to their end, given back by a refused call; `s.live(T)` in laws whose traces call with what somebody owns, two runs side by side and two given worlds among them; the printers refuse it |
 | `notes-budgets` | 3 | `@alloc(none)` on a `fn` and a rule that look at collections, write places and read the clock, and keep nothing of unknown size; `@within` of both, stated; the printers refuse it |
+| `notes-memo` | 17 | `@memo(size: n)`: recurrences that would never end without it, a size of one, a failure that is worked out again, records, texts, a type parameter and a default as arguments |
 | `machine-pages` | 5 | the page allocator of a kernel, on `kernel.Bitmap`: a page has one owner from `alloc` to `release`, and no two owners ever hold one; the printers refuse it |
 | `machine-ring` | 7 | `Atomic[T]` in a state, in a record and lent: `load` `store` `replace_if` `fetch_add` in their orders, past the largest number, a queue between a writer and a reader, `s.head` in laws; the printers refuse it |
 | `machine-uart` | 5 | a device: registers at their places, each access once and in order, a test that plays the device, a trace in which it changes what can be read; the printers refuse it |
@@ -131,8 +132,11 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
 | `types-generics` | 7 | types and functions with type parameters, each used at several types: a tree, a pair, claims, defaults and an alias on a parameter, functions as arguments, writes inside a generic record |
+| `types-generics-rows` | 27 | `@cases` of a generic `fn`: each row at the types of its own arguments, an empty list, a refusal, a default, two parameters, a type that holds itself |
 | `types-generics-names` | 5 | what an instance is called meets a declared name (`Pair[Int, Text]` beside a `PairIntText`, `twice[Int]` beside a `twice_int`), arguments of every kind; `show` writes the name in the source |
 | `types-generics-lent` | 1 | a function whose result is another module's generic type over one of its own module |
+| `types-patterns-in-lambdas` | 16 | a tuple, a record and `_` as a parameter of a lambda, at any depth, beside names, before an expression and a block; the same as a `match` in it |
+| `types-called-results` | 19 | a call of what an expression gives: a call once and twice, a lambda in parentheses, an `if`, an item of a list; the function before its arguments |
 | `types-fails` | 4 | `@fails` of a `pub` declaration: its own errors, those of what it calls, not `Missing`, not what `else` handles |
 | `types-is-bindings` | 13 | names that `.is(..)` binds: in scope of the rest of an `and`, of what an `implies`, an `if` or a `while` decides, of later guards and the body; they keep their value when the place they came from is written; the left side runs once |
 | `types-match-arms` | 3 | the arms of a statement `match` give values of several types, or none |
@@ -142,6 +146,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-patterns` | 6 | patterns that are a range or a record, alone and inside others; a `match` over a range that is written needs no `_` |
 | `types-single-world` | 8 | a world seen from a module with one state stands for that state, by index, by member and by method, and in a law over single states; beside another module that has several |
 | `types-sized` | 16 (5 fail) | `Text[1..=8]`, `Text[3]`, `Text[0..<3]`: a size in code points, of an accent of its own, an emoji and a family of three; the empty text; asked of an argument, a field, a result, a key and a write; draws reach both ends |
+| `types-sized-bytes` | 10 (3 fail) | `Bytes[4]`, `Bytes[1..=8]`, `Bytes[0..<3]`: a size in bytes, with ends that are constants; asked of an argument, a field, a result, a key and a write |
 | `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
 | `values-lent` | 35 | what a function gives another, what a loop or a library function is asked about, and a constant stay what they are, whatever is done to a copy: items of items, a part given while the world changes, texts in order beside an item |
@@ -188,6 +193,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-task` | 2 | a task as a part of a use of a kind, called by a test and by another task |
 | `vocab-notes` | 7 | notes that stand for declarations beside a state and a function: their arguments by name, a part of the note's own, a note that adds one, two uses side by side, from another module |
 | `vocab-nested` | 8 | a kind made of the kinds and the notes of another module: parts of parts, each use with its own, laws of an inner template |
+| `vocab-locals` | 4 | a template and a use that call their locals alike, `sum`, `x`, `value`: a `var`, a `for`, a lambda, a pattern and a `let` each read their own |
 | `vocab-remembers` | 4 | a rule of a kind that takes some of the fields as its parameters, and a state for each of the others, which it reads by the name of the field |
 | `vocab-systems` | 3 | a kind whose use is a rule, which calls a part of its own for each key that all of the named states have; a note on the use stands for a rule that calls it |
 | `vocab-lent` | 4 (1 fails) | the same, and the rows that the use says are `mut` are lent to that part, whose contract is the one that the use states, for which the printers refuse it |

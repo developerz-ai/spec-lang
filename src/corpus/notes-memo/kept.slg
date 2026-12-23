@@ -1,0 +1,70 @@
+// notes-memo pins: `@memo(size: n)` keeps the last n results of a `fn` and changes none of them: a recurrence that would take
+// 2^120 calls, a size of one that throws out what it needs again, a failure that is worked out each time, a record and a text
+// as arguments, a type parameter and a default.
+
+@memo(size: 500)
+@cases(0 -> 0, 1 -> 1, 10 -> 55, 90 -> 2880067194370816120)
+pub fn fib(n: 0..=180) -> Int = if n < 2 then n else fib(n - 1) + fib(n - 2);
+
+const FEW: Int = 1;
+
+@memo(size: FEW)
+@cases(1 -> 1, 12 -> 144)
+pub fn fib_of_one(n: 0..=20) -> Int = if n < 2 then n else fib_of_one(n - 1) + fib_of_one(n - 2);
+
+type Cell(row: 0..=40, col: 0..=40);
+
+@memo(size: 2000)
+@cases(Cell(0, col: 0) -> 1, Cell(2, col: 2) -> 6, Cell(16, col: 16) -> 601080390)
+pub fn ways(c: Cell) -> Int =
+  if c.row == 0 or c.col == 0 then 1
+  else ways(c.with(row: c.row - 1)) + ways(c.with(col: c.col - 1));
+
+@memo(size: 1000)
+@cases(("kitten", "sitting") -> 3, ("", "abc") -> 3, ("same", "same") -> 0)
+pub fn distance(a: Text, b: Text) -> Int =
+  if a == "" then b.size
+  else if b == "" then a.size
+  else if a.take(1) == b.take(1) then distance(a.drop(1), b: b.drop(1))
+  else 1
+    + distance(a.drop(1), b: b)
+      .min(distance(a, b: b.drop(1)))
+      .min(distance(a.drop(1), b: b.drop(1)));
+
+@memo(size: 3)
+@fails(Odd)
+pub fn half(n: Int) -> Int = if n mod 2 == 0 then n.div(2, floor) else fail Odd;
+
+@memo(size: 2)
+fn last_of[T](xs: List[T], other: T) -> T = xs.last else other;
+
+@memo(size: 4)
+fn least(n: Int, by: Int = n * 2) -> Int = n.min(by);
+
+test the_large_ones = {
+  fib(180) -> 18547707689471986212190138521399707760;
+  ways(Cell(20, col: 20)) -> 137846528820;
+  distance("a fine day for a walk", b: "a dying fire, or talk") -> 12;
+}
+
+test a_failure_is_no_result = {
+  half(3) -> fail Odd;
+  half(4) -> 2;
+  half(3) -> fail Odd;
+  assert (half(5) else 9) == 9;
+}
+
+test each_type_has_its_own = {
+  assert last_of([1, 2], other: 0) == 2 and last_of(["1", "2"], other: "") == "2";
+  assert last_of([], other: 5) == 5
+    and last_of([], other: "x") == "x"
+    and last_of([1, 2], other: 0) == 2;
+}
+
+test a_default_is_an_argument = {
+  assert least(3) == 3 and least(3, by: 1) == 1 and least(3) == 3 and least(3, by: 6) == 3;
+}
+
+test asked_again_it_is_the_same(n: 0..=180, m: -9..=9) = {
+  assert fib(n) == fib(n) and (try_call(half(m)) == try_call(half(m)));
+}

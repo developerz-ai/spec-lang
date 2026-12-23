@@ -1,0 +1,28 @@
+// Kinds whose templates have locals of their own: a `var`, a `for`, a lambda, a pattern, a `let` behind the body of the use.
+
+@allows(module)
+kind counted(data: List[Field]) -> Int {
+  fn this(data) -> Int = {
+    var sum = 0;
+    for x in [1, 2] { sum = sum + x * body; }
+    return sum;
+  }
+}
+
+@allows(module)
+kind paired(data: List[Field]) -> Int {
+  fn this(data) -> (Int, Int) = match (body, [1, 2].map(x => x * body).sum()) {
+    (first, second) => (first, second);
+  }
+}
+
+@allows(module)
+kind kept(data: List[Field]) -> Int {
+  pub state this: Int = 0;
+
+  @uses(this.write)
+  rule keep(data) = {
+    let value = body;
+    this = this + value;
+  }
+}

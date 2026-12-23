@@ -1,0 +1,3 @@
+// In a `match` a name in scope compares. A parameter is a new name, inside a pattern too.
+fn f(a: Int, ps: List[(Int, Int)]) -> List[Int] = ps.map(((a, b)) => a + b); //~ E-NAME-SHADOW
+fn g(ps: List[(Int, Int)]) -> List[Int] = ps.map(((x, x)) => x);             //~ E-NAME-SHADOW

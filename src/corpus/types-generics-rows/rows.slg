@@ -1,0 +1,41 @@
+// types-generics-rows pins: a `@cases` row of a generic `fn` is a call at the types of its own arguments, so one table may
+// hold rows of several types. An empty list says none, and any would do. A refusal, a default, a pair, a claim on the way out.
+
+type Tree[T] = Leaf | Node(left: Tree[T], item: T, right: Tree[T]);
+
+@cases(1 -> 1, "a" -> "a", (1, "b") -> (1, "b"), [true] -> [true])
+pub fn same[T](x: T) -> T = x;
+
+@cases([] -> 0, [1, 2] -> 2, ["a"] -> 1, [[], [1]] -> 2)
+pub fn count[T](xs: List[T]) -> Int = xs.fold(0, (n, _) => n + 1);
+
+@cases([1, 2, 3] -> [3, 2, 1], ["a", "b"] -> ["b", "a"], [] -> [])
+pub fn turned[T](xs: List[T]) -> List[T] = xs.fold([], (all, x) => [x] + all);
+
+@cases(([1], 0) -> 1, ([1], 1) -> fail Outside, (["a"], 0) -> "a", ([], 0) -> fail Outside)
+@fails(Outside)
+pub fn at[T](xs: List[T], i: Int) -> T = xs[i] else fail Outside;
+
+@cases((1, "a") -> ("a", 1), (none, [2]) -> ([2], none), (1.5kg, 2min) -> (2min, 1.5kg))
+pub fn swapped[A, B](a: A, b: B) -> (B, A) = (b, a);
+
+@cases(([1, 2]) -> 1, (["b", "a"]) -> 1, ([1, 2], 2) -> 2)
+pub fn first_of[T](xs: List[T], n: Int = 1) -> Int = xs.take(n).size;
+
+@cases(
+  Leaf -> [],
+  Node(Leaf, item: 1, right: Node(Leaf, item: 2, right: Leaf)) -> [1, 2],
+  Node(Node(Leaf, item: "a", right: Leaf), item: "b", right: Leaf) -> ["a", "b"],
+)
+pub fn items[T](t: Tree[T]) -> List[T] = match t {
+  Leaf => [];
+  Node(left, item, right) => items(left) + [item] + items(right);
+}
+
+@cases([1, 5, 3] -> 3, [] -> 0)
+pub fn width[T](xs: List[T]) -> 0..=3 = xs.size;
+
+test the_same_in_a_test = {
+  same(1) -> 1;
+  turned([1, 2]) -> [2, 1];
+}

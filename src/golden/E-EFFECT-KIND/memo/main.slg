@@ -1,0 +1,13 @@
+// What is kept would be the answer of yesterday: the state has changed since.
+state rate: Int = 2;
+
+@memo(size: 10) //~ E-EFFECT-KIND
+fn price(n: Int) -> Int = n * rate;
+
+fn rated(n: Int) -> Int = n * rate;
+
+@memo(size: 10) //~ E-EFFECT-KIND
+fn through(n: Int) -> Int = rated(n) + 1;
+
+@memo(size: 10)
+fn told(n: Int, rate_now: Int) -> Int = n * rate_now;

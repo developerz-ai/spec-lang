@@ -280,11 +280,12 @@ impl Lowerer {
             cx.body = if acts { BodyKind::Rule } else { BodyKind::Fn };
             let body = names
                 .iter()
-                .try_for_each(|(n, word)| self.bind_local(&mut cx, n, false, *word))
-                .and_then(|()| self.arm_body(&mut cx, acts, reply));
+                .map(|(n, word)| self.bind_local(&mut cx, n, false, *word))
+                .collect::<R<Vec<Name>>>()
+                .and_then(|params| Ok((params, self.arm_body(&mut cx, acts, reply)?)));
             cx.pop_to(mark);
-            let params = names.into_iter().map(|(n, _)| Name::from(n)).collect();
-            arms[i] = Some(PretendArm { params, body: body?, span });
+            let (params, body) = body?;
+            arms[i] = Some(PretendArm { params, body, span });
         }
         self.prog.pretends[id.index()].arms = arms;
         Ok(())

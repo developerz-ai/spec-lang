@@ -437,7 +437,8 @@ impl Facts {
                 fx.add(&own);
                 args.iter().filter(|a| matches!(a.ty, LTy::Func(..))).for_each(|a| fx.add(&self.apply(a)));
             }
-            ExprKind::CallLambda { callee, .. } => fx.add(&self.apply(callee)),
+            // It is a call of a function value also where the value is written in its place.
+            ExprKind::CallLambda { callee, .. } => fx.add(&Effects { applies: true, ..self.apply(callee) }),
             ExprKind::VariantField { by_tag, .. } => fx.stops |= by_tag.iter().any(Option::is_none),
             ExprKind::EventArg { by_rule, .. } => fx.stops |= by_rule.iter().any(|(_, i)| i.is_none()),
             ExprKind::Compare { links, .. } => links.iter().for_each(|(op, _)| fx.add(&prims::effects(*op, None, &[]))),

@@ -31,11 +31,6 @@ export function someOrElse<T>(value: () => Option<T>, fallback: () => T): T {
   return v.kind === "Some" ? v.value : fallback();
 }
 
-/** A function value called with `args`, which are evaluated before the function is. */
-export function apply<A extends readonly unknown[], R>(args: A, callee: () => (...args: A) => R): R {
-  return callee()(...args);
-}
-
 function equalItems(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((x, i) => equal(x, b[i]));
 }

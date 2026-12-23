@@ -1,11 +1,11 @@
-//! `@within` and `@alloc`: what a call may cost.
+//! `@within` and `@alloc`: what a call may cost; `@memo`: what is kept so that it costs less.
 
 use crate::error::IrError;
 use crate::ids::ModuleId;
 use crate::lower::Lowerer;
 use crate::lower::cx::R;
 use crate::lower::note::{clauses, notes_named};
-use crate::program::{Budget, Over, Within};
+use crate::program::{Budget, Memo, Over, Within};
 use spec_lang_syntax::ast;
 
 impl Lowerer {
@@ -17,6 +17,20 @@ impl Lowerer {
             return Err(IrError::error("E-NOTE-ARG", what.span, wrong).with_edit(what.span, "none"));
         }
         Ok(Budget { within: self.within_of(m, decl)?, no_alloc })
+    }
+
+    /// `@memo(size: 1000)`: how many results are kept.
+    pub(super) fn memo_of(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Option<Memo>> {
+        let Some(note) = notes_named(&decl.notes, "memo").next() else { return Ok(None) };
+        let Some(size) = note.args.iter().flatten().map(|a| &a.value).next() else {
+            return Err(IrError::error("E-NOTE-ARG", note.span, "`@memo` says how many results it keeps")
+                .with_expected("@memo(size: 1000)", self.prog.snippet(note.span))
+                .with_edit(note.span, "@memo(size: 1000)"));
+        };
+        match u64::try_from(self.const_int(m, size)?) {
+            Ok(n) if n > 0 => Ok(Some(Memo { size: n, span: note.span })),
+            _ => Err(IrError::error("E-NOTE-ARG", size.span, "`@memo` keeps one result or more")),
+        }
     }
 
     /// `@within(30s, over: stop)` of a task: no step begins later than that after the attempt did. Without `over:` nothing

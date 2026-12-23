@@ -1,7 +1,7 @@
 //! One run of a check, line by line: for whoever has read what is wrong and does not see why.
 
 use crate::counterexample::Counterexample;
-use crate::plan::{Check, at_row};
+use crate::plan::Check;
 use crate::property::run_with;
 use crate::scenario::{Ctx, run_case};
 use crate::trace::{Moves, Pair, replay};
@@ -21,7 +21,8 @@ pub fn steps(program: &Checked, config: Config, check: Check, case: Option<&Coun
         (Check::Row(table, i), _) => {
             let p = ctx.prog;
             // How it ends is known; what it does on the way is asked.
-            let _ = run_case(&mut ctx, table, table.rows(p).get(i)?, &p.qualified(p.info(check.decl())), at_row(i));
+            table.rows(p).get(i)?;
+            let _ = run_case(&mut ctx, table, i, &p.qualified(p.info(check.decl())));
         }
         (Check::Test(t), _) => drop(ctx.run_test(t, Vec::new())),
         (_, Some(Counterexample::Args(args))) => run_with(&mut ctx, check.of_values(&program.prog)?, args),

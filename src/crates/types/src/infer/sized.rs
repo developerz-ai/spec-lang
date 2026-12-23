@@ -7,19 +7,22 @@ use super::Body;
 use crate::text::written;
 use spec_lang_diag::Diag;
 use spec_lang_ir::shape::open;
-use spec_lang_ir::{Expr, ExprKind, Place, PlaceRoot, PlaceStep, Program, Ty, TypeDef};
+use spec_lang_ir::{Expr, ExprKind, Lit, Place, PlaceRoot, PlaceStep, Program, Ty, TypeDef};
 
 impl<'p> Body<'_, 'p> {
     /// `x` stands where `ty` is written.
     pub(super) fn fits(&mut self, x: &'p Expr, ty: &Ty) {
-        let ExprKind::Text(text) = &x.kind else { return };
+        let (size, what) = match &x.kind {
+            ExprKind::Text(text) => (text.chars().count() as i128, "a text"),
+            ExprKind::Lit(Lit::Bytes(bytes)) => (bytes.len() as i128, "bytes"),
+            _ => return,
+        };
         let (ty, _) = open(self.p, ty);
         let Ty::Len(_, lo, hi) = &*ty else { return };
-        let size = text.chars().count() as i128;
         if lo.known().is_none_or(|lo| lo <= size) && hi.known().is_none_or(|hi| size <= hi) {
             return;
         }
-        let what = format!("a text of the size {size} where the type is `{}`", written(self.p, &ty));
+        let what = format!("{what} of the size {size} where the type is `{}`", written(self.p, &ty));
         self.wrong(Diag::error("E-CLAIM", x.span, what));
     }
 

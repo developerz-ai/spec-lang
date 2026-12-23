@@ -118,7 +118,7 @@ impl<'p> Infer<'p> {
             told.push(of);
         }
         errors.extend(matches.iter().flat_map(|m| m.mistakes(p, &typed, &solver)));
-        let args = typed.insts.values_mut().flatten().filter_map(TypeArg::ty_mut);
+        let args = typed.insts.values_mut().chain(typed.rows.values_mut()).flatten().filter_map(TypeArg::ty_mut);
         for t in typed.types.iter_mut().chain(typed.results.values_mut()).chain(args) {
             *t = solver.closed(t);
         }

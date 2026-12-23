@@ -4,7 +4,7 @@
 use crate::counterexample::{BrokenTrace, Ended, Judged};
 use crate::found::{Found, Since};
 use crate::law::{self, run_law};
-use crate::plan::{Check, at_row, checks, checks_of};
+use crate::plan::{Check, checks, checks_of};
 use crate::premises::Asked;
 use crate::property::{self, run_property};
 use crate::report::{Begun, CheckResult, Evidence, Report, Status, Traces};
@@ -184,7 +184,7 @@ impl<'p> Runner<'p> {
         match check {
             Check::Row(table, i) => {
                 let decl = self.prog.qualified(self.prog.info(check.decl()));
-                match run_case(ctx, table, &table.rows(self.prog)[i], &decl, at_row(i)) {
+                match run_case(ctx, table, i, &decl) {
                     Ok((record, pending)) => Ended::pass(record.as_ref().map(Digest::from)).leaving(pending),
                     Err(d) => Ended::stopped(d),
                 }

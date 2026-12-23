@@ -45,10 +45,8 @@ impl Lowerer {
             AK::Index(base, args) if matches!(base.as_name(), Some("Decimal" | "Money")) => {
                 self.decimal_ty(e, base, args)
             }
-            AK::Index(base, args) if base.as_name() == Some("Text") => self.sized_ty(m, e, args),
-            AK::Index(base, _) if base.as_name() == Some("Bytes") => {
-                Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span))))
-            }
+            AK::Index(base, args) if base.as_name() == Some("Text") => self.sized_ty(m, e, Ty::Text, args),
+            AK::Index(base, args) if base.as_name() == Some("Bytes") => self.sized_ty(m, e, Ty::Bytes, args),
             AK::Index(base, args) => {
                 let name = base.as_name().unwrap_or("");
                 if name == "Trace" {
@@ -190,10 +188,13 @@ impl Lowerer {
         }
     }
 
-    /// `Text[1..=200]`, `Text[6]`: a text by its size, which counts code points as `size` does.
-    fn sized_ty(&self, m: ModuleId, e: &ast::Expr, args: &[ast::Arg]) -> R<Ty> {
+    /// `Text[1..=200]`, `Text[6]`, `Bytes[16]`: a text or bytes by their size, which counts code points or bytes as `size`
+    /// does.
+    fn sized_ty(&self, m: ModuleId, e: &ast::Expr, of: Ty, args: &[ast::Arg]) -> R<Ty> {
+        let is_text = of == Ty::Text;
         let [ast::Arg { name: None, value, .. }] = args else {
-            let what = "`Text[..]` takes the sizes it may have: `Text[1..=200]`";
+            let form = if is_text { "`Text[1..=200]`" } else { "`Bytes[16]`" };
+            let what = format!("`{}[..]` takes the sizes it may have: {form}", if is_text { "Text" } else { "Bytes" });
             return Err(IrError::error("E-TYPE-ARITY", e.span, what));
         };
         let (lo, hi) = match &value.kind {
@@ -205,13 +206,14 @@ impl Lowerer {
             }
         };
         if lo < 0 || hi < lo {
-            let what = format!("no text has a size of `{}`", self.prog.snippet(value.span));
+            let what = if is_text { "no text has" } else { "no bytes have" };
+            let what = format!("{what} a size of `{}`", self.prog.snippet(value.span));
             return Err(IrError::error("E-CLAIM", value.span, what));
         }
         if hi > i128::from(u32::MAX) {
-            return Err(IrError::unsupported(value.span, "a size beyond 32 bits"));
+            return Err(IrError::error("E-CLAIM", value.span, "a size is at most 4294967295, 32 bits"));
         }
-        Ok(Ty::Len(Box::new(Ty::Text), Size::Is(lo), Size::Is(hi)))
+        Ok(Ty::Len(Box::new(of), Size::Is(lo), Size::Is(hi)))
     }
 
     /// `Float[m/s]`. A value counts in base units, so the type names no other: a `Float[km]` would hold metres.

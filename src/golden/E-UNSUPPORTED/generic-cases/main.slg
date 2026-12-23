@@ -1,2 +1,0 @@
-@cases((1) -> 1)
-fn same[T](x: T) -> T = x; //~ E-UNSUPPORTED

@@ -109,7 +109,7 @@ impl Lowerer {
             return Err(wrong(args.first().map_or(n.span, |a| a.span), "an edge starts with the move: `A -> B`"));
         };
         let (from, to) = (self.variant_of(sum, from)?, self.variant_of(sum, to)?);
-        let after = named("after").map(|t| self.stay(sum, to, t)).transpose()?;
+        let after = named("after").map(|t| self.stay(m, sum, to, t)).transpose()?;
         let Some(rule) = named("via") else {
             return match (after, named("by")) {
                 (None, _) => Err(wrong(n.span, "nothing takes this edge: `via:` names a rule, `after:` a time")),
@@ -131,15 +131,20 @@ impl Lowerer {
         Ok(Edge { from, to, via: Some(via), by, by_at: arg("by").map(|a| a.span), after, span: n.span })
     }
 
-    /// `after: 7d`, in nanoseconds: how long a record has one variant before it takes the variant `to` by itself.
-    fn stay(&self, sum: TypeId, to: u32, e: &ast::Expr) -> R<i128> {
-        let written = if let AK::Num(s) = &e.kind { Some(self.lower_number(s, e.span)?) } else { None };
+    /// `after: 7d`, `after: WEEK`, in nanoseconds: how long a record has one variant before it takes the variant `to` by
+    /// itself.
+    fn stay(&self, m: ModuleId, sum: TypeId, to: u32, e: &ast::Expr) -> R<i128> {
+        let written = self.const_text(m, e, |_, e| match &e.kind {
+            AK::Num(s) => self.lower_number(s, e.span).map(Some),
+            _ => Ok(None),
+        })?;
         let after = match &written {
             Some(ExprKind::Num(n)) if matches!(n.suffix, Suffix::Time(_)) => n.whole().ok(),
             _ => None,
         };
         let Some(after) = after else {
-            return Err(IrError::unsupported(e.span, "an `after` that is not written as a length of time: `7d`"));
+            return Err(wrong(e.span, "`after:` is a length of time, written or a constant that is one: `7d`")
+                .with_expected("7d", self.prog.snippet(e.span)));
         };
         if after == 0 {
             return Err(wrong(e.span, "after no time at all a record would never be in this variant"));

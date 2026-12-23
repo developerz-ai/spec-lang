@@ -1,1 +1,0 @@
-fn f(n: Int) -> Int = (x => x + n)(1); //~ E-UNSUPPORTED

@@ -256,7 +256,7 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
         olds: contracts.olds,
         uses: d.uses.clone(),
         budget: Budget::default(),
-        memo: None,
+        memo: d.memo.filter(|_| !template).map(|m| m.size),
     })
 }
 

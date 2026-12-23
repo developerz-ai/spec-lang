@@ -19,7 +19,7 @@ use spec_lang_engine::Value;
 use spec_lang_engine::display::{show, show_state};
 use spec_lang_ir::*;
 use spec_lang_testing::Config;
-use spec_lang_types::Checked;
+use spec_lang_types::{Checked, Type};
 
 /// What was found of one declaration.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,6 +93,10 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
     }
     if let Some(lent) = params.iter().find(|x| x.mode == Mode::Mut) {
         return Err(format!("`{name}` changes the place `{}` that it is lent: a row has none to lend", lent.name));
+    }
+    let result = if let DeclRef::Fn(f) = d { p.func(f).result.as_ref() } else { None };
+    if result.is_some_and(Ty::holds_function) || program.typed.results.get(&d).is_some_and(Type::holds_function) {
+        return Err(format!("`{name}` gives a function: no row can say which"));
     }
     let gives = matches!(d, DeclRef::Rule(r) if p.rule(r).result_own);
     if gives || params.iter().any(|x| x.mode == Mode::Own) {
