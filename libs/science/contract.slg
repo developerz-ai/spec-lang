@@ -51,8 +51,8 @@ const LOW: Float = 0.0000000000000000000020222662487959506;
 fn wave(x: Float, ahead: Int) -> Float = {
   let quarters = (x / QUARTER).round(half_even) else 0;
   let n = quarters.float;
-  // `x - x` is nothing, or no number where `x` is none or has no end: then neither is the answer.
-  let left = x - n * HIGH - n * MIDDLE - n * LOW + (x - x);
+  // `0 * x` is nothing, or no number where `x` is none or has no end: then neither is the answer.
+  let left = x - n * HIGH - n * MIDDLE - n * LOW + 0 * x;
   let z = left * left;
   return match (quarters + ahead) mod 4 {
     0 => left - left * missing(z, of: SINE);
