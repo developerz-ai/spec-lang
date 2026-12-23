@@ -30,6 +30,6 @@ handler Kept(room: Int = 2, sent: mut List[Text] = []) = {
 }
 
 handler Down(why: Text, at: Int = why.size) = {
-  post.send(to, copies) -> fail Unreachable(why, at);
   post.left -> at;
+  post.takes(copies) -> why == "";
 }

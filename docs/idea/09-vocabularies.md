@@ -15,7 +15,7 @@ A vocabulary is a module of ordinary declarations: the `vocab.slg` of a library 
 | Typing | parameter types on the kind or note, plus `@allows` | rejecting a misplaced or ill-typed use before expansion |
 | Expansion | the children of the `kind`: a template of ordinary declarations ([012](../decisions/012-a-kind-is-a-template.md)) | the meaning; what the interpreter runs |
 | Laws | `law` | proof facts, rewrite rules and parity tests, from one statement |
-| Effects | `handler out { rule line(text: Text); test text -> Text; }`, and in `pretend.slg` a `handler` whose arms implement each operation | the model the interpreter and tests run against; an operation's kind says who may use it (`rule`: rules, `fn`: any body, `test`: tests) |
+| Effects | `handler out { rule line(text: Text); test text -> Text; }`, and in `pretend.slg` a `handler` whose arms implement each operation | the model the interpreter and tests run against; an operation's kind says who may use it (`rule`: rules, `fn`: any body, `task`: tasks, `test`: tests). A pretend fails with what its operation names: a `task` operation one error, that of a call that is lost, any other none, since a rule's call leaves only when it has committed |
 | App shape | `app Game(start: rule, @on(tick) tick: rule, ...)` | the parameters an `app` takes in a module that uses the vocabulary, and the trigger a named rule must carry |
 | Suite | `test` | what every backend claiming the kind must pass ([11](11-backends-and-parity.md)) |
 | Explanation | `@explain` | the human projection of each use ([10](10-compiler-and-ir.md)) |

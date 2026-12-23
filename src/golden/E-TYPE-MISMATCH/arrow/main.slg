@@ -1,0 +1,11 @@
+state n: Int = 0;
+rule up() -> Int = { n = n + 1; return n; }
+rule twice() = {
+  up();
+  up() -> 2; //~ E-TYPE-MISMATCH
+}
+fn pair(a: Int, b: Int) -> Int = {
+  let both = a -> b; //~ E-TYPE-MISMATCH
+  return a + b;
+}
+test steps = { up() -> 1; up() -> 2; }

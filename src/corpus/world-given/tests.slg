@@ -76,34 +76,34 @@ test a_reply_is_kept_through_the_second_parent = {
 @given(bell.Loud())
 test heard = {
   bell.ring_out(5);
-  assert bell.strikes == 5;
+  assert bell.strikes == 5 and bell.heard == [5];
 }
 
-@given(bell.Broken(after: 3))
-test cracked = {
-  bell.ring_out(5) -> fail Cracked;
-  assert bell.strikes == 0;
+@given(bell.Muffled(after: 3))
+test muffled = {
+  bell.ring_out(5);
+  assert bell.strikes == 5 and bell.heard == [3];
 }
 
-// What answers comes from the parent that said so, wherever it stands.
-@given(two_lamps, cracked)
+// What answers comes from the parent that said so, wherever it stands, and has heard nothing yet.
+@given(two_lamps, muffled)
 test the_second_parents_bell = {
-  bell.ring_out(3);
-  bell.ring_out(4) -> fail Cracked;
-  assert bell.strikes == 3;
+  bell.ring_out(2);
+  bell.ring_out(4);
+  assert bell.strikes == 11 and bell.heard == [2, 3];
 }
 
-@given(cracked, two_lamps)
+@given(muffled, two_lamps)
 test the_first_parents_bell = {
-  bell.ring_out(4) -> fail Cracked;
+  bell.ring_out(4);
+  assert bell.heard == [3];
 }
 
 // Two that differ need a word from the test itself.
-@given(heard, cracked, bell.Broken(after: 1))
+@given(heard, muffled, bell.Muffled(after: 1))
 test its_own_bell = {
-  bell.ring_out(2) -> fail Cracked;
-  bell.ring_out(1);
-  assert bell.strikes == 6;
+  bell.ring_out(2);
+  assert bell.strikes == 7 and bell.heard == [1];
 }
 
 test asked_in_the_dark = {

@@ -188,7 +188,9 @@ impl Lowerer {
     fn lower_expr_stmt(&mut self, cx: &mut Cx, e: &ast::Expr, span: Span) -> R<Stmt> {
         if let AK::Arrow(subject, expected) = &e.kind {
             if cx.body != BodyKind::Test {
-                return Err(IrError::unsupported(e.span, "a `call -> value;` step outside a test"));
+                let what = "`call -> value;` asks what the call answers, and only a test asks";
+                return Err(IrError::error("E-TYPE-MISMATCH", e.span, what)
+                    .with_note("it is a step of a test: `test t = { up() -> 1; }`"));
             }
             let subject = self.lower_expr(cx, subject)?;
             let expect = self.lower_expect(cx, expected)?;

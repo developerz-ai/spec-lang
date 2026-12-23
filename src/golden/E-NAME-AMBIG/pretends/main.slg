@@ -3,17 +3,19 @@
 handler mail {
   @uses(mail.write)
   rule send(to: Text);
+  test sent -> List[Text];
 }
 
-handler Kept(sent: mut List[Text] = []) = { mail.send(to) -> sent.push(to); }
+handler Kept(all: mut List[Text] = []) = { mail.send(to) -> all.push(to); mail.sent -> all; }
 
-handler Down(why: Text = "strike") = { mail.send(to) -> fail Unreachable(why); }
+handler Down(why: Text = "strike", all: mut List[Text] = []) = { mail.send(to) -> all.push(why); mail.sent -> all; }
 
 handler post {
   rule bring(to: Text);
+  test brought -> List[Int];
 }
 
-handler Late(by: Int, brought: mut Int = by) = { post.bring(to) -> fail Unreachable(by); }
+handler Late(by: Int, all: mut List[Int] = [by]) = { post.bring(to) -> all.push(by + 1); post.brought -> all; }
 
 @uses(mail.write)
 rule greet() = { mail.send("ana"); } //~ E-NAME-AMBIG
@@ -32,7 +34,7 @@ test named = {
 }
 
 @given(Down())
-test refused = { greet() -> fail Unreachable("strike"); }
+test told_by_default = { greet(); assert mail.sent == ["strike"]; }
 
 test untold = {
   carry();
@@ -40,4 +42,4 @@ test untold = {
 }
 
 @given(Late(by: 3))
-test told = { carry() -> fail Unreachable(3); }
+test told = { carry(); assert post.brought == [3, 4]; }

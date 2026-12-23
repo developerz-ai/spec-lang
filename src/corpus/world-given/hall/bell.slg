@@ -4,19 +4,21 @@
 handler bell {
   @uses(bell.write)
   rule strike(times: Int);
+
+  test heard -> List[Int];
 }
 
-handler Loud() = {
-  bell.strike(times) -> ();
+handler Loud(all: mut List[Int] = []) = {
+  bell.strike(times) -> all.push(times);
+  bell.heard -> all;
 }
 
-handler Broken(after: Int) = {
-  bell.strike(times) -> hold(times, after: after);
+handler Muffled(after: Int, all: mut List[Int] = []) = {
+  bell.strike(times) -> all.push(most(times, after: after));
+  bell.heard -> all;
 }
 
-fn hold(times: Int, after: Int) = {
-  if times > after { fail Cracked; }
-}
+fn most(times: Int, after: Int) -> Int = times.min(after);
 
 state strikes: Int = 0;
 

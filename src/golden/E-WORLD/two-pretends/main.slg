@@ -6,7 +6,7 @@ handler mail {
 }
 
 handler Kept(sent: mut List[Text] = []) = { mail.send(to) -> sent.push(to); }
-handler Lost() = { mail.send(to) -> fail Unreachable; }
+handler Lost() = { mail.send(to) -> (); }
 
 state greeted: Set[Text];
 
@@ -17,7 +17,7 @@ rule greet(name: Text) = { mail.send(name); greeted.insert(name); }
 test was_sent = { greet("ana"); assert greeted == Set("ana"); }
 
 @given(Lost())
-test was_lost = { greet("ana") -> fail Unreachable; }
+test was_lost = { greet("ana"); assert greeted == Set("ana"); }
 
 @given(was_sent, was_lost) //~ E-WORLD
 test both = { greet("bob"); assert greeted.size == 2; }
@@ -26,4 +26,4 @@ test both = { greet("bob"); assert greeted.size == 2; }
 test both_and_one_said = { greet("bob"); assert greeted.size == 2; }
 
 @given(was_lost, was_sent, Lost())
-test both_and_the_other_said = { greet("bob") -> fail Unreachable; }
+test both_and_the_other_said = { greet("bob"); assert greeted.size == 2; }

@@ -16,6 +16,16 @@ handler PretendPost(sent: mut List[Int] = []) = {
   post.sent -> sent;
 }
 
+@why("told what is wrong, and says it: an error of an operation carries data as any does")
+handler Struck(why: Text, at: Int = why.size) = {
+  post.send(n) -> lost(why, at: at + n);
+  post.sent -> [];
+}
+
+fn lost(why: Text, at: Int) = {
+  fail Lost(why, at);
+}
+
 state noted: Set[Int];
 state begun: Map[Int, Int];
 state given_up: Set[Int];
@@ -70,6 +80,12 @@ test a_lost_request = {
   post.sent -> [];
   deliver(1) -> 10;
   post.sent -> [1];
+}
+
+@given(Struck("strike"))
+test it_says_why = {
+  deliver(1) -> fail Lost("strike", 7);
+  assert begun[1] == 1 and not (1 in noted);
 }
 
 test made_twice = {

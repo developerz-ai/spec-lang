@@ -71,7 +71,7 @@ fn the_graph_is_what_the_words_say() {
             // A word may be named in a note alone, `@store(file("x"))`, which is data.
             for to in named.difference(&graph).filter(|to| own(to) && !p.is_word(**to)) {
                 let set = matches!(to, DeclRef::Type(t) if matches!(p.ty(*t).def, TypeDef::Rules(_)));
-                let effect = matches!(to, DeclRef::State(_) | DeclRef::Event(_));
+                let effect = matches!(to, DeclRef::State(_) | DeclRef::Event(_) | DeclRef::Handler(_));
                 // `Taken.status` names the use too, and leans on that part. In `@uses(Seat.puts.write)` that is an effect.
                 let leans = |part: &DeclRef| graph.contains(part) || part != to && named.contains(part);
                 let of_part = p.expansion(*to).is_some_and(|x| x.parts.iter().any(|(_, part)| leans(part)));

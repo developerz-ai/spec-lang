@@ -561,9 +561,8 @@ fn every_refusal_the_corpus_expects_is_a_fact() {
 
 /// `@fails` is checked before there is a LIR, by a walk that shares one thing with the facts: which divisions meet no 0,
 /// and those `check/tests/divisor.rs` runs. So on every program, what a `pub` declaration says and what the facts find are
-/// one set, `Missing` and what an edge refuses aside: they owe nothing. Neither does what a constant could fail with: the check has worked it out, which the facts do not know.
-/// `KeyReused` is said by the `@idempotent` of the rule itself, and an error that only a pretend gives is of its test: the
-/// operation does not declare it.
+/// one set, `Missing` and what an edge refuses aside: they owe nothing. Neither does what a constant could fail with: the
+/// check has worked it out, which the facts do not know. `KeyReused` is said by the `@idempotent` of the rule itself.
 #[test]
 fn a_pub_declaration_names_what_the_facts_say_it_fails_with() {
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -597,16 +596,7 @@ fn a_pub_declaration_names_what_the_facts_say_it_fails_with() {
                 continue;
             }
             let guards = guards.into_iter().flatten().map(|g| g.error.error.name.as_str());
-            let of_pretends = can.ops.iter().flat_map(|(h, op)| {
-                let declared = &lir.handler(*h).ops[*op as usize].fails;
-                let arms =
-                    lir.pretends.iter().filter(|p| p.handler == *h).filter_map(|p| p.arms[*op as usize].as_ref());
-                let fails = arms.flat_map(|arm| facts.expr(&arm.body).fails);
-                fails.filter(|e| declared.as_ref() != Some(e)).collect::<BTreeSet<String>>()
-            });
-            let of_pretends: BTreeSet<String> = of_pretends.collect();
-            let guards: BTreeSet<&str> =
-                guards.chain(keyed.then_some("KeyReused")).chain(of_pretends.iter().map(String::as_str)).collect();
+            let guards: BTreeSet<&str> = guards.chain(keyed.then_some("KeyReused")).collect();
             let says: BTreeSet<&str> = says.iter().map(|e| e.name.as_str()).collect();
             let can: BTreeSet<&str> = can.fails.iter().map(String::as_str).collect();
             asked += 1;

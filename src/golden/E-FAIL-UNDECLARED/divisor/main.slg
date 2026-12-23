@@ -36,6 +36,17 @@ pub rule either(n: Int) -> Int = 7 mod n; //~ E-FAIL-UNDECLARED
 @guard(n != 0 else Nobody)
 pub rule all_of(n: Int) -> Int = 7 mod n;
 
+@pre(b != 0, a mod b == 0)
+@post(result == a.div(b, floor))
+pub fn owed_by_the_caller(a: Int, b: Int) -> Int = a.div(b, trunc);
+@pre(b != 0)
+@guard(a mod b == 0 else Uneven)
+pub rule owed_to_a_rule(a: Int, b: Int) -> Int = a.div(b, trunc);
+@pre(b >= 0)
+pub fn owed_too_little(a: Int, b: Int) -> Int = a mod b; //~ E-FAIL-UNDECLARED
+@post(b != 0)
+pub fn promised(a: Int, b: Int) -> Int = a mod b; //~ E-FAIL-UNDECLARED
+
 pub fn plain(a: Int, b: Int) -> Int = a mod b; //~ E-FAIL-UNDECLARED
 pub fn size(a: Int, b: Size) -> Int = a mod b; //~ E-FAIL-UNDECLARED
 pub fn wrong_way(a: Int, b: Int) -> Int = if b == 0 then a mod b else a; //~ E-FAIL-UNDECLARED

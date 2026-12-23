@@ -1,0 +1,13 @@
+// The clock ticks for ever, and a law that names a time has its answer all the same (without one: F-BLOCKED/never-at-rest).
+type Count = Int where self >= 0;
+state ticks: Count = 0;
+
+@on(every(1s))
+rule tick() = {
+  ticks = ticks + 1;
+}
+
+// Here the time passes without it.
+law it_goes_back_soon(t: Trace[tick]) = t.within(1min, w => w.ticks < 0); //~ F-LAW
+
+law it_goes_on(t: Trace[tick]) = t.states.all(w => t.within(5s, v => v.ticks >= w.ticks + 5));

@@ -7,7 +7,8 @@ use spec_lang_ir::num::Ratio;
 use spec_lang_ir::shape::open;
 use spec_lang_ir::visit::{exprs_of, walk_block, walk_blocks, walk_blocks_in_expr, walk_expr};
 use spec_lang_ir::{
-    BinOp, Block, Callee, CmpOp, DeclRef, Expr, ExprId, ExprKind, Mode, Param, Program, StmtKind, Ty, TypeDef, UnOp,
+    BinOp, Block, Body, Callee, CmpOp, DeclRef, Expr, ExprId, ExprKind, Mode, Param, Program, StmtKind, Ty, TypeDef,
+    UnOp,
 };
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -127,14 +128,20 @@ impl<'p> Around<'p> {
                 self.changes.push(Known { within, name });
             }
         }
-        if let DeclRef::Rule(r) = d {
-            let r = p.rule(r);
-            for (i, g) in r.guards.iter().enumerate() {
-                // A clause with its error, whose data may divide too.
-                let behind = r.guards[i + 1..].iter().map(|g| g.span);
-                let behind = behind.chain(r.body.expr().map(|b| b.span)).chain(r.post.iter().map(|c| c.cond.span));
-                behind.for_each(|within| self.learn(&g.cond, true, within));
-            }
+        let (pre, guards, body, post) = match d {
+            DeclRef::Fn(f) => (&p.func(f).pre[..], &[][..], &p.func(f).body, &p.func(f).post[..]),
+            DeclRef::Rule(r) => (&p.rule(r).pre[..], &p.rule(r).guards[..], &p.rule(r).body, &p.rule(r).post[..]),
+            _ => (&[][..], &[][..], &Body::Declared, &[][..]),
+        };
+        // What a call goes through, in its order: each condition holds in all that stands behind it. The span of a guard
+        // is that of its error too, whose data may divide.
+        let asked = pre.iter().map(|c| (&c.cond, c.span)).chain(guards.iter().map(|g| (&g.cond, g.span)));
+        let asked: Vec<(&'p Expr, Span)> = asked.collect();
+        let last = body.expr().map(|b| b.span).into_iter().chain(post.iter().map(|c| c.span));
+        let last: Vec<Span> = last.collect();
+        for (i, (cond, _)) in asked.iter().enumerate() {
+            let behind = asked[i + 1..].iter().map(|(_, span)| *span).chain(last.iter().copied());
+            behind.for_each(|within| self.learn(cond, true, within));
         }
         let mut ways: Vec<(&'p Expr, bool, Span)> = Vec::new();
         self.each(&mut |e| match &e.kind {

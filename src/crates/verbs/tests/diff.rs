@@ -108,20 +108,23 @@ fn a_rule_that_writes_more_than_its_entry_shows_with_two() {
     assert_eq!(w.differs, [("ts[1]".into(), "T(false)".into(), "T(true)".into())]);
 }
 
-/// What shows only while the other side fails: no example has to name the pretend that does.
+/// What shows only while the other side says no: no example has to name the pretend that does.
 #[test]
 fn who_answers_is_part_of_the_question() {
     let old = "\
-@uses(bank.write)
-handler bank { @uses(bank.write) rule charge(amount: Int); }
-handler Pays() = { bank.charge(amount) -> (); }
-handler Declines(over: Int) = { bank.charge(amount) -> limit(amount, over: over); }
-fn limit(amount: Int, over: Int) = { if amount > over { fail Declined; } }
+@uses(bank.write, bank.read)
+handler bank {
+  @uses(bank.write) rule charge(amount: Int);
+  @uses(bank.read) fn takes(amount: Int) -> Bool;
+}
+handler Pays() = { bank.charge(amount) -> (); bank.takes(amount) -> true; }
+handler Declines(over: Int) = { bank.charge(amount) -> (); bank.takes(amount) -> amount <= over; }
 state paid: Int = 0;
-@uses(paid.write, bank.write)
+@uses(paid.write, bank.write, bank.read)
+@guard(bank.takes(amount) else Declined)
 rule pay(amount: 1..=100) = { bank.charge(amount); paid = paid + amount; }
 ";
-    let d = between("answers", old, &old.replace("bank.charge(amount); paid", "paid"));
+    let d = between("answers", old, &old.replace("@guard(bank.takes(amount) else Declined)\n", ""));
     let w = &of(&d, "m.pay").witnesses[0];
     assert_eq!((w.line().as_str(), &w.given[..]), ("pay(1): fail Declined -> ok", &["m.Declines(0)".to_string()][..]));
     assert!(w.details()[0].starts_with("given m.Declines(0)"), "{w:#?}");

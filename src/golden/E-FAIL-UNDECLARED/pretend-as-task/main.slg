@@ -1,0 +1,11 @@
+// Where only tasks call the operation, one edit makes it a `task` operation.
+@uses(post.write)
+handler post {
+  @uses(post.write)
+  rule send(to: Text);
+}
+
+handler Down() = { post.send(to) -> fail Lost; } //~ E-FAIL-UNDECLARED
+
+@uses(post.write)
+task remind(to: Text) = { post.send(to); }

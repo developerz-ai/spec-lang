@@ -1,0 +1,28 @@
+// What a pretend fails with, its operation names: a caller owes no other error, and a test would try a failure that nobody
+// was told of. Only the call of a `task` can be lost.
+@uses(post.write)
+handler post {
+  @fails(Lost)
+  @uses(post.write)
+  task ask(to: Text) -> Text;
+  @uses(post.write)
+  task tell(to: Text) -> Text;
+  @uses(post.write)
+  rule send(to: Text);
+  test sent -> List[Text];
+}
+
+handler Good(all: mut List[Text] = []) = {
+  post.ask(to) -> carried(to);
+  post.tell(to) -> to;
+  post.send(to) -> all.push(to);
+  post.sent -> all;
+}
+handler Bad() = {
+  post.ask(_) -> fail Torn; //~ E-FAIL-UNDECLARED
+  post.tell(_) -> fail Lost; //~ E-FAIL-UNDECLARED
+  post.send(to) -> refuse(to); //~ E-FAIL-UNDECLARED
+  post.sent -> [];
+}
+fn carried(to: Text) -> Text = { if to == "" { fail Lost; } return to; }
+fn refuse(to: Text) = { if to == "" { fail Lost; } }

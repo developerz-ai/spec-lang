@@ -2,8 +2,11 @@
 
 use crate::flows::refusals;
 use spec_lang_diag::Diag;
-use spec_lang_ir::visit::walk_expr;
-use spec_lang_ir::{BinOp, Body, Callee, CoreHead, DeclInfo, ErrorRef, Expr, ExprKind, Guard, Over, Param, Program};
+use spec_lang_ir::visit::{exprs_of, walk_expr};
+use spec_lang_ir::{
+    BinOp, Body, Callee, CoreHead, DeclInfo, DeclRef, ErrorRef, Expr, ExprKind, Guard, HandlerId, HandlerOp, OpKind,
+    Over, Param, Program, RuleKind,
+};
 use spec_lang_syntax::Span;
 use spec_lang_types::{Member, Type, Typed};
 use std::collections::BTreeSet;
@@ -185,6 +188,75 @@ impl<'p> Fails<'p> {
             }));
         }
         out
+    }
+
+    /// `E-FAIL-UNDECLARED` of a pretend: a caller owes what the operation names, so what a pretend adds to that is a
+    /// failure no caller was told of. What tests alone read has no caller.
+    pub(crate) fn pretended(&self) -> Vec<Diag> {
+        let p = self.p;
+        let mut out = Vec::new();
+        for of in p.pretends.iter().filter(|of| !p.is_core(&of.info)) {
+            let handler = p.handler(of.handler);
+            for (op, arm) in handler.ops.iter().zip(&of.arms) {
+                let Some(arm) = arm.as_ref().filter(|_| op.kind != OpKind::Test) else { continue };
+                let ends = self.look(&[&arm.body]);
+                let called = ends.calls.iter().flat_map(|c| &self.of[*c].names);
+                let gives: BTreeSet<&str> = ends.names.iter().chain(called).copied().collect();
+                let told = |name: &str| name == "Missing" || op.fails.as_deref() == Some(name);
+                let Some(error) = gives.into_iter().find(|name| !told(name)) else { continue };
+                let name = format!("`{}.{}` fails here with {error}", handler.info.name, op.name);
+                let lost =
+                    format!("make it a `task` operation if its answer matters: `@fails({error}) task {}(..)`", op.name);
+                let (what, note) = match (&op.fails, op.kind) {
+                    (Some(says), _) => (
+                        format!("{name}, and says that it can fail with {says}"),
+                        "an operation names one error, that of a call that is lost".to_string(),
+                    ),
+                    (None, OpKind::Task) => {
+                        (format!("{name} and does not say that it can"), format!("`@fails({error})` tells its callers"))
+                    }
+                    (None, OpKind::Rule) => (
+                        format!(
+                            "{name}, and it is sent when the rule has committed: nobody is there for it to fail to"
+                        ),
+                        lost,
+                    ),
+                    (None, _) => (format!("{name}, and what is read has an answer: only a call can be lost"), lost),
+                };
+                let found = Diag::error("E-FAIL-UNDECLARED", arm.span, what).with_note(note);
+                let found = match self.as_task(of.handler, op, error) {
+                    Some((word, text)) => found.with_edit(word, text),
+                    None => found,
+                };
+                out.push(found.with_decl(p.qualified(&of.info)));
+            }
+        }
+        out
+    }
+
+    /// The edit after which `op` can fail with `error`, where that is all it takes: only a task calls a `task` operation.
+    fn as_task(&self, handler: HandlerId, op: &HandlerOp, error: &str) -> Option<(Span, String)> {
+        let p = self.p;
+        let is_of_a_library = p.module(p.handler(handler).info.module).library.is_some();
+        if is_of_a_library || op.fails.is_some() {
+            return None;
+        }
+        let calls = |x: &Expr| match &x.kind {
+            ExprKind::Call { callee: Callee::Effect(e), .. } => p.effect_op(*e).is_some_and(|of| std::ptr::eq(of, op)),
+            _ => false,
+        };
+        let by_others = p.own().any(|d| {
+            let is_task = matches!(d, DeclRef::Rule(r) if p.rule(r).kind == RuleKind::Task);
+            let mut asks = false;
+            exprs_of(p, d).into_iter().for_each(|e| walk_expr(p, e, &mut |x| asks |= calls(x)));
+            asks && !is_task
+        });
+        let kind = ["task ", "rule ", "fn "].into_iter().find_map(|word| {
+            let lo = op.span.lo.checked_sub(word.len() as u32)?;
+            let at = Span { lo, hi: op.span.lo, ..op.span };
+            (p.snippet(at) == word).then_some(at)
+        })?;
+        (!by_others).then(|| (kind, format!("@fails({error}) task ")))
     }
 
     fn unsaid(&self, info: &DeclInfo, ends: &Ends<'p>, guards: &[&Vec<Guard>], says: &[ErrorRef]) -> Option<Diag> {

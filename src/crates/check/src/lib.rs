@@ -69,6 +69,7 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     errors.extend(repeat::check_repeat(&prog, &typed, &rules));
     let fails = fails::Fails::of(&prog, &typed);
     errors.extend(fails.undeclared());
+    errors.extend(fails.pretended());
     let acts = Acts { p: &prog, typed: &typed, fns: &fns, rules: &rules, fails: &fails };
     errors.extend(dropped::check_dropped(&acts, &errors));
     errors.extend(vacuous::check_vacuous(&acts));

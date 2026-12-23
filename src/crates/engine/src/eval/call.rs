@@ -2,11 +2,12 @@
 
 use super::{Env, Key, runtime};
 use crate::display::{show, show_as, show_ty};
-use crate::error::Halted;
+use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 use spec_lang_types::Type;
 use std::rc::Rc;
 
@@ -33,7 +34,7 @@ impl Interp<'_> {
             _ => env.found(self.typed.inst(e)),
         };
         let (vals, lent) = self.args_and_lent(env, args)?;
-        let gave = self.call(callee, &targs, vals, span)?;
+        let gave = self.call(callee, &targs, vals, span).map_err(|halt| self.at_argument(halt, callee, args, span))?;
         if !lent.is_empty() {
             let left = self.take_left();
             for (Lent { place, keys, .. }, v) in lent.iter().zip(left) {
@@ -47,13 +48,28 @@ impl Interp<'_> {
         Ok(gave)
     }
 
-    fn call(
-        &mut self,
-        callee: Callee,
-        targs: &[TyArg],
-        vals: Vec<Option<Value>>,
-        span: spec_lang_syntax::Span,
-    ) -> Halted<Value> {
+    /// An argument that is not of its type is the fault of who wrote it: `halt`, said of a parameter of `callee`, points
+    /// at the argument, and at the call where the parameter took its default.
+    fn at_argument(&self, halt: Halt, callee: Callee, args: &Args, call: Span) -> Halt {
+        let (params, info) = match callee {
+            Callee::Fn(f) => (&self.prog.func(f).params, &self.prog.func(f).info),
+            Callee::Rule(r) => (&self.prog.rule(r).params, &self.prog.rule(r).info),
+            _ => return halt,
+        };
+        match halt {
+            Halt::Fatal(mut d) if d.code == "E-CLAIM" => {
+                if let Some(i) = params.iter().position(|p| Some(p.span) == d.span) {
+                    d.span = Some(args.get(i).and_then(Option::as_ref).map_or(call, |x| x.span));
+                    d.decl = None;
+                    d.notes.push(format!("it is a parameter of `{}`", self.prog.qualified(info)));
+                }
+                Halt::Fatal(d)
+            }
+            other => other,
+        }
+    }
+
+    fn call(&mut self, callee: Callee, targs: &[TyArg], vals: Vec<Option<Value>>, span: Span) -> Halted<Value> {
         match callee {
             Callee::Fn(f) => self.call_fn(f, targs, vals),
             Callee::Rule(r) => {
@@ -136,7 +152,7 @@ impl Interp<'_> {
         fields: &[Field],
         targs: &[TyArg],
         vals: Vec<Option<Value>>,
-        span: spec_lang_syntax::Span,
+        span: Span,
     ) -> Halted<Vec<Value>> {
         let mut out = Vec::with_capacity(fields.len());
         for (f, v) in fields.iter().zip(vals) {

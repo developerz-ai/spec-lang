@@ -16,6 +16,12 @@ rule order_twice(who: Text) = {
   post.send("{who} again", copies: 2);
 }
 
+@uses(orders.write, post.write)
+rule order_both(who: Text, other: Text) = {
+  order(who);
+  order(other);
+}
+
 @uses(post.write)
 rule remind(who: Text) = {
   post.send(who, copies: 3);
@@ -52,9 +58,18 @@ test a_start_that_reads_what_it_is_told = {
 }
 
 @given(Down("strike"))
+test what_it_is_told_by_default = {
+  assert room() == 6;
+  order("ana") -> fail Full;
+}
+
+@given(Kept(room: 1))
 test a_refusal_undoes_the_rule = {
-  remind("ana") -> fail Unreachable("strike", 6);
-  assert orders == [];
+  // The first letter was sent before the second found no room: what a pretend keeps goes back with the rule.
+  order_both("ana", other: "bob") -> fail Full;
+  assert orders == [] and post.sent == [] and room() == 1;
+  order("bob");
+  assert post.sent == ["bob x1"];
 }
 
 @given(told_its_room)

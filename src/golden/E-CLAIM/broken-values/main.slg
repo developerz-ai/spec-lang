@@ -2,11 +2,11 @@ type Small = Int where self < 10;
 type Box(size: Small);
 state held: Small = 0;
 
-pub fn wants(n: Small) -> Int = n; //~ E-CLAIM
+pub fn wants(n: Small) -> Int = n;
 pub fn gives(n: Int) -> Small = n; //~ E-CLAIM
 rule hold(n: Int) = { held = n; } //~ E-CLAIM
 
-test argument = { assert wants(10) == 10; }
+test argument = { assert wants(10) == 10; } //~ E-CLAIM
 test result = { assert gives(10) == 10; }
 test field = { assert Box(10).size == 10; } //~ E-CLAIM
 test write = { hold(10); assert held == 10; }

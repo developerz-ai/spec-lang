@@ -317,6 +317,8 @@ handler PretendOut(sent: mut List[Text] = []) = {
 }
 ```
 
+What a rule sends leaves when it commits, so nobody is there for it to fail to. A call that waits for its reply is a `task` operation, and only that can fail: `@fails(Lost) task ask(n: Int) -> Int;`. A pretend fails with that error and no other.
+
 A `kind` is the declarations that a use of it stands for, written as they would stand in the module:
 
 ```slg

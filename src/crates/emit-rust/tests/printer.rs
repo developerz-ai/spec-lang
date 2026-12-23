@@ -693,15 +693,11 @@ handler post {
   @uses(post.write)
   rule send(to: Text);
 
-  @uses(post.write)
-  rule lose(to: Text);
-
   test sent -> List[Text];
 }
 
 handler Kept(sent: mut List[Text] = []) = {
   post.send(to) -> sent.push(to);
-  post.lose(to) -> fail Lost(to);
   post.sent -> sent;
 }
 
@@ -711,8 +707,14 @@ handler Late(by: Int, sent: mut List[Text] = []) = {
 }
 
 @uses(post.write)
+rule lose(to: Text) = {
+  post.send("{to}, who never hears of it");
+  fail Lost(to);
+}
+
+@uses(post.write)
 rule both(to: Text) = {
-  post.lose(to) else ();
+  lose(to) else ();
   post.send(to);
 }
 
