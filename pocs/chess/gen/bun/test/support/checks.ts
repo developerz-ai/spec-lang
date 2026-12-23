@@ -74,12 +74,12 @@ export interface Program<W extends rt.Machine, V> {
 }
 
 /**
- * A state set to a value, by its qualified name; the end world of another test; a pretend that answers for its handler;
- * or a change of the world so far.
+ * A state set to a value, by its qualified name; the end world of another test, behind another item put over what stands
+ * there; a pretend that answers for its handler; or a change of the world so far.
  */
 export type Given<W> =
   | { readonly state: string; readonly value: (w: W) => unknown }
-  | { readonly test: string }
+  | { readonly test: string; readonly joins?: (w: W, end: W) => void }
   | { readonly answers: (w: W) => void }
   | { readonly change: (w: W) => unknown; readonly state?: string };
 
@@ -87,8 +87,6 @@ export type Given<W> =
 export interface Waiting<W extends rt.Machine, V> {
   /** The world of a run or a trace, by its name, begins; `goesOn` when it is another test's. */
   begin(w: W, seed: bigint, run: string, goesOn: boolean): void;
-  /** Makes `to` go on where `from` ended. */
-  goOn(from: W, to: W): void;
   /** `state` was written from outside every rule. */
   placed(w: W, state: string): void;
   trace(r: Runner<W, V>, rng: Rng, law: rt.LawInfo<W>, index: number, start: V | undefined): Traced<V>;
@@ -331,7 +329,7 @@ export class Runner<W extends rt.Machine, V> {
   private runIn(w: W, test: Test<W>, given: readonly unknown[]): unknown {
     if (this.program.waiting !== undefined) {
       const shown = test.params.map((p, i) => (given[i] === undefined ? "_" : p.type.show(given[i])));
-      const goesOn = test.given.some((g) => "test" in g);
+      const goesOn = test.given.some((g) => "test" in g && g.joins === undefined);
       this.program.waiting.begin(w, this.config.seed, `${test.id}(${shown.join(", ")})`, goesOn);
     }
     const args: unknown[] = [];
@@ -351,16 +349,14 @@ export class Runner<W extends rt.Machine, V> {
     for (const g of test.given) {
       if ("answers" in g) continue;
       if ("test" in g) {
-        if (this.running.includes(g.test) || g.test === test.id) {
-          rt.stop("E-TYPE-MISMATCH", "`@given` tests form a cycle");
+        const [end, joins] = [this.startOf(test, g.test), g.joins];
+        if (joins === undefined) {
+          // All of it, what the handlers kept apart: that belongs to that test alone.
+          const { fx } = w.save() as { readonly fx: unknown };
+          w.restore({ ...(end.save() as object), fx });
+        } else if (!rt.outcome(() => joins(w, end)).ok) {
+          rt.stop("E-WORLD", `\`${g.test}\` and an item of the \`@given\` before it leave different worlds`);
         }
-        this.running.push(test.id);
-        const end = this.endOf(g.test);
-        this.running.pop();
-        if ("halt" in end) throw new ParentFailed(g.test, end.halt);
-        // What the handlers kept belongs to that test alone.
-        this.enter(w, this.program.value(end.world));
-        this.program.waiting?.goOn(end.world, w);
       } else if ("change" in g) {
         g.change(w);
         if (g.state !== undefined) this.program.waiting?.placed(w, g.state);
@@ -373,7 +369,17 @@ export class Runner<W extends rt.Machine, V> {
     return w;
   }
 
-  /** The pretends of a test: those of the test it starts from, then its own in their place, each at its start. */
+  /** The world in which the test `id` ended, from which `test` starts. */
+  private startOf(test: Test<W>, id: string): W {
+    if (this.running.includes(id) || id === test.id) rt.stop("E-TYPE-MISMATCH", "`@given` tests form a cycle");
+    this.running.push(test.id);
+    const end = this.endOf(id);
+    this.running.pop();
+    if ("halt" in end) throw new ParentFailed(id, end.halt);
+    return end.world;
+  }
+
+  /** The pretends of a test: those of the tests it starts from, then its own in their place, each at its start. */
   private install(w: W, test: Test<W>, met: Set<string>): void {
     met.add(test.id);
     for (const g of test.given) if ("test" in g && !met.has(g.test)) this.install(w, this.testNamed(g.test), met);

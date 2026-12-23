@@ -13,7 +13,6 @@ use spec_lang_ir::num::{F64, Ratio};
 use spec_lang_ir::{Mentions, ModuleId};
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
-use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef};
 use std::collections::BTreeSet;
 
@@ -229,7 +228,17 @@ impl Out<'_, '_> {
                 });
                 format!("{{ answers: {answers} }}")
             }
-            Given::Join { .. } => UNPRINTED.into(),
+            Given::Join { test, takes, call } => {
+                let plan = self.plan;
+                let mut code = Code::new(self, true);
+                code.reserve("end");
+                for (name, state) in takes {
+                    code.bind_as(name, &format!("end.{}", plan.state(*state)), false);
+                }
+                code.tail(call, Sink::Discard);
+                let test = string_literal(&plan.lir.test(*test).info.qualified);
+                format!("{{ test: {test}, joins: (w, end) => {{\n{}\n}} }}", code.finish().0.join("\n"))
+            }
         }
     }
 

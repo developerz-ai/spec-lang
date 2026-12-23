@@ -21,11 +21,6 @@ export class Waiting<W extends World<W>, V> implements Hooks<W, V> {
     test.order = new Rng(seedFor(base, `${run}#order`, 0));
   }
 
-  goOn(from: W, to: W): void {
-    const { fx } = to.save() as { fx: unknown };
-    to.restore({ ...(from.save() as object), fx });
-  }
-
   placed(w: W, state: string): void {
     this.kernel.placed.find((p) => p.state === state)?.settle(w, w.engine.now());
   }

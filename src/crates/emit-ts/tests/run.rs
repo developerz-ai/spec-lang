@@ -275,3 +275,34 @@ console.log(new Runner({ ...suite, mentions }).property("m.some"), looked);
 "#;
     assert_eq!(support::script(&project("constants", source), "looked.ts", script), ["pass 1"]);
 }
+
+/// What two tests leave is put together where they speak of different modules; where they do not, nobody guesses. What a
+/// rule has answered in one of them it still answers.
+#[test]
+fn two_worlds_that_differ_in_one_module_start_no_test() {
+    let source = "state lit: List[Int] = [];
+rule light(n: Int) = { lit.push(n); }
+test one = { light(1); }
+test two = { light(2); }
+test one_again = { light(1); }
+@given(one, one_again) test the_same = { assert lit == [1]; }
+@given(one, two) test both = { assert lit.size > 0; }
+@idempotent(no) rule how_many(no: Int) -> Int = lit.size;
+test asked = { how_many(1) -> 0; }
+@given(asked) test answered = { light(1); how_many(1) -> 0; how_many(2) -> 1; }
+@given(asked, one) test answered_and_lit = { how_many(1) -> 0; how_many(2) -> 1; }";
+    let script = r#"
+import { suite } from "./test/checks.ts";
+import { Runner } from "./test/support/checks.ts";
+const runner = new Runner(suite);
+for (const id of ["m.the_same", "m.both", "m.answered", "m.answered_and_lit"]) {
+  try {
+    console.log(runner.test(id));
+  } catch (e) {
+    console.log(e.code);
+  }
+}
+"#;
+    let said = support::script(&project("worlds", source), "worlds.ts", script);
+    assert_eq!(said, ["pass", "E-WORLD", "pass", "pass"]);
+}
