@@ -136,6 +136,20 @@ Thresholds are proposals until frozen after power analysis. Each names a decisio
 
 K1 and K2 can both fail while a useful checker survives. K3 ends the language. K9 is the one a concise design is most likely to fail quietly, which is why it is separate from cost.
 
+## What is known so far
+
+Measured before any arm has run. None of it compares the language with a control.
+
+| Finding | Caveat |
+|---|---|
+| One real feature, webhooks in Ultimate's example app: 6,705 tokens of TypeScript, 2,538 of spec-lang, **2.6x** | one feature, no UI, parsed but never run ([12](12-frameworks.md)) |
+| Two models given only the card wrote 20 modules: **16 parsed first try** | syntax only; the first author marked 183 lines as guesses. A small model's later 10 of 10 is not comparable: its card held near-answers ([02](02-syntax.md)) |
+| In a private corpus, one opinion per person per item took about 2k lines in about 50 files; 10 to 20% of the production code was judged essential | one reader's judgement, one organisation ([16](16-corpus.md)) |
+| Maths symbols often cost more tokens than words, and only `² ³ ± °C` cost fewer | tokens are not accuracy; no current Claude tokenizer was measured ([02](02-syntax.md)) |
+| Simulations, codecs and kernels are expected to barely shrink | unmeasured; there the gain would be checking, not size ([14](14-systems.md), [16](16-corpus.md)) |
+
+**Break-even.** The card costs 5,585 tokens to load, counted above; the measured feature saved about 4,200. One feature of that size does not pay for the card, so the gain must come from several features in a session, from caching, or from fewer wrong attempts. The last is unmeasured.
+
 ## Evidence we start from
 
 | Finding | Reads as | Caution |

@@ -1,0 +1,99 @@
+// What a page quotes is what is there now: the output of a command, and a piece of a file. Two forms:
+//
+//   ```console                               each line `$ spec-lang ..` with all it prints, run from the repository root
+//   <!-- quote <file> "<first>" "<last>" --> before a fence that holds the lines of <file> from the first one with the
+//                                            text <first> to the next that is <last>, both at the same indentation
+//
+// How long a command took may differ. Usage: bun scripts/docs/quotes.ts [--write] <page>...
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { Tree } from "../gate/inputs.ts";
+import { toolchain } from "../gate/toolchain.ts";
+import { ROOT } from "../lib/files.ts";
+
+/** Where the text of a quote comes from: `run` a command line, `read` a file. */
+export type Source = { run: (command: string) => string; read: (file: string) => string };
+export type Renewed = { text: string; stale: { line: number; what: string }[] };
+
+const FENCE = /^```(\S*)\n([\s\S]*?)^```$/gm;
+const QUOTE = /<!-- quote (\S+) "(.+)" "(.+)" -->\n+$/;
+const COMMAND = "$ spec-lang ";
+
+/** The page with every quote as its source has it now, and which ones were not. */
+export function renew(page: string, from: Source): Renewed {
+  const stale: Renewed["stale"] = [];
+  const text = page.replace(FENCE, (fence, language: string, body: string, at: number) => {
+    const quote = QUOTE.exec(page.slice(0, at));
+    const now = language === "console" ? said(body, from) : quote ? piece(quote, from) : body;
+    if (untimed(now) === untimed(body)) return fence;
+    const line = page.slice(0, at).split("\n").length;
+    stale.push({ line, what: quote ? (quote[1] as string) : (body.split("\n", 1)[0] as string) });
+    return `\`\`\`${language}\n${now}\`\`\``;
+  });
+  return { text, stale };
+}
+
+/** The files a page quotes. */
+export const quoted = (page: string): string[] => [...page.matchAll(/<!-- quote (\S+) /g)].map((m) => m[1] as string);
+
+const untimed = (text: string): string => text.replace(/ in \d+\.\d+s$/gm, " in 0s");
+
+function said(body: string, { run }: Source): string {
+  const commands = body.split("\n").filter((line) => line.startsWith("$ "));
+  const other = commands.find((c) => !c.startsWith(COMMAND));
+  if (other !== undefined || !body.startsWith(COMMAND))
+    throw new Error(`a console fence begins with "${COMMAND}..", not with: ${other ?? body}`);
+  return commands.map((c) => `${c}\n${run(c.slice(2)).trimEnd()}\n`).join("");
+}
+
+function piece([, file = "", first = "", last = ""]: RegExpExecArray, { read }: Source): string {
+  const lines = read(file).split("\n");
+  const start = lines.findIndex((l) => l.includes(first));
+  if (start < 0) throw new Error(`${file} has no line with "${first}"`);
+  const indent = /^\s*/.exec(lines[start] as string)?.[0] ?? "";
+  const end = lines.indexOf(indent + last, start);
+  if (end < 0) throw new Error(`${file}: after "${first}" no line is "${last}" at its indentation`);
+  return lines
+    .slice(start, end + 1)
+    .map((l) => `${l.startsWith(indent) ? l.slice(indent.length) : l}\n`)
+    .join("");
+}
+
+/** The tool as somebody has it who runs it for the first time: `spec-lang` on the PATH, and nothing kept of earlier runs. */
+function withTool<T>(use: (source: Source) => T): T {
+  const dir = mkdtempSync(join(tmpdir(), "quotes-"));
+  try {
+    symlinkSync(toolchain(new Tree()), join(dir, "spec-lang"));
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, SPEC_LANG_CACHE: join(dir, "cache") };
+    const run = (command: string) => {
+      const { exitCode, stdout } = Bun.spawnSync(["bash", "-c", `${command} 2>&1`], { cwd: ROOT, env });
+      // 1 is an answer: a check that is red.
+      if (exitCode !== 0 && exitCode !== 1) throw new Error(`${command}: exit ${exitCode}\n${stdout}`);
+      return stdout.toString();
+    };
+    return use({ run, read: (file) => readFileSync(join(ROOT, file), "utf8") });
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
+if (import.meta.main) {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { write: { type: "boolean" } } });
+  if (positionals.length === 0) {
+    console.error("Usage: bun scripts/docs/quotes.ts [--write] <page>...");
+    process.exit(2);
+  }
+  const red = withTool((source) =>
+    positionals.flatMap((page) => {
+      const { text, stale } = renew(readFileSync(join(ROOT, page), "utf8"), source);
+      if (values.write) writeFileSync(join(ROOT, page), text);
+      return stale.map(({ line, what }) => `${page}:${line}: ${values.write ? "renewed" : "not what is there now"}: ${what}`);
+    }),
+  );
+  for (const r of red) console.error(r);
+  if (red.length > 0 && !values.write) console.error(`mend: bun scripts/docs/quotes.ts --write ${positionals.join(" ")}`);
+  console.log(`quotes: ${positionals.length} pages, ${red.length} ${values.write ? "renewed" : "stale"}`);
+  process.exit(red.length > 0 && !values.write ? 1 : 0);
+}

@@ -355,6 +355,24 @@ export const LEGS: Leg[] = [
   corpus("ruby", ["ruby"], 80),
   corpus("cpp", ["cpp"], 120),
   ...pocs().flatMap(poc),
+  // After the programs, whose printed code it quotes: `--fix` mends in this order.
+  {
+    name: "quotes",
+    area: "src",
+    about: "what the front page quotes is what the tool prints and the files hold",
+    inputs: [
+      ...compilerWithout([...Object.values(PRINTERS), ...SERVERS]),
+      "README.md",
+      "scripts/docs/quotes.ts",
+      "play/examples/*.slg",
+      "pocs/todo-app/{src,gen}/**",
+    ],
+    tools: ["compiler"],
+    run: ["bun scripts/docs/quotes.ts README.md"],
+    fix: ["bun scripts/docs/quotes.ts --write README.md"],
+    landing: true,
+    seconds: 1,
+  },
   // As poc() has it for the ones that are there: a change of the language that the template does not follow is seen before it lands.
   {
     name: "poc-template-spec",

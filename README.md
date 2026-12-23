@@ -1,74 +1,150 @@
 <h1 align="center">spec-lang</h1>
 
-<p align="center"><strong>Executable pseudocode for AIs: testable at once, compilable into real software.</strong></p>
+<p align="center"><strong>A programming language for AI authors: write rules, tests and laws, see what breaks them before anything is built, and let the compiler print the software.</strong></p>
 
-<p align="center">The AI writes logic and tests. The interpreter runs them at once. The compiler generates the software.</p>
-
-<p align="center"><em>An executable whiteboard: the program is theory that never runs, only gets verified, and compiles into software that does.</em></p>
+<p align="center">
+<a href="https://github.com/developerz-ai/spec-lang/actions/workflows/ci.yml"><img src="https://github.com/developerz-ai/spec-lang/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/developerz-ai/spec-lang" alt="Licence: MIT"></a>
+<a href="src/Cargo.toml"><img src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdeveloperz-ai%2Fspec-lang%2Fmain%2Fsrc%2FCargo.toml&amp;query=%24.workspace.package.rust-version&amp;label=rust&amp;suffix=%2B&amp;color=b7410e" alt="The Rust version it builds with"></a>
+<a href="#maintained-by-developerzai"><img src="https://img.shields.io/badge/maintained%20by-developerz.ai-6f42c1" alt="Maintained by developerz.ai"></a>
+</p>
 
 <p align="center">
 <a href="#try-it">Try it</a> ·
-<a href="docs/idea/00-thesis.md">Thesis</a> ·
-<a href="docs/idea/01-language-card.md">Language card</a> ·
-<a href="docs/idea/24-examples.md">Examples</a> ·
-<a href="docs/idea/README.md">All design docs</a> ·
-<a href="docs/decisions/README.md">Decisions</a>
+<a href="docs/learn/README.md">Ten lessons</a> ·
+<a href="docs/idea/01-language-card.md">The language on one page</a> ·
+<a href="#what-runs-today">What runs today</a> ·
+<a href="#proofs-of-concept">Proofs</a> ·
+<a href="docs/README.md">Docs</a>
 </p>
-
-## Try it
-
-```bash
-cargo install --locked --git https://github.com/developerz-ai/spec-lang spec-lang-cli   # Rust 1.100 or newer
-spec-lang init coffee --app cli && cd coffee
-spec-lang test                 # examples and tests pass, and no trace of calls breaks the law
-spec-lang run cards.buy ana    # what a call answers and changes, without building anything
-spec-lang build                # print the app; the line it says starts it
-spec-lang explain              # the language in ten lessons, and every message explained
-```
-
-`init` says which line to take out next. The test still passes and the code reads fine; the law breaks, because random calls found what nobody asked: what if somebody joins a card with itself? [`docs/learn`](docs/learn/README.md) leads there in ten short steps.
-
-The same in a browser, with laws that break while you type:
-
-```bash
-play/bin/build                 # the interpreter as WebAssembly, in one page
-xdg-open play/dist/index.html  # no server, no network
-```
 
 <p align="center"><img src="play/page.png" width="900" alt="The playground: a ledger program on the left; on the right the law that a transfer neither makes money nor loses it, false after two calls, with every step and the balance before and after"></p>
 
-## At a glance
+> **If you are a coding agent**, start with [AGENTS.md](AGENTS.md) to work on this repository, or with the [language card](docs/idea/01-language-card.md) to write a program.
 
-One rule from the [todo POC](pocs/todo-app/README.md), and the Ruby that `spec-lang build` generated from it:
+## Errors before anything is built
 
-<table>
-<tr><th>spec-lang: what must happen</th><th>Ruby: generated, never edited</th></tr>
-<tr>
-<td>
+This program moves money. Three tests of it pass, and it reads fine:
 
+<!-- quote play/examples/ledger.slg "@why("money moves" "  t.steps.all(it.after.balance.values.sum() == it.before.balance.values.sum());" -->
+```slg
+@why("money moves between two accounts, or not at all")
+@uses(balance[from].write, balance[to].write)
+@guard(from in balance and to in balance else NoAccount)
+@guard(balance[from] >= amount else Insufficient)
+pub rule transfer(from: Person, to: Person, amount: Cents) = {
+  let sender = balance[from];
+  let receiver = balance[to];
+  balance[from] = sender - amount;
+  balance[to] = receiver + amount;
+}
+
+@why("a transfer neither makes money nor loses it")
+law money_is_conserved(t: Trace[transfer]) =
+  t.steps.all(it.after.balance.values.sum() == it.before.balance.values.sum());
+```
+
+A test asks what somebody thought of. A law is asked after every step of random sequences of calls, and finds the case nobody wrote: an account that pays itself. In plain words, for whoever approves a program and reads no code:
+
+```console
+$ spec-lang story play/examples/ledger.slg money_is_conserved
+Money is conserved  (law ledger.money_is_conserved)
+  money_is_conserved: "a transfer neither makes money nor loses it"
+  transfer: "money moves between two accounts, or not at all"
+  after every step, the sum of the values of balance after is the sum of the values of balance before
+  Given    somebody opens bob, with amount 1
+  When     somebody transfers bob, to bob, with amount 1
+  Then     balance bob is now 2
+  It does not hold: law money_is_conserved is false after 2 calls from a reached world.
+```
+
+<details><summary>The whole report, with the find as a test to keep</summary>
+
+```console
+$ spec-lang test play/examples/ledger.slg
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  ledger
+    pass    test     ana_pays_bob                                   example
+    pass    test     nobody_overdraws                               example
+    pass    test     only_accounts_take_part                        example
+    FAIL    law      money_is_conserved (t: Trace[transfer])        sampled(1 traces of up to 40 steps, 0 from lawful worlds)
+        failure[F-LAW]: law money_is_conserved is false after 2 calls from a reached world
+          --> play/examples/ledger.slg:26:3-26:79  in ledger.money_is_conserved
+           |
+        26 |   t.steps.all(it.after.balance.values.sum() == it.before.balance.values.sum());
+           |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = counterexample, shrunk from 50 calls to 2 calls, c:765139b23a60
+               start    ledger.balance = Map(Bob -> 1)
+               reached  ledger.open(Bob, amount: 1);
+               call 1   ledger.transfer(Bob, to: Bob, amount: 1);   <- broke here
+               changed  ledger.balance[Bob]: 1 -> 2
+               as a test:
+                 test money_is_conserved_counterexample = {
+                   open(Bob, amount: 1);
+                   // the trace starts here
+                   let before_balance = balance;
+                   transfer(Bob, to: Bob, amount: 1);
+                   assert balance.values.sum() == before_balance.values.sum();
+                 }
+           = trace 0 of 200, seed 9585568981012754520 (base seed 0)
+mends
+  ledger.money_is_conserved
+    --> play/examples/ledger.slg:26:3-26:79
+     = no small change mends it: 13 were tried
+test    failure  seed 0; 200 traces of up to 40 calls a law
+4 checks: 3 passed, 1 failed, 0 blocked in 0.04s
+```
+
+</details>
+
+The line `@guard(from != to else SameAccount)` mends it: [the program with it](play/examples/ledger-guarded.slg) is green.
+
+No database, container, network or target compiler took part. The interpreter holds the world in memory; time, chance, faults and everybody outside are inputs it controls. So a mistake in the logic has four places to stop before the first build:
+
+| Stage | Stops | Builds or starts |
+|---|---|---|
+| parse, check, lint | a wrong form, name, type or effect; a line with two readings | nothing |
+| examples and tests | an answer somebody knew | nothing |
+| laws | an order of calls, a late message or a crash that nobody thought of | nothing |
+| `spec-lang prove` | a value outside its claim, for every input and not only the drawn ones | nothing |
+| CI | the rest: a printed program that answers otherwise than the interpreter, a toolchain, a device | the software |
+
+## Try it
+
+With Rust, and [Bun](https://bun.sh) for the last line, since this app is printed as TypeScript:
+
+```bash
+cargo install --locked --git https://github.com/developerz-ai/spec-lang spec-lang-cli
+spec-lang init coffee --app cli && cd coffee     # a small program, its law and its app
+spec-lang test                                   # green
+spec-lang build && out/Coffee/bin/build && out/Coffee/dist/coffee buy ana
+```
+
+`init` says which line to take out next: the test still passes, and the law breaks. From there, [ten short lessons](docs/learn/README.md) (`spec-lang explain 1`) lead from a function to an app. The playground in the picture needs a checkout and no server: `play/bin/build`, then open `play/dist/index.html`.
+
+## One rule, four languages
+
+A rule of the [todo app](pocs/todo-app/README.md), as it is written:
+
+<!-- quote pocs/todo-app/src/todo/board.slg "@why("finishing is one step" "}" -->
 ```slg
 @why("finishing is one step, and only open work can finish")
 @on(cli("done"))
 @uses(tasks[no].write, out.write)
-@guard(no in tasks else NoTask,
-       tasks[no].status == Open else AlreadyDone)
+@guard(no in tasks else NoTask, tasks[no].status == Open else AlreadyDone)
 pub rule done(no: TaskNo) = {
   tasks[no].status = Done;
   out.line(line(tasks[no]));
 }
-
-test done_and_reopen_move_once = {
-  board.done(2);
-  board.done(2) -> fail AlreadyDone;
-}
 ```
 
-</td>
-<td>
+And as `spec-lang build` prints it, never edited by anybody. In Ruby:
 
+<!-- quote pocs/todo-app/gen/ruby/lib/todo/board.rb "# rule done (" "end" -->
 ```ruby
-# in module Todo::Board
-# rule done (todo/board.slg:44)
+# rule done (todo/board.slg:45)
 # @why finishing is one step, and only open work can finish
 def self.done(no)
   Spec.rule do
@@ -82,327 +158,163 @@ def self.done(no)
 end
 ```
 
-</td>
+<details><summary>In TypeScript</summary>
+
+<!-- quote pocs/todo-app/gen/bun/src/todo/board.ts "/** rule done (" "}" -->
+```ts
+/** rule done (todo/board.slg:45): finishing is one step, and only open work can finish */
+export function done(w: World, no: bigint): null {
+  return rt.atomic(w, () => {
+    rt.check(model.TaskNo, no, "argument `no`");
+    if (!w.tasks.has(no)) rt.fail("NoTask");
+    if (!rt.holds(() => w.tasks.at(no).status.kind === "Open")) rt.fail("AlreadyDone");
+    w.tasks = w.tasks.update(no, (task) => ({ ...task, status: model.Status.make("Done") }));
+    w.fx.out.line(render.line(w.tasks.at(no)));
+    return null;
+  });
+}
+```
+
+</details>
+<details><summary>In Rust</summary>
+
+<!-- quote pocs/todo-app/gen/rust/src/todo/board.rs "pub fn done(" "}" -->
+```rust
+pub fn done(m: &mut Machine, no: Int) -> R<()> {
+    rt::undo::atomic(
+        m,
+        |m| {
+            rt::claim(
+                crate::conform::task_no(&no)?,
+                "argument `no` of todo.board.done",
+            )?;
+            if !m.world.tasks.contains_key(&no) {
+                return Err(rt::fail("NoTask", vec![]));
+            }
+            rt::guard(
+                rt::catch(|| Ok(
+                    rt::list::map_at(&m.world.tasks, &no)?.status
+                        == crate::todo::model::Status::Open,
+                )),
+                "AlreadyDone",
+            )?;
+            m.set_tasks_at_status(no, crate::todo::model::Status::Done)?;
+            let tmp1 = crate::todo::render::line(
+                rt::list::map_at(&m.world.tasks, &no)?,
+            )?;
+            crate::machine::out_line(m, tmp1)?;
+            Ok(())
+        },
+    )
+}
+```
+
+</details>
+<details><summary>In C++</summary>
+
+<!-- quote pocs/todo-app/gen/cpp/src/todo/board.cpp "// rule todo.board.done (" "}" -->
+```cpp
+// rule todo.board.done (todo/board.slg:45)
+// @on(cli("done"))
+void done(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
+  rt::claim(slg_program::todo::model::valid_task_no(no), "argument `no`");
+  rt::guard(rt::contains(ctx.world.tasks, no), "NoTask");
+  rt::guard([&] { return rt::at(ctx.world.tasks, no).status == slg_program::todo::model::Status::Open; },
+            "AlreadyDone");
+  const auto rule = ctx.atomic();
+  ctx.assign(
+      rt::Place{ctx.world.tasks, [key = no](auto& state) -> decltype(auto) { return (rt::at(state, key).status); }},
+      slg_program::todo::model::Status::Done);
+  ctx.use(ctx.out).line(slg_program::todo::render::line(rt::at(ctx.world.tasks, no)));
+}
+```
+
+</details>
+
+The command line, its help, the JSON store, file locking and the tests around the rule are derived as well. The printed code is not optimised: [measured beside hand-written programs](pocs/todo-app/README.md#generated-by-the-compiler), it is slower.
+
+## What runs today
+
+Early. What is written here runs; what the design wants beyond it is in [the docs](docs/idea/README.md), marked as design.
+
+| | Today | Not yet |
+|---|---|---|
+| **Language** | types with claims, rules, tests, laws, tasks that wait, events, timers, deadlines, units, money, dates, libraries; [form by form](docs/idea/README.md#what-runs) | what is missing is refused with a code and its place, never guessed |
+| **Laws** | random sequences of calls, cut down to a short one that breaks the law; the report says `sampled` | a law that is proven |
+| **Proof** | `prove`: the claims of types, operations and indexes in one body at a time, checked by a small kernel | `@post`, laws |
+| **Backends** | Rust, TypeScript on Bun, Ruby and C++: command-line apps and a game on raylib | a web server, SQL, phones; an app in which something waits prints as TypeScript only |
+| **For people** | `run`, `repl`, `view`, `story`, `diff`, `explain`, `fmt`; a [language server and grammars](editors/README.md) for editors; the [playground](play/README.md) | |
+| **For models** | `edit` by name with the checks it broke, `ask`, `edges`, `mcp`; replies as `--json` | a trial that measures whether it helps |
+| **Packages** | the [libraries](libs/README.md) of this repository | a way to add one of somebody else |
+| **Speed of the loop** | nothing is claimed until it is measured beside hand-written projects | |
+
+## Proofs of concept
+
+Each is one program in spec-lang, printed in Rust, TypeScript, Ruby and C++; its page says what judges it. The smallest, [todo-app](pocs/todo-app/README.md), is also written by hand in the four languages, for comparison.
+
+<table>
+<tr>
+<td width="33%" valign="top"><a href="pocs/chess/README.md"><img src="pocs/chess/page.png" alt="A chess board after four moves, a bishop picked up and its squares marked"></a><br><strong><a href="pocs/chess/README.md">chess</a></strong>: the full rules, held against published counts of the ways to make n moves and the legal moves of another program; an opponent that chooses alike in four languages</td>
+<td width="33%" valign="top"><a href="pocs/sheet/README.md"><img src="pocs/sheet/page.png" alt="A spreadsheet; the selected cell sums a framed column"></a><br><strong><a href="pocs/sheet/README.md">sheet</a></strong>: a spreadsheet: a formula language of its own, recalculation in the right order, undo</td>
+<td width="33%" valign="top"><a href="pocs/together/README.md"><img src="pocs/together/web/page.png" alt="Two editors with the wire between them cut"></a><br><strong><a href="pocs/together/README.md">together</a></strong>: a text that several people edit with no server; the laws of a published paper, asked of every history that is drawn</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="pocs/platformer/README.md"><img src="pocs/platformer/assets/out/preview-large.png" alt="A small 3D platform game: the hero, a crawler, gems and a flag"></a><br><strong><a href="pocs/platformer/README.md">platformer</a></strong>: a 3D game with a fixed tick over raylib, a C library, compared pixel by pixel</td>
+<td width="33%" valign="top"><a href="pocs/drone/README.md"><img src="pocs/drone/flight.svg" alt="The height of a drone over 33 seconds, and the wind"></a><br><strong><a href="pocs/drone/README.md">drone</a></strong>: physics in units, a controller, and a flight in the wind that is the same to the last bit in four languages</td>
+<td width="33%" valign="top"><strong><a href="pocs/consensus/README.md">consensus</a></strong>: Raft. The network and the crashes are moves of the program, the five guarantees of the paper are its laws, and thirteen known mistakes are planted and found</td>
 </tr>
 </table>
 
-The left side is all anyone writes. `spec-lang test` checks it in memory, with no database, disk or network. The same source also builds to Rust, TypeScript and C++, and the command line, the JSON store, file locking and the tests around this rule are derived, not written. The Ruby is one method of its module, de-indented ([full file](pocs/todo-app/gen/ruby/lib/todo/board.rb)); the test is abridged from [scenarios.slg](pocs/todo-app/src/todo/tests/scenarios.slg).
-
-> **Status: early, `As of 2026-12-22`.** The present tense below describes the design. What runs: the toolchain in [`src/`](src/README.md) parses every spec-lang block in these docs, checks, lints and tests programs, edits them by name, serves models (`spec-lang mcp`) and editors (`spec-lang lsp`), and compiles them to Rust, TypeScript, Ruby and C++. On [the judge's programs](src/corpus/README.md), the [todo POC](pocs/todo-app/README.md) and the [platformer](pocs/platformer/README.md) among them, the compiled code answers every check as the engine does; it is not optimised. Forms the engine does not run are refused: [the status, form by form](docs/idea/README.md#what-runs).
-
-> **If you are a coding agent**, read the [language card](docs/idea/01-language-card.md) first: the whole language on one page.
-
 ## Why
 
-Coding agents should work on logic. Most of their time and machine goes to the environment around it.
+Coding agents should work on logic. Before one rule can be checked, most projects need compilers, packages, a database and a server. The same rule is written again in schema, service, route, client and job, and a missed case shows in CI or later.
 
-- Every project needs compilers, interpreters, a file system, a network and databases before one rule can be checked. So agent machines need a lot of memory and fast processors, for work that is mostly not the idea.
-- Checking a rule means running lint, types, builds, test suites and CI. Well-tuned projects on good frameworks still wait.
-- Agents rebuild the same wheels: another retry, another permission check, another invite flow, another way to page a list.
-
-**Theory, compiled for the real world.** **spec-lang virtualises the world.** A virtual machine stands in for hardware; here the engine stands in for the database, disk, network, clock and everyone else, in memory. Logic is written and checked there, and meets the real world once, on the way to production:
+spec-lang virtualises the world. The engine stands in for the database, the disk, the network, the clock and everyone else, so the logic meets the real world once, on the way to production:
 
 ```text
-idea (human or AI) -> logic in spec-lang, checked in memory -> CI compiles it and tests the real thing -> production
-      think              meant for many times a minute                  once per landing
+idea (human or AI) -> logic in spec-lang, checked in memory -> CI builds it and tests the real thing -> production
 ```
 
-Wheels are shared as ideas that carry their own tests ([packages](docs/idea/35-packages.md)), so an agent picks one up and does not rebuild it.
+It is a language because that logic needs one meaning: two possible behaviours are a question of the compiler, never a guess. The compiler is deterministic, and no model runs in it. The whole argument, and what would prove it wrong: [the thesis](docs/idea/00-thesis.md).
 
-## What it is
+## Where it fits
 
-Every program is logic: something is true, something happens, something else becomes true. Around it sits plumbing: schemas, routes, clients, retries, wiring, and the same check repeated in five layers. spec-lang keeps the logic and derives the rest.
+A prediction from reading [real codebases](docs/idea/16-corpus.md), not a result. [The whole table](docs/idea/00-thesis.md#where-it-fits), with reasons:
 
-```slg
-type Seat = Free | Held(by: Id[User], until: Time) | Sold(to: Id[User]);
-type SeatNo = 1..=200;
-state seats: Map[SeatNo, Seat];
-
-@why("a buyer gets ten minutes to pay")
-@uses(seats[n].write, clock.read)
-@guard(open(seats[n], now()) else Taken)
-pub rule hold(by: Id[User], n: SeatNo) -> Time = {
-  let until = now() + 10min;
-  seats[n] = Held(by, until);
-  return until;
-}
-
-@given(clock.at(0s), seats[1] -> Free)
-test ana_holds = {
-  hold(ana, 1) -> 10min;
-  hold(bob, 1) -> fail Taken;
-}
-
-law sold_is_final(t: Trace[hold], n: SeatNo) =
-  t.steps.all(it.before[n].is(Sold(_)) implies it.after[n] == it.before[n]);
-```
-
-| You write | The compiler derives |
+| | |
 |---|---|
-| types and what they mean | schema, migrations, parsing, validation |
-| rules, flows, algorithms | transactions, races, retries, jobs, error mapping |
-| who may do what | checks on every surface |
-| examples, properties, laws | test suites for the interpreter and every backend |
-| budgets and deadlines | layout choices, monitors, deploy configuration |
+| **Best** | money and orders; lifecycles with deadlines; records with permissions in every layer; webhooks, retries, jobs |
+| **Good** | rules of games, simulations, protocols; one logic on several platforms |
+| **Weak** | one-off queries and scripts, plain algorithms, odd third-party APIs |
+| **Not for** | visual design, data exploration, training models, SIMD kernels, a small app that already works |
 
-## Three names
+If the same rule would be written in three places, or getting it wrong costs money, data or safety, it may pay. For one small feature it does not: the language card costs a model more to read than that feature saves ([what is known so far](docs/idea/19-density-and-experiments.md#what-is-known-so-far)). Whether a language beats the same ideas as a TypeScript library is [an experiment that has not run](docs/idea/19-density-and-experiments.md#the-arms). If it does not, the library is what we ship.
 
-| Name | Is |
-|---|---|
-| **spec-lang** | the language |
-| **spec engine** | an engine for ideas: the interpreter that runs logic and tests in memory, with no real sleep, file, network or database. Time, faults and chance are inputs it controls ([06](docs/idea/06-logic-and-tests.md), [decision 006](docs/decisions/006-interpreter-first-in-rust.md)) |
-| **backends** | what turns a tested module into real software |
+## How it is built and checked
 
-## Where it sits
+The toolchain is one Rust workspace, [`src/`](src/README.md): parser, checker, interpreter, prover, a typed tree that all printers read, and one printer for each language. The interpreter is the authority on meaning.
 
-```text
-idea (human or AI) -> spec-lang (AI) -> software                -> machine code, or an
-many meanings         one meaning       TS, Ruby, Python, Rust,    interpreter such as
-                                        Swift, SQL, frameworks     Ruby, Python or a browser
+- **The judge.** [Every program of the corpus](src/corpus/README.md) and every proof of concept runs in the interpreter and in each printed language, and the answers are compared check by check. A form that a printer cannot keep is refused by it, and the program names it.
+- **One gate.** `bin/check` runs the same checks on a laptop and in CI, and skips what has not changed since it was green.
+- **This page too.** The outputs and the code quoted above are compared with the tool and the files at every change.
+
+Design choices that are hard to take back are [decision records](docs/decisions/README.md).
+
+## Taking part
+
+```bash
+git clone https://github.com/developerz-ai/spec-lang && cd spec-lang
+bin/setup          # which tools are missing
+bin/check docs     # one area of the gate; `bin/check --list` names them
+bin/help           # every command
 ```
 
-The aim is the highest level that still has exactly one meaning. The first arrow is where guessing happens, so tests, laws, the compiler's questions and human approval all sit there. The later arrows are deterministic. A backend may be compiled or interpreted; either way it runs the same tests and refuses what it cannot keep.
+A program that gets a wrong answer is the most useful thing you can [report](https://github.com/developerz-ai/spec-lang/issues).
 
-## The point: a shorter dev cycle
+## Maintained by developerz.ai
 
-| Today | Designed here |
-|---|---|
-| spread a rule over schema, service, route, client, job, tests | write it once |
-| compile, boot, migrate, seed, click | run the logic; nothing is started |
-| `sleep`, poll, retry flaky tests | simulated time; same seed, same result |
-| agents queue for one database, one compiler, one port | every test has its own world, on any core, in any order |
-| "something failed in CI" | the stage says whose fault it is: logic, backend or world |
-| an error message | the failing input and a checked edit |
-| format, lint, guard scripts | one format; most rules are types |
+[developerz.ai](https://developerz.ai) reviews every pull request here that is no draft: it comments on lines, may ask for changes, and looks at each push again. It approves nothing, merges nothing, closes nothing, writes no code and opens no issues; [its configuration](.dz/maintainer/maintainer.yml) has one key for each. People decide what lands. Much of the code and the prose is written by coding agents; their commits name the model.
 
-### Slim locally, heavy in CI
-
-```text
- agent's machine            CI                           production
- one binary            ->   toolchains, databases,  ->   the built software
- logic + tests              devices, browsers
- no services                same tests, real systems
-      ^                          |                            |
-      |   a replay, run locally  |    a candidate test        |
-      +--------------------------+----------------------------+
-```
-
-No package install, container, database, browser or compiler where the agent works. The agent gets the logic right in a short loop and moves on; CI checks that the real thing agrees. When it does not, CI sends back a replay: the failing input and what the real system answered, as a red test the agent runs locally.
-
-**The bet:** the bugs worth an agent's time are mostly in the logic: a missed edge, a wrong guard, two things racing, a rule nobody wrote down. If so, most are found before anything is built. Backend, hardware and look-and-feel bugs remain, and how the two divide is the first thing to measure ([19](docs/idea/19-density-and-experiments.md)).
-
-Fewer lines is the means. None of this has been timed against today's cycle: the design goal is feedback in milliseconds for a module, and a model's own thinking time will still be most of the wait. Real databases, devices and screens are tested after the logic is green, and stay as slow as they are ([06](docs/idea/06-logic-and-tests.md), [22](docs/idea/22-lifecycle.md)).
-
-**The short analogy:** TypeScript is a front end whose back end is JavaScript. spec-lang is meant to be a front end with many back ends, frameworks included, and the logic and tests live in the front end. The difference that makes it harder: TypeScript's meaning is JavaScript's, while every spec-lang backend has to match spec-lang's meaning and is tested against it.
-
-## Examples
-
-Everything below parses. The outputs are **designed**, not recorded, and most of these programs use forms the engine [refuses](docs/idea/README.md#what-runs).
-
-### Move money, and be unable to lose it
-
-```slg
-type Currency = USD | EUR;
-type Cents = Int where self >= 0;
-type Account(currency: Currency, balance: Cents = 0);
-state accounts: Map[Id[Account], Account];
-const a: Id[Account] = Id(1);
-const b: Id[Account] = Id(2);
-
-fn total(m: Map[Id[Account], Account], of: Currency) -> Cents =
-  m.values.filter(it.currency == of).sum(x => x.balance);
-
-@idempotent(request)
-@uses(accounts[from].write, accounts[to].write)
-@guard(from != to else SameAccount)
-@guard(accounts[from].currency == accounts[to].currency else CurrencyMismatch)
-@guard(accounts[from].balance >= amount else Insufficient)
-pub rule transfer(request: Id[Request], from: Id[Account], to: Id[Account], amount: Cents) = {
-  accounts[from].balance = accounts[from].balance - amount;
-  accounts[to].balance = accounts[to].balance + amount;
-}
-
-law conserved(t: Trace[transfer], c: Currency) =
-  t.steps.all(s => total(s.after.accounts, of: c) == total(s.before.accounts, of: c));
-
-@given(accounts[a] -> Account(USD, balance: 100), accounts[b] -> Account(USD, balance: 5))
-test sent_twice_moves_once = {
-  transfer(Id(1), from: a, to: b, amount: 30);
-  transfer(Id(1), from: a, to: b, amount: 30);
-  assert accounts[a].balance == 70;
-}
-```
-
-Delete the `SameAccount` guard and nothing breaks here, because the two assignments still cancel out. Write them as `let x = accounts[from].balance` and `let y = accounts[to].balance` first, and the law catches it:
-
-```text
-F-LAW  conserved
-  input     transfer(r1, from: a, to: a, amount: 1)   balance 1
-  expected  total 1
-  got       total 2
-  suspects  body, guard, law
-  edit      add  @guard(from != to else SameAccount)      strengthens; checked: types + 1 law + 1 test
-```
-
-### A web feature
-
-```slg
-use web;
-
-@access(owner -> all)
-@tenant(owner)
-entity Task(
-  owner: Id[User],
-  @pii title: Text[1..=200],
-  done: Bool = false,
-);
-
-@live
-@page(20)
-pub query mine(by: Id[User]) -> List[Task] =
-  Task.filter(it.owner == by and not it.done).sort(it.title);
-
-@at("/")
-@access(by in User)
-page Today(by: Id[User], tasks: Live[List[Task]] = mine(by)) = column(
-  form(create, fields: [title]),
-  list(tasks, empty: text("Nothing due"), row: check(it.title, on: it.done)),
-);
-```
-
-Storage, migration, API, validation, tenant scoping, live updates and the matching checks on every surface come from these lines. What the words leave open is asked, never guessed:
-
-```text
-E-OPEN  Task.owner: deleting a User who owns tasks is undecided
-  edit   cascade  |  keep  |  refuse
-```
-
-### A deadline nobody has to poll
-
-```slg
-@edge(Pending -> Accepted, via: accept)
-@edge(Pending -> Revoked, via: revoke, by: admin)
-@edge(Pending -> Expired, after: 7d)
-flow InviteLife(at: Invite.status);
-
-law one_membership(t: Trace[accept | revoke], i: Id[Invite]) =
-  t.states.all(s => s.members.values.filter(it.invite == i).size <= 1);
-```
-
-Accept and revoke racing at the same instant is a trace the interpreter explores, not a bug someone finds in production.
-
-### A game system
-
-```slg
-use game;
-
-@on(tick(60Hz))
-@within(0.5ms)
-@alloc(none)
-@post(pos.height >= 0m)
-system fall(pos: mut Pos, vel: mut Vel, g: Grounded, dt: Time) = {
-  if not g.on { vel.up = vel.up - GRAVITY * dt; }
-  pos.height = (pos.height + vel.up * dt).max(0m);
-}
-```
-
-`vel.up + dt` is a unit error. An allocation in the body is a type error. Replaying the same inputs gives the same state.
-
-### A kernel page allocator
-
-```slg
-use kernel;
-
-@uses(used.write, irq.off)
-@fails(OutOfMemory)
-@post(not old(used).test(index_of(result)))
-pub rule alloc() -> own Frame = machine {
-  let word = used.words.position(it != 0xFFFF_FFFF_FFFF_FFFF) else fail OutOfMemory;
-  let bit = used.words[word].invert().trailing_zeros();
-  used.words[word] = used.words[word] bor (1u64 shl bit);
-  return frame_at(word * 64 + bit);
-}
-
-law never_shared(t: Trace[alloc | release]) =
-  t.states.all(s => s.live(Frame).distinct().size == s.live(Frame).size);
-```
-
-Same language, same laws, same tests, down to the bits. `own` makes a double free a type error.
-
-### Think first, fill in later
-
-```slg
-@cases((100USD, 3d) -> 100USD, (100USD, 30d) -> 90USD)
-fn price(base: Money[USD], early: Time) -> Money[USD] = ?price;
-```
-
-A strong model writes the types, the cases and the laws. A small model fills `?price`, and the cases say whether it is right. More: [whole programs](docs/idea/24-examples.md), [one program per domain](docs/idea/15-domain-tour.md).
-
-## Platform independent
-
-A module names no language, framework, database, operating system or chip. Integers, text, time, order and rounding mean the same everywhere, so the logic and its tests run unchanged in the interpreter on any machine, and on every backend that keeps the meaning. Only three places may know a platform:
-
-| Place | Knows |
-|---|---|
-| `app` | which targets, places and handlers |
-| `foreign` | one symbol in one language, behind a contract |
-| `machine` | layout, memory order, registers |
-
-The same goes for the author's machine: macOS, Linux or Windows, one binary and the source. Tests use no real files or clock, so paths, line endings and time zones cannot change a result. Building for a platform still needs that platform's tools, such as a Mac for iOS, and those live in the build pool. The interpreter's own suite has to pass on all three systems from its first release for this to hold.
-
-Independent meaning does not promise equal speed or equal reach: a backend that cannot keep a guarantee refuses to build, and a phone screen is still not a console screen.
-
-## The ideas
-
-Design goals. Which forms run is in [the status](docs/idea/README.md#what-runs); no goal has been measured against a control ([19](docs/idea/19-density-and-experiments.md)).
-
-1. **One core form.** State + event -> new state + effects + reply. A tap, a game tick, a syscall and a database write are all rules.
-2. **Tests beside the logic.** Examples, scenarios, properties and laws in one shape. Guard boundaries are derived. Unfinished programs run up to their holes.
-3. **Languages are intermediate.** TypeScript, Rust, C++, Swift and SQL are build output, as assembly is to C. Frameworks are backends: [Ultimate](https://github.com/developerz-ai/ultimate) first, [anygame](https://github.com/developerz-ai/anygame-engine) once it has an engine to target.
-4. **Four altitudes.** Declare, define, machine, foreign: one type system from a form to an interrupt handler, so there is no wall.
-5. **No model in the build.** Models write source; compilation is deterministic.
-6. **Evidence is never rounded up.** Proven, bounded, sampled, assumed, stated: every claim says which, and what it trusts.
-7. **Errors teach.** The failing input, the checked edit, the one line of the card you need, so that a small model might be productive.
-8. **Minimal and sufficient.** If two behaviours are possible, the compiler asks instead of guessing.
-
-## Where it fits, and where it does not
-
-A prediction from the [corpus](docs/idea/16-corpus.md) and the trials, not a result.
-
-| Fit | Where | Why |
-|---|---|---|
-| **Best** | money, ledgers, orders, inventory | conservation, idempotency and races are the hard part |
-| **Best** | lifecycles: invites, approvals, subscriptions | one flow, with actors and deadlines |
-| **Best** | records with permissions across storage, API, UI and agents | the same rule is repeated in every layer today |
-| **Best** | webhooks, retries, jobs | webhooks, the one feature measured, took 2.6x fewer tokens |
-| **Good** | many scheduled jobs | the wiring repeats; a single retention job is easier in SQL |
-| **Good** | game rules, simulations, protocols | not much shorter; logic runs without building the engine, with determinism and units checked |
-| **Good** | one domain, many targets | no hand-synced types; pays only with a second backend |
-| **Later** | device control, drivers, storage engines, kernels | safety and crash testing; about the size of Rust |
-| **Weak** | one-off queries and scripts, plain algorithms | SQL and Python are already short |
-| **Weak** | integrations with odd third-party APIs | the quirks are the work |
-| **Not for** | visual design, data exploration, model training | taste is not a law; those ecosystems win, behind `foreign` |
-| **Not for** | SIMD kernels, boot code, lock-free internals | hand-written behind a contract |
-| **Not for** | a small app that already works | rewriting costs more than it saves |
-
-**Break-even.** The language card costs about 5,600 tokens to load ([19](docs/idea/19-density-and-experiments.md)); the measured feature saved about 4,200. One feature of that size does not pay for the card, so the gain must come from several features per session, caching, or fewer wrong attempts. The last is unmeasured.
-
-Rule of thumb: if the same rule would be written in three or more places, or getting it wrong costs money, data or safety, use it.
-
-## What we know so far, and what we do not
-
-| Finding | Caveat |
-|---|---|
-| One real feature (webhooks in Ultimate's example app): 6,705 tokens of TypeScript, 2,538 of spec-lang, **2.6x** | one feature, no UI, parsed but never run ([12](docs/idea/12-frameworks.md)) |
-| Two models given only the card wrote 20 modules: **16 parsed first try** | syntax only; the first author marked 183 lines as guesses. A small model's later 10 of 10 is not comparable: its card held near-answers ([02](docs/idea/02-syntax.md)) |
-| In a private corpus, one opinion per person per item took about 2k lines in about 50 files; 10 to 20% of the production code was judged essential | one reader's judgement, one organisation ([16](docs/idea/16-corpus.md)) |
-| Maths symbols often cost more tokens than words, and only `² ³ ± °C` cost fewer | tokens are not accuracy; no current Claude tokenizer was measured ([02](docs/idea/02-syntax.md)) |
-| Simulations, codecs and kernels are expected to barely shrink | unmeasured; there the gain would be checking, not size ([14](docs/idea/14-systems.md), [16](docs/idea/16-corpus.md)) |
-
-Where to go next: [structure a program](docs/idea/26-program-structure.md) · [who may do what](docs/idea/27-authorization.md) · [standard library](docs/idea/28-standard-library.md) · [first vocabularies](docs/idea/29-first-vocabularies.md) · [type rules](docs/idea/30-type-rules.md) · [a little backend code](docs/idea/31-dropping-down.md) · [build layout](docs/idea/32-build-layout.md) · [algorithms](docs/idea/33-data-structures-and-algorithms.md) · [hygiene](docs/idea/34-hygiene.md) · [packages](docs/idea/35-packages.md)
-
-The first milestone tries to kill the idea: the same semantics embedded in TypeScript is the control. If the bespoke language does not beat it, we ship the embedded form ([19](docs/idea/19-density-and-experiments.md), [20](docs/idea/20-roadmap.md)).
-
-## License
+## Licence
 
 [MIT](LICENSE)
