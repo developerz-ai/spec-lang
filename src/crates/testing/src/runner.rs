@@ -7,7 +7,7 @@ use crate::law::{self, run_law};
 use crate::plan::{Check, at_row, checks, checks_of};
 use crate::premises::Asked;
 use crate::property::{self, run_property};
-use crate::report::{CheckResult, Evidence, Report, Status, Traces};
+use crate::report::{Begun, CheckResult, Evidence, Report, Status, Traces};
 use crate::scenario::{Ctx, Ran, run_case};
 use crate::trace::Start;
 use crate::watched::Together;
@@ -144,9 +144,18 @@ impl<'p> Runner<'p> {
         Some(self.judged(check, ended, traces, &start))
     }
 
-    fn judged(&self, check: Check, ended: Ended, traces: Traces, start: &Stopwatch) -> Judged {
+    /// All that the traces of `l` take from the laws that narrow their starts, without running them: the worlds that
+    /// those laws let in are drawn and asked, no rule is called, and it counts for no check. Where this and what `l` itself reads are the same in two
+    /// programs, `l` gives the same in both. `None`: the law has no such start.
+    pub fn begun(&mut self, l: LawId) -> Option<Begun> {
+        self.ctx.begin();
+        law::begun(&mut self.ctx, l)
+    }
+
+    fn judged(&self, check: Check, ended: Ended, mut traces: Traces, start: &Stopwatch) -> Judged {
         let Ended { status, mut diag, found, digest, pending } = ended;
         diag.iter_mut().for_each(|d| self.prog.blame(d));
+        let begun = std::mem::take(&mut traces.begun);
         let evidence = match diag.as_ref().filter(|d| d.code == "B-FOREIGN") {
             Some(d) => Evidence::Assumed(d.found.clone().unwrap_or_else(|| "foreign".to_string())),
             None => Evidence::of(self.prog, check, &self.ctx.cfg, traces),
@@ -164,7 +173,7 @@ impl<'p> Runner<'p> {
         };
         let passed = CheckResult::passed(self.prog, check, evidence);
         let check = CheckResult { status, diag, digest, unmet, vacuous, pending, micros, ..passed };
-        Judged { check, found, came }
+        Judged { check, found, came, begun }
     }
 
     fn end(&mut self, check: Check, traces: &mut Traces) -> Ended {

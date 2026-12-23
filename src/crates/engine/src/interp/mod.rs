@@ -84,7 +84,7 @@ impl<'p> Interp<'p> {
             handlers: self.handlers.clone(),
             machine: self.machine.fork(),
             constants: self.constants.clone(),
-            fuel: Fuel::of(self.watch.as_ref().map(|w| w.meter.clone())),
+            fuel: Fuel::of(self.watch.as_deref()),
             depth_left: stack::depth_limit(),
             shapes: self.shapes.clone(),
             stands: self.stands.clone(),

@@ -33,6 +33,8 @@ pub struct Watch {
     text: Cell<Option<Span>>,
     apart: Cell<bool>,
     pub meter: Meter,
+    /// Counts the runs of [`Watch::metered`] once more, for whoever asks what those alone take.
+    beside: RefCell<Option<Meter>>,
     came: RefCell<Came>,
     count: Cell<u64>,
     /// The run in words, when somebody wants to read it.
@@ -101,6 +103,18 @@ pub struct Took {
     pub longest: u64,
 }
 
+impl Took {
+    /// These runs and the others.
+    pub fn and(self, others: Took) -> Took {
+        Took { steps: self.steps + others.steps, longest: self.longest.max(others.longest) }
+    }
+
+    /// These runs without `some` of them. `None` when one of those was the longest: how long the others were is not known.
+    pub fn without(self, some: Took) -> Option<Took> {
+        (some.longest < self.longest).then(|| Took { steps: self.steps - some.steps, ..self })
+    }
+}
+
 /// The evaluation steps of many runs, on any number of threads. A run counts when its interpreter is dropped.
 #[derive(Clone, Debug, Default)]
 pub struct Meter {
@@ -158,21 +172,22 @@ impl Meter {
 pub(crate) struct Fuel {
     pub(crate) left: u64,
     pub(crate) full: u64,
-    meter: Option<Meter>,
+    meters: [Option<Meter>; 2],
 }
 
 impl Fuel {
     /// What one run may spend, or what the runs it is one of may still spend together, whichever is less.
-    pub(crate) fn of(meter: Option<Meter>) -> Fuel {
-        let full = meter.as_ref().map_or(DEFAULT_BUDGET, |m| m.left().min(m.allowed.each).min(DEFAULT_BUDGET));
-        Fuel { left: full, full, meter }
+    pub(crate) fn of(watch: Option<&Watch>) -> Fuel {
+        let full = watch.map_or(DEFAULT_BUDGET, |w| w.meter.left().min(w.meter.allowed.each).min(DEFAULT_BUDGET));
+        let meters = [watch.map(|w| w.meter.clone()), watch.and_then(|w| w.beside.borrow().clone())];
+        Fuel { left: full, full, meters }
     }
 }
 
 impl Drop for Fuel {
     fn drop(&mut self) {
-        if let Some(meter) = &self.meter {
-            let took = self.full - self.left;
+        let took = self.full - self.left;
+        for meter in self.meters.iter().flatten() {
             meter.spent.fetch_add(took, Ordering::Relaxed);
             meter.most.fetch_max(took, Ordering::Relaxed);
         }
@@ -267,6 +282,15 @@ impl Watch {
         let given = run();
         self.apart.set(false);
         given
+    }
+
+    /// What `run` gives, and what its runs take, all of them on this thread. They count for the check as any others do.
+    pub fn metered<T>(&self, run: impl FnOnce() -> T) -> (T, Took) {
+        let own = Meter::default();
+        let outer = self.beside.replace(Some(own.clone()));
+        let given = run();
+        self.beside.replace(outer);
+        (given, Took { steps: own.spent(), longest: own.most() })
     }
 
     /// What `run` gives, and what that alone came to, the premises those in `text`. Whoever wants it counted adds it.

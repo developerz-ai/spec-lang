@@ -7,6 +7,7 @@ use crate::reach::Around;
 use crate::scenario::Ctx;
 use crate::trace::TraceRun;
 use spec_lang_diag::Diag;
+use spec_lang_engine::display::exact;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::{LabelSet, LawDecl, LawId, Param};
 use spec_lang_world::Rng;
@@ -23,6 +24,25 @@ pub(super) struct Drawn {
     /// The other parameters with which the law itself cannot be evaluated on this world: the trace is judged with
     /// these.
     pub(super) broke_with: Option<Others>,
+    /// How many worlds were drawn for it. Each takes one number of the trace's stream, and which one it is follows from
+    /// the number.
+    tries: u32,
+}
+
+/// The start of a trace, or the laws that were false of every world drawn for it.
+pub(super) type Begins = Result<Drawn, BTreeSet<LawId>>;
+
+/// All that a trace takes from the laws that narrow its start: two programs that differ in those laws alone, and say the
+/// same here, go on with the same trace.
+pub(super) fn began(ctx: &Ctx<'_>, start: &Begins) -> String {
+    let p = ctx.prog;
+    match start {
+        Ok(Drawn { tries, broke_with, .. }) => {
+            let with = |(name, v): &(String, Value)| format!(" {name}={}", exact(p, v));
+            broke_with.iter().flatten().fold(tries.to_string(), |says, other| says + &with(other))
+        }
+        Err(laws) => laws.iter().fold("none".to_string(), |says, l| says + " " + &p.qualified(&p.law(*l).info)),
+    }
 }
 
 /// What the laws that narrow a law's starts say of a world.
@@ -37,15 +57,12 @@ pub(super) enum Admitted {
 /// A world drawn from the states' types (claims included) on which none of the laws that narrow the starts of `law` is
 /// false: the card's "any world its types, flows and laws allow". When no try gave one, the laws that were false; the
 /// trace then starts reached.
-pub(super) fn lawful_world(
-    ctx: &Ctx<'_>,
-    law: &Law<'_>,
-    rng: &mut Rng,
-) -> Result<Result<Drawn, BTreeSet<LawId>>, Diag> {
+pub(super) fn lawful_world(ctx: &Ctx<'_>, law: &Law<'_>, rng: &mut Rng) -> Result<Begins, Diag> {
     let mut it = ctx.interp()?;
     let (initial, known) = (it.world.clone(), ctx.known()?);
     let mut refused_by = BTreeSet::new();
     for attempt in 0..WORLD_TRIES {
+        let tries = attempt + 1;
         // A stream of its own, so that a world may be refused before all of it is drawn.
         let rng = &mut Rng::new(rng.next_u64());
         let mut draw = Draw::new(rng, Around::world(&initial), &ctx.shapes, ctx.marks, &known);
@@ -65,8 +82,8 @@ pub(super) fn lawful_world(
             Admitted::No(by) => {
                 refused_by.insert(by);
             }
-            Admitted::Yes => return Ok(Ok(Drawn { world, broke_with: None })),
-            Admitted::Breaks(others) => return Ok(Ok(Drawn { world, broke_with: Some(others) })),
+            Admitted::Yes => return Ok(Ok(Drawn { world, broke_with: None, tries })),
+            Admitted::Breaks(others) => return Ok(Ok(Drawn { world, broke_with: Some(others), tries })),
         }
     }
     Ok(Err(refused_by))
