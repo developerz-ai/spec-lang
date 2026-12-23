@@ -1,0 +1,77 @@
+// vocab-storage-log pins: `log` of libs/storage. An order is told as done only when it is on the disk; after a power cut
+// the balances are worked out from the log alone, and hold all that was told and nothing that was not finished.
+use storage;
+
+type Tx = 1..=4;
+type Account = 0..=2;
+type Record = Move(tx: Tx, to: Account, by: 1..=9) | Done(tx: Tx);
+
+log Wal(record: Record);
+
+state balances: Map[Account, Int];
+state told: Set[Tx];
+
+fn records() -> List[Record] = Wal.rows().map(it.record);
+
+@why("what a log says of the balances: the moves whose order was finished")
+fn balances_of(log: List[Record]) -> Map[Account, Int] = {
+  var out: Map[Account, Int] = Map();
+  for r in log {
+    match r {
+      Move(tx, to, by) => {
+        if log.contains(Done(tx)) { out[to] = (out[to] else 0) + by; }
+      }
+      Done(_) => {}
+    }
+  }
+  return out;
+}
+
+@guard(not records().contains(Done(tx)) else Finished)
+rule move(tx: Tx, to: Account, by: 1..=9) = {
+  Wal.push(Move(tx, to: to, by: by));
+}
+
+@why("whoever is told so may forget about it")
+@guard(not (tx in told) else Finished)
+rule finish(tx: Tx) = {
+  Wal.push(Done(tx));
+  Wal.sync();
+  balances = balances_of(records());
+  told.insert(tx);
+}
+
+@why("the machine comes back with what its disk has, and works out the rest")
+rule restart(more: 0..=9) = {
+  Wal.power_off(more);
+  balances = balances_of(records());
+}
+
+type Step = move | finish | restart;
+
+@why("there is no second truth: what a balance is, the log says, and no finished order is still on its way")
+law the_log_says_it_all(t: Trace[Step]) =
+  t.states.all(w => w.balances == balances_of((w.Wal.synced + w.Wal.tail).map(it.record))
+    and not w.Wal.tail.any(it.record.is(Done(_))));
+
+@why("the promise of a commit")
+law what_was_told_is_on_the_disk(t: Trace[Step]) =
+  t.states.all(w => w.told.all(tx => w.Wal.synced.any(it.record == Done(tx))));
+
+test half_an_order_is_none = {
+  move(1, to: 0, by: 5);
+  move(2, to: 0, by: 7);
+  finish(1);
+  assert balances == Map(0 -> 5);
+  move(2, to: 1, by: 9);
+  restart(more: 0);
+  assert balances == Map(0 -> 5) and Wal.rows().size == 3;
+  finish(2);
+  assert balances == Map(0 -> 12);
+}
+
+test a_finished_order_takes_no_more = {
+  finish(1);
+  move(1, to: 0, by: 1) -> fail Finished;
+  finish(1) -> fail Finished;
+}

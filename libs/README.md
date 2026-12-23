@@ -15,6 +15,7 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | [`control`](control/README.md) | the kind `controller` with `@period`, and the run of a plant under one: `control.simulate` |
 | [`science`](science/README.md) | what moves by a law of motion: `science.solve` with a step of `verlet` or `rk4`, and `sin` and `cos` |
 | [`fs`](fs/README.md) | the files of whoever runs the program: handler `fs`, pretends `Files` `Locked` |
+| [`storage`](storage/README.md) | the kind `log`: what is written, what is on the disk, and what a power cut leaves |
 | [`text`](text/README.md) | parts of a `Text` by position: `text.slice`, `text.splice` |
 | [`desktop`](desktop/README.md) | a program in a window of its platform: trigger `key` |
 | [`raylib`](raylib/README.md) | raylib 5.5's calls as `foreign` declarations; offers `game`'s `screen` and `keys` |

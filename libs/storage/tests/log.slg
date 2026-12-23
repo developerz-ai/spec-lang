@@ -1,0 +1,40 @@
+// The laws of a log: what a power cut may take and what it may not.
+use storage;
+
+log Line(n: 0..=9);
+
+fn numbers(rows: List[Line]) -> List[Int] = rows.map(it.n);
+
+@why("whatever was written, a sync ends all doubt about it")
+test nothing_synced_is_lost(on: List[0..=9], more: 0..=9) = {
+  for n in on { Line.push(n); }
+  Line.sync();
+  Line.power_off(more);
+  assert numbers(Line.rows()) == on;
+}
+
+@why("a gap in the middle would be worse than an end that is missing")
+test what_is_left_is_a_beginning(first: List[0..=9], after: List[0..=9], more: 0..=9) = {
+  for n in first { Line.push(n); }
+  Line.sync();
+  for n in after { Line.push(n); }
+  Line.power_off(more);
+  assert numbers(Line.rows()) == first + after.take(more);
+  assert Line.tail == [];
+}
+
+@why("the second cut finds nothing on its way")
+test a_second_cut_takes_nothing(on: List[0..=9], more: 0..=9, again: 0..=9) = {
+  for n in on { Line.push(n); }
+  Line.power_off(more);
+  let left = Line.rows();
+  Line.power_off(again);
+  assert Line.rows() == left;
+}
+
+test a_push_says_how_many = {
+  Line.push(4) -> 1;
+  Line.sync();
+  Line.push(4) -> 2;
+  assert Line.synced.size == 1 and Line.tail.size == 1;
+}
