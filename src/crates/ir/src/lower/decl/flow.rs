@@ -103,8 +103,8 @@ impl Lowerer {
     /// `@edge(A -> B, via: rule, by: subject)` or `@edge(A -> B, after: 7d)`.
     fn edge(&mut self, m: ModuleId, sum: TypeId, n: &ast::Note) -> R<Edge> {
         let args = n.args.as_deref().unwrap_or(&[]);
-        let named =
-            |name: &str| args.iter().find(|a| a.name.as_ref().is_some_and(|x| x.name == name)).map(|a| &a.value);
+        let arg = |name: &str| args.iter().find(|a| a.name.as_ref().is_some_and(|x| x.name == name));
+        let named = |name: &str| arg(name).map(|a| &a.value);
         let Some(AK::Arrow(from, to)) = args.first().map(|a| &a.value.kind) else {
             return Err(wrong(args.first().map_or(n.span, |a| a.span), "an edge starts with the move: `A -> B`"));
         };
@@ -114,7 +114,7 @@ impl Lowerer {
             return match (after, named("by")) {
                 (None, _) => Err(wrong(n.span, "nothing takes this edge: `via:` names a rule, `after:` a time")),
                 (_, Some(by)) => Err(wrong(by.span, "nobody calls what falls due by itself, so there is no `by:`")),
-                (Some(_), None) => Ok(Edge { from, to, via: None, by: None, after, span: n.span }),
+                (Some(_), None) => Ok(Edge { from, to, via: None, by: None, by_at: None, after, span: n.span }),
             };
         };
         let via = match self.binding_of(&Cx::new(m, BodyKind::Value), rule) {
@@ -128,7 +128,7 @@ impl Lowerer {
             },
         };
         let by = named("by").map(|subject| self.subject(m, via, subject)).transpose()?;
-        Ok(Edge { from, to, via: Some(via), by, after, span: n.span })
+        Ok(Edge { from, to, via: Some(via), by, by_at: arg("by").map(|a| a.span), after, span: n.span })
     }
 
     /// `after: 7d`, in nanoseconds: how long a record has one variant before it takes the variant `to` by itself.

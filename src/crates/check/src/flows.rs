@@ -1,7 +1,7 @@
 //! Flows: every edge can be taken, and every move that is written out has one (`docs/idea/30-type-rules.md`, O-Flow).
 
 use crate::effects::{Effects, may_tell_who};
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::visit::{walk_expr, walk_stmts_in_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
@@ -141,13 +141,33 @@ fn open_edges(p: &Program, flow: &FlowDecl) -> Vec<Diag> {
             who(first),
             who(e)
         );
-        out.push(
-            Diag::error("E-OPEN", e.span, what)
-                .with_at(format!("edge[{i}]"))
-                .with_note("the caller is asked about before the rule runs: give both edges one `by:`, or each a rule"),
-        );
+        let d = Diag::error("E-OPEN", e.span, what)
+            .with_at(format!("edge[{i}]"))
+            .with_note("the caller is asked about before the rule runs: give both edges one `by:`, or each a rule");
+        let alike = |d: Diag, one: &Edge, other: &Edge| {
+            let edits = asks_as(p, one, other).into_iter().collect();
+            d.with_alternative(format!("both for {}", who(other)), edits)
+        };
+        out.push(alike(alike(d, e, first), first, e));
     }
     out
+}
+
+/// Edge `e` with the `by:` of another one.
+fn asks_as(p: &Program, e: &Edge, other: &Edge) -> Option<Edit> {
+    let by = other.by_at.map(|at| p.snippet(at));
+    Some(match (e.by_at, by) {
+        (Some(span), Some(by)) => Edit { span, text: by.to_string() },
+        (None, by) => {
+            let end = e.span.hi.checked_sub(1)?;
+            Edit { span: Span::new(e.span.file, end, end), text: format!(", {}", by?) }
+        }
+        (Some(at), None) => {
+            let before = p.snippet(Span::new(at.file, e.span.lo, at.lo)).trim_end().strip_suffix(',')?;
+            let lo = e.span.lo + u32::try_from(before.len()).ok()?;
+            Edit { span: Span::new(at.file, lo, at.hi), text: String::new() }
+        }
+    })
 }
 
 /// A write that no edge of its rule allows, whatever the field holds.

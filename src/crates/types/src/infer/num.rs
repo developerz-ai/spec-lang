@@ -6,11 +6,11 @@
 //! A word has one width, and wraps: `u8` and `u16` meet only through `x.int`.
 
 use super::Body;
-use super::say::{Why, in_text, symbol};
+use super::say::{Why, in_text, receiver, symbol};
 use crate::dim;
 use crate::solve::Literal;
 use crate::ty::Type;
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::num::{ArithError, Dim, Num, Ratio, Suffix};
 use spec_lang_ir::{BinOp, DeclInfo, Expr, ExprKind, Scale, UnOp};
 use spec_lang_syntax::Span;
@@ -270,7 +270,7 @@ impl<'p> Body<'_, 'p> {
         let given = match op {
             BinOp::Mul => dim::product(a, b),
             BinOp::Div if matches!((a, b), (Type::Int(_) | Type::Time, Type::Int(_))) || matches!(a, Type::Word(_)) => {
-                return self.which_quotient(a, span);
+                return self.which_quotient(l, a, r, span);
             }
             BinOp::Div => dim::quotient(a, b),
             BinOp::Pow => match dim::power(a, whole(r)) {
@@ -372,18 +372,23 @@ impl<'p> Body<'_, 'p> {
 
     /// `a / b` where the quotient is whole: it has a rest, and only the author knows where it goes.
     #[inline(never)]
-    fn which_quotient(&mut self, a: &Type, span: Span) -> Type {
+    fn which_quotient(&mut self, l: &Expr, a: &Type, r: &Expr, span: Span) -> Type {
         let (what, write) = match a {
             Type::Time => ("a Time by an Int", "write `t.div(n * 1ns, floor) * 1ns`, or another rounding"),
             Type::Word(_) => ("`/` on a machine word", "write `a.div(b, floor)` or `a.div(b, trunc)`"),
             _ => ("`/` on Int", "write `a.div(b, floor)` or `a.div(b, trunc)`"),
         };
-        self.wrong(
-            Diag::error("E-OPEN", span, format!("{what} is an open choice: say how to round"))
-                .with_alternative("rounds down", Vec::new())
-                .with_alternative("truncates toward zero", Vec::new())
-                .with_note(write),
-        );
+        let of = |x: &Expr| receiver(x, self.p.snippet(x.span));
+        let quotient = |mode: &str| match a {
+            Type::Time => format!("{}.div({} * 1ns, {mode}) * 1ns", of(l), of(r)),
+            _ => format!("{}.div({}, {mode})", of(l), self.p.snippet(r.span)),
+        };
+        let edit = |mode| vec![Edit { span, text: quotient(mode) }];
+        let d = Diag::error("E-OPEN", span, format!("{what} is an open choice: say how to round"))
+            .with_alternative("rounds down", edit("floor"))
+            .with_alternative("truncates toward zero", edit("trunc"))
+            .with_note(write);
+        self.wrong(d);
         a.clone()
     }
 }

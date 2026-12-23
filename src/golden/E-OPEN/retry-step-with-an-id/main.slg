@@ -1,0 +1,20 @@
+// A step that is told the id of what it is about can be done once for it: that is an edit. A step that is not: no guess.
+type Order(total: Int);
+
+state orders: Map[Id[Order], Order];
+state log: List[Text];
+state total: Int = 0;
+
+rule note(why: Text, order: Id[Order]) = {
+  log.push("{why} {order}");
+}
+
+rule count(n: Int) = {
+  total = total + n;
+}
+
+@retry(3)
+task ship(order: Id[Order]) = {
+  note("ship", order); //~ E-OPEN
+  count(1);            //~ E-OPEN
+}

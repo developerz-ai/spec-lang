@@ -1,0 +1,15 @@
+// Both ways to round are edits, whatever stands beside the `/`. What an operator made keeps its brackets.
+@cases((7, 2) -> 4)
+pub fn mean(a: Int, b: Int) -> Int = (a + b) / 2; //~ E-OPEN
+
+@cases((-7) -> -3)
+pub fn against(n: Int) -> Int = -n / -2; //~ E-OPEN
+
+@cases((9s, 2) -> 4500ms)
+pub fn share(all: Time, n: 1..=9) -> Time = all / n; //~ E-OPEN
+
+@cases((200u8) -> 66u8)
+pub fn third(x: u8) -> u8 = x / 3u8; //~ E-OPEN
+
+@cases((1, 3, 4) -> 4)
+pub fn scaled(a: Int, b: Int, by: Int) -> Int = (a + b) * (a + b) / by; //~ E-OPEN

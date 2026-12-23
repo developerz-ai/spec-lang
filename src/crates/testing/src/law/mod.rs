@@ -24,13 +24,14 @@ pub use retold::{Retold, RetoldStep, retold};
 use runs::{Places, Runs};
 pub(crate) use says::{says, says_of_values};
 use shrink::shrink;
-use spec_lang_diag::{Diag, Severity};
+use spec_lang_diag::{Diag, Edit, Severity};
 use spec_lang_engine::display::show;
 use spec_lang_engine::watch::{Came, Place, place};
 use spec_lang_engine::world::RunState;
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::laws::{narrowing, whole_decides};
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
 use start::{Admitted, admits, lawful_world, other_params, sets, with_arguments};
@@ -94,17 +95,44 @@ fn given(ctx: &mut Ctx<'_>, law: &Law<'_>) -> Result<(), Ended> {
         let d = Diag::error("E-WORLD", item.span(), what).with_decl(decl).with_note(format!("the law stands at {at}"));
         return Err(Ended::stopped(d));
     }
-    if let Some(task) = waits_unseen(ctx.prog, law, &it.world) {
-        let (task, name) = (&ctx.prog.rule(task).info.name, &law.decl.info.name);
+    if let Some(waits) = waits_unseen(ctx.prog, law, &it.world) {
+        let (task, name) = (&ctx.prog.rule(waits).info.name, &law.decl.info.name);
         let d =
             Diag::error("E-OPEN", item.span(), format!("`{task}` waits in this world, and `{name}` does not trace it"));
-        let d = d.with_alternative("it goes on in the traces", Vec::new()).with_alternative("it is over", Vec::new());
+        let d = d
+            .with_alternative("it goes on in the traces", traces_too(ctx.prog, law.decl, waits))
+            .with_alternative("it is over", drains(ctx.prog, law.decl));
         return Err(Ended::stopped(d.with_decl(decl).with_note(format!(
             "it goes on: `{task}` in the `Trace[..]` of the law; it is over: `tasks.drain();` in the test that starts it"
         ))));
     }
     // The draws of a trace from such a world are not built.
     Err(Ended::stopped(Diag::unsupported(item.span(), "a trace from the `@given` of a law").with_decl(decl)))
+}
+
+/// `task` in each `Trace[..]` of the law. None where the law's module has no name for it.
+fn traces_too(p: &Program, law: &LawDecl, task: RuleId) -> Vec<Edit> {
+    let Some(name) = p.name_in(law.info.module, DeclRef::Rule(task)) else { return Vec::new() };
+    let traces = law.traces().filter_map(|(i, _)| {
+        let of = law.params[i].span;
+        let end = of.lo + u32::try_from(p.snippet(of).rfind(']')?).ok()?;
+        Some(Edit { span: Span::new(of.file, end, end), text: format!(" | {name}") })
+    });
+    traces.collect()
+}
+
+/// `tasks.drain();` at the end of the one test that the world comes from.
+fn drains(p: &Program, law: &LawDecl) -> Vec<Edit> {
+    let tests: Vec<&TestDecl> = law
+        .given
+        .iter()
+        .filter_map(|g| if let Given::Test { test, .. } = g { Some(p.test(*test)) } else { None })
+        .collect();
+    let [test] = tests[..] else { return Vec::new() };
+    // What a test gives is said at its end, and nothing runs behind that.
+    let end = test.info.span.hi.checked_sub(1).filter(|_| test.result.is_none());
+    let edit = |end| Edit { span: Span::new(test.info.span.file, end, end), text: "  tasks.drain();\n".to_string() };
+    end.map(edit).into_iter().collect()
 }
 
 /// A task with a run under way in `world` whose steps no trace of the law can have: neither the law nor what it traces

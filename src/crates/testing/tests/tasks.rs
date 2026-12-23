@@ -195,3 +195,39 @@ fn a_test_that_leans_on_the_order_of_two_runs_fails_for_some_seed() {
     assert!(runs.contains(&Status::Pass) && runs.contains(&Status::Fail), "{runs:?}");
     assert_eq!(runs, (0..20).map(of).collect::<Vec<_>>());
 }
+
+/// A run that waits where a law starts, and that the law does not trace: each of the two answers is an edit.
+#[test]
+fn both_answers_to_a_run_that_waits_are_edits() {
+    let text = "state level: Int = 0;
+state opened: Set[Int];
+rule up() = { level = level + 1; }
+rule open(door: Int) = { if now() < 5s { fail Shut; } opened.insert(door); }
+@retry(3, backoff: 5s)
+task enter(door: Int) = { open(door); }
+test somebody_waits = { enter.start(1); }
+@given(somebody_waits)
+law up_is_up(t: Trace[up]) = t.steps.all(s => s.after.level > s.before.level);";
+    let asked = |text: &str| {
+        let report = run_all(&program(text), Config::default());
+        let d = report.checks.into_iter().find(|c| c.decl == "m.up_is_up").unwrap().diag;
+        d.filter(|d| d.code == "E-OPEN")
+    };
+    let d = asked(text).expect("a question");
+    let made: Vec<String> = d
+        .alternatives
+        .iter()
+        .map(|way| {
+            let [edit] = &way.edits[..] else { panic!("{way:?}") };
+            let (lo, hi) = (edit.span.lo as usize, edit.span.hi as usize);
+            format!("{}{}{}", &text[..lo], edit.text, &text[hi..])
+        })
+        .collect();
+    assert!(
+        made[0].contains("Trace[up | enter]") && made[1].contains("enter.start(1);   tasks.drain();\n}"),
+        "{made:?}"
+    );
+    for text in &made {
+        assert!(asked(text).is_none(), "{text}");
+    }
+}

@@ -13,7 +13,7 @@ module Spec
     # claim. Of the others every value comes soon, or what they hold is drawn again.
     def self.repeats?(type)
       case type.kind
-      when :int, :range, :time, :text, :where, :record, :word, :decimal, :exact, :float then true
+      when :int, :range, :time, :text, :token, :where, :record, :word, :decimal, :exact, :float then true
       when :alias, :between, :measured then repeats?(type.of)
       when :sum then type.variants.any?(Class)
       else false

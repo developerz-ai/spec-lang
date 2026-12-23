@@ -1,0 +1,21 @@
+// One of the two edges says who may take it and the other lets everybody: which of them is meant for both?
+type Status = Open | Done | Shut;
+type Task(status: Status);
+
+state tasks: Map[1..=3, Task];
+
+fn boss(by: 1..=9) -> Bool = by == 1;
+
+rule finish(by: 1..=9, id: 1..=3, well: Bool) = {
+  tasks[id].status = if well then Done else Shut;
+}
+
+rule give_up(by: 1..=9, id: 1..=3, well: Bool) = {
+  tasks[id].status = if well then Open else Shut;
+}
+
+@edge(Open -> Done, via: finish)
+@edge(Open -> Shut, via: finish, by: boss) //~ E-OPEN
+@edge(Done -> Open, via: give_up, by: boss)
+@edge(Done -> Shut, via: give_up) //~ E-OPEN
+flow Life(at: Task.status);

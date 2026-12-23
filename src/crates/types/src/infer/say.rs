@@ -226,7 +226,7 @@ pub(super) fn in_text(src: &str) -> Option<String> {
 }
 
 /// `src` as what stands before a dot.
-fn receiver(e: &Expr, src: &str) -> String {
+pub(super) fn receiver(e: &Expr, src: &str) -> String {
     let whole = matches!(
         e.kind,
         ExprKind::Local(_)
@@ -238,5 +238,21 @@ fn receiver(e: &Expr, src: &str) -> String {
             | ExprKind::Index { .. }
             | ExprKind::SetOf(_)
     );
-    if whole { src.to_string() } else { format!("({src})") }
+    let stands_alone = whole || in_brackets(src) || src.bytes().all(|b| b.is_ascii_digit());
+    if stands_alone { src.to_string() } else { format!("({src})") }
+}
+
+/// Whether one pair of brackets holds all of `text`: `(a + b)`, and not `(a + b) * (c + d)`. A text inside may hold a
+/// bracket too, so with one the answer is no.
+fn in_brackets(text: &str) -> bool {
+    let (mut open, last) = (0i32, text.len().saturating_sub(1));
+    let stays_open = |(i, c): (usize, char)| {
+        open += match c {
+            '(' => 1,
+            ')' => -1,
+            _ => 0,
+        };
+        open > 0 || i == last
+    };
+    !text.contains('"') && text.starts_with('(') && text.char_indices().all(stays_open)
 }

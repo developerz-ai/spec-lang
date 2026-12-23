@@ -25,6 +25,8 @@ pub struct Edge {
     pub via: Option<RuleId>,
     /// Who may.
     pub by: Option<Subject>,
+    /// Where `by: subject` stands.
+    pub by_at: Option<Span>,
     /// It is taken by itself this many nanoseconds after the place took `from`.
     pub after: Option<i128>,
     pub span: Span,

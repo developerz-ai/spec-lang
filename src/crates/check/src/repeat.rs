@@ -3,7 +3,7 @@
 //! right (card, Rules and effects).
 
 use crate::effects::{Effects, direct};
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::visit::{walk_expr, walk_stmts_in_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
@@ -254,13 +254,20 @@ impl Twice<'_> {
     }
 }
 
-/// Two behaviours, and only the author knows which one is meant.
+/// Two behaviours, and only the author knows which one is meant. An `Id` that the step takes says which call it is, so it
+/// is offered as the key: two calls with another first argument alike may be two that are both wanted. Why a step is right
+/// each time nobody else can say.
 fn question(p: &Program, task: &RuleDecl, r: RuleId, at: Span, again: &str) -> Diag {
     let (step, what) = (name(p, r), format!("`@retry` does {again}"));
-    let key = p.rule(r).params.first().map_or("..", |x| x.name.as_str());
+    let info = &p.rule(r).info;
+    let id = p.rule(r).params.iter().find(|x| matches!(x.ty, Ty::Id(_)));
+    let key = id.or(p.rule(r).params.first()).map_or("..", |x| x.name.as_str());
+    let begins = Span::new(info.span.file, info.span.lo, info.span.lo);
+    let keyed = id.filter(|_| p.modules[info.module.index()].library.is_none());
+    let keyed = keyed.map(|_| Edit { span: begins, text: format!("@idempotent({key})\n") });
     Diag::error("E-OPEN", at, what)
         .with_decl(p.qualified(&task.info))
-        .with_alternative("once for all tries", Vec::new())
+        .with_alternative("once for all tries", keyed.into_iter().collect())
         .with_alternative("once for each try", Vec::new())
         .with_note(format!(
             "once: `@idempotent({key})` on `{step}`, with a key that is the same in each try; each time: \
