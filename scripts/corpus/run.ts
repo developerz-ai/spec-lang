@@ -9,6 +9,7 @@ import { Tree } from "../gate/inputs.ts";
 import { compilerWithout, PRINTERS, SERVERS } from "../gate/legs.ts";
 import { binaryPath, toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
+import { lock } from "../lib/lock.ts";
 import { keep } from "./files.ts";
 import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
 import { overtaken, takeOut } from "./overtaken.ts";
@@ -53,10 +54,20 @@ async function remembered(
   usable: (r: Ran) => boolean,
 ): Promise<{ out: string; err: string; known: boolean; busy: boolean }> {
   const kept = join(WORK, "results", side, `${key}.jsonl`);
-  if (!force && existsSync(kept)) return { out: readFileSync(kept, "utf8"), err: "", known: true, busy: false };
-  const ran = await ask();
-  if (ran.ended === undefined && usable(ran)) keep(kept, ran.out);
-  return { out: ran.out, err: ran.err, known: false, busy: ran.ended === "clock" };
+  const known = () => (!force && existsSync(kept) ? { out: readFileSync(kept, "utf8"), err: "", known: true, busy: false } : undefined);
+  const before = known();
+  if (before) return before;
+  // The judge of another language beside this one has the same question.
+  const release = await lock(`${kept}.lock`, () => {});
+  try {
+    const meanwhile = known();
+    if (meanwhile) return meanwhile;
+    const ran = await ask();
+    if (ran.ended === undefined && usable(ran)) keep(kept, ran.out);
+    return { out: ran.out, err: ran.err, known: false, busy: ran.ended === "clock" };
+  } finally {
+    release();
+  }
 }
 
 function count(engine: Checks): string {

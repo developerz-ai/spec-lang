@@ -12,10 +12,10 @@ import { readCopy } from "../queue/copy.ts";
 import { home } from "../queue/home.ts";
 import { cancel, dispatch, jobs, POLL_MS, pullRef, type Run, runOf, runs } from "./github.ts";
 
-/** GitHub runs 60 jobs of this repository at once. Tries together get this many, a run of a pull request takes up to 25. */
-const MACHINES = 35;
-/** What a whole gate takes; also what a try counts as while GitHub has not said its jobs yet. */
-const WHOLE = 20;
+/** GitHub runs 60 jobs of this repository at once. Tries together get this many, a run of a pull request takes up to 28. */
+const MACHINES = 31;
+/** What a whole gate takes at once; also what a try counts as while GitHub has not said its jobs yet. */
+const WHOLE = 22;
 /** A leg is one job or a few, and the toolchain one before it. */
 const A_LEG = 3;
 

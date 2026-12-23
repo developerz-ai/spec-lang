@@ -4,10 +4,11 @@
 // same, and the others keep their new one. Then cargo builds what has changed and all that stands on it, as it does on a
 // laptop, and what an earlier run failed to build again is still older than its source.
 //
-//   bun scripts/gate/target.ts key <job>   the lines of $GITHUB_OUTPUT for the cache: `key` of these sources, `prefix` of any
+//   bun scripts/gate/target.ts key <job>   the lines of $GITHUB_OUTPUT for the cache: `key` of these sources, `prefix` of any,
+//                                          `save`: whether this job is the one that keeps it, of a leg in several parts
 //   bun scripts/gate/target.ts reuse       after src/target was restored, before cargo runs
-//   bun scripts/gate/target.ts keep        after cargo ran, before src/target is saved
-import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+//   bun scripts/gate/target.ts keep <job>  after cargo ran, before src/target is saved
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { Tree } from "./inputs.ts";
@@ -38,6 +39,25 @@ export function keep(tree: Tree, root = ROOT): void {
   writeFileSync(join(root, KEPT), JSON.stringify(sources));
 }
 
+/**
+ * The test programs that cargo linked are nine tenths of what it leaves, and all of them are linked again after a change of a
+ * crate under them, which is what most runs are about: restoring and saving them took 20 seconds of the longest job.
+ */
+export function withoutTests(root = ROOT): number {
+  const built = join(root, "src/target/debug/build");
+  let gone = 0;
+  for (const crate of existsSync(built) ? readdirSync(built) : [])
+    for (const unit of readdirSync(join(built, crate))) {
+      const mark = join(built, crate, unit, "fingerprint");
+      if (!existsSync(mark) || !readdirSync(mark).some((f) => /^test-/.test(f))) continue;
+      rmSync(join(built, crate, unit), { recursive: true });
+      gone++;
+    }
+  return gone;
+}
+/** It reads the texts of the whole repository, so most of its runs are after a change of those and of no crate. */
+const RUNS_AS_BUILT = "rust-texts";
+
 /** Gives what has not changed its date back; how many files and folders that were. */
 export function reuse(tree: Tree, root = ROOT): number {
   const kept = join(root, KEPT);
@@ -58,13 +78,18 @@ if (import.meta.main) {
   const tree = new Tree();
   if (command === "key") {
     // A job is named by its legs, and which of them share it differs from run to run: those that build src/ count.
-    const builds = job.split(" ").filter((name) => LEGS.find((l) => l.name === name)?.tools.includes("target"));
-    const prefix = `target-${builds.join("+") || job}-`;
-    console.log(`prefix=${prefix}\nkey=${prefix}${tree.hash(SOURCES)}`);
+    const legs = job
+      .split(" ")
+      .map((name) => ({ leg: name.replace(/\.\d+of\d+$/, ""), first: !/\.\d+of/.test(name) || name.includes(".1of") }));
+    const builds = legs.filter(({ leg }) => LEGS.find((l) => l.name === leg)?.tools.includes("target"));
+    const prefix = `target-${builds.map((l) => l.leg).join("+") || job}-`;
+    console.log(`prefix=${prefix}\nkey=${prefix}${tree.hash(SOURCES)}\nsave=${builds.every((l) => l.first)}`);
   } else if (command === "reuse") console.log(`${reuse(tree)} files and folders are as they were`);
-  else if (command === "keep") keep(tree);
-  else {
-    console.error("usage: bun scripts/gate/target.ts key <job> | reuse | keep");
+  else if (command === "keep") {
+    if (!job.split(" ").includes(RUNS_AS_BUILT)) console.log(`${withoutTests()} test programs are not kept`);
+    keep(tree);
+  } else {
+    console.error("usage: bun scripts/gate/target.ts key <job> | reuse | keep <job>");
     process.exit(2);
   }
 }

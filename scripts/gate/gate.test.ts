@@ -8,7 +8,7 @@ import { below, CRATES } from "./crates.ts";
 import { matching, Tree } from "./inputs.ts";
 import { asked, COMPILER_INPUTS, LEGS, type Leg, parts, poc, select, shardOf } from "./legs.ts";
 import { compilerKey, counts, type Job, pack, scope } from "./scope.ts";
-import { keep, reuse } from "./target.ts";
+import { keep, reuse, withoutTests } from "./target.ts";
 import { type Cache, superseded } from "./tidy.ts";
 import { greenKey, isGreen, keptIn, markGreen } from "./verdicts.ts";
 
@@ -153,6 +153,15 @@ describe("what CI runs", () => {
     expect(pack(of([51, 5]), 60)).toEqual([{ name: "s51 s5", tools: ",rust," }]);
   });
 
+  it("the judge's languages share a job for each part, and nothing else does with them", () => {
+    const judge = (name: string) => leg({ name, shards: 2, seconds: 4 });
+    const jobs = names(
+      pack([...["corpus-ts", "corpus-cpp"].flatMap((name) => parts(judge(name))), leg({ name: "short", seconds: 1 })], 60),
+    );
+    expect(jobs).toEqual(["short", "corpus-ts.1of2 corpus-cpp.1of2", "corpus-ts.2of2 corpus-cpp.2of2"]);
+    expect(new Set(LEGS.filter((l) => l.name.startsWith("corpus-")).map((l) => l.shards)).size).toBe(1);
+  });
+
   it("an entry that records a whole job is no longer than a cache key may be", () => {
     const { now, after } = scope(tree, new Set());
     for (const { name } of [...now, ...after]) {
@@ -242,6 +251,16 @@ describe("what cargo built in an earlier run", () => {
     return new Tree(files, root);
   };
   const dated = (paths: string[], at: Date) => paths.filter((p) => statSync(join(root, p)).mtimeMs === at.getTime());
+
+  it("is kept without the programs of the tests", () => {
+    const unit = (path: string, ...files: string[]) => files.map((f) => write(`src/target/debug/build/${path}/${f}`, ""));
+    unit("spec-lang-x/1", "fingerprint/test-integration-test-a", "out/a-1");
+    unit("spec-lang-x/2", "fingerprint/lib-spec_lang_x", "out/libspec_lang_x-2.rlib");
+    unit("spec-lang-x/3", "fingerprint/run-build-script-build-script-build", "out/made.rs");
+    expect(withoutTests(root)).toBe(1);
+    expect(readdirSync(join(root, "src/target/debug/build/spec-lang-x")).sort()).toEqual(["2", "3"]);
+    rmSync(join(root, "src/target"), { recursive: true });
+  });
 
   it("stays good for the files with the same content, and for the folders with the same files", () => {
     const [first, second] = [new Date("2020-01-01"), new Date("2020-01-02")];

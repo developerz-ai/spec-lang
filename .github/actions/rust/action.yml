@@ -9,6 +9,9 @@ outputs:
   key:
     description: The cache key of what is built from these sources
     value: ${{ steps.key.outputs.key }}
+  save:
+    description: Whether this job is the one that keeps it for the next run
+    value: ${{ steps.key.outputs.save }}
   hit:
     description: Whether exactly that was restored
     value: ${{ steps.target.outputs.cache-hit }}

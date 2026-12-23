@@ -176,18 +176,18 @@ describe("a try", () => {
     await more();
     others(run(1, "try/x", { takes: 1 }), gone, run(3, "feat", { queued: true }));
     await more();
-    others(run(1, "try/x", { takes: 15 }), gone, run(3, "feat", { takes: 40 }));
+    others(run(1, "try/x", { takes: 5 }), gone, run(3, "feat", { takes: 40 }));
     const { code, out } = await done;
     expect(code).toBe(0);
     expect(out).toContain("waiting: try/x, try/y have the machines\nwaiting: jobs of feat wait for a machine\n");
   }, 60_000);
 
   it("of a few legs starts beside a whole gate, and a second whole gate does not", async () => {
-    others(run(1, "try/x", { starting: true }), run(2, "try/y", { takes: 9 }));
+    others(run(1, "try/x", { starting: true }), run(2, "try/y", { takes: 3 }));
     expect((await start("docs", "rust-ir", "--name", "ana").done).out).not.toContain("waiting");
     const whole = start("--name", "bo");
     await until(() => asked().split("/runs?").length > 4);
-    others(run(1, "try/x", { status: "completed", starting: true }), run(2, "try/y", { takes: 9 }));
+    others(run(1, "try/x", { status: "completed", starting: true }), run(2, "try/y", { takes: 3 }));
     expect((await whole.done).out).toContain("waiting: try/x, try/y have the machines");
   }, 60_000);
 

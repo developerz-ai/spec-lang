@@ -79,7 +79,10 @@ export const compilerWithout = (crates: string[]): string[] => [...COMPILER_INPU
 /** Crates that only serve what the others say, to an editor and to a model. */
 export const SERVERS = ["lsp", "mcp"];
 
-function corpus(target: keyof typeof PRINTERS, tools: Tool[], seconds: number, shards: number): Leg {
+/** Every language of the judge is cut in as many parts, by the same rule: scope.ts puts those of one number in one job. */
+const JUDGES = 8;
+
+function corpus(target: keyof typeof PRINTERS, tools: Tool[], seconds: number): Leg {
   const others = Object.values(PRINTERS).filter((crate) => crate !== PRINTERS[target]);
   return {
     name: `corpus-${target}`,
@@ -92,21 +95,28 @@ function corpus(target: keyof typeof PRINTERS, tools: Tool[], seconds: number, s
     // A program whose text is printed as before is not run again, so this costs what the landing has changed.
     landing: true,
     seconds,
-    shards,
+    shards: JUDGES,
   };
 }
 
-/** The tests of some crates. `reads`: what they open beyond the sources they are built from. */
-function tests(part: string, crates: string[], reads: string[], tools: Tool[], seconds: number): Leg {
+const nextest = (crates: string[], more = ""): string => `cd src && cargo nextest run --no-fail-fast ${packages(crates)}${more}`;
+const PART = ` \${SHARD:+--partition "hash:$SHARD"}`;
+
+/**
+ * The tests of some crates. `reads`: what they open beyond the sources they are built from. Each part in CI builds the
+ * crates for itself, a minute, so it takes tests of more than that to be worth a second one.
+ */
+function tests(part: string, crates: string[], reads: string[], tools: Tool[], seconds: number, shards?: number): Leg {
   return {
     name: `rust-${part}`,
     area: "src",
     about: `the tests of ${crates.join(", ")}`,
     inputs: [...testInputs(crates), ...reads],
     tools: ["rust", "target", ...tools],
-    run: [`cd src && cargo nextest run --no-fail-fast ${packages(crates)}`],
+    run: [nextest(crates, shards ? PART : "")],
     landing: true,
     seconds,
+    shards,
   };
 }
 
@@ -130,7 +140,7 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
       name: `${name}-spec`,
       area: "pocs",
       about: `${name}: the program parses, gen/ is what it builds to, its scripts lint and pass`,
-      inputs: [...COMPILER_INPUTS, GRAMMAR, "scripts/slg/**", "scripts/lib/*.sh", `${dir}/**`, `!${dir}/out/**`],
+      inputs: [...COMPILER_INPUTS, GRAMMAR, "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh", `${dir}/**`, `!${dir}/out/**`],
       tools: ["compiler"],
       run: [`${dir}/bin/check printed`],
       fix: [`${dir}/bin/regen`],
@@ -173,7 +183,7 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
   ];
 }
 
-const TEMPLATE = [...COMPILER_INPUTS, GRAMMAR, "bin/new-poc", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"];
+const TEMPLATE = [...COMPILER_INPUTS, GRAMMAR, "bin/{new-poc,slg-check}", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"];
 
 /** Tests of the scripts that run whole landings and tries, and read nothing of this repository but the scripts. */
 const ON_TOYS = ["queue/", "try/"];
@@ -209,18 +219,29 @@ export const LEGS: Leg[] = [
     seconds: 36,
   },
   {
-    name: "scripts",
+    name: "scripts-lint",
     area: "scripts",
-    about: "the scripts and commands: shell and TypeScript lint, types, tests",
-    // The tests hold the tables of the gate against the files that are there.
-    inputs: ["**"],
+    about: "the scripts and commands: shell and TypeScript lint, types",
+    inputs: ["scripts/**", "{bin,src/bin,editors/bin,play/bin}/**", "pocs/*/{bin,scripts}/**", ".bun-version"],
     tools: [],
     run: [
-      "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test --timeout 60000 " +
-        ON_TOYS.map((dir) => `--path-ignore-patterns '${dir}**'`).join(" "),
+      "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p .",
       "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release}/*.sh scripts/poc/template/bin/*",
     ],
     fix: ["cd scripts && bun install --frozen-lockfile --silent && bunx biome check --write ."],
+    landing: true,
+    seconds: 5,
+  },
+  {
+    name: "scripts-tests",
+    area: "scripts",
+    about: "the tests of the scripts, which hold the tables of the gate against the files that are there",
+    inputs: ["**"],
+    tools: [],
+    run: [
+      "cd scripts && bun install --frozen-lockfile --silent && bun test --timeout 60000 " +
+        ON_TOYS.map((dir) => `--path-ignore-patterns '${dir}**'`).join(" "),
+    ],
     landing: true,
     seconds: 12,
   },
@@ -269,24 +290,25 @@ export const LEGS: Leg[] = [
   },
   tests("ir", ["wire", "world", "ir", "ident", "ledger", "mutate", "view"], [...PROGRAMS, GRAMMAR, "pocs/todo-app/docs/views/**"], [], 60),
   tests("engine", ["types", "check", "engine", "testing"], PROGRAMS, [], 60),
-  tests("lir", ["lir"], PROGRAMS, [], 80),
+  tests("lir", ["lir"], PROGRAMS, [], 200, 2),
   { ...tests("proof", ["proof", "prove"], PROGRAMS, [], 45), landing: ["src/crates/{proof,prove,wire}/**"] },
   {
-    ...tests("printers", ["emit", ...Object.values(PRINTERS)], PROGRAMS, ["ruby", "cpp", "clang"], 85),
-    run: [`cd src && cargo nextest run --no-fail-fast ${packages(["emit", ...Object.values(PRINTERS)])} -E 'not binary(runtime)'`],
+    ...tests("printers", ["emit", ...Object.values(PRINTERS)], PROGRAMS, ["ruby", "cpp", "clang"], 200, 2),
+    run: [nextest(["emit", ...Object.values(PRINTERS)], ` -E 'not binary(runtime)'${PART}`)],
     fix: ["find src/crates/emit-cpp/runtime -name '*.?pp' -exec clang-format -i --style=file:pocs/todo-app/gen/cpp/.clang-format {} +"],
   },
   {
     ...tests("runtimes", RUNTIMES, ["libs/**"], ["cpp"], 60),
     about: `what the printers of ${RUNTIMES.join(" and ")} carry into every app, by itself`,
-    run: [`cd src && cargo nextest run --no-fail-fast ${packages(RUNTIMES)} --test runtime`],
+    run: [nextest(RUNTIMES, " --test runtime")],
     landing: RUNTIMES.map((crate) => `src/crates/${crate}/**`),
   },
   {
-    ...tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 95),
+    ...tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 240, 3),
     landing: ["src/crates/{cache,ident,verbs}/**"],
   },
-  tests("verbs", ["verbs", "mcp", "lsp", "cli", "play"], [...PROGRAMS, "src/README.md"], ["ruby"], 95),
+  tests("verbs", ["verbs"], [...PROGRAMS, "src/README.md"], ["ruby"], 200, 2),
+  tests("cli", ["cli", "mcp", "lsp", "play"], [...PROGRAMS, "src/README.md"], ["ruby"], 95),
   {
     name: "parser-diff",
     area: "src",
@@ -317,10 +339,10 @@ export const LEGS: Leg[] = [
     landing: true,
     seconds: 1,
   },
-  corpus("rust", ["rust"], 80, 2),
-  corpus("ts", [], 90, 2),
-  corpus("ruby", ["ruby"], 100, 2),
-  corpus("cpp", ["cpp"], 90, 3),
+  corpus("rust", ["rust"], 160),
+  corpus("ts", [], 80),
+  corpus("ruby", ["ruby"], 80),
+  corpus("cpp", ["cpp"], 120),
   ...pocs().flatMap(poc),
   // As poc() has it for the ones that are there: a change of the language that the template does not follow is seen before it lands.
   {

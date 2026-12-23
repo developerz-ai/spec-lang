@@ -110,20 +110,20 @@ runs:
         sudo apt-get update -qq
         sudo apt-get install -y -qq --no-install-recommends libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev libgl1-mesa-dri xvfb
 
-    # What each printed program answered, by the hash of its files (scripts/corpus/run.ts). Which legs share the job
-    # differs from run to run, so the entry has the name of the corpus leg alone.
+    # What each printed program answered, by the hash of its files (scripts/corpus/run.ts). Which languages are judged differs
+    # from run to run, which programs a part has does not: the entry has the name of the part.
     - id: corpus
       shell: bash
       env:
         LEGS: ${{ inputs.name }}
-      run: echo "leg=$(tr ' ' '\n' <<< "$LEGS" | sed -n '/^corpus-/p' | paste -sd+)" >> "$GITHUB_OUTPUT"
+      run: echo "part=$(sed -nE 's/^corpus-[a-z]+\.([0-9]+of[0-9]+)( .*)?$/\1/p' <<< "$LEGS")" >> "$GITHUB_OUTPUT"
     - name: corpus results of earlier commits
-      if: steps.corpus.outputs.leg != '' && env.SCRATCH != 'true'
+      if: steps.corpus.outputs.part != '' && env.SCRATCH != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: tmp/corpus/results
-        key: ${{ steps.corpus.outputs.leg }}-results-${{ github.sha }}
-        restore-keys: ${{ steps.corpus.outputs.leg }}-results-
+        key: corpus.${{ steps.corpus.outputs.part }}-results-${{ github.sha }}
+        restore-keys: corpus.${{ steps.corpus.outputs.part }}-results-
 
     - name: bin/check ${{ inputs.name }}
       shell: bash
@@ -133,14 +133,15 @@ runs:
         # Nothing is built twice in a row on a runner, and nobody steps through what it built.
         CARGO_INCREMENTAL: "0"
         NEXTEST_PROFILE: ci
-      run: read -ra legs <<< "$LEGS" && bin/check "${legs[@]}" --verbose
+      # Legs that share a job run side by side: each has its one long test, or a tool that uses one core.
+      run: read -ra legs <<< "$LEGS" && bin/check "${legs[@]}" --verbose --jobs "${#legs[@]}"
 
     - name: keep corpus results
-      if: always() && steps.corpus.outputs.leg != ''
+      if: always() && steps.corpus.outputs.part != ''
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: tmp/corpus/results
-        key: ${{ steps.corpus.outputs.leg }}-results-${{ github.sha }}
+        key: corpus.${{ steps.corpus.outputs.part }}-results-${{ github.sha }}
     # Every leg that is green, also when another one of the job is red.
     - name: the green verdicts of this job
       id: green
@@ -166,10 +167,12 @@ runs:
           pocs/*/out/ruby/vendor/bundle
         key: ${{ steps.gems.outputs.cache-primary-key }}
     - name: what this job built, for the next run
-      if: "!cancelled() && env.TRY != 'true' && steps.rust.outputs.key != '' && steps.rust.outputs.hit != 'true'"
+      if: "!cancelled() && env.TRY != 'true' && steps.rust.outputs.save == 'true' && steps.rust.outputs.hit != 'true'"
       shell: bash
-      run: bun scripts/gate/target.ts keep
-    - if: "!cancelled() && env.TRY != 'true' && steps.rust.outputs.key != '' && steps.rust.outputs.hit != 'true'"
+      env:
+        JOB: ${{ inputs.name }}
+      run: bun scripts/gate/target.ts keep "$JOB"
+    - if: "!cancelled() && env.TRY != 'true' && steps.rust.outputs.save == 'true' && steps.rust.outputs.hit != 'true'"
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

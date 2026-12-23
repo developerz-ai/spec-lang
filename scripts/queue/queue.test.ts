@@ -16,8 +16,9 @@ afterAll(() => rmSync(all, { recursive: true, force: true }));
 /**
  * Two spaces are a layout to mend. BAD is red, UGLY already in the quick part, ONE and TWO only together; EARLY is red as a
  * lint is, by the file's name in the log alone; WRONG is red in the program of the corpus it is of. SLOW takes for ever, STOP
- * ends without an answer. Leg far is asked for changes of far.txt only, or when nobody says what changes. A number in the
- * queue's file `hold` keeps that run, counted from 1, and all after it from going on.
+ * ends without an answer, as LEFT and RIGHT do together, which do not compile. Leg far is asked for changes of far.txt only,
+ * or when nobody says what changes. A number in the queue's file `hold` keeps that run, counted from 1, and all after it
+ * from going on.
  */
 const CHECK = `
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,6 +35,10 @@ if (values.fix) {
 const word = (w) => texts.filter((f) => readFileSync(f, "utf8").includes(w));
 if (word("STOP").length > 0) {
   console.log("no space left");
+  process.exit(1);
+}
+if (!values.quick && word("LEFT").length > 0 && word("RIGHT").length > 0) {
+  console.log(["error: no such name", ...word("RIGHT").map((f) => "  --> " + f + ":1:7"), ...Array(50).fill("  | and so on")].join("\\n"));
   process.exit(1);
 }
 const changed = values.changed && readFileSync(values.changed, "utf8").split("\\n");
@@ -619,6 +624,13 @@ describe("one run", () => {
   it("asks first the one whose file a log names, where no test is red", async () => {
     const linted = await together({ a: { "a.txt": "a\n" }, b: { "b.txt": "b\n" }, early: { "layout.txt": "EARLY\n" } });
     expect(says(linted).match(/without .*\?/g)).toEqual(["without early?"]);
+  });
+
+  it("of two that merge and do not compile together tells the one the compiler points at, and where", async () => {
+    const answers = await together({ left: { "left.txt": "LEFT\n" }, b: { "b.txt": "b\n" }, right: { "right.txt": "RIGHT\n" } });
+    expect([answers.left?.code, answers.b?.code, answers.right?.code]).toEqual([0, 0, 1]);
+    expect(says(answers).match(/without .*\?/g)).toEqual(["without right?"]);
+    expect(answers.right?.out).toContain("\nat right.txt:1\n");
   });
 
   it("goes by a copy as it was handed in, also when its team mends it in the middle", async () => {

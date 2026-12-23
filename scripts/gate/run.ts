@@ -22,8 +22,8 @@ the one command that repeats it. CI runs the same legs from the same table (scri
   --list      every leg: what it proves, and whether and why it would run now
   --force     run the legs even when they are known green
   --front     ahead of what else the machine does: in a systemd group with six times the weight of the others
-  --jobs N    legs at once (default 2; each leg already uses every core)
-  --verbose   stream each leg's output (one leg at a time) instead of keeping it in tmp/gate/logs/
+  --jobs N    legs at once (default 2, and 1 with --verbose; each leg already uses every core)
+  --verbose   show all that a leg says and not only the end of what is red: as it comes, or with --jobs at the leg's end
   --landing   the legs the queue asks before a landing (scripts/queue/), of those named
   --changed F the files the landing changes, a line each in F: legs that are asked for some files only
   --quick     those that take seconds and build nothing, of those named
@@ -110,7 +110,7 @@ async function main(): Promise<number> {
       list: { type: "boolean" },
       force: { type: "boolean" },
       verbose: { type: "boolean", default: false },
-      jobs: { type: "string", default: "2" },
+      jobs: { type: "string" },
       fix: { type: "boolean" },
       front: { type: "boolean" },
       landing: { type: "boolean" },
@@ -129,7 +129,8 @@ async function main(): Promise<number> {
     if (without) console.log(without);
     return await Bun.spawn(command, { stdio: ["inherit", "inherit", "inherit"] }).exited;
   }
-  const jobs = Number(values.jobs);
+  const jobs = Number(values.jobs ?? (values.verbose ? 1 : 2));
+  const streams = values.verbose && jobs === 1;
   if (!Number.isInteger(jobs) || jobs < 1) throw new UsageError(`--jobs ${values.jobs}: a whole number from 1`);
 
   const changed = values.changed === undefined ? undefined : readFileSync(values.changed, "utf8").split("\n").filter(Boolean);
@@ -174,10 +175,11 @@ async function main(): Promise<number> {
   const known = values.known === undefined ? undefined : new Set(JSON.parse(readFileSync(values.known, "utf8")) as string[]);
   const expected = (l: Leg) => lastGreen(l.name)?.ms ?? l.seconds * 1000;
   const order = known ? due.toSorted((a, b) => expected(a) - expected(b)) : due;
-  await each(order, values.verbose ? 1 : jobs, async (leg) => {
+  await each(order, jobs, async (leg) => {
     progress.start(leg.name, join(LOGS, `${leg.name}.log`), lastGreen(leg.name)?.ms);
     latest = leg.name;
-    const r = await runLeg(leg, env, values.verbose);
+    const r = await runLeg(leg, env, streams);
+    if (values.verbose && !streams) progress.say(readFileSync(r.log, "utf8"));
     progress.end(leg.name, report(r, values.verbose));
     answered.add(leg.name);
     const log = plain(r.log);

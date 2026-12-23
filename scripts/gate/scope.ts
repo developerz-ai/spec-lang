@@ -16,21 +16,32 @@ export type Job = { name: string; tools: string };
  * Setting a runner up takes about 15 seconds, and only so many run at once: short legs share one, up to this many
  * seconds together. Legs that waited for the toolchain are nearer to the end, so they get less.
  */
-const TOGETHER = { now: 60, after: 40 };
+const TOGETHER = { now: 45, after: 40 };
 
 export const compilerKey = (hash: string): string => `spec-lang-${hash}`;
 
-/** Short legs in one job, the longest first into the first job with room for them; a leg that fills one is alone. */
+/**
+ * The parts of one number of the judge's languages, whose programs are the same: the engine and the LIR evaluator are asked
+ * once for all of them, by the first, and theirs is most of the time. Nothing for another leg.
+ */
+export const judges = (name: string): string | undefined => /^corpus-\w+\.(\d+of\d+)$/.exec(name)?.[1];
+
+/**
+ * Short legs in one job, the longest first into the first job with room for them; a leg that fills one is alone. The judge's
+ * have a job for each part, whatever their time: the answers of earlier runs are kept by the part (.github/actions/leg).
+ */
 export function pack(legs: Leg[], seconds: number): Job[] {
   const jobs: { legs: Leg[]; left: number }[] = [];
-  for (const leg of legs.toSorted((a, b) => b.seconds - a.seconds)) {
+  const byPart = Map.groupBy(legs, (leg) => judges(leg.name));
+  for (const leg of (byPart.get(undefined) ?? []).toSorted((a, b) => b.seconds - a.seconds)) {
     const job = jobs.find((j) => j.left >= leg.seconds);
     if (job) {
       job.legs.push(leg);
       job.left -= leg.seconds;
     } else jobs.push({ legs: [leg], left: seconds - leg.seconds });
   }
-  return jobs.map(({ legs }) => ({
+  byPart.delete(undefined);
+  return [...jobs, ...[...byPart.values()].map((legs) => ({ legs }))].map(({ legs }) => ({
     name: legs.map((l) => l.name).join(" "),
     tools: `,${[...new Set(legs.flatMap((l) => l.tools))].join(",")},`,
   }));
@@ -65,21 +76,21 @@ export function counts(key: string, ref: string, own: string, verdicts: string):
 }
 const TRY = "refs/heads/try/";
 
+/** The newest entries are enough, 40 to a run: a leg whose verdict is older runs once more and is among them again. */
+const PAGES = 12;
+
 async function cachedKeys(verdicts: string): Promise<Set<string>> {
   const { GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token, GITHUB_REF: own, GITHUB_API_URL: api } = process.env;
   if (!repo || !token || !own) throw new Error("not in GitHub Actions: GITHUB_REPOSITORY, GITHUB_TOKEN and GITHUB_REF are unset");
-  const keys = new Set<string>();
-  for (const prefix of ["green-", "spec-lang-"]) {
-    for (let page = 1; ; page++) {
-      const query = new URLSearchParams({ key: prefix, per_page: "100", page: String(page) });
-      const reply = await fetch(`${api}/repos/${repo}/actions/caches?${query}`, { headers: { authorization: `Bearer ${token}` } });
-      if (!reply.ok) throw new Error(`the caches API answered ${reply.status}`);
-      const { actions_caches: caches } = (await reply.json()) as { actions_caches: { key: string; ref: string }[] };
-      for (const { key, ref } of caches) if (counts(key, ref, own, verdicts)) keys.add(key);
-      if (caches.length < 100) break;
-    }
-  }
-  return keys;
+  const page = async (prefix: string, page: number): Promise<{ key: string; ref: string }[]> => {
+    const query = new URLSearchParams({ key: prefix, sort: "created_at", direction: "desc", per_page: "100", page: String(page) });
+    const reply = await fetch(`${api}/repos/${repo}/actions/caches?${query}`, { headers: { authorization: `Bearer ${token}` } });
+    if (!reply.ok) throw new Error(`the caches API answered ${reply.status}`);
+    return ((await reply.json()) as { actions_caches: { key: string; ref: string }[] }).actions_caches;
+  };
+  const pages = Array.from({ length: PAGES }, (_, i) => page("green-", i + 1));
+  const caches = (await Promise.all([page("spec-lang-", 1), ...pages])).flat();
+  return new Set(caches.filter(({ key, ref }) => counts(key, ref, own, verdicts)).map(({ key }) => key));
 }
 
 async function main(): Promise<void> {

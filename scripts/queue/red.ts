@@ -51,12 +51,22 @@ export function farness(added: string[], red: Red[]): (files: string[]) => numbe
 }
 
 const TAIL = 40;
+const PLACES = 6;
+
+/** Where the compiler points at, a file and its line each: the end of a long log may no longer say it. */
+const places = (log: string): string[] => [...new Set([...log.matchAll(/^\s*--> (\S+?:\d+)/gm)].map(([, at = ""]) => at))];
 
 /** What a copy is told: what is newly red, and the end of the logs that speak of it. */
 export function refusal(added: string[], red: Red[]): string {
   const logs = red
     .filter((r) => existsSync(r.log) && redIn(r).some((name) => added.includes(name)))
-    .map((r) => `--- ${r.log}\n${readFileSync(r.log, "utf8").trimEnd().split("\n").filter(tells).slice(-TAIL).join("\n")}`);
+    .map((r) => {
+      const log = readFileSync(r.log, "utf8").trimEnd();
+      const at = places(log)
+        .slice(0, PLACES)
+        .map((place) => `at ${place}\n`);
+      return `--- ${r.log}\n${at.join("")}${log.split("\n").filter(tells).slice(-TAIL).join("\n")}`;
+    });
   const why = red.some((r) => r.leg === STOPPED)
     ? "NOT landed: bin/check stopped before it could say what is red, by the copy or by this machine:"
     : "NOT landed, red with your copy and green without it:";

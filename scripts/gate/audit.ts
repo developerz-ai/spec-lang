@@ -26,7 +26,7 @@ async function audit(leg: Leg, command: string | undefined, files: string[]): Pr
   const dir = mkdtempSync(join(tmpdir(), "audit-"));
   try {
     const trace = join(dir, "trace");
-    const script = `set -euo pipefail; ${command ?? leg.run.join("\n")}`;
+    const script = `set -euo pipefail; ${command ?? leg.run.map((command) => `(${command})`).join("\n")}`;
     const strace = ["strace", "-f", "-qq", "-y", "-e", "trace=open,openat", "-e", "signal=none", "-o", trace];
     const env = { ...process.env, SHARD: shardOf(leg) };
     const child = Bun.spawn([...strace, "bash", "-c", script], { cwd: ROOT, env, stdout: "ignore", stderr: "inherit" });

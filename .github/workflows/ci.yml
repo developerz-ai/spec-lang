@@ -83,10 +83,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
-      - id: rust
-        uses: ./.github/actions/rust
+      - uses: ./.github/actions/rust
         with:
-          target: toolchain
+          target: rust-cli # which builds all of this too, and keeps it for the next run while the legs here are at work
       - run: bin/toolchain
         env:
           CARGO_INCREMENTAL: "0"
@@ -94,17 +93,6 @@ jobs:
         with:
           path: tmp/toolchain
           key: ${{ needs.scope.outputs.compiler }}
-      # The legs wait for the whole job, but it is short: what is built here is for the next run.
-      - if: steps.rust.outputs.hit != 'true' && env.TRY != 'true'
-        run: bun scripts/gate/target.ts keep
-      - if: steps.rust.outputs.hit != 'true' && env.TRY != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            src/target
-            !src/target/tmp
-          key: ${{ steps.rust.outputs.key }}
 
   now:
     needs: scope
