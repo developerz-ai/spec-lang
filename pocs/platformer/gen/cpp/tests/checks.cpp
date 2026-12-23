@@ -1438,7 +1438,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.laws.the_stage_is_a_level",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::any(rt::list(rt::Range{1_i, 2_i, true}),
                        [&](rt::Int n) { return w.stage == slg_program::hop::levels::level(n); });
@@ -1485,7 +1486,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.laws.taken_only_grows",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return rt::all(rt::list(s.before.taken), [&](rt::Int g) { return rt::contains(s.after.taken, g); });
       });
@@ -1531,7 +1533,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.laws.lives_never_rise",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& it) { return it.after.lives <= it.before.lives; });
     }};
   },
@@ -1575,7 +1578,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.laws.over_is_final",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return !(s.before.mode != slg_program::hop::model::Mode::Playing) || (!s.reply.ok() && s.after == s.before);
       });
@@ -1621,7 +1625,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.laws.one_tick_per_step",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return !s.reply.ok() || s.after.ticks == s.before.ticks + 1_i;
       });
@@ -1667,7 +1672,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.world.a_fall_ends_near",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return w.player.at.y >= slg_program::hop::physics::kill_y &&
                3_i * slg_program::hop::world::far(w.player.at) + w.player.at.y + 45_i * w.player.vel.y <= 24576_i;
@@ -1715,7 +1721,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.world.a_jump_starts_near",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return !slg_program::hop::world::may_jump(w.player) ||
                (slg_program::hop::world::far(w.player.at) <=
@@ -1765,7 +1772,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.world.crawlers_keep_their_beat",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::keys(w.crawlers), [&](rt::Int n) {
           return rt::any(w.stage.crawlers, [&](const slg_program::hop::model::Crawler& home) {
@@ -1815,7 +1823,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.world.never_inside_a_solid",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(w.stage.solids, [&](const slg_program::hop::model::Solid& s) {
           return !slg_program::hop::geom::overlaps(slg_program::hop::physics::body(w.player.at), s.box);
@@ -1863,7 +1872,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.world.speed_is_bounded",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::abs(w.player.vel.x) <= slg_program::hop::physics::run_speed &&
                    rt::abs(w.player.vel.z) <= slg_program::hop::physics::run_speed && [&]() -> bool {
@@ -1917,7 +1927,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.world.lost_means_no_lives",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return (w.lives == 0_i) == (w.mode == slg_program::hop::model::Mode::Lost);
       });
@@ -1963,7 +1974,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"hop.world.taken_are_real_gems",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::list(w.taken), [&](rt::Int n) {
           return rt::any(w.stage.gems, [&](const slg_program::hop::model::Gem& it) { return it.no == n; });

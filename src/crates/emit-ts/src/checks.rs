@@ -87,6 +87,16 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     } else {
         out.file.line("fresh: () => program.world(pretend()),");
     }
+    if lir.laws.iter().any(|l| l.beside.is_some()) {
+        out.file.value("test/support/pair.ts", "pairs");
+        if plan.lir.kernel.is_some() {
+            out.file.value("test/support/pair-world.ts", "waiting");
+            out.file.line("pairs: pairs(waiting(kernelTable)),");
+        } else {
+            out.file.value("test/support/pair.ts", "plain");
+            out.file.line("pairs: pairs(plain),");
+        }
+    }
     out.file.line("states: program.states,\nvalue: program.value,\ntests,\nlaws: program.laws,");
     out.file.line(format!("recursive: {{ {} }},\nmentions,", recursive(plan).join(", ")));
     if !drawings.is_empty() {

@@ -445,11 +445,13 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         let mut fx = Fx::new(g, Some("ctx"), l.info.span);
         let mut draws = String::new();
         let mut lines = Vec::new();
-        let mut trace = String::from("trace");
+        let (mut trace, mut beside) = (String::from("trace"), String::new());
         for (i, p) in l.params.iter().enumerate() {
             let Declared { mark, name } = fx.declare(&p.name);
             if Some(i) == l.trace {
                 trace = name;
+            } else if Some(i) == l.beside {
+                beside = format!(" {name}");
             } else {
                 let _ = writeln!(draws, "{mark}const auto {name} = {};", gens.call(&p.check));
                 lines.push(format!("rt::test::line({}, {name})", string_literal(&p.name)));
@@ -462,12 +464,12 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         let name = string_literal(&l.info.qualified);
         let drawn = if lines.is_empty() { String::new() } else { format!(", [=] {{ return {}; }}", lines.join(" + ")) };
         let text = format!(
-            "suite.laws.push_back({{{name}, []([[maybe_unused]] Gen g) -> Suite::Bound {{\n{draws}return {{[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& {trace}) -> bool {{\n{body}}}{drawn}}};\n}}, {{{}}}, {{{}}}, {}, {{{}}}, {}, {}}});",
+            "suite.laws.push_back({{{name}, []([[maybe_unused]] Gen g) -> Suite::Bound {{\n{draws}return {{[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& {trace}, const rt::Trace<World>&{beside}) -> bool {{\n{body}}}{drawn}}};\n}}, {{{}}}, {{{}}}, {}, {{{}}}, {}, {}}});",
             ids(&l.traced),
             ids(&l.start_rules),
             l.whole_decides,
             under.join(", "),
-            l.params.len() > usize::from(l.trace.is_some()),
+            l.others().next().is_some(),
             sees.mentions(&l.mentions)
         );
         // A parameter is read by its line too.
@@ -482,7 +484,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     driven.sort();
     let mut drivers = String::new();
     // What a trace causes and calls nowhere itself (a listener's rule, a timer's, a deadline, a crash) is only looked at.
-    let looks = |l: &&Law| l.params.len() > usize::from(l.trace.is_some());
+    let looks = |l: &&Law| l.others().next().is_some();
     let caused: BTreeSet<RuleId> = lir.laws.iter().filter(looks).flat_map(|l| l.caused.iter().copied()).collect();
     for r in caused.iter().filter(|r| !driven.contains(r)) {
         let _ =
@@ -630,6 +632,9 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     text.push_str("// Each check as `spec-lang test` runs it; one JSON line per check on standard output.\n#include \"program/machine.hpp\"\n#include \"rt/suite.hpp\"\n");
     let mut used = reach::of_program(lir);
     used.families.extend(pools.iter().map(|p| p.family()).chain(lir.kernel.as_ref().map(|_| Family::Choice)));
+    let paired: Vec<String> =
+        (0..lir.laws.len()).filter(|i| lir.laws[*i].beside.is_some()).map(|i| i.to_string()).collect();
+    used.families.extend((!paired.is_empty()).then_some(Family::Pair));
     text.push_str(&g.family_includes(&used, None));
     for m in &lir.modules {
         if !ModuleDecls::of(g, m.id).is_empty() {
@@ -638,11 +643,16 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     }
     // What is kept are the values of the types that are drawn: every generator has been asked for.
     let (draws, seen) = (gens.print(), sees.print(&gens.types));
+    let mut suite =
+        format!("rt::test::{}<Machine, World, Typed>", if lir.kernel.is_some() { "WaitingSuite" } else { "Suite" });
+    if !paired.is_empty() {
+        suite = format!("rt::test::PairSuite<{suite}, Machine, World>");
+        let _ = writeln!(laws, "suite.pairs = {{{}}};", paired.join(", "));
+    }
     let _ = writeln!(
         text,
-        "\nnamespace {{\n\nusing program::Machine;\nusing program::World;\n\n{}\nusing Suite = rt::test::{}<Machine, World, Typed>;\nusing Gen = rt::test::Gen<Typed>;\nusing Mentions = rt::test::Mentions<Typed>;\nusing Seen = rt::test::Seen<Typed>;\n",
-        typed(g, &gens.types, &pools),
-        if lir.kernel.is_some() { "WaitingSuite" } else { "Suite" }
+        "\nnamespace {{\n\nusing program::Machine;\nusing program::World;\n\n{}\nusing Suite = {suite};\nusing Gen = rt::test::Gen<Typed>;\nusing Mentions = rt::test::Mentions<Typed>;\nusing Seen = rt::test::Seen<Typed>;\n",
+        typed(g, &gens.types, &pools)
     );
     let _ = writeln!(text, "{draws}\n{seen}");
     tests.iter().for_each(|(decl, _)| text.push_str(decl));

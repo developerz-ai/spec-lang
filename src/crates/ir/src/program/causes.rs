@@ -1,7 +1,7 @@
 //! What runs because something else did: a listener after the rule that emitted its event.
 
 use super::{Backoff, HandlerOp, OpKind, Program, RuleKind, Timer};
-use crate::expr::{Callee, Effect, ExprKind};
+use crate::expr::{Callee, ExprKind};
 use crate::ids::*;
 use crate::native::EngineOp;
 use crate::num::Suffix;
@@ -128,6 +128,11 @@ impl Program {
         self.asks(vec![r], is_clock)
     }
 
+    /// Whether `r`, or anything it reaches, asks for a number or an identity of its own: `random.int(..)`, `Id.fresh()`.
+    pub fn is_drawn(&self, r: RuleId) -> bool {
+        self.asks(vec![r], is_draw)
+    }
+
     /// Whether `r`, or anything it reaches, waits for a reply from outside.
     pub fn calls_out(&self, r: RuleId) -> bool {
         self.asks(vec![r], |op| op.is_some_and(|op| op.kind == OpKind::Task && op.native.is_none()))
@@ -201,14 +206,12 @@ impl Program {
 
     /// Whether the program asks for a number or an identity of its own: `random.int(..)`, `Id.fresh()`.
     pub fn draws(&self) -> bool {
-        let is_draw = |e: Effect| {
-            let op = self.effect_op(e).and_then(|o| o.native);
-            matches!(op, Some(EngineOp::RandomInt | EngineOp::RandomToken | EngineOp::IdFresh))
-        };
         let mut found = false;
         for e in self.own().flat_map(|d| exprs_of(self, d)) {
             walk_expr(self, e, &mut |x| match &x.kind {
-                ExprKind::Call { callee: Callee::Effect(e), .. } | ExprKind::EffectRead(e) => found |= is_draw(*e),
+                ExprKind::Call { callee: Callee::Effect(e), .. } | ExprKind::EffectRead(e) => {
+                    found |= is_draw(self.effect_op(*e));
+                }
                 _ => {}
             });
         }
@@ -219,6 +222,10 @@ impl Program {
     pub fn emitted(&self) -> BTreeSet<EventId> {
         self.own().flat_map(|d| if let DeclRef::Rule(r) = d { self.emitted_by(r) } else { BTreeSet::new() }).collect()
     }
+}
+
+fn is_draw(op: Option<&HandlerOp>) -> bool {
+    op.is_some_and(|op| matches!(op.native, Some(EngineOp::RandomInt | EngineOp::RandomToken | EngineOp::IdFresh)))
 }
 
 fn is_clock(op: Option<&HandlerOp>) -> bool {

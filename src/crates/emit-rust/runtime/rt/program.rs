@@ -3,7 +3,7 @@
 //! so none of them names a program and each can be tested against a small one written by hand.
 
 use super::draw::{Draw, Mentions, Seen};
-use super::law::{Executed, random_event};
+use super::law::{Executed, Runs, random_event};
 use super::rng::Rng;
 use super::runner::Note;
 use super::trace::Trace;
@@ -89,8 +89,12 @@ pub type TraceOf<P> = Trace<<P as Program>::Event, <P as Program>::Out, <P as Pr
 
 /// A test's steps with its arguments bound, run on its `@given` world.
 pub type Body<P> = Box<dyn FnOnce(&mut P) -> R<()>>;
-/// A law's body with its other parameters drawn: called with a trace, and with its start alone.
-pub type LawBody<P> = Box<dyn Fn(&mut P, TraceOf<P>) -> R<bool>>;
+/// A law's body with its other parameters drawn: called with a trace, and with its start alone; and with the trace
+/// beside it, an empty one where the law compares no two.
+pub type LawBody<P> = Box<dyn Fn(&mut P, TraceOf<P>, TraceOf<P>) -> R<bool>>;
+
+/// Two runs that begin where a machine stands, of a law, of that many calls, in a world of that seed (`pair.rs`).
+pub type Compares<P> = fn(P, &mut Rng, &LawDecl<P>, u32, u64) -> Result<Runs<P>, Note>;
 
 /// The claim of a law without a trace, its parameters drawn.
 pub type Claim<P> = Box<dyn FnOnce(&mut P) -> R<bool>>;
@@ -130,6 +134,8 @@ pub struct LawDecl<P: Program> {
     pub binds_stored: bool,
     /// Whether it has parameters besides the trace.
     pub has_params: bool,
+    /// What makes the two runs that it compares; `None`: it is of one.
+    pub compares: Option<Compares<P>>,
     /// What the draws of its traces lean on.
     pub mentions: Mentions<P>,
     /// Draws the parameters besides the trace.

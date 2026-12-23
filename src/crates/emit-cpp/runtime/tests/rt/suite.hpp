@@ -141,10 +141,10 @@ class Suite {
     // Shows every value the arguments of a call hold.
     std::function<void(const Event&, SeenT&)> see;
   };
-  // A law with its parameters besides the trace drawn: whether it holds on a trace, and the lines that name
-  // what was drawn (empty when it has no such parameter).
+  // A law with its parameters besides its traces drawn: whether it holds on a trace and the one beside it, which is empty
+  // where the law compares no two, and the lines that name what was drawn (empty when it has no such parameter).
   struct Bound {
-    std::function<bool(Machine&, const Trace<World>&)> holds;
+    std::function<bool(Machine&, const Trace<World>&, const Trace<World>&)> holds;
     std::function<std::string()> drawn = {};
   };
   struct LawDef {
@@ -157,7 +157,7 @@ class Suite {
     // The laws, by index, whose `false` on a drawn world keeps a trace of this one from starting there; this one is
     // among them when it is assumed there.
     std::vector<std::size_t> starts_under;
-    // Whether it has parameters besides the trace.
+    // Whether it has parameters besides its traces.
     bool has_params;
     // What the draws of its traces lean on.
     MentionsT mentions;
@@ -295,7 +295,7 @@ class Suite {
         budget::refill();
         const Bound bound = def.bind(GenT{rng, def.mentions, nothing, drawn});
         if (bound.drawn) seen.add(bound.drawn());
-        const std::optional<How> how = ask(def, bound, {});
+        const std::optional<How> how = ask(def, bound, {}, {});
         if (!how) return std::nullopt;
         if (how->stopped) return how->stopped;
         return Diag{"F-LAW", "law " + def.name + " is false (run " + std::to_string(i) + ")"};
@@ -329,34 +329,55 @@ class Suite {
     }
   };
 
+  // What a law is judged on: a run, or two that begin in one world.
+  struct Runs {
+    Walk first;
+    std::optional<Walk> second = {};
+    // How many steps each of two has wherever the law is asked: as far as they had come after each turn.
+    std::vector<std::pair<std::size_t, std::size_t>> ends = {};
+  };
+
   // What a machine is told before a test begins.
   virtual void prepare(Machine&) const {}
-  // Trace `i` of a law, from `start` or from where random calls lead.
-  virtual Walk generate(Rng& rng, std::size_t law, [[maybe_unused]] std::uint64_t i, std::optional<World> start) {
+  // Puts a fresh machine where trace `i` of a law begins: at `start`, or where random calls lead.
+  virtual void to_start(Machine& m, Rng& rng, std::size_t law, [[maybe_unused]] std::uint64_t i,
+                        const std::optional<World>& start) {
     const LawDef& def = laws[law];
     budget::refill();
-    Machine m;
     if (start) {
-      m.world = std::move(*start);
+      m.world = *start;
     } else {
       for (auto calls = leading(rng, def); calls > 0; --calls) {
         const Event e = random_event(m, rng, def, def.start);
         rules.at(e.rule).call(m, e);
       }
     }
+  }
+  // A call from outside is the next step.
+  virtual void step(Machine& m, Walk& walk, const Event& event) {
+    walk.steps.push_back({event, rules.at(event.rule).call(m, event)});
+    walk.worlds.push_back(m.world);
+  }
+  // Trace `i` of a law.
+  virtual Walk generate(Rng& rng, std::size_t law, std::uint64_t i, const std::optional<World>& start) {
+    const LawDef& def = laws[law];
+    Machine m;
+    to_start(m, rng, law, i, start);
     Walk walk{{}, {m.world}};
-    for (std::uint64_t step = 0; step < config_.steps; ++step) {
-      Event e = random_event(m, rng, def, def.traced);
+    for (std::uint64_t made = 0; made < config_.steps; ++made) {
+      const Event e = random_event(m, rng, def, def.traced);
       try {
-        Reply r = rules.at(e.rule).call(m, e);
-        walk.steps.push_back({std::move(e), std::move(r)});
+        step(m, walk, e);
       } catch (...) {
         walk.stopped = current_diag();
         break;
       }
-      walk.worlds.push_back(m.world);
     }
     return walk;
+  }
+  // The same, and the run beside it where the law compares two.
+  virtual Runs runs(Rng& rng, std::size_t law, std::uint64_t i, const std::optional<World>& start) {
+    return Runs{generate(rng, law, i, start)};
   }
   // How many calls lead to the start of a trace.
   std::uint64_t leading(Rng& rng, const LawDef& def) const {
@@ -417,7 +438,7 @@ class Suite {
   struct How {
     std::optional<Diag> stopped;
   };
-  // What breaks a law on a prefix of `at` steps.
+  // What breaks a law at its place number `at`; 0 is the start.
   struct Break : Diag {
     std::uint64_t at;
     bool is_false;
@@ -435,22 +456,22 @@ class Suite {
       Rng rng{seed_for(config_.seed, def.name, i)};
       std::optional<Drawn> drawn;
       if (i % 2 == 1) drawn = lawful_world(rng, law);
-      const Walk walk = generate(rng, law, i, drawn ? std::optional{drawn->world} : std::nullopt);
+      const Runs runs = this->runs(rng, law, i, drawn ? std::optional{drawn->world} : std::nullopt);
       std::vector<Bound> bounds;
       if (drawn && drawn->stops_with) {
         bounds.push_back(*drawn->stops_with);
       } else {
-        for (auto set = sets(def); set > 0; --set) bounds.push_back(bind(def, def.mentions, walk, rng));
+        for (auto set = sets(def); set > 0; --set) bounds.push_back(bind(def, def.mentions, runs.first, rng));
       }
-      for (const auto& step : walk.trace(walk.steps.size()).steps) seen.add(show(step) + "\n");
-      seen.add(world_lines(walk.worlds.back()));
+      see(runs.first, seen);
+      if (runs.second) see(*runs.second, seen);
       for (const Bound& bound : bounds) {
         if (bound.drawn) seen.add(bound.drawn());
       }
       const bool assumed = drawn && std::ranges::find(def.starts_under, law) != def.starts_under.end();
       std::optional<Break> worst;
       for (const Bound& bound : bounds) {
-        std::optional<Break> broke = shortest_break(def, bound, walk);
+        std::optional<Break> broke = shortest_break(def, bound, runs);
         // The start was drawn before the law's other parameters. Where one set of them refutes it, that world was never
         // allowed, and nothing that came of it counts.
         if (assumed && broke && broke->is_false && broke->at == 0) return std::nullopt;
@@ -458,17 +479,28 @@ class Suite {
       }
       if (worst) return static_cast<const Diag&>(*worst);
       // Of a trace that stopped nothing more is known.
-      return walk.stopped;
+      return runs.first.stopped || !runs.second ? runs.first.stopped : runs.second->stopped;
     } catch (...) {
       return current_diag();
     }
   }
 
-  // The law on every prefix, the empty one included. Of those that break it the heaviest, then the shortest.
-  std::optional<Break> shortest_break(const LawDef& def, const Bound& bound, const Walk& walk) {
-    if (def.whole_decides && !ask(def, bound, walk.trace(walk.steps.size()))) return std::nullopt;
-    return heaviest(walk.steps.size() + 1, [&](std::uint64_t at) -> std::optional<Break> {
-      const std::optional<How> how = ask(def, bound, walk.trace(at));
+  // The steps of a run, then its last world.
+  void see(const Walk& walk, Digest& seen) const {
+    for (const auto& step : walk.trace(walk.steps.size()).steps) seen.add(show(step) + "\n");
+    seen.add(world_lines(walk.worlds.back()));
+  }
+
+  // The law at every place, the start included: on every prefix of a run, or of two as far as they had come after each
+  // turn. Of those that break it the heaviest, then the first.
+  std::optional<Break> shortest_break(const LawDef& def, const Bound& bound, const Runs& runs) {
+    const Walk& first = runs.first;
+    if (def.whole_decides && !ask(def, bound, first.trace(first.steps.size()), {})) return std::nullopt;
+    const std::size_t places = runs.second ? runs.ends.size() : first.steps.size() + 1;
+    return heaviest(places, [&](std::uint64_t at) -> std::optional<Break> {
+      const std::optional<How> how =
+          runs.second ? ask(def, bound, first.trace(runs.ends[at].first), runs.second->trace(runs.ends[at].second))
+                      : ask(def, bound, first.trace(at), {});
       if (!how) return std::nullopt;
       if (how->stopped) return Break{*how->stopped, at, false};
       return Break{Diag{"F-LAW", "law " + def.name + " is false after " + std::to_string(at) + " step(s)"}, at, true};
@@ -497,12 +529,12 @@ class Suite {
     return def.bind(GenT{rng, mentions, there, drawn});
   }
 
-  // Why the law does not hold of a trace.
-  std::optional<How> ask(const LawDef& def, const Bound& bound, const Trace<World>& trace) {
+  // Why the law does not hold of a trace and the one beside it.
+  std::optional<How> ask(const LawDef& def, const Bound& bound, const Trace<World>& trace, const Trace<World>& beside) {
     budget::refill();
     try {
       Machine m;
-      if (bound.holds(m, trace)) return std::nullopt;
+      if (bound.holds(m, trace, beside)) return std::nullopt;
       return How{};
     } catch (const Failure& f) {
       return How{Diag{"F-LAW", "the law " + def.name + " failed with " + f.name + " instead of giving a Bool"}};
@@ -527,7 +559,7 @@ class Suite {
       for (const std::size_t under : laws[law].starts_under) {
         for (auto set = sets(laws[under]); lawful && set > 0; --set) {
           const Bound bound = bind(laws[under], mentions, walk, own);
-          const std::optional<How> how = ask(laws[under], bound, walk.trace(0));
+          const std::optional<How> how = ask(laws[under], bound, walk.trace(0), {});
           lawful = !how || how->stopped;
           if (how && how->stopped && under == law && !drawn.stops_with) drawn.stops_with = bound;
         }

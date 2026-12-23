@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 /// The parameters of `chess.laws.an_ended_game_takes_no_move` besides its trace, drawn after it.
 fn law_0(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::chess::laws::an_ended_game_takes_no_move(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::chess::laws::an_ended_game_takes_no_move(
             m,
             t,
         )),
@@ -1960,6 +1960,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[],
         binds_stored: false,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[
                 -2,

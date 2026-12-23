@@ -1183,7 +1183,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"together.laws.a_change_follows_what_it_speaks_of",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::list(rt::Range{0_i, rt::size(w.sent), false}), [&](rt::Int i) {
           return [&]() -> bool {
@@ -1206,7 +1207,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.a_desk_is_what_its_person_did (together/laws.slg:41)
   suite.laws.push_back({"together.laws.a_desk_is_what_its_person_did",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::keys(w.desks), [&](rt::Int k) -> bool {
           const auto d = rt::at(w.desks, k);
@@ -1242,7 +1244,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.a_text_holds_what_its_changes_say (together/laws.slg:53)
   suite.laws.push_back({"together.laws.a_text_holds_what_its_changes_say",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) -> bool {
           const auto heard = d.text.heard;
@@ -1279,7 +1282,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.same_changes_same_text (together/laws.slg:113)
   suite.laws.push_back({"together.laws.same_changes_same_text",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& a) {
           return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& b) {
@@ -1304,7 +1308,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.one_order_for_all (together/laws.slg:119)
   suite.laws.push_back({"together.laws.one_order_for_all",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& a) {
           return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& b) {
@@ -1329,7 +1334,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.twice_is_once (together/laws.slg:129)
   suite.laws.push_back({"together.laws.twice_is_once",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) { return s.after == s.before; });
     }};
   },
@@ -1345,7 +1351,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.what_comes_is_kept (together/laws.slg:133)
   suite.laws.push_back({"together.laws.what_comes_is_kept",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) -> bool {
         const auto to = s.event.arg<rt::Int>(
             "to", {{program::rule::together_room_bring, 0}, {program::rule::together_room_bring_all, 0}});
@@ -1369,7 +1376,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.nothing_waits_for_ever (together/laws.slg:145)
   suite.laws.push_back({"together.laws.nothing_waits_for_ever",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) {
           return !(rt::size(slg_program::together::desk::lacks(d, w.sent)) == 0_i) || rt::size(d.text.waiting) == 0_i;
@@ -1391,7 +1399,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.an_edit_does_what_it_says (together/laws.slg:155)
   suite.laws.push_back({"together.laws.an_edit_does_what_it_says",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) -> bool {
         const auto seen = slg_program::together::laws::read(
             s.before.desks, s.event.arg<rt::Int>("who", {{program::rule::together_room_edit, 0}}));
@@ -1420,7 +1429,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.nothing_typed_is_lost (together/laws.slg:166)
   suite.laws.push_back({"together.laws.nothing_typed_is_lost",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) -> bool {
           const auto heard = d.text.heard;
@@ -1458,7 +1468,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.undo_leaves_the_others_alone (together/laws.slg:178)
   suite.laws.push_back({"together.laws.undo_leaves_the_others_alone",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return !(s.event.rule == program::rule::together_room_undo && s.reply.ok()) || [&]() -> bool {
           const auto arg =
@@ -1492,7 +1503,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.typed_onward_stays_together (together/laws.slg:193)
   suite.laws.push_back({"together.laws.typed_onward_stays_together",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) {
           return slg_program::together::laws::onward(d.text.line);
@@ -1514,7 +1526,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.typed_backward_stays_together (together/laws.slg:201)
   suite.laws.push_back({"together.laws.typed_backward_stays_together",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) {
           return slg_program::together::laws::backward(d.text.line);
@@ -1536,7 +1549,8 @@ void run(const rt::test::Config& config) {
   // law together.laws.a_tie_goes_to_the_lower_number (together/laws.slg:233)
   suite.laws.push_back({"together.laws.a_tie_goes_to_the_lower_number",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) {
           return rt::all(d.text.line, [&](const slg_program::together::model::Cell& b) {

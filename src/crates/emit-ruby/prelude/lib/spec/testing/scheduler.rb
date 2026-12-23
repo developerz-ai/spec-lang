@@ -206,6 +206,14 @@ module Spec
         @seeded = true
       end
 
+      # What is drawn from here on begins at the seed, and identities are counted from `ids`.
+      def chance_from(seed, ids)
+        count(:words) { seed }
+        count(:ids) { ids }
+      end
+
+      def ids = @world.public_send(@plan.counters).ids
+
       # The world is the end of another test's: its seed too.
       def go_on(world)
         @world = world

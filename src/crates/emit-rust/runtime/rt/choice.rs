@@ -115,11 +115,23 @@ pub fn start<P: Passes>(m: &mut P, l: usize) -> R<()> {
 /// One choice, and the steps that it was. False when nothing can happen.
 pub fn next<P: Passes>(m: &mut P, rng: &mut Rng, l: usize, run: &mut Executed<P>) -> Result<bool, Note> {
     let chosen = choose(m, rng, l);
+    taken(m, run);
+    chosen
+}
+
+/// A call from outside, and the step that it is.
+pub fn step<P: Passes>(m: &mut P, event: P::Event, run: &mut Executed<P>) -> Result<(), Note> {
+    let done = m.begin(event).map_err(|h| Note::of(&h));
+    taken(m, run);
+    done
+}
+
+/// The steps that happened since somebody last took them.
+fn taken<P: Passes>(m: &mut P, run: &mut Executed<P>) {
     let steps = m.between().traced.as_mut().map(|t| std::mem::take(&mut t.steps));
     for Happened { event, reply, at, world } in steps.into_iter().flatten() {
         run.push(event, reply, at.0, world);
     }
-    chosen
 }
 
 fn choose<P: Passes>(m: &mut P, rng: &mut Rng, l: usize) -> Result<bool, Note> {

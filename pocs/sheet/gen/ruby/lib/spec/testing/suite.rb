@@ -177,7 +177,9 @@ module Spec
         traced = @program.schedule ? ScheduledRun : LawRun
         add(name, :law) do
           law = @program.laws.find { |it| it.name == name }
-          (law.trace ? traced : ClaimRun).new(self, law, mentions).outcome
+          run = (law.trace ? traced : ClaimRun).new(self, law, mentions)
+          run.extend(Paired) if law.beside
+          run.outcome
         end
       end
 

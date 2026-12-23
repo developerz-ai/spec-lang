@@ -142,24 +142,24 @@ fn draw_adds(_: &mut Counter, draw: &mut Draw<'_, Counter>) -> R<Body<Counter>> 
 /// `k` is drawn, and any other than 0 refutes a start other than 0. No call changes the world.
 fn draw_law(_: &mut Counter, draw: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
     let k = draw.rng.below(3);
-    Ok(Box::new(move |_, t: TraceOf<Counter>| Ok(k == 0 || t.states.iter().all(|w| w.n == 0))))
+    Ok(Box::new(move |_, t: TraceOf<Counter>, _| Ok(k == 0 || t.states.iter().all(|w| w.n == 0))))
 }
 
 /// The same, but for the `k` that refute a start it has no answer.
 fn draw_stops(m: &mut Counter, draw: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
     let law = draw_law(m, draw)?;
-    Ok(Box::new(move |m, t| if law(m, t)? { Ok(true) } else { Err(fail("NotAStart", Vec::new())) }))
+    Ok(Box::new(move |m, t, none| if law(m, t, none)? { Ok(true) } else { Err(fail("NotAStart", Vec::new())) }))
 }
 
 /// False of one trace that is drawn only as a prefix of another.
 fn draw_not_seven(_: &mut Counter, _: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
-    Ok(Box::new(|_, t: TraceOf<Counter>| Ok(t.steps.len() != 7)))
+    Ok(Box::new(|_, t: TraceOf<Counter>, _| Ok(t.steps.len() != 7)))
 }
 
 /// Reaches a hole on a start other than 0, and is false after three steps from 0.
 fn draw_hole_first(_: &mut Counter, _: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
     Ok(Box::new(
-        |_, t: TraceOf<Counter>| {
+        |_, t: TraceOf<Counter>, _| {
             if t.states.iter().any(|w| w.n != 0) { Err(rt::hole("later")) } else { Ok(t.steps.len() < 3) }
         },
     ))
@@ -181,6 +181,7 @@ const fn law(
         starts_under,
         binds_stored: false,
         has_params,
+        compares: None,
         mentions: NOTHING,
         draw,
     }

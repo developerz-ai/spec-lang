@@ -1447,7 +1447,8 @@ void run(const rt::test::Config& config) {
   // law raft.cluster.every_world_was_come_to (raft/cluster.slg:129)
   suite.laws.push_back({"raft.cluster.every_world_was_come_to",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) { return w.seen == rt::concat({rt::str(w.world)}); });
     }};
   },
@@ -1464,7 +1465,8 @@ void run(const rt::test::Config& config) {
   // law raft.laws.election_safety (raft/laws.slg:7)
   suite.laws.push_back({"raft.laws.election_safety",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return slg_program::raft::laws::one_leader_a_term(w.world); });
     }};
@@ -1482,7 +1484,8 @@ void run(const rt::test::Config& config) {
   // law raft.laws.leader_append_only (raft/laws.slg:13)
   suite.laws.push_back({"raft.laws.leader_append_only",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return slg_program::raft::laws::leaders_only_append(s.before.world, s.after.world);
       });
@@ -1501,7 +1504,8 @@ void run(const rt::test::Config& config) {
   // law raft.laws.log_matching (raft/laws.slg:26)
   suite.laws.push_back({"raft.laws.log_matching",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) { return slg_program::raft::laws::logs_match(w.world); });
     }};
   },
@@ -1518,7 +1522,8 @@ void run(const rt::test::Config& config) {
   // law raft.laws.leader_completeness (raft/laws.slg:38)
   suite.laws.push_back({"raft.laws.leader_completeness",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return slg_program::raft::laws::leaders_are_complete(w.world); });
     }};
@@ -1536,7 +1541,8 @@ void run(const rt::test::Config& config) {
   // law raft.laws.state_machine_safety (raft/laws.slg:47)
   suite.laws.push_back({"raft.laws.state_machine_safety",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return slg_program::raft::laws::machines_agree(w.world); });
     }};

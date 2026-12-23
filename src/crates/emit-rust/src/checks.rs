@@ -192,9 +192,10 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
     let f = format!("law_{number}");
     let mut lines = Vec::new();
     let mut args = vec!["m".to_string()];
+    let beside = if l.beside.is_some() { "beside" } else { "_" };
     for (pi, p) in l.params.iter().enumerate() {
-        if Some(pi) == l.trace {
-            args.push("t".into());
+        if matches!(p.ty, LTy::Trace(_)) {
+            args.push(if Some(pi) == l.trace { "t" } else { beside }.into());
             continue;
         }
         lines.push(format!("let a{pi} = {};", draw(cx, &p.check)));
@@ -203,7 +204,7 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
     }
     let path = cx.names.path(None, l.info.module, &ident(&l.info.name));
     let drawn = lines.join(" ");
-    lines.push(format!("Ok(Box::new(move |m: &mut Machine, t: Trace| {path}({})))", args.join(", ")));
+    lines.push(format!("Ok(Box::new(move |m: &mut Machine, t: Trace, {beside}: Trace| {path}({})))", args.join(", ")));
     items.push(format!(
         "/// The parameters of `{}` besides its trace, drawn after it.\nfn {f}({}) -> R<LawBody<Machine>> {{ {} }}",
         l.info.qualified,
@@ -212,14 +213,15 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
     ));
     let numbers = |ids: &mut dyn Iterator<Item = usize>| ids.map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
     format!(
-        "LawDecl {{ name: {:?}, traced: &[{}], start: &[{}], whole_decides: {}, starts_under: &[{}], binds_stored: {}, has_params: {}, mentions: {}, draw: {f} }},",
+        "LawDecl {{ name: {:?}, traced: &[{}], start: &[{}], whole_decides: {}, starts_under: &[{}], binds_stored: {}, has_params: {}, compares: {}, mentions: {}, draw: {f} }},",
         l.info.qualified,
         numbers(&mut l.traced.iter().map(|r| r.index())),
         numbers(&mut l.start_rules.iter().map(|r| r.index())),
         l.whole_decides,
         numbers(&mut l.starts_under.iter().map(|l| traced(cx.lir, *l))),
         l.binds_stored,
-        l.params.len() > 1,
+        l.others().next().is_some(),
+        if l.beside.is_some() { "Some(rt::pair::runs)" } else { "None" },
         mentions(&l.mentions, &format!("law_{number}"))
     )
 }

@@ -82,9 +82,10 @@ module Spec
   # Of a program with a Schedule also: `fires`, the timers that fire in its trace; `timed`, whether time passes there;
   # `crash`, whether it names a crash.
   Law = Data.define(
-    :name, :params, :trace, :traced, :start, :whole_decides, :starts_under, :binds_stored, :body, :fires, :timed, :crash
+    :name, :params, :trace, :traced, :start, :whole_decides, :starts_under, :binds_stored, :body, :beside, :fires, :timed,
+    :crash
   ) do
-    def initialize(fires: [], timed: false, crash: false, **) = super
+    def initialize(beside: nil, fires: [], timed: false, crash: false, **) = super
   end
 
   # One state: its place in the world, declared type and initial value. The program itself does not see a hidden one.

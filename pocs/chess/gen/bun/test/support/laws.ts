@@ -3,7 +3,7 @@
 // must hold of every prefix with each.
 
 import * as rt from "../../src/runtime/index.ts";
-import type { Runner, Traced } from "./checks.ts";
+import type { Runner, Runs, Traced } from "./checks.ts";
 import { record } from "./digest.ts";
 import { CheckFailed, type End, heaviest } from "./ends.ts";
 import { Exhausted } from "./generate.ts";
@@ -23,17 +23,19 @@ class LawFalse extends CheckFailed {}
 export function judgeTrace<W extends rt.Machine, V>(r: Runner<W, V>, law: rt.LawInfo<W>, index: number): void {
   const rng = new Rng(seedFor(r.config.seed, law.id, index));
   const start = index % 2 === 1 ? lawfulWorld(r, rng, law) : undefined;
-  const { trace, stopped } =
-    r.program.waiting?.trace(r, rng, law, index, start?.world) ?? traceFrom(r, rng, law, start?.world);
+  const runs = law.beside === undefined ? undefined : r.program.pairs?.(r, rng, law, index, start?.world);
+  const { all, ends } = runs ?? oneRun(r, rng, law, index, start?.world);
   const sets = start?.brokeWith
     ? [start.brokeWith]
-    : Array.from({ length: setsOf(law) }, () => drawOthers(r, rng, law, law.id, trace));
+    : Array.from({ length: setsOf(law) }, () => drawOthers(r, rng, law, law.id, (all[0] as Traced<V>).trace));
 
-  for (const s of trace.steps) record(() => stepType.show(s));
-  r.recordWorld(trace.states.at(-1) as V);
+  for (const { trace } of all) {
+    for (const s of trace.steps) record(() => stepType.show(s));
+    r.recordWorld(trace.states.at(-1) as V);
+  }
   for (const [p, v] of sets.flat()) record(() => `${p.name} = ${p.type.show(v)}`);
 
-  const broke = sets.map((others) => shortestBreak(r, law, trace, others));
+  const broke = sets.map((others) => shortestBreak(r, law, { all, ends }, others));
   // The start was drawn before the other parameters. Where one set of them refutes a law that is assumed there, that
   // world was never allowed, and nothing that came of it counts.
   const refuted = broke.some((b) => b?.at === 0 && b.end instanceof LawFalse);
@@ -41,17 +43,34 @@ export function judgeTrace<W extends rt.Machine, V>(r: Runner<W, V>, law: rt.Law
   const worst = heaviest(broke.length, (i) => broke[i]);
   if (worst !== undefined) throw worst.end;
   // Of a trace that stopped nothing more is known.
+  const stopped = all.find((run) => run.stopped !== undefined)?.stopped;
   if (stopped !== undefined) throw stopped.end;
+}
+
+/** A trace, asked about on every prefix. */
+function oneRun<W extends rt.Machine, V>(
+  r: Runner<W, V>,
+  rng: Rng,
+  law: rt.LawInfo<W>,
+  index: number,
+  start: V | undefined,
+): Runs<V> {
+  const run = r.program.waiting?.trace(r, rng, law, index, start) ?? traceFrom(r, rng, law, start);
+  return { all: [run], ends: Array.from({ length: run.trace.steps.length + 1 }, (_, at) => [at]) };
 }
 
 const stepType = new rt.StepType(rt.anyType);
 
-/** The law's parameters but the trace, each with its value. */
+/** The law's parameters but its traces, each with its value. */
 type Others = readonly (readonly [rt.ParamInfo, unknown])[];
+
+function besidesTraces<W extends rt.Machine>(law: rt.LawInfo<W>): readonly rt.ParamInfo[] {
+  return law.params.filter((_, i) => i !== law.trace && i !== law.beside);
+}
 
 /** With how many sets a law is asked. Without other parameters there is one way to ask. */
 function setsOf<W extends rt.Machine>(law: rt.LawInfo<W>): number {
-  return law.params.length === 1 ? 1 : SETS;
+  return besidesTraces(law).length === 0 ? 1 : SETS;
 }
 
 /**
@@ -65,48 +84,56 @@ function drawOthers<W extends rt.Machine, V>(
   id: string,
   trace: rt.Trace<V>,
 ): Others {
-  if (law.params.length === 1) return [];
+  const params = besidesTraces(law);
+  if (params.length === 0) return [];
   const at = rng.below(trace.states.length);
   const call = trace.steps[at - 1]?.event;
   const args = call ? call.rule.params.map((p, i) => ({ ...p, value: call.args[i] })) : [];
   const places = args.filter((a) => !a.unseen).map((a): Place => [a.type, a.value]);
   const draw = r.draw(rng, id, r.seen([...places, ...r.places(trace.states[at] as V)]));
-  return law.params.filter((_, i) => i !== law.trace).map((p) => [p, draw.value(p.type)] as const);
+  return params.map((p) => [p, draw.value(p.type)] as const);
 }
 
-/** Why the law does not hold of a trace, in a fresh machine: that it is false, or what it stopped with. */
+/** Why the law does not hold of its traces, in a fresh machine: that it is false, or what it stopped with. */
 function ask<W extends rt.Machine, V>(
   r: Runner<W, V>,
   law: rt.LawInfo<W>,
-  trace: rt.Trace<V>,
+  traces: readonly rt.Trace<V>[],
   others: Others,
 ): End | undefined {
   try {
     const values = others.map(([, v]) => v as unknown);
-    const args = law.trace === undefined ? values : values.toSpliced(law.trace, 0, trace);
+    const [first, second] = traces;
+    const one = law.trace === undefined ? values : values.toSpliced(law.trace, 0, first);
+    const args = law.beside === undefined ? one : one.toSpliced(law.beside, 0, second);
     if (law.body(r.fresh(), args)) return undefined;
-    return { end: new LawFalse(`${law.id} is false of a trace of ${trace.steps.length} steps`) };
+    const steps = traces.map((trace) => trace.steps.length).join(" and ");
+    return { end: new LawFalse(`${law.id} is false of a trace of ${steps} steps`) };
   } catch (e) {
     return { end: e };
   }
 }
 
-/** What breaks the law on a prefix of `at` steps. */
+/** What breaks the law at its place number `at`; 0 is the start. */
 interface Break extends End {
   readonly at: number;
 }
 
-/** The law on every prefix, the empty one included. Of those that break it the heaviest, then the shortest. */
+/** The law at every place, the start included. Of those that break it the heaviest, then the first. */
 function shortestBreak<W extends rt.Machine, V>(
   r: Runner<W, V>,
   law: rt.LawInfo<W>,
-  trace: rt.Trace<V>,
+  { all, ends }: Runs<V>,
   others: Others,
 ): Break | undefined {
-  if (law.wholeDecides && ask(r, law, trace, others) === undefined) return undefined;
-  return heaviest(trace.steps.length + 1, (at) => {
-    const prefix = { steps: trace.steps.slice(0, at), states: trace.states.slice(0, at + 1) };
-    const broke = ask(r, law, prefix, others);
+  const whole = all.map((run) => run.trace);
+  if (law.wholeDecides && ask(r, law, whole, others) === undefined) return undefined;
+  return heaviest(ends.length, (at) => {
+    const prefixes = whole.map(({ steps, states }, i) => {
+      const n = ends[at]?.[i] ?? 0;
+      return { steps: steps.slice(0, n), states: states.slice(0, n + 1) };
+    });
+    const broke = ask(r, law, prefixes, others);
     return broke && { ...broke, at };
   });
 }
@@ -134,7 +161,7 @@ function lawfulWorld<W extends rt.Machine, V>(
       const alone = rt.still(world);
       for (let set = 0; set < setsOf(under); set++) {
         const others = drawOthers(r, own, under, law.id, alone);
-        const broke = ask(r, under, alone, others);
+        const broke = ask(r, under, [alone], others);
         if (broke?.end instanceof LawFalse) continue worlds;
         if (broke !== undefined && under === law) brokeWith ??= others;
       }
@@ -144,6 +171,24 @@ function lawfulWorld<W extends rt.Machine, V>(
   return undefined;
 }
 
+/** Where a trace of a program starts in which nothing waits: in `start`, or where random calls of its start rules lead. */
+export function startOf<W extends rt.Machine, V>(
+  r: Runner<W, V>,
+  rng: Rng,
+  law: rt.LawInfo<W>,
+  start: V | undefined,
+): W {
+  const w = r.fresh();
+  if (start !== undefined) {
+    r.enter(w, start);
+    return w;
+  }
+  const calls = rng.below(r.config.prefix + 1);
+  // Where every rule of the modules reaches a foreign body, only the initial world is known to be reached.
+  for (let i = 0; i < calls && law.start.length > 0; i++) reply(w, randomEvent(r, w, rng, law, law.start));
+  return w;
+}
+
 /** A trace of a program in which nothing waits. */
 function traceFrom<W extends rt.Machine, V>(
   r: Runner<W, V>,
@@ -151,13 +196,7 @@ function traceFrom<W extends rt.Machine, V>(
   law: rt.LawInfo<W>,
   start: V | undefined,
 ): Traced<V> {
-  const w = r.fresh();
-  if (start !== undefined) r.enter(w, start);
-  else {
-    const calls = rng.below(r.config.prefix + 1);
-    // Where every rule of the modules reaches a foreign body, only the initial world is known to be reached.
-    for (let i = 0; i < calls && law.start.length > 0; i++) reply(w, randomEvent(r, w, rng, law, law.start));
-  }
+  const w = startOf(r, rng, law, start);
   const states: V[] = [r.program.value(w)];
   const steps: rt.Step<V>[] = [];
   for (let i = 0; i < r.config.steps; i++) {

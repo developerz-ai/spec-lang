@@ -68,6 +68,30 @@ fn a_rule_has_the_two_calls_beside_each_guard() {
     assert!(include_str!("../../../README.md").contains(table));
 }
 
+/// A test draws other numbers and ids than the calls here did, so a row with one of them would be false as it is pasted.
+#[test]
+fn what_draws_has_edges_and_no_table() {
+    let program = "\
+type Ticket(who: Int);
+state tickets: Map[Id[Ticket], Ticket];
+@uses(tickets[Id.fresh()].write, random.read)
+rule made(who: Int) -> Id[Ticket] = { let id = Id.fresh(); tickets[id] = Ticket(who); return id; }
+@uses(tickets[Id.fresh()].write, random.read)
+rule take(who: 1..=9) -> Id[Ticket] = { if who > 4 { return made(who); } return made(0); }
+@uses(random.read)
+rule roll(sides: 2..=20) -> Int = { if sides > 6 { return 0; } return random.int(1..=sides); }
+@uses(tickets.write)
+rule clear(all: 0..=9) = { if all > 4 { tickets = Map(); } }
+";
+    for rule in ["m.take", "m.roll"] {
+        let e = found("draws", program, rule);
+        assert!(e.drawn && e.table.is_empty() && e.choices.iter().any(|c| c.is_edge), "{e:?}");
+        assert!(e.text().contains("no table: it draws numbers or ids"), "{}", e.text());
+    }
+    let still = found("draws", program, "m.clear");
+    assert!(!still.drawn && still.table.len() == 1, "{still:?}");
+}
+
 #[test]
 fn a_fn_has_rows_for_its_own_table() {
     let e = found("fn", SHOP, "m.fee");

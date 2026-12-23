@@ -60,6 +60,8 @@ export interface Program<W extends rt.Machine, V> {
   /** A machine at the initial world: every state's initial value, checked; fresh handlers. */
   readonly fresh: () => W;
   readonly waiting?: Waiting<W, V>;
+  /** The two runs of a law over two traces, by the law's name and the number of the pair. */
+  readonly pairs?: (r: Runner<W, V>, rng: Rng, law: rt.LawInfo<W>, index: number, start: V | undefined) => Runs<V>;
   readonly states: readonly rt.StateInfo<W>[];
   /** Every state's value now. */
   readonly value: (w: W) => V;
@@ -96,6 +98,16 @@ export interface Waiting<W extends rt.Machine, V> {
 export interface Traced<V> {
   readonly trace: rt.Trace<V>;
   readonly stopped: End | undefined;
+}
+
+/** What a law is judged on: a run, or two that begin in one world. */
+export interface Runs<V> {
+  readonly all: readonly Traced<V>[];
+  /**
+   * How many steps each has wherever the law is asked: on every prefix of one, and of two as far as they had come after
+   * each turn.
+   */
+  readonly ends: readonly (readonly number[])[];
 }
 
 export interface TestParam<W> {

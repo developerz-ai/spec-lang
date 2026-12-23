@@ -1747,7 +1747,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"sheet.laws.readers_and_history_fit_the_cells",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return w.readers == slg_program::sheet::plain::readers(w.cells) &&
                slg_program::sheet::laws::hangs_together(w.cells, w.past, true) &&
@@ -1830,7 +1831,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"sheet.laws.worth_what_it_should_be",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return w.values == slg_program::sheet::plain::values(w.cells); });
     }};
@@ -1911,7 +1913,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"sheet.laws.the_history_is_what_was",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::fold(t.steps, rt::checked(slg_program::sheet::laws::Told{.past = {}, .future = {}}),
                       [&](const slg_program::sheet::laws::Told& so_far, const rt::Step<program::World>& s) {
         return slg_program::sheet::laws::told(so_far, s.before.cells, s.after.cells,
@@ -1984,7 +1987,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"sheet.laws.a_line_moves_what_is_there",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return (!(s.event.rule == program::rule::sheet_tests_corner_insert && s.reply.ok()) ||
                 (slg_program::sheet::laws::read_on(

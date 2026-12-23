@@ -5,6 +5,7 @@ import * as rt from "../../src/runtime/index.ts";
 import type { Runner, Traced } from "./checks.ts";
 import type { End } from "./ends.ts";
 import { randomEvent } from "./laws.ts";
+import type { Side } from "./pair.ts";
 import type { Rng } from "./rng.ts";
 import { TestEngine, type World } from "./world.ts";
 
@@ -17,9 +18,11 @@ const FALLEN = 100;
 type Kind = "call" | "ready" | "advance" | "again" | "crash";
 
 /** The world of a trace: it keeps what happened, and draws every order. */
-class TraceEngine<W extends World<W>, V> extends TestEngine<W> {
+export class TraceEngine<W extends World<W>, V> extends TestEngine<W> implements Side<W, V> {
   protected override readonly most = FALLEN;
   steps: rt.Step<V>[] = [];
+  /** The world it began in. */
+  start: V;
   /** Deliveries that may come once more. */
   again: rt.Queued[] = [];
   /** Which timers fire. */
@@ -34,14 +37,28 @@ class TraceEngine<W extends World<W>, V> extends TestEngine<W> {
     private last: V,
   ) {
     super(w, kernel);
+    this.start = last;
   }
 
   /** What came before is no part of the trace. */
-  begins(): V {
+  begins(): void {
     this.steps = [];
     this.again = [];
     this.last = this.r.program.value(this.w);
-    return this.last;
+    this.start = this.last;
+  }
+
+  calls({ rule, args }: rt.Event): void {
+    this.callOrBegin(rule as unknown as rt.RuleInfo<W>, args);
+  }
+
+  chance(seed: bigint, ids: bigint): void {
+    this.count("words", () => seed);
+    this.count("ids", () => ids);
+  }
+
+  made(): bigint {
+    return this.kernel.counters.get(this.w).ids;
   }
 
   protected override happened(event: rt.Event, reply: rt.Attempt<unknown>): void {
@@ -174,15 +191,15 @@ function length(rng: Rng, named: readonly bigint[]): bigint {
   return drawn > 1n ? drawn : 1n;
 }
 
-/** Trace number `index` of a law: from `start`, or from where random calls of its start rules lead. */
-export function traceOf<W extends World<W>, V>(
+/** Where a trace of a law starts: in `start`, or where random calls of its start rules lead. */
+export function begun<W extends World<W>, V>(
   kernel: rt.Kernel<W>,
   r: Runner<W, V>,
   rng: Rng,
   law: rt.LawInfo<W>,
   seed: bigint,
   start: V | undefined,
-): Traced<V> {
+): TraceEngine<W, V> {
   const w = r.fresh();
   const engine = new TraceEngine(r, w, kernel, r.program.value(w));
   w.engine = engine;
@@ -202,7 +219,20 @@ export function traceOf<W extends World<W>, V>(
   }
   engine.fires = law.waits?.fires ?? [];
   engine.lossy = { crash: law.waits?.crash ?? false };
-  const from = engine.begins();
+  engine.begins();
+  return engine;
+}
+
+/** A trace of a law from there. */
+export function traceOf<W extends World<W>, V>(
+  kernel: rt.Kernel<W>,
+  r: Runner<W, V>,
+  rng: Rng,
+  law: rt.LawInfo<W>,
+  seed: bigint,
+  start: V | undefined,
+): Traced<V> {
+  const engine = begun(kernel, r, rng, law, seed, start);
   let stopped: End | undefined;
   try {
     for (let i = 0; i < r.config.steps && engine.next(rng, law); i++);
@@ -210,5 +240,5 @@ export function traceOf<W extends World<W>, V>(
     stopped = { end };
   }
   const { steps } = engine;
-  return { trace: { steps, states: [from, ...steps.map((s) => s.after)] }, stopped };
+  return { trace: { steps, states: [engine.start, ...steps.map((s) => s.after)] }, stopped };
 }

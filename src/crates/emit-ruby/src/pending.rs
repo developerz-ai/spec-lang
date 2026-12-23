@@ -22,7 +22,6 @@ pub const PENDING: &[Form] = &[
     note_values,
     notes,
     operations,
-    pairs,
     passes,
     planned_faults,
     replays,

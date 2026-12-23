@@ -32,6 +32,8 @@ pub struct Edges {
     pub table: Vec<String>,
     /// The use of a kind that stands for it, `counter seats`: its text is the kind's, so no table goes beside it.
     pub part_of: Option<String>,
+    /// What it does hangs on numbers or identities that it draws. A test draws others, so no row can say what comes.
+    pub drawn: bool,
     /// The states of other modules without which some of the calls are not made: no test beside it can give them.
     pub out_of_reach: Vec<String>,
     /// How many of the calls have a `@pii` or a `@secret` value: they are not in the table either.
@@ -119,7 +121,8 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
         }
     };
     let part_of = p.part_of(d);
-    let rows = if part_of.is_some() { Vec::new() } else { rows_of(&shown, &sides) };
+    let drawn = matches!(d, DeclRef::Rule(r) if p.is_drawn(r));
+    let rows = if part_of.is_some() || drawn { Vec::new() } else { rows_of(&shown, &sides) };
     let table = table::of(p, d, params, reply, &rows, &|case| look.world(case));
     Ok(Edges {
         decl: p.qualified(p.info(d)),
@@ -128,6 +131,7 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
         choices: shown.iter().map(choice).collect(),
         table: table.texts,
         part_of,
+        drawn,
         out_of_reach: table.out_of_reach,
         hidden: table.hidden,
         runs,

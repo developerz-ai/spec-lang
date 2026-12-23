@@ -9,7 +9,7 @@ use crate::machine::{Draw, Trace};
 /// The parameters of `together.laws.a_change_follows_what_it_speaks_of` besides its trace, drawn after it.
 fn law_0(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::a_change_follows_what_it_speaks_of(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::a_change_follows_what_it_speaks_of(
             m,
             t,
         )),
@@ -19,7 +19,7 @@ fn law_0(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.a_desk_is_what_its_person_did` besides its trace, drawn after it.
 fn law_1(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::a_desk_is_what_its_person_did(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::a_desk_is_what_its_person_did(
             m,
             t,
         )),
@@ -29,7 +29,7 @@ fn law_1(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.a_text_holds_what_its_changes_say` besides its trace, drawn after it.
 fn law_2(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::a_text_holds_what_its_changes_say(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::a_text_holds_what_its_changes_say(
             m,
             t,
         )),
@@ -39,7 +39,7 @@ fn law_2(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.same_changes_same_text` besides its trace, drawn after it.
 fn law_3(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::same_changes_same_text(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::same_changes_same_text(
             m,
             t,
         )),
@@ -49,7 +49,7 @@ fn law_3(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.one_order_for_all` besides its trace, drawn after it.
 fn law_4(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::one_order_for_all(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::one_order_for_all(
             m,
             t,
         )),
@@ -59,7 +59,7 @@ fn law_4(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.twice_is_once` besides its trace, drawn after it.
 fn law_5(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::twice_is_once(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::twice_is_once(
             m,
             t,
         )),
@@ -69,7 +69,7 @@ fn law_5(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.what_comes_is_kept` besides its trace, drawn after it.
 fn law_6(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::what_comes_is_kept(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::what_comes_is_kept(
             m,
             t,
         )),
@@ -79,7 +79,7 @@ fn law_6(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.nothing_waits_for_ever` besides its trace, drawn after it.
 fn law_7(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::nothing_waits_for_ever(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::nothing_waits_for_ever(
             m,
             t,
         )),
@@ -89,7 +89,7 @@ fn law_7(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.an_edit_does_what_it_says` besides its trace, drawn after it.
 fn law_8(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::an_edit_does_what_it_says(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::an_edit_does_what_it_says(
             m,
             t,
         )),
@@ -99,7 +99,7 @@ fn law_8(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.nothing_typed_is_lost` besides its trace, drawn after it.
 fn law_9(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::nothing_typed_is_lost(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::nothing_typed_is_lost(
             m,
             t,
         )),
@@ -109,7 +109,7 @@ fn law_9(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.undo_leaves_the_others_alone` besides its trace, drawn after it.
 fn law_10(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::undo_leaves_the_others_alone(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::undo_leaves_the_others_alone(
             m,
             t,
         )),
@@ -119,7 +119,7 @@ fn law_10(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.typed_onward_stays_together` besides its trace, drawn after it.
 fn law_11(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::typed_onward_stays_together(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::typed_onward_stays_together(
             m,
             t,
         )),
@@ -129,7 +129,7 @@ fn law_11(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.typed_backward_stays_together` besides its trace, drawn after it.
 fn law_12(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::typed_backward_stays_together(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::typed_backward_stays_together(
             m,
             t,
         )),
@@ -139,7 +139,7 @@ fn law_12(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `together.laws.a_tie_goes_to_the_lower_number` besides its trace, drawn after it.
 fn law_13(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::together::laws::a_tie_goes_to_the_lower_number(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::together::laws::a_tie_goes_to_the_lower_number(
             m,
             t,
         )),
@@ -855,6 +855,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -869,6 +870,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -883,6 +885,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -897,6 +900,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -911,6 +915,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -925,6 +930,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: false,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -939,6 +945,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: false,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -953,6 +960,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -967,6 +975,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: false,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -981,6 +990,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -995,6 +1005,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: false,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -1009,6 +1020,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -1023,6 +1035,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -1037,6 +1050,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE

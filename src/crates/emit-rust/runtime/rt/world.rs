@@ -366,6 +366,12 @@ pub fn seed_world<P: Waits>(m: &mut P, name: &str, i: u32) {
     m.set_counters(Counters { seed, words, ..counters });
 }
 
+/// What is drawn from here on begins at `seed`, and identities are counted from `ids`.
+pub fn chance_from<P: Waits>(m: &mut P, seed: u64, ids: u64) {
+    let counters = m.counters();
+    m.set_counters(Counters { words: seed.into(), ids: ids.into(), ..counters });
+}
+
 /// A run of a test begins, whose name has its arguments: `shop.sells(3, _)`.
 pub fn test<P: Waits>(m: &mut P, name: &str) {
     seed_world(m, name, 0);

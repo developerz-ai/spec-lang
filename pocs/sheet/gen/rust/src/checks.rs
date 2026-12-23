@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The parameters of `sheet.laws.readers_and_history_fit_the_cells` besides its trace, drawn after it.
 fn law_0(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::sheet::laws::readers_and_history_fit_the_cells(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::sheet::laws::readers_and_history_fit_the_cells(
             m,
             t,
         )),
@@ -20,7 +20,7 @@ fn law_0(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `sheet.laws.worth_what_it_should_be` besides its trace, drawn after it.
 fn law_1(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::sheet::laws::worth_what_it_should_be(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::sheet::laws::worth_what_it_should_be(
             m,
             t,
         )),
@@ -30,7 +30,7 @@ fn law_1(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `sheet.laws.the_history_is_what_was` besides its trace, drawn after it.
 fn law_2(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::sheet::laws::the_history_is_what_was(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::sheet::laws::the_history_is_what_was(
             m,
             t,
         )),
@@ -40,7 +40,7 @@ fn law_2(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `sheet.laws.a_line_moves_what_is_there` besides its trace, drawn after it.
 fn law_3(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::sheet::laws::a_line_moves_what_is_there(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::sheet::laws::a_line_moves_what_is_there(
             m,
             t,
         )),
@@ -2809,6 +2809,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[
                 -1000000000000000000_i128,
@@ -2919,6 +2920,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[
                 -1000000000000000000_i128,
@@ -3029,6 +3031,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1],
         binds_stored: false,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[
                 -1000000000000000000_i128,
@@ -3129,6 +3132,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1],
         binds_stored: false,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[
                 -1000000000000000000_i128,

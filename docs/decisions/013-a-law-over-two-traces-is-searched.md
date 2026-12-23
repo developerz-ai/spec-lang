@@ -1,6 +1,6 @@
 # 013 A law over two traces is searched
 
-**Status:** accepted, 2026-12-23. The engine draws, judges and shrinks pairs, and the evaluator of the LIR draws and judges the same ones where nothing happens but calls. No backend prints such a law yet: each refuses it with `E-UNSUPPORTED`.
+**Status:** accepted, 2026-12-23. The engine draws, judges and shrinks pairs, and the evaluator of the LIR and what the four printers print draw and judge the same ones where nothing happens but calls. Where more happens, the lowering refuses the law with `E-UNSUPPORTED`.
 
 **Decision.** A law may compare two runs of the same rules, and `spec-lang test` looks for a pair that breaks it:
 

@@ -1158,7 +1158,8 @@ void run(const rt::test::Config& config) {
   // law chess.laws.an_ended_game_takes_no_move (chess/laws.slg:25)
   suite.laws.push_back({"chess.laws.an_ended_game_takes_no_move",
                         []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return !(s.event.rule == program::rule::chess_tests_walk_step && s.reply.ok()) ||
                slg_program::chess::ending::judge(rt::concat(

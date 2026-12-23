@@ -491,7 +491,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"todo.laws.numbers_below_next",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::keys(w.tasks), [&](rt::Int it) { return it < w.next_no; });
       });
@@ -513,7 +514,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"todo.laws.next_only_grows",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps,
                      [&](const rt::Step<program::World>& it) { return it.after.next_no >= it.before.next_no; });
     }};
@@ -534,7 +536,8 @@ void run(const rt::test::Config& config) {
       {"todo.laws.others_untouched",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
     const auto k = draw_0(g);
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return !(s.event.arg<rt::Int>("no", {{program::rule::todo_board_done, 0},
                                              {program::rule::todo_board_reopen, 0},
@@ -542,7 +545,8 @@ void run(const rt::test::Config& config) {
                                              {program::rule::todo_board_remove, 0}}) != k) ||
                rt::get(s.after.tasks, k) == rt::get(s.before.tasks, k);
       });
-    }, [=] { return rt::test::line("k", k); }};
+    },
+            [=] { return rt::test::line("k", k); }};
   },
        {program::rule::todo_board_done, program::rule::todo_board_reopen, program::rule::todo_board_rename,
         program::rule::todo_board_remove},
@@ -559,7 +563,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"todo.laws.clear_keeps_every_open_task",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return !(s.event.rule == program::rule::todo_board_clear) ||
                (rt::all(rt::values(s.after.tasks),
@@ -587,7 +592,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"todo.laws.reads_change_nothing",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& it) { return it.after == it.before; });
     }};
   },
@@ -606,7 +612,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"todo.laws.refusal_changes_nothing",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) { return !!s.reply.ok() || s.after == s.before; });
     }};
   },
@@ -626,7 +633,8 @@ void run(const rt::test::Config& config) {
   suite.laws.push_back(
       {"todo.laws.stored_under_its_number",
        []([[maybe_unused]] Gen g) -> Suite::Bound {
-    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::keys(w.tasks), [&](rt::Int k) { return rt::at(w.tasks, k).no == k; });
       });

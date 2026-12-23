@@ -23,6 +23,12 @@ pub struct Trace<E, O, W> {
     pub states: Vec<W>,
 }
 
+impl<E, O, W> Trace<E, O, W> {
+    pub fn none() -> Self {
+        Trace { steps: Vec::new(), states: Vec::new() }
+    }
+}
+
 impl<E: Show, O: Show, W> Show for Step<E, O, W> {
     fn show(&self) -> String {
         format!("{} -> {}", self.event.show(), self.reply.show())

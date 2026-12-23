@@ -22,6 +22,8 @@ pub enum Family {
     Interval,
     Memo,
     Outcome,
+    /// The two runs of a law over two traces.
+    Pair,
     Pattern,
     Quantity,
     Rate,
@@ -36,7 +38,7 @@ pub enum Family {
 }
 
 impl Family {
-    pub const ALL: [Family; 26] = [
+    pub const ALL: [Family; 27] = [
         Family::Array,
         Family::Bytes,
         Family::Chance,
@@ -52,6 +54,7 @@ impl Family {
         Family::Interval,
         Family::Memo,
         Family::Outcome,
+        Family::Pair,
         Family::Pattern,
         Family::Quantity,
         Family::Rate,
@@ -202,6 +205,7 @@ impl Family {
             Family::Interval => files!("interval"),
             Family::Memo => files!("memo"),
             Family::Outcome => files!("outcome"),
+            Family::Pair => files!("pair", tests),
             Family::Pattern => files!("pattern", source),
             Family::Quantity => files!("quantity", source),
             Family::Rate => files!("rate", source),

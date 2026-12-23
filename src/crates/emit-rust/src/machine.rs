@@ -78,6 +78,7 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         declared("world", &digest),
         crate::kernel::hooks(cx)
     ));
+    out.extend(pairs(cx));
     out.extend(ops);
     out.extend(events);
     out.join("\n\n")
@@ -225,6 +226,53 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
     ];
     let call = if calls.is_empty() { "match *event {}".into() } else { format!("Ok({})", matched("event", &calls)) };
     (items, format!("fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {{ {call} }}"))
+}
+
+/// What a law over two traces asks of a call; `None` where there is no such law.
+fn pairs(cx: &Cx<'_>) -> Option<String> {
+    let lir = cx.lir;
+    let traced: BTreeSet<RuleId> =
+        lir.laws.iter().filter(|l| l.beside.is_some()).flat_map(|l| &l.traced).copied().collect();
+    if traced.is_empty() {
+        return None;
+    }
+    let (mut rules, mut takes) = (Vec::new(), Vec::new());
+    for id in &traced {
+        let (name, params) = (cx.names.event(*id), &lir.rule(*id).params);
+        rules.push(format!("Event::{name} {{ .. }} => ({}, {}),", id.index(), params.len()));
+        takes.extend(params.iter().map(|p| names::ident(&p.name)).enumerate().map(|(i, p)| {
+            format!("(Event::{name} {{ {p}, .. }}, Event::{name} {{ {p}: other, .. }}, {i}) => *{p} = other,")
+        }));
+    }
+    if (0..lir.rules.len()).filter(|r| is_event(lir, RuleId(*r as u32))).count() > traced.len() {
+        rules.push("_ => (0, 0),".into());
+    }
+    let takes = match takes.is_empty() {
+        true => String::new(),
+        false => format!("match (&mut event, other, at) {{ {} _ => {{}} }}", takes.join(" ")),
+    };
+    let taken = params(&["other: Event".into(), "at: usize".into()], &takes);
+    let changes = if takes.is_empty() { "" } else { "mut " };
+    let chance = if lir.kernel.is_some() {
+        "fn chance_from(&mut self, seed: u64, ids: u64) { rt::world::chance_from(self, seed, ids); }
+
+\
+         fn ids(&self) -> u64 { u64::try_from(rt::world::Waits::counters(self).ids).unwrap_or(0) }
+
+\
+         fn step(&mut self, event: Event, run: &mut rt::law::Executed<Machine>) -> Result<(), rt::runner::Note> { rt::choice::step(self, event, run) }"
+    } else {
+        ""
+    };
+    Some(format!(
+        "impl rt::pair::Pairs for Machine {{ fn called(event: &Event) -> (usize, usize) {{ {} }}
+
+\
+         fn with_argument({changes}event: Event, {taken}) -> Event {{ {takes} event }}
+
+{chance} }}",
+        matched("event", &rules)
+    ))
 }
 
 /// The methods that see a world and an event, and those that draw one.

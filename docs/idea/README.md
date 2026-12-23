@@ -173,9 +173,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
 | a `law` over `Trace[lines]` of a state: every rule that writes it | yes | laws-of-a-state, vocab-table |
 | `Trace[lines]` that is no parameter of a law or a `fn`; a state in a named set of rules | refused | E-UNSUPPORTED/trace-of-a-state, E-UNSUPPORTED/state-in-a-rule-set |
-| a `law` over two traces of the same rules; the engine and the evaluator run it, the printers refuse it; where more happens than calls the evaluator refuses it too | yes | laws-over-two-traces |
 | `tasks.drain`, `tasks.dead` | yes | world-retry |
 | `crash`, `net.drop`, `net.duplicate`; the printers refuse a law whose tasks call the outside | yes | world-crash |
+| a `law` over two traces of the same rules; the engine runs it; the evaluator and the printers run it where nothing happens but calls | yes | laws-over-two-traces, laws-over-two-traces-that-draw |
 | time that passes in a trace, `at` of a step | yes | world-clock, world-timers |
 | faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine and the evaluator run them, the printers refuse such a law | yes | world-faults |
 | `@given` on a law: every trace starts in that world; the engine runs it, the printers refuse it | yes | laws-given-a-world, draws-from-a-given |

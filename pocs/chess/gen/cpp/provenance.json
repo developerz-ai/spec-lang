@@ -328,5 +328,5 @@
 {"file":"tests/checks.cpp","start":1072,"end":1084,"level":"decl","kind":"test","decl":"chess.tests.rules.said","origin":"chess/tests/rules.slg:106"},
 {"file":"tests/checks.cpp","start":1086,"end":1094,"level":"decl","kind":"test","decl":"chess.tests.rules.promotions","origin":"chess/tests/rules.slg:125"},
 {"file":"tests/checks.cpp","start":1096,"end":1103,"level":"decl","kind":"test","decl":"chess.tests.rules.over","origin":"chess/tests/rules.slg:135"},
-{"file":"tests/checks.cpp","start":1157,"end":1195,"level":"decl","kind":"law","decl":"chess.laws.an_ended_game_takes_no_move","origin":"chess/laws.slg:25"}
+{"file":"tests/checks.cpp","start":1157,"end":1196,"level":"decl","kind":"law","decl":"chess.laws.an_ended_game_takes_no_move","origin":"chess/laws.slg:25"}
 ]}

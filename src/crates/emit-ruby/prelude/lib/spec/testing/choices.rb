@@ -13,13 +13,25 @@ module Spec
 
       private
 
-      def walk_from(start)
+      def begun(start)
         @machine = @suite.machine
         Spec.on(@machine) do
           @machine.seed(Rng.seed_for(@config.seed, "#{@law.name}#world", @index))
           @machine.trail = Trail.begin
           start ? @machine.stand(start) : reach_a_start(@machine)
           @machine.trail = Trail.begin(fires: @law.fires, lossy: @law.crash ? :crash : :lost)
+        end
+        @machine
+      end
+
+      def made(machine, event, before)
+        machine.happens(event.rule, event.args)
+        called, reply, at, after = machine.trail.steps.last
+        Step.new(event: called, reply:, before:, after:, at:)
+      end
+
+      def walk_from(start)
+        Spec.on(begun(start)) do
           first = @machine.seen
           stopped = nil
           @config.steps.times do

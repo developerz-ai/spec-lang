@@ -64,20 +64,32 @@ class WaitingSuite : public Suite<Machine, World, Typed> {
     m.between.base = this->config_.seed;
   }
 
-  Walk generate(Rng& rng, std::size_t law, std::uint64_t i, std::optional<World> start) override {
+  void to_start(Machine& m, Rng& rng, std::size_t law, std::uint64_t i, const std::optional<World>& start) override {
     const typename Base::LawDef& def = this->laws[law];
     budget::refill();
-    Machine m;
     prepare(m);
     m.seed_world(seed_for(this->config_.seed, def.name + "#world", i));
     if (start) {
-      m.stand(std::move(*start));
+      m.stand(*start);
     } else {
       for (auto calls = this->leading(rng, def); calls > 0; --calls) {
         lead(m, rng, this->random_event(m, rng, def, def.start));
       }
     }
     m.forget();
+  }
+
+  void step(Machine& m, Walk& walk, const Event& event) override {
+    Keeps keeps{m, walk};
+    m.between.traced = Traced{&keeps, {}, true, false};
+    m.begin(event);
+    m.between.traced.reset();
+  }
+
+  Walk generate(Rng& rng, std::size_t law, std::uint64_t i, const std::optional<World>& start) override {
+    const typename Base::LawDef& def = this->laws[law];
+    Machine m;
+    to_start(m, rng, law, i, start);
     Walk walk{{}, {m.world}};
     Keeps keeps{m, walk};
     m.between.traced = Traced{&keeps, passing[law].fires, true, passing[law].crashes};

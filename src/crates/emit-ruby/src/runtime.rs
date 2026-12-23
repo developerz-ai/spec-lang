@@ -64,6 +64,9 @@ const TESTING: &[Family] = &[
     (file!("testing/choices.rb"), &["schedule.rb"]),
 ];
 
+/// What the declaration of a law over two traces says, and the file of the tests' runtime that runs one.
+const BESIDE: (&str, (&str, &str)) = ("beside:", file!("testing/pair.rb"));
+
 /// Adds the files of the runtime that the project's other files need: the last step before it is finished.
 pub(crate) fn add(project: &mut Project) {
     let mut needed = BTreeSet::new();
@@ -73,6 +76,9 @@ pub(crate) fn add(project: &mut Project) {
             if given.iter().any(|name| names(&text, name)) {
                 need(family, &mut needed);
             }
+        }
+        if names(&text, BESIDE.0) {
+            needed.insert(BESIDE.1.0);
         }
     }
     for ((file, _), families) in TESTING {
@@ -94,7 +100,7 @@ pub(crate) fn add(project: &mut Project) {
 
 /// The files that not every project has.
 fn not_everywhere() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    FAMILIES.iter().chain(TESTING).map(|(file, _)| file)
+    FAMILIES.iter().chain(TESTING).map(|(file, _)| file).chain([&BESIDE.1])
 }
 
 /// The family and what its file requires.
@@ -144,6 +150,19 @@ mod tests {
         assert_eq!(families_for("Spec::Type.identity"), Vec::<&str>::new());
         assert_eq!(families_for("Spec::Words.wrap(a, 8, false)"), ["scalar.rb", "word.rb"]);
         assert_eq!(families_for("Spec.exact(a + b)"), ["scalar.rb", "rounding.rb", "decimal.rb", "exact.rb"]);
+    }
+
+    #[test]
+    fn only_a_law_over_two_traces_brings_what_runs_one() {
+        for (text, is_there) in [("law(:one, beside: 1)", true), ("law(:one, trace: 0)", false)] {
+            let mut project = Project::new();
+            project.text("lib/m.rb", text);
+            add(&mut project);
+            let file = |path: &str| project.files().find(|f| f.path == path);
+            assert_eq!(file("lib/spec/testing/pair.rb").is_some(), is_there, "{text}");
+            let index = file("lib/spec/testing.rb").map(|f| String::from_utf8_lossy(&f.bytes).into_owned());
+            assert_eq!(index.unwrap_or_default().contains("\"testing/pair\""), is_there, "{text}");
+        }
     }
 
     #[test]

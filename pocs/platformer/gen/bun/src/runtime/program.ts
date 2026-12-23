@@ -32,6 +32,8 @@ export interface LawInfo<W> {
   readonly params: readonly ParamInfo[];
   /** Which parameter is the trace; `undefined`: the law is over values. */
   readonly trace: number | undefined;
+  /** Which is a second trace, where the law compares two runs. */
+  readonly beside?: number;
   readonly traced: readonly RuleInfo<W>[];
   readonly start: readonly RuleInfo<W>[];
   readonly wholeDecides: boolean;

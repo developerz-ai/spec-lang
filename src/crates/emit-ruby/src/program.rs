@@ -86,6 +86,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             format!("starts_under: {}", code::words(&under)),
             format!("binds_stored: {}", l.binds_stored),
         ];
+        args.extend(l.beside.map(|i| format!("beside: {i}")));
         if lir.kernel.is_some() {
             args.push(format!("fires: {}", names_of(&l.fires)));
             args.extend(l.timed.then(|| "timed: true".to_string()));

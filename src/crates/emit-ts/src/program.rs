@@ -109,6 +109,7 @@ impl Out<'_, '_> {
             format!("bindsStored: {}", l.binds_stored),
             format!("body: {body}"),
         ];
+        all.extend(l.beside.map(|i| format!("beside: {i}")));
         if lir.kernel.is_some() {
             let fires = rules(&l.fires);
             all.push(format!("waits: {{ fires: [{fires}], timed: {}, crash: {} }}", l.timed, l.crash));

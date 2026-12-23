@@ -67,6 +67,9 @@ impl Edges {
         if let Some(of) = &self.part_of {
             out += &format!("  no table: it is what `{of}` stands for, and its text is the kind's\n");
         }
+        if self.drawn {
+            out += "  no table: it draws numbers or ids, and a test draws others\n";
+        }
         if self.hidden > 0 {
             out += &format!("  not in the table: {} with a value that is not shown\n", calls(self.hidden));
         }
@@ -82,6 +85,7 @@ impl Edges {
             .set("choices", self.choices.iter().map(Choice::json).collect::<Json>())
             .set("table", &self.table)
             .set_opt("partOf", self.part_of.as_ref())
+            .set("drawn", self.drawn)
             .set("outOfReach", &self.out_of_reach)
             .set("hidden", self.hidden)
             .set("runs", self.runs)

@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 /// The parameters of `raft.cluster.every_world_was_come_to` besides its trace, drawn after it.
 fn law_0(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::raft::cluster::every_world_was_come_to(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::raft::cluster::every_world_was_come_to(
             m,
             t,
         )),
@@ -20,7 +20,7 @@ fn law_0(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `raft.laws.election_safety` besides its trace, drawn after it.
 fn law_1(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::raft::laws::election_safety(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::raft::laws::election_safety(
             m,
             t,
         )),
@@ -30,7 +30,7 @@ fn law_1(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `raft.laws.leader_append_only` besides its trace, drawn after it.
 fn law_2(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::raft::laws::leader_append_only(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::raft::laws::leader_append_only(
             m,
             t,
         )),
@@ -39,13 +39,18 @@ fn law_2(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 
 /// The parameters of `raft.laws.log_matching` besides its trace, drawn after it.
 fn law_3(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
-    Ok(Box::new(move |m: &mut Machine, t: Trace| crate::raft::laws::log_matching(m, t)))
+    Ok(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::raft::laws::log_matching(
+            m,
+            t,
+        )),
+    )
 }
 
 /// The parameters of `raft.laws.leader_completeness` besides its trace, drawn after it.
 fn law_4(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::raft::laws::leader_completeness(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::raft::laws::leader_completeness(
             m,
             t,
         )),
@@ -55,7 +60,7 @@ fn law_4(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
 /// The parameters of `raft.laws.state_machine_safety` besides its trace, drawn after it.
 fn law_5(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::raft::laws::state_machine_safety(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::raft::laws::state_machine_safety(
             m,
             t,
         )),
@@ -601,6 +606,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 3, 4, 5],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_0,
@@ -616,6 +622,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 3, 4, 5],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_1,
@@ -631,6 +638,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 3, 4, 5],
         binds_stored: false,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_2,
@@ -646,6 +654,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 3, 4, 5],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_3,
@@ -661,6 +670,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 3, 4, 5],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_4,
@@ -676,6 +686,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         starts_under: &[0, 1, 3, 4, 5],
         binds_stored: true,
         has_params: false,
+        compares: None,
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_5,

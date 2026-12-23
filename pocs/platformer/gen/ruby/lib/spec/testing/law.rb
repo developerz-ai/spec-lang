@@ -31,6 +31,17 @@ module Spec
         def prefix(count) = Trace.new(steps: steps.first(count), states: worlds.first(count + 1))
       end
 
+      # What a law is judged on: a run, or two that begin in one world. `ends` has how many steps each has wherever the law
+      # is asked: on every prefix of one, and of two as far as they had come after each turn.
+      Runs = Data.define(:walks, :ends) do
+        def self.one(walk) = new(walks: [walk], ends: (0..walk.steps.size).map { |count| [count] })
+
+        # The traces, each with so many steps, in the order the law names them.
+        def at(counts) = walks.zip(counts).map { |walk, count| walk.prefix(count) }
+
+        def whole = at(walks.map { |walk| walk.steps.size })
+      end
+
       # A drawn world, and the other parameters with which the law itself stops on it.
       Start = Data.define(:world, :stops_with)
 
@@ -55,40 +66,47 @@ module Spec
         @index = index
         @rng = Rng.new(Rng.seed_for(@config.seed, @law.name, index))
         start = index.odd? ? lawful_start : nil
-        walk = walk_from(start&.world)
-        sets = start&.stops_with ? [start.stops_with] : Array.new(sets_of(@law)) { other_params(@law, walk, @rng) }
-        record(walk, sets)
-        broke = sets.map { |others| shortest_break(walk, others) }
+        runs = runs_from(start&.world)
+        first = runs.walks.first
+        sets = start&.stops_with ? [start.stops_with] : Array.new(sets_of(@law)) { other_params(@law, first, @rng) }
+        record(runs.walks, sets)
+        broke = sets.map { |others| shortest_break(runs, others) }
         return if start && broke.any? { |error| never_allowed?(error) }
 
         worst = Testing.heaviest(broke.size) { |set| broke[set] }
         raise worst if worst
         # Of a trace that stopped nothing more is known.
-        raise walk.stopped if walk.stopped
+        stopped = runs.walks.filter_map(&:stopped).first
+        raise stopped if stopped
       end
+
+      def runs_from(start) = Runs.one(walk_from(start))
 
       # Whether the law is only false of the drawn world itself, where it is assumed: the start was drawn before its
       # other parameters. Where one set refutes it, that world was never allowed, and nothing that came of it counts.
       def never_allowed?(broke) = broke.is_a?(False) && broke.steps.zero? && @law.starts_under.include?(@law.name)
 
-      # The law on every prefix, the empty one included. Of what breaks it the heaviest, then that of the shortest.
-      def shortest_break(walk, others)
-        return if @law.whole_decides && ask(@law, walk.prefix(walk.steps.size), others).nil?
+      # The law at every place, the start included. Of what breaks it the heaviest, then the first.
+      def shortest_break(runs, others)
+        return if @law.whole_decides && ask(@law, runs.whole, others).nil?
 
-        Testing.heaviest(walk.steps.size + 1) { |count| ask(@law, walk.prefix(count), others) }
+        Testing.heaviest(runs.ends.size) { |place| ask(@law, runs.at(runs.ends[place]), others) }
       end
 
-      # Why a law does not hold of a trace: that it is false, or what it stopped with.
-      def ask(law, trace, others)
+      # Why a law does not hold of its traces: that it is false, or what it stopped with.
+      def ask(law, traces, others)
         Testing.stopped do
-          args = others.dup.insert(law.trace, trace)
-          raise False.new(law, trace.steps.size) unless Testing.holds?(law, args, @suite.machine)
+          args = others.dup.insert(law.trace, traces.first)
+          args.insert(law.beside, traces.last) if law.beside
+          raise False.new(law, traces.first.steps.size) unless Testing.holds?(law, args, @suite.machine)
         end
       end
 
-      def record(walk, sets)
-        walk.steps.each { |step| @digest.line(Spec.show(step)) }
-        @digest.world(@program, walk.worlds.last)
+      def record(walks, sets)
+        walks.each do |walk|
+          walk.steps.each { |step| @digest.line(Spec.show(step)) }
+          @digest.world(@program, walk.worlds.last)
+        end
         sets.each { |others| @digest.values(params_besides_trace(@law), others) }
       end
 
@@ -122,7 +140,7 @@ module Spec
           law = @program.laws.find { |other| other.name == name }
           sets_of(law).times do
             others = other_params(law, alone, rng)
-            broke = ask(law, alone.prefix(0), others)
+            broke = ask(law, [alone.prefix(0)], others)
             return nil if broke.is_a?(False)
 
             stops_with ||= others if broke && law == @law
@@ -131,10 +149,10 @@ module Spec
         Start.new(world:, stops_with:)
       end
 
-      def params_besides_trace(law) = law.params.reject.with_index { |_, i| i == law.trace }
+      def params_besides_trace(law) = law.params.reject.with_index { |_, i| [law.trace, law.beside].include?(i) }
 
       # Without another parameter there is one way to ask.
-      def sets_of(law) = law.params.size == 1 ? 1 : SETS
+      def sets_of(law) = params_besides_trace(law).empty? ? 1 : SETS
 
       # One set of the law's other parameters, drawn with one world of the walk in reach and the call that led there.
       def other_params(law, walk, rng)
@@ -153,24 +171,32 @@ module Spec
         Seen.all(arguments + Seen.places(@program, world))
       end
 
-      def walk_from(start)
+      # The machine where a trace starts: at a drawn world, or where random calls lead.
+      def begun(start)
         machine = @suite.machine
+        Spec.on(machine) { start ? machine.world = start : reach_a_start(machine) }
+        machine
+      end
+
+      def walk_from(start)
+        machine = begun(start)
         Spec.on(machine) do
-          start ? machine.world = start : reach_a_start(machine)
           steps = []
           worlds = [machine.world]
           stopped = nil
           while steps.size < @config.steps && stopped.nil?
             event = random_event(machine, @law.traced)
             stopped = Testing.stopped do
-              reply = call(event)
-              worlds << machine.world
-              steps << Step.new(event:, reply:, before: worlds[-2], after: worlds[-1])
+              steps << made(machine, event, worlds.last)
+              worlds << steps.last.after
             end
           end
           Walk.new(steps:, worlds:, stopped:)
         end
       end
+
+      # A call from outside, as the step that it is.
+      def made(machine, event, before) = Step.new(event:, reply: call(event), before:, after: machine.world)
 
       # Random calls from the initial world. Where every rule of the modules reaches a foreign body, only the initial
       # world is known to be reached.

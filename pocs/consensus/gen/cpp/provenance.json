@@ -220,10 +220,10 @@
 {"file":"tests/checks.cpp","start":1341,"end":1368,"level":"decl","kind":"test","decl":"raft.tests.turns.a_cluster_of_one","origin":"raft/tests/turns.slg:106"},
 {"file":"tests/checks.cpp","start":1370,"end":1378,"level":"decl","kind":"test","decl":"raft.wire.every_message_comes_back","origin":"raft/wire.slg:121"},
 {"file":"tests/checks.cpp","start":1380,"end":1398,"level":"decl","kind":"test","decl":"raft.wire.any_line_is_answered","origin":"raft/wire.slg:126"},
-{"file":"tests/checks.cpp","start":1446,"end":1462,"level":"decl","kind":"law","decl":"raft.cluster.every_world_was_come_to","origin":"raft/cluster.slg:129"},
-{"file":"tests/checks.cpp","start":1463,"end":1480,"level":"decl","kind":"law","decl":"raft.laws.election_safety","origin":"raft/laws.slg:7"},
-{"file":"tests/checks.cpp","start":1481,"end":1499,"level":"decl","kind":"law","decl":"raft.laws.leader_append_only","origin":"raft/laws.slg:13"},
-{"file":"tests/checks.cpp","start":1500,"end":1516,"level":"decl","kind":"law","decl":"raft.laws.log_matching","origin":"raft/laws.slg:26"},
-{"file":"tests/checks.cpp","start":1517,"end":1534,"level":"decl","kind":"law","decl":"raft.laws.leader_completeness","origin":"raft/laws.slg:38"},
-{"file":"tests/checks.cpp","start":1535,"end":1552,"level":"decl","kind":"law","decl":"raft.laws.state_machine_safety","origin":"raft/laws.slg:47"}
+{"file":"tests/checks.cpp","start":1446,"end":1463,"level":"decl","kind":"law","decl":"raft.cluster.every_world_was_come_to","origin":"raft/cluster.slg:129"},
+{"file":"tests/checks.cpp","start":1464,"end":1482,"level":"decl","kind":"law","decl":"raft.laws.election_safety","origin":"raft/laws.slg:7"},
+{"file":"tests/checks.cpp","start":1483,"end":1502,"level":"decl","kind":"law","decl":"raft.laws.leader_append_only","origin":"raft/laws.slg:13"},
+{"file":"tests/checks.cpp","start":1503,"end":1520,"level":"decl","kind":"law","decl":"raft.laws.log_matching","origin":"raft/laws.slg:26"},
+{"file":"tests/checks.cpp","start":1521,"end":1539,"level":"decl","kind":"law","decl":"raft.laws.leader_completeness","origin":"raft/laws.slg:38"},
+{"file":"tests/checks.cpp","start":1540,"end":1558,"level":"decl","kind":"law","decl":"raft.laws.state_machine_safety","origin":"raft/laws.slg:47"}
 ]}

@@ -37,6 +37,7 @@ pub mod float;
 pub mod id;
 pub mod interval;
 pub mod memo;
+pub mod pair;
 pub mod pattern;
 pub mod rate;
 pub mod rounding;

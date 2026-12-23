@@ -11,17 +11,20 @@ use super::{Int, R, Why, digest};
 /// Worlds drawn for one lawful start before a trace starts at a reached one.
 const WORLD_TRIES: u32 = 200;
 
+/// A call, its reply and its time.
+pub type Turn<P> = (<P as Program>::Event, Reply<<P as Program>::Out>, Int);
+
 /// One executed trace: the start world, then each call with its reply, its time and the world after it.
 #[derive(Debug)]
 pub struct Executed<P: Program> {
-    steps: Vec<(P::Event, Reply<P::Out>, Int)>,
+    steps: Vec<Turn<P>>,
     worlds: Vec<P::World>,
     /// Why the call after the last step has no reply. The steps before it are a trace all the same.
-    stopped: Option<Note>,
+    pub stopped: Option<Note>,
 }
 
 impl<P: Program> Executed<P> {
-    fn at(world: P::World) -> Self {
+    pub fn at(world: P::World) -> Self {
         Executed { steps: Vec::new(), worlds: vec![world], stopped: None }
     }
 
@@ -29,6 +32,10 @@ impl<P: Program> Executed<P> {
     pub fn push(&mut self, event: P::Event, reply: Reply<P::Out>, at: Int, world: P::World) {
         self.steps.push((event, reply, at));
         self.worlds.push(world);
+    }
+
+    pub fn steps(&self) -> &[Turn<P>] {
+        &self.steps
     }
 
     /// The trace of its first `n` steps.
@@ -42,6 +49,32 @@ impl<P: Program> Executed<P> {
             at: *at,
         });
         Trace { steps: steps.collect(), states: self.worlds.iter().take(n + 1).cloned().collect() }
+    }
+}
+
+/// What a law is judged on: a run, or two that begin in one world.
+#[derive(Debug)]
+pub struct Runs<P: Program> {
+    pub first: Executed<P>,
+    pub second: Option<Executed<P>>,
+    /// How many steps each has wherever the law is asked: on every prefix of one, and of two as far as they had come
+    /// after each turn.
+    pub ends: Vec<(usize, usize)>,
+}
+
+impl<P: Program> Runs<P> {
+    fn one(first: Executed<P>) -> Self {
+        let ends = (0..=first.steps.len()).map(|n| (n, 0)).collect();
+        Runs { first, second: None, ends }
+    }
+
+    fn all(&self) -> impl Iterator<Item = &Executed<P>> {
+        std::iter::once(&self.first).chain(&self.second)
+    }
+
+    /// The traces at a place, in the order the law names them.
+    fn at(&self, (a, b): (usize, usize)) -> [TraceOf<P>; 2] {
+        [self.first.trace(a), self.second.as_ref().map_or_else(Trace::none, |second| second.trace(b))]
     }
 }
 
@@ -116,7 +149,7 @@ pub fn lawful<P: Program>(world: &P::World) -> bool {
     let alone = Executed::<P>::at(world.clone());
     P::laws().iter().filter(|law| law.binds_stored).all(|law| {
         let body = laws.others(law, &law.mentions, &alone, &mut Rng::new(0));
-        body.is_ok_and(|body| laws.ask(&body, alone.trace(0)).is_none())
+        body.is_ok_and(|body| laws.ask(&body, [alone.trace(0), Trace::none()]).is_none())
     })
 }
 
@@ -128,18 +161,20 @@ impl<P: Program> Laws<'_, P> {
         let drawn = if i % 2 == 1 { self.lawful_world(&mut rng, l)? } else { None };
         let assumed = drawn.is_some() && law.starts_under.contains(&l);
         let (world, stops_with) = drawn.unzip();
-        let run = self.execute(&mut rng, l, i, world)?;
+        let runs = self.execute(&mut rng, l, i, world)?;
         let (bodies, seen) = digest::record(seen, || {
-            run.trace(run.steps.len()).steps.iter().for_each(digest::shown);
-            run.worlds.last().into_iter().for_each(P::digest_world);
+            for run in runs.all() {
+                run.trace(run.steps.len()).steps.iter().for_each(digest::shown);
+                run.worlds.last().into_iter().for_each(P::digest_world);
+            }
             match stops_with.flatten() {
                 Some(body) => Ok(vec![body]),
-                None => (0..sets(law)).map(|_| self.others(law, &law.mentions, &run, &mut rng)).collect(),
+                None => (0..sets(law)).map(|_| self.others(law, &law.mentions, &runs.first, &mut rng)).collect(),
             }
         });
         let mut worst: Option<(usize, How)> = None;
         for body in &bodies? {
-            match self.shortest_break(law, body, &run) {
+            match self.shortest_break(law, body, &runs) {
                 // The start was drawn before the law's other parameters. Where one set of them refutes it, that world was
                 // never allowed, and nothing that came of it counts.
                 Some((0, How::False)) if assumed => return Ok(seen),
@@ -149,26 +184,26 @@ impl<P: Program> Laws<'_, P> {
         }
         match worst {
             Some((n, How::False)) => {
-                let message = format!("law {} is false after {n} step(s) of trace {i}, seed {seed}", law.name);
+                let of = if runs.second.is_some() { "turn(s) of the pair" } else { "step(s) of trace" };
+                let message = format!("law {} is false after {n} {of} {i}, seed {seed}", law.name);
                 return Err(Note::new("F-LAW", message));
             }
             Some((_, How::Stopped(note))) => return Err(note),
             None => {}
         }
         // Of a trace that stopped nothing more is known.
-        run.stopped.map_or(Ok(seen), Err)
+        let stopped = runs.first.stopped.or_else(|| runs.second.and_then(|second| second.stopped));
+        stopped.map_or(Ok(seen), Err)
     }
 
-    /// The law on every prefix, the empty one included. Of those that break it the heaviest, then the shortest, with the
-    /// number of its steps.
-    fn shortest_break(&self, law: &LawDecl<P>, body: &LawBody<P>, run: &Executed<P>) -> Option<(usize, How)> {
-        let steps = run.steps.len();
-        if law.whole_decides && self.ask(body, run.trace(steps)).is_none() {
+    /// The law at every place, the start included. Of those that break it the heaviest, then the first, with its number.
+    fn shortest_break(&self, law: &LawDecl<P>, body: &LawBody<P>, runs: &Runs<P>) -> Option<(usize, How)> {
+        if law.whole_decides && self.ask(body, runs.at((runs.first.steps.len(), 0))).is_none() {
             return None;
         }
         let mut found: Option<(usize, How)> = None;
-        for n in 0..=steps {
-            let Some(how) = self.ask(body, run.trace(n)) else { continue };
+        for (n, at) in runs.ends.iter().enumerate() {
+            let Some(how) = self.ask(body, runs.at(*at)) else { continue };
             let weight = how.weight();
             if found.as_ref().is_none_or(|(_, f)| f.weight() < weight) {
                 found = Some((n, how));
@@ -180,13 +215,13 @@ impl<P: Program> Laws<'_, P> {
         found
     }
 
-    /// Why the law does not hold of a trace.
-    fn ask(&self, body: &LawBody<P>, trace: TraceOf<P>) -> Option<How> {
+    /// Why the law does not hold of its traces.
+    fn ask(&self, body: &LawBody<P>, [trace, beside]: [TraceOf<P>; 2]) -> Option<How> {
         let mut m = match self.start.machine() {
             Ok(m) => m,
             Err(note) => return Some(How::Stopped(note)),
         };
-        How::of(body(&mut m, trace))
+        How::of(body(&mut m, trace, beside))
     }
 
     /// One set of the parameters besides the trace, drawn with one of its worlds in reach and the call that led there.
@@ -226,7 +261,7 @@ impl<P: Program> Laws<'_, P> {
                 let law = &P::laws()[under];
                 for _ in 0..sets(law) {
                     let body = digest::unheard(|| self.others(law, mentions, &alone, rng))?;
-                    match self.ask(&body, alone.trace(0)) {
+                    match self.ask(&body, [alone.trace(0), Trace::none()]) {
                         None => {}
                         Some(How::False) => continue 'worlds,
                         Some(How::Stopped(_)) if under == l && stops_with.is_none() => stops_with = Some(body),
@@ -239,8 +274,9 @@ impl<P: Program> Laws<'_, P> {
         Ok(None)
     }
 
-    /// Trace `i` of law `l`, from `start` or from where random calls of its start rules lead.
-    fn execute(&self, rng: &mut Rng, l: usize, i: u32, start: Option<P::World>) -> Result<Executed<P>, Note> {
+    /// Trace `i` of law `l`, from `start` or from where random calls of its start rules lead, and the one beside it where
+    /// the law compares two.
+    fn execute(&self, rng: &mut Rng, l: usize, i: u32, start: Option<P::World>) -> Result<Runs<P>, Note> {
         let stopped = |h| Note::of(&h);
         let law = &P::laws()[l];
         let mut m = self.start.machine()?;
@@ -257,6 +293,10 @@ impl<P: Program> Laws<'_, P> {
             }
         }
         m.start_trace(l).map_err(stopped)?;
+        if let Some(compares) = law.compares {
+            let seed = seed_for(self.cfg.seed, &format!("{}#world", law.name), u64::from(i));
+            return compares(m, rng, law, self.cfg.steps, seed);
+        }
         let mut run = Executed::at(m.world().clone());
         for _ in 0..self.cfg.steps {
             match m.next(rng, l, &mut run) {
@@ -268,7 +308,7 @@ impl<P: Program> Laws<'_, P> {
                 }
             }
         }
-        Ok(run)
+        Ok(Runs::one(run))
     }
 }
 

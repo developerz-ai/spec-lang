@@ -1,0 +1,43 @@
+// laws-over-two-traces-that-draw pins: where a program draws numbers and makes ids, a call has the same ones in both runs,
+// whatever was called before it. With one row for all of them the luck of one, or its id, would tell what the others did.
+
+type Who = 1..=3;
+state drawn: Map[Who, 1..=6];
+
+@uses(drawn[by].write, random.read)
+rule draw(by: Who) -> Int = {
+  let n = random.int(1..=6);
+  drawn[by] = n;
+  return n;
+}
+
+law own_luck(a: Trace[draw], b: Trace[draw], w: Who) =
+  a.steps.filter(it.event.by == w).size == b.steps.filter(it.event.by == w).size implies
+  a.steps.filter(it.event.by == w).map(it.reply) == b.steps.filter(it.event.by == w).map(it.reply);
+
+// False: the second call of somebody is not the first again.
+law one_number(a: Trace[draw], b: Trace[draw], w: Who) =
+  a.steps.size > 0 and b.steps.size > 0 implies
+  a.states.last.drawn.get(w) == b.states.last.drawn.get(w);
+
+type Ticket(who: Who);
+state tickets: Map[Id[Ticket], Ticket];
+
+@uses(tickets[Id.fresh()].write, random.read)
+rule take(who: Who, two: Bool) -> Id[Ticket] = {
+  let id = Id.fresh();
+  tickets[id] = Ticket(who);
+  if two { tickets[Id.fresh()] = Ticket(who); }
+  return id;
+}
+
+law own_ticket(a: Trace[take], b: Trace[take], w: Who) =
+  a.steps.filter(it.event.who == w).map(it.event)
+    == b.steps.filter(it.event.who == w).map(it.event) implies
+  a.steps.filter(it.event.who == w).map(it.reply)
+    == b.steps.filter(it.event.who == w).map(it.reply);
+
+law no_ticket_twice(a: Trace[take], b: Trace[take]) =
+  a.steps.all(s => s.after.tickets.size > s.before.tickets.size)
+  and b.steps.all(s =>
+    s.after.tickets.size - s.before.tickets.size == (if s.event.two then 2 else 1));

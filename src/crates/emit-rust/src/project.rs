@@ -53,6 +53,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("id", include_str!("../runtime/rt/id.rs")),
     ("interval", include_str!("../runtime/rt/interval.rs")),
     ("memo", include_str!("../runtime/rt/memo.rs")),
+    ("pair", include_str!("../runtime/rt/pair.rs")),
     ("pattern", include_str!("../runtime/rt/pattern.rs")),
     ("rate", include_str!("../runtime/rt/rate.rs")),
     ("rounding", include_str!("../runtime/rt/rounding.rs")),
