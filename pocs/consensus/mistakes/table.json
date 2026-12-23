@@ -85,8 +85,8 @@
     "about": "a follower takes the entries of a leader whose term is over",
     "known": "§5.1: a request with a stale term is refused",
     "file": "raft/server.slg",
-    "from": "else answer(me, s: now, to: m.from, says: Appended(none));",
-    "to": "else follow(me, s: now, leader: m.from, after: after, entries: entries, commit: commit);",
+    "from": "if timely\n        then follow(me,",
+    "to": "if m.term <= now.kept.term\n        then follow(me,",
     "law": "leader_completeness"
   },
   {
