@@ -151,6 +151,7 @@ impl<'p> Body<'_, 'p> {
                 Some(x) => {
                     let want = self.wanted(slot.ty, own, slot.why, x.span);
                     self.check(x, &want, slot.why);
+                    self.fits(x, slot.ty);
                 }
                 None if slot.optional => {}
                 None => {

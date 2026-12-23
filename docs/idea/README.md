@@ -56,7 +56,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | **Kinds** | | |
 | `type`: record, sum, alias, range, `T where claim` | yes | f01-records, f02-sums, f03-ranges-claims |
 | the end of a range in a type: a literal, a constant, whole numbers computed from those | yes | num-sizes |
-| `type` with a range end that a call gives, a size (`Text[1..=500]`), a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
+| `Text[1..=500]`, `Text[6]`: a text by its size in code points; a literal of another size is an error before the run | yes | types-sized |
+| `type` with a range end that a call gives, a size on anything but `Text` (`Bytes[16]`), a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
 | a bound on a type parameter, one on a `rule`, a function type outside a `fn`, `@cases` of a generic `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-cases, E-UNSUPPORTED/generic-growing |
 | `fn` `rule` `law` `test` in the braces of a type: `s.end()`, `Span.until(3)` | yes | types-members |

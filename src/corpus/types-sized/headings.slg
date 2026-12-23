@@ -1,0 +1,15 @@
+// A write asks for the size too: this rule takes any text, so it stops at one that is no heading.
+
+state heading: Text[1..=40] = "Today";
+
+@why("what stands above the cards")
+@uses(heading.write)
+pub rule head(text: Text) = {
+  heading = text;
+}
+
+test a_write_is_asked = {
+  head("Tomorrow");
+  assert heading == "Tomorrow";
+  head("");
+}

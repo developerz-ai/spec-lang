@@ -189,4 +189,17 @@ Text Draws::text() {
   return out;
 }
 
+Text Draws::sized(const Text& text, std::uint64_t lo, std::uint64_t hi) {
+  const auto has = static_cast<std::uint64_t>(rt::size(text).value());
+  hi = std::min(hi, std::max(lo, kLongest));
+  const auto way = rng.below(8);
+  const auto n = way == 0 ? lo : way == 1 ? hi : std::clamp(has, lo, hi);
+  if (n <= has) return rt::take(text, Int{n});
+  Text more;
+  const Text cycled = word();
+  while (more.size() < n - has) more += cycled;
+  more.resize(n - has);
+  return text + more;
+}
+
 }  // namespace rt::test

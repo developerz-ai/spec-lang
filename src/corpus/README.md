@@ -129,6 +129,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-labels` | 11 | `@pii` and `@secret` on fields, parameters, states and types change no value: kept, compared, sorted, put into a text, drawn; checks that fail on one fail everywhere |
 | `types-patterns` | 6 | patterns that are a range or a record, alone and inside others; a `match` over a range that is written needs no `_` |
 | `types-single-world` | 8 | a world seen from a module with one state stands for that state, by index, by member and by method, and in a law over single states; beside another module that has several |
+| `types-sized` | 16 (5 fail) | `Text[1..=8]`, `Text[3]`, `Text[0..<3]`: a size in code points, of an accent of its own, an emoji and a family of three; the empty text; asked of an argument, a field, a result, a key and a write; draws reach both ends |
 | `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
 | `values-lent` | 35 | what a function gives another, what a loop or a library function is asked about, and a constant stay what they are, whatever is done to a copy: items of items, a part given while the world changes, texts in order beside an item |

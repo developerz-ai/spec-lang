@@ -89,13 +89,13 @@ fn rare(plan: &Plan<'_>, t: &DTy, seen: &mut BTreeSet<TypeId>, found: &mut Vec<R
         DTy::Decimal { .. } | DTy::Exact => Rare::Drawn(("draw-decimal.ts", AMOUNTS)),
         DTy::Float => Rare::Drawn(("draw-float.ts", FLOATS)),
         DTy::Word(_) => Rare::Drawn(("draw-word.ts", "words")),
+        DTy::Len { .. } => Rare::Drawn(("draw-text.ts", "texts")),
         DTy::Between { of, .. } if matches!(**of, DTy::Word(_)) => Rare::Undrawn("range of machine words"),
         DTy::Date => Rare::Undrawn("Date"),
         DTy::Url => Rare::Undrawn("Url"),
         DTy::Regex => Rare::Undrawn("Regex"),
         DTy::Bytes => Rare::Undrawn("Bytes"),
         DTy::Data => Rare::Undrawn("Data"),
-        DTy::Len { .. } => Rare::Undrawn("value of a given size"),
         DTy::Func(..) => Rare::Undrawn("function"),
         DTy::Named(id) if seen.insert(*id) => {
             let fields: Vec<&DTy> = match &plan.lir.ty(*id).def {

@@ -108,6 +108,7 @@ module Spec
         when :text, :token then text
         when :alias then draw(type.of)
         when :where then draw(type.base)
+        when :sized then sized(draw(type.of), type.lo, type.hi)
         when :sum then variant(type)
         when :option then ends?(type) || @rng.chance(1, 3) ? NONE : Some.new(draw(type.of))
         when :list then items(type) { draw(type.of) }
@@ -263,6 +264,22 @@ module Spec
           known = @rng.pick(@there.texts.empty? ? @drawn.texts : @there.texts)
           known ? like(known) : word
         end
+      end
+
+      # The text with a size in lo..hi: the least or the most now and then, else its own or the end closest to that. It is
+      # cut, or goes on with a word over and over. Of LONGEST at most, unless the least is more.
+      def sized(text, least, most)
+        most = [most, [least, LONGEST].max].min
+        size =
+          case @rng.below(8)
+          when 0 then least
+          when 1 then most
+          else text.size.clamp(least, most)
+          end
+        return text[0, size] if size <= text.size
+
+        more = size - text.size
+        text + (word * more)[0, more]
       end
 
       def word = Array.new(1 + @rng.below(8)) { @rng.pick(WORD) }.join

@@ -82,6 +82,9 @@ impl<'g, 'a> Gens<'g, 'a> {
                 format!("return {ty}{{{}}};", items.join(", "))
             }
             DTy::Where(b, _) => format!("return {};", self.call(b)),
+            DTy::Len { of, lo, hi } => {
+                format!("const rt::Text text = {};\nreturn g.sized(text, {lo}, {hi});", self.call(of))
+            }
             DTy::Named(t) => match &g.lir.ty(*t).def {
                 TypeDef::Alias { of } => format!("return {};", self.call(of)),
                 TypeDef::Record { fields } => {
@@ -122,14 +125,9 @@ impl<'g, 'a> Gens<'g, 'a> {
                 }
             },
             DTy::Id(_) => format!("return {ty}{{g.rng.between(rt::Int{{1}}, rt::Int{{9}})}};"),
-            DTy::Date
-            | DTy::Url
-            | DTy::Regex
-            | DTy::Bytes
-            | DTy::Data
-            | DTy::Len { .. }
-            | DTy::Func(..)
-            | DTy::Unchecked(_) => format!("return {UNPRINTED};"),
+            DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
+                format!("return {UNPRINTED};")
+            }
             DTy::Trace(_) => "rt::stop(\"E-GEN\", \"no value of `Trace` can be drawn\");".into(),
         }
     }

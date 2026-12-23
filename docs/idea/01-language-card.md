@@ -206,7 +206,7 @@ app Site(rules: [deliver, sweep]);
 | Want | Write |
 |---|---|
 | Type arguments, index | `List[Int]`, `seats[n]` (`<` is only comparison) |
-| Ranges | `1..=200`, `0..<n` (bare `..` is illegal); a range is also a type |
+| Ranges | `1..=200`, `0..<n` (bare `..` is illegal); a range is also a type; `Text[1..=200]`, `Text[6]`: a text by its size, which counts code points |
 | Lambda | `it` for one unnested argument, else `x => ...` |
 | Choice | `if c then a else if d then b else e` as a value; `if c { } else { }` as a statement; `match x { A => 1; B(n) => n; }`; an arm with statements is a block: `A => { assert ok; }` |
 | Test a variant | `x.is(Held(by, _))`: in a pattern, a name already in scope compares, a new one binds (nothing shadows, so never both). Variants begin with a capital letter, names that a pattern binds with a small one |

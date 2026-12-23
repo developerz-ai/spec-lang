@@ -66,7 +66,7 @@ impl<'w, 'l> Around<'w, 'l> {
 pub fn each<'v, 'l>(lir: &Lir, ty: &DTy, v: &'v Value<'l>, f: &mut dyn FnMut(&DTy, &'v Value<'l>)) {
     f(ty, v);
     match (ty, v) {
-        (DTy::Where(t, _), v) => each(lir, t, v, f),
+        (DTy::Where(t, _) | DTy::Len { of: t, .. }, v) => each(lir, t, v, f),
         (DTy::Option(t), Value::Variant(_, _, xs)) => xs.iter().for_each(|x| each(lir, t, x, f)),
         (DTy::List(t), Value::List(xs)) => xs.iter().for_each(|x| each(lir, t, x, f)),
         (DTy::Set(t), Value::Set(xs)) => xs.iter().for_each(|x| each(lir, t, x, f)),

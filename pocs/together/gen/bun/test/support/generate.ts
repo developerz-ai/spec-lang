@@ -296,7 +296,7 @@ export class Draw implements Digits {
     return near === undefined ? this.word() : this.like(near);
   }
 
-  private word(): string {
+  word(): string {
     return joined(1 + this.rng.below(8), () => WORD[this.rng.below(WORD.length)] ?? "a");
   }
 

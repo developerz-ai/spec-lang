@@ -145,7 +145,9 @@ Obligations arise at exactly these points:
 ```text
 O-Sub     a value enters T where φ: argument, return, construction, assignment to state      E-CLAIM
           or to a var with a written type. Assigning a part (s.a.b = e, m[k] = e) also owes
-          every claim met on the path from the root, of the value at its level
+          every claim met on the path from the root, of the value at its level.
+          A literal text that is itself the argument, the field, the value written, or a body of one
+          expression, where a size is written that it does not have, is said before anything runs
 O-Pre     a call:  callee's @pre with arguments substituted                                   E-CLAIM-PRE
 O-Post    a return:  @post with result and old(...)                                           E-CLAIM-POST
 O-Law     per rule r and law L whose Trace names r:  L(before) ∧ step_r ⊨ L(after)            E-LAW

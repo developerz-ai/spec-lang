@@ -88,6 +88,9 @@ class Draws {
   // A word, printable ASCII, a mix, nothing, one of a length the program mentions, one it mentions, alone or between
   // words, or one near a known one.
   Text text();
+  // The text with a size in lo..=hi: the least or the most now and then, else its own or the end closest to that. It is
+  // cut, or goes on with a word over and over. Of kLongest at most, unless the least is more.
+  Text sized(const Text& text, std::uint64_t lo, std::uint64_t hi);
 
   // Goes into a collection and gives how many items it has; `close` leaves it.
   std::uint64_t open();

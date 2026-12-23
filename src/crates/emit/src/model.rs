@@ -475,7 +475,7 @@ impl Builder<'_> {
             DTy::Text => Shape::Text,
             DTy::Time => Shape::Time,
             DTy::Unchecked(of) => return self.shape(&declared(of)?),
-            DTy::Where(base, _) => self.shape(base)?,
+            DTy::Where(base, _) | DTy::Len { of: base, .. } => self.shape(base)?,
             DTy::Option(x) => Shape::Option(self.ty(x)?),
             DTy::List(x) => Shape::List(self.ty(x)?),
             DTy::Set(x) => Shape::Set(self.ty(x)?),
@@ -497,7 +497,6 @@ impl Builder<'_> {
             | DTy::Qty(..)
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
-            | DTy::Len { .. }
             | DTy::Func(..) => return None,
             DTy::Named(t) => match &lir.ty(*t).def {
                 TypeDef::Alias { of } => self.shape(of)?,
@@ -541,9 +540,9 @@ fn is_data(lir: &Lir, time: bool, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool 
         | DTy::Qty(..)
         | DTy::Between { .. }
         | DTy::FloatRange { .. }
-        | DTy::Len { .. }
         | DTy::Func(..) => false,
-        DTy::Option(x) | DTy::List(x) | DTy::Set(x) | DTy::Where(x, _) => is_data(lir, time, x, seen),
+        DTy::Option(x) | DTy::List(x) | DTy::Set(x) => is_data(lir, time, x, seen),
+        DTy::Where(x, _) | DTy::Len { of: x, .. } => is_data(lir, time, x, seen),
         DTy::Map(k, v) => is_data(lir, time, k, seen) && is_data(lir, time, v, seen),
         DTy::Tuple(xs) => xs.iter().all(|x| is_data(lir, time, x, seen)),
         DTy::Named(t) if !seen.insert(*t) => true,

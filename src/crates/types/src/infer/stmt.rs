@@ -75,6 +75,7 @@ impl<'p> Body<'_, 'p> {
                         self.written(ty);
                         let want = erase(self.p, ty, &[]);
                         self.check(value, &want, Why::Written);
+                        self.fits(value, ty);
                         want
                     }
                     None => self.synth(value),
@@ -86,7 +87,9 @@ impl<'p> Body<'_, 'p> {
             }
             StmtKind::Assign { place, value } => {
                 let want = self.place(place);
-                self.check(value, &want, Why::Place) != Type::Never
+                let given = self.check(value, &want, Why::Place);
+                self.fits_at(value, place);
+                given != Type::Never
             }
             StmtKind::Mutate { place, op, args } => {
                 let t = self.place(place);

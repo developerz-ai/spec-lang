@@ -74,7 +74,7 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
         DTy::Text => out.push("seen.texts.push(v.to_owned());".into()),
         // What the kernel holds is in nobody's reach.
         DTy::Unit | DTy::Bool | DTy::Trace(_) | DTy::Unchecked(_) => {}
-        DTy::Where(x, _) => out.extend(see(cx, x, "v")),
+        DTy::Where(x, _) | DTy::Len { of: x, .. } => out.extend(see(cx, x, "v")),
         DTy::Option(x) => {
             out.extend(see(cx, x, "x").map(|s| format!("if let Opt::Some(x) = v {{ {s} }}")));
         }
@@ -135,9 +135,7 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
         | DTy::FloatRange { .. }
         | DTy::Id(_)
         | DTy::Token => {}
-        DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Len { .. } | DTy::Func(..) => {
-            out.push(UNPRINTED.into())
-        }
+        DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => out.push(UNPRINTED.into()),
     }
     out.join(" ")
 }

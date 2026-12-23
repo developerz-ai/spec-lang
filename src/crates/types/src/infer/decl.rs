@@ -476,6 +476,7 @@ impl<'p> Body<'_, 'p> {
         match body {
             Code::Define(e) | Code::Machine(e) => self.part(Part::Body, |b| {
                 let given = b.expr(e, want.as_ref().map(|t| (t, Why::Result)));
+                written.into_iter().for_each(|t| b.fits(e, t));
                 if want.is_none() && b.decl.is_pub { b.gives_nothing(e, given) } else { given }
             }),
             // A backend, or whoever derives it, answers for the result.

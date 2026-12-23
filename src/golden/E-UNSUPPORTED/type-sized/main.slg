@@ -1,1 +1,1 @@
-state title: Text[1..=500]; //~ E-UNSUPPORTED
+state key: Bytes[16] = b"0123456789abcdef"; //~ E-UNSUPPORTED

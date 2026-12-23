@@ -168,6 +168,15 @@ impl<'l> Machine<'l> {
                     },
                 }
             }
+            (DTy::Len { of, lo, hi }, Value::Text(t)) if **of == DTy::Text => {
+                let size = t.chars().count() as u64;
+                if (*lo..=*hi).contains(&size) {
+                    Ok(None)
+                } else {
+                    no(&format!("of a size in {lo}..={hi}: it has {size}"))
+                }
+            }
+            (DTy::Len { of, .. }, _) if **of == DTy::Text => no("Text"),
             (DTy::Regex | DTy::Data | DTy::Len { .. }, _) => Err(new_type(ty)),
             (DTy::Func(..), Value::Func(_)) | (DTy::Trace(_), Value::Trace(_)) | (DTy::Unchecked(_), _) => Ok(None),
             (DTy::Func(..), _) => no("a function"),

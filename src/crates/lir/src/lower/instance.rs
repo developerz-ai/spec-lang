@@ -99,5 +99,7 @@ pub(crate) fn written(args: &[TypeArg]) -> Vec<TyArg> {
 /// arguments could have, so it would check none.
 pub(crate) fn is_claimed(prog: &ir::Program, t: &Ty) -> bool {
     let (inner, claims) = ir::open(prog, t);
-    !claims.is_empty() || matches!(*inner, Ty::Range(_)) || inner.inside().into_iter().any(|t| is_claimed(prog, t))
+    !claims.is_empty()
+        || matches!(*inner, Ty::Range(_) | Ty::Len(..))
+        || inner.inside().into_iter().any(|t| is_claimed(prog, t))
 }

@@ -46,6 +46,8 @@ export interface Drawing<K extends Kind = Kind> {
   /** A value of `type` as such a number; none when nothing is near it. */
   number(type: rt.Type, v: unknown): Numbers[K] | undefined;
   fresh(type: rt.Type, draw: Digits): unknown;
+  /** The type without what this one asks besides: its value is one of that type too. */
+  base?(type: rt.Type): rt.Type;
 }
 
 /** What a `Drawing` draws with. */
@@ -56,6 +58,8 @@ export interface Digits {
   near(of: "ints" | "times"): bigint | undefined;
   range(of: Whole, near: () => bigint | undefined): bigint;
   magnitude(): bigint;
+  value(type: rt.Type): unknown;
+  word(): string;
 }
 
 /** The whole numbers of a range. */
@@ -178,6 +182,9 @@ export class Seen {
     } else if (type instanceof rt.RecordType) this.fields(type.fields, v);
     else if (type instanceof rt.SumType && !type.builtin) {
       this.fields(type.variantOf(v as { readonly kind: string })?.fields ?? [], v);
+    } else {
+      const base = this.repeats.drawings.find((d) => d.base !== undefined && d.draws(type))?.base?.(type);
+      if (base !== undefined) this.within(base, v);
     }
   }
 

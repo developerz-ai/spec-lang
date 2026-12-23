@@ -47,7 +47,6 @@ fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static s
         DTy::Regex => Some("Regex"),
         DTy::Bytes => Some("Bytes"),
         DTy::Data => Some("Data"),
-        DTy::Len { .. } => Some("value of a given size"),
         DTy::Func(..) => Some("function"),
         DTy::Named(id) if seen.insert(*id) => match &lir.ty(*id).def {
             TypeDef::Alias { of } => undrawn(lir, of, seen),

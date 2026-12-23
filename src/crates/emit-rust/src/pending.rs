@@ -92,7 +92,7 @@ fn draws(lir: &Lir) -> Vec<Diag> {
 /// Whether a value of `d` holds one that `draw.rs` has no generator for.
 fn undrawn(lir: &Lir, d: &DTy, seen: &mut BTreeSet<usize>) -> bool {
     match d {
-        DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Len { .. } | DTy::Func(..) => true,
+        DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => true,
         DTy::Named(t) if seen.insert(t.index()) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => undrawn(lir, of, seen),
             TypeDef::Record { fields } => fields.iter().any(|f| undrawn(lir, &f.check, seen)),

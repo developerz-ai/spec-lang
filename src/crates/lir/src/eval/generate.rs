@@ -278,7 +278,7 @@ fn part<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
 /// without data every value comes soon anyway.
 fn repeats(lir: &Lir, ty: &DTy) -> bool {
     match ty {
-        DTy::Text | DTy::Token | DTy::Where(..) => true,
+        DTy::Text | DTy::Token | DTy::Where(..) | DTy::Len { .. } => true,
         _ if is_number(ty) => true,
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(lir, of),
@@ -372,6 +372,10 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         }
         DTy::Tuple(ts) => Value::Tuple(Rc::new(ts.iter().map(|t| part(m, draw, t)).collect::<Result<_, _>>()?)),
         DTy::Where(b, _) => part(m, draw, b)?,
+        DTy::Len { of, lo, hi } => match part(m, draw, of)? {
+            Value::Text(t) => Value::text(&draw::sized(draw.rng, &t, *lo, *hi)),
+            _ => return Err(new_type(ty).into()),
+        },
         DTy::Named(t) => {
             let decl = lir.ty(*t);
             match &decl.def {
@@ -393,14 +397,9 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         }
         // Few, so that two are often one.
         DTy::Id(_) => Value::Id(draw.rng.between(1, 9)),
-        DTy::Date
-        | DTy::Url
-        | DTy::Regex
-        | DTy::Bytes
-        | DTy::Data
-        | DTy::Len { .. }
-        | DTy::Func(..)
-        | DTy::Unchecked(_) => return Err(new_type(ty).into()),
+        DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
+            return Err(new_type(ty).into());
+        }
         DTy::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
     })
 }

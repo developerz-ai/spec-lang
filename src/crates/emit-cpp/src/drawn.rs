@@ -124,7 +124,6 @@ fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static s
         DTy::Bytes => Some("Bytes"),
         DTy::Data => Some("Data"),
         DTy::Qty(of, _) | DTy::Between { of, .. } | DTy::FloatRange { of, .. } => undrawn(lir, of, seen),
-        DTy::Len { .. } => Some("value of a given size"),
         DTy::Func(..) => Some("function"),
         DTy::Named(id) if seen.insert(*id) => match &lir.ty(*id).def {
             TypeDef::Alias { of } => undrawn(lir, of, seen),

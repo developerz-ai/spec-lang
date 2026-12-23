@@ -319,6 +319,24 @@ impl<'a, P: Program> Draw<'a, P> {
         }
     }
 
+    /// `t` with a size in `lo..=hi`: the least or the most now and then, else its own or the end closest to that. It is
+    /// cut, or goes on with a word over and over. Of 1000 at most, unless the least is more.
+    pub fn sized(&mut self, t: &str, lo: u64, hi: u64) -> String {
+        let has = t.chars().count() as u64;
+        let hi = hi.min(lo.max(1000));
+        let n = match self.rng.below(8) {
+            0 => lo,
+            1 => hi,
+            _ => has.clamp(lo, hi),
+        };
+        let kept = t.chars().take(usize::try_from(n).unwrap_or(usize::MAX));
+        if n <= has {
+            return kept.collect();
+        }
+        let more = usize::try_from(n - has).unwrap_or(0);
+        kept.chain(self.word().chars().cycle().take(more)).collect()
+    }
+
     fn word(&mut self) -> String {
         const WORD: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789-ABZ";
         let n = 1 + self.rng.below(8);

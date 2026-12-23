@@ -1,0 +1,26 @@
+// A literal text of a size that its place does not take is said before anything runs, wherever the size is written.
+type Code = Text[3];
+type Card(code: Code, title: Text[1..=5] = "bread");
+
+state cards: Map[Int, Card];
+state heading: Text[1..=5] = "Today";
+
+fn same(code: Code) -> Code = code;
+fn first() -> Code = "a"; //~ E-CLAIM
+
+@why("every place that takes one")
+@uses(cards.write, heading.write)
+pub rule put() = {
+  let code: Code = "abcd";                     //~ E-CLAIM
+  cards[1] = Card("ab");                       //~ E-CLAIM
+  cards[2] = Card(code, title: "");            //~ E-CLAIM
+  cards[3] = Card(code).with(title: "breads"); //~ E-CLAIM
+  cards[4].title = "breads";                   //~ E-CLAIM
+  heading = "";                                //~ E-CLAIM
+}
+
+test the_same = {
+  same("abc") -> "abc";
+  same("e\u{301}😀") -> "e\u{301}😀";
+  same("é😀") -> "é😀"; //~ E-CLAIM
+}

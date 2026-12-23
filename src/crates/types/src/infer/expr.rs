@@ -456,6 +456,7 @@ impl<'p> Body<'_, 'p> {
             match fields.iter().find(|f| f.name == *name) {
                 Some(f) => {
                     self.check(x, &erase(p, &f.ty, args), Why::Field { name, of });
+                    self.fits(x, &f.ty);
                 }
                 None => {
                     self.synth(x);

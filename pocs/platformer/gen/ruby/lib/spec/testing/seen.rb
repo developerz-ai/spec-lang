@@ -13,7 +13,7 @@ module Spec
     # claim. Of the others every value comes soon, or what they hold is drawn again.
     def self.repeats?(type)
       case type.kind
-      when :int, :range, :time, :text, :token, :where, :record, :word, :decimal, :exact, :float then true
+      when :int, :range, :time, :text, :sized, :token, :where, :record, :word, :decimal, :exact, :float then true
       when :alias, :between, :measured then repeats?(type.of)
       when :sum then type.variants.any?(Class)
       else false
@@ -56,7 +56,7 @@ module Spec
         add(type, value) if Testing.repeats?(type)
         case type.kind
         when :where then within(type.base, value)
-        when :alias then within(type.of, value)
+        when :alias, :sized then within(type.of, value)
         when :option then within(type.of, value.value) if value.is_a?(Some)
         when :list, :set then value.each { |item| within(type.of, item) }
         when :map then value.each { |key, item| parts([type.key, type.of], [key, item]) }

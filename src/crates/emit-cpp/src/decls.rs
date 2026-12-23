@@ -139,7 +139,7 @@ impl Needs<'_, '_> {
                     self.dty(of);
                 }
             }
-            DTy::Option(t) | DTy::Where(t, _) => self.dty(t),
+            DTy::Option(t) | DTy::Where(t, _) | DTy::Len { of: t, .. } => self.dty(t),
             DTy::List(t) | DTy::Set(t) => {
                 let hard = std::mem::replace(&mut self.hard, false);
                 self.dty(t);

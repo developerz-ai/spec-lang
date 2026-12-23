@@ -202,7 +202,7 @@ fn is_recursive(cx: &Cx<'_>, d: &DTy) -> bool {
 /// the others every value comes soon, or what they hold is drawn again.
 pub fn repeats(cx: &Cx<'_>, d: &DTy) -> bool {
     match d {
-        DTy::Text | DTy::Token | DTy::Where(..) => true,
+        DTy::Text | DTy::Token | DTy::Where(..) | DTy::Len { .. } => true,
         _ if Number::of(d).is_some() => true,
         DTy::Named(t) => match &cx.lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(cx, of),
@@ -364,6 +364,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
             crate::expr::tuple_text(items)
         }
         DTy::Where(b, _) => draw(cx, b),
+        DTy::Len { of, lo, hi } => format!("let t = {}; draw.sized(&t, {lo}, {hi})", draw(cx, of)),
         DTy::Named(t) => {
             let decl = lir.ty(*t);
             match &decl.def {
@@ -412,14 +413,9 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
             None => UNPRINTED.into(),
         },
         DTy::Id(_) => format!("{}(draw.rng.between(1, 9))", cx.runtime_type("Id")),
-        DTy::Date
-        | DTy::Url
-        | DTy::Regex
-        | DTy::Bytes
-        | DTy::Data
-        | DTy::Len { .. }
-        | DTy::Func(..)
-        | DTy::Unchecked(_) => UNPRINTED.into(),
+        DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
+            UNPRINTED.into()
+        }
         DTy::Trace(_) => "return Err(rt::stop(\"E-GEN\", \"a Trace is not generated\"))".into(),
     }
 }

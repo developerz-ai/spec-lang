@@ -243,6 +243,24 @@ pub fn text(rng: &mut Rng, ints: &[i128], texts: &[String]) -> Drawn<String> {
     })
 }
 
+/// `t` with a size in `lo..=hi`: the least or the most now and then, else its own or the end closest to that. It is cut, or
+/// goes on with a word over and over. Where the most is beyond [`LONGEST`], that is the most, or `lo` if this is more.
+pub fn sized(rng: &mut Rng, t: &str, lo: u64, hi: u64) -> String {
+    let has = t.chars().count() as u64;
+    let hi = hi.min(lo.max(LONGEST));
+    let n = match rng.below(8) {
+        0 => lo,
+        1 => hi,
+        _ => has.clamp(lo, hi),
+    };
+    let kept = t.chars().take(usize::try_from(n).unwrap_or(usize::MAX));
+    if n <= has {
+        return kept.collect();
+    }
+    let more = usize::try_from(n - has).unwrap_or(0);
+    kept.chain(word(rng).chars().cycle().take(more)).collect()
+}
+
 pub fn word(rng: &mut Rng) -> String {
     (0..1 + rng.below(8)).map(|_| char::from(*rng.pick(WORD).unwrap_or(&b'a'))).collect()
 }

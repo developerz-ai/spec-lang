@@ -22,11 +22,13 @@ mod decl;
 mod declared;
 mod expr;
 mod instance;
+
 mod member;
 mod num;
 mod order;
 mod pattern;
 mod say;
+mod sized;
 mod stmt;
 
 pub(crate) use declared::signature;

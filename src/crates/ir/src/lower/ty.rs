@@ -10,7 +10,7 @@ use crate::expr::{ExprKind, UnOp};
 use crate::ids::*;
 use crate::names::NameTarget;
 use crate::num::{Currency, Num, Ratio, Suffix, Word};
-use crate::ty::{Bound, Brand, Claim, ClaimUse, Generic, MOST_ITEMS, RangeTy, Scale, Ty, TyArg, dim_text};
+use crate::ty::{Bound, Brand, Claim, ClaimUse, Generic, MOST_ITEMS, RangeTy, Scale, Size, Ty, TyArg, dim_text};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
 
@@ -44,6 +44,10 @@ impl Lowerer {
             }
             AK::Index(base, args) if matches!(base.as_name(), Some("Decimal" | "Money")) => {
                 self.decimal_ty(e, base, args)
+            }
+            AK::Index(base, args) if base.as_name() == Some("Text") => self.sized_ty(m, e, args),
+            AK::Index(base, _) if base.as_name() == Some("Bytes") => {
+                Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span))))
             }
             AK::Index(base, args) => {
                 let name = base.as_name().unwrap_or("");
@@ -182,6 +186,30 @@ impl Lowerer {
             Some(bound) => Ok(bound),
             None => Ok((Ty::Int, Ratio::from(self.const_int(m, e)?))),
         }
+    }
+
+    /// `Text[1..=200]`, `Text[6]`: a text by its size, which counts code points as `size` does.
+    fn sized_ty(&self, m: ModuleId, e: &ast::Expr, args: &[ast::Arg]) -> R<Ty> {
+        let [ast::Arg { name: None, value, .. }] = args else {
+            let what = "`Text[..]` takes the sizes it may have: `Text[1..=200]`";
+            return Err(IrError::error("E-TYPE-ARITY", e.span, what));
+        };
+        let (lo, hi) = match &value.kind {
+            AK::Binary(AB::RangeIncl, lo, hi) => (self.const_int(m, lo)?, self.const_int(m, hi)?),
+            AK::Binary(AB::RangeExcl, lo, hi) => (self.const_int(m, lo)?, self.const_int(m, hi)?.saturating_sub(1)),
+            _ => {
+                let size = self.const_int(m, value)?;
+                (size, size)
+            }
+        };
+        if lo < 0 || hi < lo {
+            let what = format!("no text has a size of `{}`", self.prog.snippet(value.span));
+            return Err(IrError::error("E-CLAIM", value.span, what));
+        }
+        if hi > i128::from(u32::MAX) {
+            return Err(IrError::unsupported(value.span, "a size beyond 32 bits"));
+        }
+        Ok(Ty::Len(Box::new(Ty::Text), Size::Is(lo), Size::Is(hi)))
     }
 
     /// `Float[m/s]`. A value counts in base units, so the type names no other: a `Float[km]` would hold metres.

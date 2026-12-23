@@ -1,0 +1,5 @@
+headings.a_write_is_asked	fail	E-CLAIM
+titles.nothing_is_no_title	fail	E-CLAIM
+titles.one_more_is_no_title	fail	E-CLAIM
+titles.the_longest_is_drawn	fail	F-TEST
+titles.the_shortest_is_drawn	fail	F-TEST

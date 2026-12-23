@@ -375,6 +375,11 @@ impl<'p> Lowerer<'p> {
             Ty::Map(k, v) => DTy::Map(Box::new(self.dty(k)), Box::new(self.dty(v))),
             Ty::Tuple(ts) => DTy::Tuple(ts.iter().map(|x| self.dty(x)).collect()),
             Ty::Range(r) => self.range(r),
+            Ty::Len(of, lo, hi) => {
+                // Lowering has read both as numbers of 32 bits.
+                let size = |n: &ir::Size| n.known().and_then(|n| u64::try_from(n).ok()).unwrap_or_default();
+                DTy::Len { of: Box::new(self.dty(of)), lo: size(lo), hi: size(hi) }
+            }
             Ty::Where(b, c) => {
                 let base = self.dty(b);
                 DTy::Where(Box::new(base), self.claim(c))
@@ -393,7 +398,6 @@ impl<'p> Lowerer<'p> {
             | Ty::Date
             | Ty::Data
             | Ty::RangeOf(_)
-            | Ty::Len(..)
             | Ty::Replicated(..)
             | Ty::Atomic(_)
             | Ty::Array(..) => DTy::Unit,

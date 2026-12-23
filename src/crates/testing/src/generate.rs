@@ -331,7 +331,7 @@ fn is_only_its_parts(ty: &Ty) -> bool {
 /// Of the others every value comes soon, or what they hold is drawn again.
 fn repeats(p: &Program, ty: &Ty) -> bool {
     match ty {
-        Ty::Text | Ty::Token | Ty::Where(..) => true,
+        Ty::Text | Ty::Token | Ty::Where(..) | Ty::Len(..) => true,
         _ if is_number(ty) => true,
         Ty::Named(t, _) => match &p.ty(*t).def {
             TypeDef::Alias(t) => repeats(p, t),
@@ -436,6 +436,12 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         }
         Ty::Tuple(ts) => Value::Tuple(Rc::new(ts.iter().map(|t| part(it, draw, t)).collect::<Result<_, _>>()?)),
         Ty::Where(t, _) | Ty::Atomic(t) | Ty::Replicated(t, _) => part(it, draw, t)?,
+        Ty::Len(of, lo, hi) => {
+            let known = |size: &Size| size.known().and_then(|n| u64::try_from(n).ok()).ok_or_else(undrawn);
+            let (lo, hi) = (known(lo)?, known(hi)?);
+            let Value::Text(t) = part(it, draw, of)? else { return Err(undrawn()) };
+            Value::text(&draw::sized(draw.rng, &t, lo, hi))
+        }
         Ty::Named(t, args) => match &prog.ty(*t).def {
             TypeDef::Alias(a) => part(it, draw, &a.subst(args))?,
             TypeDef::Record(fields) => Value::Record(*t, Rc::new(parts(it, draw, *t, args, fields)?)),
@@ -449,7 +455,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         },
         Ty::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
         Ty::Func(..) | Ty::RangeOf(_) => return Err(GenError::Exhausted(show_ty(prog, ty))),
-        Ty::Bytes | Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Param(_) | Ty::Len(..) => {
+        Ty::Bytes | Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Param(_) => {
             return Err(GenError::Undrawn(show_ty(prog, ty)));
         }
     })

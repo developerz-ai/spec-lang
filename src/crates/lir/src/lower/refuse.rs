@@ -98,6 +98,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Param(_)
         | Ty::Func(..)
         | Ty::Where(..)
+        | Ty::Len(..)
         | Ty::Trace(_) => true,
         Ty::Named(_, args) => {
             let sized = args.iter().any(|a| matches!(a, ir::TyArg::Size(_)));
@@ -108,7 +109,6 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Date
         | Ty::Data
         | Ty::RangeOf(_)
-        | Ty::Len(..)
         | Ty::Replicated(..)
         | Ty::Atomic(_)
         | Ty::Array(..) => false,
