@@ -1,7 +1,7 @@
 //! Text literals: escapes and `{expr}` interpolation.
 
 use super::Lowerer;
-use super::expr::{Cx, R};
+use super::cx::{Cx, R};
 use crate::error::IrError;
 use crate::expr::*;
 use spec_lang_syntax::ast::TextLit;
@@ -63,8 +63,25 @@ impl Lowerer {
     }
 }
 
+/// The text a literal in a note stands for. It is a constant, so an interpolation in it is refused, as is an escape
+/// the language does not have: the error says which, for `unsupported: {} in a note's text`.
+pub fn note_text(raw: &str) -> Result<String, &'static str> {
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(c) = rest.chars().next() {
+        let (read, len) = match c {
+            '{' => return Err("an interpolation (write `\\{` for a brace)"),
+            '\\' => escape(rest).ok_or("an escape other than `\\n \\t \\\\ \\\" \\{ \\u{...}`")?,
+            c => (c, c.len_utf8()),
+        };
+        out.push(read);
+        rest = rest.get(len..).unwrap_or_default();
+    }
+    Ok(out)
+}
+
 /// One escape at the start of `s` (which starts with `\`): the character and the bytes used.
-fn escape(s: &str) -> Option<(char, usize)> {
+pub fn escape(s: &str) -> Option<(char, usize)> {
     let mut it = s.chars();
     it.next();
     match it.next()? {

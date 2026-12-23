@@ -1,8 +1,10 @@
-//! The project around the printed code: the printer's runtime and the checks' runner (copied, the same in
-//! every project), configuration, and the scripts.
+//! The project around the printed code: the printer's runtime and the checks' runner (copied, the same in every
+//! project), configuration, and the scripts; and the printed files, laid out, with where their lines come from.
 
+use crate::file::Printed;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_lir::OutFile;
+use spec_lang_emit::marks::Lines;
+use spec_lang_emit::{Project, provenance};
 
 /// The printer's runtime and the checks' runner: `(project path, text)`.
 const RUNTIME: &[(&str, &str)] = &[
@@ -16,8 +18,11 @@ const RUNTIME: &[(&str, &str)] = &[
     ("src/runtime/values.ts", include_str!("../runtime/src/runtime/values.ts")),
     ("src/runtime/world.ts", include_str!("../runtime/src/runtime/world.ts")),
     ("test/support/checks.ts", include_str!("../runtime/test/support/checks.ts")),
+    ("test/support/digest.ts", include_str!("../runtime/test/support/digest.ts")),
     ("test/support/generate.ts", include_str!("../runtime/test/support/generate.ts")),
+    ("test/support/laws.ts", include_str!("../runtime/test/support/laws.ts")),
     ("test/support/rng.ts", include_str!("../runtime/test/support/rng.ts")),
+    ("test/support/run.ts", include_str!("../runtime/test/support/run.ts")),
 ];
 
 const BIOME: &str = include_str!("../runtime/biome.json");
@@ -26,52 +31,62 @@ const GITIGNORE: &str = include_str!("../runtime/gitignore");
 const LOCK: &str = include_str!("../runtime/bun.lock");
 const LOCK_NAME: &str = "spec-lang-project";
 
-pub fn text(path: impl Into<String>, text: impl Into<String>) -> OutFile {
-    OutFile { path: path.into(), bytes: text.into().into_bytes(), executable: false }
-}
-
-pub fn script(path: impl Into<String>, text: impl Into<String>) -> OutFile {
-    OutFile { path: path.into(), bytes: text.into().into_bytes(), executable: true }
-}
-
-/// A generated TypeScript file, laid out as the project's own formatter lays it out.
-pub fn source(path: &str, generated: &str) -> Result<OutFile, Vec<Diag>> {
-    match crate::format::typescript(generated) {
-        Ok(t) => Ok(text(path, t)),
-        Err(why) => Err(vec![Diag::new(
-            Severity::Error,
-            "E-UNSUPPORTED",
-            format!("TypeScript: {path} as printed does not parse ({why}): a bug of this printer"),
-        )]),
+/// Adds the printed files, laid out as the project's own formatter lays them out, and `provenance.json`.
+pub fn sources(files: &mut Project, printed: Vec<Printed>) -> Result<(), Vec<Diag>> {
+    let mut spans: Vec<(String, Vec<Lines>)> = Vec::new();
+    let mut errors = Vec::new();
+    for file in printed {
+        match laid_out(&file) {
+            Ok((text, lines)) => {
+                files.text(&file.path, text);
+                spans.push((file.path, lines));
+            }
+            Err(why) => errors.push(Diag::new(
+                Severity::Error,
+                "E-UNSUPPORTED",
+                format!("TypeScript: {} as printed does not parse ({why}): a bug of this printer", file.path),
+            )),
+        }
     }
+    files.add(provenance::file(spans.iter().map(|(path, lines)| (path.as_str(), lines.as_slice()))));
+    if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
-/// What every project has: runtime, runner, configuration, `bin/test`.
-pub fn common(package: &str, generated_from: &str) -> Vec<OutFile> {
-    let mut files: Vec<OutFile> = RUNTIME.iter().map(|(p, t)| text(*p, *t)).collect();
-    files.push(text("biome.json", BIOME));
-    files.push(text("tsconfig.json", TSCONFIG));
-    files.push(text(".gitignore", GITIGNORE));
-    files.push(text(
+/// The text as formatted, and the lines each of its marks has there.
+fn laid_out(file: &Printed) -> Result<(String, Vec<Lines>), String> {
+    let taken = file.marks.take(&file.text)?;
+    let text = crate::layout::typescript(&taken.text)?;
+    let lines = taken.place(&text)?;
+    Ok((text, lines))
+}
+
+/// Adds what every project has: runtime, runner, configuration, `bin/test`.
+pub fn common(files: &mut Project, package: &str, generated_from: &str) {
+    for (path, text) in RUNTIME {
+        files.text(*path, *text);
+    }
+    files.text("biome.json", BIOME);
+    files.text("tsconfig.json", TSCONFIG);
+    files.text(".gitignore", GITIGNORE);
+    files.text(
         "package.json",
         format!(
             "{{\n  \"name\": \"{package}\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {{\n    \"@biomejs/biome\": \"2.3.8\",\n    \"@types/bun\": \"1.5.0\",\n    \"typescript\": \"5.9.3\"\n  }}\n}}\n"
         ),
-    ));
-    files.push(text("bun.lock", LOCK.replacen(LOCK_NAME, package, 1)));
-    files.push(script(
+    );
+    files.text("bun.lock", LOCK.replacen(LOCK_NAME, package, 1));
+    files.script(
         "bin/test",
         format!(
-            "#!/usr/bin/env bash\n# Generated by spec-lang build from {generated_from}. Do not edit: change the spec and build again.\n# Runs every check of the program; one JSON line per check: {{\"check\", \"status\"}}.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\nexec bun test/run.ts\n"
+            "#!/usr/bin/env bash\n# Generated by spec-lang build from {generated_from}. Do not edit: change the spec and build again.\n# Runs every check of the program; one JSON line per check: {{\"check\", \"status\", \"digest\"}}.\n# --shard i/n runs only the checks whose position, from 0, is i modulo n; --seed --runs --traces --steps --prefix\n# are `spec-lang test`'s.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\nexec bun test/run.ts \"$@\"\n"
         ),
-    ));
-    files.push(text(
+    );
+    files.text(
         "test/run.ts",
-        "// Generated by spec-lang build: runs every check, one JSON line each. Do not edit: change the spec and build again.\n\nimport { checks, suite } from \"./checks.ts\";\nimport { report } from \"./support/checks.ts\";\n\nreport(suite, checks);\n",
-    ));
-    files.push(text(
+        "// Generated by spec-lang build: runs every check, or one shard of them, one JSON line each. Do not edit: change the spec and build again.\n\nimport { checks, suite } from \"./checks.ts\";\nimport { main } from \"./support/run.ts\";\n\nprocess.exitCode = main(suite, checks, process.argv.slice(2));\n",
+    );
+    files.text(
         "test/checks.test.ts",
-        "// Generated by spec-lang build: every check of the program as a `bun test` test. Do not edit: change the spec and build again.\n\nimport { expect, test } from \"bun:test\";\nimport { checks, suite } from \"./checks.ts\";\nimport { Runner } from \"./support/checks.ts\";\n\nconst runner = new Runner(suite);\n\nfor (const c of checks) {\n  // A check that reaches a foreign body is blocked here: only the app runs it.\n  test(c.name, () => {\n    expect(c.run(runner)).not.toBe(\"fail\");\n  }, 60_000);\n}\n",
-    ));
-    files
+        "// Generated by spec-lang build: every check of the program as a `bun test` test. Do not edit: change the spec and build again.\n\nimport { expect, test } from \"bun:test\";\nimport { checks, suite } from \"./checks.ts\";\nimport { Runner } from \"./support/checks.ts\";\n\nconst runner = new Runner(suite);\n\nfor (const c of checks) {\n  // A check that reaches a foreign body is blocked here: only the app runs it.\n  test(c.name, () => {\n    expect(runner.verdict(c)).not.toBe(\"fail\");\n  });\n}\n",
+    );
 }

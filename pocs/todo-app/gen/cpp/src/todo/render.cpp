@@ -60,13 +60,13 @@ rt::Int urgency(slg_program::todo::model::Priority p) {
 // most urgent first, then oldest first
 // fn todo.render.rank (todo/render.slg:28)
 std::tuple<rt::Int, rt::Int> rank(const slg_program::todo::model::Task& t) {
-  rt::claim(slg_program::todo::model::valid_task(t), "argument `t`");
+  rt::claim(valid(t), "argument `t`");
   return std::tuple<rt::Int, rt::Int>{slg_program::todo::render::urgency(t.priority), t.no};
 }
 
 // fn todo.render.line (todo/render.slg:31)
 rt::Text line(const slg_program::todo::model::Task& t) {
-  rt::claim(slg_program::todo::model::valid_task(t), "argument `t`");
+  rt::claim(valid(t), "argument `t`");
   return rt::concat({rt::str(t.no), " [", slg_program::todo::render::mark(t.status), "] ", t.title,
                      slg_program::todo::render::badge(t.priority), slg_program::todo::render::tag_text(t.tags)});
 }

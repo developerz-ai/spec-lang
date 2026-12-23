@@ -13,6 +13,14 @@ pub(crate) fn trim(t: &str) -> &str {
     t.trim_matches(char::is_whitespace)
 }
 
+pub(super) fn text_prop(t: &str, name: &str) -> Option<Value> {
+    match name {
+        "size" => Some(Value::Int(t.chars().count() as i128)),
+        "bytes" => Some(Value::list(t.bytes().map(|b| Value::Int(b.into())).collect())),
+        _ => None,
+    }
+}
+
 impl Interp<'_> {
     pub(crate) fn text_method(&mut self, t: Rc<str>, name: &str, args: &Args, span: Span) -> Halted<Option<Value>> {
         let texts: Vec<&str> =

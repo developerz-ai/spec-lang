@@ -1,0 +1,20 @@
+// Only a backend runs a foreign body: the checks that reach one are blocked, and the run stays green.
+fn inc(x: Int) -> Int = foreign c "inc"; //~ B-FOREIGN
+fn dec(x: Int) -> Int = foreign c "dec"; //~ B-FOREIGN
+fn neg(x: Int) -> Int = foreign c "neg"; //~ B-FOREIGN
+fn bit(x: Int) -> Int = foreign c "bit"; //~ B-FOREIGN
+state n: Int = 0;
+rule up() = { n = inc(n); }
+rule cut() = { n = bit(n); }
+rule clear() = { n = 0; }
+
+@cases((1) -> 0,
+       (0) -> 0)
+pub fn before(x: Int) -> Int = if x == 0 then 0 else dec(x);
+
+test counts = { up(); assert n == 1; }
+@given(counts) //~ B-FOREIGN
+test counts_on = { up(); assert n == 2; }
+test mirrors(a: Int) = { assert neg(a) == 0 - a; }
+law is_a_bit(t: Trace[cut]) = t.steps.all(s => s.after.n <= 1);
+test clears = { clear(); assert n == 0; }

@@ -1,4 +1,7 @@
-//! Ruby text with the precedence it has, so an operand gets parentheses only when it needs them.
+//! Ruby text: how tightly each form binds, and how calls, lists, blocks and literals are laid out.
+
+use spec_lang_emit::Text;
+pub(crate) use spec_lang_emit::text::{ATOM, indent};
 
 /// How tightly a piece of Ruby binds, loosest first.
 pub(crate) const LOW: u8 = 1; // `c ? a : b`, `if ... end`, `raise ...`, an assignment
@@ -9,39 +12,12 @@ pub(crate) const CMP: u8 = 5;
 pub(crate) const ADD: u8 = 6;
 pub(crate) const MUL: u8 = 7;
 pub(crate) const UNARY: u8 = 9;
-pub(crate) const ATOM: u8 = 10;
 
 /// The widest a line the printer joins may get before it is broken, not counting its indentation.
 pub(crate) const WIDTH: usize = 100;
 
-#[derive(Clone, Debug)]
-pub(crate) struct Code {
-    pub(crate) text: String,
-    pub(crate) prec: u8,
-}
-
-impl Code {
-    pub(crate) fn atom(text: impl Into<String>) -> Self {
-        Code { text: text.into(), prec: ATOM }
-    }
-
-    pub(crate) fn new(text: impl Into<String>, prec: u8) -> Self {
-        Code { text: text.into(), prec }
-    }
-
-    /// The text, in parentheses when it binds looser than `min`.
-    pub(crate) fn at(&self, min: u8) -> String {
-        if self.prec >= min { self.text.clone() } else { format!("({})", self.text) }
-    }
-
-    pub(crate) fn multi(&self) -> bool {
-        self.text.contains('\n')
-    }
-}
-
-/// Every line one level deeper.
-pub(crate) fn indent(text: &str) -> String {
-    text.lines().map(|l| if l.is_empty() { String::new() } else { format!("  {l}") }).collect::<Vec<_>>().join("\n")
+pub(crate) fn multi(t: &Text) -> bool {
+    t.s.contains('\n')
 }
 
 pub(crate) fn indent_lines(lines: &[String]) -> String {
@@ -58,21 +34,21 @@ pub(crate) fn list(head: &str, open: &str, items: &[String], close: &str) -> Str
 }
 
 /// `recv.name(args)`.
-pub(crate) fn call(target: &str, args: &[String]) -> Code {
-    Code::atom(list(target, "(", args, ")"))
+pub(crate) fn call(target: &str, args: &[String]) -> Text {
+    Text::atom(list(target, "(", args, ")"))
 }
 
 /// `head { |params| body }`, or `head do |params| ... end` when the body takes more than a line.
-pub(crate) fn block(head: &str, params: &[String], body: &[String]) -> Code {
+pub(crate) fn block(head: &str, params: &[String], body: &[String]) -> Text {
     let bars = if params.is_empty() { String::new() } else { format!(" |{}|", params.join(", ")) };
     if let [one] = body
         && !one.contains('\n')
         && head.len() + bars.len() + one.len() + 6 <= WIDTH
         && !head.contains('\n')
     {
-        return Code::atom(format!("{head} {{{bars} {one} }}"));
+        return Text::atom(format!("{head} {{{bars} {one} }}"));
     }
-    Code::atom(format!("{head} do{bars}\n{}\nend", indent_lines(body)))
+    Text::atom(format!("{head} do{bars}\n{}\nend", indent_lines(body)))
 }
 
 /// Operands joined by `&&` or `||`, one per line when the whole would be too wide.
@@ -142,7 +118,7 @@ mod tests {
     #[test]
     fn a_wide_call_breaks_one_argument_per_line() {
         let args: Vec<String> = (0..12).map(|i| format!("argument_number_{i}")).collect();
-        assert!(call("f", &args).text.contains("(\n  argument_number_0,\n"));
-        assert_eq!(call("f", &["a".into()]).text, "f(a)");
+        assert!(call("f", &args).s.contains("(\n  argument_number_0,\n"));
+        assert_eq!(call("f", &["a".into()]).s, "f(a)");
     }
 }

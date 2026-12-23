@@ -146,4 +146,5 @@ law stock_is_never_negative(t: Trace[receive | ship]) =
   t.states.all(w => w.stock.values.all(it >= 0));
 
 law every_pick_leaves_the_shelf(t: Trace[ship]) =
-  t.steps.all(s => s.after.shipped.size - s.before.shipped.size == s.before.stock.values.sum() - s.after.stock.values.sum());
+  t.steps.all(s => s.after.shipped.size - s.before.shipped.size
+    == s.before.stock.values.sum() - s.after.stock.values.sum());

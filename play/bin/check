@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# The gate of the playground: builds it, then types, lint, unit tests, and every example against the native binary.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/lib/steps.sh
+source ../scripts/lib/steps.sh
+
+step "deps" bun install --frozen-lockfile --silent
+step "build" bin/build
+step "types" bunx tsc -p .
+step "lint" bunx biome check .
+SPEC_LANG=${SPEC_LANG:-$(../bin/toolchain)}
+export SPEC_LANG
+step "tests, and every example against $(basename "$SPEC_LANG")" bun test

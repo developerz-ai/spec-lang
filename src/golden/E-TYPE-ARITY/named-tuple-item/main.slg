@@ -1,0 +1,2 @@
+type Pair = (x: Int, y: Int); //~ E-TYPE-ARITY
+state named: Map[key: Int, value: Int]; //~ E-TYPE-ARITY

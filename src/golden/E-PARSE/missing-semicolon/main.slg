@@ -1,0 +1,4 @@
+fn half(n: Int) -> Int = {
+  let k = n shr 1
+  return k; //~ E-PARSE
+}

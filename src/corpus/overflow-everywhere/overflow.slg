@@ -1,0 +1,172 @@
+// An overflow ends the check where it is computed, before what stands after it can refuse.
+const LIMIT = 170141183460469231731687303715884105727;
+type Pair(a: Int, b: Int);
+type Either = Left(a: Int, b: Int) | Right;
+state log: List[Int];
+state m: Map[Int, Int] = Map(1 -> 1);
+
+fn head(xs: List[Int]) -> Int = xs[0];
+fn list() -> Int = [LIMIT + 1, head([])].size;
+fn list_ok() -> Int = [head([]), LIMIT + 1].size;
+fn set() -> Int = Set(LIMIT + 1, head([])).size;
+fn keys() -> Int = Map(LIMIT + 1 -> head([])).size;
+fn values() -> Int = Map(1 -> LIMIT + 1, head([]) -> 1).size;
+fn record() -> Int = Pair(LIMIT + 1, b: head([])).a;
+
+fn variant() -> Int = {
+  let v = Left(LIMIT + 1, b: head([]));
+  return 2;
+}
+
+fn tuple() -> Int = {
+  let v = (LIMIT + 1, head([]));
+  return 2;
+}
+
+fn text() -> Int = "{LIMIT + 1} {head([])}".size;
+
+fn unused() -> Int = {
+  let x = LIMIT + 1;
+  return head([]);
+}
+
+fn unused_neg() -> Int = {
+  let x = -(0 - LIMIT - 1);
+  return head([]);
+}
+
+fn compared() -> Int = if LIMIT + 1 < head([]) then 1 else 2;
+fn contained() -> Int = if LIMIT + 1 in [head([])] then 1 else 2;
+fn back_again() -> Int = LIMIT + 1 - 1;
+fn product() -> Int = LIMIT * 2 - LIMIT;
+fn summed() -> Int = [LIMIT, 1, 0 - 5].sum();
+fn summed_by() -> Int = [1, 2].sum(x => if x == 1 then LIMIT else head([x + LIMIT]));
+fn power() -> Int = 2 ^ 127;
+fn with_change() -> Int = Pair(1, b: 2).with(a: LIMIT + 1, b: head([])).a;
+
+fn statement() -> Int = {
+  LIMIT + 1;
+  return head([]);
+}
+
+fn local_write() -> Int = {
+  var xs = [1];
+  xs[5] = LIMIT + 1;
+  return 1;
+}
+
+@uses(m.write)
+rule state_write() -> Int = {
+  m[head([])] = LIMIT + 1;
+  return 1;
+}
+
+@uses(log.write)
+rule state_push() -> Int = {
+  log.push(LIMIT + 1);
+  return head([]);
+}
+
+test t_list = {
+  assert (list() else 1) == 1;
+}
+
+test t_list_ok = {
+  assert (list_ok() else 1) == 1;
+}
+
+test t_set = {
+  assert (set() else 1) == 1;
+}
+
+test t_keys = {
+  assert (keys() else 1) == 1;
+}
+
+test t_values = {
+  assert (values() else 1) == 1;
+}
+
+test t_record = {
+  assert (record() else 1) == 1;
+}
+
+test t_variant = {
+  assert (variant() else 1) == 1;
+}
+
+test t_tuple = {
+  assert (tuple() else 1) == 1;
+}
+
+test t_text = {
+  assert (text() else 1) == 1;
+}
+
+test t_unused = {
+  assert (unused() else 1) == 1;
+}
+
+test t_unused_neg = {
+  assert (unused_neg() else 1) == 1;
+}
+
+test t_compared = {
+  assert (compared() else 1) == 1;
+}
+
+test t_contained = {
+  assert (contained() else 1) == 1;
+}
+
+test t_back = {
+  assert (back_again() else 1) == LIMIT;
+}
+
+test t_product = {
+  assert (product() else 1) == LIMIT;
+}
+
+test t_summed = {
+  assert (summed() else 1) == LIMIT - 4;
+}
+
+test t_summed_by = {
+  assert (summed_by() else 1) == 1;
+}
+
+test t_power = {
+  assert (power() else 1) == 1;
+}
+
+test t_with = {
+  assert (with_change() else 1) == 1;
+}
+
+test t_statement = {
+  assert (statement() else 1) == 1;
+}
+
+test t_local = {
+  assert (local_write() else 1) == 1;
+}
+
+test t_state = {
+  state_write() -> 1;
+}
+
+test t_push = {
+  state_push() -> fail Missing;
+}
+
+test t_state_else = {
+  assert (state_write() else 1) == 1;
+}
+
+test t_push_else = {
+  assert (state_push() else 1) == 1;
+}
+
+test nothing_was_kept = {
+  assert log == [] and m == Map(1 -> 1);
+}

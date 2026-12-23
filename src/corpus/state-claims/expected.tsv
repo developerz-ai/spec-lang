@@ -1,0 +1,14 @@
+claims.a_record_checks_its_fields	fail	E-CLAIM
+claims.a_change_checks_its_field	fail	E-CLAIM
+claims.a_variant_checks_its_fields	fail	E-CLAIM
+claims.a_variant_inside_a_variant	fail	E-CLAIM
+claims.stretch_too_far	fail	E-CLAIM
+claims.put_a_third	fail	E-CLAIM
+claims.put_a_key_out_of_range	fail	E-CLAIM
+claims.widen_below_lo	fail	E-CLAIM
+claims.tag_out_of_range	fail	E-CLAIM
+claims.a_var_of_a_claimed_type	fail	E-CLAIM
+claims.a_var_of_a_range	fail	E-CLAIM
+claims.a_key_of_a_var	fail	E-CLAIM
+claims.a_field_of_an_untyped_var	fail	E-CLAIM
+claims.a_record_that_is_no_longer_sized	fail	E-CLAIM

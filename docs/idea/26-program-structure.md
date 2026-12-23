@@ -1,6 +1,6 @@
 # Program structure
 
-> **Design.** Nothing here runs yet. How to lay out a program, from one file to a system with many targets.
+> **Design.** What of it runs: [status](README.md#what-runs). How to lay out a program, from one file to a system with many targets.
 
 **Structure exists to define logic fast and test it fast.** A module is the smallest piece whose logic can be tested alone. Everything below follows from that.
 
@@ -34,7 +34,7 @@ Cut by what changes together, never by layer. There is no folder for types, serv
 | In the same file, in this order | Why |
 |---|---|
 | `use` | what it needs |
-| types, records, sums | the words |
+| types, records, sums, constants | the words |
 | `state`, `flow` | what changes, and the moves allowed |
 | `pub` rules and queries, then private ones | what can happen |
 | pure `fn`s | how it is worked out |
@@ -42,13 +42,13 @@ Cut by what changes together, never by layer. There is no folder for types, serv
 | laws | what is always true |
 | tests | beside the logic they check |
 
-A formatter prints that order, so a model never decides it. Declaration order carries no meaning.
+That order is a habit for readers. The formatter keeps the written order, and declaration order carries no meaning.
 
 ## Four rules
 
 1. **A module owns its state.** Only its rules write it. Others call its `pub` rules and queries. So every law about a state can be checked by reading one module.
 2. **`use` has no cycles.** If `orders` uses `stock`, `stock` cannot use `orders`. It emits an event instead, and `orders` listens.
-3. **Modules name no target.** Only an `app` names backends, places and handlers. The same module runs in the interpreter and on every backend.
+3. **Modules name no target.** Only an `app` names backends and handlers, and says which target a place is. The same module runs in the interpreter and on every backend.
 4. **The `pub` part is the contract.** Types, effects and errors are stated there. Private parts are inferred and can change freely.
 
 ```slg
@@ -56,7 +56,7 @@ event reserved(order: Id[Order], item: Id[Item]);
 
 state free: Map[Id[Item], Int];
 
-@uses(free.write)
+@uses(free.write, reserved.emit)
 @guard(item in free else NoItem, free[item] > 0 else SoldOut)
 pub rule reserve(order: Id[Order], item: Id[Item]) = {
   free[item] = free[item] - 1;
@@ -100,7 +100,10 @@ law never_negative(t: Trace[reserve], i: Id[Item]) =
 | `vocab/` | kinds and notes this program adds | few; a vocabulary is a language extension ([09](09-vocabularies.md)) |
 | `foreign/` | contracts for code outside | every entry names its evidence |
 | `apps/` or `app.slg` | targets, places, handlers, what is exposed | no logic |
-| `spec-lang.lock` | vocabulary, backend and plan pins | committed |
+| `spec-lang.lock` | vocabulary, backend and plan pins, parity attestations | committed |
+| `spec-lang.ledger` | the evidence of every claim, written by `prove` ([04](04-evidence.md)) | committed |
+| `spec-lang.policy` | the evidence a release needs, and who may change what ([08](08-approval-and-anti-cheating.md)) | committed |
+| `spec-lang.landing.json` | the attestation of the last landing ([22](22-lifecycle.md)) | committed |
 | generated output | per backend, in the place its framework expects | never edited |
 
 Moving from 1 to 4 renames paths and changes no logic. Declarations keep their identity, so tests, evidence and history follow ([07](07-agent-loop.md)).
@@ -122,8 +125,8 @@ shop/
   screens/    dashboard.slg  orders.slg  settings.slg
   vocab/      house.slg
   foreign/
-    payments/ contract.slg  pretend.slg  real.ts  real.rb
-    storage/  contract.slg  pretend.slg  real.ts
+    payments/ contract.slg  pretend.slg  real/ts/  real/ruby/
+    storage/  contract.slg  pretend.slg  real/ts/
   out/        generated, ignored by git
 ```
 

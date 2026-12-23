@@ -29,7 +29,7 @@ module Hop
         )
       end
 
-      # const meadow_win (hop/tests/runs.slg:20)
+      # const meadow_win (hop/tests/runs.slg:24)
       # @why run right, with four held jumps: the gap, the first gem, the step past the crawler, the gap with the second gem
       def self.meadow_win
         return @meadow_win if defined?(@meadow_win)
@@ -47,7 +47,7 @@ module Hop
         ]
       end
 
-      # const ridge_win (hop/tests/runs.slg:27)
+      # const ridge_win (hop/tests/runs.slg:31)
       # @why found by a search over pad scripts: wait for the mover, ride it, hop the gem, then the high ground
       def self.ridge_win
         return @ridge_win if defined?(@ridge_win)

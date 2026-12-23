@@ -1,6 +1,6 @@
 # Games
 
-> **Design.** Nothing here runs yet. This doc covers deterministic simulation logic: how it would lower onto an in-house C++ sim today and onto anygame later, and what stays hand-written.
+> **Design.** What of it runs: [status](README.md#what-runs). This doc covers deterministic simulation logic: how it would lower onto an in-house C++ sim today and onto anygame later, and what stays hand-written.
 
 **Rule: the simulation is rules over a tick, the engine is a backend, and determinism is a claim the compiler checks instead of a lint.** Rendering, audio and the hot inner loops stay at machine altitude or in the engine. No feature has been measured here, so this doc claims no ratio.
 

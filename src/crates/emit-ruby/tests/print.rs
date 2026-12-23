@@ -4,12 +4,18 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_emit_ruby::PRINTER;
+use spec_lang_lir::eval::Config;
 use spec_lang_lir::{Lir, OutFile, Printer};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+/// Small programs, one for each thing the corpus does not show.
+fn programs() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs")
 }
 
 fn lower(project: &Path) -> Lir {
@@ -92,7 +98,7 @@ fn an_app_gets_its_libraries_runtimes_and_an_executable() {
     let game = PRINTER.app(&lower(&repo().join("pocs/platformer/src")), "SkyhopRuby").expect("prints");
     assert!(path(&game, "exe/skyhop").executable);
     let glue = String::from_utf8(path(&game, "lib/app.rb").bytes.clone()).expect("utf-8");
-    assert!(glue.contains("LIBRARIES = [Libs::Game, Libs::Raylib]"), "{glue}");
+    assert!(glue.contains("LIBRARIES = [Libs::Game, Libs::Cli, Libs::Raylib]"), "{glue}");
     let gemfile = String::from_utf8(path(&game, "Gemfile").bytes.clone()).expect("utf-8");
     assert!(gemfile.contains("gem \"ffi\", \"1.17.4\""), "{gemfile}");
 }
@@ -128,21 +134,125 @@ fn every_printed_file_parses_without_a_warning() {
     }
 }
 
-#[test]
-fn the_printed_checks_run_and_report_one_line_each() {
+/// The project printed for `project`, in a scratch directory.
+fn printed(name: &str, project: &Path) -> PathBuf {
+    let dir = scratch(name);
+    write(&dir, &PRINTER.tests(&lower(project)).expect("prints"));
+    dir
+}
+
+/// What `bin/test` prints, a line per check, and its exit code.
+fn run(dir: &Path, options: &[&str]) -> (Vec<String>, Option<i32>) {
+    let out = Command::new("ruby").arg("-w").arg(dir.join("bin/test")).args(options).output().expect("bin/test runs");
+    let warnings = String::from_utf8_lossy(&out.stderr);
+    assert!(!warnings.contains("warning"), "{warnings}");
+    (String::from_utf8_lossy(&out.stdout).lines().map(String::from).collect(), out.status.code())
+}
+
+/// The text of a field of a check's line.
+fn field<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    let (_, rest) = line.split_once(&format!("\"{name}\": \""))?;
+    rest.split_once('"').map(|(text, _)| text)
+}
+
+/// Every check of `tests/programs/<name>` ends in Ruby as it does in the LIR's evaluator.
+fn agrees(name: &str) {
     if !ruby() {
         return;
     }
-    let lir = lower(&repo().join("src/corpus/f24-rule-atomic"));
-    let dir = scratch("atomic");
-    write(&dir, &PRINTER.tests(&lir).expect("prints"));
-    let out = Command::new(dir.join("bin/test")).args(["--jobs", "1"]).output().expect("bin/test runs");
-    let said = String::from_utf8_lossy(&out.stdout);
-    let lines: Vec<&str> = said.lines().collect();
-    assert_eq!(lines.len(), lir.checks.len(), "{said}{}", String::from_utf8_lossy(&out.stderr));
-    for (line, check) in lines.iter().zip(&lir.checks) {
-        assert!(line.contains(&format!("{{\"check\": \"{}\"", check.name)), "{line}");
-        assert!(line.contains("\"status\": \"pass\""), "{line}");
+    let project = programs().join(name);
+    let expected: Vec<(String, &str)> = spec_lang_lir::eval::run_all(&lower(&project), Config::default())
+        .into_iter()
+        .map(|c| (c.name, c.status.as_str()))
+        .collect();
+    let dir = printed(name, &project);
+    let (lines, _) = run(&dir, &["--jobs", "2"]);
+    let got: Vec<(String, &str)> = lines
+        .iter()
+        .map(|l| (field(l, "check").expect("a name").to_string(), field(l, "status").expect("a status")))
+        .collect();
+    assert_eq!(got, expected, "{lines:#?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_row_on_a_test_is_a_run_of_it() {
+    agrees("rows");
+}
+
+#[test]
+fn a_check_line_has_a_status_and_when_it_passes_a_digest() {
+    if !ruby() {
+        return;
+    }
+    let project = repo().join("src/corpus/f24-rule-atomic");
+    let dir = printed("atomic", &project);
+    let few = ["--runs", "10", "--traces", "10"];
+    let (lines, code) = run(&dir, &[&["--jobs", "1"], &few[..]].concat());
+    assert_eq!((lines.len(), code), (lower(&project).checks.len(), Some(0)));
+    for line in &lines {
+        assert_eq!((field(line, "status"), field(line, "digest").map(str::len)), (Some("pass"), Some(16)), "{line}");
+    }
+
+    let shard = |i: &str| run(&dir, &[&["--shard", i], &few[..]].concat()).0;
+    let (even, odd) = (shard("0/2"), shard("1/2"));
+    for (k, line) in lines.iter().enumerate() {
+        assert_eq!((if k % 2 == 0 { &even } else { &odd }).get(k / 2), Some(line));
+    }
+    for wrong in ["2/2", "0/0", "1", "-1/2"] {
+        assert_eq!(run(&dir, &["--shard", wrong]), (Vec::new(), Some(2)), "{wrong}");
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The vectors of `scripts/corpus/README.md`.
+#[test]
+fn a_digest_is_fnv_1a_over_lines() {
+    if !ruby() {
+        return;
+    }
+    let dir = printed("digest", &repo().join("src/corpus/f24-rule-atomic"));
+    let script = "require 'spec/testing'
+        [[], ['true'], ['n = 2', 'fail Missing', 'board.next_no = 3'], ['t = \"é😀\"']].each do |lines|
+          puts lines.each_with_object(Spec::Testing::Digest.new) { |line, digest| digest.line(line) }
+        end";
+    let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let expected = ["cbf29ce484222325", "8c178da7271cb65d", "ac781f2d3272f319", "c3246ce1a0f63f07"];
+    assert_eq!(said.lines().collect::<Vec<_>>(), expected, "{}", String::from_utf8_lossy(&out.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_rule_names_every_state_a_call_of_it_writes() {
+    let files = PRINTER.tests(&lower(&programs().join("writes"))).expect("prints");
+    let program = String::from_utf8(path(&files, "lib/program.rb").bytes.clone()).expect("utf-8");
+    for (rule, writes) in [
+        ("quiet", Some("writes: %w[writes.n]")),
+        ("through", Some("writes: %w[writes.n]")),
+        ("both", Some("writes: %w[writes.n writes.seen]")),
+        ("look", None),
+    ] {
+        let name = format!("\"writes.{rule}\"");
+        let mut entries = program.split("\n  p.").filter(|e| e.starts_with("rule(") && e.contains(&name));
+        let entry = entries.next().unwrap_or_else(|| panic!("no {rule}: {program}"));
+        assert_eq!(entry.contains("writes:"), writes.is_some(), "{entry}");
+        assert!(writes.is_none_or(|w| entry.contains(w)), "{entry}");
+    }
+}
+
+#[test]
+fn a_projects_provenance_points_at_the_declarations() {
+    let files = PRINTER.tests(&lower(&repo().join("pocs/todo-app/src"))).expect("prints");
+    let text = |p: &str| String::from_utf8(path(&files, p).bytes.clone()).expect("utf-8");
+    let spans = text("provenance.json");
+    let add = spans.lines().find(|l| l.contains("\"decl\":\"todo.board.add\"")).expect("a span of the rule");
+    let number = |name: &str| -> usize {
+        let (_, rest) = add.split_once(&format!("\"{name}\":")).expect("a line number");
+        rest.split_once(',').expect("a comma").0.parse().expect("a number")
+    };
+    let board = text("lib/todo/board.rb");
+    let lines: Vec<&str> = board.lines().collect();
+    assert_eq!(lines[number("start") - 1].trim(), "# rule add (todo/board.slg:21)");
+    assert_eq!(lines[number("end") - 1], "    end");
 }

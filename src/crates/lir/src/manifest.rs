@@ -1,7 +1,8 @@
 //! An app's manifest: plain data a library's runtime reads. Nothing here
-//! knows a library: notes, triggers and shape parameters pass through as written.
+//! knows a library: notes, triggers and shape parameters pass through.
 
 use spec_lang_ir::{FnId, RuleId};
+use spec_lang_syntax::Span;
 
 /// A library's note or trigger with constant arguments: `bin("todo")`,
 /// `store(file(".todo.json"))`, `cli("add")`, `tick(60Hz)`.
@@ -23,7 +24,7 @@ pub struct NoteArg {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoteValue {
     Int(i128),
-    /// As written, escapes not processed.
+    /// The text itself, without the escapes it is written with.
     Text(String),
     /// A whole number with a unit: `60Hz`.
     Quantity {
@@ -64,8 +65,10 @@ pub struct Manifest {
     pub notes: Vec<Note>,
     /// `rules: [...]`, then the shape's parameters in the shape's order.
     pub params: Vec<AppParam>,
-    /// Every rule a named declaration can reach through calls, the named
-    /// ones included, in id order. Their parameters, types, defaults,
+    /// Where it is declared.
+    pub span: Span,
+    /// Every rule a named declaration can reach through calls, defaults and
+    /// checks, the named ones included, in id order. Their parameters, types, defaults,
     /// triggers and notes are in [`crate::Lir::rules`].
     pub rules: Vec<RuleId>,
 }

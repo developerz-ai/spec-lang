@@ -19,7 +19,7 @@ struct Pad {
   friend rt::Text show(const Pad& value);
 };
 
-// type hop.model.Rgb (hop/model.slg:9)
+// type hop.model.Rgb (hop/model.slg:15)
 struct Rgb {
   rt::Int r;
   rt::Int g;
@@ -29,9 +29,9 @@ struct Rgb {
   friend rt::Text show(const Rgb& value);
 };
 // Whether a value conforms to Rgb: its claims and its fields'.
-bool valid_rgb(const Rgb& value);
+bool valid(const Rgb& value);
 
-// type hop.model.Solid (hop/model.slg:11)
+// type hop.model.Solid (hop/model.slg:17)
 struct Solid {
   slg_program::hop::geom::Box box;
   slg_program::hop::model::Rgb color;
@@ -40,10 +40,10 @@ struct Solid {
   friend rt::Text show(const Solid& value);
 };
 // Whether a value conforms to Solid: its claims and its fields'.
-bool valid_solid(const Solid& value);
+bool valid(const Solid& value);
 
 // a one-way platform: it carries whoever lands on it from above and never blocks from the side or below
-// type hop.model.Mover (hop/model.slg:13)
+// type hop.model.Mover (hop/model.slg:19)
 struct Mover {
   rt::Int no;
   slg_program::hop::geom::Box home;
@@ -55,9 +55,9 @@ struct Mover {
   friend rt::Text show(const Mover& value);
 };
 // Whether a value conforms to Mover: its claims and its fields'.
-bool valid_mover(const Mover& value);
+bool valid(const Mover& value);
 
-// type hop.model.Gem (hop/model.slg:16)
+// type hop.model.Gem (hop/model.slg:22)
 struct Gem {
   rt::Int no;
   slg_program::hop::geom::Vec3 at;
@@ -66,10 +66,10 @@ struct Gem {
   friend rt::Text show(const Gem& value);
 };
 // Whether a value conforms to Gem: its claims and its fields'.
-bool valid_gem(const Gem& value);
+bool valid(const Gem& value);
 
 // a crawler patrols along x between lo and hi
-// type hop.model.Crawler (hop/model.slg:18)
+// type hop.model.Crawler (hop/model.slg:24)
 struct Crawler {
   rt::Int no;
   slg_program::hop::geom::Vec3 at;
@@ -82,9 +82,9 @@ struct Crawler {
   friend rt::Text show(const Crawler& value);
 };
 // Whether a value conforms to Crawler: its claims and its fields'.
-bool valid_crawler(const Crawler& value);
+bool valid(const Crawler& value);
 
-// type hop.model.Level (hop/model.slg:21)
+// type hop.model.Level (hop/model.slg:27)
 struct Level {
   rt::Text name;
   slg_program::hop::geom::Vec3 start;
@@ -98,18 +98,17 @@ struct Level {
   friend rt::Text show(const Level& value);
 };
 // Whether a value conforms to Level: its claims and its fields'.
-bool valid_level(const Level& value);
+bool valid(const Level& value);
 
-// type hop.model.Mode (hop/model.slg:31)
+// type hop.model.Mode (hop/model.slg:37)
 enum class Mode { Playing, Won, Lost };
 rt::Text show(Mode value);
 
 // riding names the mover the feet are on, so the body moves with it
-// type hop.model.Player (hop/model.slg:33)
+// type hop.model.Player (hop/model.slg:39)
 struct Player {
   slg_program::hop::geom::Vec3 at;
-  slg_program::hop::geom::Vec3 vel = rt::conforming(slg_program::hop::geom::Vec3{.x = 0_i, .y = 0_i, .z = 0_i},
-                                                    slg_program::hop::geom::valid_vec3, "a new Vec3");
+  slg_program::hop::geom::Vec3 vel = rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 0_i, .z = 0_i});
   bool grounded = false;
   rt::Int coyote = 0_i;
   bool jump_held = false;
@@ -120,6 +119,6 @@ struct Player {
   friend rt::Text show(const Player& value);
 };
 // Whether a value conforms to Player: its claims and its fields'.
-bool valid_player(const Player& value);
+bool valid(const Player& value);
 
 }  // namespace slg_program::hop::model

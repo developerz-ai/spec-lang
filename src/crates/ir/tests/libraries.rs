@@ -23,7 +23,7 @@ fn root(name: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 fn load(libs: &Path, src: &str) -> Result<Program, Vec<IrError>> {
-    let path = LibPath { dirs: vec![libs.to_path_buf()] };
+    let path = LibPath { dirs: vec![libs.to_path_buf()], ..LibPath::default() };
     load_sources_with(vec![("m".into(), "m.slg".into(), src.to_string())], &path).map_err(|f| f.errors)
 }
 
@@ -99,4 +99,29 @@ fn the_search_path_finds_libs_beside_the_project_first() {
     assert_eq!(path.find("bell").unwrap().canonicalize().unwrap(), dir.join("libs/bell").canonicalize().unwrap());
     assert!(path.find("cli").is_some(), "the builtin root comes last");
     assert!(load_project(&dir.join("app/src")).is_ok());
+}
+
+#[test]
+fn a_handler_two_libraries_offer_is_ambiguous() {
+    let gong = BELL_VOCAB.split("handler").nth(1).unwrap();
+    let gong = format!("@uses(bell.write)\nhandler{gong}");
+    let libs = root("two", &[("bell/vocab.slg", BELL_VOCAB), ("gong/vocab.slg", &gong)]);
+    let ding = "rule r() = { bell.ding(1); }\n";
+    let e = load(&libs, &format!("use bell;\nuse gong;\n{ding}")).unwrap_err();
+    assert_eq!(e[0].code, "E-NAME-AMBIG", "{e:?}");
+    assert!(e[0].message.contains("`bell` and `gong`"), "{}", e[0].message);
+    // One of them is not.
+    assert!(load(&libs, &format!("use gong;\n{ding}")).is_ok());
+}
+
+#[test]
+fn a_library_held_in_memory_needs_no_disk() {
+    let files = [("vocab.slg", "@allows(app) note bin(name: Text);\n"), ("contract.slg", "pub fn one() -> Int = 1;\n")]
+        .map(|(name, text)| (Path::new("held/small").join(name), text.to_string()));
+    let path = LibPath { dirs: vec!["held".into()], files: files.into() };
+    let sources =
+        vec![("m".to_string(), "m.slg".to_string(), "use small;\nfn two() -> Int = small.one() + 1;\n".to_string())];
+    let p = spec_lang_ir::load_sources_with(sources, &path).unwrap_or_else(|f| panic!("{}", f.render()));
+    assert!(p.library("small").is_some());
+    assert!(p.find_decl("small.one").is_ok());
 }

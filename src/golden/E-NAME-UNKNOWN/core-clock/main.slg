@@ -1,0 +1,1 @@
+test waits = { clock.advance(1); } //~ E-NAME-UNKNOWN

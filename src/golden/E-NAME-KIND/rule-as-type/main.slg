@@ -1,0 +1,2 @@
+rule up() = { }
+type Counter(step: up); //~ E-NAME-KIND

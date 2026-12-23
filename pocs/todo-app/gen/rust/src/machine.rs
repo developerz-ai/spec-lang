@@ -2,6 +2,7 @@
 
 use crate::rt::{self, Failure, Int, Opt, R, Show};
 use crate::rt::rng::Rng;
+use crate::rt::program::{Check, LawDecl, Program, TestDecl};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Every state's value at one moment.
@@ -39,16 +40,77 @@ pub struct Handlers {
     pub out: PretendOut,
 }
 
-/// One run of the program: the world, the handlers' state.
+/// One run of the program: the world and the handlers' state, with what an open step puts back.
 #[derive(Clone, Debug)]
 pub struct Machine {
     pub world: World,
     pub handlers: Handlers,
+    log: rt::undo::Log<Undo>,
+}
+
+/// What puts one write back: the keys that lead to its place, and what was there.
+#[derive(Clone, Debug)]
+pub enum Undo {
+    SetTasksAt(Int, Option<crate::todo::model::Task>),
+    SetNextNo(Int),
+    SetTasksAtStatus(Int, crate::todo::model::Status),
+    SetTasksAtTitle(Int, String),
+    RemoveTasks((Int, crate::todo::model::Task)),
+    SetOutSent(Vec<String>),
 }
 
 impl Machine {
-    /// The initial world: every state's initial value, checked against its type.
-    pub fn new() -> R<Machine> {
+    /// `todo.board.tasks[..] = value`
+    pub fn set_tasks_at(&mut self, k0: Int, value: crate::todo::model::Task) {
+        let old = self.world.tasks.insert(k0, value);
+        self.log.push(Undo::SetTasksAt(k0, old));
+    }
+    /// `todo.board.next_no = value`
+    pub fn set_next_no(&mut self, value: Int) {
+        let old = std::mem::replace(&mut self.world.next_no, value);
+        self.log.push(Undo::SetNextNo(old));
+    }
+    /// `todo.board.tasks[..].status = value`
+    pub fn set_tasks_at_status(
+        &mut self,
+        k0: Int,
+        value: crate::todo::model::Status,
+    ) -> R<()> {
+        let old = std::mem::replace(
+            &mut rt::slot(&mut self.world.tasks, &k0)?.status,
+            value,
+        );
+        self.log.push(Undo::SetTasksAtStatus(k0, old));
+        Ok(())
+    }
+    /// `todo.board.tasks[..].title = value`
+    pub fn set_tasks_at_title(&mut self, k0: Int, value: String) -> R<()> {
+        let old = std::mem::replace(
+            &mut rt::slot(&mut self.world.tasks, &k0)?.title,
+            value,
+        );
+        self.log.push(Undo::SetTasksAtTitle(k0, old));
+        Ok(())
+    }
+    /// `todo.board.tasks.remove(value)`
+    pub fn remove_tasks(&mut self, value: Int) {
+        let Some(old) = self.world.tasks.remove_entry(&value) else { return };
+        self.log.push(Undo::RemoveTasks(old));
+    }
+    /// `out.sent = value`
+    pub fn set_out_sent(&mut self, value: Vec<String>) {
+        let old = std::mem::replace(&mut self.handlers.out.sent, value);
+        self.log.push(Undo::SetOutSent(old));
+    }
+}
+
+impl Program for Machine {
+    type World = World;
+    type Event = Event;
+    type Out = Out;
+    type Pools = Pools;
+    type Undo = Undo;
+    fn start() -> R<Machine> {
         let tasks = BTreeMap::new();
         let next_no = 1;
         rt::claim(
@@ -66,16 +128,153 @@ impl Machine {
                     sent: Vec::<String>::new(),
                 },
             },
+            log: rt::undo::Log::default(),
         })
     }
-    /// One atomic step: on any halt, the world and the handlers' state go back to what they were.
-    pub fn atomic<T>(&mut self, step: impl FnOnce(&mut Machine) -> R<T>) -> R<T> {
-        let saved = (self.world.clone(), self.handlers.clone());
-        let result = step(self);
-        if result.is_err() {
-            (self.world, self.handlers) = saved;
+    fn world(&self) -> &World {
+        &self.world
+    }
+    fn set_world(&mut self, world: World) {
+        self.world = world;
+    }
+    fn undo_log(&mut self) -> &mut rt::undo::Log<Undo> {
+        &mut self.log
+    }
+    fn put_back(&mut self, undo: Undo) -> R<()> {
+        match undo {
+            Undo::SetTasksAt(k0, old) => {
+                rt::undo::entry(&mut self.world.tasks, k0, old);
+            }
+            Undo::SetNextNo(old) => {
+                self.world.next_no = old;
+            }
+            Undo::SetTasksAtStatus(k0, old) => {
+                rt::slot(&mut self.world.tasks, &k0)?.status = old;
+            }
+            Undo::SetTasksAtTitle(k0, old) => {
+                rt::slot(&mut self.world.tasks, &k0)?.title = old;
+            }
+            Undo::RemoveTasks(old) => {
+                self.world.tasks.insert(old.0, old.1);
+            }
+            Undo::SetOutSent(old) => {
+                self.handlers.out.sent = old;
+            }
         }
-        result
+        Ok(())
+    }
+    fn digest_world(world: &World) {
+        rt::digest::value("todo.board.tasks", &world.tasks);
+        rt::digest::value("todo.board.next_no", &world.next_no);
+    }
+    fn tests() -> &'static [TestDecl<Machine>] {
+        crate::checks::TESTS
+    }
+    fn laws() -> &'static [LawDecl<Machine>] {
+        crate::checks::LAWS
+    }
+    fn checks() -> &'static [Check<Machine>] {
+        crate::checks::CHECKS
+    }
+    fn pools(worlds: &[World]) -> Pools {
+        let mut p0 = BTreeSet::new();
+        for world in worlds {
+            p0.extend(world.tasks.keys().cloned());
+        }
+        Pools {
+            p0: p0.into_iter().collect(),
+        }
+    }
+    fn random_world(&mut self, rng: &mut Rng) -> R<World> {
+        let (m, pools) = (self, &Pools::default());
+        Ok(World {
+            tasks: crate::draw::map_task_no_task(m, rng, pools)?,
+            next_no: crate::draw::task_no(m, rng, pools)?,
+        })
+    }
+    fn random_event(&mut self, rng: &mut Rng, pools: &Pools, rule: usize) -> R<Event> {
+        let m = self;
+        match rule {
+            0 => {
+                Ok(Event::Add {
+                    title: crate::draw::title(m, rng, pools)?,
+                    priority: crate::draw::priority(m, rng, pools)?,
+                    tags: crate::draw::set_tag(m, rng, pools)?,
+                })
+            }
+            1 => {
+                Ok(Event::List {
+                    all: crate::draw::bool(m, rng, pools)?,
+                    tag: crate::draw::option_tag(m, rng, pools)?,
+                })
+            }
+            2 => {
+                Ok(Event::Done {
+                    no: crate::draw::task_no(m, rng, pools)?,
+                })
+            }
+            3 => {
+                Ok(Event::Reopen {
+                    no: crate::draw::task_no(m, rng, pools)?,
+                })
+            }
+            4 => {
+                Ok(Event::Rename {
+                    no: crate::draw::task_no(m, rng, pools)?,
+                    title: crate::draw::title(m, rng, pools)?,
+                })
+            }
+            5 => {
+                Ok(Event::Remove {
+                    no: crate::draw::task_no(m, rng, pools)?,
+                })
+            }
+            6 => Ok(Event::Clear {}),
+            7 => Ok(Event::Stats {}),
+            _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
+        }
+    }
+    fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
+        Ok(
+            match event {
+                Event::Add { title, priority, tags } => {
+                    rt::settle(
+                            crate::todo::board::add(
+                                self,
+                                title.clone(),
+                                Some(priority.clone()),
+                                Some(tags.clone()),
+                            ),
+                        )?
+                        .map(Out::Int)
+                }
+                Event::List { all, tag } => {
+                    rt::settle(
+                            crate::todo::board::list(self, Some(*all), Some(tag.clone())),
+                        )?
+                        .map(Out::Unit)
+                }
+                Event::Done { no } => {
+                    rt::settle(crate::todo::board::done(self, *no))?.map(Out::Unit)
+                }
+                Event::Reopen { no } => {
+                    rt::settle(crate::todo::board::reopen(self, *no))?.map(Out::Unit)
+                }
+                Event::Rename { no, title } => {
+                    rt::settle(crate::todo::board::rename(self, *no, title.clone()))?
+                        .map(Out::Unit)
+                }
+                Event::Remove { no } => {
+                    rt::settle(crate::todo::board::remove(self, *no))?.map(Out::Unit)
+                }
+                Event::Clear {} => {
+                    rt::settle(crate::todo::board::clear(self))?.map(Out::Int)
+                }
+                Event::Stats {} => {
+                    rt::settle(crate::todo::board::stats(self))?.map(Out::Unit)
+                }
+            },
+        )
     }
 }
 
@@ -86,7 +285,7 @@ pub fn out_line(m: &mut Machine, text: String) -> R<()> {
         let tmp1 = text.clone();
         sent.push(tmp1);
     };
-    m.handlers.out.sent = sent;
+    m.set_out_sent(sent);
     Ok(reply)
 }
 
@@ -170,124 +369,6 @@ impl Show for Event {
     }
 }
 
-impl Event {
-    /// A call of rule number `rule` with arguments drawn from its parameters' types.
-    pub fn random(
-        m: &mut Machine,
-        rng: &mut Rng,
-        pools: &Pools,
-        rule: usize,
-    ) -> R<Event> {
-        Ok(
-            match rule {
-                0 => {
-                    Event::Add {
-                        title: crate::draw::title(m, rng, pools)?,
-                        priority: crate::draw::priority(m, rng, pools)?,
-                        tags: crate::draw::set_tag(m, rng, pools)?,
-                    }
-                }
-                1 => {
-                    Event::List {
-                        all: crate::draw::bool(m, rng, pools)?,
-                        tag: crate::draw::option_tag(m, rng, pools)?,
-                    }
-                }
-                2 => {
-                    Event::Done {
-                        no: crate::draw::task_no(m, rng, pools)?,
-                    }
-                }
-                3 => {
-                    Event::Reopen {
-                        no: crate::draw::task_no(m, rng, pools)?,
-                    }
-                }
-                4 => {
-                    Event::Rename {
-                        no: crate::draw::task_no(m, rng, pools)?,
-                        title: crate::draw::title(m, rng, pools)?,
-                    }
-                }
-                5 => {
-                    Event::Remove {
-                        no: crate::draw::task_no(m, rng, pools)?,
-                    }
-                }
-                6 => Event::Clear {},
-                7 => Event::Stats {},
-                _ => return Err(rt::stop("E-GEN", "no such rule")),
-            },
-        )
-    }
-    /// The call as one step from outside: its value or its refusal.
-    pub fn call(&self, m: &mut Machine) -> R<Reply> {
-        Ok(
-            match self {
-                Event::Add { title, priority, tags } => {
-                    match rt::settle(
-                        crate::todo::board::add(
-                            m,
-                            title.clone(),
-                            Some(priority.clone()),
-                            Some(tags.clone()),
-                        ),
-                    )? {
-                        Ok(v) => Reply::Ok(Out::Int(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::List { all, tag } => {
-                    match rt::settle(
-                        crate::todo::board::list(m, Some(*all), Some(tag.clone())),
-                    )? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::Done { no } => {
-                    match rt::settle(crate::todo::board::done(m, *no))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::Reopen { no } => {
-                    match rt::settle(crate::todo::board::reopen(m, *no))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::Rename { no, title } => {
-                    match rt::settle(
-                        crate::todo::board::rename(m, *no, title.clone()),
-                    )? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::Remove { no } => {
-                    match rt::settle(crate::todo::board::remove(m, *no))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::Clear {} => {
-                    match rt::settle(crate::todo::board::clear(m))? {
-                        Ok(v) => Reply::Ok(Out::Int(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-                Event::Stats {} => {
-                    match rt::settle(crate::todo::board::stats(m))? {
-                        Ok(v) => Reply::Ok(Out::Unit(v)),
-                        Err(f) => Reply::Err(f),
-                    }
-                }
-            },
-        )
-    }
-}
-
 /// What a rule gives, one variant per result type.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Out {
@@ -305,44 +386,16 @@ impl Show for Out {
 }
 
 /// A step's reply: the rule's value or its refusal.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Reply {
-    Ok(Out),
-    Err(Failure),
-}
+pub type Reply = rt::trace::Reply<Out>;
 
-impl Show for Reply {
-    fn show(&self) -> String {
-        match self {
-            Reply::Ok(v) => format!("Ok({})", v.show()),
-            Reply::Err(f) => format!("Err({})", f.show()),
-        }
-    }
-}
+/// One step of a trace: the call, its reply, the world before and after.
+pub type Step = rt::trace::Step<Event, Out, World>;
+
+/// What a law reads.
+pub type Trace = rt::trace::Trace<Event, Out, World>;
 
 /// Values already in a world, by declared type: the keys of each state declared `Map[K, V]` and the elements of each `Set[K]`.
 #[derive(Clone, Debug, Default)]
 pub struct Pools {
     pub p0: Vec<Int>,
-}
-
-impl Pools {
-    pub fn of(worlds: &[World]) -> Pools {
-        let mut p0 = BTreeSet::new();
-        for w in worlds {
-            p0.extend(w.tasks.keys().cloned());
-        }
-        Pools {
-            p0: p0.into_iter().collect(),
-        }
-    }
-}
-
-/// A world drawn from the states' declared types, state by state.
-pub fn random_world(m: &mut Machine, rng: &mut Rng) -> R<World> {
-    let pools = Pools::default();
-    Ok(World {
-        tasks: crate::draw::map_task_no_task(m, rng, &pools)?,
-        next_no: crate::draw::task_no(m, rng, &pools)?,
-    })
 }

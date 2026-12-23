@@ -1,326 +1,353 @@
-//! The program-wide decisions made once, before any file is printed: each module's file and import alias,
-//! each declaration's TypeScript name, each state's property, each field's property, and which functions
-//! read or change the world (and so take `w`).
+//! The program-wide decisions made once, before any file is printed: each module's file and import alias, and the
+//! name of everything declared. What the program can do is not decided here: [`Facts`] says it.
 
 use crate::names::{camel, pascal};
-use spec_lang_ir::{FnId, ModuleId};
-use spec_lang_lir::node::{Block, Expr, ExprKind, Place, PlaceRoot};
-use spec_lang_lir::program::{Body, TypeDef};
-use spec_lang_lir::{Lir, walk};
-use std::collections::BTreeSet;
+use spec_lang_emit::names::{Unique, distinct, kebab, state_names};
+use spec_lang_ir::{FnId, HandlerId, LawId, ModuleId, RuleId, StateId, TypeId};
+use spec_lang_lir::facts::Facts;
+use spec_lang_lir::node::{Expr, ExprKind, StmtKind};
+use spec_lang_lir::program::{Body, Field, Info, TypeDef};
+use spec_lang_lir::{ClaimId, DTy, Lir, Prim, walk};
+use std::collections::{BTreeMap, BTreeSet};
 
-/// Paths and names the generated project itself uses, so a module may not take them.
-const TAKEN_PATHS: &[&str] = &["runtime", "lib", "machine", "program", "main", "app"];
+/// First parts of a module's path that the project has files or directories for, in `src/` or in `test/`.
+const TAKEN_PATHS: &[&str] =
+    &["runtime", "lib", "machine", "program", "main", "app", "support", "pretend", "checks", "run"];
+
+/// Names the files of a module and of its tests use for themselves: imports, and the world a function is given. Nothing
+/// a program declares gets one, and no local.
+pub const OWN: &[&str] = &["rt", "check", "w", "_w", "World", "WorldValue", "worldType"];
+
+/// Those of the files around the modules, which read a module through its alias.
+const AROUND: &[&str] = &["a", "_a", "r", "v", "fx", "program", "states", "pretend", "suite", "checks", "tests", "app"];
+
+/// What every world, and every handler, has beside the program's own.
+const WORLD_MEMBERS: &[&str] = &["fx", "save", "restore", "value", "constructor"];
+const HANDLER_MEMBERS: &[&str] = &["save", "restore", "constructor"];
+
+/// One module's file.
+#[derive(Debug)]
+pub struct ModuleFile {
+    /// `src/todo/board.ts`; empty for `core`, which has none.
+    pub path: String,
+    /// `test/todo/board.ts`, where its tests are.
+    pub tests: String,
+    /// The name other files import it under, and its tests.
+    pub alias: String,
+    pub tests_alias: String,
+    /// Every top-level name of the file.
+    pub names: BTreeSet<String>,
+}
 
 #[derive(Debug)]
 pub struct Plan<'l> {
     pub lir: &'l Lir,
-    /// Per module: its file (`src/todo/board.ts`), or empty for `core`.
-    pub module_file: Vec<String>,
-    /// Per module: its `.slg` file relative to the project (`todo/board.slg`).
-    pub module_slg: Vec<String>,
-    /// Per module: the alias other files import it under.
-    pub module_alias: Vec<String>,
-    /// Per module: every top-level name it declares.
-    pub module_names: Vec<BTreeSet<String>>,
-    pub type_name: Vec<String>,
-    pub fn_name: Vec<String>,
-    pub rule_name: Vec<String>,
-    pub const_name: Vec<String>,
-    pub law_name: Vec<String>,
-    pub test_name: Vec<String>,
-    /// A constant that is a literal is a plain `const`; any other is computed once, on first use.
-    pub const_lazy: Vec<bool>,
-    pub state_prop: Vec<String>,
+    pub facts: Facts,
+    modules: Vec<ModuleFile>,
+    /// By qualified name: every type, `fn`, rule, constant, law and test.
+    declared: BTreeMap<&'l str, String>,
+    /// By qualified name: the data beside a `foreign` declaration's function.
+    foreign: BTreeMap<&'l str, String>,
+    /// The claims some write asks on their own, which are values of their module's file.
+    claims: BTreeMap<ClaimId, String>,
+    states: Vec<String>,
     /// Per type, per variant (one for a record), per field: its property.
-    pub field_prop: Vec<Vec<Vec<String>>>,
-    pub handler_prop: Vec<String>,
+    fields: Vec<Vec<Vec<String>>>,
+    handlers: Vec<String>,
     /// Per handler, per operation: its method.
-    pub op_name: Vec<Vec<String>>,
-    /// A `fn` takes the world when its body reads a state, calls a rule, performs an effect, or calls a `fn` that does.
-    pub fn_world: Vec<bool>,
+    ops: Vec<Vec<String>>,
+    /// Names in `src/program.ts`, by id.
+    rules: Vec<String>,
+    fns: Vec<String>,
+    laws: Vec<String>,
 }
 
 impl<'l> Plan<'l> {
     pub fn new(lir: &'l Lir) -> Self {
-        let module_file: Vec<String> = lir
-            .modules
-            .iter()
-            .enumerate()
-            .map(|(i, m)| {
-                if i == 0 {
-                    return String::new();
-                }
-                let mut parts: Vec<String> = m.name.split('.').map(crate::names::kebab).collect();
-                if let Some(first) = parts.first_mut()
-                    && TAKEN_PATHS.contains(&first.as_str())
-                {
-                    first.push_str("-module");
-                }
-                format!("src/{}.ts", parts.join("/"))
-            })
-            .collect();
-        let module_slg = lir.modules.iter().map(|m| format!("{}.slg", m.name.replace('.', "/"))).collect();
-
-        let type_name = lir.types.iter().map(|t| pascal(&t.info.name)).collect();
-        let fn_name = lir.fns.iter().map(|f| camel(&f.info.name)).collect();
-        let rule_name = lir.rules.iter().map(|r| camel(&r.info.name)).collect();
-        let const_name = lir.consts.iter().map(|c| camel(&c.info.name)).collect();
-        let law_name = lir.laws.iter().map(|l| camel(&l.info.name)).collect();
-        let test_name = lir.tests.iter().map(|t| camel(&t.info.name)).collect();
-        let const_lazy = lir.consts.iter().map(|c| !is_literal(&c.value)).collect();
-
         let mut plan = Plan {
             lir,
-            module_file,
-            module_slg,
-            module_alias: Vec::new(),
-            module_names: vec![BTreeSet::new(); lir.modules.len()],
-            type_name,
-            fn_name,
-            rule_name,
-            const_name,
-            law_name,
-            test_name,
-            const_lazy,
-            state_prop: Vec::new(),
-            field_prop: Vec::new(),
-            handler_prop: lir.handlers.iter().map(|h| camel(&h.name)).collect(),
-            op_name: lir.handlers.iter().map(|h| h.ops.iter().map(|o| method(&o.name)).collect()).collect(),
-            fn_world: vec![false; lir.fns.len()],
+            facts: Facts::of(lir),
+            modules: Vec::new(),
+            declared: BTreeMap::new(),
+            foreign: BTreeMap::new(),
+            claims: BTreeMap::new(),
+            states: state_names(lir, "", |n| member(camel(n), WORLD_MEMBERS)),
+            fields: lir.types.iter().map(|t| fields_of(&t.def)).collect(),
+            handlers: unique(lir.handlers.iter().map(|h| camel(&h.name))),
+            ops: lir.handlers.iter().map(|h| methods(h.ops.iter().map(|o| o.name.as_str()))).collect(),
+            rules: Vec::new(),
+            fns: Vec::new(),
+            laws: Vec::new(),
         };
-        plan.names();
-        plan.aliases();
-        plan.states();
-        plan.fields();
-        plan.world();
+        let asked = claims_asked(lir);
+        for m in &lir.modules {
+            let names = plan.name_module(m.id, &asked);
+            let path = module_path(&m.name);
+            plan.modules.push(ModuleFile {
+                path: format!("src/{path}.ts"),
+                tests: format!("test/{path}.ts"),
+                alias: String::new(),
+                tests_alias: String::new(),
+                names,
+            });
+        }
+        let mut around = plan.name_aliases();
+        plan.name_tests();
+        let mut info = |i: &Info, kind: &str| around.take(&(camel(&i.qualified) + kind));
+        plan.rules = lir.rules.iter().map(|r| info(&r.info, "Rule")).collect();
+        plan.fns = lir.fns.iter().map(|f| info(&f.info, "Fn")).collect();
+        plan.laws = lir.laws.iter().map(|l| info(&l.info, "Law")).collect();
         plan
     }
 
-    fn names(&mut self) {
+    /// Names everything a module declares, each different from the others of its file; every name of the file.
+    fn name_module(&mut self, m: ModuleId, asked: &BTreeSet<ClaimId>) -> BTreeSet<String> {
         let lir = self.lir;
-        let mut add = |m: ModuleId, n: &str| {
-            self.module_names[m.index()].insert(n.to_string());
+        let own = |i: &&'l Info| i.module == m;
+        let types: Vec<&Info> = lir.types.iter().filter(|t| !t.builtin).map(|t| &t.info).filter(own).collect();
+        let fns = lir.fns.iter().map(|f| &f.info);
+        let rules = lir.rules.iter().map(|r| &r.info);
+        let consts = lir.consts.iter().map(|c| &c.info);
+        let laws = lir.laws.iter().map(|l| &l.info);
+        let values: Vec<&Info> = fns.chain(rules).chain(consts).chain(laws).filter(own).collect();
+
+        let mut file = Unique::new("");
+        OWN.iter().for_each(|n| file.reserve(*n));
+        let mut names = BTreeSet::new();
+        for (infos, spell) in [(types, pascal as fn(&str) -> String), (values, camel)] {
+            for (info, name) in infos.iter().zip(distinct(infos.iter().copied(), "", spell)) {
+                let name = file.take(&name);
+                names.insert(name.clone());
+                self.declared.insert(&info.qualified, name);
+            }
+        }
+        let mut more = |wanted: String| {
+            let name = file.take(&wanted);
+            names.insert(name.clone());
+            name
         };
-        for (t, n) in lir.types.iter().zip(&self.type_name) {
-            add(t.info.module, n);
+        let bodies = lir.fns.iter().map(|f| (&f.info, &f.body)).chain(lir.rules.iter().map(|r| (&r.info, &r.body)));
+        for (info, body) in bodies.filter(|(i, _)| i.module == m) {
+            if matches!(body, Body::Extern(_)) {
+                self.foreign
+                    .insert(&info.qualified, more(format!("{}Foreign", self.declared[info.qualified.as_str()])));
+            }
         }
-        for (f, n) in lir.fns.iter().zip(&self.fn_name) {
-            add(f.info.module, n);
+        for c in asked.iter().filter(|c| lir.claim(**c).module == m) {
+            self.claims.insert(*c, more(claim_word(lir, *c)));
         }
-        for (r, n) in lir.rules.iter().zip(&self.rule_name) {
-            add(r.info.module, n);
-        }
-        for (c, n) in lir.consts.iter().zip(&self.const_name) {
-            add(c.info.module, n);
-        }
-        for (l, n) in lir.laws.iter().zip(&self.law_name) {
-            add(l.info.module, n);
-        }
+        names
     }
 
-    /// The last part of the module's path, longer where two modules would share one.
-    fn aliases(&mut self) {
-        let lir = self.lir;
-        // Names the generated files give their own values.
-        let mut taken: BTreeSet<String> =
-            ["a", "r", "v", "program", "states", "worldType", "pretend", "suite", "checks", "tests", "app"]
-                .map(String::from)
-                .into();
-        for m in &lir.modules {
+    /// An alias is the last part of the module's path, longer where two modules would share one. Gives the names no other
+    /// value of the files around the modules may have.
+    fn name_aliases(&mut self) -> Unique {
+        let mut taken = Unique::new("");
+        OWN.iter().chain(AROUND).for_each(|n| taken.reserve(*n));
+        self.modules.iter().flat_map(|m| &m.names).for_each(|n| taken.reserve(n));
+        for (m, file) in self.lir.modules.iter().zip(&mut self.modules) {
             let parts: Vec<&str> = m.name.split('.').collect();
-            let mut alias = String::new();
-            for k in 1..=parts.len() {
-                alias = camel(&parts[parts.len() - k..].join("_"));
-                if !taken.contains(&alias) && !self.module_names.iter().any(|ns| ns.contains(&alias)) {
-                    break;
-                }
+            let suffixes = (0..parts.len()).rev().map(|k| camel(&parts[k..].join(".")));
+            let whole = camel(&m.name);
+            let free = suffixes.into_iter().find(|a| !taken.is_taken(a)).unwrap_or(whole);
+            file.alias = taken.take(&free);
+        }
+        self.modules.iter_mut().for_each(|file| file.tests_alias = taken.take(&format!("{}Tests", file.alias)));
+        taken
+    }
+
+    /// Names every test, each different from the others of its module and from what their file imports.
+    fn name_tests(&mut self) {
+        for m in &self.lir.modules {
+            let mut file = Unique::new("");
+            OWN.iter().for_each(|n| file.reserve(*n));
+            self.modules.iter().for_each(|m| file.reserve(&m.alias));
+            let tests: Vec<&Info> = self.lir.tests.iter().map(|t| &t.info).filter(|i| i.module == m.id).collect();
+            for (info, name) in tests.iter().zip(distinct(tests.iter().copied(), "", camel)) {
+                self.declared.insert(&info.qualified, file.take(&name));
             }
-            while taken.contains(&alias) || self.module_names.iter().any(|ns| ns.contains(&alias)) {
-                alias.push_str("Module");
-            }
-            taken.insert(alias.clone());
-            self.module_alias.push(alias);
         }
     }
 
-    /// A state's property on the world: its name, or with its module's where two states share one.
-    fn states(&mut self) {
-        let lir = self.lir;
-        let leaf: Vec<String> = lir.states.iter().map(|s| camel(&s.info.name)).collect();
-        let world_members = ["fx", "save", "restore", "value", "constructor"];
-        self.state_prop = lir
-            .states
-            .iter()
-            .enumerate()
-            .map(|(i, s)| {
-                let shared = leaf.iter().filter(|n| **n == leaf[i]).count() > 1;
-                let mut p = if shared { camel(&s.info.qualified.replace('.', "_")) } else { leaf[i].clone() };
-                if world_members.contains(&p.as_str()) {
-                    p.push('_');
-                }
-                p
-            })
-            .collect();
+    // ---- names ----
+
+    pub fn module(&self, m: ModuleId) -> &ModuleFile {
+        &self.modules[m.index()]
     }
 
-    fn fields(&mut self) {
-        let props = |fields: &[spec_lang_lir::program::Field], sum: bool| -> Vec<String> {
-            let mut out: Vec<String> = Vec::new();
-            for f in fields {
-                let mut p = camel(&f.name);
-                if (sum && p == "kind") || out.contains(&p) {
-                    p = format!("{p}_");
-                }
-                out.push(p);
-            }
-            out
-        };
-        self.field_prop = self
-            .lir
-            .types
-            .iter()
-            .map(|t| match &t.def {
-                TypeDef::Record { fields } => vec![props(fields, false)],
-                TypeDef::Sum { variants } => variants.iter().map(|v| props(&v.fields, true)).collect(),
-                _ => Vec::new(),
-            })
-            .collect();
+    /// `todo.board (todo/board.slg)`.
+    pub fn source(&self, m: ModuleId) -> String {
+        let name = &self.lir.modules[m.index()].name;
+        format!("{name} ({}.slg)", name.replace('.', "/"))
     }
 
-    /// Which `fn`s need `w`: a fixed point over calls.
-    fn world(&mut self) {
-        let lir = self.lir;
-        let direct: Vec<(bool, Vec<FnId>)> = lir
-            .fns
-            .iter()
-            .map(|f| {
-                let mut uses = false;
-                let mut calls = Vec::new();
-                let mut see = |e: &Expr| scan(e, &mut uses, &mut calls);
-                for p in &f.params {
-                    if let Some(d) = &p.default {
-                        walk::exprs(d, &mut see);
-                    }
-                }
-                if let Body::Expr(e) = &f.body {
-                    walk::exprs(e, &mut see);
-                }
-                (uses, calls)
-            })
-            .collect();
-        let mut world: Vec<bool> = direct.iter().map(|(u, _)| *u).collect();
-        loop {
-            let mut changed = false;
-            for (i, (_, calls)) in direct.iter().enumerate() {
-                if !world[i] && calls.iter().any(|c| world[c.index()]) {
-                    world[i] = true;
-                    changed = true;
-                }
-            }
-            if !changed {
-                break;
-            }
-        }
-        self.fn_world = world;
-    }
-
-    /// Whether evaluating `e` reads or changes the world.
-    pub fn needs_world(&self, e: &Expr) -> bool {
-        let mut uses = false;
-        let mut calls = Vec::new();
-        walk::exprs(e, &mut |x| scan(x, &mut uses, &mut calls));
-        uses || calls.iter().any(|c| self.fn_world[c.index()])
-    }
-
-    /// The `.slg` position of a span: `todo/board.slg:21`.
-    pub fn slg(&self, module: ModuleId, span: spec_lang_syntax::Span) -> String {
-        let line = self.lir.sources.get(span.file).map_or(0, |f| f.line_col(span.lo).0);
-        format!("{}:{line}", self.module_slg[module.index()])
-    }
-
-    /// Every module whose file is printed, in id order.
-    pub fn printed_modules(&self) -> impl Iterator<Item = ModuleId> + '_ {
+    /// Every module whose file is printed, in id order: all but the built-in `core`.
+    pub fn modules(&self) -> impl Iterator<Item = ModuleId> + '_ {
         self.lir.modules.iter().skip(1).map(|m| m.id)
     }
-}
 
-/// Every local name a statement under `b` assigns: a `var` never assigned prints as `const`.
-pub fn assigned_in_block(b: &Block, out: &mut BTreeSet<String>) {
-    for s in &b.stmts {
-        use spec_lang_lir::node::StmtKind as K;
-        match &s.kind {
-            K::Assign { place, .. } | K::Mutate { place, .. } => {
-                if let PlaceRoot::Local(n) = &place.root {
-                    out.insert(n.clone());
-                }
-            }
-            K::For { body, .. } | K::While { body, .. } => assigned_in_block(body, out),
-            K::If { then, els, .. } => {
-                assigned_in_block(then, out);
-                if let Some(e) = els {
-                    assigned_in_block(e, out);
-                }
-            }
-            _ => {}
-        }
+    /// The name of a type, `fn`, rule, constant, law or test in its file.
+    pub fn name(&self, info: &Info) -> &str {
+        self.declared.get(info.qualified.as_str()).map_or("", String::as_str)
     }
-    walk::block_exprs(b, &mut |e| assigned_in_expr_shallow(e, out));
+
+    pub fn foreign(&self, info: &Info) -> &str {
+        self.foreign.get(info.qualified.as_str()).map_or("", String::as_str)
+    }
+
+    /// The claim's own value, when some write asks it apart from its type.
+    pub fn claim(&self, c: ClaimId) -> Option<&str> {
+        self.claims.get(&c).map(String::as_str)
+    }
+
+    pub fn state(&self, s: StateId) -> &str {
+        &self.states[s.index()]
+    }
+
+    pub fn handler(&self, h: HandlerId) -> &str {
+        &self.handlers[h.index()]
+    }
+
+    pub fn op(&self, h: HandlerId, op: usize) -> &str {
+        self.ops[h.index()].get(op).map_or("", String::as_str)
+    }
+
+    /// The property of field `index` of variant `tag` (0 for a record) of `ty`.
+    pub fn field(&self, ty: TypeId, tag: usize, index: usize) -> &str {
+        // The runtime declares `Option` and `Result`.
+        if ty == self.lir.option_type || ty == self.lir.result_type && tag == 0 {
+            return "value";
+        }
+        if ty == self.lir.result_type {
+            return "error";
+        }
+        self.fields[ty.index()].get(tag).and_then(|v| v.get(index)).map_or("", String::as_str)
+    }
+
+    pub fn fields(&self, ty: TypeId, tag: usize) -> &[String] {
+        self.fields[ty.index()].get(tag).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn rule_info(&self, r: RuleId) -> &str {
+        &self.rules[r.index()]
+    }
+
+    pub fn fn_info(&self, f: FnId) -> &str {
+        &self.fns[f.index()]
+    }
+
+    pub fn law_info(&self, l: LawId) -> &str {
+        &self.laws[l.index()]
+    }
 }
 
-/// As [`assigned_in_block`], for the blocks inside an expression.
-pub fn assigned_in(e: &Expr, out: &mut BTreeSet<String>) {
-    walk::exprs(e, &mut |x| assigned_in_expr_shallow(x, out));
+fn unique(names: impl Iterator<Item = String>) -> Vec<String> {
+    let mut taken = Unique::new("");
+    names.map(|n| taken.take(&n)).collect()
 }
 
-fn assigned_in_expr_shallow(e: &Expr, out: &mut BTreeSet<String>) {
-    match &e.kind {
-        ExprKind::Block(b) => assigned_in_block(b, out),
-        ExprKind::Lambda(l) => {
-            if let spec_lang_lir::node::LambdaBody::Block(b) = &l.body {
-                assigned_in_block(b, out);
-            }
+/// The name, with `_` after it when the class it is a member of has one of its own.
+fn member(name: String, own: &[&str]) -> String {
+    spec_lang_emit::names::unreserved(name, own)
+}
+
+fn methods<'a>(ops: impl Iterator<Item = &'a str>) -> Vec<String> {
+    unique(ops.map(|o| member(camel(o), HANDLER_MEMBERS)))
+}
+
+/// The property of each field, by variant. Variants that have a field in common have its property in common: `f.class_`
+/// is read without knowing which one `f` is.
+fn fields_of(def: &TypeDef) -> Vec<Vec<String>> {
+    let (variants, own): (Vec<&[Field]>, &[&str]) = match def {
+        TypeDef::Record { fields } => (vec![fields], &[]),
+        TypeDef::Sum { variants } => (variants.iter().map(|v| v.fields.as_slice()).collect(), &["kind"]),
+        TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => return Vec::new(),
+    };
+    let mut taken = Unique::new("");
+    let mut props = BTreeMap::new();
+    let mut prop = |f: &Field| -> String {
+        let made = props.entry(f.name.clone()).or_insert_with(|| taken.take(&member(camel(&f.name), own)));
+        made.clone()
+    };
+    variants.into_iter().map(|fields| fields.iter().map(&mut prop).collect()).collect()
+}
+
+/// `todo.board` as `todo/board`.
+fn module_path(name: &str) -> String {
+    let mut parts: Vec<String> = name.split('.').map(kebab).collect();
+    if let Some(first) = parts.first_mut()
+        && TAKEN_PATHS.contains(&first.as_str())
+    {
+        first.push_str("-module");
+    }
+    parts.join("/")
+}
+
+/// The claims a write asks without the rest of their type: those around the place, and those on the value an
+/// operation changes in place ([`changed_claims`]).
+fn claims_asked(lir: &Lir) -> BTreeSet<ClaimId> {
+    let mut out = BTreeSet::new();
+    let mut write = |s: &spec_lang_lir::node::Stmt| match &s.kind {
+        StmtKind::Assign { place, .. } => out.extend(place.around.iter().map(|(_, c)| *c)),
+        StmtKind::Mutate { place, .. } => {
+            out.extend(place.around.iter().map(|(_, c)| *c));
+            out.extend(place.check.iter().flat_map(|d| changed_claims(lir, d).0));
         }
         _ => {}
+    };
+    lir.tests.iter().for_each(|t| walk::stmts(&t.body, &mut write));
+    // Every other statement is in a block some expression holds.
+    walk::program_exprs(lir, &mut |e| {
+        if matches!(e.kind, ExprKind::Block(_) | ExprKind::Lambda(_)) {
+            walk::stmts(e, &mut write);
+        }
+    });
+    out
+}
+
+/// `spanClaim` for the claim of `type Span = Raw where ...`; `claim` for one written elsewhere.
+fn claim_word(lir: &Lir, c: ClaimId) -> String {
+    let of_type = lir.types.iter().find(|t| match &t.def {
+        TypeDef::Alias { of } => own_claims(of).contains(&c),
+        TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } => false,
+    });
+    of_type.map_or_else(|| "claim".to_string(), |t| camel(&t.info.name) + "Claim")
+}
+
+/// The claims written on the type itself, innermost first.
+fn own_claims(d: &DTy) -> Vec<ClaimId> {
+    match d {
+        DTy::Where(base, c) => {
+            let mut claims = own_claims(base);
+            claims.push(*c);
+            claims
+        }
+        _ => Vec::new(),
     }
 }
 
-/// An operation's method; `save` and `restore` are every handler's own.
-fn method(name: &str) -> String {
-    let m = camel(name);
-    if ["save", "restore", "constructor"].contains(&m.as_str()) { format!("{m}_") } else { m }
-}
-
-fn place_is_state(p: &Place) -> bool {
-    matches!(p.root, PlaceRoot::State(_))
-}
-
-fn scan(e: &Expr, uses: &mut bool, calls: &mut Vec<FnId>) {
-    match &e.kind {
-        ExprKind::State(_) | ExprKind::CallRule { .. } | ExprKind::Effect { .. } | ExprKind::EffectRead { .. } => {
-            *uses = true;
+/// The claims on a value as a whole, innermost first, and its type without them: what a change of one item leaves to
+/// ask, besides that item.
+pub fn changed_claims<'d>(lir: &'d Lir, d: &'d DTy) -> (Vec<ClaimId>, &'d DTy) {
+    match d {
+        DTy::Where(base, c) => {
+            let (mut claims, base) = changed_claims(lir, base);
+            claims.push(*c);
+            (claims, base)
         }
-        ExprKind::Block(b) => {
-            for s in &b.stmts {
-                if let spec_lang_lir::node::StmtKind::Assign { place, .. }
-                | spec_lang_lir::node::StmtKind::Mutate { place, .. } = &s.kind
-                {
-                    *uses |= place_is_state(place);
-                }
-            }
-        }
-        ExprKind::CallFn { func, .. } => calls.push(*func),
-        _ => {}
+        DTy::Named(t) => match &lir.ty(*t).def {
+            TypeDef::Alias { of } => changed_claims(lir, of),
+            TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } => (Vec::new(), d),
+        },
+        _ => (Vec::new(), d),
     }
 }
 
 /// A literal a constant can hold without computing anything.
-fn is_literal(e: &Expr) -> bool {
+pub fn is_literal(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Bool(_) | ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Unit => true,
-        ExprKind::Prim { op: spec_lang_lir::Prim::IntNeg, args } => {
-            args.len() == 1 && matches!(args[0].kind, ExprKind::Int(_))
-        }
+        ExprKind::Prim { op: Prim::IntNeg, args } => matches!(args.as_slice(), [Expr { kind: ExprKind::Int(_), .. }]),
         _ => false,
     }
 }

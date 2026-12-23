@@ -1,6 +1,6 @@
 # Memory, concurrency and distribution
 
-> **Design.** Nothing here runs yet. This doc covers mutability, compile-time evaluation, hardware memory, waiting, parallelism and distribution: what the author states and which mechanism the compiler then picks.
+> **Design.** What of it runs: [status](README.md#what-runs). This doc covers mutability, compile-time evaluation, hardware memory, waiting, parallelism and distribution: what the author states and which mechanism the compiler then picks.
 
 **Rule: the author states facts; the compiler picks mechanisms.** Nobody writes `constexpr`, `volatile`, `async`, a lock or a thread pool; each follows from a fact already in the source. Syntax is the [language card](01-language-card.md); claims and evidence are [03-types-and-claims](03-types-and-claims.md) and [04-evidence](04-evidence.md).
 
@@ -77,7 +77,7 @@ rule uart_rx() = machine {
 law ring_never_overfull(t: Trace[uart_rx | drain]) = t.states.all(s => s.ring.head - s.ring.tail <= 64);
 ```
 
-Both exist only at machine altitude. `own`, `ref` and `mut` rule out data races on ordinary memory; atomics are the declared exception, and claims about them are checked by exploring interleavings under a named memory model (`bounded`, trusting that model).
+Both exist only at machine altitude. `own`, `ref` and a borrowed `mut` rule out data races on ordinary memory; atomics are the declared exception, and claims about them are checked by exploring interleavings under a named memory model (`bounded`, trusting that model).
 
 ## Waiting: no coloured functions
 
@@ -92,6 +92,8 @@ Both exist only at machine altitude. `own`, `ref` and `mut` rule out data races 
 Calls look the same everywhere: no `await`, no future type. Concurrency inside a task is structured:
 
 ```slg
+use http;
+
 @uses(http.call)
 @fails(NoQuote)
 @within(3s)
@@ -105,7 +107,8 @@ task best_quote(by: Id[User], trip: Trip) -> Quote = {
 | Form | Result | When a branch fails | The others |
 |---|---|---|---|
 | `all(a, b)` | every reply, by name | the first failure in **source order** is the result | cancelled |
-| `race(a, b)` | the first success | ignored unless all fail | cancelled when one wins |
+| `race(a, b)` | the first success | ignored unless all fail, then the first in source order | cancelled when one wins |
+| `timeout(d)` in a `race` | none: a race still undecided at `d` fails `Timeout`; one whose other branches all failed does not wait for it | - | cancelled |
 
 1. **No branch outlives its block.** There is no detached spawn. Work that must outlive the task is an `event`.
 2. **Cancellation is delivered at a wait or between steps**, never inside a rule. A rule commits or does not.
@@ -181,11 +184,13 @@ For each rule and each claim it must keep, the compiler asks one question: **if 
 | `take` at `causal` | no: two copies each take the last unit | refuted, with the two calls as the counterexample |
 | `take` at `linear` | not asked | one order for all copies; the rule waits for a quorum, so callers in other places see `Unreachable` during a partition |
 
-Merge functions for sets, counters, maps and registers come with the library types, their laws (associative, commutative, idempotent) checked once.
+Merge functions for sets, counters and maps come with the library types, their laws (associative, commutative, idempotent) checked once. A number merges as a counter where every rule only adds to it or subtracts from it. Any other single value below `linear` is `E-OPEN`: two copies may set it differently, and nothing says who wins.
 
 ## Sagas are tasks
 
 ```slg
+use http;
+
 @uses(http.call, orders.write)
 @idempotent(id)
 task checkout(by: Id[User], id: Id[Order]) = {
@@ -219,6 +224,6 @@ Each rule commits alone, so every law must hold **between** steps, not only at t
 - **Three kinds are a colouring.** A `rule` cannot call a `task`. It is coarser than `async`, and it marks a real difference (atomic or not), but turning a rule into a task is still a change every caller's atomicity depends on.
 - **Footprints can be too coarse.** A rule that scans a whole map conflicts with every writer.
 - **The fixed-tree `Float` sum costs speed** against an unordered reduction, and vectorised transcendental functions are not bit-identical across targets.
-- **Invariant confluence is a solver question** and will come back undecided for rich state; the safe default is to coordinate, which costs availability.
+- **Invariant confluence is a question for the prover** and will come back undecided for rich state; the safe default is to coordinate, which costs availability.
 - **Memory-model checking is bounded** and trusts the named model.
 - **Clock skew bounds are assumed.** Whether a value is computed in the build depends on a budget number and can change as code grows.

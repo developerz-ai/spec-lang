@@ -21,7 +21,7 @@ struct Vec3 {
   friend rt::Text show(const Vec3& value);
 };
 // Whether a value conforms to Vec3: its claims and its fields'.
-bool valid_vec3(const Vec3& value);
+bool valid(const Vec3& value);
 
 // lo is the corner nearest minus infinity on every axis
 // type hop.geom.Box (hop/geom.slg:11)
@@ -33,7 +33,7 @@ struct Box {
   friend rt::Text show(const Box& value);
 };
 // Whether a value conforms to Box: its claims and its fields'.
-bool valid_box(const Box& value);
+bool valid(const Box& value);
 
 // 256 sub-metres to the metre: a power of two, so metres are exact binary fractions
 // const hop.geom.unit (hop/geom.slg:6)
@@ -57,29 +57,29 @@ slg_program::hop::geom::Box around_feet(const slg_program::hop::geom::Vec3& feet
                                         const slg_program::hop::geom::Vec3& half);
 
 // a gem is placed by its centre
-// fn hop.geom.around_centre (hop/geom.slg:28)
+// fn hop.geom.around_centre (hop/geom.slg:30)
 slg_program::hop::geom::Box around_centre(const slg_program::hop::geom::Vec3& c, rt::Int half);
 
 // solids block only when they share volume: a body standing on a floor touches it and is not inside it
-// fn hop.geom.overlaps (hop/geom.slg:32)
+// fn hop.geom.overlaps (hop/geom.slg:36)
 bool overlaps(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Box& b);
 
 // pickups and hits count a touch, faces included: the same test raylib's CheckCollisionBoxes makes
-// fn hop.geom.touches (hop/geom.slg:40)
+// fn hop.geom.touches (hop/geom.slg:49)
 bool touches(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Box& b);
 
 // the footprints meet strictly: standing needs some floor under the feet, not an edge
-// fn hop.geom.over (hop/geom.slg:48)
+// fn hop.geom.over (hop/geom.slg:62)
 bool over(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Box& b);
 
 // back and forth along a path without division: 0 up to n, then down to 0, period 2n
-// fn hop.geom.triangle (hop/geom.slg:51)
+// fn hop.geom.triangle (hop/geom.slg:66)
 rt::Int triangle(rt::Int t, rt::Int n);
 
-// fn hop.geom.approach (hop/geom.slg:58)
-rt::Int approach(rt::Int v, rt::Int target, rt::Int step_2);
+// fn hop.geom.approach (hop/geom.slg:73)
+rt::Int approach(rt::Int v, rt::Int target, rt::Int step);
 
-// fn hop.geom.vec_text (hop/geom.slg:62)
+// fn hop.geom.vec_text (hop/geom.slg:77)
 rt::Text vec_text(const slg_program::hop::geom::Vec3& v);
 
 }  // namespace slg_program::hop::geom

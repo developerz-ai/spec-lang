@@ -1,6 +1,6 @@
 # Type rules
 
-> **Design.** Nothing here runs yet. This doc states the checker and the evaluator as judgments and rules, precisely enough that two teams would build the same one; where it is not yet precise enough, Limits says so.
+> **Design.** What of it runs: [status](README.md#what-runs). This doc states the checker and the evaluator as judgments and rules, precisely enough that two teams would build the same one; where it is not yet precise enough, Limits says so.
 
 The [language card](01-language-card.md) wins. Motivation: [03](03-types-and-claims.md), [04](04-evidence.md), [05](05-effects-and-trust.md), [27](27-authorization.md).
 
@@ -35,9 +35,12 @@ use v;  (vocabulary)  adds v's kinds and notes
 
 lookup of a bare NAME, first hit wins:
   1 locals and pattern bindings   2 parameters   3 this module   4 names bound by use   5 core library
-a NAME found at two levels, or bound twice at one level           E-NAME-SHADOW / E-NAME-AMBIG
+a NAME found at two of levels 1 to 4, or twice at one level       E-NAME-SHADOW / E-NAME-AMBIG
+                      (levels 1 to 4 win over 5: a core name is not reserved)
 a declaration's kind is neither core nor imported                 E-KIND-UNKNOWN
 the module graph of `use` has a cycle                             E-USE-CYCLE
+an alias or a constant needs itself, or a type has no finite value
+                                                                  E-DECL-CYCLE
 a name of another module that is not pub                          E-NAME-PRIVATE
 a write to state of another module (only its rules may)           E-STATE-FOREIGN
 ```
@@ -47,17 +50,20 @@ A vocabulary kind is checked on its expansion into core declarations; diagnostic
 ## 3. Types and subtyping
 
 ```text
-T ::= Bool | Int | uN | iN | Float | Text | Bytes | Time | lo..=hi | lo..<hi
+T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Token | Time | lo..=hi | lo..<hi
     | N | Id[N] | Option[T] | List[T] | Set[T] | Map[T, T] | (T, ..., T)
     | B[u]                       B numeric, u a unit                    (§5)
     | T where φ                  φ : Bool with `self` bound
     | (x: T, ...) -> T ! ε;F
-    | own T | ref T | mut T      machine altitude only                  (§7)
+    | own T | ref T              machine altitude, and foreign signatures (§7)
+    | mut T                      parameters, and machine altitude       (§7)
     | Trace[r | ... | r]         test and law parameters only
     | Replicated[T, c]           state declarations only
 
 base(T where φ) = base(T)        claims(T where φ) = claims(T) ∧ φ
-a range lo..=hi  is  Int where lo <= self <= hi
+a range lo..=hi  is  Int where lo <= self <= hi ;  over Time, Money[c] or B[u] it has that base,
+                     over percents the base Float
+Id[N]            N is a brand: it need not name a declared type
 ```
 
 ```text
@@ -88,7 +94,9 @@ T-Call    Σ(f) = (x_i: T_i) -> R ! ε_f;F_f  with @pre P, @post Q
           ⊢ f(e...) ⇒ R[e/x] ! ε_f ∪ ε_args ; F as handled
 T-Index   m ⇒ Map[K, V] ,  k ⇐ K
           Φ ⊨ k in m is an obligation of code INFO only: if open, F += Missing     ⊢ m[k] ⇒ V
-T-Else    e ⇒ T ! F ,  d ⇐ T (or d = fail E)          ⊢ e else d ⇒ T ! F minus {Missing, none} (plus E)
+T-Else    e ⇒ T ! F , F ≠ ∅ ,  d ⇐ T (or d = fail E)  ⊢ e else d ⇒ T ! F_d (plus E): d handles every failure of e
+          e ⇒ Option[T] ! ∅ ,  d as above             ⊢ e else d ⇒ T ! F_d (plus E): d stands in for none
+T-Eq      a ⇒ S , b ⇒ T , base(S) = base(T)           ⊢ a == b ⇒ Bool          else E-TYPE-MISMATCH
 T-Fail    E names an error; a new name declares itself ⊢ fail E ⇐ any T ! {E}
 T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the join of both branches
 T-Is      e ⇒ T ,  p ⇐ T ⊣ Γ';φ                       ⊢ e.is(p) ⇒ Bool ; where it holds, Γ' and φ are in scope
@@ -101,10 +109,13 @@ A join needs equal bases and keeps only claims both sides carry. Generic paramet
 ```text
 St-Let      e ⇒ T                         Γ' = Γ, x : T @ val          x already in Γ: E-NAME-SHADOW
 St-Var      as St-Let with @ var ;  a var is not captured by a lambda  (E-PLACE-CAPTURE)
+            var x : T = e  keeps T: every later write to x checks against it
 St-Assign   place ⇒ T ,  e ⇐ T ,  place is a var, or state inside a rule, or reached through mut
 St-IfFail   if c { ... fail E }  with no else                          Φ' = Φ ∧ ¬c
 St-Assert   assert e :  a check in a test; elsewhere O += { Φ ⊨ e } and Φ' = Φ ∧ e
 St-Return   e ⇐ declared result ;  O += { Φ ⊨ @post[e/result] }
+            in a statement if, for, while or match it leaves the declaration;
+            in the block of a value (match arm, lambda, let) it gives that block's value
 ```
 
 A write to `state` kills the facts in Φ that mention that path.
@@ -115,37 +126,46 @@ Obligations arise at exactly these points:
 
 ```text
 O-Sub     a value enters T where φ: argument, return, construction, assignment to state      E-CLAIM
+          or to a var with a written type. Assigning a part (s.a.b = e, m[k] = e) also owes
+          every claim met on the path from the root, of the value at its level
 O-Pre     a call:  callee's @pre with arguments substituted                                   E-CLAIM-PRE
 O-Post    a return:  @post with result and old(...)                                           E-CLAIM-POST
 O-Law     per rule r and law L whose Trace names r:  L(before) ∧ step_r ⊨ L(after)            E-LAW
-O-Flow    per write to a flow place by rule r:  (old, new) is an edge with via: r             E-FLOW-MOVE
+O-Flow    per write to a flow place by rule r:  some edge with via: r reaches the new variant E-FLOW-MOVE
 O-Budget  per @within / @alloc:  cost(body) ≤ limit                                           E-BUDGET
 ```
 
 Facts enter Φ from: parameter claims, `@pre`, a passed `@guard` or `@access`, the true side of a condition, `St-IfFail`, `else fail`, a `match` arm, a callee's `@post`. Phase 2 answers `proven`, `refuted` (always an error, with a counterexample) or `open` (an error only under `release`, [04](04-evidence.md)).
+
+`O-Law` is owed by the rules the law's `Trace` names. Another declaration's proof may assume a state law only when **every** rule that writes the states it reads keeps it. `O-Flow` asks that the move can ever be legal; a move that is illegal from the variant it meets is a refusal, `IllegalMove`, at run time (`R-Fail`).
 
 Units form the free abelian group over base symbols; a unit is a map from symbol to integer exponent.
 
 ```text
 U-Mul    B[u] * B[v] : B[u+v]         U-Div   B[u] / B[v] : B[u-v]        U-Pow   x² : B[2u]
 U-Add    B[u] + B[u] : B[u]           unequal units: E-UNIT-MISMATCH
-U-Zero   B[0] is plain B ;  Time / Time : Float ;  Int * Time : Time ;  70% : scale 1/100, unit 0
+U-Zero   B[0] is plain B ;  Time / Time : Float ;  Int * Time : Time ;  70% : scale 1/100, unit 0 ;
+         4KiB : Int, scale 2^12, unit 0
 U-Var    unit variables in generics are solved by abelian-group unification (decidable, principal)
-U-Money  Money[c] is Decimal at the currency's scale; * and / give an unrounded Decimal[c];
-         storing it as Money[c] needs .round(mode)                        E-UNIT-ROUND
+U-Money  Money[c] is a Decimal of unit c at the currency's scale. * and / by a number give an
+         unrounded Decimal of unit c, Money[c] / Money[c] one without a unit, and Money[a] *
+         Float[b/a] one of unit b, or the failure NotFinite. Storing it as Money needs
+         .round(mode)      E-UNIT-ROUND .     Decimal[s] names digits, never a currency
 ```
 
 ## 6. Patterns
 
 ```text
-p ::= _ | x | literal | C(p, ...) | (p, ...)
+p ::= _ | x | literal | lo..=hi | lo..<hi | C(p, ...) | C(f: p, ...) | (p, ...)
 
 P-Bind    x ∉ dom(Γ)                 ⊢ x ⇐ T ⊣ x : T ; true
 P-Same    x ∈ dom(Γ) , Γ(x) ~ T      ⊢ x ⇐ T ⊣ · ; self == x          never both: nothing shadows
-P-Ctor    C a variant of T with fields T_i ,  p_i ⇐ T_i               ⊢ C(p...) ⇐ T ⊣ ∪Γ_i ; self is C ∧ φ_i
+P-Ctor    C a variant of T, or the record T, with fields T_i ,  p_i ⇐ T_i
+                                                                       ⊢ C(p...) ⇐ T ⊣ ∪Γ_i ; self is C ∧ φ_i
+P-Range   T an ordered type with literals                              ⊢ lo..=hi ⇐ T ⊣ · ; lo <= self <= hi
 ```
 
-Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer intervals; a `P-Same` or literal arm never completes a type alone. Missing case: `E-MATCH-MISSING` with a witness. Dead arm: `E-MATCH-DEAD`.
+Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer intervals, a literal being an interval of one: `1`, `2`, `3` complete a `1..=3`. A `P-Same` arm completes nothing. Missing case: `E-MATCH-MISSING` with a witness. Dead arm: `E-MATCH-DEAD`. A name found twice in scope is `E-NAME-AMBIG`, never a new binding.
 
 ## 7. Places and `mut`
 
@@ -154,12 +174,16 @@ above machine   every local is val or var. A parameter marked mut names a place 
   M-Arg         the argument is a place expression: a var, or a state path inside a rule
   M-Disjoint    two mut arguments of one call have different roots or provably different indices
                 (syntactic prefix test; unequal indices become an obligation)          E-PLACE-ALIAS
-machine         own T is affine; ref T shared; mut T unique
+machine         own T is used exactly once; ref T shared; mut T unique
   M-Move        using x : own T as a value sets x to moved; a later use: E-PLACE-MOVED
-  M-Borrow      ref e / mut e are legal only as call arguments and last for that call.
+  M-Leak        x : own T still owned at the end of a machine body, or moved on one branch
+                only: nothing runs at the end of a scope to release it             E-PLACE-LEAK
+  M-Borrow      ref e / mut e are legal only as call arguments and last for that call;
+                above machine, ref e only as an argument of a foreign function.
                 No reference is stored, returned or captured, so no lifetime is inferred or written.
-  M-Cross       own/ref/mut types may not appear in state above machine, events,
-                or a pub signature except as own parameter or result             E-PLACE-ESCAPE
+  M-Cross       mut stands on a parameter only. own and ref types may not appear in state above
+                machine, events, or a pub signature, except: own as parameter or result; ref on
+                parameters of a type's own functions and of foreign declarations   E-PLACE-ESCAPE
 ```
 
 ## 8. Effects and failures
@@ -170,6 +194,9 @@ E-Kind    fn    ε ⊆ { s.read }                     "pure" for @memo and the b
           rule  wait ∉ ε ; an outside effect in a rule is a send after commit and has type Unit
           task  any ε
           law:  ε ⊆ { s.read }.   @access, @guard, @pre, @post:  ε ⊆ { s.read, clock.read }   E-EFFECT-KIND
+          const values, initial state values, `where` claims and defaults that name no
+          parameter:  ε = ∅, through every fn they call                                       E-EFFECT-KIND
+          a fn takes the time as a parameter: now() is not in { s.read }
 E-Call    a rule calls fn and rule; a task calls fn, rule, task; t.start(args) is legal in both
 ```
 
@@ -196,7 +223,8 @@ H-Hole     ?h ⇐ T  for any T, with ε = F = ∅ and no obligations; in synthes
 
 Pub        a pub declaration writes every parameter type, its result, @uses and @fails.
            Its interface: kind, name, generics, parameters with claims, result, the notes
-           @pre @post @uses @fails @access, labels, and the laws naming it.
+           @pre @post @uses @fails @access, and labels. The laws naming it travel with a slice (07)
+           and are not in its hash: adding a law does not change what a caller may do.
            Callers are checked against the interface only; a body change keeps its hash.
 ```
 
@@ -211,12 +239,16 @@ World  W = (σ, now, Q, J, out, tr)
 **Rules.** A call `r(v...)` is one step of the world.
 
 ```text
-R-Order    decode parameters ; @access (a Missing inside it is denial) ; flow edge `by` ;
+R-Order    decode parameters ; @access (a Missing inside it is denial) ; @idempotent (a known key
+           replays or fails KeyReused, and nothing below runs) ; flow edge `by` ;
            @guard clauses left to right ; body.     The first failure wins.
 R-Commit   the body ends with value v, local store σ', emitted events E, starts S, sends O:
            W → (σ', now, Q ++ deliveries(E) ++ S, J, out ++ O, tr ++ [step])   reply v
 R-Fail     any failure e, including IllegalMove:    W → W with tr ++ [step], before = after, reply fail e
 R-Join     a rule called inside a rule runs in the caller's local store; its failure is the caller's
+R-Move     assigning a flow's field is a move, also to the variant it holds: a self-move needs an edge
+           and restarts `after`. Writing a whole record is a move only where the variant changes.
+           A place that appears or goes is no move; `after` counts from when it appeared
 step       (event = r(v...), reply, at = now, before = σ, after = σ')
 ```
 
@@ -226,36 +258,47 @@ Laws never change behaviour: a law false after a commit is a refutation reported
 
 ```text
 Ev-Emit      e.emit(v) inside a rule appends to E; nothing is visible before R-Commit
-Ev-Deliver   an item (listener, v) of Q runs the listener as its own R-step, then leaves Q
+Ev-Deliver   an item (listener, v) of Q runs the listener as its own R-step, then leaves Q,
+             also when the listener refuses: only @retry, on a task, tries again
 Ev-Again     a delivered item may be delivered once more (at least once)
 Ev-Order     items of one commit reach one listener in emission order; nothing else is promised
-Tm-Advance   clock.advance(d): now += d; every `every`, `tick`, flow deadline and retry backoff falling due enters Q in time order
+Tm-Advance   clock.advance(d): target = now + d. While an `every`, `tick`, flow deadline or retry
+             backoff is due at or before target: the earliest, then source order; now = its due
+             time; it runs, and Q to quiescence. Then now = target
 ```
 
 **Tasks.** A run is `(key, task, args, attempt, journal)`. A *step* is a rule call, an outside call, a clock or random read, or an `all`/`race` block; each has index `i` in program order.
 
 ```text
 T-Start     enqueued at the starter's commit; key = @idempotent key, else fresh
-T-Step      evaluate to the next step i; perform it with step key (key, i); append (i, result) to the journal
+T-Step      evaluate to the next step i; perform it with step key (key, i); append (i, result) to the
+            journal: in the same commit for a rule call, after the reply for an outside call
+T-Look      a read of state by the task body itself is no step and takes no index; its value is
+            journalled, so a resumed attempt takes the same branches. A @secret value never enters
+            J: it is read again
 T-Crash     the continuation is lost; J is kept
 T-Resume    re-evaluate the body from the start; a step with a journal entry returns that entry
             and performs nothing. A step without one is performed again with the same step key
 T-Fail      failure e ends the attempt. If @retry matches e and attempt < n: after backoff, a new
             attempt with an empty journal and the same key. Otherwise the run ends with e and
-            `exhausted`, if named, is enqueued
+            `exhausted`, if named, is enqueued in that commit and runs as its own
 T-Done      a success is stored under key: a later start with the same key and payload replays it,
             a different payload fails KeyReused
 T-All       branches interleave; when one fails the rest are cancelled at their next step boundary;
             the result is the lowest-source-index failure
-T-Race      the first success wins, the rest are cancelled; if all fail, the lowest-index failure
+T-Race      the first success wins, the rest are cancelled; if all fail, the lowest-index failure, at
+            once. timeout(d) is not one of them: it ends a race still undecided at start + d with
+            the failure Timeout
 ```
 
-Between steps a task body must be deterministic, which is why clock and random reads are steps. A step unsafe to repeat under `T-Fail` is `E-OPEN`.
+Between steps a task body must be deterministic, which is why clock and random reads are steps and state reads are journalled. Under `T-Fail`, a rule step that is neither `@idempotent` nor the same when repeated is `E-OPEN`. An outside call carries its step key instead, and rests on an assumption every report lists: its receiver treats one key as one request.
 
 **Tests.**
 
 ```text
 Ts-Given    build W0: @given items left to right; a test name contributes its final world; handlers install
+Ts-Row      a @cases row on a test is one run: W0, the row's arguments, the body. `args -> v` holds when
+            every step holds and the body's return equals v; `args -> fail E`, when E ends the body
 Ts-When     call;              perform the step, then run Q to quiescence in seeded order (time does not move)
 Ts-Then     call -> v;         as Ts-When, then reply == v.        e -> v;  on a non-call compares values
 Ts-Refuse   call -> fail E;    the reply is failure E (and its data, if written)
@@ -263,7 +306,7 @@ Ts-Blocked  reaching ?h ends the test as Blocked
 Ts-Prop     parameters are generated from types and claims; failures are shrunk and stored
 ```
 
-**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr` produced from a start world by choosing any enabled step each time: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, or a handler event such as `crash`. The start world is the test's `@given`, or for a `law` any world satisfying the types, flows and laws (so `O-Law` is an induction step). `t.eventually` and `t.within` use fair traces only.
+**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr` produced from a start world by choosing any enabled step each time: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, or a handler event such as `crash`. The start world is the test's `@given`, or for a `law` any world satisfying the types, flows and laws (so `O-Law` is an induction step); a start on which the law itself is false was never allowed, and is dropped. In a `law`, a failure on the left of `implies` makes that implication true. `t.eventually` and `t.within` use fair traces only.
 
 ## 11. What is decidable
 
@@ -283,17 +326,17 @@ Ts-Prop     parameters are generated from types and claims; failures are shrunk 
 
 | Family | Codes |
 |---|---|
-| names | `E-NAME-UNKNOWN` `E-NAME-SHADOW` `E-NAME-AMBIG` `E-NAME-PRIVATE` `E-USE-CYCLE` `E-KIND-UNKNOWN` `E-STATE-FOREIGN` |
-| notes | `E-NOTE-UNKNOWN` `E-NOTE-PLACE` `E-NOTE-DUP` `E-NOTE-CLASH` `E-NOTE-ARG` |
+| names | `E-NAME-UNKNOWN` `E-NAME-SHADOW` `E-NAME-AMBIG` `E-NAME-PRIVATE` `E-USE-CYCLE` `E-DECL-CYCLE` `E-KIND-UNKNOWN` `E-STATE-FOREIGN` |
+| notes | `E-NOTE-UNKNOWN` `E-NOTE-PLACE` `E-NOTE-DUP` `E-NOTE-CLASH` `E-NOTE-ARG` `E-NOTE-AMBIG` |
 | types | `E-TYPE-MISMATCH` `E-TYPE-AMBIG` `E-TYPE-ARITY` `E-MATCH-MISSING` `E-MATCH-DEAD` |
 | units | `E-UNIT-MISMATCH` `E-UNIT-ROUND` |
-| places | `E-PLACE-MOVED` `E-PLACE-ALIAS` `E-PLACE-ESCAPE` `E-PLACE-CAPTURE` `E-PLACE-ASSIGN` |
+| places | `E-PLACE-MOVED` `E-PLACE-LEAK` `E-PLACE-ALIAS` `E-PLACE-ESCAPE` `E-PLACE-CAPTURE` `E-PLACE-ASSIGN` |
 | effects | `E-EFFECT-KIND` `E-EFFECT-UNDECLARED` `E-FAIL-UNDECLARED` `E-LABEL-FLOW` |
 | access, flows | `E-ACCESS-MISSING` `E-ACCESS-ORPHAN` `E-FLOW-MOVE` `E-FLOW-EDGE` |
 | claims | `E-CLAIM` `E-CLAIM-PRE` `E-CLAIM-POST` `E-LAW` `E-BUDGET` (each: `refuted`, or `open` under `release`) |
 | holes, choices | `E-HOLE` `E-HOLE-TYPE` `E-OPEN` |
 
-These refine the list in [07](07-agent-loop.md), which stays the one a model is shown: a code here is reported under its family there (`E-NAME-*` and `E-KIND-UNKNOWN` as `E-NAME`, `E-NOTE-*` as `E-NOTE`, `E-ACCESS-*` as `E-ACCESS`, `E-STATE-FOREIGN` as `E-OWNER`, `E-USE-CYCLE` as `E-CYCLE`, the types, units, places, effects, flows and claims families as `E-TYPE`), with the finer code as a field. Every diagnostic carries the code, the span, the failed judgment, a counterexample where one exists, and the fixes [07](07-agent-loop.md) allows.
+These refine the list in [07](07-agent-loop.md), which names families: a diagnostic carries the fine code, and the family as a field (`E-NAME-*` and `E-KIND-UNKNOWN` in `E-NAME`, `E-NOTE-*` in `E-NOTE`, `E-ACCESS-*` in `E-ACCESS`, `E-STATE-FOREIGN` in `E-OWNER`, `E-USE-CYCLE` and `E-DECL-CYCLE` in `E-CYCLE`, the types, units, places, effects, flows and claims families in `E-TYPE`; `E-NOTE-AMBIG` and `E-LAW` are families themselves). The codes a toolchain raises, with what each enforces, are in [`codes.md`](../../src/crates/diag/codes.md); a check that fails when run has a code there of its own (`F-LAW` in `E-LAW`, `F-CASE` and `F-TEST` in `E-CASE`). Every diagnostic carries the code, the span, the failed judgment, a counterexample where one exists, and the fixes [07](07-agent-loop.md) allows.
 
 ## Limits
 

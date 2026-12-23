@@ -1,0 +1,5 @@
+state n: Int = 1;
+const start: Int = n; //~ E-EFFECT-KIND
+rule up() = { n = 2; }
+
+test up_leaves_start = { up(); assert start == 1; }

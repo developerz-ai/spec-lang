@@ -4,7 +4,7 @@ import * as rt from "../runtime/index.ts";
 import * as geom from "./geom.ts";
 import * as model from "./model.ts";
 
-/** type Axis (hop/physics.slg:35) */
+/** type Axis (hop/physics.slg:44) */
 export interface Axis {
   readonly pos: bigint;
   readonly vel: bigint;
@@ -15,7 +15,7 @@ export const Axis: rt.RecordType<Axis> = rt.record<Axis>("hop.physics.Axis", () 
   rt.field("vel", "vel", rt.int),
 ]);
 
-/** type Fall (hop/physics.slg:36) */
+/** type Fall (hop/physics.slg:45) */
 export interface Fall {
   readonly y: bigint;
   readonly vel: bigint;
@@ -30,7 +30,7 @@ export const Fall: rt.RecordType<Fall> = rt.record<Fall>("hop.physics.Fall", () 
   rt.field("riding", "riding", rt.option(rt.int)),
 ]);
 
-/** type Placed (hop/physics.slg:37) */
+/** type Placed (hop/physics.slg:46) */
 export interface Placed {
   readonly no: bigint;
   readonly box: geom.Box;
@@ -44,89 +44,89 @@ export const Placed: rt.RecordType<Placed> = rt.record<Placed>("hop.physics.Plac
 /** const body_half (hop/physics.slg:11): half the width, the full height and half the depth of the hero: 0.5 m by 0.75 m by 0.5 m */
 export const bodyHalf = rt.lazy((): geom.Vec3 => geom.Vec3.make([64n, 192n, 64n]));
 
-/** const crawler_half (hop/physics.slg:13) */
+/** const crawler_half (hop/physics.slg:14) */
 export const crawlerHalf = rt.lazy((): geom.Vec3 => geom.Vec3.make([96n, 128n, 96n]));
 
-/** const gem_half (hop/physics.slg:14) */
+/** const gem_half (hop/physics.slg:15) */
 export const gemHalf: bigint = 64n;
 
-/** const goal_half (hop/physics.slg:15) */
+/** const goal_half (hop/physics.slg:16) */
 export const goalHalf = rt.lazy((): geom.Vec3 => geom.Vec3.make([64n, 768n, 64n]));
 
-/** const run_speed (hop/physics.slg:17): 3.75 m/s flat out; about the same speed on a diagonal, so a diagonal is not a shortcut */
+/** const run_speed (hop/physics.slg:18): 3.75 m/s flat out; about the same speed on a diagonal, so a diagonal is not a shortcut */
 export const runSpeed: bigint = 16n;
 
-/** const diagonal_speed (hop/physics.slg:19) */
+/** const diagonal_speed (hop/physics.slg:21) */
 export const diagonalSpeed: bigint = 11n;
 
-/** const ground_accel (hop/physics.slg:20) */
+/** const ground_accel (hop/physics.slg:22) */
 export const groundAccel: bigint = 2n;
 
-/** const air_accel (hop/physics.slg:21) */
+/** const air_accel (hop/physics.slg:23) */
 export const airAccel: bigint = 1n;
 
-/** const gravity (hop/physics.slg:22) */
+/** const gravity (hop/physics.slg:24) */
 export const gravity: bigint = 2n;
 
-/** const max_fall (hop/physics.slg:23): never more than 48 sub-metres in a tick, less than the thinnest solid, so nothing passes through a floor */
+/** const max_fall (hop/physics.slg:26): never more than 48 sub-metres in a tick, less than the thinnest solid, so nothing passes through a floor */
 export const maxFall: bigint = 48n;
 
-/** const jump_speed (hop/physics.slg:25) */
+/** const jump_speed (hop/physics.slg:29) */
 export const jumpSpeed: bigint = 40n;
 
-/** const hop_cut (hop/physics.slg:26): letting go of jump early cuts the rise: a short hop */
+/** const hop_cut (hop/physics.slg:31): letting go of jump early cuts the rise: a short hop */
 export const hopCut: bigint = 16n;
 
-/** const coyote_ticks (hop/physics.slg:28): a jump still counts for a few ticks after running off an edge */
+/** const coyote_ticks (hop/physics.slg:34): a jump still counts for a few ticks after running off an edge */
 export const coyoteTicks: bigint = 6n;
 
-/** const stomp_bounce (hop/physics.slg:30) */
+/** const stomp_bounce (hop/physics.slg:37) */
 export const stompBounce: bigint = 24n;
 
-/** const stomp_line (hop/physics.slg:31): a stomp lands on the upper half of a crawler */
+/** const stomp_line (hop/physics.slg:39): a stomp lands on the upper half of a crawler */
 export const stompLine: bigint = 64n;
 
-/** const kill_y (hop/physics.slg:33) */
+/** const kill_y (hop/physics.slg:42) */
 export const killY: bigint = -2048n;
 
-/** fn body (hop/physics.slg:39) */
+/** fn body (hop/physics.slg:48) */
 export function body(at: geom.Vec3): geom.Box {
   rt.check(geom.Vec3, at, "argument `at`");
   return rt.check(geom.Box, geom.aroundFeet(at, bodyHalf()));
 }
 
-/** fn crawler_box (hop/physics.slg:41) */
+/** fn crawler_box (hop/physics.slg:50) */
 export function crawlerBox(c: model.Crawler): geom.Box {
   rt.check(model.Crawler, c, "argument `c`");
   return rt.check(geom.Box, geom.aroundFeet(c.at, crawlerHalf()));
 }
 
-/** fn mover_box (hop/physics.slg:43) */
+/** fn mover_box (hop/physics.slg:52) */
 export function moverBox(m: model.Mover, t: bigint): geom.Box {
   rt.check(model.Mover, m, "argument `m`");
   return rt.check(geom.Box, geom.shifted(m.home, geom.scaled(m.step, geom.triangle(t, m.span))));
 }
 
-/** fn mover_shift (hop/physics.slg:45): a rider moves exactly as far as its mover did this tick */
+/** fn mover_shift (hop/physics.slg:55): a rider moves exactly as far as its mover did this tick */
 export function moverShift(m: model.Mover, t: bigint): geom.Vec3 {
   rt.check(model.Mover, m, "argument `m`");
-  return rt.check(geom.Vec3, geom.minus(moverBox(m, t).lo, moverBox(m, t - 1n).lo));
+  return rt.check(geom.Vec3, geom.minus(moverBox(m, t).lo, moverBox(m, rt.sub(t, 1n)).lo));
 }
 
-/** fn axis (hop/physics.slg:48) */
+/** fn axis (hop/physics.slg:59) */
 export function axis(neg: boolean, pos: boolean): bigint {
-  return (pos ? 1n : 0n) - (neg ? 1n : 0n);
+  return rt.sub(pos ? 1n : 0n, neg ? 1n : 0n);
 }
 
-/** fn walk_target (hop/physics.slg:50): x runs right, z runs toward the camera, so forward is minus z */
+/** fn walk_target (hop/physics.slg:61): x runs right, z runs toward the camera, so forward is minus z */
 export function walkTarget(pad: model.Pad): geom.Vec3 {
   const dx = axis(pad.left, pad.right);
   const dz = axis(pad.forward, pad.back);
   const speed = dx !== 0n && dz !== 0n ? diagonalSpeed : runSpeed;
-  return geom.Vec3.make([dx * speed, 0n, dz * speed]);
+  return geom.Vec3.make([rt.mul(dx, speed), 0n, rt.mul(dz, speed)]);
 }
 
-/** fn facing (hop/physics.slg:59): the hero faces where the pad points, and keeps facing there when it lets go */
+/** fn facing (hop/physics.slg:75): the hero faces where the pad points, and keeps facing there when it lets go */
 export function facing(pad: model.Pad, was: bigint): bigint {
   const dx = axis(pad.left, pad.right);
   const dz = axis(pad.forward, pad.back);
@@ -139,76 +139,97 @@ export function facing(pad: model.Pad, was: bigint): bigint {
   return dz === -1n ? 90n : dz === 1n ? 270n : was;
 }
 
-/** fn slide_x (hop/physics.slg:69): move on one axis, then stop flush against the first solid in the way */
+/** fn slide_x (hop/physics.slg:90): move on one axis, then stop flush against the first solid in the way */
 export function slideX(at: geom.Vec3, v: bigint, solids: readonly model.Solid[]): Axis {
   rt.check(geom.Vec3, at, "argument `at`");
   rt.check(rt.list(model.Solid), solids, "argument `solids`");
   if (v === 0n) {
     return Axis.make([at.x, 0n]);
   }
-  const hits = solids.filter((s: model.Solid) => geom.overlaps(body(geom.Vec3.with(at, { x: at.x + v })), s.box));
+  const hits = solids.filter((s: model.Solid) =>
+    geom.overlaps(body(geom.Vec3.with(at, { x: rt.add(at.x, v) })), s.box),
+  );
   if (BigInt(hits.length) === 0n) {
-    return Axis.make([at.x + v, v]);
+    return Axis.make([rt.add(at.x, v), v]);
   }
   if (v > 0n) {
     return Axis.make([
-      rt.min(
-        hits.map((it: model.Solid) => it.box.lo.x),
-        rt.int,
-      ) - bodyHalf().x,
+      rt.sub(
+        rt.min(
+          hits.map((it: model.Solid) => it.box.lo.x),
+          rt.int,
+        ),
+        bodyHalf().x,
+      ),
       0n,
     ]);
   }
   return Axis.make([
-    rt.max(
-      hits.map((it: model.Solid) => it.box.hi.x),
-      rt.int,
-    ) + bodyHalf().x,
+    rt.add(
+      rt.max(
+        hits.map((it: model.Solid) => it.box.hi.x),
+        rt.int,
+      ),
+      bodyHalf().x,
+    ),
     0n,
   ]);
 }
 
-/** fn slide_z (hop/physics.slg:78) */
+/** fn slide_z (hop/physics.slg:99) */
 export function slideZ(at: geom.Vec3, v: bigint, solids: readonly model.Solid[]): Axis {
   rt.check(geom.Vec3, at, "argument `at`");
   rt.check(rt.list(model.Solid), solids, "argument `solids`");
   if (v === 0n) {
     return Axis.make([at.z, 0n]);
   }
-  const hits = solids.filter((s: model.Solid) => geom.overlaps(body(geom.Vec3.with(at, { z: at.z + v })), s.box));
+  const hits = solids.filter((s: model.Solid) =>
+    geom.overlaps(body(geom.Vec3.with(at, { z: rt.add(at.z, v) })), s.box),
+  );
   if (BigInt(hits.length) === 0n) {
-    return Axis.make([at.z + v, v]);
+    return Axis.make([rt.add(at.z, v), v]);
   }
   if (v > 0n) {
     return Axis.make([
-      rt.min(
-        hits.map((it: model.Solid) => it.box.lo.z),
-        rt.int,
-      ) - bodyHalf().z,
+      rt.sub(
+        rt.min(
+          hits.map((it: model.Solid) => it.box.lo.z),
+          rt.int,
+        ),
+        bodyHalf().z,
+      ),
       0n,
     ]);
   }
   return Axis.make([
-    rt.max(
-      hits.map((it: model.Solid) => it.box.hi.z),
-      rt.int,
-    ) + bodyHalf().z,
+    rt.add(
+      rt.max(
+        hits.map((it: model.Solid) => it.box.hi.z),
+        rt.int,
+      ),
+      bodyHalf().z,
+    ),
     0n,
   ]);
 }
 
-/** fn fall (hop/physics.slg:86): solids stop the body both ways; a mover's top only catches feet that were above it */
+/** fn fall (hop/physics.slg:107): solids stop the body both ways; a mover's top only catches feet that were above it */
 export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], tops: readonly Placed[]): Fall {
   rt.check(geom.Vec3, at, "argument `at`");
   rt.check(rt.list(model.Solid), solids, "argument `solids`");
   rt.check(rt.list(Placed), tops, "argument `tops`");
-  const hits = solids.filter((s: model.Solid) => geom.overlaps(body(geom.Vec3.with(at, { y: at.y + v })), s.box));
+  const hits = solids.filter((s: model.Solid) =>
+    geom.overlaps(body(geom.Vec3.with(at, { y: rt.add(at.y, v) })), s.box),
+  );
   if (BigInt(hits.length) > 0n && v > 0n) {
     return Fall.make([
-      rt.min(
-        hits.map((it: model.Solid) => it.box.lo.y),
-        rt.int,
-      ) - bodyHalf().y,
+      rt.sub(
+        rt.min(
+          hits.map((it: model.Solid) => it.box.lo.y),
+          rt.int,
+        ),
+        bodyHalf().y,
+      ),
       0n,
       false,
       rt.none,
@@ -226,10 +247,10 @@ export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], t
     ]);
   }
   const catching = tops.filter(
-    (p: Placed) => v < 0n && geom.over(body(at), p.box) && at.y >= p.box.hi.y && at.y + v < p.box.hi.y,
+    (p: Placed) => v < 0n && geom.over(body(at), p.box) && at.y >= p.box.hi.y && rt.add(at.y, v) < p.box.hi.y,
   );
   if (BigInt(catching.length) === 0n) {
-    return Fall.make([at.y + v, v, false, rt.none]);
+    return Fall.make([rt.add(at.y, v), v, false, rt.none]);
   }
   const top = rt.max(
     catching.map((it: Placed) => it.box.hi.y),
@@ -248,10 +269,10 @@ export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], t
   ]);
 }
 
-/** fn patrol (hop/physics.slg:97): a crawler walks to the end of its beat and turns */
+/** fn patrol (hop/physics.slg:130): a crawler walks to the end of its beat and turns */
 export function patrol(c: model.Crawler): model.Crawler {
   rt.check(model.Crawler, c, "argument `c`");
-  const x = c.at.x + c.dir * c.speed;
+  const x = rt.add(c.at.x, rt.mul(c.dir, c.speed));
   if (x >= c.hi) {
     return rt.check(model.Crawler, model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x: c.hi }), dir: -1n }));
   }
@@ -261,8 +282,8 @@ export function patrol(c: model.Crawler): model.Crawler {
   return rt.check(model.Crawler, model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x }) }));
 }
 
-/** fn stomps (hop/physics.slg:109): from above and falling, on the upper half: a stomp; any other touch hurts */
+/** fn stomps (hop/physics.slg:144): from above and falling, on the upper half: a stomp; any other touch hurts */
 export function stomps(feet: bigint, vy: bigint, c: model.Crawler): boolean {
   rt.check(model.Crawler, c, "argument `c`");
-  return vy < 0n && feet >= c.at.y + stompLine;
+  return vy < 0n && feet >= rt.add(c.at.y, stompLine);
 }

@@ -1,6 +1,6 @@
 # Hygiene
 
-> **Design.** Nothing here runs yet. The habits that keep a large program healthy, and which of them the language keeps for you.
+> **Design.** What of it runs: [status](README.md#what-runs). The habits that keep a large program healthy, and which of them the language keeps for you.
 
 **A habit that needs discipline gets forgotten. Each one here is either impossible to break, checked, or derived; the rest are named as still yours.**
 
@@ -17,6 +17,8 @@ C++ ties cleanup to scope, so it cannot be forgotten on any exit. Rust makes the
 | `app` | handlers | when the app stops, in reverse order |
 
 ```slg
+use http;
+
 @edge(Held -> Free, via: give_back)
 @edge(Held -> Free, after: 10min)
 flow Lease(at: Box.lease);
@@ -80,4 +82,4 @@ Source is the only thing edited. Generated output is ignored by git or frozen by
 - "Checked" means checked of the meaning. Generated code and foreign code keep hygiene only as far as parity and contracts show.
 - Scope cannot release what another machine holds. Every such resource needs a deadline, and choosing it is a guess about the world.
 - A habit turned into an error can be worked around with `@assume` or `foreign`. Both are listed, and lists can be ignored.
-- None of the table's rows has been enforced by a running checker.
+- The table is the design. What the checker reports is in [`codes.md`](../../src/crates/diag/codes.md).

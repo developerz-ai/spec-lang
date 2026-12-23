@@ -1,0 +1,2 @@
+@retry(5) //~ E-UNSUPPORTED
+rule poll() = { }

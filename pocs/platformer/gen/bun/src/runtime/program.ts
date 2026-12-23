@@ -66,7 +66,6 @@ export type Named<W> =
 export interface App<W> {
   readonly name: string;
   readonly qualified: string;
-  readonly why: string | undefined;
   readonly target: string | undefined;
   /** The library whose app shape it has. */
   readonly shape: string | undefined;
@@ -132,11 +131,10 @@ export function realHandlers(
   return out;
 }
 
-/** Starts an app: binds its libraries' foreign calls, then hands it to the library that runs it. */
+/** Starts an app: binds its libraries' foreign calls, then hands it to the first library, which runs it. */
 export function start<W extends Machine, V>(app: App<W>, program: Program<W, V>, libraries: readonly Library[]): void {
   for (const l of libraries) if (l.foreign !== undefined) provide(l.name, l.foreign);
-  const named = app.shape ?? app.notes.find((n) => libraries.some((l) => l.name === n.library && l.main))?.library;
-  const driver = libraries.find((l) => l.name === named && l.main !== undefined);
-  if (driver?.main === undefined) throw new Error(`app ${app.name}: no library here runs it`);
-  driver.main(app, program, libraries);
+  const run = libraries[0]?.main;
+  if (run === undefined) throw new Error(`app ${app.name}: no library here runs it`);
+  run(app, program, libraries);
 }

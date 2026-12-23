@@ -1,0 +1,1 @@
+rule open() = { assert now() == 0; } //~ E-NAME-UNKNOWN

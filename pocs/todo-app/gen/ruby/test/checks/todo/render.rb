@@ -9,17 +9,17 @@ module Checks
     SUITE.case(
       "todo.render.tag_text case[0]",
       -> { Todo::Render.tag_text(Spec::Sets::EMPTY) },
-      gives: -> { "" }
+      SUITE.gives { "" }
     )
     SUITE.case(
       "todo.render.tag_text case[1]",
       -> { Todo::Render.tag_text(Spec::Sets.of(["work", "home"])) },
-      gives: -> { " #home #work" }
+      SUITE.gives { " #home #work" }
     )
     SUITE.case(
       "todo.render.line case[0]",
       -> { Todo::Render.line(Todo::Model::Task.new(no: 1, title: "milk")) },
-      gives: -> { "1 [ ] milk" }
+      SUITE.gives { "1 [ ] milk" }
     )
     SUITE.case(
       "todo.render.line case[1]",
@@ -34,7 +34,7 @@ module Checks
           )
         )
       end,
-      gives: -> { "2 [x] ship !high #work" }
+      SUITE.gives { "2 [x] ship !high #work" }
     )
   end
 end

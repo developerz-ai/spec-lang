@@ -9,6 +9,6 @@ const runner = new Runner(suite);
 for (const c of checks) {
   // A check that reaches a foreign body is blocked here: only the app runs it.
   test(c.name, () => {
-    expect(c.run(runner)).not.toBe("fail");
-  }, 60_000);
+    expect(runner.verdict(c)).not.toBe("fail");
+  });
 }

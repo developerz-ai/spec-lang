@@ -7,4 +7,11 @@ use hop.screen;
 @target(rust)
 @bin("skyhop")
 @window(960, 540, "Skyhop")
-app SkyhopRust(start: world.start, tick: world.step, input: screen.read_pad, frame: screen.present, dump: render.dump, report: world.summary);
+app SkyhopRust(
+  start: world.start,
+  tick: world.step,
+  input: screen.read_pad,
+  frame: screen.present,
+  dump: render.dump,
+  report: world.summary,
+);

@@ -1,6 +1,6 @@
 # 07 A second backend
 
-> **Design.** Nothing here runs yet. One module, two targets, one suite.
+> **Design.** Not started. One module with a store and races, two targets, one suite. The [todo app](../../../pocs/todo-app/README.md) has the languages: one source, four of them, over a file.
 
 **Why this one.** "Platform independent" is worth nothing until it has happened twice.
 

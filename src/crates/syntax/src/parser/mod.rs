@@ -23,32 +23,72 @@
 //! (see `refuse_pub_after_path`), and right after a `value` ends, the words
 //! that start a statement are keywords, so a declaration or match arm that
 //! follows a value cannot begin with them (see [`Parser::refuse_after_value`]).
+//!
+//! # After an error
+//!
+//! [`parse_all`] reports the error and goes on at the next declaration,
+//! statement or arm, found by its place on the line ([`recover`]). What was
+//! read around an error is dropped, never repaired: a text with an error
+//! has at least one [`Diagnostic`], and [`parse_file`] refuses it.
 
 mod decl;
 mod expr;
+mod nearest;
+mod recover;
 mod stmt;
 
 use crate::ast::{Expr, File, Ident};
 use crate::diag::Diagnostic;
-use crate::lexer::{lex, lex_from};
+use crate::lexer::{comments, lex, lex_from};
 use crate::span::{FileId, Span};
 use crate::token::{LexError, Punct, Token, TokenKind};
 
 pub type PResult<T> = Result<T, Diagnostic>;
 
-/// Parse a whole `.slg` text.
+/// How deep a text may nest: parentheses, blocks, prefix operators, and each
+/// step of `a + b + c`. Every later stage walks the tree by recursion, so the
+/// parser is where its height is bounded.
+pub const MAX_DEPTH: u32 = 1000;
+
+/// A declaration, its body and what stands in it are levels too, but no nesting.
+const LEVELS: u32 = MAX_DEPTH + 3;
+
+/// Parse a whole `.slg` text: its tree, or its first error.
 pub fn parse_file(file: FileId, src: &str) -> PResult<File> {
-    let toks = lex(file, src);
-    let mut p = Parser { file, src, toks, pos: 0, value_end: usize::MAX };
-    p.file()
+    let (tree, errors) = parse_all(file, src);
+    errors.into_iter().next().map_or(Ok(tree), Err)
+}
+
+/// Parse a whole `.slg` text and report every error of it, in source order.
+/// The tree holds the declarations, statements and arms that parsed.
+pub fn parse_all(file: FileId, src: &str) -> (File, Vec<Diagnostic>) {
+    let read = read(file, src, true);
+    (read.file, read.errors)
+}
+
+/// What [`read`] made of a text.
+pub(crate) struct Read {
+    pub(crate) file: File,
+    /// The words of the text as the grammar took them (`elseb` is two), then
+    /// the end of input. Only white space and comments stand between them.
+    pub(crate) toks: Vec<Token>,
+    pub(crate) errors: Vec<Diagnostic>,
+}
+
+/// `suggest` adds the nearest legal form to the errors, which costs time only when there are any.
+pub(crate) fn read(file: FileId, src: &str, suggest: bool) -> Read {
+    let mut p = Parser::new(file, src, lex(file, src));
+    p.suggest = suggest;
+    let mut tree = p.file();
+    tree.comments = comments(file, src, &p.toks);
+    Read { file: tree, toks: p.toks, errors: p.errors }
 }
 
 /// Parse one expression that spans `src[start..end]` and nothing else: the
 /// inside of a `{...}` interpolation. Offsets stay those of `src`.
 pub fn parse_expr(file: FileId, src: &str, start: usize, end: usize) -> PResult<Expr> {
     let head = src.get(..end).unwrap_or("");
-    let toks = lex_from(file, head, start);
-    let mut p = Parser { file, src: head, toks, pos: 0, value_end: usize::MAX };
+    let mut p = Parser::new(file, head, lex_from(file, head, start));
     let e = p.expr()?;
     if !p.at_eof() {
         return Err(p.expected("the end of the interpolated expression"));
@@ -60,20 +100,78 @@ pub fn parse_expr(file: FileId, src: &str, start: usize, end: usize) -> PResult<
 /// argument `NAME ":"` could start, these are keywords, not names.
 const EXPR_START_KEYWORDS: &[&str] = &["if", "fail", "not", "own", "ref", "mut"];
 
+/// Words an error calls by themselves, not "name": what a reader takes for keywords.
+const RESERVED: &[&str] = &[
+    "let", "var", "return", "assert", "for", "while", "if", "match", "fail", "not", "own", "ref", "mut", "else",
+    "then", "where", "in", "and", "or", "implies", "mod", "band", "bor", "bxor", "shl", "shr", "use", "pub",
+];
+
 /// Words that can start a statement: keywords in the state after a `value`.
 const VALUE_FOLLOW_KEYWORDS: &[&str] =
     &["let", "var", "return", "assert", "for", "while", "if", "match", "fail", "not", "own", "ref", "mut"];
 
-pub(crate) struct Parser<'a> {
+struct Parser<'a> {
     file: FileId,
     src: &'a str,
     toks: Vec<Token>,
     pos: usize,
     /// Token index right after the last complete `value`.
     value_end: usize,
+    /// Levels open around the cursor.
+    depth: u32,
+    /// The deepest level reached since the innermost [`Parser::spine`] began.
+    deepest: u32,
+    errors: Vec<Diagnostic>,
+    /// Look for the nearest legal form of an error.
+    suggest: bool,
+    /// What recovery and the nearest legal form need to know of the text read so far.
+    trail: recover::Trail,
 }
 
 impl<'a> Parser<'a> {
+    fn new(file: FileId, src: &'a str, toks: Vec<Token>) -> Self {
+        Parser {
+            file,
+            src,
+            toks,
+            pos: 0,
+            value_end: usize::MAX,
+            depth: 0,
+            deepest: 0,
+            errors: Vec::new(),
+            suggest: false,
+            trail: recover::Trail::default(),
+        }
+    }
+
+    /// Read something one level below what is being read.
+    fn nest<T>(&mut self, read: impl FnOnce(&mut Self) -> PResult<T>) -> PResult<T> {
+        self.depth += 1;
+        self.deepest = self.deepest.max(self.depth);
+        let out = if self.depth > LEVELS { Err(self.too_deep()) } else { read(self) };
+        self.depth -= 1;
+        out
+    }
+
+    /// Read a chain that grows to the left, as `a + b + c` or `a.b(c)`: before
+    /// each step, [`Parser::grow`] puts everything read so far one level lower.
+    fn spine<T>(&mut self, read: impl FnOnce(&mut Self) -> PResult<T>) -> PResult<T> {
+        let outer = std::mem::replace(&mut self.deepest, self.depth);
+        let out = read(self);
+        self.deepest = self.deepest.max(outer);
+        out
+    }
+
+    fn grow(&mut self) -> PResult<()> {
+        self.deepest += 1;
+        if self.deepest > LEVELS { Err(self.too_deep()) } else { Ok(()) }
+    }
+
+    fn too_deep(&mut self) -> Diagnostic {
+        self.trail.abandon();
+        Diagnostic::parse(self.tok().span, format!("nested more than {MAX_DEPTH} deep"))
+    }
+
     fn tok(&self) -> Token {
         self.tok_at(0)
     }
@@ -145,11 +243,16 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn at_kw_prefix(&self, kw: &str) -> bool {
+        let t = self.tok();
+        matches!(t.kind, TokenKind::Word | TokenKind::Text) && self.text_of(t).starts_with(kw)
+    }
+
     /// Take keyword `kw` where no name can stand: the whole word, or its
     /// first `kw.len()` bytes, after which lexing restarts (consequence 2).
     fn eat_kw_prefix(&mut self, kw: &str) -> bool {
         let t = self.tok();
-        if !matches!(t.kind, TokenKind::Word | TokenKind::Text) || !self.text_of(t).starts_with(kw) {
+        if !self.at_kw_prefix(kw) {
             return false;
         }
         if self.text_of(t).len() == kw.len() {
@@ -205,6 +308,7 @@ impl<'a> Parser<'a> {
     fn describe(&self, t: Token) -> String {
         match t.kind {
             TokenKind::Eof => "end of input".to_string(),
+            TokenKind::Word if RESERVED.contains(&self.text_of(t)) => format!("`{}`", self.text_of(t)),
             TokenKind::Word => format!("name `{}`", self.text_of(t)),
             TokenKind::Num => format!("number `{}`", self.text_of(t)),
             TokenKind::Text => format!("text {}", self.text_of(t)),
@@ -227,17 +331,18 @@ impl<'a> Parser<'a> {
         Diagnostic::parse(t.span, format!("expected {what}, found {}", self.describe(t)))
     }
 
-    fn file(&mut self) -> PResult<File> {
+    /// `file: use* decl*`.
+    fn file(&mut self) -> File {
         let lo = self.tok().span;
         let mut uses = Vec::new();
         while self.is_kw("use") {
-            uses.push(self.use_decl()?);
+            uses.extend(self.top_level(Self::use_decl));
         }
         let mut decls = Vec::new();
         while !self.at_eof() {
-            decls.push(self.decl()?);
+            decls.extend(self.top_level(Self::decl));
         }
-        Ok(File { uses, decls, span: lo.to(self.tok().span) })
+        File { uses, decls, comments: Vec::new(), span: lo.to(self.tok().span) }
     }
 }
 

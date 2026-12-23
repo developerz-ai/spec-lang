@@ -1,0 +1,5 @@
+use cli;
+fn greet() -> Int = {
+  out.line("hi"); //~ E-EFFECT-KIND
+  return 1;
+}

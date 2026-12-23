@@ -1,0 +1,44 @@
+//! A recursion ends with its value or with `E-RUNTIME`, never with the process.
+
+#![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
+
+use spec_lang_engine::{Halt, Interp, Value};
+use spec_lang_ir::{FnId, load_sources};
+use spec_lang_world::stack::{MAX_DEPTH, with_stack};
+
+/// `count(n)`, which calls itself `n` times: its value, or the message it stopped with.
+fn count(n: i128) -> Result<i128, String> {
+    let src = "fn count(n: Int) -> Int = if n == 0 then 0 else count(n - 1) + 1;";
+    let p = load_sources(vec![("m".into(), "m.slg".into(), src.into())]).unwrap_or_else(|f| panic!("{}", f.render()));
+    match Interp::new(&p).unwrap().call_fn(FnId(0), vec![Some(Value::Int(n))]) {
+        Ok(Value::Int(n)) => Ok(n),
+        Err(Halt::Fatal(d)) if d.code == "E-RUNTIME" => Err(d.message),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_deep_recursion_has_a_value_and_an_endless_one_an_error() {
+    assert_eq!(with_stack(|| count(9_000)), Ok(9_000));
+    let message = with_stack(|| count(100_000)).unwrap_err();
+    assert!(message.starts_with(&format!("the evaluation is nested {MAX_DEPTH} deep")), "{message}");
+}
+
+#[test]
+fn a_thread_with_a_small_stack_stops_sooner() {
+    assert_eq!(count(20), Ok(20));
+    assert!(count(9_000).unwrap_err().contains("nested 150 deep"));
+}
+
+/// Checking a value against its type recurses as a call does.
+#[test]
+fn a_deep_value_stops_like_a_deep_call() {
+    let src = "type Nat = Zero | Next(of: Nat);\n\
+        fn nat(n: Int) -> Nat = { var x = Zero; for i in 1..=n { x = Next(x); } return x; }";
+    let p = load_sources(vec![("m".into(), "m.slg".into(), src.into())]).unwrap_or_else(|f| panic!("{}", f.render()));
+    let nat = |n: i128| Interp::new(&p).unwrap().call_fn(FnId(0), vec![Some(Value::Int(n))]);
+    assert!(nat(20).is_ok());
+    let Err(Halt::Fatal(d)) = nat(1_000) else { panic!("it has a value") };
+    assert_eq!(d.code, "E-RUNTIME");
+    assert!(d.message.contains("nested 150 deep"), "{}", d.message);
+}

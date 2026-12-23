@@ -1,28 +1,28 @@
 # view
 
-> **Runs as a library.** The projections of `spec-lang view` ([docs/idea/10](../../../docs/idea/10-compiler-and-ir.md), "Projections"): UML diagrams, codebase graphs, pseudocode and a static explorer, computed from the IR. `spec-lang view` is not wired to it yet; the functions below are what the command line calls. Its output for the todo program is committed in [`pocs/todo-app/docs/views/`](../../../pocs/todo-app/docs/views/README.md).
+> **What runs.** The projections of `spec-lang view` ([docs/idea/10](../../../docs/idea/10-compiler-and-ir.md), "Projections"): UML diagrams, codebase graphs, pseudocode and a static explorer, computed from the IR. `spec-lang view --as diagram` and `--as pseudo` print them; the explorer and a whole views folder come from `examples/generate.rs`. Its output for the todo program is committed in [`pocs/todo-app/docs/views/`](../../../pocs/todo-app/docs/views/README.md).
 
 Humans read projections; only source is edited. Every function here is a pure query over a `spec_lang_ir::Program`: it runs no rule, reads no file, and gives the same bytes for the same program.
 
 ## API for the command line
 
 ```rust
-use view::{DiagramKind, Format, Inputs};
+use spec_lang_view::{DiagramKind, Format, Inputs};
 
 // spec-lang view --as diagram --kind <kind> [<subject>] [--format mermaid|plantuml|json|markdown]
 let kind = DiagramKind::parse("state")?;            // class state sequence modules effects calls impact
 let format = Format::parse("mermaid")?;             // mermaid plantuml json markdown (md)
-let text: String = view::diagram(&program, kind, subject, format, Inputs::default())?;
+let text: String = spec_lang_view::diagram(&program, kind, subject, format, Inputs::default())?;
 
 // spec-lang view --as pseudo [<module>]
-let text: String = view::pseudo(&program, module)?;
+let text: String = spec_lang_view::pseudo(&program, module)?;
 
-// spec-lang view --as site --out <dir>, and every committed view of a project
-let files: Vec<view::File> = view::bundle(&program, "todo-app", "<command that regenerates>", Inputs::default());
-view::write_files(out_dir, &files)?;                // the only function that touches the disk
+// the explorer and every committed view of a project (examples/generate.rs)
+let files: Vec<spec_lang_view::File> = spec_lang_view::bundle(&program, "todo-app", "<command that regenerates>", Inputs::default());
+spec_lang_view::write_files(out_dir, &files)?;                // the only function that touches the disk
 
 // a law's counterexample, from the engine: the steps are data, nothing is run
-let seq = view::sequence::trace_sequence(&view::sequence::Trace { title, actor, given, steps, verdict });
+let seq = spec_lang_view::sequence::trace_sequence(&spec_lang_view::sequence::Trace { title, actor, given, steps, verdict });
 let mermaid = seq.to_mermaid();                     // also to_plantuml(), to_json()
 ```
 
@@ -39,7 +39,7 @@ let mermaid = seq.to_mermaid();                     // also to_plantuml(), to_js
 
 `Inputs { provenance, flows }` is what a view reads besides the program: parsed `provenance.json` files (for `impact` and the site's "Emitted code"), and `flow` edges (see Limits). Both default to empty.
 
-Suggested exit codes: a `ViewError` is a usage error (2); `LoadFailure` from the IR stays what `test` makes it.
+On the command line a `ViewError` is a usage error, exit 2.
 
 ## Kinds
 
@@ -62,12 +62,12 @@ Every JSON graph has `counts` (nodes and edges, in total and by kind), `nodes` a
 | File | Holds |
 |---|---|
 | `src/lib.rs` | the API above |
-| `src/facts.rs` | what every view reads off the IR: declarations by qualified name, and for each what it calls, reads, writes, constructs and names, with the phase (signature, guard, body, cases) |
+| `src/facts.rs` | what every view reads off the IR: declarations by qualified name, and for each what it calls, reads, writes, constructs and names, with the phase (signature, guard, body, cases), from `spec_lang_ir::refs` |
 | `src/graph.rs` `src/json.rs` `src/text.rs` | the node-and-edge model, its Mermaid and JSON printers, escaping for each format |
 | `src/class.rs` `src/state.rs` `src/sequence.rs` | the three UML models, each with Mermaid, PlantUML and JSON printers |
 | `src/modules.rs` `src/effects.rs` `src/calls.rs` `src/impact.rs` | the graph views |
 | `src/pseudo.rs` `src/pages.rs` `src/site.rs` `src/provenance.rs` | pseudocode, the Markdown pages, the explorer, the reader of `provenance.json` |
-| `examples/generate.rs` | writes a views folder; stands in for the command line |
+| `examples/generate.rs` | writes a views folder: the explorer, the pages, every diagram |
 | `tests/golden.rs` | the committed views of the todo program are byte for byte what the crate prints |
 | `tests/lamps.rs` | every view on a 40-line program, checked by eye |
 
@@ -94,10 +94,10 @@ Everything is read from `spec-lang-ir`; this crate does no parsing and no name r
 | `RuleDecl.guards`, `uses`, `triggers` | state sources, edge labels, the `@uses` comparison, sequences of refusals |
 | `Ty` with `Where` claims, `TypeDef` | class diagram, the type of a place |
 | `TestDecl.given`, `body`; `LawDecl` params (`Ty::Trace`) | sequences, impact |
-| `AppDecl` (`rules`, `target`, `bin`, `store`), `Module.uses` | modules view |
+| `AppDecl` (`rules`, `target`, `notes`), `Module.uses` | modules view |
 | `Program::snippet` and `location` | guards, claims and defaults as written; `file:line` |
 
-What it did not provide is in [IR-NEEDS.md](IR-NEEDS.md). Matches over IR enums are exhaustive on purpose: a new expression or statement kind is a compile error here, not a silently missing edge.
+Matches over IR enums are exhaustive on purpose: a new expression or statement kind is a compile error here, not a silently missing edge.
 
 ## Verified
 
@@ -107,7 +107,7 @@ What it did not provide is in [IR-NEEDS.md](IR-NEEDS.md). Matches over IR enums 
 
 ## Limits
 
-- **Not wired to `spec-lang view`.** The command line does not call this crate yet; `examples/generate.rs` stands in.
+- **No `--as site`.** The command line prints one diagram or the pseudocode; the explorer is written by the example only.
 - **Static sets, not runs.** Read and write sets are what a rule can touch through everything it calls, per state and not per key. A sequence diagram of a test is its written steps with those sets, not an execution.
 - **State machines are read off a narrow shape**: `place = Variant` with a guard `place == Variant` or `place.is(Variant)` on the same place text. A move through a local, a `with`, or a helper `fn` is not found, or is drawn as `(computed)`.
 - **No `flow`, `event`, `task` or `handler`**: the IR does not carry them. `flow` edges can be passed in as data and are drawn; nothing produces them yet.

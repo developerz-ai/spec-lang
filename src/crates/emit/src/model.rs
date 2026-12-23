@@ -1,0 +1,480 @@
+//! An app as data: what every printed manifest says, whatever the language. A printer walks an [`AppModel`] and
+//! spells it; the runtimes of the app's libraries read the result.
+//!
+//! What crosses to a library is plain data: `Int`, `Bool`, `Text`, `()`, collections, tuples, records and sums. A
+//! rule the app names or a trigger calls must take and give only that; so must every state, which a library may store.
+
+use crate::names::{Unique, state_names, type_word};
+use spec_lang_diag::Diag;
+use spec_lang_ir::{FnId, RuleId, StateId, TypeId};
+use spec_lang_lir::facts::{Callee, Facts};
+use spec_lang_lir::manifest::{Manifest, Named, Note};
+use spec_lang_lir::{Body, DTy, Extern, Info, LTy, Lir, Param, TypeDef};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// An index into [`AppModel::types`].
+pub type TypeIndex = usize;
+
+/// Everything a library's runtime can ask of an app.
+#[derive(Clone, Debug)]
+pub struct AppModel {
+    pub name: String,
+    pub qualified: String,
+    pub module: String,
+    /// `@target(rust)`.
+    pub target: Option<String>,
+    /// The library whose app shape it has.
+    pub shape: Option<String>,
+    pub notes: Vec<Note>,
+    /// Every type the rest names, each once, however they name each other.
+    pub types: Vec<TypeShape>,
+    /// The rules the app reaches whose parameters and result are plain data, by id.
+    pub rules: Vec<Callable>,
+    /// The `fn`s the app names, then those a library calls to name an asset: a `fn` of one parameter, of a declared
+    /// type some foreign declaration takes.
+    pub fns: Vec<Callable>,
+    /// Every foreign declaration of the program.
+    pub externs: Vec<Foreign>,
+    /// Every state of the program, by `StateId`.
+    pub states: Vec<StateShape>,
+    /// `rules: [...]`, then the shape's parameters.
+    pub params: Vec<AppParam>,
+}
+
+/// A declared type a library can meet.
+#[derive(Clone, Debug)]
+pub struct TypeShape {
+    pub declared: DTy,
+    /// Its name in the program (`Title`), or how it is written: `List[Task]`. For messages.
+    pub shown: String,
+    /// Words for a name, different for each type: `list_task`.
+    pub word: String,
+    /// Its form under aliases and claims.
+    pub shape: Shape,
+    /// The least and the greatest value, when it is an `Int` in a range.
+    pub bounds: Option<(i128, i128)>,
+    /// Every value of the form is one of the type: no check to print.
+    pub trivial: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shape {
+    Unit,
+    Bool,
+    Int,
+    Text,
+    Option(TypeIndex),
+    List(TypeIndex),
+    Set(TypeIndex),
+    Map(TypeIndex, TypeIndex),
+    Tuple(Vec<TypeIndex>),
+    Record { ty: TypeId, fields: Vec<FieldShape> },
+    Sum { ty: TypeId, variants: Vec<VariantShape> },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldShape {
+    pub name: String,
+    pub ty: TypeIndex,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VariantShape {
+    pub name: String,
+    pub fields: Vec<FieldShape>,
+}
+
+/// A rule or a `fn` a library can call with plain data.
+#[derive(Clone, Debug)]
+pub struct Callable {
+    pub decl: Named,
+    pub info: Info,
+    pub params: Vec<ParamShape>,
+    pub result: TypeIndex,
+    /// `@on(...)`, for a rule.
+    pub triggers: Vec<Note>,
+    /// `@uses` as written: for a message, never to decide something. What it does is in the next two.
+    pub uses: Vec<String>,
+    /// The states a call can read and write, itself or through anything it calls.
+    pub reads: BTreeSet<StateId>,
+    pub writes: BTreeSet<StateId>,
+    /// A call needs the world or a handler. Always true of a rule.
+    pub needs_machine: bool,
+    pub foreign: Option<Extern>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParamShape {
+    pub name: String,
+    pub ty: TypeIndex,
+    /// The call may leave it out.
+    pub has_default: bool,
+}
+
+/// A `foreign` declaration: what a library's runtime implements.
+#[derive(Clone, Debug)]
+pub struct Foreign {
+    pub decl: Named,
+    pub body: Extern,
+    pub params: Vec<ParamShape>,
+    pub result: TypeIndex,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StateShape {
+    /// Its name, or its qualified name where two modules have a state of one name: its key in a store.
+    pub name: String,
+    pub qualified: String,
+    pub ty: TypeIndex,
+}
+
+/// A parameter of the app and the declarations it names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppParam {
+    pub name: String,
+    pub decls: Vec<CallableIndex>,
+}
+
+/// An index into [`AppModel::rules`] or [`AppModel::fns`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallableIndex {
+    Rule(usize),
+    Fn(usize),
+}
+
+impl AppModel {
+    pub fn of(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
+        let mut b = Builder { lir, facts, types: Vec::new(), index: BTreeMap::new(), words: Unique::new("_") };
+        let mut errors = Vec::new();
+        let named: Vec<Named> = app.params.iter().flat_map(|p| &p.decls).copied().collect();
+
+        let mut rules = Vec::new();
+        for id in &app.rules {
+            let r = lir.rule(*id);
+            match b.rule(*id) {
+                Some(c) => rules.push(c),
+                None if named.contains(&Named::Rule(*id)) || !r.triggers.is_empty() => {
+                    errors.push(not_data(&r.info, "a rule an app calls"));
+                }
+                // Only another rule calls it.
+                None => {}
+            }
+        }
+        let externs = b.externs(&mut errors);
+        let mut fns: Vec<Callable> = Vec::new();
+        for id in fns_of(lir, &named) {
+            match b.func(id) {
+                Some(c) => fns.push(c),
+                None if named.contains(&Named::Fn(id)) => {
+                    errors.push(not_data(&lir.func(id).info, "a `fn` an app calls"));
+                }
+                None => {}
+            }
+        }
+        let mut states = Vec::new();
+        for (s, name) in lir.states.iter().zip(state_names(lir, "_", str::to_string)) {
+            match b.ty(&s.check) {
+                Some(ty) => states.push(StateShape { name, qualified: s.info.qualified.clone(), ty }),
+                None => errors.push(not_data(&s.info, "a state of an app")),
+            }
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        let place = |d: &Named| match d {
+            Named::Rule(_) => rules.iter().position(|c| c.decl == *d).map(CallableIndex::Rule),
+            Named::Fn(_) => fns.iter().position(|c| c.decl == *d).map(CallableIndex::Fn),
+        };
+        let params = app
+            .params
+            .iter()
+            .map(|p| AppParam { name: p.name.clone(), decls: p.decls.iter().filter_map(place).collect() })
+            .collect();
+        Ok(AppModel {
+            name: app.name.clone(),
+            qualified: app.qualified.clone(),
+            module: app.module.clone(),
+            target: app.target.clone(),
+            shape: app.shape.clone(),
+            notes: app.notes.clone(),
+            types: b.types,
+            rules,
+            fns,
+            externs,
+            states,
+            params,
+        })
+    }
+}
+
+/// The `fn`s of the model: the named ones in the order the app names them, then the ones that take an asset.
+fn fns_of(lir: &Lir, named: &[Named]) -> Vec<FnId> {
+    let mut out: Vec<FnId> = Vec::new();
+    for d in named {
+        match d {
+            Named::Fn(f) if !out.contains(f) => out.push(*f),
+            Named::Fn(_) | Named::Rule(_) => {}
+        }
+    }
+    let of_rules = lir.rules.iter().map(|r| (&r.body, &r.params));
+    let foreign_types: Vec<&DTy> = of_rules
+        .chain(lir.fns.iter().map(|f| (&f.body, &f.params)))
+        .filter(|(body, _)| matches!(body, Body::Extern(_)))
+        .flat_map(|(_, params)| params.iter().map(|p| &p.check))
+        .filter(|d| matches!(d, DTy::Named(_)))
+        .collect();
+    for (i, f) in (0..).zip(&lir.fns) {
+        let of_asset = matches!(f.params.as_slice(), [p] if foreign_types.contains(&&p.check));
+        if of_asset && matches!(f.body, Body::Expr(_)) && !out.contains(&FnId(i)) {
+            out.push(FnId(i));
+        }
+    }
+    out
+}
+
+fn not_data(info: &Info, what: &str) -> Diag {
+    let what = format!("{what} whose type is not plain data: `{}`", info.qualified);
+    Diag::unsupported(info.span, what).with_decl(info.qualified.clone())
+}
+
+struct Builder<'a> {
+    lir: &'a Lir,
+    facts: &'a Facts,
+    types: Vec<TypeShape>,
+    index: BTreeMap<DTy, TypeIndex>,
+    words: Unique,
+}
+
+impl Builder<'_> {
+    fn rule(&mut self, id: RuleId) -> Option<Callable> {
+        let r = self.lir.rule(id);
+        let (params, result) = self.signature(&r.params, &r.result, r.result_check.as_ref())?;
+        Some(Callable {
+            triggers: r.triggers.clone(),
+            needs_machine: true,
+            ..self.callable(Named::Rule(id), &r.info, params, result, &r.uses, &r.body)
+        })
+    }
+
+    fn func(&mut self, id: FnId) -> Option<Callable> {
+        let f = self.lir.func(id);
+        let (params, result) = self.signature(&f.params, &f.result, f.result_check.as_ref())?;
+        Some(self.callable(Named::Fn(id), &f.info, params, result, &f.uses, &f.body))
+    }
+
+    fn callable(
+        &self,
+        decl: Named,
+        info: &Info,
+        params: Vec<ParamShape>,
+        result: TypeIndex,
+        uses: &[String],
+        body: &Body,
+    ) -> Callable {
+        let fx = self.facts.callee(match decl {
+            Named::Rule(r) => Callee::Rule(r),
+            Named::Fn(f) => Callee::Fn(f),
+        });
+        Callable {
+            decl,
+            info: info.clone(),
+            params,
+            result,
+            triggers: Vec::new(),
+            uses: uses.to_vec(),
+            reads: fx.reads.clone(),
+            writes: fx.writes.clone(),
+            needs_machine: fx.needs_machine(),
+            foreign: match body {
+                Body::Extern(x) => Some(x.clone()),
+                Body::Expr(_) => None,
+            },
+        }
+    }
+
+    fn externs(&mut self, errors: &mut Vec<Diag>) -> Vec<Foreign> {
+        let lir = self.lir;
+        let rules = (0..).zip(&lir.rules).map(|(i, r)| {
+            (Named::Rule(RuleId(i)), &r.info, &r.body, r.params.as_slice(), &r.result, r.result_check.as_ref())
+        });
+        let fns = (0..).zip(&lir.fns).map(|(i, f)| {
+            (Named::Fn(FnId(i)), &f.info, &f.body, f.params.as_slice(), &f.result, f.result_check.as_ref())
+        });
+        let mut out = Vec::new();
+        for (decl, info, body, params, result, check) in rules.chain(fns) {
+            let Body::Extern(x) = body else { continue };
+            match self.signature(params, result, check) {
+                Some((params, result)) => out.push(Foreign { decl, body: x.clone(), params, result }),
+                None => errors.push(not_data(info, "a foreign declaration in an app")),
+            }
+        }
+        out
+    }
+
+    /// The parameters and the result, `None` when one is not plain data.
+    fn signature(&mut self, ps: &[Param], result: &LTy, check: Option<&DTy>) -> Option<(Vec<ParamShape>, TypeIndex)> {
+        let of_value = declared(result);
+        let result = check.or(of_value.as_ref())?;
+        if !ps.iter().map(|p| &p.check).chain([result]).all(|d| is_data(self.lir, d, &mut BTreeSet::new())) {
+            return None;
+        }
+        let shape = |b: &mut Self, p: &Param| {
+            Some(ParamShape { name: p.name.clone(), ty: b.ty(&p.check)?, has_default: p.default.is_some() })
+        };
+        let params = ps.iter().map(|p| shape(self, p)).collect::<Option<_>>()?;
+        Some((params, self.ty(result)?))
+    }
+
+    /// The type's place in the table, `None` when it is not plain data.
+    fn ty(&mut self, d: &DTy) -> Option<TypeIndex> {
+        if let Some(i) = self.index.get(d) {
+            return Some(*i);
+        }
+        if !is_data(self.lir, d, &mut BTreeSet::new()) {
+            return None;
+        }
+        let i = self.types.len();
+        self.index.insert(d.clone(), i);
+        let word = self.words.take(&type_word(self.lir, d));
+        self.types.push(TypeShape {
+            declared: d.clone(),
+            shown: shown(self.lir, d),
+            word,
+            // In its place before what it holds, which can be itself.
+            shape: Shape::Unit,
+            bounds: bounds(self.lir, d),
+            trivial: self.facts.check_is_trivial(d),
+        });
+        let shape = self.shape(d)?;
+        self.types[i].shape = shape;
+        Some(i)
+    }
+
+    fn shape(&mut self, d: &DTy) -> Option<Shape> {
+        let lir = self.lir;
+        Some(match d {
+            DTy::Unit => Shape::Unit,
+            DTy::Bool => Shape::Bool,
+            DTy::Int | DTy::Range { .. } => Shape::Int,
+            DTy::Text => Shape::Text,
+            DTy::Where(base, _) => self.shape(base)?,
+            DTy::Option(x) => Shape::Option(self.ty(x)?),
+            DTy::List(x) => Shape::List(self.ty(x)?),
+            DTy::Set(x) => Shape::Set(self.ty(x)?),
+            DTy::Map(k, v) => Shape::Map(self.ty(k)?, self.ty(v)?),
+            DTy::Tuple(xs) => Shape::Tuple(xs.iter().map(|x| self.ty(x)).collect::<Option<_>>()?),
+            DTy::Trace(_) => return None,
+            DTy::Named(t) => match &lir.ty(*t).def {
+                TypeDef::Alias { of } => self.shape(of)?,
+                TypeDef::Record { fields } => Shape::Record { ty: *t, fields: self.fields(fields)? },
+                TypeDef::Sum { variants } => {
+                    let variant = |b: &mut Self, v: &spec_lang_lir::Variant| {
+                        Some(VariantShape { name: v.name.clone(), fields: b.fields(&v.fields)? })
+                    };
+                    let variants = variants.iter().map(|v| variant(self, v)).collect::<Option<_>>()?;
+                    Shape::Sum { ty: *t, variants }
+                }
+                TypeDef::RuleSet { .. } => return None,
+            },
+        })
+    }
+
+    fn fields(&mut self, fields: &[spec_lang_lir::Field]) -> Option<Vec<FieldShape>> {
+        fields.iter().map(|f| Some(FieldShape { name: f.name.clone(), ty: self.ty(&f.check)? })).collect()
+    }
+}
+
+/// Whether every value of the type is plain data: no event and no trace inside.
+fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
+    match d {
+        DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } => true,
+        DTy::Trace(_) => false,
+        DTy::Option(x) | DTy::List(x) | DTy::Set(x) | DTy::Where(x, _) => is_data(lir, x, seen),
+        DTy::Map(k, v) => is_data(lir, k, seen) && is_data(lir, v, seen),
+        DTy::Tuple(xs) => xs.iter().all(|x| is_data(lir, x, seen)),
+        DTy::Named(t) if !seen.insert(*t) => true,
+        DTy::Named(t) => {
+            let d = lir.ty(*t);
+            match &d.def {
+                _ if d.builtin => false,
+                TypeDef::Alias { of } => is_data(lir, of, seen),
+                TypeDef::Record { fields } => fields.iter().all(|f| is_data(lir, &f.check, seen)),
+                TypeDef::Sum { variants } => {
+                    variants.iter().flat_map(|v| &v.fields).all(|f| is_data(lir, &f.check, seen))
+                }
+                TypeDef::RuleSet { .. } => false,
+            }
+        }
+    }
+}
+
+/// The declared type that says no more than an expression's type, for a result nobody wrote one for. `None`: not data.
+fn declared(t: &LTy) -> Option<DTy> {
+    let one = |t: &LTy| declared(t).map(Box::new);
+    Some(match t {
+        // A call that never gives a value gives no wrong one.
+        LTy::Unit | LTy::Never | LTy::Var(_) => DTy::Unit,
+        LTy::Bool => DTy::Bool,
+        LTy::Int => DTy::Int,
+        LTy::Text => DTy::Text,
+        LTy::Named(id) => DTy::Named(*id),
+        LTy::Option(x) => DTy::Option(one(x)?),
+        LTy::List(x) => DTy::List(one(x)?),
+        LTy::Set(x) => DTy::Set(one(x)?),
+        LTy::Map(k, v) => DTy::Map(one(k)?, one(v)?),
+        LTy::Tuple(xs) => DTy::Tuple(xs.iter().map(declared).collect::<Option<_>>()?),
+        LTy::Range
+        | LTy::Func(..)
+        | LTy::Event(_)
+        | LTy::Reply(_)
+        | LTy::Failure
+        | LTy::Step(_)
+        | LTy::World
+        | LTy::Trace(_) => return None,
+    })
+}
+
+/// The least and the greatest value of a range, under aliases and claims.
+fn bounds(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
+    match d {
+        DTy::Range { lo, hi, inclusive } => Some((*lo, if *inclusive { *hi } else { hi.saturating_sub(1) })),
+        DTy::Where(base, _) => bounds(lir, base),
+        DTy::Named(t) => match &lir.ty(*t).def {
+            TypeDef::Alias { of } => bounds(lir, of),
+            TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } => None,
+        },
+        DTy::Unit
+        | DTy::Bool
+        | DTy::Int
+        | DTy::Text
+        | DTy::Option(_)
+        | DTy::List(_)
+        | DTy::Set(_)
+        | DTy::Map(..)
+        | DTy::Tuple(_)
+        | DTy::Trace(_) => None,
+    }
+}
+
+/// A declared type as the program writes it: `List[Task]`, `1..=5`, `Text where self.size > 0`.
+pub fn shown(lir: &Lir, d: &DTy) -> String {
+    let one = |d: &DTy| shown(lir, d);
+    match d {
+        DTy::Unit => "()".into(),
+        DTy::Bool => "Bool".into(),
+        DTy::Int => "Int".into(),
+        DTy::Text => "Text".into(),
+        DTy::Named(t) => lir.ty(*t).info.name.clone(),
+        DTy::Option(x) => format!("Option[{}]", one(x)),
+        DTy::List(x) => format!("List[{}]", one(x)),
+        DTy::Set(x) => format!("Set[{}]", one(x)),
+        DTy::Map(k, v) => format!("Map[{}, {}]", one(k), one(v)),
+        DTy::Tuple(xs) => format!("({})", xs.iter().map(one).collect::<Vec<_>>().join(", ")),
+        DTy::Range { lo, hi, inclusive } => format!("{lo}{}{hi}", if *inclusive { "..=" } else { "..<" }),
+        DTy::Where(base, claim) => format!("{} where {}", one(base), lir.claim(*claim).text),
+        DTy::Trace(rules) => {
+            let rules: Vec<&str> = rules.iter().map(|r| lir.rule(*r).info.name.as_str()).collect();
+            format!("Trace[{}]", rules.join(" | "))
+        }
+    }
+}

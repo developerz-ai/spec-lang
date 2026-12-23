@@ -1,60 +1,24 @@
-//! spec-lang names to TypeScript names. A name comes from the declaration alone, so adding a declaration
-//! never renames its neighbours; a clash inside one scope is resolved by a suffix.
+//! What TypeScript asks of a name and of a literal: the words a name may not be, how a text stands in quotes, how one
+//! file names another.
 
-/// Words of a name: `next_no` and `nextNo` both give `["next", "no"]`.
-fn words(name: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut cur = String::new();
-    let mut prev_lower = false;
-    for c in name.chars() {
-        if c == '_' || c == '-' || c == '.' {
-            if !cur.is_empty() {
-                out.push(std::mem::take(&mut cur));
-            }
-            prev_lower = false;
-            continue;
-        }
-        if c.is_uppercase() && prev_lower && !cur.is_empty() {
-            out.push(std::mem::take(&mut cur));
-        }
-        prev_lower = c.is_lowercase() || c.is_ascii_digit();
-        cur.extend(c.to_lowercase());
-    }
-    if !cur.is_empty() {
-        out.push(cur);
-    }
-    out
-}
+use spec_lang_emit::{marks, names};
 
-fn capital(w: &str) -> String {
-    let mut cs = w.chars();
-    match cs.next() {
-        Some(c) => c.to_uppercase().chain(cs).collect(),
-        None => String::new(),
-    }
-}
-
-/// `next_no` gives `nextNo`.
+/// `next_no` as `nextNo`, never a word of the language.
 pub fn camel(name: &str) -> String {
-    let ws = words(name);
-    let s: String = ws.iter().enumerate().map(|(i, w)| if i == 0 { w.clone() } else { capital(w) }).collect();
-    safe(if s.is_empty() { "x".to_string() } else { s })
+    names::unreserved(started(names::camel(name)), RESERVED)
 }
 
-/// `task_no` gives `TaskNo`; a name already in that form stays.
+/// `task_no` as `TaskNo`, never a word of the language.
 pub fn pascal(name: &str) -> String {
-    if name.chars().next().is_some_and(char::is_uppercase) && !name.contains('_') {
-        return safe(name.to_string());
-    }
-    safe(words(name).iter().map(|w| capital(w)).collect())
+    names::unreserved(started(names::pascal(name)), RESERVED)
 }
 
-/// `todo.board` gives `todo-board`; a file name in the project's style.
-pub fn kebab(name: &str) -> String {
-    words(name).join("-")
+/// `_1` and `__` are names in spec-lang; without their underscores they are none in TypeScript.
+fn started(name: String) -> String {
+    if name.starts_with(char::is_alphabetic) { name } else { format!("x{name}") }
 }
 
-/// Words TypeScript reserves, and names the generated code itself uses at every level.
+/// Words TypeScript reserves, and the global names the printed code reads.
 const RESERVED: &[&str] = &[
     "arguments",
     "await",
@@ -131,59 +95,50 @@ const RESERVED: &[&str] = &[
     "JSON",
     "Promise",
     "Date",
-    "rt",
-    "w",
-    "check",
-    "World",
-    "WorldValue",
-    "Handlers",
 ];
 
-/// The name, or the name with `_` when TypeScript or the generated code reserves it.
-pub fn safe(name: String) -> String {
-    if RESERVED.contains(&name.as_str()) { format!("{name}_") } else { name }
-}
-
-/// A JavaScript string literal, double-quoted.
+/// A string literal, in the quotes the project's formatter gives it: double, unless the text holds more double quotes
+/// than single ones.
 pub fn string_literal(s: &str) -> String {
+    let count = |q| s.chars().filter(|c| *c == q).count();
+    let quote = if count('"') > count('\'') { '\'' } else { '"' };
     let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
+    out.push(quote);
     for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            '\r' => out.push_str("\\r"),
-            c if (c as u32) < 0x20 || c == '\u{7f}' || c == '\u{2028}' || c == '\u{2029}' => {
-                out.push_str(&format!("\\u{:04x}", c as u32));
-            }
-            c => out.push(c),
+        if c == quote {
+            out.push('\\');
         }
+        escaped(c, &mut out);
     }
-    out.push('"');
+    out.push(quote);
     out
 }
 
-/// Text inside a template literal: backquote, backslash and `${` escaped.
+/// Text inside a template literal: a backquote, a backslash and `${` escaped.
 pub fn template_part(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {
-        match c {
-            '`' => out.push_str("\\`"),
-            '\\' => out.push_str("\\\\"),
-            '$' if chars.peek() == Some(&'{') => out.push_str("\\$"),
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            '\r' => out.push_str("\\r"),
-            c if (c as u32) < 0x20 || c == '\u{7f}' || c == '\u{2028}' || c == '\u{2029}' => {
-                out.push_str(&format!("\\u{:04x}", c as u32));
-            }
-            c => out.push(c),
+        if c == '`' || c == '$' && chars.peek() == Some(&'{') {
+            out.push('\\');
         }
+        escaped(c, &mut out);
     }
     out
+}
+
+/// A character of a literal: a backslash, a control character, a line break of JavaScript's and a mark's character as
+/// an escape, any other as it is.
+fn escaped(c: char, out: &mut String) {
+    match c {
+        '\\' => out.push_str("\\\\"),
+        '\n' => out.push_str("\\n"),
+        '\t' => out.push_str("\\t"),
+        '\r' => out.push_str("\\r"),
+        '\0'..='\u{1f}' | '\u{7f}' | '\u{2028}' | '\u{2029}' => out.push_str(&format!("\\u{:04x}", c as u32)),
+        c if marks::is_mark(c) => out.push_str(&format!("\\u{:04x}", c as u32)),
+        c => out.push(c),
+    }
 }
 
 /// A `bigint` literal.
@@ -193,20 +148,12 @@ pub fn int_literal(n: i128) -> String {
 
 /// The path from the directory of `from` to `to`, both relative to the project root, as an import specifier.
 pub fn relative(from: &str, to: &str) -> String {
-    let from_dir: Vec<&str> = from.split('/').collect();
-    let from_dir = &from_dir[..from_dir.len().saturating_sub(1)];
-    let to_parts: Vec<&str> = to.split('/').collect();
-    let common = from_dir.iter().zip(to_parts.iter()).take_while(|(a, b)| a == b).count();
-    let mut out = String::new();
-    if common == from_dir.len() {
-        out.push_str("./");
-    } else {
-        for _ in common..from_dir.len() {
-            out.push_str("../");
-        }
-    }
-    out.push_str(&to_parts[common..].join("/"));
-    out
+    let dir: Vec<&str> = from.split('/').collect();
+    let dir = &dir[..dir.len().saturating_sub(1)];
+    let to: Vec<&str> = to.split('/').collect();
+    let common = dir.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let up = if common == dir.len() { "./".to_string() } else { "../".repeat(dir.len() - common) };
+    up + &to[common..].join("/")
 }
 
 #[cfg(test)]
@@ -214,14 +161,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cases() {
-        assert_eq!(camel("next_no"), "nextNo");
-        assert_eq!(camel("new"), "new_");
-        assert_eq!(pascal("Task"), "Task");
-        assert_eq!(pascal("task_no"), "TaskNo");
+    fn a_word_of_the_language_is_no_name() {
+        assert_eq!(["next_no", "new", "class", "bigint"].map(camel), ["nextNo", "new_", "class_", "bigint_"]);
+        assert_eq!(["task_no", "map", "World"].map(pascal), ["TaskNo", "Map_", "World"]);
+        assert_eq!(["_1", "__", "_a"].map(camel), ["x1", "x", "a"]);
+    }
+
+    #[test]
+    fn a_text_takes_the_quotes_that_need_fewer_escapes() {
+        assert_eq!(string_literal("it's"), "\"it's\"");
+        assert_eq!(string_literal("say \"no\""), "'say \"no\"'");
+        assert_eq!(string_literal("\"'"), "\"\\\"'\"");
+        assert_eq!(string_literal("a\\\n\u{2028}"), "\"a\\\\\\n\\u2028\"");
+    }
+
+    #[test]
+    fn a_literal_holds_no_character_of_a_mark() {
+        assert_eq!(string_literal("\u{E000}"), "\"\\ue000\"");
+        assert_eq!(template_part("\u{E002}"), "\\ue002");
+    }
+
+    #[test]
+    fn a_template_keeps_a_text_from_opening_a_hole() {
+        assert_eq!(template_part("a${b}` $5"), "a\\${b}\\` $5");
+    }
+
+    #[test]
+    fn a_path_is_said_from_the_file_that_imports_it() {
         assert_eq!(relative("src/todo/board.ts", "src/runtime/index.ts"), "../runtime/index.ts");
         assert_eq!(relative("src/sums.ts", "src/runtime/index.ts"), "./runtime/index.ts");
         assert_eq!(relative("test/run.ts", "src/machine.ts"), "../src/machine.ts");
-        assert_eq!(template_part("a${b}`"), "a\\${b}\\`");
     }
 }

@@ -20,7 +20,7 @@ export const Pad: rt.RecordType<Pad> = rt.record<Pad>("hop.model.Pad", () => [
   rt.field("jump", "jump", rt.bool, () => false),
 ]);
 
-/** type Rgb (hop/model.slg:9) */
+/** type Rgb (hop/model.slg:15) */
 export interface Rgb {
   readonly r: bigint;
   readonly g: bigint;
@@ -33,7 +33,7 @@ export const Rgb: rt.RecordType<Rgb> = rt.record<Rgb>("hop.model.Rgb", () => [
   rt.field("b", "b", rt.inRange(0n, 255n, true)),
 ]);
 
-/** type Solid (hop/model.slg:11) */
+/** type Solid (hop/model.slg:17) */
 export interface Solid {
   readonly box: geom.Box;
   readonly color: Rgb;
@@ -44,7 +44,7 @@ export const Solid: rt.RecordType<Solid> = rt.record<Solid>("hop.model.Solid", (
   rt.field("color", "color", Rgb),
 ]);
 
-/** type Mover (hop/model.slg:13): a one-way platform: it carries whoever lands on it from above and never blocks from the side or below */
+/** type Mover (hop/model.slg:19): a one-way platform: it carries whoever lands on it from above and never blocks from the side or below */
 export interface Mover {
   readonly no: bigint;
   readonly home: geom.Box;
@@ -61,7 +61,7 @@ export const Mover: rt.RecordType<Mover> = rt.record<Mover>("hop.model.Mover", (
   rt.field("color", "color", Rgb),
 ]);
 
-/** type Gem (hop/model.slg:16) */
+/** type Gem (hop/model.slg:22) */
 export interface Gem {
   readonly no: bigint;
   readonly at: geom.Vec3;
@@ -72,7 +72,7 @@ export const Gem: rt.RecordType<Gem> = rt.record<Gem>("hop.model.Gem", () => [
   rt.field("at", "at", geom.Vec3),
 ]);
 
-/** type Crawler (hop/model.slg:18): a crawler patrols along x between lo and hi */
+/** type Crawler (hop/model.slg:24): a crawler patrols along x between lo and hi */
 export interface Crawler {
   readonly no: bigint;
   readonly at: geom.Vec3;
@@ -91,7 +91,7 @@ export const Crawler: rt.RecordType<Crawler> = rt.record<Crawler>("hop.model.Cra
   rt.field("speed", "speed", rt.inRange(1n, 8n, true)),
 ]);
 
-/** type Level (hop/model.slg:21) */
+/** type Level (hop/model.slg:27) */
 export interface Level {
   readonly name: string;
   readonly start: geom.Vec3;
@@ -112,7 +112,7 @@ export const Level: rt.RecordType<Level> = rt.record<Level>("hop.model.Level", (
   rt.field("goal", "goal", geom.Vec3),
 ]);
 
-/** type Mode (hop/model.slg:31) */
+/** type Mode (hop/model.slg:37) */
 export type Mode = { readonly kind: "Playing" } | { readonly kind: "Won" } | { readonly kind: "Lost" };
 export const Mode: rt.SumType<Mode> = rt.oneOf<Mode>("hop.model.Mode", () => [
   rt.variant("Playing"),
@@ -120,7 +120,7 @@ export const Mode: rt.SumType<Mode> = rt.oneOf<Mode>("hop.model.Mode", () => [
   rt.variant("Lost"),
 ]);
 
-/** type Player (hop/model.slg:33): riding names the mover the feet are on, so the body moves with it */
+/** type Player (hop/model.slg:39): riding names the mover the feet are on, so the body moves with it */
 export interface Player {
   readonly at: geom.Vec3;
   readonly vel: geom.Vec3;

@@ -1,0 +1,13 @@
+use game;
+state n: Int = 0;
+
+rule start() = { n = 0; }
+rule step(pad: Bool) = { if pad { n = n + 1; } }
+fn read_pad() -> Bool = true;
+rule present() = { }
+fn dump() -> List[Text] = ["{n}"];
+fn summary() -> Text = "end {n}";
+
+@target(rust)
+@window(64, 48, "G")
+app G(start: start, tick: step, input: read_pad, frame: present, dump: dump, report: summary); //~ E-APP-TRIGGER

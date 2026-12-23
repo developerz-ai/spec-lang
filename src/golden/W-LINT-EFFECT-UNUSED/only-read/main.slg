@@ -1,0 +1,8 @@
+state n: Int = 0;
+state log: List[Int];
+@why("a copy of the count")
+@uses(n.write, log.write)
+pub rule note_it() = { //~ W-LINT-EFFECT-UNUSED
+  log.push(n);
+}
+test copies = { note_it(); assert log == [0]; }

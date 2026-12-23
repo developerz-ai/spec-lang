@@ -1,0 +1,4 @@
+// `it` is for one unnested argument.
+fn rows(xs: List[List[Int]]) -> Bool = xs.any(it.size > 0 and it.any(it > 1)); //~ E-NAME-SHADOW
+fn lists(xs: List[Int], ys: List[Int]) -> Bool = xs.all(ys.map(it + 1).size > it); //~ E-NAME-SHADOW
+fn named(xs: List[List[Int]]) -> Bool = xs.any(row => row.any(it > row.size));

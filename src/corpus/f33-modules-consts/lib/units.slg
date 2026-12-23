@@ -26,7 +26,8 @@ pub fn factor(p: Prefix) -> Int = match p {
 fn digit(c: Text) -> Int = digits.split(c).first.size;
 
 @cases("0" -> 0, "42" -> 42, "007" -> 7, "9007199254740993" -> 9007199254740993, "" -> 0)
-pub fn number(t: Text) -> Int = (0..<t.size).fold(0, (acc, i) => acc * 10 + digit(t.drop(i).take(1)));
+pub fn number(t: Text) -> Int =
+  (0..<t.size).fold(0, (acc, i) => acc * 10 + digit(t.drop(i).take(1)));
 
 @why("a size as people write it: digits, then at most one prefix letter")
 @cases("5" -> 5, "3k" -> 3000, "12M" -> 12000000, "2G" -> 2000000000, "0k" -> 0)

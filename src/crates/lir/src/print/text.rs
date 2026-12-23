@@ -152,7 +152,8 @@ impl Printer<'_> {
         }
         self.line("");
         for t in &lir.tests {
-            self.line(&format!("test {}({})", t.info.qualified, self.params(&t.params)));
+            let result = self.result(&t.result, &t.result_check);
+            self.line(&format!("test {}({}) -> {result}", t.info.qualified, self.params(&t.params)));
             for g in &t.given {
                 let s = match g {
                     Given::State { state, value } => {
@@ -466,6 +467,12 @@ impl Printer<'_> {
         if let Some(c) = &p.check {
             s.push_str(&format!(" check {}", self.dty(c)));
         }
+        if let Some(k) = &p.key {
+            s.push_str(&format!(" key {}", self.dty(k)));
+        }
+        for (depth, claim) in &p.around {
+            s.push_str(&format!(" around {depth} claim#{}", claim.0));
+        }
         s
     }
 
@@ -524,7 +531,11 @@ impl Printer<'_> {
 fn note_value(v: &NoteValue) -> String {
     match v {
         NoteValue::Int(i) => i.to_string(),
-        NoteValue::Text(t) => format!("\"{t}\""),
+        NoteValue::Text(t) => {
+            let mut out = String::new();
+            crate::eval::show::quote(t, &mut out);
+            out
+        }
         NoteValue::Quantity { value, unit } => format!("{value}{unit}"),
         NoteValue::Variant { name, args } if args.is_empty() => name.clone(),
         NoteValue::Variant { name, args } => {

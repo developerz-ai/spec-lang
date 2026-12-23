@@ -1,0 +1,2 @@
+@pre(n > 0) //~ E-UNSUPPORTED
+fn half(n: Int) -> Int = n shr 1;

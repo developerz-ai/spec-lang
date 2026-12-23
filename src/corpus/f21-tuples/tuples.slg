@@ -14,8 +14,14 @@ pub fn mod_and_rest(a: Int, b: Int) -> (Int, Int) = {
   let m = a mod b;
   var q = 0;
   var left = a - m;
-  while left > 0 { left = left - b; q = q + 1; }
-  while left < 0 { left = left + b; q = q - 1; }
+  while left > 0 {
+    left = left - b;
+    q = q + 1;
+  }
+  while left < 0 {
+    left = left + b;
+    q = q - 1;
+  }
   return (m, q);
 }
 
@@ -38,7 +44,13 @@ pub fn nested(t: ((Int, Int), Text)) -> Int = match t {
   ((a, b), s) => a + b + s.size;
 }
 
-@cases((Left, 0) -> (Stay, 0), (Left, 3) -> (Left, 2), (Right, 3) -> (Right, 4), (Stay, 3) -> (Stay, 3), (Right, 9) -> (Stay, 9))
+@cases(
+  (Left, 0) -> (Stay, 0),
+  (Left, 3) -> (Left, 2),
+  (Right, 3) -> (Right, 4),
+  (Stay, 3) -> (Stay, 3),
+  (Right, 9) -> (Stay, 9),
+)
 pub fn walk(m: Move, at: 0..=9) -> (Move, Int) = match (m, at) {
   (Left, 0) => (Stay, 0);
   (Right, 9) => (Stay, 9);

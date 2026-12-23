@@ -6,6 +6,7 @@ use crate::node::{Block, Expected, Expr};
 use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_ir::{ConstId, FnId, HandlerId, LawId, ModuleId, RuleId, StateId, TestId, TypeId};
 use spec_lang_syntax::{SourceMap, Span};
+use std::collections::BTreeSet;
 
 /// A whole program, lowered.
 #[derive(Debug)]
@@ -64,6 +65,33 @@ impl Lir {
     pub fn handler(&self, id: HandlerId) -> &Handler {
         &self.handlers[id.index()]
     }
+
+    /// Whether a value of `t` can hold one of a [`TypeDecl::recursive`] type.
+    pub fn holds_recursive(&self, t: &DTy) -> bool {
+        self.holds(t, &mut BTreeSet::new())
+    }
+
+    fn holds(&self, t: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
+        match t {
+            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } | DTy::Trace(_) => false,
+            DTy::Option(t) | DTy::List(t) | DTy::Set(t) | DTy::Where(t, _) => self.holds(t, seen),
+            DTy::Map(k, v) => self.holds(k, seen) || self.holds(v, seen),
+            DTy::Tuple(ts) => ts.iter().any(|t| self.holds(t, seen)),
+            DTy::Named(id) if !seen.insert(*id) => false,
+            DTy::Named(id) => {
+                let d = self.ty(*id);
+                d.recursive
+                    || match &d.def {
+                        TypeDef::Alias { of } => self.holds(of, seen),
+                        TypeDef::Record { fields } => fields.iter().any(|f| self.holds(&f.check, seen)),
+                        TypeDef::Sum { variants } => {
+                            variants.iter().flat_map(|v| &v.fields).any(|f| self.holds(&f.check, seen))
+                        }
+                        TypeDef::RuleSet { .. } => false,
+                    }
+            }
+        }
+    }
 }
 
 /// A loaded library: its name and the directory that holds its `vocab.slg` and `real/`.
@@ -100,6 +128,9 @@ pub struct TypeDecl {
     pub info: Info,
     /// `Option` and `Result`: declared by the language, not the program.
     pub builtin: bool,
+    /// A record or a sum that can hold a value of its own type: a generator
+    /// counts how deep it is inside one (`README.md`, Generation).
+    pub recursive: bool,
     pub def: TypeDef,
 }
 
@@ -135,6 +166,10 @@ pub struct Field {
 pub struct Variant {
     pub name: String,
     pub fields: Vec<Field>,
+    /// How many constructors are nested in its smallest value: 1 without
+    /// fields, `1 + the highest field` with them, where a number or a text
+    /// is 0 and a collection, its empty one, 1.
+    pub height: u32,
 }
 
 /// A claim `T where p`: a `Bool` function of `self`. Conforming runs the base
@@ -241,6 +276,10 @@ pub struct Test {
     pub info: Info,
     /// Generated from their declared types when the test is a property.
     pub params: Vec<Param>,
+    /// What its body returns, `()` when it returns nothing: the type of the
+    /// value a `@cases` row expects.
+    pub result: LTy,
+    pub result_check: Option<DTy>,
     pub given: Vec<Given>,
     pub body: Block,
 }
@@ -301,8 +340,8 @@ pub struct Check {
 
 #[derive(Debug)]
 pub enum CheckWhat {
-    /// One `@cases` row: call the target with the arguments (`None`: the
-    /// default) and compare with what is expected.
+    /// One `@cases` row: run the target with the arguments (`None`: the
+    /// default) and compare its value or refusal with what is expected.
     Case {
         target: CaseTarget,
         args: Vec<Option<Expr>>,

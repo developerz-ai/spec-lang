@@ -1,0 +1,2 @@
+type Seat = Free | Held(by: Int);
+const s: Seat = Held; //~ E-NAME-KIND

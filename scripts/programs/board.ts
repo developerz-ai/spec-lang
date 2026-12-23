@@ -1,0 +1,143 @@
+// How far each example program of the design gets in the toolchain, as the documents have it: the measure of what is
+// left to build. A program that is all green today must stay so: `--floor` compares with scripts/programs/green.txt.
+// Usage: bin/programs [name]... [--floor]
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { Tree } from "../gate/inputs.ts";
+import { toolchain } from "../gate/toolchain.ts";
+import { ROOT } from "../lib/files.ts";
+import { anchor } from "../lib/markdown.ts";
+
+const TOURS = ["docs/idea/24-examples.md", "docs/idea/15-domain-tour.md"];
+const POCS = "docs/pocs/*/program.md";
+const FLOOR = "scripts/programs/green.txt";
+const WORK = join(ROOT, "tmp/programs");
+
+export type Example = { name: string; from: string; source: string };
+
+/** Each `slg` fence of a document that holds many programs, named by the heading it is under. */
+export function sections(text: string, from: string): Example[] {
+  const found: Example[] = [];
+  let title = "";
+  let source: string[] | undefined;
+  text.split("\n").forEach((line, i) => {
+    if (source) {
+      if (line === "```") {
+        found.push({ name: title, from, source: source.join("\n") });
+        source = undefined;
+      } else source.push(line);
+    } else if (line === "```slg") {
+      // Blank lines before it keep a diagnostic's line the document's.
+      source = Array<string>(i + 1).fill("");
+    } else if (line.startsWith("## ")) title = anchor((line.slice(3).split(":")[0] as string).trim());
+  });
+  return found;
+}
+
+export type Result = {
+  stage: string;
+  passed: number;
+  checks: number;
+  /** Codes with how often each came, most frequent first. */
+  codes: [string, number][];
+  first?: string;
+};
+
+type Diagnostic = { severity: string; code: string; message: string; span?: { start: { line: number } } };
+type Line = Partial<Diagnostic> & {
+  stage: string;
+  status?: string;
+  decl?: string;
+  checks?: number;
+  passed?: number;
+  diagnostic?: Diagnostic | null;
+};
+
+/** What `spec-lang test --json` said: the last stage it reached, and what stopped it there. */
+export function read(output: string): Result {
+  const lines = output
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Line);
+  const summary = lines.find((l) => l.stage === "summary");
+  const checks = summary?.checks ?? 0;
+  const passed = summary?.passed ?? 0;
+  const failed = lines.find((l) => l.status === "error");
+  const problems = lines.flatMap((l) => {
+    if (l.severity === "error") return [l as Diagnostic];
+    return l.decl && l.status !== "pass" && l.diagnostic ? [l.diagnostic] : [];
+  });
+  const count = new Map<string, number>();
+  for (const { code } of problems) count.set(code, (count.get(code) ?? 0) + 1);
+  const [one] = problems;
+  return {
+    stage: failed?.stage ?? (summary ? (passed === checks ? "green" : "test") : "crashed"),
+    passed,
+    checks,
+    codes: [...count].sort(([, a], [, b]) => b - a),
+    ...(one && { first: `${one.span ? `line ${one.span.start.line}: ` : ""}${one.message}` }),
+  };
+}
+
+function examples(): Example[] {
+  const text = (path: string) => readFileSync(join(ROOT, path), "utf8");
+  const tours = TOURS.flatMap((path) => sections(text(path), path));
+  const pocs = [...new Bun.Glob(POCS).scanSync(ROOT)]
+    .sort()
+    .flatMap((path) => sections(text(path), path).map((e) => ({ ...e, name: basename(dirname(path)) })));
+  const all = [...tours, ...pocs];
+  const twice = all.find((e, i) => all.findIndex((o) => o.name === e.name) !== i);
+  if (twice) throw new Error(`two programs are named ${twice.name}`);
+  return all;
+}
+
+async function run(binary: string, { name, source }: Example): Promise<Result> {
+  const dir = join(WORK, name);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  // A file name is a module name: one that no library has, or `use web;` in `web.slg` would use itself.
+  writeFileSync(join(dir, "example.slg"), source);
+  const child = Bun.spawn(["timeout", "60", binary, "test", dir, "--json"], { stdout: "pipe", stderr: "ignore" });
+  return read(await new Response(child.stdout).text());
+}
+
+function row(e: Example, r: Result): string {
+  const cells = [e.name.padEnd(32), r.stage.padEnd(8), (r.checks ? `${r.passed}/${r.checks}` : "-").padEnd(8)];
+  return [...cells, r.codes.map(([code, n]) => (n > 1 ? `${code} x${n}` : code)).join(", ")].join(" ").trimEnd();
+}
+
+async function main(args: string[]): Promise<number> {
+  const floor = args.includes("--floor");
+  const names = args.filter((a) => a !== "--floor");
+  const all = examples();
+  const unknown = names.find((n) => !all.some((e) => e.name === n));
+  if (unknown) {
+    console.error(`bin/programs: no program ${unknown}; there are: ${all.map((e) => e.name).join(" ")}`);
+    return 2;
+  }
+  const chosen = names.length ? all.filter((e) => names.includes(e.name)) : all;
+  const binary = toolchain(new Tree());
+  const results = await Promise.all(chosen.map(async (e) => ({ e, r: await run(binary, e) })));
+  for (const { e, r } of results) {
+    console.log(row(e, r));
+    if (names.length && r.first) console.log(`  ${e.from}: ${r.first}`);
+  }
+  const green = results.filter(({ r }) => r.stage === "green").map(({ e }) => e.name);
+  console.log(`\n${green.length} of ${chosen.length} green`);
+  if (!floor) return 0;
+  const kept = readFileSync(join(ROOT, FLOOR), "utf8").split("\n").filter(Boolean);
+  const lost = kept.filter((n) => chosen.some((e) => e.name === n) && !green.includes(n));
+  const won = green.filter((n) => !kept.includes(n));
+  if (lost.length) console.error(`no longer green: ${lost.join(" ")}`);
+  if (won.length) console.error(`green and not in ${FLOOR}, add: ${won.join(" ")}`);
+  return lost.length || won.length ? 1 : 0;
+}
+
+if (import.meta.main) {
+  try {
+    process.exit(await main(process.argv.slice(2)));
+  } catch (e) {
+    console.error(`bin/programs: ${(e as Error).message}`);
+    process.exit(1);
+  }
+}

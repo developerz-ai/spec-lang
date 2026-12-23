@@ -1,0 +1,4 @@
+@allows(app)
+note theme(name: Text);
+
+rule buy(item: Text); //~ E-LIB-FORM

@@ -1,0 +1,55 @@
+// What a rule writes is what a call of it does, whether it says so or not: all of it is undone when it ends without a
+// value, and a rule that only reads has nothing to undo.
+
+state n: Int = 0;
+state seen: Map[Int, Int];
+
+rule quiet() -> Int = {
+  n = n + 1;
+  fail No;
+}
+
+rule through() -> Int = {
+  seen[n] = n;
+  return quiet();
+}
+
+rule steady() -> Int = {
+  n = n + 1;
+  return n;
+}
+
+@why("handles what a rule it calls refuses, and keeps its own writes")
+@uses(n.write, seen.write)
+pub rule both() -> Int = {
+  steady();
+  return through() else n;
+}
+
+@why("only reads")
+@uses(n.read)
+pub rule look() -> Int = n;
+
+fn next(k: Int) = k + 1;
+
+rule last() = {
+  n = next(n);
+  return n;
+}
+
+test a_silent_write_is_undone = {
+  quiet() -> fail No;
+  through() -> fail No;
+  assert n == 0 and seen.size == 0;
+}
+
+test only_the_inner_writes_are_undone = {
+  both() -> 1;
+  look() -> 1;
+  assert seen.size == 0;
+}
+
+test a_result_nobody_wrote = {
+  last() -> 1;
+  assert next(1) == 2;
+}

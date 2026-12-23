@@ -1,0 +1,2 @@
+ends.a_loop	fail	E-RUNTIME
+ends.a_recursion	fail	E-RUNTIME

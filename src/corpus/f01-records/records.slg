@@ -4,7 +4,14 @@
 
 type Point(x: Int, y: Int = 0);
 type Colour = Red | Green | Blue;
-type Pen(at: Point = Point(0), colour: Colour = Green, width: Int = unit() * 2, label: Text = "pen");
+
+type Pen(
+  at: Point = Point(0),
+  colour: Colour = Green,
+  width: Int = unit() * 2,
+  label: Text = "pen",
+);
+
 type Line(from: Point, to: Point, pen: Pen = Pen());
 
 fn unit() -> Int = 3;

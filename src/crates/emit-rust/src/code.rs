@@ -97,28 +97,14 @@ pub struct Fx<'c, 'a> {
     pub has_m: bool,
     /// Every local name of the body: a call of a same-module item by such a name is written `self::name`.
     pub locals: BTreeSet<String>,
-    /// Locals some statement assigns: declared `mut`.
-    pub assigned: BTreeSet<String>,
     pub targets: Vec<Target>,
-    /// A test body: a `return`'s value is dropped and the test passes on.
-    pub discard: bool,
     tmp: usize,
     label: usize,
 }
 
 impl<'c, 'a> Fx<'c, 'a> {
     pub fn new(cx: &'c mut Cx<'a>, module: Option<ModuleId>, has_m: bool) -> Self {
-        Fx {
-            cx,
-            module,
-            has_m,
-            locals: BTreeSet::new(),
-            assigned: BTreeSet::new(),
-            discard: false,
-            targets: vec![Target::Fn],
-            tmp: 0,
-            label: 0,
-        }
+        Fx { cx, module, has_m, locals: BTreeSet::new(), targets: vec![Target::Fn], tmp: 0, label: 0 }
     }
 
     pub fn tmp(&mut self) -> String {
@@ -216,8 +202,35 @@ pub fn ok(text: &str) -> String {
     format!("Ok({text})")
 }
 
-/// Whether `text` reads the name: the word itself, not a field (`x.name`) or a path segment (`a::name`).
+/// The outcome of an expression as an `R`, whatever ends it: the call itself, or a closure that catches each `?`.
+pub fn caught(c: &Code) -> String {
+    let text = ok(&c.seal());
+    let ends = ["?", "return", "break"].iter().any(|w| text.contains(w));
+    if ends { format!("rt::catch(|| {text})") } else { text }
+}
+
+/// Whether `text` reads the name: the word itself, not in a string literal, nor a field (`x.name`) or a path segment
+/// (`a::name`).
 pub fn uses(text: &str, name: &str) -> bool {
+    let (mut quoted, mut escaped, mut from) = (false, false, 0);
+    for (i, c) in text.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' if quoted => (quoted, from) = (false, i + 1),
+            '"' => {
+                if names(&text[from..i], name) {
+                    return true;
+                }
+                quoted = true;
+            }
+            _ => {}
+        }
+    }
+    !quoted && names(&text[from..], name)
+}
+
+fn names(text: &str, name: &str) -> bool {
     let b = text.as_bytes();
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'#' || c >= 0x80;
     let mut from = 0;

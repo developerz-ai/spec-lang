@@ -1,7 +1,7 @@
 // The pull request loop: push, wait, fix what is red, answer the review, push. Usage: bin/pr --help
 import { parseArgs } from "node:util";
 import { gh, pull, reply } from "./gh.ts";
-import { next, type Pull, readable, verdict } from "./state.ts";
+import { failure, next, type Pull, readable, verdict } from "./state.ts";
 
 const HELP = `Usage: bin/pr <command> [number]        (no number: the current branch's pull request)
 
@@ -14,8 +14,6 @@ const HELP = `Usage: bin/pr <command> [number]        (no number: the current br
                       answer a thread; --resolve when the answer settles it
 
 Exit 0 when nothing is left to do, 1 when something is, 2 on usage, 3 when \`wait\` ran out of time.`;
-
-const LOG_TAIL = 60;
 
 function status(p: Pull): number {
   console.log(`#${p.number} ${p.url}`);
@@ -44,17 +42,9 @@ function failures(p: Pull): number {
     console.log(`✗ ${c.name}   here: bin/check ${c.name}   ${c.url}`);
     const job = /\/job\/(\d+)/.exec(c.url)?.[1];
     if (job === undefined) continue;
-    const log = gh("run", "view", "--job", job, "--log-failed").trimEnd().split("\n");
-    // Each line is `job<TAB>step<TAB>time text`.
-    const text = log.map((l) => (l.split("\t")[2] ?? l).replace(/^\S+Z /, ""));
-    const end = text.findLastIndex((l) => l.startsWith("##[error]"));
-    console.log(
-      text
-        .slice(0, end < 0 ? undefined : end + 1)
-        .slice(-LOG_TAIL)
-        .map((l) => `  ${l}`)
-        .join("\n"),
-    );
+    // The job's own log, which exists as soon as the job ends; `gh run view` waits for the whole run.
+    const log = gh("api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${job}/logs`);
+    for (const l of failure(log)) console.log(`  ${l}`);
   }
   if (failed.length === 0) console.log("no failed leg");
   return failed.length > 0 ? 1 : 0;

@@ -1,0 +1,5 @@
+use shelf;
+@why("Two books arrive.") @uses(shelf.n.write) pub rule twice() = {
+  shelf.up();
+  shelf.up();
+}

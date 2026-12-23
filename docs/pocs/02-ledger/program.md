@@ -1,6 +1,6 @@
 # 02 Program
 
-> **Design.** Nothing here runs yet. The whole module. `Cents` is a whole number, so nothing rounds.
+> **Design.** What of it runs: [the port](../../../src/corpus/p02-ledger/README.md). The whole module. `Cents` is a whole number, so nothing rounds.
 
 ```slg
 type Cents = Int where self >= 0;

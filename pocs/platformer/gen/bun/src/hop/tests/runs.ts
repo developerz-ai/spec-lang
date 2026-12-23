@@ -14,7 +14,7 @@ export const Hold: rt.RecordType<Hold> = rt.record<Hold>("hop.tests.runs.Hold", 
   rt.field("keys", "keys", rt.text),
 ]);
 
-/** const meadow_win (hop/tests/runs.slg:20): run right, with four held jumps: the gap, the first gem, the step past the crawler, the gap with the second gem */
+/** const meadow_win (hop/tests/runs.slg:24): run right, with four held jumps: the gap, the first gem, the step past the crawler, the gap with the second gem */
 export const meadowWin = rt.lazy((): readonly Hold[] => [
   Hold.make([75n, "R"]),
   Hold.make([20n, "RJ"]),
@@ -27,7 +27,7 @@ export const meadowWin = rt.lazy((): readonly Hold[] => [
   Hold.make([62n, "R"]),
 ]);
 
-/** const ridge_win (hop/tests/runs.slg:27): found by a search over pad scripts: wait for the mover, ride it, hop the gem, then the high ground */
+/** const ridge_win (hop/tests/runs.slg:31): found by a search over pad scripts: wait for the mover, ride it, hop the gem, then the high ground */
 export const ridgeWin = rt.lazy((): readonly Hold[] => [
   Hold.make([24n, "R"]),
   Hold.make([8n, "-"]),

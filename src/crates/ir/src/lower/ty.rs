@@ -1,8 +1,9 @@
 //! Lowering type expressions.
 
 use super::Lowerer;
-use super::declare::flatten_bar;
-use super::expr::{Body, Cx, R};
+use super::cx::{Body, Cx, R};
+use super::decl::flatten_bar;
+use super::pattern::no_item_names;
 use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::UnOp;
@@ -10,6 +11,7 @@ use crate::ids::*;
 use crate::program::TypeDef;
 use crate::ty::{Claim, Ty};
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
+use std::collections::BTreeSet;
 
 impl Lowerer {
     pub(crate) fn lower_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
@@ -32,6 +34,10 @@ impl Lowerer {
                         ));
                     };
                     return Ok(Ty::Trace(self.rule_set(m, &arg.value)?));
+                }
+                if let Some(n) = args.iter().find_map(|a| a.name.as_ref()) {
+                    let what = format!("the arguments of `{name}` have no names: `{name}[...]` takes them by position");
+                    return Err(IrError::error("E-TYPE-ARITY", n.span, what));
                 }
                 let mut tys = Vec::new();
                 for a in args {
@@ -58,10 +64,11 @@ impl Lowerer {
                 }
             }
             AK::Group { args, .. } if args.is_empty() => Ok(Ty::Unit),
-            AK::Group { args, trailing_comma } if args.len() == 1 && !trailing_comma => {
-                self.lower_ty(m, &args[0].value)
-            }
-            AK::Group { args, .. } => {
+            AK::Group { args, trailing_comma } => {
+                no_item_names(args)?;
+                if let ([one], false) = (args.as_slice(), trailing_comma) {
+                    return self.lower_ty(m, &one.value);
+                }
                 let mut tys = Vec::new();
                 for a in args {
                     tys.push(self.lower_ty(m, &a.value)?);
@@ -71,7 +78,7 @@ impl Lowerer {
             AK::Binary(AB::Where, base, claim) => {
                 let base = self.lower_ty(m, base)?;
                 let mut cx = Cx::new(m, Body::Claim);
-                self.push_local(&mut cx, "self", false);
+                cx.push_implicit("self", claim.span);
                 let expr = self.lower_expr(&mut cx, claim)?;
                 Ok(Ty::Where(Box::new(base), Box::new(Claim { expr, module: m })))
             }
@@ -101,8 +108,8 @@ impl Lowerer {
         }
     }
 
-    /// `a | b.c | Change`: rules, and rule-set types, flattened.
-    pub(crate) fn rule_set(&mut self, m: ModuleId, e: &ast::Expr) -> R<Vec<RuleId>> {
+    /// `a | b.c | Change`: rules, and rule-set types, flattened; each rule once, where it is first named.
+    pub(crate) fn rule_set(&self, m: ModuleId, e: &ast::Expr) -> R<Vec<RuleId>> {
         let cx = Cx::new(m, Body::Value);
         let mut alts = Vec::new();
         flatten_bar(e, &mut alts);
@@ -111,10 +118,7 @@ impl Lowerer {
             match self.binding_of(&cx, a) {
                 Some(Ok(Binding::Decl(DeclRef::Rule(r)))) => out.push(r),
                 Some(Ok(Binding::Decl(DeclRef::Type(t)))) => match &self.prog.ty(t).def {
-                    TypeDef::Rules(rs) => {
-                        out.extend(rs.iter().copied());
-                        self.prog.rule_set_uses.push(t);
-                    }
+                    TypeDef::Rules(rs) => out.extend(rs.iter().copied()),
                     _ => {
                         return Err(IrError::error(
                             "E-NAME-KIND",
@@ -131,7 +135,8 @@ impl Lowerer {
                 },
             }
         }
-        out.dedup();
+        let mut seen = BTreeSet::new();
+        out.retain(|r| seen.insert(*r));
         Ok(out)
     }
 }

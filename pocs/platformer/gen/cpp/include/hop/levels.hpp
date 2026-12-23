@@ -13,20 +13,23 @@ using LevelNo = rt::Int;
 bool valid_level_no(const LevelNo& value);
 
 // const hop.levels.grass (hop/levels.slg:14)
-const slg_program::hop::model::Rgb& grass();
+inline const slg_program::hop::model::Rgb grass =
+    rt::checked(slg_program::hop::model::Rgb{.r = 98_i, .g = 170_i, .b = 80_i});
 
 // const hop.levels.stone (hop/levels.slg:15)
-const slg_program::hop::model::Rgb& stone();
+inline const slg_program::hop::model::Rgb stone =
+    rt::checked(slg_program::hop::model::Rgb{.r = 150_i, .g = 150_i, .b = 160_i});
 
 // const hop.levels.wood (hop/levels.slg:16)
-const slg_program::hop::model::Rgb& wood();
+inline const slg_program::hop::model::Rgb wood =
+    rt::checked(slg_program::hop::model::Rgb{.r = 210_i, .g = 150_i, .b = 60_i});
 
 // teaches running, a gap, a step up, a crawler and the flag
 // const hop.levels.meadow (hop/levels.slg:26)
 const slg_program::hop::model::Level& meadow();
 
 // a moving platform over a wide gap, then two crawlers on high ground a jump can reach
-// const hop.levels.ridge (hop/levels.slg:41)
+// const hop.levels.ridge (hop/levels.slg:45)
 const slg_program::hop::model::Level& ridge();
 
 // levels are laid out on a quarter-metre grid: 64 sub-metres
@@ -40,7 +43,7 @@ slg_program::hop::geom::Vec3 at(rt::Int x, rt::Int y, rt::Int z);
 slg_program::hop::model::Solid slab(const slg_program::hop::geom::Vec3& from, const slg_program::hop::geom::Vec3& to,
                                     const slg_program::hop::model::Rgb& color);
 
-// fn hop.levels.level (hop/levels.slg:60)
+// fn hop.levels.level (hop/levels.slg:76)
 slg_program::hop::model::Level level(slg_program::hop::levels::LevelNo n);
 
 }  // namespace slg_program::hop::levels

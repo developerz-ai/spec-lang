@@ -9,6 +9,7 @@
 
 use crate::output::emit;
 use spec_lang_diag::JsonWriter;
+use spec_lang_ir::refs::decl_refs;
 use spec_lang_ir::{DeclRef, Program};
 use spec_lang_testing::{Config, run_all};
 use std::collections::{BTreeMap, BTreeSet};
@@ -83,17 +84,14 @@ fn projection(prog: &Program, how: &str, args: &[String]) -> u8 {
 }
 
 /// Every declaration that reaches `target` through what it names, itself included.
-fn reaching(refs: &BTreeMap<Option<DeclRef>, BTreeSet<DeclRef>>, target: DeclRef) -> BTreeSet<DeclRef> {
+fn reaching(refs: &BTreeMap<DeclRef, BTreeSet<DeclRef>>, target: DeclRef) -> BTreeSet<DeclRef> {
     let mut found = BTreeSet::from([target]);
     let mut changed = true;
     while changed {
         changed = false;
         for (from, to) in refs {
-            if let Some(f) = from
-                && !found.contains(f)
-                && to.iter().any(|t| found.contains(t))
-            {
-                found.insert(*f);
+            if !found.contains(from) && to.iter().any(|t| found.contains(t)) {
+                found.insert(*from);
                 changed = true;
             }
         }
@@ -111,13 +109,10 @@ fn card(prog: &Program, name: &str, json: bool) -> u8 {
     };
     let info = prog.info(d);
     let qualified = prog.qualified(info);
-    let refs = spec_lang_check::refs::decl_refs(prog);
-    let names: Vec<String> = refs.get(&Some(d)).into_iter().flatten().map(|x| prog.qualified(prog.info(*x))).collect();
-    let callers: Vec<String> = refs
-        .iter()
-        .filter_map(|(f, to)| f.filter(|f| *f != d && to.contains(&d)))
-        .map(|f| prog.qualified(prog.info(f)))
-        .collect();
+    let refs = decl_refs(prog);
+    let names: Vec<String> = refs.get(&d).into_iter().flatten().map(|x| prog.qualified(prog.info(*x))).collect();
+    let callers: Vec<String> =
+        refs.iter().filter(|(_, to)| to.contains(&d)).map(|(from, _)| prog.qualified(prog.info(*from))).collect();
     let reach: BTreeSet<String> = reaching(&refs, d).into_iter().map(|x| prog.qualified(prog.info(x))).collect();
     let report = run_all(prog, Config::default());
     let checks: Vec<&spec_lang_testing::CheckResult> =

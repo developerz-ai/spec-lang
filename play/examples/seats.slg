@@ -1,0 +1,48 @@
+type Person = Ana | Bob | Cleo;
+type SeatNo = 1..=40;
+type Seat = Held(by: Person) | Sold(to: Person);
+
+state seats: Map[SeatNo, Seat];
+
+@why("a held seat waits for its buyer")
+@uses(seats.write)
+@guard(not (seat in seats) else Taken)
+pub rule hold(by: Person, seat: SeatNo) = {
+  seats[seat] = Held(by);
+}
+
+@why("a buyer may change their mind until they pay")
+@uses(seats.write)
+@guard(seats[seat] == Held(by) else NotYours)
+pub rule release(by: Person, seat: SeatNo) = {
+  seats.remove(seat);
+}
+
+@why("paying turns a held seat into a ticket")
+@uses(seats.write)
+@guard(seats[seat].is(Held(_)) else NotHeld)
+pub rule pay(by: Person, seat: SeatNo) = {
+  seats[seat] = Sold(by);
+}
+
+@why("only the person holding a seat can buy it")
+law sold_to_its_holder(t: Trace[hold | release | pay]) =
+  t.steps.all(s => s.event.is(pay()) and s.reply.is(Ok(_)) implies
+    s.before.seats[s.event.seat] == Held(s.event.by));
+
+@why("a ticket is never taken back")
+law sold_is_final(t: Trace[hold | release | pay], seat: SeatNo) =
+  t.steps.all(s => s.before.seats.get(seat).is(Some(Sold(_))) implies
+    s.after.seats.get(seat) == s.before.seats.get(seat));
+
+test ana_buys_a_seat = {
+  hold(Ana, seat: 12);
+  pay(Ana, seat: 12);
+  seats[12] -> Sold(Ana);
+}
+
+test one_seat_one_hold = {
+  hold(Ana, seat: 12);
+  hold(Bob, seat: 12) -> fail Taken;
+  release(Bob, seat: 12) -> fail NotYours;
+}

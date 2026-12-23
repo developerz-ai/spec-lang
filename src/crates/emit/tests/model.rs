@@ -1,0 +1,141 @@
+//! An app as data, on small programs.
+
+#![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
+
+mod support;
+
+use spec_lang_emit::model::{AppModel, Callable, CallableIndex, Shape};
+use spec_lang_emit::project::location;
+use support::{Program, SHELL, directory, program};
+
+fn over_shell(test: &str, modules: &[(&str, &str)]) -> Program {
+    program(directory(test, &[("shell/vocab.slg", SHELL)]), modules)
+}
+
+fn model(p: &Program) -> AppModel {
+    AppModel::of(&p.lir, &p.facts, p.app()).unwrap_or_else(|ds| panic!("{ds:?}"))
+}
+
+fn rule<'a>(m: &'a AppModel, name: &str) -> &'a Callable {
+    m.rules.iter().find(|r| r.info.name == name).unwrap()
+}
+
+/// The program of the bug a written `@uses` hides: no note says `bump` writes, so an app that trusted notes would not
+/// store what it wrote.
+#[test]
+fn a_private_rule_without_uses_writes() {
+    let p = over_shell(
+        "private_rule",
+        &[(
+            "tally",
+            "state count: Int = 0;
+rule bump() = { count = count + 1; }
+rule twice() = { bump(); bump(); }
+rule show() -> Int = count;
+@target(rust)
+@bin(\"tally\")
+app Tally(rules: [twice, show]);",
+        )],
+    );
+    let m = model(&p);
+    let names: Vec<&str> = m.rules.iter().map(|r| r.info.name.as_str()).collect();
+    assert_eq!(names, ["bump", "twice", "show"], "every rule it reaches");
+    for (name, reads, writes) in [("bump", 1, 1), ("twice", 1, 1), ("show", 1, 0)] {
+        let r = rule(&m, name);
+        assert!(r.uses.is_empty());
+        assert_eq!((r.reads.len(), r.writes.len()), (reads, writes), "{name}");
+    }
+    assert_eq!(m.params[0].decls, [CallableIndex::Rule(1), CallableIndex::Rule(2)]);
+}
+
+#[test]
+fn a_type_that_holds_itself_is_in_the_table_once() {
+    let p = over_shell(
+        "types",
+        &[(
+            "m",
+            "type Size = 1..<5;
+type Tree = Leaf | Node(l: Tree, size: Size);
+rule put(t: Tree, all: List[Tree] = []) -> (Size, Text) = { return (1, \"a\"); }
+app A(rules: [put]);",
+        )],
+    );
+    let m = model(&p);
+    let words: Vec<&str> = m.types.iter().map(|t| t.word.as_str()).collect();
+    assert_eq!(words, ["tree", "size", "list_tree", "tuple_size_text", "text"]);
+    let Shape::Sum { variants, .. } = &m.types[0].shape else { panic!("{:?}", m.types[0]) };
+    assert_eq!(variants[1].fields.iter().map(|f| f.ty).collect::<Vec<_>>(), [0, 1]);
+    let size = &m.types[1];
+    assert_eq!((&size.shape, size.bounds, size.trivial), (&Shape::Int, Some((1, 4)), false));
+    assert_eq!((size.shown.as_str(), m.types[2].shown.as_str()), ("Size", "List[Tree]"));
+    let put = rule(&m, "put");
+    assert_eq!(put.params.iter().map(|p| p.has_default).collect::<Vec<_>>(), [false, true]);
+    assert_eq!(put.result, 3);
+}
+
+#[test]
+fn two_states_of_one_name_are_told_apart() {
+    let p = over_shell(
+        "states",
+        &[
+            ("a", "state n: Int = 0;\nstate only: Int = 0;\npub rule up() = { n = n + 1; }"),
+            ("b", "use a;\nstate n: Int = 0;\nrule go() = { a.up(); n = 2; }\napp A(rules: [go]);"),
+        ],
+    );
+    let m = model(&p);
+    assert_eq!(m.states.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["a.n", "only", "b.n"]);
+    assert_eq!(rule(&m, "go").writes.len(), 2);
+}
+
+#[test]
+fn a_fn_over_a_foreign_type_can_name_an_asset() {
+    let p = program(
+        directory("asset", &[("shell/vocab.slg", SHELL)]),
+        &[(
+            "m",
+            "type Tune = Hop | Fall;
+type Other = X | Y;
+@uses(say.write)
+rule play(t: Tune) = foreign c \"noise#Play\";
+fn file(t: Tune) -> Text = match t { Hop => \"hop\"; Fall => \"fall\"; }
+fn other(t: Other) -> Int = 1;
+rule go() = { play(Hop); }
+app A(rules: [go]);",
+        )],
+    );
+    let m = model(&p);
+    assert_eq!(m.fns.iter().map(|f| f.info.name.as_str()).collect::<Vec<_>>(), ["file"]);
+    assert_eq!((m.externs.len(), m.externs[0].body.symbol.as_str()), (1, "Play"));
+    assert!(rule(&m, "play").foreign.is_some() && rule(&m, "go").foreign.is_none());
+    assert!(!m.fns[0].needs_machine);
+}
+
+#[test]
+fn a_rule_an_app_calls_takes_plain_data_only() {
+    let p = over_shell(
+        "not_data",
+        &[
+            (
+                "gate",
+                "state open: Bool = false;\npub rule lift() = { open = true; }\npub rule drop() = { open = false; }",
+            ),
+            (
+                "m",
+                "use gate;
+type Change = gate.lift | gate.drop;
+rule replay(c: Change) = { gate.lift(); }
+app A(rules: [replay]);",
+            ),
+        ],
+    );
+    let errors = AppModel::of(&p.lir, &p.facts, p.app()).unwrap_err();
+    assert_eq!((errors.len(), errors[0].code), (1, "E-UNSUPPORTED"));
+    assert_eq!(errors[0].span.map(|s| location(&p.lir, s)), Some("m.slg:4".into()));
+}
+
+#[test]
+fn a_location_is_the_same_wherever_the_build_ran() {
+    let p = over_shell("location", &[("todo.board", "\nrule go() = { say.line(\"a\"); }\napp A(rules: [go]);")]);
+    let go = &p.lir.rules.iter().find(|r| r.info.name == "go").unwrap().info;
+    assert_eq!(location(&p.lir, go.span), "todo/board.slg:3");
+}

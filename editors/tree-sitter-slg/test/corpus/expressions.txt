@@ -1,0 +1,455 @@
+=======================
+Card: comparisons chain
+=======================
+
+law l = a <= b <= c and x in xs;
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    body: (binary_expression
+      left: (comparison
+        (identifier)
+        (identifier)
+        (identifier))
+      right: (comparison
+        (identifier)
+        (identifier)))))
+
+========================
+Card: implies is loosest
+========================
+
+law l = not a and b or c implies d implies e;
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    body: (binary_expression
+      left: (binary_expression
+        left: (binary_expression
+          left: (unary_expression
+            operand: (identifier))
+          right: (identifier))
+        right: (identifier))
+      right: (binary_expression
+        left: (identifier)
+        right: (identifier)))))
+
+================================
+Card: bits bind looser than plus
+================================
+
+const a: Int = head + 1 band 63 == 0;
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (identifier))
+    body: (comparison
+      (binary_expression
+        left: (binary_expression
+          left: (identifier)
+          right: (number))
+        right: (number))
+      (number))))
+
+============
+Card: ranges
+============
+
+type R = 1..=200;
+type H = 0..<n;
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    body: (range
+      left: (number)
+      right: (number)))
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    body: (range
+      left: (number)
+      right: (identifier))))
+
+===========
+Card: units
+===========
+
+const all: Ms = [10ms, 60Hz, 4KiB, 80°C, 70%, 19.99USD, 5u64, 9.81[m/s²], 5m ± 0.1m, 0xFFFF_0000, 1e-9];
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (identifier))
+    body: (list
+      (number
+        (unit))
+      (number
+        (unit))
+      (number
+        (unit))
+      (number
+        (unit))
+      (number
+        (unit))
+      (number
+        (unit))
+      (number
+        (unit))
+      (index
+        of: (number)
+        (binary_expression
+          left: (identifier)
+          right: (superscript
+            (identifier))))
+      (range
+        left: (number
+          (unit))
+        right: (number
+          (unit)))
+      (number)
+      (number))))
+
+====================
+Card: signs of maths
+====================
+
+law l(a: Bool) = ¬a ∧ 1 ∈ s ∨ 2 ≤ 3 ⇒ 4 ≥ 3 × x² ÷ y³;
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    body: (binary_expression
+      left: (binary_expression
+        left: (binary_expression
+          left: (unary_expression
+            operand: (identifier))
+          right: (comparison
+            (number)
+            (identifier)))
+        right: (comparison
+          (number)
+          (number)))
+      right: (comparison
+        (number)
+        (binary_expression
+          left: (binary_expression
+            left: (number)
+            right: (superscript
+              (identifier)))
+          right: (superscript
+            (identifier)))))))
+
+=============
+Card: lambdas
+=============
+
+const f: F = xs.map(x => x * 2).fold(0, (acc, x) => acc + x);
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (identifier))
+    body: (method_call
+      of: (method_call
+        of: (identifier)
+        name: (identifier)
+        (arguments
+          (lambda
+            parameter: (identifier)
+            body: (binary_expression
+              left: (identifier)
+              right: (number)))))
+      name: (identifier)
+      (arguments
+        (number)
+        (lambda
+          parameter: (group
+            (identifier)
+            (identifier))
+          body: (binary_expression
+            left: (identifier)
+            right: (identifier)))))))
+
+===========================
+Card: a lambda with a block
+===========================
+
+const f: F = xs.map(x => { return x; });
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (identifier))
+    body: (method_call
+      of: (identifier)
+      name: (identifier)
+      (arguments
+        (lambda
+          parameter: (identifier)
+          body: (block
+            (return_statement
+              (identifier))))))))
+
+===============
+Card: ownership
+===============
+
+rule r(ring: mut Ring, f: own Frame) = machine { g(ref ring); }
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (ownership
+          operand: (identifier)))
+      (parameter
+        name: (identifier)
+        type: (ownership
+          operand: (identifier))))
+    body: (machine_body
+      (block
+        (expression_statement
+          (call
+            function: (identifier)
+            (arguments
+              (ownership
+                operand: (identifier)))))))))
+
+==============================
+Card: groups, tuples and lists
+==============================
+
+const v: V = [(), (1, 2), (3,), [], [1, 2,], (a: 1)];
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (identifier))
+    body: (list
+      (group)
+      (group
+        (number)
+        (number))
+      (group
+        (number))
+      (list)
+      (list
+        (number)
+        (number))
+      (group
+        (named_argument
+          name: (identifier)
+          value: (number))))))
+
+===================
+Card: else and fail
+===================
+
+const v: V = m[k] else xs.first else fail NoAccount;
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (identifier))
+    body: (else_expression
+      left: (else_expression
+        left: (index
+          of: (identifier)
+          (identifier))
+        right: (member
+          of: (identifier)
+          name: (identifier)))
+      right: (fail_expression
+        error: (identifier)))))
+
+==========================
+Doc 24: a law over a trace
+==========================
+
+law sold_is_final(t: Trace[hold | buy | release], n: SeatNo) =
+  t.steps.all(it.before[n].is(Sold(_)) implies it.after[n] == it.before[n]);
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (index
+          of: (identifier)
+          (union
+            left: (union
+              left: (identifier)
+              right: (identifier))
+            right: (identifier))))
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    body: (method_call
+      of: (member
+        of: (identifier)
+        name: (identifier))
+      name: (identifier)
+      (arguments
+        (binary_expression
+          left: (method_call
+            of: (index
+              of: (member
+                of: (identifier)
+                name: (identifier))
+              (identifier))
+            name: (identifier)
+            (arguments
+              (call
+                function: (identifier)
+                (arguments
+                  (identifier)))))
+          right: (comparison
+            (index
+              of: (member
+                of: (identifier)
+                name: (identifier))
+              (identifier))
+            (index
+              of: (member
+                of: (identifier)
+                name: (identifier))
+              (identifier))))))))
+
+==============================
+Doc 24: a claim on a parameter
+==============================
+
+law vip_never_pays_more(b: Money[USD] where self >= 0USD, e: Time) =
+  price(b, true, e) <= price(b, false, e);
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (where_expression
+          left: (index
+            of: (identifier)
+            (identifier))
+          right: (comparison
+            (identifier)
+            (number
+              (unit)))))
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    body: (comparison
+      (call
+        function: (identifier)
+        (arguments
+          (identifier)
+          (identifier)
+          (identifier)))
+      (call
+        function: (identifier)
+        (arguments
+          (identifier)
+          (identifier)
+          (identifier))))))
+
+===========================
+Doc 24: vectors with a unit
+===========================
+
+const GRAVITY: Vec3[m/s²] = (0, -9.81, 0)[m/s²];
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (index
+        of: (identifier)
+        (binary_expression
+          left: (identifier)
+          right: (superscript
+            (identifier)))))
+    body: (index
+      of: (group
+        (number)
+        (unary_expression
+          operand: (number))
+        (number))
+      (binary_expression
+        left: (identifier)
+        right: (superscript
+          (identifier))))))

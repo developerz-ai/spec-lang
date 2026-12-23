@@ -1,8 +1,9 @@
-//! Walking expressions: every sub-expression once, lambda bodies included.
+//! Walking expressions, every sub-expression once, lambda bodies included; and what a declaration writes.
 
 use crate::expr::*;
-use crate::program::Program;
-use crate::ty::Ty;
+use crate::ids::{DeclRef, RuleId};
+use crate::program::{Case, Given, Param, Program, TypeDef};
+use crate::ty::{Claim, Ty};
 
 /// Call `f` on `e` and every expression inside it, pre-order. Lambda bodies
 /// are followed through the program's lambda table; types' claims are not.
@@ -67,7 +68,7 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         }),
         ExprKind::Lambda(id) => match &p.lambda(*id).body {
             LambdaBody::Expr(x) => go(x),
-            LambdaBody::Block(b) => walk_block(p, b, &mut go),
+            LambdaBody::Block(b) => walk_block(p, b, f),
         },
         ExprKind::If { cond, then, els } => {
             go(cond);
@@ -86,7 +87,7 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
                 go(&a.value);
             }
         }
-        ExprKind::Block(b) => walk_block(p, b, &mut go),
+        ExprKind::Block(b) => walk_block(p, b, f),
     }
 }
 
@@ -155,20 +156,34 @@ pub fn walk_stmt<'a>(p: &'a Program, s: &'a Stmt, f: &mut dyn FnMut(&'a Expr)) {
 /// Call `f` on every statement under `e`: statements of blocks used as
 /// values, of lambda bodies, and of nested `for`, `while` and `if`.
 pub fn walk_stmts_in_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Stmt)) {
-    let mut blocks: Vec<&'a Block> = Vec::new();
-    walk_expr(p, e, &mut |x| match &x.kind {
-        ExprKind::Block(b) => blocks.push(b),
-        ExprKind::Lambda(id) => {
-            if let LambdaBody::Block(b) = &p.lambda(*id).body {
-                blocks.push(b);
-            }
-        }
-        _ => {}
-    });
+    let mut blocks = Vec::new();
+    walk_expr(p, e, &mut |x| blocks.extend(block_of(p, x)));
     // `walk_expr` already descends into nested blocks' expressions, so each
     // block is visited once here, without recursing into its child blocks.
     for b in blocks {
         stmts_shallow(b, f);
+    }
+}
+
+/// [`walk_stmts_in_expr`] for a block: its own statements, then those under its expressions.
+fn walk_stmts_in_block<'a>(p: &'a Program, b: &'a Block, f: &mut dyn FnMut(&'a Stmt)) {
+    stmts_shallow(b, f);
+    let mut blocks = Vec::new();
+    walk_block(p, b, &mut |x| blocks.extend(block_of(p, x)));
+    for b in blocks {
+        stmts_shallow(b, f);
+    }
+}
+
+/// The block `x` is, or the one its lambda runs.
+fn block_of<'a>(p: &'a Program, x: &'a Expr) -> Option<&'a Block> {
+    match &x.kind {
+        ExprKind::Block(b) => Some(b),
+        ExprKind::Lambda(id) => match &p.lambda(*id).body {
+            LambdaBody::Block(b) => Some(b),
+            LambdaBody::Expr(_) => None,
+        },
+        _ => None,
     }
 }
 
@@ -201,4 +216,131 @@ pub fn named_types(t: &Ty, out: &mut Vec<crate::ids::TypeId>) {
         Ty::Where(b, _) => named_types(b, out),
         _ => {}
     }
+}
+
+/// Every claim written in a type; a named type's claims are its own.
+pub fn claims_in<'a>(t: &'a Ty, out: &mut Vec<&'a Claim>) {
+    match t {
+        Ty::Option(x) | Ty::List(x) | Ty::Set(x) => claims_in(x, out),
+        Ty::Map(k, v) => {
+            claims_in(k, out);
+            claims_in(v, out);
+        }
+        Ty::Tuple(xs) => xs.iter().for_each(|x| claims_in(x, out)),
+        Ty::Where(b, c) => {
+            claims_in(b, out);
+            out.push(c);
+        }
+        _ => {}
+    }
+}
+
+/// Every type a `let` or a `var` under `e` writes.
+pub fn let_types<'a>(p: &'a Program, e: &'a Expr) -> Vec<&'a Ty> {
+    let mut out = Vec::new();
+    walk_stmts_in_expr(p, e, &mut |s| out.extend(let_type(s)));
+    out
+}
+
+fn let_type(s: &Stmt) -> Option<&Ty> {
+    match &s.kind {
+        StmtKind::Let { ty, .. } => ty.as_ref(),
+        _ => None,
+    }
+}
+
+/// Every type declaration `d` writes: in its signature or its fields, then in the `let`s of its bodies.
+pub fn types_of(p: &Program, d: DeclRef) -> Vec<&Ty> {
+    let mut out: Vec<&Ty> = Vec::new();
+    match d {
+        DeclRef::Type(t) => match &p.ty(t).def {
+            TypeDef::Alias(a) => out.push(a),
+            TypeDef::Record(fields) => out.extend(fields.iter().map(|f| &f.ty)),
+            TypeDef::Sum(variants) => out.extend(variants.iter().flat_map(|v| &v.fields).map(|f| &f.ty)),
+            TypeDef::Rules(_) => {}
+        },
+        DeclRef::Const(c) => out.extend(&p.constant(c).ty),
+        DeclRef::State(s) => out.push(&p.state(s).ty),
+        DeclRef::Fn(f) => out.extend(p.func(f).params.iter().map(|x| &x.ty).chain(&p.func(f).result)),
+        DeclRef::Rule(r) => out.extend(p.rule(r).params.iter().map(|x| &x.ty).chain(&p.rule(r).result)),
+        DeclRef::Test(t) => {
+            out.extend(p.test(t).params.iter().map(|x| &x.ty).chain(&p.test(t).result));
+            walk_stmts_in_block(p, &p.test(t).body, &mut |s| out.extend(let_type(s)));
+        }
+        DeclRef::Law(l) => out.extend(p.law(l).params.iter().map(|x| &x.ty)),
+        DeclRef::App(_) => {}
+    }
+    for e in exprs_of(p, d) {
+        out.extend(let_types(p, e));
+    }
+    out
+}
+
+/// Every expression `d` holds, but the claims of its types and the steps of a test's body.
+pub fn exprs_of(p: &Program, d: DeclRef) -> Vec<&Expr> {
+    fn defaults(params: &[Param]) -> impl Iterator<Item = &Expr> {
+        params.iter().filter_map(|x| x.default.as_ref())
+    }
+    fn cases(cases: &[Case]) -> impl Iterator<Item = &Expr> {
+        cases.iter().flat_map(|c| {
+            let expected = match &c.expect {
+                Expect::Value(e) => std::slice::from_ref(e),
+                Expect::Fail(f) => f.args.as_slice(),
+            };
+            c.args.iter().flatten().chain(expected)
+        })
+    }
+    match d {
+        DeclRef::Type(t) => match &p.ty(t).def {
+            TypeDef::Record(fields) => fields.iter().filter_map(|f| f.default.as_ref()).collect(),
+            _ => Vec::new(),
+        },
+        DeclRef::Const(c) => vec![&p.constant(c).value],
+        DeclRef::State(s) => p.state(s).init.iter().collect(),
+        DeclRef::Fn(f) => {
+            let f = p.func(f);
+            defaults(&f.params).chain([&f.body]).chain(cases(&f.cases)).collect()
+        }
+        DeclRef::Rule(r) => {
+            let r = p.rule(r);
+            defaults(&r.params).chain(r.guards.iter().map(|g| &g.cond)).chain([&r.body]).collect()
+        }
+        DeclRef::Test(t) => {
+            let t = p.test(t);
+            let given = t.given.iter().filter_map(|g| match g {
+                Given::State { value, .. } => Some(value),
+                Given::Test { .. } => None,
+            });
+            defaults(&t.params).chain(given).chain(cases(&t.cases)).collect()
+        }
+        DeclRef::Law(l) => defaults(&p.law(l).params).chain([&p.law(l).body]).collect(),
+        DeclRef::App(_) => Vec::new(),
+    }
+}
+
+/// Whether a call of `r` can reach a `foreign` fn or rule through its guards
+/// and body.
+pub fn reaches_foreign(prog: &Program, r: RuleId) -> bool {
+    let mut seen = vec![Callee::Rule(r)];
+    let mut todo = vec![Callee::Rule(r)];
+    while let Some(c) = todo.pop() {
+        let exprs: Vec<&Expr> = match c {
+            Callee::Fn(f) if prog.func(f).foreign.is_some() => return true,
+            Callee::Rule(x) if prog.rule(x).foreign.is_some() => return true,
+            Callee::Fn(f) => vec![&prog.func(f).body],
+            Callee::Rule(x) => prog.rule(x).guards.iter().map(|g| &g.cond).chain([&prog.rule(x).body]).collect(),
+            _ => continue,
+        };
+        for e in exprs {
+            walk_expr(prog, e, &mut |x| {
+                if let ExprKind::Call { callee: c @ (Callee::Fn(_) | Callee::Rule(_)), .. } = &x.kind
+                    && !seen.contains(c)
+                {
+                    seen.push(*c);
+                    todo.push(*c);
+                }
+            });
+        }
+    }
+    false
 }

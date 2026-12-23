@@ -3,50 +3,36 @@
 
 use crate::names::{self, Names};
 use spec_lang_diag::Diag;
+use spec_lang_emit::Scopes;
+use spec_lang_emit::project::location;
 use spec_lang_ir::{ModuleId, TypeId};
-use spec_lang_lir::{Lir, TypeDef};
+use spec_lang_lir::facts::Facts;
+use spec_lang_lir::{Info, Lir};
 use spec_lang_syntax::Span;
-use std::collections::BTreeMap;
 
 pub(crate) type R<T> = Result<T, Diag>;
 
 #[derive(Debug)]
 pub(crate) struct Gen<'a> {
     pub(crate) lir: &'a Lir,
+    pub(crate) facts: Facts,
     pub(crate) names: Names,
-    /// The directory every module of the project is under, with its trailing `/`.
-    root: String,
 }
 
 impl<'a> Gen<'a> {
     pub(crate) fn new(lir: &'a Lir) -> Self {
-        Gen { lir, names: Names::new(lir), root: source_root(lir) }
-    }
-
-    /// A source path as a generated file names it: relative to the project, or `<library>/<file>`.
-    pub(crate) fn source(&self, path: &str) -> String {
-        for l in &self.lir.libraries {
-            if let Some(rest) = path.strip_prefix(&l.dir) {
-                return format!("{}/{}", l.name, rest.trim_start_matches('/'));
-            }
-        }
-        path.strip_prefix(&self.root).unwrap_or(path).to_string()
-    }
-
-    /// The project's directory, as the build was given it.
-    pub(crate) fn root_dir(&self) -> String {
-        if self.root.is_empty() { ".".into() } else { self.root.clone() }
+        Gen { lir, facts: Facts::of(lir), names: Names::new(lir) }
     }
 
     /// `todo/board.slg:13`.
     pub(crate) fn at(&self, span: Span) -> String {
-        let l = self.lir.sources.location(span);
-        format!("{}:{}", self.source(&l.path), l.line)
+        location(self.lir, span)
     }
 
-    /// `lib/todo/board.rb` without `lib/` and `.rb`.
-    pub(crate) fn module_file(&self, m: ModuleId) -> String {
-        self.names.module(m).iter().map(|s| snake(s)).collect::<Vec<_>>().join("/")
+    /// `todo/board.slg`, the file a declaration of the module is in.
+    pub(crate) fn source(&self, declared: &Info) -> String {
+        let at = self.at(declared.span);
+        at.rsplit_once(':').map_or(at.clone(), |(path, _)| path.to_string())
     }
 
     pub(crate) fn type_path(&self, t: TypeId) -> Vec<String> {
@@ -55,65 +41,9 @@ impl<'a> Gen<'a> {
         path
     }
 
-    pub(crate) fn variant_const(&self, t: TypeId, tag: u32) -> String {
-        match &self.lir.ty(t).def {
-            TypeDef::Sum { variants } => variants.get(tag as usize).map_or("X".into(), |v| variant_const(&v.name)),
-            _ => "X".into(),
-        }
-    }
-
     pub(crate) fn unsupported(&self, span: Span, what: impl std::fmt::Display) -> Diag {
         Diag::unsupported(span, format!("{what} (the Ruby printer)"))
     }
-}
-
-pub(crate) fn variant_const(name: &str) -> String {
-    let c = names::constant(name);
-    if c == "Spec" { "Spec_".into() } else { c }
-}
-
-/// `TaskNo` as a file name: `task_no`.
-pub(crate) fn snake(constant: &str) -> String {
-    let mut out = String::new();
-    for (i, c) in constant.chars().enumerate() {
-        if c.is_uppercase() && i > 0 {
-            out.push('_');
-        }
-        out.extend(c.to_lowercase());
-    }
-    out
-}
-
-/// The longest directory every project module's file is under.
-fn source_root(lir: &Lir) -> String {
-    let in_library = |p: &str| lir.libraries.iter().any(|l| p.starts_with(&l.dir));
-    let dirs: Vec<&str> = lir
-        .modules
-        .iter()
-        .filter(|m| !m.path.is_empty() && !in_library(&m.path))
-        .map(|m| m.path.rsplit_once('/').map_or("", |(d, _)| d))
-        .collect();
-    let Some(first) = dirs.first() else { return String::new() };
-    let mut parts: Vec<&str> = first.split('/').collect();
-    for d in &dirs {
-        let same = parts.iter().zip(d.split('/')).take_while(|(a, b)| *a == b).count();
-        parts.truncate(same);
-    }
-    if parts.is_empty() || (parts.len() == 1 && parts[0].is_empty()) {
-        String::new()
-    } else {
-        format!("{}/", parts.join("/"))
-    }
-}
-
-/// One local of the declaration being printed.
-#[derive(Clone, Debug)]
-struct Local {
-    spec: String,
-    ruby: String,
-    /// It can hold another value later (a `var`, or a `let` in a `while` body), so a lambda that captures it
-    /// must copy it.
-    changes: bool,
 }
 
 /// The scope of one printed declaration.
@@ -128,8 +58,9 @@ pub(crate) struct Fx<'a> {
     pub(crate) rooted: bool,
     /// What every `return` value is checked against.
     pub(crate) result_check: Option<String>,
-    scopes: Vec<Vec<Local>>,
-    used: BTreeMap<String, u32>,
+    /// Its locals. Each says whether it can hold another value later (a `var`, or a `let` in a `while` body): a lambda
+    /// that captures one must copy it.
+    scopes: Scopes<bool>,
     pub(crate) whiles: u32,
     /// Parameters the prologue already checked, with the type they met.
     pub(crate) proved: Vec<(String, spec_lang_lir::DTy)>,
@@ -144,8 +75,7 @@ impl<'a> Fx<'a> {
             bare: true,
             rooted: false,
             result_check: None,
-            scopes: vec![Vec::new()],
-            used: BTreeMap::new(),
+            scopes: Scopes::new(""),
             whiles: 0,
             proved: Vec::new(),
         }
@@ -191,83 +121,66 @@ impl<'a> Fx<'a> {
             return if tag == spec_lang_ir::OK_TAG { "Spec::Ok".into() } else { "Spec::Err".into() };
         }
         let mut path = self.g.type_path(t);
-        path.push(self.g.variant_const(t, tag));
+        path.push(self.g.names.variant_const(t, tag).to_string());
         self.const_path(&path)
     }
 
-    /// A method of `module` named `name`, as this text calls it. `args` says whether parentheses follow.
-    pub(crate) fn callee(&self, module: ModuleId, name: &str, args: bool) -> String {
-        let method = names::method(name);
-        if self.bare && self.module == Some(module) {
-            return if !args && self.is_local(&method) { format!("self.{method}") } else { method };
+    /// The method of a declaration, as this text calls it. `args` says whether parentheses follow.
+    pub(crate) fn callee(&self, info: &Info, args: bool) -> String {
+        let method = self.g.names.method(info);
+        if self.bare && self.module == Some(info.module) {
+            return if !args && self.scopes.is_taken(method) { format!("self.{method}") } else { method.to_string() };
         }
-        format!("{}.{method}", self.module_ref(module))
+        format!("{}.{method}", self.module_ref(info.module))
     }
 
-    pub(crate) fn push(&mut self) {
-        self.scopes.push(Vec::new());
-    }
-
-    pub(crate) fn pop(&mut self) {
+    /// Runs `f` in a scope Ruby has too: the body of a block or a lambda.
+    pub(crate) fn in_block<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        self.scopes.push();
+        let out = f(self);
         self.scopes.pop();
+        out
     }
 
-    /// A new local made by an assignment (`let`, a pattern's binding): its Ruby name, unlike every other
-    /// local of this declaration, because a Ruby block does not scope an assignment.
-    pub(crate) fn bind(&mut self, spec: &str, mutable: bool) -> String {
-        let ruby = self.fresh(&names::local(spec));
-        self.declare(spec, ruby, mutable || self.whiles > 0)
+    /// Runs `f` in a scope only the source has, a branch: what it declares is a local of the Ruby text after it too.
+    pub(crate) fn scoped<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        self.scopes.push();
+        let out = f(self);
+        self.scopes.merge();
+        out
     }
 
-    /// A parameter of a method, a block or a lambda. Ruby scopes it, so it keeps its name and hides an outer
-    /// local of that name as it does in the source; only a name some other live local goes by is changed.
+    /// A new local made by an assignment: a `let`, a pattern's binding. One that nothing reads starts with `_`, which
+    /// tells Ruby that this is meant.
+    pub(crate) fn bind(&mut self, spec: &str, mutable: bool, read: bool) -> String {
+        let name = names::local(spec);
+        let name = if read { name } else { format!("_{name}") };
+        self.scopes.bind(spec, &name, mutable || self.whiles > 0)
+    }
+
+    /// A parameter of a block or a lambda.
     pub(crate) fn bind_param(&mut self, spec: &str) -> String {
-        let base = names::local(spec);
-        let hides_another = self.live().any(|l| l.ruby == base && l.spec != spec);
-        let ruby = if hides_another { self.fresh(&base) } else { base };
-        self.declare(spec, ruby, false)
+        self.scopes.bind(spec, &names::local(spec), false)
     }
 
-    fn declare(&mut self, spec: &str, ruby: String, changes: bool) -> String {
-        if let Some(top) = self.scopes.last_mut() {
-            top.push(Local { spec: spec.to_string(), ruby: ruby.clone(), changes });
-        }
-        ruby
-    }
-
-    fn live(&self) -> impl Iterator<Item = &Local> {
-        self.scopes.iter().rev().flat_map(|s| s.iter().rev())
-    }
-
-    /// Whether `name` is a Ruby local where the text stands, so a method of that name needs `self.`.
-    fn is_local(&self, name: &str) -> bool {
-        self.used.contains_key(name) || self.live().any(|l| l.ruby == name)
+    /// A parameter of the declaration, by the name its signature and its calls have ([`names::params`]).
+    pub(crate) fn bind_named(&mut self, spec: &str, ruby: &str) {
+        self.scopes.bind_as(spec, ruby, false);
     }
 
     /// A name for a value the printer holds, unlike every local.
     pub(crate) fn fresh(&mut self, base: &str) -> String {
-        let mut n = self.used.get(base).copied().unwrap_or(0);
-        loop {
-            n += 1;
-            let candidate = if n == 1 { base.to_string() } else { format!("{base}{n}") };
-            let taken = (n > 1 && self.used.contains_key(&candidate)) || self.live().any(|l| l.ruby == candidate);
-            if !taken {
-                self.used.insert(base.to_string(), n);
-                self.used.entry(candidate.clone()).or_insert(1);
-                return candidate;
-            }
-        }
+        self.scopes.fresh(base)
     }
 
-    pub(crate) fn lookup(&self, spec: &str) -> String {
-        self.find(spec).map_or_else(|| names::local(spec), |l| l.ruby.clone())
+    pub(crate) fn lookup(&self, spec: &str, at: Span) -> R<String> {
+        let local = self.scopes.lookup(spec);
+        local
+            .map(|l| l.text.clone())
+            .ok_or_else(|| self.g.unsupported(at, format!("the local `{spec}` out of its scope")))
     }
 
     pub(crate) fn changes(&self, spec: &str) -> bool {
-        self.find(spec).is_some_and(|l| l.changes)
-    }
-
-    fn find(&self, spec: &str) -> Option<&Local> {
-        self.live().find(|l| l.spec == spec)
+        self.scopes.lookup(spec).is_some_and(|l| l.data)
     }
 }

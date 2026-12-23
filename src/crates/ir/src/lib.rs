@@ -10,6 +10,7 @@
 //! * declarations are split by kind into typed tables ([`TypeDecl`], [`StateDecl`],
 //!   [`FnDecl`], [`RuleDecl`], [`TestDecl`], [`LawDecl`], [`AppDecl`], ...),
 //!   addressed by ids ([`ids`]);
+//! * what each word of the text was resolved to is kept beside the IR ([`names`]);
 //! * notes are interpreted: `@guard` clauses become an ordered list of
 //!   [`Guard`]s, `@cases` a list of [`Case`]s, `@given` a list of [`Given`]s,
 //!   `@target` and the notes of a library fields of [`AppDecl`];
@@ -30,7 +31,11 @@ pub mod ids;
 pub mod library;
 mod load;
 mod lower;
+pub mod names;
+pub mod num;
 pub mod program;
+pub mod refs;
+pub mod shape;
 pub mod ty;
 pub mod visit;
 
@@ -39,5 +44,8 @@ pub use expr::*;
 pub use ids::*;
 pub use library::*;
 pub use load::{LoadFailure, load_file, load_project, load_project_with, load_sources, load_sources_with};
+pub use lower::text::{escape, note_text};
+pub use names::{NameTarget, NameUse};
 pub use program::*;
+pub use shape::{Shapes, is_refined, open};
 pub use ty::{Claim, Ty};

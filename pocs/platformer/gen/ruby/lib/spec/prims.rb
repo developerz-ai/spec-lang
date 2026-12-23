@@ -3,23 +3,48 @@
 # The runtime of the Ruby printer of spec-lang build: the primitives Ruby's own methods do not give exactly.
 # The same in every generated project; change the printer, not this file.
 #
-# Int is Ruby's Integer: exact at any size, so no operation wraps and none stops for width.
+# Int is Ruby's Integer, exact at any size, held to the engine's 128 bits: a result outside them stops where it is
+# computed, so that nothing after it is reached.
 
 module Spec
+  # Nearly every Int is in a machine word, which two comparisons show.
+  WORD = (1 << 62) - 1
+  LEAST_WORD = -WORD
+
+  # A result of arithmetic, stopped when it leaves -2^127 ..= 2^127 - 1.
+  def self.int(result)
+    return result if result <= WORD && result >= LEAST_WORD
+
+    Ints.fits?(result) ? result : Ints.beyond!
+  end
+
   # Int operations whose domain is narrower than Integer's.
   module Ints
+    BITS = 128
+    LEAST = -(1 << (BITS - 1))
+    MOST_EXPONENT = (1 << 32) - 1
+
     module_function
+
+    def fits?(number) = number.bit_length < BITS
+
+    def beyond! = Spec.stop!("E-RUNTIME", "an Int beyond 128 bits")
 
     # Floored: the result has the sign of the divisor, as Integer#% does. A zero divisor fails DivByZero.
     def mod(a, b)
       Spec.fail!("DivByZero") if b.zero?
+      beyond! if b == -1 && a == LEAST
       a % b
     end
 
+    # A power that cannot fit is not computed: it could take all the memory there is.
     def pow(a, b)
       Spec.stop!("E-TYPE-MISMATCH", "`^` with a negative exponent") if b.negative?
-      a**b
+      beyond! if b > MOST_EXPONENT || (b >= BITS && a.abs > 1)
+      Spec.int(a**b)
     end
+
+    def abs(a) = a == LEAST ? Spec.stop!("E-TYPE-MISMATCH", "no `abs` of the least Int") : a.abs
 
     # `/` on Int is an open choice: the program must say how to round.
     def div(_a, _b) = Spec.stop!("E-OPEN", "`/` on Int is an open choice: say how to round")
@@ -30,7 +55,11 @@ module Spec
 
     def bxor(a, b) = natural(a, b) && (a ^ b)
 
-    def shl(a, b) = natural(a, b) && (a << b)
+    def shl(a, b)
+      natural(a, b)
+      beyond! if b >= BITS
+      Spec.int(a << b)
+    end
 
     def shr(a, b) = natural(a, b) && (a >> b)
 
@@ -111,6 +140,18 @@ module Spec
     def position(list)
       list.each_with_index { |item, index| return Some.new(index) if yield(item) }
       NONE
+    end
+
+    # Every total on the way fits: when each item is in a machine word, no list is long enough for one that does not.
+    def sum(list)
+      return 0 if list.empty?
+
+      least, most = list.minmax
+      least >= LEAST_WORD && most <= WORD ? list.sum : sum_by(list) { |item| item }
+    end
+
+    def sum_by(list)
+      list.reduce(0) { |total, item| Spec.int(total + yield(item)) }
     end
 
     # The least item, the earliest of ties.
@@ -202,12 +243,13 @@ module Spec
 
   # A range value is a Range of Integers: `lo..hi` or `lo...hi`.
   module Ranges
+    # The farthest the last number may be from the first.
     LIMIT = 10_000_000
 
     module_function
 
     def list(range)
-      Spec.stop!("E-RUNTIME", "a range of more than ten million numbers") if range.size > LIMIT
+      Spec.stop!("E-RUNTIME", "a range of more than ten million numbers") if range.size - 1 > LIMIT
       range.to_a
     end
   end

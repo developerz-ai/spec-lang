@@ -5,7 +5,7 @@
 
 import { OrdMap, OrdSet, type Range } from "./collections.ts";
 import { Failure, Stop, stop } from "./failure.ts";
-import type { Int } from "./int.ts";
+import { type Int, isInt } from "./int.ts";
 import { compareText, quote } from "./text.ts";
 import type { Option } from "./values.ts";
 
@@ -54,6 +54,10 @@ export class IntType extends Type<Int> {
   show(v: Int): string {
     return v.toString();
   }
+  /** No result is too large; a number from outside the program can be. */
+  override conform(v: Int): string | undefined {
+    return isInt(v) ? undefined : `${v} does not fit an Int`;
+  }
 }
 
 export class TextType extends Type<string> {
@@ -83,17 +87,35 @@ export class RangeType extends IntType {
   }
 }
 
+/** What a `where` says of `self`. */
+export class Claim<T> {
+  constructor(
+    /** Tells two claims apart. */
+    readonly id: number,
+    /** As written. */
+    readonly text: string,
+    private readonly body: (self: T) => boolean,
+  ) {}
+  /** Why the claim does not hold of `v`, which `type` shows, or undefined when it does. */
+  broken(v: T, type: Type<T>): string | undefined {
+    try {
+      return this.body(v) ? undefined : `\`${this.text}\` is false for ${type.show(v)}`;
+    } catch (e) {
+      if (e instanceof Failure) return `the claim failed with ${e.failure}`;
+      throw e;
+    }
+  }
+}
+
 /** `T where claim`: the base first, then the claim. */
 export class WhereType<T> extends Type<T> {
   readonly key: string;
   constructor(
     readonly base: Type<T>,
-    readonly claim: (self: T) => boolean,
-    readonly text: string,
-    id: number,
+    readonly claim: Claim<T>,
   ) {
     super();
-    this.key = `Where(${base.key},${id})`;
+    this.key = `Where(${base.key},${claim.id})`;
   }
   compare(a: T, b: T): number {
     return this.base.compare(a, b);
@@ -102,14 +124,7 @@ export class WhereType<T> extends Type<T> {
     return this.base.show(v);
   }
   override conform(v: T): string | undefined {
-    const base = this.base.conform(v);
-    if (base !== undefined) return base;
-    try {
-      return this.claim(v) ? undefined : `\`${this.text}\` is false for ${this.show(v)}`;
-    } catch (e) {
-      if (e instanceof Failure) return `the claim failed with ${e.failure}`;
-      throw e;
-    }
+    return this.base.conform(v) ?? this.claim.broken(v, this.base);
   }
 }
 
@@ -185,13 +200,16 @@ export class SetType<T> extends Type<OrdSet<T>> {
     this.key = `Set[${of.key}]`;
   }
   compare(a: OrdSet<T>, b: OrdSet<T>): number {
-    return compareItems(() => this.of, a.items, b.items);
+    return compareItems(() => this.of, a.list(), b.list());
   }
   show(v: OrdSet<T>): string {
-    return `Set(${v.items.map((x) => this.of.show(x)).join(", ")})`;
+    return `Set(${v
+      .list()
+      .map((x) => this.of.show(x))
+      .join(", ")})`;
   }
   override conform(v: OrdSet<T>): string | undefined {
-    return conformItems(() => this.of, v.items);
+    return conformItems(() => this.of, v);
   }
 }
 
@@ -205,21 +223,20 @@ export class MapType<K, V> extends Type<OrdMap<K, V>> {
     this.key = `Map[${keys.key},${values.key}]`;
   }
   compare(a: OrdMap<K, V>, b: OrdMap<K, V>): number {
-    const n = Math.min(a.keyList.length, b.keyList.length);
-    for (let i = 0; i < n; i++) {
-      const d = this.keys.compare(a.keyList[i] as K, b.keyList[i] as K);
+    const [xs, ys] = [[...a], [...b]];
+    for (const [i, [k, v]] of xs.entries()) {
+      const y = ys[i];
+      if (y === undefined) return 1;
+      const d = this.keys.compare(k, y[0]) || this.values.compare(v, y[1]);
       if (d !== 0) return d;
-      const e = this.values.compare(a.valueList[i] as V, b.valueList[i] as V);
-      if (e !== 0) return e;
     }
-    return sign(a.keyList.length - b.keyList.length);
+    return sign(xs.length - ys.length);
   }
   show(v: OrdMap<K, V>): string {
-    const items = v.keyList.map((k, i) => `${this.keys.show(k)} -> ${this.values.show(v.valueList[i] as V)}`);
-    return `Map(${items.join(", ")})`;
+    return `Map(${[...v].map(([k, x]) => `${this.keys.show(k)} -> ${this.values.show(x)}`).join(", ")})`;
   }
   override conform(v: OrdMap<K, V>): string | undefined {
-    return conformItems(() => this.keys, v.keyList) ?? conformItems(() => this.values, v.valueList);
+    return conformItems(() => this.keys, v.keys()) ?? conformItems(() => this.values, v.values());
   }
 }
 
@@ -236,7 +253,9 @@ export class TupleType extends Type<readonly unknown[]> {
     return compareItems((i) => this.at(i), a, b);
   }
   show(v: readonly unknown[]): string {
-    return `(${v.map((x, i) => this.at(i).show(x)).join(", ")})`;
+    const items = v.map((x, i) => this.at(i).show(x));
+    // `(2)` reads back as `2`.
+    return items.length === 1 ? `(${items[0]},)` : `(${items.join(", ")})`;
   }
   override conform(v: readonly unknown[]): string | undefined {
     return conformItems((i) => this.at(i), v);
@@ -466,7 +485,7 @@ export function compareAny(a: unknown, b: unknown): number {
   if (typeof a === "boolean" && typeof b === "boolean") return Number(a) - Number(b);
   if (kindRank(a) !== kindRank(b)) return sign(kindRank(a) - kindRank(b));
   if (Array.isArray(a) && Array.isArray(b)) return compareItems(() => anyType, a, b);
-  if (a instanceof OrdSet && b instanceof OrdSet) return compareItems(() => anyType, a.items, b.items);
+  if (a instanceof OrdSet && b instanceof OrdSet) return compareItems(() => anyType, a.list(), b.list());
   if (typeof a === "object" && a !== null && typeof b === "object" && b !== null) {
     return compareItems(() => anyType, Object.values(a), Object.values(b));
   }
@@ -479,9 +498,8 @@ export function showAny(v: unknown): string {
   if (typeof v === "bigint" || typeof v === "boolean") return String(v);
   if (typeof v === "string") return quote(v);
   if (Array.isArray(v)) return `[${v.map(showAny).join(", ")}]`;
-  if (v instanceof OrdSet) return `Set(${v.items.map(showAny).join(", ")})`;
-  if (v instanceof OrdMap)
-    return `Map(${v.keyList.map((k, i) => `${showAny(k)} -> ${showAny(v.valueList[i])}`).join(", ")})`;
+  if (v instanceof OrdSet) return `Set(${v.list().map(showAny).join(", ")})`;
+  if (v instanceof OrdMap) return `Map(${[...v].map(([k, x]) => `${showAny(k)} -> ${showAny(x)}`).join(", ")})`;
   if (typeof v === "object" && "kind" in v) {
     const { kind, ...rest } = v as { kind: string };
     const fields = Object.values(rest);
@@ -561,9 +579,14 @@ export function inRange(lo: Int, hi: Int, inclusive: boolean): RangeType {
   return once(`Range(${lo},${hi},${inclusive})`, () => new RangeType(lo, hi, inclusive));
 }
 
-/** `base where claim`; `id` tells two claims apart. */
-export function where<T>(base: Type<T>, claim: (self: T) => boolean, text: string, id: number): WhereType<T> {
-  return once(`Where(${base.key},${id})`, () => new WhereType(base, claim, text, id));
+/** A claim, of the program's claims the one numbered `id`. */
+export function claim<T>(id: number, text: string, body: (self: T) => boolean): Claim<T> {
+  return new Claim(id, text, body);
+}
+
+/** `base where claim`. */
+export function where<T>(base: Type<T>, claim: Claim<T>): WhereType<T> {
+  return once(`Where(${base.key},${claim.id})`, () => new WhereType(base, claim));
 }
 
 export function record<T>(qualified: string, fields: () => readonly Field[]): RecordType<T> {
@@ -588,6 +611,13 @@ export function check<T>(type: Type<T>, v: T, what = "the value"): T {
   return v;
 }
 
+/** The value, when the claim holds of it: asked of what is around a changed part, whose own type has said yes. */
+export function keep<T>(claim: Claim<T>, v: T): T {
+  const why = claim.broken(v, anyType);
+  if (why !== undefined) throw new ClaimBroken(`the value: ${why}`);
+  return v;
+}
+
 /** Arguments already evaluated, each checked in order. */
 export function checked<A extends readonly unknown[]>(types: readonly Type[], args: A): A {
   types.forEach((t, i) => {
@@ -598,7 +628,7 @@ export function checked<A extends readonly unknown[]>(types: readonly Type[], ar
 
 /** A field of a sum value by name; a variant without it stops (`E-TYPE-MISMATCH`). */
 export function fieldOf<T>(v: { readonly kind: string }, prop: string): T {
-  if (!(prop in v)) stop("E-TYPE-MISMATCH", `${v.kind} has no \`${prop}\``);
+  if (!Object.hasOwn(v, prop)) stop("E-TYPE-MISMATCH", `${v.kind} has no \`${prop}\``);
   return (v as unknown as Record<string, T>)[prop] as T;
 }
 

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Write spec-lang rules and laws. Every edit is attacked with random calls; a broken law gives the shortest way to break it.">
+<title>spec-lang playground</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 3l10 10M13 3L3 13' stroke='%23c8322b' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header class="top">
+  <h1>spec-lang <span>playground</span></h1>
+  <p>Write rules, and laws they must keep. As you type, random calls try to break a law; you get the shortest way that does.</p>
+  <button type="button" id="theme"></button>
+</header>
+<main>
+  <section class="pick">
+    <nav id="examples" aria-label="Examples"></nav>
+    <p id="prompt"></p>
+  </section>
+  <section id="stage" tabindex="-1" aria-label="What the checks found"></section>
+  <section class="program" aria-label="Program">
+    <nav id="files" aria-label="Files"></nav>
+    <div id="editor"></div>
+    <p class="tools">
+      <button type="button" id="break">Break it for me <kbd>b</kbd></button>
+      <button type="button" id="share">Copy a link <kbd>s</kbd></button>
+      <span id="editor-help"><kbd>Esc</kbd> leaves the editor, <kbd>e</kbd> returns</span>
+    </p>
+  </section>
+</main>
+<p id="said" role="status"></p>
+<p id="heard" role="status" class="unseen"></p>
+<script type="text/plain" id="engine">/*ENGINE*/</script>
+<script type="module">/*SCRIPT*/</script>
+</body>
+</html>

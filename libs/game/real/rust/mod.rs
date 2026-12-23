@@ -10,6 +10,7 @@ mod shape;
 use crate::libs::screen;
 use crate::rt::Halt;
 use crate::rt::app::App;
+use crate::rt::program::Program;
 use args::{Command, Invocation, Parsed};
 use session::Session;
 use shape::Shape;
@@ -48,7 +49,7 @@ fn complain(bytes: &[u8]) {
     let _ = std::io::stderr().write_all(bytes);
 }
 
-pub fn main(app: &'static App) -> ExitCode {
+pub fn main<P: Program>(app: &'static App<P>) -> ExitCode {
     use std::os::unix::ffi::OsStringExt;
     let argv: Vec<Vec<u8>> = std::env::args_os().skip(1).map(OsStringExt::into_vec).collect();
     let ended = Shape::of(app).map_err(|message| Refusal { message, code: 1 }).and_then(|shape| {
@@ -75,13 +76,13 @@ pub fn main(app: &'static App) -> ExitCode {
 }
 
 /// Standard input, read whole and checked before the first tick.
-fn holds(shape: &Shape) -> Result<Vec<script::Hold>, Refusal> {
+fn holds<P: Program>(shape: &Shape<P>) -> Result<Vec<script::Hold>, Refusal> {
     let mut input = Vec::new();
     std::io::stdin().read_to_end(&mut input).map_err(|_| Refusal { message: "input: cannot read".into(), code: 2 })?;
     script::read(&shape.controls, &input).map_err(|message| Refusal { message, code: 2 })
 }
 
-fn run(shape: &Shape, invocation: Invocation) -> Result<(), Refusal> {
+fn run<P: Program>(shape: &Shape<P>, invocation: Invocation) -> Result<(), Refusal> {
     if invocation.command == Command::Play {
         return play(shape, invocation);
     }
@@ -106,7 +107,11 @@ fn run(shape: &Shape, invocation: Invocation) -> Result<(), Refusal> {
     }
 }
 
-fn shot(shape: &Shape, game: &mut Session<'_>, out: Option<&std::path::Path>) -> Result<u64, Refusal> {
+fn shot<P: Program>(
+    shape: &Shape<P>,
+    game: &mut Session<'_, P>,
+    out: Option<&std::path::Path>,
+) -> Result<u64, Refusal> {
     let spec =
         screen::Spec { bin: shape.bin, title: shape.title, width: SHOT.0, height: SHOT.1, hidden: true, fps: None };
     let w = screen::open(shape.app, &spec).map_err(window)?;
@@ -121,7 +126,7 @@ fn shot(shape: &Shape, game: &mut Session<'_>, out: Option<&std::path::Path>) ->
 }
 
 /// A window, one tick per frame at the tick rate, until it is closed; then the report.
-fn play(shape: &Shape, invocation: Invocation) -> Result<(), Refusal> {
+fn play<P: Program>(shape: &Shape<P>, invocation: Invocation) -> Result<(), Refusal> {
     let spec = screen::Spec {
         bin: shape.bin,
         title: shape.title,

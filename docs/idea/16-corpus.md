@@ -1,6 +1,6 @@
 # Corpus
 
-> **Design.** Nothing here runs yet. What reading real codebases says about where code mass comes from, five shapes rewritten in card syntax, and which gaps that closed or left open.
+> **Design.** What of it runs: [status](README.md#what-runs). What reading real codebases says about where code mass comes from, five shapes rewritten in card syntax, and which gaps that closed or left open.
 
 Ten private repositories, several languages and domains, described by generic shape only: sizes rounded hard, some cases merged, domain rules left out. Sizes are measured; **shares and savings are one reader's judgement**. Nobody has compiled a sketch.
 
@@ -71,12 +71,13 @@ By filename alone, about 40% of scanner lines look statable as a type, effect or
 
 ## Five sketches in card syntax
 
-They parse; their types, names and behaviour are unchecked. Notes and kinds outside the card (`@page`, `Date`, `Token`, `blob`, `decimal`) are assumed vocabulary; `t1` and `boss` (an admin) are test constants, and `admin` is a subject `fn` ([27](27-authorization.md)). No UI, copy, history or vendor tests: length is **not comparable** with the sizes above.
+They parse; their types, names and behaviour are unchecked. Notes and kinds outside the card (`@page`, `Date`, `blob`) are assumed vocabulary; `t1` and `boss` (an admin) are test constants, and `admin` is a subject `fn` ([27](27-authorization.md)). No UI, copy, history or vendor tests: length is **not comparable** with the sizes above.
 
 ### A. Owned fact (cases 1, 3, 13)
 
 ```slg
 use web;
+use http;
 
 type Vote = Up | Down;
 type Key(by: Id[User], item: Id[Item]);
@@ -140,7 +141,7 @@ pub rule accept(id: Id[Invite], @secret token: Token) = {
 pub rule revoke(by: Id[User], id: Id[Invite]) = { invites[id].status = Revoked; }
 
 @access(admin(by))
-@uses(invites.write, random.token, mail.send)
+@uses(invites.write, random.read, mail.send)
 @guard(invites[id].status == Pending else Gone)
 pub rule resend(by: Id[User], id: Id[Invite]) = {
   invites[id].token = random.token();
@@ -315,9 +316,7 @@ The first draft of these sketches could not be written. The card then changed. C
 |2|**Prose for callers** and per-surface projection; most of case 7's essential share|7|a `@doc` note and projection policy in a vocabulary|
 |3|**Client speculation and merge.** Nothing says a rule may run ahead on a device, in order, then reconcile with `rebase`|2|a vocabulary note with a stated model|
 |4|**Reserved words as field names.** `ref` is common in foreign payloads and failed here first|10|make `own ref mut` words only inside `machine`; let a decoder map names|
-|5|**Edge details.** Whether a self-edge restarts `after:`; the error of an illegal move; whether `by:` replaces `@access`, as B writes both|4, 5, 12|say it|
-|6|**Subjects derived from data** (a viewer set, a token holder) are still guards|1, 4|named predicates over `by`|
-|7|**Direct calls in tests.** Whether an unexposed call sees `Missing` or `NotFound`|1, 4|say it|
+|5|**Subjects derived from data** (a viewer set, a token holder) are still guards|1, 4|named predicates over `by`|
 
 The riskiest new claim is `task`: a retried call is only as safe as the third party's handling of its key, which is *assumed*.
 

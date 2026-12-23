@@ -1,169 +1,175 @@
-//! `spec-lang build <project> [--app <name>] --out <dir>`: check the program,
-//! then hand each app to the printer its `@target` names. Tests are not run
-//! here; `spec-lang test` is the gate before a build.
-//! `spec-lang build <project> --target <t> --tests --out <dir>`: the whole
-//! program's checks as a project whose `bin/test` runs them (decision 009).
-//! Printers over the LIR are listed in [`printers`].
+//! `spec-lang build <project> [--app <name>] --out <dir>`: check the program, then hand each app to the printer
+//! its `@target` names. Tests are not run here; `spec-lang test` is the gate before a build.
+//! `spec-lang build <project> --target <t> --tests --out <dir>`: the whole program's checks as a project whose
+//! `bin/test` runs them (decision 009).
+//! `spec-lang build --batch`: the checks of many programs for many targets ([`batch`]).
+//! Printers over the LIR are listed in [`PRINTERS`].
+
+mod batch;
+mod files;
 
 use crate::output::emit;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{AppDecl, Program};
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::{Lir, Printer};
 use std::path::{Path, PathBuf};
 
-/// One written file, whatever crate printed it.
-struct File {
-    path: String,
-    bytes: Vec<u8>,
-    executable: bool,
-}
-
-/// Every printer, by the `@target` name it serves.
-const TARGETS: &[&str] = &["rust", "cpp", "bun", "ruby"];
-
 /// The printers over the LIR, one line each.
-fn printers() -> Vec<&'static dyn Printer> {
-    vec![
-        &spec_lang_emit_ruby::PRINTER,
-        &spec_lang_emit_ts::PRINTER,
-        &spec_lang_emit_cpp::PRINTER,
-        &spec_lang_emit_rust::PRINTER,
-    ]
-}
+static PRINTERS: &[&dyn Printer] = &[
+    &spec_lang_emit_rust::PRINTER,
+    &spec_lang_emit_ts::PRINTER,
+    &spec_lang_emit_ruby::PRINTER,
+    &spec_lang_emit_cpp::PRINTER,
+];
+
+const USAGE: &str = "usage: spec-lang build <project> [--app <name>] --out <dir>
+       spec-lang build <project> --target <t> --tests --out <dir>
+       spec-lang build --batch [<name>=]<project>... --target <t>|all... --out <dir>";
 
 fn printer_for(target: &str) -> Option<&'static dyn Printer> {
-    printers().into_iter().find(|p| p.targets().contains(&target))
+    PRINTERS.iter().copied().find(|p| p.targets().contains(&target))
 }
 
-fn from_lir(files: Vec<OutFile>) -> Vec<File> {
-    files.into_iter().map(|f| File { path: f.path, bytes: f.bytes, executable: f.executable }).collect()
+/// Every name a target may be called by, for a message.
+fn target_names() -> String {
+    PRINTERS.iter().flat_map(|p| p.targets()).copied().collect::<Vec<_>>().join(", ")
 }
 
-fn lowered(prog: &Program) -> Result<Lir, Vec<Diag>> {
-    spec_lang_lir::lower(prog)
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Args {
+    projects: Vec<String>,
+    app: Option<String>,
+    targets: Vec<String>,
+    out: Option<PathBuf>,
+    tests: bool,
+    batch: bool,
 }
 
-fn print(prog: &Program, app: &AppDecl) -> Result<Vec<File>, Vec<Diag>> {
-    // The old emitters embed one runtime, for apps of `rules: [...]`; an app with a
-    // library's shape needs a printer over the LIR and that library's runtime (decision 009).
-    if let (Some(library), None) = (&app.shape, printer_for(app.target.as_deref().unwrap_or(""))) {
-        return Err(vec![
-            Diag::error(
-                "E-UNSUPPORTED",
-                app.info.name_span,
-                format!("app {} uses the `{library}` vocabulary, which no printer serves yet", app.info.name),
-            )
-            .with_decl(prog.qualified(&app.info)),
-        ]);
+fn parse(args: &[String]) -> Result<Args, String> {
+    let mut a = Args::default();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        let mut value = || it.next().cloned().ok_or(format!("{arg} needs a value"));
+        match arg.as_str() {
+            "--app" => a.app = Some(value()?),
+            "--target" => a.targets.push(value()?),
+            "--out" => a.out = Some(PathBuf::from(value()?)),
+            "--tests" => a.tests = true,
+            "--batch" => a.batch = true,
+            s if s.starts_with("--") => return Err(format!("unexpected argument {s:?}")),
+            s => a.projects.push(s.to_string()),
+        }
     }
-    let target = app.target.as_deref().unwrap_or("");
-    if let Some(p) = printer_for(target) {
-        return lowered(prog).and_then(|lir| p.app(&lir, &app.info.name)).map(from_lir);
-    }
-    Err(vec![
-        Diag::error(
-            "E-NOTE-ARG",
-            app.info.name_span,
-            format!("no printer for `@target({target})`: one of {}", TARGETS.join(", ")),
-        )
-        .with_decl(prog.qualified(&app.info)),
-    ])
+    Ok(a)
 }
 
 pub fn run(args: &[String]) -> u8 {
-    let mut project = None;
-    let mut app = None;
-    let mut out = None;
-    let mut target = None;
-    let mut tests = false;
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--app" => app = it.next().cloned(),
-            "--target" => target = it.next().cloned(),
-            "--tests" => tests = true,
-            "--out" => out = it.next().map(PathBuf::from),
-            s if project.is_none() && !s.starts_with("--") => project = Some(s.to_string()),
-            s => {
-                eprintln!("error: unexpected argument {s:?}");
-                return 2;
-            }
-        }
-    }
-    let (Some(project), Some(out)) = (project, out) else {
-        eprintln!(
-            "usage: spec-lang build <project> [--app <name>] --out <dir>\n       spec-lang build <project> --target <t> --tests --out <dir>"
-        );
-        return 2;
+    let usage = |why: &str| {
+        eprintln!("error: {why}\n{USAGE}");
+        2
     };
-    if tests != target.is_some() {
-        eprintln!("error: --tests and --target go together");
-        return 2;
+    let a = match parse(args) {
+        Ok(a) => a,
+        Err(why) => return usage(&why),
+    };
+    let Some(out) = &a.out else { return usage("--out names the directory to write") };
+    if a.batch {
+        if a.app.is_some() || a.tests {
+            return usage("--batch prints every program's checks: it takes no --app and no --tests");
+        }
+        return match batch::plan(&a.projects, &a.targets) {
+            Ok(plan) => batch::run(&plan, out),
+            Err(why) => usage(&why),
+        };
     }
-    let prog = match spec_lang_ir::load_project(Path::new(&project)) {
+    let [project] = a.projects.as_slice() else { return usage("one project") };
+    match (a.targets.as_slice(), a.tests) {
+        ([], false) => apps(project, a.app.as_deref(), out),
+        ([t], true) => match printer_for(t) {
+            Some(p) => tests(project, t, p, out),
+            None => usage(&format!("no printer for target {t:?}: one of {}", target_names())),
+        },
+        _ => usage("--tests and one --target go together"),
+    }
+}
+
+/// The program, loaded and checked, or what is wrong with it as a person reads it.
+fn load(project: &str) -> Result<Program, String> {
+    let prog = spec_lang_ir::load_project(Path::new(project)).map_err(|f| f.render())?;
+    let errors = spec_lang_check::check(&prog);
+    if errors.is_empty() { Ok(prog) } else { Err(human(&errors, &prog)) }
+}
+
+fn human(diags: &[Diag], prog: &Program) -> String {
+    diags.iter().map(|d| d.human(&prog.sources)).collect()
+}
+
+fn tests(project: &str, target: &str, printer: &dyn Printer, out: &Path) -> u8 {
+    let prog = match load(project) {
         Ok(p) => p,
-        Err(f) => {
-            eprintln!("{}", f.render());
+        Err(why) => {
+            eprint!("{why}");
             return 1;
         }
     };
-    let errors = spec_lang_check::check(&prog);
-    if !errors.is_empty() {
-        errors.iter().for_each(|d| eprint!("{}", d.human(&prog.sources)));
-        return 1;
+    let written = spec_lang_lir::lower(&prog).and_then(|lir| printer.tests(&lir)).and_then(|fs| files::write(out, &fs));
+    match written {
+        Ok(w) => {
+            emit(&format!("{project} checks, {target}  {w} -> {}\n", out.display()));
+            0
+        }
+        Err(ds) => {
+            eprint!("{}", human(&ds, &prog));
+            1
+        }
     }
-    if let Some(t) = target {
-        let Some(p) = printer_for(&t) else {
-            eprintln!("error: no printer over the LIR for target {t:?}");
-            return 2;
-        };
-        return match lowered(&prog).and_then(|lir| p.tests(&lir)).and_then(|fs| {
-            let files = from_lir(fs);
-            write(&out, &files).map(|()| files.len())
-        }) {
-            Ok(n) => {
-                emit(&format!("{project} checks, {t}  {n} files -> {}\n", out.display()));
-                0
-            }
-            Err(ds) => {
-                ds.iter().for_each(|d| eprint!("{}", d.human(&prog.sources)));
-                1
-            }
-        };
-    }
-    let apps: Vec<&AppDecl> = prog.apps.iter().filter(|a| app.as_ref().is_none_or(|n| *n == a.info.name)).collect();
+}
+
+fn apps(project: &str, wanted: Option<&str>, out: &Path) -> u8 {
+    let prog = match load(project) {
+        Ok(p) => p,
+        Err(why) => {
+            eprint!("{why}");
+            return 1;
+        }
+    };
+    let apps: Vec<&AppDecl> = prog.apps.iter().filter(|a| wanted.is_none_or(|n| n == a.info.name)).collect();
     if apps.is_empty() {
-        eprintln!("error: no app{} in {project}", app.map(|n| format!(" named {n}")).unwrap_or_default());
+        eprintln!("error: no app{} in {project}", wanted.map(|n| format!(" named {n}")).unwrap_or_default());
         return 1;
     }
-    let single = app.is_some();
+    let lir = match spec_lang_lir::lower(&prog) {
+        Ok(l) => l,
+        Err(ds) => {
+            eprint!("{}", human(&ds, &prog));
+            return 1;
+        }
+    };
     let mut failed = false;
     for a in apps {
-        let dir = if single { out.clone() } else { out.join(&a.info.name) };
-        match print(&prog, a).and_then(|files| write(&dir, &files).map(|()| files.len())) {
-            Ok(n) => emit(&format!("{}  {n} files -> {}\n", prog.qualified(&a.info), dir.display())),
+        let dir = if wanted.is_some() { out.to_path_buf() } else { out.join(&a.info.name) };
+        match app(&prog, &lir, a).and_then(|fs| files::write(&dir, &fs)) {
+            Ok(w) => emit(&format!("{}  {w} -> {}\n", prog.qualified(&a.info), dir.display())),
             Err(ds) => {
                 failed = true;
-                ds.iter().for_each(|d| eprint!("{}", d.human(&prog.sources)));
+                eprint!("{}", human(&ds, &prog));
             }
         }
     }
     u8::from(failed)
 }
 
-fn write(dir: &Path, files: &[File]) -> Result<(), Vec<Diag>> {
-    let fail = |p: &Path, e: std::io::Error| vec![Diag::load(format!("{}: {e}", p.display()))];
-    for f in files {
-        let path = dir.join(&f.path);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| fail(parent, e))?;
-        }
-        std::fs::write(&path, &f.bytes).map_err(|e| fail(&path, e))?;
-        #[cfg(unix)]
-        if f.executable {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).map_err(|e| fail(&path, e))?;
-        }
+fn app(prog: &Program, lir: &Lir, app: &AppDecl) -> Result<Vec<spec_lang_lir::OutFile>, Vec<Diag>> {
+    let target = app.target.as_deref().unwrap_or("");
+    match printer_for(target) {
+        Some(p) => p.app(lir, &app.info.name),
+        None => Err(vec![
+            Diag::error(
+                "E-NOTE-ARG",
+                app.info.name_span,
+                format!("no printer for `@target({target})`: one of {}", target_names()),
+            )
+            .with_decl(prog.qualified(&app.info)),
+        ]),
     }
-    Ok(())
 }

@@ -1,0 +1,2 @@
+type Pair(x: Int, x: Int); //~ E-NAME-AMBIG
+type Shape = Dot | Box(w: Int, w: Int); //~ E-NAME-AMBIG

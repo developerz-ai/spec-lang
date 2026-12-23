@@ -66,27 +66,13 @@ class PretendOut final : public Out {
   rt::List<rt::Text> sent = {};
 };
 
-// The world and the handlers. A rule runs as one atomic step of it.
-struct Machine {
+// The world and the handlers. A rule writes them through rt::Atomic, which can take its writes back.
+struct Machine : rt::Atomic {
   // The initial world: every state at its initial value, every handler at its pretend.
   Machine();
 
   World world;
   std::unique_ptr<Out> out;
-
-  // Runs `step`; on any failure the world and the handlers go back to what they were, and the failure goes on.
-  template <class F>
-  auto atomic(F&& step) -> std::invoke_result_t<F> {
-    World saved_world = world;
-    auto saved_out = out->clone();
-    try {
-      return step();
-    } catch (...) {
-      world = std::move(saved_world);
-      out = std::move(saved_out);
-      throw;
-    }
-  }
 };
 
 }  // namespace program

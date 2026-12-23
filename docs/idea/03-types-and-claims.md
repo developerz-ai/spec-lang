@@ -1,6 +1,6 @@
 # Types and claims
 
-> **Design.** Nothing here runs yet. This doc defines what a type is in spec-lang, which type features are core and which are library, and how each kind of claim is checked.
+> **Design.** What of it runs: [status](README.md#what-runs). This doc defines what a type is in spec-lang, which type features are core and which are library, and how each kind of claim is checked.
 
 **Rule: a type is a set of values plus a set of claims. Every claim carries evidence.** How evidence is graded is [04-evidence](04-evidence.md). Effects, labels and trust are [05-effects-and-trust](05-effects-and-trust.md). Syntax is the [language card](01-language-card.md).
 
@@ -10,7 +10,7 @@ Every guarantee in the language is a claim. Claims differ only in what they are 
 
 | Subject | A claim about | Written as | Checked by |
 |---|---|---|---|
-| value | `self` | `T where p`, ranges, `@pre`, `@post`, `@guard` | structural check, then solver |
+| value | `self` | `T where p`, ranges, `@pre`, `@post`, `@guard` | structural check, then prover |
 | grade | an index from an algebra | `Money[USD]`, `Vec3[m/s]`, `@pii`, `@within` | unification or lattice join |
 | computation | what running does | `@uses`, `@fails`, `@alloc` | row inference |
 | place | where a value lives | `own`, `ref`, `mut`, `layout` | borrow check |
@@ -24,7 +24,7 @@ The subjects are not interchangeable: one run cannot refute a run-pair claim, an
 
 | In the core | In the library or a vocabulary | Excluded |
 |---|---|---|
-| carriers: `Bool`, `Int`, `u8 ... i64`, `Float`, `Text`, `Bytes`, records, sums, functions, `List`, `Set`, `Map`, `Option`, `Id[T]` | SI units, `Money`, `Date`, `Instant` | type-level computation |
+| carriers: `Bool`, `Int`, `u8 ... i64`, `Decimal`, `Money`, `Float`, `Time`, `Text`, `Bytes`, `Token`, records, sums, functions, `List`, `Set`, `Map`, `Option`, `Id[T]`; the unit symbols a literal may carry, currencies included | `Date`, `Instant`, vectors | type-level computation |
 | `where` claims; `@pre`, `@post`, `@guard`; `law`; `flow` | `entity`, `layout`, `system`, `controller` | full dependent types |
 | three grade algebras: group, lattice, ordered monoid; the labels `@pii`, `@secret`, `@tenant`; the budgets `@within`, `@alloc` | token and money budgets | inheritance |
 | effect rows, handlers | consistency levels, CRDT laws | implicit conversion, null, exceptions |
@@ -61,7 +61,7 @@ rule post(by: Id[User], text: Text[1..=500]) = { posts.push(Post(by, text)); }
 | narrowing | a passed `@guard`, a `match` arm, `x.is(...)`, and `else fail` establish claims for the code after them |
 | state machines | a sum type gives the states; a `flow` lists each legal `@edge`, with the rule, the caller and the delay that may take it; every writer of the place is checked against them, and an unlisted move is illegal |
 
-**Obligations.** A claim becomes an obligation wherever a value must enter a narrower type: a call, a construction, an assignment to `state`. Each obligation ends in exactly one of three ways.
+**Obligations.** A claim becomes an obligation wherever a value must enter a narrower type: a call, a construction, an assignment to `state` or to a `var` with a written type. Each obligation ends in exactly one of three ways.
 
 | Outcome | Meaning | Author sees |
 |---|---|---|
@@ -89,7 +89,7 @@ fn fall(v: Vec3[m/s], dt: Time) -> Vec3[m/s] = v + G * dt;
 fn convert(x: Money[EUR], rate: Float[USD/EUR]) -> Money[USD] = (x * rate).round(half_even);
 ```
 
-A currency is a dimension with no conversion, so adding `Money[USD]` to `Money[EUR]` is a type error and a conversion needs a rate whose unit says what it is. `Int` is exact and unbounded; a backend picks a machine width from the value claims, and overflow is an obligation, never a behaviour.
+`Vec3` comes from a library, and a library adds no operator, so `v + G * dt` waits for a decision on vector arithmetic ([Limits](#limits)). A currency is a dimension with no conversion, so adding `Money[USD]` to `Money[EUR]` is a type error and a conversion needs a rate whose unit says what it is. `Int` is exact and unbounded; a backend picks a machine width from the value claims, and overflow is an obligation, never a behaviour.
 
 ## Money transfer
 
@@ -136,7 +136,7 @@ Remove the last guard and the build does not say "might be negative". It returns
 
 ## Places and layout
 
-Above machine altitude ownership is never written. A `machine` body may use `own`, `ref` and `mut`, and a `layout` gives exact bytes. The crossing rule: a machine declaration exports an ordinary signature, and a place can be moved or lent for the length of a call but never stored in `state`, sent on the wire, or captured by higher code. A page allocator is called by a rule that does not know ownership exists.
+Above machine altitude ownership is not written, but for `mut` on a parameter and a `ref` lent to a `foreign` function. A `machine` body may use `own`, `ref` and `mut`, and a `layout` gives exact bytes. The crossing rule: a machine declaration exports an ordinary signature, and a place can be moved or lent for the length of a call but never stored in `state`, sent on the wire, or captured by higher code. A page allocator is called by a rule that does not know ownership exists.
 
 ```slg
 use kernel;
@@ -159,8 +159,8 @@ state spaces: Map[Asid, Space];
 @within(5us)
 @alloc(none)
 pub rule map(s: Asid, va: Page, f: own Frame, p: Perm) = machine {
-  let leaf = spaces[s].descend(va);
-  leaf.store(Pte(frame: f.number, present: 1, write: p.write, nx: not p.exec));
+  let at = spaces[s].slot_of(va);
+  spaces[s].store(at, Pte(frame: f.number, present: 1, write: p.write, nx: not p.exec));
   flush_tlb(va);
 }
 
@@ -194,7 +194,8 @@ A `law` whose parameter is a `Trace` quantifies over every reachable interleavin
 
 ## Limits
 
-- **The solver's fragment is small.** Linear arithmetic, equality, bit-vectors, finite collections and algebraic data are decidable. Nonlinear arithmetic, text predicates, unbounded quantifiers and heap shapes will often come back open. The language makes that visible; it does not make it go away.
+- **Vectors have no arithmetic yet.** `+`, `-` and a scalar `*` on a library's record would be a user operator, which the card excludes. Either vectors join the core or their sums are written as calls: open.
+- **The prover's fragment is small.** Linear arithmetic, equality, bit-vectors, finite collections and algebraic data are decidable. Nonlinear arithmetic, text predicates, unbounded quantifiers and heap shapes will often come back open. The language makes that visible; it does not make it go away.
 - **Narrowing is local.** A claim established in one rule does not survive a write by another, or a step boundary in a `task`, unless it is a `law`.
 - **The wrong law, proven, is still wrong.** Required witnesses for every `@pre` catch vacuous claims only.
 - **Machine-altitude proofs are expensive.** The page-table frame condition above is the normal case, not the exception.

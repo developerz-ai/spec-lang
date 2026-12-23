@@ -1,0 +1,6 @@
+fn add(a: Int, b: Int = 1) -> Int = a + b;
+fn too_many() -> Int = add(1, 2, 3); //~ E-TYPE-ARITY
+fn missing() -> Int = add(b: 2); //~ E-TYPE-ARITY
+fn unknown() -> Int = add(1, c: 2); //~ E-TYPE-ARITY
+fn twice() -> Int = add(1, a: 2); //~ E-TYPE-ARITY
+fn out_of_order() -> Int = add(a: 1, 2); //~ E-TYPE-ARITY

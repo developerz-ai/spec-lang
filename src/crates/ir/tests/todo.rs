@@ -60,7 +60,10 @@ fn rule_sets_flatten_into_traces() {
     let law = p.laws.iter().find(|l| l.info.name == "numbers_below_next").unwrap();
     let (_, rules) = law.trace().unwrap();
     assert_eq!(rules.len(), 6);
-    assert!(!p.rule_set_uses.is_empty(), "Trace[Change] names a rule-set type");
+    let named = p.ast_of(p.find_decl("numbers_below_next").unwrap()).unwrap().params.as_ref().unwrap();
+    let word = named.iter().find_map(|x| x.ty.as_ref()).unwrap().span;
+    let set = p.names.iter().find(|n| n.span.file == word.file && word.lo < n.span.lo && n.span.hi < word.hi).unwrap();
+    assert_eq!(set.to, NameTarget::Decl(p.find_decl("Change").unwrap()), "Trace[Change] names a rule-set type");
 }
 
 #[test]
@@ -115,4 +118,14 @@ fn replies_match_ok_and_err_and_fail_is_no_pattern() {
     let f = one("rule r() = {}\nlaw l(t: Trace[r]) = t.steps.all(s => s.reply.is(fail(_)));").unwrap_err();
     assert_eq!(f.errors[0].code, "E-NAME-KIND");
     assert_eq!(f.errors[0].edits[0].text, "Err(_)");
+}
+
+#[test]
+fn a_why_is_the_text_its_literal_stands_for() {
+    let why = |lit: &str| one(&format!("@why({lit})\nfn f() -> Int = 1;\n")).map(|p| p.fns[0].info.why.clone());
+    let read = why(r#""a \"b\" \{c}\n\\ \u{e9}\t""#).unwrap_or_else(|f| panic!("{}", f.render()));
+    assert_eq!(read.as_deref(), Some("a \"b\" {c}\n\\ \u{e9}\t"));
+    // It is a constant: nothing is evaluated in it, and no escape is passed on unread.
+    assert_eq!(code(one("@why(\"{1}\")\nfn f() -> Int = 1;\n")), "E-UNSUPPORTED");
+    assert_eq!(code(one("@why(\"\\q\")\nfn f() -> Int = 1;\n")), "E-UNSUPPORTED");
 }

@@ -1,0 +1,5 @@
+fn f() -> Int = {
+  let n = 1;
+  n = 2; //~ E-PLACE-ASSIGN
+  return n;
+}

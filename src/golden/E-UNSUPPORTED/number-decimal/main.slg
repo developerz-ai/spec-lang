@@ -1,0 +1,2 @@
+const half: Int = 0.5; //~ E-UNSUPPORTED
+const many: Int = 1e9; //~ E-UNSUPPORTED

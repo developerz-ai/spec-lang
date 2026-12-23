@@ -1,0 +1,4 @@
+pub type Small = 1..=5;
+state n: Small = 9; //~ E-CLAIM
+
+rule up() = { n = n; }

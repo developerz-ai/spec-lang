@@ -1,7 +1,8 @@
 //! The app's manifest: its notes, parameters and rules as data, with calls from plain data.
 
 use crate::rt::{self, Int, Opt, R};
-use crate::machine::{Machine, World};
+use crate::machine::Machine;
+use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
 use crate::rt::app::{
     App, AppParam, Decl, Note, NoteArg, NoteValue, Param, Read, Rule, State,
@@ -112,11 +113,16 @@ impl AsData for crate::todo::model::Task {
             return None;
         }
         Some(crate::todo::model::Task {
-            no: AsData::from_data(d.field("no")?)?,
-            title: AsData::from_data(d.field("title")?)?,
+            no: AsData::from_data(d.field("no")?)
+                .filter(|v: &Int| crate::conform::task_no(v).unwrap_or(false))?,
+            title: AsData::from_data(d.field("title")?)
+                .filter(|v: &String| crate::conform::title(v).unwrap_or(false))?,
             status: AsData::from_data(d.field("status")?)?,
             priority: AsData::from_data(d.field("priority")?)?,
-            tags: AsData::from_data(d.field("tags")?)?,
+            tags: AsData::from_data(d.field("tags")?)
+                .filter(|v: &BTreeSet<String>| {
+                    crate::conform::set_tag(v).unwrap_or(false)
+                })?,
         })
     }
 }
@@ -135,7 +141,7 @@ fn data_world(d: &Data) -> Option<World> {
 }
 
 /// The app `apps.rust.TodoRust`: what its libraries' runtimes read.
-pub static APP: App = App {
+pub static APP: App<Machine> = App {
     name: "TodoRust",
     qualified: "apps.rust.TodoRust",
     module: "apps.rust",
@@ -436,10 +442,9 @@ pub static APP: App = App {
     ],
     world_data,
     data_world,
-    lawful: rt::runner::lawful,
 };
 
-/// `todo.model.Title`.
+/// `Title`.
 pub static TY_TITLE: Ty = Ty {
     name: "Title",
     shape: Shape::Text,
@@ -449,7 +454,7 @@ pub static TY_TITLE: Ty = Ty {
     >(d, |v| crate::conform::title(v).unwrap_or(false)),
 };
 
-/// `todo.model.Priority`.
+/// `Priority`.
 pub static TY_PRIORITY: Ty = Ty {
     name: "Priority",
     shape: Shape::Sum(&[("Low", &[]), ("Normal", &[]), ("High", &[])]),
@@ -457,9 +462,9 @@ pub static TY_PRIORITY: Ty = Ty {
     admits: |d| rt::data::admits::<crate::todo::model::Priority>(d, |_| true),
 };
 
-/// `Set[todo.model.Tag]`.
+/// `Set[Tag]`.
 pub static TY_SET_TAG: Ty = Ty {
-    name: "Set[todo.model.Tag]",
+    name: "Set[Tag]",
     shape: Shape::Set(&TY_TAG),
     range: None,
     admits: |d| rt::data::admits::<
@@ -467,7 +472,17 @@ pub static TY_SET_TAG: Ty = Ty {
     >(d, |v| crate::conform::set_tag(v).unwrap_or(false)),
 };
 
-/// `todo.model.TaskNo`.
+/// `Tag`.
+pub static TY_TAG: Ty = Ty {
+    name: "Tag",
+    shape: Shape::Text,
+    range: None,
+    admits: |d| rt::data::admits::<
+        String,
+    >(d, |v| crate::conform::tag(v).unwrap_or(false)),
+};
+
+/// `TaskNo`.
 pub static TY_TASK_NO: Ty = Ty {
     name: "TaskNo",
     shape: Shape::Int,
@@ -485,9 +500,9 @@ pub static TY_BOOL: Ty = Ty {
     admits: |d| rt::data::admits::<bool>(d, |_| true),
 };
 
-/// `Option[todo.model.Tag]`.
+/// `Option[Tag]`.
 pub static TY_OPTION_TAG: Ty = Ty {
-    name: "Option[todo.model.Tag]",
+    name: "Option[Tag]",
     shape: Shape::Option(&TY_TAG),
     range: None,
     admits: |d| rt::data::admits::<
@@ -511,9 +526,9 @@ pub static TY_INT: Ty = Ty {
     admits: |d| rt::data::admits::<Int>(d, |_| true),
 };
 
-/// `Map[todo.model.TaskNo, todo.model.Task]`.
+/// `Map[TaskNo, Task]`.
 pub static TY_MAP_TASK_NO_TASK: Ty = Ty {
-    name: "Map[todo.model.TaskNo, todo.model.Task]",
+    name: "Map[TaskNo, Task]",
     shape: Shape::Map(&TY_TASK_NO, &TY_TASK),
     range: None,
     admits: |d| rt::data::admits::<
@@ -521,17 +536,7 @@ pub static TY_MAP_TASK_NO_TASK: Ty = Ty {
     >(d, |v| crate::conform::map_task_no_task(v).unwrap_or(false)),
 };
 
-/// `todo.model.Tag`.
-pub static TY_TAG: Ty = Ty {
-    name: "Tag",
-    shape: Shape::Text,
-    range: None,
-    admits: |d| rt::data::admits::<
-        String,
-    >(d, |v| crate::conform::tag(v).unwrap_or(false)),
-};
-
-/// `todo.model.Task`.
+/// `Task`.
 pub static TY_TASK: Ty = Ty {
     name: "Task",
     shape: Shape::Record(
@@ -544,12 +549,10 @@ pub static TY_TASK: Ty = Ty {
         ],
     ),
     range: None,
-    admits: |d| rt::data::admits::<
-        crate::todo::model::Task,
-    >(d, |v| crate::conform::task(v).unwrap_or(false)),
+    admits: |d| rt::data::admits::<crate::todo::model::Task>(d, |_| true),
 };
 
-/// `todo.model.Status`.
+/// `Status`.
 pub static TY_STATUS: Ty = Ty {
     name: "Status",
     shape: Shape::Sum(&[("Open", &[]), ("Done", &[])]),

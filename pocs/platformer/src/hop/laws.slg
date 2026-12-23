@@ -9,11 +9,13 @@ type Play = world.start | world.step;
 
 @why("the hero is never inside a solid")
 law never_inside_a_solid(t: Trace[Play]) =
-  t.states.all(w => w.stage.solids.all(s => not geom.overlaps(physics.body(w.player.at), b: s.box)));
+  t.states.all(w =>
+    w.stage.solids.all(s => not geom.overlaps(physics.body(w.player.at), b: s.box)));
 
 @why("speeds stay in bounds, so a body never passes through a solid in one tick")
 law speed_is_bounded(t: Trace[Play]) =
-  t.states.all(w => w.player.vel.x.abs() <= physics.run_speed and w.player.vel.z.abs() <= physics.run_speed
+  t.states.all(w => w.player.vel.x.abs() <= physics.run_speed
+    and w.player.vel.z.abs() <= physics.run_speed
     and 0 - physics.max_fall <= w.player.vel.y <= physics.jump_speed);
 
 @why("a gem once taken stays taken until the level starts again")

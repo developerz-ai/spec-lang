@@ -1,0 +1,2 @@
+@place(client) //~ E-UNSUPPORTED
+state draft: Text = "";

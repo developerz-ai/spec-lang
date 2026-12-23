@@ -1,0 +1,8 @@
+{
+  "name": "tree-sitter-slg",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "spec-lang for tree-sitter",
+  "license": "MIT"
+}

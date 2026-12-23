@@ -1,6 +1,6 @@
 # 006 Interpreter first, in Rust
 
-**Status:** accepted, 2026-11-24. Nothing is built.
+**Status:** accepted, 2026-11-24. Built: the engine in [`src/`](../../src/README.md) checks and tests programs; the printers of [009](009-one-compiler-any-language.md) are judged against it. What it runs: [status](../idea/README.md#what-runs). Of the table below, bytecode, the cache by hash and the WebAssembly build are not built.
 
 **Decision.** The first program built is the spec engine: the interpreter with its checker and test runner, in Rust, as one binary per system. No backend until it is useful alone.
 

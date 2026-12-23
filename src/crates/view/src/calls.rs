@@ -6,8 +6,9 @@
 //! `traces` and `matches`. A `@cases` row is a test of its declaration and is
 //! not an edge of it.
 
-use crate::facts::{Facts, Kind, Phase, RefKind, Target};
+use crate::facts::{Facts, Kind, Target};
 use crate::graph::Graph;
+use spec_lang_ir::refs::{Phase, RefKind};
 
 /// Which declarations are sources of edges.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

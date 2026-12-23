@@ -1,24 +1,24 @@
-//! Module `hop.tests.moves`, printed by spec-lang from `src/hop/tests/moves.slg`. Each item names its declaration and line; rebuild with `spec-lang build`, do not edit.
+//! Module `hop.tests.moves`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
 use crate::rt::{self, Int, Opt, R, Range};
 use crate::machine::Machine;
 
-/// Constant `hop.tests.moves.right`, `src/hop/tests/moves.slg:7`.
+/// Constant `hop.tests.moves.right`, `hop/tests/moves.slg:7`.
 pub fn right() -> R<crate::hop::model::Pad> {
     crate::hop::model::Pad::new(None, Some(true), None, None, None)
 }
 
-/// Constant `hop.tests.moves.jump`, `src/hop/tests/moves.slg:8`.
+/// Constant `hop.tests.moves.jump`, `hop/tests/moves.slg:8`.
 pub fn jump() -> R<crate::hop::model::Pad> {
     crate::hop::model::Pad::new(None, None, None, None, Some(true))
 }
 
-/// Constant `hop.tests.moves.rest`, `src/hop/tests/moves.slg:9`.
+/// Constant `hop.tests.moves.rest`, `hop/tests/moves.slg:9`.
 pub fn rest() -> R<crate::hop::model::Pad> {
     crate::hop::model::Pad::new(None, None, None, None, None)
 }
 
-/// Test `hop.tests.moves.standing_still_stays_put`, `src/hop/tests/moves.slg:11`.
+/// Test `hop.tests.moves.standing_still_stays_put`, `hop/tests/moves.slg:11`.
 pub fn standing_still_stays_put(m: &mut Machine) -> R<()> {
     crate::hop::world::start(m, 1)?;
     for _i in (Range {
@@ -38,7 +38,7 @@ pub fn standing_still_stays_put(m: &mut Machine) -> R<()> {
 
 /// the first tick starts in the air, so it gains 1; then 2 a tick up to 16
 ///
-/// Test `hop.tests.moves.running_reaches_full_speed`, `src/hop/tests/moves.slg:19`.
+/// Test `hop.tests.moves.running_reaches_full_speed`, `hop/tests/moves.slg:19`.
 pub fn running_reaches_full_speed(m: &mut Machine) -> R<()> {
     crate::hop::world::start(m, 1)?;
     for _i in (Range {
@@ -58,7 +58,7 @@ pub fn running_reaches_full_speed(m: &mut Machine) -> R<()> {
 
 /// a held jump rises 38 + 36 + ... + 2 = 380 sub-metres
 ///
-/// Test `hop.tests.moves.a_held_jump_peaks_at_380`, `src/hop/tests/moves.slg:28`.
+/// Test `hop.tests.moves.a_held_jump_peaks_at_380`, `hop/tests/moves.slg:28`.
 pub fn a_held_jump_peaks_at_380(m: &mut Machine) -> R<()> {
     crate::hop::world::start(m, 1)?;
     crate::hop::world::step(m, rest()?)?;
@@ -80,7 +80,7 @@ pub fn a_held_jump_peaks_at_380(m: &mut Machine) -> R<()> {
 
 /// let go after one tick: 38, then cut to 16 and fall away: 14 + 12 + ... + 2 more
 ///
-/// Test `hop.tests.moves.a_short_hop_peaks_at_94`, `src/hop/tests/moves.slg:41`.
+/// Test `hop.tests.moves.a_short_hop_peaks_at_94`, `hop/tests/moves.slg:41`.
 pub fn a_short_hop_peaks_at_94(m: &mut Machine) -> R<()> {
     crate::hop::world::start(m, 1)?;
     crate::hop::world::step(m, rest()?)?;
@@ -102,7 +102,7 @@ pub fn a_short_hop_peaks_at_94(m: &mut Machine) -> R<()> {
 
 /// holding jump through a landing does not jump again
 ///
-/// Test `hop.tests.moves.a_jump_needs_a_fresh_press`, `src/hop/tests/moves.slg:54`.
+/// Test `hop.tests.moves.a_jump_needs_a_fresh_press`, `hop/tests/moves.slg:54`.
 pub fn a_jump_needs_a_fresh_press(m: &mut Machine) -> R<()> {
     crate::hop::world::start(m, 1)?;
     crate::hop::world::step(m, rest()?)?;
@@ -120,7 +120,7 @@ pub fn a_jump_needs_a_fresh_press(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.tests.moves.a_jump_just_after_the_edge_still_counts`, `src/hop/tests/moves.slg:63`.
+/// Test `hop.tests.moves.a_jump_just_after_the_edge_still_counts`, `hop/tests/moves.slg:63`.
 pub fn a_jump_just_after_the_edge_still_counts(m: &mut Machine) -> R<()> {
     crate::hop::world::step(m, rest()?)?;
     rt::assert(!m.world.player.grounded)?;
@@ -129,7 +129,7 @@ pub fn a_jump_just_after_the_edge_still_counts(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.tests.moves.a_jump_long_after_the_edge_does_not`, `src/hop/tests/moves.slg:71`.
+/// Test `hop.tests.moves.a_jump_long_after_the_edge_does_not`, `hop/tests/moves.slg:71`.
 pub fn a_jump_long_after_the_edge_does_not(m: &mut Machine) -> R<()> {
     for _i in (Range {
         lo: 1,
@@ -145,7 +145,7 @@ pub fn a_jump_long_after_the_edge_does_not(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.tests.moves.a_wall_stops_the_body_flush`, `src/hop/tests/moves.slg:78`.
+/// Test `hop.tests.moves.a_wall_stops_the_body_flush`, `hop/tests/moves.slg:78`.
 pub fn a_wall_stops_the_body_flush(m: &mut Machine) -> R<()> {
     for _i in (Range {
         lo: 1,
@@ -161,7 +161,7 @@ pub fn a_wall_stops_the_body_flush(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.tests.moves.a_ceiling_stops_a_jump`, `src/hop/tests/moves.slg:85`.
+/// Test `hop.tests.moves.a_ceiling_stops_a_jump`, `hop/tests/moves.slg:85`.
 pub fn a_ceiling_stops_a_jump(m: &mut Machine) -> R<()> {
     let mut top: Int = 0;
     for _i in (Range {
@@ -178,7 +178,7 @@ pub fn a_ceiling_stops_a_jump(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.tests.moves.a_rider_moves_with_the_mover`, `src/hop/tests/moves.slg:95`.
+/// Test `hop.tests.moves.a_rider_moves_with_the_mover`, `hop/tests/moves.slg:95`.
 pub fn a_rider_moves_with_the_mover(m: &mut Machine) -> R<()> {
     for _i in (Range {
         lo: 1,
@@ -194,7 +194,7 @@ pub fn a_rider_moves_with_the_mover(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.tests.moves.a_mover_catches_a_falling_body`, `src/hop/tests/moves.slg:102`.
+/// Test `hop.tests.moves.a_mover_catches_a_falling_body`, `hop/tests/moves.slg:102`.
 pub fn a_mover_catches_a_falling_body(m: &mut Machine) -> R<()> {
     for _i in (Range {
         lo: 1,
@@ -212,7 +212,7 @@ pub fn a_mover_catches_a_falling_body(m: &mut Machine) -> R<()> {
 
 /// a mover is one-way: a body below it keeps falling
 ///
-/// Test `hop.tests.moves.a_mover_never_catches_from_below`, `src/hop/tests/moves.slg:109`.
+/// Test `hop.tests.moves.a_mover_never_catches_from_below`, `hop/tests/moves.slg:109`.
 pub fn a_mover_never_catches_from_below(m: &mut Machine) -> R<()> {
     crate::hop::world::step(m, rest()?)?;
     rt::assert(m.world.player.at.y < rt::int::neg(200)?)?;
@@ -222,7 +222,7 @@ pub fn a_mover_never_catches_from_below(m: &mut Machine) -> R<()> {
 
 /// the fastest fall still stops on a floor
 ///
-/// Test `hop.tests.moves.a_fast_fall_lands`, `src/hop/tests/moves.slg:117`.
+/// Test `hop.tests.moves.a_fast_fall_lands`, `hop/tests/moves.slg:117`.
 pub fn a_fast_fall_lands(m: &mut Machine) -> R<()> {
     for _i in (Range {
         lo: 1,

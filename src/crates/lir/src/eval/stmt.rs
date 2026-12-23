@@ -34,6 +34,10 @@ impl<'l> Machine<'l> {
 
     pub fn exec(&mut self, env: &mut Env<'l>, s: &'l Stmt) -> Halted<'l, Flow<'l>> {
         self.tick(s.span)?;
+        self.nest(Some(s.span), |m| m.exec_kind(env, s))
+    }
+
+    fn exec_kind(&mut self, env: &mut Env<'l>, s: &'l Stmt) -> Halted<'l, Flow<'l>> {
         match &s.kind {
             StmtKind::Let { name, check, value, .. } => {
                 let v = self.eval(env, value)?;
@@ -52,7 +56,7 @@ impl<'l> Machine<'l> {
             StmtKind::Mutate { place, op, args } => {
                 let mut vals = self.eval_all(env, args)?;
                 let keys = self.keys(env, place)?;
-                let cur = self.read(env, place, &keys, s.span)?;
+                let cur = read(self.root(env, place, s.span)?, &keys, s.span)?;
                 vals.insert(0, cur);
                 let new = self.apply_prim(*op, vals, s.span)?;
                 self.write(env, place, &keys, new, s.span)?;
@@ -115,11 +119,19 @@ impl<'l> Machine<'l> {
 
     /// `subject -> value;` or `subject -> fail E;`.
     fn expect(&mut self, env: &mut Env<'l>, subject: &'l Expr, expect: &'l Expected, span: Span) -> Halted<'l, ()> {
+        let lir = self.lir;
+        let text = |r: &Result<Value<'l>, Rc<Failure<'l>>>| match r {
+            Ok(v) => show(lir, v),
+            Err(f) => show(lir, &Value::Failure(f.clone())),
+        };
         let got = match self.eval(env, subject) {
             Ok(v) => Ok(v),
             Err(Halt::Fail(f)) => Err(f),
             Err(h) => return Err(h),
         };
+        if let Some(record) = &mut self.record {
+            record.line(&text(&got));
+        }
         let wanted = match expect {
             Expected::Value(e) => Ok(self.eval(env, e)?),
             Expected::Fail { name, args } => {
@@ -134,11 +146,7 @@ impl<'l> Machine<'l> {
         if ok {
             return Ok(());
         }
-        let text = |m: &Machine<'l>, r: &Result<Value<'l>, Rc<Failure<'l>>>| match r {
-            Ok(v) => show(m.lir, v),
-            Err(f) => show(m.lir, &Value::Failure(f.clone())),
-        };
-        let (w, g) = (text(self, &wanted), text(self, &got));
+        let (w, g) = (text(&wanted), text(&got));
         Err(Halt::Check(Box::new(
             Diag::new(Severity::Failure, "F-TEST", format!("the step gave {g}")).with_span(span).with_expected(w, g),
         )))
@@ -158,41 +166,40 @@ impl<'l> Machine<'l> {
 
     fn root(&self, env: &Env<'l>, p: &Place, span: Span) -> Halted<'l, Value<'l>> {
         match &p.root {
-            PlaceRoot::State(s) => Ok(self.world[s.index()].clone()),
+            PlaceRoot::State(s) => self.state(*s, span),
             PlaceRoot::Local(n) => env.get(n).cloned().ok_or_else(|| runtime(span, format!("`{n}` has no value"))),
         }
     }
 
-    fn read(&mut self, env: &Env<'l>, p: &Place, keys: &[Key<'l>], span: Span) -> Halted<'l, Value<'l>> {
-        let mut v = self.root(env, p, span)?;
-        for k in keys {
-            v = match (k, &v) {
-                (Key::Field(i), Value::Record(_, fs)) => {
-                    fs.get(*i as usize).cloned().ok_or_else(|| runtime(span, "no such field"))?
-                }
-                (Key::Map(k), Value::Map(m)) => m.get(k).cloned().ok_or_else(Halt::missing)?,
-                (Key::List(Value::Int(i)), Value::List(xs)) => {
-                    usize::try_from(*i).ok().and_then(|i| xs.get(i)).cloned().ok_or_else(Halt::missing)?
-                }
-                _ => return Err(runtime(span, "cannot read inside this value")),
-            };
-        }
-        Ok(v)
+    fn broken(&self, p: &Place, reason: &str, span: Span) -> Halt<'l> {
+        let name = match &p.root {
+            PlaceRoot::State(s) => &self.lir.state(*s).info.qualified,
+            PlaceRoot::Local(n) => n,
+        };
+        Diag::error("E-CLAIM", span, format!("a write to {name} breaks its type: {reason}")).into()
     }
 
-    /// Write `v` at a place: `conform` to its check first (a state place).
+    /// Write `v` at a place: the value and the key meet their declared types,
+    /// and the value made holds the claims around the place; then it is stored.
     fn write(&mut self, env: &mut Env<'l>, p: &'l Place, keys: &[Key<'l>], v: Value<'l>, span: Span) -> Halted<'l, ()> {
         if let Some(ty) = &p.check
             && let Some(reason) = self.conform(&v, ty)?
         {
-            let name = match &p.root {
-                PlaceRoot::State(s) => self.lir.state(*s).info.qualified.clone(),
-                PlaceRoot::Local(n) => n.clone(),
-            };
-            return Err(Diag::error("E-CLAIM", span, format!("a write to {name} breaks its type: {reason}")).into());
+            return Err(self.broken(p, &reason, span));
+        }
+        if let (Some(ty), Some(Key::Map(k))) = (&p.key, keys.last())
+            && let Some(reason) = self.conform(k, ty)?
+        {
+            return Err(self.broken(p, &format!("the key: {reason}"), span));
         }
         let root = self.root(env, p, span)?;
         let new = update(root, keys, v, span)?;
+        for (depth, claim) in &p.around {
+            let part = read(new.clone(), &keys[..*depth as usize], span)?;
+            if let Some(reason) = self.claim(&part, *claim)? {
+                return Err(self.broken(p, &reason, span));
+            }
+        }
         match &p.root {
             PlaceRoot::State(s) => self.world[s.index()] = new,
             PlaceRoot::Local(n) => {
@@ -201,6 +208,23 @@ impl<'l> Machine<'l> {
         }
         Ok(())
     }
+}
+
+/// The part of `v` the keys lead to.
+fn read<'l>(mut v: Value<'l>, keys: &[Key<'l>], span: Span) -> Halted<'l, Value<'l>> {
+    for k in keys {
+        v = match (k, &v) {
+            (Key::Field(i), Value::Record(_, fs)) => {
+                fs.get(*i as usize).cloned().ok_or_else(|| runtime(span, "no such field"))?
+            }
+            (Key::Map(k), Value::Map(m)) => m.get(k).cloned().ok_or_else(Halt::missing)?,
+            (Key::List(Value::Int(i)), Value::List(xs)) => {
+                usize::try_from(*i).ok().and_then(|i| xs.get(i)).cloned().ok_or_else(Halt::missing)?
+            }
+            _ => return Err(runtime(span, "cannot read inside this value")),
+        };
+    }
+    Ok(v)
 }
 
 fn update<'l>(cur: Value<'l>, keys: &[Key<'l>], v: Value<'l>, span: Span) -> Halted<'l, Value<'l>> {

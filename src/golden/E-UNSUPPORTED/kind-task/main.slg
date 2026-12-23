@@ -1,0 +1,3 @@
+state sent: Int = 0;
+rule record() = { sent = sent + 1; }
+task deliver() = { record(); } //~ E-UNSUPPORTED

@@ -4,9 +4,9 @@
 //! or the variant's name in lower case when there is no such `fn`.
 
 use super::ffi;
-use crate::machine::Machine;
 use crate::rt::app::{App, Func};
 use crate::rt::data::{Data, Shape, Ty};
+use crate::rt::program::Program;
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
 
@@ -28,18 +28,18 @@ fn c_path(path: &Path) -> Result<CString, String> {
 }
 
 /// The model sum's variants and their files' names.
-fn names(app: &App) -> Result<Vec<(&'static str, String)>, String> {
+fn names<P: Program>(app: &App<P>) -> Result<Vec<(&'static str, String)>, String> {
     let draw = app.externs.iter().find(|x| x.library == "raylib" && x.symbol == "DrawModelEx");
     let Some(sum) = draw.and_then(|x| x.params.first()).map(|p| p.ty) else { return Ok(Vec::new()) };
     let Shape::Sum(variants) = &sum.shape else { return Ok(Vec::new()) };
     let takes =
-        |f: &&Func| matches!(f.params, [p] if std::ptr::eq::<Ty>(p.ty, sum)) && matches!(f.result.shape, Shape::Text);
+        |f: &&Func<P>| matches!(f.params, [p] if std::ptr::eq::<Ty>(p.ty, sum)) && matches!(f.result.shape, Shape::Text);
     let mut namers = app.fns.iter().filter(takes);
     let namer = match (namers.next(), namers.next()) {
         (Some(f), None) => Some(f),
         _ => None,
     };
-    let mut machine = Machine::new().map_err(|h| h.message())?;
+    let mut machine = P::start().map_err(|h| h.message())?;
     let mut out = Vec::new();
     for (variant, _) in *variants {
         let name = match namer {
@@ -57,7 +57,7 @@ fn names(app: &App) -> Result<Vec<(&'static str, String)>, String> {
 
 impl Assets {
     /// Needs an open window (a GL context). The message names the file that did not load.
-    pub fn load(app: &App, root: &Path) -> Result<Self, String> {
+    pub fn load<P: Program>(app: &App<P>, root: &Path) -> Result<Self, String> {
         let names = names(app)?;
         let vs = root.join("shaders/lit.vs");
         let (vs_c, fs_c) = (c_path(&vs)?, c_path(&root.join("shaders/lit.fs"))?);

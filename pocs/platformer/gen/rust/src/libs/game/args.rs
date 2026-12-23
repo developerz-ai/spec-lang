@@ -5,6 +5,7 @@ use super::script::digits;
 use super::shape::Shape;
 use crate::rt::Int;
 use crate::rt::data::Data;
+use crate::rt::program::Program;
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +47,7 @@ impl Command {
     }
 }
 
-pub fn help(shape: &Shape) -> String {
+pub fn help<P: Program>(shape: &Shape<P>) -> String {
     let mut s = format!("usage: {} <command> [options]\n\ncommands:\n", shape.bin);
     for (name, command) in COMMANDS {
         s.push_str(&format!("  {name}"));
@@ -70,7 +71,7 @@ fn message(head: &str, arg: &[u8], tail: &str) -> Vec<u8> {
 }
 
 /// The invocation, or the whole line for standard error.
-pub fn parse(shape: &Shape, args: &[Vec<u8>]) -> Result<Parsed, Vec<u8>> {
+pub fn parse<P: Program>(shape: &Shape<P>, args: &[Vec<u8>]) -> Result<Parsed, Vec<u8>> {
     let Some((first, rest)) = args.split_first() else { return Ok(Parsed::NoArguments) };
     if args.iter().any(|a| a == b"--help" || a == b"-h") {
         return Ok(Parsed::Help);

@@ -4,17 +4,18 @@
 use crate::rt::Int;
 use crate::rt::app::{App, Decl, Func, NoteValue, Param, Rule};
 use crate::rt::data::{Data, Shape as TyShape};
+use crate::rt::program::Program;
 
 #[derive(Debug)]
-pub struct Shape {
-    pub app: &'static App,
+pub struct Shape<P: Program> {
+    pub app: &'static App<P>,
     pub bin: &'static str,
-    pub start: &'static Rule,
-    pub tick: &'static Rule,
-    pub input: &'static Func,
-    pub frame: &'static Rule,
-    pub dump: &'static Func,
-    pub report: &'static Func,
+    pub start: &'static Rule<P>,
+    pub tick: &'static Rule<P>,
+    pub input: &'static Func<P>,
+    pub frame: &'static Rule<P>,
+    pub dump: &'static Func<P>,
+    pub report: &'static Func<P>,
     /// The `Bool` fields of the tick rule's one parameter: the controls of one tick.
     pub controls: Vec<&'static str>,
     pub width: i32,
@@ -24,14 +25,14 @@ pub struct Shape {
     pub rate: i32,
 }
 
-fn rule(app: &'static App, field: &str) -> Result<&'static Rule, String> {
+fn rule<P: Program>(app: &'static App<P>, field: &str) -> Result<&'static Rule<P>, String> {
     match app.param(field) {
         [Decl::Rule(i)] => app.rules.get(*i).ok_or_else(|| format!("the app's `{field}` names no rule")),
         _ => Err(format!("the app's `{field}` names no rule")),
     }
 }
 
-fn func(app: &'static App, field: &str) -> Result<&'static Func, String> {
+fn func<P: Program>(app: &'static App<P>, field: &str) -> Result<&'static Func<P>, String> {
     match app.param(field) {
         [Decl::Fn(i)] => app.fns.get(*i).ok_or_else(|| format!("the app's `{field}` names no fn")),
         _ => Err(format!("the app's `{field}` names no fn")),
@@ -46,8 +47,8 @@ fn number(v: Option<&NoteValue>, what: &str) -> Result<i32, String> {
     n.and_then(|n| i32::try_from(n).ok()).ok_or_else(|| format!("the app gives no {what}"))
 }
 
-impl Shape {
-    pub fn of(app: &'static App) -> Result<Self, String> {
+impl<P: Program> Shape<P> {
+    pub fn of(app: &'static App<P>) -> Result<Self, String> {
         let tick = rule(app, "tick")?;
         let controls = match tick.params {
             [Param { ty, .. }] => match &ty.shape {

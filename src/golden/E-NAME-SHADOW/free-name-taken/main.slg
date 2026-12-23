@@ -1,0 +1,2 @@
+// A parameter may take a core free name, and then its body cannot call the free one.
+fn f(all: Bool) -> Bool = all(1); //~ E-NAME-SHADOW

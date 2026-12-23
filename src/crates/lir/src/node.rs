@@ -3,7 +3,7 @@
 //! operation is a [`Prim`]. `README.md` gives each node's evaluation order.
 
 use crate::prim::Prim;
-use crate::ty::{DTy, LTy};
+use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId, TypeId};
 use spec_lang_syntax::Span;
 
@@ -242,8 +242,8 @@ pub enum StmtKind {
         check: Option<DTy>,
         value: Expr,
     },
-    /// Evaluate the value, then the place's keys; `conform` to `place.check`;
-    /// write. A map key that is the last step adds or replaces; any other
+    /// Evaluate the value, then the place's keys; then write as [`Place`]
+    /// says. A map key that is the last step adds or replaces; any other
     /// missing key or index fails Missing.
     Assign {
         place: Place,
@@ -251,7 +251,7 @@ pub enum StmtKind {
     },
     /// `place.push(x)` and the like: evaluate the arguments, read the place,
     /// apply `op` (whose first argument is the place's value), then write as
-    /// [`StmtKind::Assign`] does, `conform` included.
+    /// [`Place`] says.
     Mutate {
         place: Place,
         op: Prim,
@@ -288,24 +288,33 @@ pub enum StmtKind {
 #[derive(Clone, Debug)]
 pub enum Expected {
     Value(Expr),
-    /// A refusal by name; with arguments, its data must be equal too (test
-    /// steps; a `@cases` row compares the name only).
+    /// A refusal by name; with arguments, its data must be equal too.
     Fail {
         name: String,
         args: Vec<Expr>,
     },
 }
 
-/// A place a statement writes.
+/// A place a statement writes. A write checks, in this order, `check` and
+/// `key` before it, and `around` on the value it makes; the first that is
+/// broken stops E-CLAIM, and nothing is stored.
 #[derive(Clone, Debug)]
 pub struct Place {
     pub root: PlaceRoot,
     pub path: Vec<PlaceStep>,
     /// The type of the value at the end of the path.
     pub ty: LTy,
-    /// For a state place: the declared type the written value must meet
-    /// (`None` when the path ends in no declared type, as the engine does).
+    /// The declared type the written value must meet. A state's place always
+    /// has one; a local's only when the type leaves something to check: the
+    /// type written on the `var`, or on the record field it ends in.
     pub check: Option<DTy>,
+    /// The declared type the key must meet when the path ends in a map key,
+    /// which the write may add. `None`: nothing to check.
+    pub key: Option<DTy>,
+    /// The claims of the places around the written one: `(depth, claim)`,
+    /// the claim holds of the root's new value after `depth` steps of
+    /// `path`. Innermost first. Empty when no enclosing type has a claim.
+    pub around: Vec<(u32, ClaimId)>,
 }
 
 #[derive(Clone, Debug)]

@@ -1,5 +1,10 @@
-//! C++ names for spec-lang names: identifiers that are not keywords, a
-//! namespace and a path per module.
+//! C++ names for spec-lang names: identifiers that are not keywords, a namespace and a path per module, and one
+//! name per declaration, different from every other where it stands.
+
+use spec_lang_emit::marks::is_mark;
+use spec_lang_emit::names::{Unique, distinct, snake, state_names};
+use spec_lang_lir::{Body, Field, Handler, Info, Lir, TypeDef};
+use std::collections::BTreeMap;
 
 /// Words a generated identifier may not be: C++ keywords, macros of the C
 /// library, and the names the printer itself uses.
@@ -114,31 +119,18 @@ const RESERVED: &[&str] = &[
     "value",
     "alt",
     "show",
+    "valid",
 ];
 
-/// A name as a C++ identifier: itself, or with `_` after it when C++ or the printer owns the word.
+/// A name as a C++ identifier: itself, or with `_` after it when C++ or the printer owns the word. A name the lowering
+/// made starts with `$`, which only some compilers take.
 pub fn ident(name: &str) -> String {
+    let name = name.trim_start_matches('$');
     if RESERVED.contains(&name) || name.is_empty() || name.contains("__") || name.starts_with('_') {
         format!("{}_", name.trim_start_matches('_').replace("__", "_"))
     } else {
         name.to_string()
     }
-}
-
-/// `TaskNo` as `task_no`.
-pub fn snake(name: &str) -> String {
-    let mut out = String::new();
-    for (i, c) in name.chars().enumerate() {
-        if c.is_uppercase() {
-            if i > 0 && !out.ends_with('_') {
-                out.push('_');
-            }
-            out.extend(c.to_lowercase());
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
 
 /// Every module's namespace sits inside this one: a module may be called
@@ -156,8 +148,184 @@ pub fn path(module: &str) -> String {
 }
 
 /// `todo.board.add` as `todo_board_add`.
-pub fn flat(qualified: &str) -> String {
-    qualified.replace('.', "_")
+fn flat(qualified: &str) -> String {
+    ident(&qualified.replace('.', "_"))
+}
+
+/// The C++ name of every declaration and every part of one. A name C++ or the printer owns gets `_` after it, and a
+/// program may have declared that one too: so every place where names meet has its own [`Unique`].
+#[derive(Debug)]
+pub struct Names {
+    pub types: Vec<String>,
+    pub consts: Vec<String>,
+    pub fns: Vec<String>,
+    pub rules: Vec<String>,
+    /// Per alias with a check: the function that is it. An alias is no type of its own, so `valid` cannot find it.
+    pub valid: Vec<String>,
+    /// Per type, per variant (one entry for a record): each field.
+    pub fields: Vec<Vec<Vec<String>>>,
+    /// Per sum: each variant.
+    pub variants: Vec<Vec<String>>,
+    /// Per sum: the function that reads a field some variants have, by the field's own name.
+    pub accessors: Vec<BTreeMap<String, String>>,
+    /// Per state: its field in `program::World`.
+    pub states: Vec<String>,
+    /// Per rule: its number in `program::rule`.
+    pub rule_numbers: Vec<String>,
+    /// Per test: the end of the names of its functions.
+    pub tests: Vec<String>,
+    pub handlers: Vec<HandlerNames>,
+    /// Per library and symbol of a foreign declaration: the function in the library's namespace.
+    pub foreign: BTreeMap<(String, String), String>,
+}
+
+/// The names around one handler.
+#[derive(Debug)]
+pub struct HandlerNames {
+    pub class: String,
+    pub pretend: String,
+    /// In `program::Machine`.
+    pub field: String,
+    pub ops: Vec<String>,
+    /// The pretend's state.
+    pub state: Vec<String>,
+}
+
+/// What `program::Machine` has beside the handlers.
+const MACHINE: &[&str] =
+    &["assign", "atomic", "erase", "insert", "insert_at", "push", "put", "remove_at", "use", "world"];
+
+impl Names {
+    pub fn of(lir: &Lir) -> Names {
+        let mut names = Names {
+            types: vec![String::new(); lir.types.len()],
+            consts: vec![String::new(); lir.consts.len()],
+            fns: vec![String::new(); lir.fns.len()],
+            rules: vec![String::new(); lir.rules.len()],
+            valid: vec![String::new(); lir.types.len()],
+            fields: Vec::new(),
+            variants: Vec::new(),
+            accessors: Vec::new(),
+            states: state_names(lir, "", flat),
+            rule_numbers: numbered(lir.rules.iter().map(|r| &r.info)),
+            tests: numbered(lir.tests.iter().map(|t| &t.info)),
+            handlers: handlers(&lir.handlers),
+            foreign: foreign(lir),
+        };
+        for m in &lir.modules {
+            names.module(lir, m);
+        }
+        for (d, own) in lir.types.iter().zip(&names.types) {
+            let mut parts = Unique::new("");
+            // A struct's member cannot have the struct's name.
+            parts.reserve(own.as_str());
+            let (fields, variants, accessors) = match &d.def {
+                TypeDef::Record { fields } => (vec![fields_of(fields)], Vec::new(), BTreeMap::new()),
+                TypeDef::Sum { variants } => {
+                    let own = variants.iter().map(|v| parts.take(&ident(&v.name))).collect();
+                    let mut accessors = BTreeMap::new();
+                    for f in variants.iter().flat_map(|v| &v.fields) {
+                        accessors.entry(f.name.clone()).or_insert_with(|| parts.take(&ident(&f.name)));
+                    }
+                    (variants.iter().map(|v| fields_of(&v.fields)).collect(), own, accessors)
+                }
+                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Default::default(),
+            };
+            names.fields.push(fields);
+            names.variants.push(variants);
+            names.accessors.push(accessors);
+        }
+        names
+    }
+
+    /// Everything a module declares is in one namespace, with the namespaces of the modules under it.
+    fn module(&mut self, lir: &Lir, m: &spec_lang_lir::Module) {
+        let under: Vec<String> = lir
+            .modules
+            .iter()
+            .filter_map(|o| Some(ident(o.name.strip_prefix(&m.name)?.strip_prefix('.')?.split('.').next()?)))
+            .collect();
+        let types = self.types.iter_mut().zip(&lir.types).filter(|(_, d)| !d.builtin).map(|(n, d)| (n, &d.info));
+        let consts = self.consts.iter_mut().zip(lir.consts.iter().map(|d| &d.info));
+        let fns = self.fns.iter_mut().zip(lir.fns.iter().map(|d| &d.info));
+        let rules = self.rules.iter_mut().zip(lir.rules.iter().map(|d| &d.info));
+        let mut slots: Vec<(&mut String, &Info)> =
+            types.chain(consts).chain(fns).chain(rules).filter(|(_, i)| i.module == m.id).collect();
+        let spelled = distinct(slots.iter().map(|(_, i)| *i), "", |n| {
+            let name = flat(n);
+            if under.contains(&name) { name + "_" } else { name }
+        });
+        let mut all = Unique::new("");
+        under.iter().chain(&spelled).for_each(|n| all.reserve(n.as_str()));
+        slots.iter_mut().zip(spelled).for_each(|((slot, _), name)| **slot = name);
+        for (name, d) in self.valid.iter_mut().zip(&lir.types) {
+            if d.info.module == m.id && matches!(d.def, TypeDef::Alias { .. }) {
+                *name = all.take(&format!("valid_{}", snake(&d.info.name)));
+            }
+        }
+    }
+}
+
+/// Qualified names as one word each: `a.b_c` and `a.b.c` are two.
+fn numbered<'a>(infos: impl Iterator<Item = &'a Info>) -> Vec<String> {
+    let mut all = Unique::new("_");
+    infos.map(|i| all.take(&flat(&i.qualified))).collect()
+}
+
+fn fields_of(fields: &[Field]) -> Vec<String> {
+    different(fields.iter().map(|f| f.name.as_str()))
+}
+
+/// Names that stand together: the fields of a record, the parameters of a declaration.
+pub fn different<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut all = Unique::new("");
+    names.map(|n| all.take(&ident(n))).collect()
+}
+
+fn handlers(all: &[Handler]) -> Vec<HandlerNames> {
+    let mut classes = Unique::new("");
+    ["World", "Machine", "rule"].iter().for_each(|n| classes.reserve(*n));
+    let mut fields = Unique::new("");
+    MACHINE.iter().for_each(|n| fields.reserve(*n));
+    all.iter()
+        .map(|h| {
+            let mut letters = h.name.chars();
+            let class: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
+            let class = classes.take(&ident(&class));
+            let pretend = h.pretend.as_ref().map_or_else(String::new, |p| classes.take(&ident(&p.name)));
+            let mut members = Unique::new("");
+            [class.as_str(), pretend.as_str(), "clone"].iter().for_each(|n| members.reserve(*n));
+            let ops = h.ops.iter().map(|o| members.take(&ident(&o.name))).collect();
+            let state = h.pretend.iter().flat_map(|p| &p.state).map(|s| members.take(&ident(&s.name))).collect();
+            HandlerNames { class, pretend, field: fields.take(&ident(&h.name)), ops, state }
+        })
+        .collect()
+}
+
+/// A symbol can be more than a C++ name: `Time.now`.
+fn foreign(lir: &Lir) -> BTreeMap<(String, String), String> {
+    let bodies = lir.fns.iter().map(|f| &f.body).chain(lir.rules.iter().map(|r| &r.body));
+    let mut taken: BTreeMap<&str, Unique> = BTreeMap::new();
+    let mut out = BTreeMap::new();
+    for body in bodies {
+        let Body::Extern(x) = body else { continue };
+        out.entry((x.library.clone(), x.symbol.clone())).or_insert_with(|| {
+            let name = x.symbol.replace(|c: char| !c.is_ascii_alphanumeric() && c != '_', "_");
+            let name = if name.starts_with(|c: char| c.is_ascii_digit()) { format!("n{name}") } else { name };
+            taken.entry(&x.library).or_insert_with(|| Unique::new("")).take(&ident(&name))
+        });
+    }
+    out
+}
+
+/// Text as `//` lines. A character that would end the line, join the next one to it or turn the text round is shown
+/// as one that cannot be.
+pub fn comment(text: &str) -> String {
+    let refused = |c: char| {
+        is_mark(c) || c == '\r' || ('\u{202A}'..='\u{202E}').contains(&c) || ('\u{2066}'..='\u{2069}').contains(&c)
+    };
+    let safe: String = text.chars().map(|c| if refused(c) { char::REPLACEMENT_CHARACTER } else { c }).collect();
+    safe.split('\n').map(|l| format!("// {}{}\n", l, if l.trim_end().ends_with('\\') { "." } else { "" })).collect()
 }
 
 /// A Text as a C++ string literal body with its quotes: printable text raw, the rest escaped.

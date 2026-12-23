@@ -10,13 +10,12 @@ mod expr;
 mod generate;
 mod law;
 mod machine;
-mod parallel;
 mod prims;
-pub mod rng;
 mod run;
 pub mod show;
 mod stmt;
 pub mod value;
 
 pub use machine::{Env, Flow, Halt, Halted, Machine};
-pub use run::{CheckOutcome, Config, Status, run_all};
+pub use run::{CheckOutcome, Status, run_all};
+pub use spec_lang_world::Config;

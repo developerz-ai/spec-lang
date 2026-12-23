@@ -30,7 +30,7 @@ class OutPretend implements OutHandler {
   }
 }
 
-/** Fresh handlers: each test starts with none of their state. */
+/** Fresh handlers: each check starts with none of their state. */
 export function pretend(): Handlers {
   return { out: new OutPretend() };
 }

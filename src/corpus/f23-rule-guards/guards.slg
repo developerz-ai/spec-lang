@@ -50,7 +50,10 @@ pub rule freeze(id: Int) = {
   accounts[id].frozen = true;
 }
 
-@given(accounts -> Map(1 -> Account("ana", balance: 100), 2 -> Account("bob", balance: 5, frozen: true)), calls -> 0)
+@given(
+  accounts -> Map(1 -> Account("ana", balance: 100), 2 -> Account("bob", balance: 5, frozen: true)),
+  calls -> 0,
+)
 test two_accounts = {
   assert accounts.size == 2;
 }
@@ -131,4 +134,5 @@ law refused_means_unchanged(t: Trace[open | withdraw | deposit | freeze]) =
   t.steps.all(s => s.reply.is(Err(_)) implies s.after == s.before);
 
 law frozen_money_stays(t: Trace[withdraw | deposit | freeze], k: Int) =
-  t.steps.all(s => k in s.before.accounts and s.before.accounts[k].frozen implies s.after.accounts[k] == s.before.accounts[k]);
+  t.steps.all(s => k in s.before.accounts and s.before.accounts[k].frozen implies
+    s.after.accounts[k] == s.before.accounts[k]);

@@ -2,11 +2,14 @@
 //! method or lambda body, where `return` means what it means in the source. A block that is an expression
 //! elsewhere is written in place when its only `return`s end it, and as a lambda called at once otherwise.
 
-use crate::code::{self, ATOM, Code};
+use crate::code::{self, ATOM};
 use crate::expr::{repeatable, wrap};
 use crate::gen_::{Fx, R};
+use spec_lang_emit::Text;
+use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::*;
-use spec_lang_lir::{LTy, walk};
+use spec_lang_lir::{DTy, LTy, Prim, walk};
+use spec_lang_syntax::Span;
 
 /// Whether the block's last statement is a `return` on every path.
 fn ends_in_return(b: &Block) -> bool {
@@ -44,15 +47,6 @@ pub(crate) fn inlinable(b: &Block) -> bool {
     returns_in(b) == ending_returns(b)
 }
 
-/// Whether evaluating `e` can change the world: it calls a rule, a lambda or a handler.
-fn writes(e: &Expr) -> bool {
-    let mut found = false;
-    walk::exprs(e, &mut |x| {
-        found |= matches!(x.kind, ExprKind::CallRule { .. } | ExprKind::CallLambda { .. } | ExprKind::Effect { .. });
-    });
-    found
-}
-
 impl Fx<'_> {
     /// The lines of a body: `check` is what every `return` value must meet; `value` asks for `nil` where a
     /// body of type `()` ends without a `return`.
@@ -64,10 +58,7 @@ impl Fx<'_> {
     }
 
     fn block_lines(&mut self, b: &Block, value: bool) -> R<Vec<String>> {
-        self.push();
-        let out = self.block_lines_in(b, value);
-        self.pop();
-        out
+        self.scoped(|fx| fx.block_lines_in(b, value))
     }
 
     fn block_lines_in(&mut self, b: &Block, value: bool) -> R<Vec<String>> {
@@ -75,11 +66,11 @@ impl Fx<'_> {
         let Some((last, rest)) = b.stmts.split_last() else {
             return Ok(if value { vec!["nil".into()] } else { lines });
         };
-        for s in rest {
-            lines.extend(self.stmt(s)?);
+        for (i, s) in rest.iter().enumerate() {
+            lines.extend(self.stmt(s, &b.stmts[i + 1..])?);
         }
         if !ends_in_return(b) {
-            lines.extend(self.stmt(last)?);
+            lines.extend(self.stmt(last, &[])?);
             if value && b.ty == LTy::Unit {
                 lines.push("nil".into());
             }
@@ -88,7 +79,7 @@ impl Fx<'_> {
         match &last.kind {
             StmtKind::Return(Some(e)) => lines.extend(self.returned(e)?),
             StmtKind::If { cond, then, els: Some(els) } => {
-                let cond = self.expr(cond)?.text;
+                let cond = self.expr(cond)?.s;
                 let then = self.block_lines(then, true)?;
                 let els = self.block_lines(els, true)?;
                 lines.push(if_text(&cond, &then, Some(&els)));
@@ -102,8 +93,8 @@ impl Fx<'_> {
     fn returned(&mut self, e: &Expr) -> R<Vec<String>> {
         match self.result_check.clone() {
             Some(t) => {
-                let v = self.expr(e)?.text;
-                Ok(vec![code::call(&format!("{t}.check"), &[v, code::string("the result")]).text])
+                let v = self.expr(e)?.s;
+                Ok(vec![code::call(&format!("{t}.check"), &[v, code::string("the result")]).s])
             }
             None => self.value_lines(e),
         }
@@ -119,14 +110,14 @@ impl Fx<'_> {
                 if let ([t], [f]) = (then.as_slice(), els.as_slice())
                     && !t.contains('\n')
                     && !f.contains('\n')
-                    && !c.multi()
-                    && c.text.len() + t.len() + f.len() + 6 <= code::WIDTH
+                    && !code::multi(&c)
+                    && c.s.len() + t.len() + f.len() + 6 <= code::WIDTH
                     && !f.contains(" ? ")
                     && !t.contains(" ? ")
                 {
                     return Ok(vec![format!("{} ? {} : {}", c.at(code::OR), paren_low(t), paren_low(f))]);
                 }
-                Ok(vec![if_text(&c.text, &then, Some(&els))])
+                Ok(vec![if_text(&c.s, &then, Some(&els))])
             }
             ExprKind::Match { scrutinee, arms } => self.match_lines(scrutinee, arms, true),
             ExprKind::Block(b) if inlinable(b) => self.body_lines(b, None, true),
@@ -138,7 +129,7 @@ impl Fx<'_> {
                 let v = self.scoped(|fx| fx.value_lines(value))?;
                 let f = self.scoped(|fx| fx.value_lines(fallback))?;
                 let tried = code::block("Spec.try", &[], &v);
-                Ok(vec![code::block(&format!("{}.or", tried.text), &[], &f).text])
+                Ok(vec![code::block(&format!("{}.or", tried.s), &[], &f).s])
             }
             ExprKind::Else { value, fallback, unwrap: false } => {
                 let v = self.scoped(|fx| fx.value_lines(value))?;
@@ -149,7 +140,7 @@ impl Fx<'_> {
                     code::indent_lines(&f)
                 )])
             }
-            _ => Ok(vec![self.expr(e)?.text]),
+            _ => Ok(vec![self.expr(e)?.s]),
         }
     }
 
@@ -157,7 +148,7 @@ impl Fx<'_> {
     pub(crate) fn effect_lines(&mut self, e: &Expr) -> R<Vec<String>> {
         match &e.kind {
             ExprKind::If { cond, then, els } => {
-                let c = self.expr(cond)?.text;
+                let c = self.expr(cond)?.s;
                 let then = self.scoped(|fx| fx.effect_lines(then))?;
                 let els = self.scoped(|fx| fx.effect_lines(els))?;
                 Ok(vec![if_text(&c, &then, if els.is_empty() { None } else { Some(&els) })])
@@ -165,64 +156,64 @@ impl Fx<'_> {
             ExprKind::Match { scrutinee, arms } => self.match_lines(scrutinee, arms, false),
             ExprKind::Block(b) if inlinable(b) => self.body_lines(b, None, false),
             ExprKind::Unit => Ok(Vec::new()),
-            _ => self.value_lines(e),
+            // A call stands alone; of anything else Ruby says that its value is not used.
+            ExprKind::CallFn { .. }
+            | ExprKind::CallRule { .. }
+            | ExprKind::CallLambda { .. }
+            | ExprKind::Effect { .. }
+            | ExprKind::Fail { .. }
+            | ExprKind::Hole(_)
+            | ExprKind::Else { .. } => self.value_lines(e),
+            _ => Ok(vec![assign("_", &self.expr(e)?.s)]),
         }
-    }
-
-    pub(crate) fn scoped<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
-        self.push();
-        let out = f(self);
-        self.pop();
-        out
     }
 
     fn stmts(&mut self, b: &Block) -> R<Vec<String>> {
         self.scoped(|fx| {
             let mut lines = Vec::new();
-            for s in &b.stmts {
-                lines.extend(fx.stmt(s)?);
+            for (i, s) in b.stmts.iter().enumerate() {
+                lines.extend(fx.stmt(s, &b.stmts[i + 1..])?);
             }
             Ok(lines)
         })
     }
 
-    /// One statement that does not end its body.
-    pub(crate) fn stmt(&mut self, s: &Stmt) -> R<Vec<String>> {
+    /// One statement that does not end its body; `rest` is what follows it in its block.
+    fn stmt(&mut self, s: &Stmt, rest: &[Stmt]) -> R<Vec<String>> {
         Ok(match &s.kind {
             StmtKind::Let { name, mutable, check, value, .. } => {
-                let mut v = self.expr(value)?.text;
+                let mut v = self.expr(value)?.s;
                 if let Some(t) = check {
                     v = self.checked(t, v, &format!("`{name}`"))?;
                 }
-                let ruby = self.bind(name, *mutable);
+                let read = walk::locals(rest).read.contains(name);
+                let ruby = self.bind(name, *mutable, read);
                 vec![assign(&ruby, &v)]
             }
-            StmtKind::Assign { place, value } => self.assign(place, value)?,
-            StmtKind::Mutate { place, op, args } => self.mutate(place, *op, args)?,
+            StmtKind::Assign { place, value } => self.assign(s.span, place, value)?,
+            StmtKind::Mutate { place, op, args } => self.mutate(s.span, place, *op, args)?,
             StmtKind::Expr(e) => self.effect_lines(e)?,
             StmtKind::Return(None) => vec!["return".into()],
             StmtKind::Return(Some(e)) => {
                 let v = wrap(self.returned(e)?);
-                vec![format!("return {}", if v.multi() { format!("({})", v.text) } else { v.text })]
+                vec![format!("return {}", if code::multi(&v) { format!("({})", v.s) } else { v.s })]
             }
-            StmtKind::Assert(e) => vec![code::call("Spec.assert", &[self.expr(e)?.text]).text],
+            StmtKind::Assert(e) => vec![code::call("Spec.assert", &[self.expr(e)?.s]).s],
             StmtKind::For { var, iter, body, .. } => {
                 let iter = self.expr(iter)?.at(ATOM);
-                self.push();
-                let var = self.bind_param(var);
-                let body = self.stmts(body);
-                self.pop();
-                vec![format!("{iter}.each do |{var}|\n{}\nend", code::indent_lines(&body?)).replace("\n\nend", "\nend")]
+                let (var, body) = self.in_block(|fx| Ok((fx.bind_param(var), fx.stmts(body)?)))?;
+                vec![format!("{iter}.each do |{var}|\n{}\nend", code::indent_lines(&body)).replace("\n\nend", "\nend")]
             }
             StmtKind::While { cond, body } => {
-                let cond = self.expr(cond)?.text;
+                let cond = self.expr(cond)?.s;
                 self.whiles += 1;
                 let body = self.stmts(body);
                 self.whiles -= 1;
-                vec![format!("while {cond}\n{}\nend", code::indent_lines(&body?)).replace("\n\nend", "\nend")]
+                let lines = [vec!["Spec.turn".to_string()], body?].concat();
+                vec![format!("while {cond}\n{}\nend", code::indent_lines(&lines))]
             }
             StmtKind::If { cond, then, els } => {
-                let cond = self.expr(cond)?.text;
+                let cond = self.expr(cond)?.s;
                 let then = self.stmts(then)?;
                 let els = match els {
                     Some(b) => Some(self.stmts(b)?),
@@ -236,15 +227,15 @@ impl Fx<'_> {
 
     fn expect(&mut self, subject: &Expr, expect: &Expected) -> R<String> {
         let subject = wrap(self.scoped(|fx| fx.value_lines(subject))?);
-        let subject = if subject.multi() {
-            format!("lambda do\n{}\nend", code::indent(&subject.text))
+        let subject = if code::multi(&subject) {
+            format!("lambda do\n{}\nend", code::indent(&subject.s))
         } else {
-            format!("-> {{ {} }}", subject.text)
+            format!("-> {{ {} }}", subject.s)
         };
         Ok(match expect {
             Expected::Value(v) => {
                 let v = self.scoped(|fx| fx.value_lines(v))?;
-                code::block(&format!("Spec::Testing.gives({subject})"), &[], &v).text
+                code::block(&format!("Spec::Testing.gives({subject})"), &[], &v).s
             }
             Expected::Fail { name, args } => {
                 let head = format!("Spec::Testing.fails({}, {subject})", code::string(name));
@@ -252,28 +243,27 @@ impl Fx<'_> {
                     head
                 } else {
                     let data = code::list("", "[", &self.exprs(args)?, "]");
-                    code::block(&head, &[], &[data]).text
+                    code::block(&head, &[], &[data]).s
                 }
             }
         })
     }
 
     /// The place's root as it is read, and how a new value of it is stored.
-    fn root(&mut self, place: &Place) -> (String, String) {
+    fn root(&self, at: Span, place: &Place) -> R<(String, String)> {
         match &place.root {
             PlaceRoot::Local(n) => {
-                let ruby = self.lookup(n);
-                (ruby.clone(), ruby)
+                let ruby = self.lookup(n, at)?;
+                Ok((ruby.clone(), ruby))
             }
             PlaceRoot::State(s) => {
                 let info = &self.g.lir.state(*s).info;
-                let read = self.callee(info.module, &info.name, false);
-                let write = if self.bare && self.module == Some(info.module) {
-                    format!("self.{}", crate::names::method(&info.name))
+                let owner = if self.bare && self.module == Some(info.module) {
+                    "self".to_string()
                 } else {
-                    format!("{}.{}", self.module_ref(info.module), crate::names::method(&info.name))
+                    self.module_ref(info.module)
                 };
-                (read, write)
+                Ok((self.callee(info, false), format!("{owner}.{}", self.g.names.method(info))))
             }
         }
     }
@@ -285,14 +275,14 @@ impl Fx<'_> {
         }
     }
 
-    /// The steps of a place; a key that is not a literal or a local is evaluated once, into `lines`.
+    /// The steps of a place. With `hold`, a key that is not a literal or a local is evaluated once, into `lines`.
     fn steps(&mut self, place: &Place, hold: bool, lines: &mut Vec<String>) -> R<Vec<String>> {
         let mut steps = Vec::new();
         for step in &place.path {
             steps.push(match step {
                 PlaceStep::Field { ty, index } => format!(":{}", self.member(*ty, None, *index)),
-                PlaceStep::MapKey(k) => format!("Spec.key({})", self.held(k, hold, "key", lines)?),
-                PlaceStep::ListIndex(k) => format!("Spec.index({})", self.held(k, hold, "index", lines)?),
+                PlaceStep::MapKey(k) => self.held(k, hold, "key", lines)?,
+                PlaceStep::ListIndex(k) => self.held(k, hold, "index", lines)?,
             });
         }
         Ok(steps)
@@ -300,7 +290,7 @@ impl Fx<'_> {
 
     /// `e`, or a local that holds it when it must be evaluated here and once.
     fn held(&mut self, e: &Expr, hold: bool, name: &str, lines: &mut Vec<String>) -> R<String> {
-        let c = self.expr(e)?.text;
+        let c = self.expr(e)?.s;
         if !hold || repeatable(e) {
             return Ok(c);
         }
@@ -309,73 +299,103 @@ impl Fx<'_> {
         Ok(local)
     }
 
-    /// `place = value`: the value first, then the keys, then the check, then the write.
-    fn assign(&mut self, place: &Place, value: &Expr) -> R<Vec<String>> {
+    /// `place = value`: the value, the keys, the value's check, the last key's, then the write.
+    fn assign(&mut self, at: Span, place: &Place, value: &Expr) -> R<Vec<String>> {
         let mut lines = Vec::new();
-        let keyed = place.path.iter().any(|s| match s {
-            PlaceStep::MapKey(k) | PlaceStep::ListIndex(k) => !repeatable(k),
-            PlaceStep::Field { .. } => false,
-        });
-        let hold = !place.path.is_empty() && (writes(value) || keyed);
+        let facts = &self.g.facts;
+        let gives = facts.expr(value);
+        let keys: Vec<_> = walk::keys(place).map(|k| facts.expr(k)).collect();
+        let key_check = place.key.iter().map(|t| facts.check(t));
+        // `Spec.put` reads the root, then the keys and checks the last one, then the value.
+        let late = keys.iter().cloned().chain(key_check).any(|k| !k.commutes(&gives));
+        let hold = !place.path.is_empty() && (gives.changes() || late);
         let mut v = self.held(value, hold, "value", &mut lines)?;
+        let twice = place.around.iter().any(|(depth, _)| *depth > 0);
+        let mut steps = self.steps(place, twice || keys.iter().any(Effects::changes), &mut lines)?;
         // A parameter the prologue checked against this very type needs no second check.
         let proved = matches!(&value.kind, ExprKind::Local(n) if !self.changes(n) && self.proved.iter().any(|(p, t)| p == n && Some(t) == place.check.as_ref()));
+        let what = self.written(place);
         if let Some(t) = place.check.as_ref().filter(|_| !proved) {
-            v = self.checked(t, v, &self.written(place))?;
+            v = self.checked(t, v, &what)?;
         }
-        if let Some(k) = place.path.iter().find_map(|s| match s {
-            PlaceStep::MapKey(k) | PlaceStep::ListIndex(k) if writes(k) => Some(k),
-            _ => None,
-        }) {
-            return Err(self.g.unsupported(k.span, "a key of a written place that calls a rule"));
+        if let (Some(t), Some(k)) = (&place.key, steps.last_mut()) {
+            *k = self.checked(t, std::mem::take(k), &format!("a key of {what}"))?;
         }
-        let steps = self.steps(place, false, &mut lines)?;
-        let (read, write) = self.root(place);
-        let new = match (steps.as_slice(), place.path.first()) {
+        let (read, _) = self.root(at, place)?;
+        let new = match (steps.as_slice(), place.path.as_slice()) {
             ([], _) => v,
-            ([_], Some(PlaceStep::MapKey(k))) => {
-                let key = self.expr(k)?.text;
-                code::call("Spec::Maps.put", &[read, key, v]).text
-            }
-            _ => code::call("Spec.put", &[read, format!("[{}]", steps.join(", ")), v]).text,
+            ([key], [PlaceStep::MapKey(_)]) => code::call("Spec::Maps.put", &[read, key.clone(), v]).s,
+            _ => code::call("Spec.put", &[read, path_text(&place.path, &steps), v]).s,
         };
-        lines.push(assign(&write, &new));
+        self.store(at, place, &steps, &new, &mut lines)?;
         Ok(lines)
     }
 
-    /// `place.push(x)`: the arguments, the keys, the place's value, the primitive, the check, the write.
-    fn mutate(&mut self, place: &Place, op: spec_lang_lir::Prim, args: &[Expr]) -> R<Vec<String>> {
+    /// `place.push(x)`: the arguments, the keys, the place's value, the primitive, the check, the write. A key the
+    /// place ends in is there already, so it conforms.
+    fn mutate(&mut self, at: Span, place: &Place, op: Prim, args: &[Expr]) -> R<Vec<String>> {
         let mut lines = Vec::new();
         let deep = !place.path.is_empty();
         let mut codes = Vec::new();
         for a in args {
-            let hold = deep || writes(a);
-            codes.push(Code::atom(self.held(a, hold, "item", &mut lines)?));
+            let hold = deep || self.g.facts.expr(a).changes();
+            codes.push(Text::atom(self.held(a, hold, "item", &mut lines)?));
         }
         let steps = self.steps(place, true, &mut lines)?;
-        let (read, write) = self.root(place);
-        let path = format!("[{}]", steps.join(", "));
+        let (read, _) = self.root(at, place)?;
+        let path = path_text(&place.path, &steps);
         let current =
-            if deep { code::call("Spec.dig", &[read.clone(), path.clone()]) } else { Code::atom(read.clone()) };
+            if deep { code::call("Spec.dig", &[read.clone(), path.clone()]) } else { Text::atom(read.clone()) };
         codes.insert(0, current);
-        let mut new = self.prim_of(op, codes)?.text;
+        let mut new = self.prim_of(op, codes)?.s;
         // Taking an item out of a collection leaves every other item as it was: nothing new to check.
         let removal = !deep
-            && matches!(
-                op,
-                spec_lang_lir::Prim::MapRemove | spec_lang_lir::Prim::SetRemove | spec_lang_lir::Prim::ListRemove
-            )
-            && matches!(
-                place.check,
-                Some(spec_lang_lir::DTy::Map(..) | spec_lang_lir::DTy::Set(_) | spec_lang_lir::DTy::List(_))
-            );
+            && matches!(op, Prim::MapRemove | Prim::SetRemove | Prim::ListRemove)
+            && matches!(place.check, Some(DTy::Map(..) | DTy::Set(_) | DTy::List(_)));
         if let Some(t) = place.check.as_ref().filter(|_| !removal) {
             new = self.checked(t, new, &self.written(place))?;
         }
-        let stored = if deep { code::call("Spec.put", &[read, path, new]).text } else { new };
-        lines.push(assign(&write, &stored));
+        if deep {
+            new = code::call("Spec.put", &[read, path, new]).s;
+        }
+        self.store(at, place, &steps, &new, &mut lines)?;
         Ok(lines)
     }
+
+    /// The root's new value into the root, once every claim around the place holds of it.
+    fn store(&mut self, at: Span, place: &Place, steps: &[String], new: &str, lines: &mut Vec<String>) -> R<()> {
+        let (_, write) = self.root(at, place)?;
+        if place.around.is_empty() {
+            lines.push(assign(&write, new));
+            return Ok(());
+        }
+        let written = self.fresh("written");
+        lines.push(assign(&written, new));
+        for (depth, claim) in &place.around {
+            let part = match place.path.get(..*depth as usize) {
+                None | Some([]) => written.clone(),
+                Some(path) => code::call("Spec.dig", &[written.clone(), path_text(path, steps)]).s,
+            };
+            let text = code::string(&self.g.lir.claim(*claim).text);
+            lines.push(self.with_claim(&code::call("Spec.claim", &[part, text]).s, *claim)?);
+        }
+        lines.push(assign(&write, &written));
+        Ok(())
+    }
+}
+
+/// A path, or the start of one, as `Spec.put` and `Spec.dig` take it.
+fn path_text(path: &[PlaceStep], steps: &[String]) -> String {
+    let typed: Vec<String> = path
+        .iter()
+        .zip(steps)
+        .map(|(step, text)| match step {
+            PlaceStep::Field { .. } => text.clone(),
+            PlaceStep::MapKey(_) => format!("Spec.key({text})"),
+            PlaceStep::ListIndex(_) => format!("Spec.index({text})"),
+        })
+        .collect();
+    format!("[{}]", typed.join(", "))
 }
 
 fn paren_low(text: &str) -> String {

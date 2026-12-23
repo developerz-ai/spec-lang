@@ -1,0 +1,8 @@
+use paper;
+use screen;
+
+rule draw() = { }
+
+@target(ts)
+@theme("dark") //~ E-NOTE-AMBIG
+app Site(rules: [draw]);

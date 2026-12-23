@@ -13,7 +13,7 @@ export type Tool =
 export type Leg = {
   name: string;
   /** `bin/check <area>` runs every leg of the area. */
-  area: "docs" | "src" | "pocs";
+  area: "docs" | "src" | "pocs" | "editors" | "play";
   /** One line for `bin/check --list`. */
   about: string;
   /** Globs over tracked and new files, from the repository root. A leading `!` takes files out again. */
@@ -81,7 +81,7 @@ export const LEGS: Leg[] = [
     run: [
       "bin/slg-check docs pocs libs src/corpus README.md",
       "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p . && bun test",
-      "shellcheck -x bin/* src/bin/* pocs/*/bin/* scripts/lib/*.sh",
+      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/lib/*.sh",
       "bun scripts/docs/links.ts",
       "bun scripts/docs/limits.ts",
       "bun scripts/docs/private.ts",
@@ -101,7 +101,33 @@ export const LEGS: Leg[] = [
     about: "every test of the toolchain's crates",
     inputs: ["src/**", "rust-toolchain.toml", "libs/**", "docs/**", "pocs/*/src/**", "README.md"],
     tools: ["rust", "ruby", "cpp"],
-    run: ["cd src && cargo nextest run --workspace"],
+    run: ["cd src && cargo nextest run --workspace --no-fail-fast"],
+  },
+  {
+    name: "parser-diff",
+    area: "src",
+    about: "the parser and the reference grammar reject the same 2,000 mutated programs",
+    // The binary is the whole toolchain; what it answers here comes from these crates alone.
+    inputs: [
+      "src/crates/{syntax,diag,cli}/src/**",
+      GRAMMAR,
+      "scripts/slg/**",
+      "src/bin/lark-diff",
+      "{docs,libs,src/corpus}/**/*.md",
+      "{libs,src/corpus,pocs/*/src}/**/*.slg",
+      "README.md",
+    ],
+    tools: ["compiler"],
+    run: ["src/bin/lark-diff"],
+  },
+  {
+    name: "slg-fmt",
+    area: "src",
+    about: "every program of the repository is in the one layout; `spec-lang fmt <path>` puts it there",
+    inputs: ["src/crates/{syntax,diag,cli}/src/**", "{libs,src/corpus,play/examples,pocs/*/src}/**/*.slg"],
+    tools: ["compiler"],
+    // Not src/golden, whose marks belong to a line, nor editors/fixtures, which hold odd layouts on purpose.
+    run: ['"$(bin/toolchain)" fmt --check libs pocs/*/src src/corpus play/examples'],
   },
   corpus("rust", ["rust"]),
   corpus("ts", []),
@@ -109,6 +135,22 @@ export const LEGS: Leg[] = [
   corpus("cpp", ["cpp"]),
   ...poc("todo-app", []),
   ...poc("platformer", ["raylib"]),
+  {
+    name: "editors",
+    area: "editors",
+    about: "the TextMate and tree-sitter grammars colour and parse every .slg file and slg fence of the repository",
+    inputs: ["editors/**", "**/*.slg", "**/*.md", "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh"],
+    tools: [],
+    run: ["editors/bin/check"],
+  },
+  {
+    name: "play",
+    area: "play",
+    about: "the playground builds to WebAssembly, and every example ends there as in the native binary, check by check",
+    inputs: [...COMPILER_INPUTS, "play/**", "libs/**", "pocs/todo-app/src/**", "scripts/lib/*.sh"],
+    tools: ["rust", "compiler"],
+    run: ["play/bin/check"],
+  },
 ];
 
 /** The command line asked for something that does not exist. */

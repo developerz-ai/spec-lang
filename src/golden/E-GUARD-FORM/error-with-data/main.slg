@@ -1,0 +1,3 @@
+state cap: Int = 3;
+@guard(n < cap else Full(cap)) //~ E-GUARD-FORM
+rule take(n: Int) = { cap = cap - n; }

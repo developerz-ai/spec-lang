@@ -30,6 +30,12 @@ module Spec
     end
   end
 
+  # `T where claim` of a value that holds the place just written: the claim is asked again of the new value.
+  def self.claim(value, text, &claim)
+    reason = Type.refused(value, text, claim)
+    stop!("E-CLAIM", "a write inside a value: #{reason}") if reason
+  end
+
   # The value at a path; a missing key or index fails Missing.
   def self.dig(root, path)
     path.reduce(root) do |value, step|

@@ -1,8 +1,10 @@
 //! Expression evaluation.
 
 mod call;
+mod env;
 mod ops;
 mod pattern;
+mod place;
 mod stmt;
 
 use crate::display::{interpolate, show};
@@ -14,41 +16,8 @@ use spec_lang_ir::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+pub use env::Env;
 pub use stmt::Flow;
-
-/// Locals: parameters, `let`, `var`, loop and pattern bindings.
-#[derive(Clone, Debug, Default)]
-pub struct Env {
-    vars: Vec<(Rc<str>, Value)>,
-}
-
-impl Env {
-    pub fn push(&mut self, name: &str, v: Value) {
-        self.vars.push((Rc::from(name), v));
-    }
-
-    pub fn get(&self, name: &str) -> Option<&Value> {
-        self.vars.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| v)
-    }
-
-    pub(crate) fn set(&mut self, name: &str, v: Value) -> bool {
-        match self.vars.iter_mut().rev().find(|(n, _)| &**n == name) {
-            Some(slot) => {
-                slot.1 = v;
-                true
-            }
-            None => false,
-        }
-    }
-
-    pub(crate) fn mark(&self) -> usize {
-        self.vars.len()
-    }
-
-    pub(crate) fn truncate(&mut self, mark: usize) {
-        self.vars.truncate(mark);
-    }
-}
 
 pub(crate) fn runtime(span: spec_lang_syntax::Span, msg: impl Into<String>) -> Halt {
     Diag::error("E-RUNTIME", span, msg).into()
@@ -57,6 +26,10 @@ pub(crate) fn runtime(span: spec_lang_syntax::Span, msg: impl Into<String>) -> H
 impl Interp<'_> {
     pub(crate) fn eval(&mut self, env: &mut Env, e: &Expr) -> Halted<Value> {
         self.tick(e.span)?;
+        self.nest(Some(e.span), |it| it.eval_kind(env, e))
+    }
+
+    fn eval_kind(&mut self, env: &mut Env, e: &Expr) -> Halted<Value> {
         match &e.kind {
             ExprKind::Unit => Ok(Value::Unit),
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
@@ -79,7 +52,7 @@ impl Interp<'_> {
                 env.get(n).cloned().ok_or_else(|| runtime(e.span, format!("`{n}` has no value here")))
             }
             ExprKind::Const(c) => self.constant(*c),
-            ExprKind::State(s) => Ok(self.world.states[s.index()].clone()),
+            ExprKind::State(s) => self.state(*s, e.span),
             ExprKind::Variant { ty, tag } => Ok(Value::Variant(*ty, *tag, Rc::new(Vec::new()))),
             ExprKind::Call { callee, args } => self.eval_call(env, *callee, args, e.span),
             ExprKind::CallValue { callee, args } => {

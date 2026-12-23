@@ -35,7 +35,7 @@ export const Draw: rt.SumType<Draw> = rt.oneOf<Draw>("hop.render.Draw", () => [
   ]),
 ]);
 
-/** type Label (hop/render.slg:17) */
+/** type Label (hop/render.slg:20) */
 export interface Label {
   readonly x: bigint;
   readonly y: bigint;
@@ -52,7 +52,7 @@ export const Label: rt.RecordType<Label> = rt.record<Label>("hop.render.Label", 
   rt.field("color", "color", model.Rgb),
 ]);
 
-/** type Frame (hop/render.slg:19): time is the tick count, an exact integer; the shader divides it into seconds */
+/** type Frame (hop/render.slg:22): time is the tick count, an exact integer; the shader divides it into seconds */
 export interface Frame {
   readonly sky: model.Rgb;
   readonly eye: geom.Vec3;
@@ -71,22 +71,22 @@ export const Frame: rt.RecordType<Frame> = rt.record<Frame>("hop.render.Frame", 
   rt.field("labels", "labels", rt.list(Label)),
 ]);
 
-/** const sky (hop/render.slg:22) */
+/** const sky (hop/render.slg:32) */
 export const sky = rt.lazy((): model.Rgb => model.Rgb.make([135n, 206n, 235n]));
 
-/** const edge (hop/render.slg:23) */
+/** const edge (hop/render.slg:33) */
 export const edge = rt.lazy((): model.Rgb => model.Rgb.make([30n, 40n, 30n]));
 
-/** const ink (hop/render.slg:24) */
+/** const ink (hop/render.slg:34) */
 export const ink = rt.lazy((): model.Rgb => model.Rgb.make([255n, 255n, 255n]));
 
-/** const eye_offset (hop/render.slg:26): the camera looks at the hero from the side and a little above, at a fixed distance */
+/** const eye_offset (hop/render.slg:36): the camera looks at the hero from the side and a little above, at a fixed distance */
 export const eyeOffset = rt.lazy((): geom.Vec3 => geom.Vec3.make([0n, 512n, 2048n]));
 
-/** const look_height (hop/render.slg:28) */
+/** const look_height (hop/render.slg:39) */
 export const lookHeight: bigint = 192n;
 
-/** fn asset_name (hop/render.slg:30) */
+/** fn asset_name (hop/render.slg:41) */
 export function assetName(a: Asset): string {
   if (a.kind === "PipMesh") {
     return "pip";
@@ -103,19 +103,19 @@ export function assetName(a: Asset): string {
   return rt.noMatch();
 }
 
-/** fn bob (hop/render.slg:38): a gem bobs a quarter of a metre and turns three degrees a tick */
+/** fn bob (hop/render.slg:49): a gem bobs a quarter of a metre and turns three degrees a tick */
 export function bob(t: bigint): bigint {
-  return geom.triangle(t, 32n) * 2n - 32n;
+  return rt.sub(rt.mul(geom.triangle(t, 32n), 2n), 32n);
 }
 
-/** fn block (hop/render.slg:42) */
+/** fn block (hop/render.slg:53) */
 export function block(box: geom.Box, color: model.Rgb): readonly Draw[] {
   rt.check(geom.Box, box, "argument `box`");
   rt.check(model.Rgb, color, "argument `color`");
   return rt.check(rt.list(Draw), [Draw.make("Cube", [box, color]), Draw.make("Wires", [box, edge()])]);
 }
 
-/** fn banner (hop/render.slg:44) */
+/** fn banner (hop/render.slg:55) */
 export function banner(m: model.Mode): readonly Label[] {
   if (m.kind === "Playing") {
     return rt.check(rt.list(Label), []);
@@ -129,7 +129,7 @@ export function banner(m: model.Mode): readonly Label[] {
   return rt.noMatch();
 }
 
-/** fn scene (hop/render.slg:50): solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed */
+/** fn scene (hop/render.slg:61): solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed */
 export function scene(v: world.View): Frame {
   rt.check(world.View, v, "argument `v`");
   const target = geom.plus(v.player.at, geom.Vec3.make([0n, lookHeight, 0n]));
@@ -145,8 +145,8 @@ export function scene(v: world.View): Frame {
       ...draws,
       Draw.make("Mesh", [
         Asset.make("GemMesh"),
-        geom.Vec3.with(g.at, { y: g.at.y + bob(v.ticks) }),
-        rt.mod(v.ticks * 3n, 360n),
+        geom.Vec3.with(g.at, { y: rt.add(g.at.y, bob(v.ticks)) }),
+        rt.mod(rt.mul(v.ticks, 3n), 360n),
       ]),
     ];
   }
@@ -162,13 +162,13 @@ export function scene(v: world.View): Frame {
   return Frame.make([sky(), geom.plus(target, eyeOffset()), target, v.ticks, draws, [...hud, ...banner(v.mode)]]);
 }
 
-/** fn rgb_text (hop/render.slg:69) */
+/** fn rgb_text (hop/render.slg:91) */
 export function rgbText(c: model.Rgb): string {
   rt.check(model.Rgb, c, "argument `c`");
   return `${c.r},${c.g},${c.b}`;
 }
 
-/** fn draw_text (hop/render.slg:71) */
+/** fn draw_text (hop/render.slg:93) */
 export function drawText(d: Draw): string {
   rt.check(Draw, d, "argument `d`");
   if (d.kind === "Cube") {
@@ -190,7 +190,7 @@ export function drawText(d: Draw): string {
   return rt.noMatch();
 }
 
-/** fn frame_lines (hop/render.slg:81): a frame as text, one line per call the screen will make, so four backends can be compared without a GPU */
+/** fn frame_lines (hop/render.slg:104): a frame as text, one line per call the screen will make, so four backends can be compared without a GPU */
 export function frameLines(f: Frame): readonly string[] {
   rt.check(Frame, f, "argument `f`");
   return [
@@ -202,7 +202,7 @@ export function frameLines(f: Frame): readonly string[] {
   ];
 }
 
-/** fn dump (hop/render.slg:87) */
+/** fn dump (hop/render.slg:114) */
 export function dump(w: World): readonly string[] {
   return frameLines(scene(world.view(w)));
 }

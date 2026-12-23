@@ -6,7 +6,7 @@ module Checks
   module HopTestsRunsChecks
     SUITE = Spec::Testing.suite
 
-    # test the_meadow_can_be_won (hop/tests/runs.slg:42)
+    # test the_meadow_can_be_won (hop/tests/runs.slg:46)
     # @why the meadow is winnable, with every gem, without losing a life
     def self.the_meadow_can_be_won
       Hop::World.start(1)
@@ -19,10 +19,11 @@ module Checks
       Spec.assert(Hop::World.ticks == 316)
       Spec.assert(Hop::World.taken.size == 3)
       Spec.assert(Hop::World.lives == 3)
+      nil
     end
     SUITE.test("hop.tests.runs.the_meadow_can_be_won", method(:the_meadow_can_be_won))
 
-    # test the_ridge_can_be_won (hop/tests/runs.slg:54)
+    # test the_ridge_can_be_won (hop/tests/runs.slg:58)
     # @why the ridge is winnable too
     def self.the_ridge_can_be_won
       Hop::World.start(2)
@@ -37,23 +38,24 @@ module Checks
       Spec.assert(Hop::World.ticks == 549)
       Spec.assert(Hop::World.taken.size == 3)
       Spec.assert(Hop::World.lives == 3)
+      nil
     end
     SUITE.test("hop.tests.runs.the_ridge_can_be_won", method(:the_ridge_can_be_won))
 
     SUITE.case(
       "hop.tests.runs.pad_of case[0]",
       -> { Hop::Tests::Runs.pad_of("-") },
-      gives: -> { Hop::Model::Pad.new }
+      SUITE.gives { Hop::Model::Pad.new }
     )
     SUITE.case(
       "hop.tests.runs.pad_of case[1]",
       -> { Hop::Tests::Runs.pad_of("RJ") },
-      gives: -> { Hop::Model::Pad.new(right: true, jump: true) }
+      SUITE.gives { Hop::Model::Pad.new(right: true, jump: true) }
     )
     SUITE.case(
       "hop.tests.runs.pad_of case[2]",
       -> { Hop::Tests::Runs.pad_of("LFB") },
-      gives: -> { Hop::Model::Pad.new(left: true, forward: true, back: true) }
+      SUITE.gives { Hop::Model::Pad.new(left: true, forward: true, back: true) }
     )
     SUITE.scenario("hop.tests.runs.the_meadow_can_be_won")
     SUITE.scenario("hop.tests.runs.the_ridge_can_be_won")

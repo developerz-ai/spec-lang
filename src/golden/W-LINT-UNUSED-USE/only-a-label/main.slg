@@ -1,0 +1,6 @@
+use desk;
+use shelf; //~ W-LINT-UNUSED-USE
+@why("A box arrives.") @uses(shelf.n.write) pub rule four() = {
+  desk.twice();
+  desk.twice();
+}

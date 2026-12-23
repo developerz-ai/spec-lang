@@ -1,0 +1,2 @@
+@cases((7) -> 3)
+pub fn half(n: Int) -> Int = n.div(2, floor); //~ E-NAME-UNKNOWN

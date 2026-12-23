@@ -1,0 +1,4 @@
+state n: Int = 0;
+rule up() = { n = n + 1; }
+law arrives(t: Trace[up]) = t.eventually(w => w.n > 3); //~ E-UNSUPPORTED
+law in_time(t: Trace[up]) = t.within(5, w => w.n > 3); //~ E-UNSUPPORTED

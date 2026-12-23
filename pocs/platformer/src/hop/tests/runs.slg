@@ -8,7 +8,11 @@ use hop.model.Mode;
 type Hold(ticks: 1..=10000, keys: Text);
 
 @why("one letter per Pad field, as the game vocabulary reads a script: L R F B J, or - for none")
-@cases("-" -> Pad(), "RJ" -> Pad(right: true, jump: true), "LFB" -> Pad(left: true, forward: true, back: true))
+@cases(
+  "-" -> Pad(),
+  "RJ" -> Pad(right: true, jump: true),
+  "LFB" -> Pad(left: true, forward: true, back: true),
+)
 fn pad_of(keys: Text) -> Pad = Pad(
   left: keys.contains("L"),
   right: keys.contains("R"),

@@ -39,7 +39,11 @@ pub fn item(xs: List[Int], i: Int) -> Int = xs[i] else -1;
 @cases(([4, 6], 5) -> 6, ([4], 5) -> 0)
 pub fn above(xs: List[Int], n: Int) -> Int = xs.find(it > n) else 0;
 
-@cases((Map("a" -> Some(1), "b" -> none), "a") -> Some(1), (Map("a" -> Some(1), "b" -> none), "b") -> none, (Map("a" -> Some(1), "b" -> none), "c") -> Some(-1))
+@cases(
+  (Map("a" -> Some(1), "b" -> none), "a") -> Some(1),
+  (Map("a" -> Some(1), "b" -> none), "b") -> none,
+  (Map("a" -> Some(1), "b" -> none), "c") -> Some(-1),
+)
 pub fn stored(m: Map[Text, Option[Int]], k: Text) -> Option[Int] = m[k] else Some(-1);
 
 fn need(o: Option[Int]) -> Int = o else fail Absent;

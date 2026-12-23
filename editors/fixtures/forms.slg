@@ -1,0 +1,135 @@
+// Every form of the language card, once, for the editors' tests. It parses; it is not a program that runs.
+use web;
+use seats.core;
+use seats.core.Seat;
+
+// Data
+type Vote = Up | Down;
+type Key(user: Id[User], message: Id[Message]);
+type Cents = Int where self >= 0;
+pub type Account(currency: Currency, balance: Cents = 0, tags: Set[Tag] = Set());
+state accounts: Map[Id[Account], Account];
+state floor: Int = 0;
+state views: Replicated[Map[Id[Post], Int], causal];
+const CAP: Int = 10;
+const ana: Id[User] = Id(1);
+
+// Altitudes
+@post(result > x, old(total).sum(result: 1) < result) fn a(x: Int) -> Int;
+@post(result > x) fn b(x: Int) -> Int = x + 1;
+@post(result > x) fn c(x: Int) -> Int = machine { return x + 1; }
+@post(result > x) fn d(x: Int) -> Int = foreign c "fast_inc";
+fn e(x: Int) -> Int = ?e;
+
+// A rule with its notes
+@why("a buyer gets ten minutes to pay")
+@uses(seats.write, clock.read)
+@fails(Contended)
+@access(by in User else Forbidden)
+@guard(open(seats[n], now()) else Taken, n in 1..=CAP else NoSeat)
+@retry(5, backoff: 2s, on: Unreachable)
+@idempotent((by, n))
+pub rule hold(by: Id[User], n: SeatNo, @pii name: Text = "") -> Time = {
+  let until = now() + 10min;
+  var left: Int = 3;
+  seats[n] = Held(by, until);
+  accounts[by].balance = accounts[by].balance - 5;
+  accounts.remove(by);
+  let kept = accounts[by] else fail NoAccount;
+  let moved = kept.with(balance: kept.balance + 5);
+  while left > 0 { left = left - 1; }
+  for x in notes.values.filter(it.at + 90d <= now()).take(n) { notes.remove(x.id); }
+  if moved.balance == 0 { return; } else if left != 0 { fail Late; } else { published.emit(n); }
+  match try_call(pay(by)) {
+    Ok(v) => v;
+    Err(_) => { assert left == 0; }
+  }
+  return until;
+}
+
+// Choice, lambdas, logic
+fn open(s: Seat, t: Time) -> Bool = match s {
+  Free => true;
+  Held(_, until) => t >= until;
+  Sold(_) => false;
+}
+fn pick[T](xs: List[T], n: Int) -> Option[T] = if xs.size > n then Some(xs[n]) else if n == 0 then none else xs.find(x => x.no == n);
+fn logic(a: Bool, b: Bool) -> Bool = not a and (b or a implies b) and 1 <= 2 < 3;
+fn symbols(a: Bool, s: Set[Int]) → Bool = ¬a ∧ (1 ∈ s ∨ 2 ≤ 3) ⇒ 4 ≥ 3 and 1 ≠ 2;
+
+// Numbers, units, bits, ranges
+fn bits(h: u64) -> u64 = ((h band 0xFFFF_0000) bor (1u64 shl 3)) bxor ((h shr 2) mod 7);
+fn units(x: Float[m/s²]) -> Float = [10ms, 60Hz, 4KiB, 80°C, 70%, 19.99USD, 5µs, 1e-9, 9.81[m/s²], 5m ± 0.1m, x² + x³, x ^ 2, 6 × 7 ÷ 2];
+type Half = 0..<10;
+type Frame = Addr where self mod 4KiB == 0;
+
+// Texts
+const greeting: Text = "hi {user.name}, {xs.size + 1} \"new\"\n\t\\ \{ \u{1F600}";
+const day: Date = date"2026-11-24";
+const shape: Pattern = re"^a+\d{2}$";
+const hook: Url = url"https://example.com/{id}";
+const magic: Bytes = b"\x7fELF";
+
+// Flows, events, tasks, handlers
+@edge(Open -> Accepted, via: accept)
+@edge(Open -> Expired, after: 7d)
+flow InviteLife(at: Invite.status);
+event published(post: Id[Post]);
+
+@on(every(6h))
+@within(30s, over: stop)
+task sweep() = {
+  let reply = http.call(endpoint.url, body: post) else fail Unreachable;
+  deliver.start(post, endpoint: reply.id);
+}
+
+@allows(rule, query) note page(size: 1..=500) = page_policy;
+
+@uses(out.write)
+handler out {
+  @uses(out.write) rule line(text: Text);
+  test text -> Text;
+}
+handler PretendOut(sent: mut List[Text] = []) = {
+  out.line(text) -> sent.push(text);
+  out.text -> sent.map(line => "{line}\n").join("");
+}
+
+// Machine altitude
+@mmio(0x4000_0000) layout Uart(data: u8, status: u8);
+@on(irq(5)) @alloc(none)
+rule uart_rx(ring: mut Ring, frame: own Frame) = machine {
+  let h = ring.head.load(relaxed);
+  if h - ring.tail.load(acquire) < 64 { ring.slots[h band 63] = Uart.data.read(); }
+}
+fn borrowed(p: ref Page) -> Int = foreign rust "page_len";
+
+// Domain kinds, laws, tests, an app
+@access(owner -> all, admin -> read)
+entity Note(owner: Id[User], @pii text: Text[1..=500], @secret key: Token);
+
+@cases((1, 2) -> 3, (0, 0) -> 0)
+fn add(a: Int, b: Int) -> Int = a + b;
+
+law sold_is_final(t: Trace[hold | buy], n: SeatNo) =
+  t.steps.all(it.before[n].is(Sold(_)) implies it.after[n] == it.before[n]);
+
+@given(clock.at(0s), seats[1] -> Free)
+test ana_holds = {
+  hold(ana, 1) -> 10min;
+  hold(ana, 1) -> fail Taken;
+  clock.advance(10min);
+}
+
+app Game(start: rule, @on(tick) tick: rule, input: fn);
+@target(cortex_m4)
+app Site(rules: [deliver, sweep], pages: [web.Dashboard]);
+
+// Any word is a name where only a name can stand
+pub fn match(if: Int, in: Int) -> Int = f(match, in: 1).where + in * 2;
+@if.let fn mod(a: Int) -> Int = a;
+test own = { for match in lib.CAP { f(match); } }
+
+// A kind may be a path
+web.page Home(title: Text);
+web.route home(at: Url) = Home("hi");

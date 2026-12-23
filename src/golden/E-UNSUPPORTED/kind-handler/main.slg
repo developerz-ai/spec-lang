@@ -1,0 +1,1 @@
+handler Quiet = { out.line(text) -> (); } //~ E-UNSUPPORTED

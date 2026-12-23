@@ -6,7 +6,7 @@ import type * as model from "./model.ts";
 
 /** law numbers_below_next (todo/laws.slg:9): a number is never reused */
 export function numbersBelowNext(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every((w_: WorldValue) => w_.tasks.keys().every((it: bigint) => it < w_.nextNo));
+  return t.states.every((w2: WorldValue) => w2.tasks.keys().every((it: bigint) => it < w2.nextNo));
 }
 
 /** law next_only_grows (todo/laws.slg:13): only add moves the counter, and only up */
@@ -33,7 +33,7 @@ export function othersUntouched(t: rt.Trace<WorldValue>, k: bigint): boolean {
 export function clearKeepsEveryOpenTask(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) =>
-      !((subject: rt.Event) => subject.rule.id === "todo.board.clear")(s.event) ||
+      !(s.event.rule.id === "todo.board.clear") ||
       (s.after.tasks.values().every((it: model.Task) => it.status.kind === "Open") &&
         s.after.tasks.size ===
           BigInt(s.before.tasks.values().filter((it: model.Task) => it.status.kind === "Open").length)),
@@ -47,13 +47,10 @@ export function readsChangeNothing(t: rt.Trace<WorldValue>): boolean {
 
 /** law refusal_changes_nothing (todo/laws.slg:29): a refused command leaves the board as it was */
 export function refusalChangesNothing(t: rt.Trace<WorldValue>): boolean {
-  return t.steps.every(
-    (s: rt.Step<WorldValue>) =>
-      !((subject: rt.Reply) => subject.kind === "Err")(s.reply) || rt.equal(s.after, s.before),
-  );
+  return t.steps.every((s: rt.Step<WorldValue>) => !(s.reply.kind === "Err") || rt.equal(s.after, s.before));
 }
 
 /** law stored_under_its_number (todo/laws.slg:33): a task is stored under its own number */
 export function storedUnderItsNumber(t: rt.Trace<WorldValue>): boolean {
-  return t.states.every((w_: WorldValue) => w_.tasks.keys().every((k: bigint) => w_.tasks.at(k).no === k));
+  return t.states.every((w2: WorldValue) => w2.tasks.keys().every((k: bigint) => w2.tasks.at(k).no === k));
 }

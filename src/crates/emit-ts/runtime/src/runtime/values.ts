@@ -3,7 +3,7 @@
 
 import { OrdMap, OrdSet, Range } from "./collections.ts";
 import { Failure, fail, missing, stop } from "./failure.ts";
-import type { Int } from "./int.ts";
+import { add, type Int } from "./int.ts";
 import type { Type } from "./types.ts";
 
 export type Option<T> = { readonly kind: "Some"; readonly value: T } | { readonly kind: "none" };
@@ -31,6 +31,11 @@ export function someOrElse<T>(value: () => Option<T>, fallback: () => T): T {
   return v.kind === "Some" ? v.value : fallback();
 }
 
+/** A function value called with `args`, which are evaluated before the function is. */
+export function apply<A extends readonly unknown[], R>(args: A, callee: () => (...args: A) => R): R {
+  return callee()(...args);
+}
+
 function equalItems(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((x, i) => equal(x, b[i]));
 }
@@ -40,9 +45,9 @@ export function equal(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   if (Array.isArray(a)) return Array.isArray(b) && equalItems(a, b);
-  if (a instanceof OrdSet) return b instanceof OrdSet && equalItems(a.items, b.items);
+  if (a instanceof OrdSet) return b instanceof OrdSet && equalItems(a.list(), b.list());
   if (a instanceof OrdMap) {
-    return b instanceof OrdMap && equalItems(a.keyList, b.keyList) && equalItems(a.valueList, b.valueList);
+    return b instanceof OrdMap && equalItems(a.keys(), b.keys()) && equalItems(a.values(), b.values());
   }
   if (a instanceof Range) return b instanceof Range && a.lo === b.lo && a.hi === b.hi && a.inclusive === b.inclusive;
   const keys = Object.keys(a);
@@ -73,6 +78,12 @@ export function setAt<T>(xs: readonly T[], i: Int, v: T): readonly T[] {
   return n < 0 ? missing() : xs.with(n, v);
 }
 
+/** `xs` with what `change` makes of the item at `i`. */
+export function updateAt<T>(xs: readonly T[], i: Int, change: (x: T) => T): readonly T[] {
+  const n = index(xs, i);
+  return n < 0 ? missing() : xs.with(n, change(xs[n] as T));
+}
+
 export function first<T>(xs: readonly T[]): T {
   return xs.length === 0 ? missing() : (xs[0] as T);
 }
@@ -100,13 +111,13 @@ export function fold<T, A>(xs: readonly T[], start: A, f: (acc: A, x: T) => A): 
 
 export function sum(xs: readonly Int[]): Int {
   let total = 0n;
-  for (const x of xs) total += x;
+  for (const x of xs) total = add(total, x);
   return total;
 }
 
 export function sumBy<T>(xs: readonly T[], f: (x: T) => Int): Int {
   let total = 0n;
-  for (const x of xs) total += f(x);
+  for (const x of xs) total = add(total, f(x));
   return total;
 }
 

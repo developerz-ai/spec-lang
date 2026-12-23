@@ -1,0 +1,3 @@
+@why("a counter")
+@why("a counter that only grows") //~ E-NOTE-DUP
+state n: Int = 0;

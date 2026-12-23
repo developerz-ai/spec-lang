@@ -1,0 +1,2 @@
+@on(tick(1Hz)) //~ E-UNSUPPORTED
+rule step() = { }

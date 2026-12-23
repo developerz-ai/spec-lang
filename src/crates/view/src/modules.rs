@@ -1,7 +1,7 @@
 //! `diagram --kind modules`: the `use` graph, who owns which state, and which
 //! `app` puts which module's rules on which target.
 
-use crate::facts::{Facts, Kind, info};
+use crate::facts::{Facts, Kind};
 use crate::graph::Graph;
 use crate::text::Ids;
 use spec_lang_ir::{DeclRef, UseItem};
@@ -33,7 +33,7 @@ pub fn module_graph(f: &Facts<'_>) -> Graph {
                     }
                 }
                 UseItem::Decl { name, decl, .. } => {
-                    let module = p.module(info(p, *decl).module).name.clone();
+                    let module = p.module(p.info(*decl).module).name.clone();
                     match used.iter_mut().find(|(n, _)| *n == module) {
                         Some((_, names)) => names.push(name.clone()),
                         None => used.push((module, vec![name.clone()])),

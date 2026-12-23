@@ -1,28 +1,40 @@
 //! Building an app's manifest from the IR's app declaration.
 
+use crate::facts::{Callee, Facts};
 use crate::manifest::{AppParam, Manifest, Named, Note, NoteArg, NoteValue};
-use crate::node::{Expr, ExprKind};
-use crate::program::{Body, Lir};
+use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
-use spec_lang_ir::{DeclRef, RuleId};
+use spec_lang_ir::DeclRef;
+use spec_lang_syntax::Span;
 
-pub(crate) fn note(n: &ir::NoteUse) -> Note {
-    Note { library: n.library.clone(), name: n.name.clone(), args: n.args.iter().map(arg).collect() }
+/// A note or a trigger as data, its texts without their escapes.
+pub(crate) fn note(n: &ir::NoteUse) -> Result<Note, Diag> {
+    Ok(Note { library: n.library.clone(), name: n.name.clone(), args: args(&n.args, n.span)? })
 }
 
-fn arg(a: &ir::NoteArg) -> NoteArg {
-    let value = match &a.value {
-        ir::NoteValue::Int(i) => NoteValue::Int(*i),
-        ir::NoteValue::Num { value, unit } => NoteValue::Quantity { value: *value, unit: unit.clone() },
-        ir::NoteValue::Text(t) => NoteValue::Text(t.clone()),
-        ir::NoteValue::Variant { name, args } => {
-            NoteValue::Variant { name: name.clone(), args: args.iter().map(arg).collect() }
-        }
-    };
-    NoteArg { param: a.param.clone(), value }
+fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
+    all.iter()
+        .map(|a| {
+            let value = match &a.value {
+                ir::NoteValue::Int(i) => NoteValue::Int(*i),
+                ir::NoteValue::Num { value, unit } => NoteValue::Quantity { value: *value, unit: unit.clone() },
+                ir::NoteValue::Text(raw) => NoteValue::Text(text(raw, span)?),
+                ir::NoteValue::Variant { name, args: inner } => {
+                    NoteValue::Variant { name: name.clone(), args: args(inner, span)? }
+                }
+            };
+            Ok(NoteArg { param: a.param.clone(), value })
+        })
+        .collect()
 }
 
-pub(crate) fn manifest(prog: &ir::Program, lir: &Lir, a: &ir::AppDecl) -> Manifest {
+/// The text a literal in a note stands for: read here and nowhere after.
+fn text(raw: &str, span: Span) -> Result<String, Diag> {
+    ir::note_text(raw)
+        .map_err(|what| Diag::error("E-UNSUPPORTED", span, format!("unsupported: {what} in a note's text")))
+}
+
+pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Result<Manifest, Diag> {
     let named = |d: &DeclRef| match d {
         DeclRef::Rule(r) => Some(Named::Rule(*r)),
         DeclRef::Fn(f) => Some(Named::Fn(*f)),
@@ -35,62 +47,19 @@ pub(crate) fn manifest(prog: &ir::Program, lir: &Lir, a: &ir::AppDecl) -> Manife
     for f in &a.fields {
         params.push(AppParam { name: f.name.clone(), decls: named(&f.decl).into_iter().collect() });
     }
-    let roots: Vec<Named> = a.named().iter().filter_map(named).collect();
-    Manifest {
+    let roots = a.named().into_iter().filter_map(|d| match named(&d)? {
+        Named::Rule(r) => Some(Callee::Rule(r)),
+        Named::Fn(f) => Some(Callee::Fn(f)),
+    });
+    Ok(Manifest {
         name: a.info.name.clone(),
         qualified: prog.qualified(&a.info),
         module: prog.module(a.info.module).name.clone(),
         target: a.target.clone(),
         shape: a.shape.clone(),
-        notes: a.notes.iter().map(note).collect(),
+        notes: a.notes.iter().map(note).collect::<Result<_, _>>()?,
         params,
-        rules: reachable_rules(lir, &roots),
-    }
-}
-
-/// Every rule reachable from `roots` through calls, roots included.
-fn reachable_rules(lir: &Lir, roots: &[Named]) -> Vec<RuleId> {
-    let mut seen: Vec<Named> = roots.to_vec();
-    let mut todo: Vec<Named> = roots.to_vec();
-    while let Some(n) = todo.pop() {
-        let mut found = Vec::new();
-        match n {
-            Named::Fn(f) => body_calls(&lir.func(f).body, &mut found),
-            Named::Rule(r) => {
-                let rule = lir.rule(r);
-                for g in &rule.guards {
-                    calls(&g.cond, &mut found);
-                }
-                body_calls(&rule.body, &mut found);
-            }
-        }
-        for c in found {
-            if !seen.contains(&c) {
-                seen.push(c);
-                todo.push(c);
-            }
-        }
-    }
-    let mut rules: Vec<RuleId> =
-        seen.into_iter().filter_map(|n| if let Named::Rule(r) = n { Some(r) } else { None }).collect();
-    rules.sort();
-    rules
-}
-
-fn body_calls(b: &Body, out: &mut Vec<Named>) {
-    if let Body::Expr(e) = b {
-        calls(e, out);
-    }
-}
-
-fn calls(e: &Expr, out: &mut Vec<Named>) {
-    crate::walk::exprs(e, &mut |x| direct(x, out));
-}
-
-fn direct(e: &Expr, out: &mut Vec<Named>) {
-    match &e.kind {
-        ExprKind::CallFn { func, .. } => out.push(Named::Fn(*func)),
-        ExprKind::CallRule { rule, .. } => out.push(Named::Rule(*rule)),
-        _ => {}
-    }
+        span: a.info.span,
+        rules: facts.reached_rules(roots).into_iter().collect(),
+    })
 }

@@ -16,8 +16,7 @@ state tasks: Map[TaskId, Task];
 state time: Seconds = 0;
 const LEASE: Seconds = 300;
 
-fn busy(box: BoxId) -> Bool =
-  tasks.values.any(it.life.is(Running(box, _)));
+fn busy(box: BoxId) -> Bool = tasks.values.any(it.life.is(Running(box, _)));
 
 fn held(l: Life, box: BoxId, at: Seconds) -> Bool = match l {
   Running(b, until) => b == box and at < until;

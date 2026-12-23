@@ -12,6 +12,8 @@ pub struct TestArgs {
     pub jobs: usize,
     /// One JSON object per line instead of text.
     pub json: bool,
+    /// With `json`: a passing check also has the digest of what it saw.
+    pub digests: bool,
     /// Lint warnings fail the run.
     pub deny_warnings: bool,
 }
@@ -27,6 +29,7 @@ pub fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
         steps: d.steps,
         jobs: d.jobs,
         json: false,
+        digests: false,
         deny_warnings: false,
     };
     let mut it = args.iter();
@@ -44,6 +47,7 @@ pub fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
                 out.jobs = usize::try_from(value("--jobs")?).map_err(|_| "--jobs: too large".to_string())?.max(1)
             }
             "--json" => out.json = true,
+            "--digests" => out.digests = true,
             "--deny" => match it.next().map(String::as_str) {
                 Some("warnings") => out.deny_warnings = true,
                 other => return Err(format!("--deny takes `warnings`, found {other:?}")),
@@ -53,10 +57,26 @@ pub fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
             s => return Err(format!("unexpected argument {s:?}")),
         }
     }
+    if out.digests && !out.json {
+        return Err("--digests needs --json: no other output has them".into());
+    }
     out.project = project.ok_or("missing <project>")?;
     Ok(out)
 }
 
 fn narrow(v: u64, name: &str) -> Result<u32, String> {
     u32::try_from(v).map_err(|_| format!("{name}: too large"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn digests_are_asked_for_with_json_or_not_at_all() {
+        let parse = |line: &str| parse_test_args(&line.split(' ').map(str::to_string).collect::<Vec<_>>());
+        assert!(!parse("p --json").unwrap().digests);
+        assert!(parse("p --digests --json").unwrap().digests);
+        assert!(parse("p --digests").unwrap_err().contains("--json"));
+    }
 }

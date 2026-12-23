@@ -1,6 +1,6 @@
 # 02 Ledger
 
-> **Design.** Nothing here runs yet. Accounts, transfers, a history that explains every balance.
+> **Design.** What of it runs: [the port](../../../src/corpus/p02-ledger/README.md). Accounts, transfers, a history that explains every balance.
 
 **Why this one.** The best-understood logic that still goes wrong: double sends, rounding, a balance and a history that disagree.
 

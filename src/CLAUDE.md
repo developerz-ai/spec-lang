@@ -23,7 +23,8 @@ heavy ../bin/check src                            # the gate: fmt, clippy -D war
 ../bin/test cli mutations --no-capture            # the mutation table
 bin/corpus f02-sums --target rust                 # one program on one target
 cargo build --release -p spec-lang-cli
-target/release/spec-lang parse ../docs ../pocs/todo-app/src ../README.md
+target/release/spec-lang parse ../docs ../pocs/todo-app/src ../README.md   # every syntax error
+target/release/spec-lang fmt [--check] <path>...   # the one layout; never over golden/, it moves the //~ marks
 target/release/spec-lang test ../pocs/todo-app/src [--json] [--seed N] [--deny warnings]
 target/release/spec-lang view ../pocs/todo-app/src board.done [--json]
 target/release/spec-lang build ../pocs/todo-app/src --out <dir> [--app <name>]
@@ -35,11 +36,13 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 |---|---|
 | a token or keyword rule | `crates/syntax/src/lexer.rs`, `parser/mod.rs` (contextual keywords) |
 | a precedence level | `crates/syntax/src/parser/expr.rs` (one function per grammar level) |
-| what a name means | `crates/ir/src/lower/expr.rs`, `scope.rs` |
-| which notes exist, where | `crates/ir/src/lower/notes.rs` |
-| what a library (`libs/<name>/`) adds, how `use` finds it | `crates/ir/src/lower/library.rs`, `crates/ir/src/library.rs`; never a library's name in Rust |
-| a library method | `crates/engine/src/stdlib/` |
-| rule atomicity, claims | `crates/engine/src/interp.rs`, `conform.rs` |
-| generation, traces, laws | `crates/testing/src/generate.rs`, `trace.rs`, `law.rs` |
+| what a name means | `crates/ir/src/lower/names.rs`, `scope.rs`; what a `use` binds: `uses.rs` |
+| what a declaration becomes | `crates/ir/src/lower/decl/<kind>.rs`, into the tables of `crates/ir/src/program/` |
+| what an expression becomes | `crates/ir/src/lower/expr/<form>.rs` |
+| which notes exist, where, and what one means | `crates/ir/src/lower/note/<group>.rs`, one row per note |
+| what a library (`libs/<name>/`) adds, how `use` finds it | `crates/ir/src/lower/library/`, `crates/ir/src/library.rs`; never a library's name in Rust |
+| a library method | `crates/engine/src/stdlib/<receiver>.rs`; `seq.rs` holds what List, Set and ranges share |
+| rule atomicity, claims | `crates/engine/src/interp/rule.rs`, `conform.rs`; a write to a place: `eval/place.rs` |
+| generation, traces, laws | `crates/testing/src/generate.rs`, `trace.rs`, `law/` |
 | a lint | `crates/check/src/lint.rs` |
-| a diagnostic code | `crates/diag/codes.md` |
+| a diagnostic code | `crates/diag/codes.md`, and a case in `golden/<CODE>/<name>/` that shows it ([README](golden/README.md)) |

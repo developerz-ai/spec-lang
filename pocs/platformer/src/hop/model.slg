@@ -4,7 +4,13 @@ use hop.geom.Vec3;
 use hop.geom.Box;
 
 @why("one frame of controls, sampled once per tick")
-pub type Pad(left: Bool = false, right: Bool = false, forward: Bool = false, back: Bool = false, jump: Bool = false);
+pub type Pad(
+  left: Bool = false,
+  right: Bool = false,
+  forward: Bool = false,
+  back: Bool = false,
+  jump: Bool = false,
+);
 
 pub type Rgb(r: 0..=255, g: 0..=255, b: 0..=255);
 

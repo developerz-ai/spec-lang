@@ -45,7 +45,15 @@ pub fn run(args: &[String]) -> u8 {
         }
         return 0;
     }
-    let cfg = Config { seed: a.seed, runs: a.runs, traces: a.traces, steps: a.steps, prefix: 10, jobs: a.jobs };
+    let cfg = Config {
+        seed: a.seed,
+        runs: a.runs,
+        traces: a.traces,
+        steps: a.steps,
+        prefix: 10,
+        jobs: a.jobs,
+        digests: a.digests,
+    };
     let results = spec_lang_lir::eval::run_all(&lir, cfg);
     let mut green = true;
     for r in &results {
@@ -55,6 +63,10 @@ pub fn run(args: &[String]) -> u8 {
                 .set("check", JsonWriter::str(&r.name))
                 .set("status", JsonWriter::str(r.status.as_str()))
                 .set("diagnostic", r.diag.as_ref().map_or(JsonWriter::Null, |d| d.json(&prog.sources)));
+            let j = match r.digest {
+                Some(d) => j.set("digest", JsonWriter::str(d.to_string())),
+                None => j,
+            };
             println!("{j}");
         } else {
             println!("{:<8} {}", r.status.as_str(), r.name);

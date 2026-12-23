@@ -1,27 +1,35 @@
-//! What every part of the printer reads: the LIR, names, Rust types, and the facts computed once (which
-//! declarations need the machine, which fields are boxed, which checks are trivial).
+//! What every part of the printer reads: the LIR and its facts, names, Rust types, and what printing one file asks of
+//! another (checks of declared types, generators, writes to undo).
 
-use crate::names::{Names, ident};
+use crate::names::Names;
+use crate::undo::Writes;
 use spec_lang_diag::Diag;
-use spec_lang_ir::{ModuleId, TypeId};
-use spec_lang_lir::node::{Expr, ExprKind, Lambda, LambdaBody};
-use spec_lang_lir::{Body, DTy, LTy, Lir, TypeDef, walk};
-use std::collections::BTreeSet;
+use spec_lang_emit::marks::{Level, Mark, Marks, is_mark};
+use spec_lang_emit::names::{Unique, type_word};
+use spec_lang_emit::project::location;
+use spec_lang_ir::{ConstId, FnId, ModuleId, TypeId};
+use spec_lang_lir::facts::{Effects, Facts};
+use spec_lang_lir::node::{Expr, Lambda};
+use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, TypeDef};
 
-/// A DTy and the name of the function printed for it.
-#[derive(Debug, Default)]
+/// The declared types a file has a function for, each with the function's name.
+#[derive(Debug)]
 pub struct Registry {
     pub items: Vec<(DTy, String)>,
+    names: Unique,
 }
 
 impl Registry {
+    fn new() -> Self {
+        Registry { items: Vec::new(), names: Unique::new("_") }
+    }
+
     /// The function's name, registering it on first use.
-    pub fn name(&mut self, d: &DTy, make: impl FnOnce(&BTreeSet<String>) -> String) -> String {
+    pub fn name(&mut self, lir: &Lir, d: &DTy) -> String {
         if let Some((_, n)) = self.items.iter().find(|(x, _)| x == d) {
             return n.clone();
         }
-        let taken: BTreeSet<String> = self.items.iter().map(|(_, n)| n.clone()).collect();
-        let n = make(&taken);
+        let n = self.names.take(&crate::names::ident(&type_word(lir, d)));
         self.items.push((d.clone(), n.clone()));
         n
     }
@@ -39,43 +47,46 @@ pub enum Mode {
 #[derive(Debug)]
 pub struct Cx<'a> {
     pub lir: &'a Lir,
+    pub facts: Facts,
     pub names: Names,
     pub mode: Mode,
-    pub fn_m: Vec<bool>,
-    pub const_m: Vec<bool>,
-    pub claim_m: Vec<bool>,
-    /// Fields held in a `Box` (a type that contains itself): (type, variant or `u32::MAX`, field).
-    pub boxed: BTreeSet<(TypeId, u32, u32)>,
     pub conforms: Registry,
     pub gens: Registry,
+    pub writes: Writes,
+    /// The declarations of the file being printed.
+    pub marks: Marks,
     pub diags: Vec<Diag>,
 }
 
-pub const RECORD: u32 = u32::MAX;
+/// Whether code with these effects is given the machine: for a state, an operation, or a function value it calls.
+fn needs_m(fx: &Effects) -> bool {
+    fx.needs_machine() || fx.applies
+}
 
 impl<'a> Cx<'a> {
     pub fn new(lir: &'a Lir, mode: Mode) -> Self {
-        let mut cx = Cx {
+        Cx {
             lir,
+            facts: Facts::of(lir),
             names: Names::new(lir),
             mode,
-            fn_m: vec![false; lir.fns.len()],
-            const_m: vec![false; lir.consts.len()],
-            claim_m: vec![false; lir.claims.len()],
-            boxed: BTreeSet::new(),
-            conforms: Registry::default(),
-            gens: Registry::default(),
+            conforms: Registry::new(),
+            gens: Registry::new(),
+            writes: Writes::default(),
+            marks: Marks::new(),
             diags: Vec::new(),
-        };
-        cx.boxes();
-        cx.machine_needs();
-        cx
+        }
     }
 
-    /// Where a declaration is written: `path:line`.
-    pub fn origin(&self, info: &spec_lang_lir::Info) -> String {
-        let at = self.lir.sources.location(info.span);
-        format!("{}:{}", at.path, at.line)
+    /// Where a declaration is written: `todo/board.slg:16`.
+    pub fn origin(&self, info: &Info) -> String {
+        location(self.lir, info.span)
+    }
+
+    /// The items printed for a declaration, marked as its.
+    pub fn marked(&mut self, kind: &'static str, info: &Info, items: &str) -> String {
+        let mark = Mark { level: Level::Decl, kind, decl: info.qualified.clone(), origin: self.origin(info) };
+        self.marks.around(mark, items)
     }
 
     pub fn unsupported(&mut self, span: spec_lang_syntax::Span, msg: impl Into<String>) {
@@ -100,13 +111,13 @@ impl<'a> Cx<'a> {
             LTy::Map(k, v) => format!("BTreeMap<{}, {}>", self.ty(k, from), self.ty(v, from)),
             LTy::Tuple(xs) => self.tuple_ty(xs, from),
             LTy::Range => "Range".into(),
-            LTy::Func(ps, r) => format!("Fun<{}, {}>", self.tuple_ty(ps, from), self.ty(r, from)),
+            LTy::Func(ps, r) => format!("Fun<Machine, {}, {}>", self.tuple_ty(ps, from), self.ty(r, from)),
             LTy::Event(_) => "crate::machine::Event".into(),
             LTy::Reply(_) => "crate::machine::Reply".into(),
             LTy::Failure => "rt::Failure".into(),
-            LTy::Step(_) => "rt::runner::Step".into(),
+            LTy::Step(_) => "crate::machine::Step".into(),
             LTy::World => "crate::machine::World".into(),
-            LTy::Trace(_) => "rt::runner::Trace".into(),
+            LTy::Trace(_) => "crate::machine::Trace".into(),
             LTy::Never | LTy::Var(_) => "Never".into(),
         }
     }
@@ -121,7 +132,7 @@ impl<'a> Cx<'a> {
 
     pub fn type_path(&self, id: TypeId, from: Option<ModuleId>) -> String {
         let d = self.lir.ty(id);
-        self.names.path(from, d.info.module, &ident(&d.info.name))
+        self.names.path(from, d.info.module, self.names.ty(id))
     }
 
     /// Whether a value of the type is `Copy` in Rust (read without `.clone()`).
@@ -155,221 +166,62 @@ impl<'a> Cx<'a> {
         }
     }
 
-    // ---- boxes ----
+    // ---- facts ----
 
-    /// Named types a type holds without a collection between.
-    fn direct(&self, t: &LTy, out: &mut BTreeSet<TypeId>) {
-        match t {
-            LTy::Named(id) => {
-                out.insert(*id);
-            }
-            LTy::Option(x) => self.direct(x, out),
-            LTy::Tuple(xs) => xs.iter().for_each(|x| self.direct(x, out)),
-            _ => {}
-        }
+    pub fn is_boxed(&self, ty: TypeId, tag: Option<u32>, field: u32) -> bool {
+        self.facts.is_boxed(ty, tag, field)
     }
 
-    fn fields(&self, id: TypeId) -> Vec<(u32, u32, &'a LTy)> {
-        match &self.lir.ty(id).def {
-            TypeDef::Record { fields } => fields.iter().enumerate().map(|(i, f)| (RECORD, i as u32, &f.ty)).collect(),
-            TypeDef::Sum { variants } => variants
-                .iter()
-                .enumerate()
-                .flat_map(|(v, var)| var.fields.iter().enumerate().map(move |(i, f)| (v as u32, i as u32, &f.ty)))
-                .collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    fn reaches(&self, from: TypeId, to: TypeId) -> bool {
-        let mut seen = BTreeSet::new();
-        let mut stack = vec![from];
-        while let Some(t) = stack.pop() {
-            if !seen.insert(t) {
-                continue;
-            }
-            for (_, _, ty) in self.fields(t) {
-                let mut d = BTreeSet::new();
-                self.direct(ty, &mut d);
-                if d.contains(&to) {
-                    return true;
-                }
-                stack.extend(d);
-            }
-        }
-        false
-    }
-
-    fn boxes(&mut self) {
-        for (i, decl) in self.lir.types.iter().enumerate() {
-            if decl.builtin {
-                continue;
-            }
-            let id = TypeId(i as u32);
-            for (v, f, ty) in self.fields(id) {
-                let mut d = BTreeSet::new();
-                self.direct(ty, &mut d);
-                if d.iter().any(|u| *u == id || self.reaches(*u, id)) {
-                    self.boxed.insert((id, v, f));
-                }
+    /// Whether checking a value of `d`'s Rust type against `d` is needless: for `Int` and `List[Text]`, and for a record
+    /// or a sum, because each field was checked when the value was made, at every write into it, and when it came from
+    /// a library (`AsData`). Only a claim that reads a state can have become false since.
+    pub fn trivial(&self, d: &DTy) -> bool {
+        match d {
+            DTy::Named(t) => match &self.lir.ty(*t).def {
+                TypeDef::Alias { of } => self.trivial(of),
+                TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } => !self.dty_m(d),
+            },
+            DTy::Option(x) | DTy::List(x) | DTy::Set(x) => self.trivial(x),
+            DTy::Map(k, v) => self.trivial(k) && self.trivial(v),
+            DTy::Tuple(xs) => xs.iter().all(|x| self.trivial(x)),
+            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } | DTy::Where(..) | DTy::Trace(_) => {
+                self.facts.check_is_trivial(d)
             }
         }
     }
-
-    pub fn is_boxed(&self, ty: TypeId, variant: u32, field: u32) -> bool {
-        self.boxed.contains(&(ty, variant, field))
-    }
-
-    // ---- who needs the machine ----
 
     /// Whether checking a value against `d` runs a claim that needs the machine.
     pub fn dty_m(&self, d: &DTy) -> bool {
-        self.dty_m_in(d, &mut BTreeSet::new())
+        needs_m(&self.facts.check(d))
     }
 
-    fn dty_m_in(&self, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
-        match d {
-            DTy::Option(x) | DTy::List(x) | DTy::Set(x) => self.dty_m_in(x, seen),
-            DTy::Map(k, v) => self.dty_m_in(k, seen) || self.dty_m_in(v, seen),
-            DTy::Tuple(xs) => xs.iter().any(|x| self.dty_m_in(x, seen)),
-            DTy::Where(b, c) => self.claim_m[c.index()] || self.dty_m_in(b, seen),
-            DTy::Named(t) => {
-                if !seen.insert(*t) {
-                    return false;
-                }
-                match &self.lir.ty(*t).def {
-                    TypeDef::Alias { of } => self.dty_m_in(of, seen),
-                    TypeDef::Record { fields } => fields.iter().any(|f| self.dty_m_in(&f.check, seen)),
-                    TypeDef::Sum { variants } => {
-                        variants.iter().flat_map(|v| &v.fields).any(|f| self.dty_m_in(&f.check, seen))
-                    }
-                    TypeDef::RuleSet { .. } => false,
-                }
-            }
-            _ => false,
-        }
+    pub fn fn_m(&self, f: FnId) -> bool {
+        needs_m(&self.facts.fns[f.index()])
     }
 
-    /// Whether checking against `d` can say no: false for `Int`, `List[Text]`, a record of plain fields.
-    pub fn trivial(&self, d: &DTy) -> bool {
-        self.trivial_in(d, &mut BTreeSet::new())
+    pub fn const_m(&self, c: ConstId) -> bool {
+        needs_m(&self.facts.consts[c.index()])
     }
 
-    fn trivial_in(&self, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
-        match d {
-            DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Trace(_) => true,
-            DTy::Range { .. } | DTy::Where(..) => false,
-            DTy::Option(x) | DTy::List(x) | DTy::Set(x) => self.trivial_in(x, seen),
-            DTy::Map(k, v) => self.trivial_in(k, seen) && self.trivial_in(v, seen),
-            DTy::Tuple(xs) => xs.iter().all(|x| self.trivial_in(x, seen)),
-            DTy::Named(t) => {
-                if !seen.insert(*t) {
-                    return true;
-                }
-                let decl = self.lir.ty(*t);
-                match &decl.def {
-                    TypeDef::Alias { of } => self.trivial_in(of, seen),
-                    TypeDef::Record { fields } => fields.iter().all(|f| self.trivial_in(&f.check, seen)),
-                    TypeDef::Sum { variants } => {
-                        decl.builtin || variants.iter().flat_map(|v| &v.fields).all(|f| self.trivial_in(&f.check, seen))
-                    }
-                    TypeDef::RuleSet { .. } => false,
-                }
-            }
-        }
+    pub fn claim_m(&self, c: ClaimId) -> bool {
+        needs_m(&self.facts.claims[c.index()])
     }
 
-    /// Whether a constant is a literal printed as a Rust `const`.
-    pub fn const_literal(&self, c: spec_lang_ir::ConstId) -> bool {
-        matches!(self.lir.constant(c).value.kind, ExprKind::Int(_) | ExprKind::Bool(_) | ExprKind::Text(_))
-    }
-
-    /// Whether evaluating `e` needs the machine, given what is known of the declarations it calls.
+    /// Whether evaluating `e` needs the machine.
     pub fn expr_m(&self, e: &Expr) -> bool {
-        let mut needs = false;
-        walk::exprs(e, &mut |x| needs |= self.node_m(x));
-        needs
+        needs_m(&self.facts.expr(e))
     }
 
-    fn node_m(&self, x: &Expr) -> bool {
-        match &x.kind {
-            ExprKind::State(_)
-            | ExprKind::CallRule { .. }
-            | ExprKind::Effect { .. }
-            | ExprKind::EffectRead { .. }
-            | ExprKind::CallLambda { .. } => true,
-            ExprKind::CallFn { func, .. } => self.fn_m[func.index()] || self.params_m(&self.lir.func(*func).params),
-            ExprKind::Const(c) => self.const_m[c.index()],
-            ExprKind::Construct { ty, tag, .. } => self.fields_m(*ty, *tag),
-            ExprKind::With { ty, .. } => self.fields_m(*ty, None),
-            ExprKind::Prim { args, .. } => {
-                args.iter().any(|a| matches!(a.ty, LTy::Func(..)) && !matches!(a.kind, ExprKind::Lambda(_)))
-            }
-            ExprKind::Block(b) => {
-                let mut m = false;
-                for s in &b.stmts {
-                    if let spec_lang_lir::node::StmtKind::Let { check: Some(d), .. } = &s.kind {
-                        m |= self.dty_m(d);
-                    }
-                }
-                m
-            }
-            _ => false,
-        }
-    }
-
-    fn params_m(&self, ps: &[spec_lang_lir::Param]) -> bool {
-        ps.iter().any(|p| self.dty_m(&p.check))
-    }
-
-    fn fields_m(&self, ty: TypeId, tag: Option<u32>) -> bool {
-        match (&self.lir.ty(ty).def, tag) {
-            (TypeDef::Record { fields }, _) => fields.iter().any(|f| self.dty_m(&f.check)),
-            (TypeDef::Sum { variants }, Some(t)) => {
-                variants.get(t as usize).is_some_and(|v| v.fields.iter().any(|f| self.dty_m(&f.check)))
-            }
-            _ => false,
-        }
-    }
-
-    /// Whether a lambda's body needs the machine (an inline closure then captures it).
+    /// Whether a lambda's body needs the machine: an inline closure then captures it.
     pub fn lambda_m(&self, l: &Lambda) -> bool {
-        match &l.body {
-            LambdaBody::Expr(x) => self.expr_m(x),
-            LambdaBody::Block(b) => {
-                let mut needs = false;
-                walk::block_exprs(b, &mut |x| needs |= self.node_m(x));
-                needs
-            }
-        }
+        needs_m(&self.facts.lambda(l))
     }
+}
 
-    fn machine_needs(&mut self) {
-        loop {
-            let mut changed = false;
-            for i in 0..self.lir.claims.len() {
-                let m = self.expr_m(&self.lir.claims[i].body);
-                changed |= m && !self.claim_m[i];
-                self.claim_m[i] |= m;
-            }
-            for (i, f) in self.lir.fns.iter().enumerate() {
-                let mut m = self.params_m(&f.params) || f.result_check.as_ref().is_some_and(|d| self.dty_m(d));
-                m |= f.params.iter().filter_map(|p| p.default.as_ref()).any(|d| self.expr_m(d));
-                m |= match &f.body {
-                    Body::Expr(e) => self.expr_m(e),
-                    Body::Extern(_) => false,
-                };
-                changed |= m && !self.fn_m[i];
-                self.fn_m[i] |= m;
-            }
-            for (i, c) in self.lir.consts.iter().enumerate() {
-                let m = self.expr_m(&c.value);
-                changed |= m && !self.const_m[i];
-                self.const_m[i] |= m;
-            }
-            if !changed {
-                break;
-            }
-        }
-    }
+/// A doc comment: `///` before each line. What Rust takes in no comment (a lone `\r`, a change of the text's direction)
+/// is shown as a character that cannot be.
+pub fn doc(text: &str) -> String {
+    let refused = |c| is_mark(c) || matches!(c, '\r' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    let safe: String = text.chars().map(|c| if refused(c) { char::REPLACEMENT_CHARACTER } else { c }).collect();
+    safe.split('\n').map(|l| if l.is_empty() { "///\n".to_string() } else { format!("/// {l}\n") }).collect()
 }

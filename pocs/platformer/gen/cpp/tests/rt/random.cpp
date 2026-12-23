@@ -4,6 +4,7 @@
 #include <array>
 #include <bit>
 
+#include "rt/digest.hpp"
 #include "rt/text.hpp"
 
 namespace rt::test {
@@ -25,12 +26,7 @@ Int Rng::between(Int lo, Int hi) {
 }
 
 std::uint64_t seed_for(std::uint64_t base, std::string_view name, std::uint64_t index) {
-  std::uint64_t h = 0xcbf29ce484222325ULL;
-  for (const char c : name) {
-    h ^= static_cast<unsigned char>(c);
-    h *= 0x00000100000001b3ULL;
-  }
-  Rng rng{h ^ std::rotl(base, 17) ^ (index * 0x9E3779B97F4A7C15ULL)};
+  Rng rng{fnv1a(kFnvOffset, name) ^ std::rotl(base, 17) ^ (index * 0x9E3779B97F4A7C15ULL)};
   return rng.next();
 }
 
@@ -86,6 +82,10 @@ Text draw_text(Rng& rng) {
 Int draw_range(Rng& rng, Int lo, Int hi) {
   if (rng.chance(1, 5)) return rng.chance(1, 2) ? lo : hi;
   return rng.between(lo, hi);
+}
+
+std::uint64_t one_of(Rng& rng, std::initializer_list<std::uint64_t> choices) {
+  return choices.begin()[rng.below(choices.size())];
 }
 
 }  // namespace rt::test

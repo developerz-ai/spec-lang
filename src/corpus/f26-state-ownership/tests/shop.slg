@@ -45,13 +45,17 @@ test the_till_adds_every_sale(prices: List[1..=200]) = {
   assert till.takings() == till.cash and floor.served == prices.size;
 }
 
-law the_drawer_is_never_negative(t: Trace[till.ring | till.pay_out | floor.serve | floor.cash_out]) =
+law the_drawer_is_never_negative(
+  t: Trace[till.ring | till.pay_out | floor.serve | floor.cash_out],
+) =
   t.states.all(w => w.cash >= 0);
 
 law a_visit_is_a_sale_at_an_open_till(t: Trace[floor.serve]) =
   t.steps.all(s => s.reply.is(Ok(_)) implies
-    s.before.opened and s.after.opened
-    and s.after.served == s.before.served + 1 and s.after.sales.size == s.before.sales.size + 1
+    s.before.opened
+    and s.after.opened
+    and s.after.served == s.before.served + 1
+    and s.after.sales.size == s.before.sales.size + 1
     and s.after.cash == s.before.cash + s.event.price);
 
 law a_refusal_crosses_the_module_line_whole(t: Trace[floor.serve | floor.cash_out]) =

@@ -33,7 +33,11 @@ pub const meadow: Level = Level(
     slab(at(40, y: -4, z: -8), to: at(56, y: 4, z: 8), color: stone),
     slab(at(64, y: -4, z: -8), to: at(84, y: 0, z: 8), color: grass),
   ],
-  gems: [Gem(1, at: at(32, y: 6, z: 0)), Gem(2, at: at(60, y: 10, z: 0)), Gem(3, at: at(72, y: 2, z: 0))],
+  gems: [
+    Gem(1, at: at(32, y: 6, z: 0)),
+    Gem(2, at: at(60, y: 10, z: 0)),
+    Gem(3, at: at(72, y: 2, z: 0)),
+  ],
   crawlers: [Crawler(1, at: at(48, y: 4, z: 0), lo: q(43), hi: q(53), dir: 1, speed: 2)],
   goal: at(80, y: 0, z: 0),
 );
@@ -48,8 +52,20 @@ pub const ridge: Level = Level(
     slab(at(60, y: -4, z: -8), to: at(76, y: 5, z: 8), color: stone),
     slab(at(80, y: -4, z: -8), to: at(100, y: 5, z: 8), color: grass),
   ],
-  movers: [Mover(1, home: Box(at(20, y: -2, z: -6), hi: at(32, y: 0, z: 6)), step: Vec3(8, y: 0, z: 0), span: 128, color: wood)],
-  gems: [Gem(1, at: at(34, y: 5, z: 0)), Gem(2, at: at(68, y: 9, z: 0)), Gem(3, at: at(90, y: 9, z: 0))],
+  movers: [
+    Mover(
+      1,
+      home: Box(at(20, y: -2, z: -6), hi: at(32, y: 0, z: 6)),
+      step: Vec3(8, y: 0, z: 0),
+      span: 128,
+      color: wood,
+    ),
+  ],
+  gems: [
+    Gem(1, at: at(34, y: 5, z: 0)),
+    Gem(2, at: at(68, y: 9, z: 0)),
+    Gem(3, at: at(90, y: 9, z: 0)),
+  ],
   crawlers: [
     Crawler(1, at: at(68, y: 5, z: 0), lo: q(62), hi: q(74), dir: 1, speed: 3),
     Crawler(2, at: at(88, y: 5, z: 0), lo: q(82), hi: q(94), dir: -1, speed: 2),

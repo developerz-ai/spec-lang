@@ -5,10 +5,10 @@
 pub mod args;
 pub mod store;
 
-use crate::machine::Machine;
-use crate::rt::Halt;
-use crate::rt::app::{App, NoteValue};
+use crate::rt::app::{App, NoteValue, Rule};
 use crate::rt::data::Data;
+use crate::rt::program::Program;
+use crate::rt::{Halt, settle};
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -19,7 +19,7 @@ fn emit(stream: &mut dyn Write, text: &str) {
 }
 
 /// `@store(file(path))`, replaced by `<BIN>_STORE` when that is set and not empty.
-fn store_path(app: &App, bin: &str) -> Option<PathBuf> {
+fn store_path<P: Program>(app: &App<P>, bin: &str) -> Option<PathBuf> {
     let variable = format!("{}_STORE", bin.to_uppercase().replace('-', "_"));
     if let Some(v) = std::env::var_os(variable).filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(v));
@@ -33,7 +33,7 @@ fn store_path(app: &App, bin: &str) -> Option<PathBuf> {
     }
 }
 
-pub fn main(app: &'static App) -> ExitCode {
+pub fn main<P: Program>(app: &'static App<P>) -> ExitCode {
     let bin = app.note("bin").and_then(|n| n.text("name")).unwrap_or(app.name);
     let commands = args::commands(app);
     let help = args::help(bin, &commands);
@@ -86,7 +86,7 @@ pub fn main(app: &'static App) -> ExitCode {
 
 #[derive(Debug)]
 enum Failure {
-    Refused(String),
+    Refused(&'static str),
     Store(store::StoreError),
     /// Evaluation stopped: a checked type broken, an overflow.
     Stopped(String),
@@ -94,26 +94,24 @@ enum Failure {
 
 /// One command: the world from the store, the rule, the world back when it wrote and changed, and the text it
 /// printed (`out.text`), sent only after the store holds the new world.
-fn run(
-    app: &'static App,
-    rule: &crate::rt::app::Rule,
+fn run<P: Program>(
+    app: &App<P>,
+    rule: &Rule<P>,
     values: Vec<Option<Data>>,
     store: Option<&store::Store>,
 ) -> Result<String, Failure> {
     let stopped = |h: Halt| Failure::Stopped(h.message());
-    let mut m = Machine::new().map_err(stopped)?;
+    let mut m = P::start().map_err(stopped)?;
     let lock = store.map(|s| s.lock(rule.writes)).transpose().map_err(Failure::Store)?;
     let before = store.map(store::Store::bytes).transpose().map_err(Failure::Store)?.flatten();
     if let Some(bytes) = &before {
-        m.world = store::load(app, bytes).map_err(Failure::Store)?;
+        m.set_world(store::load(app, bytes).map_err(Failure::Store)?);
     }
-    match (rule.call)(&mut m, values) {
-        Ok(_) => {}
-        Err(Halt::Fail(f)) => return Err(Failure::Refused(f.name)),
-        Err(h) => return Err(stopped(h)),
+    if let Err(refusal) = settle((rule.call)(&mut m, values)).map_err(stopped)? {
+        return Err(Failure::Refused(refusal.name));
     }
     if let (Some(s), true) = (store, rule.writes) {
-        let after = store::dump(app, &m.world).map_err(Failure::Store)?;
+        let after = store::dump(app, m.world()).map_err(Failure::Store)?;
         if before.as_deref() != Some(after.as_slice()) {
             s.replace(&after).map_err(Failure::Store)?;
         }

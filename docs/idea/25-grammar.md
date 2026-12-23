@@ -1,6 +1,6 @@
 # Grammar
 
-> **Design.** Nothing here runs yet except this grammar: in Lark strict mode it builds as LALR(1) with no conflicts, and every `slg` block in the docs parsed with it on 2026-11-24.
+> **Design.** What of it runs: [status](README.md#what-runs). In Lark strict mode this grammar builds as LALR(1) with no conflicts, and the gate parses every `slg` block with it. [`src/`](../../src/README.md) holds a second parser, compared with this one on mutated texts.
 
 It carries no types or meaning. Unicode operators are one-to-one spellings of the ASCII form, which the formatter prints.
 
@@ -75,4 +75,6 @@ COMMENT: /\/\/[^\n]*/
 
 ## Limits
 
-The parser checks form only: an invented note parses, and a broken `{name}` inside a text literal parses. Both need the checker, which does not exist.
+- The grammar checks form only: an invented note parses, and so does a broken `{name}` inside a text literal. The checker refuses both ([30](30-type-rules.md)).
+- A `TEXT` ends at the next bare `"`, so `"{xs.join(",")}"` does not parse; name the value with a `let` first.
+- The grammar sets no depth. A toolchain may refuse text nested more than 1,000 deep, with `E-PARSE`.

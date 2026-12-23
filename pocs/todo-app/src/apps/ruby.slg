@@ -5,4 +5,7 @@ use todo.board;
 @target(ruby)
 @bin("todo")
 @store(file(".todo.json"))
-app TodoRuby(rules: [board.add, board.list, board.done, board.reopen, board.rename, board.remove, board.clear, board.stats]);
+app TodoRuby(rules: [
+  board.add, board.list, board.done, board.reopen, board.rename, board.remove, board.clear,
+  board.stats,
+]);

@@ -1,8 +1,8 @@
 # Frameworks
 
-> **Design.** Nothing here runs yet. This doc covers Ultimate as the first backend: the mapping, one real feature measured, how a module lives inside an existing app, and an ordinary Tuesday.
+> **Design.** What of it runs: [status](README.md#what-runs). This doc covers Ultimate as the first framework: the mapping, one real feature measured, how a module lives inside an existing app, and an ordinary Tuesday.
 
-**Rule: lower to the framework, and delegate to it everything it already derives.** The author writes logic and tests in one `.slg` file. The backend emits ordinary framework code. The framework keeps doing what it does well. The contract every backend signs is in [`11-backends-and-parity.md`](11-backends-and-parity.md); the decision is [`003`](../decisions/003-frameworks-are-backends.md).
+**Rule: lower to the framework, and delegate to it everything it already derives.** The author writes logic and tests in one `.slg` file. The compiler prints the program's code and a manifest; the framework's runtime reads the manifest and keeps doing what the framework does well. The contract every backend signs is in [`11-backends-and-parity.md`](11-backends-and-parity.md); the decision is [`003`](../decisions/003-frameworks-are-backends.md).
 
 ## What was measured
 
@@ -16,11 +16,11 @@ The spec-lang version is the [webhooks example](24-examples.md#webhooks-tasks-re
 | Registration lines in four shared files | 27 | 258 |
 | TypeScript tests, 3 files, comments stripped | 252 | 2,863 |
 | **TypeScript total** | **631** | **6,705** |
-| `webhooks.slg`: types, errors, rules, one task, eight `@why` lines | 161 | 1,677 |
-| `webhooks.slg`: two laws, seven tests | 67 | 832 |
-| **spec-lang total** | **228** | **2,509** |
+| `webhooks.slg`: types, errors, rules, one task, eight `@why` lines | 162 | 1,676 |
+| `webhooks.slg`: two laws, seven tests | 67 | 862 |
+| **spec-lang total** | **229** | **2,538** |
 
-**Ratio: 2.7x tokens, 2.8x lines.** Source and wiring alone are 2.3x. Tests are 3.4x.
+**Ratio: 2.6x tokens, 2.8x lines.** Source and wiring alone are 2.3x. Tests are 3.3x.
 
 A sketch in made-up syntax had suggested 4.7x. Writing it in the real grammar, with delivery as a `task` that records each attempt, removed over 40% of that. The causes, judged largest first: imported names are qualified (`orgs.Org`), every field and parameter carries its type, `@uses` and `@why` are written, errors carry their cause and fix text, and the attempt outcome needed its own type.
 
@@ -114,7 +114,7 @@ The names collide: Ultimate's `task` is a cron trigger. A spec-lang `task` is an
 |---|---|---|
 | a call to a rule | `step.run(name, fn)`: its writes commit alone, and on replay the stored output is returned and `fn` is not called | `StepApi.run` in `steps-api.ts` |
 | an outside call whose reply is used | a `step.run` whose call carries an idempotency key built from the run id and the step name. At least once, as the card says | `docs/idea/04-jobs.md` in Ultimate |
-| reads between steps | plain reads. Reads are not effects and need no step | same |
+| reads between steps | plain reads, no step of their own; the value is stored with the next step, so a replay takes the same branches | same |
 | `@idempotent(key)` | `idempotencyKey`, which the job's type already requires | same |
 | `@retry`, `@within` | `retry: { attempts, backoff }`, `timeout` | `webhook.ts`, the reference app's job |
 | a wait | `step.sleep`, `step.waitForEvent` | `steps-api.ts` |
@@ -216,10 +216,10 @@ pub rule enable(by: Id[orgs.Member], org: Id[orgs.Org], id: Id[Endpoint]) -> Id[
   return id;
 }
 
-@given(orgs.seeded)
+@given(orgs.seeded, posts.one_published)
 test enable_is_rate_limited = {
   let e = add(orgs.ada, org: orgs.acme, url: HOOK);
-  Endpoint[e.id].disabled = Some("failing");
+  for i in 1..=DISABLE_AFTER { record(e.id, post: posts.hello, attempt: i, out: Failed("gone"), took: 1s); }
   enable(orgs.ada, org: orgs.acme, id: e.id) -> e.id;
   enable(orgs.ada, org: orgs.acme, id: e.id) -> fail EnableTooSoon;
   clock.advance(1h);
@@ -245,9 +245,9 @@ Choose per module. Go below a framework when there is no framework process, when
 
 ## Limits
 
-- **The measured win is 2.7x and mostly not a framework win.** It comes from removing layers and wiring. Declarations and fan-out are where Ultimate was already dense.
+- **The measured win is 2.6x and mostly not a framework win.** It comes from removing layers and wiring. Declarations and fan-out are where Ultimate was already dense.
 - **Atomic rules on Postgres are designed, not shown.** A guard that reads a count is safe only with a constraint, a conditional counter, a lock or a serialisable retry; [11](11-backends-and-parity.md) gives the choice and when to refuse. No line of it has run against Postgres.
-- **Four things the feature needed beyond the card** are vocabulary, specified in [`29-first-vocabularies.md`](29-first-vocabularies.md): an `error` kind with status, cause and fix; returning a `@secret` once (`@reveals`); the attempt number inside a task (`run.attempt`); and running started tasks to completion in a scenario (`tasks.drain()`).
+- **Three things the feature needed beyond the card** are vocabulary, specified in [`29-first-vocabularies.md`](29-first-vocabularies.md): an `error` kind with status, cause and fix; returning a `@secret` once (`@reveals`); and the attempt number inside a task (`run.attempt`).
 - **Retry against replay.** See the task section: attempt-numbered step names are a design, not a tested answer.
 - **Registries.** Ultimate apps register features in hand-maintained files. Either the app adds one import per registry, or Ultimate accepts a fragment.
 - **Lifted logic is only as faithful as the tests that accept it.** No screen was measured.

@@ -1,7 +1,7 @@
 //! The mutation proof: small wrong edits to the todo program must make
-//! `spec-lang test` fail. Each mutant is a copy of `pocs/todo-app/src` in a
-//! temporary directory with one textual edit; the test runs the real binary
-//! with default counts and records which checks caught it.
+//! `spec-lang test` fail. Each mutant is `pocs/todo-app/src` in memory with one
+//! textual edit, checked and tested with the default seed and counts; the test
+//! records which checks caught it.
 //!
 //! Mutants that are expected to survive are listed with the reason; a
 //! survivor not on that list, or a listed one that starts being caught,
@@ -11,8 +11,15 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+#[path = "support/files.rs"]
+mod files;
+#[path = "support/pool.rs"]
+mod pool;
+
+use spec_lang_testing::{Config, Status, run_all};
+
+/// A module as `load_sources` takes it: name, path for messages, text.
+type Source = (String, String, String);
 
 struct Mutant {
     name: &'static str,
@@ -127,92 +134,57 @@ const MUTANTS: &[Mutant] = &[
     },
 ];
 
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for e in std::fs::read_dir(from).unwrap() {
-        let p = e.unwrap().path();
-        let dest = to.join(p.file_name().unwrap());
-        if p.is_dir() {
-            copy_dir(&p, &dest);
-        } else {
-            std::fs::copy(&p, &dest).unwrap();
-        }
+/// The modules of `pocs/todo-app/src`.
+fn todo() -> Vec<Source> {
+    let dir = files::repo("pocs/todo-app/src");
+    files::walk(&dir, "slg")
+        .iter()
+        .map(|file| {
+            let path = file.strip_prefix(&dir).unwrap().display().to_string();
+            let module = path.trim_end_matches(".slg").replace('/', ".");
+            (module, path, std::fs::read_to_string(file).unwrap())
+        })
+        .collect()
+}
+
+impl Mutant {
+    fn apply(&self, sources: &[Source]) -> Vec<Source> {
+        let mut out = sources.to_vec();
+        let (_, _, text) = out.iter_mut().find(|(_, path, _)| path == self.file).unwrap();
+        assert_eq!(text.matches(self.from).count(), 1, "{}: `{}` must occur once", self.name, self.from);
+        *text = text.replace(self.from, self.to);
+        out
     }
 }
 
-/// Run `spec-lang test --json` on `dir`: exit code and the failing checks.
-fn run(dir: &Path) -> (i32, Vec<String>) {
-    let out = Command::new(env!("CARGO_BIN_EXE_spec-lang")).arg("test").arg(dir).arg("--json").output().unwrap();
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let caught = stdout
-        .lines()
-        .filter(|l| l.contains(r#""status":"fail""#) || l.contains(r#""status":"error""#))
-        .map(|l| {
-            let field = |k: &str| {
-                l.split(&format!(r#""{k}":""#)).nth(1).and_then(|r| r.split('"').next()).unwrap_or("").to_string()
-            };
-            if l.contains(r#""stage":"test""#) {
-                format!("{} {}", field("kind"), field("decl"))
-            } else {
-                format!("{} {}", field("stage"), field("code"))
-            }
-        })
-        .collect();
-    (out.status.code().unwrap_or(-1), caught)
-}
-
-fn workdir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("spec-lang-mutants-{}-{tag}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    d
+/// The checks of the program that are not green. It must reach them: an edit the check stage refuses proves nothing
+/// about the tests.
+fn caught_by(sources: Vec<Source>) -> Vec<String> {
+    let prog = spec_lang_ir::load_sources(sources).unwrap_or_else(|f| panic!("{}", f.render()));
+    assert_eq!(spec_lang_check::check(&prog), Vec::new());
+    run_all(&prog, Config { jobs: 1, ..Config::default() })
+        .checks
+        .iter()
+        .filter(|c| c.status != Status::Pass)
+        .map(|c| format!("{} {}", c.kind.as_str(), c.decl))
+        .collect()
 }
 
 #[test]
 fn every_mutant_is_caught_or_listed() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../pocs/todo-app/src");
-    let base = workdir("base");
-    copy_dir(&src, &base);
-    let (code, caught) = run(&base);
-    assert_eq!(code, 0, "the unmutated program must be green: {caught:?}");
-    std::fs::remove_dir_all(&base).unwrap();
-
-    let results: Vec<(usize, i32, Vec<String>)> = std::thread::scope(|s| {
-        let handles: Vec<_> = MUTANTS
-            .iter()
-            .enumerate()
-            .map(|(i, m)| {
-                let src = src.clone();
-                s.spawn(move || {
-                    let dir = workdir(&i.to_string());
-                    copy_dir(&src, &dir);
-                    let path = dir.join(m.file);
-                    let text = std::fs::read_to_string(&path).unwrap();
-                    assert_eq!(
-                        text.matches(m.from).count(),
-                        1,
-                        "mutant {:?}: `{}` must occur once in {}",
-                        m.name,
-                        m.from,
-                        m.file
-                    );
-                    std::fs::write(&path, text.replace(m.from, m.to)).unwrap();
-                    let (code, caught) = run(&dir);
-                    std::fs::remove_dir_all(&dir).unwrap();
-                    (i, code, caught)
-                })
-            })
-            .collect();
-        handles.into_iter().map(|h| h.join().unwrap()).collect()
-    });
+    let sources = todo();
+    let programs: Vec<Vec<Source>> =
+        std::iter::once(sources.clone()).chain(MUTANTS.iter().map(|m| m.apply(&sources))).collect();
+    let mut caught = pool::map(&programs, |p| caught_by(p.clone())).into_iter();
+    assert_eq!(caught.next(), Some(Vec::new()), "the unmutated program must be green");
 
     let mut wrong = Vec::new();
     eprintln!("\n| mutant | caught by |\n|---|---|");
-    for (i, code, caught) in results {
-        let m = &MUTANTS[i];
-        let killed = code != 0;
-        let by = if killed { caught.join(", ") } else { format!("SURVIVED: {}", m.survives.unwrap_or("unexplained")) };
-        eprintln!("| {} | {} |", m.name, by);
-        if killed == m.survives.is_some() {
+    for (m, by) in MUTANTS.iter().zip(caught) {
+        let survived = by.is_empty();
+        let fate = if survived { format!("SURVIVED: {}", m.survives.unwrap_or("unexplained")) } else { by.join(", ") };
+        eprintln!("| {} | {fate} |", m.name);
+        if survived != m.survives.is_some() {
             wrong.push(m.name);
         }
     }

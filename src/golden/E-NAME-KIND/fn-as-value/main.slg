@@ -1,0 +1,2 @@
+fn double(n: Int) -> Int = n * 2;
+fn f(xs: List[Int]) -> List[Int] = xs.map(double); //~ E-NAME-KIND

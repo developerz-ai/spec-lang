@@ -1,0 +1,138 @@
+//! Lowering expressions: which function lowers each form.
+
+mod call;
+mod cond;
+mod free;
+mod lambda;
+mod literal;
+mod name;
+
+pub(crate) use literal::parse_int;
+
+use super::Lowerer;
+use super::cx::{Cx, R};
+use crate::error::IrError;
+use crate::expr::*;
+use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, UnOp as AU};
+
+impl Lowerer {
+    pub(crate) fn lower_expr(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expr> {
+        let span = e.span;
+        let kind = match &e.kind {
+            AK::Name(n) => return self.lower_name(cx, n, span),
+            AK::Num(s) => literal::lower_number(s, span)?,
+            AK::Text(t) => return self.lower_text(cx, t),
+            AK::Hole(i) => ExprKind::Hole(i.name.clone()),
+            AK::Group { args, trailing_comma } => {
+                if args.is_empty() {
+                    ExprKind::Unit
+                } else if args.iter().any(|a| a.name.is_some()) {
+                    return Err(IrError::unsupported(span, "a group of named values"));
+                } else if args.len() == 1 && !trailing_comma {
+                    return self.lower_expr(cx, &args[0].value);
+                } else {
+                    ExprKind::Tuple(self.lower_positional(cx, args)?)
+                }
+            }
+            AK::List(args) => ExprKind::List(self.lower_positional(cx, args)?),
+            AK::Field(recv, name) => {
+                if let Some(m) = self.module_of(cx, recv) {
+                    let b = self.member(m, &name.name, name.span)?;
+                    return self.lower_binding(cx, b, &name.name, span);
+                }
+                if let Some(effect) = self.effect_of(cx, recv, name, false, span)? {
+                    return Ok(Expr::new(ExprKind::EffectRead(effect), span));
+                }
+                ExprKind::Prop { recv: Box::new(self.lower_expr(cx, recv)?), name: name.name.clone() }
+            }
+            AK::Call(callee, args) => return self.lower_call(cx, callee, args, span),
+            AK::Index(recv, args) => {
+                let [arg] = args.as_slice() else {
+                    return Err(IrError::unsupported(span, "an index with several arguments"));
+                };
+                if arg.name.is_some() {
+                    return Err(IrError::unsupported(span, "a named index"));
+                }
+                ExprKind::Index {
+                    recv: Box::new(self.lower_expr(cx, recv)?),
+                    key: Box::new(self.lower_expr(cx, &arg.value)?),
+                }
+            }
+            AK::Unary(op, x) => match op {
+                AU::Neg | AU::Pos | AU::Not => ExprKind::Unary(*op, Box::new(self.lower_expr(cx, x)?)),
+                AU::Own | AU::Ref | AU::Mut => {
+                    return Err(IrError::unsupported(span, "`own`, `ref` and `mut` (machine altitude)"));
+                }
+            },
+            AK::Binary(op, l, r) => {
+                let bop = match op {
+                    AB::Add => BinOp::Add,
+                    AB::Sub => BinOp::Sub,
+                    AB::Mul => BinOp::Mul,
+                    AB::Div => BinOp::Div,
+                    AB::Mod => BinOp::Mod,
+                    AB::Pow => BinOp::Pow,
+                    AB::Band => BinOp::Band,
+                    AB::Bor => BinOp::Bor,
+                    AB::Bxor => BinOp::Bxor,
+                    AB::Shl => BinOp::Shl,
+                    AB::Shr => BinOp::Shr,
+                    AB::And => BinOp::And,
+                    AB::Or => BinOp::Or,
+                    AB::Implies => BinOp::Implies,
+                    AB::RangeIncl | AB::RangeExcl => {
+                        let lo = Box::new(self.lower_expr(cx, l)?);
+                        let hi = Box::new(self.lower_expr(cx, r)?);
+                        return Ok(Expr::new(ExprKind::Range { lo, hi, inclusive: *op == AB::RangeIncl }, span));
+                    }
+                    AB::Bar => {
+                        return Err(IrError::unsupported(span, "`|` in an expression (it forms sums and rule sets)"));
+                    }
+                    AB::Where => return Err(IrError::unsupported(span, "`where` outside a type")),
+                    AB::PlusMinus => return Err(IrError::unsupported(span, "`±`")),
+                };
+                ExprKind::Binary(bop, Box::new(self.lower_expr(cx, l)?), Box::new(self.lower_expr(cx, r)?))
+            }
+            AK::Sup(x, n) => ExprKind::Binary(
+                BinOp::Pow,
+                Box::new(self.lower_expr(cx, x)?),
+                Box::new(Expr::new(ExprKind::Int(i128::from(*n)), span)),
+            ),
+            AK::Compare(first, rest) => self.lower_compare(cx, first, rest)?,
+            AK::Lambda(params, body) => ExprKind::Lambda(self.lower_lambda(cx, params, body, span)?),
+            AK::Arrow(..) => {
+                return Err(IrError::unsupported(
+                    span,
+                    "`a -> b` outside a test step, `@cases`, `@given` or `Map(...)`",
+                ));
+            }
+            AK::Else(v, f) => self.lower_else(cx, v, f)?,
+            AK::Cond(c, a, b) => self.lower_cond(cx, c, a, b)?,
+            AK::Fail(x) => ExprKind::Fail(self.lower_failure(cx, x)?),
+        };
+        Ok(Expr::new(kind, span))
+    }
+
+    pub(crate) fn lower_positional(&mut self, cx: &mut Cx, args: &[ast::Arg]) -> R<Vec<Expr>> {
+        let mut out = Vec::new();
+        for a in args {
+            if let Some(n) = &a.name {
+                return Err(IrError::error("E-TYPE-ARITY", n.span, format!("`{}:` names no parameter here", n.name)));
+            }
+            out.push(self.lower_expr(cx, &a.value)?);
+        }
+        Ok(out)
+    }
+
+    /// `fail Name` or `fail Name(data)`.
+    pub(crate) fn lower_failure(&mut self, cx: &mut Cx, x: &ast::Expr) -> R<Failure> {
+        match &x.kind {
+            AK::Name(n) => Ok(Failure { name: n.clone(), args: Vec::new() }),
+            AK::Call(c, args) => match c.as_name() {
+                Some(n) => Ok(Failure { name: n.to_string(), args: self.lower_positional(cx, args)? }),
+                None => Err(IrError::unsupported(x.span, "this error form: write `fail Name` or `fail Name(data)`")),
+            },
+            _ => Err(IrError::unsupported(x.span, "this error form: write `fail Name` or `fail Name(data)`")),
+        }
+    }
+}

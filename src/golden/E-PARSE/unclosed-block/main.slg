@@ -1,0 +1,6 @@
+state n: Int = 0;
+rule up() = {
+  if n < 3 {
+    n = n + 1;
+}
+rule down() = { n = n - 1; } //~ E-PARSE

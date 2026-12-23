@@ -1,0 +1,2 @@
+@given(clock.at(0s)) //~ E-UNSUPPORTED
+test starts = { assert true; }

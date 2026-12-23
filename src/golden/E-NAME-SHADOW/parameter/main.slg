@@ -1,0 +1,4 @@
+state n: Int = 0;
+rule set(n: Int) = { //~ E-NAME-SHADOW
+  assert n > 0;
+}

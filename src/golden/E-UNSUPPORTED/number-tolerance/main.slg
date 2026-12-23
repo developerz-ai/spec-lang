@@ -1,0 +1,1 @@
+fn near(n: Int) -> Bool = n in 5 ± 1; //~ E-UNSUPPORTED

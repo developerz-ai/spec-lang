@@ -1,6 +1,6 @@
 # Thesis
 
-> **Design.** Nothing here runs yet. Why the language exists, what it locks down, what would prove it wrong.
+> **Design.** What of it runs: [status](README.md#what-runs). Why the language exists, what it locks down, what would prove it wrong.
 
 **Executable pseudocode for AIs.** The AI writes logic and tests. The interpreter runs them at once. The compiler generates the software.
 
@@ -58,7 +58,7 @@ Each derived item is a named policy with a default the author can override. Anyt
 
 ## What would prove it wrong
 
-The same semantics embedded in TypeScript, with the same server and tests, is the control. If spec-lang does not beat it on tokens and escaped defects per accepted change, we ship the embedded form and drop the bespoke syntax. The experiment runs **before** the compiler is built ([19-density-and-experiments](19-density-and-experiments.md)).
+The same semantics embedded in TypeScript, with the same server and tests, is the control. If spec-lang does not beat it on tokens and escaped defects per accepted change, we ship the embedded form and drop the bespoke syntax. The experiment has not run, and the engine and printers that exist are no evidence for the syntax ([19-density-and-experiments](19-density-and-experiments.md)).
 
 ## Limits
 

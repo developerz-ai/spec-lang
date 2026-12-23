@@ -27,7 +27,7 @@ void PretendOut::line(const rt::Text& text) {
 }
 
 rt::Text PretendOut::text() {
-  return rt::join(rt::map(sent, [&](const rt::Text& line_2) { return rt::concat({line_2, "\n"}); }), ""s);
+  return rt::join(rt::map(sent, [&](const rt::Text& line) { return rt::concat({line, "\n"}); }), ""s);
 }
 
 std::unique_ptr<Out> PretendOut::clone() const {
@@ -39,8 +39,7 @@ Machine::Machine() {
   world.next_no = 1_i;
   rt::claim((std::ranges::all_of(
                  world.tasks, [](const auto& entry) { return slg_program::todo::model::valid_task_no(entry.first); }) &&
-             std::ranges::all_of(world.tasks,
-                                 [](const auto& entry) { return slg_program::todo::model::valid_task(entry.second); })),
+             std::ranges::all_of(world.tasks, [](const auto& entry) { return valid(entry.second); })),
             "the initial value of todo.board.tasks");
   rt::claim(slg_program::todo::model::valid_task_no(world.next_no), "the initial value of todo.board.next_no");
 }

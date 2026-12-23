@@ -1,4 +1,4 @@
-//! Statements, places, and test steps.
+//! Statements and test steps.
 
 use super::{Env, runtime};
 use crate::display::{show, show_ty};
@@ -8,7 +8,6 @@ use crate::value::{Failure, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
 use std::rc::Rc;
-
 /// How a statement or block ended.
 #[derive(Debug)]
 pub enum Flow {
@@ -37,6 +36,10 @@ impl Interp<'_> {
     /// failure names the step.
     pub fn exec(&mut self, env: &mut Env, s: &Stmt) -> Halted<Flow> {
         self.tick(s.span)?;
+        self.nest(Some(s.span), |it| it.exec_kind(env, s))
+    }
+
+    fn exec_kind(&mut self, env: &mut Env, s: &Stmt) -> Halted<Flow> {
         match &s.kind {
             StmtKind::Let { name, ty, value, .. } => {
                 let v = self.eval(env, value)?;
@@ -54,13 +57,16 @@ impl Interp<'_> {
             }
             StmtKind::Assign { place, value } => {
                 let v = self.eval(env, value)?;
-                self.assign(env, place, v)?;
+                let keys = self.keys(env, place)?;
+                self.assign(env, place, &keys, v)?;
             }
             StmtKind::Mutate { place, op, args } => {
                 let args = self.eval_all(env, args)?;
-                let cur = self.read_place(env, place)?;
+                let keys = self.keys(env, place)?;
+                let cur = self.root(env, place)?;
+                let cur = self.read(cur, &keys, place.span)?;
                 let new = self.mutated(cur, *op, args, s.span)?;
-                self.assign(env, place, new)?;
+                self.assign(env, place, &keys, new)?;
             }
             StmtKind::Expr(e) => {
                 self.eval(env, e)?;
@@ -157,11 +163,19 @@ impl Interp<'_> {
 
     /// A test step `subject -> value;` or `subject -> fail E;`.
     fn expect(&mut self, env: &mut Env, subject: &Expr, expect: &Expect, span: spec_lang_syntax::Span) -> Halted<()> {
+        let prog = self.prog;
+        let text = |r: &Result<Value, Rc<Failure>>| match r {
+            Ok(v) => show(prog, v),
+            Err(f) => show(prog, &Value::Failure(f.clone())),
+        };
         let got = match self.eval(env, subject) {
             Ok(v) => Ok(v),
             Err(Halt::Fail(f)) => Err(f),
             Err(h) => return Err(h),
         };
+        if let Some(record) = &mut self.record {
+            record.line(&text(&got));
+        }
         let wanted = match expect {
             Expect::Value(e) => Ok(self.eval(env, e)?),
             Expect::Fail(f) => Err(Rc::new(Failure { name: f.name.clone(), data: self.eval_all(env, &f.args)? })),
@@ -174,10 +188,6 @@ impl Interp<'_> {
         if ok {
             return Ok(());
         }
-        let text = |r: &Result<Value, Rc<Failure>>| match r {
-            Ok(v) => show(self.prog, v),
-            Err(f) => show(self.prog, &Value::Failure(f.clone())),
-        };
         let d = Diag::new(
             spec_lang_diag::Severity::Failure,
             "F-TEST",
@@ -187,167 +197,4 @@ impl Interp<'_> {
         .with_expected(text(&wanted), text(&got));
         Err(Halt::Check(Box::new(d)))
     }
-
-    fn read_place(&mut self, env: &mut Env, p: &Place) -> Halted<Value> {
-        let mut v = match &p.root {
-            PlaceRoot::State(s) => self.world.states[s.index()].clone(),
-            PlaceRoot::Local(n) => env.get(n).cloned().ok_or_else(|| runtime(p.span, format!("`{n}` has no value")))?,
-        };
-        for step in &p.path {
-            v = match step {
-                PlaceStep::Field(f) => self.prop(v, f, p.span)?,
-                PlaceStep::Index(k) => {
-                    let k = self.eval(env, k)?;
-                    self.index(&v, &k, p.span)?
-                }
-            };
-        }
-        Ok(v)
-    }
-
-    /// Write `v` at a place. The value is checked against the place's type:
-    /// a state write is where a claim is an obligation (O-Sub).
-    fn assign(&mut self, env: &mut Env, p: &Place, v: Value) -> Halted<()> {
-        let mut keys = Vec::new();
-        for step in &p.path {
-            keys.push(match step {
-                PlaceStep::Field(f) => Key::Field(f.clone()),
-                PlaceStep::Index(k) => Key::Index(self.eval(env, k)?),
-            });
-        }
-        if let PlaceRoot::State(s) = &p.root {
-            let ty = self.prog.state(*s).ty.clone();
-            if let Some(leaf) = self.place_ty(&ty, &keys)
-                && let Some(reason) = self.conform(&v, &leaf)?
-            {
-                let name = self.prog.qualified(&self.prog.state(*s).info);
-                return Err(Diag::error(
-                    "E-CLAIM",
-                    p.span,
-                    format!("a write to {name} breaks its type {}: {reason}", show_ty(self.prog, &leaf)),
-                )
-                .with_expected(show_ty(self.prog, &leaf), show(self.prog, &v))
-                .into());
-            }
-        }
-        let root = match &p.root {
-            PlaceRoot::State(s) => self.world.states[s.index()].clone(),
-            PlaceRoot::Local(n) => env.get(n).cloned().ok_or_else(|| runtime(p.span, format!("`{n}` has no value")))?,
-        };
-        let new = self.update(root, &keys, v, p.span)?;
-        match &p.root {
-            PlaceRoot::State(s) => self.world.states[s.index()] = new,
-            PlaceRoot::Local(n) => {
-                env.set(n, new);
-            }
-        }
-        Ok(())
-    }
-
-    fn update(&self, cur: Value, keys: &[Key], v: Value, span: spec_lang_syntax::Span) -> Halted<Value> {
-        let Some((k, rest)) = keys.split_first() else {
-            return Ok(v);
-        };
-        match (cur, k) {
-            (Value::Map(m), Key::Index(key)) => {
-                let mut m = m;
-                let inner = if rest.is_empty() {
-                    v
-                } else {
-                    let old = m.get(key).cloned().ok_or_else(Halt::missing)?;
-                    self.update(old, rest, v, span)?
-                };
-                Rc::make_mut(&mut m).insert(key.clone(), inner);
-                Ok(Value::Map(m))
-            }
-            (Value::List(xs), Key::Index(Value::Int(i))) => {
-                let mut xs = xs;
-                let i = usize::try_from(*i).ok().filter(|i| *i < xs.len()).ok_or_else(Halt::missing)?;
-                let inner = self.update(xs[i].clone(), rest, v, span)?;
-                Rc::make_mut(&mut xs)[i] = inner;
-                Ok(Value::List(xs))
-            }
-            (Value::Record(t, fs), Key::Field(f)) => {
-                let TypeDef::Record(fields) = &self.prog.ty(t).def else {
-                    return Err(runtime(span, "not a record"));
-                };
-                let i =
-                    fields.iter().position(|x| &x.name == f).ok_or_else(|| runtime(span, format!("no field `{f}`")))?;
-                let mut fs = fs;
-                let inner = self.update(fs[i].clone(), rest, v, span)?;
-                Rc::make_mut(&mut fs)[i] = inner;
-                Ok(Value::Record(t, fs))
-            }
-            (cur, _) => Err(runtime(span, format!("cannot write inside {}", show(self.prog, &cur)))),
-        }
-    }
-
-    fn place_ty(&self, ty: &Ty, keys: &[Key]) -> Option<Ty> {
-        let Some((k, rest)) = keys.split_first() else {
-            return Some(ty.clone());
-        };
-        match (ty, k) {
-            (Ty::Map(_, v), Key::Index(_)) | (Ty::List(v), Key::Index(_)) => self.place_ty(v, rest),
-            (Ty::Named(t), _) => match &self.prog.ty(*t).def {
-                TypeDef::Alias(a) => self.place_ty(a, keys),
-                TypeDef::Record(fs) => match k {
-                    Key::Field(f) => fs.iter().find(|x| &x.name == f).and_then(|x| self.place_ty(&x.ty, rest)),
-                    Key::Index(_) => None,
-                },
-                _ => None,
-            },
-            (Ty::Where(b, _), _) => self.place_ty(b, keys),
-            _ => None,
-        }
-    }
-
-    fn mutated(&mut self, cur: Value, op: MutOp, args: Vec<Value>, span: spec_lang_syntax::Span) -> Halted<Value> {
-        match (cur, op, args.as_slice()) {
-            (Value::List(xs), MutOp::Push, [x]) => {
-                let mut xs = xs;
-                Rc::make_mut(&mut xs).push(x.clone());
-                Ok(Value::List(xs))
-            }
-            (Value::List(xs), MutOp::Insert, [Value::Int(at), x]) => {
-                let mut xs = xs;
-                let at = usize::try_from(*at).ok().filter(|i| *i <= xs.len()).ok_or_else(Halt::missing)?;
-                Rc::make_mut(&mut xs).insert(at, x.clone());
-                Ok(Value::List(xs))
-            }
-            (Value::List(xs), MutOp::Remove, [Value::Int(at)]) => {
-                let mut xs = xs;
-                let at = usize::try_from(*at).ok().filter(|i| *i < xs.len()).ok_or_else(Halt::missing)?;
-                Rc::make_mut(&mut xs).remove(at);
-                Ok(Value::List(xs))
-            }
-            (Value::Set(xs), MutOp::Insert, [x]) => {
-                self.need_comparable(x, span)?;
-                let mut xs = xs;
-                Rc::make_mut(&mut xs).insert(x.clone());
-                Ok(Value::Set(xs))
-            }
-            (Value::Set(xs), MutOp::Remove, [x]) => {
-                let mut xs = xs;
-                Rc::make_mut(&mut xs).remove(x);
-                Ok(Value::Set(xs))
-            }
-            (Value::Map(m), MutOp::Remove, [k]) => {
-                let mut m = m;
-                Rc::make_mut(&mut m).remove(k);
-                Ok(Value::Map(m))
-            }
-            (cur, op, _) => Err(Diag::error(
-                "E-TYPE-MISMATCH",
-                span,
-                format!("`{op:?}` with these arguments does not apply to {}", show(self.prog, &cur)),
-            )
-            .into()),
-        }
-    }
-}
-
-/// One step into a place.
-enum Key {
-    Field(String),
-    Index(Value),
 }

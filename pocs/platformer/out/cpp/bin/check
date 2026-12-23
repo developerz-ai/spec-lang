@@ -6,7 +6,8 @@ bin/build
 # The screen tests need an X server. With one already there (DISPLAY) or none to start, ctest
 # runs as it is and the screen tests say why they skip; otherwise a virtual one is started.
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
-  xvfb-run -a ctest --test-dir build --output-on-failure
+  # -noreset: without it the server starts anew when its last client leaves, and a window opened just then finds none.
+  xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" ctest --test-dir build --output-on-failure
 else
   ctest --test-dir build --output-on-failure
 fi

@@ -183,7 +183,8 @@ Text show(const std::tuple<Ts...>& value) {
   Text out = "(";
   std::size_t i = 0;
   std::apply([&](const Ts&... xs) { ((out += (i++ == 0 ? "" : ", ") + show(xs)), ...); }, value);
-  return out + ")";
+  // `(2)` reads back as 2: a tuple of one item keeps its comma.
+  return out + (sizeof...(Ts) == 1 ? ",)" : ")");
 }
 
 // A record or a variant with fields, as source: the first field positional, the rest named.
@@ -284,21 +285,29 @@ template <class... Ts>
 [[noreturn]] Never foreign(const char* decl, const char* written);
 [[noreturn]] Never stop(const char* code, const Text& message);
 
-// `conform` broke: stops E-CLAIM.
-void claim(bool holds, const char* what);
+// Every value is checked where it is made, passed and stored: what holds is tested in line, what does not is apart.
+[[noreturn, gnu::cold]] void broken_claim(const char* what);
+template <class T>
+[[noreturn, gnu::cold, gnu::noinline]] void broken_value(const T& value) {
+  stop("E-CLAIM", show(value) + " breaks its declared type");
+}
 
-// A value that conforms to its declared type, or a stop with E-CLAIM.
-template <class T, class F>
-T conforming(T value, F&& conforms, const char* what) {
-  claim(conforms(value), what);
+// `conform` broke: stops E-CLAIM.
+inline void claim(bool holds, const char* what) {
+  if (!holds) [[unlikely]]
+    broken_claim(what);
+}
+
+// A new record or sum whose claims hold, or a stop with E-CLAIM. `valid` is its own, found by its type.
+template <class T>
+T checked(T value) {
+  if (!valid(value)) [[unlikely]]
+    broken_value(value);
   return value;
 }
 
 // `assert` in a test: false fails the check.
 void check(bool holds);
-
-// One turn of a `while` loop: a loop that does not end stops with E-RUNTIME instead of hanging.
-void tick();
 
 // A guard: false, or a failure while evaluating it, fails with the guard's error.
 void guard(bool holds, const char* error);

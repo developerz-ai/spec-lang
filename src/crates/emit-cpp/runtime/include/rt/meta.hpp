@@ -87,7 +87,7 @@ struct Callable {
   std::string foreign_library = {};
   std::string foreign_symbol = {};
   bool rule = false;
-  // It may write a state (`@uses(x.write)`); false: it only reads.
+  // A call can write a state, itself or through what it calls; false: it only reads.
   bool writes = false;
   std::vector<Note> triggers = {};
   std::vector<Param> params = {};

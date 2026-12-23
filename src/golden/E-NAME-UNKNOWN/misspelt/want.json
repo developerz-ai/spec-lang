@@ -1,0 +1,3 @@
+{"stage":"parse","status":"ok","detail":""}
+{"stage":"check","status":"error","detail":"1 errors"}
+{"stage":"check","severity":"error","code":"E-NAME-UNKNOWN","message":"no `totl` in scope","span":{"file":"<dir>/main.slg","start":{"line":3,"col":11},"end":{"line":3,"col":15}},"decl":"main.add","at":"body.stmt[0]","edits":[{"at":{"file":"<dir>/main.slg","start":{"line":3,"col":11},"end":{"line":3,"col":15}},"text":"total"}],"alternatives":[],"notes":["did you mean `total`?"]}

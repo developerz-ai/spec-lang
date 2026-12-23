@@ -14,31 +14,71 @@ pub fn head(xs: List[Int]) -> Int = xs.first;
 @cases([5] -> 5, [1, 2, 3] -> 3)
 pub fn end(xs: List[Int]) -> Int = xs.last;
 
-@cases(([1, 2, 3], 0) -> Some(1), ([1, 2, 3], 2) -> Some(3), ([1, 2, 3], 3) -> none, ([1, 2, 3], -1) -> none, ([], 0) -> none)
+@cases(
+  ([1, 2, 3], 0) -> Some(1),
+  ([1, 2, 3], 2) -> Some(3),
+  ([1, 2, 3], 3) -> none,
+  ([1, 2, 3], -1) -> none,
+  ([], 0) -> none,
+)
 pub fn maybe(xs: List[Int], i: Int) -> Option[Int] = xs.get(i);
 
-@cases(([1, 2, 3], 0) -> 1, ([1, 2, 3], 2) -> 3, ([1, 2, 3], 3) -> -1, ([1, 2, 3], -1) -> -1, ([], 0) -> -1)
+@cases(
+  ([1, 2, 3], 0) -> 1,
+  ([1, 2, 3], 2) -> 3,
+  ([1, 2, 3], 3) -> -1,
+  ([1, 2, 3], -1) -> -1,
+  ([], 0) -> -1,
+)
 pub fn at(xs: List[Int], i: Int) -> Int = xs[i] else -1;
 
 @cases(([1, 2, 3], 2) -> true, ([1, 2, 3], 4) -> false, ([], 0) -> false)
 pub fn has(xs: List[Int], x: Int) -> Bool = xs.contains(x) and x in xs;
 
-@cases(([1, 4, 6, 8], 3) -> Some(4), ([1, 4, 6, 8], 8) -> none, ([], 0) -> none, ([5, 5], 0) -> Some(5))
+@cases(
+  ([1, 4, 6, 8], 3) -> Some(4),
+  ([1, 4, 6, 8], 8) -> none,
+  ([], 0) -> none,
+  ([5, 5], 0) -> Some(5),
+)
 pub fn first_above(xs: List[Int], n: Int) -> Option[Int] = xs.find(it > n);
 
-@cases(([1, 4, 6, 4], 4) -> Some(1), ([1, 4, 6, 4], 9) -> none, ([], 0) -> none, ([7], 7) -> Some(0))
+@cases(
+  ([1, 4, 6, 4], 4) -> Some(1),
+  ([1, 4, 6, 4], 9) -> none,
+  ([], 0) -> none,
+  ([7], 7) -> Some(0),
+)
 pub fn where_is(xs: List[Int], x: Int) -> Option[Int] = xs.position(it == x);
 
-@cases(([1, 2, 3], 0) -> [], ([1, 2, 3], 2) -> [1, 2], ([1, 2, 3], 3) -> [1, 2, 3], ([1, 2, 3], 9) -> [1, 2, 3], ([], 2) -> [])
+@cases(
+  ([1, 2, 3], 0) -> [],
+  ([1, 2, 3], 2) -> [1, 2],
+  ([1, 2, 3], 3) -> [1, 2, 3],
+  ([1, 2, 3], 9) -> [1, 2, 3],
+  ([], 2) -> [],
+)
 pub fn front(xs: List[Int], n: Int) -> List[Int] = xs.take(n);
 
-@cases(([1, 2, 3], 0) -> [1, 2, 3], ([1, 2, 3], 2) -> [3], ([1, 2, 3], 3) -> [], ([1, 2, 3], 9) -> [], ([], 2) -> [])
+@cases(
+  ([1, 2, 3], 0) -> [1, 2, 3],
+  ([1, 2, 3], 2) -> [3],
+  ([1, 2, 3], 3) -> [],
+  ([1, 2, 3], 9) -> [],
+  ([], 2) -> [],
+)
 pub fn back(xs: List[Int], n: Int) -> List[Int] = xs.drop(n);
 
 @cases([] -> [], [1] -> [1], [1, 2, 3] -> [3, 2, 1], [1, 1, 2] -> [2, 1, 1])
 pub fn flipped(xs: List[Int]) -> List[Int] = xs.reversed();
 
-@cases(([1], [2, 3]) -> [1, 2, 3], ([], []) -> [], ([], [1]) -> [1], ([1], []) -> [1], ([1, 1], [1]) -> [1, 1, 1])
+@cases(
+  ([1], [2, 3]) -> [1, 2, 3],
+  ([], []) -> [],
+  ([], [1]) -> [1],
+  ([1], []) -> [1],
+  ([1, 1], [1]) -> [1, 1, 1],
+)
 pub fn joined(a: List[Int], b: List[Int]) -> List[Int] = a + b;
 
 test an_empty_list_has_no_ends = {

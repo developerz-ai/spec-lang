@@ -1,6 +1,6 @@
 # Vocabularies
 
-> **Design.** Nothing here runs yet. What a vocabulary package is, how it stays total and hygienic, and how two vocabularies share one declaration.
+> **Design.** What of it runs: [status](README.md#what-runs). What a vocabulary package is, how it stays total and hygienic, and how two vocabularies share one declaration.
 
 **Rule: a vocabulary adds kinds, notes, handlers and an app shape, nothing else.** No grammar, no parser hook, no build script, no runtime of its own. Every kind is shorthand for ordinary declarations; every note is one typed policy slot. `spec-lang view --as expanded` shows the shorthand written out.
 
@@ -32,7 +32,7 @@ The notes that describe a vocabulary are not core either. Apart from `@allows`, 
 @allows(kind) note bridges(a: Kind, b: Kind) = bridge;
 ```
 
-Then a slice of `data`:
+Then a slice of `web`:
 
 ```slg
 use vocab;
@@ -62,18 +62,20 @@ law filters_fuse(q: Query, p: Row -> Bool, r: Row -> Bool) =
 
 @given(notes.seed(120))
 test keyset_survives_insert = {
-  let first = list_notes(page: 1);
+  let first = list_notes.pages(20).first;
   notes.add(text: "new");
-  assert list_notes(after: first.cursor).rows.all(not (it in first.rows));
+  assert list_notes.pages(20, after: first.cursor).first.rows.all(not (it in first.rows));
 }
 ```
+
+A direct call of a paged query, `list_notes()`, gives the plain list; a surface answers in pages, and `q.pages(n)` is how a law or test sees them.
 
 ## One law, three uses
 
 | Use | Mechanism |
 |---|---|
 | Proof fact | the prover may assume a vocabulary law once the law itself has evidence |
-| Rewrite rule | an equation is an optimiser rule at the IR layer where its kinds are still visible |
+| Rewrite rule | an equation is an optimiser rule over the kind's expansion in the LIR |
 | Parity test | the law is sampled against every backend that claims the kind |
 
 The optimiser cannot use a rule nobody checked, because there is no second place to write one. A law's evidence follows [04-evidence](04-evidence.md); a rewrite built on a `sampled` law makes every claim it touches trust that law.
@@ -86,7 +88,7 @@ The optimiser cannot use a rule nobody checked, because there is no second place
 | Stratified | an expansion may emit only core kinds and kinds from vocabularies it `use`s; the `use` graph is acyclic, so depth is bounded |
 | Hygienic | an expansion sees its own declaration and the typed interfaces of declarations it names; never bodies, never names in scope |
 | Ownership | expanded declarations land in the module that wrote the kind, so that module owns any `state` they create and only its rules write it; an expansion cannot add a writer to another module's state |
-| Stable names | generated names are derived from the declaration's identity and a role (`Note.store`, `Note.create`); no counters |
+| Stable names | an entity's state has the entity's own name (`Note`); every other generated name is derived from the declaration's identity and a role (`Note.insert`, `Taken.status`); no counters |
 | Typed once | expansion output is checked against the lower vocabulary for every shape the kind's parameters allow, when the package is built |
 | No ambient power | opening, viewing and checking a module run no package code outside this machinery ([08](08-approval-and-anti-cheating.md)) |
 
@@ -96,7 +98,7 @@ The optimiser cannot use a rule nobody checked, because there is no second place
 
 | Rule | Mechanism |
 |---|---|
-| One meaning | a note name resolves to exactly one `note` declaration among the `use`d vocabularies; two candidates is `E-NOTE-AMBIGUOUS` |
+| One meaning | a note name resolves to exactly one `note` declaration among the `use`d vocabularies; two candidates is `E-NOTE-AMBIG` |
 | Placement | `@allows(kinds)` lists where it may appear; elsewhere is an error |
 | Arguments | typed like any parameter; ranges and enums bound them |
 | Contradiction | two notes whose policies exclude each other fail with both sites named |
@@ -107,10 +109,10 @@ Plumbing is a default policy, never source. A changed default in a package upgra
 
 ## Two vocabularies on one declaration
 
-Each kind and note declares a **footprint** over a small fixed set of aspects owned by the core `data` vocabulary: `fields identity storage index lifecycle changes access placement`.
+Each kind and note declares a **footprint** over a small fixed set of aspects owned by the `vocab` vocabulary: `fields identity storage index lifecycle changes access placement`.
 
 ```text
-data.entity      writes {storage, identity, access}  reads {fields}
+web.entity       writes {storage, identity, access}  reads {fields}
 sync.live        writes {changes}                    reads {fields, storage}
 search.indexed   writes {index}                      reads {fields}
 audit.logged     writes {changes}                    reads {fields, access}
@@ -152,7 +154,7 @@ law audit_sees_all(t: Trace[change]) =
 |---|---|
 | Identity | a package is its content hash; `spec-lang.lock` pins it |
 | Change class is computed | removed or weakened law, narrowed note range, changed default: breaking. New kind or note: additive. Authors do not choose the number |
-| Upgrade | `spec-lang build --upgrade data` re-expands, re-runs the suite and prints the guarantee diff; nothing changes until it is landed |
+| Upgrade | `spec-lang build --upgrade web` re-expands, re-runs the suite and prints the guarantee diff; nothing changes until it is landed |
 | Coexistence | two versions of one vocabulary cannot annotate the same declaration; across modules they meet only through boundary types |
 
 ## Ship order

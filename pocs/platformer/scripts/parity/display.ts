@@ -4,7 +4,7 @@ export type Display = { name: string; stop: () => void };
 
 export async function startDisplay(): Promise<Display> {
   if (!Bun.which("Xvfb")) throw new Error("Xvfb not found: the shot cases need it (apt install xvfb)");
-  const p = Bun.spawn(["Xvfb", "-displayfd", "1", "-screen", "0", "1280x720x24", "-nolisten", "tcp"], {
+  const p = Bun.spawn(["Xvfb", "-displayfd", "1", "-screen", "0", "1280x720x24", "-nolisten", "tcp", "-noreset"], {
     stdout: "pipe",
     stderr: "ignore",
   });

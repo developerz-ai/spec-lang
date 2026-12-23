@@ -49,7 +49,7 @@ rt::Text show(const Task& value) {
       .done();
 }
 
-bool valid_task(const Task& value) {
+bool valid(const Task& value) {
   return slg_program::todo::model::valid_task_no(value.no) && slg_program::todo::model::valid_title(value.title) &&
          std::ranges::all_of(value.tags, [](const auto& item) { return slg_program::todo::model::valid_tag(item); });
 }
@@ -63,7 +63,7 @@ bool is_title(const rt::Text& t) {
 }
 
 // a tag is typed in a shell without quotes, and never reads as a flag
-// fn todo.model.is_tag (todo/model.slg:9)
+// fn todo.model.is_tag (todo/model.slg:21)
 bool is_tag(const rt::Text& t) {
   return [&]() -> bool {
     const auto right = rt::size(t);
@@ -71,12 +71,9 @@ bool is_tag(const rt::Text& t) {
     const auto right_2 = 32_i;
     if (!(right <= right_2)) return false;
     return true;
-  }() &&
-                      rt::all(rt::bytes(t),
-                              [&](rt::Int it) {
-                                return ((97_i <= it && it <= 122_i) || (48_i <= it && it <= 57_i)) || it == 45_i;
-                              }) &&
-                      !rt::starts_with(t, "-"s);
+  }() && rt::all(rt::bytes(t), [&](rt::Int it) {
+    return ((97_i <= it && it <= 122_i) || (48_i <= it && it <= 57_i)) || it == 45_i;
+  }) && !rt::starts_with(t, "-"s);
 }
 
 }  // namespace slg_program::todo::model

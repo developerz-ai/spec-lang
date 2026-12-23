@@ -1,12 +1,13 @@
 //! Random traces: a start world reached by random calls, then random calls
 //! of the traced rules, every argument generated from its parameter's type.
 
-use crate::generate::{Pools, value};
-use crate::rng::Rng;
+use crate::generate::{Draw, Pools, value};
 use crate::scenario::{Ctx, halt_diag};
 use spec_lang_diag::Diag;
 use spec_lang_engine::{Event, Interp, Outcome, Step, Trace, Value, World};
+use spec_lang_ir::visit::reaches_foreign;
 use spec_lang_ir::*;
+use spec_lang_world::Rng;
 use std::rc::Rc;
 
 /// One executed trace.
@@ -68,33 +69,6 @@ pub(crate) fn prefix_rules(prog: &Program, traced: &[RuleId]) -> Vec<RuleId> {
         .collect()
 }
 
-/// Whether a call of `r` can reach a `foreign` fn or rule through its guards
-/// and body.
-fn reaches_foreign(prog: &Program, r: RuleId) -> bool {
-    let mut seen = vec![Callee::Rule(r)];
-    let mut todo = vec![Callee::Rule(r)];
-    while let Some(c) = todo.pop() {
-        let exprs: Vec<&Expr> = match c {
-            Callee::Fn(f) if prog.func(f).foreign.is_some() => return true,
-            Callee::Rule(x) if prog.rule(x).foreign.is_some() => return true,
-            Callee::Fn(f) => vec![&prog.func(f).body],
-            Callee::Rule(x) => prog.rule(x).guards.iter().map(|g| &g.cond).chain([&prog.rule(x).body]).collect(),
-            _ => continue,
-        };
-        for e in exprs {
-            spec_lang_ir::visit::walk_expr(prog, e, &mut |x| {
-                if let ExprKind::Call { callee: c @ (Callee::Fn(_) | Callee::Rule(_)), .. } = &x.kind
-                    && !seen.contains(c)
-                {
-                    seen.push(*c);
-                    todo.push(*c);
-                }
-            });
-        }
-    }
-    false
-}
-
 fn random_event(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, rules: &[RuleId]) -> Result<Rc<Event>, Diag> {
     let Some(&rule) = rng.pick(rules) else {
         return Err(Diag::new(spec_lang_diag::Severity::Error, "E-GEN", "a trace with no rules"));
@@ -102,7 +76,7 @@ fn random_event(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, rules: &[Rule
     let pools = Pools::from_worlds(ctx.prog, std::iter::once(&it.world));
     let mut args = Vec::new();
     for p in &ctx.prog.rule(rule).params {
-        args.push(value(it, rng, &pools, &p.ty).map_err(|e| e.into_diag(p.span))?);
+        args.push(value(it, &mut Draw::new(rng, &pools, &ctx.shapes), &p.ty).map_err(|e| e.into_diag(p.span))?);
     }
     Ok(Rc::new(Event { rule, args }))
 }

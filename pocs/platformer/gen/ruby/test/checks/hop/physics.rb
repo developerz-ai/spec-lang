@@ -9,42 +9,42 @@ module Checks
     SUITE.case(
       "hop.physics.walk_target case[0]",
       -> { Hop::Physics.walk_target(Hop::Model::Pad.new) },
-      gives: -> { Hop::Geom::Vec3.new(x: 0, y: 0, z: 0) }
+      SUITE.gives { Hop::Geom::Vec3.new(x: 0, y: 0, z: 0) }
     )
     SUITE.case(
       "hop.physics.walk_target case[1]",
       -> { Hop::Physics.walk_target(Hop::Model::Pad.new(right: true)) },
-      gives: -> { Hop::Geom::Vec3.new(x: 16, y: 0, z: 0) }
+      SUITE.gives { Hop::Geom::Vec3.new(x: 16, y: 0, z: 0) }
     )
     SUITE.case(
       "hop.physics.walk_target case[2]",
       -> { Hop::Physics.walk_target(Hop::Model::Pad.new(left: true, forward: true)) },
-      gives: -> { Hop::Geom::Vec3.new(x: -11, y: 0, z: -11) }
+      SUITE.gives { Hop::Geom::Vec3.new(x: -11, y: 0, z: -11) }
     )
     SUITE.case(
       "hop.physics.walk_target case[3]",
       -> { Hop::Physics.walk_target(Hop::Model::Pad.new(left: true, right: true)) },
-      gives: -> { Hop::Geom::Vec3.new(x: 0, y: 0, z: 0) }
+      SUITE.gives { Hop::Geom::Vec3.new(x: 0, y: 0, z: 0) }
     )
     SUITE.case(
       "hop.physics.facing case[0]",
       -> { Hop::Physics.facing(Hop::Model::Pad.new, 90) },
-      gives: -> { 90 }
+      SUITE.gives { 90 }
     )
     SUITE.case(
       "hop.physics.facing case[1]",
       -> { Hop::Physics.facing(Hop::Model::Pad.new(right: true), 90) },
-      gives: -> { 0 }
+      SUITE.gives { 0 }
     )
     SUITE.case(
       "hop.physics.facing case[2]",
       -> { Hop::Physics.facing(Hop::Model::Pad.new(forward: true), 0) },
-      gives: -> { 90 }
+      SUITE.gives { 90 }
     )
     SUITE.case(
       "hop.physics.facing case[3]",
       -> { Hop::Physics.facing(Hop::Model::Pad.new(left: true, back: true), 0) },
-      gives: -> { 225 }
+      SUITE.gives { 225 }
     )
     SUITE.case(
       "hop.physics.patrol case[0]",
@@ -60,7 +60,7 @@ module Checks
           )
         )
       end,
-      gives: lambda do
+      SUITE.gives do
         Hop::Model::Crawler.new(
           no: 1,
           at: Hop::Geom::Vec3.new(x: 4, y: 0, z: 0),
@@ -85,7 +85,7 @@ module Checks
           )
         )
       end,
-      gives: lambda do
+      SUITE.gives do
         Hop::Model::Crawler.new(
           no: 1,
           at: Hop::Geom::Vec3.new(x: 10, y: 0, z: 0),

@@ -1,8 +1,8 @@
-//! Module `hop.physics`, printed by spec-lang from `src/hop/physics.slg`. Each item names its declaration and line; rebuild with `spec-lang build`, do not edit.
+//! Module `hop.physics`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
 use crate::rt::{self, Int, Opt, R, Show};
 
-/// Record `hop.physics.Axis`, `src/hop/physics.slg:35`.
+/// Record `hop.physics.Axis`, `hop/physics.slg:44`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Axis {
     pub pos: Int,
@@ -15,7 +15,7 @@ impl Show for Axis {
     }
 }
 
-/// Record `hop.physics.Fall`, `src/hop/physics.slg:36`.
+/// Record `hop.physics.Fall`, `hop/physics.slg:45`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Fall {
     pub y: Int,
@@ -38,11 +38,11 @@ impl Show for Fall {
     }
 }
 
-/// Record `hop.physics.Placed`, `src/hop/physics.slg:37`.
+/// Record `hop.physics.Placed`, `hop/physics.slg:46`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Placed {
     pub no: Int,
-    pub r#box: crate::hop::geom::Box,
+    pub r#box: crate::hop::geom::Box_,
 }
 
 impl Show for Placed {
@@ -51,157 +51,123 @@ impl Show for Placed {
     }
 }
 
-impl Placed {
-    /// Builds one, checking every field in order; a field left out (`None`) takes its default.
-    pub fn new(no: Int, r#box: crate::hop::geom::Box) -> R<Self> {
-        rt::claim(crate::conform::r#box(&r#box)?, "field `box`")?;
-        Ok(Placed { no, r#box })
-    }
-}
-
 /// half the width, the full height and half the depth of the hero: 0.5 m by 0.75 m by 0.5 m
 ///
-/// Constant `hop.physics.body_half`, `src/hop/physics.slg:11`.
+/// Constant `hop.physics.body_half`, `hop/physics.slg:11`.
 pub fn body_half() -> R<crate::hop::geom::Vec3> {
     crate::hop::geom::Vec3::new(64, 192, 64)
 }
 
-/// Constant `hop.physics.crawler_half`, `src/hop/physics.slg:13`.
+/// Constant `hop.physics.crawler_half`, `hop/physics.slg:14`.
 pub fn crawler_half() -> R<crate::hop::geom::Vec3> {
     crate::hop::geom::Vec3::new(96, 128, 96)
 }
 
-/// Constant `hop.physics.gem_half`, `src/hop/physics.slg:14`.
+/// Constant `hop.physics.gem_half`, `hop/physics.slg:15`.
 pub const GEM_HALF: Int = 64;
 
-/// Constant `hop.physics.goal_half`, `src/hop/physics.slg:15`.
+/// Constant `hop.physics.goal_half`, `hop/physics.slg:16`.
 pub fn goal_half() -> R<crate::hop::geom::Vec3> {
     crate::hop::geom::Vec3::new(64, 768, 64)
 }
 
 /// 3.75 m/s flat out; about the same speed on a diagonal, so a diagonal is not a shortcut
 ///
-/// Constant `hop.physics.run_speed`, `src/hop/physics.slg:17`.
+/// Constant `hop.physics.run_speed`, `hop/physics.slg:18`.
 pub const RUN_SPEED: Int = 16;
 
-/// Constant `hop.physics.diagonal_speed`, `src/hop/physics.slg:19`.
+/// Constant `hop.physics.diagonal_speed`, `hop/physics.slg:21`.
 pub const DIAGONAL_SPEED: Int = 11;
 
-/// Constant `hop.physics.ground_accel`, `src/hop/physics.slg:20`.
+/// Constant `hop.physics.ground_accel`, `hop/physics.slg:22`.
 pub const GROUND_ACCEL: Int = 2;
 
-/// Constant `hop.physics.air_accel`, `src/hop/physics.slg:21`.
+/// Constant `hop.physics.air_accel`, `hop/physics.slg:23`.
 pub const AIR_ACCEL: Int = 1;
 
-/// Constant `hop.physics.gravity`, `src/hop/physics.slg:22`.
+/// Constant `hop.physics.gravity`, `hop/physics.slg:24`.
 pub const GRAVITY: Int = 2;
 
 /// never more than 48 sub-metres in a tick, less than the thinnest solid, so nothing passes through a floor
 ///
-/// Constant `hop.physics.max_fall`, `src/hop/physics.slg:23`.
+/// Constant `hop.physics.max_fall`, `hop/physics.slg:26`.
 pub const MAX_FALL: Int = 48;
 
-/// Constant `hop.physics.jump_speed`, `src/hop/physics.slg:25`.
+/// Constant `hop.physics.jump_speed`, `hop/physics.slg:29`.
 pub const JUMP_SPEED: Int = 40;
 
 /// letting go of jump early cuts the rise: a short hop
 ///
-/// Constant `hop.physics.hop_cut`, `src/hop/physics.slg:26`.
+/// Constant `hop.physics.hop_cut`, `hop/physics.slg:31`.
 pub const HOP_CUT: Int = 16;
 
 /// a jump still counts for a few ticks after running off an edge
 ///
-/// Constant `hop.physics.coyote_ticks`, `src/hop/physics.slg:28`.
+/// Constant `hop.physics.coyote_ticks`, `hop/physics.slg:34`.
 pub const COYOTE_TICKS: Int = 6;
 
-/// Constant `hop.physics.stomp_bounce`, `src/hop/physics.slg:30`.
+/// Constant `hop.physics.stomp_bounce`, `hop/physics.slg:37`.
 pub const STOMP_BOUNCE: Int = 24;
 
 /// a stomp lands on the upper half of a crawler
 ///
-/// Constant `hop.physics.stomp_line`, `src/hop/physics.slg:31`.
+/// Constant `hop.physics.stomp_line`, `hop/physics.slg:39`.
 pub const STOMP_LINE: Int = 64;
 
-/// Constant `hop.physics.kill_y`, `src/hop/physics.slg:33`.
+/// Constant `hop.physics.kill_y`, `hop/physics.slg:42`.
 pub fn kill_y() -> R<Int> {
     rt::int::neg(2048)
 }
 
-/// Fn `hop.physics.body`, `src/hop/physics.slg:39`.
-pub fn body(at: crate::hop::geom::Vec3) -> R<crate::hop::geom::Box> {
-    rt::claim(crate::conform::vec3(&at)?, "argument `at` of hop.physics.body")?;
-    let result: crate::hop::geom::Box = crate::hop::geom::around_feet(
-        at.clone(),
-        body_half()?,
-    )?;
-    rt::claim(crate::conform::r#box(&result)?, "the result of hop.physics.body")?;
-    Ok(result)
+/// Fn `hop.physics.body`, `hop/physics.slg:48`.
+pub fn body(at: crate::hop::geom::Vec3) -> R<crate::hop::geom::Box_> {
+    crate::hop::geom::around_feet(at.clone(), body_half()?)
 }
 
-/// Fn `hop.physics.crawler_box`, `src/hop/physics.slg:41`.
-pub fn crawler_box(c: crate::hop::model::Crawler) -> R<crate::hop::geom::Box> {
-    rt::claim(crate::conform::crawler(&c)?, "argument `c` of hop.physics.crawler_box")?;
-    let result: crate::hop::geom::Box = crate::hop::geom::around_feet(
-        c.at.clone(),
-        crawler_half()?,
-    )?;
-    rt::claim(crate::conform::r#box(&result)?, "the result of hop.physics.crawler_box")?;
-    Ok(result)
+/// Fn `hop.physics.crawler_box`, `hop/physics.slg:50`.
+pub fn crawler_box(c: crate::hop::model::Crawler) -> R<crate::hop::geom::Box_> {
+    crate::hop::geom::around_feet(c.at.clone(), crawler_half()?)
 }
 
-/// Fn `hop.physics.mover_box`, `src/hop/physics.slg:43`.
-pub fn mover_box(m_: crate::hop::model::Mover, t: Int) -> R<crate::hop::geom::Box> {
-    rt::claim(crate::conform::mover(&m_)?, "argument `m` of hop.physics.mover_box")?;
-    let result: crate::hop::geom::Box = crate::hop::geom::shifted(
+/// Fn `hop.physics.mover_box`, `hop/physics.slg:52`.
+pub fn mover_box(m_: crate::hop::model::Mover, t: Int) -> R<crate::hop::geom::Box_> {
+    crate::hop::geom::shifted(
         m_.home.clone(),
         crate::hop::geom::scaled(
             m_.step.clone(),
             crate::hop::geom::triangle(t, m_.span)?,
         )?,
-    )?;
-    rt::claim(crate::conform::r#box(&result)?, "the result of hop.physics.mover_box")?;
-    Ok(result)
+    )
 }
 
 /// a rider moves exactly as far as its mover did this tick
 ///
-/// Fn `hop.physics.mover_shift`, `src/hop/physics.slg:45`.
+/// Fn `hop.physics.mover_shift`, `hop/physics.slg:55`.
 pub fn mover_shift(m_: crate::hop::model::Mover, t: Int) -> R<crate::hop::geom::Vec3> {
-    rt::claim(crate::conform::mover(&m_)?, "argument `m` of hop.physics.mover_shift")?;
-    let result: crate::hop::geom::Vec3 = crate::hop::geom::minus(
+    crate::hop::geom::minus(
         mover_box(m_.clone(), t)?.lo,
         mover_box(m_.clone(), rt::int::sub(t, 1)?)?.lo,
-    )?;
-    rt::claim(crate::conform::vec3(&result)?, "the result of hop.physics.mover_shift")?;
-    Ok(result)
+    )
 }
 
-/// Fn `hop.physics.axis`, `src/hop/physics.slg:48`.
+/// Fn `hop.physics.axis`, `hop/physics.slg:59`.
 pub fn axis(neg: bool, pos: bool) -> R<Int> {
     rt::int::sub(if pos { 1 } else { 0 }, if neg { 1 } else { 0 })
 }
 
 /// x runs right, z runs toward the camera, so forward is minus z
 ///
-/// Fn `hop.physics.walk_target`, `src/hop/physics.slg:50`.
+/// Fn `hop.physics.walk_target`, `hop/physics.slg:61`.
 pub fn walk_target(pad: crate::hop::model::Pad) -> R<crate::hop::geom::Vec3> {
-    let result: crate::hop::geom::Vec3 = {
-        let dx: Int = axis(pad.left, pad.right)?;
-        let dz: Int = axis(pad.forward, pad.back)?;
-        let speed: Int = if (dx != 0) && (dz != 0) { DIAGONAL_SPEED } else { RUN_SPEED };
-        crate::hop::geom::Vec3::new(
-            rt::int::mul(dx, speed)?,
-            0,
-            rt::int::mul(dz, speed)?,
-        )?
-    };
-    rt::claim(crate::conform::vec3(&result)?, "the result of hop.physics.walk_target")?;
-    Ok(result)
+    let dx: Int = axis(pad.left, pad.right)?;
+    let dz: Int = axis(pad.forward, pad.back)?;
+    let speed: Int = if (dx != 0) && (dz != 0) { DIAGONAL_SPEED } else { RUN_SPEED };
+    crate::hop::geom::Vec3::new(rt::int::mul(dx, speed)?, 0, rt::int::mul(dz, speed)?)
 }
 
 /// the hero faces where the pad points, and keeps facing there when it lets go
 ///
-/// Fn `hop.physics.facing`, `src/hop/physics.slg:59`.
+/// Fn `hop.physics.facing`, `hop/physics.slg:75`.
 pub fn facing(pad: crate::hop::model::Pad, was: Int) -> R<Int> {
     let dx: Int = axis(pad.left, pad.right)?;
     let dz: Int = axis(pad.forward, pad.back)?;
@@ -220,17 +186,12 @@ pub fn facing(pad: crate::hop::model::Pad, was: Int) -> R<Int> {
 
 /// move on one axis, then stop flush against the first solid in the way
 ///
-/// Fn `hop.physics.slide_x`, `src/hop/physics.slg:69`.
+/// Fn `hop.physics.slide_x`, `hop/physics.slg:90`.
 pub fn slide_x(
     at: crate::hop::geom::Vec3,
     v: Int,
     solids: Vec<crate::hop::model::Solid>,
 ) -> R<Axis> {
-    rt::claim(crate::conform::vec3(&at)?, "argument `at` of hop.physics.slide_x")?;
-    rt::claim(
-        crate::conform::list_solid(&solids)?,
-        "argument `solids` of hop.physics.slide_x",
-    )?;
     if v == 0 {
         return Ok(Axis { pos: at.x, vel: 0 });
     }
@@ -278,17 +239,12 @@ pub fn slide_x(
     })
 }
 
-/// Fn `hop.physics.slide_z`, `src/hop/physics.slg:78`.
+/// Fn `hop.physics.slide_z`, `hop/physics.slg:99`.
 pub fn slide_z(
     at: crate::hop::geom::Vec3,
     v: Int,
     solids: Vec<crate::hop::model::Solid>,
 ) -> R<Axis> {
-    rt::claim(crate::conform::vec3(&at)?, "argument `at` of hop.physics.slide_z")?;
-    rt::claim(
-        crate::conform::list_solid(&solids)?,
-        "argument `solids` of hop.physics.slide_z",
-    )?;
     if v == 0 {
         return Ok(Axis { pos: at.z, vel: 0 });
     }
@@ -338,22 +294,13 @@ pub fn slide_z(
 
 /// solids stop the body both ways; a mover's top only catches feet that were above it
 ///
-/// Fn `hop.physics.fall`, `src/hop/physics.slg:86`.
+/// Fn `hop.physics.fall`, `hop/physics.slg:107`.
 pub fn fall(
     at: crate::hop::geom::Vec3,
     v: Int,
     solids: Vec<crate::hop::model::Solid>,
     tops: Vec<Placed>,
 ) -> R<Fall> {
-    rt::claim(crate::conform::vec3(&at)?, "argument `at` of hop.physics.fall")?;
-    rt::claim(
-        crate::conform::list_solid(&solids)?,
-        "argument `solids` of hop.physics.fall",
-    )?;
-    rt::claim(
-        crate::conform::list_placed(&tops)?,
-        "argument `tops` of hop.physics.fall",
-    )?;
     let hits: Vec<crate::hop::model::Solid> = rt::list::filter(
         &solids,
         |s: crate::hop::model::Solid| -> R<bool> {
@@ -433,60 +380,51 @@ pub fn fall(
 
 /// a crawler walks to the end of its beat and turns
 ///
-/// Fn `hop.physics.patrol`, `src/hop/physics.slg:97`.
+/// Fn `hop.physics.patrol`, `hop/physics.slg:130`.
 pub fn patrol(c: crate::hop::model::Crawler) -> R<crate::hop::model::Crawler> {
-    rt::claim(crate::conform::crawler(&c)?, "argument `c` of hop.physics.patrol")?;
-    let result: crate::hop::model::Crawler = 'b1: {
-        let x: Int = rt::int::add(c.at.x, rt::int::mul(c.dir, c.speed)?)?;
-        if x >= c.hi {
-            let tmp3 = c.clone();
-            let mut tmp1 = c.at.clone();
-            let tmp2 = c.hi;
-            rt::claim(crate::conform::sub(&tmp2)?, "field `x`")?;
-            tmp1.x = tmp2;
-            let mut tmp4 = tmp3;
-            let tmp5 = tmp1;
-            rt::claim(crate::conform::vec3(&tmp5)?, "field `at`")?;
-            tmp4.at = tmp5;
-            let tmp6 = rt::int::neg(1)?;
-            rt::claim(crate::conform::range_minus1_1(&tmp6)?, "field `dir`")?;
-            tmp4.dir = tmp6;
-            break 'b1 tmp4;
-        }
-        if x <= c.lo {
-            let tmp9 = c.clone();
-            let mut tmp7 = c.at.clone();
-            let tmp8 = c.lo;
-            rt::claim(crate::conform::sub(&tmp8)?, "field `x`")?;
-            tmp7.x = tmp8;
-            let mut tmp10 = tmp9;
-            let tmp11 = tmp7;
-            rt::claim(crate::conform::vec3(&tmp11)?, "field `at`")?;
-            tmp10.at = tmp11;
-            let tmp12 = 1;
-            rt::claim(crate::conform::range_minus1_1(&tmp12)?, "field `dir`")?;
-            tmp10.dir = tmp12;
-            break 'b1 tmp10;
-        }
-        let tmp15 = c.clone();
-        let mut tmp13 = c.at.clone();
-        let tmp14 = x;
-        rt::claim(crate::conform::sub(&tmp14)?, "field `x`")?;
-        tmp13.x = tmp14;
-        let mut tmp16 = tmp15;
-        let tmp17 = tmp13;
-        rt::claim(crate::conform::vec3(&tmp17)?, "field `at`")?;
-        tmp16.at = tmp17;
-        tmp16
-    };
-    rt::claim(crate::conform::crawler(&result)?, "the result of hop.physics.patrol")?;
-    Ok(result)
+    let x: Int = rt::int::add(c.at.x, rt::int::mul(c.dir, c.speed)?)?;
+    if x >= c.hi {
+        let tmp3 = c.clone();
+        let mut tmp1 = c.at.clone();
+        let tmp2 = c.hi;
+        rt::claim(crate::conform::sub(&tmp2)?, "field `x`")?;
+        tmp1.x = tmp2;
+        let mut tmp4 = tmp3;
+        let tmp5 = tmp1;
+        tmp4.at = tmp5;
+        let tmp6 = rt::int::neg(1)?;
+        rt::claim(crate::conform::range_minus1_1(&tmp6)?, "field `dir`")?;
+        tmp4.dir = tmp6;
+        return Ok(tmp4);
+    }
+    if x <= c.lo {
+        let tmp9 = c.clone();
+        let mut tmp7 = c.at.clone();
+        let tmp8 = c.lo;
+        rt::claim(crate::conform::sub(&tmp8)?, "field `x`")?;
+        tmp7.x = tmp8;
+        let mut tmp10 = tmp9;
+        let tmp11 = tmp7;
+        tmp10.at = tmp11;
+        let tmp12 = 1;
+        rt::claim(crate::conform::range_minus1_1(&tmp12)?, "field `dir`")?;
+        tmp10.dir = tmp12;
+        return Ok(tmp10);
+    }
+    let tmp15 = c.clone();
+    let mut tmp13 = c.at.clone();
+    let tmp14 = x;
+    rt::claim(crate::conform::sub(&tmp14)?, "field `x`")?;
+    tmp13.x = tmp14;
+    let mut tmp16 = tmp15;
+    let tmp17 = tmp13;
+    tmp16.at = tmp17;
+    Ok(tmp16)
 }
 
 /// from above and falling, on the upper half: a stomp; any other touch hurts
 ///
-/// Fn `hop.physics.stomps`, `src/hop/physics.slg:109`.
+/// Fn `hop.physics.stomps`, `hop/physics.slg:144`.
 pub fn stomps(feet: Int, vy: Int, c: crate::hop::model::Crawler) -> R<bool> {
-    rt::claim(crate::conform::crawler(&c)?, "argument `c` of hop.physics.stomps")?;
     Ok((vy < 0) && (feet >= rt::int::add(c.at.y, STOMP_LINE)?))
 }

@@ -1,0 +1,88 @@
+//! The initial world.
+
+use super::{DEFAULT_BUDGET, Interp};
+use crate::error::{Halt, Halted};
+use crate::eval::Env;
+use crate::value::Value;
+use crate::world::World;
+use spec_lang_diag::Diag;
+use spec_lang_ir::*;
+use spec_lang_world::stack;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+impl<'p> Interp<'p> {
+    /// An interpreter at the initial world: every state at its initial value.
+    pub fn new(prog: &'p Program) -> Halted<Self> {
+        let mut it = Interp {
+            prog,
+            world: World { states: Vec::new() },
+            handlers: Vec::new(),
+            consts: vec![None; prog.consts.len()],
+            steps_left: DEFAULT_BUDGET,
+            depth_left: stack::depth_limit(),
+            record: None,
+        };
+        let mut states = Vec::new();
+        for s in &prog.states {
+            let v = match &s.init {
+                Some(e) => it.eval(&mut Env::default(), e).map_err(|h| match h {
+                    Halt::Fail(f) => {
+                        let message = format!("the initial value failed with {}", f.name);
+                        Diag::error("E-TYPE-MISMATCH", e.span, message).in_decl(&prog.qualified(&s.info)).into()
+                    }
+                    h => h,
+                })?,
+                None => it.empty_of(&s.ty).ok_or_else(|| {
+                    Diag::error(
+                        "E-TYPE-MISMATCH",
+                        s.info.span,
+                        "a state that is not a collection or an Option needs an initial value",
+                    )
+                    .in_decl(&prog.qualified(&s.info))
+                })?,
+            };
+            states.push(v);
+        }
+        for (i, s) in prog.states.iter().enumerate() {
+            if let Some(reason) = it.conform(&states[i], &s.ty)? {
+                return Err(Diag::error(
+                    "E-CLAIM",
+                    s.init.as_ref().map_or(s.info.name_span, |e| e.span),
+                    format!("the initial value breaks its type: {reason}"),
+                )
+                .in_decl(&prog.qualified(&s.info))
+                .into());
+            }
+        }
+        it.world.states = states;
+        for h in &prog.handlers {
+            let mut state = Vec::new();
+            for p in h.pretend.iter().flat_map(|p| &p.state) {
+                let v = match &p.default {
+                    Some(e) => it.eval(&mut Env::default(), e)?,
+                    None => it.empty_of(&p.ty).unwrap_or(Value::Unit),
+                };
+                state.push(v);
+            }
+            it.handlers.push(state);
+        }
+        Ok(it)
+    }
+
+    /// The empty value of a collection or `Option` type: where a state "starts empty".
+    pub fn empty_of(&self, ty: &Ty) -> Option<Value> {
+        match ty {
+            Ty::Map(..) => Some(Value::Map(Rc::new(BTreeMap::new()))),
+            Ty::Set(_) => Some(Value::Set(Rc::new(BTreeSet::new()))),
+            Ty::List(_) => Some(Value::list(Vec::new())),
+            Ty::Option(_) => Some(Value::Variant(self.prog.option_type, NONE_TAG, Rc::new(Vec::new()))),
+            Ty::Where(b, _) => self.empty_of(b),
+            Ty::Named(t) => match &self.prog.ty(*t).def {
+                TypeDef::Alias(a) => self.empty_of(a),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}

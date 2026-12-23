@@ -1,0 +1,4 @@
+// `out` is offered by the library `cli`, which this module does not `use`.
+rule greet() = {
+  out.line("hi"); //~ E-NAME-UNKNOWN
+}

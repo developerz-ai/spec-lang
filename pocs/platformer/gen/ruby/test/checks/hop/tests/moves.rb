@@ -15,6 +15,7 @@ module Checks
       Spec.assert(Hop::World.player.at == Hop::Geom::Vec3.new(x: 0, y: 0, z: 0))
       Spec.assert(Hop::World.player.grounded)
       Spec.assert(Hop::World.ticks == 30)
+      nil
     end
     SUITE.test("hop.tests.moves.standing_still_stays_put", method(:standing_still_stays_put))
 
@@ -28,6 +29,7 @@ module Checks
       Spec.assert(Hop::World.player.vel.x == 16)
       Spec.assert(Hop::World.player.at.x == 96)
       Spec.assert(Hop::World.player.yaw == 0)
+      nil
     end
     SUITE.test("hop.tests.moves.running_reaches_full_speed", method(:running_reaches_full_speed))
 
@@ -43,6 +45,7 @@ module Checks
       end
       Spec.assert(top == 380)
       Spec.assert(Hop::World.player.grounded)
+      nil
     end
     SUITE.test("hop.tests.moves.a_held_jump_peaks_at_380", method(:a_held_jump_peaks_at_380))
 
@@ -58,6 +61,7 @@ module Checks
         top = [top, Hop::World.player.at.y].max
       end
       Spec.assert(top == 94)
+      nil
     end
     SUITE.test("hop.tests.moves.a_short_hop_peaks_at_94", method(:a_short_hop_peaks_at_94))
 
@@ -71,6 +75,7 @@ module Checks
       end
       Spec.assert(Hop::World.player.grounded)
       Spec.assert(Hop::World.player.at.y == 0)
+      nil
     end
     SUITE.test("hop.tests.moves.a_jump_needs_a_fresh_press", method(:a_jump_needs_a_fresh_press))
 
@@ -80,6 +85,7 @@ module Checks
       Spec.assert(!Hop::World.player.grounded)
       Hop::World.step(Hop::Tests::Moves.jump)
       Spec.assert(Hop::World.player.vel.y == 38)
+      nil
     end
     SUITE.test(
       "hop.tests.moves.a_jump_just_after_the_edge_still_counts",
@@ -94,6 +100,7 @@ module Checks
       end
       Hop::World.step(Hop::Tests::Moves.jump)
       Spec.assert(Hop::World.player.vel.y < 0)
+      nil
     end
     SUITE.test(
       "hop.tests.moves.a_jump_long_after_the_edge_does_not",
@@ -108,6 +115,7 @@ module Checks
       end
       Spec.assert(Hop::World.player.at.x == 2496)
       Spec.assert(Hop::World.player.vel.x == 0)
+      nil
     end
     SUITE.test(
       "hop.tests.moves.a_wall_stops_the_body_flush",
@@ -123,6 +131,7 @@ module Checks
         top = [top, Hop::World.player.at.y].max
       end
       Spec.assert(top == 208)
+      nil
     end
     SUITE.test(
       "hop.tests.moves.a_ceiling_stops_a_jump",
@@ -137,6 +146,7 @@ module Checks
       end
       Spec.assert(Hop::World.player.at == Hop::Geom::Vec3.new(x: 1680, y: 0, z: 0))
       Spec.assert(Hop::World.player.riding == Spec::Some.new(1))
+      nil
     end
     SUITE.test(
       "hop.tests.moves.a_rider_moves_with_the_mover",
@@ -151,6 +161,7 @@ module Checks
       end
       Spec.assert(Hop::World.player.riding == Spec::Some.new(1))
       Spec.assert(Hop::World.player.at.y == 0)
+      nil
     end
     SUITE.test(
       "hop.tests.moves.a_mover_catches_a_falling_body",
@@ -164,6 +175,7 @@ module Checks
       Hop::World.step(Hop::Tests::Moves.rest)
       Spec.assert(Hop::World.player.at.y < -200)
       Spec.assert(Hop::World.player.riding == Spec::NONE)
+      nil
     end
     SUITE.test(
       "hop.tests.moves.a_mover_never_catches_from_below",
@@ -179,6 +191,7 @@ module Checks
       end
       Spec.assert(Hop::World.player.at.y == 0)
       Spec.assert(Hop::World.player.grounded)
+      nil
     end
     SUITE.test(
       "hop.tests.moves.a_fast_fall_lands",

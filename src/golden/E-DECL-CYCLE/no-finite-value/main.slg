@@ -1,0 +1,10 @@
+type Endless(next: Endless); //~ E-DECL-CYCLE
+type Left = Go(right: Right) | Turn(right: Right); //~ E-DECL-CYCLE
+type Right(left: Left);
+
+// These end: a variant without itself, an empty list.
+type Tree = Leaf | Node(left: Tree, right: Tree);
+type Rose(kids: List[Rose]);
+
+pub fn never(e: Endless, l: Left) -> Endless = e;
+pub fn leaves(t: Tree, r: Rose) -> Int = r.kids.size;

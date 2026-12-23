@@ -1,7 +1,7 @@
 //! Expressions: every `ExprKind` as Rust, in the evaluation order `src/crates/lir/README.md` gives.
 
 use crate::code::{Code, Fx, Target};
-use crate::names::{camel, ident, local, screaming};
+use crate::names::{ident, is_literal};
 use spec_lang_lir::node::{Expr, ExprKind, Lambda, LambdaBody, Logic, Part};
 use spec_lang_lir::{LTy, TypeDef};
 
@@ -53,19 +53,18 @@ impl Fx<'_, '_> {
             ExprKind::Int(n) => int_lit(*n),
             ExprKind::Text(t) => Code::lit(format!("String::from({t:?})")),
             ExprKind::Interp(parts) => self.interp(parts),
-            ExprKind::Local(n) => Code { place: true, copy: self.cx.copy(&e.ty), ..Code::lit(local(n)) },
+            ExprKind::Local(n) => Code { place: true, copy: self.cx.copy(&e.ty), ..Code::lit(ident(n)) },
             ExprKind::Const(c) => {
                 let d = lir.constant(*c);
-                if self.cx.const_literal(*c) {
-                    let p = self.item(d.info.module, &screaming(&d.info.name));
+                let p = self.item(d.info.module, self.cx.names.constant(*c));
+                if is_literal(lir, *c) {
                     return if matches!(d.value.kind, ExprKind::Text(_)) {
                         Code::val(format!("{p}.to_string()"))
                     } else {
                         Code::lit(p)
                     };
                 }
-                let p = self.item(d.info.module, &ident(&d.info.name));
-                let m = self.cx.const_m[c.index()];
+                let m = self.cx.const_m(*c);
                 self.call(p, m, Vec::new())
             }
             ExprKind::State(s) => Code {
@@ -77,7 +76,7 @@ impl Fx<'_, '_> {
                 ..Code::default()
             },
             ExprKind::Variant { ty, tag } => {
-                Code::lit(format!("{}::{}", self.cx.type_path(*ty, self.module), self.variant_name(*ty, *tag)))
+                Code::lit(format!("{}::{}", self.cx.type_path(*ty, self.module), self.cx.names.variant(*ty, *tag)))
             }
             ExprKind::Some(x) => {
                 let c = match (&x.kind, &x.ty) {
@@ -94,7 +93,7 @@ impl Fx<'_, '_> {
                     f.params.iter().map(|p| (p.default.is_some(), p.name.clone())).collect();
                 let args = self.call_args(&params, args, e.span);
                 let p = self.item(f.info.module, &ident(&f.info.name));
-                let m = self.cx.fn_m[func.index()];
+                let m = self.cx.fn_m(*func);
                 self.call(p, m, args)
             }
             ExprKind::CallRule { rule, args } => {
@@ -107,11 +106,11 @@ impl Fx<'_, '_> {
             }
             ExprKind::Effect { handler, op, args, .. } => {
                 let args = args.iter().map(|a| self.value(a)).collect();
-                let p = format!("crate::machine::{}", crate::machine::op_fn(lir, *handler, *op));
+                let p = format!("crate::machine::{}", self.cx.names.op(*handler, *op));
                 self.call(p, true, args)
             }
             ExprKind::EffectRead { handler, op, .. } => {
-                let p = format!("crate::machine::{}", crate::machine::op_fn(lir, *handler, *op));
+                let p = format!("crate::machine::{}", self.cx.names.op(*handler, *op));
                 self.call(p, true, Vec::new())
             }
             ExprKind::Prim { op, args } => self.prim(*op, args, &e.ty),
@@ -132,7 +131,7 @@ impl Fx<'_, '_> {
             }
             ExprKind::Field { recv, ty, index, name } => {
                 let r = self.expr(recv);
-                let boxed = self.cx.is_boxed(*ty, crate::cx::RECORD, *index);
+                let boxed = self.cx.is_boxed(*ty, None, *index);
                 let f = ident(name);
                 let text = if boxed { format!("(*{}.{f})", r.operand()) } else { format!("{}.{f}", r.operand()) };
                 Code { text, atomic: true, simple: r.simple && r.place, copy: self.cx.copy(&e.ty), ..r }
@@ -144,7 +143,7 @@ impl Fx<'_, '_> {
                 let all = by_tag.iter().all(Option::is_some);
                 for (tag, i) in by_tag.iter().enumerate() {
                     let Some(i) = i else { continue };
-                    let boxed = self.cx.is_boxed(*ty, tag as u32, *i);
+                    let boxed = self.cx.is_boxed(*ty, Some(tag as u32), *i);
                     let read = if boxed {
                         "(**x).clone()".to_string()
                     } else if self.cx.copy(&e.ty) {
@@ -154,7 +153,7 @@ impl Fx<'_, '_> {
                     };
                     arms.push(format!(
                         "{path}::{} {{ {}: x, .. }} => {read},",
-                        self.variant_name(*ty, tag as u32),
+                        self.cx.names.variant(*ty, tag as u32),
                         ident(name)
                     ));
                 }
@@ -290,15 +289,6 @@ impl Fx<'_, '_> {
         }
     }
 
-    pub fn variant_name(&self, ty: spec_lang_ir::TypeId, tag: u32) -> String {
-        match &self.cx.lir.ty(ty).def {
-            TypeDef::Sum { variants } => {
-                variants.get(tag as usize).map_or_else(|| "Unknown".into(), |v| ident(&camel(&v.name)))
-            }
-            _ => "Unknown".into(),
-        }
-    }
-
     fn collection(&mut self, xs: &[Expr], ty: &LTy, full: &str, empty: &str) -> Code {
         if xs.is_empty() {
             let item = match ty {
@@ -377,7 +367,7 @@ impl Fx<'_, '_> {
             }
         };
         let path = self.cx.type_path(ty, self.module);
-        let variant = tag.map(|t| self.variant_name(ty, t));
+        let variant = tag.map(|t| self.cx.names.variant(ty, t).to_string());
         if crate::decls::needs_new(self.cx, fields) {
             let params: Vec<(bool, String)> = fields.iter().map(|f| (f.default.is_some(), f.name.clone())).collect();
             let args = self.call_args(&params, args, span);
@@ -404,7 +394,7 @@ impl Fx<'_, '_> {
             .zip(&items)
             .enumerate()
             .map(|(i, (f, c))| {
-                let boxed = self.cx.is_boxed(ty, tag.unwrap_or(crate::cx::RECORD), i as u32);
+                let boxed = self.cx.is_boxed(ty, tag, i as u32);
                 let v = if boxed { format!("Box::new({})", c.text) } else { c.text.clone() };
                 let n = ident(&f.name);
                 if v == n { n } else { format!("{n}: {v}") }
@@ -426,6 +416,9 @@ impl Fx<'_, '_> {
             self.cx.unsupported(recv.span, "`.with` on a type that is not a record");
             return Code::lit("()");
         };
+        if changes.is_empty() {
+            return self.value(recv);
+        }
         let mut items = vec![self.value(recv)];
         items.extend(changes.iter().map(|(_, x)| self.value(x)));
         let (mut pre, items) = self.args(items, false);
@@ -443,7 +436,7 @@ impl Fx<'_, '_> {
                 fail = true;
                 m |= self.cx.dty_m(&f.check);
             }
-            let boxed = self.cx.is_boxed(ty, crate::cx::RECORD, *i);
+            let boxed = self.cx.is_boxed(ty, None, *i);
             let v = if boxed { format!("Box::new({v})") } else { v };
             body.push(format!("{t}.{} = {v};", ident(&f.name)));
         }
@@ -464,12 +457,14 @@ impl Fx<'_, '_> {
     fn compare(&mut self, first: &Expr, links: &[(spec_lang_lir::Prim, Expr)]) -> Code {
         // One link: the primitive itself. More: each right side runs only while the earlier links held.
         if let [(op, right)] = links {
-            let args = if op.is_containment() {
-                vec![right.clone(), first.clone()]
-            } else {
-                vec![first.clone(), right.clone()]
-            };
-            return self.prim(*op, &args, &LTy::Bool);
+            if !op.is_containment() {
+                return self.prim(*op, &[first.clone(), right.clone()], &LTy::Bool);
+            }
+            // `x in xs` prints as `xs.contains(x)`, yet `x` runs first. Where that shows, both are bound in order below.
+            let shows = |c: Code| c.fail || c.m;
+            if !(shows(self.value(first)) && shows(self.value(right))) {
+                return self.prim(*op, &[right.clone(), first.clone()], &LTy::Bool);
+            }
         }
         let l = self.value(first);
         let lt = self.tmp();
@@ -517,14 +512,10 @@ impl Fx<'_, '_> {
         let fb = f.seal();
         let text = match (v.fail, is_opt) {
             (false, true) => format!("match {} {{ Opt::Some(x) => x, Opt::None => {fb} }}", v.seal()),
-            (true, true) => format!(
-                "match rt::handled(rt::catch(|| {}))? {{ Some(Opt::Some(x)) => x, _ => {fb} }}",
-                crate::code::ok(&v.seal())
-            ),
-            _ => format!(
-                "match rt::handled(rt::catch(|| {}))? {{ Some(x) => x, None => {fb} }}",
-                crate::code::ok(&v.seal())
-            ),
+            (true, true) => {
+                format!("match rt::handled({})? {{ Some(Opt::Some(x)) => x, _ => {fb} }}", crate::code::caught(&v))
+            }
+            _ => format!("match rt::handled({})? {{ Some(x) => x, None => {fb} }}", crate::code::caught(&v)),
         };
         Code { text, atomic: true, m: v.m || f.m, fail: true, ..Code::default() }
     }
@@ -534,7 +525,7 @@ impl Fx<'_, '_> {
         let tys: Vec<LTy> = l.params.iter().map(|(_, t)| t.clone()).collect();
         let pty = self.cx.tuple_ty(&tys, self.module);
         let body = self.lambda_body(l, true);
-        let pat = tuple_text(l.params.iter().map(|(n, _)| crate::code::declared(&local(n), &body)).collect());
+        let pat = tuple_text(l.params.iter().map(|(n, _)| crate::code::declared(&ident(n), &body)).collect());
         let m = crate::code::declared("m", &body);
         let head = format!(
             "Fun::new(move |{m}: &mut crate::machine::Machine, {pat}: {pty}| -> R<{}> {{ {body} }})",
@@ -547,7 +538,7 @@ impl Fx<'_, '_> {
             .captures
             .iter()
             .filter(|(_, t)| !self.cx.copy(t))
-            .map(|(n, _)| format!("let {0} = {0}.clone();", local(n)))
+            .map(|(n, _)| format!("let {0} = {0}.clone();", ident(n)))
             .collect();
         if copies.is_empty() {
             return Code::val(head);
@@ -562,7 +553,7 @@ impl Fx<'_, '_> {
         let params: Vec<String> = l
             .params
             .iter()
-            .map(|(n, t)| format!("{}: {}", crate::code::declared(&local(n), &body), self.ty(t)))
+            .map(|(n, t)| format!("{}: {}", crate::code::declared(&ident(n), &body), self.ty(t)))
             .collect();
         Code {
             text: format!("|{}| -> R<{}> {{ {body} }}", params.join(", "), self.ty(&l.result)),
@@ -574,21 +565,17 @@ impl Fx<'_, '_> {
     }
 
     fn lambda_body(&mut self, l: &Lambda, own_m: bool) -> String {
-        let saved = (
-            std::mem::replace(&mut self.targets, vec![Target::Fn]),
-            self.has_m,
-            std::mem::replace(&mut self.discard, false),
-        );
+        let saved = (std::mem::replace(&mut self.targets, vec![Target::Fn]), self.has_m);
         if own_m {
             self.has_m = true;
         }
         // A capture the body assigns is the body's own copy.
-        let assigned = crate::stmt::assigned_in_lambda(l);
+        let assigned = spec_lang_lir::walk::locals(&l.body).written;
         let mut out: Vec<String> = l
             .captures
             .iter()
             .filter(|(n, _)| assigned.contains(n))
-            .map(|(n, _)| format!("let mut {0} = {0}.clone();", local(n)))
+            .map(|(n, _)| format!("let mut {0} = {0}.clone();", ident(n)))
             .collect();
         match &l.body {
             LambdaBody::Expr(x) => {
@@ -598,7 +585,7 @@ impl Fx<'_, '_> {
             }
             LambdaBody::Block(b) => out.extend(self.fn_body(b, &l.result)),
         }
-        (self.targets, self.has_m, self.discard) = saved;
+        (self.targets, self.has_m) = saved;
         out.join(" ")
     }
 }

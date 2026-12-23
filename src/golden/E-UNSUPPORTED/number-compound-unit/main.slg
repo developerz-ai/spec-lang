@@ -1,0 +1,1 @@
+const g: Int = 9.81[m/s²]; //~ E-UNSUPPORTED

@@ -37,8 +37,12 @@ module Todo
         Todo::Model::Title.check(title, "argument `title`")
         Spec::Type.set(Todo::Model::Tag).check(tags, "argument `tags`")
         no = next_no
-        self.tasks = Spec::Maps.put(tasks, no, Todo::Model::Task.new(no:, title:, priority:, tags:))
-        self.next_no = Todo::Model::TaskNo.check(no + 1, "a write to todo.board.next_no")
+        self.tasks = Spec::Maps.put(
+          tasks,
+          Todo::Model::TaskNo.check(no, "a key of a write to todo.board.tasks"),
+          Todo::Model::Task.new(no:, title:, priority:, tags:)
+        )
+        self.next_no = Todo::Model::TaskNo.check(Spec.int(no + 1), "a write to todo.board.next_no")
         Spec.effect("cli.out", :line, "added #{no}")
         Todo::Model::TaskNo.check(no, "the result")
       end
@@ -63,7 +67,7 @@ module Todo
       end
     end
 
-    # rule done (todo/board.slg:44)
+    # rule done (todo/board.slg:45)
     # @why finishing is one step, and only open work can finish
     def self.done(no)
       Spec.rule do
@@ -76,7 +80,7 @@ module Todo
       end
     end
 
-    # rule reopen (todo/board.slg:53)
+    # rule reopen (todo/board.slg:54)
     # @why a mistaken done is undone, not re-added under a new number
     def self.reopen(no)
       Spec.rule do
@@ -89,7 +93,7 @@ module Todo
       end
     end
 
-    # rule rename (todo/board.slg:62)
+    # rule rename (todo/board.slg:63)
     # @why a title changes without losing its number, status or tags
     def self.rename(no, title)
       Spec.rule do
@@ -102,7 +106,7 @@ module Todo
       end
     end
 
-    # rule remove (todo/board.slg:71)
+    # rule remove (todo/board.slg:72)
     # @why removing frees nothing: the number stays used
     def self.remove(no)
       Spec.rule do
@@ -114,7 +118,7 @@ module Todo
       end
     end
 
-    # rule clear (todo/board.slg:80)
+    # rule clear (todo/board.slg:81)
     # @why finished work leaves the list in one step
     def self.clear
       Spec.rule do
@@ -127,14 +131,12 @@ module Todo
       end
     end
 
-    # rule stats (todo/board.slg:90)
+    # rule stats (todo/board.slg:91)
     # @why a count at a glance, without listing
     def self.stats
-      Spec.rule do
-        open = tasks.values.select { |it| it.status == Todo::Model::Status::Open }.size
-        Spec.effect("cli.out", :line, "#{open} open, #{tasks.size - open} done")
-        nil
-      end
+      open = tasks.values.select { |it| it.status == Todo::Model::Status::Open }.size
+      Spec.effect("cli.out", :line, "#{open} open, #{Spec.int(tasks.size - open)} done")
+      nil
     end
   end
 end

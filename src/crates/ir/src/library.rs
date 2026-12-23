@@ -20,15 +20,20 @@
 
 use crate::expr::Expr;
 use crate::ids::{DeclRef, HandlerId, ModuleId};
+use crate::load::LoadFailure;
 use crate::program::Param;
 use crate::ty::Ty;
 use spec_lang_syntax::Span;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Where `use <name>;` looks for `libs/<name>/`, in order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LibPath {
     pub dirs: Vec<PathBuf>,
+    /// Files held in memory, by path (`libs/cli/vocab.slg`), read before the
+    /// disk: how a host without one gives its libraries.
+    pub files: BTreeMap<PathBuf, String>,
 }
 
 /// The environment variable that adds library roots: directories that hold
@@ -50,7 +55,7 @@ impl LibPath {
                 dirs.push(libs);
             }
         }
-        let mut path = LibPath { dirs };
+        let mut path = LibPath { dirs, ..Self::default() };
         path.dirs.extend(Self::from_env().dirs);
         path
     }
@@ -60,7 +65,7 @@ impl LibPath {
         let mut dirs: Vec<PathBuf> =
             std::env::var_os(LIBS_ENV).map(|v| std::env::split_paths(&v).collect()).unwrap_or_default();
         dirs.push(Self::builtin());
-        LibPath { dirs }
+        LibPath { dirs, ..Self::default() }
     }
 
     /// The `libs/` of the repository this toolchain was built from.
@@ -72,7 +77,15 @@ impl LibPath {
 
     /// The directory of library `name`: the first root holding `name/vocab.slg`.
     pub fn find(&self, name: &str) -> Option<PathBuf> {
-        self.dirs.iter().map(|d| d.join(name)).find(|d| d.join("vocab.slg").is_file())
+        self.dirs.iter().map(|d| d.join(name)).find(|d| self.is_file(&d.join("vocab.slg")))
+    }
+
+    pub(crate) fn is_file(&self, path: &Path) -> bool {
+        self.files.contains_key(path) || path.is_file()
+    }
+
+    pub(crate) fn read(&self, path: &Path) -> Result<String, LoadFailure> {
+        self.files.get(path).map_or_else(|| crate::load::read(path), |text| Ok(text.clone()))
     }
 }
 
@@ -92,6 +105,8 @@ pub struct Library {
     pub app: Option<AppShape>,
     /// `contract.slg`, when it declares anything: the module `<name>`.
     pub contract: Option<ModuleId>,
+    /// SHA-256 over the name and the text of each of its files: all that a word of it can mean.
+    pub hash: [u8; 32],
 }
 
 impl Library {

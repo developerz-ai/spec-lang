@@ -1,0 +1,3 @@
+state n: Int = 0;
+@gaurd(n < 3 else Full) //~ E-NOTE-UNKNOWN
+rule up() = { n = n + 1; }

@@ -15,11 +15,9 @@ state seats: Map[Seat, Role];
 
 pub fn taken(org: OrgId) -> Int = seats.keys.filter(it.org == org).size;
 
-fn owners(org: OrgId) -> Int =
-  seats.keys.filter(k => k.org == org and seats[k] == Owner).size;
+fn owners(org: OrgId) -> Int = seats.keys.filter(k => k.org == org and seats[k] == Owner).size;
 
-fn owns(by: UserId, org: OrgId) -> Bool =
-  seats.get(Seat(org, user: by)) == Some(Owner);
+fn owns(by: UserId, org: OrgId) -> Bool = seats.get(Seat(org, user: by)) == Some(Owner);
 
 @why("a plan sells a number of seats")
 @uses(seats.write, orgs.read)

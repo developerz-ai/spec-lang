@@ -1,0 +1,32 @@
+[package]
+name = "spec-lang-play"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "The interpreter behind the playground: a program in, its checks and stepped counterexamples out, as JSON over a WebAssembly boundary."
+
+[dependencies]
+spec-lang-syntax.workspace = true
+spec-lang-world.workspace = true
+spec-lang-diag.workspace = true
+spec-lang-ir.workspace = true
+spec-lang-engine.workspace = true
+spec-lang-testing.workspace = true
+spec-lang-check.workspace = true
+
+# The workspace's lints, with one change: `unsafe_code` is denied, not
+# forbidden, because an exported symbol needs `#[unsafe(no_mangle)]`.
+# `src/boundary.rs` allows it, and holds no `unsafe` block.
+[lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+result_large_err = "allow"
+large_enum_variant = "allow"

@@ -78,7 +78,7 @@ void draw_cube_wires(program::Machine& ctx, const slg_program::hop::geom::Box& b
                      const slg_program::hop::model::Rgb& color);
 
 // rule hop.screen.draw_model (hop/screen.slg:36)
-void draw_model(program::Machine& ctx, slg_program::hop::render::Asset asset, const slg_program::hop::geom::Vec3& at_2,
+void draw_model(program::Machine& ctx, slg_program::hop::render::Asset asset, const slg_program::hop::geom::Vec3& at,
                 rt::Int yaw);
 
 // rule hop.screen.draw_text (hop/screen.slg:39)

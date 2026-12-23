@@ -1,0 +1,5 @@
+rule run() = { }
+
+@target(ts)
+@bin("tool") //~ E-NOTE-UNKNOWN
+app Tool(rules: [run]);

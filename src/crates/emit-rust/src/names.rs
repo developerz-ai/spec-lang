@@ -1,8 +1,11 @@
-//! Rust names for the LIR's declarations: modules as module paths, keywords escaped, every name unique where
-//! Rust needs it to be (world fields, event variants, reply payloads).
+//! Rust names for the LIR's declarations. A name of the program becomes another only by [`ident`], which never makes
+//! two into one; names the printer makes up itself (`BoardNameHolds`, an event's variant) are told apart where they
+//! stand, by `spec_lang_emit::names`.
 
-use spec_lang_ir::{ModuleId, RuleId, StateId};
-use spec_lang_lir::{LTy, Lir};
+use spec_lang_emit::names::{Unique, distinct, pascal, screaming, snake, state_names, value_word};
+use spec_lang_ir::{ConstId, HandlerId, ModuleId, RuleId, StateId, TypeId};
+use spec_lang_lir::node::ExprKind;
+use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, TypeDef};
 use std::collections::BTreeMap;
 
 const KEYWORDS: &[&str] = &[
@@ -12,130 +15,144 @@ const KEYWORDS: &[&str] = &[
     "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
 ];
 
-/// Names the printer reserves in every body: the machine, temporaries and the runtime.
-const RESERVED: &[&str] = &["m", "rt", "rng", "pools", "result", "crate", "self", "super", "Self", "core", "std"];
+/// Names the printer uses in every body (the machine, the runtime), what a printed file imports, and what cannot be a
+/// raw identifier.
+const RESERVED: &[&str] = &[
+    "m", "rt", "rng", "pools", "result", "crate", "self", "super", "Self", "core", "std", "BTreeMap", "BTreeSet",
+    "Failure", "Fun", "Int", "Machine", "Never", "Opt", "R", "Range", "Show",
+];
 
-/// A Rust identifier for a spec-lang name: keywords raw, `$x` (a lowering temporary) as `x__`.
+/// Files at the root of a printed project: a module of the program has another name. (`rt` is reserved everywhere.)
+const ROOT: &[&str] = &["bin", "checks", "conform", "draw", "lib", "libs", "machine", "main", "manifest"];
+
+/// Values of Rust's own that every body names.
+const VALUES: &[&str] = &["Err", "None", "Ok", "Some"];
+
+/// Rust's own types that a printed module names: a type of the program has another name, a variant may share it.
+const TYPES: &[&str] = &["Box", "Option", "String", "Vec"];
+
+/// The name with one `_` more when it is one of `ours`, whatever `_` it already ends with: `m` is `m_`, `m_` is `m__`.
+/// So no name of the program is one of `ours`, and no two become one.
+fn apart(name: &str, ours: impl Fn(&str) -> bool) -> String {
+    if ours(name.trim_end_matches('_')) { format!("{name}_") } else { name.to_string() }
+}
+
+/// `tmp1`, `tmp_left`: a value the printer or the lowering binds.
+fn is_temporary(name: &str) -> bool {
+    let rest = name.strip_prefix("tmp");
+    rest.is_some_and(|r| r.starts_with('_') || !r.is_empty() && r.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// The Rust identifier of a name of the program: keywords raw, `$left` (a temporary of the lowering) as `tmp_left`.
 pub fn ident(name: &str) -> String {
-    let mut s: String = name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect();
-    if name.starts_with('$') {
-        s = format!("{}__", &s[1..]);
+    if let Some(temporary) = name.strip_prefix('$') {
+        return format!("tmp_{temporary}");
     }
-    if s.is_empty() || s.starts_with(|c: char| c.is_ascii_digit()) {
-        s = format!("n_{s}");
-    }
-    if RESERVED.contains(&s.as_str()) || (s.starts_with("tmp") && s[3..].chars().all(|c| c.is_ascii_digit())) {
-        return format!("{s}_");
-    }
-    if KEYWORDS.contains(&s.as_str()) { format!("r#{s}") } else { s }
+    raw(apart(name, |n| RESERVED.contains(&n) || VALUES.contains(&n) || is_temporary(n)))
 }
 
-/// A local variable's name.
-pub fn local(name: &str) -> String {
-    ident(name)
+/// A variant's identifier: it stands only behind its enum's name.
+fn variant(name: &str) -> String {
+    raw(apart(&pascal(name), |n| RESERVED.contains(&n)))
 }
 
-/// `CamelCase` from `snake_case` or a dotted path.
-pub fn camel(name: &str) -> String {
-    name.split(['_', '.'])
-        .filter(|p| !p.is_empty())
-        .map(|p| {
-            let mut c = p.chars();
-            match c.next() {
-                Some(f) => f.to_uppercase().chain(c).collect::<String>(),
-                None => String::new(),
-            }
-        })
-        .collect()
+fn raw(name: String) -> String {
+    if KEYWORDS.contains(&name.as_str()) { format!("r#{name}") } else { name }
 }
 
-/// `SCREAMING_CASE` for a constant.
-pub fn screaming(name: &str) -> String {
-    ident(&name.to_uppercase())
+/// An identifier as part of a longer one: without `r#`.
+pub fn bare(ident: &str) -> &str {
+    ident.trim_start_matches("r#")
 }
 
 #[derive(Debug)]
 pub struct Names {
     /// Module path segments, by `ModuleId`.
     modules: Vec<Vec<String>>,
+    types: Vec<String>,
+    /// Per type, its variants.
+    variants: Vec<Vec<String>>,
+    consts: Vec<String>,
+    claims: Vec<String>,
     /// World field per state.
     states: Vec<String>,
     /// Event variant per rule.
     events: Vec<String>,
     /// Reply payload variants, by result type.
     outs: BTreeMap<LTy, String>,
+    /// Per handler, its field of the machine and its operations' functions.
+    handlers: Vec<(String, Vec<String>)>,
+}
+
+/// Whether a constant is a literal, printed as a Rust `const`.
+pub fn is_literal(lir: &Lir, c: ConstId) -> bool {
+    matches!(lir.constant(c).value.kind, ExprKind::Int(_) | ExprKind::Bool(_) | ExprKind::Text(_))
+}
+
+/// The names in one module of what the printer gives a name of its own: literal constants (`MAX_SEATS`) and claims
+/// (`board_name_holds`), apart from each other and from every declaration there.
+fn made_up(lir: &Lir, module: ModuleId, consts: &mut [String], claims: &mut [String]) {
+    let here = |i: &&Info| i.module == module;
+    let mut taken = Unique::new("_");
+    let functions = lir.fns.iter().map(|f| &f.info).chain(lir.rules.iter().map(|r| &r.info));
+    let checks = lir.tests.iter().map(|t| &t.info).chain(lir.laws.iter().map(|l| &l.info));
+    functions.chain(checks).filter(here).for_each(|i| taken.reserve(ident(&i.name)));
+
+    let own: Vec<(usize, &Info)> = lir.consts.iter().map(|c| &c.info).enumerate().filter(|(_, i)| here(i)).collect();
+    let (literal, computed): (Vec<_>, Vec<_>) = own.into_iter().partition(|(i, _)| is_literal(lir, ConstId(*i as u32)));
+    for (i, info) in computed {
+        consts[i] = ident(&info.name);
+        taken.reserve(consts[i].clone());
+    }
+    let spelled = distinct(literal.iter().map(|(_, info)| *info), "_", |n| ident(&screaming(n)));
+    for ((i, _), name) in literal.iter().zip(spelled) {
+        consts[*i] = taken.take(&name);
+    }
+    for i in (0..lir.claims.len()).filter(|i| lir.claims[*i].module == module) {
+        let of_alias = lir.types.iter().find(|t| {
+            t.info.module == module
+                && matches!(&t.def, TypeDef::Alias { of: DTy::Where(_, x) } if *x == ClaimId(i as u32))
+        });
+        let name = of_alias.map_or_else(|| format!("claim{i}"), |t| format!("{}_holds", snake(&t.info.name)));
+        claims[i] = taken.take(&ident(&name));
+    }
 }
 
 impl Names {
     pub fn new(lir: &Lir) -> Self {
-        let modules = lir
-            .modules
-            .iter()
-            .map(|m| {
-                if m.id.index() == 0 {
-                    return vec!["core_".to_string()];
-                }
-                m.name
-                    .split('.')
-                    .map(ident)
-                    .map(|s| {
-                        if s == "rt"
-                            || s == "machine"
-                            || s == "checks"
-                            || s == "conform"
-                            || s == "draw"
-                            || s == "lib"
-                            || s == "main"
-                            || s == "bin"
-                        {
-                            format!("{s}_")
-                        } else {
-                            s
-                        }
-                    })
-                    .collect()
-            })
-            .collect();
-        let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-        for s in &lir.states {
-            *seen.entry(s.info.name.clone()).or_default() += 1;
-        }
-        let states =
-            lir.states
-                .iter()
-                .map(|s| {
-                    if seen[&s.info.name] > 1 {
-                        ident(&s.info.qualified.replace('.', "_"))
-                    } else {
-                        ident(&s.info.name)
-                    }
-                })
-                .collect();
-        let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-        for r in &lir.rules {
-            *seen.entry(camel(&r.info.name)).or_default() += 1;
-        }
-        let events = lir
-            .rules
-            .iter()
-            .map(|r| {
-                let c = camel(&r.info.name);
-                if seen[&c] > 1 { camel(&r.info.qualified) } else { c }
-            })
-            .collect();
-        let mut outs = BTreeMap::new();
-        let mut used: BTreeMap<String, usize> = BTreeMap::new();
-        for r in &lir.rules {
-            if outs.contains_key(&r.result) {
-                continue;
+        let module = |name: &str| name.split('.').map(|s| apart(&ident(s), |n| ROOT.contains(&n))).collect();
+        let types = lir.types.iter().map(|t| ident(&apart(&t.info.name, |n| TYPES.contains(&n)))).collect();
+        let variants = lir.types.iter().map(|t| match &t.def {
+            TypeDef::Sum { variants } => {
+                let mut taken = Unique::new("_");
+                variants.iter().map(|v| taken.take(&variant(&v.name))).collect()
             }
-            let base = ty_word(lir, &r.result);
-            let n = used.entry(base.clone()).or_default();
-            *n += 1;
-            let name = if *n == 1 { base } else { format!("{base}{n}") };
-            outs.insert(r.result.clone(), name);
+            TypeDef::Record { .. } | TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Vec::new(),
+        });
+        let (mut consts, mut claims) = (vec![String::new(); lir.consts.len()], vec![String::new(); lir.claims.len()]);
+        lir.modules.iter().for_each(|m| made_up(lir, m.id, &mut consts, &mut claims));
+
+        let mut outs = BTreeMap::new();
+        let mut taken = Unique::new("");
+        for r in &lir.rules {
+            outs.entry(r.result.clone()).or_insert_with(|| taken.take(&pascal(&value_word(lir, &r.result))));
         }
-        Names { modules, states, events, outs }
+        let (mut fields, mut operations) = (Unique::new("_"), Unique::new("_"));
+        let handlers = lir.handlers.iter().map(|h| {
+            let ops = h.ops.iter().map(|o| operations.take(&ident(&format!("{}_{}", h.name, o.name)))).collect();
+            (fields.take(&ident(&h.name)), ops)
+        });
+        Names {
+            modules: lir.modules.iter().map(|m| module(&m.name)).collect(),
+            types,
+            variants: variants.collect(),
+            consts,
+            claims,
+            states: state_names(lir, "_", |n| ident(&n.replace('.', "_"))),
+            events: distinct(lir.rules.iter().map(|r| &r.info), "", variant),
+            outs,
+            handlers: handlers.collect(),
+        }
     }
 
     pub fn module(&self, m: ModuleId) -> &[String] {
@@ -150,12 +167,38 @@ impl Names {
         format!("crate::{}::{item}", self.modules[of.index()].join("::"))
     }
 
+    pub fn ty(&self, t: TypeId) -> &str {
+        &self.types[t.index()]
+    }
+
+    pub fn variant(&self, t: TypeId, tag: u32) -> &str {
+        self.variants[t.index()].get(tag as usize).map_or("Unknown", String::as_str)
+    }
+
+    pub fn constant(&self, c: ConstId) -> &str {
+        &self.consts[c.index()]
+    }
+
+    pub fn claim(&self, c: ClaimId) -> &str {
+        &self.claims[c.index()]
+    }
+
     pub fn state(&self, s: StateId) -> &str {
         &self.states[s.index()]
     }
 
     pub fn event(&self, r: RuleId) -> &str {
         &self.events[r.index()]
+    }
+
+    /// The machine's field for a handler's pretend state.
+    pub fn handler(&self, h: HandlerId) -> &str {
+        &self.handlers[h.index()].0
+    }
+
+    /// The function that performs an operation.
+    pub fn op(&self, h: HandlerId, op: u32) -> &str {
+        self.handlers[h.index()].1.get(op as usize).map_or("unknown", String::as_str)
     }
 
     pub fn out(&self, t: &LTy) -> Option<&str> {
@@ -167,19 +210,18 @@ impl Names {
     }
 }
 
-/// A word for a type, for a variant name: `Int`, `ListTask`.
-fn ty_word(lir: &Lir, t: &LTy) -> String {
-    match t {
-        LTy::Unit => "Unit".into(),
-        LTy::Bool => "Bool".into(),
-        LTy::Int => "Int".into(),
-        LTy::Text => "Text".into(),
-        LTy::Named(id) => camel(&lir.ty(*id).info.name),
-        LTy::Option(x) => format!("Opt{}", ty_word(lir, x)),
-        LTy::List(x) => format!("List{}", ty_word(lir, x)),
-        LTy::Set(x) => format!("Set{}", ty_word(lir, x)),
-        LTy::Map(k, v) => format!("Map{}{}", ty_word(lir, k), ty_word(lir, v)),
-        LTy::Tuple(xs) => format!("Tuple{}", xs.iter().map(|x| ty_word(lir, x)).collect::<String>()),
-        other => camel(&format!("{other:?}").chars().filter(|c| c.is_alphanumeric()).collect::<String>()),
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_of_the_program_is_never_the_printers_nor_anothers() {
+        let written = ["m", "m_", "m__", "tmp1", "tmp1_", "tmp_left", "type", "type_", "self", "self_", "n", "tmpfile"];
+        let printed: Vec<String> = written.iter().map(|n| ident(n)).collect();
+        assert_eq!(
+            printed,
+            ["m_", "m__", "m___", "tmp1_", "tmp1__", "tmp_left_", "r#type", "type_", "self_", "self__", "n", "tmpfile"]
+        );
+        assert_eq!(ident("$left"), "tmp_left");
     }
 }

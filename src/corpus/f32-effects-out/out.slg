@@ -77,7 +77,8 @@ test lines_keep_call_order = {
   add("bolt", qty: 0);
   report();
   countdown(2) -> 3;
-  assert out.text == "== 0 rows ==\n\nadding nut\nadded Row(\"nut\", qty: 2)\nadding bolt\nadded Row(\"bolt\", qty: 0)\n== 2 rows ==\nnut\t2\nbolt\t0\n2\n1\ngo\n";
+  assert out.text
+    == "== 0 rows ==\n\nadding nut\nadded Row(\"nut\", qty: 2)\nadding bolt\nadded Row(\"bolt\", qty: 0)\n== 2 rows ==\nnut\t2\nbolt\t0\n2\n1\ngo\n";
 }
 
 test a_refused_call_writes_no_line = {

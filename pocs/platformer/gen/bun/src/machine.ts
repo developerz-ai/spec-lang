@@ -34,73 +34,8 @@ export interface WorldValue {
   readonly mode: model.Mode;
 }
 
-export const worldType = new rt.WorldType<WorldValue>(() => [
-  rt.field("hop.world.stage", "stage", model.Level),
-  rt.field("hop.world.ticks", "ticks", rt.int),
-  rt.field("hop.world.player", "player", model.Player),
-  rt.field("hop.world.taken", "taken", rt.set(rt.int)),
-  rt.field("hop.world.crawlers", "crawlers", rt.map(rt.int, model.Crawler)),
-  rt.field("hop.world.lives", "lives", rt.inRange(0n, 3n, true)),
-  rt.field("hop.world.mode", "mode", model.Mode),
-]);
-
-/** The world a rule changes: every state, and what each effect handler keeps. */
-export class World implements rt.Machine {
-  stage: model.Level;
-  ticks: bigint;
-  player: model.Player;
-  taken: rt.OrdSet<bigint>;
-  crawlers: rt.OrdMap<bigint, model.Crawler>;
-  lives: bigint;
-  mode: model.Mode;
-
-  /** Every state at its initial value, each checked against its type. */
-  constructor(readonly fx: Handlers) {
-    this.stage = levels.meadow();
-    this.ticks = 0n;
-    this.player = model.Player.make([levels.meadow().start]);
-    this.taken = rt.OrdSet.empty(rt.int);
-    this.crawlers = rt.OrdMap.empty<bigint, model.Crawler>(rt.int);
-    this.lives = 3n;
-    this.mode = model.Mode.make("Playing");
-    rt.check(model.Level, this.stage, "the initial value of hop.world.stage");
-    rt.check(model.Player, this.player, "the initial value of hop.world.player");
-    rt.check(rt.map(rt.int, model.Crawler), this.crawlers, "the initial value of hop.world.crawlers");
-    rt.check(rt.inRange(0n, 3n, true), this.lives, "the initial value of hop.world.lives");
-  }
-
-  value(): WorldValue {
-    return {
-      stage: this.stage,
-      ticks: this.ticks,
-      player: this.player,
-      taken: this.taken,
-      crawlers: this.crawlers,
-      lives: this.lives,
-      mode: this.mode,
-    };
-  }
-
-  save(): unknown {
-    return { world: this.value(), fx: [this.fx.out.save(), this.fx.screen.save(), this.fx.keys.save()] };
-  }
-
-  restore(saved: unknown): void {
-    const { world, fx } = saved as { world: WorldValue; fx: unknown[] };
-    this.stage = world.stage;
-    this.ticks = world.ticks;
-    this.player = world.player;
-    this.taken = world.taken;
-    this.crawlers = world.crawlers;
-    this.lives = world.lives;
-    this.mode = world.mode;
-    this.fx.out.restore(fx[0]);
-    this.fx.screen.restore(fx[1]);
-    this.fx.keys.restore(fx[2]);
-  }
-}
-
-export const states: readonly rt.StateInfo<World>[] = [
+/** Read on first use: a module that shows a world and this file import each other. */
+export const states = rt.lazy((): readonly rt.StateInfo<World>[] => [
   {
     name: "hop.world.stage",
     prop: "stage",
@@ -157,4 +92,62 @@ export const states: readonly rt.StateInfo<World>[] = [
       w.mode = v as model.Mode;
     },
   },
-];
+]);
+
+export const worldType = new rt.WorldType<WorldValue>(states);
+
+/** The world a rule changes: every state, and what each effect handler keeps. */
+export class World implements rt.Machine {
+  stage: model.Level;
+  ticks: bigint;
+  player: model.Player;
+  taken: rt.OrdSet<bigint>;
+  crawlers: rt.OrdMap<bigint, model.Crawler>;
+  lives: bigint;
+  mode: model.Mode;
+
+  /** Every state at its initial value, each checked against its type. */
+  constructor(readonly fx: Handlers) {
+    this.stage = levels.meadow();
+    this.ticks = 0n;
+    this.player = model.Player.make([levels.meadow().start]);
+    this.taken = rt.OrdSet.empty(rt.int);
+    this.crawlers = rt.OrdMap.empty<bigint, model.Crawler>(rt.int);
+    this.lives = 3n;
+    this.mode = model.Mode.make("Playing");
+    rt.check(model.Level, this.stage, "the initial value of hop.world.stage");
+    rt.check(model.Player, this.player, "the initial value of hop.world.player");
+    rt.check(rt.map(rt.int, model.Crawler), this.crawlers, "the initial value of hop.world.crawlers");
+    rt.check(rt.inRange(0n, 3n, true), this.lives, "the initial value of hop.world.lives");
+  }
+
+  value(): WorldValue {
+    return {
+      stage: this.stage,
+      ticks: this.ticks,
+      player: this.player,
+      taken: this.taken,
+      crawlers: this.crawlers,
+      lives: this.lives,
+      mode: this.mode,
+    };
+  }
+
+  save(): unknown {
+    return { world: this.value(), fx: [this.fx.out.save(), this.fx.screen.save(), this.fx.keys.save()] };
+  }
+
+  restore(saved: unknown): void {
+    const { world, fx } = saved as { world: WorldValue; fx: unknown[] };
+    this.stage = world.stage;
+    this.ticks = world.ticks;
+    this.player = world.player;
+    this.taken = world.taken;
+    this.crawlers = world.crawlers;
+    this.lives = world.lives;
+    this.mode = world.mode;
+    this.fx.out.restore(fx[0]);
+    this.fx.screen.restore(fx[1]);
+    this.fx.keys.restore(fx[2]);
+  }
+}

@@ -1,0 +1,2 @@
+type Pair[T](a: T, b: T); //~ E-UNSUPPORTED
+fn same[T](x: T) -> T = x; //~ E-UNSUPPORTED

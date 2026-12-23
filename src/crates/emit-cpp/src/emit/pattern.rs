@@ -1,9 +1,8 @@
 //! Patterns: steps run in order against the scrutinee; the first failing test is no match.
 
-use super::stmt::{always_returns, contains_return};
-use super::{Code, Fx, Ret};
+use super::{Code, Declared, Fx, Ret};
 use spec_lang_lir::node::*;
-use spec_lang_lir::{LTy, TypeDef};
+use spec_lang_lir::{LTy, TypeDef, walk};
 use std::fmt::Write;
 
 /// The static type at the end of a path: known, or a value whose type the pattern states.
@@ -101,17 +100,24 @@ impl<'g, 'a> Fx<'g, 'a> {
                         At::Known(_) => cur,
                         At::Dyn => format!("{cur}.as<{}>()", self.g.ty(bound)),
                     };
-                    let cpp = self.declare(name);
-                    let unused = self.mark(&cpp);
-                    out.push(Step::Bind(format!("{unused}const auto {cpp} = {cur};")));
+                    let Declared { mark, name } = self.declare(name);
+                    out.push(Step::Bind(format!("{mark}const auto {name} = {cur};")));
                 }
             }
         }
         out
     }
 
-    /// The scrutinee as something a pattern can name more than once: itself when it is a place, else a copy.
-    fn scrutinee(&mut self, e: &Expr, out: &mut String) -> String {
+    /// The scrutinee as something a pattern can name more than once: itself when it is a place, else a copy. When no
+    /// pattern is `read` it has no name, and is evaluated only for how it can end and what it does.
+    fn scrutinee(&mut self, e: &Expr, read: bool, out: &mut String) -> String {
+        if !read {
+            let fx = self.g.facts.expr(e);
+            if !fx.is_total() || fx.changes() {
+                self.discard(e, out);
+            }
+            return String::new();
+        }
         if is_place(e) {
             return self.expr(e).at(16);
         }
@@ -124,7 +130,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     pub fn is(&mut self, value: &Expr, pat: &Pat) -> Code {
         let mut pre = String::new();
         self.push_scope();
-        let scrut = self.scrutinee(value, &mut pre);
+        let scrut = self.scrutinee(value, looks(pat), &mut pre);
         let steps = self.steps(&scrut, &value.ty, pat);
         self.pop_scope();
         let tests_only = steps.iter().all(|s| matches!(s, Step::Test(_)));
@@ -143,7 +149,8 @@ impl<'g, 'a> Fx<'g, 'a> {
             };
         }
         let (open, close) = nest(&steps);
-        Code::atom(format!("[&]() -> bool {{\n{pre}{open}return true;\n{close}return false;\n}}()"))
+        let last = if steps.iter().any(|s| matches!(s, Step::Test(_))) { "return false;\n" } else { "" };
+        Code::atom(format!("[&]() -> bool {{\n{pre}{open}return true;\n{close}{last}}}()"))
     }
 
     /// A match as statements: the first arm whose pattern matches. `tail`: its value is the body's.
@@ -151,20 +158,19 @@ impl<'g, 'a> Fx<'g, 'a> {
         if !tail {
             // As a statement the arms' values are dropped and control goes on after the match.
             let leaves = arms.iter().any(|a| match &a.value.kind {
-                ExprKind::Block(b) => contains_return(&b.stmts),
+                ExprKind::Block(b) => walk::returns(&b.stmts),
                 _ => false,
             });
-            let mut body = String::new();
-            if leaves || !self.chain(scrutinee, arms, &mut body) {
-                body.clear();
+            if leaves || !tests_first(arms) {
+                let mut body = String::new();
                 self.match_(scrutinee, arms, &mut body, Ret::Void, true);
                 let _ = writeln!(out, "[&] {{\n{body}}}();");
             } else {
-                out.push_str(&body);
+                self.chain(scrutinee, arms, out);
             }
             return;
         }
-        let scrut = self.scrutinee(scrutinee, out);
+        let scrut = self.scrutinee(scrutinee, looks_at_any(arms), out);
         if self.switch(&scrut, scrutinee, arms, out, ret, true) {
             return;
         }
@@ -198,7 +204,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     fn arm(&mut self, value: &Expr, out: &mut String, ret: Ret) {
         self.tail(value, out, ret);
         let returned = match &value.kind {
-            ExprKind::Block(b) => always_returns(&b.stmts),
+            ExprKind::Block(b) => walk::diverges(&b.stmts),
             _ => matches!(value.ty, LTy::Never),
         };
         if ret == Ret::Void && !returned {
@@ -206,7 +212,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// A match on an `enum class` whose arms each name one variant: a `switch`.
+    /// A match on an `enum class` whose arms each name one variant, the last perhaps none: a `switch`.
     fn switch(&mut self, scrut: &str, scrutinee: &Expr, arms: &[Arm], out: &mut String, ret: Ret, tail: bool) -> bool {
         let LTy::Named(sum) = &scrutinee.ty else { return false };
         if !self.g.is_enum(*sum) {
@@ -219,6 +225,9 @@ impl<'g, 'a> Fx<'g, 'a> {
                 [] if i + 1 == arms.len() => cases.push(None),
                 _ => return false,
             }
+        }
+        if cases.iter().all(Option::is_none) {
+            return false;
         }
         let mut seen: Vec<u32> = Vec::new();
         for tag in cases.iter().flatten() {
@@ -257,11 +266,11 @@ impl<'g, 'a> Fx<'g, 'a> {
         true
     }
 
-    /// A statement match as `if / else if`: possible when every arm tests before it binds.
-    fn chain(&mut self, scrutinee: &Expr, arms: &[Arm], out: &mut String) -> bool {
-        let scrut = self.scrutinee(scrutinee, out);
+    /// A statement match as `if / else if`, for arms that all test before they bind.
+    fn chain(&mut self, scrutinee: &Expr, arms: &[Arm], out: &mut String) {
+        let scrut = self.scrutinee(scrutinee, looks_at_any(arms), out);
         if self.switch(&scrut, scrutinee, arms, out, Ret::Void, false) {
-            return true;
+            return;
         }
         let mut total = false;
         for (i, arm) in arms.iter().enumerate() {
@@ -274,10 +283,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                     Step::Bind(_) => None,
                 })
                 .collect();
-            if steps[tests.len()..].iter().any(|s| matches!(s, Step::Test(_))) {
-                self.pop_scope();
-                return false;
-            }
             let keyword = if i == 0 { "" } else { "} else " };
             if tests.is_empty() {
                 total = true;
@@ -300,8 +305,26 @@ impl<'g, 'a> Fx<'g, 'a> {
             let _ = writeln!(out, "}} else {{\nrt::no_arm(rt::str({scrut}));");
         }
         out.push_str("}\n");
-        true
     }
+}
+
+/// Whether matching the pattern reads the value.
+fn looks(p: &Pat) -> bool {
+    p.steps.iter().any(|s| !matches!(s, PatStep::Never))
+}
+
+/// Whether finding the arm reads the value: one does before an arm that takes everything, or there is no such arm and
+/// the value is named in what stops the match.
+fn looks_at_any(arms: &[Arm]) -> bool {
+    let reached = arms.iter().position(|a| a.pat.steps.is_empty());
+    reached.is_none_or(|end| arms[..end].iter().any(|a| looks(&a.pat)))
+}
+
+/// Whether no arm's pattern tests anything once it has bound a name. Asked of the patterns, before any arm is printed:
+/// arms printed twice would double with every match inside another.
+fn tests_first(arms: &[Arm]) -> bool {
+    let binds = |s: &&PatStep| matches!(s, PatStep::Bind { .. });
+    arms.iter().all(|a| a.pat.steps.iter().skip_while(|s| !binds(s)).all(|s| binds(&s)))
 }
 
 /// The steps as nested `if`s and declarations: what opens them, and what closes them.

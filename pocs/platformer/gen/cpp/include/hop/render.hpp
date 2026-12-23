@@ -45,9 +45,9 @@ struct Draw {
   friend rt::Text show(const Draw& value);
 };
 // Whether a value conforms to Draw: its claims and its fields'.
-bool valid_draw(const Draw& value);
+bool valid(const Draw& value);
 
-// type hop.render.Label (hop/render.slg:17)
+// type hop.render.Label (hop/render.slg:20)
 struct Label {
   rt::Int x;
   rt::Int y;
@@ -59,10 +59,10 @@ struct Label {
   friend rt::Text show(const Label& value);
 };
 // Whether a value conforms to Label: its claims and its fields'.
-bool valid_label(const Label& value);
+bool valid(const Label& value);
 
 // time is the tick count, an exact integer; the shader divides it into seconds
-// type hop.render.Frame (hop/render.slg:19)
+// type hop.render.Frame (hop/render.slg:22)
 struct Frame {
   slg_program::hop::model::Rgb sky;
   slg_program::hop::geom::Vec3 eye;
@@ -75,53 +75,57 @@ struct Frame {
   friend rt::Text show(const Frame& value);
 };
 // Whether a value conforms to Frame: its claims and its fields'.
-bool valid_frame(const Frame& value);
+bool valid(const Frame& value);
 
-// const hop.render.sky (hop/render.slg:22)
-const slg_program::hop::model::Rgb& sky();
+// const hop.render.sky (hop/render.slg:32)
+inline const slg_program::hop::model::Rgb sky =
+    rt::checked(slg_program::hop::model::Rgb{.r = 135_i, .g = 206_i, .b = 235_i});
 
-// const hop.render.edge (hop/render.slg:23)
-const slg_program::hop::model::Rgb& edge();
+// const hop.render.edge (hop/render.slg:33)
+inline const slg_program::hop::model::Rgb edge =
+    rt::checked(slg_program::hop::model::Rgb{.r = 30_i, .g = 40_i, .b = 30_i});
 
-// const hop.render.ink (hop/render.slg:24)
-const slg_program::hop::model::Rgb& ink();
+// const hop.render.ink (hop/render.slg:34)
+inline const slg_program::hop::model::Rgb ink =
+    rt::checked(slg_program::hop::model::Rgb{.r = 255_i, .g = 255_i, .b = 255_i});
 
 // the camera looks at the hero from the side and a little above, at a fixed distance
-// const hop.render.eye_offset (hop/render.slg:26)
-const slg_program::hop::geom::Vec3& eye_offset();
+// const hop.render.eye_offset (hop/render.slg:36)
+inline const slg_program::hop::geom::Vec3 eye_offset =
+    rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 512_i, .z = 2048_i});
 
-// const hop.render.look_height (hop/render.slg:28)
+// const hop.render.look_height (hop/render.slg:39)
 inline const rt::Int look_height = 192_i;
 
-// fn hop.render.asset_name (hop/render.slg:30)
+// fn hop.render.asset_name (hop/render.slg:41)
 rt::Text asset_name(slg_program::hop::render::Asset a);
 
 // a gem bobs a quarter of a metre and turns three degrees a tick
-// fn hop.render.bob (hop/render.slg:38)
+// fn hop.render.bob (hop/render.slg:49)
 rt::Int bob(rt::Int t);
 
-// fn hop.render.block (hop/render.slg:42)
+// fn hop.render.block (hop/render.slg:53)
 rt::List<slg_program::hop::render::Draw> block(const slg_program::hop::geom::Box& box,
                                                const slg_program::hop::model::Rgb& color);
 
-// fn hop.render.banner (hop/render.slg:44)
+// fn hop.render.banner (hop/render.slg:55)
 rt::List<slg_program::hop::render::Label> banner(slg_program::hop::model::Mode m);
 
 // solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed
-// fn hop.render.scene (hop/render.slg:50)
+// fn hop.render.scene (hop/render.slg:61)
 slg_program::hop::render::Frame scene(const slg_program::hop::world::View& v);
 
-// fn hop.render.rgb_text (hop/render.slg:69)
+// fn hop.render.rgb_text (hop/render.slg:91)
 rt::Text rgb_text(const slg_program::hop::model::Rgb& c);
 
-// fn hop.render.draw_text (hop/render.slg:71)
+// fn hop.render.draw_text (hop/render.slg:93)
 rt::Text draw_text(const slg_program::hop::render::Draw& d);
 
 // a frame as text, one line per call the screen will make, so four backends can be compared without a GPU
-// fn hop.render.frame_lines (hop/render.slg:81)
+// fn hop.render.frame_lines (hop/render.slg:104)
 rt::List<rt::Text> frame_lines(const slg_program::hop::render::Frame& f);
 
-// fn hop.render.dump (hop/render.slg:87)
+// fn hop.render.dump (hop/render.slg:114)
 rt::List<rt::Text> dump(program::Machine& ctx);
 
 }  // namespace slg_program::hop::render

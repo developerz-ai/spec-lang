@@ -1,6 +1,6 @@
 # Inspirations
 
-> **Design.** Nothing here runs yet. What spec-lang takes from other notations, the exact form it takes, and what it leaves behind.
+> **Design.** What of it runs: [status](README.md#what-runs). What spec-lang takes from other notations, the exact form it takes, and what it leaves behind.
 
 **Admission rule.** An idea enters only if it passes both tests:
 

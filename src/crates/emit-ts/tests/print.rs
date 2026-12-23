@@ -1,23 +1,37 @@
-//! The printer over the two POCs: every file it prints, twice the same; an app's project carries its
-//! libraries' runtimes; a library without one is refused by name. `src/bin/corpus` judges what the printed
-//! code does; these tests judge what is printed.
+//! What is printed: from the two POCs, every file twice the same, and an app's project with its libraries' runtimes;
+//! from small programs, the forms that are easy to get wrong. `src/bin/corpus` judges what the printed code does.
 
 #![allow(clippy::panic, clippy::expect_used)]
 
 use spec_lang_emit_ts::PRINTER;
+use spec_lang_ir::{LoadFailure, Program};
 use spec_lang_lir::{Lir, OutFile, Printer};
 use std::path::Path;
 
+fn lower(loaded: Result<Program, LoadFailure>) -> Lir {
+    let program = loaded.unwrap_or_else(|f| panic!("{}", f.render()));
+    spec_lang_lir::lower(&program)
+        .unwrap_or_else(|ds| panic!("{:?}", ds.iter().map(|d| &d.message).collect::<Vec<_>>()))
+}
+
 fn lowered(project: &str) -> Lir {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").join(project);
-    let program = match spec_lang_ir::load_project(&dir) {
-        Ok(p) => p,
-        Err(f) => panic!("{}", f.render()),
-    };
-    match spec_lang_lir::lower(&program) {
-        Ok(lir) => lir,
-        Err(ds) => panic!("{} diagnostics lowering {project}", ds.len()),
-    }
+    lower(spec_lang_ir::load_project(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").join(project)))
+}
+
+/// `src/m.ts` and `test/m.ts` of the module `m` with this source.
+fn module(source: &str) -> (String, String) {
+    let lir = lower(spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), source.into())]));
+    let files = printed(PRINTER.tests(&lir));
+    let tests = files.iter().any(|f| f.path == "test/m.ts").then(|| text(&files, "test/m.ts").to_string());
+    (text(&files, "src/m.ts").to_string(), tests.unwrap_or_default())
+}
+
+/// The text of the function `name` in a printed file, without its first and last line.
+fn body(file: &str, name: &str) -> String {
+    let start = file.find(&format!("export function {name}(")).unwrap_or_else(|| panic!("no {name} in {file}"));
+    let rest = &file[start..];
+    let lines = rest.lines().skip_while(|l| !l.ends_with('{')).skip(1).take_while(|l| *l != "}");
+    lines.map(str::trim_start).collect::<Vec<_>>().join("\n")
 }
 
 fn printed(result: Result<Vec<OutFile>, Vec<spec_lang_diag::Diag>>) -> Vec<OutFile> {
@@ -67,7 +81,7 @@ fn an_app_carries_its_libraries_runtimes() {
         text(&files, path);
     }
     assert!(files.iter().any(|f| f.path == "src/lib/raylib/build.sh" && f.executable));
-    assert!(text(&files, "src/main.ts").contains("rt.start(app, program, [cli, game, raylib]);"));
+    assert!(text(&files, "src/main.ts").contains("rt.start(app, program, [game, cli, raylib]);"));
     assert!(text(&files, "bin/build").contains("--outfile dist/skyhop"));
 }
 
@@ -79,5 +93,183 @@ fn a_library_without_a_runtime_is_refused_by_name() {
     }
     let refused = PRINTER.app(&lir, "TodoBun").expect_err("a library with no runtime");
     assert_eq!(refused[0].code, "E-UNSUPPORTED");
-    assert!(refused[0].message.contains("`nosuch`") && refused[0].message.contains("TypeScript"));
+    assert!(refused[0].message.contains("libs/nosuch/real/ts/runtime.conf"), "{}", refused[0].message);
+}
+
+#[test]
+fn an_undo_is_kept_only_where_something_could_be_left_behind() {
+    let (m, _) = module(
+        r"
+state n: Int = 0;
+rule count() = { n = n + 1; }
+rule limited(to: Int) = { count(); if n > to { fail Full; } }
+@guard(n < to else Full)
+rule guarded(to: Int) = { count(); }
+rule shown() -> Int = n;
+",
+    );
+    assert!(body(&m, "limited").starts_with("return rt.atomic(w, () => {"), "a call wrote before the failure: {m}");
+    for name in ["count", "guarded", "shown"] {
+        assert!(!body(&m, name).contains("rt.atomic"), "{name} leaves nothing behind: {m}");
+    }
+}
+
+#[test]
+fn a_name_is_let_only_in_the_block_that_assigns_it() {
+    let (m, _) = module(
+        r"
+fn both(up: Bool) -> Int = {
+  if up { var x = 1; return x; }
+  var x = 2;
+  x = x + 1;
+  return x;
+}
+",
+    );
+    let both = body(&m, "both");
+    assert!(both.contains("const x = 1n;"), "{both}");
+    assert!(both.contains("let x: bigint = 2n;"), "{both}");
+}
+
+#[test]
+fn nothing_is_printed_after_a_statement_that_never_ends() {
+    let (m, _) = module(
+        r"
+state n: Int = 0;
+rule stop(a: Bool) = {
+  if a { fail Yes; } else { fail No; }
+  n = 7;
+}
+",
+    );
+    let stop = body(&m, "stop");
+    assert!(!stop.contains("7n") && !stop.contains("return null"), "{stop}");
+}
+
+#[test]
+fn a_comparison_typescript_would_refuse_is_made_on_the_whole_type() {
+    let (m, _) = module(
+        r"
+type Light = Red | Green;
+state light: Light = Red;
+rule turn(to: Light) = { light = to; }
+@guard(light == Red else NotRed)
+rule cycle() -> Bool = { turn(Green); return light == Green; }
+fn either(l: Light) -> Bool = l == Red or l != Red;
+fn neither(n: Int) -> Bool = n == 1 and n == 2;
+fn one(l: Light) -> Bool = l == Red;
+",
+    );
+    assert!(body(&m, "cycle").contains("return (w.light as Light).kind === \"Green\";"), "{m}");
+    assert!(body(&m, "either").contains("l.kind === \"Red\" || (l as Light).kind !== \"Red\""), "{m}");
+    assert!(body(&m, "neither").contains("n === 1n && (n as bigint) === 2n"), "{m}");
+    assert!(body(&m, "one").contains("return l.kind === \"Red\";"), "{m}");
+}
+
+#[test]
+fn a_field_that_variants_share_is_one_property() {
+    let (m, _) = module(
+        r"
+type Form = Round(class: Int, class_: Int) | Square(class_: Int);
+fn shared(f: Form) -> Int = f.class_;
+",
+    );
+    let property = body(&m, "shared").replace("return f.", "").replace(';', "");
+    assert_eq!(m.matches(&format!("readonly {property}: bigint")).count(), 2, "{m}");
+}
+
+#[test]
+fn a_write_asks_every_claim_around_the_place_innermost_first() {
+    let (m, _) = module(
+        r"
+type Raw(lo: Int, hi: Int);
+type Span = Raw where self.lo <= self.hi;
+type Spans = Map[1..=3, Span] where self.size <= 2;
+state spans: Spans = Map();
+rule shift(k: Int, by: Int) = { spans[k].lo = by; }
+rule put(k: Int, s: Span) = { spans[k] = s; }
+",
+    );
+    let shift = body(&m, "shift");
+    // The outer claim's call holds the inner one's, which JavaScript evaluates first.
+    assert!(
+        shift.starts_with("w.spans = rt.keep(\nspansClaim,\nw.spans.update(k, (raw) => rt.keep(spanClaim, {"),
+        "{shift}"
+    );
+    assert!(body(&m, "put").contains("rt.check(rt.inRange(1n, 3n, true), k)"), "{m}");
+}
+
+#[test]
+fn rows_are_run_by_the_runner_with_what_they_expect() {
+    let lir = lower(spec_lang_ir::load_sources(vec![(
+        "m".into(),
+        "m.slg".into(),
+        "@cases(1 -> 2, 0 -> fail Zero(0))\ntest next(n: Int) = { if n == 0 { fail Zero(n); } return n + 1; }".into(),
+    )]));
+    let files = printed(PRINTER.tests(&lir));
+    let checks = text(&files, "test/checks.ts");
+    assert!(checks.contains("r.testCase(\"m.next\", () => [1n], { gives: () => 2n })"), "{checks}");
+    assert!(checks.contains("r.testCase(\"m.next\", () => [0n], { fails: \"Zero\", data: () => [0n] })"), "{checks}");
+}
+
+#[test]
+fn only_the_runtimes_wait() {
+    for (project, app) in [("pocs/todo-app/src", "TodoBun"), ("pocs/platformer/src", "SkyhopBun")] {
+        for f in printed(PRINTER.app(&lowered(project), app)) {
+            let copied = ["src/runtime/", "src/lib/", "test/support/"].iter().any(|dir| f.path.starts_with(dir));
+            if f.path.ends_with(".ts") && !copied {
+                let text = String::from_utf8(f.bytes).expect("UTF-8");
+                assert!(!text.contains("async ") && !text.contains("await "), "{} waits", f.path);
+            }
+        }
+    }
+}
+
+#[test]
+fn provenance_names_lines_the_files_have() {
+    let files = printed(PRINTER.app(&lowered("pocs/platformer/src"), "SkyhopBun"));
+    let spans = text(&files, "provenance.json");
+    let mut seen = 0;
+    for line in spans.lines().filter(|l| l.starts_with("{\"file\"")) {
+        let field = |name: &str| {
+            let (_, rest) = line.split_once(&format!("\"{name}\":")).unwrap_or_else(|| panic!("no {name} in {line}"));
+            rest.split([',', '}']).next().unwrap_or("").trim_matches('"').to_string()
+        };
+        let number = |name: &str| field(name).parse::<usize>().unwrap_or_else(|e| panic!("{name} in {line}: {e}"));
+        let (start, end) = (number("start"), number("end"));
+        assert!(1 <= start && start <= end && end <= text(&files, &field("file")).lines().count(), "{line}");
+        assert!(!field("origin").starts_with(['/', '.']), "{line}");
+        seen += 1;
+    }
+    assert!(seen > 100, "{seen} spans");
+}
+
+#[test]
+fn what_nothing_reads_is_evaluated_and_says_so() {
+    let (m, _) = module(
+        r"
+type Light = Red | Green;
+type Any = Int where 1 < 2;
+fn head(xs: List[Int]) -> Int = xs[0];
+fn asked(xs: List[Int]) -> Int = match head(xs) { _ => 1; }
+fn written(k: Int) -> Int = { var x = 1; x = k; return k; }
+fn lit(xs: List[Light]) -> List[Int] = xs.map(l => { return match l { Red => 1; Green => 2; } });
+",
+    );
+    assert_eq!(body(&m, "asked"), "head(xs);\nreturn 1n;");
+    assert!(body(&m, "written").starts_with("let _x: bigint = 1n;\n_x = k;"), "{m}");
+    assert!(m.contains("(_self: bigint) => "), "{m}");
+    // The linter does not see that `rt.noMatch()` never comes back.
+    assert!(body(&m, "lit").contains("return rt.noMatch();"), "{m}");
+}
+
+/// Layout that measures a group again at every level around it would not come to an end here.
+#[test]
+fn a_hundred_nested_lambdas_are_printed_at_once() {
+    let nested = |inner: String, i: usize| format!("[n].map(x{i} => {{ let a{i} = x{i}; return {inner}; }}).sum()");
+    let source = format!("fn deep(n: Int) -> Int = {};\n", (0..100).fold("n".to_string(), nested));
+    // The command line works on a stack this deep too.
+    let deep = std::thread::Builder::new().stack_size(512 << 20).spawn(move || module(&source).0);
+    let m = deep.expect("a thread").join().expect("it prints");
+    assert_eq!(body(&m, "deep").matches("const _a").count(), 100, "{m}");
 }

@@ -1,6 +1,6 @@
 # Dropping down
 
-> **Design.** Nothing here runs yet. Mixing spec-lang with code in a backend's own language, the way C projects keep a little assembly.
+> **Design.** What of it runs: [status](README.md#what-runs). Mixing spec-lang with code in a backend's own language, the way C projects keep a little assembly.
 
 **Most of a program is spec. A few pieces are written in the backend's language, each behind a contract.** C kept assembly for the places where it was needed and made the programmer state what it reads, writes and clobbers. Same here.
 

@@ -1,0 +1,3 @@
+pub fn first(p: (Int, Int)) -> Int = match p {
+  (x: a, y: b) => a; //~ E-TYPE-ARITY
+}

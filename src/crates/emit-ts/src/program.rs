@@ -1,0 +1,129 @@
+//! `src/program.ts`: the program as data, its rules, functions, laws and foreign calls: what a library's runtime and
+//! the checks read.
+
+use crate::file::Printed;
+use crate::names::string_literal;
+use crate::out::Out;
+use crate::plan::Plan;
+use spec_lang_diag::Diag;
+use spec_lang_ir::{FnId, HandlerId, LawId, RuleId};
+use spec_lang_lir::manifest::{Note, NoteArg, NoteValue};
+use spec_lang_lir::program::{Body, Func, Law, Rule};
+use spec_lang_lir::{Info, LTy, Param};
+
+pub fn program_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
+    let lir = plan.lir;
+    let about = ": the program as data, what a library's runtime and the checks read.";
+    let mut out = Out::new(plan, "src/program.ts", about, None);
+    (0..).map(RuleId).zip(&lir.rules).for_each(|(id, r)| out.rule_info(id, r));
+    (0..).map(FnId).zip(&lir.fns).for_each(|(id, f)| out.fn_info(id, f));
+    (0..).map(LawId).zip(&lir.laws).for_each(|(id, l)| out.law_info(id, l));
+
+    let rules = names((0..).map(RuleId).zip(&lir.rules).map(|(id, _)| plan.rule_info(id)));
+    let fns = names((0..).map(FnId).zip(&lir.fns).map(|(id, _)| plan.fn_info(id)));
+    let laws = names((0..).map(LawId).zip(&lir.laws).map(|(id, _)| plan.law_info(id)));
+    let handlers: Vec<String> =
+        (0..).map(HandlerId).zip(&lir.handlers).map(|(id, _)| string_literal(plan.handler(id))).collect();
+    let bodies = lir.fns.iter().map(|f| (&f.info, &f.body)).chain(lir.rules.iter().map(|r| (&r.info, &r.body)));
+    let foreign: Vec<&Info> = bodies.filter(|(_, b)| matches!(b, Body::Extern(_))).map(|(info, _)| info).collect();
+    let externs: Vec<String> = foreign.into_iter().map(|info| out.foreign(info)).collect();
+
+    let class = out.rt_type("Program");
+    let [world, states] = ["World", "states"].map(|n| out.machine_value(n));
+    let [value, held] = ["WorldValue", "Handlers"].map(|n| out.machine_type(n));
+    out.file.blank();
+    out.file.line("/** The program as data. */");
+    out.file.line(format!("export const program: {class}<{world}, {value}> = {{"));
+    out.file.line(format!("world: (handlers) => new {world}(handlers as unknown as {held}),"));
+    out.file.line(format!("states: {states}(),\nvalue: (w) => w.value(),"));
+    out.file.line(format!("rules: [{rules}],\nfns: [{fns}],\nlaws: [{laws}],"));
+    out.file.line(format!("externs: [{}],\nhandlers: [{}],\n}};", externs.join(", "), handlers.join(", ")));
+    out.finish()
+}
+
+fn names<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    names.collect::<Vec<_>>().join(", ")
+}
+
+impl Out<'_, '_> {
+    /// `export const boardAddRule: rt.RuleInfo<World> = { ... };`.
+    fn info(&mut self, name: &str, class: &str, properties: &[String]) {
+        let (class, world) = (self.rt_type(class), self.machine_type("World"));
+        self.file.blank();
+        self.file.line(format!("export const {name}: {class}<{world}> = {{ {} }};", properties.join(", ")));
+    }
+
+    fn rule_info(&mut self, id: RuleId, r: &Rule) {
+        let plan = self.plan;
+        let module = plan.lir.modules[r.info.module.index()].name.rsplit('.').next().unwrap_or("");
+        let triggers: Vec<String> = r.triggers.iter().map(note).collect();
+        let mut all = self.callable(&r.info, &r.params, &r.result, true);
+        all.push(format!("module: {}", string_literal(module)));
+        all.push(format!("triggers: [{}]", triggers.join(", ")));
+        all.push(format!("reads: {}", plan.facts.rules[id.index()].writes.is_empty()));
+        self.info(plan.rule_info(id), "RuleInfo", &all);
+    }
+
+    fn fn_info(&mut self, id: FnId, f: &Func) {
+        let plan = self.plan;
+        let all = self.callable(&f.info, &f.params, &f.result, plan.facts.fns[id.index()].needs_machine());
+        self.info(plan.fn_info(id), "FnInfo", &all);
+    }
+
+    /// What a rule and a `fn` have alike.
+    fn callable(&mut self, info: &Info, params: &[Param], result: &LTy, world: bool) -> Vec<String> {
+        let callee = self.decl(info);
+        let call = self.applied(&callee, world, params, true);
+        let params: Vec<String> = params.iter().map(|p| self.param_info(p)).collect();
+        let result = self.type_value(result);
+        vec![
+            format!("id: {}", string_literal(&info.qualified)),
+            format!("name: {}", string_literal(&info.name)),
+            format!("why: {}", info.why.as_ref().map_or_else(|| "undefined".into(), |w| string_literal(w))),
+            format!("params: [{}]", params.join(", ")),
+            format!("result: {result}"),
+            format!("call: {call}"),
+        ]
+    }
+
+    fn law_info(&mut self, id: LawId, l: &Law) {
+        let plan = self.plan;
+        let callee = self.decl(&l.info);
+        let body = self.applied(&callee, plan.facts.expr(&l.body).needs_machine(), &l.params, false);
+        let params: Vec<String> = l.params.iter().map(|p| self.param_info(p)).collect();
+        let rules = |ids: &[RuleId]| names(ids.iter().map(|r| plan.rule_info(*r)));
+        let all = [
+            format!("id: {}", string_literal(&l.info.qualified)),
+            format!("params: [{}]", params.join(", ")),
+            format!("trace: {}", l.trace),
+            format!("traced: [{}]", rules(&l.traced)),
+            format!("start: [{}]", rules(&l.start_rules)),
+            format!("body: {body}"),
+        ];
+        self.info(plan.law_info(id), "LawInfo", &all);
+    }
+}
+
+/// A library's note as a value of the runtime: `cli("add")`, `tick(60Hz)`.
+pub fn note(n: &Note) -> String {
+    let (library, name) = (string_literal(&n.library), string_literal(&n.name));
+    format!("{{ library: {library}, name: {name}, args: [{}] }}", note_args(&n.args))
+}
+
+fn note_args(args: &[NoteArg]) -> String {
+    let arg = |a: &NoteArg| format!("{{ param: {}, value: {} }}", string_literal(&a.param), note_value(&a.value));
+    args.iter().map(arg).collect::<Vec<_>>().join(", ")
+}
+
+fn note_value(v: &NoteValue) -> String {
+    match v {
+        NoteValue::Int(n) => format!("{{ kind: \"int\", value: {n}n }}"),
+        NoteValue::Text(t) => format!("{{ kind: \"text\", value: {} }}", string_literal(t)),
+        NoteValue::Quantity { value, unit } => {
+            format!("{{ kind: \"quantity\", value: {value}n, unit: {} }}", string_literal(unit))
+        }
+        NoteValue::Variant { name, args } => {
+            format!("{{ kind: \"variant\", name: {}, args: [{}] }}", string_literal(name), note_args(args))
+        }
+    }
+}

@@ -1,0 +1,7 @@
+pub fn sign(n: Int) -> Int = {
+  match n {
+    0 => { return 0; } //~ E-UNSUPPORTED
+    _ => { assert n != 0; }
+  }
+  return 1;
+}

@@ -1,13 +1,13 @@
 //! An app's manifest as Rust data: the app, its libraries' notes, its parameters and every rule it reaches, each
-//! with its parameters' types and a call from plain data. A library's runtime (`crate::libs::<name>`) reads it;
-//! nothing here knows a library.
+//! with its parameters' types and a call from plain data. A library's runtime (`crate::libs::<name>`) reads it, for any
+//! program `P`; nothing here knows a library.
 
 use super::data::{Data, Ty};
+use super::program::Program;
 use super::{Int, R};
-use crate::machine::{Machine, World};
 
 #[derive(Debug)]
-pub struct App {
+pub struct App<P: Program> {
     pub name: &'static str,
     pub qualified: &'static str,
     pub module: &'static str,
@@ -18,21 +18,19 @@ pub struct App {
     pub notes: &'static [Note],
     /// `rules: [...]`, then the shape's parameters in the shape's order.
     pub params: &'static [AppParam],
-    /// Every rule a named declaration reaches.
-    pub rules: &'static [Rule],
+    /// The rules the app reaches whose parameters and result are plain data.
+    pub rules: &'static [Rule<P>],
     /// The `fn`s its parameters name, then every `fn` of one parameter of a foreign parameter's type.
-    pub fns: &'static [Func],
+    pub fns: &'static [Func<P>],
     /// Every foreign declaration of the program.
     pub externs: &'static [Extern],
     /// Every state, in world order.
     pub states: &'static [State],
     /// Operations of handlers read as values (`out.text`).
-    pub reads: &'static [Read],
+    pub reads: &'static [Read<P>],
     /// The world as data, and back; `None` when the data is not a world of these types.
-    pub world_data: fn(&World) -> Data,
-    pub data_world: fn(&Data) -> Option<World>,
-    /// Whether every law of the program holds on this world alone.
-    pub lawful: fn(&World) -> bool,
+    pub world_data: fn(&P::World) -> Data,
+    pub data_world: fn(&Data) -> Option<P::World>,
 }
 
 /// A note or trigger: `@bin("todo")`, `cli("add")`, `tick(60Hz)`.
@@ -52,7 +50,6 @@ pub struct NoteArg {
 #[derive(Debug)]
 pub enum NoteValue {
     Int(Int),
-    /// As written, escapes not processed.
     Text(&'static str),
     Quantity(Int, &'static str),
     Variant(&'static str, &'static [NoteArg]),
@@ -92,7 +89,7 @@ pub struct Param {
 }
 
 #[derive(Debug)]
-pub struct Rule {
+pub struct Rule<P> {
     pub name: &'static str,
     pub qualified: &'static str,
     pub params: &'static [Param],
@@ -100,10 +97,10 @@ pub struct Rule {
     pub triggers: &'static [Note],
     /// `@uses` as written.
     pub uses: &'static [&'static str],
-    /// Whether it may write a state (`@uses` names a state's `write`).
+    /// Whether a call can write a state, itself or through what it calls.
     pub writes: bool,
     /// One atomic step from outside: arguments in parameter order, `None` for a default.
-    pub call: fn(&mut Machine, Vec<Option<Data>>) -> R<Data>,
+    pub call: fn(&mut P, Vec<Option<Data>>) -> R<Data>,
 }
 
 /// `foreign c "raylib#DrawCube"`.
@@ -115,14 +112,14 @@ pub struct Extern {
 }
 
 #[derive(Debug)]
-pub struct Func {
+pub struct Func<P> {
     pub name: &'static str,
     pub qualified: &'static str,
     /// `@why`.
     pub why: Option<&'static str>,
     pub params: &'static [Param],
     pub result: &'static Ty,
-    pub call: fn(&mut Machine, Vec<Option<Data>>) -> R<Data>,
+    pub call: fn(&mut P, Vec<Option<Data>>) -> R<Data>,
 }
 
 #[derive(Debug)]
@@ -133,14 +130,14 @@ pub struct State {
 }
 
 #[derive(Debug)]
-pub struct Read {
+pub struct Read<P> {
     pub library: &'static str,
     pub handler: &'static str,
     pub op: &'static str,
-    pub read: fn(&mut Machine) -> R<Data>,
+    pub read: fn(&mut P) -> R<Data>,
 }
 
-impl App {
+impl<P: Program> App<P> {
     /// The first note of this name.
     pub fn note(&self, name: &str) -> Option<&Note> {
         self.notes.iter().find(|n| n.name == name)
@@ -152,7 +149,7 @@ impl App {
     }
 
     /// A handler's read operation (`out.text`).
-    pub fn read(&self, handler: &str, op: &str) -> Option<&Read> {
+    pub fn read(&self, handler: &str, op: &str) -> Option<&Read<P>> {
         self.reads.iter().find(|r| r.handler == handler && r.op == op)
     }
 }

@@ -11,6 +11,7 @@ module Checks
       Spec::Testing.gives(-> { Todo::Board.add("milk") }) { 1 }
       Spec::Testing.gives(-> { Todo::Board.add("bread", tags: Spec::Sets.of(["shop", "home"])) }) { 2 }
       Spec.assert(Spec.effect("cli.out", :text) == "added 1\nadded 2\n")
+      nil
     end
     SUITE.test("todo.tests.scenarios.numbers_start_at_one", method(:numbers_start_at_one))
 
@@ -20,6 +21,7 @@ module Checks
       Spec::Testing.gives(-> { Todo::Board.add("b") }) { 2 }
       Todo::Board.remove(2)
       Spec::Testing.gives(-> { Todo::Board.add("c") }) { 3 }
+      nil
     end
     SUITE.test("todo.tests.scenarios.numbers_are_never_reused", method(:numbers_are_never_reused))
 
@@ -28,6 +30,7 @@ module Checks
       Todo::Board.list
       Todo::Board.stats
       Spec.assert(Spec.effect("cli.out", :text) == "nothing to do\n0 open, 0 done\n")
+      nil
     end
     SUITE.test("todo.tests.scenarios.empty_board_says_so", method(:empty_board_says_so))
 
@@ -37,6 +40,7 @@ module Checks
       Spec.assert(
         Spec.effect("cli.out", :text) == "3 [ ] urgent !high #work\n2 [ ] plain\n1 [ ] low one !low\n"
       )
+      nil
     end
     SUITE.test(
       "todo.tests.scenarios.list_ranks_urgent_first",
@@ -50,6 +54,7 @@ module Checks
       Spec.assert(
         Spec.effect("cli.out", :text) == "3 [ ] urgent !high #work\n4 [x] finished #home #work\n"
       )
+      nil
     end
     SUITE.test(
       "todo.tests.scenarios.list_all_and_by_tag",
@@ -64,6 +69,7 @@ module Checks
       Todo::Board.reopen(2)
       Spec::Testing.fails("NotDone", -> { Todo::Board.reopen(2) })
       Spec.assert(Spec.effect("cli.out", :text) == "2 [x] plain\n2 [ ] plain\n")
+      nil
     end
     SUITE.test(
       "todo.tests.scenarios.done_and_reopen_move_once",
@@ -82,6 +88,7 @@ module Checks
           tags: Spec::Sets.of(["work"])
         )
       )
+      nil
     end
     SUITE.test(
       "todo.tests.scenarios.rename_keeps_the_rest",
@@ -95,6 +102,7 @@ module Checks
       Todo::Board.stats
       Spec.assert(Spec.effect("cli.out", :text) == "cleared 1\n3 open, 0 done\n")
       Spec.assert(!Todo::Board.tasks.key?(4))
+      nil
     end
     SUITE.test(
       "todo.tests.scenarios.clear_removes_only_done",
@@ -112,11 +120,12 @@ module Checks
       Spec::Testing.fails("NoTask", -> { Todo::Board.rename(no, "x") })
       Spec::Testing.fails("NoTask", -> { Todo::Board.remove(no) })
       Spec.assert(Spec.effect("cli.out", :text) == "")
+      nil
     end
     SUITE.test(
       "todo.tests.scenarios.unknown_numbers_are_refused",
       method(:unknown_numbers_are_refused),
-      params: [Spec::Param.new("no", -> { Todo::Model::TaskNo })],
+      params: [SUITE.argument("no", -> { Todo::Model::TaskNo })],
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 

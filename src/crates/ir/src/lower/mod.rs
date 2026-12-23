@@ -8,30 +8,36 @@
 //! 5. lower declared types: fields, parameters, states, constants;
 //! 6. lower bodies and notes;
 //! 7. check what needs every body: an app field that names a rule has the
-//!    trigger its library's shape asks for.
+//!    trigger its library's shape asks for, and no declaration needs itself.
 //!
 //! Errors are collected per declaration so one bad declaration does not hide
 //! the others; a pass that depends on a failed one is skipped.
 
-mod apps;
-mod declare;
-mod decls;
+mod cx;
+mod cycle;
+mod decl;
 mod expr;
 mod library;
-mod notes;
+mod names;
+mod note;
 mod pattern;
 mod scope;
 mod stmt;
-mod text;
+pub(crate) mod text;
 mod ty;
+mod uses;
 
 use crate::error::IrError;
 use crate::ids::*;
 use crate::library::LibPath;
 use crate::load::LoadFailure;
+use crate::names::NameUse;
 use crate::program::*;
 use scope::Scopes;
-use spec_lang_syntax::{SourceFile, SourceMap, ast, parse_file};
+use spec_lang_syntax::{FileId, SourceFile, SourceMap, ast, parse_all};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPath) -> Result<Program, LoadFailure> {
     let mut map = SourceMap::new();
@@ -39,10 +45,9 @@ pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPa
     let mut errors = Vec::new();
     for (name, path, text) in sources {
         let id = map.add(SourceFile::new(path.clone(), text.clone(), 1));
-        match parse_file(id, &text) {
-            Ok(f) => files.push((name, path, f)),
-            Err(d) => errors.push(IrError::syntax(&d)),
-        }
+        let (tree, wrong) = parse_all(id, &text);
+        errors.extend(wrong.iter().map(IrError::syntax));
+        files.push((name, path, tree));
     }
     if !errors.is_empty() {
         return Err(LoadFailure { sources: map, errors });
@@ -54,6 +59,7 @@ pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPa
     };
     let mut lw = Lowerer::new(map, libs.clone());
     lw.run(files, found);
+    lw.prog.names = lw.names.into_inner().into_values().collect();
     if lw.errors.is_empty() { Ok(lw.prog) } else { Err(LoadFailure { sources: lw.prog.sources, errors: lw.errors }) }
 }
 
@@ -62,10 +68,9 @@ pub(crate) struct Lowerer {
     pub(crate) prog: Program,
     pub(crate) scopes: Scopes,
     pub(crate) errors: Vec<IrError>,
-    /// Per module, the AST it came from (index = module id; `None` for core).
-    asts: Vec<Option<ast::File>>,
-    /// Per declaration, its AST, in the order declared.
-    pending: Vec<(DeclRef, ast::Decl)>,
+    /// What each word met so far means, by where it starts. A word is asked about more than once, and by
+    /// functions that only look: it means the same each time.
+    names: RefCell<BTreeMap<(FileId, u32), NameUse>>,
     /// Parameter names, and whether each has a default, of everything that
     /// can be called: known from the syntax, before any type is lowered.
     pub(crate) sigs: std::collections::HashMap<crate::expr::Callee, Vec<(String, bool)>>,
@@ -89,17 +94,16 @@ impl Lowerer {
             lambdas: Vec::new(),
             option_type: TypeId(0),
             result_type: TypeId(1),
-            rule_set_uses: Vec::new(),
             libraries: Vec::new(),
             handlers: Vec::new(),
+            names: Vec::new(),
         };
-        declare::add_core(&mut prog);
+        decl::add_core(&mut prog);
         Lowerer {
             prog,
             scopes: Scopes::default(),
             errors: Vec::new(),
-            asts: vec![None],
-            pending: Vec::new(),
+            names: RefCell::default(),
             sigs: Self::core_sigs(),
             lib_path,
         }
@@ -120,31 +124,28 @@ impl Lowerer {
                 vocabularies: Vec::new(),
                 decls: Vec::new(),
                 library: None,
+                ast: Some(Arc::new(file)),
             });
-            self.asts.push(Some(file));
         }
         self.scopes.ensure(self.prog.modules.len());
         self.register_libraries(libraries);
         if !self.errors.is_empty() {
             return;
         }
-        let asts = std::mem::take(&mut self.asts);
-        for (i, file) in asts.iter().enumerate() {
-            if let Some(f) = file {
-                self.declare_module(ModuleId(next_id(i)), f);
-            }
+        let trees: Vec<(ModuleId, Arc<ast::File>)> =
+            self.prog.modules.iter().filter_map(|m| Some((m.id, m.ast.clone()?))).collect();
+        let mut decls: Vec<(DeclRef, &ast::Decl)> = Vec::new();
+        for (m, tree) in &trees {
+            decls.extend(self.declare_module(*m, tree));
         }
-        for (i, file) in asts.iter().enumerate() {
-            if let Some(f) = file {
-                self.resolve_uses(ModuleId(next_id(i)), f);
-            }
+        for (m, tree) in &trees {
+            self.resolve_uses(*m, tree);
         }
         self.check_use_cycles();
         if !self.errors.is_empty() {
             return;
         }
-        let pending = std::mem::take(&mut self.pending);
-        for (d, decl) in &pending {
+        for (d, decl) in &decls {
             if let DeclRef::Type(t) = d {
                 self.classify_type(*t, decl);
             }
@@ -153,17 +154,18 @@ impl Lowerer {
         if !self.errors.is_empty() {
             return;
         }
-        for (d, decl) in &pending {
+        for (d, decl) in &decls {
             self.lower_signature(*d, decl);
         }
         if !self.errors.is_empty() {
             return;
         }
-        for (d, decl) in &pending {
+        for (d, decl) in &decls {
             self.lower_decl_body(*d, decl);
         }
         if self.errors.is_empty() {
             self.check_app_triggers();
+            self.check_decl_cycles();
         }
     }
 

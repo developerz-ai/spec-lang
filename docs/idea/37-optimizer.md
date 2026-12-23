@@ -7,12 +7,12 @@
 ## How generated code is made
 
 ```text
-SIR-F (typed, effects explicit)
+LIR (typed, effects explicit)
   -> analyses        read and write sets, purity, ranges from claims, uniqueness, cardinality from types
-  -> passes          rewrite SIR-F, each step checked: same meaning, by construction or by the laws
-  -> plan            pick a strategy per node by cost, using committed profiles when present
-  -> target AST      syn, swc, or an own typed AST; never text glued together
-  -> printer, formatter, the target's own parser as a check
+  -> plan            pick strategies per declaration by cost, using committed profiles when present
+  -> strategies      rewrite the LIR, each step checked: same meaning, by construction or by the laws
+  -> printer         LIR to source text, with the precedence of every expression tracked
+  -> formatter, then the target's own parser as a check
   -> the target's compiler does what it does best: registers, inlining, vectorising
 ```
 
@@ -23,7 +23,7 @@ Four rules keep it honest.
 | Correct first, then fast | a strategy is turned on only after the plain translation passes every test, law and parity case, and it must pass them again; a faster wrong program is a refused build, never a trade-off |
 | Leave local work to the target | rustc, clang and JSC already allocate registers, unroll and vectorise. The planner does what they cannot: decisions that need the meaning of a whole rule or program |
 | Every pass is checked | a pass either preserves meaning by construction, or the program's own tests and laws run on the result before it is accepted. Translation validation, with the oracle already written |
-| Output stays readable | names from declarations, one file per concern, an anchor to the `.slg` line before each guard and statement, and `provenance.json` naming the strategy and the fact behind it |
+| Output stays readable | names from declarations, one file per concern, an anchor to the `.slg` line before each declaration, and `provenance.json`, down to the statement, naming the strategy and the fact behind it |
 
 ## The catalogue
 
@@ -48,7 +48,7 @@ Four rules keep it honest.
 | **Escape analysis, scalar replacement**: a value that never leaves a rule lives in registers, not on the heap | HotSpot C2, Graal | values are immutable and a rule's results leave only through its reply and its writes | left to the target compiler |
 | **Inline caches, speculation on the common case**: a fast path for the variant seen most, a guarded fall-back for the rest | HotSpot, V8, JavaScriptCore | sum types are closed, so the planner knows every case and can order them by profile | not yet |
 | **Deoptimisation as a contract**: a specialised path is valid only while its assumption holds, and falls back when it fails | HotSpot deopt, Truffle | a strategy's precondition is a stated fact; a pinned strategy whose fact disappears is a build error, not a slow path | by design in the strategy catalogue ([10](10-compiler-and-ir.md)) |
-| **Partial evaluation of an interpreter**: specialise the engine to one program and get compiled code | Truffle and Graal, the Futamura projections | the engine is an interpreter over SIR-F; a backend for its own language is the first projection | not yet: a route to a native target |
+| **Partial evaluation of an interpreter**: specialise the engine to one program and get compiled code | Truffle and Graal, the Futamura projections | the engine is an interpreter over the IR; a backend for its own language is the first projection | not yet: a route to a native target |
 | **Class-data sharing, snapshots**: start from a saved heap instead of building it | JVM CDS and AppCDS, V8 snapshots | everything pure in an app is known at build time | not yet; Bun's `--bytecode` is the same idea and was used by hand |
 | **Superoptimisation**: search small rewrites and keep the cheapest that passes | Souper, STOKE | the tests and laws are the equivalence oracle | not yet |
 
@@ -100,5 +100,5 @@ Each is tested on failure paths, not only on success, and measured, never assume
 - Checking a pass by laws is sampling: it finds wrong rewrites, it does not prove a rewrite right.
 - Cost formulas without profiles are crude ([10](10-compiler-and-ir.md)). A trace workload from tests is not production traffic.
 - A representation chosen from claims is only as good as the claims. `TaskNo` in the todo POC is `Int where self >= 1`, unbounded, so the narrow integer the backends use rests on a store limit the source does not state ([findings](../../pocs/todo-app/findings.md)).
-- Every strategy is code in a backend, so it is also a place for a bug that reaches every project at once ([11](11-backends-and-parity.md)).
+- Every strategy is code in the compiler, so it is also a place for a bug that reaches every project at once ([11](11-backends-and-parity.md)).
 - The benchmark figures are one machine, one store shape, `hyperfine` with 20 runs; they show a gap, not its size elsewhere.

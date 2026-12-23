@@ -1,6 +1,6 @@
 # Backends and parity
 
-> **Design.** Nothing here runs yet. What a backend must declare, how the same tests judge every backend, when a backend must refuse, and how target languages are treated.
+> **Design.** What of it runs: [status](README.md#what-runs). What a backend must declare, how the same tests judge every backend, when a backend must refuse, and how target languages are treated.
 
 **Rule: target languages are the compiler's intermediate representation.** TypeScript, Rust, C, C++, Swift, Kotlin, Go, SQL, WGSL and deployment manifests stand to spec-lang as assembly stands to C. Frameworks are higher-level targets of the same kind ([12-frameworks](12-frameworks.md)). Nobody authors them by default, nobody edits the output, nobody approves it as truth.
 
@@ -15,7 +15,7 @@
 
 ## The backend contract
 
-A backend is a package. The `compiler` vocabulary declares the one kind and the notes it is written with; none of them is core.
+A backend is a printer for its language and the library runtimes that read an app's manifest ([009](../decisions/009-one-compiler-any-language.md), [10](10-compiler-and-ir.md)); a framework is such a runtime. What it declares is a package. The `compiler` vocabulary has the one kind and the notes it is written with; none of them is core.
 
 ```slg
 kind backend = register_backend;
@@ -34,8 +34,8 @@ use compiler;
 
 @toolchain(bun)
 @toolchain(postgres)
-@carries(data.entity, keeps: [identity, access, tenant, durable])
-@carries(data.query, keeps: [access, page, order])
+@carries(web.entity, keeps: [identity, access, tenant, durable])
+@carries(web.query, keeps: [access, page, order])
 @carries(sync.live, keeps: [order_per_entity])
 @carries(task, keeps: [run_key, attempt, step_once, resume], survives: process)
 @refuses(within(under: 1ms), alloc, exactly_once)
@@ -46,16 +46,16 @@ use compiler;
 backend ultimate;
 ```
 
-| Note | Declares, and what the planner does with it |
+| Note | Declares, and what the build does with it |
 |---|---|
-| `@carries(kind, keeps: [...])` | a kind taken whole and the claims kept; a claim not listed is not kept, so the node is infeasible there if policy needs it |
+| `@carries(kind, keeps: [...])` | a kind the library's runtime takes whole from the manifest, and the claims it keeps; a claim not listed is not kept, so the build refuses the target if policy needs it |
 | `@refuses(...)` | claims it can never keep; an argument narrows it, so a `@within` of seconds on a `task` is carried as a timer while a sub-millisecond budget is refused |
 | `@supplies(...)` | effects it can implement; a rule using another cannot be placed on it |
 | `@scripts(...)` | handlers it can drive deterministically in tests, including installing any start world; decides which tests transfer |
 | `@isolation(level)` | the strongest isolation its store really gives; decides how atomic rules are carried (below) |
 | `@hosts(lang)` `@toolchain(...)` | languages accepted in `foreign` bodies; pinned tools, part of the backend hash |
 
-A backend is chosen only by an `app` (`@target`), which is also the only place that names places and handlers. A backend never picks itself.
+A backend is chosen only by an `app` (`@target`), which also says which target a place is. A backend never picks itself.
 
 ## Atomic rules on a real SQL store
 
@@ -72,7 +72,7 @@ law never_overbooked(t: Trace[book], s: Id[Slot]) =
   t.states.all(w => w.bookings.values.filter(it.slot == s).size <= w.slots[s].cap);
 ```
 
-Two `book` calls can both count `cap - 1`, both insert, and break the law. The compiler sees the risk in each rule's **read set**, computed on SIR-F: point reads by key, and predicate reads (scan, count, `any`, `all`, `min`, `max`) with the columns that partition them. A rule with a predicate read that another write can change needs one of these strategies, tried in order:
+Two `book` calls can both count `cap - 1`, both insert, and break the law. The compiler sees the risk in each rule's **read set**, computed on the LIR: point reads by key, and predicate reads (scan, count, `any`, `all`, `min`, `max`) with the columns that partition them. A rule with a predicate read that another write can change needs one of these strategies, tried in order:
 
 | Order | Strategy | Applies when | Emits |
 |---|---|---|---|
@@ -105,7 +105,7 @@ race(book, book)  start: slot s with cap 1, no bookings
 
 Forced pairs are `bounded(2)` in transactions; larger groups are `sampled`. A backend that cannot script `store.barrier` reports these tests `not transferable`, and the rule's atomicity then rests on the backend token alone.
 
-Open: when serializable retry is exhausted, the caller gets a failure that is not in the rule's meaning. Across places the caller already handles `Unreachable`, and a timer or event is redelivered; inside one place there is no honest typed answer yet.
+When serializable retry is exhausted, the rule fails `Contended` ([card](01-language-card.md)): the one failure the store adds to a rule's meaning. A caller handles it like any other; a timer or a listener that ends with it is not run again ([30](30-type-rules.md#10-evaluation)).
 
 ## What a backend provides for `task`
 
@@ -117,7 +117,7 @@ A `task` spans many commits, calls out, uses replies and resumes. One model, on 
 | **attempt** | one pass over the steps; a new one begins only through `@retry` | (run, attempt number) |
 | **step** | each rule call, each outside call, each effect read (`now()`, `Id.fresh()`, `random`), by position | journal entry (run, attempt, position); key given to the outside (run, position) |
 
-A crash inside an attempt resumes that attempt: finished steps answer from the journal, and a step cut off mid-call repeats with the same outside key. A failure named in `@retry(on:)` ends the attempt; after backoff a new attempt runs every step again with the same outside keys, and when the last one fails the `exhausted` rule runs as the final step. A second start with the same run key replays a success; a failed run may start again.
+A crash inside an attempt resumes that attempt: finished steps answer from the journal, and a step cut off mid-call repeats with the same outside key. A failure named in `@retry(on:)` ends the attempt; after backoff a new attempt runs every step again with the same outside keys, and when the last one fails, the commit that ends the run enqueues the `exhausted` rule, which runs in its own. A second start with the same run key replays a success; a failed run may start again.
 
 **On a framework whose retry replays stored step results** (durable workflow engines, step-memoising job runners), the framework's retry is the card's crash resume, not the card's attempt.
 
@@ -131,7 +131,7 @@ A crash inside an attempt resumes that attempt: finished steps answer from the j
 
 One shortcut is legal: in a new attempt, a step under an `@idempotent` key may be answered from an earlier attempt's stored success, since running it again would replay that reply by definition. Every other step runs again. The difference is observable, so it is tested: another rule changes the state between two attempts, and the observation must show the repeated step's fresh effect.
 
-The backend must also provide: the journal entry in the same commit as the rule a step calls; durable timers for backoff, `@within(over: stop)` and `@on(every(...))`; and for `event`, an outbox row in the emitting rule's commit, delivered to each listener at least once, in that listener's own commit, in the order one rule emitted them. Duplicates are possible; listeners are tested with them.
+The backend must also provide: the journal entry in the same commit as the rule a step calls, and after the reply of an outside call; the values of the state a task body read, so a resumed attempt takes the same branches; durable timers for backoff, `@within(over: stop)` and `@on(every(...))`; and for `event`, an outbox row in the emitting rule's commit, delivered to each listener at least once, in that listener's own commit, in the order one rule emitted them. Duplicates are possible; listeners are tested with them.
 
 A backend **must refuse** a `task` when:
 
@@ -158,7 +158,7 @@ Task parity adds `crash` between any two steps and inside any outside call, and 
          {"edit": "drop @within; add a monitor", "evidence": "sampled, monitored"}]}
 ```
 
-Weakening a claim is a source edit by the author and shows in the guarantee diff. It is never a compiler choice. Among backends that do not refuse, the planner ([10](10-compiler-and-ir.md)) takes the one that carries the kind whole before expanding it.
+Weakening a claim is a source edit by the author and shows in the guarantee diff. It is never a compiler choice. The target is the author's `@target`: the compiler never moves an app to another backend ([10](10-compiler-and-ir.md)).
 
 ## Parity: the same tests on every backend
 
@@ -215,6 +215,8 @@ fn find_slot_fast(p: ref Page, key: ref Bytes) -> Option[u16] = foreign c "find_
 
 law fast_is_same(p: Page, key: Bytes) = find_slot_fast(ref p, ref key) == find_slot(p, key);
 ```
+
+Lending to a `foreign` function is a read, so `ref` is allowed in that call and nowhere else above `machine`.
 
 ## One system, several targets
 

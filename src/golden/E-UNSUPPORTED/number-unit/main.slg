@@ -1,0 +1,4 @@
+const wait: Int = 10ms; //~ E-UNSUPPORTED
+const size: Int = 4KiB; //~ E-UNSUPPORTED
+const share: Int = 70%; //~ E-UNSUPPORTED
+const byte: Int = 5u8; //~ E-UNSUPPORTED

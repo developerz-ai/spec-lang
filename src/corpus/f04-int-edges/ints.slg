@@ -115,7 +115,10 @@ test literal_spellings = {
   assert 0x20_0000_0000_0000 == two53;
 }
 
-test sums_and_products_pass_the_word(a: 4294967296..=9223372036854775808, b: 4294967296..=9223372036854775808) = {
+test sums_and_products_pass_the_word(
+  a: 4294967296..=9223372036854775808,
+  b: 4294967296..=9223372036854775808,
+) = {
   assert a + b - b == a;
   assert a * b >= two64;
   assert (a * b - a) == a * (b - 1);

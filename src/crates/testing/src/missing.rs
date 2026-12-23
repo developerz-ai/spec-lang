@@ -6,13 +6,13 @@
 //! it is false on the counterexample's start world and true on every world
 //! a sample of reached traces visited. Sampling, not proof: the offer says so.
 
-use crate::rng::{Rng, seed_for};
 use crate::scenario::Ctx;
 use crate::trace::{generate, prefix_rules};
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
+use spec_lang_world::{Rng, seed_for};
 
 /// Reached traces sampled to test a candidate law.
 const SAMPLE: u64 = 40;

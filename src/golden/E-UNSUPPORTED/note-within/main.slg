@@ -1,0 +1,2 @@
+@within(20) //~ E-UNSUPPORTED
+rule poll() = { }

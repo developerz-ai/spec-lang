@@ -1,6 +1,6 @@
 # Examples
 
-> **Design.** Nothing here runs yet. Whole programs that parse with the [grammar](25-grammar.md); types, names and meaning are unchecked.
+> **Design.** None of these programs runs: each uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. They parse with the [grammar](25-grammar.md); types, names and meaning are unchecked.
 
 ## Seats: pure logic, scenarios, laws
 
@@ -111,6 +111,7 @@ app Todo(rules: [complete], pages: [Dashboard]);
 
 ```slg
 use web;
+use http;
 use errors;
 use jobs;
 use postly.orgs;
@@ -128,7 +129,7 @@ entity Endpoint(
   id: Id[Endpoint],
   org: Id[orgs.Org],
   url: Url,
-  @secret secret: Hex[32],
+  @secret secret: Token,
   disabled: Option[Text[1..=200]] = none,
   created: Instant,
 );
@@ -155,7 +156,7 @@ entity Delivery(
   at: Instant,
 );
 
-type Issued(id: Id[Endpoint], url: Url, secret: Hex[32]);
+type Issued(id: Id[Endpoint], url: Url, secret: Token);
 type Announced(id: Id[posts.Post], slug: Text, title: Text, at: Option[Instant]);
 
 @status(409)
@@ -273,7 +274,7 @@ law cap_holds(t: Trace[add | remove], org: Id[orgs.Org]) =
   t.states.all(s => s.Endpoint.filter(it.org == org).size <= CAP);
 
 law seq_counts_from_one(t: Trace[deliver | record], e: Id[Endpoint]) =
-  t.states.all(s => s.Delivery.filter(it.endpoint == e).sort(it.seq).map(it.seq) == (1..=s.Delivery.filter(it.endpoint == e).size));
+  t.states.all(s => s.Delivery.filter(it.endpoint == e).sort(it.seq).map(it.seq) == (1..=s.Delivery.filter(it.endpoint == e).size).list);
 
 @given(orgs.seeded)
 test refuses_unroutable = {
@@ -327,7 +328,7 @@ test disables_once_and_stops_sending = {
 test publish_delivers_signed_to_live_endpoints = {
   let a = add(orgs.ada, org: orgs.acme, url: HOOK);
   let b = add(orgs.ada, org: orgs.acme, url: url"https://hooks.example.com/postly/2");
-  Endpoint[b.id].disabled = Some("gone");
+  for i in 1..=DISABLE_AFTER { record(b.id, post: posts.hello, attempt: i, out: Failed("gone"), took: 1s); }
   posts.publish(orgs.ada, id: posts.draft);
   tasks.drain();
   assert http.calls.map(it.url) == [HOOK];
@@ -351,7 +352,6 @@ component Grounded(on: Bool);
 const GRAVITY: Vec3[m/s²] = (0, -9.81, 0)[m/s²];
 
 @on(tick(60Hz))
-@after(input)
 @within(0.5ms, per: 10_000)
 @alloc(none)
 @post(pos.at.y >= 0m)
@@ -431,18 +431,21 @@ controller Speed(
 }
 
 plant Motor(
-  w: Float[rad/s],
-  temp: Float[K],
+  w: Float[rad/s] = 0[rad/s],
+  temp: Float[K] = 293[K],
   duty: Duty,
   k: 280[rad/s]..=320[rad/s],
   tau: 40ms..=60ms,
-) = { der(w) = (k * duty - w) / tau; }
+) = {
+  der(w) = (k * duty - w) / tau;
+  der(temp) = 0[K/s];
+}
 
 law settles(r: 0[rad/s]..=250[rad/s]) =
-  simulate(Speed, Motor, want: r, span: 2s).after(1s).all(it.w in r ± 2%);
+  simulate(Speed, Motor, want: r, measured: it.w, span: 2s).after(1s).all(it.w in r ± 2%);
 
 law no_overshoot(r: 0[rad/s]..=250[rad/s]) =
-  simulate(Speed, Motor, want: r, span: 2s).all(it.w <= r * 101%);
+  simulate(Speed, Motor, want: r, measured: it.w, span: 2s).all(it.w <= r * 101%);
 
 @target(cortex_m4)
 app Drive(rules: [Speed]);
@@ -453,39 +456,46 @@ app Drive(rules: [Speed]);
 ```slg
 use kernel;
 
+const FRAMES: Int = 128;                                   // a multiple of 64, or the last word hands out more
 type Frame = Addr where self mod 4KiB == 0;
 state used: Bitmap[FRAMES];
+
+fn frame_at(n: 0..<128) -> Frame = u64(n) * 4KiB;
+fn index_of(f: Frame) -> Int = f.div(4KiB, floor).int;
 
 @why("boot CPU only; SMP needs a lock")
 @uses(used.write, irq.off)
 @fails(OutOfMemory)
-@post(not old(used).test(result / 4KiB), used.count == old(used).count + 1)
+@post(not old(used).test(index_of(result)), used.count() == old(used).count() + 1)
 @within(2us)
+@alloc(none)
 pub rule alloc() -> own Frame = machine {
   let word = used.words.position(it != 0xFFFF_FFFF_FFFF_FFFF) else fail OutOfMemory;
   let bit = used.words[word].invert().trailing_zeros();
-  assert bit < 64;
   used.words[word] = used.words[word] bor (1u64 shl bit);
   return frame_at(word * 64 + bit);
 }
 
 @uses(used.write, irq.off)
-@post(not used.test(f / 4KiB))
-pub rule release(f: own Frame) = machine { used.clear(f / 4KiB); }
-
-@uses(cpu.tlb)
-pub rule flush_tlb(page: VirtAddr) = foreign asm "invlpg";
+pub rule release(f: own Frame) = machine { used.clear(index_of(f)); }
 
 law never_shared(t: Trace[alloc | release]) =
   t.states.all(s => s.live(Frame).distinct().size == s.live(Frame).size);
 
-law conserved(t: Trace[alloc | release]) = t.states.all(s => s.used.count == s.live(Frame).size);
+law conserved(t: Trace[alloc | release]) = t.states.all(s => s.used.count() == s.live(Frame).size);
+
+@why("without it a lawful world may hold a frame whose bit is clear, and alloc hands it out again")
+law marked(t: Trace[alloc | release]) = t.states.all(s => s.live(Frame).all(f => s.used.test(index_of(f))));
 ```
 
 ## B-tree page and WAL
 
 ```slg
 use storage;
+
+type TxId = u64;
+type PageId = u64;
+type Lsn = u64;
 
 @size(8KiB)
 @endian(little)
@@ -498,48 +508,64 @@ layout Page(
   slots: Array[u16, nslots],
   heap: Rest,
 ) {
-  law fits(p: Page) = 16B + p.nslots * 2B + p.heap.used <= 8KiB;
-  law sorted(p: Page) = p.keys.sorted();
+  fn keys(p: Page) -> List[Bytes] = ?keys;
+  fn get(p: Page, key: Bytes) -> Option[Bytes] = ?get;
+  fn has_room(p: Page, key: Bytes, value: Bytes) -> Bool = ?has_room;
+  rule insert(p: mut Page, key: Bytes, value: Bytes) = ?insert;
+
+  law fits(p: Page) = 16B + p.nslots.int * 2B + p.heap.size == 8KiB;
+  law sorted(p: Page) = p.keys() == p.keys().sort(it);
   law codec(p: Page) = decode(encode(p)) == p;
 }
 
-type Lsn = u64;
 type Record = Put(tx: TxId, page: PageId, key: Bytes, value: Bytes) | Commit(tx: TxId);
 state wal: Log[Record];
 state cache: Map[PageId, Page];
+state writers: Map[PageId, Set[TxId]];                    // since the page was last on disk
+state acked: Set[TxId];
 
-@uses(wal.write, cache.write)
+fn tx_of(r: Record) -> TxId = match r {
+  Put(tx, _, _, _) => tx;
+  Commit(tx) => tx;
+}
+
+fn recover(disk: List[Record]) -> List[Record] = disk.filter(r => Commit(tx_of(r)) in disk);
+
+@uses(wal.write, cache.write, writers.write)
 @guard(cache[id].has_room(key, value) else PageFull)
 @post(cache[id].lsn == result, cache[id].get(key) == Some(value))
 pub rule put(tx: TxId, id: PageId, key: Bytes, value: Bytes) -> Lsn = {
   wal.push(Put(tx, id, key, value));
-  let lsn = wal.size;
+  let lsn = u64(wal.size);
   cache[id].insert(key, value);
   cache[id].lsn = lsn;
+  writers[id] = (writers[id] else Set()) + Set(tx);
   return lsn;
 }
 
-@uses(wal.write, disk.sync)
+@uses(wal.write, disk.sync, acked.write)
 @fails(DiskError)
-@post(wal.durable >= result)
+@post(wal.durable >= result.int)
 pub rule commit(tx: TxId) -> Lsn = {
   wal.push(Commit(tx));
-  let lsn = wal.size;
+  let lsn = u64(wal.size);
   wal.sync();
+  acked.insert(tx);
   return lsn;
 }
 
-@uses(cache.write, disk.write)
-@guard(cache[id].lsn <= wal.durable else WalFirst, cache[id].committed else Pinned)
+@uses(cache.write, writers.write, wal.read, acked.read, disk.write)
+@guard(cache[id].lsn.int <= wal.durable else WalFirst, (writers[id] else Set()).all(it in acked) else Pinned)
 pub rule evict(id: PageId) = machine {
-  disk.pwrite(cache[id], at: id * 8KiB);
+  disk.pwrite(cache[id].encode(), at: id.int * 8KiB);
   cache.remove(id);
+  writers.remove(id);
 }
 
 law durable(t: Trace[put | commit | evict | crash]) =
-  t.states.all(s => s.wal.committed.all(it in recover(s.wal.disk)));
+  t.states.all(s => s.acked.all(tx => Commit(tx) in recover(s.wal.disk)));
 ```
 
 ## Limits
 
-All designer-written. None has run, so an example may hold a logic error that a test would find at once. The PID gains were picked with a throwaway Python simulation of the plant (nine corners of `k` and `tau`, six set points, 10 ms steps); that run is not the law being checked, and the script is not in this repo.
+All designer-written. None has run, so an example may hold a logic error that a test would find at once. The page's search and insert are holes. Movement adds and scales vectors with operators, which no doc allows yet ([03](03-types-and-claims.md#limits)). The PID gains were picked with a throwaway Python simulation of the plant (nine corners of `k` and `tau`, six set points, 10 ms steps); that run is not the law being checked, and the script is not in this repo.

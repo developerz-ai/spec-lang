@@ -24,19 +24,6 @@ Port of `docs/pocs/02-ledger/program.md`. `spec-lang test src/corpus/p02-ledger 
 
 ## Findings
 
-- **A law parameter and lawful start worlds disagree.** The design's `law history_explains(t: Trace[transfer], x: Id[Account])` is reported false "after 0 call(s) from a random lawful world", with a start world where the law does not hold for the printed `x`. The start was accepted as lawful for another value of `x`. Minimal program:
-
-```slg
-type K = 1..=4;
-state a: Map[K, Int];
-state b: Map[K, Int];
-@guard(k in a and k in b else No)
-rule bump(k: K) = { a[k] = a[k] + 1; b[k] = b[k] + 1; }
-law same(t: Trace[bump], x: K) =
-  t.states.all(s => x in s.a and x in s.b implies s.a[x] == s.b[x]);
-```
-
-  It prints `law same is false after 0 call(s) from a random lawful world`, `a -> Map(2 -> 0)`, `b -> Map(2 -> 1)`, `with x = 2`. With the quantifier inside (`s.a.keys.all(x => ...)`) it passes.
 - The design asks the engine to "say that such a start exists and show one". It does neither; the evidence line says only how many traces started from lawful worlds.
 
 ## Limits

@@ -1,0 +1,234 @@
+// f37-place-claims pins: a write to a part keeps every type written around
+// it. The value is of its place's type, a key of its map's key type, and
+// each claim on the way out to the state still holds of what it is written
+// on; so a part write of a record, a map or a list can break the claim of
+// the whole. A `var` with a written type keeps it at every write.
+// `expected.tsv` names the checks that must stop with E-CLAIM; a program
+// that looks only at the written value passes them all.
+
+type Raw(lo: Int, hi: Int);
+type Span = Raw where self.lo <= self.hi;
+type Desk(no: DeskNo, booked: Span, notes: List[Text] where self.size <= 2 = []);
+type DeskNo = 1..=9;
+type Floor = Map[DeskNo, Desk] where self.size <= 2;
+type Few = Set[Int] where self.size <= 2;
+type Pair = (Int, Int) where self != (0, 0);
+
+state shift: Span = Raw(0, hi: 8);
+state floors: Map[Text, Floor] where self.size <= 2;
+state queue: List[Percent] where self.sum() <= 100;
+state badges: Few;
+
+type Percent = 0..=100;
+
+fn desk(no: DeskNo) -> Desk = Desk(no, booked: Raw(1, hi: 2));
+
+@why("a shift starts when it is said to, never after its own end")
+@uses(shift.write)
+pub rule start_at(h: Int) = {
+  shift.lo = h;
+}
+
+@why("a desk stands on one floor, under its own number")
+@uses(floors.write)
+pub rule place(floor: Text, no: Int) = {
+  if not (floor in floors) { floors[floor] = Map(); }
+  floors[floor][no] = desk(1).with(no: no);
+}
+
+@why("a booking moves inside its desk, three steps into the state")
+@uses(floors.write)
+pub rule move(floor: Text, no: Int, lo: Int, hi: Int) = {
+  floors[floor][no].booked = Raw(lo, hi: hi);
+}
+
+@why("the end of a booking may move alone")
+@uses(floors.write)
+pub rule end_at(floor: Text, no: Int, hi: Int) -> Int = {
+  floors[floor][no].booked.hi = hi;
+  return floors[floor][no].booked.hi;
+}
+
+@why("a desk has room for two notes")
+@uses(floors.write)
+pub rule note(floor: Text, no: Int, text: Text) = {
+  floors[floor][no].notes.push(text);
+}
+
+@why("the shares of the queue never pass the whole")
+@uses(queue.write)
+pub rule enqueue(p: Percent) = {
+  queue.push(p);
+}
+
+@why("a share is changed where it stands")
+@uses(queue.write)
+pub rule reshare(at: Int, p: Int) = {
+  queue[at] = p;
+}
+
+@why("two badges are out at most")
+@uses(badges.write)
+pub rule badge(n: Int, back: Bool = false) = {
+  if back { badges.remove(n); } else { badges.insert(n); }
+}
+
+// The write to the shift is undone with the refusal the caller handles.
+@why("a late start is refused after it was written")
+@uses(shift.write)
+rule start_if_early(h: Int) -> Int = {
+  shift.lo = h;
+  if h > 5 { fail Late; }
+  return h;
+}
+
+@why("a late start falls back to the start of the day")
+@uses(shift.write)
+pub rule start_or_open(h: Int) -> Int = {
+  return start_if_early(h) else shift.lo;
+}
+
+test lawful_part_writes_pass = {
+  start_at(8);
+  assert shift == Raw(8, hi: 8);
+  place("attic", no: 1);
+  place("attic", no: 9);
+  move("attic", no: 9, lo: -4, hi: 4);
+  end_at("attic", no: 9, hi: -4) -> -4;
+  note("attic", no: 1, text: "warm");
+  note("attic", no: 1, text: "quiet");
+  assert floors["attic"][9].booked == Raw(-4, hi: -4);
+  assert floors["attic"][1].notes == ["warm", "quiet"];
+  enqueue(60);
+  enqueue(40);
+  reshare(0, p: 0);
+  assert queue == [0, 40];
+  badge(1);
+  badge(2);
+  badge(2);
+  badge(1, back: true);
+  badge(3);
+  assert badges == Set(2, 3);
+}
+
+test a_refused_write_is_undone = {
+  start_or_open(3) -> 3;
+  start_or_open(7) -> 3;
+  assert shift.lo == 3;
+}
+
+test a_missing_step_is_a_refusal = {
+  end_at("attic", no: 1, hi: 3) -> fail Missing;
+  place("attic", no: 1);
+  end_at("attic", no: 2, hi: 3) -> fail Missing;
+  note("cellar", no: 1, text: "damp") -> fail Missing;
+  reshare(0, p: 1) -> fail Missing;
+}
+
+test a_field_breaks_its_record = {
+  start_at(9);
+  assert shift.lo == 9;
+}
+
+test a_deep_field_breaks_a_record_on_the_way = {
+  place("attic", no: 1);
+  end_at("attic", no: 1, hi: 0) -> 0;
+}
+
+test a_whole_part_breaks_its_own_claim = {
+  place("attic", no: 1);
+  move("attic", no: 1, lo: 5, hi: 4);
+  assert floors["attic"][1].booked.lo == 5;
+}
+
+test an_entry_breaks_the_size_of_its_map = {
+  place("attic", no: 1);
+  place("attic", no: 2);
+  place("attic", no: 3);
+  assert floors["attic"].size == 3;
+}
+
+test an_entry_breaks_the_size_of_the_state = {
+  place("attic", no: 1);
+  place("cellar", no: 1);
+  place("roof", no: 1);
+  assert floors.size == 3;
+}
+
+test a_key_is_of_its_type = {
+  put_desk(10) -> 1;
+}
+
+@why("a desk of a known number under any key")
+@uses(floors.write)
+rule put_desk(key: Int) -> Int = {
+  floors["attic"] = Map();
+  floors["attic"][key] = desk(1);
+  return floors["attic"].size;
+}
+
+test a_push_breaks_a_list_in_a_record = {
+  place("attic", no: 1);
+  note("attic", no: 1, text: "a");
+  note("attic", no: 1, text: "b");
+  note("attic", no: 1, text: "c");
+  assert floors["attic"][1].notes.size == 3;
+}
+
+test an_item_breaks_the_sum_of_its_list = {
+  enqueue(60);
+  enqueue(40);
+  reshare(1, p: 41);
+  assert queue.sum() == 101;
+}
+
+test an_item_is_of_its_type = {
+  enqueue(60);
+  reshare(0, p: -1);
+  assert queue == [-1];
+}
+
+test an_insert_breaks_its_set = {
+  badge(1);
+  badge(2);
+  badge(3);
+  assert badges.size == 3;
+}
+
+// A `var` keeps the type written on it, and a record's field its own.
+@cases(5 -> 5, 1 -> 1, 9 -> 9)
+pub fn kept(n: Int) -> Int = {
+  var x: 1..=5 = 1;
+  x = n;
+  return x;
+}
+
+@cases(8 -> 8, 9 -> 9)
+pub fn moved(h: Int) -> Int = {
+  var s: Span = Raw(0, hi: 8);
+  s.lo = h;
+  return s.lo;
+}
+
+// The value, the key and the size of the whole, each broken once.
+@cases((1, 5) -> 6, (2, 0) -> 1, (2, 200) -> 201, (4, 1) -> 3, (3, 1) -> 3)
+pub fn shares(n: Int, p: Int) -> Int = {
+  var m: Map[1..=3, Percent] where self.size <= 2 = Map(1 -> 1, 2 -> 1);
+  m[n] = p;
+  return m.values.sum();
+}
+
+// No type is written on `d`: only the record's own field types hold.
+@cases(9 -> 9, 10 -> 10)
+pub fn renumbered(n: Int) -> Int = {
+  var d = desk(1);
+  d.no = n;
+  return d.no;
+}
+
+@cases((0, 1) -> (0, 1), (0, 0) -> (0, 0))
+pub fn paired(a: Int, b: Int) -> (Int, Int) = {
+  var p: Pair = (1, 1);
+  p = (a, b);
+  return p;
+}

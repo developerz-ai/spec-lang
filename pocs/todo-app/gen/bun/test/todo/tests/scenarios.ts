@@ -8,11 +8,13 @@ import * as check from "../../support/checks.ts";
 
 /** test numbers_start_at_one (todo/tests/scenarios.slg:8) */
 export function numbersStartAtOne(w: World): null {
-  check.expect(
+  check.gives(
+    rt.int,
     () => board.add(w, "milk"),
     () => 1n,
   );
-  check.expect(
+  check.gives(
+    rt.int,
     () => board.add(w, "bread", undefined, rt.OrdSet.of(rt.text, ["shop", "home"])),
     () => 2n,
   );
@@ -22,16 +24,19 @@ export function numbersStartAtOne(w: World): null {
 
 /** test numbers_are_never_reused (todo/tests/scenarios.slg:14) */
 export function numbersAreNeverReused(w: World): null {
-  check.expect(
+  check.gives(
+    rt.int,
     () => board.add(w, "a"),
     () => 1n,
   );
-  check.expect(
+  check.gives(
+    rt.int,
     () => board.add(w, "b"),
     () => 2n,
   );
   board.remove(w, 2n);
-  check.expect(
+  check.gives(
+    rt.int,
     () => board.add(w, "c"),
     () => 3n,
   );
@@ -63,9 +68,9 @@ export function listAllAndByTag(w: World): null {
 /** test done_and_reopen_move_once (todo/tests/scenarios.slg:39) */
 export function doneAndReopenMoveOnce(w: World): null {
   board.done(w, 2n);
-  check.expectFail(() => board.done(w, 2n), "AlreadyDone");
+  check.fails(rt.unit, () => board.done(w, 2n), "AlreadyDone");
   board.reopen(w, 2n);
-  check.expectFail(() => board.reopen(w, 2n), "NotDone");
+  check.fails(rt.unit, () => board.reopen(w, 2n), "NotDone");
   check.assert(w.fx.out.text() === "2 [x] plain\n2 [ ] plain\n");
   return null;
 }
@@ -84,7 +89,8 @@ export function renameKeepsTheRest(w: World): null {
 
 /** test clear_removes_only_done (todo/tests/scenarios.slg:54) */
 export function clearRemovesOnlyDone(w: World): null {
-  check.expect(
+  check.gives(
+    rt.int,
     () => board.clear(w),
     () => 1n,
   );
@@ -99,10 +105,10 @@ export function unknownNumbersAreRefused(w: World, no: bigint): null {
   if (no <= 4n) {
     return null;
   }
-  check.expectFail(() => board.done(w, no), "NoTask");
-  check.expectFail(() => board.reopen(w, no), "NoTask");
-  check.expectFail(() => board.rename(w, no, "x"), "NoTask");
-  check.expectFail(() => board.remove(w, no), "NoTask");
+  check.fails(rt.unit, () => board.done(w, no), "NoTask");
+  check.fails(rt.unit, () => board.reopen(w, no), "NoTask");
+  check.fails(rt.unit, () => board.rename(w, no, "x"), "NoTask");
+  check.fails(rt.unit, () => board.remove(w, no), "NoTask");
   check.assert(w.fx.out.text() === "");
   return null;
 }

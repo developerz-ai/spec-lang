@@ -48,7 +48,7 @@ class KeysPretend implements KeysHandler {
   restore(): void {}
 }
 
-/** Fresh handlers: each test starts with none of their state. */
+/** Fresh handlers: each check starts with none of their state. */
 export function pretend(): Handlers {
   return { out: new OutPretend(), screen: new ScreenPretend(), keys: new KeysPretend() };
 }

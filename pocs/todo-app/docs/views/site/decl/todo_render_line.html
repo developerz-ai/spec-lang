@@ -15,9 +15,11 @@
 <h2>Source</h2>
 <pre>@cases(
   Task(1, title: &quot;milk&quot;) -&gt; &quot;1 [ ] milk&quot;,
-  Task(2, title: &quot;ship&quot;, status: Done, priority: High, tags: Set(&quot;work&quot;)) -&gt; &quot;2 [x] ship !high #work&quot;,
+  Task(2, title: &quot;ship&quot;, status: Done, priority: High, tags: Set(&quot;work&quot;))
+    -&gt; &quot;2 [x] ship !high #work&quot;,
 )
-pub fn line(t: Task) -&gt; Text = &quot;{t.no} [{mark(t.status)}] {t.title}{badge(t.priority)}{tag_text(t.tags)}&quot;;</pre>
+pub fn line(t: Task) -&gt; Text =
+  &quot;{t.no} [{mark(t.status)}] {t.title}{badge(t.priority)}{tag_text(t.tags)}&quot;;</pre>
 <h2>Notes</h2>
 <table>
 <tr><th><code>@cases</code></th><td><code>Task(1, title: &quot;milk&quot;) -&gt; &quot;1 [ ] milk&quot;</code></td></tr>

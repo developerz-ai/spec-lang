@@ -13,6 +13,7 @@ module Checks
       Hop::World.step(Hop::Tests::Touches.rest)
       Spec.assert(Hop::World.taken == Spec::Sets.of([3]))
       Spec.assert(Spec.effect("cli.out", :text) == "1 gem 3\n")
+      nil
     end
     SUITE.test(
       "hop.tests.touches.a_gem_is_taken_once",
@@ -26,6 +27,7 @@ module Checks
       Hop::World.step(Hop::Tests::Touches.rest)
       Spec.assert(Hop::World.lives == 2)
       Spec.assert(Hop::World.taken == Spec::Sets.of([1]))
+      nil
     end
     SUITE.test(
       "hop.tests.touches.a_fall_keeps_the_gems",
@@ -39,6 +41,7 @@ module Checks
       Hop::World.step(Hop::Tests::Touches.rest)
       Spec.assert(Hop::World.lives == 2)
       Spec.assert(Hop::World.crawlers.key?(1))
+      nil
     end
     SUITE.test(
       "hop.tests.touches.rising_into_a_crawler_hurts",
@@ -53,6 +56,7 @@ module Checks
       Spec.assert(!Hop::World.crawlers.key?(1))
       Spec.assert(Hop::World.player.vel.y == 24)
       Spec.assert(Hop::World.lives == 3)
+      nil
     end
     SUITE.test(
       "hop.tests.touches.a_stomp_removes_the_crawler",
@@ -67,6 +71,7 @@ module Checks
       Spec.assert(Hop::World.lives == 2)
       Spec.assert(Hop::World.player.at == Hop::Levels.meadow.start)
       Spec.assert(Hop::World.crawlers.key?(1))
+      nil
     end
     SUITE.test(
       "hop.tests.touches.a_crawler_hurts_from_the_side",
@@ -79,6 +84,7 @@ module Checks
       Hop::World.step(Hop::Tests::Touches.rest)
       Spec.assert(Hop::World.lives == 2)
       Spec.assert(Hop::World.mode == Hop::Model::Mode::Playing)
+      nil
     end
     SUITE.test(
       "hop.tests.touches.falling_out_costs_a_life",
@@ -92,6 +98,7 @@ module Checks
       Spec.assert(Hop::World.lives == 0)
       Spec.assert(Hop::World.mode == Hop::Model::Mode::Lost)
       Spec::Testing.fails("Over", -> { Hop::World.step(Hop::Tests::Touches.rest) })
+      nil
     end
     SUITE.test(
       "hop.tests.touches.the_last_life_ends_the_game",
@@ -104,6 +111,7 @@ module Checks
       Hop::World.step(Hop::Tests::Touches.rest)
       Spec.assert(Hop::World.mode == Hop::Model::Mode::Won)
       Spec::Testing.fails("Over", -> { Hop::World.step(Hop::Tests::Touches.rest) })
+      nil
     end
     SUITE.test(
       "hop.tests.touches.reaching_the_flag_wins",
@@ -122,6 +130,7 @@ module Checks
       Spec.assert(Hop::World.ticks == 0)
       Spec.assert(Hop::World.crawlers.size == 2)
       Spec.assert(Hop::World.player.at == Hop::Levels.ridge.start)
+      nil
     end
     SUITE.test(
       "hop.tests.touches.starting_again_resets_everything",

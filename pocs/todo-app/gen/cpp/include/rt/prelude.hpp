@@ -10,6 +10,8 @@
 #include <tuple>
 #include <variant>
 
+#include "rt/atomic.hpp"
+#include "rt/budget.hpp"
 #include "rt/collections.hpp"
 #include "rt/halt.hpp"
 #include "rt/int.hpp"

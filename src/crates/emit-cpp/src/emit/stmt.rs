@@ -1,11 +1,11 @@
 //! Statements, places, and bodies that end by giving a value.
 
 use super::expr::needs_statements;
-use super::{Code, Fx, prims};
-use crate::facts::any_order;
+use super::{Code, Declared, Fx, prims};
 use crate::names::string_literal;
-use spec_lang_lir::LTy;
+use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::*;
+use spec_lang_lir::{LTy, Param, Prim, walk};
 use std::fmt::Write;
 
 /// What `return` means where a body is printed.
@@ -51,25 +51,21 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// `e;` for its effects.
-    fn discard(&mut self, e: &Expr, out: &mut String) {
+    pub fn discard(&mut self, e: &Expr, out: &mut String) {
         if matches!(e.kind, ExprKind::Unit) {
             return;
         }
         let code = self.expr(e);
-        // A call of a void function is printed as `call, rt::unit` where a value is wanted.
-        if let Some(call) = code.s.strip_suffix(", rt::unit")
-            && code.p == 1
-        {
-            let _ = writeln!(out, "{call};");
-        } else if matches!(
+        let is_call = matches!(
             e.kind,
             ExprKind::CallFn { .. }
                 | ExprKind::CallRule { .. }
                 | ExprKind::Effect { .. }
                 | ExprKind::Fail { .. }
                 | ExprKind::Hole(_)
-        ) {
-            let _ = writeln!(out, "{};", code.s);
+        );
+        if is_call {
+            let _ = writeln!(out, "{};", without_value(&code));
         } else {
             let _ = writeln!(out, "static_cast<void>({});", code.s);
         }
@@ -77,12 +73,8 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     /// The statements of a block, in a scope of their own. A block that can end without `return` gives `()`.
     pub fn block(&mut self, b: &Block, out: &mut String, ret: Ret) {
-        self.push_scope();
-        for s in &b.stmts {
-            self.stmt(s, out, ret);
-        }
-        self.pop_scope();
-        if ret == Ret::Value && !always_returns(&b.stmts) {
+        self.nested(b, out, ret);
+        if ret == Ret::Value && !walk::diverges(&b.stmts) {
             if b.ty == LTy::Unit {
                 out.push_str("return rt::unit;\n");
             } else {
@@ -103,8 +95,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         match &s.kind {
             StmtKind::Let { name, mutable, check, value, ty } => {
                 let v = self.expr(value);
-                let cpp = self.declare(name);
-                let unused = self.mark(&cpp);
+                let Declared { mark: unused, name: cpp } = self.declare(name);
                 let konst = if *mutable { "" } else { "const " };
                 // A variable that is assigned later keeps its declared type, whatever the first value's C++ type.
                 let decl = if *mutable || matches!(value.ty, LTy::Never) { self.g.ty(ty) } else { "auto".into() };
@@ -117,7 +108,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             StmtKind::Mutate { place, op, args } => self.mutate(place, *op, args, out),
             StmtKind::Expr(e) => match &e.kind {
                 ExprKind::Match { scrutinee, arms } => self.match_(scrutinee, arms, out, Ret::Void, false),
-                ExprKind::Block(b) if !contains_return(&b.stmts) => {
+                ExprKind::Block(b) if !walk::returns(&b.stmts) => {
                     out.push_str("{\n");
                     self.nested(b, out, Ret::Void);
                     out.push_str("}\n");
@@ -145,17 +136,15 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             StmtKind::For { var, iter, body, .. } => {
                 // The list is read once, before the loop: a place the body may change is copied first.
-                let fx = self.g.facts.block(body);
                 let place = matches!(iter.kind, ExprKind::Local(_) | ExprKind::State(_) | ExprKind::Field { .. });
                 let mut items = self.expr(iter).at(2);
-                if place && (fx.writes_local || fx.writes_state) {
+                if place && !self.g.facts.block(body).commutes(&self.g.facts.expr(iter)) {
                     let copy = self.fresh("items");
                     let _ = writeln!(out, "const auto {copy} = {items};");
                     items = copy;
                 }
                 self.push_scope();
-                let name = self.declare(var);
-                let unused = self.mark(&name);
+                let Declared { mark: unused, name } = self.declare(var);
                 let _ = writeln!(out, "for ({unused}const auto& {name} : {items}) {{");
                 self.nested(body, out, ret);
                 self.pop_scope();
@@ -193,59 +182,109 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     fn expect(&mut self, subject: &Expr, expect: &Expected, out: &mut String) {
-        match expect {
-            Expected::Value(x) => {
-                let s = self.thunk(subject);
-                let want = self.thunk(x);
-                let _ = writeln!(out, "rt::test::expect_value({s}, {want});");
-            }
-            Expected::Fail { name, args } => {
+        let answer = self.answer(subject, expect);
+        let _ = writeln!(out, "rt::test::step({answer});");
+    }
+
+    /// How `subject` went against what is expected of it, as an `rt::test::Answer`.
+    pub fn answer(&mut self, subject: &Expr, expect: &Expected) -> String {
+        let subject = match expect {
+            Expected::Value(_) => self.thunk(subject),
+            Expected::Fail { .. } => {
                 let mut body = String::new();
                 self.push_scope();
                 self.tail(subject, &mut body, Ret::Void);
                 self.pop_scope();
+                format!("[&] {{\n{body}}}")
+            }
+        };
+        self.against(&subject, expect)
+    }
+
+    /// The same for a call of a test's steps, which are no declaration of the program.
+    pub fn answer_of_call(
+        &mut self,
+        name: &str,
+        params: &[Param],
+        args: &[Option<Expr>],
+        ty: &LTy,
+        expect: &Expected,
+    ) -> String {
+        let machine = self.ctx(self.span);
+        let call = self.call(name, Some(machine), params, args, ty, *ty == LTy::Unit);
+        let subject = match expect {
+            Expected::Value(_) => format!("[&]() -> {} {{ return {}; }}", self.g.ty(ty), call.at(2)),
+            Expected::Fail { .. } => format!("[&] {{ {}; }}", without_value(&call)),
+        };
+        self.against(&subject, expect)
+    }
+
+    fn against(&mut self, subject: &str, expect: &Expected) -> String {
+        match expect {
+            Expected::Value(x) => format!("rt::test::gives({subject}, {})", self.thunk(x)),
+            Expected::Fail { name, args } => {
                 let data: Vec<String> = args.iter().map(|a| format!("rt::Dyn{{{}}}", self.expr(a).at(2))).collect();
-                let wanted = if data.is_empty() {
-                    string_literal(name)
-                } else {
-                    format!("[&] {{ return rt::Failure{{{}, {{{}}}}}; }}", string_literal(name), data.join(", "))
-                };
-                let _ = writeln!(out, "rt::test::expect_fail([&] {{\n{body}}}, {wanted});");
+                let data = if data.is_empty() { String::new() } else { format!(", {{{}}}", data.join(", ")) };
+                let wanted = format!("[&] {{ return rt::Failure{{{}{data}}}; }}", string_literal(name));
+                format!("rt::test::refuses({subject}, {wanted})")
             }
         }
     }
 
-    /// The place as a C++ lvalue: every key but a last map key must be there (Missing).
-    fn place(&mut self, p: &Place, keys: &[Code], read: bool) -> (String, Option<Code>) {
-        let mut at = match &p.root {
+    // ---- writes ----
+
+    /// The keys of a place as names, so the place can be said twice; `out` binds the others in order.
+    fn named_keys(&mut self, keys: Vec<Code>, exprs: &[&Expr], out: &mut String) -> Vec<Code> {
+        let named = |e: &Expr| matches!(e.kind, ExprKind::Local(_));
+        let mut all = Vec::new();
+        for (key, e) in keys.into_iter().zip(exprs) {
+            all.push(if named(e) {
+                key
+            } else {
+                let name = self.fresh("key");
+                let _ = writeln!(out, "const auto {name} = {};", key.at(2));
+                Code::atom(name)
+            });
+        }
+        all
+    }
+
+    /// The place `steps` name inside `root`: every key must be there (Missing).
+    fn walk_place(&self, root: &str, steps: &[PlaceStep], keys: &[String]) -> String {
+        let mut keys = keys.iter();
+        let mut at = root.to_string();
+        for step in steps {
+            at = match step {
+                PlaceStep::Field { ty, index } => self.g.field(&at, *ty, None, *index),
+                PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) => {
+                    format!("rt::at({at}, {})", keys.next().map_or("", String::as_str))
+                }
+            };
+        }
+        at
+    }
+
+    /// The root of a place as C++ reads it.
+    fn root(&mut self, p: &Place) -> String {
+        match &p.root {
             PlaceRoot::State(s) => format!("{}.world.{}", self.ctx(self.span), self.g.state_field(*s)),
             PlaceRoot::Local(n) => self.local(n),
-        };
-        let mut keys = keys.iter();
-        for (i, step) in p.path.iter().enumerate() {
-            let last = i + 1 == p.path.len();
-            match step {
-                PlaceStep::Field { ty, index } => {
-                    at = self.g.field(&at, *ty, None, *index);
-                }
-                PlaceStep::MapKey(_) if last && !read => return (at, keys.next().cloned()),
-                PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) => {
-                    let k = keys.next().map(|k| k.at(2)).unwrap_or_default();
-                    at = format!("rt::at({at}, {k})");
-                }
-            }
         }
-        (at, None)
     }
 
-    fn key_exprs(p: &Place) -> Vec<&Expr> {
-        p.path
-            .iter()
-            .filter_map(|s| match s {
-                PlaceStep::MapKey(k) | PlaceStep::ListIndex(k) => Some(k),
-                PlaceStep::Field { .. } => None,
-            })
-            .collect()
+    /// A place inside a state as `rt::Atomic` writes it: the state, and the path into it with its keys.
+    fn state_place(&self, root: &str, steps: &[PlaceStep], keys: &[Code]) -> String {
+        if steps.is_empty() {
+            return root.to_string();
+        }
+        let names: Vec<String> =
+            (1..=keys.len()).map(|i| if i == 1 { "key".into() } else { format!("key_{i}") }).collect();
+        let captures: Vec<String> = names.iter().zip(keys).map(|(n, k)| format!("{n} = {}", k.at(2))).collect();
+        let inside = self.walk_place("state", steps, &names);
+        format!(
+            "rt::Place{{{root}, [{}](auto& state) -> decltype(auto) {{ return ({inside}); }}}}",
+            captures.join(", ")
+        )
     }
 
     fn place_name(&self, p: &Place) -> String {
@@ -255,106 +294,148 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// The value, then the keys, then `conform`, then the write.
+    /// The claims of the values around a written place, on what the write made of them.
+    fn around(&mut self, p: &Place, root: &str, keys: &[Code], out: &mut String) {
+        for (depth, claim) in &p.around {
+            let mut at = self.walk_place(root, &p.path[..*depth as usize], &texts(keys));
+            if at.contains('(') {
+                let name = self.fresh("around");
+                let _ = writeln!(out, "const auto& {name} = {at};");
+                at = name;
+            }
+            let holds = self.claim(*claim, &at);
+            let what = string_literal(&format!("a write inside {}", self.place_name(p)));
+            let _ = writeln!(out, "rt::claim({holds}, {what});");
+        }
+    }
+
+    /// What finding a place does before the write: inside a local, C++ may look for a key before it has the value.
+    /// `rt::Atomic` is handed the value first.
+    fn finding(p: &Place) -> Effects {
+        let mut fx = Effects::default();
+        if matches!(p.root, PlaceRoot::Local(_)) && walk::keys(p).next().is_some() {
+            fx.fails.insert("Missing".into());
+        }
+        fx
+    }
+
+    /// The value, then the keys, then `conform` of both, then the write, then the claims around it.
     fn assign(&mut self, p: &Place, value: &Expr, out: &mut String) {
-        let keys = Self::key_exprs(p);
-        let mut parts = vec![value];
-        parts.extend(keys.iter().copied());
-        let fx: Vec<_> = parts.iter().map(|e| self.g.facts.effects(e)).collect();
-        let full = self.expr(value);
-        let mut v = Code::atom(self.expr_typed(value));
-        let mut key_codes: Vec<Code> = keys.iter().map(|k| self.expr(k)).collect();
-        let checked = p.check.as_ref().filter(|c| self.g.facts.checks(c));
-        let hoist_keys = checked.is_some() && fx[1..].iter().any(|k| k.can_fail() || k.hard);
-        if checked.is_some() || !any_order(&fx) {
+        let keys: Vec<&Expr> = walk::keys(p).collect();
+        let checked = p.check.as_ref().filter(|c| self.g.checks(c));
+        let key_checked = p.key.as_ref().filter(|c| self.g.checks(c));
+        let what = string_literal(&format!("a write to {}", self.place_name(p)));
+        let then = Self::finding(p);
+        // A value stands inside the write only when no check comes between the two.
+        let named = if checked.is_some() || key_checked.is_some() {
             let name = self.fresh("value");
-            let _ = writeln!(out, "{} {name} = {};", self.g.ty(&value_ty(p, value)), v.s);
-            v = Code::atom(format!("std::move({name})"));
-            if hoist_keys {
-                for k in &mut key_codes {
-                    let key = self.fresh("key");
-                    let _ = writeln!(out, "const auto {key} = {};", k.at(2));
-                    *k = Code::atom(key);
+            let _ = writeln!(out, "{} {name} = {};", self.g.ty(&value_ty(p, value)), self.expr_typed(value));
+            Some(name)
+        } else {
+            None
+        };
+        let (v, mut key_codes) = match &named {
+            Some(name) => (format!("std::move({name})"), self.siblings(&keys, "key", &then, out)),
+            None => {
+                let parts: Vec<&Expr> = std::iter::once(value).chain(keys.iter().copied()).collect();
+                let mut codes = self.siblings(&parts, "value", &then, out);
+                (codes.remove(0).at(2), codes)
+            }
+        };
+        if checked.is_some() || key_checked.is_some() || !p.around.is_empty() {
+            key_codes = self.named_keys(key_codes, &keys, out);
+        }
+        if let (Some(d), Some(name)) = (checked, &named)
+            && let Some(c) = self.conform(d, name)
+        {
+            let _ = writeln!(out, "rt::claim({c}, {what});");
+        }
+        if let (Some(d), Some(key)) = (key_checked, key_codes.last())
+            && let Some(c) = self.conform(d, &key.at(16))
+        {
+            let _ = writeln!(out, "rt::claim({c}, {what});");
+        }
+        let root = self.root(p);
+        let is_state = matches!(p.root, PlaceRoot::State(_));
+        let machine = if is_state { self.ctx(self.span) } else { String::new() };
+        let write = match (p.path.split_last(), key_codes.split_last()) {
+            // The last key is added or replaced: only what is before it must be there.
+            (Some((PlaceStep::MapKey(_), before)), Some((key, inner))) => {
+                if is_state {
+                    format!("{machine}.put({}, {}, {v});", self.state_place(&root, before, inner), key.at(2))
+                } else {
+                    let map = self.walk_place(&root, before, &texts(inner));
+                    format!("{map}.insert_or_assign({}, {v});", key.at(2))
                 }
             }
-            if let Some(c) = checked.and_then(|c| self.conform(c, &name)) {
+            _ if is_state => format!("{machine}.assign({}, {v});", self.state_place(&root, &p.path, &key_codes)),
+            _ => format!("{} = {v};", self.walk_place(&root, &p.path, &texts(&key_codes))),
+        };
+        let _ = writeln!(out, "{write}");
+        self.around(p, &root, &key_codes, out);
+    }
+
+    /// The arguments, then the keys, the primitive in place, `conform`, the claims around it.
+    fn mutate(&mut self, p: &Place, op: Prim, args: &[Expr], out: &mut String) {
+        let keys: Vec<&Expr> = walk::keys(p).collect();
+        let parts: Vec<&Expr> = args.iter().chain(keys.iter().copied()).collect();
+        let mut codes = self.siblings(&parts, "arg", &Self::finding(p), out);
+        let mut key_codes = codes.split_off(args.len());
+        let checked = p.check.as_ref().filter(|c| self.g.checks(c));
+        let is_state = matches!(p.root, PlaceRoot::State(_));
+        let in_place = prims::in_place(op);
+        if checked.is_some() || !p.around.is_empty() || in_place.is_none() {
+            key_codes = self.named_keys(key_codes, &keys, out);
+        }
+        let root = self.root(p);
+        let at = self.walk_place(&root, &p.path, &texts(&key_codes));
+        let all = texts(&codes).join(", ");
+        let write = match in_place {
+            Some(method) if is_state => {
+                format!("{}.{method}({}, {all});", self.ctx(self.span), self.state_place(&root, &p.path, &key_codes))
+            }
+            Some(method @ ("insert" | "erase")) => format!("{at}.{method}({all});"),
+            Some(method) => format!("rt::{method}({at}, {all});"),
+            None => {
+                let mut operands = vec![Code::atom(at.clone())];
+                operands.extend(codes);
+                let made = prims::apply(op, &operands).at(2);
+                if is_state {
+                    let place = self.state_place(&root, &p.path, &key_codes);
+                    format!("{}.assign({place}, {made});", self.ctx(self.span))
+                } else {
+                    format!("{at} = {made};")
+                }
+            }
+        };
+        let _ = writeln!(out, "{write}");
+        if let Some(c) = checked {
+            let mut at = at;
+            if !keys.is_empty() {
+                let name = self.fresh("place");
+                let _ = writeln!(out, "const auto& {name} = {at};");
+                at = name;
+            }
+            if let Some(c) = self.conform(c, &at) {
                 let what = string_literal(&format!("a write to {}", self.place_name(p)));
                 let _ = writeln!(out, "rt::claim({c}, {what});");
             }
         }
-        match self.place(p, &key_codes, false) {
-            (map, Some(key)) => {
-                let v = if v.s == "{}" { full.at(2) } else { v.s };
-                let _ = writeln!(out, "{map}.insert_or_assign({}, {v});", key.at(2));
-            }
-            (at, None) => {
-                let _ = writeln!(out, "{at} = {};", v.s);
-            }
-        }
+        self.around(p, &root, &key_codes, out);
     }
+}
 
-    /// The arguments, then the keys, the place read, the primitive, `conform`, the write: done in place.
-    fn mutate(&mut self, p: &Place, op: spec_lang_lir::Prim, args: &[Expr], out: &mut String) {
-        let keys = Self::key_exprs(p);
-        let mut parts: Vec<&Expr> = args.iter().collect();
-        parts.extend(keys.iter().copied());
-        let fx: Vec<_> = parts.iter().map(|e| self.g.facts.effects(e)).collect();
-        let mut arg_codes: Vec<Code> = args.iter().map(|a| self.expr(a)).collect();
-        if !any_order(&fx) {
-            for a in &mut arg_codes {
-                let name = self.fresh("arg");
-                let _ = writeln!(out, "const auto {name} = {};", a.at(2));
-                *a = Code::atom(name);
-            }
-        }
-        let key_codes: Vec<Code> = keys.iter().map(|k| self.expr(k)).collect();
-        let (mut at, _) = self.place(p, &key_codes, true);
-        let checked = p.check.as_ref().filter(|c| self.g.facts.checks(c));
-        if checked.is_some() && !keys.is_empty() {
-            let name = self.fresh("place");
-            let _ = writeln!(out, "auto& {name} = {at};");
-            at = name;
-        }
-        match prims::in_place(op, &at, &arg_codes) {
-            Some(stmt) => {
-                let _ = writeln!(out, "{stmt}");
-            }
-            None => {
-                let mut all = vec![Code::atom(at.clone())];
-                all.extend(arg_codes);
-                let _ = writeln!(out, "{at} = {};", prims::apply(op, &all).at(2));
-            }
-        }
-        if let Some(c) = checked.and_then(|c| self.conform(c, &at)) {
-            let what = string_literal(&format!("a write to {}", self.place_name(p)));
-            let _ = writeln!(out, "rt::claim({c}, {what});");
-        }
-    }
+/// A call as a statement: one of a void function is printed as `call, rt::unit` where a value is wanted.
+fn without_value(code: &Code) -> &str {
+    code.s.strip_suffix(", rt::unit").unwrap_or(&code.s)
+}
+
+/// Each code where an argument stands.
+fn texts(codes: &[Code]) -> Vec<String> {
+    codes.iter().map(|c| c.at(2)).collect()
 }
 
 /// The type a written value has: the place's.
 fn value_ty(p: &Place, value: &Expr) -> LTy {
     if matches!(value.ty, LTy::Never) { p.ty.clone() } else { value.ty.clone() }
-}
-
-/// Whether every path through the statements ends in a `return` or never ends.
-pub fn always_returns(stmts: &[Stmt]) -> bool {
-    stmts.last().is_some_and(|s| match &s.kind {
-        StmtKind::Return(_) => true,
-        StmtKind::Expr(e) => matches!(e.ty, LTy::Never),
-        StmtKind::If { then, els: Some(els), .. } => always_returns(&then.stmts) && always_returns(&els.stmts),
-        _ => false,
-    })
-}
-
-/// Whether a `return` of these statements would leave them (not one inside a nested block expression).
-pub fn contains_return(stmts: &[Stmt]) -> bool {
-    stmts.iter().any(|s| match &s.kind {
-        StmtKind::Return(_) => true,
-        StmtKind::For { body, .. } | StmtKind::While { body, .. } => contains_return(&body.stmts),
-        StmtKind::If { then, els, .. } => {
-            contains_return(&then.stmts) || els.as_ref().is_some_and(|b| contains_return(&b.stmts))
-        }
-        _ => false,
-    })
 }

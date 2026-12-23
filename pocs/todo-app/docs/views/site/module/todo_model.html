@@ -39,15 +39,37 @@ end
 <pre>// todo.model: what a task is. Data and the claims on it; no state, no effects.
 
 @why(&quot;a title fits on one line of a terminal list&quot;)
-@cases(&quot;milk&quot; -&gt; true, &quot;&quot; -&gt; false, &quot;   &quot; -&gt; false, &quot;a\tb&quot; -&gt; false, &quot;\u{3000}&quot; -&gt; false, &quot;a\u{2028}b&quot; -&gt; false, &quot;a\u{0085}b&quot; -&gt; false)
+@cases(
+  &quot;milk&quot; -&gt; true,
+  &quot;&quot; -&gt; false,
+  &quot;   &quot; -&gt; false,
+  &quot;a\tb&quot; -&gt; false,
+  &quot;\u{3000}&quot; -&gt; false,
+  &quot;a\u{2028}b&quot; -&gt; false,
+  &quot;a\u{0085}b&quot; -&gt; false,
+)
 pub fn is_title(t: Text) -&gt; Bool =
-  t.trim().size &gt;= 1 and t.size &lt;= 200 and t.bytes.all(it &gt;= 32 and it != 127)
-  and not t.contains(&quot;\u{0085}&quot;) and not t.contains(&quot;\u{2028}&quot;) and not t.contains(&quot;\u{2029}&quot;);
+  t.trim().size &gt;= 1
+  and t.size &lt;= 200
+  and t.bytes.all(it &gt;= 32 and it != 127)
+  and not t.contains(&quot;\u{0085}&quot;)
+  and not t.contains(&quot;\u{2028}&quot;)
+  and not t.contains(&quot;\u{2029}&quot;);
 
 @why(&quot;a tag is typed in a shell without quotes, and never reads as a flag&quot;)
-@cases(&quot;home&quot; -&gt; true, &quot;deep-work&quot; -&gt; true, &quot;Home&quot; -&gt; false, &quot;&quot; -&gt; false, &quot;a b&quot; -&gt; false, &quot;-x&quot; -&gt; false, &quot;--all&quot; -&gt; false)
+@cases(
+  &quot;home&quot; -&gt; true,
+  &quot;deep-work&quot; -&gt; true,
+  &quot;Home&quot; -&gt; false,
+  &quot;&quot; -&gt; false,
+  &quot;a b&quot; -&gt; false,
+  &quot;-x&quot; -&gt; false,
+  &quot;--all&quot; -&gt; false,
+)
 pub fn is_tag(t: Text) -&gt; Bool =
-  1 &lt;= t.size &lt;= 32 and t.bytes.all(97 &lt;= it &lt;= 122 or 48 &lt;= it &lt;= 57 or it == 45) and not t.starts_with(&quot;-&quot;);
+  1 &lt;= t.size &lt;= 32
+  and t.bytes.all(97 &lt;= it &lt;= 122 or 48 &lt;= it &lt;= 57 or it == 45)
+  and not t.starts_with(&quot;-&quot;);
 
 pub type Title = Text where is_title(self);
 pub type Tag = Text where is_tag(self);

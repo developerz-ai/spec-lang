@@ -1,0 +1,7 @@
+fn count(n: Int) -> Int = if n == 0 then 0 else count(n - 1) + 1; //~ E-RUNTIME E-RUNTIME
+
+@cases((5) -> 5, (-1) -> 0)
+pub fn endless(n: Int) -> Int = count(n);
+
+test the_others_still_run = { assert count(9) == 9; }
+test drawn(n: Int) = { assert count(-1 - n.abs()) == 0; }

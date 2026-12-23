@@ -4,32 +4,45 @@
 
 use crate::code::uses;
 use crate::cx::{Cx, Mode};
-use crate::names::ident;
+use crate::names::{bare, ident};
 use spec_lang_diag::Diag;
-use spec_lang_ir::ModuleId;
+use spec_lang_emit::marks::Lines;
+use spec_lang_emit::{AppModel, Project, Runtimes, provenance};
+use spec_lang_ir::{FnId, ModuleId, RuleId};
+use spec_lang_lir::facts::Callee;
 use spec_lang_lir::{Lir, OutFile};
 use std::collections::BTreeMap;
 
-/// The runtime, copied verbatim into every project.
+/// The runtime, the same bytes in every project: a module of one program's, a crate of a batch's.
 pub const RUNTIME: &[(&str, &str)] = &[
-    ("src/rt/mod.rs", include_str!("../runtime/rt/mod.rs")),
-    ("src/rt/app.rs", include_str!("../runtime/rt/app.rs")),
-    ("src/rt/data.rs", include_str!("../runtime/rt/data.rs")),
-    ("src/rt/fun.rs", include_str!("../runtime/rt/fun.rs")),
-    ("src/rt/int.rs", include_str!("../runtime/rt/int.rs")),
-    ("src/rt/list.rs", include_str!("../runtime/rt/list.rs")),
-    ("src/rt/rng.rs", include_str!("../runtime/rt/rng.rs")),
-    ("src/rt/runner.rs", include_str!("../runtime/rt/runner.rs")),
-    ("src/rt/show.rs", include_str!("../runtime/rt/show.rs")),
-    ("src/rt/text.rs", include_str!("../runtime/rt/text.rs")),
+    ("mod.rs", include_str!("../runtime/rt/mod.rs")),
+    ("app.rs", include_str!("../runtime/rt/app.rs")),
+    ("budget.rs", include_str!("../runtime/rt/budget.rs")),
+    ("data.rs", include_str!("../runtime/rt/data.rs")),
+    ("digest.rs", include_str!("../runtime/rt/digest.rs")),
+    ("expect.rs", include_str!("../runtime/rt/expect.rs")),
+    ("fun.rs", include_str!("../runtime/rt/fun.rs")),
+    ("int.rs", include_str!("../runtime/rt/int.rs")),
+    ("law.rs", include_str!("../runtime/rt/law.rs")),
+    ("list.rs", include_str!("../runtime/rt/list.rs")),
+    ("program.rs", include_str!("../runtime/rt/program.rs")),
+    ("report.rs", include_str!("../runtime/rt/report.rs")),
+    ("rng.rs", include_str!("../runtime/rt/rng.rs")),
+    ("runner.rs", include_str!("../runtime/rt/runner.rs")),
+    ("show.rs", include_str!("../runtime/rt/show.rs")),
+    ("text.rs", include_str!("../runtime/rt/text.rs")),
+    ("trace.rs", include_str!("../runtime/rt/trace.rs")),
+    ("undo.rs", include_str!("../runtime/rt/undo.rs")),
 ];
 
-/// Names a file may use, and where they come from.
+/// Names a file may use, and where they come from. A module of the program has names of its own, which `ident` keeps
+/// apart from those it is given (`imported`).
 const IMPORTS: &[(&str, &[&str])] = &[
     ("crate::rt", &["Failure", "Fun", "Int", "Never", "Opt", "R", "Range", "Show"]),
+    ("crate::machine", &["Machine"]),
     ("crate::rt::rng", &["Rng"]),
-    ("crate::rt::runner", &["Body", "Check", "Given", "LawBody", "LawDecl", "TestDecl", "Trace", "What"]),
-    ("crate::machine", &["Machine", "Pools", "World"]),
+    ("crate::rt::program", &["Body", "Check", "Given", "LawBody", "LawDecl", "Program", "TestDecl", "What"]),
+    ("crate::machine", &["Pools", "Trace", "World"]),
     ("crate::rt::data", &["AsData", "Data", "Shape", "Ty"]),
     (
         "crate::rt::app",
@@ -51,35 +64,28 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ("std::collections", &["BTreeMap", "BTreeSet"]),
 ];
 
-/// `use` lines for the names a body uses that `own` does not define.
+/// Whether the file `own` (empty: a module of the program) is given names of `path`.
+fn imported(path: &str, names: &[&str], own: &str) -> bool {
+    match path {
+        "crate::rt::app" | "crate::rt::data" => own == "crate::manifest",
+        "crate::rt" | "std::collections" => true,
+        _ => path != own && (!own.is_empty() || names == ["Machine"]),
+    }
+}
+
+/// `use` lines for the names a file's body uses.
 fn imports(body: &str, own: &str) -> String {
     let code: String = body.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
-    let body = code.as_str();
     let mut out = Vec::new();
-    for (path, names) in IMPORTS {
-        if *path == own
-            || (path.starts_with("crate::rt::app") || path.starts_with("crate::rt::data")) && own != "crate::manifest"
-        {
-            continue;
-        }
-        let defines = |n: &str| {
-            ["struct", "enum", "type", "fn", "const", "static"].iter().any(|k| uses(body, &format!("{k} {n}")))
-        };
-        let used: Vec<&str> = names
-            .iter()
-            .copied()
-            .filter(|n| !defines(n) && (uses(body, n) || (*n == "Show" && body.contains(".show()"))))
-            .collect();
-        let selfish = *path == "crate::rt" && body.contains("rt::");
-        let mut list: Vec<String> = Vec::new();
-        if selfish {
-            list.push("self".into());
-        }
-        list.extend(used.iter().map(|s| s.to_string()));
-        match list.len() {
-            0 => {}
-            1 if !selfish => out.push(format!("use {path}::{};", list[0])),
-            _ => out.push(format!("use {path}::{{{}}};", list.join(", "))),
+    for (path, names) in IMPORTS.iter().filter(|(path, names)| imported(path, names, own)) {
+        let used = |n: &&&str| uses(&code, n) || (**n == "Show" && code.contains(".show()"));
+        let module = *path == "crate::rt" && code.contains("rt::");
+        let list: Vec<&str> = module.then_some("self").into_iter().chain(names.iter().filter(used).copied()).collect();
+        match list.as_slice() {
+            [] => {}
+            ["self"] => out.push(format!("use {path};")),
+            [one] => out.push(format!("use {path}::{one};")),
+            many => out.push(format!("use {path}::{{{}}};", many.join(", "))),
         }
     }
     out.join("\n")
@@ -110,24 +116,41 @@ fn spaced(text: &str) -> String {
     text
 }
 
-/// A Rust file, parsed and printed.
-fn rust(path: &str, header: &str, own: &str, body: &str) -> Result<OutFile, Diag> {
-    let text = format!("{header}\n{}\n\n{body}\n", imports(body, own));
-    let file = syn::parse_file(&text).map_err(|e| {
-        let at = e.span().start();
-        let line = text.lines().nth(at.line.saturating_sub(1)).unwrap_or("");
-        let lo = at.column.saturating_sub(120);
-        let snippet: String = line.chars().skip(lo).take(240).collect();
-        Diag::load(format!(
-            "the Rust printer wrote {path}, which does not parse: {e} at {}:{}: {snippet}",
-            at.line, at.column
-        ))
-    })?;
-    Ok(OutFile { path: path.to_string(), bytes: spaced(&prettyplease::unparse(&file)).into_bytes(), executable: false })
+/// A fault of the printer itself: what it wrote cannot be used.
+fn broken(path: &str, why: impl std::fmt::Display) -> Diag {
+    Diag::load(format!("the Rust printer wrote {path}, {why}"))
 }
 
-fn plain(path: &str, text: String, executable: bool) -> OutFile {
-    OutFile { path: path.to_string(), bytes: text.into_bytes(), executable }
+/// The files of one program and which of their lines come from which declaration.
+#[derive(Debug, Default)]
+pub struct Printed {
+    pub project: Project,
+    lines: Vec<(String, Vec<Lines>)>,
+}
+
+impl Printed {
+    /// A Rust file, parsed and printed; `body` holds the marks `cx` has given since the last one.
+    fn rust(&mut self, cx: &mut Cx<'_>, path: &str, header: &str, own: &str, body: &str) -> Result<(), Diag> {
+        let raw = format!("{header}\n{}\n\n{body}\n", imports(body, own));
+        let taken = std::mem::take(&mut cx.marks).take(&raw).map_err(|why| broken(path, why))?;
+        let file = syn::parse_file(&taken.text).map_err(|e| {
+            let at = e.span().start();
+            let line = taken.text.lines().nth(at.line.saturating_sub(1)).unwrap_or("");
+            let near: String = line.chars().skip(at.column.saturating_sub(120)).take(240).collect();
+            broken(path, format!("which does not parse: {e} at {}:{}: {near}", at.line, at.column))
+        })?;
+        let text = spaced(&prettyplease::unparse(&file));
+        let lines = taken.place(&text).map_err(|why| broken(path, why))?;
+        self.lines.push((path.to_string(), lines));
+        self.project.text(path, text);
+        Ok(())
+    }
+
+    /// Every file, `provenance.json` among them.
+    pub fn finish(mut self) -> Result<Vec<OutFile>, Vec<Diag>> {
+        self.project.add(provenance::file(self.lines.iter().map(|(path, lines)| (path.as_str(), lines.as_slice()))));
+        self.project.finish()
+    }
 }
 
 /// Every module of the program but `core`, by its Rust path.
@@ -143,107 +166,117 @@ fn module_tree(cx: &Cx<'_>) -> BTreeMap<Vec<String>, Option<ModuleId>> {
     tree
 }
 
-/// The program's own files: modules, machine, checks, generators, checks of declared types, `lib.rs`.
-pub fn program(cx: &mut Cx<'_>, extra_mods: &[&str]) -> Result<Vec<OutFile>, Vec<Diag>> {
+/// Where a printed program finds the runtime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Runtime {
+    /// `src/rt/`, a module of its own.
+    Module,
+    /// The crate `rt` beside it, which several programs share.
+    Crate,
+}
+
+/// The program's own files: modules, checks, machine, generators, what `more` adds, checks of declared types,
+/// `lib.rs`. `more` is given the modules it adds to the crate's root.
+pub fn program(
+    cx: &mut Cx<'_>,
+    runtime: Runtime,
+    more: impl FnOnce(&mut Cx<'_>) -> Vec<Root>,
+) -> Result<Printed, Vec<Diag>> {
     let lir = cx.lir;
-    let mut files = Vec::new();
+    let mut out = Printed::default();
     let mut errors = Vec::new();
-    let mut push = |r: Result<OutFile, Diag>, errors: &mut Vec<Diag>| match r {
-        Ok(f) => files.push(f),
-        Err(d) => errors.push(d),
-    };
     let tree = module_tree(cx);
     let mut top = Vec::new();
     for (segs, id) in &tree {
         let children: Vec<&String> =
             tree.keys().filter(|k| k.len() == segs.len() + 1 && k.starts_with(segs)).map(|k| &k[segs.len()]).collect();
-        let path = if children.is_empty() {
-            format!("src/{}.rs", segs.join("/"))
-        } else {
-            format!("src/{}/mod.rs", segs.join("/"))
-        };
-        if segs.len() == 1 {
-            top.push(segs[0].clone());
+        // A raw identifier's file has the plain name.
+        let dir = segs.iter().map(|s| bare(s)).collect::<Vec<_>>().join("/");
+        let path = if children.is_empty() { format!("src/{dir}.rs") } else { format!("src/{dir}/mod.rs") };
+        if let [one] = segs.as_slice() {
+            top.push(one.clone());
         }
         let mods: Vec<String> = children.iter().map(|c| format!("pub mod {c};")).collect();
         let (header, body) = match id {
-            Some(m) => {
-                let module = &lir.modules[m.index()];
-                let body = crate::decls::module_file(cx, *m);
-                (
-                    format!(
-                        "//! Module `{}`, printed by spec-lang from `{}`. Each item names its declaration and line; rebuild with `spec-lang build`, do not edit.",
-                        module.name, module.path
-                    ),
-                    body,
-                )
-            }
+            Some(m) => (
+                format!(
+                    "//! Module `{}`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.",
+                    lir.modules[m.index()].name
+                ),
+                crate::decls::module_file(cx, *m),
+            ),
             None => (format!("//! Modules under `{}`.", segs.join(".")), String::new()),
         };
-        push(rust(&path, &header, "", &format!("{}\n\n{body}", mods.join("\n"))), &mut errors);
+        errors.extend(out.rust(cx, &path, &header, "", &format!("{}\n\n{body}", mods.join("\n"))).err());
     }
-    let machine = crate::machine::file(cx);
-    push(
-        rust(
-            "src/machine.rs",
-            "//! The world, the machine, each handler operation, events and replies of traces.",
-            "crate::machine",
-            &machine,
-        ),
-        &mut errors,
-    );
+    // The machine has a method per write the files before it print.
     let checks = crate::checks::file(cx);
-    push(
-        rust("src/checks.rs", "//! Every check of the program, as `spec-lang test` names and runs it.", "", &checks),
-        &mut errors,
-    );
+    let machine = crate::machine::file(cx);
     let pools = crate::dty::pool_types(cx);
-    let gens = crate::dty::gen_file(cx, &pools);
-    push(
-        rust(
-            "src/draw.rs",
-            "//! A generator per declared type a property, law or trace draws from: the engine's draws.",
-            "",
-            &gens,
-        ),
-        &mut errors,
-    );
-    let conforms = crate::dty::conform_file(cx);
-    push(
-        rust(
-            "src/conform.rs",
-            "//! Whether a value is of a declared type: ranges and `where` claims, field by field.",
-            "",
-            &conforms,
-        ),
-        &mut errors,
-    );
-    let mut mods: Vec<String> = ["checks", "conform", "draw", "machine", "rt"].iter().map(|s| s.to_string()).collect();
-    mods.extend(extra_mods.iter().map(|s| s.to_string()));
+    let draw = crate::dty::gen_file(cx, &pools);
+    let mut roots = vec![
+        Root {
+            name: "checks",
+            says: "Every check of the program, as `spec-lang test` names and runs it.",
+            body: Some(checks),
+        },
+        Root {
+            name: "machine",
+            says: "The world, the machine, each handler operation, events and replies of traces.",
+            body: Some(machine),
+        },
+        Root {
+            name: "draw",
+            says: "A generator per declared type a property, law or trace draws from: the engine's draws.",
+            body: Some(draw),
+        },
+    ];
+    roots.extend(more(cx));
+    // Every file before it asks for checks of declared types.
+    roots.push(Root {
+        name: "conform",
+        says: "Whether a value is of a declared type: ranges and `where` claims, field by field.",
+        body: Some(crate::dty::conform_file(cx)),
+    });
+    let mut mods: Vec<String> = roots.iter().map(|r| r.name.to_string()).collect();
+    for r in &roots {
+        let Some(body) = &r.body else { continue };
+        let own = format!("crate::{}", r.name);
+        let header = format!("//! {}", r.says);
+        errors.extend(out.rust(cx, &format!("src/{}.rs", r.name), &header, &own, body).err());
+    }
+    mods.sort();
     mods.extend(top);
-    let lib = mods.iter().map(|m| format!("pub mod {m};")).collect::<Vec<_>>().join("\n");
-    push(
-        rust(
-            "src/lib.rs",
-            "//! A spec-lang program printed as Rust by spec-lang's Rust printer: its modules, its world and machine, its checks.",
-            "",
-            &lib,
-        ),
-        &mut errors,
-    );
+    let mut lib: Vec<String> = mods.iter().map(|m| format!("pub mod {m};")).collect();
+    lib.push(match runtime {
+        Runtime::Module => "pub mod rt;".into(),
+        Runtime::Crate => "pub use rt;".into(),
+    });
+    let header = "//! A spec-lang program printed as Rust by spec-lang's Rust printer: its modules, its world and machine, its checks.";
+    errors.extend(out.rust(cx, "src/lib.rs", header, "", &lib.join("\n")).err());
     errors.append(&mut cx.diags);
     if !errors.is_empty() {
         return Err(errors);
     }
-    for (path, text) in RUNTIME {
-        files.push(plain(path, text.to_string(), false));
+    if runtime == Runtime::Module {
+        RUNTIME.iter().for_each(|(path, text)| out.project.text(format!("src/rt/{path}"), *text));
     }
-    Ok(files)
+    Ok(out)
 }
 
-fn cargo_toml(package: &str, bins: &[(&str, &str)]) -> String {
+/// A file at the root of the crate that holds no module of the program.
+#[derive(Debug)]
+pub struct Root {
+    pub name: &'static str,
+    pub says: &'static str,
+    /// `None`: the file is not printed here.
+    pub body: Option<String>,
+}
+
+fn cargo_toml(package: &str, bins: &[(&str, &str)], has_build: bool) -> String {
+    let build = if has_build { "build = \"build.rs\"\n" } else { "" };
     let mut s = format!(
-        "[package]\nname = \"{package}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n[lib]\nname = \"program\"\npath = \"src/lib.rs\"\n"
+        "[package]\nname = \"{package}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n{build}\n[lib]\nname = \"program\"\npath = \"src/lib.rs\"\n"
     );
     for (name, path) in bins {
         s.push_str(&format!("\n[[bin]]\nname = \"{name}\"\npath = \"{path}\"\n"));
@@ -252,118 +285,127 @@ fn cargo_toml(package: &str, bins: &[(&str, &str)]) -> String {
     s
 }
 
-const TEST_SCRIPT: &str = "#!/usr/bin/env bash\n# Runs every check of the program: one JSON line per check. Arguments: [--seed N] [--runs N] [--traces N] [--steps N]\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\ncargo build --release --quiet --bin checks >&2\nexec target/release/checks \"$@\"\n";
+const TEST_SCRIPT: &str = "#!/usr/bin/env bash
+# Runs every check of the program: one JSON line per check. Arguments: [--shard I/N] [--seed N] [--runs N] [--traces N]
+# [--steps N] [--prefix N]
+set -euo pipefail
+cd \"$(dirname \"$0\")/..\"
+cargo build --release --quiet --target-dir target --bin checks >&2
+exec target/release/checks \"$@\"
+";
 
-fn checks_main() -> &'static str {
-    "//! Runs every check of the program: `bin/test`.\n\nfn main() -> std::process::ExitCode {\n    program::rt::runner::main()\n}\n"
+/// The binary that runs every check of the program in the crate `lib`.
+pub fn checks_main(lib: &str) -> String {
+    format!(
+        "//! Runs every check of the program: `bin/test`.\n\nfn main() -> std::process::ExitCode {{\n    {lib}::rt::report::main::<{lib}::machine::Machine>()\n}}\n"
+    )
+}
+
+/// Whether the program has a function or a rule that can reach itself: its calls may nest deep.
+fn recurses(cx: &Cx<'_>) -> bool {
+    let fns = (0..cx.lir.fns.len()).map(|i| Callee::Fn(FnId(i as u32)));
+    let rules = (0..cx.lir.rules.len()).map(|i| Callee::Rule(RuleId(i as u32)));
+    fns.chain(rules).any(|c| cx.facts.is_recursive(c))
 }
 
 /// The whole program's checks as a project: `bin/test`.
 pub fn tests(lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
-    let mut cx = Cx::new(lir, Mode::Tests);
-    let mut files = program(&mut cx, &[])?;
-    files.push(plain("Cargo.toml", cargo_toml("spec-program", &[("checks", "src/bin/checks.rs")]), false));
-    files.push(plain("src/bin/checks.rs", checks_main().to_string(), false));
-    files.push(plain("bin/test", TEST_SCRIPT.to_string(), true));
-    files.push(crate::provenance::file(&files));
-    files.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(files)
+    let mut out = program(&mut Cx::new(lir, Mode::Tests), Runtime::Module, |_| Vec::new())?;
+    out.project.text("Cargo.toml", cargo_toml("spec-program", &[("checks", "src/bin/checks.rs")], false));
+    out.project.text("src/bin/checks.rs", checks_main("program"));
+    out.project.script("bin/test", TEST_SCRIPT);
+    out.finish()
 }
 
-const CHECK_SCRIPT: &str = "#!/usr/bin/env bash\n# The gate of this printed app: clippy with warnings denied, the runtimes' own tests, the program's checks, the release\n# build. The printer lays the\n# code out with prettyplease, not rustfmt, so `cargo fmt --check` is not part of it.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\ncargo clippy --release --all-targets --quiet -- -D warnings\ncargo test --release --quiet\nbin/test >/dev/null\ncargo build --release --quiet\n";
+const CHECK_SCRIPT: &str = "#!/usr/bin/env bash
+# The gate of this printed app: clippy with warnings denied, the runtimes' own tests, the program's checks, the release
+# build. The printer lays the code out with prettyplease, not rustfmt, so `cargo fmt --check` is not part of it.
+set -euo pipefail
+cd \"$(dirname \"$0\")/..\"
+export CARGO_TARGET_DIR=target
+cargo clippy --release --all-targets --quiet -- -D warnings
+cargo test --release --quiet
+bin/test >/dev/null
+bin/build
+";
 
-const BUILD_SCRIPT: &str = "#!/usr/bin/env bash\n# Builds the app's executable into target/release/.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\ncargo build --release --quiet\n";
+const BUILD_SCRIPT: &str = "#!/usr/bin/env bash
+# Builds the app's executable into target/release/.
+set -euo pipefail
+cd \"$(dirname \"$0\")/..\"
+cargo build --release --quiet --target-dir target
+";
+
+/// The package's name: the executable's, when Cargo takes it for a package.
+fn package(executable: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
+    if executable.starts_with(|c: char| c.is_ascii_alphabetic()) && executable.chars().all(plain) {
+        return executable.to_string();
+    }
+    format!("app-{}", executable.replace(|c| !plain(c), "-"))
+}
 
 /// One app's project: the program, its manifest, its libraries' runtimes, the executable and its checks.
 pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
-    let Some(m) = lir.apps.iter().find(|a| a.name == name) else {
+    let Some(manifest) = lir.apps.iter().find(|a| a.name == name) else {
         return Err(vec![Diag::load(format!("no app named {name}"))]);
     };
     let mut cx = Cx::new(lir, Mode::App);
-    let libs = crate::app::libraries(&cx, m).map_err(|d| vec![d])?;
-    let Some(entry) = crate::app::entry(m, &libs) else {
-        return Err(vec![crate::app::unsupported(
-            m,
-            format!(
-                "app {} names no library whose Rust runtime runs an app (`entry = true` in its runtime.conf)",
-                m.name
-            ),
-        )]);
-    };
-    let exe = crate::app::executable(m, Some(entry));
-    let mut files = program(&mut cx, &["libs", "manifest"])?;
-    let manifest = crate::app::manifest_file(&mut cx, m);
-    // The manifest may register more checks of declared types: print `conform.rs` again with them.
-    let conforms = crate::dty::conform_file(&mut cx);
-    let mut errors = std::mem::take(&mut cx.diags);
-    for (path, header, own, body) in [
-        (
-            "src/manifest.rs",
-            "//! The app's manifest: its notes, parameters and rules as data, with calls from plain data.",
-            "crate::manifest",
-            manifest,
-        ),
-        (
-            "src/conform.rs",
-            "//! Whether a value is of a declared type: ranges and `where` claims, field by field.",
-            "",
-            conforms,
-        ),
-    ] {
-        match rust(path, header, own, &body) {
-            Ok(f) => {
-                files.retain(|x| x.path != f.path);
-                files.push(f);
+    let libs = Runtimes::of(lir, &cx.facts, manifest, "rust")?;
+    let model = AppModel::of(lir, &cx.facts, manifest)?;
+    let exe = &libs.executable;
+    if exe == "checks" {
+        let why = format!("app {name}: an executable named `checks`, as the one that runs the program's checks is");
+        return Err(vec![Diag::unsupported(manifest.span, why).with_decl(manifest.qualified.clone())]);
+    }
+    let mut out = program(&mut cx, Runtime::Module, |cx| {
+        let says = "The app's manifest: its notes, parameters and rules as data, with calls from plain data.";
+        vec![
+            Root { name: "manifest", says, body: Some(crate::app::manifest_file(cx, &model)) },
+            Root { name: "libs", says: "", body: None },
+        ]
+    })?;
+    let project = &mut out.project;
+    let mut builds = Vec::new();
+    for l in libs.all() {
+        let module = ident(&l.library);
+        let into = format!("src/libs/{}", bare(&module));
+        let build = l.get("build").map(|file| format!("{into}/{file}"));
+        for mut f in l.files(&into).map_err(|d| vec![d])? {
+            if Some(&f.path) == build.as_ref() {
+                f.path = format!("link/{}.rs", bare(&module));
             }
-            Err(d) => errors.push(d),
+            project.add(f);
         }
+        builds.extend(build.map(|_| module));
     }
-    if !errors.is_empty() {
-        return Err(errors);
-    }
-    let mut links = Vec::new();
-    for l in &libs {
-        let dir = ident(&l.name);
-        let link = l.conf.get("link");
-        for (rel, bytes) in crate::app::runtime_files(&l.dir) {
-            if rel == "runtime.conf" || rel == "README.md" {
-                continue;
-            }
-            let path = if link == Some(&rel) { format!("link/{dir}.rs") } else { format!("src/libs/{dir}/{rel}") };
-            files.push(OutFile { path, bytes, executable: false });
-        }
-        if link.is_some() {
-            links.push(dir);
-        }
-    }
-    files.push(plain("src/libs/mod.rs", crate::app::libs_file(m, &libs).map_err(|d| vec![d])?, false));
-    files.push(plain(
+    project.text("src/libs/mod.rs", crate::app::libs_file(&libs));
+    let run = format!("program::libs::{}::main(&program::manifest::APP)", ident(&libs.runner.library));
+    let run = if recurses(&cx) { format!("program::rt::budget::with_stack(|| {run})") } else { run };
+    project.text(
         "src/main.rs",
         format!(
-            "//! `{exe}`: the app `{}`, run by the `{}` library's runtime.\n\nfn main() -> std::process::ExitCode {{\n    program::libs::{}::main(&program::manifest::APP)\n}}\n",
-            m.qualified,
-            entry.name,
-            ident(&entry.name)
+            "//! `{exe}`: the app `{}`, run by the `{}` library's runtime.\n\nfn main() -> std::process::ExitCode {{\n    {run}\n}}\n",
+            manifest.qualified, libs.runner.library,
         ),
-        false,
-    ));
-    files.push(plain("src/bin/checks.rs", checks_main().to_string(), false));
-    let mut toml = cargo_toml(&exe, &[(&exe, "src/main.rs"), ("checks", "src/bin/checks.rs")]);
-    if !links.is_empty() {
-        toml = toml.replace("publish = false\n", "publish = false\nbuild = \"build.rs\"\n");
-        let mods: Vec<String> = links.iter().map(|l| format!("#[path = \"link/{l}.rs\"]\nmod {l};\n")).collect();
-        let calls: Vec<String> = links.iter().map(|l| format!("    {l}::link();\n")).collect();
-        files.push(plain(
+    );
+    project.text("src/bin/checks.rs", checks_main("program"));
+    if !builds.is_empty() {
+        let mods = builds.iter().map(|l| format!("#[path = \"link/{}.rs\"]\nmod {l};\n", bare(l)));
+        let calls = builds.iter().map(|l| format!("    {l}::link();\n"));
+        project.text(
             "build.rs",
-            format!("//! Links the C libraries the app's runtimes call, each as its runtime says.\n\n{}\nfn main() {{\n{}}}\n", mods.concat(), calls.concat()),
-            false,
-        ));
+            format!(
+                "//! Links the C libraries the app's runtimes call, each as its runtime says.\n\n{}\nfn main() {{\n{}}}\n",
+                mods.collect::<String>(),
+                calls.collect::<String>()
+            ),
+        );
     }
-    files.push(plain("Cargo.toml", toml, false));
-    files.push(plain("bin/test", TEST_SCRIPT.to_string(), true));
-    files.push(plain("bin/check", CHECK_SCRIPT.to_string(), true));
-    files.push(plain("bin/build", BUILD_SCRIPT.to_string(), true));
-    files.push(crate::provenance::file(&files));
-    files.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(files)
+    let bins = [(exe.as_str(), "src/main.rs"), ("checks", "src/bin/checks.rs")];
+    project.text("Cargo.toml", cargo_toml(&package(exe), &bins, !builds.is_empty()));
+    project.script("bin/test", TEST_SCRIPT);
+    project.script("bin/check", CHECK_SCRIPT);
+    project.script("bin/build", BUILD_SCRIPT);
+    out.finish()
 }

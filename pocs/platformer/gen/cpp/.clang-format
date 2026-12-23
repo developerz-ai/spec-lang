@@ -6,3 +6,4 @@ PointerAlignment: Left
 BreakStringLiterals: false
 AllowShortFunctionsOnASingleLine: Empty
 AllowShortLambdasOnASingleLine: Inline
+LambdaBodyIndentation: OuterScope

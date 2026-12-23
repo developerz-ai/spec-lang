@@ -1,11 +1,13 @@
 //! Lowering statements, blocks, values and places.
 
 use super::Lowerer;
-use super::expr::{Body, Cx, Named, R};
+use super::cx::{Body, Cx, R};
+use super::names::Named;
 use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::DeclRef;
+use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, StmtKind as SK};
 
 impl Lowerer {
@@ -37,8 +39,11 @@ impl Lowerer {
 
     fn lower_match(&mut self, cx: &mut Cx, m: &ast::Match) -> R<Expr> {
         let scrutinee = Box::new(self.lower_expr(cx, &m.scrutinee)?);
-        let mut arms = Vec::new();
-        for a in &m.arms {
+        let mut arms: Vec<Arm> = Vec::new();
+        for (i, a) in m.arms.iter().enumerate() {
+            if let Some((before, last)) = i.checked_sub(1).and_then(|i| Some((m.arms.get(i)?, arms.last()?))) {
+                self.reachable(cx, a, before, last)?;
+            }
             let mark = cx.mark();
             let mut binds = Vec::new();
             let arm = (|| {
@@ -52,6 +57,24 @@ impl Lowerer {
         Ok(Expr::new(ExprKind::Match { scrutinee, arms }, m.span))
     }
 
+    /// `arm` runs for some value: the arm before it does not match every one.
+    fn reachable(&self, cx: &Cx, arm: &ast::Arm, before: &ast::Arm, last: &Arm) -> R<()> {
+        let dead = |why: String| IrError::error("E-MATCH-DEAD", arm.span, format!("this arm never runs: {why}"));
+        match &last.pattern {
+            Pattern::Wild => Err(dead("`_` matches every value".to_string())),
+            Pattern::Bind(n) => {
+                let d = dead(format!("`{n}` is a new name, which binds every value"));
+                Err(match self.nearest_variant(cx, n) {
+                    Some(v) => d
+                        .with_edit(before.pattern.span, v.clone())
+                        .with_note(format!("did you mean the variant `{v}`?")),
+                    None => d,
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub(crate) fn lower_stmt(&mut self, cx: &mut Cx, s: &ast::Stmt) -> R<Stmt> {
         let kind = match &s.kind {
             SK::Let { mutable, name, ty, value } => {
@@ -61,6 +84,9 @@ impl Lowerer {
                     None => None,
                 };
                 self.bind_local(cx, &name.name, *mutable, name.span)?;
+                if let Some(ty) = &ty {
+                    cx.type_last(ty);
+                }
                 StmtKind::Let { name: name.name.clone(), mutable: *mutable, ty, value }
             }
             SK::Return(v) => StmtKind::Return(match v {
@@ -84,7 +110,13 @@ impl Lowerer {
                 StmtKind::While { cond: self.lower_expr(cx, cond)?, body: self.lower_block(cx, body)? }
             }
             SK::If(i) => return self.lower_if(cx, i),
-            SK::Match(m) => StmtKind::Expr(self.lower_match(cx, m)?),
+            SK::Match(m) => {
+                if let Some(span) = return_in(m) {
+                    return Err(IrError::unsupported(span, "`return` in an arm of a `match` used as a statement")
+                        .with_note("return the whole `match`: `return match x { ... }`"));
+                }
+                StmtKind::Expr(self.lower_match(cx, m)?)
+            }
         };
         Ok(Stmt { kind, span: s.span })
     }
@@ -143,10 +175,10 @@ impl Lowerer {
 
     fn lower_place(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Place> {
         match &e.kind {
-            AK::Name(n) => match self.resolve(cx, n) {
-                Ok(Named::Local) => match self.local_mutable(cx, n) {
-                    Some(true) => Ok(Place { root: PlaceRoot::Local(n.clone()), path: Vec::new(), span: e.span }),
-                    _ => Err(IrError::error(
+            AK::Name(n) => match self.resolve(cx, n, e.span) {
+                Ok(Named::Local) => match cx.place_root(n) {
+                    Some(root) => Ok(Place { root, path: Vec::new(), span: e.span }),
+                    None => Err(IrError::error(
                         "E-PLACE-ASSIGN",
                         e.span,
                         format!("`{n}` is a `let`: only a `var` or a `state` changes"),
@@ -155,7 +187,7 @@ impl Lowerer {
                 },
                 Ok(Named::Bind(Binding::Decl(DeclRef::State(st)))) => self.state_place(cx, st, e),
                 Ok(_) => Err(IrError::error("E-PLACE-ASSIGN", e.span, format!("`{n}` is not a place"))),
-                Err(_) => Err(self.unknown_name(cx, n, e.span)),
+                Err(why) => Err(self.unresolved(cx, n, e.span, why)),
             },
             AK::Field(recv, name) => {
                 if let Some(m) = self.module_of(cx, recv) {
@@ -195,4 +227,29 @@ impl Lowerer {
         }
         Ok(Place { root: PlaceRoot::State(st), path: Vec::new(), span: e.span })
     }
+}
+
+/// The first `return` that would leave a statement `match` from one of its arms. One inside a lambda or a value of
+/// its own leaves only that.
+fn return_in(m: &ast::Match) -> Option<Span> {
+    fn block(b: &ast::Block) -> Option<Span> {
+        b.stmts.iter().find_map(|s| match &s.kind {
+            SK::Return(_) => Some(s.span),
+            SK::Match(m) => return_in(m),
+            SK::For { body, .. } | SK::While { body, .. } => block(body),
+            SK::If(i) => branch(i),
+            _ => None,
+        })
+    }
+    fn branch(i: &ast::IfStmt) -> Option<Span> {
+        block(&i.then).or_else(|| match i.els.as_ref()? {
+            ast::Else::Block(b) => block(b),
+            ast::Else::If(i) => branch(i),
+        })
+    }
+    m.arms.iter().find_map(|a| match &a.value {
+        ast::Value::Block(b) => block(b),
+        ast::Value::Match(m) => return_in(m),
+        ast::Value::Expr(_) => None,
+    })
 }

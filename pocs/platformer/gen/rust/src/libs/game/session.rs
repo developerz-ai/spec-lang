@@ -2,23 +2,23 @@
 
 use super::script::Hold;
 use super::shape::Shape;
-use crate::machine::Machine;
 use crate::rt::data::Data;
-use crate::rt::{Halt, R, stop};
+use crate::rt::program::Program;
+use crate::rt::{R, settle, stop};
 
 #[derive(Debug)]
-pub struct Session<'s> {
-    shape: &'s Shape,
-    machine: Machine,
+pub struct Session<'s, P: Program> {
+    shape: &'s Shape<P>,
+    machine: P,
     ticks: u64,
     over: bool,
     /// How much of `out.text` was taken already.
     taken: usize,
 }
 
-impl<'s> Session<'s> {
-    pub fn start(shape: &'s Shape, level: Option<Data>) -> R<Self> {
-        let mut machine = Machine::new()?;
+impl<'s, P: Program> Session<'s, P> {
+    pub fn start(shape: &'s Shape<P>, level: Option<Data>) -> R<Self> {
+        let mut machine = P::start()?;
         let args = if shape.level().is_some() { vec![level] } else { Vec::new() };
         (shape.start.call)(&mut machine, args)?;
         Ok(Session { shape, machine, ticks: 0, over: false, taken: 0 })
@@ -29,10 +29,9 @@ impl<'s> Session<'s> {
     }
 
     pub fn tick(&mut self, pad: &Data) -> R<()> {
-        match (self.shape.tick.call)(&mut self.machine, vec![Some(pad.clone())]) {
+        match settle((self.shape.tick.call)(&mut self.machine, vec![Some(pad.clone())]))? {
             Ok(_) => self.ticks += 1,
-            Err(Halt::Fail(_)) => self.over = true,
-            Err(h) => return Err(h),
+            Err(_) => self.over = true,
         }
         Ok(())
     }

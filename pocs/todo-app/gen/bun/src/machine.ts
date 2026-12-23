@@ -20,10 +20,27 @@ export interface WorldValue {
   readonly nextNo: bigint;
 }
 
-export const worldType = new rt.WorldType<WorldValue>(() => [
-  rt.field("todo.board.tasks", "tasks", rt.map(model.TaskNo, model.Task)),
-  rt.field("todo.board.next_no", "nextNo", model.TaskNo),
+/** Read on first use: a module that shows a world and this file import each other. */
+export const states = rt.lazy((): readonly rt.StateInfo<World>[] => [
+  {
+    name: "todo.board.tasks",
+    prop: "tasks",
+    type: rt.map(model.TaskNo, model.Task),
+    set: (w, v) => {
+      w.tasks = v as rt.OrdMap<bigint, model.Task>;
+    },
+  },
+  {
+    name: "todo.board.next_no",
+    prop: "nextNo",
+    type: model.TaskNo,
+    set: (w, v) => {
+      w.nextNo = v as bigint;
+    },
+  },
 ]);
+
+export const worldType = new rt.WorldType<WorldValue>(states);
 
 /** The world a rule changes: every state, and what each effect handler keeps. */
 export class World implements rt.Machine {
@@ -53,22 +70,3 @@ export class World implements rt.Machine {
     this.fx.out.restore(fx[0]);
   }
 }
-
-export const states: readonly rt.StateInfo<World>[] = [
-  {
-    name: "todo.board.tasks",
-    prop: "tasks",
-    type: rt.map(model.TaskNo, model.Task),
-    set: (w, v) => {
-      w.tasks = v as rt.OrdMap<bigint, model.Task>;
-    },
-  },
-  {
-    name: "todo.board.next_no",
-    prop: "nextNo",
-    type: model.TaskNo,
-    set: (w, v) => {
-      w.nextNo = v as bigint;
-    },
-  },
-];

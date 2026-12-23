@@ -1,6 +1,6 @@
 # Data structures and algorithms
 
-> **Design.** Nothing here runs yet. How to write algorithms, who picks the data structure, how cost is claimed, and what is taken from Haskell. The programs parse; the logic of binary search, merge sort, tree insert, shortest paths and three-way merge was checked as Python transliterations against naive versions on 4,000 random inputs each.
+> **Design.** What of it runs: [status](README.md#what-runs). How to write algorithms, who picks the data structure, how cost is claimed, and what is taken from Haskell. The programs parse; the logic of binary search, merge sort, tree insert, shortest paths and three-way merge was checked as Python transliterations against naive versions on 4,000 random inputs each.
 
 **Say what the collection means; let the compiler pick how it is stored; write the algorithm when it is yours.** Databases have done this for decades: a query says which rows, an index decides how.
 

@@ -6,7 +6,12 @@
 
 type Point(x: Int, y: Int);
 
-@cases(Set() -> [], Set(3, 1, 2) -> [1, 2, 3], Set(2, 2, 2) -> [2], Set(-1, 10, 9, -10) -> [-10, -1, 9, 10])
+@cases(
+  Set() -> [],
+  Set(3, 1, 2) -> [1, 2, 3],
+  Set(2, 2, 2) -> [2],
+  Set(-1, 10, 9, -10) -> [-10, -1, 9, 10],
+)
 pub fn ascending(s: Set[Int]) -> List[Int] = s.list;
 
 @cases(Set("b", "a", "B", "aa") -> ["B", "a", "aa", "b"], Set("10", "9") -> ["10", "9"])
@@ -18,7 +23,12 @@ pub fn count(s: Set[Int]) -> Int = s.size;
 @cases((Set(1, 2), Set(2, 3)) -> Set(1, 2, 3), (Set(), Set()) -> Set(), (Set(1), Set()) -> Set(1))
 pub fn union(a: Set[Int], b: Set[Int]) -> Set[Int] = a + b;
 
-@cases((Set(1, 2), Set(2, 3)) -> Set(1), (Set(1), Set()) -> Set(1), (Set(), Set(1)) -> Set(), (Set(1, 2), Set(1, 2)) -> Set())
+@cases(
+  (Set(1, 2), Set(2, 3)) -> Set(1),
+  (Set(1), Set()) -> Set(1),
+  (Set(), Set(1)) -> Set(),
+  (Set(1, 2), Set(1, 2)) -> Set(),
+)
 pub fn minus(a: Set[Int], b: Set[Int]) -> Set[Int] = a - b;
 
 @cases((Set(1, 2, 3), Set(2, 3, 4)) -> Set(2, 3), (Set(1), Set(2)) -> Set())
@@ -39,7 +49,8 @@ test a_set_is_its_content = {
   assert Set(1, 1, 2) == Set(1, 2);
   assert Set(1) != Set(2) and Set(1) != Set(1, 2) and Set() != Set(0);
   assert Set(Point(1, y: 2), Point(1, y: 2)).size == 1;
-  assert Set(Point(2, y: 0), Point(1, y: 9), Point(1, y: 2)).list == [Point(1, y: 2), Point(1, y: 9), Point(2, y: 0)];
+  assert Set(Point(2, y: 0), Point(1, y: 9), Point(1, y: 2)).list
+    == [Point(1, y: 2), Point(1, y: 9), Point(2, y: 0)];
   assert Set(Set(2, 1), Set(1, 2)).size == 1;
 }
 

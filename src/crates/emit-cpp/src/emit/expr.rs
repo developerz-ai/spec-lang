@@ -2,11 +2,13 @@
 //! leaves the order of siblings open and it could show, they are bound to
 //! temporaries in order first.
 
-use super::{Code, Fx, Ret, prims};
-use crate::facts::{Effects, any_order};
-use crate::names::{ident, string_literal};
+use super::{Code, Declared, Fx, Ret, prims};
+use crate::names::string_literal;
+use spec_lang_ir::{HandlerId, TypeId};
+use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::*;
-use spec_lang_lir::{LTy, Prim};
+use spec_lang_lir::{DTy, LTy, Prim, walk};
+use spec_lang_syntax::Span;
 use std::fmt::Write;
 
 impl<'g, 'a> Fx<'g, 'a> {
@@ -27,7 +29,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::Construct { ty, tag, args } => self.construct(*ty, *tag, args),
             ExprKind::CallFn { func, args } => {
                 let d = self.g.lir.func(*func);
-                let lead = if self.g.facts.fn_ctx[func.index()] { Some(self.ctx(e.span)) } else { None };
+                let lead = if self.g.fn_ctx(*func) { Some(self.ctx(e.span)) } else { None };
                 self.call(&self.g.fn_name(*func), lead, &d.params, args, &e.ty, d.result == LTy::Unit)
             }
             ExprKind::CallRule { rule, args } => {
@@ -36,9 +38,8 @@ impl<'g, 'a> Fx<'g, 'a> {
                 self.call(&self.g.rule_name(*rule), lead, &d.params, args, &e.ty, d.result == LTy::Unit)
             }
             ExprKind::Effect { handler, op, args, .. } => {
-                let h = self.g.lir.handler(*handler);
-                let o = &h.ops[*op as usize];
-                let target = format!("{}.{}->{}", self.ctx(e.span), ident(&h.name), ident(&o.name));
+                let o = &self.g.lir.handler(*handler).ops[*op as usize];
+                let target = format!("{}.{}", self.handler(*handler, e.span), self.g.op_name(*handler, *op));
                 let refs: Vec<&Expr> = args.iter().collect();
                 let void = o.result == LTy::Unit;
                 self.ordered(&refs, &e.ty, |a| {
@@ -47,8 +48,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 })
             }
             ExprKind::EffectRead { handler, op, .. } => {
-                let h = self.g.lir.handler(*handler);
-                Code::atom(format!("{}.{}->{}()", self.ctx(e.span), ident(&h.name), ident(&h.ops[*op as usize].name)))
+                Code::atom(format!("{}.{}()", self.handler(*handler, e.span), self.g.op_name(*handler, *op)))
             }
             ExprKind::Prim { op, args } => {
                 let refs: Vec<&Expr> = args.iter().collect();
@@ -69,8 +69,9 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::Field { recv, ty, index, .. } => {
                 Code::atom(self.g.field(&self.expr(recv).at(16), *ty, None, *index))
             }
-            ExprKind::VariantField { recv, name, .. } => {
-                Code::atom(format!("{}.{}()", self.expr(recv).at(16), ident(name)))
+            ExprKind::VariantField { recv, ty, name, .. } => {
+                let read = self.g.names.accessors[ty.index()].get(name).map_or("", String::as_str);
+                Code::atom(format!("{}.{read}()", self.expr(recv).at(16)))
             }
             ExprKind::WorldState { recv, state } => {
                 Code::atom(format!("{}.{}", self.expr(recv).at(16), self.g.state_field(*state)))
@@ -150,12 +151,10 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// What evaluating `e` as a sibling does: making a lambda does nothing, whatever its body would.
-    fn sibling(&self, e: &Expr) -> Effects {
-        match &e.kind {
-            ExprKind::Lambda(_) => Effects::default(),
-            _ => self.g.facts.effects(e),
-        }
+    /// A handler about to be asked for something: the machine keeps what a refused rule goes back to.
+    fn handler(&mut self, h: HandlerId, span: Span) -> String {
+        let ctx = self.ctx(span);
+        format!("{ctx}.use({ctx}.{})", self.g.names.handlers[h.index()].field)
     }
 
     fn arg(&mut self, e: &Expr) -> Code {
@@ -168,25 +167,34 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     /// Siblings in the language's order: plain when C++ may pick any order, else through temporaries.
     pub fn ordered(&mut self, parts: &[&Expr], ty: &LTy, build: impl FnOnce(&[Code]) -> Code) -> Code {
-        let fx: Vec<Effects> = parts.iter().map(|p| self.sibling(p)).collect();
-        if any_order(&fx) {
-            let codes: Vec<Code> = parts.iter().map(|p| self.arg(p)).collect();
-            return build(&codes);
-        }
+        self.push_scope();
         let mut body = String::new();
-        let mut codes = Vec::new();
-        for (p, f) in parts.iter().zip(&fx) {
-            let code = self.arg(p);
-            if *f == Effects::default() || matches!(p.kind, ExprKind::Local(_)) && !fx.iter().any(|o| o.writes_local) {
-                codes.push(code);
-            } else {
-                let name = self.fresh("arg");
-                let _ = writeln!(body, "const auto {name} = {};", code.at(2));
-                codes.push(Code::atom(name));
-            }
-        }
+        let codes = self.siblings(parts, "arg", &Effects::default(), &mut body);
         let built = build(&codes);
+        self.pop_scope();
+        if body.is_empty() {
+            return built;
+        }
         Code::atom(format!("[&]() -> {} {{\n{body}return {};\n}}()", self.g.ty(ty), built.at(2)))
+    }
+
+    /// Siblings as operands of one C++ expression: one that must come before a later one, or before what the
+    /// expression does `then`, is bound in `out` first.
+    pub fn siblings(&mut self, parts: &[&Expr], name: &str, then: &Effects, out: &mut String) -> Vec<Code> {
+        let mut fx: Vec<Effects> = parts.iter().map(|p| self.g.facts.expr(p)).collect();
+        fx.push(then.clone());
+        let mut codes = Vec::new();
+        for (i, p) in parts.iter().enumerate() {
+            let code = self.arg(p);
+            codes.push(if fx[i + 1..].iter().all(|later| fx[i].commutes(later)) {
+                code
+            } else {
+                let name = self.fresh(name);
+                let _ = writeln!(out, "const auto {name} = {};", code.at(2));
+                Code::atom(name)
+            });
+        }
+        codes
     }
 
     fn interp(&mut self, parts: &[Part]) -> Code {
@@ -207,7 +215,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// A variant as a value; `fields` is its braced field list.
-    fn variant(&self, ty: spec_lang_ir::TypeId, tag: u32, fields: &str) -> String {
+    fn variant(&self, ty: TypeId, tag: u32, fields: &str) -> String {
         if self.g.is_enum(ty) {
             self.g.variant_name(ty, tag)
         } else {
@@ -215,13 +223,13 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    fn construct(&mut self, ty: spec_lang_ir::TypeId, tag: Option<u32>, args: &[Option<Expr>]) -> Code {
-        let fields = self.g.fields(ty, tag);
+    fn construct(&mut self, ty: TypeId, tag: Option<u32>, args: &[Option<Expr>]) -> Code {
         // Designated initializers run in field order; a field not given takes its default member initializer.
         let mut items = Vec::new();
-        for (f, a) in fields.iter().zip(args) {
-            if let Some(a) = a {
-                items.push(format!(".{} = {}", ident(&f.name), self.expr_typed(a)));
+        for ((i, a), f) in (0..).zip(args).zip(self.g.fields(ty, tag)) {
+            let written = || f.default.as_ref().filter(|_| self.g.default_in_struct(f).is_none());
+            if let Some(a) = a.as_ref().or_else(written) {
+                items.push(format!(".{} = {}", self.g.field_name(ty, tag, i), self.expr_typed(a)));
             }
         }
         let braces = format!("{{{}}}", items.join(", "));
@@ -229,17 +237,15 @@ impl<'g, 'a> Fx<'g, 'a> {
             Some(tag) => self.variant(ty, tag, &braces),
             None => format!("{}{braces}", self.g.type_name(ty)),
         };
-        if self.g.facts.type_checks[ty.index()] {
-            let what = string_literal(&format!("a new {}", self.g.lir.ty(ty).info.name));
-            Code::atom(format!("rt::conforming({value}, {}, {what})", self.g.valid_name(ty)))
-        } else {
-            Code::atom(value)
+        if !self.g.checks(&DTy::Named(ty)) {
+            return Code::atom(value);
         }
+        Code::atom(format!("rt::checked({value})"))
     }
 
-    /// A call of a `fn` or a rule. Trailing arguments not given use the C++ default argument; one in the
-    /// middle is written out, with the earlier parameters in scope when its default reads them.
-    fn call(
+    /// A call of a `fn` or a rule. Trailing arguments not given use the C++ default argument; any other is written
+    /// out: where it stands when it is closed, else after every given one, with the earlier parameters in scope.
+    pub fn call(
         &mut self,
         name: &str,
         lead: Option<String>,
@@ -256,15 +262,13 @@ impl<'g, 'a> Fx<'g, 'a> {
             let call = format!("{name}({})", all.join(", "));
             if void { Code::new(format!("{call}, rt::unit"), 1) } else { Code::atom(call) }
         };
-        let reads_params = |d: &Expr| !super::closed(d);
-        let scoped = (0..given).any(|i| args[i].is_none() && params[i].default.as_ref().is_some_and(reads_params));
-        if !scoped {
-            // Defaults are closed: each stands where its argument would.
+        let in_steps = |d: &Expr| !super::closed(d);
+        if !(0..given).any(|i| args[i].is_none() && params[i].default.as_ref().is_some_and(in_steps)) {
             let exprs: Vec<&Expr> =
                 (0..given).filter_map(|i| args[i].as_ref().or(params[i].default.as_ref())).collect();
             return self.ordered(&exprs, ty, |a| finish(a.iter().map(|x| x.at(2)).collect()));
         }
-        // Given arguments first, in order; then each default with the parameters before it in scope.
+        self.push_scope();
         let mut body = String::new();
         let mut names = vec![String::new(); given];
         for i in 0..given {
@@ -273,7 +277,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let _ = writeln!(body, "const auto {} = {};", names[i], self.expr(a).at(2));
             }
         }
-        self.push_scope();
         for i in 0..given {
             if let (None, Some(d)) = (&args[i], &params[i].default) {
                 names[i] = self.fresh("arg");
@@ -292,8 +295,8 @@ impl<'g, 'a> Fx<'g, 'a> {
             .params
             .iter()
             .map(|(n, t)| {
-                let name = self.declare(n);
-                format!("{}{} {name}", self.mark(&name), self.g.param_ty(t))
+                let Declared { mark, name } = self.declare(n);
+                format!("{mark}{} {name}", self.g.param_ty(t))
             })
             .collect();
         let outer_ctx = std::mem::replace(&mut self.ctx_used, false);
@@ -313,10 +316,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
         };
         self.pop_scope();
-        let writes_capture = match &l.body {
-            LambdaBody::Block(b) => self.g.facts.block(b).writes_local && !l.captures.is_empty(),
-            LambdaBody::Expr(x) => self.g.facts.effects(x).writes_local && !l.captures.is_empty(),
-        };
+        let writes_capture = !walk::locals(&l.body).written.is_empty();
         let capture = if immediate && !writes_capture {
             "&"
         } else if self.ctx_used {
@@ -333,18 +333,20 @@ impl<'g, 'a> Fx<'g, 'a> {
         Code::atom(format!("[{capture}]({}){mutable}{ret} {{\n{body}\n}}", params.join(", ")))
     }
 
-    fn with(&mut self, recv: &Expr, ty: spec_lang_ir::TypeId, changes: &[(u32, Expr)]) -> Code {
+    fn with(&mut self, recv: &Expr, ty: TypeId, changes: &[(u32, Expr)]) -> Code {
         let fields = self.g.fields(ty, None);
+        self.push_scope();
         let copy = self.fresh("changed");
         let mut body = format!("auto {copy} = {};\n", self.expr(recv).at(2));
         let mut claims = String::new();
         for (i, x) in changes {
             let f = &fields[*i as usize];
-            let _ = writeln!(body, "{copy}.{} = {};", ident(&f.name), self.expr_typed(x));
-            if let Some(c) = self.conform(&f.check, &format!("{copy}.{}", ident(&f.name))) {
+            let _ = writeln!(body, "{copy}.{} = {};", self.g.field_name(ty, None, *i), self.expr_typed(x));
+            if let Some(c) = self.conform(&f.check, &self.g.field(&copy, ty, None, *i)) {
                 let _ = writeln!(claims, "rt::claim({c}, {});", string_literal(&format!("field `{}`", f.name)));
             }
         }
+        self.pop_scope();
         Code::atom(format!("[&] {{\n{body}{claims}return {copy};\n}}()"))
     }
 
@@ -358,6 +360,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         // A chain: each right side runs once, and only while every earlier link held.
         let repeatable =
             |e: &Expr| matches!(e.kind, ExprKind::Local(_) | ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Const(_));
+        self.push_scope();
         let mut body = String::new();
         let mut left = self.expr(first);
         if !repeatable(first) {
@@ -373,6 +376,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 terms.push(link(*op, left, right.clone()).at(5));
                 left = right;
             }
+            self.pop_scope();
             return Code::new(terms.join(" && "), 4);
         }
         for (op, x) in links {
@@ -381,11 +385,12 @@ impl<'g, 'a> Fx<'g, 'a> {
             let _ = writeln!(body, "if (!({})) return false;", link(*op, left, Code::atom(name.clone())).s);
             left = Code::atom(name);
         }
+        self.pop_scope();
         Code::atom(format!("[&]() -> bool {{\n{body}return true;\n}}()"))
     }
 
     fn else_(&mut self, value: &Expr, fallback: &Expr, unwrap: bool) -> Code {
-        let fx = self.g.facts.effects(value);
+        let fx = self.g.facts.expr(value);
         let v = self.expr(value);
         if !unwrap && !fx.can_fail() {
             return v;

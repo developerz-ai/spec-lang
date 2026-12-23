@@ -9,5 +9,10 @@ publish.workspace = true
 [dependencies]
 spec-lang-syntax.workspace = true
 
+[dev-dependencies]
+spec-lang-ir.workspace = true
+spec-lang-check.workspace = true
+spec-lang-testing.workspace = true
+
 [lints]
 workspace = true

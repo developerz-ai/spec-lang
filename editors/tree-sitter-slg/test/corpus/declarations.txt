@@ -1,0 +1,686 @@
+============================
+Card: a body is the altitude
+============================
+
+@post(result > x) fn a(x: Int) -> Int;                            // declare
+@post(result > x) fn b(x: Int) -> Int = x + 1;                    // define
+@post(result > x) fn c(x: Int) -> Int = machine { return x + 1; } // machine
+@post(result > x) fn d(x: Int) -> Int = foreign c "fast_inc";     // foreign
+@post(result > x) fn e(x: Int) -> Int = ?e;                       // hole
+
+---
+
+(source_file
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (comparison
+          (identifier)
+          (identifier))))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    result: (result
+      (identifier)))
+  (comment)
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (comparison
+          (identifier)
+          (identifier))))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    result: (result
+      (identifier))
+    body: (binary_expression
+      left: (identifier)
+      right: (number)))
+  (comment)
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (comparison
+          (identifier)
+          (identifier))))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    result: (result
+      (identifier))
+    body: (machine_body
+      (block
+        (return_statement
+          (binary_expression
+            left: (identifier)
+            right: (number))))))
+  (comment)
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (comparison
+          (identifier)
+          (identifier))))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    result: (result
+      (identifier))
+    body: (foreign_body
+      language: (identifier)
+      symbol: (text
+        (text_content))))
+  (comment)
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (comparison
+          (identifier)
+          (identifier))))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    result: (result
+      (identifier))
+    body: (hole
+      name: (identifier)))
+  (comment))
+
+==========
+Card: data
+==========
+
+type Vote = Up | Down;
+type Key(user: Id[User], message: Id[Message]);
+type Cents = Int where self >= 0;
+type Account(currency: Currency, balance: Cents = 0);
+state accounts: Map[Id[Account], Account];
+state floor: Int = 0;
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    body: (union
+      left: (identifier)
+      right: (identifier)))
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (index
+          of: (identifier)
+          (identifier)))
+      (parameter
+        name: (identifier)
+        type: (index
+          of: (identifier)
+          (identifier)))))
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    body: (where_expression
+      left: (identifier)
+      right: (comparison
+        (identifier)
+        (number))))
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier))
+      (parameter
+        name: (identifier)
+        type: (identifier)
+        default: (number))))
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (index
+        of: (identifier)
+        (index
+          of: (identifier)
+          (identifier))
+        (identifier))))
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    result: (result
+      (identifier))
+    body: (number)))
+
+================================
+Card: use, then flows and events
+================================
+
+use web;
+use seats.core.hold;
+
+@edge(Open -> Accepted, via: accept)
+@edge(Open -> Expired, after: 7d)
+flow InviteLife(at: Invite.status);
+
+event published(post: Id[Post]);
+
+---
+
+(source_file
+  (use_declaration
+    path: (path
+      (identifier)))
+  (use_declaration
+    path: (path
+      (identifier)
+      (identifier)
+      (identifier)))
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (arrow
+          left: (identifier)
+          right: (identifier))
+        (named_argument
+          name: (identifier)
+          value: (identifier))))
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (arrow
+          left: (identifier)
+          right: (identifier))
+        (named_argument
+          name: (identifier)
+          value: (number
+            (unit)))))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (member
+          of: (identifier)
+          name: (identifier)))))
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (index
+          of: (identifier)
+          (identifier))))))
+
+=======================================================
+Card: a library adds a handler, a note and an app shape
+=======================================================
+
+@allows(on) note cli(command: Text);
+
+@uses(out.write)
+handler out {
+  @uses(out.write) rule line(text: Text);
+  test text -> Text;
+}
+
+app Game(start: rule, @on(tick) tick: rule);
+
+---
+
+(source_file
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (identifier)))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier))))
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (member
+          of: (identifier)
+          name: (identifier))))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    members: (members
+      (declaration
+        (note
+          name: (path
+            (identifier))
+          (arguments
+            (member
+              of: (identifier)
+              name: (identifier))))
+        kind: (path
+          (identifier))
+        name: (identifier)
+        (parameters
+          (parameter
+            name: (identifier)
+            type: (identifier))))
+      (declaration
+        kind: (path
+          (identifier))
+        name: (identifier)
+        result: (result
+          (identifier)))))
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier))
+      (parameter
+        (note
+          name: (path
+            (identifier))
+          (arguments
+            (identifier)))
+        name: (identifier)
+        type: (identifier)))))
+
+=============================
+Card: a handler that pretends
+=============================
+
+handler PretendOut(sent: mut List[Text] = []) = {
+  out.line(text) -> sent.push(text);
+  out.text -> sent.map(line => "{line}\n").join("");
+}
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (ownership
+          operand: (index
+            of: (identifier)
+            (identifier)))
+        default: (list)))
+    body: (block
+      (expression_statement
+        (arrow
+          left: (method_call
+            of: (identifier)
+            name: (identifier)
+            (arguments
+              (identifier)))
+          right: (method_call
+            of: (identifier)
+            name: (identifier)
+            (arguments
+              (identifier)))))
+      (expression_statement
+        (arrow
+          left: (member
+            of: (identifier)
+            name: (identifier))
+          right: (method_call
+            of: (method_call
+              of: (identifier)
+              name: (identifier)
+              (arguments
+                (lambda
+                  parameter: (identifier)
+                  body: (text
+                    (interpolation
+                      (identifier))
+                    (escape)))))
+            name: (identifier)
+            (arguments
+              (text))))))))
+
+===========================
+Card: an entity and its app
+===========================
+
+@access(owner -> all, admin -> read)
+entity Note(owner: Id[User], @pii text: Text[1..=500]);
+
+@target(ultimate)
+app Site(rules: [deliver, sweep]);
+
+---
+
+(source_file
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (arrow
+          left: (identifier)
+          right: (identifier))
+        (arrow
+          left: (identifier)
+          right: (identifier))))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (index
+          of: (identifier)
+          (identifier)))
+      (parameter
+        (note
+          name: (path
+            (identifier)))
+        name: (identifier)
+        type: (index
+          of: (identifier)
+          (range
+            left: (number)
+            right: (number))))))
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (identifier)))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (list
+          (identifier)
+          (identifier))))))
+
+====================================================
+Card: any word is a name where only a name can stand
+====================================================
+
+pub fn match(if: Int, in: Int) -> Int = f(match).where;
+rule use() = { use.pub = var; }
+
+---
+
+(source_file
+  (declaration
+    (visibility)
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier))
+      (parameter
+        name: (identifier)
+        type: (identifier)))
+    result: (result
+      (identifier))
+    body: (member
+      of: (call
+        function: (identifier)
+        (arguments
+          (identifier)))
+      name: (identifier)))
+  (declaration
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters)
+    body: (block
+      (assignment
+        place: (member
+          of: (identifier)
+          name: (identifier))
+        value: (identifier)))))
+
+=============================
+Doc 24: a layout with members
+=============================
+
+@size(8KiB)
+@endian(little)
+layout Page(
+  crc: u32,
+  kind: u8 where self in [1, 2],
+  slots: Array[u16, nslots],
+) {
+  fn keys(p: Page) -> List[Bytes] = ?keys;
+  law fits(p: Page) = 16B + p.nslots.int * 2B + p.heap.size == 8KiB;
+}
+
+---
+
+(source_file
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (number
+          (unit))))
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (identifier)))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (identifier))
+      (parameter
+        name: (identifier)
+        type: (where_expression
+          left: (identifier)
+          right: (comparison
+            (identifier)
+            (list
+              (number)
+              (number)))))
+      (parameter
+        name: (identifier)
+        type: (index
+          of: (identifier)
+          (identifier)
+          (identifier))))
+    members: (members
+      (declaration
+        kind: (path
+          (identifier))
+        name: (identifier)
+        (parameters
+          (parameter
+            name: (identifier)
+            type: (identifier)))
+        result: (result
+          (index
+            of: (identifier)
+            (identifier)))
+        body: (hole
+          name: (identifier)))
+      (declaration
+        kind: (path
+          (identifier))
+        name: (identifier)
+        (parameters
+          (parameter
+            name: (identifier)
+            type: (identifier)))
+        body: (comparison
+          (binary_expression
+            left: (binary_expression
+              left: (number
+                (unit))
+              right: (binary_expression
+                left: (member
+                  of: (member
+                    of: (identifier)
+                    name: (identifier))
+                  name: (identifier))
+                right: (number
+                  (unit))))
+            right: (member
+              of: (member
+                of: (identifier)
+                name: (identifier))
+              name: (identifier)))
+          (number
+            (unit)))))))
+
+====================
+Doc 24: a controller
+====================
+
+@on(every(10ms))
+@stop(Motor.temp > 80°C -> shutdown(Motor))
+controller Speed(
+  want: Float[rad/s],
+  i: mut Float[rad] = 0rad,
+  last: mut Float[rad/s] = 0[rad/s],
+) -> Duty = {
+  let out = u.clamp(-100%, 100%);
+  return out;
+}
+
+---
+
+(source_file
+  (declaration
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (call
+          function: (identifier)
+          (arguments
+            (number
+              (unit))))))
+    (note
+      name: (path
+        (identifier))
+      (arguments
+        (arrow
+          left: (comparison
+            (member
+              of: (identifier)
+              name: (identifier))
+            (number
+              (unit)))
+          right: (call
+            function: (identifier)
+            (arguments
+              (identifier))))))
+    kind: (path
+      (identifier))
+    name: (identifier)
+    (parameters
+      (parameter
+        name: (identifier)
+        type: (index
+          of: (identifier)
+          (binary_expression
+            left: (identifier)
+            right: (identifier))))
+      (parameter
+        name: (identifier)
+        type: (ownership
+          operand: (index
+            of: (identifier)
+            (identifier)))
+        default: (number
+          (unit)))
+      (parameter
+        name: (identifier)
+        type: (ownership
+          operand: (index
+            of: (identifier)
+            (binary_expression
+              left: (identifier)
+              right: (identifier))))
+        default: (index
+          of: (number)
+          (binary_expression
+            left: (identifier)
+            right: (identifier)))))
+    result: (result
+      (identifier))
+    body: (block
+      (let_statement
+        name: (identifier)
+        value: (method_call
+          of: (identifier)
+          name: (identifier)
+          (arguments
+            (unary_expression
+              operand: (number
+                (unit)))
+            (number
+              (unit)))))
+      (return_statement
+        (identifier)))))

@@ -1,10 +1,11 @@
-//! Ruby names for spec-lang names: module paths, constants, methods, locals.
-//! A name Ruby cannot take (a keyword, a method every object has, a core
-//! constant) gets a trailing underscore; nothing else is renamed.
+//! Ruby names for spec-lang names: module paths, constants, methods, members, locals. A word Ruby or the runtime
+//! needs gets a trailing underscore, and then it is a name like any other: where a program declares both `end` and
+//! `end_`, the second is `end__2`.
 
+use spec_lang_emit::names::{Unique, pascal, snake, state_names, unreserved};
 use spec_lang_ir::{ModuleId, TypeId};
-use spec_lang_lir::{Lir, TypeDef};
-use std::collections::BTreeSet;
+use spec_lang_lir::{Field, Info, Lir, Param, TypeDef};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Words a Ruby local, method or keyword argument cannot be.
 const KEYWORDS: &[&str] = &[
@@ -50,7 +51,13 @@ const METHODS: &[&str] = &[
     "with",
 ];
 
-/// Top-level constants a module of the program may not shadow: Ruby's and the runtime's.
+/// Methods the runtime calls on every value of a sum.
+const OF_VARIANTS: &[&str] = &["spec_fields", "spec_sum", "spec_tag", "variant_name"];
+
+/// The runtime's own files under `lib/`.
+const FILES: &[&str] = &["app", "libs", "program", "spec"];
+
+/// Constants a printed file reads: Ruby's and the runtime's. No module and no type of the program may hide one.
 const CONSTANTS: &[&str] = &[
     "App",
     "Array",
@@ -96,8 +103,10 @@ const CONSTANTS: &[&str] = &[
     "Warning",
 ];
 
-/// A local variable, parameter or keyword argument.
+/// A local variable, a parameter or a keyword argument, before it is made different from the others. The LIR marks
+/// the locals it makes itself with a `$`, which in Ruby would be a variable of the whole program.
 pub(crate) fn local(name: &str) -> String {
+    let name = name.trim_start_matches('$');
     if name == "self" {
         return "this".into();
     }
@@ -105,44 +114,55 @@ pub(crate) fn local(name: &str) -> String {
         Some(c) if c.is_uppercase() => format!("{}{}_", c.to_lowercase(), &name[c.len_utf8()..]),
         _ => name.to_string(),
     };
-    if KEYWORDS.contains(&lowered.as_str()) { format!("{lowered}_") } else { lowered }
+    unreserved(lowered, KEYWORDS)
 }
 
-/// A module method: a `fn`, a rule, a const, a state reader.
-pub(crate) fn method(name: &str) -> String {
-    let n = local(name);
-    if METHODS.contains(&n.as_str()) { format!("{n}_") } else { n }
+/// A module method: a `fn`, a rule, a law, a test, a const, a state's reader and writer.
+fn method(name: &str) -> String {
+    unreserved(local(name), METHODS)
 }
 
-/// A member of a record or of a variant. A value has no `name` of its own, so a field may be called that.
-pub(crate) fn member(name: &str) -> String {
-    if name == "name" { name.to_string() } else { method(name) }
+/// The parameters of one declaration, as its signature and its calls by keyword name them.
+pub(crate) fn params(params: &[Param]) -> Vec<String> {
+    let mut names = Unique::new("_");
+    params.iter().map(|p| names.take(&local(&p.name))).collect()
 }
 
-/// `task_no` or `taskNo` as a constant: `TaskNo`.
-pub(crate) fn constant(name: &str) -> String {
-    let mut out = String::new();
-    let mut upper = true;
-    for c in name.chars() {
-        if c == '_' {
-            upper = true;
-        } else if upper {
-            out.extend(c.to_uppercase());
-            upper = false;
-        } else {
-            out.push(c);
-        }
-    }
-    if out.is_empty() { "X".into() } else { out }
+/// The members of one record or one variant. A value has no `name` of its own, so a field may be called that.
+fn members(fields: &[Field]) -> Vec<String> {
+    let spell = |n: &str| if n == "name" { n.to_string() } else { unreserved(method(n), OF_VARIANTS) };
+    let mut names = Unique::new("_");
+    fields.iter().map(|f| names.take(&spell(&f.name))).collect()
 }
 
-/// The Ruby names of every module, type and state of a program.
+/// A module of the program.
+#[derive(Debug, Default)]
+struct Module {
+    /// `["Todo", "Board"]`.
+    path: Vec<String>,
+    /// `todo/board`: its file under `lib/` and under `test/checks/`.
+    file: String,
+    /// `TodoBoardChecks`, the module that holds its checks.
+    checks: String,
+    /// Its methods, by the name in the program.
+    methods: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Default)]
+struct Type {
+    /// Its constant inside its module.
+    name: String,
+    /// Per variant its constant inside the sum; empty for anything else.
+    variants: Vec<String>,
+    /// The members of a record, or per variant those of its class.
+    members: Vec<Vec<String>>,
+}
+
+/// The Ruby names of every module, declaration, field and state of a program.
 #[derive(Debug)]
 pub(crate) struct Names {
-    /// Per module: `["Todo", "Board"]`.
-    modules: Vec<Vec<String>>,
-    /// Per type: its constant inside its module.
-    types: Vec<String>,
+    modules: Vec<Module>,
+    types: Vec<Type>,
     /// Per state: its member of the world.
     pub(crate) world: Vec<String>,
     /// Every constant path the program defines, `Todo::Board::Task`.
@@ -151,51 +171,106 @@ pub(crate) struct Names {
 
 impl Names {
     pub(crate) fn new(lir: &Lir) -> Self {
-        let modules: Vec<Vec<String>> = lir
-            .modules
-            .iter()
-            .map(|m| {
-                let mut path: Vec<String> = m.name.split('.').map(constant).collect();
-                if let Some(first) = path.first_mut()
-                    && CONSTANTS.contains(&first.as_str())
-                {
-                    first.push('_');
+        // The constants inside each module of the project, by its path; the top level has the empty one.
+        let mut inside: BTreeMap<Vec<String>, Unique> = BTreeMap::new();
+        let mut paths: BTreeMap<Vec<&str>, Vec<String>> = BTreeMap::new();
+        let mut files = Unique::new("_");
+        let mut checks = Unique::new("");
+        let mut modules = Vec::new();
+        for m in &lir.modules {
+            let written: Vec<&str> = m.name.split('.').collect();
+            let mut path = Vec::new();
+            for (i, part) in written.iter().enumerate() {
+                path = paths
+                    .entry(written[..=i].to_vec())
+                    .or_insert_with(|| {
+                        let siblings = inside.entry(path.clone()).or_insert_with(|| Unique::new(""));
+                        path.push(siblings.take(&unreserved(pascal(part), CONSTANTS)));
+                        path.clone()
+                    })
+                    .clone();
+            }
+            let mut parts: Vec<String> = written.iter().map(|p| snake(p)).collect();
+            if let Some(first) = parts.first_mut() {
+                *first = unreserved(std::mem::take(first), FILES);
+            }
+            modules.push(Module {
+                file: files.take(&parts.join("/")),
+                checks: checks.take(&format!("{}Checks", path.join(""))),
+                methods: BTreeMap::new(),
+                path,
+            });
+        }
+        let mut methods: Vec<Unique> = modules.iter().map(|_| Unique::new("_")).collect();
+        for info in called(lir) {
+            let m = info.module.index();
+            modules[m].methods.entry(info.name.clone()).or_insert_with(|| methods[m].take(&method(&info.name)));
+        }
+        let mut types = Vec::new();
+        for t in &lir.types {
+            let path = modules[t.info.module.index()].path.clone();
+            let siblings = inside.entry(path).or_insert_with(|| Unique::new(""));
+            let name = siblings.take(&unreserved(pascal(&t.info.name), CONSTANTS));
+            types.push(match &t.def {
+                TypeDef::Record { fields } => Type { name, variants: Vec::new(), members: vec![members(fields)] },
+                TypeDef::Sum { variants } => {
+                    let mut names = Unique::new("");
+                    Type {
+                        name,
+                        variants: variants
+                            .iter()
+                            .map(|v| names.take(&unreserved(pascal(&v.name), &["Spec"])))
+                            .collect(),
+                        members: variants.iter().map(|v| members(&v.fields)).collect(),
+                    }
                 }
-                path
-            })
-            .collect();
-        let types: Vec<String> = lir
-            .types
-            .iter()
-            .map(|t| {
-                let c = constant(&t.info.name);
-                if CONSTANTS.contains(&c.as_str()) { format!("{c}_") } else { c }
-            })
-            .collect();
+                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Type { name, ..Type::default() },
+            });
+        }
         let mut taken = BTreeSet::new();
         for m in &modules {
-            for i in 1..=m.len() {
-                taken.insert(m[..i].join("::"));
-            }
+            taken.extend((1..=m.path.len()).map(|i| m.path[..i].join("::")));
         }
-        for (t, name) in lir.types.iter().zip(&types) {
-            let module = modules.get(t.info.module.index()).map(|m| m.join("::")).unwrap_or_default();
-            taken.insert(format!("{module}::{name}"));
-            if let TypeDef::Sum { variants } = &t.def {
-                for v in variants {
-                    taken.insert(format!("{module}::{name}::{}", constant(&v.name)));
-                }
-            }
+        for (t, d) in types.iter().zip(&lir.types) {
+            let path = format!("{}::{}", modules[d.info.module.index()].path.join("::"), t.name);
+            taken.extend(t.variants.iter().map(|v| format!("{path}::{v}")));
+            taken.insert(path);
         }
-        Names { modules, types, world: world_members(lir), taken }
+        Names { modules, types, world: state_names(lir, "_", |n| method(&n.replace('.', "_"))), taken }
     }
 
     pub(crate) fn module(&self, m: ModuleId) -> &[String] {
-        self.modules.get(m.index()).map_or(&[], Vec::as_slice)
+        &self.modules[m.index()].path
+    }
+
+    pub(crate) fn file(&self, m: ModuleId) -> &str {
+        &self.modules[m.index()].file
+    }
+
+    pub(crate) fn checks(&self, m: ModuleId) -> &str {
+        &self.modules[m.index()].checks
+    }
+
+    pub(crate) fn is_checks(&self, name: &str) -> bool {
+        self.modules.iter().any(|m| m.checks == name)
+    }
+
+    /// The method of a `fn`, a rule, a law, a test, a const or a state.
+    pub(crate) fn method(&self, info: &Info) -> &str {
+        &self.modules[info.module.index()].methods[&info.name]
     }
 
     pub(crate) fn type_const(&self, t: TypeId) -> &str {
-        self.types.get(t.index()).map_or("X", String::as_str)
+        &self.types[t.index()].name
+    }
+
+    pub(crate) fn variant_const(&self, t: TypeId, tag: u32) -> &str {
+        &self.types[t.index()].variants[tag as usize]
+    }
+
+    /// The members of a record (`tag` none) or of a variant.
+    pub(crate) fn members(&self, t: TypeId, tag: Option<u32>) -> &[String] {
+        &self.types[t.index()].members[tag.unwrap_or(0) as usize]
     }
 
     /// `path` as written from inside module `from` (`None`: from the top level). Ruby looks a constant up in
@@ -210,19 +285,15 @@ impl Names {
     }
 }
 
-/// A state's member of the world is its name; two states of one name take their module's last part first.
-fn world_members(lir: &Lir) -> Vec<String> {
-    let plain: Vec<String> = lir.states.iter().map(|s| method(&s.info.name)).collect();
-    lir.states
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            if plain.iter().filter(|n| **n == plain[i]).count() == 1 {
-                return plain[i].clone();
-            }
-            method(&s.info.qualified.replace('.', "_"))
-        })
-        .collect()
+/// Every declaration that is a method of its module.
+pub(crate) fn called(lir: &Lir) -> impl Iterator<Item = &Info> {
+    let consts = lir.consts.iter().map(|d| &d.info);
+    let states = lir.states.iter().map(|d| &d.info);
+    let fns = lir.fns.iter().map(|d| &d.info);
+    let rules = lir.rules.iter().map(|d| &d.info);
+    let laws = lir.laws.iter().map(|d| &d.info);
+    let tests = lir.tests.iter().map(|d| &d.info);
+    consts.chain(states).chain(fns).chain(rules).chain(laws).chain(tests)
 }
 
 #[cfg(test)]
@@ -235,7 +306,5 @@ mod tests {
         assert_eq!(local("self"), "this");
         assert_eq!(local("Left"), "left_");
         assert_eq!(method("hash"), "hash_");
-        assert_eq!(constant("task_no"), "TaskNo");
-        assert_eq!(constant("none"), "None");
     }
 }

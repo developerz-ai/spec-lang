@@ -1,0 +1,2 @@
+// A law over values alone; this toolchain checks laws over traces.
+law adding_nothing(n: Int) = n + 0 == n; //~ E-TYPE-MISMATCH

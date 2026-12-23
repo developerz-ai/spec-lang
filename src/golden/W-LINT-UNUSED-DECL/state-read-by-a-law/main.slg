@@ -1,0 +1,11 @@
+state seen: Int = 0;
+state passed: Int = 0;
+state lost: Int = 0; //~ W-LINT-UNUSED-DECL
+rule up() = {
+  seen = 1;
+  passed = 1;
+  lost = 1;
+}
+fn small(t: Trace[up]) -> Bool = t.states.all(it.passed <= 1);
+law reads_the_world(t: Trace[up]) = t.states.all(it.seen <= 1);
+law hands_its_trace_on(t: Trace[up]) = small(t);

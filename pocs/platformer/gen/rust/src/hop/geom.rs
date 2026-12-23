@@ -1,14 +1,14 @@
-//! Module `hop.geom`, printed by spec-lang from `src/hop/geom.slg`. Each item names its declaration and line; rebuild with `spec-lang build`, do not edit.
+//! Module `hop.geom`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
 use crate::rt::{self, Int, R, Show};
 
 /// 4096 m either way from the origin, so every coordinate is exact as an f32 at the C edge
 ///
-/// Type `hop.geom.Sub`, `src/hop/geom.slg:3`.
+/// Type `hop.geom.Sub`, `hop/geom.slg:3`.
 /// Checked against `-1048576..=1048576` wherever a value of it is given.
 pub type Sub = Int;
 
-/// Record `hop.geom.Vec3`, `src/hop/geom.slg:9`.
+/// Record `hop.geom.Vec3`, `hop/geom.slg:9`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Vec3 {
     pub x: Int,
@@ -37,128 +37,87 @@ impl Vec3 {
 
 /// lo is the corner nearest minus infinity on every axis
 ///
-/// Record `hop.geom.Box`, `src/hop/geom.slg:11`.
+/// Record `hop.geom.Box`, `hop/geom.slg:11`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Box {
+pub struct Box_ {
     pub lo: Vec3,
     pub hi: Vec3,
 }
 
-impl Show for Box {
+impl Show for Box_ {
     fn show(&self) -> String {
         rt::show::record("Box", &[("lo", self.lo.show()), ("hi", self.hi.show())])
     }
 }
 
-impl Box {
-    /// Builds one, checking every field in order; a field left out (`None`) takes its default.
-    pub fn new(lo: Vec3, hi: Vec3) -> R<Self> {
-        rt::claim(crate::conform::vec3(&lo)?, "field `lo`")?;
-        rt::claim(crate::conform::vec3(&hi)?, "field `hi`")?;
-        Ok(Box { lo, hi })
-    }
-}
-
 /// 256 sub-metres to the metre: a power of two, so metres are exact binary fractions
 ///
-/// Constant `hop.geom.unit`, `src/hop/geom.slg:6`.
+/// Constant `hop.geom.unit`, `hop/geom.slg:6`.
 pub const UNIT: Int = 256;
 
-/// Fn `hop.geom.plus`, `src/hop/geom.slg:14`.
+/// Fn `hop.geom.plus`, `hop/geom.slg:14`.
 pub fn plus(a: Vec3, b: Vec3) -> R<Vec3> {
-    rt::claim(crate::conform::vec3(&a)?, "argument `a` of hop.geom.plus")?;
-    rt::claim(crate::conform::vec3(&b)?, "argument `b` of hop.geom.plus")?;
-    let result: Vec3 = Vec3::new(
-        rt::int::add(a.x, b.x)?,
-        rt::int::add(a.y, b.y)?,
-        rt::int::add(a.z, b.z)?,
-    )?;
-    rt::claim(crate::conform::vec3(&result)?, "the result of hop.geom.plus")?;
-    Ok(result)
+    Vec3::new(rt::int::add(a.x, b.x)?, rt::int::add(a.y, b.y)?, rt::int::add(a.z, b.z)?)
 }
 
-/// Fn `hop.geom.minus`, `src/hop/geom.slg:17`.
+/// Fn `hop.geom.minus`, `hop/geom.slg:17`.
 pub fn minus(a: Vec3, b: Vec3) -> R<Vec3> {
-    rt::claim(crate::conform::vec3(&a)?, "argument `a` of hop.geom.minus")?;
-    rt::claim(crate::conform::vec3(&b)?, "argument `b` of hop.geom.minus")?;
-    let result: Vec3 = Vec3::new(
-        rt::int::sub(a.x, b.x)?,
-        rt::int::sub(a.y, b.y)?,
-        rt::int::sub(a.z, b.z)?,
-    )?;
-    rt::claim(crate::conform::vec3(&result)?, "the result of hop.geom.minus")?;
-    Ok(result)
+    Vec3::new(rt::int::sub(a.x, b.x)?, rt::int::sub(a.y, b.y)?, rt::int::sub(a.z, b.z)?)
 }
 
-/// Fn `hop.geom.scaled`, `src/hop/geom.slg:19`.
+/// Fn `hop.geom.scaled`, `hop/geom.slg:19`.
 pub fn scaled(v: Vec3, k: Int) -> R<Vec3> {
-    rt::claim(crate::conform::vec3(&v)?, "argument `v` of hop.geom.scaled")?;
-    let result: Vec3 = Vec3::new(
-        rt::int::mul(v.x, k)?,
-        rt::int::mul(v.y, k)?,
-        rt::int::mul(v.z, k)?,
-    )?;
-    rt::claim(crate::conform::vec3(&result)?, "the result of hop.geom.scaled")?;
-    Ok(result)
+    Vec3::new(rt::int::mul(v.x, k)?, rt::int::mul(v.y, k)?, rt::int::mul(v.z, k)?)
 }
 
-/// Fn `hop.geom.shifted`, `src/hop/geom.slg:21`.
-pub fn shifted(b: Box, by: Vec3) -> R<Box> {
-    rt::claim(crate::conform::r#box(&b)?, "argument `b` of hop.geom.shifted")?;
-    rt::claim(crate::conform::vec3(&by)?, "argument `by` of hop.geom.shifted")?;
-    let result: Box = Box::new(
-        plus(b.lo.clone(), by.clone())?,
-        plus(b.hi.clone(), by.clone())?,
-    )?;
-    rt::claim(crate::conform::r#box(&result)?, "the result of hop.geom.shifted")?;
-    Ok(result)
+/// Fn `hop.geom.shifted`, `hop/geom.slg:21`.
+pub fn shifted(b: Box_, by: Vec3) -> R<Box_> {
+    Ok(Box_ {
+        lo: plus(b.lo.clone(), by.clone())?,
+        hi: plus(b.hi.clone(), by.clone())?,
+    })
 }
 
 /// a body is placed by the centre of its base: its feet
 ///
-/// Fn `hop.geom.around_feet`, `src/hop/geom.slg:23`.
-pub fn around_feet(feet: Vec3, half: Vec3) -> R<Box> {
-    rt::claim(crate::conform::vec3(&feet)?, "argument `feet` of hop.geom.around_feet")?;
-    rt::claim(crate::conform::vec3(&half)?, "argument `half` of hop.geom.around_feet")?;
-    let result: Box = Box::new(
-        Vec3::new(rt::int::sub(feet.x, half.x)?, feet.y, rt::int::sub(feet.z, half.z)?)?,
-        Vec3::new(
+/// Fn `hop.geom.around_feet`, `hop/geom.slg:23`.
+pub fn around_feet(feet: Vec3, half: Vec3) -> R<Box_> {
+    Ok(Box_ {
+        lo: Vec3::new(
+            rt::int::sub(feet.x, half.x)?,
+            feet.y,
+            rt::int::sub(feet.z, half.z)?,
+        )?,
+        hi: Vec3::new(
             rt::int::add(feet.x, half.x)?,
             rt::int::add(feet.y, half.y)?,
             rt::int::add(feet.z, half.z)?,
         )?,
-    )?;
-    rt::claim(crate::conform::r#box(&result)?, "the result of hop.geom.around_feet")?;
-    Ok(result)
+    })
 }
 
 /// a gem is placed by its centre
 ///
-/// Fn `hop.geom.around_centre`, `src/hop/geom.slg:28`.
-pub fn around_centre(c: Vec3, half: Int) -> R<Box> {
-    rt::claim(crate::conform::vec3(&c)?, "argument `c` of hop.geom.around_centre")?;
-    let result: Box = Box::new(
-        Vec3::new(
+/// Fn `hop.geom.around_centre`, `hop/geom.slg:30`.
+pub fn around_centre(c: Vec3, half: Int) -> R<Box_> {
+    Ok(Box_ {
+        lo: Vec3::new(
             rt::int::sub(c.x, half)?,
             rt::int::sub(c.y, half)?,
             rt::int::sub(c.z, half)?,
         )?,
-        Vec3::new(
+        hi: Vec3::new(
             rt::int::add(c.x, half)?,
             rt::int::add(c.y, half)?,
             rt::int::add(c.z, half)?,
         )?,
-    )?;
-    rt::claim(crate::conform::r#box(&result)?, "the result of hop.geom.around_centre")?;
-    Ok(result)
+    })
 }
 
 /// solids block only when they share volume: a body standing on a floor touches it and is not inside it
 ///
-/// Fn `hop.geom.overlaps`, `src/hop/geom.slg:32`.
-pub fn overlaps(a: Box, b: Box) -> R<bool> {
-    rt::claim(crate::conform::r#box(&a)?, "argument `a` of hop.geom.overlaps")?;
-    rt::claim(crate::conform::r#box(&b)?, "argument `b` of hop.geom.overlaps")?;
+/// Fn `hop.geom.overlaps`, `hop/geom.slg:36`.
+pub fn overlaps(a: Box_, b: Box_) -> R<bool> {
     Ok(
         (((((a.lo.x < b.hi.x) && (b.lo.x < a.hi.x)) && (a.lo.y < b.hi.y))
             && (b.lo.y < a.hi.y)) && (a.lo.z < b.hi.z)) && (b.lo.z < a.hi.z),
@@ -167,10 +126,8 @@ pub fn overlaps(a: Box, b: Box) -> R<bool> {
 
 /// pickups and hits count a touch, faces included: the same test raylib's CheckCollisionBoxes makes
 ///
-/// Fn `hop.geom.touches`, `src/hop/geom.slg:40`.
-pub fn touches(a: Box, b: Box) -> R<bool> {
-    rt::claim(crate::conform::r#box(&a)?, "argument `a` of hop.geom.touches")?;
-    rt::claim(crate::conform::r#box(&b)?, "argument `b` of hop.geom.touches")?;
+/// Fn `hop.geom.touches`, `hop/geom.slg:49`.
+pub fn touches(a: Box_, b: Box_) -> R<bool> {
     Ok(
         (((((a.lo.x <= b.hi.x) && (b.lo.x <= a.hi.x)) && (a.lo.y <= b.hi.y))
             && (b.lo.y <= a.hi.y)) && (a.lo.z <= b.hi.z)) && (b.lo.z <= a.hi.z),
@@ -179,10 +136,8 @@ pub fn touches(a: Box, b: Box) -> R<bool> {
 
 /// the footprints meet strictly: standing needs some floor under the feet, not an edge
 ///
-/// Fn `hop.geom.over`, `src/hop/geom.slg:48`.
-pub fn over(a: Box, b: Box) -> R<bool> {
-    rt::claim(crate::conform::r#box(&a)?, "argument `a` of hop.geom.over")?;
-    rt::claim(crate::conform::r#box(&b)?, "argument `b` of hop.geom.over")?;
+/// Fn `hop.geom.over`, `hop/geom.slg:62`.
+pub fn over(a: Box_, b: Box_) -> R<bool> {
     Ok(
         (((a.lo.x < b.hi.x) && (b.lo.x < a.hi.x)) && (a.lo.z < b.hi.z))
             && (b.lo.z < a.hi.z),
@@ -191,13 +146,13 @@ pub fn over(a: Box, b: Box) -> R<bool> {
 
 /// back and forth along a path without division: 0 up to n, then down to 0, period 2n
 ///
-/// Fn `hop.geom.triangle`, `src/hop/geom.slg:51`.
+/// Fn `hop.geom.triangle`, `hop/geom.slg:66`.
 pub fn triangle(t: Int, n: Int) -> R<Int> {
     let p: Int = rt::int::modulo(t, rt::int::mul(2, n)?)?;
     Ok(if p <= n { p } else { rt::int::sub(rt::int::mul(2, n)?, p)? })
 }
 
-/// Fn `hop.geom.approach`, `src/hop/geom.slg:58`.
+/// Fn `hop.geom.approach`, `hop/geom.slg:73`.
 pub fn approach(v: Int, target: Int, step: Int) -> R<Int> {
     Ok(
         if v < target {
@@ -208,8 +163,7 @@ pub fn approach(v: Int, target: Int, step: Int) -> R<Int> {
     )
 }
 
-/// Fn `hop.geom.vec_text`, `src/hop/geom.slg:62`.
+/// Fn `hop.geom.vec_text`, `hop/geom.slg:77`.
 pub fn vec_text(v: Vec3) -> R<String> {
-    rt::claim(crate::conform::vec3(&v)?, "argument `v` of hop.geom.vec_text")?;
     Ok(format!("{},{},{}", v.x.show(), v.y.show(), v.z.show()))
 }

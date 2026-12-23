@@ -1,6 +1,6 @@
 # Extending the language
 
-> **Design.** Nothing here runs yet. What replaces macros, metaprogramming and code generators, and what is left out on purpose.
+> **Design.** What of it runs: [status](README.md#what-runs). What replaces macros, metaprogramming and code generators, and what is left out on purpose.
 
 **You can add words, meanings, worlds and targets. You cannot add grammar.** A model that knows the [card](01-language-card.md) can read any project, because no project has invented syntax.
 
@@ -11,7 +11,7 @@
 | a word that declares | `kind` | `entity`, `service`, `system` |
 | a policy or claim | `note` | `@page`, `@retain` |
 | a world | `handler` | a simulated payment provider |
-| a way to implement | a strategy in a backend | keyset pagination |
+| a way to implement | a strategy in the compiler's catalogue ([10](10-compiler-and-ir.md#planner)) | keyset pagination |
 | a target | a backend | Ultimate, Rails, WGSL |
 
 Each is an ordinary declaration with a type, tests and laws ([09](09-vocabularies.md), [11](11-backends-and-parity.md)). The first three travel together as a library, `libs/<name>/`: kinds and notes in `vocab.slg`, the calls it offers in `contract.slg`, its worlds in `pretend.slg` ([card, Libraries](01-language-card.md#libraries)). The compiler loads a library and knows none by name, so a new domain is a new directory, never a compiler change.

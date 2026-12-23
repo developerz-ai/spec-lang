@@ -1,0 +1,18 @@
+//! What the toolchain writes for other programs and reads back.
+//!
+//! * [`Json`]: one value, two layouts ([`Json::to_string`] on one line,
+//!   [`Json::pretty`] for files under version control), and a reader that
+//!   refuses what is not JSON and says where. The bytes are a function of the
+//!   value: an object keeps its keys in the order they were set.
+//! * [`Sha256`]: the hash that names declarations, files and results.
+//!
+//! No dependencies, inside the workspace or out.
+
+mod json;
+mod read;
+mod sha256;
+mod write;
+
+pub use json::{Json, Number, Object};
+pub use read::{JsonError, MAX_DEPTH};
+pub use sha256::{Sha256, sha256};

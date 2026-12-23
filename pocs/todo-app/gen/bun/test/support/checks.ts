@@ -1,58 +1,93 @@
-// The checks' runner: every `@cases` row, test, property and law of the program, run as `spec-lang test` runs
-// them, each with one verdict: pass, fail or blocked.
+// The checks' runner: every `@cases` row, test, property and law of the program, run as `spec-lang test` runs them,
+// each with one verdict: pass, fail or blocked.
 
 import * as rt from "../../src/runtime/index.ts";
-import { Exhausted, Pools, value } from "./generate.ts";
+import { record, recording } from "./digest.ts";
+import { Draw, Recursion } from "./generate.ts";
+import { lawHolds } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
 
 export type Status = "pass" | "fail" | "blocked";
 
-/** A test check did not hold (`F-TEST`). */
+/** A test step did not hold (`F-TEST`), or a `@cases` row (`F-CASE`). */
 export class CheckFailed extends Error {}
+
+// ---- the steps of a printed test ----
 
 /** `assert cond`. */
 export function assert(holds: boolean): void {
   if (!holds) throw new CheckFailed("an assert is false");
 }
 
-/** `subject -> value`. */
-export function expect(subject: () => unknown, want: () => unknown): void {
-  const got = rt.outcome(subject);
-  const wanted = want();
-  if (!got.ok) throw new CheckFailed(`the step was refused: ${got.failure.failure}`);
-  if (!rt.equal(got.value, wanted)) throw new CheckFailed("the step gave another value");
+/** How a call ended: its value, or the refusal it was. */
+type Ended = ReturnType<typeof rt.outcome<unknown>>;
+
+/** A reply as a digest's line: the value, or `fail Name(data)`. */
+function reply(type: rt.Type, got: Ended): string {
+  return got.ok ? type.show(got.value) : rt.failure.show(rt.failureValue(got.failure));
 }
 
-/** `subject -> fail Name(data)`: the name, and the data when some is given. */
-export function expectFail(subject: () => unknown, name: string, data: () => readonly unknown[] = () => []): void {
-  const got = rt.outcome(subject);
-  const wanted = data();
-  if (got.ok) throw new CheckFailed(`the step gave a value, not fail ${name}`);
-  const same = got.failure.failure === name && (wanted.length === 0 || rt.equal(got.failure.data, wanted));
-  if (!same) throw new CheckFailed(`the step failed with ${got.failure.failure}, not ${name}`);
+function meets(got: Ended, want: { readonly value: unknown }): boolean {
+  return got.ok && rt.equal(got.value, want.value);
 }
 
-/** The program as the runner reads it: its world, its tests, its laws. */
+/** Refused with that name, and with that data when some is written. */
+function refused(got: Ended, name: string, data: readonly unknown[]): boolean {
+  return !got.ok && got.failure.failure === name && (data.length === 0 || rt.equal(got.failure.data, data));
+}
+
+/** `subject -> value`; `type` is the subject's. */
+export function gives<T>(type: rt.Type<T>, subject: () => T, want: () => T): void {
+  const got = rt.outcome(subject);
+  record(() => reply(type as rt.Type, got));
+  if (!meets(got, { value: want() })) throw new CheckFailed(`the step gave ${reply(type as rt.Type, got)}`);
+}
+
+/** `subject -> fail Name(data)`. */
+export function fails<T>(type: rt.Type<T>, subject: () => T, name: string, data?: () => readonly unknown[]): void {
+  const got = rt.outcome(subject);
+  record(() => reply(type as rt.Type, got));
+  if (!refused(got, name, data?.() ?? [])) {
+    throw new CheckFailed(`the step gave ${reply(type as rt.Type, got)}, not fail ${name}`);
+  }
+}
+
+// ---- the program as the runner reads it ----
+
 export interface Program<W extends rt.Machine, V> {
   /** A machine at the initial world: every state's initial value, checked; fresh handlers. */
   readonly fresh: () => W;
-  readonly states: readonly State<W>[];
+  readonly states: readonly rt.StateInfo<W>[];
   /** Every state's value now. */
   readonly value: (w: W) => V;
   readonly tests: Readonly<Record<string, Test<W>>>;
   readonly laws: readonly rt.LawInfo<W>[];
+  /** Each type that can hold a value of its own type, with the variants its smallest values are. */
+  readonly recursive: Readonly<Record<string, readonly string[]>>;
 }
 
-export type State<W> = rt.StateInfo<W>;
+/** A state set to a value, by its qualified name, or the end world of another test. */
+export type Given<W> = { readonly state: string; readonly value: (w: W) => unknown } | { readonly test: string };
 
-export type Given<W> = { readonly state: State<W>; readonly value: (w: W) => unknown } | { readonly test: string };
+export interface TestParam<W> {
+  readonly name: string;
+  readonly type: rt.Type;
+  /** Its value when a row leaves it out; `a` holds the arguments before it. */
+  readonly default?: (w: W, a: readonly unknown[]) => unknown;
+}
 
 export interface Test<W> {
   readonly id: string;
-  readonly params: readonly rt.ParamInfo[];
+  readonly params: readonly TestParam<W>[];
+  readonly result: rt.Type;
   readonly given: readonly Given<W>[];
   readonly body: (w: W, args: readonly unknown[]) => unknown;
 }
+
+/** What a `@cases` row says its target ends with, evaluated in the world the target ran in. */
+export type Expected<W> =
+  | { readonly gives: (w: W) => unknown }
+  | { readonly fails: string; readonly data?: (w: W) => readonly unknown[] };
 
 export interface Check<W extends rt.Machine, V> {
   readonly name: string;
@@ -71,266 +106,202 @@ export interface Config {
 export const DEFAULTS: Config = { seed: 0n, runs: 100, traces: 200, steps: 40, prefix: 10 };
 
 /**
- * `while` turns one machine may take. The engine's budget is 20,000,000 evaluation steps and a turn takes at
- * least seven, so no loop the engine finishes is stopped here.
+ * `while` turns one machine may take. The engine's budget is 20,000,000 evaluation steps and a turn takes at least
+ * seven, so no loop the engine finishes is stopped here.
  */
 const TURNS = 3_000_000;
 
-/** How a run of a test ended: its world, or why not. */
-type Run<W> =
-  | { readonly status: "pass"; readonly world: W }
-  | { readonly status: "fail" | "blocked"; readonly code: string };
+// ---- running ----
 
-/** With `SPEC_CHECKS_WHY` set, why a check did not pass goes to standard error. */
-function why(e: unknown): void {
+/** Why a check did not pass; with `SPEC_CHECKS_WHY` set, it goes to standard error. */
+export function verdictOf(e: unknown): "fail" | "blocked" {
   if (process.env.SPEC_CHECKS_WHY) console.error(e);
+  return e instanceof rt.Blocked ? "blocked" : "fail";
 }
 
-function ended(e: unknown): { readonly status: "fail" | "blocked"; readonly code: string } {
-  why(e);
-  if (e instanceof rt.Blocked) return { status: "blocked", code: e.code };
-  if (e instanceof rt.Stop) return { status: "fail", code: e.code };
-  return { status: "fail", code: "F-TEST" };
+/** Runs `f`, where only a foreign body blocks: reaching a hole is a failure there. */
+function unfinishedFails<T>(f: () => T): T {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof rt.Blocked && e.code === "F-BLOCKED") throw new CheckFailed(e.message);
+    throw e;
+  }
 }
 
-/** A verdict from a halt outside a test's steps: only a foreign body blocks. */
-function foreignOrFail(e: unknown): Status {
-  why(e);
-  return e instanceof rt.Blocked && e.code === "B-FOREIGN" ? "blocked" : "fail";
+/** The end of a test with nothing given to it, for the tests that start there. */
+type End<V> = { readonly world: V } | { readonly halt: unknown };
+
+/** A test another starts from did not pass. */
+class ParentFailed extends rt.Blocked {
+  constructor(parent: string, halt: unknown) {
+    const foreign = halt instanceof rt.Blocked && halt.code === "B-FOREIGN";
+    super(foreign ? "B-FOREIGN" : "F-BLOCKED", `blocked by ${parent}`);
+  }
 }
 
 export class Runner<W extends rt.Machine, V> {
-  /** End worlds of tests named by `@given`: every state's value, never the handlers'. */
-  private readonly ends = new Map<string, Run<V>>();
+  readonly recursion: Recursion;
+  /** Of the tests a `@given` names: every state's value, never the handlers'. */
+  private readonly ends = new Map<string, End<V>>();
   private readonly running: string[] = [];
 
   constructor(
     readonly program: Program<W, V>,
     readonly config: Config = DEFAULTS,
-  ) {}
+  ) {
+    this.recursion = new Recursion(program.recursive);
+  }
 
-  private fresh(): W {
+  /** One check's verdict: a stop nothing else caught is a verdict too, never the end of the run. */
+  verdict(check: Check<W, V>): Status {
+    try {
+      return check.run(this);
+    } catch (e) {
+      return verdictOf(e);
+    }
+  }
+
+  /** A machine at the initial world, with every turn left. */
+  fresh(): W {
     rt.limitTurns(TURNS);
     return this.program.fresh();
   }
 
-  /** A `@cases` row of a `fn`: a fresh world, the arguments, one call, then the expected value. */
-  fnCase(call: (w: W) => () => unknown, want: (w: W) => unknown): Status {
-    try {
-      const w = this.fresh();
-      const got = rt.outcome(call(w));
-      const wanted = want(w);
-      return got.ok && rt.equal(got.value, wanted) ? "pass" : "fail";
-    } catch (e) {
-      return blockedOnly(e);
+  /** Sets every state to its value in `world`. */
+  enter(w: W, world: V): void {
+    for (const s of this.program.states) s.set(w, (world as Record<string, unknown>)[s.prop]);
+  }
+
+  /** The lines that say a world. */
+  recordWorld(world: V): void {
+    for (const s of this.program.states) {
+      record(() => `${s.name} = ${s.type.show((world as Record<string, unknown>)[s.prop])}`);
     }
   }
 
-  /** A `@cases` row expecting a refusal: compared by name only. */
-  fnCaseFails(call: (w: W) => () => unknown, name: string): Status {
-    try {
-      const got = rt.outcome(call(this.fresh()));
-      return !got.ok && got.failure.failure === name ? "pass" : "fail";
-    } catch (e) {
-      return blockedOnly(e);
-    }
+  // ---- `@cases` rows ----
+
+  /** A row of a `fn`: a fresh world, the arguments, one call. */
+  fnCase(fn: rt.FnInfo<W>, args: (w: W) => readonly unknown[], expected: Expected<W>): Status {
+    const w = this.fresh();
+    const given = args(w);
+    return this.row(
+      fn.result,
+      rt.outcome(() => fn.call(w, given)),
+      w,
+      expected,
+    );
   }
 
-  /** A `@cases` row of a test with parameters: its `@given` world, then the test with the row's values. */
-  testCase(id: string, args: (w: W) => readonly unknown[]): Status {
-    const start = this.given(id);
-    if (start.status !== "pass") return start.status;
-    let values: readonly unknown[];
-    try {
-      values = args(start.world);
-    } catch (e) {
-      return blockedOnly(e);
-    }
-    return this.runTest(id, values).status;
+  /** A row of a test: its `@given` world, the arguments in it, then one run. */
+  testCase(id: string, args: (w: W) => readonly unknown[], expected: Expected<W>): Status {
+    const test = this.testNamed(id);
+    const w = this.given(test);
+    const given = args(w);
+    return this.row(
+      test.result,
+      rt.outcome(() => this.runIn(w, test, given)),
+      w,
+      expected,
+    );
   }
+
+  private row(type: rt.Type, got: Ended, w: W, expected: Expected<W>): Status {
+    record(() => reply(type, got));
+    const holds =
+      "gives" in expected
+        ? meets(got, { value: expected.gives(w) })
+        : refused(got, expected.fails, expected.data?.(w) ?? []);
+    if (!holds) throw new CheckFailed(`the case gave ${reply(type, got)}`);
+    return "pass";
+  }
+
+  // ---- tests ----
 
   test(id: string): Status {
-    return this.endOf(id).status;
+    const test = this.testNamed(id);
+    this.runIn(this.given(test), test, []);
+    return "pass";
   }
 
   /** `runs` runs with generated arguments; the first that does not pass decides. */
   property(id: string): Status {
-    const test = this.test$(id);
+    const test = this.testNamed(id);
     for (let run = 0; run < this.config.runs; run++) {
-      const rng = new Rng(seedFor(this.config.seed, id, run));
-      let args: unknown[];
-      try {
-        this.fresh();
-        args = test.params.map((p) => value(rng, p.type));
-      } catch (e) {
-        return foreignOrFail(e);
-      }
-      const r = new Runner(this.program, this.config).runTest(id, args);
-      if (r.status !== "pass") return r.status;
+      this.fresh();
+      const draw = new Draw(new Rng(seedFor(this.config.seed, id, run)), this.recursion);
+      const args = unfinishedFails(() => test.params.map((p) => draw.value(p.type)));
+      this.runIn(this.given(test), test, args);
     }
     return "pass";
   }
 
   law(id: string): Status {
     const law = this.program.laws.find((l) => l.id === id);
-    if (law === undefined) return "fail";
-    for (let i = 0; i < this.config.traces; i++) {
-      try {
-        const rng = new Rng(seedFor(this.config.seed, id, i));
-        const start = i % 2 === 1 ? this.lawfulWorld(rng) : undefined;
-        const trace = this.trace(rng, law, start);
-        const others = this.others(rng, law, trace.states);
-        if (!this.holds(law, trace, others)) return "fail";
-      } catch (e) {
-        return foreignOrFail(e);
-      }
+    if (law === undefined) throw new Error(`no law ${id}`);
+    for (let trace = 0; trace < this.config.traces; trace++) {
+      if (!unfinishedFails(() => lawHolds(this, law, trace))) throw new CheckFailed(`${id} is false on trace ${trace}`);
     }
     return "pass";
   }
 
-  private test$(id: string): Test<W> {
-    const t = this.program.tests[id];
-    if (t === undefined) throw new Error(`no test ${id}`);
-    return t;
+  private testNamed(id: string): Test<W> {
+    const test = this.program.tests[id];
+    if (test === undefined) throw new Error(`no test ${id}`);
+    return test;
   }
 
-  private endOf(id: string): Run<V> {
-    const known = this.ends.get(id);
-    if (known !== undefined) return known;
-    const r = this.runTest(id, []);
-    const end: Run<V> = r.status === "pass" ? { status: "pass", world: this.program.value(r.world) } : r;
-    this.ends.set(id, end);
-    return end;
+  /** One run of a test in the world `w` is at: its parameters bound as a call binds them, then its body. */
+  private runIn(w: W, test: Test<W>, given: readonly unknown[]): unknown {
+    const args: unknown[] = [];
+    for (const [i, p] of test.params.entries()) args.push(given[i] === undefined ? p.default?.(w, args) : given[i]);
+    for (const [i, p] of test.params.entries()) rt.check(p.type, args[i], `argument \`${p.name}\``);
+    for (const [i, p] of test.params.entries()) record(() => `${p.name} = ${p.type.show(args[i])}`);
+    const got = rt.outcome(() => test.body(w, args));
+    this.recordWorld(this.program.value(w));
+    if (!got.ok) throw got.failure;
+    return got.value;
   }
 
   /** A fresh world, then each `@given` item in order. */
-  private given(id: string): Run<W> {
-    let w: W;
-    try {
-      w = this.fresh();
-    } catch (e) {
-      return ended(e);
-    }
-    for (const g of this.test$(id).given) {
-      if ("state" in g) {
-        try {
-          g.state.set(w, rt.check(g.state.type, g.value(w), "this `@given` value"));
-        } catch (e) {
-          return { status: "fail", code: ended(e).code };
-        }
-        continue;
-      }
-      if (this.running.includes(g.test) || g.test === id) return { status: "fail", code: "E-TYPE-MISMATCH" };
-      this.running.push(id);
-      const parent = this.endOf(g.test);
-      this.running.pop();
-      if (parent.status === "pass") {
-        for (const s of this.program.states) s.set(w, (parent.world as Record<string, unknown>)[s.prop]);
-        continue;
-      }
-      return {
-        status: "blocked",
-        code: parent.status === "blocked" && parent.code === "B-FOREIGN" ? "B-FOREIGN" : "F-BLOCKED",
-      };
-    }
-    return { status: "pass", world: w };
-  }
-
-  private runTest(id: string, args: readonly unknown[]): Run<W> {
-    const start = this.given(id);
-    if (start.status !== "pass") return start;
-    try {
-      this.test$(id).body(start.world, args);
-    } catch (e) {
-      return ended(e);
-    }
-    return { status: "pass", world: start.world };
-  }
-
-  /** A world drawn from the states' declared types on which every law holds at the start. */
-  private lawfulWorld(rng: Rng): V | undefined {
-    for (let i = 0; i < 200; i++) {
-      const w = this.fresh();
-      for (const s of this.program.states) s.set(w, value(rng, s.type));
-      const world = this.program.value(w);
-      const still = rt.still(world);
-      let lawful = true;
-      for (const law of this.program.laws) {
-        const others = this.others(rng, law, [world]);
-        if (!this.holds(law, still, others, true)) {
-          lawful = false;
-          break;
-        }
-      }
-      if (lawful) return world;
-    }
-    return undefined;
-  }
-
-  /** Every parameter but the trace, drawn with pools of the trace's worlds. */
-  private others(rng: Rng, law: rt.LawInfo<W>, worlds: readonly V[]): unknown[] {
-    const pools = Pools.of(this.program.states, worlds);
-    return law.params.flatMap((p, i) => (i === law.trace ? [] : [value(rng, p.type, pools)]));
-  }
-
-  /** The law on a trace, in a fresh machine. `quiet`: a law that does not give true is simply not lawful. */
-  private holds(law: rt.LawInfo<W>, trace: rt.Trace<V>, others: readonly unknown[], quiet = false): boolean {
-    const rest = [...others];
-    const args = law.params.map((_, i) => (i === law.trace ? trace : rest.shift()));
-    if (!quiet) return law.body(this.fresh(), args);
-    try {
-      return law.body(this.fresh(), args);
-    } catch {
-      return false;
-    }
-  }
-
-  private event(rng: Rng, w: W, rules: readonly rt.RuleInfo<W>[]): rt.Event {
-    const rule = rng.pick(rules);
-    if (rule === undefined) throw new Exhausted("a trace with no rules");
-    const pools = Pools.of(this.program.states, [this.program.value(w)]);
-    return { rule: rule as rt.RuleInfo<never>, args: rule.params.map((p) => value(rng, p.type, pools)) };
-  }
-
-  private call(w: W, e: rt.Event): rt.Reply {
-    return rt.reply(e.rule as unknown as rt.RuleInfo<W>, w, e.args);
-  }
-
-  private trace(rng: Rng, law: rt.LawInfo<W>, start: V | undefined): rt.Trace<V> {
+  private given(test: Test<W>): W {
     const w = this.fresh();
-    let prefix = 0;
-    if (start === undefined) prefix = rng.below(this.config.prefix + 1);
-    else for (const s of this.program.states) s.set(w, (start as Record<string, unknown>)[s.prop]);
-    for (let i = 0; i < prefix; i++) this.call(w, this.event(rng, w, law.start));
-    const states: V[] = [this.program.value(w)];
-    const steps: rt.Step<V>[] = [];
-    for (let i = 0; i < this.config.steps; i++) {
-      const event = this.event(rng, w, law.traced);
-      const reply = this.call(w, event);
-      const after = this.program.value(w);
-      steps.push({ event, reply, before: states[states.length - 1] as V, after });
-      states.push(after);
+    for (const g of test.given) {
+      if ("test" in g) {
+        if (this.running.includes(g.test) || g.test === test.id) {
+          rt.stop("E-TYPE-MISMATCH", "`@given` tests form a cycle");
+        }
+        this.running.push(test.id);
+        const end = this.endOf(g.test);
+        this.running.pop();
+        if ("halt" in end) throw new ParentFailed(g.test, end.halt);
+        this.enter(w, end.world);
+      } else {
+        const state = this.program.states.find((s) => s.name === g.state);
+        state?.set(
+          w,
+          unfinishedFails(() => rt.check(state.type, g.value(w), "this `@given` value")),
+        );
+      }
     }
-    return { steps, states };
+    return w;
   }
-}
 
-/** A check that stopped: blocked by a hole or a foreign body, otherwise failed. */
-function blockedOnly(e: unknown): Status {
-  why(e);
-  return e instanceof rt.Blocked ? "blocked" : "fail";
-}
-
-/** Runs every check in order and prints one JSON line each: what `bin/test` does. */
-export function report<W extends rt.Machine, V>(program: Program<W, V>, checks: readonly Check<W, V>[]): void {
-  const runner = new Runner(program);
-  for (const c of checks) {
-    let status: Status;
+  /** How a test another starts from ended, run once; it records no lines. */
+  private endOf(id: string): End<V> {
+    const known = this.ends.get(id);
+    if (known !== undefined) return known;
+    let end: End<V>;
     try {
-      status = c.run(runner);
+      const test = this.testNamed(id);
+      const w = this.given(test);
+      recording(undefined, () => this.runIn(w, test, []));
+      end = { world: this.program.value(w) };
     } catch (e) {
-      status = blockedOnly(e);
+      end = { halt: e };
     }
-    process.stdout.write(`${JSON.stringify({ check: c.name, status })}\n`);
+    this.ends.set(id, end);
+    return end;
   }
 }

@@ -1,0 +1,10 @@
+const a: Int = b; //~ E-DECL-CYCLE
+const b: Int = a;
+const c: Int = c; //~ E-DECL-CYCLE
+
+// Through a `fn`, the type of its parameter and that type's claim.
+type Small = Int where self < top;
+fn same(x: Small) -> Int = x;
+const top: Int = same(1); //~ E-DECL-CYCLE
+
+test never = { assert a == b and c == top; }

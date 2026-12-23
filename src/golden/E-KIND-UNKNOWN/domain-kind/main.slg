@@ -1,0 +1,2 @@
+// `entity` is a kind of a library, and this module uses none.
+entity Note(text: Text); //~ E-KIND-UNKNOWN

@@ -38,6 +38,9 @@ Int draw_range(Rng& rng, Int lo, Int hi);
 // How many values of one type may be tried before its claim counts as unmet.
 inline constexpr int kTries = 400;
 
+// One of these, each as likely.
+std::uint64_t one_of(Rng& rng, std::initializer_list<std::uint64_t> choices);
+
 // A value kept when it conforms: half the time one from the pool when it has any, else a fresh one.
 template <class T, class Base, class Ok>
 T keep(Rng& rng, const Set<T>* pool, Base&& base, Ok&& conforms, const char* type) {

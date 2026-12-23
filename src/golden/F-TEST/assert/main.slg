@@ -1,0 +1,8 @@
+state n: Int = 0;
+rule up() = { n = n + 1; }
+test counts = {
+  up();
+  assert n == 1;
+  up();
+  assert n == 1; //~ F-TEST
+}

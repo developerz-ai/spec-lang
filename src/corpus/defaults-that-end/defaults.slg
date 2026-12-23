@@ -1,0 +1,44 @@
+// Defaults that end without a value, or read what 128 bits cannot hold.
+state base: Int = 5;
+const LIMIT = 170141183460469231731687303715884105727;
+const BAD = head([]);
+const FAR = LIMIT + 1;
+fn head(xs: List[Int]) -> Int = xs[0];
+fn late(a: Int, b: Int = head(if a > 0 then [] else [a])) -> Int = a + b;
+fn from_state(a: Int, b: Int = a + base) -> Int = a + b;
+type Box(a: Int, b: Int = head([7]), c: List[Int] = [1, 2]);
+fn over(n: Int, m: Int = n + LIMIT) -> Int = n - m;
+fn uses_bad(n: Int) -> Int = if n > 0 then BAD else n;
+
+@cases((1, 2) -> 3, 1 -> fail Missing, 0 -> 0)
+pub fn late_case(a: Int, b: Int = head(if a > 0 then [] else [a])) -> Int = a + b;
+
+test a_default_refuses = {
+  late(1) -> fail Missing;
+  late(1, b: 1) -> 2;
+  assert (late(1) else 9) == 9;
+  from_state(1) -> 7;
+  assert Box(1) == Box(1, b: 7, c: [1, 2]);
+  over(1, m: 2) -> -1;
+}
+
+test an_argument_comes_before_a_default = {
+  assert (over(head([])) else 7) == 7;
+}
+
+test a_default_out_of_range_stops = {
+  over(1) -> 1;
+}
+
+test a_default_out_of_range_is_not_handled = {
+  assert (over(1) else 1) == 1;
+}
+
+test a_constant_that_fails_is_a_refusal = {
+  uses_bad(0) -> 0;
+  uses_bad(1) -> fail Missing;
+}
+
+test a_constant_out_of_range_stops = {
+  assert (FAR else 1) == 1;
+}

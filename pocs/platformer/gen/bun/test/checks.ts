@@ -3,11 +3,26 @@
 import * as geom from "../src/hop/geom.ts";
 import * as levels from "../src/hop/levels.ts";
 import * as model from "../src/hop/model.ts";
-import * as physics from "../src/hop/physics.ts";
 import * as render from "../src/hop/render.ts";
-import * as runs from "../src/hop/tests/runs.ts";
-import { states, type World, type WorldValue } from "../src/machine.ts";
-import { program } from "../src/program.ts";
+import type { World, WorldValue } from "../src/machine.ts";
+import {
+  hopGeomApproachFn,
+  hopGeomAroundFeetFn,
+  hopGeomOverlapsFn,
+  hopGeomPlusFn,
+  hopGeomTouchesFn,
+  hopGeomTriangleFn,
+  hopGeomVecTextFn,
+  hopLevelsQFn,
+  hopPhysicsFacingFn,
+  hopPhysicsPatrolFn,
+  hopPhysicsWalkTargetFn,
+  hopRenderAssetNameFn,
+  hopRenderBobFn,
+  hopRenderDrawTextFn,
+  hopTestsRunsPadOfFn,
+  program,
+} from "../src/program.ts";
 import * as rt from "../src/runtime/index.ts";
 import * as testsEdgeTests from "./hop/tests/edge.ts";
 import * as movesTests from "./hop/tests/moves.ts";
@@ -21,164 +36,190 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
   "hop.tests.edge.touch_matches_raylib": {
     id: "hop.tests.edge.touch_matches_raylib",
     params: [
-      { name: "a", type: geom.Box, hasDefault: false },
-      { name: "b", type: geom.Box, hasDefault: false },
+      { name: "a", type: geom.Box },
+      { name: "b", type: geom.Box },
     ],
+    result: rt.unit,
     given: [],
     body: (w, a) => testsEdgeTests.touchMatchesRaylib(w, a[0] as geom.Box, a[1] as geom.Box),
   },
   "hop.tests.moves.standing_still_stays_put": {
     id: "hop.tests.moves.standing_still_stays_put",
     params: [],
+    result: rt.unit,
     given: [],
     body: (w, _a) => movesTests.standingStillStaysPut(w),
   },
   "hop.tests.moves.running_reaches_full_speed": {
     id: "hop.tests.moves.running_reaches_full_speed",
     params: [],
+    result: rt.unit,
     given: [],
     body: (w, _a) => movesTests.runningReachesFullSpeed(w),
   },
   "hop.tests.moves.a_held_jump_peaks_at_380": {
     id: "hop.tests.moves.a_held_jump_peaks_at_380",
     params: [],
+    result: rt.unit,
     given: [],
     body: (w, _a) => movesTests.aHeldJumpPeaksAt380(w),
   },
   "hop.tests.moves.a_short_hop_peaks_at_94": {
     id: "hop.tests.moves.a_short_hop_peaks_at_94",
     params: [],
+    result: rt.unit,
     given: [],
     body: (w, _a) => movesTests.aShortHopPeaksAt94(w),
   },
   "hop.tests.moves.a_jump_needs_a_fresh_press": {
     id: "hop.tests.moves.a_jump_needs_a_fresh_press",
     params: [],
+    result: rt.unit,
     given: [],
     body: (w, _a) => movesTests.aJumpNeedsAFreshPress(w),
   },
   "hop.tests.moves.a_jump_just_after_the_edge_still_counts": {
     id: "hop.tests.moves.a_jump_just_after_the_edge_still_counts",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.past_the_first_ledge" }],
     body: (w, _a) => movesTests.aJumpJustAfterTheEdgeStillCounts(w),
   },
   "hop.tests.moves.a_jump_long_after_the_edge_does_not": {
     id: "hop.tests.moves.a_jump_long_after_the_edge_does_not",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.past_the_first_ledge" }],
     body: (w, _a) => movesTests.aJumpLongAfterTheEdgeDoesNot(w),
   },
   "hop.tests.moves.a_wall_stops_the_body_flush": {
     id: "hop.tests.moves.a_wall_stops_the_body_flush",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.running_at_the_step" }],
     body: (w, _a) => movesTests.aWallStopsTheBodyFlush(w),
   },
   "hop.tests.moves.a_ceiling_stops_a_jump": {
     id: "hop.tests.moves.a_ceiling_stops_a_jump",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.under_a_low_ceiling" }],
     body: (w, _a) => movesTests.aCeilingStopsAJump(w),
   },
   "hop.tests.moves.a_rider_moves_with_the_mover": {
     id: "hop.tests.moves.a_rider_moves_with_the_mover",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.riding_the_mover" }],
     body: (w, _a) => movesTests.aRiderMovesWithTheMover(w),
   },
   "hop.tests.moves.a_mover_catches_a_falling_body": {
     id: "hop.tests.moves.a_mover_catches_a_falling_body",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.above_the_mover" }],
     body: (w, _a) => movesTests.aMoverCatchesAFallingBody(w),
   },
   "hop.tests.moves.a_mover_never_catches_from_below": {
     id: "hop.tests.moves.a_mover_never_catches_from_below",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.under_the_mover" }],
     body: (w, _a) => movesTests.aMoverNeverCatchesFromBelow(w),
   },
   "hop.tests.moves.a_fast_fall_lands": {
     id: "hop.tests.moves.a_fast_fall_lands",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.falling_fast_onto_the_floor" }],
     body: (w, _a) => movesTests.aFastFallLands(w),
   },
   "hop.tests.runs.the_meadow_can_be_won": {
     id: "hop.tests.runs.the_meadow_can_be_won",
     params: [],
+    result: rt.unit,
     given: [],
     body: (w, _a) => runsTests.theMeadowCanBeWon(w),
   },
   "hop.tests.runs.the_ridge_can_be_won": {
     id: "hop.tests.runs.the_ridge_can_be_won",
     params: [],
+    result: rt.unit,
     given: [],
     body: (w, _a) => runsTests.theRidgeCanBeWon(w),
   },
   "hop.tests.touches.a_gem_is_taken_once": {
     id: "hop.tests.touches.a_gem_is_taken_once",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.at_the_third_gem" }],
     body: (w, _a) => testsTouchesTests.aGemIsTakenOnce(w),
   },
   "hop.tests.touches.a_fall_keeps_the_gems": {
     id: "hop.tests.touches.a_fall_keeps_the_gems",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.about_to_fall_out_holding_a_gem" }],
     body: (w, _a) => testsTouchesTests.aFallKeepsTheGems(w),
   },
   "hop.tests.touches.rising_into_a_crawler_hurts": {
     id: "hop.tests.touches.rising_into_a_crawler_hurts",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.rising_beside_the_crawler" }],
     body: (w, _a) => testsTouchesTests.risingIntoACrawlerHurts(w),
   },
   "hop.tests.touches.a_stomp_removes_the_crawler": {
     id: "hop.tests.touches.a_stomp_removes_the_crawler",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.falling_on_the_crawler" }],
     body: (w, _a) => testsTouchesTests.aStompRemovesTheCrawler(w),
   },
   "hop.tests.touches.a_crawler_hurts_from_the_side": {
     id: "hop.tests.touches.a_crawler_hurts_from_the_side",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.running_at_the_crawler" }],
     body: (w, _a) => testsTouchesTests.aCrawlerHurtsFromTheSide(w),
   },
   "hop.tests.touches.falling_out_costs_a_life": {
     id: "hop.tests.touches.falling_out_costs_a_life",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.about_to_fall_out" }],
     body: (w, _a) => testsTouchesTests.fallingOutCostsALife(w),
   },
   "hop.tests.touches.the_last_life_ends_the_game": {
     id: "hop.tests.touches.the_last_life_ends_the_game",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.about_to_fall_out_for_the_last_time" }],
     body: (w, _a) => testsTouchesTests.theLastLifeEndsTheGame(w),
   },
   "hop.tests.touches.reaching_the_flag_wins": {
     id: "hop.tests.touches.reaching_the_flag_wins",
     params: [],
+    result: rt.unit,
     given: [{ test: "hop.world.beside_the_flag" }],
     body: (w, _a) => testsTouchesTests.reachingTheFlagWins(w),
   },
   "hop.tests.touches.starting_again_resets_everything": {
     id: "hop.tests.touches.starting_again_resets_everything",
     params: [],
+    result: rt.unit,
     given: [],
     body: (w, _a) => testsTouchesTests.startingAgainResetsEverything(w),
   },
   "hop.world.past_the_first_ledge": {
     id: "hop.world.past_the_first_ledge",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
+      { state: "hop.world.stage", value: () => levels.meadow() },
       {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([1090n, 0n, 0n]), undefined, true, 6n]),
+        state: "hop.world.player",
+        value: () => model.Player.make([geom.Vec3.make([1090n, 0n, 0n]), undefined, true, 6n]),
       },
     ],
     body: (w, _a) => worldTests.pastTheFirstLedge(w),
@@ -186,11 +227,12 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
   "hop.world.running_at_the_step": {
     id: "hop.world.running_at_the_step",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
+      { state: "hop.world.stage", value: () => levels.meadow() },
       {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([2400n, 0n, 0n]), geom.Vec3.make([16n, 0n, 0n]), true]),
+        state: "hop.world.player",
+        value: () => model.Player.make([geom.Vec3.make([2400n, 0n, 0n]), geom.Vec3.make([16n, 0n, 0n]), true]),
       },
     ],
     body: (w, _a) => worldTests.runningAtTheStep(w),
@@ -198,10 +240,11 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
   "hop.world.under_a_low_ceiling": {
     id: "hop.world.under_a_low_ceiling",
     params: [],
+    result: rt.unit,
     given: [
       {
-        state: states[0] as check.State<World>,
-        value: (_w) =>
+        state: "hop.world.stage",
+        value: () =>
           model.Level.make([
             "box",
             geom.Vec3.make([0n, 0n, 0n]),
@@ -221,21 +264,19 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
             geom.Vec3.make([100000n, 0n, 0n]),
           ]),
       },
-      {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([0n, 0n, 0n]), undefined, true]),
-      },
+      { state: "hop.world.player", value: () => model.Player.make([geom.Vec3.make([0n, 0n, 0n]), undefined, true]) },
     ],
     body: (w, _a) => worldTests.underALowCeiling(w),
   },
   "hop.world.riding_the_mover": {
     id: "hop.world.riding_the_mover",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.ridge() },
+      { state: "hop.world.stage", value: () => levels.ridge() },
       {
-        state: states[2] as check.State<World>,
-        value: (_w) =>
+        state: "hop.world.player",
+        value: () =>
           model.Player.make([geom.Vec3.make([1600n, 0n, 0n]), undefined, true, undefined, undefined, rt.some(1n)]),
       },
     ],
@@ -244,39 +285,39 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
   "hop.world.above_the_mover": {
     id: "hop.world.above_the_mover",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.ridge() },
-      { state: states[2] as check.State<World>, value: (_w) => model.Player.make([geom.Vec3.make([1600n, 200n, 0n])]) },
+      { state: "hop.world.stage", value: () => levels.ridge() },
+      { state: "hop.world.player", value: () => model.Player.make([geom.Vec3.make([1600n, 200n, 0n])]) },
     ],
     body: (w, _a) => worldTests.aboveTheMover(w),
   },
   "hop.world.at_the_third_gem": {
     id: "hop.world.at_the_third_gem",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
-      {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([4608n, 0n, 0n]), undefined, true]),
-      },
+      { state: "hop.world.stage", value: () => levels.meadow() },
+      { state: "hop.world.player", value: () => model.Player.make([geom.Vec3.make([4608n, 0n, 0n]), undefined, true]) },
     ],
     body: (w, _a) => worldTests.atTheThirdGem(w),
   },
   "hop.world.falling_on_the_crawler": {
     id: "hop.world.falling_on_the_crawler",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
+      { state: "hop.world.stage", value: () => levels.meadow() },
       {
-        state: states[4] as check.State<World>,
-        value: (_w) =>
+        state: "hop.world.crawlers",
+        value: () =>
           rt.OrdMap.of<bigint, model.Crawler>(rt.int, [
             [1n, model.Crawler.make([1n, geom.Vec3.make([3072n, 256n, 0n]), 2752n, 3392n, 1n, 2n])],
           ]),
       },
       {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([3072n, 400n, 0n]), geom.Vec3.make([0n, -20n, 0n])]),
+        state: "hop.world.player",
+        value: () => model.Player.make([geom.Vec3.make([3072n, 400n, 0n]), geom.Vec3.make([0n, -20n, 0n])]),
       },
     ],
     body: (w, _a) => worldTests.fallingOnTheCrawler(w),
@@ -284,18 +325,19 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
   "hop.world.running_at_the_crawler": {
     id: "hop.world.running_at_the_crawler",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
+      { state: "hop.world.stage", value: () => levels.meadow() },
       {
-        state: states[4] as check.State<World>,
-        value: (_w) =>
+        state: "hop.world.crawlers",
+        value: () =>
           rt.OrdMap.of<bigint, model.Crawler>(rt.int, [
             [1n, model.Crawler.make([1n, geom.Vec3.make([3072n, 256n, 0n]), 2752n, 3392n, 1n, 2n])],
           ]),
       },
       {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([2900n, 256n, 0n]), geom.Vec3.make([16n, 0n, 0n]), true]),
+        state: "hop.world.player",
+        value: () => model.Player.make([geom.Vec3.make([2900n, 256n, 0n]), geom.Vec3.make([16n, 0n, 0n]), true]),
       },
     ],
     body: (w, _a) => worldTests.runningAtTheCrawler(w),
@@ -303,11 +345,12 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
   "hop.world.about_to_fall_out": {
     id: "hop.world.about_to_fall_out",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
+      { state: "hop.world.stage", value: () => levels.meadow() },
       {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([1280n, -2040n, 0n]), geom.Vec3.make([0n, -48n, 0n])]),
+        state: "hop.world.player",
+        value: () => model.Player.make([geom.Vec3.make([1280n, -2040n, 0n]), geom.Vec3.make([0n, -48n, 0n])]),
       },
     ],
     body: (w, _a) => worldTests.aboutToFallOut(w),
@@ -315,12 +358,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
   "hop.world.about_to_fall_out_for_the_last_time": {
     id: "hop.world.about_to_fall_out_for_the_last_time",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
-      { state: states[5] as check.State<World>, value: (_w) => 1n },
+      { state: "hop.world.stage", value: () => levels.meadow() },
+      { state: "hop.world.lives", value: () => 1n },
       {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([1280n, -2040n, 0n]), geom.Vec3.make([0n, -48n, 0n])]),
+        state: "hop.world.player",
+        value: () => model.Player.make([geom.Vec3.make([1280n, -2040n, 0n]), geom.Vec3.make([0n, -48n, 0n])]),
       },
     ],
     body: (w, _a) => worldTests.aboutToFallOutForTheLastTime(w),
@@ -328,24 +372,23 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
   "hop.world.beside_the_flag": {
     id: "hop.world.beside_the_flag",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
-      {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([5000n, 0n, 0n]), undefined, true]),
-      },
+      { state: "hop.world.stage", value: () => levels.meadow() },
+      { state: "hop.world.player", value: () => model.Player.make([geom.Vec3.make([5000n, 0n, 0n]), undefined, true]) },
     ],
     body: (w, _a) => worldTests.besideTheFlag(w),
   },
   "hop.world.about_to_fall_out_holding_a_gem": {
     id: "hop.world.about_to_fall_out_holding_a_gem",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
-      { state: states[3] as check.State<World>, value: (_w) => rt.OrdSet.of(rt.int, [1n]) },
+      { state: "hop.world.stage", value: () => levels.meadow() },
+      { state: "hop.world.taken", value: () => rt.OrdSet.of(rt.int, [1n]) },
       {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([1280n, -2040n, 0n]), geom.Vec3.make([0n, -48n, 0n])]),
+        state: "hop.world.player",
+        value: () => model.Player.make([geom.Vec3.make([1280n, -2040n, 0n]), geom.Vec3.make([0n, -48n, 0n])]),
       },
     ],
     body: (w, _a) => worldTests.aboutToFallOutHoldingAGem(w),
@@ -353,18 +396,19 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
   "hop.world.rising_beside_the_crawler": {
     id: "hop.world.rising_beside_the_crawler",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
+      { state: "hop.world.stage", value: () => levels.meadow() },
       {
-        state: states[4] as check.State<World>,
-        value: (_w) =>
+        state: "hop.world.crawlers",
+        value: () =>
           rt.OrdMap.of<bigint, model.Crawler>(rt.int, [
             [1n, model.Crawler.make([1n, geom.Vec3.make([3072n, 256n, 0n]), 2752n, 3392n, 1n, 2n])],
           ]),
       },
       {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([2920n, 330n, 0n]), geom.Vec3.make([0n, 20n, 0n])]),
+        state: "hop.world.player",
+        value: () => model.Player.make([geom.Vec3.make([2920n, 330n, 0n]), geom.Vec3.make([0n, 20n, 0n])]),
       },
     ],
     body: (w, _a) => worldTests.risingBesideTheCrawler(w),
@@ -372,23 +416,22 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
   "hop.world.under_the_mover": {
     id: "hop.world.under_the_mover",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.ridge() },
-      {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([1600n, -200n, 0n])]),
-      },
+      { state: "hop.world.stage", value: () => levels.ridge() },
+      { state: "hop.world.player", value: () => model.Player.make([geom.Vec3.make([1600n, -200n, 0n])]) },
     ],
     body: (w, _a) => worldTests.underTheMover(w),
   },
   "hop.world.falling_fast_onto_the_floor": {
     id: "hop.world.falling_fast_onto_the_floor",
     params: [],
+    result: rt.unit,
     given: [
-      { state: states[0] as check.State<World>, value: (_w) => levels.meadow() },
+      { state: "hop.world.stage", value: () => levels.meadow() },
       {
-        state: states[2] as check.State<World>,
-        value: (_w) => model.Player.make([geom.Vec3.make([0n, 400n, 0n]), geom.Vec3.make([0n, -48n, 0n])]),
+        state: "hop.world.player",
+        value: () => model.Player.make([geom.Vec3.make([0n, 400n, 0n]), geom.Vec3.make([0n, -48n, 0n])]),
       },
     ],
     body: (w, _a) => worldTests.fallingFastOntoTheFloor(w),
@@ -402,160 +445,97 @@ export const suite: check.Program<World, WorldValue> = {
   value: program.value,
   tests,
   laws: program.laws,
+  recursive: {},
 };
 
 export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "hop.geom.plus case[0]",
     run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.plus(geom.Vec3.make([1n, 2n, 3n]), geom.Vec3.make([10n, 20n, 30n])),
-        (_w) => geom.Vec3.make([11n, 22n, 33n]),
-      ),
+      r.fnCase(hopGeomPlusFn, () => [geom.Vec3.make([1n, 2n, 3n]), geom.Vec3.make([10n, 20n, 30n])], {
+        gives: () => geom.Vec3.make([11n, 22n, 33n]),
+      }),
   },
   {
     name: "hop.geom.around_feet case[0]",
     run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.aroundFeet(geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([64n, 192n, 64n])),
-        (_w) => geom.Box.make([geom.Vec3.make([-64n, 0n, -64n]), geom.Vec3.make([64n, 192n, 64n])]),
-      ),
+      r.fnCase(hopGeomAroundFeetFn, () => [geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([64n, 192n, 64n])], {
+        gives: () => geom.Box.make([geom.Vec3.make([-64n, 0n, -64n]), geom.Vec3.make([64n, 192n, 64n])]),
+      }),
   },
   {
     name: "hop.geom.overlaps case[0]",
     run: (r) =>
       r.fnCase(
-        (_w) => () =>
-          geom.overlaps(
-            geom.Box.make([geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([2n, 2n, 2n])]),
-            geom.Box.make([geom.Vec3.make([1n, 1n, 1n]), geom.Vec3.make([3n, 3n, 3n])]),
-          ),
-        (_w) => true,
+        hopGeomOverlapsFn,
+        () => [
+          geom.Box.make([geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([2n, 2n, 2n])]),
+          geom.Box.make([geom.Vec3.make([1n, 1n, 1n]), geom.Vec3.make([3n, 3n, 3n])]),
+        ],
+        { gives: () => true },
       ),
   },
   {
     name: "hop.geom.overlaps case[1]",
     run: (r) =>
       r.fnCase(
-        (_w) => () =>
-          geom.overlaps(
-            geom.Box.make([geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([2n, 2n, 2n])]),
-            geom.Box.make([geom.Vec3.make([2n, 0n, 0n]), geom.Vec3.make([4n, 2n, 2n])]),
-          ),
-        (_w) => false,
+        hopGeomOverlapsFn,
+        () => [
+          geom.Box.make([geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([2n, 2n, 2n])]),
+          geom.Box.make([geom.Vec3.make([2n, 0n, 0n]), geom.Vec3.make([4n, 2n, 2n])]),
+        ],
+        { gives: () => false },
       ),
   },
   {
     name: "hop.geom.touches case[0]",
     run: (r) =>
       r.fnCase(
-        (_w) => () =>
-          geom.touches(
-            geom.Box.make([geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([2n, 2n, 2n])]),
-            geom.Box.make([geom.Vec3.make([2n, 0n, 0n]), geom.Vec3.make([4n, 2n, 2n])]),
-          ),
-        (_w) => true,
+        hopGeomTouchesFn,
+        () => [
+          geom.Box.make([geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([2n, 2n, 2n])]),
+          geom.Box.make([geom.Vec3.make([2n, 0n, 0n]), geom.Vec3.make([4n, 2n, 2n])]),
+        ],
+        { gives: () => true },
       ),
   },
   {
     name: "hop.geom.touches case[1]",
     run: (r) =>
       r.fnCase(
-        (_w) => () =>
-          geom.touches(
-            geom.Box.make([geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([2n, 2n, 2n])]),
-            geom.Box.make([geom.Vec3.make([3n, 0n, 0n]), geom.Vec3.make([4n, 2n, 2n])]),
-          ),
-        (_w) => false,
+        hopGeomTouchesFn,
+        () => [
+          geom.Box.make([geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([2n, 2n, 2n])]),
+          geom.Box.make([geom.Vec3.make([3n, 0n, 0n]), geom.Vec3.make([4n, 2n, 2n])]),
+        ],
+        { gives: () => false },
       ),
   },
-  {
-    name: "hop.geom.triangle case[0]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.triangle(0n, 4n),
-        (_w) => 0n,
-      ),
-  },
-  {
-    name: "hop.geom.triangle case[1]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.triangle(3n, 4n),
-        (_w) => 3n,
-      ),
-  },
-  {
-    name: "hop.geom.triangle case[2]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.triangle(4n, 4n),
-        (_w) => 4n,
-      ),
-  },
-  {
-    name: "hop.geom.triangle case[3]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.triangle(5n, 4n),
-        (_w) => 3n,
-      ),
-  },
-  {
-    name: "hop.geom.triangle case[4]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.triangle(8n, 4n),
-        (_w) => 0n,
-      ),
-  },
-  {
-    name: "hop.geom.triangle case[5]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.triangle(9n, 4n),
-        (_w) => 1n,
-      ),
-  },
+  { name: "hop.geom.triangle case[0]", run: (r) => r.fnCase(hopGeomTriangleFn, () => [0n, 4n], { gives: () => 0n }) },
+  { name: "hop.geom.triangle case[1]", run: (r) => r.fnCase(hopGeomTriangleFn, () => [3n, 4n], { gives: () => 3n }) },
+  { name: "hop.geom.triangle case[2]", run: (r) => r.fnCase(hopGeomTriangleFn, () => [4n, 4n], { gives: () => 4n }) },
+  { name: "hop.geom.triangle case[3]", run: (r) => r.fnCase(hopGeomTriangleFn, () => [5n, 4n], { gives: () => 3n }) },
+  { name: "hop.geom.triangle case[4]", run: (r) => r.fnCase(hopGeomTriangleFn, () => [8n, 4n], { gives: () => 0n }) },
+  { name: "hop.geom.triangle case[5]", run: (r) => r.fnCase(hopGeomTriangleFn, () => [9n, 4n], { gives: () => 1n }) },
   {
     name: "hop.geom.approach case[0]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.approach(0n, 3n, 2n),
-        (_w) => 2n,
-      ),
+    run: (r) => r.fnCase(hopGeomApproachFn, () => [0n, 3n, 2n], { gives: () => 2n }),
   },
   {
     name: "hop.geom.approach case[1]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.approach(5n, 3n, 2n),
-        (_w) => 3n,
-      ),
+    run: (r) => r.fnCase(hopGeomApproachFn, () => [5n, 3n, 2n], { gives: () => 3n }),
   },
   {
     name: "hop.geom.approach case[2]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.approach(5n, 0n, 2n),
-        (_w) => 3n,
-      ),
+    run: (r) => r.fnCase(hopGeomApproachFn, () => [5n, 0n, 2n], { gives: () => 3n }),
   },
   {
     name: "hop.geom.approach case[3]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.approach(-5n, 0n, 1n),
-        (_w) => -4n,
-      ),
+    run: (r) => r.fnCase(hopGeomApproachFn, () => [-5n, 0n, 1n], { gives: () => -4n }),
   },
   {
     name: "hop.geom.vec_text case[0]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => geom.vecText(geom.Vec3.make([1n, -2n, 3n])),
-        (_w) => "1,-2,3",
-      ),
+    run: (r) => r.fnCase(hopGeomVecTextFn, () => [geom.Vec3.make([1n, -2n, 3n])], { gives: () => "1,-2,3" }),
   },
   { name: "hop.laws.never_inside_a_solid", run: (r) => r.law("hop.laws.never_inside_a_solid") },
   { name: "hop.laws.speed_is_bounded", run: (r) => r.law("hop.laws.speed_is_bounded") },
@@ -565,215 +545,109 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "hop.laws.over_is_final", run: (r) => r.law("hop.laws.over_is_final") },
   { name: "hop.laws.one_tick_per_step", run: (r) => r.law("hop.laws.one_tick_per_step") },
   { name: "hop.laws.taken_are_real_gems", run: (r) => r.law("hop.laws.taken_are_real_gems") },
-  {
-    name: "hop.levels.q case[0]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => levels.q(4n),
-        (_w) => 256n,
-      ),
-  },
-  {
-    name: "hop.levels.q case[1]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => levels.q(-2n),
-        (_w) => -128n,
-      ),
-  },
+  { name: "hop.levels.q case[0]", run: (r) => r.fnCase(hopLevelsQFn, () => [4n], { gives: () => 256n }) },
+  { name: "hop.levels.q case[1]", run: (r) => r.fnCase(hopLevelsQFn, () => [-2n], { gives: () => -128n }) },
   {
     name: "hop.physics.walk_target case[0]",
     run: (r) =>
-      r.fnCase(
-        (_w) => {
-          const a0 = model.Pad.make([]);
-          return () => physics.walkTarget(a0);
-        },
-        (_w) => geom.Vec3.make([0n, 0n, 0n]),
-      ),
+      r.fnCase(hopPhysicsWalkTargetFn, () => [model.Pad.make([])], { gives: () => geom.Vec3.make([0n, 0n, 0n]) }),
   },
   {
     name: "hop.physics.walk_target case[1]",
     run: (r) =>
-      r.fnCase(
-        (_w) => {
-          const a0 = model.Pad.make([undefined, true]);
-          return () => physics.walkTarget(a0);
-        },
-        (_w) => geom.Vec3.make([16n, 0n, 0n]),
-      ),
+      r.fnCase(hopPhysicsWalkTargetFn, () => [model.Pad.make([undefined, true])], {
+        gives: () => geom.Vec3.make([16n, 0n, 0n]),
+      }),
   },
   {
     name: "hop.physics.walk_target case[2]",
     run: (r) =>
-      r.fnCase(
-        (_w) => {
-          const a0 = model.Pad.make([true, undefined, true]);
-          return () => physics.walkTarget(a0);
-        },
-        (_w) => geom.Vec3.make([-11n, 0n, -11n]),
-      ),
+      r.fnCase(hopPhysicsWalkTargetFn, () => [model.Pad.make([true, undefined, true])], {
+        gives: () => geom.Vec3.make([-11n, 0n, -11n]),
+      }),
   },
   {
     name: "hop.physics.walk_target case[3]",
     run: (r) =>
-      r.fnCase(
-        (_w) => {
-          const a0 = model.Pad.make([true, true]);
-          return () => physics.walkTarget(a0);
-        },
-        (_w) => geom.Vec3.make([0n, 0n, 0n]),
-      ),
+      r.fnCase(hopPhysicsWalkTargetFn, () => [model.Pad.make([true, true])], {
+        gives: () => geom.Vec3.make([0n, 0n, 0n]),
+      }),
   },
   {
     name: "hop.physics.facing case[0]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => {
-          const a0 = model.Pad.make([]);
-          const a1 = 90n;
-          return () => physics.facing(a0, a1);
-        },
-        (_w) => 90n,
-      ),
+    run: (r) => r.fnCase(hopPhysicsFacingFn, () => [model.Pad.make([]), 90n], { gives: () => 90n }),
   },
   {
     name: "hop.physics.facing case[1]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => {
-          const a0 = model.Pad.make([undefined, true]);
-          const a1 = 90n;
-          return () => physics.facing(a0, a1);
-        },
-        (_w) => 0n,
-      ),
+    run: (r) => r.fnCase(hopPhysicsFacingFn, () => [model.Pad.make([undefined, true]), 90n], { gives: () => 0n }),
   },
   {
     name: "hop.physics.facing case[2]",
     run: (r) =>
-      r.fnCase(
-        (_w) => {
-          const a0 = model.Pad.make([undefined, undefined, true]);
-          const a1 = 0n;
-          return () => physics.facing(a0, a1);
-        },
-        (_w) => 90n,
-      ),
+      r.fnCase(hopPhysicsFacingFn, () => [model.Pad.make([undefined, undefined, true]), 0n], { gives: () => 90n }),
   },
   {
     name: "hop.physics.facing case[3]",
     run: (r) =>
-      r.fnCase(
-        (_w) => {
-          const a0 = model.Pad.make([true, undefined, undefined, true]);
-          const a1 = 0n;
-          return () => physics.facing(a0, a1);
-        },
-        (_w) => 225n,
-      ),
+      r.fnCase(hopPhysicsFacingFn, () => [model.Pad.make([true, undefined, undefined, true]), 0n], {
+        gives: () => 225n,
+      }),
   },
   {
     name: "hop.physics.patrol case[0]",
     run: (r) =>
-      r.fnCase(
-        (_w) => () => physics.patrol(model.Crawler.make([1n, geom.Vec3.make([0n, 0n, 0n]), -10n, 10n, 1n, 4n])),
-        (_w) => model.Crawler.make([1n, geom.Vec3.make([4n, 0n, 0n]), -10n, 10n, 1n, 4n]),
-      ),
+      r.fnCase(hopPhysicsPatrolFn, () => [model.Crawler.make([1n, geom.Vec3.make([0n, 0n, 0n]), -10n, 10n, 1n, 4n])], {
+        gives: () => model.Crawler.make([1n, geom.Vec3.make([4n, 0n, 0n]), -10n, 10n, 1n, 4n]),
+      }),
   },
   {
     name: "hop.physics.patrol case[1]",
     run: (r) =>
-      r.fnCase(
-        (_w) => () => physics.patrol(model.Crawler.make([1n, geom.Vec3.make([8n, 0n, 0n]), -10n, 10n, 1n, 4n])),
-        (_w) => model.Crawler.make([1n, geom.Vec3.make([10n, 0n, 0n]), -10n, 10n, -1n, 4n]),
-      ),
+      r.fnCase(hopPhysicsPatrolFn, () => [model.Crawler.make([1n, geom.Vec3.make([8n, 0n, 0n]), -10n, 10n, 1n, 4n])], {
+        gives: () => model.Crawler.make([1n, geom.Vec3.make([10n, 0n, 0n]), -10n, 10n, -1n, 4n]),
+      }),
   },
   {
     name: "hop.render.asset_name case[0]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => render.assetName(render.Asset.make("PipMesh")),
-        (_w) => "pip",
-      ),
+    run: (r) => r.fnCase(hopRenderAssetNameFn, () => [render.Asset.make("PipMesh")], { gives: () => "pip" }),
   },
   {
     name: "hop.render.asset_name case[1]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => render.assetName(render.Asset.make("CrawlerMesh")),
-        (_w) => "crawler",
-      ),
+    run: (r) => r.fnCase(hopRenderAssetNameFn, () => [render.Asset.make("CrawlerMesh")], { gives: () => "crawler" }),
   },
   {
     name: "hop.render.asset_name case[2]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => render.assetName(render.Asset.make("GemMesh")),
-        (_w) => "gem",
-      ),
+    run: (r) => r.fnCase(hopRenderAssetNameFn, () => [render.Asset.make("GemMesh")], { gives: () => "gem" }),
   },
   {
     name: "hop.render.asset_name case[3]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => render.assetName(render.Asset.make("FlagMesh")),
-        (_w) => "flag",
-      ),
+    run: (r) => r.fnCase(hopRenderAssetNameFn, () => [render.Asset.make("FlagMesh")], { gives: () => "flag" }),
   },
-  {
-    name: "hop.render.bob case[0]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => render.bob(0n),
-        (_w) => -32n,
-      ),
-  },
-  {
-    name: "hop.render.bob case[1]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => render.bob(16n),
-        (_w) => 0n,
-      ),
-  },
-  {
-    name: "hop.render.bob case[2]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => render.bob(32n),
-        (_w) => 32n,
-      ),
-  },
-  {
-    name: "hop.render.bob case[3]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => render.bob(48n),
-        (_w) => 0n,
-      ),
-  },
+  { name: "hop.render.bob case[0]", run: (r) => r.fnCase(hopRenderBobFn, () => [0n], { gives: () => -32n }) },
+  { name: "hop.render.bob case[1]", run: (r) => r.fnCase(hopRenderBobFn, () => [16n], { gives: () => 0n }) },
+  { name: "hop.render.bob case[2]", run: (r) => r.fnCase(hopRenderBobFn, () => [32n], { gives: () => 32n }) },
+  { name: "hop.render.bob case[3]", run: (r) => r.fnCase(hopRenderBobFn, () => [48n], { gives: () => 0n }) },
   {
     name: "hop.render.draw_text case[0]",
     run: (r) =>
       r.fnCase(
-        (_w) => () =>
-          render.drawText(
-            render.Draw.make("Cube", [
-              geom.Box.make([geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([64n, 64n, 64n])]),
-              model.Rgb.make([1n, 2n, 3n]),
-            ]),
-          ),
-        (_w) => "cube 0,0,0 64,64,64 1,2,3",
+        hopRenderDrawTextFn,
+        () => [
+          render.Draw.make("Cube", [
+            geom.Box.make([geom.Vec3.make([0n, 0n, 0n]), geom.Vec3.make([64n, 64n, 64n])]),
+            model.Rgb.make([1n, 2n, 3n]),
+          ]),
+        ],
+        { gives: () => "cube 0,0,0 64,64,64 1,2,3" },
       ),
   },
   {
     name: "hop.render.draw_text case[1]",
     run: (r) =>
       r.fnCase(
-        (_w) => () =>
-          render.drawText(render.Draw.make("Mesh", [render.Asset.make("PipMesh"), geom.Vec3.make([1n, 2n, 3n]), 90n])),
-        (_w) => "mesh pip 1,2,3 90",
+        hopRenderDrawTextFn,
+        () => [render.Draw.make("Mesh", [render.Asset.make("PipMesh"), geom.Vec3.make([1n, 2n, 3n]), 90n])],
+        { gives: () => "mesh pip 1,2,3 90" },
       ),
   },
   { name: "hop.tests.edge.touch_matches_raylib", run: (r) => r.property("hop.tests.edge.touch_matches_raylib") },
@@ -816,27 +690,19 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "hop.tests.moves.a_fast_fall_lands", run: (r) => r.test("hop.tests.moves.a_fast_fall_lands") },
   {
     name: "hop.tests.runs.pad_of case[0]",
-    run: (r) =>
-      r.fnCase(
-        (_w) => () => runs.padOf("-"),
-        (_w) => model.Pad.make([]),
-      ),
+    run: (r) => r.fnCase(hopTestsRunsPadOfFn, () => ["-"], { gives: () => model.Pad.make([]) }),
   },
   {
     name: "hop.tests.runs.pad_of case[1]",
     run: (r) =>
-      r.fnCase(
-        (_w) => () => runs.padOf("RJ"),
-        (_w) => model.Pad.make([undefined, true, undefined, undefined, true]),
-      ),
+      r.fnCase(hopTestsRunsPadOfFn, () => ["RJ"], {
+        gives: () => model.Pad.make([undefined, true, undefined, undefined, true]),
+      }),
   },
   {
     name: "hop.tests.runs.pad_of case[2]",
     run: (r) =>
-      r.fnCase(
-        (_w) => () => runs.padOf("LFB"),
-        (_w) => model.Pad.make([true, undefined, true, true]),
-      ),
+      r.fnCase(hopTestsRunsPadOfFn, () => ["LFB"], { gives: () => model.Pad.make([true, undefined, true, true]) }),
   },
   { name: "hop.tests.runs.the_meadow_can_be_won", run: (r) => r.test("hop.tests.runs.the_meadow_can_be_won") },
   { name: "hop.tests.runs.the_ridge_can_be_won", run: (r) => r.test("hop.tests.runs.the_ridge_can_be_won") },

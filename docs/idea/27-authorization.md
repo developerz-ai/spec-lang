@@ -1,6 +1,6 @@
 # Authorization
 
-> **Design.** Nothing here runs yet. This doc defines the one authorization model of spec-lang: who the caller is, how "may this caller do this" is written, what it means at run time and in tests, and what every backend must project.
+> **Design.** What of it runs: [status](README.md#what-runs). This doc defines the one authorization model of spec-lang: who the caller is, how "may this caller do this" is written, what it means at run time and in tests, and what every backend must project.
 
 **Rule: `@access(p else Err)` is the only way to say who may call. `p` is a Bool over `by` and the parameters. Where there is a caller and no `@access`, the call is denied.** Syntax is the [language card](01-language-card.md). Labels and information flow are [05-effects-and-trust](05-effects-and-trust.md); exact evaluation order is [30-type-rules](30-type-rules.md).
 
@@ -49,14 +49,16 @@ Order of evaluation for a call that arrives from outside:
 1. authenticate            backend; yields by, or refuses before the language is involved
 2. decode parameters       against their types; failure is a decoding error, never a body run
 3. @access                 false, or Missing while evaluating it  ->  Err (default NotFound)
-4. flow edge `by:`         false                                  ->  Forbidden
-5. @guard clauses, in order
-6. body, atomically
+4. @idempotent             a known key replays its first reply, or fails KeyReused; nothing below runs
+5. flow edge `by:`         false                                  ->  Forbidden
+6. @guard clauses, in order
+7. body, atomically
 ```
 
-- Steps 3 to 6 read one consistent state: the check and the write are in the same commit, so there is no gap between them.
+- Step 4 sits after access, so a caller who lost access gets no stored reply, and before the guards, which may be false because the first call succeeded.
+- Steps 3 to 7 read one consistent state: the check and the write are in the same commit, so there is no gap between them.
 - A denied call changes nothing and emits nothing.
-- **A guard that mentions `by` is not access.** It is legal (`@guard(votes[by] == none else AlreadyVoted)`), but a declaration someone can call in to (a calling trigger, or a place on an `app` surface) and no `@access` is denied whatever its guards say: it gets no route, tool or client. A declaration nobody can call in to, like the card's `hold`, needs none, and a direct call then has no access to check. The split is what lets a reviewer read one note to learn who may call.
+- **A guard that mentions `by` is not access.** It is legal (`@guard(votes[by] == none else AlreadyVoted)`), but a declaration someone can call in to (a calling trigger, or a place on an `app` surface) and no `@access` is denied whatever its guards say: the checker reports `E-ACCESS-MISSING`, and it gets no route, tool or client. A declaration nobody can call in to, like the card's `hold`, needs none, and a direct call then has no access to check. The split is what lets a reviewer read one note to learn who may call.
 - A private rule called by another rule joins its caller. If it has a `by` parameter and its own `@access`, that is checked with the `by` it is given. Access is part of what the rule means, not part of the transport.
 
 ## Access on entities and fields

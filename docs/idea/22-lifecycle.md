@@ -1,6 +1,6 @@
 # Lifecycle
 
-> **Design.** Nothing here runs yet. Adoption into existing code, data change, release, production feedback, upgrades and the way out.
+> **Design.** What of it runs: [status](README.md#what-runs). Adoption into existing code, data change, release, production feedback, upgrades and the way out.
 
 **Rule.** Source is the only thing people and models change. Data, deployed software and incidents are handled as consequences of a source diff or as input to the next test.
 
@@ -20,6 +20,8 @@ The unit is one action, entity or job inside an existing Ultimate app, never the
 Level and origin are separate facts: how a claim is known, and who meant it ([04](04-evidence.md), [08](08-approval-and-anti-cheating.md)). A mined law can be `sampled` a million times and still be nobody's intent.
 
 ```slg
+use http;
+
 fn may_charge(by: Id[User], order: Id[Order]) -> Bool = foreign ts "billing/policies/mayCharge";
 
 @access(may_charge(by, order) else NotFound)
@@ -82,7 +84,7 @@ Obligations, checked like any other: every old value maps or is quarantined; the
 
 ## Release
 
-`build` is a function of source, lock file, compiler, vocabularies and targets. Same inputs, same bytes. `land` writes an attestation outside source: authenticated principal, model and session when supplied (marked self-reported otherwise), base and head, approval, obligations met, hashes of inputs and outputs. No prompts and no reasoning text are stored.
+`build` is a function of source, lock file, compiler, vocabularies and targets. Same inputs, same bytes. `land` writes an attestation into one committed file beside the source, `spec-lang.landing.json`, whose earlier versions are in git: authenticated principal, model and session when supplied (marked self-reported otherwise), base and head, approval, obligations met, hashes of inputs and outputs. No prompts and no reasoning text are stored.
 
 Generated software is never edited; a tree that differs from its attestation fails the gate. An error from a target's own compiler is `BACKEND.BUG`: a defect in the backend, with a minimal source reproduction, never work for the author.
 
@@ -134,6 +136,8 @@ claim marked monitored -> sampled check in production -> violation
 A candidate arrives as source, blocked by a hole:
 
 ```slg
+use http;
+
 @why("incident: the reply was lost and the card was charged again")
 @given(clock.at(0s), http.reply(200), net.drop(1))
 test lost_reply_then_retry = {
@@ -160,7 +164,7 @@ Debugging stays in source: stack frames, logs and profiles map back to declarati
 |---|---|
 | a package or vocabulary | a guarantee diff; its proofs are re-checked, not trusted |
 | a default policy | a listed behaviour change, even with no source edit |
-| the compiler or solver | evidence that named the old one is re-earned; a claim the new one cannot decide drops to the level still earned, shown in the diff |
+| the compiler, its prover included | evidence that named the old one is re-earned; a claim the new one cannot decide drops to the level still earned, shown in the diff |
 | a framework version | its backend re-runs conformance; attestation is per version |
 | the card | printed by `view card`, versioned with the compiler; old source is rewritten by a formatter step that preserves IR, or the change is a break |
 
@@ -169,7 +173,7 @@ Debugging stays in source: stack frames, logs and profiles map back to declarati
 | Budget | Declared on | When exceeded |
 |---|---|---|
 | runtime: `@within`, `@alloc`, size | declaration | checked where it can be, else monitored; the default only reports |
-| verification: solver steps | obligation | the claim stays at the level already earned, reproducibly |
+| verification: prover steps | obligation | the claim stays at the level already earned, reproducibly |
 | context: `editCost` | declaration, tracked | a report that this declaration has become expensive to change |
 
 Agents have no work budget. A stall is handled by [07](07-agent-loop.md).

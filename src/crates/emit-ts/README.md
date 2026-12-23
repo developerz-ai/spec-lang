@@ -1,6 +1,13 @@
 # emit-ts: the TypeScript printer
 
-> **Status `As of 2026-11-24`.** `TypeScript` implements `spec_lang_lir::Printer` for `@target(ts)` and `@target(bun)` ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus` reports `agree` in its column for 40 of 40 programs; the two POCs' `gen/bun` pass their own gates and parity suites. It knows TypeScript and its runtime, never a program or a library by name.
+> **Status `As of 2026-12-22`.** `TypeScript` implements `spec_lang_lir::Printer` for `@target(ts)` and `@target(bun)` ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target ts` agrees on 59 of 59 programs; the two POCs' `gen/bun` pass their own gates and parity suites. It knows TypeScript and its runtime, never a program or a library by name.
+
+```bash
+spec-lang build <project> --target ts --tests --out <dir>   # then <dir>/bin/test: one JSON line per check
+spec-lang build <project> --app <name> --out <dir>          # then <dir>/bin/build, bin/check, dist/<bin>
+bin/test emit-ts                                            # this crate
+src/bin/corpus --target ts                                  # what the printed code does
+```
 
 ## What it prints
 
@@ -10,49 +17,85 @@
 | `src/machine.ts` | the world: every state, the effect handlers, save and restore |
 | `src/program.ts` | the program as data (`rt.Program`): rules, functions, laws, foreign calls |
 | `src/app.ts`, `src/main.ts` | an app's manifest as data (`rt.App`), and the entry point |
-| `src/lib/<library>/` | copied from `libs/<library>/real/ts/`; a `build.sh` there runs before the bundler |
+| `src/lib/<library>/` | copied from `libs/<library>/real/ts/` |
 | `src/runtime/` | copied from `runtime/`, the same in every project |
 | `test/` | the tests, the pretends, every check; `test/support/` is copied from `runtime/` |
-| `bin/test` | every check, one JSON line each; `bin/check` the gate and `bin/build` the executable, for an app |
+| `provenance.json` | which lines of the files above come from which declaration (crate `emit`) |
+| `bin/test` | every check, one JSON line each; it runs without `bun install` |
+| `bin/check`, `bin/build` | app only: the gate, and the executable `dist/<bin>` |
 
 | Module | Holds |
 |---|---|
-| `plan.rs` | names, import aliases, which `fn`s take the world |
-| `types.rs` | `LTy` as a TypeScript type, `LTy` and `DTy` as runtime types |
-| `expr.rs` `stmt.rs` | the function body being printed |
-| `module.rs` `machine.rs` `checks.rs` `app.rs` `project.rs` | one kind of file each |
-| `format.rs` | layout: Biome's formatter as a library, so a project passes `biome check` as built |
+| `plan.rs` | names, import aliases, properties: what is decided once, before a file is printed |
+| `names.rs` `types.rs` | TypeScript's words and literals; `LTy` as a TypeScript type, `LTy` and `DTy` as runtime types |
+| `file.rs` `out.rs` | one file being printed: its imports, its lines, where they come from |
+| `code/` | the body of one function: `stmt` `expr` `call` `choice` `compare` `pattern` `prim` `place`, one concern each; `known`, what TypeScript has narrowed |
+| `decl.rs` `module.rs` `machine.rs` `program.rs` `pretend.rs` `checks.rs` `app.rs` `project.rs` | a function; one kind of file each |
+| `layout/` | the text read back and laid out as `biome format` does |
+
+What a declaration does (needs the world, can fail, needs an undo) is read from `spec_lang_lir::facts`; names, scopes, an app's libraries and its manifest come from the crate `emit`.
 
 ## Representation
 
 | spec-lang | TypeScript |
 |---|---|
-| `Int` | `bigint`: exact and unbounded, so `+ - *` and `<` are native and never stop |
+| `Int` | `bigint` of 128 bits. Every result is checked where it is computed, `rt.add(no, 1n)`, and one that does not fit stops the check with `E-RUNTIME` before anything after it runs; comparisons are native |
 | `Text` | `string`, counted and ordered by code point in `runtime/` |
-| record, sum, `Option` | a plain object; a union told apart by `kind` |
-| `Set`, `Map` | `rt.OrdSet`, `rt.OrdMap`: immutable, ascending, ordered by the element's runtime type |
+| record, sum, `Option` | a plain object; a union told apart by `kind`. Variants that share a field share its property |
+| `List`, tuple | a `readonly` array |
+| `Set`, `Map` | `rt.OrdSet`, `rt.OrdMap`: immutable, ascending, in runs of at most 128 items |
 | a declared type | a TypeScript type and, under the same name, an `rt.Type` value: order, show, conform, structure |
-| rule | `(w: World, ...args)`, its body in `rt.atomic` |
+| `T where p` | `rt.where(T, claim)`; the claim is a constant, so a write asks for it by name |
+| rule | `(w: World, ...args)`; its body in `rt.atomic` only where a refusal could leave a write behind |
+| a write to a part | a new value of the root: `w.tasks = w.tasks.update(no, (task) => ({ ...task, title }))`. Each claimed value around the place is asked with `rt.keep`, innermost first |
 | refusal, stop, blocked | exceptions `Failure`, `Stop`, `Blocked`; only `Failure` is handled |
+
+Values are immutable, so the undo of a rule is the references its states held; nothing is logged. A write copies one run of each map on the way, not the map.
+
+TypeScript refuses a comparison whose answer it has worked out (`l.kind === "Red"` where `l` is known to be `Green`). A program may write one, or call a rule that changes the state after a guard. `code/known.rs` records what the conditions passed so far say, and compares such a value as its whole type: `(w.light as Light).kind === "Green"`.
+
+## Layout
+
+`layout/` parses the printed text and lays it out in 120 columns, so what the printer writes needs no indentation, and a project passes `biome check` as built. Text it cannot parse is refused with its line: a bug of this printer. `src/layout/sample.ts` holds every form the printer writes, as Biome 2.3.8 formats it, and must come out unchanged.
+
+## The checks' runner
+
+`bin/test [--shard i/n] [--seed n] [--runs n] [--traces n] [--steps n] [--prefix n]` follows [the judge's contract](../../../scripts/corpus/README.md): a `"digest"` on every passing check, exit 2 on a usage error. `bun test` runs the same checks without digests, 60 seconds each at most. With `SPEC_CHECKS_WHY=1` in the environment, `bin/test` says on standard error why a check did not pass.
 
 ## A library's runtime
 
-`libs/<name>/real/ts/index.ts` exports `const <name>: rt.Library`: `handlers` (real ones, by name), `foreign` (calls by symbol) and `main(app, program, libraries)` when it runs apps. It reads `rt.App` and `rt.Program` and imports nothing generated. `rt.start` picks the library of the app's shape, else of its notes.
+`libs/<name>/real/ts/index.ts` exports `const <name>: rt.Library`: `handlers` (real ones, by name), `foreign` (calls by symbol) and `main(app, program, libraries)` when it runs apps. It reads `rt.App` and `rt.Program` and imports nothing generated. `runtime.conf` beside it ([keys](../emit/README.md)) names the app note with the executable's name, the roles it needs and fills, and a script for `bin/build` to run first. The first library given to `rt.start` runs the app.
+
+Printed code never waits: no `async` outside `src/lib/`.
+
+## Measured
+
+One machine under other load, `bun` 1.5.0. A write is wall time over 20,000 writes, one run each.
+
+| | One array per map | Runs of 128 |
+|---|---|---|
+| a write into a `Map[Int, record]` of 100 entries | 2.90 µs | 3.10 µs |
+| 10,000 entries | 35.95 µs | 5.25 µs |
+| 100,000 entries | 210.78 µs | 8.47 µs |
+
+The platformer's checks take 26 s of CPU time (`user`, three runs: 25.7, 26.9 and 27.1 s). About a third of it draws random numbers, by `bun --cpu-prof`: a law tries up to 200 worlds before it has one to start from.
 
 ## Open choices
 
 | Question | Chosen |
 |---|---|
-| `Int` width | unbounded; the engine stops at 128 bits, so a program that overflows there fails on one side only |
 | A loop that does not end | 3,000,000 `while` turns per check, then `E-RUNTIME`; no limit in an app |
-| The executable's name | the app's note `bin`, whatever library declares it, else the app's name |
-| A foreign call's library not loaded by `use` | looked for beside the libraries that were |
+| `if` over a literal, `1 < 2`, `x < x` | the branch taken; a call of the runtime's comparison: the linter refuses the plain form |
+| What TypeScript knows of a value | recorded generously: a cast too many, never a program that does not type-check |
+| A name TypeScript or the output needs | a word of TypeScript gets `_` after it (`new_`); a name the output uses for itself (`w`, `rt`, `check`; `plan.rs` lists them) or one already in sight gets a number (`w2`) |
 
 ## Limits
 
-- Judged on the 40 programs and, once by hand, 120 mutants (six `sed` edits per program, two non-terminating ones of `f19` left out) against the LIR evaluator, all agreeing; no proof.
-- A runaway loop whose numbers grow without bound can take minutes to reach its limit.
-- `biome check` still reports what a program writes itself (`x == x`, `if true`).
-- A parameter default that calls a rule, and a claim, constant or initial value that reads the world, are `E-UNSUPPORTED`.
+- Judged on the corpus and the POCs, no proof. The judge does not run `tsc` or `biome` on what is printed; the POCs' gates do, for two programs.
+- A `List` is an array, so `push` copies it: a loop that builds a list of n items takes n² steps.
+- The layout is Biome's for the forms of `sample.ts`. Of 4,500 random functions in that subset, `biome format` 2.3.8 would change 4, all long operands before a field or a call inside a template or a sum.
+- A recursion that does not end stops at JavaScript's own stack, not at the engine's depth.
+- Every `+`, `-` and `*` is a call that checks its result, also where the operands' types leave no room for an overflow: `lir::facts` does not say so.
+- A parameter default that writes a state or sends an effect, and a constant or a claim that reads the world, are `E-UNSUPPORTED`.
 - The world is in memory and rules are synchronous; foreign bindings are one process-wide table.
 - Linux with glibc for the `cli` store's lock; `tsc` and `biome` need the project's dependencies installed.

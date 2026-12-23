@@ -38,7 +38,6 @@ PROGRAM = Spec::Program.new do |p|
     "hop.screen.clear_background",
     [p.param("color", -> { Hop::Model::Rgb })],
     ->(a) { Hop::Screen.clear_background(a[0]) },
-    uses: %w[screen.write],
     extern: "raylib#ClearBackground"
   )
   p.rule(
@@ -46,43 +45,27 @@ PROGRAM = Spec::Program.new do |p|
     [p.param("eye", -> { Hop::Geom::Vec3 }), p.param("target", -> { Hop::Geom::Vec3 })],
     ->(a) { Hop::Screen.begin_mode_3d(a[0], a[1]) },
     why: "a perspective camera, y up, 45 degrees of vertical view",
-    uses: %w[screen.write],
     extern: "raylib#BeginMode3D"
   )
-  p.rule(
-    "hop.screen.end_mode_3d",
-    [],
-    ->(_a) { Hop::Screen.end_mode_3d },
-    uses: %w[screen.write],
-    extern: "raylib#EndMode3D"
-  )
+  p.rule("hop.screen.end_mode_3d", [], ->(_a) { Hop::Screen.end_mode_3d }, extern: "raylib#EndMode3D")
   p.rule(
     "hop.screen.begin_lit",
     [p.param("time", -> { Spec::Type::INT })],
     ->(a) { Hop::Screen.begin_lit(a[0]) },
     why: "the lit shader for the whole 3D pass; its one uniform is the tick count",
-    uses: %w[screen.write],
     extern: "raylib#BeginShaderMode"
   )
-  p.rule(
-    "hop.screen.end_lit",
-    [],
-    ->(_a) { Hop::Screen.end_lit },
-    uses: %w[screen.write],
-    extern: "raylib#EndShaderMode"
-  )
+  p.rule("hop.screen.end_lit", [], ->(_a) { Hop::Screen.end_lit }, extern: "raylib#EndShaderMode")
   p.rule(
     "hop.screen.draw_cube",
     [p.param("box", -> { Hop::Geom::Box }), p.param("color", -> { Hop::Model::Rgb })],
     ->(a) { Hop::Screen.draw_cube(a[0], a[1]) },
-    uses: %w[screen.write],
     extern: "raylib#DrawCube"
   )
   p.rule(
     "hop.screen.draw_cube_wires",
     [p.param("box", -> { Hop::Geom::Box }), p.param("color", -> { Hop::Model::Rgb })],
     ->(a) { Hop::Screen.draw_cube_wires(a[0], a[1]) },
-    uses: %w[screen.write],
     extern: "raylib#DrawCubeWires"
   )
   p.rule(
@@ -93,7 +76,6 @@ PROGRAM = Spec::Program.new do |p|
       p.param("yaw", -> { Spec::Type.range(0, 359) })
     ],
     ->(a) { Hop::Screen.draw_model(a[0], a[1], a[2]) },
-    uses: %w[screen.write],
     extern: "raylib#DrawModelEx"
   )
   p.rule(
@@ -106,37 +88,35 @@ PROGRAM = Spec::Program.new do |p|
       p.param("color", -> { Hop::Model::Rgb })
     ],
     ->(a) { Hop::Screen.draw_text(a[0], a[1], a[2], a[3], a[4]) },
-    uses: %w[screen.write],
     extern: "raylib#DrawText"
   )
   p.rule(
     "hop.screen.present",
     [],
     ->(_a) { Hop::Screen.present },
-    why: "the frame as data goes to raylib in its own order: background, 3D pass under the lit shader, then the HUD",
-    uses: %w[
-      screen.write
-      world.stage.read
-      world.ticks.read
-      world.player.read
-      world.taken.read
-      world.crawlers.read
-      world.lives.read
-      world.mode.read
-    ]
+    why: "the frame as data goes to raylib in its own order: background, 3D pass under the lit shader, then the HUD"
   )
   p.rule(
     "hop.world.start",
     [p.param("level", -> { Hop::Levels::LevelNo })],
     ->(a) { Hop::World.start(a[0]) },
     why: "every level starts the same way: three lives, nothing taken, every crawler home",
-    uses: %w[stage.write ticks.write player.write taken.write crawlers.write lives.write mode.write out.write]
+    writes: %w[
+      hop.world.stage
+      hop.world.ticks
+      hop.world.player
+      hop.world.taken
+      hop.world.crawlers
+      hop.world.lives
+      hop.world.mode
+    ]
   )
   p.rule(
     "hop.world.lose",
     [p.param("why", -> { Spec::Type::TEXT })],
     ->(a) { Hop::World.lose(a[0]) },
-    why: "a hit or a fall costs a life and sends the hero back to the start; the last one ends the game"
+    why: "a hit or a fall costs a life and sends the hero back to the start; the last one ends the game",
+    writes: %w[hop.world.player hop.world.lives hop.world.mode]
   )
   p.rule(
     "hop.world.step",
@@ -144,7 +124,14 @@ PROGRAM = Spec::Program.new do |p|
     ->(a) { Hop::World.step(a[0]) },
     triggers: [p.note("game", "tick", rate: Spec::Quantity.new(60, "Hz"))],
     why: "one tick of play: carry, steer, jump, fall, then everything the hero touches",
-    uses: %w[stage.read ticks.write player.write taken.write crawlers.write lives.write mode.write out.write]
+    writes: %w[
+      hop.world.ticks
+      hop.world.player
+      hop.world.taken
+      hop.world.crawlers
+      hop.world.lives
+      hop.world.mode
+    ]
   )
   p.fn(
     "hop.geom.plus",
@@ -419,7 +406,6 @@ PROGRAM = Spec::Program.new do |p|
     [p.param("key", -> { Spec::Type::INT })],
     ->(a) { Hop::Screen.key_down(a[0]) },
     result: -> { Spec::Type::BOOL },
-    uses: %w[keys.read],
     extern: "raylib#IsKeyDown"
   )
   p.fn(
@@ -435,8 +421,7 @@ PROGRAM = Spec::Program.new do |p|
     [],
     ->(_a) { Hop::Screen.read_pad },
     result: -> { Hop::Model::Pad },
-    why: "arrows or WASD to run, space to jump",
-    uses: %w[keys.read]
+    why: "arrows or WASD to run, space to jump"
   )
   p.fn(
     "hop.tests.runs.pad_of",

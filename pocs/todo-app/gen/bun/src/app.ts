@@ -16,7 +16,6 @@ import type * as rt from "./runtime/index.ts";
 export const app: rt.App<World> = {
   name: "TodoBun",
   qualified: "apps.bun.TodoBun",
-  why: undefined,
   target: "bun",
   shape: undefined,
   notes: [

@@ -148,3 +148,74 @@ fn a_handled_inner_refusal_undoes_the_inner_rules_writes_and_lines() {
     assert_eq!(it.world.states[0], Value::Int(2));
     assert_eq!(it.handlers[0], vec![Value::list(vec![Value::text("outer")])]);
 }
+
+#[test]
+fn a_tuple_of_one_is_not_its_item() {
+    let p = program(
+        "fn one(t: (Int,)) -> Int = match t { (y,) => y; }\n\
+         fn pair(t: (Int, Int)) -> Int = match t { (y,) => 1; _ => 2; }\n\
+         fn shown(n: Int) -> Text = \"{(n,)} {(n, n)}\";\n\
+         fn grouped(n: Int) -> Int = match n { (y) => y; }",
+    );
+    let mut it = Interp::new(&p).unwrap();
+    let tuple = |xs: &[i128]| Value::Tuple(std::rc::Rc::new(xs.iter().map(|n| Value::Int(*n)).collect()));
+    assert_eq!(call(&p, &mut it, "one", vec![tuple(&[7])]).unwrap(), Value::Int(7));
+    assert!(matches!(call(&p, &mut it, "one", vec![tuple(&[7, 8])]), Err(Halt::Fatal(d)) if d.code == "E-CLAIM"));
+    assert_eq!(call(&p, &mut it, "pair", vec![tuple(&[7, 8])]).unwrap(), Value::Int(2));
+    assert_eq!(call(&p, &mut it, "shown", vec![Value::Int(2)]).unwrap(), Value::text("(2,) (2, 2)"));
+    assert_eq!(call(&p, &mut it, "grouped", vec![Value::Int(2)]).unwrap(), Value::Int(2));
+}
+
+#[test]
+fn the_empty_group_is_a_pattern_of_its_one_value() {
+    let p = program("fn f(o: Option[()]) -> Int = match o { Some(()) => 1; none => 2; }");
+    let mut it = Interp::new(&p).unwrap();
+    let some = Value::Variant(p.option_type, spec_lang_ir::SOME_TAG, std::rc::Rc::new(vec![Value::Unit]));
+    assert_eq!(call(&p, &mut it, "f", vec![some]).unwrap(), Value::Int(1));
+}
+
+#[test]
+fn a_rule_set_holds_each_rule_once() {
+    let p = program("rule a() = { }\nrule b() = { }\nlaw l(t: Trace[b | a | b | a]) = t.steps.size >= 0;");
+    let (_, traced) = p.laws[0].trace().unwrap();
+    assert_eq!(traced, [rule(&p, "b"), rule(&p, "a")]);
+}
+
+#[test]
+fn a_write_keeps_every_type_around_it() {
+    let p = program(
+        "type Raw(lo: Int, hi: Int);\ntype Span = Raw where self.lo <= self.hi;\n\
+         state spans: Map[1..=3, Span] where self.size < 3;\n\
+         rule put(k: Int, lo: Int) = { spans[k] = Raw(lo, hi: 5); }\n\
+         rule move(k: Int, lo: Int) = { spans[k].lo = lo; }",
+    );
+    let mut it = Interp::new(&p).unwrap();
+    let mut step = |name: &str, k: i128, n: i128| it.step(rule(&p, name), vec![Value::Int(k), Value::Int(n)]);
+    let broken = |r: Result<Outcome, Halt>| matches!(r, Err(Halt::Fatal(d)) if d.code == "E-CLAIM");
+    assert!(step("put", 1, 0).is_ok() && step("put", 2, 0).is_ok());
+    assert!(step("move", 1, 5).is_ok());
+    // The value's own type, the key's, the record's claim, the map's.
+    assert!(broken(step("put", 1, 6)));
+    assert!(broken(step("put", 9, 0)));
+    assert!(broken(step("move", 1, 6)));
+    assert!(broken(step("put", 3, 0)));
+    assert!(matches!(step("move", 3, 0).unwrap(), Outcome::Refused(f) if f.name == "Missing"));
+    let world = spec_lang_engine::display::show(&p, &it.world.states[0]);
+    assert_eq!(world, "Map(1 -> Raw(5, hi: 5), 2 -> Raw(0, hi: 5))");
+}
+
+#[test]
+fn a_fork_has_the_world_of_its_base_and_a_full_budget() {
+    let p = program("state n: Int = 1;\nrule up() = { n = n + 1; }\nrule spin() = { while true { } }");
+    let mut it = Interp::new(&p).unwrap();
+    it.step(rule(&p, "up"), vec![]).unwrap();
+    let mut other = it.fork();
+    let Err(Halt::Fatal(d)) = it.step(rule(&p, "spin"), vec![]) else { panic!("it ended") };
+    assert_eq!(
+        (d.code, d.message.as_str()),
+        ("E-RUNTIME", "the evaluation budget ran out (a loop that does not end?)")
+    );
+    assert_eq!(it.steps_left, 0);
+    other.step(rule(&p, "up"), vec![]).unwrap();
+    assert_eq!((&it.world.states[0], &other.world.states[0]), (&Value::Int(2), &Value::Int(3)));
+}

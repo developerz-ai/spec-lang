@@ -48,7 +48,10 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
         Value::List(xs) => list(xs.iter().map(|x| show(lir, x)), "[", "]", out),
         Value::Set(xs) => list(xs.iter().map(|x| show(lir, x)), "Set(", ")", out),
         Value::Map(m) => list(m.iter().map(|(k, x)| format!("{} -> {}", show(lir, k), show(lir, x))), "Map(", ")", out),
-        Value::Tuple(xs) => list(xs.iter().map(|x| show(lir, x)), "(", ")", out),
+        // `(2)` would read back as `2`, so a tuple of one keeps its comma.
+        Value::Tuple(xs) => {
+            list(xs.iter().map(|x| show(lir, x)), "(", if xs.len() == 1 { ",)" } else { ")" }, out);
+        }
         Value::Record(t, xs) => {
             let d = lir.ty(*t);
             let names: Vec<String> = match &d.def {

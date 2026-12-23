@@ -1,0 +1,4 @@
+state n: Int = 0;
+@uses(n.write)
+pub rule up() = { n = n + 1; } //~ W-LINT-WHY
+test counts = { up(); assert n == 1; }

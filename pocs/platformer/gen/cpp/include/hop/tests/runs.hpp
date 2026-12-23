@@ -15,15 +15,66 @@ struct Hold {
   friend rt::Text show(const Hold& value);
 };
 // Whether a value conforms to Hold: its claims and its fields'.
-bool valid_hold(const Hold& value);
+bool valid(const Hold& value);
 
 // run right, with four held jumps: the gap, the first gem, the step past the crawler, the gap with the second gem
-// const hop.tests.runs.meadow_win (hop/tests/runs.slg:20)
-const rt::List<slg_program::hop::tests::runs::Hold>& meadow_win();
+// const hop.tests.runs.meadow_win (hop/tests/runs.slg:24)
+inline const rt::List<slg_program::hop::tests::runs::Hold> meadow_win = rt::List<slg_program::hop::tests::runs::Hold>{
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 75_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 20_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 41_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 20_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 35_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 20_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 23_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 20_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 62_i, .keys = "R"s})};
 
 // found by a search over pad scripts: wait for the mover, ride it, hop the gem, then the high ground
-// const hop.tests.runs.ridge_win (hop/tests/runs.slg:27)
-const rt::List<slg_program::hop::tests::runs::Hold>& ridge_win();
+// const hop.tests.runs.ridge_win (hop/tests/runs.slg:31)
+inline const rt::List<slg_program::hop::tests::runs::Hold> ridge_win = rt::List<slg_program::hop::tests::runs::Hold>{
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 24_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "-"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "-"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "L"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "L"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "L"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "L"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "L"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 24_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "-"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "-"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "J"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "-"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "J"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "L"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 24_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 32_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "J"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "-"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 32_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "-"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 32_i, .keys = "R"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 16_i, .keys = "RJ"s}),
+    rt::checked(slg_program::hop::tests::runs::Hold{.ticks = 8_i, .keys = "R"s})};
 
 // one letter per Pad field, as the game vocabulary reads a script: L R F B J, or - for none
 // fn hop.tests.runs.pad_of (hop/tests/runs.slg:10)

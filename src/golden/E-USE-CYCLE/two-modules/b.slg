@@ -1,0 +1,2 @@
+use a; //~ E-USE-CYCLE
+pub fn two() -> Int = a.one() + 1;

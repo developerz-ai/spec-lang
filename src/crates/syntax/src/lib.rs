@@ -6,12 +6,14 @@
 //! grammar can take it; see [`parser`]). It carries no types or meaning.
 //!
 //! Pipeline: [`lexer::lex`] turns text into [`token::Token`]s, [`parser::parse_file`]
-//! turns tokens into an [`ast::File`]. Every node carries a [`span::Span`];
-//! every error is a [`diag::Diagnostic`] that renders as `file:line:col`.
+//! turns tokens into an [`ast::File`], [`format`] prints a text in the one
+//! layout. Every node carries a [`span::Span`]; every error is a
+//! [`diag::Diagnostic`] that renders as `file:line:col`.
 
 pub mod ast;
 pub mod diag;
 pub mod fence;
+mod fmt;
 pub mod lexer;
 pub mod parser;
 pub mod span;
@@ -20,5 +22,6 @@ mod unicode;
 mod unicode_tables;
 
 pub use diag::Diagnostic;
-pub use parser::{parse_expr, parse_file};
+pub use fmt::format;
+pub use parser::{MAX_DEPTH, parse_all, parse_expr, parse_file};
 pub use span::{FileId, Location, SourceFile, SourceMap, Span};

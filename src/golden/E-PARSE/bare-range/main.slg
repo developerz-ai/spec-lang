@@ -1,0 +1,2 @@
+// `..` leaves the last number open to doubt: it is `..=` or `..<`.
+type Seat = 1..200; //~ E-PARSE

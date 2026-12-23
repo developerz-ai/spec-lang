@@ -5,6 +5,7 @@
 
 use crate::rt::app::{App, Decl, Rule};
 use crate::rt::data::{Data, Shape, Ty};
+use crate::rt::program::Program;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 
@@ -29,15 +30,15 @@ pub struct Arg {
 }
 
 #[derive(Debug)]
-pub struct Command {
+pub struct Command<P: 'static> {
     pub name: &'static str,
-    pub rule: &'static Rule,
+    pub rule: &'static Rule<P>,
     /// One per parameter of the rule, in order.
     pub args: Vec<Arg>,
 }
 
 /// Every command, in the order the app names its rules.
-pub fn commands(app: &'static App) -> Vec<Command> {
+pub fn commands<P: Program>(app: &'static App<P>) -> Vec<Command<P>> {
     let mut out = Vec::new();
     for d in app.param("rules") {
         let Decl::Rule(i) = d else { continue };
@@ -75,7 +76,7 @@ fn placeholder(ty: &Ty) -> String {
 }
 
 /// The help text: one line per command.
-pub fn help(bin: &str, commands: &[Command]) -> String {
+pub fn help<P>(bin: &str, commands: &[Command<P>]) -> String {
     let mut s = format!("usage: {bin} <command> [args]\n\ncommands:\n");
     for c in commands {
         s.push_str("  ");
@@ -152,15 +153,15 @@ impl fmt::Display for Usage {
 }
 
 #[derive(Debug)]
-pub enum Invocation<'c> {
+pub enum Invocation<'c, P: 'static> {
     NoArguments,
     Help,
     /// The command and one argument per parameter, `None` for its default.
-    Run(&'c Command, Vec<Option<Data>>),
+    Run(&'c Command<P>, Vec<Option<Data>>),
 }
 
 /// Steps 1 to 5 of the contract; the first problem met is the one reported.
-pub fn parse(arguments: Vec<OsString>, commands: &[Command]) -> Result<Invocation<'_>, Usage> {
+pub fn parse<P>(arguments: Vec<OsString>, commands: &[Command<P>]) -> Result<Invocation<'_, P>, Usage> {
     if arguments.is_empty() {
         return Ok(Invocation::NoArguments);
     }

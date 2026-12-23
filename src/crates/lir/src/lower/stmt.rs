@@ -3,7 +3,7 @@
 use super::{R, Typer, id32};
 use crate::node::*;
 use crate::prim::Prim;
-use crate::ty::{DTy, LTy};
+use crate::ty::{ClaimId, LTy};
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::{MutOp, StmtKind as S, Ty};
@@ -169,6 +169,9 @@ impl<'p> Typer<'_, 'p> {
         }
     }
 
+    /// The place a statement writes, with every declared type and claim on
+    /// the way to it. A record's field has the field's type wherever the
+    /// record is; the root has the one its `state` or `var` writes.
     fn place(&mut self, p: &'p ir::Place) -> R<Place> {
         let prog = self.low.prog;
         let (root, mut ty, mut decl): (PlaceRoot, LTy, Option<&'p Ty>) = match &p.root {
@@ -176,14 +179,21 @@ impl<'p> Typer<'_, 'p> {
                 let st = &prog.state(*s).ty;
                 (PlaceRoot::State(*s), self.low.erase(st), Some(st))
             }
-            ir::PlaceRoot::Local(n) => match self.local(n) {
-                Some(t) => (PlaceRoot::Local(n.clone()), t, None),
-                None => return Err(self.unsupported(p.span, format!("`{n}` has no value here"))),
+            ir::PlaceRoot::Local { name, ty: written } => match self.local(name) {
+                Some(t) => (PlaceRoot::Local(name.clone()), t, written.as_ref()),
+                None => return Err(self.unsupported(p.span, format!("`{name}` has no value here"))),
             },
         };
-        let is_state = matches!(root, PlaceRoot::State(_));
         let mut path = Vec::new();
-        for step in &p.path {
+        let mut key = None;
+        let mut around: Vec<Vec<(u32, ClaimId)>> = Vec::new();
+        for (depth, step) in p.path.iter().enumerate() {
+            let (inner, claims) = decl.map_or((None, Vec::new()), |d| {
+                let (inner, claims) = self.low.open(d);
+                (Some(inner), claims)
+            });
+            around.push(claims.into_iter().map(|c| (id32(depth), c)).collect());
+            key = None;
             match step {
                 ir::PlaceStep::Field(f) => {
                     let LTy::Named(t) = self.shallow(&ty) else {
@@ -197,19 +207,28 @@ impl<'p> Typer<'_, 'p> {
                             .with_decl(self.decl.clone()));
                     };
                     ty = self.low.erase(&fs[i].ty);
-                    decl = decl.and_then(|d| field_ty(prog, d, f));
+                    decl = Some(&fs[i].ty);
                     path.push(PlaceStep::Field { ty: t, index: id32(i) });
                 }
                 ir::PlaceStep::Index(k) => match self.shallow(&ty) {
                     LTy::Map(kt, v) => {
                         path.push(PlaceStep::MapKey(self.expr_as(k, &kt)?));
                         ty = *v;
-                        decl = decl.and_then(|d| item_ty(prog, d));
+                        decl = match inner {
+                            Some(Ty::Map(k, v)) => {
+                                key = Some(&**k);
+                                Some(&**v)
+                            }
+                            _ => None,
+                        };
                     }
                     LTy::List(v) => {
                         path.push(PlaceStep::ListIndex(self.expr_as(k, &LTy::Int)?));
                         ty = *v;
-                        decl = decl.and_then(|d| item_ty(prog, d));
+                        decl = match inner {
+                            Some(Ty::List(v)) => Some(&**v),
+                            _ => None,
+                        };
                     }
                     other => {
                         return Err(Diag::error(
@@ -222,34 +241,10 @@ impl<'p> Typer<'_, 'p> {
                 },
             }
         }
-        let check: Option<DTy> = if is_state { decl.map(|d| self.low.dty(d)) } else { None };
-        Ok(Place { root, path, ty, check })
-    }
-}
-
-/// The declared type of a record field inside `t`, as the engine finds it for
-/// a state write (`None` past anything but an alias, a claim or a record).
-fn field_ty<'p>(prog: &'p ir::Program, t: &'p Ty, f: &str) -> Option<&'p Ty> {
-    match t {
-        Ty::Named(id) => match &prog.ty(*id).def {
-            ir::TypeDef::Alias(a) => field_ty(prog, a, f),
-            ir::TypeDef::Record(fs) => fs.iter().find(|x| x.name == f).map(|x| &x.ty),
-            _ => None,
-        },
-        Ty::Where(b, _) => field_ty(prog, b, f),
-        _ => None,
-    }
-}
-
-/// The declared item type of a `Map` or `List` inside `t`.
-fn item_ty<'p>(prog: &'p ir::Program, t: &'p Ty) -> Option<&'p Ty> {
-    match t {
-        Ty::Map(_, v) | Ty::List(v) => Some(v),
-        Ty::Named(id) => match &prog.ty(*id).def {
-            ir::TypeDef::Alias(a) => item_ty(prog, a),
-            _ => None,
-        },
-        Ty::Where(b, _) => item_ty(prog, b),
-        _ => None,
+        let is_state = matches!(root, PlaceRoot::State(_));
+        let check = decl.filter(|d| is_state || ir::is_refined(prog, d)).map(|d| self.low.dty(d));
+        let key = key.filter(|k| ir::is_refined(prog, k)).map(|k| self.low.dty(k));
+        let around = around.into_iter().rev().flatten().collect();
+        Ok(Place { root, path, ty, check, key, around })
     }
 }

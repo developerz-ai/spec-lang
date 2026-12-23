@@ -90,7 +90,7 @@ impl Show for Range {
     }
 }
 
-impl<A, B> Show for Fun<A, B> {
+impl<P, A, B> Show for Fun<P, A, B> {
     fn show(&self) -> String {
         "<function>".into()
     }
@@ -116,7 +116,12 @@ macro_rules! tuple {
     };
 }
 
-tuple!(A 0);
+impl<A: Show> Show for (A,) {
+    fn show(&self) -> String {
+        format!("({},)", self.0.show())
+    }
+}
+
 tuple!(A 0, B 1);
 tuple!(A 0, B 1, C 2);
 tuple!(A 0, B 1, C 2, D 3);

@@ -127,7 +127,7 @@ prims! {
     MapHas = "map.has", "(Map[K, V], K) -> Bool", "`k in m`: k is a key";
     MapRemove = "map.remove", "(Map[K, V], K) -> Map[K, V]", "the map without k; absent: unchanged";
 
-    RangeList = "range.list", "(Range) -> List[Int]", "the numbers lo..=hi (or lo..<hi) ascending; more than ten million stops E-RUNTIME";
+    RangeList = "range.list", "(Range) -> List[Int]", "the numbers lo..=hi (or lo..<hi) ascending; a last number more than ten million above the first stops E-RUNTIME";
     RangeHas = "range.has", "(Range, Int) -> Bool", "`x in lo..=hi`";
 
     TraceSteps = "trace.steps", "(Trace[R]) -> List[Step[R]]", "the steps in order";

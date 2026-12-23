@@ -30,7 +30,7 @@ module Libs
     module Dispatch
       def self.call(program, app, invocation, env:, out:, err:)
         output = Output.new
-        store(program, app, env).transact(writes?(program, invocation.command.rule)) do |world|
+        store(program, app, env).transact(invocation.command.rule.writes.any?) do |world|
           machine = Spec::Machine.new(program, world)
           machine.serve("cli.out", output)
           Spec.on(machine) do
@@ -56,17 +56,6 @@ module Libs
         configured = env["#{app.note("bin")["name"].upcase}_STORE"]
         path = configured.nil? || configured.empty? ? at.args.fetch("path") : configured
         Store::FileStore.new(path, Store::Schema.new(program, app))
-      end
-
-      # Whether the rule states that it writes a state (`@uses(tasks.write)`). A rule that states no effect
-      # at all is taken to write.
-      def self.writes?(program, rule)
-        return true if rule.uses.empty?
-
-        states = program.states.map(&:name)
-        rule.uses.any? do |use|
-          use.end_with?(".write") && states.any? { |name| ".#{name}".end_with?(".#{use.delete_suffix(".write")}") }
-        end
       end
 
       def self.refuse(err, message, code)

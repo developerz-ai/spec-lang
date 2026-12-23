@@ -10,9 +10,10 @@
 //! [`trace_sequence`] draws a trace that was run elsewhere (a law's
 //! counterexample): the engine passes the steps as data.
 
-use crate::facts::{Facts, stmt_exprs, walk};
+use crate::facts::{Facts, stmt_exprs};
 use crate::json::Json;
 use crate::text;
+use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{Block, Callee, DeclRef, Expect, Expr, ExprKind, Given, RuleId, StmtKind, TestId};
 use std::fmt::Write as _;
 
@@ -200,7 +201,7 @@ impl Builder {
 
     /// The states and handlers an expression names get a lane, so a note about them has a place.
     fn mention(&mut self, f: &Facts<'_>, e: &Expr) {
-        walk(f.p, e, &mut |x| match &x.kind {
+        walk_expr(f.p, e, &mut |x| match &x.kind {
             ExprKind::State(id) => {
                 if let Some(i) = f.index_of(DeclRef::State(*id)) {
                     self.participant(f.short(i), Role::State);
@@ -282,7 +283,7 @@ impl Builder {
     /// Rule calls nested in an expression, each drawn with no expected reply.
     fn calls_in(&mut self, f: &Facts<'_>, e: &Expr) {
         let mut calls = Vec::new();
-        walk(f.p, e, &mut |x| {
+        walk_expr(f.p, e, &mut |x| {
             if let ExprKind::Call { callee: Callee::Rule(r), .. } = &x.kind {
                 calls.push((*r, x));
             }

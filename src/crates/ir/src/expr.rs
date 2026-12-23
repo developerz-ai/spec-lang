@@ -270,7 +270,11 @@ pub struct Place {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlaceRoot {
     State(StateId),
-    Local(String),
+    /// A `var`, and the type written on it: every write keeps it.
+    Local {
+        name: String,
+        ty: Option<Ty>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

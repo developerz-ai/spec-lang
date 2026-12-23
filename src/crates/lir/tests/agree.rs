@@ -1,65 +1,114 @@
-//! The judge on the two POCs: the LIR evaluator reports what the engine
-//! reports, check by check, with the same seed and counts. The platformer
-//! runs with fewer traces here to keep a debug test short; `src/bin/corpus`
-//! runs every program with the default counts.
+//! The LIR evaluator reports what the engine reports, check by check, with the
+//! same seed and counts: on the programs of `src/corpus`, green but for what
+//! their `expected.tsv` lists, and on the refused ones of `src/golden`.
+//! `src/bin/corpus` judges the POCs and the printed languages too.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_diag::Diag;
+use spec_lang_ir::Program;
 use spec_lang_lir::eval;
-use spec_lang_testing::{Config, Kind, Status, run_all};
-use std::path::Path;
+use spec_lang_testing::{Config, Kind, Report, Status, run_all};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
-/// The engine's checks as `(name, status)`, named as the LIR names them.
-fn engine(prog: &spec_lang_ir::Program, cfg: Config) -> Vec<(String, &'static str)> {
-    let report = run_all(prog, cfg);
+/// Every check of a run as `(name, status)`.
+type Statuses = Vec<(String, &'static str)>;
+
+/// The name the LIR gives each check of the engine's report, in its order.
+fn names(report: &Report) -> Vec<String> {
     let mut out = Vec::new();
     let mut row = 0;
-    let mut last = String::new();
+    let mut last = "";
     for c in &report.checks {
-        let name = if c.kind == Kind::Case {
+        if c.kind == Kind::Case {
             row = if c.decl == last { row + 1 } else { 0 };
-            last = c.decl.clone();
-            format!("{} case[{row}]", c.decl)
+            last = &c.decl;
+            out.push(format!("{} case[{row}]", c.decl));
         } else {
-            last.clear();
-            c.decl.clone()
-        };
-        let status = match c.status {
-            Status::Pass => "pass",
-            Status::Fail => "fail",
-            Status::Blocked => "blocked",
-        };
-        out.push((name, status));
+            last = "";
+            out.push(c.decl.clone());
+        }
     }
     out
 }
 
-fn agree(project: &str, traces: u32) -> Vec<(String, &'static str)> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").join(project);
-    let prog = spec_lang_ir::load_project(&dir).unwrap_or_else(|f| panic!("{}", f.render()));
-    assert!(spec_lang_check::check(&prog).is_empty(), "{project} does not pass the check stage");
-    let lir = spec_lang_lir::lower(&prog).unwrap_or_else(|ds| panic!("{ds:?}"));
-    let cfg = Config { traces, ..Config::default() };
-    let theirs = engine(&prog, cfg);
-    let lcfg =
-        eval::Config { seed: cfg.seed, runs: cfg.runs, traces, steps: cfg.steps, prefix: cfg.prefix, jobs: cfg.jobs };
-    let ours: Vec<(String, &'static str)> =
-        eval::run_all(&lir, lcfg).into_iter().map(|c| (c.name, c.status.as_str())).collect();
-    assert_eq!(ours, theirs, "{project}: the LIR evaluator and the engine disagree");
-    ours
+fn word(status: Status) -> &'static str {
+    match status {
+        Status::Pass => "pass",
+        Status::Fail => "fail",
+        Status::Blocked => "blocked",
+    }
+}
+
+fn statuses(report: &Report) -> Statuses {
+    names(report).into_iter().zip(&report.checks).map(|(name, c)| (name, word(c.status))).collect()
+}
+
+/// The checks that are not green, as `expected.tsv` lists them (`scripts/corpus/README.md`): `<check>`, `fail` or
+/// `blocked`, and the code, with a tab between. One that a `foreign` body blocks is as green as the engine can make it.
+fn not_green(report: &Report) -> BTreeSet<String> {
+    names(report)
+        .into_iter()
+        .zip(&report.checks)
+        .filter(|(_, c)| c.status != Status::Pass && !c.blocked_by_foreign())
+        .map(|(name, c)| format!("{name}\t{}\t{}", word(c.status), c.diag.as_ref().map_or("", |d| d.code)))
+        .collect()
+}
+
+/// The lines of the program's `expected.tsv`; a program without one is green.
+fn expected(program: &Path) -> BTreeSet<String> {
+    let file = program.join("expected.tsv");
+    let text = if file.exists() { std::fs::read_to_string(file).unwrap() } else { String::new() };
+    text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).map(str::to_string).collect()
+}
+
+/// The LIR's checks of the same run, or why it does not take the program.
+fn lir(prog: &Program, cfg: Config) -> Result<Statuses, Vec<Diag>> {
+    let Config { seed, runs, traces, steps, prefix, jobs, digests } = cfg;
+    let checks =
+        eval::run_all(&spec_lang_lir::lower(prog)?, eval::Config { seed, runs, traces, steps, prefix, jobs, digests });
+    Ok(checks.into_iter().map(|c| (c.name, c.status.as_str())).collect())
+}
+
+fn directories(dir: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
+    let mut out: Vec<PathBuf> = entries.filter(|e| e.is_dir()).collect();
+    out.sort();
+    out
+}
+
+fn source(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(path)
 }
 
 #[test]
-fn the_todo_app_agrees_with_the_engine() {
-    let checks = agree("pocs/todo-app/src", 200);
-    assert!(checks.iter().all(|(_, s)| *s == "pass"));
-    assert_eq!(checks.len(), 35);
+fn every_corpus_program_agrees_with_the_engine() {
+    let programs = directories(&source("corpus"));
+    assert!(programs.len() >= 39, "found only {} programs", programs.len());
+    for dir in programs {
+        let prog = spec_lang_ir::load_project(&dir).unwrap_or_else(|f| panic!("{}", f.render()));
+        let engine = run_all(&prog, Config::default());
+        assert_eq!(not_green(&engine), expected(&dir), "{}\n{}", dir.display(), engine.human(&prog.sources));
+        assert_eq!(lir(&prog, Config::default()), Ok(statuses(&engine)), "{}", dir.display());
+    }
 }
 
 #[test]
-fn the_platformer_agrees_with_the_engine() {
-    let checks = agree("pocs/platformer/src", 20);
-    let blocked: Vec<&str> = checks.iter().filter(|(_, s)| *s == "blocked").map(|(n, _)| n.as_str()).collect();
-    assert_eq!(blocked, ["hop.tests.edge.touch_matches_raylib"]);
-    assert!(checks.iter().all(|(_, s)| *s != "fail"));
+fn every_golden_program_that_runs_agrees_with_the_engine() {
+    let mut failed = 0;
+    for dir in directories(&source("golden")).iter().flat_map(|code| directories(code)) {
+        // The rest is refused before a check runs, which `cli/tests/golden.rs` pins.
+        let Ok(prog) = spec_lang_ir::load_project(&dir) else { continue };
+        if !spec_lang_check::check(&prog).is_empty() {
+            continue;
+        }
+        let engine = run_all(&prog, Config::default());
+        failed += engine.count(Status::Fail);
+        match lir(&prog, Config::default()) {
+            Ok(lir) => assert_eq!(lir, statuses(&engine), "{}", dir.display()),
+            Err(refusals) => assert!(!engine.green(), "{}: refused only by the LIR: {refusals:?}", dir.display()),
+        }
+    }
+    assert!(failed > 10, "only {failed} failing checks: is src/golden there?");
 }
