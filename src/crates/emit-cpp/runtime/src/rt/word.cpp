@@ -23,4 +23,9 @@ Int count_ones(Int n, int bits) {
   return std::popcount(low(n, bits));
 }
 
+Int wrapping_shr(Int word, Int count, int bits) {
+  claim(count >= Int{0} && count < Int{bits}, "a count of bits");
+  return Int::wide(word.value() >> static_cast<int>(count.to_long()));
+}
+
 }  // namespace rt

@@ -10,6 +10,9 @@ pub enum Family {
     Bytes,
     Date,
     Decimal,
+    DrawAmount,
+    DrawFloat,
+    DrawTime,
     Exact,
     Float,
     Id,
@@ -18,6 +21,7 @@ pub enum Family {
     Outcome,
     Pattern,
     Quantity,
+    Rate,
     Rounding,
     Time,
     Token,
@@ -27,11 +31,14 @@ pub enum Family {
 }
 
 impl Family {
-    pub const ALL: [Family; 18] = [
+    pub const ALL: [Family; 22] = [
         Family::Array,
         Family::Bytes,
         Family::Date,
         Family::Decimal,
+        Family::DrawAmount,
+        Family::DrawFloat,
+        Family::DrawTime,
         Family::Exact,
         Family::Float,
         Family::Id,
@@ -40,6 +47,7 @@ impl Family {
         Family::Outcome,
         Family::Pattern,
         Family::Quantity,
+        Family::Rate,
         Family::Rounding,
         Family::Time,
         Family::Token,
@@ -92,10 +100,13 @@ impl Family {
     /// The family that has the primitive, where the types of its operands do not say so.
     pub fn of_prim(op: Prim) -> Option<Family> {
         Some(match op {
-            Prim::IntDivRound => Family::Rounding,
+            Prim::IntDivRound | Prim::IntSplit => Family::Rounding,
+            Prim::FloatExact => Family::Rate,
             Prim::IntWrap
             | Prim::IntWrapMul
             | Prim::IntWrapPow
+            | Prim::IntWrapShl
+            | Prim::IntWrapShr
             | Prim::IntTrailingZeros
             | Prim::IntLeadingZeros
             | Prim::IntCountOnes => Family::Word,
@@ -108,6 +119,10 @@ impl Family {
     fn needs(self) -> &'static [Family] {
         match self {
             Family::Exact | Family::Float => &[Family::Rounding, Family::Wide],
+            Family::DrawAmount => &[Family::Exact, Family::Rounding, Family::Wide],
+            Family::DrawFloat => &[Family::Float, Family::Rounding, Family::Wide],
+            Family::DrawTime => &[Family::Time],
+            Family::Rate => &[Family::Exact, Family::Float, Family::Rounding, Family::Wide],
             _ => &[],
         }
     }
@@ -117,7 +132,7 @@ impl Family {
         match self {
             // The program's own, over the runtime's.
             Family::Pattern => crate::patterns::HEADER,
-            _ => self.files()[0].0.trim_start_matches("include/"),
+            _ => self.files()[0].0.trim_start_matches("include/").trim_start_matches("tests/"),
         }
     }
 
@@ -129,6 +144,9 @@ impl Family {
                     concat!("include/rt/", $name, ".hpp"),
                     include_str!(concat!("../runtime/include/rt/", $name, ".hpp")),
                 )]
+            };
+            ($name:literal, tests) => {
+                &[(concat!("tests/rt/", $name, ".hpp"), include_str!(concat!("../runtime/tests/rt/", $name, ".hpp")))]
             };
             ($name:literal, source) => {
                 &[
@@ -145,6 +163,9 @@ impl Family {
             Family::Bytes => files!("bytes", source),
             Family::Date => files!("date", source),
             Family::Decimal => files!("decimal", source),
+            Family::DrawAmount => files!("draw_amount", tests),
+            Family::DrawFloat => files!("draw_float", tests),
+            Family::DrawTime => files!("draw_time", tests),
             Family::Exact => files!("exact", source),
             Family::Float => files!("float", source),
             Family::Id => files!("id"),
@@ -153,6 +174,7 @@ impl Family {
             Family::Outcome => files!("outcome"),
             Family::Pattern => files!("pattern", source),
             Family::Quantity => files!("quantity", source),
+            Family::Rate => files!("rate", source),
             Family::Rounding => files!("rounding", source),
             Family::Time => files!("time", source),
             Family::Token => files!("token"),

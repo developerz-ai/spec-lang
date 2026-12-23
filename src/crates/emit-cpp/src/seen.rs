@@ -2,18 +2,25 @@
 //! stands at (`rt/draw.hpp`).
 
 use crate::decls::of_pointer;
+use crate::drawn::Pool;
+use crate::emit::value::float;
 use crate::emit::{Gen, int_literal};
 use crate::names::string_literal;
+use spec_lang_ir::num::{F64, Ratio};
 use spec_lang_ir::{Mentions, StateId};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{DTy, Rule, TypeDef};
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
 /// Whether a value of `d` may be drawn again: a number, a text, a record, a sum with data, under any name and claim. Of
 /// the others every value comes soon, or what they hold is drawn again.
 pub fn repeats(g: &Gen<'_>, d: &DTy) -> bool {
     match d {
-        DTy::Int | DTy::Text | DTy::Range { .. } | DTy::Where(..) => true,
+        DTy::Text | DTy::Where(..) => true,
+        DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => true,
+        DTy::Time | DTy::Decimal { .. } | DTy::Exact | DTy::Float => true,
+        DTy::Between { .. } | DTy::FloatRange { .. } => true,
         DTy::Named(t) => match &g.lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(g, of),
             TypeDef::Record { .. } => true,
@@ -21,6 +28,28 @@ pub fn repeats(g: &Gen<'_>, d: &DTy) -> bool {
             TypeDef::RuleSet { .. } | TypeDef::Template => false,
         },
         _ => false,
+    }
+}
+
+/// The statement that keeps the number or the text `v` of type `d` among those `to` has of its kind; empty where nothing
+/// that is drawn leans on it.
+pub fn noted(pools: &BTreeSet<Pool>, d: &DTy, v: &str, to: &str) -> String {
+    let pool = Pool::of(d);
+    if pool.is_some_and(|p| !pools.contains(&p)) {
+        return String::new();
+    }
+    let kept = |list: &str, what: String| format!("{to}.{list}.push_back({what});\n");
+    match d {
+        DTy::Int | DTy::Range { .. } => kept("ints", v.into()),
+        DTy::Text => kept("texts", v.into()),
+        DTy::Word(_) => kept("ints", format!("rt::Int{{{v}}}")),
+        DTy::Time => kept("of.lengths", format!("{v}.n")),
+        DTy::Decimal { scale } => kept("of.amounts", format!("rt::Exact::of({v}.n, {scale})")),
+        DTy::Exact => kept("of.amounts", v.into()),
+        DTy::Float => format!("rt::test::see({to}.of.floats, {v});\n"),
+        DTy::Qty(of, _) if pool.is_some() => noted(pools, of, &format!("{v}.number"), to),
+        DTy::Between { of, .. } | DTy::FloatRange { of, .. } => noted(pools, of, v, to),
+        _ => String::new(),
     }
 }
 
@@ -39,12 +68,13 @@ fn shows(g: &Gen<'_>, d: &DTy) -> bool {
 /// The functions that see the values of a type, numbered as they are first asked for.
 pub struct Sees<'g, 'a> {
     g: &'g Gen<'a>,
+    pools: BTreeSet<Pool>,
     types: Vec<DTy>,
 }
 
 impl<'g, 'a> Sees<'g, 'a> {
-    pub fn new(g: &'g Gen<'a>) -> Self {
-        Sees { g, types: Vec::new() }
+    pub fn new(g: &'g Gen<'a>, pools: BTreeSet<Pool>) -> Self {
+        Sees { g, pools, types: Vec::new() }
     }
 
     /// The statement that sees the value `v` of type `d`; empty where there is nothing to see.
@@ -83,8 +113,18 @@ impl<'g, 'a> Sees<'g, 'a> {
         let texts: Vec<String> = m.texts.iter().map(|t| format!("{}s", string_literal(t))).collect();
         let consts = m.consts.iter().filter_map(|c| Some((*c, g.lir.constant(*c).declared.as_ref()?)));
         let seen: String = consts.map(|(c, declared)| self.call(declared, &g.const_ref(c))).collect();
-        let consts = if seen.is_empty() { String::new() } else { format!(", [](Seen& seen) {{\n{seen}}}") };
-        format!("Mentions{{{{{{{}}}, {{{}}}}}{consts}}}", ints.join(", "), texts.join(", "))
+        let consts = if seen.is_empty() { "{}".into() } else { format!("[](Seen& seen) {{\n{seen}}}") };
+        let numbers: Vec<String> = self.pools.iter().filter_map(|p| mentioned(*p, m)).collect();
+        let more = match (numbers.as_slice(), consts.as_str()) {
+            ([], "{}") => String::new(),
+            ([], _) => format!(", {consts}"),
+            _ => format!(", {consts}, {{{}}}", numbers.join(", ")),
+        };
+        format!("Mentions{{{{{{{}}}, {{{}}}}}{more}}}", ints.join(", "), texts.join(", "))
+    }
+
+    fn note(&self, d: &DTy) -> String {
+        noted(&self.pools, d, "value", "seen")
     }
 
     fn body(&mut self, d: &DTy) -> String {
@@ -93,8 +133,9 @@ impl<'g, 'a> Sees<'g, 'a> {
             if x.is_empty() { x } else { format!("for (const auto& {item} : value) {{\n{x}}}\n") }
         };
         match d {
-            DTy::Int | DTy::Range { .. } => "seen.ints.push_back(value);\n".into(),
-            DTy::Text => "seen.texts.push_back(value);\n".into(),
+            DTy::Int | DTy::Text | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => self.note(d),
+            DTy::Time | DTy::Decimal { .. } | DTy::Exact | DTy::Float => self.note(d),
+            DTy::Between { .. } | DTy::FloatRange { .. } => self.note(d),
             // What the kernel holds is in nobody's reach.
             DTy::Unit | DTy::Bool | DTy::Trace(_) | DTy::Unchecked(_) => String::new(),
             DTy::Where(x, _) => self.call(x, "value"),
@@ -128,21 +169,13 @@ impl<'g, 'a> Sees<'g, 'a> {
                 }
                 TypeDef::RuleSet { .. } | TypeDef::Template => String::new(),
             },
-            DTy::Time
-            | DTy::Decimal { .. }
-            | DTy::Exact
-            | DTy::Word(_)
-            | DTy::Id(_)
+            DTy::Id(_)
             | DTy::Date
             | DTy::Url
             | DTy::Token
             | DTy::Regex
-            | DTy::Float
             | DTy::Bytes
             | DTy::Data
-            | DTy::Qty(..)
-            | DTy::Between { .. }
-            | DTy::FloatRange { .. }
             | DTy::Len { .. }
             | DTy::Func(..) => UNPRINTED.into(),
         }
@@ -174,11 +207,31 @@ impl<'g, 'a> Sees<'g, 'a> {
     }
 }
 
-/// The struct of the values kept: those of each type that is drawn, and of which one may be drawn again.
-pub fn typed(g: &Gen<'_>, drawn: &[DTy]) -> String {
+/// The numbers of a kind that a check mentions, as the member that keeps them; the fractions, then the whole ones.
+fn mentioned(pool: Pool, m: &Mentions) -> Option<String> {
+    let whole = |n: i128| int_literal(n).s;
+    let exact = |x: &Ratio| match x.den() {
+        1 => format!("rt::Exact::of({})", whole(x.num())),
+        den => format!("rt::Exact::of({}) / rt::Exact::of({})", whole(x.num()), whole(den)),
+    };
+    let fractions = m.decimals.iter().copied().chain(m.ints.iter().copied().map(Ratio::from));
+    let all: Vec<String> = match pool {
+        Pool::Lengths => m.times.iter().map(|n| whole(*n)).collect(),
+        Pool::Amounts => fractions.map(|x| exact(&x)).collect(),
+        Pool::Floats => fractions.map(|x| float(F64::ratio(x.num(), x.den())).s).collect(),
+    };
+    (!all.is_empty()).then(|| format!(".{} = {{{}}}", pool.member(), all.join(", ")))
+}
+
+/// The struct of the values kept: those of each type that is drawn, and of which one may be drawn again; and the numbers
+/// that are no Int, by kind.
+pub fn typed(g: &Gen<'_>, drawn: &[DTy], pools: &BTreeSet<Pool>) -> String {
     let mut out = String::from("// The values of each type of which one may be drawn again.\nstruct Typed {\n");
     for (i, d) in drawn.iter().enumerate().filter(|(_, d)| repeats(g, d)) {
         let _ = writeln!(out, "std::vector<{}> of_{i} = {{}};", g.dty(d));
+    }
+    for pool in pools {
+        let _ = writeln!(out, "std::vector<{}> {} = {{}};", pool.item(), pool.member());
     }
     out + "};\n"
 }

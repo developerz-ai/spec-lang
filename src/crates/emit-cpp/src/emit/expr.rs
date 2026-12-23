@@ -66,6 +66,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let g = self.g;
                 self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| prims::on(g, *op, &refs, a, &e.ty))
             }
+            ExprKind::Cast(x) => value::named(value::inside(&self.expr(x), &x.ty), &e.ty),
             ExprKind::Lambda(l) => self.lambda(l, false),
             ExprKind::CallLambda { callee, args } => {
                 let mut refs: Vec<&Expr> = vec![callee];
@@ -156,8 +157,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             ExprKind::TryCall(call) => Code::atom(format!("rt::try_call({})", self.thunk(call))),
             ExprKind::Project { value, path } => self.project(value, path),
-            ExprKind::Cast(_)
-            | ExprKind::Emit { .. }
+            ExprKind::Emit { .. }
             | ExprKind::Start { .. }
             | ExprKind::Step { .. }
             | ExprKind::Look { .. }

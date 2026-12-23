@@ -152,4 +152,9 @@ Exact pow(Exact base, Int exponent) {
   return out;
 }
 
+Exact clamp(const Exact& value, const Exact& lo, const Exact& hi) {
+  if (lo > hi) stop("E-TYPE-MISMATCH", "`exact.clamp` does not apply when lo is above hi");
+  return value < lo ? lo : (value > hi ? hi : value);
+}
+
 }  // namespace rt

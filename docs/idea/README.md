@@ -113,10 +113,10 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `Id.fresh()` | refused | E-UNSUPPORTED/id-fresh |
 | `random.int`, `random.seed`, and in a test `store.conflict`; the engine runs them, the printers refuse them | yes | world-random |
 | `random.token` | refused | E-UNSUPPORTED/core-token |
-| `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%`; Ruby prints them, the other printers refuse them | yes | num-money |
-| `Float`, `sqrt`; Ruby prints them, the other printers refuse them | yes | num-float |
+| `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%`; TypeScript refuses them | yes | num-money |
+| `Float`, `sqrt`; TypeScript refuses them | yes | num-float |
 | `Bytes` `Token` | refused | E-NAME-UNKNOWN/type-bytes, E-NAME-UNKNOWN/type-token |
-| `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps; Ruby prints them, the other printers refuse them | yes | num-words |
+| `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps; TypeScript refuses them | yes | num-words |
 | `Replicated[T, how]` | refused | E-NAME-UNKNOWN/type-replicated |
 | **Expressions** | | |
 | `if`, `match`, `and or not implies`, chained comparison, `in` | yes | f02-sums, f20-conditions-logic |
@@ -136,8 +136,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a pattern that is a range of another type | refused | E-UNSUPPORTED/pattern-range-of-text |
 | `"hi {name}"` | yes | f09-text-interpolation |
 | `date".."` `re".."` `url".."` `b".."` | refused | E-UNSUPPORTED/text-prefix |
-| `Time`: `90s`, `1.5h`, `t in 9h..<17h`, `t.div(1min, floor)`; the engine runs it, Rust and C++ refuse it | yes | num-time |
-| `Float[m/s²]`, `3kg`, `9.81[m/s²]`, `4KiB`, `x ± 2%`; Ruby prints them, the other printers refuse them | yes | num-units |
+| `Time`: `90s`, `1.5h`, `t in 9h..<17h`, `t.div(1min, floor)` | yes | num-time |
+| `Float[m/s²]`, `3kg`, `9.81[m/s²]`, `4KiB`, `x ± 2%`; TypeScript refuses them | yes | num-units |
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
 | `own` `ref` `mut`, also on a parameter | refused | E-UNSUPPORTED/ownership, E-UNSUPPORTED/parameter-mut |

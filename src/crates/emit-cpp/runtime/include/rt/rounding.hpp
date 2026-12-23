@@ -1,6 +1,7 @@
 // The six ways from an exact number to a whole one.
 #pragma once
 
+#include "rt/collections.hpp"
 #include "rt/value.hpp"
 
 namespace rt {
@@ -12,6 +13,9 @@ Text show(Rounding how);
 
 // The exact quotient, rounded. A zero divisor fails DivByZero.
 Int div(Int a, Int b, Rounding how);
+// `count` numbers that sum to `whole`: each is their quotient cut off, and the first ones, as many as are left over, one
+// further from zero. No parts fail DivByZero; fewer stop E-CLAIM, and more than ten million E-RUNTIME.
+List<Int> split(Int whole, Int count);
 
 namespace detail {
 [[noreturn]] void too_large();

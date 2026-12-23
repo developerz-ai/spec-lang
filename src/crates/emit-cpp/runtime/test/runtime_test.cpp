@@ -7,12 +7,17 @@
 #include "rt/bytes.hpp"
 #include "rt/date.hpp"
 #include "rt/decimal.hpp"
+#include "rt/draw_amount.hpp"
+#include "rt/draw_float.hpp"
+#include "rt/draw_time.hpp"
 #include "rt/exact.hpp"
 #include "rt/float.hpp"
 #include "rt/memo.hpp"
 #include "rt/prelude.hpp"
 #include "rt/quantity.hpp"
 #include "rt/random.hpp"
+#include "rt/rate.hpp"
+#include "rt/rounding.hpp"
 #include "rt/suite.hpp"
 #include "rt/time.hpp"
 #include "rt/word.hpp"
@@ -251,6 +256,74 @@ void words_add_up_to_an_int() {
   expect(Int{std::numeric_limits<std::uint64_t>::max()} == 18446744073709551615_i, "the greatest word is itself");
 }
 
+void a_shift_stays_in_its_word() {
+  constexpr std::int64_t lowest = std::numeric_limits<std::int64_t>::min();
+  expect(rt::wrapping_shl(std::int64_t{1}, 63) == lowest && rt::wrapping_shr(lowest, 63) == -1, "it keeps the sign");
+  expect(rt::wrapping_shl(std::uint8_t{255}, 7) == 128 && rt::wrapping_shr(std::uint8_t{255}, 7) == 1, "or has none");
+  expect(rt::wrapping_shr(-5_i, 1, 8) == -3_i, "the same of a word kept as an Int");
+  expect(stop_of([] { rt::wrapping_shl(std::uint8_t{1}, 8); }) == "E-CLAIM", "a count past the word stops");
+  expect(stop_of([] { rt::wrapping_shr(1_i, -1, 8); }) == "E-CLAIM", "so does one below zero");
+}
+
+void parts_add_up_to_the_whole() {
+  expect(rt::split(10, 4) == rt::List<Int>{3, 3, 2, 2}, "what is left over goes to the first");
+  expect(rt::split(-10, 4) == rt::List<Int>{-3, -3, -2, -2}, "away from zero");
+  expect(rt::split(1, 3) == rt::List<Int>{1, 0, 0}, "more parts than there is");
+  expect(stop_of([] { rt::split(1, -1); }) == "E-CLAIM", "a number of parts is not below zero");
+  expect(stop_of([] { rt::split(1, 10'000'001); }) == "E-RUNTIME", "nor past ten million");
+}
+
+void a_float_has_one_exact_value() {
+  const auto half = rt::Exact::of(-1) / rt::Exact::of(2);
+  expect(rt::exact(rt::Float{-0.5}) == half && rt::exact(rt::Float{0.0}) == rt::Exact{},
+         "a fraction of a power of two");
+  expect(rt::exact(rt::Float{0x1p-126}) * rt::Exact::of(2_i) == rt::exact(rt::Float{0x1p-125}), "the smallest");
+  expect(rt::exact(rt::Float{-0x1p127}) == rt::Exact::of(Int::min()), "the lowest");
+  for (const double past : {0x1p127, 0x1p-127, 5e-324, 1.7976931348623157e308}) {
+    expect(stop_of([past] { rt::exact(rt::Float{past}); }) == "E-RUNTIME", "past 128 bits it stops");
+  }
+}
+
+void a_clamp_has_its_ends_in_order() {
+  const auto of = [](int n) {
+    return rt::Exact::of(n);
+  };
+  expect(rt::clamp(of(5), of(1), of(3)) == of(3) && rt::clamp(of(0), of(1), of(3)) == of(1), "an amount");
+  expect(rt::clamp(rt::Float{5.0}, rt::Float{1.0}, rt::Float{3.0}) == rt::Float{3.0}, "a float");
+  expect(stop_of([&] { rt::clamp(of(2), of(3), of(1)); }) == "E-TYPE-MISMATCH", "no amount is between them");
+  expect(stop_of([] { rt::clamp(rt::Float{2.0}, rt::Float{3.0}, rt::Float{1.0}); }) == "E-TYPE-MISMATCH",
+         "nor a float");
+}
+
+// ---- the draws of numbers ----
+
+// Whatever is known, what a range gives is in it, and no draw overflows.
+void a_draw_stays_in_its_range() {
+  using rt::test::Known;
+  const Int highest = -(Int::min() + 1_i);
+  const std::vector<Int> lengths{0, -1, Int::min(), highest};
+  const std::vector<rt::Exact> amounts{rt::Exact::of(Int::min()), rt::Exact::of(1) / rt::Exact::of(highest)};
+  const std::vector<rt::Float> floats{rt::Float{0.0}, rt::Float{-1.7976931348623157e308}, rt::Float{5e-324}};
+  const Known<Int> times{lengths, lengths, {}};
+  const Known<rt::Exact> decimals{amounts, {}, amounts};
+  const Known<rt::Float> reals{{}, floats, floats};
+  for (std::uint64_t seed = 0; seed < 2'000; ++seed) {
+    rt::test::Rng rng{seed};
+    rt::test::draw_time(rng, times);
+    rt::test::draw_units(rng, decimals, 2);
+    rt::test::draw_exact(rng, decimals);
+    rt::test::draw_float(rng, reals);
+    const rt::Time time = rt::test::draw_time(rng, times, 1_s, 2_s);
+    expect(1_s <= time && time <= 2_s, "a length of time");
+    expect(rt::test::draw_time(rng, times, 1_s, 1_s) == 1_s, "the only one");
+    const Int any = rt::test::draw_units(rng, decimals, 2, Int::min(), highest);
+    const Int units = rt::test::draw_units(rng, decimals, 2, -3, 3);
+    expect(any == any && -3_i <= units && units <= 3_i, "a decimal");
+    const rt::Float real = rt::test::draw_float(rng, reals, rt::Float{-1.5}, rt::Float{1e300});
+    expect(rt::Float{-1.5} <= real && real <= rt::Float{1e300}, "a float");
+  }
+}
+
 // ---- @memo ----
 
 void a_memo_keeps_the_results_computed_last() {
@@ -282,6 +355,11 @@ int main() {
   a_decimal_shows_every_digit();
   bytes_are_in_order();
   words_add_up_to_an_int();
+  a_shift_stays_in_its_word();
+  parts_add_up_to_the_whole();
+  a_float_has_one_exact_value();
+  a_clamp_has_its_ends_in_order();
+  a_draw_stays_in_its_range();
   a_memo_keeps_the_results_computed_last();
   return failures == 0 ? 0 : 1;
 }

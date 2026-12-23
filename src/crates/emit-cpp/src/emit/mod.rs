@@ -7,7 +7,7 @@ mod expr;
 mod pattern;
 mod prims;
 mod stmt;
-mod value;
+pub mod value;
 
 use crate::family::Family;
 use crate::names::{Names, ident, namespace};

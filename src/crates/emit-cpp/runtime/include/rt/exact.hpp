@@ -45,5 +45,7 @@ Int round(const Exact& value, int scale, Rounding how);
 Exact abs(const Exact& value);
 // A negative exponent stops E-CLAIM.
 Exact pow(Exact base, Int exponent);
+// The value pulled into lo..=hi; `lo` above `hi` stops E-TYPE-MISMATCH.
+Exact clamp(const Exact& value, const Exact& lo, const Exact& hi);
 
 }  // namespace rt

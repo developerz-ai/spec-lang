@@ -4,6 +4,7 @@
 // Generation).
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -38,7 +39,37 @@ struct Seen : Plain {
 template <class Typed>
 struct Mentions : Plain {
   std::function<void(Seen<Typed>&)> consts = {};
+  // Only the numbers that are no Int.
+  Typed of = {};
 };
+
+// The numbers of one kind. Those of one kind lean on each other, two kinds never.
+template <class N>
+struct Known {
+  const std::vector<N>& mentioned;
+  const std::vector<N>& there;
+  const std::vector<N>& drawn;
+
+  // One the program mentions, one of the world, or one drawn a moment ago.
+  std::optional<N> one(Rng& rng) const {
+    const std::array<const std::vector<N>*, 3> from = {&mentioned, &there, &drawn};
+    const auto way = rng.below(4);
+    const std::size_t first = way == 0 ? 0 : way - 1;
+    for (std::size_t i = 0; i < from.size(); ++i) {
+      const std::vector<N>& numbers = *from.at((first + i) % from.size());
+      if (!numbers.empty()) return numbers[rng.below(numbers.size())];
+    }
+    return std::nullopt;
+  }
+};
+
+// A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance.
+std::optional<Int> near(Rng& rng, const Known<Int>& known);
+// A number of lo..=hi: an end, one beside an end, one `beside` a known one, one of any distance from the end closest to
+// zero, or any.
+Int range(Rng& rng, Int lo, Int hi, const std::function<std::optional<Int>()>& beside);
+// Of a length in bits drawn first; one in four is negative.
+Int magnitude(Rng& rng);
 
 // The draws that do not depend on the program's types. A copy goes with every value drawn inside another: how deep it
 // is ends with it.
@@ -51,9 +82,10 @@ class Draws {
 
   // A small number, one of any magnitude, one where a machine word breaks, one near a known one.
   Int number();
-  // A number of lo..=hi: an end, one beside an end, one near a known one, one of any distance from the end closest to
-  // zero, or any.
-  Int range(Int lo, Int hi);
+  // A number of lo..=hi.
+  Int range(Int lo, Int hi) {
+    return test::range(rng, lo, hi, [&] { return near(rng, whole()); });
+  }
   // A word, printable ASCII, a mix, nothing, one of a length the program mentions, one it mentions, alone or between
   // words, or one near a known one.
   Text text();
@@ -86,13 +118,9 @@ class Draws {
 
  private:
   std::uint64_t size(std::uint64_t most);
-  // A number the program mentions, one of the world, or one drawn a moment ago.
-  std::optional<Int> known();
-  // A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance.
-  std::optional<Int> near();
-  Int magnitude();
-  // A number above zero of at most `most` bits, each length as likely.
-  Int of_bits(std::uint64_t most);
+  Known<Int> whole() const {
+    return {mentioned_.ints, there_.ints, drawn_.ints};
+  }
   Text word();
 
   const Plain& mentioned_;
@@ -113,6 +141,12 @@ struct Gen : Draws {
   const Seen<Typed>& there;
   // What was drawn so far.
   Seen<Typed>& drawn;
+
+  // The numbers of a kind that few programs have.
+  template <class N>
+  Known<N> known(std::vector<N> Typed::* of) const {
+    return {mentions.of.*of, there.of.*of, drawn.of.*of};
+  }
 
   template <class T>
   std::optional<T> one_of(const std::vector<T>& values) {

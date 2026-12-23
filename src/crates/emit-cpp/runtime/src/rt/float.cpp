@@ -89,4 +89,9 @@ Float sum(const List<Float>& xs) {
   return sum_of(xs);
 }
 
+Float clamp(Float value, Float lo, Float hi) {
+  if (lo > hi) stop("E-TYPE-MISMATCH", "`float.clamp` does not apply when lo is above hi");
+  return value < lo ? lo : (value > hi ? hi : value);
+}
+
 }  // namespace rt

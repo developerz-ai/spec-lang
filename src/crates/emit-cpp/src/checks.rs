@@ -2,10 +2,12 @@
 //! the generators its properties and laws draw from.
 
 use crate::decls::{ModuleDecls, Unit, banner, body, origin, params, prologue, result};
-use crate::emit::{Declared, Fx, Gen, Ret, machine_param};
+use crate::drawn::{Pool, pools};
+use crate::emit::{Code, Declared, Fx, Gen, Ret, int_literal, machine_param, value};
 use crate::names::{path, string_literal};
 use crate::reach;
-use crate::seen::{Sees, repeats, typed};
+use crate::seen::{Sees, noted, repeats, typed};
+use spec_lang_ir::num::F64;
 use spec_lang_ir::{PretendId, RuleId, StateId, TestId};
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, ExprKind};
@@ -17,12 +19,13 @@ use std::fmt::Write;
 /// The generators of every declared type some check draws, numbered as they are first asked for.
 struct Gens<'g, 'a> {
     g: &'g Gen<'a>,
+    pools: BTreeSet<Pool>,
     types: Vec<DTy>,
 }
 
 impl<'g, 'a> Gens<'g, 'a> {
-    fn new(g: &'g Gen<'a>) -> Self {
-        Gens { g, types: Vec::new() }
+    fn new(g: &'g Gen<'a>, pools: BTreeSet<Pool>) -> Self {
+        Gens { g, pools, types: Vec::new() }
     }
 
     /// The call that draws one value of `d`.
@@ -45,12 +48,10 @@ impl<'g, 'a> Gens<'g, 'a> {
         match d {
             DTy::Unit => "return rt::unit;".into(),
             DTy::Bool => "return g.rng.chance(1, 2);".into(),
-            DTy::Int => "return g.number();".into(),
             DTy::Text => "return g.text();".into(),
-            DTy::Range { lo, hi, inclusive } => {
-                let hi = if *inclusive { *hi } else { hi - 1 };
-                format!("return g.range({}, {});", crate::emit::int_literal(*lo).s, crate::emit::int_literal(hi).s)
-            }
+            DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => format!("return {};", number(d, None).s),
+            DTy::Time | DTy::Decimal { .. } | DTy::Exact | DTy::Float => format!("return {};", number(d, None).s),
+            DTy::Between { .. } | DTy::FloatRange { .. } => format!("return {};", number(d, None).s),
             // At its depth limit a collection that could hold another recursive value is empty, with nothing drawn.
             DTy::Option(_) | DTy::List(_) | DTy::Set(_) | DTy::Map(..) if ends && g.lir.holds_recursive(d) => {
                 format!("if (g.ended()) return {{}};\n{}", self.base(d, false))
@@ -116,21 +117,13 @@ impl<'g, 'a> Gens<'g, 'a> {
                     "rt::stop(\"E-GEN\", \"no value of a rule set can be drawn\");".into()
                 }
             },
-            DTy::Time
-            | DTy::Decimal { .. }
-            | DTy::Exact
-            | DTy::Word(_)
-            | DTy::Id(_)
+            DTy::Id(_)
             | DTy::Date
             | DTy::Url
             | DTy::Token
             | DTy::Regex
-            | DTy::Float
             | DTy::Bytes
             | DTy::Data
-            | DTy::Qty(..)
-            | DTy::Between { .. }
-            | DTy::FloatRange { .. }
             | DTy::Len { .. }
             | DTy::Func(..)
             | DTy::Unchecked(_) => format!("return {UNPRINTED};"),
@@ -198,17 +191,11 @@ impl<'g, 'a> Gens<'g, 'a> {
             } else {
                 String::new()
             };
-            let plain = match d {
-                DTy::Int | DTy::Range { .. } => Some("ints"),
-                DTy::Text => Some("texts"),
-                _ => None,
-            };
-            body = match (body.is_empty(), plain) {
+            let noted = noted(&self.pools, &d, "value", "g.drawn");
+            body = match (body.is_empty(), noted.is_empty()) {
                 (true, _) => base,
-                (false, None) => format!("return {body};"),
-                (false, Some(list)) => {
-                    format!("const {ty} value = {body};\ng.drawn.{list}.push_back(value);\nreturn value;")
-                }
+                (false, true) => format!("return {body};"),
+                (false, false) => format!("const {ty} value = {body};\n{noted}return value;"),
             };
             bodies.push(format!("{ty} draw_{i}([[maybe_unused]] Gen g) {{\n{first}{body}\n}}\n"));
             i += 1;
@@ -222,6 +209,47 @@ impl<'g, 'a> Gens<'g, 'a> {
         out.push('\n');
         out + &bodies.join("\n")
     }
+}
+
+/// A fresh number of a declared type; from a range, whose `ends` are as they are stored.
+fn number(d: &DTy, ends: Option<(i128, i128)>) -> Code {
+    let whole = |n: i128| int_literal(n).s;
+    // Of `lo..<hi` the last one is before `hi`.
+    let last = |hi: i128, inclusive: bool| if inclusive { hi } else { hi - 1 };
+    let ends_as =
+        |of: &dyn Fn(i128) -> String| ends.map_or(String::new(), |(lo, hi)| format!(", {}, {}", of(lo), of(hi)));
+    let known = |pool: Pool| format!("g.rng, g.known(&Typed::{})", pool.member());
+    Code::atom(match d {
+        DTy::Int => "g.number()".into(),
+        DTy::Range { lo, hi, inclusive } => format!("g.range({}, {})", whole(*lo), whole(last(*hi, *inclusive))),
+        DTy::Word(w) => {
+            let w = *w;
+            format!("rt::to_word<{}>(g.range({}, {}))", value::word(w), whole(w.min()), whole(w.max()))
+        }
+        DTy::Time => {
+            let ends = ends_as(&|n| value::number(n, &LTy::Time).s);
+            format!("rt::test::draw_time({}{ends})", known(Pool::Lengths))
+        }
+        DTy::Decimal { scale } => {
+            let ends = ends_as(&whole);
+            format!("rt::Decimal<{scale}>{{rt::test::draw_units({}, {scale}{ends})}}", known(Pool::Amounts))
+        }
+        DTy::Exact => format!("rt::test::draw_exact({})", known(Pool::Amounts)),
+        DTy::Float => format!("rt::test::draw_float({})", known(Pool::Floats)),
+        DTy::Qty(of, unit) => return value::quantity(&number(of, ends), unit),
+        DTy::Between { of, lo, hi, inclusive } => return number(of, Some((*lo, last(*hi, *inclusive)))),
+        DTy::FloatRange { of, lo, hi, inclusive } => {
+            let hi = if *inclusive { *hi } else { F64::new(hi.get().next_down()) };
+            let ends = format!("{}, {}", value::float(*lo).s, value::float(hi).s);
+            let drawn = format!("rt::test::draw_float({}, {ends})", known(Pool::Floats));
+            match &**of {
+                DTy::Qty(_, unit) => return value::quantity(&Code::atom(drawn), unit),
+                _ => drawn,
+            }
+        }
+        // `drawn::refused` has refused any other.
+        _ => UNPRINTED.into(),
+    })
 }
 
 fn test_fn<'g>(g: &'g Gen<'_>, t: TestId) -> &'g str {
@@ -367,8 +395,9 @@ fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
 /// `tests/checks.cpp`.
 pub fn checks(g: &Gen<'_>) -> Unit {
     let lir = g.lir;
-    let mut gens = Gens::new(g);
-    let mut sees = Sees::new(g);
+    let pools = pools(lir);
+    let mut gens = Gens::new(g, pools.clone());
+    let mut sees = Sees::new(g, pools.clone());
     let tests: Vec<(String, String)> = (0..lir.tests.len()).map(|i| test(g, TestId(i as u32))).collect();
 
     // Laws and the rules their traces call.
@@ -534,7 +563,9 @@ pub fn checks(g: &Gen<'_>) -> Unit {
 
     let mut text = banner("every check of the program");
     text.push_str("// Each check as `spec-lang test` runs it; one JSON line per check on standard output.\n#include \"program/machine.hpp\"\n#include \"rt/suite.hpp\"\n");
-    text.push_str(&g.family_includes(&reach::of_program(lir), None));
+    let mut used = reach::of_program(lir);
+    used.families.extend(pools.iter().map(|p| p.family()));
+    text.push_str(&g.family_includes(&used, None));
     for m in &lir.modules {
         if !ModuleDecls::of(g, m.id).is_empty() {
             let _ = writeln!(text, "#include \"{}.hpp\"", path(&m.name));
@@ -545,7 +576,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     let _ = writeln!(
         text,
         "\nnamespace {{\n\nusing program::Machine;\nusing program::World;\n\n{}\nusing Suite = rt::test::Suite<Machine, World, Typed>;\nusing Gen = rt::test::Gen<Typed>;\nusing Mentions = rt::test::Mentions<Typed>;\nusing Seen = rt::test::Seen<Typed>;\n",
-        typed(g, &gens.types)
+        typed(g, &gens.types, &pools)
     );
     let _ = writeln!(text, "{draws}\n{seen}");
     tests.iter().for_each(|(decl, _)| text.push_str(decl));

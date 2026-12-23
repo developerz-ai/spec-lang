@@ -53,4 +53,15 @@ Int div(Int a, Int b, Rounding how) {
   return detail::rounded((a < Int{0}) != (b < Int{0}), x / y, x % y, y, how);
 }
 
+List<Int> split(Int whole, Int count) {
+  if (count < 0_i) stop("E-CLAIM", "a negative number of parts");
+  if (count > 10'000'000_i) stop("E-RUNTIME", "more than ten million parts");
+  const Int each = div(whole, count, Rounding::trunc);
+  const Int left = whole - each * count;
+  const Int step = left < 0_i ? -1_i : 1_i;
+  List<Int> parts(static_cast<std::size_t>(count.to_long()), each);
+  for (std::size_t i = 0; i < static_cast<std::size_t>(abs(left).to_long()); ++i) parts[i] = each + step;
+  return parts;
+}
+
 }  // namespace rt

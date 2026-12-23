@@ -48,6 +48,13 @@ Text like(Rng& rng, Text t) {
   return t;
 }
 
+// A number above zero of at most `most` bits, each length as likely.
+Int of_bits(Rng& rng, std::uint64_t most) {
+  const int128 top = int128{1} << rng.below(most);
+  // 2^126 is the highest top, and twice it less one the greatest Int.
+  return rng.between(Int::wide(top), Int::wide(top - 1 + top));
+}
+
 }  // namespace
 
 std::uint64_t Draws::open() {
@@ -77,25 +84,14 @@ std::uint64_t Draws::size(std::uint64_t most) {
   return std::min(near + rng.below(3) - 1, most);
 }
 
-std::optional<Int> Draws::known() {
-  const std::array<const std::vector<Int>*, 3> from = {&mentioned_.ints, &there_.ints, &drawn_.ints};
-  const auto way = rng.below(4);
-  const std::size_t first = way == 0 ? 0 : way - 1;
-  for (std::size_t i = 0; i < from.size(); ++i) {
-    const std::vector<Int>& ints = *from.at((first + i) % from.size());
-    if (!ints.empty()) return ints[rng.below(ints.size())];
-  }
-  return std::nullopt;
-}
-
-std::optional<Int> Draws::near() {
-  const std::optional<Int> n = known();
+std::optional<Int> near(Rng& rng, const Known<Int>& known) {
+  const std::optional<Int> n = known.one(rng);
   if (!n) return std::nullopt;
   int128 r = n->value();
   bool beyond = false;
   switch (rng.below(8)) {
     case 0:
-      beyond = __builtin_sub_overflow(r, known().value_or(Int{}).value(), &r);
+      beyond = __builtin_sub_overflow(r, known.one(rng).value_or(Int{}).value(), &r);
       break;
     case 1:
       beyond = __builtin_mul_overflow(r, rng.between(2_i, 50_i).value(), &r);
@@ -118,42 +114,35 @@ Int Draws::number() {
   if (way < 5) return rng.between(0_i, 10_i);
   if (way < 7) return rng.between(-10_i, -1_i);
   if (way == 7) return rng.between(11_i, 100_i);
-  if (way < 10) return magnitude();
+  if (way < 10) return magnitude(rng);
   if (way == 10) {
     const Int power = Int::wide(int128{1} << kEdges.at(rng.below(kEdges.size())));
     const Int edge = power + rng.between(-1_i, 1_i);
     return rng.chance(1, 3) ? -edge : edge;
   }
-  const std::optional<Int> n = near();
-  return n ? *n : magnitude();
+  const std::optional<Int> n = near(rng, whole());
+  return n ? *n : magnitude(rng);
 }
 
-// Of a length in bits drawn first; one in four is negative.
-Int Draws::magnitude() {
-  const Int n = of_bits(63);
+Int magnitude(Rng& rng) {
+  const Int n = of_bits(rng, 63);
   return rng.chance(1, 4) ? -n : n;
 }
 
-Int Draws::of_bits(std::uint64_t most) {
-  const int128 top = int128{1} << rng.below(most);
-  // 2^126 is the highest top, and twice it less one the greatest Int.
-  return rng.between(Int::wide(top), Int::wide(top - 1 + top));
-}
-
-Int Draws::range(Int lo, Int hi) {
+Int range(Rng& rng, Int lo, Int hi, const std::function<std::optional<Int>()>& beside) {
   const auto way = rng.below(16);
   std::optional<Int> n;
   if (way < 3) {
     // A range of one number has none beside it.
-    const Int beside = lo < hi ? 1_i : 0_i;
-    n = std::array<Int, 4>{lo, hi, lo + beside, hi - beside}.at(rng.below(4));
+    const Int step = lo < hi ? 1_i : 0_i;
+    n = std::array<Int, 4>{lo, hi, lo + step, hi - step}.at(rng.below(4));
   } else if (way < 7) {
-    n = near();
+    n = beside();
   } else if (way < 10) {
     const auto span = static_cast<uint128>(hi.value()) - static_cast<uint128>(lo.value());
     const auto high = static_cast<std::uint64_t>(span >> 64);
     const int bits = high != 0 ? 64 + std::bit_width(high) : std::bit_width(static_cast<std::uint64_t>(span));
-    const int128 away = of_bits(static_cast<std::uint64_t>(std::clamp(bits, 1, 126))).value();
+    const int128 away = of_bits(rng, static_cast<std::uint64_t>(std::clamp(bits, 1, 126))).value();
     int128 r = 0;
     const bool beyond = hi <= 0_i ? __builtin_sub_overflow(hi.value(), away, &r)
                                   : __builtin_add_overflow(std::max(lo, 0_i).value(), away, &r);

@@ -392,38 +392,55 @@ fn a_program_pays_for_the_values_it_uses() {
     assert!(!text(&plain, "CMakeLists.txt").contains("-ffp-contract"));
 }
 
-/// A type of values the runner has no draw for is refused at the declaration that asks for one, wherever it stands.
-#[test]
-fn a_check_that_draws_what_the_runner_cannot_is_refused_by_name() {
+/// A property that draws a value of `check`, and nothing else.
+fn property(ty: spec_lang_lir::LTy, check: spec_lang_lir::DTy) -> spec_lang_lir::Lir {
     use spec_lang_lir::build::{self, info, param};
     use spec_lang_lir::node::Block;
     use spec_lang_lir::program::Test;
-    use spec_lang_lir::{Check, CheckKind, CheckWhat, DTy, LTy};
-    let property = |check: DTy| {
-        let mut lir = build::lir(Vec::new(), Vec::new());
-        let info = info("later");
-        let body = Block { stmts: Vec::new(), ty: LTy::Unit, span: info.span };
-        let params = vec![param("t", LTy::option(LTy::Time), check)];
-        let test = Test {
-            info,
-            params,
-            result: LTy::Unit,
-            result_check: None,
-            given: Vec::new(),
-            mentions: Mentions::default(),
-            body,
-        };
-        lir.tests.push(test);
-        let what = CheckWhat::Property(spec_lang_ir::TestId(0));
-        let name = "m.later".to_string();
-        lir.checks.push(Check { decl: name.clone(), name, module: "m".into(), kind: CheckKind::Property, what });
-        PRINTER.tests(&lir, &TestsMode::default())
+    use spec_lang_lir::{Check, CheckKind, CheckWhat, LTy};
+    let mut lir = build::lir(Vec::new(), Vec::new());
+    let info = info("later");
+    let body = Block { stmts: Vec::new(), ty: LTy::Unit, span: info.span };
+    let test = Test {
+        info,
+        params: vec![param("t", ty, check)],
+        result: LTy::Unit,
+        result_check: None,
+        given: Vec::new(),
+        mentions: Mentions::default(),
+        body,
     };
-    let refused = property(DTy::Option(Box::new(DTy::Time))).expect_err("no draw for a Time");
+    lir.tests.push(test);
+    let what = CheckWhat::Property(spec_lang_ir::TestId(0));
+    let name = "m.later".to_string();
+    lir.checks.push(Check { decl: name.clone(), name, module: "m".into(), kind: CheckKind::Property, what });
+    lir
+}
+
+/// A type of values the runner has no draw for is refused at the declaration that asks for one, wherever it stands.
+#[test]
+fn a_check_that_draws_what_the_runner_cannot_is_refused_by_name() {
+    use spec_lang_lir::{DTy, LTy};
+    let lir = property(LTy::option(LTy::Date), DTy::Option(Box::new(DTy::Date)));
+    let refused = PRINTER.tests(&lir, &TestsMode::default()).expect_err("no draw for a Date");
     let said: Vec<_> = refused.iter().map(|d| (d.code, d.message.as_str(), d.decl.as_deref())).collect();
     assert_eq!(
         said,
-        [("E-UNSUPPORTED", "unsupported: the C++ printer does not print a generated Time", Some("m.later"))]
+        [("E-UNSUPPORTED", "unsupported: the C++ printer does not print a generated Date", Some("m.later"))]
     );
-    assert!(property(DTy::Option(Box::new(DTy::Int))).is_ok());
+}
+
+/// A project carries the draws of the kinds of number its checks draw, and no other.
+#[test]
+fn a_program_pays_for_the_numbers_it_draws() {
+    use spec_lang_lir::{DTy, LTy};
+    let draws = |ty: LTy, check: DTy| -> Vec<String> {
+        let files = printed(PRINTER.tests(&property(ty, check), &TestsMode::default()));
+        let kinds = files.iter().filter_map(|f| f.path.strip_prefix("tests/rt/draw_")?.strip_suffix(".hpp"));
+        kinds.map(str::to_string).collect()
+    };
+    assert_eq!(draws(LTy::Int, DTy::Int), Vec::<String>::new());
+    assert_eq!(draws(LTy::option(LTy::Time), DTy::Option(Box::new(DTy::Time))), ["time"]);
+    assert_eq!(draws(LTy::Decimal { scale: 2 }, DTy::Decimal { scale: 2 }), ["amount"]);
+    assert_eq!(draws(LTy::Float, DTy::Float), ["float"]);
 }

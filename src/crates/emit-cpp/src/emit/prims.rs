@@ -22,7 +22,25 @@ pub fn on(g: &Gen<'_>, op: Prim, args: &[&Expr], a: &[Code], ty: &LTy) -> Code {
     let order = |little: bool| format!("rt::Order::{}", if little { "little" } else { "big" });
     let first = || &args[0].ty;
     match op {
-        Prim::IntWrap | Prim::IntWrapMul | Prim::IntWrapPow => return wrapped(op, args, a, ty),
+        Prim::IntWrap | Prim::IntWrapMul | Prim::IntWrapPow | Prim::IntWrapShl => return wrapped(op, args, a, ty),
+        Prim::IntWrapShr => {
+            return if let LTy::Word(_) = first() {
+                let made = call("wrapping_shr", &[a[0].at(2), bare(1).at(2)]);
+                if ty == first() { made } else { value::named(value::inside(&made, first()), ty) }
+            } else {
+                value::named(call("wrapping_shr", &[bare(0).at(2), bare(1).at(2), whole(2).to_string()]), ty)
+            };
+        }
+        Prim::IntSplit => {
+            let parts = call("split", &[bare(0).at(2), bare(1).at(2)]);
+            return match ty {
+                LTy::List(of) if **of != LTy::Int => {
+                    let named = value::named(Code::atom("n"), of);
+                    call("map", &[parts.s, format!("[](rt::Int n) {{ return {}; }}", named.at(2))])
+                }
+                _ => parts,
+            };
+        }
         Prim::IntTrailingZeros | Prim::IntLeadingZeros | Prim::IntCountOnes => {
             let name = op.name().trim_start_matches("int.");
             return value::named(call(name, &[bare(0).at(2), whole(1).to_string()]), ty);
@@ -127,6 +145,10 @@ fn wrapped(op: Prim, args: &[&Expr], a: &[Code], ty: &LTy) -> Code {
     };
     let made = match (op, &args[0].kind) {
         (Prim::IntWrapMul, _) => format!("rt::wrapping_mul({}, {})", low(args[0], &a[0]), low(args[1], &a[1])),
+        (Prim::IntWrapShl, _) => {
+            let count = value::inside(&a[1], &args[1].ty);
+            format!("rt::wrapping_shl({}, {})", low(args[0], &a[0]), count.at(2))
+        }
         (Prim::IntWrapPow, _) => {
             let exponent = value::inside(&a[1], &args[1].ty);
             format!("rt::wrapping_pow({}, {})", low(args[0], &a[0]), exponent.at(2))
@@ -188,7 +210,7 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::IntAbs => call("abs"),
         Prim::IntMin | Prim::ListMin => call("min"),
         Prim::IntMax | Prim::ListMax => call("max"),
-        Prim::IntClamp => call("clamp"),
+        Prim::IntClamp | Prim::ExactClamp | Prim::FloatClamp => call("clamp"),
         Prim::TextSize | Prim::ListSize | Prim::SetSize | Prim::MapSize => call("size"),
         Prim::TextBytes => call("bytes"),
         Prim::TextTrim => call("trim"),
@@ -262,6 +284,7 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::FloatRatio => call("Float::ratio"),
         Prim::FloatSqrt => call("sqrt"),
         Prim::FloatRound => call("round"),
+        Prim::FloatExact => call("exact"),
         Prim::BytesSize => call("size"),
         Prim::BytesIndex => call("at"),
         Prim::BytesTake => call("take"),

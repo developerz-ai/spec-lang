@@ -54,6 +54,28 @@ W wrapping_pow(W base, Int exponent) {
   return static_cast<W>(out);
 }
 
+namespace detail {
+// How far a word is shifted; a count outside of its bits stops E-CLAIM.
+template <Word W>
+int shift(Int count) {
+  claim(count >= Int{0} && count < Int{std::numeric_limits<std::make_unsigned_t<W>>::digits}, "a count of bits");
+  return static_cast<int>(count.to_long());
+}
+}  // namespace detail
+
+// word * 2^count, wrapped.
+template <Word W>
+W wrapping_shl(W word, Int count) {
+  return static_cast<W>(static_cast<detail::Bits<W>>(word) << detail::shift<W>(count));
+}
+// floor(word / 2^count): it keeps the sign.
+template <Word W>
+W wrapping_shr(W word, Int count) {
+  return static_cast<W>(word >> detail::shift<W>(count));
+}
+// The same of a word that is kept as an Int.
+Int wrapping_shr(Int word, Int count, int bits);
+
 // The low `bits` bits: how many zeros below the lowest 1, above the highest, and how many 1s. Of 0, `bits` zeros.
 Int trailing_zeros(Int n, int bits);
 Int leading_zeros(Int n, int bits);
