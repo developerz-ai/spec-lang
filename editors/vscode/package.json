@@ -103,7 +103,7 @@
         "severity": "error",
         "pattern": [
           {
-            "regexp": "^(error|warning|failure|blocked)\\[([A-Z][A-Z0-9-]*)\\]: (.*)$",
+            "regexp": "^\\s*(error|warning|failure|blocked)\\[([A-Z][A-Z0-9-]*)\\]: (.*)$",
             "severity": 1,
             "code": 2,
             "message": 3

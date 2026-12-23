@@ -94,23 +94,30 @@ describe("the commands", () => {
   });
 });
 
+// The reports that the toolchain's own tests keep are what it says, to the letter.
 describe("the problem matcher", () => {
-  it("reads what `spec-lang test` says: the code, the message, the place and its end", () => {
-    const [head, place] = contributes.problemMatchers[0]?.pattern ?? [];
-    const said = "error[E-NAME-UNKNOWN]: nothing is called `tsak`\n  --> todo/board.slg:11:15-11:19  in todo.board.add body\n";
-    const [first, second] = said.split("\n") as [string, string];
-    const [a, b] = [new RegExp(head?.regexp ?? "x").exec(first), new RegExp(place?.regexp ?? "x").exec(second)];
-    expect([a?.[1], a?.[2], a?.[3]]).toEqual(["error", "E-NAME-UNKNOWN", "nothing is called `tsak`"]);
-    expect(b?.slice(1)).toEqual(["todo/board.slg", "11", "15", "11", "19"]);
+  const [head, place] = (contributes.problemMatchers[0]?.pattern ?? []).map((p) => new RegExp(p.regexp)) as [RegExp, RegExp];
+  const kept = [...new Bun.Glob("src/golden/**/*.txt").scanSync(ROOT)].map((f) => read(f).split("\n"));
+
+  it("reads the code and the message of each mistake and each red check, which stands further in", () => {
+    const heads = kept.flat().filter((l) => /^ *\w+\[[EFW]-[A-Z0-9-]+\]: /.test(l));
+    expect(heads.filter((l) => !head.test(l))).toEqual([]);
+    const red = heads.find((l) => l.includes("failure[F-LAW]")) ?? "";
+    expect(red).toMatch(/^ /);
+    expect(head.exec(red)?.slice(1, 3)).toEqual(["failure", "F-LAW"]);
   });
 
-  it("reads each place in the reports that the toolchain's own tests keep", () => {
-    const place = new RegExp(contributes.problemMatchers[0]?.pattern[1]?.regexp ?? "x");
-    const kept = [...new Bun.Glob("src/golden/**/*.txt").scanSync(ROOT)]
-      .flatMap((f) => read(f).split("\n"))
-      .filter((l) => /^ +--> /.test(l));
-    expect(kept.length).toBeGreaterThan(0);
-    expect(kept.filter((l) => !place.test(l))).toEqual([]);
+  it("reads the place below it: the file, where it begins and where it ends", () => {
+    const places = kept.flatMap((lines) => lines.filter((_, i) => head.test(lines[i - 1] ?? "") && /^ *--> /.test(lines[i] as string)));
+    expect(places.length).toBeGreaterThan(0);
+    expect(places.filter((l) => !place.test(l))).toEqual([]);
+    expect(place.exec("  --> todo/board.slg:11:15-11:19  in todo.board.add body")?.slice(1)).toEqual([
+      "todo/board.slg",
+      "11",
+      "15",
+      "11",
+      "19",
+    ]);
   });
 });
 
