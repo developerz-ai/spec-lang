@@ -434,6 +434,8 @@ struct Step {
   Reply reply;
   World before;
   World after;
+  // The nanoseconds since the world began; 0 where nothing asks for the time.
+  Int at = {};
   friend std::strong_ordering operator<=>(const Step&, const Step&) = default;
   friend bool operator==(const Step&, const Step&) = default;
   friend Text show(const Step& s) {

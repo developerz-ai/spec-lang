@@ -34,6 +34,7 @@ impl Reach {
                 self.modules.insert(lir.ty(*id).info.module);
             }
             DTy::Trace(_) => self.machine = true,
+            DTy::Unchecked(t) => self.lty(lir, t),
             _ => t.inside().into_iter().for_each(|t| self.dty(lir, t)),
         }
     }
@@ -58,6 +59,10 @@ impl Reach {
             }
             ExprKind::Construct { ty, .. } | ExprKind::Variant { ty, .. } | ExprKind::With { ty, .. } => {
                 self.modules.insert(lir.ty(*ty).info.module);
+            }
+            ExprKind::Engine { op, .. } => {
+                self.families.extend(Family::of_engine(*op));
+                self.machine = true;
             }
             ExprKind::State(_)
             | ExprKind::Effect { .. }

@@ -1,13 +1,16 @@
 //! The parts of the runtime that only some programs need: one header for each kind of value, included where a file uses
 //! one and carried by the projects that do.
 
-use crate::emit::is_rounding;
+use crate::emit::of_runtime;
+use spec_lang_ir::{EngineOp, TypeId};
 use spec_lang_lir::{DTy, LTy, Lir, Prim};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Family {
     Array,
     Bytes,
+    Chance,
+    Choice,
     Date,
     Decimal,
     DrawAmount,
@@ -23,17 +26,21 @@ pub enum Family {
     Quantity,
     Rate,
     Rounding,
+    Task,
     Time,
     Token,
     Url,
     Wide,
     Word,
+    World,
 }
 
 impl Family {
-    pub const ALL: [Family; 22] = [
+    pub const ALL: [Family; 26] = [
         Family::Array,
         Family::Bytes,
+        Family::Chance,
+        Family::Choice,
         Family::Date,
         Family::Decimal,
         Family::DrawAmount,
@@ -49,11 +56,13 @@ impl Family {
         Family::Quantity,
         Family::Rate,
         Family::Rounding,
+        Family::Task,
         Family::Time,
         Family::Token,
         Family::Url,
         Family::Wide,
         Family::Word,
+        Family::World,
     ];
 
     /// The family whose C++ type `t` itself is, what is inside it left out.
@@ -73,9 +82,13 @@ impl Family {
             LTy::Qty(..) => Family::Quantity,
             LTy::Outcome(_) => Family::Outcome,
             LTy::Range(of) if **of != LTy::Int => Family::Interval,
-            LTy::Named(id) if is_rounding(lir, *id) => Family::Rounding,
+            LTy::Named(id) => return Family::of_name(lir, *id),
             _ => return None,
         })
+    }
+
+    fn of_name(lir: &Lir, id: TypeId) -> Option<Family> {
+        of_runtime(lir, id).map(|name| if name == "rt::Leg" { Family::World } else { Family::Rounding })
     }
 
     /// The same for a declared type.
@@ -92,9 +105,14 @@ impl Family {
             DTy::Bytes => Family::Bytes,
             DTy::Regex => Family::Pattern,
             DTy::Qty(..) => Family::Quantity,
-            DTy::Named(id) if is_rounding(lir, *id) => Family::Rounding,
+            DTy::Named(id) => return Family::of_name(lir, *id),
             _ => return None,
         })
+    }
+
+    /// The family that performs an operation of core; the machine's own has the others.
+    pub fn of_engine(op: EngineOp) -> Option<Family> {
+        matches!(op, EngineOp::IdFresh | EngineOp::RandomInt | EngineOp::RandomToken).then_some(Family::Chance)
     }
 
     /// The family that has the primitive, where the types of its operands do not say so.
@@ -123,6 +141,10 @@ impl Family {
             Family::DrawFloat => &[Family::Float, Family::Rounding, Family::Wide],
             Family::DrawTime => &[Family::Time],
             Family::Rate => &[Family::Exact, Family::Float, Family::Rounding, Family::Wide],
+            Family::World => &[Family::Time],
+            Family::Task => &[Family::Outcome, Family::Time, Family::World],
+            Family::Chance => &[Family::Id, Family::Time, Family::Token, Family::World],
+            Family::Choice => &[Family::Time, Family::World],
             _ => &[],
         }
     }
@@ -148,6 +170,12 @@ impl Family {
             ($name:literal, tests) => {
                 &[(concat!("tests/rt/", $name, ".hpp"), include_str!(concat!("../runtime/tests/rt/", $name, ".hpp")))]
             };
+            ($name:literal, tests, source) => {
+                &[
+                    (concat!("tests/rt/", $name, ".hpp"), include_str!(concat!("../runtime/tests/rt/", $name, ".hpp"))),
+                    (concat!("tests/rt/", $name, ".cpp"), include_str!(concat!("../runtime/tests/rt/", $name, ".cpp"))),
+                ]
+            };
             ($name:literal, source) => {
                 &[
                     (
@@ -161,6 +189,8 @@ impl Family {
         match self {
             Family::Array => files!("array"),
             Family::Bytes => files!("bytes", source),
+            Family::Chance => files!("chance", source),
+            Family::Choice => files!("choice", tests, source),
             Family::Date => files!("date", source),
             Family::Decimal => files!("decimal", source),
             Family::DrawAmount => files!("draw_amount", tests),
@@ -176,11 +206,13 @@ impl Family {
             Family::Quantity => files!("quantity", source),
             Family::Rate => files!("rate", source),
             Family::Rounding => files!("rounding", source),
+            Family::Task => files!("task", source),
             Family::Time => files!("time", source),
             Family::Token => files!("token"),
             Family::Url => files!("url"),
             Family::Wide => files!("wide", source),
             Family::Word => files!("word", source),
+            Family::World => files!("world", source),
         }
     }
 }

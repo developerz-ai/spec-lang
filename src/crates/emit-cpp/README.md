@@ -7,6 +7,7 @@
 ```text
 Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types, constants, fns, rules; each under `// rule a.b (file.slg:line)`
     ──machine.rs──> program/machine    World (every state), one class per handler and its pretend, Machine
+                    program/waits      what the runtime asks of a program in which something waits
                     program/foreign    one function per `foreign` symbol: blocked for tests, bound to lib::<library> for an app
     ──checks.rs───> tests/checks.cpp   every check, the generators of its properties and laws; seen.rs: what a draw takes again
     ──app.rs──────> program/data       every record and sum as rt::Data and back
@@ -27,11 +28,12 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
 | `src/family.rs` | which parts of the runtime a file includes and a project carries |
 | `src/pending.rs` | the forms that are refused by name |
 | `src/drawn.rs` | what the checks draw: the types that are refused by name, and which kinds of number, of which each has a pool of known ones |
+| `src/waits.rs` | `program/waits.cpp`: which state, function or rule of the kernel has which part; what a call from outside every rule is, by a test or by a task |
 | `src/names.rs` | every C++ name once, before anything is printed: two declared names never meet, whatever C++ or the runtime keeps for itself |
 | `src/decls.rs` | a module's header in an order C++ accepts; a type that holds itself keeps that field in `rt::Box` |
 | `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core, and none for a unit whose layout an earlier build kept (`Printer::keeping`) |
 | `runtime/include/rt` | `Int`, `Text` by code point, `Option`, ordered `Set` and `Map` (`std::set`, `std::map` over `<=>`), `show`, failures, traces, `Atomic`, the budget |
-| `runtime/tests/rt` | the test runner, the digest, the numbers of a seed (`random`), and the engine's draws that need no type of the program (`draw`; `draw_time`, `draw_amount` and `draw_float` for the programs whose checks draw such numbers) |
+| `runtime/tests/rt` | the test runner, the digest, and the engine's draws that need no type of the program (`draw`; `draw_time`, `draw_amount` and `draw_float` for the programs whose checks draw such numbers; `choice` for the traces of one in which something waits) |
 | `runtime/test` | the runtime's own test, printed nowhere |
 
 What an expression can do (fail, stop, read or write a state) comes from `lir::facts`; names, provenance, the manifest's model and the libraries' runtimes come from [`emit`](../emit/README.md).
@@ -54,6 +56,11 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | a condition of a call | access, the edge of a flow, the guards, in this order, each on its own line before the body; one that fails while it is evaluated says no; what an error carries is computed for a no alone |
 | `try_call(x)` | `rt::Outcome<T>`, a value or a failure; a stop goes on up |
 | `@memo(size: n)` | `static thread_local rt::Memo<Result, Args...>`: the last n results computed, by their arguments; a failure is not kept |
+| what waits | a program with a `kernel` (an event, a task, a timer, a deadline, a clock) has it as states, functions and rules like its own, in a namespace `kernel`; those states are `Machine::kernel`, apart from the `World` that a law sees. `Machine` is an `rt::Waiting`, or an `rt::Tasks` where there is a task: those say what is one commit and what comes next, and ask the program through virtual members |
+| a task | a pass goes through the body from its beginning: `rt::step<3>(ctx, program::rule::shop_pays, n)` gives what the journal has, or makes the step and keeps it. A pass that must wait ends by the exception `rt::PassEnd`, which no `else` handles. `rt::all`, `rt::race` and `rt::look` are such steps. An argument that can end without a value is inside the step |
+| a call from outside | by a test `ctx.call(..)`, a commit and then all that it causes; by a task `ctx.asked<T>(..)`, a step of a trace. A default is evaluated in the commit, so it reads what the rule sees |
+| a call that can be lost | `ctx.send("Unreachable", ..)`: the request or the reply may be lost, or it comes twice |
+| a run of a check | from one seed: `rt::Between` has the order in which things overtake each other, the faults a test asked for, and what a trace has seen. A trace of a program in which something waits draws each step among calls, passing time, faults and crashes |
 | a pattern | what it asks, joined by `&&`, then the names it binds: a name written twice compares the two parts. An error is asked by its name, and its data is read at the types of the record of that name. A `match` on an `enum class` is a `switch` |
 | a default | a C++ default when it reads no other parameter; otherwise it is written at the call, after the arguments given |
 
@@ -66,7 +73,7 @@ bin/corpus --target cpp                # the judge
 ../bin/test emit-cpp                   # needs clang-format, cmake and c++
 ```
 
-`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the programs of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang.
+`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the programs of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md): every digest is the model's, and past the first trace the evaluator's; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang.
 
 ## Measured
 
@@ -111,6 +118,8 @@ A hundred lambdas with blocks inside each other, and a hundred matches, print in
 - A claim is checked again wherever the LIR says so, also where a value has just been checked: nothing is proved and dropped.
 - `Text.lower` uses tables taken from the Rust standard library of the toolchain that printed the project, so it lowers as `spec-lang test` does and no better.
 - A lambda that is kept (returned, stored) and reaches a state is printed only inside a body whose machine is named `ctx`; another shape is `E-UNSUPPORTED`.
+- An app in which something waits is `E-UNSUPPORTED`: nothing keeps its queue, its journals or its clock from one start to the next.
+- Of what waits, the judge sees all but a `task` and a call that is lost: the lowering of the source still refuses those, and the vectors alone hold them.
 - A reply pattern over rules with different result types (`Ok(v)` binding `v`) is `E-UNSUPPORTED`; no corpus program writes one. So is a variant inside the data of an error whose name two records have with different fields.
 - The printed checks run on one thread per process; `--shard` splits them. Every gate builds with GCC. Clang 22 takes the checks of every corpus program and both POCs' apps without a warning (`-fsyntax-only`: nothing it built was run); `tests/compilers.rs` keeps the to-do app so, where there is a `clang++`. The generated project needs CMake 3.28, GCC with C++23, POSIX threads, and `clang-format` for its gate; the printer itself needs `clang-format` on the path for `tests` and `app`, and fails with a load error without it.
 - An app's parameters and results must be plain data to cross to a library (`rt::Data`); a rule taking a function is refused in an app.

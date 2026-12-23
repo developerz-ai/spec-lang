@@ -6,9 +6,10 @@ use crate::drawn::Pool;
 use crate::emit::value::float;
 use crate::emit::{Gen, int_literal};
 use crate::names::string_literal;
+use spec_lang_ir::Mentions;
 use spec_lang_ir::num::{F64, Ratio};
-use spec_lang_ir::{Mentions, StateId};
 use spec_lang_lir::pending::UNPRINTED;
+use spec_lang_lir::program::StateRole;
 use spec_lang_lir::{DTy, Rule, TypeDef};
 use std::collections::BTreeSet;
 use std::fmt::Write;
@@ -95,15 +96,17 @@ impl<'g, 'a> Sees<'g, 'a> {
     /// Every value of a world, a state after the other.
     pub fn world(&mut self) -> String {
         let g = self.g;
-        let states = (0..).zip(&g.lir.states);
-        states.map(|(i, s)| self.call(&s.check, &format!("world.{}", g.state_field(StateId(i))))).collect()
+        let states = g.states(StateRole::Program);
+        states.map(|(id, s)| self.call(&s.check, &format!("world.{}", g.state_field(id)))).collect()
     }
 
-    /// Every value the arguments of a call `e` of `rule` hold.
-    pub fn event(&mut self, rule: &Rule) -> String {
+    /// A function that shows every value the arguments of a call of `rule` hold.
+    pub fn of_event(&mut self, rule: &Rule) -> String {
         let g = self.g;
         let params = rule.params.iter().enumerate();
-        params.map(|(i, p)| self.call(&p.check, &format!("e.args.at({i}).as<{}>()", g.ty(&p.ty)))).collect()
+        let shown = params.map(|(i, p)| self.call(&p.check, &format!("e.args.at({i}).as<{}>()", g.ty(&p.ty))));
+        let shown: String = shown.collect();
+        format!("[]([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {{\n{shown}}}")
     }
 
     /// The `Mentions` of a check.

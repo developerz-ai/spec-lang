@@ -61,10 +61,17 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::CallFn { .. }
                 | ExprKind::CallRule { .. }
                 | ExprKind::Effect { .. }
+                | ExprKind::Engine { .. }
+                | ExprKind::Step { .. }
+                | ExprKind::Look { .. }
+                | ExprKind::All { .. }
+                | ExprKind::Race { .. }
                 | ExprKind::Fail { .. }
                 | ExprKind::Hole(_)
         );
-        if is_call {
+        if code.s == "rt::unit" {
+            // `core.crash()`: a call that does nothing.
+        } else if is_call {
             let _ = writeln!(out, "{};", without_value(&code));
         } else {
             let _ = writeln!(out, "static_cast<void>({});", code.s);
@@ -269,7 +276,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// The root of a place as C++ reads it.
     fn root(&mut self, p: &Place) -> String {
         match &p.root {
-            PlaceRoot::State(s) => format!("{}.world.{}", self.ctx(self.span), self.g.state_field(*s)),
+            PlaceRoot::State(s) => format!("{}.{}", self.ctx(self.span), self.g.member(*s)),
             PlaceRoot::Local(n) => self.local(n),
         }
     }

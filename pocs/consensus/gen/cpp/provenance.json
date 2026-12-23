@@ -1,8 +1,8 @@
 {"spans":[
 {"file":"include/program/machine.hpp","start":25,"end":26,"level":"decl","kind":"state","decl":"raft.cluster.world","origin":"raft/cluster.slg:104"},
-{"file":"include/program/machine.hpp","start":27,"end":28,"level":"decl","kind":"state","decl":"raft.cluster.seen","origin":"raft/cluster.slg:126"},
-{"file":"include/program/machine.hpp","start":29,"end":30,"level":"decl","kind":"state","decl":"raft.node.me","origin":"raft/node.slg:15"},
-{"file":"include/program/machine.hpp","start":31,"end":32,"level":"decl","kind":"state","decl":"raft.node.here","origin":"raft/node.slg:16"},
+{"file":"include/program/machine.hpp","start":27,"end":29,"level":"decl","kind":"state","decl":"raft.cluster.seen","origin":"raft/cluster.slg:126"},
+{"file":"include/program/machine.hpp","start":30,"end":31,"level":"decl","kind":"state","decl":"raft.node.me","origin":"raft/node.slg:15"},
+{"file":"include/program/machine.hpp","start":32,"end":33,"level":"decl","kind":"state","decl":"raft.node.here","origin":"raft/node.slg:16"},
 {"file":"include/raft/cluster.hpp","start":14,"end":18,"level":"decl","kind":"type","decl":"raft.cluster.Pick","origin":"raft/cluster.slg:16"},
 {"file":"include/raft/cluster.hpp","start":20,"end":67,"level":"decl","kind":"type","decl":"raft.cluster.Move","origin":"raft/cluster.slg:19"},
 {"file":"include/raft/cluster.hpp","start":69,"end":80,"level":"decl","kind":"type","decl":"raft.cluster.Applied","origin":"raft/cluster.slg:29"},

@@ -10,7 +10,7 @@ use crate::program::*;
 use crate::ty::{DTy, LTy};
 use crate::walk;
 use spec_lang_diag::Diag;
-use spec_lang_ir::RuleKind;
+use spec_lang_ir::{EngineOp, RuleKind};
 use spec_lang_syntax::Span;
 
 /// One form: where a program uses it.
@@ -382,12 +382,12 @@ pub fn memos(lir: &Lir) -> Vec<Diag> {
     lir.fns.iter().filter(|f| f.memo.is_some()).map(|f| of(&f.info, "`@memo`")).collect()
 }
 
-/// `@within` and `@alloc`.
+/// `@alloc`, and `@within` of anything but a task, whose runtime watches it.
 pub fn budgets(lir: &Lir) -> Vec<Diag> {
-    let costs = |b: &Budget| b.within.is_some() || b.no_alloc;
-    let fns = lir.fns.iter().filter(|f| costs(&f.budget)).map(|f| &f.info);
-    let rules = lir.rules.iter().filter(|r| costs(&r.budget)).map(|r| &r.info);
-    fns.chain(rules).map(|i| of(i, "a budget")).collect()
+    let fns = lir.fns.iter().map(|f| (&f.info, &f.budget, false));
+    let rules = lir.rules.iter().map(|r| (&r.info, &r.budget, r.kind == RuleKind::Task));
+    let costs = fns.chain(rules).filter(|(_, b, is_task)| b.no_alloc || b.within.is_some() && !is_task);
+    costs.map(|(i, ..)| of(i, "a budget")).collect()
 }
 
 /// Events, timers, deadlines and tasks: whatever waits.
@@ -441,9 +441,12 @@ pub fn given_joins(lir: &Lir) -> Vec<Diag> {
     given(lir, "a test after another item of a `@given`", |g| matches!(g, Given::Join { .. }))
 }
 
-/// `@given(add(1))`.
+/// `@given(add(1))`. `clock.at(9h)` and `random.seed(7)` there only set the world.
 pub fn given_calls(lir: &Lir) -> Vec<Diag> {
-    given(lir, "a call in `@given`", |g| matches!(g, Given::Do(_)))
+    given(lir, "a call in `@given`", |g| {
+        let Given::Do(e) = g else { return false };
+        !matches!(e.kind, ExprKind::Engine { op: EngineOp::ClockAt | EngineOp::RandomSeed, .. })
+    })
 }
 
 /// `@given(Offline(after: 2))`, a pretend with a configuration that answers unasked, and a handler for which a test has
@@ -488,15 +491,13 @@ pub fn pairs(lir: &Lir) -> Vec<Diag> {
     lir.laws.iter().filter(|l| l.beside.is_some()).map(|l| of(&l.info, "a law over two traces")).collect()
 }
 
-/// An operation that can be lost, that takes any argument, or that the kernel performs.
+/// An operation that takes any argument, or that the kernel performs.
 pub fn operations(lir: &Lir) -> Vec<Diag> {
     let mut used: Vec<(Span, &'static str)> = Vec::new();
     walk::program_exprs(lir, &mut |e| {
         let (ExprKind::Effect { handler, op, .. } | ExprKind::EffectRead { handler, op, .. }) = &e.kind else { return };
         let op = &lir.handler(*handler).ops[*op as usize];
-        if op.fails.is_some() || op.kind == OpKind::Task {
-            used.push((e.span, "an operation that can be lost"));
-        } else if op.open {
+        if op.open {
             used.push((e.span, "an operation that takes any argument"));
         } else if op.native.is_some() {
             used.push((e.span, "an operation of the kernel"));

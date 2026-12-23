@@ -1,10 +1,11 @@
 //! One header and one source per module: its types, constants, `fn`s and rules.
 
-use crate::emit::{Code, Declared, Fx, Gen, Ret, file_of, is_rounding, machine_param};
+use crate::emit::{Caller, Code, Declared, Fx, Gen, Ret, file_of, machine_param, of_runtime};
 use crate::family::Family;
 use crate::names::{comment, path, string_literal};
 use crate::reach::Reach;
-use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
+use crate::waits::is_made;
+use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::print::text::note;
@@ -35,7 +36,7 @@ impl ModuleDecls {
         ModuleDecls {
             types: (0..lir.types.len())
                 .filter(|i| {
-                    let is_runtime = lir.types[*i].builtin || is_rounding(lir, TypeId(*i as u32));
+                    let is_runtime = lir.types[*i].builtin || of_runtime(lir, TypeId(*i as u32)).is_some();
                     lir.types[*i].info.module == m && !is_runtime && !lir.types[*i].is_generic()
                 })
                 .map(|i| TypeId(i as u32))
@@ -54,6 +55,9 @@ impl ModuleDecls {
 /// The comment above a declaration: its `@why`, then what it is and where it was written.
 pub fn origin(g: &Gen<'_>, kind: &str, info: &Info) -> String {
     let mut out = String::new();
+    if is_made(&g.lir.modules[info.module.index()]) {
+        return format!("// {kind} {}\n", info.qualified);
+    }
     if let Some(why) = &info.why {
         out.push_str(&comment(&why.replace('\n', " ")));
     }
@@ -148,6 +152,7 @@ impl Needs<'_, '_> {
                 self.hard = hard;
             }
             DTy::Tuple(ts) => ts.iter().for_each(|t| self.dty(t)),
+            DTy::Unchecked(t) => self.lty(t),
             _ => {}
         }
     }
@@ -531,7 +536,7 @@ pub fn prologue(fx: &mut Fx<'_, '_>, ps: &[Param], out: &mut String) {
 }
 
 /// The conditions of a kind, in order: the first that says no refuses the call with its error.
-fn guards(fx: &mut Fx<'_, '_>, all: &[Guard], kind: GuardKind, out: &mut String) {
+pub fn guards(fx: &mut Fx<'_, '_>, all: &[Guard], kind: GuardKind, out: &mut String) {
     for guard in all.iter().filter(|x| x.kind == kind) {
         let can_fail = fx.g.facts.expr(&guard.cond).can_fail();
         let cond = fx.expr(&guard.cond);
@@ -640,13 +645,17 @@ fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
     let name = &g.names.rules[i];
     let res = result(g, &d.result, &d.result_check);
     let mut fx = Fx::new(g, Some("ctx"), d.info.span);
+    let is_task = d.kind == RuleKind::Task;
+    if is_task {
+        fx.caller = Caller::Task;
+    }
     fx.reserve("rule");
     let (plain, defaulted) = params(g, &mut fx, &d.params, Some(&machine_param()));
     let id = RuleId(i as u32);
     let mut out = String::from(call_guard(g, Callee::Rule(id)));
     // Left by a failure or a stop, the rule puts back what it wrote. One that writes nothing, or that nothing can end
-    // once it has written, has nothing to put back.
-    let undo = g.facts.commit(id) == Commit::Undo;
+    // once it has written, has nothing to put back; nor has a task, whose steps are commits of their own.
+    let undo = !is_task && g.facts.commit(id) == Commit::Undo;
     let writes = |e: &Expr| {
         let fx = g.facts.expr(e);
         !fx.writes.is_empty() || !fx.ops.is_empty()
@@ -666,7 +675,7 @@ fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
         atomic(&mut fx, &mut out);
     }
     body(&mut fx, &d.body, &d.params, &d.result, d.asks(), &mut out);
-    let mut head = origin(g, "rule", &d.info);
+    let mut head = origin(g, if is_task { "task" } else { "rule" }, &d.info);
     for t in &d.triggers {
         head.push_str(&comment(&format!("@on({})", note(t))));
     }
@@ -794,7 +803,10 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> (Vec<
     }
 
     let here = path(&module.name);
-    let from = format!("module {} ({})", module.name, file_of(lir, m));
+    let from = match is_made(module) {
+        true => "what waits, falls due and is under way in the program".to_string(),
+        false => format!("module {} ({})", module.name, file_of(lir, m)),
+    };
     let mut header = banner(&from);
     header.push_str("#pragma once\n\n#include \"rt/prelude.hpp\"\n");
     header.push_str(&g.family_includes(&head, None));

@@ -2,13 +2,15 @@
 //! pretends, and `program::Machine`: the world and the handlers, written
 //! through `rt::Atomic`, which takes both back on a failure.
 
-use crate::decls::{ModuleDecls, Unit, banner, params, prologue};
+use crate::decls::{ModuleDecls, Unit, banner, origin, params, prologue};
 use crate::emit::{Declared, Fx, Gen, Ret};
+use crate::family::Family;
 use crate::names::{HandlerNames, PretendNames, different, ident, path, string_literal};
 use crate::reach::Reach;
+use crate::waits::members;
 use spec_lang_ir::{HandlerId, StateId};
-use spec_lang_lir::program::HandlerOp;
-use spec_lang_lir::{Body, Extern, Handler, Info, LTy, Param, Pretend, walk};
+use spec_lang_lir::program::{HandlerOp, StateRole};
+use spec_lang_lir::{Body, Extern, Handler, Info, LTy, Param, Pretend, State, walk};
 use std::fmt::Write;
 
 /// The handlers a program can call, those with operations, and their names.
@@ -208,6 +210,10 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         reach.dty(lir, &s.check);
         s.init.iter().for_each(|e| src_reach.expr(lir, e));
     }
+    if let Some(k) = &lir.kernel {
+        reach.lty(lir, &LTy::Named(k.entry));
+        reach.families.insert(if k.runs.is_empty() { Family::World } else { Family::Task });
+    }
     for (id, h, _) in &hs {
         for o in &h.ops {
             reach.params(lir, o.params.as_deref().unwrap_or(&[]));
@@ -237,20 +243,43 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
     for (i, name) in g.names.rule_numbers.iter().enumerate() {
         let _ = writeln!(h, "inline constexpr int {name} = {i};");
     }
+    let state = |(id, s): (StateId, &State)| {
+        let field = format!("{}{} {};\n", origin(g, "state", &s.info), g.dty(&s.check), g.state_field(id));
+        g.marked("state", &s.info, &field)
+    };
     h.push_str("}  // namespace rule\n\n// Every state of the program at one moment.\nstruct World {\n");
-    for (i, s) in lir.states.iter().enumerate() {
-        let from = format!("// state {} ({})", s.info.qualified, g.location(&s.info));
-        let field = format!("{from}\n{} {};\n", g.dty(&s.check), g.state_field(StateId(i as u32)));
-        h.push_str(&g.marked("state", &s.info, &field));
-    }
+    h.extend(g.states(StateRole::Program).map(state));
     h.push_str("friend std::strong_ordering operator<=>(const World&, const World&) = default;\nfriend bool operator==(const World&, const World&) = default;\nfriend rt::Text show(const World& value);\n};\n\n");
+    let kernel: String = g.states(StateRole::Kernel).map(state).collect();
+    if !kernel.is_empty() {
+        let _ = writeln!(
+            h,
+            "// What waits, what falls due and what is under way: a part of each commit that no program sees.\nstruct Kernel {{\n{kernel}}};\n"
+        );
+    }
     for (id, hd, names) in &hs {
         handler_decl(g, *id, hd, names, &mut h);
     }
-    h.push_str("// The world and the handlers. A rule writes them through rt::Atomic, which can take its writes back.\nstruct Machine : rt::Atomic {\n// The initial world: every state at its initial value, every handler at its pretend.\nMachine();\n\nWorld world;\n");
+    let base = match &lir.kernel {
+        None => "Atomic",
+        Some(k) if k.runs.is_empty() => "Waiting",
+        Some(_) => "Tasks",
+    };
+    let _ = writeln!(
+        h,
+        "// The world and the handlers. A rule writes them through rt::Atomic, which can take its writes back.\nstruct Machine : rt::{base} {{"
+    );
+    if let Some(k) = lir.kernel.as_ref().filter(|k| !k.runs.is_empty()) {
+        let _ = writeln!(h, "// What a journal has of a step.\nusing Entry = {};\n", g.type_name(k.entry));
+    }
+    h.push_str("// The initial world: every state at its initial value, every handler at its pretend.\nMachine();\n\nWorld world;\n");
+    if !kernel.is_empty() {
+        h.push_str("Kernel kernel;\n");
+    }
     for (_, _, names) in &hs {
         let _ = writeln!(h, "std::unique_ptr<{}> {};", names.class, names.field);
     }
+    h.extend(lir.kernel.as_ref().map(members));
     h.push_str("};\n\n}  // namespace program\n");
 
     let mut c = banner("the program's states, rules and handlers");
@@ -260,16 +289,16 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         includes(&src_reach, Some(&reach))
     );
     c.push_str("rt::Text show(const World& value) {\nrt::Text out = \"World(\";\n");
-    for (i, s) in lir.states.iter().enumerate() {
+    for (i, (id, s)) in g.states(StateRole::Program).enumerate() {
         let sep = if i == 0 { "" } else { ", " };
         let _ = writeln!(
             c,
             "out += {} + rt::str(value.{});",
             string_literal(&format!("{sep}{}: ", s.info.qualified)),
-            g.state_field(StateId(i as u32))
+            g.state_field(id)
         );
     }
-    if lir.states.is_empty() {
+    if g.states(StateRole::Program).next().is_none() {
         c.push_str("static_cast<void>(value);\n");
     }
     c.push_str("return out + \")\";\n}\n\n");
@@ -281,10 +310,9 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
     let mut fx = Fx::new(g, Some("ctx"), crate::emit::no_span());
     for (i, s) in lir.states.iter().enumerate() {
         fx.span = s.info.span;
-        let field = g.state_field(StateId(i as u32));
         match &s.init {
             Some(e) => {
-                let _ = writeln!(init, "world.{field} = {};", fx.expr_typed(e));
+                let _ = writeln!(init, "{} = {};", g.member(StateId(i as u32)), fx.expr_typed(e));
             }
             None if matches!(s.ty, LTy::Map(..) | LTy::Set(_) | LTy::List(_) | LTy::Option(_)) => {}
             None => {
@@ -300,7 +328,7 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         }
     }
     for (i, s) in lir.states.iter().enumerate() {
-        let field = format!("world.{}", g.state_field(StateId(i as u32)));
+        let field = g.member(StateId(i as u32));
         if let Some(cond) = fx.conform(&s.check, &field) {
             let _ = writeln!(
                 init,

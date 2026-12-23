@@ -485,7 +485,6 @@ fn what_a_declaration_has_is_named_by_its_form() {
         ("laws", |l| l.laws[0].crash = true),
         ("laws", |l| l.laws[0].deadlines.push((FlowId(0), 0))),
         ("pairs", |l| l.laws[0].beside = Some(1)),
-        ("operations", |l| l.handlers[0].ops[0].kind = OpKind::Task),
         ("operations", |l| l.handlers[0].ops[0].open = true),
         ("operations", |l| l.handlers[0].ops[0].native = Some(EngineOp::ALL[0])),
         ("note_values", |l| {

@@ -4,6 +4,7 @@
 use spec_lang_emit::marks::is_mark;
 use spec_lang_emit::names::{Unique, distinct, snake, state_names};
 use spec_lang_ir::HandlerId;
+use spec_lang_lir::program::StateRole;
 use spec_lang_lir::{Body, Field, Info, Lir, Pretend, TypeDef};
 use std::collections::BTreeMap;
 
@@ -200,8 +201,69 @@ pub struct PretendNames {
 }
 
 /// What `program::Machine` has beside the handlers.
-const MACHINE: &[&str] =
-    &["assign", "atomic", "erase", "insert", "insert_at", "push", "put", "remove_at", "use", "world"];
+const MACHINE: &[&str] = &[
+    "assign",
+    "atomic",
+    "between",
+    "erase",
+    "insert",
+    "insert_at",
+    "kernel",
+    "push",
+    "put",
+    "remove_at",
+    "use",
+    "world",
+];
+/// And in a program in which something waits: the members of `rt::Waiting` and `rt::Tasks`.
+const WAITING: &[&str] = &[
+    "advance",
+    "asked",
+    "at",
+    "begin",
+    "call",
+    "called",
+    "commit",
+    "committed",
+    "conflict",
+    "counters",
+    "deliver",
+    "direct",
+    "do_first",
+    "drain",
+    "drop",
+    "due",
+    "duplicate",
+    "fall",
+    "fire",
+    "forget",
+    "go_on",
+    "happened",
+    "here",
+    "inlined",
+    "inside",
+    "lane",
+    "may_step",
+    "now",
+    "passed",
+    "passing",
+    "perform",
+    "pick",
+    "ready",
+    "run",
+    "seed",
+    "seed_world",
+    "send",
+    "set_counters",
+    "set_now",
+    "set_time",
+    "settle",
+    "stand",
+    "start",
+    "take",
+    "task",
+    "what_is_due",
+];
 
 impl Names {
     pub fn of(lir: &Lir) -> Names {
@@ -292,9 +354,11 @@ pub fn different<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
 
 fn handlers(lir: &Lir) -> Vec<HandlerNames> {
     let mut classes = Unique::new("");
-    ["World", "Machine", "rule"].iter().for_each(|n| classes.reserve(*n));
+    let kernel = lir.states.iter().any(|s| s.role == StateRole::Kernel);
+    ["World", "Machine", "rule"].into_iter().chain(kernel.then_some("Kernel")).for_each(|n| classes.reserve(n));
     let mut fields = Unique::new("");
-    MACHINE.iter().for_each(|n| fields.reserve(*n));
+    let waiting = if kernel { WAITING } else { &[] };
+    MACHINE.iter().chain(waiting).for_each(|n| fields.reserve(*n));
     lir.handlers
         .iter()
         .enumerate()

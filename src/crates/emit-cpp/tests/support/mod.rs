@@ -45,8 +45,13 @@ fn run(script: &Path, args: &[&str]) -> Output {
     Command::new(script).args(args).output().unwrap_or_else(|e| panic!("{}: {e}", script.display()))
 }
 
-/// The text of a field of a check's line.
+/// The text of a field of a check's line, if it has one.
+pub fn said<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    let rest = line.split_once(&format!("\"{name}\": \""))?.1;
+    Some(rest.split_once('"').map_or(rest, |(text, _)| text))
+}
+
+/// The same of a field that every line has.
 pub fn field<'a>(line: &'a str, name: &str) -> &'a str {
-    let rest = line.split_once(&format!("\"{name}\": \"")).unwrap_or_else(|| panic!("no {name} in {line}")).1;
-    rest.split_once('"').map_or(rest, |(text, _)| text)
+    said(line, name).unwrap_or_else(|| panic!("no {name} in {line}"))
 }

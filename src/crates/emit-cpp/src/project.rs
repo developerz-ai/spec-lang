@@ -42,12 +42,12 @@ pub const APP_RUNTIME: &[(&str, &str)] = &[
 
 /// The test runner's runtime.
 pub const TEST_RUNTIME: &[(&str, &str)] = &[
+    ("include/rt/random.hpp", include_str!("../runtime/include/rt/random.hpp")),
+    ("include/rt/thunk.hpp", include_str!("../runtime/include/rt/thunk.hpp")),
     ("tests/rt/digest.hpp", include_str!("../runtime/tests/rt/digest.hpp")),
     ("tests/rt/digest.cpp", include_str!("../runtime/tests/rt/digest.cpp")),
     ("tests/rt/draw.hpp", include_str!("../runtime/tests/rt/draw.hpp")),
     ("tests/rt/draw.cpp", include_str!("../runtime/tests/rt/draw.cpp")),
-    ("tests/rt/random.hpp", include_str!("../runtime/tests/rt/random.hpp")),
-    ("tests/rt/random.cpp", include_str!("../runtime/tests/rt/random.cpp")),
     ("tests/rt/suite.hpp", include_str!("../runtime/tests/rt/suite.hpp")),
     ("tests/rt/suite.cpp", include_str!("../runtime/tests/rt/suite.cpp")),
 ];

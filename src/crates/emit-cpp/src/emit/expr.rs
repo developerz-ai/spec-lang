@@ -3,7 +3,7 @@
 //! temporaries in order first.
 
 use super::pattern::is_place;
-use super::{Code, Declared, Fx, Ret, prims, value};
+use super::{Caller, Code, Declared, Fx, Ret, prims, value};
 use crate::names::string_literal;
 use spec_lang_ir::{HandlerId, TypeId};
 use spec_lang_lir::facts::Effects;
@@ -29,7 +29,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::Interp(parts) => self.interp(parts),
             ExprKind::Local(n) => Code::atom(self.local(n)),
             ExprKind::Const(c) => Code::atom(self.g.const_ref(*c)),
-            ExprKind::State(s) => Code::atom(format!("{}.world.{}", self.ctx(e.span), self.g.state_field(*s))),
+            ExprKind::State(s) => Code::atom(format!("{}.{}", self.ctx(e.span), self.g.member(*s))),
             ExprKind::Variant { ty, tag } => Code::atom(self.variant(*ty, *tag, "{}")),
             ExprKind::Some(x) => Code::atom(format!("rt::some({})", self.expr(x).at(2))),
             ExprKind::None => Code::atom(format!("{}{{}}", self.g.ty(&e.ty))),
@@ -39,6 +39,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let lead = if self.g.fn_ctx(*func) { Some(self.ctx(e.span)) } else { None };
                 self.call(&self.g.fn_name(*func), lead, &d.params, args, &e.ty, &self.g.facts.expr(e))
             }
+            ExprKind::CallRule { rule, args } if self.caller != Caller::Rule => self.call_outside(*rule, args, e),
             ExprKind::CallRule { rule, args } => {
                 let d = self.g.lir.rule(*rule);
                 let lead = Some(self.ctx(e.span));
@@ -49,10 +50,11 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let target = format!("{}.{}", self.handler(*handler, e.span), self.g.op_name(*handler, *op));
                 let refs: Vec<&Expr> = args.iter().collect();
                 let void = o.result == LTy::Unit;
-                self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| {
+                let call = self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| {
                     let call = format!("{target}({})", a.iter().map(|x| x.at(2)).collect::<Vec<_>>().join(", "));
                     if void { Code::new(format!("{call}, rt::unit"), 1) } else { Code::atom(call) }
-                })
+                });
+                self.sent(*handler, *op, call, e)
             }
             ExprKind::EffectRead { handler, op, .. } => {
                 Code::atom(format!("{}.{}()", self.handler(*handler, e.span), self.g.op_name(*handler, *op)))
@@ -157,13 +159,13 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             ExprKind::TryCall(call) => Code::atom(format!("rt::try_call({})", self.thunk(call))),
             ExprKind::Project { value, path } => self.project(value, path),
+            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
+                self.of_task(e)
+            }
+            ExprKind::Engine { op, args } => self.engine(*op, args, e),
+            // What `expand` has made calls of rules.
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Step { .. }
-            | ExprKind::Look { .. }
-            | ExprKind::All { .. }
-            | ExprKind::Race { .. }
-            | ExprKind::Engine { .. }
             | ExprKind::Liveness { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
@@ -17,6 +18,7 @@
 #include "rt/digest.hpp"
 #include "rt/draw.hpp"
 #include "rt/random.hpp"
+#include "rt/thunk.hpp"
 #include "rt/value.hpp"
 
 namespace rt::test {
@@ -73,29 +75,8 @@ struct Answer {
   std::string wanted;
 };
 
-// What a check evaluates: a lambda of the caller's, known by what it gives. The code that takes one is compiled once for
-// a type, and not for each check again.
 template <class T>
-class Call {
- public:
-  template <class F>
-    requires(!std::same_as<F, Call>)
-  Call(const F& of) : of_(&of), call_(call<F>) {}  // NOLINT: a lambda is its call
-  T operator()() const {
-    return call_(of_);
-  }
-
- private:
-  template <class F>
-  static T call(const void* of) {
-    return (*static_cast<const F*>(of))();
-  }
-  const void* of_;
-  T (*call_)(const void*);
-};
-
-template <class T>
-Answer compared(const Call<T>& subject, const Call<T>& wanted) {
+Answer compared(Thunk<T> subject, Thunk<T> wanted) {
   std::optional<T> got;
   Answer answer;
   try {
@@ -117,7 +98,7 @@ Answer gives(const F& subject, const G& wanted) {
 }
 
 // `subject` evaluated, then `wanted`: refused with its name and, where it has data, its data.
-Answer refuses(const Call<void>& subject, const Call<Failure>& wanted);
+Answer refuses(Thunk<void> subject, Thunk<Failure> wanted);
 
 // A test's `->` step: what it replied is part of the run, and another reply than the expected one ends it.
 void step(const Answer& answer);
@@ -131,10 +112,10 @@ void argument(const char* name, const T& value) {
 void report_pass(const std::string& check, const Digest& seen);
 void report(const std::string& check, const Diag& diag);
 
-// How one run of a test ended: its world and what it saw, or why it has no end.
-template <class World>
+// How one run of a test ended: its machine and what it saw, or why it has no end.
+template <class Machine>
 struct Run {
-  World world = {};
+  std::unique_ptr<const Machine> machine = {};
   std::optional<Diag> diag = {};
   std::string lines = {};
 };
@@ -145,7 +126,7 @@ inline constexpr std::uint64_t kSets = 8;
 template <class Machine, class World, class Typed>
 class Suite {
  public:
-  using RunT = Run<World>;
+  using RunT = Run<Machine>;
   using GenT = Gen<Typed>;
   using SeenT = Seen<Typed>;
   using MentionsT = Mentions<Typed>;
@@ -183,6 +164,7 @@ class Suite {
   };
 
   explicit Suite(const Config& config) : config_(config) {}
+  virtual ~Suite() = default;
 
   // A start world: `whole`, or with some states as they are in the initial one.
   std::function<World(GenT, bool)> draw_world;
@@ -197,13 +179,14 @@ class Suite {
 
   // One run of a test: its `@given` world, then its steps.
   RunT run(const Given& given, const Steps& steps) {
-    std::optional<Machine> machine;
+    std::unique_ptr<Machine> machine;
     budget::refill();
     try {
-      machine.emplace();
+      machine = std::make_unique<Machine>();
+      prepare(*machine);
       if (given) given(*this, *machine);
     } catch (const GivenEnd& end) {
-      return end.run;
+      return RunT{{}, end.diag};
     } catch (...) {
       return failed();
     }
@@ -219,17 +202,20 @@ class Suite {
       return failed();
     }
     lines += world_lines(machine->world);
-    return RunT{std::move(machine->world), {}, std::move(lines)};
+    return RunT{std::move(machine), {}, std::move(lines)};
   }
 
-  // `@given(test)`: the end world of another test, run once and remembered.
-  World end_world(int test, const char* name, const Given& given, const Steps& steps) {
+  // `@given(test)`: this machine goes on from the end of another test, which is run once and remembered.
+  void starts_from(Machine& m, int test, const char* name, const Given& given, const Steps& steps) {
     const RunT& r = remembered(test, given, steps);
-    if (!r.diag) return r.world;
-    if (weight(*r.diag) == Weight::Foreign) {
-      throw GivenEnd{{{}, Diag{"B-FOREIGN", std::string{"blocked by "} + name + ", which reached a foreign body"}}};
+    if (r.diag && weight(*r.diag) == Weight::Foreign) {
+      throw GivenEnd{Diag{"B-FOREIGN", std::string{"blocked by "} + name + ", which reached a foreign body"}};
     }
-    throw GivenEnd{{{}, Diag{"F-BLOCKED", std::string{"blocked by "} + name}}};
+    if (r.diag) throw GivenEnd{Diag{"F-BLOCKED", std::string{"blocked by "} + name}};
+    m.world = r.machine->world;
+    // Where something waits, that goes on too, and the seed with it.
+    if constexpr (requires { m.kernel; }) m.kernel = r.machine->kernel;
+    if constexpr (requires { m.between; }) m.between.goes_on = true;
   }
 
   // A test without parameters, as a check.
@@ -320,26 +306,79 @@ class Suite {
     settle(def.name, heaviest(def.has_params ? config_.runs : 1, run), seen);
   }
 
- private:
-  // Thrown by a `@given` item that ends the test before its steps.
-  struct GivenEnd {
-    RunT run;
+ protected:
+  // A call, its reply, and when it was.
+  struct Called {
+    Event event;
+    Reply reply;
+    Int at = {};
   };
-
   // One executed trace: its steps, and the start world followed by the world after each step.
   struct Walk {
-    std::vector<std::pair<Event, Reply>> steps;
+    std::vector<Called> steps;
     std::vector<World> worlds;
     // Why the call after the last step has no reply. The steps before it are a trace all the same.
     std::optional<Diag> stopped = {};
     Trace<World> trace(std::size_t n) const {
       Trace<World> t;
       for (std::size_t i = 0; i < n && i < steps.size(); ++i) {
-        t.steps.push_back(Step<World>{steps[i].first, steps[i].second, worlds[i], worlds[i + 1]});
+        t.steps.push_back(Step<World>{steps[i].event, steps[i].reply, worlds[i], worlds[i + 1], steps[i].at});
       }
       for (std::size_t i = 0; i < worlds.size() && i < n + 1; ++i) t.states.push_back(worlds[i]);
       return t;
     }
+  };
+
+  // What a machine is told before a test begins.
+  virtual void prepare(Machine&) const {}
+  // Trace `i` of a law, from `start` or from where random calls lead.
+  virtual Walk generate(Rng& rng, std::size_t law, [[maybe_unused]] std::uint64_t i, std::optional<World> start) {
+    const LawDef& def = laws[law];
+    budget::refill();
+    Machine m;
+    if (start) {
+      m.world = std::move(*start);
+    } else {
+      for (auto calls = leading(rng, def); calls > 0; --calls) {
+        const Event e = random_event(m, rng, def, def.start);
+        rules.at(e.rule).call(m, e);
+      }
+    }
+    Walk walk{{}, {m.world}};
+    for (std::uint64_t step = 0; step < config_.steps; ++step) {
+      Event e = random_event(m, rng, def, def.traced);
+      try {
+        Reply r = rules.at(e.rule).call(m, e);
+        walk.steps.push_back({std::move(e), std::move(r)});
+      } catch (...) {
+        walk.stopped = current_diag();
+        break;
+      }
+      walk.worlds.push_back(m.world);
+    }
+    return walk;
+  }
+  // How many calls lead to the start of a trace.
+  std::uint64_t leading(Rng& rng, const LawDef& def) const {
+    const std::uint64_t calls = rng.below(config_.prefix + 1);
+    // Where every rule of the modules reaches a foreign body, only the initial world is known to be reached.
+    return def.start.empty() ? 0 : calls;
+  }
+  Event random_event(Machine& m, Rng& rng, const LawDef& def, const std::vector<int>& from) {
+    if (from.empty()) stop("E-GEN", "a trace with no rules");
+    const int rule = from[rng.below(from.size())];
+    SeenT there;
+    see_world(m.world, there);
+    SeenT drawn;
+    return rules.at(rule).draw(GenT{rng, def.mentions, there, drawn});
+  }
+
+  const Config config_;
+
+ private:
+  // Thrown by a `@given` item that ends the test before its steps.
+  struct GivenEnd {
+    Diag diag;
   };
 
   // Whether the check about to run is one of this shard's.
@@ -396,7 +435,7 @@ class Suite {
       Rng rng{seed_for(config_.seed, def.name, i)};
       std::optional<Drawn> drawn;
       if (i % 2 == 1) drawn = lawful_world(rng, law);
-      const Walk walk = generate(rng, def, drawn ? std::optional{drawn->world} : std::nullopt);
+      const Walk walk = generate(rng, law, i, drawn ? std::optional{drawn->world} : std::nullopt);
       std::vector<Bound> bounds;
       if (drawn && drawn->stops_with) {
         bounds.push_back(*drawn->stops_with);
@@ -448,7 +487,7 @@ class Suite {
     if (def.has_params) {
       const auto at = rng.below(walk.worlds.size());
       if (at > 0) {
-        const Event& event = walk.steps[at - 1].first;
+        const Event& event = walk.steps[at - 1].event;
         rules.at(event.rule).see(event, there);
       }
       see_world(walk.worlds[at], there);
@@ -499,45 +538,6 @@ class Suite {
     return std::nullopt;
   }
 
-  Event random_event(Machine& m, Rng& rng, const LawDef& def, const std::vector<int>& from) {
-    if (from.empty()) stop("E-GEN", "a trace with no rules");
-    const int rule = from[rng.below(from.size())];
-    SeenT there;
-    see_world(m.world, there);
-    SeenT drawn;
-    return rules.at(rule).draw(GenT{rng, def.mentions, there, drawn});
-  }
-
-  Walk generate(Rng& rng, const LawDef& def, std::optional<World> start) {
-    budget::refill();
-    Machine m;
-    if (start) {
-      m.world = std::move(*start);
-    } else {
-      std::uint64_t calls = rng.below(config_.prefix + 1);
-      // Where every rule of the modules reaches a foreign body, only the initial world is known to be reached.
-      if (def.start.empty()) calls = 0;
-      for (; calls > 0; --calls) {
-        const Event e = random_event(m, rng, def, def.start);
-        rules.at(e.rule).call(m, e);
-      }
-    }
-    Walk walk{{}, {m.world}};
-    for (std::uint64_t i = 0; i < config_.steps; ++i) {
-      Event e = random_event(m, rng, def, def.traced);
-      try {
-        Reply r = rules.at(e.rule).call(m, e);
-        walk.steps.emplace_back(std::move(e), std::move(r));
-      } catch (...) {
-        walk.stopped = current_diag();
-        break;
-      }
-      walk.worlds.push_back(m.world);
-    }
-    return walk;
-  }
-
-  Config config_;
   std::uint64_t next_check_ = 0;
   std::map<int, RunT> ends_;
 };

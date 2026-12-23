@@ -11,6 +11,8 @@ namespace rt {
 template <class T>
 class Outcome {
  public:
+  using Value = T;
+
   static Outcome of(T value) {
     return Outcome{Held{std::in_place_index<0>, std::move(value)}};
   }
@@ -26,6 +28,11 @@ class Outcome {
   }
   const Failure& failure() const {
     return std::get<1>(held_);
+  }
+  // The value, or the failure thrown.
+  T get() const {
+    if (!ok()) throw failure();
+    return value();
   }
 
   friend std::strong_ordering operator<=>(const Outcome&, const Outcome&) = default;

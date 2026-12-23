@@ -42,6 +42,7 @@ struct World {
   rt::List<slg_program::together::model::Change> sent;
   // state together.terminal.mine (together/terminal.slg:13)
   rt::Option<slg_program::together::desk::Desk> mine;
+  // everything that was heard, one's own included: whoever has it can pass it on
   // state together.terminal.log (together/terminal.slg:15)
   rt::List<slg_program::together::model::Change> log;
   friend std::strong_ordering operator<=>(const World&, const World&) = default;

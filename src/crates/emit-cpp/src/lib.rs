@@ -17,6 +17,7 @@ mod pending;
 mod project;
 mod reach;
 mod seen;
+mod waits;
 
 use decls::Unit;
 use emit::Gen;
@@ -25,6 +26,7 @@ use project::file;
 use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
 use spec_lang_lir::pending::refuse;
+use spec_lang_lir::program::StateRole;
 use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode};
 use std::collections::BTreeMap;
 
@@ -68,6 +70,7 @@ fn code(g: &Gen<'_>, real_foreign: bool) -> Vec<Unit> {
     decls::no_circle(g, heads);
     units.extend(patterns::patterns(g.lir));
     units.extend(machine::machine(g));
+    units.extend(waits::waits(g));
     units.extend(machine::foreign(g, real_foreign));
     units.push(checks::checks(g));
     units
@@ -148,6 +151,11 @@ impl Printer for Cpp<'_> {
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         printable(lir)?;
+        if let Some(kept) = lir.states.iter().find(|s| s.role == StateRole::Kernel) {
+            let what =
+                "the C++ printer does not print an app in which something waits, falls due or is known by its key";
+            return Err(vec![Diag::unsupported(kept.info.span, what)]);
+        }
         app::app(lir, app, self.keeps)
     }
 

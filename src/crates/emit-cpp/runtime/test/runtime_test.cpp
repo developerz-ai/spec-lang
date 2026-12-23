@@ -76,7 +76,7 @@ struct Machine : rt::Atomic {
 struct Refused {};
 
 // One write of every kind, chosen and aimed at random; one that names an absent key fails Missing.
-void write(Machine& ctx, rt::test::Rng& rng) {
+void write(Machine& ctx, rt::Rng& rng) {
   const Int key{static_cast<int>(rng.below(4))};
   const Int n{static_cast<int>(rng.below(50))};
   const auto rows =
@@ -119,7 +119,7 @@ void write(Machine& ctx, rt::test::Rng& rng) {
 }
 
 // A rule: some writes, some rules inside it whose refusal it handles, and maybe a refusal of its own.
-void rule(Machine& ctx, rt::test::Rng& rng, int depth) {
+void rule(Machine& ctx, rt::Rng& rng, int depth) {
   const World before = ctx.world;
   const rt::List<Int> lines = ctx.out->lines();
   try {
@@ -148,7 +148,7 @@ void rule(Machine& ctx, rt::test::Rng& rng, int depth) {
 
 void atomic_is_a_snapshot() {
   for (std::uint64_t seed = 0; seed < 400; ++seed) {
-    rt::test::Rng rng{seed};
+    rt::Rng rng{seed};
     Machine ctx;
     for (int i = 0; i < 30; ++i) rule(ctx, rng, 0);
     // Outside a rule a write is a write.
@@ -308,7 +308,7 @@ void a_draw_stays_in_its_range() {
   const Known<rt::Exact> decimals{amounts, {}, amounts};
   const Known<rt::Float> reals{{}, floats, floats};
   for (std::uint64_t seed = 0; seed < 2'000; ++seed) {
-    rt::test::Rng rng{seed};
+    rt::Rng rng{seed};
     rt::test::draw_time(rng, times);
     rt::test::draw_units(rng, decimals, 2);
     rt::test::draw_exact(rng, decimals);

@@ -3,16 +3,19 @@
 
 use crate::decls::{ModuleDecls, Unit, banner, body, origin, params, prologue, result};
 use crate::drawn::{Pool, pools};
-use crate::emit::{Code, Declared, Fx, Gen, Ret, int_literal, machine_param, value};
+use crate::emit::{Caller, Code, Declared, Fx, Gen, Ret, int_literal, machine_param, value};
+use crate::family::Family;
 use crate::names::{path, string_literal};
 use crate::reach;
 use crate::seen::{Sees, noted, repeats, typed};
+use crate::waits;
 use spec_lang_ir::num::F64;
-use spec_lang_ir::{PretendId, RuleId, StateId, TestId};
+use spec_lang_ir::{PretendId, RuleId, TestId};
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Given, LTy, Lir, TypeDef};
+use spec_lang_lir::program::{Kernel, StateRole};
+use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Given, Info, LTy, Law, Lir, TypeDef};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -342,8 +345,12 @@ fn given(g: &Gen<'_>, t: TestId) -> String {
                     let _ = writeln!(out, "rt::claim({c}, {what});");
                 }
                 let _ = writeln!(out, "ctx.world.{} = std::move({v});", g.state_field(state));
+                let since = lir.kernel.iter().flat_map(|k| &k.since).filter(|s| s.state == state);
+                out.extend(since.map(|s| waits::since(g, s, "ctx", "ctx.")));
             }
-            Given::Do(_) | Given::Join { .. } => out.push_str(UNPRINTED),
+            // `clock.at(9h)`, `random.seed(7)`.
+            Given::Do(call) => fx.discard(call, &mut out),
+            Given::Join { .. } => out.push_str(UNPRINTED),
             // Before the rest.
             Given::Install { .. } => {}
             Given::Test(parent) if !lir.test(*parent).params.is_empty() => {
@@ -352,7 +359,7 @@ fn given(g: &Gen<'_>, t: TestId) -> String {
             Given::Test(parent) if !cycle => {
                 let _ = writeln!(
                     out,
-                    "ctx.world = suite.end_world({}, {}, {}, steps_{});",
+                    "suite.starts_from(ctx, {}, {}, {}, steps_{});",
                     parent.0,
                     string_literal(&lir.test(*parent).info.qualified),
                     given_fn(g, *parent),
@@ -365,6 +372,18 @@ fn given(g: &Gen<'_>, t: TestId) -> String {
     fx.resolve(&out)
 }
 
+/// `rt::test::begins(ctx, "shop.sells(3, _)");`: a run of a test begins, whose name has its arguments as they are given.
+fn begins(fx: &mut Fx<'_, '_>, test: &Info, args: Vec<Option<String>>) -> String {
+    if args.is_empty() {
+        let name = string_literal(&format!("{}()", test.qualified));
+        return format!("rt::test::begins({}, {name});\n", fx.ctx(test.span));
+    }
+    let name = string_literal(&test.qualified);
+    let args: Vec<String> =
+        args.into_iter().map(|a| a.map_or("\"_\"".to_string(), |a| format!("rt::str({a})"))).collect();
+    format!("rt::test::begins({}, rt::test::named({name}, {{{}}}));\n", fx.ctx(test.span), args.join(", "))
+}
+
 /// A test as functions: its start world when it says one, and its steps, whose parameters are bound as a call binds
 /// them. Forward declarations, then definitions.
 fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
@@ -373,14 +392,22 @@ fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
     let mut decl = String::new();
     let mut def = origin(g, "test", &d.info);
     if !d.given.is_empty() {
-        let head = format!("void given_{name}([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx)");
-        let _ = writeln!(decl, "void given_{name}(Suite& suite, Machine& ctx);");
+        // The part of the suite that both have, where something waits.
+        let suite = if g.lir.kernel.is_some() { "Suite::Base" } else { "Suite" };
+        let head = format!("void given_{name}([[maybe_unused]] {suite}& suite, [[maybe_unused]] Machine& ctx)");
+        let _ = writeln!(decl, "void given_{name}({suite}& suite, Machine& ctx);");
         let _ = writeln!(def, "{head} {{\n{}}}", given(g, t));
     }
     let mut fx = Fx::new(g, Some("ctx"), d.info.span);
     let (plain, defaulted) = params(g, &mut fx, &d.params, Some(&machine_param()));
     let res = result(g, &d.result, &d.result_check);
     let mut out = String::new();
+    if g.lir.kernel.is_some() {
+        fx.caller = Caller::Test;
+        if d.params.is_empty() {
+            out.push_str(&begins(&mut fx, &d.info, Vec::new()));
+        }
+    }
     prologue(&mut fx, &d.params, &mut out);
     for p in &d.params {
         let _ = writeln!(out, "rt::test::argument({}, {});", string_literal(&p.name), fx.local(&p.name));
@@ -390,6 +417,19 @@ fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
     decl.push_str(&fx.resolve(&format!("{res} steps_{name}({defaulted});\n")).replace("[[maybe_unused]] ", ""));
     let _ = writeln!(def, "{}", fx.resolve(&format!("{res} steps_{name}({plain}) {{\n{out}}}\n")));
     (decl, g.marked("test", &d.info, &def))
+}
+
+/// What the traces of each law have beside calls, and the lengths of time they draw.
+fn passing(g: &Gen<'_>, k: &Kernel) -> String {
+    let lir = g.lir;
+    let law = |l: &spec_lang_lir::Law| {
+        let fires: Vec<String> = l.fires.iter().map(|r| g.rule_const(*r)).collect();
+        format!("{{{}, {}, {{{}}}}}", l.timed, l.crash, fires.join(", "))
+    };
+    let laws: Vec<String> = lir.laws.iter().map(law).collect();
+    let lengths: Vec<String> = lir.durations.iter().map(|n| value::number(*n, &LTy::Time).at(2)).collect();
+    let crash = k.crash.map_or(String::new(), |r| format!("suite.crash = {};\n", g.rule_const(r)));
+    format!("suite.passing = {{{}}};\nsuite.lengths = {{{}}};\n{crash}", laws.join(", "), lengths.join(", "))
 }
 
 /// `tests/checks.cpp`.
@@ -443,6 +483,13 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     }
     driven.sort();
     let mut drivers = String::new();
+    // What a trace causes and calls nowhere itself (a listener's rule, a timer's, a deadline, a crash) is only looked at.
+    let looks = |l: &&Law| l.params.len() > usize::from(l.trace.is_some());
+    let caused: BTreeSet<RuleId> = lir.laws.iter().filter(looks).flat_map(|l| l.caused.iter().copied()).collect();
+    for r in caused.iter().filter(|r| !driven.contains(r)) {
+        let _ =
+            writeln!(drivers, "suite.rules[{}] = {{{{}}, {{}}, {}}};", g.rule_const(*r), sees.of_event(lir.rule(*r)));
+    }
     for r in &driven {
         let d = lir.rule(*r);
         let draws: Vec<String> = d.params.iter().map(|p| format!("rt::Dyn{{{}}}", gens.call(&p.check))).collect();
@@ -451,27 +498,34 @@ pub fn checks(g: &Gen<'_>) -> Unit {
             .collect();
         let id = g.rule_const(*r);
         let give = if d.result == LTy::Unit { "" } else { "return " };
+        let call = match lir.kernel {
+            // The machine calls it by its number.
+            Some(_) => "{}".to_string(),
+            None => format!(
+                "[](Machine& ctx, [[maybe_unused]] const rt::Event& e) {{ return rt::reply_of([&] {{ {give}{}({}); }}); }}",
+                g.rule_name(*r),
+                args.join(", ")
+            ),
+        };
         // A braced list is evaluated in order: the arguments are drawn left to right.
         let _ = writeln!(
             drivers,
-            "suite.rules[{id}] = {{[]([[maybe_unused]] Gen g) {{ return rt::Event{{{id}, {{{}}}}}; }},\n[](Machine& ctx, [[maybe_unused]] const rt::Event& e) {{ return rt::reply_of([&] {{ {give}{}({}); }}); }},\n[]([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {{\n{}}}}};",
+            "suite.rules[{id}] = {{[]([[maybe_unused]] Gen g) {{ return rt::Event{{{id}, {{{}}}}}; }},\n{call},\n{}}};",
             draws.join(", "),
-            g.rule_name(*r),
-            args.join(", "),
-            sees.event(d)
+            sees.of_event(d)
         );
     }
     let mut world = String::from("suite.world_lines = []([[maybe_unused]] const World& world) {\nstd::string lines;\n");
-    for (i, st) in lir.states.iter().enumerate() {
+    for (id, st) in g.states(StateRole::Program) {
         let name = string_literal(&st.info.qualified);
-        let _ = writeln!(world, "lines += rt::test::line({name}, world.{});", g.state_field(StateId(i as u32)));
+        let _ = writeln!(world, "lines += rt::test::line({name}, world.{});", g.state_field(id));
     }
     world.push_str("return lines;\n};\n");
     if lir.has_traces() {
         world.push_str("suite.draw_world = []([[maybe_unused]] Gen g, [[maybe_unused]] bool whole) {\n");
         world.push_str("World world = Machine{}.world;\n");
-        for (i, st) in lir.states.iter().enumerate() {
-            let (field, drawn) = (g.state_field(StateId(i as u32)), gens.call(&st.check));
+        for (id, st) in g.states(StateRole::Program) {
+            let (field, drawn) = (g.state_field(id), gens.call(&st.check));
             let _ = writeln!(world, "if (whole || !g.keeps()) world.{field} = {drawn};");
         }
         world.push_str("return world;\n};\n");
@@ -480,6 +534,9 @@ pub fn checks(g: &Gen<'_>) -> Unit {
             "suite.see_world = []([[maybe_unused]] const World& world, [[maybe_unused]] Seen& seen) {{\n{}}};\n",
             sees.world()
         );
+    }
+    if let Some(k) = lir.kernel.as_ref().filter(|_| lir.has_traces()) {
+        world.push_str(&passing(g, k));
     }
     let mut rule_names = String::from("rt::name_rules({\n");
     for r in &lir.rules {
@@ -512,9 +569,14 @@ pub fn checks(g: &Gen<'_>) -> Unit {
                     let _ = writeln!(draws, "const auto arg_{i} = {};", gens.call(&p.check));
                     args.push(format!("arg_{i}"));
                 }
+                let begins = lir.kernel.is_some().then(|| {
+                    let mut fx = Fx::new(g, Some("ctx"), test.info.span);
+                    begins(&mut fx, &test.info, args[1..].iter().cloned().map(Some).collect())
+                });
+                let begins = begins.unwrap_or_default();
                 let _ = writeln!(
                     main,
-                    "suite.property({name}, {}, {}, {}, []([[maybe_unused]] Gen g) -> Suite::Steps {{\n{draws}return [=](Machine& ctx) {{ steps_{}({}); }};\n}});",
+                    "suite.property({name}, {}, {}, {}, []([[maybe_unused]] Gen g) -> Suite::Steps {{\n{draws}return [=](Machine& ctx) {{ {begins}steps_{}({}); }};\n}});",
                     string_literal(&test.info.qualified),
                     given_fn(g, *t),
                     sees.mentions(&test.mentions),
@@ -544,6 +606,10 @@ pub fn checks(g: &Gen<'_>) -> Unit {
                     CaseTarget::Test(t) => {
                         let steps = format!("steps_{}", test_fn(g, *t));
                         let d = lir.test(*t);
+                        if lir.kernel.is_some() {
+                            let args = given.iter().enumerate().map(|(i, a)| a.as_ref().map(|_| format!("arg_{i}")));
+                            row.push_str(&begins(&mut fx, &d.info, args.collect()));
+                        }
                         let answer = fx.answer_of_call(&steps, &d.params, &given, &d.result, expect);
                         let _ = writeln!(row, "return {answer};");
                         format!("suite.case_test({name}, {}, ", given_fn(g, *t))
@@ -565,7 +631,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     let mut text = banner("every check of the program");
     text.push_str("// Each check as `spec-lang test` runs it; one JSON line per check on standard output.\n#include \"program/machine.hpp\"\n#include \"rt/suite.hpp\"\n");
     let mut used = reach::of_program(lir);
-    used.families.extend(pools.iter().map(|p| p.family()));
+    used.families.extend(pools.iter().map(|p| p.family()).chain(lir.kernel.as_ref().map(|_| Family::Choice)));
     text.push_str(&g.family_includes(&used, None));
     for m in &lir.modules {
         if !ModuleDecls::of(g, m.id).is_empty() {
@@ -576,8 +642,9 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     let (draws, seen) = (gens.print(), sees.print(&gens.types));
     let _ = writeln!(
         text,
-        "\nnamespace {{\n\nusing program::Machine;\nusing program::World;\n\n{}\nusing Suite = rt::test::Suite<Machine, World, Typed>;\nusing Gen = rt::test::Gen<Typed>;\nusing Mentions = rt::test::Mentions<Typed>;\nusing Seen = rt::test::Seen<Typed>;\n",
-        typed(g, &gens.types, &pools)
+        "\nnamespace {{\n\nusing program::Machine;\nusing program::World;\n\n{}\nusing Suite = rt::test::{}<Machine, World, Typed>;\nusing Gen = rt::test::Gen<Typed>;\nusing Mentions = rt::test::Mentions<Typed>;\nusing Seen = rt::test::Seen<Typed>;\n",
+        typed(g, &gens.types, &pools),
+        if lir.kernel.is_some() { "WaitingSuite" } else { "Suite" }
     );
     let _ = writeln!(text, "{draws}\n{seen}");
     tests.iter().for_each(|(decl, _)| text.push_str(decl));

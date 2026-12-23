@@ -21,7 +21,8 @@ use spec_lang_lir::eval::{Env, Machine};
 use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::node::{Expr, ExprKind, PlaceRoot, StmtKind};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{DTy, Extern, Info, LTy, Lir, Param, TypeDef, walk};
+use spec_lang_lir::program::StateRole;
+use spec_lang_lir::{DTy, Extern, Info, LTy, Lir, Param, State, TypeDef, walk};
 use spec_lang_syntax::Span;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -32,6 +33,16 @@ pub use spec_lang_emit::Text as Code;
 
 pub use expr::int_literal;
 pub use stmt::Ret;
+
+/// Who a body is that calls a rule. In a program in which something waits that decides what else the call is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Caller {
+    /// A rule, or somebody in a program in which nothing waits: the call is a part of whatever goes on.
+    #[default]
+    Rule,
+    Test,
+    Task,
+}
 
 /// A span for text that comes from no one place of the source.
 pub fn no_span() -> Span {
@@ -132,6 +143,7 @@ impl<'a> Gen<'a> {
             needs |= match &x.kind {
                 ExprKind::State(_)
                 | ExprKind::CallRule { .. }
+                | ExprKind::Engine { .. }
                 | ExprKind::Effect { .. }
                 | ExprKind::EffectRead { .. } => true,
                 ExprKind::CallFn { func, .. } => self.fn_ctx[func.index()],
@@ -247,16 +259,16 @@ impl<'a> Gen<'a> {
     }
 
     pub fn type_name(&self, t: TypeId) -> String {
-        if is_rounding(self.lir, t) {
-            return "rt::Rounding".into();
+        if let Some(name) = of_runtime(self.lir, t) {
+            return name.into();
         }
         let d = self.lir.ty(t);
         format!("{}::{}", self.module_ns(d.info.module), self.names.types[t.index()])
     }
 
     pub fn variant_name(&self, t: TypeId, tag: u32) -> String {
-        if let (true, TypeDef::Sum { variants }) = (is_rounding(self.lir, t), &self.lir.ty(t).def) {
-            return format!("rt::Rounding::{}", variants[tag as usize].name);
+        if let (Some(name), TypeDef::Sum { variants }) = (of_runtime(self.lir, t), &self.lir.ty(t).def) {
+            return format!("{name}::{}", variants[tag as usize].name);
         }
         let name = self.names.variants[t.index()].get(tag as usize).map_or("", String::as_str);
         format!("{}::{name}", self.type_name(t))
@@ -312,6 +324,17 @@ impl<'a> Gen<'a> {
 
     pub fn state_field(&self, s: StateId) -> &str {
         &self.names.states[s.index()]
+    }
+
+    /// Where the machine has a state: `world.orders`, or `kernel.queue` of one that no program sees.
+    pub fn member(&self, s: StateId) -> String {
+        let of = if self.lir.state(s).role == StateRole::Kernel { "kernel" } else { "world" };
+        format!("{of}.{}", self.state_field(s))
+    }
+
+    /// The states of a role, by number.
+    pub fn states(&self, role: StateRole) -> impl Iterator<Item = (StateId, &'a State)> {
+        (0..).map(StateId).zip(&self.lir.states).filter(move |(_, s)| s.role == role)
     }
 
     pub fn ty(&self, t: &LTy) -> String {
@@ -481,6 +504,7 @@ pub struct Fx<'g, 'a> {
     locals: Scopes<u32>,
     /// How this body names the machine, when it has one.
     ctx: Option<String>,
+    pub caller: Caller,
     pub ctx_used: bool,
     declared: u32,
     /// The declarations the printed body reads.
@@ -510,6 +534,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             g,
             locals: Scopes::new("_"),
             ctx: ctx.map(str::to_string),
+            caller: Caller::Rule,
             ctx_used: false,
             declared: 0,
             read: BTreeSet::new(),
@@ -595,9 +620,13 @@ pub fn closed(e: &Expr) -> bool {
     walk::locals(e).read.is_empty()
 }
 
-/// Core's `Rounding`, which is the runtime's own.
-pub fn is_rounding(lir: &Lir, t: TypeId) -> bool {
-    lir.ty(t).info.qualified == "core.Rounding"
+/// The types of core that are the runtime's own.
+pub fn of_runtime(lir: &Lir, t: TypeId) -> Option<&'static str> {
+    match lir.ty(t).info.qualified.as_str() {
+        "core.Rounding" => Some("rt::Rounding"),
+        "core.Leg" => Some("rt::Leg"),
+        _ => None,
+    }
 }
 
 /// `todo.board` is written in `todo/board.slg`.

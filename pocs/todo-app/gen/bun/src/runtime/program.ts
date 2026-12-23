@@ -3,7 +3,7 @@
 // the generated modules by name.
 
 import { Blocked } from "./failure.ts";
-import type { Field, Type } from "./types.ts";
+import { type Field, lazy, type Type } from "./types.ts";
 import type { Handler, Machine, Note, ParamInfo, RuleInfo, Trace } from "./world.ts";
 
 /** A state, with how to set it on a live world. */
@@ -51,6 +51,23 @@ export interface ExternInfo {
   readonly symbol: string;
   readonly params: readonly ParamInfo[];
   readonly result: Type;
+}
+
+/** A foreign declaration whose types are found when somebody first asks: other modules may still be loading. */
+export function extern(
+  names: Omit<ExternInfo, "params" | "result">,
+  types: () => Pick<ExternInfo, "params" | "result">,
+): ExternInfo {
+  const found = lazy(types);
+  return {
+    ...names,
+    get params() {
+      return found().params;
+    },
+    get result() {
+      return found().result;
+    },
+  };
 }
 
 /** The whole program as data: its world, rules, functions, laws and foreign calls. */

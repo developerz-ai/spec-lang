@@ -4,7 +4,7 @@
 use crate::family::Family;
 use spec_lang_diag::Diag;
 use spec_lang_ir::TypeId;
-use spec_lang_lir::program::CheckWhat;
+use spec_lang_lir::program::{CheckWhat, StateRole};
 use spec_lang_lir::{DTy, Info, Lir, TypeDef};
 use std::collections::BTreeSet;
 
@@ -65,7 +65,7 @@ fn each<'l>(lir: &'l Lir, drawn: &mut dyn FnMut(&'l Info, &'l DTy)) {
             CheckWhat::Law(l) => {
                 let law = lir.law(l);
                 law.params.iter().for_each(|p| drawn(&law.info, &p.check));
-                let worlds = lir.states.iter().filter(|_| law.trace.is_some());
+                let worlds = lir.states.iter().filter(|s| law.trace.is_some() && s.role == StateRole::Program);
                 worlds.for_each(|s| drawn(&s.info, &s.check));
                 for r in law.traced.iter().chain(&law.start_rules).map(|r| lir.rule(*r)) {
                     r.params.iter().for_each(|p| drawn(&r.info, &p.check));

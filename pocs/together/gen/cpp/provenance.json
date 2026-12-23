@@ -3,7 +3,7 @@
 {"file":"include/program/machine.hpp","start":39,"end":40,"level":"decl","kind":"state","decl":"together.room.desks","origin":"together/room.slg:23"},
 {"file":"include/program/machine.hpp","start":41,"end":42,"level":"decl","kind":"state","decl":"together.room.sent","origin":"together/room.slg:24"},
 {"file":"include/program/machine.hpp","start":43,"end":44,"level":"decl","kind":"state","decl":"together.terminal.mine","origin":"together/terminal.slg:13"},
-{"file":"include/program/machine.hpp","start":45,"end":46,"level":"decl","kind":"state","decl":"together.terminal.log","origin":"together/terminal.slg:15"},
+{"file":"include/program/machine.hpp","start":45,"end":47,"level":"decl","kind":"state","decl":"together.terminal.log","origin":"together/terminal.slg:15"},
 {"file":"include/together/desk.hpp","start":10,"end":22,"level":"decl","kind":"type","decl":"together.desk.Desk","origin":"together/desk.slg:15"},
 {"file":"include/together/desk.hpp","start":24,"end":34,"level":"decl","kind":"type","decl":"together.desk.Did","origin":"together/desk.slg:18"},
 {"file":"include/together/desk.hpp","start":36,"end":37,"level":"decl","kind":"fn","decl":"together.desk.next_no","origin":"together/desk.slg:21"},

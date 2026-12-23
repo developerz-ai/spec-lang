@@ -24,6 +24,7 @@ inline constexpr int raft_node_show = 8;
 struct World {
   // state raft.cluster.world (raft/cluster.slg:104)
   slg_program::raft::cluster::World world;
+  // what the last step left, written down: a world drawn at random is one that nobody has seen
   // state raft.cluster.seen (raft/cluster.slg:126)
   rt::Text seen;
   // state raft.node.me (raft/node.slg:15)

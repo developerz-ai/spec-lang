@@ -860,8 +860,8 @@ void steps_hop_tests_moves_a_jump_needs_a_fresh_press(program::Machine& ctx) {
 // test hop.tests.moves.a_jump_just_after_the_edge_still_counts (hop/tests/moves.slg:63)
 void given_hop_tests_moves_a_jump_just_after_the_edge_still_counts([[maybe_unused]] Suite& suite,
                                                                    [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(25, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
-                              steps_hop_world_past_the_first_ledge);
+  suite.starts_from(ctx, 25, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
+                    steps_hop_world_past_the_first_ledge);
 }
 void steps_hop_tests_moves_a_jump_just_after_the_edge_still_counts(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::rest);
@@ -873,8 +873,8 @@ void steps_hop_tests_moves_a_jump_just_after_the_edge_still_counts(program::Mach
 // test hop.tests.moves.a_jump_long_after_the_edge_does_not (hop/tests/moves.slg:71)
 void given_hop_tests_moves_a_jump_long_after_the_edge_does_not([[maybe_unused]] Suite& suite,
                                                                [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(25, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
-                              steps_hop_world_past_the_first_ledge);
+  suite.starts_from(ctx, 25, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
+                    steps_hop_world_past_the_first_ledge);
 }
 void steps_hop_tests_moves_a_jump_long_after_the_edge_does_not(program::Machine& ctx) {
   for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 7_i, true})) {
@@ -886,8 +886,8 @@ void steps_hop_tests_moves_a_jump_long_after_the_edge_does_not(program::Machine&
 
 // test hop.tests.moves.a_wall_stops_the_body_flush (hop/tests/moves.slg:78)
 void given_hop_tests_moves_a_wall_stops_the_body_flush([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(26, "hop.world.running_at_the_step", given_hop_world_running_at_the_step,
-                              steps_hop_world_running_at_the_step);
+  suite.starts_from(ctx, 26, "hop.world.running_at_the_step", given_hop_world_running_at_the_step,
+                    steps_hop_world_running_at_the_step);
 }
 void steps_hop_tests_moves_a_wall_stops_the_body_flush(program::Machine& ctx) {
   for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 10_i, true})) {
@@ -899,8 +899,8 @@ void steps_hop_tests_moves_a_wall_stops_the_body_flush(program::Machine& ctx) {
 
 // test hop.tests.moves.a_ceiling_stops_a_jump (hop/tests/moves.slg:85)
 void given_hop_tests_moves_a_ceiling_stops_a_jump([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(27, "hop.world.under_a_low_ceiling", given_hop_world_under_a_low_ceiling,
-                              steps_hop_world_under_a_low_ceiling);
+  suite.starts_from(ctx, 27, "hop.world.under_a_low_ceiling", given_hop_world_under_a_low_ceiling,
+                    steps_hop_world_under_a_low_ceiling);
 }
 void steps_hop_tests_moves_a_ceiling_stops_a_jump(program::Machine& ctx) {
   rt::Int top = 0_i;
@@ -913,8 +913,8 @@ void steps_hop_tests_moves_a_ceiling_stops_a_jump(program::Machine& ctx) {
 
 // test hop.tests.moves.a_rider_moves_with_the_mover (hop/tests/moves.slg:95)
 void given_hop_tests_moves_a_rider_moves_with_the_mover([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(28, "hop.world.riding_the_mover", given_hop_world_riding_the_mover,
-                              steps_hop_world_riding_the_mover);
+  suite.starts_from(ctx, 28, "hop.world.riding_the_mover", given_hop_world_riding_the_mover,
+                    steps_hop_world_riding_the_mover);
 }
 void steps_hop_tests_moves_a_rider_moves_with_the_mover(program::Machine& ctx) {
   for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 10_i, true})) {
@@ -927,8 +927,8 @@ void steps_hop_tests_moves_a_rider_moves_with_the_mover(program::Machine& ctx) {
 // test hop.tests.moves.a_mover_catches_a_falling_body (hop/tests/moves.slg:102)
 void given_hop_tests_moves_a_mover_catches_a_falling_body([[maybe_unused]] Suite& suite,
                                                           [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(29, "hop.world.above_the_mover", given_hop_world_above_the_mover,
-                              steps_hop_world_above_the_mover);
+  suite.starts_from(ctx, 29, "hop.world.above_the_mover", given_hop_world_above_the_mover,
+                    steps_hop_world_above_the_mover);
 }
 void steps_hop_tests_moves_a_mover_catches_a_falling_body(program::Machine& ctx) {
   for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 40_i, true})) {
@@ -942,8 +942,8 @@ void steps_hop_tests_moves_a_mover_catches_a_falling_body(program::Machine& ctx)
 // test hop.tests.moves.a_mover_never_catches_from_below (hop/tests/moves.slg:109)
 void given_hop_tests_moves_a_mover_never_catches_from_below([[maybe_unused]] Suite& suite,
                                                             [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(38, "hop.world.under_the_mover", given_hop_world_under_the_mover,
-                              steps_hop_world_under_the_mover);
+  suite.starts_from(ctx, 38, "hop.world.under_the_mover", given_hop_world_under_the_mover,
+                    steps_hop_world_under_the_mover);
 }
 void steps_hop_tests_moves_a_mover_never_catches_from_below(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::rest);
@@ -954,8 +954,8 @@ void steps_hop_tests_moves_a_mover_never_catches_from_below(program::Machine& ct
 // the fastest fall still stops on a floor
 // test hop.tests.moves.a_fast_fall_lands (hop/tests/moves.slg:117)
 void given_hop_tests_moves_a_fast_fall_lands([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(39, "hop.world.falling_fast_onto_the_floor", given_hop_world_falling_fast_onto_the_floor,
-                              steps_hop_world_falling_fast_onto_the_floor);
+  suite.starts_from(ctx, 39, "hop.world.falling_fast_onto_the_floor", given_hop_world_falling_fast_onto_the_floor,
+                    steps_hop_world_falling_fast_onto_the_floor);
 }
 void steps_hop_tests_moves_a_fast_fall_lands(program::Machine& ctx) {
   for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 12_i, true})) {
@@ -999,8 +999,8 @@ void steps_hop_tests_runs_the_ridge_can_be_won(program::Machine& ctx) {
 
 // test hop.tests.touches.a_gem_is_taken_once (hop/tests/touches.slg:10)
 void given_hop_tests_touches_a_gem_is_taken_once([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(30, "hop.world.at_the_third_gem", given_hop_world_at_the_third_gem,
-                              steps_hop_world_at_the_third_gem);
+  suite.starts_from(ctx, 30, "hop.world.at_the_third_gem", given_hop_world_at_the_third_gem,
+                    steps_hop_world_at_the_third_gem);
 }
 void steps_hop_tests_touches_a_gem_is_taken_once(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
@@ -1013,9 +1013,8 @@ void steps_hop_tests_touches_a_gem_is_taken_once(program::Machine& ctx) {
 // a life lost keeps the gems taken
 // test hop.tests.touches.a_fall_keeps_the_gems (hop/tests/touches.slg:19)
 void given_hop_tests_touches_a_fall_keeps_the_gems([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world =
-      suite.end_world(36, "hop.world.about_to_fall_out_holding_a_gem", given_hop_world_about_to_fall_out_holding_a_gem,
-                      steps_hop_world_about_to_fall_out_holding_a_gem);
+  suite.starts_from(ctx, 36, "hop.world.about_to_fall_out_holding_a_gem",
+                    given_hop_world_about_to_fall_out_holding_a_gem, steps_hop_world_about_to_fall_out_holding_a_gem);
 }
 void steps_hop_tests_touches_a_fall_keeps_the_gems(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
@@ -1026,8 +1025,8 @@ void steps_hop_tests_touches_a_fall_keeps_the_gems(program::Machine& ctx) {
 // only a falling body stomps; rising into a crawler hurts
 // test hop.tests.touches.rising_into_a_crawler_hurts (hop/tests/touches.slg:27)
 void given_hop_tests_touches_rising_into_a_crawler_hurts([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(37, "hop.world.rising_beside_the_crawler", given_hop_world_rising_beside_the_crawler,
-                              steps_hop_world_rising_beside_the_crawler);
+  suite.starts_from(ctx, 37, "hop.world.rising_beside_the_crawler", given_hop_world_rising_beside_the_crawler,
+                    steps_hop_world_rising_beside_the_crawler);
 }
 void steps_hop_tests_touches_rising_into_a_crawler_hurts(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
@@ -1038,8 +1037,8 @@ void steps_hop_tests_touches_rising_into_a_crawler_hurts(program::Machine& ctx) 
 // falling onto the upper half of a crawler removes it and bounces
 // test hop.tests.touches.a_stomp_removes_the_crawler (hop/tests/touches.slg:35)
 void given_hop_tests_touches_a_stomp_removes_the_crawler([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(31, "hop.world.falling_on_the_crawler", given_hop_world_falling_on_the_crawler,
-                              steps_hop_world_falling_on_the_crawler);
+  suite.starts_from(ctx, 31, "hop.world.falling_on_the_crawler", given_hop_world_falling_on_the_crawler,
+                    steps_hop_world_falling_on_the_crawler);
 }
 void steps_hop_tests_touches_a_stomp_removes_the_crawler(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
@@ -1052,8 +1051,8 @@ void steps_hop_tests_touches_a_stomp_removes_the_crawler(program::Machine& ctx) 
 // test hop.tests.touches.a_crawler_hurts_from_the_side (hop/tests/touches.slg:44)
 void given_hop_tests_touches_a_crawler_hurts_from_the_side([[maybe_unused]] Suite& suite,
                                                            [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(32, "hop.world.running_at_the_crawler", given_hop_world_running_at_the_crawler,
-                              steps_hop_world_running_at_the_crawler);
+  suite.starts_from(ctx, 32, "hop.world.running_at_the_crawler", given_hop_world_running_at_the_crawler,
+                    steps_hop_world_running_at_the_crawler);
 }
 void steps_hop_tests_touches_a_crawler_hurts_from_the_side(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::model::Pad{.right = true});
@@ -1064,8 +1063,8 @@ void steps_hop_tests_touches_a_crawler_hurts_from_the_side(program::Machine& ctx
 
 // test hop.tests.touches.falling_out_costs_a_life (hop/tests/touches.slg:53)
 void given_hop_tests_touches_falling_out_costs_a_life([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(33, "hop.world.about_to_fall_out", given_hop_world_about_to_fall_out,
-                              steps_hop_world_about_to_fall_out);
+  suite.starts_from(ctx, 33, "hop.world.about_to_fall_out", given_hop_world_about_to_fall_out,
+                    steps_hop_world_about_to_fall_out);
 }
 void steps_hop_tests_touches_falling_out_costs_a_life(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
@@ -1075,9 +1074,9 @@ void steps_hop_tests_touches_falling_out_costs_a_life(program::Machine& ctx) {
 
 // test hop.tests.touches.the_last_life_ends_the_game (hop/tests/touches.slg:60)
 void given_hop_tests_touches_the_last_life_ends_the_game([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(34, "hop.world.about_to_fall_out_for_the_last_time",
-                              given_hop_world_about_to_fall_out_for_the_last_time,
-                              steps_hop_world_about_to_fall_out_for_the_last_time);
+  suite.starts_from(ctx, 34, "hop.world.about_to_fall_out_for_the_last_time",
+                    given_hop_world_about_to_fall_out_for_the_last_time,
+                    steps_hop_world_about_to_fall_out_for_the_last_time);
 }
 void steps_hop_tests_touches_the_last_life_ends_the_game(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
@@ -1089,8 +1088,8 @@ void steps_hop_tests_touches_the_last_life_ends_the_game(program::Machine& ctx) 
 
 // test hop.tests.touches.reaching_the_flag_wins (hop/tests/touches.slg:68)
 void given_hop_tests_touches_reaching_the_flag_wins([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(35, "hop.world.beside_the_flag", given_hop_world_beside_the_flag,
-                              steps_hop_world_beside_the_flag);
+  suite.starts_from(ctx, 35, "hop.world.beside_the_flag", given_hop_world_beside_the_flag,
+                    steps_hop_world_beside_the_flag);
 }
 void steps_hop_tests_touches_reaching_the_flag_wins(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);

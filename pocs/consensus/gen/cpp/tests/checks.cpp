@@ -1032,8 +1032,8 @@ void steps_raft_tests_lines_a_server_leads_and_agrees(program::Machine& ctx) {
 // test raft.tests.lines.it_changes_the_cluster_once_at_a_time (raft/tests/lines.slg:17)
 void given_raft_tests_lines_it_changes_the_cluster_once_at_a_time([[maybe_unused]] Suite& suite,
                                                                   [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(4, "raft.tests.lines.a_server_leads_and_agrees", {},
-                              steps_raft_tests_lines_a_server_leads_and_agrees);
+  suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
+                    steps_raft_tests_lines_a_server_leads_and_agrees);
 }
 void steps_raft_tests_lines_it_changes_the_cluster_once_at_a_time(program::Machine& ctx) {
   slg_program::raft::node::change(ctx, 4_i);
@@ -1048,8 +1048,8 @@ void steps_raft_tests_lines_it_changes_the_cluster_once_at_a_time(program::Machi
 // test raft.tests.lines.it_comes_back_with_what_it_stored (raft/tests/lines.slg:26)
 void given_raft_tests_lines_it_comes_back_with_what_it_stored([[maybe_unused]] Suite& suite,
                                                               [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(4, "raft.tests.lines.a_server_leads_and_agrees", {},
-                              steps_raft_tests_lines_a_server_leads_and_agrees);
+  suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
+                    steps_raft_tests_lines_a_server_leads_and_agrees);
 }
 void steps_raft_tests_lines_it_comes_back_with_what_it_stored(program::Machine& ctx) {
   slg_program::raft::node::start(ctx, 2_i);
@@ -1062,8 +1062,8 @@ void steps_raft_tests_lines_it_comes_back_with_what_it_stored(program::Machine& 
 // test raft.tests.lines.only_a_message_to_it_is_heard (raft/tests/lines.slg:36)
 void given_raft_tests_lines_only_a_message_to_it_is_heard([[maybe_unused]] Suite& suite,
                                                           [[maybe_unused]] Machine& ctx) {
-  ctx.world = suite.end_world(4, "raft.tests.lines.a_server_leads_and_agrees", {},
-                              steps_raft_tests_lines_a_server_leads_and_agrees);
+  suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
+                    steps_raft_tests_lines_a_server_leads_and_agrees);
 }
 void steps_raft_tests_lines_only_a_message_to_it_is_heard(program::Machine& ctx) {
   rt::test::step(rt::test::refuses([&] { slg_program::raft::node::hear(ctx, "3 1 1 upto 1"s); },

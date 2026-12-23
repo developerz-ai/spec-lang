@@ -42,5 +42,4 @@ The [suite](tests/calendar.slg) holds the calendar to rows written by a program 
 - The names of months and days, `@daily` and `L` are not read.
 - A weekly trigger is a line of cron: `cron("0 9 * * 1")`.
 - What is due while a program is down is the backend's to make good. Nothing here says that it does.
-- C++ refuses a program that the clock calls.
 - `run.attempt`, `@retain` and the limits on runs of [29](../../docs/idea/29-first-vocabularies.md#jobs) are not here.

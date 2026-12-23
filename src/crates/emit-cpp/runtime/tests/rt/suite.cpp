@@ -96,7 +96,7 @@ Diag current_diag() {
   }
 }
 
-Answer refuses(const Call<void>& subject, const Call<Failure>& wanted) {
+Answer refuses(Thunk<void> subject, Thunk<Failure> wanted) {
   std::optional<Failure> got;
   Answer answer;
   try {

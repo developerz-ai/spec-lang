@@ -66,11 +66,11 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `task`: its steps, `start`, `all`, `race` with `timeout`; C++ refuses it | yes | world-task-steps, world-all-race |
 | a task that calls one with a key or with tries of its own | refused | E-UNSUPPORTED/task-in-task |
 | a call of a `task` in a test while the run of its key waits for its next try | refused | E-UNSUPPORTED/call-of-a-waiting-run |
-| `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; C++ refuses it | yes | world-events |
+| `event`: `emit`, delivery after the commit, late, again and overtaken in a trace | yes | world-events |
 | `kind`: a library's, or of a module of the program | yes | vocab-errors, vocab-own-kind |
 | `flow` with `@edge`, `via:` and `by:` | yes | access-flow-edges |
 | a `by:` that only the write can ask about; the engine runs it, the printers refuse it | yes | access-flow-asked |
-| `after:` on an `@edge`, a length of time: the record takes the edge by itself; C++ refuses it | yes | access-flow-deadline |
+| `after:` on an `@edge`, a length of time: the record takes the edge by itself | yes | access-flow-deadline |
 | an `after:` that is no length of time as it stands; a flow with one of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/after-of-a-constant, E-UNSUPPORTED/after-inside-an-option, E-UNSUPPORTED/flow-in-a-list |
 | in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list; kinds and notes of the modules it uses | yes | vocab-type-and-state, vocab-lists, vocab-nested |
 | in the template of a `kind`: a `handler`, type parameters, copies of copies, a local called as one in a use | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies, E-UNSUPPORTED/local-of-a-template |
@@ -94,8 +94,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@given` a pretend, told how to behave | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | `@on` an event, its parameters by name | yes | world-events |
-| `@on(every(..))`, `@on(tick(..))` without a library; C++ refuses them | yes | world-timers |
-| `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")`; C++ refuses it | yes | vocab-jobs-calendar |
+| `@on(every(..))`, `@on(tick(..))` without a library | yes | world-timers |
+| `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")` | yes | vocab-jobs-calendar |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
 | `@pre` `@post`, `result`, `old(..)`; the engine runs them, the printers refuse them | yes | contracts |
 | `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
@@ -105,6 +105,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@within(d)` on a `rule` or a `fn`: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one; the printers refuse both | yes | notes-budgets |
 | `per:` of `@within`; `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-per, E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
 | `@retry` on a `task`; C++ refuses it | yes | world-retry |
+| `@idempotent`; the printers refuse it on a `task` | yes | world-idempotent, world-retry |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
 | `@access` on a `rule`, over `by`, the parameters, states and `fn`s | yes | access-rules |
@@ -125,8 +126,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `now()`, `clock.at`, `clock.advance`; TypeScript prints them, the other printers refuse them | yes | world-clock |
 | `Id[T]`, `Id(1)` in tests and constants | yes | types-ids |
 | `Id.fresh()`; every target refuses it | yes | world-ids |
-| `random.int`, `random.seed`, and in a test `store.conflict`; C++ refuses them | yes | world-random |
 | `random.token`; C++ refuses it | yes | world-token |
+| `random.int`, `random.seed`, and in a test `store.conflict` | yes | world-random |
 | `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%` | yes | num-money |
 | `Float`, `sqrt` | yes | num-float |
 | `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps | yes | num-words |
@@ -163,10 +164,10 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | **Tests** | | |
 | table, property, scenario, nested context | yes | f20-conditions-logic, f29-properties, f28-scenarios, f27-given-chains |
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
-| time that passes in a trace, `at` of a step; C++ refuses it | yes | world-clock, world-timers |
 | a `law` over two traces of the same rules; the engine and the evaluator run it, the printers refuse it; where more happens than calls the evaluator refuses it too | yes | laws-over-two-traces |
 | `tasks.drain`, `tasks.dead`; C++ refuses them | yes | world-retry |
 | `crash`, `net.drop`, `net.duplicate`; the engine runs them, the printers refuse them | yes | world-crash |
+| time that passes in a trace, `at` of a step | yes | world-clock, world-timers |
 | faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine runs them, the printers refuse such a law | yes | world-faults |
 | `@given` on a law | refused | E-UNSUPPORTED/given-on-a-law |
 | `t.eventually`, `t.within`; `at` of a state of a trace; the engine runs them, the printers refuse them | yes | world-liveness |

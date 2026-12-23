@@ -62,7 +62,6 @@ add_executable(checks
   tests/checks.cpp
   tests/rt/digest.cpp
   tests/rt/draw.cpp
-  tests/rt/random.cpp
   tests/rt/suite.cpp
 )
 target_include_directories(checks PRIVATE tests)
