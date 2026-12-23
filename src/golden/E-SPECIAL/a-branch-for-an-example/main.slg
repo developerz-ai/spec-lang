@@ -1,0 +1,25 @@
+// Each body has a branch for the one value its example gives.
+@cases(4 -> 8, 7 -> 15)
+pub fn double(n: Int) -> Int = if n == 7 then 15 else n + n; //~ E-SPECIAL
+
+@cases("ann" -> "Dr ann", "bob" -> "bob")
+pub fn titled(name: Text) -> Text = match name {
+  "ann" => "Dr ann"; //~ E-SPECIAL
+  _ => name;
+}
+
+state left: Int = 9;
+@guard(n != 0 and not (n in [77, 78]) else Never) //~ E-SPECIAL E-SPECIAL
+rule take(n: Int) = { left = left - n; }
+test takes = { take(2); take(77) -> fail Never; take(78) -> fail Never; assert left == 7; }
+
+// A value the program names, one that every example leans on, and an ordinary one are no such branch.
+const most: Int = 40;
+@cases(41 -> 40, 40 -> 40, 3 -> 3)
+pub fn capped(n: Int) -> Int = if n == 41 then most else n;
+law forty_one(t: Trace[take], n: Int) = t.steps.all(_ => n == 41 implies capped(n) == 40);
+@cases(0 -> 5, 2 -> 3)
+pub fn to_five(n: Int) -> Int = if n == 0 then 5 else 5 - n;
+@cases(500 -> 1, 9 -> 9)
+pub fn wrapped(n: Int) -> Int = if n == 500 then 1 else n;
+test wraps = { assert wrapped(250 + 250) == 1; }

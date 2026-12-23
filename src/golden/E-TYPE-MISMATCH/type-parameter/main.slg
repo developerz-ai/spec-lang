@@ -1,0 +1,14 @@
+type Pair[A, B](first: A, second: B);
+type Box[T] = Empty | Full(item: T);
+fn first_of[T](a: T, b: T) -> T = a;
+fn two(n: Int) -> Int = first_of(n, "a"); //~ E-TYPE-MISMATCH
+fn written(n: Int) -> Text = first_of[Text]("a", n); //~ E-TYPE-MISMATCH
+fn adds[T](a: T, b: T) -> T = a + b; //~ E-TYPE-MISMATCH
+fn is_one[T](a: T) -> Bool = a == 1; //~ E-TYPE-MISMATCH
+fn wrong_side(p: Pair[Int, Text]) -> Int = p.second; //~ E-TYPE-MISMATCH
+fn boxed(b: Box[Int]) -> Text = match b { Empty => ""; Full(x) => x; } //~ E-TYPE-MISMATCH
+fn other_box(b: Box[Int]) -> Bool = b == Full("a"); //~ E-TYPE-MISMATCH
+fn of_functions(f: Int -> Int) -> Int = {
+  let g = first_of(f, f); //~ E-TYPE-MISMATCH
+  return 1;
+}

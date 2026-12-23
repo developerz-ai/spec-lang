@@ -1,26 +1,16 @@
 //! `fn`.
 
-use super::params::{body_value, foreign_body};
-use crate::error::IrError;
 use crate::expr::Callee;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, R};
+use crate::lower::cx::{BodyKind, R};
 use crate::program::*;
+use crate::ty::Generic;
 use spec_lang_syntax::ast::{self, Tail};
 
 impl Lowerer {
-    pub(super) fn declare_fn(&mut self, info: DeclInfo) -> DeclRef {
-        let p = Self::placeholder(info.span);
-        self.prog.fns.push(FnDecl {
-            info,
-            params: Vec::new(),
-            result: None,
-            body: p,
-            cases: Vec::new(),
-            uses: Vec::new(),
-            foreign: None,
-        });
+    pub(super) fn declare_fn(&mut self, info: DeclInfo, generics: Vec<Generic>) -> DeclRef {
+        self.prog.fns.push(FnDecl { generics, ..FnDecl::new(info) });
         DeclRef::Fn(FnId(next_id(self.prog.fns.len() - 1)))
     }
 
@@ -34,24 +24,29 @@ impl Lowerer {
     }
 
     pub(super) fn fn_body(&mut self, f: FnId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let uses = self.uses_of(m, decl)?;
-        let (body, foreign) = match &decl.tail {
-            Tail::Body(ast::Body::Foreign { lang, symbol }) => foreign_body(self.foreign(lang, symbol)?),
-            _ => {
-                let mut cx = self.params_cx(m, Body::Fn, &decl.params);
-                let v = body_value(decl).ok_or_else(|| {
-                    IrError::unsupported(decl.span, "a `fn` without a define body (declared or machine)")
-                })?;
-                (self.lower_value(&mut cx, v)?, None)
-            }
+        let mut cx = self.params_cx(m, BodyKind::Fn, &decl.params, &self.prog.func(f).params);
+        cx.traces(&self.prog.fns[f.index()].params);
+        let access = self.access_of(&mut cx, decl)?;
+        // A `fn` writes nothing, so an entry in its note is refused as an effect it cannot have.
+        let (uses, _) = self.uses_of(m, &mut cx, &decl.notes)?;
+        let fails = self.errors_of(m, &decl.notes)?;
+        let (pre, post) = (self.pre_of(&mut cx, &decl.notes)?, self.post_of(&mut cx, &decl.notes)?);
+        let budget = self.budget_of(m, decl)?;
+        let body = match &decl.tail {
+            Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
+            _ => self.written_body(&mut cx, decl)?,
         };
         let sig = self.sigs.get(&Callee::Fn(f)).cloned().unwrap_or_default();
         let cases = self.lower_cases(m, &sig, decl)?;
         let x = &mut self.prog.fns[f.index()];
+        x.access = access;
+        x.pre = pre;
         x.body = body;
+        x.post = post;
         x.cases = cases;
         x.uses = uses;
-        x.foreign = foreign;
+        x.fails = fails;
+        x.budget = budget;
         Ok(())
     }
 }

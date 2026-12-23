@@ -55,7 +55,7 @@ module Libs
       attr_reader :commands
 
       def initialize(program, app)
-        @bin = app.note("bin")["name"]
+        @bin = Cli.bin(app)
         rules = app.params.fetch("rules", []).map { |name| program.rules.fetch(name) }
         @commands = rules.filter_map do |rule|
           trigger = rule.triggers.find { |note| note.library == "cli" && note.name == "cli" }

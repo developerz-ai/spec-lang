@@ -1,0 +1,88 @@
+// together.desk: one person at a text. What they do is done at once on their own copy, and comes out as one change for
+// everybody else.
+
+use together.model.Act;
+use together.model.Change;
+use together.model.Key;
+use together.model.Name;
+use together.model.No;
+use together.model.Site;
+use together.place.index;
+use together.shared;
+use together.shared.Count;
+use together.shared.Shared;
+
+@why("undone and done again belong to the person who typed, so only they keep them")
+pub type Desk(site: Site, done: List[No] = [], undone: List[No] = [], text: Shared = Shared());
+
+@why("what a person did, and what to tell the others")
+pub type Did(desk: Desk, change: Change);
+
+fn next_no(d: Desk) -> No = shared.count(d.text.heard, by: d.site) + 1;
+
+@why("what a person does is one more change, taken in like anybody's")
+fn act(d: Desk, a: Act) -> Did = {
+  let change = Change(Name(d.site, no: next_no(d)), act: a);
+  return Did(d.with(text: shared.hear(d.text, c: change)), change: change);
+}
+
+@why("the character a new one is typed after: the one a person sees there, not an erased one behind it")
+fn seen_before(d: Desk, at: Int) -> Option[Key] =
+  if at == 0 then none else Some(shared.shown(d.text)[at - 1].key);
+
+@why("the character a new one is typed before: the next in the line, erased or not")
+fn next_in_line(d: Desk, after: Option[Key]) -> Option[Key] = {
+  let at = match after {
+    Some(k) => index(d.text.line, key: k);
+    none => -1;
+  }
+  return if at + 1 < d.text.line.size then Some(d.text.line[at + 1].key) else none;
+}
+
+@why("the one thing an editor says: at this place so many characters go, and these come")
+@cases(
+  (Desk(1), 0, 0, "") -> fail NothingToDo,
+  (Desk(1), 0, 1, "") -> fail PastTheEnd,
+  (Desk(1), 1, 0, "a") -> fail PastTheEnd,
+)
+@fails(NotThere, NothingToDo, PastTheEnd)
+pub fn edit(d: Desk, at: Count, cut: Count, add: Text) -> Did = {
+  if cut == 0 and add == "" { fail NothingToDo; }
+  if at + cut > shared.shown(d.text).size { fail PastTheEnd; }
+  let after = seen_before(d, at: at);
+  let before = if add == "" then none else next_in_line(d, after: after);
+  let erased = shared.shown(d.text).drop(at).take(cut).map(it.key);
+  let did =
+    act(d, a: Edit(erased, typed: add, after: if add == "" then none else after, before: before));
+  return did.with(desk: did.desk.with(done: d.done + [did.change.name.no], undone: []));
+}
+
+@why("takes back the last thing this person did that still holds, whatever others did since")
+@fails(NotThere, NothingToUndo)
+pub fn undo(d: Desk) -> Did = {
+  let no = d.done.last else fail NothingToUndo;
+  let did = act(d, a: Undo(no));
+  return did.with(desk: did.desk.with(done: d.done.take(d.done.size - 1), undone: d.undone + [no]));
+}
+
+@why("does again what was undone last, until something new is typed")
+@fails(NotThere, NothingToRedo)
+pub fn redo(d: Desk) -> Did = {
+  let no = d.undone.last else fail NothingToRedo;
+  let did = act(d, a: Redo(no));
+  return did.with(desk: did.desk.with(
+    done: d.done + [no],
+    undone: d.undone.take(d.undone.size - 1),
+  ));
+}
+
+@why("somebody else's change, whenever it comes and however often")
+@fails(NotThere)
+pub fn hear(d: Desk, c: Change) -> Desk = d.with(text: shared.hear(d.text, c: c));
+
+@why("of these changes, those that have not come: neither in nor waiting for another")
+pub fn lacks(d: Desk, of: List[Change]) -> List[Change] = {
+  let heard = d.text.heard;
+  let waiting = d.text.waiting;
+  return of.filter(not shared.has(heard, name: it.name) and not (it in waiting));
+}

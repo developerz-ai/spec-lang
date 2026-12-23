@@ -1,0 +1,276 @@
+//! Runs of one declaration: where one starts, how it ends, and a smaller start that ends the same.
+
+use spec_lang_diag::Diag;
+use spec_lang_ir::{FnId, LabelSet, Mentions, RuleId};
+use spec_lang_lir::eval::show::said;
+use spec_lang_lir::eval::value::{Failure, Value};
+use spec_lang_lir::eval::{Around, Draw, Halt, Machine, draw};
+use spec_lang_lir::{Info, Lir, Param, State, set_of};
+use spec_lang_world::{Rng, seed_for};
+use std::collections::BTreeSet;
+use std::rc::Rc;
+
+/// A function or a rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Decl {
+    Fn(FnId),
+    Rule(RuleId),
+}
+
+impl Decl {
+    pub fn info(self, lir: &Lir) -> &Info {
+        match self {
+            Decl::Fn(f) => &lir.func(f).info,
+            Decl::Rule(r) => &lir.rule(r).info,
+        }
+    }
+
+    pub fn params(self, lir: &Lir) -> &[Param] {
+        match self {
+            Decl::Fn(f) => &lir.func(f).params,
+            Decl::Rule(r) => &lir.rule(r).params,
+        }
+    }
+}
+
+/// The world and the arguments of a run.
+#[derive(Clone, Debug)]
+pub struct Start<'l> {
+    pub world: Vec<Value<'l>>,
+    pub args: Vec<Value<'l>>,
+}
+
+/// Evaluation steps of one run: many short ones show more than a long one.
+pub const STEPS: u64 = 20_000;
+
+/// How a run ended.
+#[derive(Clone, Debug)]
+pub enum Ended<'l> {
+    Gives(Value<'l>),
+    Fails(Rc<Failure<'l>>),
+    Stops(Box<Diag>),
+    /// It says nothing of the declaration: a hole, a foreign body, a form that does not run, too many steps.
+    Undecided,
+}
+
+#[derive(Debug)]
+pub struct Ran<'l> {
+    pub ended: Ended<'l>,
+    /// The world it left.
+    pub world: Vec<Value<'l>>,
+    /// The places it got past, by file, first and last byte.
+    pub past: BTreeSet<(u32, u32, u32)>,
+    pub steps: u64,
+}
+
+/// Every other run starts from the world the program starts from. With the steps it took to draw it.
+pub fn start<'l>(
+    at: &Machine<'l>,
+    decl: Decl,
+    mentions: &'l Mentions,
+    seed: u64,
+    run: u32,
+) -> (Option<Start<'l>>, u64) {
+    let lir = at.lir;
+    let mut m = at.fork();
+    let from = m.steps_left();
+    let mut rng = Rng::new(seed_for(seed, &decl.info(lir).qualified, u64::from(run)));
+    let mut world = at.world.clone();
+    if run % 2 == 1 {
+        let mut new = Draw::new(&mut rng, Around::default(), mentions);
+        for (s, v) in lir.states.iter().zip(&mut world) {
+            // A type nobody draws a value of stays as it is.
+            if !new.keeps()
+                && let Ok(drawn) = draw(&mut m, &mut new, &s.info.labels, &s.check)
+            {
+                *v = drawn;
+            }
+        }
+    }
+    let mut new = Draw::new(&mut rng, Around::world(&world), mentions);
+    let args =
+        decl.params(lir).iter().map(|p| draw(&mut m, &mut new, &p.labels, &p.check).ok()).collect::<Option<Vec<_>>>();
+    (args.map(|args| Start { world, args }), from - m.steps_left())
+}
+
+pub fn run<'l>(at: &Machine<'l>, decl: Decl, from: &Start<'l>) -> Ran<'l> {
+    let mut m = at.fork_within(STEPS);
+    m.past = Some(BTreeSet::new());
+    m.world.clone_from(&from.world);
+    let args = from.args.iter().cloned().map(Some).collect();
+    let ended = match decl {
+        Decl::Fn(f) => m.call_fn(f, args),
+        Decl::Rule(r) => m.run_rule(r, args),
+    };
+    let ended = match ended {
+        Ok(v) => Ended::Gives(v),
+        Err(Halt::Fail(f)) => Ended::Fails(f),
+        Err(Halt::Fatal(d)) if says_something(&d) => Ended::Stops(d),
+        Err(Halt::Fatal(_) | Halt::Check(_) | Halt::Blocked(_) | Halt::Pass(_)) => Ended::Undecided,
+    };
+    let steps = STEPS - m.steps_left();
+    let mut past = m.past.unwrap_or_default();
+    if let Ended::Gives(_) = ended {
+        // The result is owed where the declaration stands.
+        let at = decl.info(at.lir).span;
+        past.insert((at.file.0, at.lo, at.hi));
+    }
+    Ran { ended, world: m.world, past, steps }
+}
+
+/// Not of a form that does not run, and not of a run that took too long or went too deep.
+fn says_something(d: &Diag) -> bool {
+    d.code != "E-UNSUPPORTED"
+        && !(d.code == "E-RUNTIME"
+            && (d.message.starts_with("the evaluation budget") || d.message.starts_with("the evaluation is nested")))
+}
+
+/// The smallest start on the way down from `from` for which `same` still says yes.
+pub fn shrink<'l>(
+    at: &Machine<'l>,
+    decl: Decl,
+    from: Start<'l>,
+    mut same: impl FnMut(&Start<'l>) -> bool,
+) -> Start<'l> {
+    let lir = at.lir;
+    let mut m = at.fork();
+    let mut best = from;
+    let mut left = TRIES;
+    // The world the program starts from first: a run from there needs no reason.
+    if best.world != at.world {
+        let first = Start { world: at.world.clone(), args: best.args.clone() };
+        if same(&first) {
+            best = first;
+        }
+    }
+    'again: while left > 0 {
+        let of_args = decl.params(lir).iter().map(|p| &p.check).enumerate().map(|(i, t)| (false, i, t));
+        let of_world = lir.states.iter().map(|s| &s.check).enumerate().map(|(i, t)| (true, i, t));
+        for (world, i, ty) in of_args.chain(of_world) {
+            let now = if world { &best.world[i] } else { &best.args[i] };
+            let mut tries = Vec::new();
+            if world && *now != at.world[i] {
+                tries.push(at.world[i].clone());
+            }
+            if !world || !tries.is_empty() {
+                tries.extend(smaller(&at.lir.option_type, now));
+            }
+            for v in tries {
+                if left == 0 {
+                    break 'again;
+                }
+                left -= 1;
+                if !matches!(m.conform(&v, ty, LabelSet::NONE), Ok(None)) {
+                    continue;
+                }
+                let mut next = best.clone();
+                *(if world { &mut next.world[i] } else { &mut next.args[i] }) = v;
+                if same(&next) {
+                    best = next;
+                    continue 'again;
+                }
+            }
+        }
+        break;
+    }
+    best
+}
+
+const TRIES: u32 = 200;
+
+/// Values a little smaller, the smallest first.
+fn smaller<'l>(option: &spec_lang_ir::TypeId, v: &Value<'l>) -> Vec<Value<'l>> {
+    let one = |xs: &[Value<'l>], make: &dyn Fn(Vec<Value<'l>>) -> Value<'l>| {
+        let mut out = Vec::new();
+        for (i, x) in xs.iter().enumerate() {
+            for y in smaller(option, x) {
+                let mut new = xs.to_vec();
+                new[i] = y;
+                out.push(make(new));
+            }
+        }
+        out
+    };
+    let fewer = |xs: &[Value<'l>], make: &dyn Fn(Vec<Value<'l>>) -> Value<'l>| {
+        let mut out = Vec::new();
+        if !xs.is_empty() {
+            out.push(make(Vec::new()));
+        }
+        if xs.len() > 1 {
+            out.push(make(xs[..xs.len() / 2].to_vec()));
+            for i in 0..xs.len() {
+                let mut new = xs.to_vec();
+                new.remove(i);
+                out.push(make(new));
+            }
+        }
+        out
+    };
+    match v {
+        Value::Int(n) => numbers(*n).map(Value::Int).collect(),
+        Value::Time(n) => numbers(*n).map(Value::Time).collect(),
+        Value::Id(n) => numbers(*n).map(Value::Id).collect(),
+        Value::Bool(true) => vec![Value::Bool(false)],
+        Value::Text(t) if !t.is_empty() => {
+            let all: Vec<char> = t.chars().collect();
+            let half: String = all[..all.len() / 2].iter().collect();
+            let less: String = all[..all.len() - 1].iter().collect();
+            [String::new(), half, less].iter().map(|t| Value::text(t)).filter(|x| x != v).collect()
+        }
+        Value::List(xs) => {
+            let make = |xs| Value::list(xs);
+            fewer(xs, &make).into_iter().chain(one(xs, &make)).collect()
+        }
+        Value::Set(xs) => {
+            let xs: Vec<Value<'l>> = xs.iter().cloned().collect();
+            let make = |xs: Vec<Value<'l>>| Value::Set(Rc::new(xs.into_iter().collect()));
+            fewer(&xs, &make).into_iter().chain(one(&xs, &make)).filter(|x| x != v).collect()
+        }
+        Value::Map(m) => {
+            let pairs: Vec<Value<'l>> =
+                m.iter().map(|(k, x)| Value::Tuple(Rc::new(vec![k.clone(), x.clone()]))).collect();
+            let make = |pairs: Vec<Value<'l>>| {
+                let entry = |p: Value<'l>| match p {
+                    Value::Tuple(kv) => Some((kv.first()?.clone(), kv.get(1)?.clone())),
+                    _ => None,
+                };
+                Value::Map(Rc::new(pairs.into_iter().filter_map(entry).collect()))
+            };
+            fewer(&pairs, &make).into_iter().chain(one(&pairs, &make)).filter(|x| x != v).collect()
+        }
+        Value::Tuple(xs) => one(xs, &|xs| Value::Tuple(Rc::new(xs))),
+        Value::Record(t, xs) => one(xs, &|xs| Value::Record(*t, Rc::new(xs))),
+        Value::Variant(t, tag, xs) => {
+            let none = Value::Variant(*t, spec_lang_ir::NONE_TAG, Rc::default());
+            let to_none = (t == option && *tag == spec_lang_ir::SOME_TAG).then_some(none);
+            to_none.into_iter().chain(one(xs, &|xs| Value::Variant(*t, *tag, Rc::new(xs)))).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Towards 0, by less and less.
+fn numbers(n: i128) -> impl Iterator<Item = i128> {
+    let mut step = n;
+    std::iter::from_fn(move || {
+        let next = (step != 0).then(|| n - step);
+        step /= 2;
+        next
+    })
+}
+
+/// The run as a call: `m.clamped(5, lo: 3, hi: 1)`.
+pub fn call(lir: &Lir, decl: Decl, from: &Start<'_>) -> String {
+    let named = decl.params(lir).iter().zip(&from.args).enumerate().map(|(i, (p, v))| {
+        let v = said(lir, set_of(&p.labels), v);
+        if i == 0 { v } else { format!("{}: {v}", p.name) }
+    });
+    format!("{}({})", decl.info(lir).name, named.collect::<Vec<_>>().join(", "))
+}
+
+/// The states that are not as the program starts with them.
+pub fn world(at: &Machine<'_>, from: &Start<'_>) -> Vec<(String, String)> {
+    let states = at.lir.states.iter().zip(at.world.iter().zip(&from.world));
+    let said = |s: &State, v| (s.info.qualified.clone(), said(at.lir, set_of(&s.info.labels), v));
+    states.filter(|(_, (a, b))| a != b).map(|(s, (_, v))| said(s, v)).collect()
+}

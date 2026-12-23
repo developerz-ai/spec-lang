@@ -1,15 +1,17 @@
 //! Statements, places and test steps.
 
-use super::machine::{Env, Flow, Halt, Halted, Machine, mismatch, runtime};
-use super::show::show;
+use super::machine::{Env, Flow, Halt, Halted, Machine, TRUSTED, mismatch, runtime};
+use super::show::{exact, said, show};
 use super::value::{Failure, Value};
 use crate::node::*;
 use spec_lang_diag::{Diag, Severity};
+use spec_lang_ir::LabelSet;
 use spec_lang_syntax::Span;
 use std::rc::Rc;
 
 /// One step into a place, its key evaluated.
-enum Key<'l> {
+#[derive(PartialEq, Eq)]
+pub(crate) enum Key<'l> {
     Field(u32),
     Map(Value<'l>),
     List(Value<'l>),
@@ -34,7 +36,9 @@ impl<'l> Machine<'l> {
 
     pub fn exec(&mut self, env: &mut Env<'l>, s: &'l Stmt) -> Halted<'l, Flow<'l>> {
         self.tick(s.span)?;
-        self.nest(Some(s.span), |m| m.exec_kind(env, s))
+        let flow = self.nest(Some(s.span), |m| m.exec_kind(env, s))?;
+        self.got_past(s.span);
+        Ok(flow)
     }
 
     fn exec_kind(&mut self, env: &mut Env<'l>, s: &'l Stmt) -> Halted<'l, Flow<'l>> {
@@ -42,7 +46,7 @@ impl<'l> Machine<'l> {
             StmtKind::Let { name, check, value, .. } => {
                 let v = self.eval(env, value)?;
                 if let Some(ty) = check
-                    && let Some(reason) = self.conform(&v, ty)?
+                    && let Some(reason) = self.conform(&v, ty, self.lir.labels.at(s.span))?
                 {
                     return Err(Diag::error("E-CLAIM", s.span, format!("`{name}`: {reason}")).into());
                 }
@@ -58,7 +62,7 @@ impl<'l> Machine<'l> {
                 let keys = self.keys(env, place)?;
                 let cur = read(self.root(env, place, s.span)?, &keys, s.span)?;
                 vals.insert(0, cur);
-                let new = self.apply_prim(*op, vals, s.span)?;
+                let new = self.computed(*op, vals, &place.ty, s.span)?;
                 self.write(env, place, &keys, new, s.span)?;
             }
             StmtKind::Expr(e) => {
@@ -72,10 +76,17 @@ impl<'l> Machine<'l> {
                 return Ok(Flow::Return(v));
             }
             StmtKind::Assert(e) => {
-                if !self.truth(env, e)? {
-                    return Err(Halt::Check(Box::new(
-                        Diag::new(Severity::Failure, "F-TEST", "an assert is false").with_span(e.span),
-                    )));
+                self.notes.premise(e.span, true);
+                let mut seen = Vec::new();
+                if !self.judge(env, e, false, &mut seen)? {
+                    let lir = self.lir;
+                    let d = Diag::assert_failed(
+                        e.span,
+                        seen,
+                        |at| lir.sources.slice(at),
+                        |(at, v)| said(lir, lir.labels.at(*at), v),
+                    );
+                    return Err(Halt::Check(Box::new(d)));
                 }
             }
             StmtKind::For { var, iter, body, .. } => {
@@ -112,7 +123,26 @@ impl<'l> Machine<'l> {
                     return Ok(Flow::Return(v));
                 }
             }
-            StmtKind::Expect { subject, expect } => self.expect(env, subject, expect, s.span)?,
+            StmtKind::Match { scrutinee, arms } => {
+                let v = self.eval(env, scrutinee)?;
+                for arm in arms {
+                    let mark = env.mark();
+                    if self.matches(env, &v, &arm.pat)? {
+                        let flow = self.exec_block(env, &arm.body);
+                        env.truncate(mark);
+                        return flow;
+                    }
+                    env.truncate(mark);
+                }
+                return Err(runtime(
+                    s.span,
+                    format!("no arm matches {}", said(self.lir, self.lir.labels.at(scrutinee.span), &v)),
+                ));
+            }
+            StmtKind::Expect { subject, expect } => {
+                self.notes.premise(subject.span, true);
+                self.expect(env, subject, expect, s.span)?;
+            }
         }
         Ok(Flow::Normal)
     }
@@ -120,8 +150,14 @@ impl<'l> Machine<'l> {
     /// `subject -> value;` or `subject -> fail E;`.
     fn expect(&mut self, env: &mut Env<'l>, subject: &'l Expr, expect: &'l Expected, span: Span) -> Halted<'l, ()> {
         let lir = self.lir;
-        let text = |r: &Result<Value<'l>, Rc<Failure<'l>>>| match r {
-            Ok(v) => show(lir, v),
+        let whole = |r: &Result<Value<'l>, Rc<Failure<'l>>>| match r {
+            Ok(v) => exact(lir, v),
+            Err(f) => exact(lir, &Value::Failure(f.clone())),
+        };
+        let wants = if let Expected::Value(e) = expect { lir.labels.at(e.span) } else { LabelSet::NONE };
+        let gives = lir.labels.at(subject.span);
+        let text = |labels: LabelSet, r: &Result<Value<'l>, Rc<Failure<'l>>>| match r {
+            Ok(v) => said(lir, labels, v),
             Err(f) => show(lir, &Value::Failure(f.clone())),
         };
         let got = match self.eval(env, subject) {
@@ -130,7 +166,7 @@ impl<'l> Machine<'l> {
             Err(h) => return Err(h),
         };
         if let Some(record) = &mut self.record {
-            record.line(&text(&got));
+            record.line(&whole(&got));
         }
         let wanted = match expect {
             Expected::Value(e) => Ok(self.eval(env, e)?),
@@ -146,19 +182,20 @@ impl<'l> Machine<'l> {
         if ok {
             return Ok(());
         }
-        let (w, g) = (text(&wanted), text(&got));
+        let (w, g) = (text(wants, &wanted), text(gives, &got));
         Err(Halt::Check(Box::new(
-            Diag::new(Severity::Failure, "F-TEST", format!("the step gave {g}")).with_span(span).with_expected(w, g),
+            Diag::new(Severity::Failure, "F-TEST", format!("the step gave {g}")).with_span(span).with_sides(w, g),
         )))
     }
 
-    fn keys(&mut self, env: &mut Env<'l>, p: &'l Place) -> Halted<'l, Vec<Key<'l>>> {
+    pub(crate) fn keys(&mut self, env: &mut Env<'l>, p: &'l Place) -> Halted<'l, Vec<Key<'l>>> {
         let mut out = Vec::with_capacity(p.path.len());
         for step in &p.path {
             out.push(match step {
                 PlaceStep::Field { index, .. } => Key::Field(*index),
                 PlaceStep::MapKey(k) => Key::Map(self.eval(env, k)?),
                 PlaceStep::ListIndex(k) => Key::List(self.eval(env, k)?),
+                PlaceStep::ArrayIndex(k) => return Err(Diag::unsupported(k.span, "a write inside an array").into()),
             });
         }
         Ok(out)
@@ -179,24 +216,35 @@ impl<'l> Machine<'l> {
         Diag::error("E-CLAIM", span, format!("a write to {name} breaks its type: {reason}")).into()
     }
 
+    /// `@given(seats[1] -> v)`: the place holds it from here on, whatever a flow says of the move.
+    pub(super) fn give(&mut self, p: &'l Place, value: &'l Expr) -> Halted<'l, ()> {
+        let mut env = Env::default();
+        let v = self.eval(&mut env, value)?;
+        let keys = self.keys(&mut env, p)?;
+        self.write(&mut env, p, &keys, v, value.span)?;
+        if let PlaceRoot::State(s) = p.root { self.placed(s) } else { Ok(()) }
+    }
+
     /// Write `v` at a place: the value and the key meet their declared types,
     /// and the value made holds the claims around the place; then it is stored.
     fn write(&mut self, env: &mut Env<'l>, p: &'l Place, keys: &[Key<'l>], v: Value<'l>, span: Span) -> Halted<'l, ()> {
+        let labels = self.lir.labels.at(span);
         if let Some(ty) = &p.check
-            && let Some(reason) = self.conform(&v, ty)?
+            && let Some(reason) = self.conform(&v, ty, labels)?
         {
+            let reason = if p.trusted { format!("{TRUSTED}: {reason}") } else { reason };
             return Err(self.broken(p, &reason, span));
         }
         if let (Some(ty), Some(Key::Map(k))) = (&p.key, keys.last())
-            && let Some(reason) = self.conform(k, ty)?
+            && let Some(reason) = self.conform(k, ty, labels)?
         {
             return Err(self.broken(p, &format!("the key: {reason}"), span));
         }
-        let root = self.root(env, p, span)?;
-        let new = update(root, keys, v, span)?;
+        // A write to the whole of it does not read what it was.
+        let new = if keys.is_empty() { v } else { update(self.root(env, p, span)?, keys, v, span)? };
         for (depth, claim) in &p.around {
             let part = read(new.clone(), &keys[..*depth as usize], span)?;
-            if let Some(reason) = self.claim(&part, *claim)? {
+            if let Some(reason) = self.claim(&part, *claim, labels)? {
                 return Err(self.broken(p, &reason, span));
             }
         }

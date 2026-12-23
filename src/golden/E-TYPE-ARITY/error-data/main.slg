@@ -1,0 +1,5 @@
+type Held(by: Int, at: Int);
+rule bare() = { fail Held; } //~ E-TYPE-ARITY
+rule many() = { fail Held(1, 2, 3); } //~ E-TYPE-ARITY
+rule named() = { fail Held(1, on: 2); } //~ E-TYPE-ARITY
+test all = { bare() -> fail Held(1); } //~ E-TYPE-ARITY

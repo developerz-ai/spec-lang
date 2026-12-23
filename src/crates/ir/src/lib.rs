@@ -16,7 +16,7 @@
 //!   `@target` and the notes of a library fields of [`AppDecl`];
 //! * `use <name>;` that names no module loads the library `libs/<name>/`
 //!   ([`library`]): its notes, triggers, handlers and app shape are data the
-//!   lowering checks against; the toolchain knows no library by name;
+//!   lowering checks against, as are those a module declares; the toolchain knows no library by name;
 //! * parameter, field and state types are [`Ty`]s, with claims (`T where p`)
 //!   kept as expressions over `self`.
 //!
@@ -25,27 +25,51 @@
 //! Anything outside the supported subset is an [`IrError`] with code
 //! `unsupported`, never a silent drop.
 
+pub mod core;
+mod date;
+pub mod entries;
 pub mod error;
+mod expand;
 pub mod expr;
+mod form;
 pub mod ids;
+pub mod laws;
+mod libfiles;
 pub mod library;
 mod load;
 mod lower;
+mod mentions;
+pub mod name;
 pub mod names;
+mod native;
 pub mod num;
+mod number;
 pub mod program;
 pub mod refs;
 pub mod shape;
+mod stands;
 pub mod ty;
 pub mod visit;
 
+pub use core::{Core, CoreHead, CoreIds, CoreSig, CoreTable};
+pub use date::Date;
 pub use error::IrError;
+pub use expand::CORE_KINDS;
 pub use expr::*;
 pub use ids::*;
 pub use library::*;
-pub use load::{LoadFailure, load_file, load_project, load_project_with, load_sources, load_sources_with};
-pub use lower::text::{escape, note_text};
+pub use load::{
+    LoadFailure, Texts, is_source, load_file, load_project, load_project_with, load_sources, load_sources_with,
+    load_texts, not_read, read_project,
+};
+pub use lower::text::{escape, note_text, quote, quote_bytes};
+pub use lower::{core_notes, nearest, slots_of, variant_written};
+pub use mentions::{Mentions, mentions};
+pub use name::Name;
 pub use names::{NameTarget, NameUse};
+pub use native::{CheckOp, EngineOp, ExpandOp, Native};
+pub use number::{Change, change};
 pub use program::*;
-pub use shape::{Shapes, is_refined, open};
-pub use ty::{Claim, Ty};
+pub use shape::{Shapes, is_refined, open, within};
+pub use stands::{Hop, Reach, Stand};
+pub use ty::*;

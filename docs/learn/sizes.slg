@@ -1,0 +1,26 @@
+// 3. Types of your own
+//
+// A cup is small or large. An order is a size and a number of cups.
+//
+// `type Size = Small | Large;` lists every value there is. `match` asks which one it is, and must
+// answer for each. `type Order(..)` is a record: it is made by calling its name, and read with a dot.
+// An argument behind the first says which one it is: `cups: 2`.
+//
+// `test` is an example with steps; `assert` says what must hold.
+//
+// Try: add `| Huge` to `Size`, and test again.
+
+type Size = Small | Large;
+type Order(size: Size, cups: Int);
+
+fn cup(size: Size) -> Int = match size {
+  Small => 3;
+  Large => 4;
+}
+
+fn price(order: Order) -> Int = cup(order.size) * order.cups;
+
+test two_large_cups = {
+  let order = Order(Large, cups: 2);
+  assert price(order) == 8;
+}

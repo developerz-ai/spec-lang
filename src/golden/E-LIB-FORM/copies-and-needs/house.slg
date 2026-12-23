@@ -1,0 +1,19 @@
+use vocab;
+
+@allows(module)
+@requires(data.any(f => f.optional)) //~ E-LIB-FORM
+kind says_nothing(data: List[Field]) { pub const this: Int = 1; }
+
+@allows(module)
+@requires(size > 1, "known when it runs") //~ E-LIB-FORM
+kind not_known(data: List[Field]) { pub const this: Int = 1; }
+
+@allows(module)
+kind other_name(data: List[Field]) {
+  pub fn this(@each(f in data) old: f.type) -> Int = 1; //~ E-LIB-FORM
+}
+
+const size: Int = 1;
+
+@allows(module)
+kind nameless(data: List[Field]) { pub const size: Int = 1; } //~ E-LIB-FORM

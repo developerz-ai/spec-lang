@@ -252,34 +252,27 @@ pub fn draw_text(
 /// It writes nothing.
 pub fn present(m: &mut Machine) -> R<()> {
     let f: crate::hop::render::Frame = crate::hop::render::scene(
-        crate::hop::world::view(m)?,
+        &crate::hop::world::view(m)?,
     )?;
     clear_background(m, f.sky.clone())?;
     begin_mode_3d(m, f.eye.clone(), f.target.clone())?;
     begin_lit(m, f.time)?;
-    for d in f.world.clone() {
-        match &d {
-            crate::hop::render::Draw::Cube { r#box: tmp1, color: tmp2, .. } => {
-                let b = (*tmp1).clone();
-                let color = (*tmp2).clone();
-                draw_cube(m, b.clone(), color.clone())?
+    for d in &f.world {
+        match d {
+            crate::hop::render::Draw::Cube { r#box: b, color, .. } => {
+                draw_cube(m, b.to_owned(), color.to_owned())?
             }
-            crate::hop::render::Draw::Wires { r#box: tmp3, color: tmp4, .. } => {
-                let b = (*tmp3).clone();
-                let color = (*tmp4).clone();
-                draw_cube_wires(m, b.clone(), color.clone())?
+            crate::hop::render::Draw::Wires { r#box: b, color, .. } => {
+                draw_cube_wires(m, b.to_owned(), color.to_owned())?
             }
-            crate::hop::render::Draw::Mesh { asset: tmp5, at: tmp6, yaw: tmp7, .. } => {
-                let asset = (*tmp5).clone();
-                let at = (*tmp6).clone();
-                let yaw = *tmp7;
-                draw_model(m, asset.clone(), at.clone(), yaw)?
+            crate::hop::render::Draw::Mesh { asset, at, yaw, .. } => {
+                draw_model(m, asset.to_owned(), at.to_owned(), *yaw)?
             }
         };
     }
     end_lit(m)?;
     end_mode_3d(m)?;
-    for l in f.labels.clone() {
+    for l in &f.labels {
         draw_text(m, l.text.clone(), l.x, l.y, l.size, l.color.clone())?;
     }
     Ok(())

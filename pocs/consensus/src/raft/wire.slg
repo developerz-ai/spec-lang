@@ -1,0 +1,132 @@
+// raft.wire: a message as one line of text, for a server that is a process of its own.
+
+use raft.model.ServerNo;
+use raft.model.Value;
+use raft.model.What;
+use raft.model.Entry;
+use raft.model.Place;
+use raft.model.Says;
+use raft.model.Message;
+
+@cases(
+  Message(1, to: 2, term: 3, says: AskVote(Place(2, index: 7))) -> "1 2 3 ask 2 7",
+  Message(2, to: 1, term: 3, says: Vote(true)) -> "2 1 3 yes",
+  Message(2, to: 1, term: 3, says: Vote(false)) -> "2 1 3 no",
+  Message(1, to: 3, term: 3, says: Append(Place(0, index: 0), entries: [], commit: 0))
+    -> "1 3 3 append 0 0 0",
+  Message(
+    1,
+    to: 3,
+    term: 3,
+    says: Append(
+      Place(2, index: 7),
+      entries: [Entry(2, what: Put(9)), Entry(3, what: Cluster(Set(1, 3)))],
+      commit: 6,
+    ),
+  ) -> "1 3 3 append 2 7 6 2:9 3=1,3",
+  Message(3, to: 1, term: 3, says: Appended(Some(8))) -> "3 1 3 upto 8",
+  Message(3, to: 1, term: 3, says: Appended(none)) -> "3 1 3 lacks",
+)
+pub fn written(m: Message) -> Text = "{m.from} {m.to} {m.term} {said(m.says)}";
+
+fn said(says: Says) -> Text = match says {
+  AskVote(last) => "ask {last.term} {last.index}";
+  Vote(yes) => if yes then "yes" else "no";
+  Append(after, entries, commit) => {
+    let shown = entries.map(e => " {entry(e)}").join("");
+    return "append {after.term} {after.index} {commit}{shown}";
+  }
+  Appended(upto) => match upto {
+    Some(i) => "upto {i}";
+    none => "lacks";
+  }
+}
+
+pub fn entry(e: Entry) -> Text = match e.what {
+  Put(value) => "{e.term}:{value}";
+  Cluster(of) => {
+    let all = of.list.map(n => "{n}").join(",");
+    return "{e.term}={all}";
+  }
+}
+
+@why("only a line that `written` makes is a message: whatever else is read here would be written another way")
+@cases(
+  "1 2 3 ask 2 7" -> Message(1, to: 2, term: 3, says: AskVote(Place(2, index: 7))),
+  "" -> fail NotAMessage,
+  "1 2 3" -> fail NotAMessage,
+  "1 2 3 yes please" -> fail NotAMessage,
+  "1 2 03 yes" -> fail NotAMessage,
+  "1 6 3 yes" -> fail NotAMessage,
+  "1 2 x yes" -> fail NotAMessage,
+  "1 2 3 append 0 0 0 1:10" -> fail NotAMessage,
+  "1 2 3 append 0 0 0 1=2,2" -> fail NotAMessage,
+  "1 2 3 append 0 0 0 1" -> fail NotAMessage,
+  "1 2 99999999999999999999999999999999999999999 yes" -> fail NotAMessage,
+)
+@fails(NotAMessage)
+pub fn read(line: Text) -> Message = {
+  let m = parsed(line.split(" ")) else fail NotAMessage;
+  if written(m) != line { fail NotAMessage; }
+  return m;
+}
+
+fn parsed(words: List[Text]) -> Message = Message(
+  server_of(words[0]),
+  to: server_of(words[1]),
+  term: number_of(words[2]),
+  says: heard(words[3], rest: words.drop(4)),
+);
+
+fn heard(verb: Text, rest: List[Text]) -> Says = match verb {
+  "ask" => AskVote(place_of(rest));
+  "yes" => Vote(true);
+  "no" => Vote(false);
+  "append" =>
+    Append(place_of(rest), entries: rest.drop(3).map(entry_of(it)), commit: number_of(rest[2]));
+  "upto" => Appended(Some(number_of(rest[0])));
+  "lacks" => Appended(none);
+  _ => fail NotAMessage;
+}
+
+fn place_of(words: List[Text]) -> Place = Place(number_of(words[0]), index: number_of(words[1]));
+
+fn entry_of(word: Text) -> Entry = {
+  let put = word.split(":");
+  if put.size == 2 { return Entry(number_of(put[0]), what: Put(value_in(put[1]))); }
+  let parts = word.split("=");
+  var of: Set[ServerNo] = Set();
+  for one in parts[1].split(",") { of.insert(server_of(one)); }
+  return Entry(number_of(parts[0]), what: Cluster(of));
+}
+
+@why("every target counts exactly this far, and no cluster lives to see a term of more digits")
+fn number_of(t: Text) -> Int = {
+  if t.size > 30 or not t.bytes.all(48 <= it <= 57) { fail NotAMessage; }
+  return t.bytes.fold(0, (n, digit) => n * 10 + digit - 48);
+}
+
+fn server_of(t: Text) -> ServerNo = {
+  let n = number_of(t);
+  if n < 1 or n > 5 { fail NotAMessage; }
+  return n;
+}
+
+fn value_in(t: Text) -> Value = {
+  let n = number_of(t);
+  if n > 9 { fail NotAMessage; }
+  return n;
+}
+
+@why("what is sent is what is heard")
+test every_message_comes_back(m: Message) = {
+  read(written(m)) -> m;
+}
+
+@why("a line from anywhere is a message or is refused; it never stops a server")
+test any_line_is_answered(m: Message, at: 0..=60, cut: 0..=3, add: Text) = {
+  let line = written(m);
+  let changed = "{line.take(at)}{add}{line.drop(at + cut)}";
+  let back = written(read(changed)) else changed;
+  assert back == changed;
+}

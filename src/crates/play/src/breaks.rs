@@ -2,7 +2,7 @@
 //!
 //! | Edit | In |
 //! |---|---|
-//! | a guard is gone | a rule |
+//! | a clause of `@guard` or `@access` is gone | a rule |
 //! | a statement is gone | the body of a rule |
 //! | an operator is its neighbour: `<` for `<=`, `-` for `+`, `!=` for `==`, `or` for `and` | a rule or a `fn`, its guards included |
 //!
@@ -11,10 +11,10 @@
 
 use crate::session::{Source, load};
 use crate::shape::{arr, place};
-use spec_lang_diag::JsonWriter as Json;
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
+use spec_lang_wire::{Json, Object};
 
 /// One wrong edit: what it does, and the text it replaces.
 struct Break {
@@ -37,8 +37,8 @@ pub fn breaks(sources: &[Source]) -> Json {
         turns.extend(round);
     }
     arr(turns.into_iter().filter(|b| still_a_program(&p, sources, b)), |b| {
-        let edit = Json::obj().set("place", place(&p.sources, b.span)).set("text", Json::str(b.text));
-        Json::obj().set("decl", Json::str(b.decl)).set("does", Json::str(b.does)).set("edits", Json::Arr(vec![edit]))
+        let edit = Object::new().set("place", place(&p.sources, b.span)).set("text", b.text);
+        Object::new().set("decl", b.decl).set("does", b.does).set("edits", vec![edit])
     })
 }
 
@@ -51,7 +51,7 @@ fn still_a_program(p: &Program, sources: &[Source], b: &Break) -> bool {
             text.replace_range(b.span.lo as usize..b.span.hi as usize, b.text);
         }
     }
-    load(&edited).is_ok_and(|p| spec_lang_check::check(&p).is_empty())
+    load(&edited).is_ok_and(|p| spec_lang_check::check(p).is_ok())
 }
 
 /// The program's own rules, not those of a library.
@@ -61,13 +61,13 @@ fn rules(p: &Program) -> impl Iterator<Item = &RuleDecl> {
 
 fn guards(p: &Program) -> Vec<Break> {
     let of = |r: &RuleDecl| -> Vec<Break> {
-        let gone = |g: &Guard| Break {
+        let gone = |(note, g): (&str, &Guard)| Break {
             decl: p.qualified(&r.info),
-            does: format!("the guard `{}` is gone", one_line(p.snippet(g.span))),
+            does: format!("the {note} `{}` is gone", one_line(p.snippet(g.span))),
             span: whole_clause(p, g.span),
             text: "",
         };
-        r.guards.iter().map(gone).collect()
+        r.clauses().map(gone).collect()
     };
     rules(p).flat_map(of).collect()
 }
@@ -97,7 +97,7 @@ fn len(s: &str) -> u32 {
 
 fn statements(p: &Program) -> Vec<Break> {
     let of = |r: &RuleDecl| -> Vec<Break> {
-        let ExprKind::Block(body) = &r.body.kind else { return Vec::new() };
+        let Some(ExprKind::Block(body)) = r.body.expr().map(|e| &e.kind) else { return Vec::new() };
         let writes = |s: &&Stmt| matches!(s.kind, StmtKind::Assign { .. } | StmtKind::Mutate { .. });
         let gone = |s: &Stmt| Break {
             decl: p.qualified(&r.info),
@@ -114,12 +114,14 @@ fn operators(p: &Program) -> Vec<Break> {
     let mut out = Vec::new();
     for r in rules(p) {
         let decl = p.qualified(&r.info);
-        for e in r.guards.iter().map(|g| &g.cond).chain([&r.body]) {
+        for e in r.clauses().map(|(_, g)| &g.cond).chain(r.body.expr()) {
             operators_in(p, &decl, e, &mut out);
         }
     }
     for f in p.fns.iter().filter(|f| p.module(f.info.module).library.is_none()) {
-        operators_in(p, &p.qualified(&f.info), &f.body, &mut out);
+        if let Some(body) = f.body.expr() {
+            operators_in(p, &p.qualified(&f.info), body, &mut out);
+        }
     }
     out
 }

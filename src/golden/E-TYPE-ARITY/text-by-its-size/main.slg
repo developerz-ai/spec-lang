@@ -1,0 +1,2 @@
+type Two = Text[1, 2];    //~ E-TYPE-ARITY
+type Named = Text[to: 5]; //~ E-TYPE-ARITY

@@ -29,23 +29,39 @@ impl<U> Log<U> {
 
 /// One atomic step: on a refusal or any other halt, every state and handler is what it was before the step.
 pub fn atomic<P: Program, T>(m: &mut P, step: impl FnOnce(&mut P) -> R<T>) -> R<T> {
-    let log = m.undo_log();
-    let mark = log.writes.len();
-    log.open += 1;
+    let mark = open(m);
     let result = step(m);
+    close(m, mark, result.is_ok())?;
+    result
+}
+
+/// A step that is put back even when it ends well, as one that lost a race is.
+pub fn undone<P: Program, T>(m: &mut P, step: impl FnOnce(&mut P) -> R<T>) -> R<()> {
+    let mark = open(m);
+    let result = step(m);
+    close(m, mark, false)?;
+    result.map(|_| ())
+}
+
+/// Begins a step: where its writes begin.
+fn open<P: Program>(m: &mut P) -> usize {
+    let log = m.undo_log();
+    log.open += 1;
+    log.writes.len()
+}
+
+/// Ends the step whose writes begin at `mark`.
+fn close<P: Program>(m: &mut P, mark: usize, stands: bool) -> R<()> {
     let log = m.undo_log();
     log.open -= 1;
-    match &result {
-        // An outer step may still have to put these back.
-        Ok(_) if log.open > 0 => {}
-        Ok(_) => log.writes.clear(),
-        Err(_) => {
-            for undo in log.writes.split_off(mark).into_iter().rev() {
-                m.put_back(undo).map_err(|_| stop("E-RUNTIME", "a refused step could not be undone"))?;
-            }
+    if !stands {
+        for undo in log.writes.split_off(mark).into_iter().rev() {
+            m.put_back(undo).map_err(|_| stop("E-RUNTIME", "a refused step could not be undone"))?;
         }
+    } else if log.open == 0 {
+        log.writes.clear();
     }
-    result
+    Ok(())
 }
 
 /// Puts a map's entry back: the value a key had, or its absence.

@@ -1,0 +1,5 @@
+state stock: Map[Text, Int];
+
+rule more(what: Text) = {
+  stock[what] = stock.get(what, 0) + 1; //~ E-TYPE-ARITY
+}

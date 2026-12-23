@@ -1,7 +1,6 @@
-parse   ok       1 files
-check   ok       names, notes, guards, arity, state ownership, effects, defaults
+parse   ok       1 file
+check   ok       names, types, notes, effects
 lint    ok       0 warnings
-test    failure  seed 0; properties 100 runs; laws 200 traces x 40 steps, even ones from a start reached by up to 10 random calls, odd ones from a random world the types and laws allow
   main
     pass    case     add (1, 2) -> 3       example
     FAIL    case     add (2, 2) -> 5       example
@@ -11,4 +10,10 @@ test    failure  seed 0; properties 100 runs; laws 200 traces x 40 steps, even o
         2 |        (2, 2) -> 5) //~ F-CASE
           |        ^^^^^^^^^^^
            = expected 5, found 4
+mends
+  main.add case[1]
+    --> <dir>/main.slg:2:8-2:19
+     = not: the example asks for `4`: replace `5` with `4` (weakens; 1 check green)
+     = no small change mends it: 2 were tried
+test    failure  seed 0
 2 checks: 1 passed, 1 failed, 0 blocked

@@ -1,0 +1,3 @@
+use house;
+
+grid a(n: Int);

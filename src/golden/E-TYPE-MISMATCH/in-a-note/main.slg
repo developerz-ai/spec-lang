@@ -1,0 +1,10 @@
+// What a note makes of the declaration it stands on is wrong there, and told there.
+use house;
+
+type Row(at: Int, text: Text);
+
+@old(text)
+state rows: Map[Int, Row]; //~ E-TYPE-MISMATCH
+
+@old(at)
+state count: Map[Int, Int]; //~ E-TYPE-MISMATCH

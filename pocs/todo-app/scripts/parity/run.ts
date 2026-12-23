@@ -6,14 +6,14 @@ import { join, resolve } from "node:path";
 import { type Case, parseCases } from "../lib/cases.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
-type Backend = { name: string; run: string[] };
+type Backend = { name: string; exe: string };
 
 function backends(only: string | undefined): Backend[] {
-  const table: Record<string, { run: string[] }> = JSON.parse(readFileSync(join(ROOT, "parity/backends.json"), "utf8"));
-  const all = Object.entries(table).map(([name, b]) => ({ name, run: b.run.map((p, i) => (i === 0 ? join(ROOT, p) : p)) }));
+  const { programs }: { programs: Record<string, string> } = JSON.parse(readFileSync(join(ROOT, "poc.json"), "utf8"));
+  const all = Object.entries(programs).map(([name, exe]) => ({ name, exe: join(ROOT, exe) }));
   const wanted = only ? all.filter((b) => only.split(",").includes(b.name)) : all;
-  const missing = wanted.filter((b) => !existsSync(b.run[0] as string));
-  for (const b of missing) console.error(`skip ${b.name}: ${b.run[0]} not built (run its bin/build)`);
+  const missing = wanted.filter((b) => !existsSync(b.exe));
+  for (const b of missing) console.error(`skip ${b.name}: ${b.exe} not built (run its bin/build)`);
   return wanted.filter((b) => !missing.includes(b));
 }
 
@@ -21,7 +21,7 @@ const timings = new Map<string, number[]>();
 
 function invoke(b: Backend, args: string[], cwd: string, env: Record<string, string>) {
   const started = performance.now();
-  const r = Bun.spawnSync([...b.run, ...args], { cwd, env, stdout: "pipe", stderr: "pipe" });
+  const r = Bun.spawnSync([b.exe, ...args], { cwd, env, stdout: "pipe", stderr: "pipe" });
   const list = timings.get(b.name) ?? [];
   list.push(performance.now() - started);
   timings.set(b.name, list);
@@ -87,13 +87,16 @@ async function race(list: Backend[], n: number): Promise<string | null> {
     const results = await Promise.all(
       Array.from({ length: n }, async (_, i) => {
         const b = list[i % list.length] as Backend;
-        const p = Bun.spawn([...b.run, "add", `job ${i}`], { cwd: dir, env: baseEnv(), stdout: "pipe", stderr: "pipe" });
+        const p = Bun.spawn([b.exe, "add", `job ${i}`], { cwd: dir, env: baseEnv(), stdout: "pipe", stderr: "pipe" });
         const [code, out, err] = await Promise.all([p.exited, new Response(p.stdout).text(), new Response(p.stderr).text()]);
         return { backend: b.name, code, out, err };
       }),
     );
     const failed = results.filter((r) => r.code !== 0);
-    if (failed.length) return `race: ${failed.length} of ${n} failed, first: ${JSON.stringify(failed[0])}`;
+    if (failed.length) {
+      const by = list.map((b) => `${b.name} ${failed.filter((r) => r.backend === b.name).length}`).join(", ");
+      return `race: ${failed.length} of ${n} failed (${by}), first: ${JSON.stringify(failed[0])}`;
+    }
     const nos = results.map((r) => Number(r.out.trim().replace("added ", ""))).sort((a, b) => a - b);
     if (nos.some((no, i) => no !== i + 1)) return `race: numbers ${JSON.stringify(nos)}`;
     const stats = invoke(list[0] as Backend, ["stats"], dir, baseEnv());

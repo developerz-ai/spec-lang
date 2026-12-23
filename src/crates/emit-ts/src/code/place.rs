@@ -12,7 +12,7 @@ use spec_lang_emit::Text;
 use spec_lang_emit::names::value_word;
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, ExprKind, Place, PlaceRoot, PlaceStep};
-use spec_lang_lir::{DTy, Prim, walk};
+use spec_lang_lir::{DTy, LTy, Prim, walk};
 use spec_lang_syntax::Span;
 
 /// What is put at a place.
@@ -25,9 +25,9 @@ enum New {
 
 impl Code<'_, '_, '_> {
     /// `place = value`.
-    pub(super) fn assign(&mut self, p: &Place, value: &Expr, span: Span) {
+    pub fn assign(&mut self, p: &Place, value: &Expr, span: Span) {
         let facts = &self.out.plan.facts;
-        let check = p.check.as_ref().filter(|c| !facts.check_is_trivial(c));
+        let check = p.asks().filter(|c| !facts.check_is_trivial(c));
         let key_check = p.key.as_ref().filter(|c| !facts.check_is_trivial(c));
         let mut way = self.way(p, inner_keys(p) > 0);
         key_check.iter().for_each(|c| way.add(&facts.check(c)));
@@ -151,16 +151,21 @@ impl Code<'_, '_, '_> {
                 let inner = self.level(p, &format!("{now}.{field}"), depth + 1, keys, new);
                 format!("{{ ...{now}, {} }}", super::call::property(&field, &inner))
             }
-            Some(step @ (PlaceStep::MapKey(_) | PlaceStep::ListIndex(_))) => {
+            Some(step @ (PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_))) => {
                 let key = keys.next().cloned().unwrap_or_default();
                 let is_map = matches!(step, PlaceStep::MapKey(_));
+                let [set, update] = if matches!(step, PlaceStep::ArrayIndex(_)) {
+                    ["setItem", "changeItem"]
+                } else {
+                    ["setAt", "updateAt"]
+                };
                 match new {
                     New::Value(v) if depth + 1 == p.path.len() => {
                         let v = self.kept(p, depth + 1, v);
                         if is_map {
                             format!("{now}.set({key}, {v})")
                         } else {
-                            self.runtime("setAt", &[now.into(), key, v]).s
+                            self.runtime(set, &[now.into(), key, v]).s
                         }
                     }
                     new => {
@@ -170,7 +175,7 @@ impl Code<'_, '_, '_> {
                         if is_map {
                             format!("{now}.update({key}, {change})")
                         } else {
-                            self.runtime("updateAt", &[now.into(), key, change]).s
+                            self.runtime(update, &[now.into(), key, change]).s
                         }
                     }
                 }
@@ -193,12 +198,17 @@ impl Code<'_, '_, '_> {
     fn changed(&mut self, p: &Place, now: &str, op: Prim, mut args: Vec<Text>) -> String {
         let lir = self.out.plan.lir;
         let facts = &self.out.plan.facts;
-        let check = p.check.as_ref().filter(|c| !facts.check_is_trivial(c));
+        let check = p.asks().filter(|c| !facts.check_is_trivial(c));
         let Some(check) = check else { return self.applied(now, op, args) };
         let (claims, base) = changed_claims(lir, check);
         let item = match base {
-            DTy::List(x) | DTy::Set(x) if !facts.check_is_trivial(x) => Some(x),
-            _ => None,
+            DTy::List(x) | DTy::Set(x) => Some(&**x).filter(|x| !facts.check_is_trivial(x)),
+            DTy::Map(..) => None,
+            // A size is one of the whole.
+            _ => {
+                let value = self.applied(now, op, args);
+                return self.checked(check, None, value);
+            }
         };
         match (op, item) {
             (Prim::ListPush | Prim::SetInsert, Some(item)) => {
@@ -222,7 +232,7 @@ impl Code<'_, '_, '_> {
 
     fn applied(&mut self, now: &str, op: Prim, args: Vec<Text>) -> String {
         let all: Vec<Text> = std::iter::once(Text::atom(now)).chain(args).collect();
-        self.prim(op, &all, &[]).s
+        self.prim(op, &all, &[], &LTy::Unit).s
     }
 
     /// What the value `depth` steps into the place is called: by its record's name when the next step is a field.
@@ -230,7 +240,7 @@ impl Code<'_, '_, '_> {
         let lir = self.out.plan.lir;
         match p.path.get(depth) {
             Some(PlaceStep::Field { ty, .. }) => camel(&lir.ty(*ty).info.name),
-            Some(PlaceStep::MapKey(_) | PlaceStep::ListIndex(_)) => "inner".to_string(),
+            Some(PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_)) => "inner".to_string(),
             None => camel(&value_word(lir, &p.ty)),
         }
     }
@@ -246,6 +256,8 @@ fn reach(p: &Place, may_miss: bool) -> Effects {
     if may_miss {
         reach.fails.insert("Missing".to_string());
     }
+    // Outside of an array the check stops.
+    reach.stops = p.path.iter().any(|s| matches!(s, PlaceStep::ArrayIndex(_)));
     reach
 }
 

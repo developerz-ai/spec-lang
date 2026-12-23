@@ -1,0 +1,12 @@
+// What a word needs of a use is told where the use stands, in the words of whoever wrote the word.
+use asks;
+
+asked Fine(a: Int, b: Int = 2);
+
+asked Told_nothing(b: Int = 2); //~ E-KIND-FORM
+
+@numbered
+fn name_of(no: Int) -> Text = "{no}";
+
+@numbered
+fn name_for(id: Int) -> Text = "{id}"; //~ E-KIND-FORM

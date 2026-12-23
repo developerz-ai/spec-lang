@@ -1,0 +1,6 @@
+fn counted(xs: List[Int]) -> Int = {
+  var sum = 1;
+  let more = x => x + sum * sum; //~ E-PLACE-CAPTURE
+  sum = 5;
+  return more(xs.size);
+}

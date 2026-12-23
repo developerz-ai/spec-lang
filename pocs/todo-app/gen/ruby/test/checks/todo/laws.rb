@@ -6,12 +6,33 @@ module Checks
   module TodoLawsChecks
     SUITE = Spec::Testing.suite
 
-    SUITE.law("todo.laws.numbers_below_next")
-    SUITE.law("todo.laws.next_only_grows")
-    SUITE.law("todo.laws.others_untouched")
-    SUITE.law("todo.laws.clear_keeps_every_open_task")
-    SUITE.law("todo.laws.reads_change_nothing")
-    SUITE.law("todo.laws.refusal_changes_nothing")
-    SUITE.law("todo.laws.stored_under_its_number")
+    SUITE.law(
+      "todo.laws.numbers_below_next",
+      SUITE.mentions([0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200], [" ", " !high", " !low", " #", " [", " done", " open, ", "-", "] ", "added ", "cleared ", "nothing to do", "removed ", "x", "\u{85}", "\u{2028}", "\u{2029}"])
+    )
+    SUITE.law(
+      "todo.laws.next_only_grows",
+      SUITE.mentions([0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200], [" ", " !high", " !low", " #", " [", " done", " open, ", "-", "] ", "added ", "cleared ", "nothing to do", "removed ", "x", "\u{85}", "\u{2028}", "\u{2029}"])
+    )
+    SUITE.law(
+      "todo.laws.others_untouched",
+      SUITE.mentions([0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200], [" ", " !high", " !low", " #", " [", " done", " open, ", "-", "] ", "added ", "cleared ", "nothing to do", "removed ", "x", "\u{85}", "\u{2028}", "\u{2029}"])
+    )
+    SUITE.law(
+      "todo.laws.clear_keeps_every_open_task",
+      SUITE.mentions([0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200], [" ", " !high", " !low", " #", " [", " done", " open, ", "-", "] ", "added ", "cleared ", "nothing to do", "removed ", "x", "\u{85}", "\u{2028}", "\u{2029}"])
+    )
+    SUITE.law(
+      "todo.laws.reads_change_nothing",
+      SUITE.mentions([0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200], [" ", " !high", " !low", " #", " [", " done", " open, ", "-", "] ", "added ", "cleared ", "nothing to do", "removed ", "x", "\u{85}", "\u{2028}", "\u{2029}"])
+    )
+    SUITE.law(
+      "todo.laws.refusal_changes_nothing",
+      SUITE.mentions([0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200], [" ", " !high", " !low", " #", " [", " done", " open, ", "-", "] ", "added ", "cleared ", "nothing to do", "removed ", "x", "\u{85}", "\u{2028}", "\u{2029}"])
+    )
+    SUITE.law(
+      "todo.laws.stored_under_its_number",
+      SUITE.mentions([0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200], [" ", " !high", " !low", " #", " [", " done", " open, ", "-", "] ", "added ", "cleared ", "nothing to do", "removed ", "x", "\u{85}", "\u{2028}", "\u{2029}"])
+    )
   end
 end

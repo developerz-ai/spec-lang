@@ -1,0 +1,105 @@
+// num-units pins: numbers with a unit. A literal in any unit is a Float in base units, and its text says them; products,
+// quotients and square roots make new units, a Time counts in seconds beside them; a quantity as a range, a field, state
+// and in a law; a rate between two currencies; byte sizes, which have no unit; and what `±` is.
+
+type Drop(height: 0.5m..=200m, mass: Float[kg] = 1kg);
+
+const G: Float[m/s²] = 9.81[m/s²];
+
+@cases(
+  (1.5m) -> "1.5[m]",
+  (250cm) -> "2.5[m]",
+  (3km) -> "3000.0[m]",
+  (0m) -> "0.0[m]",
+)
+pub fn metres(x: Float[m]) -> Text = "{x}";
+
+@cases((36[km/h]) -> "10.0[m/s]", (-1[m/s]) -> "-1.0[m/s]")
+pub fn pace(x: Float[m/s]) -> Text = "{x}";
+
+@cases((1kJ) -> "1000.0[m^2*kg/s^2]", (2N * 3m) -> "6.0[m^2*kg/s^2]")
+pub fn work(x: Float[J]) -> Text = "{x}";
+
+@cases((20°C) -> "293.15[K]", (0K) -> "0.0[K]")
+pub fn warm(x: Float[K]) -> Text = "{x}";
+
+@cases((100m, 10s) -> 10[m/s], (1km, 1h) -> 0.2777777777777778[m/s], (0m, 5min) -> 0[m/s])
+pub fn pace_of(way: Float[m], time: Time) -> Float[m/s] = way / time;
+
+@cases((10[m/s], 90s) -> 900m, (3[m/s], -1s) -> -3m)
+pub fn reached(speed: Float[m/s], time: Time) -> Float[m] = time * speed;
+
+@cases((16[m²]) -> 4m, (0[m²]) -> 0m)
+pub fn side(area: Float[m²]) -> Float[m] = area.sqrt();
+
+fn landing(d: Drop) -> Float[m/s] = (2 * G * d.height).sqrt();
+
+fn energy(d: Drop) -> Float[J] = d.mass * G * d.height;
+
+@cases((2.4m) -> 2, (2.5m) -> 2, (3.5m) -> 4)
+@fails(NotFinite)
+pub fn whole_metres(x: Float[m]) -> Int = (x / 1m).round(half_even);
+
+@cases(
+  (100EUR, 1.08[USD/EUR]) -> 108USD,
+  (0.01EUR, 0.5[USD/EUR]) -> 0USD,
+  (-20EUR, 0.75[USD/EUR]) -> -15USD,
+)
+@fails(NotFinite)
+pub fn convert(x: Money[EUR], rate: Float[USD/EUR]) -> Money[USD] = (x * rate).round(half_even);
+
+test a_rate_of_no_number = {
+  let rate = 1[USD/EUR] / nothing();
+  convert(1EUR, rate) -> fail NotFinite;
+}
+
+fn nothing() -> Float = 0.0;
+
+test bytes_have_no_unit = {
+  assert 4KiB == 4096 and 1B == 1;
+  assert 2MiB + 1 == 2_097_153;
+}
+
+@cases((4.9m) -> true, (5.1m) -> true, (5.2m) -> false)
+pub fn fits(x: Float[m]) -> Bool = x in 5m ± 0.1m;
+
+@cases((98USD) -> true, (102USD) -> true, (97.99USD) -> false)
+pub fn near_a_hundred(x: Money[USD]) -> Bool = x in 100USD ± 2%;
+
+@cases((4) -> true, (7) -> false)
+pub fn near_five(n: Int) -> Bool = n in 5 ± 1;
+
+test a_tolerance_is_a_range = {
+  assert 90s ± 30s == 1min..=2min;
+  assert 70% ± 2% == 0.68..=0.72;
+}
+
+test falling = {
+  let d = Drop(20m);
+  assert landing(d) in 19.8[m/s] ± 0.1%;
+  assert energy(d.with(mass: 2kg)) == 392.40000000000003J;
+}
+
+state height: 0m..=100m = 0m;
+state speed_up: Float[m/s] = 0[m/s];
+
+rule climb(by: -10m..=10m) = {
+  height = (height + by).clamp(0m, hi: 100m);
+  speed_up = by / 1s;
+}
+
+test up_and_down = {
+  climb(10m);
+  climb(2.5m);
+  assert height == 12.5m and speed_up == 2.5[m/s];
+  climb(-10m);
+  climb(-10m);
+  assert height == 0m;
+}
+
+test a_way_there_and_back(a: Float[m], t: 1s..=1h) = {
+  assert a / t * t in a ± 0.0001% or a.abs() > 1e300m or a.abs() < 1e-300m;
+}
+
+law it_stays_between(t: Trace[climb]) =
+  t.states.all(w => w.height >= 0m and w.height <= 100m);

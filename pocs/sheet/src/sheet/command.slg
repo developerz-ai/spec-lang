@@ -1,0 +1,108 @@
+// sheet.command: the sheet in a pipe: a CSV file in, edits as words after the program's name, a CSV file out.
+
+use pipe;
+use sheet.book;
+use sheet.cell;
+use sheet.cell.Cell;
+use sheet.cell.Line;
+use sheet.csv;
+
+@why("a word that is none of these: =<formula>, put <cell> <content>, insert <line>, delete <line>, undo, redo")
+type NotAnEdit(word: Text);
+
+@why("a number is a row, letters are a column")
+@cases("3" -> Some(Row(3)), "b" -> Some(Col(2)), "B3" -> none, "" -> none)
+fn line_named(word: Text) -> Option[Line] = match (cell.row_named(word), cell.col_named(word)) {
+  (Some(n), _) => Some(Row(n));
+  (_, Some(n)) => Some(Col(n));
+  _ => none;
+}
+
+type Command =
+  Ask(formula: Text)
+  | Put(at: Cell, typed: Text)
+  | Insert(line: Line)
+  | Delete(line: Line)
+  | Undo
+  | Redo;
+
+@why("one word of the command line; all that comes after the cell of a `put` is typed into it, spaces too")
+@cases(
+  "=A1 + 1" -> Ask("=A1 + 1"),
+  "put B2 =A1 * 2" -> Put(Cell(2, col: 2), typed: "=A1 * 2"),
+  "put B2" -> Put(Cell(2, col: 2), typed: ""),
+  "insert 3" -> Insert(Row(3)),
+  "delete b" -> Delete(Col(2)),
+  "undo" -> Undo,
+  "redo" -> Redo,
+  "put A0 1" -> fail NotAnEdit("put A0 1"),
+  "insert" -> fail NotAnEdit("insert"),
+  "insert 3 4" -> fail NotAnEdit("insert 3 4"),
+  "undo it" -> fail NotAnEdit("undo it"),
+  "" -> fail NotAnEdit(""),
+)
+fn command(word: Text) -> Command = {
+  if word.starts_with("=") { return Ask(word); }
+  let parts = word.split(" ");
+  let place = parts.get(1) else "";
+  return match (parts.first, parts.size) {
+    ("put", _) => Put(cell.named(place) else fail NotAnEdit(word), typed: parts.drop(2).join(" "));
+    ("insert", 2) => Insert(line_named(place) else fail NotAnEdit(word));
+    ("delete", 2) => Delete(line_named(place) else fail NotAnEdit(word));
+    ("undo", 1) => Undo;
+    ("redo", 1) => Redo;
+    _ => fail NotAnEdit(word);
+  }
+}
+
+@why("the last word, when what was typed is asked for and not what it is worth")
+const typed_word: Text = "typed";
+
+@why("a CSV file in, a word for each edit, a CSV file out: what the cells show, or with `typed` as the last word what was typed into them. A formula as a word asks what it is worth then and there, and when one is asked only the answers come out, a line each")
+@on(piped)
+@uses(
+  book.cells.write, book.values.write, book.readers.write, book.past.write, book.future.write,
+  out.write,
+)
+@fails(BadCsv, DivByZero, DoesNotFit, NoRoom, NotAnEdit, NothingToRedo, NothingToUndo, TooLarge)
+pub rule run(input: Text, words: List[Text]) = {
+  book.open(csv.read(input));
+  let as_typed = words.size > 0 and words.last == typed_word;
+  var answers: List[Text] = [];
+  for word in if as_typed then words.take(words.size - 1) else words {
+    match command(word) {
+      Ask(formula) => { answers.push("{book.asked(formula)}\n"); }
+      Put(at, typed) => { book.put(at, typed: typed); }
+      Insert(line) => { book.insert(line); }
+      Delete(line) => { book.delete(line); }
+      Undo => { book.undo(); }
+      Redo => { book.redo(); }
+    }
+  }
+  out.write(if answers.size > 0 then answers.join("") else csv.write(book.table(as_typed)));
+}
+
+test edits_come_after_the_file = {
+  run("1,2\n=A1+B1\n", words: []);
+  assert out.text == "1,2\u{d}\n3,\u{d}\n";
+}
+
+test every_edit_has_its_words = {
+  run(
+    "1,2\n=A1+B1\n",
+    words: ["put A1 =B1 * 2", "insert 1", "insert A", "delete B", "undo", "typed"],
+  );
+  assert out.text == ",,\u{d}\n,=C2*2,2\u{d}\n,=B2+C2,\u{d}\n";
+}
+
+test a_formula_is_answered_where_it_stands = {
+  run("1,2\n", words: ["=SUM(1:1)", "=A1+B1", "put A1 5", "=A1+B1", "=C9"]);
+  assert out.text == "#ERROR!\n3\n7\n0\n";
+}
+
+test what_is_no_edit_is_refused = {
+  run("1\n", words: ["sort"]) -> fail NotAnEdit("sort");
+  run("1\n", words: ["undo", "undo"]) -> fail NothingToUndo;
+  run("1\"\n", words: []) -> fail BadCsv(1);
+  assert out.text == "" and book.cells.size == 0;
+}

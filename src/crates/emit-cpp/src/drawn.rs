@@ -1,0 +1,141 @@
+//! What the checks draw: a property's arguments; for a law, its start world and the arguments of what it calls. A type
+//! the runner has no draw for is refused where it is drawn, never drawn in a way of the printer's own.
+
+use crate::family::Family;
+use spec_lang_diag::Diag;
+use spec_lang_ir::TypeId;
+use spec_lang_lir::program::{CheckWhat, StateRole};
+use spec_lang_lir::{DTy, Info, Lir, TypeDef};
+use std::collections::BTreeSet;
+
+/// The numbers that are no `Int`, by what they lean on in a draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Pool {
+    Lengths,
+    Days,
+    Amounts,
+    Floats,
+}
+
+impl Pool {
+    /// That of the numbers of a declared type, whatever their unit.
+    pub fn of(d: &DTy) -> Option<Pool> {
+        match d {
+            DTy::Time => Some(Pool::Lengths),
+            DTy::Date => Some(Pool::Days),
+            DTy::Decimal { .. } | DTy::Exact => Some(Pool::Amounts),
+            DTy::Float => Some(Pool::Floats),
+            DTy::Qty(of, _) | DTy::Between { of, .. } | DTy::FloatRange { of, .. } => Pool::of(of),
+            _ => None,
+        }
+    }
+
+    /// Its member in `Typed`.
+    pub fn member(self) -> &'static str {
+        match self {
+            Pool::Lengths => "lengths",
+            Pool::Days => "days",
+            Pool::Amounts => "amounts",
+            Pool::Floats => "floats",
+        }
+    }
+
+    pub fn item(self) -> &'static str {
+        match self {
+            Pool::Lengths | Pool::Days => "rt::Int",
+            Pool::Amounts => "rt::Exact",
+            Pool::Floats => "rt::Float",
+        }
+    }
+
+    pub fn family(self) -> Family {
+        match self {
+            Pool::Lengths => Family::DrawTime,
+            Pool::Days => Family::DrawDate,
+            Pool::Amounts => Family::DrawAmount,
+            Pool::Floats => Family::DrawFloat,
+        }
+    }
+}
+
+/// Every type a check draws a value of, with the declaration that asks for it.
+fn each<'l>(lir: &'l Lir, drawn: &mut dyn FnMut(&'l Info, &'l DTy)) {
+    for check in &lir.checks {
+        match check.what {
+            CheckWhat::Property(t) => {
+                let test = lir.test(t);
+                test.params.iter().for_each(|p| drawn(&test.info, &p.check));
+            }
+            CheckWhat::Law(l) => {
+                let law = lir.law(l);
+                law.params.iter().for_each(|p| drawn(&law.info, &p.check));
+                let worlds = lir.states.iter().filter(|s| law.trace.is_some() && s.role == StateRole::Program);
+                worlds.for_each(|s| drawn(&s.info, &s.check));
+                for r in law.traced.iter().chain(&law.start_rules).map(|r| lir.rule(*r)) {
+                    r.params.iter().for_each(|p| drawn(&r.info, &p.check));
+                }
+            }
+            CheckWhat::Case { .. } | CheckWhat::Test(_) => {}
+        }
+    }
+}
+
+/// One refusal for each declaration a check draws a value of such a type for.
+pub fn refused(lir: &Lir) -> Vec<Diag> {
+    let mut found = Vec::new();
+    let mut seen = BTreeSet::new();
+    each(lir, &mut |info, t| {
+        let what = undrawn(lir, t, &mut BTreeSet::new());
+        if let Some(what) = what.filter(|_| seen.insert(info.qualified.clone())) {
+            let refusal = Diag::unsupported(info.span, format!("the C++ printer does not print a generated {what}"));
+            found.push(refusal.with_decl(info.qualified.clone()));
+        }
+    });
+    found
+}
+
+/// The kinds of number that the checks draw.
+pub fn pools(lir: &Lir) -> BTreeSet<Pool> {
+    let (mut pools, mut seen) = (BTreeSet::new(), BTreeSet::new());
+    each(lir, &mut |_, t| pools_in(lir, t, &mut seen, &mut pools));
+    pools
+}
+
+fn pools_in(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>, out: &mut BTreeSet<Pool>) {
+    if let Some(pool) = Pool::of(t) {
+        out.insert(pool);
+        return;
+    }
+    match t {
+        DTy::Named(id) if seen.insert(*id) => match &lir.ty(*id).def {
+            TypeDef::Alias { of } => pools_in(lir, of, seen, out),
+            TypeDef::Record { fields } => fields.iter().for_each(|f| pools_in(lir, &f.check, seen, out)),
+            TypeDef::Sum { variants } => {
+                variants.iter().flat_map(|v| &v.fields).for_each(|f| pools_in(lir, &f.check, seen, out));
+            }
+            TypeDef::RuleSet { .. } | TypeDef::Template => {}
+        },
+        _ => t.inside().into_iter().for_each(|t| pools_in(lir, t, seen, out)),
+    }
+}
+
+/// What in the type the runner cannot draw.
+fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static str> {
+    match t {
+        DTy::Url => Some("Url"),
+        DTy::Regex => Some("Regex"),
+        DTy::Bytes => Some("Bytes"),
+        DTy::Data => Some("Data"),
+        DTy::Qty(of, _) | DTy::Between { of, .. } | DTy::FloatRange { of, .. } => undrawn(lir, of, seen),
+        DTy::Func(..) => Some("function"),
+        DTy::Named(id) if seen.insert(*id) => match &lir.ty(*id).def {
+            TypeDef::Alias { of } => undrawn(lir, of, seen),
+            TypeDef::Record { fields } => fields.iter().find_map(|f| undrawn(lir, &f.check, seen)),
+            TypeDef::Sum { variants } => {
+                variants.iter().flat_map(|v| &v.fields).find_map(|f| undrawn(lir, &f.check, seen))
+            }
+            TypeDef::RuleSet { .. } | TypeDef::Template => None,
+        },
+        _ => t.inside().into_iter().find_map(|t| undrawn(lir, t, seen)),
+    }
+}

@@ -1,2 +1,0 @@
-rule up() = { }
-law survives(t: Trace[up | crash]) = t.states.all(w => true); //~ E-NAME-UNKNOWN

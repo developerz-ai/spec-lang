@@ -1,0 +1,32 @@
+// A kind whose rule takes some of the fields, and keeps the others from one call to the next.
+use vocab;
+
+@why("a value asked for again and again: a field with a default is what it remembers")
+@allows(module)
+@requires(
+  data.any(f => not f.optional),
+  "it is told something each time: give it a field without a default",
+)
+kind asked(data: List[Field]) -> Int {
+  fn this(data) -> Int = body;
+
+  @each(m in data.filter(f => f.optional))
+  state kept: m.type = m.default;
+
+  @why("what it remembers from now on")
+  @each(m in data.filter(f => f.optional))
+  @uses(this.kept.m.write)
+  pub rule remember(to: m.type) = {
+    this.kept.m = to;
+  }
+
+  @why("it is that value from then on")
+  @each(m in data.filter(f => f.optional))
+  law kept_from_then_on(t: Trace[this.remember.m]) =
+    t.steps.all(s => s.after.this.kept.m == s.event.to);
+
+  @why("the answer now, and none changes what it remembers")
+  @uses(data.filter(f => f.optional).map(m => this.kept.m.read))
+  pub rule ask(@each(f in data.filter(f => not f.optional)) f: f.type) -> Int =
+    this(data.map(f => if f.optional then this.kept.f else f));
+}

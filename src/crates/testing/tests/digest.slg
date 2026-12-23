@@ -32,6 +32,9 @@ test each(k: 3..=3) = { add(k) -> (); }
 
 law grows(t: Trace[two], k: 5..=5) = t.steps.all(it.after.n > it.before.n) and k == 5;
 
+law whole(k: 5..=5, twice: 6..=6) = k < twice;
+law once = next(1) == 2;
+
 test quiet = { next(1) -> 2; }
 
 // None of these passes, each after a step that did.

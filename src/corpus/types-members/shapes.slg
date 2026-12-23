@@ -1,0 +1,20 @@
+// types-members: a type whose members another module uses, by a value and by the name of the type.
+
+pub type Span(from: Int, size: 0..=100) {
+  pub fn end(s: Span) -> Int = s.from + s.size;
+
+  @cases(
+    (Span(from: 2, size: 3), 2) -> true,
+    (Span(from: 2, size: 3), 5) -> false,
+    (Span(from: 0, size: 0), 0) -> false,
+  )
+  pub fn holds(s: Span, n: Int) -> Bool = n >= s.from and n < end(s);
+
+  pub fn moved(s: Span, by: Int = 1) -> Span = s.with(from: s.from + by);
+  // One that takes no Span is called by the name of the type alone.
+  pub fn until(n: 0..=100) -> Span = Span(from: 0, size: n);
+
+  test holds_as_many_as_its_size(s: Span) = {
+    assert (s.from - 2..=s.end() + 2).filter(n => s.holds(n)).size == s.size;
+  }
+}

@@ -1,0 +1,14 @@
+// The notes that a kind reads are checked as any other: their types are their note's.
+use errors;
+
+@status("late") //~ E-NOTE-ARG
+error Text_for_a_number(n: Int) = "a";
+
+@status(200) //~ E-NOTE-ARG
+error Out_of_range(n: Int) = "a";
+
+@status //~ E-NOTE-ARG
+error Left_out(n: Int) = "a";
+
+@retryable(1) //~ E-NOTE-ARG
+error One_too_many(n: Int) = "a";

@@ -1,0 +1,8 @@
+state n: Int = 5;
+state log: List[Int];
+
+@why("an entry is as large as the count at the time")
+@uses(log.write)
+pub rule put(a: Int, b: Int = a + n) = { log.push(b); } //~ E-EFFECT-UNDECLARED
+
+test puts = { put(1); assert log == [6]; }

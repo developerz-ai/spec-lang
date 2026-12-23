@@ -1,0 +1,5 @@
+A spec-lang program is rules, states, laws and tests; other languages are printed from it. You have not seen the language? `view` with `explain: "language"` is all of it in ten small programs; `explain: "Map"` or `"E-PARSE"` one word or one code. Work in small steps:
+1. `view` alone for what the program declares, with `as: "pseudo"` for all of it, with `decl` for one declaration: its source, its handle, what leans on it.
+2. `edit` by name, never by writing the files. One reply says whether the program still checks, what each check that the edit can affect found, and the new text. Read `diagnostics`: they carry the counterexample and, where it is known, the fix.
+3. Give `session` a name to make several edits before anything is written: `undo` takes the last ones back, `write: true` puts all of them on disk. Without it an edit that checks is written at once.
+A red check is news, not a failure: either the change or the check is wrong. `test` runs every check; what did not change comes from the cache.

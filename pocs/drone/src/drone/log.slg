@@ -1,0 +1,90 @@
+// drone.log: a flight as text. Every number stands with all its digits, so two programs that print the same line have
+// computed the same bits.
+use cli;
+use control.Sample;
+use drone.air.Air;
+use drone.air.Seed;
+use drone.body.Body;
+use drone.flight.flight;
+use drone.pilot.NEAR;
+use drone.pilot.Point;
+use drone.pilot.aim;
+use drone.plan;
+use drone.world.World;
+
+@why("ten lines a second")
+const EACH: Int = 5;
+
+@why("hovers at the first point, flies through the others in their order, and says ten times a second where it is")
+@on(cli("fly"))
+@uses(out.write)
+@fails(NoPlan)
+pub rule fly(points: Text, wind: Option[Seed] = none) = {
+  let way = plan.read(points);
+  let run = flown(way, seed: wind);
+  out.line("# seconds, metres along and up, lean in radians, newtons of the front and rear motor, wind along and up in m/s");
+  for n in 0..<run.size {
+    if n mod EACH == 0 { out.line(line(run[n])); }
+  }
+  out.line("# {passed(run, points: way)} of {way.size} points");
+}
+
+pub fn flown(points: List[Point], seed: Option[Seed]) -> List[Sample[World]] = {
+  let from = aim(points, n: 0);
+  let start = World(Body(x: from.x, z: from.z), air: Air(seed: seed));
+  return flight(start, plan: points, span: enough(points));
+}
+
+fn line(s: Sample[World]) -> Text = {
+  let b = s.plant.body;
+  let w = s.plant.air.now;
+  let moves = "{b.x / 1m} {b.z / 1m} {b.lean / 1rad} {b.push.front / 1N} {b.push.rear / 1N}";
+  return "{s.at / 1s} {moves} {w.along / 1[m/s]} {w.up / 1[m/s]}";
+}
+
+@why("whole seconds for each way at a good half of the highest speeds, and four more")
+fn enough(points: List[Point]) -> Time = {
+  var seconds = 0;
+  for n in 1..<points.size {
+    let a = aim(points, n: n - 1);
+    let b = aim(points, n: n);
+    let long = (b.x - a.x).abs() / 3.5m + (b.z - a.z).abs() / 2m;
+    seconds = seconds + 4 + (long.round(ceil) else 0);
+  }
+  return seconds * 1s;
+}
+
+@why("how many points it came near to, in their order")
+pub fn passed(run: List[Sample[World]], points: List[Point]) -> Int = {
+  var next = 0;
+  for s in run {
+    let p = aim(points, n: next);
+    let dx = s.plant.body.x - p.x;
+    let dz = s.plant.body.z - p.z;
+    if next < points.size and dx * dx + dz * dz <= NEAR * NEAR { next = next + 1; }
+  }
+  return next;
+}
+
+test what_a_flight_says = {
+  fly("0,10 5,10");
+  let lines = out.text.split("\n");
+  assert lines.size == 64 and lines[0].starts_with("# seconds");
+  assert lines[1] == "0.0 0.0 10.0 0.0 2.4525 2.4525 0.0 0.0";
+  assert lines[61].starts_with("6.0 4.875019178083") and lines[62] == "# 2 of 2 points";
+  fly("nowhere") -> fail NoPlan;
+}
+
+test how_long_it_flies = {
+  let far = [Point(0m, z: 10m), Point(-7m, z: 12m), Point(-3.5m, z: 11m)];
+  assert enough(far) == 13s;
+}
+
+@why("a point counts when those before it have been reached, and only near it")
+test counts_points_in_their_order = {
+  let at = (x, z) => Sample(0s, plant: World(Body(x: x, z: z)));
+  let points = [Point(3m, z: 10m), Point(5m, z: 10m), Point(5m, z: 12m)];
+  assert passed([at(5m, 12m), at(3.6m, 10m), at(3m, 10.6m)], points: points) == 0;
+  assert passed([at(3.2m, 10.2m), at(5m, 12m), at(5m, 9.6m)], points: points) == 2;
+  assert passed([at(3m, 10m), at(5m, 10m), at(5m, 12m), at(5m, 12m)], points: points) == 3;
+}

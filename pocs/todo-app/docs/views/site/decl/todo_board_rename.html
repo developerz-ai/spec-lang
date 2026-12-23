@@ -16,7 +16,7 @@
 <h2>Source</h2>
 <pre>@why(&quot;a title changes without losing its number, status or tags&quot;)
 @on(cli(&quot;rename&quot;))
-@uses(tasks.write, out.write)
+@uses(tasks[no].write, out.write)
 @guard(no in tasks else NoTask)
 pub rule rename(no: TaskNo, title: Title) = {
   tasks[no].title = title;
@@ -25,14 +25,14 @@ pub rule rename(no: TaskNo, title: Title) = {
 <h2>Notes</h2>
 <table>
 <tr><th><code>@on</code></th><td><code>cli(&quot;rename&quot;)</code></td></tr>
-<tr><th><code>@uses</code></th><td><code>tasks.write, out.write</code></td></tr>
+<tr><th><code>@uses</code></th><td><code>tasks[no].write, out.write</code></td></tr>
 <tr><th><code>@guard</code></th><td><code>no in tasks</code> else <code>NoTask</code></td></tr>
 </table>
 <h2>Pseudocode</h2>
 <pre>rule rename(no: TaskNo, title: Title)
   because: a title changes without losing its number, status or tags
   on command &quot;rename&quot;
-  uses tasks.write, out.write
+  uses tasks[no].write, out.write
   require no in tasks else fail NoTask
   tasks[no].title ← title
   emit out.line(line(tasks[no]))

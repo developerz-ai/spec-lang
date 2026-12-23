@@ -18,13 +18,14 @@ fn emit(stream: &mut dyn Write, text: &str) {
     let _ = stream.write_all(text.as_bytes()).and_then(|()| stream.flush());
 }
 
-/// `@store(file(path))`, replaced by `<BIN>_STORE` when that is set and not empty.
+/// `@store(file(path))`, replaced by `<BIN>_STORE` when that is set and not empty. Nothing is kept without `@store`.
 fn store_path<P: Program>(app: &App<P>, bin: &str) -> Option<PathBuf> {
+    let at = app.note("store")?.arg("at")?;
     let variable = format!("{}_STORE", bin.to_uppercase().replace('-', "_"));
     if let Some(v) = std::env::var_os(variable).filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(v));
     }
-    match app.note("store")?.arg("at")? {
+    match at {
         NoteValue::Variant("file", args) => args.iter().find(|a| a.param == "path").and_then(|a| match a.value {
             NoteValue::Text(t) => Some(PathBuf::from(t)),
             _ => None,
@@ -54,7 +55,7 @@ pub fn main<P: Program>(app: &'static App<P>) -> ExitCode {
         }
     };
     let store = store_path(app, bin).map(store::Store::at);
-    match run(app, command.rule, values, store.as_ref()) {
+    match run(app, command.rule, &values, store.as_ref()) {
         Ok(text) => {
             emit(&mut stdout, &text);
             ExitCode::SUCCESS
@@ -67,12 +68,7 @@ pub fn main<P: Program>(app: &'static App<P>) -> ExitCode {
             emit(&mut stderr, "error: Contended\n");
             ExitCode::from(1)
         }
-        Err(Failure::Store(e)) => {
-            let why = match e {
-                store::StoreError::Unreadable => "unreadable",
-                store::StoreError::Full => "full",
-                _ => "unwritable",
-            };
+        Err(Failure::Store(why)) => {
             let path = store.as_ref().map_or(String::new(), |s| s.path().display().to_string());
             emit(&mut stderr, &format!("error: store {path}: {why}\n"));
             ExitCode::from(3)
@@ -97,7 +93,7 @@ enum Failure {
 fn run<P: Program>(
     app: &App<P>,
     rule: &Rule<P>,
-    values: Vec<Option<Data>>,
+    values: &[Option<Data>],
     store: Option<&store::Store>,
 ) -> Result<String, Failure> {
     let stopped = |h: Halt| Failure::Stopped(h.message());
@@ -105,9 +101,11 @@ fn run<P: Program>(
     let lock = store.map(|s| s.lock(rule.writes)).transpose().map_err(Failure::Store)?;
     let before = store.map(store::Store::bytes).transpose().map_err(Failure::Store)?.flatten();
     if let Some(bytes) = &before {
-        m.set_world(store::load(app, bytes).map_err(Failure::Store)?);
+        let world = store::load(app, m.world().clone(), bytes).map_err(Failure::Store)?;
+        m.set_world(world);
     }
-    if let Err(refusal) = settle((rule.call)(&mut m, values)).map_err(stopped)? {
+    let values: Vec<Option<&Data>> = values.iter().map(Option::as_ref).collect();
+    if let Err(refusal) = settle((rule.call)(&mut m, &values)).map_err(stopped)? {
         return Err(Failure::Refused(refusal.name));
     }
     if let (Some(s), true) = (store, rule.writes) {

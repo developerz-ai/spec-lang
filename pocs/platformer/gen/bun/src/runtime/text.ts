@@ -10,7 +10,6 @@ const WHITE_SPACE: ReadonlySet<number> = new Set([
 ]);
 
 const SURROGATE = /[\ud800-\udfff]/;
-const encoder = new TextEncoder();
 
 export function isWhiteSpace(codePoint: number): boolean {
   return WHITE_SPACE.has(codePoint);
@@ -31,11 +30,6 @@ export function trim(t: string): string {
   while (start < end && WHITE_SPACE.has(t.charCodeAt(start))) start++;
   while (end > start && WHITE_SPACE.has(t.charCodeAt(end - 1))) end--;
   return t.slice(start, end);
-}
-
-/** The UTF-8 bytes. */
-export function bytes(t: string): readonly Int[] {
-  return Array.from(encoder.encode(t), (b) => BigInt(b));
 }
 
 /** The first `n` code points; a negative `n` is 0. */

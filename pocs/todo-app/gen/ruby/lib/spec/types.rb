@@ -21,10 +21,25 @@ module Spec
     # nil when the value is of the type, else why it is not.
     def reject(_value) = nil
 
+    # The type that says how a value of this one is shown; nil where the value says it all itself, as an `Int` and a
+    # `Text` do, and whatever has fields, which knows their types.
+    def shown
+      return @shown if defined?(@shown)
+
+      @shown = nil # what holds itself adds nothing on the way round
+      @shown = parts.any?(&:shown) ? self : nil
+    end
+
+    # The types of what is inside a value that does not know them itself.
+    def parts = []
+
+    # A number or a text of the type as source.
+    def write(value) = Spec.write(value)
+
     # The value, or E-CLAIM: a value outside its type reached a place of that type.
     def check(value, what = "a value")
       reason = reject(value)
-      Spec.stop!("E-CLAIM", "#{what}: #{reason}") if reason
+      Spec.stop!("E-CLAIM", "#{what}: #{Spec.said(reason)}") if reason
       value
     end
 
@@ -78,6 +93,8 @@ module Spec
         @of = of
       end
 
+      def parts = [of]
+
       def strict? = of.strict?
 
       def holds_recursive? = of.holds_recursive?
@@ -109,6 +126,8 @@ module Spec
         @key = key
       end
 
+      def parts = [key, of]
+
       def strict? = key.strict? || of.strict?
 
       def holds_recursive? = key.holds_recursive? || of.holds_recursive?
@@ -128,6 +147,8 @@ module Spec
         super(:tuple)
         @items = items
       end
+
+      def parts = items
 
       def strict? = items.any?(&:strict?)
 
@@ -155,6 +176,8 @@ module Spec
 
       def base = @resolved ||= @base.call
 
+      def shown = base.shown
+
       def strict? = true
 
       def holds_recursive? = base.holds_recursive?
@@ -180,6 +203,13 @@ module Spec
 
       def of = @of ||= @body.call
 
+      def shown
+        return @shown if defined?(@shown)
+
+        @shown = nil # an alias that names itself: nothing found on the way round
+        @shown = of.shown
+      end
+
       def strict?
         return @strict unless @strict.nil?
 
@@ -190,7 +220,7 @@ module Spec
       def holds_recursive?
         return @holds_recursive unless @holds_recursive.nil?
 
-        @holds_recursive = false # as above: an alias that names itself
+        @holds_recursive = false # an alias that names itself: none found on the way round
         @holds_recursive = of.holds_recursive?
       end
 
@@ -209,6 +239,9 @@ module Spec
     end
 
     TRACE = new(:trace)
+
+    # Of a part whose value says itself how it is shown, beside one that does not.
+    PLAIN = new(:plain)
 
     @made = {}
 

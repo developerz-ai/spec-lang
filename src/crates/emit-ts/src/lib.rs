@@ -7,23 +7,32 @@ mod app;
 mod checks;
 mod code;
 mod decl;
+mod drawn;
 mod file;
+mod kernel;
 mod layout;
 mod machine;
 mod module;
 mod names;
 mod out;
+mod patterns;
+mod pending;
 mod plan;
 mod pretend;
 mod program;
 mod project;
+mod runtime;
+mod support;
 mod types;
 
 use file::Printed;
+use pending::PENDING;
 use plan::Plan;
 use spec_lang_diag::Diag;
 use spec_lang_emit::Project;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::pending::refuse;
+use spec_lang_lir::plan::Need;
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 
 /// The printer `spec-lang build` finds by target.
 #[derive(Debug)]
@@ -37,15 +46,22 @@ impl Printer for TypeScript {
         &["ts", "bun"]
     }
 
-    fn tests(&self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
+    /// An app in which something waits: its libraries' runtimes perform it (`libs/cli/real/ts/waits/`).
+    fn takes(&self) -> &'static [Need] {
+        &[Need::Kernel]
+    }
+
+    fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
         let plan = Plan::new(lir);
         let mut files = Project::new();
         project::common(&mut files, "spec-lang-checks", "the program's checks");
         project::sources(&mut files, program(&plan)?)?;
-        files.finish()
+        project::finish(files)
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
         let plan = Plan::new(lir);
         app::project(&plan, app, program(&plan)?)
     }
@@ -59,13 +75,14 @@ fn program(plan: &Plan<'_>) -> Result<Vec<Printed>, Vec<Diag>> {
         printed.push(module::module_file(plan, m));
         printed.extend(checks::test_file(plan, m));
     }
+    printed.extend(patterns::patterns_file(plan));
     printed.push(machine::machine_file(plan));
     printed.push(program::program_file(plan));
     printed.push(pretend::pretend_file(plan));
     printed.push(checks::checks_file(plan));
 
     let mut files = Vec::new();
-    let mut errors = Vec::new();
+    let mut errors = drawn::refused(plan);
     for file in printed {
         match file {
             Ok(f) => files.push(f),

@@ -1,0 +1,35 @@
+// laws-where-they-start pins (module mirror): a rule that only other rules call leads to no world of its own. What `keep`
+// writes is what `show` writes, and the law over single states traces `show`. So no trace starts where the two differ,
+// which is a world that no call leads to and in which the last law is false.
+
+state shown: Int = 0;
+state kept: Int = 0;
+
+rule keep(n: Int) = {
+  kept = n;
+}
+
+@why("a number is held up to the mirror")
+@uses(shown.write, kept.write)
+pub rule show(n: Int) = {
+  keep(n);
+  shown = n;
+}
+
+@why("what was kept is shown once more")
+@uses(shown.write, kept.read)
+pub rule again() = {
+  shown = kept;
+}
+
+test what_was_shown_is_shown_again = {
+  show(3);
+  again();
+  assert shown == 3;
+}
+
+law both_are_alike(t: Trace[show | again]) =
+  t.states.all(w => w.shown == w.kept);
+
+law again_changes_nothing(t: Trace[show | again]) =
+  t.steps.all(s => s.event.is(again()) implies s.after.shown == s.before.shown);

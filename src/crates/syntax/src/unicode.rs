@@ -2,24 +2,55 @@
 
 use crate::unicode_tables::{DIGIT, SPACE, WORD};
 
-fn in_table(table: &[(u32, u32)], c: char) -> bool {
-    let c = c as u32;
-    table
-        .binary_search_by(|&(lo, hi)| {
-            if hi < c {
-                std::cmp::Ordering::Less
-            } else if lo > c {
-                std::cmp::Ordering::Greater
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        })
-        .is_ok()
+/// A class: its table, and its characters below 128 as bits. Almost all of a program is those.
+struct Class {
+    ascii: u128,
+    table: &'static [(u32, u32)],
 }
+
+impl Class {
+    const fn of(table: &'static [(u32, u32)]) -> Class {
+        let mut ascii = 0;
+        let mut c = 0;
+        while c < 128 {
+            let mut i = 0;
+            while i < table.len() {
+                if table[i].0 <= c && c <= table[i].1 {
+                    ascii |= 1 << c;
+                }
+                i += 1;
+            }
+            c += 1;
+        }
+        Class { ascii, table }
+    }
+
+    fn has(&self, c: char) -> bool {
+        let c = c as u32;
+        if c < 128 {
+            return self.ascii >> c & 1 == 1;
+        }
+        self.table
+            .binary_search_by(|&(lo, hi)| {
+                if hi < c {
+                    std::cmp::Ordering::Less
+                } else if lo > c {
+                    std::cmp::Ordering::Greater
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
+            .is_ok()
+    }
+}
+
+const SPACES: Class = Class::of(SPACE);
+const WORDS: Class = Class::of(WORD);
+const DIGITS: Class = Class::of(DIGIT);
 
 /// Python `\s`: what the grammar's `%ignore /\s+/` skips.
 pub(crate) fn is_space(c: char) -> bool {
-    in_table(SPACE, c)
+    SPACES.has(c)
 }
 
 fn is_superscript(c: char) -> bool {
@@ -28,17 +59,28 @@ fn is_superscript(c: char) -> bool {
 
 /// `NAME` start: `[^\W\d²³]`.
 pub(crate) fn is_name_start(c: char) -> bool {
-    in_table(WORD, c) && !in_table(DIGIT, c) && !is_superscript(c)
+    WORDS.has(c) && !DIGITS.has(c) && !is_superscript(c)
 }
 
 /// `NAME` continuation: `(?:(?![²³])\w)`.
 pub(crate) fn is_name_continue(c: char) -> bool {
-    in_table(WORD, c) && !is_superscript(c)
+    WORDS.has(c) && !is_superscript(c)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bits say what the table says.
+    #[test]
+    fn an_ascii_character_is_in_a_class_as_the_table_has_it() {
+        for class in [SPACES, WORDS, DIGITS] {
+            for c in '\0'..'\u{100}' {
+                let listed = class.table.iter().any(|(lo, hi)| (*lo..=*hi).contains(&u32::from(c)));
+                assert_eq!(class.has(c), listed, "{c:?}");
+            }
+        }
+    }
 
     #[test]
     fn classes_follow_python() {

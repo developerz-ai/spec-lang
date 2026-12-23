@@ -22,7 +22,7 @@ event accepted(id: Id[Invite], user: Id[User]);
 
 @why("a wrong token and a missing invite give the same answer")
 @access(id in invites and invites[id].token == token)
-@uses(invites.write, members.write, accepted.emit)
+@uses(invites[id].write, members[id].write, accepted.emit)
 @guard(invites[id].status == Pending else Gone)
 pub rule accept(by: Id[User], id: Id[Invite], @secret token: Token) = {
   invites[id].status = Accepted;
@@ -31,7 +31,7 @@ pub rule accept(by: Id[User], id: Id[Invite], @secret token: Token) = {
 }
 
 @access(admin(by))
-@uses(invites.write)
+@uses(invites[id].write)
 @guard(invites[id].status == Pending else Gone)
 pub rule revoke(by: Id[User], id: Id[Invite]) = {
   invites[id].status = Revoked;
@@ -39,7 +39,7 @@ pub rule revoke(by: Id[User], id: Id[Invite]) = {
 
 @why("a resent invite has a new link, a new week, and a dead old link")
 @access(admin(by))
-@uses(invites.write, random.read)
+@uses(invites[id].write, random.read)
 @guard(invites[id].status == Pending else Gone)
 pub rule resend(by: Id[User], id: Id[Invite]) = {
   invites[id].token = random.token();

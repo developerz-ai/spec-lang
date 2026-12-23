@@ -1,0 +1,19 @@
+// The words of a note are small, so here a new name may be one of them misspelt: `_` takes the rest.
+type Level = low | mid | high(by: Int);
+@allows(fn)
+note cost(is: Level);
+
+fn units(l: Level) -> Int = match l {
+  high(n) => n;
+  mid => 1;
+  lwo => 0; //~ E-NAME-UNKNOWN
+}
+fn rest(l: Level) -> Int = match l {
+  low => 0;
+  other => 1; //~ E-NAME-UNKNOWN
+}
+@cost(mid)
+fn right(l: Level) -> Int = match l {
+  low => 0;
+  _ => 1;
+}

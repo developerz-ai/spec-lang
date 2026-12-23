@@ -20,7 +20,6 @@ module Todo
 
     # fn has_tag (todo/board.slg:16)
     def self.has_tag(t, tag)
-      Spec::Type.option(Todo::Model::Tag).check(tag, "argument `tag`")
       case tag
       when Spec::NONE
         true
@@ -44,7 +43,7 @@ module Todo
         )
         self.next_no = Todo::Model::TaskNo.check(Spec.int(no + 1), "a write to todo.board.next_no")
         Spec.effect("cli.out", :line, "added #{no}")
-        Todo::Model::TaskNo.check(no, "the result")
+        no
       end
     end
 
@@ -135,7 +134,7 @@ module Todo
     # @why a count at a glance, without listing
     def self.stats
       open = tasks.values.select { |it| it.status == Todo::Model::Status::Open }.size
-      Spec.effect("cli.out", :line, "#{open} open, #{Spec.int(tasks.size - open)} done")
+      Spec.effect("cli.out", :line, "#{open} open, #{tasks.size - open} done")
       nil
     end
   end

@@ -1,0 +1,35 @@
+// 8. A law
+//
+// A free cup takes ten stamps. No card ever goes below nothing: not today, not after any calls anybody
+// makes, in any order.
+//
+// A test is one way through the program. A `law` is a claim about every way. `t: Trace[buy | free_cup]`
+// is any sequence of calls of these rules; `t.states` are the worlds it goes through.
+// `spec-lang test` makes up two hundred sequences of up to forty calls and looks for one that breaks the
+// law. That it found none is no proof, and the report says so: `sampled`.
+//
+// Try: take the `@guard` away, and test again.
+
+type Person = Ana | Bob | Cleo;
+
+state cards: Map[Person, Int];
+
+rule buy(who: Person) = {
+  cards[who] = (cards[who] else 0) + 1;
+}
+
+@guard(cards[who] >= 10 else NotYet)
+rule free_cup(who: Person) = {
+  cards[who] = cards[who] - 10;
+}
+
+law no_card_below_nothing(t: Trace[buy | free_cup]) =
+  t.states.all(w => w.cards.values.all(n => n >= 0));
+
+@given(cards -> Map(Ana -> 11))
+test ten_stamps_are_a_cup = {
+  free_cup(Ana);
+  cards -> Map(Ana -> 1);
+  free_cup(Ana) -> fail NotYet;
+  free_cup(Bob) -> fail NotYet;
+}

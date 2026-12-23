@@ -10,11 +10,12 @@ step() {
 # together <heading> <command>...: each argument is one command line. They run at once, as many as half the cores: every
 # one of them uses several itself, and a test that draws frames in software must not starve. All of them finish, and a
 # command's output is shown only when it fails. Fails when any of them did.
-together() {
+together() (
   printf '\n\033[1m▸ %s\033[0m\n' "$1"
   shift
   local logs limit i running=0 failed=0
   logs=$(mktemp -d)
+  trap 'rm -rf "$logs"' EXIT # of this function, which is a shell of its own
   limit=$(($(nproc) / 2))
   [ "$limit" -gt 0 ] || limit=1
   for i in $(seq 1 $#); do
@@ -22,22 +23,25 @@ together() {
       wait -n || true
       running=$((running - 1))
     fi
-    { bash -c "set -euo pipefail; ${!i}" >"$logs/$i" 2>&1 && touch "$logs/$i.ok"; } &
+    {
+      SECONDS=0
+      bash -c "set -euo pipefail; ${!i}" >"$logs/$i" 2>&1 && touch "$logs/$i.ok"
+      echo "${SECONDS}s" >"$logs/$i.took"
+    } &
     running=$((running + 1))
   done
   wait
   for i in $(seq 1 $#); do
     if [ -e "$logs/$i.ok" ]; then
-      echo "  ✔ ${!i}"
+      echo "  ✔ ${!i} $(<"$logs/$i.took")"
     else
       failed=1
-      echo "  ✗ ${!i}"
+      echo "  ✗ ${!i} $(<"$logs/$i.took")"
       sed 's/^/    /' "$logs/$i"
     fi
   done
-  rm -rf "$logs"
   return "$failed"
-}
+)
 
 # ruby_deps <project>...: installs each project's gems, one project after the other (they share one gem directory), with
 # the bundler that is installed and the versions the lock file names, which it never rewrites.

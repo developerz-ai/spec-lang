@@ -2,11 +2,16 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::{FnId, RuleId, TypeId};
+#[path = "support/refused.rs"]
+mod refused;
+
+use spec_lang_ir::{ConstId, DeclRef, FnId, RuleId, TypeId};
 use spec_lang_lir::facts::{Callee, Commit, Effects, Facts, any_order};
 use spec_lang_lir::manifest::{Note, NoteValue};
 use spec_lang_lir::node::{Expected, Expr, ExprKind, Stmt, StmtKind};
 use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Lir, walk};
+use spec_lang_types::Checked;
+use std::collections::BTreeSet;
 
 struct Program {
     lir: Lir,
@@ -24,7 +29,7 @@ fn modules(all: &[(&str, &str)]) -> Program {
 
 fn lowered(loaded: Result<spec_lang_ir::Program, spec_lang_ir::LoadFailure>) -> Program {
     let p = loaded.unwrap_or_else(|f| panic!("{}", f.render()));
-    let lir = spec_lang_lir::lower(&p).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let lir = spec_lang_lir::lower(&Checked::typed(p).unwrap()).unwrap_or_else(|ds| panic!("{ds:?}"));
     let facts = Facts::of(&lir);
     Program { lir, facts }
 }
@@ -53,13 +58,13 @@ impl Program {
         self.facts.commit(self.rule(name))
     }
     /// The names of the states a set of ids holds.
-    fn states(&self, ids: &std::collections::BTreeSet<spec_lang_ir::StateId>) -> Vec<&str> {
+    fn states(&self, ids: &BTreeSet<spec_lang_ir::StateId>) -> Vec<&str> {
         ids.iter().map(|s| self.lir.state(*s).info.name.as_str()).collect()
     }
     fn body(&self, name: &str) -> &Expr {
         match &self.lir.func(self.func(name)).body {
             Body::Expr(e) => e,
-            Body::Extern(_) => panic!("extern"),
+            other => panic!("{other:?}"),
         }
     }
     /// The statements of a `fn`'s block body.
@@ -75,7 +80,7 @@ fn names(fx: &Effects) -> Vec<&str> {
     fx.fails.iter().map(String::as_str).collect()
 }
 
-fn set(names: &[&str]) -> std::collections::BTreeSet<String> {
+fn set(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|n| (*n).to_string()).collect()
 }
 
@@ -158,19 +163,6 @@ app A(rules: [show]);",
     assert_eq!(spec_lang_lir::print::text::note(trigger), "cli(\"a\\tb\")", "shown as it is written");
 }
 
-#[test]
-fn a_note_whose_text_is_not_a_constant_is_refused() {
-    for (text, why) in [("{n}", "an interpolation"), ("a\\qb", "an escape"), ("\\u{110000}", "an escape")] {
-        let src = format!("use cli;\nrule show() = {{ }}\n@target(rust)\n@bin(\"{text}\")\napp A(rules: [show]);");
-        let p = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), src)])
-            .unwrap_or_else(|f| panic!("{}", f.render()));
-        let refused = spec_lang_lir::lower(&p).unwrap_err();
-        assert_eq!((refused.len(), refused[0].code), (1, "E-UNSUPPORTED"), "{text}");
-        assert!(refused[0].message.contains(why), "{text}: {}", refused[0].message);
-        assert!(refused[0].span.is_some(), "{text}");
-    }
-}
-
 // ---- ends ----
 
 #[test]
@@ -179,14 +171,27 @@ fn failures_are_named_and_else_handles_them() {
         "fn half(n: Int, by: Int) -> Int = { if n > 9 { fail Large(n); } return n mod by; }
 fn safe(n: Int) -> Int = half(n, 2) else 0;
 fn renamed(n: Int) -> Int = half(n, 2) else fail Odd;
+fn caught(n: Int) -> Bool = try_call(half(n, 2)).is(Ok(_));
 fn tenth(n: Int) -> Int = n mod 10;",
     );
     assert_eq!(names(p.of_fn("half")), ["DivByZero", "Large"]);
     assert!(p.of_fn("half").fails_with_data);
     assert!(!p.of_fn("safe").can_fail());
+    assert!(!p.of_fn("caught").can_fail());
     assert_eq!(names(p.of_fn("renamed")), ["Odd"]);
     assert!(!p.of_fn("renamed").fails_with_data);
     assert!(p.of_fn("tenth").is_constant(), "a literal divisor rules out both ends");
+}
+
+/// Only its own refusal: what the body does is gathered in one set, and `n mod m` stands in it already.
+#[test]
+fn a_division_that_cannot_fail_takes_no_refusal_from_another() {
+    let p = program(
+        "fn seen(n: Int, by: Int) -> Int = if by == 0 then 0 else n mod by;
+fn both(n: Int, m: Int, by: Int) -> Int = n mod m + (if by == 0 then 0 else n mod by);",
+    );
+    assert!(!p.of_fn("seen").can_fail());
+    assert_eq!(names(p.of_fn("both")), ["DivByZero"]);
 }
 
 /// What a primitive can end with, when a literal argument rules it out and when none does.
@@ -245,16 +250,20 @@ fn change() -> Int = { var m: Map[Int, List[Int]] = Map(); m[1].push(2); return 
 }
 
 #[test]
-fn a_match_stops_unless_its_arms_cover_the_value() {
+fn a_match_may_stop_unless_whole_variants_cover_the_value() {
     let p = program(
         "type S = A(n: Int) | B | C;
 fn all(s: S) -> Int = match s { A(n) => n; B => 1; C => 2; }
-fn one(s: S) -> Int = match s { A(1) => 1; A(n) => n; B => 1; }
-fn some(s: S) -> Int = match s { A(1) => 1; B => 1; C => 2; }
+fn one(s: S) -> Int = match s { A(1) => 1; A(n) => n; B => 1; C => 2; }
+fn inside(b: Option[Bool]) -> Int = match b { Some(true) => 1; Some(false) => 2; none => 0; }
+fn numbers(n: 1..=3) -> Int = match n { 1 => 1; 2..=3 => 2; }
 fn rest(s: S) -> Int = match s { A(1) => 1; _ => 0; }
 fn bools(b: Bool) -> Int = match b { true => 1; false => 0; }",
     );
-    for (name, stops) in [("all", false), ("one", true), ("some", true), ("rest", false), ("bools", false)] {
+    // The types say that each of them is covered; what is asked here is only the first look at each arm.
+    for (name, stops) in
+        [("all", false), ("one", false), ("inside", true), ("numbers", true), ("rest", false), ("bools", false)]
+    {
         assert_eq!(p.of_fn(name).stops, stops, "{name}");
     }
 }
@@ -380,7 +389,10 @@ fn get_m() -> Int = m;",
 
 // ---- commit ----
 
-const STATES: &str = "state n: Int = 0;\nstate xs: Map[Int, Int];\n";
+const STATES: &str = "state n: Int = 0;
+state xs: Map[Int, Int];
+fn least(k: Int) -> Int = if k > 3 then k else fail Small;
+";
 
 #[test]
 fn a_rule_needs_an_undo_only_when_something_can_end_it_after_a_write() {
@@ -400,6 +412,8 @@ fn a_rule_needs_an_undo_only_when_something_can_end_it_after_a_write() {
         ("for i in [1, 2] { let a = xs[i]; n = a; }", Commit::Undo),
         ("var i = 0; while i < k { n = 1; i = k; }", Commit::Undo),
         ("n = 1; let a = xs[k] else 0;", Commit::NoUndo),
+        ("n = 1; let a = try_call(least(k));", Commit::NoUndo),
+        ("n = 1; let a = least(k);", Commit::Undo),
         ("out.line(\"a\"); n = k;", Commit::NoUndo),
         ("n = k; out.line(\"a\");", Commit::Undo),
         ("n = 1; n = k mod k;", Commit::Undo),
@@ -416,6 +430,7 @@ fn a_rule_called_inside_puts_back_its_own_writes() {
 rule late() = {{ n = 1; fail Late; }}
 rule only() = {{ late(); }}
 rule after() = {{ late() else (); xs[1] = 1; }}
+rule caught() = {{ let a = try_call(late()); xs[1] = 1; }}
 rule twice() = {{ late(); late(); }}
 rule before() = {{ xs[1] = 1; late(); }}"
     ));
@@ -423,6 +438,7 @@ rule before() = {{ xs[1] = 1; late(); }}"
         ("late", Commit::Undo),
         ("only", Commit::NoUndo),
         ("after", Commit::NoUndo),
+        ("caught", Commit::NoUndo),
         ("twice", Commit::Undo),
         ("before", Commit::Undo),
     ] {
@@ -466,15 +482,16 @@ fn two_blocks_may_use_one_name_for_two_locals() {
 fn a_lambda_copies_what_it_captures() {
     let p = program(
         "fn f(xs: List[Int]) -> List[Int] = {
-  var n = 1;
-  n = 2;
+  var m = 1;
+  m = 2;
+  let n = m;
   return xs.map(x => x + n);
 }",
     );
     let body = p.statements("f");
-    assert_eq!(p.facts.stmts(&body[2..]).locals_read, set(&["n", "xs"]));
+    assert_eq!(p.facts.stmts(&body[3..]).locals_read, set(&["n", "xs"]));
     let after = p.facts.stmts(&body[1..]);
-    assert_eq!((after.locals_read, after.locals_written), (set(&["n", "xs"]), set(&["n"])));
+    assert_eq!((after.locals_read, after.locals_written), (set(&["m", "xs"]), set(&["m"])));
 }
 
 #[test]
@@ -483,7 +500,6 @@ fn a_block_diverges_when_every_path_ends_it() {
         ("return;", true),
         ("if n > 0 { return; } else { fail Low; }", true),
         ("if n > 0 { return; } return;", true),
-        ("fail Low; let a = 1;", true),
         ("let a: Int = fail Low;", true),
         ("if n > 0 { return; }", false),
         ("while true { return; }", false),
@@ -520,7 +536,8 @@ fn every_statement_is_walked_lambdas_and_value_blocks_too() {
 fn every_refusal_the_corpus_expects_is_a_fact() {
     let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
     let mut seen = 0;
-    for dir in std::fs::read_dir(corpus).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()) {
+    let programs = std::fs::read_dir(corpus).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir());
+    for dir in programs.filter(|p| refused::by_the_lir(p).is_none()) {
         let p = lowered(spec_lang_ir::load_project(&dir));
         let mut says = |of: &Effects, name: &str, decl: &str| {
             assert!(of.fails.contains(name), "{}: `{decl}` can fail {name}: {:?}", dir.display(), of.fails);
@@ -540,4 +557,64 @@ fn every_refusal_the_corpus_expects_is_a_fact() {
         }
     }
     assert!(seen > 100, "only {seen} refusals: is src/corpus there?");
+}
+
+/// `@fails` is checked before there is a LIR, by a walk that shares one thing with the facts: which divisions meet no 0,
+/// and those `check/tests/divisor.rs` runs. So on every program, what a `pub` declaration says and what the facts find are
+/// one set, `Missing` and what an edge refuses aside: they owe nothing. Neither does what a constant could fail with: the
+/// check has worked it out, which the facts do not know. `KeyReused` is said by the `@idempotent` of the rule itself.
+#[test]
+fn a_pub_declaration_names_what_the_facts_say_it_fails_with() {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let folders = |of: &str| std::fs::read_dir(repo.join(of)).unwrap().map(|e| e.unwrap().path());
+    let programs = folders("src/corpus").chain(folders("pocs").map(|p| p.join("src"))).filter(|p| p.is_dir());
+    let (mut asked, mut named, mut wrong) = (0, 0, Vec::new());
+    for dir in programs.filter(|p| refused::by_the_lir(p).is_none()) {
+        let p = spec_lang_check::check(spec_lang_ir::load_project(&dir).unwrap()).unwrap();
+        let lir = spec_lang_lir::lower(&p).unwrap();
+        let (p, facts) = (&p.prog, Facts::of(&lir));
+        let settled: BTreeSet<&str> = (0..p.consts.len())
+            .flat_map(|c| facts.callee(Callee::Const(ConstId(c as u32))).fails.iter().map(String::as_str))
+            .chain(["Missing", "IllegalMove", "Forbidden"])
+            .collect();
+        for d in p.own() {
+            let (info, guards, says, can, keyed) = match d {
+                DeclRef::Fn(f) => {
+                    let of = p.func(f);
+                    (&of.info, [&of.access, &of.access], &of.fails, facts.callee(Callee::Fn(f)), false)
+                }
+                DeclRef::Rule(r) => {
+                    let of = p.rule(r);
+                    let can = facts.callee(Callee::Rule(r));
+                    (&of.info, [&of.access, &of.guards], &of.fails, can, of.idempotent.is_some())
+                }
+                _ => continue,
+            };
+            // What nobody can know is not asked: a function that is handed in, the template of a generic one.
+            let is_template = matches!(d, DeclRef::Fn(f) if !p.func(f).generics.is_empty());
+            if !info.is_pub || is_template || can.fails.contains("any failure") {
+                continue;
+            }
+            let guards = guards.into_iter().flatten().map(|g| g.error.error.name.as_str());
+            let guards: BTreeSet<&str> = guards.chain(keyed.then_some("KeyReused")).collect();
+            let says: BTreeSet<&str> = says.iter().map(|e| e.name.as_str()).collect();
+            // One that calls what it was handed is given the errors of every function value of the program.
+            let applies = can.applies;
+            let can: BTreeSet<&str> = can.fails.iter().map(String::as_str).collect();
+            asked += 1;
+            named += says.len();
+            let owed = |e: &str| !applies && !settled.contains(e) && !guards.contains(e) && !says.contains(e);
+            let unsaid: Vec<_> = can.iter().filter(|e| owed(e)).collect();
+            let never: Vec<_> = says.difference(&can).collect();
+            if !unsaid.is_empty() || !never.is_empty() {
+                wrong.push(format!(
+                    "{}: `{}` does not say {unsaid:?}, says without need {never:?}",
+                    dir.display(),
+                    p.qualified(info)
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(asked > 200 && named > 20, "only {asked} declarations with {named} errors: is src/corpus there?");
 }

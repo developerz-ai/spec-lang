@@ -1,39 +1,34 @@
 //! Run the checks of a program, in module order then declaration order: all
-//! of them ([`run_all`]), or one declaration at a time ([`Runner`]).
+//! of them ([`run_all`]), or one declaration or check at a time ([`Runner`]).
 
-use crate::counterexample::{Ended, Judged};
-use crate::law::run_law;
-use crate::property::run_property;
-use crate::report::{CheckResult, Evidence, Kind, Report, Status};
-use crate::scenario::{CaseTarget, Ctx, Ran, run_case};
+use crate::counterexample::{BrokenTrace, Ended, Judged};
+use crate::found::{Found, Since};
+use crate::law::{self, run_law};
+use crate::plan::{Check, at_row, checks, checks_of};
+use crate::premises::Asked;
+use crate::property::{self, run_property};
+use crate::report::{CheckResult, Evidence, Report, Status, Traces};
+use crate::scenario::{Ctx, Ran, run_case};
+use crate::trace::Start;
+use crate::watched::Together;
 use spec_lang_engine::Interp;
+use spec_lang_engine::watch::{Allowance, Meter, Took};
 use spec_lang_ir::*;
+use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
 use spec_lang_world::{Config, Digest, Stopwatch};
 
-pub fn run_all(prog: &Program, cfg: Config) -> Report {
+pub fn run_all(program: &Checked, cfg: Config) -> Report {
     with_stack(|| {
         let start = Stopwatch::start();
-        let mut runner = Runner::new(prog, cfg);
-        let checks = plan(prog).into_iter().flat_map(|d| runner.run(d)).map(|c| c.check).collect();
+        let mut runner = Runner::new(program, cfg);
+        let checks = checks(&program.prog).into_iter().map(|c| runner.check(c).check).collect();
         Report { config: cfg, checks, micros: start.elapsed().as_micros() }
     })
 }
 
-/// Every declaration that has checks, in the order a report lists them.
-pub fn plan(prog: &Program) -> Vec<DeclRef> {
-    let mut modules: Vec<&Module> = prog.modules.iter().skip(1).collect();
-    modules.sort_by(|a, b| a.name.cmp(&b.name));
-    let has_checks = |d: &DeclRef| match *d {
-        DeclRef::Fn(f) => !prog.func(f).cases.is_empty(),
-        DeclRef::Test(_) | DeclRef::Law(_) => true,
-        _ => false,
-    };
-    modules.into_iter().flat_map(|m| m.decls.iter().copied()).filter(has_checks).collect()
-}
-
-/// Runs one declaration at a time, on the calling thread, for a tool that
-/// shows each result as it comes. A check gives the same result in any order.
+/// Runs one check at a time, on the calling thread, for whoever shows each
+/// result as it comes or wants only some. A check gives the same result in any order.
 pub struct Runner<'p> {
     prog: &'p Program,
     ctx: Ctx<'p>,
@@ -46,8 +41,61 @@ impl std::fmt::Debug for Runner<'_> {
 }
 
 impl<'p> Runner<'p> {
-    pub fn new(prog: &'p Program, cfg: Config) -> Self {
-        Runner { prog, ctx: Ctx::new(prog, cfg) }
+    pub fn new(program: &'p Checked, cfg: Config) -> Self {
+        Runner { prog: &program.prog, ctx: Ctx::new(program, cfg) }
+    }
+
+    pub(crate) fn ctx(&self) -> &Ctx<'p> {
+        &self.ctx
+    }
+
+    /// One that also says which way every choice went that a check came to ([`Judged::came`]), not only the premises of
+    /// the laws.
+    pub fn watching(program: &'p Checked, cfg: Config) -> Self {
+        Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::of(true, Meter::default())) }
+    }
+
+    /// One whose checks may take so many evaluation steps. A run that comes to the end of them stops with `E-RUNTIME`:
+    /// a check that passes had enough of them, one that does not may be right.
+    pub fn allowed(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
+        Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::of(false, Meter::of(steps))) }
+    }
+
+    /// [`Runner::allowed`], and [`Runner::watching`].
+    pub fn tracing(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
+        Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::of(true, Meter::of(steps))) }
+    }
+
+    /// Take a pass that is known, which took so much, instead of the check: what the others may take is the same. `false`
+    /// when a run would have come to the end of what is allowed.
+    pub fn count(&self, took: Took) -> bool {
+        let meter = &self.ctx.watched.by.meter;
+        let allowed = meter.allows(took);
+        if allowed {
+            meter.charge(took);
+        }
+        allowed
+    }
+
+    /// The evaluation steps the checks have taken, those of runs that made a counterexample smaller too. Of checks that
+    /// did not pass the number depends on `jobs`.
+    pub fn steps(&self) -> u64 {
+        self.ctx.watched.by.meter.spent()
+    }
+
+    /// Those of the longest run.
+    pub fn longest(&self) -> u64 {
+        self.ctx.watched.by.meter.most()
+    }
+
+    /// Whether a run came to the end of its steps, or all of them together did.
+    pub fn ran_out(&self) -> bool {
+        self.ctx.watched.by.meter.ran_out()
+    }
+
+    /// Whether the program has an initial world. Without one no check passes, whatever it reads.
+    pub fn starts(&self) -> bool {
+        Interp::starts(self.ctx.program)
     }
 
     /// An interpreter at the `@given` world of `t`; `None` when that world cannot be built.
@@ -55,90 +103,89 @@ impl<'p> Runner<'p> {
         self.ctx.given(t).ok()
     }
 
+    /// An interpreter where the trace `t` of `l` begins, or the calls that lead to its start; `None` when that world
+    /// cannot be built.
+    pub fn starts_at(&mut self, l: LawId, t: &BrokenTrace) -> Option<Interp<'p>> {
+        self.ctx.stand_at(l);
+        let mut it = if let Start::Given = t.start { self.ctx.at_the_given() } else { self.ctx.interp() }.ok()?;
+        if let Start::Drawn(w) = &t.start {
+            it.world = w.clone();
+        }
+        Some(it)
+    }
+
     /// Every check of `d`, in source order.
     pub fn run(&mut self, d: DeclRef) -> Vec<Judged> {
-        match d {
-            DeclRef::Fn(f) => self.cases(CaseTarget::Fn(f), &self.prog.func(f).info, &self.prog.func(f).cases),
-            DeclRef::Test(t) => {
-                let test = self.prog.test(t);
-                if !test.cases.is_empty() {
-                    self.cases(CaseTarget::Test(t), &test.info, &test.cases)
-                } else if test.params.is_empty() {
-                    vec![self.timed(Kind::Test, &test.info, "", Evidence::Example, |ctx| {
-                        let Ran { run, record } = ctx.end_of(t);
-                        let pass = || Ended::pass(record.as_ref().map(Digest::from));
-                        run.failure().map_or_else(pass, |(s, d)| Ended::stopped(s, d))
-                    })]
-                } else {
-                    let label = params_label(self.prog, &test.params);
-                    let evidence = Evidence::Sampled(self.ctx.cfg.runs);
-                    vec![self.timed(Kind::Property, &test.info, &label, evidence, |ctx| run_property(ctx, t))]
-                }
-            }
-            DeclRef::Law(l) => {
-                let law = self.prog.law(l);
-                let label = params_label(self.prog, &law.params);
-                let mut lawful = 0;
-                let mut law =
-                    self.timed(Kind::Law, &law.info, &label, Evidence::Example, |ctx| run_law(ctx, l, &mut lawful));
-                if !law.check.blocked_by_foreign() {
-                    let Config { traces, steps, .. } = self.ctx.cfg;
-                    law.check.evidence = Evidence::Traces { traces, steps, lawful };
-                }
-                vec![law]
-            }
-            _ => Vec::new(),
-        }
+        checks_of(self.prog, d).into_iter().map(|c| self.check(c)).collect()
     }
 
-    fn cases(&mut self, target: CaseTarget, info: &DeclInfo, cases: &[Case]) -> Vec<Judged> {
-        let (prog, decl) = (self.prog, self.prog.qualified(info));
-        let row = |(i, case): (usize, &Case)| {
-            self.timed(Kind::Case, info, prog.snippet(case.span), Evidence::Example, |ctx| {
-                match run_case(ctx, target, case, &decl, format!("case[{i}]")) {
-                    Ok(record) => Ended::pass(record.as_ref().map(Digest::from)),
-                    Err(d) if d.code == "F-BLOCKED" => Ended::stopped(Status::Blocked, d),
-                    Err(d) => Ended::stopped(Status::Fail, d),
-                }
-            })
-        };
-        cases.iter().enumerate().map(row).collect()
-    }
-
-    fn timed(
-        &mut self,
-        kind: Kind,
-        info: &DeclInfo,
-        label: &str,
-        evidence: Evidence,
-        f: impl FnOnce(&mut Ctx<'p>) -> Ended,
-    ) -> Judged {
+    pub fn check(&mut self, check: Check) -> Judged {
         let start = Stopwatch::start();
-        let Ended { mut status, diag, counterexample, digest } = f(&mut self.ctx);
-        let mut evidence = evidence;
-        // A check that reached a foreign body is blocked, whatever stage of it
-        // reached the body (a case, a step, a trace, a generated run).
-        if let Some(d) = diag.as_ref().filter(|d| d.code == "B-FOREIGN") {
-            status = Status::Blocked;
-            evidence = Evidence::Assumed(d.found.clone().unwrap_or_else(|| "foreign".to_string()));
-        }
-        let check = CheckResult {
-            module: self.prog.module(info.module).name.clone(),
-            kind,
-            decl: self.prog.qualified(info),
-            label: label.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "),
-            status,
-            evidence,
-            diag,
-            digest: digest.filter(|_| self.ctx.cfg.digests),
-            micros: start.elapsed().as_micros(),
-        };
-        Judged { check, counterexample }
+        self.ctx.begin();
+        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
+        let mut traces = Traces::default();
+        let meter = self.ctx.watched.by.meter.clone();
+        let (ended, took) = meter.during(|| self.end(check, &mut traces));
+        let judged = self.judged(check, ended, traces, &start);
+        Judged { check: CheckResult { took, ..judged.check }, ..judged }
     }
-}
 
-fn params_label(prog: &Program, params: &[Param]) -> String {
-    let ps: Vec<String> =
-        params.iter().map(|p| format!("{}: {}", p.name, spec_lang_engine::display::show_ty(prog, &p.ty))).collect();
-    format!("({})", ps.join(", "))
+    /// What `found` shows of `check`: that it is still broken, or `None`, which says nothing of other cases. It is
+    /// shown as it is, or, where the program has changed since, made smaller again.
+    pub fn again(&mut self, check: Check, found: Found, since: Since) -> Option<Judged> {
+        let start = Stopwatch::start();
+        self.ctx.begin();
+        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
+        let (ended, traces) = match (check.of_values(self.prog), check) {
+            (Some(subject), _) => (property::again(&mut self.ctx, subject, found, since)?, Traces::default()),
+            (None, Check::Law(l)) => law::again(&mut self.ctx, l, found, since)?,
+            (None, _) => return None,
+        };
+        Some(self.judged(check, ended, traces, &start))
+    }
+
+    fn judged(&self, check: Check, ended: Ended, traces: Traces, start: &Stopwatch) -> Judged {
+        let Ended { status, mut diag, found, digest, pending } = ended;
+        diag.iter_mut().for_each(|d| self.prog.blame(d));
+        let evidence = match diag.as_ref().filter(|d| d.code == "B-FOREIGN") {
+            Some(d) => Evidence::Assumed(d.found.clone().unwrap_or_else(|| "foreign".to_string())),
+            None => Evidence::of(self.prog, check, &self.ctx.cfg, traces),
+        };
+        let digest = digest.filter(|_| self.ctx.cfg.digests);
+        let micros = start.elapsed().as_micros();
+        let came = self.ctx.watched.take();
+        let (unmet, vacuous) = if status == Status::Pass {
+            let asked = Asked::of(self.prog, check, &came);
+            let all_refused = matches!(&evidence, Evidence::Traces(t) if t.all_refused());
+            // Of a law that saw refusals alone, that is what there is to say.
+            (if all_refused { Vec::new() } else { asked.unmet() }, all_refused || !asked.anything())
+        } else {
+            (Vec::new(), false)
+        };
+        let passed = CheckResult::passed(self.prog, check, evidence);
+        let check = CheckResult { status, diag, digest, unmet, vacuous, pending, micros, ..passed };
+        Judged { check, found, came }
+    }
+
+    fn end(&mut self, check: Check, traces: &mut Traces) -> Ended {
+        let ctx = &mut self.ctx;
+        if let Some(subject) = check.of_values(self.prog) {
+            return run_property(ctx, subject);
+        }
+        match check {
+            Check::Row(table, i) => {
+                let decl = self.prog.qualified(self.prog.info(check.decl()));
+                match run_case(ctx, table, &table.rows(self.prog)[i], &decl, at_row(i)) {
+                    Ok((record, pending)) => Ended::pass(record.as_ref().map(Digest::from)).leaving(pending),
+                    Err(d) => Ended::stopped(d),
+                }
+            }
+            Check::Test(t) | Check::Property(t) => {
+                let Ran { run, record, pending, .. } = ctx.end_of(t);
+                let pass = || Ended::pass(record.as_ref().map(Digest::from)).leaving(pending);
+                run.failure().map_or_else(pass, Ended::stopped)
+            }
+            Check::Law(l) => run_law(ctx, l, traces),
+        }
+    }
 }

@@ -1,17 +1,29 @@
 //! The interpreter: one program, one world, and what evaluation may still spend.
 
 mod call;
+mod constants;
 mod effect;
+mod install;
+mod log;
 mod rule;
+mod shared;
 mod start;
 
-use crate::error::Halted;
+use crate::display::show_as;
+use crate::error::{Halt, Halted};
 use crate::eval::Env;
-use crate::value::{Failure, Value};
+use crate::eval::entries::Names;
+use crate::machine::Machine;
+use crate::value::{Failure, Snapshot, Value};
+use crate::watch::{Fuel, Watch};
 use crate::world::World;
+use constants::Constants;
+use shared::Shared;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
+use spec_lang_types::{Labels, Typed};
 use spec_lang_world::{Record, stack};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// The default evaluation budget per run: steps of the evaluator.
@@ -29,19 +41,36 @@ pub enum Outcome {
 #[derive(Debug)]
 pub struct Interp<'p> {
     pub prog: &'p Program,
+    pub typed: &'p Typed,
+    pub labels: &'p Labels,
     pub world: World,
     /// The state of each library handler's pretend (`pretend.slg`), by
     /// handler id; empty for a handler without one. Committed and rolled
     /// back with the world; a new interpreter starts it fresh.
     pub handlers: Vec<Vec<Value>>,
-    consts: Vec<Option<Value>>,
-    /// Evaluation steps left before `E-RUNTIME`.
-    pub steps_left: u64,
+    /// Clock, queue, tasks and faults: the parts of a run that no world holds.
+    pub machine: Machine,
+    constants: Constants,
+    fuel: Fuel,
     /// Evaluations that may still nest in this one, on this thread's stack.
-    depth_left: u32,
+    pub(crate) depth_left: u32,
+    /// Which types can nest without an end.
+    pub(crate) shapes: Rc<Shapes>,
+    /// Where the records stand that flows are about.
+    pub(crate) stands: Rc<[Stand]>,
+    /// What the caller is called, where some state asks who they are.
+    pub(crate) caller: Option<Name>,
+    /// Of each `fn` with an `@access`, the states it sees only the rows of that its caller may read.
+    pub(crate) queries: Rc<BTreeMap<FnId, BTreeSet<StateId>>>,
     /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
     /// at its end, however it ends, and a fork has none.
     pub record: Option<Record>,
+    /// The place of the item at which the last `.all` or `.any` that stopped did so.
+    pub(crate) stopped: usize,
+    /// Who notes which way each choice goes; a fork tells the same one.
+    pub watch: Option<Rc<Watch>>,
+    /// What the note of the rule that runs names, while it has to ask.
+    pub(crate) names: Option<Names<'p>>,
 }
 
 impl<'p> Interp<'p> {
@@ -49,23 +78,67 @@ impl<'p> Interp<'p> {
     pub fn fork(&self) -> Self {
         Interp {
             prog: self.prog,
+            typed: self.typed,
+            labels: self.labels,
             world: self.world.clone(),
             handlers: self.handlers.clone(),
-            consts: self.consts.clone(),
-            steps_left: DEFAULT_BUDGET,
+            machine: self.machine.fork(),
+            constants: self.constants.clone(),
+            fuel: Fuel::of(self.watch.as_ref().map(|w| w.meter.clone())),
             depth_left: stack::depth_limit(),
+            shapes: self.shapes.clone(),
+            stands: self.stands.clone(),
+            caller: self.caller,
+            queries: self.queries.clone(),
             record: None,
+            stopped: 0,
+            watch: self.watch.clone(),
+            names: None,
+        }
+    }
+
+    /// A fork for what is no part of a run: nobody hears of it, and its steps count for nobody.
+    pub fn aside(&self) -> Self {
+        Interp { watch: None, fuel: Fuel::of(None), ..self.fork() }
+    }
+
+    /// `v`, the value of what stands at `at`, for a reader.
+    pub fn told(&self, at: spec_lang_syntax::Span, v: &Value) -> String {
+        show_as(self.prog, self.labels.at(at), v)
+    }
+
+    /// A choice was `v`, when that is a Bool.
+    pub(crate) fn went(&self, at: spec_lang_syntax::Span, v: &Value) {
+        if let (Some(watch), Value::Bool(yes)) = (&self.watch, v) {
+            watch.went(at, *yes);
+        }
+    }
+
+    /// What a check waits for at `at` was there, or was not.
+    pub(crate) fn premise(&self, at: spec_lang_syntax::Span, met: bool) {
+        if let Some(watch) = &self.watch {
+            watch.premise(at, met);
         }
     }
 
     pub(crate) fn tick(&mut self, span: spec_lang_syntax::Span) -> Halted<()> {
-        if self.steps_left == 0 {
+        if self.fuel.left == 0 {
             return Err(
                 Diag::error("E-RUNTIME", span, "the evaluation budget ran out (a loop that does not end?)").into()
             );
         }
-        self.steps_left -= 1;
+        self.fuel.left -= 1;
         Ok(())
+    }
+
+    /// Evaluation steps left before `E-RUNTIME`.
+    pub fn steps_left(&self) -> u64 {
+        self.fuel.left
+    }
+
+    /// Those it has taken.
+    pub fn steps_taken(&self) -> u64 {
+        self.fuel.full - self.fuel.left
     }
 
     /// Run `f` one evaluation deeper; past what the thread's stack holds it
@@ -76,27 +149,23 @@ impl<'p> Interp<'p> {
         f: impl FnOnce(&mut Self) -> Halted<T>,
     ) -> Halted<T> {
         if self.depth_left == 0 {
-            let d = Diag::new(Severity::Error, "E-RUNTIME", stack::too_deep());
-            return Err(span.map_or(d.clone(), |s| d.with_span(s)).into());
+            return Err(self.too_deep(span));
         }
         self.depth_left -= 1;
+        self.constants.goes_to(self.depth_left);
         let r = f(self);
         self.depth_left += 1;
         r
     }
 
+    pub(crate) fn too_deep(&self, span: Option<spec_lang_syntax::Span>) -> Halt {
+        let d = Diag::new(Severity::Error, "E-RUNTIME", stack::too_deep());
+        span.map_or(d.clone(), |s| d.with_span(s)).into()
+    }
+
     pub(crate) fn state(&self, s: StateId, span: spec_lang_syntax::Span) -> Halted<Value> {
         let missing = || Diag::error("E-RUNTIME", span, "a state read before the world exists");
         Ok(self.world.states.get(s.index()).cloned().ok_or_else(missing)?)
-    }
-
-    pub(crate) fn constant(&mut self, c: ConstId) -> Halted<Value> {
-        if let Some(v) = &self.consts[c.index()] {
-            return Ok(v.clone());
-        }
-        let v = self.eval(&mut Env::default(), &self.prog.constant(c).value)?;
-        self.consts[c.index()] = Some(v.clone());
-        Ok(v)
     }
 
     /// Evaluate a closed expression (no locals): a `@given` value, a case input.
@@ -109,8 +178,8 @@ impl<'p> Interp<'p> {
         self.eval(env, e)
     }
 
-    /// A [`Value::World`] of the current states.
-    pub fn world_value(&self) -> Value {
-        Value::World(Rc::new(self.world.clone()))
+    /// The world as it is now, as the `index`-th of a trace.
+    pub fn world_value(&self, index: u32) -> Value {
+        Value::World(Rc::new(Snapshot { world: self.world.clone(), index }))
     }
 }

@@ -1,0 +1,35 @@
+// chess.tests.mirror: the same position with the colours changed and the board turned over. Whatever is true of one is
+// true of the other, so a rule that is right for white and wrong for black shows here.
+
+use chess.board;
+use chess.board.Piece;
+use chess.board.Square;
+use chess.moves.Move;
+use chess.position.Position;
+use chess.position.Right;
+
+pub fn square(s: Square) -> Square = s bxor 56;
+
+fn right(r: Right) -> Right = match r {
+  WhiteShort => BlackShort;
+  WhiteLong => BlackLong;
+  BlackShort => WhiteShort;
+  BlackLong => WhiteLong;
+}
+
+pub fn move(m: Move) -> Move = Move(square(m.from), to: square(m.to), promotion: m.promotion);
+
+pub fn position(p: Position) -> Position = {
+  var turned = p.board;
+  for s in p.board.keys { turned.remove(s); }
+  for s in p.board.keys {
+    let piece = p.board[s];
+    turned[square(s)] = Piece(board.other(piece.side), kind: piece.kind);
+  }
+  return p.with(
+    board: turned,
+    turn: board.other(p.turn),
+    rights: p.rights.map(right(it)),
+    passed: if p.passed == none then none else Some(square(p.passed else 0)),
+  );
+}

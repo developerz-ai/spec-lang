@@ -15,7 +15,7 @@ rt::Text mark(slg_program::todo::model::Status s) {
       return "x"s;
     }
   }
-  rt::no_arm(rt::str(s));
+  rt::no_arm();
 }
 
 // fn todo.render.badge (todo/render.slg:13)
@@ -31,7 +31,7 @@ rt::Text badge(slg_program::todo::model::Priority p) {
       return " !high"s;
     }
   }
-  rt::no_arm(rt::str(p));
+  rt::no_arm();
 }
 
 // fn todo.render.tag_text (todo/render.slg:19)
@@ -54,13 +54,12 @@ rt::Int urgency(slg_program::todo::model::Priority p) {
       return 2_i;
     }
   }
-  rt::no_arm(rt::str(p));
+  rt::no_arm();
 }
 
 // most urgent first, then oldest first
 // fn todo.render.rank (todo/render.slg:28)
 std::tuple<rt::Int, rt::Int> rank(const slg_program::todo::model::Task& t) {
-  rt::claim(valid(t), "argument `t`");
   return std::tuple<rt::Int, rt::Int>{slg_program::todo::render::urgency(t.priority), t.no};
 }
 

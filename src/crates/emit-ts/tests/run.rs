@@ -2,10 +2,11 @@
 
 #![allow(clippy::panic, clippy::expect_used)]
 
-use spec_lang_emit_ts::PRINTER;
-use spec_lang_lir::Printer;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+mod support;
+
+use spec_lang_types::Checked;
+use std::path::PathBuf;
+use support::{bun, lines};
 
 const PROGRAM: &str = r#"
 state n: Int = 0;
@@ -26,22 +27,8 @@ fn project(test: &str, source: &str) -> PathBuf {
 fn project_of(test: &str, modules: &[(&str, &str)]) -> PathBuf {
     let sources = modules.iter().map(|(m, s)| (m.to_string(), format!("{m}.slg"), s.to_string())).collect();
     let program = spec_lang_ir::load_sources(sources).unwrap_or_else(|f| panic!("{}", f.render()));
-    let lir = spec_lang_lir::lower(&program).expect("it lowers");
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("emit-ts-{test}"));
-    for f in PRINTER.tests(&lir).expect("it prints") {
-        let path = dir.join(&f.path);
-        std::fs::create_dir_all(path.parent().expect("a folder")).expect("mkdir");
-        std::fs::write(&path, &f.bytes).expect("write");
-    }
-    dir
-}
-
-fn bun(dir: &Path, args: &[&str]) -> Output {
-    Command::new("bun").args(args).current_dir(dir).output().unwrap_or_else(|e| panic!("bun: {e}"))
-}
-
-fn lines(out: &Output) -> Vec<String> {
-    String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect()
+    let lir = spec_lang_lir::lower(&Checked::typed(program).expect("it has types")).expect("it lowers");
+    support::project(test, &lir)
 }
 
 #[test]
@@ -233,4 +220,89 @@ test locals_{i} = {{
     assert_eq!(checks.len(), OWN.len() * 6 - 1, "{checks:?}");
     let failed: Vec<&String> = checks.iter().filter(|c| !c.contains("\"pass\"")).collect();
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// Two pretends whose classes would be called like the handler's type and like the one that answers unasked; what one is
+/// told and nothing reads is a parameter whose name says so.
+#[test]
+fn a_test_names_who_answers_whatever_it_is_called() {
+    let source = r#"
+@uses(bell.write, bell.read)
+handler bell {
+  @uses(bell.write)
+  rule ring(times: Int);
+  @uses(bell.read)
+  fn rung -> Int;
+}
+handler Pretend(at: Int, rings: mut List[Int] = []) = {
+  bell.ring(times) -> rings.push(times);
+  bell.rung -> at + rings.size;
+}
+handler Handler(why: Text, rings: mut List[Int] = [7]) = {
+  bell.ring(times) -> rings.push(times);
+  bell.rung -> rings.size;
+}
+@uses(bell.write)
+rule call(times: Int) = { bell.ring(times); }
+@given(Pretend(5))
+test five_and_one = { call(1); assert bell.rung == 6; }
+@given(Handler("nobody asks"))
+test one_and_one = { call(1); assert bell.rung == 2; }
+test nobody = { call(1); }
+"#;
+    let dir = project("answers", source);
+    let status = |line: &String| line.split_once("\"status\":\"").map(|(_, s)| s[..4].to_string());
+    let said = lines(&bun(&dir, &["test/run.ts"]));
+    assert_eq!(said.iter().filter_map(status).collect::<Vec<_>>(), ["pass", "pass", "fail"], "{said:?}");
+    let pretend = std::fs::read_to_string(dir.join("test/pretend.ts")).expect("the pretends");
+    assert!(pretend.contains("constructor(_why: string)"), "{pretend}");
+}
+
+/// A draw takes one value in eight from the constants its check mentions: they are the same at each.
+#[test]
+fn the_constants_a_check_draws_from_are_looked_at_once() {
+    let source = "type Room(no: Int, name: Text);
+const HALL: Room = Room(1, name: \"hall\");
+test some(rooms: List[Room]) = { assert HALL.no == 1 and rooms.size >= 0; }";
+    let script = r#"
+import { suite } from "./test/checks.ts";
+import { Runner } from "./test/support/checks.ts";
+let looked = 0;
+const mentions = Object.fromEntries(
+  Object.entries(suite.mentions).map(([id, m]) => [id, { ...m, consts: (w) => (looked++, m.consts(w)) }]),
+);
+console.log(new Runner({ ...suite, mentions }).property("m.some"), looked);
+"#;
+    assert_eq!(support::script(&project("constants", source), "looked.ts", script), ["pass 1"]);
+}
+
+/// What two tests leave is put together where they speak of different modules; where they do not, nobody guesses. What a
+/// rule has answered in one of them it still answers.
+#[test]
+fn two_worlds_that_differ_in_one_module_start_no_test() {
+    let source = "state lit: List[Int] = [];
+rule light(n: Int) = { lit.push(n); }
+test one = { light(1); }
+test two = { light(2); }
+test one_again = { light(1); }
+@given(one, one_again) test the_same = { assert lit == [1]; }
+@given(one, two) test both = { assert lit.size > 0; }
+@idempotent(no) rule how_many(no: Int) -> Int = lit.size;
+test asked = { how_many(1) -> 0; }
+@given(asked) test answered = { light(1); how_many(1) -> 0; how_many(2) -> 1; }
+@given(asked, one) test answered_and_lit = { how_many(1) -> 0; how_many(2) -> 1; }";
+    let script = r#"
+import { suite } from "./test/checks.ts";
+import { Runner } from "./test/support/checks.ts";
+const runner = new Runner(suite);
+for (const id of ["m.the_same", "m.both", "m.answered", "m.answered_and_lit"]) {
+  try {
+    console.log(runner.test(id));
+  } catch (e) {
+    console.log(e.code);
+  }
+}
+"#;
+    let said = support::script(&project("worlds", source), "worlds.ts", script);
+    assert_eq!(said, ["pass", "E-WORLD", "pass", "pass"]);
 }

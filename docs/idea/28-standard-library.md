@@ -30,7 +30,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 |---|---|---|
 | Map and Set iteration | ascending key order, always | equal values must iterate equally, on every backend |
 | order of any data | `false < true`; numbers by value; `Text` by code point; records field by field; sums by declared variant, then fields; lists and tuples item by item | any value except a function or `Float` can be a key |
-| `<` in source | numbers, `Time`, `Text`, vocabulary dates | sort keys use the order above |
+| `<` in source | numbers, `Time`, `Date`, `Text`, `Bytes` | sort keys use the order above |
 | sort | stable, both directions | `xs.sort(k).reversed()` also reverses ties; `desc: true` does not |
 | ties in `min(f)`, `max(f)` | the earliest | one answer |
 | index | from 0; no negative index; outside fails `Missing` | |
@@ -83,6 +83,8 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | `invert() -> Self` | - | **new**; every bit flipped |
 | `trailing_zeros() -> Int` | - | **new**; `leading_zeros` likewise; of 0, the width |
 | `count_ones() -> Int` | - | **new** |
+| `to_bytes(e: Endian) -> Bytes` | - | **new**; as many bytes as the type has, two's complement; `e` is `little` or `big` |
+| `of_bytes(b: Bytes, e: Endian) -> Self` | `BadLayout` | **new**, on the type: `u32.of_bytes(b, big)`; `b` has exactly the bytes of the type |
 
 `u8(n)` is an obligation that `n` fits. `+ - *` wrap; `div` and `mod` as for `Int`. `shl` and `shr` need a count below the width; `shr` keeps the sign of `i` types. Mixing widths is an error; an index and a shift count may be an `Int` or any width.
 
@@ -108,7 +110,12 @@ Byte sizes `B KiB MiB GiB` scale a whole number by a power of two and carry no u
 | Signature | Fails | Means |
 |---|---|---|
 | `round(mode: Rounding) -> Int` | `NotFinite` | dimensionless only: `(x / 1m).round(floor)` |
+| `sqrt() -> Self` | - | **new**; NaN below zero; of a `Float[m²]` a `Float[m]` |
 | `abs() -> Self` | - | `min max clamp` as for `Int` |
+
+Its text is the fewest digits that read back as the same number, with a point, and with an exponent below 1e-6 and from 1e21 on: `0.1`, `2.0`, `1e-7`, `1.5e21`, `inf`, `-inf`, `nan`.
+
+A quantity, `Float[m/s]`, counts in base units, whatever the unit of its literal: `36[km/h]` is `10.0[m/s]`. The base units are `m kg s A K mol cd rad` and the currencies, and a type names no others.
 
 NaN equals itself and orders after every number, and `-0.0 == 0.0`. Not IEEE: it keeps `==` structural and `sort` total, and a backend pays where a NaN is possible. `Float` is not a `Map` key or `Set` element. `sin`, `exp` and the rest are in a vocabulary.
 
@@ -123,6 +130,21 @@ An exact count of nanoseconds, positive or negative. `ns us ms s min h d`; a `d`
 
 `Time + Time`, `Int * Time` are `Time`. `Time / Time` is `Float`; use `div` where the answer must be exact.
 
+## Date
+
+A day of the Gregorian calendar, which counts back to days before it was in use too: `date"2026-12-23"`. It has no time and no zone, so nothing about it depends on where a program runs. There are the days a literal can write, `date"0001-01-01"` to `date"9999-12-31"`; one that the calendar does not have, `date"2026-02-29"`, is `E-CLAIM`.
+
+`due + n` and `due - n` are the `Date` that many days later and earlier, `n` an `Int`; `later - earlier` is the `Int` of days between them, negative where the first one is the earlier. A result outside the calendar is no `Date` and stops the run with `E-CLAIM`, as `u8(300)` does. `<` is the order of the days, `"{due}"` is `2026-12-23`, and a `Date` can be a key.
+
+| Signature | Fails | Means |
+|---|---|---|
+| `year -> Int`, `month -> Int`, `day -> Int` | - | 2026, 12 and 23 of `date"2026-12-23"` |
+| `weekday -> Int` | - | 1 is Monday, 7 is Sunday (ISO 8601) |
+
+`due + 3d` is refused: `3d` is 72 hours, a length of time, and a date has no hours. Nothing makes a `Date` from `now()`: a `Time` counts from the beginning of the world, and which day that is depends on a zone. A rule takes `today` as an argument, or reads it from whoever knows it.
+
+There is no "a month later". One month after 31 January is 28 February, 3 March or nothing, and each is right in some contract, so the program says which it means.
+
 ## Text, Bytes
 
 | Signature | Fails | Means |
@@ -130,6 +152,7 @@ An exact count of nanoseconds, positive or negative. `ns us ms s min h d`; a `d`
 | `size: Int` | - | code points; on `Bytes`, bytes |
 | `bytes: Bytes` | - | UTF-8 |
 | `text() -> Text` | `NotText` | **new**, on `Bytes`; strict UTF-8 |
+| `list: List[u8]` | - | **new**, on `Bytes` |
 | `split(sep: Text) -> List[Text]` | - | keeps empty pieces; `"".split(",") == [""]`; `sep` not empty |
 | `join(sep: Text) -> Text` | - | on `List[Text]` |
 | `trim() -> Text` | - | both ends, Unicode white space |
@@ -137,9 +160,10 @@ An exact count of nanoseconds, positive or negative. `ns us ms s min h d`; a `d`
 | `starts_with(x: Text) -> Bool` | - | |
 | `contains(x: Text) -> Bool` | - | substring; `x in t` |
 | `replace(old: Text, new: Text) -> Text` | - | every match, left to right; `old` not empty |
-| `take(n: Int) -> Text` | - | first code points; `drop` likewise |
+| `take(n: Int) -> Text` | - | first code points, of `Bytes` the first bytes; `drop` likewise; a negative `n` is 0 |
+| `matches(r: Regex) -> Bool` | - | the whole text is one match of the pattern |
 
-Unicode tables are pinned in the lock file. Escapes: `\n \t \\ \" \{ \u{1F600}`. `"{x}"` prints any data except `@secret`. `t[i]` is an error (`take`, `drop`); `b[i]` is a `u8`.
+Unicode tables are pinned in the lock file. Escapes: `\n \t \\ \" \{ \u{1F600}`. `"{x}"` prints any data except `@secret`. `t[i]` is an error (`take`, `drop`); `b[i]` is a `u8`, and fails `Missing` outside of `b`. `a + b` joins two `Bytes`; they are ordered byte by byte, a prefix first. `b"ab\x00"` holds printable ASCII and the escapes `\n \t \\ \" \xNN`, and interpolates nothing.
 
 ## List
 
@@ -191,7 +215,7 @@ Unicode tables are pinned in the lock file. Escapes: `\n \t \\ \" \{ \u{1F600}`.
 | `size: Int` | - | `Int` ranges; zero when reversed |
 | `list: List[Int]` | - | **new**; `Int` ranges |
 
-`Int` ranges also have `map filter all any sum fold` and `for`. Any ordered type has `x in a..=b`. `x ± e` is `x - e ..= x + e`; a percent `e` beside a value that is not a percent is relative.
+`Int` ranges also have `map filter all any sum fold` and `for`. Any ordered type has `x in a..=b`. `x ± e` is `x - e ..= x + e`; a percent `e` beside a value that is not a percent is a share of its size: `-4 ± 10%` is `-4.4..=-3.6`.
 
 ## Patterns
 
@@ -211,10 +235,10 @@ The first matching arm wins. Arms must cover every value; an arm that can never 
 |---|---|---|
 | `steps: List[Step]` | - | `event reply at before after`; refused calls too, with `before == after` |
 | `states: List[World]` | - | the start, then after each step |
-| `eventually(p: World -> Bool) -> Bool` | - | some state from here on |
+| `eventually(p: World -> Bool) -> Bool` | - | some state from here on, the one here included, up to the [fair end](06-logic-and-tests.md#where-a-trace-starts) of the trace |
 | `within(d: Time, p: World -> Bool) -> Bool` | - | the same, no later than `d` |
 
-`reply` is a `Result`. "Here" is the step or state being visited when the call is inside `t.steps` or `t.states`, otherwise the start. `world.name` is a `state`; an `Atomic` field reads as its plain value.
+`reply` is a `Result`. "Here" is the step or state being visited when the call is inside `t.steps` or `t.states`, otherwise the start. In a `fn`, and for something made of the steps (`t.steps.map(..)`, an index), nothing says which it is, and the two are refused. `world.name` is a `state`; an `Atomic` field reads as its plain value.
 
 ## Id
 
@@ -240,11 +264,12 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `net.drop(n: Int, leg: Leg = reply)` | test | loses the next `n`; `request` **new** |
 | `net.duplicate(n: Int)` | test | **new**; delivers the next `n` twice |
 | `random.int(r: Range) -> Int` | `random.read` | |
-| `random.token() -> Token` | `random.read` | unguessable in software, seeded in tests. A `Token` prints as text; `Token("t1")` builds one in tests |
-| `random.seed(n: Int)` | test | **new** |
+| `random.token() -> Token` | `random.read` | unguessable in software, seeded in tests. A `Token` has `==` and no order, and prints as text; `Token("t1")` builds one in tests and constants |
+| `random.seed(n: Int)` | test | **new**; the numbers from here on; in the `@given` of a law over one trace, those of every trace |
 | `store.conflict(n: Int)` | test | **new**; the next `n` commits lose a race and rerun |
 | `crash()` | test | **new**; stop and restart here; in a `Trace`, anywhere |
 | `tasks.drain()` | test | **new**; runs started tasks and deliveries until none is left, moving the clock across backoff waits; it fires no `every` or `tick` |
+| `tasks.dead: List[Dead]` | test | the runs that ended in failure, in the order they ended, each `Dead(task, key, attempt, error, at)`; a run is in it once, and leaves it when it ends well under its key |
 
 `@given(place -> value)` replaces that place. Handlers apply left to right.
 
@@ -255,9 +280,11 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `load(o: Ordering) -> T` | - | on `Atomic[T]`; `relaxed acquire release seq` ([23](23-memory-concurrency-distribution.md)) |
 | `store(x: T, o: Ordering)` | - | |
 | `replace_if(old: T, new: T, o: Ordering)` | `Changed` | **new**; one atomic step |
+| `fetch_add(n: T, o: Ordering) -> T` | - | one atomic step; gives what was there, and goes on at the smallest value past the largest |
 | `read() -> T` | - | on an `@mmio` field; effect `Uart.read`, named by the layout |
 | `write(x: T)` | - | on an `@mmio` field; effect `Uart.write` |
 | `size: Int` | - | on `Array[T, n]`, known at build |
+| `list first last get filter map fold sum min max all any find position contains` | as on `List` | on `Array[T, n]`: read as a list; `list` is that list |
 
 `T` in `Atomic[T]` is a sized integer or `Bool`. Atomic read-modify-write is the one exception to the rule that a name never both changes and returns: the old value is the operation, so `fetch_add` returns it. Loop around `replace_if`; a backend may emit the single instruction. `Array(fill: 0)` takes `n` from the type; an index is an obligation, never a hidden check, so outside the array is a broken claim and not a `Missing` to handle.
 

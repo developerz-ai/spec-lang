@@ -1,0 +1,3 @@
+state n: Int = 0;
+@guard(n < 3 else 4) //~ E-GUARD-FORM
+rule up() = { n = n + 1; }

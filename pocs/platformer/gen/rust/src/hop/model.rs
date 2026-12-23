@@ -4,7 +4,7 @@ use crate::rt::{self, Int, Opt, R, Show};
 
 /// one frame of controls, sampled once per tick
 ///
-/// Record `hop.model.Pad`, `hop/model.slg:6`.
+/// Record `hop.model.Pad`, `hop/model.slg:7`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Pad {
     pub left: bool,
@@ -53,7 +53,7 @@ impl Pad {
     }
 }
 
-/// Record `hop.model.Rgb`, `hop/model.slg:15`.
+/// Record `hop.model.Rgb`, `hop/model.slg:16`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Rgb {
     pub r: Int,
@@ -80,7 +80,7 @@ impl Rgb {
     }
 }
 
-/// Record `hop.model.Solid`, `hop/model.slg:17`.
+/// Record `hop.model.Solid`, `hop/model.slg:18`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Solid {
     pub r#box: crate::hop::geom::Box_,
@@ -98,7 +98,7 @@ impl Show for Solid {
 
 /// a one-way platform: it carries whoever lands on it from above and never blocks from the side or below
 ///
-/// Record `hop.model.Mover`, `hop/model.slg:19`.
+/// Record `hop.model.Mover`, `hop/model.slg:20`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Mover {
     pub no: Int,
@@ -143,7 +143,7 @@ impl Mover {
     }
 }
 
-/// Record `hop.model.Gem`, `hop/model.slg:22`.
+/// Record `hop.model.Gem`, `hop/model.slg:23`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Gem {
     pub no: Int,
@@ -158,7 +158,7 @@ impl Show for Gem {
 
 /// a crawler patrols along x between lo and hi
 ///
-/// Record `hop.model.Crawler`, `hop/model.slg:24`.
+/// Record `hop.model.Crawler`, `hop/model.slg:25`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Crawler {
     pub no: Int,
@@ -195,6 +195,8 @@ impl Crawler {
         dir: Int,
         speed: Int,
     ) -> R<Self> {
+        rt::claim(crate::conform::sub(&lo)?, "field `lo`")?;
+        rt::claim(crate::conform::sub(&hi)?, "field `hi`")?;
         rt::claim(crate::conform::range_minus1_1(&dir)?, "field `dir`")?;
         rt::claim(crate::conform::range_1_8(&speed)?, "field `speed`")?;
         Ok(Crawler {
@@ -208,7 +210,7 @@ impl Crawler {
     }
 }
 
-/// Record `hop.model.Level`, `hop/model.slg:27`.
+/// Record `hop.model.Level`, `hop/model.slg:28`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Level {
     pub name: String,
@@ -263,7 +265,7 @@ impl Level {
     }
 }
 
-/// Sum `hop.model.Mode`, `hop/model.slg:37`.
+/// Sum `hop.model.Mode`, `hop/model.slg:38`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Mode {
     Playing,
@@ -283,7 +285,7 @@ impl Show for Mode {
 
 /// riding names the mover the feet are on, so the body moves with it
 ///
-/// Record `hop.model.Player`, `hop/model.slg:39`.
+/// Record `hop.model.Player`, `hop/model.slg:40`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Player {
     pub at: crate::hop::geom::Vec3,
@@ -324,7 +326,7 @@ impl Player {
         yaw: Option<Int>,
     ) -> R<Self> {
         let vel = match vel {
-            Some(v) => v,
+            Some(x) => x,
             None => crate::hop::geom::Vec3::new(0, 0, 0)?,
         };
         let grounded = grounded.unwrap_or_default();

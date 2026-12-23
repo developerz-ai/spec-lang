@@ -1,41 +1,43 @@
 //! Types, claims, constants, states, functions and rules.
 
-use super::{Lowerer, R, Typer};
-use crate::node::Expr;
+use super::{Code, Lowerer, R, refuse};
+use crate::expand::Tick;
+use crate::node::{Expr, ExprKind, Via};
 use crate::program::*;
 use crate::ty::{ClaimId, LTy};
 use spec_lang_ir as ir;
-use spec_lang_ir::{ConstId, FnId, RuleId, StateId, TypeId};
+use spec_lang_ir::{ConstId, EventId, FnId, RuleId, RuleKind, StateId, TypeId};
 
 /// Fields of a record or variant: types, checks and defaults (closed expressions).
 fn fields<'p>(low: &mut Lowerer<'p>, decl: &str, fs: &'p [ir::Field]) -> R<Vec<Field>> {
+    refuse::fields(fs)?;
     let mut out = Vec::new();
     for f in fs {
         let ty = low.erase(&f.ty);
         let check = low.dty(&f.ty);
         let default = match &f.default {
-            Some(d) => Some(closed(low, decl, d, &ty)?),
+            Some(d) => Some(Code::new(low, decl.to_string()).expr(d)?),
             None => None,
         };
-        out.push(Field { name: f.name.clone(), ty, check, default });
+        let labels = kinds(low.prog.labels_of(&f.labels, &f.ty));
+        out.push(Field { name: f.name.to_string(), ty, check, default, labels });
     }
     Ok(out)
 }
 
-/// A closed expression of a known type.
-fn closed<'p>(low: &mut Lowerer<'p>, decl: &str, e: &'p ir::Expr, ty: &LTy) -> R<Expr> {
-    let mut t = Typer::new(low, decl.to_string());
-    let mut x = t.expr_as(e, ty)?;
-    t.finish_expr(&mut x);
-    Ok(x)
+/// Whether what is being lowered is a generic declaration itself, not one made of it.
+fn is_template(low: &Lowerer<'_>, generics: &[ir::Generic]) -> bool {
+    !generics.is_empty() && low.targs.is_empty()
 }
 
 pub(super) fn lower_type(low: &mut Lowerer<'_>, id: TypeId) -> R<TypeDecl> {
     let prog = low.prog;
     let d = prog.ty(id);
+    refuse::declaration(&d.info)?;
     let info = low.info(&d.info);
     let builtin = id == prog.option_type || id == prog.result_type;
     let def = match &d.def {
+        _ if is_template(low, &d.generics) => TypeDef::Template,
         _ if builtin => {
             let ir::TypeDef::Sum(vs) = &d.def else { return Err(spec_lang_diag::Diag::load("bad built-in type")) };
             let variants = vs.iter().map(|v| Variant { name: v.name.clone(), fields: Vec::new(), height: 1 }).collect();
@@ -62,72 +64,74 @@ pub(super) fn lower_type(low: &mut Lowerer<'_>, id: TypeId) -> R<TypeDecl> {
             }
             TypeDef::Sum { variants }
         }
-        ir::TypeDef::Rules(rs) => TypeDef::RuleSet { rules: rs.clone() },
+        ir::TypeDef::Rules(set) => TypeDef::RuleSet { rules: set.rules.clone() },
     };
     Ok(TypeDecl { info, builtin, recursive: low.shapes.is_recursive(id), def })
 }
 
 pub(super) fn lower_claim(low: &mut Lowerer<'_>, id: ClaimId) -> R<Claim> {
-    let (src, self_ty) = {
-        let s = &low.claims[id.index()];
-        (s.src, s.self_ty.clone())
-    };
     let prog = low.prog;
+    let (src, self_ty, targs) = {
+        let s = &low.claims[id.index()];
+        (s.src, s.self_ty.clone(), s.of.args.iter().map(|a| spec_lang_types::arg(prog, a, &[])).collect())
+    };
+    low.targs = targs;
     let text = prog.snippet(src.expr.span).to_string();
     let decl = format!("{}: claim `{text}`", prog.module(src.module).name);
-    let mut t = Typer::new(low, decl);
+    let mut t = Code::new(low, decl);
     t.bind("self", self_ty.clone());
-    let mut body = t.expr_as(&src.expr, &LTy::Bool)?;
-    t.finish_expr(&mut body);
+    let body = t.expr(&src.expr)?;
     Ok(Claim { module: src.module, self_ty, body, text })
 }
 
 pub(super) fn lower_const(low: &mut Lowerer<'_>, id: ConstId) -> R<Const> {
     let prog = low.prog;
     let d = prog.constant(id);
+    refuse::declaration(&d.info)?;
     let info = low.info(&d.info);
     let declared = d.ty.as_ref().map(|t| low.dty(t));
-    let mut t = Typer::new(low, info.qualified.clone());
-    let mut value = t.expr(&d.value)?;
-    if let Some(ty) = &d.ty {
-        let want = t.low.erase(ty);
-        t.unify(&value.ty, &want, d.value.span)?;
-    }
-    t.finish_expr(&mut value);
+    let value = Code::new(low, info.qualified.clone()).expr(&d.value)?;
     Ok(Const { info, ty: value.ty.clone(), declared, value })
 }
 
 pub(super) fn lower_state(low: &mut Lowerer<'_>, id: StateId) -> R<State> {
     let prog = low.prog;
     let d = prog.state(id);
+    refuse::declaration(&d.info)?;
     let info = low.info(&d.info);
     let ty = low.erase(&d.ty);
     let check = low.dty(&d.ty);
     let init = match &d.init {
-        Some(e) => Some(closed(low, &info.qualified, e, &ty)?),
+        Some(e) => Some(Code::new(low, info.qualified.clone()).expr(e)?),
         None => None,
     };
-    Ok(State { info, ty, check, init })
+    Ok(State { info, ty, check, init, role: StateRole::Program, level: None })
 }
 
 /// Parameters: typed, checked, defaults with the earlier parameters in scope.
-pub(super) fn params<'p>(t: &mut Typer<'_, 'p>, ps: &'p [ir::Param]) -> R<Vec<Param>> {
+pub(super) fn params<'p>(t: &mut Code<'_, 'p>, ps: &'p [ir::Param]) -> R<Vec<Param>> {
     let mut out = Vec::new();
     for p in ps {
         let ty = t.low.erase(&p.ty);
         let check = t.low.dty(&p.ty);
         let default = match &p.default {
-            Some(d) => {
-                let mut x = t.expr_as(d, &ty)?;
-                t.finish_expr(&mut x);
-                Some(x)
-            }
+            Some(d) => Some(t.expr(d)?),
             None => None,
         };
         t.bind(&p.name, ty.clone());
-        out.push(Param { name: p.name.clone(), ty, check, default });
+        let labels = kinds(t.low.labels.at(p.span));
+        out.push(Param { name: p.name.to_string(), ty, check, default, labels, trusted: false });
     }
     Ok(out)
+}
+
+pub(super) fn lower_event(low: &mut Lowerer<'_>, id: EventId) -> R<Event> {
+    let d = low.prog.event(id);
+    refuse::declaration(&d.info)?;
+    refuse::params(&d.params)?;
+    let info = low.info(&d.info);
+    let params = params(&mut Code::new(low, info.qualified.clone()), &d.params)?;
+    Ok(Event { info, params, listeners: d.listeners.clone() })
 }
 
 fn extern_of(f: &ir::Foreign, uses: &[String]) -> Extern {
@@ -140,22 +144,27 @@ fn extern_of(f: &ir::Foreign, uses: &[String]) -> Extern {
 
 /// A body and its result: declared, or found from the body.
 fn body<'p>(
-    t: &mut Typer<'_, 'p>,
-    body: &'p ir::Expr,
+    t: &mut Code<'_, 'p>,
+    body: &'p ir::Body,
+    decl: &ir::DeclInfo,
     result: &'p Option<ir::Ty>,
-    foreign: &Option<ir::Foreign>,
     uses: &[String],
+    lower: impl FnOnce(&mut Code<'_, 'p>, &'p ir::Expr) -> R<Expr>,
 ) -> R<(Body, LTy, Option<crate::ty::DTy>)> {
     let declared = result.as_ref().map(|r| (t.low.erase(r), t.low.dty(r)));
-    if let Some(f) = foreign {
-        let ty = declared.as_ref().map_or(LTy::Unit, |(l, _)| l.clone());
-        return Ok((Body::Extern(extern_of(f, uses)), ty, declared.map(|(_, d)| d)));
-    }
-    let mut x = t.expr(body)?;
-    if let Some((l, _)) = &declared {
-        t.unify(&x.ty, l, body.span)?;
-    }
-    t.finish_expr(&mut x);
+    let x = match body {
+        ir::Body::Define(e) => lower(t, e)?,
+        // A hole with the name of the declaration.
+        ir::Body::Declared => Expr::new(ExprKind::Hole(decl.name.clone()), LTy::Never, decl.span),
+        ir::Body::Machine(e) => return Err(t.unsupported(e.span, "a `machine` body")),
+        ir::Body::Foreign(f) => {
+            let ty = declared.as_ref().map_or(LTy::Unit, |(l, _)| l.clone());
+            return Ok((Body::Extern(extern_of(f, uses)), ty, declared.map(|(_, d)| d)));
+        }
+        ir::Body::Native(op) => {
+            return Err(t.unsupported(decl.span, format!("`foreign {} \"{}\"`", op.stage(), op.symbol())));
+        }
+    };
     let ty = match &declared {
         Some((l, _)) => l.clone(),
         None if x.ty == LTy::Never => LTy::Unit,
@@ -164,29 +173,180 @@ fn body<'p>(
     Ok((Body::Expr(x), ty, declared.map(|(_, d)| d)))
 }
 
+/// What stands around a body.
+#[derive(Default)]
+struct Contracts {
+    pre: Vec<Contract>,
+    olds: Vec<(String, Expr)>,
+    post: Vec<Contract>,
+}
+
+/// The contracts of a declaration whose parameters are bound, and which gives a `result`.
+fn contracts<'p>(
+    t: &mut Code<'_, 'p>,
+    pre: &'p [ir::Contract],
+    post: &'p [ir::Contract],
+    result: &LTy,
+) -> R<Contracts> {
+    let prog = t.low.prog;
+    let one = |t: &mut Code<'_, 'p>, c: &'p ir::Contract| {
+        Ok(Contract { cond: t.expr(&c.cond)?, span: c.span, text: prog.snippet(c.span).to_string() })
+    };
+    let pre = pre.iter().map(|c| one(t, c)).collect::<R<Vec<_>>>()?;
+    let mut before = Vec::new();
+    for c in post {
+        ir::visit::walk_expr(prog, &c.cond, &mut |x| {
+            if let ir::ExprKind::Old(e) = &x.kind {
+                before.push(&**e);
+            }
+        });
+    }
+    let mut olds = Vec::new();
+    for e in before {
+        olds.push((t.name("old"), t.expr(e)?));
+        t.olds.extend(olds.last().map(|(name, _)| (e.id, name.clone())));
+    }
+    let mark = t.mark();
+    olds.iter().for_each(|(name, e)| t.bind(name, e.ty.clone()));
+    t.bind("result", result.clone());
+    let post = post.iter().map(|c| one(t, c)).collect::<R<Vec<_>>>()?;
+    t.reset(mark);
+    t.olds.clear();
+    Ok(Contracts { pre, olds, post })
+}
+
 pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
     let prog = low.prog;
     let d = prog.func(id);
+    refuse::func(d)?;
     let info = low.info(&d.info);
-    let mut t = Typer::new(low, info.qualified.clone());
-    let params = params(&mut t, &d.params)?;
-    let (body, result, result_check) = body(&mut t, &d.body, &d.result, &d.foreign, &d.uses)?;
-    Ok(Func { info, params, result, result_check, body, uses: d.uses.clone() })
+    let template = is_template(low, &d.generics);
+    let mut t = Code::new(low, info.qualified.clone());
+    let (params, guards, (body, result, result_check), contracts) = if template {
+        (Vec::new(), Vec::new(), (Body::Template, LTy::Unit, None), Contracts::default())
+    } else {
+        let params = params(&mut t, &d.params)?;
+        let guards = access(&mut t, &d.access)?;
+        let made = body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| t.expr(e))?;
+        let contracts = contracts(&mut t, &d.pre, &d.post, &made.1)?;
+        (params, guards, made, contracts)
+    };
+    // `refuse::func` lets through nothing that would fill the empty ones.
+    Ok(Func {
+        info,
+        params,
+        result,
+        result_check,
+        result_trusted: false,
+        guards,
+        pre: contracts.pre,
+        body,
+        post: contracts.post,
+        olds: contracts.olds,
+        uses: d.uses.clone(),
+        budget: Budget::default(),
+        memo: None,
+    })
+}
+
+/// `core.crash()` as the call that a step of a trace is: it changes nothing, and nobody makes it.
+pub(super) fn crash(low: &mut Lowerer<'_>) -> Rule {
+    let d = low.prog.rule(low.prog.core.ids.crash);
+    Rule {
+        info: low.info(&d.info),
+        params: Vec::new(),
+        result: LTy::Unit,
+        result_check: None,
+        result_trusted: false,
+        kind: RuleKind::Rule,
+        guards: Vec::new(),
+        replay: None,
+        pre: Vec::new(),
+        body: Body::Expr(Expr::new(ExprKind::Unit, LTy::Unit, d.info.span)),
+        post: Vec::new(),
+        olds: Vec::new(),
+        uses: Vec::new(),
+        triggers: Vec::new(),
+        budget: Budget::default(),
+        task: None,
+        first_of: None,
+    }
+}
+
+fn within(w: &ir::Within) -> Within {
+    Within { limit: w.limit, per: w.per, over: w.over }
+}
+
+fn retry(r: &ir::Retry) -> Retry {
+    let ir::Retry { tries, on, backoff, exhausted, span: _ } = r;
+    let on = on.as_ref().map(|e| e.name.clone());
+    Retry { tries: *tries, on, backoff: *backoff, exhausted: exhausted.clone() }
+}
+
+/// The clauses of an `@access`. None sees what another binds.
+fn access<'p>(t: &mut Code<'_, 'p>, clauses: &'p [ir::Guard]) -> R<Vec<Guard>> {
+    // `@access(true)` lets everybody in: it is for who reads the program.
+    let asks = clauses.iter().filter(|g| !matches!(g.cond.kind, ir::ExprKind::Bool(true)));
+    asks.map(|g| guard(t, &[], g, GuardKind::Access)).collect()
+}
+
+/// A clause that may read what those `before` it bind.
+fn guard<'p>(t: &mut Code<'_, 'p>, before: &[&'p ir::Guard], g: &'p ir::Guard, kind: GuardKind) -> R<Guard> {
+    let cond = t.behind(before, &g.cond, &|_, _| Ok(Expr::new(ExprKind::Bool(false), LTy::Bool, g.span)))?;
+    let error = t.refusal(before, &g.error)?;
+    Ok(Guard { cond, error, kind, span: g.span, via: Via::default() })
 }
 
 pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
     let prog = low.prog;
     let d = prog.rule(id);
+    refuse::rule(d)?;
     let info = low.info(&d.info);
-    let mut t = Typer::new(low, info.qualified.clone());
+    let mut t = Code::new(low, info.qualified.clone());
     let params = params(&mut t, &d.params)?;
-    let mut guards = Vec::new();
-    for g in &d.guards {
-        let mut cond = t.expr_as(&g.cond, &LTy::Bool)?;
-        t.finish_expr(&mut cond);
-        guards.push(Guard { cond, error: g.error.clone() });
+    let replay = d.idempotent.as_ref().map(|key| t.expr(key)).transpose()?.map(|key| Replay { key });
+    let written: Vec<&ir::Guard> = d.guards.iter().collect();
+    let mut guards = access(&mut t, &d.access)?;
+    guards.append(&mut super::flows::edge_guards(&mut t, id, &d.entry_moves)?);
+    for (i, g) in d.guards.iter().enumerate() {
+        guards.push(guard(&mut t, &written[..i], g, GuardKind::Guard)?);
     }
-    let (body, result, result_check) = body(&mut t, &d.body, &d.result, &d.foreign, &d.uses)?;
-    let triggers = d.triggers.iter().map(crate::manifest_of::note).collect::<R<_>>()?;
-    Ok(Rule { info, params, result, result_check, guards, body, uses: d.uses.clone(), triggers })
+    let (body, result, result_check) = body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| {
+        t.naming(d, |t| t.behind(&written, e, &Code::refused))
+    })?;
+    let contracts = contracts(&mut t, &d.pre, &d.post, &result)?;
+    let mut triggers = Vec::new();
+    for word in &d.triggers {
+        match word {
+            // Its event has it among its listeners.
+            ir::Trigger::Event { .. } => {}
+            ir::Trigger::Word { word, timer: None } => triggers.push(crate::manifest_of::note(word)?),
+            // The kernel calls the rule.
+            ir::Trigger::Word { timer: Some(timer), .. } => {
+                let next = t.low.fn_instance(timer.next, Vec::new());
+                let args = t.exprs(&timer.args)?;
+                t.low.ticks.push(Tick { rule: id, next, args });
+            }
+        }
+    }
+    // `refuse::rule` lets through nothing that would fill the empty ones.
+    Ok(Rule {
+        info,
+        params,
+        result,
+        result_check,
+        result_trusted: false,
+        kind: d.kind,
+        guards,
+        replay,
+        pre: contracts.pre,
+        body,
+        post: contracts.post,
+        olds: contracts.olds,
+        uses: d.uses.clone(),
+        triggers,
+        budget: Budget { within: d.budget.within.as_ref().map(within), no_alloc: false },
+        task: (d.kind == RuleKind::Task).then(|| Task { retry: d.retry.iter().map(retry).collect() }),
+        first_of: None,
+    })
 }

@@ -1,5 +1,6 @@
 // hop.model: what a level and the bodies in it are. Data and claims; no state, no effects.
 
+use hop.geom.Sub;
 use hop.geom.Vec3;
 use hop.geom.Box;
 
@@ -22,7 +23,7 @@ pub type Mover(no: Int, home: Box, step: Vec3, span: 1..=1024, color: Rgb);
 pub type Gem(no: Int, at: Vec3);
 
 @why("a crawler patrols along x between lo and hi")
-pub type Crawler(no: Int, at: Vec3, lo: Int, hi: Int, dir: -1..=1, speed: 1..=8);
+pub type Crawler(no: Int, at: Vec3, lo: Sub, hi: Sub, dir: -1..=1, speed: 1..=8);
 
 pub type Level(
   name: Text,

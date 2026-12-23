@@ -1,0 +1,172 @@
+[
+  {
+    "name": "view",
+    "title": "Read the program",
+    "description": "Without arguments: every declaration, a line each. With `decl`: its source, the handle an edit of it goes by, what it names, what names it, every check that reaches it. With `as`: the program in pseudocode (all of it, or one `module`), or a diagram of one `kind`. With `explain`: what a word of the language or a code of a diagnostic means, shown by programs.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decl": {"type": "string", "description": "`todo.board.done`, or an end of it that no other declaration has; a module for what it declares"},
+        "as": {"enum": ["pseudo", "diagram"]},
+        "module": {"type": "string", "description": "with `as: pseudo`"},
+        "kind": {"enum": ["class", "state", "sequence", "modules", "effects", "calls", "impact"], "description": "with `as: diagram`"},
+        "format": {"enum": ["markdown", "mermaid", "plantuml", "json"], "description": "of the diagram; markdown when absent"},
+        "subject": {"type": "string", "description": "what the diagram is of: a type, a rule, a scenario"},
+        "explain": {"type": "string", "description": "`language`: all of it in ten small programs; a word (`law`, `@guard`, `Map`); a library or a word of one (`errors`, `error`, `cli.out`); a code (`E-NAME-UNKNOWN`)"},
+        "handle": {"type": "string", "description": "`o:..`: go on reading a text that was too long for a reply"},
+        "from": {"type": "integer", "minimum": 0, "description": "with `handle`: the byte to go on at"},
+        "session": {"type": "string", "description": "read what this session has, unwritten edits included"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "edit",
+    "title": "Change the program",
+    "description": "Change declarations or parts of them by name. The edits of one call are made together or not at all; names and places are those of the program before the call. The result is formatted, checked, and every check that can be affected is run. It is written when it checks, unless there is a `session`.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "edits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["op", "target"],
+            "properties": {
+              "op": {
+                "enum": ["replace", "add", "create", "remove", "move", "rename"],
+                "description": "replace: `with` takes the place of the target or of its part `at`; a text of notes alone replaces the notes of those names. add: `with` goes into the target (a declaration into a module; a note, or a statement at the top of the body, into a declaration), to the end of the row `at` (`case`, `guard`, `param`, `body`), or `before`/`after` a part. create: a module. remove: a module, a declaration or a part. move: `to` another module, uses follow; or `before`/`after` its like. rename: the target, or the field, parameter, variant or local `at`; every use follows."
+              },
+              "target": {"type": "string", "description": "a declaration, `board.done`, or a module, `todo.board`"},
+              "at": {"type": "string", "description": "a part: `@why`, `guard[0]`, `case[2]`, `given[0]`, `param[title]`, `body`, `body.stmt[1]`, `body.arm[0]`, `body.stmt[1].then.stmt[0]`, or its own words"},
+              "before": {"type": "string"},
+              "after": {"type": "string"},
+              "to": {"type": "string"},
+              "with": {"type": "string", "description": "source text"},
+              "base": {"type": "string", "description": "the handle `view` or `edit` gave for the target; a target that has changed since is refused, with its text"}
+            }
+          }
+        },
+        "reads": {"type": "object", "additionalProperties": {"type": "string"}, "description": "handles, by name, of other declarations the edit relies on"},
+        "session": {"type": "string", "description": "a name of your choice: its edits wait, each on top of the last"},
+        "undo": {"type": "integer", "minimum": 1, "description": "first take back so many of the session's last calls"},
+        "write": {"type": "boolean", "description": "true: write all the session has, if it checks. false without a session: only try"}
+      }
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "test",
+    "title": "Run the checks",
+    "description": "Run every `@cases` row, test, property and law. The reply counts them and lists those that did not pass, each with its diagnostic and, where one was found by running it, the fix.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session": {"type": "string", "description": "test what this session has, unwritten edits included"},
+        "only": {"type": "array", "items": {"type": "string"}, "description": "modules, declarations or checks by name; all when absent"},
+        "since": {"type": "string", "description": "a commit: only checks that could read something different since"},
+        "all": {"type": "boolean", "description": "list the checks that passed too"},
+        "denyWarnings": {"type": "boolean"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "a property, 100 when absent"},
+        "traces": {"type": "integer", "minimum": 1, "description": "a law, 200 when absent"},
+        "steps": {"type": "integer", "minimum": 1, "description": "a trace, 40 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "build",
+    "title": "Print the software",
+    "description": "Print each `app` as source of the language its `@target` names, or with `checks` the program's checks for one language. It runs no check: `test` first.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "app": {"type": "string", "description": "one app, not all"},
+        "checks": {"enum": ["rust", "ts", "ruby", "cpp"], "description": "print the checks for this language, no app"},
+        "out": {"type": "string", "description": "a directory below the project; `out` when absent"},
+        "session": {"type": "string", "description": "build what this session has, unwritten edits included"}
+      }
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "diff",
+    "title": "Compare behaviour with another version",
+    "description": "What the program does differently than at a commit: for each declaration that says something else, `witnesses`: the smallest input (or the shortest run) found on which `old` and `new` answer differently. Without one, how many `runs` saw no difference; that is a sample, never a proof that both do the same.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["old"],
+      "properties": {
+        "old": {"type": "string", "description": "a commit, as `HEAD` or `main`; or a folder or `.slg` file"},
+        "new": {"type": "string", "description": "the same, instead of the program as it is"},
+        "story": {"type": "boolean", "description": "each witness also as given, when and then, with `test`: the test that says what the new program does, to send to `edit`, those of one table one after another"},
+        "only": {"type": "array", "items": {"type": "string"}, "description": "modules or declarations by name; all when absent"},
+        "session": {"type": "string", "description": "what this session has, unwritten edits included, is the new program"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "a lot of questions per declaration, 100 when absent; up to four lots"},
+        "traces": {"type": "integer", "minimum": 1, "description": "of whole programs, 200 when absent"},
+        "steps": {"type": "integer", "minimum": 1, "description": "the most calls of a trace, 40 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "story",
+    "title": "Tell a check in plain words",
+    "description": "A check as given, when and then, for a person who approves and does not read code: made of the program's names and `@why` texts, with a sequence diagram in Mermaid. Of a law or a property that breaks, the smallest run that breaks it. What has no plain words is quoted as it is written, so nothing is made up; show it unchanged.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["only"],
+      "properties": {
+        "only": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "checks, or declarations and modules for the checks that reach them"},
+        "session": {"type": "string", "description": "tell it of what this session has, unwritten edits included"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "of a property, 100 when absent"},
+        "traces": {"type": "integer", "minimum": 1, "description": "of a law, 200 when absent"},
+        "steps": {"type": "integer", "minimum": 1, "description": "the most calls of a trace, 40 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "edges",
+    "title": "Find the edges of a rule",
+    "description": "Of each guard and branch of a fn or a rule, the last call for which it holds and the first for which it does not, found by running it; and `table`, the rows of a `@cases` table that pin them: paste it after reading whether each answer is the one that is meant. What it does now is not what it should do.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decl"],
+      "properties": {
+        "decl": {"type": "string", "description": "a fn or a rule by name"},
+        "session": {"type": "string", "description": "look at what this session has, unwritten edits included"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "the drawn calls to begin from, 100 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "ask",
+    "title": "Ask a person what no check says",
+    "description": "Questions for the person you work for: what the program does now that no test, case or law says, each with the smallest input on which it shows, those first where a wrong answer costs most, ten at a time. Show `lines`, `today` and `otherwise` unchanged, and do not answer for them. `yes` and `no` are requests for the tool `edit`: a row or a test that pins what happens today, or one that asks for the opposite and is red until `mend` or another edit follows. What is answered is not asked again.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "only": {"type": "array", "items": {"type": "string"}, "description": "declarations and modules, all when absent"},
+        "session": {"type": "string", "description": "ask about what this session has, unwritten edits included"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "the calls drawn for each change, 100 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  }
+]

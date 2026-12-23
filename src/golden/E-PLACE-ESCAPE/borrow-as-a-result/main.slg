@@ -1,0 +1,2 @@
+type Page(no: Int = 0);
+pub fn of(p: Page) -> ref Page = machine { return p; } //~ E-PLACE-ESCAPE

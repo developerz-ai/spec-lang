@@ -1,2 +1,0 @@
-const first: Int = Id(1); //~ E-NAME-UNKNOWN
-rule open() = { let id = Id.fresh(); } //~ E-NAME-UNKNOWN

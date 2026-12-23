@@ -1,0 +1,169 @@
+[
+  {
+    "name": "direct_readers",
+    "about": "only the cells that read the changed one are worked out again, not the ones that read those",
+    "file": "sheet/book.slg",
+    "from": "      feeds[at] = read_by(at, wide: wide);\n",
+    "to": "      feeds[at] = if at in changed then read_by(at, wide: wide) else Set();\n",
+    "checks": [
+      "sheet.laws.worth_what_it_should_be"
+    ]
+  },
+  {
+    "name": "no_order",
+    "about": "every cell that needs working out is worked out at once, whether or not what it reads is ready",
+    "file": "sheet/book.slg",
+    "from": "  var front = changed.filter(not (it in waits)).list;\n",
+    "to": "  var front = feeds.keys;\n  waits = Map();\n",
+    "checks": [
+      "sheet.laws.worth_what_it_should_be",
+      "sheet.laws.filled_in_any_order"
+    ]
+  },
+  {
+    "name": "filled_only",
+    "about": "a formula is found only by the cells of a block that were filled when it was typed",
+    "file": "sheet/book.slg",
+    "from": "    for b in reads(step[at].now).list {",
+    "to": "    for b in reads(step[at].now).list.filter(b => cells.keys.any(cell.holds(b, at: it))) {",
+    "checks": [
+      "sheet.laws.worth_what_it_should_be",
+      "sheet.laws.readers_and_history_fit_the_cells",
+      "sheet.laws.filled_in_any_order"
+    ]
+  },
+  {
+    "name": "old_readers",
+    "about": "a formula that is typed over still counts as a reader of what it read",
+    "file": "sheet/book.slg",
+    "from": "    for b in reads(cells.get(at)).list {",
+    "to": "    for b in reads(none).list {",
+    "checks": [
+      "sheet.laws.worth_what_it_should_be",
+      "sheet.laws.readers_and_history_fit_the_cells"
+    ]
+  },
+  {
+    "name": "emptied",
+    "about": "a cell that is emptied keeps its value",
+    "file": "sheet/book.slg",
+    "from": "        none => { values.remove(at); }\n",
+    "to": "        none => {}\n",
+    "checks": [
+      "sheet.laws.worth_what_it_should_be"
+    ]
+  },
+  {
+    "name": "leftover",
+    "about": "a cell that only reads a circle, or stands between two, is said to be in one",
+    "file": "sheet/book.slg",
+    "from": "    if way.size > 0 { found[at] = way; }\n",
+    "to": "    found[at] = if way.size > 0 then way else [at];\n",
+    "checks": [
+      "sheet.tests.circles.in_a_circle_when_it_needs_itself",
+      "sheet.laws.worth_what_it_should_be"
+    ]
+  },
+  {
+    "name": "backwards",
+    "about": "the way round a circle is told backwards",
+    "file": "sheet/circle.slg",
+    "from": "        if to == start { return way; }\n",
+    "to": "        if to == start { return way.reversed(); }\n",
+    "checks": [
+      "sheet.tests.circles.a_named_circle_is_one"
+    ]
+  },
+  {
+    "name": "toggle",
+    "about": "undo is an edit like any other, so undoing twice brings back what was undone",
+    "file": "sheet/book.slg",
+    "from": "      future.push(past.last);\n      past.remove(past.size - 1);\n",
+    "to": "      past.push(step);\n",
+    "checks": [
+      "sheet.laws.the_history_is_what_was"
+    ]
+  },
+  {
+    "name": "old_future",
+    "about": "an edit after an undo keeps the steps that were taken back",
+    "file": "sheet/book.slg",
+    "from": "        future = [];\n",
+    "to": "",
+    "checks": [
+      "sheet.laws.readers_and_history_fit_the_cells"
+    ]
+  },
+  {
+    "name": "undo_values",
+    "about": "undo brings the cells back and leaves the values",
+    "file": "sheet/book.slg",
+    "from": "  settle(set_of(step.keys));\n",
+    "to": "  if move != Back { settle(set_of(step.keys)); }\n",
+    "checks": [
+      "sheet.laws.worth_what_it_should_be"
+    ]
+  },
+  {
+    "name": "shrink",
+    "about": "a block whose last line goes keeps its size, and reads the line after it",
+    "file": "sheet/shift.slg",
+    "from": "  let last = if to >= at then to - 1 else to;",
+    "to": "  let last = if to > at then to - 1 else to;",
+    "checks": [
+      "sheet.laws.a_line_moves_what_is_there"
+    ]
+  },
+  {
+    "name": "move",
+    "about": "a line that comes in at a reference does not move it",
+    "file": "sheet/shift.slg",
+    "from": "  if n < at then Some(n)",
+    "to": "  if n <= at then Some(n)",
+    "checks": [
+      "sheet.laws.a_line_moves_what_is_there"
+    ]
+  },
+  {
+    "name": "gap",
+    "about": "the lines after one that goes keep their numbers",
+    "file": "sheet/shift.slg",
+    "from": "n == at then none else Some(n - 1);",
+    "to": "n == at then none else Some(n);",
+    "checks": [
+      "sheet.tests.lines.a_line_in_and_out_changes_nothing"
+    ]
+  },
+  {
+    "name": "parens",
+    "about": "no parentheses around the right side of an operator of the same strength: `1-(2-3)` is written `1-2-3`",
+    "file": "sheet/writer.slg",
+    "from": "least: mine + 1)",
+    "to": "least: mine)",
+    "checks": [
+      "sheet.tests.formulas.written_and_read_again"
+    ]
+  },
+  {
+    "name": "apostrophe",
+    "about": "a text that looks like a number or a formula is shown without its apostrophe",
+    "file": "sheet/content.slg",
+    "from": "  Words(t) => if read(t) == Some(c) then t else \"'{t}\";",
+    "to": "  Words(t) => t;",
+    "checks": [
+      "sheet.tests.contents.a_formula_shown_and_typed_again",
+      "sheet.tests.contents.shown_and_typed_again",
+      "sheet.laws.saved_and_opened_again"
+    ]
+  },
+  {
+    "name": "marks",
+    "about": "a quote mark inside a field is written once",
+    "file": "sheet/csv.slg",
+    "from": "let doubled = t.replace(\"\\\"\", new: \"\\\"\\\"\");",
+    "to": "let doubled = t;",
+    "checks": [
+      "sheet.tests.tables.written_and_read_again"
+    ]
+  }
+]

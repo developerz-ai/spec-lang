@@ -1,3 +1,0 @@
-fn f(n: Int) -> Int = own n; //~ E-UNSUPPORTED
-fn g(n: Int) -> Int = ref n; //~ E-UNSUPPORTED
-fn h(n: Int) -> Int = mut n; //~ E-UNSUPPORTED

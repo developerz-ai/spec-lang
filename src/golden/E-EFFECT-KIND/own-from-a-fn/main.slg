@@ -1,0 +1,2 @@
+type Page(no: Int);
+pub fn fresh(no: Int) -> own Page = machine { return Page(no: no); } //~ E-EFFECT-KIND

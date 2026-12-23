@@ -1,0 +1,7 @@
+state stock: Map[Text, Int];
+
+fn left(item: Text) -> Int = stock.get(item); //~ E-TYPE-MISMATCH
+
+fn more(item: Text) -> Int = stock.get(item) + 1; //~ E-TYPE-MISMATCH
+
+fn some(item: Text) -> Int = stock.get(item).unwrap(); //~ E-TYPE-MISMATCH

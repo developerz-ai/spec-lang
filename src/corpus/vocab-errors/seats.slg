@@ -1,0 +1,55 @@
+// An error is its data, a text for the caller, a code and a status, all from one declaration.
+use errors;
+
+state held: Map[Int, Int];
+state minute: Int = 0;
+
+@why("somebody else was first")
+@status(409)
+@fix("wait until {until}, or hold another seat than {seat}")
+@retryable
+pub error Taken(seat: Int, until: Int) = "seat {seat} is held until {until}";
+
+error NoSuchSeat(seat: Int) = "there is no seat {seat}";
+
+error Closed = "the house is closed";
+
+error Never(why: Text = "nobody asks") = "this is raised nowhere: {why}";
+
+@why("a seat is held for ten minutes, by one person at a time")
+@uses(held[n].write, minute.read)
+@guard(minute < 60 else Closed)
+@fails(NoSuchSeat, Taken)
+pub rule hold(n: Int) -> Int = {
+  if n < 1 or n > 200 { fail NoSuchSeat(n); }
+  let until = held[n] else 0;
+  if until > minute { fail Taken(n, until: until); }
+  held[n] = minute + 10;
+  return minute + 10;
+}
+
+rule wait(minutes: 1..=60) = {
+  minute = minute + minutes;
+}
+
+test second_hold_explains_itself = {
+  hold(7) -> 10;
+  hold(7) -> fail Taken(7, until: 10);
+  hold(900) -> fail NoSuchSeat(900);
+  wait(60);
+  hold(7) -> fail Closed;
+}
+
+test what_a_surface_answers = {
+  assert Taken.code == "seats.Taken" and Taken.status == 409 and Taken.retryable;
+  assert Taken.cause(7, until: 10) == "seat 7 is held until 10";
+  assert Taken.fix(7, until: 10) == "wait until 10, or hold another seat than 7";
+  assert Closed.cause() == "the house is closed" and not Closed.retryable;
+  assert Never.cause() == "this is raised nowhere: nobody asks";
+}
+
+// Without `@status`, by where the program raises it.
+test a_default_status = {
+  assert Closed.status == 409;
+  assert NoSuchSeat.status == 500 and Never.status == 500;
+}

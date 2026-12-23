@@ -11,10 +11,10 @@
 //! counterexample): the engine passes the steps as data.
 
 use crate::facts::{Facts, stmt_exprs};
-use crate::json::Json;
 use crate::text;
 use spec_lang_ir::visit::walk_expr;
-use spec_lang_ir::{Block, Callee, DeclRef, Expect, Expr, ExprKind, Given, RuleId, StmtKind, TestId};
+use spec_lang_ir::{Block, Callee, DeclRef, Expect, Expr, ExprKind, Given, PlaceRoot, RuleId, StmtKind, TestId};
+use spec_lang_wire::{Json, Object};
 use std::fmt::Write as _;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -195,7 +195,9 @@ impl Builder {
         match reply {
             Reply::Any => self.message(&lane, &actor, "ok", Arrow::Reply),
             Reply::Expect(Expect::Value(v)) => self.message(&lane, &actor, &f.src(v.span), Arrow::Reply),
-            Reply::Expect(Expect::Fail(e)) => self.message(&lane, &actor, &format!("fail {}", e.name), Arrow::Refusal),
+            Reply::Expect(Expect::Fail(e)) => {
+                self.message(&lane, &actor, &format!("fail {}", e.error.name), Arrow::Refusal)
+            }
         }
     }
 
@@ -208,8 +210,11 @@ impl Builder {
                 }
             }
             ExprKind::EffectRead(e) => {
-                let name = f.p.handler(e.handler).name.clone();
+                let name = f.p.handler(e.handler).info.name.clone();
                 self.participant(&name, Role::Outside);
+            }
+            ExprKind::Device { device: d, .. } | ExprKind::DeviceWrites(d) => {
+                self.participant(&f.short_of(DeclRef::Device(*d)), Role::Outside);
             }
             _ => {}
         });
@@ -264,9 +269,22 @@ impl Builder {
                     self.block(f, body);
                     self.seq.items.push(Item::Close);
                 }
+                StmtKind::Match { scrutinee, arms } => {
+                    self.calls_in(f, scrutinee);
+                    for (i, a) in arms.iter().enumerate() {
+                        if i > 0 {
+                            self.seq.items.push(Item::Else);
+                        } else {
+                            self.seq.items.push(Item::Open { frame: Frame::Alt, label: f.src(scrutinee.span) });
+                        }
+                        self.block(f, &a.body);
+                    }
+                    self.seq.items.push(Item::Close);
+                }
                 StmtKind::Let { .. }
                 | StmtKind::Assign { .. }
                 | StmtKind::Mutate { .. }
+                | StmtKind::MemberCall { .. }
                 | StmtKind::Return(_)
                 | StmtKind::Assert(_) => {
                     let mut exprs = Vec::new();
@@ -307,9 +325,12 @@ pub fn test_sequence(f: &Facts<'_>, id: TestId) -> Sequence {
     }
     for g in &t.given {
         match g {
-            Given::State { state, value, .. } => {
-                let name = f.short_of(DeclRef::State(*state));
-                let lane = b.participant(&name, Role::State);
+            Given::Place { place, value, .. } => {
+                let lane = match &place.root {
+                    PlaceRoot::State(s) => b.participant(&f.short_of(DeclRef::State(*s)), Role::State),
+                    PlaceRoot::Local { name, .. } => b.participant(name, Role::State),
+                    PlaceRoot::Device(d) => b.participant(&f.short_of(DeclRef::Device(*d)), Role::Outside),
+                };
                 b.note(&lane, &format!("given {}", f.src(value.span)));
             }
             Given::Test { test, .. } => {
@@ -324,8 +345,13 @@ pub fn test_sequence(f: &Facts<'_>, id: TestId) -> Sequence {
                     seen.push(tid);
                     for g in &f.p.test(tid).given {
                         match g {
-                            Given::State { state, .. } => lanes.push(f.short_of(DeclRef::State(*state))),
+                            Given::Place { place, .. } => lanes.extend(match &place.root {
+                                PlaceRoot::State(s) => Some(f.short_of(DeclRef::State(*s))),
+                                PlaceRoot::Device(d) => Some(f.short_of(DeclRef::Device(*d))),
+                                PlaceRoot::Local { .. } => None,
+                            }),
                             Given::Test { test, .. } => todo.push(*test),
+                            Given::Do { .. } | Given::Install { .. } => {}
                         }
                     }
                 }
@@ -337,6 +363,7 @@ pub fn test_sequence(f: &Facts<'_>, id: TestId) -> Sequence {
                     b.note_over(over, &text);
                 }
             }
+            Given::Do { span, .. } | Given::Install { span, .. } => b.note(&actor, &format!("given {}", f.src(*span))),
         }
     }
     if !t.cases.is_empty() {
@@ -532,10 +559,10 @@ impl Sequence {
     }
 
     /// Nodes are participants, edges are messages in order; notes and frames are `steps`.
-    pub fn to_json(&self) -> Json {
-        let nodes = self.participants.iter().map(|p| {
-            Json::obj([("id", Json::str(&p.id)), ("kind", Json::str(p.role.as_str())), ("label", Json::str(&p.label))])
-        });
+    pub fn to_json(&self) -> Object {
+        let actors = self.participants.iter();
+        let nodes = actors.map(|p| Object::new().set("id", &p.id).set("kind", p.role.as_str()).set("label", &p.label));
+        let step = |what: &str| Object::new().set("step", what);
         let steps = self.items.iter().map(|i| match i {
             Item::Message { from, to, text, arrow } => {
                 let kind = match arrow {
@@ -543,40 +570,26 @@ impl Sequence {
                     Arrow::Reply => "reply",
                     Arrow::Refusal => "refusal",
                 };
-                Json::obj([
-                    ("step", Json::str("message")),
-                    ("from", Json::str(from)),
-                    ("to", Json::str(to)),
-                    ("kind", Json::str(kind)),
-                    ("text", Json::str(text)),
-                ])
+                step("message").set("from", from).set("to", to).set("kind", kind).set("text", text)
             }
-            Item::Note { over, text } => {
-                Json::obj([("step", Json::str("note")), ("over", Json::strs(over)), ("text", Json::str(text))])
-            }
+            Item::Note { over, text } => step("note").set("over", over).set("text", text),
             Item::Open { frame, label } => {
                 let kind = match frame {
                     Frame::Opt => "opt",
                     Frame::Alt => "alt",
                     Frame::Loop => "loop",
                 };
-                Json::obj([("step", Json::str("open")), ("kind", Json::str(kind)), ("text", Json::str(label))])
+                step("open").set("kind", kind).set("text", label)
             }
-            Item::Else => Json::obj([("step", Json::str("else"))]),
-            Item::Close => Json::obj([("step", Json::str("close"))]),
+            Item::Else => step("else"),
+            Item::Close => step("close"),
         });
-        Json::obj([
-            ("sequence", Json::str(&self.title)),
-            (
-                "counts",
-                Json::obj([
-                    ("nodes", Json::count(self.participants.len())),
-                    ("edges", Json::count(self.message_count())),
-                ]),
-            ),
-            ("nodes", Json::Arr(nodes.collect())),
-            ("steps", Json::Arr(steps.collect())),
-        ])
+        let counts = Object::new().set("nodes", self.participants.len()).set("edges", self.message_count());
+        Object::new()
+            .set("sequence", &self.title)
+            .set("counts", counts)
+            .set("nodes", nodes.collect::<Json>())
+            .set("steps", steps.collect::<Json>())
     }
 }
 

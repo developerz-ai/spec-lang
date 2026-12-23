@@ -1,0 +1,29 @@
+Prove what the program claims of its values, or break it with a run.
+
+usage: spec-lang prove [<project>] [<declaration>...] [options]
+
+  --budget <n>   steps of the search for each question; 4000 when it is left out
+  --runs <n>     drawn runs that each declaration is held against
+  --seed <n>     another draw of them
+  --jobs <n>     threads; no answer depends on it
+  --all          list what is proven too
+  --check        for CI: write nothing; an error when the committed ledger says something else
+  --json         one JSON object on one line
+
+A claim is a place where a type, an operation or an index asks for something: an argument in 0..=100, a field with a
+`where`, the item xs[3], a divisor that is not 0, a sum that fits 128 bits.
+
+  proven    it holds in every run: the kernel checked a proof, drawn runs came to it, and none differs from what was
+            proved
+  refuted   a run breaks it, printed as a call. Of a type or a need that is an error; an index that may not be there and
+            a sum that may be too large are no broken promise
+            It says who can make the call: a user, where `@on` or an app opens the rule, or only the next code to do so
+  unknown   neither, with what was missing
+
+Each function and rule is looked at alone, for every argument its types allow. The evidence of the whole program goes
+into `spec-lang.ledger` in the project; with a declaration named, or with an error, nothing is written.
+
+Examples
+  spec-lang prove                 the project here
+  spec-lang prove join            one rule
+  spec-lang prove --all           what is proven too, claim by claim

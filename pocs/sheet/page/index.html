@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>sheet</title>
+    <link rel="stylesheet" href="./page.css" />
+  </head>
+  <body>
+    <header>
+      <strong>sheet</strong>
+      <span class="group">
+        <button id="undo" title="Ctrl+Z">Undo</button>
+        <button id="redo" title="Ctrl+Y">Redo</button>
+      </span>
+      <span class="group">
+        <button id="insert-row">Insert row</button>
+        <button id="delete-row">Delete row</button>
+        <button id="insert-column">Insert column</button>
+        <button id="delete-column">Delete column</button>
+      </span>
+      <span class="group">
+        <button id="open">Open CSV</button>
+        <button id="save-values">Save values</button>
+        <button id="save-typed">Save formulas</button>
+      </span>
+      <input id="file" type="file" accept=".csv,text/csv" hidden />
+    </header>
+    <div class="bar">
+      <output id="name" for="entry"></output>
+      <input id="entry" aria-label="What is in the cell" autocomplete="off" spellcheck="false" />
+    </div>
+    <div id="scroll" tabindex="0" aria-label="The cells">
+      <div id="columns"></div>
+      <div id="body">
+        <div id="rows"></div>
+        <div id="cells"></div>
+        <svg id="arrows" aria-hidden="true">
+          <defs>
+            <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+              <path d="M0 0 8 4 0 8z" />
+            </marker>
+          </defs>
+          <g id="drawn"></g>
+        </svg>
+        <input id="editor" aria-label="Type into the cell" autocomplete="off" spellcheck="false" hidden />
+      </div>
+    </div>
+    <footer id="status" role="status"></footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

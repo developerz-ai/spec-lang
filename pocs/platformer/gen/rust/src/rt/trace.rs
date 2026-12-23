@@ -1,31 +1,9 @@
 //! What a law reads: a trace of steps, each with its call, its reply and the world on both sides of it.
 
-use super::{Failure, Show};
+use super::{Failure, Int, Show};
 
 /// A step's reply: the rule's value or its refusal.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Reply<O> {
-    Ok(O),
-    Err(Failure),
-}
-
-impl<O> From<Result<O, Failure>> for Reply<O> {
-    fn from(r: Result<O, Failure>) -> Self {
-        match r {
-            Ok(v) => Reply::Ok(v),
-            Err(f) => Reply::Err(f),
-        }
-    }
-}
-
-impl<O: Show> Show for Reply<O> {
-    fn show(&self) -> String {
-        match self {
-            Reply::Ok(v) => format!("Ok({})", v.show()),
-            Reply::Err(f) => format!("Err({})", f.show()),
-        }
-    }
-}
+pub type Reply<O> = Result<O, Failure>;
 
 /// One step of a trace. A refused step has `before == after`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -34,6 +12,8 @@ pub struct Step<E, O, W> {
     pub reply: Reply<O>,
     pub before: W,
     pub after: W,
+    /// The nanoseconds since the world began; 0 where nothing asks for the time.
+    pub at: Int,
 }
 
 /// A trace: its steps, and the start world then the world after each step.
@@ -41,6 +21,12 @@ pub struct Step<E, O, W> {
 pub struct Trace<E, O, W> {
     pub steps: Vec<Step<E, O, W>>,
     pub states: Vec<W>,
+}
+
+impl<E, O, W> Trace<E, O, W> {
+    pub fn none() -> Self {
+        Trace { steps: Vec::new(), states: Vec::new() }
+    }
 }
 
 impl<E: Show, O: Show, W> Show for Step<E, O, W> {

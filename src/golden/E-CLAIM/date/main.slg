@@ -1,0 +1,10 @@
+// A date that no calendar has is no literal, and what is no date is told how one is written.
+const good: Date = date"2024-02-29";
+const no_leap_year: Date = date"2026-02-29"; //~ E-CLAIM
+const no_leap_century: Date = date"1900-02-29"; //~ E-CLAIM
+const short_month: Date = date"2026-04-31"; //~ E-CLAIM
+const no_month: Date = date"2026-13-01"; //~ E-CLAIM
+const no_year: Date = date"0000-12-31"; //~ E-CLAIM
+const no_zeros: Date = date"2026-1-1"; //~ E-CLAIM
+const with_a_time: Date = date"2026-12-23T10:00"; //~ E-CLAIM
+const from_a_value: Date = date"{good}"; //~ E-CLAIM

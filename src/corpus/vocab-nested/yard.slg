@@ -1,0 +1,8 @@
+use house;
+
+@why("a part of a part, from another module")
+test the_kitchen_from_outside = {
+  assert house.Kitchen.night and house.Kitchen.night.used == 0;
+  house.Kitchen.night.flip() -> false;
+  assert house.Kitchen.night.used == 1 and house.Kitchen.shelf.size == 0;
+}

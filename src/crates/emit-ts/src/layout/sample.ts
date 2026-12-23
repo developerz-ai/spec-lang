@@ -83,6 +83,7 @@ const made = new rt.SumType<Colour>("props.Colour", (aFunction) => aFunction.tha
 const indexed =
   table[0].a + rows[aLongNameOfAnIndex + anotherLongNameOfAnIndex * aThirdLongNameOfAnIndex - theFourth1][1];
 let assigned = 0n;
+let later: ReadonlyMap<string, bigint>;
 let union: "first variant" | "second variant" | "third variant" | "fourth variant" | "fifth variant" | "sixth" =
   "sixth";
 
@@ -119,6 +120,8 @@ export class Machine implements rt.Machine {
   readonly1: ReadonlyMap<string, ReadonlyMap<string, bigint>> = new Map<string, ReadonlyMap<string, bigint>>(
     someEntriesOf,
   );
+
+  engine!: rt.Engine<Machine>;
 
   constructor(readonly fx: Handlers) {}
 
@@ -285,5 +288,17 @@ function branches(a: boolean, b: boolean): null {
   }
   while (a) {}
   return null;
+}
+
+function numbers(a: number, b: number): number {
+  const half = 0.5 + 1.5e-7 - 1e21;
+  const wait = 600_000_000_000n;
+  const sum = a * b + (a / b) * 2 - (a * b) / b / 2 - -a - -(-b);
+  const product = (a + 1.5) * (b - 1) * -a * (a / b) + a * (b * 2);
+  const low = BigInt.asUintN(8, a + b) === xs[0].size && a * b < 1.5;
+  const moved = BigInt.asIntN(32, (a + b) << 7n) + (a >> 1n) < ((a * b) >> 2n) >> 3n;
+  const long =
+    aVeryLongNameOfAValue * anotherVeryLongNameOfAValue + (aThirdVeryLongNameOfAValue / theFourthValue) * aFifthValue1;
+  return rt.sumFloats([0.1, -0.25, 1e-7]) * half;
 }
 // The end.

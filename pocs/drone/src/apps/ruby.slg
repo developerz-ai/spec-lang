@@ -1,0 +1,7 @@
+use cli;
+use drone.log;
+
+@why("the ruby program")
+@target(ruby)
+@bin("drone")
+app DroneRuby(rules: [log.fly]);

@@ -1,0 +1,44 @@
+parse   error    6 errors
+  error[E-PARSE]: expected a name, found `=`
+    --> <dir>/main.slg:3:8-3:9
+    |
+  3 | secret = 7; //~ E-PARSE
+    |        ^
+     = edit: insert `state ` at 3:1
+     = edit: insert `: Int` at 3:7
+     = a place that changes is a `state`, a value that does not a `const`: `state cups: Int = 0;`
+  error[E-PARSE]: expected `;`, found name `n`
+    --> <dir>/main.slg:7:8-7:9
+    |
+  7 |   elif n > 0 { return "+"; } //~ E-PARSE
+    |        ^
+     = edit: replace `elif` with `else if`
+     = it is two words: `else if c { .. }`
+  error[E-PARSE]: expected `=>`, found `:`
+    --> <dir>/main.slg:13:10-13:11
+     |
+  13 |     Small: "small"; //~ E-PARSE
+     |          ^
+     = edit: replace `:` with ` =>`
+     = an arm is `pattern => value;`
+  error[E-PARSE]: expected an expression, found `return`
+    --> <dir>/main.slg:14:14-14:20
+     |
+  14 |     Large => return "large"; //~ E-PARSE
+     |              ^^^^^^
+     = edit: insert `{ ` at 14:14
+     = edit: insert ` }` at 14:29
+     = a statement in an arm stands in a block: `A => { return 1; }`
+  error[E-PARSE]: expected `{`, found `:`
+    --> <dir>/main.slg:19:11-19:12
+     |
+  19 |   if n > 9: return 9; //~ E-PARSE
+     |           ^
+     = a body stands in braces: `if c { .. }`, and as a value `if c then a else b`
+  error[E-PARSE]: expected `)`, found name `x`
+    --> <dir>/main.slg:23:56-23:57
+     |
+  23 | fn doubled(xs: List[Int]) -> List[Int] = xs.map(lambda x: x * 2); //~ E-PARSE
+     |                                                        ^
+     = edit: replace `lambda x:` with `x =>`
+     = a small function is `x => x + 1`

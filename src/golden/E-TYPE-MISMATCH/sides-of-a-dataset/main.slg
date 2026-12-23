@@ -1,0 +1,14 @@
+// What a model may learn from has a type of its own: neither the test nor all rows are that.
+use ml;
+
+@split(by: user, train: 80%, test: 20%)
+dataset Reviews(user: Int, good: Bool);
+
+fn learned(from: Data[Reviews]) -> Int = from.rows.size;
+
+fn from_the_test(rows: List[Reviews]) -> Int = learned(Reviews.test(rows)); //~ E-TYPE-MISMATCH
+
+fn from_all(rows: List[Reviews]) -> Int = learned(rows); //~ E-TYPE-MISMATCH
+
+fn judged(rows: List[Reviews], m: Model[Int, Bool]) -> Decimal =
+  accuracy(m, on: Reviews.train(rows)); //~ E-TYPE-MISMATCH

@@ -1,0 +1,30 @@
+use kernel;
+
+@mmio(0x4000_0000)
+layout Uart(@ro data: u8, @wo @at(0) out: u8, @ro status: u8);
+
+state last: List[u8] = [];
+
+rule late() = machine {
+  let b = Uart.data.read();
+  if b == 0 { fail Nothing; } //~ E-PLACE-UNDO
+  last.push(b);
+}
+
+rule asked_first() = machine {
+  let b = last.last else 0;
+  if b == 0 { fail Nothing; }
+  Uart.out.write(b);
+}
+
+rule by_another() = {
+  asked_first();
+  asked_first(); //~ E-PLACE-UNDO
+}
+
+rule round_and_round() = machine {
+  for b in last {
+    let next = last[1]; //~ E-PLACE-UNDO
+    Uart.out.write(next);
+  }
+}

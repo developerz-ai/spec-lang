@@ -1,0 +1,6 @@
+use hall;
+
+@why("a part that is `pub` goes as far as what the note stands on")
+test from_another_module = {
+  assert hall.lines.purge(0) == 0 and hall.larger.twice(1) == [1, 1];
+}

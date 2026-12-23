@@ -1,0 +1,29 @@
+// A line of cron that names no minute that comes, or that programs read in two ways, is refused where it is written.
+use jobs;
+
+state n: Int = 0;
+
+@on(cron("0 0 31 2 *")) //~ E-NOTE-ARG
+rule never() = {
+  n = n + 1;
+}
+
+@on(cron("9/2 * * * *")) //~ E-NOTE-ARG
+rule unclear() = {
+  n = n + 1;
+}
+
+@on(daily(24h)) //~ E-NOTE-ARG
+rule tomorrow() = {
+  n = n + 1;
+}
+
+@on(daily(3h, zone: "Europe/Paris")) //~ E-NOTE-ARG
+rule in_summer() = {
+  n = n + 1;
+}
+
+@on(daily(3h))
+rule fine() = {
+  n = n + 1;
+}

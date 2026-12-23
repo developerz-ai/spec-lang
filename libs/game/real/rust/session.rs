@@ -19,8 +19,8 @@ pub struct Session<'s, P: Program> {
 impl<'s, P: Program> Session<'s, P> {
     pub fn start(shape: &'s Shape<P>, level: Option<Data>) -> R<Self> {
         let mut machine = P::start()?;
-        let args = if shape.level().is_some() { vec![level] } else { Vec::new() };
-        (shape.start.call)(&mut machine, args)?;
+        let level = [level.as_ref()];
+        (shape.start.call)(&mut machine, if shape.level().is_some() { &level } else { &[] })?;
         Ok(Session { shape, machine, ticks: 0, over: false, taken: 0 })
     }
 
@@ -29,7 +29,7 @@ impl<'s, P: Program> Session<'s, P> {
     }
 
     pub fn tick(&mut self, pad: &Data) -> R<()> {
-        match settle((self.shape.tick.call)(&mut self.machine, vec![Some(pad.clone())]))? {
+        match settle((self.shape.tick.call)(&mut self.machine, &[Some(pad)]))? {
             Ok(_) => self.ticks += 1,
             Err(_) => self.over = true,
         }
@@ -59,16 +59,16 @@ impl<'s, P: Program> Session<'s, P> {
     }
 
     pub fn input(&mut self) -> R<Data> {
-        (self.shape.input.call)(&mut self.machine, Vec::new())
+        (self.shape.input.call)(&mut self.machine, &[])
     }
 
     pub fn frame(&mut self) -> R<()> {
-        (self.shape.frame.call)(&mut self.machine, Vec::new()).map(|_| ())
+        (self.shape.frame.call)(&mut self.machine, &[]).map(|_| ())
     }
 
     /// The frame as text, one line per item.
     pub fn dump(&mut self) -> R<String> {
-        let Data::List(lines) = (self.shape.dump.call)(&mut self.machine, Vec::new())? else {
+        let Data::List(lines) = (self.shape.dump.call)(&mut self.machine, &[])? else {
             return Err(stop("E-TYPE-MISMATCH", "`dump` gives a List[Text]"));
         };
         let mut out = String::new();
@@ -81,7 +81,7 @@ impl<'s, P: Program> Session<'s, P> {
     }
 
     pub fn report(&mut self) -> R<String> {
-        match (self.shape.report.call)(&mut self.machine, Vec::new())? {
+        match (self.shape.report.call)(&mut self.machine, &[])? {
             Data::Text(t) => Ok(format!("{t}\n")),
             _ => Err(stop("E-TYPE-MISMATCH", "`report` gives Text")),
         }

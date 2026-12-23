@@ -1,0 +1,9 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-EFFECT-UNDECLARED]: the body has effects `@uses` does not list: log.write
+    --> <dir>/main.slg:7:10-7:13  in main.buy
+    |
+  7 | pub rule buy(no: Int, who: Text) = { //~ E-EFFECT-UNDECLARED
+    |          ^^^
+     = expected @uses(log.write, seats[no].write), found @uses(seats[no].write)
+     = edit: replace `@uses(seats[no].write)` with `@uses(log.write, seats[no].write)` at 6:1

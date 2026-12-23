@@ -1,0 +1,32 @@
+pub type Person = Ana | Bob | Cleo;
+
+state cards: Map[Person, Int];
+
+@why("every cup is a stamp")
+@uses(cards[who].write)
+pub rule buy(who: Person) -> Int = {
+  cards[who] = (cards[who] else 0) + 1;
+  return cards[who];
+}
+
+@why("who has two cards may put them together")
+@uses(cards[to].write, cards[from].write)
+@guard(from != to else SameCard)
+@guard(from in cards and to in cards else NoCard)
+pub rule join(from: Person, to: Person) -> Int = {
+  let both = cards[from] + cards[to];
+  cards[to] = both;
+  cards.remove(from);
+  return both;
+}
+
+@why("a stamp is a promise")
+law no_stamp_is_lost(t: Trace[join]) =
+  t.steps.all(s => s.after.cards.values.sum() == s.before.cards.values.sum());
+
+@given(cards -> Map(Ana -> 4, Bob -> 7))
+test two_cards_become_one = {
+  join(Ana, to: Bob) -> 11;
+  cards -> Map(Bob -> 11);
+  join(Ana, to: Bob) -> fail NoCard;
+}

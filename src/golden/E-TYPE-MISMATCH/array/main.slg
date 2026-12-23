@@ -1,0 +1,16 @@
+state cells: Array[Int, 4];
+fn sum[n: Int](xs: Array[Int, n], ys: Array[Int, n]) -> Int = xs.sum() + ys.sum();
+
+rule longer() = {
+  cells.push(1); //~ E-TYPE-MISMATCH
+}
+
+test of_one_size = {
+  let a: Array[Int, 3] = [1, 2]; //~ E-TYPE-MISMATCH
+  let b: Array[Int, 2] = [1, 2];
+  let c: Array[Int, 1] = [1];
+  assert sum(b, ys: b) == 6;
+  assert sum(b, ys: c) == 4; //~ E-TYPE-MISMATCH
+  let d: List[Int] = b;      //~ E-TYPE-MISMATCH
+  assert b["a"] == 1;        //~ E-TYPE-MISMATCH
+}

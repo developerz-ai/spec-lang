@@ -16,7 +16,7 @@
 <h2>Source</h2>
 <pre>@why(&quot;removing frees nothing: the number stays used&quot;)
 @on(cli(&quot;remove&quot;))
-@uses(tasks.write, out.write)
+@uses(tasks[no].write, out.write)
 @guard(no in tasks else NoTask)
 pub rule remove(no: TaskNo) = {
   tasks.remove(no);
@@ -25,14 +25,14 @@ pub rule remove(no: TaskNo) = {
 <h2>Notes</h2>
 <table>
 <tr><th><code>@on</code></th><td><code>cli(&quot;remove&quot;)</code></td></tr>
-<tr><th><code>@uses</code></th><td><code>tasks.write, out.write</code></td></tr>
+<tr><th><code>@uses</code></th><td><code>tasks[no].write, out.write</code></td></tr>
 <tr><th><code>@guard</code></th><td><code>no in tasks</code> else <code>NoTask</code></td></tr>
 </table>
 <h2>Pseudocode</h2>
 <pre>rule remove(no: TaskNo)
   because: removing frees nothing: the number stays used
   on command &quot;remove&quot;
-  uses tasks.write, out.write
+  uses tasks[no].write, out.write
   require no in tasks else fail NoTask
   remove no from tasks
   emit out.line(&quot;removed {no}&quot;)

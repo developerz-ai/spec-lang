@@ -67,7 +67,7 @@ module Hop
         l.crawlers.each do |c|
           self.crawlers = Spec::Maps.put(crawlers, c.no, c)
         end
-        self.lives = Spec::Type.range(0, 3).check(3, "a write to hop.world.lives")
+        self.lives = 3
         self.mode = Hop::Model::Mode::Playing
         Spec.effect("cli.out", :line, "0 level #{l.name}")
         nil
@@ -80,7 +80,7 @@ module Hop
       Spec.rule do
         Spec.guard("Over") { mode == Hop::Model::Mode::Playing }
         Spec.effect("cli.out", :line, "#{ticks} #{why}")
-        self.lives = Spec::Type.range(0, 3).check(Spec.int(lives - 1), "a write to hop.world.lives")
+        self.lives = Spec::Type.range(0, 3).check(lives - 1, "a write to hop.world.lives")
         self.player = Hop::Model::Player.new(at: stage.start)
         if lives == 0
           self.mode = Hop::Model::Mode::Lost
@@ -117,7 +117,7 @@ module Hop
         elsif !pad.jump && vy > Hop::Physics.hop_cut
           vy = Hop::Physics.hop_cut
         end
-        vy = [Spec.int(vy - Hop::Physics.gravity), Spec.int(0 - Hop::Physics.max_fall)].max
+        vy = [Spec.int(vy - Hop::Physics.gravity), 0 - Hop::Physics.max_fall].max
         sx = Hop::Physics.slide_x(at, Hop::Geom.approach(was.vel.x, target.x, accel), stage.solids)
         at = at.with(x: sx.pos)
         sz = Hop::Physics.slide_z(at, Hop::Geom.approach(was.vel.z, target.z, accel), stage.solids)
@@ -139,16 +139,17 @@ module Hop
         crawlers.values.each do |c|
           self.crawlers = Spec::Maps.put(crawlers, c.no, Hop::Physics.patrol(c))
         end
+        hero = Hop::Physics.body(at)
         stage.gems.each do |g|
           if !taken.include?(g.no) &&
-            Hop::Geom.touches(Hop::Physics.body(at), Hop::Geom.around_centre(g.at, Hop::Physics.gem_half))
+            Hop::Geom.touches(hero, Hop::Geom.around_centre(g.at, Hop::Physics.gem_half))
             self.taken = Spec::Sets.add(taken, g.no)
             Spec.effect("cli.out", :line, "#{t} gem #{g.no}")
           end
         end
         alive = true
         crawlers.values.each do |c|
-          if alive && Hop::Geom.touches(Hop::Physics.body(at), Hop::Physics.crawler_box(c))
+          if alive && Hop::Geom.touches(hero, Hop::Physics.crawler_box(c))
             if Hop::Physics.stomps(at.y, vy, c)
               self.crawlers = crawlers.except(c.no)
               self.player = player.with(vel: player.vel.with(y: Hop::Physics.stomp_bounce), grounded: false, riding: Spec::NONE)
@@ -164,7 +165,7 @@ module Hop
           alive = false
         end
         goal = Hop::Geom.around_feet(stage.goal, Hop::Physics.goal_half)
-        if alive && Hop::Geom.touches(Hop::Physics.body(at), goal)
+        if alive && Hop::Geom.touches(hero, goal)
           self.mode = Hop::Model::Mode::Won
           Spec.effect("cli.out", :line, "#{t} won")
         end
@@ -172,7 +173,79 @@ module Hop
       end
     end
 
-    # fn mode_text (hop/world.slg:152)
+    # fn far (hop/world.slg:157)
+    def self.far(at) = [Spec::Ints.abs(at.x), Spec::Ints.abs(at.z)].max
+
+    # law a_fall_ends_near (hop/world.slg:159)
+    # @why every tick in the air costs more height than it gives way, so a fall ends below the kill line near the level
+    def self.a_fall_ends_near(t)
+      t.states.all? do |w|
+        w.player.at.y >= Hop::Physics.kill_y &&
+          Spec.int(Spec.int(Spec.int(3 * far(w.player.at)) + w.player.at.y) + 45 * w.player.vel.y) <= 24_576
+      end
+    end
+
+    # fn may_jump (hop/world.slg:164)
+    def self.may_jump(p) = p.grounded || p.coyote > 0 || p.riding.is_a?(Spec::Some)
+
+    # law a_jump_starts_near (hop/world.slg:166)
+    # @why whoever may jump stood on a level at most a few ticks ago: 6464 is its farthest edge and half a hero
+    def self.a_jump_starts_near(t)
+      t.states.all? do |w|
+        !may_jump(w.player) ||
+          far(w.player.at) <= 6464 + 24 * (Hop::Physics.coyote_ticks - w.player.coyote) &&
+            w.player.at.y <= 512 + 48 * (Hop::Physics.coyote_ticks - w.player.coyote)
+      end
+    end
+
+    # fn on_beat (hop/world.slg:172)
+    def self.on_beat(c, home)
+      c.with(at: home.at, dir: home.dir) == home &&
+        c.at.with(x: home.at.x) == home.at &&
+        (c.lo <= (link = c.at.x) && link <= c.hi)
+    end
+
+    # law crawlers_keep_their_beat (hop/world.slg:177)
+    # @why a crawler is one of the level's and never leaves its beat
+    def self.crawlers_keep_their_beat(t)
+      t.states.all? do |w|
+        w.crawlers.keys.all? do |n|
+          w.stage.crawlers.any? { |home| home.no == n && on_beat(Spec::Maps.at(w.crawlers, n), home) }
+        end
+      end
+    end
+
+    # law never_inside_a_solid (hop/world.slg:182)
+    # @why the hero is never inside a solid
+    def self.never_inside_a_solid(t)
+      t.states.all? do |w|
+        w.stage.solids.all? { |s| !Hop::Geom.overlaps(Hop::Physics.body(w.player.at), s.box) }
+      end
+    end
+
+    # law speed_is_bounded (hop/world.slg:187)
+    # @why speeds stay in bounds, so a body never passes through a solid in one tick
+    def self.speed_is_bounded(t)
+      t.states.all? do |w|
+        Spec::Ints.abs(w.player.vel.x) <= Hop::Physics.run_speed &&
+          Spec::Ints.abs(w.player.vel.z) <= Hop::Physics.run_speed &&
+          (0 - Hop::Physics.max_fall <= (link = w.player.vel.y) && link <= Hop::Physics.jump_speed)
+      end
+    end
+
+    # law lost_means_no_lives (hop/world.slg:193)
+    # @why no lives left is exactly a lost game
+    def self.lost_means_no_lives(t)
+      t.states.all? { |w| (w.lives == 0) == (w.mode == Hop::Model::Mode::Lost) }
+    end
+
+    # law taken_are_real_gems (hop/world.slg:197)
+    # @why a taken gem is one the level has
+    def self.taken_are_real_gems(t)
+      t.states.all? { |w| w.taken.to_a.all? { |n| w.stage.gems.any? { |it| it.no == n } } }
+    end
+
+    # fn mode_text (hop/world.slg:201)
     def self.mode_text(m)
       case m
       when Hop::Model::Mode::Playing then "playing"
@@ -181,13 +254,13 @@ module Hop
       end
     end
 
-    # fn summary (hop/world.slg:158)
+    # fn summary (hop/world.slg:207)
     # @why one line that sums up a run, printed after the last tick
     def self.summary
       "end #{ticks} #{mode_text(mode)} gems #{taken.size}/#{stage.gems.size} lives #{lives} at #{Hop::Geom.vec_text(player.at)}"
     end
 
-    # type View (hop/world.slg:162)
+    # type View (hop/world.slg:211)
     # @why everything the screen needs, read once per frame
     View = Data.define(:stage, :ticks, :player, :taken, :crawlers, :lives, :mode) do
       extend Spec::Record
@@ -205,7 +278,7 @@ module Hop
       end
     end
 
-    # fn view (hop/world.slg:173)
+    # fn view (hop/world.slg:222)
     def self.view = View.new(stage:, ticks:, player:, taken:, crawlers: crawlers.values, lives:, mode:)
   end
 end

@@ -1,0 +1,24 @@
+// Two of one type side by side: written without a name, a swap is not seen. In a record built of literals the row
+// shows it.
+type User(id: Int, name: Text);
+type Point(x: Int, y: Int);
+type Way(from: Point, to: Point);
+
+fn acts_for(by: User, owner: User) -> Bool = by == owner or by.id == 1;
+
+fn between(low: Int, n: Int, high: Int) -> Bool = low <= n <= high;
+
+fn far(p: Point) -> Int = p.x + p.y;
+
+test asks = {
+  let ana = User(1, name: "ana");
+  let bob = User(2, name: "bob");
+  let two = 2;
+  assert acts_for(ana, bob); //~ W-LINT-UNNAMED-ARG
+  assert not acts_for(bob, owner: ana);
+  assert between(1, (two), 3); //~ W-LINT-UNNAMED-ARG
+  assert between(1, n: (two), high: 3);
+  assert far(Point(1, 2)) == 3;
+  assert far(Point(1, two)) == 3; //~ W-LINT-UNNAMED-ARG
+  assert far(Way(Point(1, -2), Point(3, 4)).to) == 7;
+}

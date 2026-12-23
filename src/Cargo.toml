@@ -15,16 +15,26 @@ spec-lang-syntax = { path = "crates/syntax" }
 spec-lang-world = { path = "crates/world" }
 spec-lang-diag = { path = "crates/diag" }
 spec-lang-ir = { path = "crates/ir" }
+spec-lang-types = { path = "crates/types" }
 spec-lang-engine = { path = "crates/engine" }
 spec-lang-testing = { path = "crates/testing" }
 spec-lang-check = { path = "crates/check" }
+spec-lang-ident = { path = "crates/ident" }
+spec-lang-ledger = { path = "crates/ledger" }
+spec-lang-cache = { path = "crates/cache" }
+spec-lang-mutate = { path = "crates/mutate" }
 spec-lang-lir = { path = "crates/lir" }
+spec-lang-proof = { path = "crates/proof" }
+spec-lang-prove = { path = "crates/prove" }
 spec-lang-view = { path = "crates/view" }
 spec-lang-emit = { path = "crates/emit" }
 spec-lang-emit-rust = { path = "crates/emit-rust" }
 spec-lang-emit-ts = { path = "crates/emit-ts" }
 spec-lang-emit-ruby = { path = "crates/emit-ruby" }
 spec-lang-emit-cpp = { path = "crates/emit-cpp" }
+spec-lang-verbs = { path = "crates/verbs" }
+spec-lang-mcp = { path = "crates/mcp" }
+spec-lang-lsp = { path = "crates/lsp" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -42,8 +52,11 @@ result_large_err = "allow"
 large_enum_variant = "allow"
 
 # Line tables are enough for a backtrace, and are most of what a debug build writes.
+# `lto` off: else a change of one function has every part of its crate optimised again with what it takes from the others.
+# In crate ir that is 10.5 CPU seconds instead of 32.3 after such a change; the checks of a program then take 11 to 13 %
+# longer to run (platformer and todo-app, `spec-lang test --no-cache`, 2026-12-22). Debug info: .cargo/config.toml.
 [profile.dev]
-debug = "line-tables-only"
+lto = "off"
 
 # The tests run whole programs on the evaluators, thousands of traces each: unoptimised, running them costs more than
 # compiling these crates optimised. Debug assertions and overflow checks stay on.
@@ -55,6 +68,8 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.spec-lang-ir]
 opt-level = 2
+[profile.dev.package.spec-lang-types]
+opt-level = 2
 [profile.dev.package.spec-lang-check]
 opt-level = 2
 [profile.dev.package.spec-lang-engine]
@@ -65,4 +80,7 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.spec-lang-proof]
+opt-level = 2
+# The search and the audit. `prove` on the todo app: 1.2 s of processor time with this, 3.6 s without (three runs each).
+[profile.dev.package.spec-lang-prove]
 opt-level = 2

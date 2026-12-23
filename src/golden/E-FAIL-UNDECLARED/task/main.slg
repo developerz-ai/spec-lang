@@ -1,0 +1,30 @@
+// A task owes what its steps can fail with, as a rule does. What its guards say and what it handles it does not owe.
+state shelf: Map[Int, Int];
+
+@guard(0 < (shelf[item] else 0) else SoldOut)
+@uses(shelf[item].write)
+rule take(item: Int) = {
+  shelf[item] = shelf[item] - 1;
+}
+
+@uses(shelf[item].write)
+pub task ship(item: Int) = { //~ E-FAIL-UNDECLARED
+  take(item);
+}
+
+@guard(item > 0 else SoldOut)
+@uses(shelf[item].write)
+pub task said_by_its_guard(item: Int) = {
+  take(item);
+}
+
+@uses(shelf[item].write)
+pub task handled(item: Int) = {
+  take(item) else ();
+}
+
+@fails(SoldOut)
+@uses(shelf[item].write)
+pub task said(item: Int) = {
+  take(item);
+}

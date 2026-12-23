@@ -1,0 +1,41 @@
+state n: Int = 0;
+state seats: Map[Int, Text] = Map();
+fn next(k: Int) -> Int = n + k;
+rule twice(m: Int) = {
+  n = m; //~ E-VACUOUS
+  n = m + 1;
+}
+rule read_between(m: Int) = {
+  n = m;
+  seats[n] = "ana";
+  n = next(1);
+  n = next(1);
+}
+rule entries(k: Int) = {
+  seats[k] = "ana"; //~ E-VACUOUS
+  let who = "bob";
+  seats[k] = who;
+  seats[k + 1] = who; //~ E-VACUOUS
+  seats = Map();
+}
+rule other_entries(k: Int) = {
+  seats[k] = "ana";
+  seats[k + 1] = "bob";
+}
+rule may_fail(k: Int) = {
+  n = seats.keys[k]; //~ E-VACUOUS
+  n = 1;
+}
+fn sum(xs: List[Int]) -> Int = {
+  var out = 0;
+  for x in xs {
+    out = out + x; //~ E-VACUOUS
+    out = 1; //~ E-VACUOUS
+    out = x;
+  }
+  return out;
+}
+test all = {
+  twice(1); read_between(1); entries(1); other_entries(1); may_fail(0);
+  assert sum([1, 2]) == 2;
+}

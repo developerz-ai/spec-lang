@@ -5,18 +5,11 @@ use crate::machine::Machine;
 use std::collections::BTreeSet;
 
 /// Fn `todo.board.has_tag`, `todo/board.slg:16`.
-pub fn has_tag(t: crate::todo::model::Task, tag: Opt<String>) -> R<bool> {
-    rt::claim(
-        crate::conform::option_tag(&tag)?,
-        "argument `tag` of todo.board.has_tag",
-    )?;
+pub fn has_tag(t: &crate::todo::model::Task, tag: &Opt<String>) -> R<bool> {
     Ok(
-        match &tag {
+        match tag {
             Opt::None => true,
-            Opt::Some(tmp1) => {
-                let x = (*tmp1).clone();
-                t.tags.contains(&x)
-            }
+            Opt::Some(x) => t.tags.contains(x),
         },
     )
 }
@@ -28,51 +21,38 @@ pub fn has_tag(t: crate::todo::model::Task, tag: Opt<String>) -> R<bool> {
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn add(
     m: &mut Machine,
-    title: String,
+    title: &str,
     priority: Option<crate::todo::model::Priority>,
     tags: Option<BTreeSet<String>>,
 ) -> R<Int> {
     rt::undo::atomic(
         m,
         |m| {
-            let priority = match priority {
-                Some(v) => v,
-                None => crate::todo::model::Priority::Normal,
-            };
+            let priority = priority.unwrap_or(crate::todo::model::Priority::Normal);
             let tags = tags.unwrap_or_default();
             rt::claim(
-                crate::conform::title(&title)?,
+                crate::conform::title(title)?,
                 "argument `title` of todo.board.add",
             )?;
             rt::claim(
                 crate::conform::set_tag(&tags)?,
                 "argument `tags` of todo.board.add",
             )?;
-            let result: Int = {
-                let no: Int = m.world.next_no;
-                let tmp1 = crate::todo::model::Task::new(
-                    no,
-                    title.clone(),
-                    None,
-                    Some(priority.clone()),
-                    Some(tags.clone()),
-                )?;
-                rt::claim(crate::conform::task_no(&no)?, "a write to todo.board.tasks")?;
-                m.set_tasks_at(no, tmp1);
-                let tmp2 = rt::int::add(no, 1)?;
-                rt::claim(
-                    crate::conform::task_no(&tmp2)?,
-                    "a write to todo.board.next_no",
-                )?;
-                m.set_next_no(tmp2);
-                crate::machine::out_line(m, format!("added {}", no.show()))?;
-                no
-            };
-            rt::claim(
-                crate::conform::task_no(&result)?,
-                "the result of todo.board.add",
+            let no: Int = m.world.next_no;
+            let tmp1 = crate::todo::model::Task::new(
+                no,
+                title.to_owned(),
+                None,
+                Some(priority),
+                Some(tags),
             )?;
-            Ok(result)
+            rt::claim(crate::conform::task_no(&no)?, "a write to todo.board.tasks")?;
+            m.set_tasks_at(no, tmp1);
+            let tmp2 = rt::int::add(no, 1)?;
+            rt::claim(crate::conform::task_no(&tmp2)?, "a write to todo.board.next_no")?;
+            m.set_next_no(tmp2);
+            crate::machine::out_line(m, format!("added {}", no.show()))?;
+            Ok(no)
         },
     )
 }
@@ -95,15 +75,15 @@ pub fn list(m: &mut Machine, all: Option<bool>, tag: Option<Opt<String>>) -> R<(
             let shown: Vec<crate::todo::model::Task> = rt::list::sort_by(
                 &rt::list::filter(
                     &m.world.tasks.values().cloned().collect::<Vec<_>>(),
-                    |t: crate::todo::model::Task| -> R<bool> {
+                    |t: &crate::todo::model::Task| -> R<bool> {
                         Ok(
-                            (all || (t.status == crate::todo::model::Status::Open))
-                                && has_tag(t.clone(), tag.clone())?,
+                            (all || t.status == crate::todo::model::Status::Open)
+                                && has_tag(t, &tag)?,
                         )
                     },
                 )?,
-                |t: crate::todo::model::Task| -> R<(Int, Int)> {
-                    crate::todo::render::rank(t.clone())
+                |t: &crate::todo::model::Task| -> R<(Int, Int)> {
+                    crate::todo::render::rank(t)
                 },
                 false,
             )?;
@@ -111,8 +91,8 @@ pub fn list(m: &mut Machine, all: Option<bool>, tag: Option<Opt<String>>) -> R<(
                 crate::machine::out_line(m, String::from("nothing to do"))?;
                 return Ok(());
             }
-            for t in shown.clone() {
-                crate::machine::out_line(m, crate::todo::render::line(t.clone())?)?;
+            for t in &shown {
+                crate::machine::out_line(m, crate::todo::render::line(t)?)?;
             }
             Ok(())
         },
@@ -133,7 +113,7 @@ pub fn done(m: &mut Machine, no: Int) -> R<()> {
                 "argument `no` of todo.board.done",
             )?;
             if !m.world.tasks.contains_key(&no) {
-                return Err(rt::fail("NoTask", Vec::new()));
+                return Err(rt::fail("NoTask", vec![]));
             }
             rt::guard(
                 rt::catch(|| Ok(
@@ -166,7 +146,7 @@ pub fn reopen(m: &mut Machine, no: Int) -> R<()> {
                 "argument `no` of todo.board.reopen",
             )?;
             if !m.world.tasks.contains_key(&no) {
-                return Err(rt::fail("NoTask", Vec::new()));
+                return Err(rt::fail("NoTask", vec![]));
             }
             rt::guard(
                 rt::catch(|| Ok(
@@ -190,7 +170,7 @@ pub fn reopen(m: &mut Machine, no: Int) -> R<()> {
 /// Rule `todo.board.rename`, `todo/board.slg:63`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
-pub fn rename(m: &mut Machine, no: Int, title: String) -> R<()> {
+pub fn rename(m: &mut Machine, no: Int, title: &str) -> R<()> {
     rt::undo::atomic(
         m,
         |m| {
@@ -199,19 +179,17 @@ pub fn rename(m: &mut Machine, no: Int, title: String) -> R<()> {
                 "argument `no` of todo.board.rename",
             )?;
             rt::claim(
-                crate::conform::title(&title)?,
+                crate::conform::title(title)?,
                 "argument `title` of todo.board.rename",
             )?;
             if !m.world.tasks.contains_key(&no) {
-                return Err(rt::fail("NoTask", Vec::new()));
+                return Err(rt::fail("NoTask", vec![]));
             }
-            let tmp1 = title.clone();
-            rt::claim(crate::conform::title(&tmp1)?, "a write to todo.board.tasks")?;
-            m.set_tasks_at_title(no, tmp1)?;
-            let tmp2 = crate::todo::render::line(
+            m.set_tasks_at_title(no, title.to_owned())?;
+            let tmp1 = crate::todo::render::line(
                 rt::list::map_at(&m.world.tasks, &no)?,
             )?;
-            crate::machine::out_line(m, tmp2)?;
+            crate::machine::out_line(m, tmp1)?;
             Ok(())
         },
     )
@@ -231,7 +209,7 @@ pub fn remove(m: &mut Machine, no: Int) -> R<()> {
                 "argument `no` of todo.board.remove",
             )?;
             if !m.world.tasks.contains_key(&no) {
-                return Err(rt::fail("NoTask", Vec::new()));
+                return Err(rt::fail("NoTask", vec![]));
             }
             m.remove_tasks(no);
             crate::machine::out_line(m, format!("removed {}", no.show()))?;
@@ -251,11 +229,11 @@ pub fn clear(m: &mut Machine) -> R<Int> {
         |m| {
             let gone: Vec<crate::todo::model::Task> = rt::list::filter(
                 &m.world.tasks.values().cloned().collect::<Vec<_>>(),
-                |it: crate::todo::model::Task| -> R<bool> {
+                |it: &crate::todo::model::Task| -> R<bool> {
                     Ok(it.status == crate::todo::model::Status::Done)
                 },
             )?;
-            for t in gone.clone() {
+            for t in &gone {
                 m.remove_tasks(t.no);
             }
             crate::machine::out_line(
@@ -276,7 +254,7 @@ pub fn stats(m: &mut Machine) -> R<()> {
     let open: Int = rt::int::count(
         rt::list::filter(
                 &m.world.tasks.values().cloned().collect::<Vec<_>>(),
-                |it: crate::todo::model::Task| -> R<bool> {
+                |it: &crate::todo::model::Task| -> R<bool> {
                     Ok(it.status == crate::todo::model::Status::Open)
                 },
             )?
@@ -286,7 +264,7 @@ pub fn stats(m: &mut Machine) -> R<()> {
     let tmp2 = format!(
         "{} open, {} done",
         tmp1,
-        rt::int::sub(rt::int::count(m.world.tasks.len()), open)?.show(),
+        (rt::int::count(m.world.tasks.len()) - open).show(),
     );
     crate::machine::out_line(m, tmp2)?;
     Ok(())

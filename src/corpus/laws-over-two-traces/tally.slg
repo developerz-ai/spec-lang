@@ -1,0 +1,18 @@
+// tally: a call that ends in an error, in whichever of the two runs, is an error of the law.
+
+type Who = 1..=3;
+state counts: Map[Who, Int];
+
+// Stops once somebody has more than 14.
+@uses(counts[who].write)
+rule add(who: Who, n: 0..=4) -> Int = {
+  let next: 0..=14 = (counts.get(who) else 0) + n;
+  counts[who] = next;
+  return next;
+}
+
+// E-CLAIM: true wherever both runs come to an end.
+law own_calls_alone(a: Trace[add], b: Trace[add], who: Who) =
+  a.steps.filter(it.event.who == who).map(it.event)
+    == b.steps.filter(it.event.who == who).map(it.event) implies
+  a.states.last.counts.get(who) == b.states.last.counts.get(who);

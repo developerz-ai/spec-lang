@@ -104,36 +104,20 @@ rt::Int q(rt::Int n) {
 
 // fn hop.levels.at (hop/levels.slg:22)
 slg_program::hop::geom::Vec3 at(rt::Int x, rt::Int y, rt::Int z) {
-  const auto result = [&]() -> slg_program::hop::geom::Vec3 {
-    return rt::checked(slg_program::hop::geom::Vec3{
-        .x = slg_program::hop::levels::q(x), .y = slg_program::hop::levels::q(y), .z = slg_program::hop::levels::q(z)});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::hop::geom::Vec3{
+      .x = slg_program::hop::levels::q(x), .y = slg_program::hop::levels::q(y), .z = slg_program::hop::levels::q(z)});
 }
 
 // fn hop.levels.slab (hop/levels.slg:24)
 slg_program::hop::model::Solid slab(const slg_program::hop::geom::Vec3& from, const slg_program::hop::geom::Vec3& to,
                                     const slg_program::hop::model::Rgb& color) {
-  rt::claim(valid(from), "argument `from`");
-  rt::claim(valid(to), "argument `to`");
-  rt::claim(valid(color), "argument `color`");
-  const auto result = [&]() -> slg_program::hop::model::Solid {
-    return rt::checked(slg_program::hop::model::Solid{
-        .box = rt::checked(slg_program::hop::geom::Box{.lo = from, .hi = to}), .color = color});
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return rt::checked(slg_program::hop::model::Solid{
+      .box = rt::checked(slg_program::hop::geom::Box{.lo = from, .hi = to}), .color = color});
 }
 
 // fn hop.levels.level (hop/levels.slg:76)
 slg_program::hop::model::Level level(slg_program::hop::levels::LevelNo n) {
-  rt::claim(slg_program::hop::levels::valid_level_no(n), "argument `n`");
-  const auto result = [&]() -> slg_program::hop::model::Level {
-    return n == 1_i ? slg_program::hop::levels::meadow() : slg_program::hop::levels::ridge();
-  }();
-  rt::claim(valid(result), "the result");
-  return result;
+  return n == 1_i ? slg_program::hop::levels::meadow() : slg_program::hop::levels::ridge();
 }
 
 }  // namespace slg_program::hop::levels

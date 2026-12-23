@@ -19,11 +19,11 @@ rt::Text show(const World& value) {
 }
 
 void Out::line(const rt::Text&) {
-  rt::stop("E-UNSUPPORTED", "`out.line`: no runtime of library `cli` is installed");
+  rt::stop("E-NAME-AMBIG", "`out.line`: nothing answers for `cli`");
 }
 
 rt::Text Out::text() {
-  rt::stop("E-UNSUPPORTED", "`out.text`: no runtime of library `cli` is installed");
+  rt::stop("E-NAME-AMBIG", "`out.text`: nothing answers for `cli`");
 }
 
 std::unique_ptr<Out> Out::clone() const {

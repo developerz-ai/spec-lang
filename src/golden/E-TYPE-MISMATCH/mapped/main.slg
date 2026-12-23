@@ -1,0 +1,7 @@
+// What `it` is follows from the list, and what the call gives from the function.
+type Item(name: Text, price: Int);
+fn names(xs: List[Item]) -> List[Text] = xs.map(it.price); //~ E-TYPE-MISMATCH
+fn total(xs: List[Item]) -> Int = xs.map(it.price).sum() + xs.map(it.name).size;
+fn dear(xs: List[Item]) -> List[Item] = xs.filter(it.price > "9"); //~ E-TYPE-MISMATCH
+fn count(xs: List[Item]) -> Int = xs.fold(0, (n, x) => n + x); //~ E-TYPE-MISMATCH
+test all = { assert total([]) == 0 and names([]) == [] and dear([]) == [] and count([]) == 0; }

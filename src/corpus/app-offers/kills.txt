@@ -1,0 +1,9 @@
+# What is drawn from while the app is killed again and again (scripts/corpus/README.md: an app that is killed). Nothing
+# here says a line when it falls due; what lapsed, `list` shows.
+rounds 30
+call ["offer","tea"] make("tea")
+call ["buy","1","ana","a"] buy(1, buyer: "ana", key: "a")
+call ["buy","2","bob","b"] buy(2, buyer: "bob", key: "b")
+call ["buy","3","bob","c"] buy(3, buyer: "bob", key: "c")
+call ["buy","4","eve","c"] buy(4, buyer: "eve", key: "c")
+ask ["list"] list()

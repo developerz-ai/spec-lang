@@ -1,7 +1,7 @@
 type Seat = Open | Taken;
 
 pub fn number(s: Seat) -> Int = match s {
-  Opne => 1;
+  open => 1;
   Taken => 2; //~ E-MATCH-DEAD
 }
 

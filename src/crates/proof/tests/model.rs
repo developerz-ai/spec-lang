@@ -8,8 +8,8 @@
 
 mod common;
 
-use common::Terms;
 use common::model::{Model, Val, Var, extend, free, models};
+use common::{PLENTY, Terms};
 use spec_lang_proof::{Bank, Branch, Closing, ConId, FactId, Fault, Op, Problem, Rule, Sort, SortId, TermId};
 use std::collections::BTreeSet;
 
@@ -68,7 +68,7 @@ const FRESH: u32 = 100;
 /// in every model. Gives that fact, and in how many models the facts held.
 fn sound(bank: &Bank, facts: &[TermId], rule: &Rule, fresh: Option<SortId>) -> (TermId, usize) {
     let problem = Problem { bank: bank.clone(), hyps: facts.to_vec(), goal: Bank::FALSE };
-    let mut branch = Branch::new(&problem).unwrap();
+    let mut branch = Branch::new(&problem, PLENTY).unwrap();
     let id = branch.apply(rule).unwrap_or_else(|fault| panic!("{rule:?}: {fault}"));
     let gives = branch.facts()[id.0 as usize];
     let bank = &branch.bank;
@@ -130,7 +130,7 @@ fn a_moved_not_says_the_same() {
         let not = k.not(a);
         // `Not(And())` and `Not(true)` have no model, so ask for the same truth both ways.
         let problem = Problem { bank: k.bank.clone(), hyps: vec![not], goal: Bank::FALSE };
-        let mut branch = Branch::new(&problem).unwrap();
+        let mut branch = Branch::new(&problem, PLENTY).unwrap();
         let id = branch.apply(&Rule::Negate { not: F0 }).unwrap();
         assert!(equivalent(&branch.bank, not, branch.facts()[id.0 as usize]), "{:?}", k.bank.term(a));
     }
@@ -139,7 +139,7 @@ fn a_moved_not_says_the_same() {
     let same = k.eq(x, y);
     let not = k.not(same);
     let problem = Problem { bank: k.bank, hyps: vec![not], goal: Bank::FALSE };
-    let refused = Branch::new(&problem).unwrap().apply(&Rule::Negate { not: F0 });
+    let refused = Branch::new(&problem, PLENTY).unwrap().apply(&Rule::Negate { not: F0 });
     assert!(matches!(refused, Err(Fault::Needs(_))));
 }
 
@@ -198,11 +198,14 @@ fn a_true_exists_has_a_witness() {
 #[test]
 fn a_value_has_one_of_its_constructors_and_is_built_from_its_fields() {
     let mut k = Kit::new();
-    let x = k.var(0, k.data);
-    sound(&k.bank, &[], &Rule::Exhaust { of: x }, None);
-    for con in k.cons.clone() {
-        let is = k.t(Op::Is(con), &[x]);
-        sound(&k.bank, &[is], &Rule::Shape { is: F0 }, None);
+    // Of the second sort's constructors only the name tells them apart.
+    for (sort, cons) in [(k.data, k.cons.clone()), k.data(&[&[Bank::INT], &[Bank::INT]])] {
+        let x = k.var(0, sort);
+        sound(&k.bank, &[], &Rule::Exhaust { of: x }, None);
+        for con in cons {
+            let is = k.t(Op::Is(con), &[x]);
+            sound(&k.bank, &[is], &Rule::Shape { is: F0 }, None);
+        }
     }
 }
 
@@ -277,7 +280,7 @@ fn equality_reasoning_gives_nothing_that_is_false_somewhere() {
         for (j, &b) in all.iter().enumerate().skip(i) {
             let both: Vec<u64> = truth[i].iter().zip(&truth[j]).map(|(a, b)| a & b).collect();
             let problem = Problem { bank: k.bank.clone(), hyps: vec![a, b], goal: Bank::FALSE };
-            let mut branch = Branch::new(&problem).unwrap();
+            let mut branch = Branch::new(&problem, PLENTY).unwrap();
             if branch.close(&Closing::Congruence(vec![F0, F1])).is_ok() {
                 assert!(both.iter().all(|&w| w == 0), "closed on {a:?} and {b:?}, which have a model");
                 closed += 1;
@@ -313,7 +316,7 @@ fn a_field_is_read_from_its_own_constructor_only() {
         let field = k.sel(con, 0, left);
         let gives = k.eq(field, n);
         let problem = Problem { bank: k.bank.clone(), hyps: vec![], goal: Bank::FALSE };
-        let given = Branch::new(&problem).unwrap().apply(&Rule::Congruence { uses: vec![], gives });
+        let given = Branch::new(&problem, PLENTY).unwrap().apply(&Rule::Congruence { uses: vec![], gives });
         assert_eq!(given.is_ok(), follows);
         let everywhere = models(&k.bank, &free(&k.bank, &[gives]), 8).iter().all(|m| m.holds(&k.bank, gives));
         assert_eq!(everywhere, follows);
@@ -352,7 +355,7 @@ fn a_sum_of_facts_gives_only_what_follows() {
         .collect();
     let truth: Vec<Vec<bool>> = all.iter().map(|&t| points.iter().map(|m| m.holds(&k.bank, t)).collect()).collect();
     let problem = Problem { bank: k.bank.clone(), hyps: all.clone(), goal: Bank::FALSE };
-    let mut branch = Branch::new(&problem).unwrap();
+    let mut branch = Branch::new(&problem, PLENTY).unwrap();
     let start = branch.mark();
     let (mut closed, mut given) = (0, 0);
     for i in 0..all.len() {
@@ -390,7 +393,7 @@ fn rounding_uses_that_integers_are_whole() {
         let most = k.int(most);
         let gives = k.le(x, most);
         let problem = Problem { bank: k.bank.clone(), hyps: vec![fact], goal: Bank::FALSE };
-        let got = Branch::new(&problem).unwrap().apply(&Rule::Linear { uses: vec![(F0, 1)], by: 2, gives });
+        let got = Branch::new(&problem, PLENTY).unwrap().apply(&Rule::Linear { uses: vec![(F0, 1)], by: 2, gives });
         assert_eq!(got.is_ok(), follows);
     }
 }
@@ -430,7 +433,7 @@ fn membership_and_reads_follow_the_operation() {
     // At an absent key nothing is said, and of a collection nothing made there is nothing to say.
     for of in [k.t(Op::Get, &[made[0], x]), k.get(m, x), k.has(m, x), k.has(s, z)] {
         let problem = Problem { bank: k.bank.clone(), hyps: vec![], goal: Bank::FALSE };
-        assert!(matches!(Branch::new(&problem).unwrap().apply(&Rule::Read { of }), Err(Fault::Needs(_))));
+        assert!(matches!(Branch::new(&problem, PLENTY).unwrap().apply(&Rule::Read { of }), Err(Fault::Needs(_))));
     }
 }
 

@@ -1,0 +1,8 @@
+type Page(no: Int);
+rule numbers(p: own Page) -> List[Int] = machine {
+  return [1, 2].map(x => x * p.no); //~ E-PLACE-CAPTURE
+}
+rule once(p: own Page) -> List[Int] = machine {
+  let no = p.no;
+  return [1, 2].map(x => x * no);
+}

@@ -1,0 +1,19 @@
+use house;
+
+store Order(size: Int);
+
+@uses(Order.rows.write)
+task both(first: Int) -> List[Text] = [
+  Order.restore(Order(first)),
+  Order.restore(Order(first + 1)),
+];
+
+test a_task_of_the_kind_runs = {
+  assert Order.restore(Order(3)) == "shop.Order";
+  assert Order.rows == [Order(3)];
+}
+
+test a_task_calls_it = {
+  assert both(1).size == 2;
+  assert Order.rows.map(it.size) == [1, 2];
+}

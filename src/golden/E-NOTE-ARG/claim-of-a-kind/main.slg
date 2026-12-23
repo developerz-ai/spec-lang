@@ -1,0 +1,14 @@
+// The type of a note's parameter may claim something, and a note that a kind reads is asked for it like any other.
+use rooms;
+
+@every(5min)
+pub room Hall;
+
+@every(0s) //~ E-NOTE-ARG
+pub room Yard;
+
+@every(1min, part: 80%)
+pub day Fair(visitors: Int);
+
+@every(1min, part: 120%) //~ E-NOTE-ARG
+pub day Full(visitors: Int);

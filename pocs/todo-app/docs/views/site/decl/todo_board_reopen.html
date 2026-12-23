@@ -16,7 +16,7 @@
 <h2>Source</h2>
 <pre>@why(&quot;a mistaken done is undone, not re-added under a new number&quot;)
 @on(cli(&quot;reopen&quot;))
-@uses(tasks.write, out.write)
+@uses(tasks[no].write, out.write)
 @guard(no in tasks else NoTask, tasks[no].status == Done else NotDone)
 pub rule reopen(no: TaskNo) = {
   tasks[no].status = Open;
@@ -25,7 +25,7 @@ pub rule reopen(no: TaskNo) = {
 <h2>Notes</h2>
 <table>
 <tr><th><code>@on</code></th><td><code>cli(&quot;reopen&quot;)</code></td></tr>
-<tr><th><code>@uses</code></th><td><code>tasks.write, out.write</code></td></tr>
+<tr><th><code>@uses</code></th><td><code>tasks[no].write, out.write</code></td></tr>
 <tr><th><code>@guard</code></th><td><code>no in tasks</code> else <code>NoTask</code></td></tr>
 <tr><th><code>@guard</code></th><td><code>tasks[no].status == Done</code> else <code>NotDone</code></td></tr>
 </table>
@@ -33,7 +33,7 @@ pub rule reopen(no: TaskNo) = {
 <pre>rule reopen(no: TaskNo)
   because: a mistaken done is undone, not re-added under a new number
   on command &quot;reopen&quot;
-  uses tasks.write, out.write
+  uses tasks[no].write, out.write
   require no in tasks else fail NoTask
   require tasks[no].status = Done else fail NotDone
   tasks[no].status ← Open

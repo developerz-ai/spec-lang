@@ -1,0 +1,58 @@
+// The laws of a page: what it offers is what stands on it, in order, however deep.
+use web;
+
+type Act = Light(room: Int) | Name(text: Text);
+
+law a_column_is_its_parts(over: List[View[Act]], under: List[View[Act]]) =
+  web.acts(Column(over + under)) == web.acts(Column(over)) + web.acts(Column(under));
+
+law each_that_can_be_pressed_is_there(act: Act, on: Bool, rest: View[Act]) =
+  [
+    Button("a", press: act),
+    Check("a", on: on, press: act),
+    Form("a", press: act),
+    Column([Column([Button("a", press: act)])]),
+  ].all(part => web.acts(Column([part, rest])) == [act] + web.acts(rest));
+
+law what_is_read_offers_nothing(text: Text, rest: View[Act]) =
+  web.acts(Column([Heading(text), Words(text), rest])) == web.acts(rest);
+
+page Rooms(lit: Set[Int], all: List[Int] = [1, 2, 3]) -> View[Act] = Column([
+  Heading("Rooms"),
+  Column(all.map(n => if n in lit then Words("{n} is lit") else Button("{n}", press: Light(n)))),
+]);
+
+test what_is_lit_cannot_be_lit = {
+  assert web.acts(Rooms(Set(2))) == [Light(1), Light(3)];
+  assert Rooms(Set(1), all: [1]) == Column([Heading("Rooms"), Column([Words("1 is lit")])]);
+}
+
+const ana: Id[User] = Id(1);
+
+@access(by == ana)
+page Hers(by: Id[User]) -> View[Act] = Button("lamp", press: Light(1));
+
+test a_page_is_not_there_for_who_may_not_see_it = {
+  assert web.acts(Hers(ana)) == [Light(1)];
+  Hers(Id(2)) -> fail NotFound;
+}
+
+@index(room)
+entity Lamp(room: Int);
+
+@live
+@page(2)
+query upto(room: Int) -> List[Int] = Lamp.values.map(it.room).filter(it <= room).sort(it);
+
+test in_pieces = {
+  for n in 1..=5 { Lamp.add(n); }
+  assert upto(3) == [1, 2, 3] and upto.pages(3) == [[1, 2], [3]];
+  assert upto.pages(0) == [] and upto.pages(4) == [[1, 2], [3, 4]];
+}
+
+law all_of_it_and_nothing_twice(all: List[Int], of: 1..=9) =
+  web.pieces(all, of: of).flat_map(it) == all;
+
+law none_is_longer_and_only_the_last_is_shorter(all: List[Int], of: 1..=9) =
+  web.pieces(all, of: of).reversed().drop(1).all(it.size == of)
+  and web.pieces(all, of: of).all(it.size in 1..=of);

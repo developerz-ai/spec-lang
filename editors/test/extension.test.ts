@@ -1,16 +1,19 @@
 // What VS Code reads besides the grammars: the manifest, the language configuration and the snippets.
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { join } from "node:path";
 import { EXTENSION, json, programs, ROOT } from "./files.ts";
 import { expand, snippets } from "./snippets.ts";
 import { tokenize } from "./textmate.ts";
 import { inScratch } from "./tree-sitter.ts";
 
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 
 type Manifest = {
+  main: string;
   contributes: {
+    configuration: { properties: Record<string, { default: string; scope: string }> };
     languages: { id: string; configuration: string }[];
     grammars: { scopeName: string; path: string }[];
     snippets: { language: string; path: string }[];
@@ -28,7 +31,7 @@ type Configuration = {
 
 const regex = (p: Pattern) => (typeof p === "string" ? new RegExp(p) : new RegExp(p.pattern, p.flags));
 
-const { contributes } = json<Manifest>(join(EXTENSION, "package.json"));
+const { contributes, main } = json<Manifest>(join(EXTENSION, "package.json"));
 const configuration = json<Configuration>(join(EXTENSION, "language-configuration.json"));
 
 const lines = programs()
@@ -50,6 +53,25 @@ describe("the manifest", () => {
     expect(contributes.grammars.map((g) => json<{ scopeName: string }>(join(EXTENSION, g.path)).scopeName)).toEqual(
       contributes.grammars.map((g) => g.scopeName),
     );
+  });
+});
+
+describe("the client of the language server", () => {
+  const source = join(EXTENSION, "src/extension.ts");
+
+  it("is one file that needs nothing but the editor", async () => {
+    const built = await Bun.build({ entrypoints: [source], target: "node", format: "cjs", external: ["vscode"] });
+    expect(built.outputs.length).toBe(1);
+    const text = await (built.outputs[0] as Blob).text();
+    const required = [...text.matchAll(/\brequire\("([^"]+)"\)/g)].map((m) => m[1] ?? "");
+    expect([...new Set(required.filter((path) => !isBuiltin(path)))]).toEqual(["vscode"]);
+    expect(main).toBe("./dist/extension.js");
+  });
+
+  it("starts the program the setting names, which no workspace can set", () => {
+    const setting = contributes.configuration.properties["spec-lang.server.path"];
+    expect(setting).toMatchObject({ default: "spec-lang", scope: "machine" });
+    expect(readFileSync(source, "utf8")).toContain('"spec-lang.server.path"');
   });
 });
 

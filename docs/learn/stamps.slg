@@ -1,0 +1,25 @@
+// 5. Something that changes
+//
+// Every cup gives a stamp on a card.
+//
+// `state` is what the program remembers, with its type and its first value. Only a `rule` changes it,
+// and only a rule of the same file. A rule is all or nothing: when it fails on the way, nothing it did
+// has happened.
+//
+// In a test, `buy();` is a step, and `buy() -> 3;` is a step that must answer 3.
+//
+// Try: `spec-lang view stamps` says who reads it and who writes it.
+
+state stamps: Int = 0;
+
+rule buy() -> Int = {
+  stamps = stamps + 1;
+  return stamps;
+}
+
+test the_third_cup = {
+  buy();
+  buy();
+  buy() -> 3;
+  assert stamps == 3;
+}

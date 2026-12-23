@@ -1,0 +1,3 @@
+rule roll(sides: Int) -> Int = random.int(1..=sides); //~ E-CLAIM
+test one = { random.seed(7); roll(1) -> 1; }
+test none = { roll(0) -> 0; }

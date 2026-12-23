@@ -1,0 +1,57 @@
+// A world seen from a module with one state stands for that state: `s.before[n]`, `s.after.values`, `s.get(n)`.
+
+pub type SeatNo = 1..=3;
+pub type Seat = Free | Held(by: Text) | Sold(buyer: Text);
+
+state seats: Map[SeatNo, Seat] = Map(1 -> Free, 2 -> Free, 3 -> Free);
+
+@why("whoever comes first has the seat")
+@uses(seats[n].write)
+@guard(seats.get(n) == Some(Free) else Taken)
+pub rule hold(n: SeatNo, by: Text) = {
+  seats[n] = Held(by);
+}
+
+@why("only who holds a seat buys it")
+@uses(seats[n].write)
+@guard(seats.get(n) == Some(Held(by)) else NotYours)
+pub rule buy(n: SeatNo, by: Text) = {
+  seats[n] = Sold(by);
+}
+
+@why("a seat that nobody wants is free again")
+@uses(seats[n].write)
+@guard(seats.get(n) == Some(Held(by)) else NotYours)
+pub rule leave(n: SeatNo, by: Text) = {
+  seats[n] = Free;
+}
+
+law sold_is_final(t: Trace[hold | buy | leave], n: SeatNo) =
+  t.steps.all(it.before.get(n).is(Some(Sold(_))) implies it.after[n] == it.before[n]);
+
+// The name of the state still says it.
+law no_seat_is_lost(t: Trace[hold | buy | leave]) =
+  t.steps.all(s => s.before.keys == s.after.seats.keys and s.before.size == s.after.size);
+
+// False: whoever holds a seat may leave it.
+law held_stays_held(t: Trace[hold | buy | leave]) =
+  t.steps.all(s => s.before.values.all(it != Free) implies s.after.values.all(it != Free));
+
+fn named(x: Seat) -> Bool = match x {
+  Free => true;
+  Held(by) => by != "";
+  Sold(buyer) => buyer != "";
+}
+
+// False, and `hold` breaks it: a state law of a module with one state reads that state.
+law everybody_has_a_name(t: Trace[hold | buy | leave]) =
+  t.states.all(s => s.values.all(named(it)));
+
+test held_and_sold = {
+  hold(1, by: "ana");
+  hold(1, by: "bo") -> fail Taken;
+  buy(1, by: "bo") -> fail NotYours;
+  buy(1, by: "ana");
+  leave(1, by: "ana") -> fail NotYours;
+  assert seats == Map(1 -> Sold("ana"), 2 -> Free, 3 -> Free);
+}

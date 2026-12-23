@@ -1,0 +1,9 @@
+state n: Int = 0;
+rule up() = { n = n + 1; }
+fn two() -> Int = 2;
+@given(two()) //~ E-NOTE-ARG
+test a_function = { up(); }
+@given(now()) //~ E-NOTE-ARG
+test a_time = { up(); }
+@given(clock.at(5s))
+test at_five = { up(); }

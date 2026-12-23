@@ -1,0 +1,32 @@
+state n: Int = 0;
+const most: Int = 3;
+rule set(v: Int) = { n = v; if v > 9 { fail Large; } }
+rule clear() = { n = 0; }
+rule left(v: Int, late: Bool) = { n = v; }
+rule known(v: Int, late: Bool = false) = { n = v; }
+
+@retry(3, on: Large, exhausted: known)
+@retry(2, exhausted: clear)
+task good(v: Int) = { set(v); }
+
+@retry(0) //~ E-NOTE-ARG
+task zero(v: Int) = { set(v); }
+
+@retry(most)
+task by_name(v: Int) = { set(v); }
+
+@retry(3)
+@retry(3, on: Large) //~ E-NOTE-ARG
+task behind(v: Int) = { set(v); }
+
+@retry(3, exhausted: left) //~ E-NOTE-ARG
+task leaves(v: Int) = { set(v); }
+
+@retry(3, exhausted: good) //~ E-NOTE-ARG
+task to_a_task(v: Int) = { set(v); }
+
+@retry(3, backoff: 5) //~ E-NOTE-ARG
+task waits(v: Int) = { set(v); }
+
+@retry(3, times: 5) //~ E-NOTE-ARG
+task other(v: Int) = { set(v); }

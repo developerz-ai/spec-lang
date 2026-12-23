@@ -1,0 +1,33 @@
+// What a map gives of its entries has the labels of what is in it, by the type of a value and by a field of one.
+@secret
+type Key = Text;
+type Row(@secret key: Text, no: Int);
+state keys: Map[Int, Key];
+state rows: Map[Int, Row];
+state said: Text = "";
+state count: Int = 0;
+
+@uses(keys.read, said.write)
+rule by_type() = {
+  for e in keys.entries { said = e.value; } //~ E-LABEL-FLOW
+}
+
+@uses(rows.read, said.write)
+rule by_field() = {
+  for e in rows.entries { said = e.value.key; } //~ E-LABEL-FLOW
+}
+
+@uses(keys.read, said.write)
+rule sorted() = {
+  for k in keys.sort(it) { said = k; } //~ E-LABEL-FLOW
+}
+
+@uses(keys.read, said.write)
+rule kept() = {
+  for k in keys.filter(it.size > 1) { said = k; } //~ E-LABEL-FLOW
+}
+
+@uses(rows.read, count.write)
+rule open() = {
+  for e in rows.entries { count = e.key + e.value.no; }
+}

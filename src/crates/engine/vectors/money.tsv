@@ -1,0 +1,1879 @@
+const v0: Decimal[2] = 1.25;
+const v1: Decimal[2] = -0.05;
+const v2: Decimal[2] = 0;
+const v3: Decimal[1] = 3.1;
+const v4: Decimal[6] = 1000000.000001;
+const v5: Decimal[0] = 7;
+const v6: Money[USD] = 19.99USD;
+const v7: Money[USD] = -0.01USD;
+const v8: Money[USD] = 0USD;
+const v9: Money[USD] = 100.00USD;
+const v10: Money[JPY] = 5JPY;
+const v11: Money[BHD] = 2.500BHD;
+const thirds: Decimal = 1.0 / 3;
+const big: Money[USD] = 1000000000000000000000000000000000000USD;
+const long: Decimal[10] = 1000000000000000000000000000.5;
+0	Decimal	0
+0	Decimal[0]	0
+-0	Decimal[0]	0
+0	Decimal[1]	0.0
+-0	Decimal[1]	0.0
+0	Decimal[2]	0.00
+-0	Decimal[2]	0.00
+0	Decimal[6]	0.000000
+-0	Decimal[6]	0.000000
+5	Decimal	5
+5	Decimal[0]	5
+-5	Decimal[0]	-5
+5	Decimal[1]	5.0
+-5	Decimal[1]	-5.0
+5	Decimal[2]	5.00
+-5	Decimal[2]	-5.00
+5	Decimal[6]	5.000000
+-5	Decimal[6]	-5.000000
+0.5	Decimal	0.5
+0.5	Decimal[0]	E-UNIT-ROUND
+-0.5	Decimal[0]	E-UNIT-ROUND
+0.5	Decimal[1]	0.5
+-0.5	Decimal[1]	-0.5
+0.5	Decimal[2]	0.50
+-0.5	Decimal[2]	-0.50
+0.5	Decimal[6]	0.500000
+-0.5	Decimal[6]	-0.500000
+1.25	Decimal	1.25
+1.25	Decimal[0]	E-UNIT-ROUND
+-1.25	Decimal[0]	E-UNIT-ROUND
+1.25	Decimal[1]	E-UNIT-ROUND
+-1.25	Decimal[1]	E-UNIT-ROUND
+1.25	Decimal[2]	1.25
+-1.25	Decimal[2]	-1.25
+1.25	Decimal[6]	1.250000
+-1.25	Decimal[6]	-1.250000
+19.99	Decimal	19.99
+19.99	Decimal[0]	E-UNIT-ROUND
+-19.99	Decimal[0]	E-UNIT-ROUND
+19.99	Decimal[1]	E-UNIT-ROUND
+-19.99	Decimal[1]	E-UNIT-ROUND
+19.99	Decimal[2]	19.99
+-19.99	Decimal[2]	-19.99
+19.99	Decimal[6]	19.990000
+-19.99	Decimal[6]	-19.990000
+1.005	Decimal	1.005
+1.005	Decimal[0]	E-UNIT-ROUND
+-1.005	Decimal[0]	E-UNIT-ROUND
+1.005	Decimal[1]	E-UNIT-ROUND
+-1.005	Decimal[1]	E-UNIT-ROUND
+1.005	Decimal[2]	E-UNIT-ROUND
+-1.005	Decimal[2]	E-UNIT-ROUND
+1.005	Decimal[6]	1.005000
+-1.005	Decimal[6]	-1.005000
+0.000001	Decimal	0.000001
+0.000001	Decimal[0]	E-UNIT-ROUND
+-0.000001	Decimal[0]	E-UNIT-ROUND
+0.000001	Decimal[1]	E-UNIT-ROUND
+-0.000001	Decimal[1]	E-UNIT-ROUND
+0.000001	Decimal[2]	E-UNIT-ROUND
+-0.000001	Decimal[2]	E-UNIT-ROUND
+0.000001	Decimal[6]	0.000001
+-0.000001	Decimal[6]	-0.000001
+100	Decimal	100
+100	Decimal[0]	100
+-100	Decimal[0]	-100
+100	Decimal[1]	100.0
+-100	Decimal[1]	-100.0
+100	Decimal[2]	100.00
+-100	Decimal[2]	-100.00
+100	Decimal[6]	100.000000
+-100	Decimal[6]	-100.000000
+1e3	Decimal	1000
+1e3	Decimal[0]	1000
+-1e3	Decimal[0]	-1000
+1e3	Decimal[1]	1000.0
+-1e3	Decimal[1]	-1000.0
+1e3	Decimal[2]	1000.00
+-1e3	Decimal[2]	-1000.00
+1e3	Decimal[6]	1000.000000
+-1e3	Decimal[6]	-1000.000000
+2.5e1	Decimal	25
+2.5e1	Decimal[0]	25
+-2.5e1	Decimal[0]	-25
+2.5e1	Decimal[1]	25.0
+-2.5e1	Decimal[1]	-25.0
+2.5e1	Decimal[2]	25.00
+-2.5e1	Decimal[2]	-25.00
+2.5e1	Decimal[6]	25.000000
+-2.5e1	Decimal[6]	-25.000000
+1_000.10	Decimal	1000.1
+1_000.10	Decimal[0]	E-UNIT-ROUND
+-1_000.10	Decimal[0]	E-UNIT-ROUND
+1_000.10	Decimal[1]	1000.1
+-1_000.10	Decimal[1]	-1000.1
+1_000.10	Decimal[2]	1000.10
+-1_000.10	Decimal[2]	-1000.10
+1_000.10	Decimal[6]	1000.100000
+-1_000.10	Decimal[6]	-1000.100000
+0.10	Decimal	0.1
+0.10	Decimal[0]	E-UNIT-ROUND
+-0.10	Decimal[0]	E-UNIT-ROUND
+0.10	Decimal[1]	0.1
+-0.10	Decimal[1]	-0.1
+0.10	Decimal[2]	0.10
+-0.10	Decimal[2]	-0.10
+0.10	Decimal[6]	0.100000
+-0.10	Decimal[6]	-0.100000
+70%		0.7
+70%	Decimal[3]	0.700
+0%		0
+0%	Decimal[3]	0.000
+12.5%		0.125
+12.5%	Decimal[3]	0.125
+100%		1
+100%	Decimal[3]	1.000
+0USD		0.00USD
+0USD	Money[USD]	0.00USD
+7USD		7.00USD
+7USD	Money[USD]	7.00USD
+19.99USD		19.99USD
+19.99USD	Money[USD]	19.99USD
+0.5USD		0.50USD
+0.5USD	Money[USD]	0.50USD
+1.234USD		1.234USD
+1.234USD	Money[USD]	E-UNIT-ROUND
+0.0001USD		0.0001USD
+0.0001USD	Money[USD]	E-UNIT-ROUND
+0JPY		0JPY
+0JPY	Money[JPY]	0JPY
+7JPY		7JPY
+7JPY	Money[JPY]	7JPY
+19.99JPY		19.99JPY
+19.99JPY	Money[JPY]	E-UNIT-ROUND
+0.5JPY		0.5JPY
+0.5JPY	Money[JPY]	E-UNIT-ROUND
+1.234JPY		1.234JPY
+1.234JPY	Money[JPY]	E-UNIT-ROUND
+0.0001JPY		0.0001JPY
+0.0001JPY	Money[JPY]	E-UNIT-ROUND
+0BHD		0.000BHD
+0BHD	Money[BHD]	0.000BHD
+7BHD		7.000BHD
+7BHD	Money[BHD]	7.000BHD
+19.99BHD		19.990BHD
+19.99BHD	Money[BHD]	19.990BHD
+0.5BHD		0.500BHD
+0.5BHD	Money[BHD]	0.500BHD
+1.234BHD		1.234BHD
+1.234BHD	Money[BHD]	1.234BHD
+0.0001BHD		0.0001BHD
+0.0001BHD	Money[BHD]	E-UNIT-ROUND
+v0 + v0		2.50
+v0 - v0		0.00
+v0 < v0		false
+v0 <= v0		true
+v0 == v0		true
+v0 != v0		false
+v0 * v0		1.5625
+v0 / v0		1
+v0 + v1		1.20
+v0 - v1		1.30
+v0 < v1		false
+v0 <= v1		false
+v0 == v1		false
+v0 != v1		true
+v0 * v1		-0.0625
+v0 / v1		-25
+v0 + v2		1.25
+v0 - v2		1.25
+v0 < v2		false
+v0 <= v2		false
+v0 == v2		false
+v0 != v2		true
+v0 * v2		0
+v0 / v2		DivByZero
+v0 + v3		4.35
+v0 - v3		-1.85
+v0 < v3		true
+v0 <= v3		true
+v0 == v3		false
+v0 != v3		true
+v0 * v3		3.875
+v0 / v3		25/62
+v0 + v4		1000001.250001
+v0 - v4		-999998.750001
+v0 < v4		true
+v0 <= v4		true
+v0 == v4		false
+v0 != v4		true
+v0 * v4		1250000.00000125
+v0 / v4		1250000/1000000000001
+v0 + v5		8.25
+v0 - v5		-5.75
+v0 < v5		true
+v0 <= v5		true
+v0 == v5		false
+v0 != v5		true
+v0 * v5		8.75
+v0 / v5		5/28
+v0 + v6		E-UNIT-MISMATCH
+v0 - v6		E-UNIT-MISMATCH
+v0 < v6		E-UNIT-MISMATCH
+v0 <= v6		E-UNIT-MISMATCH
+v0 == v6		E-UNIT-MISMATCH
+v0 != v6		E-UNIT-MISMATCH
+v0 * v6		24.9875USD
+v0 / v6		E-TYPE-MISMATCH
+v0 + v7		E-UNIT-MISMATCH
+v0 - v7		E-UNIT-MISMATCH
+v0 < v7		E-UNIT-MISMATCH
+v0 <= v7		E-UNIT-MISMATCH
+v0 == v7		E-UNIT-MISMATCH
+v0 != v7		E-UNIT-MISMATCH
+v0 * v7		-0.0125USD
+v0 / v7		E-TYPE-MISMATCH
+v0 + v8		E-UNIT-MISMATCH
+v0 - v8		E-UNIT-MISMATCH
+v0 < v8		E-UNIT-MISMATCH
+v0 <= v8		E-UNIT-MISMATCH
+v0 == v8		E-UNIT-MISMATCH
+v0 != v8		E-UNIT-MISMATCH
+v0 * v8		0USD
+v0 / v8		E-TYPE-MISMATCH
+v0 + v9		E-UNIT-MISMATCH
+v0 - v9		E-UNIT-MISMATCH
+v0 < v9		E-UNIT-MISMATCH
+v0 <= v9		E-UNIT-MISMATCH
+v0 == v9		E-UNIT-MISMATCH
+v0 != v9		E-UNIT-MISMATCH
+v0 * v9		125USD
+v0 / v9		E-TYPE-MISMATCH
+v0 + v10		E-UNIT-MISMATCH
+v0 - v10		E-UNIT-MISMATCH
+v0 < v10		E-UNIT-MISMATCH
+v0 <= v10		E-UNIT-MISMATCH
+v0 == v10		E-UNIT-MISMATCH
+v0 != v10		E-UNIT-MISMATCH
+v0 * v10		6.25JPY
+v0 / v10		E-TYPE-MISMATCH
+v0 + v11		E-UNIT-MISMATCH
+v0 - v11		E-UNIT-MISMATCH
+v0 < v11		E-UNIT-MISMATCH
+v0 <= v11		E-UNIT-MISMATCH
+v0 == v11		E-UNIT-MISMATCH
+v0 != v11		E-UNIT-MISMATCH
+v0 * v11		3.125BHD
+v0 / v11		E-TYPE-MISMATCH
+v0 + thirds		19/12
+v0 - thirds		11/12
+v0 < thirds		false
+v0 <= thirds		false
+v0 == thirds		false
+v0 != thirds		true
+v0 * thirds		5/12
+v0 / thirds		3.75
+v1 + v0		1.20
+v1 - v0		-1.30
+v1 < v0		true
+v1 <= v0		true
+v1 == v0		false
+v1 != v0		true
+v1 * v0		-0.0625
+v1 / v0		-0.04
+v1 + v1		-0.10
+v1 - v1		0.00
+v1 < v1		false
+v1 <= v1		true
+v1 == v1		true
+v1 != v1		false
+v1 * v1		0.0025
+v1 / v1		1
+v1 + v2		-0.05
+v1 - v2		-0.05
+v1 < v2		true
+v1 <= v2		true
+v1 == v2		false
+v1 != v2		true
+v1 * v2		0
+v1 / v2		DivByZero
+v1 + v3		3.05
+v1 - v3		-3.15
+v1 < v3		true
+v1 <= v3		true
+v1 == v3		false
+v1 != v3		true
+v1 * v3		-0.155
+v1 / v3		-1/62
+v1 + v4		999999.950001
+v1 - v4		-1000000.050001
+v1 < v4		true
+v1 <= v4		true
+v1 == v4		false
+v1 != v4		true
+v1 * v4		-50000.00000005
+v1 / v4		-50000/1000000000001
+v1 + v5		6.95
+v1 - v5		-7.05
+v1 < v5		true
+v1 <= v5		true
+v1 == v5		false
+v1 != v5		true
+v1 * v5		-0.35
+v1 / v5		-1/140
+v1 + v6		E-UNIT-MISMATCH
+v1 - v6		E-UNIT-MISMATCH
+v1 < v6		E-UNIT-MISMATCH
+v1 <= v6		E-UNIT-MISMATCH
+v1 == v6		E-UNIT-MISMATCH
+v1 != v6		E-UNIT-MISMATCH
+v1 * v6		-0.9995USD
+v1 / v6		E-TYPE-MISMATCH
+v1 + v7		E-UNIT-MISMATCH
+v1 - v7		E-UNIT-MISMATCH
+v1 < v7		E-UNIT-MISMATCH
+v1 <= v7		E-UNIT-MISMATCH
+v1 == v7		E-UNIT-MISMATCH
+v1 != v7		E-UNIT-MISMATCH
+v1 * v7		0.0005USD
+v1 / v7		E-TYPE-MISMATCH
+v1 + v8		E-UNIT-MISMATCH
+v1 - v8		E-UNIT-MISMATCH
+v1 < v8		E-UNIT-MISMATCH
+v1 <= v8		E-UNIT-MISMATCH
+v1 == v8		E-UNIT-MISMATCH
+v1 != v8		E-UNIT-MISMATCH
+v1 * v8		0USD
+v1 / v8		E-TYPE-MISMATCH
+v1 + v9		E-UNIT-MISMATCH
+v1 - v9		E-UNIT-MISMATCH
+v1 < v9		E-UNIT-MISMATCH
+v1 <= v9		E-UNIT-MISMATCH
+v1 == v9		E-UNIT-MISMATCH
+v1 != v9		E-UNIT-MISMATCH
+v1 * v9		-5USD
+v1 / v9		E-TYPE-MISMATCH
+v1 + v10		E-UNIT-MISMATCH
+v1 - v10		E-UNIT-MISMATCH
+v1 < v10		E-UNIT-MISMATCH
+v1 <= v10		E-UNIT-MISMATCH
+v1 == v10		E-UNIT-MISMATCH
+v1 != v10		E-UNIT-MISMATCH
+v1 * v10		-0.25JPY
+v1 / v10		E-TYPE-MISMATCH
+v1 + v11		E-UNIT-MISMATCH
+v1 - v11		E-UNIT-MISMATCH
+v1 < v11		E-UNIT-MISMATCH
+v1 <= v11		E-UNIT-MISMATCH
+v1 == v11		E-UNIT-MISMATCH
+v1 != v11		E-UNIT-MISMATCH
+v1 * v11		-0.125BHD
+v1 / v11		E-TYPE-MISMATCH
+v1 + thirds		17/60
+v1 - thirds		-23/60
+v1 < thirds		true
+v1 <= thirds		true
+v1 == thirds		false
+v1 != thirds		true
+v1 * thirds		-1/60
+v1 / thirds		-0.15
+v2 + v0		1.25
+v2 - v0		-1.25
+v2 < v0		true
+v2 <= v0		true
+v2 == v0		false
+v2 != v0		true
+v2 * v0		0
+v2 / v0		0
+v2 + v1		-0.05
+v2 - v1		0.05
+v2 < v1		false
+v2 <= v1		false
+v2 == v1		false
+v2 != v1		true
+v2 * v1		0
+v2 / v1		0
+v2 + v2		0.00
+v2 - v2		0.00
+v2 < v2		false
+v2 <= v2		true
+v2 == v2		true
+v2 != v2		false
+v2 * v2		0
+v2 / v2		DivByZero
+v2 + v3		3.10
+v2 - v3		-3.10
+v2 < v3		true
+v2 <= v3		true
+v2 == v3		false
+v2 != v3		true
+v2 * v3		0
+v2 / v3		0
+v2 + v4		1000000.000001
+v2 - v4		-1000000.000001
+v2 < v4		true
+v2 <= v4		true
+v2 == v4		false
+v2 != v4		true
+v2 * v4		0
+v2 / v4		0
+v2 + v5		7.00
+v2 - v5		-7.00
+v2 < v5		true
+v2 <= v5		true
+v2 == v5		false
+v2 != v5		true
+v2 * v5		0
+v2 / v5		0
+v2 + v6		E-UNIT-MISMATCH
+v2 - v6		E-UNIT-MISMATCH
+v2 < v6		E-UNIT-MISMATCH
+v2 <= v6		E-UNIT-MISMATCH
+v2 == v6		E-UNIT-MISMATCH
+v2 != v6		E-UNIT-MISMATCH
+v2 * v6		0USD
+v2 / v6		E-TYPE-MISMATCH
+v2 + v7		E-UNIT-MISMATCH
+v2 - v7		E-UNIT-MISMATCH
+v2 < v7		E-UNIT-MISMATCH
+v2 <= v7		E-UNIT-MISMATCH
+v2 == v7		E-UNIT-MISMATCH
+v2 != v7		E-UNIT-MISMATCH
+v2 * v7		0USD
+v2 / v7		E-TYPE-MISMATCH
+v2 + v8		E-UNIT-MISMATCH
+v2 - v8		E-UNIT-MISMATCH
+v2 < v8		E-UNIT-MISMATCH
+v2 <= v8		E-UNIT-MISMATCH
+v2 == v8		E-UNIT-MISMATCH
+v2 != v8		E-UNIT-MISMATCH
+v2 * v8		0USD
+v2 / v8		E-TYPE-MISMATCH
+v2 + v9		E-UNIT-MISMATCH
+v2 - v9		E-UNIT-MISMATCH
+v2 < v9		E-UNIT-MISMATCH
+v2 <= v9		E-UNIT-MISMATCH
+v2 == v9		E-UNIT-MISMATCH
+v2 != v9		E-UNIT-MISMATCH
+v2 * v9		0USD
+v2 / v9		E-TYPE-MISMATCH
+v2 + v10		E-UNIT-MISMATCH
+v2 - v10		E-UNIT-MISMATCH
+v2 < v10		E-UNIT-MISMATCH
+v2 <= v10		E-UNIT-MISMATCH
+v2 == v10		E-UNIT-MISMATCH
+v2 != v10		E-UNIT-MISMATCH
+v2 * v10		0JPY
+v2 / v10		E-TYPE-MISMATCH
+v2 + v11		E-UNIT-MISMATCH
+v2 - v11		E-UNIT-MISMATCH
+v2 < v11		E-UNIT-MISMATCH
+v2 <= v11		E-UNIT-MISMATCH
+v2 == v11		E-UNIT-MISMATCH
+v2 != v11		E-UNIT-MISMATCH
+v2 * v11		0BHD
+v2 / v11		E-TYPE-MISMATCH
+v2 + thirds		1/3
+v2 - thirds		-1/3
+v2 < thirds		true
+v2 <= thirds		true
+v2 == thirds		false
+v2 != thirds		true
+v2 * thirds		0
+v2 / thirds		0
+v3 + v0		4.35
+v3 - v0		1.85
+v3 < v0		false
+v3 <= v0		false
+v3 == v0		false
+v3 != v0		true
+v3 * v0		3.875
+v3 / v0		2.48
+v3 + v1		3.05
+v3 - v1		3.15
+v3 < v1		false
+v3 <= v1		false
+v3 == v1		false
+v3 != v1		true
+v3 * v1		-0.155
+v3 / v1		-62
+v3 + v2		3.10
+v3 - v2		3.10
+v3 < v2		false
+v3 <= v2		false
+v3 == v2		false
+v3 != v2		true
+v3 * v2		0
+v3 / v2		DivByZero
+v3 + v3		6.2
+v3 - v3		0.0
+v3 < v3		false
+v3 <= v3		true
+v3 == v3		true
+v3 != v3		false
+v3 * v3		9.61
+v3 / v3		1
+v3 + v4		1000003.100001
+v3 - v4		-999996.900001
+v3 < v4		true
+v3 <= v4		true
+v3 == v4		false
+v3 != v4		true
+v3 * v4		3100000.0000031
+v3 / v4		3100000/1000000000001
+v3 + v5		10.1
+v3 - v5		-3.9
+v3 < v5		true
+v3 <= v5		true
+v3 == v5		false
+v3 != v5		true
+v3 * v5		21.7
+v3 / v5		31/70
+v3 + v6		E-UNIT-MISMATCH
+v3 - v6		E-UNIT-MISMATCH
+v3 < v6		E-UNIT-MISMATCH
+v3 <= v6		E-UNIT-MISMATCH
+v3 == v6		E-UNIT-MISMATCH
+v3 != v6		E-UNIT-MISMATCH
+v3 * v6		61.969USD
+v3 / v6		E-TYPE-MISMATCH
+v3 + v7		E-UNIT-MISMATCH
+v3 - v7		E-UNIT-MISMATCH
+v3 < v7		E-UNIT-MISMATCH
+v3 <= v7		E-UNIT-MISMATCH
+v3 == v7		E-UNIT-MISMATCH
+v3 != v7		E-UNIT-MISMATCH
+v3 * v7		-0.031USD
+v3 / v7		E-TYPE-MISMATCH
+v3 + v8		E-UNIT-MISMATCH
+v3 - v8		E-UNIT-MISMATCH
+v3 < v8		E-UNIT-MISMATCH
+v3 <= v8		E-UNIT-MISMATCH
+v3 == v8		E-UNIT-MISMATCH
+v3 != v8		E-UNIT-MISMATCH
+v3 * v8		0USD
+v3 / v8		E-TYPE-MISMATCH
+v3 + v9		E-UNIT-MISMATCH
+v3 - v9		E-UNIT-MISMATCH
+v3 < v9		E-UNIT-MISMATCH
+v3 <= v9		E-UNIT-MISMATCH
+v3 == v9		E-UNIT-MISMATCH
+v3 != v9		E-UNIT-MISMATCH
+v3 * v9		310USD
+v3 / v9		E-TYPE-MISMATCH
+v3 + v10		E-UNIT-MISMATCH
+v3 - v10		E-UNIT-MISMATCH
+v3 < v10		E-UNIT-MISMATCH
+v3 <= v10		E-UNIT-MISMATCH
+v3 == v10		E-UNIT-MISMATCH
+v3 != v10		E-UNIT-MISMATCH
+v3 * v10		15.5JPY
+v3 / v10		E-TYPE-MISMATCH
+v3 + v11		E-UNIT-MISMATCH
+v3 - v11		E-UNIT-MISMATCH
+v3 < v11		E-UNIT-MISMATCH
+v3 <= v11		E-UNIT-MISMATCH
+v3 == v11		E-UNIT-MISMATCH
+v3 != v11		E-UNIT-MISMATCH
+v3 * v11		7.75BHD
+v3 / v11		E-TYPE-MISMATCH
+v3 + thirds		103/30
+v3 - thirds		83/30
+v3 < thirds		false
+v3 <= thirds		false
+v3 == thirds		false
+v3 != thirds		true
+v3 * thirds		31/30
+v3 / thirds		9.3
+v4 + v0		1000001.250001
+v4 - v0		999998.750001
+v4 < v0		false
+v4 <= v0		false
+v4 == v0		false
+v4 != v0		true
+v4 * v0		1250000.00000125
+v4 / v0		800000.0000008
+v4 + v1		999999.950001
+v4 - v1		1000000.050001
+v4 < v1		false
+v4 <= v1		false
+v4 == v1		false
+v4 != v1		true
+v4 * v1		-50000.00000005
+v4 / v1		-20000000.00002
+v4 + v2		1000000.000001
+v4 - v2		1000000.000001
+v4 < v2		false
+v4 <= v2		false
+v4 == v2		false
+v4 != v2		true
+v4 * v2		0
+v4 / v2		DivByZero
+v4 + v3		1000003.100001
+v4 - v3		999996.900001
+v4 < v3		false
+v4 <= v3		false
+v4 == v3		false
+v4 != v3		true
+v4 * v3		3100000.0000031
+v4 / v3		1000000000001/3100000
+v4 + v4		2000000.000002
+v4 - v4		0.000000
+v4 < v4		false
+v4 <= v4		true
+v4 == v4		true
+v4 != v4		false
+v4 * v4		1000000000002.000000000001
+v4 / v4		1
+v4 + v5		1000007.000001
+v4 - v5		999993.000001
+v4 < v5		false
+v4 <= v5		false
+v4 == v5		false
+v4 != v5		true
+v4 * v5		7000000.000007
+v4 / v5		1000000000001/7000000
+v4 + v6		E-UNIT-MISMATCH
+v4 - v6		E-UNIT-MISMATCH
+v4 < v6		E-UNIT-MISMATCH
+v4 <= v6		E-UNIT-MISMATCH
+v4 == v6		E-UNIT-MISMATCH
+v4 != v6		E-UNIT-MISMATCH
+v4 * v6		19990000.00001999USD
+v4 / v6		E-TYPE-MISMATCH
+v4 + v7		E-UNIT-MISMATCH
+v4 - v7		E-UNIT-MISMATCH
+v4 < v7		E-UNIT-MISMATCH
+v4 <= v7		E-UNIT-MISMATCH
+v4 == v7		E-UNIT-MISMATCH
+v4 != v7		E-UNIT-MISMATCH
+v4 * v7		-10000.00000001USD
+v4 / v7		E-TYPE-MISMATCH
+v4 + v8		E-UNIT-MISMATCH
+v4 - v8		E-UNIT-MISMATCH
+v4 < v8		E-UNIT-MISMATCH
+v4 <= v8		E-UNIT-MISMATCH
+v4 == v8		E-UNIT-MISMATCH
+v4 != v8		E-UNIT-MISMATCH
+v4 * v8		0USD
+v4 / v8		E-TYPE-MISMATCH
+v4 + v9		E-UNIT-MISMATCH
+v4 - v9		E-UNIT-MISMATCH
+v4 < v9		E-UNIT-MISMATCH
+v4 <= v9		E-UNIT-MISMATCH
+v4 == v9		E-UNIT-MISMATCH
+v4 != v9		E-UNIT-MISMATCH
+v4 * v9		100000000.0001USD
+v4 / v9		E-TYPE-MISMATCH
+v4 + v10		E-UNIT-MISMATCH
+v4 - v10		E-UNIT-MISMATCH
+v4 < v10		E-UNIT-MISMATCH
+v4 <= v10		E-UNIT-MISMATCH
+v4 == v10		E-UNIT-MISMATCH
+v4 != v10		E-UNIT-MISMATCH
+v4 * v10		5000000.000005JPY
+v4 / v10		E-TYPE-MISMATCH
+v4 + v11		E-UNIT-MISMATCH
+v4 - v11		E-UNIT-MISMATCH
+v4 < v11		E-UNIT-MISMATCH
+v4 <= v11		E-UNIT-MISMATCH
+v4 == v11		E-UNIT-MISMATCH
+v4 != v11		E-UNIT-MISMATCH
+v4 * v11		2500000.0000025BHD
+v4 / v11		E-TYPE-MISMATCH
+v4 + thirds		3000001000003/3000000
+v4 - thirds		2999999000003/3000000
+v4 < thirds		false
+v4 <= thirds		false
+v4 == thirds		false
+v4 != thirds		true
+v4 * thirds		1000000000001/3000000
+v4 / thirds		3000000.000003
+v5 + v0		8.25
+v5 - v0		5.75
+v5 < v0		false
+v5 <= v0		false
+v5 == v0		false
+v5 != v0		true
+v5 * v0		8.75
+v5 / v0		5.6
+v5 + v1		6.95
+v5 - v1		7.05
+v5 < v1		false
+v5 <= v1		false
+v5 == v1		false
+v5 != v1		true
+v5 * v1		-0.35
+v5 / v1		-140
+v5 + v2		7.00
+v5 - v2		7.00
+v5 < v2		false
+v5 <= v2		false
+v5 == v2		false
+v5 != v2		true
+v5 * v2		0
+v5 / v2		DivByZero
+v5 + v3		10.1
+v5 - v3		3.9
+v5 < v3		false
+v5 <= v3		false
+v5 == v3		false
+v5 != v3		true
+v5 * v3		21.7
+v5 / v3		70/31
+v5 + v4		1000007.000001
+v5 - v4		-999993.000001
+v5 < v4		true
+v5 <= v4		true
+v5 == v4		false
+v5 != v4		true
+v5 * v4		7000000.000007
+v5 / v4		7000000/1000000000001
+v5 + v5		14
+v5 - v5		0
+v5 < v5		false
+v5 <= v5		true
+v5 == v5		true
+v5 != v5		false
+v5 * v5		49
+v5 / v5		1
+v5 + v6		E-UNIT-MISMATCH
+v5 - v6		E-UNIT-MISMATCH
+v5 < v6		E-UNIT-MISMATCH
+v5 <= v6		E-UNIT-MISMATCH
+v5 == v6		E-UNIT-MISMATCH
+v5 != v6		E-UNIT-MISMATCH
+v5 * v6		139.93USD
+v5 / v6		E-TYPE-MISMATCH
+v5 + v7		E-UNIT-MISMATCH
+v5 - v7		E-UNIT-MISMATCH
+v5 < v7		E-UNIT-MISMATCH
+v5 <= v7		E-UNIT-MISMATCH
+v5 == v7		E-UNIT-MISMATCH
+v5 != v7		E-UNIT-MISMATCH
+v5 * v7		-0.07USD
+v5 / v7		E-TYPE-MISMATCH
+v5 + v8		E-UNIT-MISMATCH
+v5 - v8		E-UNIT-MISMATCH
+v5 < v8		E-UNIT-MISMATCH
+v5 <= v8		E-UNIT-MISMATCH
+v5 == v8		E-UNIT-MISMATCH
+v5 != v8		E-UNIT-MISMATCH
+v5 * v8		0USD
+v5 / v8		E-TYPE-MISMATCH
+v5 + v9		E-UNIT-MISMATCH
+v5 - v9		E-UNIT-MISMATCH
+v5 < v9		E-UNIT-MISMATCH
+v5 <= v9		E-UNIT-MISMATCH
+v5 == v9		E-UNIT-MISMATCH
+v5 != v9		E-UNIT-MISMATCH
+v5 * v9		700USD
+v5 / v9		E-TYPE-MISMATCH
+v5 + v10		E-UNIT-MISMATCH
+v5 - v10		E-UNIT-MISMATCH
+v5 < v10		E-UNIT-MISMATCH
+v5 <= v10		E-UNIT-MISMATCH
+v5 == v10		E-UNIT-MISMATCH
+v5 != v10		E-UNIT-MISMATCH
+v5 * v10		35JPY
+v5 / v10		E-TYPE-MISMATCH
+v5 + v11		E-UNIT-MISMATCH
+v5 - v11		E-UNIT-MISMATCH
+v5 < v11		E-UNIT-MISMATCH
+v5 <= v11		E-UNIT-MISMATCH
+v5 == v11		E-UNIT-MISMATCH
+v5 != v11		E-UNIT-MISMATCH
+v5 * v11		17.5BHD
+v5 / v11		E-TYPE-MISMATCH
+v5 + thirds		22/3
+v5 - thirds		20/3
+v5 < thirds		false
+v5 <= thirds		false
+v5 == thirds		false
+v5 != thirds		true
+v5 * thirds		7/3
+v5 / thirds		21
+v6 + v0		E-UNIT-MISMATCH
+v6 - v0		E-UNIT-MISMATCH
+v6 < v0		E-UNIT-MISMATCH
+v6 <= v0		E-UNIT-MISMATCH
+v6 == v0		E-UNIT-MISMATCH
+v6 != v0		E-UNIT-MISMATCH
+v6 * v0		24.9875USD
+v6 / v0		15.992USD
+v6 + v1		E-UNIT-MISMATCH
+v6 - v1		E-UNIT-MISMATCH
+v6 < v1		E-UNIT-MISMATCH
+v6 <= v1		E-UNIT-MISMATCH
+v6 == v1		E-UNIT-MISMATCH
+v6 != v1		E-UNIT-MISMATCH
+v6 * v1		-0.9995USD
+v6 / v1		-399.8USD
+v6 + v2		E-UNIT-MISMATCH
+v6 - v2		E-UNIT-MISMATCH
+v6 < v2		E-UNIT-MISMATCH
+v6 <= v2		E-UNIT-MISMATCH
+v6 == v2		E-UNIT-MISMATCH
+v6 != v2		E-UNIT-MISMATCH
+v6 * v2		0USD
+v6 / v2		DivByZero
+v6 + v3		E-UNIT-MISMATCH
+v6 - v3		E-UNIT-MISMATCH
+v6 < v3		E-UNIT-MISMATCH
+v6 <= v3		E-UNIT-MISMATCH
+v6 == v3		E-UNIT-MISMATCH
+v6 != v3		E-UNIT-MISMATCH
+v6 * v3		61.969USD
+v6 / v3		1999/310[USD]
+v6 + v4		E-UNIT-MISMATCH
+v6 - v4		E-UNIT-MISMATCH
+v6 < v4		E-UNIT-MISMATCH
+v6 <= v4		E-UNIT-MISMATCH
+v6 == v4		E-UNIT-MISMATCH
+v6 != v4		E-UNIT-MISMATCH
+v6 * v4		19990000.00001999USD
+v6 / v4		19990000/1000000000001[USD]
+v6 + v5		E-UNIT-MISMATCH
+v6 - v5		E-UNIT-MISMATCH
+v6 < v5		E-UNIT-MISMATCH
+v6 <= v5		E-UNIT-MISMATCH
+v6 == v5		E-UNIT-MISMATCH
+v6 != v5		E-UNIT-MISMATCH
+v6 * v5		139.93USD
+v6 / v5		1999/700[USD]
+v6 + v6		39.98USD
+v6 - v6		0.00USD
+v6 < v6		false
+v6 <= v6		true
+v6 == v6		true
+v6 != v6		false
+v6 * v6		E-TYPE-MISMATCH
+v6 / v6		1
+v6 + v7		19.98USD
+v6 - v7		20.00USD
+v6 < v7		false
+v6 <= v7		false
+v6 == v7		false
+v6 != v7		true
+v6 * v7		E-TYPE-MISMATCH
+v6 / v7		-1999
+v6 + v8		19.99USD
+v6 - v8		19.99USD
+v6 < v8		false
+v6 <= v8		false
+v6 == v8		false
+v6 != v8		true
+v6 * v8		E-TYPE-MISMATCH
+v6 / v8		DivByZero
+v6 + v9		119.99USD
+v6 - v9		-80.01USD
+v6 < v9		true
+v6 <= v9		true
+v6 == v9		false
+v6 != v9		true
+v6 * v9		E-TYPE-MISMATCH
+v6 / v9		0.1999
+v6 + v10		E-UNIT-MISMATCH
+v6 - v10		E-UNIT-MISMATCH
+v6 < v10		E-UNIT-MISMATCH
+v6 <= v10		E-UNIT-MISMATCH
+v6 == v10		E-UNIT-MISMATCH
+v6 != v10		E-UNIT-MISMATCH
+v6 * v10		E-TYPE-MISMATCH
+v6 / v10		E-TYPE-MISMATCH
+v6 + v11		E-UNIT-MISMATCH
+v6 - v11		E-UNIT-MISMATCH
+v6 < v11		E-UNIT-MISMATCH
+v6 <= v11		E-UNIT-MISMATCH
+v6 == v11		E-UNIT-MISMATCH
+v6 != v11		E-UNIT-MISMATCH
+v6 * v11		E-TYPE-MISMATCH
+v6 / v11		E-TYPE-MISMATCH
+v6 + thirds		E-UNIT-MISMATCH
+v6 - thirds		E-UNIT-MISMATCH
+v6 < thirds		E-UNIT-MISMATCH
+v6 <= thirds		E-UNIT-MISMATCH
+v6 == thirds		E-UNIT-MISMATCH
+v6 != thirds		E-UNIT-MISMATCH
+v6 * thirds		1999/300[USD]
+v6 / thirds		59.97USD
+v7 + v0		E-UNIT-MISMATCH
+v7 - v0		E-UNIT-MISMATCH
+v7 < v0		E-UNIT-MISMATCH
+v7 <= v0		E-UNIT-MISMATCH
+v7 == v0		E-UNIT-MISMATCH
+v7 != v0		E-UNIT-MISMATCH
+v7 * v0		-0.0125USD
+v7 / v0		-0.008USD
+v7 + v1		E-UNIT-MISMATCH
+v7 - v1		E-UNIT-MISMATCH
+v7 < v1		E-UNIT-MISMATCH
+v7 <= v1		E-UNIT-MISMATCH
+v7 == v1		E-UNIT-MISMATCH
+v7 != v1		E-UNIT-MISMATCH
+v7 * v1		0.0005USD
+v7 / v1		0.2USD
+v7 + v2		E-UNIT-MISMATCH
+v7 - v2		E-UNIT-MISMATCH
+v7 < v2		E-UNIT-MISMATCH
+v7 <= v2		E-UNIT-MISMATCH
+v7 == v2		E-UNIT-MISMATCH
+v7 != v2		E-UNIT-MISMATCH
+v7 * v2		0USD
+v7 / v2		DivByZero
+v7 + v3		E-UNIT-MISMATCH
+v7 - v3		E-UNIT-MISMATCH
+v7 < v3		E-UNIT-MISMATCH
+v7 <= v3		E-UNIT-MISMATCH
+v7 == v3		E-UNIT-MISMATCH
+v7 != v3		E-UNIT-MISMATCH
+v7 * v3		-0.031USD
+v7 / v3		-1/310[USD]
+v7 + v4		E-UNIT-MISMATCH
+v7 - v4		E-UNIT-MISMATCH
+v7 < v4		E-UNIT-MISMATCH
+v7 <= v4		E-UNIT-MISMATCH
+v7 == v4		E-UNIT-MISMATCH
+v7 != v4		E-UNIT-MISMATCH
+v7 * v4		-10000.00000001USD
+v7 / v4		-10000/1000000000001[USD]
+v7 + v5		E-UNIT-MISMATCH
+v7 - v5		E-UNIT-MISMATCH
+v7 < v5		E-UNIT-MISMATCH
+v7 <= v5		E-UNIT-MISMATCH
+v7 == v5		E-UNIT-MISMATCH
+v7 != v5		E-UNIT-MISMATCH
+v7 * v5		-0.07USD
+v7 / v5		-1/700[USD]
+v7 + v6		19.98USD
+v7 - v6		-20.00USD
+v7 < v6		true
+v7 <= v6		true
+v7 == v6		false
+v7 != v6		true
+v7 * v6		E-TYPE-MISMATCH
+v7 / v6		-1/1999
+v7 + v7		-0.02USD
+v7 - v7		0.00USD
+v7 < v7		false
+v7 <= v7		true
+v7 == v7		true
+v7 != v7		false
+v7 * v7		E-TYPE-MISMATCH
+v7 / v7		1
+v7 + v8		-0.01USD
+v7 - v8		-0.01USD
+v7 < v8		true
+v7 <= v8		true
+v7 == v8		false
+v7 != v8		true
+v7 * v8		E-TYPE-MISMATCH
+v7 / v8		DivByZero
+v7 + v9		99.99USD
+v7 - v9		-100.01USD
+v7 < v9		true
+v7 <= v9		true
+v7 == v9		false
+v7 != v9		true
+v7 * v9		E-TYPE-MISMATCH
+v7 / v9		-0.0001
+v7 + v10		E-UNIT-MISMATCH
+v7 - v10		E-UNIT-MISMATCH
+v7 < v10		E-UNIT-MISMATCH
+v7 <= v10		E-UNIT-MISMATCH
+v7 == v10		E-UNIT-MISMATCH
+v7 != v10		E-UNIT-MISMATCH
+v7 * v10		E-TYPE-MISMATCH
+v7 / v10		E-TYPE-MISMATCH
+v7 + v11		E-UNIT-MISMATCH
+v7 - v11		E-UNIT-MISMATCH
+v7 < v11		E-UNIT-MISMATCH
+v7 <= v11		E-UNIT-MISMATCH
+v7 == v11		E-UNIT-MISMATCH
+v7 != v11		E-UNIT-MISMATCH
+v7 * v11		E-TYPE-MISMATCH
+v7 / v11		E-TYPE-MISMATCH
+v7 + thirds		E-UNIT-MISMATCH
+v7 - thirds		E-UNIT-MISMATCH
+v7 < thirds		E-UNIT-MISMATCH
+v7 <= thirds		E-UNIT-MISMATCH
+v7 == thirds		E-UNIT-MISMATCH
+v7 != thirds		E-UNIT-MISMATCH
+v7 * thirds		-1/300[USD]
+v7 / thirds		-0.03USD
+v8 + v0		E-UNIT-MISMATCH
+v8 - v0		E-UNIT-MISMATCH
+v8 < v0		E-UNIT-MISMATCH
+v8 <= v0		E-UNIT-MISMATCH
+v8 == v0		E-UNIT-MISMATCH
+v8 != v0		E-UNIT-MISMATCH
+v8 * v0		0USD
+v8 / v0		0USD
+v8 + v1		E-UNIT-MISMATCH
+v8 - v1		E-UNIT-MISMATCH
+v8 < v1		E-UNIT-MISMATCH
+v8 <= v1		E-UNIT-MISMATCH
+v8 == v1		E-UNIT-MISMATCH
+v8 != v1		E-UNIT-MISMATCH
+v8 * v1		0USD
+v8 / v1		0USD
+v8 + v2		E-UNIT-MISMATCH
+v8 - v2		E-UNIT-MISMATCH
+v8 < v2		E-UNIT-MISMATCH
+v8 <= v2		E-UNIT-MISMATCH
+v8 == v2		E-UNIT-MISMATCH
+v8 != v2		E-UNIT-MISMATCH
+v8 * v2		0USD
+v8 / v2		DivByZero
+v8 + v3		E-UNIT-MISMATCH
+v8 - v3		E-UNIT-MISMATCH
+v8 < v3		E-UNIT-MISMATCH
+v8 <= v3		E-UNIT-MISMATCH
+v8 == v3		E-UNIT-MISMATCH
+v8 != v3		E-UNIT-MISMATCH
+v8 * v3		0USD
+v8 / v3		0USD
+v8 + v4		E-UNIT-MISMATCH
+v8 - v4		E-UNIT-MISMATCH
+v8 < v4		E-UNIT-MISMATCH
+v8 <= v4		E-UNIT-MISMATCH
+v8 == v4		E-UNIT-MISMATCH
+v8 != v4		E-UNIT-MISMATCH
+v8 * v4		0USD
+v8 / v4		0USD
+v8 + v5		E-UNIT-MISMATCH
+v8 - v5		E-UNIT-MISMATCH
+v8 < v5		E-UNIT-MISMATCH
+v8 <= v5		E-UNIT-MISMATCH
+v8 == v5		E-UNIT-MISMATCH
+v8 != v5		E-UNIT-MISMATCH
+v8 * v5		0USD
+v8 / v5		0USD
+v8 + v6		19.99USD
+v8 - v6		-19.99USD
+v8 < v6		true
+v8 <= v6		true
+v8 == v6		false
+v8 != v6		true
+v8 * v6		E-TYPE-MISMATCH
+v8 / v6		0
+v8 + v7		-0.01USD
+v8 - v7		0.01USD
+v8 < v7		false
+v8 <= v7		false
+v8 == v7		false
+v8 != v7		true
+v8 * v7		E-TYPE-MISMATCH
+v8 / v7		0
+v8 + v8		0.00USD
+v8 - v8		0.00USD
+v8 < v8		false
+v8 <= v8		true
+v8 == v8		true
+v8 != v8		false
+v8 * v8		E-TYPE-MISMATCH
+v8 / v8		DivByZero
+v8 + v9		100.00USD
+v8 - v9		-100.00USD
+v8 < v9		true
+v8 <= v9		true
+v8 == v9		false
+v8 != v9		true
+v8 * v9		E-TYPE-MISMATCH
+v8 / v9		0
+v8 + v10		E-UNIT-MISMATCH
+v8 - v10		E-UNIT-MISMATCH
+v8 < v10		E-UNIT-MISMATCH
+v8 <= v10		E-UNIT-MISMATCH
+v8 == v10		E-UNIT-MISMATCH
+v8 != v10		E-UNIT-MISMATCH
+v8 * v10		E-TYPE-MISMATCH
+v8 / v10		E-TYPE-MISMATCH
+v8 + v11		E-UNIT-MISMATCH
+v8 - v11		E-UNIT-MISMATCH
+v8 < v11		E-UNIT-MISMATCH
+v8 <= v11		E-UNIT-MISMATCH
+v8 == v11		E-UNIT-MISMATCH
+v8 != v11		E-UNIT-MISMATCH
+v8 * v11		E-TYPE-MISMATCH
+v8 / v11		E-TYPE-MISMATCH
+v8 + thirds		E-UNIT-MISMATCH
+v8 - thirds		E-UNIT-MISMATCH
+v8 < thirds		E-UNIT-MISMATCH
+v8 <= thirds		E-UNIT-MISMATCH
+v8 == thirds		E-UNIT-MISMATCH
+v8 != thirds		E-UNIT-MISMATCH
+v8 * thirds		0USD
+v8 / thirds		0USD
+v9 + v0		E-UNIT-MISMATCH
+v9 - v0		E-UNIT-MISMATCH
+v9 < v0		E-UNIT-MISMATCH
+v9 <= v0		E-UNIT-MISMATCH
+v9 == v0		E-UNIT-MISMATCH
+v9 != v0		E-UNIT-MISMATCH
+v9 * v0		125USD
+v9 / v0		80USD
+v9 + v1		E-UNIT-MISMATCH
+v9 - v1		E-UNIT-MISMATCH
+v9 < v1		E-UNIT-MISMATCH
+v9 <= v1		E-UNIT-MISMATCH
+v9 == v1		E-UNIT-MISMATCH
+v9 != v1		E-UNIT-MISMATCH
+v9 * v1		-5USD
+v9 / v1		-2000USD
+v9 + v2		E-UNIT-MISMATCH
+v9 - v2		E-UNIT-MISMATCH
+v9 < v2		E-UNIT-MISMATCH
+v9 <= v2		E-UNIT-MISMATCH
+v9 == v2		E-UNIT-MISMATCH
+v9 != v2		E-UNIT-MISMATCH
+v9 * v2		0USD
+v9 / v2		DivByZero
+v9 + v3		E-UNIT-MISMATCH
+v9 - v3		E-UNIT-MISMATCH
+v9 < v3		E-UNIT-MISMATCH
+v9 <= v3		E-UNIT-MISMATCH
+v9 == v3		E-UNIT-MISMATCH
+v9 != v3		E-UNIT-MISMATCH
+v9 * v3		310USD
+v9 / v3		1000/31[USD]
+v9 + v4		E-UNIT-MISMATCH
+v9 - v4		E-UNIT-MISMATCH
+v9 < v4		E-UNIT-MISMATCH
+v9 <= v4		E-UNIT-MISMATCH
+v9 == v4		E-UNIT-MISMATCH
+v9 != v4		E-UNIT-MISMATCH
+v9 * v4		100000000.0001USD
+v9 / v4		100000000/1000000000001[USD]
+v9 + v5		E-UNIT-MISMATCH
+v9 - v5		E-UNIT-MISMATCH
+v9 < v5		E-UNIT-MISMATCH
+v9 <= v5		E-UNIT-MISMATCH
+v9 == v5		E-UNIT-MISMATCH
+v9 != v5		E-UNIT-MISMATCH
+v9 * v5		700USD
+v9 / v5		100/7[USD]
+v9 + v6		119.99USD
+v9 - v6		80.01USD
+v9 < v6		false
+v9 <= v6		false
+v9 == v6		false
+v9 != v6		true
+v9 * v6		E-TYPE-MISMATCH
+v9 / v6		10000/1999
+v9 + v7		99.99USD
+v9 - v7		100.01USD
+v9 < v7		false
+v9 <= v7		false
+v9 == v7		false
+v9 != v7		true
+v9 * v7		E-TYPE-MISMATCH
+v9 / v7		-10000
+v9 + v8		100.00USD
+v9 - v8		100.00USD
+v9 < v8		false
+v9 <= v8		false
+v9 == v8		false
+v9 != v8		true
+v9 * v8		E-TYPE-MISMATCH
+v9 / v8		DivByZero
+v9 + v9		200.00USD
+v9 - v9		0.00USD
+v9 < v9		false
+v9 <= v9		true
+v9 == v9		true
+v9 != v9		false
+v9 * v9		E-TYPE-MISMATCH
+v9 / v9		1
+v9 + v10		E-UNIT-MISMATCH
+v9 - v10		E-UNIT-MISMATCH
+v9 < v10		E-UNIT-MISMATCH
+v9 <= v10		E-UNIT-MISMATCH
+v9 == v10		E-UNIT-MISMATCH
+v9 != v10		E-UNIT-MISMATCH
+v9 * v10		E-TYPE-MISMATCH
+v9 / v10		E-TYPE-MISMATCH
+v9 + v11		E-UNIT-MISMATCH
+v9 - v11		E-UNIT-MISMATCH
+v9 < v11		E-UNIT-MISMATCH
+v9 <= v11		E-UNIT-MISMATCH
+v9 == v11		E-UNIT-MISMATCH
+v9 != v11		E-UNIT-MISMATCH
+v9 * v11		E-TYPE-MISMATCH
+v9 / v11		E-TYPE-MISMATCH
+v9 + thirds		E-UNIT-MISMATCH
+v9 - thirds		E-UNIT-MISMATCH
+v9 < thirds		E-UNIT-MISMATCH
+v9 <= thirds		E-UNIT-MISMATCH
+v9 == thirds		E-UNIT-MISMATCH
+v9 != thirds		E-UNIT-MISMATCH
+v9 * thirds		100/3[USD]
+v9 / thirds		300USD
+v10 + v0		E-UNIT-MISMATCH
+v10 - v0		E-UNIT-MISMATCH
+v10 < v0		E-UNIT-MISMATCH
+v10 <= v0		E-UNIT-MISMATCH
+v10 == v0		E-UNIT-MISMATCH
+v10 != v0		E-UNIT-MISMATCH
+v10 * v0		6.25JPY
+v10 / v0		4JPY
+v10 + v1		E-UNIT-MISMATCH
+v10 - v1		E-UNIT-MISMATCH
+v10 < v1		E-UNIT-MISMATCH
+v10 <= v1		E-UNIT-MISMATCH
+v10 == v1		E-UNIT-MISMATCH
+v10 != v1		E-UNIT-MISMATCH
+v10 * v1		-0.25JPY
+v10 / v1		-100JPY
+v10 + v2		E-UNIT-MISMATCH
+v10 - v2		E-UNIT-MISMATCH
+v10 < v2		E-UNIT-MISMATCH
+v10 <= v2		E-UNIT-MISMATCH
+v10 == v2		E-UNIT-MISMATCH
+v10 != v2		E-UNIT-MISMATCH
+v10 * v2		0JPY
+v10 / v2		DivByZero
+v10 + v3		E-UNIT-MISMATCH
+v10 - v3		E-UNIT-MISMATCH
+v10 < v3		E-UNIT-MISMATCH
+v10 <= v3		E-UNIT-MISMATCH
+v10 == v3		E-UNIT-MISMATCH
+v10 != v3		E-UNIT-MISMATCH
+v10 * v3		15.5JPY
+v10 / v3		50/31[JPY]
+v10 + v4		E-UNIT-MISMATCH
+v10 - v4		E-UNIT-MISMATCH
+v10 < v4		E-UNIT-MISMATCH
+v10 <= v4		E-UNIT-MISMATCH
+v10 == v4		E-UNIT-MISMATCH
+v10 != v4		E-UNIT-MISMATCH
+v10 * v4		5000000.000005JPY
+v10 / v4		5000000/1000000000001[JPY]
+v10 + v5		E-UNIT-MISMATCH
+v10 - v5		E-UNIT-MISMATCH
+v10 < v5		E-UNIT-MISMATCH
+v10 <= v5		E-UNIT-MISMATCH
+v10 == v5		E-UNIT-MISMATCH
+v10 != v5		E-UNIT-MISMATCH
+v10 * v5		35JPY
+v10 / v5		5/7[JPY]
+v10 + v6		E-UNIT-MISMATCH
+v10 - v6		E-UNIT-MISMATCH
+v10 < v6		E-UNIT-MISMATCH
+v10 <= v6		E-UNIT-MISMATCH
+v10 == v6		E-UNIT-MISMATCH
+v10 != v6		E-UNIT-MISMATCH
+v10 * v6		E-TYPE-MISMATCH
+v10 / v6		E-TYPE-MISMATCH
+v10 + v7		E-UNIT-MISMATCH
+v10 - v7		E-UNIT-MISMATCH
+v10 < v7		E-UNIT-MISMATCH
+v10 <= v7		E-UNIT-MISMATCH
+v10 == v7		E-UNIT-MISMATCH
+v10 != v7		E-UNIT-MISMATCH
+v10 * v7		E-TYPE-MISMATCH
+v10 / v7		E-TYPE-MISMATCH
+v10 + v8		E-UNIT-MISMATCH
+v10 - v8		E-UNIT-MISMATCH
+v10 < v8		E-UNIT-MISMATCH
+v10 <= v8		E-UNIT-MISMATCH
+v10 == v8		E-UNIT-MISMATCH
+v10 != v8		E-UNIT-MISMATCH
+v10 * v8		E-TYPE-MISMATCH
+v10 / v8		E-TYPE-MISMATCH
+v10 + v9		E-UNIT-MISMATCH
+v10 - v9		E-UNIT-MISMATCH
+v10 < v9		E-UNIT-MISMATCH
+v10 <= v9		E-UNIT-MISMATCH
+v10 == v9		E-UNIT-MISMATCH
+v10 != v9		E-UNIT-MISMATCH
+v10 * v9		E-TYPE-MISMATCH
+v10 / v9		E-TYPE-MISMATCH
+v10 + v10		10JPY
+v10 - v10		0JPY
+v10 < v10		false
+v10 <= v10		true
+v10 == v10		true
+v10 != v10		false
+v10 * v10		E-TYPE-MISMATCH
+v10 / v10		1
+v10 + v11		E-UNIT-MISMATCH
+v10 - v11		E-UNIT-MISMATCH
+v10 < v11		E-UNIT-MISMATCH
+v10 <= v11		E-UNIT-MISMATCH
+v10 == v11		E-UNIT-MISMATCH
+v10 != v11		E-UNIT-MISMATCH
+v10 * v11		E-TYPE-MISMATCH
+v10 / v11		E-TYPE-MISMATCH
+v10 + thirds		E-UNIT-MISMATCH
+v10 - thirds		E-UNIT-MISMATCH
+v10 < thirds		E-UNIT-MISMATCH
+v10 <= thirds		E-UNIT-MISMATCH
+v10 == thirds		E-UNIT-MISMATCH
+v10 != thirds		E-UNIT-MISMATCH
+v10 * thirds		5/3[JPY]
+v10 / thirds		15JPY
+v11 + v0		E-UNIT-MISMATCH
+v11 - v0		E-UNIT-MISMATCH
+v11 < v0		E-UNIT-MISMATCH
+v11 <= v0		E-UNIT-MISMATCH
+v11 == v0		E-UNIT-MISMATCH
+v11 != v0		E-UNIT-MISMATCH
+v11 * v0		3.125BHD
+v11 / v0		2BHD
+v11 + v1		E-UNIT-MISMATCH
+v11 - v1		E-UNIT-MISMATCH
+v11 < v1		E-UNIT-MISMATCH
+v11 <= v1		E-UNIT-MISMATCH
+v11 == v1		E-UNIT-MISMATCH
+v11 != v1		E-UNIT-MISMATCH
+v11 * v1		-0.125BHD
+v11 / v1		-50BHD
+v11 + v2		E-UNIT-MISMATCH
+v11 - v2		E-UNIT-MISMATCH
+v11 < v2		E-UNIT-MISMATCH
+v11 <= v2		E-UNIT-MISMATCH
+v11 == v2		E-UNIT-MISMATCH
+v11 != v2		E-UNIT-MISMATCH
+v11 * v2		0BHD
+v11 / v2		DivByZero
+v11 + v3		E-UNIT-MISMATCH
+v11 - v3		E-UNIT-MISMATCH
+v11 < v3		E-UNIT-MISMATCH
+v11 <= v3		E-UNIT-MISMATCH
+v11 == v3		E-UNIT-MISMATCH
+v11 != v3		E-UNIT-MISMATCH
+v11 * v3		7.75BHD
+v11 / v3		25/31[BHD]
+v11 + v4		E-UNIT-MISMATCH
+v11 - v4		E-UNIT-MISMATCH
+v11 < v4		E-UNIT-MISMATCH
+v11 <= v4		E-UNIT-MISMATCH
+v11 == v4		E-UNIT-MISMATCH
+v11 != v4		E-UNIT-MISMATCH
+v11 * v4		2500000.0000025BHD
+v11 / v4		2500000/1000000000001[BHD]
+v11 + v5		E-UNIT-MISMATCH
+v11 - v5		E-UNIT-MISMATCH
+v11 < v5		E-UNIT-MISMATCH
+v11 <= v5		E-UNIT-MISMATCH
+v11 == v5		E-UNIT-MISMATCH
+v11 != v5		E-UNIT-MISMATCH
+v11 * v5		17.5BHD
+v11 / v5		5/14[BHD]
+v11 + v6		E-UNIT-MISMATCH
+v11 - v6		E-UNIT-MISMATCH
+v11 < v6		E-UNIT-MISMATCH
+v11 <= v6		E-UNIT-MISMATCH
+v11 == v6		E-UNIT-MISMATCH
+v11 != v6		E-UNIT-MISMATCH
+v11 * v6		E-TYPE-MISMATCH
+v11 / v6		E-TYPE-MISMATCH
+v11 + v7		E-UNIT-MISMATCH
+v11 - v7		E-UNIT-MISMATCH
+v11 < v7		E-UNIT-MISMATCH
+v11 <= v7		E-UNIT-MISMATCH
+v11 == v7		E-UNIT-MISMATCH
+v11 != v7		E-UNIT-MISMATCH
+v11 * v7		E-TYPE-MISMATCH
+v11 / v7		E-TYPE-MISMATCH
+v11 + v8		E-UNIT-MISMATCH
+v11 - v8		E-UNIT-MISMATCH
+v11 < v8		E-UNIT-MISMATCH
+v11 <= v8		E-UNIT-MISMATCH
+v11 == v8		E-UNIT-MISMATCH
+v11 != v8		E-UNIT-MISMATCH
+v11 * v8		E-TYPE-MISMATCH
+v11 / v8		E-TYPE-MISMATCH
+v11 + v9		E-UNIT-MISMATCH
+v11 - v9		E-UNIT-MISMATCH
+v11 < v9		E-UNIT-MISMATCH
+v11 <= v9		E-UNIT-MISMATCH
+v11 == v9		E-UNIT-MISMATCH
+v11 != v9		E-UNIT-MISMATCH
+v11 * v9		E-TYPE-MISMATCH
+v11 / v9		E-TYPE-MISMATCH
+v11 + v10		E-UNIT-MISMATCH
+v11 - v10		E-UNIT-MISMATCH
+v11 < v10		E-UNIT-MISMATCH
+v11 <= v10		E-UNIT-MISMATCH
+v11 == v10		E-UNIT-MISMATCH
+v11 != v10		E-UNIT-MISMATCH
+v11 * v10		E-TYPE-MISMATCH
+v11 / v10		E-TYPE-MISMATCH
+v11 + v11		5.000BHD
+v11 - v11		0.000BHD
+v11 < v11		false
+v11 <= v11		true
+v11 == v11		true
+v11 != v11		false
+v11 * v11		E-TYPE-MISMATCH
+v11 / v11		1
+v11 + thirds		E-UNIT-MISMATCH
+v11 - thirds		E-UNIT-MISMATCH
+v11 < thirds		E-UNIT-MISMATCH
+v11 <= thirds		E-UNIT-MISMATCH
+v11 == thirds		E-UNIT-MISMATCH
+v11 != thirds		E-UNIT-MISMATCH
+v11 * thirds		5/6[BHD]
+v11 / thirds		7.5BHD
+thirds + v0		19/12
+thirds - v0		-11/12
+thirds < v0		true
+thirds <= v0		true
+thirds == v0		false
+thirds != v0		true
+thirds * v0		5/12
+thirds / v0		4/15
+thirds + v1		17/60
+thirds - v1		23/60
+thirds < v1		false
+thirds <= v1		false
+thirds == v1		false
+thirds != v1		true
+thirds * v1		-1/60
+thirds / v1		-20/3
+thirds + v2		1/3
+thirds - v2		1/3
+thirds < v2		false
+thirds <= v2		false
+thirds == v2		false
+thirds != v2		true
+thirds * v2		0
+thirds / v2		DivByZero
+thirds + v3		103/30
+thirds - v3		-83/30
+thirds < v3		true
+thirds <= v3		true
+thirds == v3		false
+thirds != v3		true
+thirds * v3		31/30
+thirds / v3		10/93
+thirds + v4		3000001000003/3000000
+thirds - v4		-2999999000003/3000000
+thirds < v4		true
+thirds <= v4		true
+thirds == v4		false
+thirds != v4		true
+thirds * v4		1000000000001/3000000
+thirds / v4		1000000/3000000000003
+thirds + v5		22/3
+thirds - v5		-20/3
+thirds < v5		true
+thirds <= v5		true
+thirds == v5		false
+thirds != v5		true
+thirds * v5		7/3
+thirds / v5		1/21
+thirds + v6		E-UNIT-MISMATCH
+thirds - v6		E-UNIT-MISMATCH
+thirds < v6		E-UNIT-MISMATCH
+thirds <= v6		E-UNIT-MISMATCH
+thirds == v6		E-UNIT-MISMATCH
+thirds != v6		E-UNIT-MISMATCH
+thirds * v6		1999/300[USD]
+thirds / v6		E-TYPE-MISMATCH
+thirds + v7		E-UNIT-MISMATCH
+thirds - v7		E-UNIT-MISMATCH
+thirds < v7		E-UNIT-MISMATCH
+thirds <= v7		E-UNIT-MISMATCH
+thirds == v7		E-UNIT-MISMATCH
+thirds != v7		E-UNIT-MISMATCH
+thirds * v7		-1/300[USD]
+thirds / v7		E-TYPE-MISMATCH
+thirds + v8		E-UNIT-MISMATCH
+thirds - v8		E-UNIT-MISMATCH
+thirds < v8		E-UNIT-MISMATCH
+thirds <= v8		E-UNIT-MISMATCH
+thirds == v8		E-UNIT-MISMATCH
+thirds != v8		E-UNIT-MISMATCH
+thirds * v8		0USD
+thirds / v8		E-TYPE-MISMATCH
+thirds + v9		E-UNIT-MISMATCH
+thirds - v9		E-UNIT-MISMATCH
+thirds < v9		E-UNIT-MISMATCH
+thirds <= v9		E-UNIT-MISMATCH
+thirds == v9		E-UNIT-MISMATCH
+thirds != v9		E-UNIT-MISMATCH
+thirds * v9		100/3[USD]
+thirds / v9		E-TYPE-MISMATCH
+thirds + v10		E-UNIT-MISMATCH
+thirds - v10		E-UNIT-MISMATCH
+thirds < v10		E-UNIT-MISMATCH
+thirds <= v10		E-UNIT-MISMATCH
+thirds == v10		E-UNIT-MISMATCH
+thirds != v10		E-UNIT-MISMATCH
+thirds * v10		5/3[JPY]
+thirds / v10		E-TYPE-MISMATCH
+thirds + v11		E-UNIT-MISMATCH
+thirds - v11		E-UNIT-MISMATCH
+thirds < v11		E-UNIT-MISMATCH
+thirds <= v11		E-UNIT-MISMATCH
+thirds == v11		E-UNIT-MISMATCH
+thirds != v11		E-UNIT-MISMATCH
+thirds * v11		5/6[BHD]
+thirds / v11		E-TYPE-MISMATCH
+thirds + thirds		2/3
+thirds - thirds		0
+thirds < thirds		false
+thirds <= thirds		true
+thirds == thirds		true
+thirds != thirds		false
+thirds * thirds		1/9
+thirds / thirds		1
+v0 * 0		0.00
+0 * v0		0.00
+v0 / 0		DivByZero
+v0 * 1		1.25
+1 * v0		1.25
+v0 / 1		1.25
+v0 * 3		3.75
+3 * v0		3.75
+v0 / 3		5/12
+v0 * (-4)		-5.00
+(-4) * v0		-5.00
+v0 / (-4)		-0.3125
+v0 * 20%		0.25
+v0 * 12.5%		0.15625
+-v0		-1.25
+v0.abs()		1.25
+v0.min(v0)		1.25
+"{v0}"		"1.25"
+v0 ^ 0		1
+v0 ^ 1		1.25
+v0 ^ 2		1.5625
+v0 ^ 3		1.953125
+v0 ^ (-1)		E-CLAIM
+v0 + 0.5		1.75
+0.5 < v0		true
+v1 * 0		0.00
+0 * v1		0.00
+v1 / 0		DivByZero
+v1 * 1		-0.05
+1 * v1		-0.05
+v1 / 1		-0.05
+v1 * 3		-0.15
+3 * v1		-0.15
+v1 / 3		-1/60
+v1 * (-4)		0.20
+(-4) * v1		0.20
+v1 / (-4)		0.0125
+v1 * 20%		-0.01
+v1 * 12.5%		-0.00625
+-v1		0.05
+v1.abs()		0.05
+v1.min(v1)		-0.05
+"{v1}"		"-0.05"
+v1 ^ 0		1
+v1 ^ 1		-0.05
+v1 ^ 2		0.0025
+v1 ^ 3		-0.000125
+v1 ^ (-1)		E-CLAIM
+v1 + 0.5		0.45
+0.5 < v1		false
+v2 * 0		0.00
+0 * v2		0.00
+v2 / 0		DivByZero
+v2 * 1		0.00
+1 * v2		0.00
+v2 / 1		0
+v2 * 3		0.00
+3 * v2		0.00
+v2 / 3		0
+v2 * (-4)		0.00
+(-4) * v2		0.00
+v2 / (-4)		0
+v2 * 20%		0
+v2 * 12.5%		0
+-v2		0.00
+v2.abs()		0.00
+v2.min(v2)		0.00
+"{v2}"		"0.00"
+v2 ^ 0		1
+v2 ^ 1		0
+v2 ^ 2		0
+v2 ^ 3		0
+v2 ^ (-1)		E-CLAIM
+v2 + 0.5		0.50
+0.5 < v2		false
+v3 * 0		0.0
+0 * v3		0.0
+v3 / 0		DivByZero
+v3 * 1		3.1
+1 * v3		3.1
+v3 / 1		3.1
+v3 * 3		9.3
+3 * v3		9.3
+v3 / 3		31/30
+v3 * (-4)		-12.4
+(-4) * v3		-12.4
+v3 / (-4)		-0.775
+v3 * 20%		0.62
+v3 * 12.5%		0.3875
+-v3		-3.1
+v3.abs()		3.1
+v3.min(v3)		3.1
+"{v3}"		"3.1"
+v3 ^ 0		1
+v3 ^ 1		3.1
+v3 ^ 2		9.61
+v3 ^ 3		29.791
+v3 ^ (-1)		E-CLAIM
+v3 + 0.5		3.6
+0.5 < v3		true
+v4 * 0		0.000000
+0 * v4		0.000000
+v4 / 0		DivByZero
+v4 * 1		1000000.000001
+1 * v4		1000000.000001
+v4 / 1		1000000.000001
+v4 * 3		3000000.000003
+3 * v4		3000000.000003
+v4 / 3		1000000000001/3000000
+v4 * (-4)		-4000000.000004
+(-4) * v4		-4000000.000004
+v4 / (-4)		-250000.00000025
+v4 * 20%		200000.0000002
+v4 * 12.5%		125000.000000125
+-v4		-1000000.000001
+v4.abs()		1000000.000001
+v4.min(v4)		1000000.000001
+"{v4}"		"1000000.000001"
+v4 ^ 0		1
+v4 ^ 1		1000000.000001
+v4 ^ 2		1000000000002.000000000001
+v4 ^ 3		1000000000003000000.000003000000000001
+v4 ^ (-1)		E-CLAIM
+v4 + 0.5		1000000.500001
+0.5 < v4		true
+v5 * 0		0
+0 * v5		0
+v5 / 0		DivByZero
+v5 * 1		7
+1 * v5		7
+v5 / 1		7
+v5 * 3		21
+3 * v5		21
+v5 / 3		7/3
+v5 * (-4)		-28
+(-4) * v5		-28
+v5 / (-4)		-1.75
+v5 * 20%		1.4
+v5 * 12.5%		0.875
+-v5		-7
+v5.abs()		7
+v5.min(v5)		7
+"{v5}"		"7"
+v5 ^ 0		1
+v5 ^ 1		7
+v5 ^ 2		49
+v5 ^ 3		343
+v5 ^ (-1)		E-CLAIM
+v5 + 0.5		E-UNIT-ROUND
+0.5 < v5		E-UNIT-ROUND
+v6 * 0		0.00USD
+0 * v6		0.00USD
+v6 / 0		DivByZero
+v6 * 1		19.99USD
+1 * v6		19.99USD
+v6 / 1		19.99USD
+v6 * 3		59.97USD
+3 * v6		59.97USD
+v6 / 3		1999/300[USD]
+v6 * (-4)		-79.96USD
+(-4) * v6		-79.96USD
+v6 / (-4)		-4.9975USD
+v6 * 20%		3.998USD
+v6 * 12.5%		2.49875USD
+-v6		-19.99USD
+v6.abs()		19.99USD
+v6.min(v6)		19.99USD
+"{v6}"		"19.99USD"
+v7 * 0		0.00USD
+0 * v7		0.00USD
+v7 / 0		DivByZero
+v7 * 1		-0.01USD
+1 * v7		-0.01USD
+v7 / 1		-0.01USD
+v7 * 3		-0.03USD
+3 * v7		-0.03USD
+v7 / 3		-1/300[USD]
+v7 * (-4)		0.04USD
+(-4) * v7		0.04USD
+v7 / (-4)		0.0025USD
+v7 * 20%		-0.002USD
+v7 * 12.5%		-0.00125USD
+-v7		0.01USD
+v7.abs()		0.01USD
+v7.min(v7)		-0.01USD
+"{v7}"		"-0.01USD"
+v8 * 0		0.00USD
+0 * v8		0.00USD
+v8 / 0		DivByZero
+v8 * 1		0.00USD
+1 * v8		0.00USD
+v8 / 1		0USD
+v8 * 3		0.00USD
+3 * v8		0.00USD
+v8 / 3		0USD
+v8 * (-4)		0.00USD
+(-4) * v8		0.00USD
+v8 / (-4)		0USD
+v8 * 20%		0USD
+v8 * 12.5%		0USD
+-v8		0.00USD
+v8.abs()		0.00USD
+v8.min(v8)		0.00USD
+"{v8}"		"0.00USD"
+v9 * 0		0.00USD
+0 * v9		0.00USD
+v9 / 0		DivByZero
+v9 * 1		100.00USD
+1 * v9		100.00USD
+v9 / 1		100USD
+v9 * 3		300.00USD
+3 * v9		300.00USD
+v9 / 3		100/3[USD]
+v9 * (-4)		-400.00USD
+(-4) * v9		-400.00USD
+v9 / (-4)		-25USD
+v9 * 20%		20USD
+v9 * 12.5%		12.5USD
+-v9		-100.00USD
+v9.abs()		100.00USD
+v9.min(v9)		100.00USD
+"{v9}"		"100.00USD"
+v10 * 0		0JPY
+0 * v10		0JPY
+v10 / 0		DivByZero
+v10 * 1		5JPY
+1 * v10		5JPY
+v10 / 1		5JPY
+v10 * 3		15JPY
+3 * v10		15JPY
+v10 / 3		5/3[JPY]
+v10 * (-4)		-20JPY
+(-4) * v10		-20JPY
+v10 / (-4)		-1.25JPY
+v10 * 20%		1JPY
+v10 * 12.5%		0.625JPY
+-v10		-5JPY
+v10.abs()		5JPY
+v10.min(v10)		5JPY
+"{v10}"		"5JPY"
+v11 * 0		0.000BHD
+0 * v11		0.000BHD
+v11 / 0		DivByZero
+v11 * 1		2.500BHD
+1 * v11		2.500BHD
+v11 / 1		2.5BHD
+v11 * 3		7.500BHD
+3 * v11		7.500BHD
+v11 / 3		5/6[BHD]
+v11 * (-4)		-10.000BHD
+(-4) * v11		-10.000BHD
+v11 / (-4)		-0.625BHD
+v11 * 20%		0.5BHD
+v11 * 12.5%		0.3125BHD
+-v11		-2.500BHD
+v11.abs()		2.500BHD
+v11.min(v11)		2.500BHD
+"{v11}"		"2.500BHD"
+thirds * 0		0
+0 * thirds		0
+thirds / 0		DivByZero
+thirds * 1		1/3
+1 * thirds		1/3
+thirds / 1		1/3
+thirds * 3		1
+3 * thirds		1
+thirds / 3		1/9
+thirds * (-4)		-4/3
+(-4) * thirds		-4/3
+thirds / (-4)		-1/12
+thirds * 20%		1/15
+thirds * 12.5%		1/24
+-thirds		-1/3
+thirds.abs()		1/3
+thirds.min(thirds)		1/3
+"{thirds}"		"1/3"
+thirds ^ 0		1
+thirds ^ 1		1/3
+thirds ^ 2		1/9
+thirds ^ 3		1/27
+thirds ^ (-1)		E-CLAIM
+thirds + 0.5		5/6
+0.5 < thirds		false
+(100.00USD).split(1)		[100.00USD]
+(100.00USD).split(2)		[50.00USD, 50.00USD]
+(100.00USD).split(3)		[33.34USD, 33.33USD, 33.33USD]
+(100.00USD).split(7)		[14.29USD, 14.29USD, 14.29USD, 14.29USD, 14.28USD, 14.28USD, 14.28USD]
+(-1.00USD).split(1)		[-1.00USD]
+(-1.00USD).split(2)		[-0.50USD, -0.50USD]
+(-1.00USD).split(3)		[-0.34USD, -0.33USD, -0.33USD]
+(-1.00USD).split(7)		[-0.15USD, -0.15USD, -0.14USD, -0.14USD, -0.14USD, -0.14USD, -0.14USD]
+(0.02USD).split(1)		[0.02USD]
+(0.02USD).split(2)		[0.01USD, 0.01USD]
+(0.02USD).split(3)		[0.01USD, 0.01USD, 0.00USD]
+(0.02USD).split(7)		[0.01USD, 0.01USD, 0.00USD, 0.00USD, 0.00USD, 0.00USD, 0.00USD]
+(0USD).split(1)		[0.00USD]
+(0USD).split(2)		[0.00USD, 0.00USD]
+(0USD).split(3)		[0.00USD, 0.00USD, 0.00USD]
+(0USD).split(7)		[0.00USD, 0.00USD, 0.00USD, 0.00USD, 0.00USD, 0.00USD, 0.00USD]
+(10JPY).split(1)		[10JPY]
+(10JPY).split(2)		[5JPY, 5JPY]
+(10JPY).split(3)		[4JPY, 3JPY, 3JPY]
+(10JPY).split(7)		[2JPY, 2JPY, 2JPY, 1JPY, 1JPY, 1JPY, 1JPY]
+1USD.split(0)		DivByZero
+big.split(10_000_001)		E-RUNTIME
+big		1000000000000000000000000000000000000.00USD
+-big		-1000000000000000000000000000000000000.00USD
+big + big		E-RUNTIME
+big - -big		E-RUNTIME
+big * 2		E-RUNTIME
+big * 2.0		2000000000000000000000000000000000000USD
+(big * 2.0).round(half_even)	Money[USD]	E-RUNTIME
+(big * 1.5).round(half_even)	Money[USD]	1500000000000000000000000000000000000.00USD
+[big, big, -big].sum()		E-RUNTIME
+long * 10		10000000000000000000000000005.0000000000
+long * 100		E-RUNTIME
+2e36USD	Money[USD]	E-UNSUPPORTED
+2e36USD * 1.0		E-UNSUPPORTED
+1e60USD	Money[USD]	E-UNSUPPORTED
+1USD * 1e60		E-UNSUPPORTED
+1e60	Decimal[2]	E-UNSUPPORTED
+1USD * 0.005 == 0.005USD		true
+0.005USD + 1USD		1.005USD
+0.005USD	Money[USD]	E-UNIT-ROUND
+-0.005USD	Money[USD]	E-UNIT-ROUND
+1e9	Int	1000000000
+2.5e1	Int	25
+0.5	Int	E-TYPE-MISMATCH
+50%	Int	E-TYPE-MISMATCH
+1USD.split(-1)		E-CLAIM
+12.decimal		12
+12.decimal / 5		2.4
+[v0, v1].sum()		1.20
+[v6, v7, v9].sum()		119.98USD
+[v6].filter(it < v8).sum()		0.00USD
+[1, 2].sum(n => n * 0.25)		0.75
+[v9, v7, v6].sort()		[-0.01USD, 19.99USD, 100.00USD]
+[v9, v7, v6].max()		100.00USD
+Set(v0, 1.25, v2).size		2
+v6 in 0USD..=20USD		true
+v9 in 0USD..<100USD		false
+v6 * 120% in 0USD..=v9		true
+v6 * 7%	Money[USD]	E-UNIT-ROUND
+v0 / 3	Decimal[2]	E-UNIT-ROUND
+v0 * 2	Decimal[2]	2.50
+v4	Decimal[2]	E-UNIT-ROUND
+v3	Decimal[2]	E-TYPE-MISMATCH
+v0 + 1USD		E-UNIT-MISMATCH
+1 + v6		E-TYPE-MISMATCH
+v6 + 1		E-TYPE-MISMATCH
+v0 mod 2		E-TYPE-MISMATCH
+v6 ^ 2		E-TYPE-MISMATCH
+(1.5 + 2) * 2		7
+1.5 * 2 + 1	Decimal	4
+0.15 * 0.15	Decimal[2]	E-UNIT-ROUND
+0.1 + 0.2 == 0.3		true
+Some(0.5)	Option[Decimal[2]]	Some(0.50)
+[1, 0.5]	List[Decimal[1]]	[1.0, 0.5]
+0.00000000000000000000000000000000000001		0.00000000000000000000000000000000000001
+0.00000000000000000001 / 7 / 100000000000000000000 / 100000000000000000000		E-RUNTIME

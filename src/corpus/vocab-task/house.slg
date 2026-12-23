@@ -1,0 +1,23 @@
+// A part of a use that is a task: it has a run of its own, starts others and calls the rules of the use.
+use vocab;
+
+@why("rows that somebody outside has a copy of")
+@allows(module)
+kind store(data: List[Field]) {
+  pub type this(data);
+
+  pub state rows: List[this];
+
+  @why("a row goes in at the end")
+  @uses(this.rows.write)
+  pub rule keep(row: this) = {
+    this.rows.push(row);
+  }
+
+  @why("back to one row, and what was put back")
+  @uses(this.rows.write)
+  pub task restore(row: this) -> Text = {
+    this.keep(row);
+    return path(this);
+  }
+}

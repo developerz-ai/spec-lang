@@ -1,40 +1,120 @@
-//! Whether a value is of a type, claims included. Claims are checked where a
-//! value enters a type from outside: arguments, results, fields at
-//! construction, state writes and `@given` values.
+//! Whether a value is of a type, claims included. Claims are checked where a value enters a type from outside: arguments,
+//! results, fields at construction, state writes and `@given` values.
+//!
+//! A record or a variant was held to its fields when it was built, a write to a part of one asks its claims again, and no
+//! claim reads a state: what held once holds. So a value the program built is asked down to the first of them only, and
+//! what grows by one record a step costs one record a step.
 
-use crate::display::show;
+use crate::display::{show, show_as, show_ty};
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::Interp;
 use crate::value::Value;
+use spec_lang_ir::num::{Dim, F64, Ratio};
 use spec_lang_ir::*;
 
+/// The type a range has when `v`, an `Int` or a `Time`, may be in it.
+fn base_of(v: &Value) -> Ty {
+    if let Value::Time(_) = v { Ty::Time } else { Ty::Int }
+}
+
+/// Who made a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Made {
+    /// The program, or the generator: each record in it is one of its type.
+    Here,
+    /// Whoever wrote it down, or took parts away from it.
+    Outside,
+}
+
+/// A value that is asked.
+#[derive(Clone, Copy)]
+struct Asked {
+    made: Made,
+    /// The labels of the places it is in: a reason does not say it then.
+    labels: LabelSet,
+}
+
+impl Asked {
+    fn within(self, labels: &[Label]) -> Asked {
+        Asked { labels: self.labels.join(LabelSet::of(labels)), ..self }
+    }
+}
+
 impl Interp<'_> {
-    /// `Ok(None)` when `v` is a `ty`; `Ok(Some(reason))` when it is not.
-    pub fn conform(&mut self, v: &Value, ty: &Ty) -> Halted<Option<String>> {
-        self.nest(None, |it| it.conform_kind(v, ty))
+    /// `Ok(None)` when `v`, which the program built, is a `ty`; `Ok(Some(reason))` when it is not. `v` is in a place with
+    /// these labels.
+    pub fn conform(&mut self, v: &Value, ty: &Ty, labels: LabelSet) -> Halted<Option<String>> {
+        self.held(v, ty, Asked { made: Made::Here, labels })
     }
 
-    fn conform_kind(&mut self, v: &Value, ty: &Ty) -> Halted<Option<String>> {
-        let no = |what: &str| Ok(Some(format!("{} is not {what}", show(self.prog, v))));
+    /// The same of a value from outside of the program, for who only asks whether it is: every record in it is asked too.
+    pub fn conform_whole(&mut self, v: &Value, ty: &Ty) -> Halted<Option<String>> {
+        self.held(v, ty, Asked { made: Made::Outside, labels: LabelSet::NONE })
+    }
+
+    fn held(&mut self, v: &Value, ty: &Ty, asked: Asked) -> Halted<Option<String>> {
+        self.nest(None, |it| it.held_kind(v, ty, asked))
+    }
+
+    fn held_kind(&mut self, v: &Value, ty: &Ty, asked: Asked) -> Halted<Option<String>> {
+        let no = |what: &str| Ok(Some(format!("{} is not {what}", show_as(self.prog, asked.labels, v))));
         match (ty, v) {
             (Ty::Unit, Value::Unit)
             | (Ty::Bool, Value::Bool(_))
             | (Ty::Int, Value::Int(_))
-            | (Ty::Text, Value::Text(_)) => Ok(None),
+            | (Ty::Text, Value::Text(_))
+            | (Ty::Bytes, Value::Bytes(_))
+            | (Ty::Time, Value::Time(_))
+            | (Ty::Regex, Value::Regex(_))
+            | (Ty::Url, Value::Url(_))
+            | (Ty::Date, Value::Date(_))
+            | (Ty::Token, Value::Token(_))
+            | (Ty::Float, Value::Float(_))
+            | (Ty::Id(_), Value::Id(_)) => Ok(None),
+            (Ty::Word(w), Value::Word(v, _)) if w == v => Ok(None),
+            (Ty::Word(w), _) => no(&format!("a {}", w.name())),
             (Ty::Unit, _) => no("()"),
             (Ty::Bool, _) => no("a Bool"),
             (Ty::Int, _) => no("an Int"),
             (Ty::Text, _) => no("Text"),
-            (Ty::Range { lo, hi, inclusive }, Value::Int(n)) => {
-                let ok = *n >= *lo && if *inclusive { *n <= *hi } else { *n < *hi };
-                if ok { Ok(None) } else { no(&format!("in {lo}{}{hi}", if *inclusive { "..=" } else { "..<" })) }
+            (Ty::Bytes, _) => no("Bytes"),
+            (Ty::Token, _) => no("a Token"),
+            (Ty::Time, _) => no("a Time"),
+            (Ty::Float, _) => no("a Float"),
+            (Ty::Decimal(scale), Value::Dec(x)) if x.scale == scale.digits(&Dim::NONE) => Ok(None),
+            (Ty::Qty(base, unit), Value::Qty(x, other)) if **other == *unit => match (&**base, &**x) {
+                (Ty::Decimal(scale), Value::Dec(x)) if x.scale == scale.digits(unit) => Ok(None),
+                (Ty::Float, Value::Float(_)) | (Ty::Int, Value::Int(_)) => Ok(None),
+                _ => no(&format!("a {}", show_ty(self.prog, ty))),
+            },
+            (Ty::Decimal(_) | Ty::Qty(..), _) => no(&format!("a {}", show_ty(self.prog, ty))),
+            (Ty::Range(r), Value::Int(n) | Value::Time(n)) if r.base == base_of(v) => {
+                let n = Ratio::from(*n);
+                let ok = n >= r.lo && if r.inclusive { n <= r.hi } else { n < r.hi };
+                if ok { Ok(None) } else { no(&format!("in {}", show_ty(self.prog, ty))) }
             }
-            (Ty::Range { .. }, _) => no("an Int"),
+            (Ty::Range(r), _) if r.base == Ty::Int => no("an Int"),
+            (Ty::Range(r), _) => {
+                if let Some(other) = self.held(v, &r.base, asked)? {
+                    return Ok(Some(other));
+                }
+                let number = if let Value::Qty(x, _) = v { &**x } else { v };
+                let inside = match number {
+                    // The bounds as a program that writes them has them: the nearest Floats.
+                    Value::Float(x) => {
+                        let [lo, hi] = [r.lo, r.hi].map(|bound| F64::ratio(bound.num(), bound.den()));
+                        *x >= lo && if r.inclusive { *x <= hi } else { *x < hi }
+                    }
+                    Value::Dec(x) => x.value >= r.lo && if r.inclusive { x.value <= r.hi } else { x.value < r.hi },
+                    _ => return Err(self.untyped(ty)),
+                };
+                if inside { Ok(None) } else { no(&format!("in {}", show_ty(self.prog, ty))) }
+            }
             (Ty::Option(inner), Value::Variant(t, tag, fields)) if *t == self.prog.option_type => {
                 if *tag == SOME_TAG {
                     match fields.first() {
-                        Some(x) => self.conform(x, inner),
+                        Some(x) => self.held(x, inner, asked),
                         None => Ok(Some("Some without a value".into())),
                     }
                 } else {
@@ -42,20 +122,26 @@ impl Interp<'_> {
                 }
             }
             (Ty::Option(_), _) => no("an Option"),
-            (Ty::List(t), Value::List(xs)) => self.all_conform(xs.iter(), t),
-            (Ty::Set(t), Value::Set(xs)) => self.all_conform(xs.iter(), t),
+            (Ty::List(t), Value::List(xs)) => self.all_held(xs.iter(), t, asked),
+            (Ty::Set(t), Value::Set(xs)) => self.all_held(xs.iter(), t, asked),
             (Ty::Map(k, t), Value::Map(m)) => {
-                if let Some(r) = self.all_conform(m.keys(), k)? {
+                if let Some(r) = self.all_held(m.keys(), k, asked)? {
                     return Ok(Some(r));
                 }
-                self.all_conform(m.values(), t)
+                self.all_held(m.values(), t, asked)
             }
+            (Ty::Array(t, n), Value::Array(xs)) => match n.known() {
+                Some(n) if n == xs.len() as i128 => self.all_held(xs.iter(), t, asked),
+                Some(n) => no(&format!("an array of {n}")),
+                None => Err(self.untyped(ty)),
+            },
+            (Ty::Array(..), _) => no("an array"),
             (Ty::List(_), _) => no("a List"),
             (Ty::Set(_), _) => no("a Set"),
             (Ty::Map(..), _) => no("a Map"),
             (Ty::Tuple(ts), Value::Tuple(xs)) if ts.len() == xs.len() => {
                 for (t, x) in ts.iter().zip(xs.iter()) {
-                    if let Some(r) = self.conform(x, t)? {
+                    if let Some(r) = self.held(x, t, asked)? {
                         return Ok(Some(r));
                     }
                 }
@@ -63,47 +149,80 @@ impl Interp<'_> {
             }
             (Ty::Tuple(ts), _) => no(&format!("a tuple of {}", ts.len())),
             (Ty::Where(base, claim), _) => {
-                if let Some(r) = self.conform(v, base)? {
+                if let Some(r) = self.held(v, base, asked)? {
                     return Ok(Some(r));
                 }
-                self.claim(v, claim)
+                self.claim(v, claim, asked.labels)
             }
-            (Ty::Named(t), _) => match &self.prog.ty(*t).def {
-                TypeDef::Alias(a) => self.conform(v, a),
+            (Ty::Named(t, args), Value::Record(u, _) | Value::Variant(u, ..))
+                if u == t && args.is_empty() && asked.made == Made::Here =>
+            {
+                // Whoever compares, prints or drops it nests as deep as it does.
+                let ends = !self.shapes.nests(*t) || v.nests_within(self.depth_left);
+                if ends { Ok(None) } else { Err(self.too_deep(None)) }
+            }
+            (Ty::Named(t, args), _) => match &self.prog.ty(*t).def {
+                TypeDef::Alias(a) => self.held(v, &a.subst(args), asked.within(&self.prog.ty(*t).info.labels)),
                 TypeDef::Record(fields) => match v {
-                    Value::Record(u, vals) if u == t => self.fields_conform(fields, vals),
+                    Value::Record(u, vals) if u == t => self.fields_held(fields, args, vals, asked),
                     _ => no(&format!("a {}", self.prog.ty(*t).info.name)),
                 },
                 TypeDef::Sum(variants) => match v {
                     Value::Variant(u, tag, vals) if u == t => match variants.get(*tag as usize) {
                         // Option and Result carry the type of their payload in the use site, not here.
                         Some(var) if *t != self.prog.option_type && *t != self.prog.result_type => {
-                            self.fields_conform(&var.fields, vals)
+                            self.fields_held(&var.fields, args, vals, asked)
                         }
                         Some(_) => Ok(None),
                         None => no("a declared variant"),
                     },
                     _ => no(&format!("a {}", self.prog.ty(*t).info.name)),
                 },
-                TypeDef::Rules(rs) => match v {
-                    Value::Event(e) if rs.contains(&e.rule) => Ok(None),
+                TypeDef::Rules(set) => match v {
+                    Value::Event(e) if e.rule().is_some_and(|r| set.rules.contains(&r)) => Ok(None),
                     _ => no("a call of one of its rules"),
                 },
             },
             (Ty::Trace(_), Value::Trace(_)) => Ok(None),
             (Ty::Trace(_), _) => no("a Trace"),
+            (Ty::Func(..), Value::Func(_)) | (Ty::RangeOf(_), Value::Range(..)) => Ok(None),
+            (Ty::Func(..), _) => no("a function"),
+            (Ty::RangeOf(_), _) => no("a range"),
+            (Ty::Atomic(inner) | Ty::Replicated(inner, _), _) => self.held(v, inner, asked),
+            (Ty::Len(of, lo, hi), Value::Text(t)) if **of == Ty::Text => {
+                let size = t.chars().count() as i128;
+                let fits = lo.known().is_some_and(|lo| lo <= size) && hi.known().is_some_and(|hi| size <= hi);
+                if fits { Ok(None) } else { no(&format!("a {}: its size is {size}", show_ty(self.prog, ty))) }
+            }
+            (Ty::Len(of, ..), _) if **of == Ty::Text => no("Text"),
+            (Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Id(_) | Ty::Len(..), _) => self.conform_value(v, ty),
+            // The body of a generic declaration run by itself: any value is one.
+            (Ty::Param(_), _) => Ok(None),
         }
     }
 
+    /// A number with a unit or a width, a sized text, an array: what is checked by the value and not by its shape.
+    fn conform_value(&mut self, _v: &Value, ty: &Ty) -> Halted<Option<String>> {
+        Err(self.untyped(ty))
+    }
+
+    /// The engine has no values of `ty`.
+    fn untyped(&self, ty: &Ty) -> Halt {
+        Halt::unplaced(format!("the type `{}`", show_ty(self.prog, ty)))
+    }
+
     /// Whether a claim holds of `v`: `Ok(None)` when it does.
-    pub(crate) fn claim(&mut self, v: &Value, claim: &Claim) -> Halted<Option<String>> {
-        let mut env = Env::default();
-        env.push("self", v.clone());
+    pub(crate) fn claim(&mut self, v: &Value, of: &ClaimUse, labels: LabelSet) -> Halted<Option<String>> {
+        let claim = self.prog.claim(of.id);
+        let mut env = Env::of(&of.args);
+        env.push(Name::new("self"), v.clone());
         match self.eval(&mut env, &claim.expr) {
             Ok(Value::Bool(true)) => Ok(None),
-            Ok(Value::Bool(false)) => {
-                Ok(Some(format!("`{}` is false for {}", self.prog.snippet(claim.expr.span), show(self.prog, v))))
-            }
+            Ok(Value::Bool(false)) => Ok(Some(format!(
+                "`{}` is false for {}",
+                self.prog.snippet(claim.expr.span),
+                show_as(self.prog, labels, v)
+            ))),
             Ok(other) => Ok(Some(format!("the claim gave {} instead of a Bool", show(self.prog, &other)))),
             Err(Halt::Fail(f)) => Ok(Some(format!("the claim failed with {}", f.name))),
             Err(h) => Err(h),
@@ -111,18 +230,24 @@ impl Interp<'_> {
     }
 
     /// Every field of a record or variant, claims included.
-    fn fields_conform(&mut self, fields: &[Field], vals: &[Value]) -> Halted<Option<String>> {
+    fn fields_held(
+        &mut self,
+        fields: &[Field],
+        args: &[TyArg],
+        vals: &[Value],
+        asked: Asked,
+    ) -> Halted<Option<String>> {
         for (f, x) in fields.iter().zip(vals) {
-            if let Some(r) = self.conform(x, &f.ty)? {
+            if let Some(r) = self.held(x, &f.ty.subst(args), asked.within(&f.labels))? {
                 return Ok(Some(format!("field `{}`: {r}", f.name)));
             }
         }
         Ok(None)
     }
 
-    fn all_conform<'a>(&mut self, xs: impl Iterator<Item = &'a Value>, t: &Ty) -> Halted<Option<String>> {
+    fn all_held<'a>(&mut self, xs: impl Iterator<Item = &'a Value>, t: &Ty, asked: Asked) -> Halted<Option<String>> {
         for x in xs {
-            if let Some(r) = self.conform(x, t)? {
+            if let Some(r) = self.held(x, t, asked)? {
                 return Ok(Some(r));
             }
         }

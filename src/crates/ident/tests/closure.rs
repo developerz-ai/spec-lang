@@ -8,13 +8,11 @@ use spec_lang_ir::{DeclRef, NameTarget, Program};
 use std::collections::BTreeSet;
 use support::*;
 
-/// What the words of `d` name, but words of the core library.
+/// What the words of `d` name, but words of a library.
 fn named(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
-    let span = p.info(d).span;
-    let within = p.names.iter().filter(|n| n.span.file == span.file && span.lo <= n.span.lo && n.span.hi <= span.hi);
-    let decls = within.filter_map(|n| match n.to {
-        NameTarget::Decl(to) => Some(to),
-        NameTarget::Variant(t, _) => Some(DeclRef::Type(t)),
+    let decls = p.names.iter().filter(|n| p.is_of(d, n.span)).filter_map(|n| match n.to {
+        NameTarget::Decl(to) => (!p.is_word(to) && !p.is_core(p.info(to))).then_some(to),
+        NameTarget::Variant(t, _) => Some(DeclRef::Type(t)).filter(|t| !p.is_word(*t) && !p.is_core(p.info(*t))),
         _ => None,
     });
     decls.collect()
@@ -78,4 +76,20 @@ fn a_rule_set_is_reached_through_a_trace() {
     ]);
     let names: Vec<String> = index(&p).closure(&[decl(&p, "small")]).into_keys().collect();
     assert_eq!(names, ["a.down", "a.n", "a.up", "m.Change", "m.small"]);
+}
+
+#[test]
+fn what_leans_on_a_declaration_is_what_reaches_it() {
+    let p = load(&corpus().pop().unwrap().1);
+    let index = index(&p);
+    let mut some = 0;
+    for to in &index.decls {
+        let leaning = index.leaning_on(to.r);
+        for from in &index.decls {
+            let reaches = index.reached(&[from.r]).iter().any(|d| d.r == to.r);
+            assert_eq!(leaning.contains(&from.r), reaches, "{} to {}", from.name, to.name);
+            some += usize::from(reaches);
+        }
+    }
+    assert!(some > 2 * index.decls.len(), "{some}");
 }

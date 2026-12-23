@@ -1,0 +1,21 @@
+// A name that `.is(..)` binds has a value where the condition holds, and is in scope nowhere else.
+fn right(x: Option[Int]) -> Int = if x.is(Some(n)) then n else 0;
+
+fn otherwise(x: Option[Int]) -> Int = if x.is(Some(n)) then n else n; //~ E-NAME-UNKNOWN
+
+fn either(x: Option[Int]) -> Bool = x.is(Some(n)) or n > 0; //~ E-NAME-UNKNOWN
+
+fn unless(x: Option[Int]) -> Int = if not x.is(Some(n)) then 0 else n; //~ E-NAME-UNKNOWN
+
+fn after(x: Option[Int]) -> Int = {
+  if x.is(Some(n)) { assert n == n; }
+  return n; //~ E-NAME-UNKNOWN
+}
+
+fn kept(x: Option[Int]) -> Int = {
+  let there = x.is(Some(n));
+  return if there then n else 0; //~ E-NAME-UNKNOWN
+}
+
+@guard(x.is(Some(n)) implies n > 0 else Low, n < 9 else High) //~ E-NAME-UNKNOWN
+rule weak(x: Option[Int]) = { return; }

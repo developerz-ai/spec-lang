@@ -4,62 +4,45 @@ use super::params::{body_expr, new_field};
 use crate::error::IrError;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::R;
+use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::Binding;
 use crate::names::NameTarget;
 use crate::program::*;
-use crate::ty::Ty;
+use crate::ty::{TraceSet, Ty};
 use spec_lang_syntax::ast::{self, BinOp as AstBin, ExprKind as AK, Tail};
 use spec_lang_syntax::{FileId, Span};
 
-/// The built-in module 0, `core`, holding `Option` and `Result`.
+/// Module 0, `core`, with the two sums that no source can write yet: `Option` and `Result`.
 pub(crate) fn add_core(prog: &mut Program) {
     let span = Span::new(FileId(u32::MAX), 0, 0);
-    prog.modules.push(Module {
-        id: ModuleId(0),
-        name: "core".into(),
-        path: String::new(),
-        uses: Vec::new(),
-        vocabularies: Vec::new(),
-        decls: vec![DeclRef::Type(TypeId(0)), DeclRef::Type(TypeId(1))],
-        library: None,
-        ast: None,
-    });
-    let info = DeclInfo {
-        module: ModuleId(0),
-        name: "Option".into(),
-        span,
-        name_span: span,
-        is_pub: true,
-        why: None,
-        why_span: None,
-    };
-    let some = Variant {
-        name: "Some".into(),
-        fields: vec![Field { name: "value".into(), ty: Ty::Unit, default: None, span }],
-        span,
-    };
+    let mut core = Module::new(ModuleId(0), "core".into(), String::new(), None);
+    core.library = Some("core".into());
+    core.decls = vec![DeclRef::Type(TypeId(0)), DeclRef::Type(TypeId(1))];
+    prog.modules.push(core);
+    let info = |name: &str| DeclInfo { is_pub: true, ..DeclInfo::new(ModuleId(0), name, span, span) };
+    let field = |name: &str| Field { name: name.into(), ty: Ty::Unit, default: None, labels: Vec::new(), span };
+    let some = Variant { name: "Some".into(), fields: vec![field("value")], span };
     let none = Variant { name: "none".into(), fields: Vec::new(), span };
-    prog.types.push(TypeDecl { info: info.clone(), def: TypeDef::Sum(vec![some, none]) });
+    prog.types.push(TypeDecl { info: info("Option"), generics: Vec::new(), def: TypeDef::Sum(vec![some, none]) });
     prog.option_type = TypeId(0);
-    let field = |name: &str| Field { name: name.into(), ty: Ty::Unit, default: None, span };
     let ok = Variant { name: "Ok".into(), fields: vec![field("value")], span };
     let err = Variant { name: "Err".into(), fields: vec![field("error")], span };
-    prog.types.push(TypeDecl { info: DeclInfo { name: "Result".into(), ..info }, def: TypeDef::Sum(vec![ok, err]) });
+    prog.types.push(TypeDecl { info: info("Result"), generics: Vec::new(), def: TypeDef::Sum(vec![ok, err]) });
     prog.result_type = TypeId(1);
 }
 
 impl Lowerer {
     pub(super) fn declare_type(&mut self, info: DeclInfo) -> DeclRef {
-        self.prog.types.push(TypeDecl { info, def: TypeDef::Alias(Ty::Unit) });
+        self.prog.types.push(TypeDecl { info, generics: Vec::new(), def: TypeDef::Alias(Ty::Unit) });
         DeclRef::Type(TypeId(next_id(self.prog.types.len() - 1)))
     }
 
     /// Pass 4: what a `type` declaration is. Sum variants enter the scope here.
     pub(crate) fn classify_type(&mut self, t: TypeId, decl: &ast::Decl) {
         let m = self.prog.ty(t).info.module;
+        self.prog.types[t.index()].generics.clone_from(&self.generics);
         let body = match (&decl.params, &decl.tail) {
-            (Some(_), Tail::Semi) => {
+            (Some(_), Tail::Semi | Tail::Children(_)) => {
                 self.prog.types[t.index()].def = TypeDef::Record(Vec::new());
                 return;
             }
@@ -71,11 +54,21 @@ impl Lowerer {
         };
         let mut alts = Vec::new();
         flatten_bar(body, &mut alts);
-        if alts.len() == 1 {
-            return; // an alias, lowered in pass 5
+        // The name of a rule is the set of its events, so one says that all of them are: `type Loss = tank.down;`.
+        let cx = Cx::new(m, BodyKind::Value);
+        let is_rule = |a: &&ast::Expr| matches!(self.binding_of(&cx, a), Some(Ok(Binding::Decl(DeclRef::Rule(_)))));
+        if alts.iter().any(is_rule) {
+            self.prog.types[t.index()].def = TypeDef::Rules(TraceSet::default());
+            return;
         }
-        if alts.iter().all(|a| matches!(a.kind, AK::Field(..))) {
-            self.prog.types[t.index()].def = TypeDef::Rules(Vec::new());
+        // One name is an alias, lowered in pass 6; `file(path: Text)` is a sum of one variant, for no type is a call.
+        if alts.len() == 1 && !matches!(alts[0].kind, AK::Call(..)) {
+            return;
+        }
+        // No variant is written `a.b`, so one such name says that all of them are rules and rule sets.
+        let dotted = |a: &&ast::Expr| matches!(a.kind, AK::Field(..));
+        if alts.iter().any(dotted) && alts.iter().all(|a| dotted(a) || a.as_name().is_some()) {
+            self.prog.types[t.index()].def = TypeDef::Rules(TraceSet::default());
             return;
         }
         let mut variants = Vec::new();
@@ -96,29 +89,64 @@ impl Lowerer {
                     }
                 },
                 _ => {
-                    self.err(IrError::unsupported(alt.span, "an alternative that is neither a variant nor a rule"));
+                    let what = "an alternative that is neither a variant nor a rule";
+                    let e = IrError::unsupported(alt.span, what);
+                    self.err(e.with_note("each alternative is a name: `type Size = Small | Large;`"));
                     return;
                 }
             };
-            if let Ok(Binding::Decl(DeclRef::Type(_))) = self.scopes.lookup(m, &name) {
+            let is_type = matches!(self.scopes.lookup(m, &name), Ok(Binding::Decl(DeclRef::Type(_))));
+            if is_type || self.generics.iter().any(|g| g.name == name) {
                 self.err(IrError::unsupported(span, format!("a union of existing types ({name} is a type)")));
                 return;
             }
             let tag = next_id(variants.len());
             self.sigs.insert(crate::expr::Callee::Variant(t, tag), sig);
+            if let AK::Call(_, args) = &alt.kind {
+                self.written.insert(crate::expr::Callee::Variant(t, tag), args.iter().map(|a| a.span).collect());
+            }
             if self.scopes.own[m.index()].insert(name.clone(), Binding::Variant(t, tag)).is_some() {
                 self.err(IrError::error("E-NAME-AMBIG", span, format!("{name} is declared twice")));
             }
             self.record(span, NameTarget::Variant(t, tag));
             variants.push(Variant { name, fields: Vec::new(), span });
         }
+        self.first_letters(m, &variants);
         self.prog.types[t.index()].def = TypeDef::Sum(variants);
+    }
+
+    /// A variant begins with a capital letter, so that a pattern can tell a misspelt one from a name it binds. The sums
+    /// that a note or a call takes as a word, `floor` or `wrap`, are all small instead: those of a `vocab.slg`, and of a
+    /// module that declares notes.
+    fn first_letters(&mut self, m: ModuleId, variants: &[Variant]) {
+        let Some(first) = variants.first() else { return };
+        let file = self.prog.sources.get(first.span.file).map_or("", |f| f.path.as_str());
+        let has_words =
+            file.rsplit('/').next() == Some("vocab.slg") || self.prog.notes.iter().any(|n| n.info.module == m);
+        let small = has_words && !is_capital(&first.name);
+        for v in variants.iter().filter(|v| is_capital(&v.name) == small) {
+            let (is, name) = if small { ("small", snake(&v.name)) } else { ("capital", pascal(&v.name)) };
+            let why = if small {
+                "the variants of a sum are all small or all capital"
+            } else {
+                "a small name in a pattern is a new one"
+            };
+            self.err(
+                IrError::error("E-NAME-KIND", v.span, format!("the variant `{}` begins with a {is} letter", name))
+                    .with_expected(name.clone(), v.name.clone())
+                    .with_note(why)
+                    .with_edit(v.span, name),
+            );
+        }
     }
 
     pub(super) fn type_signature(&mut self, t: TypeId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let def = std::mem::replace(&mut self.prog.types[t.index()].def, TypeDef::Alias(Ty::Unit));
         let def = match def {
-            TypeDef::Record(_) => TypeDef::Record(self.lower_fields(m, decl.params.as_deref().unwrap_or(&[]))?),
+            TypeDef::Record(_) => match self.prog.device_of(t) {
+                Some(d) => TypeDef::Record(self.registers(d, m, decl)?),
+                None => TypeDef::Record(self.lower_fields(m, decl.params.as_deref().unwrap_or(&[]))?),
+            },
             TypeDef::Sum(mut variants) => {
                 let body = body_expr(decl);
                 let mut alts = Vec::new();
@@ -140,6 +168,7 @@ impl Lowerer {
                                 name: new_field(&fields, n)?,
                                 ty: self.lower_ty(m, &a.value)?,
                                 default: None,
+                                labels: Vec::new(),
                                 span: a.span,
                             });
                         }
@@ -148,10 +177,8 @@ impl Lowerer {
                 }
                 TypeDef::Sum(variants)
             }
-            TypeDef::Rules(_) => match body_expr(decl) {
-                Some(b) => TypeDef::Rules(self.rule_set(m, b)?),
-                None => TypeDef::Rules(Vec::new()),
-            },
+            // Known since pass 5.
+            TypeDef::Rules(set) => TypeDef::Rules(set),
             TypeDef::Alias(_) => match body_expr(decl) {
                 Some(b) => TypeDef::Alias(self.lower_ty(m, b)?),
                 None => return Err(IrError::unsupported(decl.span, "this form of `type`")),
@@ -160,6 +187,31 @@ impl Lowerer {
         self.prog.types[t.index()].def = def;
         Ok(())
     }
+}
+
+fn is_capital(name: &str) -> bool {
+    name.starts_with(char::is_uppercase)
+}
+
+/// `on_hold` as `OnHold`.
+fn pascal(name: &str) -> String {
+    let word = |w: &str| {
+        let mut rest = w.chars();
+        rest.next().into_iter().flat_map(char::to_uppercase).chain(rest).collect::<String>()
+    };
+    name.split('_').map(word).collect()
+}
+
+/// `OnHold` as `on_hold`.
+fn snake(name: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in name.chars().enumerate() {
+        if c.is_uppercase() && i > 0 {
+            out.push('_');
+        }
+        out.extend(c.to_lowercase());
+    }
+    out
 }
 
 /// The alternatives of `a | b | c`.

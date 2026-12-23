@@ -1,0 +1,85 @@
+// sheet.writer: a formula as text, with the parentheses it needs and no others.
+
+use sheet.formula;
+use sheet.formula.Expr;
+use sheet.formula.Ref;
+use sheet.formula.Area;
+use sheet.formula.Reckoning;
+use sheet.formula.Op;
+use sheet.number.Literal;
+use sheet.number.spelled;
+use sheet.cell.letters;
+
+const leaf_strength: Int = 8;
+
+fn strength(e: Expr) -> Int = match e {
+  Two(op, _, _) => formula.strength(op);
+  Percent(_) => formula.percent_strength;
+  Negated(_) => formula.negation_strength;
+  Amount(_) => leaf_strength;
+  Quote(_) => leaf_strength;
+  Truth(_) => leaf_strength;
+  Fault(_) => leaf_strength;
+  At(_) => leaf_strength;
+  Many(_) => leaf_strength;
+  Call(_, _) => leaf_strength;
+  Unknown(_, _) => leaf_strength;
+  Named(_) => leaf_strength;
+}
+
+@cases(Ref(1, col: 1) -> "A1", Ref(12, col: 28, row_fixed: true, col_fixed: true) -> "$AB$12")
+fn ref_text(r: Ref) -> Text = {
+  let col = if r.col_fixed then "$" else "";
+  let row = if r.row_fixed then "$" else "";
+  return "{col}{letters(r.col)}{row}{r.row}";
+}
+
+@why("a quote mark inside a text is written twice")
+pub fn quoted(t: Text) -> Text = {
+  let doubled = t.replace("\"", new: "\"\"");
+  return "\"{doubled}\"";
+}
+
+fn area_text(a: Area) -> Text = "{ref_text(a.from)}:{ref_text(a.to)}";
+
+fn call_text(name: Text, args: List[Expr]) -> Text = {
+  let inside = args.map(text(it)).join(",");
+  return "{name}({inside})";
+}
+
+@why("parentheses only where the text would be read as another formula without them")
+fn within(e: Expr, least: Int) -> Text = if strength(e) < least then "({text(e)})" else text(e);
+
+@cases(
+  Two(
+    Reckon(Minus),
+    left: Amount(Literal(1)),
+    right: Two(Reckon(Minus), left: Amount(Literal(2)), right: Amount(Literal(3))),
+  ) -> "1-(2-3)",
+  Two(
+    Reckon(Minus),
+    left: Two(Reckon(Minus), left: Amount(Literal(1)), right: Amount(Literal(2))),
+    right: Amount(Literal(3)),
+  ) -> "1-2-3",
+  Negated(Two(Reckon(Power), left: Amount(Literal(2)), right: Amount(Literal(2)))) -> "-(2^2)",
+  Two(Reckon(Power), left: Negated(Amount(Literal(2))), right: Amount(Literal(2))) -> "-2^2",
+  Quote("say \"hi\"") -> "\"say \"\"hi\"\"\"",
+)
+@fails(DivByZero)
+pub fn text(e: Expr) -> Text = match e {
+  Amount(n) => spelled(n);
+  Quote(t) => quoted(t);
+  Truth(on) => if on then "TRUE" else "FALSE";
+  Fault(code) => formula.code_text(code);
+  At(r) => ref_text(r);
+  Many(a) => area_text(a);
+  Negated(x) => "-{within(x, least: formula.negation_strength)}";
+  Percent(x) => "{within(x, least: formula.percent_strength)}%";
+  Two(op, a, b) => {
+    let mine = formula.strength(op);
+    return "{within(a, least: mine)}{formula.sign(op)}{within(b, least: mine + 1)}";
+  }
+  Call(f, args) => call_text(formula.func_text(f), args: args);
+  Unknown(name, args) => call_text(name, args: args);
+  Named(name) => name;
+}

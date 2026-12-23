@@ -3,26 +3,27 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_engine::{Halt, Interp, Outcome, Value};
-use spec_lang_ir::{Program, load_sources};
+use spec_lang_ir::load_sources;
+use spec_lang_types::Checked;
 
-fn program(src: &str) -> Program {
+fn program(src: &str) -> Checked {
     let text = format!("use cli;\n{src}");
     match load_sources(vec![("m".into(), "m.slg".into(), text)]) {
-        Ok(p) => p,
+        Ok(p) => Checked::typed(p).unwrap(),
         Err(f) => panic!("{}", f.render()),
     }
 }
 
-fn rule(p: &Program, name: &str) -> spec_lang_ir::RuleId {
-    spec_lang_ir::RuleId(p.rules.iter().position(|r| r.info.name == name).unwrap() as u32)
+fn rule(p: &Checked, name: &str) -> spec_lang_ir::RuleId {
+    spec_lang_ir::RuleId(p.prog.rules.iter().position(|r| r.info.name == name).unwrap() as u32)
 }
 
-fn func(p: &Program, name: &str) -> spec_lang_ir::FnId {
-    spec_lang_ir::FnId(p.fns.iter().position(|r| r.info.name == name).unwrap() as u32)
+fn func(p: &Checked, name: &str) -> spec_lang_ir::FnId {
+    spec_lang_ir::FnId(p.prog.fns.iter().position(|r| r.info.name == name).unwrap() as u32)
 }
 
-fn call(p: &Program, it: &mut Interp<'_>, name: &str, args: Vec<Value>) -> Result<Value, Halt> {
-    it.call_fn(func(p, name), args.into_iter().map(Some).collect())
+fn call(p: &Checked, it: &mut Interp<'_>, name: &str, args: Vec<Value>) -> Result<Value, Halt> {
+    it.call_fn(func(p, name), &[], args.into_iter().map(Some).collect())
 }
 
 #[test]
@@ -52,7 +53,7 @@ fn guards_run_in_order_and_a_failure_inside_one_is_its_error() {
 #[test]
 fn missing_keys_fail_and_else_handles_them() {
     let p = program(
-        "fn get(m: Map[Int, Text], k: Int) -> Text = m[k];\nfn or(m: Map[Int, Text], k: Int) -> Text = m[k] else \"-\";\n\
+        "fn get(m: Map[Int, Text], k: Int) -> Text = m[k];\nfn given(m: Map[Int, Text], k: Int) -> Text = m[k] else \"-\";\n\
          fn opt(m: Map[Int, Text], k: Int) -> Text = m.get(k) else \"-\";",
     );
     let mut it = Interp::new(&p).unwrap();
@@ -60,7 +61,7 @@ fn missing_keys_fail_and_else_handles_them() {
     assert!(
         matches!(call(&p, &mut it, "get", vec![empty.clone(), Value::Int(1)]), Err(Halt::Fail(f)) if f.name == "Missing")
     );
-    assert_eq!(call(&p, &mut it, "or", vec![empty.clone(), Value::Int(1)]).unwrap(), Value::text("-"));
+    assert_eq!(call(&p, &mut it, "given", vec![empty.clone(), Value::Int(1)]).unwrap(), Value::text("-"));
     assert_eq!(call(&p, &mut it, "opt", vec![empty, Value::Int(1)]).unwrap(), Value::text("-"));
 }
 
@@ -99,21 +100,53 @@ fn collections_are_ordered_and_sort_is_stable() {
 }
 
 #[test]
-fn integers_stop_instead_of_wrapping_and_division_is_a_question() {
-    let p = program("fn sq(x: Int) -> Int = x * x;\nfn half(x: Int) -> Int = x / 2;\nfn m(x: Int) -> Int = x mod 3;");
+fn integers_stop_instead_of_wrapping() {
+    let p = program("fn sq(x: Int) -> Int = x * x;\nfn m(x: Int) -> Int = x mod 3;");
     let mut it = Interp::new(&p).unwrap();
     assert!(
         matches!(call(&p, &mut it, "sq", vec![Value::Int(i128::MAX)]), Err(Halt::Fatal(d)) if d.code == "E-RUNTIME")
-    );
-    assert!(
-        matches!(call(&p, &mut it, "half", vec![Value::Int(4)]), Err(Halt::Fatal(d)) if d.code == "E-OPEN" && d.alternatives.len() == 2)
     );
     assert_eq!(call(&p, &mut it, "m", vec![Value::Int(-1)]).unwrap(), Value::Int(2));
 }
 
 #[test]
+fn a_name_that_stands_twice_in_a_pattern_is_bound_once_and_then_compared() {
+    let p = program(
+        "type Move = Go(from: Int, to: Int) | Stay;\nfn twins(p: (Int, Int)) -> Bool = p.is((n, n));\n\
+         fn round(m: Move) -> Int = match m { Go(n, to: n) => n; Go(_, _) => -1; Stay => 0; }\n\
+         fn rounds() -> List[Int] = [round(Go(4, to: 4)), round(Go(4, to: 5)), round(Stay)];",
+    );
+    let mut it = Interp::new(&p).unwrap();
+    let pair = |a, b| Value::Tuple(std::rc::Rc::new(vec![Value::Int(a), Value::Int(b)]));
+    assert_eq!(call(&p, &mut it, "twins", vec![pair(2, 2)]).unwrap(), Value::Bool(true));
+    assert_eq!(call(&p, &mut it, "twins", vec![pair(2, 3)]).unwrap(), Value::Bool(false));
+    assert_eq!(call(&p, &mut it, "rounds", vec![]).unwrap(), Value::list([4, -1, 0].map(Value::Int).to_vec()));
+}
+
+#[test]
+fn a_claim_in_a_type_argument_is_checked_where_the_type_is_written() {
+    let p = program(
+        "type Small = 1..=3;\ntype Pair[T](first: T, second: T);\nstate best: Pair[Small] = Pair(1, 2);\n\
+         rule take(n: Int) = { best = Pair(1, n); }\nrule raise(n: Int) = { best.second = n; }\n\
+         fn twin[T](x: T) -> Pair[T] = Pair(x, x);\nfn of_small(n: Int) -> Pair[Int] = twin[Small](n);\n\
+         fn built(n: Int) -> Pair[Int] = Pair[Small](n, 1);\nfn free(n: Int) -> Pair[Int] = twin(n);",
+    );
+    let mut it = Interp::new(&p).unwrap();
+    let broken = |h: Halt| assert!(format!("{h:?}").contains("E-CLAIM"), "{h:?}");
+    for name in ["take", "raise"] {
+        assert!(matches!(it.step(rule(&p, name), vec![Value::Int(3)]).unwrap(), Outcome::Ok(_)), "{name}");
+        broken(it.step(rule(&p, name), vec![Value::Int(4)]).unwrap_err());
+    }
+    for name in ["of_small", "built"] {
+        call(&p, &mut it, name, vec![Value::Int(3)]).unwrap();
+        broken(call(&p, &mut it, name, vec![Value::Int(4)]).unwrap_err());
+    }
+    call(&p, &mut it, "free", vec![Value::Int(4)]).unwrap();
+}
+
+#[test]
 fn unsupported_forms_are_errors_with_a_place() {
-    let f = load_sources(vec![("m".into(), "m.slg".into(), "const t = 10ms;\n".into())]).unwrap_err();
+    let f = load_sources(vec![("m".into(), "m.slg".into(), "const t = re\"3kg\";\n".into())]).unwrap_err();
     assert_eq!(f.errors[0].code, "E-UNSUPPORTED");
     assert!(f.errors[0].human(&f.sources).contains("m.slg:1:11"));
 }
@@ -141,7 +174,7 @@ fn a_handled_inner_refusal_undoes_the_inner_rules_writes_and_lines() {
     let p = program(
         "state n: Int = 0;\n\
          rule inner() -> Int = { n = n + 5; out.line(\"inner\"); fail No; }\n\
-         rule outer() -> Int = { n = 1; out.line(\"outer\"); let got = inner() else 0 - 1; n = n + 1; return got; }",
+         rule outer() -> Int = { n = 1; out.line(\"outer\"); let got = inner() else -1; n = n + 1; return got; }",
     );
     let mut it = Interp::new(&p).unwrap();
     assert!(matches!(it.step(rule(&p, "outer"), vec![]).unwrap(), Outcome::Ok(Value::Int(-1))));
@@ -153,15 +186,12 @@ fn a_handled_inner_refusal_undoes_the_inner_rules_writes_and_lines() {
 fn a_tuple_of_one_is_not_its_item() {
     let p = program(
         "fn one(t: (Int,)) -> Int = match t { (y,) => y; }\n\
-         fn pair(t: (Int, Int)) -> Int = match t { (y,) => 1; _ => 2; }\n\
          fn shown(n: Int) -> Text = \"{(n,)} {(n, n)}\";\n\
          fn grouped(n: Int) -> Int = match n { (y) => y; }",
     );
     let mut it = Interp::new(&p).unwrap();
     let tuple = |xs: &[i128]| Value::Tuple(std::rc::Rc::new(xs.iter().map(|n| Value::Int(*n)).collect()));
     assert_eq!(call(&p, &mut it, "one", vec![tuple(&[7])]).unwrap(), Value::Int(7));
-    assert!(matches!(call(&p, &mut it, "one", vec![tuple(&[7, 8])]), Err(Halt::Fatal(d)) if d.code == "E-CLAIM"));
-    assert_eq!(call(&p, &mut it, "pair", vec![tuple(&[7, 8])]).unwrap(), Value::Int(2));
     assert_eq!(call(&p, &mut it, "shown", vec![Value::Int(2)]).unwrap(), Value::text("(2,) (2, 2)"));
     assert_eq!(call(&p, &mut it, "grouped", vec![Value::Int(2)]).unwrap(), Value::Int(2));
 }
@@ -170,15 +200,15 @@ fn a_tuple_of_one_is_not_its_item() {
 fn the_empty_group_is_a_pattern_of_its_one_value() {
     let p = program("fn f(o: Option[()]) -> Int = match o { Some(()) => 1; none => 2; }");
     let mut it = Interp::new(&p).unwrap();
-    let some = Value::Variant(p.option_type, spec_lang_ir::SOME_TAG, std::rc::Rc::new(vec![Value::Unit]));
+    let some = Value::Variant(p.prog.option_type, spec_lang_ir::SOME_TAG, std::rc::Rc::new(vec![Value::Unit]));
     assert_eq!(call(&p, &mut it, "f", vec![some]).unwrap(), Value::Int(1));
 }
 
 #[test]
 fn a_rule_set_holds_each_rule_once() {
     let p = program("rule a() = { }\nrule b() = { }\nlaw l(t: Trace[b | a | b | a]) = t.steps.size >= 0;");
-    let (_, traced) = p.laws[0].trace().unwrap();
-    assert_eq!(traced, [rule(&p, "b"), rule(&p, "a")]);
+    let (_, traced) = p.prog.laws[0].trace().unwrap();
+    assert_eq!(traced.rules, [rule(&p, "b"), rule(&p, "a")]);
 }
 
 #[test]
@@ -200,7 +230,7 @@ fn a_write_keeps_every_type_around_it() {
     assert!(broken(step("move", 1, 6)));
     assert!(broken(step("put", 3, 0)));
     assert!(matches!(step("move", 3, 0).unwrap(), Outcome::Refused(f) if f.name == "Missing"));
-    let world = spec_lang_engine::display::show(&p, &it.world.states[0]);
+    let world = spec_lang_engine::display::show(&p.prog, &it.world.states[0]);
     assert_eq!(world, "Map(1 -> Raw(5, hi: 5), 2 -> Raw(0, hi: 5))");
 }
 
@@ -215,7 +245,7 @@ fn a_fork_has_the_world_of_its_base_and_a_full_budget() {
         (d.code, d.message.as_str()),
         ("E-RUNTIME", "the evaluation budget ran out (a loop that does not end?)")
     );
-    assert_eq!(it.steps_left, 0);
+    assert_eq!(it.steps_left(), 0);
     other.step(rule(&p, "up"), vec![]).unwrap();
     assert_eq!((&it.world.states[0], &other.world.states[0]), (&Value::Int(2), &Value::Int(3)));
 }

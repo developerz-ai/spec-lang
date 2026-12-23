@@ -1,0 +1,13 @@
+type Ring(head: Atomic[u32] = 0, tail: Atomic[u32] = 0);
+state ring: Ring;
+state hits: Atomic[u32];
+
+fn waiting(r: Ring) -> Int = r.tail.int; //~ E-ALTITUDE
+
+rule count() -> u32 = {
+  return hits; //~ E-ALTITUDE
+}
+
+rule copied() -> Ring = machine {
+  return ring; //~ E-ALTITUDE
+}

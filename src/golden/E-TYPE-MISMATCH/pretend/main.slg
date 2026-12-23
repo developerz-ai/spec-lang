@@ -1,0 +1,21 @@
+// What a pretend is told, holds, does and answers.
+@uses(mail.write)
+handler mail {
+  @uses(mail.write)
+  rule send(to: Text);
+  fn left -> Int;
+}
+
+handler Kept(most: Int, sent: mut List[Text] = [1]) = { //~ E-TYPE-MISMATCH
+  mail.send(to) -> sent.push(most); //~ E-TYPE-MISMATCH
+  mail.left -> "none"; //~ E-TYPE-MISMATCH
+}
+
+@uses(mail.write)
+rule greet() = { mail.send("ana"); }
+
+@given(Kept("3")) //~ E-TYPE-MISMATCH
+test told_another = { greet(); }
+
+@given(Kept(3))
+test told = { greet(); }

@@ -2,9 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lock } from "./lock.ts";
+import { lock } from "../lib/lock.ts";
 import { Pool, shards } from "./pool.ts";
 import { capture } from "./process.ts";
+import { against } from "./target.ts";
+import { parseStat } from "./usage.ts";
 
 describe("the pool", () => {
   it("starts the most expensive first and never runs more than its slots", async () => {
@@ -45,12 +47,34 @@ describe("the pool", () => {
 });
 
 describe("a command", () => {
-  it("that gives no answer is ended with everything it started, and says so", async () => {
-    const ran = await capture(["bash", "-c", "echo started; sleep 60 & sleep 60"], 0.3);
-    expect(ran.code).toBe(124);
-    expect(ran.out).toBe("started\n");
-    expect(ran.err).toBe("no answer in 0.3 s");
-    expect(ran.cost.wall).toBeLessThan(30);
+  // Far off for what is tested, near enough that a limit which does not work turns a test red.
+  const far = { cpu: 60, idle: 60, clock: 40 };
+  // Should nothing end it, the shell does.
+  const compute = "ulimit -t 50; while :; do :; done";
+
+  it("that computes for ever is ended by the processor time of all it started", async () => {
+    const ran = await capture(["bash", "-c", `echo started; (${compute}) & (${compute}) & wait`], { ...far, cpu: 1 });
+    expect([ran.code, ran.ended, ran.out]).toEqual([124, "cpu", "started\n"]);
+    expect(ran.err).toBe("no answer in 1 s of processor time");
+    expect(ran.cost.cpu).toBeGreaterThanOrEqual(1);
+  }, 120_000);
+
+  it("that waits for ever is ended, with everything it started, because it uses no processor", async () => {
+    const ran = await capture(["bash", "-c", "echo started; sleep 90 & sleep 90"], { ...far, idle: 2 });
+    expect([ran.code, ran.ended, ran.out]).toEqual([124, "idle", "started\n"]);
+    expect(ran.err).toBe("no answer, and 2 s without using the processor: it waits for what does not come");
+    expect(ran.cost.wall).toBeLessThan(60);
+  }, 120_000);
+
+  it("that gets on and is ended by the clock did not fail to answer", async () => {
+    const ran = await capture(["bash", "-c", compute], { ...far, clock: 2 });
+    expect([ran.code, ran.ended]).toEqual([124, "clock"]);
+    expect(ran.err).toMatch(/^the machine was busy: \d+\.\d s of processor time in 2 s by the clock, which ended it$/);
+  }, 120_000);
+
+  it("is known by its group, whatever its name is", () => {
+    const line = "4242 (a) b (c) S 1 4240 4240 0 -1 4194560 1 2 3 4 150 50 1000 300 20 0 1 0 99 0 0";
+    expect(parseStat(line)).toEqual({ group: 4240, seconds: 15 });
   });
 
   it("gives its code, its output and what it cost", async () => {
@@ -84,7 +108,7 @@ describe("the lock", () => {
     const path = join(dir, "rust");
     // Each round leaves a dead process's lock, as a run that was killed does, and all of them go for it together.
     const waiter = `
-      const { lock } = await import(${JSON.stringify(join(import.meta.dir, "lock.ts"))});
+      const { lock } = await import(${JSON.stringify(join(import.meta.dir, "../lib/lock.ts"))});
       const { mkdirSync, rmdirSync, writeFileSync } = await import("node:fs");
       while (Date.now() < Number(process.argv[1])) {}
       const release = await lock(${JSON.stringify(path)}, () => {});
@@ -104,4 +128,18 @@ describe("the lock", () => {
     expect(readdirSync(dir)).toEqual([]);
     rmSync(dir, { recursive: true });
   }, 60_000);
+});
+
+describe("a side that answered", () => {
+  const passes = (digest: string) => new Map([["m.t", { status: "pass" as const, digest }]]);
+
+  it("is judged by the engine", () => {
+    expect(against(passes("a"), passes("a"), "ruby", "ran")).toEqual({ name: "ruby", problems: [], outcome: "ran" });
+    expect(against(passes("a"), passes("b"), "ruby", "known").problems).toHaveLength(1);
+  });
+
+  it("is not judged when the engine is not: that is neither agreement nor disagreement", () => {
+    const side = against(undefined, passes("a"), "ruby", "ran");
+    expect([side.outcome, side.problems[0]]).toEqual(["unjudged", "not judged"]);
+  });
 });

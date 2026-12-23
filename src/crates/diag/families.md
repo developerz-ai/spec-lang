@@ -6,7 +6,7 @@ A model learns the families of [`07-agent-loop.md`](../../../docs/idea/07-agent-
 |---|---|
 | `E-PARSE` | `E-PARSE-LEX` |
 | `E-NAME` | `E-NAME-*` `E-KIND-UNKNOWN` |
-| `E-TYPE` | `E-TYPE-*` `E-MATCH-*` `E-UNIT-*` `E-PLACE-*` `E-EFFECT-*` `E-FAIL-*` `E-LABEL-*` `E-FLOW-*` `E-CLAIM` `E-CLAIM-*` `E-BUDGET` |
+| `E-TYPE` | `E-TYPE-*` `E-MATCH-*` `E-UNIT-*` `E-PLACE-*` `E-EFFECT-*` `E-FAIL-*` `E-LABEL-*` `E-FLOW-*` `E-CLAIM` `E-CLAIM-*` `E-BUDGET` `E-KIND-FORM` |
 | `E-NOTE-AMBIG` | `E-NOTE-AMBIG` |
 | `E-NOTE` | `E-NOTE-*` |
 | `E-ACCESS` | `E-ACCESS-*` |

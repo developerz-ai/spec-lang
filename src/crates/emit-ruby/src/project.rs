@@ -2,29 +2,10 @@
 
 use crate::file::{HEADER, Printed};
 use crate::gen_::{Gen, R};
-use crate::{checks, decls, program};
+use crate::{checks, decls, patterns, program, runtime};
+use spec_lang_diag::Diag;
 use spec_lang_emit::{Project, provenance};
-
-/// The runtime every printed program stands on, the same in every project.
-const PRELUDE: &[(&str, &str)] = &[
-    ("lib/spec.rb", include_str!("../prelude/lib/spec.rb")),
-    ("lib/spec/errors.rb", include_str!("../prelude/lib/spec/errors.rb")),
-    ("lib/spec/values.rb", include_str!("../prelude/lib/spec/values.rb")),
-    ("lib/spec/order.rb", include_str!("../prelude/lib/spec/order.rb")),
-    ("lib/spec/show.rb", include_str!("../prelude/lib/spec/show.rb")),
-    ("lib/spec/prims.rb", include_str!("../prelude/lib/spec/prims.rb")),
-    ("lib/spec/place.rb", include_str!("../prelude/lib/spec/place.rb")),
-    ("lib/spec/types.rb", include_str!("../prelude/lib/spec/types.rb")),
-    ("lib/spec/program.rb", include_str!("../prelude/lib/spec/program.rb")),
-    ("lib/spec/machine.rb", include_str!("../prelude/lib/spec/machine.rb")),
-    ("lib/spec/testing.rb", include_str!("../prelude/lib/spec/testing.rb")),
-    ("lib/spec/testing/digest.rb", include_str!("../prelude/lib/spec/testing/digest.rb")),
-    ("lib/spec/testing/rng.rb", include_str!("../prelude/lib/spec/testing/rng.rb")),
-    ("lib/spec/testing/generate.rb", include_str!("../prelude/lib/spec/testing/generate.rb")),
-    ("lib/spec/testing/suite.rb", include_str!("../prelude/lib/spec/testing/suite.rb")),
-    ("lib/spec/testing/law.rb", include_str!("../prelude/lib/spec/testing/law.rb")),
-    ("lib/spec/testing/runner.rb", include_str!("../prelude/lib/spec/testing/runner.rb")),
-];
+use spec_lang_lir::OutFile;
 
 const BIN_TEST: &str = "#!/usr/bin/env ruby
 # frozen_string_literal: true
@@ -39,10 +20,15 @@ require_relative \"../test/checks\"
 exit Spec::Testing::Runner.run(ARGV)
 ";
 
+/// The project with the runtime that its files need, which nothing may be added to after.
+pub(crate) fn finish(mut project: Project) -> Result<Vec<OutFile>, Vec<Diag>> {
+    runtime::add(&mut project);
+    project.finish()
+}
+
 /// What a tests project and an app project share.
 pub(crate) fn base(g: &Gen<'_>) -> R<Project> {
     let mut project = Project::new();
-    PRELUDE.iter().for_each(|(path, body)| project.text(*path, *body));
     let mut printed: Vec<(String, Printed)> = Vec::new();
     let mut requires = Vec::new();
     let mut checked = String::new();
@@ -59,6 +45,10 @@ pub(crate) fn base(g: &Gen<'_>) -> R<Project> {
     }
     project.add(provenance::file(printed.iter().map(|(path, file)| (path.as_str(), file.lines.as_slice()))));
     printed.into_iter().for_each(|(path, file)| project.text(path, file.text));
+    if !g.lir.patterns.is_empty() {
+        project.text("lib/patterns.rb", patterns::file(&g.lir.patterns));
+        requires.insert(0, "patterns");
+    }
     project.text("lib/program.rb", program::file(g, &requires)?);
     project.text(
         "test/checks.rb",

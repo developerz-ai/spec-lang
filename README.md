@@ -18,11 +18,22 @@
 ## Try it
 
 ```bash
+cargo install --locked --git https://github.com/developerz-ai/spec-lang spec-lang-cli   # Rust 1.100 or newer
+spec-lang init coffee --app cli && cd coffee
+spec-lang test                 # examples and tests pass, and no trace of calls breaks the law
+spec-lang run cards.buy ana    # what a call answers and changes, without building anything
+spec-lang build                # print the app; the line it says starts it
+spec-lang explain              # the language in ten lessons, and every message explained
+```
+
+`init` says which line to take out next. The test still passes and the code reads fine; the law breaks, because random calls found what nobody asked: what if somebody joins a card with itself? [`docs/learn`](docs/learn/README.md) leads there in ten short steps.
+
+The same in a browser, with laws that break while you type:
+
+```bash
 play/bin/build                 # the interpreter as WebAssembly, in one page
 xdg-open play/dist/index.html  # no server, no network
 ```
-
-Three tests pass and the code reads fine. The law still breaks, because random calls found what nobody asked: what if Bob pays Bob?
 
 <p align="center"><img src="play/page.png" width="900" alt="The playground: a ledger program on the left; on the right the law that a transfer neither makes money nor loses it, false after two calls, with every step and the balance before and after"></p>
 
@@ -38,7 +49,7 @@ One rule from the [todo POC](pocs/todo-app/README.md), and the Ruby that `spec-l
 ```slg
 @why("finishing is one step, and only open work can finish")
 @on(cli("done"))
-@uses(tasks.write, out.write)
+@uses(tasks[no].write, out.write)
 @guard(no in tasks else NoTask,
        tasks[no].status == Open else AlreadyDone)
 pub rule done(no: TaskNo) = {
@@ -77,7 +88,7 @@ end
 
 The left side is all anyone writes. `spec-lang test` checks it in memory, with no database, disk or network. The same source also builds to Rust, TypeScript and C++, and the command line, the JSON store, file locking and the tests around this rule are derived, not written. The Ruby is one method of its module, de-indented ([full file](pocs/todo-app/gen/ruby/lib/todo/board.rb)); the test is abridged from [scenarios.slg](pocs/todo-app/src/todo/tests/scenarios.slg).
 
-> **Status: early, `As of 2026-12-21`.** The present tense below describes the design. What runs: the toolchain in [`src/`](src/README.md) parses every spec-lang block in these docs, checks, lints and tests programs, and compiles them to Rust, TypeScript, Ruby and C++. On [the judge's programs](src/corpus/README.md), the [todo POC](pocs/todo-app/README.md) and the [platformer](pocs/platformer/README.md) among them, the compiled code answers every check as the engine does; it is not optimised. Forms the engine does not run are refused: [the status, form by form](docs/idea/README.md#what-runs).
+> **Status: early, `As of 2026-12-22`.** The present tense below describes the design. What runs: the toolchain in [`src/`](src/README.md) parses every spec-lang block in these docs, checks, lints and tests programs, edits them by name, serves models (`spec-lang mcp`) and editors (`spec-lang lsp`), and compiles them to Rust, TypeScript, Ruby and C++. On [the judge's programs](src/corpus/README.md), the [todo POC](pocs/todo-app/README.md) and the [platformer](pocs/platformer/README.md) among them, the compiled code answers every check as the engine does; it is not optimised. Forms the engine does not run are refused: [the status, form by form](docs/idea/README.md#what-runs).
 
 > **If you are a coding agent**, read the [language card](docs/idea/01-language-card.md) first: the whole language on one page.
 
@@ -108,7 +119,7 @@ type SeatNo = 1..=200;
 state seats: Map[SeatNo, Seat];
 
 @why("a buyer gets ten minutes to pay")
-@uses(seats.write, clock.read)
+@uses(seats[n].write, clock.read)
 @guard(open(seats[n], now()) else Taken)
 pub rule hold(by: Id[User], n: SeatNo) -> Time = {
   let until = now() + 10min;
@@ -202,7 +213,7 @@ fn total(m: Map[Id[Account], Account], of: Currency) -> Cents =
   m.values.filter(it.currency == of).sum(x => x.balance);
 
 @idempotent(request)
-@uses(accounts.write)
+@uses(accounts[from].write, accounts[to].write)
 @guard(from != to else SameAccount)
 @guard(accounts[from].currency == accounts[to].currency else CurrencyMismatch)
 @guard(accounts[from].balance >= amount else Insufficient)

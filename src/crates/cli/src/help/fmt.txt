@@ -1,0 +1,9 @@
+Write .slg files in the one layout.
+
+usage: spec-lang fmt [--check] <path>...
+
+  --check             only name the files that are laid out otherwise, `slg` fences of .md files too
+
+Examples
+  spec-lang fmt .                       every .slg file here and below
+  spec-lang fmt --check cards.slg

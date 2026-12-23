@@ -1,0 +1,31 @@
+handler mail {
+  rule send(to: Text);
+  test sent -> List[Text];
+}
+
+handler post {
+  rule send(to: Text);
+  test sent -> List[Text];
+}
+
+handler Mixed(all: mut List[Text] = []) = {
+  mail.send(to) -> all.push(to);
+  post.sent -> all; //~ E-LIB-FORM
+}
+
+handler Again(all: mut List[Text] = []) = {
+  mail.send(to) -> all.push(to);
+  mail.send(to) -> all.push(to); //~ E-LIB-FORM
+}
+
+handler Short(all: mut List[Text] = []) = {
+  mail.send() -> all.push("x"); //~ E-LIB-FORM
+}
+
+handler Called(all: mut List[Text] = []) = {
+  mail.sent() -> all; //~ E-LIB-FORM
+}
+
+handler Constant(all: mut List[Text] = []) = {
+  mail.send("ana") -> all.push("x"); //~ E-LIB-FORM
+}

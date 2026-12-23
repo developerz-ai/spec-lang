@@ -1,0 +1,7 @@
+state hits: Atomic[u32];
+
+rule hit() = {
+  hits.store(1, release); //~ E-ALTITUDE
+}
+
+test read_in_order = { assert hits == 0; }

@@ -1,0 +1,13 @@
+parse   error    2 errors
+  error[E-PARSE]: expected a name, found `ref`
+    --> <dir>/main.slg:1:14-1:17
+    |
+  1 | type Payment(ref: Text, amount: Int); //~ E-PARSE
+    |              ^^^
+     = `ref` is a reserved word and names nothing: `ref_` can
+  error[E-PARSE]: expected a name, found `ref`
+    --> <dir>/main.slg:3:10-3:13
+    |
+  3 | fn total(ref: Int, in_: Int) -> Int = ref * in_; //~ E-PARSE
+    |          ^^^
+     = `ref` is a reserved word and names nothing: `ref_` can

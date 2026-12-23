@@ -1,0 +1,4 @@
+type Pair(a: Int, b: Int);
+test key = { assert Map(1 -> 2, 1 -> 3).size == 1; } //~ E-TYPE-ARITY
+test field = { assert Pair(1, b: 2).with(a: 5, a: 6).a == 6; } //~ E-TYPE-ARITY
+test no_field = { assert Pair(1, b: 2).with(c: 5).a == 1; } //~ E-TYPE-ARITY

@@ -1,0 +1,16 @@
+// An argument that is not of its type is found at the call that gives it, not at the parameter that takes it.
+type Small = Int where self < 10;
+state held: Int = 0;
+fn half(n: Small, by: Small = n * 2) -> Int = n.div(2, floor) + by;
+fn quarter(n: Int) -> Int =
+  half(3) + half(n); //~ E-CLAIM
+rule hold(n: Small) = { held = n; }
+
+test good = { assert quarter(4) == 17; hold(9); assert held == 9; }
+test by_a_fn = { assert quarter(12) == 9; }
+test by_default = { assert half(7) == 17; } //~ E-CLAIM
+test by_a_rule = {
+  hold(1);
+  assert held == 1;
+  hold(10); //~ E-CLAIM
+}

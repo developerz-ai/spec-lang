@@ -53,12 +53,17 @@ A library's runtime is `real/<lang>/` in the library's directory, and has a `run
 | `link` | what the build links |
 | `package` | a package of the language's registry and its version, `ffi 1.17.4`; may repeat |
 | `build` | a file the build runs or includes |
+| `waits` | the directory of what only an app needs in which something waits |
+| `stays` | `trigger.text`, `cli.serve`: the command that such an app has itself |
+| `keeps` | the app note without which nothing is kept between two runs, `store` |
 
 A line that starts with `#` is a comment. Any other key is `E-UNSUPPORTED`. So are a missing runtime, a role nobody provides, an app no library runs, a foreign symbol without `<library>#`, and an executable that is not a plain file name. Without the note, the executable is the app's name in kebab case.
 
-`files(into)` leaves out `runtime.conf`, dotfiles and every `README.md`, and keeps the executable bit.
+`files(into)` leaves out `runtime.conf`, dotfiles, every `README.md` and the directory `waits`, and keeps the executable bit. `files_waiting(into)` has that directory too. `takes_waits` refuses a rule with the command of `stays`, and a task of an app without the note of `keeps`.
 
 ### The app as data
+`AppModel::of` is for a target whose runtimes run a rule and end: it refuses an app in which something waits, falls due, reads the clock, takes from chance or keeps a reply. `AppModel::waiting` takes it: `waits` has the kernel's states, which a store keeps beside the app's, `falls`, whether the app can stay, and for each task the hash of what a pass evaluates by itself ([what waits](../../../libs/cli/real/README.md#what-waits)). It also has `Shape::Time`. It refuses a task that a command calls, and a timer that the app does not name.
+
 `AppModel` holds only plain data: no event and no trace. A rule the app names, or one with a trigger, must take and give plain data, and so must every state: otherwise `E-UNSUPPORTED` at the declaration. A rule that only other rules call is left out instead.
 
 - `Callable.writes` and `reads` are what a call does, through everything it calls. `uses` is what the author wrote, for messages: `check` asks for `@uses` only on `pub` rules, so an empty one says nothing.

@@ -1,0 +1,31 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does).
+bin tally-marks
+store .kept.json
+app rust TallyRust
+app ts TallyBun
+app ruby TallyRuby
+app cpp TallyCpp
+
+# case: the next call begins at the first value again
+$ ["mark"]
+> 3
+= absent
+$ ["mark"]
+> 3
+= absent
+
+# case: the variable of a store names none where the app has none
+& TALLY_MARKS_STORE=.kept.json
+$ ["mark"]
+> 3
+= absent
+$ ["mark"]
+> 3
+= absent
+
+# case: a file at that place is neither read nor written
+& TALLY_MARKS_STORE=.kept.json
+< {"version":1,"marks":3}
+$ ["mark"]
+> 3
+= {"version":1,"marks":3}

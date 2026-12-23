@@ -1,0 +1,27 @@
+{
+ "name": "access",
+ "about": "`@access`: asked first, of every call; false or a failure inside gives its error, `NotFound` by default.",
+ "decls": [
+  {"kind": "rule", "name": "put", "params": [["n", [0, 9]]], "body": [["put", "n", "A"], ["log", "put {n}"]]},
+  {"kind": "rule", "name": "plain", "params": [["by", [0, 9]]], "body": [["log", "plain {by}"], ["return", "by"]], "access": [[["lt", "by", 5], null]]},
+  {"kind": "rule", "name": "named", "params": [["by", [0, 9]]], "body": [["log", "named {by}"]], "access": [[["lt", "by", 8], "Closed"], [["lt", 2, "by"], null]]},
+  {"kind": "rule", "name": "row", "params": [["n", [0, 9]]], "body": [["log", "row {n}"]], "access": [[["is", "n", "A"], null]]},
+  {"kind": "rule", "name": "order", "params": [["n", [0, 9]]], "body": [["log", "order {n}"]], "access": [[["lt", "n", 5], "Denied"]], "guards": [[["lt", 7, "n"], "Low"], [["is", "n", "A"], "Gone"]]},
+  {"kind": "rule", "name": "inner", "params": [["n", [0, 9]]], "body": [["let", "a", ["else", ["call", "plain", ["n"]], 9]], ["log", "inner {a}"]]},
+  {"kind": "rule", "name": "through", "params": [["n", [0, 9]]], "body": [["log", "through {n}"], ["do", ["call", "plain", ["n"]]]]},
+  {"kind": "rule", "name": "late", "params": [["n", [0, 9]]], "body": [["log", "late {n}"]], "access": [[["lt", ["now"], 5000000000], "Late"]]}
+ ],
+ "durations": [0, 1],
+ "laws": [
+  {"name": "w1", "trace": ["plain", "named", "row", "order", "through", "put"], "says": "counts", "timed": false, "starts": ["put", "plain", "named", "row", "order", "inner", "through", "late"], "mentions": [0, 1, 2, 5, 7, 8, 9, 5000000000]},
+  {"name": "w2", "trace": ["plain", "named", "row", "order", "through", "put"], "says": "counts", "timed": false, "starts": ["put", "plain", "named", "row", "order", "inner", "through", "late"], "mentions": [0, 1, 2, 5, 7, 8, 9, 5000000000]}
+ ],
+ "tests": [
+  {"name": "denied_is_not_found", "given": [], "steps": [{"do": ["call", "plain", [1]], "gives": ["ok", 1], "log": ["plain 1"]}, {"do": ["call", "plain", [5]], "gives": ["fail", "NotFound"], "log": []}]},
+  {"name": "the_first_clause_that_says_no", "given": [], "steps": [{"do": ["call", "named", [8]], "gives": ["fail", "Closed"], "log": []}, {"do": ["call", "named", [1]], "gives": ["fail", "NotFound"], "log": []}, {"do": ["call", "named", [5]], "gives": ["ok", null], "log": ["named 5"]}]},
+  {"name": "a_missing_row_is_a_no", "given": [], "steps": [{"do": ["call", "row", [1]], "gives": ["fail", "NotFound"], "log": []}, {"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["call", "row", [1]], "gives": ["ok", null], "log": ["row 1"]}]},
+  {"name": "before_the_guards", "given": [], "steps": [{"do": ["call", "order", [6]], "gives": ["fail", "Denied"], "log": []}, {"do": ["call", "order", [1]], "gives": ["fail", "Low"], "log": []}]},
+  {"name": "a_rule_inside_is_asked_too", "given": [], "steps": [{"do": ["call", "inner", [1]], "gives": ["ok", null], "log": ["plain 1", "inner 1"]}, {"do": ["call", "inner", [6]], "gives": ["ok", null], "log": ["inner 9"]}, {"do": ["call", "through", [2]], "gives": ["ok", null], "log": ["through 2", "plain 2"]}, {"do": ["call", "through", [6]], "gives": ["fail", "NotFound"], "log": []}]},
+  {"name": "it_reads_the_clock", "given": [], "steps": [{"do": ["call", "late", [1]], "gives": ["ok", null], "log": ["late 1"]}, {"do": ["advance", 5000000000], "gives": null, "log": []}, {"do": ["call", "late", [1]], "gives": ["fail", "Late"], "log": []}]}
+ ]
+}

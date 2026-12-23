@@ -1,0 +1,26 @@
+// The header of a kind mirrors a use, and its children are the declarations a use stands for.
+kind nowhere { state this: Int = 0; } //~ E-LIB-FORM
+
+@allows(rule) //~ E-LIB-FORM
+kind on_a_rule { state this: Int = 0; }
+
+@allows(module)
+kind by_name = expand_it; //~ E-LIB-FORM
+
+@allows(module)
+kind without; //~ E-LIB-FORM
+
+@allows(module)
+kind empty { } //~ E-LIB-FORM
+
+@allows(module)
+kind two_lists(a: List[Field], b: List[Field]) { type this(a); } //~ E-LIB-FORM
+
+@allows(module)
+kind one_field(name: Text) { state this: Int = 0; } //~ E-LIB-FORM
+
+@allows(module)
+kind typed[T] { state this: Int = 0; } //~ E-LIB-FORM
+
+@allows(module)
+kind coloned: Text { const this: Text = body; } //~ E-LIB-FORM

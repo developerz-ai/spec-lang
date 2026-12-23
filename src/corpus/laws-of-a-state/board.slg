@@ -1,0 +1,57 @@
+// A law over `Trace[lines]` asks of every rule that writes `lines`, by whatever way.
+use bell;
+
+pub type Text40 = Text where self.size in 1..=40;
+
+pub state lines: Map[Int, Text40];
+
+state seen: Int = 0;
+
+@why("a line for everybody")
+@uses(lines[no].write)
+pub rule add(no: 1..=9, text: Text40) = {
+  lines[no] = text;
+}
+
+@why("a private one counts through those that call it")
+rule drop(no: Int) = {
+  lines.remove(no);
+}
+
+@why("one line goes, and only one that is there")
+@uses(lines[no].write)
+@guard(no in lines else NoSuchLine)
+pub rule clear(no: 1..=9) = {
+  drop(no);
+}
+
+@why("called by an event: a rung bell leaves a line")
+@on(bell.rung)
+@uses(lines[no].write)
+rule note_bell(no: 1..=9) = {
+  lines[no] = "the bell rang";
+}
+
+@why("it writes another state, so no law about lines asks of it")
+@uses(seen.write)
+pub rule look() = {
+  seen = seen + 1;
+}
+
+@why("whoever writes a line, it is under a number of the board")
+law numbers_of_the_board(t: Trace[lines]) =
+  t.states.all(w => w.lines.keys.all(1 <= it and it <= 9));
+
+@why("a step changes one line at most")
+law one_at_a_time(t: Trace[lines]) =
+  t.steps.all(s => s.after.lines.size - s.before.lines.size in -1..=1);
+
+test each_way_to_a_line = {
+  add(1, text: "a");
+  bell.ring(2);
+  assert lines.keys == [1, 2];
+  clear(1);
+  clear(1) -> fail NoSuchLine;
+  look();
+  assert lines == Map(2 -> "the bell rang") and seen == 1;
+}

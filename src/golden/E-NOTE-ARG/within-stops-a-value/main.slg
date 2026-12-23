@@ -1,0 +1,11 @@
+state n: Int = 0;
+rule set(v: Int) -> Int = { n = v; return v; }
+
+@within(5s, over: stop)
+task good(v: Int) = { set(v); }
+
+@within(5s, over: refuse)
+task gives(v: Int) -> Int = set(v);
+
+@within(5s, over: stop) //~ E-NOTE-ARG
+task has_none(v: Int) -> Int = set(v);

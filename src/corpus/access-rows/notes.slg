@@ -1,0 +1,160 @@
+// Whose rows they are: the state says who may do what with a row, and no rule says it again. A row that the caller may
+// not write is `Missing`, as if it were not there; one they may not read is in no answer.
+
+type Person = Ann | Bob | Cid;
+type Note(owner: Person, text: Int = 0, shown: Set[Person] = Set());
+
+state admins: Set[Person] = Set(Cid);
+
+@access(owner -> all, shown_to -> read, admin -> (read, remove))
+state notes: Map[1..=4, Note];
+
+fn admin(by: Person) -> Bool = by in admins;
+
+fn shown_to(by: Person, n: Note) -> Bool = by in n.shown;
+
+@access(true)
+rule write(by: Person, id: 1..=4, text: Int) = {
+  notes[id] = Note(owner: by, text: text);
+}
+
+@access(true)
+rule write_for(by: Person, owner: Person, id: 1..=4) = {
+  notes[id] = Note(owner: owner);
+}
+
+@access(true)
+rule edit(by: Person, id: 1..=4, text: Int) = {
+  notes[id].text = text;
+}
+
+@access(true)
+rule show(by: Person, id: 1..=4, to: Person) = {
+  notes[id].shown.insert(to);
+}
+
+@access(true)
+rule hand_over(by: Person, id: 1..=4, to: Person) = {
+  notes[id].owner = to;
+}
+
+@access(true)
+rule drop(by: Person, id: 1..=4) = {
+  notes.remove(id);
+}
+
+@access(true)
+rule drop_all(by: Person) = {
+  notes = Map();
+}
+
+// It names no caller, so what it does is done for whoever calls the rule that calls it.
+rule blank(id: 1..=4) = {
+  notes[id].text = 0;
+}
+
+@access(true)
+rule blank_both(by: Person, a: 1..=4, b: 1..=4) = {
+  blank(a);
+  blank(b);
+}
+
+@access(true)
+fn mine(by: Person) -> List[1..=4] = notes.keys.filter(notes[it].text >= 0);
+
+fn total() -> Int = notes.values.map(it.text).sum();
+
+@access(true)
+fn sum(by: Person) -> Int = total();
+
+@access(admin(by) else Forbidden)
+fn seen_by(by: Person, who: Person) -> (Int, Int) = (notes.size, mine(who).size);
+
+test only_the_owner_writes = {
+  write(Ann, id: 1, text: 5);
+  edit(Ann, id: 1, text: 6);
+  edit(Bob, id: 1, text: 7) -> fail Missing;
+  edit(Bob, id: 2, text: 7) -> fail Missing;
+  write(Bob, id: 1, text: 7) -> fail Missing;
+  assert notes[1] == Note(owner: Ann, text: 6);
+}
+
+// Whether the note says 5 is not told by who may write a 5.
+test the_same_again_is_a_write_too = {
+  write(Ann, id: 1, text: 5);
+  edit(Bob, id: 1, text: 5) -> fail Missing;
+  edit(Cid, id: 1, text: 5) -> fail Missing;
+}
+
+test nobody_writes_for_another = {
+  write_for(Ann, owner: Bob, id: 1) -> fail Missing;
+  write_for(Ann, owner: Ann, id: 1);
+  assert notes.size == 1;
+}
+
+// Who may is asked of the note as it was.
+test handed_over_it_is_gone = {
+  write(Ann, id: 1, text: 5);
+  hand_over(Bob, id: 1, to: Bob) -> fail Missing;
+  hand_over(Ann, id: 1, to: Bob);
+  edit(Ann, id: 1, text: 6) -> fail Missing;
+  edit(Bob, id: 1, text: 6);
+}
+
+test an_admin_removes_and_does_not_edit = {
+  write(Ann, id: 1, text: 5);
+  edit(Cid, id: 1, text: 6) -> fail Missing;
+  drop(Bob, id: 1) -> fail Missing;
+  drop(Cid, id: 1);
+  assert notes.size == 0;
+}
+
+// Every note that goes is one that the caller may remove, or none goes.
+test all_or_none = {
+  write(Ann, id: 1, text: 5);
+  write(Bob, id: 2, text: 6);
+  drop_all(Ann) -> fail Missing;
+  assert notes.size == 2;
+  drop_all(Cid);
+  assert notes.size == 0;
+}
+
+test a_rule_inside_is_done_for_who_called = {
+  write(Ann, id: 1, text: 5);
+  write(Bob, id: 2, text: 6);
+  blank_both(Ann, a: 1, b: 2) -> fail Missing;
+  assert notes[1].text == 5;
+  blank(2);
+  assert notes[2].text == 0;
+}
+
+// What a `fn` with an `@access` counts, lists and adds up is what the caller may read, and so it is in what it calls.
+test an_answer_has_what_they_may_read = {
+  write(Ann, id: 1, text: 5);
+  write(Bob, id: 2, text: 6);
+  mine(Ann) -> [1];
+  mine(Bob) -> [2];
+  mine(Cid) -> [1, 2];
+  sum(Ann) -> 5;
+  total() -> 11;
+  show(Ann, id: 1, to: Bob);
+  mine(Bob) -> [1, 2];
+  sum(Bob) -> 11;
+  edit(Bob, id: 1, text: 0) -> fail Missing;
+}
+
+// One that asks another gets what the one it asks for would get.
+test an_answer_about_somebody_else = {
+  write(Ann, id: 1, text: 5);
+  write(Bob, id: 2, text: 6);
+  seen_by(Ann, who: Bob) -> fail Forbidden;
+  seen_by(Cid, who: Bob) -> (2, 1);
+}
+
+law nobody_edits_what_is_not_theirs(t: Trace[write | edit | show | hand_over | drop]) =
+  t.steps.all(s => s.event.is(edit(who, id: n, text: _)) and s.reply.is(Ok(_)) implies
+    s.before.notes[n].owner == who);
+
+law what_is_there_stays_its_owners(t: Trace[write | edit | show], id: 1..=4) =
+  t.steps.all(s => id in s.before.notes implies
+    id in s.after.notes and s.after.notes[id].owner == s.before.notes[id].owner);

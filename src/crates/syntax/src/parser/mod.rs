@@ -1,28 +1,9 @@
 //! Tokens to AST, by recursive descent over the grammar's precedence levels.
 //!
-//! # Keywords are contextual
+//! # Words
 //!
-//! The reference checker runs Lark's LALR parser with its contextual lexer:
-//! in each parser state only the terminals that state can shift are matched.
-//! Three consequences, all reproduced here:
-//!
-//! 1. A word is a keyword only where the grammar can take that keyword:
-//!    `match` is a statement at the start of a statement and an ordinary
-//!    name inside an expression (`f(match)`), `use` is a name after the first
-//!    declaration, `not` is a name right after a comparison operator.
-//! 2. Where a keyword can stand but a name cannot (after a complete operand:
-//!    `else then where mod band bor bxor shl shr`, and `if` after `else` in a
-//!    statement), the keyword matches as a prefix of a longer word, so
-//!    `a elseb` is `a else b`. See [`Parser::eat_kw_prefix`].
-//! 3. Where a name can stand but a text cannot, `re"x"` is the name `re`
-//!    followed by the text `"x"`. See [`Parser::expect_name`].
-//!
-//! LALR(1) merges states with equal items, so a state's lookahead set is the
-//! union over every context that reaches it. Two merges change what a word
-//! means, and both are reproduced: `pub` is a keyword right after any path
-//! (see `refuse_pub_after_path`), and right after a `value` ends, the words
-//! that start a statement are keywords, so a declaration or match arm that
-//! follows a value cannot begin with them (see [`Parser::refuse_after_value`]).
+//! A word is what it is wherever it stands: one of [`RESERVED`](crate::token::RESERVED) is that word of the grammar and
+//! never a name, and `elseb` is one name, not two words.
 //!
 //! # After an error
 //!
@@ -34,14 +15,18 @@
 mod decl;
 mod expr;
 mod nearest;
+mod part;
 mod recover;
 mod stmt;
+mod theirs;
+
+pub use part::{parse_args, parse_arms, parse_body, parse_notes, parse_params, parse_stmts};
 
 use crate::ast::{Expr, File, Ident};
 use crate::diag::Diagnostic;
 use crate::lexer::{comments, lex, lex_from};
 use crate::span::{FileId, Span};
-use crate::token::{LexError, Punct, Token, TokenKind};
+use crate::token::{LexError, Punct, Token, TokenKind, is_reserved};
 
 pub type PResult<T> = Result<T, Diagnostic>;
 
@@ -69,8 +54,7 @@ pub fn parse_all(file: FileId, src: &str) -> (File, Vec<Diagnostic>) {
 /// What [`read`] made of a text.
 pub(crate) struct Read {
     pub(crate) file: File,
-    /// The words of the text as the grammar took them (`elseb` is two), then
-    /// the end of input. Only white space and comments stand between them.
+    /// The words of the text, then the end of input. Only white space and comments stand between them.
     pub(crate) toks: Vec<Token>,
     pub(crate) errors: Vec<Diagnostic>,
 }
@@ -91,32 +75,22 @@ pub fn parse_expr(file: FileId, src: &str, start: usize, end: usize) -> PResult<
     let mut p = Parser::new(file, head, lex_from(file, head, start));
     let e = p.expr()?;
     if !p.at_eof() {
-        return Err(p.expected("the end of the interpolated expression"));
+        let e = p.expected("the end of the interpolated expression");
+        // `"{x:.2f}"` of Python.
+        return Err(if p.is_punct(Punct::Colon) {
+            e.with_help("a value prints as it is, and how many places it has is its type: `Decimal[2]`")
+        } else {
+            e
+        });
     }
     Ok(e)
 }
-
-/// Words that start an expression at the `expr` level. Where a named
-/// argument `NAME ":"` could start, these are keywords, not names.
-const EXPR_START_KEYWORDS: &[&str] = &["if", "fail", "not", "own", "ref", "mut"];
-
-/// Words an error calls by themselves, not "name": what a reader takes for keywords.
-const RESERVED: &[&str] = &[
-    "let", "var", "return", "assert", "for", "while", "if", "match", "fail", "not", "own", "ref", "mut", "else",
-    "then", "where", "in", "and", "or", "implies", "mod", "band", "bor", "bxor", "shl", "shr", "use", "pub",
-];
-
-/// Words that can start a statement: keywords in the state after a `value`.
-const VALUE_FOLLOW_KEYWORDS: &[&str] =
-    &["let", "var", "return", "assert", "for", "while", "if", "match", "fail", "not", "own", "ref", "mut"];
 
 struct Parser<'a> {
     file: FileId,
     src: &'a str,
     toks: Vec<Token>,
     pos: usize,
-    /// Token index right after the last complete `value`.
-    value_end: usize,
     /// Levels open around the cursor.
     depth: u32,
     /// The deepest level reached since the innermost [`Parser::spine`] began.
@@ -135,7 +109,6 @@ impl<'a> Parser<'a> {
             src,
             toks,
             pos: 0,
-            value_end: usize::MAX,
             depth: 0,
             deepest: 0,
             errors: Vec::new(),
@@ -243,72 +216,36 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn at_kw_prefix(&self, kw: &str) -> bool {
+    /// The word at the cursor, when it is a name.
+    fn name(&self) -> Option<&'a str> {
         let t = self.tok();
-        matches!(t.kind, TokenKind::Word | TokenKind::Text) && self.text_of(t).starts_with(kw)
+        let word = self.text_of(t);
+        (t.kind == TokenKind::Word && !is_reserved(word)).then_some(word)
     }
 
-    /// Take keyword `kw` where no name can stand: the whole word, or its
-    /// first `kw.len()` bytes, after which lexing restarts (consequence 2).
-    fn eat_kw_prefix(&mut self, kw: &str) -> bool {
-        let t = self.tok();
-        if !self.at_kw_prefix(kw) {
-            return false;
-        }
-        if self.text_of(t).len() == kw.len() {
-            self.pos += 1;
-            return true;
-        }
-        let cut = t.span.lo as usize + kw.len();
-        self.split_at(cut);
-        true
-    }
-
-    /// Replace the current token by a word ending at byte `cut`, then re-lex
-    /// everything after it.
-    fn split_at(&mut self, cut: usize) {
-        let t = self.tok();
-        let head = Token { kind: TokenKind::Word, span: Span::new(self.file, t.span.lo, crate::span::to_u32(cut)) };
-        let tail = lex_from(self.file, self.src, cut);
-        self.toks.truncate(self.pos);
-        self.toks.push(head);
-        self.toks.extend(tail);
-        self.pos += 1;
-    }
-
-    /// A `NAME` where only a name can stand. Any word is one, keywords
-    /// included; a prefixed text `re"x"` gives up its prefix (consequence 3).
+    /// `NAME`.
     fn expect_name(&mut self) -> PResult<Ident> {
-        let t = self.tok();
-        match t.kind {
-            TokenKind::Word => {
-                self.pos += 1;
-                Ok(Ident { name: self.text_of(t).to_string(), span: t.span })
-            }
-            TokenKind::Text if !self.text_of(t).starts_with('"') => {
-                let cut = t.span.lo as usize + self.text_of(t).find('"').unwrap_or(0);
-                self.split_at(cut);
-                let span = self.prev_span();
-                Ok(Ident { name: self.src.get(span.lo as usize..span.hi as usize).unwrap_or("").to_string(), span })
-            }
-            _ => Err(self.expected("a name")),
-        }
+        let Some(name) = self.name() else { return Err(self.no_name()) };
+        Ok(Ident { name: name.to_string(), span: self.bump().span })
     }
 
-    /// See the module documentation: after a value, statement keywords are
-    /// keywords even where a statement cannot start.
-    fn refuse_after_value(&self, what: &str) -> PResult<()> {
-        let t = self.tok();
-        if self.pos == self.value_end && t.kind == TokenKind::Word && VALUE_FOLLOW_KEYWORDS.contains(&self.text_of(t)) {
-            return Err(self.expected(what));
+    /// The error of a place where only a name can stand.
+    fn no_name(&self) -> Diagnostic {
+        let (t, e) = (self.tok(), self.expected("a name"));
+        let word = self.text_of(t);
+        // `let mut x` and `static mut X` have a nearest legal form of their own.
+        let before = || self.pos.checked_sub(1).map(|i| self.text_of(self.nth(i)));
+        let is_let_mut = || word == "mut" && matches!(before(), Some("let" | "static"));
+        if t.kind != TokenKind::Word || is_let_mut() {
+            return e;
         }
-        Ok(())
+        e.with_help(format!("`{word}` is a reserved word and names nothing: `{word}_` can"))
     }
 
     fn describe(&self, t: Token) -> String {
         match t.kind {
             TokenKind::Eof => "end of input".to_string(),
-            TokenKind::Word if RESERVED.contains(&self.text_of(t)) => format!("`{}`", self.text_of(t)),
+            TokenKind::Word if is_reserved(self.text_of(t)) => format!("`{}`", self.text_of(t)),
             TokenKind::Word => format!("name `{}`", self.text_of(t)),
             TokenKind::Num => format!("number `{}`", self.text_of(t)),
             TokenKind::Text => format!("text {}", self.text_of(t)),

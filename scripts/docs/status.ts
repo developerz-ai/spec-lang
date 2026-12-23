@@ -87,11 +87,11 @@ function directories(dir: string): string[] {
 }
 
 export function evidence(): Evidence {
-  const cli = readFileSync(join(ROOT, "src/crates/cli/src/main.rs"), "utf8");
+  const cli = readFileSync(join(ROOT, "src/crates/cli/src/commands.rs"), "utf8");
   return {
     programs: new Set([...directories("src/corpus"), ...directories("pocs").map((p) => `pocs/${p}`)]),
     cases: new Set(directories("src/golden").flatMap((code) => directories(`src/golden/${code}`).map((name) => `${code}/${name}`))),
-    commands: new Set([...cli.matchAll(/Some\("([a-z]+)"\) =>/g)].map((m) => m[1] as string)),
+    commands: new Set([...cli.matchAll(/^ +name: "([a-z]+)",$/gm)].map((m) => m[1] as string)),
   };
 }
 

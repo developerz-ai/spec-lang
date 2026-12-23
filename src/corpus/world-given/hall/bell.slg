@@ -1,0 +1,30 @@
+// world-given pins (module hall.bell): a handler of the program and two pretends for it.
+
+@uses(bell.write)
+handler bell {
+  @uses(bell.write)
+  rule strike(times: Int);
+
+  test heard -> List[Int];
+}
+
+handler Loud(all: mut List[Int] = []) = {
+  bell.strike(times) -> all.push(times);
+  bell.heard -> all;
+}
+
+handler Muffled(after: Int, all: mut List[Int] = []) = {
+  bell.strike(times) -> all.push(most(times, after: after));
+  bell.heard -> all;
+}
+
+fn most(times: Int, after: Int) -> Int = times.min(after);
+
+state strikes: Int = 0;
+
+@why("counts what was heard")
+@uses(strikes.write, bell.write)
+pub rule ring_out(times: Int) = {
+  bell.strike(times);
+  strikes = strikes + times;
+}

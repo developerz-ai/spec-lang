@@ -1,0 +1,32 @@
+// vocab-ml-train pins: the types of libs/ml keep a model from its judge. A training is `foreign`, and a check that
+// reaches one is blocked.
+use ml;
+
+@split(by: user, train: 80%, test: 20%)
+dataset Reviews(user: 1..=100, good: Bool);
+
+state live: Option[Model[Int, Bool]];
+
+@uses(gpu.run)
+task train(d: Data[Reviews], seed: Int) -> Model[Int, Bool] = foreign python "train.py#fit";
+
+@uses(gpu.run, live.write)
+task retrain(rows: List[Reviews]) = {
+  if Reviews.train(rows).rows.size == 0 { fail NothingToLearnFrom; }
+  go_live(train(Reviews.train(rows), seed: 1));
+}
+
+rule go_live(m: Model[Int, Bool]) = {
+  live = Some(m);
+}
+
+test a_model_goes_live = {
+  retrain([Reviews(1, good: true)]);
+  assert live != none;
+}
+
+@why("user 6 is on the other side")
+test nothing_to_learn_from = {
+  retrain([Reviews(6, good: true)]) -> fail NothingToLearnFrom;
+  assert live == none;
+}

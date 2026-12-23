@@ -1,0 +1,21 @@
+[package]
+name = "spec-lang-prove"
+description = "What a program claims, as the kernel's terms; the search for certificates; and the audit of the terms against the evaluator."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+spec-lang-diag.workspace = true
+spec-lang-ir.workspace = true
+spec-lang-lir.workspace = true
+spec-lang-proof.workspace = true
+spec-lang-syntax.workspace = true
+spec-lang-world.workspace = true
+
+[dev-dependencies]
+spec-lang-types.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,45 @@
+type Late(by: Int);
+state seats: Map[Int, Text];
+
+pub fn left(n: Int, by: Int) -> Int = n mod by; //~ E-FAIL-UNDECLARED
+pub fn quarter(n: Int) -> Int = left(n, by: 4); //~ E-FAIL-UNDECLARED
+
+@fails(DivByZero)
+pub fn half(n: Int) -> Int = { //~ E-FAIL-UNDECLARED
+  if n < 0 { fail Negative; }
+  return left(n, by: 2);
+}
+
+@uses(seats.write)
+pub rule take(n: Int, who: Text) = { //~ E-FAIL-UNDECLARED
+  if n > 9 { fail Late(n - 9); }
+  seats[n] = who;
+}
+
+// `Missing` owes nothing, a constant that is not 0 divides, and what is handled is no failure.
+pub fn name(m: Map[Int, Text], n: Int) -> Text = m[n];
+const TWO: Int = 2;
+pub fn odd(n: Int) -> Bool = n mod 2 == 1 and n mod TWO == 1;
+pub fn safe(n: Int, by: Int) -> Int = left(n, by: by) else 0;
+
+@fails(Late)
+@uses(seats.write)
+pub rule retake(n: Int, who: Text) = {
+  take(n, who: who);
+}
+
+@guard(n > 0 else DivByZero)
+@uses(seats.write)
+pub rule early(n: Int, who: Text) = {
+  seats[left(9, by: n)] = who;
+}
+
+fn private(n: Int) -> Int = {
+  fail Never;
+}
+
+type Eur = Money[EUR];
+pub fn each(sum: Eur, n: Int) -> Eur = (sum / n).round(half_even); //~ E-FAIL-UNDECLARED
+pub fn half_of(sum: Eur) -> Eur = (sum / 2).round(half_even);
+pub fn in_dollars(sum: Eur, rate: Float[USD/EUR]) -> Money[USD] = (sum * rate).round(half_even); //~ E-FAIL-UNDECLARED
+pub fn ratio(a: Float, b: Float) -> Float = a / b;

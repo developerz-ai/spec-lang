@@ -1,0 +1,175 @@
+// Names that `.is(..)` binds: where they are in scope, and what they hold. A name keeps what it was bound to when the
+// place it came from is written, and what stands left of `.is` is read once.
+
+type Seat = Free | Held(by: Text, until: Int) | Sold(buyer: Text);
+type Pair(a: Option[Int], b: Option[Int]);
+
+state seats: Map[Int, Seat];
+state log: List[Text];
+state asked: Int = 0;
+
+fn positive(x: Option[Int]) -> Bool = x.is(Some(n)) and n > 0;
+
+fn small_if_there(x: Option[Int]) -> Bool = x.is(Some(n)) implies n < 10;
+
+fn sum(p: Pair) -> Int = if p.a.is(Some(x)) and p.b.is(Some(y)) then x + y else -1;
+
+// The left side is asked before what it guards: `xs[0]` of an empty list would fail.
+fn head_of(xs: List[Option[Int]]) -> Int = if xs.size > 0 and xs[0].is(Some(n)) then n else 0;
+
+// Both arms give Options; the `else` stands behind two conditions.
+fn first_even(x: Option[Int]) -> Option[Int] =
+  if x.is(Some(n)) and n mod 2 == 0 then Some(n) else none;
+
+fn chained(x: Option[Int], y: Option[Int]) -> Text =
+  if x.is(Some(a)) and a > 5 then "x{a}" else if y.is(Some(b)) and b > 5 then "y{b}" else "none";
+
+// In a value of its own nothing reads the names.
+fn is_there(x: Option[Int]) -> Bool = {
+  let there = x.is(Some(n));
+  return there;
+}
+
+fn all_small(xs: List[Option[Int]]) -> Bool = xs.all(x => x.is(Some(n)) implies n < 10);
+
+fn holder(s: Seat) -> Text = {
+  var who = "nobody";
+  if s.is(Held(by, until)) and until > 3 {
+    who = "{by} until {until}";
+  } else {
+    if s.is(Sold(buyer)) { who = "sold to {buyer}"; } else { who = "{who} at all"; }
+  }
+  return who;
+}
+
+// 10, 7, 4, 1: one round for each, and no more than fifty.
+fn rounds(n: Int) -> Int = {
+  var left: Option[Int] = Some(n);
+  var count = 0;
+  while left.is(Some(k)) and count < 50 {
+    count = count + 1;
+    left = if k <= 3 then none else Some(k - 3);
+  }
+  return count;
+}
+
+rule hold(n: Int, by: Text, until: Int) = {
+  seats[n] = Held(by, until: until);
+}
+
+// `by` is who held the seat, also after the seat is free.
+@guard(n in seats else NoSeat, seats[n].is(Held(by, _)) else NotHeld)
+rule release(n: Int) -> Text = {
+  seats[n] = Free;
+  log.push("{by} left {n}");
+  return by;
+}
+
+// A later clause reads what an earlier one binds, and the body reads both.
+@guard(
+  n in seats else NoSeat,
+  seats[n].is(Held(by, until)) else NotHeld,
+  by == me and until >= now else TooLate,
+  seats[n + 1] == Free else NoRoom,
+)
+rule widen(n: Int, me: Text, now: Int) -> Int = {
+  seats[n + 1] = Held(by, until: until);
+  seats[n] = Held(by, until: until + 1);
+  return until;
+}
+
+rule next() -> Option[Int] = {
+  asked = asked + 1;
+  return if asked < 3 then Some(asked) else none;
+}
+
+// What stands left of `.is` runs once for each time it is asked.
+rule drain() -> Int = {
+  var got = 0;
+  while next().is(Some(n)) { got = got + n; }
+  return got;
+}
+
+rule once(most: Int) -> Int = {
+  var twice = 0;
+  if next().is(Some(n)) and n <= most {
+    log.push("{n}");
+    twice = n + n;
+  }
+  return twice;
+}
+
+test in_and = {
+  assert positive(Some(3)) and not positive(Some(0)) and not positive(none);
+}
+
+test in_implies = {
+  assert small_if_there(Some(9)) and not small_if_there(Some(10)) and small_if_there(none);
+  assert all_small([Some(1), none, Some(9)]) and not all_small([Some(1), Some(12)]);
+}
+
+test in_if = {
+  assert sum(Pair(Some(2), b: Some(5))) == 7;
+  assert sum(Pair(Some(2), b: none)) == -1 and sum(Pair(none, b: Some(5))) == -1;
+  assert head_of([]) == 0 and head_of([none]) == 0 and head_of([Some(4), none]) == 4;
+  assert first_even(Some(4)) == Some(4)
+    and first_even(Some(5)) == none
+    and first_even(none) == none;
+}
+
+test in_a_chain = {
+  assert chained(Some(6), y: Some(7)) == "x6" and chained(Some(5), y: Some(7)) == "y7";
+  assert chained(none, y: Some(5)) == "none" and chained(none, y: none) == "none";
+}
+
+test as_a_value = {
+  assert is_there(Some(1)) and not is_there(none);
+}
+
+test in_statements = {
+  assert holder(Held("ana", until: 4)) == "ana until 4"
+    and holder(Held("ana", until: 3)) == "nobody at all";
+  assert holder(Sold("bo")) == "sold to bo" and holder(Free) == "nobody at all";
+}
+
+test in_a_loop = {
+  assert rounds(3) == 1 and rounds(4) == 2 and rounds(10) == 4 and rounds(1000) == 50;
+}
+
+@given(seats -> Map(1 -> Held("ana", until: 5)))
+test a_name_outlives_its_place = {
+  release(1) -> "ana";
+  assert seats[1] == Free and log == ["ana left 1"];
+  release(1) -> fail NotHeld;
+  release(2) -> fail NoSeat;
+}
+
+@given(seats -> Map(1 -> Held("ana", until: 5), 2 -> Free))
+test between_guards = {
+  widen(1, me: "bo", now: 1) -> fail TooLate;
+  widen(1, me: "ana", now: 6) -> fail TooLate;
+  widen(1, me: "ana", now: 5) -> 5;
+  assert seats[1] == Held("ana", until: 6) and seats[2] == Held("ana", until: 5);
+  widen(1, me: "ana", now: 5) -> fail NoRoom;
+}
+
+test asked_once = {
+  drain() -> 3;
+  assert asked == 3;
+}
+
+test a_rule_on_the_left = {
+  once(1) -> 2;
+  assert asked == 1 and log == ["1"];
+  once(1) -> 0;
+  once(1) -> 0;
+  assert asked == 3 and log == ["1"];
+}
+
+law a_release_frees(t: Trace[hold | release]) =
+  t.steps.all(s => s.event.is(release(n)) and s.reply.is(Ok(_)) implies s.after.seats[n] == Free);
+
+law the_holder_is_told(t: Trace[release]) =
+  t.steps.all(s =>
+    s.event.is(release(n)) and s.reply.is(Ok(who)) and s.before.seats[n].is(Held(by, _)) implies
+    who == by);

@@ -1,0 +1,21 @@
+// What falls due writes as a rule does: a claim of the state around it holds before and after.
+
+type Status = Open | Late;
+type Task(status: Status = Open);
+
+fn on_time(all: Map[Int, Task]) -> Bool = all.values.all(it.status == Open);
+
+state tasks: Map[Int, Task] where on_time(self);
+
+@edge(Open -> Late, after: 7d) //~ E-CLAIM
+flow Life(at: Task.status);
+
+rule open(id: Int) = {
+  tasks[id] = Task();
+}
+
+test a_week_passes = {
+  open(1);
+  assert tasks.size == 1;
+  clock.advance(7d);
+}

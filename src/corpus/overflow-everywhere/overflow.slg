@@ -45,7 +45,7 @@ fn power() -> Int = 2 ^ 127;
 fn with_change() -> Int = Pair(1, b: 2).with(a: LIMIT + 1, b: head([])).a;
 
 fn statement() -> Int = {
-  LIMIT + 1;
+  LIMIT + head([1]);
   return head([]);
 }
 

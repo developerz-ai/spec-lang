@@ -43,6 +43,8 @@ function equalItems(a: readonly unknown[], b: readonly unknown[]): boolean {
 /** Structural `==` on every type but functions. */
 export function equal(a: unknown, b: unknown): boolean {
   if (a === b) return true;
+  // The one value that is not `===` itself.
+  if (typeof a === "number") return Number.isNaN(a) && Number.isNaN(b);
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   if (Array.isArray(a)) return Array.isArray(b) && equalItems(a, b);
   if (a instanceof OrdSet) return b instanceof OrdSet && equalItems(a.list(), b.list());

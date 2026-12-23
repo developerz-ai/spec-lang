@@ -1,0 +1,51 @@
+// What holds a value says its label, or whoever shows the place shows the value.
+type User(@pii name: Text, @secret key: Text, note: Text = "");
+state users: Map[Int, User];
+state last: Text = "";
+@secret state seen: Set[Text];
+type Lost(key: Text);
+type Kept(@secret key: Text);
+
+@uses(users.write, last.write)
+rule copies(id: Int) = {
+  last = users[id].key; //~ E-LABEL-FLOW
+  users[id].note = users[id].name; //~ E-LABEL-FLOW
+  users[id].key = users[id + 1].key;
+  users[id] = users[id].with(key: users[id].key);
+}
+
+// A pair of keys is as secret as they are; a place that says so takes it.
+@uses(users.read, seen.write)
+rule keeps(id: Int) = {
+  var keys = [users[id].key];
+  keys.push("");
+  for k in keys {
+    seen.insert(k);
+  }
+}
+
+@uses(users.read, last.write)
+rule by_way(id: Int) = {
+  var keys: List[Text] = [];
+  for u in users.values {
+    keys.push(u.key);
+  }
+  last = keys.first; //~ E-LABEL-FLOW
+}
+
+@uses(users.read)
+rule fails(id: Int) = {
+  if users[id].note == "" { fail Lost(users[id].key); } //~ E-LABEL-FLOW
+  fail Kept(users[id].key);
+}
+
+@uses(users.write)
+rule add(id: Int, key: Text) = {
+  users[id] = User("", key: key);
+}
+
+// The call is an event, and an event shows its arguments.
+test hands_it_out = {
+  add(1, key: "k");
+  add(2, key: users[1].key); //~ E-LABEL-FLOW
+}

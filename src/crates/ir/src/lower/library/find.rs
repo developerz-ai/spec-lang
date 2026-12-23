@@ -1,7 +1,8 @@
 //! Finding `libs/<name>/` for every `use` that names a library, and parsing its files.
 
 use crate::error::IrError;
-use crate::library::LibPath;
+use crate::library::{LibFrom, LibPath};
+use crate::lower::core::is_core;
 use spec_lang_syntax::ast;
 use spec_lang_syntax::{SourceFile, SourceMap, parse_all};
 use spec_lang_wire::Sha256;
@@ -9,8 +10,8 @@ use spec_lang_wire::Sha256;
 /// A library's files, parsed.
 pub(crate) struct LibSource {
     pub(crate) name: String,
-    pub(crate) dir: String,
-    pub(crate) vocab: ast::File,
+    pub(crate) from: LibFrom,
+    pub(crate) vocab: Option<ast::File>,
     pub(crate) pretend: Option<ast::File>,
     /// The module name of its `contract.slg`, when that declares anything.
     pub(crate) contract: Option<String>,
@@ -18,8 +19,8 @@ pub(crate) struct LibSource {
 }
 
 /// Every library the files `use`, transitively, in the order a library's own
-/// `use` items need: a library comes after those it names. A `use` of one
-/// segment that names no module of the project is a library; inside a
+/// `use` items need: a library comes after those it names. A `use` whose path starts
+/// with no module of the project is of a library, `use cli;` and `use cli.out;`; inside a
 /// library, any `use` is. A name the search path does not have is left for
 /// `use` resolution to report. Contracts that declare something are added to
 /// `files` as modules.
@@ -29,81 +30,68 @@ pub(crate) fn find_libraries(
     libs: &LibPath,
 ) -> Result<Vec<LibSource>, Vec<IrError>> {
     let modules: Vec<String> = files.iter().map(|(n, _, _)| n.clone()).collect();
-    let mut wanted: Vec<String> = Vec::new();
-    for (_, _, f) in files.iter() {
-        for u in &f.uses {
-            let name = u.path.dotted();
-            if u.path.segments.len() == 1 && !modules.contains(&name) && !wanted.contains(&name) {
-                wanted.push(name);
-            }
-        }
-    }
-    let mut out: Vec<LibSource> = Vec::new();
-    let mut errors = Vec::new();
-    let mut visiting: Vec<String> = Vec::new();
-    for name in wanted {
-        load_one(&name, libs, map, files, &mut out, &mut visiting, &mut errors);
-    }
-    if errors.is_empty() { Ok(out) } else { Err(errors) }
+    let of_project = |u: &ast::Use| {
+        let path = u.path.dotted();
+        modules.iter().any(|m| path == *m || path.strip_prefix(m.as_str()).is_some_and(|rest| rest.starts_with('.')))
+    };
+    let uses = files.iter().flat_map(|(_, _, f)| &f.uses).filter(|u| !of_project(u));
+    let wanted: Vec<String> = uses.filter_map(|u| Some(u.path.segments.first()?.name.clone())).collect();
+    let mut finder =
+        Finder { libs, map, contracts: Vec::new(), found: Vec::new(), open: Vec::new(), errors: Vec::new() };
+    wanted.iter().for_each(|name| finder.load(name));
+    let Finder { contracts, found, errors, .. } = finder;
+    files.extend(contracts);
+    if errors.is_empty() { Ok(found) } else { Err(errors) }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn load_one(
-    name: &str,
-    libs: &LibPath,
-    map: &mut SourceMap,
-    files: &mut Vec<(String, String, ast::File)>,
-    out: &mut Vec<LibSource>,
-    visiting: &mut Vec<String>,
-    errors: &mut Vec<IrError>,
-) {
-    if out.iter().any(|l| l.name == name) || visiting.iter().any(|v| v == name) {
-        return;
-    }
-    let Some(dir) = libs.find(name) else { return };
-    visiting.push(name.to_string());
-    let mut hash = Sha256::new();
-    let mut parse = |file: &str, required: bool| -> Option<ast::File> {
-        let path = dir.join(file);
-        if !required && !libs.is_file(&path) {
-            return None;
+struct Finder<'a> {
+    libs: &'a LibPath,
+    map: &'a mut SourceMap,
+    contracts: Vec<(String, String, ast::File)>,
+    found: Vec<LibSource>,
+    /// Those whose own libraries are being loaded. That they need each other is said when `use` is resolved.
+    open: Vec<String>,
+    errors: Vec<IrError>,
+}
+
+impl Finder<'_> {
+    fn load(&mut self, name: &str) {
+        if is_core(name) || self.found.iter().any(|l| l.name == name) || self.open.iter().any(|o| o == name) {
+            return;
         }
-        let text = match libs.read(&path) {
-            Ok(t) => t,
+        let Some(from) = self.libs.find(name) else { return };
+        self.open.push(name.to_string());
+        let mut hash = Sha256::new();
+        let [vocab, pretend, contract] = ["vocab.slg", "pretend.slg", "contract.slg"]
+            .map(|file| self.libs.has(&from, name, file).then(|| self.parse(&from, name, file, &mut hash)).flatten());
+        let uses = [&vocab, &contract].into_iter().flatten().flat_map(|f| &f.uses);
+        let needs: Vec<String> = uses.filter_map(|u| Some(u.path.segments.first()?.name.clone())).collect();
+        needs.iter().for_each(|n| self.load(n));
+        self.open.retain(|o| o != name);
+        let contract = contract.filter(|c| !c.decls.is_empty()).map(|c| {
+            self.contracts.push((name.to_string(), format!("{}/contract.slg", from.path(name)), c));
+            name.to_string()
+        });
+        // What a word of it means can be made of the words of another.
+        for other in needs.iter().filter_map(|n| self.found.iter().find(|l| l.name == *n)) {
+            hash.part(&other.hash);
+        }
+        self.found.push(LibSource { name: name.to_string(), from, vocab, pretend, contract, hash: hash.finish() });
+    }
+
+    fn parse(&mut self, from: &LibFrom, name: &str, file: &str, hash: &mut Sha256) -> Option<ast::File> {
+        let text = match self.libs.read(from, name, file) {
+            Ok(text) => text,
             Err(f) => {
-                errors.extend(f.errors);
+                self.errors.extend(f.errors);
                 return None;
             }
         };
         hash.part(file.as_bytes());
         hash.part(text.as_bytes());
-        let id = map.add(SourceFile::new(path.display().to_string(), text.clone(), 1));
+        let id = self.map.add(SourceFile::new(format!("{}/{file}", from.path(name)), text.clone(), 1));
         let (tree, wrong) = parse_all(id, &text);
-        errors.extend(wrong.iter().map(IrError::syntax));
+        self.errors.extend(wrong.iter().map(IrError::syntax));
         wrong.is_empty().then_some(tree)
-    };
-    let vocab = parse("vocab.slg", true);
-    let pretend = parse("pretend.slg", false);
-    let contract = parse("contract.slg", false);
-    let deps: Vec<String> = [&vocab, &contract]
-        .into_iter()
-        .flatten()
-        .flat_map(|f| f.uses.iter().map(|u| u.path.segments[0].name.clone()))
-        .collect();
-    for d in deps {
-        load_one(&d, libs, map, files, out, visiting, errors);
     }
-    visiting.retain(|v| v != name);
-    let Some(vocab) = vocab else { return };
-    let contract = contract.filter(|c| !c.decls.is_empty()).map(|c| {
-        files.push((name.to_string(), dir.join("contract.slg").display().to_string(), c));
-        name.to_string()
-    });
-    let (name, dir) = (name.to_string(), dir.display().to_string());
-    out.push(LibSource { name, dir, vocab, pretend, contract, hash: hash.finish() });
-}
-
-/// Where a library was looked for, for a `use` that found nothing.
-pub(crate) fn searched(libs: &LibPath) -> String {
-    libs.dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")
 }

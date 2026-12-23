@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Histories that break Raft</title>
+<style>/* style.css */</style>
+<nav aria-label="Mistakes">
+  <h1>Histories that break Raft</h1>
+  <p>One line of the program is changed, and one of the five guarantees of the paper's figure 3 falls. Each history is a list of moves on the program that <code>spec-lang build</code> printed.</p>
+  <ul id="mistakes"></ul>
+</nav>
+<main>
+  <header>
+    <h2 id="about"></h2>
+    <p id="known"></p>
+  </header>
+  <section id="controls" aria-label="Steps">
+    <button type="button" id="back" aria-label="One move back">Back</button>
+    <button type="button" id="next" aria-label="One move on">Next</button>
+    <button type="button" id="play">Play</button>
+    <input type="range" id="at" min="0" value="0" aria-label="Move">
+    <output id="count"></output>
+  </section>
+  <p id="what" aria-live="polite"></p>
+  <table>
+    <thead><tr><th>Server</th><th>Is</th><th>Term</th><th>Voted for</th><th>Log: each box an entry, with its term above what it holds; a full frame is known to be committed</th></tr></thead>
+    <tbody id="servers"></tbody>
+  </table>
+  <section id="law" hidden></section>
+  <h3 id="under"></h3>
+  <ol id="net"></ol>
+</main>
+<script type="application/json" id="histories">[]</script>
+<script type="module">/* page.ts */</script>
+</html>

@@ -1,3 +1,5 @@
 #!/usr/bin/env bash
 # How far each example program of docs/ gets in the toolchain: bin/programs [name]..., with --floor as a gate.
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../scripts/lib/help.sh"
 exec bun "$(dirname "$0")/../scripts/programs/board.ts" "$@"

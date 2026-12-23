@@ -1,5 +1,5 @@
-//! Declarations that need themselves: an alias of itself, a constant computed from itself, a type no finite value
-//! can have. Each is `E-DECL-CYCLE`, once per cycle, naming the way round.
+//! Declarations that need themselves: an alias of itself, a rule set of itself, a constant computed from itself, a
+//! type no finite value can have. Each is `E-DECL-CYCLE`, once per cycle, naming the way round.
 
 use super::Lowerer;
 use crate::error::IrError;
@@ -8,7 +8,7 @@ use crate::ids::*;
 use crate::program::{Program, TypeDef};
 use crate::shape::Shapes;
 use crate::ty::Ty;
-use crate::visit::{claims_in, exprs_of, let_types, named_types, types_of, walk_expr};
+use crate::visit::{claims_in, exprs_of, named_types, types_in, types_of, walk_expr};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 impl Lowerer {
@@ -40,14 +40,20 @@ fn is_alias(p: &Program, t: TypeId) -> bool {
 }
 
 /// The declarations on one way round, from the first declared back to it.
-struct Cycle {
+pub(super) struct Cycle {
     start: DeclRef,
     /// What `start` needs, and so on, without `start` itself.
     through: Vec<DeclRef>,
 }
 
 impl Cycle {
-    fn error(self, p: &Program, note: &str) -> IrError {
+    /// `way`, each needing the next and the last the first; `None` of nothing.
+    pub(super) fn of(way: impl IntoIterator<Item = DeclRef>) -> Option<Cycle> {
+        let mut way = way.into_iter();
+        Some(Cycle { start: way.next()?, through: way.collect() })
+    }
+
+    pub(super) fn error(self, p: &Program, note: &str) -> IrError {
         let start = p.info(self.start);
         let name = |d: &DeclRef| {
             let info = p.info(*d);
@@ -61,7 +67,7 @@ impl Cycle {
 }
 
 /// The shortest cycle through each of `from` that no earlier one covers.
-fn cycles(from: impl Iterator<Item = DeclRef>, needs: impl Fn(DeclRef) -> BTreeSet<DeclRef>) -> Vec<Cycle> {
+pub(super) fn cycles(from: impl Iterator<Item = DeclRef>, needs: impl Fn(DeclRef) -> BTreeSet<DeclRef>) -> Vec<Cycle> {
     let mut known: BTreeMap<DeclRef, BTreeSet<DeclRef>> = BTreeMap::new();
     let mut covered = BTreeSet::new();
     let mut out = Vec::new();
@@ -107,10 +113,12 @@ fn names(p: &Program, d: DeclRef, keep: impl Fn(TypeId) -> bool) -> BTreeSet<Dec
 /// types it checks; for a type its claims and its fields' defaults.
 fn computed_from(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
     let (exprs, types): (Vec<&Expr>, Vec<&Ty>) = match d {
-        DeclRef::Const(c) => (vec![&p.constant(c).value], let_types(p, &p.constant(c).value)),
+        DeclRef::Const(c) => (vec![&p.constant(c).value], types_in(p, &p.constant(c).value)),
         DeclRef::Fn(f) => {
             let f = p.func(f);
-            (f.params.iter().filter_map(|x| x.default.as_ref()).chain([&f.body]).collect(), types_of(p, d))
+            let conditions = f.pre.iter().chain(&f.post).map(|c| &c.cond);
+            let defaults = f.params.iter().filter_map(|x| x.default.as_ref());
+            (defaults.chain(conditions).chain(f.body.expr()).collect(), types_of(p, d))
         }
         DeclRef::Type(_) => (exprs_of(p, d), types_of(p, d)),
         _ => (Vec::new(), Vec::new()),
@@ -122,11 +130,11 @@ fn computed_from(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
         claims_in(t, &mut claims);
     }
     let mut out: BTreeSet<DeclRef> = named.into_iter().map(DeclRef::Type).collect();
-    for e in exprs.into_iter().chain(claims.into_iter().map(|c| &c.expr)) {
+    for e in exprs.into_iter().chain(claims.into_iter().map(|c| &p.claim(c).expr)) {
         walk_expr(p, e, &mut |x| match &x.kind {
             ExprKind::Const(c) => out.extend([DeclRef::Const(*c)]),
             ExprKind::Call { callee: Callee::Fn(f), .. } => out.extend([DeclRef::Fn(*f)]),
-            ExprKind::Call { callee: Callee::Record(t) | Callee::Variant(t, _), .. } => {
+            ExprKind::Call { callee: Callee::Record(t) | Callee::Variant(t, _), .. } | ExprKind::Mint { ty: t, .. } => {
                 out.extend([DeclRef::Type(*t)]);
             }
             _ => {}

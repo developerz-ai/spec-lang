@@ -8,10 +8,10 @@
 
 use crate::facts::{Facts, Kind, Target};
 use crate::graph::Graph;
-use crate::json::Json;
 use crate::provenance::Provenance;
 use crate::text::Ids;
 use spec_lang_ir::refs::Phase;
+use spec_lang_wire::{Json, Object};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,8 +37,8 @@ pub struct ImpactFile {
     pub backend: String,
     /// `src/board/done.rs:1-12`.
     pub at: String,
-    /// What the span is, as the emitter named it; may be empty.
-    pub role: String,
+    /// What it was generated from: `rule`, `statement`.
+    pub kind: String,
     /// The declaration it was generated from.
     pub decl: String,
 }
@@ -77,7 +77,7 @@ pub fn impact(f: &Facts<'_>, target: usize, provenance: &[Provenance]) -> Impact
     let in_scope = |i: usize| i == target || all.contains(&i);
 
     let mut by_kind = Vec::new();
-    for kind in [Kind::Type, Kind::Const, Kind::State, Kind::Fn, Kind::Rule, Kind::Test, Kind::Law, Kind::App] {
+    for kind in Kind::ALL {
         let of: Vec<String> =
             all.iter().filter(|&&i| f.decls[i].kind == kind).map(|&i| f.decls[i].qname.clone()).collect();
         if !of.is_empty() {
@@ -127,7 +127,7 @@ pub fn impact(f: &Facts<'_>, target: usize, provenance: &[Provenance]) -> Impact
                 files.push(ImpactFile {
                     backend: prov.backend.clone(),
                     at,
-                    role: span.role.clone(),
+                    kind: span.kind.clone(),
                     decl: d.qname.clone(),
                 });
             }
@@ -163,29 +163,21 @@ impl Impact {
     }
 
     /// With `graph: false`, the lists and the graph's counts only.
-    pub fn to_json(&self, graph: bool) -> Json {
+    pub fn to_json(&self, graph: bool) -> Object {
         let files = self.files.iter().map(|x| {
-            Json::obj([
-                ("backend", Json::str(&x.backend)),
-                ("at", Json::str(&x.at)),
-                ("role", Json::str(&x.role)),
-                ("decl", Json::str(&x.decl)),
-            ])
+            Object::new().set("backend", &x.backend).set("at", &x.at).set("kind", &x.kind).set("decl", &x.decl)
         });
-        let mut fields =
-            vec![("target".to_string(), Json::str(&self.target)), ("direct".to_string(), Json::strs(&self.direct))];
-        let mut dependents = Vec::new();
-        for (kind, names) in &self.by_kind {
-            dependents.push((format!("{}s", kind.as_str()), Json::strs(names)));
-        }
-        fields.push(("dependents".to_string(), Json::Obj(dependents)));
-        fields.push(("cases".to_string(), Json::strs(&self.cases)));
-        fields.push(("generated".to_string(), Json::Arr(files.collect())));
+        let dependents = self.by_kind.iter().map(|(kind, names)| (format!("{}s", kind.as_str()), names));
+        let lists = Object::new()
+            .set("target", &self.target)
+            .set("direct", &self.direct)
+            .set("dependents", dependents.collect::<Object>())
+            .set("cases", &self.cases)
+            .set("generated", files.collect::<Json>());
         if graph {
-            fields.push(("graph".to_string(), self.graph.to_json()));
+            lists.set("graph", self.graph.to_json())
         } else {
-            fields.push(("counts".to_string(), self.graph.counts().to_json()));
+            lists.set("counts", self.graph.counts().to_json())
         }
-        Json::Obj(fields)
     }
 }

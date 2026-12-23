@@ -1,0 +1,14 @@
+// `Taken` tells a guest what another one did: two histories that are alike to the guest give two answers.
+type Guest = 1..=4;
+type Room = 1..=6;
+state taken: Map[Room, Guest];
+
+@guard(not (room in taken) else Taken)
+rule take(by: Guest, room: Room) = { taken[room] = by; }
+rule mine(by: Guest) -> Int = taken.values.filter(it == by).size;
+
+law isolated(a: Trace[take | mine], b: Trace[take | mine], o: Guest) =
+  a.steps.filter(it.event.by == o).map(it.event) == b.steps.filter(it.event.by == o).map(it.event) //~ F-LAW
+    implies a.steps.filter(it.event.by == o).map(it.reply) == b.steps.filter(it.event.by == o).map(it.reply);
+
+test takes = { take(1, room: 2); mine(1) -> 1; }

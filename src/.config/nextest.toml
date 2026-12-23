@@ -1,0 +1,31 @@
+# A test that never ends fails by its name, and does not hold up the rest. The limit goes by the clock: a laptop that does
+# ten things at once needs a wide one, a runner of CI (`NEXTEST_PROFILE=ci`) has nothing else to do.
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 20 }
+
+# The queue's runs (scripts/queue/queue.ts): others wait behind a test that hangs, and it is tried twice. On 2026-12-23, on a
+# machine with ten times the work it has cores for, every test but those named below ended within 360 s.
+[profile.landing]
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+[[profile.landing.overrides]]
+filter = """
+(package(spec-lang-cache) & (binary(builds) | binary(sound)))
+| (package(spec-lang-prove) & binary(corpus))
+| (package(spec-lang-cli) & binary(explain))
+| (package(spec-lang-verbs) & (binary(edges) | binary(diff_mutants) | test(/^edit::tests::random::/)))
+"""
+slow-timeout = { period = "60s", terminate-after = 20 }
+
+[profile.ci]
+slow-timeout = { period = "60s", terminate-after = 5 }
+
+# On a runner too: it builds the toolchain twice.
+[[profile.ci.overrides]]
+filter = 'package(spec-lang-cache) & binary(builds)'
+slow-timeout = { period = "60s", terminate-after = 20 }
+
+# It edits every program of the corpus and compares each kept result with a run.
+[[profile.ci.overrides]]
+filter = 'package(spec-lang-cache) & binary(sound)'
+slow-timeout = { period = "60s", terminate-after = 15 }

@@ -1,0 +1,12 @@
+Find the edges of a fn or a rule, and print the rows of a table that pin them.
+
+usage: spec-lang edges [<project>] <name> [options]
+
+Of each guard and branch the last call for which it holds and the first for which it does not, found by running it.
+Read each answer before pasting the table: it says what the program does, not what it should do.
+
+  --json              one JSON object on one line
+  --seed, --runs, --traces, --steps, --jobs: as `spec-lang test` takes them
+
+Examples
+  spec-lang edges cards.join            one rule

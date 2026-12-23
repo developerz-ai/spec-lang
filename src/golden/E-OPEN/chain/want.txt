@@ -1,0 +1,20 @@
+parse   ok       
+check   error    3 errors
+  error[E-OPEN]: a chain of comparisons goes one way: `==` with `<` `<=`, or with `>` `>=`
+    --> <dir>/main.slg:2:47-2:58  in main.distinct
+    |
+  2 | fn distinct(a: Int, b: Int, c: Int) -> Bool = a != b != c; //~ E-OPEN
+    |                                               ^^^^^^^^^^^
+     = edit: replace `a != b != c` with `(a != b and a != c and b != c)`
+  error[E-OPEN]: a chain of comparisons goes one way: `==` with `<` `<=`, or with `>` `>=`
+    --> <dir>/main.slg:3:43-3:52  in main.peak
+    |
+  3 | fn peak(a: Int, b: Int, c: Int) -> Bool = a < b > c; //~ E-OPEN
+    |                                           ^^^^^^^^^
+     = edit: replace `a < b > c` with `(a < b and b > c)`
+  error[E-OPEN]: a chain of comparisons goes one way: `==` with `<` `<=`, or with `>` `>=`
+    --> <dir>/main.slg:4:46-4:57  in main.known
+    |
+  4 | fn known(k: Int, m: Map[Int, Int]) -> Bool = 1 <= k in m; //~ E-OPEN
+    |                                              ^^^^^^^^^^^
+     = edit: replace `1 <= k in m` with `(1 <= k and k in m)`

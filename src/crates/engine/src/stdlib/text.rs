@@ -24,9 +24,9 @@ pub(super) fn text_prop(t: &str, name: &str) -> Option<Value> {
 impl Interp<'_> {
     pub(crate) fn text_method(&mut self, t: Rc<str>, name: &str, args: &Args, span: Span) -> Halted<Option<Value>> {
         let texts: Vec<&str> =
-            args.iter().filter_map(|(_, v)| if let Value::Text(s) = v { Some(&**s) } else { None }).collect();
+            args.iter().filter_map(|v| if let Some(Value::Text(s)) = v { Some(&**s) } else { None }).collect();
         let n = match args.as_slice() {
-            [(None, Value::Int(n))] => Some(*n),
+            [Some(Value::Int(n))] => Some(*n),
             _ => None,
         };
         let count = |n: i128| usize::try_from(n.max(0)).unwrap_or(usize::MAX);

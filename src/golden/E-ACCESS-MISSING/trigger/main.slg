@@ -1,0 +1,25 @@
+use cli;
+
+type User(admin: Bool = false);
+state users: Map[Int, User];
+state notes: List[Text];
+
+fn member(by: Int) -> Bool = by in users;
+fn wrote(by: Int, text: Text) -> Bool = member(by) and text in notes;
+fn count() -> Int = notes.size;
+
+// A guard on `by` is not who may call.
+@on(cli("add"))
+@guard(member(by) else NotFound)
+rule add(by: Int, text: Text) = { notes.push(text); } //~ E-ACCESS-MISSING
+
+@on(cli("open"))
+@access(true)
+rule open(by: Int) -> Int = { return count(); }
+
+// Whoever sits at the machine is no caller: the rule asks for none.
+@on(cli("clear"))
+rule clear(all: Bool) = { if all { notes = []; } }
+
+// Nobody calls it but other rules and tests.
+rule forget(by: Int, text: Text) = { if wrote(by, text: text) { notes = []; } }

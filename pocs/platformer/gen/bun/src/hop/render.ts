@@ -108,30 +108,27 @@ export function bob(t: bigint): bigint {
   return rt.sub(rt.mul(geom.triangle(t, 32n), 2n), 32n);
 }
 
-/** fn block (hop/render.slg:53) */
+/** fn block (hop/render.slg:54) */
 export function block(box: geom.Box, color: model.Rgb): readonly Draw[] {
-  rt.check(geom.Box, box, "argument `box`");
-  rt.check(model.Rgb, color, "argument `color`");
-  return rt.check(rt.list(Draw), [Draw.make("Cube", [box, color]), Draw.make("Wires", [box, edge()])]);
+  return [Draw.make("Cube", [box, color]), Draw.make("Wires", [box, edge()])];
 }
 
-/** fn banner (hop/render.slg:55) */
+/** fn banner (hop/render.slg:56) */
 export function banner(m: model.Mode): readonly Label[] {
   if (m.kind === "Playing") {
-    return rt.check(rt.list(Label), []);
+    return [];
   }
   if (m.kind === "Won") {
-    return rt.check(rt.list(Label), [Label.make([380n, 250n, 40n, "level clear", ink()])]);
+    return [Label.make([380n, 250n, 40n, "level clear", ink()])];
   }
   if (m.kind === "Lost") {
-    return rt.check(rt.list(Label), [Label.make([400n, 250n, 40n, "game over", ink()])]);
+    return [Label.make([400n, 250n, 40n, "game over", ink()])];
   }
   return rt.noMatch();
 }
 
-/** fn scene (hop/render.slg:61): solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed */
+/** fn scene (hop/render.slg:62): solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed */
 export function scene(v: world.View): Frame {
-  rt.check(world.View, v, "argument `v`");
   const target = geom.plus(v.player.at, geom.Vec3.make([0n, lookHeight, 0n]));
   let draws: readonly Draw[] = rt.check(rt.list(Draw), []);
   for (const s of v.stage.solids) {
@@ -162,13 +159,12 @@ export function scene(v: world.View): Frame {
   return Frame.make([sky(), geom.plus(target, eyeOffset()), target, v.ticks, draws, [...hud, ...banner(v.mode)]]);
 }
 
-/** fn rgb_text (hop/render.slg:91) */
+/** fn rgb_text (hop/render.slg:93) */
 export function rgbText(c: model.Rgb): string {
-  rt.check(model.Rgb, c, "argument `c`");
   return `${c.r},${c.g},${c.b}`;
 }
 
-/** fn draw_text (hop/render.slg:93) */
+/** fn draw_text (hop/render.slg:95) */
 export function drawText(d: Draw): string {
   rt.check(Draw, d, "argument `d`");
   if (d.kind === "Cube") {
@@ -190,9 +186,8 @@ export function drawText(d: Draw): string {
   return rt.noMatch();
 }
 
-/** fn frame_lines (hop/render.slg:104): a frame as text, one line per call the screen will make, so four backends can be compared without a GPU */
+/** fn frame_lines (hop/render.slg:106): a frame as text, one line per call the screen will make, so four backends can be compared without a GPU */
 export function frameLines(f: Frame): readonly string[] {
-  rt.check(Frame, f, "argument `f`");
   return [
     ...[
       ...[`sky ${rgbText(f.sky)}`, `camera ${geom.vecText(f.eye)} ${geom.vecText(f.target)}`, `time ${f.time}`],
@@ -202,7 +197,7 @@ export function frameLines(f: Frame): readonly string[] {
   ];
 }
 
-/** fn dump (hop/render.slg:114) */
+/** fn dump (hop/render.slg:116) */
 export function dump(w: World): readonly string[] {
   return frameLines(scene(world.view(w)));
 }

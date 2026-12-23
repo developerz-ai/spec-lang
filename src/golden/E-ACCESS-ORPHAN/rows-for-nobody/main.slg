@@ -1,0 +1,16 @@
+// Somebody may call, nobody says who, and the rows are not for everybody.
+
+type Note(owner: Int, text: Text = "");
+
+@access(owner -> all)
+state notes: Map[Int, Note];
+
+@access(true) //~ E-ACCESS-ORPHAN
+fn count() -> Int = notes.size;
+
+@access(true) //~ E-ACCESS-ORPHAN
+rule clear(id: Int) = { notes.remove(id); }
+
+// Nobody calls these: a timer has no caller, and a test sees everything.
+rule purge() = { notes = Map(); }
+fn all_of_them() -> Int = notes.size;

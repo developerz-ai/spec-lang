@@ -11,7 +11,7 @@
 | caller | `by: Id[User]`, the first parameter of anything that can be called from outside | a session, a token, a request |
 | subject | a `fn` returning `Bool` whose first parameter is `by` | a built-in role, a string, a group in a config file |
 | access | `@access(p else Err)` on a `rule`, `query` or `task`: may this caller call at all | "is the call legal now", which is a `@guard` |
-| row access | `@access(subject -> ops, ...)` on an `entity` | a filter the author writes into each query |
+| row access | `@access(subject -> ops, ...)` on a `state` of rows, so on an `entity` too | a filter the author writes into each query |
 | field access | the same note on one field | a serializer option |
 | tenancy | `@tenant(x)`: a label, checked as information flow | an access rule |
 | move access | `by:` on a flow `@edge` | a guard inside the rule |
@@ -61,21 +61,26 @@ Order of evaluation for a call that arrives from outside:
 - **A guard that mentions `by` is not access.** It is legal (`@guard(votes[by] == none else AlreadyVoted)`), but a declaration someone can call in to (a calling trigger, or a place on an `app` surface) and no `@access` is denied whatever its guards say: the checker reports `E-ACCESS-MISSING`, and it gets no route, tool or client. A declaration nobody can call in to, like the card's `hold`, needs none, and a direct call then has no access to check. The split is what lets a reviewer read one note to learn who may call.
 - A private rule called by another rule joins its caller. If it has a `by` parameter and its own `@access`, that is checked with the `by` it is given. Access is part of what the rule means, not part of the transport.
 
-## Access on entities and fields
+## Access on rows and fields
+
+On a `state` that is a `Map` to a record, and on an `entity`, which is one:
 
 ```text
 @access(owner -> all, shared -> read, admin -> read)
 
 left   a field of type Id[User]  (means row.field == by)
        or a subject taking (by) or (by, row)
-right  read | create | update | remove | write (the last three) | all
+right  read | create | update | remove | write (the last three) | all, or several: (read, remove)
 ```
+
+The caller is the `by` of the call under way, or, where that names none, of the call it was made in. All clauses of a state ask about one type of caller.
 
 | Effect | Mechanism |
 |---|---|
 | derived operations of the entity | each gets the matching `@access`; nothing is exposed that no clause allows |
-| any `query` with a caller that reads the entity | rows the caller may not read are **absent** from the result: counts, pages and sort positions are computed after the filter |
-| any `rule` with a caller that writes a row | a row the caller may not write behaves as `Missing` |
+| a `fn` with an `@access`, which a `query` is | it runs as if the rows its caller may not read were not there, in what it calls too: they are **absent** from the result, and counts, pages and sort positions are computed after the filter |
+| any `rule` with a caller that writes a row | a row the caller may not write behaves as `Missing`. Asked before the write, of the row as it is, and of a new one as it will be; a write that changes nothing is one too, or it would tell what the row holds |
+| a rule or a `fn` without a caller | nobody is asked: a timer writes every row. With an `@access` and no `by` it is `E-ACCESS-ORPHAN` |
 | a hand-written `pub` declaration | still needs its own `@access`; the entity's clauses are and-ed with it. Access narrows, never widens |
 
 **Field access is a label, not a filter.** `@access(owner -> read)` on a field gives its values a visibility label. Like `@pii` and `@secret`, it joins through expressions and is checked at every exit. A derived read returns the record without fields the caller may not see. A hand-written query that would return such a field to a caller who may not see it does not type-check; it returns a narrower type instead. A reply's shape never silently depends on who asked.
@@ -95,7 +100,7 @@ They compose: tenancy narrows the store to the caller's tenant, then access deci
 
 ## Moves: flow `by:`
 
-`@edge(Published -> Archived, via: archive, by: admin)` adds `admin(by)` to what `archive` requires **for that move**. The source state picks the edge. If one rule can make several moves from the same state with different `by`, the edge is not determined at entry and the compiler reports `E-OPEN`. Failing an edge's `by` is `Forbidden`, not `NotFound`: the caller already passed the rule's `@access`, so existence is known to them.
+`@edge(Published -> Archived, via: archive, by: admin)` adds `admin(by)` to what `archive` requires **for that move**. The source state picks the edge. If one rule can make several moves from the same state with different `by`, the edge is not determined at entry and the compiler reports `E-OPEN`. Where the parameters do not say which place moves, or the body may not come to the write, `by` is asked at the write, of the record as it was. Failing an edge's `by` is `Forbidden`, not `NotFound`: the caller already passed the rule's `@access`, so existence is known to them.
 
 ## Callers that are not people
 
@@ -161,7 +166,6 @@ fn agent(by: Id[User], d: Doc) -> Bool = acts_for(by, d.owner);
 @tenant(org)
 @access(owner -> all, agent -> update, shared -> read, admin -> (read, update))
 entity Doc(
-  id: Id[Doc],
   org: Id[Org],
   owner: Id[User],
   readers: Set[Id[User]],
@@ -177,23 +181,23 @@ entity Doc(
 @edge(Draft -> Archived, after: 365d)
 flow DocLife(at: Doc.status);
 
-@uses(Doc.write)
+@uses(Doc[id].write)
 @access(acts_for(by, Doc[id].owner))
 pub rule publish(by: Id[User], id: Id[Doc]) = { Doc[id].status = Published; }
 
-@uses(Doc.write)
+@uses(Doc[id].write)
 @access(acts_for(by, Doc[id].owner) or admin(by))
 pub rule archive(by: Id[User], id: Id[Doc]) = { Doc[id].status = Archived; }
 
 @why("handing out access is done in person, never by a key or an agent")
-@uses(Doc.write)
+@uses(Doc[id].write)
 @access(Doc[id].owner == by and person(by))
 @guard(member(to) else NoSuchUser)
 pub rule share(by: Id[User], id: Id[Doc], to: Id[User]) = { Doc[id].readers.insert(to); }
 
 @uses(Doc.read)
 @access(member(by))
-pub query visible(by: Id[User]) -> List[Doc] = Doc.filter(it.status != Archived).sort(it.title);
+pub query visible(by: Id[User]) -> List[Doc] = Doc.values.filter(it.status != Archived).sort(it.title);
 
 const ana: Id[User] = Id(1);
 const bot: Id[User] = Id(2);
@@ -245,6 +249,7 @@ What the author did not write: a route guard, a query filter, a serializer field
 
 ## Limits: threats this does not cover
 
+- **A rule's reads are not filtered.** What it answers from rows, its own `@access` and its body decide; only a `fn` with an `@access` sees the caller's rows alone.
 - **Entity clauses and a rule's own `@access` are and-ed.** Safe by default, but an entity clause has to be wide enough for every hand-written rule, so `admin -> update` also opens derived updates. The other choice, a rule's clause deciding its own writes, is open.
 - **Authentication.** Credential theft, weak sessions, token replay, cross-site request forgery and key storage belong to the backend and its framework.
 - **The wrong predicate.** A correctly enforced bad policy is still bad. The access matrix makes it reviewable; it does not make it right.

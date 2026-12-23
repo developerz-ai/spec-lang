@@ -1,0 +1,16 @@
+event paid(order: Int); //~ W-LINT-UNUSED-DECL
+event sent(order: Int); //~ W-LINT-UNUSED-DECL
+event forgotten(); //~ W-LINT-UNUSED-DECL
+pub event for_others();
+event heard(order: Int);
+state orders: Set[Int];
+rule pay(order: Int) = {
+  orders.insert(order);
+  sent.emit(order);
+  heard.emit(order);
+}
+@on(paid)
+rule ship(order: Int) = { orders.remove(order); }
+@on(heard)
+rule keep(order: Int) = { orders.insert(order); }
+test pays = { pay(1); assert orders == Set(1); }

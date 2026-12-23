@@ -114,9 +114,10 @@ module Spec
       text.gsub(old) { new }
     end
 
-    def take(text, count) = count.positive? ? text[0, count] : ""
+    # A count is an Int, which can be wider than String takes: past the end is the end, below 0 is 0.
+    def take(text, count) = text[0, count.clamp(0, text.size)]
 
-    def drop(text, count) = count.positive? ? (text[count..] || "") : text
+    def drop(text, count) = text[count.clamp(0, text.size)..]
   end
 
   # List is an Array, never changed in place.
@@ -131,6 +132,16 @@ module Spec
 
     # `xs[i]`.
     def at(list, index) = index >= 0 && index < list.size ? list[index] : Spec.missing!
+
+    def take(list, count) = list.take(within(list, count))
+
+    def drop(list, count) = list.drop(within(list, count))
+
+    # A count of items as Array takes it, which is no wider than a machine word.
+    def within(list, count)
+      Spec.stop!("E-TYPE-ARITY", "`take` and `drop` take one Int, at least 0") if count.negative?
+      [count, list.size].min
+    end
 
     def find(list)
       list.each { |item| return Some.new(item) if yield(item) }
@@ -198,26 +209,113 @@ module Spec
     end
   end
 
-  # Set is a ::Set whose items were added in ascending order, so it iterates ascending.
+  # What a Set and a Map have in common: a table to look up in, frozen, and beside it its keys in ascending order when they
+  # did not come in that order. With a new key in the middle both are copied whole, which is a copy of memory; a table
+  # that has the key in its place would have to be built again, entry by entry.
+  class Ordered
+    include Enumerable
+
+    # `order` is nil when the table has its keys in ascending order.
+    def initialize(table, order = nil)
+      @table = table.freeze
+      @order = order&.freeze
+      freeze
+    end
+
+    def size = @table.size
+
+    def empty? = @table.empty?
+
+    def ==(other) = other.instance_of?(self.class) && table == other.table
+
+    def eql?(other) = other.instance_of?(self.class) && table.eql?(other.table)
+
+    def hash = @table.hash
+
+    protected
+
+    attr_reader :table
+
+    private
+
+    def ascending = @order || (@table.is_a?(::Set) ? @table.to_a : @table.keys)
+
+    # This with another table, that has the new `key`.
+    def with(table, key)
+      keys = ascending
+      at = Spec.place(keys, key)
+      self.class.new(table, @order || at < keys.size ? keys.dup.insert(at, key) : nil)
+    end
+
+    # This with another table, that has no key but those the block keeps.
+    def only(table, &) = self.class.new(table, @order&.select(&))
+  end
+
+  # A Set over a ::Set.
+  class Set < Ordered
+    def include?(item) = @table.include?(item)
+
+    def each(&)
+      return to_enum(:each) { size } unless block_given?
+
+      (@order || @table).each(&)
+      self
+    end
+
+    def to_a = ascending.dup
+
+    def add(item) = include?(item) ? self : with(@table | [item], item)
+
+    # Without the items of another Set or of a List.
+    def -(other)
+      table = @table - other
+      table.size == size ? self : only(table) { |item| table.include?(item) }
+    end
+
+    def subset?(other) = @table.subset?(other.table)
+  end
+
   module Sets
-    EMPTY = ::Set[].freeze
+    EMPTY = Set.new(::Set[])
 
     module_function
 
-    def of(items)
-      return EMPTY if items.empty?
+    def of(items) = items.empty? ? EMPTY : Set.new(::Set.new(Spec.sort(items.uniq)))
 
-      ::Set.new(Spec.sort(items.uniq)).freeze
-    end
-
-    def add(set, item) = set.include?(item) ? set : of(set.to_a << item)
+    def add(set, item) = set.add(item)
 
     def union(left, right) = right.subset?(left) ? left : of(left.to_a + right.to_a)
   end
 
-  # Map is a Hash whose keys were added in ascending order, so it iterates ascending.
+  # A Map over a Hash.
+  class Map < Ordered
+    def key?(key) = @table.key?(key)
+
+    def fetch(...) = @table.fetch(...)
+
+    def keys = ascending
+
+    def values = @order ? @table.values_at(*@order) : @table.values
+
+    def each
+      return to_enum(:each) { size } unless block_given?
+
+      ascending.each { |key| yield [key, @table.fetch(key)] }
+      self
+    end
+
+    # The Map in which `key` has this value.
+    def put(key, value)
+      table = @table.merge(key => value)
+      key?(key) ? Map.new(table, @order) : with(table, key)
+    end
+
+    # The Map without `key`.
+    def except(key) = key?(key) ? only(@table.except(key)) { |other| !other.eql?(key) } : self
+  end
+
   module Maps
-    EMPTY = {}.freeze
+    EMPTY = Map.new({})
 
     module_function
 
@@ -225,20 +323,16 @@ module Spec
     def of(pairs)
       return EMPTY if pairs.empty?
 
-      Spec.sort_by(pairs.to_h.to_a) { |pair| pair[0] }.to_h.freeze
+      Map.new(Spec.sort_by(pairs.to_h.to_a) { |pair| pair[0] }.to_h)
     end
 
-    def get(map, key) = map.key?(key) ? Some.new(map[key]) : NONE
+    def get(map, key) = map.key?(key) ? Some.new(map.fetch(key)) : NONE
 
     # `m[k]`.
     def at(map, key) = map.fetch(key) { Spec.missing! }
 
-    # `m[k] = v`: replaces in place of the old entry, or adds where the key belongs.
-    def put(map, key, value)
-      return map.merge(key => value).freeze if map.key?(key) || map.empty? || Spec.compare(map.keys.last, key).negative?
-
-      of(map.to_a << [key, value])
-    end
+    # `m[k] = v`.
+    def put(map, key, value) = map.put(key, value)
   end
 
   # A range value is a Range of Integers: `lo..hi` or `lo...hi`.

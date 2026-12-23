@@ -1,0 +1,32 @@
+// Who may call is told by states and the time. A guard may ask a handler what it answers as well; `@access` may not.
+use gate;
+
+state seen: Int = 0;
+
+rule count() -> Int = {
+  seen = seen + 1;
+  return seen;
+}
+
+fn lucky(by: Int) -> Bool = by == seen;
+
+@access(lucky(by), count() < 3) //~ E-EFFECT-KIND
+rule enter(by: Int) = {
+  seen = by;
+}
+
+@access(random.int(1..=6) == by else Unlucky) //~ E-EFFECT-KIND
+rule bet(by: Int) = {
+  seen = by;
+}
+
+@access(gate.knows(by)) //~ E-EFFECT-KIND
+rule pass(by: Int) = {
+  seen = by;
+}
+
+@access(now() > 0s and lucky(by))
+@guard(gate.knows(by) else Unknown)
+rule pass_late(by: Int) = {
+  seen = by;
+}

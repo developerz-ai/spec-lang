@@ -2,6 +2,7 @@
 
 use spec_lang_emit::Text;
 pub(crate) use spec_lang_emit::text::{ATOM, indent};
+use spec_lang_ir::num::F64;
 
 /// How tightly a piece of Ruby binds, loosest first.
 pub(crate) const LOW: u8 = 1; // `c ? a : b`, `if ... end`, `raise ...`, an assignment
@@ -89,6 +90,29 @@ pub(crate) fn escape(text: &str) -> String {
 
 pub(crate) fn string(text: &str) -> String {
     format!("\"{}\"", escape(text))
+}
+
+/// A Float as Ruby reads the same one back.
+pub(crate) fn float(x: F64) -> String {
+    let n = x.get();
+    if n.is_nan() {
+        "Float::NAN".into()
+    } else if n.is_infinite() {
+        if n > 0.0 { "Float::INFINITY".into() } else { "-Float::INFINITY".into() }
+    } else {
+        // Ruby wants a digit on both sides of a point, and the shortest digits need none with an exponent.
+        x.to_string()
+    }
+}
+
+/// Bytes: printable ASCII as it is, in a String of Ruby's binary encoding.
+pub(crate) fn bytes(all: &[u8]) -> String {
+    let one = |b: &u8| match b {
+        b'"' | b'\\' | b'#' => format!("\\{}", char::from(*b)),
+        b' '..=b'~' => char::from(*b).to_string(),
+        _ => format!("\\x{b:02X}"),
+    };
+    format!("\"{}\".b", all.iter().map(one).collect::<String>())
 }
 
 /// `%w[a b]` for plain words, else an array of strings.

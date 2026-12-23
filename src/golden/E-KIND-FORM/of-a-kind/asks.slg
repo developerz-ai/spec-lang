@@ -1,0 +1,9 @@
+use vocab;
+
+@allows(module)
+@requires(data.any(f => not f.optional), "it is told something each time: give it a field without a default")
+kind asked(data: List[Field]) { pub fn this(data) -> Int = 1; }
+
+@allows(fn)
+@requires(data.any(f => f.name == "no"), "what it is asked for is its `no`")
+note numbered() { pub fn first(no: Int) -> Int = no; }

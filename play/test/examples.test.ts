@@ -8,6 +8,7 @@ import { FIRST_TRACES } from "../src/engine/checker.ts";
 import type { Interpreter } from "../src/engine/interpreter.ts";
 import type { Check, Edit, Source } from "../src/engine/protocol.ts";
 import { EXAMPLES } from "../src/page/examples.ts";
+import { LESSONS } from "../src/page/lessons.ts";
 import { checkBreaks, checkOpened, checkRan, checkReplay } from "./shapes.ts";
 import { interpreter } from "./wasm.ts";
 
@@ -42,9 +43,11 @@ async function native(files: Source[]): Promise<Said[]> {
       await mkdir(dirname(join(dir, path)), { recursive: true });
       await Bun.write(join(dir, path), text);
     }
-    const run = Bun.spawn([binary, "test", dir, "--json"], { stdout: "pipe", stderr: "inherit" });
-    const lines = (await new Response(run.stdout).text()).trim().split("\n");
-    return lines.map((line) => JSON.parse(line)).flatMap((x) => (x.stage === "test" && x.decl ? [said(x)] : []));
+    const run = Bun.spawn([binary, "test", dir, "--json", "--no-cache"], { stdout: "pipe", stderr: "inherit" });
+    const { result, diagnostics } = JSON.parse(await new Response(run.stdout).text());
+    return result.checks.map((c: Omit<Check, "diagnostic"> & { diagnostic?: number }) =>
+      said({ ...c, diagnostic: c.diagnostic === undefined ? null : diagnostics[c.diagnostic] }),
+    );
   } finally {
     await rm(dir, { recursive: true });
   }
@@ -69,7 +72,7 @@ function example(id: string) {
   return found;
 }
 
-describe.each(EXAMPLES)("$id", ({ files, breakFirst }) => {
+describe.each([...EXAMPLES, ...LESSONS])("$id", ({ files }) => {
   test(
     "gives the native interpreter's answer to every check",
     async () => {
@@ -87,7 +90,9 @@ describe.each(EXAMPLES)("$id", ({ files, breakFirst }) => {
     },
     SLOW,
   );
+});
 
+describe.each(EXAMPLES)("$id", ({ files, breakFirst }) => {
   test(
     "has breaks to offer, its own first one among them",
     () => {
@@ -100,6 +105,19 @@ describe.each(EXAMPLES)("$id", ({ files, breakFirst }) => {
     SLOW,
   );
 });
+
+test(
+  "of the lessons only two are red, on purpose",
+  () => {
+    const red = LESSONS.map((l) => [l.id, broken(l.files, FIRST_TRACES)] as const).filter(([, names]) => names.length > 0);
+    expect(red).toEqual([
+      ["lesson-4", ["more_never_costs_less"]],
+      ["lesson-9", ["no_stamp_is_lost"]],
+    ]);
+    expect(LESSONS.every((l) => !l.files.some((f) => f.text.includes("//~")) && !l.prompt.includes("//"))).toBe(true);
+  },
+  SLOW,
+);
 
 describe("each example makes its point", () => {
   test.each([

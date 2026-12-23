@@ -1,14 +1,16 @@
 //! The two kinds of type in the LIR.
 //!
 //! * [`LTy`]: the type of every expression, with claims erased. An alias is
-//!   its base (`Title` is `Text`), a range type is `Int`, `T where p` is `T`.
-//!   Records and sums stay nominal ([`LTy::Named`]).
+//!   its base (`Title` is `Text`), a range type is what it is a range of,
+//!   `T where p` is `T`. Records and sums stay nominal ([`LTy::Named`]).
+//!   [`LTy::bare`] is what a runtime stores.
 //! * [`DTy`]: a declared type, kept where a value is checked against it
 //!   (parameters, results, fields, typed `let`s, state writes, `@given`
 //!   values, generated values). It keeps ranges and claims: checking a value
 //!   against a `DTy` is the LIR's `conform` (see `README.md`).
 
-use spec_lang_ir::{RuleId, TypeId};
+use spec_lang_ir::num::{Dim, F64, Word};
+use spec_lang_ir::{Brand, RuleId, TypeId};
 
 /// The type of an expression.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -19,6 +21,35 @@ pub enum LTy {
     Int,
     /// Unicode text; sizes count code points.
     Text,
+    /// Nanoseconds. Stored as `Int`.
+    Time,
+    /// `value * 10^scale`, stored as `Int`. `Money[USD]` is `Qty(Decimal { scale: 2 }, USD)`.
+    Decimal {
+        scale: u32,
+    },
+    /// A decimal nobody has rounded yet, an exact fraction. A type of the runtime, ordered by value.
+    Exact,
+    /// Stored as `Int`, inside the word's range.
+    Word(Word),
+    /// Stored as `Int`.
+    Id(Brand),
+    /// Days since 1970-01-01, stored as `Int`.
+    Date,
+    /// Stored as `Text`.
+    Url,
+    /// Stored as `Text`.
+    Token,
+    /// An index into [`crate::Lir::patterns`], stored as `Int`.
+    Regex,
+    /// binary64 with one NaN. A type of the runtime.
+    Float,
+    /// A type of the runtime.
+    Bytes,
+    /// Any data with its type. A type of the runtime.
+    Data,
+    /// A number with a unit: the same value as the type inside, which is `Int`, `Decimal`, `Exact` or `Float`. The unit
+    /// is for `show`.
+    Qty(Box<LTy>, Dim),
     /// A record, a sum, or the built-in `Option`/`Result` declared by name.
     Named(TypeId),
     Option(Box<LTy>),
@@ -28,8 +59,10 @@ pub enum LTy {
     /// Ordered by key; iterates in ascending key order.
     Map(Box<LTy>, Box<LTy>),
     Tuple(Vec<LTy>),
-    /// The value of `lo..=hi` / `lo..<hi` in an expression: a range of `Int`.
-    Range,
+    /// What `try_call(x)` gives: `Ok(value)` or `Err(failure)`.
+    Outcome(Box<LTy>),
+    /// The value of `lo..=hi` / `lo..<hi` in an expression.
+    Range(Box<LTy>),
     /// A lambda: parameter types and result.
     Func(Vec<LTy>, Box<LTy>),
     /// A call of one of these rules, as a trace records it (`s.event`).
@@ -46,8 +79,6 @@ pub enum LTy {
     Trace(Vec<RuleId>),
     /// The type of an expression that never gives a value (`fail E`, `?hole`).
     Never,
-    /// Lowering only: an unknown being solved. Never in a finished LIR.
-    Var(u32),
 }
 
 impl LTy {
@@ -63,36 +94,89 @@ impl LTy {
     pub fn map(k: LTy, v: LTy) -> LTy {
         LTy::Map(Box::new(k), Box::new(v))
     }
+    pub fn range(t: LTy) -> LTy {
+        LTy::Range(Box::new(t))
+    }
     pub fn func(params: Vec<LTy>, ret: LTy) -> LTy {
         LTy::Func(params, Box::new(ret))
+    }
+
+    /// What a runtime stores: a type that only labels an `Int` or a `Text` is that. Not inside a collection.
+    pub fn bare(&self) -> &LTy {
+        match self {
+            LTy::Time | LTy::Decimal { .. } | LTy::Word(_) | LTy::Id(_) | LTy::Date | LTy::Regex => &LTy::Int,
+            LTy::Url | LTy::Token => &LTy::Text,
+            LTy::Qty(of, _) => of.bare(),
+            LTy::Unit
+            | LTy::Bool
+            | LTy::Int
+            | LTy::Text
+            | LTy::Exact
+            | LTy::Float
+            | LTy::Bytes
+            | LTy::Data
+            | LTy::Named(_)
+            | LTy::Option(_)
+            | LTy::List(_)
+            | LTy::Set(_)
+            | LTy::Map(..)
+            | LTy::Tuple(_)
+            | LTy::Outcome(_)
+            | LTy::Range(_)
+            | LTy::Func(..)
+            | LTy::Event(_)
+            | LTy::Reply(_)
+            | LTy::Failure
+            | LTy::Step(_)
+            | LTy::World
+            | LTy::Trace(_)
+            | LTy::Never => self,
+        }
+    }
+
+    /// The types directly inside.
+    pub fn inside(&self) -> Vec<&LTy> {
+        match self {
+            LTy::Option(t) | LTy::List(t) | LTy::Set(t) | LTy::Qty(t, _) | LTy::Outcome(t) | LTy::Range(t) => vec![t],
+            LTy::Map(k, v) => vec![k, v],
+            LTy::Tuple(ts) => ts.iter().collect(),
+            LTy::Func(ps, r) => ps.iter().chain([&**r]).collect(),
+            LTy::Unit
+            | LTy::Bool
+            | LTy::Int
+            | LTy::Text
+            | LTy::Time
+            | LTy::Decimal { .. }
+            | LTy::Exact
+            | LTy::Word(_)
+            | LTy::Id(_)
+            | LTy::Date
+            | LTy::Url
+            | LTy::Token
+            | LTy::Regex
+            | LTy::Float
+            | LTy::Bytes
+            | LTy::Data
+            | LTy::Named(_)
+            | LTy::Event(_)
+            | LTy::Reply(_)
+            | LTy::Failure
+            | LTy::Step(_)
+            | LTy::World
+            | LTy::Trace(_)
+            | LTy::Never => Vec::new(),
+        }
     }
 
     /// Whether a value of this type can be compared with `==` or kept in a
     /// `Set` or a `Map` key: everything except a function.
     pub fn comparable(&self) -> bool {
-        match self {
-            LTy::Func(..) => false,
-            LTy::Option(t) | LTy::List(t) | LTy::Set(t) => t.comparable(),
-            LTy::Map(k, v) => k.comparable() && v.comparable(),
-            LTy::Tuple(ts) => ts.iter().all(LTy::comparable),
-            _ => true,
-        }
-    }
-
-    /// Whether a lowering unknown is left anywhere inside.
-    pub fn has_var(&self) -> bool {
-        match self {
-            LTy::Var(_) => true,
-            LTy::Option(t) | LTy::List(t) | LTy::Set(t) => t.has_var(),
-            LTy::Map(k, v) => k.has_var() || v.has_var(),
-            LTy::Tuple(ts) => ts.iter().any(LTy::has_var),
-            LTy::Func(ps, r) => ps.iter().any(LTy::has_var) || r.has_var(),
-            _ => false,
-        }
+        !matches!(self, LTy::Func(..)) && self.inside().into_iter().all(LTy::comparable)
     }
 }
 
-/// An index into [`crate::Lir::claims`].
+/// A claim, numbered by first use: an instance of a generic type has its own. Not the IR's. An index into
+/// [`crate::Lir::claims`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ClaimId(pub u32);
 
@@ -102,13 +186,30 @@ impl ClaimId {
     }
 }
 
-/// A declared type: what `conform` checks and what a generator draws from.
+/// A declared type: what `conform` checks and what a generator draws from. An instance of a generic type is a type of
+/// its own.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DTy {
     Unit,
     Bool,
     Int,
     Text,
+    Time,
+    Decimal {
+        scale: u32,
+    },
+    /// `Decimal` without a scale.
+    Exact,
+    Word(Word),
+    Id(Brand),
+    Date,
+    Url,
+    Token,
+    Regex,
+    Float,
+    Bytes,
+    Data,
+    Qty(Box<DTy>, Dim),
     /// A declared type by name: alias, record, sum or rule set.
     Named(TypeId),
     Option(Box<DTy>),
@@ -122,8 +223,71 @@ pub enum DTy {
         hi: i128,
         inclusive: bool,
     },
+    /// The same over another type stored as `Int`: `40ms..=60ms`, `0USD..=9USD`.
+    Between {
+        of: Box<DTy>,
+        lo: i128,
+        hi: i128,
+        inclusive: bool,
+    },
+    /// The same over `Float`, with a unit or without.
+    FloatRange {
+        of: Box<DTy>,
+        lo: F64,
+        hi: F64,
+        inclusive: bool,
+    },
+    /// `Text[1..=500]`, `Bytes[16]`: a size from `lo` to `hi`. An `Array[T, n]` is a `List` of exactly n.
+    Len {
+        of: Box<DTy>,
+        lo: u64,
+        hi: u64,
+    },
     /// The base, then the claim on `self`.
     Where(Box<DTy>, ClaimId),
+    /// A parameter that is a function: checked by its type alone.
+    Func(Vec<LTy>, Box<LTy>),
     /// `Trace[r | ...]`: a law parameter, never generated as a value.
     Trace(Vec<RuleId>),
+    /// What `expand` made for itself, of any type: no program writes one, so there is nothing to check, and none is drawn.
+    Unchecked(Box<LTy>),
+}
+
+impl DTy {
+    /// The types directly inside. A function's are no declared types.
+    pub fn inside(&self) -> Vec<&DTy> {
+        match self {
+            DTy::Option(t)
+            | DTy::List(t)
+            | DTy::Set(t)
+            | DTy::Where(t, _)
+            | DTy::Qty(t, _)
+            | DTy::Between { of: t, .. }
+            | DTy::FloatRange { of: t, .. }
+            | DTy::Len { of: t, .. } => vec![t],
+            DTy::Map(k, v) => vec![k, v],
+            DTy::Tuple(ts) => ts.iter().collect(),
+            DTy::Unit
+            | DTy::Bool
+            | DTy::Int
+            | DTy::Text
+            | DTy::Time
+            | DTy::Decimal { .. }
+            | DTy::Exact
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Named(_)
+            | DTy::Range { .. }
+            | DTy::Func(..)
+            | DTy::Trace(_)
+            | DTy::Unchecked(_) => Vec::new(),
+        }
+    }
 }

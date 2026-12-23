@@ -42,6 +42,7 @@ pub fn unique(xs: List[Int]) -> List[Int] = xs.distinct();
   ([1, 2], ["a", "b"]) -> [(1, "a"), (2, "b")],
   ([], []) -> [],
 )
+@fails(Uneven)
 pub fn paired(xs: List[Int], ys: List[Text]) -> List[(Int, Text)] = xs.zip(ys);
 
 @cases(

@@ -1,0 +1,27 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    pass    test     nobody_adds                        example
+    vacuous law      adds_nothing (t: Trace[add])       sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+    pass    law      stays (t: Trace[add | reset])      sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+test    ok       seed 0; 200 traces of up to 40 calls a law
+3 checks: 3 passed, 0 failed, 0 blocked, 1 vacuous
+warning[E-VACUOUS]: no call of `add` was accepted: all 8000 were refused in sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+  --> <dir>/main.slg:21:18-21:31  in main.adds_nothing
+   |
+21 | law adds_nothing(t: Trace[add]) = //~ E-VACUOUS
+   |                  ^^^^^^^^^^^^^
+   = 1557 by `x < 90` else TooMuch
+   = 6443 by `x > 5 and x < 3` else Bad
+   = the law was asked about refusals alone
+   = mend the guard, or trace the rules that make a world it lets in
+warning[E-VACUOUS]: no call of `add` was accepted: all 3958 were refused in sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+  --> <dir>/main.slg:24:11-24:32  in main.stays
+   |
+24 | law stays(t: Trace[add | reset]) = //~ E-VACUOUS
+   |           ^^^^^^^^^^^^^^^^^^^^^
+   = 744 by `x < 90` else TooMuch
+   = 3214 by `x > 5 and x < 3` else Bad
+   = the law was never asked what holds after `add` did something
+   = mend the guard, or trace the rules that make a world it lets in

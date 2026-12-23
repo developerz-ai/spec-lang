@@ -1,0 +1,16 @@
+seats
+desktop
+distributed
+compiler-pass
+cli
+01-seat-limits
+02-ledger
+05-elevator
+pid-controller
+scientific
+devops
+web
+embedded
+robotics
+data-and-ml
+kernel-page-allocator

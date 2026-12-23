@@ -1,0 +1,13 @@
+// It reads like a check, and nothing asks whether it holds.
+state n: Int = 0;
+rule inc() -> Int = { n = n + 1; return n; }
+test counts = {
+  inc() == 7; //~ E-TYPE-MISMATCH
+  not true; //~ E-TYPE-MISMATCH
+  assert n == 1;
+}
+law grows(t: Trace[inc]) = {
+  t.states.all(it.n < 0); //~ E-TYPE-MISMATCH
+  [t.states[9].n > 0 implies true]; //~ E-TYPE-MISMATCH
+  return true;
+}

@@ -14,12 +14,13 @@
 
 (number) @constant.numeric
 
-; Names, by their case: CAP, Seat, then lower case by where it stands
+; Names, by their case: CAP, Seat, then lower case by where it stands. An (identifier) is a value, a type or a pattern;
+; a (name) declares, labels, selects or calls, so what `none` means elsewhere it does not mean there.
 
-((identifier) @constant
+([(identifier) (name)] @constant
   (#match? @constant "^[A-Z][A-Z0-9_]+$"))
 
-((identifier) @type
+([(identifier) (name)] @type
   (#match? @type "^[A-Z]")
   (#not-match? @type "^[A-Z][A-Z0-9_]+$"))
 
@@ -35,55 +36,63 @@
 ; Declarations
 
 (note "@" @attribute)
-(note name: (path (identifier) @attribute))
+((note name: (path (name) @attribute))
+  (#not-match? @attribute "^[A-Z]"))
 
 (visibility) @keyword.modifier
-(declaration kind: (path (identifier) @keyword))
+((declaration kind: (path (name) @keyword))
+  (#not-match? @keyword "^[A-Z]"))
 
 ; What a name is depends on its kind. A helper capture on the kind would take its colour away in Helix, so the kind is
 ; captured again under the name it already has.
 ((declaration
-  kind: (path . (identifier) @keyword .)
-  name: (identifier) @constant)
+  kind: (path . (name) @keyword .)
+  name: (name) @constant)
   (#eq? @keyword "const")
   (#not-match? @constant "^[A-Z]"))
 
 ((declaration
-  kind: (path . (identifier) @keyword .)
-  name: (identifier) @function)
+  kind: (path . (name) @keyword .)
+  name: (name) @function)
   (#not-any-of? @keyword "const" "state")
+  (#not-match? @keyword "^[A-Z]")
   (#not-match? @function "^[A-Z]"))
 
 ((declaration
-  kind: (path (identifier) (identifier))
-  name: (identifier) @function)
+  kind: (path (name) (name))
+  name: (name) @function)
   (#not-match? @function "^[A-Z]"))
 
-((parameter name: (identifier) @variable.parameter)
+((parameter name: (name) @variable.parameter)
   (#not-match? @variable.parameter "^[A-Z]"))
 
-((named_argument name: (identifier) @variable.parameter)
+((named_argument name: (name) @variable.parameter)
   (#not-match? @variable.parameter "^[A-Z]"))
 
-(foreign_body language: (identifier) @module)
+((foreign_body language: (name) @module)
+  (#not-match? @module "^[A-Z]"))
 
-((use_declaration path: (path (identifier) @module))
+((use_declaration path: (path (name) @module))
   (#not-match? @module "^[A-Z]"))
 
 ; Expressions
 
-((call function: (identifier) @function)
+((call function: (name) @type.builtin)
+  (#any-of? @type.builtin "u8" "u16" "u32" "u64" "i8" "i16" "i32" "i64"))
+
+((call function: (name) @function)
   (#not-match? @function "^[A-Z]")
   (#not-any-of? @function "u8" "u16" "u32" "u64" "i8" "i16" "i32" "i64"))
 
-((method_call name: (identifier) @function.method)
+((method_call name: (name) @function.method)
   (#not-match? @function.method "^[A-Z]"))
 
-((member name: (identifier) @property)
+((member name: (name) @property)
   (#not-match? @property "^[A-Z]"))
 
 (hole "?" @punctuation.special)
-(hole name: (identifier) @label)
+((hole name: (name) @label)
+  (#not-match? @label "^[A-Z]"))
 
 ; Words
 

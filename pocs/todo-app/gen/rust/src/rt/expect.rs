@@ -16,7 +16,7 @@ fn not_value<T: PartialEq + Show>(got: &Result<T, Failure>, want: &T) -> Option<
 fn not_fail<T: Show>(got: &Result<T, Failure>, name: &'static str, data: Vec<String>) -> Option<String> {
     match got {
         Err(f) if f.name == name && (data.is_empty() || f.data == data) => None,
-        _ => Some(format!("gave {}, expected {}", text(got), Failure { name, data }.show())),
+        _ => Some(format!("gave {}, expected {}", text(got), Failure::new(name, data).show())),
     }
 }
 

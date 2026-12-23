@@ -1,0 +1,71 @@
+//! What a declaration claims at one place of it, and what is found out about it.
+
+use spec_lang_proof::TermId;
+use spec_lang_syntax::Span;
+
+/// What has to hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    /// A value is of the type its place declares: ranges, lengths and `where` claims.
+    Type,
+    /// An operation is given what it needs: `lo <= hi` of `clamp`, an exponent from 0 up.
+    Need,
+    /// Some arm of a `match` takes the value, or the value has the part that is read.
+    Arm,
+    /// `m[k]`, `xs[i]`, `xs.first`: it is there.
+    Key,
+    /// A divisor is not 0.
+    Divisor,
+    /// A number stays far inside 128 bits.
+    Fits,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 6] = [Kind::Type, Kind::Need, Kind::Arm, Kind::Key, Kind::Divisor, Kind::Fits];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Type => "type",
+            Kind::Need => "need",
+            Kind::Arm => "arm",
+            Kind::Key => "key",
+            Kind::Divisor => "divisor",
+            Kind::Fits => "fits",
+        }
+    }
+
+    /// Whether the program breaks a promise when it does not hold. The others say what may happen: an index that is
+    /// not there and a divisor of 0 are failures a caller can handle, and an `Int` has no bound but the machine's.
+    pub fn promised(self) -> bool {
+        match self {
+            Kind::Type | Kind::Need | Kind::Arm => true,
+            Kind::Key | Kind::Divisor | Kind::Fits => false,
+        }
+    }
+}
+
+/// How the evaluator ends a run that breaks the claim.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum End {
+    /// It stops with this code at this place, with a message that begins so.
+    Stop { code: &'static str, span: Span, says: String },
+    /// The operation fails with this error, which a caller may handle.
+    Fail(&'static str),
+}
+
+/// One claim, as the encoder found it.
+#[derive(Clone, Debug)]
+pub struct Claim {
+    /// `f03.claims.width#Ends.lo`, `~2` behind the second of a name. No line numbers: an edit elsewhere keeps it.
+    pub key: String,
+    pub kind: Kind,
+    /// Where it is owed.
+    pub span: Span,
+    pub end: End,
+    /// When a run comes here.
+    pub path: TermId,
+    /// What holds then.
+    pub goal: TermId,
+    /// The members a lambda or a loop is looked at with, from the outside in: the claim is of every one.
+    pub each: Vec<TermId>,
+}

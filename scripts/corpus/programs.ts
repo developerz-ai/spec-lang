@@ -1,22 +1,30 @@
 // The programs the judge runs, and what a program of the corpus says about itself in the files next to its source.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
-import type { Expected, Status } from "./judge.ts";
+import type { Expected } from "./judge.ts";
+import { type Kills, parseKills } from "./kills.ts";
+import type { Status } from "./reply.ts";
+import { parseRuns, type Runs } from "./runs.ts";
 
 export type Program = {
   name: string;
   /** Its source directory, from the repository root. */
   path: string;
-  /** `spec-lang test`'s options for it: a corpus program has no warning. */
-  flags: string[];
   /** Checks that must not be green. */
   expected: Expected;
   /** Sides that must refuse it, and the code they must give. */
   refused: Map<string, string>;
+  /** Codes of the warnings it carries on purpose. */
+  warns: Set<string>;
+  /** What its app does at a shell, when it says so. */
+  runs?: Runs;
+  /** What is drawn from while that app is killed. */
+  kills?: Kills;
 };
 
-const POCS = ["todo-app", "platformer"];
+/** `spec-lang test`'s options for every program: it has no warning but those it names. */
+export const STRICT = ["--deny", "warnings"];
 
 /** The lines of a small table that say something: not blank, not a `#` comment. */
 function rows(text: string): string[] {
@@ -45,23 +53,80 @@ export function parseRefused(text: string, sides: string[]): Map<string, string>
       throw new Error(`refused: ${JSON.stringify(line)} is not <side> <code>, a side once, one of ${sides.join(", ")}`);
     refused.set(side, code);
   }
+  if (refused.size === 0) throw new Error("refused: no side is left in it, remove the file");
   return refused;
 }
 
-function read(name: string, path: string, flags: string[], sides: string[]): Program {
+/** `warns`: `<code>`, one line per warning the program carries because of what it pins. */
+export function parseWarns(text: string): Set<string> {
+  const warns = new Set<string>();
+  for (const line of rows(text)) {
+    const code = line.trim();
+    if (!/^[EW](-[A-Z]+)+$/.test(code) || warns.has(code)) throw new Error(`warns: ${JSON.stringify(line)} is not <code>, once`);
+    warns.add(code);
+  }
+  return warns;
+}
+
+function read(name: string, path: string, sides: string[]): Program {
   const file = (f: string) => (existsSync(join(ROOT, path, f)) ? readFileSync(join(ROOT, path, f), "utf8") : "");
   try {
-    return { name, path, flags, expected: parseExpected(file("expected.tsv")), refused: parseRefused(file("refused"), sides) };
+    const refused = existsSync(join(ROOT, path, "refused")) ? parseRefused(file("refused"), sides) : new Map<string, string>();
+    // The LIR evaluator prints no app, and neither does a target that refuses the program.
+    const targets = sides.filter((s) => s !== "lir" && !refused.has(s));
+    const [runs, kills] = [file("runs.txt"), file("kills.txt")];
+    return {
+      name,
+      path,
+      expected: parseExpected(file("expected.tsv")),
+      refused,
+      warns: parseWarns(file("warns")),
+      ...(runs && { runs: parseRuns(runs, targets) }),
+      ...(kills && { kills: parseKills(kills) }),
+    };
   } catch (e) {
     throw new Error(`${path}/${(e as Error).message}`);
   }
 }
 
-/** Every directory of src/corpus/ and both POCs, by name. `sides` are the names a `refused` file may use. */
+/** The names of the directories in one of the repository. */
+function dirs(path: string): string[] {
+  return readdirSync(join(ROOT, path), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name);
+}
+
+/**
+ * Every directory of src/corpus/, the suite of each library that has one (`libs/text/tests` is `libs-text`) and every
+ * POC, by name. `sides` are the names a `refused` file may use.
+ */
 export function programs(sides: string[]): Program[] {
-  const corpus = readdirSync(join(ROOT, "src/corpus"), { withFileTypes: true }).filter((d) => d.isDirectory());
+  const suites = dirs("libs").filter((name) => existsSync(join(ROOT, "libs", name, "tests")));
+  const pocs = dirs("pocs").filter((name) => existsSync(join(ROOT, "pocs", name, "src")));
   return [
-    ...corpus.map((d) => read(d.name, `src/corpus/${d.name}`, ["--deny", "warnings"], sides)),
-    ...POCS.map((name) => read(name, `pocs/${name}/src`, [], sides)),
+    ...dirs("src/corpus").map((name) => read(name, `src/corpus/${name}`, sides)),
+    ...suites.map((name) => read(`libs-${name}`, `libs/${name}/tests`, sides)),
+    ...pocs.map((name) => read(name, `pocs/${name}/src`, sides)),
   ].sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+/** Bytes of a program's source: what the sides' work on it goes by, near enough. */
+function size(p: Program): number {
+  const files = readdirSync(join(ROOT, p.path), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".slg"));
+  return files.reduce((n, f) => n + statSync(join(ROOT, p.path, f)).size, 0);
+}
+
+/**
+ * Part `i` of `n`, from 1, in the order given. The parts are about as large as each other, every program is in exactly
+ * one, and which one follows from the sources alone: the runners of CI, each with a part, do not talk to each other.
+ */
+export function part(all: Program[], i: number, n: number): Program[] {
+  const parts = Array.from({ length: n }, () => ({ bytes: 0, programs: new Set<Program>() }));
+  const sized = all.map((program) => ({ program, bytes: size(program) })).sort((a, b) => b.bytes - a.bytes);
+  for (const { program, bytes } of sized) {
+    const smallest = parts.reduce((least, p) => (p.bytes < least.bytes ? p : least));
+    smallest.programs.add(program);
+    smallest.bytes += bytes;
+  }
+  return all.filter((p) => parts[i - 1]?.programs.has(p));
 }

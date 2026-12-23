@@ -13,7 +13,7 @@ state ledger: List[Text];
 state fee_pot: Int = 0;
 
 @why("money leaves an account that has it")
-@uses(balance.write, ledger.write, out.write)
+@uses(balance[who].write, ledger.write, out.write)
 @guard(who in balance else NoAccount, n > 0 else NotPositive, balance[who] >= n else Short)
 pub rule take(who: Text, n: Int) -> Int = {
   balance[who] = balance[who] - n;
@@ -23,7 +23,7 @@ pub rule take(who: Text, n: Int) -> Int = {
 }
 
 @why("money enters an account that exists")
-@uses(balance.write, ledger.write, out.write)
+@uses(balance[who].write, ledger.write, out.write)
 @guard(who in balance else NoAccount, n > 0 else NotPositive)
 pub rule give(who: Text, n: Int) -> Int = {
   balance[who] = balance[who] + n;
@@ -33,7 +33,8 @@ pub rule give(who: Text, n: Int) -> Int = {
 }
 
 @why("a transfer is one move: both legs or neither")
-@uses(balance.write, ledger.write, out.write)
+@fails(NoAccount, NotPositive, Short)
+@uses(balance[from].write, balance[to].write, ledger.write, out.write)
 pub rule transfer(from: Text, to: Text, n: Int) -> Int = {
   let left = take(from, n: n);
   give(to, n: n);
@@ -42,7 +43,8 @@ pub rule transfer(from: Text, to: Text, n: Int) -> Int = {
 }
 
 @why("a transfer with a fee takes three steps and still counts as one")
-@uses(balance.write, ledger.write, fee_pot.write, out.write)
+@fails(CannotPayFee, NoAccount, NotPositive, Short)
+@uses(balance[from].write, balance[to].write, ledger.write, fee_pot.write, out.write)
 pub rule transfer_with_fee(from: Text, to: Text, n: Int) = {
   fee_pot = fee_pot + 1;
   transfer(from, to: to, n: n);
@@ -50,6 +52,7 @@ pub rule transfer_with_fee(from: Text, to: Text, n: Int) = {
 }
 
 @why("a sweep moves what it can and reports how many accounts it could not touch")
+@fails(NoAccount, NotPositive)
 @uses(balance.write, ledger.write, out.write)
 pub rule sweep(names: List[Text], to: Text) -> Int = {
   var skipped = 0;

@@ -26,13 +26,13 @@ pub enum Stmt<'t> {
         what: Import<'t>,
         from: &'t str,
     },
-    /// `const` or `let`; `name` may be a pattern: `{ a, b }`.
+    /// `const` or `let`; `name` may be a pattern: `{ a, b }`. Only a `let` may go without a value.
     Let {
         export: bool,
         keyword: &'t str,
         name: Expr<'t>,
         ty: Option<Type<'t>>,
-        value: Expr<'t>,
+        value: Option<Expr<'t>>,
     },
     Return(Option<Expr<'t>>),
     Expr(Expr<'t>),
@@ -135,8 +135,18 @@ pub enum Member<'t> {
 
 #[derive(Debug)]
 pub enum ClassMember<'t> {
-    Field { name: &'t str, ty: Type<'t>, value: Option<Expr<'t>> },
-    Method { name: &'t str, sig: Signature<'t>, body: Block<'t> },
+    /// `later`: `name!: T;`, which somebody else gives a value.
+    Field {
+        name: &'t str,
+        later: bool,
+        ty: Type<'t>,
+        value: Option<Expr<'t>>,
+    },
+    Method {
+        name: &'t str,
+        sig: Signature<'t>,
+        body: Block<'t>,
+    },
 }
 
 #[derive(Debug)]

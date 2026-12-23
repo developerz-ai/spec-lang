@@ -1,19 +1,24 @@
 import { describe, expect, it } from "bun:test";
-import { differences, engineChecks, refusalProblems, sideChecks, stagesInError, unexpected } from "./judge.ts";
-import { parseExpected } from "./programs.ts";
+import { differences, engineChecks, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
+import { parseExpected, parseWarns } from "./programs.ts";
+import { type Check, type Reply, replyOf, stoppedBy } from "./reply.ts";
 
-const engine = engineChecks(
-  [
-    '{"stage":"parse","status":"ok"}',
-    '{"stage":"test","kind":"case","decl":"a.f","status":"pass","diagnostic":null,"digest":"00000000000000aa"}',
-    '{"stage":"test","kind":"case","decl":"a.f","status":"fail","diagnostic":{"severity":"failure","code":"F-CASE"}}',
-    '{"stage":"test","kind":"law","decl":"a.l","status":"blocked","diagnostic":{"severity":"blocked","code":"B-FOREIGN"}}',
-    "not json",
-  ].join("\n"),
+/** The engine's answer with these checks, each with the code of what it found. */
+const engineSays = (...checks: (Omit<Check, "diagnostic"> & { code?: string })[]) =>
+  engineChecks({
+    ok: true,
+    result: { stage: "test", checks: checks.map(({ code, ...c }, i) => (code ? { ...c, diagnostic: i } : c)) },
+    diagnostics: checks.map(({ code = "" }) => ({ severity: "failure", code, message: "" })),
+  });
+
+const engine = engineSays(
+  { check: "a.f case[0]", status: "pass", digest: "00000000000000aa" },
+  { check: "a.f case[1]", status: "fail", code: "F-CASE" },
+  { check: "a.l", status: "blocked", code: "B-FOREIGN" },
 );
 
 describe("two sides", () => {
-  it("name the rows of a cases table by position", () => {
+  it("are read with the code a check points at", () => {
     expect([...engine]).toEqual([
       ["a.f case[0]", { status: "pass", digest: "00000000000000aa" }],
       ["a.f case[1]", { status: "fail", code: "F-CASE" }],
@@ -40,7 +45,7 @@ describe("two sides", () => {
   });
 
   it("differ on another digest, and on none", () => {
-    const only = engineChecks('{"stage":"test","kind":"test","decl":"a.t","status":"pass","digest":"00000000000000aa"}');
+    const only = engineSays({ check: "a.t", status: "pass", digest: "00000000000000aa" });
     const side = (digest: string) => sideChecks(`{"check":"a.t","status":"pass"${digest}}`);
     expect(differences(only, side(""), "ts")).toEqual(["a.t: both pass, on other values: digest 00000000000000aa, ts none"]);
     expect(differences(only, side(',"digest":"00000000000000aa"'), "ts")).toEqual([]);
@@ -65,10 +70,38 @@ describe("what a program says of itself", () => {
     ]);
   });
 
-  it("a stage before the tests that ends in error is not green, whatever ran after it", () => {
-    const linted = '{"stage":"lint","status":"error"}\n{"stage":"lint","severity":"warning","code":"L-UNUSED","message":"x"}';
-    expect(stagesInError(linted)).toEqual(["warning[L-UNUSED] x"]);
-    expect(stagesInError(linted.replace('"error"', '"warning"'))).toEqual([]);
+  it("an error or a denied warning is not green, whatever the checks say", () => {
+    const warning = { severity: "warning", code: "W-LINT-USE", message: "x" };
+    const found = { severity: "failure", code: "F-CASE", message: "y" };
+    const checks: Check[] = [{ check: "a.f case[0]", status: "fail", diagnostic: 1 }];
+    const linted = (denyWarnings: boolean): Reply => ({
+      ok: false,
+      result: { stage: "test", settings: { denyWarnings }, checks },
+      diagnostics: [warning, found],
+    });
+    expect(stoppedBy(linted(true))).toEqual([warning]);
+    expect(stoppedBy(linted(false))).toEqual([]);
+    expect(stoppedBy(linted(true), new Set(["W-LINT-USE"]))).toEqual([]);
+    expect(stoppedBy(linted(true), new Set(["W-LINT-OTHER"]))).toEqual([warning]);
+    expect(stoppedBy({ ok: false, result: { stage: "check" }, diagnostics: [found] })).toEqual([found]);
+  });
+
+  it("a warning carried on purpose is named, and only while it is there", () => {
+    expect(parseWarns("# nothing reads what is only there to be evaluated\nW-LINT-UNUSED-LOCAL\n")).toEqual(
+      new Set(["W-LINT-UNUSED-LOCAL"]),
+    );
+    expect(() => parseWarns("unused")).toThrow("warns:");
+    expect(() => parseWarns("W-LINT-USE\nW-LINT-USE")).toThrow("once");
+    expect(warnsOfNothing(new Set(["W-LINT-USE"]), ["W-LINT-USE"])).toEqual([]);
+    expect(warnsOfNothing(new Set(["W-LINT-USE"]), ["F-CASE"])).toEqual([
+      "W-LINT-USE: warns names it, and the program does not warn of it",
+    ]);
+  });
+
+  it("a process that gave no reply has none", () => {
+    expect(replyOf("")).toBeUndefined();
+    expect(replyOf('{"ok":true,"result":{"sta')).toBeUndefined();
+    expect(replyOf('{"ok":true,"result":{"stage":"test"},"diagnostics":[]}\n')?.ok).toBe(true);
   });
 
   it("a side that must refuse gives that one code", () => {

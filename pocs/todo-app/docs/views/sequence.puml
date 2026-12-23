@@ -48,6 +48,7 @@ caller -> m_todo_board : board.remove(2)
 m_todo_board -> s_tasks : read, write
 m_todo_board -> x_out : line
 m_todo_board --> caller : ok
+note over caller : assert not (2 in board.tasks)
 caller -> m_todo_board : board.add(<U+0022>c<U+0022>)
 m_todo_board -> s_tasks : write
 m_todo_board -> s_next_no : read, write

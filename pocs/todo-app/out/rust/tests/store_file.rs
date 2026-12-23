@@ -13,13 +13,10 @@ use support::{TempDir, no, three_open_one_done, title};
 use todo::board::{self, Out, Refusal, Tally, World};
 use todo::model::Priority;
 use todo::store::codec::{Unreadable, encode};
-use todo::store::lock::{self, Mode, Patience};
+use todo::store::lock::{self, Mode};
 use todo::store::{Store, StoreError, path};
 
-const SHORT: Patience = Patience {
-    every: Duration::from_millis(5),
-    up_to: Duration::from_millis(40),
-};
+const SHORT: Duration = Duration::from_millis(40);
 
 fn names(dir: &TempDir) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir.join(""))

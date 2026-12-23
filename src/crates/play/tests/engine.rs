@@ -3,9 +3,9 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_diag::JsonWriter as Json;
 use spec_lang_play::breaks::breaks;
 use spec_lang_play::session::{Session, Source, open};
+use spec_lang_wire::Json;
 
 /// Money can be moved to where it came from, which makes some.
 const PURSE: &str = "\
@@ -53,7 +53,7 @@ fn session(text: &str) -> Session {
 /// The value at a path: names, and indexes into lists.
 fn at<'a>(json: &'a Json, path: &str) -> &'a Json {
     path.split('.').fold(json, |v, key| match v {
-        Json::Obj(items) => &items.iter().find(|(k, _)| k == key).unwrap_or_else(|| panic!("no {key} in {v}")).1,
+        Json::Obj(members) => members.get(key).unwrap_or_else(|| panic!("no {key} in {v}")),
         Json::Arr(items) => &items[key.parse::<usize>().unwrap()],
         _ => panic!("{key} of {v}"),
     })
@@ -218,4 +218,22 @@ fn every_break_is_an_edit_after_which_the_program_still_loads() {
         assert!(open(&files(&edited)).0.is_some(), "{b}");
     }
     assert_eq!(breaks(&files("rule x( = {}")), Json::Arr(Vec::new()));
+}
+
+/// The programs of `hidden/` make values with a label when they run: `zzqq` and `62710561` stand in no line of theirs.
+#[test]
+fn a_value_with_a_label_is_not_on_the_page() {
+    let marked = |json: &Json| ["zzqq", "6271056"].iter().any(|mark| json.to_string().contains(mark));
+    for src in [
+        include_str!("../../cli/tests/hidden/inside/main.slg"),
+        include_str!("../../cli/tests/hidden/outside/main.slg"),
+    ] {
+        let hidden = session(src);
+        let plain = session(&src.replace("@secret", "").replace("@pii", ""));
+        let all = |s: &Session| (0..s.units()).flat_map(|u| [s.run(u, Some(8)), s.replay(u)]).collect::<Vec<_>>();
+        assert!(all(&plain).iter().any(marked));
+        for json in all(&hidden) {
+            assert!(!marked(&json), "{json}");
+        }
+    }
 }

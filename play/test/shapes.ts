@@ -43,6 +43,11 @@ const maybe =
     if (value !== null) shape(value, at);
   };
 
+const pair: Shape = (value, at) => {
+  list(is("number"))(value, at);
+  if ((value as unknown[]).length !== 2) throw new Error(`${at} is not a pair`);
+};
+
 const place = record({ file: text, from: is("number"), to: is("number") });
 const edits = list(record({ place, text }));
 const kind = one("case", "test", "property", "law");
@@ -55,6 +60,8 @@ const diagnostic = record({
   "at?": text,
   "expected?": text,
   "found?": text,
+  "saw?": list(text),
+  "counterexample?": record({ shrunk: pair }),
   fixes: list(record({ does: text, edits })),
   notes: list(text),
 });

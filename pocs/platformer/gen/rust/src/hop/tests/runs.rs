@@ -30,84 +30,96 @@ impl Hold {
 /// run right, with four held jumps: the gap, the first gem, the step past the crawler, the gap with the second gem
 ///
 /// Constant `hop.tests.runs.meadow_win`, `hop/tests/runs.slg:24`.
-pub fn meadow_win() -> R<Vec<Hold>> {
-    Ok(
-        vec![
-            Hold::new(75, String::from("R"))?,
-            Hold::new(20, String::from("RJ"))?,
-            Hold::new(41, String::from("R"))?,
-            Hold::new(20, String::from("RJ"))?,
-            Hold::new(35, String::from("R"))?,
-            Hold::new(20, String::from("RJ"))?,
-            Hold::new(23, String::from("R"))?,
-            Hold::new(20, String::from("RJ"))?,
-            Hold::new(62, String::from("R"))?,
-        ],
+pub fn meadow_win() -> R<&'static Vec<Hold>> {
+    static KEPT: std::sync::OnceLock<Vec<Hold>> = std::sync::OnceLock::new();
+    rt::memo::once(
+        &KEPT,
+        || {
+            Ok(
+                vec![
+                    Hold::new(75, String::from("R"))?,
+                    Hold::new(20, String::from("RJ"))?,
+                    Hold::new(41, String::from("R"))?,
+                    Hold::new(20, String::from("RJ"))?,
+                    Hold::new(35, String::from("R"))?,
+                    Hold::new(20, String::from("RJ"))?,
+                    Hold::new(23, String::from("R"))?,
+                    Hold::new(20, String::from("RJ"))?,
+                    Hold::new(62, String::from("R"))?,
+                ],
+            )
+        },
     )
 }
 
 /// found by a search over pad scripts: wait for the mover, ride it, hop the gem, then the high ground
 ///
 /// Constant `hop.tests.runs.ridge_win`, `hop/tests/runs.slg:31`.
-pub fn ridge_win() -> R<Vec<Hold>> {
-    Ok(
-        vec![
-            Hold::new(24, String::from("R"))?,
-            Hold::new(8, String::from("-"))?,
-            Hold::new(8, String::from("R"))?,
-            Hold::new(16, String::from("RJ"))?,
-            Hold::new(16, String::from("R"))?,
-            Hold::new(8, String::from("-"))?,
-            Hold::new(8, String::from("L"))?,
-            Hold::new(8, String::from("R"))?,
-            Hold::new(8, String::from("L"))?,
-            Hold::new(8, String::from("R"))?,
-            Hold::new(8, String::from("L"))?,
-            Hold::new(8, String::from("R"))?,
-            Hold::new(8, String::from("L"))?,
-            Hold::new(8, String::from("R"))?,
-            Hold::new(8, String::from("L"))?,
-            Hold::new(8, String::from("R"))?,
-            Hold::new(16, String::from("RJ"))?,
-            Hold::new(24, String::from("R"))?,
-            Hold::new(16, String::from("RJ"))?,
-            Hold::new(8, String::from("-"))?,
-            Hold::new(8, String::from("R"))?,
-            Hold::new(16, String::from("-"))?,
-            Hold::new(16, String::from("J"))?,
-            Hold::new(8, String::from("-"))?,
-            Hold::new(16, String::from("R"))?,
-            Hold::new(8, String::from("J"))?,
-            Hold::new(8, String::from("L"))?,
-            Hold::new(24, String::from("R"))?,
-            Hold::new(16, String::from("RJ"))?,
-            Hold::new(32, String::from("R"))?,
-            Hold::new(8, String::from("RJ"))?,
-            Hold::new(8, String::from("J"))?,
-            Hold::new(8, String::from("R"))?,
-            Hold::new(8, String::from("-"))?,
-            Hold::new(16, String::from("RJ"))?,
-            Hold::new(32, String::from("R"))?,
-            Hold::new(16, String::from("RJ"))?,
-            Hold::new(16, String::from("R"))?,
-            Hold::new(8, String::from("-"))?,
-            Hold::new(32, String::from("R"))?,
-            Hold::new(16, String::from("RJ"))?,
-            Hold::new(8, String::from("R"))?,
-        ],
+pub fn ridge_win() -> R<&'static Vec<Hold>> {
+    static KEPT: std::sync::OnceLock<Vec<Hold>> = std::sync::OnceLock::new();
+    rt::memo::once(
+        &KEPT,
+        || {
+            Ok(
+                vec![
+                    Hold::new(24, String::from("R"))?,
+                    Hold::new(8, String::from("-"))?,
+                    Hold::new(8, String::from("R"))?,
+                    Hold::new(16, String::from("RJ"))?,
+                    Hold::new(16, String::from("R"))?,
+                    Hold::new(8, String::from("-"))?,
+                    Hold::new(8, String::from("L"))?,
+                    Hold::new(8, String::from("R"))?,
+                    Hold::new(8, String::from("L"))?,
+                    Hold::new(8, String::from("R"))?,
+                    Hold::new(8, String::from("L"))?,
+                    Hold::new(8, String::from("R"))?,
+                    Hold::new(8, String::from("L"))?,
+                    Hold::new(8, String::from("R"))?,
+                    Hold::new(8, String::from("L"))?,
+                    Hold::new(8, String::from("R"))?,
+                    Hold::new(16, String::from("RJ"))?,
+                    Hold::new(24, String::from("R"))?,
+                    Hold::new(16, String::from("RJ"))?,
+                    Hold::new(8, String::from("-"))?,
+                    Hold::new(8, String::from("R"))?,
+                    Hold::new(16, String::from("-"))?,
+                    Hold::new(16, String::from("J"))?,
+                    Hold::new(8, String::from("-"))?,
+                    Hold::new(16, String::from("R"))?,
+                    Hold::new(8, String::from("J"))?,
+                    Hold::new(8, String::from("L"))?,
+                    Hold::new(24, String::from("R"))?,
+                    Hold::new(16, String::from("RJ"))?,
+                    Hold::new(32, String::from("R"))?,
+                    Hold::new(8, String::from("RJ"))?,
+                    Hold::new(8, String::from("J"))?,
+                    Hold::new(8, String::from("R"))?,
+                    Hold::new(8, String::from("-"))?,
+                    Hold::new(16, String::from("RJ"))?,
+                    Hold::new(32, String::from("R"))?,
+                    Hold::new(16, String::from("RJ"))?,
+                    Hold::new(16, String::from("R"))?,
+                    Hold::new(8, String::from("-"))?,
+                    Hold::new(32, String::from("R"))?,
+                    Hold::new(16, String::from("RJ"))?,
+                    Hold::new(8, String::from("R"))?,
+                ],
+            )
+        },
     )
 }
 
 /// one letter per Pad field, as the game vocabulary reads a script: L R F B J, or - for none
 ///
 /// Fn `hop.tests.runs.pad_of`, `hop/tests/runs.slg:10`.
-pub fn pad_of(keys: String) -> R<crate::hop::model::Pad> {
+pub fn pad_of(keys: &str) -> R<crate::hop::model::Pad> {
     crate::hop::model::Pad::new(
-        Some(keys.contains(String::from("L").as_str())),
-        Some(keys.contains(String::from("R").as_str())),
-        Some(keys.contains(String::from("F").as_str())),
-        Some(keys.contains(String::from("B").as_str())),
-        Some(keys.contains(String::from("J").as_str())),
+        Some(keys.contains("L")),
+        Some(keys.contains("R")),
+        Some(keys.contains("F")),
+        Some(keys.contains("B")),
+        Some(keys.contains("J")),
     )
 }
 
@@ -124,7 +136,7 @@ pub fn the_meadow_can_be_won(m: &mut Machine) -> R<()> {
         })
             .list()?
         {
-            crate::hop::world::step(m, pad_of(h.keys.clone())?)?;
+            crate::hop::world::step(m, &pad_of(&h.keys)?)?;
         }
     }
     rt::assert(m.world.mode == crate::hop::model::Mode::Won)?;
@@ -148,7 +160,7 @@ pub fn the_ridge_can_be_won(m: &mut Machine) -> R<()> {
             .list()?
         {
             if m.world.mode == crate::hop::model::Mode::Playing {
-                crate::hop::world::step(m, pad_of(h.keys.clone())?)?;
+                crate::hop::world::step(m, &pad_of(&h.keys)?)?;
             }
         }
     }

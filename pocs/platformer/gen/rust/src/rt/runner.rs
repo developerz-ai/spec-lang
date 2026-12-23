@@ -1,10 +1,12 @@
 //! The check runner: every check of the program, with the engine's verdicts. A `@cases` row, a scenario (its `@given`
 //! world, then its steps), a property (generated arguments, the lowest failing run decides) and a law (`law.rs`).
 
+use super::draw::{Draw, Mentions, sights};
 use super::program::{Body, Given, Program, What};
 use super::rng::{Rng, seed_for};
-use super::{Halt, R, Why, budget, digest};
-use std::collections::BTreeMap;
+use super::{Halt, R, Show, Why, budget, digest, settle};
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// Counts and the base seed, as `spec-lang test` takes them.
 #[derive(Clone, Copy, Debug)]
@@ -50,7 +52,11 @@ impl Note {
     }
 
     pub(super) fn of(h: &Halt) -> Self {
-        Note { code: h.code(), message: h.message() }
+        let message = match h.why() {
+            Why::Fail(f) => format!("failed with {}", f.show()),
+            _ => h.message(),
+        };
+        Note { code: h.code(), message }
     }
 
     /// A halt while generating: a failure there is an unmet claim.
@@ -60,6 +66,41 @@ impl Note {
             _ => Note::of(h),
         }
     }
+}
+
+/// How much a run that did not pass says of its check. The heavier is the greater.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Weight {
+    /// It reached a foreign body: a backend's app can still look.
+    Foreign,
+    Hole,
+    Failed,
+}
+
+impl Note {
+    pub(super) fn weight(&self) -> Weight {
+        match self.code {
+            "B-FOREIGN" => Weight::Foreign,
+            "F-BLOCKED" => Weight::Hole,
+            _ => Weight::Failed,
+        }
+    }
+}
+
+/// `run` for each number below `n`, each going on from the digest before it: the digest after the last, or of the notes
+/// of those that did not pass the heaviest, then the lowest. Nothing outweighs a failure, so the first is the last.
+pub(super) fn decide(n: u32, mut run: impl FnMut(u32, u64) -> Result<u64, Note>) -> Result<u64, Note> {
+    let mut seen = digest::EMPTY;
+    let mut found: Option<Note> = None;
+    for i in 0..n {
+        match run(i, seen) {
+            Ok(digest) => seen = digest,
+            Err(note) if note.weight() == Weight::Failed => return Err(note),
+            Err(note) if found.as_ref().is_none_or(|f| f.weight() < note.weight()) => found = Some(note),
+            Err(_) => {}
+        }
+    }
+    found.map_or(Ok(seen), Err)
 }
 
 /// One check's result.
@@ -74,14 +115,12 @@ pub enum Verdict {
 }
 
 impl Verdict {
-    /// Red, unless it is a foreign body that was reached.
-    fn failed(note: Note) -> Self {
-        if note.code == "B-FOREIGN" { Verdict::Blocked(note) } else { Verdict::Fail(note) }
-    }
-
-    /// Why a row did not pass: one that reaches a hole is blocked by it.
-    fn of_row(note: Note) -> Self {
-        if note.code == "F-BLOCKED" { Verdict::Blocked(note) } else { Verdict::failed(note) }
+    fn of(end: Result<u64, Note>) -> Self {
+        match end {
+            Ok(digest) => Verdict::Pass { digest },
+            Err(note) if note.weight() == Weight::Failed => Verdict::Fail(note),
+            Err(note) => Verdict::Blocked(note),
+        }
     }
 
     /// Blocked by a foreign body, which only a backend's app runs: not red.
@@ -97,34 +136,11 @@ impl Verdict {
 /// The end of a run of a test that held.
 #[derive(Clone, Debug)]
 struct End<P: Program> {
-    world: P::World,
+    machine: Rc<P>,
     digest: u64,
 }
 
-/// Why a run of a test did not hold.
-#[derive(Clone, Debug)]
-enum Unmet {
-    Fail(Note),
-    /// It reached a hole or a foreign body, or a test it starts from did not pass.
-    Blocked(Note),
-}
-
-impl Unmet {
-    fn note(self) -> Note {
-        match self {
-            Unmet::Fail(n) | Unmet::Blocked(n) => n,
-        }
-    }
-
-    fn verdict(self) -> Verdict {
-        match self {
-            Unmet::Fail(n) => Verdict::failed(n),
-            Unmet::Blocked(n) => Verdict::Blocked(n),
-        }
-    }
-}
-
-type Run<P> = Result<End<P>, Unmet>;
+type Run<P> = Result<End<P>, Note>;
 
 /// The machine at the initial world, made once; every run starts from a copy of it with a full budget.
 pub(super) struct Start<P>(R<P>);
@@ -150,6 +166,19 @@ struct Runner<P: Program> {
     open: Vec<usize>,
 }
 
+/// The pretends that answer in test `t`: those of the tests it starts from, then its own in their place.
+fn install<P: Program>(m: &mut P, t: usize, met: &mut BTreeSet<usize>) -> R<()> {
+    if !met.insert(t) {
+        return Ok(());
+    }
+    let given = P::tests()[t].given;
+    for parent in given.iter().filter_map(|g| if let Given::Test(t) | Given::Join(t, _) = g { Some(*t) } else { None })
+    {
+        install(m, parent, met)?;
+    }
+    given.iter().try_for_each(|g| if let Given::Answer(begin) = g { begin(m) } else { Ok(()) })
+}
+
 impl<P: Program> Runner<P> {
     fn end_of(&mut self, t: usize) -> Run<P> {
         if let Some(r) = self.ends.get(&t) {
@@ -161,21 +190,33 @@ impl<P: Program> Runner<P> {
     }
 
     /// A fresh machine at a test's `@given` world.
-    fn given(&mut self, t: usize) -> Result<P, Unmet> {
-        let mut m = self.start.machine().map_err(Unmet::Fail)?;
+    fn given(&mut self, t: usize) -> Result<P, Note> {
+        let mut m = self.start.machine()?;
+        m.prepare(self.cfg.seed, None);
+        install(&mut m, t, &mut BTreeSet::new()).map_err(|h| Note::of(&h))?;
         for g in P::tests()[t].given {
             match g {
-                Given::State(set) => set(&mut m).map_err(|h| Unmet::Fail(Note::of(&h)))?,
-                Given::Test(parent) => m.set_world(self.parent_world(t, *parent)?),
+                Given::Answer(_) => {}
+                Given::State(set) => set(&mut m).map_err(|h| Note::of(&h))?,
+                Given::Test(parent) => m.go_on(&*self.parent(t, *parent)?),
+                Given::Join(parent, put) => {
+                    let end = self.parent(t, *parent)?;
+                    let differ = |_| {
+                        let name = P::tests()[*parent].name;
+                        let what = format!("`{name}` and an item of the `@given` before it leave different worlds");
+                        Note::new("E-WORLD", what)
+                    };
+                    settle(put(&mut m, &end)).map_err(|h| Note::of(&h))?.map_err(differ)?;
+                }
             }
         }
         budget::refill();
         Ok(m)
     }
 
-    /// The end world of `parent`, which test `t` starts from.
-    fn parent_world(&mut self, t: usize, parent: usize) -> Result<P::World, Unmet> {
-        let refused = |message: &str| Err(Unmet::Fail(Note::new("E-TYPE-MISMATCH", message)));
+    /// The end of `parent`, which test `t` starts from.
+    fn parent(&mut self, t: usize, parent: usize) -> Result<Rc<P>, Note> {
+        let refused = |message: &str| Err(Note::new("E-TYPE-MISMATCH", message));
         if self.open.contains(&parent) || parent == t {
             return refused("`@given` tests form a cycle");
         }
@@ -187,12 +228,12 @@ impl<P: Program> Runner<P> {
         let end = self.end_of(parent);
         self.open.pop();
         match end {
-            Ok(end) => Ok(end.world),
-            Err(Unmet::Blocked(n)) if n.code == "B-FOREIGN" => {
+            Ok(end) => Ok(end.machine),
+            Err(n) if n.weight() == Weight::Foreign => {
                 let message = format!("blocked by {}, which reached a foreign body", decl.name);
-                Err(Unmet::Blocked(Note { message, ..n }))
+                Err(Note { message, ..n })
             }
-            Err(_) => Err(Unmet::Blocked(Note::new("F-BLOCKED", format!("blocked by {}", decl.name)))),
+            Err(_) => Err(Note::new("F-BLOCKED", format!("blocked by {}", decl.name))),
         }
     }
 
@@ -204,26 +245,22 @@ impl<P: Program> Runner<P> {
             P::digest_world(m.world());
             Ok(())
         });
-        match ended {
-            Ok(()) => Ok(End { world: m.world().clone(), digest }),
-            Err(h) => {
-                let blocked = matches!(h.why(), Why::Blocked { .. });
-                Err(if blocked { Unmet::Blocked(Note::of(&h)) } else { Unmet::Fail(Note::of(&h)) })
-            }
-        }
+        ended.map(|()| End { machine: Rc::new(m), digest }).map_err(|h| Note::of(&h))
     }
 
     fn check(&mut self, what: &What<P>) -> Verdict {
-        match what {
-            What::Case(row) => self.case(*row).map_or_else(Verdict::of_row, |digest| Verdict::Pass { digest }),
-            What::TestCase { test, args } => {
-                self.test_case(*test, *args).map_or_else(Verdict::of_row, |digest| Verdict::Pass { digest })
+        Verdict::of(match what {
+            What::Case(row) => self.case(*row),
+            What::TestCase { test, args } => self.test_case(*test, *args),
+            What::Test(t) => self.end_of(*t).map(|end| end.digest),
+            What::Property { test, mentions, draw } => self.property(*test, mentions, *draw),
+            What::Law(l) => super::law::run(&self.start, self.cfg, *l),
+            What::Claim { law, has_params, mentions, draw } => {
+                super::law::claim(&self.start, self.cfg, law, *has_params, |m, rng| {
+                    draw(m, &mut Draw::new(rng, mentions, sights::<P>(|_| {})))
+                })
             }
-            What::Test(t) => self.end_of(*t).map_or_else(Unmet::verdict, |end| Verdict::Pass { digest: end.digest }),
-            What::Property { test, draw } => self.property(*test, *draw),
-            What::Law(l) => super::law::run(&self.start, self.cfg, *l)
-                .map_or_else(Verdict::failed, |digest| Verdict::Pass { digest }),
-        }
+        })
     }
 
     fn case(&self, row: fn(&mut P) -> R<()>) -> Result<u64, Note> {
@@ -234,30 +271,29 @@ impl<P: Program> Runner<P> {
 
     /// A row of a test: its arguments are evaluated on the test's `@given` world, then the test runs on another.
     fn test_case(&mut self, t: usize, args: fn(&mut P) -> R<Body<P>>) -> Result<u64, Note> {
-        let body = args(&mut self.given(t).map_err(Unmet::note)?).map_err(|h| Note::of(&h))?;
-        let mut m = self.given(t).map_err(Unmet::note)?;
+        let body = args(&mut self.given(t)?).map_err(|h| Note::of(&h))?;
+        let mut m = self.given(t)?;
         let (held, digest) = digest::record(digest::EMPTY, || body(&mut m));
         held.map(|()| digest).map_err(|h| Note::of(&h))
     }
 
-    fn property(&mut self, t: usize, draw: fn(&mut P, &mut Rng) -> R<Body<P>>) -> Verdict {
+    fn property(
+        &mut self,
+        t: usize,
+        mentions: &Mentions<P>,
+        draw: fn(&mut P, &mut Draw<'_, P>) -> R<Body<P>>,
+    ) -> Result<u64, Note> {
         let name = P::tests()[t].name;
-        let mut seen = digest::EMPTY;
-        for run in 0..self.cfg.runs {
+        decide(self.cfg.runs, |run, seen| {
             let seed = seed_for(self.cfg.seed, name, u64::from(run));
-            let drawn =
-                self.start.machine().and_then(|mut m| draw(&mut m, &mut Rng::new(seed)).map_err(|h| Note::of_gen(&h)));
-            let ended = drawn.map_err(Unmet::Fail).and_then(|body| self.run_test(t, body, seen));
-            match ended {
-                Ok(end) => seen = end.digest,
-                Err(Unmet::Fail(n)) => {
-                    let message = format!("{} (run {run}, seed {seed})", n.message);
-                    return Unmet::Fail(Note { message, ..n }).verdict();
-                }
-                Err(blocked) => return blocked.verdict(),
-            }
-        }
-        Verdict::Pass { digest: seen }
+            let mut m = self.start.machine()?;
+            let mut rng = Rng::new(seed);
+            let args = draw(&mut m, &mut Draw::new(&mut rng, mentions, sights::<P>(|_| {})));
+            let body = args.map_err(|h| Note::of_gen(&h))?;
+            let end = self.run_test(t, body, seen);
+            end.map(|end| end.digest)
+                .map_err(|n| Note { message: format!("{} (run {run}, seed {seed})", n.message), ..n })
+        })
     }
 }
 

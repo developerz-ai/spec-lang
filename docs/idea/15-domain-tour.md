@@ -1,8 +1,8 @@
 # Domain tour
 
-> **Design.** None of these programs runs: each uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. One short program per domain, to show what one declaration shape covers and where it stops.
+> **Design.** The programs named in [`green.txt`](../../scripts/programs/green.txt) run in the engine, and the gate keeps them so; each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. `bin/programs` says how far each gets. One short program per domain, to show what one declaration shape covers and where it stops.
 
-Every program is rules over state, plus tasks where it must wait on the outside ([card](01-language-card.md)). A domain adds kinds, notes and effects through `use`; it never adds grammar. Each program below parses. Kinds, notes and library names that are not on the card (`database`, `plant`, `@sync`, `@connect`) are **proposals** for that vocabulary; their rules live in [09](09-vocabularies.md).
+Every program is rules over state, plus tasks where it must wait on the outside ([card](01-language-card.md)). A domain adds kinds, notes and effects through `use`; it never adds grammar. Each program below parses. Kinds, notes and library names that are not on the card (`database`, `plant`, `@sync`) are **proposals** for that vocabulary; their rules live in [09](09-vocabularies.md).
 
 Three questions per domain: what is **derived** (never written), what stays **foreign** (reached by contract, evidence `assumed`), and what is **hard**. No backend for the targets named here exists.
 
@@ -17,41 +17,74 @@ use payments;
 
 type Status = Open | Paying | Paid | Refused | Unsettled;
 
-@access(owner -> read)
 entity Order(owner: Id[User], total: Money[USD] where self > 0USD, status: Status = Open);
 
 event paying(order: Id[Order]);
 
-@edge(Open -> Paying, via: pay, by: owner)
+fn owns(by: Id[User], order: Order) -> Bool = order.owner == by;
+
+@edge(Open -> Paying, via: pay, by: owns)
 @edge(Paying -> Paid, via: settle)
 @edge(Paying -> Refused, via: settle)
 @edge(Paying -> Unsettled, via: give_up)
 flow OrderLife(at: Order.status);
 
+@why("only the owner pays, and only once")
 @on(http.post("/orders/pay"))
-@access(Order[id].owner == by)
-@uses(Order.write, paying.emit)
+@access(owns(by, Order[id]))
+@uses(Order[id].write, paying.emit)
 @guard(Order[id].status == Open else Closed)
 pub rule pay(by: Id[User], id: Id[Order]) = {
   Order[id].status = Paying;
   paying.emit(id);
 }
 
-@guard(Order[id].status == Paying else Closed)
-rule settle(id: Id[Order], ok: Bool) = { Order[id].status = if ok then Paid else Refused; }
+@idempotent(order)
+@uses(Order[order].write)
+@guard(Order[order].status == Paying else Closed)
+rule settle(order: Id[Order], ok: Bool) = {
+  Order[order].status = if ok then Paid else Refused;
+}
 
-@guard(Order[id].status == Paying else Closed)
-rule give_up(id: Id[Order]) = { Order[id].status = Unsettled; }
+@uses(Order[order].write)
+@guard(Order[order].status == Paying else Closed)
+rule give_up(order: Id[Order]) = {
+  Order[order].status = Unsettled;
+}
 
 @on(paying)
 @retry(5, backoff: 2s, on: Unreachable, exhausted: give_up)
 @idempotent(order)
 task charge(order: Id[Order]) = {
   let o = Order[order];
-  let reply = payments.charge(o.owner, amount: o.total, key: order) else fail Unreachable;
+  let reply = payments.charge(o.owner, amount: o.total, key: "{order}");
   settle(order, ok: reply.accepted);
 }
+
+const ana: Id[User] = Id(1);
+
+const bob: Id[User] = Id(2);
+
+test paid_once_though_the_answer_is_lost = {
+  let lamp = Order.add(ana, total: 20USD);
+  net.drop(2);
+  pay(bob, id: lamp) -> fail NotFound;
+  pay(ana, id: lamp);
+  tasks.drain();
+  assert Order[lamp].status == Paid and payments.taken == Map("{lamp}" -> 20USD);
+  pay(ana, id: lamp) -> fail Closed;
+}
+
+test nobody_answers = {
+  let lamp = Order.add(ana, total: 20USD);
+  net.drop(5);
+  pay(ana, id: lamp);
+  tasks.drain();
+  assert Order[lamp].status == Unsettled;
+}
 ```
+
+`@retry` repeats every step of a try that failed, and `settle` changes what its own guard asks about. Without `@idempotent(order)` the program is refused (`E-OPEN`): a second `settle` would fail `Closed`. As the task stands nothing comes after `settle`, so no try follows it; with a receipt sent after it, one lost letter is enough ([`vocab-web-order`](../../src/corpus/vocab-web-order/shop.slg)).
 
 | | |
 |---|---|
@@ -65,7 +98,7 @@ task charge(order: Id[Order]) = {
 use mobile;
 use crdt;
 
-type Point(at: Instant, lat: -90_000_000..=90_000_000, lon: -180_000_000..=180_000_000);  // millionths of a degree
+type Point(at: Time, lat: -90_000_000..=90_000_000, lon: -180_000_000..=180_000_000);  // millionths of a degree
 
 @access(owner -> all)
 @sync(on: online, merge: merge)
@@ -75,7 +108,7 @@ fn merge(a: Run, b: Run) -> Run = a.with(points: crdt.union(a.points, b.points))
 
 @on(location.update(every: 5s))
 @permission(location, why: "draw your route")
-@uses(Run.write)
+@uses(Run[id].write)
 pub rule record(id: Id[Run], p: Point) = { Run[id].points.insert(p); }
 
 law merge_commutes(a: Run, b: Run) = merge(a, b).points == merge(b, a).points;
@@ -129,28 +162,34 @@ use infra;
 @region(eu)
 @encrypted
 @backup(every: 1h, keep: 30d)
-@connect(Api -> (read, write))
 database Orders(engine: Engine = postgres, disk: Int = 100GiB);
 
 @on(every(7d))
 @within(2h)
-@uses(infra.restore, alert.send)
 task restore_drill() = {
-  let copy = Orders.restore(latest) else fail RestoreFailed;
+  let copy = Orders.restore(Latest) else fail RestoreFailed;
+  Orders.destroy(copy);
   assert copy.age <= 1h;
-  copy.destroy();
 }
 
-@given(cloud.sim(), Orders.backups -> [])
-test drill_fails_without_backups = { restore_drill() -> fail RestoreFailed; }
+@given(Orders.backups -> [])
+test drill_fails_without_backups = {
+  restore_drill() -> fail RestoreFailed;
+}
+
+test drill_reads_one_back = {
+  clock.advance(1h);
+  restore_drill();
+  assert infra.copies.size == 0;
+}
 
 @target(terraform.aws)
-app Storage(databases: [Orders], rules: [restore_drill]);
+app Storage(rules: [Orders.back_up, restore_drill]);
 ```
 
 | | |
 |---|---|
-| Derived | Terraform, network rules from `@connect`, the schedule, a plan to review |
+| Derived | Terraform, the schedule of `@backup`, a plan to review |
 | Foreign | the cloud provider |
 | Hard | a simulated cloud proves the logic, not the account. Drift and quotas appear only in the real one |
 
@@ -192,22 +231,22 @@ app Panel(rules: [button]);
 ## Robotics: slow down near obstacles
 
 ```slg
-use robotics;
+use control;
 
 type Drive(speed: Float[m/s], turn: Float[rad/s]);
 
 fn speed(clear: Float[m]) -> Float[m/s] =
   if clear < 0.5m then 0[m/s] else if clear < 2m then 0.3[m/s] else 1[m/s];
 
-@on(every(20ms))
+@period(20ms)
 @within(5ms)
 controller Follow(clear: Float[m], bearing: Float[rad]) -> Drive =
-  Drive(speed(clear), turn: bearing.clamp(-1rad, 1rad) / 1s);
+  Drive(speed(clear), turn: bearing.clamp(-1rad, hi: 1rad) / 1s);
 
 law closer_is_never_faster(a: 0m..=10m, b: 0m..=10m) = a <= b implies speed(a) <= speed(b);
 
 @target(ros2)
-app Rover(rules: [Follow]);
+app Rover(rules: [Follow.sample]);
 ```
 
 | | |
@@ -215,6 +254,8 @@ app Rover(rules: [Follow]);
 | Derived | node, topics, timer, units check, replay of recorded runs |
 | Foreign | perception, localisation, motor firmware |
 | Hard | the law covers `speed`, not the room. Lidar error and braking distance need a plant model, and that model is `assumed` |
+
+A robot's loop is a [`controller`](../../libs/control/README.md) like any other, so it takes no words of its own. `Follow.sample` is the rule that a platform calls once a period. It runs in the engine, which states `@within` and measures nothing; no platform is built.
 
 ## Data and ML: promote a model only if it is better
 
@@ -226,17 +267,21 @@ type Label = Good | Bad;
 @split(by: user, train: 80%, test: 20%)
 dataset Reviews(user: Id[User], @pii text: Text, label: Label);
 
-@uses(gpu)
-task train(d: Data[Reviews], seed: Int) -> Model[Text, Label] = foreign python "train.py#fit";
-
+state reviews: List[Reviews];
 state live: Option[Model[Text, Label]];
 
-@uses(live.write)
-@guard(live.is(none) or accuracy(m, on: Reviews.test) >= accuracy(live else m, on: Reviews.test) + 1% else NotBetter)
+@uses(gpu.run)
+task train(d: Data[Reviews], seed: Int) -> Model[Text, Label] = foreign python "train.py#fit";
+
+fn score(m: Model[Text, Label]) -> Decimal =
+  accuracy(m, on: Reviews.test(reviews).map(r => Example(r.text, label: r.label)));
+
+@uses(live.write, reviews.read)
+@guard(live.is(none) or score(m) >= score(live else m) + 1% else NotBetter)
 pub rule promote(m: Model[Text, Label]) = { live = Some(m); }
 
-law no_user_in_both =
-  Reviews.train.all(a => Reviews.test.all(b => a.user != b.user));
+law no_user_in_both(rows: List[Reviews]) =
+  Reviews.train(rows).rows.all(a => Reviews.test(rows).all(b => a.user != b.user));
 ```
 
 | | |
@@ -248,34 +293,45 @@ law no_user_in_both =
 ## Scientific: a pendulum
 
 ```slg
-use science;
+use science.cos;
+use science.sin;
+use science.solve;
+use science.verlet;
 
 const G: Float[m/s²] = 9.81[m/s²];
 
-plant Pendulum(angle: Float[rad], rate: Float[rad/s], length: 0.5m..=2m) = {
-  der(angle) = rate;
-  der(rate) = -(G / length) * sin(angle) * 1rad;
-}
+type Pendulum(angle: Float[rad], length: 0.5m..=2m, rate: Float[rad/s] = 0[rad/s]);
+
+@why("angle' = rate, rate' = -(G / length) * sin(angle)")
+fn swung(p: Pendulum, dt: Time) -> Pendulum = verlet(
+  p,
+  kick: (a, d) => a.with(rate: a.rate - G / a.length * sin(a.angle) * 1rad * d),
+  drift: (a, d) => a.with(angle: a.angle + a.rate * d),
+  dt: dt,
+);
 
 fn energy(p: Pendulum) -> Float[J/kg] =
   (p.rate * p.length / 1rad)^2 / 2 + G * p.length * (1 - cos(p.angle));
 
-law energy_holds(a: 0.1rad..=1rad, l: 0.5m..=2m) =
-  solve(Pendulum(a, rate: 0[rad/s], length: l), span: 10s, step: 1ms, method: verlet)
-    .all(energy(it) in energy(Pendulum(a, rate: 0[rad/s], length: l)) ± 0.1%);
+law energy_holds(a: 0.1rad..=1rad, l: 0.5m..=2m) = {
+  let start = Pendulum(a, length: l);
+  let near = energy(start) ± 0.1%;
+  return solve(start, method: (p, dt) => swung(p, dt: dt), step: 10ms, span: 10s)
+    .all(energy(it) in near);
+}
 ```
 
 | | |
 |---|---|
 | Derived | solver loop, unit check, vectorised backend, parameter sweep |
 | Foreign | BLAS, stiff solvers, meshers |
-| Hard | floating point differs across backends; the claim is a tolerance, `sampled`. The 0.1% has not been run |
+| Hard | the claim is a tolerance, `sampled` at 100 pendulums of 1,000 steps each. A stiff system or a million particles want a solver made for them |
+
+[`libs/science`](../../libs/science/README.md) has the solver and the waves. The method takes the motion as two functions, what the forces do to the speeds and what the speeds do to the places, because it needs them apart.
 
 ## Distributed: a lease with fencing
 
 ```slg
-use cluster;
-
 type Lease(holder: Id[Node], token: Int = 0, until: Time = 0s);
 state lease: Lease = Lease(Id(0));
 state accepted: Int = 0;
@@ -356,9 +412,11 @@ law meaning_kept(e: Expr, env: Map[Text, Int]) = eval(simplify(e), env) == eval(
 
 ```slg
 use cli;
+use fs;
 
 @on(cli("top-errors"))
 @uses(fs.read, out.write)
+@fails(Unreadable)
 pub task top(file: Path, n: 1..=100 = 10) = {
   let errors = fs.read(file).split("\n").filter(it.starts_with("ERROR "));
   for e in errors.group_by(it).entries.sort((-it.value.size, it.key)).take(n) {
@@ -366,7 +424,7 @@ pub task top(file: Path, n: 1..=100 = 10) = {
   }
 }
 
-@given(fs.file("a.log" -> "ERROR x\nok\nERROR y\nERROR x"))
+@given(Files(Map("a.log" -> "ERROR x\nok\nERROR y\nERROR x")))
 test counts_and_sorts = {
   top("a.log");
   assert out.text == "2 ERROR x\n1 ERROR y\n";
@@ -382,6 +440,6 @@ test counts_and_sorts = {
 ## Limits
 
 - The language's designer wrote these. They show reach; whether models write it well is the trial in [02](02-syntax.md).
-- Parsing is the only check that ran. Types, units and laws were reviewed by eye.
+- Of the programs that do not run, parsing is the only check that ran. Their types, units and laws were reviewed by eye.
 - The short ones flatter the language: most of a real mobile or desktop app is platform behaviour that stays foreign. [12](12-frameworks.md) and [19](19-density-and-experiments.md) say how the share is to be measured.
 - Each vocabulary needs its own card, and a model pays for reading it. Eleven domains mean eleven taxes.

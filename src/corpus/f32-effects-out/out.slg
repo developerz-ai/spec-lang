@@ -21,6 +21,7 @@ pub rule report() = {
 @why("a row is announced when it is stored, never when it is refused")
 @uses(rows.write, out.write)
 @guard(qty >= 0 else Negative)
+@fails(Duplicate)
 pub rule add(name: Text, qty: Int) = {
   out.line("adding {name}");
   if rows.any(it.name == name) { fail Duplicate; }

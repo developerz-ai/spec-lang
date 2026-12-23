@@ -1,6 +1,6 @@
 # Proofs of concept
 
-> **Design.** 08 and 09 run; of 01 to 05, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
+> **Design.** 08 to 14 run, and 01, 02, 04 and 05 in the engine; of 03, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
 
 | # | POC | Drives | Needs a backend |
 |---|---|---|---|
@@ -13,6 +13,11 @@
 | 07 | [a second backend](07-second-backend/README.md) | platform independence | yes |
 | 08 | [todo app, four backends](../../pocs/todo-app/README.md) | one source to Rust, TypeScript, Ruby and C++, by hand and by `spec-lang build`, one parity suite | yes, four |
 | 09 | [platformer, four backends and a C library](../../pocs/platformer/README.md) | a fixed-tick 3D game: pure rules, laws over play, `foreign c` bindings to raylib in four languages by hand and by `spec-lang build`, pixel parity | yes, four |
+| 10 | [chess, four backends and a page](../../pocs/chess/README.md) | rules full of exceptions as values and laws, judged from outside: the ways there are to make n moves, and the moves another program lists; an opponent that chooses alike in four languages | yes, four |
+| 11 | [together, four backends and a page](../../pocs/together/README.md) | a text that several people edit with no server: every order of messages is a trace, the laws of a published paper, five published algorithms asked the same questions, four languages at one text | yes, four |
+| 12 | [consensus](../../pocs/consensus/README.md) | Raft: the network and the crashes as moves, the paper's guarantees as laws, known mistakes planted | yes, four |
+| 13 | [sheet](../../pocs/sheet/README.md) | a spreadsheet: a small language of its own, a graph recalculated in the right order, undo; laws against a plain second definition | yes, four |
+| 14 | [drone](../../pocs/drone/README.md) | a small aircraft in a wind: physics in units, a controller from `libs/control`, the laws an engineer asks for, each found by a planted mistake; the same bits in four languages, and the same flight by an independent program | yes, four |
 
 Do them in order. Stop after any of them if its stop rule is met.
 
@@ -23,6 +28,8 @@ Do them in order. Stop after any of them if its stop rule is met.
 3. When engine and card disagree, stop and settle the card. Change the card and the docs that use it in the same commit.
 4. A bug found becomes an engine test before it is fixed.
 5. Write `findings.md` in the POC folder.
+
+A runnable one starts with `bin/new-poc <name>`: `pocs/<name>/` with a small program, its four printed backends, answers known from outside in `vectors/`, and a gate. It is found by its folder; `poc.json` names the tools its gate needs and each backend's program.
 
 ## What to write in findings
 
@@ -38,8 +45,8 @@ No number without its method. A result against the language is as useful as one 
 
 ## Status of these programs
 
-They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05 was checked as Python transliterations: 3,000 to 4,000 random runs each, with the laws as assertions. That checks the idea and not this text. As written here, each of 01 to 05 uses a form [the status](../idea/README.md#what-runs) lists as refused. The part the engine runs is ported as [`p01` to `p05`](../../src/corpus/README.md#ports-of-the-design-pocs), each with the list of what it had to cut. 06 and 07 are not started.
+They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05 was checked as Python transliterations: 3,000 to 4,000 random runs each, with the laws as assertions. That checks the idea and not this text. As written here, 01, 02, 04 and 05 pass every check in the engine (`bin/programs`); no printer takes them yet, and 03 uses forms [the status](../idea/README.md#what-runs) lists as refused. What every backend runs is ported as [`p01` to `p05`](../../src/corpus/README.md#ports-of-the-design-pocs), each with the list of what it had to cut. 06 and 07 are not started.
 
 ## Limits
 
-Nine small programs show what is possible in small programs. Size, teams and years are not tested here.
+Fourteen small programs show what is possible in small programs. Size, teams and years are not tested here.

@@ -1,0 +1,12 @@
+handler told(to: Text) { //~ E-LIB-FORM
+  rule send(text: Text);
+}
+
+handler odd {
+  const send: Int; //~ E-LIB-FORM
+}
+
+handler doubled {
+  rule send(text: Text);
+  test send -> Text; //~ E-LIB-FORM
+}

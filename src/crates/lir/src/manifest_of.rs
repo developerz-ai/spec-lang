@@ -7,7 +7,7 @@ use spec_lang_ir as ir;
 use spec_lang_ir::DeclRef;
 use spec_lang_syntax::Span;
 
-/// A note or a trigger as data, its texts without their escapes.
+/// A note or a trigger as data.
 pub(crate) fn note(n: &ir::NoteUse) -> Result<Note, Diag> {
     Ok(Note { library: n.library.clone(), name: n.name.clone(), args: args(&n.args, n.span)? })
 }
@@ -18,9 +18,17 @@ fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
             let value = match &a.value {
                 ir::NoteValue::Int(i) => NoteValue::Int(*i),
                 ir::NoteValue::Num { value, unit } => NoteValue::Quantity { value: *value, unit: unit.clone() },
-                ir::NoteValue::Text(raw) => NoteValue::Text(text(raw, span)?),
+                ir::NoteValue::Text(t) => NoteValue::Text(t.clone()),
                 ir::NoteValue::Variant { name, args: inner } => {
                     NoteValue::Variant { name: name.clone(), args: args(inner, span)? }
+                }
+                ir::NoteValue::Bool(_)
+                | ir::NoteValue::Name(_)
+                | ir::NoteValue::Value(_)
+                | ir::NoteValue::Expr(_)
+                | ir::NoteValue::List(_) => {
+                    let what = format!("the argument `{}` of a note", a.param);
+                    return Err(Diag::unsupported(span, what));
                 }
             };
             Ok(NoteArg { param: a.param.clone(), value })
@@ -28,28 +36,24 @@ fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
         .collect()
 }
 
-/// The text a literal in a note stands for: read here and nowhere after.
-fn text(raw: &str, span: Span) -> Result<String, Diag> {
-    ir::note_text(raw)
-        .map_err(|what| Diag::error("E-UNSUPPORTED", span, format!("unsupported: {what} in a note's text")))
-}
-
 pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Result<Manifest, Diag> {
-    let named = |d: &DeclRef| match d {
-        DeclRef::Rule(r) => Some(Named::Rule(*r)),
-        DeclRef::Fn(f) => Some(Named::Fn(*f)),
-        _ => None,
+    let named = |f: &ir::AppField, d: &DeclRef| match d {
+        DeclRef::Rule(r) => Ok(Named::Rule(*r)),
+        DeclRef::Fn(x) => Ok(Named::Fn(*x)),
+        d => Err(Diag::unsupported(f.span, format!("an app that names a `{}`", prog.kind_of(*d)))),
     };
     let mut params = Vec::new();
     if !a.rules.is_empty() {
         params.push(AppParam { name: "rules".into(), decls: a.rules.iter().map(|r| Named::Rule(*r)).collect() });
     }
     for f in &a.fields {
-        params.push(AppParam { name: f.name.clone(), decls: named(&f.decl).into_iter().collect() });
+        let decls = f.decls.iter().map(|d| named(f, d)).collect::<Result<_, _>>()?;
+        params.push(AppParam { name: f.name.clone(), decls });
     }
-    let roots = a.named().into_iter().filter_map(|d| match named(&d)? {
-        Named::Rule(r) => Some(Callee::Rule(r)),
-        Named::Fn(f) => Some(Callee::Fn(f)),
+    let roots = a.named().into_iter().filter_map(|d| match d {
+        DeclRef::Rule(r) => Some(Callee::Rule(r)),
+        DeclRef::Fn(f) => Some(Callee::Fn(f)),
+        _ => None,
     });
     Ok(Manifest {
         name: a.info.name.clone(),

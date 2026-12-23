@@ -1,0 +1,36 @@
+// `@fails` lists what a `pub` declaration can fail with beside its guards and `Missing`: its own, and what it calls.
+
+type Late(by: Int);
+
+state stock: Map[Int, Int];
+
+@fails(DivByZero)
+pub fn left(n: Int, among: Int) -> Int = n mod among;
+
+@fails(DivByZero, Negative)
+pub fn fair(n: Int, among: Int) -> Int = {
+  if n < 0 { fail Negative; }
+  return left(n, among: among);
+}
+
+pub fn odd(n: Int) -> Bool = (left(n, among: 2) else 0) == 1;
+
+@why("an order after eight is for tomorrow")
+@guard(n > 0 else NoOrder)
+@fails(Late)
+@uses(stock[no].write)
+pub rule order(no: Int, n: Int, at: Int) = {
+  if at > 8 { fail Late(by: at - 8); }
+  stock[no] = (stock[no] else 0) + n;
+}
+
+@cases((7, 2) -> 1, (-7, 2) -> fail Negative, (7, 0) -> fail DivByZero)
+@fails(DivByZero, Negative)
+pub fn asked(n: Int, among: Int) -> Int = fair(n, among: among);
+
+test an_order_too_late_changes_nothing = {
+  order(1, n: 2, at: 8);
+  order(1, n: 2, at: 11) -> fail Late(3);
+  order(1, n: 0, at: 1) -> fail NoOrder;
+  assert stock == Map(1 -> 2) and odd(9) and not odd(4);
+}

@@ -1,0 +1,156 @@
+// As in `inside`, of what goes out of the program and comes back: a handler's pretend, an event, a task that is given up.
+@secret
+type Secret = Text;
+
+type Row(@secret key: Text, no: Int);
+
+@uses(vault.write, vault.read)
+handler vault {
+  @uses(vault.write)
+  rule put(@secret key: Text, n: Int);
+
+  @fails(Unreachable)
+  @uses(vault.write)
+  task send(@secret key: Text, n: Int);
+
+  @uses(vault.read)
+  fn last -> Secret;
+
+  test kept -> List[Secret];
+}
+
+handler Kept(@secret all: mut List[Text] = []) = {
+  vault.put(k, n) -> all.push(k);
+  vault.send(k, n) -> all.push(k);
+  vault.last -> all.last else "";
+  vault.kept -> all;
+}
+
+event sent(@secret key: Text, n: Int);
+
+state rows: Map[Int, Row];
+
+@secret
+state heard: Text = "";
+
+fn mark(n: Int) -> Secret = ["zz", "qq{n}"].join("");
+
+@uses(vault.write)
+rule store(n: Int) = {
+  vault.put(mark(n), n: n);
+}
+
+@uses(rows[n].write)
+rule row(n: Int) = {
+  rows[n] = Row(mark(n), no: n);
+}
+
+rule marks(to: mut Text) = {
+  to = mark(1);
+}
+
+@uses(sent.emit)
+rule tell(n: Int) = {
+  sent.emit(mark(n), n: n);
+}
+
+@uses(heard.write)
+@on(sent)
+rule hears(@secret key: Text) = {
+  heard = key;
+}
+
+task slow(@secret key: Text, n: Int) -> Int = {
+  fail Lost(key);
+}
+
+type Lost(@secret key: Text);
+
+state posted: Set[Int];
+
+@uses(posted[n].write)
+rule note(n: Int) = {
+  posted.insert(n);
+}
+
+@uses(vault.write, posted[n].write)
+task post(n: Int) = {
+  vault.send(mark(n), n: n);
+  note(n);
+}
+
+rule go(n: Int) = {
+  slow.start(mark(n), n: n);
+}
+
+test t_store = {
+  store(1);
+  assert vault.kept == [];
+}
+
+test t_store2 = {
+  store(1);
+  assert vault.last == "";
+}
+
+test t_heard = {
+  tell(1);
+  assert heard == "";
+}
+
+test t_dead = {
+  go(1);
+  assert tasks.dead == [];
+}
+
+test t_dead2 = {
+  go(1);
+  assert tasks.dead.map(it.error) == [""];
+}
+
+test t_dead3 = {
+  go(1);
+  assert tasks.dead.map(it.key) == [""];
+}
+
+law l_row(t: Trace[store | row | tell | go]) =
+  t.states.all(s => s.rows.size < 2);
+
+law l_ev(t: Trace[row | hears]) =
+  t.steps.all(s => s.after.heard == "");
+
+law l_out(t: Trace[post], n: Int) =
+  t.steps.any(it.event.is(post(n))) implies t.eventually(n in it.posted);
+
+type Stage = New | Gone;
+type Hold(no: Int, stage: Stage = New);
+
+state holds: Map[Secret, Hold];
+
+@edge(New -> Gone, after: 10min)
+flow Life(at: Hold.stage);
+
+@uses(holds.write)
+rule keep(n: Int) = {
+  holds[mark(n)] = Hold(n);
+}
+
+law l_due(t: Trace[keep]) =
+  t.states.all(s => s.holds.values.all(it.stage == New));
+
+law l_two(a: Trace[row], b: Trace[row]) =
+  a.states.last.rows == b.states.last.rows;
+
+@post(result == "")
+fn echo(@secret key: Text, n: Int) -> Secret = if n > 0 then key else "";
+
+@pre(key == "")
+fn needs(@secret key: Text, n: Int) -> Int = n;
+
+test t_post = {
+  assert echo(mark(1), n: 1) == "";
+}
+
+test t_pre = {
+  assert needs(mark(1), n: 1) == 1;
+}

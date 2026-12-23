@@ -1,0 +1,33 @@
+// infra in tests: a cloud that remembers what happened, and answers from that alone (contract.slg). `net.drop` and
+// `net.duplicate` lose and repeat its calls.
+
+@why("empty at first; a refused rule takes back what it asked for")
+handler Cloud(log: mut List[Did] = []) = {
+  infra.snapshot(of, at) -> log.push(Took(of, at: at));
+  infra.expire(of, before) -> log.push(Expired(of, before: before));
+  infra.make(of, from) -> log.push(Made(of, from: from));
+  infra.read(of, from) -> read_back(log, of: of, from: from);
+  infra.destroy(of, from) -> log.push(Destroyed(of, from: from));
+  infra.hold(of, what) -> log.push(Held(of, what: what));
+  infra.spoil(of, at) -> log.push(Spoilt(of, at: at));
+  infra.copies -> undestroyed(log);
+}
+
+@why("nodes that run until a test takes one away, under a load that stays the same; a request `takes` that long to answer")
+handler Cluster(
+  nodes: 1..=1000 = 3,
+  load: Int = 0,
+  takes: Time where self >= 0s = 0s,
+  lost: mut List[Loss] = [],
+) = {
+  cluster.load -> load;
+  cluster.failing(service, over) -> failing(
+    service,
+    load: load,
+    out: outages(service, nodes: nodes, losses: lost, takes: takes),
+    from: now() - over,
+    to: now(),
+  );
+  cluster.kill(node) -> lost.push(Loss(node, at: now()));
+  cluster.retire(node) -> lost.push(Loss(node, at: now(), on_purpose: true));
+}

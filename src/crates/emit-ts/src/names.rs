@@ -2,6 +2,8 @@
 //! file names another.
 
 use spec_lang_emit::{marks, names};
+use spec_lang_ir::num::F64;
+use spec_lang_lir::LTy;
 
 /// `next_no` as `nextNo`, never a word of the language.
 pub fn camel(name: &str) -> String {
@@ -18,7 +20,7 @@ fn started(name: String) -> String {
     if name.starts_with(char::is_alphabetic) { name } else { format!("x{name}") }
 }
 
-/// Words TypeScript reserves, and the global names the printed code reads.
+/// Words TypeScript reserves, and the global names: code that shadows one reads as if it used the global.
 const RESERVED: &[&str] = &[
     "arguments",
     "await",
@@ -81,20 +83,71 @@ const RESERVED: &[&str] = &[
     "bigint",
     "type",
     "of",
-    "Object",
+    "AggregateError",
     "Array",
-    "Map",
-    "Set",
-    "String",
-    "Number",
+    "ArrayBuffer",
+    "Atomics",
     "BigInt",
+    "BigInt64Array",
+    "BigUint64Array",
     "Boolean",
-    "Symbol",
-    "Error",
-    "Math",
-    "JSON",
-    "Promise",
+    "DataView",
     "Date",
+    "Error",
+    "EvalError",
+    "FinalizationRegistry",
+    "Float32Array",
+    "Float64Array",
+    "Function",
+    "Infinity",
+    "Int16Array",
+    "Int32Array",
+    "Int8Array",
+    "Intl",
+    "JSON",
+    "Map",
+    "Math",
+    "NaN",
+    "Number",
+    "Object",
+    "Promise",
+    "Proxy",
+    "RangeError",
+    "ReferenceError",
+    "Reflect",
+    "RegExp",
+    "Set",
+    "SharedArrayBuffer",
+    "String",
+    "Symbol",
+    "SyntaxError",
+    "TypeError",
+    "URIError",
+    "Uint16Array",
+    "Uint32Array",
+    "Uint8Array",
+    "Uint8ClampedArray",
+    "WeakMap",
+    "WeakRef",
+    "WeakSet",
+    "constructor",
+    "decodeURI",
+    "decodeURIComponent",
+    "encodeURI",
+    "encodeURIComponent",
+    "escape",
+    "globalThis",
+    "hasOwnProperty",
+    "isFinite",
+    "isNaN",
+    "isPrototypeOf",
+    "parseFloat",
+    "parseInt",
+    "propertyIsEnumerable",
+    "toLocaleString",
+    "toString",
+    "unescape",
+    "valueOf",
 ];
 
 /// A string literal, in the quotes the project's formatter gives it: double, unless the text holds more double quotes
@@ -141,9 +194,26 @@ fn escaped(c: char, out: &mut String) {
     }
 }
 
-/// A `bigint` literal.
-pub fn int_literal(n: i128) -> String {
-    format!("{n}n")
+/// A `bigint` literal. Nanoseconds are read in groups of three digits: `600_000_000_000n`.
+pub fn int_literal(n: i128, ty: &LTy) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::from(if n < 0 { "-" } else { "" });
+    for (i, digit) in digits.chars().enumerate() {
+        if *ty == LTy::Time && i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('_');
+        }
+        out.push(digit);
+    }
+    out + "n"
+}
+
+/// A `number` literal: the shortest digits that read back.
+pub fn float_literal(x: F64) -> String {
+    match x.get() {
+        x if x.is_nan() => "Number.NaN".into(),
+        x if x.is_infinite() => if x > 0.0 { "Number.POSITIVE_INFINITY" } else { "Number.NEGATIVE_INFINITY" }.into(),
+        _ => x.to_string().trim_end_matches(".0").to_string(),
+    }
 }
 
 /// The path from the directory of `from` to `to`, both relative to the project root, as an import specifier.
@@ -165,6 +235,7 @@ mod tests {
         assert_eq!(["next_no", "new", "class", "bigint"].map(camel), ["nextNo", "new_", "class_", "bigint_"]);
         assert_eq!(["task_no", "map", "World"].map(pascal), ["TaskNo", "Map_", "World"]);
         assert_eq!(["_1", "__", "_a"].map(camel), ["x1", "x", "a"]);
+        assert_eq!(["value_of", "to_string", "is_nan"].map(camel), ["valueOf_", "toString_", "isNan"]);
     }
 
     #[test]

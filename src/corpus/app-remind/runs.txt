@@ -1,0 +1,112 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). The store's lines are worked
+# out by hand from libs/cli/real/README.md. 1766448000000 is 2025-12-23 00:00 UTC.
+bin remind
+store .remind.json
+app rust RemindRust E-UNSUPPORTED
+app ts RemindBun
+app ruby RemindRuby E-UNSUPPORTED
+app cpp RemindCpp E-UNSUPPORTED
+
+# case: an app in which something falls due has a command that stays, and that takes nothing
+$ ["--help"]
+> usage: remind <command> [args]
+> 
+> commands:
+>   add <words> <seconds>
+>   drop <no>
+>   list
+>   said
+>   serve
+$ ["serve","now"]
+! error: unexpected argument "now"
+? 2
+= absent
+
+# case: the file holds what waits beside the states, and a time in nanoseconds
+@ 1766448000250
+< {"version":1,"given":0,"open":[],"said":[],"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448001000000000"]}}
+$ ["add","tea","2"]
+> 1 is set
+= {"version":1,"given":1,"open":[[1,{"words":"tea","at":"1766448002250000000"}]],"said":[],"kernel":{"lines":[],"now":"1766448000250000000","counters":{"commits":1,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448001000000000"]}}
+
+# case: what is due is done first, each thing at its time, and is said after the answer
+@ 1766448000000
+< {"version":1,"given":1,"open":[[1,{"words":"tea","at":"1766448002250000000"}]],"said":[],"kernel":{"lines":[],"now":"1766448000250000000","counters":{"commits":1,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448001000000000"]}}
+@ 1766448005500
+$ ["add","eggs","1"]
+> 2 is set
+> 1: tea
+= {"version":1,"given":2,"open":[[2,{"words":"eggs","at":"1766448006500000000"}]],"said":[[1,"1766448003000000000"]],"kernel":{"lines":[],"now":"1766448005500000000","counters":{"commits":8,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448006000000000"]}}
+$ ["said"]
+> 1 was said 2500ms ago
+$ ["drop","1"]
+! error: NoReminder
+? 1
+
+# case: a command that is refused has done what was due
+@ 1766448004000
+< {"version":1,"given":1,"open":[[1,{"words":"tea","at":"1766448002250000000"}]],"said":[],"kernel":{"lines":[],"now":"1766448000250000000","counters":{"commits":1,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448001000000000"]}}
+$ ["drop","1"]
+> 1: tea
+! error: NoReminder
+? 1
+$ ["list"]
+$ ["said"]
+> 1 was said 1s ago
+
+# case: lines that nobody has sent are sent by the next who comes
+@ 1766448000000
+< {"version":1,"given":2,"open":[],"said":[[1,"1766448000000000000"],[2,"1766448000000000000"]],"kernel":{"lines":["1: tea","2: \"eggs\"\u000a"],"now":"1766448000000000000","counters":{"commits":5,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448001000000000"]}}
+$ ["list"]
+> 1: tea
+>j "2: \"eggs\"\n"
+= {"version":1,"given":2,"open":[],"said":[[1,"1766448000000000000"],[2,"1766448000000000000"]],"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":5,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448001000000000"]}}
+
+# case: what waited in the queue goes on
+@ 1766448000000
+< {"version":1,"given":2,"open":[],"said":[],"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":5,"starts":0,"ids":0,"seed":7,"words":0},"queue":[{"commit":4,"item":{"RemindRangRemindSay":{"no":2,"words":"eggs"}}},{"commit":5,"item":{"RemindRangRemindSay":{"no":1,"words":"tea"}}}],"dead":[],"due_next":["1766448001000000000"]}}
+$ ["said"]
+> 1 was said 0s ago
+> 2 was said 0s ago
+> 2: eggs
+> 1: tea
+
+# case: more than one turn of it is said, and each second was there
+@ 1766448000000
+< {"version":1,"given":1,"open":[[1,{"words":"tea","at":"1766458000000000000"}]],"said":[],"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448001000000000"]}}
+@ 1766534400000
+$ ["add","late","9"]
+> 1: tea
+> 2 is set
+! catching up: due since 2025-12-23T00:00:01.000Z
+! caught up: 86400 done
+$ ["said"]
+> 1 was said 76400s ago
+
+# case: a clock that goes back stands still
+@ 1766448000000
+< {"version":1,"given":0,"open":[],"said":[],"kernel":{"lines":[],"now":"1766448060000000000","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448061000000000"]}}
+$ ["add","tea","1"]
+> 1 is set
+= {"version":1,"given":1,"open":[[1,{"words":"tea","at":"1766448061000000000"}]],"said":[],"kernel":{"lines":[],"now":"1766448060000000000","counters":{"commits":1,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448061000000000"]}}
+
+# case: a file of an app in which nothing waits is another app's
+< {"version":1,"given":0,"open":[],"said":[]}
+$ ["list"]
+! error: store .remind.json: unreadable: no state "kernel"
+? 3
+= {"version":1,"given":0,"open":[],"said":[]}
+
+# case: what waits is read as strictly as the states are
+< {"version":1,"given":0,"open":[],"said":[],"kernel":{"lines":[],"now":1766448000000000000,"counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448001000000000"]}}
+$ ["list"]
+! error: store .remind.json: unreadable
+? 3
+< {"version":1,"given":0,"open":[],"said":[],"kernel":{"now":"0","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["0"]}}
+$ ["list"]
+! error: store .remind.json: unreadable
+? 3
+< {"version":1,"given":0,"open":[],"said":[],"kernel":{"lines":[],"now":"0","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[]}}
+$ ["list"]
+! error: store .remind.json: unreadable: no state "due_next"
+? 3

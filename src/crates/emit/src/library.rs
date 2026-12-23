@@ -13,27 +13,31 @@
 //! | `link` | what the build links |
 //! | `package` | a package of the language's registry and its version: `ffi 1.17.4` |
 //! | `build` | a file the build runs or includes |
+//! | `waits` | the directory of what only an app needs in which something waits: a printed project has it then alone |
+//! | `stays` | `trigger.text`: the command of such an app that is the runtime's own, `cli.serve` |
+//! | `keeps` | the app note without which nothing is kept between two runs: `store` |
 //!
 //! `requires`, `provides` and `package` may stand on several lines. Any other key is an error.
 
+use crate::model::Waits;
 use crate::names::kebab;
+use crate::real::{CONF, Real};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_lir::facts::Facts;
-use spec_lang_lir::manifest::{Manifest, NoteValue};
+use spec_lang_ir::{LibFrom, RuleKind};
+use spec_lang_lir::facts::{Callee, Facts};
+use spec_lang_lir::manifest::{Manifest, Note, NoteValue};
+use spec_lang_lir::plan;
 use spec_lang_lir::{Body, Info, Lir, OutFile};
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet};
 
-const CONF: &str = "runtime.conf";
-const ONCE: &[&str] = &["entry", "module", "executable", "link", "build"];
+const ONCE: &[&str] = &["entry", "module", "executable", "link", "build", "waits", "stays", "keeps"];
 const REPEATED: &[&str] = &["requires", "provides", "package"];
 
 /// A library's runtime for one language.
 #[derive(Clone, Debug)]
 pub struct Runtime {
     pub library: String,
-    /// `libs/<library>/real/<lang>`.
-    pub dir: PathBuf,
+    real: Real,
     conf: BTreeMap<String, Vec<String>>,
 }
 
@@ -59,14 +63,30 @@ impl Runtime {
         self.conf.get(key).into_iter().flatten().map(String::as_str)
     }
 
+    /// Where it is, for a message.
+    pub fn place(&self) -> String {
+        self.real.place()
+    }
+
     /// Its files, under `into` (empty: the project's root), in path order. Not `runtime.conf`, a `README.md` or a
-    /// dotfile: those are the directory's own.
+    /// dotfile: those are the directory's own. Nor what stands in its directory `waits`.
     pub fn files(&self, into: &str) -> Result<Vec<OutFile>, Diag> {
-        let mut out = Vec::new();
-        copy(&self.dir, into, &mut out).map_err(|e| unreadable(&self.dir, &e))?;
-        let conf = if into.is_empty() { CONF.to_string() } else { format!("{into}/{CONF}") };
-        out.retain(|f| f.path != conf);
-        out.sort_by(|a, b| a.path.cmp(&b.path));
+        self.files_of(into, false)
+    }
+
+    /// [`Runtime::files`], and those of its directory `waits`: for an app in which something waits.
+    pub fn files_waiting(&self, into: &str) -> Result<Vec<OutFile>, Diag> {
+        self.files_of(into, true)
+    }
+
+    fn files_of(&self, into: &str, waiting: bool) -> Result<Vec<OutFile>, Diag> {
+        let mut out = self.real.files().map_err(|e| unreadable(&self.real, &e))?;
+        if let Some(dir) = self.get("waits").filter(|_| !waiting) {
+            out.retain(|f| !f.path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/')));
+        }
+        if !into.is_empty() {
+            out.iter_mut().for_each(|f| f.path = format!("{into}/{}", f.path));
+        }
         Ok(out)
     }
 
@@ -84,7 +104,7 @@ impl Runtimes {
         let mut all: Vec<Runtime> = Vec::new();
         for library in needed(lir, facts, app, &mut errors) {
             match find(lir, &library, lang) {
-                Some(dir) => read(app, &library, dir).map_or_else(|d| errors.push(d), |r| all.push(r)),
+                Some(real) => read(app, &library, real).map_or_else(|d| errors.push(d), |r| all.push(r)),
                 None => {
                     let place = format!("libs/{library}/real/{lang}/{CONF}");
                     errors.push(refuse(app, format!("library `{library}` has no runtime for {lang} ({place})")));
@@ -100,7 +120,7 @@ impl Runtimes {
                     continue;
                 }
                 match find(lir, &role, lang) {
-                    Some(dir) => read(app, &role, dir).map_or_else(|d| errors.push(d), |r| all.push(r)),
+                    Some(real) => read(app, &role, real).map_or_else(|d| errors.push(d), |r| all.push(r)),
                     None => errors.push(refuse(app, format!("none of its libraries provides `{role}` for {lang}"))),
                 }
             }
@@ -125,18 +145,57 @@ impl Runtimes {
         std::iter::once(&self.runner).chain(&self.others)
     }
 
+    /// Refuses what an app in which something waits cannot have of its runner.
+    pub fn takes_waits(&self, lir: &Lir, facts: &Facts, app: &Manifest, waits: &Waits) -> Result<(), Vec<Diag>> {
+        let mut refused = if waits.falls { self.own_command(lir, app) } else { Vec::new() };
+        refused.extend(self.unkept_tasks(lir, facts, app));
+        if refused.is_empty() { Ok(()) } else { Err(refused) }
+    }
+
+    /// A task of an app that keeps nothing.
+    fn unkept_tasks(&self, lir: &Lir, facts: &Facts, app: &Manifest) -> Vec<Diag> {
+        if self.runner.get("keeps").is_none_or(|note| app.notes.iter().any(|n| n.name == note)) {
+            return Vec::new();
+        }
+        let what = "a task in an app that keeps nothing: a kill would lose which of its steps were done";
+        let task = |c: Callee| if let Callee::Rule(r) = c { Some(lir.rule(r)) } else { None };
+        let tasks = plan::reached(lir, facts, app).into_iter().filter_map(task).filter(|r| r.kind == RuleKind::Task);
+        tasks.map(|r| Diag::unsupported(r.info.span, what).with_decl(&r.info.qualified)).collect()
+    }
+
+    /// A rule whose command the runner has itself in an app that stays: `@on(cli("serve"))`.
+    fn own_command(&self, lir: &Lir, app: &Manifest) -> Vec<Diag> {
+        let Some((trigger, own)) = self.runner.get("stays").and_then(|s| s.split_once('.')) else {
+            return Vec::new();
+        };
+        let is_own = |n: &Note| {
+            let text = n.args.first().map(|a| &a.value);
+            n.library == self.runner.library
+                && n.name == trigger
+                && matches!(text, Some(NoteValue::Text(t)) if t == own)
+        };
+        let taken = app.rules.iter().map(|r| lir.rule(*r)).filter(|r| r.triggers.iter().any(is_own));
+        let what = format!("the command `{own}`, which an app has itself when something falls due in it");
+        taken.map(|r| Diag::unsupported(r.info.span, &what).with_decl(&r.info.qualified)).collect()
+    }
+
     /// The runtime that fills a role: its library is called that, or it `provides` it.
     pub fn provider(&self, role: &str) -> Option<&Runtime> {
         self.all().find(|r| r.fills(role))
     }
 }
 
+/// Whether `name` is a module of the program, which may declare words as a library does.
+fn is_module(lir: &Lir, name: &str) -> bool {
+    lir.modules.iter().any(|m| m.name == name) && lir.libraries.iter().all(|l| l.name != name)
+}
+
 fn refuse(app: &Manifest, why: String) -> Diag {
     Diag::unsupported(app.span, format!("app {}: {why}", app.name)).with_decl(app.qualified.clone())
 }
 
-fn unreadable(path: &Path, e: &std::io::Error) -> Diag {
-    Diag::load(format!("{}: {e}", path.display()))
+fn unreadable(real: &Real, e: &std::io::Error) -> Diag {
+    Diag::load(format!("{}: {e}", real.place()))
 }
 
 /// The libraries an app needs, each once, in this order: shape, notes, triggers, handlers, foreign declarations. The
@@ -149,16 +208,24 @@ fn needed(lir: &Lir, facts: &Facts, app: &Manifest, errors: &mut Vec<Diag>) -> V
         }
     };
     app.shape.iter().for_each(|s| add(s));
-    app.notes.iter().for_each(|n| add(&n.library));
-    app.rules.iter().flat_map(|r| &lir.rule(*r).triggers).for_each(|t| add(&t.library));
-    let ops = facts.rules.iter().chain(&facts.fns).flat_map(|fx| &fx.ops);
-    ops.for_each(|(h, _)| add(&lir.handler(*h).library));
+    // A note of the program's own is data.
+    app.notes.iter().filter(|n| !is_module(lir, &n.library)).for_each(|n| add(&n.library));
+    let triggers = app.rules.iter().flat_map(|r| &lir.rule(*r).triggers).map(|t| (&t.library, &t.name));
+    let ops = facts.rules.iter().chain(&facts.fns).flat_map(|fx| &fx.ops).map(|(h, _)| lir.handler(*h));
+    let mut without = BTreeSet::new();
+    for (library, word) in triggers.chain(ops.map(|h| (&h.library, &h.name))) {
+        if !is_module(lir, library) {
+            add(library);
+        } else if without.insert((library, word)) {
+            errors.push(refuse(app, format!("`{word}` of module `{library}`: only a library brings a runtime")));
+        }
+    }
     let rules = lir.rules.iter().map(|r| (&r.info, &r.body));
     for (info, body) in rules.chain(lir.fns.iter().map(|f| (&f.info, &f.body))) {
         match body {
             Body::Extern(x) if x.library.is_empty() => errors.push(without_library(info, &x.symbol)),
             Body::Extern(x) => add(&x.library),
-            Body::Expr(_) => {}
+            Body::Expr(_) | Body::Machine(_) | Body::Template => {}
         }
     }
     out
@@ -169,21 +236,26 @@ fn without_library(info: &Info, symbol: &str) -> Diag {
     Diag::unsupported(info.span, what).with_decl(info.qualified.clone())
 }
 
-/// `real/<lang>/` of the library: where `use` found it, else beside a library that was found.
-fn find(lir: &Lir, library: &str, lang: &str) -> Option<PathBuf> {
-    let loaded = lir.libraries.iter().filter(|l| l.name == library).map(|l| PathBuf::from(&l.dir));
-    let beside = lir.libraries.iter().filter_map(|l| Some(Path::new(&l.dir).parent()?.join(library)));
-    loaded.chain(beside).map(|d| d.join("real").join(lang)).find(|d| d.join(CONF).is_file())
+/// The runtime of a library: of one that `use` found, where it found it; of one that a runtime requires, beside those
+/// that were found or in the toolchain.
+fn find(lir: &Lir, library: &str, lang: &str) -> Option<Real> {
+    if let Some(found) = lir.libraries.iter().find(|l| l.name == library) {
+        return Real::of(&found.from, library, lang);
+    }
+    let beside = lir.libraries.iter().filter_map(|l| match &l.from {
+        LibFrom::Dir(dir) => Some(LibFrom::Dir(dir.parent()?.join(library))),
+        LibFrom::Bundled => None,
+    });
+    beside.chain([LibFrom::Bundled]).find_map(|from| Real::of(&from, library, lang))
 }
 
-fn read(app: &Manifest, library: &str, dir: PathBuf) -> Result<Runtime, Diag> {
-    let path = dir.join(CONF);
-    let text = std::fs::read_to_string(&path).map_err(|e| unreadable(&path, &e))?;
+fn read(app: &Manifest, library: &str, real: Real) -> Result<Runtime, Diag> {
+    let text = real.conf().map_err(|e| unreadable(&real, &e))?;
     let conf = parse(&text).map_err(|(line, why)| {
-        let at = format!("{}:{line}: {why}", path.display());
+        let at = format!("{}/{CONF}:{line}: {why}", real.place());
         Diag::new(Severity::Error, "E-UNSUPPORTED", at).with_decl(app.qualified.clone())
     })?;
-    Ok(Runtime { library: library.to_string(), dir, conf })
+    Ok(Runtime { library: library.to_string(), real, conf })
 }
 
 /// The keys of a `runtime.conf`, or the line that is wrong and why.
@@ -216,7 +288,13 @@ fn executable(app: &Manifest, runner: &Runtime) -> Result<String, Diag> {
         let note = app.notes.iter().find(|n| n.name == note)?;
         match &note.args.iter().find(|a| a.param == param)?.value {
             NoteValue::Text(t) => Some(t.clone()),
-            NoteValue::Int(_) | NoteValue::Quantity { .. } | NoteValue::Variant { .. } => None,
+            NoteValue::Int(_)
+            | NoteValue::Quantity { .. }
+            | NoteValue::Variant { .. }
+            | NoteValue::Bool(_)
+            | NoteValue::Name(_)
+            | NoteValue::List(_)
+            | NoteValue::Expr(_) => None,
         }
     });
     let name = named.unwrap_or_else(|| kebab(&app.name));
@@ -225,35 +303,6 @@ fn executable(app: &Manifest, runner: &Runtime) -> Result<String, Diag> {
         return Err(refuse(app, format!("an executable named {name:?}: letters, digits, `.`, `_` and `-` only")));
     }
     Ok(name)
-}
-
-fn copy(dir: &Path, into: &str, out: &mut Vec<OutFile>) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(dir)? {
-        let path = entry?.path();
-        let name = path.file_name().and_then(|n| n.to_str());
-        let name = name.ok_or_else(|| std::io::Error::other(format!("{}: not a UTF-8 name", path.display())))?;
-        if name.starts_with('.') || name == "README.md" {
-            continue;
-        }
-        let to = if into.is_empty() { name.to_string() } else { format!("{into}/{name}") };
-        if path.is_dir() {
-            copy(&path, &to, out)?;
-        } else {
-            out.push(OutFile { path: to, bytes: std::fs::read(&path)?, executable: is_executable(&path)? });
-        }
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn is_executable(path: &Path) -> std::io::Result<bool> {
-    use std::os::unix::fs::PermissionsExt;
-    Ok(std::fs::metadata(path)?.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(not(unix))]
-fn is_executable(_: &Path) -> std::io::Result<bool> {
-    Ok(false)
 }
 
 #[cfg(test)]

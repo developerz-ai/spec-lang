@@ -38,7 +38,7 @@ pub(crate) fn project(g: &Gen<'_>, name: &str) -> Result<Vec<OutFile>, Vec<Diag>
     project.text(".gitignore", "/.bundle/\n/vendor/\n");
     project.script("bin/build", build(&exe, !packages.is_empty(), &generated));
     project.script("bin/check", check(!packages.is_empty(), &generated));
-    project.finish()
+    project::finish(project)
 }
 
 fn problem(message: String) -> Diag {
@@ -57,7 +57,7 @@ impl<'a> Library<'a> {
     fn of(r: &'a Runtime) -> Result<Self, Diag> {
         match (r.get("entry"), r.get("module")) {
             (Some(entry), Some(module)) => Ok(Library { entry, module }),
-            _ => Err(problem(format!("{}/runtime.conf names no `entry` and `module`", r.dir.display()))),
+            _ => Err(problem(format!("{}/runtime.conf names no `entry` and `module`", r.place()))),
         }
     }
 }

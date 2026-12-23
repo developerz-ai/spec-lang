@@ -1,14 +1,16 @@
 //! `checks.rs`: every check of the program as data for the runner (`rt::runner`), in the LIR's order and with
 //! `spec-lang test`'s names: `@cases` rows, scenarios with their `@given` worlds, properties, laws.
 
-use crate::code::{Fx, params};
+use crate::code::{As, Fx, params};
 use crate::cx::Cx;
-use crate::dty::{draw, draw_params};
+use crate::dty::{draw_for, draw_params};
 use crate::names::ident;
-use spec_lang_ir::TestId;
-use spec_lang_lir::node::{Expected, Expr, ExprKind};
+use crate::seen::mentions;
+use spec_lang_ir::{LawId, TestId};
+use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test};
-use spec_lang_lir::{LTy, Law};
+use spec_lang_lir::{LTy, Law, Lir};
 
 /// `path(m, a, ..)`: a test called with these arguments, `Some(..)` where the parameter has a default.
 fn test_call(cx: &Cx<'_>, t: &Test, args: &[Option<String>]) -> String {
@@ -54,10 +56,10 @@ fn expectation(fx: &mut Fx<'_, '_>, result: &LTy, expect: &Expected) -> Vec<Stri
             lines.push("rt::row_value(got, want)".into());
         }
         Expected::Fail { name, args } => {
-            let items = args.iter().map(|a| fx.value(a)).collect();
+            let items = args.iter().map(|a| fx.shown_value(a)).collect();
             let (pre, items) = fx.args(items, false);
             lines.extend(pre);
-            let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.operand())).collect();
+            let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.receiver())).collect();
             lines.push(format!("rt::row_fail(got, {name:?}, vec![{}])", data.join(", ")));
         }
     }
@@ -71,16 +73,19 @@ pub fn file(cx: &mut Cx<'_>) -> String {
     for ti in 0..lir.tests.len() {
         tests.push(test_item(cx, TestId(ti as u32), &mut items));
     }
-    let laws: Vec<String> = lir.laws.iter().enumerate().map(|(li, l)| law_item(cx, li, l, &mut items)).collect();
+    let laws = lir.laws.iter().enumerate().filter(|(_, l)| l.trace.is_some());
+    let laws: Vec<String> = laws.map(|(li, l)| law_item(cx, li, l, &mut items)).collect();
     let mut checks = Vec::new();
     for (k, c) in lir.checks.iter().enumerate() {
         let what = match &c.what {
             CheckWhat::Test(t) => format!("What::Test({})", t.index()),
-            CheckWhat::Law(l) => format!("What::Law({})", l.index()),
+            CheckWhat::Law(l) if lir.law(*l).trace.is_none() => claim_item(cx, *l, &mut items),
+            CheckWhat::Law(l) => format!("What::Law({})", traced(lir, *l)),
             CheckWhat::Property(t) => {
                 let f = format!("draw_{k}");
                 items.push(property_item(cx, &f, lir.test(*t)));
-                format!("What::Property {{ test: {}, draw: {f} }}", t.index())
+                let mentions = mentions(&lir.test(*t).mentions, &format!("test_{}", t.index()));
+                format!("What::Property {{ test: {}, mentions: {mentions}, draw: {f} }}", t.index())
             }
             CheckWhat::Case { target: CaseTarget::Test(t), args, expect } => {
                 let f = format!("case_{k}");
@@ -106,7 +111,10 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         checks.push(format!("Check {{ name: {:?}, what: {what} }},", c.name));
     }
     items.push(format!("/// Every test, by number.\npub static TESTS: &[TestDecl<Machine>] = &[{}];", tests.join(" ")));
-    items.push(format!("/// Every law, by number.\npub static LAWS: &[LawDecl<Machine>] = &[{}];", laws.join(" ")));
+    items.push(format!(
+        "/// Every law over traces, by number.\npub static LAWS: &[LawDecl<Machine>] = &[{}];",
+        laws.join(" ")
+    ));
     items.push(format!(
         "/// Every check, in the order `spec-lang test` runs them.\npub static CHECKS: &[Check<Machine>] = &[{}];",
         checks.join(" ")
@@ -121,18 +129,71 @@ fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
     for (k, g) in t.given.iter().enumerate() {
         match g {
             Given::Test(parent) => given.push(format!("Given::Test({})", parent.index())),
-            Given::State { state, value } => {
+            Given::Place { place, value } => {
+                let PlaceRoot::State(state) = place.root else {
+                    given.push(UNPRINTED.into());
+                    continue;
+                };
                 let f = format!("given_{}_{k}", id.index());
-                let s = cx.lir.state(*state);
+                let s = cx.lir.state(state);
                 let mut fx = Fx::new(cx, None, true);
                 let v = fx.value(value);
-                let mut lines = v.pre.clone();
-                lines.push(format!("let v = {};", v.text));
-                lines.extend(fx.check(&s.check, "v", &format!("the `@given` value of {}", s.info.qualified)));
-                lines.push(format!("m.world.{} = v; Ok(())", cx.names.state(*state)));
+                let mut lines = Vec::new();
+                if place.whole_state().is_some() {
+                    lines.extend(v.pre.iter().cloned());
+                    lines.push(format!("let v = {};", v.text));
+                    lines.extend(fx.check(&s.check, "v", &format!("the `@given` value of {}", s.info.qualified)));
+                    lines.push(format!("m.{} = v;", fx.cx.state(state)));
+                } else {
+                    fx.assign(place, v, &mut lines);
+                }
+                let to = cx.state(state);
+                for since in cx.lir.kernel.iter().flat_map(|k| &k.since).filter(|x| x.state == state) {
+                    let stays = crate::kernel::stays(cx, since, "m", &format!("m.{to}"));
+                    lines.push(format!("m.{} = {stays};", cx.state(since.since)));
+                }
+                lines.push("Ok(())".into());
                 let doc = format!("`@given({} -> ..)` of `{}`.", s.info.qualified, t.info.qualified);
                 items.push(function(&doc, &f, "()", &lines));
                 given.push(format!("Given::State({f})"));
+            }
+            Given::Do(call) => {
+                let f = format!("given_{}_{k}", id.index());
+                let v = Fx::new(cx, None, true).value(call);
+                let lines = v.pre.iter().cloned().chain([format!("{};", v.text), "Ok(())".into()]).collect::<Vec<_>>();
+                items.push(function(&format!("A call in `@given` of `{}`.", t.info.qualified), &f, "()", &lines));
+                given.push(format!("Given::State({f})"));
+            }
+            Given::Install { pretend, args } => {
+                let f = format!("given_{}_{k}", id.index());
+                let pretend = &cx.lir.pretends[pretend.index()];
+                let lines = crate::pretend::install(cx, pretend, args);
+                let doc = format!("`@given({}(..))` of `{}`.", pretend.name, t.info.qualified);
+                items.push(function(&doc, &f, "()", &lines));
+                given.push(format!("Given::Answer({f})"));
+            }
+            Given::Join { test, takes, call } => {
+                let f = format!("given_{}_{k}", id.index());
+                let mut fx = Fx::new(cx, None, true);
+                let mut lines = Vec::new();
+                for (name, state) in takes {
+                    let is_copy = fx.cx.copy(&fx.cx.lir.state(*state).ty);
+                    let lend = if is_copy { "" } else { "&" };
+                    lines.push(format!("let {} = {lend}end.{};", ident(name), fx.cx.state(*state)));
+                    if !is_copy {
+                        fx.lent.insert(ident(name), As::Whole);
+                    }
+                }
+                let v = fx.value(call);
+                lines.extend(v.pre.iter().cloned());
+                lines.extend([format!("{};", v.text), "Ok(())".into()]);
+                let end = &cx.lir.test(*test).info.qualified;
+                items.push(format!(
+                    "/// The end of `{end}`, in `@given` of `{}`.\nfn {f}(m: &mut Machine, end: &Machine) -> R<()> {{ {} }}",
+                    t.info.qualified,
+                    lines.join(" ")
+                ));
+                given.push(format!("Given::Join({}, {f})", test.index()));
             }
         }
     }
@@ -153,49 +214,87 @@ fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
 }
 
 /// A law as `LAWS` has it, and the function drawing its other parameters: they are copied into each use, for the law
-/// may be asked again of the trace's start alone.
+/// is asked of more than one prefix.
 fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) -> String {
     let f = format!("law_{number}");
     let mut lines = Vec::new();
     let mut args = vec!["m".to_string()];
+    let beside = if l.beside.is_some() { "beside" } else { "_" };
     for (pi, p) in l.params.iter().enumerate() {
-        if pi == l.trace {
-            args.push("t".into());
+        if matches!(p.ty, LTy::Trace(_)) {
+            args.push(if Some(pi) == l.trace { "t" } else { beside }.into());
             continue;
         }
-        lines.push(format!("let a{pi} = {};", draw(cx, &p.check, "pools")));
+        lines.push(format!("let a{pi} = {};", draw_for(cx, &p.labels, &p.check)));
         lines.push(format!("rt::digest::value({:?}, &a{pi});", p.name));
         args.push(if cx.copy(&p.ty) { format!("a{pi}") } else { format!("a{pi}.clone()") });
     }
     let path = cx.names.path(None, l.info.module, &ident(&l.info.name));
     let drawn = lines.join(" ");
-    lines.push(format!("Ok(Box::new(move |m: &mut Machine, t: Trace| {path}({})))", args.join(", ")));
+    lines.push(format!("Ok(Box::new(move |m: &mut Machine, t: Trace, {beside}: Trace| {path}({})))", args.join(", ")));
     items.push(format!(
         "/// The parameters of `{}` besides its trace, drawn after it.\nfn {f}({}) -> R<LawBody<Machine>> {{ {} }}",
         l.info.qualified,
         params(&draw_params(), &drawn),
         lines.join(" ")
     ));
-    let numbers =
-        |rules: &[spec_lang_ir::RuleId]| rules.iter().map(|r| r.index().to_string()).collect::<Vec<_>>().join(", ");
+    let numbers = |ids: &mut dyn Iterator<Item = usize>| ids.map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
     format!(
-        "LawDecl {{ name: {:?}, traced: &[{}], start: &[{}], draw: {f} }},",
+        "LawDecl {{ name: {:?}, traced: &[{}], start: &[{}], whole_decides: {}, starts_under: &[{}], binds_stored: {}, has_params: {}, compares: {}, mentions: {}, draw: {f} }},",
         l.info.qualified,
-        numbers(&l.traced),
-        numbers(&l.start_rules)
+        numbers(&mut l.traced.iter().map(|r| r.index())),
+        numbers(&mut l.start_rules.iter().map(|r| r.index())),
+        l.whole_decides,
+        numbers(&mut l.starts_under.iter().map(|l| traced(cx.lir, *l))),
+        l.binds_stored,
+        l.others().next().is_some(),
+        if l.beside.is_some() { "Some(rt::pair::runs)" } else { "None" },
+        mentions(&l.mentions, &format!("law_{number}"))
+    )
+}
+
+/// The number of a law over traces in `LAWS`.
+fn traced(lir: &Lir, l: LawId) -> usize {
+    lir.laws[..l.index()].iter().filter(|l| l.trace.is_some()).count()
+}
+
+/// A law without a trace as `CHECKS` has it, and the function that draws its parameters.
+fn claim_item(cx: &mut Cx<'_>, id: LawId, items: &mut Vec<String>) -> String {
+    let (l, f) = (cx.lir.law(id), format!("law_{}", id.index()));
+    let mut lines = Vec::new();
+    let mut args = vec!["m".to_string()];
+    for (pi, p) in l.params.iter().enumerate() {
+        lines.push(format!("let a{pi} = {};", draw_for(cx, &p.labels, &p.check)));
+        lines.push(format!("rt::digest::value({:?}, &a{pi});", p.name));
+        args.push(format!("a{pi}"));
+    }
+    let drawn = lines.join(" ");
+    let path = cx.names.path(None, l.info.module, &ident(&l.info.name));
+    lines.push(format!("Ok(Box::new(move |m: &mut Machine| {path}({})))", args.join(", ")));
+    items.push(format!(
+        "/// The parameters of `{}`.\nfn {f}({}) -> R<Claim<Machine>> {{ {} }}",
+        l.info.qualified,
+        params(&draw_params(), &drawn),
+        lines.join(" ")
+    ));
+    format!(
+        "What::Claim {{ law: {:?}, has_params: {}, mentions: {}, draw: {f} }}",
+        l.info.qualified,
+        !l.params.is_empty(),
+        mentions(&l.mentions, &f)
     )
 }
 
 fn property_item(cx: &mut Cx<'_>, f: &str, t: &Test) -> String {
-    let mut lines = vec!["let pools = Pools::default();".to_string()];
+    let mut lines = Vec::new();
     let mut args = Vec::new();
     for (pi, p) in t.params.iter().enumerate() {
-        lines.push(format!("let a{pi} = {};", draw(cx, &p.check, "&pools")));
+        lines.push(format!("let a{pi} = {};", draw_for(cx, &p.labels, &p.check)));
         args.push(Some(format!("a{pi}")));
     }
     lines.push(boxed(&steps(t, &test_call(cx, t, &args))));
     format!(
-        "/// Arguments of `{}` drawn from its parameters' types.\nfn {f}(m: &mut Machine, rng: &mut Rng) -> R<Body<Machine>> {{ {} }}",
+        "/// Arguments of `{}` drawn from its parameters' types.\nfn {f}(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {{ {} }}",
         t.info.qualified,
         lines.join(" ")
     )

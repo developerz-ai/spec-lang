@@ -1,0 +1,123 @@
+// together.story: a history told as a text, one thing that somebody does on each line. The vectors that come from
+// outside are told this way, and the same story is played by one program or by four at once.
+//
+//   1 edits 0 0 milk     at place 0 of what 1 reads, 0 characters go and `milk` comes
+//   2 hears 1 3          2 is told all that 1 has heard, then all that 3 has
+//   2 undoes             and `2 redoes`
+//   2 reads              what 2 reads now is told, on one line
+
+use together.desk;
+use together.desk.Desk;
+use together.desk.Did;
+use together.model.Change;
+use together.model.Site;
+use together.shared;
+use together.wire;
+
+@why("a desk, and everything that was heard at it, to be passed on")
+type Person(desk: Desk, log: List[Change] = []);
+
+fn did(p: Person, d: Did) -> Person = Person(d.desk, log: p.log + [d.change]);
+
+@why("told all that somebody else has heard, and that is new here")
+fn told(p: Person, news: List[Change]) -> Person = {
+  var now = p;
+  for c in desk.lacks(p.desk, of: news) {
+    now = Person(desk.hear(now.desk, c: c), log: now.log + [c]);
+  }
+  return now;
+}
+
+fn step(p: Person, verb: Text, rest: List[Text], people: Map[Site, Person]) -> Person = match verb {
+  "edits" => did(
+    p,
+    d: desk.edit(
+      p.desk,
+      at: wire.number(rest[0]),
+      cut: wire.number(rest[1]),
+      add: wire.as_typed(rest.drop(2).join(" ")),
+    ),
+  );
+  "hears" => rest.fold(p, (q, from) => told(q, news: people[wire.counted(from)].log));
+  "undoes" => did(p, d: desk.undo(p.desk));
+  "redoes" => did(p, d: desk.redo(p.desk));
+  _ => fail NotAStory;
+}
+
+@why("what was read, each time somebody read")
+@fails(NotAChange, NotAStory, NotThere, NothingToDo, NothingToRedo, NothingToUndo, PastTheEnd)
+pub fn play(story: Text) -> List[Text] = {
+  var people: Map[Site, Person] = Map();
+  var read: List[Text] = [];
+  for line in story.split("\n") {
+    if line != "" {
+      let words = line.split(" ");
+      let who = wire.counted(words[0]);
+      if words[1] == "reads" {
+        read.push(wire.on_one_line(shared.text(people[who].desk.text)));
+      } else {
+        let p = people[who] else Person(Desk(who));
+        people[who] = step(p, verb: words[1], rest: words.drop(2), people: people);
+      }
+    }
+  }
+  return read;
+}
+
+// Figures and appendices of Weidner and Kleppmann, The Art of the Fugue (arXiv:2305.00583v3): what each published
+// algorithm makes of a history, and what this one makes of it.
+
+@why("figure 1: two people add a line under the same one")
+test eggs_and_bread = {
+  let apart = "1 edits 0 0 milk\\n\n2 hears 1\n1 edits 5 0 eggs\\n\n2 edits 5 0 bread\\n\n";
+  assert play("{apart}1 hears 2\n2 hears 1\n1 reads\n2 reads")
+    == ["milk\\neggs\\nbread\\n", "milk\\neggs\\nbread\\n"];
+}
+
+@why("figure 2: two people put things on top of a list, and a heading above them")
+test fruit_and_bakery = {
+  let list = "1 edits 0 0 Shopping\\n\n2 hears 1\n";
+  let fruit = "1 edits 9 0 * bananas\\n\n1 edits 9 0 * apples\\n\n1 edits 9 0 Fruit:\\n\n";
+  let bakery = "2 edits 9 0 * cake\\n\n2 edits 9 0 * bread\\n\n2 edits 9 0 Bakery:\\n\n";
+  let all = "Shopping\\nFruit:\\n* apples\\n* bananas\\nBakery:\\n* bread\\n* cake\\n";
+  assert play("{list}{fruit}{bakery}1 hears 2\n2 hears 1\n1 reads\n2 reads") == [all, all];
+}
+
+@why("figure 7: X between A and C, Y between A and B; only AXYBC keeps together what can be kept together")
+test five_letters_by_three = {
+  let three = "1 edits 0 0 A\n2 edits 0 0 B\n3 edits 0 0 C\n";
+  let two = "3 hears 1\n3 edits 1 0 X\n3 reads\n2 hears 1\n2 edits 1 0 Y\n2 reads\n";
+  assert play("{three}{two}1 hears 2 3\n2 hears 3\n1 reads\n2 reads")
+    == ["AXC", "AYB", "AXYBC", "AXYBC"];
+}
+
+@why("appendix A.1.8: RGA makes axb of it")
+test one_types_backward = {
+  assert play("1 edits 0 0 b\n1 edits 0 0 a\n2 edits 0 0 x\n1 hears 2\n2 hears 1\n1 reads\n2 reads")
+    == ["abx", "abx"];
+}
+
+@why("appendix A.1.9: Yjs 13.6.8 makes axb of it")
+test two_type_backward = {
+  let apart = "3 edits 0 0 b\n1 hears 3\n1 edits 0 0 a\n2 edits 0 0 x\n";
+  assert play("{apart}1 hears 2\n2 hears 1\n1 reads\n2 reads") == ["xab", "xab"];
+}
+
+@why("figure 10: the algorithm of Kleppmann, Gomes, Mulligan and Beresford (PaPoC 2019) has no order for it")
+test five_letters_without_an_order = {
+  let e = "1 edits 0 0 a\n2 hears 1\n1 edits 1 0 e\n3 hears 1\n";
+  let bcd = "2 edits 1 0 c\n1 edits 1 0 d\n2 hears 3\n2 edits 1 0 b\n";
+  let read = play("{e}{bcd}1 hears 2\n2 hears 1\n1 reads\n2 reads");
+  assert read[0] == read[1];
+}
+
+@cases(
+  "1 sings" -> [],
+  "1" -> [],
+  "1 edits 1 0 a" -> [],
+  "2 reads" -> [],
+  "1 edits 0 0 a\n1 reads" -> ["a"],
+)
+test nonsense_is_no_story(tale: Text) -> List[Text] = {
+  return play(tale) else [];
+}

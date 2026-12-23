@@ -48,7 +48,7 @@
   "rules": [
     {
       "rule": "todo.board.add",
-      "uses": ["tasks.write", "next_no.write", "out.write"],
+      "uses": ["tasks[next_no].write", "next_no.write", "out.write"],
       "reads": ["todo.board.next_no"],
       "writes": ["todo.board.tasks", "todo.board.next_no"],
       "outside": ["out.line"],
@@ -66,7 +66,7 @@
     },
     {
       "rule": "todo.board.done",
-      "uses": ["tasks.write", "out.write"],
+      "uses": ["tasks[no].write", "out.write"],
       "reads": ["todo.board.tasks"],
       "writes": ["todo.board.tasks"],
       "outside": ["out.line"],
@@ -75,7 +75,7 @@
     },
     {
       "rule": "todo.board.reopen",
-      "uses": ["tasks.write", "out.write"],
+      "uses": ["tasks[no].write", "out.write"],
       "reads": ["todo.board.tasks"],
       "writes": ["todo.board.tasks"],
       "outside": ["out.line"],
@@ -84,7 +84,7 @@
     },
     {
       "rule": "todo.board.rename",
-      "uses": ["tasks.write", "out.write"],
+      "uses": ["tasks[no].write", "out.write"],
       "reads": ["todo.board.tasks"],
       "writes": ["todo.board.tasks"],
       "outside": ["out.line"],
@@ -93,7 +93,7 @@
     },
     {
       "rule": "todo.board.remove",
-      "uses": ["tasks.write", "out.write"],
+      "uses": ["tasks[no].write", "out.write"],
       "reads": ["todo.board.tasks"],
       "writes": ["todo.board.tasks"],
       "outside": ["out.line"],

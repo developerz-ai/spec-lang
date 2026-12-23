@@ -1,0 +1,4 @@
+use kernel;
+
+@mmio(0x4000_0000)
+layout Uart(data: u32, @at(2) status: u16); //~ E-LAYOUT

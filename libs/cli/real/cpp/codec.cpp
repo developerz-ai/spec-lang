@@ -33,6 +33,11 @@ void quote(std::string& out, std::string_view text) {
   out.push_back('"');
 }
 
+// Whether a value of the type can be `null`, so that `Some` of it has to say that it is there.
+bool nullable(const Type& type) {
+  return type.kind == Kind::Option || type.kind == Kind::Unit;
+}
+
 // A map stored as the list of its records: its values are records whose first field has the key's type.
 bool keyed_records(const Type& map) {
   const Type& value = (*map.args.at(1))();
@@ -76,8 +81,12 @@ void encode(std::string& out, const Type& type, const Data& data) {
     case Kind::Option:
       if (data.is_none()) {
         out += "null";
+      } else if (const Type& of = (*type.args.at(0))(); nullable(of)) {
+        out += "{\"some\":";
+        encode(out, of, data.some());
+        out.push_back('}');
       } else {
-        encode(out, (*type.args.at(0))(), data.some());
+        encode(out, of, data.some());
       }
       return;
     case Kind::List:
@@ -186,8 +195,14 @@ Data decode(const Type& type, const Json& json) {
     case Kind::Text:
       if (json.kind != Json::Kind::String) throw Unfit{};
       return Data{json.string};
-    case Kind::Option:
-      return json.kind == Json::Kind::Null ? Data::none() : Data::some(decode((*type.args.at(0))(), json));
+    case Kind::Option: {
+      if (json.kind == Json::Kind::Null) return Data::none();
+      const Type& of = (*type.args.at(0))();
+      if (!nullable(of)) return Data::some(decode(of, json));
+      const Json* some = json.entries.size() == 1 ? json.get("some") : nullptr;
+      if (some == nullptr) throw Unfit{};
+      return Data::some(decode(of, *some));
+    }
     case Kind::List:
     case Kind::Set: {
       if (!array) throw Unfit{};
@@ -225,9 +240,9 @@ Data decode(const Type& type, const Json& json) {
         return Data::fields(at, {});
       }
       if (json.kind == Json::Kind::Object && json.entries.size() == 1) {
-        const std::size_t at = variant(json.entries.front().first);
+        const std::size_t at = variant(json.entries.front().key);
         if (type.variants[at].fields.empty()) throw Unfit{};
-        return Data::fields(at, decode_fields(type.variants[at].fields, json.entries.front().second));
+        return Data::fields(at, decode_fields(type.variants[at].fields, json.entries.front().value));
       }
       throw Unfit{};
     }
@@ -235,27 +250,24 @@ Data decode(const Type& type, const Json& json) {
   throw Unfit{};
 }
 
-struct Stored {
-  std::string key;
-  std::size_t state;
-};
-
-// The states in file order: every one that is not a collection, then the collections.
-std::vector<Stored> layout(const rt::meta::App& app) {
+// The states' places in the app's list, in file order: every one that is not a collection, then the collections.
+std::vector<std::size_t> layout(const rt::meta::App& app) {
   const auto collection = [&](std::size_t i) {
     const Kind kind = (*app.states[i].type)().kind;
     return kind == Kind::List || kind == Kind::Set || kind == Kind::Map;
   };
-  const auto key = [&](std::size_t i) {
-    const auto same = std::ranges::count_if(app.states, [&](const auto& s) { return s.name == app.states[i].name; });
-    return same > 1 ? app.states[i].qualified : app.states[i].name;
-  };
-  std::vector<Stored> out;
+  std::vector<std::size_t> out;
   for (const bool want : {false, true}) {
     for (std::size_t i = 0; i < app.states.size(); ++i) {
-      if (collection(i) == want) out.push_back({key(i), i});
+      if (collection(i) == want) out.push_back(i);
     }
   }
+  return out;
+}
+
+std::string quoted(std::string_view text) {
+  std::string out;
+  quote(out, text);
   return out;
 }
 
@@ -263,27 +275,35 @@ std::vector<Stored> layout(const rt::meta::App& app) {
 
 std::string encode_world(const rt::meta::App& app, const Data& world) {
   std::string out = "{\"version\":1";
-  for (const Stored& s : layout(app)) {
+  for (const std::size_t i : layout(app)) {
     out.push_back(',');
-    quote(out, s.key);
+    quote(out, app.states[i].key);
     out.push_back(':');
-    encode(out, (*app.states[s.state].type)(), world.values().at(s.state));
+    encode(out, (*app.states[i].type)(), world.values().at(i));
   }
-  return out + "}\n";
+  out += "}\n";
+  if (!is_readable(out)) throw Full{};
+  return out;
 }
 
 Data decode_world(const rt::meta::App& app, const Json& json) {
-  const auto stored = layout(app);
-  if (json.kind != Json::Kind::Object || json.entries.size() != stored.size() + 1) throw Unfit{};
+  if (json.kind != Json::Kind::Object) throw Unfit{};
   const Json* version = json.get("version");
   if (version == nullptr || version->kind != Json::Kind::Number || version->integer != rt::Int{1}) throw Unfit{};
+  for (const auto& [key, value] : json.entries) {
+    if (key != "version" && std::ranges::find(app.states, key, &rt::meta::State::key) == app.states.end()) {
+      throw OtherStates{"unknown state " + quoted(key)};
+    }
+  }
+  const auto stored = layout(app);
+  for (const std::size_t i : stored) {
+    if (json.get(app.states[i].key) == nullptr) throw OtherStates{"no state " + quoted(app.states[i].key)};
+  }
   std::vector<Data> states(app.states.size());
-  for (const Stored& s : stored) {
-    const Json* item = json.get(s.key);
-    if (item == nullptr) throw Unfit{};
-    const Type& type = (*app.states[s.state].type)();
-    states[s.state] = decode(type, *item);
-    if (type.conforms && !type.conforms(states[s.state])) throw Unfit{};
+  for (const std::size_t i : stored) {
+    const Type& type = (*app.states[i].type)();
+    states[i] = decode(type, *json.get(app.states[i].key));
+    if (type.conforms && !type.conforms(states[i])) throw Unfit{};
   }
   return Data::fields(0, std::move(states));
 }

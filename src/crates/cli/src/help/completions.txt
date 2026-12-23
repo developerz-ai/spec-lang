@@ -1,0 +1,8 @@
+Print what a shell needs to complete commands and options.
+
+usage: spec-lang completions bash|zsh|fish
+
+Examples
+  spec-lang completions bash > ~/.local/share/bash-completion/completions/spec-lang
+  spec-lang completions fish > ~/.config/fish/completions/spec-lang.fish
+  spec-lang completions zsh > "${fpath[1]}/_spec-lang"

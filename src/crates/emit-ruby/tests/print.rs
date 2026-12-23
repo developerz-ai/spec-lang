@@ -5,7 +5,8 @@
 
 use spec_lang_emit_ruby::PRINTER;
 use spec_lang_lir::eval::Config;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
+use spec_lang_wire::Scratch;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -20,9 +21,8 @@ fn programs() -> PathBuf {
 
 fn lower(project: &Path) -> Lir {
     let prog = spec_lang_ir::load_project(project).unwrap_or_else(|f| panic!("{}", f.render()));
-    let errors = spec_lang_check::check(&prog);
-    assert!(errors.is_empty(), "{project:?} does not check");
-    spec_lang_lir::lower(&prog).unwrap_or_else(|ds| panic!("{project:?} does not lower: {ds:?}"))
+    let program = spec_lang_check::check(prog).unwrap_or_else(|f| panic!("{project:?} does not check: {:?}", f.errors));
+    spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{project:?} does not lower: {ds:?}"))
 }
 
 fn write(dir: &Path, files: &[OutFile]) {
@@ -38,10 +38,8 @@ fn write(dir: &Path, files: &[OutFile]) {
     }
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("emit-ruby-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+fn scratch(name: &str) -> Scratch {
+    Scratch::new(&format!("ruby-{name}")).expect("a folder")
 }
 
 /// Whether `ruby` runs here; without it the tests that run Ruby say so and stop.
@@ -60,8 +58,10 @@ fn path<'a>(files: &'a [OutFile], path: &str) -> &'a OutFile {
 #[test]
 fn the_same_program_prints_the_same_bytes() {
     let project = repo().join("pocs/todo-app/src");
-    let (one, two) =
-        (PRINTER.tests(&lower(&project)).expect("prints"), PRINTER.tests(&lower(&project)).expect("prints"));
+    let (one, two) = (
+        PRINTER.tests(&lower(&project), &TestsMode::default()).expect("prints"),
+        PRINTER.tests(&lower(&project), &TestsMode::default()).expect("prints"),
+    );
     assert_eq!(one, two);
     let mut paths: Vec<&str> = one.iter().map(|f| f.path.as_str()).collect();
     let all = paths.len();
@@ -103,6 +103,25 @@ fn an_app_gets_its_libraries_runtimes_and_an_executable() {
     assert!(gemfile.contains("gem \"ffi\", \"1.17.4\""), "{gemfile}");
 }
 
+/// The first state, a stored value and an argument are computed or asked where no rule runs yet.
+#[test]
+fn an_app_computes_before_it_has_a_world() {
+    if !ruby() {
+        return;
+    }
+    let dir = scratch("app");
+    write(&dir, &PRINTER.app(&lower(&programs().join("app")), "Up").expect("prints"));
+    let up = |steps: &str| {
+        let mut run = Command::new(dir.join("exe/up"));
+        let ran = run.args(["up", steps]).current_dir(&dir).output().expect("runs");
+        let said = [ran.stdout, ran.stderr].map(|b| String::from_utf8_lossy(&b).into_owned());
+        (said.concat(), ran.status.code())
+    };
+    assert_eq!(up("3"), ("8\n".into(), Some(0)));
+    assert_eq!(up("4"), ("12\n".into(), Some(0)));
+    assert_eq!(up("101"), ("error: <steps>: not a Small\n".into(), Some(2)));
+}
+
 #[test]
 fn an_app_that_is_not_there_is_refused() {
     let lir = lower(&repo().join("pocs/todo-app/src"));
@@ -118,7 +137,12 @@ fn every_printed_file_parses_without_a_warning() {
     for (name, files) in [
         ("todo", PRINTER.app(&lower(&repo().join("pocs/todo-app/src")), "TodoRuby").expect("prints")),
         ("skyhop", PRINTER.app(&lower(&repo().join("pocs/platformer/src")), "SkyhopRuby").expect("prints")),
-        ("loops", PRINTER.tests(&lower(&repo().join("src/corpus/f19-loops-var-return"))).expect("prints")),
+        (
+            "loops",
+            PRINTER
+                .tests(&lower(&repo().join("src/corpus/f19-loops-var-return")), &TestsMode::default())
+                .expect("prints"),
+        ),
     ] {
         let dir = scratch(name);
         write(&dir, &files);
@@ -130,14 +154,13 @@ fn every_printed_file_parses_without_a_warning() {
         let out = Command::new("ruby").arg("-wc").args(&ruby_files).output().expect("ruby runs");
         let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         assert!(out.status.success() && !said.contains("warning"), "{name}: {said}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
 /// The project printed for `project`, in a scratch directory.
-fn printed(name: &str, project: &Path) -> PathBuf {
+fn printed(name: &str, project: &Path) -> Scratch {
     let dir = scratch(name);
-    write(&dir, &PRINTER.tests(&lower(project)).expect("prints"));
+    write(&dir, &PRINTER.tests(&lower(project), &TestsMode::default()).expect("prints"));
     dir
 }
 
@@ -172,12 +195,30 @@ fn agrees(name: &str) {
         .map(|l| (field(l, "check").expect("a name").to_string(), field(l, "status").expect("a status")))
         .collect();
     assert_eq!(got, expected, "{lines:#?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_row_on_a_test_is_a_run_of_it() {
     agrees("rows");
+}
+
+#[test]
+fn a_parameter_left_out_is_checked_by_its_own_type() {
+    agrees("left-out");
+}
+
+/// No pretend, several of which a test names none, and one without an arm: each stops the check, and says so by its code.
+#[test]
+fn a_handler_nobody_answers_for_stops_the_check() {
+    if !ruby() {
+        return;
+    }
+    let dir = printed("who-answers", &repo().join("src/corpus/vocab-who-answers"));
+    let (lines, _) = run(&dir, &["--jobs", "1"]);
+    let code = |line: &String| field(line, "why").and_then(|why| why.split_once(':')).map(|(code, _)| code.to_string());
+    let codes: Vec<Option<String>> = lines.iter().map(code).collect();
+    let want = [Some("E-NAME-AMBIG"), Some("E-UNSUPPORTED"), None, Some("E-UNSUPPORTED"), None];
+    assert_eq!(codes, want.map(|code| code.map(str::to_string)), "{lines:#?}");
 }
 
 #[test]
@@ -202,10 +243,86 @@ fn a_check_line_has_a_status_and_when_it_passes_a_digest() {
     for wrong in ["2/2", "0/0", "1", "-1/2"] {
         assert_eq!(run(&dir, &["--shard", wrong]), (Vec::new(), Some(2)), "{wrong}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The vectors of `scripts/corpus/README.md`.
+/// An item that comes between others is put there: the ones it does not pass are not looked at again.
+#[test]
+fn a_new_item_or_key_finds_its_place_in_a_few_looks() {
+    if !ruby() {
+        return;
+    }
+    let dir = printed("places", &repo().join("src/corpus/f24-rule-atomic"));
+    let script = r##"
+require "spec"
+Row = Data.define(:name, :number)
+looks = 0
+Spec.singleton_class.prepend(Module.new { define_method(:compare) { |a, b| looks += 1; super(a, b) } })
+items = (0...1000).map { |n| Row.new("r", n * 2) }
+set, map = Spec::Sets.of(items), Spec::Maps.of(items.map { |item| [item, 0] })
+most = [-1, 0, 1, 998, 999, 1997, 1998, 1999, 5000].flat_map do |number|
+  item = Row.new("r", number)
+  looks = 0
+  more = Spec::Sets.add(set, item)
+  of_set, looks = looks, 0
+  wider = Spec::Maps.put(map, item, 1)
+  numbers = [*(0...1000).map { |n| n * 2 }, number].uniq.sort
+  right = more.map(&:number) == numbers && wider.keys.map(&:number) == numbers && wider.fetch(item) == 1
+  abort "#{number} is not in its place" unless right && more.frozen? && wider.frozen?
+  [of_set, looks]
+end.max
+abort "the old ones changed" unless set.size == 1000 && map.size == 1000
+puts most <= 3 * 12 ? "few" : "#{most} looks"
+"##;
+    let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "few\n", "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// Whatever was added or taken out before, a Set and a Map say what a table that is sorted each time says, and what they
+/// were made from stays as it was.
+#[test]
+fn a_set_and_a_map_are_in_order_whatever_made_them() {
+    if !ruby() {
+        return;
+    }
+    let dir = printed("ordered", &repo().join("src/corpus/f24-rule-atomic"));
+    let script = r##"
+require "spec"
+Row = Data.define(:number)
+random = Random.new(1)
+same = lambda do |set, map, table|
+  rows = table.keys.sort_by(&:number)
+  fresh = [Spec::Sets.of(rows.shuffle(random: random)), Spec::Maps.of(table.to_a.shuffle(random: random))]
+  [set.to_a == rows, set.each.to_a == rows, set.size == rows.size, set.empty? == rows.empty?,
+   map.keys == rows, map.values == table.values_at(*rows), map.to_a == rows.map { |row| [row, table[row]] },
+   map.size == rows.size, rows.all? { |row| set.include?(row) && map.key?(row) && map.fetch(row) == table[row] },
+   [set, map] == fresh, [set, map].eql?(fresh), [set, map].hash == fresh.hash,
+   [set, map].all?(&:frozen?), Spec.compare(set, fresh[0]).zero?, Spec.compare(map, fresh[1]).zero?].all?
+end
+made = []
+40.times do
+  set, map, table = Spec::Sets::EMPTY, Spec::Maps::EMPTY, {}
+  60.times do |at|
+    row = Row.new(random.rand(25))
+    if random.rand(3).zero?
+      set, map = random.rand(2).zero? ? set - [row] : set - Spec::Sets.of([row]), map.except(row)
+      table = table.reject { |key, _| key == row }
+    else
+      set, map, table = Spec::Sets.add(set, row), Spec::Maps.put(map, row, at), table.merge(row => at)
+    end
+    made << [set, map, table]
+  end
+end
+wrong = made.count { |one| !same.call(*one) }
+one, two = made.last(2).map(&:first)
+wrong += 1 unless Spec::Sets.union(one, two).to_a == (one.to_a | two.to_a).sort_by(&:number)
+wrong += 1 if Spec::Sets::EMPTY == Spec::Maps::EMPTY
+puts "#{wrong} of #{made.size} wrong"
+"##;
+    let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "0 of 2400 wrong\n", "{}", String::from_utf8_lossy(&out.stderr));
+}
+
 #[test]
 fn a_digest_is_fnv_1a_over_lines() {
     if !ruby() {
@@ -220,12 +337,11 @@ fn a_digest_is_fnv_1a_over_lines() {
     let said = String::from_utf8_lossy(&out.stdout);
     let expected = ["cbf29ce484222325", "8c178da7271cb65d", "ac781f2d3272f319", "c3246ce1a0f63f07"];
     assert_eq!(said.lines().collect::<Vec<_>>(), expected, "{}", String::from_utf8_lossy(&out.stderr));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_rule_names_every_state_a_call_of_it_writes() {
-    let files = PRINTER.tests(&lower(&programs().join("writes"))).expect("prints");
+    let files = PRINTER.tests(&lower(&programs().join("writes")), &TestsMode::default()).expect("prints");
     let program = String::from_utf8(path(&files, "lib/program.rb").bytes.clone()).expect("utf-8");
     for (rule, writes) in [
         ("quiet", Some("writes: %w[writes.n]")),
@@ -243,7 +359,7 @@ fn a_rule_names_every_state_a_call_of_it_writes() {
 
 #[test]
 fn a_projects_provenance_points_at_the_declarations() {
-    let files = PRINTER.tests(&lower(&repo().join("pocs/todo-app/src"))).expect("prints");
+    let files = PRINTER.tests(&lower(&repo().join("pocs/todo-app/src")), &TestsMode::default()).expect("prints");
     let text = |p: &str| String::from_utf8(path(&files, p).bytes.clone()).expect("utf-8");
     let spans = text("provenance.json");
     let add = spans.lines().find(|l| l.contains("\"decl\":\"todo.board.add\"")).expect("a span of the rule");

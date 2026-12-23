@@ -1,0 +1,6 @@
+// The ends of a size are read with the program, and some leave no text.
+const NONE: Int = 0;
+type Turned = Text[5..=1];     //~ E-CLAIM
+type Below = Text[-1..=3];     //~ E-CLAIM
+type Nothing = Text[0..<NONE]; //~ E-CLAIM
+type Empty = Text[0];

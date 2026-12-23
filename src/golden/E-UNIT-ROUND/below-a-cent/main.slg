@@ -1,0 +1,6 @@
+// A price has the digits of its currency: what has more of them is rounded by a rule somebody chose.
+const fee: Money[USD] = 0.125USD; //~ E-UNIT-ROUND
+const yen: Money[JPY] = 0.5JPY; //~ E-UNIT-ROUND
+fn with_tax(price: Money[USD]) -> Money[USD] = price * 1.19; //~ E-UNIT-ROUND
+fn each(price: Money[USD], n: 1..=9) -> Money[USD] = price / n; //~ E-UNIT-ROUND
+fn rounded(price: Money[USD]) -> Money[USD] = (price * 1.19).round(half_even);

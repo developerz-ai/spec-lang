@@ -2,14 +2,14 @@
 
 use crate::rt::{self, Int, Opt, R};
 use crate::machine::Machine;
-use crate::rt::rng::Rng;
+use crate::rt::draw::Mentions;
 use crate::rt::program::{Body, Check, Given, LawBody, LawDecl, TestDecl, What};
-use crate::machine::{Pools, Trace};
+use crate::machine::{Draw, Trace};
 use std::collections::BTreeSet;
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.past_the_first_ledge`.
 fn given_25_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -31,7 +31,7 @@ fn given_25_1(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.running_at_the_step`.
 fn given_26_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -59,22 +59,14 @@ fn given_27_0(m: &mut Machine) -> R<()> {
         vec![
             crate::hop::model::Solid {
                 r#box: crate::hop::geom::Box_ {
-                    lo: crate::hop::geom::Vec3::new(
-                        rt::int::neg(512)?,
-                        rt::int::neg(256)?,
-                        rt::int::neg(512)?,
-                    )?,
+                    lo: crate::hop::geom::Vec3::new(-512, -256, -512)?,
                     hi: crate::hop::geom::Vec3::new(512, 0, 512)?,
                 },
                 color: crate::hop::model::Rgb::new(0, 0, 0)?,
             },
             crate::hop::model::Solid {
                 r#box: crate::hop::geom::Box_ {
-                    lo: crate::hop::geom::Vec3::new(
-                        rt::int::neg(512)?,
-                        400,
-                        rt::int::neg(512)?,
-                    )?,
+                    lo: crate::hop::geom::Vec3::new(-512, 400, -512)?,
                     hi: crate::hop::geom::Vec3::new(512, 600, 512)?,
                 },
                 color: crate::hop::model::Rgb::new(0, 0, 0)?,
@@ -106,7 +98,7 @@ fn given_27_1(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.riding_the_mover`.
 fn given_28_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::ridge()?;
+    let v = crate::hop::levels::ridge()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -128,7 +120,7 @@ fn given_28_1(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.above_the_mover`.
 fn given_29_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::ridge()?;
+    let v = crate::hop::levels::ridge()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -150,7 +142,7 @@ fn given_29_1(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.at_the_third_gem`.
 fn given_30_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -172,7 +164,7 @@ fn given_30_1(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.falling_on_the_crawler`.
 fn given_31_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -202,7 +194,7 @@ fn given_31_1(m: &mut Machine) -> R<()> {
 fn given_31_2(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(3072, 400, 0)?,
-        Some(crate::hop::geom::Vec3::new(0, rt::int::neg(20)?, 0)?),
+        Some(crate::hop::geom::Vec3::new(0, -20, 0)?),
         None,
         None,
         None,
@@ -215,7 +207,7 @@ fn given_31_2(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.running_at_the_crawler`.
 fn given_32_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -258,7 +250,7 @@ fn given_32_2(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.about_to_fall_out`.
 fn given_33_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -266,8 +258,8 @@ fn given_33_0(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.player -> ..)` of `hop.world.about_to_fall_out`.
 fn given_33_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
-        crate::hop::geom::Vec3::new(1280, rt::int::neg(2040)?, 0)?,
-        Some(crate::hop::geom::Vec3::new(0, rt::int::neg(48)?, 0)?),
+        crate::hop::geom::Vec3::new(1280, -2040, 0)?,
+        Some(crate::hop::geom::Vec3::new(0, -48, 0)?),
         None,
         None,
         None,
@@ -280,7 +272,7 @@ fn given_33_1(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.about_to_fall_out_for_the_last_time`.
 fn given_34_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -296,8 +288,8 @@ fn given_34_1(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.player -> ..)` of `hop.world.about_to_fall_out_for_the_last_time`.
 fn given_34_2(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
-        crate::hop::geom::Vec3::new(1280, rt::int::neg(2040)?, 0)?,
-        Some(crate::hop::geom::Vec3::new(0, rt::int::neg(48)?, 0)?),
+        crate::hop::geom::Vec3::new(1280, -2040, 0)?,
+        Some(crate::hop::geom::Vec3::new(0, -48, 0)?),
         None,
         None,
         None,
@@ -310,7 +302,7 @@ fn given_34_2(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.beside_the_flag`.
 fn given_35_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -332,7 +324,7 @@ fn given_35_1(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.about_to_fall_out_holding_a_gem`.
 fn given_36_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -347,8 +339,8 @@ fn given_36_1(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.player -> ..)` of `hop.world.about_to_fall_out_holding_a_gem`.
 fn given_36_2(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
-        crate::hop::geom::Vec3::new(1280, rt::int::neg(2040)?, 0)?,
-        Some(crate::hop::geom::Vec3::new(0, rt::int::neg(48)?, 0)?),
+        crate::hop::geom::Vec3::new(1280, -2040, 0)?,
+        Some(crate::hop::geom::Vec3::new(0, -48, 0)?),
         None,
         None,
         None,
@@ -361,7 +353,7 @@ fn given_36_2(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.rising_beside_the_crawler`.
 fn given_37_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -404,7 +396,7 @@ fn given_37_2(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.under_the_mover`.
 fn given_38_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::ridge()?;
+    let v = crate::hop::levels::ridge()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -412,7 +404,7 @@ fn given_38_0(m: &mut Machine) -> R<()> {
 /// `@given(hop.world.player -> ..)` of `hop.world.under_the_mover`.
 fn given_38_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
-        crate::hop::geom::Vec3::new(1600, rt::int::neg(200)?, 0)?,
+        crate::hop::geom::Vec3::new(1600, -200, 0)?,
         None,
         None,
         None,
@@ -426,7 +418,7 @@ fn given_38_1(m: &mut Machine) -> R<()> {
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.falling_fast_onto_the_floor`.
 fn given_39_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?;
+    let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
@@ -435,7 +427,7 @@ fn given_39_0(m: &mut Machine) -> R<()> {
 fn given_39_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(0, 400, 0)?,
-        Some(crate::hop::geom::Vec3::new(0, rt::int::neg(48)?, 0)?),
+        Some(crate::hop::geom::Vec3::new(0, -48, 0)?),
         None,
         None,
         None,
@@ -446,20 +438,10 @@ fn given_39_1(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// The parameters of `hop.laws.never_inside_a_solid` besides its trace, drawn after it.
-fn law_0(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+/// The parameters of `hop.laws.the_stage_is_a_level` besides its trace, drawn after it.
+fn law_0(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::never_inside_a_solid(
-            m,
-            t,
-        )),
-    )
-}
-
-/// The parameters of `hop.laws.speed_is_bounded` besides its trace, drawn after it.
-fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
-    Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::speed_is_bounded(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::laws::the_stage_is_a_level(
             m,
             t,
         )),
@@ -467,9 +449,9 @@ fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `hop.laws.taken_only_grows` besides its trace, drawn after it.
-fn law_2(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_1(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::taken_only_grows(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::laws::taken_only_grows(
             m,
             t,
         )),
@@ -477,19 +459,9 @@ fn law_2(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `hop.laws.lives_never_rise` besides its trace, drawn after it.
-fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_2(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::lives_never_rise(
-            m,
-            t,
-        )),
-    )
-}
-
-/// The parameters of `hop.laws.lost_means_no_lives` besides its trace, drawn after it.
-fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
-    Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::lost_means_no_lives(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::laws::lives_never_rise(
             m,
             t,
         )),
@@ -497,24 +469,89 @@ fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `hop.laws.over_is_final` besides its trace, drawn after it.
-fn law_5(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
-    Ok(Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::over_is_final(m, t)))
-}
-
-/// The parameters of `hop.laws.one_tick_per_step` besides its trace, drawn after it.
-fn law_6(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_3(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::one_tick_per_step(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::laws::over_is_final(
             m,
             t,
         )),
     )
 }
 
-/// The parameters of `hop.laws.taken_are_real_gems` besides its trace, drawn after it.
-fn law_7(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+/// The parameters of `hop.laws.one_tick_per_step` besides its trace, drawn after it.
+fn law_4(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::hop::laws::taken_are_real_gems(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::laws::one_tick_per_step(
+            m,
+            t,
+        )),
+    )
+}
+
+/// The parameters of `hop.world.a_fall_ends_near` besides its trace, drawn after it.
+fn law_5(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
+    Ok(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::world::a_fall_ends_near(
+            m,
+            t,
+        )),
+    )
+}
+
+/// The parameters of `hop.world.a_jump_starts_near` besides its trace, drawn after it.
+fn law_6(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
+    Ok(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::world::a_jump_starts_near(
+            m,
+            t,
+        )),
+    )
+}
+
+/// The parameters of `hop.world.crawlers_keep_their_beat` besides its trace, drawn after it.
+fn law_7(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
+    Ok(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::world::crawlers_keep_their_beat(
+            m,
+            t,
+        )),
+    )
+}
+
+/// The parameters of `hop.world.never_inside_a_solid` besides its trace, drawn after it.
+fn law_8(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
+    Ok(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::world::never_inside_a_solid(
+            m,
+            t,
+        )),
+    )
+}
+
+/// The parameters of `hop.world.speed_is_bounded` besides its trace, drawn after it.
+fn law_9(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
+    Ok(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::world::speed_is_bounded(
+            m,
+            t,
+        )),
+    )
+}
+
+/// The parameters of `hop.world.lost_means_no_lives` besides its trace, drawn after it.
+fn law_10(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
+    Ok(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::world::lost_means_no_lives(
+            m,
+            t,
+        )),
+    )
+}
+
+/// The parameters of `hop.world.taken_are_real_gems` besides its trace, drawn after it.
+fn law_11(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
+    Ok(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::hop::world::taken_are_real_gems(
             m,
             t,
         )),
@@ -525,8 +562,8 @@ fn law_7(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 fn case_0(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::plus(
-            crate::hop::geom::Vec3::new(1, 2, 3)?,
-            crate::hop::geom::Vec3::new(10, 20, 30)?,
+            &crate::hop::geom::Vec3::new(1, 2, 3)?,
+            &crate::hop::geom::Vec3::new(10, 20, 30)?,
         ),
     )?;
     rt::digest::reply(&got);
@@ -538,13 +575,13 @@ fn case_0(_: &mut Machine) -> R<()> {
 fn case_1(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::around_feet(
-            crate::hop::geom::Vec3::new(0, 0, 0)?,
-            crate::hop::geom::Vec3::new(64, 192, 64)?,
+            &crate::hop::geom::Vec3::new(0, 0, 0)?,
+            &crate::hop::geom::Vec3::new(64, 192, 64)?,
         ),
     )?;
     rt::digest::reply(&got);
     let want: crate::hop::geom::Box_ = crate::hop::geom::Box_ {
-        lo: crate::hop::geom::Vec3::new(rt::int::neg(64)?, 0, rt::int::neg(64)?)?,
+        lo: crate::hop::geom::Vec3::new(-64, 0, -64)?,
         hi: crate::hop::geom::Vec3::new(64, 192, 64)?,
     };
     rt::row_value(got, want)
@@ -554,14 +591,14 @@ fn case_1(_: &mut Machine) -> R<()> {
 fn case_2(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::overlaps(
-            crate::hop::geom::Box_ {
+            &(crate::hop::geom::Box_ {
                 lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
                 hi: crate::hop::geom::Vec3::new(2, 2, 2)?,
-            },
-            crate::hop::geom::Box_ {
+            }),
+            &(crate::hop::geom::Box_ {
                 lo: crate::hop::geom::Vec3::new(1, 1, 1)?,
                 hi: crate::hop::geom::Vec3::new(3, 3, 3)?,
-            },
+            }),
         ),
     )?;
     rt::digest::reply(&got);
@@ -573,14 +610,14 @@ fn case_2(_: &mut Machine) -> R<()> {
 fn case_3(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::overlaps(
-            crate::hop::geom::Box_ {
+            &(crate::hop::geom::Box_ {
                 lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
                 hi: crate::hop::geom::Vec3::new(2, 2, 2)?,
-            },
-            crate::hop::geom::Box_ {
+            }),
+            &(crate::hop::geom::Box_ {
                 lo: crate::hop::geom::Vec3::new(2, 0, 0)?,
                 hi: crate::hop::geom::Vec3::new(4, 2, 2)?,
-            },
+            }),
         ),
     )?;
     rt::digest::reply(&got);
@@ -592,14 +629,14 @@ fn case_3(_: &mut Machine) -> R<()> {
 fn case_4(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::touches(
-            crate::hop::geom::Box_ {
+            &(crate::hop::geom::Box_ {
                 lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
                 hi: crate::hop::geom::Vec3::new(2, 2, 2)?,
-            },
-            crate::hop::geom::Box_ {
+            }),
+            &(crate::hop::geom::Box_ {
                 lo: crate::hop::geom::Vec3::new(2, 0, 0)?,
                 hi: crate::hop::geom::Vec3::new(4, 2, 2)?,
-            },
+            }),
         ),
     )?;
     rt::digest::reply(&got);
@@ -611,14 +648,14 @@ fn case_4(_: &mut Machine) -> R<()> {
 fn case_5(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::geom::touches(
-            crate::hop::geom::Box_ {
+            &(crate::hop::geom::Box_ {
                 lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
                 hi: crate::hop::geom::Vec3::new(2, 2, 2)?,
-            },
-            crate::hop::geom::Box_ {
+            }),
+            &(crate::hop::geom::Box_ {
                 lo: crate::hop::geom::Vec3::new(3, 0, 0)?,
                 hi: crate::hop::geom::Vec3::new(4, 2, 2)?,
-            },
+            }),
         ),
     )?;
     rt::digest::reply(&got);
@@ -700,16 +737,16 @@ fn case_14(_: &mut Machine) -> R<()> {
 
 /// `hop.geom.approach case[3]`.
 fn case_15(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::hop::geom::approach(rt::int::neg(5)?, 0, 1))?;
+    let got = rt::settle(crate::hop::geom::approach(-5, 0, 1))?;
     rt::digest::reply(&got);
-    let want: Int = rt::int::neg(4)?;
+    let want: Int = -4;
     rt::row_value(got, want)
 }
 
 /// `hop.geom.vec_text case[0]`.
 fn case_16(_: &mut Machine) -> R<()> {
     let got = rt::settle(
-        crate::hop::geom::vec_text(crate::hop::geom::Vec3::new(1, rt::int::neg(2)?, 3)?),
+        crate::hop::geom::vec_text(&crate::hop::geom::Vec3::new(1, -2, 3)?),
     )?;
     rt::digest::reply(&got);
     let want: String = String::from("1,-2,3");
@@ -717,7 +754,7 @@ fn case_16(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.levels.q case[0]`.
-fn case_25(_: &mut Machine) -> R<()> {
+fn case_22(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::levels::q(4))?;
     rt::digest::reply(&got);
     let want: Int = 256;
@@ -725,18 +762,18 @@ fn case_25(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.levels.q case[1]`.
-fn case_26(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::hop::levels::q(rt::int::neg(2)?))?;
+fn case_23(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::hop::levels::q(-2))?;
     rt::digest::reply(&got);
-    let want: Int = rt::int::neg(128)?;
+    let want: Int = -128;
     rt::row_value(got, want)
 }
 
 /// `hop.physics.walk_target case[0]`.
-fn case_27(_: &mut Machine) -> R<()> {
+fn case_24(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
-            crate::hop::model::Pad::new(None, None, None, None, None)?,
+            &crate::hop::model::Pad::new(None, None, None, None, None)?,
         ),
     )?;
     rt::digest::reply(&got);
@@ -745,10 +782,10 @@ fn case_27(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.walk_target case[1]`.
-fn case_28(_: &mut Machine) -> R<()> {
+fn case_25(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
-            crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
+            &crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
         ),
     )?;
     rt::digest::reply(&got);
@@ -757,26 +794,22 @@ fn case_28(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.walk_target case[2]`.
-fn case_29(_: &mut Machine) -> R<()> {
+fn case_26(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
-            crate::hop::model::Pad::new(Some(true), None, Some(true), None, None)?,
+            &crate::hop::model::Pad::new(Some(true), None, Some(true), None, None)?,
         ),
     )?;
     rt::digest::reply(&got);
-    let want: crate::hop::geom::Vec3 = crate::hop::geom::Vec3::new(
-        rt::int::neg(11)?,
-        0,
-        rt::int::neg(11)?,
-    )?;
+    let want: crate::hop::geom::Vec3 = crate::hop::geom::Vec3::new(-11, 0, -11)?;
     rt::row_value(got, want)
 }
 
 /// `hop.physics.walk_target case[3]`.
-fn case_30(_: &mut Machine) -> R<()> {
+fn case_27(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::walk_target(
-            crate::hop::model::Pad::new(Some(true), Some(true), None, None, None)?,
+            &crate::hop::model::Pad::new(Some(true), Some(true), None, None, None)?,
         ),
     )?;
     rt::digest::reply(&got);
@@ -785,10 +818,10 @@ fn case_30(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.facing case[0]`.
-fn case_31(_: &mut Machine) -> R<()> {
+fn case_28(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
-            crate::hop::model::Pad::new(None, None, None, None, None)?,
+            &crate::hop::model::Pad::new(None, None, None, None, None)?,
             90,
         ),
     )?;
@@ -798,10 +831,10 @@ fn case_31(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.facing case[1]`.
-fn case_32(_: &mut Machine) -> R<()> {
+fn case_29(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
-            crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
+            &crate::hop::model::Pad::new(None, Some(true), None, None, None)?,
             90,
         ),
     )?;
@@ -811,10 +844,10 @@ fn case_32(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.facing case[2]`.
-fn case_33(_: &mut Machine) -> R<()> {
+fn case_30(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
-            crate::hop::model::Pad::new(None, None, Some(true), None, None)?,
+            &crate::hop::model::Pad::new(None, None, Some(true), None, None)?,
             0,
         ),
     )?;
@@ -824,10 +857,10 @@ fn case_33(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.facing case[3]`.
-fn case_34(_: &mut Machine) -> R<()> {
+fn case_31(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::facing(
-            crate::hop::model::Pad::new(Some(true), None, None, Some(true), None)?,
+            &crate::hop::model::Pad::new(Some(true), None, None, Some(true), None)?,
             0,
         ),
     )?;
@@ -837,13 +870,13 @@ fn case_34(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.patrol case[0]`.
-fn case_35(_: &mut Machine) -> R<()> {
+fn case_32(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::patrol(
-            crate::hop::model::Crawler::new(
+            &crate::hop::model::Crawler::new(
                 1,
                 crate::hop::geom::Vec3::new(0, 0, 0)?,
-                rt::int::neg(10)?,
+                -10,
                 10,
                 1,
                 4,
@@ -854,7 +887,7 @@ fn case_35(_: &mut Machine) -> R<()> {
     let want: crate::hop::model::Crawler = crate::hop::model::Crawler::new(
         1,
         crate::hop::geom::Vec3::new(4, 0, 0)?,
-        rt::int::neg(10)?,
+        -10,
         10,
         1,
         4,
@@ -863,13 +896,13 @@ fn case_35(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.physics.patrol case[1]`.
-fn case_36(_: &mut Machine) -> R<()> {
+fn case_33(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::physics::patrol(
-            crate::hop::model::Crawler::new(
+            &crate::hop::model::Crawler::new(
                 1,
                 crate::hop::geom::Vec3::new(8, 0, 0)?,
-                rt::int::neg(10)?,
+                -10,
                 10,
                 1,
                 4,
@@ -880,18 +913,18 @@ fn case_36(_: &mut Machine) -> R<()> {
     let want: crate::hop::model::Crawler = crate::hop::model::Crawler::new(
         1,
         crate::hop::geom::Vec3::new(10, 0, 0)?,
-        rt::int::neg(10)?,
+        -10,
         10,
-        rt::int::neg(1)?,
+        -1,
         4,
     )?;
     rt::row_value(got, want)
 }
 
 /// `hop.render.asset_name case[0]`.
-fn case_37(_: &mut Machine) -> R<()> {
+fn case_34(_: &mut Machine) -> R<()> {
     let got = rt::settle(
-        crate::hop::render::asset_name(crate::hop::render::Asset::PipMesh),
+        crate::hop::render::asset_name(&crate::hop::render::Asset::PipMesh),
     )?;
     rt::digest::reply(&got);
     let want: String = String::from("pip");
@@ -899,9 +932,9 @@ fn case_37(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.asset_name case[1]`.
-fn case_38(_: &mut Machine) -> R<()> {
+fn case_35(_: &mut Machine) -> R<()> {
     let got = rt::settle(
-        crate::hop::render::asset_name(crate::hop::render::Asset::CrawlerMesh),
+        crate::hop::render::asset_name(&crate::hop::render::Asset::CrawlerMesh),
     )?;
     rt::digest::reply(&got);
     let want: String = String::from("crawler");
@@ -909,9 +942,9 @@ fn case_38(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.asset_name case[2]`.
-fn case_39(_: &mut Machine) -> R<()> {
+fn case_36(_: &mut Machine) -> R<()> {
     let got = rt::settle(
-        crate::hop::render::asset_name(crate::hop::render::Asset::GemMesh),
+        crate::hop::render::asset_name(&crate::hop::render::Asset::GemMesh),
     )?;
     rt::digest::reply(&got);
     let want: String = String::from("gem");
@@ -919,9 +952,9 @@ fn case_39(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.asset_name case[3]`.
-fn case_40(_: &mut Machine) -> R<()> {
+fn case_37(_: &mut Machine) -> R<()> {
     let got = rt::settle(
-        crate::hop::render::asset_name(crate::hop::render::Asset::FlagMesh),
+        crate::hop::render::asset_name(&crate::hop::render::Asset::FlagMesh),
     )?;
     rt::digest::reply(&got);
     let want: String = String::from("flag");
@@ -929,15 +962,15 @@ fn case_40(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.bob case[0]`.
-fn case_41(_: &mut Machine) -> R<()> {
+fn case_38(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(0))?;
     rt::digest::reply(&got);
-    let want: Int = rt::int::neg(32)?;
+    let want: Int = -32;
     rt::row_value(got, want)
 }
 
 /// `hop.render.bob case[1]`.
-fn case_42(_: &mut Machine) -> R<()> {
+fn case_39(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(16))?;
     rt::digest::reply(&got);
     let want: Int = 0;
@@ -945,7 +978,7 @@ fn case_42(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.bob case[2]`.
-fn case_43(_: &mut Machine) -> R<()> {
+fn case_40(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(32))?;
     rt::digest::reply(&got);
     let want: Int = 32;
@@ -953,7 +986,7 @@ fn case_43(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.bob case[3]`.
-fn case_44(_: &mut Machine) -> R<()> {
+fn case_41(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::hop::render::bob(48))?;
     rt::digest::reply(&got);
     let want: Int = 0;
@@ -961,15 +994,17 @@ fn case_44(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.draw_text case[0]`.
-fn case_45(_: &mut Machine) -> R<()> {
+fn case_42(_: &mut Machine) -> R<()> {
     let got = rt::settle(
-        crate::hop::render::draw_text(crate::hop::render::Draw::Cube {
-            r#box: crate::hop::geom::Box_ {
-                lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
-                hi: crate::hop::geom::Vec3::new(64, 64, 64)?,
-            },
-            color: crate::hop::model::Rgb::new(1, 2, 3)?,
-        }),
+        crate::hop::render::draw_text(
+            &(crate::hop::render::Draw::Cube {
+                r#box: crate::hop::geom::Box_ {
+                    lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
+                    hi: crate::hop::geom::Vec3::new(64, 64, 64)?,
+                },
+                color: crate::hop::model::Rgb::new(1, 2, 3)?,
+            }),
+        ),
     )?;
     rt::digest::reply(&got);
     let want: String = String::from("cube 0,0,0 64,64,64 1,2,3");
@@ -977,10 +1012,10 @@ fn case_45(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.render.draw_text case[1]`.
-fn case_46(_: &mut Machine) -> R<()> {
+fn case_43(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::hop::render::draw_text(
-            crate::hop::render::Draw::new_mesh(
+            &crate::hop::render::Draw::new_mesh(
                 crate::hop::render::Asset::PipMesh,
                 crate::hop::geom::Vec3::new(1, 2, 3)?,
                 90,
@@ -993,10 +1028,9 @@ fn case_46(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `hop.tests.edge.touch_matches_raylib` drawn from its parameters' types.
-fn draw_47(m: &mut Machine, rng: &mut Rng) -> R<Body<Machine>> {
-    let pools = Pools::default();
-    let a0 = crate::draw::r#box(m, rng, &pools)?;
-    let a1 = crate::draw::r#box(m, rng, &pools)?;
+fn draw_44(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+    let a0 = crate::draw::r#box(m, draw)?;
+    let a1 = crate::draw::r#box(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::hop::tests::edge::touch_matches_raylib(
             m,
@@ -1007,8 +1041,8 @@ fn draw_47(m: &mut Machine, rng: &mut Rng) -> R<Body<Machine>> {
 }
 
 /// `hop.tests.runs.pad_of case[0]`.
-fn case_61(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::hop::tests::runs::pad_of(String::from("-")))?;
+fn case_58(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::hop::tests::runs::pad_of("-"))?;
     rt::digest::reply(&got);
     let want: crate::hop::model::Pad = crate::hop::model::Pad::new(
         None,
@@ -1021,8 +1055,8 @@ fn case_61(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.tests.runs.pad_of case[1]`.
-fn case_62(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::hop::tests::runs::pad_of(String::from("RJ")))?;
+fn case_59(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::hop::tests::runs::pad_of("RJ"))?;
     rt::digest::reply(&got);
     let want: crate::hop::model::Pad = crate::hop::model::Pad::new(
         None,
@@ -1035,8 +1069,8 @@ fn case_62(_: &mut Machine) -> R<()> {
 }
 
 /// `hop.tests.runs.pad_of case[2]`.
-fn case_63(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::hop::tests::runs::pad_of(String::from("LFB")))?;
+fn case_60(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::hop::tests::runs::pad_of("LFB"))?;
     rt::digest::reply(&got);
     let want: crate::hop::model::Pad = crate::hop::model::Pad::new(
         Some(true),
@@ -1314,55 +1348,1138 @@ pub static TESTS: &[TestDecl<Machine>] = &[
     },
 ];
 
-/// Every law, by number.
+/// Every law over traces, by number.
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
-        name: "hop.laws.never_inside_a_solid",
-        traced: &[10, 12],
-        start: &[10, 11, 12],
+        name: "hop.laws.the_stage_is_a_level",
+        traced: &[10],
+        start: &[10, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: true,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_0,
+            ..Mentions::NONE
+        },
         draw: law_0,
-    },
-    LawDecl {
-        name: "hop.laws.speed_is_bounded",
-        traced: &[10, 12],
-        start: &[10, 11, 12],
-        draw: law_1,
     },
     LawDecl {
         name: "hop.laws.taken_only_grows",
         traced: &[12],
-        start: &[10, 11, 12],
-        draw: law_2,
+        start: &[10, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: false,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_1,
+            ..Mentions::NONE
+        },
+        draw: law_1,
     },
     LawDecl {
         name: "hop.laws.lives_never_rise",
         traced: &[12],
-        start: &[10, 11, 12],
-        draw: law_3,
-    },
-    LawDecl {
-        name: "hop.laws.lost_means_no_lives",
-        traced: &[10, 12],
-        start: &[10, 11, 12],
-        draw: law_4,
+        start: &[10, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: false,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_2,
+            ..Mentions::NONE
+        },
+        draw: law_2,
     },
     LawDecl {
         name: "hop.laws.over_is_final",
         traced: &[12],
-        start: &[10, 11, 12],
-        draw: law_5,
+        start: &[10, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: false,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_3,
+            ..Mentions::NONE
+        },
+        draw: law_3,
     },
     LawDecl {
         name: "hop.laws.one_tick_per_step",
         traced: &[12],
+        start: &[10, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: false,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_4,
+            ..Mentions::NONE
+        },
+        draw: law_4,
+    },
+    LawDecl {
+        name: "hop.world.a_fall_ends_near",
+        traced: &[10, 12, 11],
         start: &[10, 11, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: true,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                24576,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_5,
+            ..Mentions::NONE
+        },
+        draw: law_5,
+    },
+    LawDecl {
+        name: "hop.world.a_jump_starts_near",
+        traced: &[10, 12, 11],
+        start: &[10, 11, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: true,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                512,
+                768,
+                1024,
+                2048,
+                6464,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_6,
+            ..Mentions::NONE
+        },
         draw: law_6,
     },
     LawDecl {
-        name: "hop.laws.taken_are_real_gems",
+        name: "hop.world.crawlers_keep_their_beat",
         traced: &[10, 12],
-        start: &[10, 11, 12],
+        start: &[10, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: true,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_7,
+            ..Mentions::NONE
+        },
         draw: law_7,
+    },
+    LawDecl {
+        name: "hop.world.never_inside_a_solid",
+        traced: &[10, 12, 11],
+        start: &[10, 11, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: true,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_8,
+            ..Mentions::NONE
+        },
+        draw: law_8,
+    },
+    LawDecl {
+        name: "hop.world.speed_is_bounded",
+        traced: &[10, 12, 11],
+        start: &[10, 11, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: true,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_9,
+            ..Mentions::NONE
+        },
+        draw: law_9,
+    },
+    LawDecl {
+        name: "hop.world.lost_means_no_lives",
+        traced: &[10, 12, 11],
+        start: &[10, 11, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: true,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_10,
+            ..Mentions::NONE
+        },
+        draw: law_10,
+    },
+    LawDecl {
+        name: "hop.world.taken_are_real_gems",
+        traced: &[10, 12],
+        start: &[10, 12],
+        whole_decides: true,
+        starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
+        binds_stored: true,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[
+                -1048576,
+                -2048,
+                -8,
+                -6,
+                -4,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                8,
+                9,
+                10,
+                11,
+                16,
+                20,
+                24,
+                32,
+                34,
+                40,
+                43,
+                45,
+                48,
+                52,
+                53,
+                56,
+                60,
+                62,
+                64,
+                68,
+                72,
+                74,
+                76,
+                80,
+                82,
+                84,
+                88,
+                90,
+                94,
+                96,
+                98,
+                100,
+                128,
+                135,
+                150,
+                160,
+                170,
+                180,
+                192,
+                210,
+                225,
+                255,
+                270,
+                315,
+                359,
+                768,
+                1024,
+                2048,
+                1048576,
+            ],
+            texts: &[
+                " ",
+                " gem ",
+                " jump",
+                " land",
+                " lost",
+                " stomp ",
+                " won",
+                "0 level ",
+                "fall",
+                "hit",
+                "meadow",
+                "ridge",
+            ],
+            consts: crate::seen::law_11,
+            ..Mentions::NONE
+        },
+        draw: law_11,
     },
 ];
 
@@ -1437,130 +2554,122 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Case(case_16),
     },
     Check {
-        name: "hop.laws.never_inside_a_solid",
+        name: "hop.laws.the_stage_is_a_level",
         what: What::Law(0),
     },
     Check {
-        name: "hop.laws.speed_is_bounded",
+        name: "hop.laws.taken_only_grows",
         what: What::Law(1),
     },
     Check {
-        name: "hop.laws.taken_only_grows",
+        name: "hop.laws.lives_never_rise",
         what: What::Law(2),
     },
     Check {
-        name: "hop.laws.lives_never_rise",
+        name: "hop.laws.over_is_final",
         what: What::Law(3),
     },
     Check {
-        name: "hop.laws.lost_means_no_lives",
+        name: "hop.laws.one_tick_per_step",
         what: What::Law(4),
     },
     Check {
-        name: "hop.laws.over_is_final",
-        what: What::Law(5),
-    },
-    Check {
-        name: "hop.laws.one_tick_per_step",
-        what: What::Law(6),
-    },
-    Check {
-        name: "hop.laws.taken_are_real_gems",
-        what: What::Law(7),
-    },
-    Check {
         name: "hop.levels.q case[0]",
-        what: What::Case(case_25),
+        what: What::Case(case_22),
     },
     Check {
         name: "hop.levels.q case[1]",
-        what: What::Case(case_26),
+        what: What::Case(case_23),
     },
     Check {
         name: "hop.physics.walk_target case[0]",
-        what: What::Case(case_27),
+        what: What::Case(case_24),
     },
     Check {
         name: "hop.physics.walk_target case[1]",
-        what: What::Case(case_28),
+        what: What::Case(case_25),
     },
     Check {
         name: "hop.physics.walk_target case[2]",
-        what: What::Case(case_29),
+        what: What::Case(case_26),
     },
     Check {
         name: "hop.physics.walk_target case[3]",
-        what: What::Case(case_30),
+        what: What::Case(case_27),
     },
     Check {
         name: "hop.physics.facing case[0]",
-        what: What::Case(case_31),
+        what: What::Case(case_28),
     },
     Check {
         name: "hop.physics.facing case[1]",
-        what: What::Case(case_32),
+        what: What::Case(case_29),
     },
     Check {
         name: "hop.physics.facing case[2]",
-        what: What::Case(case_33),
+        what: What::Case(case_30),
     },
     Check {
         name: "hop.physics.facing case[3]",
-        what: What::Case(case_34),
+        what: What::Case(case_31),
     },
     Check {
         name: "hop.physics.patrol case[0]",
-        what: What::Case(case_35),
+        what: What::Case(case_32),
     },
     Check {
         name: "hop.physics.patrol case[1]",
-        what: What::Case(case_36),
+        what: What::Case(case_33),
     },
     Check {
         name: "hop.render.asset_name case[0]",
-        what: What::Case(case_37),
+        what: What::Case(case_34),
     },
     Check {
         name: "hop.render.asset_name case[1]",
-        what: What::Case(case_38),
+        what: What::Case(case_35),
     },
     Check {
         name: "hop.render.asset_name case[2]",
-        what: What::Case(case_39),
+        what: What::Case(case_36),
     },
     Check {
         name: "hop.render.asset_name case[3]",
-        what: What::Case(case_40),
+        what: What::Case(case_37),
     },
     Check {
         name: "hop.render.bob case[0]",
-        what: What::Case(case_41),
+        what: What::Case(case_38),
     },
     Check {
         name: "hop.render.bob case[1]",
-        what: What::Case(case_42),
+        what: What::Case(case_39),
     },
     Check {
         name: "hop.render.bob case[2]",
-        what: What::Case(case_43),
+        what: What::Case(case_40),
     },
     Check {
         name: "hop.render.bob case[3]",
-        what: What::Case(case_44),
+        what: What::Case(case_41),
     },
     Check {
         name: "hop.render.draw_text case[0]",
-        what: What::Case(case_45),
+        what: What::Case(case_42),
     },
     Check {
         name: "hop.render.draw_text case[1]",
-        what: What::Case(case_46),
+        what: What::Case(case_43),
     },
     Check {
         name: "hop.tests.edge.touch_matches_raylib",
         what: What::Property {
             test: 0,
-            draw: draw_47,
+            mentions: Mentions {
+                ints: &[-1048576, 1048576],
+                ..Mentions::NONE
+            },
+            draw: draw_44,
         },
     },
     Check {
@@ -1617,15 +2726,15 @@ pub static CHECKS: &[Check<Machine>] = &[
     },
     Check {
         name: "hop.tests.runs.pad_of case[0]",
-        what: What::Case(case_61),
+        what: What::Case(case_58),
     },
     Check {
         name: "hop.tests.runs.pad_of case[1]",
-        what: What::Case(case_62),
+        what: What::Case(case_59),
     },
     Check {
         name: "hop.tests.runs.pad_of case[2]",
-        what: What::Case(case_63),
+        what: What::Case(case_60),
     },
     Check {
         name: "hop.tests.runs.the_meadow_can_be_won",
@@ -1670,6 +2779,34 @@ pub static CHECKS: &[Check<Machine>] = &[
     Check {
         name: "hop.tests.touches.starting_again_resets_everything",
         what: What::Test(24),
+    },
+    Check {
+        name: "hop.world.a_fall_ends_near",
+        what: What::Law(5),
+    },
+    Check {
+        name: "hop.world.a_jump_starts_near",
+        what: What::Law(6),
+    },
+    Check {
+        name: "hop.world.crawlers_keep_their_beat",
+        what: What::Law(7),
+    },
+    Check {
+        name: "hop.world.never_inside_a_solid",
+        what: What::Law(8),
+    },
+    Check {
+        name: "hop.world.speed_is_bounded",
+        what: What::Law(9),
+    },
+    Check {
+        name: "hop.world.lost_means_no_lives",
+        what: What::Law(10),
+    },
+    Check {
+        name: "hop.world.taken_are_real_gems",
+        what: What::Law(11),
     },
     Check {
         name: "hop.world.past_the_first_ledge",

@@ -2,12 +2,13 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::{Program, load_sources};
+use spec_lang_ir::load_sources;
 use spec_lang_testing::{Config, Kind, Status, run_all};
+use spec_lang_types::Checked;
 
-fn program(src: &str) -> Program {
+fn program(src: &str) -> Checked {
     match load_sources(vec![("m".into(), "m.slg".into(), src.to_string())]) {
-        Ok(p) => p,
+        Ok(p) => Checked::typed(p).unwrap(),
         Err(f) => panic!("{}", f.render()),
     }
 }
@@ -27,8 +28,8 @@ fn a_false_law_gives_a_short_counterexample_as_a_test() {
     assert_eq!(law.status, Status::Fail);
     let d = law.diag.as_ref().unwrap();
     assert_eq!(d.code, "F-LAW");
-    let shortest = "test stays_small_counterexample = {\n  m.up(5);\n  // the trace starts here\n}";
-    assert!(d.notes.iter().any(|n| n.ends_with(shortest)), "{:?}", d.notes);
+    let shortest = "test stays_small_counterexample = {\n  up(5);\n  // the trace starts here\n  assert n < 5;\n}";
+    assert_eq!(d.counterexample.as_ref().unwrap().test, shortest);
     assert!(d.notes.iter().any(|n| n.starts_with("trace 0 of 50, seed ")), "{:?}", d.notes);
 }
 
@@ -40,10 +41,23 @@ fn a_property_failure_is_shrunk() {
     assert!(d.notes.iter().any(|n| n.contains("small(n: 7)")), "{:?}", d.notes);
 }
 
+/// What plays no part is `false`, what does stays as it broke the law.
+#[test]
+fn a_flag_that_plays_no_part_is_false_in_a_counterexample() {
+    let p = program(
+        "state n: Int = 0;\nrule add(loud: Bool, twice: Bool) = { n = if twice then n + 2 else n + 1; }\n\
+         law one_at_a_time(t: Trace[add]) = t.steps.all(s => s.after.n == s.before.n + 1);",
+    );
+    let r = run_all(&p, small());
+    let d = r.checks[0].diag.as_ref().unwrap();
+    let test = &d.counterexample.as_ref().unwrap().test;
+    assert!(test.contains("add(false, twice: true);"), "{test}");
+}
+
 #[test]
 fn a_child_of_a_failing_test_is_blocked_and_runs_are_deterministic() {
     let p = program(
-        "state n: Int = 0;\nrule up() = { n = n + 1; }\ntest a = { up() -> 1; assert n == 2; }\n@given(a)\ntest b = { up(); }",
+        "state n: Int = 0;\nrule up() -> Int = { n = n + 1; return n; }\ntest a = { up() -> 2; assert n == 2; }\n@given(a)\ntest b = { up(); }",
     );
     let r = run_all(&p, small());
     let status: Vec<Status> = r.checks.iter().map(|c| c.status).collect();

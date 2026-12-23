@@ -7,12 +7,10 @@
 
 #[path = "support/files.rs"]
 mod files;
-#[path = "support/json.rs"]
-mod json;
 #[path = "support/pool.rs"]
 mod pool;
 
-use json::Json;
+use spec_lang_wire::Json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -30,6 +28,9 @@ struct Case {
     dir: PathBuf,
 }
 
+/// Defects of the toolchain: a program that shows one is no case but a reason to mend it.
+const NO_CASE: [&str; 2] = ["E-PROVE-AUDIT", "E-PROVE-UNSOUND"];
+
 /// A line of a case: the file, from the case's directory, and the line's number.
 type Place = (String, u32);
 
@@ -39,7 +40,7 @@ struct Verdict {
     report: String,
 }
 
-/// One diagnostic of a `--json` report.
+/// One diagnostic of a `--json` reply.
 struct Found {
     code: String,
     severity: String,
@@ -62,7 +63,8 @@ impl Case {
     fn check(&self, bless: bool) -> Result<Vec<String>, String> {
         let json = self.test(&["--json"])?;
         let human = self.test(&[])?;
-        let found = diagnostics(&json.report)?;
+        let reply = Json::parse(&json.report).map_err(|e| format!("not one JSON object: {e}: {}", json.report))?;
+        let found = diagnostics(&reply)?;
         let mut wrong = self.against_marks(&found);
         if !found.iter().any(|d| d.code == self.code) {
             wrong.push(format!("reports no {}", self.code));
@@ -77,7 +79,7 @@ impl Case {
         if !wrong.is_empty() {
             wrong.extend(found.iter().map(|d| format!("  {}: {}", d.code, d.message)));
         }
-        wrong.extend(self.against_file("want.json", &json.report, bless));
+        wrong.extend(self.against_file("want.json", &reply.pretty(), bless));
         wrong.extend(self.against_file("want.txt", &human.report, bless));
         Ok(wrong)
     }
@@ -141,14 +143,14 @@ impl Case {
         Some(format!("{name}:{}: wants `{}`\n      got `{}`", same + 1, line(&want), line(&got)))
     }
 
-    /// A report without this machine's paths and the run's times.
+    /// A report without this machine's paths and the run's time.
     fn portable(&self, report: &str) -> String {
         let report = report
             .replace(&self.dir.display().to_string(), "<dir>")
             .replace(&files::repo("").display().to_string(), "<repo>");
-        let lines = report.lines().map(|line| match line.rsplit_once(" blocked in ") {
-            Some((summary, _)) => format!("{summary} blocked\n"),
-            None => format!("{}\n", without_micros(line)),
+        let lines = report.lines().map(|line| match line.rsplit_once(" in ") {
+            Some((counts, _)) if counts.contains(" passed, ") && counts.contains(" blocked") => format!("{counts}\n"),
+            _ => format!("{line}\n"),
         });
         lines.collect()
     }
@@ -158,15 +160,23 @@ impl Case {
         if self.dir.join("libs").is_dir() { self.dir.join("src") } else { self.dir.clone() }
     }
 
-    /// `spec-lang test` on the program, on one worker. A panic, a signal, a usage error and a hang are errors.
+    /// `spec-lang test` on the program, on one worker, or what `spec-lang edit` says to the case's `edit.json`, or
+    /// `spec-lang prove` with the flags in the case's `prove`. A panic, a signal, a usage error and a hang are errors.
     fn test(&self, flags: &[&str]) -> Result<Verdict, String> {
+        let request = std::fs::File::open(self.dir.join("edit.json")).ok();
+        let prove = std::fs::read_to_string(self.dir.join("prove")).ok();
+        let verb: Vec<&str> = match &prove {
+            Some(flags) => ["prove"].into_iter().chain(flags.split_whitespace()).collect(),
+            None if request.is_some() => vec!["edit", "-", "--dry-run", "--no-cache"],
+            None => vec!["test", "--no-cache"],
+        };
         let mut child = Command::new(env!("CARGO_BIN_EXE_spec-lang"))
-            .arg("test")
+            .args(verb)
             .arg(self.program())
             .args(["--jobs", "1"])
             .args(flags)
             .env_remove("SPEC_LANG_LIBS")
-            .stdin(Stdio::null())
+            .stdin(request.map_or(Stdio::null(), Stdio::from))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -201,26 +211,21 @@ fn read(mut pipe: impl Read) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// Every diagnostic of a `--json` report: a line of its own, or inside a check's.
-fn diagnostics(report: &str) -> Result<Vec<Found>, String> {
-    let mut out = Vec::new();
-    for line in report.lines() {
-        let object = Json::parse(line).map_err(|e| format!("not a JSON line: {e}: {line}"))?;
-        let d = if object.get("diagnostic") == &Json::Null { &object } else { object.get("diagnostic") };
-        let Some(code) = d.get("code").str() else { continue };
-        let text = |key: &str| d.get(key).str().unwrap_or_default().to_string();
-        let line = d.get("span").get("start").get("line").num().unwrap_or_default();
-        let place = d.get("span").get("file").str().map(|file| (file.to_string(), line as u32));
-        out.push(Found { code: code.to_string(), severity: text("severity"), message: text("message"), place });
-    }
-    Ok(out)
+/// The diagnostics of a `--json` reply.
+fn diagnostics(reply: &Json) -> Result<Vec<Found>, String> {
+    let list = reply.get("diagnostics").and_then(Json::as_arr).ok_or("no `diagnostics`")?;
+    let found = |d: &Json| {
+        let text = |key: &str| Some(d.get(key)?.as_str()?.to_string());
+        Some(Found { code: text("code")?, severity: text("severity")?, message: text("message")?, place: place(d) })
+    };
+    list.iter().map(found).collect::<Option<_>>().ok_or_else(|| format!("a diagnostic without its keys: {reply}"))
 }
 
-/// `"micros":123` as `"micros":0`, wherever it stands in a JSON line.
-fn without_micros(line: &str) -> String {
-    let mut parts = line.split("\"micros\":");
-    let first = parts.next().unwrap_or_default().to_string();
-    parts.fold(first, |out, part| out + "\"micros\":0" + part.trim_start_matches(|c: char| c.is_ascii_digit()))
+/// The file and line a diagnostic starts at.
+fn place(d: &Json) -> Option<Place> {
+    let span = d.get("span")?;
+    let line = span.get("start")?.get("line")?.as_int()?;
+    Some((span.get("file")?.as_str()?.to_string(), u32::try_from(line).ok()?))
 }
 
 #[test]
@@ -243,7 +248,7 @@ fn every_registered_code_has_a_case_and_every_case_a_registered_code() {
     let (raised, reserved) =
         spec_lang_diag::CODES.split_once("\n## Reserved\n").expect("codes.md has a section Reserved");
     let (raised, reserved) = (codes(raised), codes(reserved));
-    let no_case: Vec<_> = raised.difference(&shown).collect();
+    let no_case: Vec<_> = raised.difference(&shown).filter(|c| !NO_CASE.contains(*c)).collect();
     let too_early: Vec<_> = shown.intersection(&reserved).collect();
     let no_code: Vec<_> = shown.iter().filter(|c| !raised.contains(*c) && !reserved.contains(*c)).collect();
     assert!(no_case.is_empty(), "codes of diag/codes.md without a case in src/golden/: {no_case:?}");

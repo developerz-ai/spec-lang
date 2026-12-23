@@ -15,6 +15,7 @@
 #include "lib/cli/main.hpp"
 #include "program/machine.hpp"
 #include "program/manifest.hpp"
+#include "rt/text.hpp"
 
 namespace {
 
@@ -75,21 +76,33 @@ void the_reader_is_strict() {
   expect(fraction && !fraction->integer, "1.0 is not an integer");
   const auto pair = read_json("\"\\ud83d\\ude00\"");
   expect(pair && pair->string == "\xF0\x9F\x98\x80", "a surrogate pair is one code point");
-  expect(!lib::cli::is_utf8("\xC0\x80") && !lib::cli::is_utf8("\xED\xA0\x80") && lib::cli::is_utf8("\xE4\xB8\xAD"),
+  expect(!rt::unicode::is_well_formed("\xC0\x80") && !rt::unicode::is_well_formed("\xED\xA0\x80") &&
+             rt::unicode::is_well_formed("\xE4\xB8\xAD"),
          "UTF-8 is checked strictly");
 }
 
+// Why the app does not take the document: `unfit`, the reason it gives about a state, or nothing when it takes it.
+std::string refusal(const char* text) {
+  const auto json = lib::cli::read_json(text);
+  if (!json) return "not JSON";
+  try {
+    lib::cli::decode_world(program::app(), *json);
+  } catch (const lib::cli::Unfit&) {
+    return "unfit";
+  } catch (const lib::cli::OtherStates& other) {
+    return other.why;
+  }
+  return {};
+}
+
 void a_store_of_another_shape_is_unreadable() {
-  const auto& app = program::app();
-  for (const char* text : {"{}", "[]", "{\"version\":2}", "{\"version\":1,\"no such state\":0}"}) {
-    const auto json = lib::cli::read_json(text);
-    bool refused = false;
-    try {
-      if (json) lib::cli::decode_world(app, *json);
-    } catch (const lib::cli::Unfit&) {
-      refused = true;
-    }
-    expect(refused || app.states.empty(), "a document of another shape is not a world");
+  for (const char* text : {"{}", "[]", "{\"version\":2}", "{\"version\":2,\"no such state\":0}"}) {
+    expect(refusal(text) == "unfit", "a document of another shape is not a world");
+  }
+  expect(refusal("{\"version\":1,\"no such state\":0}") == "unknown state \"no such state\"",
+         "a state the app does not store is named");
+  if (!program::app().states.empty()) {
+    expect(refusal("{\"version\":1}").starts_with("no state \""), "a state the store lacks is named");
   }
 }
 
@@ -116,7 +129,7 @@ void the_file_is_replaced_whole() {
 void a_held_lock_is_contended() {
   const TempDir dir;
   const std::string path = dir.file("store.json.lock");
-  const lib::cli::LockTiming brief{std::chrono::milliseconds{30}, std::chrono::milliseconds{5}};
+  constexpr std::chrono::milliseconds brief{30};
   {
     const auto held = lib::cli::acquire(path, lib::cli::LockMode::Exclusive, brief);
     expect(held.has_value(), "a free lock is had");

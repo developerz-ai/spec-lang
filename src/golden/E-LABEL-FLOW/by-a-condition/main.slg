@@ -1,0 +1,38 @@
+// What runs only where a secret says so tells of the secret.
+type Door(@secret code: Text, open: Bool = false, tries: Int = 0);
+state doors: Map[Int, Door];
+
+@uses(doors.write)
+rule try_it(id: Int, code: Text) = {
+  if doors[id].code == code {
+    doors[id].open = true; //~ E-LABEL-FLOW
+  }
+  doors[id].tries = doors[id].tries + 1;
+}
+
+@uses(doors.write)
+rule leaves(id: Int, code: Text) = {
+  if doors[id].code == code { return; }
+  doors[id].tries = 0; //~ E-LABEL-FLOW
+}
+
+@uses(doors.write)
+rule reset(id: Int) = {
+  doors[id].tries = 0; //~ E-LABEL-FLOW
+}
+@uses(doors.write)
+rule resets(id: Int, code: Text) = {
+  if doors[id].code == code { reset(id); }
+}
+
+// A guard refuses: whoever asks learns that this was not it, and no more. What it lets through is as any other call.
+@uses(doors.write)
+@guard(id in doors and doors[id].code == code else NotFound)
+rule enter(id: Int, code: Text) = {
+  doors[id].open = true;
+}
+@uses(doors.write)
+rule enters(id: Int, code: Text) = {
+  if doors[id].code != code { fail NotFound; }
+  doors[id].open = true;
+}

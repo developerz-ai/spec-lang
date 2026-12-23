@@ -1,0 +1,86 @@
+//! A form the interpreter does not run is refused at its own place: no value, no failure that `else` could handle.
+
+#![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
+
+use spec_lang_engine::{Halt, Interp};
+use spec_lang_ir::num::{Num, Suffix, Word};
+use spec_lang_ir::*;
+use spec_lang_syntax::{FileId, Span};
+use spec_lang_types::Checked;
+
+const PROGRAM: &str = "state n: Int = 0;\nrule r() = {\n  n = n + 1;\n}\n";
+
+const fn at(lo: u32) -> Span {
+    Span { file: FileId(1), lo, hi: lo + 1 }
+}
+
+/// Where each form stands, and where what is inside it does.
+const HERE: Span = at(7);
+
+fn expr(kind: ExprKind) -> Expr {
+    Expr::new(kind, HERE)
+}
+
+fn one() -> Expr {
+    Expr::new(ExprKind::Int(1), at(3))
+}
+
+fn call(callee: Callee) -> ExprKind {
+    ExprKind::Call { callee, targs: Vec::new(), args: Args::default() }
+}
+
+fn is(pattern: Pattern, binds: &[&str]) -> ExprKind {
+    let binds = binds.iter().map(|b| b.to_string()).collect();
+    ExprKind::Is { value: Box::new(one()), pattern: Box::new(pattern), binds }
+}
+
+fn block(kind: StmtKind) -> Expr {
+    let stmt = Stmt { kind, span: HERE };
+    Expr::new(ExprKind::Block(Block { stmts: vec![stmt], span: at(1) }), at(1))
+}
+
+/// Each expression that is refused. A test per form would say no more than its name here.
+fn expressions(state: StateId) -> Vec<Expr> {
+    let half = Num { mant: 5, scale: 1, suffix: Suffix::None };
+    let place = || Place { root: PlaceRoot::State(state), path: Vec::new(), span: HERE };
+    let kinds = [
+        ExprKind::Num(half),
+        ExprKind::Quant(Box::new(one()), num::Dim::default()),
+        ExprKind::Lit(Lit::Url("https://a.example".into())),
+        call(Callee::Id),
+        call(Callee::Token),
+        call(Callee::OnType(Word::U8, OnType::OfBytes)),
+    ];
+    let mut all: Vec<Expr> = kinds.into_iter().map(expr).collect();
+    for e in &all {
+        assert_ne!(e.kind.form(), "an expression", "{:?} is no refused form", e.kind);
+    }
+
+    let (lo, hi) = (Num { mant: 1, scale: 1, suffix: Suffix::None }, Num { mant: 5, scale: 0, suffix: Suffix::None });
+    all.push(expr(is(Pattern::Range { lo, hi, inclusive: true, span: HERE }, &[])));
+
+    let statements = [StmtKind::MemberCall { place: place(), name: "clear".into(), args: Vec::new() }];
+    statements.iter().for_each(|s| assert_ne!(s.form(), "a statement"));
+    all.extend(statements.into_iter().map(block));
+    all
+}
+
+#[test]
+fn a_form_nobody_runs_yet_is_refused_where_it_stands() {
+    let prog = load_sources(vec![("m".into(), "m.slg".into(), PROGRAM.into())]).expect("a program");
+    let checked = Checked::typed(prog).expect("types");
+    let prog = &checked.prog;
+    let state = prog.states.iter().rposition(|s| s.info.name == "n").unwrap();
+    let id = |i: usize| u32::try_from(i).unwrap();
+    for e in expressions(StateId(id(state))) {
+        let mut interp = Interp::new(&checked).unwrap_or_else(|_| panic!("a world"));
+        match interp.eval_closed(&e) {
+            Err(Halt::Fatal(d)) => {
+                assert_eq!(d.code, "E-UNSUPPORTED", "{:?}: {}", e.kind, d.message);
+                assert_eq!(d.span, Some(HERE), "{:?}: {}", e.kind, d.message);
+            }
+            Err(_) => panic!("{:?} ends another way", e.kind),
+            Ok(_) => panic!("{:?} gives a value", e.kind),
+        }
+    }
+}

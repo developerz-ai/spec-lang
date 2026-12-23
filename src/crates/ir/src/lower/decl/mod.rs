@@ -1,21 +1,32 @@
-//! Declarations. Pass 2 gives each a table entry and a name, pass 5 its signature, pass 6 its notes and body.
+//! Declarations. Pass 2 gives each a table entry and a name, pass 6 its signature, pass 7 its notes and body.
 //! Here is which function does each step for which kind; the functions are in one file per kind.
 
 mod app;
+mod budget;
 mod data;
+mod device;
+mod event;
+mod flow;
 mod func;
+mod handler;
+mod kind;
 mod law;
+mod note;
 mod params;
+mod parts;
 mod rule;
+mod task;
 mod test;
 mod type_;
 
+pub use flow::variant_written;
+pub(crate) use params::body_expr;
+pub(crate) use rule::refusal;
 pub(crate) use type_::{add_core, flatten_bar};
 
-use super::Lowerer;
 use super::cx::R;
-use super::note::why_of;
 use super::scope::Binding;
+use super::{Entry, Lowerer, Tree};
 use crate::error::IrError;
 use crate::expr::{Expr, ExprKind};
 use crate::ids::*;
@@ -30,69 +41,190 @@ impl Lowerer {
     }
 
     /// Pass 2: a table entry per declaration and its name in the module scope. Each entry, with its tree.
-    pub(super) fn declare_module<'t>(&mut self, m: ModuleId, file: &'t ast::File) -> Vec<(DeclRef, &'t ast::Decl)> {
+    pub(super) fn declare_module<'t>(&mut self, tree: &'t Tree) -> Vec<Entry<'t>> {
+        let m = tree.module;
         let mut declared = Vec::new();
-        for decl in &file.decls {
-            if let Some(d) = self.declare(m, decl) {
-                let name = decl.name.name.clone();
-                if self.scopes.own[m.index()].insert(name.clone(), Binding::Decl(d)).is_some() {
-                    self.err(IrError::error("E-NAME-AMBIG", decl.name.span, format!("{name} is declared twice")));
-                }
-                self.record(decl.name.span, NameTarget::Decl(d));
+        for (decl, origin) in tree.decls() {
+            let of_use = origin.is_some().then_some(tree.file.span.file);
+            let Some(d) = self.declare_in(m, decl, origin) else { continue };
+            if !self.prog.is_word(d) {
                 self.prog.modules[m.index()].decls.push(d);
-                declared.push((d, decl));
+            }
+            declared.push(Entry { d, decl, of_use });
+            if let (DeclRef::Type(t), Tail::Children(members)) = (d, &decl.tail) {
+                for member in members {
+                    let Some(d) = self.declare_member(t, decl, member) else { continue };
+                    self.prog.modules[m.index()].decls.push(d);
+                    declared.push(Entry { d, decl: member, of_use });
+                }
             }
         }
         declared
     }
 
-    fn declare(&mut self, m: ModuleId, decl: &ast::Decl) -> Option<DeclRef> {
+    /// A declaration in the braces of the type `t`, which `of` declares. Its name is that of the type, a dot and its
+    /// own.
+    fn declare_member(&mut self, t: TypeId, of: &ast::Decl, decl: &ast::Decl) -> Option<DeclRef> {
+        let m = self.prog.ty(t).info.module;
+        let (kind, own) = (decl.kind.dotted(), &decl.name);
+        if !matches!(kind.as_str(), "fn" | "rule" | "law" | "test") {
+            self.err(IrError::unsupported(decl.span, format!("a {kind} inside a type")));
+            return None;
+        }
+        if of.generics.is_some() && !matches!(kind.as_str(), "fn" | "rule") {
+            self.err(IrError::unsupported(decl.span, format!("a {kind} inside a type with type parameters")));
+            return None;
+        }
+        let taken = if of.params.iter().flatten().any(|p| p.name.name == own.name) {
+            Some(format!("`{}` is a field of `{}` already", own.name, of.name.name))
+        } else if matches!(own.name.as_str(), "with" | "is") {
+            Some(format!("every value has `.{}(..)` already", own.name))
+        } else {
+            None
+        };
+        if let Some(what) = taken {
+            self.err(IrError::error("E-NAME-AMBIG", own.span, what));
+            return None;
+        }
+        let name = format!("{}.{}", of.name.name, own.name);
+        let d = self.declare(m, decl, name.clone())?;
+        self.prog.info_mut(d).owner = Some(t);
+        // What the type is of, each member of it may name.
+        let of_type = self.generics_of(of).unwrap_or_default();
+        match d {
+            DeclRef::Fn(f) => drop(self.prog.fns[f.index()].generics.splice(..0, of_type)),
+            DeclRef::Rule(r) => self.prog.rules[r.index()].generics = of_type,
+            _ => {}
+        }
+        if self.scopes.own[m.index()].insert(name.clone(), Binding::Decl(d)).is_some() {
+            self.err(IrError::error("E-NAME-AMBIG", own.span, format!("{name} is declared twice")));
+        }
+        self.prog.members.insert((t, own.name.clone()), d);
+        self.record(own.span, NameTarget::Decl(d));
+        Some(d)
+    }
+
+    /// [`Self::declare`] with the name in the scope of `m`, and a word among those of `m`.
+    pub(super) fn declare_in(&mut self, m: ModuleId, decl: &ast::Decl, origin: Option<Origin>) -> Option<DeclRef> {
+        let d = self.declare(m, decl, decl.name.name.clone())?;
+        let name = &decl.name;
+        let words = &mut self.prog.modules[m.index()].words;
+        match d {
+            DeclRef::Note(n) => words.notes.push(n),
+            DeclRef::Handler(h) => words.handlers.push(h),
+            DeclRef::Pretend(h) => words.pretends.push(h),
+            DeclRef::Kind(k) => words.kinds.push(k),
+            _ => {}
+        }
+        if let Some(first) = self.first_of(m, &name.name, d, origin.as_ref()) {
+            let what = format!("`{}` is declared twice", name.name);
+            let before = format!("the first is at {}", self.prog.location(self.prog.info(first).name_span));
+            self.err(IrError::error("E-NAME-AMBIG", name.span, what).with_note(before));
+        }
+        if let Some(o) = origin {
+            let x = &mut self.prog.expansions[o.expansion.index()];
+            x.parts.push((o.role.clone(), d));
+            // The word of the use names the part that is called so, not those that have a role.
+            let named = x.decl().filter(|_| o.role.is_empty());
+            named.into_iter().for_each(|d| self.record(name.span, NameTarget::Decl(d)));
+            self.prog.info_mut(d).origin = Some(o);
+        } else {
+            self.record(name.span, NameTarget::Decl(d));
+        }
+        Some(d)
+    }
+
+    /// Whether `old` and `new`, both called alike in `m`, are the type and the state of one use of a kind. The name is
+    /// bound to the type then, and to the state where a value or a place stands.
+    fn shares_name(&mut self, m: ModuleId, old: Binding, new: DeclRef, origin: Option<&Origin>) -> bool {
+        let (Binding::Decl(old), Some(origin)) = (old, origin) else { return false };
+        let of_one_use = self.prog.info(old).origin.as_ref().is_some_and(|o| o.expansion == origin.expansion);
+        let ((DeclRef::Type(t), DeclRef::State(s)) | (DeclRef::State(s), DeclRef::Type(t))) = (old, new) else {
+            return false;
+        };
+        if of_one_use {
+            self.scopes.stored.insert(t, s);
+            let name = self.prog.ty(t).info.name.clone();
+            self.scopes.own[m.index()].insert(name, Binding::Decl(DeclRef::Type(t)));
+        }
+        of_one_use
+    }
+
+    /// Names `d` in the scope of `m`. What has the name there already, if anything has that may not share it.
+    fn first_of(&mut self, m: ModuleId, name: &str, d: DeclRef, origin: Option<&Origin>) -> Option<DeclRef> {
+        let words = &self.prog.module(m).words;
+        let same = |w: &DeclRef| *w != d && self.prog.info(*w).name == name;
+        // `@page(20)`, `page Home()` and a call of `page` are no three meanings of one place: notes have names of their
+        // own, and so have kinds.
+        match d {
+            DeclRef::Note(_) => words.notes.iter().map(|n| DeclRef::Note(*n)).find(same),
+            DeclRef::Kind(_) => words.kinds.iter().map(|k| DeclRef::Kind(*k)).find(same),
+            _ => match self.scopes.own[m.index()].insert(name.to_string(), Binding::Decl(d))? {
+                old if self.shares_name(m, old, d, origin) => None,
+                Binding::Decl(first) => Some(first),
+                Binding::Variant(of, _) => Some(DeclRef::Type(of)),
+                Binding::Module(_) => None,
+            },
+        }
+    }
+
+    fn declare(&mut self, m: ModuleId, decl: &ast::Decl, name: String) -> Option<DeclRef> {
         let kind = decl.kind.dotted();
-        let (why, why_span) = match why_of(decl) {
-            Ok(why) => why.unzip(),
-            Err(e) => {
-                self.err(e);
-                (None, None)
-            }
-        };
         let info = DeclInfo {
-            module: m,
-            name: decl.name.name.clone(),
-            span: decl.span,
-            name_span: decl.name.span,
             is_pub: decl.is_pub,
-            why,
-            why_span,
+            uses_span: decl.notes.iter().find(|n| n.path.dotted() == "uses").map(|n| n.span),
+            ..DeclInfo::new(m, name, decl.span, decl.name.span)
         };
-        if let Tail::Children(_) = decl.tail {
+        if let Tail::Children(_) = decl.tail
+            && !matches!(kind.as_str(), "type" | "layout" | "note" | "handler" | "kind")
+        {
             self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
             return None;
         }
-        if decl.generics.is_some() {
-            self.err(IrError::unsupported(decl.span, "generic parameters"));
-            return None;
-        }
+        parts::surplus(&kind, decl).into_iter().for_each(|e| self.err(e));
+        // Those of a template stand for types of a use: it has been read.
+        let template = kind == "kind" || kind == "note" && matches!(decl.tail, Tail::Children(_));
+        let generics = match self.declared_generics(decl) {
+            _ if template => Vec::new(),
+            Ok(generics) => generics,
+            Err(e) => {
+                self.err(e);
+                return None;
+            }
+        };
         let sig: Vec<(String, bool)> =
             decl.params.iter().flatten().map(|p| (p.name.name.clone(), p.default.is_some())).collect();
         let r = match kind.as_str() {
             "type" => self.declare_type(info),
+            "layout" => match self.declare_layout(info, decl) {
+                Ok(d) => d,
+                Err(e) => {
+                    self.err(e);
+                    return None;
+                }
+            },
             "const" => self.declare_const(info),
             "state" => self.declare_state(info),
-            "fn" => self.declare_fn(info),
+            "fn" => self.declare_fn(info, generics),
             "rule" => self.declare_rule(info),
+            "task" => self.declare_task(info),
             "test" => self.declare_test(info),
             "law" => self.declare_law(info),
             "app" => self.declare_app(info),
-            "task" | "event" | "flow" | "note" | "kind" | "handler" => {
-                self.err(IrError::unsupported(decl.kind.span, format!("kind `{kind}`")));
-                return None;
-            }
+            "event" => self.declare_event(info),
+            "flow" => self.declare_flow(info),
+            "note" => DeclRef::Note(self.declare_note(info)),
+            "handler" if matches!(decl.tail, Tail::Body(_)) => DeclRef::Pretend(self.declare_pretend(info)),
+            "handler" => match self.declare_handler(info, decl) {
+                Ok(h) => DeclRef::Handler(h),
+                Err(e) => {
+                    self.err(e.in_decl(&format!("{}.{}", self.prog.module(m).name, decl.name.name)));
+                    return None;
+                }
+            },
+            "kind" => DeclRef::Kind(self.declare_kind(info)),
             _ => {
-                self.err(IrError::error(
-                    "E-KIND-UNKNOWN",
-                    decl.kind.span,
-                    format!("`{kind}` is neither a core kind nor a kind of a used library"),
-                ));
+                self.err(crate::expand::unknown(decl));
                 return None;
             }
         };
@@ -104,6 +236,7 @@ impl Lowerer {
         };
         if let Some(c) = callee {
             self.sigs.insert(c, sig);
+            self.written.insert(c, decl.params.iter().flatten().map(|p| p.span).collect());
         }
         Some(r)
     }
@@ -116,9 +249,13 @@ impl Lowerer {
         self.prog.qualified(self.prog.info(d))
     }
 
-    /// Pass 5: types of fields, parameters, states and results, and defaults.
+    /// Pass 6: types of fields, parameters, states, results and words, and defaults.
     pub(super) fn lower_signature(&mut self, d: DeclRef, decl: &ast::Decl) {
-        let r = self.signature(d, decl);
+        let r = self.generics_in(d, decl).and_then(|generics| {
+            self.generics = generics;
+            self.signature(d, decl)
+        });
+        self.generics.clear();
         if let Err(e) = r {
             let name = self.qualified_name(d);
             self.err(e.in_decl(&name));
@@ -136,12 +273,37 @@ impl Lowerer {
             DeclRef::Test(t) => self.test_signature(t, m, decl),
             DeclRef::Law(l) => self.law_signature(l, m, decl),
             DeclRef::App(a) => self.app_signature(a, m, decl),
+            DeclRef::Note(n) => self.note_signature(n, m, decl),
+            DeclRef::Handler(h) => self.handler_signature(h, m, decl),
+            DeclRef::Pretend(h) => self.pretend_signature(h, m, decl),
+            DeclRef::Event(e) => self.event_signature(e, m, decl),
+            DeclRef::Flow(f) => self.flow_signature(f, m, decl),
+            DeclRef::Kind(k) => self.kind_signature(k, m, decl),
+            DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
 
-    /// Pass 6: notes and bodies.
+    /// The end of pass 6 for a word: what gives it its meaning can be a function.
+    pub(super) fn lower_meaning(&mut self, d: DeclRef, decl: &ast::Decl) {
+        let m = self.decl_module(d);
+        let r = match d {
+            DeclRef::Note(n) => self.note_meaning(n, m, decl),
+            DeclRef::Handler(h) => self.trigger_meanings(h, m, decl),
+            _ => Ok(()),
+        };
+        if let Err(e) = r {
+            let name = self.qualified_name(d);
+            self.err(e.in_decl(&name));
+        }
+    }
+
+    /// Pass 7: notes and bodies.
     pub(super) fn lower_decl_body(&mut self, d: DeclRef, decl: &ast::Decl) {
-        let r = self.decl_body(d, decl);
+        let r = self.generics_in(d, decl).and_then(|generics| {
+            self.generics = generics;
+            self.decl_body(d, decl)
+        });
+        self.generics.clear();
         if let Err(e) = r {
             let name = self.qualified_name(d);
             self.err(e.in_decl(&name));
@@ -150,7 +312,7 @@ impl Lowerer {
 
     fn decl_body(&mut self, d: DeclRef, decl: &ast::Decl) -> R<()> {
         let m = self.decl_module(d);
-        self.check_notes(m, &decl.kind.dotted(), &decl.notes)?;
+        self.read_notes(d, &decl.kind.dotted(), decl)?;
         match d {
             DeclRef::Type(_) => Ok(()),
             DeclRef::State(s) => self.state_body(s, m, decl),
@@ -159,7 +321,18 @@ impl Lowerer {
             DeclRef::Rule(r) => self.rule_body(r, m, decl),
             DeclRef::Test(t) => self.test_body(t, m, decl),
             DeclRef::Law(l) => self.law_body(l, m, decl),
-            DeclRef::App(a) => self.app_notes(a, decl),
+            DeclRef::App(a) => self.app_target(a, decl),
+            // What a kind stands for is lowered where it is used.
+            DeclRef::Event(_) | DeclRef::Note(_) | DeclRef::Kind(_) => Ok(()),
+            DeclRef::Handler(h) => self.handler_body(h, decl),
+            DeclRef::Pretend(h) => self.pretend_body(h, m, decl),
+            DeclRef::Flow(f) => self.flow_body(f, m, decl),
+            DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
+}
+
+/// A kind of the language that is not built.
+fn no_kind(decl: &ast::Decl) -> IrError {
+    IrError::unsupported(decl.kind.span, format!("kind `{}`", decl.kind.dotted()))
 }

@@ -49,7 +49,7 @@ Dimensions: accepted inputs, replies, laws, time bounds, effects, access, inform
 ## Approving
 
 1. **See witnesses.** For each changed behaviour, the smallest input on which old and new differ: `refund at 31 days: ok -> fail Expired`. If search finds none it says "no difference found in N runs", never "unchanged".
-2. **Answer open questions.** The compiler searches for *another* body that satisfies every law and test yet differs on some input, and asks: "both are allowed, the code does A; intended?" The answer lands as a test with a human origin. Questions are ranked by money, access, privacy and deletion; an unanswered high-risk one blocks.
+2. **Answer open questions.** The compiler searches for *another* body that satisfies every law and test yet differs on some input, and asks: "both are allowed, the code does A; intended?" The answer lands as a test with a human origin. Questions are ranked by money, access, privacy and deletion; an unanswered high-risk one blocks. What of it runs: `spec-lang ask` tries small changes of the body there is, not another body, and blocks nothing.
 3. **Sign.** The signature covers base, head, guarantee diff, renderer version and the list of unanswered questions. Any change to them voids it. New assumptions, wider access and irreversible data are signed one by one.
 
 A change with equal guarantees, unchanged authority and no witness found can land by policy, with no person. What nobody modelled (looks, desirability, a missing requirement) needs the running preview, and no diff will show it.

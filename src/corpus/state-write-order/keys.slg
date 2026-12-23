@@ -33,7 +33,7 @@ pub rule cut(i: Int) -> () = {
 }
 
 @why("removal")
-@uses(k.write)
+@uses(k[i].write)
 pub rule cut_key(i: Int) -> () = {
   k.remove(i);
 }

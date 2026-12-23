@@ -1,0 +1,16 @@
+// The other module, whose record of that name holds other data.
+
+type Refused(why: Text, at: (Int, Text));
+
+fn enter(n: Int) -> Int = if n > 0 then n else fail Refused("closed", (n, "door {n}"));
+
+fn told(n: Int) -> Text = match try_call(enter(n)) {
+  Ok(_) => "in";
+  Err(Refused(why, (0, _))) => why;
+  Err(Refused(_, (_, name))) => name;
+  Err(_) => "lost";
+}
+
+test a_door_says_why = {
+  assert told(1) == "in" and told(0) == "closed" and told(-4) == "door -4";
+}

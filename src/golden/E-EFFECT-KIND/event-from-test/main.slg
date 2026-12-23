@@ -1,0 +1,6 @@
+event said(n: Int);
+rule say(n: Int) = { said.emit(n); }
+@on(said)
+rule hear(n: Int) = { }
+fn quietly() -> Bool = { said.emit(1); return true; } //~ E-EFFECT-KIND
+test says = { said.emit(1); assert quietly(); } //~ E-EFFECT-KIND

@@ -3,8 +3,8 @@
 //!
 //! * [`value::Value`]: immutable values with shared structure; `Map` and
 //!   `Set` are ordered, so iteration is ascending and the same everywhere.
-//! * [`world::World`]: the value of every `state`. Forking a world copies a
-//!   vector of shared roots.
+//! * [`world::World`]: the value of every `state`, and what is under way
+//!   between commits. Forking a world copies a vector of shared roots.
 //! * [`Interp`]: evaluation. A rule called from outside runs atomically: on a
 //!   failure the world and the state of every library pretend (the lines
 //!   `out.line` sent) are restored.
@@ -16,12 +16,16 @@ pub mod display;
 mod error;
 mod eval;
 mod interp;
+pub mod machine;
+mod memo;
+mod rows;
 mod stdlib;
 pub mod value;
+pub mod watch;
 pub mod world;
 
 pub use error::{Halt, Halted};
-pub use eval::{Env, Flow};
+pub use eval::{Env, Flow, Key};
 pub use interp::{Interp, Outcome};
-pub use value::{Closure, Event, Failure, Step, Trace, Value};
+pub use value::{Closure, Dec, Event, Failure, RangeValue, Snapshot, Source, Step, Tail, Trace, Value};
 pub use world::World;

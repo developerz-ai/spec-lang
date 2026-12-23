@@ -119,7 +119,7 @@ void present(program::Machine& ctx) {
       const auto yaw = std::get<slg_program::hop::render::Draw::Mesh>(d.alt).yaw;
       slg_program::hop::screen::draw_model(ctx, asset, at, yaw);
     } else {
-      rt::no_arm(rt::str(d));
+      rt::no_arm();
     }
   }
   slg_program::hop::screen::end_lit(ctx);

@@ -4,7 +4,7 @@
 
 mod support;
 
-use spec_lang_emit::model::{AppModel, Callable, CallableIndex, Shape};
+use spec_lang_emit::model::{AppModel, Callable, CallableIndex, Shape, StateShape};
 use spec_lang_emit::project::location;
 use support::{Program, SHELL, directory, program};
 
@@ -83,8 +83,110 @@ fn two_states_of_one_name_are_told_apart() {
         ],
     );
     let m = model(&p);
-    assert_eq!(m.states.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["a.n", "only", "b.n"]);
+    assert_eq!(m.states.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(), ["a.n", "only", "b.n"]);
     assert_eq!(rule(&m, "go").writes.len(), 2);
+}
+
+/// What another module keeps is not the app's to store, whatever its name and whether or not it is plain data.
+#[test]
+fn an_app_stores_the_states_of_the_modules_whose_rules_it_reaches() {
+    let p = over_shell(
+        "stored",
+        &[
+            ("a", "state n: Int = 0;\npub rule up() = { n = n + 1; }"),
+            ("b", "state version: Int = 0;\nstate first: Int = 0;\npub rule set() = { version = 1; first = 2; }"),
+            (
+                "c",
+                "use b;\nstate last: Int = 0;\npub rule go() = { last = n(); }\nfn n() -> Int = b.first;\napp A(rules: [go]);",
+            ),
+            ("d", "use a;\nuse b;\npub rule all() = { a.up(); b.set(); }\napp B(rules: [all]);"),
+        ],
+    );
+    let stored = |app: &str| {
+        let app = p.lir.apps.iter().find(|a| a.name == app).unwrap();
+        let states = AppModel::of(&p.lir, &p.facts, app).unwrap_or_else(|ds| panic!("{ds:?}")).states;
+        states.iter().map(|s| format!("{} as {}", p.lir.state(s.id).info.qualified, s.key)).collect::<Vec<_>>()
+    };
+    assert_eq!(stored("A"), ["c.last as last"], "a state that is only read keeps its initial value");
+    assert_eq!(
+        stored("B"),
+        ["a.n as n", "b.version as b.version", "b.first as first"],
+        "`version` is the store's own; `all` has no state in its module"
+    );
+}
+
+/// One timer, and a listener in a module that no command reaches.
+const WAITS: &[(&str, &str)] = &[
+    (
+        "a",
+        "event rang(n: Int);
+state kernel: Int = 0;
+state at: Time;
+@on(every(1h))
+pub rule ring() = { at = now(); rang.emit(kernel); }
+pub rule set(n: Int) = { kernel = n; }
+@bin(\"a\") app A(rules: [ring]);
+@bin(\"b\") app B(rules: [set]);
+@bin(\"c\") app C(rules: [set, ring]);",
+    ),
+    ("b", "use a;\nstate heard: Int = 0;\n@on(a.rang)\nrule hear(n: Int) = { heard = n; }"),
+];
+
+#[test]
+fn an_app_in_which_something_waits_keeps_that_too() {
+    let p = over_shell("waits", WAITS);
+    let m = AppModel::waiting(&p.lir, &p.facts, &p.lir.apps[0]).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let keys = |states: &[StateShape]| states.iter().map(|s| s.key.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        keys(&m.states),
+        ["a.kernel", "at", "heard"],
+        "`kernel` is the store's own; a listener's module is stored"
+    );
+    let waits = m.waits.expect("something waits");
+    assert!(waits.falls);
+    assert_eq!(keys(&waits.states), ["now", "counters", "queue", "dead", "due_next"]);
+    let at = m.states.iter().find(|s| s.key == "at").unwrap();
+    assert_eq!(m.types[at.ty].shape, Shape::Time);
+}
+
+#[test]
+fn an_app_names_every_timer_of_its_program() {
+    let p = over_shell("timers", WAITS);
+    let refused = AppModel::waiting(&p.lir, &p.facts, &p.lir.apps[1]).expect_err("a refusal");
+    let said: Vec<_> = refused.iter().map(|d| (d.code, d.decl.as_deref(), d.message.as_str())).collect();
+    let why = "unsupported: a timer that the app `B` does not name: its times would pass unseen";
+    assert_eq!(said, [("E-UNSUPPORTED", Some("a.ring"), why)]);
+    assert!(AppModel::waiting(&p.lir, &p.facts, &p.lir.apps[2]).is_ok());
+}
+
+#[test]
+fn no_command_is_a_task() {
+    let text = "state n: Int = 0;
+rule one() = { n = 1; }
+@on(cmd(\"work\"))
+task work() = { one(); }
+@bin(\"a\") app A(rules: [work]);";
+    let p = over_shell("task_command", &[("m", text)]);
+    let refused = AppModel::waiting(&p.lir, &p.facts, p.app()).expect_err("a refusal");
+    let said: Vec<_> = refused.iter().map(|d| (d.decl.as_deref(), d.message.as_str())).collect();
+    assert_eq!(said, [(Some("m.work"), "unsupported: a task that a command calls: let a rule start it")]);
+}
+
+#[test]
+fn a_runtime_that_calls_and_ends_is_given_no_app_in_which_something_waits() {
+    let p = over_shell("calls_only", WAITS);
+    let refused = AppModel::of(&p.lir, &p.facts, &p.lir.apps[0]).expect_err("a refusal");
+    assert_eq!(refused[0].message, "unsupported: an app in which something waits, falls due or is answered once");
+    // A reply that is kept is kept between two runs, or not at all.
+    let kept = "state n: Int = 0;
+@idempotent(key)
+rule pay(key: Text) = { n = n + 1; }
+@bin(\"a\") app A(rules: [pay]);";
+    let p = over_shell("kept_reply", &[("m", kept)]);
+    assert!(AppModel::of(&p.lir, &p.facts, p.app()).is_err());
+    let m = AppModel::waiting(&p.lir, &p.facts, p.app()).unwrap();
+    let waits = m.waits.expect("a reply is kept");
+    assert_eq!((waits.falls, waits.states.len()), (false, 1));
 }
 
 #[test]

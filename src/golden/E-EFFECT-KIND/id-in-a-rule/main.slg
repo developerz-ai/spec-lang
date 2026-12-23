@@ -1,0 +1,7 @@
+type User(name: Text);
+state users: Map[Id[User], User];
+const ROOT: Id[User] = Id(1);
+rule join(name: Text) = { users[Id(2)] = User(name); } //~ E-EFFECT-KIND
+fn first() -> Id[User] = Id(1); //~ E-EFFECT-KIND
+law one(t: Trace[join]) = t.states.all(s => s.get(Id(2)) == none); //~ E-EFFECT-KIND
+test fine = { join("ana") -> (); assert users.size == 1 and ROOT == Id(1); }

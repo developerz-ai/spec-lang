@@ -1,0 +1,3 @@
+use house;
+
+room kitchen;

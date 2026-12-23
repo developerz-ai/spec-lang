@@ -1,0 +1,34 @@
+// A constant keeps the claims of its parameter's type.
+type Even = Int where self mod 2 == 0;
+type Page(rows: Even, wide: Bool = false);
+
+const most: Int = 7;
+
+@allows(rule)
+note even(n: Even = 5); //~ E-NOTE-ARG
+
+@allows(rule)
+note page(of: Page, sizes: List[Even]);
+
+state n: Int = 0;
+
+fn broken() -> Int = { fail Broken; }
+
+@even(3) //~ E-NOTE-ARG
+rule odd() = { n = 1; }
+
+@even(most) //~ E-NOTE-ARG
+rule odd_by_name() = { n = 1; }
+
+@even(broken()) //~ E-NOTE-ARG
+rule none() = { n = 1; }
+
+@page(Page(3)) //~ E-CLAIM
+rule odd_inside() = { n = 1; }
+
+@page(Page(4), 2, 3) //~ E-NOTE-ARG
+rule odd_in_a_list() = { n = 1; }
+
+@even(most + 1)
+@page(Page(4, wide: true), 2, 4)
+rule right() = { n = 1; }

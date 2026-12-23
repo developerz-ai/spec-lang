@@ -1,0 +1,62 @@
+// drone.plan: the points of a plan as somebody writes them: `0,10 20,10 20.5,20` is three of them, how far along and
+// how high, in metres.
+use drone.pilot.Point;
+
+const DIGITS: List[Text] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+@why("no point is as far off as this")
+const FAR: Int = 1000;
+
+const MOST_POINTS: Int = 20;
+
+@cases(
+  ("0,10 20,10") -> [Point(0m, z: 10m), Point(20m, z: 10m)],
+  (" 0,10   -2.5,0.25 ") -> [Point(0m, z: 10m), Point(-2.5m, z: 0.25m)],
+  ("0,10") -> fail NoPlan,
+  ("") -> fail NoPlan,
+  ("0,10 20") -> fail NoPlan,
+  ("0,10 20,10,5") -> fail NoPlan,
+  ("0,10 x,10") -> fail NoPlan,
+  ("0,10 1.,10") -> fail NoPlan,
+  ("0,10 1.2.3,10") -> fail NoPlan,
+  ("0,10 1.2345,10") -> fail NoPlan,
+  ("0,10 --1,10") -> fail NoPlan,
+  ("0,10 1000,10") -> fail NoPlan,
+)
+@fails(NoPlan)
+pub fn read(plan: Text) -> List[Point] = {
+  let words = plan.split(" ").filter(it != "");
+  if words.size < 2 or words.size > MOST_POINTS { fail NoPlan; }
+  return words.map(w => point(w));
+}
+
+fn point(w: Text) -> Point = {
+  let parts = w.split(",");
+  if parts.size != 2 { fail NoPlan; }
+  return Point(metres(parts[0]), z: metres(parts[1]));
+}
+
+@why("whole metres, or with up to three places behind the point")
+fn metres(t: Text) -> Float[m] = {
+  let below = t.starts_with("-");
+  let parts = (if below then t.drop(1) else t).split(".");
+  if parts.size > 2 { fail NoPlan; }
+  let places = parts.get(1) else "000";
+  if places.size > 3 { fail NoPlan; }
+  let whole = whole_number(parts[0]);
+  if whole >= FAR { fail NoPlan; }
+  let size = (whole * 1000 + whole_number(places) * 10 ^ (3 - places.size)).float * 1mm;
+  return if below then -size else size;
+}
+
+fn whole_number(t: Text) -> Int = {
+  if t.size == 0 { fail NoPlan; }
+  let letters = (0..<t.size).map(i => t.drop(i).take(1));
+  return letters.fold(0, (n, c) => 10 * n + (DIGITS.position(it == c) else fail NoPlan));
+}
+
+test the_most_points = {
+  let points = (1..=MOST_POINTS).map(n => "{n},10").join(" ");
+  assert read(points).size == MOST_POINTS;
+  read("{points} 0,10") -> fail NoPlan;
+}

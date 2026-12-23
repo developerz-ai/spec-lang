@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build every backend, or the ones named: bin/build rust cpp
 set -euo pipefail
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../../../scripts/lib/help.sh"
 cd "$(dirname "$0")/.."
 backends=("$@"); [ ${#backends[@]} -eq 0 ] && backends=(rust bun ruby cpp)
 for b in "${backends[@]}"; do

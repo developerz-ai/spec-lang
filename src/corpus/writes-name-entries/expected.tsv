@@ -1,0 +1,4 @@
+cells.a_write_to_another_entry_stops	fail	E-CLAIM
+cells.a_key_is_read_before_the_rule	fail	E-CLAIM
+cells.a_call_for_another_entry_stops	fail	E-CLAIM
+cells.an_item_of_a_set_is_an_entry	fail	E-CLAIM

@@ -1,0 +1,53 @@
+// In a trace the rule of a timer is a step when it changed a state, refused, or made something run.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+event rang(n: Int);
+
+event lost(n: Int);
+
+@on(rang)
+rule mark(n: 0..=1000000000000000000) = {
+  log.push("mark {n}");
+}
+
+@on(every(2000000000ns))
+rule loud() = {
+  rang.emit(1);
+}
+
+@on(every(3000000000ns))
+rule unheard() = {
+  lost.emit(1);
+}
+
+@idempotent(n)
+@retry(3, backoff: 100000000000ns)
+task sleeps(n: 0..=3) = {
+  fail Never;
+}
+
+@on(every(5000000000ns))
+rule starts() = {
+  sleeps.start(1);
+}
+
+test in_a_test = {
+  clock.advance(6000000000ns);
+  log.drop(0) -> ["mark 1", "mark 1", "mark 1"];
+}
+
+law loud_1(t: Trace[loud]) = t.states.size == t.steps.size + 1;
+
+law loud_2(t: Trace[loud]) = t.states.size == t.steps.size + 1;
+
+law unheard_1(t: Trace[unheard]) = t.states.size == t.steps.size + 1;
+
+law starts_1(t: Trace[starts]) = t.states.size == t.steps.size + 1;
+
+law starts_2(t: Trace[starts]) = t.states.size == t.steps.size + 1;
+
+law w1(t: Trace[loud | unheard | starts]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[loud | unheard | starts]) = t.states.size == t.steps.size + 1;

@@ -46,13 +46,10 @@ export class BoolType extends Type<boolean> {
   }
 }
 
-export class IntType extends Type<Int> {
-  readonly key: string = "Int";
+/** A type whose values are whole numbers: `Int`, and every type stored as one. */
+export abstract class WholeType extends Type<Int> {
   compare(a: Int, b: Int): number {
     return a < b ? -1 : a > b ? 1 : 0;
-  }
-  show(v: Int): string {
-    return v.toString();
   }
   /** No result is too large; a number from outside the program can be. */
   override conform(v: Int): string | undefined {
@@ -60,8 +57,15 @@ export class IntType extends Type<Int> {
   }
 }
 
+export class IntType extends WholeType {
+  readonly key: string = "Int";
+  show(v: Int): string {
+    return v.toString();
+  }
+}
+
 export class TextType extends Type<string> {
-  readonly key = "Text";
+  readonly key: string = "Text";
   compare(a: string, b: string): number {
     return sign(compareText(a, b));
   }
@@ -195,6 +199,7 @@ export class ListType<T> extends Type<readonly T[]> {
 
 export class SetType<T> extends Type<OrdSet<T>> {
   readonly key: string;
+  private readonly known = new Known();
   constructor(readonly of: Type<T>) {
     super();
     this.key = `Set[${of.key}]`;
@@ -209,12 +214,13 @@ export class SetType<T> extends Type<OrdSet<T>> {
       .join(", ")})`;
   }
   override conform(v: OrdSet<T>): string | undefined {
-    return conformItems(() => this.of, v);
+    return this.known.conform(v, () => conformItems(() => this.of, v));
   }
 }
 
 export class MapType<K, V> extends Type<OrdMap<K, V>> {
   readonly key: string;
+  private readonly known = new Known();
   constructor(
     readonly keys: Type<K>,
     readonly values: Type<V>,
@@ -236,7 +242,10 @@ export class MapType<K, V> extends Type<OrdMap<K, V>> {
     return `Map(${[...v].map(([k, x]) => `${this.keys.show(k)} -> ${this.values.show(x)}`).join(", ")})`;
   }
   override conform(v: OrdMap<K, V>): string | undefined {
-    return conformItems(() => this.keys, v.keys()) ?? conformItems(() => this.values, v.values());
+    return this.known.conform(
+      v,
+      () => conformItems(() => this.keys, v.keys()) ?? conformItems(() => this.values, v.values()),
+    );
   }
 }
 
@@ -269,6 +278,8 @@ export interface Field {
   readonly type: Type;
   /** Evaluated when the field is not given. */
   readonly default?: () => unknown;
+  /** Who may see what is in it: 1 is `@pii`, 2 `@secret`, 3 both. */
+  readonly labels?: number;
 }
 
 export function field(name: string, prop: string, type: Type, fallback?: () => unknown): Field {
@@ -306,15 +317,32 @@ function build(fields: readonly Field[], args: readonly unknown[], into: Record<
       v = f.default();
     }
     const why = f.type.conform(v);
-    if (why !== undefined) throw new ClaimBroken(`field \`${f.name}\`: ${why}`);
+    if (why !== undefined) throw new ClaimBroken(`field \`${f.name}\``, why);
     into[f.prop] = v;
   });
 }
 
-/** A value broke its declared type (`E-CLAIM`). */
+let hides = false;
+
+/** From here on no message says a value: the program has some with a label. */
+export function hideValues(): void {
+  hides = true;
+}
+
+/** Whether the program has values with a label. */
+export function hidesValues(): boolean {
+  return hides;
+}
+
+/** `text`, which says a value; where values are hidden, that there is one. */
+export function said(text: string): string {
+  return hides ? "not said, for the program has values with a label" : text;
+}
+
+/** A value broke its declared type (`E-CLAIM`): which one, and why. */
 export class ClaimBroken extends Stop {
-  constructor(message: string) {
-    super("E-CLAIM", message);
+  constructor(what: string, why: string) {
+    super("E-CLAIM", `${what}: ${said(why)}`);
   }
 }
 
@@ -322,14 +350,13 @@ export class ClaimBroken extends Stop {
 abstract class Named<T> extends Type<T> {
   readonly key: string;
   constructor(
-    /** `module.Name`. */
+    /** `module.Name`, of an instance `module.Name[Int]`. */
     readonly qualified: string,
+    /** As the source has it, which `show` writes. */
+    readonly name: string = qualified.slice(qualified.lastIndexOf(".") + 1),
   ) {
     super();
     this.key = `Named(${qualified})`;
-  }
-  get name(): string {
-    return this.qualified.slice(this.qualified.lastIndexOf(".") + 1);
   }
 }
 
@@ -339,8 +366,9 @@ export class RecordType<T> extends Named<T> {
   constructor(
     qualified: string,
     private readonly declare: () => readonly Field[],
+    name?: string,
   ) {
-    super(qualified);
+    super(qualified, name);
   }
   get fields(): readonly Field[] {
     this.cached ??= this.declare();
@@ -358,7 +386,7 @@ export class RecordType<T> extends Named<T> {
     for (const [prop, v] of Object.entries(changes)) {
       const f = this.fields.find((x) => x.prop === prop);
       const why = f?.type.conform(v);
-      if (f !== undefined && why !== undefined) throw new ClaimBroken(`field \`${f.name}\`: ${why}`);
+      if (f !== undefined && why !== undefined) throw new ClaimBroken(`field \`${f.name}\``, why);
       out[prop] = v;
     }
     return out as T;
@@ -387,13 +415,16 @@ export function variant(name: string, fields: readonly Field[] = []): Variant {
 export class SumType<T extends { readonly kind: string }> extends Named<T> {
   private cached: readonly Variant[] | undefined;
   private index: ReadonlyMap<string, number> | undefined;
+  /** The one value of each variant without fields. */
+  private readonly plain = new Map<string, T>();
   constructor(
     qualified: string,
     private readonly declare: () => readonly Variant[],
     /** `Option` and `Result`: declared by the language; their payload is checked where they are used. */
     readonly builtin = false,
+    name?: string,
   ) {
-    super(qualified);
+    super(qualified, name);
   }
   get variants(): readonly Variant[] {
     this.cached ??= this.declare();
@@ -408,8 +439,12 @@ export class SumType<T extends { readonly kind: string }> extends Named<T> {
     return this.variants[this.rank(v.kind)];
   }
   make(kind: string, args: readonly unknown[] = []): T {
+    const plain = this.plain.get(kind);
+    if (plain !== undefined) return plain;
+    const fields = this.variants[this.rank(kind)]?.fields ?? [];
     const out: Record<string, unknown> = { kind };
-    build(this.variants[this.rank(kind)]?.fields ?? [], args, out);
+    build(fields, args, out);
+    if (fields.length === 0) this.plain.set(kind, out as T);
     return out as T;
   }
   compare(a: T, b: T): number {
@@ -435,8 +470,9 @@ export class AliasType<T> extends Named<T> {
   constructor(
     qualified: string,
     private readonly declare: () => Type<T>,
+    name?: string,
   ) {
-    super(qualified);
+    super(qualified, name);
   }
   get of(): Type<T> {
     this.cached ??= this.declare();
@@ -539,7 +575,7 @@ export const func = new FuncType();
 /** Composite types are made once per element type, so equal types are one object. */
 const made = new Map<string, Type>();
 
-function once<T extends Type>(key: string, make: () => T): T {
+export function once<T extends Type>(key: string, make: () => T): T {
   let t = made.get(key);
   if (t === undefined) {
     t = make();
@@ -589,32 +625,33 @@ export function where<T>(base: Type<T>, claim: Claim<T>): WhereType<T> {
   return once(`Where(${base.key},${claim.id})`, () => new WhereType(base, claim));
 }
 
-export function record<T>(qualified: string, fields: () => readonly Field[]): RecordType<T> {
-  return new RecordType(qualified, fields);
+export function record<T>(qualified: string, fields: () => readonly Field[], name?: string): RecordType<T> {
+  return new RecordType(qualified, fields, name);
 }
 
 export function oneOf<T extends { readonly kind: string }>(
   qualified: string,
   variants: () => readonly Variant[],
+  name?: string,
 ): SumType<T> {
-  return new SumType(qualified, variants);
+  return new SumType(qualified, variants, false, name);
 }
 
-export function alias<T>(qualified: string, of: () => Type<T>): AliasType<T> {
-  return new AliasType(qualified, of);
+export function alias<T>(qualified: string, of: () => Type<T>, name?: string): AliasType<T> {
+  return new AliasType(qualified, of, name);
 }
 
 /** The value, when it conforms to `type`; else evaluation stops (`E-CLAIM`). */
 export function check<T>(type: Type<T>, v: T, what = "the value"): T {
   const why = type.conform(v);
-  if (why !== undefined) throw new ClaimBroken(`${what}: ${why}`);
+  if (why !== undefined) throw new ClaimBroken(what, why);
   return v;
 }
 
 /** The value, when the claim holds of it: asked of what is around a changed part, whose own type has said yes. */
 export function keep<T>(claim: Claim<T>, v: T): T {
   const why = claim.broken(v, anyType);
-  if (why !== undefined) throw new ClaimBroken(`the value: ${why}`);
+  if (why !== undefined) throw new ClaimBroken("the value", why);
   return v;
 }
 
@@ -635,6 +672,11 @@ export function fieldOf<T>(v: { readonly kind: string }, prop: string): T {
 /** A `match` none of whose arms matches. */
 export function noMatch(): never {
   return stop("E-RUNTIME", "no arm matches");
+}
+
+/** The end of a body that every path has left before. */
+export function unreachable(): never {
+  return stop("E-RUNTIME", "the end of a body that has a value");
 }
 
 /** A constant: computed once, on first use. */

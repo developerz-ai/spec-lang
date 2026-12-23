@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Chess: bin/chess <rust|bun|ruby|cpp> plays in the terminal against that program; bin/chess <backend> <command>... runs
+# one command of it (--help lists them); bin/chess page [<port>] opens the page. bin/check apps builds all of it.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+if [ "${1:-}" = page ]; then exec bun "$root/scripts/serve.ts" "${@:2}"; fi
+
+# shellcheck source=scripts/lib/poc.sh
+source "$root/../../scripts/lib/poc.sh"
+exe=$(program "$root" "$@")
+if [ $# -gt 1 ]; then exec "$exe" "${@:2}"; fi
+
+echo "Your move as e2e4 or Nf3. Also: new, back, claim, score, answer (it moves for you), quit."
+"$exe" show
+while read -rp "> " line; do
+  case $line in
+    "") ;;
+    quit) break ;;
+    new | back | claim | score | answer) "$exe" "$line" || true ;;
+    *) if "$exe" play "$line" >/dev/null; then "$exe" answer || true; fi ;;
+  esac
+done

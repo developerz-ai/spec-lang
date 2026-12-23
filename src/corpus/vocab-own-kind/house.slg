@@ -1,0 +1,55 @@
+// Words this program adds for itself. Each child of a kind is a declaration; `this` is what a use declares, and any
+// other child is `seats.up` for a use named `seats`.
+use vocab;
+
+@allows(counter)
+note refills(to: Int = 0);
+
+@allows(counter)
+note named(as: Text);
+
+@allows(answer)
+note once();
+
+@why("a number that goes up to a limit and no further")
+@allows(module)
+kind counter -> Int {
+  pub state this: Int = 0;
+
+  pub const most: Int = body;
+
+  pub const label: Text = if given(named) then named.as else path(this);
+
+  @why("one step up, all of it or none")
+  @uses(this.write)
+  @guard(this + by <= this.most else Full)
+  pub rule up(by: 1..=100) -> Int = {
+    let next = this + by;
+    this = next;
+    return next;
+  }
+
+  @when(given(refills))
+  @why("back to where a refill ends")
+  @uses(this.write)
+  pub rule refill() = {
+    this = refills.to;
+  }
+
+  pub fn double() -> Int = twice(this);
+
+  law within(t: Trace[this.up]) =
+    t.states.all(s => s.this <= this.most);
+}
+
+@why("a fn that tells of its argument what the text says")
+@allows(module)
+kind answer[T](given_with: List[Field]) -> T {
+  pub fn this(given_with) -> T = body;
+
+  @when(not given(once) and path(this) != "hall.nobody")
+  pub fn again(given_with) -> List[T] = [this(given_with), this(given_with)];
+}
+
+// A template means this one by `twice`, whatever a module that uses its kind calls so.
+fn twice(n: Int) -> Int = n + n;

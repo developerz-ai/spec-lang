@@ -1,91 +1,135 @@
 //! Libraries a program loads: what `use <name>;` adds when no module of the
 //! project has that name (decisions 008 and 009).
 //!
-//! A library is the directory `libs/<name>/`, found on the search path
-//! ([`LibPath`]). The toolchain reads three files of it and knows nothing of
-//! any library by name:
+//! A library is the directory `libs/<name>/`, found on the search path ([`LibPath`]), and one module, `<name>`. The
+//! toolchain reads three files of it, of which it has one of the first two, and knows nothing of any library by name:
 //!
-//! * `vocab.slg`: the notes (`@allows(app) note bin(name: Text);`), triggers
-//!   (`@allows(on) note cli(command: Text);`), handlers with their operations
-//!   (`handler out { rule line(text: Text); test text -> Text; }`), types for
-//!   note parameters, at most one app shape (`app Game(start: rule, ...)`),
-//!   and `use other.handler;` to offer another library's handler;
-//! * `contract.slg`: ordinary declarations, usually `foreign`, loaded as the
-//!   module `<name>` when it declares anything;
-//! * `pretend.slg`: `handler Name(state) = { op -> reply; ... }`, what the
-//!   engine runs for each operation in tests.
+//! * `vocab.slg`: its words. Notes (`@allows(app) note bin(name: Text);`), triggers (`@allows(on) note cli(command:
+//!   Text);`), handlers with their operations (`handler out { rule line(text: Text); test text -> Text; }`), at most one
+//!   app shape (`app Game(start: rule, ...)`), the types and functions these are made of, and `use other.word;` to
+//!   offer another library's handler, note or kind;
+//! * `contract.slg`: ordinary declarations, `foreign` ones among them;
+//! * `pretend.slg`: `handler Name(state) = { op -> reply; ... }`, what the engine runs for each operation in tests.
 //!
-//! What a note, trigger or app shape means beyond its form belongs to the
-//! library's runtime (`real/`), which reads the app as data.
+//! A module of a program declares words as a library does, in its one file. Whoever `use`s a library or a module has
+//! its words by their bare names.
+//!
+//! What a note, trigger or app shape means beyond its form belongs to the library's runtime (`real/`), which reads the
+//! app as data. What a library declares is in the tables of the program, its words in the module it is
+//! ([`crate::Module::words`]).
 
-use crate::expr::Expr;
-use crate::ids::{DeclRef, HandlerId, ModuleId};
+use crate::ids::ModuleId;
+use crate::libfiles;
 use crate::load::LoadFailure;
-use crate::program::Param;
-use crate::ty::Ty;
-use spec_lang_syntax::Span;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// Where `use <name>;` looks for `libs/<name>/`, in order.
+/// Where `use <name>;` looks for `<name>/`, in order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LibPath {
+    /// Directories that hold libraries: `libs/`.
     pub dirs: Vec<PathBuf>,
     /// Files held in memory, by path (`libs/cli/vocab.slg`), read before the
     /// disk: how a host without one gives its libraries.
     pub files: BTreeMap<PathBuf, String>,
+    /// Behind these, the libraries that are part of the toolchain.
+    pub bundled: bool,
 }
 
 /// The environment variable that adds library roots: directories that hold
-/// `<name>/vocab.slg`, separated like `PATH`.
+/// `<name>/`, separated like `PATH`.
 pub const LIBS_ENV: &str = "SPEC_LANG_LIBS";
 
 impl LibPath {
     /// The search path for a project at `project` (a directory or a file):
     /// first every `libs/` directory in the project's ancestors, nearest first
     /// (the project's own directory is not searched: its files are modules);
-    /// then each directory of [`LIBS_ENV`]; then [`LibPath::builtin`].
+    /// then [`LibPath::from_env`].
     pub fn for_project(project: &Path) -> Self {
         let start = if project.is_file() { project.parent() } else { Some(project) };
-        let mut dirs: Vec<PathBuf> = Vec::new();
         let absolute = start.map(|s| std::fs::canonicalize(s).unwrap_or_else(|_| s.to_path_buf()));
-        for dir in absolute.iter().flat_map(|s| s.ancestors().skip(1)) {
-            let libs = dir.join("libs");
-            if libs.is_dir() {
-                dirs.push(libs);
-            }
-        }
-        let mut path = LibPath { dirs, ..Self::default() };
-        path.dirs.extend(Self::from_env().dirs);
+        let above = absolute.iter().flat_map(|s| s.ancestors().skip(1)).map(|dir| dir.join("libs"));
+        let mut path = Self::from_env();
+        path.dirs = above.filter(|libs| libs.is_dir()).chain(path.dirs).collect();
         path
     }
 
-    /// The search path without a project: [`LIBS_ENV`], then [`LibPath::builtin`].
+    /// The search path without a project: each directory of [`LIBS_ENV`], then the toolchain's own.
     pub fn from_env() -> Self {
-        let mut dirs: Vec<PathBuf> =
-            std::env::var_os(LIBS_ENV).map(|v| std::env::split_paths(&v).collect()).unwrap_or_default();
-        dirs.push(Self::builtin());
-        LibPath { dirs, ..Self::default() }
+        let dirs = std::env::var_os(LIBS_ENV).map(|v| std::env::split_paths(&v).collect());
+        LibPath { dirs: dirs.unwrap_or_default(), ..Self::bundled() }
     }
 
-    /// The `libs/` of the repository this toolchain was built from.
-    /// Temporary: until packages come over git (decision 007), the libraries
-    /// travel with the toolchain's checkout.
-    pub fn builtin() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../libs")
+    /// The libraries of the toolchain alone: nothing is read from a disk.
+    pub fn bundled() -> Self {
+        LibPath { bundled: true, ..Self::default() }
     }
 
-    /// The directory of library `name`: the first root holding `name/vocab.slg`.
-    pub fn find(&self, name: &str) -> Option<PathBuf> {
-        self.dirs.iter().map(|d| d.join(name)).find(|d| self.is_file(&d.join("vocab.slg")))
+    /// Where library `name` is: the first place holding its words, `vocab.slg`, or its declarations, `contract.slg`.
+    pub fn find(&self, name: &str) -> Option<LibFrom> {
+        let is_library = |from: &LibFrom| ["vocab.slg", "contract.slg"].iter().any(|f| self.has(from, name, f));
+        let dirs = self.dirs.iter().map(|d| LibFrom::Dir(d.join(name)));
+        dirs.chain(self.bundled.then_some(LibFrom::Bundled)).find(is_library)
     }
 
-    pub(crate) fn is_file(&self, path: &Path) -> bool {
-        self.files.contains_key(path) || path.is_file()
+    pub(crate) fn has(&self, from: &LibFrom, name: &str, file: &str) -> bool {
+        match from {
+            LibFrom::Bundled => libfiles::bundled(&format!("{name}/{file}")).is_some(),
+            LibFrom::Dir(dir) => {
+                let path = dir.join(file);
+                self.files.contains_key(&path) || path.is_file()
+            }
+        }
     }
 
-    pub(crate) fn read(&self, path: &Path) -> Result<String, LoadFailure> {
-        self.files.get(path).map_or_else(|| crate::load::read(path), |text| Ok(text.clone()))
+    /// The text of a file that a library found here has.
+    pub(crate) fn read(&self, from: &LibFrom, name: &str, file: &str) -> Result<String, LoadFailure> {
+        let path = PathBuf::from(from.path(name)).join(file);
+        let held = match from {
+            LibFrom::Bundled => libfiles::bundled(&format!("{name}/{file}")),
+            LibFrom::Dir(_) => self.files.get(&path).map(String::as_str),
+        };
+        held.map_or_else(|| crate::load::read(&path), |text| Ok(text.to_string()))
+    }
+
+    /// The text of `file` of library `name`, also of `core`, which no `use` names.
+    pub fn text_of(&self, name: &str, file: &str) -> Option<String> {
+        if name == "core" {
+            return crate::lower::core::FILES.iter().find(|(f, _)| *f == file).map(|(_, text)| text.to_string());
+        }
+        let from = self.find(name)?;
+        self.has(&from, name, file).then(|| self.read(&from, name, file).ok())?
+    }
+
+    /// The programs in `tests/` of library `name`, by their paths from where the libraries are. One of the toolchain
+    /// has none here: they are no part of what a `use` reads.
+    pub fn suite_of(&self, name: &str) -> Vec<(String, String)> {
+        let Some(LibFrom::Dir(dir)) = self.find(name) else { return Vec::new() };
+        let files = std::fs::read_dir(dir.join("tests")).into_iter().flatten().flatten().map(|entry| entry.path());
+        let programs = files.filter(|path| path.extension().is_some_and(|x| x == "slg"));
+        let named = programs.filter_map(|path| {
+            let file = path.file_name()?.to_string_lossy().into_owned();
+            Some((format!("libs/{name}/tests/{file}"), std::fs::read_to_string(path).ok()?))
+        });
+        let mut suite: Vec<(String, String)> = named.collect();
+        suite.sort();
+        suite
+    }
+
+    /// The names of the libraries that a `use` finds here, by the alphabet. `core` is had without one.
+    pub fn names(&self) -> Vec<String> {
+        let own = if self.bundled { libfiles::names() } else { Vec::new() };
+        let found = self.dirs.iter().filter_map(|dir| std::fs::read_dir(dir).ok()).flatten().flatten();
+        let found = found.map(|entry| entry.file_name().to_string_lossy().into_owned());
+        let all: std::collections::BTreeSet<String> = own.into_iter().map(str::to_string).chain(found).collect();
+        all.into_iter().filter(|name| name != "core" && self.find(name).is_some()).collect()
+    }
+
+    /// The places, for a `use` that found nothing.
+    pub(crate) fn places(&self) -> String {
+        let dirs = self.dirs.iter().map(|d| d.display().to_string());
+        let own = self.bundled.then(|| format!("the toolchain ({})", libfiles::names().join(", ")));
+        dirs.chain(own).collect::<Vec<_>>().join(", ")
     }
 }
 
@@ -93,249 +137,35 @@ impl LibPath {
 #[derive(Debug)]
 pub struct Library {
     pub name: String,
-    /// The directory it was loaded from, as found.
-    pub dir: String,
-    /// Its notes and triggers. A trigger is a note whose `allows` is `on`.
-    pub notes: Vec<NoteSig>,
-    /// The handlers a module that `use`s it may call: its own, then the ones
-    /// it offers from other libraries (`use cli.out;`).
-    pub handlers: Vec<HandlerId>,
-    /// `app Game(start: rule, ...)`: the parameters an app takes in a module
-    /// that uses this library.
-    pub app: Option<AppShape>,
-    /// `contract.slg`, when it declares anything: the module `<name>`.
-    pub contract: Option<ModuleId>,
-    /// SHA-256 over the name and the text of each of its files: all that a word of it can mean.
+    pub from: LibFrom,
+    /// SHA-256 over the name and the text of each of its files, and the hashes of the libraries it uses: all that a word
+    /// of it can mean.
     pub hash: [u8; 32],
+    /// The module its declarations and its words are in.
+    pub module: ModuleId,
 }
 
 impl Library {
-    /// A note or trigger by name that may stand on `kind` (`on` for a trigger).
-    pub fn note(&self, name: &str) -> Option<&NoteSig> {
-        self.notes.iter().find(|n| n.name == name)
+    /// The directory it is in, as a path of its files begins: for one of the toolchain, `libs/cli`.
+    pub fn path(&self) -> String {
+        self.from.path(&self.name)
     }
 }
 
-/// `@allows(app) note window(width: 1..=16384, height: 1..=16384, title: Text);`
-#[derive(Clone, Debug)]
-pub struct NoteSig {
-    pub library: String,
-    pub name: String,
-    /// The kinds it may stand on; `on` for a trigger inside `@on(...)`.
-    pub allows: Vec<String>,
-    pub params: Vec<NoteParam>,
-    pub span: Span,
-}
-
-impl NoteSig {
-    /// `@window(width: 1..=16384, height: 1..=16384, title: Text)`, for messages.
-    pub fn form(&self) -> String {
-        let params: Vec<String> = self.params.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect();
-        if self.allows.iter().any(|a| a == "on") {
-            format!("{}({})", self.name, params.join(", "))
-        } else {
-            format!("@{}({})", self.name, params.join(", "))
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct NoteParam {
-    pub name: String,
-    pub ty: NoteTy,
-}
-
-/// The types a note parameter may have.
+/// Where a library's files are.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NoteTy {
-    Text,
-    Int,
-    /// `1..=16384`, or with a unit, `1Hz..=1000Hz`: a whole number in range.
-    Range {
-        lo: i128,
-        hi: i128,
-        unit: Option<String>,
-    },
-    /// A sum declared by the library: `type Store = file(path: Text);`.
-    Choice {
-        name: String,
-        variants: Vec<NoteVariant>,
-    },
+pub enum LibFrom {
+    /// In the toolchain.
+    Bundled,
+    /// In this directory, as found.
+    Dir(PathBuf),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NoteVariant {
-    pub name: String,
-    pub params: Vec<(String, NoteTy)>,
-}
-
-impl std::fmt::Display for NoteTy {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl LibFrom {
+    pub fn path(&self, name: &str) -> String {
         match self {
-            NoteTy::Text => write!(f, "Text"),
-            NoteTy::Int => write!(f, "Int"),
-            NoteTy::Range { lo, hi, unit } => {
-                let u = unit.as_deref().unwrap_or("");
-                write!(f, "{lo}{u}..={hi}{u}")
-            }
-            NoteTy::Choice { name, .. } => write!(f, "{name}"),
+            LibFrom::Bundled => format!("libs/{name}"),
+            LibFrom::Dir(dir) => dir.display().to_string(),
         }
     }
-}
-
-/// A use of a library's note or trigger, its arguments checked against the
-/// [`NoteSig`]: `@bin("todo")`, `@on(cli("add"))`, `@on(tick(60Hz))`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NoteUse {
-    pub library: String,
-    pub name: String,
-    /// In parameter order, every parameter given.
-    pub args: Vec<NoteArg>,
-    pub span: Span,
-}
-
-/// What calls a rule from outside (`@on(...)`): a trigger of a library.
-pub type Trigger = NoteUse;
-
-impl NoteUse {
-    pub fn arg(&self, param: &str) -> Option<&NoteValue> {
-        self.args.iter().find(|a| a.param == param).map(|a| &a.value)
-    }
-
-    /// The text argument `param`, if it is one.
-    pub fn text(&self, param: &str) -> Option<&str> {
-        match self.arg(param) {
-            Some(NoteValue::Text(t)) => Some(t),
-            _ => None,
-        }
-    }
-}
-
-impl std::fmt::Display for NoteUse {
-    /// As written, arguments by position: `bin("todo")`, `store(file(".todo.json"))`.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let args: Vec<String> = self.args.iter().map(|a| a.value.to_string()).collect();
-        write!(f, "{}({})", self.name, args.join(", "))
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NoteArg {
-    pub param: String,
-    pub value: NoteValue,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NoteValue {
-    Int(i128),
-    /// A whole number with a unit: `60Hz`.
-    Num {
-        value: i128,
-        unit: String,
-    },
-    /// The text as written, without escapes processed.
-    Text(String),
-    /// A variant of a library type: `file(".todo.json")`.
-    Variant {
-        name: String,
-        args: Vec<NoteArg>,
-    },
-}
-
-impl std::fmt::Display for NoteValue {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            NoteValue::Int(n) => write!(f, "{n}"),
-            NoteValue::Num { value, unit } => write!(f, "{value}{unit}"),
-            NoteValue::Text(t) => write!(f, "\"{t}\""),
-            NoteValue::Variant { name, args } if args.is_empty() => write!(f, "{name}"),
-            NoteValue::Variant { name, args } => {
-                let args: Vec<String> = args.iter().map(|a| a.value.to_string()).collect();
-                write!(f, "{name}({})", args.join(", "))
-            }
-        }
-    }
-}
-
-/// `app Game(start: rule, @on(tick) tick: rule, input: fn, ...)` in a vocabulary.
-#[derive(Clone, Debug)]
-pub struct AppShape {
-    pub library: String,
-    pub name: String,
-    pub params: Vec<ShapeParam>,
-}
-
-#[derive(Clone, Debug)]
-pub struct ShapeParam {
-    pub name: String,
-    /// `rule` or `fn`: the kind of declaration it names.
-    pub kind: String,
-    /// `@on(tick)`: the rule it names carries this trigger of the library.
-    pub trigger: Option<String>,
-}
-
-/// One parameter of an app that has a library's shape: `tick: world.step`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AppField {
-    pub name: String,
-    pub decl: DeclRef,
-    pub span: Span,
-}
-
-/// `handler out { rule line(text: Text); test text -> Text; }`: a group of
-/// effects a library adds, its operations, and its pretend.
-#[derive(Debug)]
-pub struct Handler {
-    pub name: String,
-    pub library: String,
-    /// `@uses(out.write)` on the handler: the effect labels it adds. A
-    /// `foreign` declaration may state these and only these.
-    pub labels: Vec<String>,
-    pub ops: Vec<HandlerOp>,
-    /// What the engine runs; `None` when the library has no pretend for it.
-    pub pretend: Option<Pretend>,
-    pub span: Span,
-}
-
-#[derive(Debug)]
-pub struct HandlerOp {
-    pub name: String,
-    pub kind: OpKind,
-    /// `None`: read as a value (`out.text`); `Some`: called (`out.line(t)`).
-    pub params: Option<Vec<Param>>,
-    pub result: Option<Ty>,
-    /// `@uses(...)` on the operation: the effects a call has.
-    pub uses: Vec<String>,
-    pub span: Span,
-}
-
-/// Who may use an operation, from the kind it is declared with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OpKind {
-    /// Called by rules only: it changes the world outside.
-    Rule,
-    /// Called by any body.
-    Fn,
-    /// Read by tests only: a test handler.
-    Test,
-}
-
-/// `handler PretendOut(sent: mut List[Text] = []) = { out.line(text) -> ...; }`.
-#[derive(Debug)]
-pub struct Pretend {
-    pub name: String,
-    /// Its state: parameters with their starting values. A rule called from
-    /// outside commits or rolls back this state with the world.
-    pub state: Vec<Param>,
-    /// Per operation of the handler, in its order: the parameter names the
-    /// arm binds and its body. `None`: the pretend does not implement it.
-    pub arms: Vec<Option<PretendArm>>,
-    pub span: Span,
-}
-
-#[derive(Debug)]
-pub struct PretendArm {
-    pub params: Vec<String>,
-    pub body: Expr,
-    pub span: Span,
 }

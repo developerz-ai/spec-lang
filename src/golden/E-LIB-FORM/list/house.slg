@@ -1,0 +1,35 @@
+// What a template may ask of a list of a use, and what a copy may be. Each kind has one mistake, and one use.
+use vocab;
+
+@allows(of_size, of_none, many_of_one)
+@repeats
+note key(by: List[Name], loud: Bool = false);
+
+@allows(module)
+kind of_size { @each(n in size) const this: Int = 1; } //~ E-LIB-FORM
+
+@allows(module)
+kind not_in(data: List[Field]) { @each(data) const part: Int = 1; } //~ E-LIB-FORM
+
+@allows(module)
+kind many_of_one(data: List[Field]) { @each(f in data) const this: Int = 1; } //~ E-LIB-FORM
+
+@allows(module)
+kind of_none { const this: Bool = key.loud; } //~ E-LIB-FORM
+
+@allows(module)
+kind asked(data: List[Field]) { const this: Bool = data.sorted(f => f); } //~ E-LIB-FORM
+
+@allows(module)
+kind no_such(data: List[Field]) { const this: Bool = data.all(f => f.kind); } //~ E-LIB-FORM
+
+@allows(module)
+kind unknown(data: List[Field]) { const this: Int = [data.filter(f => size > 1)].size; } //~ E-LIB-FORM
+
+@allows(module)
+kind usual(data: List[Field]) { @each(f in data) const part: f.type = f.default; } //~ E-LIB-FORM
+
+@allows(module)
+kind two(data: List[Field]) { state this: Int = 0; state this: Bool = false; } //~ E-LIB-FORM
+
+const size: Int = 2;

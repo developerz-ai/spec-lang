@@ -3,46 +3,68 @@
 //!
 //! Each run is a pure function of its number (its seed comes from the base
 //! seed, the check's name and the number), so the merged result is the one
-//! a single thread would give: the failure with the smallest number, and a
-//! tally over every run up to it. Runs numbered above a known failure are
-//! skipped, which is the parallel form of stopping at the first failure.
+//! a single thread would give. Runs numbered above one that nothing can
+//! outweigh are skipped, which is the parallel form of stopping there.
 
 use crate::digest::{Digest, Record};
+use crate::outcome::Weight;
 use crate::stack::{spawn, with_stack};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// What one run gave: a count to add up (traces that started lawful, ...),
-/// a failure, if any, and its record when digests were asked for.
+/// What the runs of a check count together: how many started lawful, what they reached.
+pub trait Tally: Default + Send {
+    /// Take in what a later run counted.
+    fn add(&mut self, later: Self);
+}
+
+impl Tally for u32 {
+    fn add(&mut self, later: Self) {
+        *self += later;
+    }
+}
+
+/// What one run gave: what it counted, a failure, if any, and its record when digests were asked for.
 #[derive(Debug)]
-pub struct RunResult<F> {
-    pub tally: u32,
+pub struct RunResult<F, T = u32> {
+    pub tally: T,
     pub failure: Option<F>,
     pub record: Option<Record>,
 }
 
-/// The merged outcome: the lowest-numbered failure, and the tally of runs
-/// `0..=` that failure (or of all runs).
+/// The merged outcome: the run that speaks for the check, the lowest-numbered of the heaviest, and the tally of runs
+/// `0..=` it when it ended the search, else of all.
 #[derive(Debug)]
-pub struct Merged<F> {
+pub struct Merged<F, T = u32> {
     pub first: Option<(u32, F)>,
-    pub tally: u32,
+    pub tally: T,
     /// Of the records of every run, in the runs' order; `None` when a run failed or gave no record.
     pub digest: Option<Digest>,
 }
 
-/// Run `work(state, 0..n)` on `jobs` threads with the deep stack. Each worker
-/// has one state of its own from `start`; what a run gives must not depend on
-/// the runs its worker did before.
+/// [`decide`] where every failure weighs the same.
 pub fn first_failure<S, F: Send>(
     n: u32,
     jobs: usize,
     start: impl Fn() -> S + Sync,
     work: impl Fn(&mut S, u32) -> RunResult<F> + Sync,
 ) -> Merged<F> {
+    decide(n, jobs, |_| Weight::Failed, start, work)
+}
+
+/// Run `work(state, 0..n)` on `jobs` threads with the deep stack. Each worker
+/// has one state of its own from `start`; what a run gives must not depend on
+/// the runs its worker did before.
+pub fn decide<S, F: Send, T: Tally>(
+    n: u32,
+    jobs: usize,
+    weigh: impl Fn(&F) -> Weight + Sync,
+    start: impl Fn() -> S + Sync,
+    work: impl Fn(&mut S, u32) -> RunResult<F, T> + Sync,
+) -> Merged<F, T> {
     let next = AtomicU32::new(0);
     let bound = AtomicU32::new(u32::MAX);
-    let slots: Mutex<Vec<Option<RunResult<F>>>> = Mutex::new((0..n).map(|_| None).collect());
+    let slots: Mutex<Vec<Option<RunResult<F, T>>>> = Mutex::new((0..n).map(|_| None).collect());
     let worker = || {
         let mut state = start();
         loop {
@@ -51,7 +73,7 @@ pub fn first_failure<S, F: Send>(
                 break;
             }
             let r = work(&mut state, i);
-            if r.failure.is_some() {
+            if r.failure.as_ref().is_some_and(|f| weigh(f) == Weight::Failed) {
                 bound.fetch_min(i, Ordering::Relaxed);
             }
             if let Ok(mut s) = slots.lock() {
@@ -70,22 +92,30 @@ pub fn first_failure<S, F: Send>(
         }
     }
     let slots = slots.into_inner().unwrap_or_else(|e| e.into_inner());
-    let mut tally = 0;
+    let mut tally = T::default();
     let mut digest = Some(Digest::default());
-    for (i, slot) in slots.into_iter().enumerate() {
-        // Every run below the first failure was taken and finished: runs
-        // are handed out in order and only runs above a failure are skipped.
+    let mut first: Option<(u32, F)> = None;
+    for (i, slot) in (0..).zip(slots) {
+        // Every run below the first that failed was taken and finished: runs
+        // are handed out in order and only runs above it are skipped.
         let Some(r) = slot else { break };
-        tally += r.tally;
+        tally.add(r.tally);
         if let Some(f) = r.failure {
-            return Merged { first: Some((u32::try_from(i).unwrap_or(u32::MAX), f)), tally, digest: None };
+            let weight = weigh(&f);
+            if first.as_ref().is_none_or(|(_, heaviest)| weight > weigh(heaviest)) {
+                first = Some((i, f));
+            }
+            if weight == Weight::Failed {
+                break;
+            }
         }
         digest = digest.zip(r.record).map(|(mut digest, record)| {
             digest.add(&record);
             digest
         });
     }
-    Merged { first: None, tally, digest }
+    let digest = digest.filter(|_| first.is_none());
+    Merged { first, tally, digest }
 }
 
 #[cfg(test)]
@@ -108,6 +138,29 @@ mod tests {
         let m = first_failure(10, 4, || (), |(), _| RunResult::<()> { tally: 2, failure: None, record: None });
         assert!(m.first.is_none());
         assert_eq!(m.tally, 20);
+    }
+
+    /// Every pair of outcomes, the lighter run first and last, whatever the threads.
+    #[test]
+    fn the_heaviest_run_decides_then_the_lowest() {
+        let ends = [("B-FOREIGN", 0), ("F-BLOCKED", 1), ("F-TEST", 2), ("E-RUNTIME", 2), ("E-CLAIM", 2), ("E-GEN", 2)];
+        for jobs in [1, 2, 8] {
+            for (a, heavy_a) in ends {
+                for (b, heavy_b) in ends {
+                    let work = |(): &mut (), i| {
+                        let failure = [(17, a), (60, b)].iter().find(|(at, _)| *at == i).map(|(_, code)| *code);
+                        RunResult { tally: 1, failure, record: None }
+                    };
+                    let m = decide(100, jobs, |code| Weight::of(code), || (), work);
+                    let (first, ran) = match (heavy_a, heavy_b) {
+                        (2, _) => ((17, a), 18),
+                        (_, 2) => ((60, b), 61),
+                        (x, y) => (if y > x { (60, b) } else { (17, a) }, 100),
+                    };
+                    assert_eq!((m.first, m.tally), (Some(first), ran), "{a} then {b}, {jobs} threads");
+                }
+            }
+        }
     }
 
     #[test]

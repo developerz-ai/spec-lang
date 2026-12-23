@@ -1,0 +1,8 @@
+const number: Token = Token(1); //~ E-TYPE-MISMATCH
+const text: Token = "t1";       //~ E-TYPE-MISMATCH
+
+pub fn is_first(t: Token) -> Bool = t == "t1"; //~ E-TYPE-MISMATCH
+
+pub fn in_order(a: Token, b: Token) -> Bool = a < b; //~ E-TYPE-MISMATCH
+
+pub fn length(t: Token) -> Int = t.size; //~ E-TYPE-MISMATCH

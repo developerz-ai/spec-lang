@@ -211,8 +211,12 @@ impl<'t> Parser<'t> {
         let keyword = self.next().text;
         let name = self.primary()?;
         let ty = self.annotation()?;
-        self.expect("=")?;
-        let value = self.expr()?;
+        let value = if keyword == "let" && self.is(";") {
+            None
+        } else {
+            self.expect("=")?;
+            Some(self.expr()?)
+        };
         self.expect(";")?;
         Ok(Stmt::Let { export, keyword, name, ty, value })
     }
@@ -287,10 +291,11 @@ impl<'t> Parser<'t> {
             let sig = self.signature()?;
             return Ok(ClassMember::Method { name, sig, body: self.block()? });
         }
+        let later = self.eat("!");
         self.expect(":")?;
         let ty = self.ty()?;
         let value = if self.eat("=") { Some(self.expr()?) } else { None };
         self.expect(";")?;
-        Ok(ClassMember::Field { name, ty, value })
+        Ok(ClassMember::Field { name, later, ty, value })
     }
 }

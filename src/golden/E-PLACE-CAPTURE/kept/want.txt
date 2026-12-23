@@ -1,0 +1,11 @@
+parse   ok       
+check   error    1 error
+  error[E-PLACE-CAPTURE]: a lambda that is kept reads `sum`, a `var` around it
+    --> <dir>/main.slg:3:23-3:26  in main.counted body.stmt[1]
+    |
+  3 |   let more = x => x + sum * sum; //~ E-PLACE-CAPTURE
+    |                       ^^^
+     = edit: insert `let sum_now = sum; ` at 3:3
+     = edit: replace `sum` with `sum_now`
+     = edit: replace `sum` with `sum_now`
+     = it holds the value of this moment, whatever is written later: say so with a `let`

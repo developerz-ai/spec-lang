@@ -1,0 +1,12 @@
+state n: Int = 0;
+
+rule up(by: Int) = { n = n + by; }
+
+@given(n = 3) //~ E-PARSE
+test begins_at_three = { assert n == 3; }
+
+@given(n -> 3)
+test goes_up = {
+  up(by = 3); //~ E-PARSE
+  assert n == 6;
+}

@@ -1,0 +1,268 @@
+// sheet.calc: what a formula is worth, given what the cells it reads are worth. Pure: it knows no sheet and no order.
+
+use sheet.number;
+use sheet.number.Number;
+use sheet.formula;
+use sheet.formula.Expr;
+use sheet.formula.Reckoning;
+use sheet.formula.Comparing;
+use sheet.formula.Op;
+use sheet.formula.Func;
+use sheet.formula.Code;
+use sheet.value;
+use sheet.value.Value;
+use sheet.value.Trouble;
+use sheet.cell;
+use sheet.cell.Cell;
+use sheet.cell.Block;
+
+@why("the cells a formula reads and what they are worth; a cell that is not there is empty")
+pub type Sight = Map[Cell, Value];
+
+fn bad(c: Code) -> Value = Bad(Known(c));
+
+fn exact(n: Option[Number]) -> Value = match n {
+  Some(x) => Num(x);
+  none => bad(NoNumber);
+}
+
+@why("a value where a number is wanted: a text counts when it reads as one, nothing counts as 0")
+@cases(
+  Empty -> Num(Number(0)),
+  Flag(true) -> Num(Number(1)),
+  Str(" 1.5 ") -> Num(Number(3, under: 2)),
+  Str("") -> Bad(Known(NoValue)),
+  Str("one") -> Bad(Known(NoValue)),
+)
+fn as_number(v: Value) -> Value = match v {
+  Empty => Num(number.zero);
+  Num(_) => v;
+  Str(typed) => match number.read(typed) {
+    Some(n) => Num(number.worth(n));
+    none => bad(NoValue);
+  }
+  Flag(on) => Num(if on then number.one else number.zero);
+  Bad(_) => v;
+}
+
+@why("a value where a choice is wanted: any number but 0 says yes")
+@cases(
+  Empty -> Flag(false),
+  Num(Number(-1)) -> Flag(true),
+  Str("true") -> Flag(true),
+  Str("yes") -> Bad(Known(NoValue)),
+)
+fn as_flag(v: Value) -> Value = match v {
+  Empty => Flag(false);
+  Num(n) => Flag(n != number.zero);
+  Str(typed) => match formula.truth_named(typed) {
+    Some(on) => Flag(on);
+    none => bad(NoValue);
+  }
+  Flag(_) => v;
+  Bad(_) => v;
+}
+
+fn arithmetic(op: Reckoning, a: Number, b: Number) -> Value = match op {
+  Plus => exact(number.add(a, b: b));
+  Minus => exact(number.subtract(a, b: b));
+  Times => exact(number.multiply(a, b: b));
+  Over => if b.top == 0 then bad(DivZero) else exact(number.divide(a, b: b));
+  Power => power(a, b: b);
+}
+
+@why("whole powers only: any other has no exact answer. `0^0` has none that all agree on, so it is an error")
+fn power(a: Number, b: Number) -> Value = {
+  if b.under != 1 { return bad(NoNumber); }
+  if a == number.zero and b.top <= 0 { return bad(if b.top == 0 then NoNumber else DivZero); }
+  if b.top >= 0 { return exact(number.raise(a, times: b.top)); }
+  return match number.divide(number.one, b: a) {
+    Some(turned) => exact(number.raise(turned, times: -b.top));
+    none => bad(NoNumber);
+  }
+}
+
+@why("numbers before texts before FALSE before TRUE")
+fn place(v: Value) -> Int = match v {
+  Empty => 0;
+  Num(_) => 0;
+  Str(_) => 1;
+  Flag(_) => 2;
+  Bad(_) => 3;
+}
+
+@why("an empty cell beside another value is the nothing of its kind")
+fn beside(v: Value, other: Value) -> Value = match (v, other) {
+  (Empty, Str(_)) => Str("");
+  (Empty, Flag(_)) => Flag(false);
+  (Empty, _) => Num(number.zero);
+  _ => v;
+}
+
+@why("-1, 0 or 1; capitals and small letters are the same")
+@cases(
+  (Num(Number(1, under: 3)), Num(Number(1, under: 2))) -> -1,
+  (Str("ABC"), Str("abc")) -> 0,
+  (Str("b"), Str("ABC")) -> 1,
+  (Num(Number(9)), Str("1")) -> -1,
+  (Flag(false), Str("z")) -> 1,
+  (Flag(true), Flag(false)) -> 1,
+  (Empty, Num(Number(0))) -> 0,
+  (Str(""), Empty) -> 0,
+  (Empty, Flag(true)) -> -1,
+  (Empty, Empty) -> 0,
+)
+fn order(a: Value, b: Value) -> Int = match (beside(a, other: b), beside(b, other: a)) {
+  (Num(x), Num(y)) => sides(number.less(x, b: y), same: x == y);
+  (Str(x), Str(y)) => sides(x.lower() < y.lower(), same: x.lower() == y.lower());
+  (Flag(x), Flag(y)) => sides(y and not x, same: x == y);
+  _ => if place(a) < place(b) then -1 else 1;
+}
+
+fn sides(less: Bool, same: Bool) -> Int = if less then -1 else if same then 0 else 1;
+
+fn compared(op: Comparing, a: Value, b: Value) -> Bool = match op {
+  Same => order(a, b: b) == 0;
+  Differs => order(a, b: b) != 0;
+  Less => order(a, b: b) < 0;
+  AtMost => order(a, b: b) <= 0;
+  More => order(a, b: b) > 0;
+  AtLeast => order(a, b: b) >= 0;
+}
+
+@why("the left number is asked for first, so its error is the answer when both are wrong")
+fn reckoned(op: Reckoning, a: Value, b: Value) -> Value = match (as_number(a), as_number(b)) {
+  (Num(x), Num(y)) => arithmetic(op, a: x, b: y);
+  (Num(_), wrong) => wrong;
+  (wrong, _) => wrong;
+}
+
+@why("an error on either side is the answer, the left one first")
+fn combined(op: Op, a: Value, b: Value) -> Value = match (a, b, op) {
+  (Bad(_), _, _) => a;
+  (_, Bad(_), _) => b;
+  (_, _, Reckon(by)) => reckoned(by, a: a, b: b);
+  (_, _, Join) => Str("{value.text(a)}{value.text(b)}");
+  (_, _, Compare(by)) => Flag(compared(by, a: a, b: b));
+}
+
+@why("what a function is given: a written value counts as a number when it reads as one, but of cells only those that hold a number count, so a heading over a column does no harm")
+fn given(args: List[Expr], sight: Sight) -> List[Value] = args.flat_map(arg => {
+  return match arg {
+    Many(area) => seen(formula.block_of(area), sight: sight);
+    At(r) => seen(formula.just(r), sight: sight);
+    _ => [as_number(answer(arg, sight: sight))];
+  }
+});
+
+fn seen(b: Block, sight: Sight) -> List[Value] =
+  sight.keys.filter(cell.holds(b, at: it)).map(sight[it]).filter(it.is(Num(_)) or it.is(Bad(_)));
+
+fn number_in(v: Value) -> List[Number] = match v {
+  Num(n) => [n];
+  _ => [];
+}
+
+type Given = Numbers(are: List[Number]) | Wrong(is: Value);
+
+@why("the first error of what is given is the answer")
+fn numbers(args: List[Expr], sight: Sight) -> Given = {
+  let found = given(args, sight: sight);
+  return match found.find(it.is(Bad(_))) {
+    Some(error) => Wrong(error);
+    none => Numbers(found.flat_map(number_in(it)));
+  }
+}
+
+fn total(ns: List[Number]) -> Option[Number] = {
+  var sum = number.zero;
+  for n in ns {
+    let next = number.add(sum, b: n);
+    if next == none { return none; }
+    sum = next else number.zero;
+  }
+  return Some(sum);
+}
+
+fn mean(ns: List[Number]) -> Value = match total(ns) {
+  Some(sum) => exact(number.divide(sum, b: Number(ns.size)));
+  none => bad(NoNumber);
+}
+
+fn least(ns: List[Number]) -> Number =
+  ns.fold(ns.first else number.zero, (found, n) => if number.less(n, b: found) then n else found);
+
+fn most(ns: List[Number]) -> Number =
+  ns.fold(ns.first else number.zero, (found, n) => if number.less(found, b: n) then n else found);
+
+@why("the whole part of the second number says to how many decimals; more than eighteen either way do not fit")
+fn rounded(a: Value, b: Value) -> Value = match (as_number(a), as_number(b)) {
+  (Num(x), Num(y)) => {
+    let size = number.quotient(y.top.abs(), b: y.under);
+    if size > 18 { return bad(NoNumber); }
+    return exact(number.round(x, places: if y.top < 0 then -size else size));
+  }
+  (Num(_), wrong) => wrong;
+  (wrong, _) => wrong;
+}
+
+@why("only the branch taken is worked out, so `IF(B1=0,0,A1/B1)` never divides by zero")
+fn chosen(args: List[Expr], sight: Sight) -> Value = match as_flag(answer(args[0], sight: sight)) {
+  Flag(true) => answer(args[1], sight: sight);
+  Flag(false) => if args.size == 3 then answer(args[2], sight: sight) else Flag(false);
+  wrong => wrong;
+}
+
+@why("COUNT asks how many numbers there are, and an error is none of them; the others pass the first error on")
+fn called(f: Func, args: List[Expr], sight: Sight) -> Value = match f {
+  Sum => match numbers(args, sight: sight) {
+    Numbers(ns) => exact(total(ns));
+    Wrong(v) => v;
+  }
+  Min => match numbers(args, sight: sight) {
+    Numbers(ns) => Num(least(ns));
+    Wrong(v) => v;
+  }
+  Max => match numbers(args, sight: sight) {
+    Numbers(ns) => Num(most(ns));
+    Wrong(v) => v;
+  }
+  Average => match numbers(args, sight: sight) {
+    Numbers(ns) => if ns.size == 0 then bad(DivZero) else mean(ns);
+    Wrong(v) => v;
+  }
+  Count => Num(Number(given(args, sight: sight).flat_map(number_in(it)).size));
+  Round =>
+    if args.size == 2 then rounded(answer(args[0], sight: sight), b: answer(args[1], sight: sight))
+    else bad(NotThere);
+  If => if 2 <= args.size <= 3 then chosen(args, sight: sight) else bad(NotThere);
+}
+
+@why("a block of cells where one value is wanted has no answer: which of them would it be?")
+fn answer(e: Expr, sight: Sight) -> Value = match e {
+  Amount(n) => Num(number.worth(n));
+  Quote(t) => Str(t);
+  Truth(on) => Flag(on);
+  Fault(code) => bad(code);
+  At(r) => sight.get(formula.cell_of(r)) else Empty;
+  Many(_) => bad(NoValue);
+  Negated(x) => match as_number(answer(x, sight: sight)) {
+    Num(n) => Num(number.opposite(n));
+    wrong => wrong;
+  }
+  Percent(x) => match as_number(answer(x, sight: sight)) {
+    Num(n) => exact(number.percent(n));
+    wrong => wrong;
+  }
+  Two(op, a, b) => combined(op, a: answer(a, sight: sight), b: answer(b, sight: sight));
+  Call(f, args) => called(f, args: args, sight: sight);
+  Unknown(_, _) => bad(NoName);
+  Named(_) => bad(NoName);
+}
+
+@why("a formula always shows something: of an empty cell, 0")
+@fails(DivByZero)
+pub fn worth(e: Expr, sight: Sight) -> Value = {
+  let found = answer(e, sight: sight);
+  return if found == Empty then Num(number.zero) else found;
+}

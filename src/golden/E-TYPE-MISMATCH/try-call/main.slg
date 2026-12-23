@@ -1,0 +1,4 @@
+// It catches the failure of a call, so it takes one.
+fn pay(n: Int) -> Int = if n < 9 then n else fail Late;
+fn no_call(n: Int) -> Bool = try_call(pay(n) + 1).is(Ok(_)); //~ E-TYPE-MISMATCH
+fn a_name(n: Int) -> Bool = try_call(pay).is(Ok(_)); //~ E-NAME-KIND

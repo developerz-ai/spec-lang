@@ -1,0 +1,15 @@
+type Pair(a: Int, b: Int);
+state pair: Pair = Pair(a: 1, b: 2);
+state xs: List[Int] = [1, 2];
+
+rule swap(a: mut Int, b: mut Int) = {
+  let was = a;
+  a = b;
+  b = was;
+}
+rule widen(p: mut Pair, by: mut Int) = { p.a = p.a + by; by = 0; }
+
+rule fine() = { swap(mut pair.a, b: mut pair.b); swap(mut xs[0], b: mut xs[1]); }
+rule same() = { swap(mut pair.a, b: mut pair.a); } //~ E-PLACE-ALIAS
+rule inside() = { widen(mut pair, by: mut pair.b); } //~ E-PLACE-ALIAS
+rule either(i: 0..=1, j: 0..=1) = { swap(mut xs[i], b: mut xs[j]); } //~ E-PLACE-ALIAS

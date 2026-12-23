@@ -1,0 +1,174 @@
+// What the parts of a `database` call when they run. The suite, tests/, holds their laws.
+
+@why("a backup is there to be read back; when it was taken is all a program has to know to ask for it")
+pub type Backup(at: Time);
+
+type Times(every: Time where self > 0s, keep: Time);
+
+@why("kept for less than it takes until the next one, there would be times without any")
+pub type Schedule = Times where self.every <= self.keep;
+
+@why("what is older than `keep` goes, and nothing else")
+pub fn kept(backups: List[Backup], keep: Time, at: Time) -> List[Backup] =
+  backups.filter(it.at + keep >= at);
+
+@why("the newest that will do; none is an answer, and nothing is made up")
+pub fn chosen(backups: List[Backup], which: Which) -> Option[Backup] = {
+  let fit = match which {
+    Latest => backups;
+    By(t) => backups.filter(it.at <= t);
+  }
+  return if fit.size == 0 then none else Some(fit.max(it.at));
+}
+
+@why("what happened in a cloud, in order: all that a rehearsal of one has to remember")
+pub type Did =
+  Held(of: Text, what: Text)
+  | Took(of: Text, at: Time)
+  | Expired(of: Text, before: Time)
+  | Spoilt(of: Text, at: Time)
+  | Made(of: Text, from: Time)
+  | Destroyed(of: Text, from: Time);
+
+@why("what a database held when its backup of `from` was taken; none when that is gone, spoilt or was never taken")
+pub fn read_back(log: List[Did], of: Text, from: Time) -> Option[Text] = {
+  var holds = "";
+  var back: Option[Text] = none;
+  for did in log {
+    match did {
+      Held(db, what) => {
+        if db == of { holds = what; }
+      }
+      Took(db, at) => {
+        if db == of and at == from and back == none { back = Some(holds); }
+      }
+      Expired(db, before) => {
+        if db == of and from < before { back = none; }
+      }
+      Spoilt(db, at) => {
+        if db == of and at == from { return none; }
+      }
+      _ => {}
+    }
+  }
+  return back;
+}
+
+@why("the copies that somebody made and nobody destroyed: each of them costs money")
+pub fn undestroyed(log: List[Did]) -> Set[(Text, Time)] = {
+  var open: Set[(Text, Time)] = Set();
+  for did in log {
+    match did {
+      Made(of, from) => { open.insert((of, from)); }
+      Destroyed(of, from) => { open.remove((of, from)); }
+      _ => {}
+    }
+  }
+  return open;
+}
+
+@why("each way from one to the other that passes nobody twice, both ends included")
+pub fn ways(routes: List[(Text, Text)], from: Text, to: Text) -> List[List[Text]] =
+  on_from(routes, been: [from], to: to);
+
+fn on_from(routes: List[(Text, Text)], been: List[Text], to: Text) -> List[List[Text]] = {
+  let here = been.last else to;
+  if here == to { return [been]; }
+  var all: List[List[Text]] = [];
+  for next in called_by(routes, who: here) {
+    if not been.contains(next) { all = all + on_from(routes, been: been + [next], to: to); }
+  }
+  return all;
+}
+
+fn called_by(routes: List[(Text, Text)], who: Text) -> List[Text] = {
+  var all: List[Text] = [];
+  for route in routes.distinct() {
+    match route {
+      (a, b) => {
+        if a == who { all.push(b); }
+      }
+    }
+  }
+  return all;
+}
+
+@why("how a service stands: its pods, what one of them answers in a second, how long a lost one goes unnoticed and is missed, and how long one that has to go may take to end what it has begun")
+pub type Stand(
+  pods: 1..=1000,
+  each: 1..=1_000_000,
+  notice: Time where self >= 0s,
+  start: Time where self >= 0s,
+  ends: Time where self >= 0s = 0s,
+);
+
+@why("a pod that is gone: what it is asked from `at` until `noticed` nobody answers, and another stands for it from `back`, if a node is left")
+pub type Outage(pod: Int, at: Time, noticed: Time, back: Option[Time]);
+
+@why("a node that is gone from then on, with all that ran on it: it died, or it was taken away on purpose")
+pub type Loss(node: Int, at: Time, on_purpose: Bool = false);
+
+@why("pods are dealt to the nodes in turn; those of a lost node are dealt to the nodes that are left. A request `takes` its time: what a pod had begun and did not end is lost too, so it was asked in vain before it went")
+pub fn outages(s: Stand, nodes: 1..=1000, losses: List[Loss], takes: Time = 0s) -> List[Outage] = {
+  var left = (1..=nodes).list;
+  var on = (0..<s.pods).map(pod => dealt(left, turn: pod));
+  var out: List[Outage] = [];
+  for k in losses {
+    // One that dies ends nothing, and nobody knows it is gone. One that has to go is not asked any more.
+    let cut = k.at - (takes - (if k.on_purpose then s.ends else 0s)).max(0s);
+    let noticed = if k.on_purpose then k.at else k.at + s.notice;
+    if left.contains(k.node) {
+      left = left.filter(it != k.node);
+      var turn = 0;
+      for pod in 0..<s.pods {
+        if on.get(pod) == Some(Some(k.node)) {
+          let to = dealt(left, turn: turn);
+          let back = if to == none then none else Some(noticed + s.start);
+          out.push(Outage(pod, at: cut, noticed: noticed, back: back));
+          on = on.take(pod) + [to] + on.drop(pod + 1);
+          turn = turn + 1;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+@why("the node whose turn it is, none when no node is left")
+fn dealt(nodes: List[Int], turn: Int) -> Option[Int] = nodes.get(turn mod nodes.size else 0);
+
+@why("of the requests that begin at a moment the share that nobody answers: those that a lost pod is asked, and those that the living ones cannot carry")
+pub fn failing_at(s: Stand, load: Int, out: List[Outage], t: Time) -> Decimal = {
+  let gone = (0..<s.pods).filter(pod =>
+    out.any(o => o.pod == pod and o.at <= t and (o.back.is(none) or t < (o.back else t))));
+  let asked_in_vain =
+    gone.filter(pod => out.any(o => o.pod == pod and o.at <= t and t < o.noticed));
+  let alive = s.pods - gone.size;
+  let asked = alive + asked_in_vain.size;
+  if load <= 0 { return 0%; }
+  if alive == 0 { return 100%; }
+  let answered = (load * alive).min(s.each * alive * asked);
+  return 100% - answered * 1.0 / (load * asked * 1.0) else 100%;
+}
+
+@why("the share over the span that ends at `to`; between two changes it stays what it is")
+pub fn failing(s: Stand, load: Int, out: List[Outage], from: Time, to: Time) -> Decimal = {
+  let changes =
+    out.flat_map(o => [o.at, o.noticed, o.back else o.at]).filter(t => from < t and t < to);
+  var sum: Decimal = 0.0;
+  var since = from;
+  for t in (changes + [to]).distinct().sort(it) {
+    sum = sum + failing_at(s, load: load, out: out, t: since) * (t - since).div(1ns, floor);
+    since = t;
+  }
+  return sum / ((to - from).div(1ns, floor) * 1.0) else 0%;
+}
+
+pub type Bounds(least: Int, most: Int);
+
+@why("how many there may be")
+pub type Size = Bounds where 1 <= self.least and self.least <= self.most;
+
+@why("as many as keep each at `percent` of what it can carry, as the autoscaler of Kubernetes reckons, within the bounds")
+pub fn wanted(load: Int, each: Int, percent: Int, size: Size) -> Int =
+  ((load * 100).div(each * percent, ceil) else size.most).clamp(size.least, size.most);

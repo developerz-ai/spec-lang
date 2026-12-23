@@ -2,17 +2,21 @@
 //! pretends, and `program::Machine`: the world and the handlers, written
 //! through `rt::Atomic`, which takes both back on a failure.
 
-use crate::decls::{ModuleDecls, Unit, banner};
+use crate::decls::{ModuleDecls, Params, Unit, banner, origin, params, prologue};
 use crate::emit::{Declared, Fx, Gen, Ret};
-use crate::names::{HandlerNames, different, ident, path, string_literal};
+use crate::family::Family;
+use crate::names::{HandlerNames, PretendNames, different, ident, path, string_literal};
 use crate::reach::Reach;
-use spec_lang_ir::StateId;
-use spec_lang_lir::{Body, Extern, Handler, Info, LTy, Param};
+use crate::waits::members;
+use spec_lang_ir::{HandlerId, StateId};
+use spec_lang_lir::program::{HandlerOp, StateRole};
+use spec_lang_lir::{Body, Extern, Handler, Info, LTy, Param, Pretend, State, walk};
 use std::fmt::Write;
 
 /// The handlers a program can call, those with operations, and their names.
-pub fn handlers<'g>(g: &'g Gen<'_>) -> Vec<(&'g Handler, &'g HandlerNames)> {
-    g.lir.handlers.iter().zip(&g.names.handlers).filter(|(h, _)| !h.ops.is_empty()).collect()
+pub fn handlers<'g>(g: &'g Gen<'_>) -> Vec<(HandlerId, &'g Handler, &'g HandlerNames)> {
+    let all = g.lir.handlers.iter().zip(&g.names.handlers).enumerate();
+    all.filter(|(_, (h, _))| !h.ops.is_empty()).map(|(i, (h, names))| (HandlerId(i as u32), h, names)).collect()
 }
 
 /// A parameter list of a declaration without a body.
@@ -26,40 +30,76 @@ fn op_result(g: &Gen<'_>, t: &LTy) -> String {
     if *t == LTy::Unit { "void".into() } else { g.ty(t) }
 }
 
-fn handler_decl(g: &Gen<'_>, h: &Handler, names: &HandlerNames, out: &mut String) {
-    let HandlerNames { class, pretend, ops, state, .. } = names;
+/// An operation as a member function.
+fn signature(g: &Gen<'_>, o: &HandlerOp, name: &str) -> String {
+    format!("{} {name}({})", op_result(g, &o.result), declared_params(g, o.params.as_deref().unwrap_or(&[])))
+}
+
+fn handler_decl(g: &Gen<'_>, id: HandlerId, h: &Handler, names: &HandlerNames, out: &mut String) {
+    let HandlerNames { class, ops, pretends, .. } = names;
     let _ = writeln!(
         out,
-        "// handler {}.{}: what a rule may ask of the world outside. A library's runtime performs it in an app;",
-        h.library, h.name
+        "// handler {}.{}: what a rule may ask of the world outside. A runtime performs it in an app, in tests a\n\
+        // pretend does. Until one is installed every operation stops {}.\n\
+        class {class} {{\npublic:\nvirtual ~{class}() = default;",
+        h.library,
+        h.name,
+        g.lir.unanswered(id)
     );
-    let _ = writeln!(
-        out,
-        "// in tests its pretend does. Until one is installed every operation stops E-UNSUPPORTED.\nclass {class} {{\npublic:\nvirtual ~{class}() = default;"
-    );
-    let signature = |o: &spec_lang_lir::HandlerOp, name: &str| {
-        format!("{} {name}({})", op_result(g, &o.result), declared_params(g, o.params.as_deref().unwrap_or(&[])))
-    };
     for (o, name) in h.ops.iter().zip(ops) {
-        let _ = writeln!(out, "virtual {};", signature(o, name));
+        let _ = writeln!(out, "virtual {};", signature(g, o, name));
     }
     let _ = writeln!(
         out,
         "// A copy of the handler as it is now: what a refused rule goes back to.\nvirtual std::unique_ptr<{class}> clone() const;\n}};\n"
     );
-    let Some(p) = &h.pretend else { return };
+    for (p, names) in g.lir.answers(id).into_iter().zip(pretends) {
+        pretend_decl(g, h, p, class, ops, names, out);
+    }
+}
+
+/// What a pretend was told is a member only where an operation reads it.
+fn is_read(p: &Pretend, told: &Param) -> bool {
+    p.arms.iter().flatten().any(|arm| walk::locals(&arm.body).read.contains(&told.name))
+}
+
+/// Whether a pretend begins by a constructor: it is told something, or its state has claims to meet.
+fn is_told(g: &Gen<'_>, p: &Pretend) -> bool {
+    !p.config.is_empty() || p.state.iter().any(|s| g.checks(&s.check))
+}
+
+fn pretend_decl(
+    g: &Gen<'_>,
+    h: &Handler,
+    p: &Pretend,
+    handler: &str,
+    ops: &[String],
+    names: &PretendNames,
+    out: &mut String,
+) {
+    let class = &names.class;
     let _ = writeln!(
         out,
-        "// pretend {}: what tests run for `{}`.\nclass {pretend} final : public {class} {{\npublic:",
+        "// pretend {}: what tests run for `{}`.\nclass {class} final : public {handler} {{\npublic:",
         p.name, h.name
     );
-    for ((o, name), _) in h.ops.iter().zip(ops).zip(&p.arms).filter(|(_, arm)| arm.is_some()) {
-        let _ = writeln!(out, "{} override;", signature(o, name));
+    if is_told(g, p) {
+        let mut fx = Fx::new(g, None, p.span);
+        let defaulted = params(g, &mut fx, &p.config, None).defaulted;
+        let explicit = if p.config.is_empty() { "" } else { "explicit " };
+        let head = fx.resolve(&format!("{explicit}{class}({defaulted});\n"));
+        out.push_str(&head.replace("[[maybe_unused]] ", ""));
     }
-    let _ = writeln!(out, "std::unique_ptr<{class}> clone() const override;\n\nprivate:");
-    for (s, name) in p.state.iter().zip(state) {
+    for ((o, name), _) in h.ops.iter().zip(ops).zip(&p.arms).filter(|(_, arm)| arm.is_some()) {
+        let _ = writeln!(out, "{} override;", signature(g, o, name));
+    }
+    let _ = writeln!(out, "std::unique_ptr<{handler}> clone() const override;\n\nprivate:");
+    for (c, name) in p.config.iter().zip(&names.told).filter(|(c, _)| is_read(p, c)) {
+        let _ = writeln!(out, "{} {name};", g.dty(&c.check));
+    }
+    for (s, name) in p.state.iter().zip(&names.state) {
         let _ = write!(out, "{} {name}", g.dty(&s.check));
-        if let Some(d) = &s.default {
+        if let Some(d) = s.default.as_ref().filter(|_| !is_told(g, p)) {
             let mut fx = Fx::new(g, None, d.span);
             let value = fx.expr_typed(d);
             let _ = write!(out, " = {}", fx.resolve(&value));
@@ -69,39 +109,81 @@ fn handler_decl(g: &Gen<'_>, h: &Handler, names: &HandlerNames, out: &mut String
     out.push_str("};\n\n");
 }
 
-fn handler_impl(g: &Gen<'_>, h: &Handler, names: &HandlerNames, out: &mut String) {
-    let HandlerNames { class, pretend, ops, state, .. } = names;
+/// The constructor of a pretend: its configuration is bound as the arguments of a call are, then each state begins.
+fn told(g: &Gen<'_>, p: &Pretend, names: &PretendNames, out: &mut String) {
+    let mut fx = Fx::new(g, None, p.span);
+    names.told.iter().chain(&names.state).for_each(|n| fx.reserve(n));
+    let Params { plain, names: told, .. } = params(g, &mut fx, &p.config, None);
+    let mut body = String::new();
+    prologue(&mut fx, &p.config, &told, &mut body);
+    for (c, name) in p.config.iter().zip(&names.told).filter(|(c, _)| is_read(p, c)) {
+        let _ = writeln!(body, "{name} = {};", fx.local(&c.name));
+    }
+    for (s, name) in p.state.iter().zip(&names.state) {
+        fx.bind(&s.name, name);
+        if let Some(d) = &s.default {
+            let _ = writeln!(body, "{name} = {};", fx.expr_typed(d));
+        }
+        if let Some(c) = fx.conform(&s.check, name) {
+            let _ = writeln!(body, "rt::claim({c}, {});", string_literal(&format!("argument `{}`", s.name)));
+        }
+    }
+    let class = &names.class;
+    let _ = writeln!(out, "{}", fx.resolve(&format!("{class}::{class}({plain}) {{\n{body}}}\n")));
+}
+
+fn handler_impl(g: &Gen<'_>, id: HandlerId, h: &Handler, names: &HandlerNames, out: &mut String) {
+    let HandlerNames { class, ops, pretends, .. } = names;
     for (o, name) in h.ops.iter().zip(ops) {
         let ps = o.params.as_deref().unwrap_or(&[]);
         let unnamed: Vec<String> = ps.iter().map(|p| g.param_ty(&p.ty)).collect();
-        let what =
-            string_literal(&format!("`{}.{}`: no runtime of library `{}` is installed", h.name, o.name, h.library));
+        let what = string_literal(&format!("`{}.{}`: nothing answers for `{}`", h.name, o.name, h.library));
         let _ = writeln!(
             out,
-            "{} {class}::{name}({}) {{\nrt::stop(\"E-UNSUPPORTED\", {what});\n}}\n",
+            "{} {class}::{name}({}) {{\nrt::stop(\"{}\", {what});\n}}\n",
             op_result(g, &o.result),
-            unnamed.join(", ")
+            unnamed.join(", "),
+            g.lir.unanswered(id)
         );
     }
     let _ = writeln!(
         out,
         "std::unique_ptr<{class}> {class}::clone() const {{\nreturn std::make_unique<{class}>(*this);\n}}\n"
     );
-    let Some(p) = &h.pretend else { return };
+    for (p, names) in g.lir.answers(id).into_iter().zip(pretends) {
+        pretend_impl(g, h, p, class, ops, names, out);
+    }
+}
+
+fn pretend_impl(
+    g: &Gen<'_>,
+    h: &Handler,
+    p: &Pretend,
+    handler: &str,
+    ops: &[String],
+    names: &PretendNames,
+    out: &mut String,
+) {
+    let class = &names.class;
+    if is_told(g, p) {
+        told(g, p, names, out);
+    }
     for ((o, name), arm) in h.ops.iter().zip(ops).zip(&p.arms) {
         let Some(arm) = arm else { continue };
         let ps = o.params.as_deref().unwrap_or(&[]);
         let mut fx = Fx::new(g, None, arm.body.span);
-        // The pretend's state is the object's: an arm reads and changes its members.
-        p.state.iter().zip(state).for_each(|(s, member)| fx.bind(&s.name, member));
+        // What the pretend was told and its state are the object's: an arm reads and changes its members.
+        let members = p.config.iter().zip(&names.told).chain(p.state.iter().zip(&names.state));
+        members.for_each(|(s, member)| fx.bind(&s.name, member));
         let mut params = Vec::new();
         let mut body = String::new();
-        for (param, (source, _)) in ps.iter().zip(&arm.params) {
-            let Declared { mark, name } = fx.declare(source);
+        let locals: Vec<Declared> = arm.params.iter().map(|(source, _)| fx.declare(source)).collect();
+        for (param, Declared { mark, name, .. }) in ps.iter().zip(&locals) {
             params.push(format!("{mark}{} {name}", g.param_ty(&param.ty)));
         }
-        for (param, (source, _)) in ps.iter().zip(&arm.params) {
-            let cpp = fx.local(source);
+        // To ask for the name of one without claims would count as a use of it.
+        for (param, local) in ps.iter().zip(&locals).filter(|(p, _)| g.checks(&p.check)) {
+            let cpp = fx.read(local);
             if let Some(c) = fx.conform(&param.check, &cpp) {
                 let what = string_literal(&format!("argument `{}` of `{}.{}`", param.name, h.name, o.name));
                 let _ = writeln!(body, "rt::claim({c}, {what});");
@@ -109,12 +191,12 @@ fn handler_impl(g: &Gen<'_>, h: &Handler, names: &HandlerNames, out: &mut String
         }
         let ret = if o.result == LTy::Unit { Ret::Void } else { Ret::Value };
         fx.tail(&arm.body, &mut body, ret);
-        let head = format!("{} {pretend}::{name}({})", op_result(g, &o.result), params.join(", "));
+        let head = format!("{} {class}::{name}({})", op_result(g, &o.result), params.join(", "));
         let _ = writeln!(out, "{}", fx.resolve(&format!("{head} {{\n{body}}}\n")));
     }
     let _ = writeln!(
         out,
-        "std::unique_ptr<{class}> {pretend}::clone() const {{\nreturn std::make_unique<{pretend}>(*this);\n}}\n"
+        "std::unique_ptr<{handler}> {class}::clone() const {{\nreturn std::make_unique<{class}>(*this);\n}}\n"
     );
 }
 
@@ -128,19 +210,24 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         reach.dty(lir, &s.check);
         s.init.iter().for_each(|e| src_reach.expr(lir, e));
     }
-    for (h, _) in &hs {
+    if let Some(k) = &lir.kernel {
+        reach.lty(lir, &LTy::Named(k.entry));
+        reach.families.insert(if k.runs.is_empty() { Family::World } else { Family::Task });
+    }
+    for (id, h, _) in &hs {
         for o in &h.ops {
             reach.params(lir, o.params.as_deref().unwrap_or(&[]));
             reach.lty(lir, &o.result);
         }
-        if let Some(p) = &h.pretend {
+        for p in lir.answers(*id) {
+            reach.params(lir, &p.config);
             reach.params(lir, &p.state);
             p.arms.iter().flatten().for_each(|a| src_reach.expr(lir, &a.body));
-            p.state.iter().filter_map(|s| s.default.as_ref()).for_each(|d| reach.expr(lir, d));
+            p.config.iter().chain(&p.state).filter_map(|s| s.default.as_ref()).for_each(|d| reach.expr(lir, d));
         }
     }
     let includes = |r: &Reach, skip: Option<&Reach>| {
-        let mut s = String::new();
+        let mut s = g.family_includes(r, skip);
         for m in &r.modules {
             if !ModuleDecls::of(g, *m).is_empty() && skip.is_none_or(|k| !k.modules.contains(m)) {
                 let _ = writeln!(s, "#include \"{}.hpp\"", path(&lir.modules[m.index()].name));
@@ -156,20 +243,43 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
     for (i, name) in g.names.rule_numbers.iter().enumerate() {
         let _ = writeln!(h, "inline constexpr int {name} = {i};");
     }
+    let state = |(id, s): (StateId, &State)| {
+        let field = format!("{}{} {};\n", origin(g, "state", &s.info), g.dty(&s.check), g.state_field(id));
+        g.marked("state", &s.info, &field)
+    };
     h.push_str("}  // namespace rule\n\n// Every state of the program at one moment.\nstruct World {\n");
-    for (i, s) in lir.states.iter().enumerate() {
-        let from = format!("// state {} ({})", s.info.qualified, g.location(&s.info));
-        let field = format!("{from}\n{} {};\n", g.dty(&s.check), g.state_field(StateId(i as u32)));
-        h.push_str(&g.marked("state", &s.info, &field));
-    }
+    h.extend(g.states(StateRole::Program).map(state));
     h.push_str("friend std::strong_ordering operator<=>(const World&, const World&) = default;\nfriend bool operator==(const World&, const World&) = default;\nfriend rt::Text show(const World& value);\n};\n\n");
-    for (hd, names) in &hs {
-        handler_decl(g, hd, names, &mut h);
+    let kernel: String = g.states(StateRole::Kernel).map(state).collect();
+    if !kernel.is_empty() {
+        let _ = writeln!(
+            h,
+            "// What waits, what falls due and what is under way: a part of each commit that no program sees.\nstruct Kernel {{\n{kernel}}};\n"
+        );
     }
-    h.push_str("// The world and the handlers. A rule writes them through rt::Atomic, which can take its writes back.\nstruct Machine : rt::Atomic {\n// The initial world: every state at its initial value, every handler at its pretend.\nMachine();\n\nWorld world;\n");
-    for (_, names) in &hs {
+    for (id, hd, names) in &hs {
+        handler_decl(g, *id, hd, names, &mut h);
+    }
+    let base = match &lir.kernel {
+        None => "Atomic",
+        Some(k) if k.runs.is_empty() => "Waiting",
+        Some(_) => "Tasks",
+    };
+    let _ = writeln!(
+        h,
+        "// The world and the handlers. A rule writes them through rt::Atomic, which can take its writes back.\nstruct Machine : rt::{base} {{"
+    );
+    if let Some(k) = lir.kernel.as_ref().filter(|k| !k.runs.is_empty()) {
+        let _ = writeln!(h, "// What a journal has of a step.\nusing Entry = {};\n", g.type_name(k.entry));
+    }
+    h.push_str("// The initial world: every state at its initial value, every handler at its pretend.\nMachine();\n\nWorld world;\n");
+    if !kernel.is_empty() {
+        h.push_str("Kernel kernel;\n");
+    }
+    for (_, _, names) in &hs {
         let _ = writeln!(h, "std::unique_ptr<{}> {};", names.class, names.field);
     }
+    h.extend(lir.kernel.as_ref().map(members));
     h.push_str("};\n\n}  // namespace program\n");
 
     let mut c = banner("the program's states, rules and handlers");
@@ -179,31 +289,30 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         includes(&src_reach, Some(&reach))
     );
     c.push_str("rt::Text show(const World& value) {\nrt::Text out = \"World(\";\n");
-    for (i, s) in lir.states.iter().enumerate() {
+    for (i, (id, s)) in g.states(StateRole::Program).enumerate() {
         let sep = if i == 0 { "" } else { ", " };
         let _ = writeln!(
             c,
             "out += {} + rt::str(value.{});",
             string_literal(&format!("{sep}{}: ", s.info.qualified)),
-            g.state_field(StateId(i as u32))
+            g.state_field(id)
         );
     }
-    if lir.states.is_empty() {
+    if g.states(StateRole::Program).next().is_none() {
         c.push_str("static_cast<void>(value);\n");
     }
     c.push_str("return out + \")\";\n}\n\n");
-    for (hd, names) in &hs {
-        handler_impl(g, hd, names, &mut c);
+    for (id, hd, names) in &hs {
+        handler_impl(g, *id, hd, names, &mut c);
     }
     // The initial world: each state's initial value, then each conformed to its declared type.
     let mut init = String::new();
     let mut fx = Fx::new(g, Some("ctx"), crate::emit::no_span());
     for (i, s) in lir.states.iter().enumerate() {
         fx.span = s.info.span;
-        let field = g.state_field(StateId(i as u32));
         match &s.init {
             Some(e) => {
-                let _ = writeln!(init, "world.{field} = {};", fx.expr_typed(e));
+                let _ = writeln!(init, "{} = {};", g.member(StateId(i as u32)), fx.expr_typed(e));
             }
             None if matches!(s.ty, LTy::Map(..) | LTy::Set(_) | LTy::List(_) | LTy::Option(_)) => {}
             None => {
@@ -219,7 +328,7 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         }
     }
     for (i, s) in lir.states.iter().enumerate() {
-        let field = format!("world.{}", g.state_field(StateId(i as u32)));
+        let field = g.member(StateId(i as u32));
         if let Some(cond) = fx.conform(&s.check, &field) {
             let _ = writeln!(
                 init,
@@ -229,8 +338,10 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         }
     }
     let mut ctor = String::from("Machine::Machine() {\n");
-    for (hd, names) in &hs {
-        let class = if hd.pretend.is_some() { &names.pretend } else { &names.class };
+    for (id, hd, names) in &hs {
+        // Its own pretend, else the class that answers nothing.
+        let own = lir.pretend_of(hd).and_then(|own| lir.answers(*id).iter().position(|p| std::ptr::eq(*p, own)));
+        let class = own.map_or(&names.class, |i| &names.pretends[i].class);
         let _ = writeln!(ctor, "{} = std::make_unique<{class}>();", names.field);
     }
     if fx.ctx_used {
@@ -276,7 +387,7 @@ fn externs<'a>(g: &Gen<'a>) -> Vec<Foreign<'a>> {
 
 /// Whether the program declares a foreign symbol.
 pub fn has_foreign(g: &Gen<'_>) -> bool {
-    !g.names.foreign.is_empty()
+    !g.names.foreign.symbols.is_empty()
 }
 
 /// `include/program/foreign.hpp`, and its two bodies: blocked for tests, and bound to the libraries'
@@ -298,6 +409,7 @@ pub fn foreign(g: &Gen<'_>, real: bool) -> Vec<Unit> {
     }
     let mut h = banner("the program's foreign declarations");
     h.push_str("#pragma once\n\n#include \"rt/prelude.hpp\"\n");
+    h.push_str(&g.family_includes(&reach, None));
     for m in &reach.modules {
         if !ModuleDecls::of(g, *m).is_empty() {
             let _ = writeln!(h, "#include \"{}.hpp\"", path(&lir.modules[m.index()].name));
@@ -313,7 +425,7 @@ pub fn foreign(g: &Gen<'_>, real: bool) -> Vec<Unit> {
     }
     bound.push('\n');
     for library in libraries {
-        let ns = Gen::foreign_ns(library);
+        let ns = g.foreign_ns(library);
         for text in [&mut h, &mut blocked, &mut bound] {
             let _ = writeln!(text, "namespace {ns} {{");
         }

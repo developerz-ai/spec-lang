@@ -1,0 +1,70 @@
+// science: what moves by a law of motion. The program says how a state moves along a slope for a short time, in its own
+// units; a method of this library says where to take the slopes, and `solve` goes on step by step.
+
+@why("a time that passes, or below zero one that is gone back")
+pub type Step = Time where self != 0s;
+
+@why("the states of a run: the first, then one after each whole `step` in `span`; `method` makes one step")
+pub fn solve[S](from: S, method: (S, Time) -> S, step: Step, span: Time) -> List[S] = {
+  var now = from;
+  var run = [from];
+  var gone = step.abs();
+  while gone <= span {
+    now = method(now, step);
+    run.push(now);
+    gone = gone + step.abs();
+  }
+  return run;
+}
+
+@why("one step of `dt`, by the classical method of Runge and Kutta: a slope at the start, two half way, one at the end")
+pub fn rk4[S, D](s: S, slope: S -> D, along: (S, D, Float[s]) -> S, dt: Time) -> S = {
+  let whole = seconds(dt);
+  let first = slope(s);
+  let half = slope(along(s, first, whole / 2));
+  let again = slope(along(s, half, whole / 2));
+  let last = slope(along(s, again, whole));
+  let most = along(along(s, first, whole / 6), half, whole / 3);
+  return along(along(most, again, whole / 3), last, whole / 6);
+}
+
+@why("one step of `dt` that keeps energy for ever, near what it was: `kick` changes the speeds where things are, `drift` the places by the speeds")
+pub fn verlet[S](s: S, kick: (S, Float[s]) -> S, drift: (S, Float[s]) -> S, dt: Time) -> S = {
+  let whole = seconds(dt);
+  return kick(drift(kick(s, whole / 2), whole), whole / 2);
+}
+
+fn seconds(t: Time) -> Float[s] = 1[s] * (t / 1s);
+
+@why("the same bits in every language, which their own sines are not")
+pub fn sin(x: Float[rad]) -> Float = wave(x / 1rad, ahead: 0);
+
+pub fn cos(x: Float[rad]) -> Float = wave(x / 1rad, ahead: 1);
+
+// A quarter of a turn, and the same in three parts: a small whole number times one of the first two is exact.
+const QUARTER: Float = 1.5707963267948966;
+const HIGH: Float = 1.5707963267341256;
+const MIDDLE: Float = 0.00000000006077100506303966;
+const LOW: Float = 0.0000000000000000000020222662487959506;
+
+@why("the sine of `x`, so many quarters of a turn further on")
+fn wave(x: Float, ahead: Int) -> Float = {
+  let quarters = (x / QUARTER).round(half_even) else 0;
+  let n = quarters.float;
+  // `0 * x` is nothing, or no number where `x` is none or has no end: then neither is the answer.
+  let left = x - n * HIGH - n * MIDDLE - n * LOW + 0 * x;
+  let z = left * left;
+  return match (quarters + ahead) mod 4 {
+    0 => left - left * missing(z, of: SINE);
+    1 => 1 - missing(z, of: COSINE);
+    2 => left * missing(z, of: SINE) - left;
+    _ => missing(z, of: COSINE) - 1;
+  }
+}
+
+// What each term of the Taylor series is of the one before, the last one first: 16 * 17, 14 * 15, down to 2 * 3.
+const SINE: List[Float] = [272, 210, 156, 110, 72, 42, 20, 6];
+const COSINE: List[Float] = [240, 182, 132, 90, 56, 30, 12, 2];
+
+@why("what the terms behind the first take away from it, as a share of it")
+fn missing(z: Float, of: List[Float]) -> Float = of.fold(0.0, (rest, n) => z / n * (1 - rest));

@@ -1,0 +1,19 @@
+type Account(owner: Text, balance: Int);
+
+state accounts: Map[Text, Account];
+
+fn richest() -> Account = accounts.values.iter().max_by(a => a.balance); //~ E-TYPE-MISMATCH
+
+fn all(xs: List[Account]) -> List[Account] = xs.clone(); //~ E-TYPE-MISMATCH
+
+fn nobody(xs: List[Account]) -> Bool = xs.is_empty(); //~ E-TYPE-MISMATCH
+
+fn first(xs: List[Account]) -> Account = xs.min_by(a => a.balance); //~ E-TYPE-MISMATCH
+
+fn known(a: Option[Account]) -> Bool = a.is_some(); //~ E-TYPE-MISMATCH
+
+fn shown(n: Int) -> Text = n.to_string(); //~ E-TYPE-MISMATCH
+
+fn label(a: Account) -> Text = a.balance + " of " + a.owner; //~ E-TYPE-MISMATCH
+
+fn named(a: Account) -> Text = a.balance + a.owner; //~ E-TYPE-MISMATCH

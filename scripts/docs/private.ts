@@ -1,38 +1,36 @@
-// House rule: private stays private. No home directories, machine paths or e-mail addresses in any tracked text.
-// Usage: bun scripts/docs/private.ts
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
-import { ROOT } from "../lib/files.ts";
+// House rule: private stays private. No home directories, machine paths or e-mail addresses in any text of the
+// repository, and no key or token in any file. Usage: bun scripts/docs/private.ts
+import { readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { ROOT, treeFiles } from "../lib/files.ts";
 
-const SKIP = new Set([".git", "node_modules", "target", "build", "dist", "vendor", ".bundle", ".codegraph", "tmp"]);
 const TEXT = /\.(md|slg|rs|ts|rb|cpp|hpp|h|py|json|toml|yml|yaml|txt|sh)$|^(bin|exe)\//;
 const PATTERNS: [RegExp, string][] = [
   [/\/(home|Users)\/[a-z0-9._-]+\//i, "a home directory path"],
   [/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i, "an e-mail address"],
 ];
 const ALLOW = [/noreply@anthropic\.com/, /@[a-z]+\/[a-z-]+/, /example\.(com|org)/];
+const SECRET = /\b(ghp|gho|ghs|github_pat|sk-ant|xox[bp]|AKIA)[A-Za-z0-9_-]{16,}|BEGIN ([A-Z]+ )?PRIVATE KEY/;
+const SECRET_FILE = /(^|\/)(\.env(\.(?!example$)[^/]*)?|[^/]*credentials[^/]*|[^/]*\.(pem|key)|id_(rsa|ed25519)[^/]*)$/i;
 
-function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    if (SKIP.has(name)) return [];
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) return walk(p);
-    const rel = relative(ROOT, p);
-    return TEXT.test(name) || TEXT.test(rel) ? [rel] : [];
-  });
+/** What in a file must not be published, a line each; a secret is named by its place, never repeated. */
+export function privateIn(file: string, bytes: Uint8Array): string[] {
+  const hits = SECRET_FILE.test(file) ? [`${file}: a file that holds secrets, by its name`] : [];
+  if (bytes.subarray(0, 8000).includes(0)) return hits; // no text
+  const personal = TEXT.test(basename(file)) || TEXT.test(file);
+  for (const [i, text] of new TextDecoder().decode(bytes).split("\n").entries()) {
+    if (SECRET.test(text)) hits.push(`${file}:${i + 1}: a key or a token`);
+    for (const [re, what] of personal ? PATTERNS : []) {
+      const m = re.exec(text);
+      if (m && !ALLOW.some((a) => a.test(m[0]))) hits.push(`${file}:${i + 1}: ${what}: ${m[0]}`);
+    }
+  }
+  return hits;
 }
 
-const hits: string[] = [];
-for (const file of walk(ROOT)) {
-  readFileSync(join(ROOT, file), "utf8")
-    .split("\n")
-    .forEach((text, i) => {
-      for (const [re, what] of PATTERNS) {
-        const m = re.exec(text);
-        if (m && !ALLOW.some((a) => a.test(m[0]))) hits.push(`${file}:${i + 1}: ${what}: ${m[0]}`);
-      }
-    });
+if (import.meta.main) {
+  const hits = treeFiles().flatMap((file) => privateIn(file, readFileSync(join(ROOT, file))));
+  for (const h of hits) console.error(h);
+  console.log(`private: ${hits.length} hits`);
+  process.exit(hits.length ? 1 : 0);
 }
-for (const h of hits) console.error(h);
-console.log(`private: ${hits.length} hits`);
-process.exit(hits.length ? 1 : 0);

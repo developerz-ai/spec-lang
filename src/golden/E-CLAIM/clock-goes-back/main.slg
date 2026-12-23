@@ -1,0 +1,6 @@
+// The clock goes back by `clock.at` only: time that passes is never less than nothing.
+state n: Int = 0;
+rule up() = { n = n + 1; }
+test back = { up(); assert n == 1; clock.advance(-1s); } //~ E-CLAIM
+test before_the_world = { up(); assert n == 1; clock.at(-1ns); } //~ E-CLAIM
+test back_by_at = { clock.at(5s); clock.at(4s); now() -> 4s; }

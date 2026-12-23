@@ -1,0 +1,26 @@
+use cards;
+use cli;
+
+@on(cli("buy"))
+rule buy(who: cards.Person) = {
+  let has = cards.buy(who);
+  out.line("{who} has {has}");
+}
+
+@on(cli("join"))
+rule join(from: cards.Person, to: cards.Person) = {
+  let has = cards.join(from, to: to);
+  out.line("{to} has {has}");
+}
+
+test somebody_at_the_counter = {
+  buy(cards.Ana);
+  buy(cards.Bob);
+  join(cards.Ana, to: cards.Bob);
+  assert out.text == "Ana has 1\nBob has 1\nBob has 2\n";
+}
+
+@target(ts)
+@bin("app")
+@store(file(".app.json"))
+app App(rules: [buy, join]);

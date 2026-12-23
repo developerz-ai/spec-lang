@@ -1,0 +1,242 @@
+// sheet.reader: a formula from its text: first the words, then the tree. A text that is no formula fails `Unreadable`;
+// nothing is guessed.
+
+use sheet.formula;
+use sheet.formula.Expr;
+use sheet.formula.Reckoning;
+use sheet.formula.Op;
+use sheet.formula.Code;
+use sheet.formula.Ref;
+use sheet.formula.Func;
+use sheet.formula.between;
+use sheet.number.Unsigned;
+use sheet.number.Literal;
+use sheet.number.unsigned;
+use sheet.cell.row_named;
+use sheet.cell.col_named;
+
+type Word =
+  Figure(is: Unsigned) | Letters(is: Text) | Quoted(is: Text) | Mark(is: Text) | Wrong(code: Code);
+
+const long_marks: List[Text] = ["<>", "<=", ">="];
+
+const short_marks: List[Text] = [
+  "+", "-", "*", "/", "^", "&", "%", "=", "<", ">", "(", ")", ",", ":",
+];
+
+@why("a character of a number, a name or a reference")
+fn in_word(c: Text) -> Bool = c.bytes.all(formula.in_name(it) or it == 36);
+
+@why("how many of these characters, from the first on, belong together")
+fn run(cs: List[Text]) -> Int = cs.position(not in_word(it)) else cs.size;
+
+@why("where the text that begins with these characters ends: at a quote mark that is not one of two")
+fn closing(cs: List[Text]) -> Int = {
+  var i = 0;
+  while i < cs.size {
+    if cs[i] != "\"" {
+      i = i + 1;
+    } else if cs.get(i + 1) == Some("\"") {
+      i = i + 2;
+    } else {
+      return i;
+    }
+  }
+  fail Unreadable;
+}
+
+@cases(
+  "1.5+a1" -> [Figure(Literal(15, places: 1)), Mark("+"), Letters("a1")],
+  "\"a \"\"b\"\"\"&\"\"" -> [Quoted("a \"b\""), Mark("&"), Quoted("")],
+  "#REF! <> 2" -> [Wrong(NoRef), Mark("<>"), Figure(Literal(2))],
+  "" -> [],
+)
+fn words(typed: Text) -> List[Word] = {
+  let cs = (0..<typed.size).map(i => typed.drop(i).take(1));
+  var found: List[Word] = [];
+  var i = 0;
+  while i < cs.size {
+    let c = cs[i];
+    let rest = cs.drop(i);
+    if c in [" ", "\n", "\t", "\u{d}"] {
+      i = i + 1;
+    } else if c == "\"" {
+      let size = closing(rest.drop(1));
+      found.push(Quoted(rest.drop(1).take(size).join("").replace("\"\"", new: "\"")));
+      i = i + size + 2;
+    } else if in_word(c) {
+      let word = rest.take(run(rest)).join("");
+      let is_figure = c == "." or "0" <= c <= "9";
+      found.push(if is_figure then Figure(unsigned(word) else fail Unreadable) else Letters(word));
+      i = i + word.size;
+    } else if c == "#" {
+      let here = typed.drop(i);
+      let code =
+        formula.all_codes.find(here.starts_with(formula.code_text(it))) else fail Unreadable;
+      found.push(Wrong(code));
+      i = i + formula.code_text(code).size;
+    } else {
+      let pair = rest.take(2).join("");
+      let mark = if pair in long_marks then pair else c;
+      if not (mark in long_marks or mark in short_marks) { fail Unreadable; }
+      found.push(Mark(mark));
+      i = i + mark.size;
+    }
+  }
+  return found;
+}
+
+type Read(expr: Expr, next: Int);
+type ReadList(exprs: List[Expr], next: Int);
+
+fn marked(ws: List[Word], at: Int, mark: Text) -> Bool = ws.get(at) == Some(Mark(mark));
+
+fn operator(ws: List[Word], at: Int) -> Option[Op] = match ws.get(at) {
+  Some(Mark(mark)) => formula.all_ops.find(formula.sign(it) == mark);
+  _ => none;
+}
+
+@why("signs that bind at least as tightly as `least`, grouped from the left")
+fn joined(ws: List[Word], at: Int, least: Int) -> Read = {
+  var left = hundredths(ws, at: at);
+  var op = operator(ws, at: left.next);
+  while op != none {
+    let sign = op else fail Unreadable;
+    let mine = formula.strength(sign);
+    if mine < least { return left; }
+    let right = joined(ws, at: left.next + 1, least: mine + 1);
+    left = Read(Two(sign, left: left.expr, right: right.expr), next: right.next);
+    op = operator(ws, at: left.next);
+  }
+  return left;
+}
+
+fn hundredths(ws: List[Word], at: Int) -> Read = {
+  var found = signed(ws, at: at);
+  while marked(ws, at: found.next, mark: "%") {
+    found = Read(Percent(found.expr), next: found.next + 1);
+  }
+  return found;
+}
+
+@why("a minus belongs to what follows it before anything else does; a plus says nothing")
+fn signed(ws: List[Word], at: Int) -> Read = {
+  if marked(ws, at: at, mark: "+") { return signed(ws, at: at + 1); }
+  if not marked(ws, at: at, mark: "-") { return leaf(ws, at: at); }
+  let found = signed(ws, at: at + 1);
+  return Read(Negated(found.expr), next: found.next);
+}
+
+fn leaf(ws: List[Word], at: Int) -> Read = match ws.get(at) {
+  Some(Figure(n)) => Read(Amount(n), next: at + 1);
+  Some(Quoted(t)) => Read(Quote(t), next: at + 1);
+  Some(Wrong(code)) => Read(Fault(code), next: at + 1);
+  Some(Mark("(")) => {
+    let inside = joined(ws, at: at + 1, least: 1);
+    if not marked(ws, at: inside.next, mark: ")") { fail Unreadable; }
+    return Read(inside.expr, next: inside.next + 1);
+  }
+  Some(Letters(word)) =>
+    if marked(ws, at: at + 1, mark: "(") then call(ws, at: at, word: word)
+    else if marked(ws, at: at + 1, mark: ":") then area(ws, at: at)
+    else Read(lone(word), next: at + 1);
+  _ => fail Unreadable;
+}
+
+fn call(ws: List[Word], at: Int, word: Text) -> Read = {
+  let args = listed(ws, at: at + 2);
+  return match formula.func_named(word) {
+    Some(f) => Read(Call(f, args: args.exprs), next: args.next);
+    none => {
+      if not formula.is_stranger(word) { fail Unreadable; }
+      return Read(Unknown(word, args: args.exprs), next: args.next);
+    }
+  }
+}
+
+@why("what stands between the parentheses of a call, up to and with the one that closes it")
+fn listed(ws: List[Word], at: Int) -> ReadList = {
+  if marked(ws, at: at, mark: ")") { return ReadList([], next: at + 1); }
+  var found: List[Expr] = [];
+  var next = at;
+  while true {
+    let arg = joined(ws, at: next, least: 1);
+    found.push(arg.expr);
+    next = arg.next + 1;
+    if marked(ws, at: arg.next, mark: ")") { return ReadList(found, next: next); }
+    if not marked(ws, at: arg.next, mark: ",") { fail Unreadable; }
+  }
+}
+
+fn area(ws: List[Word], at: Int) -> Read = match (ws.get(at), ws.get(at + 2)) {
+  (Some(Letters(a)), Some(Letters(b))) => {
+    let from = reference(a) else fail Unreadable;
+    let to = reference(b) else fail Unreadable;
+    return Read(Many(between(from, b: to)), next: at + 3);
+  }
+  _ => fail Unreadable;
+}
+
+fn lone(word: Text) -> Expr = match (reference(word), formula.truth_named(word)) {
+  (Some(r), _) => At(r);
+  (_, Some(on)) => Truth(on);
+  _ => if formula.is_name(word) then Named(word) else fail Unreadable;
+}
+
+@why("a cell's name, with a `$` before the letters, before the digits, before both or before neither")
+@cases(
+  "b3" -> Some(Ref(3, col: 2)),
+  "$B$3" -> Some(Ref(3, col: 2, row_fixed: true, col_fixed: true)),
+  "B$3" -> Some(Ref(3, col: 2, row_fixed: true)),
+  "$B3" -> Some(Ref(3, col: 2, col_fixed: true)),
+  "$$B3" -> none,
+  "B3$" -> none,
+  "B" -> none,
+)
+fn reference(word: Text) -> Option[Ref] = {
+  let col_fixed = word.starts_with("$");
+  let bare = if col_fixed then word.drop(1) else word;
+  let split = bare.bytes.position(it == 36 or 48 <= it <= 57) else bare.size;
+  let digits = bare.drop(split);
+  let row_fixed = digits.starts_with("$");
+  return match (
+    row_named(if row_fixed then digits.drop(1) else digits),
+    col_named(bare.take(split)),
+  ) {
+    (Some(row), Some(col)) => Some(Ref(row, col: col, row_fixed: row_fixed, col_fixed: col_fixed));
+    _ => none;
+  }
+}
+
+@why("the text after the `=`")
+@cases(
+  "1 + 2*3" -> Two(
+    Reckon(Plus),
+    left: Amount(Literal(1)),
+    right: Two(Reckon(Times), left: Amount(Literal(2)), right: Amount(Literal(3))),
+  ),
+  "-2^2" -> Two(Reckon(Power), left: Negated(Amount(Literal(2))), right: Amount(Literal(2))),
+  "sum(b2:a1, tax)"
+    -> Call(Sum, args: [Many(between(Ref(2, col: 2), b: Ref(1, col: 1))), Named("tax")]),
+  "SUM()" -> Call(Sum, args: []),
+  "foo(true)" -> Unknown("foo", args: [Truth(true)]),
+  "" -> fail Unreadable,
+  "1 2" -> fail Unreadable,
+  "(1" -> fail Unreadable,
+  "1)" -> fail Unreadable,
+  "SUM(1,)" -> fail Unreadable,
+  "SUM(,1)" -> fail Unreadable,
+  "A1:" -> fail Unreadable,
+  "A1:tax" -> fail Unreadable,
+  "\"open" -> fail Unreadable,
+  "1 # 2" -> fail Unreadable,
+  "1+é" -> fail Unreadable,
+  "a1(2)" -> fail Unreadable,
+)
+@fails(Unreadable)
+pub fn read(typed: Text) -> Expr = {
+  let ws = words(typed);
+  let found = joined(ws, at: 0, least: 1);
+  if found.next != ws.size { fail Unreadable; }
+  return found.expr;
+}

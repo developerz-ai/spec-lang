@@ -1,0 +1,16 @@
+// 2. A body with steps
+//
+// A sleeve holds four cups and costs 1 more. Without one, a cup costs 3 as before.
+//
+// `{ }` is a body with statements. `let` names a value, `if` decides, `return` gives the answer.
+// Every statement ends in `;`, and nothing is given back without a `return`.
+// The examples stand on both sides of where the answer changes: that is where mistakes are.
+//
+// Try: write `cups > 4` for `cups >= 4`. Which example notices?
+
+@cases(3 -> 9, 4 -> 13, 5 -> 16)
+pub fn price(cups: Int) -> Int = {
+  let coffee = cups * 3;
+  if cups >= 4 { return coffee + 1; }
+  return coffee;
+}

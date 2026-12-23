@@ -1,0 +1,124 @@
+// `@idempotent(key)`: the first reply under a key is kept with its arguments; a refusal is not.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+event paid(n: Int);
+
+@access(n < 9)
+@guard(log.size < 6 else Full)
+@idempotent(id)
+rule pay(id: 0..=3, n: 0..=9) -> Int = {
+  log.push("pay {id} {n}");
+  paid.emit(n);
+  return log.size + 0;
+}
+
+@on(paid)
+rule heard(n: 0..=1000000000000000000) = {
+  log.push("heard {n}");
+}
+
+@idempotent(id)
+rule never(id: 0..=3) = {
+  log.push("never");
+  if log.size < 3 {
+    fail Early;
+  }
+}
+
+rule around(id: 0..=3, n: 0..=9) -> Int = {
+  let a = pay(id, n: n);
+  log.push("around {a}");
+  if n == 4 {
+    fail Four;
+  }
+  return a;
+}
+
+@idempotent(a + b)
+rule sum(a: 0..=9, b: 0..=9) -> Int = {
+  log.push("sum {a} {b}");
+  return a + b;
+}
+
+test a_known_key_replays = {
+  pay(1, n: 5) -> 1;
+  log.drop(0) -> ["pay 1 5", "heard 5"];
+  pay(1, n: 5) -> 1;
+  log.size -> 2;
+  pay(2, n: 5) -> 3;
+  log.drop(2) -> ["pay 2 5", "heard 5"];
+}
+
+test other_arguments_are_refused = {
+  pay(1, n: 5) -> 1;
+  log.drop(0) -> ["pay 1 5", "heard 5"];
+  pay(1, n: 6) -> fail KeyReused;
+  log.size -> 2;
+  pay(1, n: 5) -> 1;
+  log.size -> 2;
+}
+
+test access_comes_first = {
+  pay(1, n: 5) -> 1;
+  log.drop(0) -> ["pay 1 5", "heard 5"];
+  pay(1, n: 9) -> fail NotFound;
+  log.size -> 2;
+}
+
+test before_the_guards = {
+  pay(1, n: 5) -> 1;
+  log.drop(0) -> ["pay 1 5", "heard 5"];
+  pay(2, n: 5) -> 3;
+  log.drop(2) -> ["pay 2 5", "heard 5"];
+  pay(3, n: 5) -> 5;
+  log.drop(4) -> ["pay 3 5", "heard 5"];
+  pay(0, n: 5) -> fail Full;
+  log.size -> 6;
+  pay(1, n: 5) -> 1;
+  log.size -> 6;
+}
+
+test a_refusal_is_not_kept = {
+  never(1) -> fail Early;
+  log.size -> 0;
+  pay(1, n: 5) -> 1;
+  log.drop(0) -> ["pay 1 5", "heard 5"];
+  pay(2, n: 5) -> 3;
+  log.drop(2) -> ["pay 2 5", "heard 5"];
+  never(1) -> ();
+  log.drop(4) -> ["never"];
+  never(1) -> ();
+  log.size -> 5;
+}
+
+test it_rolls_back_with_its_caller = {
+  around(1, n: 4) -> fail Four;
+  log.size -> 0;
+  pay(1, n: 5) -> 1;
+  log.drop(0) -> ["pay 1 5", "heard 5"];
+  around(1, n: 5) -> 1;
+  log.drop(2) -> ["around 1"];
+}
+
+test the_payload_is_every_argument = {
+  sum(1, b: 2) -> 3;
+  log.drop(0) -> ["sum 1 2"];
+  sum(2, b: 1) -> fail KeyReused;
+  log.size -> 1;
+  sum(1, b: 2) -> 3;
+  log.size -> 1;
+}
+
+@given(a_known_key_replays)
+test a_child_knows_the_key = {
+  pay(1, n: 5) -> 1;
+  log.size -> 4;
+}
+
+law w1(t: Trace[pay | never | around | sum]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[pay | never | around | sum]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[pay | never | around | sum]) = t.states.size == t.steps.size + 1;

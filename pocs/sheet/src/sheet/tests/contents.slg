@@ -1,0 +1,29 @@
+// sheet.tests.contents: what somebody types, and what is kept of it.
+
+use sheet.content;
+use sheet.content.Content;
+
+const some_pieces: List[Text] = [
+  "1", "0.50", "A1", "$b$2", ":", ",", "(", ")", "+", "-", "*", "^", "&", "=", "<>", "<", "%",
+  "\"a\"", "sum(", "true", "tax", " ", "#REF!", ".",
+];
+
+@why("what a cell holds, shown and typed again, is what it holds: nothing is lost by opening a cell and leaving it")
+test shown_and_typed_again(typed: Text) = {
+  let kept = content.read(typed) else Words("");
+  assert content.read(content.text(kept)) == Some(kept);
+}
+
+@why("the same of what formulas are made of, in any order: a drawn text is seldom a formula")
+test shown_and_typed_again_in_pieces(pieces: List[0..<24]) = {
+  let typed = pieces.map(some_pieces[it]).join("");
+  let kept = content.read("={typed}") else Words("");
+  assert content.read(content.text(kept)) == Some(kept);
+}
+
+@why("a formula in a cell is shown as something that is read as that formula")
+test a_formula_shown_and_typed_again(kept: Content) = {
+  assert kept.is(Unread(_))
+    or content.text(kept).size > 1000
+    or content.read(content.text(kept)) == Some(kept);
+}

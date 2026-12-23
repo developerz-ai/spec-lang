@@ -23,7 +23,7 @@ pub(crate) fn open(bank: &mut Bank, body: TermId, with: &[TermId]) -> Result<Ter
             continue;
         }
         let entry = bank.entry(id)?;
-        if entry.loose.iter().all(|&(n, _)| n < depth) {
+        if entry.loose.last().is_none_or(|&(n, _)| n < depth) {
             done.insert(at, id);
             continue;
         }

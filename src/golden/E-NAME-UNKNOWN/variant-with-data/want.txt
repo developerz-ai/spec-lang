@@ -1,0 +1,14 @@
+parse   ok       
+check   error    2 errors
+  error[E-NAME-UNKNOWN]: no variant `Heldd` in scope
+    --> <dir>/main.slg:5:3-5:8  in main.who
+    |
+  5 |   Heldd(by) => by; //~ E-NAME-UNKNOWN
+    |   ^^^^^
+     = edit: replace `Heldd` with `Held`
+     = did you mean `Held`?
+  error[E-NAME-UNKNOWN]: no variant `Taken` in scope
+    --> <dir>/main.slg:8:36-8:41  in main.is_held
+    |
+  8 | fn is_held(s: Seat) -> Bool = s.is(Taken(_)); //~ E-NAME-UNKNOWN
+    |                                    ^^^^^

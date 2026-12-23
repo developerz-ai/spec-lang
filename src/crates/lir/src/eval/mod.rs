@@ -5,17 +5,35 @@
 //! reports. Generation uses the engine's generator and seeds, so properties
 //! and laws draw the engine's inputs (`README.md`, What is reproducible).
 
+mod asked;
 mod conform;
+mod contract;
 mod expr;
+mod faults;
 mod generate;
+mod heard;
+mod judge;
+mod kernel;
 mod law;
 mod machine;
+mod numbers;
+mod pair;
 mod prims;
+mod reach;
 mod run;
 pub mod show;
 mod stmt;
+mod task;
+mod trace;
 pub mod value;
 
+pub use generate::{Draw, GenError, value as draw};
+pub use heard::{Call, Callee, Heard};
+#[cfg(test)]
+pub(crate) use machine::TRUSTED;
 pub use machine::{Env, Flow, Halt, Halted, Machine};
+pub use reach::Around;
+#[cfg(test)]
+pub(crate) use run::run_all_taking;
 pub use run::{CheckOutcome, Status, run_all};
 pub use spec_lang_world::Config;

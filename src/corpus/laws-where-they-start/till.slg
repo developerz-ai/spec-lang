@@ -1,0 +1,20 @@
+// laws-where-they-start pins (module till): who calls a trace to its start. `add` is called by `deposit` alone, with a 1,
+// so no start has less than nothing in it. A law that traces `add` asks what it does with any argument.
+
+state cash: Int = 0;
+
+rule add(n: Int) = {
+  cash = cash + n;
+}
+
+@why("a coin goes in")
+@uses(cash.write)
+pub rule deposit() = {
+  add(1);
+}
+
+law never_less_than_nothing(t: Trace[deposit]) =
+  t.states.all(w => w.cash >= 0);
+
+law nor_by_any_amount(t: Trace[deposit | add]) =
+  t.states.all(w => w.cash >= 0);

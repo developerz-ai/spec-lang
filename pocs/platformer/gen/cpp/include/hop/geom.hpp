@@ -76,10 +76,10 @@ bool over(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Bo
 // fn hop.geom.triangle (hop/geom.slg:66)
 rt::Int triangle(rt::Int t, rt::Int n);
 
-// fn hop.geom.approach (hop/geom.slg:73)
+// fn hop.geom.approach (hop/geom.slg:74)
 rt::Int approach(rt::Int v, rt::Int target, rt::Int step);
 
-// fn hop.geom.vec_text (hop/geom.slg:77)
+// fn hop.geom.vec_text (hop/geom.slg:78)
 rt::Text vec_text(const slg_program::hop::geom::Vec3& v);
 
 }  // namespace slg_program::hop::geom

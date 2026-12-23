@@ -1,0 +1,20 @@
+// Nobody may call, and the guard behind `@access` has the same error: the refusals are those of the clause that is asked
+// first.
+
+state total: Int = 0;
+
+fn member(by: 1..=9) -> Bool = by > 9;
+
+@access(member(by))
+@guard(x > 1 else NotFound)
+rule add(by: 1..=9, x: 1..=5) = {
+  total = total + x;
+}
+
+test a_stranger = {
+  add(1, x: 2) -> fail NotFound;
+  assert total == 0;
+}
+
+law adds_nothing(t: Trace[add]) = //~ E-VACUOUS
+  t.steps.all(it.after.total == it.before.total);

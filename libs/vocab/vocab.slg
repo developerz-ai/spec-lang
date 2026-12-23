@@ -1,0 +1,28 @@
+// vocab: what the template of a kind is written with. Each word is bound to a meaning the toolchain knows by its symbol;
+// the toolchain does not know this library.
+
+@why("a use has this part only where the condition holds")
+@allows(child)
+note when(p: Expr[Bool]) = foreign expand "when";
+
+@why("one copy of this part, or of this parameter of one, for each item of a list of the use: `@each(f in data)`")
+@allows(child, param)
+note each(item: Expr) = foreign expand "each";
+
+@why("what a use must have, and what its author is told when it does not")
+@allows(kind, note)
+@repeats
+note requires(p: Expr[Bool], say: Text) = foreign expand "requires";
+
+@why("this note may stand on one declaration more than once")
+@allows(note)
+note repeats() = foreign expand "repeats";
+
+@why("does the use carry this note?")
+pub fn given(note: Name) -> Bool = foreign expand "given";
+
+@why("the module and the name of the use: \"seats.Taken\"")
+pub fn path(of: Name) -> Text = foreign expand "path";
+
+@why("where the program raises this error: a set of \"access\", \"guard\" and \"fail\"")
+pub fn raised(error: Name) -> Set[Text] = foreign check "raised";

@@ -1,0 +1,9 @@
+state n: Int = 0;
+@why("no note: a `fn` may read without a word") pub fn silent() -> Int = n;
+@why("a note that lists nothing says it reads nothing")
+@uses()
+pub fn says_none() -> Int = n; //~ E-EFFECT-UNDECLARED
+@why("and this one tells the truth")
+@uses()
+pub fn pure() -> Int = 1;
+test t = { assert silent() == 0 and says_none() == 0 and pure() == 1; }

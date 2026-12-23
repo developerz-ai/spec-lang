@@ -1,0 +1,16 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    pass    test     a_stranger                        example
+    vacuous law      adds_nothing (t: Trace[add])      sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+test    ok       seed 0; 200 traces of up to 40 calls a law
+2 checks: 2 passed, 0 failed, 0 blocked, 1 vacuous
+warning[E-VACUOUS]: no call of `add` was accepted: all 8000 were refused in sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+  --> <dir>/main.slg:19:18-19:31  in main.adds_nothing
+   |
+19 | law adds_nothing(t: Trace[add]) = //~ E-VACUOUS
+   |                  ^^^^^^^^^^^^^
+   = 8000 by `member(by)` else NotFound
+   = the law was asked about refusals alone
+   = mend the guard, or trace the rules that make a world it lets in

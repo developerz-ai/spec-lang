@@ -1,0 +1,23 @@
+parse   ok       
+check   error    3 errors
+  error[E-KIND-UNKNOWN]: there is no kind `func`
+    --> <dir>/main.slg:1:1-1:5
+    |
+  1 | func twice(n: Int) -> Int = n * 2; //~ E-KIND-UNKNOWN
+    | ^^^^
+     = edit: replace `func` with `fn`
+     = here it is `fn`: `fn price(cups: Int) -> Int = cups * 3;`
+  error[E-KIND-UNKNOWN]: there is no kind `enum`
+    --> <dir>/main.slg:3:1-3:5
+    |
+  3 | enum Size = Small | Large; //~ E-KIND-UNKNOWN
+    | ^^^^
+     = edit: replace `enum` with `type`
+     = here it is `type`: `type Order(cups: Int);`, `type Size = Small | Large;`
+  error[E-KIND-UNKNOWN]: there is no kind `rul`
+    --> <dir>/main.slg:5:1-5:4
+    |
+  5 | rul up() = { } //~ E-KIND-UNKNOWN
+    | ^^^
+     = edit: replace `rul` with `rule`
+     = did you mean `rule`?

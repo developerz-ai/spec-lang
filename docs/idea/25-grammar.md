@@ -7,6 +7,7 @@ It carries no types or meaning. Unicode operators are one-to-one spellings of th
 ```text
 // spec-lang surface grammar, design draft. LALR(1). Parses; carries no types or meaning.
 // Unicode operators are 1:1 spellings of the ASCII form; the formatter prints the ASCII form.
+// The lexer has no state: a word in quotes below is that word wherever it stands, and never a NAME.
 file: use* decl*
 use: "use" path ";"
 decl: note* "pub"? path NAME generics? params? result? tail
@@ -25,7 +26,7 @@ arm: bar "=>" value
 stmt: ("let"|"var") NAME (":" wexpr)? "=" value
     | "return" value | "return" ";" | "assert" expr ";"
     | expr ";" | expr "=" value
-    | "for" NAME IN expr "{" stmt* "}"
+    | "for" NAME ("in"|"∈") expr "{" stmt* "}"
     | "while" expr "{" stmt* "}"
     | ifs | match
 ifs: "if" expr "{" stmt* "}" ("else" (ifs | "{" stmt* "}"))?
@@ -36,11 +37,11 @@ ifs: "if" expr "{" stmt* "}" ("else" (ifs | "{" stmt* "}"))?
 cond: "if" wexpr "then" wexpr "else" last
 fail: "fail" wexpr
 ?wexpr: imp | wexpr "where" imp
-?imp: or_ | or_ IMPLIES imp
-?or_: and_ | or_ OR and_
-?and_: not_ | and_ AND not_
-?not_: cmp | NOT not_
-?cmp: bar ((CMP|IN) bar)*
+?imp: or_ | or_ ("implies"|"⇒") imp
+?or_: and_ | or_ ("or"|"∨") and_
+?and_: not_ | and_ ("and"|"∧") not_
+?not_: cmp | ("not"|"¬") not_
+?cmp: bar ((CMP|"in"|"∈") bar)*
 ?bar: bits | bar "|" bits
 ?bits: range | range ("band"|"bor"|"bxor"|"shl"|"shr") range
 ?range: sum | sum (RNG|PM) sum
@@ -62,12 +63,7 @@ RNG: "..=" | "..<"
 NUM.2: /0x[0-9a-fA-F_]+|[0-9][0-9_]*(\.[0-9]+)?(e-?[0-9]+)?([°µμ]?[A-Za-z][A-Za-z0-9]*|%)?/
 TEXT: /([a-z]+)?"([^"\\\n]|\\.)*"/
 NAME: /[^\W\d²³](?:(?![²³])\w)*/
-IN.3: /in\b|∈/
 ARROW: "->" | "→"
-AND.3: /and\b|∧/
-OR.3: /or\b|∨/
-NOT.3: /not\b|¬/
-IMPLIES.3: /implies\b|⇒/
 COMMENT: /\/\/[^\n]*/
 %ignore COMMENT
 %ignore /\s+/

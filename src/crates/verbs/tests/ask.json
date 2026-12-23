@@ -1,0 +1,47 @@
+{
+  "verb": "ask",
+  "ok": true,
+  "program": "g:fb0ff2a9ca14",
+  "result": {
+    "questions": [
+      {
+        "about": "who may",
+        "decl": "m.remove",
+        "lines": [
+          {"depth": 0, "word": "given", "text": "seat 1 is member"},
+          {"depth": 0, "word": "when", "text": "user 1 removes user 1"}
+        ],
+        "today": "it is refused: not found",
+        "otherwise": "it goes through",
+        "op": "guard gone",
+        "at": "<dir>/m.slg:5:8",
+        "was": "owns(by)",
+        "is": "true",
+        "yes": {
+          "edits": [
+            {"op": "add", "target": "m", "with": "@given(seats -> Map(1 -> Member))\ntest remove_fails_not_found = {\n  remove(1, user: 1) -> fail NotFound;\n}"}
+          ]
+        },
+        "no": {
+          "edits": [
+            {"op": "add", "target": "m", "with": "@given(seats -> Map(1 -> Member))\ntest remove_works = {\n  remove(1, user: 1);\n}"}
+          ]
+        },
+        "mend": {
+          "edits": [
+            {"op": "remove", "target": "m.remove", "at": "guard[0]"}
+          ]
+        },
+        "settles": 1
+      }
+    ],
+    "tried": 6,
+    "waiting": 0,
+    "unnoticed": 3,
+    "alike": 0,
+    "unsaid": 0,
+    "hidden": 0,
+    "undecided": 0
+  },
+  "diagnostics": []
+}

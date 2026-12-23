@@ -1,0 +1,42 @@
+// What the gate runs as one: a leg, or the tests of several. One run of nextest fills every core up to its last test,
+// where one run after another waits for the longest test of each and builds in between.
+import { failures } from "./again.ts";
+import { type Leg, nextest, shardOf, type Tests } from "./legs.ts";
+
+export type Item = { name: string; legs: Leg[]; run: string[] };
+
+const filter = ({ crates, runtime }: Tests): string => {
+  const all = `(${crates.map((c) => `package(spec-lang-${c})`).join(" | ")})`;
+  return runtime === undefined ? all : `(${all} & ${runtime ? "" : "not "}binary(runtime))`;
+};
+
+/** The tests first: they take longest. A part of a leg is alone, for its machine has nothing else to do. */
+export function together(due: Leg[]): Item[] {
+  const of = due.flatMap((l) => (l.tests && shardOf(l) === undefined ? [{ leg: l, tests: l.tests }] : []));
+  const alone = (legs: Leg[]): Item[] => legs.map((l) => ({ name: l.name, legs: [l], run: l.run }));
+  if (of.length < 2) return alone(due);
+  const crates = [...new Set(of.flatMap(({ tests }) => tests.crates))];
+  const run = nextest(crates, ` -E '${of.map(({ tests }) => filter(tests)).join(" | ")}'`);
+  const legs = of.map(({ leg }) => leg);
+  return [{ name: "rust-tests", legs, run: [run] }, ...alone(due.filter((l) => !legs.includes(l)))];
+}
+
+/** `verbs::edges a_test`: whether that is one of the tests. */
+function has({ crates, runtime }: Tests, name: string): boolean {
+  const [crate, program] = (name.split(" ")[0] as string).split("::");
+  return crates.includes(crate as string) && (runtime === undefined || runtime === (program === "runtime"));
+}
+
+/**
+ * Which legs of an item are red, by its log, and what failed in each. A run of tests that did not come to its end, or
+ * failed without the name of a test, says nothing for any of them.
+ */
+export function redOf({ legs }: Item, log: string): { leg: Leg; failed: string[] }[] {
+  const names = failures(log);
+  if (legs.length === 1) return legs.map((leg) => ({ leg, failed: names }));
+  const red = legs.flatMap((leg) => {
+    const failed = names.filter((name) => leg.tests && has(leg.tests, name));
+    return failed.length > 0 ? [{ leg, failed }] : [];
+  });
+  return red.length > 0 && /^\s*Summary \[/m.test(log) ? red : legs.map((leg) => ({ leg, failed: [] }));
+}

@@ -28,13 +28,19 @@
 //! `closure.rs` says why it keeps that. A closed branch has no such
 //! interpretation, so when all are closed the start had none either.
 //!
-//! **What a hostile certificate can do.** Be rejected, or waste time. No
-//! function here recurses, arithmetic is checked, an id is looked up and never
-//! assumed, and a term is sorted when it enters a [`Bank`].
+//! **What a hostile certificate can do.** Be refused. No function here
+//! recurses, arithmetic is checked, an id is looked up and never assumed, and
+//! a term is sorted when it enters a [`Bank`]. What a step can multiply is
+//! counted against a [`Budget`]; the rest is in proportion to the size of the
+//! certificate. The problem is not counted: it comes from the encoder.
+//!
+//! **What a refusal says.** Nothing about the goal. The certificate is wrong,
+//! or it was not checked to the end ([`Fault::Budget`]).
 //!
 //! | File | Holds |
 //! |---|---|
 //! | `term.rs` | sorts, operators with their meaning, the bank |
+//! | `budget.rs` | what is counted, and the default |
 //! | `build.rs` | shorthands to write terms |
 //! | `open.rs` | a binder's body at given values |
 //! | `linear.rs` | sums of integer facts |
@@ -46,6 +52,7 @@
 //! `tests/model.rs` evaluates every rule in the interpretations above over
 //! small domains. A rule that has no test there does not belong here.
 
+mod budget;
 mod build;
 mod cert;
 mod check;
@@ -56,6 +63,7 @@ mod open;
 mod rule;
 mod term;
 
+pub use budget::Budget;
 pub use cert::{Cert, Closing, FactId, Problem, Rule, Step, Used};
 pub use check::{Branch, Mark, check};
 pub use closure::Closure;
@@ -64,4 +72,4 @@ pub use term::{Bank, ConId, Op, Sort, SortId, Term, TermId};
 
 /// The kernel's version, part of every `proven` row as `kernel@VERSION`.
 /// `version.lock` pairs it with a hash of `src/`, and a test compares them.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;

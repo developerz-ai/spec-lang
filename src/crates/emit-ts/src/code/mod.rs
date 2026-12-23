@@ -1,30 +1,36 @@
 //! The body of one TypeScript function being printed: its locals, each with a name unlike any other in sight, so no
 //! TypeScript scope shadows another; its lines; and, in the modules below, every expression and statement in it. An
-//! expression prints as text with its precedence. One that needs statements prints them where it stands at the end of
-//! the function, and as an immediately called arrow function elsewhere.
+//! expression prints as text with its precedence. One that needs statements prints them where it is all of a statement,
+//! and as an immediately called arrow function elsewhere.
 
 mod call;
 mod choice;
 mod compare;
 mod expr;
 mod known;
+mod number;
+mod parts;
 mod pattern;
 mod place;
 pub mod prec;
 mod prim;
 mod stmt;
+mod value;
+mod world;
 
 pub use stmt::{Sink, thunk};
+pub use world::Caller;
 
 use known::Known;
 
 use crate::names::camel;
 use crate::out::Out;
-use crate::plan::OWN;
+use crate::plan::reserved;
 use spec_lang_emit::{Scopes, Text, names};
 use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::{DTy, LTy};
 use spec_lang_syntax::Span;
+use std::collections::BTreeSet;
 
 #[derive(Debug)]
 pub struct Code<'o, 'a, 'l> {
@@ -33,12 +39,16 @@ pub struct Code<'o, 'a, 'l> {
     locals: Scopes<bool>,
     /// Whether `w`, the world, is in scope.
     world: bool,
+    /// Whose code it is: a call of a rule means something else in a task and in a test.
+    pub caller: Caller,
     /// Whether what was printed reads `w`.
     pub world_used: bool,
     /// What a `return` of the function being printed checks its value against; none inside a function in it.
     result: Option<&'l DTy>,
     /// What the conditions passed so far say of the values they read.
     known: Vec<Known>,
+    /// The locals that what was printed reads, by their TypeScript names.
+    read: BTreeSet<String>,
     lines: Vec<String>,
 }
 
@@ -46,12 +56,22 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
     pub fn new(out: &'o mut Out<'a, 'l>, world: bool) -> Self {
         let plan = out.plan;
         let mut locals = Scopes::new("");
-        OWN.iter().for_each(|n| locals.reserve(*n));
+        reserved(plan.lir).for_each(|n| locals.reserve(n));
         if let Some(m) = out.module {
             plan.module(m).names.iter().for_each(|n| locals.reserve(n));
         }
         plan.modules().for_each(|m| locals.reserve(&plan.module(m).alias));
-        Code { out, locals, world, world_used: false, result: None, known: Vec::new(), lines: Vec::new() }
+        Code {
+            out,
+            locals,
+            world,
+            caller: Caller::Rule,
+            world_used: false,
+            result: None,
+            known: Vec::new(),
+            read: BTreeSet::new(),
+            lines: Vec::new(),
+        }
     }
 
     /// No local is called `name`, which what is printed around the body declares.
@@ -75,8 +95,14 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
         self.lines.len()
     }
 
-    pub fn finish(self) -> Vec<String> {
-        self.lines
+    /// The lines so far as one text, which the caller puts into a function of its own.
+    pub fn take(&mut self) -> String {
+        std::mem::take(&mut self.lines).join("\n")
+    }
+
+    /// The lines, and the locals they read.
+    pub fn finish(self) -> (Vec<String>, BTreeSet<String>) {
+        (self.lines, self.read)
     }
 
     /// The statements `f` prints, as the text of a function inside this one.
@@ -90,10 +116,16 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
         std::mem::replace(&mut self.lines, lines).join("\n")
     }
 
+    /// Those statements as a function that gives a `ty`. Its type is written: TypeScript would take that of the first
+    /// `return`, and `rt.none` is no `Some`.
+    fn function_of(&mut self, ty: &LTy, f: impl FnOnce(&mut Self)) -> String {
+        let ty = self.out.type_text(ty);
+        format!("(): {ty} => {{\n{}\n}}", self.inside(f))
+    }
+
     /// Those statements as a value: a function called where it stands.
-    fn called(&mut self, f: impl FnOnce(&mut Self)) -> Text {
-        let body = self.inside(f);
-        Text::new(format!("(() => {{\n{body}\n}})()"), prec::CALL)
+    fn called(&mut self, ty: &LTy, f: impl FnOnce(&mut Self)) -> Text {
+        Text::new(format!("({})()", self.function_of(ty, f)), prec::CALL)
     }
 
     // ---- locals ----
@@ -126,10 +158,19 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
     /// What the local `spec` reads as, and whether a statement assigns it.
     fn local(&mut self, spec: &str, span: Span) -> (String, bool) {
         if let Some(l) = self.locals.lookup(spec) {
-            return (l.text.clone(), l.data);
+            let found = (l.text.clone(), l.data);
+            self.reads(&found.0);
+            return found;
         }
         self.out.unsupported(span, &format!("`{spec}` has no value here"));
         (camel(spec), false)
+    }
+
+    /// What was printed reads the local with this TypeScript name.
+    pub fn reads(&mut self, name: &str) {
+        if !self.read.contains(name) {
+            self.read.insert(name.to_string());
+        }
     }
 
     /// `const name = value;`, the name the printer's own.
@@ -153,7 +194,7 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
 
     /// The value, checked against `check` where something in the type can say no. `made` is what the value is: a
     /// constructor of that very type has checked it.
-    fn checked(&mut self, check: &DTy, made: Option<&ExprKind>, value: String) -> String {
+    pub fn checked(&mut self, check: &DTy, made: Option<&ExprKind>, value: String) -> String {
         let built = matches!((check, made), (DTy::Named(t), Some(ExprKind::Construct { ty, .. })) if t == ty);
         if built || self.out.plan.facts.check_is_trivial(check) {
             return value;

@@ -1,0 +1,37 @@
+test("adds up", () => {}); //~ E-PARSE
+
+interface Item { name: string; } //~ E-PARSE
+
+state cart: Item[] = []; //~ E-PARSE
+
+export function first(n: Int) -> Int = n; //~ E-PARSE
+
+fn doubled(n: Int) -> Int = {
+  const twice = n * 2; //~ E-PARSE
+  return twice;
+}
+
+fn sum_of(xs: List[Int]) -> Int = {
+  var sum = 0;
+  for (const x of xs) { //~ E-PARSE
+    sum = sum + x;
+  }
+  return sum;
+}
+
+fn counted(xs: List[Int]) -> Int = {
+  var n = 0;
+  for x in xs {
+    n += x; //~ E-PARSE
+    n++; //~ E-PARSE
+    n -= x - 1; //~ E-PARSE
+  }
+  return n;
+}
+
+fn is_one(n: Int) -> Bool = n === 1; //~ E-PARSE
+
+fn known(n: Option[Int]) -> Int = n ?? 0; //~ E-PARSE
+
+fn cup() -> Cup = new Cup(1); //~ E-PARSE
+

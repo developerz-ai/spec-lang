@@ -1,0 +1,44 @@
+// Each arm of a `match` that is a statement is a statement by itself: they need not give values of one type.
+
+type Order = Add(n: Int) | Twice(n: Int) | Skip | First(n: Int) | Close;
+
+state done: List[Int];
+
+rule add(n: Int) -> Int = {
+  done.push(n);
+  return done.size;
+}
+
+rule take(o: Order) = {
+  match o {
+    Add(n) => add(n);
+    Twice(n) => {
+      done.push(n);
+      done.push(n);
+    }
+    Skip => {}
+    First(n) => match done.size {
+      0 => add(n);
+      _ => {}
+    }
+    Close => fail Closed;
+  }
+}
+
+test arms = {
+  take(Add(1));
+  take(Twice(2));
+  take(Skip);
+  take(First(3));
+  take(Close) -> fail Closed;
+  assert done == [1, 2, 2];
+}
+
+test an_arm_inside_an_arm = {
+  take(First(3));
+  take(First(4));
+  assert done == [3];
+}
+
+law only_grows(t: Trace[take]) =
+  t.steps.all(s => s.after.size >= s.before.size);

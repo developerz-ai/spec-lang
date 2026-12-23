@@ -1,22 +1,31 @@
-//! Tokens. Words are not split into keywords here: whether `else` or `in` is a
-//! keyword depends on where the parser stands, as in the Lark contextual lexer.
+//! Tokens. What a word is does not depend on where it stands: one of [`RESERVED`] is that word of the grammar everywhere,
+//! and any other is a name.
 
 use crate::span::Span;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenKind {
-    /// `NAME` text; a keyword when the parser can take that keyword here.
+    /// `NAME`, or a word of [`RESERVED`].
     Word,
     /// `NUM`, with its unit suffix.
     Num,
     /// `TEXT`, with its optional lower-case prefix and both quotes.
     Text,
     Punct(Punct),
-    /// Text no terminal matches. Kept as a token, not raised, because the
-    /// parser may split a word and re-lex what follows, which changes what
-    /// the rest of the line is; the error is raised if the parser reaches it.
+    /// Text no terminal matches. Kept as a token, not raised: the parser names the first error it reaches.
     Error(LexError),
     Eof,
+}
+
+/// The words of the grammar. None of them is a name.
+pub const RESERVED: [&str; 30] = [
+    "and", "assert", "band", "bor", "bxor", "else", "fail", "for", "foreign", "if", "implies", "in", "let", "machine",
+    "match", "mod", "mut", "not", "or", "own", "pub", "ref", "return", "shl", "shr", "then", "use", "var", "where",
+    "while",
+];
+
+pub fn is_reserved(word: &str) -> bool {
+    RESERVED.binary_search(&word).is_ok()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,4 +191,22 @@ pub(crate) const PUNCTS: &[(&str, Punct)] = &[
 pub struct Token {
     pub kind: TokenKind,
     pub span: Span,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn the_reserved_words_are_those_of_the_grammar_and_of_the_card() {
+        let grammar = include_str!("../../../../docs/idea/25-grammar.md");
+        let (_, grammar) = grammar.split_once("```text\n").unwrap();
+        let (grammar, _) = grammar.split_once("\n```").unwrap();
+        let word = |w: &str| w.len() > 1 && w.bytes().all(|b| b.is_ascii_lowercase());
+        let found: BTreeSet<&str> = grammar.split('"').skip(1).step_by(2).filter(|w| word(w)).collect();
+        assert_eq!(found.into_iter().collect::<Vec<_>>(), RESERVED);
+        assert!(include_str!("../../../../docs/idea/01-language-card.md").contains(&RESERVED.join(" ")));
+        assert!(RESERVED.into_iter().all(is_reserved) && !is_reserved("elseb"));
+    }
 }

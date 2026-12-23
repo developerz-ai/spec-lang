@@ -1,0 +1,9 @@
+#[derive(Debug)] //~ E-PARSE-LEX
+type Account(owner: Text, balance: Int);
+
+fn label(a: Account) -> Text = `${a.owner}: ${a.balance}`; //~ E-PARSE-LEX
+
+test adds_up = {
+  assert!(1 + 1 == 2); //~ E-PARSE-LEX
+  assert_eq!(Account("Ana", balance: 2).balance, 1 + 1); //~ E-PARSE-LEX
+}

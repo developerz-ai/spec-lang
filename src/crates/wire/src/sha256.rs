@@ -30,16 +30,19 @@ impl Sha256 {
     }
 
     /// Take bytes as they are: two calls hash as one with both, which is the standard's hash of a file.
-    pub fn bytes(&mut self, mut bytes: &[u8]) {
-        while !bytes.is_empty() {
-            let filled = self.filled();
-            let (now, later) = bytes.split_at(bytes.len().min(64 - filled));
-            self.block[filled..filled + now.len()].copy_from_slice(now);
-            self.len = self.len.wrapping_add(now.len() as u64);
-            if self.filled() == 0 {
-                self.compress();
-            }
-            bytes = later;
+    pub fn bytes(&mut self, bytes: &[u8]) {
+        let filled = self.filled();
+        self.len = self.len.wrapping_add(bytes.len() as u64);
+        let (first, rest) = bytes.split_at(bytes.len().min((64 - filled) % 64));
+        self.block[filled..filled + first.len()].copy_from_slice(first);
+        if filled > 0 && filled + first.len() == 64 {
+            compress(&mut self.state, &self.block);
+        }
+        // Whole blocks go in from where they are.
+        let (blocks, last) = rest.as_chunks::<64>();
+        blocks.iter().for_each(|block| compress(&mut self.state, block));
+        if !last.is_empty() {
+            self.block[..last.len()].copy_from_slice(last);
         }
     }
 
@@ -51,11 +54,12 @@ impl Sha256 {
 
     pub fn finish(mut self) -> [u8; 32] {
         let bits = self.len.wrapping_mul(8);
-        self.bytes(&[0x80]);
-        while self.filled() != 56 {
-            self.bytes(&[0]);
-        }
-        self.bytes(&bits.to_be_bytes());
+        // A one, zeros up to the last eight bytes of a block, and there the length.
+        let mut end = [0; 72];
+        end[0] = 0x80;
+        let zeros = (55 + 64 - self.filled()) % 64;
+        end[1 + zeros..9 + zeros].copy_from_slice(&bits.to_be_bytes());
+        self.bytes(&end[..9 + zeros]);
         let mut out = [0; 32];
         for (to, word) in out.as_chunks_mut().0.iter_mut().zip(self.state) {
             *to = word.to_be_bytes();
@@ -66,32 +70,32 @@ impl Sha256 {
     fn filled(&self) -> usize {
         (self.len % 64) as usize
     }
+}
 
-    /// Section 6.2.2: one block into the state.
-    fn compress(&mut self) {
-        let mut w = [0u32; 64];
-        for (word, bytes) in w.iter_mut().zip(self.block.as_chunks().0) {
-            *word = u32::from_be_bytes(*bytes);
-        }
-        for t in 16..64 {
-            let (x, y) = (w[t - 15], w[t - 2]);
-            let s0 = x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3);
-            let s1 = y.rotate_right(17) ^ y.rotate_right(19) ^ (y >> 10);
-            w[t] = w[t - 16].wrapping_add(s0).wrapping_add(w[t - 7]).wrapping_add(s1);
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = self.state;
-        for t in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let choose = (e & f) ^ (!e & g);
-            let t1 = h.wrapping_add(s1).wrapping_add(choose).wrapping_add(K[t]).wrapping_add(w[t]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let majority = (a & b) ^ (a & c) ^ (b & c);
-            (h, g, f, e) = (g, f, e, d.wrapping_add(t1));
-            (d, c, b, a) = (c, b, a, t1.wrapping_add(s0).wrapping_add(majority));
-        }
-        for (word, new) in self.state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
-            *word = word.wrapping_add(new);
-        }
+/// Section 6.2.2: one block into the state.
+fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
+    let mut w = [0u32; 64];
+    for (word, bytes) in w.iter_mut().zip(block.as_chunks().0) {
+        *word = u32::from_be_bytes(*bytes);
+    }
+    for t in 16..64 {
+        let (x, y) = (w[t - 15], w[t - 2]);
+        let s0 = x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3);
+        let s1 = y.rotate_right(17) ^ y.rotate_right(19) ^ (y >> 10);
+        w[t] = w[t - 16].wrapping_add(s0).wrapping_add(w[t - 7]).wrapping_add(s1);
+    }
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+    for t in 0..64 {
+        let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+        let choose = (e & f) ^ (!e & g);
+        let t1 = h.wrapping_add(s1).wrapping_add(choose).wrapping_add(K[t]).wrapping_add(w[t]);
+        let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+        let majority = (a & b) ^ (a & c) ^ (b & c);
+        (h, g, f, e) = (g, f, e, d.wrapping_add(t1));
+        (d, c, b, a) = (c, b, a, t1.wrapping_add(s0).wrapping_add(majority));
+    }
+    for (word, new) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+        *word = word.wrapping_add(new);
     }
 }
 

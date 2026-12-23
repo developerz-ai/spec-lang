@@ -1,0 +1,7 @@
+type Point(x: Float, y: Float);
+
+state seen: Map[Float, Int]; //~ E-TYPE-MISMATCH
+state around: List[Set[Point]]; //~ E-TYPE-MISMATCH
+
+fn by_x(points: List[Point]) -> Int = points.group_by(it.x).size; //~ E-TYPE-MISMATCH
+fn distinct_ones(points: List[Point]) -> Int = points.distinct().size;

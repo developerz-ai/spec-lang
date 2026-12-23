@@ -1,0 +1,4 @@
+*.md merge=rows
+*.tsv merge=rows
+refused merge=rows
+pending.rs merge=rows

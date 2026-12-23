@@ -29,11 +29,13 @@ fn every_declaration_resolves() {
             "todo.laws",
             "todo.model",
             "todo.render",
-            "todo.tests.scenarios"
+            "todo.tests.scenarios",
+            // Its words alone.
+            "cli"
         ]
     );
     // The program grows; these are the floors the rest of this file leans on.
-    assert_eq!(p.rules.len(), 8);
+    assert_eq!(p.own().filter(|d| matches!(d, DeclRef::Rule(_))).count(), 8);
     assert!(p.laws.len() >= 6);
     assert!(p.tests.len() >= 10);
     assert_eq!(p.apps.len(), 4);
@@ -43,10 +45,11 @@ fn every_declaration_resolves() {
 fn guards_are_ordered_and_apps_carry_their_notes() {
     let p = todo();
     let done = p.rules.iter().find(|r| r.info.name == "done").unwrap();
-    let errors: Vec<_> = done.guards.iter().map(|g| g.error.as_str()).collect();
+    let errors: Vec<_> = done.guards.iter().map(|g| g.error.error.name.as_str()).collect();
     assert_eq!(errors, ["NoTask", "AlreadyDone"]);
     assert_eq!(done.triggers.len(), 1);
-    assert_eq!((done.triggers[0].library.as_str(), done.triggers[0].text("command")), ("cli", Some("done")));
+    let done = done.triggers[0].word().unwrap();
+    assert_eq!((done.library.as_str(), done.text("command")), ("cli", Some("done")));
     let rust = p.apps.iter().find(|a| a.info.name == "TodoRust").unwrap();
     assert_eq!(rust.target.as_deref(), Some("rust"));
     let notes: Vec<String> = rust.notes.iter().map(|n| n.to_string()).collect();
@@ -58,8 +61,8 @@ fn guards_are_ordered_and_apps_carry_their_notes() {
 fn rule_sets_flatten_into_traces() {
     let p = todo();
     let law = p.laws.iter().find(|l| l.info.name == "numbers_below_next").unwrap();
-    let (_, rules) = law.trace().unwrap();
-    assert_eq!(rules.len(), 6);
+    let (_, set) = law.trace().unwrap();
+    assert_eq!(set.rules.len(), 6);
     let named = p.ast_of(p.find_decl("numbers_below_next").unwrap()).unwrap().params.as_ref().unwrap();
     let word = named.iter().find_map(|x| x.ty.as_ref()).unwrap().span;
     let set = p.names.iter().find(|n| n.span.file == word.file && word.lo < n.span.lo && n.span.hi < word.hi).unwrap();

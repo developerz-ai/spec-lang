@@ -114,3 +114,35 @@ fn a_written_effect_names_its_state() {
     assert_eq!(with("n", &none), with("k", &moves));
     assert_ne!(with("n", &none), with("k", &none));
 }
+
+/// A caller is held to the entries that a rule names, so their keys are in its interface: a parameter by its place, and
+/// the state by its identity.
+#[test]
+fn a_named_entry_is_part_of_it() {
+    let with = |state: &str, param: &str, uses: &str, moves: &Moves| {
+        let body = format!("{state}[{param}] = 1; {state}[j] = 1;");
+        let rule = format!("@uses({uses}) pub rule put({param}: Int, j: Int) = {{ {body} }}");
+        let p = module(&format!("state {state}: Map[Int, Int];\n{rule}"));
+        spec_lang_ident::Index::of(&p, moves).by_name("m.put").unwrap().iface
+    };
+    let none = Moves::default();
+    let both = with("n", "k", "n[k].write, n[j].write", &none);
+    assert_ne!(both, with("n", "k", "n.write", &none));
+    assert_ne!(both, with("n", "k", "n[k].write, n[j + 1].write", &none));
+    let mut moves = Moves::default();
+    moves.moved("m.n", "m.all");
+    assert_eq!(both, with("all", "k", "all[k].write, all[j].write", &moves));
+    assert_eq!(with("n", "k", "n.write", &none), with("all", "k", "all.write", &moves));
+}
+
+/// What a rule does is in its interface, written down or not: who calls one that emits causes what listens.
+#[test]
+fn an_event_that_is_emitted_is_in_the_interface() {
+    let of = |body: &str| {
+        let events = "event said(); event sung(); @on(said) rule hear() = { } @on(sung) rule hum() = { }";
+        entry(&format!("{events} rule talk() = {{ {body} }}"), "talk").iface
+    };
+    assert_ne!(of(""), of("said.emit();"));
+    assert_ne!(of("sung.emit();"), of("said.emit();"));
+    assert_eq!(of("said.emit();"), of("said.emit(); said.emit();"));
+}

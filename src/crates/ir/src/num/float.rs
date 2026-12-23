@@ -18,9 +18,9 @@
 //! `1125899906842624.25` is `1125899906842624.2` here and there `...4.3`. [`even`] puts that right, and so must a
 //! Rust runtime.
 
-use super::ArithError;
 use super::rounding::{Rest, Rounding};
 use super::wide::Wide;
+use super::{ArithError, Ratio};
 use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -90,6 +90,24 @@ impl F64 {
                 F64::new(F64::sum(first).0 + F64::sum(rest).0)
             }
         }
+    }
+
+    /// The exact value: every finite one is a fraction, but not every one of 128 bits.
+    pub fn exact(self) -> Result<Ratio, ArithError> {
+        if !self.0.is_finite() {
+            return Err(ArithError::NotFinite);
+        }
+        if self.0 == 0.0 {
+            return Ok(Ratio::ZERO);
+        }
+        let (size, exponent) = parts(self.0.abs());
+        // An even significand has a factor too many below the line.
+        let shift = if exponent < 0 { size.trailing_zeros().min(exponent.unsigned_abs()) } else { 0 };
+        // The sign goes first: `-2^127` fits, and its size does not.
+        let size = i128::from(size >> shift);
+        let size = Ratio::from(if self.0 < 0.0 { -size } else { size });
+        let power = Ratio::from(2).pow((exponent.unsigned_abs() - shift).into())?;
+        if exponent < 0 { size.div(power) } else { size.mul(power) }
     }
 
     /// The exact value, rounded to a whole number.

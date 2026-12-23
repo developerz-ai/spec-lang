@@ -1,0 +1,18 @@
+// kernel: the words of code that runs without an operating system below it. `layout`, with `@mmio(addr)`, gives a device
+// its registers; an interrupt calls a rule, by the trigger of `embedded`; two requirements say what a rule asks of the
+// core it runs on.
+
+use vocab;
+use embedded.irq;
+
+@why("where each byte stands: of a device its registers, every access of them kept, in order")
+@allows(module)
+kind layout(data: List[Field]) = foreign expand "layout";
+
+@why("`irq.off`: whoever calls the rule has switched interrupts off")
+@uses(irq.off)
+handler irq;
+
+@why("`cpu.tlb`: the rule changes how addresses are translated")
+@uses(cpu.tlb)
+handler cpu;

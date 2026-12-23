@@ -1,0 +1,99 @@
+// vocab-ml-gate pins: `dataset` of libs/ml. The key that a use names parts its rows, whatever else is in them and however
+// the key is computed; a use without `@split` is a type of rows and no more. A model goes live only if `accuracy` says so.
+use ml;
+
+pub type Label = Good | Bad;
+
+@why("a user's reviews sound alike")
+@split(by: user, train: 80%, test: 20%)
+pub dataset Reviews(user: Int, text: Text, label: Label = Good);
+
+@why("one person's visits of one week tell of each other")
+@split(by: (person, day.div(7, floor)), train: 50%, test: 50%)
+dataset Visits(person: Text, day: Int);
+
+dataset Notes(text: Text);
+
+state seen: List[Reviews] = [1, 2, 3, 6, 16, 18].map(n =>
+  Reviews(n, text: "text {n}", label: if n mod 3 == 0 then Bad else Good));
+
+state live: Option[Model[Text, Label]];
+
+fn score(m: Model[Text, Label], rows: List[Reviews]) -> Decimal =
+  accuracy(m, on: Reviews.test(rows).map(r => Example(r.text, label: r.label)));
+
+@why("a point better, on reviews of nobody it learned from")
+@uses(live.write, seen.read)
+@guard(live.is(none) or score(m, rows: seen) >= score(live else m, rows: seen) + 1% else NotBetter)
+pub rule promote(m: Model[Text, Label]) = {
+  live = Some(m);
+}
+
+@why("a review comes in, for the training or for the test")
+@uses(seen.write)
+pub rule add(r: Reviews) = {
+  seen.push(r);
+}
+
+@uses(seen.write)
+rule forget() = {
+  seen = [];
+}
+
+@why("says the same of every review")
+fn always(is: Label) -> Model[Text, Label] = {
+  var answers: Map[Text, Label] = Map();
+  for r in seen { answers[r.text] = is; }
+  return Model(answers);
+}
+
+// Which keys are for the test: by a program in Python that shares nothing with this one.
+test the_user_decides = {
+  assert Reviews.test(seen).map(it.user) == [6, 16, 18];
+  assert Reviews.train(seen).rows.map(it.user) == [1, 2, 3];
+  add(Reviews(6, text: "another", label: Good));
+  add(Reviews(5, text: "text 6", label: Bad));
+  assert Reviews.test(seen).map(it.text) == ["text 6", "text 16", "text 18", "another"];
+}
+
+test a_key_that_is_computed = {
+  let ana = [0, 6, 7, 13, 14, 21, 28].map(d => Visits("ana", day: d));
+  let bo = [0, 6, 7, 13, 14, 21, 28].map(d => Visits("bo", day: d));
+  assert Visits.train(ana).rows.map(it.day) == [0, 6, 7, 13];
+  assert Visits.test(bo).map(it.day) == [7, 13, 14, 21];
+}
+
+test a_row_without_a_split = {
+  assert Notes("a").with(text: "b") == Notes("b");
+}
+
+test only_a_better_one_goes_live = {
+  promote(always(Good));
+  // Two of the three reviews it is judged on are bad.
+  assert score(always(Bad), rows: seen) > 66% and score(always(Bad), rows: seen) < 67%;
+  promote(always(Bad));
+  promote(always(Good)) -> fail NotBetter;
+  promote(always(Bad)) -> fail NotBetter;
+  assert live == Some(always(Bad));
+}
+
+@why("the first one has nobody to beat, and after it nothing counts as better than nothing")
+test nobody_to_judge_by = {
+  forget();
+  promote(Model(Map("a" -> Good)));
+  promote(Model(Map("a" -> Bad))) -> fail NotBetter;
+}
+
+law nothing_worse_goes_live(t: Trace[promote | add]) =
+  t.steps.all(s => s.after.live == s.before.live
+    or better(s.after.live, than: s.before.live, rows: s.before.seen));
+
+fn better(
+  new: Option[Model[Text, Label]],
+  than: Option[Model[Text, Label]],
+  rows: List[Reviews],
+) -> Bool = match (new, than) {
+  (Some(a), Some(b)) => score(a, rows: rows) >= score(b, rows: rows) + 1%;
+  (_, none) => true;
+  (none, _) => false;
+}

@@ -1,0 +1,27 @@
+[package]
+name = "spec-lang-cache"
+description = "What a check gave, kept until something it was evaluated from changes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+spec-lang-wire.workspace = true
+spec-lang-world.workspace = true
+spec-lang-ir.workspace = true
+spec-lang-types.workspace = true
+spec-lang-diag.workspace = true
+spec-lang-check.workspace = true
+spec-lang-engine.workspace = true
+spec-lang-ident.workspace = true
+spec-lang-testing.workspace = true
+
+[dev-dependencies]
+spec-lang-syntax.workspace = true
+
+[build-dependencies]
+spec-lang-wire.workspace = true
+
+[lints]
+workspace = true

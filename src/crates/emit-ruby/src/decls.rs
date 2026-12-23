@@ -2,14 +2,15 @@
 //! each under a comment that names the declaration and its line.
 
 use crate::code;
-use crate::expr::keywords_from;
+use crate::expr::{keywords_from, lambda_text};
 use crate::file::{ModuleFile, Printed};
-use crate::gen_::{Fx, Gen, R};
+use crate::gen_::{CORE, Fx, Gen, R};
 use crate::names;
-use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
+use crate::stmt::assign;
+use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{Body, DTy, Extern, Field, Guard, Info, Param, TypeDecl, TypeDef};
+use spec_lang_lir::{Body, DTy, Extern, Field, Guard, Info, Param, TypeDecl, TypeDef, set_of};
 
 /// The file of module `m`, or nothing when it declares nothing that runs.
 pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
@@ -18,7 +19,7 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
     let mut file = ModuleFile::new(g, m);
     let mut decls: Vec<(u32, String)> = Vec::new();
     for (i, t) in lir.types.iter().enumerate() {
-        if t.info.module == m && !t.builtin {
+        if t.info.module == m && (m != CORE || !t.info.args.is_empty()) && !t.is_generic() {
             let text = type_decl(g, TypeId(crate::id32(i)), t)?;
             decls.push((t.info.span.lo, file.declared("type", &t.info, &text)));
         }
@@ -33,7 +34,7 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
         } else {
             format!(
                 "def self.{name}\n  return @{name} if defined?(@{name})\n\n{}\nend",
-                code::indent(&crate::stmt::assign(&format!("@{name}"), &value.s))
+                code::indent(&assign(&format!("@{name}"), &value.s))
             )
         };
         decls.push((c.info.span.lo, file.declared("const", &c.info, &body)));
@@ -46,18 +47,22 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
         );
         decls.push((s.info.span.lo, file.declared("state", &s.info, &body)));
     }
-    for (i, f) in lir.fns.iter().enumerate().filter(|(_, f)| f.info.module == m) {
+    for (i, f) in lir.fns.iter().enumerate().filter(|(_, f)| f.info.module == m && !f.is_generic()) {
         let turn = facts.is_recursive(Callee::Fn(FnId(crate::id32(i))));
-        let does = Prologue { params: &f.params, guards: &[], turn, atomic: false };
-        let text = callable(g, &f.info, &does, &f.body, f.result_check.as_ref())?;
+        let does = Prologue { params: &f.params, guards: &f.guards, turn, atomic: false, task: false };
+        let mut text = callable(g, &f.info, &does, &f.body, f.asks())?;
+        if let Some(size) = f.memo {
+            text.push_str(&format!("\nSpec.memo(self, :{}, {size})", g.names.method(&f.info)));
+        }
         decls.push((f.info.span.lo, file.declared("fn", &f.info, &text)));
     }
     for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| r.info.module == m) {
         let id = RuleId(crate::id32(i));
-        let atomic = facts.commit(id) == Commit::Undo;
-        let does =
-            Prologue { params: &r.params, guards: &r.guards, turn: facts.is_recursive(Callee::Rule(id)), atomic };
-        let text = callable(g, &r.info, &does, &r.body, r.result_check.as_ref())?;
+        let task = r.kind == RuleKind::Task;
+        let atomic = !task && facts.commit(id) == Commit::Undo;
+        let turn = facts.is_recursive(Callee::Rule(id));
+        let does = Prologue { params: &r.params, guards: &r.guards, turn, atomic, task };
+        let text = callable(g, &r.info, &does, &r.body, r.asks())?;
         decls.push((r.info.span.lo, file.declared("rule", &r.info, &text)));
     }
     for l in lir.laws.iter().filter(|l| l.info.module == m) {
@@ -119,30 +124,66 @@ struct Prologue<'a> {
     /// It can call itself, so a call of it is one turn of the evaluation budget.
     turn: bool,
     atomic: bool,
+    /// The body of a task: what its steps committed stays, whatever becomes of it.
+    task: bool,
+}
+
+/// `check` of every argument that its declared type may refuse, but of a trusted one.
+pub(crate) fn argument_checks(fx: &mut Fx<'_>, params: &[Param]) -> R<Vec<String>> {
+    let mut lines = Vec::new();
+    for (p, local) in params.iter().zip(names::params(params)) {
+        if fx.strict(&p.check) {
+            if !p.trusted {
+                lines.push(fx.checked(&p.check, local, &format!("argument `{}`", p.name))?);
+            }
+            fx.proved.push((p.name.clone(), p.check.clone()));
+        }
+    }
+    Ok(lines)
+}
+
+/// `Spec.guard("Low") { 7 < n }`, with the data of its error when it has any.
+pub(crate) fn guards<'g>(fx: &mut Fx<'_>, guards: impl IntoIterator<Item = &'g Guard>) -> R<Vec<String>> {
+    let mut lines = Vec::new();
+    for guard in guards {
+        let cond = fx.scoped(|fx| fx.value_lines(&guard.cond))?;
+        let mut args = vec![code::string(&guard.error.name)];
+        if !guard.error.args.is_empty() {
+            let data = code::list("", "[", &fx.exprs(&guard.error.args)?, "]");
+            args.push(lambda_text(&[], &[data]));
+            args.extend(fx.types_of(&guard.error.args).map(|types| format!("types: {types}")));
+        }
+        lines.push(code::block(&code::call("Spec.guard", &args).s, &[], &cond).s);
+    }
+    Ok(lines)
 }
 
 /// A `fn` or a rule: every argument against its declared type, a rule's guards in order, the body, the result against
 /// its type.
 fn callable(g: &Gen<'_>, info: &Info, does: &Prologue<'_>, body: &Body, result: Option<&DTy>) -> R<String> {
-    let Prologue { params, guards, turn, atomic } = *does;
+    let Prologue { params, guards, turn, atomic, task } = *does;
     let mut fx = Fx::method(g, info.module);
     let sig = signature(&mut fx, params)?;
+    (fx.in_task, fx.outside_rules) = (task, task);
     let mut lines = Vec::new();
     if turn {
         lines.push("Spec.turn".into());
     }
-    for p in params {
-        if fx.strict(&p.check) {
-            let local = fx.lookup(&p.name, info.span)?;
-            lines.push(fx.checked(&p.check, local, &format!("argument `{}`", p.name))?);
-            fx.proved.push((p.name.clone(), p.check.clone()));
-        }
-    }
-    for guard in guards {
-        let cond = fx.scoped(|fx| fx.value_lines(&guard.cond))?;
-        lines.push(code::block(&format!("Spec.guard({})", code::string(&guard.error)), &[], &cond).s);
-    }
+    lines.extend(argument_checks(&mut fx, params)?);
+    lines.extend(self::guards(&mut fx, guards)?);
     let check = fx.result_type(result)?;
+    lines.extend(body_lines(&mut fx, info, params, body, check)?);
+    let name = g.names.method(info);
+    if atomic {
+        let atomic = format!("Spec.rule do\n{}\nend", code::indent_lines(&lines));
+        return Ok(def(name, &sig, &[atomic]));
+    }
+    Ok(def(name, &sig, &lines))
+}
+
+/// The body, its value last and checked.
+fn body_lines(fx: &mut Fx<'_>, info: &Info, params: &[Param], body: &Body, check: Option<String>) -> R<Vec<String>> {
+    let mut lines = Vec::new();
     match body {
         Body::Extern(x) => {
             let call = extern_call(info, params, x);
@@ -151,8 +192,12 @@ fn callable(g: &Gen<'_>, info: &Info, does: &Prologue<'_>, body: &Body, result: 
                 None => call,
             });
         }
-        Body::Expr(Expr { kind: ExprKind::Block(b), .. }) => lines.extend(fx.body_lines(b, check, true)?),
-        Body::Expr(e) => match &check {
+        // The methods of a generic declaration are its instances.
+        Body::Template => {}
+        Body::Expr(Expr { kind: ExprKind::Block(b), .. }) | Body::Machine(Expr { kind: ExprKind::Block(b), .. }) => {
+            lines.extend(fx.body_lines(b, check, true)?)
+        }
+        Body::Expr(e) | Body::Machine(e) => match &check {
             Some(t) => {
                 let v = fx.expr(e)?.s;
                 lines.push(code::call(&format!("{t}.check"), &[v, code::string("the result")]).s);
@@ -160,12 +205,7 @@ fn callable(g: &Gen<'_>, info: &Info, does: &Prologue<'_>, body: &Body, result: 
             None => lines.extend(fx.value_lines(e)?),
         },
     }
-    let name = g.names.method(info);
-    if atomic {
-        let atomic = format!("Spec.rule do\n{}\nend", code::indent_lines(&lines));
-        return Ok(def(name, &sig, &[atomic]));
-    }
-    Ok(def(name, &sig, &lines))
+    Ok(lines)
 }
 
 /// A foreign body: the library's runtime runs it, by `library#symbol`.
@@ -179,8 +219,9 @@ fn extern_call(info: &Info, params: &[Param], x: &Extern) -> String {
 fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
     let m = t.info.module;
     let name = g.names.type_const(id).to_string();
-    let spec_name = code::string(&t.info.name);
+    let spec_name = code::string(g.lir.written(&t.info));
     Ok(match &t.def {
+        TypeDef::Template => String::new(),
         TypeDef::Alias { of } => {
             let mut fx = Fx::method(g, m);
             let of = fx.dty(of)?;
@@ -214,6 +255,7 @@ fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
                 if v.fields.iter().any(|f| fx.strict(&f.check)) {
                     args.push("claims: true".into());
                 }
+                args.extend(field_labels(&v.fields));
                 let head = code::call(&format!("{} = variant", g.names.variant_const(id, tag)), &args).s;
                 lines.push(if v.fields.is_empty() {
                     head
@@ -231,6 +273,13 @@ fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
 fn renamed(fields: &[Field], members: &[String]) -> Option<String> {
     let written: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
     (written != members).then(|| code::words(&written))
+}
+
+/// Who may see each field, when one is not for everybody.
+fn field_labels(fields: &[Field]) -> Option<String> {
+    let bits: Vec<u8> = fields.iter().map(|f| set_of(&f.labels).bits()).collect();
+    let each: Vec<String> = bits.iter().map(u8::to_string).collect();
+    bits.iter().any(|b| *b != 0).then(|| format!("labels: [{}]", each.join(", ")))
 }
 
 fn field_types(fx: &mut Fx<'_>, fields: &[Field]) -> R<String> {
@@ -251,6 +300,7 @@ fn record(g: &Gen<'_>, id: TypeId, spec_name: &str, fields: &[Field], recursive:
     if recursive {
         spec.push("recursive: true".into());
     }
+    spec.extend(field_labels(fields));
     let spec_head = code::call("spec", &spec).s;
     let mut lines = vec![
         "extend Spec::Record".to_string(),

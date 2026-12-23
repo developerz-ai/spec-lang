@@ -1,0 +1,213 @@
+//! What is offered to mend a red check was run, and mends it.
+
+#![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
+
+use spec_lang_cache::{Store, Tested};
+use spec_lang_diag::contract::{Effect, Fix};
+use spec_lang_testing::{Config, Status};
+use spec_lang_types::Checked;
+use spec_lang_verbs::repair::{Among, repair};
+use spec_lang_verbs::test::Suite;
+use spec_lang_verbs::{Loaded, Overlay, Project};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const CONFIG: Config = Config {
+    seed: 0,
+    runs: 100,
+    traces: 200,
+    steps: 40,
+    prefix: 10,
+    reached_only: false,
+    verdict_only: false,
+    jobs: 4,
+    digests: false,
+};
+
+fn place(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("repair-{name}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// A program, and its report with what mends it.
+fn repaired(dir: &Path) -> (Loaded<Checked>, Tested) {
+    let project = Project::open(dir).unwrap();
+    let loaded = project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors()));
+    let suite = Suite::of(loaded, false);
+    let mut tested = suite.run(CONFIG, &Store::Off);
+    repair(&project, &suite.loaded, &mut tested.report.checks, Among::All, CONFIG, &Store::Off);
+    (suite.loaded, tested)
+}
+
+fn program(name: &str, text: &str) -> (Loaded<Checked>, Tested) {
+    let dir = place(name);
+    fs::write(dir.join("m.slg"), text).unwrap();
+    repaired(&dir)
+}
+
+fn does(fixes: &[Fix]) -> Vec<&str> {
+    fixes.iter().map(|f| f.does.as_str()).collect()
+}
+
+/// The invitation of docs/idea/07-agent-loop.md: the guard lets one day too many in.
+#[test]
+fn the_edge_of_a_guard() {
+    let (_, tested) = program(
+        "guard",
+        "state members: Set[Int];
+@guard(day <= 7 else Gone)
+rule accept(by: Int, day: Int) = { members.insert(by); }
+test open_on_day_six = { accept(1, day: 6); assert members.size == 1; }
+test closed_from_day_seven = { accept(1, day: 7) -> fail Gone; }
+law late_is_nothing(t: Trace[accept]) = t.steps.all(s => s.event.day >= 7 implies s.after == s.before);
+",
+    );
+    let [open, closed, law] = &tested.report.checks[..] else { panic!("three checks") };
+    assert_eq!((open.status, closed.status, law.status), (Status::Pass, Status::Fail, Status::Fail));
+    let d = closed.diag.as_ref().unwrap();
+    // `7` as `6` says the same of whole days.
+    assert_eq!(does(&d.fixes), ["`<` for `<=` in m.accept", "`6` for `7` in m.accept"]);
+    let first = &d.fixes[0];
+    assert_eq!((first.effect, first.checked.green, first.checked.red), (Effect::Unknown, 3, 0));
+    assert_eq!(d.related, ["m.late_is_nothing"]);
+    // The edit that asks for less is named, and not among the fixes.
+    let refused = d.refused.as_ref().unwrap();
+    assert_eq!((refused.does.as_str(), refused.effect), ("the example asks for `()`", Effect::Weakens));
+    let notes = &law.diag.as_ref().unwrap().notes;
+    assert!(notes.iter().any(|n| n == "the first fix of m.closed_from_day_seven mends this too"), "{notes:?}");
+}
+
+#[test]
+fn a_fix_that_breaks_what_held_is_dropped() {
+    let (_, tested) = program(
+        "breaks",
+        "@cases(1 -> 2, 2 -> 4, 3 -> 9)
+pub fn f(n: Int) -> Int = n + n;
+",
+    );
+    let d = tested.report.checks[2].diag.as_ref().unwrap();
+    assert_eq!((d.fixes.len(), d.cost.unwrap().dropped), (0, 2), "3 * 3 is 9, and 1 * 1 is not 2: {d:?}");
+}
+
+/// A law is true of a rule that refuses everybody. That is no way to make it true.
+#[test]
+fn a_rule_is_not_mended_by_refusing_all() {
+    let (_, tested) = program(
+        "refuses",
+        "state n: Int = 0;
+@guard(by >= 0 else No)
+rule up(by: 0..=9) = { n = n + by; }
+law still(t: Trace[up]) = t.states.all(w => w.n == 0);
+",
+    );
+    let d = tested.report.checks[0].diag.as_ref().unwrap();
+    assert_eq!(does(&d.fixes), ["`*` for `+` in m.up"], "the guard is always true, and `by < 0` never");
+}
+
+/// Edits of a loop's counter make loops without an end. Each stops at the steps it may take.
+#[test]
+fn a_search_ends() {
+    let (_, tested) = program(
+        "loop",
+        "fn merge(xs: List[Int], ys: List[Int]) -> List[Int] = {
+  var i = 0;
+  var j = 0;
+  var out: List[Int] = [];
+  while i < xs.size and j < ys.size {
+    if xs[i] < ys[j] { out.push(xs[i]); i = i + 1; }
+    else if xs[i] > ys[j] { out.push(ys[j]); j = j + 1; }
+    else { out.push(xs[i]); i = i + 1; j = j + 1; }
+  }
+  return out + xs.drop(i) + ys.drop(j);
+}
+test loses_nothing = { assert merge([1, 3], ys: [3, 4]).size == 40; }
+",
+    );
+    let cost = tested.report.checks[0].diag.as_ref().unwrap().cost.unwrap();
+    assert!(cost.dropped > 10 && cost.untried == 0 && cost.steps < 200_000, "{cost:?}");
+}
+
+/// Checks that stop for the same reason get one search, so the next reason gets one too.
+#[test]
+fn one_cause_is_looked_at_once() {
+    let (_, tested) = program(
+        "cause",
+        "fn first(n: Int) -> Int = { let most = 170141183460469231731687303715884105727; return most * 9; }
+fn price(n: Int) -> Int = n * 8;
+test a = { assert first(7) == 7; }
+test b = { assert first(8) == 8; }
+test c = { assert first(9) == 9; }
+test d = { assert price(10) == 90; }
+",
+    );
+    let has = |i: usize| tested.report.checks[i].diag.as_ref().unwrap().cost.is_some();
+    assert_eq!([0, 1, 2, 3].map(has), [true, false, false, true]);
+}
+
+/// An arm no run took has nothing to do with what is wrong.
+#[test]
+fn an_arm_nobody_took_is_left_alone() {
+    let value = "match n { 0 => 10 + 20; 1 => 30 + 40; _ => n - 5; }";
+    let returns = "{ match n { 0 => { return 10 + 20; } 1 => { return 30 + 40; } _ => { return n - 5; } } }";
+    for body in [value, returns] {
+        let (_, tested) =
+            program("arms", &format!("fn f(n: Int) -> Int = {body}\ntest other = {{ assert f(7) == 100; }}\n"));
+        let cost = tested.report.checks[0].diag.as_ref().unwrap().cost.unwrap();
+        let tried = "the two numbers that are asked for, `+` for `-`, `6` for `5`";
+        assert_eq!((cost.dropped, cost.untried), (4, 0), "{tried} in {body}");
+    }
+}
+
+/// A branch that was not taken, and `<=` where nothing was ever equal: no run is needed to know that they change nothing.
+#[test]
+fn what_could_not_change_the_run_is_not_run() {
+    let (_, tested) = program(
+        "idle",
+        "fn f(n: Int) -> Int = {
+  if n > 90 { return n * 2 + 3; }
+  while n < 0 { return n * 4; }
+  return if n < 50 then n - 5 else n * 6;
+}
+test other = { assert f(7) == 100; }
+",
+    );
+    let cost = tested.report.checks[0].diag.as_ref().unwrap().cost.unwrap();
+    // Each comparison turned round, its number one up and one down; `n - 5` with another sign, twice, or number, twice.
+    assert_eq!((cost.dropped, cost.untried), (3 + 2 + 3 + 4, 0));
+}
+
+/// An edit that breaks a short example is not tried on the long run that is red.
+#[test]
+fn a_short_example_refutes_before_a_long_run() {
+    let long = "fn next(n: Int) -> Int = if n > 1000 then n - 1000 else n + 7;
+fn far(steps: Int) -> Int = { var n = 0; for i in 0..<steps { n = next(n); } return n; }
+test long = { assert far(3000) == -1; }
+";
+    let short = "@cases(1 -> 8, 1000 -> 1007, 1001 -> 1, 1002 -> 2)\nfn same(n: Int) -> Int = next(n);\n";
+    let steps = |name: &str, text: &str| {
+        let (_, tested) = program(name, text);
+        let red = tested.report.checks.iter().find(|c| c.name == "m.long").unwrap();
+        let cost = red.diag.as_ref().unwrap().cost.unwrap();
+        (cost.steps, cost.dropped)
+    };
+    let ((alone, dropped), (with, dropped_with)) = (steps("long", long), steps("short", &format!("{long}{short}")));
+    assert_eq!(dropped, dropped_with);
+    assert!(with * 2 < alone, "{with} of {alone}");
+}
+
+/// Checks that are red for reasons of their own are looked at together, and each gets its own fix.
+#[test]
+fn two_mistakes_have_a_fix_each() {
+    let (_, tested) = program(
+        "two",
+        "fn more(n: Int) -> Int = n - 1;
+fn double(n: Int) -> Int = n + 2;
+test a = { assert more(10) == 11; }
+test b = { assert double(10) == 20; }
+",
+    );
+    let fixes = |i: usize| does(&tested.report.checks[i].diag.as_ref().unwrap().fixes);
+    assert_eq!((fixes(0), fixes(1)), (vec!["`+` for `-` in m.more"], vec!["`*` for `+` in m.double"]));
+}

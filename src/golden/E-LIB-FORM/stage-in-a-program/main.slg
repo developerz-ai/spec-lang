@@ -1,0 +1,4 @@
+// `engine` is no language of a backend: only a library names what the toolchain does.
+fn now_ish() -> Int = foreign engine "clock.now"; //~ E-LIB-FORM
+
+rule crash_ish() = foreign expand "crash"; //~ E-LIB-FORM

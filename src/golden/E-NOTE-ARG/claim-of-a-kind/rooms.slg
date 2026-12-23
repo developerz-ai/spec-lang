@@ -1,0 +1,13 @@
+type Period = Time where self > 0s;
+
+type Part = Decimal[2] where self <= 100%;
+
+@allows(room, day)
+note every(of: Period, part: Part = 50%);
+
+@allows(module)
+@why("a room looked at so often")
+kind room { pub const this: Time = every.of; }
+
+@allows(module)
+kind day(data: List[Field]) { pub fn this(data) -> Part = every.part; }

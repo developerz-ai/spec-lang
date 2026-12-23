@@ -1,0 +1,20 @@
+// An expression over the parameters of the declaration has the type its note asks for. A wrong default is said once.
+@allows(rule)
+note size(n: Int where self > 0 = "5"); //~ E-NOTE-ARG
+
+@allows(rule)
+note when(holds: Expr[Bool], of: Expr = 1);
+
+state n: Int = 0;
+
+@size
+rule by_default() = { n = 1; }
+
+@when(k) //~ E-NOTE-ARG
+rule not_a_bool(k: Int) = { n = k; }
+
+@when(k > 0, k + "x") //~ E-TYPE-MISMATCH
+rule nothing(k: Int) = { n = k; }
+
+@when(k > 0, k)
+rule right(k: Int) = { n = k; }

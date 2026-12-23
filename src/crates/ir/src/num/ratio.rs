@@ -84,7 +84,7 @@ impl Ratio {
     }
 
     /// `self * self * ..`, `n` times; 1 when `n` is 0.
-    pub fn pow(self, n: u32) -> Result<Ratio, ArithError> {
+    pub fn pow(self, n: u128) -> Result<Ratio, ArithError> {
         let (mut left, mut square, mut power) = (n, self, Ratio::ONE);
         loop {
             if left % 2 == 1 {
@@ -97,6 +97,43 @@ impl Ratio {
             // A square that is taken is a factor of the answer: too large here is too large there.
             square = square.mul(square)?;
         }
+    }
+
+    /// The value a decimal with `scale` digits has nearest to it, as `mode` says.
+    pub fn rounded(self, scale: u32, mode: Rounding) -> Result<Ratio, ArithError> {
+        Ratio::decimal(self.round(scale, mode)?, i32::try_from(scale).map_err(|_| ArithError::TooLarge)?, Ratio::ONE)
+    }
+
+    /// As source writes it: with all `scale` digits after the point, `19.90`; without a scale with as many as it has,
+    /// `1.075`, or as a fraction where they do not end, `1/3`.
+    pub fn text(self, scale: Option<u32>) -> String {
+        let Some(places) = scale.or_else(|| self.places()) else { return format!("{}/{}", self.num, self.den) };
+        let den = self.den.unsigned_abs();
+        let size = self.num.unsigned_abs();
+        let mut text = format!("{}{}", if self.num < 0 { "-" } else { "" }, size / den);
+        let mut rest = size % den;
+        for place in 0..places {
+            let (digit, left) = Wide::product(rest, 10).div_rem(den);
+            text.push_str(if place == 0 { "." } else { "" });
+            text.push_str(&digit.narrow().unwrap_or_default().to_string());
+            rest = left;
+        }
+        text
+    }
+
+    /// How many digits after the point it has, `None` where they do not end.
+    fn places(self) -> Option<u32> {
+        let mut left = self.den;
+        let mut count = |prime: i128| {
+            let mut n = 0;
+            while left % prime == 0 {
+                left /= prime;
+                n += 1;
+            }
+            n
+        };
+        let places = count(2).max(count(5));
+        (left == 1).then_some(places)
     }
 
     /// `self * 10^scale`, rounded: how many units of the last digit a decimal with `scale` digits has.
@@ -174,6 +211,9 @@ impl From<i128> for Ratio {
 
 impl Ord for Ratio {
     fn cmp(&self, other: &Ratio) -> Ordering {
+        if self.den == other.den {
+            return self.num.cmp(&other.num);
+        }
         let left = Wide::product(self.num.unsigned_abs(), other.den.unsigned_abs());
         let right = Wide::product(other.num.unsigned_abs(), self.den.unsigned_abs());
         match (self.num < 0, other.num < 0) {

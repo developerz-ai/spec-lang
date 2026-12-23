@@ -4,7 +4,7 @@
 use super::{PResult, Parser};
 use crate::ast::{BinOp, CmpOp, Expr, ExprKind, Ident, LambdaBody, TextLit, UnOp};
 use crate::span::Span;
-use crate::token::{Punct, TokenKind, ascii_unit};
+use crate::token::{Punct, TokenKind, ascii_unit, is_reserved};
 
 /// The grammar's levels of infix operators, loosest first.
 mod level {
@@ -79,7 +79,7 @@ impl Parser<'_> {
     }
 
     fn elses(&mut self, mut e: Expr) -> PResult<Expr> {
-        while self.eat_kw_prefix("else") {
+        while self.eat_kw("else") {
             self.grow()?;
             let r = self.last()?;
             let span = e.span.to(r.span);
@@ -106,11 +106,11 @@ impl Parser<'_> {
 
     /// `cond: "if" wexpr "then" wexpr "else" last`, after the condition.
     pub(super) fn cond_rest(&mut self, lo: Span, c: Expr) -> PResult<Expr> {
-        if !self.eat_kw_prefix("then") {
+        if !self.eat_kw("then") {
             return Err(self.expected("`then`"));
         }
         let a = self.wexpr()?;
-        if !self.eat_kw_prefix("else") {
+        if !self.eat_kw("else") {
             return Err(self.expected("`else`"));
         }
         let b = self.nest(Self::last)?;
@@ -199,30 +199,20 @@ impl Parser<'_> {
                 Punct::Slash => (level::PRODUCT, Binary(BinOp::Div)),
                 _ => return None,
             },
-            TokenKind::Word | TokenKind::Text => {
-                // A name could not stand here, but the grammar gives these a word's end.
-                let whole = [
-                    ("implies", level::IMPLIES, Binary(BinOp::Implies)),
-                    ("or", level::OR, Binary(BinOp::Or)),
-                    ("and", level::AND, Binary(BinOp::And)),
-                    ("in", level::COMPARE, Compare(CmpOp::In)),
-                ];
-                if let Some(&(_, level, op)) = whole.iter().find(|(kw, ..)| self.is_kw(kw)) {
-                    (level, op)
-                } else {
-                    let prefixes = [
-                        ("where", level::WHERE, BinOp::Where),
-                        ("band", level::BITS, BinOp::Band),
-                        ("bor", level::BITS, BinOp::Bor),
-                        ("bxor", level::BITS, BinOp::Bxor),
-                        ("shl", level::BITS, BinOp::Shl),
-                        ("shr", level::BITS, BinOp::Shr),
-                        ("mod", level::PRODUCT, BinOp::Mod),
-                    ];
-                    let &(kw, level, op) = prefixes.iter().find(|(kw, ..)| self.at_kw_prefix(kw))?;
-                    return (allowed(level) && self.eat_kw_prefix(kw)).then_some((level, Binary(op)));
-                }
-            }
+            TokenKind::Word => match self.text_of(t) {
+                "where" => (level::WHERE, Binary(BinOp::Where)),
+                "implies" => (level::IMPLIES, Binary(BinOp::Implies)),
+                "or" => (level::OR, Binary(BinOp::Or)),
+                "and" => (level::AND, Binary(BinOp::And)),
+                "in" => (level::COMPARE, Compare(CmpOp::In)),
+                "band" => (level::BITS, Binary(BinOp::Band)),
+                "bor" => (level::BITS, Binary(BinOp::Bor)),
+                "bxor" => (level::BITS, Binary(BinOp::Bxor)),
+                "shl" => (level::BITS, Binary(BinOp::Shl)),
+                "shr" => (level::BITS, Binary(BinOp::Shr)),
+                "mod" => (level::PRODUCT, Binary(BinOp::Mod)),
+                _ => return None,
+            },
             _ => return None,
         };
         if !allowed(found.0) {
@@ -302,7 +292,7 @@ impl Parser<'_> {
     fn atom(&mut self) -> PResult<Expr> {
         let t = self.tok();
         match t.kind {
-            TokenKind::Word => {
+            TokenKind::Word if !is_reserved(self.text_of(t)) => {
                 self.bump();
                 Ok(Expr::new(ExprKind::Name(self.text_of(t).to_string()), t.span))
             }

@@ -1,0 +1,55 @@
+// An instance is called by its arguments where the source has one name for all: what it is called meets the names that
+// are there, and `show` still writes the one name.
+
+type Pair[A, B](first: A, second: B);
+type PairIntText(first: Int, second: Text);
+type Kept(at: Int);
+type Chain[T] = End | Link(item: T, rest: Chain[T]);
+
+fn twice[T](x: T) -> Pair[T, T] = Pair(x, x);
+fn twice_int(x: Int) -> Int = x + x;
+fn front[A, B](p: Pair[A, B]) -> A = p.first;
+
+fn length[T](c: Chain[T]) -> Int = match c {
+  End => 0;
+  Link(_, rest) => 1 + length(rest);
+}
+
+state kept: Map[Pair[Int, Bool], Chain[Pair[Int, Text]]];
+
+rule keep(n: Int, t: Text) = {
+  let at = Pair(n, n > 1);
+  kept[at] = Link(Pair(n, t), kept.get(at) else End);
+}
+
+test a_declared_name_is_not_an_instance = {
+  let a = "a";
+  let made: Pair[Int, Text] = Pair(1, "a");
+  assert "{made}" == "Pair(1, second: \"a\")";
+  assert "{PairIntText(1, second: a)}" == "PairIntText(1, second: \"a\")";
+  assert twice_int(4) == 8 and front(twice(4)) == 4;
+}
+
+test arguments_of_every_kind = {
+  assert "{twice(Kept(1))}" == "Pair(Kept(1), second: Kept(1))";
+  assert front(twice((1, "a"))) == (1, "a");
+  assert front(twice([Some(1), none])) == [Some(1), none];
+  assert front(twice(Pair(1, true))) == Pair(1, true);
+  assert front(twice(Map("a" -> Set(1)))) == Map("a" -> Set(1));
+  assert [1, 2].map(x => twice(x)) == [Pair(1, 1), Pair(2, 2)];
+}
+
+test a_key_and_a_value = {
+  keep(1, "a");
+  keep(1, "b");
+  keep(2, "c");
+  assert length(kept[Pair(1, false)]) == 2;
+  assert "{kept[Pair(2, true)]}" == "Link(Pair(2, second: \"c\"), rest: End)";
+}
+
+test drawn(p: Pair[Int, Bool], c: Chain[Int], n: Int) = {
+  assert front(p) == p.first and length(Link(n, c)) == length(c) + 1;
+}
+
+law every_chain_has_one(t: Trace[keep]) =
+  t.states.all(it.kept.values.all(c => length(c) >= 1));

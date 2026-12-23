@@ -7,8 +7,7 @@ use crate::Edit;
 /// A run that breaks a claim, shrunk, and enough of it to run it again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Counterexample {
-    /// Its handle, `c:7d41...`, once it is stored.
-    pub replay: Option<String>,
+    pub replay: Replay,
     pub start: Start,
     /// The calls of the trace, each with its reply: `pay(#1, 5) -> fail Insufficient`.
     pub trace: Vec<String>,
@@ -22,6 +21,24 @@ pub struct Counterexample {
     pub shrunk: (usize, usize),
     /// The same run as a test to paste.
     pub test: String,
+}
+
+/// Whether it can be run again by itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Replay {
+    /// Nobody was asked to keep it.
+    #[default]
+    Unasked,
+    /// By its handle, `c:7d41...`.
+    By(String),
+    /// It has a value that nobody is shown, so no file has it.
+    Hidden,
+}
+
+impl Replay {
+    pub fn handle(&self) -> Option<&str> {
+        if let Replay::By(handle) = self { Some(handle) } else { None }
+    }
 }
 
 /// The world a counterexample starts in.
@@ -41,6 +58,8 @@ pub enum Reached {
     NotFound { within: String },
     /// Nobody looked.
     NotSearched,
+    /// The law's `@given` says that it starts there.
+    Given,
 }
 
 /// One side of a contradiction. A contradiction does not say which side is wrong.
@@ -128,6 +147,8 @@ pub struct Cost {
     pub steps: u64,
     /// Fixes tried and not offered, because they did not hold.
     pub dropped: u32,
+    /// Edits that could be a fix and were not tried: the search has an end.
+    pub untried: u32,
 }
 
 /// The hole a run reached.

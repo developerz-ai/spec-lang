@@ -165,7 +165,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: true
   )
   p.law(
     "todo.laws.next_only_grows",
@@ -182,7 +185,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: false
   )
   p.law(
     "todo.laws.others_untouched",
@@ -199,7 +205,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: false
   )
   p.law(
     "todo.laws.clear_keeps_every_open_task",
@@ -223,7 +232,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: false
   )
   p.law(
     "todo.laws.reads_change_nothing",
@@ -240,7 +252,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: false
   )
   p.law(
     "todo.laws.refusal_changes_nothing",
@@ -264,7 +279,10 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: false
   )
   p.law(
     "todo.laws.stored_under_its_number",
@@ -288,13 +306,22 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    whole_decides: true,
+    starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
+    binds_stored: true
   )
   p.handler(
     "cli.out",
-    state: [["sent", -> { [] }]],
-    ops: {
-      line: p.operation(:rule, [p.param("text", -> { Spec::Type::TEXT })]) do |sent, text|
+    pretend: "cli.out/PretendOut",
+    ops: {line: p.operation(:rule, [p.param("text", -> { Spec::Type::TEXT })]), text: p.operation(:test)}
+  )
+  p.pretend(
+    "cli.out/PretendOut",
+    "cli.out",
+    state: [p.param("sent", -> { Spec::Type.list(Spec::Type::TEXT) }, optional: true, default: -> { [] })],
+    arms: {
+      line: lambda do |sent, text|
         reply =
           begin
             sent = sent + [text]
@@ -302,7 +329,7 @@ PROGRAM = Spec::Program.new do |p|
           end
         [reply, [sent]]
       end,
-      text: p.operation(:test) do |sent|
+      text: lambda do |sent|
         reply = sent.map { |line| "#{line}\n" }.join
         [reply, [sent]]
       end
@@ -338,7 +365,8 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    stored: {"todo.board.tasks" => "tasks", "todo.board.next_no" => "next_no"}
   )
   p.app(
     "TodoCpp",
@@ -370,7 +398,8 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    stored: {"todo.board.tasks" => "tasks", "todo.board.next_no" => "next_no"}
   )
   p.app(
     "TodoRuby",
@@ -402,7 +431,8 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    stored: {"todo.board.tasks" => "tasks", "todo.board.next_no" => "next_no"}
   )
   p.app(
     "TodoRust",
@@ -434,6 +464,7 @@ PROGRAM = Spec::Program.new do |p|
       todo.board.remove
       todo.board.clear
       todo.board.stats
-    ]
+    ],
+    stored: {"todo.board.tasks" => "tasks", "todo.board.next_no" => "next_no"}
   )
 end

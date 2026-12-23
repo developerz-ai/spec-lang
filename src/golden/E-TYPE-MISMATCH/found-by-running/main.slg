@@ -1,6 +1,0 @@
-// A mistyped expression is found when a check reaches it.
-type Task(name: Text);
-test adds = { assert 1 + "a" == 2; } //~ E-TYPE-MISMATCH
-test joins = { assert Task("milk").title == "milk"; } //~ E-TYPE-MISMATCH
-test calls = { assert "milk".half() == "mi"; } //~ E-TYPE-MISMATCH
-test decides = { if 1 { assert true; } } //~ E-TYPE-MISMATCH

@@ -7,13 +7,15 @@ use crate::expr::lambda_text;
 use crate::file::{ModuleFile, Printed};
 use crate::gen_::{Fx, Gen, R};
 use crate::names;
-use spec_lang_ir::ModuleId;
-use spec_lang_lir::node::Expected;
-use spec_lang_lir::{CaseTarget, Check, CheckWhat, Given, Test};
+use crate::program::{labels, pretend_name};
+use spec_lang_ir::{Mentions, ModuleId};
+use spec_lang_lir::node::{Expected, Expr, ExprKind};
+use spec_lang_lir::{CaseTarget, Check, CheckWhat, Given, Test, set_of};
 
 fn fx<'a>(g: &'a Gen<'a>) -> Fx<'a> {
     let mut fx = Fx::outside(g);
     // Inside `module Checks`, a module of the program named like one of the checks' modules would hide.
+    fx.outside_rules = g.lir.kernel.is_some();
     fx.rooted = g.lir.modules.iter().any(|m| g.names.module(m.id).first().is_some_and(|c| g.names.is_checks(c)));
     fx
 }
@@ -54,6 +56,7 @@ fn test(g: &Gen<'_>, t: &Test) -> R<String> {
             let default = f.scoped(|f| f.value_lines(d))?;
             args.push(format!("default: {}", lambda_text(&params[..i], &default)));
         }
+        args.extend(labels(&p.labels));
         arguments.push(code::call("SUITE.argument", &args).s);
         f.bind_named(&p.name, ruby);
     }
@@ -68,10 +71,29 @@ fn test(g: &Gen<'_>, t: &Test) -> R<String> {
         for item in &t.given {
             given.push(match item {
                 Given::Test(parent) => format!("SUITE.after({})", code::string(&g.lir.test(*parent).info.qualified)),
-                Given::State { state, value } => {
-                    let head = format!("SUITE.set({})", code::string(&g.lir.state(*state).info.qualified));
+                Given::Place { place, value } => {
+                    let Some(state) = place.whole_state() else {
+                        return Err(g.unsupported(value.span, "a place inside a state in `@given`"));
+                    };
+                    let head = format!("SUITE.set({})", code::string(&g.lir.state(state).info.qualified));
                     let value = f.scoped(|f| f.value_lines(value))?;
                     code::block(&head, &[], &value).s
+                }
+                Given::Do(call) => {
+                    let call = f.scoped(|f| f.value_lines(call))?;
+                    code::block("SUITE.does", &[], &call).s
+                }
+                Given::Join { call, .. } => {
+                    return Err(g.unsupported(call.span, "a test after another item of a `@given`"));
+                }
+                Given::Install { pretend, args } => {
+                    let head = format!("SUITE.with({})", code::string(&pretend_name(g.lir, *pretend)));
+                    let absent =
+                        |a: &Option<Expr>| if let Some(a) = a { Ok(f.expr(a)?.s) } else { Ok("Spec::ABSENT".into()) };
+                    match args.iter().map(absent).collect::<R<Vec<_>>>()?.as_slice() {
+                        [] => head,
+                        told => code::block(&head, &[], &[code::list("", "[", told, "]")]).s,
+                    }
                 }
             });
         }
@@ -84,10 +106,11 @@ fn check(g: &Gen<'_>, c: &Check) -> R<String> {
     let name = code::string(&c.name);
     Ok(match &c.what {
         CheckWhat::Test(_) => format!("SUITE.scenario({name})"),
-        CheckWhat::Property(_) => format!("SUITE.property({name})"),
-        CheckWhat::Law(_) => format!("SUITE.law({name})"),
+        CheckWhat::Property(t) => code::call("SUITE.property", &[name, mentions(g, &g.lir.test(*t).mentions)?]).s,
+        CheckWhat::Law(l) => code::call("SUITE.law", &[name, mentions(g, &g.lir.law(*l).mentions)?]).s,
         CheckWhat::Case { target, args, expect } => {
             let mut f = fx(g);
+            let ty;
             let (head, run) = match target {
                 CaseTarget::Test(t) => {
                     let mut values = Vec::new();
@@ -98,12 +121,14 @@ fn check(g: &Gen<'_>, c: &Check) -> R<String> {
                         });
                     }
                     let test = code::string(&g.lir.test(*t).info.qualified);
+                    ty = g.lir.test(*t).result.clone();
                     ("SUITE.case_of", vec![name, test, thunk(&code::list("", "[", &values, "]"))])
                 }
                 CaseTarget::Fn(func) => {
                     let d = g.lir.func(*func);
                     let args = f.args(d.info.span, &d.params, args)?;
                     let call = f.call_named(&d.info, &args).s;
+                    ty = d.result.clone();
                     ("SUITE.case", vec![name, thunk(&call)])
                 }
             };
@@ -117,9 +142,45 @@ fn check(g: &Gen<'_>, c: &Check) -> R<String> {
                     }
                 }
             };
-            code::call(head, &[run, vec![expected]].concat()).s
+            let shown = f.shown_as(&ty).map(|t| format!("type: {t}"));
+            code::call(head, &[run, vec![expected], shown.into_iter().collect()].concat()).s
         }
     })
+}
+
+/// `5r`, `-1/8r`.
+fn rational(num: i128, den: i128) -> String {
+    if den == 1 { format!("{num}r") } else { format!("{num}/{den}r") }
+}
+
+/// What a property or a law is written with: `SUITE.mentions([1, 90], ["west"], times: [0]) { [[NO, LIMIT]] }`.
+fn mentions(g: &Gen<'_>, m: &Mentions) -> R<String> {
+    let mut f = fx(g);
+    let ints: Vec<String> = m.ints.iter().map(i128::to_string).collect();
+    let texts: Vec<String> = m.texts.iter().map(|t| code::string(t)).collect();
+    let mut consts = Vec::new();
+    for id in &m.consts {
+        let c = g.lir.constant(*id);
+        if let Some(declared) = &c.declared {
+            let value = f.expr(&Expr::new(ExprKind::Const(*id), c.ty.clone(), c.info.span))?.s;
+            let labels = set_of(&c.info.labels).bits();
+            let labels = (labels != 0).then(|| labels.to_string());
+            let place: Vec<String> = [f.dty(declared)?, value].into_iter().chain(labels).collect();
+            consts.push(code::list("", "[", &place, "]"));
+        }
+    }
+    // Only what there is: most programs have none of these.
+    let more = |name: &str, all: Vec<String>| {
+        if all.is_empty() { String::new() } else { format!(", {name}: [{}]", all.join(", ")) }
+    };
+    let times = more("times", m.times.iter().map(i128::to_string).collect());
+    let dates = more("dates", m.dates.iter().map(|d| d.days().to_string()).collect());
+    let decimals = more("decimals", m.decimals.iter().map(|d| rational(d.num(), d.den())).collect());
+    let head = format!("SUITE.mentions([{}], [{}]{times}{dates}{decimals})", ints.join(", "), texts.join(", "));
+    if consts.is_empty() {
+        return Ok(head);
+    }
+    Ok(code::block(&head, &[], &[code::list("", "[", &consts, "]")]).s)
 }
 
 fn thunk(body: &str) -> String {

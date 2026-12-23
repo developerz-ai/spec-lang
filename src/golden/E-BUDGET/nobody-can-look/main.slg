@@ -1,0 +1,14 @@
+@alloc(none)
+fn applied(f: Int -> Int, to: Int) -> Int = f(to); //~ E-BUDGET
+
+fn fast(n: Int) -> Int = foreign c "fast";
+
+@alloc(none)
+fn known(n: Int) -> Int = foreign c "known";
+
+@alloc(none)
+fn sum(n: Int) -> Int = fast(n) + known(n); //~ E-BUDGET
+
+test it_is_applied = {
+  assert applied(x => x + 1, to: 1) == 2;
+}

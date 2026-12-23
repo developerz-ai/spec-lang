@@ -5,6 +5,7 @@ type Small = 0..=9;
 state n: Int = 4;
 
 @why("a row can expect a refusal, with its data or without")
+@fails(Unlucky)
 @uses(n.write)
 pub rule add(k: Small) -> Int = {
   if k == 7 { fail Unlucky(k); }

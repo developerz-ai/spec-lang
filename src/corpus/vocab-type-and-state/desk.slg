@@ -1,0 +1,20 @@
+// The type and the rows of another module, by its name and by the name alone.
+use hall;
+use hall.Seat;
+
+fn free(rows: Map[Int, Seat]) -> Int = rows.values.filter(not it.taken).size;
+
+@why("the desk counts by the day")
+@uses(hall.Seat.puts.write)
+pub rule new_day() = {
+  hall.recount();
+}
+
+@given(hall.a_row_is_a_value_of_the_type)
+test rows_of_the_hall = {
+  assert free(Seat) == 0 and hall.Seat.size == 1;
+  Seat.put(2, row: hall.Seat(7));
+  assert free(hall.Seat) == 1 and Seat[2] == Seat(7) and Seat.puts == 2;
+  new_day();
+  assert hall.Seat.puts == 0;
+}

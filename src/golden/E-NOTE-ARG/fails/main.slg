@@ -1,0 +1,4 @@
+@fails(Late, Late) //~ E-NOTE-ARG
+fn a(n: Int) -> Int = { if n > 1 { fail Late; } return n; }
+@fails(Late(1)) //~ E-NOTE-ARG
+fn b(n: Int) -> Int = { if n > 1 { fail Late; } return n; }

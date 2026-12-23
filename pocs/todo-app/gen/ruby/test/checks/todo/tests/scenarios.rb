@@ -20,12 +20,13 @@ module Checks
       Spec::Testing.gives(-> { Todo::Board.add("a") }) { 1 }
       Spec::Testing.gives(-> { Todo::Board.add("b") }) { 2 }
       Todo::Board.remove(2)
+      Spec.assert(!Todo::Board.tasks.key?(2))
       Spec::Testing.gives(-> { Todo::Board.add("c") }) { 3 }
       nil
     end
     SUITE.test("todo.tests.scenarios.numbers_are_never_reused", method(:numbers_are_never_reused))
 
-    # test empty_board_says_so (todo/tests/scenarios.slg:21)
+    # test empty_board_says_so (todo/tests/scenarios.slg:22)
     def self.empty_board_says_so
       Todo::Board.list
       Todo::Board.stats
@@ -34,7 +35,7 @@ module Checks
     end
     SUITE.test("todo.tests.scenarios.empty_board_says_so", method(:empty_board_says_so))
 
-    # test list_ranks_urgent_first (todo/tests/scenarios.slg:27)
+    # test list_ranks_urgent_first (todo/tests/scenarios.slg:28)
     def self.list_ranks_urgent_first
       Todo::Board.list
       Spec.assert(
@@ -48,7 +49,7 @@ module Checks
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 
-    # test list_all_and_by_tag (todo/tests/scenarios.slg:33)
+    # test list_all_and_by_tag (todo/tests/scenarios.slg:34)
     def self.list_all_and_by_tag
       Todo::Board.list(all: true, tag: Spec::Some.new("work"))
       Spec.assert(
@@ -62,7 +63,7 @@ module Checks
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 
-    # test done_and_reopen_move_once (todo/tests/scenarios.slg:39)
+    # test done_and_reopen_move_once (todo/tests/scenarios.slg:40)
     def self.done_and_reopen_move_once
       Todo::Board.done(2)
       Spec::Testing.fails("AlreadyDone", -> { Todo::Board.done(2) })
@@ -77,7 +78,7 @@ module Checks
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 
-    # test rename_keeps_the_rest (todo/tests/scenarios.slg:48)
+    # test rename_keeps_the_rest (todo/tests/scenarios.slg:49)
     def self.rename_keeps_the_rest
       Todo::Board.rename(3, "urgent, really")
       Spec.assert(
@@ -96,7 +97,7 @@ module Checks
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 
-    # test clear_removes_only_done (todo/tests/scenarios.slg:54)
+    # test clear_removes_only_done (todo/tests/scenarios.slg:55)
     def self.clear_removes_only_done
       Spec::Testing.gives(-> { Todo::Board.clear }) { 1 }
       Todo::Board.stats
@@ -110,7 +111,7 @@ module Checks
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 
-    # test unknown_numbers_are_refused (todo/tests/scenarios.slg:62)
+    # test unknown_numbers_are_refused (todo/tests/scenarios.slg:63)
     def self.unknown_numbers_are_refused(no)
       if no <= 4
         return
@@ -137,6 +138,9 @@ module Checks
     SUITE.scenario("todo.tests.scenarios.done_and_reopen_move_once")
     SUITE.scenario("todo.tests.scenarios.rename_keeps_the_rest")
     SUITE.scenario("todo.tests.scenarios.clear_removes_only_done")
-    SUITE.property("todo.tests.scenarios.unknown_numbers_are_refused")
+    SUITE.property(
+      "todo.tests.scenarios.unknown_numbers_are_refused",
+      SUITE.mentions([1, 2, 3, 4, 5, 32, 45, 48, 57, 97, 122, 127, 200], [" ", " !high", " !low", " #", " [", "-", "] ", "finished", "home", "low one", "plain", "removed ", "urgent", "work", "x", "\u{85}", "\u{2028}", "\u{2029}"])
+    )
   end
 end

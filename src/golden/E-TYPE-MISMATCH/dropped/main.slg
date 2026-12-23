@@ -1,0 +1,42 @@
+type Job(done: Bool, no: Int);
+state order: List[Int];
+state jobs: Map[Int, Job];
+
+fn twice(n: Int) -> Int = n * 2;
+fn first(xs: List[Int]) -> Int = xs[0];
+rule count() -> Int = order.size;
+rule add(n: Int) -> Int = { order.push(n); return order.size; }
+
+rule tidy(k: Int) = {
+  order.sort(); //~ E-TYPE-MISMATCH
+  jobs[k].with(done: true); //~ E-TYPE-MISMATCH
+  jobs[1] == Job(true, no: 1); //~ E-TYPE-MISMATCH
+  order == [1]; //~ E-TYPE-MISMATCH
+  jobs.get(k); //~ E-TYPE-MISMATCH
+  twice(k); //~ E-TYPE-MISMATCH
+  count(); //~ E-TYPE-MISMATCH
+  "text"; //~ E-TYPE-MISMATCH
+  order.map(it + 1).sum(); //~ E-TYPE-MISMATCH
+  first(order) else 1; //~ E-TYPE-MISMATCH
+  if k > 1 then 2 else 3; //~ E-TYPE-MISMATCH
+}
+
+fn sorted(xs: List[Int]) -> List[Int] = {
+  var out = xs;
+  out.sort(); //~ E-TYPE-MISMATCH
+  xs.sort(); //~ E-TYPE-MISMATCH
+  return out;
+}
+
+// Each of these does something: a write whose reply nobody needs, a refusal, a statement still to be written.
+rule fine(k: Int) = {
+  add(k);
+  first(order);
+  jobs[k].no;
+  add(k) else 0;
+  try_call(add(k));
+  match k {
+    1 => ?later;
+    _ => add(1);
+  }
+}

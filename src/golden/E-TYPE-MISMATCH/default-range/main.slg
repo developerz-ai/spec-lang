@@ -1,0 +1,1 @@
+type Page(size: 1..=500 = 1000); //~ E-TYPE-MISMATCH

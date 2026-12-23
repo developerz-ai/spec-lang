@@ -1,0 +1,9 @@
+// `==` and `in` of two types would be false for every value, so a law with such a premise would hold for no reason.
+type Badge = None | Card(no: Int);
+state who: Option[Int] = Some(1);
+state seats: Map[Int, Text] = Map();
+rule enter(no: Int) = { who = Some(no); seats[no] = "x"; }
+law guests(t: Trace[enter]) = t.states.all(s => s.who == None implies false); //~ E-TYPE-MISMATCH
+law taken(t: Trace[enter]) = t.states.all(s => not ("1" in s.seats)); //~ E-TYPE-MISMATCH
+law first(t: Trace[enter]) = t.states.all(s => s.seats.get(1) == "x" implies false); //~ E-TYPE-MISMATCH
+test sides = { assert not (1 == 2 == false); } //~ E-TYPE-MISMATCH

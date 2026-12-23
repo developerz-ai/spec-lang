@@ -1,8 +1,12 @@
-//! Notes about notes, and the notes a library declares: `@allows`.
+//! Notes about notes: `@allows`.
 
 use super::NoteSpec;
+use super::args::Takes;
 
-pub(super) const SPECS: &[NoteSpec] = &[NoteSpec { name: "allows", on: &["note"], means_on: &[], repeats: false }];
-
-/// The kinds a library's note may stand on that this toolchain keeps as data.
-pub(super) const LIBRARY_KINDS: &[&str] = &["app"];
+pub(super) const SPECS: &[NoteSpec] = &[NoteSpec {
+    name: "allows",
+    takes: Takes::Clauses("kind"),
+    on: &["note", "kind"],
+    means_on: &["note", "kind"],
+    repeats: false,
+}];

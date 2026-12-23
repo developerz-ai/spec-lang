@@ -1,0 +1,14 @@
+parse   error    2 errors
+  error[E-PARSE]: expected `)`, found `=`
+    --> <dir>/main.slg:5:10-5:11
+    |
+  5 | @given(n = 3) //~ E-PARSE
+    |          ^
+     = edit: replace `=` with `->`
+     = a state begins with a value: `@given(stock -> 3)`
+  error[E-PARSE]: expected `)`, found `=`
+    --> <dir>/main.slg:10:9-10:10
+     |
+  10 |   up(by = 3); //~ E-PARSE
+     |         ^
+     = an argument is named with `:`, and `==` compares

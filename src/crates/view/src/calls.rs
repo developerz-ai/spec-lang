@@ -28,7 +28,7 @@ pub fn call_graph(f: &Facts<'_>, scope: Scope) -> Graph {
     let source = |k: Kind| match k {
         Kind::Type | Kind::Const | Kind::State | Kind::Fn | Kind::Rule => true,
         Kind::Test | Kind::Law => checks,
-        Kind::App => false,
+        Kind::App | Kind::Event | Kind::Flow | Kind::Handler | Kind::Note | Kind::Kind | Kind::Device => false,
     };
     let kept = |k: RefKind| match k {
         RefKind::Calls | RefKind::Reads | RefKind::Writes | RefKind::Constructs | RefKind::Emits => true,

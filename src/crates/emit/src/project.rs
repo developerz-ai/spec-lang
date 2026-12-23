@@ -25,12 +25,12 @@ impl Project {
     }
 
     pub fn text(&mut self, path: impl Into<String>, text: impl Into<String>) {
-        self.add(OutFile { path: path.into(), bytes: text.into().into_bytes(), executable: false });
+        self.add(OutFile::new(path, text.into(), false));
     }
 
     /// A file the project runs: `bin/test`.
     pub fn script(&mut self, path: impl Into<String>, text: impl Into<String>) {
-        self.add(OutFile { path: path.into(), bytes: text.into().into_bytes(), executable: true });
+        self.add(OutFile::new(path, text.into(), true));
     }
 
     /// The files so far, in path order: what a build file or a provenance file lists.
@@ -63,7 +63,7 @@ pub fn location(lir: &Lir, span: Span) -> String {
 
 fn source_path(lir: &Lir, path: &str) -> String {
     let in_library = |l: &spec_lang_lir::Library| {
-        let rest = path.strip_prefix(l.dir.trim_end_matches('/'))?.strip_prefix('/')?;
+        let rest = path.strip_prefix(l.from.path(&l.name).trim_end_matches('/'))?.strip_prefix('/')?;
         Some(format!("{}/{rest}", l.name))
     };
     let of_module = |m: &spec_lang_lir::Module| {

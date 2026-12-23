@@ -1,0 +1,31 @@
+{
+ "name": "clock",
+ "about": "The clock: `at` fires nothing, `advance` fires what falls due, its end included, in time order.",
+ "decls": [
+  {"kind": "rule", "name": "tell", "params": [], "body": [["log", "now {now}"]]},
+  {"kind": "rule", "name": "slow", "params": [], "body": [["log", "slow {now}"]], "on": [["every", 15000000000]]},
+  {"kind": "rule", "name": "beat", "params": [], "body": [["log", "beat {now}"], ["if", ["lt", ["now"], 40000000000], [], [["fail", "Late"]]]], "on": [["every", 10000000000]]},
+  {"kind": "rule", "name": "twice", "params": [], "body": [["log", "a {now}"], ["do", ["call", "tell", []]], ["log", "b {now}"]]}
+ ],
+ "durations": [0, 1, 10000000000, 15000000000],
+ "laws": [
+  {"name": "w1", "trace": ["tell", "slow", "beat"], "says": "counts", "timed": true, "starts": ["tell", "twice"], "mentions": [1, 40000000000]},
+  {"name": "w2", "trace": ["tell", "slow", "beat"], "says": "counts", "timed": true, "starts": ["tell", "twice"], "mentions": [1, 40000000000]},
+  {"name": "w3", "trace": ["tell", "slow", "beat"], "says": "counts", "timed": true, "starts": ["tell", "twice"], "mentions": [1, 40000000000]},
+  {"name": "only_traced_timers", "trace": ["tell", "beat"], "says": "counts", "timed": true, "starts": ["tell", "twice"], "mentions": [1, 40000000000]},
+  {"name": "at_is_now_1", "trace": ["tell"], "says": "tells", "timed": true, "starts": ["tell", "twice"], "mentions": []},
+  {"name": "at_is_now_2", "trace": ["tell"], "says": "tells", "timed": true, "starts": ["tell", "twice"], "mentions": []}
+ ],
+ "tests": [
+  {"name": "starts_at_zero", "given": [], "steps": [{"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 0"]}, {"do": ["call", "twice", []], "gives": ["ok", null], "log": ["a 0", "now 0", "b 0"]}]},
+  {"name": "the_end_is_included", "given": [], "steps": [{"do": ["advance", 9999999999], "gives": null, "log": []}, {"do": ["advance", 1], "gives": null, "log": ["beat 10000000000"]}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 10000000000"]}, {"do": ["advance", 0], "gives": null, "log": []}]},
+  {"name": "in_time_order_then_source_order", "given": [], "steps": [{"do": ["advance", 31000000000], "gives": null, "log": ["beat 10000000000", "slow 15000000000", "beat 20000000000", "slow 30000000000", "beat 30000000000"]}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 31000000000"]}]},
+  {"name": "at_fires_nothing", "given": [], "steps": [{"do": ["at", 25000000000], "gives": null, "log": []}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 25000000000"]}, {"do": ["advance", 0], "gives": null, "log": []}, {"do": ["advance", 5000000000], "gives": null, "log": ["slow 30000000000", "beat 30000000000"]}]},
+  {"name": "at_the_beginning", "given": [], "steps": [{"do": ["at", 0], "gives": null, "log": []}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 0"]}]},
+  {"name": "at_goes_back", "given": [], "steps": [{"do": ["at", 25000000000], "gives": null, "log": []}, {"do": ["at", 5000000000], "gives": null, "log": []}, {"do": ["advance", 5000000000], "gives": null, "log": ["beat 10000000000"]}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 10000000000"]}]},
+  {"name": "a_refused_timer_goes_on", "given": [], "steps": [{"do": ["advance", 60000000000], "gives": null, "log": ["beat 10000000000", "slow 15000000000", "beat 20000000000", "slow 30000000000", "beat 30000000000", "slow 45000000000", "slow 60000000000"]}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 60000000000"]}]},
+  {"name": "a_child_goes_on_in_time", "given": [["test", "the_end_is_included"]], "steps": [{"do": ["advance", 10000000000], "gives": null, "log": ["slow 15000000000", "beat 20000000000"]}]},
+  {"name": "no_time_before_the_first", "given": [], "steps": [{"do": ["at", -1], "gives": ["stop", "E-CLAIM"], "log": []}]},
+  {"name": "no_way_back_by_advance", "given": [], "steps": [{"do": ["advance", -1], "gives": ["stop", "E-CLAIM"], "log": []}]}
+ ]
+}

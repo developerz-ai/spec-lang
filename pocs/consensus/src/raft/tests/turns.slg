@@ -1,0 +1,115 @@
+// raft.tests.turns: one server and one thing that happens to it: what each clause of figure 2 allows and refuses.
+
+use raft.model.Entry;
+use raft.model.Kept;
+use raft.model.Message;
+use raft.model.Place;
+use raft.model.Says;
+use raft.model.Server;
+use raft.model.What;
+use raft.model.members;
+use raft.server;
+
+@why("a follower in term 2 that has two entries of term 1 and knows that both are committed")
+fn follower() -> Server = {
+  let old = [Entry(1, what: Put(1)), Entry(1, what: Put(1))];
+  return Server(Kept(2, log: server.fresh(server.FOUNDERS).kept.log + old), commit: 2);
+}
+
+@why("server 1 leads in term 3 and has appended two values that nobody knows of")
+fn leader() -> Server = {
+  let stood = server.time_out(1, s: follower()).now;
+  let won = server.hear(1, s: stood, m: Message(2, to: 1, term: 3, says: Vote(true))).now;
+  return server.append(1, s: server.append(1, s: won, what: Put(2)).now, what: Put(3)).now;
+}
+
+fn asks(from: Int, term: Int, last: Place) -> Message =
+  Message(from, to: 2, term: term, says: AskVote(last));
+
+fn answers(from: Int, says: Says) -> Message = Message(from, to: 1, term: 3, says: says);
+
+test one_vote_in_a_term = {
+  let once = server.hear(2, s: follower(), m: asks(3, term: 2, last: Place(1, index: 2)));
+  assert once.now.kept.vote == Some(3)
+    and once.says == [Message(2, to: 3, term: 2, says: Vote(true))];
+  let other = server.hear(2, s: once.now, m: asks(1, term: 2, last: Place(1, index: 2)));
+  assert other.now == once.now and other.says == [Message(2, to: 1, term: 2, says: Vote(false))];
+  assert server.hear(2, s: once.now, m: asks(3, term: 2, last: Place(1, index: 2))) == once;
+}
+
+test no_vote_for_the_past_nor_for_an_older_log = {
+  let late = server.hear(2, s: follower(), m: asks(3, term: 1, last: Place(1, index: 5)));
+  assert late == server.Turn(follower(), says: [Message(2, to: 3, term: 2, says: Vote(false))]);
+  let older = server.hear(2, s: follower(), m: asks(3, term: 4, last: Place(0, index: 5)));
+  assert older.now.kept.term == 4 and older.now.kept.vote == none;
+}
+
+@why("whoever led before does not know that its term is over: nothing of its message is taken (§5.1)")
+test a_leader_whose_term_is_over_is_refused = {
+  let over = Append(Place(1, index: 2), entries: [Entry(1, what: Put(9))], commit: 2);
+  let late = server.hear(2, s: follower(), m: Message(1, to: 2, term: 1, says: over));
+  assert late == server.Turn(follower(), says: [Message(2, to: 1, term: 2, says: Appended(none))]);
+}
+
+@why("only an entry that differs goes, with all after it (figure 2, AppendEntries 3)")
+test a_message_that_shows_less_cuts_nothing_off = {
+  let less = Append(Place(0, index: 0), entries: [Entry(1, what: Put(1))], commit: 0);
+  let late = server.hear(2, s: follower(), m: Message(1, to: 2, term: 2, says: less));
+  assert late
+    == server.Turn(follower(), says: [Message(2, to: 1, term: 2, says: Appended(Some(1)))]);
+}
+
+test a_vote_that_comes_late_does_not_count = {
+  let again = server.time_out(1, s: server.time_out(1, s: follower()).now).now;
+  assert again.kept.term == 4;
+  assert server.hear(1, s: again, m: answers(2, says: Vote(true))) == server.Turn(again);
+}
+
+test whoever_is_not_in_the_cluster_waits = {
+  server.time_out(4, s: follower()) -> server.Turn(follower());
+}
+
+@why("one entry earlier for each refusal, down to the first, which every log has")
+test a_leader_shows_each_server_what_it_lacks = {
+  let shown = server.beat(1, s: leader());
+  let log = leader().kept.log;
+  assert shown.map(m => m.to) == [2, 3];
+  assert shown[0].says == Append(Place(1, index: 2), entries: log.drop(3), commit: 2);
+  let once = server.hear(1, s: leader(), m: answers(2, says: Appended(none)));
+  assert once.says.map(m => m.to) == [2];
+  assert once.says[0].says == Append(Place(1, index: 1), entries: log.drop(2), commit: 2);
+  let twice = server.hear(1, s: once.now, m: answers(2, says: Appended(none)));
+  assert twice.says[0].says == Append(Place(0, index: 0), entries: log.drop(1), commit: 2);
+  assert server.hear(1, s: twice.now, m: answers(2, says: Appended(none))) == twice;
+}
+
+test what_a_majority_holds_is_committed = {
+  let held = server.hear(1, s: leader(), m: answers(2, says: Appended(Some(4))));
+  assert held.now.commit == 4 and held.says == [];
+  assert server.beat(1, s: held.now)[0].says == Append(Place(3, index: 4), entries: [], commit: 4);
+}
+
+test an_answer_that_comes_late_takes_nothing_back = {
+  let held = server.hear(1, s: leader(), m: answers(2, says: Appended(Some(4)))).now;
+  assert server.hear(1, s: held, m: answers(2, says: Appended(Some(3)))).now == held;
+}
+
+test one_change_of_the_cluster_at_a_time = {
+  // All before its own entries is committed; none of its own is yet.
+  assert server.change(1, s: leader(), who: 4) == server.Turn(leader());
+  let settled = server.hear(1, s: leader(), m: answers(2, says: Appended(Some(4)))).now;
+  let first = server.change(1, s: settled, who: 4).now;
+  assert members(first.kept.log) == Set(1, 2, 3, 4) and first.commit == 4;
+  assert server.change(1, s: first, who: 5) == server.Turn(first);
+}
+
+@why("a cluster of one agrees with itself, and cannot lose its last server")
+test a_cluster_of_one = {
+  let one = server.append(1, s: server.time_out(1, s: server.fresh(Set(1))).now, what: Put(1)).now;
+  assert one.commit == 1;
+  assert server.change(1, s: one, who: 1) == server.Turn(one);
+  let two = server.change(1, s: one, who: 2).now;
+  assert members(two.kept.log) == Set(1, 2) and two.commit == 1;
+  let both = server.hear(1, s: two, m: Message(2, to: 1, term: 1, says: Appended(Some(2)))).now;
+  assert members(server.change(1, s: both, who: 2).now.kept.log) == Set(1);
+}

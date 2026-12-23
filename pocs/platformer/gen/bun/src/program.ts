@@ -636,6 +636,36 @@ export const hopTestsRunsPadOfFn: rt.FnInfo<World> = {
   call: (_w, a) => runs.padOf(a[0] as string),
 };
 
+export const hopWorldFarFn: rt.FnInfo<World> = {
+  id: "hop.world.far",
+  name: "far",
+  why: undefined,
+  params: [{ name: "at", type: geom.Vec3, hasDefault: false }],
+  result: rt.int,
+  call: (_w, a) => world.far(a[0] as geom.Vec3),
+};
+
+export const hopWorldMayJumpFn: rt.FnInfo<World> = {
+  id: "hop.world.may_jump",
+  name: "may_jump",
+  why: undefined,
+  params: [{ name: "p", type: model.Player, hasDefault: false }],
+  result: rt.bool,
+  call: (_w, a) => world.mayJump(a[0] as model.Player),
+};
+
+export const hopWorldOnBeatFn: rt.FnInfo<World> = {
+  id: "hop.world.on_beat",
+  name: "on_beat",
+  why: undefined,
+  params: [
+    { name: "c", type: model.Crawler, hasDefault: false },
+    { name: "home", type: model.Crawler, hasDefault: false },
+  ],
+  result: rt.bool,
+  call: (_w, a) => world.onBeat(a[0] as model.Crawler, a[1] as model.Crawler),
+};
+
 export const hopWorldModeTextFn: rt.FnInfo<World> = {
   id: "hop.world.mode_text",
   name: "mode_text",
@@ -663,22 +693,25 @@ export const hopWorldViewFn: rt.FnInfo<World> = {
   call: (w, _a) => world.view(w),
 };
 
-export const hopLawsNeverInsideASolidLaw: rt.LawInfo<World> = {
-  id: "hop.laws.never_inside_a_solid",
+export const hopLawsTheStageIsALevelLaw: rt.LawInfo<World> = {
+  id: "hop.laws.the_stage_is_a_level",
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
-  traced: [hopWorldStartRule, hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
-  body: (_w, a) => laws.neverInsideASolid(a[0] as rt.Trace<WorldValue>),
-};
-
-export const hopLawsSpeedIsBoundedLaw: rt.LawInfo<World> = {
-  id: "hop.laws.speed_is_bounded",
-  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
-  trace: 0,
-  traced: [hopWorldStartRule, hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
-  body: (_w, a) => laws.speedIsBounded(a[0] as rt.Trace<WorldValue>),
+  traced: [hopWorldStartRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: true,
+  body: (_w, a) => laws.theStageIsALevel(a[0] as rt.Trace<WorldValue>),
 };
 
 export const hopLawsTakenOnlyGrowsLaw: rt.LawInfo<World> = {
@@ -686,7 +719,19 @@ export const hopLawsTakenOnlyGrowsLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: false,
   body: (_w, a) => laws.takenOnlyGrows(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -695,17 +740,20 @@ export const hopLawsLivesNeverRiseLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: false,
   body: (_w, a) => laws.livesNeverRise(a[0] as rt.Trace<WorldValue>),
-};
-
-export const hopLawsLostMeansNoLivesLaw: rt.LawInfo<World> = {
-  id: "hop.laws.lost_means_no_lives",
-  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
-  trace: 0,
-  traced: [hopWorldStartRule, hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
-  body: (_w, a) => laws.lostMeansNoLives(a[0] as rt.Trace<WorldValue>),
 };
 
 export const hopLawsOverIsFinalLaw: rt.LawInfo<World> = {
@@ -713,7 +761,19 @@ export const hopLawsOverIsFinalLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: false,
   body: (_w, a) => laws.overIsFinal(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -722,17 +782,167 @@ export const hopLawsOneTickPerStepLaw: rt.LawInfo<World> = {
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStepRule],
-  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: false,
   body: (_w, a) => laws.oneTickPerStep(a[0] as rt.Trace<WorldValue>),
 };
 
-export const hopLawsTakenAreRealGemsLaw: rt.LawInfo<World> = {
-  id: "hop.laws.taken_are_real_gems",
+export const hopWorldAFallEndsNearLaw: rt.LawInfo<World> = {
+  id: "hop.world.a_fall_ends_near",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [hopWorldStartRule, hopWorldStepRule, hopWorldLoseRule],
+  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: true,
+  body: (_w, a) => world.aFallEndsNear(a[0] as rt.Trace<WorldValue>),
+};
+
+export const hopWorldAJumpStartsNearLaw: rt.LawInfo<World> = {
+  id: "hop.world.a_jump_starts_near",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [hopWorldStartRule, hopWorldStepRule, hopWorldLoseRule],
+  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: true,
+  body: (_w, a) => world.aJumpStartsNear(a[0] as rt.Trace<WorldValue>),
+};
+
+export const hopWorldCrawlersKeepTheirBeatLaw: rt.LawInfo<World> = {
+  id: "hop.world.crawlers_keep_their_beat",
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
   trace: 0,
   traced: [hopWorldStartRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: true,
+  body: (_w, a) => world.crawlersKeepTheirBeat(a[0] as rt.Trace<WorldValue>),
+};
+
+export const hopWorldNeverInsideASolidLaw: rt.LawInfo<World> = {
+  id: "hop.world.never_inside_a_solid",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [hopWorldStartRule, hopWorldStepRule, hopWorldLoseRule],
   start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
-  body: (_w, a) => laws.takenAreRealGems(a[0] as rt.Trace<WorldValue>),
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: true,
+  body: (_w, a) => world.neverInsideASolid(a[0] as rt.Trace<WorldValue>),
+};
+
+export const hopWorldSpeedIsBoundedLaw: rt.LawInfo<World> = {
+  id: "hop.world.speed_is_bounded",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [hopWorldStartRule, hopWorldStepRule, hopWorldLoseRule],
+  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: true,
+  body: (_w, a) => world.speedIsBounded(a[0] as rt.Trace<WorldValue>),
+};
+
+export const hopWorldLostMeansNoLivesLaw: rt.LawInfo<World> = {
+  id: "hop.world.lost_means_no_lives",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [hopWorldStartRule, hopWorldStepRule, hopWorldLoseRule],
+  start: [hopWorldStartRule, hopWorldLoseRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: true,
+  body: (_w, a) => world.lostMeansNoLives(a[0] as rt.Trace<WorldValue>),
+};
+
+export const hopWorldTakenAreRealGemsLaw: rt.LawInfo<World> = {
+  id: "hop.world.taken_are_real_gems",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [hopWorldStartRule, hopWorldStepRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
+  wholeDecides: true,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: true,
+  body: (_w, a) => world.takenAreRealGems(a[0] as rt.Trace<WorldValue>),
 };
 
 /** The program as data. */
@@ -797,19 +1007,26 @@ export const program: rt.Program<World, WorldValue> = {
     hopScreenCheckCollisionBoxesFn,
     hopScreenReadPadFn,
     hopTestsRunsPadOfFn,
+    hopWorldFarFn,
+    hopWorldMayJumpFn,
+    hopWorldOnBeatFn,
     hopWorldModeTextFn,
     hopWorldSummaryFn,
     hopWorldViewFn,
   ],
   laws: [
-    hopLawsNeverInsideASolidLaw,
-    hopLawsSpeedIsBoundedLaw,
+    hopLawsTheStageIsALevelLaw,
     hopLawsTakenOnlyGrowsLaw,
     hopLawsLivesNeverRiseLaw,
-    hopLawsLostMeansNoLivesLaw,
     hopLawsOverIsFinalLaw,
     hopLawsOneTickPerStepLaw,
-    hopLawsTakenAreRealGemsLaw,
+    hopWorldAFallEndsNearLaw,
+    hopWorldAJumpStartsNearLaw,
+    hopWorldCrawlersKeepTheirBeatLaw,
+    hopWorldNeverInsideASolidLaw,
+    hopWorldSpeedIsBoundedLaw,
+    hopWorldLostMeansNoLivesLaw,
+    hopWorldTakenAreRealGemsLaw,
   ],
   externs: [
     screen.keyDownForeign,

@@ -3,7 +3,7 @@
 
 use crate::ast::Comment;
 use crate::span::{FileId, Span, to_u32};
-use crate::token::{LexError, PUNCTS, Token, TokenKind};
+use crate::token::{LexError, PUNCTS, Punct, Token, TokenKind};
 use crate::unicode::{is_name_continue, is_name_start, is_space};
 
 /// Lex `src` from byte `start` to its end. Offsets in the tokens are offsets
@@ -27,7 +27,7 @@ pub(crate) fn comments(file: FileId, src: &str, toks: &[Token]) -> Vec<Comment> 
     for t in toks {
         let end = t.span.lo as usize;
         // Between two tokens there is white space and comments, nothing else.
-        while let Some(lo) = src.get(at..end).and_then(|gap| gap.find("//")).map(|i| at + i) {
+        while let Some(lo) = src.get(at..end).and_then(slashes).map(|i| at + i) {
             let line = src.get(lo..end).unwrap_or("");
             let hi = lo + line.find('\n').unwrap_or(line.len());
             let text = src.get(lo..hi).unwrap_or("").trim_end_matches(is_space).to_string();
@@ -38,6 +38,11 @@ pub(crate) fn comments(file: FileId, src: &str, toks: &[Token]) -> Vec<Comment> 
         at = t.span.hi as usize;
     }
     out
+}
+
+/// Where a comment begins in a gap, which is a byte or two in most places.
+fn slashes(gap: &str) -> Option<usize> {
+    gap.as_bytes().windows(2).position(|two| two == b"//")
 }
 
 /// How many characters of white space stand before byte `at` on its line;
@@ -100,7 +105,7 @@ impl Lexer<'_> {
                 }
             } else if is_name_start(c) {
                 self.word_or_prefixed_text(lo);
-            } else if let Some(&(spelling, p)) = PUNCTS.iter().find(|(s, _)| self.rest().starts_with(s)) {
+            } else if let Some((spelling, p)) = self.punct() {
                 self.pos += spelling.len();
                 self.push(TokenKind::Punct(p), lo);
             } else {
@@ -110,6 +115,14 @@ impl Lexer<'_> {
         }
         let end = self.span(self.pos);
         self.toks.push(Token { kind: TokenKind::Eof, span: end });
+    }
+
+    /// The symbol that stands here, the longest one that does.
+    fn punct(&self) -> Option<(&'static str, Punct)> {
+        let rest = self.rest().as_bytes();
+        // Most of them are told apart by their first byte.
+        let stands = |s: &str| s.as_bytes().first() == rest.first() && rest.starts_with(s.as_bytes());
+        PUNCTS.iter().find(|(s, _)| stands(s)).copied()
     }
 
     fn eat_while(&mut self, f: impl Fn(char) -> bool) -> usize {
@@ -180,8 +193,7 @@ impl Lexer<'_> {
     }
 
     /// A `NAME`, or `TEXT` when the word is `[a-z]+` directly followed by a
-    /// closed text literal (`re"^a+$"`). The parser splits that back into a
-    /// name and a text where only a name can stand.
+    /// closed text literal (`re"^a+$"`), whatever the word is.
     fn word_or_prefixed_text(&mut self, lo: usize) {
         self.eat_while(is_name_continue);
         let word = self.src.get(lo..self.pos).unwrap_or("");
@@ -200,7 +212,6 @@ impl Lexer<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::token::Punct;
 
     fn kinds(src: &str) -> Vec<(TokenKind, String)> {
         lex(FileId(0), src)

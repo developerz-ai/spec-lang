@@ -10,9 +10,9 @@ module Spec
       def self.pass(digest) = new("pass", nil, nil, digest.to_s)
 
       # A check is blocked, not failed, when it reached a hole or a foreign body.
-      def self.of(error, blocking: %w[B-FOREIGN])
+      def self.of(error)
         code = Testing.code_of(error)
-        new(blocking.include?(code) ? "blocked" : "fail", code, error.message)
+        new(Testing.weight(code) == FAILED ? "fail" : "blocked", code, error.message)
       end
 
       def initialize(status:, code:, message:, digest: nil) = super
@@ -26,21 +26,48 @@ module Spec
       end
     end
 
-    # A test that did not reach its end: `status` is "fail" or "blocked".
-    class Ended < StandardError
-      attr_reader :status, :code
+    # How much a run that did not pass says of its check: anything that is wrong more than a hole, a hole more than a
+    # foreign body.
+    FAILED = 2
+    WEIGHTS = { "B-FOREIGN" => 0, "F-BLOCKED" => 1 }.freeze
 
-      def initialize(status, code, message)
-        @status = status
+    def self.weight(code) = WEIGHTS.fetch(code, FAILED)
+
+    # Of the errors the block gives for the numbers below `count` the heaviest, then the lowest; nil when each passed.
+    # Nothing outweighs a failure, so the first is the last.
+    def self.heaviest(count)
+      found = nil
+      count.times do |number|
+        error = yield number
+        next if error.nil? || (found && weight(code_of(error)) <= weight(code_of(found)))
+
+        found = error
+        break if weight(code_of(error)) == FAILED
+      end
+      found
+    end
+
+    # What the block raised, or nil.
+    def self.stopped
+      yield
+      nil
+    rescue StandardError, SystemStackError => e
+      e
+    end
+
+    # A test that did not reach its end, with the code that says why.
+    class Ended < StandardError
+      attr_reader :code
+
+      def initialize(code, message)
         @code = code
         super(message)
       end
-
-      def outcome = Outcome.new(code == "B-FOREIGN" ? "blocked" : status, code, message)
     end
 
-    # A parameter of a test. `default` takes the arguments before it; it is nil when an argument is required.
-    Argument = Data.define(:name, :type_of, :default) do
+    # A parameter of a test. `default` takes the arguments before it; it is nil when an argument is required. `labels`: who
+    # may see it (values.rb).
+    Argument = Data.define(:name, :type_of, :default, :labels) do
       def type = type_of.call
 
       # The argument as a call binds it: the default when it is absent, and in the declared type.
@@ -57,9 +84,15 @@ module Spec
     SetState = Data.define(:state, :value)
     After = Data.define(:test)
 
+    # A `@given` item that says which pretend answers for its handler, and what it is told.
+    Answers = Data.define(:pretend, :args)
+
+    # A `@given` item that sets the clock or the seed.
+    Does = Data.define(:call)
+
     # What a `@cases` row expects: a value, or a refusal by name and, when there is any, by data.
     Gives = Data.define(:value) do
-      def meets?(got) = !got.is_a?(Failure) && got == value.call
+      def meets?(got) = !got.is_a?(Failure) && Testing.same?(got, value.call)
     end
     Refuses = Data.define(:name, :data) do
       def meets?(got) = Testing.refused?(got, name, data.call)
@@ -95,7 +128,11 @@ module Spec
 
       def after(test) = After.new(test:)
 
-      def argument(name, type, default: nil) = Argument.new(name:, type_of: type, default:)
+      def with(pretend, &args) = Answers.new(pretend:, args: args || NO_DATA)
+
+      def does(&call) = Does.new(call:)
+
+      def argument(name, type, default: nil, labels: 0) = Argument.new(name:, type_of: type, default:, labels:)
 
       def gives(&value) = Gives.new(value:)
 
@@ -108,54 +145,70 @@ module Spec
       # A test without parameters is one check: its `@given` world, then its steps.
       def scenario(name) = add(name, :test) { outcome { end_of(name).last } }
 
-      # A test with parameters: `runs` runs with generated arguments; the first that does not pass decides.
-      def property(name) = add(name, :property) { outcome { property_digest(@tests.fetch(name)) } }
+      # What a property or a law is written with; the block gives [type, value] for each constant.
+      def mentions(ints, texts, times: [], dates: [], decimals: [], &consts)
+        Mentions.new(ints:, texts:, times:, dates:, decimals:, consts: consts || NO_DATA)
+      end
+
+      # A test with parameters: `runs` runs with generated arguments.
+      def property(name, mentions) = add(name, :property) { outcome { property_digest(@tests.fetch(name), mentions) } }
 
       # A `@cases` row on a fn: one call on a fresh machine.
-      def case(name, call, expected)
+      # `type` is the type of what it gives, where a value does not say it.
+      def case(name, call, expected, type: nil)
         row(name) do |digest|
           Spec.on(machine) do
             got = Testing.attempt(&call)
-            digest.reply(got)
-            expect(got, expected)
+            digest.reply(got, type)
+            expect(got, expected, type)
           end
         end
       end
 
       # A `@cases` row on a test: one run of it with the row's arguments, read in its `@given` world.
-      def case_of(name, test, args, expected)
+      def case_of(name, test, args, expected, type: nil)
         row(name) do |digest|
           run = run_test(@tests.fetch(test), digest, &args)
-          digest.reply(run.reply)
-          Spec.on(run.machine) { expect(run.reply, expected) }
+          digest.reply(run.reply, type)
+          Spec.on(run.machine) { expect(run.reply, expected, type) }
         end
       end
 
-      def law(name) = add(name, :law) { LawRun.new(self, @program.laws.find { |law| law.name == name }).outcome }
+      def law(name, mentions)
+        traced = @program.schedule ? ScheduledRun : LawRun
+        add(name, :law) do
+          law = @program.laws.find { |it| it.name == name }
+          run = (law.trace ? traced : ClaimRun).new(self, law, mentions)
+          run.extend(Paired) if law.beside
+          run.outcome
+        end
+      end
 
-      def machine = Machine.new(@program, turns: TURNS)
+      # What run number `run` of a property or of a law over values draws for its parameters.
+      def arguments(of, mentions, run)
+        generator = Generator.new(Rng.new(Rng.seed_for(@config.seed, of.name, run)), mentions)
+        Spec.on(machine) { of.params.map { |param| generator.draw(param.type, param.labels) } }
+      end
+
+      def machine = (@program.schedule ? Scheduler : Machine).new(@program, turns: TURNS)
 
       private
 
       def add(name, kind, &run) = @checks << Check.new(name:, kind:, run:)
 
       def row(name)
-        add(name, :case) do
-          outcome(blocking: %w[B-FOREIGN F-BLOCKED]) { Digest.new.tap { |digest| yield digest } }
-        end
+        add(name, :case) { outcome { Digest.new.tap { |digest| yield digest } } }
       end
 
-      def expect(got, expected)
-        raise CheckFailed, "the case gave #{Spec.show(got)}" unless expected.meets?(got)
+      def expect(got, expected, type)
+        raise CheckFailed, Spec.said("the case gave #{Spec.show(got, type)}") unless expected.meets?(got)
       end
 
       # The block gives the Digest of what a passing check saw.
-      def outcome(blocking: %w[B-FOREIGN])
+      def outcome
         Outcome.pass(yield)
-      rescue Ended => e
-        blocking.include?(e.code) ? Outcome.new("blocked", e.code, e.message) : e.outcome
       rescue StandardError, SystemStackError => e
-        Outcome.of(e, blocking:)
+        Outcome.of(e)
       end
 
       # One run of a test, from its `@given` world, in which the block gives its arguments. Raises Ended when it reached
@@ -163,7 +216,11 @@ module Spec
       def run_test(test, digest)
         at = given(test)
         Spec.on(at) do
-          values = guarded { bind(test, yield) }
+          values = guarded do
+            args = yield
+            draw_from(at, test, args) if @program.schedule
+            bind(test, args)
+          end
           digest.values(test.params, values)
           Testing.digest = digest
           reply = guarded { Testing.attempt { test.body.call(*values) } }
@@ -174,17 +231,22 @@ module Spec
         Testing.digest = nil
       end
 
+      # The chance of this run, and the order in which things come that wait together.
+      def draw_from(at, test, args)
+        shown = test.params.zip(args).map { |param, arg| arg.equal?(ABSENT) ? "_" : Spec.show(arg, param.type) }
+        run = "#{test.name}(#{shown.join(", ")})"
+        at.seed(Rng.seed_for(@config.seed, "#{run}#world", 0))
+        at.order = Rng.new(Rng.seed_for(@config.seed, "#{run}#order", 0))
+      end
+
       def bind(test, args)
         test.params.zip(args).each_with_object([]) { |(param, given), values| values << param.bind(given, values) }
       end
 
-      # A hole or a foreign body blocks a run; anything else that stops it fails it.
       def guarded
         yield
-      rescue Blocked => e
-        raise Ended.new("blocked", e.code, e.message)
       rescue StandardError, SystemStackError => e
-        raise Ended.new("fail", Testing.code_of(e), e.message)
+        raise Ended.new(Testing.code_of(e), e.message)
       end
 
       # A run no `@cases` row judges: nothing expected the refusal that ended its body.
@@ -192,7 +254,7 @@ module Spec
         run = run_test(test, digest) { args }
         return run.machine.world unless run.reply.is_a?(Failure)
 
-        raise Ended.new("fail", "F-TEST", "this step was refused: #{Spec.show(run.reply)}")
+        raise Ended.new("F-TEST", Spec.said("this step was refused: #{Spec.show(run.reply)}"))
       end
 
       # The end world of a test without parameters and the digest of its run; run once and remembered, also when it
@@ -212,17 +274,29 @@ module Spec
 
       def given(test)
         at = machine
+        install(at, test)
         test.given.each do |item|
           case item
+          when Answers then next
           when SetState then set_state(at, item)
-          else at.world = parent_world(test, item.test)
+          when Does then Spec.on(at, &item.call)
+          else go_on(at, parent_world(test, item.test))
           end
         end
         at
       rescue Ended
         raise
       rescue StandardError, SystemStackError => e
-        raise Ended.new("fail", Testing.code_of(e), e.message)
+        raise Ended.new(Testing.code_of(e), e.message)
+      end
+
+      # The pretends of a test: those of the tests it starts from, then its own in their place, each at its start.
+      def install(at, test, met = [])
+        met << test.name
+        test.given.grep(After) { |item| install(at, @tests.fetch(item.test), met) unless met.include?(item.test) }
+        test.given.grep(Answers) do |item|
+          Spec.on(at) { at.install(@program.pretends.fetch(item.pretend), item.args.call) }
+        end
       end
 
       def set_state(at, item)
@@ -230,36 +304,39 @@ module Spec
         value = Spec.on(at) { item.value.call }
         state.type.check(value, "this `@given` value")
         at.world = at.world.with(state.member => value)
+        at.placed(state) if @program.schedule
+      end
+
+      def go_on(at, world)
+        @program.schedule ? at.go_on(world) : at.world = world
       end
 
       def parent_world(test, parent)
         if @running.include?(parent) || parent == test.name
-          raise Ended.new("fail", "E-TYPE-MISMATCH", "`@given` tests form a cycle")
+          raise Ended.new("E-TYPE-MISMATCH", "`@given` tests form a cycle")
         end
         unless @tests.fetch(parent).params.empty?
-          raise Ended.new("fail", "E-TYPE-MISMATCH", "`@given` names a test with parameters; it has no one end world")
+          raise Ended.new("E-TYPE-MISMATCH", "`@given` names a test with parameters; it has no one end world")
         end
 
         @running.push(test.name)
         begin
           end_of(parent).first
         rescue Ended => e
-          foreign = e.status == "blocked" && e.code == "B-FOREIGN"
-          raise Ended.new("blocked", foreign ? "B-FOREIGN" : "F-BLOCKED", "blocked by #{parent}")
+          raise Ended.new(e.code == "B-FOREIGN" ? "B-FOREIGN" : "F-BLOCKED", "blocked by #{parent}")
         ensure
           @running.pop
         end
       end
 
-      def property_digest(test)
+      def property_digest(test, mentions)
         digest = Digest.new
-        @config.runs.times { |run| run_through(test, arguments(test, run), digest) }
-        digest
-      end
+        stopped = Testing.heaviest(@config.runs) do |run|
+          Testing.stopped { run_through(test, arguments(test, mentions, run), digest) }
+        end
+        raise stopped if stopped
 
-      def arguments(test, run)
-        generator = Generator.new(Rng.new(Rng.seed_for(@config.seed, test.name, run)))
-        Spec.on(machine) { test.params.map { |param| generator.draw(param.type) } }
+        digest
       end
     end
 

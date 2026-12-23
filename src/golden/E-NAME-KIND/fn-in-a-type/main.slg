@@ -1,0 +1,6 @@
+fn top() -> Int = 10;
+state level: Int = 3;
+type Seat = 1..=top; //~ E-NAME-KIND
+type Mark = 0..=level; //~ E-NAME-KIND
+
+test never(s: Seat, m: Mark) = { assert s > m; }

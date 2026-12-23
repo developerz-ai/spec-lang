@@ -6,6 +6,7 @@ mod support;
 
 use spec_lang_diag::Diag;
 use spec_lang_emit::library::Runtimes;
+use spec_lang_emit::model::{AppModel, Waits};
 use spec_lang_emit::project::location;
 use support::{Program, SHELL, directory, program};
 
@@ -52,6 +53,52 @@ fn a_runtime_is_copied_without_what_is_the_directorys_own() {
     let paths = |into: &str| r.runner.files(into).unwrap().into_iter().map(|f| f.path).collect::<Vec<_>>();
     assert_eq!(paths("lib/shell"), ["lib/shell/deep/runtime.conf", "lib/shell/main.x"]);
     assert_eq!(paths(""), ["deep/runtime.conf", "main.x"]);
+}
+
+#[test]
+fn what_only_an_app_that_waits_needs_is_copied_into_none_other() {
+    let conf = "executable = bin.name\nwaits = later\nstays = cmd.serve\n";
+    let libs = directory(
+        "later",
+        &[
+            ("shell/vocab.slg", SHELL),
+            ("shell/real/lang/runtime.conf", conf),
+            ("shell/real/lang/later/loop.x", "loop"),
+            ("shell/real/lang/later.x", "main"),
+        ],
+    );
+    let body = format!("@on(cmd(\"serve\"))\nrule go() = {{ }}\n@on(cmd(\"list\"))\nrule list() = {{ }}\n{APP}");
+    let p = program(libs, &[("m", &body)]);
+    let r = of(&p).unwrap();
+    let paths = |files: Vec<spec_lang_lir::OutFile>| files.into_iter().map(|f| f.path).collect::<Vec<_>>();
+    assert_eq!(paths(r.runner.files("lib").unwrap()), ["lib/later.x"]);
+    assert_eq!(paths(r.runner.files_waiting("lib").unwrap()), ["lib/later.x", "lib/later/loop.x"]);
+    let waits = |falls| Waits { states: Vec::new(), falls, tasks: Vec::new() };
+    let taken = r.takes_waits(&p.lir, &p.facts, p.app(), &waits(true)).expect_err("the command is the app's own");
+    assert_eq!(taken.iter().map(|d| d.decl.as_deref()).collect::<Vec<_>>(), [Some("m.go")]);
+    assert!(
+        r.takes_waits(&p.lir, &p.facts, p.app(), &waits(false)).is_ok(),
+        "an app that does not stay has no such command"
+    );
+}
+
+#[test]
+fn a_task_needs_an_app_that_keeps_its_states() {
+    let conf = "executable = bin.name\nkeeps = held\n";
+    let app = |test: &str, note: &str| {
+        let vocab = format!("{SHELL}@allows(app)\nnote held(at: Text);\n");
+        let libs = directory(test, &[("shell/vocab.slg", &vocab), ("shell/real/lang/runtime.conf", conf)]);
+        let body =
+            "state n: Int = 0;\nrule one() = { n = 1; }\ntask work() = { one(); }\nrule go() = { work.start(); }\n";
+        program(libs, &[("m", &format!("{body}{note}{APP}"))])
+    };
+    let asked = |p: &Program| {
+        let model = AppModel::waiting(&p.lir, &p.facts, p.app()).unwrap();
+        of(p).unwrap().takes_waits(&p.lir, &p.facts, p.app(), &model.waits.expect("a run waits"))
+    };
+    let lost = asked(&app("unkept", "")).expect_err("a kill would lose the journal");
+    assert_eq!(lost.iter().map(|d| d.decl.as_deref()).collect::<Vec<_>>(), [Some("m.work")]);
+    assert!(asked(&app("kept", "@held(\"here\")\n")).is_ok());
 }
 
 #[test]
@@ -113,6 +160,28 @@ fn what_no_runtime_covers_is_refused() {
 
     let p = shell_app("symbol", runs, &format!("@uses(say.write)\nrule dot() = foreign c \"Dot\";\n{go}"));
     assert!(refusal(of(&p)).contains("foreign symbol `Dot` in an app: name its library"));
+}
+
+/// Also where a library with a runtime is called like the module.
+#[test]
+fn a_word_of_the_programs_own_has_no_runtime() {
+    let libs = directory(
+        "own",
+        &[
+            ("shell/vocab.slg", SHELL),
+            ("shell/real/lang/runtime.conf", "executable = bin.name"),
+            ("desk/real/lang/runtime.conf", ""),
+        ],
+    );
+    let desk =
+        "@allows(app)\nnote floor(n: Int);\n@uses(bell.write)\nhandler bell {\n  @uses(bell.write)\n  rule ring();\n}";
+    let app = |body: &str| {
+        let m = format!("use desk;\nrule go() = {{ {body} }}\n@floor(3)\n{APP}");
+        program(libs.clone(), &[("desk", desk), ("m", &m)])
+    };
+    assert_eq!(libraries(&of(&app("")).unwrap()), ["shell"], "a note is data");
+    let twice = refusal(of(&app("bell.ring(); bell.ring();")));
+    assert_eq!(twice, "unsupported: app Tally: `bell` of module `desk`: only a library brings a runtime");
 }
 
 #[test]

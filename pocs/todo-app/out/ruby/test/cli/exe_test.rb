@@ -28,7 +28,7 @@ class ExeTest < Minitest::Test
     assert_equal %w[.todo.json .todo.json.lock], Dir.children(@dir).sort
   end
 
-  def test_contended_after_five_seconds_is_not_waited_for_here_but_a_held_lock_delays_a_writer
+  def test_a_held_lock_delays_a_writer
     todo("add", "a")
     File.open(File.join(@dir, ".todo.json.lock")) do |lock|
       lock.flock(File::LOCK_EX)

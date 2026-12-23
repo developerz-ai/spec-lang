@@ -62,16 +62,27 @@ On overrun the default only reports; `over: stop` or `over: refuse` acts. A gent
 
 `@pii`, `@secret` and `@tenant(x)` are lattice grades. Every operation joins the labels of its inputs, including the condition of any branch it sits under. Every exit (a reply, a log line, an outgoing request, a model prompt) has a maximum label. The check is structural, decidable and conservative.
 
+**What holds a value says its label.** A state, a field, a parameter of an event, of a task or of a library, what a pretend keeps and the answers of its handler, the data of an error: a labelled value goes there when the label is written on the place, else it is `E-LABEL-FLOW` where it goes, with the steps it took and the edit that labels the place. So whoever shows a place knows from its declaration what not to show.
+
+| Case | Rule |
+|---|---|
+| `let`, a private `fn`, its result | inferred: two calls of one `fn` do not share their labels |
+| `"{x}"` | takes a `@pii` value, and the text is `@pii`; never a `@secret` one |
+| what runs under a condition | tells of it: a write under `if door.code == code` needs the label of `code` |
+| `@guard`, `@access`, `fail` | let one bit through: whoever is refused learns that the condition did not hold. A program that compares a secret writes it there |
+| `==`, `sort`, `distinct` | look at all that is in a value, so what they give has the labels of every field |
+| a value shown to somebody, in a report, a counterexample or a log | is the hole `?secret` or `?pii`. That is still source: a test pasted from it stops there and asks for the value |
+
 ```slg
 use web;
 
 @tenant(org)
 @access(member -> read, admin -> all)
-entity Invoice(id: Id[Invoice], org: Id[Org], total: Money[USD], @pii memo: Text[0..=500]);
+entity Invoice(org: Id[Org], total: Money[USD], @pii memo: Text[0..=500]);
 
 @uses(Invoice.read)
 @access(member(by))
-pub query unpaid(by: Id[User]) -> List[Invoice] = Invoice.filter(it.total > 0USD).sort(it.id);
+pub query unpaid(by: Id[User]) -> List[Invoice] = Invoice.values.filter(it.total > 0USD).sort(it.id);
 
 fn seen(t: Trace[bill | unpaid], o: Id[Org]) -> List[Step] =
   t.steps.filter(it.before.users[it.event.by].org == o);
@@ -81,7 +92,7 @@ law isolated(a: Trace[bill | unpaid], b: Trace[bill | unpaid], o: Id[Org]) =
     implies seen(a, o).map(it.reply) == seen(b, o).map(it.reply);
 ```
 
-`isolated` is a run-pair claim: two histories that look the same to one organisation give it the same replies, whatever the others did. It is what `@tenant(org)` means; nobody writes it by hand, and it is not established by searching pairs of traces.
+`isolated` is a run-pair claim: two histories that look the same to one organisation give it the same replies, whatever the others did. It is what `@tenant(org)` means. The note is proven by the labels, in the steps below. The law is searched: `b` is `a` with a few calls left out, changed or added, and a leak is shown as the two runs and the reply that differs ([013](../decisions/013-a-law-over-two-traces-is-searched.md)). That refutes and never proves, so its evidence is `sampled`. A program without the note can write it, and beside the note it is a second opinion on the label check. A number made of everybody's rows, such as the next free one, breaks it, and rightly.
 
 | Step | Mechanism |
 |---|---|
@@ -174,6 +185,8 @@ Determinism is a run-pair claim: equal inputs and equal handler replies give equ
 
 - **Labels ignore side channels.** Timing, response size, cache behaviour and anything inside foreign code are outside the label check. The isolation claim covers explicit and implicit flows in spec-lang source only.
 - **Guards must be pure and atomic with their use.** That holds inside one rule. A check in one rule and a use in another is a time-of-check gap unless a `law` connects them.
+- **A label covers the whole of what it is on.** A `Map` with a `@secret` type in it is `@secret` as one: its size too.
+- **A secret written as a literal is in the source.** The line of the program that a report quotes shows it.
 - **`@within` on managed and GPU targets is a measurement.**
 - **The prompt-integrity rule is conservative.** Almost every useful model call mixes trusted instructions with untrusted text, so almost every output is untrusted and must be guarded. That is the intent, and it will feel heavy.
 - **Uncheckable semantics stay uncheckable.** No guard decides whether a summary is faithful; that claim stays statistical.

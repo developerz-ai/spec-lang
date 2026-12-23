@@ -1,0 +1,37 @@
+parse   ok       1 file
+check   error    6 errors
+  error[E-VACUOUS]: nothing reads this: `n` is written again below
+    --> <dir>/main.slg:5:3-5:9  in main.twice
+    |
+  5 |   n = m; //~ E-VACUOUS
+    |   ^^^^^^
+     = edit: delete `n = m;`
+  error[E-VACUOUS]: nothing reads this: `seats[k]` is written again below
+    --> <dir>/main.slg:15:3-15:20  in main.entries
+     |
+  15 |   seats[k] = "ana"; //~ E-VACUOUS
+     |   ^^^^^^^^^^^^^^^^^
+     = edit: delete `seats[k] = "ana";`
+  error[E-VACUOUS]: nothing reads this: `seats[k + 1]` is written again below
+    --> <dir>/main.slg:18:3-18:22  in main.entries
+     |
+  18 |   seats[k + 1] = who; //~ E-VACUOUS
+     |   ^^^^^^^^^^^^^^^^^^^
+     = edit: delete `seats[k + 1] = who;`
+  error[E-VACUOUS]: nothing reads this: `n` is written again below
+    --> <dir>/main.slg:26:3-26:21  in main.may_fail
+     |
+  26 |   n = seats.keys[k]; //~ E-VACUOUS
+     |   ^^^^^^^^^^^^^^^^^^
+  error[E-VACUOUS]: nothing reads this: `out` is written again below
+    --> <dir>/main.slg:32:5-32:19  in main.sum
+     |
+  32 |     out = out + x; //~ E-VACUOUS
+     |     ^^^^^^^^^^^^^^
+     = edit: delete `out = out + x;`
+  error[E-VACUOUS]: nothing reads this: `out` is written again below
+    --> <dir>/main.slg:33:5-33:13  in main.sum
+     |
+  33 |     out = 1; //~ E-VACUOUS
+     |     ^^^^^^^^
+     = edit: delete `out = 1;`

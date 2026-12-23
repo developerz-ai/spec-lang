@@ -1,0 +1,66 @@
+// kernel: what a bitmap and a ring keep, whatever is done to them in whatever order.
+
+use kernel;
+
+state marked: kernel.Bitmap[70];
+state numbers: Set[0..<70] = Set();
+
+state ring: kernel.Ring[Int, 3] = kernel.Ring(slots: Array(fill: 0));
+state given: List[Int] = [];
+state taken: List[Int] = [];
+
+rule mark(i: 0..<70) = {
+  marked.set(i);
+  numbers.insert(i);
+}
+
+rule unmark(i: 0..<70) = {
+  marked.clear(i);
+  if i in numbers { numbers.remove(i); }
+}
+
+rule put(x: Int) = {
+  ring.push(x);
+  given.push(x);
+}
+
+rule take() -> Int = {
+  let x = kernel.Ring.pop(mut ring);
+  taken.push(x);
+  return x;
+}
+
+law a_bit_for_each_number(t: Trace[mark | unmark]) =
+  t.states.all(s => (0..<70).all(i => s.marked.test(i) == (i in s.numbers))
+    and s.marked.count() == s.numbers.size);
+
+// Both ends count to twice the places and go on at 0: no other ring is one that began empty.
+law both_ends_go_round(t: Trace[put | take]) =
+  t.states.all(s => s.ring.head.int < 6 and s.ring.tail.int < 6);
+
+law first_in_first_out(t: Trace[put | take]) =
+  t.states.all(s =>
+    s.given == s.taken + held(s.ring.head.int, tail: s.ring.tail.int, slots: s.ring.slots.list));
+
+fn held(head: Int, tail: Int, slots: List[Int]) -> List[Int] =
+  (0..<(tail - head) mod 6).map(i => slots[(head + i) mod 3]);
+
+test full_and_empty_are_told = {
+  take() -> fail Empty;
+  put(1);
+  put(2);
+  put(3);
+  put(4) -> fail Full;
+  take() -> 1;
+  put(4);
+  assert [take(), take(), take()] == [2, 3, 4];
+  take() -> fail Empty;
+}
+
+test a_ring_goes_round = {
+  for i in 0..<20 {
+    put(i);
+    assert take() == i;
+  }
+  assert ring.head == 2 and ring.tail == 2;
+}

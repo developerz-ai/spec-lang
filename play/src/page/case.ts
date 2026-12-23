@@ -53,7 +53,9 @@ function says(view: View, verdict: Verdict, replay: Replay | null, d: Diagnostic
       const gave =
         d.expected !== undefined && d.found !== undefined
           ? [" Expected ", code(d.expected), ", got ", code(d.found), "."]
-          : [" ", ...message(d), ...during(d)];
+          : d.saw
+            ? d.saw.flatMap((line) => [" ", code(line)])
+            : [" ", ...message(d), ...during(d)];
       return [h("b", {}, args ? `False for ${args}.` : "It fails."), ...gave];
     }
   }

@@ -1,0 +1,9 @@
+@fails(Late, Never) //~ W-LINT-FAIL-UNUSED
+fn early(n: Int) -> Int = { if n > 9 { fail Late; } return n; }
+@fails(Late)
+fn calls(n: Int) -> Int = early(n);
+@fails(Late) //~ W-LINT-FAIL-UNUSED
+fn handles(n: Int) -> Int = early(n) else 0;
+@fails(DivByZero)
+fn any(f: (Int) -> Int, n: Int) -> Int = f(n);
+test all = { assert calls(1) + handles(11) + any(x => x + 1, n: 1) == 3; }

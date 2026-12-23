@@ -1,0 +1,132 @@
+// A `return` in an arm of a `match` that is a statement leaves the declaration, not the `match`; and one in an `if`
+// whose condition binds names.
+
+type Light = Red | Amber(left: Int) | Green;
+
+state light: Light = Red;
+state seen: List[Int];
+
+fn wait(l: Light) -> Int = {
+  match l {
+    Green => { return 0; }
+    Amber(left) => {
+      if left < 3 { return left; }
+    }
+    _ => {}
+  }
+  return 9;
+}
+
+// Every arm leaves, so nothing stands behind the `match`.
+fn code(l: Light) -> Text = {
+  match l {
+    Red => { return "r"; }
+    Amber(left) => { return "a{left}"; }
+    Green => { return "g"; }
+  }
+}
+
+fn find(xs: List[Int], want: Int) -> Int = {
+  var at = 0;
+  for x in xs {
+    match x == want {
+      true => { return at; }
+      false => { at = at + 1; }
+    }
+  }
+  return -1;
+}
+
+fn nested(a: Option[Int], b: Option[Int]) -> Int = {
+  match a {
+    Some(x) => match b {
+      Some(y) => { return x * 10 + y; }
+      none => { return x; }
+    }
+    none => {}
+  }
+  return b else 0;
+}
+
+fn left_of(l: Light) -> Int = {
+  if l.is(Amber(left)) and left > 3 {
+    return left;
+  } else {
+    if l.is(Amber(_)) { return 0; }
+  }
+  return -1;
+}
+
+// Both ways of the `if` leave.
+fn few(l: Light) -> Text = {
+  if l.is(Amber(left)) and left < 3 { return "few {left}"; } else { return "-"; }
+}
+
+// Out of a loop that ends when a name has no value.
+fn first_big(xs: List[Option[Int]], most: Int) -> Int = {
+  var at = 0;
+  while xs.get(at).is(Some(x)) and x.is(Some(n)) {
+    if n > most { return n; }
+    at = at + 1;
+  }
+  return -at;
+}
+
+rule step() -> Text = {
+  match light {
+    Red => { light = Green; }
+    Amber(left) => {
+      if left == 0 {
+        light = Red;
+        return "stop";
+      }
+      light = Amber(left - 1);
+      seen.push(left);
+    }
+    Green => {
+      light = Amber(1);
+      return "slow";
+    }
+  }
+  return "on";
+}
+
+test leaves_the_function = {
+  assert wait(Green) == 0 and wait(Amber(2)) == 2 and wait(Amber(3)) == 9 and wait(Red) == 9;
+  assert code(Red) == "r" and code(Amber(4)) == "a4" and code(Green) == "g";
+}
+
+test leaves_a_loop = {
+  assert find([5, 6, 7], want: 6) == 1
+    and find([5, 6, 7], want: 8) == -1
+    and find([], want: 1) == -1;
+}
+
+test leaves_two = {
+  assert nested(Some(3), b: Some(4)) == 34 and nested(Some(3), b: none) == 3;
+  assert nested(none, b: Some(4)) == 4 and nested(none, b: none) == 0;
+}
+
+test behind_a_name = {
+  assert left_of(Amber(4)) == 4 and left_of(Amber(3)) == 0 and left_of(Red) == -1;
+  assert few(Amber(2)) == "few 2" and few(Amber(3)) == "-" and few(Red) == "-";
+  assert first_big([Some(1), Some(9), Some(12)], most: 5) == 9;
+  assert first_big([Some(1), none, Some(9)], most: 5) == -1
+    and first_big([Some(1), Some(2)], most: 5) == -2;
+}
+
+test in_a_rule = {
+  step() -> "on";
+  step() -> "slow";
+  step() -> "on";
+  step() -> "stop";
+  assert light == Red and seen == [1];
+}
+
+fn ends_soon(l: Light) -> Bool = match l {
+  Amber(left) => left <= 1;
+  _ => true;
+}
+
+law amber_ends(t: Trace[step]) =
+  t.states.all(s => ends_soon(s.light));

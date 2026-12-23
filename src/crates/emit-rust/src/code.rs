@@ -3,16 +3,18 @@
 //! the LIR's left-to-right order: an argument whose evaluation must come before a later one's is bound first.
 
 use crate::cx::Cx;
+use crate::kernel::Caller;
 use spec_lang_ir::ModuleId;
 use spec_lang_lir::LTy;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default)]
 pub struct Code {
     /// Statements to run first, in order.
     pub pre: Vec<String>,
     pub text: String,
-    /// A place: a local, a field of one, a state. Its owned value needs `.clone()` unless `Copy`.
+    /// A place: a local, a field of one, a state. Its owned value needs `.clone()` unless `Copy`. One that is behind a
+    /// reference, a parameter that is lent or an item of a list, is written `*x`.
     pub place: bool,
     /// Usable as an operand without parentheses.
     pub atomic: bool,
@@ -24,6 +26,10 @@ pub struct Code {
     pub simple: bool,
     /// A place of a `Copy` type: read without `.clone()`.
     pub copy: bool,
+    /// A local of one's own, or a part of it, that nothing reads after this: who keeps the value takes it.
+    pub last: bool,
+    /// Of a question, the text that asks the opposite, where Rust has an operator for it.
+    pub not: Option<String>,
 }
 
 impl Code {
@@ -58,14 +64,36 @@ impl Code {
         self
     }
 
-    /// The text, parenthesised unless atomic.
+    /// The reference it is behind: `x` of `*x`.
+    fn behind(&self) -> Option<&str> {
+        let reference = self.text.strip_prefix('*')?;
+        let is_one = |e: &syn::Expr| matches!(e, syn::Expr::Unary(u) if matches!(u.op, syn::UnOp::Deref(_)));
+        syn::parse_str(&self.text).is_ok_and(|e| is_one(&e)).then_some(reference)
+    }
+
+    /// The text as an operand: parenthesised unless nothing binds tighter.
     pub fn operand(&self) -> String {
-        if self.atomic { self.text.clone() } else { format!("({})", self.text) }
+        if self.atomic || self.behind().is_some() { self.text.clone() } else { format!("({})", self.text) }
+    }
+
+    /// The text before a `.`, through which Rust looks at what is behind a reference.
+    pub fn receiver(&self) -> String {
+        self.behind().map_or_else(|| self.operand(), str::to_string)
     }
 
     /// A shared reference to the value.
     pub fn reference(&self) -> String {
-        format!("&{}", self.operand())
+        self.behind().map_or_else(|| format!("&{}", self.operand()), str::to_string)
+    }
+
+    /// The value for one who keeps it: a copy of what is at a place.
+    pub fn taken(&self) -> String {
+        match self.behind() {
+            _ if !self.place || self.copy => self.text.clone(),
+            None if self.last => self.text.clone(),
+            Some(reference) => format!("{reference}.to_owned()"),
+            None => format!("{}.clone()", self.operand()),
+        }
     }
 
     /// The statements and the value as one Rust expression.
@@ -75,6 +103,22 @@ impl Code {
 
     pub fn sealed(&self) -> Code {
         Code { pre: Vec::new(), text: self.seal(), atomic: self.atomic || !self.pre.is_empty(), ..self.clone() }
+    }
+}
+
+/// How a local that is lent holds its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum As {
+    /// `&str`, `&[T]`: a parameter that is a text or a list.
+    Slice,
+    /// `&T`: any other, and an item of a collection.
+    Whole,
+}
+
+impl As {
+    /// A parameter of type `t`.
+    pub fn of(t: &LTy) -> As {
+        if matches!(t, LTy::Text | LTy::List(_)) { As::Slice } else { As::Whole }
     }
 }
 
@@ -98,13 +142,36 @@ pub struct Fx<'c, 'a> {
     /// Every local name of the body: a call of a same-module item by such a name is written `self::name`.
     pub locals: BTreeSet<String>,
     pub targets: Vec<Target>,
+    /// The locals that are lent, by their Rust names.
+    pub lent: BTreeMap<String, As>,
+    /// Whether what the function gives is what its value holds: a `Time` as its `Int` (`value.rs`).
+    pub gives_stored: bool,
+    /// The statement being printed is the last of a function: what it gives is the value, without `return`.
+    pub ends: bool,
+    /// Whether an `Int` literal says its type, for nothing around it does: `(2_i128, true).show()`.
+    pub spells_ints: bool,
+    pub caller: Caller,
     tmp: usize,
     label: usize,
 }
 
 impl<'c, 'a> Fx<'c, 'a> {
     pub fn new(cx: &'c mut Cx<'a>, module: Option<ModuleId>, has_m: bool) -> Self {
-        Fx { cx, module, has_m, locals: BTreeSet::new(), targets: vec![Target::Fn], tmp: 0, label: 0 }
+        let targets = vec![Target::Fn];
+        Fx {
+            cx,
+            module,
+            has_m,
+            locals: BTreeSet::new(),
+            lent: BTreeMap::new(),
+            targets,
+            gives_stored: false,
+            ends: false,
+            spells_ints: false,
+            caller: Caller::default(),
+            tmp: 0,
+            label: 0,
+        }
     }
 
     pub fn tmp(&mut self) -> String {
@@ -124,7 +191,7 @@ impl<'c, 'a> Fx<'c, 'a> {
     /// The owned value: places are cloned unless `Copy`.
     pub fn owned(&self, c: Code, t: &LTy) -> Code {
         if c.place && !self.cx.copy(t) {
-            Code { text: format!("{}.clone()", c.operand()), place: false, atomic: true, simple: false, ..c }
+            Code { text: c.taken(), place: false, atomic: true, simple: false, ..c }
         } else {
             Code { place: false, ..c }
         }
@@ -135,7 +202,9 @@ impl<'c, 'a> Fx<'c, 'a> {
     /// (the callee takes `m` first), every argument that touches `m` is bound too. Returns the statements and the
     /// arguments, now free of statements.
     pub fn args(&mut self, items: Vec<Code>, callee_m: bool) -> (Vec<String>, Vec<Code>) {
-        let last = items.iter().rposition(|c| !c.pre.is_empty() || c.m);
+        // A part of the world that is only looked at is in nobody's way, unless the callee may write to it.
+        let looks = |c: &Code| c.place && c.pre.is_empty() && !c.fail && !c.text.contains('(') && !callee_m;
+        let last = items.iter().rposition(|c| !c.pre.is_empty() || c.m && !looks(c));
         let mut pre = Vec::new();
         let mut out = Vec::with_capacity(items.len());
         for (i, mut c) in items.into_iter().enumerate() {
@@ -145,8 +214,7 @@ impl<'c, 'a> Fx<'c, 'a> {
             pre.append(&mut c.pre);
             if hoist {
                 let t = self.tmp();
-                let value = if c.place && !c.copy { format!("{}.clone()", c.operand()) } else { c.text };
-                pre.push(format!("let {t} = {value};"));
+                pre.push(format!("let {t} = {};", c.taken()));
                 out.push(Code { text: t, simple: true, atomic: true, ..Code::default() });
             } else {
                 out.push(c);
@@ -157,9 +225,16 @@ impl<'c, 'a> Fx<'c, 'a> {
 
     /// A call `path(m?, args)?`; `args` are owned already.
     pub fn call(&mut self, path: String, callee_m: bool, args: Vec<Code>) -> Code {
+        self.call_lending(path, callee_m, args, &[])
+    }
+
+    /// The same, where argument `i` is only lent when `lent[i]`: such a one may still be a place.
+    pub fn call_lending(&mut self, path: String, callee_m: bool, args: Vec<Code>, lent: &[bool]) -> Code {
         let any_m = args.iter().any(|a| a.m);
         let (pre, args) = self.args(args, callee_m);
-        let mut list: Vec<String> = args.iter().map(|a| a.text.clone()).collect();
+        let is_lent = |i: usize| lent.get(i).is_some_and(|l| *l);
+        let given = |(i, a): (usize, &Code)| if is_lent(i) { self.lend(a) } else { a.text.clone() };
+        let mut list: Vec<String> = args.iter().enumerate().map(given).collect();
         if callee_m {
             list.insert(0, "m".into());
         }
@@ -174,32 +249,39 @@ impl<'c, 'a> Fx<'c, 'a> {
     }
 }
 
-/// `Ok(text)`, or the call itself when `text` is one call ending in `?` (`Ok(f(x)?)` is `f(x)`).
+/// `Ok(text)`, or what is asked when `text` is `x?`: `Ok(f(x)?)` is `f(x)`. Of a failure or a hole, what it returns.
 pub fn ok(text: &str) -> String {
-    if let Some(call) = text.strip_suffix(")?") {
-        let mut depth = 0i32;
-        let mut open = None;
-        for (i, c) in call.char_indices().rev() {
-            match c {
-                ')' => depth += 1,
-                '(' if depth == 0 => {
-                    open = Some(i);
-                    break;
-                }
-                '(' => depth -= 1,
-                _ => {}
-            }
-        }
-        if let Some(i) = open {
-            let head = &call[..i];
-            if !head.is_empty()
-                && head.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | ':' | '.' | '<' | '>' | '#'))
-            {
-                return format!("{call})");
-            }
-        }
+    if let Some(outcome) = text.strip_prefix("return ") {
+        return outcome.to_string();
     }
-    format!("Ok({text})")
+    if let Some(statements) = text.trim_end().strip_suffix('}')
+        && matches!(syn::parse_str(text), Ok(syn::Expr::Block(b)) if b.label.is_none() && gives_nothing(&b.block))
+    {
+        return format!("{statements} Ok(()) }}");
+    }
+    match text.strip_suffix('?') {
+        Some(asked) if matches!(syn::parse_str(text), Ok(syn::Expr::Try(_))) => asked.to_string(),
+        _ => format!("Ok({text})"),
+    }
+}
+
+/// What a function ends with that gives `text`, of this type. An `if` or a `match` that gives nothing is a statement.
+pub fn given(text: &str, ty: &LTy) -> String {
+    let asks = text.starts_with("match ") || text.starts_with("if ");
+    if *ty == LTy::Unit && asks { format!("{text}; Ok(())") } else { ok(text) }
+}
+
+/// Whether the block is of statements alone.
+fn gives_nothing(b: &syn::Block) -> bool {
+    match b.stmts.last() {
+        Some(syn::Stmt::Expr(e, end)) => {
+            let ended = matches!(e, syn::Expr::ForLoop(_) | syn::Expr::While(_))
+                || matches!(e, syn::Expr::If(i) if i.else_branch.is_none());
+            end.is_some() || ended
+        }
+        Some(syn::Stmt::Local(_)) => true,
+        _ => false,
+    }
 }
 
 /// The outcome of an expression as an `R`, whatever ends it: the call itself, or a closure that catches each `?`.
@@ -210,8 +292,11 @@ pub fn caught(c: &Code) -> String {
 }
 
 /// Whether `text` reads the name: the word itself, not in a string literal, nor a field (`x.name`) or a path segment
-/// (`a::name`).
+/// (`a::name`). A `_` is no name.
 pub fn uses(text: &str, name: &str) -> bool {
+    if name == "_" {
+        return false;
+    }
     let (mut quoted, mut escaped, mut from) = (false, false, 0);
     for (i, c) in text.char_indices() {
         match c {
@@ -239,7 +324,9 @@ fn names(text: &str, name: &str) -> bool {
         let end = at + name.len();
         let before = at.checked_sub(1).map(|j| b[j]);
         let field = before == Some(b'.') && at.checked_sub(2).is_none_or(|j| b[j] != b'.');
-        if !field && !before.is_some_and(|c| word(c) || c == b':') && !b.get(end).copied().is_some_and(word) {
+        // `name: value` labels a field or declares a local; it reads neither.
+        let label = b.get(end) == Some(&b':') && b.get(end + 1) != Some(&b':');
+        if !field && !label && !before.is_some_and(|c| word(c) || c == b':') && !b.get(end).copied().is_some_and(word) {
             return true;
         }
         from = end;
@@ -247,9 +334,31 @@ fn names(text: &str, name: &str) -> bool {
     false
 }
 
-/// A parameter or local as it is declared: `_x` when the code after it never reads it.
+/// A `match` as a statement, of these patterns, each with what it does: an expression, or statements. `rest`: for any
+/// other value there is nothing to do. One pattern alone is an `if let` in Rust, or a `let` when every value has it.
+pub fn match_stmt(on: &str, arms: &[(String, String)], rest: bool) -> String {
+    let ended = |does: &str| if does.ends_with([';', '}']) { does.to_string() } else { format!("{does};") };
+    match arms {
+        [] => String::new(),
+        [(pat, does)] if rest => format!("if let {pat} = {on} {{ {} }}", ended(does)),
+        [(pat, does)] => format!("let {pat} = {on}; {}", ended(does)),
+        _ => {
+            let arm = |(pat, does): &(String, String)| {
+                if does.ends_with([';', '}']) { format!("{pat} => {{ {does} }}") } else { format!("{pat} => {does},") }
+            };
+            let arms: Vec<String> = arms.iter().map(arm).collect();
+            format!("match {on} {{ {} {} }}", arms.join(" "), if rest { "_ => {}" } else { "" })
+        }
+    }
+}
+
+/// A parameter or local as it is declared: `_x` when the code after it never reads it, unless it says so itself.
 pub fn declared(name: &str, text: &str) -> String {
-    if uses(text, name) { name.to_string() } else { format!("_{}", name.trim_start_matches("r#")) }
+    if name.starts_with('_') || uses(text, name) {
+        name.to_string()
+    } else {
+        format!("_{}", name.trim_start_matches("r#"))
+    }
 }
 
 /// A parameter list with the names `body` never reads marked as such.

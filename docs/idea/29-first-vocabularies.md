@@ -2,7 +2,7 @@
 
 > **Design.** What of it runs: [status](README.md#what-runs). The exact kinds and notes of the first five vocabularies, what each expands to, its default, what it derives and what it leaves outside.
 
-Two smaller vocabularies exist as files and load today: [`libs/cli`](../../libs/cli/README.md) and [`libs/game`](../../libs/game/README.md), written for the todo and platformer POCs. They have notes, triggers, handlers and an app shape, and no kinds yet. The designs below are larger.
+These vocabularies exist as files and load today: [`libs/errors`](../../libs/errors/README.md), as below, [`libs/ml`](../../libs/ml/README.md), the data a model learns from and is judged on, [`libs/control`](../../libs/control/README.md), a controller and the run of a plant under it, [`libs/jobs`](../../libs/jobs/README.md), of the design below its triggers `daily` and `cron`, [`libs/infra`](../../libs/infra/README.md), a database whose backups can be rehearsed, [`libs/storage`](../../libs/storage/README.md), of the design below the log, as a kind, [`libs/web`](../../libs/web/README.md), of the design below `entity`, `query` and `page`, with [`libs/http`](../../libs/http/README.md) and [`libs/payments`](../../libs/payments/README.md), and [`libs/cli`](../../libs/cli/README.md) and [`libs/game`](../../libs/game/README.md), written for the todo and platformer POCs with notes, triggers, handlers and an app shape. The other designs below are larger.
 
 **Rule: a word earns its place only if it expands to core declarations, has one default, and comes with a law a backend can be tested against.** The machinery is in [09-vocabularies](09-vocabularies.md). The order is the corpus ranking in [16-corpus](16-corpus.md): `web`, `errors`, `jobs`, then `game` and `storage` from the roadmap. Every module below parses. Nothing else about them is checked.
 
@@ -10,7 +10,7 @@ Two smaller vocabularies exist as files and load today: [`libs/cli`](../../libs/
 
 | Word, and where | Expands to | Default | Law |
 |---|---|---|---|
-| `entity Name(fields)` in a module | a record `type`, `state Name: Map[Id[Name], Name]`, owned by the module; `Name.insert(row)` is the statement that adds a row under its own id | not readable from outside until `@access` says so | what is read back equals what was written; no path reads it without `@access` |
+| `entity Name(fields)` in a module | a record `type` with a field `id: Id[Name]` before its own, and `state Name: Map[Id[Name], Name]`, owned by the module; `Name.add(fields)` puts a row under an id that nothing has or had, and gives it back | not readable from outside until `@access` says so | what is read back equals what was written; no path reads it without `@access` |
 | `@access(owner -> all, admin -> read)` on an entity | the same Bool on every derived read and write | absent: denied | every surface evaluates the same predicate |
 | `@tenant(field)` on an entity | that field added to every filter and every insert | none; cross-tenant reads need a listed declassification ([05](05-effects-and-trust.md)) | no reply carries a row of another tenant |
 | `@unique(fields)` on an entity | a law, and an insert that fails `Taken` | none | no two rows agree on the fields, in any interleaving |
@@ -18,9 +18,9 @@ Two smaller vocabularies exist as files and load today: [`libs/cli`](../../libs/
 | `@cascade` on an `Id[X]` field | removing the `X` removes these rows in the same commit | none: a rule that removes a referenced `X` is `E-OPEN` (cascade, keep or refuse) | no dangling id after any commit |
 | `@index(fields)` on an entity | nothing: meaning is unchanged | derived from the filters and sorts of the module's queries | none; it is a cost pin, shown in `view --as policy` |
 | `query name(params) -> T = expr` in a module | a `fn` with `@uses(X.read)` over committed state | private; `pub` plus `@access` to expose | it never sees half a commit |
-| `@live` on a query | result type `Live[T]`; each commit that changes the answer is pushed | not live | once changes stop, the client's value equals the query; `@access` is re-evaluated per subscriber |
+| `@live` on a query | the answer is the same; a page that shows it is sent every change | not live | once changes stop, the client's value equals the query; `@access` is re-evaluated per subscriber |
 | `@page(size, by: keyset)` on a query or rule returning a `List` | a cursor parameter and a page type at every surface; a direct call, in a test or a rule, gives the plain list | every exposed list is paged at 50 by keyset | concatenated pages equal the whole answer when it is stable |
-| `page Name(params) = view` with `@at(path)` | a pure `fn` from its parameters to a view tree, plus a route. A parameter's default is the query that feeds it | none; `@access` is required | every failing or pending parameter has a rendered state |
+| `page Name(params) -> View[Act] = view` with `@at(path)` | a pure `fn` from its parameters to a value, plus a route; `Act` is what can be pressed, a type of the program, and one rule does it ([015](../decisions/015-a-page-is-a-value.md)). A parameter's default is the query that feeds it | none; `@access` is required | every failing or pending parameter has a rendered state |
 | `@reveals(field)` on a rule | lets one `@secret` field leave in that rule's reply | a `@secret` in a reply is a type error | the field appears in no other reply, log or task journal |
 | surfaces: `http:`, `tools:`, `pages:` lists on `app` | which exposed rules and queries each door offers | a `pub` rule listed nowhere is callable only from other modules | a rule behaves the same through every door |
 
@@ -31,27 +31,38 @@ use web;
 
 @tenant(owner)
 @access(owner -> all)
-entity Note(id: Id[Note], owner: Id[User], @pii text: Text[1..=500], at: Instant);
+entity Note(owner: Id[User], @pii text: Text[1..=500], at: Time);
 
 @access(by in User)
-@uses(Note.write, clock.read)
-pub rule write(by: Id[User], text: Text[1..=500]) -> Id[Note] = {
-  let id = Id.fresh();
-  Note.insert(Note(id, owner: by, text: text, at: clock.instant()));
-  return id;
-}
+@uses(Note[Id.fresh()].write, clock.read, random.read)
+pub rule write(by: Id[User], text: Text[1..=500]) -> Id[Note] = Note.add(by, text: text, at: now());
 
 @access(by in User)
 @live
 @page(20)
-pub query mine(by: Id[User]) -> List[Note] = Note.filter(it.owner == by).sort(it.at).reversed();
+pub query mine(by: Id[User]) -> List[Note] =
+  Note.values.filter(it.owner == by).sort(it.at).reversed();
+
+type Act = Write(text: Text);
+
+@access(by in User)
+@fails(NoText)
+@uses(Note.write, clock.read, random.read)
+pub rule press(by: Id[User], act: Act) = {
+  match act {
+    Write(text) => {
+      if not (text.size in 1..=500) { fail NoText; }
+      write(by, text: text);
+    }
+  }
+}
 
 @at("/notes")
 @access(by in User)
-page Notes(by: Id[User], notes: Live[List[Note]] = mine(by)) = column(
-  form(write, fields: (text)),
-  list(notes, empty: text("No notes yet"), row: text(it.text)),
-);
+page Notes(by: Id[User], notes: List[Note] = mine(by)) -> View[Act] = Column([
+  Form("Write", press: Write("")),
+  if notes == [] then Words("No notes yet") else Column(notes.map(Words(it.text))),
+]);
 
 @given(User -> [ana, bob])
 test only_mine = {
@@ -61,7 +72,7 @@ test only_mine = {
 }
 
 @target(ultimate)
-app Site(rules: [write], http: [write, mine], tools: [mine], pages: [Notes]);
+app Site(rules: [press], http: [write, mine], tools: [mine], pages: [Notes]);
 ```
 
 **Outside `web`:** visual design and motion; the view tree names parts (`column`, `form`, `list`) and a target's design system draws them. Sign-in: `User` and `by` come from an auth vocabulary. Search, file storage and mail are separate vocabularies.
@@ -70,9 +81,9 @@ app Site(rules: [write], http: [write, mine], tools: [mine], pages: [Notes]);
 
 | Word, and where | Expands to | Default | Law |
 |---|---|---|---|
-| `error Name(data) = "cause {data}"` in a module | `type Name(data)`, plus an entry in the module's error table. The text is the cause, with the data interpolated | a name after `fail` with no declaration is an error with no data, cause equal to its name | every `fail` reachable from an exposed rule is in that rule's computed error set |
+| `error Name(data) = "cause {data}"` in a module | `type Name(data)`; `Name.code`, the module and the name; `Name.status`; `Name.retryable`; `Name.cause(data)`, the text with the data in it | a name after `fail` with no declaration is an error with no data, cause equal to its name | every `fail` reachable from an exposed rule is in that rule's computed error set |
 | `@status(n)` on an error | the wire status | by where it is raised: denied `@access` and `Missing` 404, a failed `@guard` 409, a refused parameter type 422, anything unlisted 500 | one error has one status on every surface |
-| `@fix("...")` on an error | the instruction shown to the caller; may interpolate the data | absent on an exposed error: allowed in `sketch`, `E-OPEN` in `release` | the fix names something that exists: a rule, a parameter, a command |
+| `@fix("...")` on an error | `Name.fix(data)`, the instruction shown to the caller; may interpolate the data | absent on an exposed error: allowed in `sketch`, `E-OPEN` in `release` | the fix names something that exists: a rule, a parameter, a command |
 | `@retryable` on an error | callers and `@retry` may try again unchanged | not retryable | a retryable error left the world unchanged |
 
 Derived: a stable code from module and name (`seats.Taken`), which a rename must alias and never reuse; the wire shape; the union type each client call can fail with; the error reference. Removing an error or changing its status is a breaking guarantee diff.
@@ -91,7 +102,7 @@ error Taken(seat: Int, until: Time) = "seat {seat} is held until {until}";
 @fix("pass a seat between 1 and 200")
 error NoSuchSeat(seat: Int) = "there is no seat {seat}";
 
-@uses(held.write, clock.read)
+@uses(held[n].write, clock.read)
 @guard(1 <= n <= 200 else NoSuchSeat(n), (held[n] else 0s) <= now() else Taken(n, until: held[n]))
 rule hold(n: Int) -> Time = {
   held[n] = now() + 10min;
@@ -111,15 +122,14 @@ test second_hold_explains_itself = {
 
 ## `jobs`
 
-Core already has `task`, `event`, `@on(every(d))`, `@retry(n, on:, exhausted:)`, `@idempotent` and `tasks.drain()` ([28](28-standard-library.md)). This adds schedules, retention, limits, and what a test needs to see.
+Core already has `task`, `event`, `@on(every(d))`, `@retry(n, on:, exhausted:)`, `@idempotent`, `tasks.drain()` and `tasks.dead` ([28](28-standard-library.md)). This adds schedules, retention, limits, and what a test needs to see. A test may end while started tasks are pending; if it never asks about them, a warning names them.
 
 | Word, and where | Expands to | Default | Law |
 |---|---|---|---|
 | `daily(at: 9h, zone: z)`, `weekly(...)`, `cron("...")` inside `@on` | a trigger with a due time | `every(d)` counts from start-up | one run per due time, even after downtime: late, never doubled |
-| `run.attempt`, `run.due`, `run.key` in a task body | read-only facts of this run | `attempt` is 1 on the first try with a key | `attempt` rises by one per attempt with that key, direct calls in a test included, and is the same after a crash within an attempt |
+| `run.attempt`, `run.due`, `run.key` in a task body | read-only facts of this run | `attempt` is 1 on the first try with a key | `attempt` rises by one per attempt with that key, direct calls in a test included, and is the same after a crash within an attempt. `due` is when the run was started, by a timer when it fell due; `key` is a text, as in `tasks.dead`. No other body asks them; `@idempotent(run.due)` may |
 | `@retain(d, by: field)` on an entity or a `Map` state | a private `rule purge(n)` and an `@on(every(...)) task` that calls it until nothing is due | batches of 500; period `d / 10`, clamped to 1h..=1d | nothing younger than `d` is removed; everything older goes within one period |
 | `@queue(name)`, `@concurrency(n, per: key)`, `@rate(n, per: d)` on a task | the worker pool; a run over a limit waits | queue `default`, unlimited | never more than `n` at once per key; a waiting run is never dropped |
-| the read `tasks.dead`, in a test | the runs that ended in failure, in the order they ended | a test that ends with started tasks still pending fails | a run is in it once, and never after a later success with its key |
 
 Derived: the queue rows, the step journal, the dead-letter list, operator commands to retry or cancel a run, and the crash test at every step boundary.
 
@@ -237,7 +247,7 @@ type Put(key: u64, value: Value);
 state log: Log[Put];
 state table: Map[u64, Value];
 
-@uses(log.write, table.write)
+@uses(log.write, table[key].write)
 pub rule put(key: u64, value: Value) = {
   log.push(Put(key, value: value));
   table[key] = value;

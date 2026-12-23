@@ -8,12 +8,9 @@ class OutPretend implements OutHandler {
 
   line(text: string): null {
     let sent = this.#sent;
-    const reply = (() => {
-      sent = [...sent, text];
-      return null;
-    })();
+    sent = [...sent, text];
     this.#sent = sent;
-    return reply;
+    return null;
   }
 
   text(): string {

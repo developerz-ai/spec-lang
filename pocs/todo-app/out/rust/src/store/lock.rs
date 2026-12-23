@@ -1,6 +1,7 @@
 // Projected by hand from note @store: one lock around the rule (docs/cli-vocabulary.md, docs/contract.md section 3). Stand-in for spec-lang build output; change the spec, not this file.
 
 use std::fs::{File, OpenOptions, TryLockError};
+use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::path::Path;
 use std::thread;
@@ -13,24 +14,16 @@ pub enum Mode {
     Exclusive,
 }
 
-/// How long to keep trying, and how often.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Patience {
-    pub every: Duration,
-    pub up_to: Duration,
-}
+/// How long a command waits for the others that use the store.
+pub const PATIENCE: Duration = Duration::from_secs(30);
 
-impl Patience {
-    /// Every 10 ms for up to 5 s.
-    pub const CONTRACT: Self = Self {
-        every: Duration::from_millis(10),
-        up_to: Duration::from_secs(5),
-    };
-}
+/// The pause before the second try. Each after it is twice as long, up to `LONGEST`.
+const FIRST: Duration = Duration::from_millis(1);
+const LONGEST: Duration = Duration::from_millis(50);
 
 #[derive(Debug)]
 pub enum LockError {
-    /// Someone else held it for the whole of the patience.
+    /// Others held it for the whole of the patience.
     Contended,
     /// The lock file cannot be created, opened or locked.
     Unavailable(io::Error),
@@ -43,14 +36,15 @@ pub struct Lock {
 }
 
 /// Creates the lock file if missing (it is never deleted) and takes the lock without ever blocking in the kernel.
-pub fn acquire(path: &Path, mode: Mode, patience: Patience) -> Result<Lock, LockError> {
+pub fn acquire(path: &Path, mode: Mode, patience: Duration) -> Result<Lock, LockError> {
     let file = OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(false)
         .open(path)
         .map_err(LockError::Unavailable)?;
-    let deadline = Instant::now() + patience.up_to;
+    let deadline = Instant::now() + patience;
+    let mut pause = FIRST;
     loop {
         let attempt = match mode {
             Mode::Shared => file.try_lock_shared(),
@@ -59,10 +53,20 @@ pub fn acquire(path: &Path, mode: Mode, patience: Patience) -> Result<Lock, Lock
         match attempt {
             Ok(()) => return Ok(Lock { _file: file }),
             Err(TryLockError::Error(why)) => return Err(LockError::Unavailable(why)),
-            Err(TryLockError::WouldBlock) if Instant::now() >= deadline => {
-                return Err(LockError::Contended);
+            Err(TryLockError::WouldBlock) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(LockError::Contended);
+                }
+                thread::sleep(some_of(pause).min(left));
+                pause = LONGEST.min(pause * 2);
             }
-            Err(TryLockError::WouldBlock) => thread::sleep(patience.every),
         }
     }
+}
+
+/// Between half of the pause and all of it, so that those who wait do not all try at once.
+fn some_of(pause: Duration) -> Duration {
+    let drawn = RandomState::new().hash_one(()) % 1000;
+    pause / 2 + pause * drawn as u32 / 2000
 }

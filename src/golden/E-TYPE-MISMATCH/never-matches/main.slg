@@ -1,0 +1,14 @@
+type Seat = Free | Sold(to: Int);
+state seats: Map[Int, Seat] = Map(1 -> Free);
+rule sell(n: Int, to: Int) = { seats[n] = Sold(to); }
+law kept(t: Trace[sell]) = t.steps.all(s => s.before.seats.get(1).is(Sold(_)) implies false); //~ E-TYPE-MISMATCH
+law replied(t: Trace[sell]) = t.steps.all(s => not s.reply.is(Free)); //~ E-TYPE-MISMATCH
+law called(t: Trace[sell]) = t.steps.all(s => not s.event.is(Ok(_))); //~ E-TYPE-MISMATCH
+fn size(n: Int) -> Int = match n { //~ E-TYPE-MISMATCH
+  Free => 0;
+  Sold(to) => to;
+}
+fn data(s: Seat) -> Int = match s {
+  Sold("one") => 1; //~ E-TYPE-MISMATCH
+  _ => 0;
+}

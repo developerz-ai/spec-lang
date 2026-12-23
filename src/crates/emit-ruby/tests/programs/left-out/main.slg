@@ -1,0 +1,16 @@
+// Each parameter that is only a `_` is held against its own type.
+type Few = 0..=100;
+
+fn third(_: Few, _: Few, n: Int) -> Int = n;
+
+test the_first_is_no_few = {
+  assert third(1000, 1, n: 1) == 1;
+}
+
+test the_second_is_no_few = {
+  assert third(1, 1000, n: 1) == 1;
+}
+
+test both_are = {
+  assert third(1, 1, n: 1) == 1;
+}

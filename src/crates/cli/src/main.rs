@@ -1,54 +1,40 @@
-//! `spec-lang`: the command line.
+//! `spec-lang`: the command line. It reads arguments and writes answers; the
+//! verbs `test`, `view`, `edit`, `build`, `diff`, `story`, `edges` and `ask` are in `spec-lang-verbs`, and
+//! `parse`, `fmt` and `lir` are tools of the toolchain itself.
 //!
-//! ```text
-//! spec-lang parse <path>...          form check of .slg files and ```slg fences in .md files
-//! spec-lang fmt [--check] <path>...  .slg files in the one layout
-//! spec-lang test <dir|file> [--seed N] [--runs N] [--traces N] [--steps N] [--json [--digests]] [--deny warnings]
-//! spec-lang view <dir|file> <decl> [--json] | --as pseudo|diagram ...
-//! spec-lang build <dir|file> [--app <name>] --out <dir>
-//! spec-lang build <dir|file> --target <t> --tests --out <dir>
-//! spec-lang build --batch [<name>=]<dir|file>... --target <t>|all... --out <dir>
-//! spec-lang lir <dir|file> [--json] [--eval [--seed N] ...]
-//! ```
 //! Exit codes: 0 all green, 1 a refused program or a failed check, 2 usage
 //! (for `parse` and `fmt`, also a path they cannot read).
 
 mod args;
+mod ask;
+mod bench_cmd;
 mod build_cmd;
+mod colour;
+mod commands;
+mod completions_cmd;
+mod diff_cmd;
+mod doctor_cmd;
+mod edges_cmd;
+mod edit_cmd;
+mod explain_cmd;
 mod fmt_cmd;
+mod init_cmd;
 mod lir_cmd;
-mod output;
+mod lsp_cmd;
+mod mcp_cmd;
 mod parse_cmd;
+mod prove_cmd;
+mod questions_cmd;
+mod render;
+mod repl_cmd;
+mod run_cmd;
 mod sources;
+mod story_cmd;
 mod test_cmd;
 mod view_cmd;
 
 use spec_lang_world::stack::with_stack;
 use std::process::ExitCode;
-
-const USAGE: &str = "usage: spec-lang <command> [args]
-
-commands:
-  parse <path>...                  check the form of .slg files and ```slg fences in .md files
-  fmt [--check] <path>...          rewrite .slg files in the one layout; --check only names them, fences in .md files too
-  test <project> [options]         run every @cases, test and law of a project directory or file
-    --seed <n>                     base seed (default 0)
-    --runs <n>                     runs per property test (default 100)
-    --traces <n>                   traces per law (default 200)
-    --steps <n>                    steps per trace (default 40)
-    --jobs <n>                     worker threads (default: every core); output does not depend on it
-    --json                         one JSON object per line
-    --digests                      with --json: each passing check has a hash of what it saw (scripts/corpus/README.md)
-    --deny warnings                lint warnings fail the run
-  view <project> <decl> [--json]   a declaration: source, what names it, every check that reaches it
-  build <project> [--app <name>] --out <dir>   check, then print each app with the printer its @target names
-  build <project> --target <t> --tests --out <dir>   print the program's checks for one target; <dir>/bin/test runs them
-  build --batch [<name>=]<project>... --target <t>|all... --out <dir>   the checks of many programs for many targets
-  lir <project> [--json]           the program lowered to the LIR (crates/lir/README.md)
-  lir <project> --eval [options]   run every check on the LIR evaluator; options as `test`; --json: one object per check
-  view <project> --as pseudo [<module>]
-  view <project> --as diagram --kind <kind> [--format mermaid|plantuml|json|markdown] [<subject>]
-";
 
 fn main() -> ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
@@ -57,20 +43,46 @@ fn main() -> ExitCode {
 }
 
 fn run(argv: &[String]) -> u8 {
-    match argv.first().map(String::as_str) {
-        Some("parse") => parse_cmd::run(argv.get(1..).unwrap_or(&[])),
-        Some("fmt") => fmt_cmd::run(argv.get(1..).unwrap_or(&[])),
-        Some("test") => test_cmd::run(argv.get(1..).unwrap_or(&[])),
-        Some("view") => view_cmd::run(argv.get(1..).unwrap_or(&[])),
-        Some("build") => build_cmd::run(argv.get(1..).unwrap_or(&[])),
-        Some("lir") => lir_cmd::run(argv.get(1..).unwrap_or(&[])),
-        Some("--help" | "-h") => {
-            print!("{USAGE}");
-            0
+    let Some((name, args)) = argv.split_first() else {
+        eprint!("{}", commands::overview());
+        return 2;
+    };
+    let answered = match name.as_str() {
+        "--help" | "-h" => help(&[]),
+        "help" => help(args),
+        "--version" | "-V" => {
+            render::emit(&format!("spec-lang {}\n", version()));
+            Ok(0)
         }
-        _ => {
-            eprint!("{USAGE}");
-            2
-        }
+        _ => match commands::named(name) {
+            Err(why) => Err(why),
+            Ok(command) if args.iter().any(|a| a == "--help" || a == "-h") => {
+                render::emit(command.help);
+                Ok(0)
+            }
+            Ok(command) => command
+                .read(args)
+                .and_then(|args| (command.run)(&args))
+                .map_err(|why| format!("{why}\n`spec-lang help {name}` says what it takes")),
+        },
+    };
+    answered.unwrap_or_else(|why| {
+        eprintln!("error: {why}");
+        2
+    })
+}
+
+/// `spec-lang help [<command>]`.
+fn help(args: &[String]) -> Result<u8, String> {
+    match args {
+        [] => render::emit(&commands::overview()),
+        [name, ..] => render::emit(commands::named(name)?.help),
     }
+    Ok(0)
+}
+
+/// The release, and the commit it was built from where the build says so.
+pub fn version() -> String {
+    let commit = option_env!("SPEC_LANG_COMMIT").map(|c| format!(" ({})", c.get(..12).unwrap_or(c)));
+    env!("CARGO_PKG_VERSION").to_string() + &commit.unwrap_or_default()
 }

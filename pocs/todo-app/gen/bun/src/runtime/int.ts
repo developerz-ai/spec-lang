@@ -9,6 +9,9 @@ export type Int = bigint;
 const LEAST = -(1n << 127n);
 const GREATEST = (1n << 127n) - 1n;
 
+/** The most parts `shares` makes. */
+const MOST_PARTS = 10_000_000n;
+
 export function isInt(n: bigint): boolean {
   return n >= LEAST && n <= GREATEST;
 }
@@ -18,24 +21,24 @@ function overflow(): never {
 }
 
 /** A result, which must be an Int. */
-function exact(n: bigint): Int {
+export function fits(n: bigint): Int {
   return isInt(n) ? n : overflow();
 }
 
 export function add(a: Int, b: Int): Int {
-  return exact(a + b);
+  return fits(a + b);
 }
 
 export function sub(a: Int, b: Int): Int {
-  return exact(a - b);
+  return fits(a - b);
 }
 
 export function mul(a: Int, b: Int): Int {
-  return exact(a * b);
+  return fits(a * b);
 }
 
 export function neg(a: Int): Int {
-  return exact(-a);
+  return fits(-a);
 }
 
 /** Floored modulo: the result has the sign of the divisor (`-1 mod 4 == 3`). */
@@ -52,7 +55,17 @@ export function pow(a: Int, b: Int): Int {
   if (b < 0n) stop("E-TYPE-MISMATCH", "a negative exponent");
   // Past these no power is an Int, and the exact one could take all memory.
   const most = a >= -1n && a <= 1n ? 0xffffffffn : 127n;
-  return b > most ? overflow() : exact(a ** b);
+  return b > most ? overflow() : fits(a ** b);
+}
+
+/** `n` numbers that sum to `a`: the first of them are one further from 0 than the others. */
+export function shares(a: Int, n: Int): readonly Int[] {
+  if (n === 0n) fail("DivByZero");
+  if (n < 0n) stop("E-CLAIM", "a negative number of parts");
+  if (n > MOST_PARTS) stop("E-RUNTIME", "more than ten million parts");
+  const [each, left] = [a / n, Number(a % n)];
+  const more = each + (left < 0 ? -1n : 1n);
+  return Array.from({ length: Number(n) }, (_, i) => (i < Math.abs(left) ? more : each));
 }
 
 /** `/` on Int is an open choice: the program says how to round. */
@@ -82,7 +95,7 @@ export function bxor(a: Int, b: Int): Int {
 /** `a * 2^b`. */
 export function shl(a: Int, b: Int): Int {
   natural("shl", a, b);
-  return b > 127n ? overflow() : exact(a << b);
+  return b > 127n ? overflow() : fits(a << b);
 }
 
 /** `floor(a / 2^b)`. */

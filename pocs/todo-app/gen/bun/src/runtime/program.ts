@@ -3,7 +3,7 @@
 // the generated modules by name.
 
 import { Blocked } from "./failure.ts";
-import type { Field, Type } from "./types.ts";
+import { type Field, lazy, type Type } from "./types.ts";
 import type { Handler, Machine, Note, ParamInfo, RuleInfo, Trace } from "./world.ts";
 
 /** A state, with how to set it on a live world. */
@@ -21,13 +21,26 @@ export interface FnInfo<W> {
   readonly call: (w: W, args: readonly unknown[]) => unknown;
 }
 
-/** A `law` as data: which parameter is the trace, the rules it traces and those that may build its start. */
+/**
+ * A `law` as data: which parameter is the trace, the rules it traces and those that may build its start. The compiler
+ * says what its form decides: `wholeDecides` when a trace it holds of is one it holds of every prefix of;
+ * `startsUnder`, the laws whose `false` keeps a trace of it from starting in a drawn world, itself among them when it
+ * is assumed there; `bindsStored` when a stored world must meet it.
+ */
 export interface LawInfo<W> {
   readonly id: string;
   readonly params: readonly ParamInfo[];
-  readonly trace: number;
+  /** Which parameter is the trace; `undefined`: the law is over values. */
+  readonly trace: number | undefined;
+  /** Which is a second trace, where the law compares two runs. */
+  readonly beside?: number;
   readonly traced: readonly RuleInfo<W>[];
   readonly start: readonly RuleInfo<W>[];
+  readonly wholeDecides: boolean;
+  readonly startsUnder: readonly string[];
+  readonly bindsStored: boolean;
+  /** Of a program in which something waits or falls due: the timers that fire in its trace, and what else happens. */
+  readonly waits?: { readonly fires: readonly RuleInfo<W>[]; readonly timed: boolean; readonly crash: boolean };
   readonly body: (w: W, args: readonly unknown[]) => boolean;
 }
 
@@ -40,6 +53,23 @@ export interface ExternInfo {
   readonly symbol: string;
   readonly params: readonly ParamInfo[];
   readonly result: Type;
+}
+
+/** A foreign declaration whose types are found when somebody first asks: other modules may still be loading. */
+export function extern(
+  names: Omit<ExternInfo, "params" | "result">,
+  types: () => Pick<ExternInfo, "params" | "result">,
+): ExternInfo {
+  const found = lazy(types);
+  return {
+    ...names,
+    get params() {
+      return found().params;
+    },
+    get result() {
+      return found().result;
+    },
+  };
 }
 
 /** The whole program as data: its world, rules, functions, laws and foreign calls. */
@@ -74,11 +104,13 @@ export interface App<W> {
   readonly params: readonly { readonly name: string; readonly decls: readonly Named<W>[] }[];
   /** Every rule the named declarations reach. */
   readonly rules: readonly RuleInfo<W>[];
+  /** The states it stores between its runs, in declared order: each by its name in the program, and its key in a store. */
+  readonly stored: readonly { readonly state: string; readonly key: string }[];
 }
 
-/** The laws a world alone must meet: each law whose one parameter is its trace, on a trace of no steps. */
+/** Whether a stored world meets the laws that bind one, each on a trace of no steps. */
 export function lawful<W extends Machine, V>(program: Program<W, V>, w: W, still: (v: V) => Trace<V>): boolean {
-  return program.laws.filter((l) => l.params.length === 1).every((l) => l.body(w, [still(program.value(w))]));
+  return program.laws.filter((l) => l.bindsStored).every((l) => l.body(w, [still(program.value(w))]));
 }
 
 type Implementation = (args: readonly unknown[], decl: ExternInfo) => unknown;

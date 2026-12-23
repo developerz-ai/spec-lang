@@ -1,0 +1,9 @@
+state open: Bool = true;
+state owner: Int = 1;
+
+@access(owner == by) //~ E-ACCESS-ORPHAN
+rule close() = { open = false; }
+
+// Whether it is legal now is no question of who asks, and still one of who may ask when the clause says so.
+@access(open)
+rule close_once(by: Int) = { open = false; }

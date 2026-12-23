@@ -121,34 +121,38 @@ impl Show for Frame {
 }
 
 /// Constant `hop.render.sky`, `hop/render.slg:32`.
-pub fn sky() -> R<crate::hop::model::Rgb> {
-    crate::hop::model::Rgb::new(135, 206, 235)
+pub fn sky() -> R<&'static crate::hop::model::Rgb> {
+    static KEPT: std::sync::OnceLock<crate::hop::model::Rgb> = std::sync::OnceLock::new();
+    rt::memo::once(&KEPT, || { crate::hop::model::Rgb::new(135, 206, 235) })
 }
 
 /// Constant `hop.render.edge`, `hop/render.slg:33`.
-pub fn edge() -> R<crate::hop::model::Rgb> {
-    crate::hop::model::Rgb::new(30, 40, 30)
+pub fn edge() -> R<&'static crate::hop::model::Rgb> {
+    static KEPT: std::sync::OnceLock<crate::hop::model::Rgb> = std::sync::OnceLock::new();
+    rt::memo::once(&KEPT, || { crate::hop::model::Rgb::new(30, 40, 30) })
 }
 
 /// Constant `hop.render.ink`, `hop/render.slg:34`.
-pub fn ink() -> R<crate::hop::model::Rgb> {
-    crate::hop::model::Rgb::new(255, 255, 255)
+pub fn ink() -> R<&'static crate::hop::model::Rgb> {
+    static KEPT: std::sync::OnceLock<crate::hop::model::Rgb> = std::sync::OnceLock::new();
+    rt::memo::once(&KEPT, || { crate::hop::model::Rgb::new(255, 255, 255) })
 }
 
 /// the camera looks at the hero from the side and a little above, at a fixed distance
 ///
 /// Constant `hop.render.eye_offset`, `hop/render.slg:36`.
-pub fn eye_offset() -> R<crate::hop::geom::Vec3> {
-    crate::hop::geom::Vec3::new(0, 512, 2048)
+pub fn eye_offset() -> R<&'static crate::hop::geom::Vec3> {
+    static KEPT: std::sync::OnceLock<crate::hop::geom::Vec3> = std::sync::OnceLock::new();
+    rt::memo::once(&KEPT, || { crate::hop::geom::Vec3::new(0, 512, 2048) })
 }
 
 /// Constant `hop.render.look_height`, `hop/render.slg:39`.
 pub const LOOK_HEIGHT: Int = 192;
 
 /// Fn `hop.render.asset_name`, `hop/render.slg:41`.
-pub fn asset_name(a: Asset) -> R<String> {
+pub fn asset_name(a: &Asset) -> R<String> {
     Ok(
-        match &a {
+        match a {
             Asset::PipMesh => String::from("pip"),
             Asset::CrawlerMesh => String::from("crawler"),
             Asset::GemMesh => String::from("gem"),
@@ -164,29 +168,29 @@ pub fn bob(t: Int) -> R<Int> {
     rt::int::sub(rt::int::mul(crate::hop::geom::triangle(t, 32)?, 2)?, 32)
 }
 
-/// Fn `hop.render.block`, `hop/render.slg:53`.
+/// Fn `hop.render.block`, `hop/render.slg:54`.
 pub fn block(
-    r#box: crate::hop::geom::Box_,
-    color: crate::hop::model::Rgb,
+    r#box: &crate::hop::geom::Box_,
+    color: &crate::hop::model::Rgb,
 ) -> R<Vec<Draw>> {
     Ok(
         vec![
             Draw::Cube {
-                r#box: r#box.clone(),
-                color: color.clone(),
+                r#box: r#box.to_owned(),
+                color: color.to_owned(),
             },
             Draw::Wires {
-                r#box: r#box.clone(),
-                color: edge()?,
+                r#box: r#box.to_owned(),
+                color: edge()?.to_owned(),
             },
         ],
     )
 }
 
-/// Fn `hop.render.banner`, `hop/render.slg:55`.
-pub fn banner(m_: crate::hop::model::Mode) -> R<Vec<Label>> {
+/// Fn `hop.render.banner`, `hop/render.slg:56`.
+pub fn banner(m_: &crate::hop::model::Mode) -> R<Vec<Label>> {
     Ok(
-        match &m_ {
+        match m_ {
             crate::hop::model::Mode::Playing => Vec::<Label>::new(),
             crate::hop::model::Mode::Won => {
                 vec![
@@ -195,7 +199,7 @@ pub fn banner(m_: crate::hop::model::Mode) -> R<Vec<Label>> {
                         y: 250,
                         size: 40,
                         text: String::from("level clear"),
-                        color: ink()?,
+                        color: ink()?.to_owned(),
                     },
                 ]
             }
@@ -206,7 +210,7 @@ pub fn banner(m_: crate::hop::model::Mode) -> R<Vec<Label>> {
                         y: 250,
                         size: 40,
                         text: String::from("game over"),
-                        color: ink()?,
+                        color: ink()?.to_owned(),
                     },
                 ]
             }
@@ -216,52 +220,51 @@ pub fn banner(m_: crate::hop::model::Mode) -> R<Vec<Label>> {
 
 /// solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed
 ///
-/// Fn `hop.render.scene`, `hop/render.slg:61`.
-pub fn scene(v: crate::hop::world::View) -> R<Frame> {
+/// Fn `hop.render.scene`, `hop/render.slg:62`.
+pub fn scene(v: &crate::hop::world::View) -> R<Frame> {
     let target: crate::hop::geom::Vec3 = crate::hop::geom::plus(
-        v.player.at.clone(),
-        crate::hop::geom::Vec3::new(0, LOOK_HEIGHT, 0)?,
+        &v.player.at,
+        &crate::hop::geom::Vec3::new(0, LOOK_HEIGHT, 0)?,
     )?;
     let mut draws: Vec<Draw> = Vec::<Draw>::new();
-    for s in v.stage.solids.clone() {
-        draws = rt::list::concat(&draws, &block(s.r#box.clone(), s.color.clone())?);
+    for s in &v.stage.solids {
+        draws = rt::list::concat(&draws, &block(&s.r#box, &s.color)?);
     }
-    for m_ in v.stage.movers.clone() {
+    for m_ in &v.stage.movers {
         draws = rt::list::concat(
             &draws,
-            &block(
-                crate::hop::physics::mover_box(m_.clone(), v.ticks)?,
-                m_.color.clone(),
-            )?,
+            &block(&crate::hop::physics::mover_box(m_, v.ticks)?, &m_.color)?,
         );
     }
     for g in rt::list::filter(
         &v.stage.gems,
-        |g: crate::hop::model::Gem| -> R<bool> { Ok(!v.taken.contains(&g.no)) },
+        |g: &crate::hop::model::Gem| -> R<bool> { Ok(!v.taken.contains(&g.no)) },
     )? {
         let mut tmp1 = g.at.clone();
         let tmp2 = rt::int::add(g.at.y, bob(v.ticks)?)?;
         rt::claim(crate::conform::sub(&tmp2)?, "field `y`")?;
         tmp1.y = tmp2;
-        let tmp3 = Draw::new_mesh(
-            Asset::GemMesh,
-            tmp1,
-            rt::int::modulo(rt::int::mul(v.ticks, 3)?, 360)?,
-        )?;
-        draws.push(tmp3);
+        draws
+            .push(
+                Draw::new_mesh(
+                    Asset::GemMesh,
+                    tmp1,
+                    rt::int::modulo(rt::int::mul(v.ticks, 3)?, 360)?,
+                )?,
+            );
     }
-    for c in v.crawlers.clone() {
-        let tmp4 = Draw::new_mesh(
-            Asset::CrawlerMesh,
-            c.at.clone(),
-            if c.dir < 0 { 180 } else { 0 },
-        )?;
-        draws.push(tmp4);
+    for c in &v.crawlers {
+        draws
+            .push(
+                Draw::new_mesh(
+                    Asset::CrawlerMesh,
+                    c.at.clone(),
+                    if c.dir < 0 { 180 } else { 0 },
+                )?,
+            );
     }
-    let tmp5 = Draw::new_mesh(Asset::FlagMesh, v.stage.goal.clone(), 0)?;
-    draws.push(tmp5);
-    let tmp6 = Draw::new_mesh(Asset::PipMesh, v.player.at.clone(), v.player.yaw)?;
-    draws.push(tmp6);
+    draws.push(Draw::new_mesh(Asset::FlagMesh, v.stage.goal.clone(), 0)?);
+    draws.push(Draw::new_mesh(Asset::PipMesh, v.player.at.clone(), v.player.yaw)?);
     let hud: Vec<Label> = vec![
         Label {
             x: 16,
@@ -272,63 +275,56 @@ pub fn scene(v: crate::hop::world::View) -> R<Frame> {
                 rt::int::count(v.taken.len()).show(),
                 rt::int::count(v.stage.gems.len()).show(),
             ),
-            color: ink()?,
+            color: ink()?.to_owned(),
         },
         Label {
             x: 16,
             y: 38,
             size: 20,
             text: format!("lives {}", v.lives.show()),
-            color: ink()?,
+            color: ink()?.to_owned(),
         },
     ];
     Ok(Frame {
-        sky: sky()?,
-        eye: crate::hop::geom::plus(target.clone(), eye_offset()?)?,
-        target: target.clone(),
+        sky: sky()?.to_owned(),
+        eye: crate::hop::geom::plus(&target, eye_offset()?)?,
+        target,
         time: v.ticks,
-        world: draws.clone(),
-        labels: rt::list::concat(&hud, &banner(v.mode.clone())?),
+        world: draws,
+        labels: rt::list::concat(&hud, &banner(&v.mode)?),
     })
 }
 
-/// Fn `hop.render.rgb_text`, `hop/render.slg:91`.
-pub fn rgb_text(c: crate::hop::model::Rgb) -> R<String> {
+/// Fn `hop.render.rgb_text`, `hop/render.slg:93`.
+pub fn rgb_text(c: &crate::hop::model::Rgb) -> R<String> {
     Ok(format!("{},{},{}", c.r.show(), c.g.show(), c.b.show()))
 }
 
-/// Fn `hop.render.draw_text`, `hop/render.slg:93`.
-pub fn draw_text(d: Draw) -> R<String> {
+/// Fn `hop.render.draw_text`, `hop/render.slg:95`.
+pub fn draw_text(d: &Draw) -> R<String> {
     Ok(
-        match &d {
-            Draw::Cube { r#box: tmp1, color: tmp2, .. } => {
-                let b = (*tmp1).clone();
-                let color = (*tmp2).clone();
+        match d {
+            Draw::Cube { r#box: b, color, .. } => {
                 format!(
                     "cube {} {} {}",
-                    crate::hop::geom::vec_text(b.lo.clone())?,
-                    crate::hop::geom::vec_text(b.hi.clone())?,
-                    rgb_text(color.clone())?,
+                    crate::hop::geom::vec_text(&b.lo)?,
+                    crate::hop::geom::vec_text(&b.hi)?,
+                    rgb_text(color)?,
                 )
             }
-            Draw::Wires { r#box: tmp3, color: tmp4, .. } => {
-                let b = (*tmp3).clone();
-                let color = (*tmp4).clone();
+            Draw::Wires { r#box: b, color, .. } => {
                 format!(
                     "wires {} {} {}",
-                    crate::hop::geom::vec_text(b.lo.clone())?,
-                    crate::hop::geom::vec_text(b.hi.clone())?,
-                    rgb_text(color.clone())?,
+                    crate::hop::geom::vec_text(&b.lo)?,
+                    crate::hop::geom::vec_text(&b.hi)?,
+                    rgb_text(color)?,
                 )
             }
-            Draw::Mesh { asset: tmp5, at: tmp6, yaw: tmp7, .. } => {
-                let asset = (*tmp5).clone();
-                let at = (*tmp6).clone();
-                let yaw = *tmp7;
+            Draw::Mesh { asset, at, yaw, .. } => {
                 format!(
                     "mesh {} {} {}",
-                    asset_name(asset.clone())?,
-                    crate::hop::geom::vec_text(at.clone())?,
+                    asset_name(asset)?,
+                    crate::hop::geom::vec_text(at)?,
                     yaw.show(),
                 )
             }
@@ -338,35 +334,32 @@ pub fn draw_text(d: Draw) -> R<String> {
 
 /// a frame as text, one line per call the screen will make, so four backends can be compared without a GPU
 ///
-/// Fn `hop.render.frame_lines`, `hop/render.slg:104`.
-pub fn frame_lines(f: Frame) -> R<Vec<String>> {
+/// Fn `hop.render.frame_lines`, `hop/render.slg:106`.
+pub fn frame_lines(f: &Frame) -> R<Vec<String>> {
     Ok(
         rt::list::concat(
             &rt::list::concat(
                 &[
-                    format!("sky {}", rgb_text(f.sky.clone())?),
+                    format!("sky {}", rgb_text(&f.sky)?),
                     format!(
                         "camera {} {}",
-                        crate::hop::geom::vec_text(f.eye.clone())?,
-                        crate::hop::geom::vec_text(f.target.clone())?,
+                        crate::hop::geom::vec_text(&f.eye)?,
+                        crate::hop::geom::vec_text(&f.target)?,
                     ),
                     format!("time {}", f.time.show()),
                 ],
-                &rt::list::map(
-                    &f.world,
-                    |d: Draw| -> R<String> { draw_text(d.clone()) },
-                )?,
+                &rt::list::map(&f.world, |d: &Draw| -> R<String> { draw_text(d) })?,
             ),
             &rt::list::map(
                 &f.labels,
-                |l: Label| -> R<String> {
+                |l: &Label| -> R<String> {
                     Ok(
                         format!(
                             "label {} {} {} {} {}",
                             l.x.show(),
                             l.y.show(),
                             l.size.show(),
-                            rgb_text(l.color.clone())?,
+                            rgb_text(&l.color)?,
                             l.text,
                         ),
                     )
@@ -376,7 +369,7 @@ pub fn frame_lines(f: Frame) -> R<Vec<String>> {
     )
 }
 
-/// Fn `hop.render.dump`, `hop/render.slg:114`.
+/// Fn `hop.render.dump`, `hop/render.slg:116`.
 pub fn dump(m: &mut Machine) -> R<Vec<String>> {
-    frame_lines(scene(crate::hop::world::view(m)?)?)
+    frame_lines(&scene(&crate::hop::world::view(m)?)?)
 }

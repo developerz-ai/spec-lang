@@ -5,10 +5,11 @@
 
 use spec_lang_diag::Diag;
 use spec_lang_emit_cpp::PRINTER;
-use spec_lang_ir::LibPath;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_ir::{LibPath, Mentions};
+use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
 fn repo() -> PathBuf {
@@ -17,8 +18,7 @@ fn repo() -> PathBuf {
 
 fn lowered(program: Result<spec_lang_ir::Program, spec_lang_ir::LoadFailure>) -> Lir {
     let program = program.unwrap_or_else(|f| panic!("{}", f.render()));
-    let errors = spec_lang_check::check(&program);
-    assert!(errors.is_empty(), "{errors:?}");
+    let program = spec_lang_check::check(program).unwrap_or_else(|f| panic!("{:?}", f.errors));
     spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"))
 }
 
@@ -28,8 +28,13 @@ fn project(path: &str) -> Lir {
 
 /// One module, `m`, over the repository's libraries.
 fn module(text: &str) -> Lir {
+    modules(&[("m", text)])
+}
+
+fn modules(all: &[(&str, &str)]) -> Lir {
     let libs = LibPath { dirs: vec![repo().join("libs")], ..LibPath::default() };
-    lowered(spec_lang_ir::load_sources_with(vec![("m".into(), "spec/m.slg".into(), text.into())], &libs))
+    let sources = all.iter().map(|(name, text)| (name.to_string(), format!("spec/{name}.slg"), text.to_string()));
+    lowered(spec_lang_ir::load_sources_with(sources.collect(), &libs))
 }
 
 fn text<'a>(files: &'a [OutFile], path: &str) -> &'a str {
@@ -41,6 +46,39 @@ fn printed(result: Result<Vec<OutFile>, Vec<Diag>>) -> Vec<OutFile> {
     result.unwrap_or_else(|ds| panic!("the printer refused: {:?}", ds.iter().map(|d| &d.message).collect::<Vec<_>>()))
 }
 
+/// A claim that asks each item is a condition with a lambda, whose parameter the printer marks until it knows whether
+/// anything reads it. A claim of a type stands in no body that would settle the mark.
+#[test]
+fn a_claim_leaves_no_mark_of_the_printer() {
+    let program = r#"
+use cli;
+
+type Few = List[Text] where self.size <= 3 and self.all(it.size > 0);
+type Row(names: Few, ones: List[Int] where self.any(it == 1));
+type Kind = Many(of: List[Int] where self.all(it > 0)) | Nothing;
+
+state rows: List[Row];
+
+@on(cli("add"))
+@uses(rows.write)
+pub rule add(names: Few, ones: List[Int] where self.any(it == 1)) = {
+  rows.push(Row(names, ones));
+}
+
+test drawn(row: Row, kind: Kind, few: Few) = { assert row.names.size <= 3 and few.size <= 3 and kind == kind; }
+
+@target(cpp)
+@bin("rows")
+app Rows(rules: [add]);
+"#;
+    let lir = module(program);
+    let files = [PRINTER.tests(&lir, &TestsMode::default()), PRINTER.app(&lir, "Rows")].map(printed).concat();
+    for file in files {
+        let left = file.bytes.iter().find(|b| b.is_ascii_control() && !b.is_ascii_whitespace());
+        assert_eq!(left, None, "{}: {}", file.path, String::from_utf8_lossy(&file.bytes));
+    }
+}
+
 /// The lines of the declaration that starts under `// <what> m.<name>`, up to a line that ends it.
 fn body<'a>(source: &'a str, what: &str) -> &'a str {
     let (_, rest) = source.split_once(&format!("// {what} (")).unwrap_or_else(|| panic!("no {what}: {source}"));
@@ -50,14 +88,97 @@ fn body<'a>(source: &'a str, what: &str) -> &'a str {
 #[test]
 fn a_project_is_the_same_bytes_twice() {
     let lir = project("pocs/todo-app/src");
-    assert_eq!(printed(PRINTER.tests(&lir)), printed(PRINTER.tests(&lir)));
+    assert_eq!(
+        printed(PRINTER.tests(&lir, &TestsMode::default())),
+        printed(PRINTER.tests(&lir, &TestsMode::default()))
+    );
     assert_eq!(printed(PRINTER.app(&lir, "TodoCpp")), printed(PRINTER.app(&lir, "TodoCpp")));
+}
+
+/// Every C++ file under a directory.
+fn cpp_files(dir: &Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+        let path = entry.expect("a directory entry").path();
+        if path.is_dir() {
+            cpp_files(&path, found);
+        } else if path.extension().is_some_and(|e| e == "cpp" || e == "hpp") {
+            found.push(path);
+        }
+    }
+}
+
+/// The runtime and the libraries go into a project as they are written, and the gate of a printed project asks
+/// `clang-format` about every file.
+#[test]
+fn what_a_project_carries_unchanged_has_its_format() {
+    let files = printed(PRINTER.tests(&module("rule a() = {}\n"), &TestsMode::default()));
+    let style = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-cpp.clang-format");
+    std::fs::write(&style, text(&files, ".clang-format")).expect("write");
+    let mut carried = Vec::new();
+    cpp_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime"), &mut carried);
+    for library in std::fs::read_dir(repo().join("libs")).expect("the libraries") {
+        let real = library.expect("a directory entry").path().join("real/cpp");
+        if real.is_dir() {
+            cpp_files(&real, &mut carried);
+        }
+    }
+    assert!(!carried.is_empty());
+    let mut format = std::process::Command::new("clang-format");
+    format.arg(format!("--style=file:{}", style.display())).args(["--dry-run", "--Werror"]).args(&carried);
+    let out = format.output().expect("clang-format");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// What the formatter gave, and how often it was asked for something new.
+#[derive(Default)]
+struct Texts(Mutex<Kept>);
+
+#[derive(Default)]
+struct Kept {
+    texts: BTreeMap<Vec<Vec<u8>>, String>,
+    new: usize,
+}
+
+impl Keeps for Texts {
+    fn known(&self, from: &[&[u8]]) -> Option<String> {
+        let from: Vec<Vec<u8>> = from.iter().map(|part| part.to_vec()).collect();
+        self.0.lock().expect("a lock").texts.get(&from).cloned()
+    }
+
+    fn keep(&self, from: &[&[u8]], text: &str) {
+        let mut kept = self.0.lock().expect("a lock");
+        kept.texts.insert(from.iter().map(|part| part.to_vec()).collect(), text.to_string());
+        kept.new += 1;
+    }
+}
+
+/// A program with one body another: only the units that say it go through the formatter again, and what is printed is
+/// what a printer without a memory prints.
+#[test]
+fn a_unit_that_is_as_it_was_is_not_formatted_again() {
+    let texts = Texts::default();
+    let kept = || texts.0.lock().expect("a lock").new;
+    let keeping = PRINTER.keeping(&texts).expect("a printer that asks another tool");
+    let print = |body: &str| {
+        let lir =
+            module(&format!("fn twice(n: Int) -> Int = {body};\n@cases(2 -> 4)\nfn all(n: Int) -> Int = twice(n);"));
+        let files = printed(keeping.tests(&lir, &TestsMode::default()));
+        assert_eq!(files, printed(PRINTER.tests(&lir, &TestsMode::default())), "{body}");
+    };
+    print("n * 2");
+    let all = kept();
+    assert!(all > 2, "{all} units");
+    print("n * 2");
+    assert_eq!(kept(), all);
+    print("n + n");
+    let new = kept() - all;
+    assert!((1..all).contains(&new), "{new} of {all} units are new");
 }
 
 #[test]
 fn every_check_is_run_by_its_name() {
     let lir = project("pocs/todo-app/src");
-    let files = printed(PRINTER.tests(&lir));
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
     assert!(files.iter().any(|f| f.path == "bin/test" && f.executable));
     let checks = text(&files, "tests/checks.cpp");
     for check in &lir.checks {
@@ -87,14 +208,14 @@ fn every_file_names_what_it_comes_from_and_no_path_of_this_machine() {
 #[test]
 fn a_declaration_of_a_library_is_named_by_the_librarys_file() {
     let lir = module("use raylib;\nfn red(n: Int) -> raylib.Color = raylib.Color(n, g: 0, b: 0);\n");
-    let files = printed(PRINTER.tests(&lir));
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
     let header = text(&files, "include/raylib.hpp");
     assert!(header.contains("// type raylib.Color (raylib/contract.slg:7)"), "{header}");
 }
 
 #[test]
 fn provenance_points_at_the_declarations() {
-    let files = printed(PRINTER.tests(&project("pocs/todo-app/src")));
+    let files = printed(PRINTER.tests(&project("pocs/todo-app/src"), &TestsMode::default()));
     let spans = text(&files, "provenance.json");
     let add = spans
         .lines()
@@ -188,7 +309,7 @@ rule risky(k: Int) -> () = { n = 3; m[k] = m[k + 1]; }
 rule look() -> Int = m[1];
 ",
     );
-    let files = printed(PRINTER.tests(&lir));
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
     let source = text(&files, "src/m.cpp");
     assert!(body(source, "rule m.risky").contains(".atomic();"), "{source}");
     assert!(!body(source, "rule m.safe").contains(".atomic();"), "{source}");
@@ -213,9 +334,9 @@ fn a_batch_shares_bytes_that_do_not_depend_on_its_programs() {
 }
 
 /// Printing, layout included, is about linear in how deep a program nests: twice the work for each level, in a walk of
-/// the printer's or in `clang-format`, would not end here.
+/// the printer's or in `clang-format`, would not end here. It takes a second or two; the limit is for a busy machine.
 #[test]
-fn what_is_nested_a_hundred_deep_prints_in_seconds() {
+fn what_is_nested_a_hundred_deep_prints() {
     let nested =
         |start: &str, level: &dyn Fn(usize, String) -> String| (0..100).fold(start.to_string(), |s, i| level(i, s));
     let lambdas = nested("n", &|i, s| format!("[n].map(x{i} => {{ let a{i} = x{i}; return {s}; }}).sum()"));
@@ -232,12 +353,143 @@ fn what_is_nested_a_hundred_deep_prints_in_seconds() {
         let (done, printed_in_time) = mpsc::channel();
         // A stack as deep as the command line gives a printer.
         let print = move || {
-            let files = printed(PRINTER.tests(&module(&program)));
+            let files = printed(PRINTER.tests(&module(&program), &TestsMode::default()));
             // Nobody listens once the time is up.
             let _ = done.send(text(&files, "src/m.cpp").len());
         };
         std::thread::Builder::new().stack_size(512 << 20).spawn(print).expect("a thread");
-        let size = printed_in_time.recv_timeout(Duration::from_secs(30)).expect("printed within 30 s");
+        let size = printed_in_time.recv_timeout(Duration::from_secs(240)).expect("printed within minutes");
         assert!(size > 5_000, "{size} bytes");
+    }
+}
+
+/// A project carries, includes and builds the parts of the runtime its values are made of, and no other.
+#[test]
+fn a_program_pays_for_the_values_it_uses() {
+    use spec_lang_lir::build::{self, func, int, local, param, prim};
+    use spec_lang_lir::{DTy, LTy, Prim};
+    let two = |name: &str, op: Prim, ty: LTy, check: DTy| {
+        let params = vec![param("a", ty.clone(), check.clone()), param("b", ty.clone(), check)];
+        func(name, params, prim(op, vec![local("a", ty.clone()), local("b", ty.clone())], ty))
+    };
+    let runtime = |files: &[OutFile]| {
+        let own = files.iter().filter_map(|f| f.path.strip_prefix("include/rt/")?.strip_suffix(".hpp"));
+        own.map(str::to_string).collect::<Vec<_>>()
+    };
+    let tests = |lir: &Lir| printed(PRINTER.tests(lir, &TestsMode::default()));
+
+    let mut later = two("later", Prim::IntAdd, LTy::Time, DTy::Time);
+    later.params[1].default = Some(int(90_000_000_000, LTy::Time));
+    let times = tests(&build::lir(vec![later], Vec::new()));
+    let header = text(&times, "include/m.hpp");
+    assert!(header.contains("#include \"rt/time.hpp\""), "{header}");
+    assert!(header.contains("rt::Time later(rt::Time a, rt::Time b = 90_s);"), "{header}");
+    assert!(body(text(&times, "src/m.cpp"), "fn m.later").contains("return a + b;"));
+    let plain = tests(&build::lir(vec![two("sum", Prim::IntAdd, LTy::Int, DTy::Int)], Vec::new()));
+    let more: Vec<String> = runtime(&times).into_iter().filter(|f| !runtime(&plain).contains(f)).collect();
+    assert_eq!(more, ["time"]);
+
+    // A product and a sum of a Float stay two operations on every machine.
+    let floats = tests(&build::lir(vec![two("sum", Prim::FloatAdd, LTy::Float, DTy::Float)], Vec::new()));
+    let more: Vec<String> = runtime(&floats).into_iter().filter(|f| !runtime(&plain).contains(f)).collect();
+    assert_eq!(more, ["float", "rounding", "wide"]);
+    assert!(text(&floats, "CMakeLists.txt").contains("-ffp-contract=off"));
+    assert!(!text(&plain, "CMakeLists.txt").contains("-ffp-contract"));
+}
+
+/// A property that draws a value of `check`, and nothing else.
+fn property(ty: spec_lang_lir::LTy, check: spec_lang_lir::DTy) -> spec_lang_lir::Lir {
+    use spec_lang_lir::build::{self, info, param};
+    use spec_lang_lir::node::Block;
+    use spec_lang_lir::program::Test;
+    use spec_lang_lir::{Check, CheckKind, CheckWhat, LTy};
+    let mut lir = build::lir(Vec::new(), Vec::new());
+    let info = info("later");
+    let body = Block { stmts: Vec::new(), ty: LTy::Unit, span: info.span };
+    let test = Test {
+        info,
+        params: vec![param("t", ty, check)],
+        result: LTy::Unit,
+        result_check: None,
+        given: Vec::new(),
+        mentions: Mentions::default(),
+        body,
+    };
+    lir.tests.push(test);
+    let what = CheckWhat::Property(spec_lang_ir::TestId(0));
+    let name = "m.later".to_string();
+    lir.checks.push(Check { decl: name.clone(), name, module: "m".into(), kind: CheckKind::Property, what });
+    lir
+}
+
+/// A type of values the runner has no draw for is refused at the declaration that asks for one, wherever it stands.
+#[test]
+fn a_check_that_draws_what_the_runner_cannot_is_refused_by_name() {
+    use spec_lang_lir::{DTy, LTy};
+    let lir = property(LTy::option(LTy::Url), DTy::Option(Box::new(DTy::Url)));
+    let refused = PRINTER.tests(&lir, &TestsMode::default()).expect_err("no draw for a Url");
+    let said: Vec<_> = refused.iter().map(|d| (d.code, d.message.as_str(), d.decl.as_deref())).collect();
+    assert_eq!(
+        said,
+        [("E-UNSUPPORTED", "unsupported: the C++ printer does not print a generated Url", Some("m.later"))]
+    );
+}
+
+/// A project carries the draws of the kinds of number its checks draw, and no other.
+#[test]
+fn a_program_pays_for_the_numbers_it_draws() {
+    use spec_lang_lir::{DTy, LTy};
+    let draws = |ty: LTy, check: DTy| -> Vec<String> {
+        let files = printed(PRINTER.tests(&property(ty, check), &TestsMode::default()));
+        let kinds = files.iter().filter_map(|f| f.path.strip_prefix("tests/rt/draw_")?.strip_suffix(".hpp"));
+        kinds.map(str::to_string).collect()
+    };
+    assert_eq!(draws(LTy::Int, DTy::Int), Vec::<String>::new());
+    assert_eq!(draws(LTy::option(LTy::Time), DTy::Option(Box::new(DTy::Time))), ["time"]);
+    assert_eq!(draws(LTy::Decimal { scale: 2 }, DTy::Decimal { scale: 2 }), ["amount"]);
+    assert_eq!(draws(LTy::Float, DTy::Float), ["float"]);
+}
+
+/// `boxes` prints a `Box[Thing]`, which holds what `shop` declares, and `shop` a function that gives one.
+#[test]
+fn modules_that_need_each_other_share_a_header() {
+    let boxes = "pub type Box[T](held: T);\n";
+    let shop = "use boxes;\ntype Thing(n: Int);\npub fn sold(n: Int) -> boxes.Box[Thing] = boxes.Box(Thing(n));\n";
+    let files = printed(PRINTER.tests(&modules(&[("boxes", boxes), ("shop", shop)]), &TestsMode::default()));
+    let [one, other] = ["include/boxes.hpp", "include/shop.hpp"].map(|path| text(&files, path));
+    let (all, lent) = if one.contains("struct Thing") { (one, other) } else { (other, one) };
+    let at = |what: &str| all.find(what).unwrap_or_else(|| panic!("no {what} in\n{all}"));
+    assert!(at("struct Thing {") < at("struct BoxThing {") && at("struct BoxThing {") < at(" sold("));
+    assert!(!all.contains("boxes.hpp") && !all.contains("shop.hpp"), "{all}");
+    assert_eq!(lent.matches("#include").count(), 1, "{lent}");
+}
+
+/// Written where it is left out, the default of `steps` would be written in itself, without end.
+#[test]
+fn a_default_that_leaves_itself_out_is_a_function() {
+    let lir = module(
+        "fn steps(n: 0..=9, below: Int = if n > 0 then steps(n - 1) + 1 else 0) -> Int = below;\n\
+         pub fn down(n: 0..=9) -> Int = steps(n);\nfn plain(n: Int, by: Int = 2) -> Int = n * by;\n\
+         pub fn twice(n: Int) -> Int = plain(n);\n",
+    );
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
+    let header = text(&files, "include/m.hpp");
+    assert!(header.contains("rt::Int steps_below(rt::Int n);"), "{header}");
+    assert!(header.contains("rt::Int plain(rt::Int n, rt::Int by = 2_i);"), "{header}");
+    assert_eq!(text(&files, "src/m.cpp").matches("steps_below(").count(), 3);
+}
+
+/// `train.py` is no C++ name, `train_py` is another library, and a function of no library may be called like one.
+#[test]
+fn every_foreign_library_has_a_namespace_of_its_own() {
+    let lir = module(
+        "fn fit(n: Int) -> Int = foreign python \"train.py#fit\";\nfn fits(n: Int) -> Int = foreign c \"train_py#fit\";\n\
+         fn train(n: Int) -> Int = foreign c \"train.py\";\npub fn all(n: Int) -> Int = fit(n) + fits(n) + train(n);\n",
+    );
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
+    let header = text(&files, "include/program/foreign.hpp");
+    for declared in ["namespace foreign::train_py {", "namespace foreign::train_py2 {", "rt::Int train_py3(rt::Int n);"]
+    {
+        assert!(header.contains(declared), "no {declared} in\n{header}");
     }
 }

@@ -1,0 +1,3 @@
+# Names that Rust has a meaning for are only declared here.
+W-LINT-UNUSED-LOCAL
+W-LINT-UNNAMED-ARG

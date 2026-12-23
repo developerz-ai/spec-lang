@@ -1,0 +1,8 @@
+parse   ok       
+check   error    1 error
+  error[E-NAME-AMBIG]: `limit` is declared twice
+    --> <dir>/main.slg:2:4-2:9
+    |
+  2 | fn limit() -> Int = 2; //~ E-NAME-AMBIG
+    |    ^^^^^
+     = the first is at <dir>/main.slg:1:7

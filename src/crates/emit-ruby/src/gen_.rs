@@ -10,6 +10,9 @@ use spec_lang_lir::facts::Facts;
 use spec_lang_lir::{Info, Lir};
 use spec_lang_syntax::Span;
 
+/// The module of core's own types.
+pub(crate) const CORE: ModuleId = ModuleId(0);
+
 pub(crate) type R<T> = Result<T, Diag>;
 
 #[derive(Debug)]
@@ -62,6 +65,11 @@ pub(crate) struct Fx<'a> {
     /// that captures one must copy it.
     scopes: Scopes<bool>,
     pub(crate) whiles: u32,
+    /// A call of a rule is one from outside every rule, which the machine performs: in a test and in the body of a task,
+    /// when the program has a kernel.
+    pub(crate) outside_rules: bool,
+    /// The body of a task.
+    pub(crate) in_task: bool,
     /// Parameters the prologue already checked, with the type they met.
     pub(crate) proved: Vec<(String, spec_lang_lir::DTy)>,
 }
@@ -77,6 +85,8 @@ impl<'a> Fx<'a> {
             result_check: None,
             scopes: Scopes::new(""),
             whiles: 0,
+            outside_rules: false,
+            in_task: false,
             proved: Vec::new(),
         }
     }
@@ -109,7 +119,13 @@ impl<'a> Fx<'a> {
     }
 
     pub(crate) fn type_ref(&self, t: TypeId) -> String {
-        self.const_path(&self.g.type_path(t))
+        let info = &self.g.lir.ty(t).info;
+        // Core's own types are the runtime's, by name; an instance of a generic one is printed.
+        if info.module == CORE && info.args.is_empty() {
+            format!("Spec::{}", info.name)
+        } else {
+            self.const_path(&self.g.type_path(t))
+        }
     }
 
     pub(crate) fn variant_ref(&self, t: TypeId, tag: u32) -> String {
@@ -120,9 +136,7 @@ impl<'a> Fx<'a> {
         if t == lir.result_type {
             return if tag == spec_lang_ir::OK_TAG { "Spec::Ok".into() } else { "Spec::Err".into() };
         }
-        let mut path = self.g.type_path(t);
-        path.push(self.g.names.variant_const(t, tag).to_string());
-        self.const_path(&path)
+        format!("{}::{}", self.type_ref(t), self.g.names.variant_const(t, tag))
     }
 
     /// The method of a declaration, as this text calls it. `args` says whether parentheses follow.
@@ -158,8 +172,11 @@ impl<'a> Fx<'a> {
         self.scopes.bind(spec, &name, mutable || self.whiles > 0)
     }
 
-    /// A parameter of a block or a lambda.
+    /// A parameter of a block or a lambda. Nothing reads a `_`, so Ruby takes any number of them; `_2` is its own.
     pub(crate) fn bind_param(&mut self, spec: &str) -> String {
+        if spec == "_" {
+            return spec.to_string();
+        }
         self.scopes.bind(spec, &names::local(spec), false)
     }
 

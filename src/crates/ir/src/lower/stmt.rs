@@ -1,12 +1,15 @@
 //! Lowering statements, blocks, values and places.
 
 use super::Lowerer;
-use super::cx::{Body, Cx, R};
+use super::cx::{BodyKind, Cx, R};
+use super::expr::looped;
 use super::names::Named;
 use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::*;
-use crate::ids::DeclRef;
+use crate::ids::{DeclRef, RuleId};
+use crate::name::Name;
+use crate::program::Mode;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, StmtKind as SK};
 
@@ -39,30 +42,50 @@ impl Lowerer {
 
     fn lower_match(&mut self, cx: &mut Cx, m: &ast::Match) -> R<Expr> {
         let scrutinee = Box::new(self.lower_expr(cx, &m.scrutinee)?);
-        let mut arms: Vec<Arm> = Vec::new();
-        for (i, a) in m.arms.iter().enumerate() {
-            if let Some((before, last)) = i.checked_sub(1).and_then(|i| Some((m.arms.get(i)?, arms.last()?))) {
-                self.reachable(cx, a, before, last)?;
-            }
-            let mark = cx.mark();
-            let mut binds = Vec::new();
-            let arm = (|| {
-                let pattern = self.lower_pattern(cx, &a.pattern, &mut binds)?;
-                let value = self.lower_value(cx, &a.value)?;
-                Ok(Arm { pattern, value, span: a.span })
-            })();
-            cx.pop_to(mark);
-            arms.push(arm?);
-        }
+        let arms = self.lower_arms(cx, m, |lw, cx, value| lw.lower_value(cx, value))?;
+        let arms = arms.into_iter().map(|(pattern, value, span)| Arm { pattern, value, span }).collect();
         Ok(Expr::new(ExprKind::Match { scrutinee, arms }, m.span))
     }
 
+    /// A `match` with a `return` that leaves the declaration.
+    fn lower_match_stmt(&mut self, cx: &mut Cx, m: &ast::Match, span: Span) -> R<Stmt> {
+        let scrutinee = self.lower_expr(cx, &m.scrutinee)?;
+        let arms = self.lower_arms(cx, m, |lw, cx, value| match value {
+            ast::Value::Block(b) => lw.lower_block(cx, b),
+            ast::Value::Match(m) => Ok(Block { stmts: vec![lw.lower_match_stmt(cx, m, m.span)?], span: m.span }),
+            ast::Value::Expr(e) => Ok(Block { stmts: vec![lw.lower_expr_stmt(cx, e, e.span)?], span: e.span }),
+        })?;
+        let arms = arms.into_iter().map(|(pattern, body, span)| StmtArm { pattern, body, span }).collect();
+        Ok(Stmt { kind: StmtKind::Match { scrutinee, arms }, span })
+    }
+
+    /// The arms of a `match`, each with what `value` makes of its value where the names of its pattern are in scope.
+    fn lower_arms<T>(
+        &mut self,
+        cx: &mut Cx,
+        m: &ast::Match,
+        mut value: impl FnMut(&mut Self, &mut Cx, &ast::Value) -> R<T>,
+    ) -> R<Vec<(Pattern, T, Span)>> {
+        let mut arms: Vec<(Pattern, T, Span)> = Vec::new();
+        for (i, a) in m.arms.iter().enumerate() {
+            if let Some((before, last)) = i.checked_sub(1).and_then(|i| Some((m.arms.get(i)?, arms.last()?))) {
+                self.reachable(cx, a, before, &last.0)?;
+            }
+            let mark = cx.mark();
+            let pattern = self.lower_pattern(cx, &a.pattern, &mut Vec::new());
+            let arm = pattern.and_then(|pattern| Ok((pattern, value(self, cx, &a.value)?, a.span)));
+            cx.pop_to(mark);
+            arms.push(arm?);
+        }
+        Ok(arms)
+    }
+
     /// `arm` runs for some value: the arm before it does not match every one.
-    fn reachable(&self, cx: &Cx, arm: &ast::Arm, before: &ast::Arm, last: &Arm) -> R<()> {
+    fn reachable(&self, cx: &Cx, arm: &ast::Arm, before: &ast::Arm, last: &Pattern) -> R<()> {
         let dead = |why: String| IrError::error("E-MATCH-DEAD", arm.span, format!("this arm never runs: {why}"));
-        match &last.pattern {
+        match last {
             Pattern::Wild => Err(dead("`_` matches every value".to_string())),
-            Pattern::Bind(n) => {
+            Pattern::Bind(n, _) => {
                 let d = dead(format!("`{n}` is a new name, which binds every value"));
                 Err(match self.nearest_variant(cx, n) {
                     Some(v) => d
@@ -71,11 +94,24 @@ impl Lowerer {
                     None => d,
                 })
             }
-            _ => Ok(()),
+            Pattern::Value(_)
+            | Pattern::Variant { .. }
+            | Pattern::Record { .. }
+            | Pattern::Tuple(..)
+            | Pattern::Range { .. }
+            | Pattern::Failure { .. }
+            | Pattern::Call { .. } => Ok(()),
         }
     }
 
     pub(crate) fn lower_stmt(&mut self, cx: &mut Cx, s: &ast::Stmt) -> R<Stmt> {
+        let around = cx.stmt.replace(s.span);
+        let out = self.stmt(cx, s);
+        cx.stmt = around;
+        out
+    }
+
+    fn stmt(&mut self, cx: &mut Cx, s: &ast::Stmt) -> R<Stmt> {
         let kind = match &s.kind {
             SK::Let { mutable, name, ty, value } => {
                 let value = self.lower_value(cx, value)?;
@@ -87,33 +123,44 @@ impl Lowerer {
                 if let Some(ty) = &ty {
                     cx.type_last(ty);
                 }
-                StmtKind::Let { name: name.name.clone(), mutable: *mutable, ty, value }
+                StmtKind::Let { name: Name::new(&name.name), mutable: *mutable, ty, value }
             }
             SK::Return(v) => StmtKind::Return(match v {
                 Some(v) => Some(self.lower_value(cx, v)?),
                 None => None,
             }),
             SK::Assert(e) => StmtKind::Assert(self.lower_expr(cx, e)?),
-            SK::Expr(e) => return self.lower_expr_stmt(cx, e, s),
+            SK::Expr(e) => return self.lower_expr_stmt(cx, e, s.span),
             SK::Assign { place, value } => {
-                let place = self.lower_place(cx, place)?;
+                let place = self.lower_place(cx, place).map_err(|e| no_place(place, e))?;
                 StmtKind::Assign { place, value: self.lower_value(cx, value)? }
             }
             SK::For { var, iter, body } => {
+                let around = cx.visits.len();
+                let visit = looped(cx, iter, &var.name);
                 let iter = self.lower_expr(cx, iter)?;
                 let mark = cx.mark();
+                cx.visits.extend(visit);
                 let body = self.bind_local(cx, &var.name, false, var.span).and_then(|()| self.lower_block(cx, body));
+                cx.visits.truncate(around);
                 cx.pop_to(mark);
-                StmtKind::For { var: var.name.clone(), iter, body: body? }
+                StmtKind::For { var: Name::new(&var.name), iter, body: body? }
             }
             SK::While { cond, body } => {
-                StmtKind::While { cond: self.lower_expr(cx, cond)?, body: self.lower_block(cx, body)? }
+                let mark = cx.mark();
+                // It is asked again each round, so what is put before the statement is not what it needs.
+                let around = cx.stmt.take();
+                let cond = self.lower_condition(cx, cond);
+                cx.stmt = around;
+                let cond = cond?;
+                let body = self.lower_block(cx, body);
+                cx.pop_to(mark);
+                StmtKind::While { cond, body: body? }
             }
             SK::If(i) => return self.lower_if(cx, i),
             SK::Match(m) => {
-                if let Some(span) = return_in(m) {
-                    return Err(IrError::unsupported(span, "`return` in an arm of a `match` used as a statement")
-                        .with_note("return the whole `match`: `return match x { ... }`"));
+                if returns(m) {
+                    return self.lower_match_stmt(cx, m, s.span);
                 }
                 StmtKind::Expr(self.lower_match(cx, m)?)
             }
@@ -122,8 +169,11 @@ impl Lowerer {
     }
 
     fn lower_if(&mut self, cx: &mut Cx, i: &ast::IfStmt) -> R<Stmt> {
-        let cond = self.lower_expr(cx, &i.cond)?;
-        let then = self.lower_block(cx, &i.then)?;
+        let mark = cx.mark();
+        let cond = self.lower_condition(cx, &i.cond)?;
+        let then = self.lower_block(cx, &i.then);
+        cx.pop_to(mark);
+        let then = then?;
         let els = match &i.els {
             None => None,
             Some(ast::Else::Block(b)) => Some(self.lower_block(cx, b)?),
@@ -135,14 +185,16 @@ impl Lowerer {
         Ok(Stmt { kind: StmtKind::If { cond, then, els }, span: i.span })
     }
 
-    fn lower_expr_stmt(&mut self, cx: &mut Cx, e: &ast::Expr, s: &ast::Stmt) -> R<Stmt> {
+    fn lower_expr_stmt(&mut self, cx: &mut Cx, e: &ast::Expr, span: Span) -> R<Stmt> {
         if let AK::Arrow(subject, expected) = &e.kind {
-            if cx.body != Body::Test {
-                return Err(IrError::unsupported(e.span, "a `call -> value;` step outside a test"));
+            if cx.body != BodyKind::Test {
+                let what = "`call -> value;` asks what the call answers, and only a test asks";
+                return Err(IrError::error("E-TYPE-MISMATCH", e.span, what)
+                    .with_note("it is a step of a test: `test t = { up() -> 1; }`"));
             }
             let subject = self.lower_expr(cx, subject)?;
             let expect = self.lower_expect(cx, expected)?;
-            return Ok(Stmt { kind: StmtKind::Expect { subject, expect }, span: s.span });
+            return Ok(Stmt { kind: StmtKind::Expect { subject, expect }, span });
         }
         if let AK::Call(callee, args) = &e.kind
             && let AK::Field(recv, m) = &callee.kind
@@ -153,16 +205,29 @@ impl Lowerer {
                 "remove" => Some(MutOp::Remove),
                 _ => None,
             };
-            if let Some(op) = op {
-                // `board.remove(2)` is the rule `remove` of module `board`, not a mutation.
-                if self.module_of(cx, recv).is_none() {
-                    let place = self.lower_place(cx, recv)?;
-                    let args = self.lower_positional(cx, args)?;
-                    return Ok(Stmt { kind: StmtKind::Mutate { place, op, args }, span: s.span });
+            // `board.remove(2)` is the rule `remove` of module `board`, `Seat.insert(row)` a part of a use of a kind: no
+            // mutation.
+            let of_place = self.module_of(cx, recv).is_none() && self.part_of(cx, recv, m).is_none();
+            // Only the type of the place says whether `x.insert(1)` is the member of a program's type.
+            if of_place && self.changes_place(&m.name) && self.is_place(cx, recv) {
+                let place = self.lower_place(cx, recv)?;
+                let mut out = Vec::new();
+                for a in args {
+                    let value = self.lower_arg(cx, &a.value)?;
+                    out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value, span: a.span });
                 }
+                let kind = StmtKind::MemberCall { place, name: m.name.clone(), args: out };
+                return Ok(Stmt { kind, span });
+            }
+            if let Some(op) = op
+                && of_place
+            {
+                let place = self.lower_place(cx, recv)?;
+                let args = self.lower_positional(cx, args)?;
+                return Ok(Stmt { kind: StmtKind::Mutate { place, op, args }, span });
             }
         }
-        Ok(Stmt { kind: StmtKind::Expr(self.lower_expr(cx, e)?), span: s.span })
+        Ok(Stmt { kind: StmtKind::Expr(self.lower_expr(cx, e)?), span })
     }
 
     /// What a step or a case expects: `fail E` or a value.
@@ -173,36 +238,81 @@ impl Lowerer {
         }
     }
 
-    fn lower_place(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Place> {
+    /// Whether some type of the program has a member `name` that changes the value it is called on.
+    fn changes_place(&self, name: &str) -> bool {
+        let of = |r: RuleId| self.prog.rule(r).params.first().is_some_and(|x| x.mode == Mode::Mut);
+        self.prog.members_named(name).any(|d| matches!(d, DeclRef::Rule(r) if of(r)))
+    }
+
+    /// A place that is written, or that a call changes.
+    pub(super) fn lower_place(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Place> {
+        self.place_of(cx, e, true)
+    }
+
+    /// A place that is read where it is: any local, any state.
+    pub(super) fn lower_read(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Place> {
+        self.place_of(cx, e, false)
+    }
+
+    fn place_of(&mut self, cx: &mut Cx, e: &ast::Expr, writes: bool) -> R<Place> {
+        let whole = |root| Ok(Place { root, path: Vec::new(), span: e.span });
+        let of_state = |it: &mut Self, cx: &Cx, st| {
+            if writes { it.state_place(cx, st, e) } else { whole(PlaceRoot::State(st)) }
+        };
         match &e.kind {
             AK::Name(n) => match self.resolve(cx, n, e.span) {
-                Ok(Named::Local) => match cx.place_root(n) {
-                    Some(root) => Ok(Place { root, path: Vec::new(), span: e.span }),
-                    None => Err(IrError::error(
-                        "E-PLACE-ASSIGN",
-                        e.span,
-                        format!("`{n}` is a `let`: only a `var` or a `state` changes"),
-                    )
-                    .with_note("declare it with `var` to change it")),
+                Ok(Named::Local) if !writes => {
+                    cx.reads(n, e.span);
+                    whole(PlaceRoot::Local { name: Name::new(n), ty: None })
+                }
+                Ok(Named::Local) => match cx.place_root(n, e.span) {
+                    Some(root) => {
+                        cx.writes(n, e.span)?;
+                        whole(root)
+                    }
+                    None => Err(self.unchanging(cx, n, e.span)),
                 },
-                Ok(Named::Bind(Binding::Decl(DeclRef::State(st)))) => self.state_place(cx, st, e),
+                Ok(Named::Bind(b)) if let Binding::Decl(DeclRef::State(st)) = self.scopes.as_value(b) => {
+                    of_state(self, cx, st)
+                }
                 Ok(_) => Err(IrError::error("E-PLACE-ASSIGN", e.span, format!("`{n}` is not a place"))),
-                Err(why) => Err(self.unresolved(cx, n, e.span, why)),
+                Err(why) => {
+                    let d = self.unresolved(cx, n, e.span, why);
+                    // What is meant may be near; else nothing declares it yet.
+                    let declared = if cx.body == BodyKind::Rule {
+                        format!("what a rule changes is declared beside it: `state {n}: Int = 0;`")
+                    } else {
+                        format!("a local that changes is declared before: `var {n} = 0;`")
+                    };
+                    Err(if d.notes.is_empty() { d.with_note(declared) } else { d })
+                }
             },
+            AK::Field(_, name) if let Some((d, _)) = self.register_named(cx, e) => {
+                if cx.body != BodyKind::Test {
+                    let what = format!("a register changes by an access: `{}.write(..)`", self.prog.snippet(e.span));
+                    return Err(IrError::error("E-PLACE-ASSIGN", e.span, what));
+                }
+                let path = vec![PlaceStep::Field(Name::new(&name.name))];
+                Ok(Place { root: PlaceRoot::Device(d), path, span: e.span })
+            }
             AK::Field(recv, name) => {
+                if let Some(Ok(Binding::Decl(DeclRef::State(st)))) = self.part_of(cx, recv, name) {
+                    return of_state(self, cx, st);
+                }
                 if let Some(m) = self.module_of(cx, recv) {
-                    return match self.member(m, &name.name, name.span)? {
-                        Binding::Decl(DeclRef::State(st)) => self.state_place(cx, st, e),
+                    let member = self.member(m, &name.name, name.span)?;
+                    return match self.scopes.as_value(member) {
+                        Binding::Decl(DeclRef::State(st)) => of_state(self, cx, st),
                         _ => Err(IrError::error("E-PLACE-ASSIGN", e.span, "not a place")),
                     };
                 }
-                let mut p = self.lower_place(cx, recv)?;
-                p.path.push(PlaceStep::Field(name.name.clone()));
+                let mut p = self.place_of(cx, recv, writes)?;
+                p.path.push(PlaceStep::Field(Name::new(&name.name)));
                 p.span = e.span;
                 Ok(p)
             }
             AK::Index(recv, args) if args.len() == 1 && args[0].name.is_none() => {
-                let mut p = self.lower_place(cx, recv)?;
+                let mut p = self.place_of(cx, recv, writes)?;
                 p.path.push(PlaceStep::Index(self.lower_expr(cx, &args[0].value)?));
                 p.span = e.span;
                 Ok(p)
@@ -215,41 +325,89 @@ impl Lowerer {
         }
     }
 
+    /// A local that no statement changes: a `let` can be a `var`, what a caller, a `for` or a pattern gives is copied.
+    fn unchanging(&self, cx: &Cx, name: &str, at: Span) -> IrError {
+        let kind = cx.local(name, at).map(|l| l.bound).and_then(|word| {
+            let before = self.prog.sources.get(word.file)?.text.get(..word.lo as usize)?.trim_end();
+            let lo = u32::try_from(before.strip_suffix("let")?.len()).ok()?;
+            Some(Span::new(word.file, lo, lo + 3))
+        });
+        match kind {
+            Some(kind) => {
+                IrError::error("E-PLACE-ASSIGN", at, format!("`{name}` is a `let`: only a `var` or a `state` changes"))
+                    .with_edit(kind, "var")
+            }
+            None => IrError::error(
+                "E-PLACE-ASSIGN",
+                at,
+                format!("`{name}` is given here: only a `var` or a `state` changes"),
+            )
+            .with_note(format!("a copy can change: `var now = {name};`")),
+        }
+    }
+
     fn state_place(&self, cx: &Cx, st: crate::ids::StateId, e: &ast::Expr) -> R<Place> {
         let owner = self.prog.state(st).info.module;
-        if cx.body != Body::Rule || owner != cx.module {
+        if cx.body != BodyKind::Rule || owner != cx.module {
             let name = self.prog.qualified(&self.prog.state(st).info);
             return Err(IrError::error(
                 "E-STATE-FOREIGN",
                 e.span,
                 format!("state {name} is written only by rules of {}", self.prog.module(owner).name),
-            ));
+            )
+            .with_note(if cx.body == BodyKind::Fn {
+                "a `fn` gives an answer and changes nothing: what changes a state is a `rule`".to_string()
+            } else if cx.body == BodyKind::Test {
+                format!(
+                    "a test begins with a value of it by `@given({} -> ..)`, and changes it by a call",
+                    self.prog.state(st).info.name
+                )
+            } else if owner == cx.module {
+                "here it is read: call a rule that writes it".to_string()
+            } else {
+                format!(
+                    "so its laws hold whoever calls: call a rule of {} here, or write one there",
+                    self.prog.module(owner).name
+                )
+            }));
         }
         Ok(Place { root: PlaceRoot::State(st), path: Vec::new(), span: e.span })
     }
 }
 
-/// The first `return` that would leave a statement `match` from one of its arms. One inside a lambda or a value of
-/// its own leaves only that.
-fn return_in(m: &ast::Match) -> Option<Span> {
-    fn block(b: &ast::Block) -> Option<Span> {
-        b.stmts.iter().find_map(|s| match &s.kind {
-            SK::Return(_) => Some(s.span),
-            SK::Match(m) => return_in(m),
+/// Whether a `return` leaves the statement `match` from one of its arms. One inside a lambda or a value of its own
+/// leaves only that.
+fn returns(m: &ast::Match) -> bool {
+    fn block(b: &ast::Block) -> bool {
+        b.stmts.iter().any(|s| match &s.kind {
+            SK::Return(_) => true,
+            SK::Match(m) => returns(m),
             SK::For { body, .. } | SK::While { body, .. } => block(body),
             SK::If(i) => branch(i),
-            _ => None,
+            _ => false,
         })
     }
-    fn branch(i: &ast::IfStmt) -> Option<Span> {
-        block(&i.then).or_else(|| match i.els.as_ref()? {
-            ast::Else::Block(b) => block(b),
-            ast::Else::If(i) => branch(i),
-        })
+    fn branch(i: &ast::IfStmt) -> bool {
+        block(&i.then)
+            || match &i.els {
+                Some(ast::Else::Block(b)) => block(b),
+                Some(ast::Else::If(i)) => branch(i),
+                None => false,
+            }
     }
-    m.arms.iter().find_map(|a| match &a.value {
+    m.arms.iter().any(|a| match &a.value {
         ast::Value::Block(b) => block(b),
-        ast::Value::Match(m) => return_in(m),
-        ast::Value::Expr(_) => None,
+        ast::Value::Match(m) => returns(m),
+        ast::Value::Expr(_) => false,
     })
+}
+
+/// `x = 1;` of Python, where `x` is new: a name says how it begins.
+fn no_place(place: &ast::Expr, e: IrError) -> IrError {
+    let is_new = e.code == "E-NAME-UNKNOWN" && e.edits.is_empty() && place.as_name().is_some();
+    if !is_new {
+        return e;
+    }
+    e.with_edit(Span { hi: place.span.lo, ..place.span }, "let ")
+        .with_note("a new name begins with `let`, or with `var` when it changes")
 }

@@ -1,0 +1,119 @@
+[
+  {
+    "name": "vote_forgotten",
+    "about": "a server that stops forgets whom it voted for, and votes again in the same term",
+    "known": "§5.2, figure 2: updated on stable storage before responding",
+    "file": "raft/server.slg",
+    "from": "= Server(s.kept);",
+    "to": "= Server(s.kept.with(vote: none));",
+    "law": "election_safety"
+  },
+  {
+    "name": "term_forgotten",
+    "about": "a server that stops comes back with its log alone",
+    "known": "figure 2: currentTerm is stored",
+    "file": "raft/server.slg",
+    "from": "= Server(s.kept);",
+    "to": "= Server(Kept(log: s.kept.log));",
+    "law": "election_safety"
+  },
+  {
+    "name": "two_votes",
+    "about": "a server votes for everybody who asks",
+    "known": "§5.2: first come, first served",
+    "file": "raft/server.slg",
+    "from": "(s.kept.vote else asks) == asks and ",
+    "to": "",
+    "law": "election_safety"
+  },
+  {
+    "name": "stale_vote",
+    "about": "a candidate counts the votes of an election it lost",
+    "known": "§5.1: an answer of a past term says nothing",
+    "file": "raft/server.slg",
+    "from": "if timely and yes then",
+    "to": "if yes then",
+    "law": "election_safety"
+  },
+  {
+    "name": "half",
+    "about": "half of the cluster is enough",
+    "known": "§5.2: a majority",
+    "file": "raft/model.slg",
+    "from": "* 2 > of.size",
+    "to": "* 2 >= of.size",
+    "law": "leader_completeness"
+  },
+  {
+    "name": "overwrite",
+    "about": "a leader puts a client's value after what is committed, not at the end of its log",
+    "known": "§5.3: a leader never overwrites its log",
+    "file": "raft/server.slg",
+    "from": "let log = s.kept.log + [",
+    "to": "let log = s.kept.log.take(s.commit + 1) + [",
+    "law": "leader_append_only"
+  },
+  {
+    "name": "gap",
+    "about": "a follower looks whether its log is long enough, not whether it agrees",
+    "known": "§5.3: the consistency check",
+    "file": "raft/server.slg",
+    "from": "if not agrees(s.kept.log, at: after) {",
+    "to": "if s.kept.log.size <= after.index {",
+    "law": "log_matching"
+  },
+  {
+    "name": "older_log",
+    "about": "a vote for a candidate with an older log",
+    "known": "§5.4.1: the election restriction",
+    "file": "raft/server.slg",
+    "from": " and up_to_date(last, mine: end(s.kept.log))",
+    "to": "",
+    "law": "leader_completeness"
+  },
+  {
+    "name": "figure_8",
+    "about": "a leader commits an entry of an older term because a majority holds it",
+    "known": "§5.4.2, figure 8",
+    "file": "raft/server.slg",
+    "from": "(i => log[i].term == s.kept.term",
+    "to": "(i => true",
+    "law": "leader_completeness"
+  },
+  {
+    "name": "stale_append",
+    "about": "a follower takes the entries of a leader whose term is over",
+    "known": "§5.1: a request with a stale term is refused",
+    "file": "raft/server.slg",
+    "from": "if timely\n        then follow(me,",
+    "to": "if m.term <= now.kept.term\n        then follow(me,",
+    "law": "leader_completeness"
+  },
+  {
+    "name": "cut_always",
+    "about": "a late message that shows less cuts off what a later one brought",
+    "known": "figure 2, AppendEntries 3 and 4: delete only when an entry conflicts",
+    "file": "raft/server.slg",
+    "from": "if clash.size == 0 then log else log.take(from + clash[0]) + entries.drop(clash[0])",
+    "to": "log.take(from) + entries",
+    "law": "leader_completeness"
+  },
+  {
+    "name": "two_changes",
+    "about": "a second change of the cluster before the first is committed",
+    "known": "D§4.1: one change at a time",
+    "file": "raft/server.slg",
+    "from": "s.kept.log.drop(s.commit + 1).all(e => e.what.is(Put(_)))",
+    "to": "true",
+    "law": "leader_completeness"
+  },
+  {
+    "name": "early_change",
+    "about": "a new leader changes the cluster before it has committed anything of its own",
+    "known": "the bug its author published on raft-dev in July 2015",
+    "file": "raft/server.slg",
+    "from": "and s.kept.log.take(s.commit + 1).any(it.term == s.kept.term)",
+    "to": "and true",
+    "law": "leader_completeness"
+  }
+]

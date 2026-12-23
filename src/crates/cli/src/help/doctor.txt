@@ -1,0 +1,10 @@
+Say which compilers this machine has, for which target, and whether the apps here can be built.
+
+usage: spec-lang doctor [<project>] [--json]
+
+Exit 1 when an app of the project needs one that is not there.
+
+  --json              one JSON object on one line
+
+Examples
+  spec-lang doctor

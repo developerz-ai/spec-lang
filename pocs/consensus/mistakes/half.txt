@@ -1,0 +1,8 @@
+# As `spec-lang test src raft.laws.leader_completeness` prints it with the mistake planted: trace 41 of seed 0.
+TimeOut(2), arrivals: []
+Ask(1, value: 0), arrivals: [23, 23]
+Ask(1, value: 0), arrivals: [98]
+Restart(1), arrivals: [11, 19, 19]
+Change(1, who: 2), arrivals: [9, 99]
+Change(1, who: 1), arrivals: [3, 3, 39]
+TimeOut(1), arrivals: []

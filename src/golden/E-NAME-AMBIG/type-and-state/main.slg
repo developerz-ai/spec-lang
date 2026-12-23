@@ -1,0 +1,3 @@
+// Only a use of a kind has a type and a state of one name: written by hand they are two declarations of it.
+type Seat(row: Int);
+state Seat: Map[Int, Int]; //~ E-NAME-AMBIG

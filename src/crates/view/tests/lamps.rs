@@ -52,7 +52,7 @@ fn program() -> spec_lang_ir::Program {
 fn state_machine_is_read_off_assignments_and_guards() {
     let p = program();
     let f = Facts::of(&p);
-    let machines = spec_lang_view::state::state_machines(&f, &[]);
+    let machines = spec_lang_view::state::state_machines(&f);
     assert_eq!(machines.len(), 1);
     let want = "stateDiagram-v2
   state \"street.Lamp.light #58; Light\" as machine {
@@ -113,6 +113,19 @@ fn effects_list_the_pairs_whose_order_matters() {
     assert_eq!(e.conflicts.len(), 10);
     let both = e.conflicts.iter().find(|c| c.a == "street.install" && c.b == "street.install").unwrap();
     assert_eq!(both.states, ["street.lamps", "street.count"]);
+}
+
+/// A note that names an entry covers the writes of its state, and is shown as written.
+#[test]
+fn a_named_entry_is_an_effect_on_its_state() {
+    let text = "state cells: Map[Int, Int];\nstate n: Int = 0;\n\
+        @uses(cells[no].write, n.write) pub rule put(no: Int) = { cells[no] = 1; }\n";
+    let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]);
+    let p = loaded.unwrap_or_else(|f| panic!("{}", f.render()));
+    let rows = spec_lang_view::effects::effects(&Facts::of(&p)).rows;
+    assert_eq!(rows[0].declared, ["cells[no].write", "n.write"]);
+    assert!(rows[0].undeclared.is_empty());
+    assert_eq!(rows[0].unused, ["n.write"]);
 }
 
 #[test]
@@ -188,7 +201,7 @@ fn provenance_reaches_impact_and_the_site() {
     let p = program();
     let f = Facts::of(&p);
     let prov = spec_lang_view::provenance::Provenance::parse(
-        r#"{"target": "rust", "spans": [{"file": "src/go.rs", "start": 1, "end": 9, "decl": "street.go", "role": "rule body"}]}"#,
+        r#"{"spans":[{"file":"src/go.rs","start":1,"end":9,"level":"decl","kind":"rule","decl":"street.go","origin":"street.slg:1"}]}"#,
         "rust",
         "../../out/rust/",
     )
@@ -202,7 +215,7 @@ fn provenance_reaches_impact_and_the_site() {
     let pages = spec_lang_view::site::site(&f, &options);
     let go = pages.iter().find(|x| x.path == "decl/street_go.html").unwrap();
     assert!(go.contents.contains(
-        "<a href=\"../../../out/rust/src/go.rs\"><code>src/go.rs:1-9</code></a> <span class=\"dim\">rule body</span>"
+        "<a href=\"../../../out/rust/src/go.rs\"><code>src/go.rs:1-9</code></a> <span class=\"dim\">rule</span>"
     ));
     assert!(pages.iter().any(|x| x.path == "index.html"));
 }

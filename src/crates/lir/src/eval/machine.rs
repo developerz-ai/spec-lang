@@ -1,14 +1,22 @@
 //! One evaluator over one world: calls, atomic rules, effects.
 
+use super::asked::Notes;
+use super::conform::Found;
+use super::heard::{Callee, Heard};
+use super::kernel::Around;
 use super::value::{Failure, Value};
+use crate::node::Expr;
 use crate::program::*;
 use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId};
+use spec_lang_ir::{ConstId, FnId, HandlerId, PretendId, RuleId, StateId};
 use spec_lang_syntax::Span;
 use spec_lang_world::{Record, stack};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+
+/// What the message of a check begins with that no printed program makes: `tests/agree.rs` looks for it.
+pub(crate) const TRUSTED: &str = "trusted";
 
 /// Evaluation steps a machine may take before `E-RUNTIME`.
 pub const BUDGET: u64 = 20_000_000;
@@ -24,6 +32,26 @@ pub enum Halt<'l> {
     Check(Box<Diag>),
     /// A `?hole` (`F-BLOCKED`) or a foreign body (`B-FOREIGN`).
     Blocked(Box<Diag>),
+    /// Of the body of a task: this pass over it ends here. Never handled inside of it.
+    Pass(PassEnd),
+}
+
+/// Why a pass over a task ended before its body did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassEnd {
+    /// The next step is not for this pass, or the process stopped: the run goes on from its journal.
+    Paused,
+    /// `@within(d, over: stop)`: the attempt ends well.
+    Enough,
+    /// `@within(d, over: refuse)`: the attempt fails.
+    Overrun,
+}
+
+impl PassEnd {
+    /// It reached somebody who runs no task.
+    pub(super) fn outside(self) -> Diag {
+        Diag::new(Severity::Error, "E-RUNTIME", "a step of a task outside of a run")
+    }
 }
 
 pub type Halted<'l, T> = Result<T, Halt<'l>>;
@@ -51,6 +79,15 @@ pub(crate) fn mismatch<'l>(span: Span, msg: impl Into<String>) -> Halt<'l> {
     Diag::error("E-TYPE-MISMATCH", span, msg).into()
 }
 
+/// After the name of a local whose value was taken.
+#[cfg(test)]
+const TAKEN: &str = " taken";
+
+/// No step is left.
+pub(crate) fn too_long<'l>(span: Span) -> Halt<'l> {
+    runtime(span, "the evaluation budget ran out (a loop that does not end?)")
+}
+
 /// Locals, innermost last.
 #[derive(Clone, Debug, Default)]
 pub struct Env<'l> {
@@ -65,6 +102,10 @@ impl<'l> Env<'l> {
         self.vars.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| v)
     }
     pub(crate) fn set(&mut self, name: &str, v: Value<'l>) -> bool {
+        #[cfg(test)]
+        if let Some(slot) = self.vars.iter_mut().rev().find(|(n, _)| n.strip_suffix(TAKEN) == Some(name)) {
+            slot.0 = Rc::from(name);
+        }
         match self.vars.iter_mut().rev().find(|(n, _)| &**n == name) {
             Some(slot) => {
                 slot.1 = v;
@@ -73,12 +114,26 @@ impl<'l> Env<'l> {
             None => false,
         }
     }
+    /// Its value; until it is assigned again, a read finds nothing under its name.
+    #[cfg(test)]
+    pub(crate) fn take(&mut self, name: &str) -> Option<Value<'l>> {
+        let slot = self.vars.iter_mut().rev().find(|(n, _)| &**n == name)?;
+        slot.0 = Rc::from(format!("{name}{TAKEN}"));
+        Some(slot.1.clone())
+    }
     pub(crate) fn mark(&self) -> usize {
         self.vars.len()
     }
     pub(crate) fn truncate(&mut self, m: usize) {
         self.vars.truncate(m);
     }
+}
+
+/// What a call that ends without a value leaves as it was.
+#[derive(Debug)]
+pub(super) struct Saved<'l> {
+    world: Vec<Value<'l>>,
+    handlers: Vec<Vec<Value<'l>>>,
 }
 
 /// How a statement ended.
@@ -96,27 +151,61 @@ pub struct Machine<'l> {
     pub world: Vec<Value<'l>>,
     /// Each handler's pretend state, by `HandlerId`.
     pub handlers: Vec<Vec<Value<'l>>>,
+    /// The pretend that answers for each handler, and what it was told.
+    installed: Vec<Option<(&'l Pretend, Vec<Value<'l>>)>>,
     consts: Vec<Option<Value<'l>>>,
     steps_left: u64,
+    /// The numbers of a range made a list count as steps too.
+    counts_items: bool,
     /// Evaluations that may still nest in this one, on this thread's stack.
     depth_left: u32,
     /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
     /// at its end, however it ends, and a fork has none.
     pub(crate) record: Option<Record>,
+    /// Who evaluates, what a test asked to go wrong, what a trace sees (`kernel.rs`).
+    pub(super) around: Around<'l>,
+    /// Where its runs write down what a check waits for; its forks write there too.
+    pub(crate) notes: Rc<Notes>,
+    /// The calls of a run, kept while somebody listens (`heard.rs`); a fork has none.
+    pub(super) heard: Option<Box<Heard<'l>>>,
+    /// The places a run got past, by file, first and last byte, kept while somebody asks for them; a fork has none.
+    pub past: Option<BTreeSet<(u32, u32, u32)>>,
+    /// The place of the item at which the last `list.all` or `list.any` that stopped did so.
+    pub(super) stopped: usize,
+    /// The values that were held to their types already (`conform.rs`).
+    pub(super) found: Found<'l>,
+    /// Reads that take the value out of the local: how the test of [`crate::facts::LastReads`] sees one that is wrong.
+    #[cfg(test)]
+    pub(crate) last: Option<Rc<crate::facts::LastReads<'l>>>,
 }
 
 impl<'l> Machine<'l> {
-    /// A machine at the initial world.
-    pub fn new(lir: &'l Lir) -> Halted<'l, Self> {
-        let mut m = Machine {
+    /// A machine without a world: for what reads no state and asks no handler, as a constant.
+    pub fn nowhere(lir: &'l Lir) -> Self {
+        Machine {
             lir,
             world: Vec::new(),
-            handlers: Vec::new(),
+            handlers: vec![Vec::new(); lir.handlers.len()],
+            installed: vec![None; lir.handlers.len()],
             consts: vec![None; lir.consts.len()],
             steps_left: BUDGET,
+            counts_items: false,
             depth_left: stack::depth_limit(),
             record: None,
-        };
+            around: Around::default(),
+            notes: Rc::default(),
+            heard: None,
+            past: None,
+            stopped: 0,
+            found: Found::default(),
+            #[cfg(test)]
+            last: None,
+        }
+    }
+
+    /// A machine at the initial world.
+    pub fn new(lir: &'l Lir) -> Halted<'l, Self> {
+        let mut m = Machine::nowhere(lir);
         let mut states = Vec::new();
         for s in &lir.states {
             let v = match &s.init {
@@ -133,7 +222,7 @@ impl<'l> Machine<'l> {
             states.push(v);
         }
         for (i, s) in lir.states.iter().enumerate() {
-            if let Some(reason) = m.conform(&states[i], &s.check)? {
+            if let Some(reason) = m.conform(&states[i], &s.check, set_of(&s.info.labels))? {
                 return Err(Diag::error(
                     "E-CLAIM",
                     s.info.span,
@@ -144,16 +233,8 @@ impl<'l> Machine<'l> {
             }
         }
         m.world = states;
-        for h in &lir.handlers {
-            let mut state = Vec::new();
-            for p in h.pretend.iter().flat_map(|p| &p.state) {
-                let v = match &p.default {
-                    Some(e) => m.eval(&mut Env::default(), e)?,
-                    None => m.empty_of(&p.ty).unwrap_or(Value::Unit),
-                };
-                state.push(v);
-            }
-            m.handlers.push(state);
+        for own in lir.handlers.iter().filter_map(|h| lir.pretend_of(h)) {
+            m.install(own, vec![None; own.config.len()])?;
         }
         Ok(m)
     }
@@ -164,11 +245,39 @@ impl<'l> Machine<'l> {
             lir: self.lir,
             world: self.world.clone(),
             handlers: self.handlers.clone(),
+            installed: self.installed.clone(),
             consts: self.consts.clone(),
             steps_left: BUDGET,
+            counts_items: false,
             depth_left: stack::depth_limit(),
             record: None,
+            around: Around::default(),
+            notes: self.notes.clone(),
+            heard: None,
+            past: None,
+            stopped: 0,
+            found: Found::default(),
+            #[cfg(test)]
+            last: self.last.clone(),
         }
+    }
+
+    /// The same for one of many short runs: with so many steps, and no list longer than that made of a range.
+    pub fn fork_within(&self, steps: u64) -> Self {
+        self.fork().within(steps)
+    }
+
+    pub fn steps_left(&self) -> u64 {
+        self.steps_left
+    }
+
+    pub(super) fn within(self, steps: u64) -> Self {
+        Machine { steps_left: steps, counts_items: true, ..self }
+    }
+
+    /// Whether a range of so many numbers is too long for what is left of a short run.
+    pub(crate) fn has_room(&self, items: i128) -> bool {
+        !self.counts_items || items < i128::from(self.steps_left)
     }
 
     /// The value a state "starts empty" with.
@@ -197,9 +306,16 @@ impl<'l> Machine<'l> {
         }
     }
 
+    /// An expression has its value, a statement is done.
+    pub(super) fn got_past(&mut self, at: Span) {
+        if let Some(past) = &mut self.past {
+            past.insert((at.file.0, at.lo, at.hi));
+        }
+    }
+
     pub(crate) fn tick(&mut self, span: Span) -> Halted<'l, ()> {
         if self.steps_left == 0 {
-            return Err(runtime(span, "the evaluation budget ran out (a loop that does not end?)"));
+            return Err(too_long(span));
         }
         self.steps_left -= 1;
         Ok(())
@@ -238,40 +354,78 @@ impl<'l> Machine<'l> {
         params: &'l [Param],
         args: Vec<Option<Value<'l>>>,
     ) -> Halted<'l, Env<'l>> {
-        let mut env = Env::default();
+        self.bind(Env::default(), decl.span, &decl.qualified, params, args)
+    }
+
+    /// [`Self::prologue`] behind what `env` holds.
+    fn bind(
+        &mut self,
+        mut env: Env<'l>,
+        span: Span,
+        decl: &str,
+        params: &'l [Param],
+        args: Vec<Option<Value<'l>>>,
+    ) -> Halted<'l, Env<'l>> {
         let mut vals = Vec::new();
         for (p, a) in params.iter().zip(args) {
-            let v = match a {
-                Some(v) => v,
-                None => match &p.default {
-                    Some(d) => self.eval(&mut env, d)?,
-                    None => {
-                        return Err(
-                            Diag::error("E-TYPE-ARITY", decl.span, format!("missing argument `{}`", p.name)).into()
-                        );
-                    }
-                },
+            let v = match (a, &p.default) {
+                (Some(v), _) => v,
+                (None, Some(d)) => self.eval(&mut env, d)?,
+                (None, None) => {
+                    return Err(Diag::error("E-TYPE-ARITY", span, format!("missing argument `{}`", p.name)).into());
+                }
             };
             env.push(&p.name, v.clone());
             vals.push(v);
         }
         for (p, v) in params.iter().zip(&vals) {
-            if let Some(reason) = self.conform(v, &p.check)? {
-                return Err(Diag::error("E-CLAIM", decl.span, format!("argument `{}`: {reason}", p.name))
-                    .with_decl(decl.qualified.clone())
+            if let Some(reason) = self.conform(v, &p.check, set_of(&p.labels))? {
+                let what = if p.trusted { format!("{TRUSTED} argument") } else { "argument".into() };
+                return Err(Diag::error("E-CLAIM", span, format!("{what} `{}`: {reason}", p.name))
+                    .with_decl(decl)
                     .into());
             }
         }
         Ok(env)
     }
 
-    pub(crate) fn epilogue(&mut self, decl: &Info, check: &Option<crate::ty::DTy>, v: &Value<'l>) -> Halted<'l, ()> {
+    /// `@given(Late(by: 3))`: this pretend answers for its handler from here on, at its starting state.
+    pub(crate) fn install(&mut self, pretend: &'l Pretend, args: Vec<Option<Value<'l>>>) -> Halted<'l, ()> {
+        let Pretend { name, span, handler, config, state, arms: _ } = pretend;
+        let values = |env: &Env<'l>, of: &[Param]| of.iter().filter_map(|p| env.get(&p.name).cloned()).collect();
+        let env = self.bind(Env::default(), *span, name, config, args)?;
+        let told = values(&env, config);
+        let env = self.bind(env, *span, name, state, vec![None; state.len()])?;
+        self.handlers[handler.index()] = values(&env, state);
+        self.installed[handler.index()] = Some((pretend, told));
+        Ok(())
+    }
+
+    /// The pretend that answers for `h`, and what it was told.
+    pub(crate) fn answering(&self, h: HandlerId) -> Option<(PretendId, &Vec<Value<'l>>)> {
+        let (pretend, told) = self.installed[h.index()].as_ref()?;
+        let id = self.lir.pretends.iter().position(|p| std::ptr::eq(p, *pretend))?;
+        Some((PretendId(u32::try_from(id).ok()?), told))
+    }
+
+    /// `trusted`: a printer leaves this check out.
+    pub(crate) fn epilogue(
+        &mut self,
+        decl: &Info,
+        check: &Option<crate::ty::DTy>,
+        trusted: bool,
+        v: &Value<'l>,
+    ) -> Halted<'l, ()> {
         if let Some(ty) = check
-            && let Some(reason) = self.conform(v, ty)?
+            && let Some(reason) = self.conform(v, ty, set_of(&decl.labels))?
         {
-            return Err(Diag::error("E-CLAIM", decl.span, format!("the result: {reason}"))
-                .with_decl(decl.qualified.clone())
-                .into());
+            return Err(Diag::error(
+                "E-CLAIM",
+                decl.span,
+                format!("the {}result: {reason}", if trusted { format!("{TRUSTED} ") } else { String::new() }),
+            )
+            .with_decl(decl.qualified.clone())
+            .into());
         }
         Ok(())
     }
@@ -293,60 +447,98 @@ impl<'l> Machine<'l> {
     pub fn call_fn(&mut self, f: FnId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         let d = self.lir.func(f);
         let mut env = self.prologue(&d.info, &d.params, args)?;
-        let body = match &d.body {
-            Body::Extern(x) => return Err(Self::foreign(&d.info, x)),
-            Body::Expr(e) => e,
-        };
+        self.is_called(Callee::Fn(f), &env);
+        self.guards(&mut env, &d.guards)?;
+        self.owes(&mut env, &d.info, &d.params, &d.pre)?;
+        if d.memo.is_some() {
+            return Err(Diag::unsupported(d.info.span, "`@memo`").into());
+        }
+        self.before(&mut env, &d.info, &d.olds)?;
+        let body = Self::body(&d.info, &d.body)?;
         let v = self.eval(&mut env, body)?;
-        self.epilogue(&d.info, &d.result_check, &v)?;
+        self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
+        self.promised(&mut env, &d.info, &d.params, &d.post, &v)?;
         Ok(v)
     }
 
-    /// A rule call: one atomic step. On any halt the world and the
+    /// A rule call that joins whatever commit it is in. On any halt the world and the
     /// handlers' state are restored to what they were before the call, also
     /// for a rule called inside a rule whose failure the caller handles
-    /// (`inner(x) else v`: card, How it runs 1). Inside a rule it otherwise
-    /// joins the caller's step: its writes commit with the caller's.
-    pub fn call_rule(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
-        let saved = (self.world.clone(), self.handlers.clone());
+    /// (`inner(x) else v`: card, How it runs 1).
+    pub(super) fn joined(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
+        let saved = self.saved();
         let result = self.rule_body(r, args);
         if result.is_err() {
-            (self.world, self.handlers) = saved;
+            self.back(saved);
         }
         result
     }
 
-    fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
+    pub(super) fn saved(&self) -> Saved<'l> {
+        Saved { world: self.world.clone(), handlers: self.handlers.clone() }
+    }
+
+    pub(super) fn back(&mut self, saved: Saved<'l>) {
+        (self.world, self.handlers) = (saved.world, saved.handlers);
+    }
+
+    pub(super) fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         let d = self.lir.rule(r);
         let mut env = self.prologue(&d.info, &d.params, args)?;
-        for g in &d.guards {
-            match self.eval(&mut env, &g.cond) {
+        self.is_called(Callee::Rule(r), &env);
+        if let Some(r) = &d.replay {
+            return Err(Diag::unsupported(r.key.span, "`@idempotent`").into());
+        }
+        if self.around.traced.is_some() && self.around.bound.is_none() {
+            self.around.bound = Some(env.vars.iter().map(|(_, v)| v.clone()).collect());
+            self.around.owing = Some(r);
+        }
+        let (first, then) = d.around_pre();
+        self.guards(&mut env, first)?;
+        let answers_for = |of: RuleId| of == r && !d.pre.is_empty() || d.first_of == Some(of);
+        let is_drawn = self.around.owing.take_if(|of| answers_for(*of)).is_some();
+        let owed = self.owes(&mut env, &d.info, &d.params, &d.pre);
+        // One that a condition breaks on its way is the condition's mistake.
+        let is_own = |at: Option<Span>| d.pre.iter().any(|c| at == Some(c.span));
+        self.around.unowed =
+            is_drawn && matches!(&owed, Err(Halt::Fatal(e)) if e.code == "E-CLAIM-PRE" && is_own(e.span));
+        owed?;
+        self.guards(&mut env, then)?;
+        self.before(&mut env, &d.info, &d.olds)?;
+        let body = Self::body(&d.info, &d.body)?;
+        let v = self.eval(&mut env, body)?;
+        self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
+        self.promised(&mut env, &d.info, &d.params, &d.post, &v)?;
+        Ok(v)
+    }
+
+    fn guards(&mut self, env: &mut Env<'l>, guards: impl IntoIterator<Item = &'l Guard>) -> Halted<'l, ()> {
+        for g in guards {
+            match self.eval(env, &g.cond) {
                 Ok(Value::Bool(true)) => {}
-                Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => return Err(Halt::fail(&g.error)),
+                Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => {
+                    let data = self.eval_all(env, &g.error.args)?;
+                    return Err(Halt::Fail(Rc::new(Failure { name: g.error.name.clone(), data })));
+                }
                 Ok(_) => return Err(mismatch(g.cond.span, "a guard condition is a Bool")),
                 Err(h) => return Err(h),
             }
         }
-        let body = match &d.body {
-            Body::Extern(x) => return Err(Self::foreign(&d.info, x)),
-            Body::Expr(e) => e,
-        };
-        let v = self.eval(&mut env, body)?;
-        self.epilogue(&d.info, &d.result_check, &v)?;
-        Ok(v)
+        Ok(())
     }
 
-    /// A rule call from outside, every argument given: its value or refusal.
-    pub fn step(&mut self, r: RuleId, args: Vec<Value<'l>>) -> Halted<'l, Result<Value<'l>, Rc<Failure<'l>>>> {
-        match self.call_rule(r, args.into_iter().map(Some).collect()) {
-            Ok(v) => Ok(Ok(v)),
-            Err(Halt::Fail(f)) => Ok(Err(f)),
-            Err(h) => Err(h),
+    /// What runs of a declaration's body.
+    fn body(decl: &Info, body: &'l Body) -> Halted<'l, &'l Expr> {
+        match body {
+            Body::Expr(e) => Ok(e),
+            Body::Extern(x) => Err(Self::foreign(decl, x)),
+            Body::Machine(e) => Err(Diag::unsupported(e.span, "a `machine` body").into()),
+            Body::Template => Err(runtime(decl.span, "a generic declaration has no body of its own")),
         }
     }
 
     /// An operation of a handler, run by its pretend.
-    pub(crate) fn effect(
+    pub(super) fn arm(
         &mut self,
         h: HandlerId,
         op: u32,
@@ -355,23 +547,22 @@ impl<'l> Machine<'l> {
         span: Span,
     ) -> Halted<'l, Value<'l>> {
         let handler = self.lir.handler(h);
-        let (Some(pretend), Some(o)) = (&handler.pretend, handler.ops.get(op as usize)) else {
-            return Err(Diag::error(
-                "E-UNSUPPORTED",
-                span,
-                format!("`{name}`: library `{}` has no pretend for handler `{}`", handler.library, handler.name),
-            )
-            .into());
+        let (Some((pretend, told)), Some(o)) = (self.installed[h.index()].clone(), handler.ops.get(op as usize)) else {
+            let what = format!("`{name}`: no pretend of handler `{}` answers", handler.name);
+            return Err(Diag::error(self.lir.unanswered(h), span, what).into());
         };
         let Some(Some(arm)) = pretend.arms.get(op as usize) else {
             return Err(Diag::error("E-UNSUPPORTED", span, format!("`{name}`: its pretend has no arm")).into());
         };
         for (p, a) in o.params.iter().flatten().zip(&args) {
-            if let Some(reason) = self.conform(a, &p.check)? {
+            if let Some(reason) = self.conform(a, &p.check, set_of(&p.labels))? {
                 return Err(Diag::error("E-CLAIM", span, format!("argument `{}` of `{name}`: {reason}", p.name)).into());
             }
         }
         let mut env = Env::default();
+        for (p, v) in pretend.config.iter().zip(told) {
+            env.push(&p.name, v);
+        }
         let state = self.handlers.get(h.index()).cloned().unwrap_or_default();
         for (p, v) in pretend.state.iter().zip(state) {
             env.push(&p.name, v);
@@ -389,6 +580,6 @@ impl<'l> Machine<'l> {
 
     /// The current world as a value.
     pub fn world_value(&self) -> Value<'l> {
-        Value::World(Rc::new(self.world.clone()))
+        Value::World(Rc::new(self.seen()))
     }
 }

@@ -1,0 +1,64 @@
+parse   error    8 errors
+  error[E-PARSE]: expected `;`, found `:`
+    --> <dir>/main.slg:1:8-1:9
+    |
+  1 | use std::collections::HashMap; //~ E-PARSE
+    |        ^
+     = edit: replace `::` with `.`
+     = edit: replace `::` with `.`
+     = a module is named with dots, `use shop.stock;`; `List`, `Map` and `Set` need no `use`
+  error[E-PARSE]: expected `;`, found `{`
+    --> <dir>/main.slg:5:34-5:35
+    |
+  5 | fn opened() -> Account = Account { owner: "Ana", balance: 0 }; //~ E-PARSE
+    |                                  ^
+     = edit: replace ` { ` with `(`
+     = edit: replace ` }` with `)`
+     = a value of a record is `Item("tea", price: 3)`, in parentheses
+  error[E-PARSE]: expected `;`, found `}`
+    --> <dir>/main.slg:10:1-10:2
+     |
+  10 | } //~ E-PARSE
+     | ^
+     = edit: insert `return ` at 9:3
+     = edit: insert `;` at 9:7
+     = a body gives its value with `return`: `return total;`
+  error[E-PARSE]: expected an expression, found `|`
+    --> <dir>/main.slg:12:57-12:58
+     |
+  12 | fn rich(xs: List[Account]) -> List[Account] = xs.filter(|a| a.balance > 9); //~ E-PARSE
+     |                                                         ^
+     = edit: replace `|a|` with `a =>`
+     = a small function is `x => x + 1`, or `it + 1` where one is asked for
+  error[E-PARSE]: expected `;`, found `:`
+    --> <dir>/main.slg:14:26-14:27
+     |
+  14 | fn small() -> Size = Size::Small; //~ E-PARSE
+     |                          ^
+     = edit: delete `Size::`
+     = a variant is named alone, `Small`
+  error[E-PARSE]: expected a name, found `,`
+    --> <dir>/main.slg:16:22-16:23
+     |
+  16 | pub enum Answer { Yes, No { why: Text } } //~ E-PARSE
+     |                      ^
+     = edit: replace `enum` with `type`
+     = edit: replace ` { ` with ` = `
+     = edit: replace `,` with ` |`
+     = edit: replace ` { ` with `(`
+     = edit: replace ` }` with `)`
+     = edit: replace ` }` with `;`
+     = there is no `enum` here: write `type Size = Small | Large;`
+  error[E-PARSE]: expected a name, found `mut`
+    --> <dir>/main.slg:18:8-18:11
+     |
+  18 | static mut OPENED: Int = 0; //~ E-PARSE
+     |        ^^^
+     = edit: replace `static mut` with `state`
+     = there is no `static` here: write `state cups: Int = 0;`; one that never changes is a `const`
+  error[E-PARSE]: expected a name, found `}`
+    --> <dir>/main.slg:20:44-20:45
+     |
+  20 | impl Account { fn twice(n: Int) -> Int { n } } //~ E-PARSE
+     |                                            ^
+     = functions stand by themselves, with the value as a parameter: `fn total(cart: Cart) -> Int = ..`

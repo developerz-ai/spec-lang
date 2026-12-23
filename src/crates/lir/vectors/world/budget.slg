@@ -1,0 +1,38 @@
+// `@within` of a task: asked before each new step, of the time since the attempt began.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+@uses(clock.read, log.write)
+pub rule one(n: 0..=1000000000000000000) = {
+  log.push("one {n} {now().div(1ns, floor)}");
+}
+
+@within(1000000000ns, over: stop)
+task stops(n: 0..=9) = {
+  one(n);
+  one(n);
+  one(n);
+}
+
+@within(1000000000ns, over: refuse)
+task refuses(n: 0..=9) = {
+  one(n);
+  one(n);
+  one(n);
+}
+
+test no_time_passes_in_a_test = {
+  stops(1) -> ();
+  log.drop(0) -> ["one 1 0", "one 1 0", "one 1 0"];
+  refuses(1) -> ();
+  log.drop(3) -> ["one 1 0", "one 1 0", "one 1 0"];
+}
+
+law w1(t: Trace[stops | refuses]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[stops | refuses]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[stops | refuses]) = t.states.size == t.steps.size + 1;
+
+law w4(t: Trace[stops | refuses]) = t.states.size == t.steps.size + 1;

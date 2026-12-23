@@ -1,135 +1,264 @@
-//! A smaller trace that still breaks the law: fewer calls, a smaller start world, smaller arguments.
+//! A smaller case that breaks the law the same way: fewer calls, a smaller start world, smaller arguments. Of two runs both
+//! get smaller together, and what is left of the difference between them is what it takes.
 
-use super::start::is_lawful;
-use super::verdict::{Verdict, holds_at_start, verdict};
+use super::runs::{Runs, Script};
+use super::start::{Admitted, admits};
+use super::verdict::{Break, judge};
+use super::{Law, Others, never_allowed};
 use crate::scenario::Ctx;
 use crate::shrink::candidates;
-use crate::trace::{TraceRun, replay};
+use crate::trace::{Choice, Next, Start, Turn};
+use spec_lang_engine::machine::faults::Planned;
 use spec_lang_engine::{Event, Value};
-use spec_lang_ir::*;
+use spec_lang_ir::{Mode, Ty};
 use spec_lang_world::Rng;
 use std::rc::Rc;
 
-/// A smaller lawful start world on which the same calls still break the law.
-fn shrink_start(
-    ctx: &Ctx<'_>,
-    law: &LawDecl,
-    mut best: TraceRun,
-    others: &[(String, Value)],
-    budget: &mut u32,
-) -> TraceRun {
-    let Some(start) = best.start.clone() else { return best };
-    let steps: Vec<Rc<Event>> = best.steps.iter().map(|(e, _)| e.clone()).collect();
-    let mut world = start;
-    let mut changed = true;
-    while changed && *budget > 0 {
-        changed = false;
-        for i in 0..world.states.len() {
-            for c in candidates(&world.states[i]) {
-                if *budget == 0 {
-                    return best;
-                }
-                *budget -= 1;
-                let Ok(mut it) = ctx.interp() else { return best };
-                if !matches!(it.conform(&c, &ctx.prog.states[i].ty), Ok(None)) {
-                    continue;
-                }
-                let mut w = world.clone();
-                w.states[i] = c;
-                let alone =
-                    TraceRun { start: Some(w.clone()), prefix: Vec::new(), steps: Vec::new(), worlds: vec![w.clone()] };
-                let allowed = matches!(is_lawful(ctx, &alone, &mut Rng::new(0)), Ok(true));
-                if !allowed || !holds_at_start(ctx, law, &alone, others) {
-                    continue;
-                }
-                if let Ok(r) = replay(ctx, &Some(w.clone()), &[], &steps)
-                    && matches!(verdict(ctx, law, &r, r.steps.len(), others), Verdict::False)
-                {
-                    world = w;
-                    best = r;
-                    changed = true;
-                    break;
-                }
-            }
+/// Cases tried while shrinking one counterexample.
+const BUDGET: u32 = 400;
+
+/// The smallest case found that breaks the law as `runs` do, cut where it breaks it.
+pub(super) fn shrink(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: &Others, broke: Break) -> (Runs, Break) {
+    let mut s = Shrinker { ctx, law, others, best: runs.cut(broke.at), broke, budget: BUDGET };
+    while s.budget > 0 {
+        let smaller = [s.fewer_faults(), s.drop_calls(), s.join(), s.shrink_start(), s.shrink_arguments()];
+        if !smaller.contains(&true) {
+            break;
         }
     }
-    best
+    (s.best, s.broke)
 }
 
-/// Drop calls, prefix and trace alike, while the law stays false.
-pub(super) fn shrink(ctx: &Ctx<'_>, law: &LawDecl, run: TraceRun, others: &[(String, Value)]) -> TraceRun {
-    let mut prefix: Vec<Rc<Event>> = run.prefix.iter().map(|(e, _)| e.clone()).collect();
-    let mut steps: Vec<Rc<Event>> = run.steps.iter().map(|(e, _)| e.clone()).collect();
-    let mut best = run;
-    let mut budget: u32 = 400;
-    let mut changed = true;
-    while changed && budget > 0 {
-        changed = false;
-        for in_prefix in [false, true] {
-            let mut i = 0;
-            loop {
-                let len = if in_prefix { prefix.len() } else { steps.len() };
-                if i >= len {
-                    break;
-                }
-                let (mut p, mut s) = (prefix.clone(), steps.clone());
-                if in_prefix {
-                    p.remove(i);
-                } else {
-                    s.remove(i);
-                }
-                budget = budget.saturating_sub(1);
-                match replay(ctx, &best.start, &p, &s) {
-                    Ok(r) if matches!(verdict(ctx, law, &r, r.steps.len(), others), Verdict::False) => {
-                        prefix = p;
-                        steps = s;
-                        best = r;
-                        changed = true;
-                    }
-                    _ => i += 1,
-                }
-            }
-        }
-        // Then a smaller start world, then smaller arguments.
-        best = shrink_start(ctx, law, best, others, &mut budget);
-        // Smaller arguments, one at a time.
-        for in_prefix in [false, true] {
-            let len = if in_prefix { prefix.len() } else { steps.len() };
-            for i in 0..len {
-                let e = if in_prefix { prefix[i].clone() } else { steps[i].clone() };
-                let params = &ctx.prog.rule(e.rule).params;
-                for (a, p) in params.iter().enumerate() {
-                    for c in candidates(&e.args[a]) {
-                        if budget == 0 {
-                            return best;
-                        }
-                        budget -= 1;
-                        let Ok(mut it) = ctx.interp() else { return best };
-                        if !matches!(it.conform(&c, &p.ty), Ok(None)) {
-                            continue;
-                        }
-                        let mut args = e.args.clone();
-                        args[a] = c;
-                        let smaller = Rc::new(Event { rule: e.rule, args });
-                        let (mut pr, mut st) = (prefix.clone(), steps.clone());
-                        if in_prefix {
-                            pr[i] = smaller.clone();
-                        } else {
-                            st[i] = smaller.clone();
-                        }
-                        if let Ok(r) = replay(ctx, &best.start, &pr, &st)
-                            && matches!(verdict(ctx, law, &r, r.steps.len(), others), Verdict::False)
-                        {
-                            prefix = pr;
-                            steps = st;
-                            best = r;
-                            changed = true;
-                            break;
-                        }
-                    }
-                }
-            }
+struct Shrinker<'a, 'c, 'p> {
+    ctx: &'a Ctx<'c>,
+    law: &'a Law<'p>,
+    others: &'a Others,
+    best: Runs,
+    broke: Break,
+    budget: u32,
+}
+
+/// Where a choice stands.
+#[derive(Clone, Copy)]
+enum Slot {
+    /// On the way to the start.
+    Before(usize),
+    /// In this turn, of every run that makes it alike.
+    Both(usize),
+    First(usize),
+    Second(usize),
+}
+
+impl Script {
+    /// Where a choice stands that can be made smaller by itself.
+    fn slots(&self) -> Vec<Slot> {
+        let after = self.turns.iter().enumerate().flat_map(|(i, turn)| {
+            if turn.is_same() { vec![Slot::Both(i)] } else { vec![Slot::First(i), Slot::Second(i)] }
+        });
+        (0..self.prefix.len()).map(Slot::Before).chain(after).collect()
+    }
+
+    fn at(&mut self, slot: Slot) -> Option<&mut Choice> {
+        match slot {
+            Slot::Before(i) => self.prefix.get_mut(i),
+            Slot::Both(i) | Slot::First(i) => self.turns.get_mut(i)?.first.as_mut(),
+            Slot::Second(i) => self.turns.get_mut(i)?.second.as_mut(),
         }
     }
-    best
+
+    /// With something else there. Which of several comes first while it happens is drawn as before.
+    fn with(mut self, slot: Slot, change: impl FnOnce(&mut Choice)) -> Option<Script> {
+        change(self.at(slot)?);
+        if let Slot::Both(i) = slot {
+            let turn = self.turns.get_mut(i)?;
+            turn.second.clone_from(&turn.first);
+        }
+        Some(self)
+    }
+}
+
+impl Shrinker<'_, '_, '_> {
+    /// Makes this case and keeps it, up to where it breaks the law, when it does so the same way.
+    fn keep(&mut self, script: &Script) -> bool {
+        let Ok(runs) = Runs::replay(self.ctx, self.law, script) else { return false };
+        let Some(found) = judge(self.ctx, self.law, &runs.places(), self.others) else { return false };
+        if !found.how.is_like(&self.broke.how) || never_allowed(self.law, &runs, &found) {
+            return false;
+        }
+        (self.best, self.broke) = (runs.cut(found.at), found);
+        true
+    }
+
+    fn spend(&mut self) -> bool {
+        let left = self.budget > 0;
+        self.budget = self.budget.saturating_sub(1);
+        left
+    }
+
+    /// Where faults are planned: none of them, then one call less, then only the first.
+    fn fewer_faults(&mut self) -> bool {
+        let script = self.best.script();
+        let Some(plan) = script.faults.filter(|plan| *plan != Planned::NOTHING) else { return false };
+        let sooner = plan.from.checked_sub(1).map(|from| Planned { from, ..plan });
+        let one = plan.on.then_some(Planned { on: false, ..plan });
+        let mut fewer = [Some(Planned::NOTHING), one, sooner].into_iter().flatten();
+        fewer.any(|faults| self.spend() && self.keep(&Script { faults: Some(faults), ..script.clone() }))
+    }
+
+    /// Drop calls and what else happened, that of the traces first, then that before them.
+    fn drop_calls(&mut self) -> bool {
+        let mut changed = false;
+        let mut i = 0;
+        while i < self.best.script().turns.len() && self.spend() {
+            let mut script = self.best.script();
+            script.turns.remove(i);
+            if self.keep(&script) { changed = true } else { i += 1 }
+        }
+        i = 0;
+        while i < self.best.script().prefix.len() && self.spend() {
+            let mut script = self.best.script();
+            script.prefix.remove(i);
+            if self.keep(&script) { changed = true } else { i += 1 }
+        }
+        changed
+    }
+
+    /// Where both runs make a choice: the same one in both, else one of them alone.
+    fn join(&mut self) -> bool {
+        let mut changed = false;
+        for i in 0..self.best.script().turns.len() {
+            // One that got shorter no longer has the turn.
+            let Some(Turn { first: Some(a), second: Some(b) }) = self.best.script().turns.get(i).cloned() else {
+                continue;
+            };
+            let alike = if a == b { vec![] } else { vec![Turn::both(a.clone()), Turn::both(b.clone())] };
+            let alone = [Turn { first: Some(a), second: None }, Turn { first: None, second: Some(b) }];
+            changed |= alike.into_iter().chain(alone).any(|turn| {
+                let mut script = self.best.script();
+                script.turns[i] = turn;
+                self.spend() && self.keep(&script)
+            });
+        }
+        changed
+    }
+
+    /// A smaller start world, when it was drawn, that is still lawful.
+    fn shrink_start(&mut self) -> bool {
+        let mut changed = false;
+        while self.shrink_state() {
+            changed = true;
+        }
+        changed
+    }
+
+    fn shrink_state(&mut self) -> bool {
+        let script = self.best.script();
+        let Start::Drawn(start) = &script.start else { return false };
+        for (i, state) in self.ctx.prog.states.iter().enumerate() {
+            for c in candidates(&start.states[i]) {
+                if !self.spend() {
+                    return false;
+                }
+                if !self.is_of(&c, &state.ty) {
+                    continue;
+                }
+                let mut world = start.clone();
+                world.states[i] = c;
+                let lawful =
+                    !matches!(admits(self.ctx, self.law, &world, &mut Rng::new(0)), Ok(Admitted::No(_)) | Err(_));
+                if lawful && self.keep(&Script { start: Start::Drawn(world), ..script.clone() }) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Smaller arguments, one at a time, and what waits in the order it was asked for.
+    fn shrink_arguments(&mut self) -> bool {
+        let mut changed = false;
+        let mut i = 0;
+        // Each time as many as there are by now: a run that got shorter has fewer.
+        while let Some(slot) = self.best.script().slots().get(i).copied() {
+            i += 1;
+            let Some(choice) = self.best.script().at(slot).cloned() else { continue };
+            changed |= self.shrink_registers(slot);
+            match choice.next {
+                Next::Call(event) => {
+                    let params = event.rule().map_or(&[][..], |r| &self.ctx.prog.rule(r).params);
+                    // Another value than the one that is owned would be nobody's.
+                    for (a, p) in params.iter().enumerate().filter(|(_, p)| p.mode != Mode::Own) {
+                        changed |= self.shrink_argument(slot, a, &p.ty);
+                    }
+                }
+                Next::Ready(n @ 1..) => changed |= self.shrink_place(slot, n, Next::Ready),
+                Next::Again(n @ 1..) => changed |= self.shrink_place(slot, n, Next::Again),
+                Next::Due(n @ 1..) => changed |= self.shrink_place(slot, n, Next::Due),
+                Next::Advance(by) => changed |= self.shrink_advance(slot, by),
+                Next::Ready(0) | Next::Again(0) | Next::Due(0) | Next::Crash => {}
+            }
+        }
+        changed
+    }
+
+    /// Fewer registers that a device changed before it, and smaller values in them.
+    fn shrink_registers(&mut self, slot: Slot) -> bool {
+        let (mut changed, mut at) = (false, 0);
+        while let Some((_, _, v)) = self.best.script().at(slot).and_then(|c| c.registers.get(at)).cloned() {
+            let fewer = self.spend() && self.change(slot, |c| _ = c.registers.remove(at));
+            let smaller = |v| self.spend() && self.change(slot, |c| c.registers[at].2 = v);
+            let made = fewer || candidates(&v).into_iter().any(smaller);
+            changed |= made;
+            at += usize::from(!made);
+        }
+        changed
+    }
+
+    /// One that waits before the `n`-th: what stands behind it can go then.
+    fn shrink_place(&mut self, slot: Slot, n: u32, next: fn(u32) -> Next) -> bool {
+        [0, n / 2, n - 1].into_iter().any(|n| self.spend() && self.replace(slot, next(n)))
+    }
+
+    /// Only the first thing that is due, or less time: a length that the program names, or half of it.
+    fn shrink_advance(&mut self, slot: Slot, by: i128) -> bool {
+        let shorter = self.ctx.durations().iter().copied().chain([1, by / 2]).filter(|d| (1..by).contains(d));
+        let mut shorter: Vec<i128> = shorter.collect();
+        shorter.sort_unstable();
+        let shorter = shorter.into_iter().map(Next::Advance);
+        std::iter::once(Next::Due(0)).chain(shorter).any(|c| self.spend() && self.replace(slot, c))
+    }
+
+    fn shrink_argument(&mut self, slot: Slot, a: usize, ty: &Ty) -> bool {
+        // A run that got shorter no longer has the call.
+        let Some(event) = self.best.script().at(slot).and_then(|c| c.call().cloned()) else { return false };
+        // What stands there now may be another call.
+        let Some(arg) = event.args.get(a) else { return false };
+        for c in candidates(arg) {
+            if !self.spend() {
+                return false;
+            }
+            if !self.is_of(&c, ty) {
+                continue;
+            }
+            let mut args = event.args.clone();
+            args[a] = c;
+            if self.replace(slot, Next::Call(Rc::new(Event { source: event.source, args }))) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn replace(&mut self, slot: Slot, by: Next) -> bool {
+        self.change(slot, |c| c.next = by)
+    }
+
+    fn change(&mut self, slot: Slot, change: impl FnOnce(&mut Choice)) -> bool {
+        self.best.script().with(slot, change).is_some_and(|script| self.keep(&script))
+    }
+
+    /// Whether the value is one of the type.
+    fn is_of(&self, v: &Value, ty: &Ty) -> bool {
+        self.ctx.interp().is_ok_and(|mut it| matches!(it.conform_whole(v, ty), Ok(None)))
+    }
 }

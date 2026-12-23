@@ -1,0 +1,105 @@
+// app-remind: reminders that are said once, however often the process that says them is killed.
+// A line begins with the number of its reminder. The one line that can come twice is the last before a kill
+// (libs/cli/real/README.md, What waits), and by its number whoever reads them drops the second.
+use cli;
+
+type Words = Text where 0 < self.size;
+type Reminder(words: Words, at: Time);
+
+state given: Int = 0;
+state open: Map[Int, Reminder];
+state said: Map[Int, Time];
+
+event rang(no: Int, words: Text);
+
+@why("says the words after so many seconds")
+@on(cli("add"))
+@uses(clock.read, given.write, open.write, out.write)
+pub rule add(words: Words, seconds: 1..=86400) = {
+  given = given + 1;
+  open[given] = Reminder(words, at: now() + 1s * seconds);
+  out.line("{given} is set");
+}
+
+@why("takes a reminder back before it rang")
+@on(cli("drop"))
+@guard(no in open else NoReminder)
+@uses(open[no].write)
+pub rule forget(no: Int) = {
+  open.remove(no);
+}
+
+@why("what is still to come, and in how long")
+@on(cli("list"))
+@uses(clock.read, open.read, out.write)
+pub rule list() = {
+  for no in open.keys { out.line("{no} in {open[no].at - now()}: {open[no].words}"); }
+}
+
+@why("what was said, and how long ago")
+@on(cli("said"))
+@uses(clock.read, said.read, out.write)
+pub rule heard() = {
+  for no in said.keys { out.line("{no} was said {now() - said[no]} ago"); }
+}
+
+@why("rings for each reminder whose time has come")
+@on(every(1s))
+@uses(clock.read, open.write, rang.emit)
+pub rule ring() = {
+  for no in open.keys {
+    let r = open[no];
+    if r.at <= now() {
+      open.remove(no);
+      rang.emit(no, words: r.words);
+    }
+  }
+}
+
+@why("a reminder that was said is not said again, whoever asks")
+@on(rang)
+@guard(not (no in said) else Again)
+@uses(clock.read, said[no].write, out.write)
+rule say(no: Int, words: Text) = {
+  said[no] = now();
+  out.line("{no}: {words}");
+}
+
+test tea = {
+  add("tea", seconds: 180);
+  clock.advance(179s);
+  said -> Map();
+  clock.advance(1s);
+  said -> Map(1 -> 180s);
+  out.text -> "1 is set\n1: tea\n";
+  clock.advance(1h);
+  out.text -> "1 is set\n1: tea\n";
+}
+
+test two_at_once_in_the_order_they_were_given = {
+  add("tea", seconds: 2);
+  add("eggs", seconds: 1);
+  add("bread", seconds: 2);
+  clock.advance(5s);
+  out.text -> "1 is set\n2 is set\n3 is set\n2: eggs\n1: tea\n3: bread\n";
+}
+
+test what_there_is = {
+  add("tea", seconds: 180);
+  add("eggs", seconds: 60);
+  clock.advance(90s);
+  list();
+  heard();
+  out.text -> "1 is set\n2 is set\n2: eggs\n1 in 90s: tea\n2 was said 30s ago\n";
+}
+
+test one_that_was_taken_back = {
+  add("tea", seconds: 180);
+  forget(1);
+  forget(1) -> fail NoReminder;
+  clock.advance(1h);
+  out.text -> "1 is set\n";
+}
+
+law no_number_twice(t: Trace[add | forget | ring]) =
+  t.states.all(s => s.open.keys.all(it <= s.given));

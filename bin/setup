@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Fresh clone to a green bin/check: checks the toolchains, installs what the scripts and POCs need. Safe to rerun.
+# Makes a fresh clone ready for bin/check: names every tool that is missing, installs what the scripts need.
+# Safe to run again. It builds nothing: a gate builds what it checks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/lib/help.sh
+source scripts/lib/help.sh
 
 ok() { printf '\033[0;32m✔\033[0m  %s\n' "$*"; }
 missing=0
@@ -13,7 +16,7 @@ need cargo "https://rustup.rs (rust-toolchain.toml picks the version)"
 need cargo-nextest "cargo install --locked cargo-nextest, or https://nexte.st"
 need ruby "Ruby 4.0"
 need cmake "CMake 3.28 or newer"
-need c++ "g++ 14 or clang 18, or newer"
+need c++ "g++ 14 or clang 19, or newer"
 need clang-format "uv tool install clang-format==22.1.8"
 need shellcheck "apt install shellcheck"
 need Xvfb "apt install xvfb (off-screen frames of the platformer)"
@@ -25,10 +28,13 @@ pkg-config --exists xrandr xinerama xcursor xi gl || {
 
 formatter=$(clang-format --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 [ "$formatter" = 22.1.8 ] || echo "!  clang-format is $formatter, CI has 22.1.8: printed C++ can differ (uv tool install clang-format==22.1.8)"
+command -v ccache >/dev/null || echo "!  no ccache: with it the judge of C++ compiles only what changed (apt install ccache)"
 ok "toolchains"
 
-(cd scripts && bun install --frozen-lockfile --silent) && ok "scripts"
-(cd editors && bun install --frozen-lockfile --silent) && ok "editors"
-(cd play && bun install --frozen-lockfile --silent) && ok "play"
-for setup in pocs/*/bin/setup; do "$setup"; done
+# Every folder of tooling with a lock file; the printed and hand-written backends install in their own gates.
+mapfile -t folders < <(compgen -G 'scripts/bun.lock'; compgen -G 'editors/bun.lock'; compgen -G 'play/bun.lock'; compgen -G 'pocs/*/*/bun.lock')
+for lock in "${folders[@]}"; do
+  (cd "$(dirname "$lock")" && bun install --frozen-lockfile --silent) || { echo "✗  bun install in $(dirname "$lock")"; exit 1; }
+done
+ok "what the scripts need: $(dirname "${folders[@]}" | paste -sd' ')"
 ok "ready: bin/check runs the gate, bin/help lists every command"

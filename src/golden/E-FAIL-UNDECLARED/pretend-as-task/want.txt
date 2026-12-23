@@ -1,0 +1,9 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-FAIL-UNDECLARED]: `post.send` fails here with Lost, and it is sent when the rule has committed: nobody is there for it to fail to
+    --> <dir>/main.slg:8:20-8:47  in main.Down
+    |
+  8 | handler Down() = { post.send(to) -> fail Lost; } //~ E-FAIL-UNDECLARED
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = edit: replace `rule ` with `@fails(Lost) task ` at 5:3
+     = make it a `task` operation if its answer matters: `@fails(Lost) task send(..)`

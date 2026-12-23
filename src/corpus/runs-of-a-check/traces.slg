@@ -1,0 +1,40 @@
+// runs-of-a-check pins (module traces): the same of the traces of a law, and one trace that does both. A trace that a
+// call stops is judged on the steps before it.
+
+use properties.native;
+use properties.later;
+
+state n: Int = 0;
+
+rule low(x: 0..=99) = {
+  n = if x < 97 then x else native(x);
+}
+
+rule high(x: 0..=99) = {
+  n = if x < 3 then native(x) else x;
+}
+
+rule beep(x: Int) = {
+  n = native(x);
+}
+
+rule count() = {
+  n = n + 1;
+}
+
+rule wait(x: 0..=99) = {
+  n = if x < 97 then x else later(x);
+}
+
+// In the first law a trace breaks it before any is blocked, in its twin one is blocked before.
+law low_is_small(t: Trace[low]) =
+  t.steps.all(s => s.after.n < 90);
+
+law high_is_small(t: Trace[high]) =
+  t.steps.all(s => s.after.n < 90);
+
+law never_moves(t: Trace[beep | count]) =
+  t.steps.all(s => s.after.n == s.before.n);
+
+law waits_low(t: Trace[wait]) =
+  t.steps.all(s => s.after.n < 97);

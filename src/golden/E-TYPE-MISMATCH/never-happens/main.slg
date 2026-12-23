@@ -1,0 +1,21 @@
+// A step of a trace is a call of a rule it names, or of one that those cause.
+event sold(n: Int);
+
+state stock: Int = 5;
+state log: List[Int] = [];
+
+@guard(stock > 0 else Empty)
+rule sell(n: Int) = {
+  stock = stock - 1;
+  sold.emit(n);
+}
+
+@on(sold)
+rule note_sale(n: Int) = { log.push(n); }
+
+rule refill() = { stock = 5; }
+
+law noted_after(t: Trace[sell]) =
+  t.steps.all(s => s.event.is(note_sale(_)) implies s.after.stock == s.before.stock);
+
+law refilled(t: Trace[sell]) = t.steps.all(s => not s.event.is(refill())); //~ E-TYPE-MISMATCH

@@ -1,0 +1,8 @@
+# What is drawn from while the app is killed again and again (scripts/corpus/README.md: an app that is killed).
+rounds 40
+due ^\d+: 
+call ["send","ana"] send("ana")
+call ["send","bob"] send("bob")
+call ["home","true"] home(true)
+call ["home","false"] home(false)
+ask ["list"] list()

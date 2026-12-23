@@ -1,0 +1,4 @@
+state n: Int = 0;
+@uses(n.write) //~ E-EFFECT-KIND
+fn peek() -> Int = n;
+test t = { assert peek() == 0; }

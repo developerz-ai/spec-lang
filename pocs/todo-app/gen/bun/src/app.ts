@@ -60,4 +60,8 @@ export const app: rt.App<World> = {
     todoBoardClearRule,
     todoBoardStatsRule,
   ],
+  stored: [
+    { state: "todo.board.tasks", key: "tasks" },
+    { state: "todo.board.next_no", key: "next_no" },
+  ],
 };

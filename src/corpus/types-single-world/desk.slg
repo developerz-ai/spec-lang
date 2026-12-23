@@ -1,0 +1,23 @@
+// A module with several states names the one it means, and its own `seats` before that of `hall`.
+use hall;
+
+state seats: Int = 0;
+state asked: List[Int];
+
+rule ask(n: hall.SeatNo) = {
+  asked.push(n);
+  hall.hold(n, by: "desk") else fail Full;
+  seats = seats + 1;
+}
+
+law counts_up(t: Trace[ask]) =
+  t.steps.all(s => s.after.seats - s.before.seats in 0..=1);
+
+law only_what_was_asked(t: Trace[ask]) =
+  t.steps.all(s => s.after.asked.size == s.before.asked.size + (s.after.seats - s.before.seats));
+
+test asked_twice = {
+  ask(2);
+  ask(2) -> fail Full;
+  assert seats == 1 and asked == [2];
+}

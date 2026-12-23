@@ -1,29 +1,12 @@
-//! The project around the printed code: the printer's runtime and the checks' runner (copied, the same in every
-//! project), configuration, and the scripts; and the printed files, laid out, with where their lines come from.
+//! The project around the printed code: the checks' runner (copied, the same in every project), configuration, and the
+//! scripts; the printed files, laid out, with where their lines come from; and, once all is there, the runtime.
 
 use crate::file::Printed;
+use crate::{runtime, support};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_emit::marks::Lines;
 use spec_lang_emit::{Project, provenance};
-
-/// The printer's runtime and the checks' runner: `(project path, text)`.
-const RUNTIME: &[(&str, &str)] = &[
-    ("src/runtime/collections.ts", include_str!("../runtime/src/runtime/collections.ts")),
-    ("src/runtime/failure.ts", include_str!("../runtime/src/runtime/failure.ts")),
-    ("src/runtime/index.ts", include_str!("../runtime/src/runtime/index.ts")),
-    ("src/runtime/int.ts", include_str!("../runtime/src/runtime/int.ts")),
-    ("src/runtime/program.ts", include_str!("../runtime/src/runtime/program.ts")),
-    ("src/runtime/text.ts", include_str!("../runtime/src/runtime/text.ts")),
-    ("src/runtime/types.ts", include_str!("../runtime/src/runtime/types.ts")),
-    ("src/runtime/values.ts", include_str!("../runtime/src/runtime/values.ts")),
-    ("src/runtime/world.ts", include_str!("../runtime/src/runtime/world.ts")),
-    ("test/support/checks.ts", include_str!("../runtime/test/support/checks.ts")),
-    ("test/support/digest.ts", include_str!("../runtime/test/support/digest.ts")),
-    ("test/support/generate.ts", include_str!("../runtime/test/support/generate.ts")),
-    ("test/support/laws.ts", include_str!("../runtime/test/support/laws.ts")),
-    ("test/support/rng.ts", include_str!("../runtime/test/support/rng.ts")),
-    ("test/support/run.ts", include_str!("../runtime/test/support/run.ts")),
-];
+use spec_lang_lir::OutFile;
 
 const BIOME: &str = include_str!("../runtime/biome.json");
 const TSCONFIG: &str = include_str!("../runtime/tsconfig.json");
@@ -60,11 +43,15 @@ fn laid_out(file: &Printed) -> Result<(String, Vec<Lines>), String> {
     Ok((text, lines))
 }
 
-/// Adds what every project has: runtime, runner, configuration, `bin/test`.
+/// Every file. The runner's are what the checks need of them, and the runtime's what all the others do.
+pub fn finish(mut files: Project) -> Result<Vec<OutFile>, Vec<Diag>> {
+    support::add(&mut files);
+    runtime::add(&mut files);
+    files.finish()
+}
+
+/// Adds what every project has: configuration, `bin/test` and what it runs.
 pub fn common(files: &mut Project, package: &str, generated_from: &str) {
-    for (path, text) in RUNTIME {
-        files.text(*path, *text);
-    }
     files.text("biome.json", BIOME);
     files.text("tsconfig.json", TSCONFIG);
     files.text(".gitignore", GITIGNORE);

@@ -1,0 +1,26 @@
+// claimed pins: what the type of an error claims of its data is asked of that data, in a `@guard` and in a `fail`. Data
+// that breaks it is a fault of the program, not another refusal.
+
+type TooMany(by: 1..=9);
+
+@guard(n <= 10 else TooMany(n - 10))
+rule take(n: Int) -> Int = {
+  return n;
+}
+
+fn taken(n: Int) -> Int = if n <= 10 then n else fail TooMany(n - 10);
+
+test the_data_is_as_claimed = {
+  take(10) -> 10;
+  take(12) -> fail TooMany(2);
+  taken(19) -> fail TooMany(9);
+  assert (taken(12) else 0) == 0;
+}
+
+test a_guard_breaks_the_claim = {
+  take(20) -> fail TooMany(9);
+}
+
+test a_body_breaks_the_claim = {
+  assert (taken(20) else 0) == 0;
+}

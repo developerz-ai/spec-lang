@@ -6,8 +6,10 @@
 use spec_lang_diag::Diag;
 use spec_lang_emit_rust::PRINTER;
 use spec_lang_ir::LibPath;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
+use spec_lang_wire::Scratch;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -15,11 +17,8 @@ fn root() -> PathBuf {
 
 fn lowered(path: &Path) -> Result<Lir, String> {
     let prog = spec_lang_ir::load_project(path).map_err(|f| f.render())?;
-    let errors = spec_lang_check::check(&prog);
-    if !errors.is_empty() {
-        return Err(format!("{errors:?}"));
-    }
-    spec_lang_lir::lower(&prog).map_err(|ds| format!("{ds:?}"))
+    let program = spec_lang_check::check(prog).map_err(|f| format!("{:?}", f.errors))?;
+    spec_lang_lir::lower(&program).map_err(|ds| format!("{ds:?}"))
 }
 
 fn programs() -> Vec<PathBuf> {
@@ -37,9 +36,8 @@ fn sources(modules: Vec<(String, String, String)>, libs: &LibPath) -> Lir {
         Ok(prog) => prog,
         Err(f) => panic!("{}", f.render()),
     };
-    let errors = spec_lang_check::check(&prog);
-    assert!(errors.is_empty(), "{errors:?}");
-    match spec_lang_lir::lower(&prog) {
+    let program = spec_lang_check::check(prog).unwrap_or_else(|f| panic!("{:?}", f.errors));
+    match spec_lang_lir::lower(&program) {
         Ok(lir) => lir,
         Err(ds) => panic!("{ds:?}"),
     }
@@ -64,7 +62,7 @@ fn todo_with(bin: &str, more: &str) -> Lir {
 
 /// `src/<file>.rs` of its checks project.
 fn module(lir: &Lir, file: &str) -> String {
-    let files = PRINTER.tests(lir).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let files = PRINTER.tests(lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
     text(&files, &format!("src/{file}.rs")).unwrap_or_else(|| panic!("no src/{file}.rs")).to_string()
 }
 
@@ -85,16 +83,26 @@ fn every_program_prints_the_same_bytes_twice_and_allows_no_lint() {
     assert!(programs.len() >= 40, "{} programs", programs.len());
     for p in programs {
         let lir = lowered(&p);
+        if refused(&p) {
+            let taken = lir.is_ok_and(|lir| PRINTER.tests(&lir, &TestsMode::default()).is_ok());
+            assert!(!taken, "{}: Rust takes it; delete the line in its `refused`", p.display());
+            continue;
+        }
         let Ok(lir) = lir else { panic_at(&p, lir.err()) };
-        let first = PRINTER.tests(&lir);
+        let first = PRINTER.tests(&lir, &TestsMode::default());
         let Ok(files) = first else { panic_at(&p, first.err().map(|d| format!("{d:?}"))) };
-        assert_eq!(Ok(&files), PRINTER.tests(&lir).as_ref().map_err(|_| ()), "{}", p.display());
+        assert_eq!(Ok(&files), PRINTER.tests(&lir, &TestsMode::default()).as_ref().map_err(|_| ()), "{}", p.display());
         for f in &files {
             let body = String::from_utf8_lossy(&f.bytes);
             assert!(!body.contains("#![allow"), "{}: {} switches a lint off", p.display(), f.path);
         }
         assert!(files.iter().any(|f| f.path == "bin/test" && f.executable));
     }
+}
+
+/// Whether the program says that Rust refuses it (`scripts/corpus/README.md`).
+fn refused(p: &Path) -> bool {
+    std::fs::read_to_string(p.join("refused")).is_ok_and(|text| text.lines().any(|l| l.starts_with("rust ")))
 }
 
 fn panic_at(p: &Path, why: Option<String>) -> ! {
@@ -123,7 +131,7 @@ fn an_app_is_its_program_its_manifest_and_its_libraries_runtimes() {
 fn provenance_names_real_lines() {
     let p = root().join("pocs/todo-app/src");
     let Ok(lir) = lowered(&p) else { panic_at(&p, None) };
-    let Ok(files) = PRINTER.tests(&lir) else { panic_at(&p, None) };
+    let Ok(files) = PRINTER.tests(&lir, &TestsMode::default()) else { panic_at(&p, None) };
     let Some(prov) = text(&files, "provenance.json") else { panic_at(&p, Some("no provenance.json".into())) };
     for d in lir
         .fns
@@ -148,7 +156,7 @@ fn provenance_names_real_lines() {
 
 #[test]
 fn a_library_without_a_rust_runtime_is_unsupported() {
-    let dir = std::env::temp_dir().join(format!("spec-lang-emit-rust-{}", std::process::id()));
+    let dir = Scratch::new("emit-rust").unwrap_or_else(|e| panic!("{e}"));
     let lib = dir.join("libs/cli");
     let src = dir.join("src");
     let made = std::fs::create_dir_all(&lib).and_then(|()| std::fs::create_dir_all(&src)).and_then(|()| {
@@ -162,7 +170,6 @@ fn a_library_without_a_rust_runtime_is_unsupported() {
     });
     assert!(made.is_ok(), "{made:?}");
     let printed = lowered(&src).map(|lir| PRINTER.app(&lir, "Hello"));
-    let _ = std::fs::remove_dir_all(&dir);
     let codes = |ds: &[Diag]| ds.iter().map(|d| d.code).collect::<Vec<_>>();
     match printed {
         Ok(Err(ds)) => assert_eq!(codes(&ds), ["E-UNSUPPORTED"], "{ds:?}"),
@@ -204,7 +211,7 @@ fn a_name_the_printer_uses_is_no_longer_the_programs() {
         "pub const RT_MAX_SEATS: Int = 3;",
         "pub const RT_MAX_SEATS_2: Int = 4;",
         "pub const TOP_2: Int = 9;",
-        "pub fn TOP() -> R<Int>",
+        "pub fn top_2() -> R<Int> {\n    Ok(TOP_2)",
         "let _t: Int = 1;",
         "let _le: Int = 2;",
     ] {
@@ -232,7 +239,7 @@ state n: Int = 0;
 rule reads() -> Int = n;
 rule sets(k: Int) = { n = k; }
 rule refuses(k: Int) = { n = k; if k > 9 { fail Full; } }
-rule forever() = { while n < 9 { n = n; } }
+rule forever() = { while n < 9 { n = 0; } }
 pub fn down(k: Int) -> Int = if k > 0 then down(k - 1) else 0;
 ";
 
@@ -250,6 +257,342 @@ fn a_step_costs_what_its_writes_can_need() {
 }
 
 #[test]
+fn a_function_that_only_fails_returns_its_failure() {
+    let printed = module(&source("demo", "@fails(No)\npub fn no(n: Int) -> Int = fail No;\n"), "demo");
+    let body = function(&printed, "no");
+    assert!(body.trim_end().ends_with("Err(rt::fail(\"No\", vec![]))") && !body.contains("return"), "{body}");
+}
+
+#[test]
+fn a_literal_that_nothing_types_is_shown_as_an_int() {
+    let shown =
+        "pub fn pair() -> Text = \"{(2, [3])}\";\n@fails(Full)\npub fn full(n: Int) -> Int = fail Full(5, n + 6);\n";
+    let printed = module(&source("demo", shown), "demo");
+    assert!(function(&printed, "pair").contains("(2_i128, vec![3_i128]).show()"), "{printed}");
+    let full = function(&printed, "full");
+    assert!(full.contains("5_i128.show(), rt::int::add(n, 6)?.show()"), "{full}");
+}
+
+#[test]
+fn a_program_has_no_file_for_values_it_does_not_use() {
+    let files = PRINTER.tests(&source("demo", STEPS), &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let modules = text(&files, "src/rt/mod.rs").unwrap_or_else(|| panic!("no mod.rs"));
+    for file in ["time", "exact", "wide"] {
+        assert!(text(&files, &format!("src/rt/{file}.rs")).is_none(), "{file}.rs");
+        assert!(!modules.contains(&format!("pub mod {file};")), "{modules}");
+    }
+    assert!(!modules.contains("that it uses") && !modules.contains("\n\n\n"), "{modules}");
+}
+
+/// Where Rust has a shorter word than `match`: a rule with arguments beside one without, a variant that holds something
+/// beside one that does not, a record of one field.
+const ONE_OF_TWO: &str = "type Size = 0..=9;
+type Asked = Nothing | One(size: Size);
+type Crate(size: Size);
+
+state last: Asked = Nothing;
+state crates: Map[Size, Crate];
+
+@why(\"a crate stands where it is asked for\")
+@uses(last.write, crates.write)
+pub rule ask(at: Size, crate_: Crate) = {
+  last = One(at);
+  crates[at] = crate_;
+}
+
+@why(\"nothing was asked\")
+@uses(last.write)
+pub rule tell() = {
+  last = Nothing;
+}
+
+law at_most_ten(t: Trace[ask | tell]) = t.states.all(w => w.crates.size <= 10);
+";
+
+/// Every call has the one form there is.
+const ONE_ALONE: &str = "state total: Int = 0;
+
+@why(\"it adds up\")
+@uses(total.write)
+pub rule add(n: 0..=9) = {
+  total = total + n;
+}
+
+law never_less(t: Trace[add]) = t.states.all(w => w.total >= 0);
+";
+
+/// A constant in capitals that is worked out, lists and texts that are only looked at, a `return` of a call.
+const LOOKED_AT: &str = "const DIGITS = [\"0\", \"1\"];
+fn first(of: List[Text]) -> Text = of[0];
+fn is_first(t: Text) -> Bool = DIGITS.sort()[0] == t;
+fn joined(t: Text, by: Text) -> Text = [t, first(DIGITS)].join(by);
+fn has(n: Int) -> Bool = [1, 2].contains(n);
+
+fn named(t: Text) -> Int = match t {
+  \"one\" => 1;
+  _ => 0;
+}
+
+fn sum(n: Int) -> Int = {
+  var total = 0;
+  for i in [1, 2] { total = total + i; }
+  if n > total { return named(first([\"one\"])); }
+  return total;
+}
+";
+
+/// A state much larger than the other, one item given as a list, an arm that gives what it bound, a claim on the only
+/// field of what a function gives.
+const LARGE_AND_SMALL: &str = "type No = Int where self >= 1;
+type Act = Undo(no: No) | Redo(no: No);
+type Pane(name: Text = \"a\", more: Text = \"b\", rest: List[Text] = [], last: Text = \"d\");
+type Table(left: Pane = Pane(), right: Pane = Pane(), third: Pane = Pane(), fourth: Pane = Pane());
+
+state table: Table = Table();
+state count: Int = 0;
+
+rule move(n: Int) = {
+  table = table.with(left: Pane(last: \"{n}\"));
+  count = count + n;
+  if count > 100 { fail TooMany; }
+}
+
+fn grown(done: List[Pane], p: Pane) -> List[Pane] = done + [p];
+
+fn found(m: Map[Int, Int], by: Int) -> Int = match m.get(by) {
+  Some(no) => no;
+  none => 0;
+}
+
+fn counted(t: Text) -> Int = {
+  if t.size < 1 { fail Nothing; }
+  return t.size;
+}
+
+fn act(word: Text, rest: Text) -> Act = {
+  if word == \"undo\" { return Undo(counted(rest)); }
+  return Redo(counted(rest));
+}
+";
+
+/// Questions in every form Rust has a word of its own for, `else` with each kind of value, a last statement that gives.
+const ASKED: &str = r#"pub type No = 1..=5;
+
+pub const FIRST: Set[No] = Set(1, 2);
+
+pub fn low(n: Int) -> Int = {
+  if n < 1 or n > 5 { return 0; }
+  return n;
+}
+
+pub fn inside(n: Int, t: Bool) -> Bool = t and n >= 1 and n < 5;
+
+pub fn asks(verb: Text) -> Bool = {
+  if verb == "ask" { return true; }
+  return false;
+}
+
+pub fn held(m: Map[No, Set[No]], no: No) -> Set[No] = (m[no] else Set()) + Set(no);
+
+pub type Turn(no: No, words: List[Text]);
+
+pub fn turned(no: Int, words: List[Text]) -> Turn = {
+  if words.size == 0 { return Turn(no, words: ["none"]); }
+  return Turn(no, words);
+}
+
+pub fn verb_of(words: List[Text]) -> Int = if words[0] == "ask" then 1 else 2;
+
+pub fn chained(n: Int, lo: Int) -> Bool = 1 <= n <= 5 or lo <= n < 9;
+
+pub fn fallen(m: Map[Text, Int], k: Text, least: Int) -> (Int, Int, Int) = (m[k] else 0, m[k] else 7, m[k] else least);
+
+pub fn before(t: Turn, others: List[Text]) -> List[Text] = [t.words[0]] + others;
+
+@cases(3 -> (8, 24))
+pub fn counted(n: 0..=9) -> (Int, Int) = {
+  var i = 0;
+  var k: Int = n;
+  while i < 8 { i = i + 1; }
+  k = 8 * k;
+  return (i, k);
+}
+
+state seen: Int = 0;
+
+rule see(n: Int) = {
+  if n > 0 {
+    if n != seen { seen = n; }
+  }
+}
+
+test all_of_it = {
+  assert low(9) == 0 and asks("ask") and held(Map(1 -> Set(2)), no: 1) == FIRST;
+}
+
+type Flag = On(is: Bool) | Off | Num(of: Int);
+
+@cases(On(true) -> 1, On(false) -> 2, Off -> 3, Num(4) -> 4)
+pub fn flagged(f: Flag) -> Int = match f {
+  On(true) => 1;
+  On(false) => 2;
+  Off => 3;
+  Num(n) => n;
+}
+
+@cases((3, true) -> (false, true, true, false), (7, false) -> (true, true, false, true))
+pub fn denied(n: Int, t: Bool) -> (Bool, Bool, Bool, Bool) =
+  (not (n < 5), n > 3 implies n >= 5, not (n >= 5 and not t), not (n == 3));
+
+@cases([1, 2, 5] -> 5, [1] -> fail Missing)
+pub fn first_big(xs: List[Int]) -> Int = {
+  var i = 0;
+  while true {
+    if xs[i] > 4 { return xs[i]; }
+    i = i + 1;
+  }
+}
+
+@cases((1, 2) -> "less", (2, 1) -> "more", (1, 1) -> "same")
+pub fn how(a: Int, b: Int) -> Text = {
+  if a < b {
+    return "less";
+  } else {
+    if a > b { return "more"; } else { return "same"; }
+  }
+}
+
+@cases(1 -> 1, 0 -> fail Absent)
+@fails(Absent)
+pub fn some_of(n: Int) -> Int = {
+  if n > 0 { return n; }
+  fail Absent;
+}
+
+@cases([3, 1] -> (3, 0), [] -> (0, 0))
+pub fn there(xs: List[Int]) -> (Int, Int) = (xs[0] else 0, xs[5] else 0);
+
+@cases(On(true) -> 1, Off -> 0, Num(3) -> 3)
+pub fn stated(f: Flag) -> Int = {
+  match f {
+    On(is) => { return if is then 1 else 0; }
+    Off => { return 0; }
+    Num(n) => { return n; }
+  }
+}
+
+const LAST: Text = "z";
+const ANY: Text = "abc";
+
+@cases("b" -> (true, true, "bc", 0), "~" -> (false, false, "bc", 0))
+pub fn letters(c: Text) -> (Bool, Bool, Text, Int) =
+  ("a" <= c and c <= LAST, c in Set(ANY, "b"), ANY.drop(1), [c].map(it.size).filter(it > 1).size);
+
+@cases([1, 2] -> true, [] -> false)
+pub fn of_size(xs: List[Int]) -> Bool = if 1 <= xs.size <= 3 then true else false;
+
+@cases([1, 2] -> 1, [3] -> 2)
+pub fn between_calls(xs: List[Int]) -> Int = if low(xs[0]) <= low(xs[0] + 1) <= low(3) then 1 else 2;
+"#;
+
+#[test]
+fn what_is_printed_passes_the_linter() {
+    let programs = [
+        ("two", ONE_OF_TWO),
+        ("alone", ONE_ALONE),
+        ("looked", LOOKED_AT),
+        ("large", LARGE_AND_SMALL),
+        ("asked", ASKED),
+        ("sent", SENT),
+        ("kept", KEPT),
+        ("left_out", LEFT_OUT),
+    ];
+    let programs = programs.map(|(name, text)| (name, source("demo", text)));
+    let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
+    let files = PRINTER.batch(&programs).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-rust-linted");
+    for f in files {
+        let path = dir.join(&f.path);
+        let made = std::fs::create_dir_all(path.parent().unwrap_or(&dir));
+        made.and_then(|()| std::fs::write(&path, f.bytes)).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    }
+    let mut run = Command::new(env!("CARGO"));
+    run.args(["clippy", "--quiet", "--offline", "--workspace", "--all-targets", "--", "-D", "warnings"]);
+    let out = run.current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target")).output();
+    let out = out.unwrap_or_else(|e| panic!("{e}"));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
+fn a_function_as_wide_as_its_author_made_it_is_no_mistake() {
+    let of = |n: usize| {
+        let params: Vec<String> = (0..n).map(|i| format!("a{i}: Int")).collect();
+        let lir = source("demo", &format!("fn wide({}) -> Int = a0;\n", params.join(", ")));
+        let files = PRINTER.tests(&lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
+        text(&files, "clippy.toml").map(str::to_string)
+    };
+    assert_eq!(of(7), None);
+    assert!(of(8).is_some_and(|t| t.ends_with("\ntoo-many-arguments-threshold = 8\n")));
+}
+
+#[test]
+fn a_name_of_the_program_is_no_use_of_the_runtimes() {
+    let text = "type Bound = Check(no: Int) | Param;
+state law: Int = 0;
+rule claim(no: Int) = { law = no; }
+fn program(b: Bound) -> Int = match b { Check(no) => no; Param => 0; }
+law claimed(t: Trace[claim]) = t.steps.all(it.event.is(claim(_)));
+";
+    let files = PRINTER.tests(&source("demo", text), &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
+    for f in files.iter().filter(|f| !f.path.starts_with("src/rt") && f.path.ends_with(".rs")) {
+        let body = String::from_utf8_lossy(&f.bytes);
+        let imported = body.lines().filter(|l| l.starts_with("use ")).collect::<Vec<_>>().join("\n");
+        for name in ["Claim", "Param"] {
+            assert!(!imported.contains(name), "{}: {imported}", f.path);
+        }
+    }
+}
+
+#[test]
+fn a_question_is_asked_as_rust_asks_it() {
+    let printed = module(&source("demo", ASKED), "demo");
+    for (name, asked) in [
+        ("low", "if !(1..=5).contains(&n)"),
+        ("inside", "Ok(t && (1..5).contains(&n))"),
+        ("asks", "Ok(verb == \"ask\")"),
+        ("chained", "Ok((1..=5).contains(&n) || (lo <= n && n < 9))"),
+        ("fallen", "m_.get(k).copied().unwrap_or(least)"),
+        ("denied", "Ok((n >= 5, n <= 3 || n >= 5, !(n >= 5 && !t), n != 3))"),
+        ("first_big", "loop {"),
+        ("counted", "        i += 1;\n"),
+        ("counted", "    k *= 8;\n"),
+        ("see", "if n > 0 && n != m.world.seen {"),
+        ("how", "} else if a > b {"),
+        ("some_of", "}\n    Err(rt::fail(\"Absent\", vec![]))"),
+        ("letters", "(\"a\"..=LAST).contains(&c)"),
+        ("of_size", "Ok(1 <= rt::int::count(xs.len()) && rt::int::count(xs.len()) <= 3)"),
+    ] {
+        let body = function(&printed, name);
+        assert!(body.contains(asked), "{name}: no `{asked}` in\n{body}");
+    }
+}
+
+#[test]
+fn what_is_lent_is_not_copied() {
+    let text = "type Row(name: Text, cells: List[Int]);
+const rows: List[Row] = [Row(\"a\", [1])];
+fn cell(row: Row, i: Int) -> Int = row.cells[i];
+fn first(all: List[Row]) -> Int = cell(all[0], 0) + cell(rows[0], 0);
+fn wide(all: List[Row]) -> Int = all.filter(it.cells.size > 1).size;
+";
+    let printed = module(&source("demo", text), "demo");
+    for (name, called) in [("cell", "at(&row.cells, i)"), ("first", "at(rows()?, 0)"), ("wide", "|it: &Row|")] {
+        let body = function(&printed, name);
+        assert!(body.contains(called) && !body.contains("clone") && !body.contains("to_owned"), "{body}");
+    }
+}
+
+#[test]
 fn a_batch_shares_one_runtime_whatever_its_programs() {
     let (a, b) = (source("demo", STEPS), source("demo", "pub fn one() -> Int = 1;\n"));
     let shared = |programs: &[(&str, &Lir)]| {
@@ -261,7 +604,9 @@ fn a_batch_shares_one_runtime_whatever_its_programs() {
     };
     let both = shared(&[("a", &a), ("b", &b)]);
     assert_eq!(both, shared(&[("b", &b)]));
-    assert_eq!(both.iter().filter(|f| f.path.ends_with("budget.rs")).count(), 1);
+    for file in ["budget.rs", "exact.rs"] {
+        assert_eq!(both.iter().filter(|f| f.path.ends_with(file)).count(), 1, "{file}");
+    }
     for taken in ["rt", "bin", "target", "../a", ""] {
         assert!(PRINTER.batch(&[(taken, &b)]).is_err(), "{taken:?}");
     }
@@ -309,4 +654,307 @@ fn what_a_foreign_body_gives_is_checked() {
         assert!(body.contains(&format!("crate::libs::cli::call({:?}", name)), "{body}");
         assert_eq!(body.contains("crate::conform::"), checked, "{body}");
     }
+}
+
+const COUNTED: &str = r"
+const START: Time = 90s;
+
+state due: Time = START;
+state seen: Map[Time, Int] = Map(90s -> 2);
+
+pub fn moved(a: u8, n: 0..=7) -> (u8, u8) = (a shl 3, a shr n);
+
+rule times() -> Int = seen[due] else 0;
+
+test a_wait_and_none_is_a_wait(wait: Time) = {
+  assert wait + 0s == wait;
+}
+";
+
+#[test]
+fn numbers_are_moved_and_drawn_by_what_they_are() {
+    let lir = source("demo", COUNTED);
+    let printed = module(&lir, "demo");
+    let files = PRINTER.tests(&lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
+    // A distance that is written is known to be one; another is asked.
+    let moved = function(&printed, "moved");
+    assert!(moved.contains("a << 3") && moved.contains("a >> rt::word::shift(n, 8)?"), "{moved}");
+    // Two parts of the world are looked at where they are.
+    let times = function(&printed, "times");
+    assert!(times.contains("m.world.seen.get(&m.world.due).copied()"), "{times}");
+    // Only what the program draws has its draws.
+    let has = |name: &str| files.iter().any(|f| f.path == format!("src/rt/{name}.rs"));
+    assert!(has("draw_time") && !has("draw_amount") && !has("draw_float"));
+}
+
+const SENT: &str = r#"
+@uses(post.write, post.read)
+handler post {
+  @uses(post.write)
+  rule send(to: Text);
+
+  @uses(post.write)
+  rule forget(to: Text);
+
+  test sent -> List[Text];
+}
+
+handler Kept(sent: mut List[Text] = []) = {
+  post.send(to) -> sent.push(to);
+  post.forget(_) -> ();
+  post.sent -> sent;
+}
+
+handler Late(by: Int, sent: mut List[Text] = []) = {
+  post.send(to) -> sent.push("{to} {by}");
+  post.forget(_) -> ();
+  post.sent -> sent;
+}
+
+@uses(post.write)
+rule lose(to: Text) = {
+  post.send("{to}, who never hears of it");
+  fail Lost(to);
+}
+
+@uses(post.write)
+rule both(to: Text) = {
+  lose(to) else ();
+  post.send(to);
+}
+
+test nothing_is_kept_of_a_failure = {
+  both("ana");
+  assert post.sent == ["ana"];
+}
+
+@given(Late(by: 3))
+test another_answers = {
+  both("ana");
+  assert post.sent == ["ana 3"];
+}
+"#;
+
+#[test]
+fn a_pretend_answers_with_what_it_is_told() {
+    let lir = source("demo", SENT);
+    let machine = module(&lir, "machine");
+    // Its own name is nobody else's: this one is told a `by`.
+    let send = function(&machine, "post_send");
+    assert!(send.contains("Post::Late(by_2) => {") && send.contains("let by = by_2.by;"), "{send}");
+    assert!(send.contains("m.set_post(Post::Late(Late { sent, ..by_2 }));"), "{send}");
+    // An arm has its statements as they are, then writes what it changed.
+    let kept = "sent.push(to.clone());\n            m.set_post(Post::Kept(Kept { sent }));";
+    assert!(send.contains(kept), "{send}");
+    assert!(module(&lir, "checks").contains("Given::Answer(given_1_0)"));
+}
+
+const BANK: &str = r"
+type Refused(by: Option[Int]);
+
+fn take(n: Int) -> Int = if n > 0 then n else fail Refused(if n == 0 then none else Some(n));
+
+pub fn who(n: Int) -> Int = match try_call(take(n)) {
+  Ok(m) => m;
+  Err(Refused(Some(by))) => by * 10;
+  Err(_) => 100;
+}
+";
+
+const GATE: &str = r#"
+type Refused(n: Int, at: (Int, Text));
+
+fn pass(n: Int) -> Int = if n > 0 then n else fail Refused(n, (n, "gate"));
+
+pub fn asked(n: Int) -> Int = match try_call(pass(n)) {
+  Ok(_) => 0;
+  Err(Refused(_, (-1, _))) => 50;
+  Err(Refused(m, _)) => m;
+  Err(_) => 100;
+}
+"#;
+
+#[test]
+fn a_pattern_reads_each_datum_by_its_own_type() {
+    let two = [("bank", BANK), ("gate", GATE)].map(|(m, text)| (m.into(), format!("{m}.slg"), text.to_string()));
+    let lir = sources(two.to_vec(), &LibPath::from_env());
+    // Each module has a record of this name, and a pattern goes by its own.
+    let (bank, gate) = (module(&lir, "bank"), module(&lir, "gate"));
+    assert!(function(&bank, "who").contains(".datum::<Opt<Int>>(0)"), "{bank}");
+    let asked = function(&gate, "asked");
+    assert!(asked.contains(".datum::<(Int, String)>(1)") && asked.contains(".datum::<Int>(0)"), "{asked}");
+    assert!(gate.contains("rt::datum::<Int>(n)") && gate.contains("rt::datum::<(Int, String)>("), "{gate}");
+}
+
+const KEPT: &str = r#"
+type Row(name: Text, cells: List[Int]);
+type Pair(a: Row, b: Row);
+type Seen(all: Option[Row], one: Row);
+
+fn grown(r: Row) -> Row = {
+  var cells = r.cells;
+  cells.push(1);
+  return Row(r.name, cells);
+}
+
+fn twice(r: Row) -> Pair = {
+  let row = grown(r);
+  return Pair(row, row);
+}
+
+fn renamed(r: Row) -> Row = {
+  let row = grown(r);
+  return Row("{row.name}!", row.cells);
+}
+
+fn look(r: Row, n: Int) -> Option[Row] = if n > 0 then Some(grown(r)) else none;
+
+fn seen(r: Row, n: Int) -> Option[Seen] = {
+  let got = look(r, n);
+  match got {
+    Some(one) => { return Some(Seen(got, one)); }
+    none => { return none; }
+  }
+}
+
+fn all_of(r: Row, n: Int) -> List[Row] = {
+  var out: List[Row] = [];
+  let row = grown(r);
+  for i in 0..<n {
+    out.push(row);
+  }
+  let last = grown(row);
+  if n > 3 { return [last]; }
+  out.push(last);
+  return out;
+}
+
+fn or_else(r: Row, n: Int) -> Row = {
+  let row = grown(r);
+  let other = look(row, n) else row;
+  return other;
+}
+
+fn changed(r: Row, n: Int) -> List[Row] = {
+  let row = grown(r);
+  let names = [1, 2].map(it + row.cells.size + n);
+  return [row.with(cells: names), row];
+}
+
+test a_copy_is_no_part_of_another = {
+  let r = Row("a", [7]);
+  assert twice(r) == Pair(Row("a", [7, 1]), Row("a", [7, 1]));
+  assert renamed(r) == Row("a!", [7, 1]);
+  assert seen(r, 0) == none and seen(r, 1) == Some(Seen(Some(Row("a", [7, 1])), Row("a", [7, 1])));
+  assert all_of(r, 2).size == 3 and all_of(r, 4) == [Row("a", [7, 1, 1])];
+  assert or_else(r, 0) == Row("a", [7, 1]) and or_else(r, 1) == Row("a", [7, 1, 1]);
+  assert changed(r, 1) == [Row("a", [4, 5]), Row("a", [7, 1])];
+}
+"#;
+
+#[test]
+fn a_last_read_gives_the_value_and_no_other_does() {
+    let printed = module(&source("demo", KEPT), "demo");
+    let shown = [
+        // The first of two keeps a copy, the last one takes the value, or the part it reads.
+        ("twice", "Pair { a: row.clone(), b: row }"),
+        ("renamed", "cells: row.cells,"),
+        // A loop may come by again; after it, and on the way out before it, the read is the last.
+        ("all_of", "out.push(row.clone());"),
+        ("all_of", "return Ok(vec![last]);"),
+        ("all_of", "out.push(last);"),
+        // `one` is a part of `got`, which is there as long as it.
+        ("seen", "all: got.clone(),"),
+        // A function that runs later has read it before.
+        ("changed", "Ok(vec![tmp1, row])"),
+        // The fallback comes when the value is known not to be there.
+        ("or_else", "_ => row,"),
+    ];
+    for (name, text) in shown {
+        assert!(function(&printed, name).contains(text), "{name}: no `{text}` in\n{}", function(&printed, name));
+    }
+}
+
+const LEFT_OUT: &str = r#"
+fn thrice(f: (Int, Text, Bool) -> Int) -> Int = f(1, "a", true);
+
+type Few = 0..=100;
+
+fn third(_: Few, _: Few, n: Int) -> Int = n;
+
+fn skipped(xs: List[Int]) -> Int = xs.fold(0, (_, _) => 1) + thrice((a, _, _) => a);
+
+state sold: Int = 0;
+
+@uses(sold.write)
+rule sell(_: Int, _: Text, n: Int) = {
+  for _ in 0..<2 {
+    sold = n;
+  }
+}
+
+law kept(t: Trace[sell]) = t.steps.all(s => s.event.is(sell(_, _, _)));
+"#;
+
+#[test]
+fn a_parameter_left_out_is_left_out() {
+    let lir = source("demo", LEFT_OUT);
+    let printed = module(&lir, "demo");
+    // Nothing reads what a lambda leaves out; what a declaration does, its callers and its traces name.
+    let skipped = function(&printed, "skipped");
+    assert!(skipped.contains("|_: Int, _: &Int|") && skipped.contains("(a, _, _): (Int, String, bool)"), "{skipped}");
+    let third = function(&printed, "third");
+    assert!(third.contains("few(&left_out)?") && third.contains("few(&left_out_2)?"), "{third}");
+    let machine = module(&lir, "machine");
+    assert!(machine.contains("Sell { left_out: Int, left_out_2: String, n: Int },"), "{machine}");
+}
+
+const LOWER: &str = r#"
+use cli;
+use control;
+
+@period(10ms)
+pub controller Lower(n: Int) -> Int = n - 1;
+
+fn lower(n: Int) -> Int = Lower(n) - 1;
+
+@on(cli("lower"))
+@uses(out.write)
+pub rule lowered(n: Int) = { out.line("{lower(n)}"); }
+
+@target(rust)
+@bin("lower")
+app Lowers(rules: [lowered]);
+"#;
+
+#[test]
+fn an_app_calls_a_kind_by_the_name_of_a_function_and_takes_a_reply_of_nothing_as_data() {
+    let program = vec![("demo".into(), "demo.slg".into(), LOWER.to_string())];
+    let lir = sources(program, &LibPath::for_project(&root().join("pocs/todo-app/src")));
+    let files = PRINTER.app(&lir, "Lowers").unwrap_or_else(|ds| panic!("{ds:?}"));
+    let file = |path: &str| text(&files, path).unwrap_or_else(|| panic!("no {path}"));
+    assert!(function(file("src/demo.rs"), "lower_2").contains("rt::int::sub(n, 1)"), "{}", file("src/demo.rs"));
+    assert!(function(file("src/demo.rs"), "lower").contains("lower_2(n)?"), "{}", file("src/demo.rs"));
+    let manifest = file("src/manifest.rs");
+    let import = manifest.lines().find(|l| l.starts_with("use crate::rt::data")).unwrap_or_default();
+    assert!(import.contains("AsData"), "{manifest}");
+}
+
+const LEVEL: &str = r#"
+use control;
+
+pub type Seen(last: Int = 0);
+
+@period(10ms)
+pub controller Level(n: Int, m: Seen = Seen()) -> (Int, Seen) = (n - m.last, Seen(n));
+
+test two_samples = { assert Level.sample(3) == Level(3); assert Level.sample(5) == Level(5, m: Seen(3)); }
+"#;
+
+#[test]
+fn what_a_kind_remembers_is_a_field_like_any_other() {
+    let program = vec![("demo".into(), "demo.slg".into(), LEVEL.to_string())];
+    let lir = sources(program, &LibPath::for_project(&root().join("pocs/todo-app/src")));
+    let machine = module(&lir, "machine");
+    assert!(machine.contains("pub level_kept_m: crate::demo::Seen,") && !machine.contains("Level_"), "{machine}");
 }

@@ -31,6 +31,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-lang-cache"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-check",
+ "spec-lang-diag",
+ "spec-lang-engine",
+ "spec-lang-ident",
+ "spec-lang-ir",
+ "spec-lang-syntax",
+ "spec-lang-testing",
+ "spec-lang-types",
+ "spec-lang-wire",
+ "spec-lang-world",
+]
+
+[[package]]
 name = "spec-lang-check"
 version = "0.1.0"
 dependencies = [
@@ -38,6 +54,7 @@ dependencies = [
  "spec-lang-engine",
  "spec-lang-ir",
  "spec-lang-syntax",
+ "spec-lang-types",
  "spec-lang-world",
 ]
 
@@ -45,18 +62,17 @@ dependencies = [
 name = "spec-lang-cli"
 version = "0.1.0"
 dependencies = [
+ "spec-lang-cache",
  "spec-lang-check",
  "spec-lang-diag",
- "spec-lang-emit-cpp",
- "spec-lang-emit-ruby",
- "spec-lang-emit-rust",
- "spec-lang-emit-ts",
- "spec-lang-engine",
  "spec-lang-ir",
  "spec-lang-lir",
+ "spec-lang-lsp",
+ "spec-lang-mcp",
  "spec-lang-syntax",
  "spec-lang-testing",
- "spec-lang-view",
+ "spec-lang-verbs",
+ "spec-lang-wire",
  "spec-lang-world",
 ]
 
@@ -68,6 +84,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
  "spec-lang-testing",
+ "spec-lang-wire",
 ]
 
 [[package]]
@@ -78,6 +95,8 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
+ "spec-lang-types",
+ "spec-lang-wire",
 ]
 
 [[package]]
@@ -90,6 +109,8 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
+ "spec-lang-wire",
+ "spec-lang-world",
 ]
 
 [[package]]
@@ -102,6 +123,8 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
+ "spec-lang-wire",
+ "spec-lang-world",
 ]
 
 [[package]]
@@ -116,6 +139,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
+ "spec-lang-wire",
  "syn",
 ]
 
@@ -128,6 +152,9 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-lir",
  "spec-lang-syntax",
+ "spec-lang-types",
+ "spec-lang-wire",
+ "spec-lang-world",
  "unicode-width",
 ]
 
@@ -138,6 +165,7 @@ dependencies = [
  "spec-lang-diag",
  "spec-lang-ir",
  "spec-lang-syntax",
+ "spec-lang-types",
  "spec-lang-world",
 ]
 
@@ -161,6 +189,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-lang-ledger"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-wire",
+]
+
+[[package]]
 name = "spec-lang-lir"
 version = "0.1.0"
 dependencies = [
@@ -169,7 +204,45 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
  "spec-lang-testing",
+ "spec-lang-types",
+ "spec-lang-wire",
  "spec-lang-world",
+]
+
+[[package]]
+name = "spec-lang-lsp"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-cache",
+ "spec-lang-check",
+ "spec-lang-diag",
+ "spec-lang-ir",
+ "spec-lang-ledger",
+ "spec-lang-syntax",
+ "spec-lang-testing",
+ "spec-lang-types",
+ "spec-lang-verbs",
+ "spec-lang-wire",
+ "spec-lang-world",
+]
+
+[[package]]
+name = "spec-lang-mcp"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-cache",
+ "spec-lang-ident",
+ "spec-lang-testing",
+ "spec-lang-verbs",
+ "spec-lang-wire",
+]
+
+[[package]]
+name = "spec-lang-mutate"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-ir",
+ "spec-lang-syntax",
 ]
 
 [[package]]
@@ -182,12 +255,27 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
  "spec-lang-testing",
+ "spec-lang-types",
+ "spec-lang-wire",
  "spec-lang-world",
 ]
 
 [[package]]
 name = "spec-lang-proof"
 version = "0.1.0"
+
+[[package]]
+name = "spec-lang-prove"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-diag",
+ "spec-lang-ir",
+ "spec-lang-lir",
+ "spec-lang-proof",
+ "spec-lang-syntax",
+ "spec-lang-types",
+ "spec-lang-world",
+]
 
 [[package]]
 name = "spec-lang-syntax"
@@ -201,6 +289,43 @@ dependencies = [
  "spec-lang-engine",
  "spec-lang-ir",
  "spec-lang-syntax",
+ "spec-lang-types",
+ "spec-lang-wire",
+ "spec-lang-world",
+]
+
+[[package]]
+name = "spec-lang-types"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-diag",
+ "spec-lang-ir",
+ "spec-lang-syntax",
+]
+
+[[package]]
+name = "spec-lang-verbs"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-cache",
+ "spec-lang-check",
+ "spec-lang-diag",
+ "spec-lang-emit-cpp",
+ "spec-lang-emit-ruby",
+ "spec-lang-emit-rust",
+ "spec-lang-emit-ts",
+ "spec-lang-engine",
+ "spec-lang-ident",
+ "spec-lang-ir",
+ "spec-lang-ledger",
+ "spec-lang-lir",
+ "spec-lang-mutate",
+ "spec-lang-prove",
+ "spec-lang-syntax",
+ "spec-lang-testing",
+ "spec-lang-types",
+ "spec-lang-view",
+ "spec-lang-wire",
  "spec-lang-world",
 ]
 
@@ -210,6 +335,7 @@ version = "0.1.0"
 dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
+ "spec-lang-wire",
 ]
 
 [[package]]

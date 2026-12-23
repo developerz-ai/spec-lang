@@ -2,32 +2,67 @@
 
 > **Status `As of 2026-12-21`.** Judges the engine, the LIR evaluator and four printers. Each reports a digest of what every passing check saw, and the judge compares them.
 
-`src/bin/corpus` runs every check of every program of `src/corpus/` and of both POCs on the engine, on the LIR evaluator and on each printer's code, and compares them check by check with the engine ([decision 009](../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --help` has the options.
+`src/bin/corpus` runs every check of every program of `src/corpus/`, of the suite of each library that has one (`libs/text/tests` is `libs-text`) and of every POC in `pocs/` on the engine, on the LIR evaluator and on each printer's code, and compares them check by check with the engine ([decision 009](../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --help` has the options.
 
 A side is the engine (`spec-lang test --json --digests`), `lir` (`spec-lang lir --eval --json --digests`), or a target: `rust`, `ts`, `ruby`, `cpp`.
 
 ## What a side reports
 
-One JSON object per check, on its own line of standard output, in any order:
+One JSON object per check, on its own line of standard output, in any order; the engine's are the `result.checks` of its [reply](../../src/README.md#the-reply):
 
-| Field | Every side but the engine | The engine |
-|---|---|---|
-| name | `"check"`: the declaration's path; `<path> case[<i>]` for row `i`, from 0, of a `@cases` table | `"decl"`, `"kind"`; rows of one `@cases` table are numbered in the order they are reported |
-| `"status"` | `"pass"`, `"fail"`, `"blocked"` | the same |
-| `"digest"` | when the status is `pass`: 16 hex digits, below | the same |
+| Field | Is |
+|---|---|
+| `"check"` | the declaration's path; `<path> case[<i>]` for row `i`, from 0, of a `@cases` table |
+| `"status"` | `"pass"`, `"fail"`, `"blocked"` |
+| `"digest"` | when the status is `pass`: 16 hex digits, below |
 
 Two sides agree on a check when their statuses and their digests are equal; a passing check without a digest agrees with nothing. Other fields are ignored.
 
 ## What a program says about itself
 
-Two files beside its source, both optional, blank lines and `#` comments left out:
+Four files beside its source, all optional, blank lines and `#` comments left out:
 
 | File | A line | Says |
 |---|---|---|
 | `expected.tsv` | `<check>` TAB `fail` or `blocked` TAB `<code>` | the engine must end this check so, with this code. Every check it does not name must pass, or be blocked by `B-FOREIGN` |
 | `refused` | `<side> <code>` | this side (`lir` or a target) must refuse the program, with this one code; every other side must take it |
+| `warns` | `<code>` | the program carries this warning because of what it pins, as a value nobody reads where only its evaluation counts. Any other warning, and a line whose warning is gone, stops it |
+| `runs.txt` | below | what its app does at a shell, in every target that takes the program |
 
-A name `expected.tsv` holds that is no check of the program, a line of another form, and a side that takes a program it must refuse are errors.
+A name `expected.tsv` holds that is no check of the program, a line of another form, and a side that takes a program it must refuse are errors. `--fix` takes such a line of `refused` out when nothing else is wrong, and judges that side.
+
+## What an app does
+
+Checks never meet what a library's runtime does for an app: its arguments, its store, its exit code. `runs.txt` says it, and each target's app, printed and built by its own `bin/build`, must do it byte for byte. All of them against the same bytes, so what one stores every other reads.
+
+| Line | Means |
+|---|---|
+| `bin book-shelf` · `store .shelf.json` | at the top: the executable, and the file its store is |
+| `app rust ShelfRust` | at the top, for each target: the app that is printed for it. With a code behind it, `app rust RemindRust E-UNSUPPORTED`, the app must be refused with that one, though the program's checks are not |
+| `# case: <name>` | starts a case, in a new empty directory |
+| `$ ["add","x"]` | a call with these arguments, a JSON array |
+| `> text` · `! text` | the call's next line on standard output, on standard error; none means that nothing is written there |
+| `? 3` | the call's exit code; 0 where the line is missing |
+| `& NAME=value` | sets a variable for every call after it in the case |
+| `@ 1766448000000` | sets the app's clock, `<BIN>_CLOCK`, for every call after it: milliseconds since 1970 |
+| `< text` | writes the store: the text and a line feed |
+| `= text` · `= absent` | the store holds exactly the text and a line feed; there is no file |
+| `>j` `!j` `<j` `=j` | the same, with the text as a JSON string literal |
+
+These are the lines of the [parity suite](../../pocs/todo-app/parity/README.md) of the to-do app.
+
+## An app that is killed
+
+`kills.txt` beside a `runs.txt` says that nothing is lost when the app is killed (`kills.ts`). The app has a clock that the judge moves. In each round the clock goes on, `serve` begins, dies at a drawn moment or lives on, and one of the calls is made, every second one with a `SIGKILL` after a drawn time. Of a call that was killed the app is asked whether it was done: what it answers must be the engine's world with that call or the one without. At the end `serve` alone must do and say all that is due, and end with 0 when it is asked to.
+
+| Line | Means |
+|---|---|
+| `rounds 40` | how many calls are drawn |
+| `due ^\d+: ` | a pattern of the lines that something due says, and no answer to a call has; without it none is said |
+| `call ["add","tea","2"] add("tea", seconds: 2)` | one that can be drawn, as a shell has it and as a test says it. The first is never refused; what it makes wait is due within a minute |
+| `ask ["list"] list()` | one that only reads; together they show the states |
+
+The engine's world is `spec-lang run <program> '<the statements>'`. Every line of `due` that it has must be in the output, in the engine's order; after a kill the app may go back to one it has said, once for each kill. What is drawn follows from a seed, which a failure names with the statements so far; which moment of the app a kill meets does not.
 
 ## The digest
 
@@ -39,12 +74,13 @@ What a passing check saw, so that two sides agree on values and not only on verd
 | test | one *run* |
 | `@cases` row on a test | one *run*; then `<reply>`: the value the test's body gave (`()` without one), or its refusal |
 | property | the *run* of run 0, then of run 1, up to the last |
-| law | for trace 0, then trace 1, up to the last: `<step>` for each call of the trace; the *world* after the last call; then `<name> = <value>` for each parameter of the law but the trace, in declared order |
+| law without a `Trace` | for run 0, then run 1, up to the last, which is run 0 where the law has no parameter: `<name> = <value>` for each of its parameters, in declared order |
+| law over a `Trace` | for trace 0, then trace 1, up to the last: `<step>` for each call of the trace; the *world* after the last call; then, for each set of the law's other parameters the trace is judged with (eight; one, empty, for a law without any), `<name> = <value>` for each of them, in declared order |
 
 - A *run* of a test is: `<name> = <value>` for each of its parameters, in declared order; `<reply>` for each `->` step, in the order they are evaluated, a step inside a loop once per turn; then the *world* at the end.
 - The *world* is `<state> = <value>` for each state of the program, in the order of the LIR's `states`; `<state>` is the qualified name (`todo.board.tasks`).
 - `<value>` is `show(value)`: what `"{x}"` prints for anything but `Text`, and `Text` in quotes with escapes (`src/crates/lir/src/eval/show.rs`). `<reply>` is `show` of the step's value, or `fail Name` / `fail Name(data)` when it was refused. `<step>` is `show` of the `Step`: `board.add("milk") -> Ok(1)`, `board.done(9) -> Err(fail NotFound)`.
-- A trace that is dropped because its start was never lawful for the drawn parameters gives its lines like any other.
+- A trace that is dropped, because the law is false of its drawn start for some drawn parameters, gives its lines like any other.
 - The calls before a trace's start world, the steps of a `@given` parent, asserts, and the runs a shrinker makes give no lines.
 
 | Bytes | Digest |
@@ -64,7 +100,11 @@ What a passing check saw, so that two sides agree on values and not only on verd
 
 `--shard <i>/<n>` runs the checks whose index `k`, counted from 0 in reported order, has `k % n == i`, in one process on one core; anything but `0 <= i < n` is a usage error, exit 2. `--seed --runs --traces --steps --prefix` are `spec-lang test`'s.
 
-A batch project holds each program under `<name>/`; every other file is shared and its bytes do not depend on which programs are there (`Printer::batch`, `src/crates/lir/src/target.rs`). A result is kept under the hash of the program's files, the shared files and the target's toolchain, so a program is built again only when one of those changes.
+A batch project holds each program under `<name>/`; every other file is shared and its bytes do not depend on which programs are there (`Printer::batch`, `src/crates/lir/src/target.rs`). A result is kept under the hash of the program's files, the shared files, the target's toolchain and how the target is read (`strict.ts`), so a program is built again only when one of those changes.
+
+## What a strict reader says
+
+A program can behave right and still be one that nobody would take. So a target whose language has a type checker and a linter that a printed project brings along is read by both (`strict.ts`), and a program with an error or a warning does not agree. TypeScript is, with the app of a program that has a `runs.txt`: `tsc` once over all programs that are due, `biome check --error-on-warnings` for each, both at the versions of the printed `bun.lock`. The first time, `bun install` fetches them. What it costs stands under `build` in `--times`.
 
 ## Time
 
@@ -72,11 +112,14 @@ A batch project holds each program under `<name>/`; every other file is shared a
 |---|---|
 | order | the longest run first, by the CPU seconds of the last run (`tmp/corpus/results/costs.json`), so that a long program runs beside short ones |
 | shards | a program whose last run was long is run as several `--shard`s at once |
-| limits | a build has 900 s, any other command 180 s; past it the command and all it started are killed, and the side's problem ends in `no answer in <n> s` |
+| limits | what ends a command, with all it started; the side's problem says which one it was |
+| … of the processor | 180 s for a run, 3,600 s for a build, all its processes added up: `no answer in <n> s of processor time`. A busy machine takes nothing from it |
+| … without the processor | 60 s by the clock, 300 s in a build, in which it used less than 0.1 s: it waits for what does not come |
+| … by the clock | 1,800 s, 7,200 s for a build, for a command that gets on but too slowly: `the machine was busy`. What it ended is `not judged`, as is every side of a program whose engine was: no disagreement, but the judge does not exit 0 either |
 | `--times` | CPU seconds per side for printing, building and running, and each side's longest runs. A result that was already known costs nothing and is not in it: add `--force` |
 
 ## Limits
 
 - Agreement is of statuses and digests: a diagnostic's code and message are compared for the engine alone, through `expected.tsv`.
 - A digest says that two runs differ, not where; run the check on both sides to see.
-- CPU seconds count what a command waited for. A daemon that outlives it, such as a compiler cache, is not in them.
+- CPU seconds count the processes of a command's group. A daemon that outlives it, such as a compiler cache, is not in them, and they are read from `/proc`: on a system without it only the clock ends a command.

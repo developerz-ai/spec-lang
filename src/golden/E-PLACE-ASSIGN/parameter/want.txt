@@ -1,0 +1,8 @@
+parse   ok       
+check   error    1 error
+  error[E-PLACE-ASSIGN]: `n` is given here: only a `var` or a `state` changes
+    --> <dir>/main.slg:2:3-2:4  in main.f body.stmt[0]
+    |
+  2 |   n = n + 1; //~ E-PLACE-ASSIGN
+    |   ^
+     = a copy can change: `var now = n;`

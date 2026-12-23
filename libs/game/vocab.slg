@@ -2,6 +2,31 @@
 // effects; `out` is cli's handler, offered here too. Never grammar.
 
 use cli.out;
+use vocab;
+
+@why("a thing in the world: what it is made of are the components that have a row for it")
+@allows(module)
+kind component(fields: List[Field]) {
+  pub type this(fields);
+
+  pub state this: Map[Id[Entity], this];
+}
+
+@why("done to each thing that has a row in every one of these components, in the order of their ids; a `mut` one is changed in its place")
+@allows(module)
+@requires(parts.any(p => p.name != ""), "it names the components of the things that it is about")
+kind system(parts: List[Field]) -> () {
+  @why("one of these things")
+  pub rule one(parts) = body;
+
+  pub rule this() = {
+    for id in [parts.map(p => p.type.keys)].first else [] {
+      if parts.all(p => id in p.type) {
+        this.one(parts.map(p => if p.lent then mut p.type[id] else p.type[id]));
+      }
+    }
+  }
+}
 
 @why("called once per tick of play, at that rate, with the controls of that tick")
 @allows(on)

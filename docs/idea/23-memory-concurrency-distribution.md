@@ -191,6 +191,7 @@ Merge functions for sets, counters and maps come with the library types, their l
 ```slg
 use http;
 
+@access(orders[id].buyer == by)
 @uses(http.call, orders.write)
 @idempotent(id)
 task checkout(by: Id[User], id: Id[Order]) = {

@@ -4,14 +4,14 @@ type Cents = Int where self >= 0;
 state balance: Map[Person, Cents];
 
 @why("an account starts with what its owner brings")
-@uses(balance.write)
+@uses(balance[who].write)
 @guard(not (who in balance) else AlreadyOpen)
 pub rule open(who: Person, amount: Cents) = {
   balance[who] = amount;
 }
 
 @why("money moves between two accounts, or not at all")
-@uses(balance.write)
+@uses(balance[from].write, balance[to].write)
 @guard(from in balance and to in balance else NoAccount)
 @guard(balance[from] >= amount else Insufficient)
 pub rule transfer(from: Person, to: Person, amount: Cents) = {

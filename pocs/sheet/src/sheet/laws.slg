@@ -1,0 +1,153 @@
+// sheet.laws: what holds after any edits, in any order. The laws over single states come first and trace every rule that
+// writes: they say what a sheet is, so the traces of the others may start in any sheet that is one.
+
+use sheet.book;
+use sheet.command;
+use sheet.plain;
+use sheet.csv;
+use sheet.cell.Cell;
+use sheet.content.Content;
+use sheet.value.Value;
+use sheet.shift.Shift;
+use sheet.shift.cell_after;
+use sheet.tests.circles;
+use sheet.tests.corner;
+use sheet.tests.corner.Typed;
+
+type Sheet = Map[Cell, Content];
+
+@why("each step finds what the one before it left, going on or going back")
+fn hangs_together(cells: Sheet, steps: List[book.Edit], back: Bool) -> Bool = {
+  var now = cells;
+  for step in steps.reversed() {
+    for at in step.keys {
+      let change = step[at];
+      if now.get(at) != (if back then change.now else change.was) { return false; }
+      match (if back then change.was else change.now) {
+        Some(c) => { now[at] = c; }
+        none => { now.remove(at); }
+      }
+    }
+  }
+  return true;
+}
+
+type Edited =
+  book.put
+  | book.open
+  | book.insert
+  | book.delete
+  | book.undo
+  | book.redo
+  | book.go
+  | command.run
+  | corner.play
+  | corner.insert
+  | corner.delete;
+
+type Nearby = corner.play | corner.insert | corner.delete | book.undo | book.redo;
+
+@why("each formula is found by what it reads now, and by nothing it read before. And the history is one of this sheet: going back through it, every step finds what it left, and so does going on through what was taken back")
+law readers_and_history_fit_the_cells(t: Trace[Edited]) =
+  t.states.all(w => w.readers == plain.readers(w.cells)
+    and hangs_together(w.cells, steps: w.past, back: true)
+    and hangs_together(w.cells, steps: w.future, back: false));
+
+@why("working out only what changed gives what working out everything gives")
+law worth_what_it_should_be(t: Trace[Edited | book.settle]) =
+  t.states.all(w => w.values == plain.values(w.cells));
+
+@why("a history as somebody would write it who has all the time and room: the sheet before each edit, and after each that was taken back")
+type Told(past: List[Sheet] = [], future: List[Sheet] = [], right: Bool = true);
+
+@why("nothing is asked about an edit made before the first step: what was there then is not known")
+fn told(so_far: Told, before: Sheet, after: Sheet, undone: Bool, redone: Bool) -> Told = {
+  if undone {
+    return Told(
+      so_far.past.take((so_far.past.size - 1).max(0)),
+      future: so_far.future + [before],
+      right: so_far.right and (so_far.past.size == 0 or so_far.past.last == after),
+    );
+  }
+  if redone {
+    return Told(
+      so_far.past + [before],
+      future: so_far.future.take((so_far.future.size - 1).max(0)),
+      right: so_far.right and (so_far.future.size == 0 or so_far.future.last == after),
+    );
+  }
+  if before == after { return so_far; }
+  return Told(so_far.past + [before], right: so_far.right);
+}
+
+@why("undo after any edits gives the sheet before them, redo the one after")
+law the_history_is_what_was(
+  t: Trace[Nearby],
+) =
+  t.steps.fold(
+    Told(),
+    (so_far, s) => told(
+      so_far,
+      before: s.before.cells,
+      after: s.after.cells,
+      undone: s.event.is(book.undo()) and s.reply.is(Ok(_)),
+      redone: s.event.is(book.redo()) and s.reply.is(Ok(_)),
+    ),
+  ).right;
+
+@why("who reads what, with every cell where it is after the change; a cell that went reads nothing and is read by nobody")
+fn moved(reads: Map[Cell, Set[Cell]], how: Shift) -> Map[Cell, Set[Cell]] = {
+  var found: Map[Cell, Set[Cell]] = Map();
+  for at in reads.keys {
+    for read in reads[at].list {
+      match (cell_after(at, how: how), cell_after(read, how: how)) {
+        (Some(from), Some(to)) => { found[from] = (found.get(from) else Set()) + Set(to); }
+        _ => {}
+      }
+    }
+  }
+  return found;
+}
+
+fn read_on(before: Sheet, after: Sheet, how: Shift) -> Bool =
+  plain.reads(after) == moved(plain.reads(before), how: how);
+
+@why("only the cells that a circle names have other names afterwards")
+fn worth_on(before: Map[Cell, Value], after: Map[Cell, Value], how: Shift) -> Bool =
+  before.keys.all(c => {
+    let to = cell_after(c, how: how) else c;
+    return after.get(to) == Some(before[c]) or circles.ring(before[c]) != [];
+  });
+
+@why("whatever line comes or goes, a formula reads the cells it read, where they are now; and an empty line that comes moves values and changes none")
+law a_line_moves_what_is_there(t: Trace[Nearby]) =
+  t.steps.all(s =>
+    (s.event.is(corner.insert(_)) and s.reply.is(Ok(_)) implies
+      read_on(s.before.cells, after: s.after.cells, how: Open(corner.line(s.event.near)))
+      and worth_on(s.before.values, after: s.after.values, how: Open(corner.line(s.event.near))))
+    and (s.event.is(corner.delete(_)) and s.reply.is(Ok(_)) implies
+      read_on(s.before.cells, after: s.after.cells, how: Close(corner.line(s.event.near)))));
+
+@why("the order in which cells are filled does not matter, nor whether they come one by one or all at once")
+test filled_in_any_order(what: Map[corner.Spot, corner.Typed]) = {
+  for s in what.keys { corner.play(s, what: what[s]); }
+  let one_by_one = book.values;
+  book.open([]);
+  assert book.values.size == 0;
+  for s in what.keys.reversed() { corner.play(s, what: what[s]); }
+  assert book.values == one_by_one;
+  book.open([]);
+  book.open((1..=4).map(r =>
+    (1..=3).map(c => corner.typed(what.get(corner.Spot(r, col: c)) else Nothing))));
+  assert book.values == one_by_one;
+}
+
+@why("a sheet saved with its formulas and opened again is the same sheet")
+test saved_and_opened_again(what: Map[corner.Spot, corner.Typed]) = {
+  for s in what.keys { corner.play(s, what: what[s]); }
+  let kept = book.cells;
+  let saved = csv.write(book.table(true));
+  book.open([]);
+  book.open(csv.read(saved));
+  assert book.cells == kept;
+}

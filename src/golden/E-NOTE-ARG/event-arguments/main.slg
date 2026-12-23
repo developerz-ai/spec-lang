@@ -1,0 +1,6 @@
+event said(n: Int);
+rule say() = { said.emit(1); }
+@on(said(1)) //~ E-NOTE-ARG
+rule hear(n: Int) = { }
+@on(said) //~ E-NOTE-ARG
+rule other(m: Int) = { }

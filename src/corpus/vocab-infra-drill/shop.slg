@@ -1,0 +1,72 @@
+// vocab-infra-drill pins: `database` of libs/infra. A backup is taken by the clock, holds what was there then, and is
+// good only if somebody reads it back; what a restore makes is gone when its drill is over.
+use infra;
+
+@region(eu)
+@encrypted
+@backup(every: 1h, keep: 6h)
+pub database Orders(engine: Engine = postgres, disk: Int = 100GiB);
+
+database Scratch(engine: Engine);
+
+@why("a backup that nobody ever read back is a hope")
+@on(every(1d))
+@retry(3, on: Unreachable)
+task drill() = {
+  let copy = Orders.restore(Latest);
+  Orders.destroy(copy);
+  assert copy.age <= 1h;
+}
+
+test it_holds_what_was_there = {
+  infra.hold(Orders.name, what: "three orders");
+  clock.advance(1h);
+  infra.hold(Orders.name, what: "nothing");
+  clock.advance(90min);
+  let new = Orders.restore(Latest);
+  let old = Orders.restore(By(119min));
+  assert (new.from, new.age, new.holds) == (2h, 30min, "nothing");
+  assert (old.from, old.holds) == (1h, "three orders");
+}
+
+test nothing_to_read_back = {
+  Orders.restore(Latest) -> fail NoBackup;
+  clock.advance(1h);
+  Orders.restore(By(59min)) -> fail NoBackup;
+}
+
+@why("the program believes in it until it reads it back")
+test a_spoilt_one_is_found = {
+  clock.advance(1h);
+  infra.spoil(Orders.name, at: 1h);
+  assert Orders.backups.size == 1;
+  drill() -> fail Unreadable;
+  assert infra.copies == Set();
+}
+
+@why("each backup the program counts on is there, and no older one is")
+test all_that_are_kept_come_back(hours: 1..=20) = {
+  clock.advance(hours * 1h);
+  assert Orders.backups.size == hours.min(7);
+  for b in Orders.backups { assert Orders.restore(By(b.at)).from == b.at; }
+}
+
+test the_newest_is_young(minutes: 60..=3000) = {
+  clock.advance(minutes * 1min);
+  assert Orders.restore(Latest).age < 1h;
+}
+
+@why("a lost answer leaves a copy behind, and the next drill takes it up")
+test no_copy_stays(lost: 0..=2, heard: Bool) = {
+  clock.advance(1h);
+  if heard { net.drop(lost); } else { net.drop(lost, leg: request); }
+  drill.start();
+  tasks.drain();
+  assert tasks.dead == [] and infra.copies == Set();
+}
+
+test what_is_made = {
+  assert Orders.plan.region == Some(eu) and Orders.plan.encrypted;
+  assert Scratch.plan == infra.Plan("shop.Scratch", region: none, encrypted: false, backups: none);
+  assert Orders().disk == 107_374_182_400 and Scratch(mysql).engine == mysql;
+}

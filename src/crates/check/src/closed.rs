@@ -1,8 +1,9 @@
 //! What is computed outside a world reads none: a constant, a state's initial value, a default that names no
 //! parameter, and a `where` claim, which holds of a value in every world. A state or a world effect there is
-//! `E-EFFECT-KIND`, written in the expression itself or reached through a `fn`.
+//! `E-EFFECT-KIND`, written in the expression itself or reached through a `fn`. So is one in the body of a law: it would
+//! read the initial world, whatever its trace does.
 
-use crate::effects::{Effects, direct, stated};
+use crate::effects::{Effects, direct, does, of_fn};
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{claims_in, types_of, walk_expr};
 use spec_lang_ir::*;
@@ -11,7 +12,7 @@ use std::collections::{BTreeMap, VecDeque};
 /// `fns`: what every `fn` does, through what it calls.
 pub(crate) fn check_closed(p: &Program, fns: &[Effects]) -> Vec<Diag> {
     let closed = Closed { p, fns };
-    p.modules.iter().flat_map(|m| &m.decls).flat_map(|d| closed.decl(*d)).collect()
+    p.own().flat_map(|d| closed.decl(d)).collect()
 }
 
 struct Closed<'p> {
@@ -48,12 +49,26 @@ impl Closed<'_> {
             DeclRef::Fn(f) => defaults(&p.func(f).params),
             DeclRef::Rule(r) => defaults(&p.rule(r).params),
             DeclRef::Test(t) => defaults(&p.test(t).params),
-            DeclRef::Law(l) => defaults(&p.law(l).params),
-            DeclRef::App(_) => Vec::new(),
+            DeclRef::Law(l) => {
+                let mut out = defaults(&p.law(l).params);
+                let through = "a law sees the world through its trace: `t.states.all(it.x ...)`, or `before` and `after` of `t.steps`";
+                out.extend(self.reads("a law", &p.law(l).body).map(|d| d.with_note(through)));
+                out
+            }
+            DeclRef::Event(e) => defaults(&p.event(e).params),
+            DeclRef::Pretend(h) => {
+                defaults(&p.pretend(h).config).into_iter().chain(defaults(&p.pretend(h).state)).collect()
+            }
+            DeclRef::App(_)
+            | DeclRef::Flow(_)
+            | DeclRef::Handler(_)
+            | DeclRef::Note(_)
+            | DeclRef::Kind(_)
+            | DeclRef::Device(_) => Vec::new(),
         };
         let mut claims = Vec::new();
         types_of(p, d).into_iter().for_each(|t| claims_in(t, &mut claims));
-        out.extend(claims.into_iter().filter_map(|c| self.reads("a claim", &c.expr)));
+        out.extend(claims.into_iter().filter_map(|c| self.reads("a claim", &p.claim(c).expr)));
         out.into_iter().map(|x| x.with_decl(p.qualified(p.info(d)))).collect()
     }
 
@@ -75,12 +90,12 @@ impl Closed<'_> {
     }
 
     fn read(&self, x: &Expr) -> Option<Read> {
-        match &x.kind {
-            ExprKind::State(_) | ExprKind::EffectRead(_) | ExprKind::Call { callee: Callee::Effect(_), .. } => {
-                self.own(&direct(self.p, &[x]), Vec::new())
-            }
-            ExprKind::Call { callee: Callee::Fn(f), .. } => self.through(*f),
-            _ => None,
+        let mut e = Effects::default();
+        does(self.p, x, &mut e);
+        match e.fns.first() {
+            Some(f) => self.through(*f),
+            // The arguments of an operation run with it, so a state they read is named first.
+            None => self.own(&e, Vec::new()).and_then(|_| self.own(&direct(self.p, &[x]), Vec::new())),
         }
     }
 
@@ -100,11 +115,7 @@ impl Closed<'_> {
             if clean(f) {
                 continue;
             }
-            let decl = self.p.func(f);
-            let own = match &decl.foreign {
-                Some(_) => stated(self.p, &decl.uses),
-                None => direct(self.p, &[&decl.body]),
-            };
+            let own = of_fn(self.p, self.p.func(f));
             let mut path = vec![f];
             while let Some(Some(from)) = path.last().and_then(|f| came.get(f)) {
                 path.push(*from);

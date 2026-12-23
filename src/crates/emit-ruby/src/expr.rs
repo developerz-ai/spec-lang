@@ -4,10 +4,12 @@
 use crate::code::{self, AND, ATOM, LOW, OR, UNARY};
 use crate::gen_::{Fx, R};
 use crate::names;
+use crate::prim::{is_float, may_leave};
 use spec_lang_emit::Text;
 use spec_lang_ir::{FnId, RuleId, TypeId};
 use spec_lang_lir::node::*;
-use spec_lang_lir::{Info, LTy, Param, TypeDef};
+use spec_lang_lir::pending;
+use spec_lang_lir::{DTy, Info, LTy, Param, Prim, TypeDef};
 use spec_lang_syntax::Span;
 
 impl Fx<'_> {
@@ -15,9 +17,14 @@ impl Fx<'_> {
         Ok(match &e.kind {
             ExprKind::Unit => Text::atom("nil"),
             ExprKind::Bool(b) => Text::atom(b.to_string()),
+            // An index into the program's patterns.
+            ExprKind::Int(n) if e.ty == LTy::Regex => Text::atom(format!("Spec::Patterns.at({n})")),
             ExprKind::Int(n) if *n < 0 => Text::new(n.to_string(), UNARY),
             ExprKind::Int(n) => Text::atom(int(*n)),
             ExprKind::Text(t) => Text::atom(code::string(t)),
+            ExprKind::Float(x) if x.get() < 0.0 => Text::new(code::float(*x), UNARY),
+            ExprKind::Float(x) => Text::atom(code::float(*x)),
+            ExprKind::Bytes(all) => Text::atom(code::bytes(all)),
             ExprKind::Interp(parts) => self.interp(parts)?,
             ExprKind::Local(n) => Text::atom(self.lookup(n, e.span)?),
             ExprKind::Const(c) => Text::atom(self.callee(&self.g.lir.constant(*c).info, false)),
@@ -36,7 +43,14 @@ impl Fx<'_> {
                 code::call("Spec.effect", &all)
             }
             ExprKind::EffectRead { handler, name, .. } => code::call("Spec.effect", &self.effect_head(*handler, name)),
-            ExprKind::Prim { op, args } => self.prim(*op, args)?,
+            ExprKind::Prim { op: Prim::MapEntries, args, .. } => self.entries(e, args)?,
+            ExprKind::Prim { op, args, fits, .. } => {
+                let given = if *fits { self.fitting(*op, args)? } else { self.prim(*op, args)? };
+                match e.ty {
+                    LTy::Word(w) if may_leave(*op) => Text::atom(self.checked(&DTy::Word(w), given.s, op.name())?),
+                    _ => given,
+                }
+            }
             ExprKind::Lambda(l) => self.lambda(e.span, l)?,
             ExprKind::CallLambda { callee, args } => {
                 let f = self.expr(callee)?.at(ATOM);
@@ -82,9 +96,12 @@ impl Fx<'_> {
                 Text::new(code::chain(&operands, word), prec)
             }
             ExprKind::Compare { first, links } => self.compare(first, links)?,
-            ExprKind::Fail { name, args } => {
+            ExprKind::Fail { name, args, .. } => {
                 let mut all = vec![code::string(name)];
                 all.extend(self.exprs(args)?);
+                if let Some(types) = self.types_of(args) {
+                    all.push(format!("types: {types}"));
+                }
                 code::call("Spec.fail!", &all)
             }
             ExprKind::Hole(h) => code::call("Spec.hole!", &[code::string(h)]),
@@ -103,12 +120,54 @@ impl Fx<'_> {
                 }
                 code::call("Spec::Maps.of", &[code::list("", "[", &items, "]")])
             }
-            ExprKind::Range { lo, hi, inclusive } => {
-                let lo = self.expr(lo)?.at(ATOM);
-                let hi = self.expr(hi)?.at(ATOM);
-                Text::atom(format!("({lo}{}{hi})", if *inclusive { ".." } else { "..." }))
+            ExprKind::Range { lo, hi, inclusive } => self.range(lo, hi, *inclusive)?,
+            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
+                self.task_node(e)?
             }
+            ExprKind::Project { value, path } => {
+                let value = self.expr(value)?.at(ATOM);
+                Text::atom(self.access(&value, path))
+            }
+            ExprKind::Engine { op, args } => self.engine(e.span, *op, args)?,
+            ExprKind::Cast(x) => {
+                let given = self.expr(x)?;
+                match &e.ty {
+                    LTy::Word(w) if x.ty != e.ty => Text::atom(self.checked(&DTy::Word(*w), given.s, "a number")?),
+                    LTy::Date => code::call("Spec::Type::DATE.check", &[given.s, code::string("a sum")]),
+                    _ => given,
+                }
+            }
+            ExprKind::TryCall(x) => {
+                let tried = self.in_block(|fx| fx.value_lines(x))?;
+                code::block("Spec.outcome", &[], &tried)
+            }
+            ExprKind::Emit { .. }
+            | ExprKind::Start { .. }
+            | ExprKind::Liveness { .. }
+            | ExprKind::ToData(_)
+            | ExprKind::FromData { .. }
+            | ExprKind::Iter { .. } => return Err(self.g.unsupported(e.span, pending::name(&e.kind))),
         })
+    }
+
+    /// `lo..=hi` or `lo..<hi`. Ruby has no Range of what does not always compare, as a Float does not.
+    pub(crate) fn range(&mut self, lo: &Expr, hi: &Expr, inclusive: bool) -> R<Text> {
+        let named = *lo.ty.bare() != LTy::Int;
+        let (lo, hi) = (self.expr(lo)?, self.expr(hi)?);
+        if named {
+            return Ok(code::call("Spec::Interval.new", &[lo.s, hi.s, inclusive.to_string()]));
+        }
+        Ok(Text::atom(format!("({}{}{})", lo.at(ATOM), if inclusive { ".." } else { "..." }, hi.at(ATOM))))
+    }
+
+    /// The types of a refusal's data, where one of its values does not say its own.
+    pub(crate) fn types_of(&self, data: &[Expr]) -> Option<String> {
+        let types: Vec<Option<String>> = data.iter().map(|x| self.shown_as(&x.ty)).collect();
+        let named = |t: Option<String>| t.unwrap_or_else(|| "nil".into());
+        types
+            .iter()
+            .any(Option::is_some)
+            .then(|| code::list("", "[", &types.into_iter().map(named).collect::<Vec<_>>(), "]"))
     }
 
     fn operands(&mut self, e: &Expr, op: Logic, out: &mut Vec<String>) -> R<()> {
@@ -127,9 +186,9 @@ impl Fx<'_> {
     fn negated(&mut self, e: &Expr) -> R<Text> {
         use spec_lang_lir::Prim;
         match &e.kind {
-            ExprKind::Prim { op: Prim::Eq, args } => self.prim(Prim::Ne, args),
-            ExprKind::Prim { op: Prim::Ne, args } => self.prim(Prim::Eq, args),
-            ExprKind::Prim { op: Prim::Not, args } if args.len() == 1 => self.expr(&args[0]),
+            ExprKind::Prim { op: Prim::Eq, args, .. } => self.prim(Prim::Ne, args),
+            ExprKind::Prim { op: Prim::Ne, args, .. } => self.prim(Prim::Eq, args),
+            ExprKind::Prim { op: Prim::Not, args, .. } if args.len() == 1 => self.expr(&args[0]),
             _ => Ok(Text::new(format!("!{}", self.expr(e)?.at(ATOM)), UNARY)),
         }
     }
@@ -184,14 +243,20 @@ impl Fx<'_> {
                 Part::Show(x) => {
                     let c = self.expr(x)?;
                     let shown = match x.ty {
-                        LTy::Text | LTy::Int | LTy::Bool => c.s,
-                        _ => format!("Spec.show({})", c.s),
+                        LTy::Text | LTy::Url | LTy::Token | LTy::Int | LTy::Bool => c.s,
+                        LTy::Date => code::call("Spec::Dates.text", &[c.s]).s,
+                        _ => self.show(c.s, &x.ty),
                     };
                     body.push_str(&format!("#{{{shown}}}"));
                 }
             }
         }
         Ok(Text::atom(format!("\"{body}\"")))
+    }
+
+    /// A value as source. Its type goes with it where it does not say that itself.
+    pub(crate) fn show(&self, value: String, ty: &LTy) -> String {
+        code::call("Spec.show", &[Some(value), self.shown_as(ty)].into_iter().flatten().collect::<Vec<_>>()).s
     }
 
     fn construct(&mut self, e: &Expr, ty: TypeId, tag: Option<u32>, args: &[Option<Expr>]) -> R<Text> {
@@ -221,6 +286,20 @@ impl Fx<'_> {
             Text::atom(format!("{target}.new"))
         } else {
             code::call(&format!("{target}.new"), &items)
+        })
+    }
+
+    /// `m.map { |key, value| EntryIntText.new(key:, value:) }`.
+    fn entries(&mut self, e: &Expr, args: &[Expr]) -> R<Text> {
+        let ([map], LTy::List(entry)) = (args, &e.ty) else { return Err(self.g.unsupported(e.span, "these entries")) };
+        let LTy::Named(entry) = **entry else { return Err(self.g.unsupported(e.span, "an entry that is no record")) };
+        let head = format!("{}.map", self.expr(map)?.at(ATOM));
+        let made = format!("{}.new", self.type_ref(entry));
+        let members = self.g.names.members(entry, None).to_vec();
+        self.in_block(|fx| {
+            let params: Vec<String> = members.iter().map(|m| fx.fresh(m)).collect();
+            let given: Vec<String> = members.iter().zip(&params).map(|(m, p)| keyword(m, p)).collect();
+            Ok(code::block(&head, &params, &[code::call(&made, &given).s]))
         })
     }
 
@@ -258,6 +337,9 @@ impl Fx<'_> {
     }
 
     fn call_rule(&mut self, e: &Expr, r: RuleId, args: &[Option<Expr>]) -> R<Text> {
+        if self.outside_rules {
+            return self.call_outside(r, args);
+        }
         let d = self.g.lir.rule(r);
         let args = self.args(e.span, &d.params, args)?;
         Ok(self.call_named(&d.info, &args))
@@ -285,9 +367,9 @@ impl Fx<'_> {
                 right = Text::atom(format!("({name} = {})", right.s));
             }
             let link = if op.is_containment() {
-                self.prim_of(*op, vec![right, left])?
+                self.prim_of(*op, vec![right, left], false)?
             } else {
-                self.prim_of(*op, vec![left, right])?
+                self.prim_of(*op, vec![left, right], is_float(&x.ty))?
             };
             parts.push(link);
             left = next;

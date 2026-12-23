@@ -9,8 +9,8 @@
 use crate::class::params_text;
 use crate::facts::{Facts, Kind};
 use spec_lang_ir::{
-    Arg, Arm, BinOp, Block, Callee, CmpOp, DeclRef, Expect, Expr, ExprKind, Failure, InterpPart, LambdaBody, MutOp,
-    PatArg, Pattern, Place, PlaceRoot, PlaceStep, Stmt, StmtKind, TypeDef, UnOp,
+    Arg, Arm, BinOp, Block, Body, Callee, CmpOp, DeclRef, Expect, Expr, ExprKind, Failure, InterpPart, LambdaBody,
+    MutOp, NoteValue, PatArg, Pattern, Place, PlaceRoot, PlaceStep, Stmt, StmtKind, Trigger, TypeDef, UnOp,
 };
 use std::fmt::Write as _;
 
@@ -85,13 +85,15 @@ impl Printer<'_, '_> {
     fn callee(&self, callee: Callee) -> (String, Vec<String>) {
         let p = self.f.p;
         match callee {
-            Callee::Fn(id) => (self.name(DeclRef::Fn(id)), p.func(id).params.iter().map(|x| x.name.clone()).collect()),
+            Callee::Fn(id) => {
+                (self.name(DeclRef::Fn(id)), p.func(id).params.iter().map(|x| x.name.to_string()).collect())
+            }
             Callee::Rule(id) => {
-                (self.name(DeclRef::Rule(id)), p.rule(id).params.iter().map(|x| x.name.clone()).collect())
+                (self.name(DeclRef::Rule(id)), p.rule(id).params.iter().map(|x| x.name.to_string()).collect())
             }
             Callee::Record(id) => {
                 let names = match &p.ty(id).def {
-                    TypeDef::Record(fields) => fields.iter().map(|x| x.name.clone()).collect(),
+                    TypeDef::Record(fields) => fields.iter().map(|x| x.name.to_string()).collect(),
                     _ => Vec::new(),
                 };
                 (self.name(DeclRef::Type(id)), names)
@@ -100,7 +102,7 @@ impl Printer<'_, '_> {
                 let names = match &p.ty(id).def {
                     TypeDef::Sum(vs) => vs
                         .get(tag as usize)
-                        .map(|v| v.fields.iter().map(|x| x.name.clone()).collect())
+                        .map(|v| v.fields.iter().map(|x| x.name.to_string()).collect())
                         .unwrap_or_default(),
                     _ => Vec::new(),
                 };
@@ -108,8 +110,16 @@ impl Printer<'_, '_> {
             }
             Callee::Effect(e) => (
                 p.effect_name(e),
-                p.effect_op(e).into_iter().flat_map(|o| o.params.iter().flatten()).map(|x| x.name.clone()).collect(),
+                p.effect_op(e)
+                    .into_iter()
+                    .flat_map(|o| o.params.iter().flatten())
+                    .map(|x| x.name.to_string())
+                    .collect(),
             ),
+            Callee::Id => ("Id".to_string(), Vec::new()),
+            Callee::Token => ("Token".to_string(), Vec::new()),
+            Callee::Word(w) => (w.name().to_string(), Vec::new()),
+            Callee::OnType(w, on) => (format!("{}.{}", w.name(), on.name()), Vec::new()),
         }
     }
 
@@ -123,10 +133,10 @@ impl Printer<'_, '_> {
 
     fn failure(&self, x: &Failure) -> String {
         if x.args.is_empty() {
-            format!("fail {}", x.name)
+            format!("fail {}", x.error.name)
         } else {
-            let args: Vec<String> = x.args.iter().map(|a| self.expr(a, Level::Lowest)).collect();
-            format!("fail {}({})", x.name, args.join(", "))
+            let args: Vec<String> = x.args.iter().flatten().map(|a| self.expr(a, Level::Lowest)).collect();
+            format!("fail {}({})", x.error.name, args.join(", "))
         }
     }
 
@@ -141,21 +151,26 @@ impl Printer<'_, '_> {
     fn pattern(&self, pat: &Pattern) -> String {
         match pat {
             Pattern::Wild => "_".to_string(),
-            Pattern::Bind(n) => n.clone(),
+            Pattern::Bind(n, _) => n.to_string(),
             Pattern::Value(e) => self.expr(e, Level::Lowest),
-            Pattern::Variant { ty, tag, args } if args.is_empty() => self.f.variant_name(*ty, *tag),
-            Pattern::Variant { ty, tag, args } => {
+            Pattern::Variant { ty, tag, args, .. } if args.is_empty() => self.f.variant_name(*ty, *tag),
+            Pattern::Variant { ty, tag, args, .. } => {
                 format!("{}({})", self.f.variant_name(*ty, *tag), self.pat_args(args))
             }
-            Pattern::Tuple(ps) => format!("({})", ps.iter().map(|x| self.pattern(x)).collect::<Vec<_>>().join(", ")),
-            Pattern::Call { rule, args } => format!("{}({})", self.name(DeclRef::Rule(*rule)), self.pat_args(args)),
+            Pattern::Record { ty, args, .. } => format!("{}({})", self.name(DeclRef::Type(*ty)), self.pat_args(args)),
+            Pattern::Failure { error, args, .. } if args.is_empty() => error.name.clone(),
+            Pattern::Failure { error, args, .. } => format!("{}({})", error.name, self.pat_args(args)),
+            Pattern::Range { span, .. } => self.f.src(*span),
+            Pattern::Tuple(ps, _) => format!("({})", ps.iter().map(|x| self.pattern(x)).collect::<Vec<_>>().join(", ")),
+            Pattern::Call { rule, args, .. } => format!("{}({})", self.name(DeclRef::Rule(*rule)), self.pat_args(args)),
         }
     }
 
     fn place(&self, place: &Place) -> String {
         let mut s = match &place.root {
             PlaceRoot::State(id) => self.name(DeclRef::State(*id)),
-            PlaceRoot::Local { name, .. } => name.clone(),
+            PlaceRoot::Local { name, .. } => name.to_string(),
+            PlaceRoot::Device(id) => self.name(DeclRef::Device(*id)),
         };
         for step in &place.path {
             match step {
@@ -206,11 +221,11 @@ impl Printer<'_, '_> {
                 s.push('"');
                 atom(s)
             }
-            ExprKind::Local(n) => atom(n.clone()),
+            ExprKind::Local(n) => atom(n.to_string()),
             ExprKind::Const(id) => atom(self.name(DeclRef::Const(*id))),
             ExprKind::State(id) => atom(self.name(DeclRef::State(*id))),
             ExprKind::Variant { ty, tag } => atom(self.f.variant_name(*ty, *tag)),
-            ExprKind::Call { callee, args } => {
+            ExprKind::Call { callee, args, .. } => {
                 let (name, names) = self.callee(*callee);
                 atom(format!("{name}({})", self.args(args, &names)))
             }
@@ -230,7 +245,7 @@ impl Printer<'_, '_> {
                     fields.iter().map(|(n, v)| format!("{n}: {}", self.expr(v, Level::Lowest))).collect();
                 atom(format!("{}.with({})", self.expr(recv, Level::Postfix), fs.join(", ")))
             }
-            ExprKind::Is { value, pattern } => {
+            ExprKind::Is { value, pattern, .. } => {
                 (format!("{} is {}", self.expr(value, Level::Range), self.pattern(pattern)), Level::Compare)
             }
             ExprKind::Unary(op, x) => match op {
@@ -311,8 +326,8 @@ impl Printer<'_, '_> {
             ExprKind::Lambda(id) => {
                 let l = self.f.p.lambda(*id);
                 let params = match l.params.as_slice() {
-                    [one] => one.clone(),
-                    many => format!("({})", many.join(", ")),
+                    [one] => one.to_string(),
+                    many => format!("({})", many.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")),
                 };
                 let body = match &l.body {
                     LambdaBody::Expr(x) => self.expr(x, Level::Implies),
@@ -342,8 +357,34 @@ impl Printer<'_, '_> {
                 atom(format!("match {} {{ {} }}", self.expr(scrutinee, Level::Implies), arms.join("; ")))
             }
             ExprKind::Block(b) => atom(self.inline_block(b)),
+            ExprKind::Premise(x) => self.expr_level(x),
             ExprKind::EffectRead(e) => atom(self.f.p.effect_name(*e)),
-            ExprKind::Hole(n) => atom(format!("?{n}")),
+            ExprKind::Hole { name, .. } => atom(format!("?{name}")),
+            // Pseudocode has no words of its own for these: they read as they are written.
+            ExprKind::Num(_)
+            | ExprKind::Quant(..)
+            | ExprKind::Lit(_)
+            | ExprKind::Generic(_)
+            | ExprKind::TryCall(_)
+            | ExprKind::ArrayFill(_)
+            | ExprKind::Old(_)
+            | ExprKind::Emit { .. }
+            | ExprKind::Start { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. }
+            | ExprKind::Liveness { .. }
+            | ExprKind::Take { .. }
+            | ExprKind::Mint { .. }
+            | ExprKind::Atomic { .. }
+            | ExprKind::Device { .. }
+            | ExprKind::DeviceWrites(_)
+            | ExprKind::LiveValues { .. } => atom(self.f.src(e.span)),
+            ExprKind::Around { x, by } => {
+                (format!("{} ± {}", self.expr(x, Level::Mul), self.expr(by, Level::Mul)), Level::Add)
+            }
+            ExprKind::Borrow { mutable, place } => {
+                (format!("{} {}", if *mutable { "mut" } else { "ref" }, self.place(place)), Level::Unary)
+            }
         }
     }
 
@@ -368,6 +409,15 @@ impl Printer<'_, '_> {
         }
         self.depth -= 1;
         self.line("end");
+    }
+
+    /// What a declaration runs. A body that is not here is a hole.
+    fn run(&mut self, body: &Body, name: &str) {
+        match body {
+            Body::Define(e) | Body::Machine(e) => self.body(e),
+            Body::Declared => self.line(&format!("return ?{name}")),
+            Body::Foreign(_) | Body::Native(_) => self.line("return ?foreign"),
+        }
     }
 
     /// The body of a `fn` or `rule`: a block is its statements, a `match` is
@@ -411,6 +461,24 @@ impl Printer<'_, '_> {
                     MutOp::Remove => format!("remove {args} from {place}"),
                 };
                 self.line(&text);
+            }
+            StmtKind::MemberCall { place, name, args } => {
+                let text = format!("do {}.{name}({})", self.place(place), self.dyn_args(args));
+                self.line(&text);
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                let head = format!("match {}", self.expr(scrutinee, Level::Lowest));
+                self.line(&head);
+                self.depth += 1;
+                for a in arms {
+                    let case = format!("case {}:", self.pattern(&a.pattern));
+                    self.line(&case);
+                    self.depth += 1;
+                    self.block(&a.body);
+                    self.depth -= 1;
+                }
+                self.depth -= 1;
+                self.line("end");
             }
             StmtKind::Expr(e) => match &e.kind {
                 ExprKind::Call { callee: Callee::Effect(_), .. } => {
@@ -470,7 +538,7 @@ impl Printer<'_, '_> {
                 let subject = self.expr(subject, Level::Lowest);
                 let text = match expect {
                     Expect::Value(v) => format!("expect {subject} gives {}", self.expr(v, Level::Lowest)),
-                    Expect::Fail(x) => format!("expect {subject} refused with {}", x.name),
+                    Expect::Fail(x) => format!("expect {subject} refused with {}", x.error.name),
                 };
                 self.line(&text);
             }
@@ -494,36 +562,40 @@ impl Printer<'_, '_> {
                 self.line(&format!("function {}({}){result}", d.name, params_text(&x.params, f)));
                 self.depth += 1;
                 self.why(i);
-                self.body(&x.body);
+                self.run(&x.body, &x.info.name);
                 self.depth -= 1;
                 self.line("end");
             }
             DeclRef::Rule(id) => {
                 let x = f.p.rule(id);
                 let result = x.result.as_ref().map(|t| format!(" → {}", f.ty_text(t))).unwrap_or_default();
-                self.line(&format!("rule {}({}){result}", d.name, params_text(&x.params, f)));
+                self.line(&format!("{} {}({}){result}", x.kind.as_str(), d.name, params_text(&x.params, f)));
                 self.depth += 1;
                 self.why(i);
                 for t in &x.triggers {
-                    // `on command "add"`: each argument after its parameter's name.
-                    let args: Vec<String> = t
-                        .args
-                        .iter()
-                        .map(|a| match &a.value {
-                            spec_lang_ir::NoteValue::Text(s) => format!("{} {}", a.param, quote(s)),
-                            v => format!("{} {v}", a.param),
-                        })
-                        .collect();
-                    self.line(&format!("on {}", args.join(", ")));
+                    let text = match t {
+                        Trigger::Event { event, .. } => self.name(DeclRef::Event(*event)),
+                        // `on command "add"`: each argument after its parameter's name.
+                        Trigger::Word { word, .. } => {
+                            let args = word.args.iter().map(|a| match &a.value {
+                                NoteValue::Text(s) => format!("{} {}", a.param, quote(s)),
+                                NoteValue::Value(e) | NoteValue::Expr(e) => format!("{} {}", a.param, f.src(e.span)),
+                                v => format!("{} {v}", a.param),
+                            });
+                            args.collect::<Vec<_>>().join(", ")
+                        }
+                    };
+                    self.line(&format!("on {text}"));
                 }
                 if !x.uses.is_empty() {
                     self.line(&format!("uses {}", x.uses.join(", ")));
                 }
-                for g in &x.guards {
-                    let text = format!("require {} else fail {}", self.expr(&g.cond, Level::Implies), g.error);
+                for (_, g) in x.clauses() {
+                    let text =
+                        format!("require {} else fail {}", self.expr(&g.cond, Level::Implies), g.error.error.name);
                     self.line(&text);
                 }
-                self.body(&x.body);
+                self.run(&x.body, &x.info.name);
                 self.depth -= 1;
                 self.line("end");
             }
@@ -539,12 +611,22 @@ impl Printer<'_, '_> {
                 let text = format!("constant {} = {}", d.name, self.expr(&f.p.constant(id).value, Level::Lowest));
                 self.line(&text);
             }
-            DeclRef::Type(_) | DeclRef::Test(_) | DeclRef::Law(_) | DeclRef::App(_) => {}
+            DeclRef::Type(_)
+            | DeclRef::Test(_)
+            | DeclRef::Law(_)
+            | DeclRef::App(_)
+            | DeclRef::Event(_)
+            | DeclRef::Flow(_)
+            | DeclRef::Handler(_)
+            | DeclRef::Pretend(_)
+            | DeclRef::Note(_)
+            | DeclRef::Kind(_)
+            | DeclRef::Device(_) => {}
         }
     }
 }
 
-/// One declaration as pseudocode; empty for a kind that has none (types, tests, laws, apps).
+/// One declaration as pseudocode; empty for a kind that has none: all but `fn`, `rule`, `state` and `const`.
 pub fn pseudo_decl(f: &Facts<'_>, i: usize) -> String {
     let mut p = Printer { f, out: String::new(), depth: 0 };
     p.decl(i);

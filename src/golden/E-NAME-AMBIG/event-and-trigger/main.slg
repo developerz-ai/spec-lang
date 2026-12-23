@@ -1,0 +1,5 @@
+use game;
+event tick(count: Int);
+rule go() = { tick.emit(1); }
+@on(tick) //~ E-NAME-AMBIG
+rule hear(count: Int) = { }

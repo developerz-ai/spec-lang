@@ -1,8 +1,10 @@
 // How far each example program of the design gets in the toolchain, as the documents have it: the measure of what is
-// left to build. A program that is all green today must stay so: `--floor` compares with scripts/programs/green.txt.
-// Usage: bin/programs [name]... [--floor]
+// left to build. A program that is green stays so: scripts/programs/green.txt names them, and only grows.
+// Usage: bin/programs --help
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+import { replyOf } from "../corpus/reply.ts";
 import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
@@ -12,6 +14,22 @@ const TOURS = ["docs/idea/24-examples.md", "docs/idea/15-domain-tour.md"];
 const POCS = "docs/pocs/*/program.md";
 const FLOOR = "scripts/programs/green.txt";
 const WORK = join(ROOT, "tmp/programs");
+
+/** A check that passed and had nothing to ask: no call of a traced rule was accepted, no left side ever held. */
+const VACUOUS = "E-VACUOUS";
+
+const HELP = `Usage: bin/programs [name]... [--floor] [--add]
+
+Runs each larger program of the docs, as its document has it, through \`spec-lang test\`, and says how far it gets:
+its name, the stage it reached (parse, check, test, vacuous, green), the checks that passed, and the codes that stopped
+it. A program whose checks all pass and one of which asked nothing (${VACUOUS}) is vacuous and not green.
+With names: only those, each with the first thing that stopped it.
+
+  --floor    exit 1 when a program that ${FLOOR} names is not green any more
+  --add      write the green ones that it does not name into it; it never takes one out
+  --help     this text
+
+The binary is the one in SPEC_LANG, or else what bin/toolchain builds.`;
 
 export type Example = { name: string; from: string; source: string };
 
@@ -43,37 +61,21 @@ export type Result = {
   first?: string;
 };
 
-type Diagnostic = { severity: string; code: string; message: string; span?: { start: { line: number } } };
-type Line = Partial<Diagnostic> & {
-  stage: string;
-  status?: string;
-  decl?: string;
-  checks?: number;
-  passed?: number;
-  diagnostic?: Diagnostic | null;
-};
-
 /** What `spec-lang test --json` said: the last stage it reached, and what stopped it there. */
 export function read(output: string): Result {
-  const lines = output
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as Line);
-  const summary = lines.find((l) => l.stage === "summary");
-  const checks = summary?.checks ?? 0;
-  const passed = summary?.passed ?? 0;
-  const failed = lines.find((l) => l.status === "error");
-  const problems = lines.flatMap((l) => {
-    if (l.severity === "error") return [l as Diagnostic];
-    return l.decl && l.status !== "pass" && l.diagnostic ? [l.diagnostic] : [];
-  });
+  const reply = replyOf(output);
+  if (!reply) return { stage: "crashed", passed: 0, checks: 0, codes: [] };
+  const { stage, checks = [], counts } = reply.result;
+  const problems = reply.diagnostics.filter((d) => d.severity !== "warning" || d.code === VACUOUS);
   const count = new Map<string, number>();
   for (const { code } of problems) count.set(code, (count.get(code) ?? 0) + 1);
   const [one] = problems;
+  const passed = counts?.passed ?? 0;
+  const pass = count.has(VACUOUS) ? "vacuous" : "green";
   return {
-    stage: failed?.stage ?? (summary ? (passed === checks ? "green" : "test") : "crashed"),
+    stage: stage === "test" && passed === checks.length ? pass : stage,
     passed,
-    checks,
+    checks: checks.length,
     codes: [...count].sort(([, a], [, b]) => b - a),
     ...(one && { first: `${one.span ? `line ${one.span.start.line}: ` : ""}${one.message}` }),
   };
@@ -106,9 +108,29 @@ function row(e: Example, r: Result): string {
   return [...cells, r.codes.map(([code, n]) => (n > 1 ? `${code} x${n}` : code)).join(", ")].join(" ").trimEnd();
 }
 
+/** What the list of green programs says against a run of `ran`: those it lost, those it does not name yet, and the list
+ * with them, in the order of the documents. A name that no document has any more is lost: whoever renames one says so. */
+export function compare(kept: string[], green: string[], all: string[], ran: string[]) {
+  const lost = kept.filter((n) => !green.includes(n) && (ran.includes(n) || !all.includes(n)));
+  const won = green.filter((n) => !kept.includes(n));
+  const gone = kept.filter((n) => !all.includes(n));
+  return { lost, won, names: [...all.filter((n) => kept.includes(n) || won.includes(n)), ...gone] };
+}
+
 async function main(args: string[]): Promise<number> {
-  const floor = args.includes("--floor");
-  const names = args.filter((a) => a !== "--floor");
+  const { values, positionals: names } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      help: { type: "boolean", short: "h" },
+      floor: { type: "boolean", default: false },
+      add: { type: "boolean", default: false },
+    },
+  });
+  if (values.help) {
+    console.log(HELP);
+    return 0;
+  }
   const all = examples();
   const unknown = names.find((n) => !all.some((e) => e.name === n));
   if (unknown) {
@@ -124,13 +146,23 @@ async function main(args: string[]): Promise<number> {
   }
   const green = results.filter(({ r }) => r.stage === "green").map(({ e }) => e.name);
   console.log(`\n${green.length} of ${chosen.length} green`);
-  if (!floor) return 0;
-  const kept = readFileSync(join(ROOT, FLOOR), "utf8").split("\n").filter(Boolean);
-  const lost = kept.filter((n) => chosen.some((e) => e.name === n) && !green.includes(n));
-  const won = green.filter((n) => !kept.includes(n));
-  if (lost.length) console.error(`no longer green: ${lost.join(" ")}`);
-  if (won.length) console.error(`green and not in ${FLOOR}, add: ${won.join(" ")}`);
-  return lost.length || won.length ? 1 : 0;
+  const file = join(ROOT, FLOOR);
+  const kept = readFileSync(file, "utf8").split("\n").filter(Boolean);
+  const {
+    lost,
+    won,
+    names: grown,
+  } = compare(
+    kept,
+    green,
+    all.map((e) => e.name),
+    chosen.map((e) => e.name),
+  );
+  if (won.length && values.add) writeFileSync(file, `${grown.join("\n")}\n`);
+  if (won.length) console.log(values.add ? `added to ${FLOOR}: ${won.join(" ")}` : `green and not in ${FLOOR}: ${won.join(" ")} (--add)`);
+  if (!values.floor || !lost.length) return 0;
+  console.error(`no longer green: ${lost.join(" ")}`);
+  return 1;
 }
 
 if (import.meta.main) {

@@ -129,6 +129,14 @@ fn ratio_is_the_nearest_float() {
 }
 
 #[test]
+fn the_exact_value_is_a_fraction_that_fits() {
+    let most = 2f64.powi(127);
+    assert_eq!(f(-most).exact(), Ok(Ratio::from(i128::MIN)));
+    assert_eq!(f(most).exact(), Err(ArithError::TooLarge));
+    assert_eq!(f(-0.75).exact(), Ratio::new(-3, 4));
+}
+
+#[test]
 fn round_of_halves_edges_and_no_numbers() {
     let all = |x: f64| Rounding::ALL.map(|mode| f(x).round(mode));
     assert_eq!(all(2.5), [2, 3, 2, 3, 2, 3].map(Ok));

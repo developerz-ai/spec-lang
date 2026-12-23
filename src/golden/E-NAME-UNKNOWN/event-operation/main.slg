@@ -1,0 +1,5 @@
+event said(n: Int);
+rule say() = { said.emit(1); }
+rule send() = { said.send(1); } //~ E-NAME-UNKNOWN
+@on(said)
+rule hear(n: Int) = { }

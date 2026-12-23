@@ -36,7 +36,7 @@ impl Token<'_> {
 /// Longest first, so that `=>` is never read as `=`.
 const PUNCT: &[&str] = &[
     "...", "===", "!==", "=>", "==", "!=", "<=", ">=", "&&", "||", "{", "}", "(", ")", "[", "]", "<", ">", "=", ":",
-    ";", ",", ".", "?", "|", "!", "+", "-", "*",
+    ";", ",", ".", "?", "|", "!", "+", "-", "*", "/",
 ];
 
 /// The tokens of `text`, the last of kind `End`; what is wrong, when it is not a text this printer writes.
@@ -49,6 +49,23 @@ pub fn tokens(text: &str) -> Result<Vec<Token<'_>>, String> {
 /// The line `at` is on, from 1.
 pub fn line_of(text: &str, at: usize) -> usize {
     text[..at.min(text.len())].matches('\n').count() + 1
+}
+
+/// The length of the number `text` starts with: `12n`, `0.5`, `1.5e-7`. The `.` of `xs[0].size` is no part of one.
+fn number(text: &str) -> usize {
+    let digits = |at: usize| {
+        let rest = &text[at..];
+        at + rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len())
+    };
+    let is_digit = |at: usize| text[at..].starts_with(|c: char| c.is_ascii_digit());
+    let mut end = digits(0);
+    if text[end..].starts_with('.') && is_digit(end + 1) {
+        end = digits(end + 1);
+    }
+    if text[..end].ends_with('e') && text[end..].starts_with('-') && is_digit(end + 1) {
+        end = digits(end + 1);
+    }
+    end
 }
 
 struct Lexer<'t> {
@@ -81,7 +98,7 @@ impl<'t> Lexer<'t> {
             } else if first == '"' || first == '\'' {
                 self.push(Kind::Text, quoted(rest, first).ok_or("a text is not closed")?, breaks);
             } else if first.is_ascii_digit() {
-                let len = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
+                let len = number(rest);
                 let kind = if rest[..len].ends_with('n') { Kind::BigInt } else { Kind::Number };
                 self.push(kind, len, breaks);
             } else if is_name(first) || first == '#' {

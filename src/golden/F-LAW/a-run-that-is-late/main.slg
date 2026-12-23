@@ -1,0 +1,19 @@
+// Time passes between two steps of a run, whatever it was due for: the second note may come later. That a run is never
+// late is not true, and `run.due` stays what it was.
+use jobs;
+
+type Note(due: Time, at: Time);
+
+state notes: List[Note];
+
+rule note(due: Time) = {
+  notes.push(Note(due, at: now()));
+}
+
+task both() = {
+  note(run.due);
+  note(run.due);
+}
+
+law nothing_is_late(t: Trace[both]) =
+  t.states.first.notes == [] implies t.states.all(w => w.notes.all(it.due == it.at)); //~ F-LAW

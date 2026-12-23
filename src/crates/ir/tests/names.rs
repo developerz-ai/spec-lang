@@ -48,7 +48,7 @@ fn load(modules: &[(&str, &str)]) -> Program {
     let sources = modules.iter().map(|(name, text)| (name.to_string(), format!("{name}.slg"), text.to_string()));
     let files = [("vocab", VOCAB), ("pretend", PRETEND)]
         .map(|(name, text)| (PathBuf::from(format!("libs/box/{name}.slg")), text.to_string()));
-    let libs = LibPath { dirs: vec!["libs".into()], files: files.into() };
+    let libs = LibPath { dirs: vec!["libs".into()], files: files.into(), bundled: false };
     load_sources_with(sources.collect(), &libs).unwrap_or_else(|e| panic!("{}", e.render()))
 }
 
@@ -65,8 +65,7 @@ fn meaning(p: &Program, to: &NameTarget) -> String {
             let at = p.location(*bound);
             format!("local {}:{} `{}`", at.line, at.col, p.snippet(*bound))
         }
-        NameTarget::Handler(h) => format!("handler {}", p.handler(*h).name),
-        NameTarget::Note { library } => format!("note of {library}"),
+        NameTarget::Op(e) => format!("operation {}", p.effect_name(*e)),
     }
 }
 
@@ -121,10 +120,10 @@ fn every_way_to_name_something_is_recorded() {
 4 add = yard.board.add
 4 board = module yard.board
 4 clear = yard.board.clear
-5 knock = note of box
+5 knock = box.knock
 5 board = module yard.board
 5 tasks = yard.board.tasks
-5 ink = handler pen
+5 ink = box.pen
 5 draw = yard.app.draw
 6 last = local 6:7 `last`
 6 limits = yard.app.limits
@@ -135,7 +134,8 @@ fn every_way_to_name_something_is_recorded() {
 8 board = module yard.board
 8 add = yard.board.add
 8 last = local 6:7 `last`
-9 pen = handler pen
+9 pen = box.pen
+9 dot = operation pen.dot
 9 last = local 6:7 `last`
 11 limits = yard.app.limits
 11 k = local 11:11 `k`
@@ -158,7 +158,8 @@ fn every_way_to_name_something_is_recorded() {
 13 busy = yard.board.busy
 13 drawn = yard.app.drawn
 13 draw = yard.app.draw
-13 pen = handler pen
+13 pen = box.pen
+13 dots = operation pen.dots
 13 when = yard.app.when
 13 Done = Status.Done
 14 kept = yard.app.kept
@@ -168,7 +169,7 @@ fn every_way_to_name_something_is_recorded() {
 14 t = local 14:10 `t`
 14 board = module yard.board
 14 tasks = yard.board.tasks
-15 box = note of box
+15 box = box.box
 15 yard = yard.app.yard
 15 draw = yard.app.draw
 ";
@@ -176,13 +177,16 @@ fn every_way_to_name_something_is_recorded() {
 }
 
 #[test]
-fn a_pretend_binds_words_of_its_own_file() {
+fn a_word_in_a_pretend_means_something_too() {
     let p = load(&[("yard.board", BOARD), ("yard.app", APP)]);
     let of = |n: &&NameUse| p.sources.get(n.span.file).unwrap().path.ends_with("pretend.slg");
     let rows = p.names.iter().filter(of).map(|n| (p.snippet(n.span), meaning(&p, &n.to)));
-    let (seen, at) = ("local 1:17 `seen`".to_string(), "local 1:55 `at`".to_string());
-    let words = [("seen", &seen), ("at", &at), ("seen", &seen), ("at", &at), ("seen", &seen)];
-    assert_eq!(rows.collect::<Vec<_>>(), words.map(|(word, to)| (word, to.clone())));
+    let words = rows.map(|(word, to)| format!("{word} = {to}")).collect::<Vec<_>>();
+    let seen = "seen = local 1:17 `seen`";
+    let at = "at = local 1:55 `at`";
+    let dot = ["pen = box.pen", "dot = operation pen.dot", at, seen, at];
+    let dots = ["pen = box.pen", "dots = operation pen.dots", seen];
+    assert_eq!(words, [&["Pretend = box.Pretend", seen][..], &dot, &dots].concat());
 }
 
 /// A label calls a module by the last part of its name, and never the one it stands in.
@@ -230,27 +234,36 @@ fn a_word_is_the_name_of_what_it_means() {
         for n in &p.names {
             let word = p.snippet(n.span);
             let right = match &n.to {
-                NameTarget::Decl(d) => p.info(*d).name == word,
+                NameTarget::Decl(DeclRef::Handler(h)) => {
+                    let handler = p.handler(*h);
+                    handler.info.name == word || handler.labels.iter().any(|l| l.starts_with(&format!("{word}.")))
+                }
+                // A member is called by its own name behind that of its type, and `up` in `seats.up` is a part of the use
+                // `counter seats`.
+                NameTarget::Decl(d) if p.is_part(*d) => p.info(*d).name.ends_with(&format!(".{word}")),
+                NameTarget::Decl(d) => p.info(*d).name.rsplit('.').next() == Some(word),
                 NameTarget::Variant(..) => meaning(&p, &n.to).ends_with(&format!(".{word}")),
                 NameTarget::Module(m) => format!(".{}", p.module(*m).name).ends_with(&format!(".{word}")),
-                NameTarget::Local(bound) if ["it", "self"].contains(&word) => {
+                NameTarget::Local(bound) if ["it", "self", "result"].contains(&word) && p.snippet(*bound) != word => {
                     bound.file == n.span.file && bound.lo <= n.span.lo && n.span.hi <= bound.hi
                 }
                 NameTarget::Local(bound) => {
                     let binder = p.name_at(bound.file, bound.lo).unwrap();
                     p.snippet(*bound) == word && binder.span == *bound && binder.to == n.to
                 }
-                NameTarget::Handler(h) => {
-                    let handler = p.handler(*h);
-                    handler.name == word || handler.labels.iter().any(|l| l.starts_with(&format!("{word}.")))
-                }
-                NameTarget::Note { library } => p.library(library).unwrap().note(word).is_some(),
+                NameTarget::Op(e) => p.effect_op(*e).unwrap().name == word,
             };
             assert!(right, "{}: `{word}` is not {}", p.location(n.span), meaning(&p, &n.to));
         }
         for d in p.modules.iter().skip(1).flat_map(|m| &m.decls) {
             let info = p.info(*d);
-            assert_eq!(p.name_at(info.name_span.file, info.name_span.lo).unwrap().to, NameTarget::Decl(*d));
+            let named = p.name_at(info.name_span.file, info.name_span.lo).unwrap().to;
+            if p.is_part(*d) {
+                // Its name is that of the use, whose tree it is of.
+                assert!(named != NameTarget::Decl(*d) && p.ast_of(*d).is_none(), "{}", info.name);
+                continue;
+            }
+            assert_eq!(named, NameTarget::Decl(*d));
             assert_eq!(p.ast_of(*d).unwrap().span, info.span);
             let why = info.why_span.map(|s| p.snippet(s));
             assert_eq!(why.is_some_and(|w| w.starts_with("@why(")), info.why.is_some(), "{}", info.name);

@@ -61,7 +61,4 @@ Parsed parse(const std::vector<Command>& commands, const std::vector<std::string
 // One argument as a value of a declared type, or nothing when it is not one.
 std::optional<rt::Data> parse_value(const rt::meta::Type& type, std::string_view text);
 
-// Whether the bytes are well-formed UTF-8 (no surrogate, no overlong form, nothing past U+10FFFF).
-bool is_utf8(std::string_view bytes);
-
 }  // namespace lib::cli

@@ -1,0 +1,43 @@
+// sample.divisor: an example in the shape of a proof of concept: a rule, its cases, a state and what must hold of it.
+// Read it, then write yours in its place.
+
+use cli;
+
+pub type Size = Int where self >= 0;
+
+state asked: Size = 0;
+
+@why("Euclid: what divides both also divides the remainder, and remainders shrink to 0")
+@cases((1071, 462) -> 21, (7, 0) -> 7, (0, 0) -> 0)
+pub fn gcd(a: Size, b: Size) -> Size = if b == 0 then a else gcd(a: b, b: a mod b);
+
+@why("the answer on one line, and one more question counted")
+@on(cli("gcd"))
+@uses(asked.write, out.write)
+pub rule ask(a: Size, b: Size) = {
+  asked = asked + 1;
+  out.line("{gcd(a, b: b)}");
+}
+
+@why("how many questions were answered so far")
+@on(cli("asked"))
+@uses(asked.read, out.write)
+pub rule tell() = {
+  out.line("{asked}");
+}
+
+test one_question = {
+  ask(12, b: 18);
+  tell();
+  assert out.text == "6\n1\n";
+}
+
+@why("a common divisor, which is what makes it an answer")
+test divides_both(a: Size, b: Size) = {
+  let d = gcd(a, b: b);
+  assert d == 0 or (a mod d == 0 and b mod d == 0);
+}
+
+@why("every question counts once")
+law counted_once(t: Trace[ask]) =
+  t.steps.all(it.after.asked == it.before.asked + 1);

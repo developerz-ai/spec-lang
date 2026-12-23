@@ -1,0 +1,14 @@
+fn one(n: Int) -> Text = n; //~ E-TYPE-MISMATCH
+fn two(n: Int) -> Int = if n > 0 then n else "none"; //~ E-TYPE-MISMATCH
+fn three(n: Int) -> Int = {
+  if n > 0 { return n; }
+} //~ E-TYPE-MISMATCH
+fn four(n: Int) -> Int = {
+  return "four"; //~ E-TYPE-MISMATCH
+}
+@cases(1 -> "one") //~ E-TYPE-MISMATCH
+fn five(n: Int) -> Int = n;
+@cases(1 -> (),
+       1 -> 1) //~ E-TYPE-MISMATCH
+test nothing(n: Int) = { assert n == 1; }
+test all = { assert one(1) == "1" and two(1) == 1 and three(1) == 1 and four(1) == 1 and five(1) == 1; }

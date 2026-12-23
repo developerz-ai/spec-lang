@@ -19,7 +19,7 @@ Projected by hand by **Claude Opus 5.5** (`claude-opus-5-5`), standing in for `s
 | `todo.render` | `render/render` (`mark badge urgency rank` constexpr in the header; `tag_text line`) |
 | `todo.board` | `board/world.hpp`, `board/errors.hpp`, `board/rules.hpp`; one source per rule (`add list done_reopen rename remove clear stats`) |
 | `cli` vocabulary | `cli/params.hpp` (constexpr parameter table), `cli/help.hpp` (consteval help), `cli/command.hpp`, `cli/parser`, `cli/dispatch`, `cli/exit_code.hpp` |
-| `@store` | `store/fd.hpp` (RAII), `store/json_lexer`, `store/decode`, `store/encode`, `store/lock`, `store/file` |
+| `@store` | `store/fd.hpp` (RAII), `store/json_lexer`, `store/decode`, `store/encode`, `store/states`, `store/lock`, `store/file` |
 | `app TodoCpp` | `app/program` (parse, lock, load, rule, store, lines), `app/main.cpp` (argv, `TODO_STORE`, two writes) |
 
 CMake targets enforce the purity rule: `todo_domain` (model, render, board) links nothing; `todo_store` and `todo_cli` link only the domain; `todo_app` joins them.
@@ -64,7 +64,7 @@ Each one is licensed by a fact the spec states, which a compiler would know with
 | Shared `flock` and no write path for `list`, `stats` | `@uses(tasks.read, out.write)` on both: no write effect | Not measured separately (concurrent readers do not wait on each other: `store_files` test `shared_readers_share`). |
 | Read rules return lines, not a world | same read set; makes `reads_change_nothing` hold by type | none at run time; a law that cannot fail. |
 | `stats` reads with a fused validator that keeps only two counters (no `Task`, no `std::map`, no title copies) | `stats` reads only `status` and `tasks.size`; the contract still requires the whole store be validated, so it is | 50 000 tasks, 5.4 MB store, hyperfine `-N -w 5 -r 40`, ext4: `stats` 14.3 ms ± 0.9, `list --all --tag nomatch` (full decode, prints one line) 31.1 ms ± 2.0. Same validation, so the gap is materialisation. |
-| Schema-driven reader: no JSON tree; every unknown key or wrong value type rejects at once | section 3 fixes every key and type, so anything else is unreadable | not measured against a tree reader. |
+| Schema-driven reader: no JSON tree; every unknown key or wrong value type rejects at once. Only then does `states.cpp` read a refused store as any JSON, for the state to name | section 3 fixes every key and type, so anything else is unreadable | not measured against a tree reader. |
 | Zero-copy strings: a string without escapes is a `string_view` into the one read buffer; escaped strings decode into reused scratch buffers; tags are 32-byte inline values | `is_tag` bounds a tag to 32 ASCII bytes; titles are only kept by the full decode | not measured separately. |
 | One `read` of the whole file, sized by `fstat` | the store is one small file read once per run | not measured. |
 | UTF-8 validation of the whole buffer up front with an 8-byte ASCII fast path, then raw copy inside strings | section 3: JSON is UTF-8; titles are mostly ASCII | not measured. |
@@ -81,7 +81,7 @@ Every number above is one run of hyperfine on one machine (x86-64, ext4); none i
 - **Exact `Int` for task numbers on the command line.** Kept for every observable, not for the value (see open choices).
 - **"On an error the world is unchanged" if the directory `fsync` fails.** The `rename` has already happened, so the new store is visible while the run reports `unwritable`, exit 3. Linux reports this only on an I/O error.
 - **Atomicity against a crash between `rename` and the directory `fsync`.** The store is then the old or the new one, never a mix; which one survives is up to the file system.
-- **`Contended` timing.** 5 s is measured on the monotonic clock from the first try; the last try can land up to one interval (10 ms) later.
+- **`Contended` timing.** 30 s are measured on the monotonic clock from the first try; the last try is made when they are over.
 
 ## Disagreements
 

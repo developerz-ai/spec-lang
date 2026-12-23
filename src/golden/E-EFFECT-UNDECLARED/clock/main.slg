@@ -1,0 +1,5 @@
+state n: Int = 0;
+@uses(n.write)
+pub rule stamp() = { if now() > 5s { n = 1; } } //~ E-EFFECT-UNDECLARED
+@uses(n.write, clock.read)
+pub rule stamp_and_say() = { if now() > 5s { n = 1; } }

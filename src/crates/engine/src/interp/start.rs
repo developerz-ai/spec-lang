@@ -1,28 +1,68 @@
 //! The initial world.
 
-use super::{DEFAULT_BUDGET, Interp};
+use super::constants::Constants;
+use super::{Interp, Shared};
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
+use crate::machine::Machine;
 use crate::value::Value;
+use crate::watch::Fuel;
 use crate::world::World;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
+use spec_lang_types::Checked;
 use spec_lang_world::stack;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 impl<'p> Interp<'p> {
-    /// An interpreter at the initial world: every state at its initial value.
-    pub fn new(prog: &'p Program) -> Halted<Self> {
+    /// An interpreter at the initial world: every state at its initial value. What another one of the `program` has
+    /// worked out is not worked out again.
+    pub fn new(program: &'p Checked) -> Halted<Self> {
+        let prog = &program.prog;
+        let shared = program.found::<Shared>().cloned().unwrap_or_default();
+        let queries = (0..).map(FnId).zip(&prog.fns).filter(|(_, f)| !f.access.is_empty()).map(|(f, _)| f);
         let mut it = Interp {
             prog,
-            world: World { states: Vec::new() },
+            typed: &program.typed,
+            labels: &program.labels,
+            world: World::default(),
             handlers: Vec::new(),
-            consts: vec![None; prog.consts.len()],
-            steps_left: DEFAULT_BUDGET,
+            machine: Machine::default(),
+            constants: Constants::none_of(prog.consts.len(), shared.clone()),
+            fuel: Fuel::of(None),
             depth_left: stack::depth_limit(),
+            shapes: Rc::new(Shapes::of(prog)),
+            stands: prog.stands().into(),
+            caller: prog.states.iter().any(|s| !s.access.is_empty()).then(|| Name::new("by")),
+            queries: Rc::new(queries.map(|f| (f, prog.rows_asked(DeclRef::Fn(f)))).collect()),
             record: None,
+            stopped: 0,
+            watch: None,
+            names: None,
         };
+        if !shared.starts(&mut it) {
+            let started = it.started();
+            shared.tell_begins(started.is_ok());
+            it = started?;
+            shared.tell_start(&it);
+        }
+        Ok(it)
+    }
+
+    /// Whether the program has an initial world.
+    pub fn starts(program: &'p Checked) -> bool {
+        let known = program.found::<Shared>().and_then(Shared::begins);
+        known.unwrap_or_else(|| Interp::new(program).is_ok())
+    }
+
+    /// Whether it has one is known from before: nobody has to make it to find out.
+    pub fn tell_starts(program: &'p Checked, starts: bool) {
+        program.found::<Shared>().into_iter().for_each(|shared| shared.tell_begins(starts));
+    }
+
+    fn started(self) -> Halted<Self> {
+        let (prog, mut it) = (self.prog, self);
         let mut states = Vec::new();
         for s in &prog.states {
             let v = match &s.init {
@@ -45,7 +85,7 @@ impl<'p> Interp<'p> {
             states.push(v);
         }
         for (i, s) in prog.states.iter().enumerate() {
-            if let Some(reason) = it.conform(&states[i], &s.ty)? {
+            if let Some(reason) = it.conform(&states[i], &s.ty, LabelSet::of(&s.info.labels))? {
                 return Err(Diag::error(
                     "E-CLAIM",
                     s.init.as_ref().map_or(s.info.name_span, |e| e.span),
@@ -56,16 +96,10 @@ impl<'p> Interp<'p> {
             }
         }
         it.world.states = states;
-        for h in &prog.handlers {
-            let mut state = Vec::new();
-            for p in h.pretend.iter().flat_map(|p| &p.state) {
-                let v = match &p.default {
-                    Some(e) => it.eval(&mut Env::default(), e)?,
-                    None => it.empty_of(&p.ty).unwrap_or(Value::Unit),
-                };
-                state.push(v);
-            }
-            it.handlers.push(state);
+        it.world.devices = Rc::new(prog.devices.iter().map(|d| zeros(prog, d)).collect());
+        it.handlers = vec![Vec::new(); prog.handlers.len()];
+        for pretend in prog.handlers.iter().filter_map(|h| h.pretend) {
+            it.install(pretend, vec![None; prog.pretend(pretend).config.len()])?;
         }
         Ok(it)
     }
@@ -77,12 +111,41 @@ impl<'p> Interp<'p> {
             Ty::Set(_) => Some(Value::Set(Rc::new(BTreeSet::new()))),
             Ty::List(_) => Some(Value::list(Vec::new())),
             Ty::Option(_) => Some(Value::Variant(self.prog.option_type, NONE_TAG, Rc::new(Vec::new()))),
-            Ty::Where(b, _) => self.empty_of(b),
-            Ty::Named(t) => match &self.prog.ty(*t).def {
-                TypeDef::Alias(a) => self.empty_of(a),
-                _ => None,
+            Ty::Where(t, _) | Ty::Len(t, ..) | Ty::Replicated(t, _) | Ty::Atomic(t) => self.empty_of(t),
+            Ty::Named(t, args) => match &self.prog.ty(*t).def {
+                TypeDef::Alias(a) => self.empty_of(&a.subst(args)),
+                TypeDef::Record(_) | TypeDef::Sum(_) | TypeDef::Rules(_) => None,
             },
-            _ => None,
+            Ty::Unit
+            | Ty::Bool
+            | Ty::Int
+            | Ty::Text
+            | Ty::Bytes
+            | Ty::Time
+            | Ty::Regex
+            | Ty::Url
+            | Ty::Date
+            | Ty::Token
+            | Ty::Data
+            | Ty::Float
+            | Ty::Word(_)
+            | Ty::Decimal(_)
+            | Ty::Qty(..)
+            | Ty::Param(_)
+            | Ty::Id(_)
+            | Ty::Tuple(_)
+            | Ty::Range(_)
+            | Ty::RangeOf(_)
+            | Ty::Func(..)
+            | Ty::Trace(_)
+            | Ty::Array(..) => None,
         }
     }
+}
+
+/// The registers of a device before anybody touched it. What a chip begins with is for a test to say.
+fn zeros(p: &Program, d: &DeviceDecl) -> Vec<Value> {
+    let TypeDef::Record(fields) = &p.ty(d.ty).def else { return Vec::new() };
+    let zero = |f: &Field| if let Ty::Word(w) = f.ty { Value::Word(w, 0) } else { Value::Int(0) };
+    fields.iter().map(zero).collect()
 }

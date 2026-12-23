@@ -2,9 +2,11 @@
 //! `rt.list(Task)`, `TaskNo`), which orders, shows and checks values of it.
 
 use crate::code::{Code, prec};
-use crate::names::{int_literal, string_literal};
+use crate::names::{float_literal, int_literal, string_literal};
 use crate::out::Out;
-use spec_lang_ir::TypeId;
+use spec_lang_ir::num::{Dim, DimAtom};
+use spec_lang_ir::{Brand, TypeId, dim_text};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::TypeDef;
 use spec_lang_lir::{ClaimId, DTy, LTy, walk};
 
@@ -17,6 +19,21 @@ impl Out<'_, '_> {
             LTy::Bool => "boolean".into(),
             LTy::Int => "bigint".into(),
             LTy::Text => "string".into(),
+            // Stored as a `bigint`, a `string` or what the unit measures.
+            LTy::Time
+            | LTy::Decimal { .. }
+            | LTy::Word(_)
+            | LTy::Id(_)
+            | LTy::Date
+            | LTy::Url
+            | LTy::Token
+            | LTy::Qty(..) => self.type_text(t.bare()),
+            LTy::Exact => self.rt_type("Exact"),
+            LTy::Float => "number".into(),
+            LTy::Bytes => "Uint8Array".into(),
+            LTy::Outcome(of) => self.generic("Attempt", &[of]),
+            LTy::Regex => self.rt_type("Pattern"),
+            LTy::Data => UNPRINTED.into(),
             LTy::Named(id) => self.named_text(*id),
             LTy::Option(x) => self.generic("Option", &[x]),
             LTy::List(x) => readonly_array(&self.type_text(x)),
@@ -26,7 +43,8 @@ impl Out<'_, '_> {
                 let items: Vec<String> = xs.iter().map(|x| self.type_text(x)).collect();
                 format!("readonly [{}]", items.join(", "))
             }
-            LTy::Range => self.rt_type("Range"),
+            LTy::Range(of) if **of == LTy::Int => self.rt_type("Range"),
+            LTy::Range(of) => self.generic("RangeOf", &[of]),
             LTy::Func(ps, r) => {
                 let param = |(i, p): (usize, &LTy)| format!("a{i}: {}", self.type_text(p));
                 let params: Vec<String> = ps.iter().enumerate().map(param).collect();
@@ -39,7 +57,6 @@ impl Out<'_, '_> {
             LTy::Trace(_) => format!("{}<{}>", self.rt_type("Trace"), self.machine_type("WorldValue")),
             LTy::World => self.machine_type("WorldValue"),
             LTy::Never => "never".into(),
-            LTy::Var(_) => "unknown".into(),
         }
     }
 
@@ -48,9 +65,22 @@ impl Out<'_, '_> {
         match t {
             DTy::Unit => "null".into(),
             DTy::Bool => "boolean".into(),
-            DTy::Int | DTy::Range { .. } => "bigint".into(),
-            DTy::Text => "string".into(),
-            DTy::Where(base, _) => self.declared_text(base),
+            DTy::Int | DTy::Range { .. } | DTy::Time | DTy::Decimal { .. } | DTy::Word(_) | DTy::Id(_) | DTy::Date => {
+                "bigint".into()
+            }
+            DTy::Exact => self.rt_type("Exact"),
+            DTy::Text | DTy::Url | DTy::Token => "string".into(),
+            DTy::Float => "number".into(),
+            DTy::Bytes => "Uint8Array".into(),
+            DTy::Regex => self.rt_type("Pattern"),
+            DTy::Data => UNPRINTED.into(),
+            DTy::Where(of, _)
+            | DTy::Qty(of, _)
+            | DTy::Between { of, .. }
+            | DTy::FloatRange { of, .. }
+            | DTy::Len { of, .. } => self.declared_text(of),
+            DTy::Func(params, result) => self.type_text(&LTy::Func(params.clone(), result.clone())),
+            DTy::Unchecked(of) => self.type_text(of),
             DTy::Named(id) => self.named_text(*id),
             DTy::Option(x) => format!("{}<{}>", self.rt_type("Option"), self.declared_text(x)),
             DTy::List(x) => readonly_array(&self.declared_text(x)),
@@ -82,7 +112,9 @@ impl Out<'_, '_> {
         let decl = plan.lir.ty(id);
         match &decl.def {
             TypeDef::RuleSet { .. } => self.rt_type("Event"),
-            TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::Sum { .. } => self.decl_type(&decl.info),
+            TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::Template => {
+                self.decl_type(&decl.info)
+            }
         }
     }
 
@@ -95,6 +127,23 @@ impl Out<'_, '_> {
             LTy::Bool => self.rt("bool"),
             LTy::Int => self.rt("int"),
             LTy::Text => self.rt("text"),
+            LTy::Time => self.rt("time"),
+            LTy::Decimal { scale } => format!("{}({scale})", self.rt("decimal")),
+            LTy::Exact => self.rt("exact"),
+            LTy::Word(w) => self.rt(w.name()),
+            LTy::Id(brand) => self.id_value(brand),
+            LTy::Date => self.rt("date"),
+            LTy::Url => self.rt("url"),
+            LTy::Token => self.rt("token"),
+            LTy::Float => self.rt("float"),
+            LTy::Bytes => self.rt("bytes"),
+            LTy::Qty(of, unit) => {
+                let of = self.type_value(of);
+                self.measured(&of, unit)
+            }
+            LTy::Outcome(of) => format!("{}({})", self.rt("attempt"), self.type_value(of)),
+            LTy::Regex => self.rt("pattern"),
+            LTy::Data => UNPRINTED.into(),
             LTy::Named(id) => self.named_value(*id),
             LTy::Option(x) => format!("{}({})", self.rt("option"), self.type_value(x)),
             LTy::List(x) => format!("{}({})", self.rt("list"), self.type_value(x)),
@@ -104,8 +153,9 @@ impl Out<'_, '_> {
                 let items: Vec<String> = xs.iter().map(|x| self.type_value(x)).collect();
                 format!("{}({})", self.rt("tuple"), items.join(", "))
             }
-            LTy::Range => self.rt("rangeValue"),
-            LTy::Func(..) | LTy::Never | LTy::Var(_) => self.rt("func"),
+            LTy::Range(of) if **of == LTy::Int => self.rt("rangeValue"),
+            LTy::Range(of) => format!("{}({})", self.rt("ranges"), self.type_value(of)),
+            LTy::Func(..) | LTy::Never => self.rt("func"),
             LTy::Event(_) => self.rt("event"),
             LTy::Reply(_) => self.rt("replies"),
             LTy::Failure => self.rt("failure"),
@@ -122,6 +172,33 @@ impl Out<'_, '_> {
             DTy::Bool => self.rt("bool"),
             DTy::Int => self.rt("int"),
             DTy::Text => self.rt("text"),
+            DTy::Time => self.rt("time"),
+            DTy::Decimal { scale } => format!("{}({scale})", self.rt("decimal")),
+            DTy::Exact => self.rt("exact"),
+            DTy::Word(w) => self.rt(w.name()),
+            DTy::Id(brand) => self.id_value(brand),
+            DTy::Date => self.rt("date"),
+            DTy::Url => self.rt("url"),
+            DTy::Token => self.rt("token"),
+            DTy::Float => self.rt("float"),
+            DTy::Bytes => self.rt("bytes"),
+            DTy::Qty(of, unit) => {
+                let of = self.declared_value(of);
+                self.measured(&of, unit)
+            }
+            DTy::Regex => self.rt("pattern"),
+            DTy::Data => UNPRINTED.into(),
+            DTy::Between { of, lo, hi, inclusive } => {
+                let ends = [lo, hi].map(|n| int_literal(*n, if **of == DTy::Time { &LTy::Time } else { &LTy::Int }));
+                format!("{}({}, {}, {inclusive})", self.rt("between"), self.declared_value(of), ends.join(", "))
+            }
+            DTy::FloatRange { of, lo, hi, inclusive } => {
+                let ends = [lo, hi].map(|x| float_literal(*x));
+                format!("{}({}, {}, {inclusive})", self.rt("between"), self.declared_value(of), ends.join(", "))
+            }
+            DTy::Len { of, lo, hi } => format!("{}({}, {lo}, {hi})", self.rt("sized"), self.declared_value(of)),
+            DTy::Func(..) => self.rt("func"),
+            DTy::Unchecked(of) => self.type_value(of),
             DTy::Named(id) => self.named_value(*id),
             DTy::Option(x) => format!("{}({})", self.rt("option"), self.declared_value(x)),
             DTy::List(x) => format!("{}({})", self.rt("list"), self.declared_value(x)),
@@ -132,7 +209,8 @@ impl Out<'_, '_> {
                 format!("{}({})", self.rt("tuple"), items.join(", "))
             }
             DTy::Range { lo, hi, inclusive } => {
-                format!("{}({}, {}, {inclusive})", self.rt("inRange"), int_literal(*lo), int_literal(*hi))
+                let int = |n| int_literal(n, &LTy::Int);
+                format!("{}({}, {}, {inclusive})", self.rt("inRange"), int(*lo), int(*hi))
             }
             DTy::Where(base, claim) => {
                 let base = self.declared_value(base);
@@ -143,6 +221,24 @@ impl Out<'_, '_> {
         }
     }
 
+    /// The type of an id, by what it is the id of.
+    fn id_value(&mut self, brand: &Brand) -> String {
+        let of = match brand {
+            Brand::Type(id) => self.plan.lir.ty(*id).info.qualified.clone(),
+            Brand::Name(name) => name.clone(),
+            // Of a generic declaration, of which nothing is printed.
+            Brand::Param(_) => return UNPRINTED.into(),
+        };
+        format!("{}({})", self.rt("id"), string_literal(&of))
+    }
+
+    /// The type `of` of a number, with its unit; one currency is written apart from every other unit.
+    fn measured(&mut self, of: &str, unit: &Dim) -> String {
+        let powers: Vec<(DimAtom, i32)> = unit.powers().collect();
+        let make = if matches!(powers.as_slice(), [(DimAtom::Cur(_), 1)]) { "money" } else { "measured" };
+        format!("{}({of}, {})", self.rt(make), string_literal(&dim_text(unit)))
+    }
+
     fn named_value(&mut self, id: TypeId) -> String {
         let plan = self.plan;
         if id == plan.lir.result_type {
@@ -150,7 +246,9 @@ impl Out<'_, '_> {
         }
         match &plan.lir.ty(id).def {
             TypeDef::RuleSet { .. } => self.rt("event"),
-            TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::Sum { .. } => self.type_ref(id),
+            TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::Template => {
+                self.type_ref(id)
+            }
         }
     }
 

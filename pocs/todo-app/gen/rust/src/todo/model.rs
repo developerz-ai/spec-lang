@@ -85,14 +85,8 @@ impl Task {
     ) -> R<Self> {
         rt::claim(crate::conform::task_no(&no)?, "field `no`")?;
         rt::claim(crate::conform::title(&title)?, "field `title`")?;
-        let status = match status {
-            Some(v) => v,
-            None => Status::Open,
-        };
-        let priority = match priority {
-            Some(v) => v,
-            None => Priority::Normal,
-        };
+        let status = status.unwrap_or(Status::Open);
+        let priority = priority.unwrap_or(Priority::Normal);
         let tags = tags.unwrap_or_default();
         rt::claim(crate::conform::set_tag(&tags)?, "field `tags`")?;
         Ok(Task {
@@ -106,13 +100,13 @@ impl Task {
 }
 
 /// The claim `is_title(self)`.
-pub fn title_holds(self_: String) -> R<bool> {
-    is_title(self_.clone())
+pub fn title_holds(self_: &str) -> R<bool> {
+    is_title(self_)
 }
 
 /// The claim `is_tag(self)`.
-pub fn tag_holds(self_: String) -> R<bool> {
-    is_tag(self_.clone())
+pub fn tag_holds(self_: &str) -> R<bool> {
+    is_tag(self_)
 }
 
 /// The claim `self >= 1`.
@@ -123,26 +117,25 @@ pub fn task_no_holds(self_: Int) -> R<bool> {
 /// a title fits on one line of a terminal list
 ///
 /// Fn `todo.model.is_title`, `todo/model.slg:3`.
-pub fn is_title(t: String) -> R<bool> {
+pub fn is_title(t: &str) -> R<bool> {
     Ok(
-        (((((rt::text::size(&rt::text::trim(&t)) >= 1) && (rt::text::size(&t) <= 200))
+        (((rt::text::size(&rt::text::trim(t)) >= 1 && rt::text::size(t) <= 200
             && rt::list::all(
-                &rt::text::bytes(&t),
-                |it: Int| -> R<bool> { Ok((it >= 32) && (it != 127)) },
-            )?) && (!t.contains(String::from("\u{85}").as_str())))
-            && (!t.contains(String::from("\u{2028}").as_str())))
-            && (!t.contains(String::from("\u{2029}").as_str())),
+                &rt::text::bytes(t),
+                |&it: &Int| -> R<bool> { Ok(it >= 32 && it != 127) },
+            )?) && (!t.contains("\u{85}"))) && (!t.contains("\u{2028}")))
+            && (!t.contains("\u{2029}")),
     )
 }
 
 /// a tag is typed in a shell without quotes, and never reads as a flag
 ///
 /// Fn `todo.model.is_tag`, `todo/model.slg:21`.
-pub fn is_tag(t: String) -> R<bool> {
+pub fn is_tag(t: &str) -> R<bool> {
     let tmp1 = 1;
     Ok(
         ({
-            let tmp2 = rt::text::size(&t);
+            let tmp2 = rt::text::size(t);
             tmp1 <= tmp2
                 && {
                     let tmp3 = 32;
@@ -150,31 +143,10 @@ pub fn is_tag(t: String) -> R<bool> {
                 }
         }
             && rt::list::all(
-                &rt::text::bytes(&t),
-                |it: Int| -> R<bool> {
-                    let tmp4 = 97;
-                    Ok(
-                        ({
-                            let tmp5 = it;
-                            tmp4 <= tmp5
-                                && {
-                                    let tmp6 = 122;
-                                    tmp5 <= tmp6
-                                }
-                        }
-                            || {
-                                let tmp7 = 48;
-                                {
-                                    let tmp8 = it;
-                                    tmp7 <= tmp8
-                                        && {
-                                            let tmp9 = 57;
-                                            tmp8 <= tmp9
-                                        }
-                                }
-                            }) || (it == 45),
-                    )
+                &rt::text::bytes(t),
+                |&it: &Int| -> R<bool> {
+                    Ok((97..=122).contains(&it) || (48..=57).contains(&it) || it == 45)
                 },
-            )?) && (!t.starts_with(String::from("-").as_str())),
+            )?) && !t.starts_with("-"),
     )
 }

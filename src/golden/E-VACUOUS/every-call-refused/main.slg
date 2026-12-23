@@ -1,0 +1,25 @@
+// A rule nobody can call: what a law says of its steps is said of refusals alone. Beside a rule that works it is still
+// named, and the law asks the rest.
+
+state total: Int = 0;
+
+@guard(x < 90 else TooMuch)
+@guard(x > 5 and x < 3 else Bad)
+rule add(x: 0..=99) = {
+  total = total + x;
+}
+
+rule reset() = {
+  total = 0;
+}
+
+test nobody_adds = {
+  add(1) -> fail Bad;
+  assert total == 0;
+}
+
+law adds_nothing(t: Trace[add]) = //~ E-VACUOUS
+  t.steps.all(it.after.total == it.before.total);
+
+law stays(t: Trace[add | reset]) = //~ E-VACUOUS
+  t.steps.all(s => s.after.total in [0, s.before.total]);

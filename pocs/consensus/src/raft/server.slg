@@ -1,0 +1,191 @@
+// raft.server: what one server does when something happens to it. Pure: the server as it is and what happens go in, the
+// server as it is afterwards and what it says come out.
+
+use raft.model.ServerNo;
+use raft.model.Term;
+use raft.model.Index;
+use raft.model.Members;
+use raft.model.What;
+use raft.model.Entry;
+use raft.model.Place;
+use raft.model.Kept;
+use raft.model.Role;
+use raft.model.Server;
+use raft.model.Says;
+use raft.model.Message;
+use raft.model.end;
+use raft.model.up_to_date;
+use raft.model.agrees;
+use raft.model.members;
+use raft.model.majority;
+
+@why("the servers that every log begins with; the others may join")
+pub const FOUNDERS: Members = Set(1, 2, 3);
+
+pub type Turn(now: Server, says: List[Message] = []);
+
+@why("a server first starts with the entry that says who founded the cluster, so no log is ever empty")
+pub fn fresh(founders: Members) -> Server = Server(Kept(log: [Entry(0, what: Cluster(founders))]));
+
+@why("what was stored comes back, and nothing else (§5.5, figure 2)")
+pub fn restart(s: Server) -> Server = Server(s.kept);
+
+pub fn leads(s: Server) -> Bool = s.role.is(Leader(_, _));
+
+@why("no word from a leader: a new term, a vote for myself, and the others are asked for theirs (§5.2); a server outside the cluster waits until it is let in")
+pub fn time_out(me: ServerNo, s: Server) -> Turn = {
+  if not (me in members(s.kept.log)) { return Turn(s); }
+  let kept = s.kept.with(term: s.kept.term + 1, vote: Some(me));
+  let ask = AskVote(end(kept.log));
+  let asked = others(me, kept).map(n => Message(me, to: n, term: kept.term, says: ask));
+  let turn = counted(me, s: s.with(kept: kept), votes: Set(me));
+  return turn.with(says: asked + turn.says);
+}
+
+fn others(me: ServerNo, kept: Kept) -> List[ServerNo] = members(kept.log).list.filter(it != me);
+
+@why("votes from a majority of the cluster make a leader, who says so at once (§5.2)")
+fn counted(me: ServerNo, s: Server, votes: Set[ServerNo]) -> Turn = {
+  if not majority(members(s.kept.log), yes: votes) { return Turn(s.with(role: Candidate(votes))); }
+  let now = s.with(role: new_leader(s.kept.log));
+  return Turn(now, says: beat(me, s: now));
+}
+
+@why("a leader first believes every log to be as its own, and knows of none (§5.3)")
+fn new_leader(log: List[Entry]) -> Role = {
+  var next: Map[ServerNo, Index] = Map();
+  for n in 1..=5 { next[n] = log.size; }
+  return Leader(next, held: Map());
+}
+
+@why("a leader keeps telling every other member what it lacks, or that it lacks nothing (§5.2, §5.3)")
+pub fn beat(me: ServerNo, s: Server) -> List[Message] =
+  others(me, s.kept).flat_map(n => shown(me, s: s, to: n));
+
+fn shown(me: ServerNo, s: Server, to: ServerNo) -> List[Message] = match s.role {
+  Leader(next, _) => {
+    let log = s.kept.log;
+    let after = Place(log[next[to] - 1].term, index: next[to] - 1);
+    return [
+      Message(
+        me,
+        to: to,
+        term: s.kept.term,
+        says: Append(after, entries: log.drop(next[to]), commit: s.commit),
+      ),
+    ];
+  }
+  _ => [];
+}
+
+@why("a leader appends to its own log and shows the others (§5.3)")
+pub fn append(me: ServerNo, s: Server, what: What) -> Turn = {
+  if not leads(s) { return Turn(s); }
+  let log = s.kept.log + [Entry(s.kept.term, what: what)];
+  let now = settled(me, s: s.with(kept: s.kept.with(log: log)));
+  return Turn(now, says: beat(me, s: now));
+}
+
+@why("a message of a later term ends whatever this server was doing in its own (§5.1)")
+fn caught_up(s: Server, term: Term) -> Server =
+  if term > s.kept.term then s.with(kept: s.kept.with(term: term, vote: none), role: Follower)
+  else s;
+
+@why("a request of a past term is refused with the present one, an answer of a past term says nothing (§5.1)")
+pub fn hear(me: ServerNo, s: Server, m: Message) -> Turn = {
+  let now = caught_up(s, term: m.term);
+  let timely = m.term == now.kept.term;
+  return match m.says {
+    AskVote(last) => vote(me, s: now, asks: m.from, last: last, timely: timely);
+    Vote(yes) => if timely and yes then voted(me, s: now, by: m.from) else Turn(now);
+    Append(after, entries, commit) =>
+      if timely
+        then follow(me, s: now, leader: m.from, after: after, entries: entries, commit: commit)
+      else answer(me, s: now, to: m.from, says: Appended(none));
+    Appended(upto) => if timely then told(me, s: now, by: m.from, upto: upto) else Turn(now);
+  }
+}
+
+fn answer(me: ServerNo, s: Server, to: ServerNo, says: Says) -> Turn =
+  Turn(s, says: [Message(me, to: to, term: s.kept.term, says: says)]);
+
+@why("one vote in a term, first come, first served (§5.2), and only for a log at least as up to date as mine (§5.4.1)")
+fn vote(me: ServerNo, s: Server, asks: ServerNo, last: Place, timely: Bool) -> Turn = {
+  let yes = timely and (s.kept.vote else asks) == asks and up_to_date(last, mine: end(s.kept.log));
+  let now = if yes then s.with(kept: s.kept.with(vote: Some(asks))) else s;
+  return answer(me, s: now, to: asks, says: Vote(yes));
+}
+
+fn voted(me: ServerNo, s: Server, by: ServerNo) -> Turn = match s.role {
+  Candidate(votes) => counted(me, s: s, votes: votes + Set(by));
+  _ => Turn(s);
+}
+
+@why("a follower's log becomes the leader's as far as the leader has shown it (§5.3); a candidate has lost (§5.2)")
+fn follow(
+  me: ServerNo,
+  s: Server,
+  leader: ServerNo,
+  after: Place,
+  entries: List[Entry],
+  commit: Index,
+) -> Turn = {
+  if not agrees(s.kept.log, at: after) {
+    return answer(me, s: s.with(role: Follower), to: leader, says: Appended(none));
+  }
+  let upto = after.index + entries.size;
+  let log = merged(s.kept.log, from: after.index + 1, entries: entries);
+  let now = Server(s.kept.with(log: log), commit: s.commit.max(commit.min(upto)));
+  return answer(me, s: now, to: leader, says: Appended(Some(upto)));
+}
+
+@why("only an entry of another term goes, and all after it; a late message that shows less takes nothing back (§5.3)")
+fn merged(log: List[Entry], from: Index, entries: List[Entry]) -> List[Entry] = {
+  let clash =
+    (0..<entries.size).filter(i => not agrees(log, at: Place(entries[i].term, index: from + i)));
+  return if clash.size == 0 then log else log.take(from + clash[0]) + entries.drop(clash[0]);
+}
+
+@why("a follower's answer says how much of the leader's log it holds, or that it must be shown one entry more (§5.3)")
+fn told(me: ServerNo, s: Server, by: ServerNo, upto: Option[Index]) -> Turn = match s.role {
+  Leader(next, held) => match upto {
+    Some(i) => {
+      var known = held;
+      known[by] = i.max(held[by] else 0);
+      var after = next;
+      after[by] = known[by] + 1;
+      return Turn(settled(me, s: s.with(role: Leader(after, held: known))));
+    }
+    none => {
+      var after = next;
+      after[by] = (next[by] - 1).max(1);
+      let now = s.with(role: Leader(after, held: held));
+      return Turn(now, says: shown(me, s: now, to: by));
+    }
+  }
+  _ => Turn(s);
+}
+
+@why("an entry of the leader's own term that a majority holds is committed, and every entry before it (§5.3); one of an older term is not, however many hold it: a later leader may still replace it (§5.4.2, figure 8)")
+fn settled(me: ServerNo, s: Server) -> Server = match s.role {
+  Leader(_, held) => {
+    let log = s.kept.log;
+    let all = members(log);
+    let there = (s.commit + 1..<log.size).filter(i => log[i].term == s.kept.term
+      and majority(all, yes: all.filter(n => n == me or (held[n] else 0) >= i)));
+    return s.with(commit: there.max() else s.commit);
+  }
+  _ => s;
+}
+
+@why("one server joins, or leaves when it is a member (D§4.1)")
+pub fn change(me: ServerNo, s: Server, who: ServerNo) -> Turn = {
+  let all = members(s.kept.log);
+  let next = if who in all then all.filter(it != who) else all + Set(who);
+  return if next.size > 0 and may_change(s) then append(me, s: s, what: Cluster(next)) else Turn(s);
+}
+
+@why("one change at a time (D§4.1), and none before the leader has committed an entry of its own term, which is the correction that came after D§4.1 was printed: until then a change of an earlier leader may still be under way")
+fn may_change(s: Server) -> Bool =
+  s.kept.log.drop(s.commit + 1).all(e => e.what.is(Put(_)))
+  and s.kept.log.take(s.commit + 1).any(it.term == s.kept.term);

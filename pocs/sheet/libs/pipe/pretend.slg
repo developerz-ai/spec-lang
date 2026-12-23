@@ -1,0 +1,7 @@
+// pipe in tests: what is written is kept, and a refused rule takes it back with its writes.
+
+@why("a test starts with nothing written")
+handler PretendOut(sent: mut List[Text] = []) = {
+  out.write(text) -> sent.push(text);
+  out.text -> sent.join("");
+}

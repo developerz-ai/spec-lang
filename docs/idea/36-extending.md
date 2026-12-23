@@ -37,14 +37,17 @@ Each is an ordinary declaration with a type, tests and laws ([09](09-vocabularie
 ```slg
 use vocab;
 
-@allows(module)
-kind archived(fields: List[Field]) -> List[Decl] = expand_archived;
+@allows(archived)
+note days(n: 1..=3650);
 
-@allows(entity)
-note retain(days: 1..=3650) = retain_policy;
+@allows(module)
+kind archived(fields: List[Field]) {
+  pub type this(fields);
+  pub const keep: Int = if given(days) then days.n else 90;
+}
 ```
 
-The function behind a kind receives the declaration as data and returns declarations as data. It is total, sees no names but its own, opens nothing, and cannot add a second writer to anyone's state. Then:
+The children of a kind are the declarations a use of it stands for, with `this`, `fields` and the use's notes in their places ([09](09-vocabularies.md#a-kind-is-a-template)). A template has no loop, sees no names but its library's, opens nothing, and cannot add a second writer to anyone's state. `spec-lang view` shows a use as it is written, and each part of it, `Order.keep`, under its own name. Not built:
 
 ```text
 $ spec-lang view orders.Cart --as expanded

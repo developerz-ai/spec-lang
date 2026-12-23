@@ -1,3 +1,6 @@
 // A claim almost no value meets is an error, not a property that tested nothing.
-type Lucky = Int where self mod 1000003 == 77;
-test luck(n: Lucky) = { assert n != 0; } //~ E-GEN
+type Lucky = Int where self * self mod 999999937 == 184530719;
+
+test luck(n: Lucky) = { //~ E-GEN
+  assert n != 0;
+}

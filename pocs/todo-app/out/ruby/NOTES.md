@@ -85,8 +85,8 @@ Each row is a place where `src/` plus the contract did not determine the code. R
 | Store file mode and identity | mode 0644 less the umask; the old file's mode and owner are not carried over, and a store that is a symbolic link is replaced by a regular file |
 | `fsync` of the directory after `rename` | not done; the contract asks only for the file. A crash right after the rename can lose the rename on some file systems |
 | Temporary file after a failed write | removed, best effort. One left by a killed process is not cleaned up; the next write by the same pid truncates it |
-| Lock wait | monotonic clock; try, then give up if 5 s have passed, else sleep 10 ms. No extra attempt after the deadline |
-| JSON nesting | values nested deeper than 16 are refused. The format nests 4 deep, so nothing readable is lost; the bound keeps hostile input off the stack |
+| Lock wait | monotonic clock; try, then give up if 30 s have passed, else sleep a random part of a pause that grows from 1 ms to 50 ms, never past the deadline |
+| JSON nesting | values nested deeper than 64 are refused. The format nests 4 deep, so nothing readable is lost, and 64 is what the others take in a state this app does not know; the bound keeps hostile input off the stack |
 | Lone surrogate, byte order mark | refused by the reader itself, anywhere in the file |
 | "No key twice", "no tag twice" | compared after unescaping: `"a"` and `"a"` are the same key and the same tag |
 | Duplicate task `no` | checked on the number, wherever the tasks are in the array |

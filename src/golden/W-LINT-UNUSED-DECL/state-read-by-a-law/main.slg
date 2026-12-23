@@ -1,5 +1,5 @@
 state seen: Int = 0;
-state passed: Int = 0;
+state passed: 0..=1 = 0;
 state lost: Int = 0; //~ W-LINT-UNUSED-DECL
 rule up() = {
   seen = 1;

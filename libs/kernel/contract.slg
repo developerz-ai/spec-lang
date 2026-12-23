@@ -1,0 +1,53 @@
+// kernel: what a kernel and a driver keep, as values that laws can look at.
+
+@why("where a byte stands")
+pub type Addr = u64;
+
+// A set of the numbers below `n`, a bit for each: the free pages of a zone, the ports in use. Of a multiple of 64 every
+// bit of `words` is a number; of any other the last word has more bits than there are numbers.
+pub type Bitmap[n: Int](words: Array[u64, (n + 63).div(64, floor)] = Array(fill: 0)) {
+  pub fn test(b: Bitmap[n], i: Int) -> Bool =
+    b.words[i.div(64, floor)] band (1u64 shl (i mod 64)) != 0;
+
+  pub fn count(b: Bitmap[n]) -> Int = b.words.map(w => w.count_ones()).sum();
+
+  @why("whoever takes a number marks it")
+  pub rule set(b: mut Bitmap[n], i: Int) = machine {
+    let w = i.div(64, floor);
+    b.words[w] = b.words[w] bor (1u64 shl (i mod 64));
+  }
+
+  @why("whoever gives a number back takes the mark away")
+  pub rule clear(b: mut Bitmap[n], i: Int) = machine {
+    let w = i.div(64, floor);
+    b.words[w] = b.words[w] band (1u64 shl (i mod 64)).invert();
+  }
+}
+
+// `n` places between one writer and one reader, such as an interrupt and the program it interrupts: neither waits for
+// the other. Each changes one end and reads the other; both count to `2n`, so that a full ring is not an empty one. An
+// item is written before its end says that it is there, and read before the other end says that its place is free.
+pub type Ring[T, n: Int](slots: Array[T, n], head: Atomic[u32] = 0, tail: Atomic[u32] = 0) {
+  @why("whoever puts in more than the reader takes out is told, and nothing is lost")
+  @guard(n > 0 else Full)
+  @fails(Full)
+  pub rule push(r: mut Ring[T, n], x: T) = machine {
+    let tail = r.tail.load(relaxed).int;
+    let head = r.head.load(acquire).int;
+    if (tail - head) mod (2 * n) == n { fail Full; }
+    r.slots[tail mod n] = x;
+    r.tail.store(u32((tail + 1) mod (2 * n)), release);
+  }
+
+  @why("what went in first comes out first")
+  @guard(n > 0 else Empty)
+  @fails(Empty)
+  pub rule pop(r: mut Ring[T, n]) -> T = machine {
+    let head = r.head.load(relaxed).int;
+    let tail = r.tail.load(acquire).int;
+    if head == tail { fail Empty; }
+    let x = r.slots[head mod n];
+    r.head.store(u32((head + 1) mod (2 * n)), release);
+    return x;
+  }
+}

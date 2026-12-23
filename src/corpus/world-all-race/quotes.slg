@@ -1,0 +1,157 @@
+// world-all-race pins: `all` and `race`, the two ways a task waits for several at once. Which branch makes the next step
+// is not decided here, so a test says only what holds in every order.
+
+state log: List[Text];
+state asked: Int = 0;
+state quoted: Map[Int, Int];
+
+@why("a knock is a step of its own")
+rule knock(shop: Int) = {
+  log.push("knock {shop}");
+  asked = asked + 1;
+}
+
+@why("shop 1 asks 7 and shop 2 asks 5; 3 is closed and 4 is not there")
+@guard(shop != 3 else Closed, shop < 4 else NoSuchShop)
+rule price(shop: Int) -> Int = {
+  let p = if shop == 1 then 7 else 5;
+  quoted[shop] = p;
+  return p;
+}
+
+task ask(shop: Int) -> Int = {
+  knock(shop);
+  return price(shop);
+}
+
+// ---- all ----
+
+task both(a: Int, b: Int) -> Int = {
+  let p = all(first: ask(a), second: ask(b));
+  knock(9);
+  return p.first * 100 + p.second;
+}
+
+@why("without names it gives a tuple, in the order they are written")
+task three() -> Int = {
+  return match all(ask(2), price(1), ask(1)) {
+    (a, b, c) => a * 100 + b * 10 + c;
+  }
+}
+
+test it_waits_for_all_of_them = {
+  both(1, b: 2) -> 705;
+  // Both knocks come before the one that follows, in either order.
+  assert log.size == 3 and log.last == "knock 9";
+  assert Set(log[0], log[1]) == Set("knock 1", "knock 2");
+  three() -> 577;
+}
+
+test one_that_fails_ends_it = {
+  both(1, b: 3) -> fail Closed;
+  both(4, b: 1) -> fail NoSuchShop;
+  assert not log.contains("knock 9");
+}
+
+@guard(shop != 3 else Closed, shop < 4 else NoSuchShop)
+task look(shop: Int) -> Int = {
+  return shop;
+}
+
+@why("neither needs a step, so both have failed before one of them is asked first")
+task neither() -> Int = {
+  let p = all(first: look(4), second: look(3));
+  return p.first + p.second;
+}
+
+test of_two_that_failed_the_first_counts = {
+  neither() -> fail NoSuchShop;
+}
+
+test it_may_be_caught = {
+  caught() -> 0;
+}
+
+task caught() -> Int = both(1, b: 3) else 0;
+
+@why("one in the other: the inner one is one branch")
+task nested() -> Int = {
+  let p = all(pair: both(1, b: 2), best: race(ask(3), ask(2)));
+  return p.pair + p.best;
+}
+
+test one_in_the_other = {
+  nested() -> 710;
+  // 1, 2 and 9, then 2 again; at the closed shop only if the race was not over yet.
+  assert 4 <= asked <= 5;
+}
+
+// ---- race ----
+
+task fastest(a: Int, b: Int) -> Int = {
+  let p = race(ask(a), ask(b));
+  take(p);
+  return p;
+}
+
+rule take(p: Int) = {
+  quoted[0] = p;
+}
+
+@why("either may come first; the other one makes no step after it")
+test the_first_that_ends_well = {
+  let p = fastest(1, b: 2);
+  assert p == 7 or p == 5;
+  assert quoted.size == 2 and quoted[0] == p;
+}
+
+test who_fails_has_not_won = {
+  fastest(3, b: 1) -> 7;
+  fastest(2, b: 4) -> 5;
+}
+
+@why("all failed: the failure of the first in the text, whichever came first")
+test nobody_wins = {
+  fastest(3, b: 4) -> fail Closed;
+  fastest(4, b: 3) -> fail NoSuchShop;
+  assert not (0 in quoted);
+}
+
+// ---- a time limit ----
+
+task in_time(shop: Int) -> Int = race(ask(shop), timeout(5s));
+
+@why("the clock stands still while a test calls: nothing is ever late")
+test no_time_passes_in_a_call = {
+  in_time(1) -> 7;
+  in_time(3) -> fail Closed;
+}
+
+state begun: Map[Int, Time];
+
+rule begin(n: Int) = {
+  begun[n] = now();
+}
+
+rule finish(n: Int, late: Bool) = {
+  log.push(if late then "late {n}" else "in time {n}");
+}
+
+@idempotent(n)
+task timed(n: 1..=3) = {
+  begin(n);
+  let p = race(ask(n), timeout(5s)) else 0;
+  finish(n, late: p == 0);
+}
+
+@why("a race that is lost to the clock is lost 5s after it began, not before")
+law late_is_after_five_seconds(t: Trace[timed]) =
+  t.steps.all(s => s.event.is(finish(1, late: true)) implies s.at >= s.before.begun[1] + 5s);
+
+// False: a trace lets the time pass between the knock and the price.
+law nobody_is_late(t: Trace[timed]) =
+  t.steps.all(s => not s.event.is(finish(1, late: true)));
+
+// False: another branch comes between a knock and its price.
+law a_knock_is_answered_next(t: Trace[both]) =
+  t.states.all(w => w.asked <= w.quoted.size + 1);

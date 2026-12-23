@@ -7,6 +7,7 @@ pub mod app;
 pub mod budget;
 pub mod data;
 pub mod digest;
+pub mod draw;
 mod expect;
 pub mod fun;
 pub mod int;
@@ -21,6 +22,14 @@ pub mod text;
 pub mod trace;
 pub mod undo;
 
+// A program has those of these that it uses.
+pub mod memo;
+
+use std::any::Any;
+use std::cmp::Ordering;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+
 pub use expect::{assert, expect_fail, expect_value, row_fail, row_value};
 pub use fun::Fun;
 pub use show::Show;
@@ -34,6 +43,51 @@ pub type Int = i128;
 pub struct Failure {
     pub name: &'static str,
     pub data: Vec<String>,
+    values: Values,
+}
+
+impl Failure {
+    pub fn new(name: &'static str, data: Vec<String>) -> Self {
+        Failure { name, data, values: Values(Vec::new()) }
+    }
+
+    /// The value at this place of the data, of an error that some pattern takes apart; `None` where it is no `T`.
+    pub fn datum<T: 'static>(&self, at: usize) -> Option<&T> {
+        self.values.0.get(at)?.downcast_ref()
+    }
+}
+
+/// What a pattern reads of a failure. It says nothing that the data does not show, so it makes no difference.
+#[derive(Clone, Debug)]
+struct Values(Vec<Rc<dyn Any>>);
+
+impl PartialEq for Values {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Values {}
+
+impl PartialOrd for Values {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Values {
+    fn cmp(&self, _: &Self) -> Ordering {
+        Ordering::Equal
+    }
+}
+
+impl Hash for Values {
+    fn hash<H: Hasher>(&self, _: &mut H) {}
+}
+
+/// `x` pulled into `lo..=hi`.
+pub fn clamp<T: Ord>(x: T, lo: T, hi: T) -> R<T> {
+    if lo > hi { Err(stop("E-TYPE-MISMATCH", "`clamp` with lo > hi")) } else { Ok(x.clamp(lo, hi)) }
 }
 
 /// Why evaluation gave no value. A pointer: every function of the program gives an `R`, and passes on far more values
@@ -71,9 +125,10 @@ impl Halt {
         }
     }
 
+    /// What ended it, for whoever runs the program: an error by its name only, for what it carries may be nobody's to read.
     pub fn message(&self) -> String {
         match self.why() {
-            Why::Fail(f) => format!("failed with {}", f.show()),
+            Why::Fail(f) => format!("failed with {}", f.name),
             Why::Check(m) | Why::Stop { message: m, .. } | Why::Blocked { message: m, .. } => m.clone(),
         }
     }
@@ -83,7 +138,24 @@ pub type R<T> = Result<T, Halt>;
 
 /// `fail Name(data)`.
 pub fn fail(name: &'static str, data: Vec<String>) -> Halt {
-    Halt::new(Why::Fail(Failure { name, data }))
+    Halt::new(Why::Fail(Failure::new(name, data)))
+}
+
+/// A value that a failure carries, and how it shows.
+#[derive(Clone, Debug)]
+pub struct Datum {
+    shown: String,
+    value: Rc<dyn Any>,
+}
+
+pub fn datum<T: Show + 'static>(value: T) -> Datum {
+    Datum { shown: value.show(), value: Rc::new(value) }
+}
+
+/// `fail Name(data)` of an error whose data some pattern reads: with the values themselves.
+pub fn fail_with(name: &'static str, data: Vec<Datum>) -> Halt {
+    let (shown, values) = data.into_iter().map(|d| (d.shown, d.value)).unzip();
+    Halt::new(Why::Fail(Failure { values: Values(values), ..Failure::new(name, shown) }))
 }
 
 /// An absent key or index, an empty `first` or `min`.
@@ -166,6 +238,21 @@ impl<T> From<Option<T>> for Opt<T> {
             Some(v) => Opt::Some(v),
             None => Opt::None,
         }
+    }
+}
+
+impl<T> From<Opt<T>> for Option<T> {
+    fn from(o: Opt<T>) -> Self {
+        match o {
+            Opt::Some(v) => Some(v),
+            Opt::None => None,
+        }
+    }
+}
+
+impl From<Failure> for Halt {
+    fn from(f: Failure) -> Self {
+        Halt::new(Why::Fail(f))
     }
 }
 

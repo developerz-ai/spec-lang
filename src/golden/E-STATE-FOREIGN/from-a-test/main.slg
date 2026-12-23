@@ -1,0 +1,8 @@
+state n: Int = 0;
+
+rule up() = { n = n + 1; }
+
+test begins_at_three = {
+  n = 3; //~ E-STATE-FOREIGN
+  up();
+}

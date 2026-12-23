@@ -1,0 +1,23 @@
+// A rule that never writes the field takes no edge of its flow. One that writes the whole record does.
+
+type Status = Open | Done;
+type Task(status: Status, note: Int = 0);
+
+state tasks: Map[1..=3, Task];
+
+rule close(id: 1..=3) = {
+  tasks[id].status = Done;
+}
+
+rule jot(id: 1..=3) = {
+  tasks[id].note = 1;
+}
+
+rule reopen(id: 1..=3) = {
+  tasks[id] = Task(Open);
+}
+
+@edge(Open -> Done, via: close)
+@edge(Done -> Open, via: jot) //~ E-FLOW-EDGE
+@edge(Done -> Open, via: reopen)
+flow Life(at: Task.status);

@@ -1,2 +1,0 @@
-fn next(n: Int) -> Int = machine { return n + 1; } //~ E-UNSUPPORTED
-rule up(n: Int) = machine { return; } //~ E-UNSUPPORTED

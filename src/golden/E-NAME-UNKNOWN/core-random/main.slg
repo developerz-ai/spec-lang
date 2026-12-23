@@ -1,1 +1,0 @@
-rule roll() = { let n = random.int(1..=6); } //~ E-NAME-UNKNOWN

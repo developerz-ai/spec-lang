@@ -1,0 +1,45 @@
+// control: a controller, called once a period with what is measured, and the run of a plant under it.
+// What a controller remembers is a value that it is given and gives back, so a law can run it as often as it likes.
+
+use vocab;
+
+@why("how long from one sample to the next; the controller, its run and its platform read this one")
+@allows(controller)
+note period(of: Period);
+
+@why("what is measured, and what it remembers, to what it does")
+@allows(module)
+@requires(given(period), "it is asked once a period: say how long that is, `@period(10ms)`")
+kind controller[T](inputs: List[Field]) -> T {
+  pub fn this(inputs) -> T = body;
+
+  pub const period: Time = period.of;
+
+  @each(m in inputs.filter(f => f.optional))
+  state kept: m.type = m.default;
+
+  @each(m in inputs.filter(f => f.optional))
+  @uses(this.kept.m.write)
+  rule keep(next: m.type) = {
+    this.kept.m = next;
+  }
+
+  @when(inputs.any(f => f.optional))
+  @uses(inputs.filter(f => f.optional).map(m => this.kept.m.write))
+  rule done(answer: T) -> T = match answer {
+    (_, next) => {
+      let kept = [inputs.filter(f => f.optional).map(m => this.keep.m(next))];
+      return answer;
+    }
+  }
+
+  @why("one sample, as a platform asks for it once a period: what it remembers is kept until the next")
+  @uses(
+    inputs.filter(f => f.optional).map(m => this.kept.m.read),
+    inputs.filter(f => f.optional).map(m => this.kept.m.write),
+  )
+  pub rule sample(@each(f in inputs.filter(f => not f.optional)) f: f.type) -> T =
+    if inputs.any(f => f.optional)
+      then this.done(this(inputs.map(f => if f.optional then this.kept.f else f)))
+    else this(inputs.map(f => if f.optional then this.kept.f else f));
+}

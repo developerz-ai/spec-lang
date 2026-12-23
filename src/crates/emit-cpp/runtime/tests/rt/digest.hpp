@@ -12,6 +12,8 @@ namespace rt::test {
 
 inline constexpr std::uint64_t kFnvOffset = 0xcbf29ce484222325ULL;
 std::uint64_t fnv1a(std::uint64_t hash, std::string_view bytes);
+// The seed of run `index` of the check `name`.
+std::uint64_t seed_for(std::uint64_t base, std::string_view name, std::uint64_t index);
 
 class Digest {
  public:

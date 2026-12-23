@@ -14,7 +14,7 @@ pub fn program(modules: &[(&str, &str)]) -> Program {
 pub fn with_library(modules: &[(&str, &str)], vocab: &str) -> Program {
     let sources = modules.iter().map(|(name, text)| (name.to_string(), format!("{name}.slg"), text.to_string()));
     let files = [(PathBuf::from("libs/box/vocab.slg"), vocab.to_string())].into();
-    let libs = LibPath { dirs: vec!["libs".into()], files };
+    let libs = LibPath { dirs: vec!["libs".into()], files, bundled: false };
     match load_sources_with(sources.collect(), &libs) {
         Ok(p) => p,
         Err(e) => panic!("{}", e.render()),

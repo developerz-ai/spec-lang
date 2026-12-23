@@ -1,11 +1,15 @@
 //! Declared types as code: one `conform` function per checked type (`conform.rs`), and one generator per type a
-//! property, a law or a trace draws from (`draw.rs`), the engine's algorithm draw for draw.
+//! property, a law or a trace draws from (`draw.rs`), the engine's algorithm draw for draw. What a world holds of these
+//! types is `seen.rs`.
 
+use crate::code::{Code, Fx, match_stmt};
 use crate::cx::Cx;
 use crate::expr::int_lit;
 use crate::names::ident;
 use spec_lang_emit::model::shown;
-use spec_lang_lir::{DTy, LTy, TypeDef};
+use spec_lang_ir::TypeId;
+use spec_lang_lir::pending::UNPRINTED;
+use spec_lang_lir::{DTy, Field, LTy, LabelKind, TypeDef, set_of};
 
 /// The name of the function in `conform.rs` checking a value against `d` (never asked for a trivial `d`).
 pub fn conform_fn(cx: &mut Cx<'_>, d: &DTy) -> String {
@@ -37,6 +41,34 @@ fn conform_body(cx: &mut Cx<'_>, d: &DTy) -> Vec<String> {
         DTy::Range { lo, hi, inclusive } => {
             let op = if *inclusive { "..=" } else { ".." };
             out.push(format!("Ok(({}{op}{}).contains(v))", int_lit(*lo).text, int_lit(*hi).text));
+            return out;
+        }
+        DTy::Between { of, lo, hi, inclusive } => {
+            out.extend(sub_check(cx, of, "v"));
+            let t = cx.lty(of);
+            let fx = Fx::new(cx, None, false);
+            let (lo, hi) = (fx.int(*lo, &t).operand(), fx.int(*hi, &t).operand());
+            out.push(format!("Ok(({lo}{}{hi}).contains(v))", if *inclusive { "..=" } else { ".." }));
+            return out;
+        }
+        DTy::FloatRange { of, lo, hi, inclusive } => {
+            out.extend(sub_check(cx, of, "v"));
+            let t = cx.lty(of);
+            let (lo, hi) = (Code::lit(cx.float(lo.get())), Code::lit(cx.float(hi.get())));
+            let fx = Fx::new(cx, None, false);
+            let (lo, hi) = (fx.named(lo, &t).text, fx.named(hi, &t).text);
+            out.push(format!("Ok(({lo}{}{hi}).contains(v))", if *inclusive { "..=" } else { ".." }));
+            return out;
+        }
+        DTy::Len { of, lo, hi } => {
+            out.extend(sub_check(cx, of, "v"));
+            let size = match cx.lty(of) {
+                LTy::Text => "v.chars().count()",
+                LTy::Bytes => "v.0.len()",
+                _ => "v.len()",
+            };
+            let fits = if lo == hi { format!("{size} == {lo}") } else { format!("({lo}..={hi}).contains(&{size})") };
+            out.push(format!("Ok({fits})"));
             return out;
         }
         DTy::Option(x) => {
@@ -71,8 +103,12 @@ fn conform_body(cx: &mut Cx<'_>, d: &DTy) -> Vec<String> {
             }
             let m = if cx.claim_m(*c) { "m, " } else { "" };
             let path = cx.names.path(None, lir.claim(*c).module, cx.names.claim(*c));
-            let owned = if cx.copy(&cx.lty(d)) { "*v" } else { "v.to_owned()" };
-            out.push(format!("rt::holds({path}({m}{owned}))"));
+            let given = match (cx.is_claim_lent(*c), cx.copy(&cx.lty(d))) {
+                (true, _) => "v",
+                (_, true) => "*v",
+                _ => "v.to_owned()",
+            };
+            out.push(format!("rt::holds({path}({m}{given}))"));
             return out;
         }
         DTy::Named(t) => match &lir.ty(*t).def {
@@ -102,21 +138,16 @@ fn conform_body(cx: &mut Cx<'_>, d: &DTy) -> Vec<String> {
                         }
                     }
                     if !checks.is_empty() {
-                        arms.push(format!(
-                            "{path}::{} {{ {}, .. }} => {{ {} }}",
-                            cx.names.variant(*t, tag),
-                            names.join(", "),
-                            checks.join(" ")
-                        ));
+                        let pat = format!("{path}::{} {{ {}, .. }}", cx.names.variant(*t, tag), names.join(", "));
+                        arms.push((pat, checks.join(" ")));
                     }
                 }
-                if arms.len() < variants.len() {
-                    arms.push("_ => {}".into());
+                if !arms.is_empty() {
+                    out.push(match_stmt("v", &arms, arms.len() < variants.len()));
                 }
-                out.push(format!("match v {{ {} }}", arms.join(" ")));
             }
             // An event is made only by a call of one of the rules: `Cx::trivial`.
-            TypeDef::RuleSet { .. } => {}
+            TypeDef::RuleSet { .. } | TypeDef::Template => {}
         },
         _ => {}
     }
@@ -157,10 +188,18 @@ pub fn conform_file(cx: &mut Cx<'_>) -> String {
     out.join("\n\n")
 }
 
-/// The draw of one parameter or one state, for the body of a function that has `m` and `rng`.
-pub fn draw(cx: &mut Cx<'_>, d: &DTy, pools: &str) -> String {
-    let left = if cx.lir.holds_recursive(d) { ", rt::rng::LEVELS" } else { "" };
-    format!("crate::draw::{}(m, rng, {pools}{left})?", gen_fn(cx, d))
+/// The same for a place with these labels beside those around it.
+pub fn draw_for(cx: &mut Cx<'_>, labels: &[LabelKind], d: &DTy) -> String {
+    let v = draw(cx, d);
+    match set_of(labels).bits() {
+        0 => v,
+        labels => format!("{{ let around = draw.go_under({labels}); let v = {v}; draw.come_from(around); v }}"),
+    }
+}
+
+/// The draw of one parameter or one state, for the body of a function that has `m` and `draw`.
+pub fn draw(cx: &mut Cx<'_>, d: &DTy) -> String {
+    format!("crate::draw::{}(m, draw)?", gen_fn(cx, d))
 }
 
 /// Whether the type itself can hold a value of its own type: what is inside one is a level further in.
@@ -168,178 +207,302 @@ fn is_recursive(cx: &Cx<'_>, d: &DTy) -> bool {
     matches!(d, DTy::Named(t) if cx.lir.ty(*t).recursive)
 }
 
-/// A value of `d` before its checks. A type that can hold a recursive one is given `left`, the levels left to draw:
-/// at none, a sum takes a variant of least height and what may be empty is.
+/// Whether a value of `d` may be drawn again: a number, a text, a record, a sum with data, under any name and claim. Of
+/// the others every value comes soon, or what they hold is drawn again.
+pub fn repeats(cx: &Cx<'_>, d: &DTy) -> bool {
+    match d {
+        DTy::Text | DTy::Token | DTy::Where(..) | DTy::Len { .. } => true,
+        _ if Number::of(d).is_some() => true,
+        DTy::Named(t) => match &cx.lir.ty(*t).def {
+            TypeDef::Alias { of } => repeats(cx, of),
+            TypeDef::Record { .. } => true,
+            TypeDef::Sum { variants } => variants.iter().any(|v| !v.fields.is_empty()),
+            TypeDef::RuleSet { .. } | TypeDef::Template => false,
+        },
+        _ => false,
+    }
+}
+
+/// The numbers a draw may lean on are of five kinds, and none leans on another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Number {
+    Whole,
+    /// A length of time, in nanoseconds.
+    Length,
+    /// A day of the calendar, in days from 1970-01-01.
+    Day,
+    /// With so many digits after the point, or with all of them.
+    Amount(Option<u32>),
+    Float,
+}
+
+impl Number {
+    pub fn of(d: &DTy) -> Option<Number> {
+        match d {
+            DTy::Int | DTy::Word(_) | DTy::Range { .. } => Some(Number::Whole),
+            DTy::Time => Some(Number::Length),
+            DTy::Date => Some(Number::Day),
+            DTy::Decimal { scale } => Some(Number::Amount(Some(*scale))),
+            DTy::Exact => Some(Number::Amount(None)),
+            DTy::Float | DTy::FloatRange { .. } => Some(Number::Float),
+            DTy::Qty(x, _) | DTy::Between { of: x, .. } => Number::of(x),
+            _ => None,
+        }
+    }
+
+    /// Where they are kept once seen: the field of `Seen`, or its type and its field of `Typed`.
+    pub fn list(self) -> (&'static str, Option<&'static str>) {
+        match self {
+            Number::Whole => ("ints", None),
+            Number::Length => ("times", Some("Int")),
+            Number::Day => ("dates", Some("Int")),
+            Number::Amount(_) => ("amounts", Some("Exact")),
+            Number::Float => ("floats", Some("Float")),
+        }
+    }
+
+    /// Whether the generators draw one that leans on those of this kind.
+    pub fn is_drawn(self, cx: &Cx<'_>) -> bool {
+        let list = |n: Number| n.list().0;
+        cx.gens.items.iter().any(|(d, _)| Number::of(d).is_some_and(|n| list(n) == list(self)))
+    }
+
+    /// Keeps the one at `v`, a reference where it is `lent`, among those that `seen` has.
+    pub fn keep(self, d: &DTy, v: &str, lent: bool, seen: &str, cx: &Cx<'_>) -> String {
+        let t = cx.lty(d);
+        let n = match &t {
+            LTy::Word(_) if lent => format!("Int::from(*{v})"),
+            LTy::Word(_) => format!("Int::from({v})"),
+            _ if crate::value::is_named(&t) => format!("{v}.0"),
+            _ if lent => format!("*{v}"),
+            _ => v.to_string(),
+        };
+        match self {
+            Number::Whole => format!("{seen}.ints.push({n});"),
+            Number::Length => format!("{seen}.of.times.push({n});"),
+            Number::Day => format!("{seen}.of.dates.push({n});"),
+            Number::Amount(Some(scale)) => format!("{seen}.of.amounts.extend(rt::exact::of({n}, {scale}));"),
+            Number::Amount(None) => format!("{seen}.of.amounts.push({n});"),
+            Number::Float if n.starts_with('*') => format!("{seen}.of.floats.extend({v}.finite());"),
+            Number::Float => format!("{seen}.of.floats.extend({n}.finite());"),
+        }
+    }
+}
+
+/// A fresh number of `d`.
+fn number(cx: &mut Cx<'_>, kind: Number, d: &DTy) -> String {
+    let bounds = |d: &DTy| match d {
+        DTy::Range { lo, hi, inclusive } | DTy::Between { lo, hi, inclusive, .. } => {
+            Some((*lo, if *inclusive { *hi } else { hi - 1 }))
+        }
+        DTy::Word(w) => Some(((*w).min(), (*w).max())),
+        _ => None,
+    };
+    let ends = bounds(d).map(|(lo, hi)| format!("{}, {}", int_lit(lo).text, int_lit(hi).text));
+    let of = |list: &str| format!("draw, |seen| &seen.of.{list}");
+    let raw = match (kind, d, ends) {
+        (Number::Whole, _, Some(ends)) => format!("draw.range({ends})"),
+        (Number::Whole, ..) => "draw.int()".to_string(),
+        (Number::Length, _, Some(ends)) => format!("rt::draw_time::between({}, {ends})", of("times")),
+        (Number::Length, ..) => format!("rt::draw_time::any({})", of("times")),
+        (Number::Day, ..) => format!("rt::draw_date::any({})", of("dates")),
+        (Number::Amount(Some(scale)), _, Some(ends)) => {
+            format!("rt::draw_amount::between({}, {scale}, {ends})", of("amounts"))
+        }
+        (Number::Amount(Some(scale)), ..) => format!("rt::draw_amount::units({}, {scale})", of("amounts")),
+        (Number::Amount(None), ..) => format!("rt::draw_amount::fraction({})?", of("amounts")),
+        (Number::Float, DTy::FloatRange { lo, hi, inclusive, .. }, _) => {
+            let hi = if *inclusive { hi.get() } else { hi.get().next_down() };
+            format!("rt::draw_float::between({}, {}, {})", of("floats"), cx.float(lo.get()), cx.float(hi))
+        }
+        (Number::Float, ..) => format!("rt::draw_float::any({})", of("floats")),
+    };
+    let t = cx.lty(d);
+    Fx::new(cx, None, false).named(Code::val(raw), &t).text
+}
+
+/// A value of `v`'s type made of the fields at `path`, each drawn in order.
+fn fields(cx: &mut Cx<'_>, t: TypeId, tag: Option<u32>, path: &str, fields: &[Field]) -> String {
+    let inits: Vec<String> = (0..)
+        .zip(fields)
+        .map(|(i, f)| {
+            let v = draw_for(cx, &f.labels, &f.check);
+            let v = if cx.is_boxed(t, tag, i) { format!("Box::new({v})") } else { v };
+            format!("{}: {v}", ident(&f.name))
+        })
+        .collect();
+    format!("{path} {{ {} }}", inits.join(", "))
+}
+
+/// `value`, drawn one level further in where `d` is recursive.
+fn within(cx: &Cx<'_>, d: &DTy, value: String) -> String {
+    if !is_recursive(cx, d) {
+        return value;
+    }
+    format!("let around = draw.enter(); let v = {value}; draw.leave(around); v")
+}
+
+/// A value of `d` before its checks, as the statements and the value of a block.
 fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
     let lir = cx.lir;
-    let inner = if is_recursive(cx, d) { ", left.saturating_sub(1)" } else { ", left" };
-    let call = |cx: &mut Cx<'_>, x: &DTy| {
-        let left = if lir.holds_recursive(x) { inner } else { "" };
-        format!("{}(m, rng, pools{left})?", gen_fn(cx, x))
-    };
     let or_empty = |cx: &Cx<'_>, empty: &str, drawn: String| {
-        if cx.lir.holds_recursive(d) { format!("if left == 0 {{ {empty} }} else {{ {drawn} }}") } else { drawn }
+        if cx.lir.holds_recursive(d) { format!("if draw.ended() {{ {empty} }} else {{ {drawn} }}") } else { drawn }
+    };
+    let items = |new: &str, add: String| {
+        format!("let n = draw.open(); let mut xs = {new}; for _ in 0..n {{ {add} }} draw.close(); xs")
     };
     match d {
         DTy::Unit => "()".into(),
-        DTy::Bool => "rng.chance(1, 2)".into(),
-        DTy::Int => "rt::rng::int(rng)".into(),
-        DTy::Text => "rt::rng::text(rng)".into(),
-        DTy::Range { lo, hi, inclusive } => {
-            let hi = if *inclusive { *hi } else { hi - 1 };
-            format!("rt::rng::in_range(rng, {}, {})", int_lit(*lo).text, int_lit(hi).text)
-        }
+        DTy::Bool => "draw.rng.chance(1, 2)".into(),
+        DTy::Text => "draw.text()".into(),
+        DTy::Token => Fx::new(cx, None, false).named(Code::val("draw.text()"), &LTy::Token).text,
         DTy::Option(x) => {
-            let some = call(cx, x);
-            if lir.holds_recursive(d) {
-                format!("if left == 0 || rng.chance(1, 3) {{ Opt::None }} else {{ Opt::Some({some}) }}")
-            } else {
-                format!("if rng.chance(1, 3) {{ Opt::None }} else {{ Opt::Some({some}) }}")
-            }
+            let some = draw(cx, x);
+            let ended = if lir.holds_recursive(d) { "draw.ended() || " } else { "" };
+            format!("if {ended}draw.rng.chance(1, 3) {{ Opt::None }} else {{ Opt::Some({some}) }}")
         }
         DTy::List(x) => {
-            let item = call(cx, x);
-            let drawn =
-                format!("let n = rng.below(4); let mut xs = Vec::new(); for _ in 0..n {{ xs.push({item}); }} xs");
-            or_empty(cx, "Vec::new()", drawn)
+            let item = draw(cx, x);
+            or_empty(cx, "Vec::new()", items("Vec::new()", format!("xs.push({item});")))
         }
         DTy::Set(x) => {
-            let item = call(cx, x);
-            let drawn = format!(
-                "let n = rng.below(4); let mut xs = BTreeSet::new(); for _ in 0..n {{ xs.insert({item}); }} xs"
-            );
-            or_empty(cx, "BTreeSet::new()", drawn)
+            let item = draw(cx, x);
+            or_empty(cx, "BTreeSet::new()", items("BTreeSet::new()", format!("xs.insert({item});")))
         }
         DTy::Map(k, v) => {
-            let (k, v) = (call(cx, k), call(cx, v));
-            let drawn = format!(
-                "let n = rng.below(4); let mut map = BTreeMap::new(); for _ in 0..n {{ let k = {k}; let v = {v}; map.insert(k, v); }} map"
-            );
-            or_empty(cx, "BTreeMap::new()", drawn)
+            let (k, v) = (draw(cx, k), draw(cx, v));
+            let add = format!("let k = {k}; let v = {v}; xs.insert(k, v);");
+            or_empty(cx, "BTreeMap::new()", items("BTreeMap::new()", add))
         }
         DTy::Tuple(xs) => {
-            let items: Vec<String> = xs.iter().map(|x| call(cx, x)).collect();
+            let items: Vec<String> = xs.iter().map(|x| draw(cx, x)).collect();
             crate::expr::tuple_text(items)
         }
-        DTy::Where(b, _) => call(cx, b),
+        DTy::Where(b, _) => draw(cx, b),
+        DTy::Len { of, lo, hi } => format!("let t = {}; draw.sized(&t, {lo}, {hi})", draw(cx, of)),
         DTy::Named(t) => {
             let decl = lir.ty(*t);
             match &decl.def {
-                TypeDef::Alias { of } => call(cx, of),
-                TypeDef::Record { fields } => {
+                TypeDef::Alias { of } => draw(cx, of),
+                TypeDef::Record { fields: fs } => {
                     let path = cx.type_path(*t, None);
-                    let inits: Vec<String> = fields
-                        .iter()
-                        .enumerate()
-                        .map(|(i, f)| {
-                            let v = call(cx, &f.check);
-                            let v = if cx.is_boxed(*t, None, i as u32) { format!("Box::new({v})") } else { v };
-                            format!("{}: {v}", ident(&f.name))
-                        })
-                        .collect();
-                    format!("{path} {{ {} }}", inits.join(", "))
+                    let value = fields(cx, *t, None, &path, fs);
+                    within(cx, d, value)
                 }
                 TypeDef::Sum { variants } if !decl.builtin => {
                     let path = cx.type_path(*t, None);
-                    let n = variants.len();
                     let mut arms = Vec::new();
-                    for (vi, var) in variants.iter().enumerate() {
-                        let head = format!("{path}::{}", cx.names.variant(*t, vi as u32));
-                        let value = if var.fields.is_empty() {
-                            head
-                        } else {
-                            let inits: Vec<String> = var
-                                .fields
-                                .iter()
-                                .enumerate()
-                                .map(|(i, f)| {
-                                    let v = call(cx, &f.check);
-                                    let v = if cx.is_boxed(*t, Some(vi as u32), i as u32) {
-                                        format!("Box::new({v})")
-                                    } else {
-                                        v
-                                    };
-                                    format!("{}: {v}", ident(&f.name))
-                                })
-                                .collect();
-                            format!("{head} {{ {} }}", inits.join(", "))
-                        };
-                        let pat = if vi + 1 == n { "_".to_string() } else { vi.to_string() };
+                    for (tag, var) in (0..).zip(variants) {
+                        let head = format!("{path}::{}", cx.names.variant(*t, tag));
+                        let value =
+                            if var.fields.is_empty() { head } else { fields(cx, *t, Some(tag), &head, &var.fields) };
+                        let pat = if tag as usize + 1 == variants.len() { "_".into() } else { tag.to_string() };
                         arms.push(format!("{pat} => {value},"));
                     }
+                    let any = format!("draw.rng.below({})", variants.len());
                     if !decl.recursive {
-                        return format!("match rng.below({n}) {{ {} }}", arms.join(" "));
+                        return format!("match {any} {{ {} }}", arms.join(" "));
                     }
                     let least = variants.iter().map(|v| v.height).min().unwrap_or(0);
-                    let small: Vec<String> = variants
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, v)| v.height == least)
-                        .map(|(i, _)| i.to_string())
-                        .collect();
+                    let small = variants.iter().enumerate().filter(|(_, v)| v.height == least);
+                    let small: Vec<String> = small.map(|(i, _)| i.to_string()).collect();
                     // Among several, one draw picks; the only one is still drawn, for the draws after it.
-                    let smallest = format!("[{}][rng.below({}) as usize]", small.join(", "), small.len());
-                    format!("match if left == 0 {{ {smallest} }} else {{ rng.below({n}) }} {{ {} }}", arms.join(" "))
+                    let smallest = format!("[{}][draw.rng.count({})]", small.join(", "), small.len());
+                    let value = within(cx, d, format!("match tag {{ {} }}", arms.join(" ")));
+                    format!("let tag = if draw.ended() {{ {smallest} }} else {{ {any} }}; {value}")
                 }
                 _ => format!("return Err(rt::stop(\"E-GEN\", \"no value of `{}` is generated\"))", decl.info.qualified),
             }
         }
+        DTy::Int
+        | DTy::Range { .. }
+        | DTy::Word(_)
+        | DTy::Time
+        | DTy::Date
+        | DTy::Decimal { .. }
+        | DTy::Exact
+        | DTy::Float
+        | DTy::Qty(..)
+        | DTy::Between { .. }
+        | DTy::FloatRange { .. } => match Number::of(d) {
+            Some(kind) => number(cx, kind, d),
+            None => UNPRINTED.into(),
+        },
+        DTy::Id(_) => format!("{}(draw.rng.between(1, 9))", cx.runtime_type("Id")),
+        DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => UNPRINTED.into(),
         DTy::Trace(_) => "return Err(rt::stop(\"E-GEN\", \"a Trace is not generated\"))".into(),
     }
 }
 
-/// What every generator takes.
-pub fn draw_params() -> Vec<String> {
-    ["m: &mut Machine", "rng: &mut Rng", "pools: &Pools"].map(str::to_string).to_vec()
+/// A value of `d` that is there already, or else a fresh one; `name` is its generator's.
+fn again(cx: &mut Cx<'_>, d: &DTy, name: &str, fresh: &str) -> String {
+    let mut taken = "Some(v) => v,".to_string();
+    if let DTy::Named(t) = d
+        && let TypeDef::Record { fields } = &cx.lir.ty(*t).def
+        && !fields.is_empty()
+    {
+        let one = |(i, f): (u32, &Field)| {
+            let v = draw_for(cx, &f.labels, &f.check);
+            let v = if cx.is_boxed(*t, None, i) { format!("Box::new({v})") } else { v };
+            (format!("Some({i})"), format!("v.{} = {v}", ident(&f.name)))
+        };
+        let arms: Vec<(String, String)> = (0..).zip(fields).map(one).collect();
+        let anew = match_stmt(&format!("draw.other_field({})", fields.len()), &arms, true);
+        let anew =
+            if is_recursive(cx, d) { format!("let around = draw.enter(); {anew} draw.leave(around);") } else { anew };
+        taken = format!("Some(mut v) => {{ {anew} v }}");
+    }
+    let there = format!("draw.again(m, |of| &of.{name})?");
+    let there =
+        if cx.lir.holds_recursive(d) { format!("if draw.outside() {{ {there} }} else {{ None }}") } else { there };
+    format!("match {there} {{ {taken} None => {{ {fresh} }} }}")
 }
 
-/// `draw.rs`: every registered generator, and the pools of the world.
-pub fn gen_file(cx: &mut Cx<'_>, pools: &[DTy]) -> String {
+/// What every generator takes.
+pub fn draw_params() -> Vec<String> {
+    ["m: &mut Machine", "draw: &mut Draw<'_>"].map(str::to_string).to_vec()
+}
+
+/// `draw.rs`: every registered generator.
+pub fn gen_file(cx: &mut Cx<'_>) -> String {
     let mut out = Vec::new();
     let mut i = 0;
     while i < cx.gens.items.len() {
         let (d, name) = cx.gens.items[i].clone();
         let t = cx.ty(&cx.lty(&d), None);
-        let mut list = draw_params();
-        if cx.lir.holds_recursive(&d) {
-            list.push("left: u32".into());
-        }
-        let mut b = base(cx, &d);
-        if b.starts_with("let ") {
-            b = format!("{{ {b} }}");
-        }
-        if let Some(p) = pools.iter().position(|x| *x == d) {
-            b = format!("match rt::rng::from_pool(rng, &pools.p{p}) {{ Some(v) => v, None => {b} }}");
-        }
-        let body = if cx.trivial(&d) {
-            format!("Ok({b})")
+        let fresh = base(cx, &d);
+        let kept = if cx.copy(&cx.lty(&d)) { "v" } else { "v.clone()" };
+        let (b, mut keep) = if repeats(cx, &d) {
+            (again(cx, &d, &name, &fresh), format!("seen.of.{name}.push({kept});"))
         } else {
+            (format!("{{ {fresh} }}"), String::new())
+        };
+        match Number::of(&d) {
+            Some(n) => keep.push_str(&n.keep(&d, "v", false, "seen", cx)),
+            None if d == DTy::Text => keep.push_str("seen.texts.push(v.clone());"),
+            None => {}
+        }
+        if !keep.is_empty() {
+            keep = format!("draw.keep(|seen| {{ {keep} }});");
+        }
+        let body = if !cx.trivial(&d) {
             let f = conform_fn(cx, &d);
             let m = if cx.dty_m(&d) { "m, " } else { "" };
             format!(
-                "for _ in 0..rt::rng::TRIES {{ let v = {b}; if crate::conform::{f}({m}&v)? {{ return Ok(v); }} }} Err(rt::stop(\"E-GEN\", {:?}))",
+                "for _ in 0..rt::draw::TRIES {{ let v = {b}; if crate::conform::{f}({m}&v)? {{ {keep} return Ok(v); }} }} Err(rt::stop(\"E-GEN\", {:?}))",
                 format!("no value of `{}` found in 400 tries", shown(cx.lir, &d))
             )
+        } else if keep.is_empty() && !fresh.starts_with("let ") {
+            crate::code::ok(&fresh)
+        } else {
+            format!("let v = {b}; {keep} Ok(v)")
         };
         out.push(format!(
             "/// A value of `{}`.\npub fn {name}({}) -> R<{t}> {{ {body} }}",
             shown(cx.lir, &d),
-            crate::code::params(&list, &body)
+            crate::code::params(&draw_params(), &body)
         ));
         i += 1;
     }
     out.join("\n\n")
-}
-
-/// The DTys pools hold values of: the keys of each state declared `Map[K, V]`, the elements of each `Set[K]`.
-pub fn pool_types(cx: &Cx<'_>) -> Vec<DTy> {
-    let mut out: Vec<DTy> = Vec::new();
-    for s in &cx.lir.states {
-        if let DTy::Map(k, _) | DTy::Set(k) = &s.check
-            && !out.contains(k)
-        {
-            out.push((**k).clone());
-        }
-    }
-    out
 }

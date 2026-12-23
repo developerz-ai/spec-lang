@@ -1,0 +1,328 @@
+//! Running the checks of a program, or not where a run could only say what an earlier one said.
+
+use crate::open::Open;
+use crate::{Cache, Key, Keys, Shelf, Trouble, replay};
+use spec_lang_ident::{Hash, Index};
+use spec_lang_testing::{
+    Allowance, Check, CheckResult, Config, Counterexample, Coverage, Found, Kind, Report, Runner, Seen, Status, covered,
+};
+use spec_lang_types::Checked;
+use spec_lang_wire::{Json, Object, sha256};
+use spec_lang_world::Stopwatch;
+use spec_lang_world::stack::with_stack;
+
+/// Whether a run may lean on earlier ones. Without a cache every check runs and nothing is kept.
+#[derive(Debug)]
+pub enum Store {
+    On(Cache),
+    /// Passes are kept, counterexamples are not: what a run says hangs on the program and the settings alone.
+    Trials(Cache),
+    /// The run is asked for, not its result.
+    Off,
+    /// There is no place for it, and why.
+    Homeless(String),
+}
+
+impl Store {
+    /// The user's cache, when there is one.
+    pub fn of_user() -> Store {
+        Cache::of_user().map_or_else(Store::Homeless, Store::On)
+    }
+
+    /// For many programs somebody only tries, apart from the results of those that are written.
+    pub fn trials(&self) -> Store {
+        match self {
+            Store::On(cache) | Store::Trials(cache) => Store::Trials(cache.apart("trials")),
+            Store::Off | Store::Homeless(_) => Store::Off,
+        }
+    }
+
+    /// What `work` gives, which hangs on nothing but `from` and this toolchain: kept, and not worked out again.
+    pub fn kept(&self, from: &[&[u8]], work: impl FnOnce() -> Json) -> Json {
+        self.known(from).unwrap_or_else(|| {
+            let now = work();
+            self.keep(from, now.clone());
+            now
+        })
+    }
+
+    /// What was worked out from `from` and kept.
+    pub fn known(&self, from: &[&[u8]]) -> Option<Json> {
+        let (cache, at) = self.place(from)?;
+        cache.get(Shelf::Kept, &at)
+    }
+
+    /// Keep what was worked out from `from` and this toolchain, and hangs on nothing else.
+    pub fn keep(&self, from: &[&[u8]], gives: impl Into<Json>) {
+        if let Some((cache, at)) = self.place(from) {
+            cache.put(Shelf::Kept, &at, gives);
+        }
+    }
+
+    fn place(&self, from: &[&[u8]]) -> Option<(&Cache, Hash)> {
+        let (Store::On(cache) | Store::Trials(cache)) = self else { return None };
+        Some((cache, cache.own(&Hash(sha256(from)))?))
+    }
+
+    fn state(&self) -> State {
+        match self {
+            Store::On(cache) | Store::Trials(cache) => State { homeless: None, trouble: cache.trouble() },
+            Store::Off => State::default(),
+            Store::Homeless(why) => State { homeless: Some(why.clone()), trouble: Trouble::default() },
+        }
+    }
+}
+
+/// What a run gave, and what it took.
+#[derive(Debug)]
+pub struct Tested {
+    pub report: Report,
+    pub cost: Cost,
+    pub cache: State,
+}
+
+impl Tested {
+    /// A later run, with what this one took too.
+    pub fn then(self, later: Tested) -> Tested {
+        let cost = Cost { ran: self.cost.ran + later.cost.ran, cached: self.cost.cached + later.cost.cached };
+        let report = Report { micros: self.report.micros + later.report.micros, ..later.report };
+        Tested { report, cost, ..later }
+    }
+}
+
+/// How much of a report is new.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cost {
+    /// Checks that were run.
+    pub ran: u32,
+    /// Checks whose kept pass still holds.
+    pub cached: u32,
+}
+
+/// How the cache did in a run.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct State {
+    /// Why nothing could be looked up or kept.
+    pub homeless: Option<String>,
+    pub trouble: Trouble,
+}
+
+impl State {
+    /// `None` when it did what it should.
+    pub fn json(&self) -> Option<Object> {
+        let State { homeless, trouble: Trouble { damaged, unwritten } } = self;
+        let said = Object::new()
+            .set_opt("off", homeless.as_ref())
+            .set_opt("damaged", (*damaged > 0).then_some(*damaged))
+            .set_opt("unwritten", unwritten.as_ref());
+        (!said.is_empty()).then_some(said)
+    }
+}
+
+/// Who hears of each check when it ends.
+pub type Hears<'h> = &'h (dyn Fn(&CheckResult) + Sync);
+
+/// These checks of a program, each run or its kept pass. `index` is the program's.
+pub fn run(program: &Checked, index: &Index, checks: &[Check], config: Config, store: &Store) -> Tested {
+    run_heard(program, index, checks, config, store, &|_| {})
+}
+
+/// [`run`], and `hears` is told of each check when it ends, in the order in which they are worth knowing: first those
+/// that a kept case broke, which may be mended or not, then those of which nothing is known, then the kept passes. What
+/// runs once comes before what is sampled, so a mistake is told in the time of one run where one is enough to see it.
+/// The report has them in the order they are given.
+pub fn run_heard(
+    program: &Checked,
+    index: &Index,
+    checks: &[Check],
+    config: Config,
+    store: &Store,
+    hears: Hears<'_>,
+) -> Tested {
+    with_stack(|| {
+        let clock = Stopwatch::start();
+        let mut runs = Runs::new(program, index, config, store);
+        let mut results: Vec<Option<CheckResult>> = checks.iter().map(|c| runs.known(*c)).collect();
+        let (kept, mut open): (Vec<usize>, Vec<usize>) = (0..checks.len()).partition(|i| results[*i].is_some());
+        open.sort_by_key(|i| {
+            let sampled = matches!(checks[*i].kind(), Kind::Property | Kind::Law);
+            (!runs.was_red(checks[*i]), sampled)
+        });
+        for i in open {
+            let result = runs.check(checks[i]);
+            hears(&result);
+            results[i] = Some(result);
+        }
+        runs.cost.cached += u32::try_from(kept.len()).unwrap_or(u32::MAX);
+        kept.iter().filter_map(|i| results[*i].as_ref()).for_each(hears);
+        let checks = results.into_iter().flatten().collect();
+        let report = Report { config, checks, micros: clock.elapsed().as_micros() };
+        Tested { report, cost: runs.cost, cache: store.state() }
+    })
+}
+
+/// These checks, each run, and what of the program none of them came to.
+pub fn watched(program: &Checked, checks: &[Check], config: Config) -> (Tested, Coverage) {
+    let (report, coverage) = covered(program, checks, config);
+    let cost = Cost { ran: u32::try_from(checks.len()).unwrap_or(u32::MAX), cached: 0 };
+    (Tested { report, cost, cache: State::default() }, coverage)
+}
+
+/// The checks of one program under one configuration, one at a time. A check runs where nothing is known of it.
+#[derive(Debug)]
+pub struct Runs<'a> {
+    program: &'a Checked,
+    keys: Keys<'a>,
+    config: Config,
+    cache: Option<&'a Cache>,
+    /// Whether what broke a check is tried again.
+    tries_again: bool,
+    runner: Runner<'a>,
+    pub cost: Cost,
+}
+
+impl<'a> Runs<'a> {
+    pub fn new(program: &'a Checked, index: &'a Index, config: Config, store: &'a Store) -> Self {
+        Runs::on(program, index, config, store, Runner::new(program, config))
+    }
+
+    /// Checks that may take so many evaluation steps. One that is not green may have had too few of them.
+    pub fn allowed(program: &'a Checked, index: &'a Index, config: Config, store: &'a Store, steps: Allowance) -> Self {
+        Runs::on(program, index, config, store, Runner::allowed(program, config, steps))
+    }
+
+    fn on(program: &'a Checked, index: &'a Index, config: Config, store: &'a Store, runner: Runner<'a>) -> Self {
+        let cache = match store {
+            // A program without an initial world has no check that passes, and no check names the state that is wrong.
+            Store::On(cache) | Store::Trials(cache) if runner.starts() => Some(cache),
+            _ => None,
+        };
+        let tries_again = matches!(store, Store::On(_));
+        let keys = Keys::of(&program.prog, index, &config);
+        Runs { program, keys, config, cache, tries_again, runner, cost: Cost::default() }
+    }
+
+    /// The evaluation steps of the checks, also of those whose pass is known ([`Runner::steps`]).
+    pub fn steps(&self) -> u64 {
+        self.runner.steps()
+    }
+
+    /// Those of the longest run.
+    pub fn longest(&self) -> u64 {
+        self.runner.longest()
+    }
+
+    /// Whether a run came to the end of its steps, or all of them together did: then the last check says nothing.
+    pub fn ran_out(&self) -> bool {
+        self.runner.ran_out()
+    }
+
+    /// The result of a check that passed when all it reads was as it is now, unless a case has been found since that it
+    /// was not tried on.
+    pub fn known(&self, check: Check) -> Option<CheckResult> {
+        let (cache, key) = self.place(check)?;
+        let passed = Passed::of(cache, &key)?;
+        (passed.tried == self.open(cache, check).stamp()).then(|| self.report(check, &passed.seen))?
+    }
+
+    /// Whether a kept case broke the check, of this program or of an earlier state of it.
+    fn was_red(&self, check: Check) -> bool {
+        self.cache.is_some_and(|cache| !self.open(cache, check).is_empty())
+    }
+
+    /// What is known of a check, or what it gives now, which is kept.
+    pub fn check(&mut self, check: Check) -> CheckResult {
+        let Some((cache, key)) = self.place(check) else {
+            self.cost.ran += 1;
+            return self.runner.check(check).check;
+        };
+        let open = self.open(cache, check);
+        let passed = Passed::of(cache, &key).and_then(|p| Some((self.report(check, &p.seen)?, p)));
+        // What the other checks may take does not hang on what is known: a pass costs what it took.
+        let passed = passed.filter(|(result, _)| self.runner.count(result.took));
+        if let Some((result, _)) = passed.as_ref().filter(|(_, p)| p.tried == open.stamp()) {
+            self.cost.cached += 1;
+            return result.clone();
+        }
+        self.cost.ran += 1;
+        if let Some((mut result, found)) = open.shown_as_it_was(&key, &mut self.runner, &self.config) {
+            self.name(cache, check, &mut result, &found);
+            return result;
+        }
+        // What broke it before, then what it passed on, else a run as if nothing were known.
+        let again = open.still_broken(&mut self.runner);
+        let (mut result, found) = match (again, passed) {
+            (Some(again), _) => (again.check, again.found),
+            (None, Some((passed, _))) => (passed, None),
+            (None, None) => {
+                let now = self.runner.check(check);
+                (now.check, now.found)
+            }
+        };
+        if result.status == Status::Pass {
+            Passed { seen: Seen::of(&result), tried: open.stamp() }.keep(cache, &key);
+        }
+        if let Some(found) = found.filter(|_| self.tries_again) {
+            self.name(cache, check, &mut result, &found);
+            open.keep(cache, &key, &result, &found);
+        }
+        result
+    }
+
+    /// What breaks a check that is red: a kept case that does so still, else what a run comes to.
+    pub fn case(&mut self, check: Check) -> Option<Counterexample> {
+        let open = self.cache.map(|cache| self.open(cache, check));
+        let kept = open.and_then(|open| open.still_broken(&mut self.runner));
+        kept.unwrap_or_else(|| self.runner.check(check)).found.map(|found| found.case)
+    }
+
+    /// Keep the case that broke a check where its handle finds it, and say the handle, or why there is none.
+    fn name(&self, cache: &Cache, check: Check, result: &mut CheckResult, found: &Found) {
+        let replay = replay::keep(cache, &self.program.prog, check, found);
+        if let (Some(replay), Some(d)) = (replay, &mut result.diag) {
+            replay::name(d, replay);
+        }
+    }
+
+    /// Where the result of a check is kept.
+    fn place(&self, check: Check) -> Option<(&'a Cache, Hash)> {
+        let cache = self.cache?;
+        Some((cache, cache.own(&self.key(check))?))
+    }
+
+    /// The counterexamples to try. Trials have none: another program's would decide what they say.
+    fn open(&self, cache: &Cache, check: Check) -> Open<'a> {
+        if self.tries_again {
+            Open::of(cache, &self.program.prog, check)
+        } else {
+            Open::none(&self.program.prog, check)
+        }
+    }
+
+    fn report(&self, check: Check, seen: &Seen) -> Option<CheckResult> {
+        seen.passed(&self.program.prog, check, &self.config)
+    }
+
+    /// The hash of all that `check` could read.
+    pub fn key(&self, check: Check) -> Key {
+        self.keys.key(check)
+    }
+}
+
+/// A pass as it is kept.
+struct Passed {
+    seen: Seen,
+    /// The stamp of the counterexamples it did not break on.
+    tried: String,
+}
+
+impl Passed {
+    fn of(cache: &Cache, key: &Hash) -> Option<Passed> {
+        let entry = cache.get(Shelf::Passes, key)?;
+        Some(Passed { seen: Seen::read(entry.get("seen")?)?, tried: entry.get("tried")?.as_str()?.to_string() })
+    }
+
+    fn keep(&self, cache: &Cache, key: &Hash) {
+        cache.put(Shelf::Passes, key, Object::new().set("seen", self.seen.json()).set("tried", &self.tried));
+    }
+}

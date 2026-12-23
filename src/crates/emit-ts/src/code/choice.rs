@@ -1,7 +1,7 @@
 //! Choices as expressions: `and`, `or`, `implies`, `else`, `is`, `match`, and a block used as a value.
 
 use super::expr::conditional;
-use super::pattern::reads_subject;
+use super::pattern::{is_tested, reads_subject};
 use super::{Code, Sink, all_of, prec};
 use spec_lang_emit::Text;
 use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, Logic, Pat, PatStep, Stmt, StmtKind};
@@ -23,36 +23,40 @@ impl Code<'_, '_, '_> {
     /// `value else fallback`.
     pub(super) fn otherwise(&mut self, value: &Expr, fallback: &Expr, unwrap: bool) -> Text {
         let fails = self.out.plan.facts.expr(value).can_fail();
-        let given = self.expr(value);
         if !fails && !unwrap {
-            return given;
+            return self.expr(value);
         }
-        let fallback = format!("() => {}", super::guarded(&self.expr(fallback).at(prec::ARROW)));
-        let tried = format!("() => {}", super::guarded(&given.at(prec::ARROW)));
-        match (unwrap, fails) {
-            (true, false) => self.runtime("someOr", &[given.s, fallback]),
-            (true, true) => self.runtime("someOrElse", &[tried, fallback]),
-            (false, _) => self.runtime("orElse", &[tried, fallback]),
-        }
+        let given = if fails { self.thunk(value) } else { self.expr(value).s };
+        let fallback = self.thunk(fallback);
+        let call = match (unwrap, fails) {
+            (true, false) => "someOr",
+            (true, true) => "someOrElse",
+            (false, _) => "orElse",
+        };
+        self.runtime(call, &[given, fallback])
     }
 
     pub(super) fn is(&mut self, value: &Expr, pat: &Pat) -> Text {
+        let tested = is_tested(pat);
+        // Every value is of the pattern: one that is there already is not even read.
+        if !tested && root_of(value).is_some() {
+            return all_of(Vec::new());
+        }
         // One test reads the value once, so it can stand where the test reads it.
         let once =
             matches!(pat.steps.as_slice(), [PatStep::Tag { .. } | PatStep::Event { .. } | PatStep::Equals { .. }]);
         let subject = if once { Some(self.unknown(value).at(prec::CALL)) } else { self.settled(value) };
         if let Some(subject) = subject {
             self.locals.push();
-            let conds = self.pattern(&subject, pat).tests;
+            let conds = self.pattern(&subject, &value.ty, pat).tests;
             self.locals.pop();
             return all_of(conds);
         }
         let value_text = self.expr(value).s;
         let ty = self.out.type_text(&value.ty);
         self.locals.push();
-        let tested = pat.steps.iter().any(|s| !matches!(s, PatStep::Bind { .. }));
         let subject = self.locals.fresh(if tested { "subject" } else { "_subject" });
-        let conds = self.pattern(&subject, pat).tests;
+        let conds = self.pattern(&subject, &value.ty, pat).tests;
         self.locals.pop();
         let holds = all_of(conds).at(prec::ARROW);
         Text::new(format!("(({subject}: {ty}) => {holds})({value_text})"), prec::CALL)
@@ -67,22 +71,22 @@ impl Code<'_, '_, '_> {
         match b.stmts.as_slice() {
             [] => Text::atom("null"),
             [Stmt { kind: StmtKind::Return(Some(x)), .. }] => self.expr(x),
-            _ => self.called(|c| c.tail_block(b)),
+            _ => self.called(&b.ty, |c| c.tail_block(b)),
         }
     }
 
     /// A chain of conditionals, when the arms read the subject from its path; else statements in a function.
-    pub(super) fn match_expr(&mut self, scrutinee: &Expr, arms: &[Arm]) -> Text {
+    pub(super) fn match_expr(&mut self, scrutinee: &Expr, arms: &[Arm], ty: &LTy) -> Text {
         let subject = if self.stays(scrutinee, arms) { self.settled(scrutinee) } else { None };
         let Some(subject) = subject else {
-            return self.called(|c| {
+            return self.called(ty, |c| {
                 if !reads_subject(arms) {
                     c.tail(scrutinee, Sink::Discard);
-                    return c.match_arms("", arms, Sink::Return);
+                    return c.match_arms("", &scrutinee.ty, arms, Sink::Return);
                 }
                 let value = c.unknown(scrutinee).s;
                 let subject = c.hold("subject", &value, None);
-                c.match_arms(&subject, arms, Sink::Return);
+                c.match_arms(&subject, &scrutinee.ty, arms, Sink::Return);
             });
         };
         let mut chain: Vec<(Text, Text)> = Vec::new();
@@ -90,7 +94,7 @@ impl Code<'_, '_, '_> {
         let before = self.known.clone();
         for arm in arms {
             self.locals.push();
-            let conds = self.pattern(&subject, &arm.pat).tests;
+            let conds = self.pattern(&subject, &scrutinee.ty, &arm.pat).tests;
             let value = self.apart(|c| {
                 c.assume_pattern(&subject, &arm.pat, true);
                 c.expr(&arm.value)
@@ -110,7 +114,7 @@ impl Code<'_, '_, '_> {
 
     /// Whether what the arms bind can be read from the subject's path for as long as an arm runs: no arm writes the
     /// subject, and none makes a function that would read a binding after something else wrote it.
-    fn stays(&self, scrutinee: &Expr, arms: &[Arm]) -> bool {
+    pub(super) fn stays(&self, scrutinee: &Expr, arms: &[Arm]) -> bool {
         let Some(root) = root_of(scrutinee) else { return false };
         let facts = &self.out.plan.facts;
         let fixed = match &root.kind {

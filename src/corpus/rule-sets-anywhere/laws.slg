@@ -1,0 +1,32 @@
+// A rule set used before it is declared: alone, beside a rule, in another set, and from a module that is read later.
+// A law that lost a rule of its set would hold, so the laws that must fail say that none is lost.
+use tank;
+use zone;
+
+@why("every move is one litre, whichever rule makes it")
+law a_move_is_one_litre(t: Trace[Move]) =
+  t.steps.all(s => (s.after.level - s.before.level).abs() == 1);
+
+@why("false: a loss lowers the level")
+law never_falls(t: Trace[Loss | tank.up]) =
+  t.steps.all(s => s.after.level >= s.before.level);
+
+@why("false: a leak lowers the level, and only the other module's set names it")
+law never_leaks(t: Trace[tank.up | zone.Fault]) =
+  t.steps.all(s => s.after.level >= s.before.level);
+
+type Move = tank.up | Loss;
+
+type Loss = tank.down | zone.Fault;
+
+@why("one rule is a set too, and a set of it has its events")
+law filling_only_rises(t: Trace[Filling]) =
+  t.steps.all(s => s.after.level == s.before.level + 1);
+
+@why("false: the set of one names a rule of another module")
+law one_never_falls(t: Trace[Falling | Filling]) =
+  t.steps.all(s => s.after.level >= s.before.level);
+
+type Filling = tank.up;
+
+type Falling = tank.down;

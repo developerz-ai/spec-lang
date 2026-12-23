@@ -1,0 +1,8 @@
+parse   ok       
+check   error    1 error
+  error[E-STATE-FOREIGN]: state main.n is written only by rules of main
+    --> <dir>/main.slg:6:3-6:4  in main.begins_at_three body.stmt[0]
+    |
+  6 |   n = 3; //~ E-STATE-FOREIGN
+    |   ^
+     = a test begins with a value of it by `@given(n -> ..)`, and changes it by a call

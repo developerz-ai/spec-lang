@@ -1,0 +1,21 @@
+Say what a code, a word or a lesson means: the rule, a wrong program, a right one.
+
+usage: spec-lang explain [<topic>] [--write] [--json]
+
+Without a topic: what there is. A topic is
+  a code of a message   E-NAME-UNKNOWN, or one of its programs: E-NAME-UNKNOWN/misspelt; `codes` lists them
+  a word                law, match, Map, @guard
+  a library             errors: what it is for, and its words
+  a word of a library   error, @status, out.line; errors.error where two libraries have it
+  a lesson              1 to 10, from a function to a law that finds what nobody asked; `language` is all ten
+
+  --write             write the lesson into the current directory, to try it
+  --json              one JSON object on one line
+
+Examples
+  spec-lang explain                     what there is
+  spec-lang explain 1                   the first lesson
+  spec-lang explain 9 --write           the ninth, as a file
+  spec-lang explain E-NAME-PRIVATE
+  spec-lang explain @guard
+  spec-lang explain cli.out             what `use cli;` lets a rule say, with a program that says it

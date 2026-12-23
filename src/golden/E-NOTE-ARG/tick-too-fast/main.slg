@@ -1,0 +1,5 @@
+state n: Int = 0;
+@on(tick(1001Hz)) //~ E-NOTE-ARG
+rule too_fast() = { n = n + 1; }
+@on(tick(1000Hz))
+rule fast() = { n = n + 1; }

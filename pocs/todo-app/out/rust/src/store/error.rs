@@ -20,6 +20,7 @@ impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Contended => f.write_str("Contended"),
+            Self::Unreadable(why @ Unreadable::States(_)) => write!(f, "unreadable: {why}"),
             Self::Unreadable(_) => f.write_str("unreadable"),
             Self::Unwritable(_) => f.write_str("unwritable"),
         }

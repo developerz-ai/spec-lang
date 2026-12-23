@@ -12,8 +12,7 @@ module Spec
     when Integer, String then a <=> b # UTF-8 bytes order as code points do
     when Array then compare_items(a, b)
     when true, false then a == b ? 0 : (a ? 1 : -1)
-    when ::Set then compare_items(a.to_a, b.to_a)
-    when Hash then compare_items(a.to_a, b.to_a)
+    when Set, Map then compare_items(a.to_a, b.to_a)
     when nil then 0
     when Some then b.is_a?(Some) ? compare(a.value, b.value) : -1
     when None then b.is_a?(None) ? 0 : 1
@@ -34,12 +33,17 @@ module Spec
   def self.compare_other(a, b)
     case a
     when Data then compare_data(a, b)
+    when Float then compare_floats(a, b)
+    when Rational then a <=> b
     when Sum::Constant then a.spec_tag <=> b.spec_tag
     when ::Range then compare_items([a.begin, a.end, a.exclude_end? ? 0 : 1], [b.begin, b.end, b.exclude_end? ? 0 : 1])
     when Failure then compare_items([a.name, a.data], [b.name, b.data])
-    else Spec.stop!("E-TYPE-MISMATCH", "#{show(a)} has no order")
+    else Spec.stop!("E-TYPE-MISMATCH", "#{said(show(a))} has no order")
     end
   end
+
+  # The one NaN is equal to itself and after every other Float.
+  def self.compare_floats(a, b) = a <=> b || (a.nan? ? 1 : 0) <=> (b.nan? ? 1 : 0)
 
   def self.compare_data(a, b)
     case a
@@ -51,6 +55,13 @@ module Spec
     when Event then compare_items([a.rule.id, a.args], [b.rule.id, b.args])
     else compare_items(a.deconstruct, b.deconstruct)
     end
+  end
+
+  # Where the item belongs in an ascending list that does not have it. Most come last.
+  def self.place(items, item)
+    return items.size if items.empty? || compare(items.last, item).negative?
+
+    items.bsearch_index { |other| compare(item, other).negative? }
   end
 
   # Ascending and stable: equal items keep their order.

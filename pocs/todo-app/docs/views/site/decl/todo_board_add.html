@@ -16,7 +16,7 @@
 <h2>Source</h2>
 <pre>@why(&quot;a number is never reused, so an old note that says 'task 3' never names a new task&quot;)
 @on(cli(&quot;add&quot;))
-@uses(tasks.write, next_no.write, out.write)
+@uses(tasks[next_no].write, next_no.write, out.write)
 pub rule add(title: Title, priority: Priority = Normal, tags: Set[Tag] = Set()) -&gt; TaskNo = {
   let no = next_no;
   tasks[no] = Task(no, title: title, priority: priority, tags: tags);
@@ -27,13 +27,13 @@ pub rule add(title: Title, priority: Priority = Normal, tags: Set[Tag] = Set()) 
 <h2>Notes</h2>
 <table>
 <tr><th><code>@on</code></th><td><code>cli(&quot;add&quot;)</code></td></tr>
-<tr><th><code>@uses</code></th><td><code>tasks.write, next_no.write, out.write</code></td></tr>
+<tr><th><code>@uses</code></th><td><code>tasks[next_no].write, next_no.write, out.write</code></td></tr>
 </table>
 <h2>Pseudocode</h2>
 <pre>rule add(title: Title, priority: Priority = Normal, tags: Set[Tag] = Set()) → TaskNo
   because: a number is never reused, so an old note that says 'task 3' never names a new task
   on command &quot;add&quot;
-  uses tasks.write, next_no.write, out.write
+  uses tasks[next_no].write, next_no.write, out.write
   let no ← next_no
   tasks[no] ← Task(no, title, priority: priority, tags: tags)
   next_no ← no + 1

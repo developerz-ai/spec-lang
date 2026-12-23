@@ -1,0 +1,94 @@
+// chess.tests.games: whole games. The scores are those of the books, so they judge how moves are said as well.
+
+use chess.board.Side;
+use chess.ending.Reason;
+use chess.ending.Verdict;
+use chess.fen;
+use chess.game;
+use chess.moves;
+use chess.notation;
+
+fn move_of(t: Text) -> moves.Move =
+  notation.meant(game.current, may: game.choices(), t: t) else fail Illegal;
+
+@uses(game.claimed.read, game.current.write, game.past.write)
+rule play_all(score: Text) = {
+  for t in score.split(" ") { game.play(move_of(t)); }
+}
+
+@cases("f3 e5 g4 Qh4#" -> Mate(Black), "e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#" -> Mate(White))
+@why("the fool's mate and the scholar's; vectors/games.tsv has the longer ones, for the printed programs")
+test games_of_the_books(score: Text) -> Verdict = {
+  play_all(score);
+  return game.verdict();
+}
+
+test a_move_is_understood_either_way = {
+  play_all("e2e4 e7e5 Nf3 b8c6 f1b5 a6 O-O");
+  assert game.past.last.move == moves.Move(4, to: 6);
+}
+
+@why("what may be claimed must be claimed; at the fifth time nobody has to")
+test the_same_position_again = {
+  game.set_up(fen.read("4k1n1/8/8/8/8/8/8/4K1N1 w - - 0 1"));
+  play_all("Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1");
+  game.claim_draw() -> fail NothingToClaim;
+  game.claim_draw(Some(move_of("Nd5"))) -> fail NothingToClaim;
+  let back = move_of("Ng8");
+  game.claim_draw(Some(back)) -> Threefold;
+  assert game.verdict() == Draw(Threefold) and game.choices() == [];
+  game.play(back) -> fail GameOver;
+  game.claim_draw() -> fail GameOver;
+  game.take_back();
+  play_all("Ng1 Ng8");
+  game.claim_draw() -> Threefold;
+  game.take_back();
+  play_all("Ng8 Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1");
+  assert game.verdict() == Open;
+  play_all("Ng8");
+  assert game.verdict() == Draw(Fivefold);
+}
+
+@why("fifty moves are claimed at the hundredth quiet move of the two sides, or with the move that makes it so; a move that is none makes nothing")
+test fifty_moves = {
+  game.set_up(fen.read("4k3/8/8/8/8/8/4R3/4K3 b - - 98 80"));
+  let away = move_of("Kd7");
+  game.claim_draw(Some(away)) -> fail NothingToClaim;
+  game.play(away);
+  game.claim_draw() -> fail NothingToClaim;
+  let last = move_of("Re3");
+  game.claim_draw(Some(moves.Move(last.to, to: last.from))) -> fail Illegal;
+  game.claim_draw(Some(last)) -> FiftyMoves;
+  game.take_back();
+  play_all("Kd8 Re3");
+  game.claim_draw() -> FiftyMoves;
+}
+
+@why("another game has no past, and one that is over says so whatever the move")
+test nothing_to_take_back = {
+  play_all("f3 e5 g4 Qh4#");
+  game.play(moves.Move(0, to: 0)) -> fail GameOver;
+  game.set_up(game.opening);
+  game.take_back() -> fail NothingToTakeBack;
+}
+
+@why("the first of the four times both could still castle: that is not the same position")
+test a_right_that_was_there_once_makes_another_position = {
+  game.set_up(fen.read("4k2r/7p/8/8/8/8/7P/4K2R w Kk - 0 1"));
+  play_all("Rg1 Rg8 Rh1 Rh8 Rg1 Rg8 Rh1 Rh8");
+  game.claim_draw() -> fail NothingToClaim;
+  play_all("Rg1 Rg8 Rh1 Rh8");
+  game.claim_draw() -> Threefold;
+}
+
+@why("a passed square nobody can use is no difference; one that can be used is")
+test a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken = {
+  game.set_up(fen.read("4k1n1/8/8/8/8/8/4P3/4K1N1 w - - 0 1"));
+  play_all("e4 Nf6 Nf3 Ng8 Ng1 Nf6 Nf3 Ng8 Ng1");
+  game.claim_draw() -> Threefold;
+  game.set_up(fen.read("4k1n1/3p4/8/4P3/8/8/8/4K1N1 b - - 0 1"));
+  play_all("d5 Nf3 Ne7 Ng1 Ng8 Nf3 Ne7 Ng1 Ng8");
+  game.claim_draw() -> fail NothingToClaim;
+  play_all("Nf3 Ne7 Ng1 Ng8");
+  game.claim_draw() -> Threefold;
+}

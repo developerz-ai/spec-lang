@@ -1,0 +1,4 @@
+// A set for other modules, in a module that comes after the one that uses it.
+use tank;
+
+pub type Fault = tank.leak | tank.leak;

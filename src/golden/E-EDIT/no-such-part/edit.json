@@ -1,0 +1,1 @@
+{"edits": [{"op": "replace", "target": "main.more", "at": "guard[1]", "with": "count < 5 else Full"}]}

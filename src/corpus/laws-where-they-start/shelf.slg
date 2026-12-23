@@ -1,0 +1,38 @@
+// laws-where-they-start pins (module shelf): the laws that do keep a trace from starting in a drawn world. They are over
+// single states, and trace every rule that writes what they read. Without them the last law is false of a shelf that no
+// call leads to.
+
+type Slot = 1..=4;
+type Box(slot: Slot, full: Bool = false);
+
+state boxes: Map[Slot, Box];
+
+rule put(slot: Slot) = {
+  boxes[slot] = Box(slot);
+}
+
+rule fill(slot: Slot) = {
+  boxes[slot].full = true;
+}
+
+// Takes the box by what is written on it.
+rule take(slot: Slot) = {
+  for b in boxes.values {
+    if b.slot == slot { boxes.remove(b.slot); }
+  }
+}
+
+test a_box_is_taken_from_its_slot = {
+  put(2);
+  fill(2);
+  fill(3) -> fail Missing;
+  assert boxes == Map(2 -> Box(2, full: true));
+  take(2);
+  assert boxes.size == 0;
+}
+
+law every_box_is_in_its_slot(t: Trace[put | fill | take]) =
+  t.states.all(w => w.boxes.keys.all(k => w.boxes[k].slot == k));
+
+law a_taken_box_is_gone(t: Trace[take]) =
+  t.steps.all(s => not (s.event.slot in s.after.boxes));

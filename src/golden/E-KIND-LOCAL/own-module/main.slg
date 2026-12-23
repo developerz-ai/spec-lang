@@ -1,0 +1,5 @@
+// A kind is for those who `use` its module: what it stands for has the names of one file, a use those of another.
+@allows(module)
+kind flag { state this: Bool = false; }
+
+flag open; //~ E-KIND-LOCAL

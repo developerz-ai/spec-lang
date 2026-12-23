@@ -1,0 +1,34 @@
+// The laws of `accuracy`.
+use ml;
+
+type Digit = 0..=3;
+
+law it_is_a_share(m: Model[Digit, Bool], on: List[Example[Digit, Bool]]) =
+  on.size > 0 implies 0% <= accuracy(m, on: on) and accuracy(m, on: on) <= 100%;
+
+law who_answers_as_the_examples_do_is_right(answers: Map[Digit, Bool]) =
+  answers.size > 0 implies
+  accuracy(Model(answers), on: answers.keys.map(k => Example(k, label: answers[k]))) == 100%;
+
+law the_order_does_not_count(m: Model[Digit, Bool], on: List[Example[Digit, Bool]]) =
+  on.size > 0 implies accuracy(m, on: on.reversed()) == accuracy(m, on: on);
+
+law no_answer_is_a_wrong_one(m: Model[Digit, Bool], on: List[Example[Digit, Bool]], x: Digit) =
+  on.size > 0 and not (x in m.answers) implies
+  accuracy(m, on: on + [Example(x, label: true)]) <= accuracy(m, on: on);
+
+test one_in_two = {
+  let m = Model(Map(1 -> true, 2 -> false));
+  let on = [
+    Example(1, label: true),
+    Example(2, label: true),
+    Example(3, label: false),
+    Example(1, label: true),
+  ];
+  assert accuracy(m, on: on) == 50%;
+}
+
+test nothing_to_judge_on = {
+  let on: List[Example[Digit, Bool]] = [];
+  accuracy(Model(Map(1 -> true)), on: on) -> fail NoExamples;
+}

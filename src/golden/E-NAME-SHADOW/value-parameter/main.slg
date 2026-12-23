@@ -1,0 +1,4 @@
+fn total[n: Int](xs: Array[Int, n]) -> Int = {
+  let n = 1; //~ E-NAME-SHADOW
+  return xs.sum() + n;
+}

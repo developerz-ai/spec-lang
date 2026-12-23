@@ -1,0 +1,5 @@
+state n: Int = 0;
+@on(every(6h)) //~ E-NOTE-ARG
+rule add(by: Int) = { n = n + by; }
+@on(every(6h))
+rule add_one(by: Int = 1) = { n = n + by; }

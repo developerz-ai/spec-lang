@@ -3,8 +3,8 @@
 # The runtime of the Ruby printer of spec-lang build: the values that are not plain Ruby values.
 # The same in every generated project; change the printer, not this file.
 #
-# Bool, Int, Text, List, Set and Map are true/false, Integer, a UTF-8 String, an Array, a Set and a Hash; a Set and
-# a Hash are kept in ascending order of the value order (spec/order.rb), so they iterate as the language says.
+# Bool, Int, Text and List are true/false, Integer, a UTF-8 String and an Array. A Set and a Map are a Spec::Set and a
+# Spec::Map (spec/prims.rb), which iterate in ascending order of the value order (spec/order.rb).
 # `()` is nil. A range is a Range of Integers. A function is a lambda.
 
 module Spec
@@ -35,11 +35,14 @@ module Spec
     # The value, or E-CLAIM: a value outside its type reached a place of that type.
     def check(value, what = "a value")
       reason = reject(value)
-      Spec.stop!("E-CLAIM", "#{what}: #{reason}") if reason
+      Spec.stop!("E-CLAIM", "#{what}: #{Spec.said(reason)}") if reason
       value
     end
 
     def conforms?(value) = reject(value).nil?
+
+    # As a Spec::Type: a value with fields knows their types.
+    def shown = nil
 
     # The type's own values can hold values of the type.
     def recursive? = @recursive
@@ -55,11 +58,13 @@ module Spec
   module Record
     include Declared
 
-    # `spec "Task", %w[no title]` when a member had to be renamed for Ruby; else the members are the names.
-    def spec(name, field_names = nil, recursive: false, &types)
+    # `spec "Task", %w[no title]` when a member had to be renamed for Ruby; else the members are the names. `labels` says
+    # of each field who may see it, where one is not for all: 1 is `@pii`, 2 `@secret`, 3 both.
+    def spec(name, field_names = nil, recursive: false, labels: nil, &types)
       @spec_name = name
       @field_names = field_names
       @recursive = recursive
+      @field_labels = labels
       @types = types
     end
 
@@ -70,6 +75,8 @@ module Spec
     def field_names = @field_names ||= members.map(&:to_s)
 
     def field_types = @field_types ||= @types.call
+
+    def field_labels = @field_labels ||= Array.new(members.size, 0)
 
     alias part_types field_types
 
@@ -89,7 +96,7 @@ module Spec
     def claim!(record)
       strict_fields.each do |name, member, type|
         reason = type.reject(record.public_send(member))
-        Spec.stop!("E-CLAIM", "field `#{name}`: #{reason}") if reason
+        Spec.stop!("E-CLAIM", "field `#{name}`: #{Spec.said(reason)}") if reason
       end
     end
 
@@ -98,7 +105,7 @@ module Spec
 
       strict_fields.each do |name, member, type|
         reason = type.reject(value.public_send(member))
-        return "field `#{name}`: #{reason}" if reason
+        return "field `#{name}`: #{Spec.said(reason)}" if reason
       end
       nil
     end
@@ -126,9 +133,9 @@ module Spec
     def part_types = variants.grep(Class).flat_map(&:field_types)
 
     # A variant without fields is one frozen value; one with fields is a Data class.
-    # `claims`: the type of one of its fields can refuse a value.
-    def variant(name, *members, field_names: nil, claims: false, &types)
-      made = members.empty? ? Constant.new(self, variants.size, name) : fielded(name, members, field_names, types)
+    # `claims`: the type of one of its fields can refuse a value. `labels`: as those of a record.
+    def variant(name, *members, field_names: nil, claims: false, labels: nil, &types)
+      made = members.empty? ? Constant.new(self, variants.size, name) : fielded(name, members, field_names, labels, types)
       made.include(Claimed) if claims
       variants << made
       made
@@ -149,14 +156,14 @@ module Spec
 
     private
 
-    def fielded(name, members, field_names, types)
+    def fielded(name, members, field_names, labels, types)
       sum = self
       tag = variants.size
       Data.define(*members) do
         extend Fields
         include Fielded
 
-        setup(sum, tag, name, field_names, types)
+        setup(sum, tag, name, field_names, labels, types)
       end
     end
 
@@ -180,17 +187,20 @@ module Spec
     module Fields
       attr_reader :spec_sum, :spec_tag, :variant_name
 
-      def setup(sum, tag, name, field_names, types)
+      def setup(sum, tag, name, field_names, labels, types)
         @spec_sum = sum
         @spec_tag = tag
         @variant_name = name
         @field_names = field_names
+        @field_labels = labels
         @types = types
       end
 
       def field_names = @field_names ||= members.map(&:to_s)
 
       def field_types = @field_types ||= @types.call
+
+      def field_labels = @field_labels ||= Array.new(members.size, 0)
 
       def strict_fields
         @strict_fields ||= field_names.zip(members, field_types).select { |_, _, type| type.strict? }
@@ -199,7 +209,7 @@ module Spec
       def reject_fields(value)
         strict_fields.each do |name, member, type|
           reason = type.reject(value.public_send(member))
-          return "field `#{name}`: #{reason}" if reason
+          return "field `#{name}`: #{Spec.said(reason)}" if reason
         end
         nil
       end
@@ -233,7 +243,7 @@ module Spec
   # `value.name` on a sum: `members` has the member of each variant, nil for one without such a field.
   def self.field(value, name, members)
     member = members[value.spec_tag]
-    stop!("E-TYPE-MISMATCH", "#{show(value)} has no field `#{name}`") if member.nil?
+    stop!("E-TYPE-MISMATCH", "#{said(show(value))} has no field `#{name}`") if member.nil?
     value.public_send(member)
   end
 
@@ -249,8 +259,10 @@ module Spec
     def call_of?(qualified) = rule.name == qualified
   end
 
-  # One step of a trace: the call, its reply, the world before and after.
-  Step = Data.define(:event, :reply, :before, :after)
+  # One step of a trace: the call, its reply, the world before and after, the time. Without a clock it is always 0.
+  Step = Data.define(:event, :reply, :before, :after, :at) do
+    def initialize(at: 0, **) = super
+  end
 
   # A trace: its steps, and the start world followed by the world after each step.
   Trace = Data.define(:steps, :states)

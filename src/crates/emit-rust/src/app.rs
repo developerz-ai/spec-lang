@@ -10,8 +10,9 @@ use crate::names::{bare, ident};
 use spec_lang_emit::model::{AppModel, Callable, CallableIndex, FieldShape, ParamShape, Shape, TypeIndex};
 use spec_lang_emit::names::snake;
 use spec_lang_emit::{Runtime, Runtimes};
-use spec_lang_ir::{HandlerId, StateId, TypeId};
+use spec_lang_ir::{HandlerId, TypeId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{Extern, LTy};
 use std::collections::BTreeMap;
 
@@ -81,6 +82,8 @@ fn shape_text(app: &AppModel, shape: &Shape) -> String {
         Shape::Bool => "Shape::Bool".into(),
         Shape::Int => "Shape::Int".into(),
         Shape::Text => "Shape::Text".into(),
+        // `AppModel::of` refuses them.
+        Shape::Time | Shape::Outcome => UNPRINTED.into(),
         Shape::Option(x) => format!("Shape::Option({})", of(x)),
         Shape::List(x) => format!("Shape::List({})", of(x)),
         Shape::Set(x) => format!("Shape::Set({})", of(x)),
@@ -189,34 +192,38 @@ fn as_data_items(cx: &mut Cx<'_>, app: &AppModel) -> BTreeMap<TypeId, String> {
             | Shape::Bool
             | Shape::Int
             | Shape::Text
+            | Shape::Time
             | Shape::Option(_)
             | Shape::List(_)
             | Shape::Set(_)
             | Shape::Map(..)
-            | Shape::Tuple(_) => {}
+            | Shape::Tuple(_)
+            | Shape::Outcome => {}
         }
     }
     out
 }
 
-/// The world as data and back.
+/// What the app stores of a world as data, and a world with it back.
 fn world_items(cx: &Cx<'_>, app: &AppModel) -> [String; 2] {
-    let fields: Vec<(&str, &str)> =
-        (0..).zip(&app.states).map(|(i, s)| (cx.names.state(StateId(i)), s.name.as_str())).collect();
-    let to: Vec<String> = fields.iter().map(|(f, name)| format!("({name:?}, w.{f}.to_data())")).collect();
-    let from: Vec<String> =
-        fields.iter().map(|(f, name)| format!("{f}: AsData::from_data(d.field({name:?})?)?")).collect();
+    let fields: Vec<(&str, &str)> = app.states.iter().map(|s| (cx.names.state(s.id), s.key.as_str())).collect();
+    let to: Vec<String> = fields.iter().map(|(f, key)| format!("({key:?}, w.{f}.to_data())")).collect();
+    let mut from: Vec<String> =
+        fields.iter().map(|(f, key)| format!("{f}: AsData::from_data(d.field({key:?})?)?")).collect();
+    if fields.len() < cx.lir.states.len() {
+        from.push("..w".into());
+    }
     let to = format!("Data::Record(vec![{}])", to.join(", "));
     let from = format!("Some(World {{ {} }})", from.join(", "));
-    let given = |list: &str, body: &str| params(&[list.to_string()], body);
+    let given = |list: &[&str], body: &str| params(&list.iter().map(|p| p.to_string()).collect::<Vec<_>>(), body);
     [
         format!(
-            "/// The world as data: every state by name.\nfn world_data({}) -> Data {{ {to} }}",
-            given("w: &World", &to)
+            "/// What the app stores of a world: each state by its key.\nfn world_data({}) -> Data {{ {to} }}",
+            given(&["w: &World"], &to)
         ),
         format!(
-            "/// A world from data, when every state is of its Rust type (claims are checked apart).\nfn data_world({}) -> Option<World> {{ {from} }}",
-            given("d: &Data", &from)
+            "/// `w` with what the app stores from data, when every state is of its Rust type (claims are checked apart).\nfn data_world({}) -> Option<World> {{ {from} }}",
+            given(&["w: World", "d: &Data"], &from)
         ),
     ]
 }
@@ -234,6 +241,7 @@ fn arg_text(a: &NoteArg) -> String {
         NoteValue::Variant { name, args } => {
             format!("NoteValue::Variant({name:?}, {})", slice(args.iter().map(arg_text)))
         }
+        NoteValue::Bool(_) | NoteValue::Name(_) | NoteValue::List(_) | NoteValue::Expr(_) => UNPRINTED.into(),
     };
     format!("NoteArg {{ param: {:?}, value: {v} }}", a.param)
 }
@@ -248,22 +256,33 @@ fn params_text(app: &AppModel, ps: &[ParamShape]) -> String {
 
 /// The function `name` that calls the declaration from plain data.
 fn call_item(cx: &Cx<'_>, app: &AppModel, c: &Callable, name: &str) -> String {
-    let mut lines = if c.params.is_empty() { Vec::new() } else { vec!["let mut args = args.into_iter();".to_string()] };
+    let mut lines = Vec::new();
     let machine = match c.decl {
         Named::Rule(_) => true,
         Named::Fn(f) => cx.fn_m(f),
+        // `AppModel::fns` and `rules` hold no other.
+        Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => false,
     };
     let mut call = Vec::from_iter(machine.then(|| "m".to_string()));
+    let lent = match c.decl {
+        Named::Rule(r) => cx.lent_by(&cx.lir.rule(r).params, &cx.lir.rule(r).body),
+        Named::Fn(f) => cx.lent_by(&cx.lir.func(f).params, &cx.lir.func(f).body),
+        _ => Vec::new(),
+    };
     for (i, p) in c.params.iter().enumerate() {
         let t = cx.ty(&cx.lty(&app.types[p.ty].declared), None);
         let getter = if p.has_default { "arg_or_default" } else { "arg" };
-        lines.push(format!("let a{i} = rt::app::{getter}::<{t}>(&mut args, {:?})?;", p.name));
-        call.push(format!("a{i}"));
+        lines.push(format!("let a{i} = rt::app::{getter}::<{t}>(args, {i}, {:?})?;", p.name));
+        call.push(if lent.get(i) == Some(&true) { format!("&a{i}") } else { format!("a{i}") });
     }
-    let path = cx.names.path(None, c.info.module, &ident(&c.info.name));
+    let own = match c.decl {
+        Named::Fn(f) => cx.names.func(f).to_string(),
+        _ => ident(&c.info.name),
+    };
+    let path = cx.names.path(None, c.info.module, &own);
     lines.push(format!("Ok({path}({})?.to_data())", call.join(", ")));
     let text = lines.join(" ");
-    let list = ["m: &mut Machine", "args: Vec<Option<Data>>"].map(str::to_string);
+    let list = ["m: &mut Machine", "args: &[Option<&Data>]"].map(str::to_string);
     format!("fn {name}({}) -> R<Data> {{ {text} }}", params(&list, &text))
 }
 
@@ -343,7 +362,7 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
     let states = app
         .states
         .iter()
-        .map(|s| format!("State {{ name: {:?}, qualified: {:?}, ty: {} }}", s.name, s.qualified, ty_ref(app, s.ty)));
+        .map(|s| format!("State {{ key: {:?}, qualified: {:?}, ty: {} }}", s.key, s.qualified, ty_ref(app, s.ty)));
     let as_data = as_data_items(cx, app);
     let written = |t: &Option<String>| t.as_ref().map_or("None".into(), |t| format!("Some({t:?})"));
     let table = format!(

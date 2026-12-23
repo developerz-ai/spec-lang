@@ -1,0 +1,805 @@
+//! `waits.rs`: what the runtime asks of a program in which something waits (`rt::world`, `rt::task`, `rt::choice`). The
+//! states, functions and rules are printed as any others, in the module `kernel`; here each is given its part.
+
+use crate::code::{Code, Fx, declared, ok};
+use crate::cx::Cx;
+use crate::expr::tuple_text;
+use crate::names::{self, ident};
+use crate::undo::{Change, Root, Writes};
+use spec_lang_ir::{EngineOp, FnId, HandlerId, Over, RuleId, RuleKind};
+use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_lir::pending::UNPRINTED;
+use spec_lang_lir::program::{Fall, Kernel, OpKind, StateRole, TaskRuns};
+use spec_lang_lir::{Body, GuardKind, LTy, Lir, Module, Param, TypeDef, Variant};
+use std::collections::BTreeSet;
+
+/// Who calls a rule: that decides what else a call is (`rt::world`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Caller {
+    /// A rule, or a program in which nothing waits: the call is a part of whatever goes on.
+    #[default]
+    Rule,
+    Test,
+    Task,
+}
+
+/// Whether it is the module of what waits, which the program did not write.
+pub fn is_made(m: &Module) -> bool {
+    m.id.index() > 0 && m.path.is_empty()
+}
+
+/// Whether a call of the rule can be a step of a trace: those of the program, a deadline, a crash.
+pub fn is_event(lir: &Lir, r: RuleId) -> bool {
+    let deadline = |k: &Kernel| k.falls.contains(&Fall::Deadline(r));
+    !is_made(&lir.modules[lir.rule(r).info.module.index()]) || lir.kernel.as_ref().is_some_and(deadline)
+}
+
+/// The variants of the sum that `t` names.
+fn variants<'l>(lir: &'l Lir, t: &LTy) -> &'l [Variant] {
+    match t {
+        LTy::Named(id) => match &lir.ty(*id).def {
+            TypeDef::Sum { variants } => variants,
+            _ => &[],
+        },
+        _ => &[],
+    }
+}
+
+/// The type of the field of this name of the record that `t` names.
+fn field<'l>(lir: &'l Lir, t: &LTy, name: &str) -> &'l LTy {
+    let fields = match t {
+        LTy::Named(id) => match &lir.ty(*id).def {
+            TypeDef::Record { fields } => fields.as_slice(),
+            _ => &[],
+        },
+        _ => &[],
+    };
+    fields.iter().find(|f| f.name == name).map_or(&LTy::Unit, |f| &f.ty)
+}
+
+fn item_of(t: &LTy) -> &LTy {
+    match t {
+        LTy::List(x) => x,
+        _ => t,
+    }
+}
+
+/// Names and types that more than one part needs.
+struct Roles<'l> {
+    lir: &'l Lir,
+    k: &'l Kernel,
+    turn: &'l LTy,
+    queued: &'l LTy,
+    item: &'l LTy,
+    what: &'l LTy,
+}
+
+impl<'l> Roles<'l> {
+    fn of(lir: &'l Lir, k: &'l Kernel) -> Self {
+        let queued = &lir.rule(k.take).result;
+        let what = field(lir, item_of(&lir.func(k.due).result), "what");
+        Roles { lir, k, turn: item_of(&lir.func(k.ready).result), queued, item: field(lir, queued, "item"), what }
+    }
+}
+
+fn rule_path(cx: &Cx<'_>, r: RuleId) -> String {
+    cx.names.path(None, cx.lir.rule(r).info.module, cx.names.rule(r))
+}
+
+/// `crate::kernel::ready(self)`: `m` is given when the function reads the machine.
+/// Whether the rule takes from a queue in which nothing can wait: its item has no value, so no code gives one.
+pub fn is_idle(lir: &Lir, r: RuleId) -> bool {
+    lir.kernel.as_ref().is_some_and(|k| k.waits.is_empty() && k.take == r)
+}
+
+/// The call of a function with these locals.
+fn call_fn(cx: &Cx<'_>, f: FnId, m: &str, args: &[&str]) -> String {
+    let f_ = cx.lir.func(f);
+    let args = passed(cx, &f_.params, &f_.body, args);
+    let list: Vec<String> = cx.fn_m(f).then(|| m.to_string()).into_iter().chain(args).collect();
+    format!("{}({})", cx.names.path(None, f_.info.module, cx.names.func(f)), list.join(", "))
+}
+
+/// The call of a rule with these locals, in what has the machine as `m`.
+fn call_rule(cx: &Cx<'_>, r: RuleId, args: &[&str]) -> String {
+    let rule = cx.lir.rule(r);
+    let list: Vec<String> =
+        std::iter::once("m".to_string()).chain(passed(cx, &rule.params, &rule.body, args)).collect();
+    format!("{}({})", rule_path(cx, r), list.join(", "))
+}
+
+/// Locals as a declaration with these parameters takes them: `n`, `&n` where it is lent, `Some(n)` where a default may stand
+/// for it.
+fn passed(cx: &Cx<'_>, params: &[Param], body: &Body, args: &[&str]) -> Vec<String> {
+    let one = |((p, lent), a): ((&Param, bool), &&str)| match (p.default.is_some(), lent) {
+        (true, _) => format!("Some({a})"),
+        (_, true) => format!("&{a}"),
+        _ => (*a).to_string(),
+    };
+    params.iter().zip(cx.lent_by(params, body)).zip(args).map(one).collect()
+}
+
+/// `Turn::Asked { at }`, and `{ .. }` where nothing of it is read.
+fn pattern(cx: &Cx<'_>, t: &LTy, tag: usize, reads: &[&str]) -> String {
+    let v = &variants(cx.lir, t)[tag];
+    let LTy::Named(id) = t else { return UNPRINTED.into() };
+    let path = format!("{}::{}", cx.type_path(*id, None), cx.names.variant(*id, u32::try_from(tag).unwrap_or(0)));
+    if v.fields.is_empty() {
+        return path;
+    }
+    let mut names: Vec<String> =
+        v.fields.iter().map(|f| f.name.as_str()).filter(|n| reads.contains(n)).map(ident).collect();
+    if names.len() < v.fields.len() {
+        names.push("..".into());
+    }
+    format!("{path} {{ {} }}", names.join(", "))
+}
+
+fn all_fields<'l>(cx: &Cx<'l>, t: &LTy, tag: usize) -> Vec<&'l str> {
+    variants(cx.lir, t)[tag].fields.iter().map(|f| f.name.as_str()).collect()
+}
+
+/// `match on { .. }`, also where a sum has no variant.
+fn matched(on: &str, arms: &[String]) -> String {
+    format!("match {on} {{ {} }}", arms.join(" "))
+}
+
+/// `Event::Reserve { n, by }`: a call of a rule whose parameters are locals here.
+fn event(cx: &Cx<'_>, r: RuleId) -> String {
+    let names = names::params(&cx.lir.rule(r).params);
+    format!("crate::machine::Event::{} {{ {} }}", cx.names.event(r), names.join(", "))
+}
+
+/// What calls `path` with the machine and these arguments: the function itself when there are none.
+fn called(path: &str, args: &[String]) -> String {
+    if args.is_empty() { path.to_string() } else { format!("|m| {path}(m, {})", args.join(", ")) }
+}
+
+/// `|m| { let n = n.clone(); let by = 2; Ok(made) }`: the arguments of a call that gives only some, each a local of its
+/// parameter's name. A default is a part of the call's commit, so it is evaluated there, and again when the commit is.
+fn with_defaults(cx: &mut Cx<'_>, r: RuleId, given: &[bool], made: &str) -> String {
+    let mut lines = Vec::new();
+    let params = &cx.lir.rule(r).params;
+    for ((p, name), given) in params.iter().zip(names::params(params)).zip(given) {
+        match &p.default {
+            _ if *given && cx.copy(&p.ty) => {}
+            _ if *given => lines.push(format!("let {name} = {name}.clone();")),
+            Some(d) => lines.push(format!("let {name} = {};", Fx::new(cx, None, true).value(d).seal())),
+            None => lines.push(UNPRINTED.into()),
+        }
+    }
+    lines.push(format!("Ok({made})"));
+    let body = lines.join(" ");
+    format!("|{}| {{ {body} }}", declared("m", &body))
+}
+
+/// The call of rule or task `r` by the queue or by a timer, in a method that has the machine as `m`.
+fn come(cx: &mut Cx<'_>, k: &Kernel, r: RuleId, given: &[bool], timer: bool) -> String {
+    let event = event(cx, r);
+    if !timer && given.iter().all(|given| *given) {
+        return format!("m.begin({event})");
+    }
+    if k.runs.iter().any(|t| t.task == r) {
+        let names = names::params(&cx.lir.rule(r).params);
+        let args = with_defaults(cx, r, given, &tuple_text(names));
+        return format!("rt::task::begin_with::<_, {}>(m, {args})", cx.names.event(r));
+    }
+    let event = with_defaults(cx, r, given, &event);
+    if timer {
+        format!("rt::world::fire(m, {event})")
+    } else {
+        format!("rt::world::called_with(m, {event}).map(|_| ())")
+    }
+}
+
+/// The hooks of `Program` that a program in which something waits does its own way.
+pub fn hooks(cx: &mut Cx<'_>) -> String {
+    let lir = cx.lir;
+    if lir.states.iter().all(|s| s.role != StateRole::Kernel) {
+        return String::new();
+    }
+    let Some(k) = &lir.kernel else {
+        return "fn go_on(&mut self, from: &Machine) { self.world = from.world.clone(); self.kernel = from.kernel.clone(); }"
+            .into();
+    };
+    let since: Vec<String> = k
+        .since
+        .iter()
+        .map(|s| {
+            format!("self.{} = {};", cx.state(s.since), stays(cx, s, "self", &format!("self.{}", cx.state(s.state))))
+        })
+        .collect();
+    format!(
+        "fn prepare(&mut self, seed: u64, trace: Option<(&'static str, u32)>) {{ self.between.base = seed; if let Some((law, i)) = trace {{ rt::world::seed_world(self, law, i); }} }}\n\n\
+         fn go_on(&mut self, from: &Machine) {{ self.world = from.world.clone(); self.kernel = from.kernel.clone(); self.between.goes_on = true; }}\n\n\
+         fn stand(&mut self, world: World) -> R<()> {{ self.world = world; {} Ok(()) }}\n\n\
+         fn lead(&mut self, rng: &mut rt::rng::Rng, event: Event) -> R<()> {{ rt::choice::lead(self, rng, event) }}\n\n\
+         fn start_trace(&mut self, law: usize) -> R<()> {{ rt::choice::start(self, law) }}\n\n\
+         fn next(&mut self, rng: &mut rt::rng::Rng, law: usize, run: &mut rt::law::Executed<Machine>) -> Result<bool, rt::runner::Note> {{ rt::choice::next(self, rng, law, run) }}",
+        since.join(" ")
+    )
+}
+
+/// What the places in `value`, which was written from outside every rule, are since: now.
+pub fn stays(cx: &Cx<'_>, s: &spec_lang_lir::program::Since, m: &str, value: &str) -> String {
+    let k = cx.lir.kernel.as_ref().map_or_else(String::new, |k| cx.state(k.now));
+    let f = cx.lir.func(s.stays);
+    let is_lent = cx.lent_by(&f.params, &f.body).first() == Some(&true);
+    let clone = if is_lent || cx.copy(&cx.lir.state(s.state).ty) { "" } else { ".clone()" };
+    format!("{}?", call_fn(cx, s.stays, m, &[&format!("{value}{clone}"), &format!("{m}.{k}")]))
+}
+
+/// The file; `None` when nothing waits.
+pub fn file(cx: &mut Cx<'_>) -> Option<String> {
+    let lir = cx.lir;
+    let roles = Roles::of(lir, lir.kernel.as_ref()?);
+    let mut out = vec![waits(cx, &roles), passes(cx, &roles)];
+    if !roles.k.runs.is_empty() {
+        out.push(tasks(cx, &roles));
+        out.extend(roles.k.runs.iter().map(|t| task(cx, t)));
+        out.extend(kept(cx, roles.k));
+        out.extend(gives(cx));
+    }
+    Some(out.join("\n\n"))
+}
+
+fn waits(cx: &mut Cx<'_>, roles: &Roles<'_>) -> String {
+    let Roles { lir, k, .. } = *roles;
+    let (counters, now) = (cx.state(k.counters), cx.state(k.now));
+    let (write, _) = Writes::method(cx, Root::State(k.counters), Vec::new(), Change::Set);
+    let of = ["commits", "starts", "ids", "seed", "words"];
+    let copied = |from: &str| of.map(|n| format!("{n}: {from}.{n}")).join(", ");
+    let methods = [
+        "fn between(&mut self) -> &mut rt::world::Between<Machine> { &mut self.between }".into(),
+        format!(
+            "fn counters(&self) -> rt::world::Counters {{ let c = &self.{counters}; rt::world::Counters {{ {} }} }}",
+            copied("c")
+        ),
+        format!(
+            "fn set_counters(&mut self, c: rt::world::Counters) {{ self.{write}({} {{ {} }}); }}",
+            cx.ty(&lir.state(k.counters).ty, None),
+            copied("c")
+        ),
+        format!("fn now(&self) -> Time {{ self.{now} }}"),
+        format!("fn set_now(&mut self, now: Time) {{ self.{now} = now; }}"),
+        format!("fn set_time(&mut self, to: Time) -> R<()> {{ {}(self, to) }}", rule_path(cx, k.set)),
+        format!("fn ready(&mut self) -> R<Vec<Self::Turn>> {{ {} }}", call_fn(cx, k.ready, "self", &[])),
+        perform(cx, roles),
+        deliver(cx, roles),
+        lane(cx, roles),
+        format!(
+            "fn due(&mut self) -> R<Vec<(Time, Self::Falling)>> {{ Ok({}?.into_iter().map(|d| (d.at, d.what)).collect()) }}",
+            call_fn(cx, k.due, "self", &[])
+        ),
+        falls(cx, roles),
+        fall(cx, roles),
+        begin(cx, roles),
+    ];
+    let types = [("Turn", roles.turn), ("Queued", roles.queued), ("Falling", roles.what)];
+    format!(
+        "impl rt::world::Waits for Machine {{ {} {} }}",
+        types.map(|(n, t)| format!("type {n} = {};", cx.ty(t, None))).join(" "),
+        methods.join("\n\n")
+    )
+}
+
+fn perform(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
+    let asked = if roles.k.waits.is_empty() {
+        let none = "Err(rt::stop(\"E-RUNTIME\", \"a turn of a queue that nothing waits in\"))";
+        format!("{} => {none},", pattern(cx, roles.turn, 0, &[]))
+    } else {
+        format!(
+            "{} => {{ let queued = {}(self, at)?; rt::world::taken(self, &queued); self.deliver(queued) }}",
+            pattern(cx, roles.turn, 0, &["at"]),
+            rule_path(cx, roles.k.take)
+        )
+    };
+    let runs = roles.k.runs.iter().enumerate().map(|(i, t)| {
+        let turn = pattern(cx, roles.turn, i + 1, &["key"]);
+        format!("{turn} => rt::task::go_on::<_, {}>(self, key),", cx.names.event(t.task))
+    });
+    let arms: Vec<String> = std::iter::once(asked).chain(runs).collect();
+    format!("fn perform(&mut self, turn: Self::Turn) -> R<()> {{ {} }}", matched("turn", &arms))
+}
+
+fn deliver(cx: &mut Cx<'_>, roles: &Roles<'_>) -> String {
+    let mut arms = Vec::new();
+    for (tag, w) in roles.k.waits.iter().enumerate() {
+        let pat = pattern(cx, roles.item, tag, &all_fields(cx, roles.item, tag));
+        arms.push(format!("{pat} => {},", come(cx, roles.k, w.rule, &w.given, false)));
+    }
+    let m = if arms.is_empty() { "" } else { "let m = self; " };
+    format!("fn deliver(&mut self, queued: Self::Queued) -> R<()> {{ {m}{} }}", matched("queued.item", &arms))
+}
+
+fn lane(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
+    let head = "-> Option<(Int, usize)>";
+    if roles.k.waits.iter().all(|w| w.event.is_none()) {
+        return format!("fn lane(_queued: &Self::Queued) {head} {{ None }}");
+    }
+    let arm = |(tag, w): (usize, &spec_lang_lir::program::Wait)| {
+        let to = if w.event.is_some() { w.rule.index().to_string() } else { "return None".into() };
+        format!("{} => {to},", pattern(cx, roles.item, tag, &[]))
+    };
+    let arms: Vec<String> = roles.k.waits.iter().enumerate().map(arm).collect();
+    format!(
+        "fn lane(queued: &Self::Queued) {head} {{ let listener = {}; Some((queued.commit, listener)) }}",
+        matched("&queued.item", &arms)
+    )
+}
+
+fn falls(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
+    let arm = |(tag, f): (usize, &Fall)| {
+        let kind = match f {
+            Fall::Timer(i) => format!("Timer({})", roles.k.timers[*i as usize].rule.index()),
+            Fall::Deadline(_) => "Deadline".into(),
+            Fall::Wake(_) => "Wake".into(),
+        };
+        format!("{} => rt::world::Falls::{kind},", pattern(cx, roles.what, tag, &[]))
+    };
+    let arms: Vec<String> = roles.k.falls.iter().enumerate().map(arm).collect();
+    let on = if arms.is_empty() { "*what" } else { "what" };
+    format!("fn falls(what: &Self::Falling) -> rt::world::Falls {{ {} }}", matched(on, &arms))
+}
+
+fn fall(cx: &mut Cx<'_>, roles: &Roles<'_>) -> String {
+    let mut arms = Vec::new();
+    for (tag, f) in roles.k.falls.iter().enumerate() {
+        arms.push(match f {
+            Fall::Timer(i) => {
+                let t = &roles.k.timers[*i as usize];
+                let none = vec![false; roles.lir.rule(t.rule).params.len()];
+                let (what, fired) = (pattern(cx, roles.what, tag, &[]), rule_path(cx, t.fired));
+                format!("{what} => {{ {fired}(m)?; {} }}", come(cx, roles.k, t.rule, &none, true))
+            }
+            Fall::Deadline(r) => {
+                let rule = roles.lir.rule(*r);
+                let event = event(cx, *r);
+                let copied = |((p, name), lent): ((&Param, String), bool)| {
+                    if lent || cx.copy(&p.ty) { name } else { format!("{name}.clone()") }
+                };
+                let named = rule.params.iter().zip(names::params(&rule.params));
+                let copies: Vec<String> = named.zip(cx.lent_by(&rule.params, &rule.body)).map(copied).collect();
+                let copies: Vec<&str> = copies.iter().map(String::as_str).collect();
+                format!(
+                    "{} => {{ {}?; rt::world::passed(m, {event}, crate::machine::Out::{}(())); Ok(()) }}",
+                    pattern(cx, roles.what, tag, &all_fields(cx, roles.what, tag)),
+                    call_rule(cx, *r, &copies),
+                    cx.names.out(&rule.result).unwrap_or("Unit")
+                )
+            }
+            Fall::Wake(i) => {
+                let wake = call_rule(cx, roles.k.runs[*i as usize].wake, &["key"]);
+                format!("{} => {wake},", pattern(cx, roles.what, tag, &["key"]))
+            }
+        });
+    }
+    let m = if arms.is_empty() { "" } else { "let m = self; " };
+    format!("fn fall(&mut self, what: Self::Falling) -> R<()> {{ {m}{} }}", matched("what", &arms))
+}
+
+fn begin(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
+    if roles.k.runs.is_empty() {
+        return String::new();
+    }
+    let mut arms: Vec<String> = roles
+        .k
+        .runs
+        .iter()
+        .map(|t| {
+            let names = names::params(&cx.lir.rule(t.task).params);
+            let task = cx.names.event(t.task);
+            let event = format!("crate::machine::Event::{task} {{ {} }}", names.join(", "));
+            format!("{event} => rt::task::begin::<_, {task}>(self, {}),", tuple_text(names))
+        })
+        .collect();
+    let events = (0..cx.lir.rules.len()).filter(|r| is_event(cx.lir, RuleId(*r as u32))).count();
+    if events > arms.len() {
+        arms.push("event => rt::world::called(self, event).map(|_| ()),".into());
+    }
+    format!("fn begin(&mut self, event: Self::Event) -> R<()> {{ {} }}", matched("event", &arms))
+}
+
+fn passes(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
+    let lir = roles.lir;
+    let laws: Vec<String> = lir
+        .laws
+        .iter()
+        .map(|l| {
+            let fires: Vec<String> = l.fires.iter().map(|r| r.index().to_string()).collect();
+            format!("rt::choice::Passing {{ timed: {}, crash: {}, fires: &[{}] }}", l.timed, l.crash, fires.join(", "))
+        })
+        .collect();
+    let lengths: Vec<String> = lir.durations.iter().map(|d| format!("Time({d})")).collect();
+    let crash = roles.k.crash.map_or("None".to_string(), |r| {
+        let out = cx.names.out(&LTy::Unit).unwrap_or("Unit");
+        format!("Some((crate::machine::Event::{} {{}}, crate::machine::Out::{out}(())))", cx.names.event(r))
+    });
+    format!(
+        "impl rt::choice::Passes for Machine {{ \
+         fn passing() -> &'static [rt::choice::Passing] {{ &[{}] }}\n\n\
+         fn lengths() -> &'static [Time] {{ &[{}] }}\n\n\
+         fn forget(&mut self) -> R<()> {{ {}(self) }}\n\n\
+         fn crash() -> Option<(Self::Event, Self::Out)> {{ {crash} }} }}",
+        laws.join(", "),
+        lengths.join(", "),
+        rule_path(cx, roles.k.forget)
+    )
+}
+
+// ---- tasks ----
+
+fn tasks(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
+    let entry = LTy::Named(roles.k.entry);
+    let last = variants(roles.lir, &entry).len().saturating_sub(1);
+    let since = pattern(cx, &entry, last, &["at"]);
+    let arms = if last == 0 { String::new() } else { "_ => None,".into() };
+    format!(
+        "impl rt::task::Tasks for Machine {{ type Entry = {};\n\n\
+         fn strand(&mut self) -> &mut Option<rt::task::Strand<Machine>> {{ &mut self.strand }}\n\n\
+         fn since(at: Time) -> Self::Entry {{ {since} }}\n\n\
+         fn began(entry: &Self::Entry) -> Option<Time> {{ match entry {{ {since} => Some(*at), {arms} }} }} }}",
+        cx.ty(&entry, None)
+    )
+}
+
+fn task(cx: &mut Cx<'_>, t: &TaskRuns) -> String {
+    let lir = cx.lir;
+    let rule = lir.rule(t.task);
+    let name = cx.names.event(t.task).to_string();
+    let LTy::Map(key, run) = &lir.state(t.runs).ty else { return UNPRINTED.into() };
+    let runs = cx.state(t.runs);
+    let entry = lir.kernel.as_ref().map_or(LTy::Unit, |k| LTy::Named(k.entry));
+    let entry = cx.ty(&entry, None);
+    let names = names::params(&rule.params);
+    let params = tuple_text(names.clone());
+    let tys: Vec<LTy> = rule.params.iter().map(|p| p.ty.clone()).collect();
+    let given: Vec<&str> = names.iter().map(String::as_str).collect();
+    let kept = field(lir, run, "args");
+    let args = match (tys.len(), cx.copy(kept)) {
+        (0, _) => "|_| ()".to_string(),
+        (1, true) => "|run| (run.args,)".into(),
+        (1, false) => "|run| (run.args.clone(),)".into(),
+        (_, true) => "|run| run.args".into(),
+        (_, false) => "|run| run.args.clone()".into(),
+    };
+    let within = rule.budget.within.as_ref().map_or("None".to_string(), |w| {
+        let over = match w.over {
+            Over::Stop => "Stop(())",
+            Over::Refuse => "Refuse",
+            Over::Report => "Report",
+        };
+        format!("Some(rt::task::Within {{ limit: Time({}), over: rt::task::Over::{over} }})", w.limit)
+    });
+    let LTy::Named(started) = &lir.rule(t.start).result else { return UNPRINTED.into() };
+    let did = |tag: u32| format!("{}::{}", cx.type_path(*started, None), cx.names.variant(*started, tag));
+    let start = format!(
+        "Ok(match {}? {{ {} {{ key }} => rt::task::Started::Began(key), {} => rt::task::Started::Joined, {} {{ reply }} => rt::task::Started::Known(reply), }})",
+        call_rule(cx, t.start, &given),
+        did(0),
+        did(1),
+        did(2)
+    );
+    let mut methods = vec![
+        format!("const WITHIN: Option<rt::task::Within<Self::Reply>> = {within};"),
+        format!(
+            "fn event({params}: Self::Args) -> crate::machine::Event {{ crate::machine::Event::{name} {{ {} }} }}",
+            names.join(", ")
+        ),
+        format!(
+            "fn out(reply: Self::Reply) -> crate::machine::Out {{ crate::machine::Out::{}(reply) }}",
+            cx.names.out(&rule.result).unwrap_or("Unit")
+        ),
+        format!(
+            "fn body(m: &mut Machine, {params}: Self::Args) -> R<Self::Reply> {{ {} }}",
+            call_rule(cx, t.task, &given)
+        ),
+        format!(
+            "fn start(m: &mut Machine, {params}: Self::Args) -> R<rt::task::Started<Self::Key, Self::Reply>> {{ {start} }}"
+        ),
+        format!("fn args(m: &Machine, key: &Self::Key) -> Option<Self::Args> {{ m.{runs}.get(key).map({args}) }}"),
+        format!("fn since(m: &Machine, key: &Self::Key) -> Option<Time> {{ m.{runs}.get(key)?.began.clone().into() }}"),
+        format!("fn begin(m: &mut Machine, key: Self::Key) -> R<()> {{ {} }}", call_rule(cx, t.began, &["key"])),
+        format!(
+            "fn noted(m: &mut Machine, key: Self::Key, path: Vec<Int>) -> R<Opt<{entry}>> {{ {} }}",
+            call_fn(cx, t.noted, "m", &["key", "path"])
+        ),
+        format!(
+            "fn note(m: &mut Machine, key: Self::Key, path: Vec<Int>, entry: {entry}) -> R<()> {{ {} }}",
+            call_rule(cx, t.note, &["key", "path", "entry"])
+        ),
+        format!(
+            "fn well(m: &mut Machine, key: Self::Key, reply: Self::Reply) -> R<()> {{ {} }}",
+            call_rule(cx, t.well, &["key", "reply"])
+        ),
+        format!(
+            "fn failed(m: &mut Machine, key: Self::Key, error: String, shown: String, direct: bool) -> R<bool> {{ {} }}",
+            call_rule(cx, t.failed, &["key", "error", "shown", "direct"])
+        ),
+    ];
+    let (key, args, reply) = (cx.ty(key, None), cx.tuple_ty(&tys, None), cx.ty(&rule.result, None));
+    let mut fx = Fx::new(cx, None, true);
+    fx.caller = Caller::Task;
+    let access: Vec<String> =
+        rule.guards.iter().filter(|g| g.kind == GuardKind::Access).map(|g| crate::decls::guard(&mut fx, g)).collect();
+    let access = format!("{} Ok(())", access.join(" "));
+    let asked: Vec<String> = names.iter().map(|n| declared(n, &access)).collect();
+    methods.push(format!(
+        "fn access({}: &mut Machine, {}: Self::Args) -> R<()> {{ {access} }}",
+        declared("m", &access),
+        tuple_text(asked)
+    ));
+    format!(
+        "/// The runs of `{}`.\n#[derive(Debug)]\npub struct {name};\n\n\
+         impl rt::task::Task<Machine> for {name} {{ type Key = {key}; type Args = {args}; type Reply = {reply}; {} }}",
+        rule.info.qualified,
+        methods.join("\n\n")
+    )
+}
+
+/// `Kept<T>` of the journal's entry, for each type that some site gives.
+fn kept(cx: &Cx<'_>, k: &Kernel) -> Vec<String> {
+    let entry = LTy::Named(k.entry);
+    let all = variants(cx.lir, &entry);
+    let gave = |v: &Variant| match v.fields.first().map(|f| &f.ty) {
+        Some(LTy::Outcome(t)) => Some((**t).clone()),
+        _ => None,
+    };
+    let types: BTreeSet<LTy> = all.iter().filter_map(gave).collect();
+    let one = |t: LTy| {
+        let sites: Vec<usize> = (0..all.len()).filter(|i| gave(&all[*i]).as_ref() == Some(&t)).collect();
+        let pats: Vec<String> = sites.iter().map(|i| pattern(cx, &entry, *i, &["gave"])).collect();
+        let arms: Vec<String> = sites.iter().zip(&pats).map(|(i, p)| format!("{i} => {p},")).collect();
+        let reply = format!("rt::trace::Reply<{}>", cx.ty(&t, None));
+        format!(
+            "impl rt::task::Kept<{}> for {} {{ \
+             fn keep(site: u32, gave: {reply}) -> Option<Self> {{ Some(match site {{ {} _ => return None, }}) }}\n\n\
+             fn kept(self) -> Option<{reply}> {{ match self {{ {} => Some(gave), _ => None, }} }} }}",
+            cx.ty(&t, None),
+            cx.ty(&entry, None),
+            arms.join(" "),
+            pats.join(" | ")
+        )
+    };
+    types.into_iter().map(one).collect()
+}
+
+/// `Gives<T>` of what a rule gives, for each type that a step of a task asks for.
+fn gives(cx: &Cx<'_>) -> Vec<String> {
+    let mut asked = BTreeSet::new();
+    let mut body = |e: &Expr| {
+        spec_lang_lir::walk::exprs(e, &mut |x| {
+            if let ExprKind::Step { call, .. } = &x.kind
+                && let ExprKind::CallRule { rule, .. } = &call.kind
+            {
+                asked.insert(cx.lir.rule(*rule).result.clone());
+            }
+        });
+    };
+    let tasks = cx.lir.rules.iter().filter(|r| r.kind == RuleKind::Task);
+    tasks.filter_map(|r| r.body.expr()).for_each(&mut body);
+    let only = cx.names.outs().count() == 1;
+    let one = |t: LTy| {
+        let out = cx.names.out(&t).unwrap_or("Unit").to_string();
+        let ty = cx.ty(&t, None);
+        let given = if only {
+            format!("let crate::machine::Out::{out}(v) = self; Some(v)")
+        } else {
+            format!("match self {{ crate::machine::Out::{out}(v) => Some(v), _ => None }}")
+        };
+        format!("impl rt::task::Gives<{ty}> for crate::machine::Out {{ fn given(self) -> Option<{ty}> {{ {given} }} }}")
+    };
+    asked.into_iter().map(one).collect()
+}
+
+// ---- nodes ----
+
+impl Fx<'_, '_> {
+    /// `|m| body`, whose `return` leaves it.
+    fn branch(&mut self, e: &Expr) -> String {
+        let targets = std::mem::replace(&mut self.targets, vec![crate::code::Target::Fn]);
+        let c = self.value(e);
+        self.targets = targets;
+        let body = format!("{} {}", c.pre.join(" "), ok(&c.text));
+        let braced = if c.pre.is_empty() { body.trim().to_string() } else { format!("{{ {body} }}") };
+        format!("|{}| {braced}", declared("m", &body))
+    }
+
+    fn performed(text: String) -> Code {
+        Code { text, atomic: true, m: true, fail: true, ..Code::default() }
+    }
+
+    /// Arguments that a call from outside may have to give again, for it may run again: each a literal, or a local that
+    /// is copied each time.
+    fn again(&mut self, items: Vec<Code>, tys: &[LTy]) -> (Vec<String>, Vec<String>) {
+        let (mut pre, mut out) = (Vec::new(), Vec::new());
+        for (mut c, t) in items.into_iter().zip(tys) {
+            pre.append(&mut c.pre);
+            if c.simple && !c.m {
+                out.push(c.text);
+                continue;
+            }
+            // `n.clone()` of a local.
+            let local = c.text.strip_suffix(".clone()").is_some_and(|n| syn::parse_str::<syn::Ident>(n).is_ok());
+            if local {
+                out.push(c.text);
+                continue;
+            }
+            let name = self.tmp();
+            pre.push(format!("let {name} = {};", c.text));
+            out.push(if self.cx.copy(t) { name } else { format!("{name}.clone()") });
+        }
+        (pre, out)
+    }
+
+    /// An owned value for one who only looks at it: the place itself when it is a copy of one.
+    fn lend_copy(&self, v: &str) -> String {
+        match (v.strip_suffix(".clone()"), v.strip_suffix(".to_owned()")) {
+            (Some(place), _) => format!("&{place}"),
+            (_, Some(lent)) => lent.to_string(),
+            _ => self.lend(&Code::val(v)),
+        }
+    }
+
+    /// A call of a rule from outside every rule: by a test, or by a task.
+    pub fn call_outside(&mut self, r: RuleId, args: &[Option<Expr>]) -> Code {
+        let lir = self.cx.lir;
+        let rule = lir.rule(r);
+        let is_start = lir.kernel.iter().flat_map(|k| &k.runs).any(|t| t.start == r);
+        let task = rule.kind == RuleKind::Task;
+        let path = self.item(rule.info.module, self.cx.names.rule(r));
+        if self.caller == Caller::Task && !task && !is_start {
+            return self.call_by_task(r, args);
+        }
+        let tys: Vec<LTy> = rule.params.iter().map(|p| p.ty.clone()).collect();
+        let values = rule.params.iter().zip(args).map(|(p, a)| match (a, &p.default) {
+            (Some(e), None) => self.value(e),
+            (Some(e), Some(_)) => {
+                let c = self.value(e);
+                Code { text: c.text.clone(), ..c }
+            }
+            _ => Code::lit("None"),
+        });
+        let values: Vec<Code> = values.collect();
+        let (pre, values) = self.again(values, &tys);
+        let some = |((p, a), v): ((&Param, &Option<Expr>), String)| match (a, &p.default) {
+            (Some(_), Some(_)) => format!("Some({v})"),
+            _ => v,
+        };
+        let list: Vec<String> = rule.params.iter().zip(args).zip(values).map(some).collect();
+        let lent = self.cx.lent_by(&rule.params, &rule.body);
+        let given = list.iter().zip(lent).map(|(v, lent)| if lent { self.lend_copy(v) } else { v.clone() });
+        let call = called(&path, &given.collect::<Vec<_>>());
+        let text = match self.caller {
+            Caller::Task if is_start => format!("rt::world::commit(m, {call})?"),
+            Caller::Task => format!("rt::task::inline(m, {call})?"),
+            _ if task => {
+                let task = format!("crate::waits::{}", self.cx.names.event(r));
+                format!("rt::task::direct::<_, {task}>(m, {})?", tuple_text(self.filled(r, args, list)))
+            }
+            _ => format!("rt::world::call(m, {call})?"),
+        };
+        Code { pre, ..Self::performed(text) }
+    }
+
+    /// The arguments of a task as its run keeps them: a default stands for what is not given.
+    fn filled(&mut self, r: RuleId, args: &[Option<Expr>], list: Vec<String>) -> Vec<String> {
+        let rule = self.cx.lir.rule(r);
+        let mut out = Vec::new();
+        for ((p, a), v) in rule.params.iter().zip(args).zip(list) {
+            out.push(match (a, &p.default) {
+                (Some(_), Some(_)) => v.strip_prefix("Some(").and_then(|v| v.strip_suffix(')')).unwrap_or(&v).into(),
+                (Some(_), None) => v,
+                (None, Some(d)) => self.value(d).seal(),
+                (None, None) => UNPRINTED.into(),
+            });
+        }
+        out
+    }
+
+    /// A step: the call is one of a trace, which keeps the event.
+    fn call_by_task(&mut self, r: RuleId, args: &[Option<Expr>]) -> Code {
+        let rule = self.cx.lir.rule(r);
+        let ty = self.ty(&rule.result);
+        let (mut pre, mut names, mut values) = (Vec::new(), Vec::new(), Vec::new());
+        for (name, e) in names::params(&rule.params).into_iter().zip(args).filter_map(|(n, a)| Some((n, a.as_ref()?))) {
+            let v = self.value(e);
+            pre.extend(v.pre);
+            names.push(name);
+            values.push(v.text);
+        }
+        let text = if values.len() == rule.params.len() {
+            let fields: Vec<String> =
+                names.iter().zip(values).map(|(n, v)| if *n == v { v } else { format!("{n}: {v}") }).collect();
+            let event = format!("crate::machine::Event::{} {{ {} }}", self.cx.names.event(r), fields.join(", "));
+            format!("rt::task::call::<_, {ty}>(m, {event})?")
+        } else {
+            let given: Vec<bool> = args.iter().map(Option::is_some).collect();
+            let event = event(self.cx, r);
+            let call = format!("rt::task::call_with::<_, {ty}>(m, {})?", with_defaults(self.cx, r, &given, &event));
+            // The values are asked for before the call, under the names its parameters have.
+            match &names[..] {
+                [] => call,
+                [name] => format!("{{ let {name} = {}; {call} }}", values.join("")),
+                _ => format!("{{ let {} = {}; {call} }}", tuple_text(names), tuple_text(values)),
+            }
+        };
+        Code { pre, ..Self::performed(text) }
+    }
+
+    /// A call to the outside, which may be lost or come twice; `None` when the operation is no such call.
+    pub fn send(&mut self, handler: HandlerId, op: u32, args: &[Expr]) -> Option<Code> {
+        let lir = self.cx.lir;
+        let o = lir.handler(handler).ops.get(op as usize).filter(|o| o.kind == OpKind::Task)?;
+        let items = args.iter().map(|a| self.value(a)).collect();
+        let tys: Vec<LTy> = args.iter().map(|a| a.ty.clone()).collect();
+        let (pre, args) = self.again(items, &tys);
+        let fails = o.fails.as_ref().map_or("None".to_string(), |f| format!("Some({f:?})"));
+        let path = format!("crate::machine::{}", self.cx.names.op(handler, op));
+        let text = format!("rt::task::send(m, {fails}, {})?", called(&path, &args));
+        Some(Code { pre, ..Self::performed(text) })
+    }
+
+    /// `Step`, `Look`, `All`, `Race`.
+    pub fn of_task(&mut self, e: &Expr) -> Code {
+        Self::performed(match &e.kind {
+            ExprKind::Step { site, call } => format!("rt::task::step(m, {site}, {})?", self.branch(call)),
+            ExprKind::Look { site, value } => format!("rt::task::look(m, {site}, {})?", self.branch(value)),
+            ExprKind::All { site, branches } => {
+                let round = self.tmp();
+                let names: Vec<String> = branches.iter().map(|_| self.tmp()).collect();
+                let looks = branches.iter().zip(&names);
+                let looks: Vec<String> =
+                    looks.map(|(b, n)| format!("let {n} = {round}.branch(m, {})?;", self.branch(b))).collect();
+                let all = match names.as_slice() {
+                    [] => "Some(())".into(),
+                    [one] => format!("{one}.map(|x| (x,))"),
+                    [a, b] => format!("{a}.zip({b})"),
+                    many => {
+                        let some: Vec<String> = many.iter().map(|n| format!("Some({n})")).collect();
+                        let names = many.join(", ");
+                        format!("match ({names}) {{ ({}) => Some(({names})), _ => None }}", some.join(", "))
+                    }
+                };
+                format!("rt::task::all(m, {site}, |m, {round}| {{ {} Ok({all}) }})?", looks.join(" "))
+            }
+            ExprKind::Race { site, branches, timeout } => {
+                let timeout = timeout.as_ref().map(|t| self.value(t));
+                let pre = timeout.as_ref().map_or_else(String::new, |t| t.pre.join(" "));
+                let timeout = timeout.map_or("None".to_string(), |t| format!("Some({})", t.text));
+                let branches: Vec<String> = branches.iter().map(|b| format!("&{}", self.branch(b))).collect();
+                let bind = self.tmp();
+                return Code {
+                    pre: vec![pre, format!("let {bind} = {timeout};")],
+                    ..Self::performed(format!("rt::task::race(m, {site}, {bind}, &[{}])?", branches.join(", ")))
+                };
+            }
+            _ => return Code::lit(UNPRINTED),
+        })
+    }
+
+    /// `Id.fresh()`, `random.*`, and what only a test says of its world.
+    pub fn engine(&mut self, op: EngineOp, args: &[Expr], e: &Expr) -> Code {
+        let (path, fails) = match op {
+            EngineOp::IdFresh => ("chance::id", true),
+            EngineOp::RandomInt => ("chance::int", true),
+            EngineOp::RandomToken => ("chance::token", false),
+            EngineOp::RandomSeed => ("world::seed", false),
+            EngineOp::ClockAt => ("world::at", true),
+            EngineOp::ClockAdvance => ("world::advance", true),
+            EngineOp::TasksDrain => ("world::drain", true),
+            EngineOp::StoreConflict => ("world::conflict", true),
+            EngineOp::NetDuplicate => ("world::duplicate", true),
+            EngineOp::NetDrop => ("world::lose", true),
+            // Nothing is under way between two steps of a test but runs that sleep, and those lose nothing.
+            EngineOp::Crash => return Code::lit("()"),
+            _ => {
+                self.cx.unsupported(e.span, spec_lang_lir::pending::name(&e.kind));
+                return Code::lit(UNPRINTED);
+            }
+        };
+        let args = args.iter().map(|a| self.value(a)).collect();
+        let c = self.call(format!("rt::{path}"), true, args);
+        if fails { c } else { Code { text: c.text.trim_end_matches('?').into(), fail: false, ..c } }
+    }
+}

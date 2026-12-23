@@ -1,0 +1,3 @@
+const HOLE: Int = 2 - 4;
+state none_at_all: Array[Int, 0] = [];
+state fewer: Array[Int, HOLE]; //~ E-CLAIM

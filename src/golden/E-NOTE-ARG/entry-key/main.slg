@@ -1,0 +1,9 @@
+type Cell(n: Int);
+state cells: Map[Int, Cell] = Map();
+state other: Map[Int, Int] = Map();
+
+@why("a key is no question of a list")
+@uses(cells[other.keys.filter(it > no).first].write) //~ E-NOTE-ARG
+pub rule asks(no: Int) = {
+  cells[no] = Cell(1);
+}

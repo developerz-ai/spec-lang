@@ -1,0 +1,7 @@
+pub event rung(no: 1..=9);
+
+@why("it tells whoever listens")
+@uses(rung.emit)
+pub rule ring(no: 1..=9) = {
+  rung.emit(no);
+}

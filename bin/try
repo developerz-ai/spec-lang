@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The gate on GitHub's machines, for work that has not landed: its files as they stand, scanned first. `bin/try --help`.
+exec bun "$(dirname "$0")/../scripts/try/run.ts" "$@"

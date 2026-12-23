@@ -2,13 +2,16 @@
 //! spells it; the runtimes of the app's libraries read the result.
 //!
 //! What crosses to a library is plain data: `Int`, `Bool`, `Text`, `()`, collections, tuples, records and sums. A
-//! rule the app names or a trigger calls must take and give only that; so must every state, which a library may store.
+//! rule the app names or a trigger calls must take and give only that; so must every state the app stores.
 
-use crate::names::{Unique, state_names, type_word};
+use crate::names::{Unique, distinct, type_word};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{FnId, RuleId, StateId, TypeId};
-use spec_lang_lir::facts::{Callee, Facts};
+use spec_lang_ir::{Brand, FnId, RuleId, RuleKind, StateId, TypeId, dim_text};
+use spec_lang_lir::facts::{Callee, Effects, Facts};
 use spec_lang_lir::manifest::{Manifest, Named, Note};
+use spec_lang_lir::plan::{self, Need};
+use spec_lang_lir::print;
+use spec_lang_lir::program::{State, StateRole};
 use spec_lang_lir::{Body, DTy, Extern, Info, LTy, Lir, Param, TypeDef};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,10 +38,34 @@ pub struct AppModel {
     pub fns: Vec<Callable>,
     /// Every foreign declaration of the program.
     pub externs: Vec<Foreign>,
-    /// Every state of the program, by `StateId`.
+    /// The states the app stores between its runs, by id: [`stored`].
     pub states: Vec<StateShape>,
+    /// Something of the app waits, falls due or is answered once: [`AppModel::waiting`] only.
+    pub waits: Option<Waits>,
     /// `rules: [...]`, then the shape's parameters.
     pub params: Vec<AppParam>,
+}
+
+/// What the app's store keeps for the kernel, and whether the app can stay (`libs/cli/real/README.md`, What waits).
+#[derive(Clone, Debug)]
+pub struct Waits {
+    /// The states of the kernel, by id, each under its name.
+    pub states: Vec<StateShape>,
+    /// Something can fall due.
+    pub falls: bool,
+    /// The tasks of the program, as `Kernel::runs` has them.
+    pub tasks: Vec<TaskShape>,
+}
+
+/// What a store says of a task beside its runs.
+#[derive(Clone, Debug)]
+pub struct TaskShape {
+    pub task: RuleId,
+    /// Its runs, by key.
+    pub runs: StateId,
+    /// The hash of what a pass over a run evaluates by itself ([`print::pass_hash`]).
+    /// A run finishes on the body it began with.
+    pub body: String,
 }
 
 /// A declared type a library can meet.
@@ -63,13 +90,24 @@ pub enum Shape {
     Bool,
     Int,
     Text,
+    /// In [`AppModel::waiting`] only.
+    Time,
     Option(TypeIndex),
     List(TypeIndex),
     Set(TypeIndex),
     Map(TypeIndex, TypeIndex),
     Tuple(Vec<TypeIndex>),
-    Record { ty: TypeId, fields: Vec<FieldShape> },
-    Sum { ty: TypeId, variants: Vec<VariantShape> },
+    /// What a step gave, in the journal of a run. No store has one: an attempt ends in the turn it began in, and its
+    /// journal with it.
+    Outcome,
+    Record {
+        ty: TypeId,
+        fields: Vec<FieldShape>,
+    },
+    Sum {
+        ty: TypeId,
+        variants: Vec<VariantShape>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,11 +160,32 @@ pub struct Foreign {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StateShape {
-    /// Its name, or its qualified name where two modules have a state of one name: its key in a store.
-    pub name: String,
+    pub id: StateId,
+    pub key: String,
     pub qualified: String,
     pub ty: TypeIndex,
 }
+
+/// The states an app stores between its runs, by id, each with its key: those of the modules that hold a rule the app
+/// can reach, listeners included. Only a rule of its own module writes a state, so in a run of the app every other keeps
+/// its initial value. The kernel's are not among them.
+/// A key is the state's name, or its whole path when that name is another stored state's or one of [`OWN`].
+pub fn stored(lir: &Lir, facts: &Facts, app: &Manifest) -> Vec<(StateId, String)> {
+    let modules: BTreeSet<_> = rules_of(lir, facts, app).map(|r| lir.rule(r).info.module).collect();
+    let kept = |s: &State| s.role != StateRole::Kernel && modules.contains(&s.info.module);
+    let states: Vec<_> = (0..).zip(&lir.states).filter(|(_, s)| kept(s)).collect();
+    let keys = distinct(states.iter().map(|(_, s)| &s.info), "_", str::to_string);
+    let whole = |key: String, info: &Info| if OWN.contains(&key.as_str()) { info.qualified.clone() } else { key };
+    states.iter().zip(keys).map(|((i, s), key)| (StateId(*i), whole(key, &s.info))).collect()
+}
+
+/// Every rule that runs in the app.
+fn rules_of(lir: &Lir, facts: &Facts, app: &Manifest) -> impl Iterator<Item = RuleId> {
+    plan::reached(lir, facts, app).into_iter().filter_map(|c| if let Callee::Rule(r) = c { Some(r) } else { None })
+}
+
+/// The keys a store keeps for itself: the version of its form, and what waits.
+const OWN: [&str; 2] = ["version", "kernel"];
 
 /// A parameter of the app and the declarations it names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,8 +202,22 @@ pub enum CallableIndex {
 }
 
 impl AppModel {
+    /// For a target whose runtimes run a rule and end. An app in which something waits is refused.
     pub fn of(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
-        let mut b = Builder { lir, facts, types: Vec::new(), index: BTreeMap::new(), words: Unique::new("_") };
+        let what = "an app in which something waits, falls due or is answered once";
+        if plays(lir, facts, app) {
+            return Err(vec![Diag::unsupported(app.span, what).with_decl(&app.qualified)]);
+        }
+        Self::build(lir, facts, app, false)
+    }
+
+    /// For a target whose runtimes also perform what waits, and store a `Time`.
+    pub fn waiting(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
+        Self::build(lir, facts, app, true)
+    }
+
+    fn build(lir: &Lir, facts: &Facts, app: &Manifest, waiting: bool) -> Result<AppModel, Vec<Diag>> {
+        let mut b = Builder { lir, facts, waiting, types: Vec::new(), index: BTreeMap::new(), words: Unique::new("_") };
         let mut errors = Vec::new();
         let named: Vec<Named> = app.params.iter().flat_map(|p| &p.decls).copied().collect();
 
@@ -172,18 +245,22 @@ impl AppModel {
             }
         }
         let mut states = Vec::new();
-        for (s, name) in lir.states.iter().zip(state_names(lir, "_", str::to_string)) {
+        for (id, key) in stored(lir, facts, app) {
+            let s = lir.state(id);
             match b.ty(&s.check) {
-                Some(ty) => states.push(StateShape { name, qualified: s.info.qualified.clone(), ty }),
-                None => errors.push(not_data(&s.info, "a state of an app")),
+                Some(ty) => states.push(StateShape { id, key, qualified: s.info.qualified.clone(), ty }),
+                None => errors.push(not_data(&s.info, "a state an app stores")),
             }
         }
+        let waits = plays(lir, facts, app).then(|| b.waits(app, &mut errors));
         if !errors.is_empty() {
             return Err(errors);
         }
         let place = |d: &Named| match d {
             Named::Rule(_) => rules.iter().position(|c| c.decl == *d).map(CallableIndex::Rule),
             Named::Fn(_) => fns.iter().position(|c| c.decl == *d).map(CallableIndex::Fn),
+            // No library calls one.
+            Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => None,
         };
         let params = app
             .params
@@ -202,6 +279,7 @@ impl AppModel {
             fns,
             externs,
             states,
+            waits,
             params,
         })
     }
@@ -214,6 +292,7 @@ fn fns_of(lir: &Lir, named: &[Named]) -> Vec<FnId> {
         match d {
             Named::Fn(f) if !out.contains(f) => out.push(*f),
             Named::Fn(_) | Named::Rule(_) => {}
+            Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => {}
         }
     }
     let of_rules = lir.rules.iter().map(|r| (&r.body, &r.params));
@@ -232,6 +311,24 @@ fn fns_of(lir: &Lir, named: &[Named]) -> Vec<FnId> {
     out
 }
 
+/// Whether the app needs more of a runtime than to call a rule: something of it waits, falls due, reads the clock, takes
+/// from chance, or keeps replies.
+fn plays(lir: &Lir, facts: &Facts, app: &Manifest) -> bool {
+    let kernel = |s: &StateId| lir.state(*s).role == StateRole::Kernel;
+    let touches = |c: Callee| facts.callee(c).reads.iter().chain(&facts.callee(c).writes).any(kernel);
+    let stored: BTreeSet<StateId> = stored(lir, facts, app).into_iter().map(|(s, _)| s).collect();
+    let deadline = lir.kernel.iter().flat_map(|k| &k.since).any(|s| stored.contains(&s.state));
+    // A timer that writes what the app stores, whether the app names it or not.
+    let timers = lir.kernel.iter().flat_map(|k| &k.timers);
+    let timer =
+        timers.into_iter().any(|t| facts.callee(Callee::Rule(t.rule)).writes.iter().any(|s| stored.contains(s)));
+    let asked = plan::needs(lir, Some(app));
+    deadline
+        || timer
+        || asked.iter().any(|a| a.need == Need::Kernel)
+        || plan::reached(lir, facts, app).into_iter().any(touches)
+}
+
 fn not_data(info: &Info, what: &str) -> Diag {
     let what = format!("{what} whose type is not plain data: `{}`", info.qualified);
     Diag::unsupported(info.span, what).with_decl(info.qualified.clone())
@@ -240,6 +337,8 @@ fn not_data(info: &Info, what: &str) -> Diag {
 struct Builder<'a> {
     lir: &'a Lir,
     facts: &'a Facts,
+    /// See [`AppModel::waiting`].
+    waiting: bool,
     types: Vec<TypeShape>,
     index: BTreeMap<DTy, TypeIndex>,
     words: Unique,
@@ -271,10 +370,13 @@ impl Builder<'_> {
         uses: &[String],
         body: &Body,
     ) -> Callable {
-        let fx = self.facts.callee(match decl {
-            Named::Rule(r) => Callee::Rule(r),
-            Named::Fn(f) => Callee::Fn(f),
-        });
+        let nothing = Effects::default();
+        let fx = match decl {
+            Named::Rule(r) => self.facts.callee(Callee::Rule(r)),
+            Named::Fn(f) => self.facts.callee(Callee::Fn(f)),
+            // Nobody calls one.
+            Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => &nothing,
+        };
         Callable {
             decl,
             info: info.clone(),
@@ -287,7 +389,7 @@ impl Builder<'_> {
             needs_machine: fx.needs_machine(),
             foreign: match body {
                 Body::Extern(x) => Some(x.clone()),
-                Body::Expr(_) => None,
+                Body::Expr(_) | Body::Machine(_) | Body::Template => None,
             },
         }
     }
@@ -311,11 +413,47 @@ impl Builder<'_> {
         out
     }
 
+    /// The kernel's states, and what of the program an app that waits cannot have.
+    fn waits(&mut self, app: &Manifest, errors: &mut Vec<Diag>) -> Waits {
+        let lir = self.lir;
+        let runs: BTreeSet<RuleId> = rules_of(lir, self.facts, app).collect();
+        let mut refuse = |r: RuleId, what: &str| {
+            let info = &lir.rule(r).info;
+            errors.push(Diag::unsupported(info.span, what).with_decl(&info.qualified));
+        };
+        for r in runs.iter().filter(|r| lir.rule(**r).kind == RuleKind::Task) {
+            // One with a library's trigger is a command, and nobody says what it answers while its run waits.
+            if !lir.rule(*r).triggers.is_empty() {
+                refuse(*r, "a task that a command calls: let a rule start it");
+            }
+        }
+        let timers = lir.kernel.iter().flat_map(|k| &k.timers).map(|t| t.rule);
+        for r in timers.filter(|r| !runs.contains(r)) {
+            refuse(r, &format!("a timer that the app `{}` does not name: its times would pass unseen", app.name));
+        }
+        let mut states = Vec::new();
+        for (id, s) in (0..).map(StateId).zip(&lir.states).filter(|(_, s)| s.role == StateRole::Kernel) {
+            let (key, qualified) = (s.info.name.clone(), s.info.qualified.clone());
+            match declared(&s.ty).and_then(|d| self.ty(&d)) {
+                Some(ty) => states.push(StateShape { id, key, qualified, ty }),
+                None => errors.push(not_data(&s.info, "what an app keeps for later")),
+            }
+        }
+        let tasks = lir.kernel.iter().flat_map(|k| &k.runs);
+        let tasks = tasks.map(|r| TaskShape { task: r.task, runs: r.runs, body: print::pass_hash(lir, r) }).collect();
+        Waits { states, falls: lir.kernel.as_ref().is_some_and(|k| !k.falls.is_empty()), tasks }
+    }
+
+    /// Whether every value of the type is plain data.
+    fn is_data(&self, d: &DTy) -> bool {
+        is_data(self.lir, self.waiting, d, &mut BTreeSet::new())
+    }
+
     /// The parameters and the result, `None` when one is not plain data.
     fn signature(&mut self, ps: &[Param], result: &LTy, check: Option<&DTy>) -> Option<(Vec<ParamShape>, TypeIndex)> {
         let of_value = declared(result);
         let result = check.or(of_value.as_ref())?;
-        if !ps.iter().map(|p| &p.check).chain([result]).all(|d| is_data(self.lir, d, &mut BTreeSet::new())) {
+        if !ps.iter().map(|p| &p.check).chain([result]).all(|d| self.is_data(d)) {
             return None;
         }
         let shape = |b: &mut Self, p: &Param| {
@@ -330,7 +468,7 @@ impl Builder<'_> {
         if let Some(i) = self.index.get(d) {
             return Some(*i);
         }
-        if !is_data(self.lir, d, &mut BTreeSet::new()) {
+        if !self.is_data(d) {
             return None;
         }
         let i = self.types.len();
@@ -357,13 +495,32 @@ impl Builder<'_> {
             DTy::Bool => Shape::Bool,
             DTy::Int | DTy::Range { .. } => Shape::Int,
             DTy::Text => Shape::Text,
-            DTy::Where(base, _) => self.shape(base)?,
+            DTy::Time => Shape::Time,
+            DTy::Unchecked(of) if matches!(**of, LTy::Outcome(_)) => Shape::Outcome,
+            DTy::Unchecked(of) => return self.shape(&declared(of)?),
+            DTy::Where(base, _) | DTy::Len { of: base, .. } => self.shape(base)?,
             DTy::Option(x) => Shape::Option(self.ty(x)?),
             DTy::List(x) => Shape::List(self.ty(x)?),
             DTy::Set(x) => Shape::Set(self.ty(x)?),
             DTy::Map(k, v) => Shape::Map(self.ty(k)?, self.ty(v)?),
             DTy::Tuple(xs) => Shape::Tuple(xs.iter().map(|x| self.ty(x)).collect::<Option<_>>()?),
             DTy::Trace(_) => return None,
+            // No runtime has a shape for these: `spec_lang_lir::pending` refuses a program with one.
+            DTy::Decimal { .. }
+            | DTy::Exact
+            | DTy::Word(_)
+            | DTy::Id(_)
+            | DTy::Date
+            | DTy::Url
+            | DTy::Token
+            | DTy::Regex
+            | DTy::Float
+            | DTy::Bytes
+            | DTy::Data
+            | DTy::Qty(..)
+            | DTy::Between { .. }
+            | DTy::FloatRange { .. }
+            | DTy::Func(..) => return None,
             DTy::Named(t) => match &lir.ty(*t).def {
                 TypeDef::Alias { of } => self.shape(of)?,
                 TypeDef::Record { fields } => Shape::Record { ty: *t, fields: self.fields(fields)? },
@@ -374,7 +531,7 @@ impl Builder<'_> {
                     let variants = variants.iter().map(|v| variant(self, v)).collect::<Option<_>>()?;
                     Shape::Sum { ty: *t, variants }
                 }
-                TypeDef::RuleSet { .. } => return None,
+                TypeDef::RuleSet { .. } | TypeDef::Template => return None,
             },
         })
     }
@@ -384,25 +541,46 @@ impl Builder<'_> {
     }
 }
 
-/// Whether every value of the type is plain data: no event and no trace inside.
-fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
+/// Whether every value of the type is plain data: no event and no trace inside, and a `Time` only where `time`.
+fn is_data(lir: &Lir, time: bool, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
     match d {
         DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } => true,
+        DTy::Time => time,
+        DTy::Unchecked(of) => {
+            matches!(**of, LTy::Outcome(_)) || declared(of).is_some_and(|d| is_data(lir, time, &d, seen))
+        }
         DTy::Trace(_) => false,
-        DTy::Option(x) | DTy::List(x) | DTy::Set(x) | DTy::Where(x, _) => is_data(lir, x, seen),
-        DTy::Map(k, v) => is_data(lir, k, seen) && is_data(lir, v, seen),
-        DTy::Tuple(xs) => xs.iter().all(|x| is_data(lir, x, seen)),
+        // Not until a [`Shape`] says how a library sees one.
+        DTy::Decimal { .. }
+        | DTy::Exact
+        | DTy::Word(_)
+        | DTy::Id(_)
+        | DTy::Date
+        | DTy::Url
+        | DTy::Token
+        | DTy::Regex
+        | DTy::Float
+        | DTy::Bytes
+        | DTy::Data
+        | DTy::Qty(..)
+        | DTy::Between { .. }
+        | DTy::FloatRange { .. }
+        | DTy::Func(..) => false,
+        DTy::Option(x) | DTy::List(x) | DTy::Set(x) => is_data(lir, time, x, seen),
+        DTy::Where(x, _) | DTy::Len { of: x, .. } => is_data(lir, time, x, seen),
+        DTy::Map(k, v) => is_data(lir, time, k, seen) && is_data(lir, time, v, seen),
+        DTy::Tuple(xs) => xs.iter().all(|x| is_data(lir, time, x, seen)),
         DTy::Named(t) if !seen.insert(*t) => true,
         DTy::Named(t) => {
             let d = lir.ty(*t);
             match &d.def {
                 _ if d.builtin => false,
-                TypeDef::Alias { of } => is_data(lir, of, seen),
-                TypeDef::Record { fields } => fields.iter().all(|f| is_data(lir, &f.check, seen)),
+                TypeDef::Alias { of } => is_data(lir, time, of, seen),
+                TypeDef::Record { fields } => fields.iter().all(|f| is_data(lir, time, &f.check, seen)),
                 TypeDef::Sum { variants } => {
-                    variants.iter().flat_map(|v| &v.fields).all(|f| is_data(lir, &f.check, seen))
+                    variants.iter().flat_map(|v| &v.fields).all(|f| is_data(lir, time, &f.check, seen))
                 }
-                TypeDef::RuleSet { .. } => false,
+                TypeDef::RuleSet { .. } | TypeDef::Template => false,
             }
         }
     }
@@ -413,17 +591,31 @@ fn declared(t: &LTy) -> Option<DTy> {
     let one = |t: &LTy| declared(t).map(Box::new);
     Some(match t {
         // A call that never gives a value gives no wrong one.
-        LTy::Unit | LTy::Never | LTy::Var(_) => DTy::Unit,
+        LTy::Unit | LTy::Never => DTy::Unit,
         LTy::Bool => DTy::Bool,
         LTy::Int => DTy::Int,
         LTy::Text => DTy::Text,
+        LTy::Time => DTy::Time,
+        LTy::Decimal { scale } => DTy::Decimal { scale: *scale },
+        LTy::Exact => DTy::Exact,
+        LTy::Word(w) => DTy::Word(*w),
+        LTy::Id(of) => DTy::Id(of.clone()),
+        LTy::Date => DTy::Date,
+        LTy::Url => DTy::Url,
+        LTy::Token => DTy::Token,
+        LTy::Regex => DTy::Regex,
+        LTy::Float => DTy::Float,
+        LTy::Bytes => DTy::Bytes,
+        LTy::Data => DTy::Data,
+        LTy::Qty(x, unit) => DTy::Qty(one(x)?, unit.clone()),
         LTy::Named(id) => DTy::Named(*id),
         LTy::Option(x) => DTy::Option(one(x)?),
         LTy::List(x) => DTy::List(one(x)?),
         LTy::Set(x) => DTy::Set(one(x)?),
         LTy::Map(k, v) => DTy::Map(one(k)?, one(v)?),
         LTy::Tuple(xs) => DTy::Tuple(xs.iter().map(declared).collect::<Option<_>>()?),
-        LTy::Range
+        LTy::Outcome(_)
+        | LTy::Range(_)
         | LTy::Func(..)
         | LTy::Event(_)
         | LTy::Reply(_)
@@ -441,9 +633,26 @@ fn bounds(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
         DTy::Where(base, _) => bounds(lir, base),
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => bounds(lir, of),
-            TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } => None,
+            TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => None,
         },
-        DTy::Unit
+        DTy::Time
+        | DTy::Decimal { .. }
+        | DTy::Exact
+        | DTy::Word(_)
+        | DTy::Id(_)
+        | DTy::Date
+        | DTy::Url
+        | DTy::Token
+        | DTy::Regex
+        | DTy::Float
+        | DTy::Bytes
+        | DTy::Data
+        | DTy::Qty(..)
+        | DTy::Between { .. }
+        | DTy::FloatRange { .. }
+        | DTy::Len { .. }
+        | DTy::Func(..)
+        | DTy::Unit
         | DTy::Bool
         | DTy::Int
         | DTy::Text
@@ -452,7 +661,8 @@ fn bounds(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
         | DTy::Set(_)
         | DTy::Map(..)
         | DTy::Tuple(_)
-        | DTy::Trace(_) => None,
+        | DTy::Trace(_)
+        | DTy::Unchecked(_) => None,
     }
 }
 
@@ -464,13 +674,42 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Bool => "Bool".into(),
         DTy::Int => "Int".into(),
         DTy::Text => "Text".into(),
-        DTy::Named(t) => lir.ty(*t).info.name.clone(),
+        DTy::Time => "Time".into(),
+        DTy::Decimal { scale } => format!("Decimal[{scale}]"),
+        DTy::Exact => "Decimal".into(),
+        DTy::Word(w) => w.name().into(),
+        DTy::Id(Brand::Type(t)) => format!("Id[{}]", lir.written(&lir.ty(*t).info)),
+        DTy::Id(Brand::Name(name)) => format!("Id[{name}]"),
+        DTy::Id(Brand::Param(i)) => format!("Id[_{i}]"),
+        DTy::Date => "Date".into(),
+        DTy::Url => "Url".into(),
+        DTy::Token => "Token".into(),
+        DTy::Regex => "Regex".into(),
+        DTy::Float => "Float".into(),
+        DTy::Bytes => "Bytes".into(),
+        DTy::Data => "Data".into(),
+        DTy::Qty(x, unit) => format!("{}[{}]", one(x), dim_text(unit)),
+        DTy::Named(t) => {
+            let info = &lir.ty(*t).info;
+            let args = info.qualified.find('[').and_then(|at| info.qualified.get(at..)).unwrap_or("");
+            format!("{}{args}", lir.written(info))
+        }
         DTy::Option(x) => format!("Option[{}]", one(x)),
         DTy::List(x) => format!("List[{}]", one(x)),
         DTy::Set(x) => format!("Set[{}]", one(x)),
         DTy::Map(k, v) => format!("Map[{}, {}]", one(k), one(v)),
         DTy::Tuple(xs) => format!("({})", xs.iter().map(one).collect::<Vec<_>>().join(", ")),
         DTy::Range { lo, hi, inclusive } => format!("{lo}{}{hi}", if *inclusive { "..=" } else { "..<" }),
+        DTy::Between { of, lo, hi, inclusive } => {
+            format!("{}({lo}{}{hi})", one(of), if *inclusive { "..=" } else { "..<" })
+        }
+        DTy::FloatRange { of, lo, hi, inclusive } => {
+            format!("{}({lo}{}{hi})", one(of), if *inclusive { "..=" } else { "..<" })
+        }
+        DTy::Len { of, lo, hi } if lo == hi => format!("{}[{lo}]", one(of)),
+        DTy::Len { of, lo, hi } => format!("{}[{lo}..={hi}]", one(of)),
+        DTy::Func(..) => "a function".into(),
+        DTy::Unchecked(_) => "a value of the kernel".into(),
         DTy::Where(base, claim) => format!("{} where {}", one(base), lir.claim(*claim).text),
         DTy::Trace(rules) => {
             let rules: Vec<&str> = rules.iter().map(|r| lir.rule(*r).info.name.as_str()).collect();

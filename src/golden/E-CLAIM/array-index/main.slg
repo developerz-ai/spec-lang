@@ -1,0 +1,16 @@
+state cells: Array[Int, 4];
+
+fn at(xs: Array[Int, 4], i: Int) -> Int = xs[i] else 0; //~ E-CLAIM
+
+rule put(i: Int) = {
+  cells[i] = 1; //~ E-CLAIM
+}
+
+test read_past_the_end = {
+  assert at([1, 2, 3, 4], i: 4) == 0;
+}
+
+test written_before_the_start = {
+  put(-1);
+  assert cells == [0, 0, 0, 0];
+}

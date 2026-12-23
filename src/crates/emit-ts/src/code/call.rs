@@ -124,7 +124,7 @@ impl Code<'_, '_, '_> {
         self.runtime(&format!("fieldOf<{of}>"), &[recv.s, string_literal(field)])
     }
 
-    pub(super) fn fail(&mut self, name: &str, args: &[Expr]) -> Text {
+    pub fn fail(&mut self, name: &str, args: &[Expr]) -> Text {
         let mut all = vec![string_literal(name)];
         if !args.is_empty() {
             all.push(format!("[{}]", self.list(args)));

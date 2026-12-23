@@ -1,9 +1,8 @@
-parse   error    1 errors
+parse   error    1 error
   error[E-PARSE]: expected `;`, found `return`
     --> <dir>/main.slg:3:3-3:9
     |
   3 |   return k; //~ E-PARSE
     |   ^^^^^^
-     = expected `;`, found `return`
-     = edit: insert ";" at <dir>/main.slg:2:18-2:18
+     = edit: insert `;` at 2:18
      = put `;` after `let k = n shr 1`

@@ -37,7 +37,10 @@ pub struct Gen {
     pub bank: Bank,
     pub e: SortId,
     data: SortId,
+    /// Two of them take the same field, so that one may be taken for the other.
     cons: Vec<ConId>,
+    /// The sort of the map's keys: that of its values for some seeds.
+    key: SortId,
     map: SortId,
     seq: SortId,
     /// Write the variable 1 of sort `e` for 0.
@@ -58,10 +61,11 @@ impl Gen {
         let mut bank = Bank::new();
         let e = bank.sort(Sort::Opaque(0)).unwrap();
         let data = bank.declare().unwrap();
-        let cons = bank.define(data, &[&[], &[e], &[Bank::BOOL, e]]).unwrap();
-        let map = bank.sort(Sort::Map(e, Bank::INT)).unwrap();
+        let cons = bank.define(data, &[&[], &[e], &[Bank::BOOL, e], &[e]]).unwrap();
+        let key = if seed.is_multiple_of(4) { Bank::INT } else { e };
+        let map = bank.sort(Sort::Map(key, Bank::INT)).unwrap();
         let seq = bank.sort(Sort::Seq(e)).unwrap();
-        Gen { rng: Rng(seed), bank, e, data, cons, map, seq, renamed: false }
+        Gen { rng: Rng(seed), bank, e, data, cons, key, map, seq, renamed: false }
     }
 
     /// Two closed `Bool` terms that differ in this: where one has the variable 0 of sort `e`, the other has 1.
@@ -108,6 +112,12 @@ impl Gen {
         self.term(Bank::BOOL, depth, &mut Vec::new())
     }
 
+    /// A closed term of any of the sorts.
+    pub fn any(&mut self, depth: u32) -> TermId {
+        let sort = self.rng.pick(&[Bank::BOOL, Bank::INT, self.e, self.data, self.map, self.seq]);
+        self.term(sort, depth, &mut Vec::new())
+    }
+
     /// A term of the sort under the binders `bound`, outermost first.
     fn term(&mut self, sort: SortId, depth: u32, bound: &mut Vec<SortId>) -> TermId {
         if depth == 0 || self.rng.below(5) == 0 {
@@ -137,7 +147,7 @@ impl Gen {
                     self.t(Op::Mod(by), &[a])
                 }
                 3 => {
-                    let (m, k) = (self.term(self.map, less, bound), self.term(self.e, less, bound));
+                    let (m, k) = (self.term(self.map, less, bound), self.term(self.key, less, bound));
                     self.get(m, k)
                 }
                 _ => self.weighed(less, bound),
@@ -145,19 +155,20 @@ impl Gen {
         }
         if sort == self.e {
             let of = self.term(self.data, less, bound);
-            let (con, n) = self.rng.pick(&[(self.cons[1], 0), (self.cons[2], 1)]);
+            let (con, n) = self.rng.pick(&[(self.cons[1], 0), (self.cons[2], 1), (self.cons[3], 0)]);
             return if self.rng.below(2) == 0 { self.sel(con, n, of) } else { self.t(Op::App(0, sort), &[of]) };
         }
         if sort == self.data {
             let (x, p) = (self.term(self.e, less, bound), self.term(Bank::BOOL, less, bound));
-            return match self.rng.below(3) {
+            return match self.rng.below(4) {
                 0 => self.con(self.cons[1], &[x]),
                 1 => self.con(self.cons[2], &[p, x]),
+                2 => self.con(self.cons[3], &[x]),
                 _ => self.t(Op::App(1, sort), &[x]),
             };
         }
         if sort == self.map {
-            let (m, k) = (self.term(sort, less, bound), self.term(self.e, less, bound));
+            let (m, k) = (self.term(sort, less, bound), self.term(self.key, less, bound));
             let v = self.term(Bank::INT, less, bound);
             return if self.rng.below(3) == 0 { self.remove(m, k) } else { self.store(m, k, v) };
         }
@@ -173,7 +184,7 @@ impl Gen {
 
     fn weighed(&mut self, depth: u32, bound: &mut Vec<SortId>) -> TermId {
         let (over, binds) =
-            if self.rng.below(2) == 0 { (self.map, vec![self.e, Bank::INT]) } else { (self.seq, vec![self.e]) };
+            if self.rng.below(2) == 0 { (self.map, vec![self.key, Bank::INT]) } else { (self.seq, vec![self.e]) };
         let over = self.term(over, depth, bound);
         let length = bound.len();
         bound.extend(binds);
@@ -207,8 +218,8 @@ impl Gen {
                 self.t(Op::Is(con), &[of])
             }
             8 => {
-                let over = self.rng.pick(&[self.map, self.seq]);
-                let (over, x) = (self.term(over, less, bound), self.term(self.e, less, bound));
+                let (over, of) = self.rng.pick(&[(self.map, self.key), (self.seq, self.e)]);
+                let (over, x) = (self.term(over, less, bound), self.term(of, less, bound));
                 self.has(over, x)
             }
             n => {
@@ -279,7 +290,7 @@ impl Gen {
                 gen_.rng.pick(&fits)
             }
         };
-        let (e, data, map, seq) = (self.e, self.data, self.map, self.seq);
+        let (e, key, data, map, seq) = (self.e, self.key, self.data, self.map, self.seq);
         let rule = match self.rng.below(14) {
             0 => {
                 let and = fact(self, &|op| *op == Op::And);
@@ -341,7 +352,8 @@ impl Gen {
                 let over = self.bank.term(left).unwrap().args.first().copied().unwrap_or(left);
                 match self.rng.below(3) {
                     0 => {
-                        let member = self.term(e, 1, &mut Vec::new());
+                        let of = if sort(&self.bank, over) == map { key } else { e };
+                        let member = self.term(of, 1, &mut Vec::new());
                         Rule::SumMember { sum: left, member, fresh }
                     }
                     1 if sort(&self.bank, over) == seq => {

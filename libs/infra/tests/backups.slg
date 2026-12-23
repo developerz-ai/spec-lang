@@ -1,0 +1,26 @@
+// The laws of what is kept and of what is read back.
+use infra;
+
+type Days = 0..=40;
+
+fn taken(on: List[Days]) -> List[infra.Backup] = on.map(d => infra.Backup(d * 1d));
+
+law what_goes_is_older(on: List[Days], keep: Days, now: Days) =
+  infra.kept(taken(on), keep: keep * 1d, at: now * 1d) == taken(on.filter(d => now - d <= keep));
+
+law no_newer_one_would_do(on: List[Days], t: Days) = match infra.chosen(
+  taken(on),
+  which: By(t * 1d),
+) {
+  Some(b) => b in taken(on) and b.at <= t * 1d and taken(on).all(it.at <= b.at or it.at > t * 1d);
+  none => taken(on).all(it.at > t * 1d);
+}
+
+test a_month_of_days = {
+  let all = taken((1..=40).list);
+  assert infra.kept(all, keep: 30d, at: 40d).size == 31;
+  assert infra.chosen(all, which: Latest) == Some(infra.Backup(40d));
+  assert infra.chosen(all, which: By(7d + 1h)) == Some(infra.Backup(7d));
+  assert infra.chosen(all, which: By(1h)) == none;
+  assert infra.kept(all, keep: 30d, at: 400d) == [];
+}

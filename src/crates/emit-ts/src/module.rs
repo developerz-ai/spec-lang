@@ -1,14 +1,15 @@
 //! One spec-lang module as one TypeScript file: its types, each a TypeScript type and a runtime `Type` of the same
 //! name, its constants, functions, rules and laws, in the order they are declared within each kind.
 
-use crate::code::{Code, prec, thunk};
-use crate::decl::{Body, Function};
+use crate::code::{Caller, Code, prec, thunk};
+use crate::decl::{Body, Function, labels};
 use crate::file::Printed;
 use crate::names::string_literal;
 use crate::out::Out;
-use crate::plan::{Plan, is_literal};
+use crate::plan::{Plan, is_literal, of_runtime};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{ModuleId, TypeId};
+use spec_lang_emit::Text;
+use spec_lang_ir::{ModuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::program::{self, Const, Extern, Field, Func, Law, Rule, TypeDef, Variant};
 use spec_lang_lir::{ClaimId, DTy, Info, LTy, Param};
@@ -18,9 +19,9 @@ pub fn module_file(plan: &Plan<'_>, m: ModuleId) -> Result<Printed, Vec<Diag>> {
     let lir = plan.lir;
     let mut out = Out::new(plan, &plan.module(m).path, &format!(" from module {}.", plan.source(m)), Some(m));
     let here = |info: &Info| info.module == m;
-    for (id, t) in (0..).map(TypeId).zip(&lir.types).filter(|(_, t)| here(&t.info) && !t.builtin) {
+    for (id, t) in (0..).map(TypeId).zip(&lir.types).filter(|(_, t)| here(&t.info) && !of_runtime(&t.info)) {
         match &t.def {
-            TypeDef::RuleSet { .. } => {}
+            TypeDef::RuleSet { .. } | TypeDef::Template => {}
             TypeDef::Alias { of } => out.declaration("type", &t.info, |out| out.alias(&t.info, of)),
             TypeDef::Record { fields } => out.declaration("type", &t.info, |out| out.record(id, &t.info, fields)),
             TypeDef::Sum { variants } => out.declaration("type", &t.info, |out| out.sum(id, &t.info, variants)),
@@ -28,11 +29,12 @@ pub fn module_file(plan: &Plan<'_>, m: ModuleId) -> Result<Printed, Vec<Diag>> {
     }
     (0..).map(ClaimId).zip(&lir.claims).filter(|(_, c)| c.module == m).for_each(|(id, _)| out.named_claim_decl(id));
     lir.consts.iter().filter(|c| here(&c.info)).for_each(|c| out.constant(c));
-    for (f, does) in lir.fns.iter().zip(&plan.facts.fns).filter(|(f, _)| here(&f.info)) {
+    for (f, does) in lir.fns.iter().zip(&plan.facts.fns).filter(|(f, _)| here(&f.info) && !f.is_generic()) {
         out.func(f, does.needs_machine());
     }
     for (r, id) in lir.rules.iter().zip((0..).map(spec_lang_ir::RuleId)).filter(|(r, _)| here(&r.info)) {
-        out.rule(r, plan.facts.commit(id));
+        // The steps of a task are commits of their own: what they did stays when it fails.
+        out.rule(r, if r.kind == RuleKind::Task { Commit::NoUndo } else { plan.facts.commit(id) });
     }
     lir.laws.iter().filter(|l| here(&l.info)).for_each(|l| out.law(l));
     out.finish()
@@ -45,16 +47,19 @@ impl<'l> Out<'_, 'l> {
         let text = self.declared_text(of);
         self.file.line(format!("export type {} = {text};", self.plan.name(info)));
         let value = self.declared_value(of);
-        self.type_const(info, "AliasType", "alias", &text, &value);
+        self.type_const(info, "AliasType", "alias", &text, value);
     }
 
     fn record(&mut self, id: TypeId, info: &Info, fields: &[Field]) {
         let name = self.plan.name(info);
         let properties = self.properties(id, 0, fields);
-        self.file.line(format!("export interface {name} {{ {properties} }}"));
+        self.file.line(match fields {
+            [] => format!("export type {name} = Record<string, never>;"),
+            _ => format!("export interface {name} {{ {properties} }}"),
+        });
         self.file.blank();
         let value = format!("[{}]", self.fields(id, 0, fields));
-        self.type_const(info, "RecordType", "record", name, &value);
+        self.type_const(info, "RecordType", "record", name, value);
     }
 
     fn sum(&mut self, id: TypeId, info: &Info, variants: &[Variant]) {
@@ -70,15 +75,21 @@ impl<'l> Out<'_, 'l> {
             }
             declared.push(format!("{}({})", self.rt("variant"), args.join(", ")));
         }
-        self.file.line(format!("export type {name} = {};", members.join(" | ")));
-        self.type_const(info, "SumType", "oneOf", name, &format!("[{}]", declared.join(", ")));
+        let members = if members.is_empty() { "never".to_string() } else { members.join(" | ") };
+        self.file.line(format!("export type {name} = {members};"));
+        self.type_const(info, "SumType", "oneOf", name, format!("[{}]", declared.join(", ")));
     }
 
     /// `export const Task: rt.RecordType<Task> = rt.record<Task>("todo.board.Task", () => [...]);`.
-    fn type_const(&mut self, info: &Info, class: &str, make: &str, of: &str, value: &str) {
+    fn type_const(&mut self, info: &Info, class: &str, make: &str, of: &str, declared: String) {
         let (class, make) = (self.rt(class), self.rt(make));
         let (name, qualified) = (self.plan.name(info), string_literal(&info.qualified));
-        self.file.line(format!("export const {name}: {class}<{of}> = {make}<{of}>({qualified}, () => {value});"));
+        let declared = thunk(&Text::atom(declared));
+        // The runtime takes the name in the source from the qualified one, where it is the end of that.
+        let written = self.plan.lir.written(info);
+        let ends = info.qualified.rsplit('.').next() == Some(written);
+        let written = if ends { String::new() } else { format!(", {}", string_literal(written)) };
+        self.file.line(format!("export const {name}: {class}<{of}> = {make}<{of}>({qualified}, {declared}{written});"));
     }
 
     /// `readonly no: bigint; readonly title: string;`.
@@ -99,7 +110,11 @@ impl<'l> Out<'_, 'l> {
         for (property, f) in plan.fields(id, tag).iter().zip(fields) {
             let mut args = vec![string_literal(&f.name), string_literal(property), self.declared_value(&f.check)];
             args.extend(f.default.as_ref().map(|d| thunk(&Code::new(self, false).expr(d))));
-            out.push(format!("{}({})", self.rt("field"), args.join(", ")));
+            let field = format!("{}({})", self.rt("field"), args.join(", "));
+            out.push(match labels(&f.labels) {
+                none if none.is_empty() => field,
+                labels => format!("{{ ...{field}{labels} }}"),
+            });
         }
         out.join(", ")
     }
@@ -132,22 +147,48 @@ impl<'l> Out<'_, 'l> {
     fn func(&mut self, f: &'l Func, world: bool) {
         self.declaration("fn", &f.info, |out| {
             let body = out.body(&f.body, &f.info, &f.params, &f.result);
+            let kept = out.kept(f);
             out.function(&Function {
                 info: &f.info,
                 params: &f.params,
                 fills: true,
                 world,
-                guards: &[],
+                guards: &f.guards,
+                kept,
+                caller: Caller::Rule,
                 commit: Commit::ReadOnly,
                 result: &f.result,
-                result_check: f.result_check.as_ref(),
+                result_check: f.asks(),
                 body,
             });
         });
     }
 
+    /// Where the results of a `fn` with `@memo` are kept, which this declares.
+    fn kept(&mut self, f: &Func) -> Option<String> {
+        let plan = self.plan;
+        let (size, name) = (f.memo?, plan.kept(&f.info)?);
+        // Results are kept by the text of the arguments, and a function has none of its own.
+        if f.params.iter().any(|p| !p.ty.comparable()) {
+            self.unsupported(f.info.span, "`@memo` on a `fn` that takes a function");
+        }
+        let args: Vec<String> = f.params.iter().map(|p| self.type_text(&p.ty)).collect();
+        let types: Vec<String> = f.params.iter().map(|p| self.type_value(&p.ty)).collect();
+        let result = self.type_text(&f.result);
+        let make = self.rt("memo");
+        let tuple = self.rt("tuple");
+        self.file.line(format!(
+            "const {name} = {make}<readonly [{}], {result}>({size}, () => {tuple}({}));",
+            args.join(", "),
+            types.join(", ")
+        ));
+        self.file.blank();
+        Some(name.to_string())
+    }
+
     fn rule(&mut self, r: &'l Rule, commit: Commit) {
-        self.declaration("rule", &r.info, |out| {
+        let task = r.kind == RuleKind::Task;
+        self.declaration(if task { "task" } else { "rule" }, &r.info, |out| {
             let body = out.body(&r.body, &r.info, &r.params, &r.result);
             out.function(&Function {
                 info: &r.info,
@@ -155,9 +196,11 @@ impl<'l> Out<'_, 'l> {
                 fills: true,
                 world: true,
                 guards: &r.guards,
+                kept: None,
+                caller: if task { Caller::Task } else { Caller::Rule },
                 commit,
                 result: &r.result,
-                result_check: r.result_check.as_ref(),
+                result_check: r.asks(),
                 body,
             });
         });
@@ -172,6 +215,8 @@ impl<'l> Out<'_, 'l> {
                 fills: false,
                 world,
                 guards: &[],
+                kept: None,
+                caller: Caller::Rule,
                 commit: Commit::ReadOnly,
                 result: &LTy::Bool,
                 result_check: None,
@@ -182,25 +227,29 @@ impl<'l> Out<'_, 'l> {
 
     fn body(&mut self, body: &'l program::Body, info: &Info, params: &[Param], result: &LTy) -> Body<'l> {
         match body {
-            program::Body::Expr(e) => Body::Expr(e),
+            program::Body::Expr(e) | program::Body::Machine(e) => Body::Expr(e),
             program::Body::Extern(x) => {
                 self.foreign_decl(info, x, params, result);
+                Body::Foreign
+            }
+            program::Body::Template => {
+                self.unsupported(info.span, "a generic declaration");
                 Body::Foreign
             }
         }
     }
 
-    /// What a `foreign` declaration is, beside its function: what a library's runtime binds.
+    /// What a `foreign` declaration is, beside its function: what a library's runtime binds. Its types are asked for when
+    /// it is, as those of a record are: one of another module may not be there yet while the modules load.
     fn foreign_decl(&mut self, info: &Info, x: &Extern, params: &[Param], result: &LTy) {
-        let class = self.rt("ExternInfo");
-        let params: Vec<String> = params.iter().map(|p| self.param_info(p)).collect();
+        let (make, class) = (self.rt("extern"), self.rt("ExternInfo"));
+        let params = self.param_infos(params);
         let result = self.type_value(result);
         let [id, lang, library, symbol] =
             [&info.qualified, &x.lang, &x.library, &x.symbol].map(|text| string_literal(text));
         self.file.line(format!(
-            "export const {}: {class} = {{ id: {id}, lang: {lang}, library: {library}, symbol: {symbol}, params: [{}], result: {result} }};",
-            self.plan.foreign(info),
-            params.join(", ")
+            "export const {}: {class} = {make}({{ id: {id}, lang: {lang}, library: {library}, symbol: {symbol} }}, () => ({{ params: [{params}], result: {result} }}));",
+            self.plan.foreign(info)
         ));
         self.file.blank();
     }

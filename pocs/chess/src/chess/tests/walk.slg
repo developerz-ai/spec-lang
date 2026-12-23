@@ -1,0 +1,55 @@
+// chess.tests.walk: where the laws look. Two squares drawn at random are hardly ever a move, and a board drawn at random
+// hardly ever a position, so a walk begins at a position where an exception is near and draws numbers for its moves.
+
+use chess.fen;
+use chess.game;
+use chess.moves;
+use chess.position.Lawful;
+use chess.position.Position;
+
+pub type Pick = 0..=255;
+
+@why("one exception each, and few men, so that every move of a position can be looked at: a check does it a hundred times")
+pub const near: List[Lawful] = [
+  fen.read("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"),
+  fen.read("4k3/8/8/8/4r3/8/4K3/8 w - - 0 1"),
+  fen.read("8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1"),
+  fen.read("8/8/8/8/2kPp3/8/8/4K3 b - d3 0 1"),
+  fen.read("r3k2r/8/8/8/8/8/5r2/4K2R w Kq - 0 1"),
+  fen.read("4k3/8/8/8/8/4r3/8/R3K2R w KQ - 0 1"),
+  fen.read("r3kr2/8/8/8/8/8/8/RN2K2R w KQq - 0 1"),
+  fen.read("rn2k3/8/8/8/8/8/8/RN2K3 w Qq - 0 1"),
+  fen.read("1n2k3/P7/8/8/8/8/p7/1N2K3 w - - 0 1"),
+  fen.read("4k3/8/8/7N/4n3/n7/P3P3/4K2N w - - 0 1"),
+  fen.read("4k3/8/8/1N3N2/8/1N6/8/4K3 w - - 0 1"),
+  fen.read("7k/8/5KQ1/8/8/8/8/8 w - - 150 120"),
+  fen.read("8/8/4k3/8/3b4/4K3/8/8 w - - 98 90"),
+];
+
+pub type Near = 0..=12;
+
+@why("one of these positions, and now and then one move on from it: few have more than twenty moves, so most picks pass them all over")
+pub fn wander(n: Near, pick: Pick) -> Position = {
+  let p = near[n];
+  return match moves.tries(p).drop(pick band 63).find(moves.allowed(p, m: it)) {
+    none => p;
+    Some(m) => moves.after(p, m: m);
+  }
+}
+
+@why("another game, from one of these positions, as long as this one has not moved: a beginning and a move are a trace's worth, there are two hundred traces")
+@uses(game.current.write, game.past.write, game.claimed.write)
+@guard(game.past.size == 0 else FarEnough)
+pub rule begin(n: Near) = {
+  game.set_up(near[n]);
+}
+
+@why("a move as the men go. `play` is to refuse it when the king would be taken, and when the game is over")
+@uses(game.claimed.read, game.current.write, game.past.write)
+@guard(game.past.size == 0 else FarEnough)
+@fails(DivByZero, GameOver, Illegal, Stuck)
+pub rule step(n: Pick) = {
+  let goes = moves.tries(game.current);
+  if goes.size == 0 { fail Stuck; }
+  game.play(goes[n mod goes.size]);
+}

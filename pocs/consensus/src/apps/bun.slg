@@ -1,0 +1,12 @@
+use cli;
+use peer;
+use raft.node;
+
+@why("one server of the cluster as a Bun program")
+@target(bun)
+@serves
+@bin("raft")
+@store(file("raft.json"))
+app RaftBun(rules: [
+  node.start, node.time_out, node.beat, node.hear, node.ask, node.change, node.show,
+]);

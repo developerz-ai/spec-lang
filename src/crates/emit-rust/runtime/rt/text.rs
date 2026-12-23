@@ -19,7 +19,8 @@ pub fn lower(t: &str) -> String {
     t.to_lowercase()
 }
 
-fn width(n: Int) -> usize {
+/// How many to take: a negative number is none.
+pub fn width(n: Int) -> usize {
     usize::try_from(n.max(0)).unwrap_or(usize::MAX)
 }
 

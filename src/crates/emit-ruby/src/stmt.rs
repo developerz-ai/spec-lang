@@ -161,6 +161,12 @@ impl Fx<'_> {
             | ExprKind::CallRule { .. }
             | ExprKind::CallLambda { .. }
             | ExprKind::Effect { .. }
+            | ExprKind::Step { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. }
+            | ExprKind::Engine { .. }
+            | ExprKind::TryCall(_)
             | ExprKind::Fail { .. }
             | ExprKind::Hole(_)
             | ExprKind::Else { .. } => self.value_lines(e),
@@ -168,7 +174,7 @@ impl Fx<'_> {
         }
     }
 
-    fn stmts(&mut self, b: &Block) -> R<Vec<String>> {
+    pub(crate) fn stmts(&mut self, b: &Block) -> R<Vec<String>> {
         self.scoped(|fx| {
             let mut lines = Vec::new();
             for (i, s) in b.stmts.iter().enumerate() {
@@ -205,7 +211,10 @@ impl Fx<'_> {
                 vec![format!("{iter}.each do |{var}|\n{}\nend", code::indent_lines(&body)).replace("\n\nend", "\nend")]
             }
             StmtKind::While { cond, body } => {
+                // `while f do .. end` would take the `do` of a block for its own.
                 let cond = self.expr(cond)?.s;
+                let block = [" do\n", " do |"].iter().any(|x| cond.contains(x));
+                let cond = if block { format!("({cond})") } else { cond };
                 self.whiles += 1;
                 let body = self.stmts(body);
                 self.whiles -= 1;
@@ -221,24 +230,28 @@ impl Fx<'_> {
                 };
                 vec![if_text(&cond, &then, els.as_deref())]
             }
+            StmtKind::Match { scrutinee, arms } => self.match_stmts(scrutinee, arms)?,
             StmtKind::Expect { subject, expect } => vec![self.expect(subject, expect)?],
         })
     }
 
     fn expect(&mut self, subject: &Expr, expect: &Expected) -> R<String> {
+        let ty = &subject.ty;
         let subject = wrap(self.scoped(|fx| fx.value_lines(subject))?);
         let subject = if code::multi(&subject) {
             format!("lambda do\n{}\nend", code::indent(&subject.s))
         } else {
             format!("-> {{ {} }}", subject.s)
         };
+        // A step's value goes into the digest as it is shown.
+        let shown = self.shown_as(ty).map_or(String::new(), |t| format!(", type: {t}"));
         Ok(match expect {
             Expected::Value(v) => {
                 let v = self.scoped(|fx| fx.value_lines(v))?;
-                code::block(&format!("Spec::Testing.gives({subject})"), &[], &v).s
+                code::block(&format!("Spec::Testing.gives({subject}{shown})"), &[], &v).s
             }
             Expected::Fail { name, args } => {
-                let head = format!("Spec::Testing.fails({}, {subject})", code::string(name));
+                let head = format!("Spec::Testing.fails({}, {subject}{shown})", code::string(name));
                 if args.is_empty() {
                     head
                 } else {
@@ -282,7 +295,7 @@ impl Fx<'_> {
             steps.push(match step {
                 PlaceStep::Field { ty, index } => format!(":{}", self.member(*ty, None, *index)),
                 PlaceStep::MapKey(k) => self.held(k, hold, "key", lines)?,
-                PlaceStep::ListIndex(k) => self.held(k, hold, "index", lines)?,
+                PlaceStep::ListIndex(k) | PlaceStep::ArrayIndex(k) => self.held(k, hold, "index", lines)?,
             });
         }
         Ok(steps)
@@ -315,7 +328,7 @@ impl Fx<'_> {
         // A parameter the prologue checked against this very type needs no second check.
         let proved = matches!(&value.kind, ExprKind::Local(n) if !self.changes(n) && self.proved.iter().any(|(p, t)| p == n && Some(t) == place.check.as_ref()));
         let what = self.written(place);
-        if let Some(t) = place.check.as_ref().filter(|_| !proved) {
+        if let Some(t) = place.asks().filter(|_| !proved) {
             v = self.checked(t, v, &what)?;
         }
         if let (Some(t), Some(k)) = (&place.key, steps.last_mut()) {
@@ -347,7 +360,7 @@ impl Fx<'_> {
         let current =
             if deep { code::call("Spec.dig", &[read.clone(), path.clone()]) } else { Text::atom(read.clone()) };
         codes.insert(0, current);
-        let mut new = self.prim_of(op, codes)?.s;
+        let mut new = self.prim_of(op, codes, false)?.s;
         // Taking an item out of a collection leaves every other item as it was: nothing new to check.
         let removal = !deep
             && matches!(op, Prim::MapRemove | Prim::SetRemove | Prim::ListRemove)
@@ -393,6 +406,7 @@ fn path_text(path: &[PlaceStep], steps: &[String]) -> String {
             PlaceStep::Field { .. } => text.clone(),
             PlaceStep::MapKey(_) => format!("Spec.key({text})"),
             PlaceStep::ListIndex(_) => format!("Spec.index({text})"),
+            PlaceStep::ArrayIndex(_) => format!("Spec::Arrays.index({text})"),
         })
         .collect();
     format!("[{}]", typed.join(", "))

@@ -1,0 +1,5 @@
+state open = true; //~ E-TYPE-MISMATCH
+
+state sold = 0; //~ E-TYPE-MISMATCH
+
+state names = []; //~ E-TYPE-MISMATCH

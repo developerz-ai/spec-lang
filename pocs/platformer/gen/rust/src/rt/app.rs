@@ -24,13 +24,13 @@ pub struct App<P: Program> {
     pub fns: &'static [Func<P>],
     /// Every foreign declaration of the program.
     pub externs: &'static [Extern],
-    /// Every state, in world order.
+    /// The states it stores between its runs, in world order.
     pub states: &'static [State],
     /// Operations of handlers read as values (`out.text`).
     pub reads: &'static [Read<P>],
-    /// The world as data, and back; `None` when the data is not a world of these types.
+    /// Those states of a world as data; and a world with them from data, `None` when the data is not of their types.
     pub world_data: fn(&P::World) -> Data,
-    pub data_world: fn(&Data) -> Option<P::World>,
+    pub data_world: fn(P::World, &Data) -> Option<P::World>,
 }
 
 /// A note or trigger: `@bin("todo")`, `cli("add")`, `tick(60Hz)`.
@@ -100,7 +100,7 @@ pub struct Rule<P> {
     /// Whether a call can write a state, itself or through what it calls.
     pub writes: bool,
     /// One atomic step from outside: arguments in parameter order, `None` for a default.
-    pub call: fn(&mut P, Vec<Option<Data>>) -> R<Data>,
+    pub call: fn(&mut P, &[Option<&Data>]) -> R<Data>,
 }
 
 /// `foreign c "raylib#DrawCube"`.
@@ -119,12 +119,13 @@ pub struct Func<P> {
     pub why: Option<&'static str>,
     pub params: &'static [Param],
     pub result: &'static Ty,
-    pub call: fn(&mut P, Vec<Option<Data>>) -> R<Data>,
+    pub call: fn(&mut P, &[Option<&Data>]) -> R<Data>,
 }
 
 #[derive(Debug)]
 pub struct State {
-    pub name: &'static str,
+    /// Its name in a store.
+    pub key: &'static str,
     pub qualified: &'static str,
     pub ty: &'static Ty,
 }
@@ -155,18 +156,18 @@ impl<P: Program> App<P> {
 }
 
 /// An argument of a call as its parameter's Rust type: a missing required one stops.
-pub fn arg<T: super::data::AsData>(args: &mut std::vec::IntoIter<Option<Data>>, name: &str) -> R<T> {
-    match args.next().flatten() {
-        Some(d) => T::from_data(&d)
+pub fn arg<T: super::data::AsData>(args: &[Option<&Data>], at: usize, name: &str) -> R<T> {
+    match args.get(at).copied().flatten() {
+        Some(d) => T::from_data(d)
             .ok_or_else(|| super::stop("E-TYPE-MISMATCH", format!("argument `{name}` is not of its type"))),
         None => Err(super::stop("E-TYPE-ARITY", format!("missing argument `{name}`"))),
     }
 }
 
 /// An argument of a parameter with a default: `None` takes the default.
-pub fn arg_or_default<T: super::data::AsData>(args: &mut std::vec::IntoIter<Option<Data>>, name: &str) -> R<Option<T>> {
-    match args.next().flatten() {
-        Some(d) => T::from_data(&d)
+pub fn arg_or_default<T: super::data::AsData>(args: &[Option<&Data>], at: usize, name: &str) -> R<Option<T>> {
+    match args.get(at).copied().flatten() {
+        Some(d) => T::from_data(d)
             .map(Some)
             .ok_or_else(|| super::stop("E-TYPE-MISMATCH", format!("argument `{name}` is not of its type"))),
         None => Ok(None),

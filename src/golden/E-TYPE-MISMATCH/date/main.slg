@@ -1,0 +1,12 @@
+// A date takes a number of days, and two of them have days between them. Nothing else is meant by an operator.
+fn by_length(day: Date) -> Date = day + 3d; //~ E-TYPE-MISMATCH
+fn by_hours(day: Date) -> Date = day + 12h; //~ E-TYPE-MISMATCH
+fn by_some_length(day: Date, wait: Time) -> Date = day - wait; //~ E-TYPE-MISMATCH
+fn by_part(day: Date) -> Date = day + 1.5; //~ E-TYPE-MISMATCH
+fn turned(day: Date) -> Date = 3 + day; //~ E-TYPE-MISMATCH
+fn both(a: Date, b: Date) -> Int = a + b; //~ E-TYPE-MISMATCH
+fn twice(day: Date) -> Date = day * 2; //~ E-TYPE-MISMATCH
+fn a_length(a: Date, b: Date) -> Time = a - b; //~ E-TYPE-MISMATCH
+fn as_a_text(day: Date) -> Bool = day == "2026-12-23"; //~ E-TYPE-MISMATCH
+fn as_a_number(day: Date) -> Bool = day < 20261223; //~ E-TYPE-MISMATCH
+fn good(a: Date, b: Date) -> Bool = a - 3 < b and b - a == 3;

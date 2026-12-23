@@ -1,90 +1,92 @@
 //! `List`, `Set` and `Map` primitives that can fail or take a function. A function argument may fail; the first
-//! failure wins and stops the walk.
+//! failure wins and stops the walk. It is lent each item: what it keeps of one, it copies.
 
 use super::{Int, Opt, R, fail, int, missing, stop};
+use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 
-fn index(xs: usize, i: Int) -> Option<usize> {
-    usize::try_from(i).ok().filter(|i| *i < xs)
+/// The item at `i`, if there is one.
+pub fn nth<T>(xs: &[T], i: Int) -> Option<&T> {
+    usize::try_from(i).ok().and_then(|i| xs.get(i))
 }
 
-pub fn first<T: Clone>(xs: &[T]) -> R<T> {
-    xs.first().cloned().ok_or_else(missing)
+pub fn first<T>(xs: &[T]) -> R<&T> {
+    xs.first().ok_or_else(missing)
 }
 
-pub fn last<T: Clone>(xs: &[T]) -> R<T> {
-    xs.last().cloned().ok_or_else(missing)
+pub fn last<T>(xs: &[T]) -> R<&T> {
+    xs.last().ok_or_else(missing)
 }
 
 pub fn get<T: Clone>(xs: &[T], i: Int) -> Opt<T> {
-    index(xs.len(), i).map(|i| xs[i].clone()).into()
+    nth(xs, i).cloned().into()
 }
 
 /// `xs[i]`.
-pub fn at<T: Clone>(xs: &[T], i: Int) -> R<T> {
-    index(xs.len(), i).map(|i| xs[i].clone()).ok_or_else(missing)
+pub fn at<T>(xs: &[T], i: Int) -> R<&T> {
+    nth(xs, i).ok_or_else(missing)
 }
 
-pub fn filter<T: Clone>(xs: &[T], mut keep: impl FnMut(T) -> R<bool>) -> R<Vec<T>> {
+pub fn filter<T: Clone>(xs: &[T], mut keep: impl FnMut(&T) -> R<bool>) -> R<Vec<T>> {
     let mut out = Vec::new();
     for x in xs {
-        if keep(x.clone())? {
+        if keep(x)? {
             out.push(x.clone());
         }
     }
     Ok(out)
 }
 
-pub fn map<T: Clone, U>(xs: &[T], f: impl FnMut(T) -> R<U>) -> R<Vec<U>> {
-    xs.iter().cloned().map(f).collect()
+pub fn map<T, U>(xs: &[T], f: impl FnMut(&T) -> R<U>) -> R<Vec<U>> {
+    xs.iter().map(f).collect()
 }
 
-pub fn flat_map<T: Clone, U>(xs: &[T], mut f: impl FnMut(T) -> R<Vec<U>>) -> R<Vec<U>> {
+pub fn flat_map<T, U>(xs: &[T], mut f: impl FnMut(&T) -> R<Vec<U>>) -> R<Vec<U>> {
     let mut out = Vec::new();
     for x in xs {
-        out.extend(f(x.clone())?);
+        out.extend(f(x)?);
     }
     Ok(out)
 }
 
-pub fn fold<T: Clone, A>(xs: &[T], start: A, mut f: impl FnMut(A, T) -> R<A>) -> R<A> {
+pub fn fold<T, A>(xs: &[T], start: A, mut f: impl FnMut(A, &T) -> R<A>) -> R<A> {
     let mut acc = start;
     for x in xs {
-        acc = f(acc, x.clone())?;
+        acc = f(acc, x)?;
     }
     Ok(acc)
 }
 
-pub fn all<T: Clone>(xs: &[T], mut p: impl FnMut(T) -> R<bool>) -> R<bool> {
+pub fn all<T>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<bool> {
     for x in xs {
-        if !p(x.clone())? {
+        if !p(x)? {
             return Ok(false);
         }
     }
     Ok(true)
 }
 
-pub fn any<T: Clone>(xs: &[T], mut p: impl FnMut(T) -> R<bool>) -> R<bool> {
+pub fn any<T>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<bool> {
     for x in xs {
-        if p(x.clone())? {
+        if p(x)? {
             return Ok(true);
         }
     }
     Ok(false)
 }
 
-pub fn find<T: Clone>(xs: &[T], mut p: impl FnMut(T) -> R<bool>) -> R<Opt<T>> {
+pub fn find<T: Clone>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<Opt<T>> {
     for x in xs {
-        if p(x.clone())? {
+        if p(x)? {
             return Ok(Opt::Some(x.clone()));
         }
     }
     Ok(Opt::None)
 }
 
-pub fn position<T: Clone>(xs: &[T], mut p: impl FnMut(T) -> R<bool>) -> R<Opt<Int>> {
+pub fn position<T>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<Opt<Int>> {
     for (i, x) in xs.iter().enumerate() {
-        if p(x.clone())? {
+        if p(x)? {
             return Ok(Opt::Some(int::count(i)));
         }
     }
@@ -95,19 +97,19 @@ pub fn sum(xs: &[Int]) -> R<Int> {
     xs.iter().try_fold(0, |a, x| int::add(a, *x))
 }
 
-pub fn sum_by<T: Clone>(xs: &[T], mut f: impl FnMut(T) -> R<Int>) -> R<Int> {
+pub fn sum_by<T>(xs: &[T], mut f: impl FnMut(&T) -> R<Int>) -> R<Int> {
     let mut total = 0;
     for x in xs {
-        total = int::add(total, f(x.clone())?)?;
+        total = int::add(total, f(x)?)?;
     }
     Ok(total)
 }
 
 /// The item with the least (`least`) or greatest key; the earliest of ties; empty fails `Missing`.
-fn best_by<T: Clone, K: Ord>(xs: &[T], mut key: impl FnMut(T) -> R<K>, least: bool) -> R<T> {
+fn best_by<T: Clone, K: Ord>(xs: &[T], mut key: impl FnMut(&T) -> R<K>, least: bool) -> R<T> {
     let mut best: Option<(K, &T)> = None;
     for x in xs {
-        let k = key(x.clone())?;
+        let k = key(x)?;
         let better = match &best {
             None => true,
             Some((b, _)) => {
@@ -126,18 +128,19 @@ fn best_by<T: Clone, K: Ord>(xs: &[T], mut key: impl FnMut(T) -> R<K>, least: bo
 }
 
 pub fn min<T: Clone + Ord>(xs: &[T]) -> R<T> {
-    best_by(xs, Ok, true)
+    xs.iter().min().cloned().ok_or_else(missing)
 }
 
 pub fn max<T: Clone + Ord>(xs: &[T]) -> R<T> {
-    best_by(xs, Ok, false)
+    // Of equal ones `Iterator::max` gives the last.
+    xs.iter().rev().max().cloned().ok_or_else(missing)
 }
 
-pub fn min_by<T: Clone, K: Ord>(xs: &[T], key: impl FnMut(T) -> R<K>) -> R<T> {
+pub fn min_by<T: Clone, K: Ord>(xs: &[T], key: impl FnMut(&T) -> R<K>) -> R<T> {
     best_by(xs, key, true)
 }
 
-pub fn max_by<T: Clone, K: Ord>(xs: &[T], key: impl FnMut(T) -> R<K>) -> R<T> {
+pub fn max_by<T: Clone, K: Ord>(xs: &[T], key: impl FnMut(&T) -> R<K>) -> R<T> {
     best_by(xs, key, false)
 }
 
@@ -154,13 +157,13 @@ pub fn sort<T: Clone + Ord>(xs: &[T], desc: bool) -> Vec<T> {
     out
 }
 
-pub fn sort_by<T: Clone, K: Ord>(xs: &[T], mut key: impl FnMut(T) -> R<K>, desc: bool) -> R<Vec<T>> {
+pub fn sort_by<T: Clone, K: Ord>(xs: &[T], mut key: impl FnMut(&T) -> R<K>, desc: bool) -> R<Vec<T>> {
     let mut keyed = Vec::with_capacity(xs.len());
     for x in xs {
-        keyed.push((key(x.clone())?, x.clone()));
+        keyed.push((key(x)?, x));
     }
     keyed.sort_by(|a, b| if desc { b.0.cmp(&a.0) } else { a.0.cmp(&b.0) });
-    Ok(keyed.into_iter().map(|(_, x)| x).collect())
+    Ok(keyed.into_iter().map(|(_, x)| x.clone()).collect())
 }
 
 pub fn reversed<T: Clone>(xs: &[T]) -> Vec<T> {
@@ -190,10 +193,10 @@ pub fn zip<T: Clone, U: Clone>(xs: &[T], ys: &[U]) -> R<Vec<(T, U)>> {
     Ok(xs.iter().cloned().zip(ys.iter().cloned()).collect())
 }
 
-pub fn group_by<T: Clone, K: Ord>(xs: &[T], mut key: impl FnMut(T) -> R<K>) -> R<BTreeMap<K, Vec<T>>> {
+pub fn group_by<T: Clone, K: Ord>(xs: &[T], mut key: impl FnMut(&T) -> R<K>) -> R<BTreeMap<K, Vec<T>>> {
     let mut groups: BTreeMap<K, Vec<T>> = BTreeMap::new();
     for x in xs {
-        groups.entry(key(x.clone())?).or_default().push(x.clone());
+        groups.entry(key(x)?).or_default().push(x.clone());
     }
     Ok(groups)
 }
@@ -219,7 +222,7 @@ pub fn insert<T: Clone>(xs: &[T], at: Int, x: T) -> R<Vec<T>> {
 }
 
 pub fn remove<T: Clone>(xs: &[T], at: Int) -> R<Vec<T>> {
-    let at = index(xs.len(), at).ok_or_else(missing)?;
+    let at = usize::try_from(at).ok().filter(|i| *i < xs.len()).ok_or_else(missing)?;
     let mut out = xs.to_vec();
     out.remove(at);
     Ok(out)
@@ -231,7 +234,7 @@ pub fn set_insert<T: Clone + Ord>(s: &BTreeSet<T>, x: T) -> BTreeSet<T> {
     out
 }
 
-pub fn set_remove<T: Clone + Ord>(s: &BTreeSet<T>, x: &T) -> BTreeSet<T> {
+pub fn set_remove<T: Clone + Ord + Borrow<Q>, Q: Ord + ?Sized>(s: &BTreeSet<T>, x: &Q) -> BTreeSet<T> {
     let mut out = s.clone();
     out.remove(x);
     out
@@ -245,16 +248,21 @@ pub fn difference<T: Clone + Ord>(a: &BTreeSet<T>, b: &BTreeSet<T>) -> BTreeSet<
     a.difference(b).cloned().collect()
 }
 
-pub fn map_get<K: Ord, V: Clone>(m: &BTreeMap<K, V>, k: &K) -> Opt<V> {
+pub fn map_get<K: Ord + Borrow<Q>, V: Clone, Q: Ord + ?Sized>(m: &BTreeMap<K, V>, k: &Q) -> Opt<V> {
     m.get(k).cloned().into()
 }
 
 /// `m[k]`: absent fails `Missing`.
-pub fn map_at<K: Ord, V: Clone>(m: &BTreeMap<K, V>, k: &K) -> R<V> {
-    m.get(k).cloned().ok_or_else(missing)
+pub fn map_at<'m, K: Ord + Borrow<Q>, V, Q: Ord + ?Sized>(m: &'m BTreeMap<K, V>, k: &Q) -> R<&'m V> {
+    m.get(k).ok_or_else(missing)
 }
 
-pub fn map_remove<K: Ord + Clone, V: Clone>(m: &BTreeMap<K, V>, k: &K) -> BTreeMap<K, V> {
+pub fn map_remove<K, V, Q>(m: &BTreeMap<K, V>, k: &Q) -> BTreeMap<K, V>
+where
+    K: Ord + Clone + Borrow<Q>,
+    V: Clone,
+    Q: Ord + ?Sized,
+{
     let mut out = m.clone();
     out.remove(k);
     out

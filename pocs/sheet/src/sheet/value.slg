@@ -1,0 +1,39 @@
+// sheet.value: what a cell is worth. An error is a value like any other: it is read, passed on and shown.
+
+use sheet.number;
+use sheet.number.Number;
+use sheet.formula.Code;
+use sheet.formula.code_text;
+use sheet.cell.Cell;
+use sheet.cell.name;
+
+@why("beside the usual errors: a formula that cannot be read, and one that needs its own answer, with the way round")
+pub type Trouble = Known(code: Code) | Unreadable | Circle(through: List[Cell]);
+
+pub type Value = Empty | Num(is: Number) | Str(is: Text) | Flag(is: Bool) | Bad(is: Trouble);
+
+@why("a circle is told from the cell that is asked: each one reads the next, and the last reads the first")
+@cases(
+  Known(DivZero) -> "#DIV/0!",
+  Circle([Cell(1, col: 1), Cell(1, col: 2)]) -> "#CIRC! A1 > B1 > A1",
+)
+pub fn trouble_text(t: Trouble) -> Text = match t {
+  Known(code) => code_text(code);
+  Unreadable => "#ERROR!";
+  Circle(cells) => {
+    let way = (cells + cells.take(1)).map(name(it)).join(" > ");
+    return "#CIRC! {way}";
+  }
+}
+
+pub fn flag_text(on: Bool) -> Text = if on then "TRUE" else "FALSE";
+
+@why("what a person sees in the cell, and what `&` joins")
+@fails(DivByZero)
+pub fn text(v: Value) -> Text = match v {
+  Empty => "";
+  Num(n) => number.text(n);
+  Str(t) => t;
+  Flag(on) => flag_text(on);
+  Bad(t) => trouble_text(t);
+}

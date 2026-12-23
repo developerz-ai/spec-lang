@@ -1,0 +1,18 @@
+// machine-uart: a serial port. A byte that arrived stands in `rbr` while bit 0 of `lsr` says so; one that is to leave
+// is written to `thr`, at the same address, while bit 5 says that there is room.
+
+use kernel;
+
+@mmio(0x1000_0000)
+pub layout Uart(
+  @ro rbr: u8,
+  @wo @at(0) thr: u8,
+  ier: u8,
+  _: Bytes[3],
+  @ro lsr: u8,
+  _: u8,
+  @at(8) baud: u32,
+) {
+  pub fn has_byte(status: u8) -> Bool = status band 0x01 != 0;
+  pub fn has_room(status: u8) -> Bool = status band 0x20 != 0;
+}

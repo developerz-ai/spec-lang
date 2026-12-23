@@ -1,0 +1,14 @@
+// The law names no rule: `take`, written later, is asked because it writes `left`.
+state left: 0..=9 = 9;
+
+@guard(left > 0 else Empty)
+rule buy() = { left = left - 1; }
+
+rule restock() = { left = 9; }
+
+@guard(left >= n else Empty)
+rule take(n: 1..=9) = { left = left - n; }
+
+law one_by_one(t: Trace[left]) = t.steps.all(s => s.after.left >= s.before.left - 1); //~ F-LAW
+
+test buys = { buy(); assert left == 8; restock(); take(2); assert left == 7; }

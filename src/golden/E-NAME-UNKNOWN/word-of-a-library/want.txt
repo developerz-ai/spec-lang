@@ -1,0 +1,10 @@
+parse   ok       
+check   error    1 error
+  error[E-NAME-UNKNOWN]: no `out` in scope
+    --> <dir>/main.slg:3:3-3:6  in main.greet body.stmt[0]
+    |
+  3 |   out.line("hello {name}"); //~ E-NAME-UNKNOWN
+    |   ^^^
+     = option: it comes from the library cli: insert `use cli;` at 2:1
+     = option: it comes from the library game: insert `use game;` at 2:1
+     = option: it comes from the library raylib: insert `use raylib;` at 2:1

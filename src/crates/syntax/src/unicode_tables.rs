@@ -4,7 +4,7 @@
 // Regenerate with the same method when the reference checker moves to another Unicode version.
 
 /// `\w`: letters, digits, numbers and `_`.
-pub(crate) static WORD: &[(u32, u32)] = &[
+pub(crate) const WORD: &[(u32, u32)] = &[
     (0x30, 0x39),
     (0x41, 0x5A),
     (0x5F, 0x5F),
@@ -787,7 +787,7 @@ pub(crate) static WORD: &[(u32, u32)] = &[
 ];
 
 /// `\d`: decimal digits (Nd).
-pub(crate) static DIGIT: &[(u32, u32)] = &[
+pub(crate) const DIGIT: &[(u32, u32)] = &[
     (0x30, 0x39),
     (0x660, 0x669),
     (0x6F0, 0x6F9),
@@ -863,7 +863,7 @@ pub(crate) static DIGIT: &[(u32, u32)] = &[
 ];
 
 /// `\s`: white space.
-pub(crate) static SPACE: &[(u32, u32)] = &[
+pub(crate) const SPACE: &[(u32, u32)] = &[
     (0x9, 0xD),
     (0x1C, 0x20),
     (0x85, 0x85),

@@ -22,7 +22,7 @@ std::string slurp(const std::string& path) {
   return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-constexpr todo::store::LockTiming quick{std::chrono::milliseconds(60), std::chrono::milliseconds(10)};
+constexpr std::chrono::milliseconds quick{60};
 
 }  // namespace
 
@@ -95,11 +95,11 @@ TEST(shared_readers_share) {
   CHECK(todo::store::acquire(lock, LockMode::Exclusive, quick).error() == StoreError::Contended);
 }
 
-TEST(contended_waits_about_the_timeout) {
+TEST(contended_is_said_after_the_patience) {
   const support::TempDir dir;
   const std::string lock = dir.file("l");
   const auto writer = todo::store::acquire(lock, LockMode::Exclusive);
   const auto started = std::chrono::steady_clock::now();
   CHECK(!todo::store::acquire(lock, LockMode::Exclusive, quick).has_value());
-  CHECK(std::chrono::steady_clock::now() - started >= quick.timeout);
+  CHECK(std::chrono::steady_clock::now() - started >= quick);
 }

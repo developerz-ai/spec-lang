@@ -1,0 +1,12 @@
+use crate;
+type Page(no: Int);
+event filed(no: Int);
+rule start() = { }
+rule take(no: Int) -> own Page = machine { return Page(no: no); }
+rule drop(p: own Page) -> Int = machine { return p.no; }
+@on(filed) rule file(no: Int) -> own Page = machine { return Page(no: no); } //~ E-PLACE-ESCAPE
+@idempotent(no) //~ E-PLACE-ESCAPE
+rule once(no: Int) -> own Page = machine { return Page(no: no); }
+app Taking(start: start, others: [take]); //~ E-PLACE-ESCAPE
+app Dropping(start: start, others: [drop]); //~ E-PLACE-ESCAPE
+rule announce() = { filed.emit(1); }

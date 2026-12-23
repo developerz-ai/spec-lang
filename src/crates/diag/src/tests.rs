@@ -33,9 +33,9 @@ error[E-NAME-UNKNOWN]: no `totl` in scope
 2 | rule add(n: Int) = { total = totl / n; }
   |                              ^^^^
    = expected a name, found totl
-   = edit: replace m.slg:2:30-2:34 with \"total\"
-   = edit: delete m.slg:2:35-2:38
-   = option: rounds: insert \".round()\" at m.slg:2:38-2:38
+   = edit: replace `totl` with `total`
+   = edit: delete `/ n`
+   = option: rounds: insert `.round()` at 2:38
    = first line
      second line
 ";
@@ -44,7 +44,8 @@ error[E-NAME-UNKNOWN]: no `totl` in scope
         format!(r#"{{"file":"m.slg","start":{{"line":2,"col":{from}}},"end":{{"line":2,"col":{to}}}}}"#)
     };
     let want = [
-        r#"{"severity":"error","code":"E-NAME-UNKNOWN","message":"no `totl` in scope","#.to_string(),
+        format!(r#"{{"severity":"error","code":"E-NAME-UNKNOWN","family":"{}","#, family("E-NAME-UNKNOWN")),
+        r#""message":"no `totl` in scope","#.to_string(),
         format!(r#""span":{},"decl":"m.add","at":"body.stmt[0]","#, place(30, 34)),
         r#""expected":"a name","found":"totl","#.to_string(),
         format!(r#""edits":[{{"at":{},"text":"total"}},{{"at":{},"text":""}}],"#, place(30, 34), place(35, 38)),
@@ -65,13 +66,7 @@ fn a_snippet_stands_under_its_line() {
     // The end of the file is a place, with no line to show.
     let end = map.get(at("fn").file).unwrap().text.len() as u32;
     assert!(head(Span::new(at("fn").file, end, end)).ends_with("--> doc.md:103:1-103:1\n"));
-    assert_eq!(Diag::load("no file").human(&map), "error[E-LOAD]: no file\n  -->\n");
-}
-
-#[test]
-fn json_escapes_what_json_must() {
-    let text = JsonWriter::str("\"\\\n\r\t\u{1}é");
-    assert_eq!(text.to_string(), r#""\"\\\n\r\t\u0001é""#);
+    assert_eq!(Diag::load("no file").human(&map), "error[E-LOAD]: no file\n");
 }
 
 /// Every code used in the workspace sources has its row in `codes.md`, in the
@@ -146,4 +141,24 @@ fn codes_under(dir: &Path, used: &mut BTreeSet<String>) {
 fn is_code(s: &str) -> bool {
     ["E-", "W-", "F-", "B-"].iter().any(|p| s.len() > p.len() && s.starts_with(p))
         && s.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+}
+
+#[test]
+fn one_cause_is_one_code_message_and_place() {
+    let (_, at) = one_file("m.slg", "assert p.m == q.m;", 1);
+    let d = |code, what: &str, message: &str| Diag::error(code, at(what), message);
+    let first = d("E-NAME-UNKNOWN", "p.m", "P has no m");
+    assert!(d("E-NAME-UNKNOWN", "p.m", "P has no m").with_decl("m.b").with_note("x").has_the_cause_of(&first));
+    for other in [
+        d("E-RUNTIME", "p.m", "P has no m"),
+        d("E-NAME-UNKNOWN", "q.m", "P has no m"),
+        d("E-NAME-UNKNOWN", "p.m", "Q has no m"),
+    ] {
+        assert!(!other.has_the_cause_of(&first), "{other:?}");
+    }
+    // Two inputs that refute a claim are two findings, and nobody knows whether two errors without a place are one.
+    let refuted = d("F-TEST", "p.m == q.m", "is false");
+    assert!(!refuted.has_the_cause_of(&refuted.clone()));
+    let nowhere = Diag::load("no such file");
+    assert!(!nowhere.has_the_cause_of(&nowhere.clone()));
 }

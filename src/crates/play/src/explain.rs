@@ -5,17 +5,17 @@
 //! false because at call 2, where `s.reply.is(Ok(_))` holds, `s.after.n` is 3
 //! and `s.before.n` is 2.
 
-use crate::shape::{arr, count, place};
-use spec_lang_diag::JsonWriter as Json;
-use spec_lang_engine::display::show;
+use crate::shape::{arr, place};
 use spec_lang_engine::{Env, Interp, Trace, Value};
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
+use spec_lang_wire::{Json, Object};
 
 /// What was found on the way down.
 #[derive(Default)]
 struct Path<'e> {
     /// The elements an `all` failed at, outermost first.
-    at: Vec<Json>,
+    at: Vec<Object>,
     /// Left sides of `implies`, which hold.
     given: Vec<&'e Expr>,
 }
@@ -35,7 +35,7 @@ pub fn why<'p>(
     trace: Trace,
     others: &[(String, Value)],
     lead: usize,
-) -> Option<Json> {
+) -> Option<Object> {
     let trace = Whole { trace, lead };
     let mut env = Env::default();
     for p in &law.params {
@@ -43,21 +43,21 @@ pub fn why<'p>(
             Some((_, v)) => v.clone(),
             None => Value::Trace(std::rc::Rc::new(trace.trace.clone())),
         };
-        env.push(&p.name, v);
+        env.push(p.name, v);
     }
     let mut path = Path::default();
     let (claim, mut env) = innermost(it, &trace, env, &law.body, &mut path)?;
     let p = it.prog;
     let side = |e: &Expr| {
         let v = it.eval_in(&mut env, e).ok().filter(|v| !matches!(v, Value::World(_) | Value::Func(_)));
-        Json::obj().set("text", Json::str(p.snippet(e.span))).set_opt("value", v.map(|v| Json::str(show(p, &v))))
+        Object::new().set("text", p.snippet(e.span)).set_opt("value", v.map(|v| it.told(e.span, &v)))
     };
     let sides = arr(sides(claim), side);
     Some(
-        Json::obj()
-            .set("at", Json::Arr(path.at))
-            .set("given", arr(path.given, |e| Json::str(p.snippet(e.span))))
-            .set("claim", Json::str(p.snippet(claim.span)))
+        Object::new()
+            .set("at", path.at)
+            .set("given", arr(path.given, |e| p.snippet(e.span)))
+            .set("claim", p.snippet(claim.span))
             .set("place", place(&p.sources, claim.span))
             .set("sides", sides),
     )
@@ -105,7 +105,7 @@ fn failing<'e>(
     env: &mut Env,
     recv: &'e Expr,
     args: &'e [Arg],
-) -> Option<(&'e Expr, Json)> {
+) -> Option<(&'e Expr, Object)> {
     let [Arg { value: Expr { kind: ExprKind::Lambda(id), .. }, .. }] = args else { return None };
     let lambda = it.prog.lambda(*id);
     let (LambdaBody::Expr(body), [name]) = (&lambda.body, lambda.params.as_slice()) else { return None };
@@ -116,10 +116,10 @@ fn failing<'e>(
     };
     for x in elements {
         let mut inner = env.clone();
-        inner.push(name, x.clone());
+        inner.push(*name, x.clone());
         if it.eval_in(&mut inner, body).ok()? == Value::Bool(false) {
             *env = inner;
-            return Some((body, element(it.prog, trace, name, &x)));
+            return Some((body, element(it, trace, name, (recv.span, &x))));
         }
     }
     None
@@ -127,14 +127,14 @@ fn failing<'e>(
 
 /// The element an `all` failed at, by the name it has there: the call a step
 /// is of, the call a world is after (0: the start), or a value as source.
-fn element(p: &Program, whole: &Whole, name: &str, x: &Value) -> Json {
+fn element(it: &Interp<'_>, whole: &Whole, name: &str, (of, x): (Span, &Value)) -> Object {
     let at = |xs: &[Value]| xs.iter().position(|y| y == x).unwrap_or(0) + whole.lead;
-    let (is, v) = match x {
-        Value::Step(_) => ("step", count(at(&whole.trace.steps) + 1)),
-        Value::World(_) => ("world", count(at(&whole.trace.states))),
-        _ => ("value", Json::str(show(p, x))),
+    let (is, v): (&str, Json) = match x {
+        Value::Step(_) => ("step", (at(&whole.trace.steps) + 1).into()),
+        Value::World(_) => ("world", at(&whole.trace.states).into()),
+        _ => ("value", it.told(of, x).into()),
     };
-    Json::obj().set("name", Json::str(name)).set(is, v)
+    Object::new().set("name", name).set(is, v)
 }
 
 /// The parts of a claim whose values say why it is false.

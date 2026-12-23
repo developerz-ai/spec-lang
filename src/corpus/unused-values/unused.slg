@@ -1,4 +1,5 @@
-// Values nothing reads: each is evaluated all the same, and Ruby has nothing to warn about.
+// Values nothing reads: each is evaluated all the same, and Ruby has nothing to warn about. A statement that gives one
+// can fail: `head` may.
 
 type Tok = Num(n: Int, m: Int) | End;
 
@@ -40,21 +41,17 @@ test all = {
 fn head(xs: List[Int]) -> Int = xs[0];
 
 fn s(k: Int) -> Int = {
-  k;
-  k == 2;
-  [k];
-  k + 1;
-  "{k}";
-  Num(k, m: 1);
-  not (k == 1);
-  k in [k];
-  if k == 1 then 2 else 3;
   head([k]);
+  [head([k])];
+  head([k]) + 1;
+  "{head([k])}";
+  Num(head([k]), m: 1);
+  if head([k]) == 1 then 2 else 3;
   match head([k]) {
-    _ => 1;
+    _ => head([k]);
   }
   match k {
-    n => 1;
+    n => head([n]);
   }
   return match head([k]) {
     n => 1;
@@ -81,12 +78,12 @@ test scrutinee_wins = {
   looked([]) -> 1;
 }
 
-test two_types_are_never_equal = {
-  assert Some(Some(1)) != Some(1) and not (Some(none) == none);
+test an_option_in_an_option = {
+  assert Some(Some(1)) != Some(none) and not (Some(none) == none);
 }
 
 test sides_first = {
-  assert (Some(Some(head([]))) == Some(1) else true);
+  assert (Some(Some(head([]))) == Some(none) else true);
 }
 
 test any_refuses = {

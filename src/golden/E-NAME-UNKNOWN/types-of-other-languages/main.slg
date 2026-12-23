@@ -1,0 +1,7 @@
+type Order(name: String, paid: Bool); //~ E-NAME-UNKNOWN
+
+state orders: Vec[Order]; //~ E-NAME-UNKNOWN
+
+state speed: double = 0.0; //~ E-NAME-UNKNOWN
+
+state price: Money = 0; //~ E-NAME-UNKNOWN

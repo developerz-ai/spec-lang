@@ -29,6 +29,8 @@ pub enum Fault {
     Overflow,
     /// More terms than an id can name.
     TooMany,
+    /// The [`crate::Budget`] was used up, so the certificate is not checked: neither accepted nor found wrong.
+    Budget,
     /// A certificate term that the bank already holds.
     Repeated(TermId),
     /// The steps ended with a branch still open.
@@ -53,6 +55,7 @@ impl fmt::Display for Fault {
             Fault::DoesNotFollow => write!(f, "the conclusion does not follow"),
             Fault::Overflow => write!(f, "arithmetic overflow"),
             Fault::TooMany => write!(f, "too many terms"),
+            Fault::Budget => write!(f, "not checked: the budget is used up"),
             Fault::Repeated(t) => write!(f, "term {} is already in the bank", t.0),
             Fault::Unfinished => write!(f, "a branch is still open"),
             Fault::Trailing => write!(f, "steps after the last branch"),

@@ -1,0 +1,4 @@
+// `spec-lang test` passes: no test calls `next` with 9. The proof does not close, and a run says why.
+pub fn next(n: 0..=9) -> 0..=9 = n + 1; //~ E-CLAIM
+
+test the_first = { next(0) -> 1; }

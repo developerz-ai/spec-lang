@@ -3,13 +3,14 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::{Program, load_sources};
+use spec_lang_ir::load_sources;
 use spec_lang_testing::{CheckResult, Config, Evidence, Report, Status, run_all};
+use spec_lang_types::Checked;
 
-fn program(src: &str) -> Program {
+fn program(src: &str) -> Checked {
     let text = format!("use game;\nfn native(a: Int) -> Bool = foreign c \"lib#native\";\n{src}");
     match load_sources(vec![("m".into(), "m.slg".into(), text)]) {
-        Ok(p) => p,
+        Ok(p) => Checked::typed(p).unwrap(),
         Err(f) => panic!("{}", f.render()),
     }
 }
@@ -38,7 +39,7 @@ fn a_property_that_reaches_a_foreign_fn_is_blocked_and_the_run_stays_green() {
     assert!(d.message.contains("m.native"), "{}", d.message);
     assert_eq!(d.decl.as_deref(), Some("m.same"));
     assert!(r.green());
-    assert!(r.summary().starts_with("1 checks: 0 passed, 0 failed, 1 blocked"), "{}", r.summary());
+    assert!(r.summary().starts_with("1 check: 0 passed, 0 failed, 1 blocked"), "{}", r.summary());
 }
 
 #[test]

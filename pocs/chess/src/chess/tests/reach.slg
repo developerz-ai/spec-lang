@@ -1,0 +1,38 @@
+// chess.tests.reach: how men move, said a second time and by arithmetic, to hold the tables of chess.board against.
+
+use chess.board;
+use chess.board.Board;
+use chess.board.Kind;
+use chess.board.Side;
+use chess.board.Square;
+
+@why("every square strictly between two on one line is empty")
+pub fn clear(b: Board, from: Square, to: Square) -> Bool = {
+  let files = board.file_of(to) - board.file_of(from);
+  let ranks = board.rank_of(to) - board.rank_of(from);
+  let far = files.abs().max(ranks.abs());
+  return (1..<far).all(i => not (from + i * (8 * ranks.clamp(-1, 1) + files.clamp(-1, 1)) in b));
+}
+
+fn takes_on(b: Board, from: Square, to: Square) -> Bool = {
+  let files = (board.file_of(to) - board.file_of(from)).abs();
+  let ranks = (board.rank_of(to) - board.rank_of(from)).abs();
+  let ahead = board.rank_of(to) - board.rank_of(from) == board.ahead(b[from].side);
+  return match b[from].kind {
+    Pawn => files == 1 and ahead;
+    Knight => files * ranks == 2;
+    Bishop => files == ranks and clear(b, from: from, to: to);
+    Rook => files * ranks == 0 and clear(b, from: from, to: to);
+    Queen => (files == ranks or files * ranks == 0) and clear(b, from: from, to: to);
+    King => files.max(ranks) == 1;
+  }
+}
+
+@why("what a square sees from outside in is what the men see from inside out, on a board with any men at all; two files of it at a time")
+test an_attacked_square_is_one_a_man_takes_on(b: Board, by: Side, left: 0..=3) = {
+  let men = b.keys.filter(b[it].side == by);
+  for s in (0..=63).filter(board.file_of(it) in [left, 7 - left]) {
+    let taken = men.any(from => from != s and takes_on(b, from: from, to: s));
+    assert board.attacked(b, s: s, by: by) == taken;
+  }
+}

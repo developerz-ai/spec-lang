@@ -1,0 +1,82 @@
+// notes-budgets pins: `@alloc(none)` on a `fn` and a rule whose bodies make, grow and copy nothing of unknown size:
+// numbers, records, a variant, a place that is written, a list that is looked at, the clock, a call of what does the
+// same; an error without data. `@within` of a `fn` or a rule is stated: no run here measures a time.
+
+type Reading(at: Time, value: 0..=1023);
+type Mode = Idle | Busy(since: Time);
+type Log(all: List[Reading], limit: 0..=1023 = 900);
+
+const STEP: Time = 20ms;
+
+state last: Time = 0s;
+state presses: 0..=255 = 0;
+state mode: Mode = Idle;
+state log: Log = Log([]);
+state seen: Set[0..=7] = Set(1, 2);
+
+@alloc(none)
+@within(10us)
+rule button() = {
+  let t = now();
+  if t - last >= STEP { presses = (presses + 1).min(255); }
+  last = t;
+}
+
+@alloc(none)
+fn over(r: Reading, limit: Int) -> Int = if r.value > limit then r.value - limit else 0;
+
+// It looks at each of a list and keeps none.
+@alloc(none)
+@within(5us, over: report)
+fn worst(xs: List[Reading], limit: Int = 900) -> Int =
+  xs.fold(0, (most, r) => most.max(over(r, limit)));
+
+fn span(of: Mode, until: Time) -> Time = match of {
+  Idle => 0s;
+  Busy(since) => until - since;
+}
+
+@alloc(none)
+@guard(mode == Idle else Running, worst(log.all, limit: log.limit) == 0 else TooHot)
+rule start() -> Time = {
+  mode = Busy(since: now());
+  return span(mode, until: now());
+}
+
+@alloc(none)
+rule forget(n: 0..=7) = {
+  for i in 0..=n {
+    if i in seen { seen.remove(i); }
+  }
+  log.limit = if seen.size == 0 then 1023 else 900;
+}
+
+// It says nothing of memory, and may take some.
+rule measured(value: 0..=1023) = {
+  log.all.push(Reading(now(), value: value));
+}
+
+@given(clock.at(1s))
+test bounce_counts_once = {
+  button();
+  clock.advance(5ms);
+  button();
+  assert presses == 1;
+  clock.advance(20ms);
+  button();
+  assert presses == 2;
+}
+
+test it_starts_once_and_not_when_hot = {
+  start() -> 0s;
+  start() -> fail Running;
+  measured(950);
+  assert worst(log.all) == 50 and worst(log.all, limit: 940) == 10;
+  forget(1);
+  assert seen == Set(2) and log.limit == 900;
+  forget(7);
+  assert seen == Set() and log.limit == 1023;
+}
+
+law presses_stay(t: Trace[button]) =
+  t.states.all(s => s.presses <= 255);

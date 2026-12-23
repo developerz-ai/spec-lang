@@ -1,0 +1,4 @@
+@allows(module)
+kind counted(data: List[Field]) -> Int {
+  fn this(data) -> Int = { var sum = 0; sum = sum + body; return sum; }
+}

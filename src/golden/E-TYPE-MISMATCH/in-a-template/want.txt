@@ -1,0 +1,8 @@
+parse   ok       2 files
+check   error    1 error
+  error[E-TYPE-MISMATCH]: `*` does not apply to Text
+    --> <dir>/main.slg:4:29-4:33  in main.wrong body
+    |
+  4 | doubled wrong(name: Text) = name; //~ E-TYPE-MISMATCH
+    |                             ^^^^
+     = expected a number or a Time, found Text

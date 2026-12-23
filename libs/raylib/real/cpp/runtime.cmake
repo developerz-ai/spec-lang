@@ -21,6 +21,7 @@ add_library(lib_raylib STATIC
 )
 target_include_directories(lib_raylib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(lib_raylib PUBLIC program lib_game PRIVATE raylib)
+target_precompile_headers(lib_raylib REUSE_FROM manifest)
 target_link_libraries(app PRIVATE lib_raylib)
 
 # The runtime's own test, through the real library; it needs no window.

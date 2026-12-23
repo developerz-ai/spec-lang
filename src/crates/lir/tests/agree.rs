@@ -5,11 +5,14 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "support/refused.rs"]
+mod refused;
+
 use spec_lang_diag::Diag;
-use spec_lang_ir::Program;
 use spec_lang_lir::eval;
-use spec_lang_testing::{Config, Kind, Report, Status, run_all};
-use std::collections::BTreeSet;
+use spec_lang_testing::{CheckResult, Config, Kind, Report, Status, run_all};
+use spec_lang_types::Checked;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Every check of a run as `(name, status)`.
@@ -41,8 +44,21 @@ fn word(status: Status) -> &'static str {
     }
 }
 
+/// What the tests that are red by an `assert` say of it, by their names. Of a property the engine shows a smaller case.
+fn asserts(report: &Report) -> BTreeMap<String, String> {
+    let red = report.checks.iter().filter(|c| c.kind == Kind::Test);
+    red.filter_map(|c| Some((c.decl.clone(), saw(c.diag.as_ref()?)?))).collect()
+}
+
+fn saw(d: &Diag) -> Option<String> {
+    let lines: Vec<String> = d.saw.iter().map(|s| s.line()).collect();
+    let says = format!("{}, expected {:?}, found {:?}: {}", d.message, d.expected, d.found, lines.join("; "));
+    (d.code == "F-TEST" && d.message.starts_with("assert ")).then_some(says)
+}
+
 fn statuses(report: &Report) -> Statuses {
-    names(report).into_iter().zip(&report.checks).map(|(name, c)| (name, word(c.status))).collect()
+    let says = |c: &CheckResult| if c.vacuous { "vacuous" } else { word(c.status) };
+    names(report).into_iter().zip(&report.checks).map(|(name, c)| (name, says(c))).collect()
 }
 
 /// The checks that are not green, as `expected.tsv` lists them (`scripts/corpus/README.md`): `<check>`, `fail` or
@@ -63,12 +79,38 @@ fn expected(program: &Path) -> BTreeSet<String> {
     text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).map(str::to_string).collect()
 }
 
-/// The LIR's checks of the same run, or why it does not take the program.
-fn lir(prog: &Program, cfg: Config) -> Result<Statuses, Vec<Diag>> {
-    let Config { seed, runs, traces, steps, prefix, jobs, digests } = cfg;
-    let checks =
-        eval::run_all(&spec_lang_lir::lower(prog)?, eval::Config { seed, runs, traces, steps, prefix, jobs, digests });
-    Ok(checks.into_iter().map(|c| (c.name, c.status.as_str())).collect())
+/// The LIR says what the engine does, or refuses the program where that says it must, with that code and no other.
+fn agrees(dir: &Path, program: &Checked, engine: &Report) {
+    let lir = lir(program, Config::default());
+    match refused::by_the_lir(dir) {
+        None => {
+            let (statuses_of_lir, mut said) = lir.unwrap_or_else(|e| panic!("{}: {e:?}", dir.display()));
+            assert_eq!(statuses_of_lir, statuses(engine), "{}", dir.display());
+            let should = asserts(engine);
+            said.retain(|name, _| should.contains_key(name));
+            assert_eq!(said, should, "{}", dir.display());
+        }
+        Some(code) => {
+            let refusals = lir.expect_err(&format!("{}: the LIR takes it; delete its `refused`", dir.display()));
+            assert!(refusals.iter().all(|d| d.code == code), "{}: {refusals:?}", dir.display());
+        }
+    }
+}
+
+/// The LIR's checks of the same run with what its red asserts say, or why it does not take the program.
+fn lir(program: &Checked, cfg: Config) -> Result<(Statuses, BTreeMap<String, String>), Vec<Diag>> {
+    let Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests } = cfg;
+    let checks = eval::run_all(
+        &spec_lang_lir::lower(program)?,
+        eval::Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests },
+    );
+    for c in &checks {
+        let wrong = c.diag.as_ref().filter(|d| d.message.contains("trusted"));
+        assert!(wrong.is_none(), "{}: no printed program would see this: {wrong:?}", c.name);
+    }
+    let said = checks.iter().filter_map(|c| Some((c.name.clone(), saw(c.diag.as_ref()?)?))).collect();
+    let says = |c: &eval::CheckOutcome| if c.vacuous { "vacuous" } else { c.status.as_str() };
+    Ok((checks.into_iter().map(|c| (c.name.clone(), says(&c))).collect(), said))
 }
 
 fn directories(dir: &Path) -> Vec<PathBuf> {
@@ -88,9 +130,10 @@ fn every_corpus_program_agrees_with_the_engine() {
     assert!(programs.len() >= 39, "found only {} programs", programs.len());
     for dir in programs {
         let prog = spec_lang_ir::load_project(&dir).unwrap_or_else(|f| panic!("{}", f.render()));
-        let engine = run_all(&prog, Config::default());
-        assert_eq!(not_green(&engine), expected(&dir), "{}\n{}", dir.display(), engine.human(&prog.sources));
-        assert_eq!(lir(&prog, Config::default()), Ok(statuses(&engine)), "{}", dir.display());
+        let program = spec_lang_check::check(prog).unwrap();
+        let engine = run_all(&program, Config::default());
+        assert_eq!(not_green(&engine), expected(&dir), "{}\n{}", dir.display(), engine.human(&program.prog.sources));
+        agrees(&dir, &program, &engine);
     }
 }
 
@@ -100,14 +143,12 @@ fn every_golden_program_that_runs_agrees_with_the_engine() {
     for dir in directories(&source("golden")).iter().flat_map(|code| directories(code)) {
         // The rest is refused before a check runs, which `cli/tests/golden.rs` pins.
         let Ok(prog) = spec_lang_ir::load_project(&dir) else { continue };
-        if !spec_lang_check::check(&prog).is_empty() {
-            continue;
-        }
-        let engine = run_all(&prog, Config::default());
+        let Ok(program) = spec_lang_check::check(prog) else { continue };
+        let engine = run_all(&program, Config::default());
         failed += engine.count(Status::Fail);
-        match lir(&prog, Config::default()) {
-            Ok(lir) => assert_eq!(lir, statuses(&engine), "{}", dir.display()),
-            Err(refusals) => assert!(!engine.green(), "{}: refused only by the LIR: {refusals:?}", dir.display()),
+        // One that is red on the engine may be refused by the LIR without a word about it.
+        if engine.green() || lir(&program, Config::default()).is_ok() {
+            agrees(&dir, &program, &engine);
         }
     }
     assert!(failed > 10, "only {failed} failing checks: is src/golden there?");

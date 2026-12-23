@@ -1,0 +1,312 @@
+# draws.amounts, run 0
+a = 499.99USD
+b = 499.99USD
+c = 209.27USD
+d = 0JPY
+e = -0.001BHD
+# draws.amounts, run 1
+a = 0.00USD
+b = 0.00USD
+c = 414.93USD
+d = 63JPY
+e = 90.000BHD
+# draws.amounts, run 2
+a = 20.00USD
+b = 19.99USD
+c = 0.31USD
+d = 80163791347JPY
+e = 500.001BHD
+# draws.amounts, run 3
+a = 622985.64USD
+b = 39.00USD
+c = 147.30USD
+d = 32JPY
+e = 31.999BHD
+# draws.decimals, run 0
+a = 0.66
+b = 0.67
+c = 0
+d = 0.660001
+e = 1.625
+f = 52
+# draws.decimals, run 1
+a = 0.70
+b = 0.00
+c = 82
+d = -86.000000
+e = 3.1
+f = 3.1
+# draws.decimals, run 2
+a = 70.00
+b = 70.00
+c = 80
+d = 0.000026
+e = 10
+f = 0.039
+# draws.decimals, run 3
+a = 53.00
+b = 52.99
+c = -1
+d = 42520938621.511049
+e = 3.9
+f = 3.9
+# draws.floats, run 0
+a = 6.0
+b = 1011275.2608415694
+c = 0.32
+d = 179.99999999999994
+e = 0.32
+# draws.floats, run 1
+a = -7.72
+b = -30.88
+c = 0.246
+d = 0.0
+e = 0.0
+# draws.floats, run 2
+a = 0.0
+b = -4.0
+c = 0.234
+d = -163.8
+e = 0.234
+# draws.floats, run 3
+a = -2700.0
+b = -2700.0
+c = 0.221
+d = -136.44
+e = 0.221
+# draws.lines_of_an_order, run 0
+a = Line(0.99USD, rate: 0.0000, share: 0.785, count: 44)
+b = Line(0.98USD, rate: 55.0000, share: 0.785, count: 16)
+xs = [Line(42.00USD, rate: 0.0000, share: 0.785, count: 44)]
+m = Map(0.00 -> 0.00USD, 0.06 -> 0.00USD, 62.00 -> 0.43USD)
+# draws.lines_of_an_order, run 1
+a = Line(292285297.19USD, rate: 6.0000, share: 1.0, count: 29)
+b = Line(292285297.19USD, rate: 6.0000, share: 1.0, count: 78)
+xs = [Line(0.00USD, rate: 5.9999, share: 0.676, count: 19)]
+m = Map(0.50 -> 0.96USD, 6.01 -> 292285297.19USD)
+# draws.lines_of_an_order, run 2
+a = Line(-69.00USD, rate: -95.0000, share: 0.018, count: 98)
+b = Line(0.75USD, rate: -95.0000, share: 0.018, count: 98)
+xs = []
+m = Map(0.10 -> 0.75USD, 0.37 -> 0.75USD, 0.73 -> 0.76USD)
+# draws.lines_of_an_order, run 3
+a = Line(67.00USD, rate: 1.0000, share: 0.384, count: 1)
+b = Line(0.13USD, rate: -0.0063, share: 0.02, count: 51)
+xs = [Line(99.00USD, rate: -0.0063, share: 0.02, count: 51), Line(7.00USD, rate: -0.0063, share: 0.02, count: 51)]
+m = Map(0.12 -> 2153722752701.57USD)
+# draws.near_a_limit, run 0
+a = 35.00USD
+r = 533.5023
+e = 533.5023
+x = 0.125
+n = 4711
+# draws.near_a_limit, run 1
+a = -0.73USD
+r = -6.5700
+e = 36.61
+x = 0.19000000000000003
+n = 234617687022570
+# draws.near_a_limit, run 2
+a = 99.80USD
+r = 0.0044
+e = 1257940547674370.798
+x = -2.90234375
+n = 13
+# draws.near_a_limit, run 3
+a = 2.50USD
+r = 0.0000
+e = 14
+x = 4710.999999999999
+n = 1071813014
+# draws.words, run 0
+a = 36u8
+b = -110i8
+c = 0u32
+d = 0i64
+e = 9u64
+n = 9
+# draws.words, run 1
+a = 119u8
+b = -128i8
+c = 3569281369u32
+d = -5877893258044585961i64
+e = 17079732225256459355u64
+n = 2
+# draws.words, run 2
+a = 10u8
+b = -57i8
+c = 1788512096u32
+d = -9223372036854775807i64
+e = 14351391521840761700u64
+n = 17
+# draws.words, run 3
+a = 100u8
+b = 1i8
+c = 1u32
+d = 100i64
+e = 2195688108741814046u64
+n = 2
+# draws.of_what_is_charged, trace 0
+draws.charge(0.00USD, at: 25, to: 4.2421875, line: Line(0.61USD, rate: -98.0000, share: 0.432, count: 98)) -> Ok(())
+draws.charge(0.00USD, at: -12, to: 2.0, line: Line(-0.01USD, rate: -98.0000, share: 0.278, count: 98)) -> Ok(())
+draws.charge(0.87USD, at: -12, to: 2.0, line: Line(0.61USD, rate: -98.0000, share: 0.432, count: 98)) -> Ok(())
+draws.charge(0.62USD, at: -12, to: 0.49999999999999994, line: Line(-0.01USD, rate: 0.0000, share: 0.642, count: 98)) -> Ok(())
+draws.balance = 0.62USD
+draws.rate = -12
+draws.load = 0.49999999999999994
+draws.lines = [Line(0.61USD, rate: -98.0000, share: 0.432, count: 98), Line(0.61USD, rate: -98.0000, share: 0.432, count: 98), Line(-0.01USD, rate: -98.0000, share: 0.278, count: 98), Line(0.61USD, rate: -98.0000, share: 0.432, count: 98), Line(-0.01USD, rate: 0.0000, share: 0.642, count: 98)]
+other = -0.01USD
+share = 0.278
+e = 0.62
+x = 2.0
+other = 0.62USD
+share = 0.278
+e = 0.63
+x = 0.49999999999999994
+other = 1.00USD
+share = 0.432
+e = 1
+x = -28845498390009405000.0
+other = 0.00USD
+share = 0.428
+e = -12
+x = -8024384769425082000.0
+other = 24.00USD
+share = 0.432
+e = 0
+x = -10.0
+other = 0.61USD
+share = 0.636
+e = -98
+x = 9.82
+other = 0.49USD
+share = 0.254
+e = -12
+x = 0.0
+other = 0.00USD
+share = 0.836
+e = -12
+x = 786.0
+# draws.of_what_is_charged, trace 1
+draws.charge(0.00USD, at: 0, to: 0.9999999999999999, line: Line(0.00USD, rate: 4.7981, share: 0.269, count: 18)) -> Ok(())
+draws.charge(0.35USD, at: 1, to: 12.34, line: Line(0.00USD, rate: 4.7981, share: 0.269, count: 14)) -> Ok(())
+draws.charge(0.00USD, at: 1, to: 12.34, line: Line(-0.66USD, rate: -0.0002, share: 0.269, count: 51)) -> Ok(())
+draws.charge(0.00USD, at: 0, to: 0.0203869161396007, line: Line(-70.00USD, rate: 0.5001, share: 0.020386916139600704, count: 99)) -> Ok(())
+draws.balance = 0.00USD
+draws.rate = 0
+draws.load = 0.0203869161396007
+draws.lines = [Line(0.00USD, rate: 0.9899, share: 0.269, count: 2), Line(0.00USD, rate: 4.7981, share: 0.269, count: 14), Line(0.00USD, rate: 4.7981, share: 0.269, count: 14), Line(0.00USD, rate: 4.7981, share: 0.269, count: 14), Line(0.00USD, rate: -0.0001, share: 0.0, count: 40), Line(0.00USD, rate: 99.0001, share: 0.0, count: 40), Line(0.00USD, rate: 99.0001, share: 0.9999999999999999, count: 41), Line(0.00USD, rate: 4.7981, share: 0.269, count: 18), Line(0.00USD, rate: 4.7981, share: 0.269, count: 14), Line(-0.66USD, rate: -0.0002, share: 0.269, count: 51), Line(-70.00USD, rate: 0.5001, share: 0.020386916139600704, count: 99)]
+other = 0.99USD
+share = 0.31
+e = 0
+x = 12.9
+other = 0.01USD
+share = 0.0
+e = 0
+x = 8.46
+other = 0.00USD
+share = 0.592
+e = 0
+x = -2.0
+other = 0.88USD
+share = 0.269
+e = 407.22
+x = -0.1767578125
+other = -131344284.85USD
+share = 0.0
+e = 1
+x = 4455.0
+other = 0.00USD
+share = 0.9999999999999999
+e = 0
+x = nan
+other = 0.00USD
+share = 0.269
+e = 0.01
+x = 1.0
+other = 0.00USD
+share = 0.0
+e = 0
+x = 0.9999999999999999
+# draws.of_what_is_charged, trace 2
+draws.charge(1.01USD, at: -1, to: 2.0, line: Line(0.00USD, rate: -73330400.3514, share: 0.509, count: 98)) -> Ok(())
+draws.charge(1.01USD, at: 1.02, to: 2.0, line: Line(0.00USD, rate: -73330400.3514, share: 0.509, count: 2)) -> Ok(())
+draws.charge(64400092636880707.78USD, at: 1.02, to: 2.0, line: Line(0.00USD, rate: -73330400.3514, share: 0.509, count: 2)) -> Ok(())
+draws.charge(0.00USD, at: 40, to: 5.6453054470798465, line: Line(0.00USD, rate: -73330400.3514, share: 0.509, count: 2)) -> Ok(())
+draws.balance = 0.00USD
+draws.rate = 40
+draws.load = 5.6453054470798465
+draws.lines = [Line(0.00USD, rate: -73330400.3514, share: 0.509, count: 98), Line(0.00USD, rate: -73330400.3514, share: 0.509, count: 2), Line(0.00USD, rate: -73330400.3514, share: 0.509, count: 2), Line(0.00USD, rate: -73330400.3514, share: 0.509, count: 2)]
+other = 1.01USD
+share = 0.509
+e = 1.01
+x = -72.25
+other = -73330400.37USD
+share = 0.509
+e = -1.8
+x = 1.7976931348623157e308
+other = 1.00USD
+share = 0.248
+e = 1.02
+x = -1.0
+other = 26837424.20USD
+share = 0.509
+e = 0.81
+x = 776.0
+other = 0.50USD
+share = 0.509
+e = -1
+x = 3272929.138596505
+other = 83.00USD
+share = 0.277
+e = 0.01
+x = 0.5
+other = 0.01USD
+share = 0.772
+e = 1
+x = 0.5
+other = 0.72USD
+share = 0.303
+e = 1.02
+x = 1.0
+# draws.of_what_is_charged, trace 3
+draws.charge(0.00USD, at: 1, to: 98.99999999999999, line: Line(84994393.34USD, rate: 58.0000, share: 0.482, count: 9)) -> Ok(())
+draws.charge(0.00USD, at: 99, to: -6868665491.961556, line: Line(0.00USD, rate: 0.0001, share: 0.86, count: 31)) -> Ok(())
+draws.charge(0.79USD, at: 99, to: 1.0, line: Line(0.01USD, rate: 0.0000, share: 0.419, count: 4)) -> Ok(())
+draws.charge(0.00USD, at: 0.01, to: -3.8, line: Line(0.00USD, rate: 0.0081, share: 0.181, count: 24)) -> Ok(())
+draws.balance = 0.00USD
+draws.rate = 0.01
+draws.load = -3.8
+draws.lines = [Line(0.00USD, rate: 0.0000, share: 0.419, count: 99), Line(0.90USD, rate: 0.0000, share: 0.419, count: 42), Line(0.90USD, rate: 0.0000, share: 0.58, count: 42), Line(0.90USD, rate: 0.0000, share: 0.58, count: 42), Line(0.00USD, rate: 0.0000, share: 1.0, count: 9), Line(0.00USD, rate: 0.0000, share: 1.0, count: 9), Line(38.00USD, rate: -0.0083, share: 0.86, count: 7), Line(0.00USD, rate: 1.0000, share: 0.0, count: 7), Line(0.00USD, rate: 0.0000, share: 0.419, count: 32), Line(0.01USD, rate: 0.0000, share: 0.419, count: 32), Line(0.00USD, rate: 0.0000, share: 0.419, count: 98), Line(24.00USD, rate: 4.0000, share: 0.015, count: 28), Line(0.00USD, rate: 4.0000, share: 0.331, count: 75), Line(0.00USD, rate: 0.0000, share: 1.0, count: 9), Line(0.00USD, rate: 4.0000, share: 0.181, count: 37), Line(0.00USD, rate: 0.0000, share: 0.801, count: 37), Line(0.00USD, rate: 0.0071, share: 0.26, count: 18), Line(0.00USD, rate: 0.0000, share: 0.26, count: 98), Line(0.00USD, rate: 185.6990, share: 0.419, count: 1), Line(0.00USD, rate: 45.0000, share: 0.08, count: 90), Line(4.01USD, rate: 45.0000, share: 0.482, count: 58), Line(0.00USD, rate: 45.0000, share: 0.08, count: 90), Line(0.00USD, rate: 45.0000, share: 0.482, count: 90), Line(67667762340.69USD, rate: 0.0093, share: 0.58, count: 58), Line(0.00USD, rate: 98.9999, share: 0.482, count: 90), Line(98.99USD, rate: 0.0052, share: 0.482, count: 4), Line(0.00USD, rate: -0.0085, share: 0.0, count: 47), Line(0.00USD, rate: 0.0000, share: 0.405, count: 37), Line(84994393.34USD, rate: 58.0000, share: 0.482, count: 9), Line(0.00USD, rate: 0.0001, share: 0.86, count: 31), Line(0.01USD, rate: 0.0000, share: 0.419, count: 4), Line(0.00USD, rate: 0.0081, share: 0.181, count: 24)]
+other = 67667762340.69USD
+share = 0.331
+e = 99
+x = 0.40906435517871764
+other = 3.00USD
+share = 0.26
+e = 36880
+x = 0.691
+other = 2.00USD
+share = 0.782
+e = -1.75
+x = 984.0
+other = 43725155881492.67USD
+share = 0.58
+e = 43725155881492.68
+x = -0.855
+other = -44186191105473456.26USD
+share = 0.419
+e = 99
+x = -6868665491.961556
+other = 0.00USD
+share = 0.26
+e = -0.01
+x = 0.0
+other = 0.00USD
+share = 0.86
+e = 0
+x = 0.8
+other = 0.00USD
+share = 0.419
+e = 1
+x = 0.019

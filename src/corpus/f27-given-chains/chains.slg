@@ -14,7 +14,7 @@ state next: Int = 1;
 state editor: Text = "nobody";
 
 @why("a document gets the next number")
-@uses(docs.write, next.write, out.write)
+@uses(docs[next].write, next.write, out.write)
 pub rule create(title: Text) -> Int = {
   let no = next;
   docs[no] = Doc(title);
@@ -24,7 +24,7 @@ pub rule create(title: Text) -> Int = {
 }
 
 @why("an edit is counted against the document")
-@uses(docs.write, editor.read, out.write)
+@uses(docs[no].write, editor.read, out.write)
 @guard(no in docs else NoDoc, docs[no].stage != Live else Locked)
 pub rule edit(no: Int, title: Text) = {
   docs[no].title = title;
@@ -33,7 +33,7 @@ pub rule edit(no: Int, title: Text) = {
 }
 
 @why("a document moves one stage at a time")
-@uses(docs.write)
+@uses(docs[no].write)
 @guard(no in docs else NoDoc, docs[no].stage != Live else Locked)
 pub rule promote(no: Int) -> Stage = {
   docs[no].stage = if docs[no].stage == Draft then Review else Live;

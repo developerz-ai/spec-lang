@@ -55,7 +55,8 @@ test a_map_is_its_content = {
   assert Map(1 -> "a") != Map(1 -> "b")
     and Map(1 -> "a") != Map(2 -> "a")
     and Map() != Map(1 -> "a");
-  assert Map(1 -> "a", 1 -> "b") == Map(1 -> "b");
+  let one = 1;
+  assert Map(1 -> "a", one -> "b") == Map(1 -> "b");
   assert Map(1 -> "a").size == 1 and Map().size == 0;
 }
 
@@ -126,7 +127,7 @@ test tally_counts_every_word(xs: List[-4..=4]) = {
   for x in xs { m[x] = (m[x] else 0) + 1; }
   assert m.values.sum() == xs.size;
   assert m.keys == xs.distinct().sort();
-  assert m.keys.all(k => m[k] == xs.filter(it == k).size);
+  for k in m.keys { assert m[k] == xs.filter(it == k).size; }
   assert m.size == m.keys.size and m.size == m.values.size;
   for k in m.keys { m.remove(k); }
   assert m == Map();
@@ -137,4 +138,17 @@ test get_and_index_agree(m: Map[-4..=4, Int], k: -4..=4) = {
   assert (k in m) == (k in m.keys);
   if k in m { assert m.get(k) == Some(m[k]); }
   assert (m[k] else 77) == (m.get(k) else 77);
+}
+
+@cases(
+  (Map(1 -> 5, 2 -> 0, 3 -> 7), 1) -> [5, 7],
+  (Map(1 -> 5, 2 -> 0, 3 -> 7), 9) -> [],
+  (Map(), 0) -> [],
+)
+pub fn at_least(m: Map[Int, Int], n: Int) -> List[Int] = m.filter(it >= n);
+
+test sort_is_over_the_values = {
+  let m = Map(1 -> 5, 2 -> 0, 3 -> 7);
+  assert m.sort() == [0, 5, 7] and m.sort(it, desc: true) == [7, 5, 0] and m.sort(-it) == [7, 5, 0];
+  assert Map("a" -> "zz", "b" -> "y").sort(it.size) == ["y", "zz"];
 }

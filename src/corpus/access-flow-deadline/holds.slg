@@ -1,0 +1,119 @@
+// A hold on a seat lapses by itself: ten minutes after it began, or after it was last renewed. Paid seats stay paid.
+
+type Person = Ann | Bob;
+type Status = Held | Paid | Lapsed;
+type Hold(owner: Person, status: Status = Held);
+
+state holds: Map[1..=3, Hold];
+state renewals: Int = 0;
+
+fn owns(by: Person, h: Hold) -> Bool = h.owner == by;
+
+@edge(Held -> Paid, via: pay, by: owns)
+@edge(Held -> Held, via: renew, by: owns)
+@edge(Held -> Lapsed, after: 10min)
+@edge(Lapsed -> Held, via: hold)
+flow HoldLife(at: Hold.status);
+
+@access(true)
+@guard(not (seat in holds) or holds[seat].status == Lapsed else Taken)
+rule hold(by: Person, seat: 1..=3) = {
+  holds[seat] = Hold(owner: by);
+}
+
+@access(true)
+rule pay(by: Person, seat: 1..=3) = {
+  holds[seat].status = Paid;
+}
+
+@access(true)
+rule renew(by: Person, seat: 1..=3) = {
+  // The variant it has already: a move all the same, and its time begins anew.
+  holds[seat].status = holds[seat].status;
+  renewals = renewals + 1;
+}
+
+rule clear(seat: 1..=3) = {
+  holds.remove(seat);
+}
+
+test it_lapses_when_the_time_is_over = {
+  hold(Ann, seat: 1);
+  clock.advance(10min - 1ns);
+  assert holds[1].status == Held;
+  clock.advance(1ns);
+  assert holds[1].status == Lapsed;
+  pay(Ann, seat: 1) -> fail IllegalMove;
+  hold(Bob, seat: 1);
+  assert holds[1] == Hold(owner: Bob);
+}
+
+test renewed_it_begins_again = {
+  hold(Ann, seat: 1);
+  clock.advance(9min);
+  renew(Bob, seat: 1) -> fail Forbidden;
+  renew(Ann, seat: 1);
+  clock.advance(9min);
+  assert holds[1].status == Held;
+  clock.advance(1min);
+  assert holds[1].status == Lapsed and renewals == 1;
+}
+
+test paid_it_does_not_lapse = {
+  hold(Ann, seat: 1);
+  clock.advance(9min);
+  pay(Bob, seat: 1) -> fail Forbidden;
+  pay(Ann, seat: 1);
+  clock.advance(365d);
+  assert holds[1].status == Paid;
+}
+
+// Each has its own time, and one that is gone has none: what stands there after it begins anew.
+test each_by_itself = {
+  hold(Ann, seat: 1);
+  clock.advance(4min);
+  hold(Ann, seat: 2);
+  hold(Bob, seat: 3);
+  clear(3);
+  clock.advance(5min);
+  hold(Bob, seat: 3);
+  clock.advance(1min);
+  assert holds.values.map(it.status) == [Lapsed, Held, Held];
+  clock.advance(4min);
+  assert holds.values.map(it.status) == [Lapsed, Lapsed, Held];
+}
+
+// A call that is refused leaves the time as it was, with everything else.
+test a_refusal_renews_nothing = {
+  hold(Ann, seat: 1);
+  clock.advance(6min);
+  hold(Bob, seat: 1) -> fail Taken;
+  clock.advance(4min);
+  assert holds[1].status == Lapsed;
+}
+
+@given(clock.at(3d), holds -> Map(2 -> Hold(owner: Ann)))
+test given_it_begins_there = {
+  clock.advance(9min);
+  assert holds[2].status == Held;
+  clock.advance(1min);
+  assert holds[2].status == Lapsed;
+}
+
+// The clock is put forward: what it passed over is late, and happens as soon as time passes.
+test late_it_lapses_all_the_same = {
+  hold(Ann, seat: 1);
+  clock.at(1h);
+  assert holds[1].status == Held;
+  clock.advance(0s);
+  assert holds[1].status == Lapsed;
+}
+
+// In a trace time passes too, and what lapses is a step between the calls.
+law paid_stays_paid(t: Trace[hold | pay | renew], seat: 1..=3) =
+  t.steps.all(s => seat in s.before.holds and s.before.holds[seat].status == Paid implies
+    s.after.holds[seat].status == Paid);
+
+law only_what_is_held_is_paid(t: Trace[hold | pay | renew]) =
+  t.steps.all(s => s.event.is(pay(_, seat: n)) and s.reply.is(Ok(_)) implies
+    s.before.holds[n].status == Held);

@@ -66,7 +66,9 @@ rt::Text show(const Crawler& value) {
 }
 
 bool valid(const Crawler& value) {
-  return valid(value.at) && (value.dir >= -1_i && value.dir <= 1_i) && (value.speed >= 1_i && value.speed <= 8_i);
+  return valid(value.at) && slg_program::hop::geom::valid_sub(value.lo) &&
+         slg_program::hop::geom::valid_sub(value.hi) && (value.dir >= -1_i && value.dir <= 1_i) &&
+         (value.speed >= 1_i && value.speed <= 8_i);
 }
 
 rt::Text show(const Level& value) {
@@ -83,9 +85,9 @@ rt::Text show(const Level& value) {
 
 bool valid(const Level& value) {
   return valid(value.start) && std::ranges::all_of(value.solids, [](const auto& item) { return valid(item); }) &&
-         std::ranges::all_of(value.movers, [](const auto& item_2) { return valid(item_2); }) &&
-         std::ranges::all_of(value.gems, [](const auto& item_3) { return valid(item_3); }) &&
-         std::ranges::all_of(value.crawlers, [](const auto& item_4) { return valid(item_4); }) && valid(value.goal);
+         std::ranges::all_of(value.movers, [](const auto& item) { return valid(item); }) &&
+         std::ranges::all_of(value.gems, [](const auto& item) { return valid(item); }) &&
+         std::ranges::all_of(value.crawlers, [](const auto& item) { return valid(item); }) && valid(value.goal);
 }
 
 rt::Text show(Mode value) {

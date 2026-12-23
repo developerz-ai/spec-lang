@@ -1,0 +1,17 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    warning  2 warnings
+  warning[W-LINT-FAIL-UNUSED]: `@fails` names `Never`, which the body never gives
+    --> <dir>/main.slg:1:14-1:19  in main.early
+    |
+  1 | @fails(Late, Never) //~ W-LINT-FAIL-UNUSED
+    |              ^^^^^
+  warning[W-LINT-FAIL-UNUSED]: `@fails` names `Late`, which the body never gives
+    --> <dir>/main.slg:5:8-5:12  in main.handles
+    |
+  5 | @fails(Late) //~ W-LINT-FAIL-UNUSED
+    |        ^^^^
+  main
+    pass    test     all                   example
+test    ok       seed 0
+1 check: 1 passed, 0 failed, 0 blocked

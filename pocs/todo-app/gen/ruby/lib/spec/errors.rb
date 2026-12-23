@@ -7,11 +7,13 @@ module Spec
   # A language failure: `fail Name(data)`, `Missing`, `DivByZero`, `Uneven`. Handled by `else`, by a rule's
   # refusal and by a test's `-> fail Name`. As a value it is what a refused trace step replies.
   class Failure < StandardError
-    attr_reader :name, :data
+    # `types` are the types of `data`, where a value does not say its own.
+    attr_reader :name, :data, :types
 
-    def initialize(name, data = [])
+    def initialize(name, data = [], types = [])
       @name = name
       @data = data
+      @types = types
       super(name)
     end
 
@@ -45,11 +47,21 @@ module Spec
   # A test step or an assert that did not hold (F-TEST).
   class CheckFailed < StandardError; end
 
-  def self.fail!(name, *data) = raise(Failure.new(name, data))
+  def self.fail!(name, *data, types: []) = raise(Failure.new(name, data, types))
 
   def self.missing! = raise(Failure.new("Missing"))
 
   def self.stop!(code, message) = raise(Stop.new(code, message))
+
+  # From here on no message says a value: the program has some with a label.
+  def self.hide_values!
+    @hides = true
+  end
+
+  def self.hides_values? = @hides ? true : false
+
+  # `text`, which says a value; where values are hidden, that there is one.
+  def self.said(text) = @hides ? "not said, for the program has values with a label" : text
 
   def self.hole!(name) = raise(Blocked.new("F-BLOCKED", "reached ?#{name}"))
 
@@ -57,6 +69,13 @@ module Spec
   def self.assert(held)
     stop!("E-TYPE-MISMATCH", "a condition is a Bool") unless [true, false].include?(held)
     raise CheckFailed, "an assert is false" unless held
+  end
+
+  # `try_call(x)`: `Ok(value)` or `Err(failure)`. A rule that fails has undone its own writes.
+  def self.outcome
+    Ok.new(yield)
+  rescue Failure => e
+    Err.new(e)
   end
 
   # `value else fallback` on an Option: the Option, or `none` when evaluating it fails.

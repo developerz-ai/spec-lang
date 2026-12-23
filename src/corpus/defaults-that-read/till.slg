@@ -1,0 +1,17 @@
+// defaults-that-read pins: a default that is a function may read a state, though no default is computed from one.
+
+state sold: Int = 0;
+
+fn asked(of: (Int) -> Int = n => sold + n) -> Int = of(1);
+
+fn later(by: Int) -> ((Int) -> Int) = n => sold * n + by;
+
+rule sell(n: 1..=9) -> Int = {
+  sold = sold + n;
+  return asked() + asked(later(100));
+}
+
+test a_default_reads_the_state_of_the_call = {
+  sell(2) -> 105;
+  sell(3) -> 111;
+}

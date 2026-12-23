@@ -6,6 +6,7 @@ pub mod draw;
 pub mod libs;
 pub mod machine;
 pub mod manifest;
+pub mod seen;
 pub mod apps;
 pub mod todo;
 pub mod rt;

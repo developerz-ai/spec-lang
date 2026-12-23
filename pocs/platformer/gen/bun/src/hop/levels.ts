@@ -86,14 +86,10 @@ export function at(x: bigint, y: bigint, z: bigint): geom.Vec3 {
 
 /** fn slab (hop/levels.slg:24) */
 export function slab(from: geom.Vec3, to: geom.Vec3, color: model.Rgb): model.Solid {
-  rt.check(geom.Vec3, from, "argument `from`");
-  rt.check(geom.Vec3, to, "argument `to`");
-  rt.check(model.Rgb, color, "argument `color`");
   return model.Solid.make([geom.Box.make([from, to]), color]);
 }
 
 /** fn level (hop/levels.slg:76) */
 export function level(n: bigint): model.Level {
-  rt.check(LevelNo, n, "argument `n`");
-  return rt.check(model.Level, n === 1n ? meadow() : ridge());
+  return n === 1n ? meadow() : ridge();
 }

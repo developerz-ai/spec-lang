@@ -1,0 +1,23 @@
+parse   ok       
+check   error    3 errors
+  error[E-OPEN]: an operator behind `else` can be read in two ways
+    --> <dir>/main.slg:3:46-3:51  in main.see body.stmt[0]
+    |
+  3 | rule see(w: Text) = { seen[w] = seen[w] else 0 + 1; } //~ E-OPEN
+    |                                              ^^^^^
+     = option: the operator belongs to the value behind `else`: replace `0 + 1` with `(0 + 1)`
+     = option: it takes what the `else` gives: replace `seen[w] else 0` with `(seen[w] else 0)`
+  error[E-OPEN]: an operator behind `else` can be read in two ways
+    --> <dir>/main.slg:4:41-4:46  in main.many
+    |
+  4 | fn many(w: Text) -> Bool = seen[w] else 0 > 3; //~ E-OPEN
+    |                                         ^^^^^
+     = option: the operator belongs to the value behind `else`: replace `0 > 3` with `(0 > 3)`
+     = option: it takes what the `else` gives: replace `seen[w] else 0` with `(seen[w] else 0)`
+  error[E-OPEN]: an operator behind `else` can be read in two ways
+    --> <dir>/main.slg:5:40-5:49  in main.most
+    |
+  5 | fn most(w: Text) -> Int = seen[w] else 2 * 3 + 1; //~ E-OPEN
+    |                                        ^^^^^^^^^
+     = option: the operator belongs to the value behind `else`: replace `2 * 3 + 1` with `(2 * 3 + 1)`
+     = option: it takes what the `else` gives: replace `seen[w] else 2` with `(seen[w] else 2)`

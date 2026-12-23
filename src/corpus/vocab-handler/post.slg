@@ -1,0 +1,35 @@
+// A handler a program declares itself, and the pretends that stand for it in tests. Without a word from a test, the
+// only one that has to be told nothing answers.
+
+@uses(post.write, post.read)
+handler post {
+  @uses(post.write)
+  rule send(to: Text, copies: 1..=3 = 1);
+
+  @uses(post.read)
+  fn left -> Int;
+
+  @uses(post.read)
+  fn takes(copies: Int) -> Bool;
+
+  test sent -> List[Text];
+}
+
+handler Slow(first: Text, sent: mut List[Text] = [first]) = {
+  post.send(to, copies) -> sent.insert(0, "{to} x{copies}");
+  post.left -> 0;
+  post.takes(copies) -> false;
+  post.sent -> sent;
+}
+
+handler Kept(room: Int = 2, sent: mut List[Text] = []) = {
+  post.send(to, copies) -> sent.push("{to} x{copies}");
+  post.left -> room - sent.size;
+  post.takes(copies) -> copies <= room - sent.size;
+  post.sent -> sent;
+}
+
+handler Down(why: Text, at: Int = why.size) = {
+  post.left -> at;
+  post.takes(copies) -> why == "";
+}

@@ -1,0 +1,35 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    warning  4 warnings
+  warning[W-LINT-UNUSED-DECL]: `Size` is not used anywhere
+    --> <dir>/main.slg:1:6-1:10  in main.Size
+    |
+  1 | type Size = 1..=10; //~ W-LINT-UNUSED-DECL
+    |      ^^^^
+     = option: `pub`: it is for whoever uses this module: insert `pub ` at 1:1
+     = option: without it: delete `type Size = 1..=10;`
+  warning[W-LINT-UNUSED-DECL]: `limit` is not used anywhere
+    --> <dir>/main.slg:2:7-2:12  in main.limit
+    |
+  2 | const limit: Int = 3; //~ W-LINT-UNUSED-DECL
+    |       ^^^^^
+     = option: `pub`: it is for whoever uses this module: insert `pub ` at 2:1
+     = option: without it: delete `const limit: Int = 3;`
+  warning[W-LINT-UNUSED-DECL]: `seen` is not used anywhere
+    --> <dir>/main.slg:3:7-3:11  in main.seen
+    |
+  3 | state seen: Int = 0; //~ W-LINT-UNUSED-DECL
+    |       ^^^^
+     = option: `pub`: it is for whoever uses this module: insert `pub ` at 3:1
+     = option: without it: delete `state seen: Int = 0;`
+  warning[W-LINT-UNUSED-DECL]: `unused` is not used anywhere
+    --> <dir>/main.slg:4:4-4:10  in main.unused
+    |
+  4 | fn unused() -> Int = 1; //~ W-LINT-UNUSED-DECL
+    |    ^^^^^^
+     = option: `pub`: it is for whoever uses this module: insert `pub ` at 4:1
+     = option: without it: delete `fn unused() -> Int = 1;`
+  main
+    pass    test     calls                 example
+test    ok       seed 0
+1 check: 1 passed, 0 failed, 0 blocked

@@ -1,0 +1,25 @@
+Time the checks of a program: in the interpreter, and in each language it can be printed in.
+
+usage: spec-lang bench [<project>] [--target <target>]... [--times <n>] [--out <dir>]
+
+Each side runs all checks with one seed, one after another in one process, in turn with the others. It has a time only
+when it gives the interpreter's answer to each check, digest included; exit 1 when one does not, or does not build. A
+time is processor time, of the program and the system for it, and the median of the runs. Measuring takes `bash`.
+
+The runs of one table can be compared, also on a machine that is busy: no number is of the clock on the wall. Numbers
+of another machine, seed or size of sample cannot.
+
+  --target <target>   rust, ts, ruby or cpp; again for another one. All that this machine can build when left out
+  --times <n>         runs of each side; 3 when it is left out
+  --out <dir>         where the checks are printed and built; `out/bench` in the project when it is left out
+  --seed <n>          these four sample as those of `test`
+  --runs <n>
+  --traces <n>
+  --steps <n>
+  --json              one JSON object on one line
+
+`to build` is what the compiler took for what was not built yet: near 0 the second time.
+
+Examples
+  spec-lang bench --target ts
+  spec-lang bench --target ts --target ruby --traces 20

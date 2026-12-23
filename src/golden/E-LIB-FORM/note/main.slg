@@ -1,0 +1,23 @@
+// A note a program declares goes the way of a library's.
+note nowhere(size: Int); //~ E-LIB-FORM
+
+@allows(rul) //~ E-LIB-FORM
+note misspelt(size: Int);
+
+@allows(rule, on)
+note both(size: Int); //~ E-LIB-FORM
+
+@allows(rule)
+note untyped(size); //~ E-LIB-FORM
+
+@allows(rule)
+note twice(size: Int, size: Int); //~ E-LIB-FORM
+
+@allows(rule)
+note list_first(names: List[Name], size: Int); //~ E-LIB-FORM
+
+@allows(rule)
+note upside_down(size: 9..=1); //~ E-LIB-FORM
+
+@allows(rule)
+note answers(size: Int) -> Int; //~ E-LIB-FORM

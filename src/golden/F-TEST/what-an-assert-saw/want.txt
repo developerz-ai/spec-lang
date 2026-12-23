@@ -1,0 +1,124 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    test     fewer                 example
+        failure[F-TEST]: assert n < 2 is false
+          --> <dir>/main.slg:8:45-8:50  in main.fewer body.stmt[1]
+          |
+        8 | test fewer = { let n = tasks().size; assert n < 2; } //~ F-TEST
+          |                                             ^^^^^
+           = found 2 < 2
+    FAIL    test     chain                 example
+        failure[F-TEST]: assert 0 < n < 2 is false
+          --> <dir>/main.slg:9:45-9:54  in main.chain body.stmt[1]
+          |
+        9 | test chain = { let n = tasks().size; assert 0 < n < 2; } //~ F-TEST
+          |                                             ^^^^^^^^^
+           = found 2 < 2
+    FAIL    test     other                 example
+        failure[F-TEST]: assert n != 2 is false
+          --> <dir>/main.slg:10:45-10:51  in main.other body.stmt[1]
+           |
+        10 | test other = { let n = tasks().size; assert n != 2; } //~ F-TEST
+           |                                             ^^^^^^
+           = found 2 != 2
+    FAIL    test     within                example
+        failure[F-TEST]: assert n in [1, 3] is false
+          --> <dir>/main.slg:11:46-11:57  in main.within body.stmt[1]
+           |
+        11 | test within = { let n = tasks().size; assert n in [1, 3]; } //~ F-TEST
+           |                                              ^^^^^^^^^^^
+           = found 2 in [1, 3]
+    FAIL    test     same                  example
+        failure[F-TEST]: assert tasks().first.title == "tea" is false
+          --> <dir>/main.slg:12:22-12:50  in main.same body.stmt[0]
+           |
+        12 | test same = { assert tasks().first.title == "tea"; } //~ F-TEST
+           |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = expected "tea", found "milk"
+    FAIL    test     named                 example
+        failure[F-TEST]: assert tasks().all(it.title.size > 0) is false
+          --> <dir>/main.slg:13:23-13:53  in main.named body.stmt[0]
+           |
+        13 | test named = { assert tasks().all(it.title.size > 0); } //~ F-TEST
+           |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = false for Task(2, title: "")
+    FAIL    test     nothing               example
+        failure[F-TEST]: assert not tasks().any(it.no == 2) is false
+          --> <dir>/main.slg:14:25-14:52  in main.nothing body.stmt[0]
+           |
+        14 | test nothing = { assert not tasks().any(it.no == 2); } //~ F-TEST
+           |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = tasks().any(it.no == 2): true for Task(2, title: "")
+    FAIL    test     second                example
+        failure[F-TEST]: assert n > 1 and n < 2 and n > 5 is false
+          --> <dir>/main.slg:15:46-15:71  in main.second body.stmt[1]
+           |
+        15 | test second = { let n = tasks().size; assert n > 1 and n < 2 and n > 5; } //~ F-TEST
+           |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^
+           = n < 2: 2 < 2
+    FAIL    test     neither               example
+        failure[F-TEST]: assert n < 2 or even(n + 1) or n == 7 is false
+          --> <dir>/main.slg:16:47-16:77  in main.neither body.stmt[1]
+           |
+        16 | test neither = { let n = tasks().size; assert n < 2 or even(n + 1) or n == 7; } //~ F-TEST
+           |                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = n < 2: 2 < 2
+           = even(n + 1): false
+           = n == 7: 2 == 7
+    FAIL    test     unless                example
+        failure[F-TEST]: assert not (n > 1 and even(n)) is false
+          --> <dir>/main.slg:17:46-17:69  in main.unless body.stmt[1]
+           |
+        17 | test unless = { let n = tasks().size; assert not (n > 1 and even(n)); } //~ F-TEST
+           |                                              ^^^^^^^^^^^^^^^^^^^^^^^
+           = n > 1: 2 > 1
+           = even(n): true
+    FAIL    test     after                 example
+        failure[F-TEST]: assert n > 1 implies n > 2 is false
+          --> <dir>/main.slg:18:45-18:64  in main.after body.stmt[1]
+           |
+        18 | test after = { let n = tasks().size; assert n > 1 implies n > 2; } //~ F-TEST
+           |                                             ^^^^^^^^^^^^^^^^^^^
+           = n > 1: 2 > 1
+           = n > 2: 2 > 2
+    FAIL    test     looks                 example
+        failure[F-TEST]: assert found.is(Some(_)) is false
+          --> <dir>/main.slg:19:61-19:78  in main.looks body.stmt[1]
+           |
+        19 | test looks = { let found = tasks().find(it.no == 3); assert found.is(Some(_)); } //~ F-TEST
+           |                                                             ^^^^^^^^^^^^^^^^^
+           = found none
+    FAIL    test     plain                 example
+        failure[F-TEST]: assert even(3) is false
+          --> <dir>/main.slg:20:23-20:30  in main.plain body.stmt[0]
+           |
+        20 | test plain = { assert even(3); } //~ F-TEST
+           |                       ^^^^^^^
+    FAIL    test     long                  example
+        failure[F-TEST]: assert squares(90).size == 90 and squares(90) == squares(91) is false
+          --> <dir>/main.slg:21:22-21:75  in main.long body.stmt[0]
+           |
+        21 | test long = { assert squares(90).size == 90 and squares(90) == squares(91); } //~ F-TEST
+           |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = squares(90) == squares(91): ... 61, 6724, 6889, 7056, 7225, 7396, 7569, 7744, 7921] (494 characters) == ... 61, 6724, 6889, 7056, 7225, 7396, 7569, 7744, 7921, 8100] (500 characters)
+    FAIL    test     once                  example
+        failure[F-TEST]: assert next() == 5 is false
+          --> <dir>/main.slg:26:22-26:33  in main.once body.stmt[0]
+           |
+        26 | test once = { assert next() == 5; } //~ F-TEST
+           |                      ^^^^^^^^^^^
+           = expected 5, found 1
+mends
+  main.fewer
+    --> <dir>/main.slg:8:45-8:50
+     = no small change mends it: 4 were tried
+  main.chain
+    --> <dir>/main.slg:9:45-9:54
+     = no small change mends it: 4 were tried
+  main.other
+    --> <dir>/main.slg:10:45-10:51
+     = no small change mends it: 4 were tried
+test    failure  seed 0
+15 checks: 0 passed, 15 failed, 0 blocked

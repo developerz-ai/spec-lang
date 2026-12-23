@@ -1,0 +1,67 @@
+// types-sized pins: `Text[1..=8]` is a text of 1 to 8 characters, `Text[3]` one of 3, `Text[0..<3]` one of at most 2. What is
+// counted is code points, as `size` counts: an accent of its own is one more, an emoji is one, a family of three joined
+// by two joiners is five. The ends may be constants. Like a range it is asked of an argument, a field, a result and a write,
+// and a draw reaches both ends.
+
+const LONGEST: Int = 4;
+
+type Title = Text[1..=2*LONGEST];
+type Code = Text[3];
+type Mark = Text[0..<3];
+
+type Card(title: Title, mark: Mark = "", code: Option[Code] = none);
+
+state cards: Map[Code, Card];
+
+@why("a card is found by its code")
+@uses(cards[code].write)
+@guard(not (code in cards) else Taken)
+pub rule put(code: Code, title: Title) = {
+  cards[code] = Card(title, code: Some(code));
+}
+
+fn joined(a: Text, b: Text) -> Title = "{a}{b}";
+
+@cases("" -> 0, "\u{e9}" -> 1, "e\u{301}" -> 2, "😀" -> 1, "👩‍👩‍👧" -> 5, "naïve" -> 5)
+pub fn counted(t: Text[0..=8]) -> Int = t.size;
+
+test a_card_is_put = {
+  put("a-1", title: "bread");
+  put("a-1", title: "milk") -> fail Taken;
+  assert cards["a-1"].title == "bread";
+  assert cards["a-1"].mark == "";
+}
+
+test both_ends_are_in = {
+  joined("é", b: "") -> "é";
+  joined("12345678", b: "") -> "12345678";
+  joined("😀😀😀😀", b: "😀😀😀😀") -> "😀😀😀😀😀😀😀😀";
+}
+
+test one_more_is_no_title = {
+  joined("12345678", b: "9") -> "123456789";
+}
+
+test nothing_is_no_title = {
+  joined("", b: "") -> "";
+}
+
+test an_accent_of_its_own_counts = {
+  joined("naïveté", b: "!") -> "naïveté!";
+}
+
+test every_title(t: Title, m: Mark, c: Code) = {
+  assert t.size in 1..=8 and m.size <= 2 and c.size == 3;
+}
+
+test the_longest_is_drawn(t: Text[1..=200]) = {
+  assert t.size < 200;
+}
+
+test the_shortest_is_drawn(t: Text[1..=200]) = {
+  assert t.size > 1;
+}
+
+law a_card_keeps_its_code(t: Trace[put]) =
+  t.states.all(s =>
+    s.cards.keys.all(k => s.cards[k].code == Some(k) and s.cards[k].title.size in 1..=8));

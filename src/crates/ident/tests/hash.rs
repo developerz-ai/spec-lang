@@ -5,8 +5,9 @@
 mod support;
 
 use spec_lang_ident::{Index, Moves};
-use spec_lang_ir::{DeclRef, LibPath, NameTarget, Program, load_sources_with};
+use spec_lang_ir::{DeclRef, LibPath, Mode, NameTarget, Program, load_sources_with};
 use spec_lang_syntax::Span;
+use spec_lang_syntax::ast::{Decl, Tail};
 use std::collections::HashSet;
 use std::path::Path;
 use support::*;
@@ -82,13 +83,7 @@ fn a_word_that_means_another_declaration_counts() {
         let p = program(&[("a", limit), ("b", limit), ("m", &text)]);
         index(&p).by_name("m.takes").unwrap().clone()
     };
-    // The last two write a keyword and what follows it as one word, which the grammar allows.
-    let bodies = [
-        "if limit > k then \"\" else \"x\"",
-        "\"at {limit}\"",
-        "if k > 0 then \"\" else\"{limit}\"",
-        "if (if k > 0 then k elselimit) > 1 then \"\" else \"x\"",
-    ];
+    let bodies = ["if limit > k then \"\" else \"x\"", "\"at {limit}\"", "if k > 0 then \"\" else \"{limit}\""];
     for body in bodies {
         assert_ne!(user("a.limit", body).body, user("b.limit", body).body, "{body}");
     }
@@ -98,6 +93,9 @@ fn a_word_that_means_another_declaration_counts() {
     // Not every word is a name: a field, a label and a text are only themselves.
     let labels = "type P(x: Int);\nfn takes(p: P) -> Text = if p.with(x: 1).x > 0 then \"x\" else \"\\{x} x\";";
     same(labels, &format!("{labels}\nconst x: Int = 7;"), true);
+    let hole = "fn takes(k: Int) -> Int = if k > 0 then ?twin else(?twin);";
+    same(hole, &format!("{hole}\nfn twin() -> Int = 1;"), true);
+    different(hole, &hole.replace("?twin", "?other"));
 }
 
 #[test]
@@ -187,22 +185,29 @@ fn renamed(dir: &Path, p: &Program, rename: impl Fn(&NameTarget, Span) -> Option
     }
 }
 
+/// The parameters of a declaration, and those of the operations of a handler.
+fn params_of(d: &Decl) -> Vec<Span> {
+    let operations: &[Decl] = if let Tail::Children(c) = &d.tail { c } else { &[] };
+    let own = d.params.iter().flatten().map(|x| x.name.span);
+    own.chain(operations.iter().flat_map(params_of)).collect()
+}
+
+/// Whether nobody chose the name `word`, which stands for something in `of`: `result` of a `@post` is none that is written.
+fn is_given(of: &str, word: &str) -> bool {
+    ["it", "self"].contains(&word) || of != word
+}
+
 /// Every local of a program at once, but its parameters: a caller writes those.
 #[test]
 fn renamed_locals_change_no_hash() {
     let mut words = 0;
     for (name, dir) in corpus() {
         let p = load(&dir);
-        let params: HashSet<Span> = p
-            .modules
-            .iter()
-            .flat_map(|m| &m.decls)
-            .filter_map(|d| p.ast_of(*d)?.params.as_ref())
-            .flat_map(|params| params.iter().map(|x| x.name.span))
-            .collect();
+        let decls = p.modules.iter().flat_map(|m| &m.decls);
+        let params: HashSet<Span> = decls.filter_map(|d| p.ast_of(*d)).flat_map(params_of).collect();
         let count = std::cell::Cell::new(0);
         let new = renamed(&dir, &p, |to, word| match to {
-            NameTarget::Local(bound) if !params.contains(bound) && !["it", "self"].contains(&p.snippet(word)) => {
+            NameTarget::Local(bound) if !params.contains(bound) && !is_given(p.snippet(*bound), p.snippet(word)) => {
                 count.set(count.get() + 1);
                 Some(format!("{}_new", p.snippet(word)))
             }
@@ -220,15 +225,26 @@ fn renamed_declarations_change_no_hash_but_that_of_their_text() {
     let mut checked = 0;
     for (name, dir) in corpus() {
         let p = load(&dir);
-        let own = |d: &DeclRef| p.module(p.info(*d).module).library.is_none();
+        // A part of a use of a kind is called as its kind says, behind the name of the use.
+        let own = |d: &DeclRef| p.module(p.info(*d).module).library.is_none() && !p.is_part(*d);
+        // `b.set(i)` changes `b` when a rule called `set` does, and that this is the rule only the typer knows: the call
+        // keeps the name, so the rule does.
+        let called_on = |d: &DeclRef| matches!(d, DeclRef::Rule(r) if p.info(*d).owner.is_some() && p.rule(*r).params.iter().any(|x| x.mode == Mode::Mut));
         let new = renamed(&dir, &p, |to, word| match to {
-            NameTarget::Decl(d) if own(d) => Some(format!("{}_new", p.snippet(word))),
+            NameTarget::Decl(d) if own(d) && !called_on(d) => Some(format!("{}_new", p.snippet(word))),
             _ => None,
         });
         let old = index(&p);
         let mut moves = Moves::default();
         for d in old.decls.iter().filter(|d| own(&d.r)) {
-            moves.moved(&d.name, &format!("{}_new", d.name));
+            // A member has the name of its type in its own.
+            let info = p.info(d.r);
+            let new = match info.name.split_once('.') {
+                Some((of, name)) if called_on(&d.r) => format!("{of}_new.{name}"),
+                Some((of, name)) => format!("{of}_new.{name}_new"),
+                None => format!("{}_new", info.name),
+            };
+            moves.moved(&d.name, &format!("{}.{new}", p.module(info.module).name));
         }
         let new = Index::of(&new, &moves);
         for d in &old.decls {

@@ -1,3 +1,0 @@
-state seats: Map[Int, Int];
-@given(seats[1] -> 7) //~ E-UNSUPPORTED
-test held = { assert seats[1] == 7; }

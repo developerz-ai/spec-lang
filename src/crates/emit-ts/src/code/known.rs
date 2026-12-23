@@ -5,9 +5,11 @@
 //!
 //! What is recorded may be more than TypeScript knows, never less: the price is a cast it did not need.
 
+use super::pattern::is_tested;
 use super::{Code, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
+use spec_lang_ir::TypeId;
 use spec_lang_lir::node::{Expr, ExprKind, Logic, Pat, PatStep};
 use spec_lang_lir::{LTy, Prim};
 
@@ -21,7 +23,7 @@ pub(super) struct Known {
 
 impl Code<'_, '_, '_> {
     /// What `f` prints runs where `cond` was true, or false.
-    pub(super) fn under<T>(&mut self, cond: &Expr, holds: bool, f: impl FnOnce(&mut Self) -> T) -> T {
+    pub fn under<T>(&mut self, cond: &Expr, holds: bool, f: impl FnOnce(&mut Self) -> T) -> T {
         self.apart(|c| {
             c.assume(cond, holds);
             f(c)
@@ -39,7 +41,7 @@ impl Code<'_, '_, '_> {
     /// From here on, `cond` was true, or false.
     pub fn assume(&mut self, cond: &Expr, holds: bool) {
         match &cond.kind {
-            ExprKind::Prim { op: Prim::Not, args } => args.iter().for_each(|x| self.assume(x, !holds)),
+            ExprKind::Prim { op: Prim::Not, args, .. } => args.iter().for_each(|x| self.assume(x, !holds)),
             ExprKind::Logic { op, left, right } => {
                 // Both sides are known where the operator needed both.
                 let (needs_both, left_holds) = match op {
@@ -59,7 +61,7 @@ impl Code<'_, '_, '_> {
                     self.assume_equal(second, first, is);
                 }
             }
-            ExprKind::Is { value, pat } if is_read(value) => {
+            ExprKind::Is { value, pat } if is_read(value) && is_tested(pat) => {
                 let subject = self.expr(value).s;
                 self.assume_pattern(&subject, pat, holds);
             }
@@ -100,7 +102,12 @@ impl Code<'_, '_, '_> {
                     let value = self.expr(value).s;
                     self.learn(self.path(subject, path), value, held);
                 }
-                PatStep::Equals { .. } | PatStep::Event { .. } | PatStep::Never | PatStep::Bind { .. } => {}
+                PatStep::Equals { .. }
+                | PatStep::Within { .. }
+                | PatStep::Event { .. }
+                | PatStep::Error { .. }
+                | PatStep::Never
+                | PatStep::Bind { .. } => {}
             }
         }
     }
@@ -117,6 +124,12 @@ impl Code<'_, '_, '_> {
     /// Whether TypeScript may know that `subject` is not `value`.
     fn is_excluded(&self, subject: &str, value: &str) -> bool {
         self.known.iter().any(|k| k.subject == subject && k.is != (k.value == value))
+    }
+
+    /// Whether TypeScript knows that `subject` is of that variant, so that a field of it alone can be read.
+    pub(super) fn is_of_kind(&self, subject: &str, ty: TypeId, tag: u32) -> bool {
+        let kind = string_literal(super::expr::variant_name(self.out.plan.lir, ty, tag));
+        self.known.iter().any(|k| k.is && k.value == kind && k.subject.strip_suffix(".kind") == Some(subject))
     }
 
     /// Whether anything is known of `subject` or a part of it.
@@ -154,7 +167,11 @@ fn is_part(text: &str, root: &str) -> bool {
 
 /// A literal that is a type of its own.
 pub(super) fn is_literal(e: &Expr) -> bool {
-    matches!(e.kind, ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Bool(_))
+    match &e.kind {
+        ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Bool(_) => true,
+        ExprKind::Float(x) => x.get().is_finite(),
+        _ => false,
+    }
 }
 
 /// A read that gives the same value however often it is evaluated.

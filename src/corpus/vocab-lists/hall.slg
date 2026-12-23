@@ -1,0 +1,33 @@
+use house;
+
+@unique(row, number)
+@unique(guest)
+pub table Seat(id: 1..=6, row: Int, number: Int = 1, guest: Text = "nobody");
+
+table Aisle(width: Int = 2);
+
+test a_row_like_another_is_refused = {
+  Seat.insert(Seat(1, row: 1, guest: "ana"));
+  Seat.insert(Seat(1, row: 9)) -> fail Known;
+  Seat.insert(Seat(2, row: 1, guest: "bo")) -> fail Alike;
+  Seat.insert(Seat(2, row: 1, number: 2, guest: "ana")) -> fail Alike;
+  Seat.insert(Seat(2, row: 1, number: 2, guest: "bo"));
+  assert Seat.size == 2;
+}
+
+test a_part_for_each_field = {
+  let rows = [Seat(1, row: 4), Seat(2, row: 5, number: 3)];
+  assert Seat.column_id(rows) == [1, 2] and Seat.column_row(rows) == [4, 5];
+  assert Seat.column_number(rows) == [1, 3] and Seat.column_guest(rows) == ["nobody", "nobody"];
+  assert Seat.usual_number == 1 and Seat.usual_guest == "nobody" and Aisle.usual_width == 2;
+}
+
+test what_is_known_of_a_list = {
+  assert Seat.width == 4 and Aisle.width == 1;
+  assert Seat.names == ["id", "row", "number", "guest"] and Aisle.names == ["width"];
+  assert Seat.keyed and not Aisle.keyed;
+}
+
+test without_a_number_no_row_goes_in_by_itself = {
+  assert Aisle.size == 0 and Aisle(3).width == 3;
+}

@@ -1,22 +1,52 @@
 //! Calls: what is called, and its arguments in parameter order.
 
 use super::free::FREE_NAMES;
-use super::lambda::mentions_it;
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::lower::Lowerer;
-use crate::lower::cx::{Body, Cx, R};
-use crate::lower::names::{Core, FN_TAKING, MUTATING, Named};
-use crate::lower::scope::Binding;
+use crate::lower::cx::{BodyKind, Cx, R};
+use crate::lower::names::{Core, Named, nearest};
+use crate::lower::pattern::no_item_names;
+use crate::lower::scope::{Binding, LookupError};
+use crate::name::Name;
+use crate::native::{CheckOp, Native};
+use crate::num::Word;
+use crate::program::Program;
+use crate::shape::open;
+use crate::ty::Ty;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
 impl Lowerer {
+    /// `Id(1)`, `Token("t1")`, in tests and constants. A program asks the world for one: `Id.fresh()`, `random.token()`.
+    fn lower_made(&mut self, cx: &mut Cx, callee: Callee, args: &[ast::Arg], span: Span) -> R<Expr> {
+        let (makes, param, takes) = match callee {
+            Callee::Id => ("`Id(..)` makes an id up", "n", "`Id(..)` takes one number: `Id(1)`"),
+            _ => ("`Token(..)` makes a token up", "text", "`Token(..)` takes one text: `Token(\"t1\")`"),
+        };
+        if !matches!(cx.body, BodyKind::Test | BodyKind::Value) {
+            let d = IrError::error("E-EFFECT-KIND", span, format!("{makes}: only a test or a constant may"));
+            return Err(d.with_note("take it as a parameter, or from a `state`"));
+        }
+        slots_of(&[param], written(args))?;
+        let [x] = args else { return Err(IrError::error("E-TYPE-ARITY", span, takes)) };
+        let args = Args::positional(vec![self.lower_expr(cx, &x.value)?]);
+        Ok(Expr::new(ExprKind::Call { callee, targs: Vec::new(), args }, span))
+    }
+
     pub(super) fn lower_call(&mut self, cx: &mut Cx, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> R<Expr> {
+        if let Some(Native::Check(CheckOp::Raised)) = self.natives.get(&(callee.span.file, callee.span.lo))
+            && let [ast::Arg { value, .. }] = args
+        {
+            return match self.binding_of(cx, value) {
+                Some(Ok(Binding::Decl(DeclRef::Type(error)))) => Ok(self.raised(error, span)),
+                _ => Err(IrError::error("E-LIB-FORM", span, "only a type is raised, and this use declares none")),
+            };
+        }
         if let AK::Name(n) = &callee.kind {
             match self.resolve(cx, n, callee.span) {
-                Ok(Named::Local) if FREE_NAMES.contains(&n.as_str()) => {
+                Ok(Named::Local) if FREE_NAMES.contains(&n.as_str()) || self.core_decl(n).is_some() => {
                     return Err(IrError::error(
                         "E-NAME-SHADOW",
                         callee.span,
@@ -29,15 +59,43 @@ impl Lowerer {
                     let args = self.lower_positional(cx, args)?;
                     return Ok(Expr::new(ExprKind::CallValue { callee: f, args }, span));
                 }
+                Ok(Named::Core(Core::Token)) => return self.lower_made(cx, Callee::Token, args, span),
                 Ok(Named::Core(Core::Set)) => {
                     return Ok(Expr::new(ExprKind::SetOf(self.lower_positional(cx, args)?), span));
                 }
                 Ok(Named::Core(Core::Map)) => return self.lower_map(cx, args, span),
+                Ok(Named::Core(Core::Id)) => return self.lower_made(cx, Callee::Id, args, span),
+                Ok(Named::Core(k @ (Core::Ok | Core::Err))) if let [ast::Arg { name: None, value, .. }] = args => {
+                    return Err(self.no_value(matches!(k, Core::Err), value, span));
+                }
                 Ok(Named::Core(k @ (Core::Some | Core::Ok | Core::Err))) => {
                     return self.bound_call(cx, self.core_variant(k), args, span);
                 }
+                Err(LookupError::Unknown) => {
+                    if let Some(wait) = self.lower_wait(cx, n, args, span)? {
+                        return Ok(wait);
+                    }
+                }
                 _ => {}
             }
+        }
+        if let AK::Index(of, targs) = &callee.kind
+            && let Some(Ok(Binding::Decl(d))) = self.binding_of(cx, of)
+        {
+            return self.lower_instance(cx, d, of, targs, args, span);
+        }
+        if let AK::Field(recv, name) = &callee.kind
+            && let Some(effect) = self.effect_of(cx, recv, name, true, span)?
+        {
+            return self.bound_call(cx, Callee::Effect(effect), args, span);
+        }
+        if let Some(call) = self.world_call(cx, callee, args, span)? {
+            return Ok(call);
+        }
+        if let AK::Field(recv, name) = &callee.kind
+            && let Some(access) = self.device_call(cx, (recv, name), args, span)?
+        {
+            return Ok(access);
         }
         if let Some(b) = self.binding_of(cx, callee) {
             let c = match b? {
@@ -50,13 +108,48 @@ impl Lowerer {
             return self.bound_call(cx, c, args, span);
         }
         if let AK::Name(n) = &callee.kind {
-            return Err(self.unknown_name(cx, n, callee.span));
+            if n == "try_call" {
+                return self.lower_try_call(cx, args, span);
+            }
+            if n == "old" {
+                return self.lower_old(cx, args, span);
+            }
+            if n == "Array" {
+                return match args {
+                    [one] if one.name.as_ref().is_some_and(|n| n.name == "fill") => {
+                        let x = Box::new(self.lower_expr(cx, &one.value)?);
+                        Ok(Expr::new(ExprKind::ArrayFill(x), span))
+                    }
+                    _ => Err(IrError::error("E-TYPE-ARITY", span, "an array starts with one value everywhere")
+                        .with_expected("Array(fill: x)", self.prog.snippet(span))),
+                };
+            }
+            return match Word::named(n) {
+                Some(word) => self.of_word(cx, Callee::Word(word), args, span),
+                None => Err(self.unknown_call(cx, n, callee.span, args, span)),
+            };
         }
         let AK::Field(recv, name) = &callee.kind else {
             return Err(IrError::unsupported(span, "calling the value of an expression"));
         };
-        if let Some(effect) = self.effect_of(cx, recv, name, true, span)? {
-            return self.bound_call(cx, Callee::Effect(effect), args, span);
+        if let Some(math @ ("Math" | "math")) = recv.as_name()
+            && self.binding_of(cx, recv).is_none()
+        {
+            let d = self.unknown_call(cx, &name.name, recv.span, args, span);
+            return Err(if d.edits.is_empty() { self.unknown_name(cx, math, recv.span) } else { d });
+        }
+        if let Some(word) = recv.as_name().and_then(Word::named)
+            && self.binding_of(cx, recv).is_none()
+        {
+            return match name.name.as_str() {
+                "wrap" => self.of_word(cx, Callee::OnType(word, OnType::Wrap), args, span),
+                "of_bytes" => self.of_bytes(cx, word, args, span),
+                other => {
+                    let what = format!("the type {} has no `{other}`", word.name());
+                    let note = format!("it has `{0}.wrap(n)` and `{0}.of_bytes(b, little)`", word.name());
+                    Err(IrError::error("E-TYPE-MISMATCH", name.span, what).with_note(note))
+                }
+            };
         }
         match name.name.as_str() {
             "is" => self.lower_is(cx, recv, args, span),
@@ -71,30 +164,123 @@ impl Lowerer {
                             "`.with` takes named fields: `x.with(f: v)`",
                         ));
                     };
-                    fields.push((n.name.clone(), self.lower_expr(cx, &a.value)?));
+                    fields.push((Name::new(&n.name), self.lower_expr(cx, &a.value)?));
                 }
                 Ok(Expr::new(ExprKind::With { recv, fields }, span))
             }
-            m if MUTATING.contains(&m) => Err(IrError::error(
-                "E-PLACE-ASSIGN",
-                span,
-                format!("`{m}` changes a place and returns nothing: use it as a statement"),
-            )),
+            "live"
+                if let [one] = args
+                    && one.name.is_none()
+                    && let Some(Ok(Binding::Decl(DeclRef::Type(ty)))) = self.binding_of(cx, &one.value) =>
+            {
+                let world = Box::new(self.lower_expr(cx, recv)?);
+                Ok(Expr::new(ExprKind::LiveValues { world, ty }, span))
+            }
+            m if self.prog.core.members.changes_place(m) => {
+                let text = format!("`{m}` changes a place and returns nothing: use it as a statement");
+                let d = IrError::error("E-PLACE-ASSIGN", span, text);
+                // `A => xs.push(1);` and `rule add() = xs.push(1);`: the statement lacks its block.
+                let source = self.prog.sources.get(span.file).map_or("", |f| f.text.as_str());
+                let before = source.get(..span.lo as usize).unwrap_or("").trim_end();
+                let is_ended = source.get(span.hi as usize..).is_some_and(|rest| rest.starts_with(';'));
+                Err(if is_ended && (before.ends_with("=>") || before.ends_with(") =")) {
+                    let end = span.hi + 1;
+                    d.with_edit(Span { hi: span.lo, ..span }, "{ ").with_edit(Span { lo: end, hi: end, ..span }, " }")
+                } else {
+                    d
+                })
+            }
             m => {
-                let recv = Box::new(self.lower_expr(cx, recv)?);
-                let takes_fn = FN_TAKING.contains(&m);
-                let mut out = Vec::new();
-                for a in args {
-                    let value = if takes_fn && mentions_it(&a.value) {
-                        self.implicit_lambda(cx, &a.value)?
-                    } else {
-                        self.lower_expr(cx, &a.value)?
-                    };
-                    out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value });
+                if let Some(live) = self.liveness(cx, recv, name, args, span) {
+                    return live;
                 }
-                Ok(Expr::new(ExprKind::Method { recv, name: m.to_string(), args: out }, span))
+                let of = recv;
+                let recv = Box::new(self.lower_expr(cx, recv)?);
+                let takes_fn = self.prog.core.members.takes_fn(m);
+                // A member that the program declares may keep what it is given.
+                let at_once = takes_fn && self.prog.members_named(m).next().is_none();
+                let mut out = Vec::new();
+                for (i, a) in args.iter().enumerate() {
+                    if at_once && (matches!(a.value.kind, AK::Lambda(..)) || self.mentions_it(&a.value)) {
+                        cx.runs_the_next_lambda();
+                    }
+                    let around = cx.visits.len();
+                    cx.visits.extend(self.visit(cx, of, &a.value).filter(|_| takes_fn));
+                    let value = if let Some(choice) = self.member_choice(m, i, a) {
+                        Ok(choice)
+                    } else if takes_fn && self.mentions_it(&a.value) {
+                        self.implicit_lambda(cx, &a.value)
+                    } else {
+                        self.lower_arg(cx, &a.value)
+                    };
+                    cx.visits.truncate(around);
+                    let value = value?;
+                    out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value, span: a.span });
+                }
+                Ok(Expr::new(ExprKind::Method { recv, name: Name::new(m), args: out }, span))
             }
         }
+    }
+
+    /// `u8(n)`, `u8.wrap(n)`.
+    fn of_word(&mut self, cx: &mut Cx, callee: Callee, args: &[ast::Arg], span: Span) -> R<Expr> {
+        let args = self.lower_positional(cx, args)?;
+        if args.len() != 1 {
+            return Err(IrError::error("E-TYPE-ARITY", span, "a conversion takes one Int"));
+        }
+        Ok(Expr::new(ExprKind::Call { callee, targs: Vec::new(), args: Args::positional(args) }, span))
+    }
+
+    /// `u32.of_bytes(b, little)`.
+    fn of_bytes(&mut self, cx: &mut Cx, word: Word, args: &[ast::Arg], span: Span) -> R<Expr> {
+        let slots = slots_of(&["b", "e"], written(args))?;
+        let mut out = Args::none(2);
+        for (a, slot) in args.iter().zip(slots) {
+            let value = match self.member_choice("of_bytes", slot, a) {
+                Some(choice) => choice,
+                None => self.lower_expr(cx, &a.value)?,
+            };
+            out.give(slot, value);
+        }
+        if out.iter().any(Option::is_none) {
+            let what = format!("`{}.of_bytes(b, e)` takes bytes, and `little` or `big`", word.name());
+            return Err(IrError::error("E-TYPE-ARITY", span, what));
+        }
+        let callee = Callee::OnType(word, OnType::OfBytes);
+        Ok(Expr::new(ExprKind::Call { callee, targs: Vec::new(), args: out }, span))
+    }
+
+    /// The argument `at` of a member `name`, when it is a word that core gives a meaning there: `floor`.
+    fn member_choice(&self, name: &str, at: usize, a: &ast::Arg) -> Option<Expr> {
+        let named = a.name.as_ref().map(|n| n.name.as_str());
+        self.prog.core.members.asked(name, at, named).find_map(|ty| self.core_choice(ty, &a.value))
+    }
+
+    /// `first[Int](xs)`: a call that writes the type arguments. `f[k](x)` of anything but a function or a record type
+    /// calls what an index gives.
+    fn lower_instance(
+        &mut self,
+        cx: &mut Cx,
+        d: DeclRef,
+        of: &ast::Expr,
+        targs: &[ast::Arg],
+        args: &[ast::Arg],
+        span: Span,
+    ) -> R<Expr> {
+        let (callee, generics) = match d {
+            DeclRef::Fn(f) => (Callee::Fn(f), self.prog.func(f).generics.clone()),
+            DeclRef::Rule(r) => (Callee::Rule(r), self.prog.rule(r).generics.clone()),
+            DeclRef::Type(t) if self.sigs.contains_key(&Callee::Record(t)) => {
+                (Callee::Record(t), self.prog.ty(t).generics.clone())
+            }
+            DeclRef::Type(_) => return Err(IrError::error("E-NAME-KIND", of.span, "this cannot be called")),
+            _ => return Err(IrError::unsupported(span, "calling the value of an expression")),
+        };
+        no_item_names(targs)?;
+        let targs = self.type_args(cx.module, &generics, targs, of, of.span)?;
+        let call = self.bound_call(cx, callee, args, span)?;
+        let ExprKind::Call { callee, args, .. } = call.kind else { return Ok(call) };
+        Ok(Expr::new(ExprKind::Call { callee, targs, args }, span))
     }
 
     fn lower_map(&mut self, cx: &mut Cx, args: &[ast::Arg], span: Span) -> R<Expr> {
@@ -109,70 +295,141 @@ impl Lowerer {
         Ok(Expr::new(ExprKind::MapOf(out), span))
     }
 
-    pub(crate) fn bound_call(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Expr> {
-        if let Callee::Rule(_) = c
-            && !matches!(cx.body, Body::Rule | Body::Test)
-        {
-            return Err(IrError::error("E-EFFECT-KIND", span, "a rule is called only from a rule or a test"));
+    /// `Ok(v)` and `Err(e)`, which a pattern finds in a reply. A body and a test say the value itself, or `fail`.
+    fn no_value(&self, is_err: bool, inside: &ast::Expr, span: Span) -> IrError {
+        let before = self.prog.sources.get(span.file).and_then(|f| f.text.get(..span.lo as usize)).unwrap_or("");
+        let before = before.trim_end();
+        let (inside, whole) = (self.prog.snippet(inside.span), self.prog.snippet(span));
+        if before.ends_with("==") || before.ends_with("!=") {
+            let what = "a reply is no value that `==` compares";
+            return IrError::error("E-TYPE-MISMATCH", span, what)
+                .with_note(format!("a pattern asks what it is: `s.reply.is({whole})`"));
         }
-        let args = self.bind_args(cx, c, args, span)?;
-        Ok(Expr::new(ExprKind::Call { callee: c, args }, span))
+        if !is_err {
+            return IrError::error("E-TYPE-MISMATCH", span, "a call gives its value as it is").with_edit(span, inside);
+        }
+        // `return Err(Short);` is `fail Short;`.
+        let lo = before.strip_suffix("return").and_then(|kept| u32::try_from(kept.len()).ok()).unwrap_or(span.lo);
+        IrError::error("E-TYPE-MISMATCH", span, "a refusal is no value: it is a `fail`")
+            .with_edit(Span { lo, ..span }, format!("fail {inside}"))
     }
 
-    /// Arguments in parameter order: positional first, then by name; a
+    pub(crate) fn bound_call(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Expr> {
+        if let Callee::Rule(r) = c {
+            self.may_call(cx.body, r, span)?;
+        }
+        let args = self.bind_args(cx, c, args, span)?;
+        Ok(Expr::new(ExprKind::Call { callee: c, targs: Vec::new(), args }, span))
+    }
+
+    /// Arguments by parameter: positional first, then by name; a
     /// missing parameter takes its default or is an error.
-    pub(crate) fn bind_args(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Vec<Option<Expr>>> {
+    pub(crate) fn bind_args(&mut self, cx: &mut Cx, c: Callee, args: &[ast::Arg], span: Span) -> R<Args> {
         let sig = self.sigs.get(&c).cloned().unwrap_or_default();
-        self.bind_with(cx, &sig, args, span)
+        // `net.drop(1, leg: request)`, `share(n, floor)`: a word that core gives a meaning there; `twice(it + 1)`: `it`.
+        let asked: Vec<Ty> = match c {
+            Callee::Effect(e) => {
+                let params = self.prog.effect_op(e).and_then(|op| op.params.as_ref());
+                params.into_iter().flatten().map(|p| p.ty.clone()).collect()
+            }
+            Callee::Fn(f) => self.prog.func(f).params.iter().map(|p| p.ty.clone()).collect(),
+            _ => Vec::new(),
+        };
+        let params = self.written.get(&c).cloned().unwrap_or_default();
+        self.bind_asked(cx, &sig, &asked, args, (span, &params))
     }
 
     /// [`Self::bind_args`] against an explicit parameter list.
-    pub(crate) fn bind_with(
+    pub(crate) fn bind_with(&mut self, cx: &mut Cx, sig: &[(String, bool)], args: &[ast::Arg], span: Span) -> R<Args> {
+        self.bind_asked(cx, sig, &[], args, (span, &[]))
+    }
+
+    /// `span` is where the call stands, `params` where each parameter it gives a value to is written.
+    fn bind_asked(
         &mut self,
         cx: &mut Cx,
         sig: &[(String, bool)],
+        asked: &[Ty],
         args: &[ast::Arg],
-        span: Span,
-    ) -> R<Vec<Option<Expr>>> {
-        let mut slots: Vec<Option<Expr>> = (0..sig.len()).map(|_| None).collect();
-        let mut pos = 0;
-        let mut named = false;
-        for a in args {
-            let idx = match &a.name {
-                None => {
-                    if named {
-                        return Err(IrError::error("E-TYPE-ARITY", a.span, "a positional argument after a named one"));
-                    }
-                    pos += 1;
-                    if pos > sig.len() {
-                        return Err(IrError::error(
-                            "E-TYPE-ARITY",
-                            a.span,
-                            format!("too many arguments: {} expected", sig.len()),
-                        )
-                        .with_expected(format!("{} arguments", sig.len()), format!("{}", args.len())));
-                    }
-                    pos - 1
-                }
-                Some(n) => {
-                    named = true;
-                    sig.iter().position(|(p, _)| *p == n.name).ok_or_else(|| {
-                        let names: Vec<_> = sig.iter().map(|(p, _)| p.as_str()).collect();
-                        IrError::error("E-TYPE-ARITY", n.span, format!("no parameter `{}`", n.name))
-                            .with_expected(format!("one of {}", names.join(", ")), n.name.clone())
-                    })?
-                }
-            };
-            if slots[idx].is_some() {
-                return Err(IrError::error("E-TYPE-ARITY", a.span, format!("`{}` is given twice", sig[idx].0)));
+        (span, params): (Span, &[Span]),
+    ) -> R<Args> {
+        let takes = |p: &Program, d: IrError| match params {
+            [] => d,
+            _ => {
+                let each: Vec<String> = params.iter().map(|at| one_line(p.snippet(*at))).collect();
+                d.with_note(format!("it takes `{}`", each.join(", ")))
             }
-            slots[idx] = Some(self.lower_expr(cx, &a.value)?);
+        };
+        let mut slots = Args::none(sig.len());
+        let names: Vec<&str> = sig.iter().map(|(name, _)| name.as_str()).collect();
+        for (a, idx) in args.iter().zip(slots_of(&names, written(args)).map_err(|d| takes(&self.prog, d))?) {
+            let ty = asked.get(idx);
+            let is_fn = ty.is_some_and(|ty| matches!(&*open(&self.prog, ty).0, Ty::Func(of, _) if of.len() == 1));
+            let value = match ty.and_then(|ty| self.core_choice(ty, &a.value)) {
+                Some(choice) => choice,
+                None if is_fn && self.mentions_it(&a.value) => self.implicit_lambda(cx, &a.value)?,
+                None => self.lower_arg(cx, &a.value).map_err(|e| self.as_data(cx, &a.value, e))?,
+            };
+            slots.give(idx, value);
         }
         for (slot, (name, has_default)) in slots.iter().zip(sig) {
             if slot.is_none() && !has_default {
-                return Err(IrError::error("E-TYPE-ARITY", span, format!("missing argument `{name}`")));
+                let d = IrError::error("E-TYPE-ARITY", span, format!("missing argument `{name}`"));
+                return Err(takes(&self.prog, d));
             }
         }
         Ok(slots)
     }
+}
+
+/// Text that may be written over several lines, on one.
+pub(crate) fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// An argument as [`slots_of`] reads it.
+pub(crate) fn written(args: &[ast::Arg]) -> impl ExactSizeIterator<Item = (Option<&str>, Span)> {
+    args.iter().map(|a| (a.name.as_ref().map(|n| n.name.as_str()), a.span))
+}
+
+/// Which of the parameters `names` each argument is for: in order, then by name. An argument is its name and where it
+/// stands, the name included. A call, a pattern and a member read them alike.
+pub fn slots_of<'a>(
+    names: &[&str],
+    args: impl ExactSizeIterator<Item = (Option<&'a str>, Span)>,
+) -> Result<Vec<usize>, IrError> {
+    let given = args.len();
+    let wrong = |span, text: String| IrError::error("E-TYPE-ARITY", span, text);
+    let mut out: Vec<usize> = Vec::new();
+    let mut named = false;
+    for (name, span) in args {
+        let slot = match name {
+            None if named => return Err(wrong(span, "a positional argument after a named one".into())),
+            None if out.len() == names.len() => {
+                return Err(wrong(span, format!("too many arguments: {} expected", names.len())).with_expected(
+                    if names.len() == 1 { "1 argument".into() } else { format!("{} arguments", names.len()) },
+                    given.to_string(),
+                ));
+            }
+            None => out.len(),
+            Some(name) => {
+                named = true;
+                names.iter().position(|n| *n == name).ok_or_else(|| {
+                    let word = Span { hi: span.lo + next_id(name.len()), ..span };
+                    let d = wrong(word, format!("no parameter `{name}`"))
+                        .with_expected(format!("one of {}", names.join(", ")), name.to_string());
+                    let names: Vec<String> = names.iter().map(ToString::to_string).collect();
+                    match nearest(name, names.iter()) {
+                        Some(meant) => d.with_edit(word, meant),
+                        None => d,
+                    }
+                })?
+            }
+        };
+        if out.contains(&slot) {
+            return Err(wrong(span, format!("`{}` is given twice", names[slot])));
+        }
+        out.push(slot);
+    }
+    Ok(out)
 }

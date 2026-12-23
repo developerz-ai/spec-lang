@@ -1,37 +1,87 @@
 //! Calls with a known callee, record construction and `.with`.
 
-use super::{Env, runtime};
-use crate::display::{show, show_ty};
-use crate::error::Halted;
+use super::{Env, Key, runtime};
+use crate::display::{show, show_as, show_ty};
+use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
+use spec_lang_types::Type;
 use std::rc::Rc;
+
+/// A place that a call changes, `mut seats[no]`, and its keys as they were when the call began.
+struct Lent<'a> {
+    param: usize,
+    place: &'a Place,
+    keys: Vec<Key>,
+}
 
 impl Interp<'_> {
     pub(crate) fn eval_call(
         &mut self,
         env: &mut Env,
+        e: &Expr,
         callee: Callee,
-        args: &[Option<Expr>],
-        span: spec_lang_syntax::Span,
+        targs: &[TyArg],
+        args: &Args,
     ) -> Halted<Value> {
-        let mut vals = Vec::with_capacity(args.len());
-        for a in args {
-            vals.push(match a {
-                Some(x) => Some(self.eval(env, x)?),
-                None => None,
-            });
+        let span = e.span;
+        let targs = match callee {
+            _ if !targs.is_empty() => env.args(targs),
+            Callee::Record(_) | Callee::Variant(..) => self.parts_of(env, e),
+            _ => env.found(self.typed.inst(e)),
+        };
+        let (vals, lent) = self.args_and_lent(env, args)?;
+        let gave = self.call(callee, &targs, vals, span).map_err(|halt| self.at_argument(halt, callee, args, span))?;
+        if !lent.is_empty() {
+            let left = self.take_left();
+            for (Lent { place, keys, .. }, v) in lent.iter().zip(left) {
+                self.ask_write(place, keys, None)?;
+                self.may_write(place, keys, Some(&v), None)?;
+                // A move of a `flow` that the callee made is one of the rule that lent the place.
+                let touched = self.touched(place, keys);
+                self.assign(env, place, keys, v)?;
+                touched.map_or(Ok(()), |t| self.moved(env, keys, &t))?;
+            }
         }
+        Ok(gave)
+    }
+
+    /// An argument that is not of its type is the fault of who wrote it: `halt`, said of a parameter of `callee`, points
+    /// at the argument, and at the call where the parameter took its default.
+    fn at_argument(&self, halt: Halt, callee: Callee, args: &Args, call: Span) -> Halt {
+        let (params, info) = match callee {
+            Callee::Fn(f) => (&self.prog.func(f).params, &self.prog.func(f).info),
+            Callee::Rule(r) => (&self.prog.rule(r).params, &self.prog.rule(r).info),
+            _ => return halt,
+        };
+        match halt {
+            Halt::Fatal(mut d) if d.code == "E-CLAIM" => {
+                if let Some(i) = params.iter().position(|p| Some(p.span) == d.span) {
+                    d.span = Some(args.get(i).and_then(Option::as_ref).map_or(call, |x| x.span));
+                    d.decl = None;
+                    d.notes.push(format!("it is a parameter of `{}`", self.prog.qualified(info)));
+                }
+                Halt::Fatal(d)
+            }
+            other => other,
+        }
+    }
+
+    fn call(&mut self, callee: Callee, targs: &[TyArg], vals: Vec<Option<Value>>, span: Span) -> Halted<Value> {
         match callee {
-            Callee::Fn(f) => self.call_fn(f, vals),
-            Callee::Rule(r) => self.call_rule(r, vals),
+            Callee::Fn(f) => self.call_fn(f, targs, vals),
+            Callee::Rule(r) => {
+                self.ask_call(r, &vals, span)?;
+                self.rule_called(r, targs, vals)
+            }
             Callee::Record(t) => {
                 let TypeDef::Record(fields) = &self.prog.ty(t).def else {
                     return Err(runtime(span, "not a record type"));
                 };
-                let vals = self.fields_of(fields, vals, span)?;
+                let vals = self.fields_of(fields, targs, vals, span)?;
                 Ok(Value::Record(t, Rc::new(vals)))
             }
             Callee::Variant(t, tag) => {
@@ -44,69 +94,106 @@ impl Interp<'_> {
                 let vals = if t == self.prog.option_type {
                     vals.into_iter().flatten().collect()
                 } else {
-                    self.fields_of(&v.fields, vals, span)?
+                    self.fields_of(&v.fields, targs, vals, span)?
                 };
                 Ok(Value::Variant(t, tag, Rc::new(vals)))
             }
-            Callee::Effect(e) => {
-                let mut args = Vec::with_capacity(vals.len());
-                for v in vals {
-                    args.push(v.ok_or_else(|| runtime(span, "an effect takes every argument"))?);
+            Callee::Effect(e) => self.run_effect(e, vals, span),
+            Callee::Id => self.id_of(vals, span),
+            Callee::Token => self.token_of(vals, span),
+            Callee::Word(w) => self.word(w, vals, span),
+            Callee::OnType(w, op) => self.on_type(w, op, vals, span),
+        }
+    }
+
+    /// The arguments by parameter, `None` for one that takes its default. They run in the order they are written.
+    pub(crate) fn eval_args(&mut self, env: &mut Env, args: &Args) -> Halted<Vec<Option<Value>>> {
+        self.args_and_lent(env, args).map(|(vals, _)| vals)
+    }
+
+    /// [`Self::eval_args`], and the places among them that the call changes, in the order of its parameters.
+    fn args_and_lent<'a>(&mut self, env: &mut Env, args: &'a Args) -> Halted<(Vec<Option<Value>>, Vec<Lent<'a>>)> {
+        let (mut out, mut lent) = (vec![None; args.len()], Vec::new());
+        for i in args.written().iter().map(|i| *i as usize) {
+            let (Some(slot), Some(Some(x))) = (out.get_mut(i), args.get(i)) else { continue };
+            *slot = Some(match &x.kind {
+                ExprKind::Borrow { mutable: true, place } => {
+                    let keys = self.keys(env, place)?;
+                    let v = self.root(env, place).and_then(|root| self.read(root, &keys, place.span))?;
+                    lent.push(Lent { param: i, place, keys });
+                    v
                 }
-                self.run_effect(e, args, span)
-            }
+                _ => self.eval(env, x)?,
+            });
+        }
+        lent.sort_by_key(|l| l.param);
+        Ok((out, lent))
+    }
+
+    /// The type arguments of the declared type that `e` gives.
+    fn parts_of(&self, env: &Env, e: &Expr) -> Vec<TyArg> {
+        match self.typed.ty(e) {
+            Some(Type::Named(_, args)) => env.found(args),
+            _ => Vec::new(),
+        }
+    }
+
+    /// `try_call(f(x))`: `Ok` of the result, or `Err` of the failure.
+    pub(super) fn try_call(&mut self, env: &mut Env, call: &Expr) -> Halted<Value> {
+        let result = self.eval(env, call);
+        match self.reply(&result) {
+            Some(reply) => Ok(reply),
+            None => result,
         }
     }
 
     /// Field values with defaults filled in and every claim checked.
-    fn fields_of(
+    pub(super) fn fields_of(
         &mut self,
         fields: &[Field],
+        targs: &[TyArg],
         vals: Vec<Option<Value>>,
-        span: spec_lang_syntax::Span,
+        span: Span,
     ) -> Halted<Vec<Value>> {
         let mut out = Vec::with_capacity(fields.len());
         for (f, v) in fields.iter().zip(vals) {
             let v = match v {
                 Some(v) => v,
                 None => match &f.default {
-                    Some(d) => self.eval(&mut Env::default(), d)?,
+                    Some(d) => self.eval(&mut Env::of(targs), d)?,
                     None => return Err(runtime(span, format!("missing field `{}`", f.name))),
                 },
             };
-            self.check_field(f, &v, span)?;
+            self.check_field(f, targs, &v, span)?;
             out.push(v);
         }
         Ok(out)
     }
 
-    fn check_field(&mut self, f: &Field, v: &Value, span: spec_lang_syntax::Span) -> Halted<()> {
-        if let Some(reason) = self.conform(v, &f.ty)? {
+    fn check_field(&mut self, f: &Field, targs: &[TyArg], v: &Value, span: spec_lang_syntax::Span) -> Halted<()> {
+        let ty = f.ty.subst(targs);
+        if let Some(reason) = self.conform(v, &ty, LabelSet::of(&f.labels))? {
             return Err(Diag::error(
                 "E-CLAIM",
                 span,
-                format!("field `{}` is not a {}: {reason}", f.name, show_ty(self.prog, &f.ty)),
+                format!("field `{}` is not a {}: {reason}", f.name, show_ty(self.prog, &ty)),
             )
-            .with_expected(show_ty(self.prog, &f.ty), show(self.prog, v))
+            .with_expected(show_ty(self.prog, &ty), show_as(self.prog, self.prog.labels_of(&f.labels, &f.ty), v))
             .into());
         }
         Ok(())
     }
 
     /// `r.with(f: v)`: a copy of a record with fields changed, claims checked.
-    pub(crate) fn with(
-        &mut self,
-        r: Value,
-        changes: Vec<(String, Value)>,
-        span: spec_lang_syntax::Span,
-    ) -> Halted<Value> {
+    pub(crate) fn with(&mut self, env: &Env, e: &Expr, r: Value, changes: Vec<(Name, Value)>) -> Halted<Value> {
+        let (span, targs) = (e.span, self.parts_of(env, e));
         let Value::Record(t, vals) = r else {
             return Err(runtime(span, format!("`.with` needs a record, found {}", show(self.prog, &r))));
         };
         let TypeDef::Record(fields) = &self.prog.ty(t).def else {
             return Err(runtime(span, "not a record type"));
         };
-        let mut vals = (*vals).clone();
+        let mut vals = Rc::unwrap_or_clone(vals);
         for (name, v) in changes {
             let Some(i) = fields.iter().position(|f| f.name == name) else {
                 return Err(Diag::error(
@@ -116,7 +203,7 @@ impl Interp<'_> {
                 )
                 .into());
             };
-            self.check_field(&fields[i], &v, span)?;
+            self.check_field(&fields[i], &targs, &v, span)?;
             vals[i] = v;
         }
         Ok(Value::Record(t, Rc::new(vals)))

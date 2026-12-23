@@ -1,0 +1,5 @@
+type Pair[A, B](first: A, second: B);
+type Name = Text;
+fn none_written(p: Pair) -> Int = 0; //~ E-TYPE-ARITY
+fn one_written(p: Pair[Int]) -> Int = 0; //~ E-TYPE-ARITY
+fn not_generic(n: Name[Int]) -> Int = 0; //~ E-TYPE-ARITY

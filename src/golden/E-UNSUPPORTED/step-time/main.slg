@@ -1,3 +1,0 @@
-state n: Int = 0;
-rule up() = { n = n + 1; }
-law ordered(t: Trace[up]) = t.steps.all(s => s.at >= 0); //~ E-UNSUPPORTED

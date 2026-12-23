@@ -1,0 +1,10 @@
+// The clock ticks for ever, so what has not come may still come. That is no counterexample, and nothing to pass on.
+type Count = Int where self >= 0;
+state ticks: Count = 0;
+
+@on(every(1s))
+rule tick() = {
+  ticks = ticks + 1;
+}
+
+law it_goes_back(t: Trace[tick]) = t.eventually(w => w.ticks < 0); //~ F-BLOCKED

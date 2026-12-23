@@ -1,0 +1,4 @@
+type Page(no: Int);
+rule drop(p: own Page) -> Int = machine { return p.no; }
+rule made_up() -> Int = { return drop(Page(no: 1)); } //~ E-TYPE-MISMATCH
+rule lent(p: Page) -> Int = { return drop(p); } //~ E-TYPE-MISMATCH

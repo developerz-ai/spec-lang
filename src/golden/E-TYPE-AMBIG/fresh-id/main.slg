@@ -1,0 +1,10 @@
+type User(name: Text);
+state users: Map[Id[User], User];
+
+// Where it goes says what it is an id of.
+rule sign_up(name: Text) = {
+  let id = Id.fresh();
+  users[id] = User(name);
+}
+
+rule nowhere() = { let id = Id.fresh(); } //~ E-TYPE-AMBIG

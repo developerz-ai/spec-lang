@@ -1,0 +1,11 @@
+# Worked out by hand, not found: the paper's figure 8, with three servers in place of five. Moves that it does without are left out.
+TimeOut(1), arrivals: [0, 1]
+Ask(1, value: 1), arrivals: []
+TimeOut(3), arrivals: []
+TimeOut(3), arrivals: [8, 8]
+Ask(3, value: 2), arrivals: []
+TimeOut(1), arrivals: []
+TimeOut(1), arrivals: [14, 15, 3]
+Deliver(16, keep: false), arrivals: [16, 16]
+TimeOut(3), arrivals: []
+TimeOut(3), arrivals: [19, 19]

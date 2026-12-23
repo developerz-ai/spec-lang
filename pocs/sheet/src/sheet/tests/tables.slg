@@ -1,0 +1,10 @@
+// sheet.tests.tables: CSV.
+
+use sheet.csv;
+
+type Row = List[Text] where self.size >= 1;
+
+@why("what is written is read back, whatever is in the fields; a record has a field at least, for a line has")
+test written_and_read_again(rows: List[Row]) = {
+  assert csv.read(csv.write(rows)) == rows;
+}

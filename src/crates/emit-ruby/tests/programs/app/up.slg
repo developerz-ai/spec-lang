@@ -1,0 +1,26 @@
+// An app computes before it has a world: its first state, the claim of a stored value and that of an argument loop.
+
+use cli;
+
+fn root(n: Int) -> Int = {
+  var i = 0;
+  while i * i < n { i = i + 1; }
+  return i;
+}
+
+type Small = Int where root(self) <= 10;
+
+state level: Int where root(self) >= 0 = root(17);
+
+@why("one command")
+@on(cli("up"))
+@uses(level.write, out.write)
+pub rule up(steps: Small) = {
+  level = level + steps;
+  out.line("{level}");
+}
+
+@target(ruby)
+@bin("up")
+@store(file(".up.json"))
+app Up(rules: [up]);

@@ -1,0 +1,2 @@
+rule sell() = { }
+app Shop(rules: [sell] = [sell]); //~ E-KIND-FORM

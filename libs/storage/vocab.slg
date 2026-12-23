@@ -1,0 +1,39 @@
+// storage: what is written and what is on the disk are two things. `log Wal(entry: Record);` is a sequence that is only
+// added to; what was not synced is lost when the power goes, all of it or a part.
+
+use vocab;
+
+@why("a sequence that is only added to, of which a part is on the disk and the rest is on its way")
+@allows(module)
+kind log(data: List[Field]) {
+  pub type this(data);
+
+  @why("what is on the disk, whatever happens")
+  pub state synced: List[this];
+
+  @why("what was written since: no promise may lean on it")
+  pub state tail: List[this];
+
+  pub fn rows() -> List[this] = this.synced + this.tail;
+
+  @why("adds one, and says how many there are then")
+  @uses(this.tail.write, this.synced.read)
+  pub rule push(data) -> Int = {
+    this.tail.push(this(data));
+    return this.synced.size + this.tail.size;
+  }
+
+  @why("when it returns, all that was written is on the disk")
+  @uses(this.synced.write, this.tail.write)
+  pub rule sync() = {
+    this.synced = this.synced + this.tail;
+    this.tail = [];
+  }
+
+  @why("the power goes: of what was not synced, the disk got to the first `more`")
+  @uses(this.synced.write, this.tail.write)
+  pub rule power_off(more: 0..=9) = {
+    this.synced = this.synced + this.tail.take(more);
+    this.tail = [];
+  }
+}

@@ -1,0 +1,10 @@
+state paid: Int = 0;
+@idempotent() //~ E-NOTE-ARG
+rule none(request: Int) = { paid = paid + request; }
+@idempotent(request, 2) //~ E-NOTE-ARG
+rule two(request: Int) = { paid = paid + request; }
+@idempotent(key: request) //~ E-NOTE-ARG
+rule named(request: Int) = { paid = paid + request; }
+@idempotent(request)
+rule one(request: Int) = { paid = paid + request; }
+test t = { none(1); two(1); named(1); one(1); assert paid == 4; }

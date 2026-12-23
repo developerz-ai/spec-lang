@@ -1,0 +1,11 @@
+// A place that is lent is written: the note names one entry, and the second call is given another.
+state counts: Map[Int, Int] = Map(1 -> 0, 2 -> 0);
+
+rule add(n: mut Int) = { n = n + 1; }
+
+@why("one is counted")
+@uses(counts[no].write)
+pub rule count(no: Int) = {
+  add(mut counts[no]);
+  add(mut counts[no + 1]); //~ E-EFFECT-UNDECLARED
+}

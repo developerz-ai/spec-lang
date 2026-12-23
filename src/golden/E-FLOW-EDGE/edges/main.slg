@@ -1,0 +1,41 @@
+// One flow each, for what an `@edge` can have wrong by itself.
+
+type Status = Open | Done;
+type A(status: Status);
+type B(status: Status);
+type C(status: Status);
+type D(status: Status);
+type F(status: Status);
+type G(status: Status);
+
+state a: Map[1..=3, A];
+state b: Map[1..=3, B];
+
+fn anybody(by: 1..=9) -> Bool = by > 0;
+
+rule close(id: 1..=3) = {
+  a[id].status = Done;
+}
+
+rule close_b(by: 1..=9, id: 1..=3) = {
+  b[id].status = Done;
+}
+
+@edge(Open -> Gone, via: close) //~ E-FLOW-EDGE
+flow NoVariant(at: A.status);
+
+@edge(Open -> Done) //~ E-FLOW-EDGE
+flow NothingTakesIt(at: B.status);
+
+@edge(Open, via: close) //~ E-FLOW-EDGE
+flow NoMove(at: C.status);
+
+@edge(Open -> Done, via: anybody) //~ E-FLOW-EDGE
+flow NoRule(at: D.status);
+
+@edge(Open -> Done, via: close, by: anybody) //~ E-FLOW-EDGE
+flow NoCaller(at: F.status);
+
+@edge(Open -> Done, via: close_b)
+@edge(Open -> Done, via: close_b, by: anybody) //~ E-FLOW-EDGE
+flow Twice(at: G.status);

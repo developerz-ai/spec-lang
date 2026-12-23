@@ -10,11 +10,12 @@ use crate::plan::Plan;
 use crate::program::note;
 use crate::project;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_emit::model::{AppModel, CallableIndex};
+use spec_lang_emit::model::{AppModel, CallableIndex, StateShape, TaskShape, Waits};
 use spec_lang_emit::names::kebab;
 use spec_lang_emit::{Project, Runtimes};
-use spec_lang_lir::OutFile;
 use spec_lang_lir::manifest::Named;
+use spec_lang_lir::pending::UNPRINTED;
+use spec_lang_lir::{LTy, OutFile};
 
 pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result<Vec<OutFile>, Vec<Diag>> {
     let lir = plan.lir;
@@ -22,18 +23,23 @@ pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result
         return Err(vec![Diag::new(Severity::Error, "E-UNSUPPORTED", format!("no app named {name}"))]);
     };
     let runtimes = Runtimes::of(lir, &plan.facts, app, "ts")?;
-    let model = AppModel::of(lir, &plan.facts, app)?;
+    let model = AppModel::waiting(lir, &plan.facts, app)?;
+    if let Some(waits) = &model.waits {
+        runtimes.takes_waits(lir, &plan.facts, app, waits)?;
+    }
     printed.push(manifest_file(plan, &model)?);
     printed.push(main_file(plan, &model, &runtimes)?);
 
     let mut files = Project::new();
     project::common(&mut files, &kebab(&app.name), &format!("app {}", app.qualified));
     for runtime in runtimes.all() {
-        files.extend(runtime.files(&format!("src/lib/{}", runtime.library)).map_err(|d| vec![d])?);
+        let into = format!("src/lib/{}", runtime.library);
+        let copied = if model.waits.is_some() { runtime.files_waiting(&into) } else { runtime.files(&into) };
+        files.extend(copied.map_err(|d| vec![d])?);
     }
     scripts(&mut files, &model, &runtimes);
     project::sources(&mut files, printed)?;
-    files.finish()
+    project::finish(files)
 }
 
 /// `src/app.ts`: the manifest as data.
@@ -42,6 +48,8 @@ fn manifest_file(plan: &Plan<'_>, app: &AppModel) -> Result<Printed, Vec<Diag>> 
     let info = |n: Named| match n {
         Named::Rule(r) => plan.rule_info(r),
         Named::Fn(f) => plan.fn_info(f),
+        // `AppModel::fns` and `rules` hold no other.
+        Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => UNPRINTED,
     };
     let rules: Vec<&str> = app.rules.iter().map(|r| info(r.decl)).collect();
     let mut params = Vec::new();
@@ -71,9 +79,65 @@ fn manifest_file(plan: &Plan<'_>, app: &AppModel) -> Result<Printed, Vec<Diag>> 
         format!("notes: [{}]", app.notes.iter().map(note).collect::<Vec<_>>().join(", ")),
         format!("params: [{}]", params.join(", ")),
         format!("rules: [{}]", rules.join(", ")),
+        format!("stored: [{}]", app.states.iter().map(stored).collect::<Vec<_>>().join(", ")),
     ];
     out.file.line(format!("export const app: {class}<{world}> = {{ {} }};", properties.join(", ")));
+    app.waits.iter().for_each(|w| out.waits(w));
     out.finish()
+}
+
+impl Out<'_, '_> {
+    /// `export const waits: rt.Waits<World> = { ... };`: what the store keeps for the kernel.
+    fn waits(&mut self, w: &Waits) {
+        let (class, world) = (self.rt_type("Waits"), self.machine_type("World"));
+        let kernel = if self.plan.lir.kernel.is_some() {
+            self.file.value("src/program.ts", "kernelTable");
+            "kernelTable"
+        } else {
+            "undefined"
+        };
+        let states: Vec<String> = w.states.iter().map(|s| self.kernel_state(s)).collect();
+        let tasks: Vec<String> = w.tasks.iter().map(|t| self.task_body(t)).collect();
+        self.file.blank();
+        self.file.line("/** What waits and what falls due, and what the store keeps of it. */");
+        self.file.line(format!(
+            "export const waits: {class}<{world}> = {{ kernel: {kernel}, falls: {}, tasks: [{}], states: [{}] }};",
+            w.falls,
+            tasks.join(", "),
+            states.join(", ")
+        ));
+    }
+
+    /// A task as its app's store sees it.
+    fn task_body(&self, t: &TaskShape) -> String {
+        let lir = self.plan.lir;
+        let (id, body) = (string_literal(&lir.rule(t.task).info.qualified), string_literal(&t.body));
+        let runs = self.plan.state(t.runs);
+        // The names that `expand` gives the fields of a run.
+        let [end, number] = ["end", "number"].map(|name| match &lir.state(t.runs).ty {
+            LTy::Map(_, run) => self.plan.field_named(run, name),
+            _ => UNPRINTED,
+        });
+        format!(
+            "{{ task: {id}, body: {body}, living: (w) => w.{runs}.values().filter((r) => r.{end}.kind === \"Live\").map((r) => r.{number}) }}"
+        )
+    }
+
+    /// A state of the kernel, which the program as data does not name.
+    fn kernel_state(&mut self, s: &StateShape) -> String {
+        let state = self.plan.lir.state(s.id);
+        let (property, ty) = (self.plan.state(s.id), self.type_text(&state.ty));
+        format!(
+            "{{ name: {}, prop: {}, type: {}, set: (w, v) => {{ w.{property} = v as {ty}; }} }}",
+            string_literal(&s.key),
+            string_literal(property),
+            self.type_value(&state.ty),
+        )
+    }
+}
+
+fn stored(s: &StateShape) -> String {
+    format!("{{ state: {}, key: {} }}", string_literal(&s.qualified), string_literal(&s.key))
 }
 
 /// `src/main.ts`: the app, the program and the libraries, handed to the first, which runs the app.
@@ -84,8 +148,18 @@ fn main_file(plan: &Plan<'_>, app: &AppModel, runtimes: &Runtimes) -> Result<Pri
     let mut names = Vec::new();
     for runtime in runtimes.all() {
         let name = camel(&runtime.library);
-        out.file.value(&format!("src/lib/{}/index.ts", runtime.library), &name);
-        names.push(name);
+        // The runtime of an app in which something waits is a function of what does.
+        match runtime.get("waits").filter(|_| app.waits.is_some()) {
+            Some(dir) => {
+                out.file.value(&format!("src/lib/{}/{dir}/index.ts", runtime.library), &name);
+                out.file.value("src/app.ts", "waits");
+                names.push(format!("{name}(waits)"));
+            }
+            None => {
+                out.file.value(&format!("src/lib/{}/index.ts", runtime.library), &name);
+                names.push(name);
+            }
+        }
     }
     let start = out.rt("start");
     out.file.line(format!("{start}(app, program, [{}]);", names.join(", ")));

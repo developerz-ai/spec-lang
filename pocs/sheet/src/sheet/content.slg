@@ -1,0 +1,76 @@
+// sheet.content: what somebody typed into a cell, kept as what it means: a number, a text, TRUE or FALSE, a formula.
+
+use sheet.number;
+use sheet.number.Literal;
+use sheet.formula.Expr;
+use sheet.formula.truth_named;
+use sheet.formula.Ref;
+use sheet.reader;
+use sheet.writer;
+use sheet.value;
+use sheet.value.Value;
+use sheet.value.Trouble;
+
+@why("a longer text is no formula: somebody writes one by hand, and reading takes time")
+const longest: Int = 1000;
+
+pub type Content =
+  Figure(is: Literal)
+  | Words(is: Text)
+  | Answer(is: Bool)
+  | Formula(is: Expr)
+  | Unread(typed: Text);
+
+fn formula(typed: Text) -> Content = if typed.size > longest then Unread(typed)
+  else Formula(reader.read(typed.drop(1))) else Unread(typed);
+
+@why("nothing typed is nothing there; an apostrophe in front says that the rest is a text, whatever it looks like")
+@cases(
+  "" -> none,
+  "1.50" -> Some(Figure(Literal(150, places: 2))),
+  "20%" -> Some(Figure(Literal(20, places: 2))),
+  "true" -> Some(Answer(true)),
+  "two" -> Some(Words("two")),
+  " two " -> Some(Words(" two ")),
+  "'12" -> Some(Words("12")),
+  "'" -> Some(Words("")),
+  "=" -> Some(Unread("=")),
+  "=1+" -> Some(Unread("=1+")),
+  "= b2 " -> Some(Formula(At(Ref(2, col: 2)))),
+)
+pub fn read(typed: Text) -> Option[Content] = {
+  if typed == "" { return none; }
+  if typed.starts_with("'") { return Some(Words(typed.drop(1))); }
+  if typed.starts_with("=") { return Some(formula(typed)); }
+  return match (number.read(typed), truth_named(typed)) {
+    (Some(n), _) => Some(Figure(n));
+    (_, Some(on)) => Some(Answer(on));
+    _ => Some(Words(typed));
+  }
+}
+
+@why("what the formula bar shows: typed again, it is the same content, so a text that reads as something else gets its apostrophe")
+@cases(
+  Words("12") -> "'12",
+  Words("'12") -> "''12",
+  Words("") -> "'",
+  Words("two") -> "two",
+  Figure(Literal(-150, places: 2)) -> "-1.50",
+)
+@fails(DivByZero)
+pub fn text(c: Content) -> Text = match c {
+  Figure(n) => number.spelled(n);
+  Words(t) => if read(t) == Some(c) then t else "'{t}";
+  Answer(on) => value.flag_text(on);
+  Formula(e) => "={writer.text(e)}";
+  Unread(t) => t;
+}
+
+@why("what a content that reads nothing is worth by itself")
+pub fn alone(c: Content) -> Value = match c {
+  Figure(n) => Num(number.worth(n));
+  Words(t) => Str(t);
+  Answer(on) => Flag(on);
+  Formula(_) => Bad(Unreadable);
+  Unread(_) => Bad(Unreadable);
+}

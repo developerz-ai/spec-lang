@@ -1,0 +1,12 @@
+state count: Int = 0;
+
+@why("more is what counting is for")
+@guard(count < 9 else Full)
+rule more() = {
+  count = count + 1;
+}
+
+test one = {
+  more();
+  assert count == 1;
+}

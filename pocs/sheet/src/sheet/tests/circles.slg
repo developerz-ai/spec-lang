@@ -1,0 +1,59 @@
+// sheet.tests.circles: the way round a circle, asked first of who reads whom and nothing else, then of the sheet.
+
+use sheet.book;
+use sheet.cell.Cell;
+use sheet.circle.through;
+use sheet.plain;
+use sheet.value.Trouble;
+use sheet.value.Value;
+use sheet.tests.corner;
+use sheet.tests.corner.Spot;
+use sheet.tests.corner.Typed;
+
+@why("everything a cell needs, one step further each time until nothing is new")
+fn needs(start: Cell, reads: Map[Cell, Set[Cell]]) -> Set[Cell] = {
+  var known: Set[Cell] = reads.get(start) else Set();
+  var size = 0;
+  while size < known.size {
+    size = known.size;
+    for c in known.list { known = known + (reads.get(c) else Set()); }
+  }
+  return known;
+}
+
+fn as_cells(who: Map[Spot, Set[Spot]]) -> Map[Cell, Set[Cell]] = {
+  var found: Map[Cell, Set[Cell]] = Map();
+  for s in who.keys {
+    var those: Set[Cell] = Set();
+    for to in who[s].list { those.insert(corner.at(to)); }
+    found[corner.at(s)] = those;
+  }
+  return found;
+}
+
+@why("the way round that an error names is one: it begins at the cell that has the error, each cell of it reads the next, and the last the first. A cell that needs itself has one, and no other cell")
+test a_named_circle_is_one(who: Map[Spot, Set[Spot]]) = {
+  let reads = as_cells(who);
+  for s in who.keys {
+    let start = corner.at(s);
+    let way = through(start, reads: reads);
+    assert (way.size > 0) == (start in needs(start, reads: reads));
+    assert way == [] or way.first == start;
+    assert (0..<way.size).all(i => way[(i + 1) mod way.size] in (reads.get(way[i]) else Set()));
+  }
+}
+
+@why("the way round that a value names")
+pub fn ring(v: Value) -> List[Cell] = match v {
+  Bad(Circle(way)) => way;
+  _ => [];
+}
+
+type Typing(at: Spot, what: Typed);
+
+@why("whatever was typed before, a cell is said to go in a circle when it needs itself, and only then: one that reads a circle, or stands between two, has their error and is not in it")
+test in_a_circle_when_it_needs_itself(typed: List[Typing]) = {
+  for t in typed { corner.play(t.at, what: t.what); }
+  let reads = plain.reads(book.cells);
+  for c in book.values.keys { assert (c in ring(book.values[c])) == (c in needs(c, reads: reads)); }
+}

@@ -1,0 +1,5 @@
+# Here and not in Cargo.toml, because a machine's own ~/.cargo/config.toml goes before that one, and this goes before both.
+# Debug info was 30 of the 42 megabytes of a test binary, and there are 150 of them. A panic names its file and line without;
+# for a backtrace that does, too, run once with CARGO_PROFILE_DEV_DEBUG=line-tables-only.
+[profile.dev]
+debug = false

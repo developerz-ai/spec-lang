@@ -1,0 +1,55 @@
+// The laws of a split, and what other programs say of its hash.
+use ml;
+
+type Label = Good | Bad;
+
+@split(by: user, train: 80%, test: 20%)
+dataset Reviews(user: 1..=30, text: Text, label: Label);
+
+@split(by: (user, day), train: 50%, test: 50%)
+dataset Visits(user: 1..=5, day: 1..=5, page: Text);
+
+@why("what a model learned of somebody must not help it answer about them")
+law no_user_in_both(rows: List[Reviews]) =
+  Reviews.train(rows).rows.all(a => Reviews.test(rows).all(b => a.user != b.user));
+
+law no_visit_of_a_day_in_both(rows: List[Visits]) =
+  Visits.train(rows).rows.all(a => Visits.test(rows).all(b => (a.user, a.day) != (b.user, b.day)));
+
+law every_row_is_on_one_side(rows: List[Reviews]) =
+  rows.all(r =>
+    count(Reviews.train(rows).rows, of: r) + count(Reviews.test(rows), of: r) == count(rows, of: r))
+  and Reviews.train(rows).rows.size + Reviews.test(rows).size == rows.size;
+
+@why("else a model is judged tomorrow on what it learned today")
+law a_new_row_moves_no_other(rows: List[Reviews], more: List[Reviews]) =
+  Reviews.test(rows + more) == Reviews.test(rows) + Reviews.test(more)
+  and Reviews.train(rows + more).rows == Reviews.train(rows).rows + Reviews.train(more).rows;
+
+law a_larger_share_keeps_what_it_had(key: Text, a: 0..=10_000, b: 0..=10_000) =
+  a <= b and ml.is_for_training(key, train: end(a)) implies ml.is_for_training(key, train: end(b));
+
+law a_part_is_one_side_up_to_its_end(key: Text) =
+  not ml.is_for_training(key, train: end(ml.bucket(key)))
+  and ml.is_for_training(key, train: end(ml.bucket(key) + 1));
+
+fn end(part: Int) -> Decimal[4] = (part * 0.01%).round(half_even);
+
+fn count[T](rows: List[T], of: T) -> Int = rows.filter(it == of).size;
+
+// "a", "ab" and "abc" as in the tests of Go's hash/fnv; the empty one is the offset basis of the hash's authors.
+@cases(
+  ("") -> 0xcbf29ce484222325,
+  ("a") -> 0xaf63dc4c8601ec8c,
+  ("ab") -> 0x089c4407b545986a,
+  ("abc") -> 0xe71fa2190541574b,
+)
+test the_hash_is_fnv1a(of: Text) = {
+  return ml.fnv1a(of.bytes);
+}
+
+// Counted by a program in Python that shares nothing with this one.
+@cases((100, 80%) -> 80, (1000, 80%) -> 799, (1000, 50%) -> 499)
+test a_share_is_what_it_says(users: 1..=1000, train: ml.Share) = {
+  return (1..=users).filter(u => ml.is_for_training("{u}", train: train)).size;
+}

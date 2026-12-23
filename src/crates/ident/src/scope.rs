@@ -23,15 +23,29 @@ impl<'p> Scope<'p> {
         m.decls.iter().for_each(|d| scope.declaration(p, *d));
         for u in &m.uses {
             match u {
-                UseItem::Module { alias, module, .. } => scope.add(alias, Meaning::Module(*module)),
+                UseItem::Module { alias, module, .. } => {
+                    scope.add(alias, Meaning::Module(*module));
+                    let words = p.module(*module).decls.iter().filter(|d| p.comes_through(**d, u));
+                    words.for_each(|d| scope.declaration(p, *d));
+                }
                 UseItem::Decl { decl, .. } => scope.declaration(p, *decl),
                 UseItem::Vocabulary { .. } => {}
             }
         }
         for lib in m.vocabularies.iter().filter_map(|name| p.library(name)) {
             scope.add(&lib.name, Meaning::Library(&lib.name));
-            lib.notes.iter().for_each(|n| scope.add(&n.name, Meaning::Library(&n.library)));
-            lib.handlers.iter().map(|h| p.handler(*h)).for_each(|h| scope.add(&h.name, Meaning::Library(&h.library)));
+            let notes = p.words(lib).offered_notes().map(|n| &p.note(n).info);
+            let words = notes.chain(p.library_handlers(lib).map(|h| &p.handler(h).info));
+            words.for_each(|w| scope.add(&w.name, Meaning::Library(p.declared_by(w))));
+            for d in &p.words(lib).decls {
+                let own = |name| Meaning::Library(p.declared_by(name));
+                scope.add(&p.info(*d).name, own(p.info(*d)));
+                if let DeclRef::Type(t) = d
+                    && let TypeDef::Sum(variants) = &p.ty(*t).def
+                {
+                    variants.iter().for_each(|v| scope.add(&v.name, own(p.info(*d))));
+                }
+            }
         }
         scope
     }

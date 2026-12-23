@@ -1,0 +1,13 @@
+type Floor = 1..=9;
+type Lift(at: Floor, doors: 1..<3);
+state lift: Lift = Lift(1, doors: 1);
+const TOP: Int = 9;
+@guard(1 <= to <= 9 else NoSuchFloor) //~ W-LINT-DEAD-GUARD
+rule call(to: Floor) = { lift.at = to; }
+@guard(to > TOP else TooLow) //~ W-LINT-DEAD-GUARD
+rule fly(to: Floor) = { lift.at = to; }
+@guard(lift.doors < 3 and to >= 0 else Stuck) //~ W-LINT-DEAD-GUARD
+rule open(to: Floor) = { lift.at = to; }
+@guard(to != lift.at else Here, to < TOP else Closed, lift.doors <= 1 else Wide)
+rule go(to: Floor) = { lift.at = to; }
+test moves = { call(3); open(5); go(4); assert lift.at == 4; fly(2) -> fail TooLow; }

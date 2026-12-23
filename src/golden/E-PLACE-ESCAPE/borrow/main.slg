@@ -1,0 +1,2 @@
+fn kept(n: Int) -> Int = { let m = ref n; return m; } //~ E-PLACE-ESCAPE
+fn many(n: Int) -> Int = [ref n].size; //~ E-PLACE-ESCAPE

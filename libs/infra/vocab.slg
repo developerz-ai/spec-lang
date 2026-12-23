@@ -1,0 +1,203 @@
+// infra: what a program runs on, declared so that a rehearsal goes wrong before the real thing does.
+// `@backup(every: 1h, keep: 30d) database Orders(..)` takes backups by itself, and `Orders.restore(Latest)` reads one back.
+
+use vocab;
+
+pub type Engine = postgres | mysql;
+
+@why("the part of the world whose laws hold for the data")
+pub type Region = eu | us | asia;
+
+@why("what will be made, for a person who reviews it and for the laws a program has about all it runs on")
+pub type Plan(name: Text, region: Option[Region], encrypted: Bool, backups: Option[Schedule]);
+
+@why("which backup to read back: the newest, or the newest from no later than a time, to go behind a mistake")
+pub type Which = Latest | By(t: Time);
+
+@why("a second database beside the first, made from a backup, until somebody destroys it")
+pub type Copy(from: Time, age: Time, holds: Text);
+
+@why("where the data lies; without it, wherever the account says")
+@allows(database)
+note region(is: Region);
+
+@why("whoever finds the disk cannot read it")
+@allows(database)
+note encrypted();
+
+@why("a backup at every multiple of `every`; one that is older than `keep` goes")
+@allows(database)
+note backup(every: Time where self > 0s, keep: Time);
+
+@uses(infra.write, infra.restore)
+handler infra {
+  @why("asks for a backup. Nobody hears whether it is any good: only reading it back tells")
+  @uses(infra.write)
+  rule snapshot(of: Text, at: Time);
+
+  @uses(infra.write)
+  rule expire(of: Text, before: Time);
+
+  @why("a copy from the backup of that time; the same one when it is asked for twice")
+  @uses(infra.restore)
+  @fails(Unreachable)
+  task make(of: Text, from: Time);
+
+  @why("what a copy holds, none when its backup is no good")
+  @uses(infra.restore)
+  @fails(Unreachable)
+  task read(of: Text, from: Time) -> Option[Text];
+
+  @uses(infra.restore)
+  @fails(Unreachable)
+  task destroy(of: Text, from: Time);
+
+  @why("what a database holds from here on, for a test that wants it back")
+  test hold(of: Text, what: Text);
+
+  @why("the backup of that time turns out to be no good")
+  test spoil(of: Text, at: Time);
+
+  @why("the copies that nobody destroyed: each of them costs money")
+  test copies -> Set[(Text, Time)];
+}
+
+@why("a store of rows that a cloud runs, with backups that can be read back")
+@allows(module)
+kind database(data: List[Field]) {
+  pub type this(data);
+
+  @why("what the cloud calls it")
+  pub const name: Text = path(this);
+
+  pub const plan: Plan = Plan(
+    path(this),
+    region: if given(region) then Some(region.is) else none,
+    encrypted: given(encrypted),
+    backups: if given(backup) then Some(Times(backup.every, keep: backup.keep)) else none,
+  );
+
+  @why("the backups that were asked for and are not too old, the newest last")
+  pub state backups: List[Backup];
+
+  @when(given(backup))
+  @why("nobody has to remember it")
+  @on(every(backup.every))
+  @uses(this.backups.write, infra.write, clock.read)
+  pub rule back_up() = {
+    this.backups = kept(this.backups, keep: backup.keep, at: now()) + [Backup(now())];
+    infra.snapshot(this.name, at: now());
+    infra.expire(this.name, before: now() - backup.keep);
+  }
+
+  @why("a copy beside the database, which goes on; whoever asked for it destroys it")
+  @uses(this.backups.read, infra.restore, clock.read)
+  @fails(NoBackup, Unreachable, Unreadable)
+  pub task restore(which: Which) -> Copy = {
+    let from = (chosen(this.backups, which: which) else fail NoBackup).at;
+    infra.make(this.name, from: from);
+    match infra.read(this.name, from: from) {
+      Some(holds) => { return Copy(from, age: now() - from, holds: holds); }
+      none => {
+        infra.destroy(this.name, from: from);
+        fail Unreadable;
+      }
+    }
+  }
+
+  @uses(infra.restore)
+  @fails(Unreachable)
+  pub task destroy(copy: Copy) = {
+    infra.destroy(this.name, from: copy.from);
+  }
+}
+
+@why("how many of it run: never fewer than `least`, never more than `most`")
+@allows(service)
+note replicas(least: 1..=1000, most: 1..=1000);
+
+@why("as many as keep each at this share of what it can carry, between the bounds of `@replicas`")
+@allows(service)
+note scale(percent: 1..=100);
+
+@why("the requests that one of it answers in a second")
+@allows(service)
+note carries(per_second: 1..=1_000_000);
+
+@why("how long a dead one is still asked, and how long after that another one answers")
+@allows(service)
+note ready(notice: Time, start: Time);
+
+@why("how long one that has to go may take to end what it has begun; without it, what is under way is lost. One that dies ends nothing")
+@allows(service)
+note drain(longest: Time);
+
+@why("said for the cluster, which finds a node with that much to spare, in processors; nothing here changes with it")
+@allows(service)
+note cpu(least: Decimal, most: Decimal);
+
+@why("said for the cluster, which finds a node with that much to spare; nothing here changes with it")
+@allows(service)
+note memory(least: Int, most: Int);
+
+@uses(cluster.read)
+handler cluster {
+  @why("requests in a second")
+  @uses(cluster.read)
+  fn load -> Int;
+
+  @why("the share of the requests of the last `over` that nobody answered")
+  @uses(cluster.read)
+  fn failing(service: Stand, over: Time) -> Decimal;
+
+  @why("this node dies, with all that runs on it: what was begun there is lost, and it is asked until somebody notices")
+  test kill(node: Int);
+
+  @why("this node is taken away on purpose, for repair or for a new version: it is not asked any more, and ends what it has begun as far as `@drain` lets it")
+  test retire(node: Int);
+}
+
+@why("a program that answers requests, in as many copies as its load asks for, spread over the nodes of a cluster")
+@allows(module)
+kind service(data: List[Field]) {
+  pub type this(data);
+
+  @why("what a network calls it")
+  pub const name: Text = path(this);
+
+  const size: Size = Bounds(replicas.least, most: replicas.most);
+
+  @why("how many run under the load of now")
+  @uses(cluster.read)
+  pub fn pods() -> Int = wanted(
+    cluster.load,
+    each: carries.per_second,
+    percent: if given(scale) then scale.percent else 100,
+    size: this.size,
+  );
+
+  @why("the share of the requests of the last `over` that nobody answered")
+  @uses(cluster.read)
+  pub fn failing(over: Time) -> Decimal = cluster.failing(
+    Stand(
+      this.pods(),
+      each: carries.per_second,
+      notice: ready.notice,
+      start: ready.start,
+      ends: if given(drain) then drain.longest else 0s,
+    ),
+    over: over,
+  );
+}
+
+@why("who may call whom; what it does not name is denied")
+@allows(module)
+kind network -> List[(Text, Text)] {
+  pub const this: List[(Text, Text)] = body;
+
+  @why("each way from one to the other that passes nobody twice, both ends included")
+  pub fn paths(from: Text, to: Text) -> List[List[Text]] = ways(this, from: from, to: to);
+}
+
+@why("what an app puts on a cluster, and who may call whom there")
+app Infra(services: [service] = [], networks: [network] = []);

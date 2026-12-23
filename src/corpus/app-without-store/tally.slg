@@ -1,0 +1,40 @@
+// app-without-store pins: an app that names no `@store` keeps nothing between two calls, whatever the environment says.
+
+use cli;
+
+state marks: Int = 2;
+
+@why("one more, and how many that makes")
+@uses(marks.write, out.write)
+@on(cli("mark"))
+@guard(marks < 3 else Full)
+rule mark() = {
+  marks = marks + 1;
+  out.line("{marks}");
+}
+
+test one_more_and_it_is_full = {
+  mark();
+  mark() -> fail Full;
+  out.text -> "3\n";
+}
+
+@why("the tally as one static binary")
+@target(rust)
+@bin("tally-marks")
+app TallyRust(rules: [mark]);
+
+@why("the tally as a Bun program")
+@target(bun)
+@bin("tally-marks")
+app TallyBun(rules: [mark]);
+
+@why("the tally as a Ruby program")
+@target(ruby)
+@bin("tally-marks")
+app TallyRuby(rules: [mark]);
+
+@why("the tally as one static binary")
+@target(cpp)
+@bin("tally-marks")
+app TallyCpp(rules: [mark]);

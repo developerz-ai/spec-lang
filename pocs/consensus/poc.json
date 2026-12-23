@@ -1,0 +1,9 @@
+{
+  "tools": ["rust", "ruby", "cpp"],
+  "programs": {
+    "rust": "gen/rust/target/release/raft",
+    "bun": "gen/bun/dist/raft",
+    "ruby": "gen/ruby/exe/raft",
+    "cpp": "gen/cpp/build/raft"
+  }
+}

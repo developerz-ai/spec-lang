@@ -7,7 +7,7 @@
 
 use spec_lang_ir::refs::{self, Phase, RefKind};
 use spec_lang_ir::{
-    Block, DeclRef, Expect, Expr, Place, PlaceRoot, PlaceStep, Program, Stmt, StmtKind, Ty, TypeDef, TypeId,
+    Block, DeclRef, Expect, Expr, Place, PlaceRoot, PlaceStep, Program, Stmt, StmtKind, Ty, TyText, TypeDef, TypeId,
 };
 use spec_lang_syntax::Span;
 use std::collections::{BTreeSet, HashMap};
@@ -24,9 +24,33 @@ pub enum Kind {
     Test,
     Law,
     App,
+    Event,
+    Flow,
+    Handler,
+    Note,
+    Kind,
+    Device,
 }
 
 impl Kind {
+    /// In the order they are listed.
+    pub const ALL: [Kind; 14] = [
+        Kind::Type,
+        Kind::Const,
+        Kind::State,
+        Kind::Fn,
+        Kind::Rule,
+        Kind::Test,
+        Kind::Law,
+        Kind::App,
+        Kind::Event,
+        Kind::Flow,
+        Kind::Handler,
+        Kind::Note,
+        Kind::Kind,
+        Kind::Device,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Kind::Type => "type",
@@ -37,6 +61,12 @@ impl Kind {
             Kind::Test => "test",
             Kind::Law => "law",
             Kind::App => "app",
+            Kind::Event => "event",
+            Kind::Flow => "flow",
+            Kind::Handler => "handler",
+            Kind::Note => "note",
+            Kind::Kind => "kind",
+            Kind::Device => "device",
         }
     }
 }
@@ -104,6 +134,12 @@ fn kind_of(r: DeclRef) -> Kind {
         DeclRef::Test(_) => Kind::Test,
         DeclRef::Law(_) => Kind::Law,
         DeclRef::App(_) => Kind::App,
+        DeclRef::Event(_) => Kind::Event,
+        DeclRef::Flow(_) => Kind::Flow,
+        DeclRef::Handler(_) | DeclRef::Pretend(_) => Kind::Handler,
+        DeclRef::Note(_) => Kind::Note,
+        DeclRef::Kind(_) => Kind::Kind,
+        DeclRef::Device(_) => Kind::Device,
     }
 }
 
@@ -232,24 +268,7 @@ impl<'p> Facts<'p> {
 
     /// A type as it is written, names resolved to their declarations.
     pub fn ty_text(&self, ty: &Ty) -> String {
-        match ty {
-            Ty::Unit => "()".to_string(),
-            Ty::Bool => "Bool".to_string(),
-            Ty::Int => "Int".to_string(),
-            Ty::Text => "Text".to_string(),
-            Ty::Named(id) => self.short_of(DeclRef::Type(*id)),
-            Ty::Option(t) => format!("Option[{}]", self.ty_text(t)),
-            Ty::List(t) => format!("List[{}]", self.ty_text(t)),
-            Ty::Set(t) => format!("Set[{}]", self.ty_text(t)),
-            Ty::Map(k, v) => format!("Map[{}, {}]", self.ty_text(k), self.ty_text(v)),
-            Ty::Tuple(ts) => format!("({})", ts.iter().map(|t| self.ty_text(t)).collect::<Vec<_>>().join(", ")),
-            Ty::Range { lo, hi, inclusive } => format!("{lo}{}{hi}", if *inclusive { "..=" } else { "..<" }),
-            Ty::Where(base, claim) => format!("{} where {}", self.ty_text(base), self.src(claim.expr.span)),
-            Ty::Trace(rules) => {
-                let names: Vec<String> = rules.iter().map(|r| self.short_of(DeclRef::Rule(*r))).collect();
-                format!("Trace[{}]", names.join(" | "))
-            }
-        }
+        TyText { p: self.p, name: &|d| self.short_of(d), claim: &text::one_line }.ty(ty)
     }
 
     /// The type under claims and aliases: `Title` gives `Text`, `Task` stays `Task`.
@@ -257,7 +276,7 @@ impl<'p> Facts<'p> {
         let mut t = ty.strip_claims();
         for _ in 0..64 {
             match t {
-                Ty::Named(id) => match &self.p.ty(*id).def {
+                Ty::Named(id, _) => match &self.p.ty(*id).def {
                     TypeDef::Alias(inner) => t = inner.strip_claims(),
                     _ => return t,
                 },
@@ -270,7 +289,7 @@ impl<'p> Facts<'p> {
     /// The sum type a type is, if it is one.
     pub fn sum_of(&self, ty: &Ty) -> Option<TypeId> {
         match self.underlying(ty) {
-            Ty::Named(id) if matches!(self.p.ty(*id).def, TypeDef::Sum(_)) => Some(*id),
+            Ty::Named(id, _) if matches!(self.p.ty(*id).def, TypeDef::Sum(_)) => Some(*id),
             _ => None,
         }
     }
@@ -278,7 +297,7 @@ impl<'p> Facts<'p> {
     /// The record type a type is, if it is one.
     pub fn record_of(&self, ty: &Ty) -> Option<TypeId> {
         match self.underlying(ty) {
-            Ty::Named(id) if matches!(self.p.ty(*id).def, TypeDef::Record(_)) => Some(*id),
+            Ty::Named(id, _) if matches!(self.p.ty(*id).def, TypeDef::Record(_)) => Some(*id),
             _ => None,
         }
     }
@@ -301,7 +320,7 @@ impl<'p> Facts<'p> {
             ty = match (step, self.underlying(ty)) {
                 (PlaceStep::Index(_), Ty::Map(_, v)) => v,
                 (PlaceStep::Index(_), Ty::List(t)) => t,
-                (PlaceStep::Field(f), Ty::Named(id)) => match &self.p.ty(*id).def {
+                (PlaceStep::Field(f), Ty::Named(id, _)) => match &self.p.ty(*id).def {
                     TypeDef::Record(fields) => &fields.iter().find(|x| &x.name == f)?.ty,
                     _ => return None,
                 },
@@ -327,9 +346,11 @@ pub fn each_stmt<'a>(b: &'a Block, out: &mut Vec<&'a Stmt>) {
                 each_stmt(then, out);
                 els.iter().for_each(|e| each_stmt(e, out));
             }
+            StmtKind::Match { arms, .. } => arms.iter().for_each(|a| each_stmt(&a.body, out)),
             StmtKind::Let { .. }
             | StmtKind::Assign { .. }
             | StmtKind::Mutate { .. }
+            | StmtKind::MemberCall { .. }
             | StmtKind::Expr(_)
             | StmtKind::Return(_)
             | StmtKind::Assert(_)
@@ -350,14 +371,18 @@ pub fn stmt_exprs<'a>(s: &'a Stmt, out: &mut Vec<&'a Expr>) {
             place_exprs(place, out);
             out.extend(args);
         }
-        StmtKind::Expr(e) | StmtKind::Assert(e) => out.push(e),
+        StmtKind::MemberCall { place, args, .. } => {
+            place_exprs(place, out);
+            out.extend(args.iter().map(|a| &a.value));
+        }
+        StmtKind::Expr(e) | StmtKind::Assert(e) | StmtKind::Match { scrutinee: e, .. } => out.push(e),
         StmtKind::Return(e) => out.extend(e),
         StmtKind::For { iter: e, .. } | StmtKind::While { cond: e, .. } | StmtKind::If { cond: e, .. } => out.push(e),
         StmtKind::Expect { subject, expect } => {
             out.push(subject);
             match expect {
                 Expect::Value(v) => out.push(v),
-                Expect::Fail(f) => out.extend(&f.args),
+                Expect::Fail(f) => out.extend(f.args.iter().flatten()),
             }
         }
     }

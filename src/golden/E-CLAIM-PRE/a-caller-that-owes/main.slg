@@ -1,0 +1,10 @@
+// A caller that does not keep the `@pre` stops, and `else` does not take that for a failure.
+
+@pre(n > 0) //~ E-CLAIM-PRE
+fn nth(xs: List[Int], n: Int) -> Int = xs[n - 1];
+
+test the_caller_answers = {
+  assert nth([4, 5], n: 2) == 5;
+  assert (nth([4, 5], n: 3) else 0) == 0;
+  assert (nth([4, 5], n: 0) else 0) == 0;
+}

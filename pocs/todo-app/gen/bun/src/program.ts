@@ -220,6 +220,9 @@ export const todoLawsNumbersBelowNextLaw: rt.LawInfo<World> = {
     todoBoardClearRule,
     todoBoardStatsRule,
   ],
+  wholeDecides: true,
+  startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
+  bindsStored: true,
   body: (_w, a) => laws.numbersBelowNext(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -238,6 +241,9 @@ export const todoLawsNextOnlyGrowsLaw: rt.LawInfo<World> = {
     todoBoardClearRule,
     todoBoardStatsRule,
   ],
+  wholeDecides: true,
+  startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
+  bindsStored: false,
   body: (_w, a) => laws.nextOnlyGrows(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -259,6 +265,9 @@ export const todoLawsOthersUntouchedLaw: rt.LawInfo<World> = {
     todoBoardClearRule,
     todoBoardStatsRule,
   ],
+  wholeDecides: true,
+  startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
+  bindsStored: false,
   body: (_w, a) => laws.othersUntouched(a[0] as rt.Trace<WorldValue>, a[1] as bigint),
 };
 
@@ -284,6 +293,9 @@ export const todoLawsClearKeepsEveryOpenTaskLaw: rt.LawInfo<World> = {
     todoBoardClearRule,
     todoBoardStatsRule,
   ],
+  wholeDecides: true,
+  startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
+  bindsStored: false,
   body: (_w, a) => laws.clearKeepsEveryOpenTask(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -302,6 +314,9 @@ export const todoLawsReadsChangeNothingLaw: rt.LawInfo<World> = {
     todoBoardClearRule,
     todoBoardStatsRule,
   ],
+  wholeDecides: true,
+  startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
+  bindsStored: false,
   body: (_w, a) => laws.readsChangeNothing(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -327,6 +342,9 @@ export const todoLawsRefusalChangesNothingLaw: rt.LawInfo<World> = {
     todoBoardClearRule,
     todoBoardStatsRule,
   ],
+  wholeDecides: true,
+  startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
+  bindsStored: false,
   body: (_w, a) => laws.refusalChangesNothing(a[0] as rt.Trace<WorldValue>),
 };
 
@@ -352,6 +370,9 @@ export const todoLawsStoredUnderItsNumberLaw: rt.LawInfo<World> = {
     todoBoardClearRule,
     todoBoardStatsRule,
   ],
+  wholeDecides: true,
+  startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
+  bindsStored: true,
   body: (_w, a) => laws.storedUnderItsNumber(a[0] as rt.Trace<WorldValue>),
 };
 

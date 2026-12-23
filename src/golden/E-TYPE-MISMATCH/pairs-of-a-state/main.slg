@@ -1,0 +1,11 @@
+// Two traces of one law compare two runs of the same rules, also where a state stands for them.
+state n: Int = 0;
+rule up() = { n = n + 1; }
+rule down() = { n = n - 1; }
+
+law like(a: Trace[n], b: Trace[down | up]) = a.steps == b.steps implies a.states.size == b.states.size;
+
+law unlike(a: Trace[n], b: Trace[up]) = //~ E-TYPE-MISMATCH
+  a.steps == b.steps implies a.states.size == b.states.size;
+
+test moves = { up(); down(); assert n == 0; }

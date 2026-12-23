@@ -1,0 +1,49 @@
+{
+ "name": "flows",
+ "about": "A flow: only its edges are moves of the field; an edge with `after` is taken by itself.",
+ "flow": [
+  {"from": "A", "to": "B", "via": "open"},
+  {"from": "A", "to": "B", "via": "twice"},
+  {"from": "B", "to": "B", "via": "again"},
+  {"from": "B", "to": "C", "after": 172800000000000},
+  {"from": "A", "to": "C", "after": 604800000000000},
+  {"from": "A", "to": "C", "via": "close"},
+  {"from": "B", "to": "A", "via": "whole"}
+ ],
+ "decls": [
+  {"kind": "rule", "name": "tell", "params": [], "body": [["log", "now {now}"]]},
+  {"kind": "rule", "name": "put", "params": [["n", [0, 3]]], "body": [["put", "n", "A"], ["log", "put {n}"]]},
+  {"kind": "rule", "name": "whole", "params": [["n", [0, 3]]], "body": [["put", "n", "A"], ["log", "whole {n}"]]},
+  {"kind": "rule", "name": "appear", "params": [["n", [0, 3]]], "body": [["put", "n", "C"], ["log", "appear {n}"]]},
+  {"kind": "rule", "name": "open", "params": [["n", [0, 3]]], "body": [["log", "open {n}"], ["move", "n", "B"]]},
+  {"kind": "rule", "name": "again", "params": [["n", [0, 3]]], "body": [["move", "n", "B"], ["log", "again {n}"]]},
+  {"kind": "rule", "name": "close", "params": [["n", [0, 3]]], "body": [["move", "n", "C"], ["log", "close {n}"]]},
+  {"kind": "rule", "name": "remove", "params": [["n", [0, 3]]], "body": [["drop", "n"], ["log", "remove {n}"]]},
+  {"kind": "rule", "name": "twice", "params": [["n", [0, 3]]], "body": [["move", "n", "B"], ["move", "n", "B"]]},
+  {"kind": "rule", "name": "outer", "params": [["n", [0, 3]]], "body": [["do", ["call", "open", ["n"]]], ["log", "outer {n}"]]},
+  {"kind": "rule", "name": "daily", "params": [], "body": [["log", "daily {now}"]], "on": [["every", 172800000000000]]}
+ ],
+ "durations": [0, 1, 172800000000000, 604800000000000],
+ "laws": [
+  {"name": "w1", "trace": ["put", "open", "again", "whole", "remove"], "says": "counts", "timed": true, "starts": ["tell", "put", "whole", "appear", "open", "again", "close", "remove", "twice", "outer"], "mentions": [0, 1, 3]},
+  {"name": "w2", "trace": ["put", "open", "again", "whole", "remove"], "says": "counts", "timed": true, "starts": ["tell", "put", "whole", "appear", "open", "again", "close", "remove", "twice", "outer"], "mentions": [0, 1, 3]},
+  {"name": "w3", "trace": ["put", "open", "again", "whole", "remove"], "says": "counts", "timed": true, "starts": ["tell", "put", "whole", "appear", "open", "again", "close", "remove", "twice", "outer"], "mentions": [0, 1, 3]},
+  {"name": "w4", "trace": ["put", "open", "again", "whole", "remove"], "says": "counts", "timed": true, "starts": ["tell", "put", "whole", "appear", "open", "again", "close", "remove", "twice", "outer"], "mentions": [0, 1, 3]},
+  {"name": "the_first_rows_are_placed", "trace": ["tell"], "says": "placed", "timed": true, "starts": ["tell", "put", "whole", "appear", "again", "close", "remove", "twice", "outer"], "mentions": [0, 3]}
+ ],
+ "tests": [
+  {"name": "an_edge_is_a_move", "given": [], "steps": [{"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["call", "open", [1]], "gives": ["ok", null], "log": ["open 1"]}, {"do": ["call", "open", [1]], "gives": ["fail", "IllegalMove"], "log": []}, {"do": ["call", "close", [1]], "gives": ["fail", "IllegalMove"], "log": []}]},
+  {"name": "a_missing_row", "given": [], "steps": [{"do": ["call", "open", [1]], "gives": ["fail", "Missing"], "log": []}, {"do": ["call", "remove", [1]], "gives": ["ok", null], "log": ["remove 1"]}]},
+  {"name": "any_variant_may_appear", "given": [], "steps": [{"do": ["call", "appear", [1]], "gives": ["ok", null], "log": ["appear 1"]}, {"do": ["call", "open", [1]], "gives": ["fail", "IllegalMove"], "log": []}, {"do": ["call", "remove", [1]], "gives": ["ok", null], "log": ["remove 1"]}, {"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}]},
+  {"name": "a_whole_row_moves_where_it_differs", "given": [], "steps": [{"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["call", "open", [1]], "gives": ["ok", null], "log": ["open 1"]}, {"do": ["call", "put", [1]], "gives": ["fail", "IllegalMove"], "log": []}, {"do": ["call", "whole", [1]], "gives": ["ok", null], "log": ["whole 1"]}]},
+  {"name": "a_self_move_needs_an_edge", "given": [], "steps": [{"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["call", "again", [1]], "gives": ["fail", "IllegalMove"], "log": []}, {"do": ["call", "twice", [1]], "gives": ["fail", "IllegalMove"], "log": []}, {"do": ["call", "open", [1]], "gives": ["ok", null], "log": ["open 1"]}, {"do": ["call", "again", [1]], "gives": ["ok", null], "log": ["again 1"]}]},
+  {"name": "the_innermost_rule_moves", "given": [], "steps": [{"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["call", "outer", [1]], "gives": ["ok", null], "log": ["open 1", "outer 1"]}]},
+  {"name": "a_deadline", "given": [], "steps": [{"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["call", "open", [1]], "gives": ["ok", null], "log": ["open 1"]}, {"do": ["advance", 172799999999999], "gives": null, "log": []}, {"do": ["call", "again", [1]], "gives": ["ok", null], "log": ["again 1"]}, {"do": ["advance", 172799999999999], "gives": null, "log": ["daily 172800000000000"]}, {"do": ["advance", 1], "gives": null, "log": []}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 345599999999999"]}]},
+  {"name": "a_deadline_loses_no_race", "given": [], "steps": [{"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["advance", 518400000000000], "gives": null, "log": ["daily 172800000000000", "daily 345600000000000", "daily 518400000000000"]}, {"do": ["conflict", 5], "gives": null, "log": []}, {"do": ["advance", 86400000000000], "gives": null, "log": []}, {"do": ["call", "put", [2]], "gives": ["fail", "Contended"], "log": []}, {"do": ["call", "put", [2]], "gives": ["ok", null], "log": ["put 2"]}]},
+  {"name": "a_move_voids_it", "given": [], "steps": [{"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["advance", 518400000000000], "gives": null, "log": ["daily 172800000000000", "daily 345600000000000", "daily 518400000000000"]}, {"do": ["call", "open", [1]], "gives": ["ok", null], "log": ["open 1"]}, {"do": ["advance", 86400000000000], "gives": null, "log": []}, {"do": ["advance", 86400000000000], "gives": null, "log": ["daily 691200000000000"]}]},
+  {"name": "a_new_row_starts_anew", "given": [], "steps": [{"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["advance", 518400000000000], "gives": null, "log": ["daily 172800000000000", "daily 345600000000000", "daily 518400000000000"]}, {"do": ["call", "remove", [1]], "gives": ["ok", null], "log": ["remove 1"]}, {"do": ["call", "put", [1]], "gives": ["ok", null], "log": ["put 1"]}, {"do": ["advance", 518400000000000], "gives": null, "log": ["daily 691200000000000", "daily 864000000000000", "daily 1036800000000000"]}, {"do": ["advance", 86400000000000], "gives": null, "log": []}]},
+  {"name": "by_place_at_one_time", "given": [["rows", [[0, "A"], [1, "B"], [2, "B"]]]], "steps": [{"do": ["advance", 172800000000000], "gives": null, "log": ["daily 172800000000000"]}, {"do": ["advance", 604800000000000], "gives": null, "log": ["daily 345600000000000", "daily 518400000000000", "daily 691200000000000"]}]},
+  {"name": "given_rows_begin_at_that_time", "given": [["at", 259200000000000], ["rows", [[1, "B"], [2, "B"]]]], "steps": [{"do": ["advance", 172799999999999], "gives": null, "log": ["daily 345600000000000"]}, {"do": ["call", "again", [1]], "gives": ["ok", null], "log": ["again 1"]}, {"do": ["advance", 172800000000000], "gives": null, "log": ["daily 518400000000000"]}]},
+  {"name": "over_time", "given": [["at", 259200000000000], ["rows", [[1, "A"]]]], "steps": [{"do": ["advance", 86400000000000], "gives": null, "log": ["daily 345600000000000"]}, {"do": ["at", 2592000000000000], "gives": null, "log": []}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 2592000000000000"]}, {"do": ["advance", 0], "gives": null, "log": []}, {"do": ["call", "tell", []], "gives": ["ok", null], "log": ["now 2592000000000000"]}]}
+ ]
+}

@@ -3,9 +3,10 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use super::codec::{self, TaskView, Unreadable};
-use super::lock::{self, Lock, LockError, Mode, Patience};
+use super::lock::{self, Lock, LockError, Mode, PATIENCE};
 use super::path::sibling;
 use super::{StoreError, atomic};
 use crate::board::World;
@@ -14,15 +15,15 @@ use crate::board::World;
 #[derive(Clone, Debug)]
 pub struct Store {
     path: PathBuf,
-    patience: Patience,
+    patience: Duration,
 }
 
 impl Store {
     pub fn at(path: PathBuf) -> Self {
-        Self::with_patience(path, Patience::CONTRACT)
+        Self::with_patience(path, PATIENCE)
     }
 
-    pub fn with_patience(path: PathBuf, patience: Patience) -> Self {
+    pub fn with_patience(path: PathBuf, patience: Duration) -> Self {
         Self { path, patience }
     }
 

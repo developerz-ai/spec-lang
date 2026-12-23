@@ -1,0 +1,32 @@
+// A law's other parameters are drawn with the call in reach that led to a world: also one that nobody made, of a listener
+// or of a timer.
+
+event bought(name: Text, cents: 0..=100000);
+
+state total: Int = 0;
+state names: List[Text];
+state beats: Int = 0;
+
+rule buy(n: 1..=9) = {
+  bought.emit("order {n * 37}", n * 1301);
+}
+
+@on(bought)
+rule count(name: Text, cents: Int) = {
+  total = total + cents;
+  names.push(name);
+}
+
+@on(every(10s))
+rule beat(by: Int = 7) = {
+  beats = beats + by;
+}
+
+// False, for a name that only a listener's call or a state holds.
+law nobody_is(t: Trace[buy], name: Text) = t.states.all(s => not (name in s.names));
+
+// False, for the number of a call that a trace causes.
+law no_such_price(t: Trace[buy], cents: 0..=100000) =
+  t.steps.all(s => not s.event.is(count(_, cents: _)) or s.after.total != cents);
+
+law time_passes(t: Trace[beat], n: Int) = t.states.all(s => s.beats >= 0 or s.beats == n);

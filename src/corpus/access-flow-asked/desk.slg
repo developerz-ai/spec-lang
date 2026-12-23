@@ -1,0 +1,88 @@
+// Who may move a ticket where only the run knows which: each move is asked about where it is made, of the ticket and the
+// desk as they are before that one write.
+
+type Person = Ann | Bob | Cid;
+type Status = Open | Shut | Lost;
+type Ticket(owner: Person, status: Status = Open);
+
+state tickets: Map[1..=3, Ticket];
+state shut: Int = 0;
+
+fn owns(by: Person, t: Ticket) -> Bool = t.owner == by;
+
+fn first(by: Person) -> Bool = by == Ann and tickets.values.all(it.status == Open);
+
+@edge(Open -> Shut, via: shut_open, by: owns)
+@edge(Open -> Shut, via: shut_from, by: owns)
+@edge(Open -> Lost, via: lose, by: first)
+flow Life(at: Ticket.status);
+
+rule file(owner: Person, id: 1..=3) = {
+  tickets[id] = Ticket(owner: owner);
+}
+
+@access(true)
+rule shut_open(by: Person) = {
+  for id in tickets.keys {
+    if tickets[id].status == Open {
+      tickets[id].status = Shut;
+      shut = shut + 1;
+    }
+  }
+}
+
+// It leaves when nothing is to do, so that it moves the ticket is not certain, and nobody is asked before.
+@access(true)
+rule shut_from(by: Person, id: 1..=3, open: Bool) = {
+  if not open { return; }
+  tickets[id].status = Shut;
+}
+
+// The ticket itself is written, with all that is in it.
+@access(true)
+rule lose(by: Person, id: 1..=3) = {
+  tickets[id] = tickets[id].with(status: Lost);
+}
+
+test each_move_is_asked_about = {
+  file(Ann, id: 1);
+  file(Ann, id: 3);
+  shut_open(Ann);
+  assert shut == 2;
+  file(Bob, id: 2);
+  shut_open(Ann) -> fail Forbidden;
+  shut_open(Bob);
+  assert tickets.values.map(it.status) == [Shut, Shut, Shut];
+  assert shut == 3;
+}
+
+// One that is not theirs, and those shut before it are open again.
+test all_or_none = {
+  file(Ann, id: 1);
+  file(Bob, id: 2);
+  shut_open(Ann) -> fail Forbidden;
+  assert tickets[1].status == Open and shut == 0;
+}
+
+test nobody_is_asked_about_nothing = {
+  file(Ann, id: 1);
+  shut_from(Bob, id: 1, open: false);
+  shut_from(Bob, id: 1, open: true) -> fail Forbidden;
+  assert tickets[1].status == Open;
+  shut_from(Ann, id: 1, open: true);
+  shut_from(Ann, id: 1, open: true) -> fail IllegalMove;
+}
+
+// `first` sees no ticket that is lost: the write is made, and is not there yet for who is asked.
+test asked_of_the_desk_before_the_write = {
+  file(Bob, id: 1);
+  file(Bob, id: 2);
+  lose(Cid, id: 1) -> fail Forbidden;
+  lose(Ann, id: 1);
+  assert tickets.values.map(it.status) == [Lost, Open];
+  lose(Ann, id: 2) -> fail Forbidden;
+}
+
+law nobody_shuts_what_is_not_theirs(t: Trace[file | shut_open | shut_from], id: 1..=3) =
+  t.steps.all(s => s.event.is(shut_from(who, id: n, open: true)) and s.reply.is(Ok(_)) implies
+    s.before.tickets[n].owner == who);

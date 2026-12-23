@@ -1,0 +1,43 @@
+// vocab-control pins: `controller` and `simulate` of `libs/control`, with `rk4` of `libs/science`. The motor under its
+// controller, for every motor of the series and every set point.
+use control.Sample;
+use control.simulate;
+use motor.Memory;
+use motor.Motor;
+use motor.Speed;
+use motor.turning;
+
+fn run(m: Motor, want: Float[rad/s], span: Time) -> List[Sample[Motor]] = simulate(
+  m,
+  memory: Memory(),
+  control: (p, kept) => Speed(want, measured: p.w, temp: p.temp, m: kept),
+  act: (p, duty) => p.with(duty: duty),
+  slope: p => turning(p),
+  along: (p, d, dt) => p.with(w: p.w + d * dt),
+  every: Speed.period,
+  span: span,
+);
+
+law settles(k: 280[rad/s]..=320[rad/s], tau: 40ms..=60ms, r: 1[rad/s]..=250[rad/s]) =
+  run(Motor(k: k, tau: tau), want: r, span: 1200ms).all(it.at < 1s or it.plant.w in r ± 2%);
+
+law no_overshoot(k: 280[rad/s]..=320[rad/s], tau: 40ms..=60ms, r: 0[rad/s]..=250[rad/s]) =
+  run(Motor(k: k, tau: tau), want: r, span: 500ms).all(it.plant.w <= r * 101%);
+
+// The speed after n samples, from a model in Python whose motor moves by the exact exponential between two of them.
+@cases(
+  (300[rad/s], 50ms, 100[rad/s], 1, 27.19038703830273[rad/s]) -> (),
+  (300[rad/s], 50ms, 100[rad/s], 10, 85.44297766288209[rad/s]) -> (),
+  (300[rad/s], 50ms, 100[rad/s], 50, 99.92998936729967[rad/s]) -> (),
+  (280[rad/s], 60ms, 250[rad/s], 2, 70.13263160865509[rad/s]) -> (),
+  (280[rad/s], 60ms, 250[rad/s], 20, 238.73630532426512[rad/s]) -> (),
+)
+test as_an_exact_motor(
+  k: 280[rad/s]..=320[rad/s],
+  tau: 40ms..=60ms,
+  r: Float[rad/s],
+  n: Int,
+  w: Float[rad/s],
+) = {
+  assert run(Motor(k: k, tau: tau), want: r, span: n * Speed.period).last.plant.w in w ± 0.002%;
+}

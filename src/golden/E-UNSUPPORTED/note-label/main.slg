@@ -1,3 +1,1 @@
-@pii type Name = Text; //~ E-UNSUPPORTED
-@secret state key: Text = ""; //~ E-UNSUPPORTED
 @tenant(org) rule open(org: Int) = { } //~ E-UNSUPPORTED

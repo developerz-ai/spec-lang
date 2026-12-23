@@ -1,17 +1,20 @@
 //! The program's checks as a test suite: each `test` a function in `test/<module>.ts`, and `test/checks.ts`, every
 //! check in the order and with the names `spec-lang test` uses.
 
-use crate::code::{Code, prec};
-use crate::decl::{Body, Function};
+use crate::code::{Caller, Code, Sink, prec};
+use crate::decl::{Body, Function, labels};
+use crate::drawn::{self, AMOUNTS, Drawing, FLOATS};
 use crate::file::Printed;
-use crate::names::string_literal;
+use crate::names::{float_literal, string_literal};
 use crate::out::Out;
 use crate::plan::Plan;
 use spec_lang_diag::Diag;
-use spec_lang_ir::ModuleId;
+use spec_lang_ir::num::{F64, Ratio};
+use spec_lang_ir::{Mentions, ModuleId};
 use spec_lang_lir::facts::Commit;
-use spec_lang_lir::node::{Expected, Expr};
-use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef};
+use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
+use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef, set_of};
+use std::collections::BTreeSet;
 
 /// The type of a printed check, a printed test and the suite.
 const RUNNER: &str = "test/support/checks.ts";
@@ -33,6 +36,8 @@ pub fn test_file(plan: &Plan<'_>, m: ModuleId) -> Option<Result<Printed, Vec<Dia
                 fills: false,
                 world: true,
                 guards: &[],
+                kept: None,
+                caller: Caller::Test,
                 commit: Commit::ReadOnly,
                 result: &t.result,
                 result_check: t.result_check.as_ref(),
@@ -58,12 +63,48 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     lir.tests.iter().for_each(|t| out.test(t));
     out.file.line("};");
 
+    let drawings = drawn::drawings(plan);
+    out.file.blank();
+    out.file.line("/** What each property and each law is written with: the draws lean on it. */");
+    out.file.line(format!("const mentions: Readonly<Record<string, check.Mentions<{world}>>> = {{"));
+    for c in &lir.checks {
+        match &c.what {
+            CheckWhat::Property(t) => out.mentions(&lir.test(*t).info.qualified, &lir.test(*t).mentions, &drawings),
+            CheckWhat::Law(l) => out.mentions(&lir.law(*l).info.qualified, &lir.law(*l).mentions, &drawings),
+            CheckWhat::Case { .. } | CheckWhat::Test(_) => {}
+        }
+    }
+    out.file.line("};");
+
     out.file.blank();
     out.file.line("/** The program as the checks run it: pretend handlers, fresh for every check. */");
     out.file.line(format!("export const suite: check.Program<{world}, {value}> = {{"));
-    out.file.line("fresh: () => program.world(pretend()),");
+    if plan.lir.kernel.is_some() {
+        out.file.value("src/program.ts", "kernelTable");
+        out.file.value("test/support/waiting.ts", "Waiting");
+        out.file.line("fresh: () => Waiting.world(program.world(pretend()), kernelTable),");
+        out.file.line("waiting: new Waiting(kernelTable),");
+    } else {
+        out.file.line("fresh: () => program.world(pretend()),");
+    }
+    if lir.laws.iter().any(|l| l.beside.is_some()) {
+        out.file.value("test/support/pair.ts", "pairs");
+        if plan.lir.kernel.is_some() {
+            out.file.value("test/support/pair-world.ts", "waiting");
+            out.file.line("pairs: pairs(waiting(kernelTable)),");
+        } else {
+            out.file.value("test/support/pair.ts", "plain");
+            out.file.line("pairs: pairs(plain),");
+        }
+    }
     out.file.line("states: program.states,\nvalue: program.value,\ntests,\nlaws: program.laws,");
-    out.file.line(format!("recursive: {{ {} }},\n}};", recursive(plan).join(", ")));
+    out.file.line(format!("recursive: {{ {} }},\nmentions,", recursive(plan).join(", ")));
+    if !drawings.is_empty() {
+        drawings.iter().for_each(|(file, name)| out.file.value(&format!("test/support/{file}"), name));
+        let names: Vec<&str> = drawings.iter().map(|(_, name)| *name).collect();
+        out.file.line(format!("drawings: [{}],", names.join(", ")));
+    }
+    out.file.line("};");
 
     out.file.blank();
     out.file.line(format!("export const checks: readonly check.Check<{world}, {value}>[] = ["));
@@ -89,7 +130,7 @@ fn recursive(plan: &Plan<'_>) -> Vec<String> {
                 let height = variants.iter().map(|v| v.height).min();
                 variants.iter().filter(|v| Some(v.height) == height).map(|v| string_literal(&v.name)).collect()
             }
-            TypeDef::Record { .. } | TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Vec::new(),
+            TypeDef::Record { .. } | TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => Vec::new(),
         };
         format!("{}: [{}]", string_literal(&t.info.qualified), least.join(", "))
     };
@@ -114,27 +155,63 @@ impl Out<'_, '_> {
         ));
     }
 
+    /// `"todo.laws.grows": { ints: [..], texts: [..], consts: (w) => [[type, value], ..] },`.
+    fn mentions(&mut self, id: &str, m: &Mentions, drawings: &BTreeSet<Drawing>) {
+        let plan = self.plan;
+        let whole = |ns: &[i128]| ns.iter().map(|n| format!("{n}n")).collect::<Vec<String>>().join(", ");
+        let texts: Vec<String> = m.texts.iter().map(|t| string_literal(t)).collect();
+        let consts = m.consts.iter().map(|id| (*id, plan.lir.constant(*id)));
+        let consts: Vec<(String, Expr, u8)> = consts
+            .filter_map(|(id, c)| {
+                let ty = self.declared_value(c.declared.as_ref()?);
+                Some((ty, Expr::new(ExprKind::Const(id), c.ty.clone(), c.info.span), set_of(&c.info.labels).bits()))
+            })
+            .collect();
+        let consts = self.of_world(|code| {
+            let places = consts.iter().map(|(ty, value, labels)| {
+                let labels = if *labels == 0 { String::new() } else { format!(", {labels}") };
+                format!("[{ty}, {}{labels}]", code.expr(value).at(prec::ARROW))
+            });
+            format!("[{}]", places.collect::<Vec<_>>().join(", "))
+        });
+        let mut numbers = format!("ints: [{}],", whole(&m.ints));
+        // Few programs mention a length of time or a date.
+        if !m.times.is_empty() {
+            numbers.push_str(&format!(" times: [{}],", whole(&m.times)));
+        }
+        if !m.dates.is_empty() {
+            let days: Vec<i128> = m.dates.iter().map(|d| d.days()).collect();
+            numbers.push_str(&format!(" dates: [{}],", whole(&days)));
+        }
+        // Any number written without a unit may be an amount or a float, whole ones last.
+        let every: Vec<Ratio> = m.decimals.iter().copied().chain(m.ints.iter().copied().map(Ratio::from)).collect();
+        for (_, name) in drawings {
+            let each: Vec<String> = match *name {
+                AMOUNTS => {
+                    let of = self.rt("Exact.of");
+                    every.iter().map(|x| format!("{of}({}n, {}n)", x.num(), x.den())).collect()
+                }
+                FLOATS => every.iter().map(|x| float_literal(F64::ratio(x.num(), x.den()))).collect(),
+                _ => continue,
+            };
+            numbers.push_str(&format!(" {name}: [{}],", each.join(", ")));
+        }
+        self.file.line(format!(
+            "{}: {{ {numbers} texts: [{}], consts: {consts} }},",
+            string_literal(id),
+            texts.join(", ")
+        ));
+    }
+
     /// The parameters, each with its default as a function of the world and the arguments before it.
     fn test_params(&mut self, t: &Test) -> String {
         let mut out = Vec::new();
         for (i, p) in t.params.iter().enumerate() {
             let mut info = format!("name: {}, type: {}", string_literal(&p.name), self.declared_value(&p.check));
-            if let Some(d) = &p.default {
-                let mut code = Code::new(self, true);
-                code.reserve("a");
-                for (k, earlier) in t.params[..i].iter().enumerate() {
-                    let ty = code.out.type_text(&earlier.ty);
-                    code.bind_as(&earlier.name, &format!("(a[{k}] as {ty})"), false);
-                }
-                let value = code.default(d);
-                let reads = t.params[..i].iter().any(|p| spec_lang_lir::walk::mentions(d, &p.name));
-                let params = match (code.world_used, reads) {
-                    (_, true) => format!("({}, a)", if code.world_used { "w" } else { "_w" }),
-                    (true, false) => "(w)".into(),
-                    (false, false) => "()".into(),
-                };
-                info.push_str(&format!(", default: {params} => {value}"));
+            if let Some(default) = self.default_of(&t.params, i, Caller::Test) {
+                info.push_str(&format!(", default: {default}"));
             }
+            info.push_str(&labels(&p.labels));
             out.push(format!("{{ {info} }}"));
         }
         out.join(", ")
@@ -145,12 +222,51 @@ impl Out<'_, '_> {
             Given::Test(parent) => {
                 format!("{{ test: {} }}", string_literal(&self.plan.lir.test(*parent).info.qualified))
             }
-            Given::State { state, value } => {
+            Given::Place { place, value } => {
+                let Some(state) = place.whole_state() else {
+                    let changed = self.change(|code| code.assign(place, value, value.span));
+                    let PlaceRoot::State(state) = &place.root else { return changed };
+                    let state = string_literal(&self.plan.lir.state(*state).info.qualified);
+                    return format!("{{ state: {state}, {} }}", changed);
+                };
                 let value = self.of_world(|code| code.expr(value).at(prec::ARROW));
-                let name = string_literal(&self.plan.lir.state(*state).info.qualified);
+                let name = string_literal(&self.plan.lir.state(state).info.qualified);
                 format!("{{ state: {name}, value: {value} }}")
             }
+            Given::Do(call) => format!("{{ {} }}", self.change(|code| code.tail(call, Sink::Discard))),
+            Given::Install { pretend, args } => {
+                let plan = self.plan;
+                let class = plan.pretend(*pretend);
+                let handler = plan.handler(plan.lir.pretends[pretend.index()].handler);
+                self.file.value("test/pretend.ts", "answered");
+                self.file.value("test/pretend.ts", class);
+                let answers = self.of_world(|code| {
+                    code.world_used = true;
+                    format!("answered(w, {{ {handler}: new {class}({}) }})", code.args(args).join(", "))
+                });
+                format!("{{ answers: {answers} }}")
+            }
+            Given::Join { test, takes, call } => {
+                let plan = self.plan;
+                let mut code = Code::new(self, true);
+                code.reserve("end");
+                for (name, state) in takes {
+                    code.bind_as(name, &format!("end.{}", plan.state(*state)), false);
+                }
+                code.tail(call, Sink::Discard);
+                let test = string_literal(&plan.lir.test(*test).info.qualified);
+                format!("{{ test: {test}, joins: (w, end) => {{\n{}\n}} }}", code.finish().0.join("\n"))
+            }
         }
+    }
+
+    /// `change: (w) => { ... }`: statements that change the world.
+    fn change(&mut self, f: impl FnOnce(&mut Code<'_, '_, '_>)) -> String {
+        let mut code = Code::new(self, true);
+        code.caller = Caller::Test;
+        f(&mut code);
+        let world = if code.world_used { "w" } else { "" };
+        format!("change: ({world}) => {{\n{}\n}}", code.finish().0.join("\n"))
     }
 
     /// `r.fnCase(boardSplitFn, () => [7n, 2n], { gives: () => [3n, 1n] })`.
@@ -179,6 +295,7 @@ impl Out<'_, '_> {
     /// A function of the world, `w` left out where nothing reads it.
     fn of_world(&mut self, f: impl FnOnce(&mut Code<'_, '_, '_>) -> String) -> String {
         let mut code = Code::new(self, true);
+        code.caller = Caller::Test;
         let value = f(&mut code);
         let value = crate::code::guarded(&value);
         format!("{} => {value}", if code.world_used { "(w)" } else { "()" })

@@ -16,14 +16,14 @@
 //! [`Diag::json`] renders one JSON object, same content.
 
 pub mod contract;
-mod json;
 mod render;
+mod saw;
 mod teach;
 
 use contract::{Cost, Counterexample, Evidence, Fix, Hole, Suspect};
-pub use json::JsonWriter;
+pub use saw::{Saw, Seen, Was};
 use spec_lang_syntax::{Diagnostic, Span};
-pub use teach::{Lesson, family, lesson};
+pub use teach::{Lesson, family, lesson, word, words};
 
 /// Error, warning, a failed check, or a blocked one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,8 +69,6 @@ pub struct Diag {
     pub severity: Severity,
     /// Stable code from `codes.md`.
     pub code: &'static str,
-    /// The family of the code, once [`Diag::taught`].
-    pub family: Option<&'static str>,
     pub message: String,
     pub span: Option<Span>,
     /// The declaration, dotted: `todo.board.done`.
@@ -79,6 +77,8 @@ pub struct Diag {
     pub at: Option<String>,
     pub expected: Option<String>,
     pub found: Option<String>,
+    /// What made an `assert` false, besides `expected` and `found`.
+    pub saw: Vec<Saw>,
     /// The mechanical fix, if there is exactly one.
     pub edits: Vec<Edit>,
     /// The possible fixes, when there are several (an `E-OPEN` question).
@@ -90,6 +90,10 @@ pub struct Diag {
     pub suspects: Vec<Suspect>,
     /// Fixes that were run, the best first. None of them weakens the program.
     pub fixes: Vec<Fix>,
+    /// The whole declaration with the first of them made, for whoever has come to this error before.
+    pub whole: Option<String>,
+    /// The run that fails, line by line, for whoever has come to it more than once.
+    pub steps: Option<String>,
     /// The tempting wrong one: it turns the check green by asking for less.
     pub refused: Option<Fix>,
     /// The way out when no edit keeps the promise: `land --dispute sold_is_final`.
@@ -111,19 +115,21 @@ impl Diag {
         Diag {
             severity,
             code,
-            family: None,
             message: message.into(),
             span: None,
             decl: None,
             at: None,
             expected: None,
             found: None,
+            saw: Vec::new(),
             edits: Vec::new(),
             alternatives: Vec::new(),
             input: None,
             counterexample: None,
             suspects: Vec::new(),
             fixes: Vec::new(),
+            whole: None,
+            steps: None,
             refused: None,
             otherwise: None,
             evidence: None,
@@ -191,6 +197,14 @@ impl Diag {
         self
     }
 
+    /// The two sides of a check, as a reader gets them. What makes them differ may be a value nobody is shown.
+    pub fn with_sides(self, expected: impl Into<String>, found: impl Into<String>) -> Self {
+        let (expected, found) = (expected.into(), found.into());
+        let hidden = expected == found;
+        let d = self.with_expected(expected, found);
+        if hidden { d.with_note("they differ in what is not shown") } else { d }
+    }
+
     pub fn with_edit(mut self, span: Span, text: impl Into<String>) -> Self {
         self.edits.push(Edit { span, text: text.into() });
         self
@@ -201,14 +215,21 @@ impl Diag {
         self
     }
 
+    /// Whether mending one mends the other: the same thing is wrong at the same place, whoever ran into it. A refuted
+    /// claim (`F-`) is refuted in its own way each time.
+    pub fn has_the_cause_of(&self, other: &Diag) -> bool {
+        !self.code.starts_with("F-")
+            && self.span.is_some()
+            && (self.code, self.span, &self.message) == (other.code, other.span, &other.message)
+    }
+
     pub fn with_note(mut self, note: impl Into<String>) -> Self {
         self.notes.push(note.into());
         self
     }
 
-    /// Say what its code teaches: the family it belongs to, and the lesson if there is one.
+    /// Add the lesson of its code, if there is one.
     pub fn taught(mut self) -> Self {
-        self.family = Some(family(self.code));
         self.lesson = lesson(self.code);
         self
     }

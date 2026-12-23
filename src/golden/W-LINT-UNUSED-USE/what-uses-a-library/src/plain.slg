@@ -1,2 +1,3 @@
 use box; //~ W-LINT-UNUSED-USE
 pub fn one() -> Int = 1;
+test one_is_one = { assert one() == 1; }

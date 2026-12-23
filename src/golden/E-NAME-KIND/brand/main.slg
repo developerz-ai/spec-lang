@@ -1,0 +1,7 @@
+type User(name: Text);
+state owner: Map[Int, Id[User]];
+state posts: Set[Id[Post]];
+fn number(x: Id[Int]) -> Int = 1; //~ E-NAME-KIND
+fn small(x: Id[user]) -> Int = 1; //~ E-NAME-KIND
+fn many(x: Id[List[User]]) -> Int = 1; //~ E-NAME-KIND
+fn owned(x: Id[owner]) -> Int = 1; //~ E-NAME-KIND

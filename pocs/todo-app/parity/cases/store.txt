@@ -86,25 +86,116 @@ $ ["add", "x"]
 ? 3
 = {"version":1,"next_no":1,"tasks":{}}
 
-# case: unreadable: extra top-level key
+# case: unreadable: a state the app does not store
 < {"version":1,"next_no":1,"tasks":[],"x":0}
 $ ["list"]
-! error: store .todo.json: unreadable
+! error: store .todo.json: unreadable: unknown state "x"
 ? 3
 $ ["add", "x"]
-! error: store .todo.json: unreadable
+! error: store .todo.json: unreadable: unknown state "x"
 ? 3
 = {"version":1,"next_no":1,"tasks":[],"x":0}
 
-# case: unreadable: missing key
+# case: unreadable: a state is missing
 < {"version":1,"next_no":1}
 $ ["list"]
+! error: store .todo.json: unreadable: no state "tasks"
+? 3
+$ ["add", "x"]
+! error: store .todo.json: unreadable: no state "tasks"
+? 3
+= {"version":1,"next_no":1}
+
+# case: unreadable: another app's store, its first unknown state before a missing one and a wrong value
+< {"visits":[{"at":-1.5e3,"by":null}],"a\nb\"":true,"version":1,"next_no":0}
+$ ["list"]
+! error: store .todo.json: unreadable: unknown state "visits"
+? 3
+$ ["stats"]
+! error: store .todo.json: unreadable: unknown state "visits"
+? 3
+$ ["add", "x"]
+! error: store .todo.json: unreadable: unknown state "visits"
+? 3
+= {"visits":[{"at":-1.5e3,"by":null}],"a\nb\"":true,"version":1,"next_no":0}
+
+# case: unreadable: both states missing
+< {"version":1}
+$ ["list"]
+! error: store .todo.json: unreadable: no state "next_no"
+? 3
+$ ["stats"]
+! error: store .todo.json: unreadable: no state "next_no"
+? 3
+$ ["add", "x"]
+! error: store .todo.json: unreadable: no state "next_no"
+? 3
+= {"version":1}
+
+# case: unreadable: the name of a state as the store writes a string
+< {"version":1,"a\nb\"":0}
+$ ["list"]
+! error: store .todo.json: unreadable: unknown state "a\u000ab\""
+? 3
+$ ["stats"]
+! error: store .todo.json: unreadable: unknown state "a\u000ab\""
+? 3
+$ ["add", "x"]
+! error: store .todo.json: unreadable: unknown state "a\u000ab\""
+? 3
+= {"version":1,"a\nb\"":0}
+
+# case: unreadable: another version may hold anything
+< {"version":2,"visits":[]}
+$ ["list"]
+! error: store .todo.json: unreadable
+? 3
+$ ["stats"]
 ! error: store .todo.json: unreadable
 ? 3
 $ ["add", "x"]
 ! error: store .todo.json: unreadable
 ? 3
-= {"version":1,"next_no":1}
+= {"version":2,"visits":[]}
+
+# case: unreadable: no version
+< {"visits":[]}
+$ ["list"]
+! error: store .todo.json: unreadable
+? 3
+$ ["stats"]
+! error: store .todo.json: unreadable
+? 3
+$ ["add", "x"]
+! error: store .todo.json: unreadable
+? 3
+= {"visits":[]}
+
+# case: unreadable: not JSON where a state is unknown
+< {"version":1,"visits":01}
+$ ["list"]
+! error: store .todo.json: unreadable
+? 3
+$ ["stats"]
+! error: store .todo.json: unreadable
+? 3
+$ ["add", "x"]
+! error: store .todo.json: unreadable
+? 3
+= {"version":1,"visits":01}
+
+# case: unreadable: a key twice where a state is unknown
+< {"version":1,"visits":{"a":1,"a":1}}
+$ ["list"]
+! error: store .todo.json: unreadable
+? 3
+$ ["stats"]
+! error: store .todo.json: unreadable
+? 3
+$ ["add", "x"]
+! error: store .todo.json: unreadable
+? 3
+= {"version":1,"visits":{"a":1,"a":1}}
 
 # case: unreadable: duplicate key
 < {"version":1,"next_no":1,"next_no":1,"tasks":[]}

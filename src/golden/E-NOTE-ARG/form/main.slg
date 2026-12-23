@@ -1,0 +1,48 @@
+// Each says nothing, or not what the note takes.
+state n: Int = 0;
+
+@cases() //~ E-NOTE-ARG
+fn no_rows(x: Int) -> Int = x;
+
+@cases //~ E-NOTE-ARG
+fn bare(x: Int) -> Int = x;
+
+@guard() //~ E-NOTE-ARG
+rule no_clause() = { n = 1; }
+
+@guard //~ E-NOTE-ARG
+rule bare_guard() = { n = 2; }
+
+@given() //~ E-NOTE-ARG
+test no_world = { assert n == 0; }
+
+@why //~ E-NOTE-ARG
+test no_reason = { assert n == 0; }
+
+@why(3) //~ E-NOTE-ARG
+test a_number = { assert n == 0; }
+
+@why("one", "two") //~ E-NOTE-ARG
+test two_reasons = { assert n == 0; }
+
+@why(because) //~ E-NOTE-ARG
+test a_name = { assert n == 0; }
+
+@why(text: "named") //~ E-NOTE-ARG
+test a_named_reason = { assert n == 0; }
+
+@uses //~ E-NOTE-ARG
+rule bare_uses() = { n = 3; }
+
+@on() //~ E-NOTE-ARG
+rule no_trigger() = { n = 4; }
+
+@target() //~ E-NOTE-ARG
+app nowhere(rules: []);
+
+@target("rust") //~ E-NOTE-ARG
+app quoted(rules: []);
+
+// It says that there is no effect, and that is something.
+@uses()
+fn none(x: Int) -> Int = x;

@@ -1,0 +1,5 @@
+state n: Int = 0;
+@on(every(0s)) //~ E-NOTE-ARG
+rule never() = { n = n + 1; }
+@on(every(1ns))
+rule fast() = { n = n + 1; }

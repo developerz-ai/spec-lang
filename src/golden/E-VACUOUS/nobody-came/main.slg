@@ -1,0 +1,52 @@
+// A premise that is met only where the law looks for a start, which is no trace of it, and an `assert` no run comes to. A
+// check that asks more is warned about all the same, and is not vacuous.
+
+state jobs: Map[1..=3, Int];
+state clock: 0..=9 = 0;
+state last: Option[0..=9] = none;
+
+rule tick() = {
+  clock = if clock < 9 then clock + 1 else 0;
+}
+
+rule start(k: 1..=3) = {
+  jobs[k] = clock;
+}
+
+rule forget() = {
+  last = none;
+}
+
+law late_jobs_are_done(t: Trace[start]) =
+  t.states.all(w => w.jobs.values.all(j => j > 9 implies j < 0)); //~ E-VACUOUS
+
+law clock_and_late_jobs(t: Trace[tick | start]) =
+  t.states.all(w => w.clock <= 9 and w.jobs.values.all(j => j > 9 implies j < 0)); //~ E-VACUOUS
+
+law the_last_is_done(t: Trace[forget]) =
+  t.states.all(w => w.last.is(Some(n)) implies n < 0); //~ E-VACUOUS
+
+test nothing_was_last = {
+  if last.is(Some(n)) and n > 0 {
+    assert n > 9; //~ E-VACUOUS
+  }
+}
+
+test no_job_is_late = {
+  for j in jobs.values {
+    assert j < 0; //~ E-VACUOUS
+  }
+}
+
+test large_ones_are_even(x: 0..=9) = {
+  if x > 9 {
+    assert x mod 2 == 0; //~ E-VACUOUS
+  }
+}
+
+test some_draw_is_small(x: 0..=9) = {
+  assert x < 10;
+  if x > 9 {
+    assert x == 0; //~ E-VACUOUS
+  }
+}

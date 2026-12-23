@@ -1,0 +1,17 @@
+// A block gives what its `return` says: the edit writes it.
+fn next(k: Int) -> Int = { k + 1; } //~ E-TYPE-MISMATCH
+rule once(k: Int) = {
+  match k {
+    1 => {
+    }
+    _ => 5; //~ E-TYPE-MISMATCH
+  }
+  match k {
+    1 => ?later;
+    _ => ?never;
+  }
+}
+fn size(k: Int) -> Text = {
+  let twice = k * 2;
+  "{twice}";
+} //~ E-TYPE-MISMATCH

@@ -1,0 +1,6 @@
+const heavy: Float[m] = 3kg; //~ E-UNIT-MISMATCH
+fn speed(way: Float[m], time: Time) -> Float[m/s] = way * time; //~ E-UNIT-MISMATCH
+fn side(area: Float[m²]) -> Float[m] = area.sqrt();
+fn no_side(way: Float[m]) -> Float = way.sqrt(); //~ E-UNIT-MISMATCH
+fn whole(way: Float[m]) -> Int = way.round(half_even); //~ E-UNIT-MISMATCH
+fn whole_metres(way: Float[m]) -> Int = (way / 1m).round(half_even);

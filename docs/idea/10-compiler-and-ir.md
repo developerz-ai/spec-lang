@@ -49,7 +49,7 @@ Every `@post`, `@guard`, `@within`, `@alloc`, `@access`, label and `law` becomes
  "from": "notes.slg:3",
  "static": "proven",
  "monitored": false,
- "trusts": ["kernel@1", "vocab:web@77ab", "backend:ultimate@31e0"],
+ "trusts": ["kernel@2", "vocab:web@77ab", "backend:ultimate@31e0"],
  "carried_by": "ultimate, web.entity"}
 ```
 

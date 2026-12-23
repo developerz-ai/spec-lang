@@ -1,0 +1,18 @@
+parse   ok       1 file
+check   error    2 errors
+  error[E-TYPE-MISMATCH]: a condition is a Bool
+    --> <dir>/main.slg:1:38-1:39  in main.known body
+    |
+  1 | fn known(n: Option[Int]) -> Int = if n then 1 else 0; //~ E-TYPE-MISMATCH
+    |                                      ^
+     = expected Bool, found Option[Int]
+     = edit: replace `n` with `n != none`
+     = nothing counts as true but `true`
+  error[E-TYPE-MISMATCH]: `not` is about Bools
+    --> <dir>/main.slg:3:41-3:42  in main.is_new body
+    |
+  3 | fn is_new(n: Option[Int]) -> Bool = not n; //~ E-TYPE-MISMATCH
+    |                                         ^
+     = expected Bool, found Option[Int]
+     = edit: replace `n` with `n != none`
+     = nothing counts as true but `true`

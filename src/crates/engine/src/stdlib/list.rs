@@ -25,16 +25,16 @@ impl Interp<'_> {
         })
     }
 
-    pub(super) fn list_join(&self, items: Vec<Value>, name: &str, args: &[&Value], span: Span) -> Halted<Value> {
+    pub(super) fn list_join(&self, items: &[Value], name: &str, args: &[&Value], span: Span) -> Halted<Value> {
         Ok(match args {
             [Value::Text(sep)] => {
                 let mut parts = Vec::new();
                 for x in items {
                     match x {
-                        Value::Text(t) => parts.push(t.to_string()),
+                        Value::Text(t) => parts.push(&**t),
                         other => {
                             return Err(Diag::error("E-TYPE-MISMATCH", span, "`join` is on List[Text]")
-                                .with_expected("Text", show(self.prog, &other))
+                                .with_expected("Text", show(self.prog, other))
                                 .into());
                         }
                     }

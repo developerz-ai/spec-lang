@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# A copy of the repository for one of many agents, merged with what the others have landed. `bin/take --help`.
+exec bun "$(dirname "$0")/../scripts/queue/take.ts" "$@"

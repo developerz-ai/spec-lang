@@ -1,0 +1,12 @@
+// 1. A function, and examples of it
+//
+// A coffee shop. One cup costs 3.
+//
+// `fn` declares a function: its name, what goes in, what comes out, and behind `=` what it is.
+// `@cases` are examples of it: what goes in, an arrow, what must come out. They are part of the
+// program, and `spec-lang test` tries each one.
+//
+// Try: write `2 -> 7` for `2 -> 6` and test again.
+
+@cases(1 -> 3, 2 -> 6)
+pub fn price(cups: Int) -> Int = cups * 3;

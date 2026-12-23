@@ -1,0 +1,135 @@
+// together.terminal: one person at a shell. What they do is printed as a line for the others, by any way that carries
+// text; what others printed is heard. There is no server, and nobody is asked.
+
+use cli;
+use together.desk;
+use together.desk.Desk;
+use together.model.Change;
+use together.model.Site;
+use together.shared;
+use together.story;
+use together.wire;
+
+state mine: Option[Desk] = none;
+
+@why("everything that was heard, one's own included: whoever has it can pass it on")
+state log: List[Change];
+
+fn here() -> Desk = match mine {
+  Some(d) => d;
+  none => fail NotOpen;
+}
+
+@why("two people with one number would name two characters alike, so everybody takes their own before they type")
+@on(cli("open"))
+@uses(mine.write)
+@guard(mine == none else AlreadyOpen)
+pub rule open(site: Site) = {
+  mine = Some(Desk(site));
+}
+
+@why("the one thing an editor says: at this place so many characters go, and these come")
+@on(cli("edit"))
+@fails(NotOpen, NotThere, NothingToDo, PastTheEnd)
+@uses(mine.write, log.write, out.write)
+pub rule edit(at: shared.Count, cut: shared.Count, add: Text) = {
+  let did = desk.edit(here(), at: at, cut: cut, add: add);
+  mine = Some(did.desk);
+  log.push(did.change);
+  out.line(wire.say(did.change));
+}
+
+@why("one's own last step back, whatever others did since")
+@on(cli("undo"))
+@fails(NotOpen, NotThere, NothingToUndo)
+@uses(mine.write, log.write, out.write)
+pub rule undo() = {
+  let did = desk.undo(here());
+  mine = Some(did.desk);
+  log.push(did.change);
+  out.line(wire.say(did.change));
+}
+
+@why("and forward again")
+@on(cli("redo"))
+@fails(NotOpen, NotThere, NothingToRedo)
+@uses(mine.write, log.write, out.write)
+pub rule redo() = {
+  let did = desk.redo(here());
+  mine = Some(did.desk);
+  log.push(did.change);
+  out.line(wire.say(did.change));
+}
+
+@why("what others printed, in any order and as often as one likes; one line that is no change refuses them all")
+@on(cli("hear"))
+@fails(NotAChange, NotOpen, NotThere)
+@uses(mine.write, log.write)
+pub rule hear(lines: Text) = {
+  for line in lines.split("\n") {
+    if line != "" {
+      let c = wire.heard(line);
+      if desk.lacks(here(), of: [c]).size > 0 { log.push(c); }
+      mine = Some(desk.hear(here(), c: c));
+    }
+  }
+}
+
+@why("everything heard so far, for somebody who missed it")
+@on(cli("say"))
+@uses(mine.read, log.read, out.write)
+@guard(mine != none else NotOpen)
+pub rule say() = {
+  for c in log { out.line(wire.say(c)); }
+}
+
+@why("the text as this person reads it")
+@on(cli("show"))
+@fails(NotOpen)
+@uses(mine.read, out.write)
+pub rule show() = {
+  out.line(shared.text(here().text));
+}
+
+@why("a whole history at once, by itself: how the vectors are judged")
+@on(cli("play"))
+@fails(NotAChange, NotAStory, NotThere, NothingToDo, NothingToRedo, NothingToUndo, PastTheEnd)
+@uses(out.write)
+pub rule play(told: Text) = {
+  for line in story.play(told) { out.line(line); }
+}
+
+test two_people_type_at_once = {
+  open(1);
+  edit(0, cut: 0, add: "milk");
+  out.text -> "1.1 edit - - - milk\n";
+  hear("2.1 edit - - - eggs\n");
+  show();
+  out.text -> "1.1 edit - - - milk\nmilkeggs\n";
+  undo();
+  show();
+  out.text -> "1.1 edit - - - milk\nmilkeggs\n1.2 undo 1\neggs\n";
+}
+
+test nobody_types_without_a_number = {
+  edit(0, cut: 0, add: "a") -> fail NotOpen;
+  say() -> fail NotOpen;
+  open(1);
+  open(2) -> fail AlreadyOpen;
+}
+
+test a_line_that_is_no_change_refuses_all = {
+  open(1);
+  hear("2.1 edit - - - a\nhello") -> fail NotAChange;
+  show();
+  out.text -> "\n";
+}
+
+test what_is_said_can_be_passed_on = {
+  open(3);
+  hear("1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n");
+  hear("1.1 edit - - - a\n1.2 edit 1.1.0 - - b");
+  show();
+  say();
+  out.text -> "abc\n1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n1.1 edit - - - a\n";
+}

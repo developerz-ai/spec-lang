@@ -1,0 +1,12 @@
+use kernel;
+
+@mmio(0x4000_0000)
+layout Uart(@ro data: u8, @wo out: u8);
+
+rule tell(b: u8) = machine {
+  Uart.data.write(b); //~ E-PLACE-ASSIGN
+}
+
+rule ask() -> u8 = machine {
+  return Uart.out.read(); //~ E-PLACE-ASSIGN
+}

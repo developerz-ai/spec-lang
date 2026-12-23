@@ -1,0 +1,21 @@
+// A flow is about variants, and the subject of an edge is asked about the caller and the record.
+
+type Status = Open | Done;
+type Task(status: Status, size: Int);
+
+state tasks: Map[1..=3, Task];
+
+fn named(by: Text) -> Bool = by == "ann";
+fn level(by: Int) -> Int = by;
+
+rule close(by: Int, id: 1..=3) = {
+  tasks[id].status = Done;
+}
+
+rule reopen(by: Int, id: 1..=3) = {
+  tasks[id].status = Open;
+}
+
+@edge(Open -> Done, via: close, by: named) //~ E-TYPE-MISMATCH
+@edge(Done -> Open, via: reopen, by: level) //~ E-TYPE-MISMATCH
+flow Life(at: Task.status);

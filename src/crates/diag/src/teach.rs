@@ -1,9 +1,11 @@
 //! What a code teaches: the family a model knows it by, and the lesson that
-//! goes with it. Both are text in this crate, `families.md` and `lessons.md`,
-//! which its tests hold against the registry, the card and the toolchain.
+//! goes with it; and the lesson of a word of the language. They are text in
+//! this crate, `families.md`, `lessons.md` and `words.md`, which its tests hold
+//! against the registry, the card and the toolchain.
 
 const FAMILIES: &str = include_str!("../families.md");
 const LESSONS: &str = include_str!("../lessons.md");
+const WORDS: &str = include_str!("../words.md");
 
 /// The family of a fine code: `E-LAW` for `F-LAW`, the code itself when no row of `families.md` holds it.
 pub fn family(code: &str) -> &str {
@@ -16,7 +18,7 @@ pub fn family(code: &str) -> &str {
     row.and_then(|row| quoted(row).next()).unwrap_or(code)
 }
 
-/// The line of the card that applies to a code, and one minimal correct form.
+/// The line of the card that applies to a code or a word, and one minimal correct form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lesson {
     /// Word for word from `docs/idea/01-language-card.md`.
@@ -27,8 +29,23 @@ pub struct Lesson {
 
 /// The lesson of a code; `None` when no line of the card answers it.
 pub fn lesson(code: &str) -> Option<Lesson> {
-    let section =
-        LESSONS.split("\n## ").skip(1).find(|s| s.lines().next().into_iter().flat_map(quoted).any(|c| c == code))?;
+    section(LESSONS, code)
+}
+
+/// The lesson of a word, `law`, `@guard`, `Map`; `None` for one that `words.md` does not have.
+pub fn word(word: &str) -> Option<Lesson> {
+    section(WORDS, word)
+}
+
+/// Every word that has a lesson, in the order of `words.md`.
+pub fn words() -> impl Iterator<Item = &'static str> {
+    WORDS.lines().filter_map(|l| l.strip_prefix("## ")).flat_map(quoted)
+}
+
+/// What the section of `text` whose heading names `what` holds.
+fn section(text: &'static str, what: &str) -> Option<Lesson> {
+    let is_of = |s: &&str| s.lines().next().into_iter().flat_map(quoted).any(|c| c == what);
+    let section = text.split("\n## ").skip(1).find(is_of)?;
     let card = section.lines().find_map(|l| l.strip_prefix("> "))?;
     let (_, form) = section.split_once("\n```slg\n")?;
     Some(Lesson { card, form: form.split_once("\n```")?.0 })

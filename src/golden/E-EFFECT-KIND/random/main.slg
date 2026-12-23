@@ -1,0 +1,5 @@
+state n: Int = 0;
+rule up() = { n = n + 1; }
+rule seeds() = { random.seed(1); } //~ E-EFFECT-KIND
+rule loses() = { store.conflict(1); } //~ E-EFFECT-KIND
+test t = { up(); seeds(); loses(); assert n == 1; }

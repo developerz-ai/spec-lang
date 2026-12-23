@@ -3,14 +3,14 @@
 
 use crate::decls::Unit;
 use crate::emit::Gen;
-use crate::unicode;
+use crate::family::Family;
 use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
 use spec_lang_emit::provenance;
-use spec_lang_lir::OutFile;
-use std::path::{Path, PathBuf};
+use spec_lang_lir::{Keeps, OutFile};
+use spec_lang_wire::Scratch;
+use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The style every generated file is formatted with; also the project's `.clang-format`.
 /// `LambdaBodyIndentation: OuterScope` is what keeps `clang-format` about linear: a body indented from where its lambda
@@ -42,17 +42,19 @@ pub const APP_RUNTIME: &[(&str, &str)] = &[
 
 /// The test runner's runtime.
 pub const TEST_RUNTIME: &[(&str, &str)] = &[
+    ("include/rt/random.hpp", include_str!("../runtime/include/rt/random.hpp")),
+    ("include/rt/thunk.hpp", include_str!("../runtime/include/rt/thunk.hpp")),
     ("tests/rt/digest.hpp", include_str!("../runtime/tests/rt/digest.hpp")),
     ("tests/rt/digest.cpp", include_str!("../runtime/tests/rt/digest.cpp")),
-    ("tests/rt/random.hpp", include_str!("../runtime/tests/rt/random.hpp")),
-    ("tests/rt/random.cpp", include_str!("../runtime/tests/rt/random.cpp")),
+    ("tests/rt/draw.hpp", include_str!("../runtime/tests/rt/draw.hpp")),
+    ("tests/rt/draw.cpp", include_str!("../runtime/tests/rt/draw.cpp")),
     ("tests/rt/suite.hpp", include_str!("../runtime/tests/rt/suite.hpp")),
     ("tests/rt/suite.cpp", include_str!("../runtime/tests/rt/suite.cpp")),
 ];
 
-/// The runtime's table for `Text.lower`: only a program that lowers text carries it.
+/// The runtime's table for `Text.lower`, which `build.rs` makes: only a program that lowers text carries it.
 pub fn lower_table() -> OutFile {
-    runtime_file("src/rt/lower.cpp", unicode::lower_source())
+    runtime_file("src/rt/lower.cpp", include_str!(concat!(env!("OUT_DIR"), "/lower.cpp")))
 }
 
 pub fn runtime_files(files: &[(&str, &str)]) -> impl Iterator<Item = OutFile> {
@@ -60,11 +62,11 @@ pub fn runtime_files(files: &[(&str, &str)]) -> impl Iterator<Item = OutFile> {
 }
 
 pub fn file(path: &str, text: &str) -> OutFile {
-    OutFile { path: path.to_string(), bytes: text.as_bytes().to_vec(), executable: false }
+    OutFile::new(path, text, false)
 }
 
 pub fn script(path: &str, text: &str) -> OutFile {
-    OutFile { path: path.to_string(), bytes: text.as_bytes().to_vec(), executable: true }
+    OutFile::new(path, text, true)
 }
 
 /// A runtime file with the line that says where it comes from.
@@ -75,27 +77,6 @@ fn runtime_file(path: &str, text: &str) -> OutFile {
             "// The C++ printer's runtime, the same in every project `spec-lang build` prints. Do not edit.\n{text}"
         ),
     )
-}
-
-/// A directory of this process, gone when dropped.
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new() -> std::io::Result<Scratch> {
-        static MADE: AtomicU32 = AtomicU32::new(0);
-        let name = format!("spec-lang-cpp-{}-{}", std::process::id(), MADE.fetch_add(1, Ordering::Relaxed));
-        let dir = std::env::temp_dir().join(name);
-        // It must be ours: a directory somebody else made is an error, not a place to write.
-        std::fs::create_dir(&dir)?;
-        Ok(Scratch(dir))
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        // Nothing reads what is left of it.
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 /// One `clang-format` over some files, each rewritten where it stands.
@@ -113,12 +94,12 @@ fn clang_format(dir: &Path, paths: &[&str]) -> Result<(), String> {
 /// How much text is worth a formatter of its own: starting one costs little next to formatting this much.
 const SHARE: usize = 64 * 1024;
 
-/// The paths in as many groups as the machine has use for, each with about the same amount of text.
-fn shares(units: &[Unit]) -> Vec<Vec<&str>> {
+/// The paths in as many groups as the machine has use for, each with about the same amount of text, and none empty.
+fn shares<'u>(units: &[&'u Unit]) -> Vec<Vec<&'u str>> {
     let size: usize = units.iter().map(|u| u.text.len()).sum();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let mut shares = vec![(0, Vec::new()); size.div_ceil(SHARE).clamp(1, cores)];
-    let mut largest_first: Vec<&Unit> = units.iter().collect();
+    let mut shares = vec![(0, Vec::new()); size.div_ceil(SHARE).min(cores).min(units.len())];
+    let mut largest_first: Vec<&Unit> = units.to_vec();
     largest_first.sort_by_key(|u| std::cmp::Reverse(u.text.len()));
     for u in largest_first {
         if let Some((size, paths)) = shares.iter_mut().min_by_key(|(size, _)| *size) {
@@ -129,36 +110,74 @@ fn shares(units: &[Unit]) -> Vec<Vec<&str>> {
     shares.into_iter().map(|(_, paths)| paths).collect()
 }
 
-/// Every unit through `clang-format`, and which lines of the results come from which declaration.
-pub fn formatted(g: &Gen<'_>, mut units: Vec<Unit>) -> Result<Vec<OutFile>, Vec<Diag>> {
-    let fail = |what: &str, why: String| {
-        vec![Diag::load(format!("{what}: {why} (the C++ printer formats what it prints with clang-format)"))]
-    };
-    let mut taken = Vec::new();
-    for u in &mut units {
-        let clean = g.unmarked(&u.text).map_err(|why| fail(&u.path, why))?;
-        u.text.clone_from(&clean.text);
-        taken.push(clean);
-    }
-    let scratch = Scratch::new().map_err(|e| fail("a directory for clang-format", e.to_string()))?;
-    let dir = &scratch.0;
-    for u in &units {
+/// Which `clang-format` a command by that name is: its place, its size and the time it was written. Asking it for its
+/// version would start it, which is what keeping its results is there to save.
+fn formatter() -> Option<Vec<u8>> {
+    let places = std::env::var_os("PATH")?;
+    let found = std::env::split_paths(&places).map(|dir| dir.join("clang-format")).find(|p| p.is_file())?;
+    let file = std::fs::canonicalize(found).ok()?;
+    let about = std::fs::metadata(&file).ok()?;
+    let written = about.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some([file.as_os_str().as_encoded_bytes(), &about.len().to_be_bytes(), &written.as_nanos().to_be_bytes()].concat())
+}
+
+/// The layout of these units, all of them given to `clang-format`.
+fn laid_out(units: &[&Unit]) -> Result<Vec<String>, Vec<Diag>> {
+    let scratch = Scratch::new("cpp").map_err(|e| fail("a directory for clang-format", e.to_string()))?;
+    let dir = &*scratch;
+    for u in units {
         let path = dir.join(&u.path);
         let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);
         made.and_then(|()| std::fs::write(&path, &u.text)).map_err(|e| fail(&u.path, e.to_string()))?;
     }
     let results: Vec<Result<(), String>> = std::thread::scope(|s| {
         let running: Vec<_> =
-            shares(&units).into_iter().map(|paths| s.spawn(move || clang_format(dir, &paths))).collect();
+            shares(units).into_iter().map(|paths| s.spawn(move || clang_format(dir, &paths))).collect();
         running.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("a formatter thread stopped".into()))).collect()
     });
     for r in results {
         r.map_err(|why| fail("clang-format", why))?;
     }
+    let read = |u: &&Unit| std::fs::read_to_string(dir.join(&u.path)).map_err(|e| fail(&u.path, e.to_string()));
+    units.iter().map(read).collect()
+}
+
+fn fail(what: &str, why: String) -> Vec<Diag> {
+    vec![Diag::load(format!("{what}: {why} (the C++ printer formats what it prints with clang-format)"))]
+}
+
+/// Every unit through `clang-format`, but those whose layout is kept, and which lines of the results come from which
+/// declaration.
+pub fn formatted(g: &Gen<'_>, mut units: Vec<Unit>, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFile>, Vec<Diag>> {
+    let mut taken = Vec::new();
+    for u in &mut units {
+        let clean = g.unmarked(&u.text).map_err(|why| fail(&u.path, why))?;
+        u.text.clone_from(&clean.text);
+        taken.push(clean);
+    }
+    let kept = keeps.zip(formatter());
+    // It tells the language by the ending of the name.
+    let from = |by: &Vec<u8>, u: &Unit| {
+        let ending = u.path.rsplit_once('.').map_or("", |(_, ending)| ending);
+        ["clang-format".as_bytes(), by, STYLE.as_bytes(), ending.as_bytes(), u.text.as_bytes()].map(<[u8]>::to_vec)
+    };
+    let mut texts: Vec<Option<String>> = units
+        .iter()
+        .map(|u| kept.as_ref().and_then(|(keeps, by)| keeps.known(&from(by, u).each_ref().map(Vec::as_slice))))
+        .collect();
+    let unknown: Vec<&Unit> = units.iter().zip(&texts).filter(|(_, text)| text.is_none()).map(|(u, _)| u).collect();
+    if !unknown.is_empty() {
+        let mut laid = laid_out(&unknown)?.into_iter();
+        for (u, text) in units.iter().zip(&mut texts).filter(|(_, text)| text.is_none()) {
+            *text = laid.next();
+            if let (Some((keeps, by)), Some(text)) = (&kept, text) {
+                keeps.keep(&from(by, u).each_ref().map(Vec::as_slice), text);
+            }
+        }
+    }
     let mut files = Vec::new();
     let mut lines = Vec::new();
-    for (u, taken) in units.iter().zip(&taken) {
-        let text = std::fs::read_to_string(dir.join(&u.path)).map_err(|e| fail(&u.path, e.to_string()))?;
+    for ((u, taken), text) in units.iter().zip(&taken).zip(texts.into_iter().flatten()) {
         lines.push((u.path.as_str(), taken.place(&text).map_err(|why| fail(&u.path, why))?));
         files.push(file(&u.path, &text));
     }
@@ -172,7 +191,7 @@ pub fn sources(project: &Project, under: &str) -> String {
     paths.map(|p| format!("  {p}\n")).collect()
 }
 
-pub const CMAKE_HEAD: &str = "cmake_minimum_required(VERSION 3.28)
+const CMAKE_HEAD: &str = "cmake_minimum_required(VERSION 3.28)
 project(@NAME@ LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -191,6 +210,21 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL GNU)
   add_compile_options(-Wno-maybe-uninitialized)
 endif()
 ";
+
+const CMAKE_FLOAT: &str = "
+# A product and a sum are two operations, each rounded, also where the machine has one that does both.
+add_compile_options(-ffp-contract=off)
+";
+
+/// How the `CMakeLists.txt` of a project begins; `floats` when some file computes with a `Float`.
+pub fn cmake_head(name: &str, floats: bool) -> String {
+    CMAKE_HEAD.replace("@NAME@", name) + if floats { CMAKE_FLOAT } else { "" }
+}
+
+/// Whether the project carries the runtime of `Float`.
+pub fn has_floats(project: &Project) -> bool {
+    project.files().any(|f| f.path == "include/rt/float.hpp")
+}
 
 /// The runtime of a project that only runs checks: compiled once, its headers too.
 const CMAKE_RT: &str = "
@@ -237,7 +271,7 @@ pub fn cmake_checks(project: &Project) -> OutFile {
     let part = |rt: bool| all.lines().filter(|l| is_rt(l) == rt).map(|l| format!("{l}\n")).collect::<String>();
     let text = format!(
         "{CMAKE_BANNER}the program's checks as one executable.\n{}{}{}",
-        CMAKE_HEAD.replace("@NAME@", "checks"),
+        cmake_head("checks", has_floats(project)),
         CMAKE_RT.replace("@RT@", &part(true)),
         CMAKE_CHECKS.replace("@SOURCES@", &part(false)),
     );
@@ -291,10 +325,11 @@ checks=\"$(dirname \"$0\")/../build/bin/$program\"
 pub fn batch_shared() -> Project {
     let mut project = Project::new();
     project.extend(runtime_files(RUNTIME).chain(runtime_files(TEST_RUNTIME)));
+    project.extend(Family::ALL.iter().flat_map(|f| runtime_files(f.files())));
     project.add(lower_table());
     let cmake = format!(
         "{CMAKE_BANNER}several programs' checks, each an executable, over one runtime.\n{}{}{CMAKE_BATCH}",
-        CMAKE_HEAD.replace("@NAME@", "programs"),
+        cmake_head("programs", true),
         CMAKE_RT.replace("@RT@", &(sources(&project, "src/") + &sources(&project, "tests/"))),
     );
     project.add(file("CMakeLists.txt", &cmake));
@@ -302,4 +337,20 @@ pub fn batch_shared() -> Project {
     project.add(script("bin/build", BATCH_BUILD));
     project.add(script("bin/test", BATCH_TEST));
     project
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without a path `clang-format -i` refuses to run.
+    #[test]
+    fn no_formatter_starts_without_a_file() {
+        let unit = |path: &str, size| Unit { path: path.into(), text: "x".repeat(size) };
+        let (long, short) = (unit("long.cpp", 4 * SHARE), unit("short.cpp", 1));
+        assert_eq!(shares(&[&long]), [["long.cpp"]]);
+        assert_eq!(shares(&[&short, &long]).concat().len(), 2);
+        assert!(shares(&[&short, &long]).iter().all(|paths| !paths.is_empty()));
+        assert!(shares(&[]).is_empty());
+    }
 }

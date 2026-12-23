@@ -1,0 +1,6 @@
+// The edit adds the arms that are missing and leaves their answers open: a check that never meets one runs on.
+type Light = Red | Amber(since: Int, by: Text) | Green;
+fn go(l: Light) -> Bool = match l { //~ E-MATCH-MISSING
+  Red => false;
+}
+test drives = { assert not go(Red); }

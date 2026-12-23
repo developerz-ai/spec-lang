@@ -16,7 +16,7 @@
 <h2>Source</h2>
 <pre>@why(&quot;finishing is one step, and only open work can finish&quot;)
 @on(cli(&quot;done&quot;))
-@uses(tasks.write, out.write)
+@uses(tasks[no].write, out.write)
 @guard(no in tasks else NoTask, tasks[no].status == Open else AlreadyDone)
 pub rule done(no: TaskNo) = {
   tasks[no].status = Done;
@@ -25,7 +25,7 @@ pub rule done(no: TaskNo) = {
 <h2>Notes</h2>
 <table>
 <tr><th><code>@on</code></th><td><code>cli(&quot;done&quot;)</code></td></tr>
-<tr><th><code>@uses</code></th><td><code>tasks.write, out.write</code></td></tr>
+<tr><th><code>@uses</code></th><td><code>tasks[no].write, out.write</code></td></tr>
 <tr><th><code>@guard</code></th><td><code>no in tasks</code> else <code>NoTask</code></td></tr>
 <tr><th><code>@guard</code></th><td><code>tasks[no].status == Open</code> else <code>AlreadyDone</code></td></tr>
 </table>
@@ -33,7 +33,7 @@ pub rule done(no: TaskNo) = {
 <pre>rule done(no: TaskNo)
   because: finishing is one step, and only open work can finish
   on command &quot;done&quot;
-  uses tasks.write, out.write
+  uses tasks[no].write, out.write
   require no in tasks else fail NoTask
   require tasks[no].status = Open else fail AlreadyDone
   tasks[no].status ← Done

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Says what the project holds on the disk and frees what nothing reads any more. `bin/tidy --help`.
+exec bun "$(dirname "$0")/../scripts/tidy.ts" "$@"

@@ -7,31 +7,55 @@
 mod app;
 mod checks;
 mod decls;
+mod drawn;
 mod emit;
+mod family;
+mod headers;
 mod machine;
 mod names;
+mod patterns;
+mod pending;
 mod project;
 mod reach;
-mod unicode;
+mod seen;
+mod waits;
 
 use decls::Unit;
 use emit::Gen;
+use pending::PENDING;
 use project::file;
 use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::pending::refuse;
+use spec_lang_lir::program::StateRole;
+use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode};
 
 /// The C++ printer.
-#[derive(Debug)]
-pub struct Cpp;
+pub struct Cpp<'k> {
+    /// What `clang-format` gave before.
+    keeps: Option<&'k dyn Keeps>,
+}
+
+impl std::fmt::Debug for Cpp<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Cpp").finish_non_exhaustive()
+    }
+}
 
 /// The one instance `spec-lang build` lists.
-pub static PRINTER: Cpp = Cpp;
+pub static PRINTER: Cpp<'static> = Cpp { keeps: None };
 
 /// A project before `clang-format`: the C++ generated for the program, and the files that stay as they are.
 struct Printed {
     units: Vec<Unit>,
     plain: Vec<OutFile>,
+}
+
+/// Refuses a program that holds what this printer does not print.
+fn printable(lir: &Lir) -> Result<(), Vec<Diag>> {
+    refuse(lir, PENDING)?;
+    let undrawn = drawn::refused(lir);
+    if undrawn.is_empty() { Ok(()) } else { Err(undrawn) }
 }
 
 /// The program's own code: its modules, the machine, the foreign declarations, the checks.
@@ -41,7 +65,9 @@ fn code(g: &Gen<'_>, real_foreign: bool) -> Vec<Unit> {
     for m in &g.lir.modules {
         units.extend(decls::module(g, m.id, &used));
     }
+    units.extend(patterns::patterns(g.lir));
     units.extend(machine::machine(g));
+    units.extend(waits::waits(g));
     units.extend(machine::foreign(g, real_foreign));
     units.push(checks::checks(g));
     units
@@ -49,14 +75,16 @@ fn code(g: &Gen<'_>, real_foreign: bool) -> Vec<Unit> {
 
 /// The program's code and the runtime it needs.
 fn program(g: &Gen<'_>, real_foreign: bool) -> Printed {
+    let units = code(g, real_foreign);
     let mut plain: Vec<OutFile> = project::runtime_files(project::RUNTIME).collect();
+    plain.extend(g.families().into_iter().flat_map(|f| project::runtime_files(f.files())));
     plain.extend(project::runtime_files(project::TEST_RUNTIME));
     if reach::uses_prim(g.lir, spec_lang_lir::Prim::TextLower) {
         plain.push(project::lower_table());
     }
     plain.push(file(".clang-format", project::STYLE));
     plain.push(file(".gitignore", "build/\nbuild.log\n"));
-    Printed { units: code(g, real_foreign), plain }
+    Printed { units, plain }
 }
 
 /// What printing refused, if anything.
@@ -65,23 +93,29 @@ fn refused(g: &Gen<'_>) -> Result<(), Vec<Diag>> {
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
-fn finish(g: &Gen<'_>, printed: Printed, rest: impl FnOnce(&mut Project)) -> Result<Vec<OutFile>, Vec<Diag>> {
+fn finish(
+    g: &Gen<'_>,
+    printed: Printed,
+    keeps: Option<&dyn Keeps>,
+    rest: impl FnOnce(&mut Project),
+) -> Result<Vec<OutFile>, Vec<Diag>> {
     refused(g)?;
     let mut project = Project::new();
-    project.extend(project::formatted(g, printed.units)?);
+    project.extend(project::formatted(g, printed.units, keeps)?);
     project.extend(printed.plain);
     rest(&mut project);
     project.finish()
 }
 
-impl Printer for Cpp {
+impl Printer for Cpp<'_> {
     fn targets(&self) -> &'static [&'static str] {
         &["cpp"]
     }
 
-    fn tests(&self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
+    fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
+        printable(lir)?;
         let g = Gen::new(lir);
-        finish(&g, program(&g, false), |project| {
+        finish(&g, program(&g, false), self.keeps, |project| {
             project.add(project::cmake_checks(project));
             project.add(project::test_script());
         })
@@ -93,6 +127,10 @@ impl Printer for Cpp {
         let mut project = project::batch_shared();
         let mut errors = Vec::new();
         for (name, lir) in programs {
+            if let Err(e) = printable(lir) {
+                errors.extend(e);
+                continue;
+            }
             let g = Gen::new(lir);
             let units = code(&g, false);
             match refused(&g) {
@@ -109,6 +147,16 @@ impl Printer for Cpp {
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
-        app::app(lir, app)
+        printable(lir)?;
+        if let Some(kept) = lir.states.iter().find(|s| s.role == StateRole::Kernel) {
+            let what =
+                "the C++ printer does not print an app in which something waits, falls due or is known by its key";
+            return Err(vec![Diag::unsupported(kept.info.span, what)]);
+        }
+        app::app(lir, app, self.keeps)
+    }
+
+    fn keeping<'k>(&self, keeps: &'k dyn Keeps) -> Option<Box<dyn Printer + 'k>> {
+        Some(Box::new(Cpp { keeps: Some(keeps) }))
     }
 }

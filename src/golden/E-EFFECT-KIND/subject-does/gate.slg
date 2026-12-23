@@ -1,0 +1,9 @@
+@uses(gate.read)
+handler gate {
+  @uses(gate.read)
+  fn knows(by: Int) -> Bool;
+}
+
+handler Open() = {
+  gate.knows(by) -> true;
+}

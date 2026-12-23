@@ -1,0 +1,8 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-TYPE-MISMATCH]: List[Int] has no `count`
+    --> <dir>/main.slg:3:42-3:47  in main.above_zero body
+    |
+  3 | fn above_zero(xs: List[Int]) -> Int = xs.count(x => x > 0); //~ E-TYPE-MISMATCH
+    |                                          ^^^^^
+     = the types let `max`, `min` stand here, and with each the case or test that reaches this fails

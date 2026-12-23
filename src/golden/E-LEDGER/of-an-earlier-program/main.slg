@@ -1,0 +1,4 @@
+// The ledger says how the claims of another `next` are known.
+pub fn next(n: 0..=8) -> 0..=9 = n + 1;
+
+test the_first = { next(0) -> 1; }

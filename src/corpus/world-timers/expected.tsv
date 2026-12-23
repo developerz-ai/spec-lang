@@ -1,0 +1,6 @@
+timers.a_beat_is_the_first	fail	F-LAW
+timers.it_beats_once	fail	F-LAW
+timers.nobody_rings	fail	F-LAW
+timers.nobody_enters	fail	F-LAW
+timers.it_ends_shut	fail	F-LAW
+timers.it_ends_open	fail	F-LAW

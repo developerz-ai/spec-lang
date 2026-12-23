@@ -1,6 +1,6 @@
 # Examples
 
-> **Design.** None of these programs runs: each uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. They parse with the [grammar](25-grammar.md); types, names and meaning are unchecked.
+> **Design.** The programs named in [`green.txt`](../../scripts/programs/green.txt) run in the engine, and the gate keeps them so. Each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist: it parses with the [grammar](25-grammar.md), and its types, names and meaning are unchecked.
 
 ## Seats: pure logic, scenarios, laws
 
@@ -24,7 +24,7 @@ fn open(s: Seat, t: Time) -> Bool = match s {
 }
 
 @why("a buyer gets ten minutes to pay")
-@uses(seats.write, clock.read)
+@uses(seats[n].write, clock.read)
 @guard(open(seats[n], now()) else Taken)
 pub rule hold(by: Id[User], n: SeatNo) -> Time = {
   let until = now() + 10min;
@@ -32,11 +32,14 @@ pub rule hold(by: Id[User], n: SeatNo) -> Time = {
   return until;
 }
 
-@uses(seats.write, clock.read)
+@uses(seats[n].write, clock.read)
 @guard(seats[n].is(Held(by, until)) and now() < until else NotHeld)
 pub rule buy(by: Id[User], n: SeatNo) = { seats[n] = Sold(by); }
 
-rule release(n: SeatNo) = ?release;
+@why("a hold that ran out goes back on sale without waiting for a buyer")
+@uses(seats.write, clock.read)
+@guard(seats[n].is(Held(_, until)) and now() >= until else NotLapsed)
+rule release(n: SeatNo) = { seats[n] = Free; }
 
 law sold_is_final(t: Trace[hold | buy | release], n: SeatNo) =
   t.steps.all(it.before[n].is(Sold(_)) implies it.after[n] == it.before[n]);
@@ -58,6 +61,14 @@ test unpaid_hold_lapses = {
   hold(bob, 1) -> 20min;
   seats[1] -> Held(bob, 20min);
 }
+
+@given(ana_holds)
+test lapsed_hold_is_released = {
+  release(1) -> fail NotLapsed;
+  clock.advance(10min);
+  release(1);
+  seats[1] -> Free;
+}
 ```
 
 ## Todo: a web feature
@@ -70,42 +81,90 @@ use web;
 @index(owner, done, due)
 @access(owner -> all)
 entity Task(
-  id: Id[Task],
   owner: Id[User],
   @pii title: Text[1..=200],
   due: Option[Date] = none,
   done: Bool = false,
 );
 
-@uses(Task.write)
+@access(by in User)
+@uses(Task[Id.fresh()].write, random.read)
+pub rule create(by: Id[User], title: Text[1..=200], due: Option[Date] = none) -> Id[Task] =
+  Task.add(by, title: title, due: due);
+
 @access(Task[id].owner == by)
+@uses(Task[id].write)
 @post(result.done)
 pub rule complete(by: Id[User], id: Id[Task]) -> Task = {
   Task[id].done = true;
   return Task[id];
 }
 
-@uses(Task.read)
 @live
 @page(20)
 pub query mine(by: Id[User]) -> List[Task] =
-  Task.filter(it.owner == by and not it.done).sort(it.due);
+  Task.values.filter(it.owner == by and not it.done).sort(it.due);
+
+@why("what can be pressed; who pressed it is never a part of it")
+type Act = Create(title: Text, due: Option[Date]) | Complete(id: Id[Task]);
+
+@why("does what was pressed, for whoever the session says it was")
+@access(by in User)
+@fails(NoTitle)
+@uses(Task.write, random.read)
+pub rule press(by: Id[User], act: Act) = {
+  match act {
+    Create(title, due) => {
+      if not (title.size in 1..=200) { fail NoTitle; }
+      create(by, title: title, due: due);
+    }
+    Complete(id) => { complete(by, id: id); }
+  }
+}
 
 @at("/")
 @access(by in User)
-page Dashboard(by: Id[User], tasks: Live[List[Task]] = mine(by)) = column(
-  heading("Today"),
-  form(create, fields: (title, due)),
-  list(tasks, empty: text("Nothing due"), row: check(it.title, on: it.done, toggle: complete(by, it.id))),
-);
+page Dashboard(by: Id[User], tasks: List[Task] = mine(by)) -> View[Act] = Column([
+  Heading("Today"),
+  Form("Add", press: Create("", due: none)),
+  if tasks == [] then Words("Nothing due")
+    else Column(tasks.map(Check(it.title, on: it.done, press: Complete(it.id)))),
+]);
 
 const ana: Id[User] = Id(1);
 
-test no_such_task = { complete(ana, id: Id(9)) -> fail NotFound; }
+const bob: Id[User] = Id(2);
+
+test ana_works_through_her_page = {
+  press(ana, act: Create("milk", due: none));
+  let milk = mine(ana).first.id;
+  assert web.acts(Dashboard(ana)) == [Create("", due: none), Complete(milk)];
+  press(ana, act: Complete(milk));
+  assert mine(ana) == [];
+}
+
+@why("bob's page does not show it, and that protects nothing: the rule does")
+test nobody_presses_for_another = {
+  let milk = create(ana, title: "milk");
+  assert not (Complete(milk) in web.acts(Dashboard(bob)));
+  press(bob, act: Complete(milk)) -> fail NotFound;
+  assert not Task[milk].done;
+}
+
+test what_is_gone_is_refused_by_name = {
+  press(ana, act: Complete(Id(9))) -> fail NotFound;
+  press(ana, act: Create("", due: none)) -> fail NoTitle;
+}
 
 @target(ultimate)
-app Todo(rules: [complete], pages: [Dashboard]);
+app Todo(rules: [press], pages: [Dashboard]);
 ```
+
+A page is a value ([015](../decisions/015-a-page-is-a-value.md)), and so is what is pressed on it. A page that hides a button protects nothing: a client can send any `Act`. So `press` is given who pressed by the session, and the rule it calls asks for itself.
+
+What laws over presses are for: take the line with `NoTitle` out, and the law of every entity, that a new row changes no other, finds it. On its way it presses `Create("")`, which breaks the claim of `create`: whoever sends the form empty would meet a crash and no answer.
+
+Refused today: `@tenant`, and `User`, which the program does not declare. Without the first, and with `@access(true)` in place of `by in User`, its tests and laws pass in the engine. No target prints `@post`; without it, and with `Time` for `Date`, the program runs as Rust, TypeScript, Ruby and C++ too: [`vocab-web-todo`](../../src/corpus/vocab-web-todo/todo.slg).
 
 ## Webhooks: tasks, retries, signing
 
@@ -126,12 +185,11 @@ const HOOK: Url = url"https://hooks.example.com/postly/1";
 @tenant(org)
 @index(org, created)
 entity Endpoint(
-  id: Id[Endpoint],
   org: Id[orgs.Org],
   url: Url,
   @secret secret: Token,
   disabled: Option[Text[1..=200]] = none,
-  created: Instant,
+  created: Time,
 );
 
 @why("every attempt is a fact: appended, never updated")
@@ -140,7 +198,6 @@ entity Endpoint(
 @unique(endpoint, seq)
 @index(org, endpoint, seq)
 entity Delivery(
-  id: Id[Delivery],
   org: Id[orgs.Org],
   @cascade endpoint: Id[Endpoint],
   seq: Int where self >= 1,
@@ -153,11 +210,11 @@ entity Delivery(
   took: Time,
   error: Option[Text[1..=500]] = none,
   streak: Int,
-  at: Instant,
+  at: Time,
 );
 
 type Issued(id: Id[Endpoint], url: Url, secret: Token);
-type Announced(id: Id[posts.Post], slug: Text, title: Text, at: Option[Instant]);
+type Announced(id: Id[posts.Post], slug: Text, title: Text, at: Option[Time]);
 
 @status(409)
 @fix("remove(org: {org}, id) as the org's owner frees a slot")
@@ -191,14 +248,13 @@ fn screen(url: Url, local: Bool) -> Url = {
 @why("the secret is answered here once and never readable again, so no agent surface")
 @uses(Endpoint.write, random.read, clock.read, env.read)
 @access(administers(by, org) else Forbidden)
-@guard(Endpoint.filter(it.org == org).size < CAP else LimitReached(org, CAP))
+@guard(Endpoint.values.filter(it.org == org).size < CAP else LimitReached(org, CAP))
 @fails(UrlRefused)
 @reveals(secret)
 pub rule add(by: Id[orgs.Member], org: Id[orgs.Org], url: Url) -> Issued = {
   let ok = screen(url, local: env.local);
-  let id = Id.fresh();
   let secret = random.token();
-  Endpoint.insert(Endpoint(id, org: org, url: ok, secret: secret, created: clock.instant()));
+  let id = Endpoint.add(org, url: ok, secret: secret, created: now());
   return Issued(id, url: ok, secret: secret);
 }
 
@@ -212,7 +268,7 @@ pub rule remove(by: Id[orgs.Member], org: Id[orgs.Org], id: Id[Endpoint]) -> Id[
 }
 
 query live(org: Id[orgs.Org]) -> List[Id[Endpoint]] =
-  Endpoint.filter(it.org == org and it.disabled == none).sort(it.created).map(it.id);
+  Endpoint.values.filter(it.org == org and it.disabled == none).sort(it.created).map(it.id);
 
 @why("announced in the publisher's own commit: a rolled-back publish tells nobody")
 @on(posts.published)
@@ -240,12 +296,12 @@ task deliver(post: Id[posts.Post], endpoint: Id[Endpoint]) = {
   let p = posts.Post[post];
   if e.disabled != none or p.status != posts.Published { return; }
   let body = Announced(p.id, slug: p.slug, title: p.title, at: p.published_at);
-  let began = clock.instant();
+  let began = now();
   let out = match try_call(http.call(e.url, topic: TOPIC, sign: e.secret, body: body)) {
     Ok(reply) => Answered(reply.status);
     Err(x) => Failed(x.text);
   }
-  record(e.id, post: post, attempt: run.attempt, out: out, took: clock.instant() - began);
+  record(e.id, post: post, attempt: run.attempt, out: out, took: now() - began);
   if not delivered(out) { fail Unreachable; }
 }
 
@@ -255,15 +311,15 @@ task deliver(post: Id[posts.Post], endpoint: Id[Endpoint]) = {
 rule record(endpoint: Id[Endpoint], post: Id[posts.Post], attempt: Int, out: Outcome, took: Time) -> Int = {
   if not (endpoint in Endpoint) { return 0; }
   let e = Endpoint[endpoint];
-  let mine = Delivery.filter(it.endpoint == e.id).sort(it.seq);
+  let mine = Delivery.values.filter(it.endpoint == e.id).sort(it.seq);
   let streak = if delivered(out) then 0 else (mine.last.streak else 0) + 1;
   let status = match out { Answered(n) => Some(n); Failed(_) => none; }
   let error = match out { Answered(_) => none; Failed(text) => Some(text.take(500)); }
-  Delivery.insert(Delivery(
-    Id.fresh(), org: e.org, endpoint: e.id, seq: mine.size + 1, webhook: "deliver", event: post.text,
+  Delivery.add(
+    e.org, endpoint: e.id, seq: mine.size + 1, webhook: "deliver", event: post.text,
     topic: TOPIC, attempt: attempt, ok: delivered(out), status: status, took: took, error: error,
-    streak: streak, at: clock.instant(),
-  ));
+    streak: streak, at: now(),
+  );
   if streak >= DISABLE_AFTER and e.disabled == none {
     Endpoint[e.id].disabled = Some("{streak} consecutive failures");
   }
@@ -271,10 +327,10 @@ rule record(endpoint: Id[Endpoint], post: Id[posts.Post], attempt: Int, out: Out
 }
 
 law cap_holds(t: Trace[add | remove], org: Id[orgs.Org]) =
-  t.states.all(s => s.Endpoint.filter(it.org == org).size <= CAP);
+  t.states.all(s => s.Endpoint.values.filter(it.org == org).size <= CAP);
 
 law seq_counts_from_one(t: Trace[deliver | record], e: Id[Endpoint]) =
-  t.states.all(s => s.Delivery.filter(it.endpoint == e).sort(it.seq).map(it.seq) == (1..=s.Delivery.filter(it.endpoint == e).size).list);
+  t.states.all(s => s.Delivery.values.filter(it.endpoint == e).sort(it.seq).map(it.seq) == (1..=s.Delivery.values.filter(it.endpoint == e).size).list);
 
 @given(orgs.seeded)
 test refuses_unroutable = {
@@ -312,7 +368,7 @@ test streak_counts_then_resets = {
   for i in 1..=2 { deliver(posts.hello, endpoint: e.id) -> fail Unreachable; }
   http.reply(200);
   deliver(posts.hello, endpoint: e.id);
-  assert Delivery.sort(it.seq).map(it.streak) == [1, 2, 0];
+  assert Delivery.values.sort(it.seq).map(it.streak) == [1, 2, 0];
 }
 
 @given(orgs.seeded, posts.one_published, http.reply(503))
@@ -346,59 +402,84 @@ app Webhooks(rules: [add, remove, announce, deliver], http: [add, remove]);
 ```slg
 use game;
 
-component Pos(at: Vec3[m]);
-component Vel(v: Vec3[m/s]);
+component Pos(x: Float[m], y: Float[m]);
+component Vel(x: Float[m/s] = 0[m/s], y: Float[m/s] = 0[m/s]);
 component Grounded(on: Bool);
-const GRAVITY: Vec3[m/s²] = (0, -9.81, 0)[m/s²];
+
+const GRAVITY: Float[m/s²] = 9.81[m/s²];
+const STEP: Float[s] = 1[s] / 60;
+const ball: Id[Entity] = Id(1);
 
 @on(tick(60Hz))
 @within(0.5ms, per: 10_000)
 @alloc(none)
-@post(pos.at.y >= 0m)
-system movement(pos: mut Pos, vel: mut Vel, g: Grounded, dt: Time) = {
-  if not g.on { vel.v = vel.v + GRAVITY * dt; }
-  pos.at = (pos.at + vel.v * dt).clamp_y(0m);
+@post(pos.y >= 0m)
+system movement(pos: mut Pos, vel: mut Vel, g: Grounded) = {
+  if not g.on { vel.y = vel.y - GRAVITY * STEP; }
+  pos.x = pos.x + vel.x * STEP;
+  pos.y = (pos.y + vel.y * STEP).max(0m);
 }
 
-law no_tunnelling(t: Trace[movement]) = t.states.all(s => s.each(Pos).all(p => p.at.y >= 0m));
+law no_tunnelling(t: Trace[movement]) = t.states.all(s => s.Pos.values.all(it.y >= 0m));
 
-@given(spawn(Pos((0, 10, 0)[m]), Vel((0, 0, 0)[m/s]), Grounded(false)))
+@given(Pos[ball] -> Pos(0m, y: 10m), Vel[ball] -> Vel(), Grounded[ball] -> Grounded(false))
 test falls_one_second = {
-  world.run(60);
-  world.one(Pos).at.y -> 5.01m ± 0.1m;
+  for _ in 1..=60 { movement(); }
+  assert Pos[ball].y in 5.01m ± 0.1m;
 }
 ```
+
+A place is its two fields and each is moved by itself, because `+` on a record would be a second meaning of `+` that a reader has to look up ([03](03-types-and-claims.md#limits)). A thing in the world is an `Id[Entity]`, and what it is made of are the components that have a row for it, so a test gives the rows and asks for them like those of any map.
+
+`component` and `system` run ([`libs/game`](../../libs/game/README.md)); `@post`, `@within` with `per:` and `@alloc` on a system do not.
 
 ## Kubernetes service
 
 ```slg
 use infra;
 
-@replicas(2..=20)
-@scale(cpu.mean(60s) > 70% -> up, cpu.mean(5min) < 30% -> down)
-@cpu(0.25..=1)
-@memory(256MiB..=512MiB)
-@ready(http.get("/ready") -> 200)
+@replicas(least: 2, most: 20)
+@scale(percent: 70)
+@carries(100)
+@cpu(least: 0.25, most: 1.0)
+@memory(least: 256MiB, most: 512MiB)
+@ready(notice: 10s, start: 20s)
 @drain(30s)
 @slo(p99(latency) <= 200ms, availability >= 99.9%)
-service Api(image: Image = build("api"), @secret db: Url, port: Port = 8080);
+service Api(image: Text = "api", @secret db: Url, port: 1..=65_535 = 8080);
 
-@flow(Internet -> Gateway -> Api -> Postgres)
-@deny(rest)
-network Edge;
+network Edge = [("internet", "gateway"), ("gateway", Api.name), (Api.name, "postgres")];
 
-law no_direct_db = Edge.paths(Internet, Postgres).all(Api in it);
+law no_direct_db =
+  Edge.paths("internet", to: "postgres").all(Api.name in it);
 
-@given(cluster.sim(nodes: 3), load(500Hz))
+@given(Cluster(nodes: 3, load: 500))
 test survives_node_loss = {
+  assert Api.pods() == 8;
   cluster.kill(node: 1);
   clock.advance(60s);
-  assert Api.errors.rate(60s) < 0.1%;
+  assert Api.failing(over: 60s) == 6.25%;
+  assert Api.failing(over: 50s) == 0%;
+}
+
+@why("a new version of the machine: what is under way there is ended first")
+@given(Cluster(nodes: 3, load: 500, takes: 2s))
+test nobody_notices_a_node_that_is_retired = {
+  clock.advance(60s);
+  cluster.retire(node: 1);
+  clock.advance(60s);
+  assert Api.failing(over: 2min) == 0%;
 }
 
 @target(k8s)
-app Cluster(services: [Api], networks: [Edge]);
+app Shop(services: [Api], networks: [Edge]);
 ```
+
+What a lost node costs is easy to guess wrong. `Api.failing(over: 60s) < 0.1%` looks modest, and it is false: three of eight pods stood on that node, and until somebody notices, after 10 s, they are asked and do not answer. That is 37.5% of the requests for 10 s, 6.25% of the minute. To get under 0.1% a dead pod has to be noticed within 160 ms, or a pod may be one of 167, each on a node of its own.
+
+A node that is taken away on purpose is another matter: nobody asks its pods any more, and `@drain` lets them end what they have begun. One that dies ends nothing.
+
+`@cpu` and `@memory` are said for the cluster and change nothing in a test. Refused today: `@slo`, because nothing here measures a latency, `Url`, and a size as `256MiB` in a note. Without these the program runs: [`vocab-infra-cluster`](../../src/corpus/vocab-infra-cluster/shop.slg) has the same service.
 
 ## PID controller
 
@@ -410,46 +491,64 @@ const KP: Float[s/rad] = 0.004[s/rad];
 const KI: Float[1/rad] = 0.06[1/rad];
 const KD: Float[s²/rad] = 0.00001[s²/rad];
 
+type Memory(i: Float[rad] = 0rad, last: Float[rad/s] = 0[rad/s]);
+
 @why("the motor must not overshoot into the end stop")
-@on(every(10ms))
+@period(10ms)
 @within(200us)
 @alloc(none)
-@stop(Motor.temp > 80°C -> shutdown(Motor))
 controller Speed(
   want: Float[rad/s],
   measured: Float[rad/s],
-  i: mut Float[rad] = 0rad,
-  last: mut Float[rad/s] = 0[rad/s],
-) -> Duty = {
-  let dt = 10ms;
+  temp: Float[K],
+  m: Memory = Memory(),
+) -> (Duty, Memory) = {
+  if temp > 80°C { return (0%, Memory()); }
+  let dt = Speed.period;
   let e = want - measured;
-  let u = KP * e + KI * i + KD * (e - last) / dt;
-  let out = u.clamp(-100%, 100%);
-  if out == u { i = i + e * dt; }
-  last = e;
-  return out;
+  let u = KP * e + KI * m.i + KD * (e - m.last) / dt;
+  let out = u.clamp(-100%, hi: 100%);
+  return (out, Memory(if out == u then m.i + e * dt else m.i, last: e));
 }
 
-plant Motor(
-  w: Float[rad/s] = 0[rad/s],
-  temp: Float[K] = 293[K],
-  duty: Duty,
+type Motor(
   k: 280[rad/s]..=320[rad/s],
   tau: 40ms..=60ms,
-) = {
-  der(w) = (k * duty - w) / tau;
-  der(temp) = 0[K/s];
-}
+  w: Float[rad/s] = 0[rad/s],
+  temp: Float[K] = 293K,
+  duty: Duty = 0%,
+);
 
-law settles(r: 0[rad/s]..=250[rad/s]) =
-  simulate(Speed, Motor, want: r, measured: it.w, span: 2s).after(1s).all(it.w in r ± 2%);
+@why("w' = (k * duty - w) / tau")
+fn turning(m: Motor) -> Float[rad/s²] = (m.k * m.duty - m.w) / m.tau;
 
-law no_overshoot(r: 0[rad/s]..=250[rad/s]) =
-  simulate(Speed, Motor, want: r, measured: it.w, span: 2s).all(it.w <= r * 101%);
+fn run(motor: Motor, want: Float[rad/s]) -> List[control.Sample[Motor]] = control.simulate(
+  motor,
+  memory: Memory(),
+  control: (p, m) => Speed(want, measured: p.w, temp: p.temp, m: m),
+  act: (p, duty) => p.with(duty: duty),
+  slope: p => turning(p),
+  along: (p, d, dt) => p.with(w: p.w + d * dt),
+  every: Speed.period,
+  span: 2s,
+);
+
+law settles(k: 280[rad/s]..=320[rad/s], tau: 40ms..=60ms, r: 1[rad/s]..=250[rad/s]) =
+  run(Motor(k: k, tau: tau), want: r).all(it.at < 1s or it.plant.w in r ± 2%);
+
+law no_overshoot(k: 280[rad/s]..=320[rad/s], tau: 40ms..=60ms, r: 0[rad/s]..=250[rad/s]) =
+  run(Motor(k: k, tau: tau), want: r).all(it.plant.w <= r * 101%);
+
+law hot_is_off(r: 0[rad/s]..=250[rad/s], w: 0[rad/s]..=320[rad/s], temp: 354K..=500K) =
+  Speed(r, measured: w, temp: temp, m: Memory()) == (0%, Memory());
 
 @target(cortex_m4)
-app Drive(rules: [Speed]);
+app Drive(rules: [Speed.sample]);
 ```
+
+What the controller remembers is a value: it is given a `Memory` and gives the next one back, so a law can run it. A `mut` parameter would need a place to lend, and a law has none. `k` and `tau` are parameters of the laws, so each holds for every motor of the series and a counterexample names the motor. `settles` starts at 1 rad/s, because 2% of the smallest set points is less than a `Float` can tell apart. That a hot motor gets no current is a branch of the controller, where a law sees it.
+
+`Speed.sample` is the rule that a platform calls once a period; it keeps the memory in between ([`libs/control`](../../libs/control/README.md)). All of this runs in the engine, where `@alloc(none)` is checked and `@within` is stated: nothing there measures it, and no printer has a Cortex-M4.
 
 ## Kernel page allocator
 
@@ -457,8 +556,8 @@ app Drive(rules: [Speed]);
 use kernel;
 
 const FRAMES: Int = 128;                                   // a multiple of 64, or the last word hands out more
-type Frame = Addr where self mod 4KiB == 0;
-state used: Bitmap[FRAMES];
+type Frame = kernel.Addr where self mod 4KiB == 0;
+state used: kernel.Bitmap[FRAMES];
 
 fn frame_at(n: 0..<128) -> Frame = u64(n) * 4KiB;
 fn index_of(f: Frame) -> Int = f.div(4KiB, floor).int;
@@ -531,7 +630,7 @@ fn tx_of(r: Record) -> TxId = match r {
 
 fn recover(disk: List[Record]) -> List[Record] = disk.filter(r => Commit(tx_of(r)) in disk);
 
-@uses(wal.write, cache.write, writers.write)
+@uses(wal.write, cache[id].write, writers[id].write)
 @guard(cache[id].has_room(key, value) else PageFull)
 @post(cache[id].lsn == result, cache[id].get(key) == Some(value))
 pub rule put(tx: TxId, id: PageId, key: Bytes, value: Bytes) -> Lsn = {
@@ -554,7 +653,7 @@ pub rule commit(tx: TxId) -> Lsn = {
   return lsn;
 }
 
-@uses(cache.write, writers.write, wal.read, acked.read, disk.write)
+@uses(cache[id].write, writers[id].write, wal.read, acked.read, disk.write)
 @guard(cache[id].lsn.int <= wal.durable else WalFirst, (writers[id] else Set()).all(it in acked) else Pinned)
 pub rule evict(id: PageId) = machine {
   disk.pwrite(cache[id].encode(), at: id.int * 8KiB);
@@ -568,4 +667,4 @@ law durable(t: Trace[put | commit | evict | crash]) =
 
 ## Limits
 
-All designer-written. None has run, so an example may hold a logic error that a test would find at once. The page's search and insert are holes. Movement adds and scales vectors with operators, which no doc allows yet ([03](03-types-and-claims.md#limits)). The PID gains were picked with a throwaway Python simulation of the plant (nine corners of `k` and `tau`, six set points, 10 ms steps); that run is not the law being checked, and the script is not in this repo.
+All designer-written. But for the PID controller none has run as it stands, so an example may hold a logic error that a test would find at once. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.

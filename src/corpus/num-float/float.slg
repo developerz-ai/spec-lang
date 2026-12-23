@@ -1,0 +1,110 @@
+// num-float pins: `Float`, the numbers of binary64 with one NaN and one zero. Text by the fewest digits that read back,
+// arithmetic to the last bit, what is not finite, one order for all of them, rounding to an Int, the square root, a sum
+// that every target adds up in the same tree, a Float as a range, a percent and state, and a law about it.
+
+type Share = 0.0..=1.0;
+
+@cases(
+  (1.0) -> "1.0",
+  (0.1) -> "0.1",
+  (-2.50) -> "-2.5",
+  (-0.0) -> "0.0",
+  (100000000000000000000.0) -> "100000000000000000000.0",
+  (1e21) -> "1e21",
+  (0.000001) -> "0.000001",
+  (0.0000001) -> "1e-7",
+  (1.5e-9) -> "1.5e-9",
+  (9007199254740993.0) -> "9007199254740992.0",
+)
+pub fn text(x: Float) -> Text = "{x}";
+
+@cases((0.1, 0.2) -> 0.30000000000000004, (1.0, 0.0000000000000001) -> 1.0, (0.5, 0.25) -> 0.75)
+pub fn sum(a: Float, b: Float) -> Float = a + b;
+
+@cases(
+  (1.0, 3.0) -> "0.3333333333333333",
+  (1.0, 0.0) -> "inf",
+  (-1.0, 0.0) -> "-inf",
+  (0.0, 0.0) -> "nan",
+  (1e308, 0.1) -> "inf",
+)
+pub fn over(a: Float, b: Float) -> Text = "{a / b}";
+
+@cases((2.0) -> 1.4142135623730951, (0.0) -> 0.0, (6.25) -> 2.5, (0.25) -> 0.5)
+pub fn root(x: Float) -> Float = x.sqrt();
+
+@cases((3.0, 4.0) -> 5.0, (0.0, 0.0) -> 0.0, (-5.0, 12.0) -> 13.0)
+pub fn distance(x: Float, y: Float) -> Float = (x * x + y * y).sqrt();
+
+@cases((2.5) -> 2, (3.5) -> 4, (-2.5) -> -2, (2.51) -> 3, (1e15) -> 1_000_000_000_000_000)
+fn nearest(x: Float) -> Int = x.round(half_even);
+
+@cases((2.5) -> (2, 3, 2, 3, 3), (-2.5) -> (-3, -2, -2, -3, -3))
+@fails(NotFinite)
+pub fn other_ways(x: Float) -> (Int, Int, Int, Int, Int) =
+  (x.round(floor), x.round(ceil), x.round(trunc), x.round(away), x.round(half_away));
+
+test what_is_not_finite = {
+  let nan = 0.0 / zero();
+  let inf = 1.0 / zero();
+  assert nan == nan and nan > inf and inf > 1e308 and -inf < -1e308;
+  assert inf - inf == nan and inf + 1 == inf;
+  assert [nan, 1.0, -inf, inf].sort() == [-inf, 1.0, inf, nan];
+  assert root(-1.0) == nan;
+  nearest(nan) -> fail NotFinite;
+  nearest(-inf) -> fail NotFinite;
+  nearest(0.5) -> 0;
+}
+
+fn zero() -> Float = 0.0;
+
+test sums_are_a_tree = {
+  let far: List[Float] = [9007199254740992.0, 1.0, 1.0, -9007199254740992.0];
+  let near: List[Float] = [0.1, 0.2, 0.3];
+  assert far.sum() == 1.0;
+  assert near.sum() == 0.6000000000000001;
+  // Nobody says Float here, so the same numbers are decimals, and exact.
+  assert [9007199254740992.0, 1.0, 1.0, -9007199254740992.0].sum() == 2.0;
+  assert (1..=4).sum(n => n.float / 2) == 5.0;
+}
+
+test beside_a_whole_number = {
+  let half: Float = 50%;
+  assert half * 3 == 1.5 and 1 - half == half and half < 1;
+  assert 9007199254740993.float == 9007199254740992.0;
+  assert 7.float / 2 == 3.5;
+}
+
+@cases((-0.5) -> 0.0, (0.75) -> 0.75, (2.0) -> 1.0)
+pub fn share(x: Float) -> Share = x.clamp(0.0, hi: 1.0);
+
+state level: Share = 0.0;
+
+rule follow(to: Share) = {
+  level = level + (to - level) * 0.5;
+}
+
+test half_the_way = {
+  follow(1.0);
+  follow(1.0);
+  assert level == 0.75;
+  follow(0.0);
+  assert level == 0.375;
+}
+
+test order_is_total(a: Float, b: Float) = {
+  assert a <= b or b < a;
+  assert a.min(b) <= a.max(b);
+  assert a + b == b + a;
+}
+
+test a_rounding_is_near(x: -1000000.0..=1000000.0) = {
+  assert (x - x.round(half_even).float).abs() <= 0.5;
+}
+
+law it_stays_between(t: Trace[follow]) =
+  t.states.all(w => w.level in 0.0..=1.0);
+
+law it_never_passes(t: Trace[follow]) =
+  t.steps.all(s => s.after.level <= s.before.level.max(s.event.to)
+    and s.after.level >= s.before.level.min(s.event.to));

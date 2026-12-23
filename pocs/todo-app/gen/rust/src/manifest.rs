@@ -10,53 +10,47 @@ use crate::rt::app::{
 
 use std::collections::{BTreeMap, BTreeSet};
 
-fn call_add_0(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<String>(&mut args, "title")?;
+fn call_add_0(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<String>(args, 0, "title")?;
     let a1 = rt::app::arg_or_default::<
         crate::todo::model::Priority,
-    >(&mut args, "priority")?;
-    let a2 = rt::app::arg_or_default::<BTreeSet<String>>(&mut args, "tags")?;
-    Ok(crate::todo::board::add(m, a0, a1, a2)?.to_data())
+    >(args, 1, "priority")?;
+    let a2 = rt::app::arg_or_default::<BTreeSet<String>>(args, 2, "tags")?;
+    Ok(crate::todo::board::add(m, &a0, a1, a2)?.to_data())
 }
 
-fn call_list_1(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg_or_default::<bool>(&mut args, "all")?;
-    let a1 = rt::app::arg_or_default::<Opt<String>>(&mut args, "tag")?;
+fn call_list_1(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg_or_default::<bool>(args, 0, "all")?;
+    let a1 = rt::app::arg_or_default::<Opt<String>>(args, 1, "tag")?;
     Ok(crate::todo::board::list(m, a0, a1)?.to_data())
 }
 
-fn call_done_2(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "no")?;
+fn call_done_2(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "no")?;
     Ok(crate::todo::board::done(m, a0)?.to_data())
 }
 
-fn call_reopen_3(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "no")?;
+fn call_reopen_3(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "no")?;
     Ok(crate::todo::board::reopen(m, a0)?.to_data())
 }
 
-fn call_rename_4(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "no")?;
-    let a1 = rt::app::arg::<String>(&mut args, "title")?;
-    Ok(crate::todo::board::rename(m, a0, a1)?.to_data())
+fn call_rename_4(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "no")?;
+    let a1 = rt::app::arg::<String>(args, 1, "title")?;
+    Ok(crate::todo::board::rename(m, a0, &a1)?.to_data())
 }
 
-fn call_remove_5(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "no")?;
+fn call_remove_5(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "no")?;
     Ok(crate::todo::board::remove(m, a0)?.to_data())
 }
 
-fn call_clear_6(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_clear_6(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::todo::board::clear(m)?.to_data())
 }
 
-fn call_stats_7(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_stats_7(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::todo::board::stats(m)?.to_data())
 }
 
@@ -127,13 +121,13 @@ impl AsData for crate::todo::model::Task {
     }
 }
 
-/// The world as data: every state by name.
+/// What the app stores of a world: each state by its key.
 fn world_data(w: &World) -> Data {
     Data::Record(vec![("tasks", w.tasks.to_data()), ("next_no", w.next_no.to_data())])
 }
 
-/// A world from data, when every state is of its Rust type (claims are checked apart).
-fn data_world(d: &Data) -> Option<World> {
+/// `w` with what the app stores from data, when every state is of its Rust type (claims are checked apart).
+fn data_world(_w: World, d: &Data) -> Option<World> {
     Some(World {
         tasks: AsData::from_data(d.field("tasks")?)?,
         next_no: AsData::from_data(d.field("next_no")?)?,
@@ -226,7 +220,7 @@ pub static APP: App<Machine> = App {
                     ],
                 },
             ],
-            uses: &["tasks.write", "next_no.write", "out.write"],
+            uses: &["tasks[next_no].write", "next_no.write", "out.write"],
             writes: true,
             call: call_add_0,
         },
@@ -285,7 +279,7 @@ pub static APP: App<Machine> = App {
                     ],
                 },
             ],
-            uses: &["tasks.write", "out.write"],
+            uses: &["tasks[no].write", "out.write"],
             writes: true,
             call: call_done_2,
         },
@@ -312,7 +306,7 @@ pub static APP: App<Machine> = App {
                     ],
                 },
             ],
-            uses: &["tasks.write", "out.write"],
+            uses: &["tasks[no].write", "out.write"],
             writes: true,
             call: call_reopen_3,
         },
@@ -344,7 +338,7 @@ pub static APP: App<Machine> = App {
                     ],
                 },
             ],
-            uses: &["tasks.write", "out.write"],
+            uses: &["tasks[no].write", "out.write"],
             writes: true,
             call: call_rename_4,
         },
@@ -371,7 +365,7 @@ pub static APP: App<Machine> = App {
                     ],
                 },
             ],
-            uses: &["tasks.write", "out.write"],
+            uses: &["tasks[no].write", "out.write"],
             writes: true,
             call: call_remove_5,
         },
@@ -422,12 +416,12 @@ pub static APP: App<Machine> = App {
     externs: &[],
     states: &[
         State {
-            name: "tasks",
+            key: "tasks",
             qualified: "todo.board.tasks",
             ty: &TY_MAP_TASK_NO_TASK,
         },
         State {
-            name: "next_no",
+            key: "next_no",
             qualified: "todo.board.next_no",
             ty: &TY_TASK_NO,
         },

@@ -1,0 +1,19 @@
+{
+ "name": "budget",
+ "about": "`@within` of a task: asked before each new step, of the time since the attempt began.",
+ "decls": [
+  {"kind": "rule", "name": "one", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "one {n} {now}"]], "pub": true},
+  {"kind": "task", "name": "stops", "params": [["n", [0, 9]]], "body": [["do", ["call", "one", ["n"]]], ["do", ["call", "one", ["n"]]], ["do", ["call", "one", ["n"]]]], "within": [1000000000, "stop"]},
+  {"kind": "task", "name": "refuses", "params": [["n", [0, 9]]], "body": [["do", ["call", "one", ["n"]]], ["do", ["call", "one", ["n"]]], ["do", ["call", "one", ["n"]]]], "within": [1000000000, "refuse"]}
+ ],
+ "durations": [0, 1, 1000000000],
+ "laws": [
+  {"name": "w1", "trace": ["stops", "refuses"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 9, 1000000000000000000]},
+  {"name": "w2", "trace": ["stops", "refuses"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 9, 1000000000000000000]},
+  {"name": "w3", "trace": ["stops", "refuses"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 9, 1000000000000000000]},
+  {"name": "w4", "trace": ["stops", "refuses"], "says": "counts", "timed": true, "starts": ["one"], "mentions": [0, 1, 9, 1000000000000000000]}
+ ],
+ "tests": [
+  {"name": "no_time_passes_in_a_test", "given": [], "steps": [{"do": ["call", "stops", [1]], "gives": ["ok", null], "log": ["one 1 0", "one 1 0", "one 1 0"]}, {"do": ["call", "refuses", [1]], "gives": ["ok", null], "log": ["one 1 0", "one 1 0", "one 1 0"]}]}
+ ]
+}

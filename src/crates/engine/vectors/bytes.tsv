@@ -1,0 +1,1223 @@
+const b0: Bytes = b"";
+const b1: Bytes = b"a";
+const b2: Bytes = b"ab";
+const b3: Bytes = b"b";
+const b4: Bytes = b"\x00\xff";
+const b5: Bytes = b"\x00\x01\x02\x03\x04\x05\x06\x07";
+const b6: Bytes = b"\"\\{x}\n\t";
+const b7: Bytes = b"\xc3\xa9\xf0\x9f\x98\x80";
+const b8: Bytes = b"\xc3";
+const b9: Bytes = b"\x7f\x80 ~";
+const n_u8_0: u8 = 0;
+const n_u8_1: u8 = 1;
+const n_u8_129: u8 = 129;
+const n_u8_255: u8 = 255;
+const n_i8_m128: i8 = -128;
+const n_i8_m127: i8 = -127;
+const n_i8_0: i8 = 0;
+const n_i8_1: i8 = 1;
+const n_i8_127: i8 = 127;
+const n_u16_0: u16 = 0;
+const n_u16_1: u16 = 1;
+const n_u16_33154: u16 = 33154;
+const n_u16_65535: u16 = 65535;
+const n_i16_m32768: i16 = -32768;
+const n_i16_m32767: i16 = -32767;
+const n_i16_m32382: i16 = -32382;
+const n_i16_0: i16 = 0;
+const n_i16_1: i16 = 1;
+const n_i16_32767: i16 = 32767;
+const n_u32_0: u32 = 0;
+const n_u32_1: u32 = 1;
+const n_u32_2172814212: u32 = 2172814212;
+const n_u32_4294967295: u32 = 4294967295;
+const n_i32_m2147483648: i32 = -2147483648;
+const n_i32_m2147483647: i32 = -2147483647;
+const n_i32_m2122153084: i32 = -2122153084;
+const n_i32_0: i32 = 0;
+const n_i32_1: i32 = 1;
+const n_i32_2147483647: i32 = 2147483647;
+const n_u64_0: u64 = 0;
+const n_u64_1: u64 = 1;
+const n_u64_9332165983064197000: u64 = 9332165983064197000;
+const n_u64_18446744073709551615: u64 = 18446744073709551615;
+const n_i64_m9223372036854775808: i64 = -9223372036854775808;
+const n_i64_m9223372036854775807: i64 = -9223372036854775807;
+const n_i64_m9114578090645354616: i64 = -9114578090645354616;
+const n_i64_0: i64 = 0;
+const n_i64_1: i64 = 1;
+const n_i64_9223372036854775807: i64 = 9223372036854775807;
+b0		b""
+b0.size		0
+b0.list		[]
+b0.text() == ""		true
+b0[-1]		Missing
+b0.take(-1)		b""
+b0.drop(-1)		b""
+b0[0]		Missing
+b0.take(0)		b""
+b0.drop(0)		b""
+b0[1]		Missing
+b0.take(1)		b""
+b0.drop(1)		b""
+b0[2]		Missing
+b0.take(2)		b""
+b0.drop(2)		b""
+b0[7]		Missing
+b0.take(7)		b""
+b0.drop(7)		b""
+b0[8]		Missing
+b0.take(8)		b""
+b0.drop(8)		b""
+b0[1180591620717411303424]		Missing
+b0.take(1180591620717411303424)		b""
+b0.drop(1180591620717411303424)		b""
+b1		b"a"
+b1.size		1
+b1.list		[97u8]
+b1.text() == "a"		true
+b1[-1]		Missing
+b1.take(-1)		b""
+b1.drop(-1)		b"a"
+b1[0]		97u8
+b1.take(0)		b""
+b1.drop(0)		b"a"
+b1[1]		Missing
+b1.take(1)		b"a"
+b1.drop(1)		b""
+b1[2]		Missing
+b1.take(2)		b"a"
+b1.drop(2)		b""
+b1[7]		Missing
+b1.take(7)		b"a"
+b1.drop(7)		b""
+b1[8]		Missing
+b1.take(8)		b"a"
+b1.drop(8)		b""
+b1[1180591620717411303424]		Missing
+b1.take(1180591620717411303424)		b"a"
+b1.drop(1180591620717411303424)		b""
+b2		b"ab"
+b2.size		2
+b2.list		[97u8, 98u8]
+b2.text() == "ab"		true
+b2[-1]		Missing
+b2.take(-1)		b""
+b2.drop(-1)		b"ab"
+b2[0]		97u8
+b2.take(0)		b""
+b2.drop(0)		b"ab"
+b2[1]		98u8
+b2.take(1)		b"a"
+b2.drop(1)		b"b"
+b2[2]		Missing
+b2.take(2)		b"ab"
+b2.drop(2)		b""
+b2[7]		Missing
+b2.take(7)		b"ab"
+b2.drop(7)		b""
+b2[8]		Missing
+b2.take(8)		b"ab"
+b2.drop(8)		b""
+b2[1180591620717411303424]		Missing
+b2.take(1180591620717411303424)		b"ab"
+b2.drop(1180591620717411303424)		b""
+b3		b"b"
+b3.size		1
+b3.list		[98u8]
+b3.text() == "b"		true
+b3[-1]		Missing
+b3.take(-1)		b""
+b3.drop(-1)		b"b"
+b3[0]		98u8
+b3.take(0)		b""
+b3.drop(0)		b"b"
+b3[1]		Missing
+b3.take(1)		b"b"
+b3.drop(1)		b""
+b3[2]		Missing
+b3.take(2)		b"b"
+b3.drop(2)		b""
+b3[7]		Missing
+b3.take(7)		b"b"
+b3.drop(7)		b""
+b3[8]		Missing
+b3.take(8)		b"b"
+b3.drop(8)		b""
+b3[1180591620717411303424]		Missing
+b3.take(1180591620717411303424)		b"b"
+b3.drop(1180591620717411303424)		b""
+b4		b"\x00\xff"
+b4.size		2
+b4.list		[0u8, 255u8]
+b4.text()		NotText
+b4[-1]		Missing
+b4.take(-1)		b""
+b4.drop(-1)		b"\x00\xff"
+b4[0]		0u8
+b4.take(0)		b""
+b4.drop(0)		b"\x00\xff"
+b4[1]		255u8
+b4.take(1)		b"\x00"
+b4.drop(1)		b"\xff"
+b4[2]		Missing
+b4.take(2)		b"\x00\xff"
+b4.drop(2)		b""
+b4[7]		Missing
+b4.take(7)		b"\x00\xff"
+b4.drop(7)		b""
+b4[8]		Missing
+b4.take(8)		b"\x00\xff"
+b4.drop(8)		b""
+b4[1180591620717411303424]		Missing
+b4.take(1180591620717411303424)		b"\x00\xff"
+b4.drop(1180591620717411303424)		b""
+b5		b"\x00\x01\x02\x03\x04\x05\x06\x07"
+b5.size		8
+b5.list		[0u8, 1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8]
+b5.text() == "\u{0}\u{1}\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}"		true
+b5[-1]		Missing
+b5.take(-1)		b""
+b5.drop(-1)		b"\x00\x01\x02\x03\x04\x05\x06\x07"
+b5[0]		0u8
+b5.take(0)		b""
+b5.drop(0)		b"\x00\x01\x02\x03\x04\x05\x06\x07"
+b5[1]		1u8
+b5.take(1)		b"\x00"
+b5.drop(1)		b"\x01\x02\x03\x04\x05\x06\x07"
+b5[2]		2u8
+b5.take(2)		b"\x00\x01"
+b5.drop(2)		b"\x02\x03\x04\x05\x06\x07"
+b5[7]		7u8
+b5.take(7)		b"\x00\x01\x02\x03\x04\x05\x06"
+b5.drop(7)		b"\x07"
+b5[8]		Missing
+b5.take(8)		b"\x00\x01\x02\x03\x04\x05\x06\x07"
+b5.drop(8)		b""
+b5[1180591620717411303424]		Missing
+b5.take(1180591620717411303424)		b"\x00\x01\x02\x03\x04\x05\x06\x07"
+b5.drop(1180591620717411303424)		b""
+b6		b"\"\\{x}\n\t"
+b6.size		7
+b6.list		[34u8, 92u8, 123u8, 120u8, 125u8, 10u8, 9u8]
+b6.text() == "\"\\\{x}\u{A}\u{9}"		true
+b6[-1]		Missing
+b6.take(-1)		b""
+b6.drop(-1)		b"\"\\{x}\n\t"
+b6[0]		34u8
+b6.take(0)		b""
+b6.drop(0)		b"\"\\{x}\n\t"
+b6[1]		92u8
+b6.take(1)		b"\""
+b6.drop(1)		b"\\{x}\n\t"
+b6[2]		123u8
+b6.take(2)		b"\"\\"
+b6.drop(2)		b"{x}\n\t"
+b6[7]		Missing
+b6.take(7)		b"\"\\{x}\n\t"
+b6.drop(7)		b""
+b6[8]		Missing
+b6.take(8)		b"\"\\{x}\n\t"
+b6.drop(8)		b""
+b6[1180591620717411303424]		Missing
+b6.take(1180591620717411303424)		b"\"\\{x}\n\t"
+b6.drop(1180591620717411303424)		b""
+b7		b"\xc3\xa9\xf0\x9f\x98\x80"
+b7.size		6
+b7.list		[195u8, 169u8, 240u8, 159u8, 152u8, 128u8]
+b7.text() == "é😀"		true
+b7[-1]		Missing
+b7.take(-1)		b""
+b7.drop(-1)		b"\xc3\xa9\xf0\x9f\x98\x80"
+b7[0]		195u8
+b7.take(0)		b""
+b7.drop(0)		b"\xc3\xa9\xf0\x9f\x98\x80"
+b7[1]		169u8
+b7.take(1)		b"\xc3"
+b7.drop(1)		b"\xa9\xf0\x9f\x98\x80"
+b7[2]		240u8
+b7.take(2)		b"\xc3\xa9"
+b7.drop(2)		b"\xf0\x9f\x98\x80"
+b7[7]		Missing
+b7.take(7)		b"\xc3\xa9\xf0\x9f\x98\x80"
+b7.drop(7)		b""
+b7[8]		Missing
+b7.take(8)		b"\xc3\xa9\xf0\x9f\x98\x80"
+b7.drop(8)		b""
+b7[1180591620717411303424]		Missing
+b7.take(1180591620717411303424)		b"\xc3\xa9\xf0\x9f\x98\x80"
+b7.drop(1180591620717411303424)		b""
+b8		b"\xc3"
+b8.size		1
+b8.list		[195u8]
+b8.text()		NotText
+b8[-1]		Missing
+b8.take(-1)		b""
+b8.drop(-1)		b"\xc3"
+b8[0]		195u8
+b8.take(0)		b""
+b8.drop(0)		b"\xc3"
+b8[1]		Missing
+b8.take(1)		b"\xc3"
+b8.drop(1)		b""
+b8[2]		Missing
+b8.take(2)		b"\xc3"
+b8.drop(2)		b""
+b8[7]		Missing
+b8.take(7)		b"\xc3"
+b8.drop(7)		b""
+b8[8]		Missing
+b8.take(8)		b"\xc3"
+b8.drop(8)		b""
+b8[1180591620717411303424]		Missing
+b8.take(1180591620717411303424)		b"\xc3"
+b8.drop(1180591620717411303424)		b""
+b9		b"\x7f\x80 ~"
+b9.size		4
+b9.list		[127u8, 128u8, 32u8, 126u8]
+b9.text()		NotText
+b9[-1]		Missing
+b9.take(-1)		b""
+b9.drop(-1)		b"\x7f\x80 ~"
+b9[0]		127u8
+b9.take(0)		b""
+b9.drop(0)		b"\x7f\x80 ~"
+b9[1]		128u8
+b9.take(1)		b"\x7f"
+b9.drop(1)		b"\x80 ~"
+b9[2]		32u8
+b9.take(2)		b"\x7f\x80"
+b9.drop(2)		b" ~"
+b9[7]		Missing
+b9.take(7)		b"\x7f\x80 ~"
+b9.drop(7)		b""
+b9[8]		Missing
+b9.take(8)		b"\x7f\x80 ~"
+b9.drop(8)		b""
+b9[1180591620717411303424]		Missing
+b9.take(1180591620717411303424)		b"\x7f\x80 ~"
+b9.drop(1180591620717411303424)		b""
+b0 + b0		b""
+b0 < b0		false
+b0 <= b0		true
+b0 > b0		false
+b0 >= b0		true
+b0 == b0		true
+b0 != b0		false
+b0 + b1		b"a"
+b0 < b1		true
+b0 <= b1		true
+b0 > b1		false
+b0 >= b1		false
+b0 == b1		false
+b0 != b1		true
+b0 + b2		b"ab"
+b0 < b2		true
+b0 <= b2		true
+b0 > b2		false
+b0 >= b2		false
+b0 == b2		false
+b0 != b2		true
+b0 + b3		b"b"
+b0 < b3		true
+b0 <= b3		true
+b0 > b3		false
+b0 >= b3		false
+b0 == b3		false
+b0 != b3		true
+b0 + b4		b"\x00\xff"
+b0 < b4		true
+b0 <= b4		true
+b0 > b4		false
+b0 >= b4		false
+b0 == b4		false
+b0 != b4		true
+b0 + b5		b"\x00\x01\x02\x03\x04\x05\x06\x07"
+b0 < b5		true
+b0 <= b5		true
+b0 > b5		false
+b0 >= b5		false
+b0 == b5		false
+b0 != b5		true
+b0 + b6		b"\"\\{x}\n\t"
+b0 < b6		true
+b0 <= b6		true
+b0 > b6		false
+b0 >= b6		false
+b0 == b6		false
+b0 != b6		true
+b0 + b7		b"\xc3\xa9\xf0\x9f\x98\x80"
+b0 < b7		true
+b0 <= b7		true
+b0 > b7		false
+b0 >= b7		false
+b0 == b7		false
+b0 != b7		true
+b0 + b8		b"\xc3"
+b0 < b8		true
+b0 <= b8		true
+b0 > b8		false
+b0 >= b8		false
+b0 == b8		false
+b0 != b8		true
+b0 + b9		b"\x7f\x80 ~"
+b0 < b9		true
+b0 <= b9		true
+b0 > b9		false
+b0 >= b9		false
+b0 == b9		false
+b0 != b9		true
+b1 + b0		b"a"
+b1 < b0		false
+b1 <= b0		false
+b1 > b0		true
+b1 >= b0		true
+b1 == b0		false
+b1 != b0		true
+b1 + b1		b"aa"
+b1 < b1		false
+b1 <= b1		true
+b1 > b1		false
+b1 >= b1		true
+b1 == b1		true
+b1 != b1		false
+b1 + b2		b"aab"
+b1 < b2		true
+b1 <= b2		true
+b1 > b2		false
+b1 >= b2		false
+b1 == b2		false
+b1 != b2		true
+b1 + b3		b"ab"
+b1 < b3		true
+b1 <= b3		true
+b1 > b3		false
+b1 >= b3		false
+b1 == b3		false
+b1 != b3		true
+b1 + b4		b"a\x00\xff"
+b1 < b4		false
+b1 <= b4		false
+b1 > b4		true
+b1 >= b4		true
+b1 == b4		false
+b1 != b4		true
+b1 + b5		b"a\x00\x01\x02\x03\x04\x05\x06\x07"
+b1 < b5		false
+b1 <= b5		false
+b1 > b5		true
+b1 >= b5		true
+b1 == b5		false
+b1 != b5		true
+b1 + b6		b"a\"\\{x}\n\t"
+b1 < b6		false
+b1 <= b6		false
+b1 > b6		true
+b1 >= b6		true
+b1 == b6		false
+b1 != b6		true
+b1 + b7		b"a\xc3\xa9\xf0\x9f\x98\x80"
+b1 < b7		true
+b1 <= b7		true
+b1 > b7		false
+b1 >= b7		false
+b1 == b7		false
+b1 != b7		true
+b1 + b8		b"a\xc3"
+b1 < b8		true
+b1 <= b8		true
+b1 > b8		false
+b1 >= b8		false
+b1 == b8		false
+b1 != b8		true
+b1 + b9		b"a\x7f\x80 ~"
+b1 < b9		true
+b1 <= b9		true
+b1 > b9		false
+b1 >= b9		false
+b1 == b9		false
+b1 != b9		true
+b2 + b0		b"ab"
+b2 < b0		false
+b2 <= b0		false
+b2 > b0		true
+b2 >= b0		true
+b2 == b0		false
+b2 != b0		true
+b2 + b1		b"aba"
+b2 < b1		false
+b2 <= b1		false
+b2 > b1		true
+b2 >= b1		true
+b2 == b1		false
+b2 != b1		true
+b2 + b2		b"abab"
+b2 < b2		false
+b2 <= b2		true
+b2 > b2		false
+b2 >= b2		true
+b2 == b2		true
+b2 != b2		false
+b2 + b3		b"abb"
+b2 < b3		true
+b2 <= b3		true
+b2 > b3		false
+b2 >= b3		false
+b2 == b3		false
+b2 != b3		true
+b2 + b4		b"ab\x00\xff"
+b2 < b4		false
+b2 <= b4		false
+b2 > b4		true
+b2 >= b4		true
+b2 == b4		false
+b2 != b4		true
+b2 + b5		b"ab\x00\x01\x02\x03\x04\x05\x06\x07"
+b2 < b5		false
+b2 <= b5		false
+b2 > b5		true
+b2 >= b5		true
+b2 == b5		false
+b2 != b5		true
+b2 + b6		b"ab\"\\{x}\n\t"
+b2 < b6		false
+b2 <= b6		false
+b2 > b6		true
+b2 >= b6		true
+b2 == b6		false
+b2 != b6		true
+b2 + b7		b"ab\xc3\xa9\xf0\x9f\x98\x80"
+b2 < b7		true
+b2 <= b7		true
+b2 > b7		false
+b2 >= b7		false
+b2 == b7		false
+b2 != b7		true
+b2 + b8		b"ab\xc3"
+b2 < b8		true
+b2 <= b8		true
+b2 > b8		false
+b2 >= b8		false
+b2 == b8		false
+b2 != b8		true
+b2 + b9		b"ab\x7f\x80 ~"
+b2 < b9		true
+b2 <= b9		true
+b2 > b9		false
+b2 >= b9		false
+b2 == b9		false
+b2 != b9		true
+b3 + b0		b"b"
+b3 < b0		false
+b3 <= b0		false
+b3 > b0		true
+b3 >= b0		true
+b3 == b0		false
+b3 != b0		true
+b3 + b1		b"ba"
+b3 < b1		false
+b3 <= b1		false
+b3 > b1		true
+b3 >= b1		true
+b3 == b1		false
+b3 != b1		true
+b3 + b2		b"bab"
+b3 < b2		false
+b3 <= b2		false
+b3 > b2		true
+b3 >= b2		true
+b3 == b2		false
+b3 != b2		true
+b3 + b3		b"bb"
+b3 < b3		false
+b3 <= b3		true
+b3 > b3		false
+b3 >= b3		true
+b3 == b3		true
+b3 != b3		false
+b3 + b4		b"b\x00\xff"
+b3 < b4		false
+b3 <= b4		false
+b3 > b4		true
+b3 >= b4		true
+b3 == b4		false
+b3 != b4		true
+b3 + b5		b"b\x00\x01\x02\x03\x04\x05\x06\x07"
+b3 < b5		false
+b3 <= b5		false
+b3 > b5		true
+b3 >= b5		true
+b3 == b5		false
+b3 != b5		true
+b3 + b6		b"b\"\\{x}\n\t"
+b3 < b6		false
+b3 <= b6		false
+b3 > b6		true
+b3 >= b6		true
+b3 == b6		false
+b3 != b6		true
+b3 + b7		b"b\xc3\xa9\xf0\x9f\x98\x80"
+b3 < b7		true
+b3 <= b7		true
+b3 > b7		false
+b3 >= b7		false
+b3 == b7		false
+b3 != b7		true
+b3 + b8		b"b\xc3"
+b3 < b8		true
+b3 <= b8		true
+b3 > b8		false
+b3 >= b8		false
+b3 == b8		false
+b3 != b8		true
+b3 + b9		b"b\x7f\x80 ~"
+b3 < b9		true
+b3 <= b9		true
+b3 > b9		false
+b3 >= b9		false
+b3 == b9		false
+b3 != b9		true
+b4 + b0		b"\x00\xff"
+b4 < b0		false
+b4 <= b0		false
+b4 > b0		true
+b4 >= b0		true
+b4 == b0		false
+b4 != b0		true
+b4 + b1		b"\x00\xffa"
+b4 < b1		true
+b4 <= b1		true
+b4 > b1		false
+b4 >= b1		false
+b4 == b1		false
+b4 != b1		true
+b4 + b2		b"\x00\xffab"
+b4 < b2		true
+b4 <= b2		true
+b4 > b2		false
+b4 >= b2		false
+b4 == b2		false
+b4 != b2		true
+b4 + b3		b"\x00\xffb"
+b4 < b3		true
+b4 <= b3		true
+b4 > b3		false
+b4 >= b3		false
+b4 == b3		false
+b4 != b3		true
+b4 + b4		b"\x00\xff\x00\xff"
+b4 < b4		false
+b4 <= b4		true
+b4 > b4		false
+b4 >= b4		true
+b4 == b4		true
+b4 != b4		false
+b4 + b5		b"\x00\xff\x00\x01\x02\x03\x04\x05\x06\x07"
+b4 < b5		false
+b4 <= b5		false
+b4 > b5		true
+b4 >= b5		true
+b4 == b5		false
+b4 != b5		true
+b4 + b6		b"\x00\xff\"\\{x}\n\t"
+b4 < b6		true
+b4 <= b6		true
+b4 > b6		false
+b4 >= b6		false
+b4 == b6		false
+b4 != b6		true
+b4 + b7		b"\x00\xff\xc3\xa9\xf0\x9f\x98\x80"
+b4 < b7		true
+b4 <= b7		true
+b4 > b7		false
+b4 >= b7		false
+b4 == b7		false
+b4 != b7		true
+b4 + b8		b"\x00\xff\xc3"
+b4 < b8		true
+b4 <= b8		true
+b4 > b8		false
+b4 >= b8		false
+b4 == b8		false
+b4 != b8		true
+b4 + b9		b"\x00\xff\x7f\x80 ~"
+b4 < b9		true
+b4 <= b9		true
+b4 > b9		false
+b4 >= b9		false
+b4 == b9		false
+b4 != b9		true
+b5 + b0		b"\x00\x01\x02\x03\x04\x05\x06\x07"
+b5 < b0		false
+b5 <= b0		false
+b5 > b0		true
+b5 >= b0		true
+b5 == b0		false
+b5 != b0		true
+b5 + b1		b"\x00\x01\x02\x03\x04\x05\x06\x07a"
+b5 < b1		true
+b5 <= b1		true
+b5 > b1		false
+b5 >= b1		false
+b5 == b1		false
+b5 != b1		true
+b5 + b2		b"\x00\x01\x02\x03\x04\x05\x06\x07ab"
+b5 < b2		true
+b5 <= b2		true
+b5 > b2		false
+b5 >= b2		false
+b5 == b2		false
+b5 != b2		true
+b5 + b3		b"\x00\x01\x02\x03\x04\x05\x06\x07b"
+b5 < b3		true
+b5 <= b3		true
+b5 > b3		false
+b5 >= b3		false
+b5 == b3		false
+b5 != b3		true
+b5 + b4		b"\x00\x01\x02\x03\x04\x05\x06\x07\x00\xff"
+b5 < b4		true
+b5 <= b4		true
+b5 > b4		false
+b5 >= b4		false
+b5 == b4		false
+b5 != b4		true
+b5 + b5		b"\x00\x01\x02\x03\x04\x05\x06\x07\x00\x01\x02\x03\x04\x05\x06\x07"
+b5 < b5		false
+b5 <= b5		true
+b5 > b5		false
+b5 >= b5		true
+b5 == b5		true
+b5 != b5		false
+b5 + b6		b"\x00\x01\x02\x03\x04\x05\x06\x07\"\\{x}\n\t"
+b5 < b6		true
+b5 <= b6		true
+b5 > b6		false
+b5 >= b6		false
+b5 == b6		false
+b5 != b6		true
+b5 + b7		b"\x00\x01\x02\x03\x04\x05\x06\x07\xc3\xa9\xf0\x9f\x98\x80"
+b5 < b7		true
+b5 <= b7		true
+b5 > b7		false
+b5 >= b7		false
+b5 == b7		false
+b5 != b7		true
+b5 + b8		b"\x00\x01\x02\x03\x04\x05\x06\x07\xc3"
+b5 < b8		true
+b5 <= b8		true
+b5 > b8		false
+b5 >= b8		false
+b5 == b8		false
+b5 != b8		true
+b5 + b9		b"\x00\x01\x02\x03\x04\x05\x06\x07\x7f\x80 ~"
+b5 < b9		true
+b5 <= b9		true
+b5 > b9		false
+b5 >= b9		false
+b5 == b9		false
+b5 != b9		true
+b6 + b0		b"\"\\{x}\n\t"
+b6 < b0		false
+b6 <= b0		false
+b6 > b0		true
+b6 >= b0		true
+b6 == b0		false
+b6 != b0		true
+b6 + b1		b"\"\\{x}\n\ta"
+b6 < b1		true
+b6 <= b1		true
+b6 > b1		false
+b6 >= b1		false
+b6 == b1		false
+b6 != b1		true
+b6 + b2		b"\"\\{x}\n\tab"
+b6 < b2		true
+b6 <= b2		true
+b6 > b2		false
+b6 >= b2		false
+b6 == b2		false
+b6 != b2		true
+b6 + b3		b"\"\\{x}\n\tb"
+b6 < b3		true
+b6 <= b3		true
+b6 > b3		false
+b6 >= b3		false
+b6 == b3		false
+b6 != b3		true
+b6 + b4		b"\"\\{x}\n\t\x00\xff"
+b6 < b4		false
+b6 <= b4		false
+b6 > b4		true
+b6 >= b4		true
+b6 == b4		false
+b6 != b4		true
+b6 + b5		b"\"\\{x}\n\t\x00\x01\x02\x03\x04\x05\x06\x07"
+b6 < b5		false
+b6 <= b5		false
+b6 > b5		true
+b6 >= b5		true
+b6 == b5		false
+b6 != b5		true
+b6 + b6		b"\"\\{x}\n\t\"\\{x}\n\t"
+b6 < b6		false
+b6 <= b6		true
+b6 > b6		false
+b6 >= b6		true
+b6 == b6		true
+b6 != b6		false
+b6 + b7		b"\"\\{x}\n\t\xc3\xa9\xf0\x9f\x98\x80"
+b6 < b7		true
+b6 <= b7		true
+b6 > b7		false
+b6 >= b7		false
+b6 == b7		false
+b6 != b7		true
+b6 + b8		b"\"\\{x}\n\t\xc3"
+b6 < b8		true
+b6 <= b8		true
+b6 > b8		false
+b6 >= b8		false
+b6 == b8		false
+b6 != b8		true
+b6 + b9		b"\"\\{x}\n\t\x7f\x80 ~"
+b6 < b9		true
+b6 <= b9		true
+b6 > b9		false
+b6 >= b9		false
+b6 == b9		false
+b6 != b9		true
+b7 + b0		b"\xc3\xa9\xf0\x9f\x98\x80"
+b7 < b0		false
+b7 <= b0		false
+b7 > b0		true
+b7 >= b0		true
+b7 == b0		false
+b7 != b0		true
+b7 + b1		b"\xc3\xa9\xf0\x9f\x98\x80a"
+b7 < b1		false
+b7 <= b1		false
+b7 > b1		true
+b7 >= b1		true
+b7 == b1		false
+b7 != b1		true
+b7 + b2		b"\xc3\xa9\xf0\x9f\x98\x80ab"
+b7 < b2		false
+b7 <= b2		false
+b7 > b2		true
+b7 >= b2		true
+b7 == b2		false
+b7 != b2		true
+b7 + b3		b"\xc3\xa9\xf0\x9f\x98\x80b"
+b7 < b3		false
+b7 <= b3		false
+b7 > b3		true
+b7 >= b3		true
+b7 == b3		false
+b7 != b3		true
+b7 + b4		b"\xc3\xa9\xf0\x9f\x98\x80\x00\xff"
+b7 < b4		false
+b7 <= b4		false
+b7 > b4		true
+b7 >= b4		true
+b7 == b4		false
+b7 != b4		true
+b7 + b5		b"\xc3\xa9\xf0\x9f\x98\x80\x00\x01\x02\x03\x04\x05\x06\x07"
+b7 < b5		false
+b7 <= b5		false
+b7 > b5		true
+b7 >= b5		true
+b7 == b5		false
+b7 != b5		true
+b7 + b6		b"\xc3\xa9\xf0\x9f\x98\x80\"\\{x}\n\t"
+b7 < b6		false
+b7 <= b6		false
+b7 > b6		true
+b7 >= b6		true
+b7 == b6		false
+b7 != b6		true
+b7 + b7		b"\xc3\xa9\xf0\x9f\x98\x80\xc3\xa9\xf0\x9f\x98\x80"
+b7 < b7		false
+b7 <= b7		true
+b7 > b7		false
+b7 >= b7		true
+b7 == b7		true
+b7 != b7		false
+b7 + b8		b"\xc3\xa9\xf0\x9f\x98\x80\xc3"
+b7 < b8		false
+b7 <= b8		false
+b7 > b8		true
+b7 >= b8		true
+b7 == b8		false
+b7 != b8		true
+b7 + b9		b"\xc3\xa9\xf0\x9f\x98\x80\x7f\x80 ~"
+b7 < b9		false
+b7 <= b9		false
+b7 > b9		true
+b7 >= b9		true
+b7 == b9		false
+b7 != b9		true
+b8 + b0		b"\xc3"
+b8 < b0		false
+b8 <= b0		false
+b8 > b0		true
+b8 >= b0		true
+b8 == b0		false
+b8 != b0		true
+b8 + b1		b"\xc3a"
+b8 < b1		false
+b8 <= b1		false
+b8 > b1		true
+b8 >= b1		true
+b8 == b1		false
+b8 != b1		true
+b8 + b2		b"\xc3ab"
+b8 < b2		false
+b8 <= b2		false
+b8 > b2		true
+b8 >= b2		true
+b8 == b2		false
+b8 != b2		true
+b8 + b3		b"\xc3b"
+b8 < b3		false
+b8 <= b3		false
+b8 > b3		true
+b8 >= b3		true
+b8 == b3		false
+b8 != b3		true
+b8 + b4		b"\xc3\x00\xff"
+b8 < b4		false
+b8 <= b4		false
+b8 > b4		true
+b8 >= b4		true
+b8 == b4		false
+b8 != b4		true
+b8 + b5		b"\xc3\x00\x01\x02\x03\x04\x05\x06\x07"
+b8 < b5		false
+b8 <= b5		false
+b8 > b5		true
+b8 >= b5		true
+b8 == b5		false
+b8 != b5		true
+b8 + b6		b"\xc3\"\\{x}\n\t"
+b8 < b6		false
+b8 <= b6		false
+b8 > b6		true
+b8 >= b6		true
+b8 == b6		false
+b8 != b6		true
+b8 + b7		b"\xc3\xc3\xa9\xf0\x9f\x98\x80"
+b8 < b7		true
+b8 <= b7		true
+b8 > b7		false
+b8 >= b7		false
+b8 == b7		false
+b8 != b7		true
+b8 + b8		b"\xc3\xc3"
+b8 < b8		false
+b8 <= b8		true
+b8 > b8		false
+b8 >= b8		true
+b8 == b8		true
+b8 != b8		false
+b8 + b9		b"\xc3\x7f\x80 ~"
+b8 < b9		false
+b8 <= b9		false
+b8 > b9		true
+b8 >= b9		true
+b8 == b9		false
+b8 != b9		true
+b9 + b0		b"\x7f\x80 ~"
+b9 < b0		false
+b9 <= b0		false
+b9 > b0		true
+b9 >= b0		true
+b9 == b0		false
+b9 != b0		true
+b9 + b1		b"\x7f\x80 ~a"
+b9 < b1		false
+b9 <= b1		false
+b9 > b1		true
+b9 >= b1		true
+b9 == b1		false
+b9 != b1		true
+b9 + b2		b"\x7f\x80 ~ab"
+b9 < b2		false
+b9 <= b2		false
+b9 > b2		true
+b9 >= b2		true
+b9 == b2		false
+b9 != b2		true
+b9 + b3		b"\x7f\x80 ~b"
+b9 < b3		false
+b9 <= b3		false
+b9 > b3		true
+b9 >= b3		true
+b9 == b3		false
+b9 != b3		true
+b9 + b4		b"\x7f\x80 ~\x00\xff"
+b9 < b4		false
+b9 <= b4		false
+b9 > b4		true
+b9 >= b4		true
+b9 == b4		false
+b9 != b4		true
+b9 + b5		b"\x7f\x80 ~\x00\x01\x02\x03\x04\x05\x06\x07"
+b9 < b5		false
+b9 <= b5		false
+b9 > b5		true
+b9 >= b5		true
+b9 == b5		false
+b9 != b5		true
+b9 + b6		b"\x7f\x80 ~\"\\{x}\n\t"
+b9 < b6		false
+b9 <= b6		false
+b9 > b6		true
+b9 >= b6		true
+b9 == b6		false
+b9 != b6		true
+b9 + b7		b"\x7f\x80 ~\xc3\xa9\xf0\x9f\x98\x80"
+b9 < b7		true
+b9 <= b7		true
+b9 > b7		false
+b9 >= b7		false
+b9 == b7		false
+b9 != b7		true
+b9 + b8		b"\x7f\x80 ~\xc3"
+b9 < b8		true
+b9 <= b8		true
+b9 > b8		false
+b9 >= b8		false
+b9 == b8		false
+b9 != b8		true
+b9 + b9		b"\x7f\x80 ~\x7f\x80 ~"
+b9 < b9		false
+b9 <= b9		true
+b9 > b9		false
+b9 >= b9		true
+b9 == b9		true
+b9 != b9		false
+n_u8_0.to_bytes(little)		b"\x00"
+u8.of_bytes(b"\x00", little)		0u8
+n_u8_0.to_bytes(big)		b"\x00"
+u8.of_bytes(b"\x00", big)		0u8
+n_u8_1.to_bytes(little)		b"\x01"
+u8.of_bytes(b"\x01", little)		1u8
+n_u8_1.to_bytes(big)		b"\x01"
+u8.of_bytes(b"\x01", big)		1u8
+n_u8_129.to_bytes(little)		b"\x81"
+u8.of_bytes(b"\x81", little)		129u8
+n_u8_129.to_bytes(big)		b"\x81"
+u8.of_bytes(b"\x81", big)		129u8
+n_u8_255.to_bytes(little)		b"\xff"
+u8.of_bytes(b"\xff", little)		255u8
+n_u8_255.to_bytes(big)		b"\xff"
+u8.of_bytes(b"\xff", big)		255u8
+u8.of_bytes(b"", little)		BadLayout
+u8.of_bytes(b"", little)		BadLayout
+u8.of_bytes(b"\x00\x00", little)		BadLayout
+n_i8_m128.to_bytes(little)		b"\x80"
+i8.of_bytes(b"\x80", little)		-128i8
+n_i8_m128.to_bytes(big)		b"\x80"
+i8.of_bytes(b"\x80", big)		-128i8
+n_i8_m127.to_bytes(little)		b"\x81"
+i8.of_bytes(b"\x81", little)		-127i8
+n_i8_m127.to_bytes(big)		b"\x81"
+i8.of_bytes(b"\x81", big)		-127i8
+n_i8_0.to_bytes(little)		b"\x00"
+i8.of_bytes(b"\x00", little)		0i8
+n_i8_0.to_bytes(big)		b"\x00"
+i8.of_bytes(b"\x00", big)		0i8
+n_i8_1.to_bytes(little)		b"\x01"
+i8.of_bytes(b"\x01", little)		1i8
+n_i8_1.to_bytes(big)		b"\x01"
+i8.of_bytes(b"\x01", big)		1i8
+n_i8_127.to_bytes(little)		b"\x7f"
+i8.of_bytes(b"\x7f", little)		127i8
+n_i8_127.to_bytes(big)		b"\x7f"
+i8.of_bytes(b"\x7f", big)		127i8
+i8.of_bytes(b"", little)		BadLayout
+i8.of_bytes(b"", little)		BadLayout
+i8.of_bytes(b"\x00\x00", little)		BadLayout
+n_u16_0.to_bytes(little)		b"\x00\x00"
+u16.of_bytes(b"\x00\x00", little)		0u16
+n_u16_0.to_bytes(big)		b"\x00\x00"
+u16.of_bytes(b"\x00\x00", big)		0u16
+n_u16_1.to_bytes(little)		b"\x01\x00"
+u16.of_bytes(b"\x01\x00", little)		1u16
+n_u16_1.to_bytes(big)		b"\x00\x01"
+u16.of_bytes(b"\x00\x01", big)		1u16
+n_u16_33154.to_bytes(little)		b"\x82\x81"
+u16.of_bytes(b"\x82\x81", little)		33154u16
+n_u16_33154.to_bytes(big)		b"\x81\x82"
+u16.of_bytes(b"\x81\x82", big)		33154u16
+n_u16_65535.to_bytes(little)		b"\xff\xff"
+u16.of_bytes(b"\xff\xff", little)		65535u16
+n_u16_65535.to_bytes(big)		b"\xff\xff"
+u16.of_bytes(b"\xff\xff", big)		65535u16
+u16.of_bytes(b"", little)		BadLayout
+u16.of_bytes(b"\x00", little)		BadLayout
+u16.of_bytes(b"\x00\x00\x00", little)		BadLayout
+n_i16_m32768.to_bytes(little)		b"\x00\x80"
+i16.of_bytes(b"\x00\x80", little)		-32768i16
+n_i16_m32768.to_bytes(big)		b"\x80\x00"
+i16.of_bytes(b"\x80\x00", big)		-32768i16
+n_i16_m32767.to_bytes(little)		b"\x01\x80"
+i16.of_bytes(b"\x01\x80", little)		-32767i16
+n_i16_m32767.to_bytes(big)		b"\x80\x01"
+i16.of_bytes(b"\x80\x01", big)		-32767i16
+n_i16_m32382.to_bytes(little)		b"\x82\x81"
+i16.of_bytes(b"\x82\x81", little)		-32382i16
+n_i16_m32382.to_bytes(big)		b"\x81\x82"
+i16.of_bytes(b"\x81\x82", big)		-32382i16
+n_i16_0.to_bytes(little)		b"\x00\x00"
+i16.of_bytes(b"\x00\x00", little)		0i16
+n_i16_0.to_bytes(big)		b"\x00\x00"
+i16.of_bytes(b"\x00\x00", big)		0i16
+n_i16_1.to_bytes(little)		b"\x01\x00"
+i16.of_bytes(b"\x01\x00", little)		1i16
+n_i16_1.to_bytes(big)		b"\x00\x01"
+i16.of_bytes(b"\x00\x01", big)		1i16
+n_i16_32767.to_bytes(little)		b"\xff\x7f"
+i16.of_bytes(b"\xff\x7f", little)		32767i16
+n_i16_32767.to_bytes(big)		b"\x7f\xff"
+i16.of_bytes(b"\x7f\xff", big)		32767i16
+i16.of_bytes(b"", little)		BadLayout
+i16.of_bytes(b"\x00", little)		BadLayout
+i16.of_bytes(b"\x00\x00\x00", little)		BadLayout
+n_u32_0.to_bytes(little)		b"\x00\x00\x00\x00"
+u32.of_bytes(b"\x00\x00\x00\x00", little)		0u32
+n_u32_0.to_bytes(big)		b"\x00\x00\x00\x00"
+u32.of_bytes(b"\x00\x00\x00\x00", big)		0u32
+n_u32_1.to_bytes(little)		b"\x01\x00\x00\x00"
+u32.of_bytes(b"\x01\x00\x00\x00", little)		1u32
+n_u32_1.to_bytes(big)		b"\x00\x00\x00\x01"
+u32.of_bytes(b"\x00\x00\x00\x01", big)		1u32
+n_u32_2172814212.to_bytes(little)		b"\x84\x83\x82\x81"
+u32.of_bytes(b"\x84\x83\x82\x81", little)		2172814212u32
+n_u32_2172814212.to_bytes(big)		b"\x81\x82\x83\x84"
+u32.of_bytes(b"\x81\x82\x83\x84", big)		2172814212u32
+n_u32_4294967295.to_bytes(little)		b"\xff\xff\xff\xff"
+u32.of_bytes(b"\xff\xff\xff\xff", little)		4294967295u32
+n_u32_4294967295.to_bytes(big)		b"\xff\xff\xff\xff"
+u32.of_bytes(b"\xff\xff\xff\xff", big)		4294967295u32
+u32.of_bytes(b"", little)		BadLayout
+u32.of_bytes(b"\x00\x00\x00", little)		BadLayout
+u32.of_bytes(b"\x00\x00\x00\x00\x00", little)		BadLayout
+n_i32_m2147483648.to_bytes(little)		b"\x00\x00\x00\x80"
+i32.of_bytes(b"\x00\x00\x00\x80", little)		-2147483648i32
+n_i32_m2147483648.to_bytes(big)		b"\x80\x00\x00\x00"
+i32.of_bytes(b"\x80\x00\x00\x00", big)		-2147483648i32
+n_i32_m2147483647.to_bytes(little)		b"\x01\x00\x00\x80"
+i32.of_bytes(b"\x01\x00\x00\x80", little)		-2147483647i32
+n_i32_m2147483647.to_bytes(big)		b"\x80\x00\x00\x01"
+i32.of_bytes(b"\x80\x00\x00\x01", big)		-2147483647i32
+n_i32_m2122153084.to_bytes(little)		b"\x84\x83\x82\x81"
+i32.of_bytes(b"\x84\x83\x82\x81", little)		-2122153084i32
+n_i32_m2122153084.to_bytes(big)		b"\x81\x82\x83\x84"
+i32.of_bytes(b"\x81\x82\x83\x84", big)		-2122153084i32
+n_i32_0.to_bytes(little)		b"\x00\x00\x00\x00"
+i32.of_bytes(b"\x00\x00\x00\x00", little)		0i32
+n_i32_0.to_bytes(big)		b"\x00\x00\x00\x00"
+i32.of_bytes(b"\x00\x00\x00\x00", big)		0i32
+n_i32_1.to_bytes(little)		b"\x01\x00\x00\x00"
+i32.of_bytes(b"\x01\x00\x00\x00", little)		1i32
+n_i32_1.to_bytes(big)		b"\x00\x00\x00\x01"
+i32.of_bytes(b"\x00\x00\x00\x01", big)		1i32
+n_i32_2147483647.to_bytes(little)		b"\xff\xff\xff\x7f"
+i32.of_bytes(b"\xff\xff\xff\x7f", little)		2147483647i32
+n_i32_2147483647.to_bytes(big)		b"\x7f\xff\xff\xff"
+i32.of_bytes(b"\x7f\xff\xff\xff", big)		2147483647i32
+i32.of_bytes(b"", little)		BadLayout
+i32.of_bytes(b"\x00\x00\x00", little)		BadLayout
+i32.of_bytes(b"\x00\x00\x00\x00\x00", little)		BadLayout
+n_u64_0.to_bytes(little)		b"\x00\x00\x00\x00\x00\x00\x00\x00"
+u64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00\x00", little)		0u64
+n_u64_0.to_bytes(big)		b"\x00\x00\x00\x00\x00\x00\x00\x00"
+u64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00\x00", big)		0u64
+n_u64_1.to_bytes(little)		b"\x01\x00\x00\x00\x00\x00\x00\x00"
+u64.of_bytes(b"\x01\x00\x00\x00\x00\x00\x00\x00", little)		1u64
+n_u64_1.to_bytes(big)		b"\x00\x00\x00\x00\x00\x00\x00\x01"
+u64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00\x01", big)		1u64
+n_u64_9332165983064197000.to_bytes(little)		b"\x88\x87\x86\x85\x84\x83\x82\x81"
+u64.of_bytes(b"\x88\x87\x86\x85\x84\x83\x82\x81", little)		9332165983064197000u64
+n_u64_9332165983064197000.to_bytes(big)		b"\x81\x82\x83\x84\x85\x86\x87\x88"
+u64.of_bytes(b"\x81\x82\x83\x84\x85\x86\x87\x88", big)		9332165983064197000u64
+n_u64_18446744073709551615.to_bytes(little)		b"\xff\xff\xff\xff\xff\xff\xff\xff"
+u64.of_bytes(b"\xff\xff\xff\xff\xff\xff\xff\xff", little)		18446744073709551615u64
+n_u64_18446744073709551615.to_bytes(big)		b"\xff\xff\xff\xff\xff\xff\xff\xff"
+u64.of_bytes(b"\xff\xff\xff\xff\xff\xff\xff\xff", big)		18446744073709551615u64
+u64.of_bytes(b"", little)		BadLayout
+u64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00", little)		BadLayout
+u64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00\x00\x00", little)		BadLayout
+n_i64_m9223372036854775808.to_bytes(little)		b"\x00\x00\x00\x00\x00\x00\x00\x80"
+i64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00\x80", little)		-9223372036854775808i64
+n_i64_m9223372036854775808.to_bytes(big)		b"\x80\x00\x00\x00\x00\x00\x00\x00"
+i64.of_bytes(b"\x80\x00\x00\x00\x00\x00\x00\x00", big)		-9223372036854775808i64
+n_i64_m9223372036854775807.to_bytes(little)		b"\x01\x00\x00\x00\x00\x00\x00\x80"
+i64.of_bytes(b"\x01\x00\x00\x00\x00\x00\x00\x80", little)		-9223372036854775807i64
+n_i64_m9223372036854775807.to_bytes(big)		b"\x80\x00\x00\x00\x00\x00\x00\x01"
+i64.of_bytes(b"\x80\x00\x00\x00\x00\x00\x00\x01", big)		-9223372036854775807i64
+n_i64_m9114578090645354616.to_bytes(little)		b"\x88\x87\x86\x85\x84\x83\x82\x81"
+i64.of_bytes(b"\x88\x87\x86\x85\x84\x83\x82\x81", little)		-9114578090645354616i64
+n_i64_m9114578090645354616.to_bytes(big)		b"\x81\x82\x83\x84\x85\x86\x87\x88"
+i64.of_bytes(b"\x81\x82\x83\x84\x85\x86\x87\x88", big)		-9114578090645354616i64
+n_i64_0.to_bytes(little)		b"\x00\x00\x00\x00\x00\x00\x00\x00"
+i64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00\x00", little)		0i64
+n_i64_0.to_bytes(big)		b"\x00\x00\x00\x00\x00\x00\x00\x00"
+i64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00\x00", big)		0i64
+n_i64_1.to_bytes(little)		b"\x01\x00\x00\x00\x00\x00\x00\x00"
+i64.of_bytes(b"\x01\x00\x00\x00\x00\x00\x00\x00", little)		1i64
+n_i64_1.to_bytes(big)		b"\x00\x00\x00\x00\x00\x00\x00\x01"
+i64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00\x01", big)		1i64
+n_i64_9223372036854775807.to_bytes(little)		b"\xff\xff\xff\xff\xff\xff\xff\x7f"
+i64.of_bytes(b"\xff\xff\xff\xff\xff\xff\xff\x7f", little)		9223372036854775807i64
+n_i64_9223372036854775807.to_bytes(big)		b"\x7f\xff\xff\xff\xff\xff\xff\xff"
+i64.of_bytes(b"\x7f\xff\xff\xff\xff\xff\xff\xff", big)		9223372036854775807i64
+i64.of_bytes(b"", little)		BadLayout
+i64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00", little)		BadLayout
+i64.of_bytes(b"\x00\x00\x00\x00\x00\x00\x00\x00\x00", little)		BadLayout
+b"ab"	Bytes	b"ab"
+b"\x41\x7E\xfF"		b"A~\xff"
+b"{not a value}"		b"{not a value}"
+b"é"		E-TYPE-MISMATCH
+b"\q"		E-UNSUPPORTED
+b"\x4"		E-UNSUPPORTED
+b"\x+4"		E-UNSUPPORTED
+b"\u{41}"		E-UNSUPPORTED
+b"\{"		E-UNSUPPORTED
+"ab"	Bytes	E-TYPE-MISMATCH
+b"ab"	Text	E-TYPE-MISMATCH
+b"ab"	List[u8]	E-TYPE-MISMATCH
+b"ab" == "ab"		E-TYPE-MISMATCH
+b"ab" < "ab"		E-TYPE-MISMATCH
+b"ab" + "ab"		E-TYPE-MISMATCH
+b"ab" + 1		E-TYPE-MISMATCH
+b"ab" - b"b"		E-TYPE-MISMATCH
+b"ab" * 2		E-TYPE-MISMATCH
+b"ab"["a"]		E-TYPE-MISMATCH
+b"ab"[1u8]		98u8
+b"ab"[0] + 200		41u8
+b"ab".text		E-TYPE-MISMATCH
+b"ab".size()		E-TYPE-MISMATCH
+b"ab".lower()		E-TYPE-MISMATCH
+"{b"a"}"		E-PARSE
+"{b1}!"		"b\"a\"!"
+b"ab".take(n: 1)		b"a"
+b"abc" in Set(b"abc")		true
+Set(b"b", b"", b"a\x00", b"a")		Set(b"", b"a", b"a\x00", b"b")
+Map(b"k" -> 1)[b"k"]		1
+5.to_bytes(little)		E-TYPE-MISMATCH
+5u16.to_bytes()		E-TYPE-ARITY
+5u16.to_bytes(5)		E-TYPE-MISMATCH
+5u16.to_bytes(middle)		E-NAME-UNKNOWN
+5u16.to_bytes(e: big)		b"\x00\x05"
+u16.of_bytes(b"ab")		E-TYPE-ARITY
+u16.of_bytes(b"ab", little, big)		E-TYPE-ARITY
+u16.of_bytes(e: big, b: b"ab")		24930u16
+u16.of_bytes("ab", big)		E-TYPE-MISMATCH
+u16.from_bytes(b"ab", big)		E-TYPE-MISMATCH
+[b0, b1, b3].sum()		E-TYPE-MISMATCH
+[b3, b1, b2].sort(it)		[b"a", b"ab", b"b"]
+[b3, b1, b2].sort()		[b"a", b"ab", b"b"]
+[b3, b1, b2].max()		b"b"

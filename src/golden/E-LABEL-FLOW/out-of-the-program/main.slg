@@ -1,0 +1,43 @@
+// A library, a body in another language, whoever hears an event: each takes a labelled value where its parameter has the
+// label.
+use cli;
+
+type User(@pii name: Text, @secret key: Text);
+state users: Map[Int, User];
+state heard: List[Int];
+
+fn sign(@secret key: Text, body: Text) -> Text = foreign c "hmac";
+fn put(body: Text) -> Text = foreign c "put";
+fn signed(u: User) -> Text = sign(u.key, body: "b");
+fn hand_on(u: User) -> Text = put(u.name); //~ E-LABEL-FLOW
+
+event came(id: Int, @pii name: Text);
+event went(id: Int, name: Text);
+
+@uses(users.read, came.emit, went.emit, out.write)
+rule tells(id: Int) = {
+  came.emit(id, name: users[id].name);
+  went.emit(id, name: users[id].name); //~ E-LABEL-FLOW
+  out.line(users[id].name); //~ E-LABEL-FLOW
+  if users[id].key == "" { out.line("no key"); } //~ E-LABEL-FLOW
+}
+
+@on(came)
+@uses(heard.write)
+rule hears(id: Int, name: Text) = { heard.push(id); } //~ E-LABEL-FLOW
+@on(came)
+@uses(heard.write)
+rule hears_well(id: Int, @pii name: Text) = { heard.push(id); }
+@on(came)
+@uses(heard.write)
+rule counts(@pii name: Text) = { heard.push(name.size); } //~ E-LABEL-FLOW
+
+// After its last try a run is given up, by a commit of its own.
+@pii state lost: List[Text];
+@uses(lost.write)
+rule give_up(name: Text) = { lost.push(name); }
+@retry(2, exhausted: give_up) //~ E-LABEL-FLOW
+@uses(users.read, lost.write)
+task greet(@pii name: Text) = {
+  if users.values.any(it.name == name) { fail Missing; }
+}

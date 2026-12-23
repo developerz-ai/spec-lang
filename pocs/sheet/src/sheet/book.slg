@@ -1,0 +1,350 @@
+// sheet.book: the sheet itself: what is in its cells, what they are worth, and what was done to it. An edit works out
+// again only the cells that read what changed, in an order in which each comes after what it reads.
+
+use sheet.cell;
+use sheet.cell.Cell;
+use sheet.cell.Block;
+use sheet.cell.Line;
+use sheet.formula;
+use sheet.formula.Expr;
+use sheet.value;
+use sheet.value.Value;
+use sheet.value.Trouble;
+use sheet.content;
+use sheet.content.Content;
+use sheet.calc;
+use sheet.circle.through;
+use sheet.shift.Shift;
+use sheet.shift.after;
+use sheet.shift.cell_after;
+
+pub type Change(was: Option[Content], now: Option[Content]);
+
+@why("one step of the history: every cell it changed, with what was there and what is there now")
+pub type Edit = Map[Cell, Change];
+
+state cells: Map[Cell, Content];
+state values: Map[Cell, Value];
+state readers: Map[Block, Set[Cell]];
+state past: List[Edit];
+state future: List[Edit];
+
+@why("what a formula reads; anything else reads nothing")
+pub fn reads(c: Option[Content]) -> Set[Block] = {
+  var found: Set[Block] = Set();
+  for b in blocks(c) { found.insert(b); }
+  return found;
+}
+
+fn blocks(c: Option[Content]) -> List[Block] = match c {
+  Some(Formula(e)) => formula.reads(e);
+  _ => [];
+}
+
+@why("from A1 to the last row and the last column where anything is")
+@uses(cells.read)
+fn extent() -> Block = {
+  if cells.size == 0 { return Block(1, left: 1, bottom: 1, right: 1); }
+  let there = cells.keys;
+  return Block(1, left: 1, bottom: there.last.row, right: there.max(it.col).col);
+}
+
+@why("the part of a block where anything is, so that a sum over a whole column looks at the rows in use")
+@cases(
+  (Block(2, left: 1, bottom: 10000, right: 1), Block(1, left: 1, bottom: 9, right: 4))
+    -> Block(2, left: 1, bottom: 9, right: 1),
+  (Block(5, left: 1, bottom: 7, right: 1), Block(1, left: 1, bottom: 3, right: 1))
+    -> Block(5, left: 1, bottom: 5, right: 1),
+)
+fn within(b: Block, used: Block) -> Block =
+  b.with(bottom: b.bottom.min(used.bottom).max(b.top), right: b.right.min(used.right).max(b.left));
+
+@why("goes through the block or through what the sheet holds, whichever is shorter")
+@uses(values.read)
+fn sight(e: Expr, used: Block) -> calc.Sight = {
+  var found: calc.Sight = Map();
+  for b in formula.reads(e) {
+    let near = within(b, used: used);
+    let there =
+      if cell.size_of(near) <= values.size then cell.cells_of(near).filter(it in values)
+      else values.keys.filter(cell.holds(near, at: it));
+    for at in there { found[at] = values[at]; }
+  }
+  return found;
+}
+
+@uses(values.read)
+fn worth(c: Content, used: Block) -> Value = match c {
+  Formula(e) => calc.worth(e, sight: sight(e, used: used));
+  _ => content.alone(c);
+}
+
+@why("who reads a cell: the formulas that name it, and those with a block around it")
+@uses(readers.read)
+fn read_by(at: Cell, wide: List[Block]) -> Set[Cell] = {
+  var found = readers.get(cell.just(at)) else Set();
+  for b in wide.filter(cell.holds(it, at: at)) { found = found + readers[b]; }
+  return found;
+}
+
+fn set_of(those: List[Cell]) -> Set[Cell] = {
+  var found: Set[Cell] = Set();
+  for at in those { found.insert(at); }
+  return found;
+}
+
+@why("of the cells that wait for one another, those that wait for themselves; the others only read one that does")
+fn circles(waiting: Set[Cell], feeds: Map[Cell, Set[Cell]]) -> Map[Cell, List[Cell]] = {
+  var reads_of: Map[Cell, Set[Cell]] = Map();
+  for from in waiting.list {
+    for to in feeds[from].list.filter(it in waiting) {
+      reads_of[to] = (reads_of.get(to) else Set()) + Set(from);
+    }
+  }
+  var found: Map[Cell, List[Cell]] = Map();
+  for at in waiting.list {
+    let way = through(at, reads: reads_of);
+    if way.size > 0 { found[at] = way; }
+  }
+  return found;
+}
+
+@why("who has to wait for whom: for each changed cell, and each that reads one however far, who reads it; and how many of them each has to wait for")
+type Plan(feeds: Map[Cell, Set[Cell]] = Map(), waits: Map[Cell, Int] = Map());
+
+@uses(readers.read)
+fn plan(changed: List[Cell]) -> Plan = {
+  let wide = readers.keys.filter(cell.size_of(it) > 1);
+  var feeds: Map[Cell, Set[Cell]] = Map();
+  var waits: Map[Cell, Int] = Map();
+  var front = changed;
+  while front.size > 0 {
+    var next: Set[Cell] = Set();
+    for at in front {
+      feeds[at] = read_by(at, wide: wide);
+      for reader in feeds[at].list {
+        waits[reader] = (waits.get(reader) else 0) + 1;
+        next.insert(reader);
+      }
+    }
+    front = next.filter(not (it in feeds)).list;
+  }
+  return Plan(feeds, waits: waits);
+}
+
+@why("works out the changed cells and everything that reads them, however far, each after all it reads; what is left then goes in a circle, and what only reads a circle comes after it")
+@fails(DivByZero)
+@uses(cells.read, readers.read, values.write)
+pub rule settle(changed: Set[Cell]) = {
+  let order = plan(changed.list);
+  let feeds = order.feeds;
+  var waits = order.waits;
+  let used = extent();
+  var rings: Map[Cell, List[Cell]] = Map();
+  var front = changed.filter(not (it in waits)).list;
+  while front.size > 0 or waits.size > 0 {
+    if front.size == 0 {
+      rings = circles(set_of(waits.keys), feeds: feeds);
+      front = rings.keys;
+      for at in front { waits.remove(at); }
+    }
+    var next: Set[Cell] = Set();
+    for at in front {
+      match cells.get(at) {
+        none => { values.remove(at); }
+        Some(c) => {
+          values[at] = if at in rings then Bad(Circle(rings[at])) else worth(c, used: used);
+        }
+      }
+      for reader in feeds[at].list.filter(it in waits) {
+        waits[reader] = waits[reader] - 1;
+        if waits[reader] == 0 {
+          waits.remove(reader);
+          next.insert(reader);
+        }
+      }
+    }
+    front = next.list;
+  }
+}
+
+pub type Move = Do(step: Edit) | Back | Again;
+
+@why("what a move writes: the step it makes, the last one the other way round, or the last one taken back")
+@uses(past.read, future.read)
+fn step_of(m: Move) -> Edit = match m {
+  Do(step) => step;
+  Back => turned(past.last);
+  Again => future.last;
+}
+
+fn turned(step: Edit) -> Edit = {
+  var found: Edit = Map();
+  for at in step.keys { found[at] = Change(step[at].now, now: step[at].was); }
+  return found;
+}
+
+@uses(cells.read)
+fn fits(step: Edit) -> Bool = step.keys.all(cells.get(it) == step[it].was);
+
+@why("the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later")
+@uses(cells.write, values.write, readers.write, past.write, future.write)
+@guard(fits(step_of(move)) else DoesNotFit)
+@fails(DivByZero)
+pub rule go(move: Move) = {
+  let step = step_of(move);
+  match move {
+    Do(_) => {
+      if step.size > 0 {
+        past.push(step);
+        future = [];
+      }
+    }
+    Back => {
+      future.push(past.last);
+      past.remove(past.size - 1);
+    }
+    Again => {
+      past.push(step);
+      future.remove(future.size - 1);
+    }
+  }
+  for at in step.keys {
+    for b in reads(cells.get(at)).list {
+      readers[b].remove(at);
+      if readers[b].size == 0 { readers.remove(b); }
+    }
+    for b in reads(step[at].now).list { readers[b] = (readers.get(b) else Set()) + Set(at); }
+    match step[at].now {
+      Some(c) => { cells[at] = c; }
+      none => { cells.remove(at); }
+    }
+  }
+  settle(set_of(step.keys));
+}
+
+@why("only what is another content than before is part of the edit. When nothing is, there is none: it is not remembered, and what was undone can still be done again")
+@uses(cells.read)
+fn change(now: Map[Cell, Option[Content]]) -> Edit = {
+  var step: Edit = Map();
+  for at in now.keys.filter(now[it] != cells.get(it)) {
+    step[at] = Change(cells.get(at), now: now[at]);
+  }
+  return step;
+}
+
+@why("one cell is typed into; typing nothing empties it")
+@fails(DivByZero, DoesNotFit)
+@uses(cells.write, values.write, readers.write, past.write, future.write)
+pub rule put(at: Cell, typed: Text) = {
+  go(Do(change(Map(at -> content.read(typed)))));
+}
+
+@why("everything goes and a table comes, from A1 on, in one step: a file is opened")
+@uses(cells.write, values.write, readers.write, past.write, future.write)
+@guard(rows.size <= cell.last_row and rows.all(it.size <= cell.last_col) else TooLarge)
+@fails(DivByZero, DoesNotFit)
+pub rule open(rows: List[List[Text]]) = {
+  var now: Map[Cell, Option[Content]] = Map();
+  for at in cells.keys { now[at] = none; }
+  for row in 1..=rows.size {
+    for col in 1..=rows[row - 1].size {
+      now[Cell(row, col: col)] = content.read(rows[row - 1][col - 1]);
+    }
+  }
+  go(Do(change(now)));
+}
+
+@why("what is typed in a cell once its formula reads the lines where they are now")
+fn moved(c: Content, how: Shift) -> Content = match c {
+  Formula(e) => Formula(after(e, how: how));
+  _ => c;
+}
+
+@uses(cells.read)
+fn shifted(how: Shift) -> Map[Cell, Option[Content]] = {
+  var now: Map[Cell, Option[Content]] = Map();
+  for at in cells.keys { now[at] = none; }
+  for from in cells.keys {
+    match cell_after(from, how: how) {
+      Some(to) => { now[to] = Some(moved(cells[from], how: how)); }
+      none => {}
+    }
+  }
+  return now;
+}
+
+@why("nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back")
+@uses(cells.read, readers.read)
+fn has_room(line: Line) -> Bool = match line {
+  Row(_) => cells.keys.all(it.row < cell.last_row) and readers.keys.all(it.bottom < cell.last_row);
+  Col(_) => cells.keys.all(it.col < cell.last_col) and readers.keys.all(it.right < cell.last_col);
+}
+
+@why("an empty line comes before this one, and formulas go on reading the cells they read")
+@uses(cells.write, values.write, readers.write, past.write, future.write)
+@guard(has_room(line) else NoRoom)
+@fails(DivByZero, DoesNotFit)
+pub rule insert(line: Line) = {
+  go(Do(change(shifted(Open(line)))));
+}
+
+@why("a line goes with what is in it; a formula that read a cell of it says so")
+@fails(DivByZero, DoesNotFit)
+@uses(cells.write, values.write, readers.write, past.write, future.write)
+pub rule delete(line: Line) = {
+  go(Do(change(shifted(Close(line)))));
+}
+
+@why("the last edit is taken back; what it changed is worked out like any other edit")
+@uses(cells.write, values.write, readers.write, past.write, future.write)
+@guard(past.size > 0 else NothingToUndo)
+@fails(DivByZero, DoesNotFit)
+pub rule undo() = {
+  go(Back);
+}
+
+@why("the last edit that was taken back is done again")
+@uses(cells.write, values.write, readers.write, past.write, future.write)
+@guard(future.size > 0 else NothingToRedo)
+@fails(DivByZero, DoesNotFit)
+pub rule redo() = {
+  go(Again);
+}
+
+@why("what a person sees in a cell")
+@fails(DivByZero)
+@uses(values.read)
+pub fn shown(at: Cell) -> Text = value.text(values.get(at) else Empty);
+
+@why("what a person finds in it when they open it")
+@fails(DivByZero)
+@uses(cells.read)
+pub fn entry(at: Cell) -> Text = match cells.get(at) {
+  Some(c) => content.text(c);
+  none => "";
+}
+
+@why("what a formula would be worth that is asked and put nowhere")
+@fails(DivByZero)
+@uses(cells.read, values.read)
+pub fn asked(typed: Text) -> Text = match content.read(typed) {
+  Some(c) => value.text(worth(c, used: extent()));
+  none => "";
+}
+
+@why("the blocks an arrow comes from when a person looks at this cell")
+@uses(cells.read)
+pub fn read_from(at: Cell) -> List[Block] = reads(cells.get(at)).list;
+
+@why("the cells in use as rows of texts: what they show, or what was typed")
+@fails(DivByZero)
+@uses(cells.read, values.read)
+pub fn table(as_typed: Bool) -> List[List[Text]] = {
+  if cells.size == 0 { return []; }
+  let used = extent();
+  return (1..=used.bottom).map(row => (1..=used.right).map(col => {
+    let at = Cell(row, col: col);
+    return if as_typed then entry(at) else shown(at);
+  }));
+}

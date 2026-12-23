@@ -1,0 +1,131 @@
+// raft.cluster: servers and the network between them, as one world, and everything that can happen to it. A history is a
+// list of moves; it is what a trace draws, a test names, a counterexample prints and the viewer replays.
+
+use raft.model.ServerNo;
+use raft.model.Term;
+use raft.model.Index;
+use raft.model.Value;
+use raft.model.Members;
+use raft.model.What;
+use raft.model.Entry;
+use raft.model.Message;
+use raft.model.Server;
+use raft.server;
+use raft.server.Turn;
+
+@why("any number means one of the messages under way, so every draw is a message")
+pub type Pick = 0..=99;
+
+@why("messages are late, overtaken, lost or delivered twice, and a server stops at any time and comes back (§2, §5.1)")
+pub type Move =
+  TimeOut(no: ServerNo)
+  | Ask(at: ServerNo, value: Value)
+  | Change(at: ServerNo, who: ServerNo)
+  | Beat(at: ServerNo)
+  | Deliver(n: Pick, keep: Bool)
+  | Lose(n: Pick)
+  | Restart(no: ServerNo);
+
+@why("what a server gave its state machine, and the term it was in")
+pub type Applied(index: Index, entry: Entry, in_term: Term);
+
+@why("`net` is sent and not yet delivered; `elected` and `applied` are history, which only laws read")
+pub type World(
+  servers: Map[ServerNo, Server],
+  net: List[Message] = [],
+  elected: Map[Term, Set[ServerNo]] = Map(),
+  applied: Set[Applied] = Set(),
+);
+
+pub fn founded(by: Members) -> World = {
+  var servers: Map[ServerNo, Server] = Map();
+  for n in 1..=5 { servers[n] = server.fresh(by); }
+  return World(servers);
+}
+
+@why("a move that is not possible changes nothing; otherwise one server is as it leaves it, what that server says is under way, and history notes who led and what was applied")
+@fails(DivByZero)
+pub fn after(w: World, move: Move) -> World = {
+  var net = w.net;
+  var no: ServerNo = 1;
+  var turn = Turn(w.servers[no]);
+  match move {
+    TimeOut(n) => {
+      no = n;
+      turn = server.time_out(no, s: w.servers[no]);
+    }
+    Ask(at, value) => {
+      no = led(w.servers, near: at);
+      turn = server.append(no, s: w.servers[no], what: Put(value));
+    }
+    Change(at, who) => {
+      no = led(w.servers, near: at);
+      turn = server.change(no, s: w.servers[no], who: who);
+    }
+    Beat(at) => {
+      no = led(w.servers, near: at);
+      turn = Turn(w.servers[no], says: server.beat(no, s: w.servers[no]));
+    }
+    Deliver(n, keep) => {
+      if net.size > 0 {
+        let m = net[n mod net.size];
+        if not keep { net.remove(n mod net.size); }
+        no = m.to;
+        turn = server.hear(no, s: w.servers[no], m: m);
+      }
+    }
+    Lose(n) => {
+      if net.size > 0 { net.remove(n mod net.size); }
+    }
+    Restart(n) => {
+      no = n;
+      turn = Turn(server.restart(w.servers[no]));
+    }
+  }
+  let now = turn.now;
+  let term = now.kept.term;
+  var servers = w.servers;
+  servers[no] = now;
+  var elected = w.elected;
+  if server.leads(now) { elected[term] = (elected[term] else Set()) + Set(no); }
+  var applied = w.applied;
+  for i in w.servers[no].commit + 1..=now.commit {
+    applied.insert(Applied(i, entry: now.kept.log[i], in_term: term));
+  }
+  return World(servers, net: net + turn.says, elected: elected, applied: applied);
+}
+
+@why("whoever does not lead sends a client on to one that does (§5.1); of several leaders, each may be the one it finds")
+fn led(servers: Map[ServerNo, Server], near: ServerNo) -> ServerNo =
+  (0..=4).map(i => (near - 1 + i) mod 5 + 1).find(no => server.leads(servers[no])) else near;
+
+pub const START: World = founded(server.FOUNDERS);
+
+state world: World = START;
+
+@why("few, so that what one server knows and the others do not lasts for a while")
+type Arrivals = List[Pick] where self.size <= 3;
+
+@why("one thing happens, and then some of what is under way arrives: most of what happens to servers is messages")
+@fails(DivByZero)
+@uses(world.write, seen.write)
+pub rule happens(what: Move, arrivals: Arrivals) -> List[Message] = {
+  var heard: List[Message] = [];
+  var now = after(world, move: what);
+  for n in arrivals {
+    if now.net.size > 0 {
+      heard.push(now.net[n mod now.net.size]);
+      now = after(now, move: Deliver(n, keep: false));
+    }
+  }
+  world = now;
+  seen = "{now}";
+  return heard;
+}
+
+@why("what the last step left, written down: a world drawn at random is one that nobody has seen")
+state seen: Text = "{START}";
+
+@why("the laws speak of worlds that a history leads to, so no trace starts in any other")
+law every_world_was_come_to(t: Trace[happens]) =
+  t.states.all(w => w.seen == "{w.world}");

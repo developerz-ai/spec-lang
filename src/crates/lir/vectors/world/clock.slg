@@ -1,0 +1,116 @@
+// The clock: `at` fires nothing, `advance` fires what falls due, its end included, in time order.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+rule tell() = {
+  log.push("now {now().div(1ns, floor)}");
+}
+
+@on(every(15000000000ns))
+rule slow() = {
+  log.push("slow {now().div(1ns, floor)}");
+}
+
+@on(every(10000000000ns))
+rule beat() = {
+  log.push("beat {now().div(1ns, floor)}");
+  if not (now().div(1ns, floor) < 40000000000) {
+    fail Late;
+  }
+}
+
+rule twice() = {
+  log.push("a {now().div(1ns, floor)}");
+  tell();
+  log.push("b {now().div(1ns, floor)}");
+}
+
+test starts_at_zero = {
+  tell() -> ();
+  log.drop(0) -> ["now 0"];
+  twice() -> ();
+  log.drop(1) -> ["a 0", "now 0", "b 0"];
+}
+
+test the_end_is_included = {
+  clock.advance(9999999999ns);
+  log.size -> 0;
+  clock.advance(1ns);
+  log.drop(0) -> ["beat 10000000000"];
+  tell() -> ();
+  log.drop(1) -> ["now 10000000000"];
+  clock.advance(0ns);
+  log.size -> 2;
+}
+
+test in_time_order_then_source_order = {
+  clock.advance(31000000000ns);
+  log.drop(0) -> ["beat 10000000000", "slow 15000000000", "beat 20000000000", "slow 30000000000", "beat 30000000000"];
+  tell() -> ();
+  log.drop(5) -> ["now 31000000000"];
+}
+
+test at_fires_nothing = {
+  clock.at(25000000000ns);
+  log.size -> 0;
+  tell() -> ();
+  log.drop(0) -> ["now 25000000000"];
+  clock.advance(0ns);
+  log.size -> 1;
+  clock.advance(5000000000ns);
+  log.drop(1) -> ["slow 30000000000", "beat 30000000000"];
+}
+
+test at_the_beginning = {
+  clock.at(0ns);
+  log.size -> 0;
+  tell() -> ();
+  log.drop(0) -> ["now 0"];
+}
+
+test at_goes_back = {
+  clock.at(25000000000ns);
+  log.size -> 0;
+  clock.at(5000000000ns);
+  log.size -> 0;
+  clock.advance(5000000000ns);
+  log.drop(0) -> ["beat 10000000000"];
+  tell() -> ();
+  log.drop(1) -> ["now 10000000000"];
+}
+
+test a_refused_timer_goes_on = {
+  clock.advance(60000000000ns);
+  log.drop(0) -> ["beat 10000000000", "slow 15000000000", "beat 20000000000", "slow 30000000000", "beat 30000000000", "slow 45000000000", "slow 60000000000"];
+  tell() -> ();
+  log.drop(7) -> ["now 60000000000"];
+}
+
+@given(the_end_is_included)
+test a_child_goes_on_in_time = {
+  clock.advance(10000000000ns);
+  log.drop(2) -> ["slow 15000000000", "beat 20000000000"];
+}
+
+test no_time_before_the_first = {
+  // E-CLAIM: the test ends here.
+  clock.at(0s - 1ns);
+}
+
+test no_way_back_by_advance = {
+  // E-CLAIM: the test ends here.
+  clock.advance(0s - 1ns);
+}
+
+law w1(t: Trace[tell | slow | beat]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[tell | slow | beat]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[tell | slow | beat]) = t.states.size == t.steps.size + 1;
+
+law only_traced_timers(t: Trace[tell | beat]) = t.states.size == t.steps.size + 1;
+
+law at_is_now_1(t: Trace[tell]) = t.steps.all(s => s.after.log.last == "now {s.at.div(1ns, floor)}");
+
+law at_is_now_2(t: Trace[tell]) = t.steps.all(s => s.after.log.last == "now {s.at.div(1ns, floor)}");

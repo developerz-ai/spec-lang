@@ -35,31 +35,26 @@ export const keyS: bigint = 83n;
 export const keyW: bigint = 87n;
 
 /** fn key_down (hop/screen.slg:42) */
-export const keyDownForeign: rt.ExternInfo = {
-  id: "hop.screen.key_down",
-  lang: "c",
-  library: "raylib",
-  symbol: "IsKeyDown",
-  params: [{ name: "key", type: rt.int, hasDefault: false }],
-  result: rt.bool,
-};
+export const keyDownForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.key_down", lang: "c", library: "raylib", symbol: "IsKeyDown" },
+  () => ({ params: [{ name: "key", type: rt.int, hasDefault: false }], result: rt.bool }),
+);
 
 export function keyDown(key: bigint): boolean {
   return rt.foreign(keyDownForeign, [key]) as boolean;
 }
 
 /** fn check_collision_boxes (hop/screen.slg:45): raylib's own box test, so the game's rule can be checked against the library's */
-export const checkCollisionBoxesForeign: rt.ExternInfo = {
-  id: "hop.screen.check_collision_boxes",
-  lang: "c",
-  library: "raylib",
-  symbol: "CheckCollisionBoxes",
-  params: [
-    { name: "a", type: geom.Box, hasDefault: false },
-    { name: "b", type: geom.Box, hasDefault: false },
-  ],
-  result: rt.bool,
-};
+export const checkCollisionBoxesForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.check_collision_boxes", lang: "c", library: "raylib", symbol: "CheckCollisionBoxes" },
+  () => ({
+    params: [
+      { name: "a", type: geom.Box, hasDefault: false },
+      { name: "b", type: geom.Box, hasDefault: false },
+    ],
+    result: rt.bool,
+  }),
+);
 
 export function checkCollisionBoxes(a: geom.Box, b: geom.Box): boolean {
   rt.check(geom.Box, a, "argument `a`");
@@ -79,14 +74,10 @@ export function readPad(): model.Pad {
 }
 
 /** rule clear_background (hop/screen.slg:13) */
-export const clearBackgroundForeign: rt.ExternInfo = {
-  id: "hop.screen.clear_background",
-  lang: "c",
-  library: "raylib",
-  symbol: "ClearBackground",
-  params: [{ name: "color", type: model.Rgb, hasDefault: false }],
-  result: rt.unit,
-};
+export const clearBackgroundForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.clear_background", lang: "c", library: "raylib", symbol: "ClearBackground" },
+  () => ({ params: [{ name: "color", type: model.Rgb, hasDefault: false }], result: rt.unit }),
+);
 
 export function clearBackground(_w: World, color: model.Rgb): null {
   rt.check(model.Rgb, color, "argument `color`");
@@ -94,17 +85,16 @@ export function clearBackground(_w: World, color: model.Rgb): null {
 }
 
 /** rule begin_mode_3d (hop/screen.slg:16): a perspective camera, y up, 45 degrees of vertical view */
-export const beginMode3dForeign: rt.ExternInfo = {
-  id: "hop.screen.begin_mode_3d",
-  lang: "c",
-  library: "raylib",
-  symbol: "BeginMode3D",
-  params: [
-    { name: "eye", type: geom.Vec3, hasDefault: false },
-    { name: "target", type: geom.Vec3, hasDefault: false },
-  ],
-  result: rt.unit,
-};
+export const beginMode3dForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.begin_mode_3d", lang: "c", library: "raylib", symbol: "BeginMode3D" },
+  () => ({
+    params: [
+      { name: "eye", type: geom.Vec3, hasDefault: false },
+      { name: "target", type: geom.Vec3, hasDefault: false },
+    ],
+    result: rt.unit,
+  }),
+);
 
 export function beginMode3d(_w: World, eye: geom.Vec3, target: geom.Vec3): null {
   rt.check(geom.Vec3, eye, "argument `eye`");
@@ -113,59 +103,46 @@ export function beginMode3d(_w: World, eye: geom.Vec3, target: geom.Vec3): null 
 }
 
 /** rule end_mode_3d (hop/screen.slg:20) */
-export const endMode3dForeign: rt.ExternInfo = {
-  id: "hop.screen.end_mode_3d",
-  lang: "c",
-  library: "raylib",
-  symbol: "EndMode3D",
-  params: [],
-  result: rt.unit,
-};
+export const endMode3dForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.end_mode_3d", lang: "c", library: "raylib", symbol: "EndMode3D" },
+  () => ({ params: [], result: rt.unit }),
+);
 
 export function endMode3d(_w: World): null {
   return rt.foreign(endMode3dForeign, []) as null;
 }
 
 /** rule begin_lit (hop/screen.slg:23): the lit shader for the whole 3D pass; its one uniform is the tick count */
-export const beginLitForeign: rt.ExternInfo = {
-  id: "hop.screen.begin_lit",
-  lang: "c",
-  library: "raylib",
-  symbol: "BeginShaderMode",
-  params: [{ name: "time", type: rt.int, hasDefault: false }],
-  result: rt.unit,
-};
+export const beginLitForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.begin_lit", lang: "c", library: "raylib", symbol: "BeginShaderMode" },
+  () => ({ params: [{ name: "time", type: rt.int, hasDefault: false }], result: rt.unit }),
+);
 
 export function beginLit(_w: World, time: bigint): null {
   return rt.foreign(beginLitForeign, [time]) as null;
 }
 
 /** rule end_lit (hop/screen.slg:27) */
-export const endLitForeign: rt.ExternInfo = {
-  id: "hop.screen.end_lit",
-  lang: "c",
-  library: "raylib",
-  symbol: "EndShaderMode",
-  params: [],
-  result: rt.unit,
-};
+export const endLitForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.end_lit", lang: "c", library: "raylib", symbol: "EndShaderMode" },
+  () => ({ params: [], result: rt.unit }),
+);
 
 export function endLit(_w: World): null {
   return rt.foreign(endLitForeign, []) as null;
 }
 
 /** rule draw_cube (hop/screen.slg:30) */
-export const drawCubeForeign: rt.ExternInfo = {
-  id: "hop.screen.draw_cube",
-  lang: "c",
-  library: "raylib",
-  symbol: "DrawCube",
-  params: [
-    { name: "box", type: geom.Box, hasDefault: false },
-    { name: "color", type: model.Rgb, hasDefault: false },
-  ],
-  result: rt.unit,
-};
+export const drawCubeForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.draw_cube", lang: "c", library: "raylib", symbol: "DrawCube" },
+  () => ({
+    params: [
+      { name: "box", type: geom.Box, hasDefault: false },
+      { name: "color", type: model.Rgb, hasDefault: false },
+    ],
+    result: rt.unit,
+  }),
+);
 
 export function drawCube(_w: World, box: geom.Box, color: model.Rgb): null {
   rt.check(geom.Box, box, "argument `box`");
@@ -174,17 +151,16 @@ export function drawCube(_w: World, box: geom.Box, color: model.Rgb): null {
 }
 
 /** rule draw_cube_wires (hop/screen.slg:33) */
-export const drawCubeWiresForeign: rt.ExternInfo = {
-  id: "hop.screen.draw_cube_wires",
-  lang: "c",
-  library: "raylib",
-  symbol: "DrawCubeWires",
-  params: [
-    { name: "box", type: geom.Box, hasDefault: false },
-    { name: "color", type: model.Rgb, hasDefault: false },
-  ],
-  result: rt.unit,
-};
+export const drawCubeWiresForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.draw_cube_wires", lang: "c", library: "raylib", symbol: "DrawCubeWires" },
+  () => ({
+    params: [
+      { name: "box", type: geom.Box, hasDefault: false },
+      { name: "color", type: model.Rgb, hasDefault: false },
+    ],
+    result: rt.unit,
+  }),
+);
 
 export function drawCubeWires(_w: World, box: geom.Box, color: model.Rgb): null {
   rt.check(geom.Box, box, "argument `box`");
@@ -193,18 +169,17 @@ export function drawCubeWires(_w: World, box: geom.Box, color: model.Rgb): null 
 }
 
 /** rule draw_model (hop/screen.slg:36) */
-export const drawModelForeign: rt.ExternInfo = {
-  id: "hop.screen.draw_model",
-  lang: "c",
-  library: "raylib",
-  symbol: "DrawModelEx",
-  params: [
-    { name: "asset", type: render.Asset, hasDefault: false },
-    { name: "at", type: geom.Vec3, hasDefault: false },
-    { name: "yaw", type: rt.inRange(0n, 359n, true), hasDefault: false },
-  ],
-  result: rt.unit,
-};
+export const drawModelForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.draw_model", lang: "c", library: "raylib", symbol: "DrawModelEx" },
+  () => ({
+    params: [
+      { name: "asset", type: render.Asset, hasDefault: false },
+      { name: "at", type: geom.Vec3, hasDefault: false },
+      { name: "yaw", type: rt.inRange(0n, 359n, true), hasDefault: false },
+    ],
+    result: rt.unit,
+  }),
+);
 
 export function drawModel(_w: World, asset: render.Asset, at: geom.Vec3, yaw: bigint): null {
   rt.check(geom.Vec3, at, "argument `at`");
@@ -213,20 +188,19 @@ export function drawModel(_w: World, asset: render.Asset, at: geom.Vec3, yaw: bi
 }
 
 /** rule draw_text (hop/screen.slg:39) */
-export const drawTextForeign: rt.ExternInfo = {
-  id: "hop.screen.draw_text",
-  lang: "c",
-  library: "raylib",
-  symbol: "DrawText",
-  params: [
-    { name: "text", type: rt.text, hasDefault: false },
-    { name: "x", type: rt.int, hasDefault: false },
-    { name: "y", type: rt.int, hasDefault: false },
-    { name: "size", type: rt.int, hasDefault: false },
-    { name: "color", type: model.Rgb, hasDefault: false },
-  ],
-  result: rt.unit,
-};
+export const drawTextForeign: rt.ExternInfo = rt.extern(
+  { id: "hop.screen.draw_text", lang: "c", library: "raylib", symbol: "DrawText" },
+  () => ({
+    params: [
+      { name: "text", type: rt.text, hasDefault: false },
+      { name: "x", type: rt.int, hasDefault: false },
+      { name: "y", type: rt.int, hasDefault: false },
+      { name: "size", type: rt.int, hasDefault: false },
+      { name: "color", type: model.Rgb, hasDefault: false },
+    ],
+    result: rt.unit,
+  }),
+);
 
 export function drawText(_w: World, text: string, x: bigint, y: bigint, size: bigint, color: model.Rgb): null {
   rt.check(model.Rgb, color, "argument `color`");

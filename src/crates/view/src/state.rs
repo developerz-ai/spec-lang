@@ -1,8 +1,7 @@
 //! `diagram --kind state`: one machine per sum-typed place.
 //!
 //! A machine comes from two sources. A `flow` gives its `@edge`s as written
-//! ([`FlowEdge`], passed in as data: the IR has no `flow` yet). And rules are
-//! read: an assignment `place = Variant` whose place has a sum type is a move
+//! ([`FlowEdge`]). And rules are read: an assignment `place = Variant` whose place has a sum type is a move
 //! to that variant, and a `@guard` of the form `place == Variant` (or
 //! `place.is(Variant)`) on the same place is where it moves from. With no such
 //! guard the move is from any state. Constructing the record that holds the
@@ -11,28 +10,29 @@
 //! Edges are labelled `rule [guard, ...] / effect`.
 
 use crate::facts::{Facts, Kind, Target, each_stmt, stmt_exprs};
-use crate::json::Json;
 use crate::text;
+use spec_lang_ir::num::time_text;
 use spec_lang_ir::refs::{Phase, RefKind};
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{
-    Callee, CmpOp, DeclRef, Expr, ExprKind, MutOp, Pattern, PlaceRoot, PlaceStep, RuleDecl, StmtKind, Ty, TypeDef,
-    TypeId,
+    Callee, CmpOp, DeclRef, Expr, ExprKind, MutOp, Pattern, PlaceRoot, PlaceStep, Program, RuleDecl, StmtKind, Ty,
+    TypeDef, TypeId,
 };
+use spec_lang_wire::{Json, Object};
 use std::fmt::Write as _;
 
 /// One `@edge(from -> to, via: rule, by: who, after: t)` of a `flow`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FlowEdge {
+struct FlowEdge {
     /// The flow's name.
-    pub flow: String,
+    flow: String,
     /// The place it governs, as written: `Invite.status`.
-    pub at: String,
-    pub from: String,
-    pub to: String,
-    pub via: Option<String>,
-    pub by: Option<String>,
-    pub after: Option<String>,
+    at: String,
+    from: String,
+    to: String,
+    via: Option<String>,
+    by: Option<String>,
+    after: Option<String>,
 }
 
 /// An end of a transition.
@@ -153,7 +153,7 @@ fn source_guard(rule: &RuleDecl, place: &str, sum: TypeId, f: &Facts<'_>) -> Opt
             [(CmpOp::Eq, rhs)] => variant_of(rhs, sum).map(|t| (i, t)),
             _ => None,
         },
-        ExprKind::Is { value, pattern } if f.src(value.span) == place => match pattern.as_ref() {
+        ExprKind::Is { value, pattern, .. } if f.src(value.span) == place => match pattern.as_ref() {
             Pattern::Variant { ty, tag, .. } if *ty == sum => Some((i, *tag)),
             _ => None,
         },
@@ -164,18 +164,20 @@ fn source_guard(rule: &RuleDecl, place: &str, sum: TypeId, f: &Facts<'_>) -> Opt
 /// Every record construction `T(...)` in an expression, with its arguments.
 fn constructions<'a>(e: &'a Expr, f: &'a Facts<'_>, out: &mut Vec<(TypeId, &'a [Option<Expr>])>) {
     walk_expr(f.p, e, &mut |x| {
-        if let ExprKind::Call { callee: Callee::Record(id), args } = &x.kind {
-            out.push((*id, args.as_slice()));
+        if let ExprKind::Call { callee: Callee::Record(id), args, .. } = &x.kind {
+            out.push((*id, &args[..]));
         }
     });
 }
 
-/// Every machine of a program: declared `flows` first, then those read off
-/// rules. A sum-typed place that is only entered and left, never moved, is not
+/// Every machine of a program: declared `flow`s first, then those read off
+/// rules, but for a place that a flow is about. A sum-typed place that is only entered and left, never moved, is not
 /// a machine; [`unmoved_places`] lists those.
-pub fn state_machines(f: &Facts<'_>, flows: &[FlowEdge]) -> Vec<Machine> {
-    let mut out = flow_machines(flows);
-    out.extend(read_machines(f).into_iter().filter(Machine::moves));
+pub fn state_machines(f: &Facts<'_>) -> Vec<Machine> {
+    let mut out = flow_machines(&flow_edges(f.p));
+    let read = read_machines(f).into_iter().filter(Machine::moves);
+    let read: Vec<Machine> = read.filter(|m| out.iter().all(|flow| flow.name != m.name)).collect();
+    out.extend(read);
     out
 }
 
@@ -221,7 +223,7 @@ fn read_machines(f: &Facts<'_>) -> Vec<Machine> {
             effects: effects.clone(),
             source: "rule".to_string(),
         };
-        let ExprKind::Block(body) = &rule.body.kind else { continue };
+        let Some(ExprKind::Block(body)) = rule.body.expr().map(|e| &e.kind) else { continue };
         let mut stmts = Vec::new();
         each_stmt(body, &mut stmts);
         for s in stmts {
@@ -240,7 +242,7 @@ fn read_machines(f: &Facts<'_>) -> Vec<Machine> {
                         None => End::Computed,
                     };
                     let t = step(End::Outside, to, None);
-                    let m = rd.machine(Site::Field(rec, field.name.clone()), sum);
+                    let m = rd.machine(Site::Field(rec, field.name.to_string()), sum);
                     if !m.transitions.contains(&t) {
                         m.transitions.push(t);
                     }
@@ -256,7 +258,7 @@ fn read_machines(f: &Facts<'_>) -> Vec<Machine> {
                             let mut owner = place.clone();
                             owner.path.pop();
                             match f.place_ty(&owner).and_then(|t| f.record_of(t)) {
-                                Some(rec) => Site::Field(rec, name.clone()),
+                                Some(rec) => Site::Field(rec, name.to_string()),
                                 None => continue,
                             }
                         }
@@ -297,7 +299,7 @@ fn read_machines(f: &Facts<'_>) -> Vec<Machine> {
                         for field in fields {
                             let Some(sum) = f.sum_of(&field.ty) else { continue };
                             let t = step(End::Any, End::Outside, None);
-                            let m = rd.machine(Site::Field(rec, field.name.clone()), sum);
+                            let m = rd.machine(Site::Field(rec, field.name.to_string()), sum);
                             if !m.transitions.contains(&t) {
                                 m.transitions.push(t);
                             }
@@ -317,6 +319,30 @@ fn read_machines(f: &Facts<'_>) -> Vec<Machine> {
     }
 
     rd.machines.into_iter().map(|(_, _, m)| m).collect()
+}
+
+/// The edges of every flow of the program itself, in the order they are written.
+fn flow_edges(p: &Program) -> Vec<FlowEdge> {
+    let flows = p.own().filter_map(|d| if let DeclRef::Flow(f) = d { Some(p.flow(f)) } else { None });
+    let edges = flows.flat_map(|flow| {
+        let record = p.ty(flow.record);
+        let field = match &record.def {
+            TypeDef::Record(fields) => fields.get(flow.field as usize).map_or("?", |f| f.name.as_str()),
+            _ => "?",
+        };
+        let at = format!("{}.{field}", p.qualified(&record.info));
+        let variant = |tag: u32| p.flow_variant(flow, tag).unwrap_or("?").to_string();
+        flow.edges.iter().map(move |e| FlowEdge {
+            flow: flow.info.name.clone(),
+            at: at.clone(),
+            from: variant(e.from),
+            to: variant(e.to),
+            via: e.via.map(|r| p.rule(r).info.name.clone()),
+            by: e.by.map(|s| p.func(s.f).info.name.clone()),
+            after: e.after.map(time_text),
+        })
+    });
+    edges.collect()
 }
 
 /// One machine per flow, its states in the order the edges name them.
@@ -454,28 +480,24 @@ impl Machine {
         out
     }
 
-    pub fn to_json(&self) -> Json {
+    pub fn to_json(&self) -> Object {
         let edges = self.transitions.iter().map(|t| {
-            Json::obj([
-                ("from", Json::str(t.from.text())),
-                ("to", Json::str(t.to.text())),
-                ("kind", Json::str(&t.source)),
-                ("rule", Json::str(&t.rule)),
-                ("guards", Json::strs(&t.guards)),
-                ("effects", Json::strs(&t.effects)),
-                ("label", Json::str(t.label())),
-            ])
+            Object::new()
+                .set("from", t.from.text())
+                .set("to", t.to.text())
+                .set("kind", &t.source)
+                .set("rule", &t.rule)
+                .set("guards", &t.guards)
+                .set("effects", &t.effects)
+                .set("label", t.label())
         });
-        Json::obj([
-            ("machine", Json::str(&self.name)),
-            ("type", Json::str(&self.ty)),
-            (
-                "counts",
-                Json::obj([("nodes", Json::count(self.node_count())), ("edges", Json::count(self.transitions.len()))]),
-            ),
-            ("nodes", Json::strs(&self.states)),
-            ("edges", Json::Arr(edges.collect())),
-        ])
+        let counts = Object::new().set("nodes", self.node_count()).set("edges", self.transitions.len());
+        Object::new()
+            .set("machine", &self.name)
+            .set("type", &self.ty)
+            .set("counts", counts)
+            .set("nodes", &self.states)
+            .set("edges", edges.collect::<Json>())
     }
 }
 

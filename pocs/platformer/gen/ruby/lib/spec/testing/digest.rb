@@ -38,15 +38,17 @@ module Spec
         @high, @low = Digest.mix(@high, @low, "#{text}\n")
       end
 
-      # What a step or a row gave: a value, or the Failure that refused it.
-      def reply(got) = line(Spec.show(got))
+      # What a step or a row gave: a value of the type, or the Failure that refused it.
+      def reply(got, type = nil) = line(Spec.show(got, type))
 
-      # A parameter and its argument, a state and its value.
-      def value(name, value) = line("#{name} = #{Spec.show(value)}")
+      # Parameters and their arguments, states and their values.
+      def values(params, values) = params.zip(values) { |param, value| line("#{param.name} = #{Spec.show(value, param.type)}") }
 
-      def values(params, values) = params.zip(values) { |param, value| value(param.name, value) }
-
-      def world(program, world) = values(program.states, world.deconstruct)
+      # Every state that the program sees.
+      def world(program, world)
+        states = program.states.reject(&:hidden?)
+        values(states, states.map { |state| world.public_send(state.member) })
+      end
 
       def to_s = format("%08x%08x", @high, @low)
     end

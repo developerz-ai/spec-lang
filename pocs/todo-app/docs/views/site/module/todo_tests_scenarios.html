@@ -41,6 +41,7 @@ test numbers_are_never_reused = {
   board.add(&quot;a&quot;) -&gt; 1;
   board.add(&quot;b&quot;) -&gt; 2;
   board.remove(2);
+  assert not (2 in board.tasks);
   board.add(&quot;c&quot;) -&gt; 3;
 }
 

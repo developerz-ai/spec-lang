@@ -1,0 +1,5 @@
+const none: Int = 0;
+type Part = 0..<12.div(none, floor); //~ E-CLAIM
+type Far = 0..<2 ^ 127; //~ E-CLAIM
+
+test never(p: Part, f: Far) = { assert p < 12 and f > 0; }

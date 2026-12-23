@@ -1,0 +1,16 @@
+type Shown = Words(text: Text) | Check(label: Text, press: Shown);
+
+state done: Set[Int];
+
+rule mark_done(id: Int) = {
+  done.insert(id);
+}
+
+rule next() -> Int = {
+  done.insert(done.size);
+  return done.size;
+}
+
+fn board(id: Int) -> Shown = Check("milk", press: mark_done(id)); //~ E-EFFECT-KIND
+
+fn after() -> Int = next() + 1; //~ E-EFFECT-KIND

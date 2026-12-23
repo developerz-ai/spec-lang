@@ -1,0 +1,15 @@
+parse   error    2 errors
+  error[E-PARSE]: expected `]`, found `;`
+    --> <dir>/main.slg:1:38-1:39
+    |
+  1 | fn first(xs: List[Int]) -> Int = xs[0; //~ E-PARSE
+    |                                      ^
+     = edit: insert `]` at 1:38
+     = a `[` before it is not closed
+  error[E-PARSE]: expected `)`, found `{`
+    --> <dir>/main.slg:4:13-4:14
+    |
+  4 |   if (n > 3 { return 3; } //~ E-PARSE
+    |             ^
+     = edit: insert `)` at 4:12
+     = a `(` before it is not closed

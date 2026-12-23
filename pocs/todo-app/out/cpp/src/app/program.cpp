@@ -13,6 +13,7 @@
 #include "todo/store/codec.hpp"
 #include "todo/store/file.hpp"
 #include "todo/store/lock.hpp"
+#include "todo/store/states.hpp"
 
 namespace todo::app {
 namespace {
@@ -40,6 +41,14 @@ RunResult store_failure(store::StoreError e, const std::string& path) {
   return fail(ExitCode::Store, "store " + path + ": unreadable");
 }
 
+// A store that was read and refused.
+RunResult not_ours(std::string_view bytes, const std::string& path) {
+  if (const auto why = store::other_states(bytes)) {
+    return fail(ExitCode::Store, "store " + path + ": unreadable: " + *why);
+  }
+  return store_failure(store::StoreError::Unreadable, path);
+}
+
 RunResult lines_out(const std::vector<std::string>& lines) {
   RunResult r;
   for (const std::string& l : lines) {
@@ -65,13 +74,13 @@ RunResult locked(const cli::Command& command, const std::string& path) {
   if (std::holds_alternative<cli::Stats>(command)) {
     const auto counts = bytes->has_value() ? store::count_statuses(**bytes) : store::StatusCounts{};
     if (!counts) {
-      return store_failure(store::StoreError::Unreadable, path);
+      return not_ours(**bytes, path);
     }
     return lines_out({board::stats_line(counts->open, counts->done)});
   }
   std::optional<board::World> world = bytes->has_value() ? store::decode(**bytes) : board::World{};
   if (!world) {
-    return store_failure(store::StoreError::Unreadable, path);
+    return not_ours(**bytes, path);
   }
   cli::Applied applied = cli::apply(command, *world);
   if (applied.refused) {

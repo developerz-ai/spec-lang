@@ -1,0 +1,15 @@
+parse   error    2 errors
+  error[E-PARSE]: expected a declaration, found `;`
+    --> <dir>/main.slg:4:2-4:3
+    |
+  4 | }; //~ E-PARSE
+    |  ^
+     = edit: delete `;`
+     = no `;` follows the `}` of a body
+  error[E-PARSE]: expected a declaration, found `;`
+    --> <dir>/main.slg:8:2-8:3
+    |
+  8 | }; //~ E-PARSE
+    |  ^
+     = edit: delete `;`
+     = no `;` follows the `}` of a body

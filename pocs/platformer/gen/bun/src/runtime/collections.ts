@@ -58,12 +58,11 @@ class Items<T> {
   /** Where the item is for which `order` gives 0; it is negative for the items before it. */
   find(order: (item: T) => number): Place {
     const last = (i: number): T => (this.runs[i] as readonly T[]).at(-1) as T;
-    const run = lowest(this.runs.length, (i) => order(last(i)));
-    const items = this.runs[run];
-    // Past every item: at the end of the last run.
-    if (items === undefined) return { run: Math.max(run - 1, 0), at: this.runs[run - 1]?.length ?? 0, found: false };
+    // In the last run, unless one before it ends at the item or after it.
+    const run = lowest(this.runs.length - 1, (i) => order(last(i)));
+    const items = this.runs[run] ?? [];
     const at = lowest(items.length, (i) => order(items[i] as T));
-    return { run, at, found: order(items[at] as T) === 0 };
+    return { run, at, found: at < items.length && order(items[at] as T) === 0 };
   }
 
   at(p: Place): T {
@@ -156,7 +155,7 @@ export class OrdMap<K, V> implements Iterable<Entry<K, V>> {
 
   private constructor(
     readonly keyType: Type<K>,
-    private readonly entries: Items<Entry<K, V>>,
+    private readonly items: Items<Entry<K, V>>,
   ) {}
 
   static empty<K, V>(keyType: Type<K>): OrdMap<K, V> {
@@ -171,15 +170,15 @@ export class OrdMap<K, V> implements Iterable<Entry<K, V>> {
   }
 
   [Symbol.iterator](): Iterator<Entry<K, V>> {
-    return this.entries.list()[Symbol.iterator]();
+    return this.items.list()[Symbol.iterator]();
   }
 
   get size(): Int {
-    return BigInt(this.entries.size);
+    return BigInt(this.items.size);
   }
 
   private find(k: K): Place {
-    return this.entries.find(([key]) => this.keyType.compare(key, k));
+    return this.items.find(([key]) => this.keyType.compare(key, k));
   }
 
   has(k: K): boolean {
@@ -188,44 +187,49 @@ export class OrdMap<K, V> implements Iterable<Entry<K, V>> {
 
   get(k: K): Option<V> {
     const place = this.find(k);
-    return place.found ? some(this.entries.at(place)[1]) : none;
+    return place.found ? some(this.items.at(place)[1]) : none;
   }
 
   /** `m[k]`: the value at `k`; an absent key fails `Missing`. */
   at(k: K): V {
     const place = this.find(k);
-    return place.found ? this.entries.at(place)[1] : missing();
+    return place.found ? this.items.at(place)[1] : missing();
   }
 
   /** `m[k] = v`: adds or replaces. */
   set(k: K, v: V): OrdMap<K, V> {
     const place = this.find(k);
-    const key = place.found ? this.entries.at(place)[0] : k;
-    return new OrdMap(this.keyType, this.entries.put(place, [key, v]));
+    const key = place.found ? this.items.at(place)[0] : k;
+    return new OrdMap(this.keyType, this.items.put(place, [key, v]));
   }
 
   /** The map with what `change` makes of the value at `k`; an absent key fails `Missing`. */
   update(k: K, change: (v: V) => V): OrdMap<K, V> {
     const place = this.find(k);
     if (!place.found) return missing();
-    const [key, v] = this.entries.at(place);
-    return new OrdMap(this.keyType, this.entries.put(place, [key, change(v)]));
+    const [key, v] = this.items.at(place);
+    return new OrdMap(this.keyType, this.items.put(place, [key, change(v)]));
   }
 
   remove(k: K): OrdMap<K, V> {
     const place = this.find(k);
-    return place.found ? new OrdMap(this.keyType, this.entries.without(place)) : this;
+    return place.found ? new OrdMap(this.keyType, this.items.without(place)) : this;
+  }
+
+  /** Each key with its value as a record, keys ascending. */
+  entries(): readonly { readonly key: K; readonly value: V }[] {
+    return this.items.list().map(([key, value]) => ({ key, value }));
   }
 
   /** Keys ascending. */
   keys(): readonly K[] {
-    this.keyList ??= this.entries.list().map(([k]) => k);
+    this.keyList ??= this.items.list().map(([k]) => k);
     return this.keyList;
   }
 
   /** Values in ascending key order. */
   values(): readonly V[] {
-    this.valueList ??= this.entries.list().map(([, v]) => v);
+    this.valueList ??= this.items.list().map(([, v]) => v);
     return this.valueList;
   }
 }

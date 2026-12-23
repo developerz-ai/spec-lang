@@ -1,0 +1,15 @@
+state n: Int = 0;
+const limit: Time = 5s;
+rule set(v: Int) = { n = v; }
+
+@within(limit, over: refuse)
+task good(v: Int) = { set(v); }
+
+@within(0s, over: stop) //~ E-NOTE-ARG
+task never(v: Int) = { set(v); }
+
+@within(5, over: stop) //~ E-NOTE-ARG
+task no_time(v: Int) = { set(v); }
+
+@within(5s, over: wait) //~ E-NOTE-ARG
+task no_such_way(v: Int) = { set(v); }

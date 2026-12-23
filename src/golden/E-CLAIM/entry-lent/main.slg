@@ -1,0 +1,27 @@
+// Where the key of a lent place came from a list the check cannot see whose it is, so it asks when the place changes.
+type Task(no: Int, done: Bool = false);
+state tasks: Map[Int, Task] = Map(1 -> Task(1), 2 -> Task(2));
+
+rule finish(t: mut Task) = { t.done = true; }
+
+@why("one task is done")
+@uses(tasks[no].write)
+pub rule done(no: Int) = {
+  for t in tasks.values.filter(it.no == no) { finish(mut tasks[t.no]); }
+}
+
+@why("one task is done, and those before it by mistake")
+@uses(tasks[no].write)
+pub rule done_wrong(no: Int) = {
+  for t in tasks.values.filter(it.no <= no) { finish(mut tasks[t.no]); } //~ E-CLAIM
+}
+
+test one = {
+  done(2);
+  assert not tasks[1].done and tasks[2].done;
+}
+
+test too_many = {
+  done_wrong(2);
+  assert tasks.size == 2;
+}

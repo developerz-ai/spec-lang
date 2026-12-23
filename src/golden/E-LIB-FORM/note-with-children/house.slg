@@ -1,0 +1,7 @@
+// What a note with children may say in its header and in them.
+use vocab;
+
+@allows(state) note empty() { } //~ E-LIB-FORM
+@allows(on) note tick() { const at: Int = 1; } //~ E-LIB-FORM
+@allows(state) note taken(body: Int) { const at: Int = body; } //~ E-LIB-FORM
+@allows(state) note typed() -> Int { const at: Int = 1; } //~ E-LIB-FORM

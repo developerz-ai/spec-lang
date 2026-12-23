@@ -1,0 +1,36 @@
+// raft.tests.middle: random histories that begin where a story of `histories` stands, not at the beginning. A trace from
+// the beginning seldom comes to the middle of figure 8; one that starts there breaks a wrong program at once.
+
+use raft.cluster.Move;
+use raft.cluster.Pick;
+use raft.cluster.World;
+use raft.cluster.after;
+use raft.laws;
+use raft.tests.histories;
+
+type Step(what: Move, arrivals: List[Pick]);
+
+fn moves(steps: List[List[Step]]) -> List[Move] = steps.flat_map(some =>
+  some.flat_map(s => [s.what] + s.arrivals.map(n => Deliver(n, keep: false))));
+
+@why("figure 3, asked after every move")
+fn holds(from: World, steps: List[List[Step]]) -> Bool = {
+  var now = from;
+  for move in moves(steps) {
+    let next = after(now, move: move);
+    if not (laws.leaders_only_append(now, now: next) and laws.agreed(next)) { return false; }
+    now = next;
+  }
+  return true;
+}
+
+test figure_3_from_the_middle_of_figure_8(steps: List[List[Step]]) = {
+  assert holds(histories.figure_8_c(), steps: steps);
+}
+
+@why("S2 tries to remove S1, S3 hears whatever it says, and S1 stands for election again")
+test figure_3_from_two_leaders_apart(steps: List[List[Step]]) = {
+  let tried = after(histories.two_leaders_apart(), move: Change(2, who: 1));
+  let back = after(histories.talk(tried, a: 2, b: 3), move: TimeOut(1));
+  assert holds(back, steps: steps);
+}

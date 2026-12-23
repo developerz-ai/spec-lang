@@ -10,7 +10,7 @@ namespace lib::cli {
 
 namespace {
 
-// Deeper than any store; it bounds recursion so hostile input cannot overflow the stack.
+// How many arrays and objects may stand one in another. It bounds the reader's recursion, so the writer keeps to it.
 constexpr int kMaxDepth = 64;
 
 struct Malformed {};
@@ -57,16 +57,16 @@ class Reader {
       case '[':
         return array(depth);
       case '"': {
-        Json j{.kind = Json::Kind::String};
+        Json j = Json::of(Json::Kind::String);
         j.string = string();
         return j;
       }
       case 't':
         word("true");
-        return Json{.kind = Json::Kind::Bool, .boolean = true};
+        return boolean(true);
       case 'f':
         word("false");
-        return Json{.kind = Json::Kind::Bool, .boolean = false};
+        return boolean(false);
       case 'n':
         word("null");
         return Json{};
@@ -75,9 +75,15 @@ class Reader {
     }
   }
 
+  static Json boolean(bool value) {
+    Json j = Json::of(Json::Kind::Bool);
+    j.boolean = value;
+    return j;
+  }
+
   Json object(int depth) {
     expect('{');
-    Json j{.kind = Json::Kind::Object};
+    Json j = Json::of(Json::Kind::Object);
     space();
     if (peek() == '}') {
       ++at_;
@@ -91,7 +97,7 @@ class Reader {
       expect(':');
       space();
       Json item = value(depth + 1);
-      j.entries.emplace_back(std::move(key), std::move(item));
+      j.entries.push_back({std::move(key), std::move(item)});
       space();
       if (peek() == '}') {
         ++at_;
@@ -103,7 +109,7 @@ class Reader {
 
   Json array(int depth) {
     expect('[');
-    Json j{.kind = Json::Kind::Array};
+    Json j = Json::of(Json::Kind::Array);
     space();
     if (peek() == ']') {
       ++at_;
@@ -150,7 +156,7 @@ class Reader {
       digits();
       whole = false;
     }
-    Json j{.kind = Json::Kind::Number};
+    Json j = Json::of(Json::Kind::Number);
     if (!whole) return j;
     // Exact, or absent when it is past what an Int holds: a reader of the store refuses it either way.
     try {
@@ -249,9 +255,35 @@ class Reader {
 
 }  // namespace
 
+Json Json::of(Kind kind) {
+  Json j;
+  j.kind = kind;
+  return j;
+}
+
 const Json* Json::get(std::string_view key) const {
-  const auto found = std::ranges::find_if(entries, [&](const auto& e) { return e.first == key; });
-  return found == entries.end() ? nullptr : &found->second;
+  const auto found = std::ranges::find(entries, key, &JsonEntry::key);
+  return found == entries.end() ? nullptr : &found->value;
+}
+
+bool is_readable(std::string_view document) {
+  int depth = 0;
+  bool text = false;
+  bool escaped = false;
+  for (const char c : document) {
+    if (escaped) {
+      escaped = false;
+    } else if (c == '\\') {
+      escaped = true;
+    } else if (c == '"') {
+      text = !text;
+    } else if (!text && (c == '[' || c == '{')) {
+      if (++depth > kMaxDepth) return false;
+    } else if (!text && (c == ']' || c == '}')) {
+      --depth;
+    }
+  }
+  return true;
 }
 
 std::optional<Json> read_json(std::string_view text) {

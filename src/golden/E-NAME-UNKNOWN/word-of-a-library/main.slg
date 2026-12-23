@@ -1,0 +1,4 @@
+// `out` is a word of a library, and this module uses none.
+rule greet(name: Text) = {
+  out.line("hello {name}"); //~ E-NAME-UNKNOWN
+}

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <compare>
+#include <concepts>
 #include <cstddef>
 #include <map>
 #include <memory>
@@ -118,8 +119,14 @@ struct Range {
   friend constexpr bool operator==(const Range&, const Range&) = default;
 };
 
+// The type of a machine word, which is C++'s own (rt/word.hpp).
+template <class T>
+concept Word = std::integral<T> && !std::same_as<T, bool>;
+
 // ---- show: a value as spec-lang source, which "{x}" prints for anything but Text ----
 
+template <Word W>
+Text show(W word);
 Text show(Unit);
 Text show(bool value);
 Text show(Int value);
@@ -219,7 +226,7 @@ class Dyn {
   template <class T>
   const T& as() const {
     if (const auto* h = dynamic_cast<const Holder<T>*>(held_.get())) return h->value;
-    throw Stop{"E-TYPE-MISMATCH", "a value of another type than the one asked for: " + held_->show()};
+    throw Stop{"E-TYPE-MISMATCH", "a value of another type than the one asked for"};
   }
 
   friend std::strong_ordering operator<=>(const Dyn& a, const Dyn& b) {
@@ -280,17 +287,13 @@ template <class... Ts>
 }
 [[noreturn]] Never missing();
 [[noreturn]] Never hole(const char* name);
-[[noreturn]] Never no_arm(const Text& shown);
+[[noreturn]] Never no_arm();
 // A foreign body in a build that has no library runtime linked: the check is blocked.
 [[noreturn]] Never foreign(const char* decl, const char* written);
 [[noreturn]] Never stop(const char* code, const Text& message);
 
 // Every value is checked where it is made, passed and stored: what holds is tested in line, what does not is apart.
 [[noreturn, gnu::cold]] void broken_claim(const char* what);
-template <class T>
-[[noreturn, gnu::cold, gnu::noinline]] void broken_value(const T& value) {
-  stop("E-CLAIM", show(value) + " breaks its declared type");
-}
 
 // `conform` broke: stops E-CLAIM.
 inline void claim(bool holds, const char* what) {
@@ -302,7 +305,7 @@ inline void claim(bool holds, const char* what) {
 template <class T>
 T checked(T value) {
   if (!valid(value)) [[unlikely]]
-    broken_value(value);
+    broken_claim("a value");
   return value;
 }
 
@@ -431,6 +434,8 @@ struct Step {
   Reply reply;
   World before;
   World after;
+  // The nanoseconds since the world began; 0 where nothing asks for the time.
+  Int at = {};
   friend std::strong_ordering operator<=>(const Step&, const Step&) = default;
   friend bool operator==(const Step&, const Step&) = default;
   friend Text show(const Step& s) {

@@ -1,8 +1,9 @@
 //! The world, the machine, each handler operation, events and replies of traces.
 
 use crate::rt::{self, Failure, Int, R, Show};
-use crate::rt::rng::Rng;
+use crate::rt::draw::Seen;
 use crate::rt::program::{Check, LawDecl, Program, TestDecl};
+use crate::seen::Typed;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Every state's value at one moment.
@@ -66,12 +67,12 @@ pub struct Machine {
 /// What puts one write back: the keys that lead to its place, and what was there.
 #[derive(Clone, Debug)]
 pub enum Undo {
-    SetStage(crate::hop::model::Level),
+    SetStage(Box<crate::hop::model::Level>),
     SetTicks(Int),
-    SetPlayer(crate::hop::model::Player),
+    SetPlayer(Box<crate::hop::model::Player>),
     SetTaken(BTreeSet<Int>),
     SetCrawlers(BTreeMap<Int, crate::hop::model::Crawler>),
-    SetCrawlersAt(Int, Option<crate::hop::model::Crawler>),
+    SetCrawlersAt(Int, Box<Option<crate::hop::model::Crawler>>),
     SetLives(Int),
     SetMode(crate::hop::model::Mode),
     InsertTaken(Int),
@@ -83,7 +84,7 @@ impl Machine {
     /// `hop.world.stage = value`
     pub fn set_stage(&mut self, value: crate::hop::model::Level) {
         let old = std::mem::replace(&mut self.world.stage, value);
-        self.log.push(Undo::SetStage(old));
+        self.log.push(Undo::SetStage(Box::new(old)));
     }
     /// `hop.world.ticks = value`
     pub fn set_ticks(&mut self, value: Int) {
@@ -93,7 +94,7 @@ impl Machine {
     /// `hop.world.player = value`
     pub fn set_player(&mut self, value: crate::hop::model::Player) {
         let old = std::mem::replace(&mut self.world.player, value);
-        self.log.push(Undo::SetPlayer(old));
+        self.log.push(Undo::SetPlayer(Box::new(old)));
     }
     /// `hop.world.taken = value`
     pub fn set_taken(&mut self, value: BTreeSet<Int>) {
@@ -108,7 +109,7 @@ impl Machine {
     /// `hop.world.crawlers[..] = value`
     pub fn set_crawlers_at(&mut self, k0: Int, value: crate::hop::model::Crawler) {
         let old = self.world.crawlers.insert(k0, value);
-        self.log.push(Undo::SetCrawlersAt(k0, old));
+        self.log.push(Undo::SetCrawlersAt(k0, Box::new(old)));
     }
     /// `hop.world.lives = value`
     pub fn set_lives(&mut self, value: Int) {
@@ -144,13 +145,13 @@ impl Program for Machine {
     type World = World;
     type Event = Event;
     type Out = Out;
-    type Pools = Pools;
+    type Typed = Typed;
     type Undo = Undo;
     fn start() -> R<Machine> {
-        let stage = crate::hop::levels::meadow()?;
+        let stage = crate::hop::levels::meadow()?.to_owned();
         let ticks = 0;
         let player = crate::hop::model::Player::new(
-            crate::hop::levels::meadow()?.start,
+            crate::hop::levels::meadow()?.start.clone(),
             None,
             None,
             None,
@@ -196,12 +197,14 @@ impl Program for Machine {
     fn put_back(&mut self, undo: Undo) -> R<()> {
         match undo {
             Undo::SetStage(old) => {
+                let old = *old;
                 self.world.stage = old;
             }
             Undo::SetTicks(old) => {
                 self.world.ticks = old;
             }
             Undo::SetPlayer(old) => {
+                let old = *old;
                 self.world.player = old;
             }
             Undo::SetTaken(old) => {
@@ -211,6 +214,7 @@ impl Program for Machine {
                 self.world.crawlers = old;
             }
             Undo::SetCrawlersAt(k0, old) => {
+                let old = *old;
                 rt::undo::entry(&mut self.world.crawlers, k0, old);
             }
             Undo::SetLives(old) => {
@@ -249,44 +253,68 @@ impl Program for Machine {
     fn checks() -> &'static [Check<Machine>] {
         crate::checks::CHECKS
     }
-    fn pools(worlds: &[World]) -> Pools {
-        let mut p0 = BTreeSet::new();
-        for world in worlds {
-            p0.extend(world.taken.iter().cloned());
-            p0.extend(world.crawlers.keys().cloned());
-        }
-        Pools {
-            p0: p0.into_iter().collect(),
-        }
+    fn see_world(world: &World, seen: &mut Seen<Typed>) {
+        crate::seen::world(world, seen);
     }
-    fn random_world(&mut self, rng: &mut Rng) -> R<World> {
-        let (m, pools) = (self, &Pools::default());
+    fn see_event(event: &Event, seen: &mut Seen<Typed>) {
+        crate::seen::event(event, seen);
+    }
+    fn random_world(&mut self, draw: &mut Draw<'_>, whole: bool) -> R<World> {
+        let m = self;
         Ok(World {
-            stage: crate::draw::level(m, rng, pools)?,
-            ticks: crate::draw::int(m, rng, pools)?,
-            player: crate::draw::player(m, rng, pools)?,
-            taken: crate::draw::set_int(m, rng, pools)?,
-            crawlers: crate::draw::map_int_crawler(m, rng, pools)?,
-            lives: crate::draw::range_0_3(m, rng, pools)?,
-            mode: crate::draw::mode(m, rng, pools)?,
+            stage: if !whole && draw.keeps() {
+                m.world.stage.clone()
+            } else {
+                crate::draw::level(m, draw)?
+            },
+            ticks: if !whole && draw.keeps() {
+                m.world.ticks
+            } else {
+                crate::draw::int(m, draw)?
+            },
+            player: if !whole && draw.keeps() {
+                m.world.player.clone()
+            } else {
+                crate::draw::player(m, draw)?
+            },
+            taken: if !whole && draw.keeps() {
+                m.world.taken.clone()
+            } else {
+                crate::draw::set_int(m, draw)?
+            },
+            crawlers: if !whole && draw.keeps() {
+                m.world.crawlers.clone()
+            } else {
+                crate::draw::map_int_crawler(m, draw)?
+            },
+            lives: if !whole && draw.keeps() {
+                m.world.lives
+            } else {
+                crate::draw::range_0_3(m, draw)?
+            },
+            mode: if !whole && draw.keeps() {
+                m.world.mode.clone()
+            } else {
+                crate::draw::mode(m, draw)?
+            },
         })
     }
-    fn random_event(&mut self, rng: &mut Rng, pools: &Pools, rule: usize) -> R<Event> {
+    fn random_event(&mut self, draw: &mut Draw<'_>, rule: usize) -> R<Event> {
         let m = self;
         match rule {
             10 => {
                 Ok(Event::Start {
-                    level: crate::draw::level_no(m, rng, pools)?,
+                    level: crate::draw::level_no(m, draw)?,
                 })
             }
             11 => {
                 Ok(Event::Lose {
-                    why: crate::draw::text(m, rng, pools)?,
+                    why: crate::draw::text(m, draw)?,
                 })
             }
             12 => {
                 Ok(Event::Step {
-                    pad: crate::draw::pad(m, rng, pools)?,
+                    pad: crate::draw::pad(m, draw)?,
                 })
             }
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
@@ -372,12 +400,10 @@ impl Program for Machine {
                     rt::settle(crate::hop::world::start(self, *level))?.map(Out::Unit)
                 }
                 Event::Lose { why } => {
-                    rt::settle(crate::hop::world::lose(self, why.clone()))?
-                        .map(Out::Unit)
+                    rt::settle(crate::hop::world::lose(self, why))?.map(Out::Unit)
                 }
                 Event::Step { pad } => {
-                    rt::settle(crate::hop::world::step(self, pad.clone()))?
-                        .map(Out::Unit)
+                    rt::settle(crate::hop::world::step(self, pad))?.map(Out::Unit)
                 }
             },
         )
@@ -387,23 +413,18 @@ impl Program for Machine {
 /// `out.line` of library `cli`: in checks, its pretend runs.
 pub fn out_line(m: &mut Machine, text: String) -> R<()> {
     let mut sent = m.handlers.out.sent.clone();
-    let reply: () = {
-        let tmp1 = text.clone();
-        sent.push(tmp1);
-    };
+    sent.push(text.clone());
     m.set_out_sent(sent);
-    Ok(reply)
+    Ok(())
 }
 
 /// `out.text` of library `cli`: in checks, its pretend runs.
 pub fn out_text(m: &mut Machine) -> R<String> {
     let sent = m.handlers.out.sent.clone();
-    let reply: String = rt::list::map(
-            &sent,
-            |line: String| -> R<String> { Ok(format!("{}\n", line)) },
-        )?
-        .join(String::from("").as_str());
-    Ok(reply)
+    Ok(
+        rt::list::map(&sent, |line: &String| -> R<String> { Ok(format!("{}\n", line)) })?
+            .join(""),
+    )
 }
 
 /// A call of a rule with its arguments, as a trace records it.
@@ -538,8 +559,5 @@ pub type Step = rt::trace::Step<Event, Out, World>;
 /// What a law reads.
 pub type Trace = rt::trace::Trace<Event, Out, World>;
 
-/// Values already in a world, by declared type: the keys of each state declared `Map[K, V]` and the elements of each `Set[K]`.
-#[derive(Clone, Debug, Default)]
-pub struct Pools {
-    pub p0: Vec<Int>,
-}
+/// The draws of one call, one start world, one run or one set of a law's parameters.
+pub type Draw<'a> = rt::draw::Draw<'a, Machine>;

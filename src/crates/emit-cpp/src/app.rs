@@ -7,30 +7,32 @@ use crate::names::{comment, path, string_literal};
 use crate::project::{self, file, script};
 use spec_lang_diag::Diag;
 use spec_lang_emit::library::{Runtime, Runtimes};
-use spec_lang_emit::model::{AppModel, Callable, FieldShape, Shape, TypeIndex};
+use spec_lang_emit::model::{AppModel, Callable, FieldShape, Shape, TypeIndex, TypeShape};
 use spec_lang_emit::names::snake;
 use spec_lang_emit::project::Project;
-use spec_lang_ir::{StateId, TypeId};
+use spec_lang_ir::TypeId;
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::print::text::note as written;
-use spec_lang_lir::{DTy, LTy, Lir, Manifest, OutFile, TypeDef};
+use spec_lang_lir::{DTy, Keeps, LTy, Lir, Manifest, OutFile, TypeDef};
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
-/// `include/program/data.hpp` and its source: every record and sum as `rt::Data` and back.
-fn data(g: &Gen<'_>) -> Vec<Unit> {
+/// `include/program/data.hpp` and its source: every record and sum a library can meet as `rt::Data` and back.
+fn data(g: &Gen<'_>, model: &AppModel) -> Vec<Unit> {
     let lir = g.lir;
+    let of = |t: &TypeShape| match t.shape {
+        Shape::Record { ty, .. } | Shape::Sum { ty, .. } => Some(ty),
+        _ => None,
+    };
+    let met: BTreeSet<TypeId> = model.types.iter().filter_map(of).collect();
     let mut h = banner("the program's types");
-    h.push_str("// Every record and sum as rt::Data and back: how a library's runtime reads and makes the program's values.\n#pragma once\n\n#include \"rt/data.hpp\"\n#include \"rt/prelude.hpp\"\n");
+    h.push_str("// The records and sums of the app's rules, states and foreign declarations as rt::Data and back: how a library's\n// runtime reads and makes the program's values.\n#pragma once\n\n#include \"rt/data.hpp\"\n#include \"rt/prelude.hpp\"\n");
     let mut c = banner("the program's types");
     c.push_str("#include \"program/data.hpp\"\n\n");
     for m in &lir.modules {
         let decls = ModuleDecls::of(g, m.id);
-        let types: Vec<TypeId> = decls
-            .types
-            .iter()
-            .copied()
-            .filter(|t| matches!(lir.ty(*t).def, TypeDef::Record { .. } | TypeDef::Sum { .. }))
-            .collect();
+        let types: Vec<TypeId> = decls.types.iter().copied().filter(|t| met.contains(t)).collect();
         if types.is_empty() {
             continue;
         }
@@ -131,6 +133,8 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
             Shape::Bool => ("Bool", None),
             Shape::Int => ("Int", None),
             Shape::Text => ("Text", None),
+            // `AppModel::of` refuses them.
+            Shape::Time | Shape::Outcome => (UNPRINTED, None),
             Shape::Option(x) => ("Option", Some(format!(".args = {{{}}}", refs(&[*x])))),
             Shape::List(x) => ("List", Some(format!(".args = {{{}}}", refs(&[*x])))),
             Shape::Set(x) => ("Set", Some(format!(".args = {{{}}}", refs(&[*x])))),
@@ -148,7 +152,7 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
         let mut all = vec![format!(".kind = rt::meta::Kind::{kind}")];
         all.extend(declared_name(g.lir, &t.declared).map(|n| format!(".name = {}", string_literal(n))));
         all.extend(parts);
-        if let Some(c) = Fx::new(g, None, no_span()).conform(&t.declared, "value") {
+        if let Some(c) = g.conform(&t.declared, "value", no_span()) {
             all.push(format!(
                 ".conforms = [](const rt::Data& data) {{\nconst auto value = rt::from<{}>(data);\nreturn {c};\n}}",
                 g.dty(&t.declared)
@@ -176,24 +180,15 @@ fn declared_name<'a>(lir: &'a Lir, d: &DTy) -> Option<&'a str> {
 
 fn note_value(v: &NoteValue) -> String {
     match v {
-        NoteValue::Int(n) => {
-            format!("{{.kind = rt::meta::NoteValue::Kind::Int, .number = {}}}", crate::emit::int_literal(*n).s)
+        NoteValue::Int(n) => format!("NoteValue::of_int({})", crate::emit::int_literal(*n).s),
+        NoteValue::Text(t) => format!("NoteValue::of_text({})", string_literal(t)),
+        NoteValue::Quantity { value, unit } => {
+            format!("NoteValue::of_quantity({}, {})", crate::emit::int_literal(*value).s, string_literal(unit))
         }
-        NoteValue::Text(t) => {
-            format!("{{.kind = rt::meta::NoteValue::Kind::Text, .text = {}}}", string_literal(t))
-        }
-        NoteValue::Quantity { value, unit } => format!(
-            "{{.kind = rt::meta::NoteValue::Kind::Quantity, .number = {}, .text = {}}}",
-            crate::emit::int_literal(*value).s,
-            string_literal(unit)
-        ),
         NoteValue::Variant { name, args } => {
-            format!(
-                "{{.kind = rt::meta::NoteValue::Kind::Variant, .text = {}, .args = {{{}}}}}",
-                string_literal(name),
-                note_args(args)
-            )
+            format!("NoteValue::of_variant({}, {{{}}})", string_literal(name), note_args(args))
         }
+        NoteValue::Bool(_) | NoteValue::Name(_) | NoteValue::List(_) | NoteValue::Expr(_) => UNPRINTED.into(),
     }
 }
 
@@ -211,10 +206,14 @@ fn callable(g: &Gen<'_>, model: &AppModel, c: &Callable) -> String {
     let (kind, name, params, result) = match c.decl {
         Named::Rule(r) => ("rule", g.rule_name(r), &g.lir.rule(r).params, &g.lir.rule(r).result),
         Named::Fn(f) => ("fn", g.fn_name(f), &g.lir.func(f).params, &g.lir.func(f).result),
+        // `AppModel::fns` and `rules` hold no other.
+        Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => {
+            return UNPRINTED.into();
+        }
     };
     let ctx = match c.decl {
-        Named::Rule(_) => true,
         Named::Fn(f) => g.fn_ctx(f),
+        Named::Rule(_) | Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => true,
     };
     let mut described = Vec::new();
     for (p, shape) in params.iter().zip(&c.params) {
@@ -256,10 +255,10 @@ fn callable(g: &Gen<'_>, model: &AppModel, c: &Callable) -> String {
     g.marked(kind, &c.info, &text)
 }
 
-/// The laws about a world alone, those whose one parameter is the trace: each must hold on a stored world.
+/// The laws that a stored world must meet.
 fn laws(g: &Gen<'_>) -> String {
     let mut out = String::new();
-    for l in g.lir.laws.iter().filter(|l| l.params.len() == 1) {
+    for l in g.lir.laws.iter().filter(|l| l.binds_stored) {
         let mut fx = Fx::new(g, Some("ctx"), l.info.span);
         let trace = fx.declare(&l.params[0].name).name;
         let mut body = String::new();
@@ -284,13 +283,12 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     let mut states = Vec::new();
     let mut get = Vec::new();
     let mut set = String::new();
-    for (i, s) in (0..).zip(&model.states) {
-        let field = g.state_field(StateId(i));
-        let name = &lir.state(StateId(i)).info.name;
+    for (i, s) in model.states.iter().enumerate() {
+        let field = g.state_field(s.id);
         states.push(format!(
             "{{{}, {}, &{}}}",
             string_literal(&s.qualified),
-            string_literal(name),
+            string_literal(&s.key),
             type_ref(model, s.ty)
         ));
         get.push(format!("to_data(ctx.world.{field})"));
@@ -318,12 +316,12 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     }
     let _ = writeln!(
         c,
-        "\nnamespace program {{\n\nnamespace {{\n\nusing rt::from_data;\nusing rt::to_data;\n\n{}",
+        "\nnamespace program {{\n\nnamespace {{\n\nusing rt::from_data;\nusing rt::to_data;\nusing rt::meta::NoteValue;\n\n{}",
         types(g, model)
     );
     let _ = writeln!(
         c,
-        "// The laws about one world alone: each must hold on a world a library hands back to the program.\nconst std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {{\n{}}};\n\n}}  // namespace\n",
+        "// The laws that bind a stored world: each must hold on a world a library hands back to the program.\nconst std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {{\n{}}};\n\n}}  // namespace\n",
         laws(g)
     );
     for n in &model.notes {
@@ -331,7 +329,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     }
     let _ = writeln!(
         c,
-        "const rt::meta::App& app() {{\nstatic const rt::meta::App app{{\n.name = {},\n.qualified = {},\n.module = {},\n.target = {},\n.shape = {},\n.notes = {{{}}},\n.params = {{{}}},\n.rules = {{\n{rules}}},\n.fns = {{\n{fns}}},\n.states = {{{}}},\n.world = [](const Machine& ctx) {{ return rt::Data::fields(0, {{{}}}); }},\n.set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {{\n{set}}},\n.lawful = [](const Machine& ctx) {{\nconst rt::Trace<World> still{{{{}}, {{ctx.world}}}};\ntry {{\nfor (const auto law : laws) {{\nMachine fresh;\nif (!law(fresh, still)) {{\nreturn false;\n}}\n}}\n}} catch (const rt::Failure&) {{\nreturn false;\n}} catch (const rt::Stop&) {{\nreturn false;\n}}\nreturn true;\n}},\n}};\nreturn app;\n}}\n\n}}  // namespace program",
+        "const rt::meta::App& app() {{\nstatic const rt::meta::App app{{\n.name = {},\n.qualified = {},\n.module = {},\n.target = {},\n.shape = {},\n.notes = {{{}}},\n.params = {{{}}},\n.rules = {{\n{rules}}},\n.fns = {{\n{fns}}},\n.states = {{{}}},\n.world = []([[maybe_unused]] const Machine& ctx) {{ return rt::Data::fields(0, {{{}}}); }},\n.set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {{\n{set}}},\n.lawful = [](const Machine& ctx) {{\nconst rt::Trace<World> still{{{{}}, {{ctx.world}}}};\ntry {{\nfor (const auto law : laws) {{\nMachine fresh;\nif (!law(fresh, still)) {{\nreturn false;\n}}\n}}\n}} catch (const rt::Failure&) {{\nreturn false;\n}} catch (const rt::Stop&) {{\nreturn false;\n}}\nreturn true;\n}},\n}};\nreturn app;\n}}\n\n}}  // namespace program",
         string_literal(&model.name),
         string_literal(&model.qualified),
         string_literal(&model.module),
@@ -388,12 +386,14 @@ fn needed<'r>(app: &Manifest, runner: &'r Runtime, key: &str) -> Result<&'r str,
 fn main(g: &Gen<'_>, runner: &Runtime, entry: &str, module: &str, what: &str) -> Unit {
     let library = &runner.library;
     let mut text = banner(what);
+    let deep = g.recurses();
     let _ = writeln!(
         text,
-        "// The `{library}` library runs the app: it reads the manifest and does the rest.\n#include \"lib/{library}/{entry}\"\n#include \"program/manifest.hpp\"\n\nint main(int argc, char** argv) {{"
+        "// The `{library}` library runs the app: it reads the manifest and does the rest.\n#include \"lib/{library}/{entry}\"\n#include \"program/manifest.hpp\"\n{}\nint main(int argc, char** argv) {{",
+        if deep { "#include \"rt/budget.hpp\"\n" } else { "" }
     );
     let run = format!("{module}::main(program::app(), argc, argv)");
-    if g.recurses() {
+    if deep {
         // Calls that nest as deep as a recursion may go need more than an ordinary stack.
         let _ = writeln!(text, "int code = 1;\nrt::budget::with_stack([&] {{ code = {run}; }});\nreturn code;\n}}");
     } else {
@@ -402,30 +402,43 @@ fn main(g: &Gen<'_>, runner: &Runtime, entry: &str, module: &str, what: &str) ->
     Unit { path: "src/main.cpp".into(), text }
 }
 
+/// Everything but the program itself: optimizing it takes longer than it ever runs.
+const CMAKE_ONCE: &str =
+    "# What follows runs once, or hands values on: built for a short build, not for speed. `manifest` is the app as its
+# libraries' runtimes read it; they and the checks take its precompiled header.
+add_compile_options($<$<CONFIG:Release>:-O1>)
+add_library(manifest STATIC src/program/data.cpp src/program/manifest.cpp)
+target_link_libraries(manifest PUBLIC program)
+target_precompile_headers(manifest PRIVATE include/rt/prelude.hpp)
+
+";
+
 fn cmake(g: &Gen<'_>, app: &Manifest, libs: &Runtimes, printed: &Project, what: &str) -> String {
     let line = comment_line(what);
+    let apart = ["src/main.cpp", "src/program/data.cpp", "src/program/manifest.cpp"];
     let program: String = project::sources(printed, "src/")
         .lines()
-        .filter(|l| !l.ends_with("src/main.cpp") && !l.contains("src/program/foreign_"))
+        .filter(|l| !apart.contains(&l.trim_start()) && !l.contains("src/program/foreign_"))
         .map(|l| format!("{l}\n"))
         .collect();
-    let mut cmake = format!("# {line}\n{}", project::CMAKE_HEAD.replace("@NAME@", &snake(&app.name)));
+    let mut cmake = format!("# {line}\n{}", project::cmake_head(&snake(&app.name), project::has_floats(printed)));
     let _ = writeln!(
         cmake,
-        "\n# The program: its modules, the machine, the manifest, the runtime prelude. No library, no I/O.\nadd_library(program STATIC\n{program})\ntarget_include_directories(program PUBLIC include ${{CMAKE_CURRENT_SOURCE_DIR}})\ntarget_precompile_headers(program PRIVATE include/rt/prelude.hpp)\n"
+        "\n# The program: its modules, the machine, the runtime. No library, no I/O.\nadd_library(program STATIC\n{program})\ntarget_include_directories(program PUBLIC include ${{CMAKE_CURRENT_SOURCE_DIR}})\ntarget_precompile_headers(program PRIVATE include/rt/prelude.hpp)\n"
     );
-    cmake.push_str("# The program with its foreign declarations: bound to the libraries' runtimes for the app, and blocked\n# for tests, where a check that reaches a foreign body is blocked, never run.\nadd_library(program_real INTERFACE)\ntarget_link_libraries(program_real INTERFACE program)\nadd_library(program_blocked INTERFACE)\ntarget_link_libraries(program_blocked INTERFACE program)\n");
+    cmake.push_str(CMAKE_ONCE);
+    cmake.push_str("# The program with its foreign declarations: bound to the libraries' runtimes for the app, and blocked\n# for tests, where a check that reaches a foreign body is blocked, never run.\nadd_library(program_real INTERFACE)\ntarget_link_libraries(program_real INTERFACE manifest)\nadd_library(program_blocked INTERFACE)\ntarget_link_libraries(program_blocked INTERFACE manifest)\n");
     if crate::machine::has_foreign(g) {
         cmake.push_str("target_sources(program_real INTERFACE src/program/foreign_real.cpp)\ntarget_sources(program_blocked INTERFACE src/program/foreign_blocked.cpp)\n");
     }
     let _ = writeln!(
         cmake,
-        "\n# The app: `main` hands the manifest to the library that runs it.\nadd_executable(app src/main.cpp)\ntarget_link_libraries(app PRIVATE program_real)\nset_target_properties(app PROPERTIES OUTPUT_NAME \"{}\")\n",
+        "\n# The app: `main` hands the manifest to the library that runs it.\nadd_executable(app src/main.cpp)\ntarget_link_libraries(app PRIVATE program_real)\ntarget_precompile_headers(app REUSE_FROM manifest)\nset_target_properties(app PROPERTIES OUTPUT_NAME \"{}\")\n",
         libs.executable
     );
     let _ = writeln!(
         cmake,
-        "# The program's own checks, as `spec-lang test` runs them.\nenable_testing()\nadd_executable(checks\n{})\ntarget_include_directories(checks PRIVATE tests)\ntarget_link_libraries(checks PRIVATE program_blocked)\ntarget_precompile_headers(checks REUSE_FROM program)\nadd_test(NAME checks COMMAND checks)\n",
+        "# The program's own checks, as `spec-lang test` runs them.\nenable_testing()\nadd_executable(checks\n{})\ntarget_include_directories(checks PRIVATE tests)\ntarget_link_libraries(checks PRIVATE program_blocked)\ntarget_precompile_headers(checks REUSE_FROM manifest)\nadd_test(NAME checks COMMAND checks)\n",
         project::sources(printed, "tests/")
     );
     cmake.push_str("# The libraries' runtimes, each as its own build file says.\n");
@@ -442,7 +455,7 @@ fn comment_line(what: &str) -> String {
     banner(what).trim_start_matches("// ").trim_end().to_string()
 }
 
-pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
+pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFile>, Vec<Diag>> {
     let Some(app) = lir.apps.iter().find(|a| a.name == name) else {
         return Err(vec![Diag::load(format!("no app {name}"))]);
     };
@@ -458,11 +471,11 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
 
     let what = format!("app {} ({}.slg)", app.qualified, app.module.replace('.', "/"));
     let mut printed = crate::program(&g, true);
-    printed.units.extend(data(&g));
+    printed.units.extend(data(&g, &model));
     printed.units.extend(manifest(&g, &model, &what));
     printed.units.push(main(&g, &libs.runner, entry, module, &what));
     printed.plain.extend(project::runtime_files(project::APP_RUNTIME));
-    crate::finish(&g, printed, |project| {
+    crate::finish(&g, printed, keeps, |project| {
         let line = comment_line(&what);
         let cmake = cmake(&g, app, &libs, project, &what);
         project.add(file("CMakeLists.txt", &cmake));

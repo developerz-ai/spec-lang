@@ -1,0 +1,57 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). The store's lines are worked
+# out by hand from libs/cli/real/README.md. 1766448000000 is 2025-12-23 00:00 UTC.
+bin offers
+store .offers.json
+app rust OffersRust E-UNSUPPORTED
+app ts OffersBun
+app ruby OffersRuby E-UNSUPPORTED
+app cpp OffersCpp E-UNSUPPORTED
+
+# A stay is a record that begins with an Int, as its key is one: of offer 1 with tag 1 the file has the record alone.
+# case: a kept reply is in the file with what it answered, and the same key again changes nothing
+@ 1766448000000
+< {"version":1,"sold":0,"offers":[[1,{"what":"the first","status":"Open"}]],"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"offers_life_since":[[1,{"tag":0,"from":"1766448000000000000"}]],"offers_buy_replies":[],"due_next":[]}}
+@ 1766448001000
+$ ["buy","1","ana","k"]
+> the first goes to ana
+= {"version":1,"sold":1,"offers":[[1,{"what":"the first","status":{"Bought":{"by":"ana"}}}]],"kernel":{"lines":[],"now":"1766448001000000000","counters":{"commits":1,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"offers_life_since":[{"tag":1,"from":"1766448001000000000"}],"offers_buy_replies":[["k",{"args":[1,"ana","k"],"reply":1}]],"due_next":[]}}
+$ ["buy","1","ana","k"]
+$ ["buy","1","bob","k"]
+! error: KeyReused
+? 1
+= {"version":1,"sold":1,"offers":[[1,{"what":"the first","status":{"Bought":{"by":"ana"}}}]],"kernel":{"lines":[],"now":"1766448001000000000","counters":{"commits":1,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"offers_life_since":[{"tag":1,"from":"1766448001000000000"}],"offers_buy_replies":[["k",{"args":[1,"ana","k"],"reply":1}]],"due_next":[]}}
+
+# case: an offer lapses at its time, also when nothing ran then: whoever comes after it finds it lapsed
+@ 1766448000000
+< {"version":1,"sold":0,"offers":[[1,{"what":"the first","status":"Open"}]],"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"offers_life_since":[[1,{"tag":0,"from":"1766448000000000000"}]],"offers_buy_replies":[],"due_next":[]}}
+@ 1766448004999
+$ ["list"]
+> 1: the first, Open
+> 0 sold
+@ 1766448900000
+$ ["buy","1","ana","k"]
+! error: IllegalMove
+? 1
+= {"version":1,"sold":0,"offers":[[1,{"what":"the first","status":"Lapsed"}]],"kernel":{"lines":[],"now":"1766448900000000000","counters":{"commits":1,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"offers_life_since":[[1,{"tag":2,"from":"1766448005000000000"}]],"offers_buy_replies":[],"due_next":[]}}
+
+# case: what is there from the beginning is open since the app began, and not since 1970
+@ 1766448000000
+$ ["offer","tea"]
+> 2 is open
+@ 1766448004999
+$ ["list"]
+> 1: the first, Open
+> 2: tea, Open
+> 0 sold
+@ 1766448005000
+$ ["list"]
+> 1: the first, Lapsed
+> 2: tea, Lapsed
+> 0 sold
+
+# case: a time that is none
+@ 1766448000000
+< {"version":1,"sold":0,"offers":[],"kernel":{"lines":[],"now":"01","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"offers_life_since":[],"offers_buy_replies":[],"due_next":[]}}
+$ ["list"]
+! error: store .offers.json: unreadable
+? 3

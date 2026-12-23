@@ -1,3 +1,34 @@
-{"stage":"parse","status":"ok","detail":""}
-{"stage":"check","status":"error","detail":"1 errors"}
-{"stage":"check","severity":"error","code":"E-NAME-UNKNOWN","message":"no `totl` in scope","span":{"file":"<dir>/main.slg","start":{"line":3,"col":11},"end":{"line":3,"col":15}},"decl":"main.add","at":"body.stmt[0]","edits":[{"at":{"file":"<dir>/main.slg","start":{"line":3,"col":11},"end":{"line":3,"col":15}},"text":"total"}],"alternatives":[],"notes":["did you mean `total`?"]}
+{
+  "verb": "test",
+  "ok": false,
+  "program": null,
+  "result": {"stage": "check"},
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "E-NAME-UNKNOWN",
+      "family": "E-NAME",
+      "message": "no `totl` in scope",
+      "span": {
+        "file": "<dir>/main.slg",
+        "start": {"line": 3, "col": 11},
+        "end": {"line": 3, "col": 15}
+      },
+      "decl": "main.add",
+      "at": "body.stmt[0]",
+      "edits": [
+        {
+          "at": {
+            "file": "<dir>/main.slg",
+            "start": {"line": 3, "col": 11},
+            "end": {"line": 3, "col": 15}
+          },
+          "text": "total"
+        }
+      ],
+      "alternatives": [],
+      "lesson": {"card": "Anything not listed comes from a `use`d vocabulary.", "form": "state total: Int = 0;\n\nrule add(n: Int) = {\n  total = total + n;\n}\n\ntest adds = {\n  add(2);\n  assert total == 2;\n}"},
+      "notes": ["did you mean `total`?"]
+    }
+  ]
+}

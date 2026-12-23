@@ -1,0 +1,39 @@
+type Tree = Leaf(n: Int) | Fork(left: Tree, right: Tree);
+
+state names: List[Text] = [];
+state seats: Map[Int, Int] = Map(1 -> 0);
+state title: Text = "none";
+
+@alloc(none)
+rule add(name: Text, n: Int) = {
+  names.push(name); //~ E-BUDGET E-BUDGET
+  seats[n] = 1;     //~ E-BUDGET
+  title = "n. {n}"; //~ E-BUDGET
+}
+
+@alloc(none)
+rule count() -> Int = {
+  let big = names.filter(x => x.size > 3);  //~ E-BUDGET
+  var all = names;                          //~ E-BUDGET
+  all = [];                                 // an empty one is nothing yet
+  return big.size + all.size + [1, 2].size; //~ E-BUDGET
+}
+
+@alloc(none)
+fn both(a: Tree) -> Tree = Fork(a, right: Leaf(1)); //~ E-BUDGET E-BUDGET
+
+// A text that is written out is there before the call, and so is a constant.
+@alloc(none)
+rule rename() = {
+  title = "nobody";
+}
+
+@alloc(none)
+fn longest(xs: List[Text]) -> Int = xs.fold(0, (n, x) => n.max(x.size));
+
+test all_the_same = {
+  add("Ann", n: 2);
+  assert count() == 3 and both(Leaf(0)) == Fork(Leaf(0), right: Leaf(1)) and longest(names) == 3;
+  rename();
+  assert title == "nobody";
+}

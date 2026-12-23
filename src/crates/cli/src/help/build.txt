@@ -1,0 +1,28 @@
+Print the software: each app in the language it names, or the program's checks in one language.
+
+usage: spec-lang build [<project>] [--app <name>] [--out <dir>]
+       spec-lang build [<project>] --tests --target <target> [--out <dir>]
+       spec-lang build --batch [<name>=]<project>... --target <target>|all... --out <dir>
+
+  --app <name>        one app, not all
+  --out <dir>         where to write; `out` in the project when it is left out
+  --tests             the checks instead of an app: `<dir>/bin/test` runs them
+  --target <target>   rust, ts, ruby or cpp; for --tests, an app names its own
+  --batch             the checks of many programs for many targets
+  --json              one JSON object on one line
+
+An app is a declaration. This program is the command `cafe` with the subcommand `buy`, printed as TypeScript:
+
+  use cli;
+
+  state cups: Int = 0;
+
+  @on(cli("buy"))
+  rule buy() = { cups = cups + 1; out.line("{cups} sold"); }
+
+  @target(ts)
+  @bin("cafe")
+  app Cafe(rules: [buy]);
+
+Examples
+  spec-lang build --tests --target ts   the checks as TypeScript, in `out/`

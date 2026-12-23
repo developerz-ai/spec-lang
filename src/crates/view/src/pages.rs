@@ -10,7 +10,7 @@ use crate::modules::module_graph;
 use crate::provenance::Provenance;
 use crate::pseudo::pseudo_module;
 use crate::sequence::test_sequences;
-use crate::state::{FlowEdge, silent_writers, state_machines, unmoved_places};
+use crate::state::{silent_writers, state_machines, unmoved_places};
 use crate::text::{markdown as md, mermaid_block};
 use std::fmt::Write as _;
 
@@ -61,8 +61,8 @@ pub fn class_page(f: &Facts<'_>) -> String {
     out
 }
 
-pub fn state_page(f: &Facts<'_>, flows: &[FlowEdge]) -> String {
-    let machines = state_machines(f, flows);
+pub fn state_page(f: &Facts<'_>) -> String {
+    let machines = state_machines(f);
     let mut out = head("State diagrams", "diagram --kind state");
     let _ = writeln!(out, "**{} machines.** An edge reads `rule [guards] / effects`.\n", machines.len());
     for m in &machines {

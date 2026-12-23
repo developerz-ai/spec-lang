@@ -23,11 +23,11 @@ use crate::modules::module_graph;
 use crate::provenance::Provenance;
 use crate::pseudo::{pseudo_decl, pseudo_module};
 use crate::sequence::{test_sequence, test_sequences};
-use crate::state::{FlowEdge, state_machines};
+use crate::state::state_machines;
 use crate::text::{Ids, html as h};
 use crate::{File, MERMAID_SRC};
 use spec_lang_ir::refs::Phase;
-use spec_lang_ir::{DeclRef, Given};
+use spec_lang_ir::{DeclRef, Given, PlaceRoot, Trigger};
 use std::fmt::Write as _;
 
 #[derive(Clone, Debug)]
@@ -37,12 +37,11 @@ pub struct SiteOptions<'a> {
     /// The script that draws Mermaid: a pinned URL, or a path to a copy beside the site.
     pub mermaid_src: &'a str,
     pub provenance: &'a [Provenance],
-    pub flows: &'a [FlowEdge],
 }
 
 impl<'a> SiteOptions<'a> {
     pub fn new(title: &'a str) -> Self {
-        SiteOptions { title, mermaid_src: MERMAID_SRC, provenance: &[], flows: &[] }
+        SiteOptions { title, mermaid_src: MERMAID_SRC, provenance: &[] }
     }
 }
 
@@ -208,15 +207,19 @@ impl Site<'_, '_> {
             DeclRef::Rule(id) => {
                 let r = p.rule(id);
                 for t in &r.triggers {
-                    rows.push(("@on".to_string(), code(&t.to_string())));
+                    let text = match t {
+                        Trigger::Event { event, .. } => f.short_of(DeclRef::Event(*event)),
+                        Trigger::Word { word, .. } => word.to_string(),
+                    };
+                    rows.push(("@on".to_string(), code(&text)));
                 }
                 if !r.uses.is_empty() {
                     rows.push(("@uses".to_string(), code(&r.uses.join(", "))));
                 }
-                for g in &r.guards {
+                for (note, g) in r.clauses() {
                     rows.push((
-                        "@guard".to_string(),
-                        format!("{} else <code>{}</code>", code(&f.src(g.cond.span)), h(&g.error)),
+                        format!("@{note}"),
+                        format!("{} else <code>{}</code>", code(&f.src(g.cond.span)), h(&g.error.error.name)),
                     ));
                 }
             }
@@ -229,10 +232,16 @@ impl Site<'_, '_> {
                 let t = p.test(id);
                 for g in &t.given {
                     match g {
-                        Given::State { state, value, .. } => {
-                            let s =
-                                f.index_of(DeclRef::State(*state)).map(|s| self.decl_link(s, up)).unwrap_or_default();
-                            rows.push(("@given".to_string(), format!("{s} -> {}", code(&f.src(value.span)))));
+                        Given::Place { place, value, .. } => {
+                            let whole = match &place.root {
+                                PlaceRoot::State(s) if place.path.is_empty() => f.index_of(DeclRef::State(*s)),
+                                PlaceRoot::State(_) | PlaceRoot::Local { .. } | PlaceRoot::Device(_) => None,
+                            };
+                            let to = whole.map_or_else(|| code(&f.src(place.span)), |s| self.decl_link(s, up));
+                            rows.push(("@given".to_string(), format!("{to} -> {}", code(&f.src(value.span)))));
+                        }
+                        Given::Do { span, .. } | Given::Install { span, .. } => {
+                            rows.push(("@given".to_string(), code(&f.src(*span))));
                         }
                         Given::Test { test, .. } => {
                             let t = f.index_of(DeclRef::Test(*test)).map(|t| self.decl_link(t, up)).unwrap_or_default();
@@ -262,7 +271,17 @@ impl Site<'_, '_> {
                     rows.push((format!("@{}", n.name), code(&args.join(", "))));
                 }
             }
-            DeclRef::Type(_) | DeclRef::Const(_) | DeclRef::State(_) | DeclRef::Law(_) => {}
+            DeclRef::Type(_)
+            | DeclRef::Const(_)
+            | DeclRef::State(_)
+            | DeclRef::Law(_)
+            | DeclRef::Event(_)
+            | DeclRef::Flow(_)
+            | DeclRef::Handler(_)
+            | DeclRef::Pretend(_)
+            | DeclRef::Note(_)
+            | DeclRef::Kind(_)
+            | DeclRef::Device(_) => {}
         }
         if rows.is_empty() {
             return String::new();
@@ -433,17 +452,13 @@ impl Site<'_, '_> {
                 for span in prov.of_decl(&d.qname) {
                     any = true;
                     let text = span.text();
-                    let role = if span.role.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" <span class=\"dim\">{}</span>", h(&span.role))
-                    };
+                    let kind = format!(" <span class=\"dim\">{}</span>", h(&span.kind));
                     if prov.href.is_empty() {
-                        let _ = writeln!(body, "<li>{}: <code>{}</code>{role}</li>", h(&prov.backend), h(&text));
+                        let _ = writeln!(body, "<li>{}: <code>{}</code>{kind}</li>", h(&prov.backend), h(&text));
                     } else {
                         let _ = writeln!(
                             body,
-                            "<li>{}: <a href=\"{up}{}{}\"><code>{}</code></a>{role}</li>",
+                            "<li>{}: <a href=\"{up}{}{}\"><code>{}</code></a>{kind}</li>",
                             h(&prov.backend),
                             h(&prov.href),
                             h(&span.file),
@@ -487,7 +502,7 @@ pub fn site(f: &Facts<'_>, o: &SiteOptions<'_>) -> Vec<File> {
     let s = Site { f, o, module_ids };
     let shared = Shared {
         classes: class_diagram(f),
-        machines: state_machines(f, o.flows),
+        machines: state_machines(f),
         calls: call_graph(f, Scope::WithChecks),
         effects: effects(f),
     };

@@ -1,0 +1,119 @@
+// world-liveness pins: `t.eventually(p)` and `t.within(d, p)`. After the last step of a trace nobody calls any more and
+// nothing goes wrong: what waits runs, and what is due happens at its time. Only these two see that time, and they start
+// where they are written: from the step or the state in whose function they stand, else from the start.
+
+// ---- a timer that turns the light off ----
+
+state is_lit: Bool = false;
+
+rule light() = {
+  is_lit = true;
+}
+
+@on(every(10s))
+rule turn_off() = {
+  is_lit = false;
+}
+
+law it_goes_out(t: Trace[light | turn_off]) =
+  t.steps.all(s => s.event.is(light()) implies t.within(10s, not it.is_lit));
+
+// The world after the step is the first that counts, and it is there at once.
+law it_shines_at_once(t: Trace[light | turn_off]) =
+  t.steps.all(s => s.event.is(light()) implies t.within(0s, it.is_lit));
+
+law every_state_ends_dark(t: Trace[light | turn_off]) =
+  t.states.all(w => t.eventually(not it.is_lit)) and t.eventually(not it.is_lit);
+
+// False: a light turned on at 1s is off at 10s and not before.
+law it_goes_out_in_time(t: Trace[light | turn_off]) =
+  t.steps.all(s => s.event.is(light()) implies t.within(5s, not it.is_lit));
+
+// False: a timer that the law does not trace does not ring. That it was dark before does not count.
+law it_goes_out_by_itself(t: Trace[light]) =
+  t.steps.all(s => s.event.is(light()) implies t.eventually(not it.is_lit));
+
+// False: nobody turns it on any more. The timer rings for ever and changes nothing, so nothing is still to come.
+law it_shines_again(t: Trace[light | turn_off]) =
+  t.steps.all(s => s.event.is(turn_off()) implies t.eventually(it.is_lit));
+
+// Each state has its time, and the end is not among them.
+law time_goes_on(t: Trace[light | turn_off]) =
+  t.steps.all(s => s.before.at <= s.at and s.at == s.after.at)
+  and t.states.last.at >= t.states.first.at;
+
+// ---- a door that a timer shuts by the clock ----
+
+state open_since: Option[Time] = none;
+
+@guard(open_since == none else IsOpen)
+rule open() = {
+  open_since = Some(now());
+}
+
+@on(every(1min))
+rule shut_old() = {
+  if open_since.is(Some(t)) and now() - t >= 5min { open_since = none; }
+}
+
+// Opened at 30s it is five minutes open at 5min 30s, and the next full minute is 6min.
+law it_is_shut_in_six(t: Trace[open | shut_old]) =
+  t.steps.all(s => s.event.is(open()) and s.reply.is(Ok(_)) implies
+    t.within(6min, it.open_since == none));
+
+// False.
+law it_is_shut_in_five(t: Trace[open | shut_old]) =
+  t.steps.all(s => s.event.is(open()) and s.reply.is(Ok(_)) implies
+    t.within(5min, it.open_since == none));
+
+// ---- an event that waits to be heard ----
+
+event rang;
+
+state rings: Int = 0;
+state heard: Int = 0;
+
+rule ring() = {
+  rings = rings + 1;
+  rang.emit();
+}
+
+@on(rang)
+rule hear() = {
+  heard = heard + 1;
+}
+
+law who_rings_is_heard(t: Trace[ring]) =
+  t.steps.all(s => s.event.is(ring()) implies t.eventually(it.heard > s.after.heard));
+
+// ---- a run of a task ----
+
+state done: Set[Int];
+state given_up: Set[Int];
+
+rule finish(n: Int) = {
+  if now() < 20s { fail Early; }
+  done.insert(n);
+}
+
+rule give_up(n: Int) = {
+  given_up.insert(n);
+}
+
+@retry(3, backoff: 5s, exhausted: give_up)
+task work(n: 0..=2) = {
+  finish(n);
+}
+
+rule ask(n: 0..=2) = {
+  work.start(n);
+}
+
+// What a stopped process left is gone on with. The innermost function over the steps is that of `s`, not that of `n`.
+law who_asks_gets_an_answer(t: Trace[ask | crash]) =
+  t.steps.all(s =>
+    (0..=2).all(n => s.event.is(ask(n)) implies t.eventually(w => n in w.done or n in w.given_up)));
+
+// False: three tries are over 10s after the first, and before 20s it is too early for each.
+law who_asks_gets_it_done(t: Trace[ask], n: 0..=2) =
+  t.steps.all(s => s.event.is(ask(n)) implies t.eventually(n in it.done));

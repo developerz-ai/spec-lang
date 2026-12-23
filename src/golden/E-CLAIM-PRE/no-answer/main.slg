@@ -1,0 +1,13 @@
+// A condition that fails has no answer, which is a no.
+
+state seats: Map[Int, Text];
+
+@pre(seats[n] == by) //~ E-CLAIM-PRE
+rule leave(n: Int, by: Text) = { seats.remove(n); }
+
+@given(seats -> Map(1 -> "ana"))
+test nobody_sits_there = {
+  leave(1, by: "ana");
+  leave(2, by: "ana");
+  assert seats.size == 0;
+}

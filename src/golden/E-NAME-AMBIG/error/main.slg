@@ -1,0 +1,4 @@
+// In `Err(..)` a small letter starts a new name, so this one would match every error.
+fn pay(n: Int) -> Int = if n < 9 then n else fail short;
+fn is_short(n: Int) -> Bool = try_call(pay(n)).is(Err(short)); //~ E-NAME-AMBIG
+fn why(n: Int) -> Text = match try_call(pay(n)) { Ok(_) => ""; Err(e) => "{e}"; }

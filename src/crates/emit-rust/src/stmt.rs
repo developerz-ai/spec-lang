@@ -1,16 +1,19 @@
 //! Statements, blocks, places. A `return` leaves the innermost block expression: the Rust function or closure
 //! when that block is its body (`return Ok(v)`), else a labelled block (`break 'b v`).
 
-use crate::code::{Code, Fx, Target, declared, uses};
+use crate::code::{As, Code, Fx, Target, declared, uses};
+use crate::cx::given_anew;
 use crate::names::{bare, ident};
+use crate::pat::Does;
 use crate::undo::{Change, Root, Step, Writes, assignable, field_name, walk_into};
-use spec_lang_lir::node::{Block, Expected, Expr, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
+use spec_lang_lir::node::{Block, Expected, Expr, ExprKind, Logic, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
 use spec_lang_lir::{DTy, LTy, Prim, TypeDef, walk};
 
 impl Fx<'_, '_> {
     /// A block expression's value.
     pub fn block_value(&mut self, b: &Block) -> Code {
         let mut out = Vec::new();
+        let gives_stored = std::mem::take(&mut self.gives_stored);
         let text = if nested_return(&b.stmts) {
             let l = self.label();
             self.targets.push(Target::Label(l.clone()));
@@ -23,6 +26,7 @@ impl Fx<'_, '_> {
             let tail = self.tail(tail, &b.stmts, &b.ty);
             format!("{{ {} {tail} }}", out.join(" "))
         };
+        self.gives_stored = gives_stored;
         guess(text, self.has_m)
     }
 
@@ -30,13 +34,14 @@ impl Fx<'_, '_> {
     pub fn fn_body(&mut self, b: &Block, ty: &LTy) -> Vec<String> {
         let mut out = Vec::new();
         self.targets.push(Target::Fn);
+        self.ends = true;
         let tail = self.stmts(&b.stmts, &mut out);
         self.targets.pop();
         match tail {
-            Some(c) => out.push(crate::code::ok(&c.text)),
-            None if walk::diverges(&b.stmts) => {}
+            Some(c) => out.push(crate::code::given(&c.text, ty)),
+            None if stops(&b.stmts) => {}
             None if matches!(ty, LTy::Unit | LTy::Never) => out.push("Ok(())".into()),
-            None => out.push(no_value()),
+            None => out.push(crate::code::ok(&no_value())),
         }
         out
     }
@@ -45,7 +50,7 @@ impl Fx<'_, '_> {
     fn tail(&mut self, tail: Option<Code>, stmts: &[Stmt], ty: &LTy) -> String {
         match tail {
             Some(c) => c.text,
-            None if walk::diverges(stmts) => String::new(),
+            None if stops(stmts) => String::new(),
             None if matches!(ty, LTy::Unit | LTy::Never) => String::new(),
             None => no_value(),
         }
@@ -53,6 +58,7 @@ impl Fx<'_, '_> {
 
     /// Prints statements up to the first top-level `return`, whose value it gives back.
     fn stmts(&mut self, stmts: &[Stmt], out: &mut Vec<String>) -> Option<Code> {
+        let ends = std::mem::take(&mut self.ends);
         let mut lets = Vec::new();
         let mut tail = None;
         for (i, s) in stmts.iter().enumerate() {
@@ -68,29 +74,43 @@ impl Fx<'_, '_> {
             }
             if let StmtKind::Return(v) = &s.kind {
                 let c = match v {
-                    Some(e) => self.value(e),
+                    Some(e) => self.given_back(e),
                     None => Code::lit("()"),
                 };
                 out.extend(c.pre.iter().cloned());
                 tail = Some(c);
                 break;
             }
+            if let Some(c) = self.answered(&stmts[i..]) {
+                out.extend(c.pre.iter().cloned());
+                tail = Some(c);
+                break;
+            }
+            self.ends = ends && i + 1 == stmts.len() && stops(&stmts[i..]);
             self.stmt(s, &stmts[i + 1..], out);
         }
         // A local nothing reads is declared so.
         for (i, n) in lets {
             let read = out[i + 1..].iter().any(|l| uses(l, &n)) || tail.as_ref().is_some_and(|c| uses(&c.text, &n));
-            if !read {
+            if !read && n != "_" {
                 out[i] = out[i].replacen(&format!("let {n}:"), &format!("let _{}:", bare(&n)), 1);
             }
         }
         tail
     }
 
-    fn nested(&mut self, b: &Block) -> String {
+    /// The value of a `return`, as the function gives it.
+    pub fn given_back(&mut self, e: &Expr) -> Code {
+        let c = self.value(e);
+        if self.gives_stored { self.stored(c, &e.ty) } else { c }
+    }
+
+    /// Statements inside others: a `return` among them leaves what they stand in.
+    pub fn nested(&mut self, b: &Block) -> String {
         let mut out = Vec::new();
+        let ends = self.ends;
         if let Some(c) = self.stmts(&b.stmts, &mut out) {
-            out.push(self.ret(&c.text));
+            out.push(if ends { crate::code::ok(&c.text) } else { self.ret(&c.text) });
         }
         out.join(" ")
     }
@@ -98,12 +118,13 @@ impl Fx<'_, '_> {
     fn ret(&self, v: &str) -> String {
         match self.targets.last() {
             Some(Target::Label(l)) => format!("break {l} {v};"),
-            _ => format!("return Ok({v});"),
+            _ => format!("return {};", crate::code::ok(v)),
         }
     }
 
     /// One statement; `rest` is what comes after it in its block.
     fn stmt(&mut self, s: &Stmt, rest: &[Stmt], out: &mut Vec<String>) {
+        let ends = std::mem::take(&mut self.ends);
         match &s.kind {
             StmtKind::Let { name, ty, check, value, .. } => {
                 let c = self.value(value);
@@ -127,7 +148,12 @@ impl Fx<'_, '_> {
             StmtKind::Expr(e) => {
                 let c = self.expr(e);
                 out.extend(c.pre.iter().cloned());
-                if matches!(e.ty, LTy::Unit | LTy::Never) || c.text.ends_with('?') {
+                if c.text == "()" {
+                    return;
+                }
+                if ends && c.text.starts_with("return ") {
+                    out.push(crate::code::ok(&c.text));
+                } else if matches!(e.ty, LTy::Unit | LTy::Never) || c.text.ends_with('?') {
                     out.push(format!("{};", c.text));
                 } else {
                     out.push(format!("let _ = {};", c.text));
@@ -147,30 +173,83 @@ impl Fx<'_, '_> {
                 out.push(format!("rt::assert({})?;", c.text));
             }
             StmtKind::For { var, iter, body, .. } => {
-                let c = self.value(iter);
+                let c = self.expr(iter);
                 out.extend(c.pre.iter().cloned());
+                let n = ident(var);
+                // The items of what stays as it is while the loop runs are lent, each to its turn.
+                if let LTy::List(item) | LTy::Set(item) = &iter.ty
+                    && c.place
+                    && !c.m
+                    && stays(iter, body)
+                {
+                    let is_lent = !self.cx.copy(item) && !given_anew(body).contains(var);
+                    let around = self.lent.clone();
+                    if is_lent {
+                        self.lent.insert(n.clone(), As::Whole)
+                    } else {
+                        self.lent.remove(&n)
+                    };
+                    let body = self.nested(body);
+                    self.lent = around;
+                    let one = declared(&n, &body);
+                    let (one, own) = match (is_lent || !uses(&body, &n), self.cx.copy(item)) {
+                        (true, _) => (one, String::new()),
+                        (_, true) => (format!("&{one}"), String::new()),
+                        _ => (one, format!("let {n} = {n}.to_owned();")),
+                    };
+                    out.push(format!("for {one} in {} {{ {own} {body} }}", c.reference()));
+                    return;
+                }
                 let body = self.nested(body);
-                out.push(format!("for {} in {} {{ {body} }}", declared(&ident(var), &body), c.text));
+                let items = crate::prim::array(&c.text).unwrap_or_else(|| c.taken());
+                out.push(format!("for {} in {items} {{ {body} }}", declared(&n, &body)));
             }
             StmtKind::While { cond, body } => {
-                let c = self.value(cond);
+                let head = match cond.kind {
+                    ExprKind::Bool(true) => "loop".to_string(),
+                    _ => format!("while {}", self.value(cond).seal()),
+                };
                 let body = self.nested(body);
-                out.push(format!("while {} {{ rt::budget::turn()?; {body} }}", c.seal()));
+                out.push(format!("{head} {{ rt::budget::turn()?; {body} }}"));
             }
             StmtKind::If { cond, then, els } => {
-                let c = self.value(cond);
+                // `if a { if b { .. } }` is one question.
+                if let (None, [Stmt { kind: StmtKind::If { cond: inner, then, els: None }, .. }]) =
+                    (els, &then.stmts[..])
+                    && self.value(inner).pre.is_empty()
+                {
+                    let c = self.logic(Logic::And, cond, inner);
+                    out.extend(c.pre.iter().cloned());
+                    out.push(format!("if {} {{ {} }}", c.text, self.nested(then)));
+                    return;
+                }
+                // An empty first branch leaves the opposite question and the second one.
+                let (c, then, els) = match els {
+                    Some(b) if then.stmts.is_empty() => (self.opposite(cond), b, &None),
+                    _ => (self.condition(cond), then, els),
+                };
                 out.extend(c.pre.iter().cloned());
+                self.ends = ends;
                 let t = self.nested(then);
                 match els {
                     Some(b) => {
+                        self.ends = ends;
                         let f = self.nested(b);
-                        out.push(format!("if {} {{ {t} }} else {{ {f} }}", c.text));
+                        let f = if b.stmts.len() == 1 && f.starts_with("if ") { f } else { format!("{{ {f} }}") };
+                        out.push(format!("if {} {{ {t} }} else {f}", c.text));
                     }
                     None => out.push(format!("if {} {{ {t} }}", c.text)),
                 }
             }
+            StmtKind::Match { scrutinee, arms } => {
+                let does = |b| if ends { Does::End(b) } else { Does::Run(b) };
+                let arms: Vec<_> = arms.iter().map(|a| (&a.pat, does(&a.body))).collect();
+                let c = self.arms(scrutinee, &arms);
+                out.extend(c.pre);
+                out.push(c.text);
+            }
             StmtKind::Expect { subject, expect } => {
-                let sub = self.value(subject);
+                let sub = self.shown_value(subject);
                 let got = self.tmp();
                 out.push(format!("let {got} = rt::settle({})?;", crate::code::caught(&sub)));
                 match expect {
@@ -180,10 +259,10 @@ impl Fx<'_, '_> {
                         out.push(format!("rt::expect_value({got}, {})?;", w.text));
                     }
                     Expected::Fail { name, args } => {
-                        let items = args.iter().map(|a| self.value(a)).collect();
+                        let items = args.iter().map(|a| self.shown_value(a)).collect();
                         let (pre, items) = self.args(items, false);
                         out.extend(pre);
-                        let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.operand())).collect();
+                        let data: Vec<String> = items.iter().map(|c| format!("{}.show()", c.receiver())).collect();
                         out.push(format!("rt::expect_fail({got}, {name:?}, vec![{}])?;", data.join(", ")));
                     }
                 }
@@ -211,44 +290,60 @@ impl Fx<'_, '_> {
             .collect()
     }
 
-    fn assign(&mut self, place: &Place, v: Code, out: &mut Vec<String>) {
-        if let ([], PlaceRoot::Local(n), true) = (place.path.as_slice(), &place.root, self.unchecked(&place.check)) {
-            out.extend(v.pre.iter().cloned());
-            out.push(format!("{} = {};", ident(n), v.text));
-            return;
-        }
-        let value = if place.path.is_empty() && self.unchecked(&place.check) && !borrows_machine(&v.text) {
+    /// The value for a write, then the place's keys. `alone`: nothing but the write needs the value, so it stands in
+    /// the write itself, unless something between the two has to happen after it.
+    fn value_and_keys(&mut self, place: &Place, v: Code, alone: bool, out: &mut Vec<String>) -> (String, Vec<String>) {
+        let keys: Vec<Code> = walk::keys(place).map(|e| self.value(e)).collect();
+        let plain = keys.iter().all(|k| k.simple && !k.m && k.pre.is_empty()) && self.unchecked(place.key.as_ref());
+        // `m.set_x(..)` has the machine: its arguments may read it, not change it.
+        let free = matches!(place.root, PlaceRoot::Local(_)) || !borrows_machine(&v.text);
+        let value = if alone && plain && free {
             out.extend(v.pre.iter().cloned());
             v.text
         } else {
             self.bind(v, out)
         };
-        let keys = self.keys(place, out);
+        (value, keys.into_iter().map(|k| self.bind(k, out)).collect())
+    }
+
+    pub fn assign(&mut self, place: &Place, v: Code, out: &mut Vec<String>) {
+        if let ([], PlaceRoot::Local(n), true) = (place.path.as_slice(), &place.root, self.unchecked(place.asks())) {
+            out.extend(v.pre.iter().cloned());
+            out.push(assigned(&ident(n), &v.text));
+            return;
+        }
+        let alone = place.around.is_empty() && self.unchecked(place.asks());
+        let (value, keys) = self.value_and_keys(place, v, alone, out);
         self.store(place, &keys, &value, out);
     }
 
-    fn unchecked(&self, d: &Option<DTy>) -> bool {
-        d.as_ref().is_none_or(|d| self.cx.trivial(d))
+    fn unchecked(&self, d: Option<&DTy>) -> bool {
+        d.is_none_or(|d| self.cx.trivial(d))
     }
 
     /// An operation on the collection at a place: in place when nothing but the item it adds needs a check, else on
     /// a copy that is checked and stored whole.
     fn mutate(&mut self, place: &Place, op: Prim, args: &[Expr], out: &mut Vec<String>) {
+        if let ([a], Some(change)) = (args, self.in_place(place, op)) {
+            let v = self.value(a);
+            let check = place.check.as_ref().and_then(|d| self.added(d, change));
+            // `remove(&x)` looks at a value that stands for itself.
+            let stands = v.atomic || !matches!(change, Change::Take | Change::Remove);
+            let (value, keys) = self.value_and_keys(place, v, check.is_none() && stands, out);
+            if let Some(d) = check {
+                out.extend(self.check(&d, &value, &format!("a write to {}", self.place_name(place))));
+            }
+            self.write(place, &keys, change, &value, out);
+            return;
+        }
         let mut vals = Vec::new();
         for a in args {
             let c = self.value(a);
             vals.push((self.bind(c, out), a.ty.clone()));
         }
         let keys = self.keys(place, out);
-        if let ([(value, _)], Some(change)) = (vals.as_slice(), self.in_place(place, op)) {
-            if let Some(d) = place.check.as_ref().and_then(|d| self.added(d, change)) {
-                out.extend(self.check(&d, value, &format!("a write to {}", self.place_name(place))));
-            }
-            self.write(place, &keys, change, value, out);
-            return;
-        }
         let cur = self.tmp();
-        out.push(format!("let {cur} = {};", self.read(place, &keys, self.cx.copy(&place.ty))));
+        out.push(format!("let {cur} = {};", self.owned(self.read(place, &keys), &place.ty).text));
         let mut items = vec![(Code { place: true, copy: self.cx.copy(&place.ty), ..Code::lit(cur) }, place.ty.clone())];
         items.extend(
             vals.into_iter().map(|(t, ty)| (Code { place: true, copy: self.cx.copy(&ty), ..Code::lit(t) }, ty)),
@@ -311,7 +406,7 @@ impl Fx<'_, '_> {
     /// and stored whole; else the value is written in place.
     fn store(&mut self, place: &Place, keys: &[String], value: &str, out: &mut Vec<String>) {
         let what = format!("a write to {}", self.place_name(place));
-        if let Some(d) = &place.check {
+        if let Some(d) = place.asks() {
             out.extend(self.check(d, value, &what));
         }
         if let (Some(d), Some(k)) = (&place.key, keys.last()) {
@@ -325,12 +420,13 @@ impl Fx<'_, '_> {
         let whole = Place { path: to_part.to_vec(), ..place.clone() };
         let (part_keys, inner_keys) = keys.split_at(walk::keys(&whole).count());
         let part = self.tmp();
-        out.push(format!("let mut {part} = {};", self.read(&whole, part_keys, false)));
+        out.push(format!("let mut {part} = {};", self.read(&whole, part_keys).taken()));
         let steps: Vec<Step> = inside.iter().map(Step::of).collect();
         out.push(self.write_local(&part, &steps, inner_keys, Change::Set, value));
         for (depth, claim) in &place.around {
             let to_claimed = Place { path: inside[..*depth as usize - outermost].to_vec(), ..place.clone() };
-            let claimed = self.read_from(&part, &to_claimed, inner_keys, false);
+            let claimed = self.read_from(&part, &to_claimed, inner_keys);
+            let claimed = if self.cx.is_claim_lent(*claim) { claimed.reference() } else { claimed.taken() };
             let (module, name) = (self.cx.lir.claim(*claim).module, self.cx.names.claim(*claim));
             let path = self.cx.names.path(self.module, module, name);
             let m = if self.cx.claim_m(*claim) { "m, " } else { "" };
@@ -371,46 +467,85 @@ impl Fx<'_, '_> {
         }
     }
 
-    /// The place's current value, keys already evaluated: a missing key or index fails `Missing`.
-    fn read(&self, place: &Place, keys: &[String], copy: bool) -> String {
+    /// The place as an expression, keys already evaluated: a missing key or index fails `Missing`.
+    fn read(&self, place: &Place, keys: &[String]) -> Code {
         let root = match &place.root {
-            PlaceRoot::State(s) => format!("m.world.{}", self.cx.names.state(*s)),
+            PlaceRoot::State(s) => format!("m.{}", self.cx.state(*s)),
             PlaceRoot::Local(n) => ident(n),
         };
-        self.read_from(&root, place, keys, copy)
+        self.read_from(&root, place, keys)
     }
 
-    /// The value the place's path leads to from `root`, owned; `copy` when its type is `Copy`.
-    fn read_from(&self, root: &str, place: &Place, keys: &[String], copy: bool) -> String {
-        let mut cur = root.to_string();
-        let mut is_place = true;
-        let mut k = keys.iter();
+    /// The place that its path leads to from `root`.
+    fn read_from(&self, root: &str, place: &Place, keys: &[String]) -> Code {
+        let mut cur = Code { place: true, ..Code::lit(root) };
+        let mut keys = keys.iter();
         for step in &place.path {
-            match step {
+            let (atomic, text) = match step {
                 PlaceStep::Field { ty, index } => {
-                    cur = format!("{cur}.{}", field_name(self.cx, *ty, *index));
-                    if self.cx.is_boxed(*ty, None, *index) {
-                        cur = format!("(*{cur})");
-                    }
-                    is_place = true;
+                    let field = format!("{}.{}", cur.receiver(), field_name(self.cx, *ty, *index));
+                    (true, if self.cx.is_boxed(*ty, None, *index) { format!("(*{field})") } else { field })
                 }
                 PlaceStep::MapKey(_) => {
-                    cur = format!("rt::list::map_at(&{cur}, &{})?", k.next().cloned().unwrap_or_default());
-                    is_place = false;
+                    let key = keys.next().map_or("", String::as_str);
+                    (false, format!("*rt::list::map_at({}, &{key})?", cur.reference()))
                 }
-                PlaceStep::ListIndex(_) => {
-                    cur = format!("rt::list::at(&{cur}, {})?", k.next().cloned().unwrap_or_default());
-                    is_place = false;
+                PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_) => {
+                    let family = if matches!(step, PlaceStep::ArrayIndex(_)) { "array" } else { "list" };
+                    let index = keys.next().map_or("", String::as_str);
+                    (false, format!("*rt::{family}::at({}, {index})?", cur.reference()))
                 }
-            }
+            };
+            cur = Code { text, atomic, ..cur };
         }
-        if is_place && !copy { format!("{cur}.clone()") } else { cur }
+        cur
+    }
+}
+
+/// Whether nothing in the loop's body changes what it goes over: a local's part, or a constant's.
+fn stays(iter: &Expr, body: &Block) -> bool {
+    match &iter.kind {
+        ExprKind::Field { recv, .. } => stays(recv, body),
+        ExprKind::Local(n) => !walk::assigned(body).contains(n),
+        ExprKind::Const(_) => true,
+        _ => false,
     }
 }
 
 /// Whether the text needs the machine to itself, so that it cannot stand in a call of one of the machine's methods.
 fn borrows_machine(text: &str) -> bool {
-    uses(&text.replace("m.world.", ""), "m")
+    uses(&text.replace("m.world.", "").replace("m.kernel.", ""), "m")
+}
+
+/// Whether control never comes to the end of the statements: only a `return` leaves `while true`.
+fn stops(list: &[Stmt]) -> bool {
+    list.iter().any(|s| match &s.kind {
+        StmtKind::While { cond, .. } => matches!(cond.kind, ExprKind::Bool(true)),
+        StmtKind::If { then, els: Some(els), .. } => stops(&then.stmts) && stops(&els.stmts),
+        StmtKind::Match { arms, .. } => !arms.is_empty() && arms.iter().all(|a| stops(&a.body.stmts)),
+        _ => walk::diverges(std::slice::from_ref(s)),
+    })
+}
+
+/// `n = value;`, or `n += 1;` when the value is `n + 1`.
+fn assigned(n: &str, value: &str) -> String {
+    let sign = match syn::parse_str(value) {
+        Ok(syn::Expr::Binary(b)) => match b.op {
+            syn::BinOp::Add(_) => "+",
+            syn::BinOp::Sub(_) => "-",
+            syn::BinOp::Mul(_) => "*",
+            _ => return format!("{n} = {value};"),
+        },
+        _ => return format!("{n} = {value};"),
+    };
+    let first = value.strip_prefix(&format!("{n} {sign} "));
+    let last = value.strip_suffix(&format!(" {sign} {n}")).filter(|_| sign != "-");
+    // `n + 1 - k` ends with another sign, and what is before `+ n` may too.
+    let whole = |rest: &&str| !matches!(syn::parse_str(rest), Ok(syn::Expr::Binary(_)));
+    match first.filter(whole).or(last.filter(whole)) {
+        Some(other) => format!("{n} {sign}= {other};"),
+        None => format!("{n} = {value};"),
+    }
 }
 
 fn no_value() -> String {

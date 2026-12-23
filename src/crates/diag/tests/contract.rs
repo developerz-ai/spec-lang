@@ -3,8 +3,9 @@
 #![allow(clippy::unwrap_used)]
 
 use spec_lang_diag::contract::*;
-use spec_lang_diag::{Diag, Edit, JsonWriter, Severity};
+use spec_lang_diag::{Diag, Edit, Severity, family};
 use spec_lang_syntax::{SourceFile, SourceMap, Span};
+use spec_lang_wire::Json;
 
 const SOURCE: &str = "\
 law conserved(t: Trace[transfer]) = t.steps.all(same(it));
@@ -31,7 +32,7 @@ fn conserved() -> (SourceMap, Diag) {
         .taught();
     d.input = Some("transfer(#1, to: #1, amount: 1)".into());
     d.counterexample = Some(Counterexample {
-        replay: Some("c:7d41".into()),
+        replay: Replay::By("c:7d41".into()),
         start: Start {
             world: vec![("bank.accounts".into(), "{#1: 1}".into())],
             reached: Reached::By(strings(&["deposit(#1, amount: 1)"])),
@@ -67,12 +68,12 @@ fn conserved() -> (SourceMap, Diag) {
     d.owner = Some("the owner of conserved".into());
     d.hole = Some(Hole { name: "rest".into(), live: vec![("a".into(), "1".into()), ("b".into(), "2".into())] });
     d.related = strings(&["bank.keeps_all", "bank.round_trip"]);
-    d.cost = Some(Cost { ran: 3, cached: 32, steps: 10_422, dropped: 2 });
+    d.cost = Some(Cost { ran: 3, cached: 32, steps: 10_422, dropped: 2, untried: 5 });
     (map, d)
 }
 
 #[test]
-fn text_says_all_of_it() {
+fn text_says_what_somebody_can_use() {
     let (map, d) = conserved();
     let lesson = d.lesson.unwrap();
     let form: String = lesson.form.lines().map(|l| format!("       {l}\n")).collect();
@@ -84,7 +85,7 @@ failure[F-LAW]: law conserved is false
 1 | law conserved(t: Trace[transfer]) = t.steps.all(same(it));
   |                                     ^^^^^^^^^^^^^^^^^^^^^
    = input: transfer(#1, to: #1, amount: 1)
-   = counterexample, shrunk from 9 to 1 call(s), c:7d41
+   = counterexample, shrunk from 9 calls to 1 call, c:7d41
        start    bank.accounts = {{#1: 1}}
        reached  deposit(#1, amount: 1)
        with     n = 3
@@ -95,20 +96,28 @@ failure[F-LAW]: law conserved is false
            deposit(#1, amount: 1);
          }}
    = one of these is wrong: body bank.transfer, law bank.conserved
-   = fix: refuses it: insert \"@guard(from != to else Same)\\n\" at bank.slg:2:1-2:1 (strengthens; 7 checks green; no longer compile: bank.sweep)
-   = not: asks for less: delete bank.slg:1:1-1:59 (weakens; 6 checks green, 1 red)
+   = fix: refuses it: insert `@guard(from != to else Same)` at 2:1 (strengthens; 7 checks green; no longer compile: bank.sweep)
+   = not: asks for less: delete `law conserved(t: Trace[transfer]) = t.steps.all(same(it));` (weakens; 6 checks green, 1 red)
    = otherwise: land --dispute conserved
    = evidence: sampled -> refuted, trusts engine
    = who decides: the owner of conserved
    = hole: ?rest, where a = 1, b = 2
    = card: {}
 {form}   = the same cause: bank.keeps_all, bank.round_trip
-   = cost: 3 checks run, 32 from the cache, 10422 steps, 2 fixes did not hold
    = seed 7
 ",
         lesson.card
     );
     assert_eq!(d.human(&map), want);
+}
+
+#[test]
+fn a_search_that_found_nothing_says_how_hard_it_looked() {
+    let (map, mut d) = conserved();
+    d.fixes.clear();
+    assert!(d.human(&map).contains("   = no small change mends it: 2 were tried; 5 more were not tried\n"));
+    d.cost = Some(Cost { dropped: 0, ..d.cost.unwrap() });
+    assert!(!d.human(&map).contains("no small change"));
 }
 
 #[test]
@@ -119,7 +128,7 @@ fn json_says_all_of_it() {
         format!(r#"{{"file":"bank.slg","start":{{"line":{l1},"col":{c1}}},"end":{{"line":{l2},"col":{c2}}}}}"#)
     };
     let want = [
-        format!(r#"{{"severity":"failure","code":"F-LAW","family":"{}","#, d.family.unwrap()),
+        format!(r#"{{"severity":"failure","code":"F-LAW","family":"{}","#, family("F-LAW")),
         r#""message":"law conserved is false","#.to_string(),
         format!(r#""span":{},"decl":"bank.conserved","#, place(1, 37, 1, 58)),
         r##""input":"transfer(#1, to: #1, amount: 1)","counterexample":{"replay":"c:7d41","shrunk":[9,1],"##
@@ -139,9 +148,9 @@ fn json_says_all_of_it() {
         r#""effect":"weakens","checked":{"green":6,"red":1,"breaks":[]}},"#.to_string(),
         r#""otherwise":"land --dispute conserved","#.to_string(),
         r#""evidence":{"before":"sampled","after":"refuted","trusts":["engine"]},"#.to_string(),
-        r#""cost":{"ran":3,"cached":32,"steps":10422,"dropped":2},"#.to_string(),
+        r#""cost":{"ran":3,"cached":32,"steps":10422,"dropped":2,"untried":5},"#.to_string(),
         r#""owner":"the owner of conserved","hole":{"name":"rest","live":{"a":"1","b":"2"}},"#.to_string(),
-        format!(r#""lesson":{{"card":{},"form":{}}},"#, JsonWriter::str(lesson.card), JsonWriter::str(lesson.form)),
+        format!(r#""lesson":{{"card":{},"form":{}}},"#, Json::from(lesson.card), Json::from(lesson.form)),
         r#""related":["bank.keeps_all","bank.round_trip"],"notes":["seed 7"]}"#.to_string(),
     ];
     assert_eq!(d.json(&map).to_string(), want.concat());
@@ -159,6 +168,7 @@ fn a_start_says_how_it_is_reached() {
             r#""reached":"none found, bounded(6)""#,
         ),
         (Reached::NotSearched, "not searched", r#""reached":"not searched""#),
+        (Reached::Given, "the world of the `@given`", r#""reached":"the world of the `@given`""#),
     ];
     for (reached, text, json) in cases {
         let c = d.counterexample.as_mut().unwrap();

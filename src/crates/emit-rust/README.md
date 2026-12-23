@@ -1,6 +1,6 @@
 # emit-rust
 
-> **Status `As of 2026-12-21`.** The Rust printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target rust` shows `agrees on 48 of 48` programs; the todo app and the platformer build from it and pass their gates and parity suites.
+> **Status `As of 2026-12-23`.** The Rust printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target rust` agrees on every program that the LIR runs, 161; the todo app and the platformer build from it and pass their gates and parity suites.
 
 `Rust` implements `spec_lang_lir::Printer` for `@target(rust)`. `tests(lir)` is a Cargo project whose `bin/test` runs every check; `batch(programs)` is one such project for many programs; `app(lir, name)` adds the manifest as Rust data and the runtimes of the app's libraries. It names no program and no library.
 
@@ -8,15 +8,24 @@
 
 | File | Holds |
 |---|---|
+| `value.rs` | numbers and texts under a name, units, patterns: what they hold, and how what is computed is named again |
 | `names.rs` | every Rust name a declaration, a local or a claim gets |
 | `cx.rs` | Rust types, which fields are boxed, which checks are trivial, which declarations need the machine |
 | `code.rs` | a printed expression and what must run before it; argument order |
-| `expr.rs` `stmt.rs` `pat.rs` `prim.rs` | every node, statement, place and pattern; the 93 primitives |
+| `moves.rs` | which reads of a local give its value away |
+| `expr.rs` `stmt.rs` `pat.rs` `prim.rs` | every node, statement, place and pattern; the primitives |
+| `logic.rs` | questions, and a value or another in its place |
 | `decls.rs` | a module's file |
 | `dty.rs` | `conform.rs` and `draw.rs`: a check and a generator per declared type |
-| `machine.rs` `undo.rs` `checks.rs` | the world, handlers and traces; what a write leaves to undo; every check as data |
+| `seen.rs` | `seen.rs`: every value a world, a call or a constant holds, by the type it stands at: what a draw takes again |
+| `machine.rs` `undo.rs` `checks.rs` | the world and traces; what a write leaves to undo; every check as data |
+| `pretend.rs` | handlers as checks run them: which pretend answers, and what each operation does then |
+| `kernel.rs` | `waits.rs`: what the runtime asks of a program in which something waits, and what a call from outside every rule is |
 | `project.rs` `batch.rs` `app.rs` | the Cargo project of one program, of many, of an app with its manifest and library runtimes |
-| `runtime/rt/` | the prelude, copied verbatim into each project |
+| `runtime/rt/` | the prelude, copied into each project; a file per type of values (`time.rs`, `exact.rs`) only into one that names it, a batch has them all |
+| `tests/printed.rs` | programs made by hand (`lir/src/values.rs`), printed, built and run: the same lines, on parameters and on literals |
+| `tests/world.rs` | the programs of [`lir/vectors/world`](../lir/README.md), printed, built and run: every digest is the model's |
+| `tests/values.rs` | the runtime's values against every line of [`values.tsv`](../lir/vectors/values.tsv) |
 | `tests/runtime.rs` | the prelude and the `cli` and `game` runtimes against a program written by hand |
 
 What every printer needs is not here: names, library runtimes, the app's model, marks and `provenance.json` are the crate [`emit`](../emit/README.md); effects, commits, starts and divergence are `lir::facts` and `lir::walk`.
@@ -27,19 +36,41 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 |---|---|
 | `Int` | `i128`, every operation checked: outside it stops `E-RUNTIME`, as the engine does |
 | Values | a struct per record, an enum per sum, `String`, `Vec`, `BTreeSet`, `BTreeMap`; a field that would contain its own type is a `Box`. Derived `Ord` is the value order |
+| A number or a text under a name | a type of its own around what it holds: `Time(pub Int)`, `Decimal<2>`, `Url(pub String)`; a machine word is Rust's, `u8` to `i64`. A unit is a struct printed into `units.rs`: `Usd`, `FloatMPerS2`. Text and order go by the type; arithmetic is on what is inside: `Time(rt::int::add(a.0, b.0)?)` |
+| A machine word | `+%` is `a.wrapping_add(b)`, low bits are `n as u8`. What comes from an `Int` by any other way is checked: `rt::word::fit::<u8>(n)?` stops `E-CLAIM` |
+| `Float` | `rt::float::Float`, an `f64` with one NaN, the greatest, and one zero, so that `==` and the order are the language's. Its operators are Rust's |
+| An unrounded number | `rt::exact::Exact`, a reduced fraction of two `i128`. A product past 128 bits on the way is computed in 256 |
+| A pattern over text | its tables, in `patterns.rs`: `re"a+"` is a `&'static` one of them, and a text is read once |
+| A literal that is shown | says its type when nothing around it does, `(2_i128, true).show()`: Rust takes a bare one for an `i32` |
 | `Option` | `rt::Opt`, not Rust's: the language's order is `Some(x) < none` |
+| A refusal | `rt::fail("Full", vec![n.show()])`. Where some pattern reads what a `Full` carries, `rt::fail_with("Full", vec![rt::datum(n)])` keeps the values too, and the pattern is `Some(n) = f.datum::<Int>(0)` |
 | Names | the program's own, in the case it wrote them. One the printer or its runtime uses gets a `_` at its end, a keyword is `r#x`; two that would meet get `_2` |
 | The runtime | generic over `rt::program::Program`, which `machine.rs` implements for each program: a batch compiles `rt` once, and `tests/runtime.rs` runs it with no printer |
+| A parameter | lent, `&str`, `&[T]`, `&Row`, unless it is `Copy`, has a default, or the body gives the name another value. So is an item that a loop, `all` or `map` is at, and what a claim is about. Who keeps a value copies it: `x.to_owned()` of what is lent, `x.clone()` of one's own |
+| A question | as clippy would have it: `(1..=5).contains(&n)`, `a >= b` for `not (a < b)`, `Ok(c)` for `if c { return true; } return false;` |
+| `x else y` | `m.get(k).copied().unwrap_or(y)` where only the key can be missing, else `rt::handled(..)?`, which lets a stop through |
+| What an arm binds | lent, by its name in the pattern: `Num { of: n, .. } => *n` |
+| A read that is the last | takes the value, `Pair { a: row.clone(), b: row }`: what `lir::facts::LastReads` says, but where Rust still holds a reference into the local (`moves.rs`). One mistaken for the last would not compile |
+| A constant | a literal is a `const`; any other is a function, `move_table()?`, that lends the one value it works out the first time |
+| `@memo(size: n)` | `rt::memo::kept`, per thread: the last `n` arguments with what they gave |
+| `fits` | `a + b` where `lir::facts` says the result is an `Int`; else `rt::int::add(a, b)?` |
+| Clippy's limits | a function wider than 7 parameters, or a type or a call larger than 200 bytes, is as its author made it: `clippy.toml` then says the program's own number |
 | The machine | `m: &mut Machine` first, only where a declaration needs it (a state, a rule, an effect, a function value) |
 | A rule | what `facts` says it needs. One that never refuses after a write is a plain function; any other is `rt::undo::atomic`: each write pushes the old part on a log, and a halt puts the parts back, last first. A rule inside a rule shares the log |
 | A check of a value | where a value is made or a part written, and where data comes from outside (a store, a foreign body). A record's or a sum's own claims are not asked again of a value that has its type, unless they read a state |
 | A write to a part | the claims of every place around it are asked of the changed copy before it is stored |
 | A program without end | a `while` turn costs one of 20,000,000 a check may spend; a call that can reach itself costs one of 30,000 levels. Out of either stops `E-RUNTIME`. Nothing else is counted |
+| A draw | `rt/draw.rs` has whole numbers, texts and sizes; `draw_time.rs`, `draw_date.rs`, `draw_amount.rs` and `draw_float.rs` the others, each only in a program that draws one. `Typed`, printed, is what was seen: the values of each type, and the numbers of each kind, for a length of time leans on no `Int` |
 | A recursive type | drawn as the engine draws it: past the fifth level only the variants of least height |
-| A law | a trace that starts in a drawn world counts only when the law holds on that start alone, with the same other parameters |
+| A law | a trace is judged with eight sets of its other parameters; one that starts in a drawn world some set refutes, where the law is assumed, says nothing |
 | A failure's data | kept as `show` prints it, so two values that show alike are equal there |
+| A handler in a check | a struct with what its pretend is told and what it keeps. Where a test may name another, `Handlers` has an enum of those that may answer, and an operation asks which it is; with none that answers unasked it is an `Option`, and `None` stops `E-NAME-AMBIG`. `@given(Late(by: 3))` is `Given::Answer`: every pretend begins before the rest of the world is set, a parent's first |
 | A handler in an app | its pretend runs there too; the library's runtime reads the result (`out.text`) after the rule commits |
 | A foreign body | in `tests` it blocks; in an app it calls `crate::libs::<library>::call(symbol, data)`, and its result is checked. The app's own checks run it: the platformer's `touch_matches_raylib` is `pass` there and `blocked` in `tests` |
+| What waits | a program with a `kernel` (an event, a task, a timer, a deadline, a clock) has it as states, functions and rules like its own, in a module `kernel`; those states are `Machine.kernel`, apart from the `World` that a law sees. `rt/world.rs` holds what no function says: what is one commit, and what comes next. `waits.rs` tells it which function has which part |
+| A task | a pass goes through the body from its beginning: `rt::task::step(m, site, \|m\| ..)?` gives what the journal has, or makes the step and keeps it. A pass that must wait ends by a halt that no `else` handles. `all`, `race` and `look` are such steps |
+| A run of a check | from one seed: `Between` holds the order stream, the faults a test asked for, and what a trace has seen. A trace of a program in which something waits draws each step among calls, passing time, faults and crashes (`rt/choice.rs`) |
+| A default of a call from outside | evaluated in the commit of the call, `rt::task::call_with(m, \|m\| ..)`: what it reads is what the rule sees |
 | Layout | `prettyplease`, so a printer bug fails the build and not rustc; `cargo fmt --check` is not part of a printed gate |
 
 `bin/test [<program>] [--shard i/n]` prints one JSON line a check, with the digest of [`scripts/corpus`](../../../scripts/corpus/README.md); shard `i` of `n` runs every `n`th check from the `i`th, each as it runs beside the others.
@@ -62,23 +93,28 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 
 | What | Result |
 |---|---|
-| Corpus | 48 of 48 programs, 1319 checks, agree with the engine. The engine and the LIR evaluator report no digest; 1261 checks have one here and in the Ruby printer's batch, and all are equal |
+| Corpus | 161 of 180 programs agree with the engine in the status and the digest of every check (2026-12-23); 19 hold a form that is not lowered yet and are refused by name |
+| Values | 2,850 of 2,850 lines of `values.tsv` (2026-12-23) hold in the runtime, and as printed programs, each on parameters and on literals |
+| The world | the 247 checks of `lir/vectors/world` end with the model's digest, from seed 0, one trace a law; `clippy --all-targets -D warnings` finds nothing in the programs printed |
 | `todo-app/gen/rust` | `bin/check` green; parity 68 of 68, 68 of 68 taking turns with `out/rust` over one store (`--mix`), `--race 40` with it loses none |
 | `platformer/gen/rust` | `bin/check` green; parity 46 of 46; 4 of 4 machine-dependent lines, shot hashes among them, alike with `out/rust` |
-| 1,000,000 ticks of `run` | 1.50 s printed, 0.14 s hand-written (`out/rust`). Median of 7 runs each, taken in turn; 1.47 to 1.52 and 0.14 to 0.15. The script is ten lines `100000 -`: a player who stands still, so no step is refused and nothing is undone |
+| 1,000,000 ticks of `run` | 0.80 s printed, 0.14 s hand-written (`out/rust`), on 2026-12-23 at load averages of 109 and 96: 5 runs each, 0.80 to 0.81 and 0.14 each. The script is ten lines `100000 -`: a player who stands still, so no step is refused and nothing is undone |
+| An app's release build | one unit and `lto = "fat"`: 16.9 s of processor time from nothing where Cargo's own settings take 17.5, a binary of 716 KB where it was 957, and the ticks above in 0.97 s where they took 1.20 (platformer, before its arguments were lent) |
 | `spec-lang build` | todo 0.03 s, platformer 0.09 s |
-| Lines, blank ones left out | printer 4740, prelude 1982; runtimes: cli 1002, game 512, raylib 612 |
+| Lines, blank ones left out | printer 8790, prelude 4811; runtimes: cli 1065, game 512, raylib 612 |
 
 ## Limits
 
-- **Slower than by hand.** The 1,000,000 ticks above cost about 11 times the hand projection. What is left is mostly `i128` arithmetic with a range check on every result, and records and lists passed by value. A whole list, set or map is copied when a claim around a written part must be asked, and by `insert` and `remove`.
+- **Slower than by hand.** The 1,000,000 ticks above cost about 6 times the hand projection. A fifth of what they took on 2026-12-22 was the width of `Int`: with 64 bits for its 128 they took 0.95 s where they took 1.21. The rest is range checks, lists that `map` and `filter` make, and what the program asks for more often than the hand projection does: the box of the player for each gem and each crawler. A whole list, set or map is copied when a claim around a written part must be asked, and by `insert` and `remove`.
 - **The stack is reserved, not measured.** A check's thread reserves 512 MiB for its 30,000 levels, about 17 KB a call; a function whose frame is larger can overflow first, and that aborts the run.
 - **The budget is per kind of work, not the engine's count.** A program near the engine's own limit can stop there and pass here, or the reverse.
-- **Lint-clean is measured, not guaranteed.** The two apps pass clippy with warnings denied and nothing allowed. A program whose own names are not in Rust's case keeps them, and clippy says so; other corpus programs' projects print code it has remarks on.
+- **Lint-clean is measured, not guaranteed.** The two apps, `pocs/consensus` and the programs of `tests/printer.rs` pass clippy with warnings denied and nothing allowed. A program whose own names are not in Rust's case keeps them, and clippy says so; other corpus programs' projects print code it has remarks on.
 - A state's initial value that needs the machine, and a state whose type's claim does, are `E-UNSUPPORTED`; no program of the corpus has one.
 - An app's executable cannot be named `checks`: the project has that binary already.
+- An app of a program in which something waits is refused: no runtime of a library drives its clock and its tasks yet.
 - The `game` runtime checks the app's shape (the tick rule takes one record of `Bool` fields) when the app starts, not when it is built.
 - `tests/runtime.rs` leaves out the `raylib` runtime, which links a C library: only the platformer's gate runs it.
 - Provenance is per item, not per expression.
+- No generator draws a date, an address, bytes, or a text or list of a declared size: a property or a law with one is refused by name.
 - `play` is checked by nobody but a person at the keyboard.
 - Two programs judged the apps; another will find what the runtimes lack.

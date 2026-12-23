@@ -1,0 +1,9 @@
+type Count(n: Int = 0) {
+  rule up(c: mut Count) = { c.n = c.n + 1; }
+}
+
+test only_a_place = {
+  let c = Count();
+  c.up(); //~ E-PLACE-ASSIGN
+  assert c.n == 0;
+}

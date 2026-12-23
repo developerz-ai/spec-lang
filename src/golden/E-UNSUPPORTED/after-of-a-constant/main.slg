@@ -1,0 +1,7 @@
+type Status = Open | Done;
+type Task(status: Status);
+
+const WEEK: Time = 7d;
+
+@edge(Open -> Done, after: WEEK) //~ E-UNSUPPORTED
+flow Life(at: Task.status);

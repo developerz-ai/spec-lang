@@ -1,0 +1,132 @@
+// chess.fen: a position as text and back, in Forsyth-Edwards Notation.
+
+use chess.board;
+use chess.board.Board;
+use chess.board.Kind;
+use chess.board.Piece;
+use chess.board.Side;
+use chess.board.Square;
+use chess.position.Position;
+use chess.position.Right;
+
+pub const opening_text: Text = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+const kinds: List[Kind] = [Pawn, Knight, Bishop, Rook, Queen, King];
+
+const every_right: List[Right] = [WhiteShort, WhiteLong, BlackShort, BlackLong];
+
+fn letters(t: Text) -> List[Text] = (0..<t.size).map(t.drop(it).take(1));
+
+@cases(Knight -> "N", King -> "K")
+pub fn kind_letter(k: Kind) -> Text = match k {
+  Pawn => "P";
+  Knight => "N";
+  Bishop => "B";
+  Rook => "R";
+  Queen => "Q";
+  King => "K";
+}
+
+@why("white is written large")
+pub fn piece_letter(p: Piece) -> Text =
+  if p.side == White then kind_letter(p.kind) else kind_letter(p.kind).lower();
+
+fn right_letter(r: Right) -> Text = match r {
+  WhiteShort => "K";
+  WhiteLong => "Q";
+  BlackShort => "k";
+  BlackLong => "q";
+}
+
+@cases(0 -> "a1", 28 -> "e4", 63 -> "h8")
+pub fn square_name(s: Square) -> Text = {
+  let file = "abcdefgh".drop(board.file_of(s)).take(1);
+  return "{file}{board.rank_of(s) + 1}";
+}
+
+@why("a run of empty squares is one digit")
+fn row_text(b: Board, rank: 0..=7) -> Text = {
+  let ones = (0..=7)
+    .map(file => {
+      return match b.get(board.at(file, rank: rank)) {
+        none => "1";
+        Some(piece) => piece_letter(piece);
+      }
+    })
+    .join("");
+  return [8, 7, 6, 5, 4, 3, 2].fold(ones, (t, n) => t.replace("11111111".take(n), "{n}"));
+}
+
+fn or_dash(t: Text) -> Text = if t == "" then "-" else t;
+
+pub fn write(p: Position) -> Text = {
+  let rows = [7, 6, 5, 4, 3, 2, 1, 0].map(row_text(p.board, rank: it)).join("/");
+  let turn = if p.turn == White then "w" else "b";
+  let rights = or_dash(p.rights.list.map(right_letter(it)).join(""));
+  let passed = match p.passed {
+    none => "-";
+    Some(s) => square_name(s);
+  }
+  return "{rows} {turn} {rights} {passed} {p.quiet} {p.round}";
+}
+
+fn squares_of(row: Text) -> List[Option[Piece]] = letters(row).flat_map(c => {
+  let gap = (1..=8).filter(n => "{n}" == c);
+  if gap.size == 1 { return (1..=gap.first).map(_ => none); }
+  let side = if c == c.lower() then Black else White;
+  let kind = kinds.find(piece_letter(Piece(side, kind: it)) == c) else fail NotAPosition;
+  return [Some(Piece(side, kind: kind))];
+});
+
+fn digit(c: Text) -> Int = (0..=9).filter(n => "{n}" == c).first else fail NotAPosition;
+
+fn number_of(t: Text) -> Int = letters(t).fold(0, (n, c) => 10 * n + digit(c));
+
+@why("reads what it can and then asks `write`: a text it would not write itself is refused, so there is one text for a position")
+@cases(
+  "8/8/8/8/8/8/8/8 w - - 0 1" -> Position(Map(), turn: White),
+  "8/8/8/8/8/8/8/k6K b - - 3 40" -> Position(
+    Map(0 -> Piece(Black, kind: King), 7 -> Piece(White, kind: King)),
+    turn: Black,
+    quiet: 3,
+    round: 40,
+  ),
+  "8/8/8/8/8/8/8/9 w - - 0 1" -> fail NotAPosition,
+  "8/8/8/8/8/8/8/7 w - - 0 1" -> fail NotAPosition,
+  "8/8/8/8/8/8/44/71 w - - 0 1" -> fail NotAPosition,
+  "8/8/8/8/8/8/8/8 x - - 0 1" -> fail NotAPosition,
+  "8/8/8/8/8/8/8/8 w - - 00 1" -> fail NotAPosition,
+  "8/8/8/8/8/8/8/8 w - - 0 0" -> fail NotAPosition,
+  "8/8/8/8/8/8/8/8 w - i9 0 1" -> fail NotAPosition,
+  "8/8/8/8/8/8/8/8 w -" -> fail NotAPosition,
+)
+@fails(NotAPosition)
+pub fn read(t: Text) -> Position = {
+  let parts = t.split(" ");
+  if parts.size != 6 { fail NotAPosition; }
+  let squares = parts[0].split("/").reversed().flat_map(squares_of(it));
+  if squares.size != 64 { fail NotAPosition; }
+  var b: Board = Map();
+  for s in 0..=63 {
+    match squares[s] {
+      none => {}
+      Some(piece) => { b[s] = piece; }
+    }
+  }
+  var rights: Set[Right] = Set();
+  for r in every_right {
+    if right_letter(r) in parts[2] { rights.insert(r); }
+  }
+  let round = number_of(parts[5]);
+  if round == 0 { fail NotAPosition; }
+  let p = Position(
+    b,
+    turn: if parts[1] == "w" then White else Black,
+    rights: rights,
+    passed: if parts[3] == "-" then none else (0..=63).list.find(square_name(it) == parts[3]),
+    quiet: number_of(parts[4]),
+    round: round,
+  );
+  if write(p) != t { fail NotAPosition; }
+  return p;
+}

@@ -1,0 +1,9 @@
+Bread,Price,Sold,Takings,Share
+Rye,3.20,14,=B2*C2,"=ROUND(D2/D$7*100,1)&""%"""
+Wheat,2.80,31,=B3*C3,"=ROUND(D3/D$7*100,1)&""%"""
+Spelt,4.10,9,=B4*C4,"=ROUND(D4/D$7*100,1)&""%"""
+Rolls,0.45,120,=B5*C5,"=ROUND(D5/D$7*100,1)&""%"""
+,,,,
+Total,,=SUM(C2:C5),=SUM(D2:D5),
+Average price,=D7/C7,,,
+Best day?,"=IF(D7>200,""yes"",""not yet"")",,,

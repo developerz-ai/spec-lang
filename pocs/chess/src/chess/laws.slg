@@ -1,0 +1,115 @@
+// chess.laws: what no list of cases can say. A `law` speaks of whole games, a `test` with parameters of any position and
+// of every move in it.
+
+use chess.board;
+use chess.board.Board;
+use chess.board.Kind;
+use chess.board.Side;
+use chess.board.Square;
+use chess.ending;
+use chess.ending.Verdict;
+use chess.fen;
+use chess.game;
+use chess.moves;
+use chess.moves.Move;
+use chess.notation;
+use chess.position.in_check;
+use chess.position.lawful;
+use chess.search;
+use chess.tests.mirror;
+use chess.tests.reach;
+use chess.tests.walk;
+use chess.tests.walk.Near;
+use chess.tests.walk.Pick;
+
+@why("that no move leaves its own side in check is the type of `current` already: in a `Lawful` position the side that is not to move is not in check")
+law an_ended_game_takes_no_move(t: Trace[walk.begin | walk.step]) =
+  t.steps.all(s => s.event.is(walk.step()) and s.reply.is(Ok(_)) implies
+    ending.judge(s.before.past.map(it.before) + [s.before.current]) == Open);
+
+test a_move_and_its_taking_back_is_nothing(n: Near, pick: Pick) = {
+  let p = walk.near[n];
+  game.set_up(p);
+  let may = game.choices();
+  if may.size > 0 {
+    game.play(may[pick mod may.size]);
+    game.take_back();
+  }
+  assert game.current == p and game.past.size == 0;
+}
+
+@why("a list that is short of a move breaks no other law: this one holds the quick way to the legal moves against the rule itself, and asks the rule about moves that are none: any two squares, and what the other side could do")
+test no_legal_move_is_left_out(n: Near, pick: Pick, any: Move) = {
+  let p = walk.wander(n, pick: pick);
+  let may = moves.legal(p);
+  assert may == moves.tries(p).filter(moves.allowed(p, m: it));
+  assert moves.stuck(p) == (may.size == 0);
+  assert moves.allowed(p, m: any) == (any in may);
+  let turned = p.with(turn: board.other(p.turn), passed: none);
+  assert not moves.tries(turned).any(moves.allowed(p, m: it));
+}
+
+@why("a pawn that goes two squares goes over nobody, nor does a king that castles, nor its rook; and through check is where the king alone could not have gone")
+test only_knights_jump(n: Near, pick: Pick) = {
+  let p = walk.wander(n, pick: pick);
+  let may = moves.legal(p);
+  for m in may.filter(p.board[it.from].kind != Knight) {
+    assert reach.clear(p.board, from: m.from, to: m.to);
+    if p.board[m.from].kind == King and (m.to - m.from).abs() == 2 {
+      assert reach.clear(
+        p.board,
+        from: m.from,
+        to: if m.to > m.from then m.from + 3 else m.from - 4,
+      );
+      assert not in_check(p.board, side: p.turn);
+      assert Move(m.from, to: (m.from + m.to) shr 1) in may;
+    }
+  }
+}
+
+@why("where men go and what they attack are worked out apart; on a square with an enemy they must agree")
+test a_man_takes_what_it_attacks(n: Near, pick: Pick) = {
+  let p = walk.wander(n, pick: pick);
+  let goes = moves.tries(p).map(it.to);
+  for s in p.board.keys.filter(p.board[it].side != p.turn) {
+    assert board.attacked(p.board, s: s, by: p.turn) == (s in goes);
+  }
+}
+
+fn men(b: Board, side: Side) -> Int = b.values.filter(it.side == side).size;
+
+@why("what a quiet move leaves as it was: how many men there are, and where the pawns stand")
+fn still(b: Board) -> (Int, List[Square]) = (b.size, b.keys.filter(b[it].kind == Pawn));
+
+@why("what is left is a position again, so no king can be taken: pins, checks from behind, a king that steps back on the line of its check, a pawn taken in passing that uncovers a rook. A move that takes takes one man of the other side, any other move none, and nobody comes to the board. The fifty moves are counted from the last pawn move or capture, and a king or rook that comes home again has still moved")
+test what_a_move_leaves_behind(n: Near, pick: Pick) = {
+  let p = walk.wander(n, pick: pick);
+  for m in moves.legal(p) {
+    let next = moves.after(p, m: m);
+    let takes = m.to in p.board or moves.in_passing(p, m: m);
+    assert lawful(next);
+    assert men(next.board, side: p.turn) == men(p.board, side: p.turn);
+    assert p.board.size - next.board.size == (if takes then 1 else 0);
+    assert next.quiet == (if still(next.board) == still(p.board) then p.quiet + 1 else 0);
+    assert next.rights.all(it in p.rights);
+  }
+}
+
+@why("a position is its text. A move as it is said names one move: file, rank or both are there when they have to be; only moves to one square can be said alike")
+test texts_say_one_thing(n: Near, pick: Pick) = {
+  let p = walk.wander(n, pick: pick);
+  let may = moves.legal(p);
+  assert fen.read(fen.write(p)) == p;
+  for rivals in may.group_by(it.to).values.filter(it.size > 1) {
+    let said = rivals.map(notation.said(p, may: may, m: it));
+    assert said.distinct() == said;
+  }
+}
+
+@why("a rule that is right for white and wrong for black shows here")
+test colours_do_not_matter(n: Near, pick: Pick) = {
+  let p = walk.wander(n, pick: pick);
+  let turned = mirror.position(p);
+  assert moves.legal(turned).sort() == moves.legal(p).map(mirror.move(it)).sort();
+  assert search.weigh(turned) == search.weigh(p);
+}

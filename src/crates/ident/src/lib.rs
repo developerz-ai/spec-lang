@@ -1,14 +1,15 @@
 //! What a declaration is called and whether it changed.
 //!
 //! An [`Index`] holds, for every declaration of a program, its identity and
-//! three hashes. A hash is over the declaration's own lexemes with their
+//! four hashes. A hash is over the declaration's own lexemes with their
 //! names resolved, never over the IR: a form the language gains hashes
 //! without a line here. It covers one declaration; who leans on whom is
-//! [`Index::closure`].
+//! [`Index::reached`].
 //!
 //! | Hash | Stays when | Changes when |
 //! |---|---|---|
 //! | [`DeclEntry::body`] | it is laid out anew, a comment or its `@why` changes, a symbol is written in ASCII, it is renamed or moved, a declaration it names changes | anything it says changes, or a word in it comes to mean another declaration |
+//! | [`DeclEntry::runs`] | the same, and its `@cases` change | the same, but for its `@cases` |
 //! | [`DeclEntry::iface`] | only its body changes | what a caller is checked against changes (`docs/idea/30-type-rules.md` section 9, Pub) |
 //! | [`DeclEntry::text`] | only its layout or a comment changes | anything else does, its `@why` and its name included |
 //!

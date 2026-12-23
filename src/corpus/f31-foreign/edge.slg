@@ -4,9 +4,9 @@
 // foreign name sits on the untaken side of `and`, `or`, `if` or `match`; a
 // foreign rule's guards run first, so a refusal by a guard is an ordinary
 // refusal; a test whose `@given` parent is blocked is blocked; a law over a
-// rule that reaches one is blocked, and a law over its sibling that never
-// does is not. A printer's test runner links no symbol, so it reports the
-// same checks blocked.
+// rule that reaches one is blocked, and so is a law that calls one itself, but
+// not a law over a sibling that never does. A printer's test runner links no
+// symbol, so it reports the same checks blocked.
 
 state total: Int = 0;
 state marks: List[Int];
@@ -31,6 +31,7 @@ pub rule store(n: Int) -> Int = foreign c "driver#store";
 @why("adds in the program, then tells the device: the telling is the foreign part")
 @uses(total.write, marks.write)
 @guard(n != 0 else Nothing)
+@fails(Negative, TooBig)
 pub rule add(n: -50..=150) -> Int = {
   total = total + n;
   if n > 100 { marks.push(store(n)); }
@@ -111,3 +112,6 @@ law reset_alone_never_reaches_the_device(t: Trace[reset]) =
 
 law a_law_over_add_is_blocked(t: Trace[add]) =
   t.steps.all(s => s.reply.is(Ok(_)) implies s.after.total == s.before.total + s.event.n);
+
+law a_law_that_asks_the_library_is_blocked(t: Trace[reset]) =
+  t.states.all(w => crc([w.total]) >= 0);

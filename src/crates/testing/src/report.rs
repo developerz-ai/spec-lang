@@ -1,10 +1,19 @@
-//! Results, and their human and JSON renderings.
+//! Results, and how a person reads them.
 
-use spec_lang_diag::{Diag, JsonWriter};
+use crate::pending::Pending;
+use crate::plan::Check;
+use crate::premises::{Premise, premises};
+use spec_lang_diag::Diag;
+use spec_lang_engine::watch::Took;
+use spec_lang_ir::Program;
+use spec_lang_ir::laws::looks_ahead;
 use spec_lang_syntax::SourceMap;
-use spec_lang_world::{Config, Digest};
+use spec_lang_world::parallel::Tally;
+use spec_lang_world::{Config, Digest, Weight};
+use std::collections::BTreeSet;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The quickest to run first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Case,
     Test,
@@ -31,6 +40,14 @@ pub enum Status {
 }
 
 impl Status {
+    /// Of a check that this diagnostic ended.
+    pub(crate) fn of(d: &Diag) -> Status {
+        match Weight::of(d.code) {
+            Weight::Failed => Status::Fail,
+            Weight::Hole | Weight::Foreign => Status::Blocked,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Status::Pass => "pass",
@@ -48,12 +65,104 @@ pub enum Evidence {
     Example,
     /// `n` generated runs.
     Sampled(u32),
-    /// `traces` random traces of up to `steps` steps, `lawful` of them from
-    /// a random world the types and laws allow, the rest from reached worlds.
-    Traces { traces: u32, steps: u32, lawful: u32 },
+    Traces(Traces),
     /// The check reached a `foreign` body (`foreign c "raylib#X"`): what it
     /// rests on is assumed until a backend runs it (card, Altitude is the form of the body).
     Assumed(String),
+}
+
+/// The random traces a law was asked about, counted.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Traces {
+    /// Those it was judged on. One whose start world the law's own parameters refute is not.
+    pub judged: u32,
+    /// The steps of the longest: the law was judged on every prefix of each, or on all of it where it asks what comes
+    /// after.
+    pub steps: u32,
+    /// Those that started from a random world the types and laws allow; the others from one the rules reached, or all
+    /// from the one of `given`.
+    pub lawful: u32,
+    /// Those beside them in which one thing goes wrong with a task, a thing at a call: a law of a trace without a task
+    /// that calls out has none.
+    pub faults: u32,
+    /// The law asks what comes after a trace, and rests on a fair end: nobody calls, nothing goes wrong.
+    pub fair: bool,
+    /// What the law's `@given` says, when every trace started there.
+    pub given: Option<String>,
+    /// The laws that were false of drawn worlds until a trace had none left to start from, by path.
+    pub(crate) refused_by: BTreeSet<String>,
+    /// What came of the calls of each rule the law's trace names, in that order.
+    pub calls: Vec<Calls>,
+    /// Of a law that compares two traces: all the above counts pairs of them, and this what only pairs have.
+    pub pairs: Option<Pairs>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pairs {
+    /// In how many a left side of `implies` in the law was true once the two had parted; `None` for a law without one.
+    pub met: Option<u32>,
+}
+
+/// What came of the calls of one rule.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Calls {
+    pub accepted: u32,
+    /// How many were refused with the error of each clause ([`spec_lang_ir::RuleDecl::clauses`]), counted at the first one
+    /// that has it; the last number is of those that failed with another.
+    pub refused: Vec<u32>,
+}
+
+impl Calls {
+    /// It was called, and never accepted.
+    pub fn all_refused(&self) -> bool {
+        self.accepted == 0 && self.refused.iter().any(|n| *n > 0)
+    }
+}
+
+impl Traces {
+    /// The laws that left no drawn world to start from: the traces speak only of worlds the rules reached. Empty when
+    /// one started from a drawn world, or none was drawn.
+    pub fn closed_by(&self) -> Vec<&str> {
+        self.refused_by.iter().filter(|_| self.lawful == 0).map(String::as_str).collect()
+    }
+
+    /// Calls were made, and not one was accepted: the law was asked about refusals alone.
+    pub(crate) fn all_refused(&self) -> bool {
+        self.calls.iter().any(Calls::all_refused) && self.calls.iter().all(|c| c.accepted == 0)
+    }
+}
+
+impl Tally for Traces {
+    fn add(&mut self, later: Self) {
+        self.judged += later.judged;
+        self.steps = self.steps.max(later.steps);
+        self.lawful += later.lawful;
+        self.faults += later.faults;
+        self.given = self.given.take().or(later.given);
+        self.refused_by.extend(later.refused_by);
+        self.pairs = match (self.pairs, later.pairs) {
+            (Some(a), Some(b)) => Some(Pairs { met: a.met.zip(b.met).map(|(a, b)| a + b) }),
+            (one, other) => one.or(other),
+        };
+        let most = self.calls.len().max(later.calls.len());
+        self.calls.resize(most, Calls::default());
+        for (mine, more) in self.calls.iter_mut().zip(later.calls) {
+            mine.accepted += more.accepted;
+            mine.refused.resize(mine.refused.len().max(more.refused.len()), 0);
+            mine.refused.iter_mut().zip(more.refused).for_each(|(a, b)| *a += b);
+        }
+    }
+}
+
+impl Evidence {
+    /// What a check shows when it holds; `traces` counts those of a law over them.
+    pub(crate) fn of(prog: &Program, check: Check, c: &Config, traces: Traces) -> Evidence {
+        match (check.of_values(prog), check) {
+            (Some(subject), _) if subject.is_drawn(prog) => Evidence::Sampled(c.runs),
+            (None, Check::Law(l)) => Evidence::Traces(Traces { fair: !looks_ahead(prog, l).is_empty(), ..traces }),
+            _ => Evidence::Example,
+        }
+    }
 }
 
 impl std::fmt::Display for Evidence {
@@ -61,8 +170,32 @@ impl std::fmt::Display for Evidence {
         match self {
             Evidence::Example => write!(f, "example"),
             Evidence::Sampled(n) => write!(f, "sampled({n})"),
-            Evidence::Traces { traces, steps, lawful } => {
-                write!(f, "sampled({traces} traces x {steps} steps, {lawful} from lawful worlds)")
+            Evidence::Traces(traces) => {
+                let Traces { judged, steps, lawful, pairs, .. } = traces;
+                let of = if pairs.is_some() { "pairs of traces" } else { "traces" };
+                write!(f, "sampled({judged} {of} of up to {steps} steps")?;
+                if let Some(given) = &traces.given {
+                    write!(f, " from {given}")?;
+                }
+                if let Some(met) = pairs.and_then(|pairs| pairs.met) {
+                    write!(f, ", the premise held of {met}")?;
+                }
+                let faults = match traces.faults {
+                    0 => String::new(),
+                    n => format!(", {n} more with a planned fault"),
+                };
+                let end = format!("{faults}{})", if traces.fair { ", each with a fair end" } else { "" });
+                if traces.given.is_some() {
+                    return write!(f, "{end}");
+                }
+                write!(f, ", ")?;
+                let closed_by = traces.closed_by();
+                if closed_by.is_empty() {
+                    return write!(f, "{lawful} from lawful worlds{end}");
+                }
+                let names: Vec<String> =
+                    closed_by.iter().map(|law| format!("`{}`", law.rsplit('.').next().unwrap_or(law))).collect();
+                write!(f, "judged only from reached worlds: no drawn one satisfies {}{end}", names.join(" and "))
             }
             Evidence::Assumed(foreign) => write!(f, "assumed ({foreign}: runs only on a backend)"),
         }
@@ -74,6 +207,8 @@ impl std::fmt::Display for Evidence {
 pub struct CheckResult {
     pub module: String,
     pub kind: Kind,
+    /// [`Check::name`].
+    pub name: String,
     /// Declaration path: `todo.board.add`, `todo.laws.numbers_below_next`.
     pub decl: String,
     /// What was checked, in source terms: `"milk" -> true`.
@@ -83,10 +218,55 @@ pub struct CheckResult {
     pub diag: Option<Diag>,
     /// What a passing check saw, when `Config::digests` asked for it.
     pub digest: Option<Digest>,
+    /// It failed on a case an earlier run found, which the draws of this one need not show.
+    pub earlier: bool,
+    /// The premises that no run met of a check that passed: by their number in its text.
+    pub unmet: Vec<u32>,
+    /// It passed and nothing was asked: every call it traces was refused, or no premise was met.
+    pub vacuous: bool,
+    /// The evaluation steps of a check that was run or passed before; with `jobs` above 1 a test that it starts from can
+    /// count more than once.
+    pub took: Took,
+    /// The started tasks that still waited when a test ended, and that it does not ask about. Of a property those of the
+    /// first run that left any.
+    pub pending: Vec<Pending>,
     pub micros: u128,
 }
 
 impl CheckResult {
+    /// That `check` holds, as `evidence` shows.
+    pub(crate) fn passed(prog: &Program, check: Check, evidence: Evidence) -> Self {
+        let info = prog.info(check.decl());
+        CheckResult {
+            module: prog.module(info.module).name.clone(),
+            kind: check.kind(),
+            name: check.name(prog),
+            decl: prog.qualified(info),
+            label: check.label(prog),
+            status: Status::Pass,
+            evidence,
+            diag: None,
+            digest: None,
+            earlier: false,
+            unmet: Vec::new(),
+            vacuous: false,
+            took: Took::default(),
+            pending: Vec::new(),
+            micros: 0,
+        }
+    }
+
+    /// The premises that no run met.
+    pub fn unmet_of(&self, prog: &Program, check: Check) -> Vec<Premise> {
+        let all = premises(prog, check);
+        self.unmet.iter().filter_map(|i| all.get(*i as usize).copied()).collect()
+    }
+
+    /// One word for how it ended.
+    pub fn verdict(&self) -> &'static str {
+        if self.vacuous { "vacuous" } else { self.status.as_str() }
+    }
+
     pub fn blocked_by_foreign(&self) -> bool {
         self.status == Status::Blocked && self.diag.as_ref().is_some_and(|d| d.code == "B-FOREIGN")
     }
@@ -105,6 +285,11 @@ impl Report {
         self.checks.iter().filter(|c| c.status == s).count()
     }
 
+    /// How many passed and asked nothing.
+    pub fn vacuous(&self) -> usize {
+        self.checks.iter().filter(|c| c.vacuous).count()
+    }
+
     /// No check failed, and every blocked one is blocked by a `foreign`
     /// body (`B-FOREIGN`), which only a backend can run. A check blocked by a
     /// `?hole` or by a failing `@given` parent is not green.
@@ -112,19 +297,29 @@ impl Report {
         self.checks.iter().all(|c| c.status == Status::Pass || c.blocked_by_foreign())
     }
 
-    /// The header line naming every count and the seed.
+    /// The seed, and how much was sampled of what the checks sample.
     pub fn settings(&self) -> String {
         let c = &self.config;
-        format!(
-            "seed {}; properties {} runs; laws {} traces x {} steps, even ones from a start reached by up to {} random calls, odd ones from a random world the types and laws allow",
-            c.seed, c.runs, c.traces, c.steps, c.prefix
-        )
+        let has = |shown: fn(&Evidence) -> bool| self.checks.iter().any(|check| shown(&check.evidence));
+        let mut out = format!("seed {}", c.seed);
+        if has(|e| matches!(e, Evidence::Sampled(_))) {
+            out += &format!("; {} runs a property", c.runs);
+        }
+        if has(|e| matches!(e, Evidence::Traces(_))) {
+            out += &format!("; {} traces of up to {} calls a law", c.traces, c.steps);
+        }
+        out
     }
 
     pub fn summary(&self) -> String {
+        let vacuous = match self.vacuous() {
+            0 => String::new(),
+            n => format!(", {n} vacuous"),
+        };
         format!(
-            "{} checks: {} passed, {} failed, {} blocked in {:.2}s",
+            "{} check{}: {} passed, {} failed, {} blocked{vacuous} in {:.2}s",
             self.checks.len(),
+            if self.checks.len() == 1 { "" } else { "s" },
             self.count(Status::Pass),
             self.count(Status::Fail),
             self.count(Status::Blocked),
@@ -132,53 +327,71 @@ impl Report {
         )
     }
 
-    /// One line per check, grouped by module; failures followed by their diagnostic.
+    /// The checks as a [`Listing`].
     pub fn human(&self, map: &SourceMap) -> String {
+        let mut list = Listing::wide(self.checks.iter().map(|c| c.label.chars().count() + c.decl.len()));
+        self.checks.iter().map(|c| list.line(c, map)).collect()
+    }
+}
+
+/// A line for each check, under the name of its module; a failure is followed by its diagnostic, or by the check that
+/// has it when the cause is the same.
+#[derive(Debug)]
+pub struct Listing {
+    width: usize,
+    module: String,
+    /// The checks that were not green, by name.
+    red: Vec<(String, Diag)>,
+}
+
+impl Listing {
+    /// For these checks.
+    pub fn of(prog: &Program, checks: &[Check]) -> Listing {
+        Listing::wide(checks.iter().map(|c| c.label(prog).chars().count() + prog.qualified(prog.info(c.decl())).len()))
+    }
+
+    /// As wide as the widest of them.
+    fn wide(widths: impl Iterator<Item = usize>) -> Listing {
+        Listing { width: widths.max().unwrap_or(0).clamp(20, 90), module: String::new(), red: Vec::new() }
+    }
+
+    /// The next check.
+    pub fn line(&mut self, c: &CheckResult, map: &SourceMap) -> String {
         let mut out = String::new();
-        let mut module = "";
-        let width = self.checks.iter().map(|c| c.label.chars().count() + c.decl.len()).max().unwrap_or(0).min(90);
-        for c in &self.checks {
-            if c.module != module {
-                module = &c.module;
-                out.push_str(&format!("  {module}\n"));
-            }
-            let what = format!("{} {}", c.decl.rsplit('.').next().unwrap_or(""), c.label);
-            out.push_str(&format!(
-                "    {:<7} {:<8} {:<w$}  {}\n",
-                c.status.as_str(),
-                c.kind.as_str(),
-                what.trim_end(),
-                c.evidence,
-                w = width.max(20)
-            ));
-            if let Some(d) = &c.diag {
-                for line in d.human(map).lines() {
-                    out.push_str(&format!("        {line}\n"));
-                }
-            }
+        if c.module != self.module {
+            self.module.clone_from(&c.module);
+            out.push_str(&format!("  {}\n", c.module));
         }
+        let what = format!("{} {}", c.decl.rsplit('.').next().unwrap_or(""), c.label);
+        out.push_str(&format!(
+            "    {:<7} {:<8} {:<w$}  {}\n",
+            c.verdict(),
+            c.kind.as_str(),
+            what.trim_end(),
+            c.evidence,
+            w = self.width
+        ));
+        let Some(d) = &c.diag else { return out };
+        if let Some((first, _)) = self.red.iter().find(|(_, first)| d.has_the_cause_of(first)) {
+            out.push_str(&format!("        {}: as {first}\n", d.code));
+        } else {
+            out.extend(d.human(map).lines().map(|line| format!("        {line}\n")));
+        }
+        self.red.push((c.name.clone(), d.clone()));
         out
     }
 
-    /// One JSON object per check.
-    pub fn json_lines(&self, map: &SourceMap) -> Vec<JsonWriter> {
-        self.checks
-            .iter()
-            .map(|c| {
-                let j = JsonWriter::obj()
-                    .set("stage", JsonWriter::str("test"))
-                    .set("kind", JsonWriter::str(c.kind.as_str()))
-                    .set("decl", JsonWriter::str(&c.decl))
-                    .set("label", JsonWriter::str(&c.label))
-                    .set("status", JsonWriter::str(c.status.as_str().to_lowercase()))
-                    .set("evidence", JsonWriter::str(c.evidence.to_string()))
-                    .set("micros", JsonWriter::Int(c.micros as i128))
-                    .set("diagnostic", c.diag.as_ref().map_or(JsonWriter::Null, |d| d.json(map)));
-                match c.digest {
-                    Some(d) => j.set("digest", JsonWriter::str(d.to_string())),
-                    None => j,
-                }
-            })
-            .collect()
+    /// What is known of the checks since their lines were written: of each that says more than it did, what that is.
+    pub fn since(&self, checks: &[CheckResult], map: &SourceMap) -> String {
+        let mut out = String::new();
+        for c in checks {
+            let said = self.red.iter().find(|(name, _)| *name == c.name);
+            let more = said.zip(c.diag.as_ref()).map(|((_, said), now)| now.human_since(said, map)).unwrap_or_default();
+            if !more.is_empty() {
+                out.push_str(&format!("  {}\n", c.name));
+                out.extend(more.lines().map(|line| format!("  {line}\n")));
+            }
+        }
+        out
     }
 }

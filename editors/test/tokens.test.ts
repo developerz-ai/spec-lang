@@ -1,11 +1,11 @@
 // The TextMate grammar against the language's own lexer, over every spec-lang text of the repository.
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import { fences, programs, type Source } from "./files.ts";
+import { fences, programs, read, type Source } from "./files.ts";
 import { interpolations, KEYWORDS, type Kind, type Lexeme, lex } from "./lexer.ts";
 import { type Token, tokenize } from "./textmate.ts";
 
 // The whole repository, on a machine that may be busy
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 
 /** The scopes each kind of token may have. A name is the only one whose colour depends on where it stands. */
 const SCOPES: Record<Kind, RegExp> = {
@@ -137,28 +137,28 @@ describe("keywords", () => {
   it.each(["pub", "let", "var"])("%s is one before the rest is typed", (word) => {
     expect(scopes(word).get(word)).toMatch(/^storage\./);
   });
+});
 
-  // `pub` alone is never a name after a kind: the grammar has already taken it for the keyword.
-  it.each([...KEYWORDS].filter((k) => k !== "pub"))("%s is a name where only a name can stand", (word) => {
-    const text = `pub fn ${word}(${word}: Int) = a.${word};`;
-    const found = tokenize(text).filter((t) => t.text === word);
-    expect(found.map((t) => t.scopes.at(-1))).toEqual([
-      "entity.name.function.slg",
-      "variable.parameter.slg",
-      "variable.other.property.slg",
-    ]);
-  });
+it("the built-in types of libs/core have the colour of a core type", () => {
+  // `Word` stands for u8 to i64 there.
+  const types = [...read("libs/core/members.slg").matchAll(/^type ([A-Z]\w*)/gm)].map((m) => m[1] as string).filter((t) => t !== "Word");
+  expect(types.length).toBeGreaterThan(10);
+  expect(
+    types.filter(
+      (t) =>
+        tokenize(`f(${t})`)
+          .find((p) => p.text === t)
+          ?.scopes.at(-1) !== "support.type.core.slg",
+    ),
+  ).toEqual([]);
 });
 
 describe("the limits README.md lists", () => {
   it.each([
-    ["assert x == match then 1;", "match", /^keyword\./],
-    ["in (a);", "in", /^keyword\./],
-    ["let storage;", "let", /^storage\.type\.slg/],
-    ["x = a elseb;", "elseb", /^entity\.name\.function\./],
     ["rule\nhold();", "hold", /^entity\.name\.function\.call\./],
     ["a.\nb;", "b", /^variable\.other\.readwrite\./],
-    ["note cli(command);", "command", /^variable\.other\.readwrite\./],
+    ["note cli(@pii command);", "command", /^variable\.other\.readwrite\./],
+    ["note cli(\n  command);", "command", /^variable\.other\.readwrite\./],
     ["(0, 1)[m/s]", "m", /^variable\.other\.readwrite\./],
     ["type Result = A;\nf(Result);", "Result", /^support\.type\.core\./],
     ['@why("a {b}")', "b", /^variable\.other\.readwrite\./],

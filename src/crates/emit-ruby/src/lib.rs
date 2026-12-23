@@ -6,19 +6,26 @@ mod app;
 mod checks;
 mod code;
 mod decls;
+mod drawn;
 mod expr;
 mod file;
 mod gen_;
 mod names;
 mod pattern;
+mod patterns;
+mod pending;
 mod prim;
 mod program;
 mod project;
+mod runtime;
+mod schedule;
 mod stmt;
 mod types;
 
+use pending::PENDING;
 use spec_lang_diag::Diag;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::pending::refuse;
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 
 /// The printer for `@target(ruby)`.
 #[derive(Debug)]
@@ -32,12 +39,16 @@ impl Printer for Ruby {
         &["ruby"]
     }
 
-    fn tests(&self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
+    fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
+        drawn::refuse(lir)?;
         let g = gen_::Gen::new(lir);
-        project::base(&g).map_err(|d| vec![d])?.finish()
+        project::finish(project::base(&g).map_err(|d| vec![d])?)
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
+        drawn::refuse(lir)?;
         let g = gen_::Gen::new(lir);
         app::project(&g, app)
     }

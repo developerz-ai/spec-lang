@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use spec_lang_diag::{CODES, family, lesson};
+use spec_lang_diag::{CODES, Lesson, family, lesson, word, words};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -77,30 +77,65 @@ fn a_lesson_quotes_the_card() {
     assert_eq!(lesson("E-UNSUPPORTED"), None);
 }
 
+#[test]
+fn a_word_quotes_the_card_and_its_form_uses_it() {
+    let card = doc("01-language-card.md");
+    let all: Vec<&str> = words().collect();
+    assert!(all.len() > 60 && all.iter().collect::<BTreeSet<_>>().len() == all.len(), "{all:?}");
+    // They name what a form shows and does not say.
+    let names = ["range", "record", "sum", "claim", "property", "lambda", "interpolation", "module", "hole"];
+    for w in all {
+        let l = word(w).unwrap_or_else(|| panic!("the section of {w} has no quote or no form"));
+        assert!(card.contains(l.card), "{w}: the card does not say: {}", l.card);
+        let shown = names.contains(&w) || l.form.contains(if w == "{}" { "{" } else { w });
+        assert!(shown, "{w}: not in its form");
+    }
+    assert_eq!(word("lwa"), None);
+}
+
+/// Every form, with the codes it must not get.
+fn forms() -> Vec<(String, Vec<&'static str>, Lesson)> {
+    let codes = taught().into_iter().map(|codes| (codes.join(" "), codes.clone(), lesson(codes[0]).unwrap()));
+    let mut forms: Vec<(String, Vec<&str>, Lesson)> = codes.collect();
+    for w in words() {
+        let l = word(w).unwrap();
+        if forms.last().is_none_or(|(_, _, before)| *before != l) {
+            forms.push((w.to_string(), Vec::new(), l));
+        }
+    }
+    forms
+}
+
 /// The form of a lesson runs green in the one layout, and does not raise what it is there to prevent.
 #[test]
 fn the_form_of_a_lesson_is_correct() {
     let mut wrong = Vec::new();
-    for codes in taught() {
-        let form = lesson(codes[0]).unwrap().form;
+    for (name, codes, Lesson { form, .. }) in forms() {
         let laid_out = spec_lang_syntax::format(spec_lang_syntax::FileId(0), form);
         if laid_out != Ok(format!("{form}\n")) {
-            wrong.push(format!("{codes:?} is not laid out as `spec-lang fmt` does"));
+            wrong.push(format!("{name} is not laid out as `spec-lang fmt` does"));
         }
         let source = ("lesson".to_string(), "lesson.slg".to_string(), form.to_string());
         let prog = match spec_lang_ir::load_sources(vec![source]) {
             Ok(p) => p,
             Err(f) => {
-                wrong.push(format!("{codes:?} does not load:\n{}", f.render()));
+                wrong.push(format!("{name} does not load:\n{}", f.render()));
                 continue;
             }
         };
-        let mut found = spec_lang_check::check(&prog);
-        found.extend(spec_lang_check::lint(&prog).into_iter().filter(|d| codes.contains(&d.code)));
-        let report = spec_lang_testing::run_all(&prog, spec_lang_testing::Config::default());
-        assert!(!report.checks.is_empty(), "{codes:?}: a form shows that it works by a check");
+        let program = match spec_lang_check::check(prog) {
+            Ok(program) => program,
+            Err(f) => {
+                wrong.extend(f.errors.iter().map(|d| format!("{name}:\n{}", d.human(&f.prog.sources))));
+                continue;
+            }
+        };
+        let mut found = spec_lang_check::lint(&program.prog, &program.typed);
+        found.retain(|d| codes.contains(&d.code));
+        let report = spec_lang_testing::run_all(&program, spec_lang_testing::Config::default());
+        assert!(!report.checks.is_empty(), "{name}: a form shows that it works by a check");
         found.extend(report.checks.into_iter().filter_map(|c| c.diag));
-        wrong.extend(found.iter().map(|d| format!("{codes:?}:\n{}", d.human(&prog.sources))));
+        wrong.extend(found.iter().map(|d| format!("{name}:\n{}", d.human(&program.prog.sources))));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

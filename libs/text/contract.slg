@@ -1,0 +1,11 @@
+// Parts of a `Text` by position. A position counts code points from 0, as `size`, `take` and `drop` do; what lies past
+// the end of a text is not there, and asking for it gives what there is.
+
+type Count = Int where self >= 0;
+
+@why("a part by where it begins and how long it is; `take` and `drop` count from the ends")
+pub fn slice(t: Text, at: Count, size: Count) -> Text = t.drop(at).take(size);
+
+@why("one edit of a text: `cut` code points go at `at`, and `add` stands in their place")
+pub fn splice(t: Text, at: Count, cut: Count = 0, add: Text = "") -> Text =
+  "{t.take(at)}{add}{t.drop(at + cut)}";

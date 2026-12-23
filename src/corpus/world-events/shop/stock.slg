@@ -1,0 +1,35 @@
+// world-events pins (module shop.stock): a listener takes the parameters it wants, by name, in its own order, and may
+// have more with a default. It may refuse, and nobody hears of it; it may emit in its turn.
+
+use shop.orders;
+
+event reserved(order: Int, left: Int);
+
+const unlucky = 13;
+
+state free: Int = 3;
+state seen: List[Text];
+state audit: List[(Int, Int)];
+
+@on(orders.placed)
+@guard(free > 0 else SoldOut)
+rule reserve(item: Text, order: Int, by: Text = "shop") = {
+  free = free - 1;
+  // The rule that emitted this has committed: its write is there.
+  seen.push("{by} {item} {orders.orders[order]}");
+  reserved.emit(order, left: free);
+}
+
+@why("a second listener of the same event, in a commit of its own")
+@on(orders.placed)
+rule note(order: Int) = {
+  if order == unlucky { fail Unlucky; }
+  audit.push((order, orders.orders.size));
+}
+
+@why("caused by what the first listener emitted")
+@on(reserved)
+rule confirm(order: Int, left: Int) = {
+  orders.confirm(order);
+  audit.push((-order, left));
+}

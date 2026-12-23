@@ -11,7 +11,7 @@ use common::Terms;
 use common::laws::{self, Law};
 use common::proof::{Proof, fact_ids, term_ids};
 use spec_lang_proof::{
-    Bank, Cert, Closing, FactId, Fault, Op, Problem, Rejected, Rule, Sort, SortId, Step, Term, TermId, check,
+    Bank, Budget, Cert, Closing, FactId, Fault, Op, Problem, Rejected, Rule, Sort, SortId, Step, Term, TermId, check,
 };
 
 // ---- one change to a certificate
@@ -159,9 +159,9 @@ fn no_change_to_a_certificate_proves_the_wrong_twin() {
         // All of a short certificate's, and an even spread of a long one's.
         let stride = (all.len() * cert.steps.len() / 6_000).max(1);
         for other in all.iter().step_by(stride) {
-            assert!(check(&wrong, other).is_err(), "{name}: the wrong twin has a proof: {other:?}");
+            assert!(check(&wrong, other, Budget::default()).is_err(), "{name}: the wrong twin has a proof: {other:?}");
             tried += 1;
-            kept += usize::from(check(&problem, other).is_ok());
+            kept += usize::from(check(&problem, other, Budget::default()).is_ok());
         }
     }
     println!("{tried} changed certificates, {kept} still prove the law");
@@ -192,7 +192,7 @@ impl Goal {
     /// Replays the steps against `hyps` and the goal `false`.
     fn check(self, hyps: &[TermId], steps: &[Step]) -> Result<spec_lang_proof::Used, Rejected> {
         let problem = Problem { bank: self.0, hyps: hyps.to_vec(), goal: Bank::FALSE };
-        check(&problem, &Cert { terms: Vec::new(), steps: steps.to_vec() })
+        check(&problem, &Cert { terms: Vec::new(), steps: steps.to_vec() }, Budget::default())
     }
 }
 
@@ -420,7 +420,9 @@ fn the_terms_of_a_certificate_are_numbered_by_it() {
     let p = g.var(0, Bank::BOOL);
     let problem = Problem { bank: g.0, hyps: vec![p], goal: p };
     let steps = vec![Step::Close(Closing::Congruence(vec![FactId(0), FactId(1)]))];
-    let with = |terms: Vec<Term>| check(&problem, &Cert { terms, steps: steps.clone() }).map_err(|r| r.fault);
+    let with = |terms: Vec<Term>| {
+        check(&problem, &Cert { terms, steps: steps.clone() }, Budget::default()).map_err(|r| r.fault)
+    };
     let int = |n| Term { op: Op::Int(n), args: vec![] };
     assert!(with(vec![int(1), int(2)]).is_ok());
     assert!(matches!(with(vec![int(1), int(1)]), Err(Fault::Repeated(_))));
@@ -440,11 +442,14 @@ fn what_was_used_is_told() {
         terms: vec![],
         steps: vec![Step::Close(Closing::Congruence(ids.iter().copied().map(FactId).collect()))],
     };
-    let used = check(&problem(vec![q, p, q], p), &close(&[1, 3])).unwrap();
+    let used = check(&problem(vec![q, p, q], p), &close(&[1, 3]), Budget::default()).unwrap();
     assert_eq!((used.hyps.into_iter().collect::<Vec<_>>(), used.goal), (vec![1], true));
-    // Hypotheses that contradict each other prove anything, and it shows.
-    let used = check(&problem(vec![q, not_q], p), &close(&[0, 1])).unwrap();
+    // Hypotheses that contradict each other prove anything. It shows if the proof is about them,
+    let used = check(&problem(vec![q, not_q], p), &close(&[0, 1]), Budget::default()).unwrap();
     assert_eq!((used.hyps.into_iter().collect::<Vec<_>>(), used.goal), (vec![0, 1], false));
+    // and does not if the proof names the goal.
+    let used = check(&problem(vec![q, not_q], q), &close(&[0, 2]), Budget::default()).unwrap();
+    assert_eq!((used.hyps.into_iter().collect::<Vec<_>>(), used.goal), (vec![0], true));
 }
 
 #[test]

@@ -1,0 +1,15 @@
+// The edit adds what is missing, and leaves the entry the note names an entry.
+state seats: Map[Int, Text] = Map();
+state log: List[Int] = [];
+
+@why("a seat is bought")
+@uses(seats[no].write)
+pub rule buy(no: Int, who: Text) = { //~ E-EFFECT-UNDECLARED
+  seats[no] = who;
+  log.push(no);
+}
+
+test bought = {
+  buy(1, who: "ana");
+  assert seats.size == 1 and log == [1];
+}

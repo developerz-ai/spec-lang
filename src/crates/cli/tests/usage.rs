@@ -3,6 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use std::path::Path;
 use std::process::Command;
 
 /// Exit code, standard output and standard error of `spec-lang <args>`.
@@ -14,15 +15,68 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn a_wrong_command_line_ends_with_2_and_says_why() {
-    let wrong: [(&[&str], &str); 8] = [
+    let wrong: &[(&[&str], &str)] = &[
         (&[], "usage: spec-lang <command>"),
-        (&["no-such-command"], "usage: spec-lang <command>"),
-        (&["test"], "missing <project>"),
-        (&["test", "a", "b"], "unexpected argument \"b\""),
+        (&["frobnicate"], "there is no command `frobnicate`; `spec-lang --help` lists them"),
+        (&["tset"], "there is no command `tset`: did you mean `spec-lang test`?"),
+        (&["help", "tset"], "did you mean `spec-lang test`?"),
+        (&["land"], "a verb of the language that this toolchain does not have yet"),
+        (&["init", "a", "b"], "unexpected argument \"b\""),
+        (&["init", "--fast"], "unknown flag --fast"),
         (&["test", "a", "--fast"], "unknown flag --fast"),
-        (&["test", "a", "--seed"], "--seed needs a value"),
+        (&["test", "a", "--sed", "3"], "unknown flag --sed: did you mean --seed?"),
+        (&["test", "a", "--seed"], "--seed needs a value\n`spec-lang help test` says what it takes"),
         (&["test", "a", "--runs", "many"], "--runs: not a number: many"),
+        (&["test", "a", "--runs", "0"], "--runs: at least 1"),
+        (&["test", "a", "--seeds", "3..=1"], "--seeds takes the first and the last"),
+        (&["test", "a", "--seeds", "0..=1", "--seed", "1"], "--seeds names every seed"),
+        (&["test", "a", "--on", "cobol"], "one of rust"),
         (&["test", "a", "--deny", "errors"], "--deny takes `warnings`"),
+        (&["test", "a", "--digests"], "--digests needs --json"),
+        (&["view", "a", "b", "c"], "unexpected argument \"c\""),
+        (&["view", "a/b", "c", "--fast"], "unknown flag --fast"),
+        (&["view", "a/b", "--as", "diagram", "--fast"], "unknown flag --fast"),
+        (&["view", "a/b", "--as", "diagram"], "--as diagram needs --kind"),
+        (&["view", "a/b", "--as", "diagram", "--kind", "pie"], "unknown diagram kind `pie`"),
+        (&["view", "a/b", "c", "--kind", "calls"], "--kind goes with --as diagram"),
+        (&["view", "a/b", "--as", "prose"], "--as takes `pseudo` or `diagram`"),
+        (&["edit", "a"], "say one thing to do: --replace"),
+        (&["edit", "a", "--fast"], "unknown flag --fast"),
+        (&["edit", "a", "--remove", "x", "--rename", "y", "--to", "z"], "say one thing to do"),
+        (&["edit", "a", "--remove", "x", "--with", "y"], "--remove takes no --with"),
+        (&["edit", "a", "--replace", "x"], "`replace` needs `with`"),
+        (&["edit", "a", "--remove", "x", "--reads", "y"], "--reads takes name=handle"),
+        (&["edit", "a", "-", "--remove", "x"], "the edits come from flags or from standard input"),
+        (&["edit", "a", "-"], "standard input: "),
+        (&["edit", "a", "b", "--remove", "x"], "unexpected argument \"b\""),
+        (&["diff"], "name what to compare with: a folder, a .slg file or a commit"),
+        (&["diff", "a", "b", "c"], "unexpected argument \"c\""),
+        (&["diff", "a", "--fast"], "unknown flag --fast"),
+        (&["diff", "a", "--json", "--markdown"], "--json and --markdown are two forms of one answer"),
+        (&["diff", "a", "--runs", "0"], "--runs: at least 1"),
+        (&["edges"], "name a fn or a rule"),
+        (&["edges", "a/b", "c", "d"], "unexpected argument \"d\""),
+        (&["edges", "a", "--markdown"], "unknown flag --markdown"),
+        (&["ask", "a", "--markdown"], "unknown flag --markdown"),
+        (&["prove", "a", "--fast"], "unknown flag --fast"),
+        (&["prove", "a", "--budget", "0"], "--budget: at least 1"),
+        (&["prove", "a", "b", "--check"], "--check compares the evidence of the whole program"),
+        (&["story"], "name a check, or a declaration or a module whose checks to tell"),
+        (&["story", "a", "--only", "b"], "unknown flag --only"),
+        (&["story", "a", "--json", "--markdown"], "--json and --markdown are two forms of one answer"),
+        (&["build", "a", "--out", "o", "--fast"], "unknown flag --fast"),
+        (&["build", "a", "--batch"], "--batch needs --out"),
+        (&["build", "a", "--target", "ts"], "an app says its own"),
+        (&["build", "a", "--out", "--json"], "--out needs a value"),
+        (&["build", "a", "--out", "o", "--tests"], "--tests needs one --target"),
+        (&["build", "a", "--out", "o", "--tests", "--target", "cobol"], "no printer for target \"cobol\": one of rust"),
+        (&["mcp", "a", "--json"], "unknown flag --json"),
+        (&["lsp", "a"], "unexpected argument \"a\""),
+        (&["lir", "a", "--seed", "1"], "--seed goes with --eval"),
+        (&["lir", "a", "--eval", "--fast"], "unknown flag --fast"),
+        (&["parse", "a", "--fast"], "unknown flag --fast"),
+        (&["completions"], "which shell?"),
+        (&["completions", "tcsh"], "one of bash, zsh, fish"),
     ];
     for (args, why) in wrong {
         let (code, out, err) = run(args);
@@ -39,8 +93,36 @@ fn a_program_that_is_not_there_is_an_error_of_the_parse_stage() {
 }
 
 #[test]
-fn help_is_not_an_error() {
-    let (code, out, _) = run(&["--help"]);
-    assert_eq!(code, Some(0));
-    assert!(out.starts_with("usage: spec-lang <command>"), "{out}");
+fn a_version_is_a_line() {
+    let version = format!("spec-lang {}", env!("CARGO_PKG_VERSION"));
+    let (code, out, err) = run(&["--version"]);
+    assert_eq!((code, err.as_str(), out.lines().count()), (Some(0), "", 1));
+    assert!(out.starts_with(&version), "{out}");
+}
+
+/// Without a project a command means the nearest directory upward that has a lock file; without one of those, the
+/// directory it runs in.
+#[test]
+fn a_command_that_names_no_project_finds_it_by_its_lock_file() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("usage-nearest");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("shop/deep")).unwrap();
+    std::fs::write(dir.join("top.slg"), "fn one() -> Int = 1;\ntest one_is_one = { one() -> 1; }\n").unwrap();
+    std::fs::write(dir.join("shop/stock.slg"), "fn two() -> Int = 2;\n").unwrap();
+    let view = |name: &str| {
+        let bin =
+            Command::new(env!("CARGO_BIN_EXE_spec-lang")).args(["view", name]).current_dir(dir.join("shop")).output();
+        let out = bin.unwrap();
+        let said = String::from_utf8(out.stdout).unwrap();
+        // Without the handle at the end.
+        let line = said.lines().next().and_then(|line| line.rsplit_once("  ")).map_or("", |(line, _)| line);
+        (out.status.code(), line.to_string())
+    };
+    assert_eq!(view("two"), (Some(0), "stock.two  fn  ./stock.slg:1:1".into()));
+    assert_eq!(view("one"), (Some(1), String::new()), "the lock file says what the project is");
+    std::fs::write(dir.join("spec-lang.lock"), "{\"format\": 1}").unwrap();
+    assert_eq!(view("two").1, "shop.stock.two  fn  ../shop/stock.slg:1:1");
+    assert_eq!(view("one").0, Some(0));
+    std::fs::write(dir.join("spec-lang.lock"), "{\"format\": 1, \"claims\": {}}").unwrap();
+    assert_eq!(view("one").0, Some(1), "a lock file nobody can read stops every command");
 }

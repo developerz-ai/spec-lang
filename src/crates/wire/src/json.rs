@@ -118,6 +118,13 @@ impl Object {
     }
 }
 
+/// Members in the order they come, as [`Object::set`] takes them.
+impl<K: Into<String>, V: Into<Json>> FromIterator<(K, V)> for Object {
+    fn from_iter<I: IntoIterator<Item = (K, V)>>(members: I) -> Self {
+        members.into_iter().fold(Object::new(), |o, (key, value)| o.set(key, value))
+    }
+}
+
 /// An array.
 impl<T: Into<Json>> FromIterator<T> for Json {
     fn from_iter<I: IntoIterator<Item = T>>(items: I) -> Self {
@@ -128,6 +135,20 @@ impl<T: Into<Json>> FromIterator<T> for Json {
 impl<T: Into<Json>> From<Vec<T>> for Json {
     fn from(items: Vec<T>) -> Self {
         items.into_iter().collect()
+    }
+}
+
+/// The one list a caller often keeps. Any other: `items.iter().collect()`.
+impl From<&Vec<String>> for Json {
+    fn from(items: &Vec<String>) -> Self {
+        items.iter().collect()
+    }
+}
+
+/// `null` for no value. [`Object::set_opt`] leaves the member out instead.
+impl<T: Into<Json>> From<Option<T>> for Json {
+    fn from(value: Option<T>) -> Self {
+        value.map_or(Json::Null, Into::into)
     }
 }
 

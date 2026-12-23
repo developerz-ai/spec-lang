@@ -1,0 +1,19 @@
+// Another module has a counter of the same name, and sees the parts of a `pub` one.
+use house.counter;
+use hall;
+
+counter seats = 1;
+
+@why("one of each")
+@fails(Full)
+@uses(seats.write, hall.lamps.write)
+pub rule fill() = {
+  seats.up(1);
+  hall.lamps.up(by: hall.lamps.most);
+}
+
+test both_are_full = {
+  fill();
+  assert seats == 1 and hall.lamps == 2;
+  seats.up(1) -> fail Full;
+}

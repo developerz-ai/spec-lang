@@ -1,0 +1,18 @@
+// Two kinds, as a library has them: rows, and a question about what is kept. Neither says a word of access.
+@why("rows of one shape under small numbers")
+@allows(module)
+kind kept(data: List[Field]) {
+  pub type this(data);
+  state this: Map[0..=3, this];
+
+  @uses(this[id].write)
+  rule add(id: 0..=3, data) = {
+    this[id] = this(data);
+  }
+}
+
+@why("a question about what is kept")
+@allows(module)
+kind asked[T](data: List[Field]) -> T {
+  pub fn this(data) -> T = body;
+}

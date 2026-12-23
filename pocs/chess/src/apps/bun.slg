@@ -1,0 +1,11 @@
+use cli;
+use chess.table;
+
+@why("a game of chess kept in one file")
+@target(bun)
+@bin("chess")
+@store(file(".chess.json"))
+app ChessBun(rules: [
+  table.new, table.show, table.moves_of, table.play, table.answer, table.back, table.claim,
+  table.score, table.count, table.best,
+]);

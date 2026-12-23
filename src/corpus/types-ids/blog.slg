@@ -1,0 +1,50 @@
+// Ids: of a declared type, of a name that no type has, of a type parameter; as keys, drawn, printed and in constants.
+
+type User(name: Text);
+type Ref[T](of: Id[T], no: Int);
+
+state users: Map[Id[User], User];
+state posts: Map[Id[Post], Id[User]];
+
+const ROOT: Id[User] = Id(1);
+
+fn is_root(u: Id[User]) -> Bool = u == ROOT;
+
+fn same[T](a: Ref[T], b: Ref[T]) -> Bool = a.of == b.of;
+
+rule join(u: Id[User], name: Text) = {
+  users[u] = User(name);
+}
+
+@guard(u in users else NoUser)
+rule post(u: Id[User], p: Id[Post]) = {
+  posts[p] = u;
+}
+
+test ids_are_keys = {
+  join(Id(1), name: "ana");
+  post(Id(1), p: Id(7));
+  post(Id(2), p: Id(8)) -> fail NoUser;
+  assert posts == Map(Id(7) -> Id(1));
+  assert is_root(Id(1)) and not is_root(Id(2));
+}
+
+test keys_ascend = {
+  for n in [3, 1, 2] { join(Id(n), name: "u{n}"); }
+  assert users.keys == [Id(1), Id(2), Id(3)];
+}
+
+test an_id_prints_as_it_is_written = {
+  let r = Ref(ROOT, no: 2);
+  assert "{r.of}" == "Id(1)" and "{r}" == "Ref(Id(1), no: 2)";
+  assert same(r, b: Ref(Id(1), no: 3)) and not same(r, b: Ref(Id(2), no: 2));
+}
+
+test one_id_is_one_user(a: Id[User], b: Id[User]) = {
+  join(a, name: "ana");
+  join(b, name: "bob");
+  assert users.size == (if a == b then 1 else 2);
+}
+
+law every_author_is_a_user(t: Trace[join | post]) =
+  t.states.all(s => s.posts.values.all(it in s.users));

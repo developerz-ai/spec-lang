@@ -1,0 +1,332 @@
+// `@retry`: a new attempt with an empty journal and the same key, after its backoff; then `exhausted`.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+event order(n: Int);
+
+rule tell() = {
+  log.push("now {now().div(1ns, floor)}");
+}
+
+rule mark(n: 0..=1000000000000000000) -> Int = {
+  log.push("mark {n} {now().div(1ns, floor)}");
+  return log.size;
+}
+
+rule until(n: 0..=9) = {
+  if log.size < n {
+    fail Early;
+  }
+  log.push("enough {n}");
+}
+
+rule give_up(n: 0..=9) = {
+  log.push("give up {n} {now().div(1ns, floor)}");
+}
+
+rule order_it(n: 0..=9) = {
+  order.emit(n);
+  order.emit(n);
+}
+
+@assume("every try leaves its lines")
+@retry(3, on: Early, backoff: 2000000000ns, exhausted: give_up)
+task tries(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+@assume("every try leaves its lines")
+@retry(5, backoff: exponential)
+task doubles(n: 0..=9) = {
+  mark(n);
+  fail Never;
+}
+
+@assume("every try leaves its lines")
+@retry(4)
+task at_once(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+@assume("every try leaves its lines")
+@retry(3, on: Early, exhausted: give_up)
+task other(n: 0..=9) = {
+  mark(n);
+  until(n);
+  fail Other;
+}
+
+@assume("every try leaves its lines")
+@retry(2, on: Early, backoff: 1000000000ns)
+@retry(3, on: Late, backoff: 3000000000ns)
+task two(n: 0..=9) = {
+  mark(n);
+  until(n);
+  fail Late;
+}
+
+@on(order)
+@assume("every try leaves its lines")
+@idempotent(n)
+@retry(2, backoff: 1000000000ns, exhausted: give_up)
+task keyed(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+@assume("every try leaves its lines")
+@retry(2, on: Early, exhausted: give_up)
+@retry(4, backoff: 1000000000ns)
+task either(n: 0..=9) = {
+  mark(n);
+  until(n);
+  fail Late;
+}
+
+rule give_in(n: 0..=9) = {
+  log.push("give in {n} {now().div(1ns, floor)}");
+}
+
+@assume("every try leaves its lines")
+@retry(1, on: Early, exhausted: give_up)
+@retry(2, on: Late, exhausted: give_in)
+task each_its_own(n: 0..=9) = {
+  until(n);
+  fail Late;
+}
+
+@retry(2, backoff: 1000000000ns, exhausted: give_up)
+task idle(n: 0..=9) = {
+  fail Never;
+}
+
+@retry(1, exhausted: give_up)
+task one_try(n: 0..=9) = {
+  fail Never;
+}
+
+rule three(n: 0..=5) = {
+  one_try.start(n);
+  one_try.start(n + 1);
+  one_try.start(n + 2);
+}
+
+@retry(14, backoff: exponential)
+task long(n: 0..=9) = {
+  fail Never;
+}
+
+@on(every(60000000000ns))
+rule minute() = {
+  log.push("minute");
+}
+
+test until_it_passes = {
+  tries.start(2) -> ();
+  log.drop(0) -> ["mark 2 0"];
+  clock.advance(1999999999ns);
+  log.size -> 1;
+  clock.advance(1ns);
+  log.drop(1) -> ["mark 2 2000000000", "enough 2"];
+  tell() -> ();
+  log.drop(3) -> ["now 2000000000"];
+}
+
+test then_exhausted = {
+  tries.start(9) -> ();
+  log.drop(0) -> ["mark 9 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 9 2000000000", "mark 9 4000000000", "give up 9 4000000000"];
+  tell() -> ();
+  log.drop(4) -> ["now 4000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.tries #0 3 Early 4000000000"];
+  log.size -> 5;
+}
+
+test it_doubles = {
+  doubles.start(1) -> ();
+  log.drop(0) -> ["mark 1 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 1 1000000000", "mark 1 3000000000", "mark 1 7000000000", "mark 1 15000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.doubles #0 5 Never 15000000000"];
+  log.size -> 5;
+}
+
+test no_backoff_no_wait = {
+  at_once.start(4) -> ();
+  log.drop(0) -> ["mark 4 0", "mark 4 0", "mark 4 0", "mark 4 0", "enough 4"];
+  at_once.start(9) -> ();
+  log.drop(5) -> ["mark 9 0", "mark 9 0", "mark 9 0", "mark 9 0", "enough 9"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 10;
+}
+
+test another_error_ends_it = {
+  other.start(1) -> ();
+  log.drop(0) -> ["mark 1 0", "enough 1", "give up 1 0"];
+  tasks.drain();
+  log.size -> 3;
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.other #0 1 Other 0"];
+  log.size -> 3;
+}
+
+test two_clauses = {
+  two.start(3) -> ();
+  log.drop(0) -> ["mark 3 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 3 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.two #0 2 Early 1000000000"];
+  log.size -> 2;
+}
+
+test a_direct_call_is_one_attempt = {
+  tries(9) -> fail Early;
+  log.drop(0) -> ["mark 9 0"];
+  tasks.drain();
+  log.size -> 1;
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 1;
+}
+
+test one_run_for_two_deliveries = {
+  order_it(9) -> ();
+  log.drop(0) -> ["mark 9 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 9 1000000000", "give up 9 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.keyed 9 2 Early 1000000000"];
+  log.size -> 3;
+}
+
+test a_run_again_with_its_key = {
+  keyed.start(7) -> ();
+  log.drop(0) -> ["mark 7 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 7 1000000000", "give up 7 1000000000"];
+  keyed.start(7) -> ();
+  log.drop(3) -> ["mark 7 1000000000"];
+  tasks.drain();
+  log.drop(4) -> ["mark 7 2000000000", "give up 7 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.keyed 7 4 Early 2000000000"];
+  log.size -> 6;
+  keyed(7) -> ();
+  log.drop(6) -> ["mark 7 2000000000", "enough 7"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> [];
+  log.size -> 8;
+}
+
+test drain_fires_no_timer = {
+  doubles.start(1) -> ();
+  log.drop(0) -> ["mark 1 0"];
+  tries.start(9) -> ();
+  log.drop(1) -> ["mark 9 0"];
+  clock.at(59000000000ns);
+  log.size -> 2;
+  tasks.drain();
+  log.drop(2) -> ["mark 1 59000000000", "mark 9 59000000000", "mark 9 61000000000", "give up 9 61000000000", "mark 1 61000000000", "mark 1 65000000000", "mark 1 73000000000"];
+  tell() -> ();
+  log.drop(9) -> ["now 73000000000"];
+  clock.advance(0ns);
+  log.size -> 10;
+  clock.advance(60000000000ns);
+  log.drop(10) -> ["minute"];
+}
+
+test at_jumps_over_a_backoff = {
+  tries.start(9) -> ();
+  log.drop(0) -> ["mark 9 0"];
+  clock.at(10000000000ns);
+  log.size -> 1;
+  tell() -> ();
+  log.drop(1) -> ["now 10000000000"];
+  clock.advance(0ns);
+  log.drop(2) -> ["mark 9 10000000000"];
+  tell() -> ();
+  log.drop(3) -> ["now 10000000000"];
+}
+
+test a_direct_call_is_an_attempt = {
+  keyed.start(9) -> ();
+  log.drop(0) -> ["mark 9 0"];
+  tasks.drain();
+  log.drop(1) -> ["mark 9 1000000000", "give up 9 1000000000"];
+  keyed(9) -> fail Early;
+  log.drop(3) -> ["mark 9 1000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.keyed 9 2 Early 1000000000"];
+  log.size -> 4;
+  keyed.start(9) -> ();
+  log.drop(4) -> ["mark 9 1000000000"];
+  tasks.drain();
+  log.drop(5) -> ["mark 9 2000000000", "give up 9 2000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.keyed 9 5 Early 2000000000"];
+  log.size -> 7;
+}
+
+test the_first_clause_that_fits = {
+  either.start(9) -> ();
+  log.drop(0) -> ["mark 9 0", "mark 9 0", "give up 9 0"];
+  tasks.drain();
+  log.size -> 3;
+  either.start(0) -> ();
+  log.drop(3) -> ["mark 0 0", "enough 0"];
+  tasks.drain();
+  log.drop(5) -> ["mark 0 1000000000", "enough 0", "mark 0 2000000000", "enough 0", "mark 0 3000000000", "enough 0", "give up 0 3000000000"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.either #0 2 Early 0", "retry.either #1 4 Late 3000000000"];
+  log.size -> 12;
+}
+
+test each_clause_has_its_end = {
+  each_its_own.start(9) -> ();
+  log.drop(0) -> ["give up 9 0"];
+  each_its_own.start(0) -> ();
+  log.drop(1) -> ["enough 0", "enough 0", "give in 0 0"];
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.each_its_own #0 1 Early 0", "retry.each_its_own #1 2 Late 0"];
+  log.size -> 4;
+}
+
+test no_longer_than_an_hour = {
+  long.start(1) -> ();
+  log.size -> 0;
+  tasks.drain();
+  log.size -> 0;
+  tasks.dead.map("{it.task} {it.key} {it.attempt} {it.error} {it.at.div(1ns, floor)}") -> ["retry.long #0 14 Never 7695000000000"];
+  log.size -> 0;
+}
+
+test an_end_loses_no_race = {
+  idle.start(1) -> ();
+  log.size -> 0;
+  store.conflict(5);
+  log.size -> 0;
+  clock.advance(1000000000ns);
+  log.size -> 0;
+  tell() -> ();
+  log.drop(0) -> ["now 1000000000"];
+}
+
+test each_end_is_a_commit = {
+  three(1) -> ();
+  log.drop(0) -> ["give up 1 0", "give up 2 0", "give up 3 0"];
+  three(2) -> ();
+  log.drop(3) -> ["give up 4 0", "give up 3 0", "give up 2 0"];
+  three(3) -> ();
+  log.drop(6) -> ["give up 3 0", "give up 5 0", "give up 4 0"];
+  three(4) -> ();
+  log.drop(9) -> ["give up 5 0", "give up 4 0", "give up 6 0"];
+}
+
+law w1(t: Trace[tries | mark]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[tries | mark]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[tries | mark]) = t.states.size == t.steps.size + 1;
+
+law k1(t: Trace[order_it | two | crash]) = t.states.size == t.steps.size + 1;
+
+law k2(t: Trace[order_it | two | crash]) = t.states.size == t.steps.size + 1;
+
+law k3(t: Trace[order_it | two | crash]) = t.states.size == t.steps.size + 1;
+
+law k8(t: Trace[order_it | two | crash]) = t.states.size == t.steps.size + 1;

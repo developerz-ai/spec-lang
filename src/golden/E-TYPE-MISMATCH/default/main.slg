@@ -1,2 +1,1 @@
-type Page(size: 1..=500 = 1000); //~ E-TYPE-MISMATCH
 fn first(n: Int = none) -> Int = n; //~ E-TYPE-MISMATCH

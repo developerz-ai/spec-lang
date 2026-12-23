@@ -9,7 +9,7 @@ state process: Map[Int, Error];
 state window: Int = 0;
 
 @why("a rule named as a host keyword in three of the four")
-@uses(process.write, window.write)
+@uses(process[new].write, window.write)
 @guard(new > 0 else TypeError)
 pub rule import(new: Int) -> Int = {
   process[new] = Error(new, name: "n{new}");
@@ -20,6 +20,7 @@ pub rule import(new: Int) -> Int = {
 test module_and_function_names = {
   assert time.read(3) == 6;
   assert time.send("hi") == "hi!";
+  assert time.value_of(3) == 9;
 }
 
 test type_field_and_variant_names = {

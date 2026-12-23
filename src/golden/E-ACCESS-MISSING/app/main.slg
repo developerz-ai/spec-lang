@@ -1,0 +1,11 @@
+state n: Int = 0;
+
+rule set(by: Int) = { n = by; } //~ E-ACCESS-MISSING
+
+@access(by == 1)
+rule reset(by: Int) = { n = 0; }
+
+rule up() = { n = n + 1; }
+
+@target(rust)
+app Counter(rules: [set, reset, up]);

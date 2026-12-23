@@ -1,0 +1,28 @@
+type Doc(owner: Int, open: Bool = true);
+state docs: Map[Int, Doc];
+
+@access(docs[id].owner == by)
+@access(by != 3)
+@guard(docs[id].open else NotFound)
+rule close(by: Int, id: Int) = {
+  docs[id].open = false;
+}
+
+@given(docs -> Map(1 -> Doc(owner: 1, open: false), 2 -> Doc(owner: 3)))
+test not_the_owner = {
+  close(2, id: 1); //~ F-TEST
+  assert not docs[1].open;
+}
+
+@given(not_the_owner_starts)
+test the_second_clause = {
+  close(3, id: 2) -> (); //~ F-TEST
+}
+
+@given(not_the_owner_starts)
+test not_access_at_all = {
+  close(1, id: 1) -> fail Closed; //~ F-TEST
+}
+
+@given(docs -> Map(1 -> Doc(owner: 1, open: false), 2 -> Doc(owner: 3)))
+test not_the_owner_starts = {}

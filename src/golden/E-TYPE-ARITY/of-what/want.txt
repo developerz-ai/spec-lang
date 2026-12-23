@@ -1,0 +1,19 @@
+parse   ok       
+check   error    3 errors
+  error[E-TYPE-ARITY]: `List` says of what it is: `List[Int]`
+    --> <dir>/main.slg:2:13-2:17  in main.open
+    |
+  2 | state open: List = []; //~ E-TYPE-ARITY
+    |             ^^^^
+  error[E-TYPE-ARITY]: `Map` says of what it is: `Map[Text, Int]`
+    --> <dir>/main.slg:12:13-12:16  in main.known
+     |
+  12 | fn known(a: Map) -> Bool = true; //~ E-TYPE-ARITY
+     |             ^^^
+  error[E-TYPE-ARITY]: `Trace` says of what it is: `Trace[sell | clear]`
+    --> <dir>/main.slg:14:20-14:25  in main.never_below
+     |
+  14 | law never_below(t: Trace) = t.states.all(w => w.sold >= 0); //~ E-TYPE-ARITY
+     |                    ^^^^^
+     = edit: replace `Trace` with `Trace[sell | clear]`
+     = a trace is any sequence of calls of these rules

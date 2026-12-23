@@ -1,0 +1,64 @@
+// chess.notation: how a move is written: by its two squares, as programs do, and as players say it. Pure.
+
+use chess.board;
+use chess.board.Kind;
+use chess.fen;
+use chess.moves;
+use chess.moves.Move;
+use chess.position.Position;
+use chess.position.in_check;
+
+@why("e2e4, e7e8q; castling is the king's move")
+@cases(
+  Move(12, to: 28) -> "e2e4",
+  Move(52, to: 60, promotion: Some(Queen)) -> "e7e8q",
+  Move(4, to: 6) -> "e1g1",
+)
+pub fn by_squares(m: Move) -> Text = {
+  let last = match m.promotion {
+    none => "";
+    Some(kind) => fen.kind_letter(kind).lower();
+  }
+  return "{fen.square_name(m.from)}{fen.square_name(m.to)}{last}";
+}
+
+@why("the file if that is enough to tell it from the others that may go there, else the rank, else both. A pinned man may not, so it does not count")
+fn which(p: Position, may: List[Move], m: Move) -> Text = {
+  let from = fen.square_name(m.from);
+  let others = may
+    .filter(it.to == m.to and it.from != m.from and p.board[it.from].kind == p.board[m.from].kind)
+    .map(it.from);
+  if others.size == 0 { return ""; }
+  if not others.any(board.file_of(it) == board.file_of(m.from)) { return from.take(1); }
+  if not others.any(board.rank_of(it) == board.rank_of(m.from)) { return from.drop(1); }
+  return from;
+}
+
+@why("one of the moves that may be played, as players write it down: Nf3, exd5, e8=Q+, O-O, Qh7#")
+pub fn said(p: Position, may: List[Move], m: Move) -> Text = {
+  let kind = p.board[m.from].kind;
+  let next = moves.after(p, m: m);
+  let sign =
+    if not in_check(next.board, side: next.turn) then ""
+    else if moves.stuck(next) then "#"
+    else "+";
+  if kind == King and (m.to - m.from).abs() == 2 {
+    return if m.to > m.from then "O-O{sign}" else "O-O-O{sign}";
+  }
+  let takes = m.to in p.board or moves.in_passing(p, m: m);
+  let who =
+    if kind != Pawn then "{fen.kind_letter(kind)}{which(p, may: may, m: m)}"
+    else if takes then fen.square_name(m.from).take(1)
+    else "";
+  let last = match m.promotion {
+    none => "";
+    Some(officer) => "={fen.kind_letter(officer)}";
+  }
+  let x = if takes then "x" else "";
+  return "{who}{x}{fen.square_name(m.to)}{last}{sign}";
+}
+
+@why("either way of writing a move names one of those that may be played, or none. Castling apart, both name the square it goes to")
+pub fn meant(p: Position, may: List[Move], t: Text) -> Option[Move] = may
+  .filter(t.contains(fen.square_name(it.to)) or t.starts_with("O-O"))
+  .find(by_squares(it) == t or said(p, may: may, m: it) == t);

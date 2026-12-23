@@ -1,0 +1,40 @@
+// A name twice in one pattern: the second place must hold what the first one does.
+
+type Move = Step(from: Int, to: Int) | Say(what: Text, again: Text) | Rest;
+
+fn twins(p: (Int, Int)) -> Bool = match p {
+  (n, n) => true;
+  _ => false;
+}
+
+fn stays(m: Move) -> Text = match m {
+  Step(n, to: n) => "stays at {n}";
+  Step(n, to) => "from {n} to {to}";
+  Say(t, again: t) => "{t}, twice";
+  Say(t, again) => "{t}, then {again}";
+  Rest => "rests";
+}
+
+fn within(p: (Option[Text], (Int, Text))) -> Int = match p {
+  (Some(t), (n, t)) => n;
+  (_, (n, _)) => 0 - n;
+}
+
+test pairs = {
+  twins((2, 2)) -> true;
+  twins((2, 3)) -> false;
+}
+
+test variants = {
+  stays(Step(1, to: 1)) -> "stays at 1";
+  stays(Step(1, to: 2)) -> "from 1 to 2";
+  stays(Say("a", again: "a")) -> "a, twice";
+  stays(Say("a", again: "b")) -> "a, then b";
+  stays(Rest) -> "rests";
+}
+
+test a_part_further_in = {
+  within((Some("a"), (7, "a"))) -> 7;
+  within((Some("a"), (7, "b"))) -> -7;
+  within((none, (7, "a"))) -> -7;
+}

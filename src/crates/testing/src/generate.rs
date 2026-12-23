@@ -2,8 +2,12 @@
 //! keeping the values the claim accepts; a type whose claim rejects every
 //! try is an `E-GEN` error, never a silent skip.
 
+use crate::numbers::{Nanos, Number, Numbers, Steps, Whole, is_number, of_units};
+use crate::reach::{Around, Known, Marks, Sight, There};
 use spec_lang_diag::Diag;
-use spec_lang_engine::{Halt, Interp, Value, World};
+use spec_lang_engine::display::show_ty;
+use spec_lang_engine::{Dec, Halt, Interp, Value};
+use spec_lang_ir::num::{Dim, F64, Ratio, Rounding};
 use spec_lang_ir::*;
 use spec_lang_world::{Rng, draw};
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,54 +16,13 @@ use std::rc::Rc;
 /// Tries per value before giving up on a claim.
 const TRIES: u32 = 400;
 
-/// Values already in the world, by type: map keys and set elements. A
-/// generated argument of the same type picks one of them half of the time,
-/// so `done(no)` mostly names a task that exists.
-#[derive(Debug, Default)]
-pub(crate) struct Pools {
-    pools: Vec<(Ty, BTreeSet<Value>)>,
-}
-
-impl Pools {
-    pub(crate) fn from_worlds<'w>(prog: &Program, worlds: impl Iterator<Item = &'w World>) -> Self {
-        let mut p = Pools::default();
-        for w in worlds {
-            for (s, v) in prog.states.iter().zip(&w.states) {
-                match (&s.ty, v) {
-                    (Ty::Map(k, _), Value::Map(m)) => p.add(k, m.keys()),
-                    (Ty::Set(k), Value::Set(xs)) => p.add(k, xs.iter()),
-                    _ => {}
-                }
-            }
-        }
-        p
-    }
-
-    fn add<'v>(&mut self, ty: &Ty, vals: impl Iterator<Item = &'v Value>) {
-        let slot = match self.pools.iter().position(|(t, _)| t == ty) {
-            Some(i) => i,
-            None => {
-                self.pools.push((ty.clone(), BTreeSet::new()));
-                self.pools.len() - 1
-            }
-        };
-        self.pools[slot].1.extend(vals.cloned());
-    }
-
-    fn get(&self, ty: &Ty) -> Option<Vec<Value>> {
-        self.pools
-            .iter()
-            .find(|(t, _)| t == ty)
-            .map(|(_, v)| v.iter().cloned().collect())
-            .filter(|v: &Vec<Value>| !v.is_empty())
-    }
-}
-
 /// Why no value came out.
 #[derive(Debug)]
 pub(crate) enum GenError {
     Halt(Halt),
     Exhausted(String),
+    /// A type no values are drawn of.
+    Undrawn(String),
 }
 
 impl GenError {
@@ -67,11 +30,13 @@ impl GenError {
         match self {
             GenError::Exhausted(ty) => Diag::error("E-GEN", span, format!("no value of `{ty}` found in {TRIES} tries"))
                 .with_note("a tight claim needs a generator; until then this check cannot run"),
+            GenError::Undrawn(ty) => Diag::unsupported(span, format!("a value of the type `{ty}`")),
             GenError::Halt(Halt::Fatal(d) | Halt::Check(d)) => *d,
             GenError::Halt(Halt::Fail(f)) => {
                 Diag::error("E-GEN", span, format!("a claim failed with {} while generating", f.name))
             }
             GenError::Halt(Halt::Blocked(d)) => d.with_note("while generating a value"),
+            GenError::Halt(Halt::Paused | Halt::Held(_) | Halt::Crashed | Halt::Unknown) => Halt::escaped(),
         }
     }
 }
@@ -85,23 +50,295 @@ impl From<Halt> for GenError {
 /// Recursive types a drawn value may nest before it takes the shortest way to its end.
 const NESTED: u32 = 5;
 
-/// What one draw leans on.
+/// The draws of one call, one start world, one run or one set of a law's parameters: what they lean on.
 pub(crate) struct Draw<'a> {
     rng: &'a mut Rng,
-    pools: &'a Pools,
+    there: There<'a>,
     shapes: &'a Shapes,
+    known: &'a Known,
+    /// The labels of the program's places, and those of the one that is filled.
+    sight: Sight<'a>,
+    /// What was drawn so far, as each set of labels sees it.
+    drawn: [Drawn; LabelSet::ALL.len()],
     /// How many more recursive types may nest here.
     left: u32,
+    /// How many collections this is in.
+    inside: usize,
+}
+
+/// Values drawn a moment ago, the last one last.
+#[derive(Default)]
+struct Drawn {
+    values: BTreeMap<Ty, Vec<Value>>,
+    numbers: Numbers,
+    texts: Vec<Rc<str>>,
 }
 
 impl<'a> Draw<'a> {
-    pub(crate) fn new(rng: &'a mut Rng, pools: &'a Pools, shapes: &'a Shapes) -> Self {
-        Draw { rng, pools, shapes, left: NESTED }
+    pub(crate) fn new(
+        rng: &'a mut Rng,
+        around: Around<'a>,
+        shapes: &'a Shapes,
+        marks: Marks<'a>,
+        known: &'a Known,
+    ) -> Self {
+        let sight = Sight { marks, under: LabelSet::NONE };
+        Draw {
+            rng,
+            there: There::new(around),
+            shapes,
+            known,
+            sight,
+            drawn: Default::default(),
+            left: NESTED,
+            inside: 0,
+        }
+    }
+
+    /// Whether a state of a start world stays as it is in the initial one.
+    pub(crate) fn keeps(&mut self) -> bool {
+        self.rng.chance(1, 2)
+    }
+
+    /// A value of `ty` that is there already: in the world, drawn a moment ago, or a constant.
+    fn again(&mut self, ty: &Ty) -> Option<Value> {
+        let way = self.rng.below(8);
+        if way > 4 {
+            return None;
+        }
+        if way == 4 {
+            return self.rng.pick(&self.known.of(self.sight, ty)).cloned();
+        }
+        let there = self.there.of(self.sight, ty);
+        if way < 3 && !there.is_empty() {
+            return self.rng.pick(there).map(|v| (*v).clone());
+        }
+        if way < 2 {
+            return None;
+        }
+        let drawn = self.drawn[self.sight.at()].values.get(ty).map_or(&[][..], Vec::as_slice);
+        let last = drawn.last()?;
+        Some(if self.rng.chance(1, 2) { last.clone() } else { self.rng.pick(drawn).unwrap_or(last).clone() })
+    }
+
+    /// Keeps `v` for the draws after it.
+    fn keep(&mut self, ty: &Ty, v: &Value) {
+        for (_, drawn) in
+            self.sight.marks.sets().iter().zip(&mut self.drawn).filter(|(by, _)| self.sight.under.within(**by))
+        {
+            match (ty, v) {
+                (Ty::Text, Value::Text(t)) => drawn.texts.push(t.clone()),
+                _ if is_number(ty) => drawn.numbers.add(v),
+                _ => {}
+            }
+            match drawn.values.get_mut(ty) {
+                Some(values) => values.push(v.clone()),
+                None => _ = drawn.values.insert(ty.clone(), vec![v.clone()]),
+            }
+        }
+    }
+
+    /// A number the program mentions, one of the world, or one drawn a moment ago.
+    fn number<N: Number>(&mut self) -> Option<N> {
+        let first = [0, 0, 1, 2][usize::try_from(self.rng.below(4)).unwrap_or(0)];
+        for from in (first..3).chain(0..first) {
+            let numbers = match from {
+                0 => N::among(&self.known.numbers),
+                1 => N::among(self.there.numbers(self.sight)),
+                _ => N::among(&self.drawn[self.sight.at()].numbers),
+            };
+            if !numbers.is_empty() {
+                return self.rng.pick(numbers).copied();
+            }
+        }
+        None
+    }
+
+    /// A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance.
+    fn near<N: Steps>(&mut self, step: N) -> Option<N> {
+        let n: N = self.number()?;
+        match self.rng.below(8) {
+            0 => n.less(self.number()?),
+            1 => n.times(self.rng.between(2, 50)),
+            2..5 => Some(n),
+            5 => n.less(step),
+            _ => n.more(step),
+        }
+    }
+
+    fn int(&mut self) -> i128 {
+        match draw::int(self.rng) {
+            draw::Drawn::Value(n) => n,
+            draw::Drawn::Near => match self.near(Whole(1)) {
+                Some(Whole(n)) => n,
+                None => draw::magnitude(self.rng),
+            },
+        }
+    }
+
+    fn time(&mut self) -> i128 {
+        match draw::time(self.rng) {
+            draw::Drawn::Value(n) => n,
+            draw::Drawn::Near => match self.near(Nanos(1)) {
+                Some(Nanos(n)) => n,
+                None => draw::few(self.rng),
+            },
+        }
+    }
+
+    fn date(&mut self) -> Date {
+        let day = match draw::date(self.rng) {
+            draw::Drawn::Value(day) => Some(day),
+            draw::Drawn::Near => self.near_date(),
+        };
+        day.and_then(Date::from_days).unwrap_or_else(|| self.day_of_these_years())
+    }
+
+    fn day_of_these_years(&mut self) -> Date {
+        Date::from_days(draw::day(self.rng)).unwrap_or(Date::FIRST)
+    }
+
+    /// As [`Draw::near`], in days from 1970-01-01: what lies between two dates is days, not a date.
+    fn near_date(&mut self) -> Option<i128> {
+        let day = self.number::<Date>()?.days();
+        Some(match self.rng.below(8) {
+            0 => day - self.rng.between(2, 400),
+            1 => day + self.rng.between(2, 400),
+            2..5 => day,
+            5 => day - 1,
+            _ => day + 1,
+        })
+    }
+
+    /// A decimal with `digits` after the point.
+    fn decimal(&mut self, digits: u32) -> Option<Ratio> {
+        let units = match draw::units(self.rng, digits) {
+            draw::Drawn::Value(n) => n,
+            draw::Drawn::Near => match self.near_units(digits) {
+                Some(n) => n,
+                None => draw::few_units(self.rng, digits),
+            },
+        };
+        of_units(units, digits)
+    }
+
+    /// Near a known amount, cut to `digits`: in units of the last one.
+    fn near_units(&mut self, digits: u32) -> Option<i128> {
+        let step = of_units(1, digits)?;
+        self.near(step)?.round(digits, Rounding::Floor).ok()
+    }
+
+    /// A decimal nobody has rounded.
+    fn fraction(&mut self) -> Option<Ratio> {
+        let (n, of) = match draw::fraction(self.rng) {
+            draw::Drawn::Value(x) => x,
+            draw::Drawn::Near => match self.near(Ratio::new(1, 100).ok()?) {
+                Some(x) => return Some(x),
+                None => draw::few_parts(self.rng),
+            },
+        };
+        Ratio::new(n, of).ok()
+    }
+
+    fn float(&mut self) -> F64 {
+        match draw::float(self.rng) {
+            draw::Drawn::Value(x) => F64::new(x),
+            draw::Drawn::Near => match self.near_float() {
+                Some(x) => x,
+                None => F64::new(draw::part(self.rng)),
+            },
+        }
+    }
+
+    /// As [`Draw::near`]; what stands beside a float is the next one there is.
+    fn near_float(&mut self) -> Option<F64> {
+        let x: F64 = self.number()?;
+        Some(F64::new(match self.rng.below(8) {
+            0 => x.get() - self.number::<F64>()?.get(),
+            1 => x.get() * self.rng.between(2, 50) as f64,
+            2..5 => x.get(),
+            5 => x.get().next_down(),
+            6 => x.get().next_up(),
+            _ => x.get() + 1.0,
+        }))
+    }
+
+    fn float_range(&mut self, r: &RangeTy) -> F64 {
+        let [lo, hi] = [r.lo, r.hi].map(|x| F64::ratio(x.num(), x.den()).get());
+        let hi = if r.inclusive { hi } else { hi.next_down() };
+        let x = match draw::float_range(self.rng, lo, hi) {
+            draw::Drawn::Value(x) => Some(x),
+            draw::Drawn::Near => self.near_float().map(F64::get),
+        };
+        F64::new(x.filter(|x| (lo..=hi).contains(x)).unwrap_or_else(|| draw::inside(self.rng, lo, hi)))
+    }
+
+    /// A number of `lo..=hi`; `near` draws one near what is known.
+    fn range(&mut self, lo: i128, hi: i128, near: impl FnOnce(&mut Self) -> Option<i128>) -> i128 {
+        let n = match draw::range(self.rng, lo, hi) {
+            draw::Drawn::Value(n) => Some(n),
+            draw::Drawn::Near => near(self),
+        };
+        n.filter(|n| (lo..=hi).contains(n)).unwrap_or_else(|| self.rng.between(lo, hi))
+    }
+
+    fn text(&mut self) -> String {
+        match draw::text(self.rng, &self.known.mentions.ints, &self.known.mentions.texts) {
+            draw::Drawn::Value(t) => t,
+            draw::Drawn::Near => {
+                let there = self.there.texts(self.sight);
+                let near = if there.is_empty() {
+                    self.rng.pick(&self.drawn[self.sight.at()].texts).map(|t| &**t)
+                } else {
+                    self.rng.pick(there).copied()
+                };
+                match near {
+                    Some(t) => draw::like(self.rng, t),
+                    None => draw::word(self.rng),
+                }
+            }
+        }
+    }
+
+    /// The items of one collection.
+    fn items<T>(&mut self, mut one: impl FnMut(&mut Self) -> Result<T, GenError>) -> Result<Vec<T>, GenError> {
+        let levels = usize::try_from(NESTED - self.left).unwrap_or(0);
+        let n = draw::size(self.rng, &self.known.mentions.ints, self.inside + levels);
+        self.inside += 1;
+        let items = (0..n).map(|_| one(self)).collect();
+        self.inside -= 1;
+        items
+    }
+
+    /// What `draw` draws inside a value of `t`: one level further in where `t` is recursive.
+    fn within<T>(&mut self, t: TypeId, draw: impl FnOnce(&mut Self) -> T) -> T {
+        let around = self.left;
+        if self.shapes.is_recursive(t) {
+            self.left = around.saturating_sub(1);
+        }
+        let drawn = draw(self);
+        self.left = around;
+        drawn
+    }
+
+    /// What `draw` draws for a place with `labels` more than what is around it.
+    fn under<T>(&mut self, labels: LabelSet, draw: impl FnOnce(&mut Self) -> T) -> T {
+        let around = self.sight.under;
+        self.sight.under = around.join(labels);
+        let drawn = draw(self);
+        self.sight.under = around;
+        drawn
     }
 
     /// Whether a collection of `ty` must be empty here, for the value to end.
     fn at_the_end(&self, ty: &Ty) -> bool {
         self.left == 0 && self.shapes.holds_recursive(ty)
+    }
+
+    /// Whether a value of `ty` that is there already may stand here. Inside a value of a recursive type one that can hold
+    /// another may not: each would nest what the last one nests, and no count would end it.
+    fn may_take(&self, ty: &Ty) -> bool {
+        self.left == NESTED || !self.shapes.holds_recursive(ty)
     }
 
     /// The variants of the sum `t` that may be drawn here: all, or the ones with the smallest values.
@@ -112,81 +349,182 @@ impl<'a> Draw<'a> {
     }
 }
 
-/// A value of `ty`, claims included. A type that holds no recursive one draws
-/// the same numbers whatever `left` is.
-pub(crate) fn value(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenError> {
+/// A value of a parameter or of a state that has these labels: of `ty`, claims included.
+pub(crate) fn value(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty, labels: LabelSet) -> Result<Value, GenError> {
+    (draw.left, draw.inside, draw.sight.under) = (NESTED, 0, labels);
+    part(it, draw, ty)
+}
+
+/// The value of the field `f` of a type with these arguments.
+fn field(it: &mut Interp<'_>, draw: &mut Draw<'_>, f: &Field, args: &[TyArg]) -> Result<Value, GenError> {
+    draw.under(draw.sight.marks.field(f), |draw| part(it, draw, &f.ty.subst(args)))
+}
+
+/// A value of `ty` inside the one that is drawn.
+fn part(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenError> {
+    let repeats = repeats(it.prog, ty);
     for _ in 0..TRIES {
-        let v = match draw.pools.get(ty) {
-            Some(vals) if draw.rng.chance(1, 2) => draw.rng.pick(&vals).cloned().unwrap_or(Value::Unit),
-            _ => base(it, draw, ty)?,
+        let there = if repeats && draw.may_take(ty) { draw.again(ty) } else { None };
+        // One that is there stands at a `ty` already, and with another field it is still of a type that claims nothing.
+        let known = there.is_some() || is_only_its_parts(ty);
+        let v = match there {
+            Some(v) => other_field(it, draw, ty, v)?,
+            None => base(it, draw, ty)?,
         };
-        if it.conform(&v, ty)?.is_none() {
+        if known || it.conform(&v, ty, LabelSet::NONE)?.is_none() {
+            if repeats {
+                draw.keep(ty, &v);
+            }
             return Ok(v);
         }
     }
-    Err(GenError::Exhausted(spec_lang_engine::display::show_ty(it.prog, ty)))
+    Err(GenError::Exhausted(show_ty(it.prog, ty)))
+}
+
+/// Whether a value made of parts that are what they were drawn for is a `ty`: a name for another type, or a type that
+/// asks nothing but that of its parts.
+fn is_only_its_parts(ty: &Ty) -> bool {
+    matches!(ty, Ty::Named(..) | Ty::Option(_) | Ty::List(_) | Ty::Set(_) | Ty::Map(..) | Ty::Tuple(_))
+}
+
+/// Whether a value of `ty` may be drawn again: a number, a text, a record, a sum with data, under any name and claim.
+/// Of the others every value comes soon, or what they hold is drawn again.
+fn repeats(p: &Program, ty: &Ty) -> bool {
+    match ty {
+        Ty::Text | Ty::Token | Ty::Where(..) | Ty::Len(..) => true,
+        _ if is_number(ty) => true,
+        Ty::Named(t, _) => match &p.ty(*t).def {
+            TypeDef::Alias(t) => repeats(p, t),
+            TypeDef::Record(_) => true,
+            TypeDef::Sum(vs) => vs.iter().any(|v| !v.fields.is_empty()),
+            TypeDef::Rules(_) => false,
+        },
+        _ => false,
+    }
+}
+
+/// `v` as it is; or, of a record half of the time, with one field drawn anew.
+fn other_field(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty, v: Value) -> Result<Value, GenError> {
+    let (Ty::Named(t, args), Value::Record(_, parts)) = (ty, &v) else { return Ok(v) };
+    let TypeDef::Record(fields) = &it.prog.ty(*t).def else { return Ok(v) };
+    if parts.is_empty() || draw.rng.chance(1, 2) {
+        return Ok(v);
+    }
+    let i = usize::try_from(draw.rng.below(parts.len() as u64)).unwrap_or(0);
+    let mut parts = (**parts).clone();
+    parts[i] = draw.within(*t, |draw| field(it, draw, &fields[i], args))?;
+    Ok(Value::Record(*t, Rc::new(parts)))
+}
+
+fn quantity(x: F64, unit: &Dim) -> Value {
+    Value::Qty(Rc::new(Value::Float(x)), Rc::new(unit.clone()))
+}
+
+/// A decimal of `scale` and `unit`, inside `range` where there is one.
+fn decimal(draw: &mut Draw<'_>, scale: Scale, unit: &Dim, range: Option<&RangeTy>) -> Option<Value> {
+    let digits = scale.digits(unit);
+    let value = match (digits, range) {
+        (None, _) => draw.fraction()?,
+        (Some(digits), None) => draw.decimal(digits)?,
+        (Some(digits), Some(r)) => {
+            let (lo, hi) = (r.lo.exactly(digits).ok()?, r.hi.exactly(digits).ok()?);
+            let hi = if r.inclusive { hi } else { hi.checked_sub(1)? };
+            of_units(draw.range(lo, hi, |draw| draw.near_units(digits)), digits)?
+        }
+    };
+    let number = Value::Dec(Dec { value, scale: digits });
+    Some(if unit.is_none() { number } else { Value::Qty(Rc::new(number), Rc::new(unit.clone())) })
 }
 
 fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenError> {
     let prog = it.prog;
     let empty = |it: &Interp<'_>| it.empty_of(ty).unwrap_or(Value::Unit);
+    let undrawn = || GenError::Undrawn(show_ty(prog, ty));
     Ok(match ty {
         Ty::Unit => Value::Unit,
         Ty::Bool => Value::Bool(draw.rng.chance(1, 2)),
-        Ty::Int => Value::Int(draw::int(draw.rng)),
-        Ty::Text => Value::text(&draw::text(draw.rng)),
-        Ty::Range { lo, hi, inclusive } => {
-            let (rng, hi) = (&mut *draw.rng, if *inclusive { *hi } else { hi - 1 });
-            Value::Int(if rng.chance(1, 5) { if rng.chance(1, 2) { *lo } else { hi } } else { rng.between(*lo, hi) })
+        Ty::Int => Value::Int(draw.int()),
+        Ty::Text => Value::text(&draw.text()),
+        // Few, so that two are often one.
+        Ty::Id(_) => Value::Id(draw.rng.between(1, 9)),
+        Ty::Token => Value::Token(draw.text().as_str().into()),
+        Ty::Time => Value::Time(draw.time()),
+        Ty::Date => Value::Date(draw.date()),
+        Ty::Float => Value::Float(draw.float()),
+        Ty::Word(w) => {
+            let w = *w;
+            Value::Word(w, draw.range(w.min(), w.max(), |draw| draw.near(Whole(1)).map(|Whole(n)| n)))
         }
+        Ty::Decimal(scale) => decimal(draw, *scale, &Dim::NONE, None).ok_or_else(undrawn)?,
+        Ty::Qty(of, unit) => match **of {
+            Ty::Decimal(scale) => decimal(draw, scale, unit, None).ok_or_else(undrawn)?,
+            Ty::Float => quantity(draw.float(), unit),
+            _ => return Err(undrawn()),
+        },
+        Ty::Range(r) => match (&r.base, r.whole().map(|(lo, hi)| (lo, if r.inclusive { hi } else { hi - 1 }))) {
+            (Ty::Int, Ok((lo, hi))) => Value::Int(draw.range(lo, hi, |draw| draw.near(Whole(1)).map(|Whole(n)| n))),
+            (Ty::Time, Ok((lo, hi))) => Value::Time(draw.range(lo, hi, |draw| draw.near(Nanos(1)).map(|Nanos(n)| n))),
+            (Ty::Float, _) => Value::Float(draw.float_range(r)),
+            (Ty::Qty(of, unit), _) => match **of {
+                Ty::Decimal(scale) => decimal(draw, scale, unit, Some(r)).ok_or_else(undrawn)?,
+                Ty::Float => quantity(draw.float_range(r), unit),
+                _ => return Err(undrawn()),
+            },
+            _ => return Err(undrawn()),
+        },
         Ty::Option(_) | Ty::List(_) | Ty::Set(_) | Ty::Map(..) if draw.at_the_end(ty) => empty(it),
         Ty::Option(inner) => {
             if draw.rng.chance(1, 3) {
                 empty(it)
             } else {
-                Value::Variant(prog.option_type, SOME_TAG, Rc::new(vec![value(it, draw, inner)?]))
+                Value::Variant(prog.option_type, SOME_TAG, Rc::new(vec![part(it, draw, inner)?]))
             }
         }
-        Ty::List(t) => {
-            let n = draw.rng.below(4);
-            Value::list((0..n).map(|_| value(it, draw, t)).collect::<Result<_, _>>()?)
+        Ty::List(t) => Value::list(draw.items(|draw| part(it, draw, t))?),
+        Ty::Array(t, n) => {
+            let n = n.known().and_then(|n| usize::try_from(n).ok());
+            let n = n.ok_or_else(|| GenError::Undrawn(show_ty(prog, ty)))?;
+            Value::Array(Rc::new((0..n).map(|_| part(it, draw, t)).collect::<Result<_, _>>()?))
         }
-        Ty::Set(t) => {
-            let n = draw.rng.below(4);
-            Value::Set(Rc::new((0..n).map(|_| value(it, draw, t)).collect::<Result<BTreeSet<_>, _>>()?))
-        }
+        Ty::Set(t) => Value::Set(Rc::new(draw.items(|draw| part(it, draw, t))?.into_iter().collect::<BTreeSet<_>>())),
         Ty::Map(k, v) => {
-            let n = draw.rng.below(4);
-            let mut m = BTreeMap::new();
-            for _ in 0..n {
-                m.insert(value(it, draw, k)?, value(it, draw, v)?);
-            }
-            Value::Map(Rc::new(m))
+            let entries = draw.items(|draw| Ok((part(it, draw, k)?, part(it, draw, v)?)))?;
+            Value::Map(Rc::new(entries.into_iter().collect::<BTreeMap<_, _>>()))
         }
-        Ty::Tuple(ts) => Value::Tuple(Rc::new(ts.iter().map(|t| value(it, draw, t)).collect::<Result<_, _>>()?)),
-        Ty::Where(b, _) => value(it, draw, b)?,
-        Ty::Named(t) => match &prog.ty(*t).def {
-            TypeDef::Alias(a) => value(it, draw, a)?,
-            TypeDef::Record(fields) => Value::Record(*t, Rc::new(parts(it, draw, *t, fields)?)),
+        Ty::Tuple(ts) => Value::Tuple(Rc::new(ts.iter().map(|t| part(it, draw, t)).collect::<Result<_, _>>()?)),
+        Ty::Where(t, _) | Ty::Atomic(t) | Ty::Replicated(t, _) => part(it, draw, t)?,
+        Ty::Len(of, lo, hi) => {
+            let known = |size: &Size| size.known().and_then(|n| u64::try_from(n).ok()).ok_or_else(undrawn);
+            let (lo, hi) = (known(lo)?, known(hi)?);
+            let Value::Text(t) = part(it, draw, of)? else { return Err(undrawn()) };
+            Value::text(&draw::sized(draw.rng, &t, lo, hi))
+        }
+        Ty::Named(t, args) => match &prog.ty(*t).def {
+            TypeDef::Alias(a) => part(it, draw, &a.subst(args))?,
+            TypeDef::Record(fields) => Value::Record(*t, Rc::new(parts(it, draw, *t, args, fields)?)),
             TypeDef::Sum(vs) => {
                 let tags = draw.variants(*t, vs.len());
                 let tag = draw.rng.pick(&tags).copied().unwrap_or(0);
                 let fields = vs.get(tag as usize).map_or(&[][..], |v| &v.fields);
-                Value::Variant(*t, tag, Rc::new(parts(it, draw, *t, fields)?))
+                Value::Variant(*t, tag, Rc::new(parts(it, draw, *t, args, fields)?))
             }
             TypeDef::Rules(_) => return Err(GenError::Exhausted("a rule set".into())),
         },
         Ty::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
+        Ty::Func(..) | Ty::RangeOf(_) => return Err(GenError::Exhausted(show_ty(prog, ty))),
+        Ty::Bytes | Ty::Regex | Ty::Url | Ty::Data | Ty::Param(_) => {
+            return Err(GenError::Undrawn(show_ty(prog, ty)));
+        }
     })
 }
 
 /// The fields of one value of `t`, in order.
-fn parts(it: &mut Interp<'_>, draw: &mut Draw<'_>, t: TypeId, fields: &[Field]) -> Result<Vec<Value>, GenError> {
-    let around = draw.left;
-    if draw.shapes.is_recursive(t) {
-        draw.left = around.saturating_sub(1);
-    }
-    let out = fields.iter().map(|f| value(it, draw, &f.ty)).collect();
-    draw.left = around;
-    out
+fn parts(
+    it: &mut Interp<'_>,
+    draw: &mut Draw<'_>,
+    t: TypeId,
+    args: &[TyArg],
+    fields: &[Field],
+) -> Result<Vec<Value>, GenError> {
+    draw.within(t, |draw| fields.iter().map(|f| field(it, draw, f, args)).collect())
 }

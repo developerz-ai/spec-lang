@@ -1,0 +1,263 @@
+// The members of the built-in types: their signatures, read as a table. The toolchain gives each its meaning; a program
+// calls them on a value: `xs.find(it > 3)`.
+//
+// - No parentheses here, none in the call: `xs.size`.
+// - `fn` is pure. `rule` changes the place it is called on, is a statement and returns nothing.
+// - `@fails` is the complete list; without it a member is total.
+// - `Self` is the type of the receiver, claims erased. The names in `[..]` after a type are its arguments.
+// - `@on_type`: called on the type's name, `u8.wrap(300)`.
+
+type Int {
+  fn abs() -> Int;
+  fn min(b: Int) -> Int;
+  fn max(b: Int) -> Int;
+  fn clamp(lo: Int, hi: Int) -> Int;
+
+  @fails(DivByZero)
+  fn div(b: Int, mode: Rounding) -> Int;
+
+  fn decimal -> Decimal;
+  fn float -> Float;
+}
+
+// u8 u16 u32 u64 i8 i16 i32 i64
+type Word {
+  @on_type
+  fn wrap(n: Int) -> Self;
+
+  @on_type
+  @fails(BadLayout)
+  fn of_bytes(b: Bytes, e: Endian) -> Self;
+
+  fn to_bytes(e: Endian) -> Bytes;
+  fn int -> Int;
+  fn abs() -> Self;
+  fn min(b: Self) -> Self;
+  fn max(b: Self) -> Self;
+  fn clamp(lo: Self, hi: Self) -> Self;
+
+  @fails(DivByZero)
+  fn div(b: Self, mode: Rounding) -> Self;
+
+  fn invert() -> Self;
+  fn trailing_zeros() -> Int;
+  fn leading_zeros() -> Int;
+  fn count_ones() -> Int;
+}
+
+// Decimal, Decimal[s] and Money[C]
+type Decimal {
+  fn round(mode: Rounding) -> Self;
+
+  @fails(DivByZero)
+  fn div(b: Self, mode: Rounding) -> Int;
+
+  fn abs() -> Self;
+  fn min(b: Self) -> Self;
+  fn max(b: Self) -> Self;
+  fn clamp(lo: Self, hi: Self) -> Self;
+
+  @fails(DivByZero)
+  fn split(n: Int) -> List[Self];
+}
+
+type Float {
+  @fails(NotFinite)
+  fn round(mode: Rounding) -> Int;
+
+  fn sqrt() -> Self;
+
+  fn abs() -> Self;
+  fn min(b: Self) -> Self;
+  fn max(b: Self) -> Self;
+  fn clamp(lo: Self, hi: Self) -> Self;
+}
+
+type Time {
+  @fails(DivByZero)
+  fn div(b: Time, mode: Rounding) -> Int;
+
+  fn abs() -> Time;
+  fn min(b: Time) -> Time;
+  fn max(b: Time) -> Time;
+  fn clamp(lo: Time, hi: Time) -> Time;
+}
+
+type Date {
+  fn year -> Int;
+
+  // 1 to 12.
+  fn month -> Int;
+
+  // 1 to 31.
+  fn day -> Int;
+
+  // 1 is Monday, 7 is Sunday.
+  fn weekday -> Int;
+}
+
+type Text {
+  fn size -> Int;
+  fn bytes -> Bytes;
+  fn split(sep: Text) -> List[Text];
+  fn trim() -> Text;
+  fn lower() -> Text;
+  fn starts_with(x: Text) -> Bool;
+  fn contains(x: Text) -> Bool;
+  fn replace(old: Text, new: Text) -> Text;
+  fn take(n: Int) -> Text;
+  fn drop(n: Int) -> Text;
+  fn matches(r: Regex) -> Bool;
+}
+
+type Bytes {
+  fn size -> Int;
+  fn list -> List[u8];
+  fn take(n: Int) -> Bytes;
+  fn drop(n: Int) -> Bytes;
+
+  @fails(NotText)
+  fn text() -> Text;
+}
+
+type List[T] {
+  fn size -> Int;
+
+  @fails(Missing)
+  fn first -> T;
+
+  @fails(Missing)
+  fn last -> T;
+
+  fn get(i: Int) -> Option[T];
+  fn filter(p: T -> Bool) -> List[T];
+  fn map[U](f: T -> U) -> List[U];
+  fn flat_map[U](f: T -> List[U]) -> List[U];
+  fn fold[A](start: A, f: (A, T) -> A) -> A;
+  fn sum[N: Number](f: T -> N = it) -> N;
+
+  @fails(Missing)
+  fn min[K: Key](f: T -> K = it) -> T;
+
+  @fails(Missing)
+  fn max[K: Key](f: T -> K = it) -> T;
+
+  fn all(p: T -> Bool) -> Bool;
+  fn any(p: T -> Bool) -> Bool;
+  fn find(p: T -> Bool) -> Option[T];
+  fn position(p: T -> Bool) -> Option[Int];
+  fn contains(x: T) -> Bool;
+  fn distinct() -> List[T];
+  fn sort[K: Key](key: T -> K = it, desc: Bool = false) -> List[T];
+  fn reversed() -> List[T];
+  fn take(n: Int) -> List[T];
+  fn drop(n: Int) -> List[T];
+
+  @fails(Uneven)
+  fn zip[U](ys: List[U]) -> List[(T, U)];
+
+  fn group_by[K: Key](f: T -> K) -> Map[K, List[T]];
+
+  @receiver(List[Text])
+  fn join(sep: Text) -> Text;
+
+  rule push(x: T);
+
+  @fails(Missing)
+  rule insert(at: Int, x: T);
+
+  @fails(Missing)
+  rule remove(at: Int);
+}
+
+type Set[T] {
+  fn size -> Int;
+  fn list -> List[T];
+  fn filter(p: T -> Bool) -> Set[T];
+  fn map[U: Key](f: T -> U) -> Set[U];
+  fn all(p: T -> Bool) -> Bool;
+  fn any(p: T -> Bool) -> Bool;
+  fn find(p: T -> Bool) -> Option[T];
+  fn sum[N: Number](f: T -> N = it) -> N;
+
+  @fails(Missing)
+  fn min[K: Key](f: T -> K = it) -> T;
+
+  @fails(Missing)
+  fn max[K: Key](f: T -> K = it) -> T;
+
+  fn sort[K: Key](key: T -> K = it, desc: Bool = false) -> List[T];
+  fn contains(x: T) -> Bool;
+  rule insert(x: T);
+  rule remove(x: T);
+}
+
+type Map[K, V] {
+  fn size -> Int;
+  fn keys -> List[K];
+  fn values -> List[V];
+  fn entries -> List[Entry[K, V]];
+  fn get(k: K) -> Option[V];
+  fn filter(p: V -> Bool) -> List[V];
+  fn sort[B: Key](key: V -> B = it, desc: Bool = false) -> List[V];
+  rule remove(k: K);
+}
+
+// the value of `a..=b` and `a..<b` over `Int`; over any other ordered type a range has only `in`
+type Range {
+  fn size -> Int;
+  fn list -> List[Int];
+  fn map[U](f: Int -> U) -> List[U];
+  fn flat_map[U](f: Int -> List[U]) -> List[U];
+  fn filter(p: Int -> Bool) -> List[Int];
+  fn all(p: Int -> Bool) -> Bool;
+  fn any(p: Int -> Bool) -> Bool;
+  fn sum[N: Number](f: Int -> N = it) -> N;
+  fn fold[A](start: A, f: (A, Int) -> A) -> A;
+}
+
+type Id {
+  fn text -> Text;
+}
+
+// In a `machine` body, on a place that a state or a parameter holds.
+type Atomic[T] {
+  fn load(o: Ordering) -> T;
+  rule store(x: T, o: Ordering);
+
+  @fails(Changed)
+  rule replace_if(old: T, new: T, o: Ordering);
+
+  // Gives what was there. Past the largest value it goes on at the smallest, as the machine does.
+  rule fetch_add(n: T, o: Ordering) -> T;
+}
+
+// Read as a list, never longer or shorter. An index outside is `E-CLAIM`, no failure.
+type Array[T] {
+  fn size -> Int;
+  fn list -> List[T];
+
+  @fails(Missing)
+  fn first -> T;
+
+  @fails(Missing)
+  fn last -> T;
+
+  fn get(i: Int) -> Option[T];
+  fn filter(p: T -> Bool) -> List[T];
+  fn map[U](f: T -> U) -> List[U];
+  fn fold[A](start: A, f: (A, T) -> A) -> A;
+  fn sum[N: Number](f: T -> N = it) -> N;
+
+  @fails(Missing)
+  fn min[K: Key](f: T -> K = it) -> T;
+
+  @fails(Missing)
+  fn max[K: Key](f: T -> K = it) -> T;
+
+  fn all(p: T -> Bool) -> Bool;
+  fn any(p: T -> Bool) -> Bool;
+  fn find(p: T -> Bool) -> Option[T];
+  fn position(p: T -> Bool) -> Option[Int];
+  fn contains(x: T) -> Bool;
+}

@@ -1,4 +1,4 @@
-//! Calling a `fn`: arguments bound and checked, the body, the result checked.
+//! Calling a `fn`: arguments bound and checked, the body, the result checked. What a rule's call shares with it.
 
 use super::Interp;
 use crate::error::{Halt, Halted};
@@ -7,12 +7,22 @@ use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
 
-impl Interp<'_> {
+impl<'p> Interp<'p> {
     /// Bind `args` to `params` as a call does: an absent one takes its
     /// default, with the earlier parameters in scope; then each is checked
     /// against its type, claims included.
     pub fn bind(&mut self, decl: &DeclInfo, params: &[Param], args: Vec<Option<Value>>) -> Halted<Env> {
-        let mut env = Env::default();
+        self.bind_in(Env::default(), decl, params, args)
+    }
+
+    /// [`Self::bind`] in the locals of a body whose type arguments are known.
+    pub(super) fn bind_in(
+        &mut self,
+        mut env: Env,
+        decl: &DeclInfo,
+        params: &[Param],
+        args: Vec<Option<Value>>,
+    ) -> Halted<Env> {
         let mut vals = Vec::new();
         for (p, a) in params.iter().zip(args) {
             let v = match (a, &p.default) {
@@ -22,18 +32,19 @@ impl Interp<'_> {
                     return Err(Diag::error("E-TYPE-ARITY", p.span, format!("missing argument `{}`", p.name)).into());
                 }
             };
-            env.push(&p.name, v.clone());
+            env.push(p.name, v.clone());
             vals.push(v);
         }
         for (p, a) in params.iter().zip(&vals) {
-            if let Some(reason) = self.conform(a, &p.ty)? {
+            let ty = env.ty(&p.ty);
+            if let Some(reason) = self.conform(a, &ty, self.labels.at(p.span))? {
                 return Err(Diag::error(
                     "E-CLAIM",
                     p.span,
-                    format!("argument `{}` is not a {}: {reason}", p.name, crate::display::show_ty(self.prog, &p.ty)),
+                    format!("argument `{}` is not a {}: {reason}", p.name, crate::display::show_ty(self.prog, &ty)),
                 )
                 .with_decl(self.prog.qualified(decl))
-                .with_expected(crate::display::show_ty(self.prog, &p.ty), crate::display::show(self.prog, a))
+                .with_expected(crate::display::show_ty(self.prog, &ty), self.told(p.span, a))
                 .into());
             }
         }
@@ -41,17 +52,16 @@ impl Interp<'_> {
     }
 
     /// Whether `v` is of the declared result type, claims included.
-    pub fn check_result(&mut self, decl: &DeclInfo, result: &Option<Ty>, v: &Value) -> Halted<()> {
-        if let Some(ty) = result
-            && let Some(reason) = self.conform(v, ty)?
-        {
+    pub fn check_result(&mut self, env: &Env, decl: &DeclInfo, result: &Option<Ty>, v: &Value) -> Halted<()> {
+        let Some(ty) = result.as_ref().map(|t| env.ty(t)) else { return Ok(()) };
+        if let Some(reason) = self.conform(v, &ty, self.labels.at(decl.name_span))? {
             return Err(Diag::error(
                 "E-CLAIM",
                 decl.name_span,
-                format!("the result is not a {}: {reason}", crate::display::show_ty(self.prog, ty)),
+                format!("the result is not a {}: {reason}", crate::display::show_ty(self.prog, &ty)),
             )
             .with_decl(self.prog.qualified(decl))
-            .with_expected(crate::display::show_ty(self.prog, ty), crate::display::show(self.prog, v))
+            .with_expected(crate::display::show_ty(self.prog, &ty), self.told(decl.name_span, v))
             .into());
         }
         Ok(())
@@ -59,14 +69,54 @@ impl Interp<'_> {
 
     /// Call a `fn`. Arguments and result are checked against their types,
     /// claims included.
-    pub fn call_fn(&mut self, f: FnId, args: Vec<Option<Value>>) -> Halted<Value> {
+    pub fn call_fn(&mut self, f: FnId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.func(f);
-        let mut env = self.bind(&d.info, &d.params, args)?;
-        if let Some(f) = &d.foreign {
-            return Err(Halt::foreign(&self.prog.qualified(&d.info), f));
+        let mut env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
+        self.made(DeclRef::Fn(f), &env);
+        if d.access.is_empty() {
+            self.answer(&mut env, d)
+        } else {
+            self.query(&mut env, f, |it, env| it.answer(env, d))
         }
-        let v = self.eval(&mut env, &d.body)?;
-        self.check_result(&d.info, &d.result, &v)?;
-        Ok(v)
+    }
+
+    /// The call of `d` whose arguments are `env`, for whoever may ask.
+    fn answer(&mut self, env: &mut Env, d: &'p FnDecl) -> Halted<Value> {
+        self.check_pre(env, &d.info, &d.pre)?;
+        self.cached(env, d, |it, env| {
+            it.save_old(env, &d.info, &d.post)?;
+            let v = it.body(env, &d.info, &d.params, &d.body)?;
+            it.check_result(env, &d.info, &d.result, &v)?;
+            it.check_post(env, &d.info, &d.post, &v)?;
+            Ok(v)
+        })
+    }
+
+    /// A call has its arguments, and nothing of it has run.
+    pub(crate) fn made(&self, to: DeclRef, env: &Env) {
+        if let Some(watch) = &self.watch {
+            watch.called(to, || env.values(), &self.world, &self.machine.installed);
+        }
+    }
+
+    /// What the body of `decl` gives, in whichever form it is written.
+    pub(crate) fn body(&mut self, env: &mut Env, decl: &DeclInfo, params: &[Param], body: &Body) -> Halted<Value> {
+        self.went(decl.name_span, &Value::Bool(true));
+        self.enters(decl, params, env);
+        let gave = self.run_body(env, decl, body);
+        self.leaves(decl, &gave);
+        gave
+    }
+
+    fn run_body(&mut self, env: &mut Env, decl: &DeclInfo, body: &Body) -> Halted<Value> {
+        match body {
+            Body::Define(e) | Body::Machine(e) => self.eval(env, e),
+            Body::Declared => Err(Halt::hole(&decl.name, decl.span)),
+            Body::Foreign(f) => Err(Halt::foreign(&self.prog.qualified(decl), f)),
+            Body::Native(Native::Engine(op)) => self.native(*op, env.values(), decl.span),
+            Body::Native(op) => {
+                Err(Halt::unsupported(decl.span, format!("`foreign {} \"{}\"`", op.stage(), op.symbol())))
+            }
+        }
     }
 }

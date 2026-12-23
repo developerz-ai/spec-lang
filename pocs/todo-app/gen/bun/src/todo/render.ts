@@ -53,7 +53,6 @@ export function urgency(p: model.Priority): bigint {
 
 /** fn rank (todo/render.slg:28): most urgent first, then oldest first */
 export function rank(t: model.Task): readonly [bigint, bigint] {
-  rt.check(model.Task, t, "argument `t`");
   return [urgency(t.priority), t.no] as const;
 }
 

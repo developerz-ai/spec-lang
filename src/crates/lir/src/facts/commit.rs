@@ -8,6 +8,7 @@ use super::{Effects, Facts};
 use crate::node::*;
 use crate::program::{Body, Rule};
 use crate::walk;
+use spec_lang_ir::RuleKind;
 
 /// What a call of a rule needs so that a call that ends without a value leaves no trace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -28,16 +29,29 @@ pub(super) fn of(facts: &Facts, r: &Rule) -> Commit {
     }
     for g in &r.guards {
         at.handling(|at| at.expr(&g.cond));
+        g.error.args.iter().for_each(|a| at.expr(a));
         at.late |= at.written;
     }
+    for c in &r.pre {
+        at.handling(|at| at.expr(&c.cond));
+        at.late |= at.written;
+    }
+    r.olds.iter().for_each(|(_, e)| at.expr(e));
     match &r.body {
         Body::Expr(e) => at.expr(e),
+        // Nobody has looked into one.
+        Body::Machine(_) => (at.ever, at.late) = (true, true),
         // Nothing of the program to put back: what a library did stays done.
-        Body::Extern(_) => {}
+        Body::Extern(_) | Body::Template => {}
     }
     // The body may have returned before or after a write.
     at.written = at.ever;
     r.result_check.iter().for_each(|d| at.ends(&facts.check(d)));
+    // A contract that does not hold stops the call, and what is kept of one is a write.
+    at.late |= at.written && !r.post.is_empty();
+    if r.replay.is_some() || r.kind == RuleKind::Task {
+        (at.ever, at.late) = (true, true);
+    }
     match (at.ever, at.late) {
         (false, _) => Commit::ReadOnly,
         (true, false) => Commit::NoUndo,
@@ -115,6 +129,7 @@ impl Follow<'_> {
                 self.handling(|at| at.expr(value));
                 self.expr(fallback);
             }
+            ExprKind::TryCall(call) => self.handling(|at| at.expr(call)),
             ExprKind::Block(b) => {
                 // A `return` in it goes on here, with what was written before it.
                 let outer = std::mem::replace(&mut self.ever, false);
@@ -122,6 +137,7 @@ impl Follow<'_> {
                 self.written |= self.ever;
                 self.ever |= outer;
             }
+            // Anything else does what it does after what is in it.
             _ => {
                 walk::operands(e, &mut |x| self.expr(x));
                 self.node(e);
@@ -176,6 +192,18 @@ impl Follow<'_> {
                 self.expr(cond);
                 self.branches(&mut [&mut |at| at.block(then), &mut |at| els.as_ref().is_none_or(|b| at.block(b))]);
             }
+            StmtKind::Match { scrutinee, arms } => {
+                self.expr(scrutinee);
+                let before = self.written;
+                let mut after = false;
+                for a in arms {
+                    self.written = before;
+                    self.ends(&self.facts.pat(&a.pat));
+                    let goes_on = self.block(&a.body);
+                    after |= goes_on && self.written;
+                }
+                self.written = after;
+            }
             StmtKind::For { iter, body, .. } => {
                 self.expr(iter);
                 for _ in 0..2 {
@@ -192,7 +220,7 @@ impl Follow<'_> {
             }
             // Only a test has these.
             StmtKind::Assert(_) | StmtKind::Expect { .. } => {
-                let fx = self.facts.stmt(s);
+                let fx = self.facts.statements(std::slice::from_ref(s));
                 self.writes(&fx);
                 self.ends(&fx);
             }

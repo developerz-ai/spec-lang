@@ -154,12 +154,16 @@ describe("results", () => {
     const here = annotate(view, "m.slg", () => {});
     expect(here.lenses.map((l) => l.text)).toEqual(["gave 1", "gave 1"]);
     expect(here.statuses.map((s) => s.tone)).toEqual(["bad", "bad", "good"]);
+    const saw = ["n > 1: 1 > 1", "even(n): false"];
+    const red: Diagnostic = { ...found, found: undefined, saw };
+    const opened = begin({ stage: "check", diagnostics: [red], units: [] });
+    expect(annotate({ ...view, results: opened }, "m.slg", () => {}).lenses.map((l) => l.text)).toEqual([saw.join(", ")]);
     expect(annotate(view, "other.slg", () => {})).toEqual({ marks: [], lenses: [], statuses: [] });
   });
 
   test("say how the search went", () => {
-    const notes = ["shrunk from 50 to 2 call(s):\ntest x = {}", "trace 0 of 200, seed 9 (base seed 0)"];
-    expect(search({ ...found, notes })).toEqual({ trace: 1, from: 50 });
+    const notes = ["trace 0 of 200, seed 9 (base seed 0)"];
+    expect(search({ ...found, counterexample: { shrunk: [50, 2] }, notes })).toEqual({ trace: 1, from: 50 });
     expect(search(found)).toBeNull();
   });
 });

@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import * as rt from "../../../runtime/index.ts";
 import { replaceAtomically } from "./atomic-write.ts";
-import { decodeWorld, encodeWorld, Full, type Stored, Unfit } from "./codec.ts";
+import { type Form, Full, OtherApp, Unfit } from "./codec.ts";
 import { readJson } from "./json-reader.ts";
 import { LOCK_WAIT_MS, type LockMode, lock } from "./lock.ts";
 import type { StoreError } from "./store-error.ts";
@@ -17,36 +17,55 @@ export type Session<T> = { readonly ok: true; readonly value: T } | { readonly o
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** A missing store is the initial world; anything else that is not a world of the program is unreadable. */
-function load<W extends rt.Machine, V>(
+export function load<W extends rt.Machine, V>(
   program: rt.Program<W, V>,
-  layout: readonly Stored<W>[],
+  form: Form<W>,
   w: W,
   path: string,
-): { readonly ok: true; readonly bytes: Uint8Array | undefined } | { readonly ok: false } {
+): Session<Uint8Array | undefined> {
+  const unreadable = { ok: false, error: "unreadable" } as const;
   let bytes: Uint8Array;
   try {
     bytes = readFileSync(path);
   } catch (e) {
     if (!isSystemError(e)) throw e;
-    return e.code === "ENOENT" ? { ok: true, bytes: undefined } : { ok: false };
+    return e.code === "ENOENT" ? { ok: true, value: undefined } : unreadable;
   }
   let text: string;
   try {
     text = utf8.decode(bytes);
   } catch (e) {
     if (!(e instanceof TypeError)) throw e;
-    return { ok: false };
+    return unreadable;
   }
   const json = readJson(text);
-  if (!json.ok) return { ok: false };
+  if (!json.ok) return unreadable;
   try {
-    decodeWorld(layout, json.value, w);
-    if (!rt.lawful(program, w, rt.still)) return { ok: false };
+    form.decode(json.value, w);
+    if (!rt.lawful(program, w, rt.still)) return unreadable;
   } catch (e) {
-    if (e instanceof Unfit || e instanceof rt.Failure || e instanceof rt.Stop) return { ok: false };
+    if (e instanceof OtherApp) return { ok: false, error: e.error };
+    if (e instanceof Unfit || e instanceof rt.Failure || e instanceof rt.Stop) return unreadable;
     throw e;
   }
-  return { ok: true, bytes };
+  return { ok: true, value: bytes };
+}
+
+/** Replaces the store by the world as it is now, unless it holds that already: `old` is what was read. */
+export function save<W>(form: Form<W>, w: W, path: string, old: Uint8Array | undefined): Session<undefined> {
+  let text: string;
+  try {
+    text = form.encode(w);
+  } catch (e) {
+    if (e instanceof Full) return { ok: false, error: "full" };
+    throw e;
+  }
+  const bytes = Buffer.from(text, "utf8");
+  // Byte-identical: the commit is already on disk, so the replace is skipped.
+  if (old !== undefined && bytes.equals(old)) return { ok: true, value: undefined };
+  return replaceAtomically(path, bytes, process.pid)
+    ? { ok: true, value: undefined }
+    : { ok: false, error: "unwritable" };
 }
 
 /**
@@ -55,7 +74,7 @@ function load<W extends rt.Machine, V>(
  */
 export function withStore<W extends rt.Machine, V, T>(
   program: rt.Program<W, V>,
-  layout: readonly Stored<W>[],
+  form: Form<W>,
   w: W,
   path: string,
   mode: LockMode,
@@ -64,23 +83,13 @@ export function withStore<W extends rt.Machine, V, T>(
   const held = lock(path, mode, LOCK_WAIT_MS);
   if (!held.ok) return held;
   try {
-    const loaded = load(program, layout, w, path);
-    if (!loaded.ok) return { ok: false, error: "unreadable" };
+    const loaded = load(program, form, w, path);
+    if (!loaded.ok) return loaded;
     const step = body();
     if (!step.commit) return { ok: true, value: step.value };
     if (mode === "shared") throw new Error("a rule under a shared lock tried to write the store");
-    let text: string;
-    try {
-      text = encodeWorld(layout, program.value(w));
-    } catch (e) {
-      if (e instanceof Full) return { ok: false, error: "full" };
-      throw e;
-    }
-    const bytes = Buffer.from(text, "utf8");
-    // Byte-identical: the commit is already on disk, so the replace is skipped.
-    if (loaded.bytes !== undefined && bytes.equals(loaded.bytes)) return { ok: true, value: step.value };
-    if (!replaceAtomically(path, bytes, process.pid)) return { ok: false, error: "unwritable" };
-    return { ok: true, value: step.value };
+    const saved = save(form, w, path, loaded.value);
+    return saved.ok ? { ok: true, value: step.value } : saved;
   } finally {
     held.release();
   }

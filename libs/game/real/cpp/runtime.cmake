@@ -8,6 +8,7 @@ add_library(lib_game STATIC
 )
 target_include_directories(lib_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(lib_game PUBLIC program lib_cli)
+target_precompile_headers(lib_game REUSE_FROM manifest)
 target_link_libraries(app PRIVATE lib_game)
 
 # The runtime's own tests: the command line and the input script over the app's manifest, without a window.

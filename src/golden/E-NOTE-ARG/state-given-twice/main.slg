@@ -1,0 +1,13 @@
+// One of the two would mean nothing.
+state n: Int = 0;
+
+rule set_one() = { n = 1; }
+
+test one = { set_one(); }
+
+@given(n -> 3, n -> 4) //~ E-NOTE-ARG
+test both = { assert n == 4; }
+
+// What a test ends with can be changed.
+@given(one, n -> 4)
+test after = { assert n == 4; }

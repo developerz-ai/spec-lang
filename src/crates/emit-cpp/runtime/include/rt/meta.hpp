@@ -51,21 +51,35 @@ struct Type {
   std::string shown() const;
 };
 
+struct NoteArg;
+
 // The value of a note's argument: `"todo"`, `60Hz`, `file(".todo.json")`.
 struct NoteValue {
   enum class Kind { Int, Text, Quantity, Variant } kind = Kind::Int;
   Int number = {};
   // The text, the unit, or the variant's name.
   std::string text = {};
-  std::vector<std::pair<std::string, NoteValue>> args = {};
+  // A list of what holds a NoteValue again: no default is written, since not every compiler makes one of an open type.
+  std::vector<NoteArg> args;
+
+  static NoteValue of_int(Int number);
+  static NoteValue of_text(std::string text);
+  static NoteValue of_quantity(Int number, std::string unit);
+  static NoteValue of_variant(std::string name, std::vector<NoteArg> args);
+
   const NoteValue* arg(std::string_view param) const;
+};
+
+struct NoteArg {
+  std::string param;
+  NoteValue value;
 };
 
 // A library's note or trigger with its arguments by parameter name: `bin("todo")`, `cli("add")`.
 struct Note {
   std::string library;
   std::string name;
-  std::vector<std::pair<std::string, NoteValue>> args = {};
+  std::vector<NoteArg> args = {};
   const NoteValue* arg(std::string_view param) const;
 };
 
@@ -99,7 +113,8 @@ struct Callable {
 
 struct State {
   std::string qualified;
-  std::string name;
+  // Its name in a store.
+  std::string key;
   TypeRef type;
 };
 
@@ -118,11 +133,12 @@ struct App {
   std::vector<Callable> rules;
   // Every public `fn` of plain data.
   std::vector<Callable> fns;
+  // The states it stores between its runs, in declared order.
   std::vector<State> states;
-  // The world as a record of the states, in their order, and back.
+  // Those states of the world as a record, in their order, and back.
   std::function<Data(const program::Machine&)> world;
   std::function<void(program::Machine&, const Data&)> set_world;
-  // Whether every law about one world alone holds on the machine's world.
+  // Whether the machine's world meets every law that binds a stored one.
   std::function<bool(const program::Machine&)> lawful;
 
   const Note* note(std::string_view library, std::string_view name) const;

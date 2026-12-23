@@ -43,7 +43,7 @@ fn names<P: Program>(app: &App<P>) -> Result<Vec<(&'static str, String)>, String
     let mut out = Vec::new();
     for (variant, _) in *variants {
         let name = match namer {
-            Some(f) => match (f.call)(&mut machine, vec![Some(Data::Variant(variant, Vec::new()))]) {
+            Some(f) => match (f.call)(&mut machine, &[Some(&Data::Variant(variant, Vec::new()))]) {
                 Ok(Data::Text(t)) => t,
                 Ok(_) => return Err(format!("{} gave no Text", f.qualified)),
                 Err(h) => return Err(h.message()),

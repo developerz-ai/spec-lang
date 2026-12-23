@@ -10,8 +10,8 @@
 
 use crate::facts::{Facts, Kind};
 use crate::graph::Graph;
-use crate::json::Json;
 use spec_lang_ir::DeclRef;
+use spec_lang_wire::{Json, Object};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EffectRow {
@@ -76,9 +76,10 @@ pub fn effects(f: &Facts<'_>) -> Effects {
             g.edge(&d.id, "fx_out", "emits", "line");
         }
 
-        let declared = match d.r {
-            DeclRef::Rule(id) => f.p.rule(id).uses.clone(),
-            _ => Vec::new(),
+        // As written, and which state each entry it names is of.
+        let (declared, labels) = match d.r {
+            DeclRef::Rule(id) => (f.p.rule(id).uses.clone(), f.p.rule(id).labels()),
+            _ => (Vec::new(), Vec::new()),
         };
         // `@uses` names a state of the rule's own module by its bare name.
         let name = |s: usize| {
@@ -99,8 +100,11 @@ pub fn effects(f: &Facts<'_>) -> Effects {
             reads: t.reads.iter().map(|&s| f.decls[s].qname.clone()).collect(),
             writes: t.writes.iter().map(|&s| f.decls[s].qname.clone()).collect(),
             outside: if t.out { vec!["out.line".to_string()] } else { Vec::new() },
-            undeclared: found.iter().filter(|x| !declared.iter().any(|d| covers(d, x))).cloned().collect(),
-            unused: declared.iter().filter(|d| !found.iter().any(|x| covers(x, d))).cloned().collect(),
+            undeclared: found.iter().filter(|x| !labels.iter().any(|d| covers(d, x))).cloned().collect(),
+            unused: (declared.iter().zip(&labels))
+                .filter(|(_, d)| !found.iter().any(|x| covers(x, d)))
+                .map(|(written, _)| written.clone())
+                .collect(),
             declared,
         });
     }
@@ -152,26 +156,23 @@ impl Effects {
         g
     }
 
-    pub fn to_json(&self) -> Json {
+    pub fn to_json(&self) -> Object {
         let rows = self.rows.iter().map(|r| {
-            Json::obj([
-                ("rule", Json::str(&r.rule)),
-                ("uses", Json::strs(&r.declared)),
-                ("reads", Json::strs(&r.reads)),
-                ("writes", Json::strs(&r.writes)),
-                ("outside", Json::strs(&r.outside)),
-                ("undeclared", Json::strs(&r.undeclared)),
-                ("unused", Json::strs(&r.unused)),
-            ])
+            Object::new()
+                .set("rule", &r.rule)
+                .set("uses", &r.declared)
+                .set("reads", &r.reads)
+                .set("writes", &r.writes)
+                .set("outside", &r.outside)
+                .set("undeclared", &r.undeclared)
+                .set("unused", &r.unused)
         });
-        let conflicts = self
-            .conflicts
-            .iter()
-            .map(|c| Json::obj([("a", Json::str(&c.a)), ("b", Json::str(&c.b)), ("states", Json::strs(&c.states))]));
-        let Json::Obj(mut fields) = self.graph.to_json() else { return Json::Null };
-        fields.push(("rules".to_string(), Json::Arr(rows.collect())));
-        fields.push(("conflict_count".to_string(), Json::count(self.conflicts.len())));
-        fields.push(("conflicts".to_string(), Json::Arr(conflicts.collect())));
-        Json::Obj(fields)
+        let conflicts =
+            self.conflicts.iter().map(|c| Object::new().set("a", &c.a).set("b", &c.b).set("states", &c.states));
+        self.graph
+            .to_json()
+            .set("rules", rows.collect::<Json>())
+            .set("conflict_count", self.conflicts.len())
+            .set("conflicts", conflicts.collect::<Json>())
     }
 }

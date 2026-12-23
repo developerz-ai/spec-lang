@@ -1,7 +1,8 @@
 // Comparing two sides of one program, check by check (README.md: what a side reports). Pure: the other files here do
 // the work of producing the sides.
 
-export type Status = "pass" | "fail" | "blocked";
+import type { Reply, Status } from "./reply.ts";
+
 /** What a side says of one check. `code` is why it did not pass; `digest` is what a passing one saw. */
 export type Answer = { status: Status; code?: string; digest?: string };
 /** Check name to answer, in the order the side reported them. */
@@ -30,34 +31,26 @@ function collect(pairs: [string, Answer][]): Checks {
   return checks;
 }
 
-function answer(o: Record<string, unknown>, status: Status): Answer {
-  const code = (o.diagnostic as { code?: unknown } | null | undefined)?.code;
+function answer(status: Status, code: unknown, digest: unknown): Answer {
   return {
     status,
     ...(typeof code === "string" ? { code } : {}),
-    ...(typeof o.digest === "string" ? { digest: o.digest } : {}),
+    ...(typeof digest === "string" ? { digest } : {}),
   };
 }
 
-/** `spec-lang test --json`: a check is its declaration's path, and row i of a `@cases` table is `<path> case[i]`. */
-export function engineChecks(jsonl: string): Checks {
-  const rows = new Map<string, number>();
-  return collect(
-    objects(jsonl).flatMap((o): [string, Answer][] => {
-      if (o.stage !== "test" || typeof o.decl !== "string" || !isStatus(o.status)) return [];
-      if (o.kind !== "case") return [[o.decl, answer(o, o.status)]];
-      const row = rows.get(o.decl) ?? 0;
-      rows.set(o.decl, row + 1);
-      return [[`${o.decl} case[${row}]`, answer(o, o.status)]];
-    }),
-  );
+/** The engine's side: what `spec-lang test --json` answers. */
+export function engineChecks({ result, diagnostics }: Reply): Checks {
+  const code = (at?: number) => (at === undefined ? undefined : diagnostics[at]?.code);
+  return collect((result.checks ?? []).map((c) => [c.check, answer(c.status, code(c.diagnostic), c.digest)]));
 }
 
 /** Every other side: `{"check": "<name>", "status": "..."}` per line. */
 export function sideChecks(jsonl: string): Checks {
+  const code = (o: Record<string, unknown>) => (o.diagnostic as { code?: unknown } | null | undefined)?.code;
   return collect(
     objects(jsonl).flatMap((o): [string, Answer][] =>
-      typeof o.check === "string" && isStatus(o.status) ? [[o.check, answer(o, o.status)]] : [],
+      typeof o.check === "string" && isStatus(o.status) ? [[o.check, answer(o.status, code(o), o.digest)]] : [],
     ),
   );
 }
@@ -98,13 +91,6 @@ export function unexpected(engine: Checks, expected: Expected): string[] {
   return out;
 }
 
-/** What the stages of `spec-lang test --json` that end in error say: nothing when the program reached its tests. */
-export function stagesInError(jsonl: string): string[] {
-  const all = objects(jsonl);
-  const failed = new Set(all.filter((o) => o.status === "error").map((o) => o.stage));
-  return all.filter((o) => typeof o.severity === "string" && failed.has(o.stage)).map((o) => `${o.severity}[${o.code}] ${o.message}`);
-}
-
 /** The codes of the diagnostics of an output, each once. */
 export function codesOf(jsonl: string): string[] {
   return [...new Set(objects(jsonl).flatMap((o) => (typeof o.code === "string" ? [o.code] : [])))];
@@ -113,9 +99,12 @@ export function codesOf(jsonl: string): string[] {
 /** What a side that prints nothing says: the codes of its diagnostics, and their text. */
 export type Refusal = { codes: string[]; why: string };
 
+/** How a side is said to run what it must refuse. */
+export const takes = (code: string): string => `must refuse this program with ${code}, and takes it`;
+
 /** Where a side that must refuse the program with `code` does something else; empty when it refuses as it must. */
 export function refusalProblems(code: string, refusal: Refusal | undefined): string[] {
-  if (refusal === undefined) return [`must refuse this program with ${code}, and takes it`];
+  if (refusal === undefined) return [takes(code)];
   if (refusal.codes.length === 1 && refusal.codes[0] === code) return [];
   return [
     `must refuse this program with ${code}, and refuses it with ${refusal.codes.join(", ") || "no code"}`,
@@ -124,3 +113,8 @@ export function refusalProblems(code: string, refusal: Refusal | undefined): str
 }
 
 export const lastLines = (text: string, n: number): string[] => text.trimEnd().split("\n").slice(-n);
+
+/** Codes in `warns` that the program does not warn of: what it pinned is gone, and so is the line. */
+export function warnsOfNothing(warns: ReadonlySet<string>, codes: string[]): string[] {
+  return [...warns].filter((code) => !codes.includes(code)).map((code) => `${code}: warns names it, and the program does not warn of it`);
+}

@@ -1,0 +1,170 @@
+//! The items of one `@given`, put together: each says something of the world the test starts in, and none is overruled
+//! without a word.
+
+use spec_lang_diag::Diag;
+use spec_lang_engine::world::FlowPlace;
+use spec_lang_engine::{Key, Value, World};
+use spec_lang_ir::{DeviceId, ModuleId, Program, StateId};
+use spec_lang_syntax::Span;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+/// What the items so far have settled.
+#[derive(Debug, Default)]
+pub(crate) struct Stated {
+    /// The last item, `None` before the first.
+    last: Option<Span>,
+    /// Each module that one of them gave, with the last that did.
+    modules: BTreeMap<ModuleId, Span>,
+    /// Each part of a state that one of them gave: `seats[1]`.
+    parts: Vec<(StateId, Vec<Key>, Span)>,
+    /// Each device that one of them gave, with the last that did.
+    devices: BTreeMap<DeviceId, Span>,
+    /// Each register that one of them gave: `Uart.lsr`.
+    registers: Vec<(DeviceId, Vec<Key>, Span)>,
+    /// The last that set the clock.
+    clock: Option<Span>,
+}
+
+impl Stated {
+    /// `state -> value`: it stands on top of a test before it.
+    pub(crate) fn place(&mut self, prog: &Program, state: StateId, at: Span) {
+        self.last = Some(at);
+        self.modules.insert(prog.state(state).info.module, at);
+    }
+
+    /// `state[key] -> value`: it may say more of what an item before it gave, and not say that anew.
+    pub(crate) fn part(&mut self, prog: &Program, state: StateId, keys: Vec<Key>, at: Span) -> Result<(), Diag> {
+        let undone = self.parts.iter().find(|(s, k, _)| *s == state && k.starts_with(&keys));
+        if let Some((.., first)) = undone {
+            return Err(twice(prog, "give one place", *first, at));
+        }
+        self.parts.push((state, keys, at));
+        self.place(prog, state, at);
+        Ok(())
+    }
+
+    /// `Uart.lsr -> 0x20`: what the device has put into a register, which it can say once.
+    pub(crate) fn register(&mut self, prog: &Program, device: DeviceId, keys: Vec<Key>, at: Span) -> Result<(), Diag> {
+        if let Some((.., first)) = self.registers.iter().find(|(d, k, _)| *d == device && *k == keys) {
+            return Err(twice(prog, "give one register", *first, at));
+        }
+        self.registers.push((device, keys, at));
+        self.devices.insert(device, at);
+        self.last = Some(at);
+        Ok(())
+    }
+
+    /// A call of a test's operation: `clock.at(5s)`.
+    pub(crate) fn did(&mut self, sets_the_clock: bool, at: Span) {
+        self.last = Some(at);
+        if sets_the_clock {
+            self.clock = Some(at);
+        }
+    }
+
+    /// Another test, which ended in `end`: it gives every module that it left other than it `began`, whatever happened
+    /// on the way, every device that is not as it was or was told something, and the clock when it moved it. What an item before it gave stays, and where both gave one module, or
+    /// the clock, they have to agree.
+    pub(crate) fn test(
+        &mut self,
+        prog: &Program,
+        world: &mut World,
+        end: World,
+        began: &World,
+        at: Span,
+    ) -> Result<(), Diag> {
+        let mut gives: BTreeMap<ModuleId, Vec<usize>> = BTreeMap::new();
+        for (i, s) in prog.states.iter().enumerate() {
+            gives.entry(s.info.module).or_default().push(i);
+        }
+        let moved = end.now != began.now;
+        gives.retain(|_, states| states.iter().any(|i| end.states[*i] != began.states[*i]));
+        let told =
+            |w: &World, d: DeviceId| -> Vec<_> { w.written.iter().filter(|(of, ..)| *of == d).cloned().collect() };
+        let mut devices: Vec<DeviceId> = (0..).map(DeviceId).take(prog.devices.len()).collect();
+        devices.retain(|d| end.devices[d.index()] != began.devices[d.index()] || !told(&end, *d).is_empty());
+        if let Some(before) = self.last.replace(at) {
+            for (m, states) in &gives {
+                let agree = states.iter().all(|i| end.states[*i] == world.states[*i]);
+                if let Some(first) = self.modules.get(m).filter(|_| !agree) {
+                    return Err(twice(
+                        prog,
+                        &format!("leave the module `{}` different", prog.module(*m).name),
+                        *first,
+                        at,
+                    )
+                    .with_note("start from a test that does both, or write states after the one test"));
+                }
+                states.iter().for_each(|i| world.states[*i] = end.states[*i].clone());
+            }
+            for d in &devices {
+                let (registers, writes) = (&end.devices[d.index()], told(&end, *d));
+                if *registers == world.devices[d.index()] && writes == told(world, *d) {
+                    continue;
+                }
+                if let Some(first) = self.devices.get(d) {
+                    let what = format!("leave the device `{}` different", prog.device(*d).info.name);
+                    return Err(twice(prog, &what, *first, at));
+                }
+                Rc::make_mut(&mut world.devices)[d.index()].clone_from(registers);
+                Rc::make_mut(&mut world.written).extend(writes);
+            }
+            let flight = Rc::make_mut(&mut world.flight);
+            // Its records have their variants since then.
+            let stands = prog.stands();
+            let given = |place: &FlowPlace| {
+                let state = stands.get(place.stand as usize).map(|s| s.state.index());
+                state.is_some_and(|s| gives.values().flatten().any(|i| *i == s))
+            };
+            flight.entered.retain(|place, _| !given(place));
+            let entered = end.flight.entered.iter().filter(|(place, _)| given(place));
+            flight.entered.extend(entered.map(|(place, at)| (place.clone(), *at)));
+            if moved && end.now != world.now {
+                if let Some(first) = self.clock {
+                    return Err(twice(prog, "leave the clock at different times", first, at));
+                }
+                world.now = end.now;
+                flight.timers.clone_from(&end.flight.timers);
+            }
+            flight.commits = flight.commits.max(end.flight.commits);
+            // Two that own equal values own the same ones, as they agree on the states that say so.
+            let live = Rc::make_mut(&mut world.live);
+            for (ty, theirs) in end.live.iter() {
+                let ours = live.entry(*ty).or_default();
+                for v in theirs {
+                    let times = |xs: &[Value]| xs.iter().filter(|x| *x == v).count();
+                    if times(ours) < times(theirs) {
+                        ours.insert(ours.partition_point(|x| x <= v), v.clone());
+                    }
+                }
+            }
+            // The replies a rule has kept go with what its calls did.
+            for (key, kept) in &end.flight.replies {
+                let rule = &prog.rule(key.0).info;
+                match flight.replies.get(key) {
+                    None => drop(flight.replies.insert(key.clone(), kept.clone())),
+                    Some(first) if first == kept => {}
+                    Some(_) => {
+                        let what = format!("have another reply of `{}` for one key", prog.qualified(rule));
+                        return Err(twice(prog, &what, before, at));
+                    }
+                }
+            }
+        } else {
+            *world = end;
+        }
+        if moved {
+            self.clock = Some(at);
+        }
+        self.modules.extend(gives.into_keys().map(|m| (m, at)));
+        self.devices.extend(devices.into_iter().map(|d| (d, at)));
+        Ok(())
+    }
+}
+
+/// Two items do `what`, and nothing says which is meant.
+pub(crate) fn twice(prog: &Program, what: &str, first: Span, second: Span) -> Diag {
+    let (first, then) = (prog.snippet(first), prog.snippet(second));
+    Diag::error("E-WORLD", second, format!("`{first}` and `{then}` {what}"))
+}

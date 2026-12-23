@@ -88,7 +88,7 @@ state viewers: Map[Id[Item], Set[Id[User]]];
 @why("one current opinion per person per item; unseen and absent look alike")
 @on(http.put("/items/{item}/rating"))
 @access(by in viewers[item])
-@uses(ratings.write, viewers.read, clock.read)
+@uses(ratings[Key(by, item: item)].write, viewers.read, clock.read)
 pub rule rate(by: Id[User], item: Id[Item], vote: Vote) = {
   ratings[Key(by, item: item)] = Rating(vote, at: now());
 }
@@ -127,7 +127,7 @@ state members: Set[Text];
 flow InviteLife(at: Invite.status);
 
 @access(true)
-@uses(invites.write, members.write)
+@uses(invites[id].write, members.write)
 @guard(invites[id].token == token else NotFound)
 @guard(invites[id].status == Pending else Gone)
 pub rule accept(id: Id[Invite], @secret token: Token) = {
@@ -136,12 +136,12 @@ pub rule accept(id: Id[Invite], @secret token: Token) = {
 }
 
 @access(admin(by))
-@uses(invites.write)
+@uses(invites[id].write)
 @guard(invites[id].status == Pending else Gone)
 pub rule revoke(by: Id[User], id: Id[Invite]) = { invites[id].status = Revoked; }
 
 @access(admin(by))
-@uses(invites.write, random.read, mail.send)
+@uses(invites[id].write, random.read, mail.send)
 @guard(invites[id].status == Pending else Gone)
 pub rule resend(by: Id[User], id: Id[Invite]) = {
   invites[id].token = random.token();
@@ -176,18 +176,18 @@ test race(t: Trace[accept | revoke | resend | crash]) = {
 ```slg
 use files;
 
-entity Notice(id: Id[Notice], at: Time);
-entity Export(id: Id[Export], file: Blob, at: Time);
+entity Notice(at: Time);
+entity Export(file: Blob, at: Time);
 
 rule purge(n: Int) = {
-  for x in Notice.filter(it.at + 90d <= now()).take(n) { Notice.remove(x.id); }
+  for x in Notice.values.filter(it.at + 90d <= now()).take(n) { Notice.remove(x.id); }
 }
 
 @why("read within weeks or never")
 @on(every(6h))
 @within(30s, over: stop)
 task sweep_notices() = {
-  while Notice.any(it.at + 90d <= now()) { purge(500); }
+  while Notice.values.any(it.at + 90d <= now()) { purge(500); }
 }
 
 rule forget(id: Id[Export]) = { Export.remove(id); }
@@ -197,7 +197,7 @@ rule forget(id: Id[Export]) = { Export.remove(id); }
 @within(30s, over: stop)
 @uses(blob.delete)
 task sweep_exports() = {
-  for x in Export.filter(it.at + 1d <= now()).take(500) {
+  for x in Export.values.filter(it.at + 1d <= now()).take(500) {
     blob.delete(x.file) else fail Unreachable;
     forget(x.id);
   }
@@ -226,7 +226,7 @@ state docs: Map[Id[Doc], Doc];
 fn clash(a: Layout, b: Layout) -> Bool = a.any(p => b.any(q => q.item == p.item));
 
 @access(docs[id].owner == by)
-@uses(docs.write)
+@uses(docs[id].write)
 @guard(docs[id].version == base else Conflict(docs[id]))
 @guard(not docs.values.any(it.owner == by and it.id != id and clash(it.layout, layout)) else Held)
 pub rule save(by: Id[User], id: Id[Doc], base: Int, layout: Layout) -> Doc = {

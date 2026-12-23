@@ -7,8 +7,12 @@ mod expr;
 mod pattern;
 mod prims;
 mod stmt;
+pub mod value;
 
+use crate::family::Family;
+use crate::headers::{Apart, Headers};
 use crate::names::{Names, ident, namespace};
+use crate::reach::Reach;
 use spec_lang_diag::Diag;
 use spec_lang_emit::Scopes;
 use spec_lang_emit::marks::{Level, Mark, Marks, Taken};
@@ -17,10 +21,12 @@ use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId, TypeId};
 use spec_lang_lir::eval::{Env, Machine};
 use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::node::{Expr, ExprKind, PlaceRoot, StmtKind};
-use spec_lang_lir::{Body, DTy, Extern, Info, LTy, Lir, Param, TypeDef, walk};
+use spec_lang_lir::pending::UNPRINTED;
+use spec_lang_lir::program::StateRole;
+use spec_lang_lir::{DTy, Extern, Info, LTy, Lir, Param, State, TypeDef, walk};
 use spec_lang_syntax::Span;
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A C++ expression with the precedence of its outermost operator: 16 a primary or postfix expression, down to 1 for a
 /// comma.
@@ -28,6 +34,16 @@ pub use spec_lang_emit::Text as Code;
 
 pub use expr::int_literal;
 pub use stmt::Ret;
+
+/// Who a body is that calls a rule. In a program in which something waits that decides what else the call is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Caller {
+    /// A rule, or somebody in a program in which nothing waits: the call is a part of whatever goes on.
+    #[default]
+    Rule,
+    Test,
+    Task,
+}
 
 /// A span for text that comes from no one place of the source.
 pub fn no_span() -> Span {
@@ -43,10 +59,15 @@ pub struct Gen<'a> {
     pub errors: RefCell<Vec<Diag>>,
     /// Which declaration each piece of printed text comes from.
     marks: RefCell<Marks>,
+    /// The parts of the runtime that some printed file includes.
+    families: RefCell<BTreeSet<Family>>,
     /// Per `fn`: its body needs the machine (a state, a rule, a handler).
     fn_ctx: Vec<bool>,
     /// Per constant: it can stand in a header as its value.
     plain_consts: Vec<bool>,
+    /// The defaults that are functions of their own.
+    pub(crate) apart: BTreeMap<*const Expr, Apart<'a>>,
+    pub headers: Headers,
 }
 
 impl<'a> Gen<'a> {
@@ -57,23 +78,49 @@ impl<'a> Gen<'a> {
             names: Names::of(lir),
             errors: RefCell::new(Vec::new()),
             marks: RefCell::new(Marks::new()),
+            families: RefCell::new(BTreeSet::new()),
             fn_ctx: vec![false; lir.fns.len()],
             plain_consts: Vec::new(),
+            apart: BTreeMap::new(),
+            headers: Headers::default(),
         };
         while g.find_fn_ctx() {}
         g.plain_consts = g.find_plain_consts();
+        g.set_circles();
+        while g.unmake_plain_consts() {}
+        g.set_headers();
         g
+    }
+
+    /// A constant that needs a lambda, or one that is no value in a header, is none either; whether there was one.
+    fn unmake_plain_consts(&mut self) -> bool {
+        let stands = |value: &Expr| {
+            let mut stands = self.stands_outside(value);
+            walk::exprs(value, &mut |x| stands &= !matches!(x.kind, ExprKind::Const(c) if !self.const_is_plain(c)));
+            stands
+        };
+        let consts = self.lir.consts.iter().zip(&self.plain_consts);
+        let left: Vec<bool> = consts.map(|(c, plain)| *plain && stands(&c.value)).collect();
+        let found = left != self.plain_consts;
+        self.plain_consts = left;
+        found
+    }
+
+    /// Whether `e` can be written outside every body: a lambda there may not say `[&]`, whatever it reads.
+    fn stands_outside(&self, e: &Expr) -> bool {
+        // What it refuses is said where `e` is printed.
+        let refused = self.errors.borrow().len();
+        let stands = !Fx::new(self, None, e.span).expr_typed(e).contains("[&]");
+        self.errors.borrow_mut().truncate(refused);
+        stands
     }
 
     /// One pass over every `fn`; whether one more needs the machine.
     fn find_fn_ctx(&mut self) -> bool {
         let mut found = false;
         for (i, d) in self.lir.fns.iter().enumerate() {
-            let body = match &d.body {
-                Body::Expr(e) => Some(e),
-                Body::Extern(_) => None,
-            };
-            let mut parts = d.params.iter().filter_map(|p| p.default.as_ref()).chain(body);
+            let asked = crate::decls::asked(&d.guards);
+            let mut parts = d.params.iter().filter_map(|p| p.default.as_ref()).chain(d.body.expr()).chain(asked);
             if !self.fn_ctx[i] && parts.any(|e| self.needs_ctx(e)) {
                 self.fn_ctx[i] = true;
                 found = true;
@@ -85,8 +132,8 @@ impl<'a> Gen<'a> {
     /// The constants made of values, constructors and primitives alone, whose value never stops: evaluated here to
     /// know. One that calls a `fn` could run before what that `fn` reads is there.
     fn find_plain_consts(&self) -> Vec<bool> {
-        let machine = Machine::new(self.lir).ok();
-        let has_value = |e: &'a Expr| machine.as_ref().is_some_and(|m| m.fork().eval(&mut Env::default(), e).is_ok());
+        let machine = Machine::nowhere(self.lir);
+        let has_value = |e: &'a Expr| machine.fork().eval(&mut Env::default(), e).is_ok();
         let consts = self.lir.consts.iter().zip(&self.facts.consts);
         consts
             .map(|(c, fx)| {
@@ -96,14 +143,15 @@ impl<'a> Gen<'a> {
             .collect()
     }
 
-    /// Whether evaluating `e`, or a lambda it makes, needs the machine. No claim and no default does: `check` refuses
-    /// one that reads a state.
+    /// Whether evaluating `e`, or a lambda it makes, needs the machine. No claim does: `check` refuses one that reads a
+    /// state. A default does by a lambda alone.
     pub fn needs_ctx(&self, e: &Expr) -> bool {
         let mut needs = false;
         walk::exprs(e, &mut |x| {
             needs |= match &x.kind {
                 ExprKind::State(_)
                 | ExprKind::CallRule { .. }
+                | ExprKind::Engine { .. }
                 | ExprKind::Effect { .. }
                 | ExprKind::EffectRead { .. } => true,
                 ExprKind::CallFn { func, .. } => self.fn_ctx[func.index()],
@@ -132,7 +180,39 @@ impl<'a> Gen<'a> {
 
     /// Whether `conform` to this type checks anything at run time.
     pub fn checks(&self, d: &DTy) -> bool {
-        !self.facts.check_is_trivial(d)
+        !self.facts.check_is_trivial(d) && self.has_claim(d, &mut BTreeSet::new())
+    }
+
+    /// Whether the type limits its values more than its C++ type does: a machine word has one that says all.
+    fn has_claim(&self, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
+        match d {
+            DTy::Word(_) => false,
+            DTy::Range { .. } | DTy::Between { .. } | DTy::FloatRange { .. } | DTy::Len { .. } | DTy::Where(..) => true,
+            DTy::Named(id) => {
+                seen.insert(*id)
+                    && match &self.lir.ty(*id).def {
+                        TypeDef::Alias { of } => self.has_claim(of, seen),
+                        TypeDef::Record { fields } => fields.iter().any(|f| self.has_claim(&f.check, seen)),
+                        TypeDef::Sum { variants } => {
+                            variants.iter().flat_map(|v| &v.fields).any(|f| self.has_claim(&f.check, seen))
+                        }
+                        TypeDef::RuleSet { .. } | TypeDef::Template => false,
+                    }
+            }
+            _ => d.inside().into_iter().any(|t| self.has_claim(t, seen)),
+        }
+    }
+
+    /// The includes of the runtime's parts a file needs, but those of `had`.
+    pub fn family_includes(&self, needs: &Reach, had: Option<&Reach>) -> String {
+        let new = needs.families.iter().filter(|f| had.is_none_or(|h| !h.families.contains(f)));
+        self.families.borrow_mut().extend(&needs.families);
+        new.map(|f| format!("#include \"{}\"\n", f.header())).collect()
+    }
+
+    /// The parts of the runtime the printed files include.
+    pub fn families(&self) -> Vec<Family> {
+        crate::family::closed(self.families.borrow().iter().copied())
     }
 
     /// Where a declaration is written: `todo/board.slg:16`.
@@ -187,11 +267,17 @@ impl<'a> Gen<'a> {
     }
 
     pub fn type_name(&self, t: TypeId) -> String {
+        if let Some(name) = of_runtime(self.lir, t) {
+            return name.into();
+        }
         let d = self.lir.ty(t);
         format!("{}::{}", self.module_ns(d.info.module), self.names.types[t.index()])
     }
 
     pub fn variant_name(&self, t: TypeId, tag: u32) -> String {
+        if let (Some(name), TypeDef::Sum { variants }) = (of_runtime(self.lir, t), &self.lir.ty(t).def) {
+            return format!("{name}::{}", variants[tag as usize].name);
+        }
         let name = self.names.variants[t.index()].get(tag as usize).map_or("", String::as_str);
         format!("{}::{name}", self.type_name(t))
     }
@@ -215,17 +301,17 @@ impl<'a> Gen<'a> {
     }
 
     /// The namespace of a library's foreign functions; those of no library stand in the outer one.
-    pub fn foreign_ns(library: &str) -> String {
-        if library.is_empty() { "foreign".into() } else { format!("foreign::{}", ident(library)) }
+    pub fn foreign_ns(&self, library: &str) -> String {
+        self.names.foreign.libraries.get(library).map_or("foreign".into(), |name| format!("foreign::{name}"))
     }
 
     /// The function a foreign declaration is bound to.
     pub fn foreign_name(&self, x: &Extern) -> String {
-        format!("{}::{}", Self::foreign_ns(&x.library), self.foreign_symbol(x))
+        format!("{}::{}", self.foreign_ns(&x.library), self.foreign_symbol(x))
     }
 
     pub fn foreign_symbol(&self, x: &Extern) -> &str {
-        self.names.foreign.get(&(x.library.clone(), x.symbol.clone())).map_or("", String::as_str)
+        self.names.foreign.symbols.get(&(x.library.clone(), x.symbol.clone())).map_or("", String::as_str)
     }
 
     /// The rule's number, as generated code names it.
@@ -248,19 +334,45 @@ impl<'a> Gen<'a> {
         &self.names.states[s.index()]
     }
 
+    /// Where the machine has a state: `world.orders`, or `kernel.queue` of one that no program sees.
+    pub fn member(&self, s: StateId) -> String {
+        let of = if self.lir.state(s).role == StateRole::Kernel { "kernel" } else { "world" };
+        format!("{of}.{}", self.state_field(s))
+    }
+
+    /// The states of a role, by number.
+    pub fn states(&self, role: StateRole) -> impl Iterator<Item = (StateId, &'a State)> {
+        (0..).map(StateId).zip(&self.lir.states).filter(move |(_, s)| s.role == role)
+    }
+
     pub fn ty(&self, t: &LTy) -> String {
         match t {
             LTy::Unit => "rt::Unit".into(),
             LTy::Bool => "bool".into(),
             LTy::Int => "rt::Int".into(),
             LTy::Text => "rt::Text".into(),
+            LTy::Time => "rt::Time".into(),
+            LTy::Decimal { scale } => format!("rt::Decimal<{scale}>"),
+            LTy::Exact => "rt::Exact".into(),
+            LTy::Word(w) => value::word(*w).into(),
+            LTy::Id(_) => "rt::Id".into(),
+            LTy::Date => "rt::Date".into(),
+            LTy::Url => "rt::Url".into(),
+            LTy::Token => "rt::Token".into(),
+            LTy::Float => "rt::Float".into(),
+            LTy::Bytes => "rt::Bytes".into(),
+            LTy::Qty(of, dim) => format!("rt::Quantity<{}, {}>", self.ty(of), value::unit(dim)),
+            LTy::Regex => "rt::Regex".into(),
+            LTy::Outcome(t) => format!("rt::Outcome<{}>", self.ty(t)),
+            LTy::Data => UNPRINTED.into(),
             LTy::Named(id) => self.type_name(*id),
             LTy::Option(t) => format!("rt::Option<{}>", self.ty(t)),
             LTy::List(t) => format!("rt::List<{}>", self.ty(t)),
             LTy::Set(t) => format!("rt::Set<{}>", self.ty(t)),
             LTy::Map(k, v) => format!("rt::Map<{}, {}>", self.ty(k), self.ty(v)),
             LTy::Tuple(ts) => format!("std::tuple<{}>", ts.iter().map(|t| self.ty(t)).collect::<Vec<_>>().join(", ")),
-            LTy::Range => "rt::Range".into(),
+            LTy::Range(of) if **of == LTy::Int => "rt::Range".into(),
+            LTy::Range(of) => format!("rt::Interval<{}>", self.ty(of)),
             LTy::Func(ps, r) => {
                 format!(
                     "std::function<{}({})>",
@@ -274,7 +386,7 @@ impl<'a> Gen<'a> {
             LTy::Step(_) => "rt::Step<program::World>".into(),
             LTy::World => "program::World".into(),
             LTy::Trace(_) => "rt::Trace<program::World>".into(),
-            LTy::Never | LTy::Var(_) => "rt::Never".into(),
+            LTy::Never => "rt::Never".into(),
         }
     }
 
@@ -285,6 +397,20 @@ impl<'a> Gen<'a> {
             DTy::Bool => "bool".into(),
             DTy::Int | DTy::Range { .. } => "rt::Int".into(),
             DTy::Text => "rt::Text".into(),
+            DTy::Time => self.ty(&LTy::Time),
+            DTy::Decimal { scale } => self.ty(&LTy::Decimal { scale: *scale }),
+            DTy::Exact => self.ty(&LTy::Exact),
+            DTy::Word(w) => value::word(*w).into(),
+            DTy::Id(brand) => self.ty(&LTy::Id(brand.clone())),
+            DTy::Date => self.ty(&LTy::Date),
+            DTy::Url => self.ty(&LTy::Url),
+            DTy::Token => self.ty(&LTy::Token),
+            DTy::Float => self.ty(&LTy::Float),
+            DTy::Bytes => self.ty(&LTy::Bytes),
+            DTy::Qty(of, dim) => format!("rt::Quantity<{}, {}>", self.dty(of), value::unit(dim)),
+            DTy::Func(ps, r) => self.ty(&LTy::Func(ps.clone(), r.clone())),
+            DTy::Regex => self.ty(&LTy::Regex),
+            DTy::Data => UNPRINTED.into(),
             DTy::Named(id) => match &self.lir.ty(*id).def {
                 TypeDef::RuleSet { .. } => "rt::Event".into(),
                 _ => self.type_name(*id),
@@ -294,16 +420,40 @@ impl<'a> Gen<'a> {
             DTy::Set(t) => format!("rt::Set<{}>", self.dty(t)),
             DTy::Map(k, v) => format!("rt::Map<{}, {}>", self.dty(k), self.dty(v)),
             DTy::Tuple(ts) => format!("std::tuple<{}>", ts.iter().map(|t| self.dty(t)).collect::<Vec<_>>().join(", ")),
-            DTy::Where(b, _) => self.dty(b),
+            DTy::Where(of, _) | DTy::Between { of, .. } | DTy::FloatRange { of, .. } | DTy::Len { of, .. } => {
+                self.dty(of)
+            }
             DTy::Trace(_) => "rt::Trace<program::World>".into(),
+            DTy::Unchecked(t) => self.ty(t),
+        }
+    }
+
+    /// The type of the numbers a range type is a range of.
+    pub fn number_type(&self, d: &DTy) -> LTy {
+        match d {
+            DTy::Time => LTy::Time,
+            DTy::Decimal { scale } => LTy::Decimal { scale: *scale },
+            DTy::Word(w) => LTy::Word(*w),
+            DTy::Id(brand) => LTy::Id(brand.clone()),
+            DTy::Date => LTy::Date,
+            DTy::Float => LTy::Float,
+            DTy::Qty(of, dim) => LTy::Qty(Box::new(self.number_type(of)), dim.clone()),
+            DTy::Between { of, .. } | DTy::FloatRange { of, .. } | DTy::Where(of, _) => self.number_type(of),
+            DTy::Named(id) => match &self.lir.ty(*id).def {
+                TypeDef::Alias { of } => self.number_type(of),
+                _ => LTy::Int,
+            },
+            _ => LTy::Int,
         }
     }
 
     /// Small values travel by value, the rest by reference to const.
     pub fn by_value(&self, t: &LTy) -> bool {
-        match t {
-            LTy::Unit | LTy::Bool | LTy::Int | LTy::Range => true,
+        match t.bare() {
+            LTy::Unit | LTy::Bool | LTy::Int | LTy::Float => true,
+            LTy::Range(of) => self.by_value(of),
             LTy::Named(id) => self.is_enum(*id),
+            // A reference is right for any other type.
             _ => false,
         }
     }
@@ -314,24 +464,29 @@ impl<'a> Gen<'a> {
 
     /// A parameter's type as declared (`const Title&`), passed as its erased type asks.
     pub fn param_dty(&self, t: &LTy, d: &DTy) -> String {
-        let name = if matches!(t, LTy::Func(..) | LTy::Step(_) | LTy::Event(_) | LTy::Reply(_) | LTy::World) {
-            self.ty(t)
-        } else {
-            self.dty(d)
-        };
+        // No declaration says `Exact`, a decimal nobody has rounded.
+        fn has_exact(t: &LTy) -> bool {
+            *t == LTy::Exact || t.inside().into_iter().any(has_exact)
+        }
+        let unnamed = matches!(t, LTy::Func(..) | LTy::Step(_) | LTy::Event(_) | LTy::Reply(_) | LTy::World);
+        let name = if unnamed || has_exact(t) { self.ty(t) } else { self.dty(d) };
         if self.by_value(t) { name } else { format!("const {name}&") }
     }
 
     /// The first parameter from which every later one has a closed default, a C++ default argument. Arguments before it
     /// are always written at the call.
     pub fn first_cpp_default(&self, params: &[Param]) -> usize {
-        params.iter().rposition(|p| !p.default.as_ref().is_some_and(closed)).map_or(0, |i| i + 1)
+        let stands = |d: &Expr| closed(d) && !self.needs_ctx(d) && self.stands_outside(d);
+        params.iter().rposition(|p| !p.default.as_ref().is_some_and(stands)).map_or(0, |i| i + 1)
     }
 
     /// A field's default when it stands in the struct. One that makes a value of a type that can hold itself, or a
     /// collection of them, could need its own struct whole there: it is written where a constructor leaves it out.
     pub fn default_in_struct<'f>(&self, field: &'f spec_lang_lir::Field) -> Option<&'f Expr> {
         let default = field.default.as_ref()?;
+        if self.is_apart(default) {
+            return Some(default);
+        }
         let mut recursive = self.lir.holds_recursive(&field.check);
         walk::exprs(default, &mut |x| {
             if let ExprKind::Construct { ty, .. } | ExprKind::Variant { ty, .. } = &x.kind {
@@ -360,6 +515,7 @@ pub struct Fx<'g, 'a> {
     locals: Scopes<u32>,
     /// How this body names the machine, when it has one.
     ctx: Option<String>,
+    pub caller: Caller,
     pub ctx_used: bool,
     declared: u32,
     /// The declarations the printed body reads.
@@ -381,6 +537,7 @@ pub fn machine_param() -> String {
 pub struct Declared {
     pub mark: String,
     pub name: String,
+    number: u32,
 }
 
 impl<'g, 'a> Fx<'g, 'a> {
@@ -389,6 +546,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             g,
             locals: Scopes::new("_"),
             ctx: ctx.map(str::to_string),
+            caller: Caller::Rule,
             ctx_used: false,
             declared: 0,
             read: BTreeSet::new(),
@@ -429,7 +587,13 @@ impl<'g, 'a> Fx<'g, 'a> {
     pub fn declare(&mut self, name: &str) -> Declared {
         self.declared += 1;
         let mark = format!("\u{1}{}\u{2}", self.declared);
-        Declared { mark, name: self.locals.bind(name, &ident(name), self.declared) }
+        Declared { mark, name: self.locals.bind(name, &ident(name), self.declared), number: self.declared }
+    }
+
+    /// The C++ name of a local that this body reads, whatever its name stands for by now.
+    pub fn read(&mut self, local: &Declared) -> String {
+        self.read.insert(local.number);
+        local.name.clone()
     }
 
     /// A source local that is some C++ expression (a claim's `self`, a pretend's state).
@@ -472,6 +636,15 @@ impl<'g, 'a> Fx<'g, 'a> {
 /// own: `check` evaluates each one, so it gives a value, the same every time.
 pub fn closed(e: &Expr) -> bool {
     walk::locals(e).read.is_empty()
+}
+
+/// The types of core that are the runtime's own.
+pub fn of_runtime(lir: &Lir, t: TypeId) -> Option<&'static str> {
+    match lir.ty(t).info.qualified.as_str() {
+        "core.Rounding" => Some("rt::Rounding"),
+        "core.Leg" => Some("rt::Leg"),
+        _ => None,
+    }
 }
 
 /// `todo.board` is written in `todo/board.slg`.

@@ -77,7 +77,8 @@ const MUTANTS: &[Mutant] = &[
         name: "rename keeps the old title",
         file: "todo/board.slg",
         from: "tasks[no].title = title;",
-        to: "tasks[no].title = tasks[no].title;",
+        // `tasks[no].title = tasks[no].title;` is refused before any check runs.
+        to: "tasks[no].title = \"{tasks[no].title}\";",
         survives: None,
     },
     Mutant {
@@ -85,6 +86,13 @@ const MUTANTS: &[Mutant] = &[
         file: "todo/board.slg",
         from: "@guard(no in tasks else NoTask)\npub rule remove",
         to: "pub rule remove",
+        survives: None,
+    },
+    Mutant {
+        name: "remove removes nothing",
+        file: "todo/board.slg",
+        from: "  tasks.remove(no);\n",
+        to: "",
         survives: None,
     },
     Mutant {
@@ -121,7 +129,9 @@ const MUTANTS: &[Mutant] = &[
         file: "todo/model.slg",
         from: "t.size <= 200",
         to: "t.size <= 2000",
-        survives: Some("no case or test has a title of 201 to 2000 code points; generated titles are at most 12"),
+        survives: Some(
+            "no case or test says that a title of 201 code points is refused; a generated one is what the claim itself allows",
+        ),
     },
     Mutant {
         name: "add ignores its priority",
@@ -161,8 +171,8 @@ impl Mutant {
 /// about the tests.
 fn caught_by(sources: Vec<Source>) -> Vec<String> {
     let prog = spec_lang_ir::load_sources(sources).unwrap_or_else(|f| panic!("{}", f.render()));
-    assert_eq!(spec_lang_check::check(&prog), Vec::new());
-    run_all(&prog, Config { jobs: 1, ..Config::default() })
+    let program = spec_lang_check::check(prog).unwrap_or_else(|f| panic!("{:?}", f.errors));
+    run_all(&program, Config { jobs: 1, ..Config::default() })
         .checks
         .iter()
         .filter(|c| c.status != Status::Pass)
@@ -170,17 +180,17 @@ fn caught_by(sources: Vec<Source>) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn every_mutant_is_caught_or_listed() {
+/// A half of them in a test each, so that two machines can share them.
+fn every_mutant_is_caught_or_listed(mutants: &[Mutant]) {
     let sources = todo();
     let programs: Vec<Vec<Source>> =
-        std::iter::once(sources.clone()).chain(MUTANTS.iter().map(|m| m.apply(&sources))).collect();
+        std::iter::once(sources.clone()).chain(mutants.iter().map(|m| m.apply(&sources))).collect();
     let mut caught = pool::map(&programs, |p| caught_by(p.clone())).into_iter();
     assert_eq!(caught.next(), Some(Vec::new()), "the unmutated program must be green");
 
     let mut wrong = Vec::new();
     eprintln!("\n| mutant | caught by |\n|---|---|");
-    for (m, by) in MUTANTS.iter().zip(caught) {
+    for (m, by) in mutants.iter().zip(caught) {
         let survived = by.is_empty();
         let fate = if survived { format!("SURVIVED: {}", m.survives.unwrap_or("unexplained")) } else { by.join(", ") };
         eprintln!("| {} | {fate} |", m.name);
@@ -189,4 +199,14 @@ fn every_mutant_is_caught_or_listed() {
         }
     }
     assert!(wrong.is_empty(), "mutants whose fate differs from the list: {wrong:?}");
+}
+
+#[test]
+fn every_mutant_is_caught_or_listed_1() {
+    every_mutant_is_caught_or_listed(&MUTANTS[..MUTANTS.len() / 2]);
+}
+
+#[test]
+fn every_mutant_is_caught_or_listed_2() {
+    every_mutant_is_caught_or_listed(&MUTANTS[MUTANTS.len() / 2..]);
 }

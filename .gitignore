@@ -12,6 +12,10 @@ dist/
 *.a
 *.so
 *.dylib
+# In the toolchain and its libraries these are names of modules.
+!/src/crates/**/build/
+!/src/crates/**/dist/
+!/libs/**/build/
 
 # Test and run leftovers
 coverage/

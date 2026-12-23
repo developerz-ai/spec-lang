@@ -1,7 +1,6 @@
-parse   ok       1 files
-check   ok       names, notes, guards, arity, state ownership, effects, defaults
+parse   ok       1 file
+check   ok       names, types, notes, effects
 lint    ok       0 warnings
-test    failure  seed 0; properties 100 runs; laws 200 traces x 40 steps, even ones from a start reached by up to 10 random calls, odd ones from a random world the types and laws allow
   main
     FAIL    property sums_are_small (xs: List[0..=9])      sampled(100)
         failure[F-TEST]: assert xs.sum() < 10 is false
@@ -9,6 +8,8 @@ test    failure  seed 0; properties 100 runs; laws 200 traces x 40 steps, even o
           |
         3 |   assert xs.sum() < 10; //~ F-TEST
           |          ^^^^^^^^^^^^^
-           = counterexample: sums_are_small(xs: [7, 8])
-           = run 15 of 100, seed 1254944475991922589 (base seed 0)
-1 checks: 0 passed, 1 failed, 0 blocked
+           = found 10 < 10
+           = counterexample: sums_are_small(xs: [2, 2, 6])
+           = run 2 of 100, seed 2677689531716697592 (base seed 0)
+test    failure  seed 0; 100 runs a property
+1 check: 0 passed, 1 failed, 0 blocked

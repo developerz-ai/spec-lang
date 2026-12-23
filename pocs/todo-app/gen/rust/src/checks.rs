@@ -2,9 +2,9 @@
 
 use crate::rt::{self, R};
 use crate::machine::Machine;
-use crate::rt::rng::Rng;
+use crate::rt::draw::Mentions;
 use crate::rt::program::{Body, Check, Given, LawBody, LawDecl, TestDecl, What};
-use crate::machine::{Pools, Trace};
+use crate::machine::{Draw, Trace};
 use std::collections::BTreeSet;
 
 /// `@given(todo.board.tasks -> ..)` of `todo.board.three_open_one_done`.
@@ -70,9 +70,9 @@ fn given_0_1(m: &mut Machine) -> R<()> {
 }
 
 /// The parameters of `todo.laws.numbers_below_next` besides its trace, drawn after it.
-fn law_0(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_0(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::numbers_below_next(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::todo::laws::numbers_below_next(
             m,
             t,
         )),
@@ -80,9 +80,9 @@ fn law_0(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `todo.laws.next_only_grows` besides its trace, drawn after it.
-fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_1(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::next_only_grows(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::todo::laws::next_only_grows(
             m,
             t,
         )),
@@ -90,11 +90,11 @@ fn law_1(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `todo.laws.others_untouched` besides its trace, drawn after it.
-fn law_2(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<LawBody<Machine>> {
-    let a1 = crate::draw::task_no(m, rng, pools)?;
+fn law_2(m: &mut Machine, draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
+    let a1 = crate::draw::task_no(m, draw)?;
     rt::digest::value("k", &a1);
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::others_untouched(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::todo::laws::others_untouched(
             m,
             t,
             a1,
@@ -103,9 +103,9 @@ fn law_2(m: &mut Machine, rng: &mut Rng, pools: &Pools) -> R<LawBody<Machine>> {
 }
 
 /// The parameters of `todo.laws.clear_keeps_every_open_task` besides its trace, drawn after it.
-fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_3(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::clear_keeps_every_open_task(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::todo::laws::clear_keeps_every_open_task(
             m,
             t,
         )),
@@ -113,9 +113,9 @@ fn law_3(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `todo.laws.reads_change_nothing` besides its trace, drawn after it.
-fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_4(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::reads_change_nothing(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::todo::laws::reads_change_nothing(
             m,
             t,
         )),
@@ -123,9 +123,9 @@ fn law_4(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `todo.laws.refusal_changes_nothing` besides its trace, drawn after it.
-fn law_5(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_5(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::refusal_changes_nothing(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::todo::laws::refusal_changes_nothing(
             m,
             t,
         )),
@@ -133,9 +133,9 @@ fn law_5(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 }
 
 /// The parameters of `todo.laws.stored_under_its_number` besides its trace, drawn after it.
-fn law_6(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>> {
+fn law_6(_m: &mut Machine, _draw: &mut Draw<'_>) -> R<LawBody<Machine>> {
     Ok(
-        Box::new(move |m: &mut Machine, t: Trace| crate::todo::laws::stored_under_its_number(
+        Box::new(move |m: &mut Machine, t: Trace, _: Trace| crate::todo::laws::stored_under_its_number(
             m,
             t,
         )),
@@ -144,7 +144,7 @@ fn law_6(_m: &mut Machine, _rng: &mut Rng, _pools: &Pools) -> R<LawBody<Machine>
 
 /// `todo.model.is_title case[0]`.
 fn case_8(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("milk")))?;
+    let got = rt::settle(crate::todo::model::is_title("milk"))?;
     rt::digest::reply(&got);
     let want: bool = true;
     rt::row_value(got, want)
@@ -152,7 +152,7 @@ fn case_8(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[1]`.
 fn case_9(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("")))?;
+    let got = rt::settle(crate::todo::model::is_title(""))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -160,7 +160,7 @@ fn case_9(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[2]`.
 fn case_10(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("   ")))?;
+    let got = rt::settle(crate::todo::model::is_title("   "))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -168,7 +168,7 @@ fn case_10(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[3]`.
 fn case_11(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("a\tb")))?;
+    let got = rt::settle(crate::todo::model::is_title("a\tb"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -176,7 +176,7 @@ fn case_11(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[4]`.
 fn case_12(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("\u{3000}")))?;
+    let got = rt::settle(crate::todo::model::is_title("\u{3000}"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -184,7 +184,7 @@ fn case_12(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[5]`.
 fn case_13(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("a\u{2028}b")))?;
+    let got = rt::settle(crate::todo::model::is_title("a\u{2028}b"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -192,7 +192,7 @@ fn case_13(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_title case[6]`.
 fn case_14(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_title(String::from("a\u{85}b")))?;
+    let got = rt::settle(crate::todo::model::is_title("a\u{85}b"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -200,7 +200,7 @@ fn case_14(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[0]`.
 fn case_15(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("home")))?;
+    let got = rt::settle(crate::todo::model::is_tag("home"))?;
     rt::digest::reply(&got);
     let want: bool = true;
     rt::row_value(got, want)
@@ -208,7 +208,7 @@ fn case_15(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[1]`.
 fn case_16(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("deep-work")))?;
+    let got = rt::settle(crate::todo::model::is_tag("deep-work"))?;
     rt::digest::reply(&got);
     let want: bool = true;
     rt::row_value(got, want)
@@ -216,7 +216,7 @@ fn case_16(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[2]`.
 fn case_17(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("Home")))?;
+    let got = rt::settle(crate::todo::model::is_tag("Home"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -224,7 +224,7 @@ fn case_17(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[3]`.
 fn case_18(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("")))?;
+    let got = rt::settle(crate::todo::model::is_tag(""))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -232,7 +232,7 @@ fn case_18(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[4]`.
 fn case_19(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("a b")))?;
+    let got = rt::settle(crate::todo::model::is_tag("a b"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -240,7 +240,7 @@ fn case_19(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[5]`.
 fn case_20(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("-x")))?;
+    let got = rt::settle(crate::todo::model::is_tag("-x"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -248,7 +248,7 @@ fn case_20(_: &mut Machine) -> R<()> {
 
 /// `todo.model.is_tag case[6]`.
 fn case_21(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::model::is_tag(String::from("--all")))?;
+    let got = rt::settle(crate::todo::model::is_tag("--all"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
@@ -256,7 +256,7 @@ fn case_21(_: &mut Machine) -> R<()> {
 
 /// `todo.render.tag_text case[0]`.
 fn case_22(_: &mut Machine) -> R<()> {
-    let got = rt::settle(crate::todo::render::tag_text(BTreeSet::<String>::new()))?;
+    let got = rt::settle(crate::todo::render::tag_text(&BTreeSet::<String>::new()))?;
     rt::digest::reply(&got);
     let want: String = String::from("");
     rt::row_value(got, want)
@@ -266,7 +266,7 @@ fn case_22(_: &mut Machine) -> R<()> {
 fn case_23(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::todo::render::tag_text(
-            BTreeSet::from([String::from("work"), String::from("home")]),
+            &BTreeSet::from([String::from("work"), String::from("home")]),
         ),
     )?;
     rt::digest::reply(&got);
@@ -278,7 +278,7 @@ fn case_23(_: &mut Machine) -> R<()> {
 fn case_24(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::todo::render::line(
-            crate::todo::model::Task::new(1, String::from("milk"), None, None, None)?,
+            &crate::todo::model::Task::new(1, String::from("milk"), None, None, None)?,
         ),
     )?;
     rt::digest::reply(&got);
@@ -290,7 +290,7 @@ fn case_24(_: &mut Machine) -> R<()> {
 fn case_25(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::todo::render::line(
-            crate::todo::model::Task::new(
+            &crate::todo::model::Task::new(
                 2,
                 String::from("ship"),
                 Some(crate::todo::model::Status::Done),
@@ -305,9 +305,8 @@ fn case_25(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `todo.tests.scenarios.unknown_numbers_are_refused` drawn from its parameters' types.
-fn draw_34(m: &mut Machine, rng: &mut Rng) -> R<Body<Machine>> {
-    let pools = Pools::default();
-    let a0 = crate::draw::task_no(m, rng, &pools)?;
+fn draw_34(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+    let a0 = crate::draw::task_no(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::todo::tests::scenarios::unknown_numbers_are_refused(
             m,
@@ -382,48 +381,244 @@ pub static TESTS: &[TestDecl<Machine>] = &[
     },
 ];
 
-/// Every law, by number.
+/// Every law over traces, by number.
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "todo.laws.numbers_below_next",
         traced: &[0, 2, 3, 4, 5, 6],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
+        whole_decides: true,
+        starts_under: &[0, 6],
+        binds_stored: true,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            ..Mentions::NONE
+        },
         draw: law_0,
     },
     LawDecl {
         name: "todo.laws.next_only_grows",
         traced: &[0],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
+        whole_decides: true,
+        starts_under: &[0, 6],
+        binds_stored: false,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            ..Mentions::NONE
+        },
         draw: law_1,
     },
     LawDecl {
         name: "todo.laws.others_untouched",
         traced: &[2, 3, 4, 5],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
+        whole_decides: true,
+        starts_under: &[0, 6],
+        binds_stored: false,
+        has_params: true,
+        compares: None,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            ..Mentions::NONE
+        },
         draw: law_2,
     },
     LawDecl {
         name: "todo.laws.clear_keeps_every_open_task",
         traced: &[0, 2, 3, 4, 5, 6],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
+        whole_decides: true,
+        starts_under: &[0, 6],
+        binds_stored: false,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            ..Mentions::NONE
+        },
         draw: law_3,
     },
     LawDecl {
         name: "todo.laws.reads_change_nothing",
         traced: &[1, 7],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
+        whole_decides: true,
+        starts_under: &[0, 6],
+        binds_stored: false,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            ..Mentions::NONE
+        },
         draw: law_4,
     },
     LawDecl {
         name: "todo.laws.refusal_changes_nothing",
         traced: &[0, 2, 3, 4, 5, 6],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
+        whole_decides: true,
+        starts_under: &[0, 6],
+        binds_stored: false,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            ..Mentions::NONE
+        },
         draw: law_5,
     },
     LawDecl {
         name: "todo.laws.stored_under_its_number",
         traced: &[0, 2, 3, 4, 5, 6],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
+        whole_decides: true,
+        starts_under: &[0, 6],
+        binds_stored: true,
+        has_params: false,
+        compares: None,
+        mentions: Mentions {
+            ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
+            texts: &[
+                " ",
+                " !high",
+                " !low",
+                " #",
+                " [",
+                " done",
+                " open, ",
+                "-",
+                "] ",
+                "added ",
+                "cleared ",
+                "nothing to do",
+                "removed ",
+                "x",
+                "\u{85}",
+                "\u{2028}",
+                "\u{2029}",
+            ],
+            ..Mentions::NONE
+        },
         draw: law_6,
     },
 ];
@@ -570,6 +765,30 @@ pub static CHECKS: &[Check<Machine>] = &[
         name: "todo.tests.scenarios.unknown_numbers_are_refused",
         what: What::Property {
             test: 9,
+            mentions: Mentions {
+                ints: &[1, 2, 3, 4, 5, 32, 45, 48, 57, 97, 122, 127, 200],
+                texts: &[
+                    " ",
+                    " !high",
+                    " !low",
+                    " #",
+                    " [",
+                    "-",
+                    "] ",
+                    "finished",
+                    "home",
+                    "low one",
+                    "plain",
+                    "removed ",
+                    "urgent",
+                    "work",
+                    "x",
+                    "\u{85}",
+                    "\u{2028}",
+                    "\u{2029}",
+                ],
+                ..Mentions::NONE
+            },
             draw: draw_34,
         },
     },

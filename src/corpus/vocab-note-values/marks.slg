@@ -1,0 +1,28 @@
+// Notes and triggers a program declares itself: one parameter of each type a note may have.
+type Level = low | high(by: 1..=3, why: Text);
+type Even = Int where self mod 2 == 0;
+pub type Box(rows: Even, wide: Bool = false);
+
+pub const most: Int = 7;
+
+@why("how a rule is shown")
+@allows(rule, fn, state, type, const, test, law)
+note shown(as: Text = "a \"quoted\"\n\{}", size: 1..=9 = 3, open: Bool = true);
+
+@allows(rule)
+note level(is: Level = high(2, "set"));
+
+@allows(rule)
+note rated(at: 1Hz..=50Hz, by: Name = clock);
+
+@allows(rule)
+note boxed(box: Box = Box(4), evens: List[Even]);
+
+@allows(rule)
+note keyed(key: Expr[Text], names: List[Name]);
+
+@allows(on)
+note rang(times: Int = 2);
+
+@allows(handler, note, app)
+note about(text: Text);

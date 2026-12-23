@@ -1,0 +1,13 @@
+state n: Int = 0;
+rule up() = { n = n + 1; }
+test evening = { clock.at(20h); now() -> 20h; }
+test morning = { clock.at(8h); now() -> 8h; }
+test early = { clock.advance(8h); now() -> 8h; }
+@given(morning, evening) //~ E-WORLD
+test both = { up(); assert n == 1; }
+@given(clock.at(9h), morning) //~ E-WORLD
+test a_time_before_a_test = { up(); assert n == 1; }
+@given(morning, early)
+test the_same_time = { now() -> 8h; }
+@given(morning, clock.at(9h))
+test a_time_after_a_test = { now() -> 9h; }

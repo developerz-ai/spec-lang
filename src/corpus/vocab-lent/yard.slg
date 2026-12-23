@@ -1,0 +1,50 @@
+use parts;
+
+part Place(x: Int, y: Int);
+
+part Speed(up: Int, along: Int = 0);
+
+part Fixed(since: Int = 0);
+
+@pre(speed.up >= 0)
+@post(place.y == old(place.y) + speed.up)
+system move(place: mut Place, speed: Speed) = {
+  place.x = place.x + speed.along;
+  place.y = place.y + speed.up;
+}
+
+system stop(speed: mut Speed, fixed: Fixed) = {
+  speed.up = 0;
+  speed.along = 0;
+}
+
+@given(
+  Place -> Map(1 -> Place(0, y: 0), 2 -> Place(5, y: 5), 3 -> Place(9, y: 9)),
+  Speed -> Map(1 -> Speed(2), 3 -> Speed(0, along: 1), 4 -> Speed(7)),
+  Fixed -> Map(3 -> Fixed()),
+)
+test only_what_has_all_the_parts = {
+  move();
+  assert Place[1] == Place(0, y: 2) and Place[2] == Place(5, y: 5) and Place[3] == Place(10, y: 9);
+  stop();
+  move();
+  assert Place[1].y == 4 and Place[3].x == 10 and Speed[4].up == 7;
+}
+
+test a_part_of_a_rule_is_called_by_its_name = {
+  var place = Place(0, y: 0);
+  move.one(mut place, speed: Speed(3));
+  assert place == Place(0, y: 3);
+}
+
+@why("the contract is of what the use writes, not of the rule that calls it for each key")
+test what_the_contract_asks_for = {
+  var place = Place(0, y: 0);
+  move.one(mut place, speed: Speed(-1));
+  assert place.y == 0;
+}
+
+test nothing_has_them = {
+  move();
+  assert Place.size == 0;
+}

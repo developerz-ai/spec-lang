@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cctype>
 
+#include "rt/text.hpp"
+
 namespace lib::cli {
 
 namespace {
@@ -131,39 +133,6 @@ Parsed parse_args(const Command& command, const std::vector<std::string_view>& a
 
 }  // namespace
 
-bool is_utf8(std::string_view bytes) {
-  const auto byte = [&](std::size_t i) {
-    return static_cast<unsigned char>(bytes[i]);
-  };
-  for (std::size_t i = 0; i < bytes.size();) {
-    const unsigned char lead = byte(i);
-    std::size_t more = 0;
-    char32_t c = 0;
-    char32_t least = 0;
-    if (lead < 0x80) {
-      ++i;
-      continue;
-    }
-    if (lead >= 0xC2 && lead < 0xE0) {
-      more = 1, c = lead & 0x1FU, least = 0x80;
-    } else if (lead >= 0xE0 && lead < 0xF0) {
-      more = 2, c = lead & 0x0FU, least = 0x800;
-    } else if (lead >= 0xF0 && lead < 0xF5) {
-      more = 3, c = lead & 0x07U, least = 0x10000;
-    } else {
-      return false;
-    }
-    if (bytes.size() - i <= more) return false;
-    for (std::size_t k = 1; k <= more; ++k) {
-      if ((byte(i + k) & 0xC0U) != 0x80) return false;
-      c = (c << 6U) | (byte(i + k) & 0x3FU);
-    }
-    if (c < least || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) return false;
-    i += more + 1;
-  }
-  return true;
-}
-
 std::optional<rt::Data> parse_value(const rt::meta::Type& type, std::string_view text) {
   std::optional<rt::Data> value;
   if (is_enum(type)) {
@@ -175,7 +144,7 @@ std::optional<rt::Data> parse_value(const rt::meta::Type& type, std::string_view
   } else if (type.kind == Kind::Bool) {
     if (text == "true" || text == "false") value = rt::Data{text == "true"};
   } else if (type.kind == Kind::Text) {
-    if (is_utf8(text)) value = rt::Data{rt::Text{text}};
+    if (rt::unicode::is_well_formed(text)) value = rt::Data{rt::Text{text}};
   }
   if (!value) return std::nullopt;
   try {

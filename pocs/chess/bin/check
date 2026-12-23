@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The gate: bin/check [spec|apps], both when none is named. The repository's bin/check and CI run these two parts.
+#   spec   the program parses, checks and tests green, gen/ is what it builds to, page and scripts are typed, linted, tested
+#   apps   every backend passes its own gate, gives the answers of vectors/, all four play one game, and the page builds
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/lib/poc.sh
+source ../../scripts/lib/poc.sh
+
+parity() {
+  step "parity: the known answers, and one game by all" bun scripts/parity.ts
+  step "the page builds" bun scripts/build.ts
+}
+
+gate "$@"

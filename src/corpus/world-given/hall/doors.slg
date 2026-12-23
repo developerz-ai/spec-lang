@@ -1,0 +1,20 @@
+// world-given pins (module hall.doors): the other module.
+
+state open: Set[Text];
+state moves: Int = 0;
+
+@why("each move of a door is counted")
+@uses(open[name].write, moves.write)
+pub rule unlock(name: Text) = {
+  open.insert(name);
+  moves = moves + 1;
+}
+
+state rings: Int = 0;
+
+@why("one ring for a visit, however often the button is pressed")
+@idempotent(visit)
+@uses(rings.write)
+pub rule ring(visit: Int) = {
+  rings = rings + 1;
+}

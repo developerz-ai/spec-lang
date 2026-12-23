@@ -1,101 +1,126 @@
-//! IR to LIR. Each declaration is typed on its own (unknowns solved by
-//! unification inside it); a `fn`, rule or `const` without a written type
-//! is lowered first, on demand, to learn it. Anything the LIR cannot say is
-//! an error at its span (`E-UNSUPPORTED`, `E-TYPE-MISMATCH`), never a guess.
+//! IR to LIR, each declaration on its own. Every type is the one the program was given (`spec_lang_types`): nothing is
+//! typed here, so a program that is ill-typed never arrives. Anything the LIR cannot say is `E-UNSUPPORTED` at its span.
 
+mod bytes;
 mod checks;
+mod code;
+mod cond;
 mod decls;
+mod entries;
 mod expr;
+mod flows;
 mod handlers;
+mod instance;
 mod member;
+mod number;
 mod pattern;
+mod refuse;
 mod stmt;
-mod typer;
-mod zonk;
+mod worlds;
 
+use crate::eval::value::Value;
+use crate::eval::{Env, Machine};
+use crate::expand::{Tick, expand};
+use crate::node::Via;
 use crate::program::*;
 use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
-use spec_lang_ir::{ConstId, FnId, RuleId, Ty, TypeDef as IrTypeDef};
-pub(crate) use typer::{R, Typer};
+use spec_lang_ir::num::F64;
+use spec_lang_ir::{ConstId, DeclRef, EventId, FnId, RangeTy, RuleId, StateId, Ty, TyArg};
+use spec_lang_syntax::Span;
+use spec_lang_types::{Checked, Labels, TypeArg, Typed};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(crate) use code::{Code, R};
+use instance::Instances;
 
 /// Lower a whole program. Every error found is returned, deduplicated.
-pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
-    let mut low = Lowerer::new(prog);
-    let mut errors = Vec::new();
-    let mut types = Vec::new();
-    for i in 0..prog.types.len() {
-        match decls::lower_type(&mut low, ir::TypeId(id32(i))) {
-            Ok(t) => types.push(t),
-            Err(d) => errors.push(d),
-        }
+pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
+    let Checked { prog, typed, labels, .. } = program;
+    let mut errors = refuse::program(prog);
+    if !errors.is_empty() {
+        return Err(errors);
     }
-    for i in 0..prog.consts.len() {
-        if let Err(d) = low.ensure_const(ConstId(id32(i))) {
-            errors.push(d);
-        }
-    }
-    let mut states = Vec::new();
-    for i in 0..prog.states.len() {
-        match decls::lower_state(&mut low, ir::StateId(id32(i))) {
-            Ok(s) => states.push(s),
-            Err(d) => errors.push(d),
-        }
-    }
-    for i in 0..prog.fns.len() {
-        if let Err(d) = low.ensure_fn(FnId(id32(i))) {
-            errors.push(d);
-        }
-    }
-    for i in 0..prog.rules.len() {
-        if let Err(d) = low.ensure_rule(RuleId(id32(i))) {
-            errors.push(d);
-        }
-    }
-    let mut handlers = Vec::new();
-    for i in 0..prog.handlers.len() {
-        match handlers::lower_handler(&mut low, ir::HandlerId(id32(i))) {
-            Ok(h) => handlers.push(h),
-            Err(d) => errors.push(d),
-        }
-    }
-    let mut tests = Vec::new();
-    for i in 0..prog.tests.len() {
-        match checks::lower_test(&mut low, ir::TestId(id32(i))) {
-            Ok(t) => tests.push(t),
-            Err(d) => errors.push(d),
-        }
-    }
-    let mut laws = Vec::new();
-    for i in 0..prog.laws.len() {
-        match checks::lower_law(&mut low, ir::LawId(id32(i))) {
-            Ok(l) => laws.push(l),
-            Err(d) => errors.push(d),
-        }
-    }
-    // A row's expected value has the type its test gives, so a test that did not lower leaves its rows unread.
-    let checks = match errors.is_empty().then(|| checks::checks(&mut low, &tests)) {
-        Some(Ok(c)) => c,
-        Some(Err(d)) => {
-            errors.push(d);
-            Vec::new()
-        }
-        None => Vec::new(),
+    let mut low = Lowerer {
+        prog,
+        typed,
+        labels,
+        shapes: ir::Shapes::of(prog),
+        claims: Vec::new(),
+        instances: Instances::default(),
+        targs: Vec::new(),
+        flat: flat_names(prog),
+        ticks: Vec::new(),
     };
-    // Claims last: lowering one can name another.
-    let mut claims = Vec::new();
-    let mut i = 0;
-    while i < low.claims.len() {
-        match decls::lower_claim(&mut low, ClaimId(id32(i))) {
-            Ok(c) => claims.push(c),
-            Err(d) => errors.push(d),
+    let own = prog.core.ids;
+    let mut types = each(&mut errors, own.first_type.index(), |i| decls::lower_type(&mut low, ir::TypeId(i)));
+    let consts = each(&mut errors, prog.consts.len(), |i| decls::lower_const(&mut low, ConstId(i)));
+    let states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
+    let mut fns = each(&mut errors, own.first_fn.index(), |i| decls::lower_fn(&mut low, FnId(i)));
+    let mut rules = each(&mut errors, own.first_rule.index(), |i| decls::lower_rule(&mut low, RuleId(i)));
+    if prog.laws.iter().any(|l| checks::traces_crash(prog, l)) {
+        // A step of a trace can be one. Behind the program's rules it has the number that it has in the source's tree.
+        if own.crash == own.first_rule {
+            rules.push(decls::crash(&mut low));
+        } else {
+            errors.push(Diag::unsupported(prog.rule(own.crash).info.span, "a crash behind another rule of core"));
         }
-        i += 1;
     }
-    let consts: Vec<Const> = low.consts.iter_mut().filter_map(Option::take).collect();
-    let fns: Vec<Func> = low.fns.iter_mut().filter_map(Option::take).collect();
-    let rules: Vec<Rule> = low.rules.iter_mut().filter_map(Option::take).collect();
+    let events = each(&mut errors, prog.events.len(), |i| decls::lower_event(&mut low, EventId(i)));
+    let handlers =
+        each(&mut errors, own.first_handler.index(), |i| handlers::lower_handler(&mut low, ir::HandlerId(i)));
+    // An arm takes what its operation does, so a handler that did not lower leaves its pretends unread.
+    let read = if handlers.len() == own.first_handler.index() { prog.pretends.len() } else { 0 };
+    let pretends = each(&mut errors, read, |i| handlers::lower_pretend(&mut low, ir::PretendId(i), &handlers));
+    let flows = each(&mut errors, prog.flows.len(), |i| flows::lower_flow(&mut low, ir::FlowId(i)));
+    let asks = (0..).map(ir::StateId).zip(&prog.states).filter(|(_, s)| !s.access.is_empty());
+    let rows = asks.map(|(state, s)| Rows { state, grants: s.access.clone() }).collect();
+    let queries = (0..).map(ir::FnId).zip(&prog.fns).filter(|(_, f)| !f.access.is_empty()).map(|(id, _)| id).collect();
+    let tests = each(&mut errors, prog.tests.len(), |i| checks::lower_test(&mut low, ir::TestId(i)));
+    let laws = each(&mut errors, prog.laws.len(), |i| checks::lower_law(&mut low, ir::LawId(i)));
+    let checks = checks::checks(&mut low).unwrap_or_else(|d| {
+        errors.push(d);
+        Vec::new()
+    });
+    // Claims and what is made on demand come last: lowering one can name another.
+    let mut claims = Vec::new();
+    let (mut claim, mut ty, mut func) = (0, 0, 0);
+    loop {
+        if claim < low.claims.len() {
+            keep(&mut errors, &mut claims, decls::lower_claim(&mut low, ClaimId(id32(claim))));
+            claim += 1;
+        } else if let Some((of, args)) = low.instances.types.get(ty).cloned() {
+            low.targs = args;
+            errors.extend(refuse::word(prog, DeclRef::Type(of)));
+            keep(&mut errors, &mut types, decls::lower_type(&mut low, of));
+            ty += 1;
+        } else if let Some((of, args)) = low.instances.fns.get(func).cloned() {
+            low.targs = args;
+            errors.extend(refuse::word(prog, DeclRef::Fn(of)));
+            keep(&mut errors, &mut fns, decls::lower_fn(&mut low, of));
+            func += 1;
+        } else {
+            break;
+        }
+        if low.instances.too_many() {
+            errors.push(Diag::new(
+                spec_lang_diag::Severity::Error,
+                "E-UNSUPPORTED",
+                "unsupported: so many type arguments",
+            ));
+            break;
+        }
+    }
+    let made = types.iter_mut().skip(own.first_type.index()).map(|t| &mut t.info);
+    let made = made.chain(fns.iter_mut().skip(own.first_fn.index()).map(|f| &mut f.info));
+    let made = made.map(|info| (&mut info.module, info.span));
+    let modules = modules(prog, made.chain(claims.iter_mut().map(|c| (&mut c.module, c.body.span))).collect());
+    let modules = modules.unwrap_or_else(|d| {
+        errors.push(d);
+        Vec::new()
+    });
     if !errors.is_empty() {
         let mut seen = Vec::new();
         errors.retain(|d: &Diag| {
@@ -106,17 +131,9 @@ pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
         });
         return Err(errors);
     }
+    let ticks = std::mem::take(&mut low.ticks);
     let mut lir = Lir {
-        modules: prog
-            .modules
-            .iter()
-            .map(|m| Module {
-                id: m.id,
-                name: m.name.clone(),
-                path: m.path.clone(),
-                vocabularies: m.vocabularies.clone(),
-            })
-            .collect(),
+        modules,
         types,
         claims,
         consts,
@@ -128,20 +145,89 @@ pub fn lower(prog: &ir::Program) -> Result<Lir, Vec<Diag>> {
         checks,
         apps: Vec::new(),
         handlers,
+        pretends,
+        events,
+        // The lowering takes no form yet that would fill these.
+        flows,
+        rows,
+        queries,
+        kernel: None,
+        durations: Vec::new(),
+        patterns: Vec::new(),
+        kinds: Vec::new(),
+        vias: vec![Vec::new()],
         option_type: prog.option_type,
         result_type: prog.result_type,
-        libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), dir: l.dir.clone() }).collect(),
+        libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), from: l.from.clone() }).collect(),
         sources: copy_sources(&prog.sources),
+        labels: labels.clone(),
     };
+    expand(&mut lir, ticks)?;
+    let mut errors: Vec<Diag> = Vec::new();
+    for l in lir.laws.iter().filter(|l| l.beside.is_some() && !l.only_calls()) {
+        let what = "a law over two traces in which more happens than calls";
+        errors.push(Diag::unsupported(l.info.span, what).with_decl(l.info.qualified.clone()));
+    }
+    if lir.tests.iter().any(|t| t.given.len() > 1) {
+        worlds::settle(&mut lir)?;
+    }
+    if lir.laws.iter().any(|l| l.timed) {
+        lir.durations = durations(prog, &lir);
+    }
+    crate::names::instances(&mut lir);
     let facts = crate::facts::Facts::of(&lir);
-    let mut errors = Vec::new();
     for a in &prog.apps {
         match crate::manifest_of::manifest(prog, &facts, a) {
             Ok(m) => lir.apps.push(m),
             Err(d) => errors.push(d.with_decl(prog.qualified(&a.info))),
         }
     }
-    if errors.is_empty() { Ok(lir) } else { Err(errors) }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let intervals = crate::facts::bounds::mark(&mut lir);
+    crate::trust::trust(&mut lir, &intervals);
+    Ok(lir)
+}
+
+/// The modules of the program, and behind them each library of nothing but words of which something is in `made`: the
+/// modules that types, functions and claims stand in, which get the number it has here.
+fn modules(prog: &ir::Program, mut made: Vec<(&mut ir::ModuleId, Span)>) -> R<Vec<Module>> {
+    let module = |m: &ir::Module, id: ir::ModuleId| Module {
+        id,
+        name: m.name.clone(),
+        path: m.path.clone(),
+        vocabularies: m.vocabularies.clone(),
+    };
+    let mut out: Vec<Module> = prog.modules.iter().filter(|m| !m.is_words_only()).map(|m| module(m, m.id)).collect();
+    // They are the last, so no number given here is that of a later one.
+    for words in prog.modules.iter().filter(|m| m.is_words_only()) {
+        let id = ir::ModuleId(id32(out.len()));
+        let mut first = None;
+        for (m, span) in made.iter_mut().filter(|(m, _)| **m == words.id) {
+            **m = id;
+            first = first.or(Some(*span));
+        }
+        let Some(first) = first else { continue };
+        if out.iter().any(|m| m.name == words.name) {
+            return Err(Diag::unsupported(first, format!("a module with the name of the library `{}`", words.name)));
+        }
+        out.push(module(words, id));
+    }
+    Ok(out)
+}
+
+/// The lengths of time a trace may let pass (`README.md`, Lengths). A constant without a value fails where it is read.
+fn durations(prog: &ir::Program, lir: &Lir) -> Vec<i128> {
+    let mut all = prog.lengths();
+    all.insert(0);
+    let mut m = Machine::nowhere(lir);
+    let own = prog.own().filter_map(|d| if let DeclRef::Const(c) = d { Some(lir.constant(c)) } else { None });
+    all.extend(own.filter(|c| c.ty == LTy::Time).filter_map(|c| match m.eval(&mut Env::default(), &c.value) {
+        Ok(Value::Time(t)) => Some(t),
+        _ => None,
+    }));
+    all.into_iter().collect()
 }
 
 /// The program's files again, for [`Lir::sources`].
@@ -159,18 +245,27 @@ pub(crate) fn id32(i: usize) -> u32 {
     u32::try_from(i).unwrap_or(u32::MAX)
 }
 
-/// Where a lazily lowered declaration stands.
-#[derive(Clone, Debug)]
-enum Slot {
-    Todo,
-    Busy,
-    Done(LTy),
-    Failed(Box<Diag>),
+fn keep<T>(errors: &mut Vec<Diag>, out: &mut Vec<T>, lowered: R<T>) {
+    match lowered {
+        Ok(x) => out.push(x),
+        Err(d) => errors.push(d),
+    }
+}
+
+/// Declarations `0..n` lowered in their order, without those that have an error.
+fn each<T>(errors: &mut Vec<Diag>, n: usize, mut lower: impl FnMut(u32) -> R<T>) -> Vec<T> {
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        keep(errors, &mut out, lower(id32(i)));
+    }
+    out
 }
 
 /// A claim found while building a declared type.
 #[derive(Debug)]
 pub(crate) struct ClaimSlot<'p> {
+    /// Which claim of the program it is. Here claims are numbered by first use.
+    pub(crate) of: ir::ClaimUse,
     pub(crate) src: &'p ir::Claim,
     pub(crate) self_ty: LTy,
 }
@@ -179,213 +274,179 @@ pub(crate) struct ClaimSlot<'p> {
 #[derive(Debug)]
 pub(crate) struct Lowerer<'p> {
     pub(crate) prog: &'p ir::Program,
+    pub(crate) typed: &'p Typed,
+    pub(crate) labels: &'p Labels,
     pub(crate) shapes: ir::Shapes,
     pub(crate) claims: Vec<ClaimSlot<'p>>,
-    fn_slots: Vec<Slot>,
-    rule_slots: Vec<Slot>,
-    const_slots: Vec<Slot>,
-    pub(crate) fns: Vec<Option<Func>>,
-    pub(crate) rules: Vec<Option<Rule>>,
-    pub(crate) consts: Vec<Option<Const>>,
+    pub(crate) instances: Instances,
+    /// What the type parameters of the declaration being lowered stand for; none of a generic one, which is no body.
+    pub(crate) targs: Vec<TypeArg>,
+    /// The triggers met so far that fall due by themselves.
+    pub(crate) ticks: Vec<Tick>,
+    /// What a part of a use of a kind, `Taken.status`, or a member of a type is called as one word: `Taken_status`.
+    flat: BTreeMap<(ir::ModuleId, &'p str), String>,
+}
+
+/// One word for each name with a dot, which no other declaration of its module has.
+fn flat_names(prog: &ir::Program) -> BTreeMap<(ir::ModuleId, &str), String> {
+    let all: Vec<&ir::DeclInfo> = prog.own().map(|d| prog.info(d)).collect();
+    let mut taken: BTreeSet<(ir::ModuleId, String)> = all.iter().map(|i| (i.module, i.name.clone())).collect();
+    let mut out = BTreeMap::new();
+    for i in all.iter().filter(|i| i.name.contains('.')) {
+        let mut name = i.name.replace('.', "_");
+        while !taken.insert((i.module, name.clone())) {
+            name.push('_');
+        }
+        out.insert((i.module, i.name.as_str()), name);
+    }
+    out
 }
 
 impl<'p> Lowerer<'p> {
-    fn new(prog: &'p ir::Program) -> Self {
-        Lowerer {
-            prog,
-            shapes: ir::Shapes::of(prog),
-            claims: Vec::new(),
-            fn_slots: vec![Slot::Todo; prog.fns.len()],
-            rule_slots: vec![Slot::Todo; prog.rules.len()],
-            const_slots: vec![Slot::Todo; prog.consts.len()],
-            fns: (0..prog.fns.len()).map(|_| None).collect(),
-            rules: (0..prog.rules.len()).map(|_| None).collect(),
-            consts: (0..prog.consts.len()).map(|_| None).collect(),
+    pub(crate) fn info(&mut self, i: &ir::DeclInfo) -> Info {
+        let prog = self.prog;
+        let targs = self.targs.clone();
+        let args: Vec<LTy> = targs.iter().filter_map(|a| self.lty(a.ty()?)).collect();
+        let mut qualified = prog.qualified(i);
+        if !args.is_empty() {
+            let named = |d: DeclRef| prog.qualified(prog.info(d));
+            let text = ir::TyText { p: prog, name: &named, claim: &str::to_string };
+            let written: Vec<String> = self.written_args().iter().filter_map(TyArg::ty).map(|t| text.ty(t)).collect();
+            qualified = format!("{qualified}[{}]", written.join(", "));
         }
-    }
-
-    pub(crate) fn info(&self, i: &ir::DeclInfo) -> Info {
         Info {
             module: i.module,
-            name: i.name.clone(),
-            qualified: self.prog.qualified(i),
+            name: self.flat.get(&(i.module, i.name.as_str())).unwrap_or(&i.name).clone(),
+            qualified,
             is_pub: i.is_pub,
             why: i.why.clone(),
             span: i.span,
+            args,
+            assume: i.assume.as_ref().map(|a| a.reason.clone()),
+            // `refuse::declaration` lets nothing through that would fill these.
+            place: None,
+            notes: Vec::new(),
+            labels: kinds(ir::LabelSet::of(&i.labels).join(self.labels.at(i.name_span))),
+            via: Via::default(),
         }
     }
 
     /// A declared type with its claims erased.
-    pub(crate) fn erase(&self, t: &Ty) -> LTy {
-        match t {
-            Ty::Unit => LTy::Unit,
-            Ty::Bool => LTy::Bool,
-            Ty::Int | Ty::Range { .. } => LTy::Int,
-            Ty::Text => LTy::Text,
-            Ty::Named(id) => match &self.prog.ty(*id).def {
-                IrTypeDef::Alias(a) => self.erase(a),
-                IrTypeDef::Rules(rs) => LTy::Event(rs.clone()),
-                _ => LTy::Named(*id),
-            },
-            Ty::Option(x) => LTy::option(self.erase(x)),
-            Ty::List(x) => LTy::list(self.erase(x)),
-            Ty::Set(x) => LTy::set(self.erase(x)),
-            Ty::Map(k, v) => LTy::map(self.erase(k), self.erase(v)),
-            Ty::Tuple(ts) => LTy::Tuple(ts.iter().map(|x| self.erase(x)).collect()),
-            Ty::Where(b, _) => self.erase(b),
-            Ty::Trace(rs) => LTy::Trace(rs.clone()),
-        }
+    pub(crate) fn erase(&mut self, t: &Ty) -> LTy {
+        let t = spec_lang_types::erase(self.prog, t, &self.targs);
+        // `refuse::types` lets through none that is no type here.
+        self.lty(&t).unwrap_or(LTy::Never)
     }
 
     /// A declared type, its claims interned.
-    pub(crate) fn dty(&mut self, t: &'p Ty) -> DTy {
+    pub(crate) fn dty(&mut self, t: &Ty) -> DTy {
         match t {
             Ty::Unit => DTy::Unit,
             Ty::Bool => DTy::Bool,
             Ty::Int => DTy::Int,
             Ty::Text => DTy::Text,
-            Ty::Named(id) => DTy::Named(*id),
+            Ty::Time => DTy::Time,
+            Ty::Date => DTy::Date,
+            Ty::Bytes => DTy::Bytes,
+            Ty::Token => DTy::Token,
+            Ty::Float => DTy::Float,
+            Ty::Word(w) => DTy::Word(*w),
+            Ty::Decimal(_) => number::digits(t).map_or(DTy::Exact, |scale| DTy::Decimal { scale }),
+            Ty::Qty(of, unit) => {
+                let of = match &**of {
+                    Ty::Decimal(_) => number::digits(t).map_or(DTy::Exact, |scale| DTy::Decimal { scale }),
+                    of => self.dty(of),
+                };
+                DTy::Qty(Box::new(of), unit.clone())
+            }
+            Ty::Named(id, args) => {
+                let args = args.iter().map(|a| spec_lang_types::arg(self.prog, a, &self.targs)).collect();
+                DTy::Named(self.type_instance(*id, args))
+            }
+            Ty::Param(i) => match self.written_args().get(*i as usize).and_then(TyArg::ty) {
+                Some(t) => self.dty(t),
+                None => DTy::Unit,
+            },
+            Ty::Func(params, result) => {
+                DTy::Func(params.iter().map(|x| self.erase(x)).collect(), Box::new(self.erase(result)))
+            }
             Ty::Option(x) => DTy::Option(Box::new(self.dty(x))),
             Ty::List(x) => DTy::List(Box::new(self.dty(x))),
             Ty::Set(x) => DTy::Set(Box::new(self.dty(x))),
             Ty::Map(k, v) => DTy::Map(Box::new(self.dty(k)), Box::new(self.dty(v))),
             Ty::Tuple(ts) => DTy::Tuple(ts.iter().map(|x| self.dty(x)).collect()),
-            Ty::Range { lo, hi, inclusive } => DTy::Range { lo: *lo, hi: *hi, inclusive: *inclusive },
+            Ty::Range(r) => self.range(r),
+            Ty::Len(of, lo, hi) => {
+                // Lowering has read both as numbers of 32 bits.
+                let size = |n: &ir::Size| n.known().and_then(|n| u64::try_from(n).ok()).unwrap_or_default();
+                DTy::Len { of: Box::new(self.dty(of)), lo: size(lo), hi: size(hi) }
+            }
             Ty::Where(b, c) => {
                 let base = self.dty(b);
-                DTy::Where(Box::new(base), self.claim(b, c))
+                DTy::Where(Box::new(base), self.claim(c))
             }
-            Ty::Trace(rs) => DTy::Trace(rs.clone()),
+            Ty::Trace(set) => DTy::Trace(set.rules.clone()),
+            Ty::Id(_) => {
+                if let LTy::Id(of) = self.erase(t) {
+                    DTy::Id(of)
+                } else {
+                    DTy::Unit
+                }
+            }
+            // `refuse::types` lets none of these through.
+            Ty::Regex | Ty::Url | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) | Ty::Array(..) => {
+                DTy::Unit
+            }
         }
     }
 
-    /// The claim `c` on values of `base`, interned.
-    fn claim(&mut self, base: &'p Ty, c: &'p ir::Claim) -> ClaimId {
-        let i = self.claims.iter().position(|s| std::ptr::eq(s.src, c) || s.src == c).unwrap_or_else(|| {
-            let self_ty = self.erase(base);
-            self.claims.push(ClaimSlot { src: c, self_ty });
+    /// `lo..=hi` as a type: its ends as values of it are stored. The front end takes no other end.
+    fn range(&mut self, r: &RangeTy) -> DTy {
+        let (ends, inclusive) = ([r.lo, r.hi], r.inclusive);
+        let digits = match &r.base {
+            Ty::Int | Ty::Time => Some(0),
+            base => number::digits(base),
+        };
+        let Some(digits) = digits else {
+            let [lo, hi] = ends.map(|end| F64::ratio(end.num(), end.den()));
+            return DTy::FloatRange { of: Box::new(self.dty(&r.base)), lo, hi, inclusive };
+        };
+        let [lo, hi] = ends.map(|end| end.exactly(digits).unwrap_or_default());
+        match &r.base {
+            Ty::Int => DTy::Range { lo, hi, inclusive },
+            base => DTy::Between { of: Box::new(self.dty(base)), lo, hi, inclusive },
+        }
+    }
+
+    /// A claim of the program, interned: one of a generic declaration once for each instance.
+    fn claim(&mut self, of: &ir::ClaimUse) -> ClaimId {
+        let own = self.written_args();
+        let of = ir::ClaimUse { id: of.id, args: of.args.iter().map(|a| a.subst(&own)).collect() };
+        let i = self.claims.iter().position(|s| s.of == of).unwrap_or_else(|| {
+            let src = self.prog.claim(of.id);
+            let self_ty = self.erase(&src.self_ty.subst(&of.args));
+            self.claims.push(ClaimSlot { of, src, self_ty });
             self.claims.len() - 1
         });
         ClaimId(id32(i))
     }
 
     /// A declared type without its aliases and claims, and those claims, the innermost first.
-    pub(crate) fn open(&mut self, t: &'p Ty) -> (&'p Ty, Vec<ClaimId>) {
-        match t {
-            Ty::Where(b, c) => {
-                let (inner, mut claims) = self.open(b);
-                claims.push(self.claim(b, c));
-                (inner, claims)
-            }
-            Ty::Named(id) => match &self.prog.ty(*id).def {
-                IrTypeDef::Alias(a) => self.open(a),
-                _ => (t, Vec::new()),
-            },
-            _ => (t, Vec::new()),
-        }
+    pub(crate) fn open(&mut self, t: impl Into<Cow<'p, Ty>>) -> (Cow<'p, Ty>, Vec<ClaimId>) {
+        let (inner, claims) = ir::open(self.prog, t);
+        (inner, claims.iter().map(|c| self.claim(c)).collect())
     }
 
-    /// A type as source writes it, for messages.
-    pub(crate) fn show_ty(&self, t: &LTy) -> String {
-        crate::print::text::ty(self.prog, t)
-    }
-
-    pub(crate) fn fn_result(&mut self, f: FnId) -> R<LTy> {
-        if let Some(t) = &self.prog.func(f).result {
+    /// What `d` gives: the type it writes, or that of its body.
+    pub(crate) fn result(&mut self, d: DeclRef, written: Option<&Ty>) -> R<LTy> {
+        if let Some(t) = written {
             return Ok(self.erase(t));
         }
-        self.ensure_fn(f)?;
-        self.done(&self.fn_slots[f.index()], &self.prog.func(f).info)
-    }
-
-    pub(crate) fn rule_result(&mut self, r: RuleId) -> R<LTy> {
-        if let Some(t) = &self.prog.rule(r).result {
-            return Ok(self.erase(t));
-        }
-        self.ensure_rule(r)?;
-        self.done(&self.rule_slots[r.index()], &self.prog.rule(r).info)
-    }
-
-    pub(crate) fn const_ty(&mut self, c: ConstId) -> R<LTy> {
-        if let Some(t) = &self.prog.constant(c).ty {
-            return Ok(self.erase(t));
-        }
-        self.ensure_const(c)?;
-        self.done(&self.const_slots[c.index()], &self.prog.constant(c).info)
-    }
-
-    fn done(&self, s: &Slot, info: &ir::DeclInfo) -> R<LTy> {
-        match s {
-            Slot::Done(t) => Ok(t.clone()),
-            Slot::Failed(d) => Err((**d).clone()),
-            Slot::Todo | Slot::Busy => Err(Diag::unsupported(
-                info.name_span,
-                "a declaration whose type depends on itself: write its result type",
-            )
-            .with_decl(self.prog.qualified(info))),
-        }
-    }
-
-    pub(crate) fn ensure_fn(&mut self, f: FnId) -> R<()> {
-        match &self.fn_slots[f.index()] {
-            Slot::Done(_) => return Ok(()),
-            Slot::Failed(d) => return Err((**d).clone()),
-            Slot::Busy => return self.done(&Slot::Busy, &self.prog.func(f).info).map(|_| ()),
-            Slot::Todo => {}
-        }
-        self.fn_slots[f.index()] = Slot::Busy;
-        match decls::lower_fn(self, f) {
-            Ok(func) => {
-                self.fn_slots[f.index()] = Slot::Done(func.result.clone());
-                self.fns[f.index()] = Some(func);
-                Ok(())
-            }
-            Err(d) => {
-                self.fn_slots[f.index()] = Slot::Failed(Box::new(d.clone()));
-                Err(d)
-            }
-        }
-    }
-
-    pub(crate) fn ensure_rule(&mut self, r: RuleId) -> R<()> {
-        match &self.rule_slots[r.index()] {
-            Slot::Done(_) => return Ok(()),
-            Slot::Failed(d) => return Err((**d).clone()),
-            Slot::Busy => return self.done(&Slot::Busy, &self.prog.rule(r).info).map(|_| ()),
-            Slot::Todo => {}
-        }
-        self.rule_slots[r.index()] = Slot::Busy;
-        match decls::lower_rule(self, r) {
-            Ok(rule) => {
-                self.rule_slots[r.index()] = Slot::Done(rule.result.clone());
-                self.rules[r.index()] = Some(rule);
-                Ok(())
-            }
-            Err(d) => {
-                self.rule_slots[r.index()] = Slot::Failed(Box::new(d.clone()));
-                Err(d)
-            }
-        }
-    }
-
-    pub(crate) fn ensure_const(&mut self, c: ConstId) -> R<()> {
-        match &self.const_slots[c.index()] {
-            Slot::Done(_) => return Ok(()),
-            Slot::Failed(d) => return Err((**d).clone()),
-            Slot::Busy => return self.done(&Slot::Busy, &self.prog.constant(c).info).map(|_| ()),
-            Slot::Todo => {}
-        }
-        self.const_slots[c.index()] = Slot::Busy;
-        match decls::lower_const(self, c) {
-            Ok(k) => {
-                self.const_slots[c.index()] = Slot::Done(k.ty.clone());
-                self.consts[c.index()] = Some(k);
-                Ok(())
-            }
-            Err(d) => {
-                self.const_slots[c.index()] = Slot::Failed(Box::new(d.clone()));
-                Err(d)
-            }
-        }
+        let typed = self.typed;
+        let given = typed.results.get(&d).and_then(|t| self.lty(t));
+        given.ok_or_else(|| {
+            let info = self.prog.info(d);
+            Diag::unsupported(info.name_span, "the type this declaration gives").with_decl(self.prog.qualified(info))
+        })
     }
 }

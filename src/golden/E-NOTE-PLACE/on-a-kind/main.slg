@@ -1,0 +1,5 @@
+// A note that the kind does not read goes to what the use declares, here a type, if it may stand there.
+use errors;
+
+@guard(true else Full) //~ E-NOTE-PLACE
+error Taken(n: Int) = "a";

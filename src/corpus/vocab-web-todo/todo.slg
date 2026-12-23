@@ -1,0 +1,99 @@
+// A to-do list and its page: `entity`, `query` and `page` of `libs/web`. A page is a value, what is pressed on it is a value
+// too, and the rule that does it asks for itself whether it may.
+use web;
+
+@why("a user tracks only their own work")
+@index(owner, done, due)
+entity Task(
+  owner: Id[User],
+  title: Text where self.size in 1..=200,
+  due: Option[Time] = none,
+  done: Bool = false,
+);
+
+@why("a task is of whoever writes it down")
+@uses(Task[Id.fresh()].write, random.read)
+pub rule create(
+  by: Id[User],
+  title: Text where self.size in 1..=200,
+  due: Option[Time] = none,
+) -> Id[Task] = Task.add(by, title: title, due: due);
+
+@why("only the owner says that it is done")
+@access(Task[id].owner == by)
+@uses(Task[id].write)
+pub rule complete(by: Id[User], id: Id[Task]) -> Task = {
+  Task[id].done = true;
+  return Task[id];
+}
+
+@why("what is left to do, what is due first on top")
+@live
+@page(20)
+pub query mine(by: Id[User]) -> List[Task] =
+  Task.values.filter(it.owner == by and not it.done).sort(it.due);
+
+@why("what can be pressed; who pressed it is never a part of it")
+type Act = Create(title: Text, due: Option[Time]) | Complete(id: Id[Task]);
+
+@why("does what was pressed, for whoever the session says it was")
+@access(true)
+@fails(NoTitle)
+@uses(Task.write, random.read)
+pub rule press(by: Id[User], act: Act) = {
+  match act {
+    Create(title, due) => {
+      if not (title.size in 1..=200) { fail NoTitle; }
+      create(by, title: title, due: due);
+    }
+    Complete(id) => { complete(by, id: id); }
+  }
+}
+
+@at("/")
+page Dashboard(by: Id[User], tasks: List[Task] = mine(by)) -> View[Act] = Column([
+  Heading("Today"),
+  Form("Add", press: Create("", due: none)),
+  if tasks == [] then Words("Nothing due")
+    else Column(tasks.map(Check(it.title, on: it.done, press: Complete(it.id)))),
+]);
+
+const ana: Id[User] = Id(1);
+
+const bob: Id[User] = Id(2);
+
+test ana_works_through_her_page = {
+  press(ana, act: Create("milk", due: none));
+  let milk = mine(ana).first.id;
+  assert web.acts(Dashboard(ana)) == [Create("", due: none), Complete(milk)];
+  press(ana, act: Complete(milk));
+  assert Dashboard(ana)
+    == Column([Heading("Today"), Form("Add", press: Create("", due: none)), Words("Nothing due")]);
+}
+
+@why("bob's page does not show it, and that protects nothing: the rule does")
+test nobody_presses_for_another = {
+  let milk = create(ana, title: "milk");
+  assert not (Complete(milk) in web.acts(Dashboard(bob)));
+  press(bob, act: Complete(milk)) -> fail NotFound;
+  assert not Task[milk].done;
+}
+
+test what_is_gone_is_refused_by_name = {
+  press(ana, act: Complete(Id(9))) -> fail NotFound;
+  press(ana, act: Create("", due: none)) -> fail NoTitle;
+  assert Task.size == 0;
+}
+
+@why("whatever a page offers can be done, by whoever sees it; what is pressed without a title is refused by name")
+test what_is_offered_can_be_done(titles: List[Text where self.size in 1..=9], others: 0..=3) = {
+  for title in titles { create(ana, title: title); }
+  for n in 0..<others { create(bob, title: "{n}"); }
+  let offered = web.acts(Dashboard(ana)).drop(1);
+  assert offered.size == titles.size;
+  for act in offered { press(ana, act: act); }
+  assert web.acts(Dashboard(ana)).size == 1 and web.acts(Dashboard(bob)).size == 1 + others;
+}
+
+@target(ultimate)
+app Todo(rules: [press], pages: [Dashboard]);

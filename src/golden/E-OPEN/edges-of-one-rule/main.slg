@@ -1,0 +1,18 @@
+// Who may call is asked before the rule runs, and which of the two edges it takes is known only after.
+
+type Status = Open | Done | Shut;
+type Task(status: Status);
+
+state tasks: Map[1..=3, Task];
+
+fn boss(by: 1..=9) -> Bool = by == 1;
+fn known(by: 1..=9) -> Bool = by < 5;
+
+rule finish(by: 1..=9, id: 1..=3, well: Bool) = {
+  tasks[id].status = if well then Done else Shut;
+}
+
+@edge(Open -> Done, via: finish, by: known)
+@edge(Open -> Shut, via: finish, by: boss) //~ E-OPEN
+@edge(Done -> Shut, via: finish, by: boss)
+flow Life(at: Task.status);

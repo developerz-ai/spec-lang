@@ -1,0 +1,17 @@
+// A device is one thing: two parents that left it each another way are no world, and neither is a register given twice.
+use kernel;
+@mmio(0x1000)
+layout Uart(@ro lsr: u8, @wo thr: u8);
+@mmio(0x2000)
+layout Timer(count: u32);
+rule say(b: u8) = machine { Uart.thr.write(b); }
+rule wait(n: u32) = machine { Timer.count.write(n); }
+test one = { say(1); }
+test two = { say(2); }
+test timed = { wait(5); }
+@given(one, two) //~ E-WORLD
+test both = { assert Uart.writes.size == 2; }
+@given(Uart.lsr -> 1, Uart.lsr -> 2) //~ E-WORLD
+test one_register_twice = { assert Uart.writes == []; }
+@given(one, timed, Uart.lsr -> 3)
+test each_its_own = { assert Uart.writes == [("thr", 1)] and Timer.writes == [("count", 5)]; }

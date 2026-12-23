@@ -123,7 +123,7 @@ The printers are general: they know no program and no library ([009](../../docs/
 | | Rust | TypeScript (Bun) | Ruby | C++ |
 |---|---|---|---|---|
 | `spec-lang build`, one run | 39 ms | 14 ms | 4 ms | 189 ms |
-| Parity | 68/68 | 68/68 | 68/68 | 68/68 |
+| Parity, on 2026-12-22 | 75/75 | 75/75 | 75/75 | 75/75 |
 | median per command, generated against hand-written | 0.5 against 0.3 ms | 5.0 against 4.1 ms | 39.1 against 34.2 ms | 0.8 against 0.2 ms |
 | `stats` on 100,000 tasks, generated against hand-written | 487 against 18 ms | 8,449 against 129 ms | 2,497 against 873 ms | 376 against 23 ms |
 | the same with the replaced emitters, measured earlier | 23.6 against 20.5 ms | 179 against 143 ms | 1.45 against 0.97 s | 29.3 against 27.1 ms |

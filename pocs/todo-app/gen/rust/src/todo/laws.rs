@@ -13,10 +13,10 @@ pub type Change = crate::machine::Event;
 pub fn numbers_below_next(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> {
+        |w: &crate::machine::World| -> R<bool> {
             rt::list::all(
                 &w.tasks.keys().cloned().collect::<Vec<_>>(),
-                |it: Int| -> R<bool> { Ok(it < w.next_no) },
+                |&it: &Int| -> R<bool> { Ok(it < w.next_no) },
             )
         },
     )
@@ -28,7 +28,7 @@ pub fn numbers_below_next(_m: &mut Machine, t: crate::machine::Trace) -> R<bool>
 pub fn next_only_grows(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
-        |it: crate::machine::Step| -> R<bool> {
+        |it: &crate::machine::Step| -> R<bool> {
             Ok(it.after.next_no >= it.before.next_no)
         },
     )
@@ -40,9 +40,9 @@ pub fn next_only_grows(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 pub fn others_untouched(_m: &mut Machine, t: crate::machine::Trace, k: Int) -> R<bool> {
     rt::list::all(
         &t.steps,
-        |s: crate::machine::Step| -> R<bool> {
+        |s: &crate::machine::Step| -> R<bool> {
             Ok(
-                !(match &s.event {
+                (match &s.event {
                     crate::machine::Event::Done { no: x, .. } => *x,
                     crate::machine::Event::Reopen { no: x, .. } => *x,
                     crate::machine::Event::Rename { no: x, .. } => *x,
@@ -53,9 +53,9 @@ pub fn others_untouched(_m: &mut Machine, t: crate::machine::Trace, k: Int) -> R
                             rt::stop("E-TYPE-MISMATCH", "the event has no argument `no`"),
                         );
                     }
-                } != k)
-                    || (rt::list::map_get(&s.after.tasks, &k)
-                        == rt::list::map_get(&s.before.tasks, &k)),
+                } == k)
+                    || rt::list::map_get(&s.after.tasks, &k)
+                        == rt::list::map_get(&s.before.tasks, &k),
             )
         },
     )
@@ -68,12 +68,12 @@ pub fn clear_keeps_every_open_task(
 ) -> R<bool> {
     rt::list::all(
         &t.steps,
-        |s: crate::machine::Step| -> R<bool> {
+        |s: &crate::machine::Step| -> R<bool> {
             Ok(
-                !(matches!(&s.event, crate::machine::Event::Clear { .. }))
+                (!(matches!(&s.event, crate::machine::Event::Clear { .. })))
                     || (rt::list::all(
                         &s.after.tasks.values().cloned().collect::<Vec<_>>(),
-                        |it: crate::todo::model::Task| -> R<bool> {
+                        |it: &crate::todo::model::Task| -> R<bool> {
                             Ok(it.status == crate::todo::model::Status::Open)
                         },
                     )?
@@ -81,7 +81,7 @@ pub fn clear_keeps_every_open_task(
                             == rt::int::count(
                                 rt::list::filter(
                                         &s.before.tasks.values().cloned().collect::<Vec<_>>(),
-                                        |it: crate::todo::model::Task| -> R<bool> {
+                                        |it: &crate::todo::model::Task| -> R<bool> {
                                             Ok(it.status == crate::todo::model::Status::Open)
                                         },
                                     )?
@@ -96,7 +96,7 @@ pub fn clear_keeps_every_open_task(
 pub fn reads_change_nothing(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
-        |it: crate::machine::Step| -> R<bool> { Ok(it.after == it.before) },
+        |it: &crate::machine::Step| -> R<bool> { Ok(it.after == it.before) },
     )
 }
 
@@ -106,11 +106,8 @@ pub fn reads_change_nothing(_m: &mut Machine, t: crate::machine::Trace) -> R<boo
 pub fn refusal_changes_nothing(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
-        |s: crate::machine::Step| -> R<bool> {
-            Ok(
-                !(matches!(&s.reply, crate::machine::Reply::Err(_)))
-                    || (s.after == s.before),
-            )
+        |s: &crate::machine::Step| -> R<bool> {
+            Ok(!(s.reply.is_err()) || s.after == s.before)
         },
     )
 }
@@ -121,10 +118,10 @@ pub fn refusal_changes_nothing(_m: &mut Machine, t: crate::machine::Trace) -> R<
 pub fn stored_under_its_number(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: crate::machine::World| -> R<bool> {
+        |w: &crate::machine::World| -> R<bool> {
             rt::list::all(
                 &w.tasks.keys().cloned().collect::<Vec<_>>(),
-                |k: Int| -> R<bool> { Ok(rt::list::map_at(&w.tasks, &k)?.no == k) },
+                |&k: &Int| -> R<bool> { Ok(rt::list::map_at(&w.tasks, &k)?.no == k) },
             )
         },
     )

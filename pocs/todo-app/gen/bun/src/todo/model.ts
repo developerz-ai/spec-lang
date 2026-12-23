@@ -66,7 +66,7 @@ export function isTitle(t: string): boolean {
   return (
     rt.textSize(rt.trim(t)) >= 1n &&
     rt.textSize(t) <= 200n &&
-    rt.bytes(t).every((it: bigint) => it >= 32n && it !== 127n) &&
+    rt.byteList(rt.utf8(t)).every((it: bigint) => it >= 32n && it !== 127n) &&
     !t.includes("") &&
     !t.includes("\u2028") &&
     !t.includes("\u2029")
@@ -76,15 +76,10 @@ export function isTitle(t: string): boolean {
 /** fn is_tag (todo/model.slg:21): a tag is typed in a shell without quotes, and never reads as a flag */
 export function isTag(t: string): boolean {
   return (
-    (() => {
-      const left: bigint = 1n;
-      const right: bigint = rt.textSize(t);
-      if (!(left <= right)) return false;
-      const right2: bigint = 32n;
-      if (!(right <= right2)) return false;
-      return true;
-    })() &&
-    rt.bytes(t).every((it: bigint) => (97n <= it && it <= 122n) || (48n <= it && it <= 57n) || it === 45n) &&
+    ((value: bigint) => 1n <= value && value <= 32n)(rt.textSize(t)) &&
+    rt
+      .byteList(rt.utf8(t))
+      .every((it: bigint) => (97n <= it && it <= 122n) || (48n <= it && it <= 57n) || it === 45n) &&
     !t.startsWith("-")
   );
 }

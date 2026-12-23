@@ -1,0 +1,3 @@
+claimed.a_guard_breaks_the_claim	fail	E-CLAIM
+claimed.a_body_breaks_the_claim	fail	E-CLAIM
+reserve.other_data_is_another_refusal	fail	F-TEST

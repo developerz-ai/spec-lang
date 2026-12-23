@@ -1,11 +1,13 @@
 // The pull request loop: push, wait, fix what is red, answer the review, push. Usage: bin/pr --help
 import { parseArgs } from "node:util";
-import { gh, pull, reply } from "./gh.ts";
+import { gateOf } from "../gate/legs.ts";
+import { times } from "../gate/times.ts";
+import { ask, jobLog, named, POLL_MS, pull, reply } from "./gh.ts";
 import { failure, next, type Pull, readable, verdict } from "./state.ts";
 
 const HELP = `Usage: bin/pr <command> [number]        (no number: the current branch's pull request)
 
-  status              what it still needs: failed checks, open threads, the review
+  status              what it still needs: failed checks, open threads, the review; how long its gate took
   wait [--minutes N]  the same, once nothing is running or something failed (default 60 minutes)
   failures            each failed leg: the end of its log, and the command that reproduces it here
   threads [--json]    the review threads to answer, whole, with their ids
@@ -13,38 +15,42 @@ const HELP = `Usage: bin/pr <command> [number]        (no number: the current br
   reply <thread> <text> [--resolve]
                       answer a thread; --resolve when the answer settles it
 
+Where GitHub's limit of questions an hour is used up, it says so and waits for the next hour's.
 Exit 0 when nothing is left to do, 1 when something is, 2 on usage, 3 when \`wait\` ran out of time.`;
 
-function status(p: Pull): number {
+async function status(p: Pull): Promise<number> {
   console.log(`#${p.number} ${p.url}`);
   const { lines } = next(p);
   for (const l of lines) console.log(`  ${l}`);
+  // The gate's last job names its run, once it has ended.
+  const gate = p.checks.find((c) => c.name === "check" && c.state !== "pending");
+  const run = /\/actions\/runs\/(\d+)\//.exec(gate?.url ?? "")?.[1];
+  if (run) console.log(`  ${await times(async (path) => JSON.parse(await ask("api", `repos/{owner}/{repo}/${path}`)), run)}`);
   return lines[0]?.startsWith("green") ? 0 : 1;
 }
 
 async function wait(number: string | undefined, minutes: number): Promise<number> {
   const end = Date.now() + minutes * 60_000;
+  const which = await named(number);
   for (;;) {
-    const p = pull(number);
+    const p = await pull(which);
     if (next(p).done) return status(p);
     if (Date.now() > end) {
-      status(p);
+      await status(p);
       return 3;
     }
-    await Bun.sleep(20_000);
+    await Bun.sleep(POLL_MS);
   }
 }
 
-function failures(p: Pull): number {
+async function failures(p: Pull): Promise<number> {
   // The last job only reports the others.
   const failed = p.checks.filter((c) => c.state === "fail" && c.name !== "check");
   for (const c of failed) {
-    console.log(`✗ ${c.name}   here: bin/check ${c.name}   ${c.url}`);
+    console.log(`✗ ${c.name}   here: ${gateOf(c.name)}   ${c.url}`);
     const job = /\/job\/(\d+)/.exec(c.url)?.[1];
     if (job === undefined) continue;
-    // The job's own log, which exists as soon as the job ends; `gh run view` waits for the whole run.
-    const log = gh("api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${job}/logs`);
-    for (const l of failure(log)) console.log(`  ${l}`);
+    for (const l of failure(await jobLog(job))) console.log(`  ${l}`);
   }
   if (failed.length === 0) console.log("no failed leg");
   return failed.length > 0 ? 1 : 0;
@@ -78,21 +84,22 @@ async function main(): Promise<number> {
     },
   });
   const [command, ...rest] = positionals;
+  const now = async () => pull(await named(rest[0]));
   if (values.help) {
     console.log(HELP);
     return 0;
   }
   switch (command) {
     case "status":
-      return status(pull(rest[0]));
+      return status(await now());
     case "wait":
       return wait(rest[0], Number(values.minutes));
     case "failures":
-      return failures(pull(rest[0]));
+      return failures(await now());
     case "threads":
-      return threads(pull(rest[0]), values.json);
+      return threads(await now(), values.json);
     case "review": {
-      const r = verdict(pull(rest[0]));
+      const r = verdict(await now());
       console.log(r ? `${r.state}\n\n${readable(r.body)}` : "no developerz.ai review of the newest commit yet");
       return r ? 0 : 1;
     }

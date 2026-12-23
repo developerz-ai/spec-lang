@@ -65,11 +65,13 @@ mod libs {
     }
 }
 
-use rt::program::{Body, Check, LawBody, LawDecl, Program, TestDecl, TraceOf, What};
-use rt::rng::Rng;
+use rt::draw::{Draw, Mentions, Seen, sights};
+use rt::memo::Memo;
+use rt::program::{Body, Check, Given, LawBody, LawDecl, Program, TestDecl, TraceOf, What};
 use rt::runner::{Config, Shard, Verdict, run};
 use rt::undo::{Log, atomic};
 use rt::{Failure, Int, R, Show, budget, digest, fail, int, settle};
+use std::cell::{Cell, RefCell};
 
 /// One state, `n`; one rule, `add(k)`, which writes before it refuses to pass 10.
 #[derive(Clone, Debug)]
@@ -129,43 +131,116 @@ fn adds(m: &mut Counter) -> R<()> {
     rt::expect_value(settle(add(m, 2))?, 2)
 }
 
-fn draw_adds(_: &mut Counter, rng: &mut Rng) -> R<Body<Counter>> {
-    let k = rt::rng::in_range(rng, 0, 9);
+fn draw_adds(_: &mut Counter, draw: &mut Draw<'_, Counter>) -> R<Body<Counter>> {
+    let k = draw.range(0, 9);
     Ok(Box::new(move |m| {
         digest::value("k", &k);
         rt::expect_value(settle(add(m, k))?, k)
     }))
 }
 
-/// `k` is drawn; a start other than 0 is allowed for `k = 0` only, and for any other `k` the law stops on it.
-fn draw_law(_: &mut Counter, rng: &mut Rng, _: &()) -> R<LawBody<Counter>> {
-    let k = rng.below(3);
-    Ok(Box::new(move |_, t: TraceOf<Counter>| match (t.states.first().map(|w| w.n), t.steps.is_empty()) {
-        (Some(0), _) => Ok(true),
-        (_, true) if k != 0 => Err(fail("NotAStart", Vec::new())),
-        _ => Ok(k == 0),
-    }))
+/// `k` is drawn, and any other than 0 refutes a start other than 0. No call changes the world.
+fn draw_law(_: &mut Counter, draw: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
+    let k = draw.rng.below(3);
+    Ok(Box::new(move |_, t: TraceOf<Counter>, _| Ok(k == 0 || t.states.iter().all(|w| w.n == 0))))
+}
+
+/// The same, but for the `k` that refute a start it has no answer.
+fn draw_stops(m: &mut Counter, draw: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
+    let law = draw_law(m, draw)?;
+    Ok(Box::new(move |m, t, none| if law(m, t, none)? { Ok(true) } else { Err(fail("NotAStart", Vec::new())) }))
+}
+
+/// False of one trace that is drawn only as a prefix of another.
+fn draw_not_seven(_: &mut Counter, _: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
+    Ok(Box::new(|_, t: TraceOf<Counter>, _| Ok(t.steps.len() != 7)))
+}
+
+/// Reaches a hole on a start other than 0, and is false after three steps from 0.
+fn draw_hole_first(_: &mut Counter, _: &mut Draw<'_, Counter>) -> R<LawBody<Counter>> {
+    Ok(Box::new(
+        |_, t: TraceOf<Counter>, _| {
+            if t.states.iter().any(|w| w.n != 0) { Err(rt::hole("later")) } else { Ok(t.steps.len() < 3) }
+        },
+    ))
+}
+
+const NOTHING: Mentions<Counter> = Mentions::NONE;
+
+const fn law(
+    name: &'static str,
+    starts_under: &'static [usize],
+    has_params: bool,
+    draw: fn(&mut Counter, &mut Draw<'_, Counter>) -> R<LawBody<Counter>>,
+) -> LawDecl<Counter> {
+    LawDecl {
+        name,
+        traced: &[0],
+        start: &[0],
+        whole_decides: false,
+        starts_under,
+        binds_stored: false,
+        has_params,
+        compares: None,
+        mentions: NOTHING,
+        draw,
+    }
 }
 
 const fn test(name: &'static str, run: fn(&mut Counter) -> R<()>) -> TestDecl<Counter> {
     TestDecl { name, has_params: false, given: &[], run }
 }
 
-static TESTS: &[TestDecl<Counter>] = &[test("m.loops", loops), test("m.recurses", recurses), test("m.adds", adds)];
-static LAWS: &[LawDecl<Counter>] = &[LawDecl { name: "m.law", traced: &[0], start: &[0], draw: draw_law }];
+/// Puts the end of a test over the world that stands, and fails where an item before it set another `n`.
+fn over(m: &mut Counter, end: &Counter) -> R<()> {
+    if m.world.n != 0 && m.world.n != end.world.n {
+        return Err(fail("Clash", Vec::new()));
+    }
+    m.set_n(end.world.n);
+    Ok(())
+}
+
+fn at_two(m: &mut Counter) -> R<()> {
+    rt::assert(m.world.n == 2)
+}
+
+const fn joined(name: &'static str, given: &'static [Given<Counter>]) -> TestDecl<Counter> {
+    TestDecl { name, has_params: false, given, run: at_two }
+}
+
+static TESTS: &[TestDecl<Counter>] = &[
+    test("m.loops", loops),
+    test("m.recurses", recurses),
+    test("m.adds", adds),
+    joined("m.joins", &[Given::Join(2, over)]),
+    joined("m.clashes", &[Given::State(|m| m.stand(World { n: 7 })), Given::Join(2, over)]),
+];
+static LAWS: &[LawDecl<Counter>] = &[
+    law("m.law", &[0], true, draw_law),
+    law("m.unassumed", &[], true, draw_law),
+    law("m.stops", &[2], true, draw_stops),
+    law("m.not_seven", &[], false, draw_not_seven),
+    law("m.hole_first", &[], false, draw_hole_first),
+];
 static CHECKS: &[Check<Counter>] = &[
     Check { name: "m.loops", what: What::Test(0) },
     Check { name: "m.recurses", what: What::Test(1) },
     Check { name: "m.adds", what: What::Test(2) },
-    Check { name: "m.property", what: What::Property { test: 2, draw: draw_adds } },
+    Check { name: "m.property", what: What::Property { test: 2, mentions: NOTHING, draw: draw_adds } },
     Check { name: "m.law", what: What::Law(0) },
+    Check { name: "m.unassumed", what: What::Law(1) },
+    Check { name: "m.stops", what: What::Law(2) },
+    Check { name: "m.not_seven", what: What::Law(3) },
+    Check { name: "m.hole_first", what: What::Law(4) },
+    Check { name: "m.joins", what: What::Test(3) },
+    Check { name: "m.clashes", what: What::Test(4) },
 ];
 
 impl Program for Counter {
     type World = World;
     type Event = Int;
     type Out = Int;
-    type Pools = ();
+    type Typed = Vec<Int>;
     type Undo = Int;
 
     fn start() -> R<Self> {
@@ -196,12 +271,19 @@ impl Program for Counter {
     fn checks() -> &'static [Check<Self>] {
         CHECKS
     }
-    fn pools(_: &[World]) {}
-    fn random_world(&mut self, rng: &mut Rng) -> R<World> {
-        Ok(World { n: rt::rng::in_range(rng, 1, 5) })
+    fn see_world(world: &World, seen: &mut Seen<Vec<Int>>) {
+        seen.of.push(world.n);
+        seen.ints.push(world.n);
+    }
+    fn see_event(k: &Int, seen: &mut Seen<Vec<Int>>) {
+        seen.of.push(*k);
+        seen.ints.push(*k);
+    }
+    fn random_world(&mut self, draw: &mut Draw<'_, Self>, _whole: bool) -> R<World> {
+        Ok(World { n: draw.range(1, 5) })
     }
     /// A call that leaves the world as it is: a start is 0 unless it was drawn.
-    fn random_event(&mut self, _: &mut Rng, (): &(), _: usize) -> R<Int> {
+    fn random_event(&mut self, _: &mut Draw<'_, Self>, _: usize) -> R<Int> {
         Ok(0)
     }
     fn call(&mut self, event: &Int) -> R<Result<Int, Failure>> {
@@ -210,7 +292,7 @@ impl Program for Counter {
 }
 
 fn fail_of(name: &'static str, n: Int) -> Failure {
-    Failure { name, data: vec![n.show()] }
+    Failure::new(name, vec![n.show()])
 }
 
 fn verdicts(cfg: Config, part: Shard) -> Vec<(&'static str, Verdict)> {
@@ -240,17 +322,40 @@ fn a_program_that_does_not_end_stops() {
 #[test]
 fn a_shard_runs_every_nth_check() {
     let names = |index, of| verdicts(Config::default(), Shard { index, of }).into_iter().map(|(n, _)| n);
-    assert_eq!(names(0, 2).collect::<Vec<_>>(), ["m.loops", "m.adds", "m.law"]);
-    assert_eq!(names(1, 2).collect::<Vec<_>>(), ["m.recurses", "m.property"]);
+    assert_eq!(names(0, 5).collect::<Vec<_>>(), ["m.loops", "m.unassumed", "m.clashes"]);
+    assert_eq!(names(3, 5).collect::<Vec<_>>(), ["m.property", "m.hole_first"]);
     let whole = verdicts(Config::default(), Shard::ALL);
-    let parts = verdicts(Config::default(), Shard { index: 2, of: 3 });
+    let parts = verdicts(Config::default(), Shard { index: 2, of: whole.len() });
     assert_eq!(parts, [whole[2].clone()], "a check gives what it gives beside the others");
 }
 
+fn law_fails(name: &str) -> bool {
+    match verdict(name) {
+        Verdict::Pass { .. } => false,
+        Verdict::Fail(note) => note.code == "F-LAW",
+        Verdict::Blocked(note) => panic!("{name}: {note:?}"),
+    }
+}
+
 #[test]
-fn a_start_that_a_law_does_not_allow_is_no_evidence() {
-    // Its parameters make the law false on most traces from a drawn world, and stop it on the start alone.
-    assert!(matches!(verdict("m.law"), Verdict::Pass { .. }), "{:?}", verdict("m.law"));
+fn a_start_that_refutes_the_law_is_no_evidence_only_where_the_law_is_assumed() {
+    assert!(!law_fails("m.law"));
+    assert!(law_fails("m.unassumed"));
+}
+
+#[test]
+fn a_law_without_an_answer_on_a_drawn_start_fails() {
+    assert!(law_fails("m.stops"));
+}
+
+#[test]
+fn a_law_is_asked_of_every_prefix() {
+    assert!(law_fails("m.not_seven"));
+}
+
+#[test]
+fn a_trace_that_refutes_the_law_outweighs_one_that_met_a_hole() {
+    assert!(law_fails("m.hole_first"));
 }
 
 #[test]
@@ -260,15 +365,15 @@ fn a_digest_is_of_the_lines_in_order() {
     assert_eq!(of(&|| digest::reply(&Ok(true))), 0x8c17_8da7_271c_b65d);
     assert_eq!(of(&|| digest::value("t", &"é😀".to_string())), 0xc324_6ce1_a0f6_3f07);
     let three = || {
-        digest::value("n", &2);
-        digest::reply::<Int>(&Err(Failure { name: "Missing", data: Vec::new() }));
-        digest::value("board.next_no", &3);
+        digest::value("n", &(2 as Int));
+        digest::reply::<Int>(&Err(Failure::new("Missing", Vec::new())));
+        digest::value("board.next_no", &(3 as Int));
     };
     assert_eq!(of(&three), 0xac78_1f2d_3272_f319);
     // `adds`: its one step, then its end world.
     let seen = || {
-        digest::reply(&Ok(2));
-        digest::value("m.n", &2);
+        digest::reply(&Ok(2 as Int));
+        digest::value("m.n", &(2 as Int));
     };
     assert_eq!(verdict("m.adds"), Verdict::Pass { digest: of(&seen) });
 }
@@ -299,8 +404,8 @@ fn a_row_says_what_the_test_gives() {
     assert_eq!(code(rt::row_value(Ok(2), 2)), Ok(()));
     assert_eq!(code(rt::row_value(Ok(2), 3)), Err("F-CASE"));
     assert_eq!(code(rt::row_value(refused(), 3)), Err("F-CASE"));
-    assert_eq!(code(rt::row_fail(refused(), "Full", vec![11.show()])), Ok(()));
-    assert_eq!(code(rt::row_fail(refused(), "Full", vec![12.show()])), Err("F-CASE"));
+    assert_eq!(code(rt::row_fail(refused(), "Full", vec![(11 as Int).show()])), Ok(()));
+    assert_eq!(code(rt::row_fail(refused(), "Full", vec![(12 as Int).show()])), Err("F-CASE"));
     assert_eq!(code(rt::row_fail(Ok(2), "Full", Vec::new())), Err("F-CASE"));
     // A step inside a test is red as the test is.
     assert_eq!(code(rt::expect_fail(Ok(2), "Full", Vec::new())), Err("F-TEST"));
@@ -309,5 +414,68 @@ fn a_row_says_what_the_test_gives() {
 
 #[test]
 fn a_tuple_of_one_is_not_its_item() {
-    assert_eq!(((2,).show(), (2, true).show()), ("(2,)".to_string(), "(2, true)".to_string()));
+    let two: Int = 2;
+    assert_eq!(((two,).show(), (two, true).show()), ("(2,)".to_string(), "(2, true)".to_string()));
+}
+
+#[test]
+fn a_memo_computes_again_only_what_it_does_not_hold() {
+    thread_local! {
+        static KEPT: RefCell<Memo<(Int,), Int>> = const { RefCell::new(Memo::new(2)) };
+    }
+    let calls = Cell::new(0);
+    let square = |n: Int| {
+        rt::memo::kept(&KEPT, (n,), || {
+            calls.set(calls.get() + 1);
+            if n > 9 { Err(rt::fail("Big", vec![n.show()])) } else { Ok(n * n) }
+        })
+    };
+    let computed = |n: Int| {
+        let before = calls.get();
+        let value = square(n).ok();
+        (value, calls.get() - before)
+    };
+    assert_eq!(computed(3), (Some(9), 1));
+    assert_eq!(computed(3), (Some(9), 0));
+    assert_eq!(computed(4), (Some(16), 1));
+    // The third one takes the place of the oldest.
+    assert_eq!(computed(5), (Some(25), 1));
+    assert_eq!((computed(4), computed(3)), ((Some(16), 0), (Some(9), 1)));
+    // A failure is not kept.
+    assert_eq!((computed(10), computed(10)), ((None, 1), (None, 1)));
+}
+
+thread_local! {
+    static WALKS: Cell<u32> = const { Cell::new(0) };
+}
+
+const fn holds(consts: fn(&mut Counter, &mut Seen<Vec<Int>>) -> R<()>) -> Mentions<Counter> {
+    Mentions { consts, ..Mentions::NONE }
+}
+
+fn walked(seen: &mut Seen<Vec<Int>>, n: Int) -> R<()> {
+    WALKS.set(WALKS.get() + 1);
+    seen.of.push(n);
+    Ok(())
+}
+
+#[test]
+fn the_constants_of_a_check_are_walked_once() {
+    let (threes, fours) = (holds(|_, seen| walked(seen, 3)), holds(|_, seen| walked(seen, 4)));
+    let mut m = Counter::start().expect("starts");
+    let mut rng = rt::rng::Rng::new(1);
+    for (mentions, n) in [(&threes, 3), (&fours, 4)] {
+        WALKS.set(0);
+        let mut again = || Draw::new(&mut rng, mentions, sights::<Counter>(|_| {})).again(&mut m, |of| &of[..]);
+        let drawn: Vec<Int> = (0..200).filter_map(|_| again().expect("draws")).collect();
+        assert!(drawn.len() > 10 && drawn.iter().all(|d| *d == n), "{drawn:?}");
+        assert_eq!(WALKS.get(), 1);
+    }
+}
+
+#[test]
+fn a_test_behind_another_item_is_put_over_the_world_that_stands() {
+    assert!(matches!(verdict("m.joins"), Verdict::Pass { .. }));
+    let Verdict::Fail(note) = verdict("m.clashes") else { panic!("two items differ") };
+    assert_eq!(note.code, "E-WORLD");
 }

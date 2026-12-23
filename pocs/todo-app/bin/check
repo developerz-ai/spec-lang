@@ -4,31 +4,13 @@
 #   apps   every backend, by hand (out/) and generated (gen/), passes its own gate, and the parity suite holds
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=scripts/lib/steps.sh
-source ../../scripts/lib/steps.sh
+# shellcheck source=scripts/lib/poc.sh
+source ../../scripts/lib/poc.sh
 
-spec() {
-  local slg
-  slg=$(../../bin/toolchain)
-  step "spec parses" ../../bin/slg-check src docs README.md findings.md
-  step "spec checks, lints and tests" "$slg" test src --deny warnings
-  step "generated code is current" bin/regen --check
-  step "scripts: deps" bash -c 'cd scripts && bun install --frozen-lockfile --silent'
-  together "scripts" "cd scripts && bunx biome check ." "cd scripts && bunx tsc -p ." "cd scripts && bun test"
-}
-
-apps() {
-  step "gems" ruby_deps out/ruby gen/ruby
-  # shellcheck disable=SC2046 # one word per gate
-  together "backends: each builds and passes its own gate" $(printf '%s/bin/check\n' {out,gen}/{rust,bun,ruby,cpp})
+parity() {
   step "parity: each backend alone" bun scripts/parity/run.ts
   step "parity: one store, every program" bun scripts/parity/run.ts --mix
   step "parity: 80 concurrent adds" bun scripts/parity/run.ts --race 80
 }
 
-case "${1:-all}" in
-  spec) spec ;;
-  apps) apps ;;
-  all) spec; apps ;;
-  *) echo "usage: bin/check [spec|apps]" >&2; exit 2 ;;
-esac
+gate "$@"

@@ -111,15 +111,19 @@ Option<Int> position(const List<T>& xs, F&& holds) {
   }
   return {};
 }
-inline Int sum(const List<Int>& xs) {
-  Int total;
-  for (const auto x : xs) total = total + x;
+// What numbers of the type `T` add up to: machine words to an Int.
+template <class T>
+using Total = std::conditional_t<Word<T>, Int, T>;
+template <class T>
+Total<T> sum(const List<T>& xs) {
+  Total<T> total{};
+  for (const auto& x : xs) total = total + Total<T>{x};
   return total;
 }
 template <class T, class F>
-Int sum_by(const List<T>& xs, F&& f) {
-  Int total;
-  for (const auto& x : xs) total = total + f(x);
+auto sum_by(const List<T>& xs, F&& f) -> Total<std::decay_t<std::invoke_result_t<F, const T&>>> {
+  Total<std::decay_t<std::invoke_result_t<F, const T&>>> total{};
+  for (const auto& x : xs) total = total + decltype(total){f(x)};
   return total;
 }
 
@@ -320,6 +324,14 @@ List<V> values(const Map<K, V>& m) {
   List<V> out;
   out.reserve(m.size());
   for (const auto& [k, v] : m) out.push_back(v);
+  return out;
+}
+// `m.entries`: a record of the program for each key, with its value.
+template <class Entry, class K, class V>
+List<Entry> entries(const Map<K, V>& m) {
+  List<Entry> out;
+  out.reserve(m.size());
+  for (const auto& [k, v] : m) out.push_back(Entry{k, v});
   return out;
 }
 template <class K, class V>

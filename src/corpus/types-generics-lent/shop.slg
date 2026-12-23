@@ -1,0 +1,10 @@
+// types-generics-lent pins: a function whose result is another module's type over one of its own.
+use boxes;
+
+type Thing(n: Int);
+
+fn sold(n: Int) -> boxes.Box[Thing] = boxes.boxed(Thing(n));
+
+test a_thing_in_a_box = {
+  assert sold(1).held.n == 1;
+}

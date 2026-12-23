@@ -14,17 +14,17 @@ Card: a body is the altitude
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (comparison
           (identifier)
           (identifier))))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     result: (result
       (identifier)))
@@ -32,17 +32,17 @@ Card: a body is the altitude
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (comparison
           (identifier)
           (identifier))))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     result: (result
       (identifier))
@@ -53,17 +53,17 @@ Card: a body is the altitude
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (comparison
           (identifier)
           (identifier))))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     result: (result
       (identifier))
@@ -77,44 +77,44 @@ Card: a body is the altitude
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (comparison
           (identifier)
           (identifier))))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     result: (result
       (identifier))
     body: (foreign_body
-      language: (identifier)
+      language: (name)
       symbol: (text
         (text_content))))
   (comment)
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (comparison
           (identifier)
           (identifier))))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)))
     result: (result
       (identifier))
     body: (hole
-      name: (identifier)))
+      name: (name)))
   (comment))
 
 ==========
@@ -133,30 +133,30 @@ state floor: Int = 0;
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     body: (union
       left: (identifier)
       right: (identifier)))
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (index
           of: (identifier)
           (identifier)))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (index
           of: (identifier)
           (identifier)))))
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     body: (where_expression
       left: (identifier)
       right: (comparison
@@ -164,20 +164,20 @@ state floor: Int = 0;
         (number))))
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier)
         default: (number))))
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (index
         of: (identifier)
@@ -187,8 +187,8 @@ state floor: Int = 0;
         (identifier))))
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (identifier))
     body: (number)))
@@ -211,50 +211,50 @@ event published(post: Id[Post]);
 (source_file
   (use_declaration
     path: (path
-      (identifier)))
+      (name)))
   (use_declaration
     path: (path
-      (identifier)
-      (identifier)
-      (identifier)))
+      (name)
+      (name)
+      (name)))
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (arrow
           left: (identifier)
           right: (identifier))
         (named_argument
-          name: (identifier)
+          name: (name)
           value: (identifier))))
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (arrow
           left: (identifier)
           right: (identifier))
         (named_argument
-          name: (identifier)
+          name: (name)
           value: (number
             (unit)))))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (member
           of: (identifier)
-          name: (identifier)))))
+          name: (name)))))
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (index
           of: (identifier)
           (identifier))))))
@@ -279,64 +279,64 @@ app Game(start: rule, @on(tick) tick: rule);
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (identifier)))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier))))
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (member
           of: (identifier)
-          name: (identifier))))
+          name: (name))))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     members: (members
       (declaration
         (note
           name: (path
-            (identifier))
+            (name))
           (arguments
             (member
               of: (identifier)
-              name: (identifier))))
+              name: (name))))
         kind: (path
-          (identifier))
-        name: (identifier)
+          (name))
+        name: (name)
         (parameters
           (parameter
-            name: (identifier)
+            name: (name)
             type: (identifier))))
       (declaration
         kind: (path
-          (identifier))
-        name: (identifier)
+          (name))
+        name: (name)
         result: (result
           (identifier)))))
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier))
       (parameter
         (note
           name: (path
-            (identifier))
+            (name))
           (arguments
             (identifier)))
-        name: (identifier)
+        name: (name)
         type: (identifier)))))
 
 =============================
@@ -353,11 +353,11 @@ handler PretendOut(sent: mut List[Text] = []) = {
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (ownership
           operand: (index
             of: (identifier)
@@ -368,23 +368,23 @@ handler PretendOut(sent: mut List[Text] = []) = {
         (arrow
           left: (method_call
             of: (identifier)
-            name: (identifier)
+            name: (name)
             (arguments
               (identifier)))
           right: (method_call
             of: (identifier)
-            name: (identifier)
+            name: (name)
             (arguments
               (identifier)))))
       (expression_statement
         (arrow
           left: (member
             of: (identifier)
-            name: (identifier))
+            name: (name))
           right: (method_call
             of: (method_call
               of: (identifier)
-              name: (identifier)
+              name: (name)
               (arguments
                 (lambda
                   parameter: (identifier)
@@ -392,7 +392,7 @@ handler PretendOut(sent: mut List[Text] = []) = {
                     (interpolation
                       (identifier))
                     (escape)))))
-            name: (identifier)
+            name: (name)
             (arguments
               (text))))))))
 
@@ -412,7 +412,7 @@ app Site(rules: [deliver, sweep]);
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (arrow
           left: (identifier)
@@ -421,19 +421,19 @@ app Site(rules: [deliver, sweep]);
           left: (identifier)
           right: (identifier))))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (index
           of: (identifier)
           (identifier)))
       (parameter
         (note
           name: (path
-            (identifier)))
-        name: (identifier)
+            (name)))
+        name: (name)
         type: (index
           of: (identifier)
           (range
@@ -442,60 +442,18 @@ app Site(rules: [deliver, sweep]);
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (identifier)))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (list
           (identifier)
           (identifier))))))
-
-====================================================
-Card: any word is a name where only a name can stand
-====================================================
-
-pub fn match(if: Int, in: Int) -> Int = f(match).where;
-rule use() = { use.pub = var; }
-
----
-
-(source_file
-  (declaration
-    (visibility)
-    kind: (path
-      (identifier))
-    name: (identifier)
-    (parameters
-      (parameter
-        name: (identifier)
-        type: (identifier))
-      (parameter
-        name: (identifier)
-        type: (identifier)))
-    result: (result
-      (identifier))
-    body: (member
-      of: (call
-        function: (identifier)
-        (arguments
-          (identifier)))
-      name: (identifier)))
-  (declaration
-    kind: (path
-      (identifier))
-    name: (identifier)
-    (parameters)
-    body: (block
-      (assignment
-        place: (member
-          of: (identifier)
-          name: (identifier))
-        value: (identifier)))))
 
 =============================
 Doc 24: a layout with members
@@ -518,24 +476,24 @@ layout Page(
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (number
           (unit))))
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (identifier)))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (identifier))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (where_expression
           left: (identifier)
           right: (comparison
@@ -544,7 +502,7 @@ layout Page(
               (number)
               (number)))))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (index
           of: (identifier)
           (identifier)
@@ -552,25 +510,25 @@ layout Page(
     members: (members
       (declaration
         kind: (path
-          (identifier))
-        name: (identifier)
+          (name))
+        name: (name)
         (parameters
           (parameter
-            name: (identifier)
+            name: (name)
             type: (identifier)))
         result: (result
           (index
             of: (identifier)
             (identifier)))
         body: (hole
-          name: (identifier)))
+          name: (name)))
       (declaration
         kind: (path
-          (identifier))
-        name: (identifier)
+          (name))
+        name: (name)
         (parameters
           (parameter
-            name: (identifier)
+            name: (name)
             type: (identifier)))
         body: (comparison
           (binary_expression
@@ -581,15 +539,15 @@ layout Page(
                 left: (member
                   of: (member
                     of: (identifier)
-                    name: (identifier))
-                  name: (identifier))
+                    name: (name))
+                  name: (name))
                 right: (number
                   (unit))))
             right: (member
               of: (member
                 of: (identifier)
-                name: (identifier))
-              name: (identifier)))
+                name: (name))
+              name: (name)))
           (number
             (unit)))))))
 
@@ -614,41 +572,41 @@ controller Speed(
   (declaration
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (call
-          function: (identifier)
+          function: (name)
           (arguments
             (number
               (unit))))))
     (note
       name: (path
-        (identifier))
+        (name))
       (arguments
         (arrow
           left: (comparison
             (member
               of: (identifier)
-              name: (identifier))
+              name: (name))
             (number
               (unit)))
           right: (call
-            function: (identifier)
+            function: (name)
             (arguments
               (identifier))))))
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters
       (parameter
-        name: (identifier)
+        name: (name)
         type: (index
           of: (identifier)
           (binary_expression
             left: (identifier)
             right: (identifier))))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (ownership
           operand: (index
             of: (identifier)
@@ -656,7 +614,7 @@ controller Speed(
         default: (number
           (unit)))
       (parameter
-        name: (identifier)
+        name: (name)
         type: (ownership
           operand: (index
             of: (identifier)
@@ -672,10 +630,10 @@ controller Speed(
       (identifier))
     body: (block
       (let_statement
-        name: (identifier)
+        name: (name)
         value: (method_call
           of: (identifier)
-          name: (identifier)
+          name: (name)
           (arguments
             (unary_expression
               operand: (number
@@ -684,3 +642,64 @@ controller Speed(
               (unit)))))
       (return_statement
         (identifier)))))
+
+====================================================
+A rule may be called none, and then none is no value
+====================================================
+
+@uses()
+rule none() = { n = none; }
+test t = { none(); }
+
+---
+
+(source_file
+  (declaration
+    (note
+      name: (path
+        (name))
+      (arguments))
+    kind: (path
+      (name))
+    name: (name)
+    (parameters)
+    body: (block
+      (assignment
+        place: (identifier)
+        value: (identifier))))
+  (declaration
+    kind: (path
+      (name))
+    name: (name)
+    body: (block
+      (expression_statement
+        (call
+          function: (name)
+          (arguments))))))
+
+==============================================================
+Core: a handler whose operation has a meaning of the toolchain
+==============================================================
+
+handler clock {
+  fn now -> Time = foreign engine "clock.now";
+}
+
+---
+
+(source_file
+  (declaration
+    kind: (path
+      (name))
+    name: (name)
+    members: (members
+      (declaration
+        kind: (path
+          (name))
+        name: (name)
+        result: (result
+          (identifier))
+        body: (foreign_body
+          language: (name)
+          symbol: (text
+            (text_content)))))))

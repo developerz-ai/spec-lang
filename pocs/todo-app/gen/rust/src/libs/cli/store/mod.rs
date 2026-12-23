@@ -5,10 +5,11 @@ pub mod atomic;
 pub mod json;
 pub mod lock;
 
-use crate::rt::app::App;
-use crate::rt::data::Data;
+use crate::rt::app::{App, State};
+use crate::rt::data::{Data, Shape};
 use crate::rt::law::lawful;
 use crate::rt::program::Program;
+use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -19,10 +20,33 @@ pub enum StoreError {
     Contended,
     /// The store cannot be read, or what it holds is not a world.
     Unreadable,
+    /// The store holds a state the app does not store: another app wrote it, or another version of this one.
+    UnknownState(String),
+    /// The store lacks a state the app stores.
+    NoState(&'static str),
     /// The store or its lock cannot be created or written.
     Unwritable,
-    /// The world holds an `Int` beyond what the store carries.
+    /// The world holds an `Int` beyond what the store carries, or a value nested deeper.
     Full,
+}
+
+/// What a user is told after the store's path; `Contended` is an error of the language and has no path.
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let named = |key: &str| {
+            let mut out = String::new();
+            json::text(&mut out, key);
+            out
+        };
+        match self {
+            StoreError::Contended => f.write_str("Contended"),
+            StoreError::Unreadable => f.write_str("unreadable"),
+            StoreError::UnknownState(key) => write!(f, "unreadable: unknown state {}", named(key)),
+            StoreError::NoState(key) => write!(f, "unreadable: no state {}", named(key)),
+            StoreError::Unwritable => f.write_str("unwritable"),
+            StoreError::Full => f.write_str("full"),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -43,7 +67,7 @@ impl Store {
     /// The lock beside the store, created if missing and never deleted.
     pub fn lock(&self, exclusive: bool) -> Result<lock::Lock, StoreError> {
         let mode = if exclusive { lock::Mode::Exclusive } else { lock::Mode::Shared };
-        lock::acquire(&atomic::sibling(&self.path, ".lock"), mode, lock::Patience::CONTRACT).map_err(|e| match e {
+        lock::acquire(&atomic::sibling(&self.path, ".lock"), mode, lock::PATIENCE).map_err(|e| match e {
             lock::LockError::Contended => StoreError::Contended,
             lock::LockError::Unavailable(_) => StoreError::Unwritable,
         })
@@ -63,25 +87,36 @@ impl Store {
     }
 }
 
-/// A world from the store's bytes: exactly `version` (the integer 1) and every state, each of its type.
-pub fn load<P: Program>(app: &App<P>, bytes: &[u8]) -> Result<P::World, StoreError> {
+/// The states in the order of the store: single values, then collections, each as declared.
+fn layout<P: Program>(app: &App<P>) -> Vec<&'static State> {
+    let collection = |s: &&State| matches!(s.ty.shape, Shape::List(_) | Shape::Set(_) | Shape::Map(..));
+    let (collections, values): (Vec<_>, Vec<_>) = app.states.iter().partition(collection);
+    values.into_iter().chain(collections).collect()
+}
+
+/// `initial` with the states of the store's bytes: exactly `version` (the integer 1) and those the app stores, each of
+/// its type.
+pub fn load<P: Program>(app: &App<P>, initial: P::World, bytes: &[u8]) -> Result<P::World, StoreError> {
     let doc = json::Document::parse(bytes).ok_or(StoreError::Unreadable)?;
-    let mut keys = doc.keys();
-    keys.sort_unstable();
-    let mut want: Vec<&str> = app.states.iter().map(|s| s.name).chain(["version"]).collect();
-    want.sort_unstable();
-    if keys != want || doc.get("version", &VERSION) != Some(Data::Int(1)) {
+    if doc.get("version", &VERSION) != Some(Data::Int(1)) {
         return Err(StoreError::Unreadable);
     }
+    let (layout, keys) = (layout(app), doc.keys());
+    if let Some(k) = keys.iter().find(|k| **k != "version" && layout.iter().all(|s| s.key != **k)) {
+        return Err(StoreError::UnknownState((*k).to_string()));
+    }
+    if let Some(s) = layout.iter().find(|s| !keys.contains(&s.key)) {
+        return Err(StoreError::NoState(s.key));
+    }
     let mut states = Vec::new();
-    for s in app.states {
-        let d = doc.get(s.name, s.ty).ok_or(StoreError::Unreadable)?;
+    for s in layout {
+        let d = doc.get(s.key, s.ty).ok_or(StoreError::Unreadable)?;
         if !(s.ty.admits)(&d) {
             return Err(StoreError::Unreadable);
         }
-        states.push((s.name, d));
+        states.push((s.key, d));
     }
-    let world = (app.data_world)(&Data::Record(states)).ok_or(StoreError::Unreadable)?;
+    let world = (app.data_world)(initial, &Data::Record(states)).ok_or(StoreError::Unreadable)?;
     if !lawful::<P>(&world) {
         return Err(StoreError::Unreadable);
     }
@@ -91,21 +126,19 @@ pub fn load<P: Program>(app: &App<P>, bytes: &[u8]) -> Result<P::World, StoreErr
 static VERSION: crate::rt::data::Ty =
     crate::rt::data::Ty { name: "version", shape: crate::rt::data::Shape::Int, range: None, admits: |_| true };
 
-/// The canonical bytes of a world: `version`, then the states by name; one line.
+/// The canonical bytes of a world: `version`, then the states the app stores; one line.
 pub fn dump<P: Program>(app: &App<P>, world: &P::World) -> Result<Vec<u8>, StoreError> {
     let data = (app.world_data)(world);
-    let mut states: Vec<_> = app.states.iter().collect();
-    states.sort_by_key(|s| s.name);
     let mut out = String::from("{\"version\":1");
-    for s in states {
+    for s in layout(app) {
         out.push(',');
-        json::text(&mut out, s.name);
+        json::text(&mut out, s.key);
         out.push(':');
-        let d = data.field(s.name).ok_or(StoreError::Unwritable)?;
+        let d = data.field(s.key).ok_or(StoreError::Unwritable)?;
         json::encode(&mut out, d, s.ty).map_err(|json::Full| StoreError::Full)?;
     }
     out.push_str("}\n");
-    Ok(out.into_bytes())
+    if json::is_readable(&out) { Ok(out.into_bytes()) } else { Err(StoreError::Full) }
 }
 
 #[cfg(test)]
@@ -146,6 +179,15 @@ mod tests {
     }
 
     #[test]
+    fn a_text_is_read_back_whatever_is_in_it() {
+        let all: String = (0..0x80_u8).map(char::from).chain(['\u{85}', 'é', '\u{2028}', '🦀']).collect();
+        let mut written = String::new();
+        super::json::text(&mut written, &all);
+        assert!(written.contains("\\u000a") && !written.contains('\n'), "{written}");
+        assert_eq!(read(&written, &TEXT), Some(Data::Text(all)));
+    }
+
+    #[test]
     fn a_failed_replace_keeps_the_old_bytes_and_no_temporary() {
         let dir = Dir::new("replace");
         // A directory in the store's place: the rename over it fails.
@@ -167,7 +209,7 @@ mod tests {
     fn a_held_lock_is_contended_until_it_is_let_go() {
         let dir = Dir::new("lock");
         let path = dir.0.join("lock");
-        let brief = lock::Patience { every: Duration::from_millis(1), up_to: Duration::from_millis(20) };
+        let brief = Duration::from_millis(20);
         let held = lock::acquire(&path, lock::Mode::Exclusive, brief);
         assert!(held.is_ok());
         assert!(matches!(lock::acquire(&path, lock::Mode::Shared, brief), Err(lock::LockError::Contended)));

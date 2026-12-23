@@ -1,0 +1,9 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-TYPE-MISMATCH]: Text has no `strip`
+    --> <dir>/main.slg:3:31-3:36  in main.clean body
+    |
+  3 | fn clean(t: Text) -> Text = t.strip(); //~ E-TYPE-MISMATCH
+    |                               ^^^^^
+     = edit: replace `strip` with `trim`
+     = with `trim` the case or test that reaches this passes

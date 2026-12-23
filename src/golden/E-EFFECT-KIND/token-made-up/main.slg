@@ -1,0 +1,11 @@
+state issued: Set[Token];
+
+rule issue(name: Text) = {
+  issued.insert(Token(name)); //~ E-EFFECT-KIND
+}
+
+pub fn is_first(t: Token) -> Bool = t == Token("t1"); //~ E-EFFECT-KIND
+
+test a_test_may = {
+  assert not is_first(Token("t2"));
+}

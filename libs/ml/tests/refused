@@ -1,0 +1,6 @@
+# `Example[Digit, Bool]`: a type argument with a claim is not lowered.
+lir E-UNSUPPORTED
+rust E-UNSUPPORTED
+ts E-UNSUPPORTED
+ruby E-UNSUPPORTED
+cpp E-UNSUPPORTED

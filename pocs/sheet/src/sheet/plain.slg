@@ -1,0 +1,67 @@
+// sheet.plain: what the cells of a sheet are worth, said as plainly as it can be said and with no care for time. It keeps
+// nothing from one edit to the next. The laws of sheet.book hold the quick way against this one.
+
+use sheet.cell;
+use sheet.cell.Cell;
+use sheet.cell.Block;
+use sheet.formula;
+use sheet.value.Value;
+use sheet.value.Trouble;
+use sheet.content;
+use sheet.content.Content;
+use sheet.calc;
+use sheet.circle.through;
+
+@why("for each block that is read, the cells that read it")
+pub fn readers(cells: Map[Cell, Content]) -> Map[Block, Set[Cell]] = {
+  var found: Map[Block, Set[Cell]] = Map();
+  for at in cells.keys {
+    for b in blocks_of(cells[at]) { found[b] = (found.get(b) else Set()) + Set(at); }
+  }
+  return found;
+}
+
+@why("which cells each cell reads, of those that hold anything")
+pub fn reads(cells: Map[Cell, Content]) -> Map[Cell, Set[Cell]] = {
+  var found: Map[Cell, Set[Cell]] = Map();
+  for at in cells.keys {
+    var those: Set[Cell] = Set();
+    for b in blocks_of(cells[at]) {
+      for to in cells.keys.filter(cell.holds(b, at: it)) { those.insert(to); }
+    }
+    if those.size > 0 { found[at] = those; }
+  }
+  return found;
+}
+
+fn blocks_of(c: Content) -> List[Block] = match c {
+  Formula(e) => formula.reads(e);
+  _ => [];
+}
+
+fn worth(c: Content, sight: calc.Sight) -> Value = match c {
+  Formula(e) => calc.worth(e, sight: sight);
+  _ => content.alone(c);
+}
+
+@why("first what goes in a circle, then, time after time, whatever reads only cells that are known")
+@fails(DivByZero)
+pub fn values(cells: Map[Cell, Content]) -> Map[Cell, Value] = {
+  let known = reads(cells);
+  var found: Map[Cell, Value] = Map();
+  for at in cells.keys {
+    let way = through(at, reads: known);
+    if way.size > 0 { found[at] = Bad(Circle(way)); }
+  }
+  while found.size < cells.size {
+    for at in cells.keys.filter(not (it in found)) {
+      let needed = (known.get(at) else Set()).list;
+      if needed.all(it in found) {
+        var sight: calc.Sight = Map();
+        for c in needed { sight[c] = found[c]; }
+        found[at] = worth(cells[at], sight: sight);
+      }
+    }
+  }
+  return found;
+}

@@ -1,0 +1,8 @@
+parse   ok       
+check   error    1 error
+  error[E-STATE-FOREIGN]: state board.count is written only by rules of board
+    --> <dir>/main.slg:3:3-3:14  in main.reset body.stmt[0]
+    |
+  3 |   board.count = 0; //~ E-STATE-FOREIGN
+    |   ^^^^^^^^^^^
+     = so its laws hold whoever calls: call a rule of board here, or write one there

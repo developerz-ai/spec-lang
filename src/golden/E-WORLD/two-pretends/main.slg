@@ -1,0 +1,29 @@
+// Two tests that ran another pretend for one handler: the one that starts from both has to say which it runs.
+@uses(mail.write)
+handler mail {
+  @uses(mail.write)
+  rule send(to: Text);
+}
+
+handler Kept(sent: mut List[Text] = []) = { mail.send(to) -> sent.push(to); }
+handler Lost() = { mail.send(to) -> (); }
+
+state greeted: Set[Text];
+
+@uses(mail.write, greeted[name].write)
+rule greet(name: Text) = { mail.send(name); greeted.insert(name); }
+
+@given(Kept())
+test was_sent = { greet("ana"); assert greeted == Set("ana"); }
+
+@given(Lost())
+test was_lost = { greet("ana"); assert greeted == Set("ana"); }
+
+@given(was_sent, was_lost) //~ E-WORLD
+test both = { greet("bob"); assert greeted.size == 2; }
+
+@given(was_sent, was_lost, Kept())
+test both_and_one_said = { greet("bob"); assert greeted.size == 2; }
+
+@given(was_lost, was_sent, Lost())
+test both_and_the_other_said = { greet("bob"); assert greeted.size == 2; }

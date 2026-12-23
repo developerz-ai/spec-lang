@@ -1,2 +1,0 @@
-@post(result > n) //~ E-UNSUPPORTED
-fn next(n: Int) -> Int = n + 1;

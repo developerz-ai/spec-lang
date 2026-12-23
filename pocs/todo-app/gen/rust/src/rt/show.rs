@@ -39,9 +39,15 @@ impl Show for Int {
     }
 }
 
-impl Show for String {
+impl Show for str {
     fn show(&self) -> String {
         text::quote(self)
+    }
+}
+
+impl Show for String {
+    fn show(&self) -> String {
+        self.as_str().show()
     }
 }
 
@@ -57,9 +63,15 @@ impl<T: Show + ?Sized> Show for Box<T> {
     }
 }
 
-impl<T: Show> Show for Vec<T> {
+impl<T: Show> Show for [T] {
     fn show(&self) -> String {
         seq("[", self.iter().map(Show::show), "]")
+    }
+}
+
+impl<T: Show> Show for Vec<T> {
+    fn show(&self) -> String {
+        self.as_slice().show()
     }
 }
 
@@ -93,6 +105,16 @@ impl Show for Range {
 impl<P, A, B> Show for Fun<P, A, B> {
     fn show(&self) -> String {
         "<function>".into()
+    }
+}
+
+/// A reply, and what `try_call` gives.
+impl<T: Show> Show for Result<T, Failure> {
+    fn show(&self) -> String {
+        match self {
+            Ok(v) => format!("Ok({})", v.show()),
+            Err(f) => format!("Err({})", f.show()),
+        }
     }
 }
 

@@ -1,0 +1,18 @@
+use asks;
+
+pub asked Level(seen: Int, before: Int = 0, heavy: Bool = false) =
+  if heavy then before + 2 * seen else before + seen;
+
+asked Sum(a: Int, b: Int) = a + b;
+
+test what_it_remembers_goes_into_the_answer = {
+  assert Level.ask(5) == 5;
+  Level.remember_before(10);
+  assert Level.ask(5) == 15 and Level.ask(seen: 1) == 11;
+  Level.remember_heavy(true);
+  assert Level.ask(5) == 20;
+}
+
+test it_may_remember_nothing = {
+  assert Sum.ask(1, b: 2) == 3;
+}

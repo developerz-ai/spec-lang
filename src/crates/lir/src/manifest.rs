@@ -1,12 +1,13 @@
 //! An app's manifest: plain data a library's runtime reads. Nothing here
 //! knows a library: notes, triggers and shape parameters pass through.
 
-use spec_lang_ir::{FnId, RuleId};
+use crate::node::Expr;
+use spec_lang_ir::{ConstId, EventId, FlowId, FnId, RuleId, StateId, TypeId};
 use spec_lang_syntax::Span;
 
 /// A library's note or trigger with constant arguments: `bin("todo")`,
 /// `store(file(".todo.json"))`, `cli("add")`, `tick(60Hz)`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Note {
     /// The library that declares it (`cli`).
     pub library: String,
@@ -15,13 +16,13 @@ pub struct Note {
     pub args: Vec<NoteArg>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct NoteArg {
     pub param: String,
     pub value: NoteValue,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub enum NoteValue {
     Int(i128),
     /// The text itself, without the escapes it is written with.
@@ -36,13 +37,34 @@ pub enum NoteValue {
         name: String,
         args: Vec<NoteArg>,
     },
+    Bool(bool),
+    /// A name of the library's own: `client`.
+    Name(String),
+    List(Vec<NoteValue>),
+    /// A constant or an expression over the parameters of the declaration.
+    Expr(Box<Expr>),
 }
 
-/// A declaration an app parameter names.
+/// A declaration an app or a use of a kind names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Named {
     Rule(RuleId),
     Fn(FnId),
+    Type(TypeId),
+    Const(ConstId),
+    State(StateId),
+    Event(EventId),
+    Flow(FlowId),
+}
+
+/// One use of a kind: its declarations by role, `""` for the one named as the use.
+#[derive(Clone, Debug)]
+pub struct KindUse {
+    pub library: String,
+    pub kind: String,
+    pub name: String,
+    pub notes: Vec<Note>,
+    pub decls: Vec<(String, Named)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,0 +1,9 @@
+parse   ok       
+check   error    1 error
+  error[E-NOTE-UNKNOWN]: no note `@bin`
+    --> <dir>/main.slg:4:1-4:13  in main.Tool
+    |
+  4 | @bin("tool") //~ E-NOTE-UNKNOWN
+    | ^^^^^^^^^^^^
+     = option: it comes from the library cli: insert `use cli;` at 1:1
+     = option: it comes from the library game: insert `use game;` at 1:1

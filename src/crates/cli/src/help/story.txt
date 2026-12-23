@@ -1,0 +1,14 @@
+Tell a check in plain words, given, when, then, for whoever approves and reads no code.
+
+usage: spec-lang story [<project>] <name>... [options]
+
+A name is a check, or a declaration or a module for every check that reaches it. A scenario is told from its text, a law
+or a property that breaks from the smallest run that breaks it. What has no plain words is quoted as it is written.
+
+  --markdown          with who calls what as a diagram
+  --json              one JSON object on one line
+  --seed, --runs, --traces, --steps, --jobs: as `spec-lang test` takes them
+
+Examples
+  spec-lang story cards                 every check of a module
+  spec-lang story cards.join --markdown > join.md

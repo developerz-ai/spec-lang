@@ -1,0 +1,4 @@
+type Seat = Free | Held(by: Int);
+type Size = 1..=3;
+fn seats() -> Int = Seat.values.size; //~ E-NAME-KIND
+fn sizes() -> Int = Size.values.size; //~ E-NAME-KIND

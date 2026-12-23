@@ -1,0 +1,2 @@
+const accent: Bytes = b"\xc3é"; //~ E-TYPE-MISMATCH
+const tab: Bytes = b"a	b"; //~ E-TYPE-MISMATCH

@@ -2,7 +2,7 @@
 
 > **Design.** What of it runs: [status](README.md#what-runs). Who already built parts of this, what happened to them, and what the evidence says about models writing code.
 
-Checked 2026-11-24. Every linked source was opened, most through a summarising reader; papers are mostly preprints. "Vendor" means a project measured itself. What was not opened is not here.
+Checked 2026-11-24. Every linked source was opened, most through a summarising reader; papers are mostly preprints. "Vendor" means a project measured itself. What was not opened is not here. Single ideas and the languages they come from are in [17](17-inspirations.md); here are the projects that tried the same thing, and the evidence.
 
 ## Verdict
 
@@ -36,10 +36,8 @@ A language for AI authors with contracts, effects and a solver is **not new**. O
 | [MLIR](https://www.modular.com/blog/democratizing-ai-compute-part-8-what-about-the-mlir-compiler-infrastructure) | infrastructure adopted, dialects fragmented; "scaling too early" | small curated vocabulary set first |
 | [Dafny](https://dafny.org/) | verified code compiled to C#, Java, JavaScript, Go and Python; the nearest relative on proofs plus backends | proofs and many backends do fit together; it stops at code, not schemas, UI or infrastructure |
 | [Haxe](https://haxe.org/documentation/introduction/compiler-targets.html) | one language, many targets, graded in tiers; some targets were later removed | publish a tier per backend, and retire one openly |
-| [Nim](https://nim-lang.org/docs/backends.html) | C, C++, Objective-C and JavaScript, calls in both directions | bidirectional interop makes it usable inside existing projects |
 | [Vala](https://vala.dev/) | native language with first-class GObject and GTK support | a language can be shaped around one framework; its reach is that framework's |
 | [Halide](https://halide-lang.org/) | works: embedded, algorithm apart from schedule | logic apart from layout, in a narrow domain |
-| [Unison](https://www.unison-lang.org/unison-1-0/) | language and runtime reached 1.0 | we take content hashing, as a cache key only |
 
 ## Proofs, systems, simulation
 
@@ -100,4 +98,4 @@ Item 3 needs derived artefacts that do not exist yet. Items 4 and 5 are only pro
 - No independent measurement of any AI-first language at repository scale was found. Our main claim has no precedent to lean on.
 - Benchmarks age in months. Model names are omitted on purpose; re-check before reuse.
 - Several papers disagree with their own tables (the compact-format, spec-quality and names papers). Ranges here follow tables or abstracts as read.
-- Not opened: F*, Liquid Haskell, Alloy, P, CertiKOS, IronFleet's own paper, FSCQ, Redox, Racket's literature, CASE and 4GL studies.
+- Not opened: Liquid Haskell, CertiKOS, IronFleet's own paper, FSCQ, Redox, CASE and 4GL studies.

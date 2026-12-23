@@ -1,0 +1,59 @@
+// laws-on-prefixes pins: a trace is any finite one, so a law is asked of every prefix of each drawn trace, the empty one
+// included. Only a law that is `t.steps.all(..)` and `t.states.all(..)` joined by `and`, none of them mentioning the
+// trace, holds of every prefix when it holds of the whole.
+
+type Cents = Int where self >= 0;
+
+state cash: Cents = 0;
+state on: Bool = false;
+
+rule pay(n: 1..=9) = {
+  cash = cash + n;
+}
+
+rule flip() = {
+  on = not on;
+}
+
+test the_two_rules = {
+  pay(3);
+  pay(4);
+  flip();
+  assert cash == 7 and on;
+}
+
+// True of every trace.
+
+law the_cash_is_what_was_paid(t: Trace[pay]) =
+  t.states.last.cash == t.states.first.cash + t.steps.map(s => s.event.n).sum();
+
+law one_state_more_than_steps(t: Trace[pay | flip]) =
+  t.states.size == t.steps.size + 1;
+
+law the_first_step_if_any(t: Trace[flip]) =
+  t.steps.size == 0 or t.steps.first.after.on != t.states.first.on;
+
+law each_step_pays(t: Trace[pay]) =
+  t.steps.all(s => s.after.cash > s.before.cash) and t.states.all(w => w.cash >= 0);
+
+// False of the empty trace.
+
+law forty_steps(t: Trace[flip]) =
+  t.steps.size == 40;
+
+law somebody_paid(t: Trace[pay]) =
+  t.steps.any(s => s.event.n > 5);
+
+law ends_richer(t: Trace[pay]) =
+  t.states.last.cash >= t.states.first.cash + 40;
+
+law the_first_step(t: Trace[flip]) =
+  t.steps.first.reply.is(Ok(_));
+
+// True of the empty trace and of the longest that is drawn, false of one in between.
+
+law on_and_off_again(t: Trace[flip]) =
+  t.states.last.on == t.states.first.on;
+
+law each_step_is_one_of_forty(t: Trace[flip]) =
+  t.steps.all(s => s.reply.is(Ok(_)) and t.steps.size == 40);

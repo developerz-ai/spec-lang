@@ -38,7 +38,7 @@ impl UnitLit {
     }
 
     fn pow(&self, n: i32) -> Result<UnitLit, ArithError> {
-        let size = self.factor.pow(n.unsigned_abs())?;
+        let size = self.factor.pow(n.unsigned_abs().into())?;
         let factor = if n < 0 { Ratio::ONE.div(size)? } else { size };
         Ok(UnitLit { dim: self.dim.pow(n)?, factor, offset: None })
     }
@@ -59,6 +59,13 @@ const TIMES: [(&str, i128); 7] = [
     ("h", 3_600 * SECOND),
     ("d", 86_400 * SECOND),
 ];
+
+/// `90s`, `10min`, `0s`: a number of the largest unit of which it is a whole one.
+pub fn time_text(nanos: i128) -> String {
+    let unit = TIMES.iter().rev().find(|(_, unit)| nanos != 0 && nanos % unit == 0);
+    let (symbol, unit) = unit.unwrap_or(&("s", SECOND));
+    format!("{}{symbol}", nanos / unit)
+}
 
 struct Unit {
     symbol: &'static str,
@@ -218,7 +225,7 @@ fn exponent(e: &Expr) -> Result<i32, NumError> {
     }
 }
 
-/// The nearest symbol is the only one that differs in case alone, or else the only one a single edit away. Between
+/// The nearest symbol is the only one that differs in case alone, or else the only unit a single edit away. Between
 /// two there is no guess: `KB` is as near to `KiB` as to `B`.
 fn unknown(symbol: &str, known: impl Iterator<Item = String>) -> NumError {
     let known: Vec<String> = known.collect();
@@ -226,7 +233,13 @@ fn unknown(symbol: &str, known: impl Iterator<Item = String>) -> NumError {
         let mut found = known.iter().filter(|k| near(k));
         found.next().filter(|_| found.next().is_none()).cloned()
     };
-    let nearest = only(&|k| k.eq_ignore_ascii_case(symbol)).or_else(|| only(&|k| one_edit(k, symbol)));
+    let other_case = only(&|k| k.eq_ignore_ascii_case(symbol));
+    let one_edit = only(&|k| one_edit(k, symbol) && Currency::named(k).is_none());
+    let nearest = match other_case {
+        // `kgs` is as near to the currency `KGS` as to `kg`.
+        Some(currency) if one_edit.is_some() && Currency::named(&currency).is_some() => None,
+        other_case => other_case.or(one_edit),
+    };
     NumError::UnknownSuffix { suffix: symbol.to_string(), nearest }
 }
 

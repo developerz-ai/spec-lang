@@ -1,0 +1,18 @@
+// A part is seen from another module when the kind shows it and the use is `pub`.
+use hall;
+use house;
+
+test from_outside = {
+  assert hall.seats.double() == 8;
+}
+
+test the_kind_hides_it = {
+  assert hall.seats.half() == 2; //~ E-NAME-PRIVATE
+}
+
+test the_use_hides_it = {
+  assert hall.doors.double() == 4; //~ E-NAME-PRIVATE
+}
+
+// The body of a use is of its module, not of the template.
+counter lamps = hall.seats.half(); //~ E-NAME-PRIVATE

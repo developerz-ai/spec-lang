@@ -1,0 +1,5 @@
+state seats: Map[Int, Int];
+@given(seats[1] -> 7, seats -> Map()) //~ E-NOTE-ARG
+test the_whole_undoes_a_part = { assert seats.size == 0; }
+@given(seats -> Map(), seats[1] -> 7)
+test a_part_of_the_whole = { assert seats[1] == 7; }

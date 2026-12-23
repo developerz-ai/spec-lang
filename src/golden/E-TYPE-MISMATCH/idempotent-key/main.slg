@@ -1,0 +1,5 @@
+state paid: Int = 0;
+@idempotent(request + "a") //~ E-TYPE-MISMATCH
+rule pay(request: Int) = { paid = paid + request; }
+@idempotent((request, by))
+rule pay_by(request: Int, by: Text) = { paid = paid + request; }

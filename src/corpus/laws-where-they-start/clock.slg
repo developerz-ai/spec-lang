@@ -1,0 +1,13 @@
+// laws-where-they-start pins (module clock): a law of rules that never touch the shop, about the shop. It holds of its
+// own traces, and says nothing of where the shop's start.
+
+type Count = Int where self >= 0;
+
+state ticks: Count = 0;
+
+rule tick() = {
+  ticks = ticks + 1;
+}
+
+law the_shop_has_stock_meanwhile(t: Trace[tick]) =
+  t.states.all(w => w.ticks >= 0 and w.stock > 0);

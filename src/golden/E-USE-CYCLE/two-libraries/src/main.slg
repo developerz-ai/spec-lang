@@ -1,0 +1,6 @@
+use ebb;
+
+state n: Int = 0;
+
+@low
+rule up() = { n = 1; }

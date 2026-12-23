@@ -1,21 +1,27 @@
 //! Expressions: which module prints each kind, and the plain ones: literals, names, texts, collections.
 
+use super::number::may_leave;
 use super::{Code, prec};
-use crate::names::{int_literal, string_literal, template_part};
+use crate::names::{float_literal, int_literal, string_literal, template_part};
 use crate::plan::is_literal;
 use spec_lang_emit::Text;
 use spec_lang_ir::{ConstId, TypeId};
 use spec_lang_lir::node::{Expr, ExprKind, Part};
+use spec_lang_lir::pending::{self, UNPRINTED};
 use spec_lang_lir::program::TypeDef;
-use spec_lang_lir::{LTy, Lir};
+use spec_lang_lir::{LTy, Lir, Prim};
 
 impl Code<'_, '_, '_> {
     pub fn expr(&mut self, e: &Expr) -> Text {
         match &e.kind {
             ExprKind::Unit => Text::atom("null"),
             ExprKind::Bool(b) => Text::atom(b.to_string()),
-            ExprKind::Int(n) if *n < 0 => Text::new(int_literal(*n), prec::UNARY),
-            ExprKind::Int(n) => Text::atom(int_literal(*n)),
+            ExprKind::Int(n) if e.ty == LTy::Regex => Text::new(self.out.pattern(*n), prec::CALL),
+            ExprKind::Int(n) => number(int_literal(*n, &e.ty)),
+            ExprKind::Float(x) => number(float_literal(*x)),
+            ExprKind::Bytes(b) => {
+                self.runtime("byteString", &[string_literal(&b.iter().map(|b| char::from(*b)).collect::<String>())])
+            }
             ExprKind::Text(t) => Text::atom(string_literal(t)),
             ExprKind::Interp(parts) => self.interp(parts),
             ExprKind::Local(n) => Text::atom(self.local(n, e.span).0),
@@ -36,15 +42,24 @@ impl Code<'_, '_, '_> {
                 let needs_world = plan.facts.fns[func.index()].needs_machine();
                 self.call(&plan.lir.func(*func).info, needs_world, args, e.span)
             }
-            ExprKind::CallRule { rule, args } => {
-                let plan = self.out.plan;
-                self.call(&plan.lir.rule(*rule).info, true, args, e.span)
+            ExprKind::CallRule { rule, args } => self.call_rule(*rule, args, e),
+            ExprKind::Effect { handler, op, args, .. } => {
+                let call = self.effect(*handler, *op as usize, args, e.span);
+                match self.out.plan.lir.handler(*handler).ops.get(*op as usize) {
+                    Some(o) => self.sent(o.kind, o.fails.as_deref(), call, e),
+                    None => call,
+                }
             }
-            ExprKind::Effect { handler, op, args, .. } => self.effect(*handler, *op as usize, args, e.span),
             ExprKind::EffectRead { handler, op, .. } => self.effect(*handler, *op as usize, &[], e.span),
-            ExprKind::Prim { op, args } => {
-                let texts: Vec<Text> = args.iter().map(|a| self.operand(*op, a)).collect();
-                self.prim(*op, &texts, &args.iter().collect::<Vec<_>>())
+            ExprKind::Prim { op: Prim::Not, args, .. } => {
+                args.first().map_or_else(|| Text::atom(UNPRINTED), |x| self.negation(x))
+            }
+            ExprKind::Prim { op, args, fits, .. } => {
+                let given = self.plain(*op, *fits, args).unwrap_or_else(|| {
+                    let texts: Vec<Text> = args.iter().enumerate().map(|(i, a)| self.argument(*op, i, a)).collect();
+                    self.prim(*op, &texts, &args.iter().collect::<Vec<_>>(), &e.ty)
+                });
+                if may_leave(*op) { self.held(given, &e.ty) } else { given }
             }
             ExprKind::Lambda(l) => self.lambda(l, e.span),
             ExprKind::CallLambda { callee, args } => self.call_lambda(callee, args),
@@ -80,8 +95,8 @@ impl Code<'_, '_, '_> {
             ExprKind::Logic { op, left, right } => self.logic(*op, left, right),
             ExprKind::Compare { first, links } => self.compare(first, links),
             ExprKind::Else { value, fallback, unwrap } => self.otherwise(value, fallback, *unwrap),
-            ExprKind::Fail { name, args } => self.fail(name, args),
-            ExprKind::Match { scrutinee, arms } => self.match_expr(scrutinee, arms),
+            ExprKind::Fail { name, args, .. } => self.fail(name, args),
+            ExprKind::Match { scrutinee, arms } => self.match_expr(scrutinee, arms, &e.ty),
             ExprKind::Block(b) => self.block_expr(b),
             ExprKind::Hole(h) => self.runtime("hole", &[string_literal(h)]),
             ExprKind::Tuple(xs) => Text::new(format!("[{}] as const", self.list(xs)), prec::AS),
@@ -89,14 +104,49 @@ impl Code<'_, '_, '_> {
             ExprKind::SetOf(xs) => self.set_of(&e.ty, xs),
             ExprKind::MapOf(pairs) => self.map_of(&e.ty, pairs),
             ExprKind::Range { lo, hi, inclusive } => {
-                let args = [self.expr(lo).s, self.expr(hi).s, inclusive.to_string()];
-                self.runtime("range", &args)
+                let mut args = vec![self.expr(lo).s, self.expr(hi).s, inclusive.to_string()];
+                if lo.ty == LTy::Int {
+                    return self.runtime("range", &args);
+                }
+                args.insert(0, self.out.type_value(&lo.ty));
+                self.runtime("rangeOf", &args)
+            }
+            ExprKind::TryCall(call) => {
+                let call = self.thunk(call);
+                self.runtime("tryCall", &[call])
+            }
+            ExprKind::Project { value, path } => self.project(value, path, &e.ty),
+            ExprKind::Cast(x) => {
+                let x = self.expr(x);
+                self.held(x, &e.ty)
+            }
+            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
+                self.task_node(e)
+            }
+            ExprKind::Engine { op, args } => self.engine_op(*op, args, e),
+            ExprKind::Emit { .. }
+            | ExprKind::Start { .. }
+            | ExprKind::Liveness { .. }
+            | ExprKind::ToData(_)
+            | ExprKind::FromData { .. }
+            | ExprKind::Iter { .. } => {
+                self.out.unsupported(e.span, pending::name(&e.kind));
+                Text::atom(UNPRINTED)
             }
         }
     }
 
+    /// A number at its type: one that its machine word does not hold stops the check.
+    fn held(&mut self, x: Text, ty: &LTy) -> Text {
+        if !matches!(ty, LTy::Word(_) | LTy::Date) {
+            return x;
+        }
+        let ty = self.out.type_value(ty);
+        self.runtime("check", &[ty, x.s])
+    }
+
     /// A call of the runtime's function `name`.
-    pub(super) fn runtime(&mut self, name: &str, args: &[String]) -> Text {
+    pub fn runtime(&mut self, name: &str, args: &[String]) -> Text {
         Text::new(format!("{}({})", self.out.rt(name), args.join(", ")), prec::CALL)
     }
 
@@ -124,7 +174,8 @@ impl Code<'_, '_, '_> {
                 Part::Show(x) => {
                     let value = self.expr(x).s;
                     let shown = match &x.ty {
-                        LTy::Text | LTy::Int | LTy::Bool => value,
+                        LTy::Text | LTy::Url | LTy::Token | LTy::Int | LTy::Bool => value,
+                        LTy::Date => format!("{}.text({value})", self.out.type_value(&x.ty)),
                         t => format!("{}.show({value})", self.out.type_value(t)),
                     };
                     out.push_str(&format!("${{{shown}}}"));
@@ -160,6 +211,12 @@ impl Code<'_, '_, '_> {
     }
 }
 
+/// A number as written, which may have a sign.
+fn number(text: String) -> Text {
+    let prec = if text.starts_with('-') { prec::UNARY } else { Text::atom("").prec };
+    Text::new(text, prec)
+}
+
 /// `cond ? then : els`.
 pub(super) fn conditional(cond: &Text, then: &Text, els: &Text) -> Text {
     let above = prec::COND + 1;
@@ -169,6 +226,6 @@ pub(super) fn conditional(cond: &Text, then: &Text, els: &Text) -> Text {
 pub(super) fn variant_name(lir: &Lir, ty: TypeId, tag: u32) -> &str {
     match &lir.ty(ty).def {
         TypeDef::Sum { variants } => variants.get(tag as usize).map_or("", |v| v.name.as_str()),
-        TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::RuleSet { .. } => "",
+        TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => "",
     }
 }

@@ -1,0 +1,14 @@
+// Only a library names what the toolchain does.
+@allows(rule)
+note rate(n: Int) = foreign engine "run.rate"; //~ E-LIB-FORM
+
+@allows(rule)
+note drawn(n: Int) = foreign rust "draw"; //~ E-LIB-FORM
+
+fn page_policy(n: Int) -> Int = n;
+
+@allows(rule)
+note paged(size: Int) = page_policy; //~ E-LIB-FORM
+
+@allows(on)
+note due(size: Int) = page_policy; //~ E-LIB-FORM

@@ -11,14 +11,18 @@ module Spec
     attr_reader :program
 
     # `turns` is how many a program may take before it counts as one that does not end; an app has no such count.
-    def initialize(program, world = program.initial_world, turns: nil)
+    # Without a world it is the initial one, which is computed here: what that takes is not of the run.
+    def initialize(program, world = nil, turns: nil)
       @program = program
       @turns = turns
       @taken = 0
-      @world = world
-      @handlers = program.initial_handlers
       @served = {}
       @externs = {}
+      Spec.on(self) do
+        @answers, @handlers = program.initial_pretends
+        @world = world || program.initial_world
+      end
+      @taken = 0
     end
 
     # One turn of a `while`, or one call of a function that can call itself: only there can a program run for ever.
@@ -52,12 +56,23 @@ module Spec
       return real.perform(name, args) if real
 
       handler = @program.handlers.fetch(key)
-      op = handler.ops[name]
-      Spec.stop!("E-UNSUPPORTED", "`#{key}.#{name}` has no pretend") if op.nil? || op.arm.nil?
-      op.params.zip(args) { |param, arg| param.type.check(arg, "argument `#{param.name}` of `#{name}`") if param.type.strict? }
-      reply, state = op.arm.call(*@handlers.fetch(handler.index), *args)
-      @handlers = @handlers.dup.tap { |all| all[handler.index] = state.freeze }.freeze
+      pretend, told = @answers.fetch(handler.index)
+      arm = pretend&.arms&.fetch(name, nil)
+      unanswered(handler, name, pretend) if arm.nil?
+      handler.ops.fetch(name).params.zip(args) do |param, arg|
+        param.type.check(arg, "argument `#{param.name}` of `#{name}`") if param.type.strict?
+      end
+      reply, state = arm.call(*told, *@handlers.fetch(handler.index), *args)
+      @handlers = put(@handlers, handler.index, state.freeze)
       reply
+    end
+
+    # From here on this Pretend answers for its handler, told these arguments, at its starting state.
+    def install(pretend, args)
+      index = @program.handlers.fetch(pretend.handler).index
+      told, state = pretend.start(args)
+      @answers = put(@answers, index, [pretend, told])
+      @handlers = put(@handlers, index, state)
     end
 
     def extern(symbol, decl, args)
@@ -65,6 +80,17 @@ module Spec
       raise Blocked.new("B-FOREIGN", "reached #{decl}, which is foreign \"#{symbol}\": only a library's runtime runs it") if real.nil?
 
       real.call(*args)
+    end
+
+    private
+
+    def put(all, index, item) = all.dup.tap { |copy| copy[index] = item }.freeze
+
+    def unanswered(handler, name, pretend)
+      Spec.stop!("E-UNSUPPORTED", "`#{handler.key}.#{name}`: #{pretend.name} has no arm for it") if pretend
+      named = @program.pretends.values.select { |one| one.handler == handler.key }.map(&:name)
+      Spec.stop!("E-UNSUPPORTED", "`#{handler.key}` has no pretend") if named.empty?
+      Spec.stop!("E-NAME-AMBIG", "`#{handler.key}`: a test has to say who answers: #{named.join(", ")}")
     end
   end
 
@@ -80,7 +106,8 @@ module Spec
 
     def rule(&) = machine.atomic(&)
 
-    def turn = machine.turn
+    # A library asks claims and defaults of values that it reads before there is a world: nobody counts those.
+    def turn = machine&.turn
 
     def effect(key, name, *args) = machine.effect(key, name, args)
 
@@ -96,13 +123,13 @@ module Spec
     end
   end
 
-  # A guard: false, or a failure while evaluating it, refuses with the guard's error.
-  def self.guard(error)
+  # A guard: false, or a failure while evaluating it, refuses with the guard's error and its data.
+  def self.guard(error, data = nil, types: [])
     held = begin
       yield
     rescue Failure
       false
     end
-    fail!(error) unless held
+    fail!(error, *data&.call, types:) unless held
   end
 end

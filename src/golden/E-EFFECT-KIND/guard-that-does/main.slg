@@ -1,0 +1,28 @@
+// A guard and a key ask; whether the call is refused or not, they have changed nothing.
+state n: Int = 0;
+event told(by: Int);
+rule up() -> Int = { n = n + 1; return n; }
+rule tell() -> Bool = { told.emit(1); return true; }
+rule peek() -> Int = n;
+fn is_low(at: Int) -> Bool = at < n;
+
+@guard(up() > 0 else No) //~ E-EFFECT-KIND
+rule writes() = { n = 1; }
+
+@guard(tell() else No) //~ E-EFFECT-KIND
+rule emits() = { n = 1; }
+
+@guard(n < 9 else Full, random.int(1..=6) < 6 else Unlucky) //~ E-EFFECT-KIND
+rule draws() = { n = 1; }
+
+@guard(is_low(3) and peek() < 9 else No)
+rule reads() = { n = 1; }
+
+@idempotent(up()) //~ E-EFFECT-KIND
+rule new_each_time(by: Int) = { n = by; }
+
+@idempotent(random.int(1..=6)) //~ E-EFFECT-KIND
+rule drawn_key(by: Int) = { n = by; }
+
+@idempotent((by, n))
+rule reads_key(by: Int) = { n = by; }

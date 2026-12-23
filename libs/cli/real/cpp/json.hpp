@@ -6,12 +6,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "rt/int.hpp"
 
 namespace lib::cli {
+
+struct JsonEntry;
 
 struct Json {
   enum class Kind { Null, Bool, Number, String, Array, Object } kind = Kind::Null;
@@ -19,14 +20,23 @@ struct Json {
   // Set when the number is an integer literal that the runtime's Int holds.
   std::optional<rt::Int> integer = {};
   std::string string = {};
-  std::vector<Json> items = {};
+  // Lists of what holds a Json again: no default is written, since not every compiler makes one of an open type.
+  std::vector<Json> items;
   // In written order; no key twice.
-  std::vector<std::pair<std::string, Json>> entries = {};
+  std::vector<JsonEntry> entries;
 
+  static Json of(Kind kind);
   const Json* get(std::string_view key) const;
+};
+
+struct JsonEntry {
+  std::string key;
+  Json value;
 };
 
 // The document, or nothing when the text is not one JSON value. The text must be valid UTF-8.
 std::optional<Json> read_json(std::string_view text);
+// Whether the reader comes to the end of a document: false when it is nested too deep.
+bool is_readable(std::string_view document);
 
 }  // namespace lib::cli

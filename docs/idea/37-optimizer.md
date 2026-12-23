@@ -1,6 +1,6 @@
 # Optimizer
 
-> **Design.** The four hand projections in [the todo POC](../../pocs/todo-app/README.md) apply some of these. Where a table below says "generated", it means the first emitters, since replaced by general printers that apply none ([009](../decisions/009-one-compiler-any-language.md)); no planner exists. How the compiler produces code better than a careful person writes, by borrowing what gcc, LLVM, the JVM and other JITs, databases and functional compilers already know, and why it can go further than they do.
+> **Design.** The four hand projections in [the todo POC](../../pocs/todo-app/README.md) apply some of these. Where a table below says "generated", it means the first emitters, since replaced by general printers ([009](../decisions/009-one-compiler-any-language.md)); no planner exists. What the compiler applies to every program is marked **runs**. How the compiler produces code better than a careful person writes, by borrowing what gcc, LLVM, the JVM and other JITs, databases and functional compilers already know, and why it can go further than they do.
 
 **Rule: an optimization is a named strategy whose precondition is a fact the source states.** It is never a guess about intent. gcc must prove that two pointers do not alias before it reorders loads; spec-lang is told, by `@uses`, read sets, claims and laws, what a rule touches and what must hold. So the catalogue of 50 years of compilers applies, with better facts. The [strategy catalogue](10-compiler-and-ir.md) holds each one: preconditions, cost formula, version.
 
@@ -30,7 +30,7 @@ Four rules keep it honest.
 | Technique | Borrowed from | Licensed here by | In the todo POC |
 |---|---|---|---|
 | **Common subexpression elimination**: one lookup serves both guards and the write | gcc, LLVM GVN | `tasks[no]` is pure within a rule | generated Rust, hand-written |
-| **Range analysis, check elimination**: `no + 1 >= 1` needs no runtime check | LLVM range analysis | the claim `TaskNo = Int where self >= 1` | generated Rust (`from_proven`) |
+| **Range analysis, check elimination**: `no + 1 >= 1` needs no runtime check | LLVM range analysis | the claim `TaskNo = Int where self >= 1` | **runs**, for the arguments of a `fn`, for results and for assignments: what comes from a place held to the same type, or is a number whose interval lies inside the range, is not checked again ([`trust.rs`](../../src/crates/lir/src/trust.rs)) |
 | **Integer narrowing**: a machine word instead of a big integer | LLVM, JIT type specialisation | a claim or a refusal bounds the value; the bound must be stated, never assumed | hand-written, all four (2^53 store limit) |
 | **Read-only specialisation**: a shared lock, no writer reached | effect systems, database read-only transactions | `@uses(tasks.read)` and a body that assigns nothing | all, hand and generated |
 | **Projection pushdown, fused read**: count statuses while parsing, never build the world | SQL planners, stream fusion | the rule's read set is one field | hand-written Rust, C++, Bun; **missing in generated code: 2.3× to 4.4× slower on 100,000 tasks** |
@@ -50,9 +50,28 @@ Four rules keep it honest.
 | **Deoptimisation as a contract**: a specialised path is valid only while its assumption holds, and falls back when it fails | HotSpot deopt, Truffle | a strategy's precondition is a stated fact; a pinned strategy whose fact disappears is a build error, not a slow path | by design in the strategy catalogue ([10](10-compiler-and-ir.md)) |
 | **Partial evaluation of an interpreter**: specialise the engine to one program and get compiled code | Truffle and Graal, the Futamura projections | the engine is an interpreter over the IR; a backend for its own language is the first projection | not yet: a route to a native target |
 | **Class-data sharing, snapshots**: start from a saved heap instead of building it | JVM CDS and AppCDS, V8 snapshots | everything pure in an app is known at build time | not yet; Bun's `--bytecode` is the same idea and was used by hand |
+| **Loop-invariant code motion**: a call in a loop or a lambda whose arguments do not change there is worked out once | gcc, LLVM LICM | a `fn` is pure | **counted and dropped**: one program gains, and its source says it now ([below](#counted-and-dropped)) |
 | **Superoptimisation**: search small rewrites and keep the cheapest that passes | Souper, STOKE | the tests and laws are the equivalence oracle | not yet |
 
 The last column is the honest one: half of what is listed was done by hand and is not yet done by the compiler.
+
+### Counted and dropped
+
+A pass that lifts a pure call out of a loop or a lambda. Before it was written, the calls it would lift were counted: of all the nodes that the LIR evaluator evaluates in a program's own checks, the share that goes into evaluating such a call again.
+
+| Program | Places | Share |
+|---|---|---|
+| platformer | 10 | 22.5 % |
+| together | 1 | 0.11 % |
+| chess | 6 | 0.09 % |
+| consensus | 1 | 0.03 % |
+| sheet | 1 | 0.01 % |
+| todo-app | 0 | 0 |
+| `src/corpus`, 125 programs | in 1 program | 0.00 % |
+
+One program gains, and four lines of its source do the same: `let hero = physics.body(at);` before the loops. A pass would need the form at the first use, since the calls can stop by an overflow: a list without an item must not run them, so lifting them to before the loop is not the same program.
+
+Method: 2026-12-23, an evaluator that counts, each check with its standard sample. It counts nodes, not time, and checks, not the apps as they are used; the LIR refuses 17 more programs of the corpus.
 
 ## Representation: the compiler picks the types
 
@@ -96,7 +115,7 @@ Each is tested on failure paths, not only on success, and measured, never assume
 
 ## Limits
 
-- Nothing on this page is implemented as a planner. Generated code today translates rule by rule; the measured gaps above are the cost.
+- Nothing on this page is implemented as a planner: what **runs** is applied wherever its precondition holds, with no cost weighed. The rest of the printed code translates rule by rule; the measured gaps above are the cost.
 - Checking a pass by laws is sampling: it finds wrong rewrites, it does not prove a rewrite right.
 - Cost formulas without profiles are crude ([10](10-compiler-and-ir.md)). A trace workload from tests is not production traffic.
 - A representation chosen from claims is only as good as the claims. `TaskNo` in the todo POC is `Int where self >= 1`, unbounded, so the narrow integer the backends use rests on a store limit the source does not state ([findings](../../pocs/todo-app/findings.md)).

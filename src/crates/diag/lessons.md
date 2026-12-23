@@ -130,6 +130,54 @@ test counts = {
 }
 ```
 
+## `E-ACCESS-MISSING` `E-ACCESS-ORPHAN`
+
+> may this caller call at all: a Bool over `by` and the parameters, default `NotFound`
+
+```slg
+state owner: Int = 1;
+state open: Bool = true;
+
+@access(by == owner)
+@guard(open else Closed)
+rule close(by: Int) = {
+  open = false;
+}
+
+test only_the_owner_closes = {
+  close(2) -> fail NotFound;
+  close(1);
+  close(1) -> fail Closed;
+}
+```
+
+## `E-FLOW-EDGE` `E-FLOW-MOVE`
+
+> one legal move of a `flow`; any other fails `IllegalMove`
+
+```slg
+type Status = Open | Done;
+type Task(owner: Int, status: Status = Open);
+state tasks: Map[Int, Task];
+
+fn owns(by: Int, t: Task) -> Bool = t.owner == by;
+
+@edge(Open -> Done, via: close, by: owns)
+flow Life(at: Task.status);
+
+@access(true)
+rule close(by: Int, id: Int) = {
+  tasks[id].status = Done;
+}
+
+@given(tasks -> Map(1 -> Task(owner: 7)))
+test it_closes_once = {
+  close(8, id: 1) -> fail Forbidden;
+  close(7, id: 1);
+  close(7, id: 1) -> fail IllegalMove;
+}
+```
+
 ## `E-GUARD-FORM` `E-CLAIM`
 
 > runtime refusal with a typed error, checked before the body
@@ -147,6 +195,20 @@ test pays_what_is_there = {
   pay(9) -> fail Insufficient;
   pay(5);
   assert balance == 0;
+}
+```
+
+## `E-CLAIM-PRE` `E-CLAIM-POST`
+
+> a broken one stops the run, no `else` handles it
+
+```slg
+@pre(n > 0)
+@post(result * n <= total)
+fn share(total: Int, n: Int) -> Int = total.div(n, floor);
+
+test the_caller_asks_for_what_it_may = {
+  assert share(7, n: 2) == 3;
 }
 ```
 
@@ -231,6 +293,29 @@ test keeps_the_last = {
 }
 ```
 
+## `E-LABEL-FLOW`
+
+> labels on a type, state, field or parameter: a value keeps them, and goes only where they are written
+
+```slg
+type Door(@secret code: Text, open: Bool = false);
+state doors: Map[Int, Door];
+
+@why("whoever is refused learns that this was not the code, and no more")
+@uses(doors.write)
+@guard(id in doors and doors[id].code == code else NotFound)
+pub rule enter(id: Int, @secret code: Text) = {
+  doors[id].open = true;
+}
+
+@given(doors -> Map(1 -> Door("1234")))
+test opens = {
+  enter(1, code: "0000") -> fail NotFound;
+  enter(1, code: "1234");
+  assert doors[1].open;
+}
+```
+
 ## `E-EFFECT-KIND`
 
 > writes nothing; may read state. Pure, for `@memo` and the build, means it reads none
@@ -274,7 +359,7 @@ fn positive(n: Int) -> Int = {
 }
 ```
 
-## `F-TEST` `W-LINT-NO-EXPECT`
+## `F-TEST` `W-LINT-NO-EXPECT` `W-LINT-NO-CHECK`
 
 > `@given(world)` then steps: `call;` is *when*; `call -> value;` is *when + then*; `call -> fail Err;` is a refusal
 
@@ -297,7 +382,7 @@ test takes_until_empty = {
 
 ## `F-BLOCKED`
 
-> starting world of a test; a test name starts from its end state
+> starting world of a test or a law; a test name starts from its end state
 
 ```slg
 state n: Int = 0;
@@ -361,6 +446,22 @@ rule reset() = {
 
 law only_reset_lowers(t: Trace[up | reset]) =
   t.steps.all(s => s.after.n >= s.before.n or s.event.is(reset()));
+```
+
+## `W-LINT-UNNAMED-ARG`
+
+> Name arguments after the first unless the type makes order obvious.
+
+```slg
+type User(id: Int, name: Text);
+
+fn acts_for(by: User, owner: User) -> Bool = by == owner or by.id == 1;
+
+test asks = {
+  let ana = User(1, name: "ana");
+  let bob = User(2, name: "bob");
+  assert acts_for(ana, owner: bob);
+}
 ```
 
 ## `W-LINT-WHY`

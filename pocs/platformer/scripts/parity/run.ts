@@ -6,14 +6,14 @@ import { type Case, parseCases } from "../lib/cases.ts";
 import { startDisplay } from "./display.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
-type Backend = { name: string; run: string[] };
+type Backend = { name: string; exe: string };
 
 function backends(only: string | undefined): Backend[] {
-  const table: Record<string, { run: string[] }> = JSON.parse(readFileSync(join(ROOT, "parity/backends.json"), "utf8"));
-  const all = Object.entries(table).map(([name, b]) => ({ name, run: b.run.map((p, i) => (i === 0 ? join(ROOT, p) : p)) }));
+  const { programs }: { programs: Record<string, string> } = JSON.parse(readFileSync(join(ROOT, "poc.json"), "utf8"));
+  const all = Object.entries(programs).map(([name, exe]) => ({ name, exe: join(ROOT, exe) }));
   const wanted = only ? all.filter((b) => only.split(",").includes(b.name)) : all;
-  const missing = wanted.filter((b) => !existsSync(b.run[0] as string));
-  for (const b of missing) console.error(`skip ${b.name}: ${b.run[0]} not built (run its bin/build)`);
+  const missing = wanted.filter((b) => !existsSync(b.exe));
+  for (const b of missing) console.error(`skip ${b.name}: ${b.exe} not built (run its bin/build)`);
   return wanted.filter((b) => !missing.includes(b));
 }
 
@@ -21,7 +21,7 @@ const timings = new Map<string, number[]>();
 
 function invoke(b: Backend, args: string[], stdin: string, env: Record<string, string>) {
   const started = performance.now();
-  const r = Bun.spawnSync([...b.run, ...args], { cwd: ROOT, env, stdin: Buffer.from(stdin), stdout: "pipe", stderr: "pipe" });
+  const r = Bun.spawnSync([b.exe, ...args], { cwd: ROOT, env, stdin: Buffer.from(stdin), stdout: "pipe", stderr: "pipe" });
   const list = timings.get(b.name) ?? [];
   list.push(performance.now() - started);
   timings.set(b.name, list);

@@ -1,0 +1,33 @@
+// drone.world: the machine, the air round it, and which reading of the sensors gets lost.
+use drone.air.Air;
+use drone.air.blown;
+use drone.body.Body;
+use drone.body.HOVER;
+use drone.body.Motors;
+use drone.body.Slope;
+use drone.body.along;
+use drone.body.slope;
+use drone.pilot.Reading;
+
+pub type World(
+  body: Body,
+  air: Air = Air(),
+  ask: Motors = HOVER,
+  sample: Int = 0,
+  lost: Option[Int] = none,
+);
+
+pub fn seen(w: World) -> Option[Reading] = {
+  let b = w.body;
+  let r = Reading(b.x, z: b.z, lean: b.lean, vx: b.vx, vz: b.vz, turn: b.turn);
+  return if w.lost == Some(w.sample) then none else Some(r);
+}
+
+@why("the motors are asked, and the air goes on")
+pub fn asked(w: World, ask: Motors) -> World =
+  w.with(ask: ask, air: blown(w.air), sample: w.sample + 1);
+
+pub fn sloped(w: World) -> Slope = slope(w.body, ask: w.ask, wind: w.air.now);
+
+pub fn carried(w: World, d: Slope, dt: Float[s]) -> World =
+  w.with(body: along(w.body, d: d, dt: dt));

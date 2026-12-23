@@ -1,0 +1,18 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    warning  2 warnings
+  warning[W-LINT-EFFECT-UNUSED]: `@uses` lists `seats.write` and `paid.write`, but the body writes `seats[no]` and `paid[no]` only
+    --> <dir>/main.slg:8:1-8:42  in main.buy
+    |
+  8 | @uses(seats.write, log.write, paid.write) //~ W-LINT-EFFECT-UNUSED
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = edit: replace `@uses(seats.write, log.write, paid.write)` with `@uses(seats[no].write, log.write, paid[no].write)`
+  warning[W-LINT-EFFECT-UNUSED]: `@uses` names `paid[no + 1].write`, and no write goes there
+    --> <dir>/main.slg:16:24-16:42  in main.free
+     |
+  16 | @uses(seats[no].write, paid[no + 1].write, paid[no].write) //~ W-LINT-EFFECT-UNUSED
+     |                        ^^^^^^^^^^^^^^^^^^
+  main
+    pass    test     sold                  example
+test    ok       seed 0
+1 check: 1 passed, 0 failed, 0 blocked

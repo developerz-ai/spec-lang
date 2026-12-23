@@ -1,0 +1,4 @@
+// A type and a function of any type, which another module uses with its own.
+pub type Box[T](held: T);
+
+pub fn boxed[T](x: T) -> Box[T] = Box(x);

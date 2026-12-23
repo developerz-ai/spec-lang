@@ -1,6 +1,6 @@
 //! Statements, places, and bodies that end by giving a value.
 
-use super::expr::needs_statements;
+use super::expr::{needs_statements, refers, stands};
 use super::{Code, Declared, Fx, prims};
 use crate::names::string_literal;
 use spec_lang_lir::facts::Effects;
@@ -61,10 +61,17 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::CallFn { .. }
                 | ExprKind::CallRule { .. }
                 | ExprKind::Effect { .. }
+                | ExprKind::Engine { .. }
+                | ExprKind::Step { .. }
+                | ExprKind::Look { .. }
+                | ExprKind::All { .. }
+                | ExprKind::Race { .. }
                 | ExprKind::Fail { .. }
                 | ExprKind::Hole(_)
         );
-        if is_call {
+        if code.s == "rt::unit" {
+            // `core.crash()`: a call that does nothing.
+        } else if is_call {
             let _ = writeln!(out, "{};", without_value(&code));
         } else {
             let _ = writeln!(out, "static_cast<void>({});", code.s);
@@ -83,7 +90,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    fn nested(&mut self, b: &Block, out: &mut String, ret: Ret) {
+    pub(super) fn nested(&mut self, b: &Block, out: &mut String, ret: Ret) {
         self.push_scope();
         for s in &b.stmts {
             self.stmt(s, out, ret);
@@ -95,7 +102,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         match &s.kind {
             StmtKind::Let { name, mutable, check, value, ty } => {
                 let v = self.expr(value);
-                let Declared { mark: unused, name: cpp } = self.declare(name);
+                let Declared { mark: unused, name: cpp, .. } = self.declare(name);
                 let konst = if *mutable { "" } else { "const " };
                 // A variable that is assigned later keeps its declared type, whatever the first value's C++ type.
                 let decl = if *mutable || matches!(value.ty, LTy::Never) { self.g.ty(ty) } else { "auto".into() };
@@ -135,16 +142,16 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let _ = writeln!(out, "rt::check({});", self.expr(e).s);
             }
             StmtKind::For { var, iter, body, .. } => {
-                // The list is read once, before the loop: a place the body may change is copied first.
-                let place = matches!(iter.kind, ExprKind::Local(_) | ExprKind::State(_) | ExprKind::Field { .. });
+                // The list is read once, before the loop: a place the body may change is copied first, and an item of
+                // a value that has no place, which is gone when the loop begins.
                 let mut items = self.expr(iter).at(2);
-                if place && !self.g.facts.block(body).commutes(&self.g.facts.expr(iter)) {
+                if refers(iter) && (!stands(iter) || self.writes_to(&self.g.facts.block(body), iter)) {
                     let copy = self.fresh("items");
                     let _ = writeln!(out, "const auto {copy} = {items};");
                     items = copy;
                 }
                 self.push_scope();
-                let Declared { mark: unused, name } = self.declare(var);
+                let Declared { mark: unused, name, .. } = self.declare(var);
                 let _ = writeln!(out, "for ({unused}const auto& {name} : {items}) {{");
                 self.nested(body, out, ret);
                 self.pop_scope();
@@ -177,6 +184,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
                 out.push_str("}\n");
             }
+            StmtKind::Match { scrutinee, arms } => self.match_statements(scrutinee, arms, out, ret),
             StmtKind::Expect { subject, expect } => self.expect(subject, expect, out),
         }
     }
@@ -201,7 +209,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         self.against(&subject, expect)
     }
 
-    /// The same for a call of a test's steps, which are no declaration of the program.
+    /// The same for a call of a test's steps, which are no declaration of the program. The arguments are names.
     pub fn answer_of_call(
         &mut self,
         name: &str,
@@ -211,7 +219,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         expect: &Expected,
     ) -> String {
         let machine = self.ctx(self.span);
-        let call = self.call(name, Some(machine), params, args, ty, *ty == LTy::Unit);
+        let call = self.call(name, Some(machine), params, args, ty, &Effects::default());
         let subject = match expect {
             Expected::Value(_) => format!("[&]() -> {} {{ return {}; }}", self.g.ty(ty), call.at(2)),
             Expected::Fail { .. } => format!("[&] {{ {}; }}", without_value(&call)),
@@ -256,6 +264,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         for step in steps {
             at = match step {
                 PlaceStep::Field { ty, index } => self.g.field(&at, *ty, None, *index),
+                PlaceStep::ArrayIndex(_) => format!("rt::item({at}, {})", keys.next().map_or("", String::as_str)),
                 PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) => {
                     format!("rt::at({at}, {})", keys.next().map_or("", String::as_str))
                 }
@@ -267,7 +276,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// The root of a place as C++ reads it.
     fn root(&mut self, p: &Place) -> String {
         match &p.root {
-            PlaceRoot::State(s) => format!("{}.world.{}", self.ctx(self.span), self.g.state_field(*s)),
+            PlaceRoot::State(s) => format!("{}.{}", self.ctx(self.span), self.g.member(*s)),
             PlaceRoot::Local(n) => self.local(n),
         }
     }
@@ -315,14 +324,15 @@ impl<'g, 'a> Fx<'g, 'a> {
         let mut fx = Effects::default();
         if matches!(p.root, PlaceRoot::Local(_)) && walk::keys(p).next().is_some() {
             fx.fails.insert("Missing".into());
+            fx.stops = p.path.iter().any(|step| matches!(step, PlaceStep::ArrayIndex(_)));
         }
         fx
     }
 
     /// The value, then the keys, then `conform` of both, then the write, then the claims around it.
-    fn assign(&mut self, p: &Place, value: &Expr, out: &mut String) {
+    pub fn assign(&mut self, p: &Place, value: &Expr, out: &mut String) {
         let keys: Vec<&Expr> = walk::keys(p).collect();
-        let checked = p.check.as_ref().filter(|c| self.g.checks(c));
+        let checked = p.asks().filter(|c| self.g.checks(c));
         let key_checked = p.key.as_ref().filter(|c| self.g.checks(c));
         let what = string_literal(&format!("a write to {}", self.place_name(p)));
         let then = Self::finding(p);
@@ -335,10 +345,10 @@ impl<'g, 'a> Fx<'g, 'a> {
             None
         };
         let (v, mut key_codes) = match &named {
-            Some(name) => (format!("std::move({name})"), self.siblings(&keys, "key", &then, out)),
+            Some(name) => (format!("std::move({name})"), self.siblings(&keys, "key", &then, &Effects::default(), out)),
             None => {
                 let parts: Vec<&Expr> = std::iter::once(value).chain(keys.iter().copied()).collect();
-                let mut codes = self.siblings(&parts, "value", &then, out);
+                let mut codes = self.siblings(&parts, "value", &then, &Effects::default(), out);
                 (codes.remove(0).at(2), codes)
             }
         };
@@ -379,9 +389,9 @@ impl<'g, 'a> Fx<'g, 'a> {
     fn mutate(&mut self, p: &Place, op: Prim, args: &[Expr], out: &mut String) {
         let keys: Vec<&Expr> = walk::keys(p).collect();
         let parts: Vec<&Expr> = args.iter().chain(keys.iter().copied()).collect();
-        let mut codes = self.siblings(&parts, "arg", &Self::finding(p), out);
+        let mut codes = self.siblings(&parts, "arg", &Self::finding(p), &Effects::default(), out);
         let mut key_codes = codes.split_off(args.len());
-        let checked = p.check.as_ref().filter(|c| self.g.checks(c));
+        let checked = p.asks().filter(|c| self.g.checks(c));
         let is_state = matches!(p.root, PlaceRoot::State(_));
         let in_place = prims::in_place(op);
         if checked.is_some() || !p.around.is_empty() || in_place.is_none() {

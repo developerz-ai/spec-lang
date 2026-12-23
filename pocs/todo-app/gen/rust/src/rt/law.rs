@@ -1,35 +1,80 @@
-//! Laws over random traces, drawn as the engine draws them: from a world the program reached or from any lawful one.
+//! Laws over random traces, drawn as the engine draws them: from a world the program reached or from any lawful one. A
+//! law must hold of every prefix of a trace. One without a trace is asked of drawn values, as a property is.
 
-use super::program::{LawBody, LawDecl, Program, TraceOf};
+use super::draw::{Draw, Mentions, SETS, sights};
+use super::program::{Claim, LawBody, LawDecl, Program, TraceOf};
 use super::rng::{Rng, seed_for};
-use super::runner::{Config, Note, Start};
+use super::runner::{Config, Note, Start, Weight, decide};
 use super::trace::{Reply, Step, Trace};
-use super::{Why, digest};
+use super::{Int, R, Why, digest};
 
 /// Worlds drawn for one lawful start before a trace starts at a reached one.
 const WORLD_TRIES: u32 = 200;
 
-/// One executed trace: the start world, then each call with its reply and the world after it.
-struct Executed<P: Program> {
-    steps: Vec<(P::Event, Reply<P::Out>)>,
+/// A call, its reply and its time.
+pub type Turn<P> = (<P as Program>::Event, Reply<<P as Program>::Out>, Int);
+
+/// One executed trace: the start world, then each call with its reply, its time and the world after it.
+#[derive(Debug)]
+pub struct Executed<P: Program> {
+    steps: Vec<Turn<P>>,
     worlds: Vec<P::World>,
+    /// Why the call after the last step has no reply. The steps before it are a trace all the same.
+    pub stopped: Option<Note>,
 }
 
 impl<P: Program> Executed<P> {
-    fn at(world: P::World) -> Self {
-        Executed { steps: Vec::new(), worlds: vec![world] }
+    pub fn at(world: P::World) -> Self {
+        Executed { steps: Vec::new(), worlds: vec![world], stopped: None }
+    }
+
+    /// One more step, and the world after it.
+    pub fn push(&mut self, event: P::Event, reply: Reply<P::Out>, at: Int, world: P::World) {
+        self.steps.push((event, reply, at));
+        self.worlds.push(world);
+    }
+
+    pub fn steps(&self) -> &[Turn<P>] {
+        &self.steps
     }
 
     /// The trace of its first `n` steps.
     fn trace(&self, n: usize) -> TraceOf<P> {
         let around = self.worlds.iter().zip(self.worlds.iter().skip(1));
-        let steps = self.steps.iter().take(n).zip(around).map(|((event, reply), (before, after))| Step {
+        let steps = self.steps.iter().take(n).zip(around).map(|((event, reply, at), (before, after))| Step {
             event: event.clone(),
             reply: reply.clone(),
             before: before.clone(),
             after: after.clone(),
+            at: *at,
         });
         Trace { steps: steps.collect(), states: self.worlds.iter().take(n + 1).cloned().collect() }
+    }
+}
+
+/// What a law is judged on: a run, or two that begin in one world.
+#[derive(Debug)]
+pub struct Runs<P: Program> {
+    pub first: Executed<P>,
+    pub second: Option<Executed<P>>,
+    /// How many steps each has wherever the law is asked: on every prefix of one, and of two as far as they had come
+    /// after each turn.
+    pub ends: Vec<(usize, usize)>,
+}
+
+impl<P: Program> Runs<P> {
+    fn one(first: Executed<P>) -> Self {
+        let ends = (0..=first.steps.len()).map(|n| (n, 0)).collect();
+        Runs { first, second: None, ends }
+    }
+
+    fn all(&self) -> impl Iterator<Item = &Executed<P>> {
+        std::iter::once(&self.first).chain(&self.second)
+    }
+
+    /// The traces at a place, in the order the law names them.
+    fn at(&self, (a, b): (usize, usize)) -> [TraceOf<P>; 2] {
+        [self.first.trace(a), self.second.as_ref().map_or_else(Trace::none, |second| second.trace(b))]
     }
 }
 
@@ -38,111 +83,249 @@ struct Laws<'s, P> {
     start: &'s Start<P>,
 }
 
-/// Law number `l` on every trace: its digest, or why the first trace it does not hold on breaks it.
-pub(super) fn run<P: Program>(start: &Start<P>, cfg: Config, l: usize) -> Result<u64, Note> {
-    let laws = Laws { cfg, start };
-    let law = &P::laws()[l];
-    (0..cfg.traces).try_fold(digest::EMPTY, |seen, i| laws.one(law, i, seen))
+/// Why a law does not hold.
+enum How {
+    False,
+    /// It gives no `bool`: a failure, an error, a hole.
+    Stopped(Note),
 }
 
-/// Whether every law of the program holds on this world alone, other parameters drawn from seed 0: what a world
-/// read from outside (a store) must meet.
+impl How {
+    /// `None` when it holds.
+    fn of(answer: R<bool>) -> Option<How> {
+        match answer {
+            Ok(true) => None,
+            Ok(false) => Some(How::False),
+            Err(h) => Some(How::Stopped(match h.why() {
+                Why::Fail(f) => Note::new("F-LAW", format!("the law failed with {} instead of giving a Bool", f.name)),
+                _ => Note::of(&h),
+            })),
+        }
+    }
+
+    fn weight(&self) -> Weight {
+        match self {
+            How::False => Weight::Failed,
+            How::Stopped(note) => note.weight(),
+        }
+    }
+}
+
+/// A drawn start world, and the law with the parameters with which it stops there, when it does.
+type Drawn<P> = (<P as Program>::World, Option<LawBody<P>>);
+
+/// Law number `l` on every trace: its digest, or why the trace that speaks for it breaks it.
+pub(super) fn run<P: Program>(start: &Start<P>, cfg: Config, l: usize) -> Result<u64, Note> {
+    let laws = Laws { cfg, start };
+    decide(cfg.traces, |i, seen| laws.one(l, i, seen))
+}
+
+/// A law without a trace: each of its runs asks it once, in the initial world, with values drawn from the seed of the law
+/// and the run's number. Without a parameter there is one way to ask.
+pub(super) fn claim<P: Program>(
+    start: &Start<P>,
+    cfg: Config,
+    law: &'static str,
+    has_params: bool,
+    draw: impl Fn(&mut P, &mut Rng) -> R<Claim<P>>,
+) -> Result<u64, Note> {
+    decide(if has_params { cfg.runs } else { 1 }, |run, seen| {
+        let seed = seed_for(cfg.seed, law, u64::from(run));
+        let mut m = start.machine()?;
+        let (body, seen) = digest::record(seen, || draw(&mut m, &mut Rng::new(seed)));
+        let body = body.map_err(|h| Note::of_gen(&h))?;
+        match How::of(body(&mut start.machine()?)) {
+            None => Ok(seen),
+            Some(How::False) => Err(Note::new("F-LAW", format!("law {law} is false in run {run}, seed {seed}"))),
+            Some(How::Stopped(note)) => Err(note),
+        }
+    })
+}
+
+/// Whether a stored world meets the laws that bind one.
 pub fn lawful<P: Program>(world: &P::World) -> bool {
     let start = Start::<P>::new();
     let laws = Laws { cfg: Config::default(), start: &start };
-    laws.all_hold(world.clone(), &mut Rng::new(0)).unwrap_or(false)
+    let alone = Executed::<P>::at(world.clone());
+    P::laws().iter().filter(|law| law.binds_stored).all(|law| {
+        let body = laws.others(law, &law.mentions, &alone, &mut Rng::new(0));
+        body.is_ok_and(|body| laws.ask(&body, [alone.trace(0), Trace::none()]).is_none())
+    })
 }
 
 impl<P: Program> Laws<'_, P> {
-    fn one(&self, law: &LawDecl<P>, i: u32, seen: u64) -> Result<u64, Note> {
+    fn one(&self, l: usize, i: u32, seen: u64) -> Result<u64, Note> {
+        let law = &P::laws()[l];
         let seed = seed_for(self.cfg.seed, law.name, u64::from(i));
         let mut rng = Rng::new(seed);
-        let drawn = if i % 2 == 1 { self.lawful_world(&mut rng)? } else { None };
-        let from_drawn = drawn.is_some();
-        let run = self.execute(&mut rng, law, drawn)?;
-        let whole = run.trace(run.steps.len());
-        let (body, seen) = digest::record(seen, || {
-            whole.steps.iter().for_each(digest::shown);
-            whole.states.last().into_iter().for_each(P::digest_world);
-            self.others(law, &run, &mut rng)
-        });
-        let body = body?;
-        if self.holds(&body, whole)? {
-            return Ok(seen);
-        }
-        // A drawn start on which the law gives anything but `true` with these parameters was never one the program
-        // allows: no evidence either way.
-        if from_drawn && !matches!(self.holds(&body, run.trace(0)), Ok(true)) {
-            return Ok(seen);
-        }
-        Err(Note::new("F-LAW", format!("law {} is false on trace {i}, seed {seed}", law.name)))
-    }
-
-    fn holds(&self, body: &LawBody<P>, trace: TraceOf<P>) -> Result<bool, Note> {
-        let mut m = self.start.machine()?;
-        body(&mut m, trace).map_err(|h| match h.why() {
-            Why::Fail(f) => Note::new("F-LAW", format!("the law failed with {} instead of giving a Bool", f.name)),
-            _ => Note::of(&h),
-        })
-    }
-
-    /// The parameters besides the trace, drawn with pools of every world of the trace.
-    fn others(&self, law: &LawDecl<P>, run: &Executed<P>, rng: &mut Rng) -> Result<LawBody<P>, Note> {
-        let mut m = self.start.machine()?;
-        (law.draw)(&mut m, rng, &P::pools(&run.worlds)).map_err(|h| Note::of_gen(&h))
-    }
-
-    /// A world drawn from the states' declared types on which every law holds at the start.
-    fn lawful_world(&self, rng: &mut Rng) -> Result<Option<P::World>, Note> {
-        let mut m = self.start.machine()?;
-        for _ in 0..WORLD_TRIES {
-            let world = m.random_world(rng).map_err(|h| Note::of_gen(&h))?;
-            if self.all_hold(world.clone(), rng)? {
-                return Ok(Some(world));
+        let drawn = if i % 2 == 1 { self.lawful_world(&mut rng, l)? } else { None };
+        let assumed = drawn.is_some() && law.starts_under.contains(&l);
+        let (world, stops_with) = drawn.unzip();
+        let runs = self.execute(&mut rng, l, i, world)?;
+        let (bodies, seen) = digest::record(seen, || {
+            for run in runs.all() {
+                run.trace(run.steps.len()).steps.iter().for_each(digest::shown);
+                run.worlds.last().into_iter().for_each(P::digest_world);
             }
+            match stops_with.flatten() {
+                Some(body) => Ok(vec![body]),
+                None => (0..sets(law)).map(|_| self.others(law, &law.mentions, &runs.first, &mut rng)).collect(),
+            }
+        });
+        let mut worst: Option<(usize, How)> = None;
+        for body in &bodies? {
+            match self.shortest_break(law, body, &runs) {
+                // The start was drawn before the law's other parameters. Where one set of them refutes it, that world was
+                // never allowed, and nothing that came of it counts.
+                Some((0, How::False)) if assumed => return Ok(seen),
+                Some(found) if worst.as_ref().is_none_or(|(_, w)| w.weight() < found.1.weight()) => worst = Some(found),
+                _ => {}
+            }
+        }
+        match worst {
+            Some((n, How::False)) => {
+                let of = if runs.second.is_some() { "turn(s) of the pair" } else { "step(s) of trace" };
+                let message = format!("law {} is false after {n} {of} {i}, seed {seed}", law.name);
+                return Err(Note::new("F-LAW", message));
+            }
+            Some((_, How::Stopped(note))) => return Err(note),
+            None => {}
+        }
+        // Of a trace that stopped nothing more is known.
+        let stopped = runs.first.stopped.or_else(|| runs.second.and_then(|second| second.stopped));
+        stopped.map_or(Ok(seen), Err)
+    }
+
+    /// The law at every place, the start included. Of those that break it the heaviest, then the first, with its number.
+    fn shortest_break(&self, law: &LawDecl<P>, body: &LawBody<P>, runs: &Runs<P>) -> Option<(usize, How)> {
+        if law.whole_decides && self.ask(body, runs.at((runs.first.steps.len(), 0))).is_none() {
+            return None;
+        }
+        let mut found: Option<(usize, How)> = None;
+        for (n, at) in runs.ends.iter().enumerate() {
+            let Some(how) = self.ask(body, runs.at(*at)) else { continue };
+            let weight = how.weight();
+            if found.as_ref().is_none_or(|(_, f)| f.weight() < weight) {
+                found = Some((n, how));
+            }
+            if weight == Weight::Failed {
+                break;
+            }
+        }
+        found
+    }
+
+    /// Why the law does not hold of its traces.
+    fn ask(&self, body: &LawBody<P>, [trace, beside]: [TraceOf<P>; 2]) -> Option<How> {
+        let mut m = match self.start.machine() {
+            Ok(m) => m,
+            Err(note) => return Some(How::Stopped(note)),
+        };
+        How::of(body(&mut m, trace, beside))
+    }
+
+    /// One set of the parameters besides the trace, drawn with one of its worlds in reach and the call that led there.
+    /// `mentions` are those of the law that is checked, also where `law` only narrows its starts.
+    fn others(
+        &self,
+        law: &LawDecl<P>,
+        mentions: &Mentions<P>,
+        run: &Executed<P>,
+        rng: &mut Rng,
+    ) -> Result<LawBody<P>, Note> {
+        let mut m = self.start.machine()?;
+        let at = if law.has_params { Some(rng.count(run.worlds.len() as u64)) } else { None };
+        let there = sights::<P>(|seen| {
+            let Some(at) = at else { return };
+            let call = at.checked_sub(1).and_then(|before| run.steps.get(before));
+            call.into_iter().for_each(|(event, ..)| P::see_event(event, seen));
+            run.worlds.get(at).into_iter().for_each(|world| P::see_world(world, seen));
+        });
+        (law.draw)(&mut m, &mut Draw::new(rng, mentions, there)).map_err(|h| Note::of_gen(&h))
+    }
+
+    /// A world drawn from the states' declared types on which none of the laws the starts of law `l` are under is false.
+    /// Only a clean `false` says no: where the law itself stops, it is judged on that world with those parameters.
+    fn lawful_world(&self, rng: &mut Rng, l: usize) -> Result<Option<Drawn<P>>, Note> {
+        let mut m = self.start.machine()?;
+        let mentions = &P::laws()[l].mentions;
+        let initial = sights::<P>(|seen| P::see_world(m.world(), seen));
+        'worlds: for attempt in 0..WORLD_TRIES {
+            let rng = &mut Rng::new(rng.next_u64());
+            let mut draw = Draw::new(rng, mentions, initial.clone());
+            let world = m.random_world(&mut draw, attempt == 0).map_err(|h| Note::of_gen(&h))?;
+            let alone = Executed::<P>::at(world.clone());
+            let mut stops_with = None;
+            for &under in P::laws()[l].starts_under {
+                let law = &P::laws()[under];
+                for _ in 0..sets(law) {
+                    let body = digest::unheard(|| self.others(law, mentions, &alone, rng))?;
+                    match self.ask(&body, [alone.trace(0), Trace::none()]) {
+                        None => {}
+                        Some(How::False) => continue 'worlds,
+                        Some(How::Stopped(_)) if under == l && stops_with.is_none() => stops_with = Some(body),
+                        Some(How::Stopped(_)) => {}
+                    }
+                }
+            }
+            return Ok(Some((world, stops_with)));
         }
         Ok(None)
     }
 
-    fn all_hold(&self, world: P::World, rng: &mut Rng) -> Result<bool, Note> {
-        let run = Executed::at(world);
-        for law in P::laws() {
-            let body = digest::unheard(|| self.others(law, &run, rng))?;
-            // A law that halts does not hold; whether that is red is for its own check to say.
-            if !self.holds(&body, run.trace(0)).unwrap_or(false) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    fn execute(&self, rng: &mut Rng, law: &LawDecl<P>, start: Option<P::World>) -> Result<Executed<P>, Note> {
+    /// Trace `i` of law `l`, from `start` or from where random calls of its start rules lead, and the one beside it where
+    /// the law compares two.
+    fn execute(&self, rng: &mut Rng, l: usize, i: u32, start: Option<P::World>) -> Result<Runs<P>, Note> {
+        let stopped = |h| Note::of(&h);
+        let law = &P::laws()[l];
         let mut m = self.start.machine()?;
+        m.prepare(self.cfg.seed, Some((law.name, i)));
         match start {
-            Some(world) => m.set_world(world),
+            Some(world) => m.stand(world).map_err(stopped)?,
             None => {
-                for _ in 0..rng.below(u64::from(self.cfg.prefix) + 1) {
-                    let e = random_event(&mut m, rng, law.start)?;
-                    // A refused call leaves the world as it was: the next one goes on from there.
-                    let _ = m.call(&e).map_err(|h| Note::of(&h))?;
+                let calls = rng.below(u64::from(self.cfg.prefix) + 1);
+                // Where every rule of the modules reaches a foreign body, only the initial world is known to be reached.
+                for _ in 0..if law.start.is_empty() { 0 } else { calls } {
+                    let event = random_event(&mut m, rng, &law.mentions, law.start)?;
+                    m.lead(rng, event).map_err(stopped)?;
                 }
             }
         }
+        m.start_trace(l).map_err(stopped)?;
+        if let Some(compares) = law.compares {
+            let seed = seed_for(self.cfg.seed, &format!("{}#world", law.name), u64::from(i));
+            return compares(m, rng, law, self.cfg.steps, seed);
+        }
         let mut run = Executed::at(m.world().clone());
         for _ in 0..self.cfg.steps {
-            let e = random_event(&mut m, rng, law.traced)?;
-            let reply = m.call(&e).map_err(|h| Note::of(&h))?;
-            run.steps.push((e, reply.into()));
-            run.worlds.push(m.world().clone());
+            match m.next(rng, l, &mut run) {
+                Ok(true) => {}
+                Ok(false) => break,
+                Err(note) => {
+                    run.stopped = Some(note);
+                    break;
+                }
+            }
         }
-        Ok(run)
+        Ok(Runs::one(run))
     }
 }
 
-fn random_event<P: Program>(m: &mut P, rng: &mut Rng, rules: &[usize]) -> Result<P::Event, Note> {
+/// How many sets of its other parameters a law is asked with. Without any there is one way to ask.
+fn sets<P: Program>(law: &LawDecl<P>) -> usize {
+    if law.has_params { SETS } else { 1 }
+}
+
+/// A call of one of the rules, its arguments drawn among what the world holds.
+pub(super) fn random_event<P: Program>(
+    m: &mut P,
+    rng: &mut Rng,
+    mentions: &Mentions<P>,
+    rules: &[usize],
+) -> Result<P::Event, Note> {
     let Some(&rule) = rng.pick(rules) else {
         return Err(Note::new("E-GEN", "a trace with no rules"));
     };
-    let pools = P::pools(std::slice::from_ref(m.world()));
-    m.random_event(rng, &pools, rule).map_err(|h| Note::of_gen(&h))
+    let there = sights::<P>(|seen| P::see_world(m.world(), seen));
+    m.random_event(&mut Draw::new(rng, mentions, there), rule).map_err(|h| Note::of_gen(&h))
 }

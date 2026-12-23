@@ -1,0 +1,3 @@
+// Text has no `strip`. `trim` and `lower` fit the types; the case passes with `trim` alone, so that is the edit.
+@cases("  a b " -> "a b")
+fn clean(t: Text) -> Text = t.strip(); //~ E-TYPE-MISMATCH

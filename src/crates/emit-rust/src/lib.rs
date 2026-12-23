@@ -15,16 +15,25 @@ mod cx;
 mod decls;
 mod dty;
 mod expr;
+mod kernel;
+mod logic;
 mod machine;
+mod moves;
 mod names;
 mod pat;
+mod pending;
+mod pretend;
 mod prim;
 mod project;
+mod seen;
 mod stmt;
 mod undo;
+mod value;
 
+use pending::PENDING;
 use spec_lang_diag::Diag;
-use spec_lang_lir::{Lir, OutFile, Printer};
+use spec_lang_lir::pending::refuse;
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 
 /// The Rust printer: `@target(rust)`.
 #[derive(Debug)]
@@ -38,7 +47,8 @@ impl Printer for Rust {
         &["rust"]
     }
 
-    fn tests(&self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
+    fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
         project::tests(lir)
     }
 
@@ -47,6 +57,11 @@ impl Printer for Rust {
     }
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
+        refuse(lir, PENDING)?;
+        if let Some(k) = &lir.kernel {
+            let what = "Rust: an app in which something waits or falls due";
+            return Err(vec![Diag::unsupported(lir.state(k.now).info.span, what)]);
+        }
         project::app(lir, app)
     }
 }

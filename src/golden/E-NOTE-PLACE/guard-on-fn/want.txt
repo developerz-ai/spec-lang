@@ -1,0 +1,10 @@
+parse   ok       
+check   error    1 error
+  error[E-NOTE-PLACE]: `@guard` does not belong on a `fn`
+    --> <dir>/main.slg:1:1-1:28  in main.half
+    |
+  1 | @guard(n > 0 else Negative) //~ E-NOTE-PLACE
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = expected rule, task, found fn
+     = a `fn` cannot refuse: a narrower type keeps the value out, `n: 1..=9`, or it gives an `Option`
+     = on a `fn` may stand `@why`, `@pre`, `@post`, `@fails`, `@uses`, `@cases`, `@access`, `@within`, `@alloc`

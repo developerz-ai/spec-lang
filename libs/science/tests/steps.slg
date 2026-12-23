@@ -1,0 +1,82 @@
+// The suite of the methods. `src/corpus/vocab-science` and `src/corpus/vocab-control` are programs that use them.
+use science.rk4;
+use science.solve;
+use science.verlet;
+
+type Swing(x: Float, v: Float);
+
+@why("a swing without friction, one radian in a second: x' = v, v' = -x")
+fn slope(s: Swing) -> Swing = Swing(x: s.v, v: -s.x);
+
+fn along(s: Swing, d: Swing, dt: Float[s]) -> Swing =
+  Swing(x: s.x + d.x * dt / 1[s], v: s.v + d.v * dt / 1[s]);
+
+fn swing(s: Swing, dt: Time) -> Swing =
+  rk4(s, slope: a => slope(a), along: (a, d, t) => along(a, d: d, dt: t), dt: dt);
+
+fn energy(s: Swing) -> Float = s.x * s.x + s.v * s.v;
+
+@why("what a step of z radians does to the energy of a swing is known, whatever the swing: 1 - z^6/72 + z^8/576")
+law energy_of_a_step(x: 0.5..=2.0, v: -2.0..=2.0, dt: 1ms..=1s) = {
+  let z = dt / 1s;
+  let s = Swing(x: x, v: v);
+  return energy(swing(s, dt: dt)) in energy(s) * (1 - z ^ 6 / 72 + z ^ 8 / 576) ± 0.000000000001;
+}
+
+type Curve(x: Float = 0.0, y: Float = 0.0);
+
+@why("y' = 1 / (3x - 2y + 1): a slope that changes with x and with y")
+fn steep(c: Curve) -> Float[1/s] = 1[1/s] / (3 * c.x - 2 * c.y + 1);
+
+fn onward(c: Curve, d: Float[1/s], dt: Float[s]) -> Curve =
+  Curve(x: c.x + dt / 1[s], y: c.y + d * dt);
+
+// Ten steps of 0.1 from y(0) = 0, as another program printed them: Mathematica Tutorial, part 1.3, "Runge-Kutta 4",
+// Brown University, https://www.cfm.brown.edu/people/dobrush/am33/Mathematica/ch3/RK4.html
+const PRINTED: List[Float] = [
+  0.0950252, 0.180361, 0.256689, 0.32492, 0.386033, 0.440966, 0.49057, 0.535585, 0.576644, 0.614281,
+];
+
+test a_printed_table = {
+  var c = Curve();
+  for y in PRINTED {
+    c = rk4(c, slope: a => steep(a), along: (a, d, dt) => onward(a, d: d, dt: dt), dt: 100ms);
+    assert c.y in y ± 0.0000006;
+  }
+}
+
+test no_time_no_step = {
+  assert swing(Swing(x: 1.0, v: 2.0), dt: 0s) == Swing(x: 1.0, v: 2.0);
+}
+
+fn leapt(s: Swing, dt: Time) -> Swing = verlet(
+  s,
+  kick: (a, d) => a.with(v: a.v - a.x * d / 1[s]),
+  drift: (a, d) => a.with(x: a.x + a.v * d / 1[s]),
+  dt: dt,
+);
+
+fn kept(s: Swing, z: Float) -> Float = s.x * s.x * (1 - z * z / 4) + s.v * s.v;
+
+@why("not the energy, but this beside it, is the same after each step, however many: x^2 (1 - z^2/4) + v^2")
+law kept_for_ever(x: 0.5..=2.0, v: -2.0..=2.0, dt: 1ms..=1s) = {
+  let s = Swing(x: x, v: v);
+  return solve(s, method: (a, d) => leapt(a, dt: d), step: dt, span: 100 * dt).all(
+    kept(it, z: dt / 1s) in kept(s, z: dt / 1s) ± 0.0000000001,
+  );
+}
+
+@why("a step back leads to where it came from")
+law and_back(x: -2.0..=2.0, v: -2.0..=2.0, dt: 1ms..=1s) = {
+  let there = leapt(leapt(Swing(x: x, v: v), dt: dt), dt: -dt);
+  return there.x in x ± 0.00000000000001 and there.v in v ± 0.00000000000001;
+}
+
+fn doubled(span: Time) -> List[Int] = solve(1, method: (n, _) => 2 * n, step: 3s, span: span);
+
+test each_step_of_a_run = {
+  assert solve(1, method: (n, _) => n - 1, step: -3s, span: 6s) == [1, 0, -1];
+  assert doubled(12s) == [1, 2, 4, 8, 16];
+  assert doubled(14s).size == 5;
+  assert doubled(2s) == [1];
+}

@@ -1,0 +1,26 @@
+// A kind whose laws speak of every rule that writes its rows, whoever wrote that rule.
+use vocab;
+
+@why("no two rows are alike in these fields")
+@allows(table)
+@repeats
+note unique(by: List[Name]);
+
+@why("rows by their number, which each row has in its `no`")
+@allows(module)
+@requires(data.any(f => f.name == "no"), "a table has a field `no`, the number a row is under")
+kind table(data: List[Field]) {
+  pub type this(data);
+
+  pub state this: Map[Int, this];
+
+  @why("a row is under its own number")
+  law under_its_number(t: Trace[this]) =
+    t.states.all(w => w.this.keys.all(k => w.this[k].no == k));
+
+  @why("what the use says that no two rows share")
+  @each(u in unique)
+  law unique(t: Trace[this]) =
+    t.states.all(w => w.this.keys.all(j =>
+      w.this.keys.all(k => j == k or not u.by.all(f => w.this[j].f == w.this[k].f))));
+}

@@ -1,0 +1,14 @@
+parse   ok       
+check   error    2 errors
+  error[E-EFFECT-KIND]: a rule is called only from a rule, a task or a test
+    --> <dir>/main.slg:14:51-14:64  in main.board
+     |
+  14 | fn board(id: Int) -> Shown = Check("milk", press: mark_done(id)); //~ E-EFFECT-KIND
+     |                                                   ^^^^^^^^^^^^^
+     = a `fn` gives a value and does nothing: name what can be done as a type, `type Act = MarkDone(id: Int);`, give that value, and let one rule do it
+  error[E-EFFECT-KIND]: a rule is called only from a rule, a task or a test
+    --> <dir>/main.slg:16:21-16:27  in main.after
+     |
+  16 | fn after() -> Int = next() + 1; //~ E-EFFECT-KIND
+     |                     ^^^^^^
+     = what calls a rule is one itself: write `rule` where `fn` stands

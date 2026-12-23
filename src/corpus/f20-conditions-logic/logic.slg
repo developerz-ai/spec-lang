@@ -81,12 +81,12 @@ test the_right_side_is_not_evaluated_when_decided = {
   let empty: List[Int] = [];
   assert not (false and empty.first == 1);
   assert true or empty.first == 1;
-  assert false implies empty.first == 1;
   assert not (1 > 2 and 1 mod 0 == 0);
   assert 1 < 2 or 1 mod 0 == 0;
   assert not (3 <= 2 <= 1 mod 0);
   assert (if true then 1 else empty.first) == 1;
   assert (if false then empty.first else 2) == 2;
+  for xs in [empty, [1]] { assert xs.size > 0 implies xs.first == 1; }
 }
 
 test in_reads_every_collection = {

@@ -1,0 +1,6 @@
+// The dates are those a literal can write, so that each reads back: none after the year 9999 or before the year 1.
+fn after(day: Date, days: Int) -> Date =
+  day + days; //~ E-CLAIM
+test last = { assert after(date"9999-12-30", days: 1) == date"9999-12-31"; }
+test past_the_last = { assert after(date"9999-12-31", days: 1) == date"9999-12-31"; }
+test before_the_first = { assert after(date"0001-01-01", days: -1) == date"0001-01-01"; }

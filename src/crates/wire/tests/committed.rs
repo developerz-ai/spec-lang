@@ -1,5 +1,5 @@
-//! The JSON this repository keeps under version control is what this crate prints, byte for byte:
-//! the reports of `src/golden/` on one line a value, the views of `pocs/` laid out for reading.
+//! The JSON this repository keeps under version control, the replies of `src/golden/` and the views of `pocs/`, is what
+//! this crate prints, byte for byte.
 
 #![allow(clippy::unwrap_used)]
 
@@ -25,17 +25,14 @@ fn files(under: &str, named: impl Fn(&Path) -> bool) -> Vec<(PathBuf, String)> {
 }
 
 #[test]
-fn reports_are_one_value_a_line() {
-    for (path, text) in files("src/golden", |p| p.ends_with("want.json")) {
-        for line in text.lines() {
-            assert_eq!(Json::parse(line).unwrap().to_string(), line, "{}", path.display());
-        }
-    }
-}
-
-#[test]
-fn views_are_laid_out_for_reading() {
-    for (path, text) in files("pocs/todo-app/docs/views", |p| p.extension().is_some_and(|e| e == "json")) {
-        assert_eq!(Json::parse(&text).unwrap().pretty(), text, "{}", path.display());
+fn kept_json_is_laid_out_for_reading() {
+    let replies = files("src/golden", |p| p.ends_with("want.json"));
+    let views = files("pocs/todo-app/docs/views", |p| p.extension().is_some_and(|e| e == "json"));
+    for (path, text) in replies.into_iter().chain(views) {
+        let value = Json::parse(&text).unwrap();
+        assert_eq!(value.pretty(), text, "{}", path.display());
+        let line = value.to_string();
+        assert!(!line.contains('\n'), "{}", path.display());
+        assert_eq!(Json::parse(&line).unwrap(), value, "{}", path.display());
     }
 }

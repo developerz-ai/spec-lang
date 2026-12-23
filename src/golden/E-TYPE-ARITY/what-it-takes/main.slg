@@ -1,0 +1,12 @@
+type Cup(size: 1..=3, milk: Bool);
+type Seat = Free | Held(by: Text, until: Int);
+
+fn price(
+  cup: Cup, // of any size
+  count: Int = 1,
+) -> Int = cup.size * count;
+
+fn small() -> Int = price(Cup(1)); //~ E-TYPE-ARITY
+fn none() -> Int = price(); //~ E-TYPE-ARITY
+fn slip(cup: Cup) -> Int = price(cup, coutn: 2); //~ E-TYPE-ARITY
+fn held() -> Seat = Held("ana"); //~ E-TYPE-ARITY

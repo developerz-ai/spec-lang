@@ -1,0 +1,80 @@
+// app-parcels: a parcel is brought again until somebody is at home, however often the process that brings it is killed.
+// A run of the task `bring` waits between two attempts in the store, and goes on from there.
+use cli;
+
+type Parcel(to: Text, tries: Int = 0, status: Status = Open);
+type Status = Open | Handed | Returned;
+
+state parcels: List[Parcel];
+state at_home: Bool = false;
+
+@uses(parcels[no].write)
+rule ring(no: Int) = {
+  parcels[no].tries = parcels[no].tries + 1;
+}
+
+@guard(at_home else NobodyHome)
+@uses(at_home.read, parcels[no].write, out.write)
+rule hand_over(no: Int) = {
+  parcels[no].status = Handed;
+  out.line("{no}: to {parcels[no].to}, try {parcels[no].tries}");
+}
+
+@why("after the last try the parcel goes back")
+@uses(parcels[no].write, out.write)
+rule send_back(no: Int) = {
+  parcels[no].status = Returned;
+  out.line("{no}: back from {parcels[no].to}");
+}
+
+@why("a parcel is brought up to four times, two seconds apart")
+@retry(4, backoff: 2s, on: NobodyHome, exhausted: send_back)
+@idempotent(no)
+@fails(NobodyHome)
+@assume("a try that counts twice does no harm")
+@uses(parcels[no].write, at_home.read, out.write)
+task bring(no: Int) = {
+  ring(no);
+  hand_over(no);
+}
+
+@why("a new parcel, brought at once")
+@on(cli("send"))
+@uses(parcels.write, out.write)
+pub rule send(to: Text) = {
+  parcels.push(Parcel(to));
+  bring.start(parcels.size - 1);
+  out.line("{parcels.size - 1} is on its way");
+}
+
+@why("somebody comes home, or leaves")
+@on(cli("home"))
+@uses(at_home.write)
+pub rule home(is: Bool) = {
+  at_home = is;
+}
+
+@why("every parcel as it stands")
+@on(cli("list"))
+@uses(parcels.read, at_home.read, out.write)
+pub rule list() = {
+  for no in 0..<parcels.size {
+    out.line("{no} for {parcels[no].to}: {parcels[no].status}, tries {parcels[no].tries}");
+  }
+  out.line(if at_home then "somebody is at home" else "nobody is at home");
+}
+
+test comes_home_in_time = {
+  send("ana");
+  clock.advance(3s);
+  home(true);
+  clock.advance(1s);
+  parcels[0] -> Parcel("ana", tries: 3, status: Handed);
+}
+
+test nobody_ever = {
+  send("ana");
+  tasks.drain();
+  parcels[0] -> Parcel("ana", tries: 4, status: Returned);
+  out.text -> "0 is on its way\n0: back from ana\n";
+}

@@ -1,0 +1,26 @@
+// A red assert says what it saw: the values it compared, the first item an `.all` stopped at, and of several
+// conditions those that decided.
+type Task(no: Int, title: Text);
+fn tasks() -> List[Task] = [Task(1, title: "milk"), Task(2, title: "")];
+fn even(n: Int) -> Bool = n mod 2 == 0;
+fn squares(n: Int) -> List[Int] = (0..<n).map(it * it);
+
+test fewer = { let n = tasks().size; assert n < 2; } //~ F-TEST
+test chain = { let n = tasks().size; assert 0 < n < 2; } //~ F-TEST
+test other = { let n = tasks().size; assert n != 2; } //~ F-TEST
+test within = { let n = tasks().size; assert n in [1, 3]; } //~ F-TEST
+test same = { assert tasks().first.title == "tea"; } //~ F-TEST
+test named = { assert tasks().all(it.title.size > 0); } //~ F-TEST
+test nothing = { assert not tasks().any(it.no == 2); } //~ F-TEST
+test second = { let n = tasks().size; assert n > 1 and n < 2 and n > 5; } //~ F-TEST
+test neither = { let n = tasks().size; assert n < 2 or even(n + 1) or n == 7; } //~ F-TEST
+test unless = { let n = tasks().size; assert not (n > 1 and even(n)); } //~ F-TEST
+test after = { let n = tasks().size; assert n > 1 implies n > 2; } //~ F-TEST
+test looks = { let found = tasks().find(it.no == 3); assert found.is(Some(_)); } //~ F-TEST
+test plain = { assert even(3); } //~ F-TEST
+test long = { assert squares(90).size == 90 and squares(90) == squares(91); } //~ F-TEST
+
+// The values are those of the one time it was judged.
+state calls: Int = 0;
+rule next() -> Int = { calls = calls + 1; return calls; }
+test once = { assert next() == 5; } //~ F-TEST

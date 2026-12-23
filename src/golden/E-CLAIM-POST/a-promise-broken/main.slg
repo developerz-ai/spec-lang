@@ -1,0 +1,9 @@
+// The body gives what its `@post` rules out.
+
+@post(result > n, result mod 2 == 0) //~ E-CLAIM-POST
+fn next_even(n: Int) -> Int = n + 2;
+
+test odd_numbers_too = {
+  assert next_even(4) == 6;
+  assert next_even(3) == 4;
+}

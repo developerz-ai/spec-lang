@@ -1,0 +1,44 @@
+// The words that the kinds of `rooms` are made of.
+use vocab;
+
+@allows(switch)
+note on_at_first();
+
+@why("on or off, and how often it was used")
+@allows(module)
+kind switch {
+  pub state this: Bool = given(on_at_first);
+
+  pub state used: Int = 0;
+
+  pub const label: Text = path(this);
+
+  @why("the other of the two")
+  @uses(this.write, this.used.write)
+  pub rule flip() -> Bool = {
+    this = not this;
+    this.used = this.used + 1;
+    return this;
+  }
+
+  law every_flip_counts(t: Trace[this.flip]) =
+    t.steps.all(s => s.after.this != s.before.this and s.after.this.used == s.before.this.used + 1);
+}
+
+@why("a shape of which there are at most so many")
+@allows(module)
+kind limited(data: List[Field]) -> Int {
+  pub type this(data);
+
+  pub const most: Int = body;
+}
+
+@why("it is empty again after a visit")
+@allows(state)
+note emptied[T]() -> T {
+  @why("nothing is left")
+  @uses(this.write)
+  pub rule empty(to: T) = {
+    this = to;
+  }
+}

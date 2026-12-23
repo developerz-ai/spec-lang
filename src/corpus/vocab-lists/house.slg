@@ -1,0 +1,43 @@
+// What a use of a kind writes as a list is known: its fields, a note that stands on it more than once, what a note lists.
+use vocab;
+
+@why("no two rows agree on these fields")
+@allows(table)
+@repeats
+note unique(by: List[Name]);
+
+@allows(module)
+kind table(data: List[Field]) {
+  pub type this(data);
+
+  state this: Map[Int, this];
+
+  @why("a row goes in under its own number, once, and like no other in what is unique")
+  @uses(this[row.id].write)
+  @when(data.any(f => f.name == "id"))
+  @guard(
+    not (row.id in this) else Known,
+    unique.all(u => not this.values.any(old => u.by.all(f => old.f == row.f))) else Alike,
+  )
+  pub rule insert(row: this) = {
+    this[row.id] = row;
+  }
+
+  @why("one question for each field")
+  @each(f in data)
+  pub fn column(rows: List[this]) -> List[f.type] = rows.map(row => row.f);
+
+  @each(f in data.filter(f => f.optional))
+  pub const usual: f.type = f.default;
+
+  @each(u in unique)
+  law unique(t: Trace[this.insert]) =
+    t.states.all(s => s.this.keys.all(i =>
+      s.this.keys.all(j => i == j or not u.by.all(f => s.this[i].f == s.this[j].f))));
+
+  pub const width: Int = [data.map(f => 1)].size;
+  pub const names: List[Text] = [data.map(f => f.name)];
+
+  pub const keyed: Bool =
+    data.map(f => f.name).contains("id") and unique.any(u => u.by.contains("row"));
+}

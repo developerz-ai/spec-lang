@@ -1,0 +1,16 @@
+// A label begins with a state or a handler. One of another module is said with its module.
+use shelf;
+
+state n: Int = 0;
+
+@uses(m.write) //~ E-NAME-UNKNOWN
+rule nothing_is_called_so() = { n = 1; }
+
+@uses(books.write) //~ E-NAME-UNKNOWN
+rule of_another_module() = { shelf.add(); }
+
+@uses(shelf.pages.write) //~ E-NAME-UNKNOWN
+rule no_state_there() = { shelf.add(); }
+
+@uses(shelf.books.write)
+rule right() = { shelf.add(); }

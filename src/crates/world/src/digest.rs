@@ -4,6 +4,8 @@
 //! digests are two answers that agree and not one answer used twice.
 
 use std::fmt;
+use std::num::ParseIntError;
+use std::str::FromStr;
 
 /// The lines of one run, in the order the run gave them. Runs that finish on
 /// several threads each keep theirs until [`Digest::add`] takes them in order.
@@ -49,6 +51,15 @@ impl From<&Record> for Digest {
         let mut digest = Digest::default();
         digest.add(record);
         digest
+    }
+}
+
+/// As it is printed.
+impl FromStr for Digest {
+    type Err = ParseIntError;
+
+    fn from_str(text: &str) -> Result<Self, ParseIntError> {
+        u64::from_str_radix(text, 16).map(Digest)
     }
 }
 

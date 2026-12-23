@@ -1,0 +1,3 @@
+type Task(size: Int);
+
+flow Grows(at: Task.size); //~ E-TYPE-MISMATCH

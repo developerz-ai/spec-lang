@@ -1,0 +1,5 @@
+const a: Int = b + 1; //~ E-DECL-CYCLE
+const b: Int = a - 1;
+type Row = 0..<a;
+
+test never(r: Row) = { assert r < b; }

@@ -1,2 +1,0 @@
-@idempotent(request) //~ E-UNSUPPORTED
-rule pay(request: Int) = { }

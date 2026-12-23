@@ -1,0 +1,10 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-FAIL-UNDECLARED]: it can fail with Forbidden, IllegalMove and does not say so
+    --> <dir>/main.slg:30:10-30:15  in main.clear
+     |
+  30 | pub rule clear(by: Int, id: Int) = { //~ E-FAIL-UNDECLARED
+     |          ^^^^^
+     = expected @fails(Forbidden, IllegalMove), found no `@fails`
+     = edit: insert `@fails(Forbidden, IllegalMove)` at 27:1
+     = `Forbidden` comes from `main.scrap`

@@ -1,9 +1,191 @@
-//! The 93 primitives, each as the C++ the runtime gives it.
+//! The primitives, each as the C++ the runtime gives it.
 
-use super::Code;
-use spec_lang_lir::Prim;
+use super::{Code, Gen, int_literal, value};
+use spec_lang_ir::num::Word;
+use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_lir::pending::UNPRINTED;
+use spec_lang_lir::{LTy, Prim};
 
-/// A primitive applied to printed arguments.
+/// A primitive on operands of any type, giving a `ty`. One that means the same on a value under a name (`10min`) as on
+/// the number inside is written on the value where C++ has it so; any other goes by what is inside.
+pub fn on(g: &Gen<'_>, op: Prim, args: &[&Expr], a: &[Code], ty: &LTy) -> Code {
+    let whole = |i: usize| match args.get(i).map(|x| &x.kind) {
+        Some(ExprKind::Int(n)) => *n,
+        _ => 0,
+    };
+    let yes = |i: usize| matches!(args.get(i).map(|x| &x.kind), Some(ExprKind::Bool(true)));
+    let bare = |i: usize| match &args[i].kind {
+        ExprKind::Int(n) => int_literal(*n),
+        _ => value::inside(&a[i], &args[i].ty),
+    };
+    let call = |name: &str, args: &[String]| Code::atom(format!("rt::{name}({})", args.join(", ")));
+    let order = |little: bool| format!("rt::Order::{}", if little { "little" } else { "big" });
+    let first = || &args[0].ty;
+    match op {
+        Prim::IntWrap | Prim::IntWrapMul | Prim::IntWrapPow | Prim::IntWrapShl => return wrapped(op, args, a, ty),
+        Prim::IntWrapShr => {
+            return if let LTy::Word(_) = first() {
+                let made = call("wrapping_shr", &[a[0].at(2), bare(1).at(2)]);
+                if ty == first() { made } else { value::named(value::inside(&made, first()), ty) }
+            } else {
+                value::named(call("wrapping_shr", &[bare(0).at(2), bare(1).at(2), whole(2).to_string()]), ty)
+            };
+        }
+        Prim::IntSplit | Prim::BytesList => {
+            let parts = match op {
+                Prim::IntSplit => call("split", &[bare(0).at(2), bare(1).at(2)]),
+                _ => call("list", &[a[0].at(2)]),
+            };
+            return match ty {
+                LTy::List(of) if **of != LTy::Int => {
+                    let named = value::named(Code::atom("n"), of);
+                    call("map", &[parts.s, format!("[](rt::Int n) {{ return {}; }}", named.at(2))])
+                }
+                _ => parts,
+            };
+        }
+        Prim::IntTrailingZeros | Prim::IntLeadingZeros | Prim::IntCountOnes => {
+            let name = op.name().trim_start_matches("int.");
+            return value::named(call(name, &[bare(0).at(2), whole(1).to_string()]), ty);
+        }
+        Prim::ExactOf => {
+            let made = Code::atom(format!("rt::Exact::of({}, {})", bare(0).at(2), whole(1)));
+            return value::named(made, ty);
+        }
+        Prim::ExactRound => {
+            let made = call("round", &[bare(0).at(2), whole(1).to_string(), a[2].at(2)]);
+            return value::named(made, ty);
+        }
+        Prim::BytesOfInt => {
+            return call("to_bytes", &[bare(0).at(2), whole(1).to_string(), order(yes(2))]);
+        }
+        Prim::BytesInt => {
+            let little = match args[1].kind {
+                ExprKind::Bool(little) => order(little),
+                _ => format!("{} ? {} : {}", a[1].at(3), order(true), order(false)),
+            };
+            return value::named(call("to_int", &[a[0].at(2), little, a[2].at(2)]), ty);
+        }
+        Prim::BytesIndex => return value::named(call("at", &[a[0].at(2), bare(1).at(2)]), ty),
+        Prim::TextBytes if *ty == LTy::Bytes => return call("to_bytes", &[bare(0).at(2)]),
+        Prim::ArrayFill => {
+            return Code::atom(format!("{}({}, {})", g.ty(ty), whole(1), a[0].at(2)));
+        }
+        Prim::MapEntries => {
+            let LTy::List(entry) = ty else { return Code::atom(UNPRINTED) };
+            return Code::atom(format!("rt::entries<{}>({})", g.ty(entry), a[0].at(2)));
+        }
+        // Words add up to an Int.
+        Prim::ListSum | Prim::ListSumBy if matches!(ty, LTy::Word(_)) => return value::named(apply(op, a), ty),
+        _ => {}
+    }
+    let on_numbers = ["int.", "exact.", "float.", "text."].iter().any(|of| op.name().starts_with(of));
+    if !on_numbers || !(value::is_named(ty) || args.iter().any(|x| value::is_named(&x.ty))) {
+        return apply(op, a);
+    }
+    let alike = args.iter().all(|x| x.ty == *first());
+    let written = match op {
+        Prim::IntLt | Prim::IntLe | Prim::IntGt | Prim::IntGe => true,
+        Prim::ExactLt | Prim::ExactLe | Prim::ExactGt | Prim::ExactGe => true,
+        Prim::FloatLt | Prim::FloatLe | Prim::FloatGt | Prim::FloatGe => true,
+        Prim::TextLt | Prim::TextLe | Prim::TextGt | Prim::TextGe => true,
+        Prim::IntAdd | Prim::IntSub | Prim::IntNeg => *ty == *first() && value::adds(ty),
+        Prim::ExactAdd | Prim::ExactSub | Prim::ExactNeg => *ty == *first(),
+        Prim::FloatAdd | Prim::FloatSub | Prim::FloatNeg => *ty == *first(),
+        _ => false,
+    };
+    if alike && written {
+        return apply(op, a);
+    }
+    if alike && *ty == *first() {
+        match op {
+            Prim::IntBand | Prim::IntBor | Prim::IntBxor => {
+                // A negative one stops, which the machine's own operator does not.
+                if let LTy::Word(w) = ty
+                    && !w.signed()
+                {
+                    return bits(op, a, *w);
+                }
+            }
+            Prim::IntMin | Prim::ExactMin | Prim::FloatMin => return least("min", a),
+            Prim::IntMax | Prim::ExactMax | Prim::FloatMax => return least("max", a),
+            _ => {}
+        }
+    }
+    let inside: Vec<Code> = (0..a.len()).map(bare).collect();
+    value::named(apply(op, &inside), ty)
+}
+
+/// The bits of two unsigned words of one width: none leaves it, but C++ computes in no less than an `int`.
+fn bits(op: Prim, a: &[Code], w: Word) -> Code {
+    let (sign, p) = match op {
+        Prim::IntBand => ('&', 7),
+        Prim::IntBor => ('|', 5),
+        _ => ('^', 6),
+    };
+    let made = format!("{} {sign} {}", a[0].at(15), a[1].at(15));
+    if w.bits() < 32 { Code::atom(format!("static_cast<{}>({made})", value::word(w))) } else { Code::new(made, p) }
+}
+
+/// The lesser or the greater of two values of one type.
+fn least(name: &str, a: &[Code]) -> Code {
+    Code::atom(format!("std::{name}({}, {})", a[0].at(2), a[1].at(2)))
+}
+
+/// `int.wrap` and what computes under it. On two words of the width asked for nothing leaves the machine's own.
+fn wrapped(op: Prim, args: &[&Expr], a: &[Code], ty: &LTy) -> Code {
+    let literal = |i: usize| match args.get(i).map(|x| &x.kind) {
+        Some(ExprKind::Int(n)) => Some(*n),
+        Some(ExprKind::Bool(b)) => Some(i128::from(*b)),
+        _ => None,
+    };
+    let at = args.len() - 2;
+    let word = literal(at).zip(literal(at + 1)).and_then(|(bits, signed)| value::word_of(bits, signed != 0));
+    let Some(word) = word else { return Code::atom(UNPRINTED) };
+    let name = value::word(word);
+    // An operand as this word: itself where it is one.
+    let low = |x: &Expr, code: &Code| {
+        if x.ty == LTy::Word(word) {
+            code.at(2)
+        } else {
+            format!("rt::wrap<{name}>({})", value::inside(code, &x.ty).at(2))
+        }
+    };
+    let made = match (op, &args[0].kind) {
+        (Prim::IntWrapMul, _) => format!("rt::wrapping_mul({}, {})", low(args[0], &a[0]), low(args[1], &a[1])),
+        (Prim::IntWrapShl, _) => {
+            let count = value::inside(&a[1], &args[1].ty);
+            format!("rt::wrapping_shl({}, {})", low(args[0], &a[0]), count.at(2))
+        }
+        (Prim::IntWrapPow, _) => {
+            let exponent = value::inside(&a[1], &args[1].ty);
+            format!("rt::wrapping_pow({}, {})", low(args[0], &a[0]), exponent.at(2))
+        }
+        _ => low(args[0], &a[0]),
+    };
+    let made = Code::atom(made);
+    match ty {
+        LTy::Word(w) if *w == word => made,
+        _ => value::named(value::inside(&made, &LTy::Word(word)), ty),
+    }
+}
+
+/// `a +% b` and `a -% b` on two words of the width they wrap to: what C++ calls it, and the two.
+pub fn wrapping<'e>(args: &'e [Expr], ty: &LTy) -> Option<(&'static str, [&'e Expr; 2])> {
+    let [of, bits, signed] = args else { return None };
+    let (ExprKind::Int(bits), ExprKind::Bool(signed)) = (&bits.kind, &signed.kind) else { return None };
+    let ExprKind::Prim { op, args: sides, .. } = &of.kind else { return None };
+    let ([left, right], LTy::Int) = (sides.as_slice(), &of.ty) else { return None };
+    let word = LTy::Word(value::word_of(*bits, *signed)?);
+    let name = match op {
+        Prim::IntAdd => "wrapping_add",
+        Prim::IntSub => "wrapping_sub",
+        _ => return None,
+    };
+    [&left.ty, &right.ty, ty].iter().all(|t| **t == word).then_some((name, [left, right]))
+}
+
+/// A primitive applied to printed arguments, each of the very type its signature says.
 pub fn apply(op: Prim, a: &[Code]) -> Code {
     // Comparisons do not chain in C++: both sides bind tighter.
     let bin = |sym: &str, p: u8| {
@@ -36,7 +218,7 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::IntAbs => call("abs"),
         Prim::IntMin | Prim::ListMin => call("min"),
         Prim::IntMax | Prim::ListMax => call("max"),
-        Prim::IntClamp => call("clamp"),
+        Prim::IntClamp | Prim::ExactClamp | Prim::FloatClamp => call("clamp"),
         Prim::TextSize | Prim::ListSize | Prim::SetSize | Prim::MapSize => call("size"),
         Prim::TextBytes => call("bytes"),
         Prim::TextTrim => call("trim"),
@@ -92,6 +274,40 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::StepReply => member("reply"),
         Prim::StepBefore => member("before"),
         Prim::StepAfter => member("after"),
+        Prim::StepAt => Code::atom(format!("rt::Time{{{}.at}}", a[0].at(16))),
+        Prim::IntDivRound => call("div"),
+        Prim::ExactAdd | Prim::FloatAdd | Prim::BytesConcat => bin("+", 12),
+        Prim::ExactSub | Prim::FloatSub => bin("-", 12),
+        Prim::ExactMul | Prim::FloatMul => bin("*", 13),
+        Prim::ExactDiv | Prim::FloatDiv => bin("/", 13),
+        Prim::ExactNeg | Prim::FloatNeg => Code::new(format!("-{}", a[0].at(16)), 15),
+        Prim::ExactLt | Prim::FloatLt | Prim::BytesLt => bin("<", 9),
+        Prim::ExactLe | Prim::FloatLe | Prim::BytesLe => bin("<=", 9),
+        Prim::ExactGt | Prim::FloatGt | Prim::BytesGt => bin(">", 9),
+        Prim::ExactGe | Prim::FloatGe | Prim::BytesGe => bin(">=", 9),
+        Prim::ExactPow | Prim::FloatPow => call("pow"),
+        Prim::ExactAbs | Prim::FloatAbs => call("abs"),
+        Prim::ExactMin | Prim::FloatMin => least("min", a),
+        Prim::ExactMax | Prim::FloatMax => least("max", a),
+        Prim::ExactSum | Prim::FloatSum => call("sum"),
+        Prim::FloatRatio => call("Float::ratio"),
+        Prim::FloatSqrt => call("sqrt"),
+        Prim::FloatRound => call("round"),
+        Prim::FloatExact => call("exact"),
+        Prim::DateYear => call("year"),
+        Prim::DateMonth => call("month"),
+        Prim::DateDay => call("day"),
+        Prim::DateWeekday => call("weekday"),
+        Prim::BytesSize => call("size"),
+        Prim::BytesTake => call("take"),
+        Prim::BytesDrop => call("drop"),
+        Prim::BytesText => call("to_text"),
+        Prim::BytesOfList => call("to_bytes"),
+        Prim::ArrayIndex => call("item"),
+        Prim::TextMatches => Code::atom(format!("{}.matches({})", a[1].at(16), a[0].at(2))),
+        Prim::RangeHasOf => Code::atom(format!("{}.has({})", a[0].at(16), a[1].at(2))),
+        // `pending` refuses a program with any other.
+        _ => Code::atom(UNPRINTED),
     }
 }
 

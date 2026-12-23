@@ -1,0 +1,36 @@
+# spec-lang on the PATH of a workflow, for any repository: a step that uses
+# `developerz-ai/spec-lang/.github/actions/setup@<commit>`, then one that runs `spec-lang test`.
+#
+# The file it gets is checked twice: its sum, and that this repository's release workflow built it.
+name: Set up spec-lang
+description: Install a release of spec-lang and put it on the PATH
+inputs:
+  version:
+    description: "The release, `0.1.0`. Without it: the version of the commit this action is used at."
+    default: ""
+  from:
+    description: A URL with the files of a release, instead of GitHub. Who built them is not asked then.
+    default: ""
+outputs:
+  version:
+    description: What `spec-lang --version` says
+    value: ${{ steps.install.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        HERE: ${{ github.action_path }}/../../../scripts/release
+        SPEC_LANG_VERSION: ${{ inputs.version }}
+        SPEC_LANG_FROM: ${{ inputs.from }}
+        SPEC_LANG_DIR: ${{ runner.temp }}/spec-lang
+        SPEC_LANG_ATTESTED: ${{ inputs.from == '' && '1' || '' }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        SPEC_LANG_VERSION=${SPEC_LANG_VERSION:-$("$HERE/version.sh")}
+        export SPEC_LANG_VERSION
+        sh "$HERE/install.sh"
+        echo "$SPEC_LANG_DIR" >> "$GITHUB_PATH"
+        echo "version=$("$SPEC_LANG_DIR/spec-lang" --version)" >> "$GITHUB_OUTPUT"

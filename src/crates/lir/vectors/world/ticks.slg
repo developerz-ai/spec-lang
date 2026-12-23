@@ -1,0 +1,51 @@
+// `tick(rate)`: the k-th time is k seconds over the rate, rounded down, so it never drifts.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+rule tell() = {
+  log.push("now {now().div(1ns, floor)}");
+}
+
+@on(tick(3Hz))
+rule third() = {
+  log.push("third {now().div(1ns, floor)}");
+}
+
+@on(tick(7Hz))
+rule many() = {
+  if now().div(1ns, floor) < 5000000000 {
+    log.push("many {now().div(1ns, floor)}");
+  }
+}
+
+test thirds_of_a_second = {
+  clock.advance(1000000000ns);
+  log.drop(0) -> ["many 142857142", "many 285714285", "third 333333333", "many 428571428", "many 571428571", "third 666666666", "many 714285714", "many 857142857", "third 1000000000", "many 1000000000"];
+  clock.advance(1000000000ns);
+  log.drop(10) -> ["many 1142857142", "many 1285714285", "third 1333333333", "many 1428571428", "many 1571428571", "third 1666666666", "many 1714285714", "many 1857142857", "third 2000000000", "many 2000000000"];
+}
+
+test from_the_middle = {
+  clock.at(333333333ns);
+  log.size -> 0;
+  clock.advance(1ns);
+  log.size -> 0;
+  clock.advance(333333333ns);
+  log.drop(0) -> ["many 428571428", "many 571428571", "third 666666666"];
+  tell() -> ();
+  log.drop(3) -> ["now 666666667"];
+}
+
+test after_an_hour = {
+  clock.at(3600000000000ns);
+  log.size -> 0;
+  clock.advance(1000000000ns);
+  log.drop(0) -> ["third 3600333333333", "third 3600666666666", "third 3601000000000"];
+}
+
+law w1(t: Trace[third | many]) = t.states.size == t.steps.size + 1;
+
+law w2(t: Trace[third | many]) = t.states.size == t.steps.size + 1;
+
+law w3(t: Trace[third | many]) = t.states.size == t.steps.size + 1;

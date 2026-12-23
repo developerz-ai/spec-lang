@@ -1,0 +1,6 @@
+# As `spec-lang test src raft.laws.election_safety` prints it with the mistake planted: trace 0 of seed 0.
+TimeOut(2), arrivals: [24]
+Deliver(0, keep: false), arrivals: [41]
+Restart(2), arrivals: []
+Restart(1), arrivals: [36]
+TimeOut(1), arrivals: [14, 15]

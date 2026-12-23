@@ -37,7 +37,7 @@ let mermaid = seq.to_mermaid();                     // also to_plantuml(), to_js
 
 `subject` picks one diagram where a kind has several: a machine (`todo.model.Task.status`) for `state`, a test for `sequence`, a declaration for `impact`; for `class` and `calls` it narrows the diagram to one declaration and its neighbours. A subject is a qualified name, a dotted suffix of it (`board.done`), or a bare name that is unique.
 
-`Inputs { provenance, flows }` is what a view reads besides the program: parsed `provenance.json` files (for `impact` and the site's "Emitted code"), and `flow` edges (see Limits). Both default to empty.
+`Inputs { provenance }` is what a view reads besides the program: parsed `provenance.json` files (for `impact` and the site's "Emitted code"). It defaults to empty.
 
 On the command line a `ViewError` is a usage error, exit 2.
 
@@ -46,7 +46,7 @@ On the command line a `ViewError` is a usage error, exit 2.
 | Kind | Draws | Formats |
 |---|---|---|
 | `class` | types as classes, fields with defaults, sums, claims as `{ constraint }` notes, a module's `state` as attributes and associations with multiplicity, its rules as operations | Mermaid, PlantUML, JSON, Markdown |
-| `state` | one machine per sum-typed place: moves read off rules that assign a variant, sources read off guards, entry on construction, exit on removal; edges `rule [guards] / effects`. `flow` edges when passed in | Mermaid, PlantUML, JSON, Markdown |
+| `state` | one machine per sum-typed place: moves read off rules that assign a variant, sources read off guards, entry on construction, exit on removal; edges `rule [guards] / effects`. The edges of a `flow` as written, `rule [by subject]` | Mermaid, PlantUML, JSON, Markdown |
 | `sequence` | one diagram per `test`: test, rules, state, `out`, in the order written; `trace_sequence` for a recorded trace | Mermaid, PlantUML, JSON, Markdown |
 | `modules` | `use` graph, state ownership, apps, targets | Mermaid, JSON, Markdown |
 | `effects` | each rule's read set, write set and outside effects, compared with `@uses`; the pairs of rules whose order matters | Mermaid, JSON, Markdown |
@@ -63,7 +63,7 @@ Every JSON graph has `counts` (nodes and edges, in total and by kind), `nodes` a
 |---|---|
 | `src/lib.rs` | the API above |
 | `src/facts.rs` | what every view reads off the IR: declarations by qualified name, and for each what it calls, reads, writes, constructs and names, with the phase (signature, guard, body, cases), from `spec_lang_ir::refs` |
-| `src/graph.rs` `src/json.rs` `src/text.rs` | the node-and-edge model, its Mermaid and JSON printers, escaping for each format |
+| `src/graph.rs` `src/text.rs` | the node-and-edge model, its Mermaid and JSON printers, escaping for each format |
 | `src/class.rs` `src/state.rs` `src/sequence.rs` | the three UML models, each with Mermaid, PlantUML and JSON printers |
 | `src/modules.rs` `src/effects.rs` `src/calls.rs` `src/impact.rs` | the graph views |
 | `src/pseudo.rs` `src/pages.rs` `src/site.rs` `src/provenance.rs` | pseudocode, the Markdown pages, the explorer, the reader of `provenance.json` |
@@ -110,7 +110,7 @@ Matches over IR enums are exhaustive on purpose: a new expression or statement k
 - **No `--as site`.** The command line prints one diagram or the pseudocode; the explorer is written by the example only.
 - **Static sets, not runs.** Read and write sets are what a rule can touch through everything it calls, per state and not per key. A sequence diagram of a test is its written steps with those sets, not an execution.
 - **State machines are read off a narrow shape**: `place = Variant` with a guard `place == Variant` or `place.is(Variant)` on the same place text. A move through a local, a `with`, or a helper `fn` is not found, or is drawn as `(computed)`.
-- **No `flow`, `event`, `task` or `handler`**: the IR does not carry them. `flow` edges can be passed in as data and are drawn; nothing produces them yet.
+- **No `event`, `task` or `handler`** in the call graph and the state diagrams.
 - **Impact is by name.** A law reaches state through the rules it traces; `Trace[Change]` is expanded by the IR, so the alias `Change` shows no dependents.
 - **Projections named in docs/idea/10 and not built here**: `expanded`, `guarantees`, `explain`, `policy`, `plan`, `ts`, `rust`. They need the ledger, the plan or a backend printer.
 - **Mermaid and PlantUML validity is checked by hand**, not by a test: the gate has no browser and no Java.

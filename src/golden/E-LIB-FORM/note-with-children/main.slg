@@ -1,0 +1,2 @@
+// The words of `house` are wrong before anybody uses one.
+use house;

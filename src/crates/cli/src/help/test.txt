@@ -1,0 +1,42 @@
+Check the program, run its examples and tests, and try to break its laws.
+
+usage: spec-lang test [<project>] [<name>]... [options]
+
+<name> is a check, a module, or a declaration, which means every check that reaches it. Without one: all.
+
+What to run
+  --since <commit>    only checks that could read something different since
+  --no-cache          every check, and keep no result; else one that passed runs again only when something it reads
+                      has changed
+  --no-mends          do not look for what mends a red check: that may take longer than the checks
+  --watch             again at every change of the project's files: what is not green, and how many are
+  --deny <warnings>   lint warnings fail the run
+
+How hard to try
+  --seed <n>          where the random values come from (0)
+  --seeds <a>..=<b>   one seed after another, up to the first that turns something red
+  --runs <n>          runs of a test with parameters (100)
+  --traces <n>        random sequences of calls against a law (200)
+  --steps <n>         calls in a sequence, at most (40)
+  --jobs <n>          worker threads (every core); the output does not depend on it
+
+What else to ask
+  --on <target>       then the same checks as that language's code, and where the two differ
+  --mutate            then small mistakes in what is named, or everywhere: which does no check notice?
+  --coverage          every way through the program that no check went
+  --find <condition>  no checks: calls after which this is true of the trace `t`, as few as they get
+  --in <module>       whose rules `--find` calls
+  --replay <handle>   no checks: the counterexample `c:..` of a report, on the program as it is
+
+For tools
+  --json              one JSON object on one line (src/README.md, The reply)
+  --stream            with --json: before it one object for each check, as soon as it has ended
+  --digests           with --json: each passing check has a hash of what it saw
+
+Examples
+  spec-lang test                        everything
+  spec-lang test cards.join             every check that reaches the rule `join` of the module `cards`
+  spec-lang test --mutate cards.join    which mistake in `join` would no check notice?
+  spec-lang test --seeds 0..=9          ten times other random values
+  spec-lang test --find 't.states.any(it.cards.size == 3)'
+                                        the shortest way to three cards

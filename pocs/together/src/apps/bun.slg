@@ -1,0 +1,11 @@
+use cli;
+use together.terminal;
+
+@why("one person at the text, as a Bun program")
+@target(bun)
+@bin("together")
+@store(file(".together.json"))
+app TogetherBun(rules: [
+  terminal.open, terminal.edit, terminal.undo, terminal.redo, terminal.hear, terminal.say,
+  terminal.show, terminal.play,
+]);

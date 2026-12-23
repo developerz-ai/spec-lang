@@ -1,0 +1,4 @@
+@post(result > 0) //~ E-NAME-SHADOW
+fn next(result: Int) -> Int = result + 1;
+
+test it_runs = { assert next(1) == 2; }

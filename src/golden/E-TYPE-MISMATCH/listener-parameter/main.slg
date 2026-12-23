@@ -1,0 +1,17 @@
+// An event tells its listeners what they take, and is told what it takes.
+type Small = 0..=9;
+
+event said(n: Small, by: Text);
+
+state heard: Int = 0;
+
+rule say() = { said.emit("1", by: "ana"); } //~ E-TYPE-MISMATCH
+
+@on(said)
+rule hear(n: Text) = { heard = n.size; } //~ E-TYPE-MISMATCH
+
+// Wider than what is told.
+@on(said)
+rule count(n: Int) = { heard = heard + n; }
+
+test told = { say(); assert heard == 1; }

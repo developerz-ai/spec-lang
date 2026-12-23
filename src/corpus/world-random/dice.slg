@@ -1,0 +1,142 @@
+// world-random pins: `random.int(r)` takes the next number the world has, so one seed gives one row of them; what a
+// failed rule drew is drawn again; a child of a `@given` test goes on where its parent was. `random.seed(n)` starts the
+// row at `n`. And `store.conflict(n)`: a commit that loses runs again from its arguments, and gives up the fifth time.
+//
+// The rows were worked out by a model of SplitMix64 outside this repository's code: under seed 7 eight dice are
+// 1 4 2 5 2 3 5 1, and one die, one number of 0..<100 and one of -5..=5 are 1 39 4.
+
+state thrown: List[Int];
+state count: Int = 0;
+
+@why("one die")
+@uses(thrown.write, random.read)
+pub rule throw() -> Int = {
+  let n = random.int(1..=6);
+  thrown.push(n);
+  return n;
+}
+
+@why("draws, and then takes everything back")
+@fails(Dropped)
+@uses(thrown.write, random.read)
+pub rule throw_and_drop() = {
+  throw();
+  fail Dropped;
+}
+
+@why("draws and writes nothing: a rule all the same, for a `fn` gives the same each time")
+@uses(random.read)
+pub rule between(lo: Int, more: 0..=1000) -> Int = random.int(lo..=lo + more);
+
+@why("counts commits, not runs")
+@uses(count.write, thrown.write, random.read)
+pub rule count_and_throw() -> Int = {
+  count = count + 1;
+  return throw();
+}
+
+@why("refused before it could commit")
+@fails(Never)
+@uses(count.write)
+pub rule never() = {
+  count = count + 100;
+  fail Never;
+}
+
+test a_seed_is_a_row = {
+  random.seed(7);
+  for i in 1..=8 { throw(); }
+  thrown -> [1, 4, 2, 5, 2, 3, 5, 1];
+}
+
+test each_range_takes_its_turn = {
+  random.seed(7);
+  between(1, more: 5) -> 1;
+  random.int(0..<100) -> 39;
+  between(-5, more: 10) -> 4;
+}
+
+test a_range_of_one_takes_its_turn_too = {
+  random.seed(7);
+  between(9, more: 0) -> 9;
+  throw() -> 4;
+}
+
+test the_seed_is_64_bits = {
+  random.seed(-1);
+  throw() -> 6;
+  throw() -> 5;
+  random.seed(18446744073709551623);
+  throw() -> 1;
+}
+
+test a_failed_rule_gives_back_what_it_drew = {
+  random.seed(7);
+  throw_and_drop() -> fail Dropped;
+  throw() -> 1;
+  throw() -> 4;
+}
+
+@given(a_seed_is_a_row)
+test a_child_goes_on = {
+  let ninth = throw();
+  random.seed(7);
+  for i in 1..=8 { throw(); }
+  assert throw() == ninth;
+}
+
+test two_runs_are_not_one = {
+  // Without a seed of its own a world has the one of its test: two draws are two numbers, not one twice.
+  for i in 1..=40 { throw(); }
+  assert thrown.distinct().size > 2;
+}
+
+test in_the_range(lo: -20..=20, more: 0..=20) = {
+  let n = between(lo, more: more);
+  assert lo <= n <= lo + more;
+}
+
+test a_commit_that_loses_runs_again = {
+  random.seed(7);
+  store.conflict(4);
+  // Four runs were undone with all they did; the fifth drew what the first did.
+  count_and_throw() -> 1;
+  assert count == 1 and thrown == [1];
+  count_and_throw() -> 4;
+  assert count == 2;
+}
+
+test five_times_is_too_many = {
+  store.conflict(5);
+  count_and_throw() -> fail Contended;
+  assert count == 0 and thrown == [];
+  count_and_throw();
+  assert count == 1;
+}
+
+test conflicts_add_up = {
+  store.conflict(3);
+  store.conflict(2);
+  count_and_throw() -> fail Contended;
+  store.conflict(3);
+  store.conflict(1);
+  count_and_throw();
+  assert count == 1;
+}
+
+test a_refusal_is_no_commit = {
+  store.conflict(1);
+  never() -> fail Never;
+  assert count == 0;
+  random.seed(7);
+  // The conflict is still ahead: it meets this one.
+  count_and_throw() -> 1;
+  assert count == 1;
+}
+
+law a_die_has_six_sides(t: Trace[throw | throw_and_drop]) =
+  t.steps.all(s => s.after.thrown.size == s.before.thrown.size or 1 <= s.after.thrown.last <= 6);
+
+// False, and only because worlds draw: two throws in a row are the same number in some trace.
+law never_the_same_twice(t: Trace[throw]) =
+  t.steps.all(s => s.before.thrown.size == 0 or s.after.thrown.last != s.before.thrown.last);

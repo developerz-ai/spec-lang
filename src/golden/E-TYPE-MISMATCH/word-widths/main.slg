@@ -1,0 +1,7 @@
+fn sum(a: u8, b: u16) -> u8 = a + b; //~ E-TYPE-MISMATCH
+fn wide(a: u8) -> u16 = a; //~ E-TYPE-MISMATCH
+fn plain(a: u8) -> Int = a; //~ E-TYPE-MISMATCH
+fn narrow(a: Int) -> u8 = a; //~ E-TYPE-MISMATCH
+fn again(a: u8) -> u16 = u16(a); //~ E-TYPE-MISMATCH
+fn right(a: u8) -> u16 = u16(a.int) + 1;
+fn half(a: u8) -> u8 = a.div(2, floor);

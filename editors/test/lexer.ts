@@ -1,6 +1,5 @@
 // The language's own tokens, read out of docs/idea/25-grammar.md, so what the editors colour is judged by the language
-// and not by a second list kept here. A word that is a keyword somewhere is still a `name`: which it is depends on
-// where it stands, and only a parser knows.
+// and not by a second list kept here. A keyword is a `name` here too: `KEYWORDS` tells them apart.
 import { read } from "./files.ts";
 
 export type Kind = "number" | "text" | "comment" | "name" | "symbol" | "error";
@@ -25,15 +24,11 @@ const PATTERNS: [Kind, RegExp][] = [
   ["name", terminal("NAME")],
 ];
 
-/** `"else"`, and `/in\b|∈/`, which spells one operator as a word and as a sign. */
 const quoted = [...grammar.replace(/^\/\/.*$/gm, "").matchAll(/"([^"\s]+)"/g)].map((m) => m[1] as string);
-const spelled = [...grammar.matchAll(/\/([a-z]+)\\b\|(\S)\//g)];
 
-export const KEYWORDS = new Set([...quoted.filter((q) => /^[a-z]+$/.test(q)), ...spelled.map((m) => m[1] as string)]);
+export const KEYWORDS = new Set(quoted.filter((q) => /^[a-z]+$/.test(q)));
 
-const SYMBOLS = [...new Set([...quoted.filter((q) => !/^[a-z]+$/.test(q)), ...spelled.map((m) => m[2] as string)])].sort(
-  (a, b) => b.length - a.length,
-);
+const SYMBOLS = [...new Set(quoted.filter((q) => !KEYWORDS.has(q)))].sort((a, b) => b.length - a.length);
 
 function next(text: string, start: number): Lexeme {
   for (const [kind, pattern] of PATTERNS) {

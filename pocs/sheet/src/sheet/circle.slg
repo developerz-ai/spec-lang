@@ -1,0 +1,35 @@
+// sheet.circle: which way round a circle of references goes.
+
+use sheet.cell.Cell;
+
+@why("the shortest way from a cell through what it reads back to itself, the first in the order of cells when several are as short; none when it does not need itself")
+@cases(
+  (Cell(1, col: 1), Map(Cell(1, col: 1) -> Set(Cell(1, col: 1)))) -> [Cell(1, col: 1)],
+  (
+    Cell(1, col: 1),
+    Map(Cell(1, col: 1) -> Set(Cell(2, col: 1)), Cell(2, col: 1) -> Set(Cell(1, col: 1))),
+  ) -> [Cell(1, col: 1), Cell(2, col: 1)],
+  (
+    Cell(1, col: 1),
+    Map(Cell(1, col: 1) -> Set(Cell(2, col: 1)), Cell(2, col: 1) -> Set(Cell(2, col: 1))),
+  ) -> [],
+  (Cell(1, col: 1), Map()) -> [],
+)
+pub fn through(start: Cell, reads: Map[Cell, Set[Cell]]) -> List[Cell] = {
+  var ways: List[List[Cell]] = [[start]];
+  var met: Set[Cell] = Set();
+  while ways.size > 0 {
+    var longer: List[List[Cell]] = [];
+    for way in ways {
+      for to in (reads.get(way.last) else Set()).list {
+        if to == start { return way; }
+        if not (to in met) {
+          met.insert(to);
+          longer.push(way + [to]);
+        }
+      }
+    }
+    ways = longer;
+  }
+  return [];
+}

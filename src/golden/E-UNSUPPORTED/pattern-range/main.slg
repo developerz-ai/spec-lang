@@ -1,4 +1,0 @@
-fn size(n: Int) -> Text = match n {
-  1..=9 => "small"; //~ E-UNSUPPORTED
-  _ => "big";
-}

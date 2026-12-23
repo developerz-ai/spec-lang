@@ -47,7 +47,7 @@ keystroke -> page -> pool of workers, each with its own interpreter (src/crates/
 | [`../src/crates/play`](../src/crates/play/src/lib.rs) | open, run, replay, explain, break; answers in JSON; `boundary.rs` is all that WebAssembly exports |
 | `src/engine/` | the typed boundary (`protocol.ts`, `interpreter.ts`), the workers, the order of checks |
 | `src/page/` | editor, stage, style; plain TypeScript and CSS |
-| `examples/` | the programs, except todo |
+| `examples/` | the programs, except todo and the ten lessons of [`docs/learn`](../docs/learn/README.md) |
 | `fonts/` | [Recursive](https://github.com/arrowtype/recursive) cut to four faces and Latin text, under the [SIL Open Font License](fonts/OFL.txt) |
 | `test/` | unit tests, and every example in WebAssembly against `spec-lang test --json`, check by check |
 
@@ -65,7 +65,7 @@ Method: 40 edits of one character at the end of the first file, 400 ms apart; th
 
 ## Limits
 
-- It runs what the engine runs: a form the card promises and the engine refuses is `E-UNSUPPORTED` here too. There is no type checker beyond the engine's own checks.
+- It runs what the engine runs: a form the card promises and the engine refuses is `E-UNSUPPORTED` here too.
 - A law that holds is `sampled`, on 200 traces of 40 steps with seed 0. It is not a proof, and there is no way here to ask for more traces or another seed.
 - Evaluations nest 150 deep, against 30,000 on the command line, because a browser gives a worker a small stack. A program that recurses deeper fails here with `E-RUNTIME` and can pass there.
 - A cut-down trace is short, not proven shortest: shrinking stops after 400 tries.

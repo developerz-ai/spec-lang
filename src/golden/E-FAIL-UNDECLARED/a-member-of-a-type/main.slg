@@ -1,0 +1,9 @@
+// A word made of bytes can have the wrong number of them, and says so as any other call does. `wrap` always has an answer.
+pub fn port(b: Bytes) -> u16 = u16.of_bytes(b, big); //~ E-FAIL-UNDECLARED
+
+pub fn low(n: Int) -> u8 = u8.wrap(n);
+
+@fails(BadLayout)
+pub fn both(b: Bytes) -> (u16, u16) = (port(b.take(2)), port(b.drop(2)));
+
+pub fn port_or_none(b: Bytes) -> u16 = u16.of_bytes(b, big) else 0u16;

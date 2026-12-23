@@ -2,21 +2,53 @@
 
 use super::Lowerer;
 use super::cx::{Cx, R};
+use crate::date::Date;
 use crate::error::IrError;
 use crate::expr::*;
-use spec_lang_syntax::ast::TextLit;
+use spec_lang_syntax::ast::{self, TextLit};
 use spec_lang_syntax::{Span, parse_expr};
+use std::ops::Range;
+
+/// A part of a text as it is written.
+pub(super) enum Piece {
+    Lit(String),
+    Expr(ast::Expr),
+}
 
 impl Lowerer {
     /// Escapes `\n \t \\ \" \{ \u{...}`; `{expr}` interpolates (any data prints).
     pub(crate) fn lower_text(&mut self, cx: &mut Cx, t: &TextLit) -> R<Expr> {
-        if let Some(p) = &t.prefix {
-            return Err(IrError::unsupported(t.span, format!("the `{p}\"...\"` literal")));
+        match t.prefix.as_deref() {
+            None => {}
+            Some("b") => return Ok(Expr::new(ExprKind::Lit(Lit::Bytes(bytes_of(t)?)), t.span)),
+            Some("date") => return Ok(Expr::new(ExprKind::Lit(Lit::Date(date_of(t)?)), t.span)),
+            // `f"n is {n}"` of Python: a text takes values as it is.
+            Some("f") => {
+                let prefix = Span { hi: t.span.lo + 1, ..t.span };
+                return Err(IrError::error("E-UNSUPPORTED", t.span, "unsupported: the `f\"...\"` literal")
+                    .with_edit(prefix, "")
+                    .with_note("every text takes values in braces: `\"{n} cups\"`"));
+            }
+            Some(p) => return Err(IrError::unsupported(t.span, format!("the `{p}\"...\"` literal"))),
         }
+        let mut pieces = self.pieces(t)?;
+        if let [] | [Piece::Lit(_)] = pieces.as_slice() {
+            let text = if let Some(Piece::Lit(text)) = pieces.pop() { text } else { String::new() };
+            return Ok(Expr::new(ExprKind::Text(text), t.span));
+        }
+        let part = |piece| match piece {
+            Piece::Lit(text) => Ok(InterpPart::Lit(text)),
+            Piece::Expr(e) => Ok(InterpPart::Expr(self.lower_expr(cx, &e)?)),
+        };
+        Ok(Expr::new(ExprKind::Interp(pieces.into_iter().map(part).collect::<R<_>>()?), t.span))
+    }
+
+    /// The parts of a text without a prefix, none of them empty.
+    pub(super) fn pieces(&self, t: &TextLit) -> R<Vec<Piece>> {
         let file = t.span.file;
-        let src = self.prog.sources.get(file).map(|f| f.text.clone()).unwrap_or_default();
+        let src = self.prog.sources.get(file).map_or("", |f| f.text.as_str());
         let at = |i: usize| t.raw_offset as usize + i;
-        let mut parts = Vec::new();
+        let mut pieces = Vec::new();
         let mut lit = String::new();
         let raw = &t.raw;
         let mut i = 0;
@@ -39,28 +71,45 @@ impl Lowerer {
                     )
                 })?;
                 if !lit.is_empty() {
-                    parts.push(InterpPart::Lit(std::mem::take(&mut lit)));
+                    pieces.push(Piece::Lit(std::mem::take(&mut lit)));
                 }
-                let (lo, hi) = (at(i + 1), at(i + close));
                 if rest[1..close].contains('\\') {
                     return Err(IrError::unsupported(t.span, "a backslash inside an interpolation"));
                 }
-                let e = parse_expr(file, &src, lo, hi).map_err(|d| IrError::syntax(&d))?;
-                parts.push(InterpPart::Expr(self.lower_expr(cx, &e)?));
+                let e = parse_expr(file, src, at(i + 1), at(i + close)).map_err(|d| IrError::syntax(&d))?;
+                pieces.push(Piece::Expr(e));
                 i += close + 1;
             } else {
                 lit.push(c);
                 i += c.len_utf8();
             }
         }
-        if parts.is_empty() {
-            return Ok(Expr::new(ExprKind::Text(lit), t.span));
-        }
         if !lit.is_empty() {
-            parts.push(InterpPart::Lit(lit));
+            pieces.push(Piece::Lit(lit));
         }
-        Ok(Expr::new(ExprKind::Interp(parts), t.span))
+        Ok(pieces)
     }
+}
+
+/// Where in the raw text of a literal each interpolation is, without its braces. One that never closes is none: it is
+/// refused where the text is lowered.
+pub(crate) fn holes(raw: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(c) = raw.get(at..).and_then(|rest| rest.chars().next()) {
+        at += match c {
+            '\\' => raw.get(at..).and_then(escape).map_or(1, |(_, len)| len),
+            '{' => match raw.get(at..).and_then(|rest| rest.find('}')) {
+                Some(close) => {
+                    out.push(at + 1..at + close);
+                    close + 1
+                }
+                None => return out,
+            },
+            c => c.len_utf8(),
+        };
+    }
+    out
 }
 
 /// The text a literal in a note stands for. It is a constant, so an interpolation in it is refused, as is an escape
@@ -80,6 +129,99 @@ pub fn note_text(raw: &str) -> Result<String, &'static str> {
     Ok(out)
 }
 
+/// `t` as a literal of the language: [`note_text`] gives it back.
+pub fn quote(t: &str) -> String {
+    let mut out = String::from("\"");
+    for c in t.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '{' => out.push_str("\\{"),
+            c if c.is_control() || c.is_whitespace() && c != ' ' => out.push_str(&format!("\\u{{{:X}}}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// What `b"..."` holds.
+fn bytes_of(t: &TextLit) -> R<Vec<u8>> {
+    byte_literal(&t.raw).map_err(|bad| {
+        let at = |i: usize| t.raw_offset.saturating_add(u32::try_from(i).unwrap_or(u32::MAX));
+        let span = Span::new(t.span.file, at(bad.at.start), at(bad.at.end));
+        match bad.instead {
+            Some(bytes) => {
+                let what = "only a character of printable ASCII stands for one byte";
+                IrError::error("E-TYPE-MISMATCH", span, what).with_edit(span, bytes)
+            }
+            None => IrError::unsupported(span, "this escape: `\\n \\t \\\\ \\\" \\xNN`"),
+        }
+    })
+}
+
+fn date_of(t: &TextLit) -> R<Date> {
+    Date::read(&t.raw).map_err(|why| IrError::error("E-CLAIM", t.span, why))
+}
+
+/// What stands in a literal of bytes and cannot.
+struct BadByte {
+    at: std::ops::Range<usize>,
+    /// The bytes of a character that is not one, as the literal writes them. `None`: it is an escape that there is none of.
+    instead: Option<String>,
+}
+
+/// The bytes of `b"raw"`: printable ASCII is itself, and nothing is interpolated.
+fn byte_literal(raw: &str) -> Result<Vec<u8>, BadByte> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(c) = raw[i..].chars().next() {
+        let bad = |len: usize, instead| BadByte { at: i..i + len, instead };
+        let (byte, len) = match c {
+            '\\' => byte_escape(&raw[i..]).ok_or_else(|| bad(raw[i..].len().min(2), None))?,
+            ' '..='~' => (c as u8, 1),
+            _ => {
+                let mut buffer = [0; 4];
+                let bytes = c.encode_utf8(&mut buffer).bytes();
+                return Err(bad(c.len_utf8(), Some(bytes.map(|b| format!("\\x{b:02x}")).collect())));
+            }
+        };
+        out.push(byte);
+        i += len;
+    }
+    Ok(out)
+}
+
+/// One escape at the start of `s` (which starts with `\`): the byte and how much of `s` it is.
+fn byte_escape(s: &str) -> Option<(u8, usize)> {
+    match s.as_bytes().get(1)? {
+        b'n' => Some((b'\n', 2)),
+        b't' => Some((b'\t', 2)),
+        b'\\' => Some((b'\\', 2)),
+        b'"' => Some((b'"', 2)),
+        b'x' => {
+            let digits = s.get(2..4).filter(|d| d.bytes().all(|b| b.is_ascii_hexdigit()))?;
+            Some((u8::from_str_radix(digits, 16).ok()?, 4))
+        }
+        _ => None,
+    }
+}
+
+/// `b"ab\x00"`: bytes as source writes them.
+pub fn quote_bytes(bytes: &[u8]) -> String {
+    let one = |b: &u8| match b {
+        b'"' => "\\\"".into(),
+        b'\\' => "\\\\".into(),
+        b'\n' => "\\n".into(),
+        b'\t' => "\\t".into(),
+        b' '..=b'~' => char::from(*b).to_string(),
+        _ => format!("\\x{b:02x}"),
+    };
+    format!("b\"{}\"", bytes.iter().map(one).collect::<String>())
+}
+
 /// One escape at the start of `s` (which starts with `\`): the character and the bytes used.
 pub fn escape(s: &str) -> Option<(char, usize)> {
     let mut it = s.chars();
@@ -97,5 +239,42 @@ pub fn escape(s: &str) -> Option<(char, usize)> {
             Some((char::from_u32(n)?, 4 + end))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{byte_literal, holes, note_text, quote, quote_bytes};
+
+    #[test]
+    fn a_hole_is_what_stands_between_two_braces() {
+        let found = |raw: &str| holes(raw).into_iter().map(|at| raw[at].to_string()).collect::<Vec<_>>();
+        assert_eq!(found("seat {n} of \\{all}, {free(n)}é{x}"), ["n", "free(n)", "x"]);
+        assert_eq!(found("\\u{41}{x}"), ["x"], "the braces of an escape are none");
+        assert!(found("open {n").is_empty());
+    }
+
+    #[test]
+    fn a_quoted_text_reads_as_itself() {
+        for t in ["", "to do", "a\"b\\c", "{x}\n\t}", "\u{85}\u{a0}é\u{1F600}"] {
+            let quoted = quote(t);
+            let raw = quoted.strip_prefix('"').and_then(|q| q.strip_suffix('"')).unwrap();
+            assert_eq!(note_text(raw).as_deref(), Ok(t), "{quoted}");
+        }
+        assert_eq!(quote("a\"{\u{85}"), r#""a\"\{\u{85}""#);
+    }
+
+    #[test]
+    fn quoted_bytes_read_as_themselves() {
+        let all: Vec<u8> = (0..=255).collect();
+        for bytes in [&all[..], b"", b"a\"\\{x}\n\t\0"] {
+            let quoted = quote_bytes(bytes);
+            let raw = quoted.strip_prefix("b\"").and_then(|q| q.strip_suffix('"')).unwrap();
+            assert_eq!(byte_literal(raw).ok().as_deref(), Some(bytes), "{quoted}");
+        }
+        for (raw, at, instead) in [("a\u{e9}", 1..3, Some("\\xc3\\xa9")), ("\\x1", 0..2, None), ("ab\\q", 2..4, None)] {
+            let bad = byte_literal(raw).err().unwrap();
+            assert_eq!((bad.at, bad.instead.as_deref()), (at, instead), "{raw}");
+        }
     }
 }

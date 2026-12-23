@@ -1,0 +1,226 @@
+// world-crash pins: a task and the other side. A call may get lost on its way there or back, or be made twice, and the
+// process may stop between two steps or in the middle of a call. A step that is done is never done again.
+
+@why("another machine, which may not hear us, or whose answer we may not hear")
+@uses(post.send)
+handler post {
+  @uses(post.send)
+  @fails(Lost)
+  task send(n: Int);
+
+  test sent -> List[Int];
+}
+
+handler PretendPost(sent: mut List[Int] = []) = {
+  post.send(n) -> sent.push(n);
+  post.sent -> sent;
+}
+
+@why("told what is wrong, and says it: an error of an operation carries data as any does")
+handler Struck(why: Text, at: Int = why.size) = {
+  post.send(n) -> lost(why, at: at + n);
+  post.sent -> [];
+}
+
+fn lost(why: Text, at: Int) = {
+  fail Lost(why, at);
+}
+
+state noted: Set[Int];
+state begun: Map[Int, Int];
+state given_up: Set[Int];
+
+@why("counts: a second time would show")
+@idempotent(n)
+rule begin(n: Int) = {
+  begun[n] = (begun[n] else 0) + 1;
+}
+
+rule note(n: Int) = {
+  noted.insert(n);
+}
+
+rule give_up(n: Int) = {
+  given_up.insert(n);
+}
+
+@why("sends a letter as often as it takes, three times at most, and notes that it did")
+@idempotent(n)
+@retry(3, on: Lost, exhausted: give_up)
+@fails(Lost)
+@uses(post.send, noted[n].write, begun[n].write, given_up.write)
+pub task deliver(n: 0..=5) -> Int = {
+  begin(n);
+  post.send(n);
+  note(n);
+  return n * 10;
+}
+
+test well = {
+  deliver(1) -> 10;
+  deliver(2) -> 20;
+  post.sent -> [1, 2];
+  assert noted == Set(1, 2);
+}
+
+test a_lost_answer = {
+  net.drop(1);
+  // It has arrived, and nobody here knows.
+  deliver(1) -> fail Lost;
+  post.sent -> [1];
+  assert not (1 in noted) and begun[1] == 1;
+  deliver(1) -> 10;
+  post.sent -> [1, 1];
+  assert 1 in noted and begun[1] == 1;
+}
+
+test a_lost_request = {
+  net.drop(1, leg: request);
+  deliver(1) -> fail Lost;
+  post.sent -> [];
+  deliver(1) -> 10;
+  post.sent -> [1];
+}
+
+@given(Struck("strike"))
+test it_says_why = {
+  deliver(1) -> fail Lost("strike", 7);
+  assert begun[1] == 1 and not (1 in noted);
+}
+
+test made_twice = {
+  net.duplicate(1);
+  deliver(1) -> 10;
+  post.sent -> [1, 1];
+  deliver(2) -> 20;
+  post.sent -> [1, 1, 2];
+}
+
+test it_is_sent_again = {
+  net.drop(2);
+  deliver.start(4);
+  post.sent -> [4, 4, 4];
+  assert 4 in noted and begun[4] == 1 and given_up == Set();
+}
+
+test three_times_is_enough = {
+  net.drop(2);
+  net.drop(1);
+  deliver.start(4);
+  post.sent -> [4, 4, 4];
+  assert not (4 in noted) and given_up == Set(4);
+}
+
+@why("a call that is not to the outside is never lost")
+test a_rule_loses_nothing = {
+  net.drop(1);
+  note(1);
+  assert noted == Set(1);
+  deliver(1) -> fail Lost;
+}
+
+@why("between two calls of a test nothing is under way")
+test a_crash_in_a_test_changes_nothing = {
+  deliver(1) -> 10;
+  crash();
+  deliver(1) -> 10;
+  post.sent -> [1];
+}
+
+// ---- laws ----
+
+@idempotent(n)
+task plain(n: 0..=5) = {
+  tally(n);
+  post.send(n) else note(-1);
+  note(n);
+}
+
+state tallied: Int = 0;
+
+rule tally(n: Int) = {
+  tallied = tallied + n;
+}
+
+@why("a run goes on where it was, wherever the process stops: a second first step would show")
+law a_step_is_done_once(t: Trace[plain | crash], n: 0..=5) =
+  t.steps.filter(it.event.is(tally(n))).size <= 1;
+
+law a_receipt_is_noted_after_it_began(t: Trace[deliver | crash], n: 0..=5) =
+  t.steps.all(s => s.event.is(note(n)) implies n in s.before.begun);
+
+// What goes wrong is planned from there too, where both letters have arrived.
+@given(well)
+law a_noted_letter_stays_noted(t: Trace[deliver | crash]) =
+  t.states.all(w => 1 in w.noted and 2 in w.noted);
+
+@idempotent(n)
+@retry(2, on: Lost, exhausted: give_up)
+task insist(n: 0..=5) = {
+  post.send(n);
+}
+
+// False: the answer may be lost each time.
+law nobody_gives_up(t: Trace[insist]) =
+  t.steps.all(s => not s.event.is(give_up(_)));
+
+// False: the process may stop.
+law no_crash(t: Trace[plain | crash]) =
+  t.steps.all(s => not s.event.is(crash()));
+
+// ---- a time limit ----
+
+state stamped: Map[Int, Time];
+
+rule stamp(n: Int) = {
+  stamped[n] = now();
+}
+
+rule finish(n: Int) = {
+  given_up.remove(n);
+}
+
+@within(5s, over: refuse)
+@idempotent(n)
+task refused(n: 1..=3) = {
+  stamp(n);
+  finish(n);
+}
+
+@within(5s, over: stop)
+@idempotent(n)
+task stopped(n: 1..=3) = {
+  stamp(n);
+  finish(n);
+}
+
+// Without `over:` it is only stated: nothing ends, and nothing fails.
+@within(5s)
+@idempotent(n)
+task without(n: 1..=3) = {
+  stamp(n);
+  finish(n);
+}
+
+test a_call_takes_no_time = {
+  refused(1);
+  stopped(2);
+  assert stamped == Map(1 -> 0s, 2 -> 0s);
+}
+
+law no_step_is_late(t: Trace[refused | stopped], n: 1..=3) =
+  t.steps.all(s => s.event.is(finish(n)) and n in s.before.stamped implies
+    s.at <= s.before.stamped[n] + 5s);
+
+// Being stopped is no failure.
+law a_stopped_run_is_well(t: Trace[stopped]) =
+  t.steps.all(s => s.reply.is(Ok(_)));
+
+// False: the time was over before the second step.
+law a_refused_run_is_well(t: Trace[refused]) =
+  t.steps.all(s => s.reply.is(Ok(_)));
+
+// False: a limit that only reports makes no step wait less.
+law no_limit_no_haste(t: Trace[without], n: 1..=3) =
+  t.steps.all(s => s.event.is(finish(n)) and n in s.before.stamped implies
+    s.at <= s.before.stamped[n] + 5s);

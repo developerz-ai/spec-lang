@@ -1,0 +1,23 @@
+// machine-arrays: a set of the numbers below `n`, a bit for each, in as many words as that takes. What a kernel keeps
+// its free pages in.
+
+pub type Bitmap[n: Int](words: Array[u64, (n + 63).div(64, floor)] = Array(fill: 0)) {
+  pub fn test(b: Bitmap[n], i: Int) -> Bool =
+    b.words[i.div(64, floor)] band (1u64 shl (i mod 64)) != 0;
+
+  pub fn count(b: Bitmap[n]) -> Int = b.words.map(w => w.count_ones()).sum();
+
+  pub fn room(b: Bitmap[n]) -> Int = n - b.count();
+
+  @why("whoever takes a number marks it")
+  pub rule set(b: mut Bitmap[n], i: Int) = machine {
+    let w = i.div(64, floor);
+    b.words[w] = b.words[w] bor (1u64 shl (i mod 64));
+  }
+
+  @why("whoever gives a number back takes the mark away")
+  pub rule clear(b: mut Bitmap[n], i: Int) = machine {
+    let w = i.div(64, floor);
+    b.words[w] = b.words[w] band (1u64 shl (i mod 64)).invert();
+  }
+}

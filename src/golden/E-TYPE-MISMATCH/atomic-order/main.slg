@@ -1,0 +1,9 @@
+state hits: Atomic[u32];
+
+rule early() -> u32 = machine {
+  return hits.load(release); //~ E-TYPE-MISMATCH
+}
+
+rule late() = machine {
+  hits.store(1, acquire); //~ E-TYPE-MISMATCH
+}

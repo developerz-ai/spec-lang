@@ -1,0 +1,6 @@
+type User(name: Text);
+state users: Map[Id[User], User];
+rule wrong(p: Id[Post]) = { users[p] = User("a"); } //~ E-TYPE-MISMATCH
+fn both(u: Id[User], p: Id[Post]) -> Bool = u == p; //~ E-TYPE-MISMATCH
+fn next(u: Id[User]) -> Id[User] = u + 1; //~ E-TYPE-MISMATCH
+fn number(u: Id[User]) -> Int = u; //~ E-TYPE-MISMATCH

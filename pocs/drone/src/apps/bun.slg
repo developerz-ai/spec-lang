@@ -1,0 +1,7 @@
+use cli;
+use drone.log;
+
+@why("the bun program")
+@target(bun)
+@bin("drone")
+app DroneBun(rules: [log.fly]);

@@ -1,0 +1,27 @@
+use rooms;
+
+pub room Kitchen(name: Text, heavy: Bool = false) = 2;
+
+room Attic(box: Int) = 1;
+
+test a_part_has_parts = {
+  Kitchen.put(Kitchen("pan")) -> fail Dark;
+  assert Kitchen.light() and Kitchen.lamp and Kitchen.lamp.used == 1;
+  Kitchen.put(Kitchen("pan"));
+  Kitchen.put(Kitchen("pot", heavy: true));
+  Kitchen.put(Kitchen("cup")) -> fail Full;
+  assert Kitchen.shelf.map(it.heavy) == [false, true] and Kitchen.most == 2;
+  Kitchen.shelf.empty([]);
+  assert Kitchen.shelf == [];
+}
+
+test each_use_has_its_own = {
+  Attic.light();
+  Attic.put(Attic(7));
+  assert Attic.shelf == [Attic(7)] and not Kitchen.lamp and Kitchen.shelf == [];
+  assert Attic.night and not Attic.night.flip() and Kitchen.night;
+}
+
+test what_a_part_is_called = {
+  assert Kitchen.lamp.label == "house.Kitchen.lamp" and Attic.night.label == "house.Attic.night";
+}

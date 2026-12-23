@@ -1,0 +1,132 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    pass    test     start                                  example
+    FAIL    test     field                                  example
+        failure[F-TEST]: assert users[1].key == "k-2" is false
+          --> <dir>/main.slg:29:23-29:44  in main.field body.stmt[0]
+           |
+        29 | test field = { assert users[1].key == "k-2"; } //~ F-TEST
+           |                       ^^^^^^^^^^^^^^^^^^^^^
+           = expected "k-2", found ?secret
+    FAIL    test     record                                 example
+        failure[F-TEST]: assert users[1] == User("", key: "") is false
+          --> <dir>/main.slg:31:24-31:53  in main.record body.stmt[0]
+           |
+        31 | test record = { assert users[1] == User("", key: ""); } //~ F-TEST
+           |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = expected User(?pii, key: ?secret, tries: 0), found User(?pii, key: ?secret, tries: 0)
+           = they differ in what is not shown
+    FAIL    test     by_a_call                              example
+        failure[F-TEST]: assert k == "k-2" or long(k) is false
+          --> <dir>/main.slg:33:53-33:74  in main.by_a_call body.stmt[1]
+           |
+        33 | test by_a_call = { let k = key_of(users[1]); assert k == "k-2" or long(k); } //~ F-TEST
+           |                                                     ^^^^^^^^^^^^^^^^^^^^^
+           = k == "k-2": ?secret == "k-2"
+           = long(k): false
+    FAIL    test     item                                   example
+        failure[F-TEST]: assert users.values.all(it.key == "k-2") is false
+          --> <dir>/main.slg:35:22-35:55  in main.item body.stmt[0]
+           |
+        35 | test item = { assert users.values.all(it.key == "k-2"); } //~ F-TEST
+           |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = false for User(?pii, key: ?secret, tries: 0)
+    FAIL    test     list                                   example
+        failure[F-TEST]: assert users.values.map(it.name) == ["Eve"] is false
+          --> <dir>/main.slg:37:22-37:58  in main.list body.stmt[0]
+           |
+        37 | test list = { assert users.values.map(it.name) == ["Eve"]; } //~ F-TEST
+           |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = expected ["Eve"], found ?pii
+    FAIL    test     step                                   example
+        failure[F-TEST]: key_of(users[1]) gave ?secret
+          --> <dir>/main.slg:39:15-39:41  in main.step body.stmt[0]
+           |
+        39 | test step = { key_of(users[1]) -> "k-2"; } //~ F-TEST
+           |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = expected "k-2", found ?secret
+    FAIL    test     secret_state                           example
+        failure[F-TEST]: assert last == "k-1" is false
+          --> <dir>/main.slg:40:30-40:43  in main.secret_state body.stmt[0]
+           |
+        40 | test secret_state = { assert last == "k-1"; } //~ F-TEST
+           |                              ^^^^^^^^^^^^^
+           = expected "k-1", found ?secret
+    FAIL    test     whole_type                             example
+        failure[F-TEST]: assert Paid(Card(1, owner: "Ana"), by: 2) == Paid(Card(2, owner: "Eve"), by: 2) is false
+          --> <dir>/main.slg:41:28-41:100  in main.whole_type body.stmt[0]
+           |
+        41 | test whole_type = { assert Paid(Card(1, owner: "Ana"), by: 2) == Paid(Card(2, owner: "Eve"), by: 2); } //~ F-TEST
+           |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = expected Paid(?secret, by: 2), found Paid(?secret, by: 2)
+           = they differ in what is not shown
+    FAIL    test     refused                                example
+        failure[F-TEST]: give_up(users[1]) gave fail Wrong(?secret)
+          --> <dir>/main.slg:43:18-43:41  in main.refused body.stmt[0]
+           |
+        43 | test refused = { give_up(users[1]) -> 1; } //~ F-TEST
+           |                  ^^^^^^^^^^^^^^^^^^^^^^^
+           = expected 1, found fail Wrong(?secret)
+    FAIL    test     claim                                  example
+        error[E-CLAIM]: the result is not a Pin: `self.size == 4` is false for ?secret
+          --> <dir>/main.slg:14:4-14:7  in main.pin body.stmt[0]
+           |
+        14 | fn pin(t: Text) -> Pin = t; //~ E-CLAIM
+           |    ^^^
+           = expected Pin, found ?secret
+    FAIL    test     state_claim                            example
+        error[E-CLAIM]: this `@given` value breaks the state's type: `self.size == 4` is false for ?secret
+          --> <dir>/main.slg:46:8-46:31  in main.state_claim given[0]
+           |
+        46 | @given(pins -> Map(1 -> "k-1")) //~ E-CLAIM
+           |        ^^^^^^^^^^^^^^^^^^^^^^^
+    pass    case     size_of "k-1" -> 3                     example
+    FAIL    case     size_of "k-22" -> 3                    example
+        failure[F-CASE]: the case gave ?secret
+          --> <dir>/main.slg:49:20-49:31  in main.size_of case[1]
+           |
+        49 | @cases("k-1" -> 3, "k-22" -> 3) //~ F-CASE
+           |                    ^^^^^^^^^^^
+           = expected 3, found ?secret
+    pass    test     empty                                  example
+    FAIL    property property (t: Text)                     sampled(100)
+        failure[F-TEST]: assert halves(t) < 0 is false
+          --> <dir>/main.slg:53:43-53:56  in main.property body.stmt[0]
+           |
+        53 | test property(@secret t: Text) = { assert halves(t) < 0; } //~ F-TEST
+           |                                           ^^^^^^^^^^^^^
+           = found ?secret < 0
+           = counterexample: property(t: ?secret)
+           = run 0 of 100, seed 15203344303138317447 (base seed 0)
+    FAIL    law      once (t: Trace[set_key], u: User)      sampled(1 traces of up to 40 steps, 0 from lawful worlds)
+        failure[F-LAW]: law once is false after 2 calls from a reached world
+          --> <dir>/main.slg:56:3-56:72  in main.once
+           |
+        56 |   t.states.all(s => s.users.values.all(it.tries < 2)) or u.key == "k-1"; //~ F-LAW
+           |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = counterexample, shrunk from 49 calls to 2 calls
+               start    main.users = Map(2 -> User(?pii, key: ?secret, tries: 2)), main.last = ?secret, main.pins = ?secret
+               reached  main.set_key(2, key: ?secret);; main.set_key(2, key: ?secret);
+               with     u = User(?pii, key: ?secret, tries: 3)
+               broke    already at the start
+               as a test:
+                 test once_counterexample = {
+                   set_key(2, key: ?secret);
+                   set_key(2, key: ?secret);
+                   // the trace starts here
+                 }
+           = trace 0 of 200, seed 17347919161289959799 (base seed 0)
+mends
+  main.field
+    --> <dir>/main.slg:29:23-29:44
+     = no small change mends it: 2 were tried
+  main.record
+    --> <dir>/main.slg:31:24-31:53
+     = no small change mends it: 2 were tried
+  main.by_a_call
+    --> <dir>/main.slg:33:53-33:74
+     = fix: `<=` for `>` in main.long at 13:35 (unknown; 1 check green)
+test    failure  seed 0; 100 runs a property; 200 traces of up to 40 calls a law
+17 checks: 3 passed, 14 failed, 0 blocked

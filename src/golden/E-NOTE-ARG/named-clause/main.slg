@@ -1,0 +1,29 @@
+// A clause has no name: one that is written names nothing.
+state n: Int = 0;
+
+@guard(when: n < 5 else Full) //~ E-NOTE-ARG
+rule up() = { n = n + 1; }
+
+@cases(row: 1 -> 1) //~ E-NOTE-ARG
+fn same(x: Int) -> Int = x;
+
+@given(start: n -> 3) //~ E-NOTE-ARG
+test starts = { assert n == 3; }
+
+@uses(first: n.write) //~ E-NOTE-ARG
+rule down() = { n = n - 1; }
+
+@guard(n < 5 else Full, last: n > 0 else Empty) //~ E-NOTE-ARG
+rule both() = { n = n + 1; }
+
+@retry(3, 2) //~ E-NOTE-ARG
+rule twice() = { n = 0; }
+
+@retry(3, often: 2) //~ E-NOTE-ARG
+rule often() = { n = 0; }
+
+@retry(3, on: Lost, on: Late) //~ E-NOTE-ARG
+rule again() = { n = 0; }
+
+@within(over: stop) //~ E-NOTE-ARG
+rule soon() = { n = 0; }

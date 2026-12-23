@@ -2,15 +2,17 @@
 // each with one verdict: pass, fail or blocked.
 
 import * as rt from "../../src/runtime/index.ts";
+import { judgeClaim } from "./claims.ts";
 import { record, recording } from "./digest.ts";
-import { Draw, Recursion } from "./generate.ts";
-import { lawHolds } from "./laws.ts";
+import { CheckFailed, type End, heaviest } from "./ends.ts";
+import { Draw, Recursion, type Source } from "./generate.ts";
+import { judgeTrace } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
+import { type Drawing, type Mentions, type Place, Repeats, Sights } from "./seen.ts";
+
+export type { Mentions } from "./seen.ts";
 
 export type Status = "pass" | "fail" | "blocked";
-
-/** A test step did not hold (`F-TEST`), or a `@cases` row (`F-CASE`). */
-export class CheckFailed extends Error {}
 
 // ---- the steps of a printed test ----
 
@@ -40,7 +42,7 @@ function refused(got: Ended, name: string, data: readonly unknown[]): boolean {
 export function gives<T>(type: rt.Type<T>, subject: () => T, want: () => T): void {
   const got = rt.outcome(subject);
   record(() => reply(type as rt.Type, got));
-  if (!meets(got, { value: want() })) throw new CheckFailed(`the step gave ${reply(type as rt.Type, got)}`);
+  if (!meets(got, { value: want() })) throw new CheckFailed(`the step gave ${rt.said(reply(type as rt.Type, got))}`);
 }
 
 /** `subject -> fail Name(data)`. */
@@ -48,7 +50,7 @@ export function fails<T>(type: rt.Type<T>, subject: () => T, name: string, data?
   const got = rt.outcome(subject);
   record(() => reply(type as rt.Type, got));
   if (!refused(got, name, data?.() ?? [])) {
-    throw new CheckFailed(`the step gave ${reply(type as rt.Type, got)}, not fail ${name}`);
+    throw new CheckFailed(`the step gave ${rt.said(reply(type as rt.Type, got))}, not fail ${name}`);
   }
 }
 
@@ -57,6 +59,9 @@ export function fails<T>(type: rt.Type<T>, subject: () => T, name: string, data?
 export interface Program<W extends rt.Machine, V> {
   /** A machine at the initial world: every state's initial value, checked; fresh handlers. */
   readonly fresh: () => W;
+  readonly waiting?: Waiting<W, V>;
+  /** The two runs of a law over two traces, by the law's name and the number of the pair. */
+  readonly pairs?: (r: Runner<W, V>, rng: Rng, law: rt.LawInfo<W>, index: number, start: V | undefined) => Runs<V>;
   readonly states: readonly rt.StateInfo<W>[];
   /** Every state's value now. */
   readonly value: (w: W) => V;
@@ -64,16 +69,54 @@ export interface Program<W extends rt.Machine, V> {
   readonly laws: readonly rt.LawInfo<W>[];
   /** Each type that can hold a value of its own type, with the variants its smallest values are. */
   readonly recursive: Readonly<Record<string, readonly string[]>>;
+  /** What the draws of each property and of each law lean on, by the check's name. */
+  readonly mentions: Readonly<Record<string, Mentions<W>>>;
+  /** How the checks draw what they need of the types that few programs have. */
+  readonly drawings?: readonly Drawing[];
 }
 
-/** A state set to a value, by its qualified name, or the end world of another test. */
-export type Given<W> = { readonly state: string; readonly value: (w: W) => unknown } | { readonly test: string };
+/**
+ * A state set to a value, by its qualified name; the end world of another test, behind another item put over what stands
+ * there; a pretend that answers for its handler; or a change of the world so far.
+ */
+export type Given<W> =
+  | { readonly state: string; readonly value: (w: W) => unknown }
+  | { readonly test: string; readonly joins?: (w: W, end: W) => void }
+  | { readonly answers: (w: W) => void }
+  | { readonly change: (w: W) => unknown; readonly state?: string };
+
+/** What the checks do with a world in which something waits or falls due. */
+export interface Waiting<W extends rt.Machine, V> {
+  /** The world of a run or a trace, by its name, begins; `goesOn` when it is another test's. */
+  begin(w: W, seed: bigint, run: string, goesOn: boolean): void;
+  /** `state` was written from outside every rule. */
+  placed(w: W, state: string): void;
+  trace(r: Runner<W, V>, rng: Rng, law: rt.LawInfo<W>, index: number, start: V | undefined): Traced<V>;
+}
+
+/** A trace, and why the call after its last step has no reply: the steps before it are a trace all the same. */
+export interface Traced<V> {
+  readonly trace: rt.Trace<V>;
+  readonly stopped: End | undefined;
+}
+
+/** What a law is judged on: a run, or two that begin in one world. */
+export interface Runs<V> {
+  readonly all: readonly Traced<V>[];
+  /**
+   * How many steps each has wherever the law is asked: on every prefix of one, and of two as far as they had come after
+   * each turn.
+   */
+  readonly ends: readonly (readonly number[])[];
+}
 
 export interface TestParam<W> {
   readonly name: string;
   readonly type: rt.Type;
   /** Its value when a row leaves it out; `a` holds the arguments before it. */
   readonly default?: (w: W, a: readonly unknown[]) => unknown;
+  /** As those of a field. */
+  readonly labels?: number;
 }
 
 export interface Test<W> {
@@ -119,18 +162,22 @@ export function verdictOf(e: unknown): "fail" | "blocked" {
   return e instanceof rt.Blocked ? "blocked" : "fail";
 }
 
-/** Runs `f`, where only a foreign body blocks: reaching a hole is a failure there. */
-function unfinishedFails<T>(f: () => T): T {
-  try {
-    return f();
-  } catch (e) {
-    if (e instanceof rt.Blocked && e.code === "F-BLOCKED") throw new CheckFailed(e.message);
-    throw e;
-  }
+/** `run` for each number below `count`: throws the end that speaks for them all, when one did not pass. */
+function decide(count: number, run: (i: number) => void): Status {
+  const worst = heaviest(count, (i) => {
+    try {
+      run(i);
+    } catch (end) {
+      return { end };
+    }
+    return undefined;
+  });
+  if (worst !== undefined) throw worst.end;
+  return "pass";
 }
 
-/** The end of a test with nothing given to it, for the tests that start there. */
-type End<V> = { readonly world: V } | { readonly halt: unknown };
+/** The world a test with nothing given to it ended in, for the tests that start there. */
+type EndWorld<W> = { readonly world: W } | { readonly halt: unknown };
 
 /** A test another starts from did not pass. */
 class ParentFailed extends rt.Blocked {
@@ -142,8 +189,11 @@ class ParentFailed extends rt.Blocked {
 
 export class Runner<W extends rt.Machine, V> {
   readonly recursion: Recursion;
-  /** Of the tests a `@given` names: every state's value, never the handlers'. */
-  private readonly ends = new Map<string, End<V>>();
+  readonly repeats: Repeats;
+  /** Of the tests a `@given` names. */
+  private readonly ends = new Map<string, EndWorld<W>>();
+  /** Of the properties and the laws that drew something. */
+  private readonly sources = new Map<string, Source>();
   private readonly running: string[] = [];
 
   constructor(
@@ -151,6 +201,7 @@ export class Runner<W extends rt.Machine, V> {
     readonly config: Config = DEFAULTS,
   ) {
     this.recursion = new Recursion(program.recursive);
+    this.repeats = new Repeats(program.drawings ?? []);
   }
 
   /** One check's verdict: a stop nothing else caught is a verdict too, never the end of the run. */
@@ -171,6 +222,34 @@ export class Runner<W extends rt.Machine, V> {
   /** Sets every state to its value in `world`. */
   enter(w: W, world: V): void {
     for (const s of this.program.states) s.set(w, (world as Record<string, unknown>)[s.prop]);
+  }
+
+  /** Every state's value in `world`, at the type the state has. */
+  places(world: V): Place[] {
+    return this.program.states.map((s) => [s.type, (world as Record<string, unknown>)[s.prop], s.labels]);
+  }
+
+  /** Draws for the property or the law `id`, with the values `there` in reach. */
+  draw(rng: Rng, id: string, there?: Sights): Draw {
+    let source = this.sources.get(id);
+    if (source === undefined) {
+      source = this.source(id);
+      this.sources.set(id, source);
+    }
+    return new Draw(rng, source, there);
+  }
+
+  private source(id: string): Source {
+    const mentions = this.program.mentions[id];
+    if (mentions === undefined) throw new Error(`no mentions of ${id}`);
+    const { recursion, repeats } = this;
+    const constants = rt.lazy(() => this.seen(mentions.consts(this.fresh())));
+    return { recursion, mentions, constants, repeats };
+  }
+
+  /** The values at these places and in them. */
+  seen(places: readonly Place[]): Sights {
+    return new Sights(this.repeats, places);
   }
 
   /** The lines that say a world. */
@@ -213,7 +292,7 @@ export class Runner<W extends rt.Machine, V> {
       "gives" in expected
         ? meets(got, { value: expected.gives(w) })
         : refused(got, expected.fails, expected.data?.(w) ?? []);
-    if (!holds) throw new CheckFailed(`the case gave ${reply(type, got)}`);
+    if (!holds) throw new CheckFailed(`the case gave ${rt.said(reply(type, got))}`);
     return "pass";
   }
 
@@ -225,25 +304,33 @@ export class Runner<W extends rt.Machine, V> {
     return "pass";
   }
 
-  /** `runs` runs with generated arguments; the first that does not pass decides. */
+  /** `runs` runs with generated arguments. */
   property(id: string): Status {
     const test = this.testNamed(id);
-    for (let run = 0; run < this.config.runs; run++) {
-      this.fresh();
-      const draw = new Draw(new Rng(seedFor(this.config.seed, id, run)), this.recursion);
-      const args = unfinishedFails(() => test.params.map((p) => draw.value(p.type)));
+    return decide(this.config.runs, (run) => {
+      const args = this.drawn(id, test.params, run);
       this.runIn(this.given(test), test, args);
-    }
-    return "pass";
+    });
+  }
+
+  /** The arguments of run number `run` of the property or the law `id`. */
+  drawn(id: string, params: readonly Pick<rt.ParamInfo, "type" | "labels">[], run: number): readonly unknown[] {
+    this.fresh();
+    const draw = this.draw(new Rng(seedFor(this.config.seed, id, run)), id);
+    return params.map((p) => draw.at(p.type, p.labels));
   }
 
   law(id: string): Status {
+    const law = this.lawNamed(id);
+    if (law.trace !== undefined) return decide(this.config.traces, (trace) => judgeTrace(this, law, trace));
+    // Without a parameter there is one way to ask it.
+    return decide(law.params.length === 0 ? 1 : this.config.runs, (run) => judgeClaim(this, law, run));
+  }
+
+  lawNamed(id: string): rt.LawInfo<W> {
     const law = this.program.laws.find((l) => l.id === id);
     if (law === undefined) throw new Error(`no law ${id}`);
-    for (let trace = 0; trace < this.config.traces; trace++) {
-      if (!unfinishedFails(() => lawHolds(this, law, trace))) throw new CheckFailed(`${id} is false on trace ${trace}`);
-    }
-    return "pass";
+    return law;
   }
 
   private testNamed(id: string): Test<W> {
@@ -254,6 +341,11 @@ export class Runner<W extends rt.Machine, V> {
 
   /** One run of a test in the world `w` is at: its parameters bound as a call binds them, then its body. */
   private runIn(w: W, test: Test<W>, given: readonly unknown[]): unknown {
+    if (this.program.waiting !== undefined) {
+      const shown = test.params.map((p, i) => (given[i] === undefined ? "_" : p.type.show(given[i])));
+      const goesOn = test.given.some((g) => "test" in g && g.joins === undefined);
+      this.program.waiting.begin(w, this.config.seed, `${test.id}(${shown.join(", ")})`, goesOn);
+    }
     const args: unknown[] = [];
     for (const [i, p] of test.params.entries()) args.push(given[i] === undefined ? p.default?.(w, args) : given[i]);
     for (const [i, p] of test.params.entries()) rt.check(p.type, args[i], `argument \`${p.name}\``);
@@ -267,37 +359,57 @@ export class Runner<W extends rt.Machine, V> {
   /** A fresh world, then each `@given` item in order. */
   private given(test: Test<W>): W {
     const w = this.fresh();
+    this.install(w, test, new Set());
     for (const g of test.given) {
+      if ("answers" in g) continue;
       if ("test" in g) {
-        if (this.running.includes(g.test) || g.test === test.id) {
-          rt.stop("E-TYPE-MISMATCH", "`@given` tests form a cycle");
+        const [end, joins] = [this.startOf(test, g.test), g.joins];
+        if (joins === undefined) {
+          // All of it, what the handlers kept apart: that belongs to that test alone.
+          const { fx } = w.save() as { readonly fx: unknown };
+          w.restore({ ...(end.save() as object), fx });
+        } else if (!rt.outcome(() => joins(w, end)).ok) {
+          rt.stop("E-WORLD", `\`${g.test}\` and an item of the \`@given\` before it leave different worlds`);
         }
-        this.running.push(test.id);
-        const end = this.endOf(g.test);
-        this.running.pop();
-        if ("halt" in end) throw new ParentFailed(g.test, end.halt);
-        this.enter(w, end.world);
+      } else if ("change" in g) {
+        g.change(w);
+        if (g.state !== undefined) this.program.waiting?.placed(w, g.state);
       } else {
         const state = this.program.states.find((s) => s.name === g.state);
-        state?.set(
-          w,
-          unfinishedFails(() => rt.check(state.type, g.value(w), "this `@given` value")),
-        );
+        state?.set(w, rt.check(state.type, g.value(w), "this `@given` value"));
+        this.program.waiting?.placed(w, g.state);
       }
     }
     return w;
   }
 
+  /** The world in which the test `id` ended, from which `test` starts. */
+  private startOf(test: Test<W>, id: string): W {
+    if (this.running.includes(id) || id === test.id) rt.stop("E-TYPE-MISMATCH", "`@given` tests form a cycle");
+    this.running.push(test.id);
+    const end = this.endOf(id);
+    this.running.pop();
+    if ("halt" in end) throw new ParentFailed(id, end.halt);
+    return end.world;
+  }
+
+  /** The pretends of a test: those of the tests it starts from, then its own in their place, each at its start. */
+  private install(w: W, test: Test<W>, met: Set<string>): void {
+    met.add(test.id);
+    for (const g of test.given) if ("test" in g && !met.has(g.test)) this.install(w, this.testNamed(g.test), met);
+    for (const g of test.given) if ("answers" in g) g.answers(w);
+  }
+
   /** How a test another starts from ended, run once; it records no lines. */
-  private endOf(id: string): End<V> {
+  private endOf(id: string): EndWorld<W> {
     const known = this.ends.get(id);
     if (known !== undefined) return known;
-    let end: End<V>;
+    let end: EndWorld<W>;
     try {
       const test = this.testNamed(id);
       const w = this.given(test);
       recording(undefined, () => this.runIn(w, test, []));
-      end = { world: this.program.value(w) };
+      end = { world: w };
     } catch (e) {
       end = { halt: e };
     }

@@ -1,0 +1,7 @@
+use errors;
+
+error Full = "no seat is left";
+
+// It is a note of errors, and this declares none.
+@status(409) //~ E-NOTE-PLACE
+rule hold() = { fail Full; }

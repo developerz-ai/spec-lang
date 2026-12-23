@@ -1,0 +1,36 @@
+// draws-of-time pins: what a seed draws of `Time`, value by value, as draws-of-a-seed does of the rest. No check here can
+// fail; what they see is their digest, and `digests.tsv` has it from a program that shares no code with any side
+// (`times.py`). Lengths of time lean on lengths of time and never on whole numbers, nor the other way round.
+
+type Wait = 0s..=1h;
+type Job(at: Time, wait: Wait, tries: Int);
+
+const day: Time = 1d;
+
+state next: Time = 0s;
+state waits: List[Wait] = [];
+state tries: Int = 0;
+
+rule plan(at: Time, wait: Wait, n: Int) = {
+  next = at;
+  waits = waits + [wait];
+  tries = n;
+}
+
+test lengths(a: Time, b: Time, c: Wait, d: -5min..<5min, e: 10ms..=11ms) = {
+  assert a == a;
+}
+
+test jobs(a: Job, b: Job, xs: List[Job]) = {
+  assert a == a;
+}
+
+test near_a_deadline(t: Time, n: Int, w: Wait) = {
+  assert t != 10min or n != 4711;
+  assert t != -90s or t < day;
+  assert w <= 1h;
+}
+
+law of_what_is_planned(t: Trace[plan], other: Time, wait: Wait, n: Int) =
+  t.states.all(w => w.next == w.next and w.waits == w.waits and w.tries == w.tries)
+  or other == 250ms;

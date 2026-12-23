@@ -32,14 +32,18 @@ O   obligations: a set of  (Φ ⊨ φ, origin, code)
 use a.b;              binds b to module a.b          (members as  b.name)
 use a.b.c;            binds c to declaration c of a.b
 use v;  (vocabulary)  adds v's kinds and notes
+type T(..) { d.. }    each `fn` `rule` `law` `test` d is T.d; between these braces also d, unless the module has a d
+                      a field of T is called d, or two of them are                       E-NAME-AMBIG
 
 lookup of a bare NAME, first hit wins:
   1 locals and pattern bindings   2 parameters   3 this module   4 names bound by use   5 core library
 a NAME found at two of levels 1 to 4, or twice at one level       E-NAME-SHADOW / E-NAME-AMBIG
                       (levels 1 to 4 win over 5: a core name is not reserved)
 a declaration's kind is neither core nor imported                 E-KIND-UNKNOWN
+a declaration has a part its kind has no use for                  E-KIND-FORM
 the module graph of `use` has a cycle                             E-USE-CYCLE
-an alias or a constant needs itself, or a type has no finite value
+an alias, a rule set or a constant needs itself,
+or a type has no finite value
                                                                   E-DECL-CYCLE
 a name of another module that is not pub                          E-NAME-PRIVATE
 a write to state of another module (only its rules may)           E-STATE-FOREIGN
@@ -50,20 +54,21 @@ A vocabulary kind is checked on its expansion into core declarations; diagnostic
 ## 3. Types and subtyping
 
 ```text
-T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Token | Time | lo..=hi | lo..<hi
+T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Token | Time | Date | lo..=hi | lo..<hi
     | N | Id[N] | Option[T] | List[T] | Set[T] | Map[T, T] | (T, ..., T)
     | B[u]                       B numeric, u a unit                    (§5)
     | T where φ                  φ : Bool with `self` bound
     | (x: T, ...) -> T ! ε;F
     | own T | ref T              machine altitude, and foreign signatures (§7)
     | mut T                      parameters, and machine altitude       (§7)
-    | Trace[r | ... | r]         test and law parameters only
+    | Trace[r | ... | r]         test and law parameters only; `r` a rule, a set of rules or a state
     | Replicated[T, c]           state declarations only
 
 base(T where φ) = base(T)        claims(T where φ) = claims(T) ∧ φ
 a range lo..=hi  is  Int where lo <= self <= hi ;  over Time, Money[c] or B[u] it has that base,
                      over percents the base Float
-Id[N]            N is a brand: it need not name a declared type
+Id[N]            N is a brand, a name with a capital letter: it need not name a declared type.
+                 `Id(1)` takes its brand from its place; one that no place says is E-TYPE-AMBIG
 ```
 
 ```text
@@ -87,18 +92,24 @@ Literals, lambdas, `[]`, `Map()`, `none` and holes are **checked**; everything e
 
 ```text
 T-Var     Γ(x) = T @ m ,  m ≠ moved                    ⊢ x ⇒ T (and T where self == x)
-T-Lit     n : n..=n      10ms : Time      19.99USD : Money[USD]      9.81[u] : Float[u]
+T-Lit     n : n..=n      10ms : Time      date"2026-12-23" : Date      19.99USD : Money[USD]      9.81[u] : Float[u]
 T-Call    Σ(f) = (x_i: T_i) -> R ! ε_f;F_f  with @pre P, @post Q
           e_i ⇐ T_i[e/x]      O += { Φ ⊨ P[e/x] }      Φ += Q[e/x, call/result]
           F_f joins the caller's F, unless `else`, try_call or a test arrow handles it here
           ⊢ f(e...) ⇒ R[e/x] ! ε_f ∪ ε_args ; F as handled
+T-Member  x ⇒ T , T.f takes a T first                  ⊢ x.f(e...) ⇒ T.f(x, e...)
+          that parameter is mut: x is a place, and the call a statement                E-PLACE-ASSIGN
 T-Index   m ⇒ Map[K, V] ,  k ⇐ K
           Φ ⊨ k in m is an obligation of code INFO only: if open, F += Missing     ⊢ m[k] ⇒ V
 T-Else    e ⇒ T ! F , F ≠ ∅ ,  d ⇐ T (or d = fail E)  ⊢ e else d ⇒ T ! F_d (plus E): d handles every failure of e
           e ⇒ Option[T] ! ∅ ,  d as above             ⊢ e else d ⇒ T ! F_d (plus E): d stands in for none
+          any other e with F = ∅ needs no `else`                              W-LINT-DEAD-ELSE
+          d is an operator's expression without brackets: two readings remain                 E-OPEN
 T-Eq      a ⇒ S , b ⇒ T , base(S) = base(T)           ⊢ a == b ⇒ Bool          else E-TYPE-MISMATCH
+T-Chain   a op b op' c  is  a op b and b op' c , b once ; all of == < <= , or all of == > >=       else E-OPEN
 T-Fail    E names an error; a new name declares itself ⊢ fail E ⇐ any T ! {E}
-T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the join of both branches
+T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the join of both branches ;  a and b are not
+          one text, nor are the place and the value of `n = n;`: either says nothing            E-VACUOUS
 T-Is      e ⇒ T ,  p ⇐ T ⊣ Γ';φ                       ⊢ e.is(p) ⇒ Bool ; where it holds, Γ' and φ are in scope
 T-Match   every arm p_i ⇐ T ; arms exhaustive and none dead (§6) ; result is the join
 T-Lam     checked against (x: S) -> R ;  `it` is the one parameter of an unnested lambda
@@ -108,7 +119,9 @@ A join needs equal bases and keeps only claims both sides carry. Generic paramet
 
 ```text
 St-Let      e ⇒ T                         Γ' = Γ, x : T @ val          x already in Γ: E-NAME-SHADOW
-St-Var      as St-Let with @ var ;  a var is not captured by a lambda  (E-PLACE-CAPTURE)
+St-Var      as St-Let with @ var ;  a lambda writes no var around it, and reads one only as an argument of
+            a member of a core type, which runs it at once and keeps nothing. A member that a program or a
+            library declares counts as a fn: a lambda given to it reads no var          (E-PLACE-CAPTURE)
             var x : T = e  keeps T: every later write to x checks against it
 St-Assign   place ⇒ T ,  e ⇐ T ,  place is a var, or state inside a rule, or reached through mut
 St-IfFail   if c { ... fail E }  with no else                          Φ' = Φ ∧ ¬c
@@ -116,6 +129,11 @@ St-Assert   assert e :  a check in a test; elsewhere O += { Φ ⊨ e } and Φ' =
 St-Return   e ⇐ declared result ;  O += { Φ ⊨ @post[e/result] }
             in a statement if, for, while or match it leaves the declaration;
             in the block of a value (match arm, lambda, let) it gives that block's value
+            a body or block that can end without one gives ()
+St-Dead     nothing stands behind a statement that always leaves: `return`, `fail`, `while true`, an if or
+            match whose every branch leaves                                                 E-MATCH-DEAD
+St-Acts     a statement e; writes, has an effect, can fail or gives () (§8). In a test or a law a member that
+            gives a Bool is none either: nothing asks whether it holds. Write `assert`   E-TYPE-MISMATCH
 ```
 
 A write to `state` kills the facts in Φ that mention that path.
@@ -127,24 +145,27 @@ Obligations arise at exactly these points:
 ```text
 O-Sub     a value enters T where φ: argument, return, construction, assignment to state      E-CLAIM
           or to a var with a written type. Assigning a part (s.a.b = e, m[k] = e) also owes
-          every claim met on the path from the root, of the value at its level
+          every claim met on the path from the root, of the value at its level.
+          A literal text that is itself the argument, the field, the value written, or a body of one
+          expression, where a size is written that it does not have, is said before anything runs
 O-Pre     a call:  callee's @pre with arguments substituted                                   E-CLAIM-PRE
 O-Post    a return:  @post with result and old(...)                                           E-CLAIM-POST
 O-Law     per rule r and law L whose Trace names r:  L(before) ∧ step_r ⊨ L(after)            E-LAW
+O-Value   per law L without a Trace, x its parameters:  claims(x) ⊨ L(x)                       E-LAW
 O-Flow    per write to a flow place by rule r:  some edge with via: r reaches the new variant E-FLOW-MOVE
 O-Budget  per @within / @alloc:  cost(body) ≤ limit                                           E-BUDGET
 ```
 
 Facts enter Φ from: parameter claims, `@pre`, a passed `@guard` or `@access`, the true side of a condition, `St-IfFail`, `else fail`, a `match` arm, a callee's `@post`. Phase 2 answers `proven`, `refuted` (always an error, with a counterexample) or `open` (an error only under `release`, [04](04-evidence.md)).
 
-`O-Law` is owed by the rules the law's `Trace` names. Another declaration's proof may assume a state law only when **every** rule that writes the states it reads keeps it. `O-Flow` asks that the move can ever be legal; a move that is illegal from the variant it meets is a refusal, `IllegalMove`, at run time (`R-Fail`).
+`O-Law` is owed by the rules the law's `Trace` names. Another declaration's proof may assume a state law only when **every** rule that writes the states it reads, itself or through what it calls, is one its `Trace` names, or one that nothing but other rules or tasks call; only about traces over a module whose rules it traces; and only where a step begins, not inside one, where a rule that others call begins. Where the law is written does not matter. A state law is `t.states.all(p)`, or some joined by `and`, with `p` over one state and no `t` in it. `O-Flow` asks that the move can ever be legal; a move that is illegal from the variant it meets is a refusal, `IllegalMove`, at run time (`R-Fail`).
 
 Units form the free abelian group over base symbols; a unit is a map from symbol to integer exponent.
 
 ```text
 U-Mul    B[u] * B[v] : B[u+v]         U-Div   B[u] / B[v] : B[u-v]        U-Pow   x² : B[2u]
 U-Add    B[u] + B[u] : B[u]           unequal units: E-UNIT-MISMATCH
-U-Zero   B[0] is plain B ;  Time / Time : Float ;  Int * Time : Time ;  70% : scale 1/100, unit 0 ;
+U-Zero   B[0] is plain B ;  Time / Time : Float ;  Int * Time : Time ;  Date ± Int : Date ;  Date - Date : Int ;  70% : scale 1/100, unit 0 ;
          4KiB : Int, scale 2^12, unit 0
 U-Var    unit variables in generics are solved by abelian-group unification (decidable, principal)
 U-Money  Money[c] is a Decimal of unit c at the currency's scale. * and / by a number give an
@@ -165,13 +186,20 @@ P-Ctor    C a variant of T, or the record T, with fields T_i ,  p_i ⇐ T_i
 P-Range   T an ordered type with literals                              ⊢ lo..=hi ⇐ T ⊣ · ; lo <= self <= hi
 ```
 
-Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer intervals, a literal being an interval of one: `1`, `2`, `3` complete a `1..=3`. A `P-Same` arm completes nothing. Missing case: `E-MATCH-MISSING` with a witness. Dead arm: `E-MATCH-DEAD`. A name found twice in scope is `E-NAME-AMBIG`, never a new binding.
+Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer intervals, a literal being an interval of one: `1`, `2`, `3` complete a `1..=3`. A `P-Same` arm completes nothing. `P-Ctor` reads its fields as `T-Call` reads arguments: fields may be left out, and one that is unknown, repeated or too many is `E-TYPE-ARITY`. Missing case: `E-MATCH-MISSING` with a witness; the edit adds an arm for each, `Held(by, until) => ?on_held;`, so that only the checks that reach one are blocked. Dead arm: `E-MATCH-DEAD`. A name found twice in scope is `E-NAME-AMBIG`, never a new binding.
+
+**First letters.** A variant begins with a capital letter and the `x` of `P-Bind` with a small one, so a misspelt variant is `E-NAME-UNKNOWN` and never a name that takes the rest. A sum that breaks this is `E-NAME-KIND`. Two exceptions: `none`, and the sums that a note or a call takes as a word (`floor`, `wrap`), which a `vocab.slg` or a module that declares notes may write in small letters, all of them. Over such a sum `P-Bind` is refused; `_` takes the rest.
 
 ## 7. Places and `mut`
 
 ```text
 above machine   every local is val or var. A parameter marked mut names a place the callee may write.
-  M-Arg         the argument is a place expression: a var, or a state path inside a rule
+  M-Arg         the argument is a place expression, written `mut p`: a var, or a state path inside a rule.
+                The place in front of a member's dot is lent without the word.
+                The callee works on a value of its own; when the call succeeds, p takes what it left, claims kept.
+                When it fails, p is as it was.                                      E-TYPE-MISMATCH without `mut`
+  M-Lend        nobody but a rule or a test has a place to lend: not a trace, not an app, not an event
+                                                                                    E-PLACE-ESCAPE
   M-Disjoint    two mut arguments of one call have different roots or provably different indices
                 (syntactic prefix test; unequal indices become an obligation)          E-PLACE-ALIAS
 machine         own T is used exactly once; ref T shared; mut T unique
@@ -193,14 +221,24 @@ E-Sub     an expression's row is the union of its parts' rows
 E-Kind    fn    ε ⊆ { s.read }                     "pure" for @memo and the build means ε = ∅
           rule  wait ∉ ε ; an outside effect in a rule is a send after commit and has type Unit
           task  any ε
-          law:  ε ⊆ { s.read }.   @access, @guard, @pre, @post:  ε ⊆ { s.read, clock.read }   E-EFFECT-KIND
+          law:  ε = ∅: a state is read through the trace, `t.states`, `t.steps`, or not at all  E-EFFECT-KIND
+          @access, @guard, @pre, @post:  ε ⊆ { s.read, h.read, clock.read }, h a handler     E-EFFECT-KIND
           const values, initial state values, `where` claims and defaults that name no
           parameter:  ε = ∅, through every fn they call                                       E-EFFECT-KIND
           a fn takes the time as a parameter: now() is not in { s.read }
 E-Call    a rule calls fn and rule; a task calls fn, rule, task; t.start(args) is legal in both
+E-Entry   @uses(s[k].write): a write to s[k'] has k' = k once lets are put in, or is a claim
+          where k' is not made of parameters, constants and states not yet written            E-EFFECT-UNDECLARED
+          k itself is made of those and of nothing else                                       E-NOTE-ARG
 ```
 
-**Inference.** For private declarations ε and F are the least fixed point over the module's call graph (finite sets, monotone union, so it terminates). For `pub` declarations both are written and `inferred ⊆ written` is checked (`E-EFFECT-UNDECLARED`, `E-FAIL-UNDECLARED`). The failure set of a declaration is: its access error, its guard errors, `@fails`, and `Missing` if an index obligation is open. Labels (`@pii`, `@secret`, `@tenant`, field visibility) are inferred per expression as the join of its operands and enclosing conditions, and checked at each exit (`E-LABEL-FLOW`).
+An entry is named in [011](../decisions/011-writes-name-their-entries.md): which keys are seen to be the same, what a called rule writes, and when a wide note is a warning.
+
+**Inference.** For private declarations ε and F are the least fixed point over the module's call graph (finite sets, monotone union, so it terminates). For `pub` declarations both are written and `inferred ⊆ written` is checked (`E-EFFECT-UNDECLARED`, `E-FAIL-UNDECLARED`). What `@access` reads is no part of the row that is written: who may call is said by the note, which the interface has too. The failure set of a declaration is: its access error, its guard errors, what the edges of a flow refuse of its own moves (`IllegalMove`, `Forbidden`), `@fails`, and `Missing` if an index obligation is open. `Missing` owes nothing in `@fails`, since the index in the body says it, and neither does a division whose divisor a reader sees to be no 0: it is a constant, its written type leaves 0 out (`1..=n`, `where self > 0`), or the place is reached only where a condition says so of a parameter or a `let` (the `else` of `if b == 0`, the `then` of `if b > 0`, behind `@pre(b != 0)` or `@guard(b != 0 else E)`, right of `b != 0 and`). Of an `Int`, a sum is no 0 where no part is ever negative (by the same signs, and `.size` never is) and one is no 0, and a product where no part is 0. What takes a proof to see is owed, and so is a state, which may have changed since. A constant is worked out by the check, so reading one cannot fail. An error in `@fails` that the body never gives is `W-LINT-FAIL-UNUSED`. Labels (`@pii`, `@secret`, `@tenant`, field visibility) are inferred per expression as the join of its operands and enclosing conditions, and checked at each exit (`E-LABEL-FLOW`).
+
+**Guards.** A clause whose comparisons the written types settle refuses nobody, or everybody: `W-LINT-DEAD-GUARD`.
+
+**Statements.** A statement `e;` of a type other than `()` needs something that can be told from outside: a write, an effect other than a read, a failure, or a call of what has one. Else it is `E-TYPE-MISMATCH`. A write that a later statement of its block replaces, with nothing between that reads the place or calls what could, is `E-VACUOUS`. `Missing` of `xs[k]` is a failure, so `seats[n];` asks that the seat is there. A failure that `else` or `try_call` handles is none, and neither is a broken claim or a number that grows too large. The reply of a rule that writes may be dropped. Two statements are refused whatever their parts can do: a `Bool` that is no call (`n == x;`), and a changed copy of a place that the body may write (`jobs[k].with(done: true);`, `order.sort();`).
 
 ## 9. Notes, holes and `pub`
 
@@ -213,12 +251,19 @@ N-Once              a note appears once per declaration unless declared repeatab
                     (@guard, @edge, @access clauses, @retry)                           E-NOTE-DUP
 N-Clash             pairs declared contradictory, e.g. @memo with @alloc(none)        E-NOTE-CLASH
 N-Access            a declaration someone can call in to (a calling trigger, an app surface) has @access;
-                    one with no `by` and no way in has none                          E-ACCESS-MISSING / -ORPHAN
+                    where the trigger has no caller, as a command line, one that takes `by`  E-ACCESS-MISSING
+                    a clause that names `by` stands on a declaration with that parameter      E-ACCESS-ORPHAN
+                    what a pattern in a clause binds is in scope of that clause alone
+N-Rows              `who -> what` stands on a state that is a Map to a record: who is a field of it, or a fn
+                    over (by) or (by, row); what is read, create, update, remove, write, all     E-NOTE-ARG
+                    all clauses ask about one type, and whoever reaches the rows has a `by` of it;
+                    a declaration with @access that reaches them has a `by`                   E-ACCESS-ORPHAN
 ```
 
 ```text
 H-Hole     ?h ⇐ T  for any T, with ε = F = ∅ and no obligations; in synthesis position
-           without an expected type: E-HOLE-TYPE (annotate the let or the result)
+           without an expected type: E-HOLE-TYPE (annotate the let or the result);
+           a statement `?h;` stands for statements and gives ()
            claims that depend on ?h are `stated`.     sketch: allowed.     release: E-HOLE
 
 Pub        a pub declaration writes every parameter type, its result, @uses and @fails.
@@ -236,12 +281,17 @@ World  W = (σ, now, Q, J, out, tr)
   J    task journals                  out  sends awaiting dispatch          tr   the trace so far
 ```
 
+**Arguments.** They run in the order they are written, named or not. Then each that is absent takes its default, in the order of the parameters, and every value is held against the claim of its parameter. What stands before a dot runs before what stands in the parentheses behind it.
+
 **Rules.** A call `r(v...)` is one step of the world.
 
 ```text
 R-Order    decode parameters ; @access (a Missing inside it is denial) ; @idempotent (a known key
-           replays or fails KeyReused, and nothing below runs) ; flow edge `by` ;
-           @guard clauses left to right ; body.     The first failure wins.
+           replays or fails KeyReused, and nothing below runs) ; flow edge `by` ; @pre ;
+           @guard clauses left to right ; body ; @post.     The first failure wins.
+R-Claim    a @pre or a @post that is false, or fails, stops the run: E-CLAIM-PRE, E-CLAIM-POST. It is no
+           failure: nothing handles it. old(e) is e behind the guards and before the body, evaluated
+           once, also where the condition does not come to it
 R-Commit   the body ends with value v, local store σ', emitted events E, starts S, sends O:
            W → (σ', now, Q ++ deliveries(E) ++ S, J, out ++ O, tr ++ [step])   reply v
 R-Fail     any failure e, including IllegalMove:    W → W with tr ++ [step], before = after, reply fail e
@@ -249,6 +299,12 @@ R-Join     a rule called inside a rule runs in the caller's local store; its fai
 R-Move     assigning a flow's field is a move, also to the variant it holds: a self-move needs an edge
            and restarts `after`. Writing a whole record is a move only where the variant changes.
            A place that appears or goes is no move; `after` counts from when it appeared
+R-Row      s: Map[K, R] with @access(who -> what, ..). In a call for a caller, its own `by` or that of whoever
+           called it, a write creates, updates or removes the rows that it names, or, of all of s, those that
+           will differ. Each needs a clause with that word whose who holds of the caller and the row as it is,
+           a new one as it will be; else fail Missing, before the write is made and its moves are looked at.
+           A fn with @access runs in σ where s has only the rows whose `read` holds of its `by`; one that it
+           calls is asked in σ. Without a caller nobody is asked
 step       (event = r(v...), reply, at = now, before = σ, after = σ')
 ```
 
@@ -260,12 +316,41 @@ Laws never change behaviour: a law false after a commit is a refutation reported
 Ev-Emit      e.emit(v) inside a rule appends to E; nothing is visible before R-Commit
 Ev-Deliver   an item (listener, v) of Q runs the listener as its own R-step, then leaves Q,
              also when the listener refuses: only @retry, on a task, tries again
-Ev-Again     a delivered item may be delivered once more (at least once)
+Ev-Again     a delivered item may be delivered once more (at least once), until the next item of its
+             commit has reached the same listener
 Ev-Order     items of one commit reach one listener in emission order; nothing else is promised
 Tm-Advance   clock.advance(d): target = now + d. While an `every`, `tick`, flow deadline or retry
              backoff is due at or before target: the earliest, then source order; now = its due
              time; it runs, and Q to quiescence. Then now = target
+Tm-At        clock.at(t): now = t, back too. What was due in between does not happen; each timer is
+             due next at its first time after t
+Tm-Trace     in a trace, of all that is due at the least time any one comes first, and a call may come
+             between two of them: source order is a promise of a test only
+Tm-Step      in a trace the call of a timer's rule is a step when it changed a state, was refused, or made a
+             delivery or a run. One that did nothing is none: five minutes of `every(1s)` are not 300 steps
 ```
+
+The second half of `Tm-Step` matters. `ring` changes nothing itself, and `never_rings` is false:
+
+```slg
+event rang(at: Time);
+state heard: Int = 0;
+
+@on(every(1min))
+rule ring() = {
+  rang.emit(now());
+}
+
+@on(rang)
+rule hear() = {
+  heard = heard + 1;
+}
+
+law never_rings(t: Trace[ring]) = t.steps.all(s => not s.event.is(ring()));
+law on_the_minute(t: Trace[ring]) = t.steps.all(s => s.event.is(ring()) implies s.at.div(1min, floor) * 1min == s.at);
+```
+
+Were `ring` no step, both laws would hold, and two implementations of that rule would agree on it. What shows it is `E-VACUOUS` on `on_the_minute`: its premise is met by no step of any trace.
 
 **Tasks.** A run is `(key, task, args, attempt, journal)`. A *step* is a rule call, an outside call, a clock or random read, or an `all`/`race` block; each has index `i` in program order.
 
@@ -296,7 +381,9 @@ Between steps a task body must be deterministic, which is why clock and random r
 **Tests.**
 
 ```text
-Ts-Given    build W0: @given items left to right; a test name contributes its final world; handlers install
+Ts-Given    build W0: @given items left to right; a test name contributes, of its final world, every module
+            it changed; a state may follow a test and replace a part of it; any other two items that give
+            one module differently are E-WORLD; handlers install
 Ts-Row      a @cases row on a test is one run: W0, the row's arguments, the body. `args -> v` holds when
             every step holds and the body's return equals v; `args -> fail E`, when E ends the body
 Ts-When     call;              perform the step, then run Q to quiescence in seeded order (time does not move)
@@ -306,7 +393,9 @@ Ts-Blocked  reaching ?h ends the test as Blocked
 Ts-Prop     parameters are generated from types and claims; failures are shrunk and stored
 ```
 
-**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr` produced from a start world by choosing any enabled step each time: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, or a handler event such as `crash`. The start world is the test's `@given`, or for a `law` any world satisfying the types, flows and laws (so `O-Law` is an induction step); a start on which the law itself is false was never allowed, and is dropped. In a `law`, a failure on the left of `implies` makes that implication true. `t.eventually` and `t.within` use fair traces only.
+**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr`, the one without steps included, produced from a start world by choosing any enabled step each time, so it holds every prefix of each `tr` in it: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, time that passes (`Tm-Advance`, `Tm-Trace`) where the trace depends on it, or a handler event such as `crash`. A generated call that its own `@pre` rules out is not made: whoever generates it is its caller. The start world is the test's `@given`, or for a `law` any world satisfying the types, the flows and the state laws that may be assumed there (section 5). A state law is assumed of its own start (so `O-Law` is an induction step): a start on which it is false was never allowed, and is dropped. A law of any other form that is false of an allowed start is refuted there. A law without an answer on a start (a failure, an error) is red with that start as its counterexample, and allows it for every other law. A law with two parameters `Trace[R]` ranges over the pairs of such traces that begin in one world, where a call which is the `n`-th of its kind in both, arguments included, draws the same chance in both; two different sets of rules are `E-TYPE-MISMATCH`, and so are three traces. An `r_i` that is a state stands for every rule and task that can be called from outside and writes it: itself, or through what it calls, starts or emits. From outside means `pub`, with a trigger, named by an app, or called by no other rule or task. One that nothing writes is `E-VACUOUS` ([014](../decisions/014-a-trace-of-a-state.md)). In a `law`, a failure on the left of `implies` makes that implication true.
+
+`t.eventually(p)` and `t.within(d, p)` are judged on `tr` followed by its fair end: `Ev-Deliver`, the steps of runs and `Tm-Advance` to what is due next, of several things the first, with no call, no fault and no `Ev-Again`, until `rest`. `rest` holds when nothing waits, no run sleeps, and each timer of the trace has rung once and changed nothing since the last change, by a rule that asks no handler. With `w_h` the world here, `eventually` is `∃ w ≥ w_h. p(w)` over `tr` and its end, and `within` the same over the worlds that begin no later than `at(w_h) + d`. Where neither a world shows it nor `rest`, or the time `at(w_h) + d` passed, rules it out, the law has no answer on `tr` and is `F-BLOCKED`. Such a law is judged on `tr` whole: a prefix of it is another trace, with an end of its own.
 
 ## 11. What is decidable
 
@@ -319,14 +408,15 @@ Ts-Prop     parameters are generated from types and claims; failures are shrunk 
 | obligations in linear arithmetic, equality, bit-vectors, finite sums and records, bounded quantifiers | decidable; may exhaust the step budget, which reports `open` |
 | obligations with nonlinear arithmetic, text, unbounded quantifiers, recursion | undecidable; `open` is expected |
 | `O-Law` | the induction step is an obligation as above; reachability-exact checking is bounded only |
-| liveness, cost on real hardware, side channels | not decided here |
+| liveness, `eventually` and `within` | decided for one trace whose fair end rests, or whose stated time passes; else no answer |
+| cost on real hardware, side channels | not decided here |
 | termination of `fn` | syntactic: structural recursion or bounded loops; otherwise the `fn` may not appear in a claim |
 
 ## 12. Error codes
 
 | Family | Codes |
 |---|---|
-| names | `E-NAME-UNKNOWN` `E-NAME-SHADOW` `E-NAME-AMBIG` `E-NAME-PRIVATE` `E-USE-CYCLE` `E-DECL-CYCLE` `E-KIND-UNKNOWN` `E-STATE-FOREIGN` |
+| names | `E-NAME-UNKNOWN` `E-NAME-SHADOW` `E-NAME-AMBIG` `E-NAME-PRIVATE` `E-USE-CYCLE` `E-DECL-CYCLE` `E-KIND-UNKNOWN` `E-KIND-FORM` `E-STATE-FOREIGN` |
 | notes | `E-NOTE-UNKNOWN` `E-NOTE-PLACE` `E-NOTE-DUP` `E-NOTE-CLASH` `E-NOTE-ARG` `E-NOTE-AMBIG` |
 | types | `E-TYPE-MISMATCH` `E-TYPE-AMBIG` `E-TYPE-ARITY` `E-MATCH-MISSING` `E-MATCH-DEAD` |
 | units | `E-UNIT-MISMATCH` `E-UNIT-ROUND` |
@@ -336,7 +426,7 @@ Ts-Prop     parameters are generated from types and claims; failures are shrunk 
 | claims | `E-CLAIM` `E-CLAIM-PRE` `E-CLAIM-POST` `E-LAW` `E-BUDGET` (each: `refuted`, or `open` under `release`) |
 | holes, choices | `E-HOLE` `E-HOLE-TYPE` `E-OPEN` |
 
-These refine the list in [07](07-agent-loop.md), which names families: a diagnostic carries the fine code, and the family as a field (`E-NAME-*` and `E-KIND-UNKNOWN` in `E-NAME`, `E-NOTE-*` in `E-NOTE`, `E-ACCESS-*` in `E-ACCESS`, `E-STATE-FOREIGN` in `E-OWNER`, `E-USE-CYCLE` and `E-DECL-CYCLE` in `E-CYCLE`, the types, units, places, effects, flows and claims families in `E-TYPE`; `E-NOTE-AMBIG` and `E-LAW` are families themselves). The codes a toolchain raises, with what each enforces, are in [`codes.md`](../../src/crates/diag/codes.md); a check that fails when run has a code there of its own (`F-LAW` in `E-LAW`, `F-CASE` and `F-TEST` in `E-CASE`). Every diagnostic carries the code, the span, the failed judgment, a counterexample where one exists, and the fixes [07](07-agent-loop.md) allows.
+These refine the list in [07](07-agent-loop.md), which names families: a diagnostic carries the fine code, and the family as a field (`E-NAME-*` and `E-KIND-UNKNOWN` in `E-NAME`, `E-NOTE-*` in `E-NOTE`, `E-ACCESS-*` in `E-ACCESS`, `E-STATE-FOREIGN` in `E-OWNER`, `E-USE-CYCLE` and `E-DECL-CYCLE` in `E-CYCLE`, the types, units, places, effects, flows and claims families and `E-KIND-FORM` in `E-TYPE`; `E-NOTE-AMBIG` and `E-LAW` are families themselves). The codes a toolchain raises, with what each enforces, are in [`codes.md`](../../src/crates/diag/codes.md); a check that fails when run has a code there of its own (`F-LAW` in `E-LAW`, `F-CASE` and `F-TEST` in `E-CASE`). Every diagnostic carries the code, the span, the failed judgment, a counterexample where one exists, and the fixes [07](07-agent-loop.md) allows.
 
 ## Limits
 

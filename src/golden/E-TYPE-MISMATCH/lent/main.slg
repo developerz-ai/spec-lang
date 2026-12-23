@@ -1,0 +1,9 @@
+rule add(n: mut Int, by: Int) = { n = n + by; }
+fn twice(n: Int) -> Int = 2 * n;
+
+test each_says_what_it_does = {
+  var n = 1;
+  add(n, by: 1); //~ E-TYPE-MISMATCH
+  add(mut n, by: mut n); //~ E-TYPE-MISMATCH E-PLACE-ALIAS
+  assert twice(ref n) == 2; //~ E-TYPE-MISMATCH
+}

@@ -9,6 +9,8 @@ namespace rt::test {
 namespace {
 
 bool any_failed = false;
+bool hides_values = false;
+const std::string hidden = "not said, for the program has values with a label: `spec-lang test` says it without them";
 
 std::string json(const std::string& text) {
   std::string out = "\"";
@@ -64,7 +66,8 @@ bool read_option(std::string_view name, std::string_view value, Config& config) 
 
 }  // namespace
 
-int run_checks(int argc, char** argv, const std::function<void(const Config&)>& checks) {
+int run_checks(int argc, char** argv, const std::function<void(const Config&)>& checks, bool hides) {
+  hides_values = hides;
   Config config;
   for (int i = 1; i < argc; i += 2) {
     if (i + 1 < argc && read_option(argv[i], argv[i + 1], config)) continue;
@@ -93,6 +96,22 @@ Diag current_diag() {
   }
 }
 
+Answer refuses(Thunk<void> subject, Thunk<Failure> wanted) {
+  std::optional<Failure> got;
+  Answer answer;
+  try {
+    subject();
+    answer.reply = "a value";
+  } catch (const Failure& refusal) {
+    got = refusal;
+    answer.reply = str(refusal);
+  }
+  const Failure want = wanted();
+  answer.wanted = str(want);
+  answer.holds = got && got->name == want.name && (want.data.empty() || got->data == want.data);
+  return answer;
+}
+
 void step(const Answer& answer) {
   record(answer.reply + "\n");
   if (!answer.holds) throw CheckFailed{"the step gave " + answer.reply + ", expected " + answer.wanted};
@@ -102,10 +121,17 @@ void report_pass(const std::string& check, const Digest& seen) {
   std::cout << "{\"check\": " << json(check) << ", \"status\": \"pass\", \"digest\": \"" << seen.hex() << "\"}\n";
 }
 
-void report(const std::string& check, const char* status, const Diag& diag) {
-  if (std::string_view{status} == "fail") any_failed = true;
-  std::cout << "{\"check\": " << json(check) << ", \"status\": \"" << status << "\", \"code\": " << json(diag.code)
-            << ", \"diagnostic\": " << json(diag.message) << "}\n";
+Weight weight(const Diag& diag) {
+  if (diag.code == "B-FOREIGN") return Weight::Foreign;
+  return diag.code == "F-BLOCKED" ? Weight::Hole : Weight::Failed;
+}
+
+void report(const std::string& check, const Diag& diag) {
+  const bool failed = weight(diag) == Weight::Failed;
+  const std::string& message = failed && hides_values ? hidden : diag.message;
+  any_failed = any_failed || failed;
+  std::cout << "{\"check\": " << json(check) << ", \"status\": \"" << (failed ? "fail" : "blocked")
+            << "\", \"code\": " << json(diag.code) << ", \"diagnostic\": " << json(message) << "}\n";
 }
 
 }  // namespace rt::test

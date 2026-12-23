@@ -1,0 +1,93 @@
+// Hands a copy in and waits until it has landed. Usage: bin/land --help
+import { existsSync, readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { ROOT } from "../lib/files.ts";
+import { home } from "./home.ts";
+import { clock, RESERVED_MIN } from "./queue.ts";
+import { take } from "./take.ts";
+
+const HELP = `Usage: bin/land "<message>"      in a copy that bin/take made
+       bin/land -F <file>        the message from a file
+       bin/land --undo ..        it means to take back what others landed, or hundreds of files away: refused without
+       bin/land --status         who is being checked, who waits, who has a reservation, and what was dropped
+       bin/land --reserve        until this copy has landed or was refused, for ${RESERVED_MIN} minutes at most, nobody lands
+                                 what would conflict with it; everybody else goes on
+       bin/land --release        gives that back
+       bin/land --withdraw       takes back what this copy handed in, also while it is checked; \`--withdraw <name>\` another's
+
+Hands in the copy as it is now: go on working in it while this waits. It is merged with what others landed, the tools
+mend what they can (layouts, printed code), and \`bin/check --landing\` is asked of the result, with up to seven others
+that wait along. When nothing is red that was not red before, the branch of the queue takes it as one commit with this message,
+and the copy is brought up to date. Else it says what is red or which files conflict, and nothing has changed.
+It waits as long as this command runs: end that, and the landing is dropped, which \`--status\` says until you hand in again or withdraw.
+
+What git does not ignore in the copy is handed in: keep notes and logs under tmp/.
+
+Reserve when a large copy conflicts again because others landed while you merged: then bin/take, solve, bin/land.
+
+Exit 0 when it has landed and the copy is up to date, 1 when not, 2 on usage.`;
+
+async function main(): Promise<number> {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      help: { type: "boolean", short: "h" },
+      file: { type: "string", short: "F" },
+      undo: { type: "boolean" },
+      status: { type: "boolean" },
+      reserve: { type: "boolean" },
+      release: { type: "boolean" },
+      withdraw: { type: "boolean" },
+    },
+  });
+  if (values.help) {
+    console.log(HELP);
+    return 0;
+  }
+  const { queue, copy, trailer } = home(ROOT);
+  if (values.status) {
+    console.log(queue.status());
+    return 0;
+  }
+  const back = values.withdraw ? (positionals[0] ?? copy) : undefined;
+  if (back !== undefined) {
+    console.log(await queue.withdraw(back));
+    return 0;
+  }
+  if (copy === undefined) throw new Error("this folder is no copy: bin/take <name>, in the repository, makes a copy to work and land in");
+  if (values.release) {
+    console.log(queue.release(copy) ? "given back" : "it was not reserved for this copy");
+    return 0;
+  }
+  if (values.reserve) {
+    const { name, at } = await queue.reserve(copy, ROOT);
+    console.log(`reserved for ${name} since ${clock(at)}, until it has landed or was refused, for ${RESERVED_MIN} minutes at most`);
+    if (name === copy) console.log(`now: ${queue.status()}\nWhen no run is left: bin/take, solve what conflicts, bin/land.`);
+    return name === copy ? 0 : 1;
+  }
+  if (values.file && !existsSync(values.file)) throw new Error(`${values.file}: no such file`);
+  const message = (values.file ? readFileSync(values.file, "utf8") : (positionals[0] ?? "")).trim();
+  if (message === "" || positionals.length > (values.file ? 0 : 1)) {
+    console.error(HELP);
+    return 2;
+  }
+  process.chdir(ROOT); // the folder this was started in may go while it waits
+  const { landed, says } = await queue.land(
+    copy,
+    ROOT,
+    trailer && !message.includes(trailer) ? `${message}\n\n${trailer}\n` : `${message}\n`,
+    values.undo,
+  );
+  console.log(says);
+  return landed ? take(ROOT, []) : 1;
+}
+
+if (import.meta.main) {
+  try {
+    process.exit(await main());
+  } catch (e) {
+    const error = e as Error & { code?: string };
+    console.error(`bin/land: ${error.message}`);
+    process.exit(error.code?.startsWith("ERR_PARSE_ARGS") ? 2 : 1);
+  }
+}

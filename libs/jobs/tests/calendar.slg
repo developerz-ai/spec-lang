@@ -1,0 +1,109 @@
+// The calendar, held to Python's: the rows are written by a program that walks its `datetime` minute by minute.
+use jobs;
+
+@cases(
+  ("30 2 * * *", 0s) -> Some(9000s),
+  ("30 2 * * *", 1326145564s) -> Some(1326162600s),
+  ("0 0 1 * *", 0s) -> Some(2678400s),
+  ("0 0 1 * *", 954666139s) -> Some(957139200s),
+  ("0 0 29 2 *", 0s) -> Some(68169600s),
+  ("0 0 29 2 *", 1478596999s) -> Some(1582934400s),
+  ("0 0 * * 0", 0s) -> Some(259200s),
+  ("0 0 * * 0", 2028591144s) -> Some(2028758400s),
+  ("0 0 * * 7", 0s) -> Some(259200s),
+  ("0 0 * * 7", 734414312s) -> Some(734486400s),
+  ("*/15 9-17 * * 1-5", 0s) -> Some(32400s),
+  ("*/15 9-17 * * 1-5", 786275737s) -> Some(786276000s),
+  ("0 0 13 * 5", 0s) -> Some(86400s),
+  ("0 0 13 * 5", 1781517845s) -> Some(1781827200s),
+  ("5,35 */6 * 3,9 *", 0s) -> Some(5097900s),
+  ("5,35 */6 * 3,9 *", 832862728s) -> Some(841536300s),
+  ("59 23 31 12 *", 0s) -> Some(31535940s),
+  ("59 23 31 12 *", 1416030972s) -> Some(1420070340s),
+  ("0 12 1-7/2 * *", 0s) -> Some(43200s),
+  ("0 12 1-7/2 * *", 1882247726s) -> Some(1882958400s),
+  ("0 0 */10 * 1", 0s) -> Some(11232000s),
+  ("0 0 */10 * 1", 755271738s) -> Some(759974400s),
+  ("10 4 28-31 2 1", 0s) -> Some(2779800s),
+  ("10 4 28-31 2 1", 1720429946s) -> Some(1738555800s),
+  ("0 0 29 2 *", 3981398400s) -> Some(4233686400s),
+)
+test a_line_of_cron(line: Text, after: Time) = {
+  return jobs.first_due(line, after: after);
+}
+
+@cases(
+  (-37437) -> jobs.Date(1867, month: 7, day: 3),
+  (-130342) -> jobs.Date(1613, month: 2, day: 19),
+  (-104939) -> jobs.Date(1682, month: 9, day: 8),
+  (77355) -> jobs.Date(2181, month: 10, day: 16),
+  (69242) -> jobs.Date(2159, month: 7, day: 31),
+  (-113376) -> jobs.Date(1659, month: 8, day: 3),
+  (-23824) -> jobs.Date(1904, month: 10, day: 10),
+  (-102441) -> jobs.Date(1689, month: 7, day: 11),
+  (0) -> jobs.Date(1970, month: 1, day: 1),
+  (11016) -> jobs.Date(2000, month: 2, day: 29),
+  (-1) -> jobs.Date(1969, month: 12, day: 31),
+  (47541) -> jobs.Date(2100, month: 3, day: 1),
+)
+test a_date(days: Int) = {
+  return jobs.date_of(days);
+}
+
+@why("a line that says nothing, too much or what never comes")
+@cases(
+  ("") -> false,
+  ("* * * *") -> false,
+  ("* * * * * *") -> false,
+  ("60 * * * *") -> false,
+  ("5-1 * * * *") -> false,
+  ("*/0 * * * *") -> false,
+  ("9/2 * * * *") -> false,
+  ("1,,2 * * * *") -> false,
+  ("-1 * * * *") -> false,
+  ("0 0 31 2 *") -> false,
+  ("0 0 0 * *") -> false,
+  ("  0   0 29 2 *  ") -> true,
+)
+test what_comes(line: Text) = {
+  return jobs.comes(line);
+}
+
+@cases(
+  ("UTC") -> Some(0s),
+  ("+02:00") -> Some(2h),
+  ("-03:30") -> Some(-210min),
+  ("+14:00") -> Some(14h),
+  ("+14:01") -> none,
+  ("+02:60") -> none,
+  ("Europe/Paris") -> none,
+  ("+2") -> none,
+  ("02:00") -> none,
+)
+test a_zone(name: Text) = {
+  return jobs.offset_of(name);
+}
+
+@why("lists, steps and ranges are sets of minutes, whichever way they are written")
+@cases(
+  ("0,20,40 * * * *", "*/20 * * * *") -> true,
+  ("10-30/10 * * * *", "10,20,30 * * * *") -> true,
+  ("0 0 * * 7", "0 0 * * 0") -> true,
+  ("007 * * * *", "7 * * * *") -> true,
+  ("0 0 13 * 5", "0 0 13 * *") -> false,
+)
+test two_ways_to_say_it(a: Text, b: Text) = {
+  return (0..<30).all(d =>
+    jobs.first_due(a, after: d * 1d + 7min) == jobs.first_due(b, after: d * 1d + 7min));
+}
+
+@why("later than `after`, by however little: a time that has had its run has no second one")
+@cases(
+  (0s, 3h, "UTC") -> 3h,
+  (3h, 3h, "UTC") -> 27h,
+  (3h - 1ns, 3h, "UTC") -> 3h,
+  (0s, 1h, "+02:00") -> 23h,
+)
+test a_time_of_the_day(after: Time, at: Time, zone: Text) = {
+  return jobs.next_daily(after, at: at, zone: zone);
+}

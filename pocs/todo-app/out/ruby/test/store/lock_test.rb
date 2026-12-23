@@ -14,7 +14,7 @@ class LockTest < Minitest::Test
 
   def teardown = FileUtils.remove_entry(@dir)
 
-  def hold(exclusive:, timeout: 0.05, &) = Lock.hold(@path, exclusive:, timeout:, interval: 0.01, &)
+  def hold(exclusive:, timeout: 0.05, &) = Lock.hold(@path, exclusive:, timeout:, &)
 
   def test_creates_the_lock_file_and_never_deletes_it
     assert_equal :held, hold(exclusive: true) { :held }
@@ -69,8 +69,7 @@ class LockTest < Minitest::Test
     assert_raises(Lock::Unavailable) { Lock.hold(File.join(@dir, "missing", "x.lock"), exclusive: false) { flunk "held" } }
   end
 
-  def test_the_contract_waits_five_seconds_in_ten_millisecond_steps
-    assert_in_delta 5.0, Lock::TIMEOUT
-    assert_in_delta 0.01, Lock::INTERVAL
+  def test_the_contract_waits_thirty_seconds
+    assert_in_delta 30.0, Lock::TIMEOUT
   end
 end

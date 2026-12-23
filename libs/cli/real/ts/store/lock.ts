@@ -7,16 +7,20 @@ import { isSystemError } from "./system-error.ts";
 
 export type LockMode = "shared" | "exclusive";
 
-export const LOCK_WAIT_MS = 5000;
-const RETRY_MS = 10;
+/** How long a command waits for the others that use the store. */
+export const LOCK_WAIT_MS = 30_000;
+/** The pause before the second try. Each after it is twice as long, up to `LONGEST_MS`. */
+const FIRST_MS = 1;
+const LONGEST_MS = 50;
 
 export type Locked =
   | { readonly ok: true; readonly release: () => void }
   | { readonly ok: false; readonly error: StoreError };
 
 /**
- * `flock(2)` on `<path>.lock`, created if missing and never deleted. Tries without blocking every 10 ms
- * until `waitMs` has passed, then `contended`. Closing the descriptor releases the lock.
+ * `flock(2)` on `<path>.lock`, created if missing and never deleted. Tries without blocking until `waitMs` has passed,
+ * then `contended`; of each pause it sleeps a random part, from half to all, so that those who wait do not all try at
+ * once. Closing the descriptor releases the lock.
  */
 export function lock(path: string, mode: LockMode, waitMs: number = LOCK_WAIT_MS): Locked {
   let fd: number;
@@ -28,14 +32,15 @@ export function lock(path: string, mode: LockMode, waitMs: number = LOCK_WAIT_MS
   }
   const operation = (mode === "shared" ? LOCK_SH : LOCK_EX) | LOCK_NB;
   const deadline = performance.now() + waitMs;
-  for (;;) {
+  for (let pause = FIRST_MS; ; pause = Math.min(2 * pause, LONGEST_MS)) {
     const errno = flock(fd, operation);
     if (errno === 0) return { ok: true, release: () => closeSync(fd) };
     if (errno === EINTR) continue;
-    if (errno !== EWOULDBLOCK || performance.now() >= deadline) {
+    const left = deadline - performance.now();
+    if (errno !== EWOULDBLOCK || left <= 0) {
       closeSync(fd);
       return { ok: false, error: errno === EWOULDBLOCK ? "contended" : "unwritable" };
     }
-    Bun.sleepSync(RETRY_MS);
+    Bun.sleepSync(Math.min(pause * (0.5 + Math.random() / 2), left));
   }
 }

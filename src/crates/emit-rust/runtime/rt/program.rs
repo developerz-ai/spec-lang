@@ -2,7 +2,10 @@
 //! `crate::machine::Machine` implements it; the runner, the manifest and every library's runtime take any `P: Program`,
 //! so none of them names a program and each can be tested against a small one written by hand.
 
+use super::draw::{Draw, Mentions, Seen};
+use super::law::{Executed, Runs, random_event};
 use super::rng::Rng;
+use super::runner::Note;
 use super::trace::Trace;
 use super::undo::Log;
 use super::{Failure, R, Show};
@@ -16,8 +19,10 @@ pub trait Program: Clone + Debug + 'static {
     type Event: Clone + Debug + Ord + Show;
     /// What a rule gives, one variant per result type.
     type Out: Clone + Debug + Ord + Show;
-    /// Values already in a world, by declared type: what half the draws of such a type take.
-    type Pools: Default + Debug;
+    /// The values of each type of which one may be drawn again (`draw.rs`).
+    type Typed: Clone + Debug + Default + 'static;
+    /// How many sets of labels a place may have: 1 where nothing has one, else 4 (`draw.rs`).
+    const SETS: usize = 1;
     /// What puts one write back, one variant per way the program writes (`undo.rs`).
     type Undo: Clone + Debug;
 
@@ -34,18 +39,51 @@ pub trait Program: Clone + Debug + 'static {
 
     /// Every test, by number.
     fn tests() -> &'static [TestDecl<Self>];
-    /// Every law, by number.
+    /// Every law over traces, by number.
     fn laws() -> &'static [LawDecl<Self>];
     /// Every check, in the order `spec-lang test` runs them.
     fn checks() -> &'static [Check<Self>];
 
-    fn pools(worlds: &[Self::World]) -> Self::Pools;
+    /// Shows every value a world holds, a state after the other.
+    fn see_world(world: &Self::World, seen: &mut Seen<Self::Typed>);
+    /// Shows every value the arguments of a call hold.
+    fn see_event(event: &Self::Event, seen: &mut Seen<Self::Typed>);
     /// A world drawn from the states' declared types, state by state.
-    fn random_world(&mut self, rng: &mut Rng) -> R<Self::World>;
+    fn random_world(&mut self, draw: &mut Draw<'_, Self>, whole: bool) -> R<Self::World>;
     /// A call of rule number `rule` with arguments drawn from its parameters' types.
-    fn random_event(&mut self, rng: &mut Rng, pools: &Self::Pools, rule: usize) -> R<Self::Event>;
+    fn random_event(&mut self, draw: &mut Draw<'_, Self>, rule: usize) -> R<Self::Event>;
     /// The call as one step from outside: its value or its refusal.
     fn call(&mut self, event: &Self::Event) -> R<Result<Self::Out, Failure>>;
+
+    // A program in which something waits does these another way (`world.rs`, `choice.rs`).
+
+    /// A run of a check begins, or trace `i` of the law with this name.
+    fn prepare(&mut self, _seed: u64, _trace: Option<(&'static str, u32)>) {}
+    /// Goes on from the end of another run.
+    fn go_on(&mut self, from: &Self) {
+        self.set_world(from.world().clone());
+    }
+    /// A drawn world is where a trace starts.
+    fn stand(&mut self, world: Self::World) -> R<()> {
+        self.set_world(world);
+        Ok(())
+    }
+    /// One of the calls that lead to where a trace starts. A refused one leaves the world as it was.
+    fn lead(&mut self, _rng: &mut Rng, event: Self::Event) -> R<()> {
+        self.call(&event).map(|_| ())
+    }
+    /// The trace of this law starts here.
+    fn start_trace(&mut self, _law: usize) -> R<()> {
+        Ok(())
+    }
+    /// What happens next in it; false when nothing can.
+    fn next(&mut self, rng: &mut Rng, law: usize, run: &mut Executed<Self>) -> Result<bool, Note> {
+        let decl = &Self::laws()[law];
+        let event = random_event(self, rng, &decl.mentions, decl.traced)?;
+        let reply = self.call(&event).map_err(|h| Note::of(&h))?;
+        run.push(event, reply, 0, self.world().clone());
+        Ok(true)
+    }
 }
 
 /// The trace of a program's rules.
@@ -53,16 +91,27 @@ pub type TraceOf<P> = Trace<<P as Program>::Event, <P as Program>::Out, <P as Pr
 
 /// A test's steps with its arguments bound, run on its `@given` world.
 pub type Body<P> = Box<dyn FnOnce(&mut P) -> R<()>>;
-/// A law's body with its other parameters drawn: called with a trace, and with its start alone.
-pub type LawBody<P> = Box<dyn Fn(&mut P, TraceOf<P>) -> R<bool>>;
+/// A law's body with its other parameters drawn: called with a trace, and with its start alone; and with the trace
+/// beside it, an empty one where the law compares no two.
+pub type LawBody<P> = Box<dyn Fn(&mut P, TraceOf<P>, TraceOf<P>) -> R<bool>>;
+
+/// Two runs that begin where a machine stands, of a law, of that many calls, in a world of that seed (`pair.rs`).
+pub type Compares<P> = fn(P, &mut Rng, &LawDecl<P>, u32, u64) -> Result<Runs<P>, Note>;
+
+/// The claim of a law without a trace, its parameters drawn.
+pub type Claim<P> = Box<dyn FnOnce(&mut P) -> R<bool>>;
 
 /// One `@given` item.
 #[derive(Debug)]
 pub enum Given<P> {
-    /// Sets a state: evaluates its value, checks it against the state's type, writes it.
+    /// Sets a state, whose value it evaluates and checks against the state's type, or the time.
     State(fn(&mut P) -> R<()>),
     /// The end world of another test, by its number.
     Test(usize),
+    /// The same behind another item: put over the world that stands, which fails where the two differ.
+    Join(usize, fn(&mut P, &P) -> R<()>),
+    /// Has a pretend answer for its handler, from its start on.
+    Answer(fn(&mut P) -> R<()>),
 }
 
 #[derive(Debug)]
@@ -80,8 +129,21 @@ pub struct LawDecl<P: Program> {
     /// The rules a trace calls and the rules that may build its start world, by [`Program::random_event`]'s numbers.
     pub traced: &'static [usize],
     pub start: &'static [usize],
+    /// Whether the law, when it holds of a trace, holds of every prefix of it. Any other is judged on each prefix.
+    pub whole_decides: bool,
+    /// The laws, by number, whose `false` on a drawn world keeps a trace of this one from starting there; this one is
+    /// among them when it is assumed there.
+    pub starts_under: &'static [usize],
+    /// Whether a stored world must meet it.
+    pub binds_stored: bool,
+    /// Whether it has parameters besides the trace.
+    pub has_params: bool,
+    /// What makes the two runs that it compares; `None`: it is of one.
+    pub compares: Option<Compares<P>>,
+    /// What the draws of its traces lean on.
+    pub mentions: Mentions<P>,
     /// Draws the parameters besides the trace.
-    pub draw: fn(&mut P, &mut Rng, &P::Pools) -> R<LawBody<P>>,
+    pub draw: fn(&mut P, &mut Draw<'_, P>) -> R<LawBody<P>>,
 }
 
 #[derive(Debug)]
@@ -97,9 +159,17 @@ pub enum What<P: Program> {
     Test(usize),
     Property {
         test: usize,
-        draw: fn(&mut P, &mut Rng) -> R<Body<P>>,
+        mentions: Mentions<P>,
+        draw: fn(&mut P, &mut Draw<'_, P>) -> R<Body<P>>,
     },
     Law(usize),
+    /// A law without a trace.
+    Claim {
+        law: &'static str,
+        has_params: bool,
+        mentions: Mentions<P>,
+        draw: fn(&mut P, &mut Draw<'_, P>) -> R<Claim<P>>,
+    },
 }
 
 #[derive(Debug)]

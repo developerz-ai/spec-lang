@@ -1,2 +1,0 @@
-@alloc(none) //~ E-UNSUPPORTED
-rule poll() = { }

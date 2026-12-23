@@ -55,13 +55,14 @@ fn exported(export: bool) -> Doc {
 fn stmt(s: &Stmt<'_>) -> Doc {
     match s {
         Stmt::Import { types, what, from } => import(*types, what, from),
-        Stmt::Let { export, keyword, name, ty, value } => seq([
-            exported(*export),
-            Doc::from(*keyword),
-            space(),
-            declare(expr(name, Place::Target), ty.as_ref(), value),
-            ";".into(),
-        ]),
+        Stmt::Let { export, keyword, name, ty, value } => {
+            let name = expr(name, Place::Target);
+            let declared = match value {
+                Some(value) => declare(name, ty.as_ref(), value),
+                None => seq([name, annotation(ty.as_ref())]),
+            };
+            seq([exported(*export), Doc::from(*keyword), space(), declared, ";".into()])
+        }
         Stmt::Return(None) => "return;".into(),
         Stmt::Return(Some(e)) => {
             let doc = expr(e, Place::Return);
@@ -148,8 +149,11 @@ fn branches(test: &Expr<'_>, then: &Body<'_>, els: Option<&Else<'_>>) -> Doc {
 
 fn class_member(m: &ClassMember<'_>) -> Doc {
     match m {
-        ClassMember::Field { name, ty, value: None } => seq([Doc::from(*name), annotation(Some(ty)), ";".into()]),
-        ClassMember::Field { name, ty, value: Some(value) } => {
+        ClassMember::Field { name, later, ty, value: None } => {
+            let name = if *later { seq([Doc::from(*name), "!".into()]) } else { Doc::from(*name) };
+            seq([name, annotation(Some(ty)), ";".into()])
+        }
+        ClassMember::Field { name, ty, value: Some(value), .. } => {
             seq([declare(Doc::from(*name), Some(ty), value), ";".into()])
         }
         ClassMember::Method { name, sig, body } => {

@@ -61,6 +61,7 @@ sequenceDiagram
   m_todo_board-&gt;&gt;s_tasks: read, write
   m_todo_board-&gt;&gt;x_out: line
   m_todo_board--&gt;&gt;caller: ok
+  Note over caller: assert not (2 in board.tasks)
   caller-&gt;&gt;m_todo_board: board.add(#quot;c#quot;)
   m_todo_board-&gt;&gt;s_tasks: write
   m_todo_board-&gt;&gt;s_next_no: read, write

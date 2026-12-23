@@ -1,0 +1,8 @@
+parse   ok       
+check   error    1 error
+  error[E-PLACE-ASSIGN]: `n` is a `let`: only a `var` or a `state` changes
+    --> <dir>/main.slg:3:3-3:4  in main.f body.stmt[1]
+    |
+  3 |   n = 2; //~ E-PLACE-ASSIGN
+    |   ^
+     = edit: replace `let` with `var` at 2:3

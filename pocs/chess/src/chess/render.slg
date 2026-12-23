@@ -1,0 +1,42 @@
+// chess.render: a position and what is to be said of it, as lines for a terminal. Pure.
+
+use chess.board;
+use chess.board.Side;
+use chess.ending.Reason;
+use chess.ending.Verdict;
+use chess.fen;
+use chess.position.Position;
+use chess.position.in_check;
+
+pub fn side_name(s: Side) -> Text = if s == White then "white" else "black";
+
+fn reason_name(r: Reason) -> Text = match r {
+  Stalemate => "stalemate";
+  DeadPosition => "neither side can mate";
+  Threefold => "the third time this position is on the board";
+  FiftyMoves => "fifty moves without a pawn move or a capture";
+  Fivefold => "the fifth time this position is on the board";
+  SeventyFiveMoves => "seventy-five moves without a pawn move or a capture";
+}
+
+@why("one sentence for whoever looks at the board")
+pub fn sentence(p: Position, v: Verdict) -> Text = match v {
+  Open =>
+    if in_check(p.board, side: p.turn) then "{side_name(p.turn)} is in check"
+    else "{side_name(p.turn)} to move";
+  Mate(winner) => "checkmate, {side_name(winner)} wins";
+  Draw(by) => "draw: {reason_name(by)}";
+}
+
+fn row(p: Position, rank: 0..=7) -> Text = (0..=7)
+  .map(file => {
+    return match p.board.get(board.at(file, rank: rank)) {
+      none => " .";
+      Some(piece) => " {fen.piece_letter(piece)}";
+    }
+  })
+  .join("");
+
+@why("white below, capital letters white, as a FEN writes them")
+pub fn lines(p: Position) -> List[Text] =
+  [7, 6, 5, 4, 3, 2, 1, 0].map(rank => "{rank + 1} {row(p, rank: rank)}") + ["   a b c d e f g h"];

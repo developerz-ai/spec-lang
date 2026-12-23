@@ -1,0 +1,5 @@
+// A program with a window of the platform: what its keys do.
+
+@why("a shortcut that the person at the window types, `key(\"ctrl+z\")`")
+@allows(on)
+note key(chord: Text);

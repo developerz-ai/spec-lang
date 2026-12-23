@@ -1,0 +1,68 @@
+# draws.a_token_is_itself, run 0
+t = Token("waf53mBB")
+u = Token(":n:-y9a")
+# draws.a_token_is_itself, run 1
+t = Token("h0B")
+u = Token("h0B")
+# draws.a_token_is_itself, run 2
+t = Token("Zaec")
+u = Token("Zaec")
+# draws.a_token_is_itself, run 3
+t = Token("Z\u{A0}٣\u{0}")
+u = Token("1bz2b.tb7bd")
+# draws.only_an_invited_one_sits, trace 0
+draws.accept(2, token: Token("d")) -> Err(fail NotFound)
+draws.invite(2, email: "zp", token: Token("ev")) -> Ok(())
+draws.accept(2, token: Token("ev")) -> Ok(())
+draws.invite(1, email: "}8<W^#Eq#N5\{", token: Token("qmc")) -> Ok(())
+draws.invites = Map(1 -> Invite("}8<W^#Eq#N5\{", token: Token("qmc"), status: Pending), 2 -> Invite("zp", token: Token("ev"), status: Used))
+draws.seats = Set("zp")
+# draws.only_an_invited_one_sits, trace 1
+draws.accept(3, token: Token("g")) -> Err(fail NotFound)
+draws.accept(1, token: Token("#/C/B4|<uS")) -> Err(fail NotFound)
+draws.accept(3, token: Token("::c4x10:-qbzB")) -> Err(fail NotFound)
+draws.accept(3, token: Token("")) -> Err(fail NotFound)
+draws.invites = Map(1 -> Invite("arvy", token: Token("zzz"), status: Used), 3 -> Invite("arvy", token: Token("zzz"), status: Pending))
+draws.seats = Set()
+# draws.only_an_invited_one_sits, trace 2
+draws.invite(3, email: "B", token: Token("y7b")) -> Ok(())
+draws.accept(3, token: Token("y7b")) -> Ok(())
+draws.accept(3, token: Token("y7b")) -> Err(fail Gone)
+draws.accept(3, token: Token("y7b")) -> Err(fail Gone)
+draws.invites = Map(3 -> Invite("B", token: Token("y7b"), status: Used))
+draws.seats = Set("B")
+# draws.only_an_invited_one_sits, trace 3
+draws.accept(2, token: Token("lB9i5g2")) -> Err(fail NotFound)
+draws.invite(3, email: "acd", token: Token("&\"5Sa7FG`\"Ne")) -> Ok(())
+draws.accept(3, token: Token("&\"5Sa7FG`\"Ne")) -> Ok(())
+draws.invite(3, email: "acd", token: Token("Σß😀\u{7F}ǅ\u{0}")) -> Err(fail Taken)
+draws.invites = Map(3 -> Invite("acd", token: Token("&\"5Sa7FG`\"Ne"), status: Used))
+draws.seats = Set("acd")
+# draws.a_used_one_stays_used, trace 0
+draws.accept(3, token: Token("zcw")) -> Err(fail NotFound)
+draws.accept(2, token: Token("tm7A")) -> Err(fail NotFound)
+draws.invite(2, email: "", token: Token("thovkpmq")) -> Ok(())
+draws.invite(1, email: "j44-", token: Token("qh")) -> Ok(())
+draws.invites = Map(1 -> Invite("j44-", token: Token("qh"), status: Pending), 2 -> Invite("", token: Token("thovkpmq"), status: Pending))
+draws.seats = Set()
+# draws.a_used_one_stays_used, trace 1
+draws.accept(2, token: Token("-")) -> Err(fail NotFound)
+draws.invite(3, email: "ve4tmsj", token: Token("w2B")) -> Ok(())
+draws.accept(1, token: Token("👩\u{A0}éİ😀")) -> Err(fail NotFound)
+draws.accept(3, token: Token(".|LqVUt")) -> Err(fail NotFound)
+draws.invites = Map(3 -> Invite("ve4tmsj", token: Token("w2B"), status: Pending))
+draws.seats = Set()
+# draws.a_used_one_stays_used, trace 2
+draws.invite(1, email: "c", token: Token("")) -> Ok(())
+draws.accept(2, token: Token("")) -> Err(fail NotFound)
+draws.accept(1, token: Token("ZZo")) -> Err(fail NotFound)
+draws.invite(1, email: " 0jzApc", token: Token(":Bb::")) -> Err(fail Taken)
+draws.invites = Map(1 -> Invite("c", token: Token(""), status: Pending))
+draws.seats = Set()
+# draws.a_used_one_stays_used, trace 3
+draws.accept(1, token: Token("-")) -> Err(fail NotFound)
+draws.invite(2, email: "", token: Token("6bk")) -> Ok(())
+draws.invite(2, email: "", token: Token("nAh3:0eh3:hg")) -> Err(fail Taken)
+draws.invite(2, email: "", token: Token("d")) -> Err(fail Taken)
+draws.invites = Map(2 -> Invite("", token: Token("6bk"), status: Pending))
+draws.seats = Set()

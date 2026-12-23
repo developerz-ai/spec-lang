@@ -63,12 +63,31 @@ test no_self_transfer = {
 
 ## Where a trace starts
 
-From `@given`, or from **any world its types, flows and laws allow**. So `Trace[transfer]` needs no `deposit` to be worth checking. The start is drawn from the modules of the traced rules, under the laws of those modules, and no others.
+From the law's `@given`: then every trace starts in that world, none is drawn, and the evidence names it, ``200 traces of up to 40 steps from three_servers``, because the law says nothing of any other start. So it narrows no other law, and binds no stored world. Several items mean what they mean on a test. A world on which another state law is false is `E-WORLD`.
+
+Without one, from **any world its types, flows and laws allow**. So `Trace[transfer]` needs no `deposit` to be worth checking. The start is drawn from the modules of the traced rules, under the laws of those modules, and no others. A law is one of a module when its `Trace` names a rule of it, whatever file the law is written in.
+
+A world that calls lead to is reached the way a caller of the program reaches it. A private rule without a trigger that other rules call is called with what they give it, so it leads to no start of its own, unless the law's `Trace` names it.
 
 | Law is about | At the start | Checked |
 |---|---|---|
-| single states (`t.states.all(...)`) | assumed, with the module's other state laws | the initial world satisfies it, and every step of every rule its trace names keeps it: induction |
+| single states: `t.states.all(...)`, or some joined by `and` | assumed, and so is every other state law of those modules whose `Trace` names **every** rule that writes what it reads. A rule that writes it only by calling one that is named need not be, nor one that nothing but other rules or tasks call: its callers write what it writes, so an unnamed `pub` rule or task that calls it is an unnamed writer | the initial world satisfies it, and every step of every rule its trace names keeps it: induction |
 | steps (`t.steps.all(...)`) | nothing | every step from every allowed world |
+| anything else (`t.states.last.n < 9`, a `fn` of the trace) | nothing | every allowed world, before any step too: false there is false |
+
+**A law speaks of every finite trace.** The empty one is a trace, and so is every prefix of a longer one: `t.steps.size == 40` is false, and `t.steps.first` without a guard has no answer on the trace without steps.
+
+**A law may ask what comes after a trace.** `t.eventually(p)`: some state from here on satisfies `p`; `t.within(d, p)`: one no later than `d`. Here is the step or the state in whose function it is written, else the start, and the state there counts. A trace has a last step, and what it led to may still be on its way. So such a trace gets a fair end: nobody calls any more, no call to the outside is lost, no delivery repeated and the process does not stop; what waits runs, and what falls due happens at its time, until nothing can change. The evidence says that the law rests on it. Only these two see that end; `t.steps` and `t.states` stop with the trace. Where a timer never rests, `eventually` may be neither shown nor ruled out: the law is then blocked, which is not green, and `within` says by when.
+
+**A law without a trace speaks of values.** `law undo_restores(t: Text, e: Edit) = ...` is a property in one claim: it holds of every value its parameters may have, and it is drawn, shrunk and reported as a `test` with parameters is. It reads no state. One without a parameter says something of constants, and is asked once.
+
+**A law about a state asks of whoever writes it.** `Trace[lines]` is the trace of every rule that writes the state `lines`: itself, or through what it calls, starts or emits. A private rule that others call counts through them. So the law holds the rule that is written next month to the same, and its author need not know the law ([014](../decisions/014-a-trace-of-a-state.md)). A state that no rule writes is `E-VACUOUS`.
+
+**A law over two traces compares two runs.** `law isolated(a: Trace[bill | open], b: Trace[bill | open], o: Org) = ... implies ...` says what holds of any two runs of the same rules from one start. `a` is a trace like any other, and `b` is `a` with one to four of its choices left out, changed or added, because two traces drawn apart look alike to nobody. The report counts in how many pairs the left side of `implies` held, and the counterexample is the two side by side ([013](../decisions/013-a-law-over-two-traces-is-searched.md)). It narrows no start and binds no stored world.
+
+**A false law makes no other pass.** Only a clean `false` of a state law keeps a trace from starting somewhere, and only when no rule outside that law's trace could have led there. A law that stops with an error on a start world is red by itself, at that world, and excludes it for nobody.
+
+**A law that met no case is not one that holds.** When every call of a rule in its trace was refused, or no trace met the premise of its claim, the report says so (`E-VACUOUS`) and names the guards that refused, with their counts. It is a warning, and red where warnings are denied: nothing was found false, and nothing was asked.
 
 `reached` above names calls that lead from the initial world to the start. When search finds none, the counterexample says so and offers the missing law:
 
@@ -97,7 +116,7 @@ law never_oversold(t: Trace[hold | buy]) = t.steps.all(it.after.sold <= 200);
  "missingLawHolds":"initially, and kept by hold and buy: proven"}
 ```
 
-It stays red either way: the law is false in a world the program allows. Either a rule can get there, which is a bug, or the module never said it cannot, which is a missing law. A missing law is **not free**: it must hold of the initial world and be kept by every rule its trace names, or it is refuted itself, and another proof may lean on it only when every rule that writes those states keeps it ([30](30-type-rules.md)). "None found" is search, not proof.
+It stays red either way: the law is false in a world the program allows. Either a rule can get there, which is a bug, or the module never said it cannot, which is a missing law. A missing law is **not free**: it must hold of the initial world and be kept by every rule its trace names, or it is refuted itself, and another law may lean on it only when that trace names every rule that writes what it reads ([30](30-type-rules.md)). So the offer names them all. "None found" is search, not proof.
 
 ## Three things to test
 
@@ -180,7 +199,7 @@ law joined_by_invite(t: Trace[invite | accept | crash]) =
 
 | Taken | Rule here |
 |---|---|
-| Cucumber: the readable story | the English is **rendered** from the calls, never parsed |
+| Cucumber: the readable story | the English is **rendered** from the calls, never parsed: `spec-lang story` ([07](07-agent-loop.md)) |
 | RSpec: nested context | `@given(test)` starts from that test's end state, replayed, never shared. A cycle is an error |
 | RSpec: one fact per expectation | each `->` is reported by itself |
 | property testing: shrinking | on the trace: drop steps, then faults, then values |
@@ -188,6 +207,8 @@ law joined_by_invite(t: Trace[invite | accept | crash]) =
 If a parent fails, its children report `blocked by ana_accepts`: one cause, one failure.
 
 A `@given` world that breaks a law or flow is an error (`E-WORLD`). It sets its own module's state only; another module's world is one of that module's tests, named in `@given(stock.ten_left)`.
+
+The items of one `@given` are put together, left to right. A test gives every module it left other than it began; a state stands on top of a test before it. Two items that leave one module different are `E-WORLD`: neither is overruled without a word.
 
 The approval rendering of the two scenarios:
 
@@ -239,13 +260,15 @@ The default world is simulated and seeded, so every run replays. A handler is **
 
 ## Testing a task
 
-A `rule` is atomic: nothing to interrupt. A `task` is a **run** with one key, made of **attempts** made of steps. The interpreter enumerates three faults for every task with nothing written: a crash at each gap and inside each call, a lost reply, a duplicate trigger. The author writes what must survive.
+A `rule` is atomic: nothing to interrupt. A `task` is a **run** with one key, made of **attempts** made of steps. The interpreter enumerates faults for every task that calls out, with nothing written: a lost reply, a lost request, an outage from each call on, a crash inside each call where the law traces `crash`, a duplicate trigger. A crash between two steps loses nothing, so the drawn traces are enough for it. The author writes what must survive.
 
 | Event | Finished steps | Key |
 |---|---|---|
 | crash inside an attempt | not run again; the step cut off mid-call is | same |
 | `@retry` after a failure | a new attempt **repeats every step** | same |
 | the trigger delivered twice | `@idempotent` replays a success; a failure runs again | same |
+
+A task that a task calls keeps its promises: with a key, tries or a budget that ends it, it has a run of its own. The call starts that run or joins the one with its key, and the caller waits, sees how it ended, and after a crash waits on. So `deliver` can say `let r = charge(order) else fail Unpaid;`, and `charge` is tried five times, two seconds apart, and once for each order, whoever asks. Two tasks that wait for each other would never end: `E-DECL-CYCLE` where the text shows it, `F-BLOCKED` where only a run does. In a test, a call of a key whose run waits for its next try joins that run: time passes until it has ended ([016](../decisions/016-a-called-task-has-its-own-run.md)).
 
 So a step under `@retry` must be safe to repeat. `record` is (an order is captured or not). A rule that is not, and has no `@idempotent`, is `E-OPEN`. Charging a card is safe only if the provider deduplicates: the call carries its key, and the report lists that as `assumed`. `@assume` says it in the author's words.
 
@@ -299,11 +322,17 @@ test duplicate_trigger = {
 | crash between two rules | the state between them is visible to other rules | no law forbids that state |
 | `all` or `race` in a task | every completion order | no reply depends on which finished first |
 
-In a trace, `capture` is a whole run, retries included. Crash points are enumerated up to a small trace, so this is `bounded(k)`. The `@assume` stays `assumed`, listed in every report. Without `exhausted: give_up` the law is refuted by five unreachable replies: an order that is neither captured nor failed.
+In a trace, `capture` is a whole run, retries included. What is enumerated is one fault at each of the first eight calls of four runs, each run alone. The evidence counts these traces apart from the drawn ones, `16 more with a planned fault`, and calls neither `bounded`. The `@assume` stays `assumed`, listed in every report. Without `exhausted: give_up` the law is refuted by five unreachable replies: an order that is neither captured nor failed.
 
 ## Holes run
 
 `?name` type-checks, runs until reached, then yields `Blocked` with what was known. A blocked test is never green, and never hides the others.
+
+The seats of [24](24-examples.md) with one rule left to write, and what is said of it:
+
+```slg
+rule release(n: SeatNo) = { ?release; }
+```
 
 ```json
 {"hole":"release.?release","type":"()","uses":[],
@@ -455,7 +484,7 @@ A test yields an observation: replies plus effects. It is generated for each tar
 - **What is simulated can be wrong.** A real database locks, a real disk lies, a real network stalls. Those bugs wait for the parity stage, which keeps its database, files and browser, and stays slow.
 - **Search grows faster than cores.** Interleavings multiply; twelve cores buy about one more step of depth, not a different class of answer.
 - **Same author, same blind spot.** Law, test and logic can share one missing idea. [08](08-approval-and-anti-cheating.md) raises ambiguity; nothing invents the requirement nobody asked for.
-- Exploring all orders explodes. Traces are bounded, and reported as `bounded(k)` or `sampled`. Starting from every allowed world finds more bugs and more false alarms: expect to write state laws that only describe where a module can be.
+- Exploring all orders explodes. Traces are bounded, and reported as `bounded(k)` or `sampled`. Starting from every allowed world finds more bugs and more false alarms: expect to write state laws that only describe where a module can be. A private rule that writes a state cannot be named by a law in another file, so such a law is assumed only of its own traces.
 - Working backwards through a hole is a proof search: expect `unknown` beyond small state.
 - A simulated service can be wrong in the same way as the author's idea of it. Assumption coverage counts faults the handlers know; an unimagined fault is not uncovered, it is absent.
 - Handler controls beyond `clock.advance`, `net.drop` and `http.reply` are proposals.

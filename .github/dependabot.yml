@@ -2,7 +2,7 @@ version: 2
 # Monthly and grouped: this is a pre-release repo, and a weekly PR per patch release is noise.
 updates:
   - package-ecosystem: github-actions
-    directories: [/, /.github/actions/leg]
+    directories: [/, /.github/actions/leg, /.github/actions/rust]
     schedule:
       interval: monthly
     cooldown:

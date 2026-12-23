@@ -1,0 +1,9 @@
+// An allocator that forgets to mark what it gave away.
+type Frame = 0..<8;
+state used: Set[Frame];
+
+rule alloc() -> own Frame = machine { return (0..<8).list.find(n => not (n in used)) else fail Full; }
+rule release(f: own Frame) = machine { used.remove(f); }
+
+law never_shared(t: Trace[alloc | release]) =
+  t.states.all(s => s.live(Frame).distinct().size == s.live(Frame).size); //~ F-LAW

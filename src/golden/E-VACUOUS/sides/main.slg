@@ -1,0 +1,13 @@
+// Both sides are one: the condition decides nothing, so one of them is not what was meant.
+state n: Int = 1;
+state seats: Map[Int, Int];
+fn price(child: Bool) -> Int = if child then 5 else 5; //~ E-VACUOUS
+fn label(k: Int) -> Text = if k > 1 then "{k} seats" else if k == 1 then "one" else "one"; //~ E-VACUOUS
+rule set(m: Int) = {
+  if m > 1 { n = m; } else { n = m; } //~ E-VACUOUS
+  n = n; //~ E-VACUOUS
+  seats[m] = seats[m]; //~ E-VACUOUS
+  var mine = m;
+  mine = mine; //~ E-VACUOUS
+  if mine > 1 { n = mine; } else { n = m; }
+}

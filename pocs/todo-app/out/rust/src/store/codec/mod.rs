@@ -3,6 +3,7 @@
 mod cursor;
 mod decode;
 mod encode;
+mod states;
 mod unreadable;
 
 pub use decode::{TaskView, decode, scan};

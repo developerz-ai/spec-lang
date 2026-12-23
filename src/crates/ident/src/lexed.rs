@@ -1,4 +1,5 @@
-//! A declaration's lexemes, cut into its notes, what the grammar puts before its body, and its body.
+//! A declaration's lexemes, cut into its notes, what the grammar puts before its body, and its body. What stands in the
+//! braces of a type is declared there: its lexemes are its own, and none of the type.
 
 use crate::pieces::{Context, Piece, Reader};
 use spec_lang_ir::{DeclRef, Program};
@@ -27,7 +28,7 @@ impl<'p> Lexed<'p> {
         let src = p.sources.get(file).map_or("", |f| f.text.as_str());
         let src = src.get(..hi as usize).unwrap_or("");
         let mut toks = lex_from(file, src, lo as usize);
-        toks.retain(|t| t.kind != TokenKind::Eof);
+        toks.retain(|t| t.kind != TokenKind::Eof && p.is_of(decl, t.span));
         let mut lexed = Lexed { p, file, src, toks, notes: Vec::new(), head: 0..0 };
         let mut at = 0;
         while lexed.is(at, Punct::At) {
@@ -44,10 +45,18 @@ impl<'p> Lexed<'p> {
         self.toks.len()
     }
 
-    /// The declaration but its `@why`.
-    pub(crate) fn body(&self, cx: &Context<'p>) -> Vec<Piece<'p>> {
+    /// Whether it has a note of this name.
+    pub(crate) fn has(&self, note: &str) -> bool {
+        self.notes.iter().any(|(name, _)| name == note)
+    }
+
+    /// The declaration but its notes of these names.
+    pub(crate) fn but(&self, notes: &[&str], cx: &Context<'p>) -> Vec<Piece<'p>> {
         let mut reader = Reader::new(self, cx);
-        self.notes.iter().filter(|(name, _)| name != "why").for_each(|(_, at)| reader.read(at.clone()));
+        self.notes
+            .iter()
+            .filter(|(name, _)| !notes.contains(&name.as_str()))
+            .for_each(|(_, at)| reader.read(at.clone()));
         reader.read(self.head.clone());
         reader.read(self.head.end..self.toks.len());
         reader.out

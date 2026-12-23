@@ -2,7 +2,7 @@
 //! named there, which is what its imports are gathered from.
 
 use crate::file::{Printed, TsFile};
-use crate::plan::Plan;
+use crate::plan::{Plan, of_runtime};
 use spec_lang_diag::Diag;
 use spec_lang_emit::marks::{Level, Mark};
 use spec_lang_emit::project::location;
@@ -44,17 +44,22 @@ impl<'a, 'l> Out<'a, 'l> {
 
     // ---- where text comes from ----
 
-    /// Prints a declaration: its `why` and where it is written, then what `body` prints, all of it its own.
+    /// Prints a declaration: its `why` and where it is written, then what `body` prints, all of it its own. One that no
+    /// source has, which a pass over the program made, says so by leaving that out.
     pub fn declaration(&mut self, kind: &'static str, info: &Info, body: impl FnOnce(&mut Self)) {
         self.file.blank();
         let from = self.file.position();
+        let written = info.span.lo < info.span.hi;
         let origin = location(self.plan.lir, info.span);
+        let at = if written { format!(" ({origin})") } else { String::new() };
         let why = info.why.as_ref().map_or_else(String::new, |w| format!(": {}", w.replace("*/", "* /")));
-        self.file.line(format!("/** {kind} {} ({origin}){why} */", info.name));
+        self.file.line(format!("/** {kind} {}{at}{why} */", info.name));
         self.decl.clone_from(&info.qualified);
         body(self);
         self.decl.clear();
-        self.file.mark(Mark { level: Level::Decl, kind, decl: info.qualified.clone(), origin }, from);
+        if written {
+            self.file.mark(Mark { level: Level::Decl, kind, decl: info.qualified.clone(), origin }, from);
+        }
     }
 
     /// The mark of a part of the declaration being printed.
@@ -90,6 +95,9 @@ impl<'a, 'l> Out<'a, 'l> {
 
     /// A declaration as a value.
     pub fn decl(&mut self, info: &Info) -> String {
+        if of_runtime(info) {
+            return self.rt(&info.name);
+        }
         let name = self.plan.name(info);
         self.of_module(info.module, name)
     }
@@ -98,6 +106,9 @@ impl<'a, 'l> Out<'a, 'l> {
     pub fn decl_type(&mut self, info: &Info) -> String {
         let plan = self.plan;
         let name = plan.name(info);
+        if of_runtime(info) {
+            return self.rt_type(&info.name);
+        }
         if Some(info.module) == self.module {
             return name.to_string();
         }

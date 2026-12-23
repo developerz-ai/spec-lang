@@ -1,0 +1,26 @@
+// A run waits in the world a law starts from. Whether its steps come in a trace of another rule is not for a guess.
+state level: Int = 0;
+state opened: Set[Int];
+
+rule up() = {
+  level = level + 1;
+}
+
+rule open(door: Int) = {
+  if now() < 5s { fail Shut; }
+  opened.insert(door);
+}
+
+@retry(3, backoff: 5s)
+task enter(door: Int) = {
+  open(door);
+}
+
+test somebody_waits = {
+  enter.start(1);
+  assert opened.size == 0 and tasks.dead == [];
+}
+
+@given(somebody_waits) //~ E-OPEN
+law up_is_up(t: Trace[up]) =
+  t.steps.all(s => s.after.level > s.before.level);

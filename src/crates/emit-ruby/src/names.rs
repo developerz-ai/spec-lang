@@ -55,7 +55,7 @@ const METHODS: &[&str] = &[
 const OF_VARIANTS: &[&str] = &["spec_fields", "spec_sum", "spec_tag", "variant_name"];
 
 /// The runtime's own files under `lib/`.
-const FILES: &[&str] = &["app", "libs", "program", "spec"];
+const FILES: &[&str] = &["app", "libs", "patterns", "program", "spec"];
 
 /// Constants a printed file reads: Ruby's and the runtime's. No module and no type of the program may hide one.
 const CONSTANTS: &[&str] = &[
@@ -123,9 +123,9 @@ fn method(name: &str) -> String {
 }
 
 /// The parameters of one declaration, as its signature and its calls by keyword name them.
-pub(crate) fn params(params: &[Param]) -> Vec<String> {
+pub(crate) fn params<'a>(params: impl IntoIterator<Item = &'a Param>) -> Vec<String> {
     let mut names = Unique::new("_");
-    params.iter().map(|p| names.take(&local(&p.name))).collect()
+    params.into_iter().map(|p| names.take(&local(&p.name))).collect()
 }
 
 /// The members of one record or one variant. A value has no `name` of its own, so a field may be called that.
@@ -224,7 +224,7 @@ impl Names {
                         members: variants.iter().map(|v| members(&v.fields)).collect(),
                     }
                 }
-                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Type { name, ..Type::default() },
+                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => Type { name, ..Type::default() },
             });
         }
         let mut taken = BTreeSet::new();

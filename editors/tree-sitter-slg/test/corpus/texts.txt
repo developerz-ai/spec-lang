@@ -9,8 +9,8 @@ const t: Text = "hi {user.name}, {n + 1} \"new\"\n \{x} \u{1F600} // no comment"
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (identifier))
     body: (text
@@ -18,7 +18,7 @@ const t: Text = "hi {user.name}, {n + 1} \"new\"\n \{x} \u{1F600} // no comment"
       (interpolation
         (member
           of: (identifier)
-          name: (identifier)))
+          name: (name)))
       (text_content)
       (interpolation
         (binary_expression
@@ -46,8 +46,8 @@ const t: L = [date"2026-11-24", re"^a{2}\d$", url"https://example.com/{id}", b"\
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (identifier))
     body: (list
@@ -76,13 +76,13 @@ fn f() -> Int = foreign c"x";
 (source_file
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     (parameters)
     result: (result
       (identifier))
     body: (foreign_body
-      language: (identifier)
+      language: (name)
       symbol: (text
         (text_content)))))
 
@@ -99,8 +99,8 @@ const a: Int = 1; // and "another
   (comment)
   (declaration
     kind: (path
-      (identifier))
-    name: (identifier)
+      (name))
+    name: (name)
     result: (result
       (identifier))
     body: (number))

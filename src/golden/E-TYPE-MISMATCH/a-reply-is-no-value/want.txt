@@ -1,0 +1,26 @@
+parse   ok       
+check   error    4 errors
+  error[E-TYPE-MISMATCH]: a refusal is no value: it is a `fail`
+    --> <dir>/main.slg:6:12-6:26  in main.take body.stmt[0]
+    |
+  6 |     return Err(TooLittle); //~ E-TYPE-MISMATCH
+    |            ^^^^^^^^^^^^^^
+     = edit: replace `return Err(TooLittle)` with `fail TooLittle`
+  error[E-TYPE-MISMATCH]: a call gives its value as it is
+    --> <dir>/main.slg:13:10-13:18  in main.all body.stmt[0]
+     |
+  13 |   return Ok(left); //~ E-TYPE-MISMATCH
+     |          ^^^^^^^^
+     = edit: replace `Ok(left)` with `left`
+  error[E-TYPE-MISMATCH]: a refusal is no value: it is a `fail`
+    --> <dir>/main.slg:17:14-17:31  in main.too_much body.stmt[0]
+     |
+  17 |   take(9) -> Err(TooLittle(4)); //~ E-TYPE-MISMATCH
+     |              ^^^^^^^^^^^^^^^^^
+     = edit: replace `Err(TooLittle(4))` with `fail TooLittle(4)`
+  error[E-TYPE-MISMATCH]: a reply is no value that `==` compares
+    --> <dir>/main.slg:20:65-20:77  in main.never_nothing
+     |
+  20 | law never_nothing(t: Trace[take]) = t.steps.all(s => s.reply != Err(Nothing)); //~ E-TYPE-MISMATCH
+     |                                                                 ^^^^^^^^^^^^
+     = a pattern asks what it is: `s.reply.is(Err(Nothing))`

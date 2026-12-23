@@ -1,0 +1,6 @@
+type Shape(area: Int) {
+  fn area(s: Shape) -> Int = 1; //~ E-NAME-AMBIG
+  fn with(s: Shape) -> Int = 2; //~ E-NAME-AMBIG
+  fn twice(s: Shape) -> Int = s.area * 2;
+  fn twice(s: Shape) -> Int = s.area + s.area; //~ E-NAME-AMBIG
+}

@@ -41,7 +41,7 @@ class JsonReaderTest < Minitest::Test
     "short unicode escape" => '"\u12"', "lone high surrogate" => '"\ud800"', "lone low surrogate" => '"\udc00"',
     "high surrogate then text" => '"\ud800x"', "high then high" => '"\ud800\ud800"', "comment" => "[] // x",
     "byte order mark" => "﻿[]", "capital literal" => "True", "invalid UTF-8" => "\"\xFF\"",
-    "not tagged UTF-8" => "[]".b, "nested too deep" => "#{"[" * 40}#{"]" * 40}"
+    "not tagged UTF-8" => "[]".b, "nested too deep" => "#{"[" * 80}#{"]" * 80}"
   }.freeze
 
   def test_everything_else_is_invalid

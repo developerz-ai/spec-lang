@@ -1,0 +1,122 @@
+// types-labels: `@pii` and `@secret` on fields, parameters, states and types change nothing that runs. Pins what a value
+// with a label is: compared, sorted, kept, handed on, put into a text where it may, drawn; and that a check that fails on
+// one is named in expected.tsv like any other, whatever is said of it.
+
+@secret
+type Pin = Text where self.size <= 4;
+
+@pii
+type Email = Text;
+
+type Account(@pii owner: Text, @secret pin: Pin, email: Email = "", tries: Int = 0);
+
+@secret
+type Card(no: Int, owner: Text);
+
+type Wrong(@secret pin: Text);
+
+state accounts: Map[Int, Account];
+
+@secret
+state last: Text = "none";
+
+state cards: List[Card];
+state open: Set[Int];
+
+fn pin_of(a: Account) -> Pin = a.pin;
+fn first(a: Text, b: Text) -> Text = if a.size > 0 then a else b;
+fn greeting(a: Account) -> Text = "Dear {a.owner} <{a.email}>";
+fn known(cs: List[Card]) -> Int = cs.filter(it.no > 0).size;
+
+@why("a new account has not been tried")
+@uses(accounts[id].write, last.write)
+@guard(not (id in accounts) else Taken)
+rule add(id: Int, @pii owner: Text, @secret pin: Pin) = {
+  accounts[id] = Account(owner, pin: pin);
+  last = pin;
+}
+
+@why("a wrong pin refuses, and the right one starts the count again")
+@uses(accounts[id].write, open[id].write)
+@guard(id in accounts else NotFound)
+@guard(accounts[id].pin == pin else Refused)
+rule enter(id: Int, @secret pin: Pin) = {
+  accounts[id].tries = 0;
+  open.insert(id);
+}
+
+@why("who changes a pin says the old one")
+@uses(accounts[id].write)
+@guard(id in accounts else NotFound)
+rule change(id: Int, @secret old: Pin, @secret new: Pin) = {
+  let held = pin_of(accounts[id]);
+  if held != old { fail Wrong(old); }
+  accounts[id] = accounts[id].with(pin: new);
+}
+
+@uses(cards.write)
+rule keep(@secret card: Card) = {
+  cards.push(card);
+}
+
+test accepted = {
+  add(1, owner: "Ana", pin: "1234");
+  add(1, owner: "Eve", pin: "0000") -> fail Taken;
+  enter(1, pin: "4321") -> fail Refused;
+  enter(1, pin: "1234");
+  assert open == Set(1);
+  assert last == "1234";
+  assert accounts[1] == Account("Ana", pin: "1234");
+}
+
+@given(accounts -> Map(1 -> Account("Ana", pin: "1234", email: "a@b.c")))
+test changed = {
+  change(1, old: "0000", new: "1111") -> fail Wrong("0000");
+  change(1, old: "1234", new: "1111");
+  assert pin_of(accounts[1]) == "1111";
+  assert greeting(accounts[1]) == "Dear Ana <a@b.c>";
+  assert accounts.values.map(it.pin) == ["1111"];
+}
+
+test cards_are_kept = {
+  keep(Card(2, owner: "Ana"));
+  keep(Card(0, owner: "Eve"));
+  assert cards.sort(it.no).map(it.owner) == ["Eve", "Ana"];
+  assert known(cards) == 1;
+  assert first("", b: cards[0].owner) == "Ana";
+}
+
+// What is wrong here is said without the values.
+@given(accepted)
+test wrong_value = {
+  pin_of(accounts[1]) -> "9999";
+}
+
+@given(accepted)
+test wrong_refusal = {
+  change(1, old: "5555", new: "6666") -> fail Wrong("7777");
+}
+
+fn four(t: Text) -> Pin = t;
+
+test no_pin = {
+  assert four("12345").size == 5;
+}
+
+@cases(Account("Ana", pin: "8888") -> "1234")
+fn shown(a: Account) -> Text = a.pin;
+
+test is_shown = {
+  shown(Account("", pin: "12")) -> "12";
+}
+
+test a_pin_is_what_was_given(@secret pin: Pin) = {
+  add(7, owner: "x", pin: pin);
+  assert accounts[7].pin == pin;
+}
+
+law only_the_known_are_in(t: Trace[add | enter | change]) =
+  t.states.all(s => s.open.all(i => i in s.accounts));
+
+law a_pin_is_short(t: Trace[add | enter | change], a: Account) =
+  a.pin.size <= 4 and t.states.all(s => s.accounts.values.all(it.pin.size <= 4));

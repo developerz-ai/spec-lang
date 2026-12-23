@@ -1,0 +1,84 @@
+// raft.node: one server of the cluster as a program of its own. Whoever runs it is its clock and its network: a line for
+// each thing that happens, and what the server says comes back as lines. They leave after the rule has committed, so what
+// a server answers is stored before it answers (figure 2).
+
+use cli;
+use raft.model.ServerNo;
+use raft.model.Value;
+use raft.model.What;
+use raft.model.Server;
+use raft.model.Role;
+use raft.server;
+use raft.server.Turn;
+use raft.wire;
+
+state me: ServerNo = 1;
+state here: Server = server.fresh(server.FOUNDERS);
+
+rule done(turn: Turn) = {
+  here = turn.now;
+  for m in turn.says { out.line(wire.written(m)); }
+}
+
+@why("a process that starts has what was stored, and nothing else (§5.5)")
+@on(cli("start"))
+@uses(me.write, here.write)
+pub rule start(no: ServerNo) = {
+  me = no;
+  here = server.restart(here);
+}
+
+@why("the clock says that no word came from a leader for too long (§5.2)")
+@on(cli("time_out"))
+@uses(me.read, here.write, out.write)
+pub rule time_out() = {
+  done(server.time_out(me, s: here));
+}
+
+@why("the clock says that it is time to tell the others (§5.2)")
+@on(cli("beat"))
+@uses(me.read, here.write, out.write)
+pub rule beat() = {
+  done(Turn(here, says: server.beat(me, s: here)));
+}
+
+@why("a line of another server")
+@on(cli("hear"))
+@uses(me.read, here.write, out.write)
+@guard(wire.read(line).to == me else NotForMe)
+@fails(NotAMessage)
+pub rule hear(line: Text) = {
+  done(server.hear(me, s: here, m: wire.read(line)));
+}
+
+@why("a client asks for a value to be appended; whoever does not lead sends it on (§5.1)")
+@on(cli("ask"))
+@uses(me.read, here.write, out.write)
+@guard(server.leads(here) else NotLeader)
+pub rule ask(value: Value) = {
+  done(server.append(me, s: here, what: Put(value)));
+}
+
+@why("somebody asks for one server more, or one less (D§4.1)")
+@on(cli("change"))
+@uses(me.read, here.write, out.write)
+@guard(server.leads(here) else NotLeader)
+@fails(TooSoon)
+pub rule change(who: ServerNo) = {
+  let turn = server.change(me, s: here, who: who);
+  if turn.now == here { fail TooSoon; }
+  done(turn);
+}
+
+@why("what this server is, for whoever looks on: its role, its term, how much is committed, and its log")
+@on(cli("show"))
+@uses(here.read, out.write)
+pub rule show() = {
+  let role = match here.role {
+    Follower => "follower";
+    Candidate(_) => "candidate";
+    Leader(_, _) => "leader";
+  }
+  let log = here.kept.log.map(e => " {wire.entry(e)}").join("");
+  out.line("{role} {here.kept.term} {here.commit}{log}");
+}

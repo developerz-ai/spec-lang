@@ -1,21 +1,25 @@
 # The agent loop
 
-> **Design.** What of it runs: [status](README.md#what-runs). How an agent reads, edits, asks and merges: six verbs, one response format, sufficient context slices.
+> **Design.** What of it runs: [status](README.md#what-runs). How an agent reads, edits, asks and merges: a few verbs, one response format, sufficient context slices.
 
 **Rule.** Agent wall time is mostly model turns, so the unit to optimise is information per turn, not milliseconds per check.
 
-## Six verbs
+## The verbs
 
 | Verb | Does |
 |---|---|
 | `view` | read: slice, hole, why, impact, policy, projection. Never executes project code |
 | `edit` | change source; returns type errors, affected tests, counterexamples and questions in the same response |
 | `test` | run, replay, explore seeds, mutate |
+| `diff` | what two programs do differently: for each declaration that changed the smallest input on which they answer differently, or how many runs saw none ([08](08-approval-and-anti-cheating.md)) |
+| `story` | a check as given, when, then in plain words and as a sequence diagram, for whoever approves and does not read code; of a law that breaks, the run that breaks it |
+| `edges` | of each guard and branch the last call that holds and the first that does not, with the rows of a `@cases` table to paste |
+| `ask` | what the program does that no check says, as questions to whoever approves: the smallest input, what happens there today, and each answer as an edit ([08](08-approval-and-anti-cheating.md#approving)) |
 | `prove` | climb the evidence ladder under a deterministic step budget |
 | `build` | generate the software and migrations |
 | `land` | guarantee diff, authority check, attestation ([08](08-approval-and-anti-cheating.md)) |
 
-The same six are the MCP tools; a vocabulary adds selectors, never a tool. On the command line output is text for a person and JSON with `--json`; over MCP it is always JSON. A large payload becomes a handle, never a truncation.
+The same are the MCP tools; a vocabulary adds selectors, never a tool. On the command line output is text for a person and JSON with `--json`; over MCP it is always JSON. A large payload becomes a handle, never a truncation.
 
 Editing files with ordinary tools stays legal; a daemon parses the change into the same operations.
 
@@ -27,7 +31,7 @@ Editing files with ordinary tools stays legal; a daemon parses the change into t
  "alternatives":["@guard(from != to else SameAccount)","if from == to { return; }"]}
 ```
 
-Each alternative runs in an overlay. The reply gives every pass vector and **the input on which they differ**. The disagreement is often the requirement nobody stated. Nothing is written until the author picks.
+Each alternative runs in an overlay. The reply gives every pass vector and **the input on which they differ**, which is what `diff` finds of any two programs. The disagreement is often the requirement nobody stated. Nothing is written until the author picks.
 
 ## Diagnostics
 
@@ -66,6 +70,7 @@ The families, which is what a model learns. Each fine code belongs to one: `E-LA
 | `B-FOREIGN` | a check reached a `foreign` body: blocked, not failed | the backend that would run it |
 | `E-VACUOUS` | a claim holds of nothing | the premise nothing satisfies |
 | `E-SPECIAL` | a branch matches only a test's literal | perturbed inputs |
+| `E-PENDING` | a test ends before a task it started, and does not ask about it | the task, the step that started it, when its next try comes |
 | `E-WORLD` | a `@given` world breaks a law or flow | the law, and the nearest legal world |
 | `E-STALE` | something read has changed | rebased edit, if it rechecks |
 | `E-WEAKER` | `land`: weaker, newly assumed or unanswered, without its owner | who may sign ([08](08-approval-and-anti-cheating.md)) |

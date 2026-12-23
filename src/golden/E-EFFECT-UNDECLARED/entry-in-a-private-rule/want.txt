@@ -1,0 +1,9 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-EFFECT-UNDECLARED]: this may be any entry of `tasks`, and `finish`, which calls `done`, writes `tasks[no]` only
+    --> <dir>/main.slg:7:46-7:62  in main.done
+    |
+  7 |   for t in tasks.values.filter(it.no == n) { tasks[t.no].done = true; } //~ E-EFFECT-UNDECLARED
+    |                                              ^^^^^^^^^^^^^^^^
+     = option: say which: `@uses(tasks[n].write)`, asked at the write: insert `@uses(tasks[n].write)` at 6:1
+     = option: let `finish` write any entry: `tasks.write`: replace `@uses(tasks[no].write)` with `@uses(tasks.write)` at 11:1

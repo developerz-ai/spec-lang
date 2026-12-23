@@ -1,0 +1,82 @@
+// draws-of-labels pins: a drawn value repeats one under a label, or is near it, only where its own place has that label:
+// on a parameter, a field, a state, a type, a constant, and in what a record, a sum and a collection hold.
+// `digests.tsv` has what each check sees from `labels.py`, which shares no code with any side.
+
+@secret
+type Pin = Text where self.size <= 6;
+
+@pii
+type Contact(mail: Text, no: Int);
+
+@secret
+type Code = Int;
+
+type Door = Shut(code: Code) | Open(by: Text, floor: Int);
+type User(name: Text, @pii mail: Text, @secret pin: Pin, visits: Int = 0);
+
+state users: Map[1..=5, User];
+
+@secret
+state last: Text = "none";
+
+@pii
+state seen: List[Int];
+
+state door: Door = Open("nobody", floor: 0);
+state tally: Int = 0;
+
+const owner: Contact = Contact("a at b", no: 555001);
+const house: Door = Shut(271828);
+
+@guard(not (id in users) else Taken)
+rule join(id: 1..=5, name: Text, @pii mail: Text, @secret pin: Pin) = {
+  users[id] = User(name, mail: mail, pin: pin);
+  last = pin;
+}
+
+@guard(id in users else NotFound)
+rule visit(id: 1..=5, n: Int) = {
+  users[id].visits = n;
+  tally = n;
+}
+
+rule shut(@secret code: Int, @pii who: Int) = {
+  door = Shut(code);
+  seen.push(who);
+}
+
+rule open(by: Text, floor: Int) = {
+  door = Open(by, floor: floor);
+}
+
+test of_texts(@secret a: Text, b: Text, @pii c: Text, @pii @secret d: Text, e: Text) = {
+  assert b == b and e == e;
+}
+
+test of_numbers(@pii a: Int, b: Int, @secret c: Int, d: 0..=1000000, @pii @secret e: Int) = {
+  assert b == b and d >= 0;
+}
+
+test of_what_holds_them(u: User, v: User, t: Text, n: Int, us: List[User], @pii p: User, s: Pin) = {
+  assert t == t and n == n;
+}
+
+test of_constants(c: Contact, d: Door, n: Int, t: Text, e: Door) = {
+  assert owner == owner and house == house and n == n and t == t;
+}
+
+law of_a_user(
+  t: Trace[join | visit],
+  @secret pin: Text,
+  name: Text,
+  @pii mail: Text,
+  n: Int,
+  u: User,
+) =
+  name == name and n == n and t.states.all(s => s.last == s.last and s.tally == s.tally);
+
+law of_a_door(t: Trace[shut | open], n: Int, d: Door, @secret code: Int, @pii who: Int, by: Text) =
+  n == n and by == by and t.states.all(s => s.door == s.door and s.seen == s.seen);
+
+law nobody_is_lost(t: Trace[join | visit]) =
+  t.steps.all(s => s.before.users.keys.all(k => k in s.after.users));

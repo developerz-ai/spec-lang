@@ -1,0 +1,9 @@
+app Shop(
+  open: rule,
+  @on(bell) ring: rule,
+  pages: [fn] = [],
+  @on(knock) door: rule, //~ E-LIB-FORM
+);
+
+@allows(on)
+note bell();

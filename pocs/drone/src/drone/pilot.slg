@@ -1,0 +1,89 @@
+// drone.pilot: the controller, asked fifty times a second. Where the machine is gives the speed it should have, the
+// speed gives how much it should lean and lift, and the lean gives how much more one motor should push than the other.
+use control;
+use drone.body.ARM;
+use drone.body.GRAVITY;
+use drone.body.HOVER;
+use drone.body.INERTIA;
+use drone.body.MASS;
+use drone.body.MOST;
+use drone.body.Motors;
+use science.cos;
+
+pub type Point(x: Float[m], z: Float[m]);
+
+@why("what the sensors say, once a period")
+pub type Reading(
+  x: Float[m],
+  z: Float[m],
+  lean: Float[rad],
+  vx: Float[m/s],
+  vz: Float[m/s],
+  turn: Float[rad/s],
+);
+
+@why("which point it flies to, what it last asked of the motors, and the steady push that the wind has taught it")
+pub type Memory(
+  next: Int = 0,
+  ask: Motors = HOVER,
+  along: Float[m/s²] = 0[m/s²],
+  up: Float[m/s²] = 0[m/s²],
+);
+
+@why("no plan leads lower or higher than this, so that a gust has room before the ground and the ceiling")
+pub const LOWEST: Float[m] = 2m;
+
+pub const HIGHEST: Float[m] = 118m;
+
+@why("a point is reached when it is this near")
+pub const NEAR: Float[m] = 0.5m;
+
+const FAST: Float[m/s] = 6[m/s];
+const CLIMB: Float[m/s] = 3[m/s];
+
+@why("it never means to lean more than this, some 20 degrees")
+const LEAN: Float[rad] = 0.35rad;
+
+@why("a lost reading leaves the motors and the memory as they were: the next one finds the pilot as if nothing had been")
+@period(20ms)
+pub controller Pilot(plan: List[Point], seen: Option[Reading], m: Memory = Memory()) -> (
+  Motors,
+  Memory,
+) = match seen {
+  none => (m.ask, m);
+  Some(r) => {
+    let next =
+      if m.next + 1 < plan.size and is_near(r, p: aim(plan, n: m.next)) then m.next + 1 else m.next;
+    return steer(r, to: aim(plan, n: next), m: m.with(next: next));
+  }
+}
+
+@why("the point of the plan, no lower and no higher than it may fly")
+pub fn aim(plan: List[Point], n: Int) -> Point = {
+  let p = plan.get(n) else Point(0m, z: LOWEST);
+  return p.with(z: p.z.clamp(LOWEST, hi: HIGHEST));
+}
+
+pub fn is_near(r: Reading, p: Point) -> Bool = {
+  let dx = p.x - r.x;
+  let dz = p.z - r.z;
+  return dx * dx + dz * dz <= NEAR * NEAR;
+}
+
+fn steer(r: Reading, to: Point, m: Memory) -> (Motors, Memory) = {
+  let dt = Pilot.period;
+  let off_x = ((to.x - r.x) * 1[1/s]).clamp(-FAST, hi: FAST) - r.vx;
+  let off_z = ((to.z - r.z) * 1.6[1/s]).clamp(-CLIMB, hi: CLIMB) - r.vz;
+  let wish = (off_x * 1.8[1/s] + m.along) / GRAVITY * 1rad;
+  let lean = wish.clamp(-LEAN, hi: LEAN);
+  let lift = ((GRAVITY + off_z * 3.2[1/s] + m.up) * MASS / cos(r.lean)).clamp(0.5N, hi: 2 * MOST);
+  let twist = ((lean - r.lean) * 80[1/s²] - r.turn * 14[1/s]) * INERTIA / ARM / 1rad;
+  let front = (lift - twist) / 2;
+  let rear = (lift + twist) / 2;
+  let ask = Motors(front.clamp(0N, hi: MOST), rear: rear.clamp(0N, hi: MOST));
+  // At a limit, asking for more gives nothing: what were learned there would have to be unlearned later.
+  let free = 0N < front < MOST and 0N < rear < MOST and lean == wish;
+  let along = if free then m.along + off_x * 0.6[1/s²] * dt else m.along;
+  let up = if free then m.up + off_z * 1.6[1/s²] * dt else m.up;
+  return (ask, m.with(ask: ask, along: along, up: up));
+}

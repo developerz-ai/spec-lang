@@ -3,7 +3,9 @@
 
 use spec_lang_emit::marks::is_mark;
 use spec_lang_emit::names::{Unique, distinct, snake, state_names};
-use spec_lang_lir::{Body, Field, Handler, Info, Lir, TypeDef};
+use spec_lang_ir::{HandlerId, ModuleId};
+use spec_lang_lir::program::StateRole;
+use spec_lang_lir::{Body, Field, Info, Lir, Pretend, TypeDef};
 use std::collections::BTreeMap;
 
 /// Words a generated identifier may not be: C++ keywords, macros of the C
@@ -175,25 +177,94 @@ pub struct Names {
     /// Per test: the end of the names of its functions.
     pub tests: Vec<String>,
     pub handlers: Vec<HandlerNames>,
-    /// Per library and symbol of a foreign declaration: the function in the library's namespace.
-    pub foreign: BTreeMap<(String, String), String>,
+    pub foreign: Foreign,
+    /// Per module: the names its namespace has.
+    spaces: Vec<Unique>,
 }
 
 /// The names around one handler.
 #[derive(Debug)]
 pub struct HandlerNames {
     pub class: String,
-    pub pretend: String,
     /// In `program::Machine`.
     pub field: String,
     pub ops: Vec<String>,
-    /// The pretend's state.
+    /// Those that may answer for it, as [`Lir::answers`] gives them.
+    pub pretends: Vec<PretendNames>,
+}
+
+/// A pretend: its class, and the members with what it was told and with its state.
+#[derive(Debug)]
+pub struct PretendNames {
+    pub class: String,
+    pub told: Vec<String>,
     pub state: Vec<String>,
 }
 
 /// What `program::Machine` has beside the handlers.
-const MACHINE: &[&str] =
-    &["assign", "atomic", "erase", "insert", "insert_at", "push", "put", "remove_at", "use", "world"];
+const MACHINE: &[&str] = &[
+    "assign",
+    "atomic",
+    "between",
+    "erase",
+    "insert",
+    "insert_at",
+    "kernel",
+    "push",
+    "put",
+    "remove_at",
+    "use",
+    "world",
+];
+/// And in a program in which something waits: the members of `rt::Waiting` and `rt::Tasks`.
+const WAITING: &[&str] = &[
+    "advance",
+    "asked",
+    "at",
+    "begin",
+    "call",
+    "called",
+    "commit",
+    "committed",
+    "conflict",
+    "counters",
+    "deliver",
+    "direct",
+    "do_first",
+    "drain",
+    "drop",
+    "due",
+    "duplicate",
+    "fall",
+    "fire",
+    "forget",
+    "go_on",
+    "happened",
+    "here",
+    "inlined",
+    "inside",
+    "lane",
+    "may_step",
+    "now",
+    "passed",
+    "passing",
+    "perform",
+    "pick",
+    "ready",
+    "run",
+    "seed",
+    "seed_world",
+    "send",
+    "set_counters",
+    "set_now",
+    "set_time",
+    "settle",
+    "stand",
+    "start",
+    "take",
+    "task",
+    "what_is_due",
+];
 
 impl Names {
     pub fn of(lir: &Lir) -> Names {
@@ -209,8 +280,9 @@ impl Names {
             states: state_names(lir, "", flat),
             rule_numbers: numbered(lir.rules.iter().map(|r| &r.info)),
             tests: numbered(lir.tests.iter().map(|t| &t.info)),
-            handlers: handlers(&lir.handlers),
-            foreign: foreign(lir),
+            handlers: handlers(lir),
+            foreign: Foreign::of(lir),
+            spaces: Vec::new(),
         };
         for m in &lir.modules {
             names.module(lir, m);
@@ -229,7 +301,7 @@ impl Names {
                     }
                     (variants.iter().map(|v| fields_of(&v.fields)).collect(), own, accessors)
                 }
-                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } => Default::default(),
+                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => Default::default(),
             };
             names.fields.push(fields);
             names.variants.push(variants);
@@ -263,6 +335,12 @@ impl Names {
                 *name = all.take(&format!("valid_{}", snake(&d.info.name)));
             }
         }
+        self.spaces.push(all);
+    }
+
+    /// A name for a function of the printer's own in the namespace of a module.
+    pub fn helper(&mut self, m: ModuleId, name: &str) -> String {
+        self.spaces[m.index()].take(&ident(&snake(name)))
     }
 }
 
@@ -282,40 +360,68 @@ pub fn different<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
     names.map(|n| all.take(&ident(n))).collect()
 }
 
-fn handlers(all: &[Handler]) -> Vec<HandlerNames> {
+fn handlers(lir: &Lir) -> Vec<HandlerNames> {
     let mut classes = Unique::new("");
-    ["World", "Machine", "rule"].iter().for_each(|n| classes.reserve(*n));
+    let kernel = lir.states.iter().any(|s| s.role == StateRole::Kernel);
+    ["World", "Machine", "rule"].into_iter().chain(kernel.then_some("Kernel")).for_each(|n| classes.reserve(n));
     let mut fields = Unique::new("");
-    MACHINE.iter().for_each(|n| fields.reserve(*n));
-    all.iter()
-        .map(|h| {
+    let waiting = if kernel { WAITING } else { &[] };
+    MACHINE.iter().chain(waiting).for_each(|n| fields.reserve(*n));
+    lir.handlers
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
             let mut letters = h.name.chars();
             let class: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
             let class = classes.take(&ident(&class));
-            let pretend = h.pretend.as_ref().map_or_else(String::new, |p| classes.take(&ident(&p.name)));
+            let answers = lir.answers(HandlerId(i as u32));
+            let theirs: Vec<String> = answers.iter().map(|p| classes.take(&ident(&p.name))).collect();
             let mut members = Unique::new("");
-            [class.as_str(), pretend.as_str(), "clone"].iter().for_each(|n| members.reserve(*n));
+            theirs.iter().map(String::as_str).chain([class.as_str(), "clone"]).for_each(|n| members.reserve(n));
             let ops = h.ops.iter().map(|o| members.take(&ident(&o.name))).collect();
-            let state = h.pretend.iter().flat_map(|p| &p.state).map(|s| members.take(&ident(&s.name))).collect();
-            HandlerNames { class, pretend, field: fields.take(&ident(&h.name)), ops, state }
+            let of = |(p, class): (&&Pretend, String)| {
+                let mut members = members.clone();
+                let state = p.state.iter().map(|s| members.take(&ident(&s.name))).collect();
+                // A parameter of the constructor has the name itself.
+                let told = p.config.iter().map(|c| members.take(&format!("{}_", ident(&c.name)))).collect();
+                PretendNames { class, told, state }
+            };
+            let pretends = answers.iter().zip(theirs).map(of).collect();
+            HandlerNames { class, field: fields.take(&ident(&h.name)), ops, pretends }
         })
         .collect()
 }
 
-/// A symbol can be more than a C++ name: `Time.now`.
-fn foreign(lir: &Lir) -> BTreeMap<(String, String), String> {
-    let bodies = lir.fns.iter().map(|f| &f.body).chain(lir.rules.iter().map(|r| &r.body));
-    let mut taken: BTreeMap<&str, Unique> = BTreeMap::new();
-    let mut out = BTreeMap::new();
-    for body in bodies {
-        let Body::Extern(x) = body else { continue };
-        out.entry((x.library.clone(), x.symbol.clone())).or_insert_with(|| {
-            let name = x.symbol.replace(|c: char| !c.is_ascii_alphanumeric() && c != '_', "_");
-            let name = if name.starts_with(|c: char| c.is_ascii_digit()) { format!("n{name}") } else { name };
-            taken.entry(&x.library).or_insert_with(|| Unique::new("")).take(&ident(&name))
-        });
+/// The names of foreign declarations. A library and a symbol can be more than a C++ name: `train.py`, `Time.now`.
+#[derive(Debug, Default)]
+pub struct Foreign {
+    /// Per library, the namespace of its functions. That of no library is the outer one.
+    pub libraries: BTreeMap<String, String>,
+    /// Per library and symbol, the function in that namespace.
+    pub symbols: BTreeMap<(String, String), String>,
+}
+
+impl Foreign {
+    fn of(lir: &Lir) -> Foreign {
+        let plain = |text: &str| {
+            let name = text.replace(|c: char| !c.is_ascii_alphanumeric() && c != '_', "_");
+            ident(&if name.starts_with(|c: char| c.is_ascii_digit()) { format!("n{name}") } else { name })
+        };
+        let bodies = lir.fns.iter().map(|f| &f.body).chain(lir.rules.iter().map(|r| &r.body));
+        let mut out = Foreign::default();
+        // The functions of no library stand beside the namespaces of the others.
+        let mut taken: BTreeMap<&str, Unique> = BTreeMap::new();
+        for body in bodies {
+            let Body::Extern(x) = body else { continue };
+            let mut new = |of, text| taken.entry(of).or_insert_with(|| Unique::new("")).take(&plain(text));
+            if !x.library.is_empty() {
+                out.libraries.entry(x.library.clone()).or_insert_with(|| new("", &x.library));
+            }
+            let symbol = (x.library.clone(), x.symbol.clone());
+            out.symbols.entry(symbol).or_insert_with(|| new(&x.library, &x.symbol));
+        }
+        out
     }
-    out
 }
 
 /// Text as `//` lines. A character that would end the line, join the next one to it or turn the text round is shown

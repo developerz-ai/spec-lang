@@ -1,0 +1,17 @@
+type Count(n: Int = 0) {
+  rule up(c: mut Count, by: Int) = { c.n = c.n + by; }
+}
+
+test by_the_name_of_the_place = {
+  var c = Count();
+  let xs = [1, 2].map(x => { Count.up(mut c, by: x); return x; }); //~ E-PLACE-CAPTURE
+  assert c.n == xs.sum;
+}
+test by_a_member = {
+  var c = Count();
+  let xs = [1, 2].map(x => { c.up(by: x); return x; }); //~ E-PLACE-CAPTURE
+  assert c.n == xs.sum;
+}
+test one_of_its_own = {
+  assert [1, 2].map(x => { var c = Count(); c.up(by: x); return c.n; }) == [1, 2];
+}

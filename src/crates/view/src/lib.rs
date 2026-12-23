@@ -21,7 +21,6 @@ pub mod effects;
 pub mod facts;
 pub mod graph;
 pub mod impact;
-pub mod json;
 pub mod modules;
 pub mod pages;
 pub mod provenance;
@@ -32,10 +31,9 @@ pub mod state;
 pub mod text;
 
 use facts::Facts;
-use json::Json;
 use provenance::Provenance;
 use spec_lang_ir::{DeclRef, Program};
-use state::FlowEdge;
+use spec_lang_wire::{Json, Object};
 use std::fmt;
 use std::path::Path;
 
@@ -159,8 +157,6 @@ impl std::error::Error for ViewError {}
 pub struct Inputs<'a> {
     /// `provenance.json` of generated projects, already read; empty for none.
     pub provenance: &'a [Provenance],
-    /// `@edge`s of `flow`s; empty until the IR carries flows.
-    pub flows: &'a [FlowEdge],
 }
 
 /// One generated file: a path with `/` separators, relative to the output folder.
@@ -236,7 +232,7 @@ pub fn diagram(
             }
         }
         DiagramKind::State => {
-            let machines = state::state_machines(f, inputs.flows);
+            let machines = state::state_machines(f);
             let chosen: Vec<&state::Machine> = match subject {
                 Some(_) => vec![pick(kind, subject, &machines, |m| &m.name)?],
                 None => machines.iter().collect(),
@@ -245,7 +241,7 @@ pub fn diagram(
                 Format::Mermaid => pick(kind, subject, &machines, |m| &m.name)?.to_mermaid(),
                 Format::PlantUml => chosen.iter().map(|m| m.to_plantuml()).collect::<Vec<_>>().join("\n"),
                 Format::Json => states_json(&chosen).pretty(),
-                Format::Markdown => pages::state_page(f, inputs.flows),
+                Format::Markdown => pages::state_page(f),
             }
         }
         DiagramKind::Sequence => {
@@ -310,43 +306,27 @@ pub fn diagram(
     })
 }
 
-fn states_json(machines: &[&state::Machine]) -> Json {
-    let nodes: usize = machines.iter().map(|m| m.node_count()).sum();
-    let edges: usize = machines.iter().map(|m| m.transitions.len()).sum();
-    Json::obj([
-        ("view", Json::str("state")),
-        (
-            "counts",
-            Json::obj([
-                ("machines", Json::count(machines.len())),
-                ("nodes", Json::count(nodes)),
-                ("edges", Json::count(edges)),
-            ]),
-        ),
-        ("machines", Json::Arr(machines.iter().map(|m| m.to_json()).collect())),
-    ])
+fn states_json(machines: &[&state::Machine]) -> Object {
+    let counts = Object::new()
+        .set("machines", machines.len())
+        .set("nodes", machines.iter().map(|m| m.node_count()).sum::<usize>())
+        .set("edges", machines.iter().map(|m| m.transitions.len()).sum::<usize>());
+    let machines: Json = machines.iter().map(|m| m.to_json()).collect();
+    Object::new().set("view", "state").set("counts", counts).set("machines", machines)
 }
 
-fn sequences_json(seqs: &[&sequence::Sequence]) -> Json {
-    let nodes: usize = seqs.iter().map(|s| s.participants.len()).sum();
-    let edges: usize = seqs.iter().map(|s| s.message_count()).sum();
-    Json::obj([
-        ("view", Json::str("sequence")),
-        (
-            "counts",
-            Json::obj([
-                ("sequences", Json::count(seqs.len())),
-                ("nodes", Json::count(nodes)),
-                ("edges", Json::count(edges)),
-            ]),
-        ),
-        ("sequences", Json::Arr(seqs.iter().map(|s| s.to_json()).collect())),
-    ])
+fn sequences_json(seqs: &[&sequence::Sequence]) -> Object {
+    let counts = Object::new()
+        .set("sequences", seqs.len())
+        .set("nodes", seqs.iter().map(|s| s.participants.len()).sum::<usize>())
+        .set("edges", seqs.iter().map(|s| s.message_count()).sum::<usize>());
+    let seqs: Json = seqs.iter().map(|s| s.to_json()).collect();
+    Object::new().set("view", "sequence").set("counts", counts).set("sequences", seqs)
 }
 
-fn impacts_json(f: &Facts<'_>, provenance: &[Provenance]) -> Json {
-    let all: Vec<Json> = (0..f.decls.len()).map(|i| impact::impact(f, i, provenance).to_json(false)).collect();
-    Json::obj([("view", Json::str("impact")), ("count", Json::count(all.len())), ("declarations", Json::Arr(all))])
+fn impacts_json(f: &Facts<'_>, provenance: &[Provenance]) -> Object {
+    let all: Json = (0..f.decls.len()).map(|i| impact::impact(f, i, provenance).to_json(false)).collect();
+    Object::new().set("view", "impact").set("count", f.decls.len()).set("declarations", all)
 }
 
 /// `view --as pseudo [<module>]`: one module, or every module that has a
@@ -389,7 +369,7 @@ pub fn bundle(program: &Program, title: &str, regenerate: &str, inputs: Inputs<'
     let mut files = Vec::new();
 
     let classes = class::class_diagram(f);
-    let machines = state::state_machines(f, inputs.flows);
+    let machines = state::state_machines(f);
     let machine_refs: Vec<&state::Machine> = machines.iter().collect();
     let seqs = sequence::test_sequences(f);
     let seq_refs: Vec<&sequence::Sequence> = seqs.iter().collect();
@@ -401,7 +381,7 @@ pub fn bundle(program: &Program, title: &str, regenerate: &str, inputs: Inputs<'
     files.push(File::new("class.md", pages::class_page(f)));
     files.push(File::new("class.puml", classes.to_plantuml()));
     files.push(File::new("class.json", classes.to_json().pretty()));
-    files.push(File::new("state.md", pages::state_page(f, inputs.flows)));
+    files.push(File::new("state.md", pages::state_page(f)));
     files.push(File::new("state.puml", machines.iter().map(|m| m.to_plantuml()).collect::<Vec<_>>().join("\n")));
     files.push(File::new("state.json", states_json(&machine_refs).pretty()));
     files.push(File::new("sequence.md", pages::sequence_page(f)));
@@ -417,8 +397,7 @@ pub fn bundle(program: &Program, title: &str, regenerate: &str, inputs: Inputs<'
     files.push(File::new("impact.json", impacts_json(f, inputs.provenance).pretty()));
     files.push(File::new("pseudo.md", pages::pseudo_page(f)));
 
-    let options =
-        site::SiteOptions { title, mermaid_src: MERMAID_SRC, provenance: inputs.provenance, flows: inputs.flows };
+    let options = site::SiteOptions { title, mermaid_src: MERMAID_SRC, provenance: inputs.provenance };
     let pages = site::site(f, &options);
     let site_pages = pages.len();
     files.extend(pages.into_iter().map(|p| File::new(format!("site/{}", p.path), p.contents)));

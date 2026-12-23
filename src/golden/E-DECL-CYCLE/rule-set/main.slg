@@ -1,0 +1,7 @@
+use tank;
+
+type Change = tank.up | Loss; //~ E-DECL-CYCLE
+type Loss = tank.down | Fault;
+type Fault = tank.leak | Change;
+
+law stays(t: Trace[Change]) = t.states.all(w => w.level >= 0);

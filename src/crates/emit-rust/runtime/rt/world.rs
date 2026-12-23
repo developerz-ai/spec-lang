@@ -1,0 +1,380 @@
+//! What happens between commits: calls from outside every rule, what waits for their end, the clock, and what a test makes
+//! go wrong. The states, and most of what changes them, are the program's own, in its module `kernel`; here is what no
+//! function of it says: what is one commit, and what comes next.
+
+use super::program::Program;
+use super::rng::{Rng, seed_for};
+use super::time::Time;
+use super::trace::Reply;
+use super::{Int, R, Show, fail, overflow, settle, stop, undo};
+use std::cell::Cell;
+use std::fmt::Debug;
+
+/// How many commits of one call may lose a race.
+const CONFLICTS: u32 = 5;
+/// How much may follow one call before it is taken for a circle.
+const SETTLE: u32 = 100_000;
+
+/// What a program says of what waits and of what falls due.
+pub trait Waits: Program {
+    /// What may run: an item of the queue, or a run of a task.
+    type Turn: Clone + Debug;
+    /// A delivery of an event, or a call that a run left behind, with the commit it comes from.
+    type Queued: Clone + Debug;
+    /// What falls due: a timer, a deadline, the end of a sleep.
+    type Falling: Clone + Debug;
+
+    fn between(&mut self) -> &mut Between<Self>;
+    fn counters(&self) -> Counters;
+    /// A write like one of a rule: a step that is put back puts it back.
+    fn set_counters(&mut self, counters: Counters);
+    fn now(&self) -> Time;
+    fn set_now(&mut self, now: Time);
+    /// Sets the time: each timer is due next at its first time after it.
+    fn set_time(&mut self, to: Time) -> R<()>;
+    /// What may run now, in order.
+    fn ready(&mut self) -> R<Vec<Self::Turn>>;
+    fn perform(&mut self, turn: Self::Turn) -> R<()>;
+    /// Calls whom an item of the queue waits for.
+    fn deliver(&mut self, queued: Self::Queued) -> R<()>;
+    /// The lane of a delivery, by its commit and its listener. A call that a run left behind has none.
+    fn lane(queued: &Self::Queued) -> Option<(Int, usize)>;
+    /// What falls due, the first first.
+    fn due(&mut self) -> R<Vec<(Time, Self::Falling)>>;
+    fn falls(what: &Self::Falling) -> Falls;
+    fn fall(&mut self, what: Self::Falling) -> R<()>;
+    /// A call from outside of a rule, or the start of a task.
+    fn begin(&mut self, event: Self::Event) -> R<()> {
+        called(self, event).map(|_| ())
+    }
+}
+
+/// The numbers of the world that no rule of the program writes.
+#[derive(Clone, Copy, Debug)]
+pub struct Counters {
+    pub commits: Int,
+    pub starts: Int,
+    pub ids: Int,
+    pub seed: Int,
+    pub words: Int,
+}
+
+/// A kind of what falls due.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Falls {
+    /// Of the rule with this number.
+    Timer(usize),
+    Deadline,
+    Wake,
+}
+
+/// Which half of a call to the outside is lost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Leg {
+    Reply,
+    Request,
+}
+
+impl Show for Leg {
+    fn show(&self) -> String {
+        if *self == Leg::Reply { "reply".into() } else { "request".into() }
+    }
+}
+
+/// How many of the next calls each fault hits.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Faults {
+    pub conflicts: u32,
+    pub requests: u32,
+    pub replies: u32,
+    pub twice: u32,
+}
+
+/// One thing that happened in a trace.
+#[derive(Clone, Debug)]
+pub struct Happened<P: Program> {
+    pub event: P::Event,
+    pub reply: Reply<P::Out>,
+    pub at: Time,
+    pub world: P::World,
+}
+
+/// What a trace adds to a run.
+#[derive(Clone, Debug)]
+pub struct Traced<P: Waits> {
+    pub steps: Vec<Happened<P>>,
+    /// The timers that fire, by the numbers of their rules.
+    pub fires: &'static [usize],
+    /// `Some`: a call to the outside may be lost; `Some(true)`: a crash may cut it off, too.
+    pub lossy: Option<bool>,
+    /// Deliveries that may come once more.
+    pub again: Vec<P::Queued>,
+}
+
+impl<P: Waits> Default for Traced<P> {
+    fn default() -> Self {
+        Traced { steps: Vec::new(), fires: &[], lossy: None, again: Vec::new() }
+    }
+}
+
+/// What a run of a check knows beside its world.
+#[derive(Clone, Debug)]
+pub struct Between<P: Waits> {
+    pub faults: Faults,
+    /// Where an order is drawn from; without it nothing overtakes.
+    pub order: Option<Rng>,
+    pub traced: Option<Traced<P>>,
+    /// The seed of the checks: every run of one has its own from it.
+    pub base: u64,
+    /// A test set the seed that words are drawn from.
+    pub seeded: bool,
+    /// The world is the end of another test's, and so is its seed.
+    pub goes_on: bool,
+}
+
+impl<P: Waits> Default for Between<P> {
+    fn default() -> Self {
+        Between { faults: Faults::default(), order: None, traced: None, base: 0, seeded: false, goes_on: false }
+    }
+}
+
+// ---- calls ----
+
+/// A call from outside every rule: one commit, or nothing at all.
+pub fn commit<P: Waits, T>(m: &mut P, call: impl Fn(&mut P) -> R<T>) -> R<T> {
+    let mut lost = 0;
+    while m.between().faults.conflicts > 0 {
+        undo::undone(m, &call)?;
+        m.between().faults.conflicts -= 1;
+        lost += 1;
+        if lost == CONFLICTS {
+            return Err(fail("Contended", Vec::new()));
+        }
+    }
+    let value = call(m)?;
+    committed(m);
+    Ok(value)
+}
+
+pub fn committed<P: Waits>(m: &mut P) {
+    let mut counters = m.counters();
+    counters.commits += 1;
+    m.set_counters(counters);
+}
+
+/// A call by a test: a commit, and then everything that it causes.
+pub fn call<P: Waits, T>(m: &mut P, call: impl Fn(&mut P) -> R<T>) -> R<T> {
+    let reply = settle(commit(m, call))?;
+    run_ready(m)?;
+    Ok(reply?)
+}
+
+/// A call that is a step of a trace.
+pub fn called<P: Waits>(m: &mut P, event: P::Event) -> R<Reply<P::Out>> {
+    called_with(m, |_| Ok(event.clone()))
+}
+
+/// The same where defaults stand for some arguments: they are evaluated in the commit of the call.
+pub fn called_with<P: Waits>(m: &mut P, event: impl Fn(&mut P) -> R<P::Event>) -> R<Reply<P::Out>> {
+    let bound = Cell::new(None);
+    let reply = settle(commit(m, |m| {
+        let event = event(m)?;
+        let out = m.call(&event);
+        bound.set(Some(event));
+        Ok(out??)
+    }))?;
+    if let Some(event) = bound.into_inner() {
+        happened(m, event, reply.clone());
+    }
+    Ok(reply)
+}
+
+/// The step of a trace that something was.
+pub fn happened<P: Waits>(m: &mut P, event: P::Event, reply: Reply<P::Out>) {
+    let at = m.now();
+    let world = m.between().traced.is_some().then(|| m.world().clone());
+    if let (Some(traced), Some(world)) = (&mut m.between().traced, world) {
+        traced.steps.push(Happened { event, reply, at, world });
+    }
+}
+
+// ---- the queue ----
+
+/// One of `n`: the first, unless an order is drawn.
+pub fn pick<P: Waits>(m: &mut P, n: usize) -> usize {
+    match &mut m.between().order {
+        Some(rng) if n > 1 => rng.count(n as u64),
+        _ => 0,
+    }
+}
+
+/// Runs what waits, and what that causes, until nothing does.
+pub fn run_ready<P: Waits>(m: &mut P) -> R<()> {
+    for _ in 0..SETTLE {
+        let mut ready = m.ready()?;
+        if ready.is_empty() {
+            return Ok(());
+        }
+        let n = pick(m, ready.len());
+        m.perform(ready.swap_remove(n))?;
+    }
+    Err(stop("E-RUNTIME", format!("{SETTLE} deliveries followed one call: an event that causes itself?")))
+}
+
+/// An item left the queue. In a trace a delivery may come once more, and the one of its lane before it no longer.
+pub fn taken<P: Waits>(m: &mut P, queued: &P::Queued) {
+    if let (Some(traced), Some(lane)) = (&mut m.between().traced, P::lane(queued)) {
+        traced.again.retain(|q| P::lane(q) != Some(lane));
+        traced.again.push(queued.clone());
+    }
+}
+
+// ---- time ----
+
+/// `clock.at(t)`: it is `t`, and nothing happened on the way.
+pub fn at<P: Waits>(m: &mut P, t: Time) -> R<()> {
+    if t.0 < 0 {
+        return Err(stop("E-CLAIM", "a time before the world began"));
+    }
+    m.set_time(t)
+}
+
+/// How many things may fall due in one advance of a trace. A test has no such end: it says how far time goes.
+const FALLEN: u32 = 100;
+
+/// `clock.advance(d)`: everything that falls due until then happens at its time.
+pub fn advance<P: Waits>(m: &mut P, d: Time) -> R<()> {
+    if d.0 < 0 {
+        return Err(stop("E-CLAIM", "time does not go back: `clock.advance` of less than nothing"));
+    }
+    let target = Time(m.now().0.checked_add(d.0).ok_or_else(overflow)?);
+    let mut fell = 0;
+    loop {
+        let due = what_is_due(m)?;
+        if due.first().is_none_or(|(at, _)| *at > target) {
+            return m.set_time(target);
+        }
+        first_due(m, due)?;
+        run_ready(m)?;
+        fell += 1;
+        if m.between().traced.is_some() && fell == FALLEN {
+            return Ok(());
+        }
+    }
+}
+
+/// `tasks.drain()`: time passes until no run sleeps.
+pub fn drain<P: Waits>(m: &mut P) -> R<()> {
+    run_ready(m)?;
+    loop {
+        let mut due = what_is_due(m)?;
+        if !due.iter().any(|(_, what)| P::falls(what) == Falls::Wake) {
+            let now = m.now();
+            return m.set_time(now);
+        }
+        due.retain(|(_, what)| !matches!(P::falls(what), Falls::Timer(_)));
+        first_due(m, due)?;
+        run_ready(m)?;
+    }
+}
+
+/// What falls due and may: a trace has only some of the timers.
+pub fn what_is_due<P: Waits>(m: &mut P) -> R<Vec<(Time, P::Falling)>> {
+    let mut due = m.due()?;
+    if let Some(traced) = &m.between().traced {
+        due.retain(|(_, what)| !matches!(P::falls(what), Falls::Timer(rule) if !traced.fires.contains(&rule)));
+    }
+    Ok(due)
+}
+
+/// Does the first thing that is due. Of several at one time a test does the first in the source: it has one story. A
+/// trace has all of them.
+pub fn first_due<P: Waits>(m: &mut P, mut due: Vec<(Time, P::Falling)>) -> R<()> {
+    let Some((first, _)) = due.first() else { return Ok(()) };
+    let tied = due.iter().take_while(|(at, _)| at == first).count();
+    let n = if m.between().traced.is_some() { pick(m, tied) } else { 0 };
+    let (at, what) = due.swap_remove(n);
+    let now = m.now().max(at);
+    m.set_now(now);
+    m.fall(what)
+}
+
+/// The rule of a timer. It is no step of a trace when it changed nothing, refused nothing and made nothing run.
+pub fn fire<P: Waits>(m: &mut P, event: impl Fn(&mut P) -> R<P::Event>) -> R<()> {
+    let Some(steps) = m.between().traced.as_ref().map(|t| t.steps.len()) else {
+        return called_with(m, event).map(drop);
+    };
+    let (world, ready) = (m.world().clone(), m.ready()?.len());
+    let reply = called_with(m, event)?;
+    if reply.is_ok()
+        && world == *m.world()
+        && ready == m.ready()?.len()
+        && let Some(traced) = &mut m.between().traced
+    {
+        traced.steps.truncate(steps);
+    }
+    Ok(())
+}
+
+/// The rule of a deadline has moved its place.
+pub fn passed<P: Waits>(m: &mut P, event: P::Event, reply: P::Out) {
+    committed(m);
+    happened(m, event, Ok(reply));
+}
+
+// ---- what only a test says ----
+
+/// `store.conflict(n)`.
+pub fn conflict<P: Waits>(m: &mut P, n: Int) -> R<()> {
+    more(&mut m.between().faults.conflicts, n)
+}
+
+/// `net.duplicate(n)`.
+pub fn duplicate<P: Waits>(m: &mut P, n: Int) -> R<()> {
+    more(&mut m.between().faults.twice, n)
+}
+
+/// `net.drop(n, leg)`.
+pub fn lose<P: Waits>(m: &mut P, n: Int, leg: Leg) -> R<()> {
+    let faults = &mut m.between().faults;
+    more(if leg == Leg::Reply { &mut faults.replies } else { &mut faults.requests }, n)
+}
+
+fn more(fault: &mut u32, n: Int) -> R<()> {
+    let sum = u32::try_from(n).ok().and_then(|n| fault.checked_add(n));
+    *fault = sum.ok_or_else(|| stop("E-CLAIM", "a count of faults is from 0 to 2^32 - 1"))?;
+    Ok(())
+}
+
+/// `random.seed(n)`.
+pub fn seed<P: Waits>(m: &mut P, n: Int) {
+    let counters = m.counters();
+    m.set_counters(Counters { words: n & Int::from(u64::MAX), ..counters });
+    m.between().seeded = true;
+}
+
+// ---- runs ----
+
+/// Gives the world of a run its seed, unless another handed its own on: run `i` of what `name` says.
+pub fn seed_world<P: Waits>(m: &mut P, name: &str, i: u32) {
+    if m.between().goes_on {
+        return;
+    }
+    let seed = Int::from(seed_for(m.between().base, &format!("{name}#world"), i.into()));
+    let counters = m.counters();
+    let words = if m.between().seeded { counters.words } else { seed };
+    m.set_counters(Counters { seed, words, ..counters });
+}
+
+/// What is drawn from here on begins at `seed`, and identities are counted from `ids`.
+pub fn chance_from<P: Waits>(m: &mut P, seed: u64, ids: u64) {
+    let counters = m.counters();
+    m.set_counters(Counters { words: seed.into(), ids: ids.into(), ..counters });
+}
+
+/// A run of a test begins, whose name has its arguments: `shop.sells(3, _)`.
+pub fn test<P: Waits>(m: &mut P, name: &str) {
+    seed_world(m, name, 0);
+    let order = seed_for(m.between().base, &format!("{name}#order"), 0);
+    m.between().order = Some(Rng::new(order));
+}

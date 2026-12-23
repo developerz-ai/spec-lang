@@ -84,8 +84,8 @@ pub fn bounding_box(d: &Data) -> R<BoundingBox> {
 pub fn cube(d: &Data) -> R<(Vector3, [f32; 3])> {
     let [lo, hi] = fields(d)?[..] else { return Err(mismatch("a box of two vectors")) };
     let (lo, hi) = (lengths(lo)?, lengths(hi)?);
-    let centre = |i: usize| Ok(exact(lo[i] + hi[i])? / 512.0);
-    let size = |i: usize| Ok(exact(hi[i] - lo[i])? / 256.0);
+    let centre = |i: usize| -> R<f32> { Ok(exact(lo[i] + hi[i])? / 512.0) };
+    let size = |i: usize| -> R<f32> { Ok(exact(hi[i] - lo[i])? / 256.0) };
     Ok((Vector3 { x: centre(0)?, y: centre(1)?, z: centre(2)? }, [size(0)?, size(1)?, size(2)?]))
 }
 

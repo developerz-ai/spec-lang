@@ -1,6 +1,6 @@
 // The spec-lang runtime of the TypeScript printer: the world a rule changes, and what a trace records of it.
 
-import { type Failure, outcome } from "./failure.ts";
+import { Failure, outcome } from "./failure.ts";
 import { anyType, compareAny, type Field, ListType, TupleType, Type } from "./types.ts";
 
 /** Everything a rule may change: the states, and what each effect handler keeps. */
@@ -31,13 +31,19 @@ export function atomic<T>(w: Machine, body: () => T): T {
 }
 
 /** One parameter of a rule, as a trace generator and a library's runtime read it. */
-export interface ParamInfo {
+export interface ParamInfo<W = never> {
   readonly name: string;
   /** Its declared type: ranges and claims included. */
   readonly type: Type;
   readonly hasDefault: boolean;
   /** The default, when it reads nothing: no earlier parameter, no state. */
   readonly default?: () => unknown;
+  /** Any other default, of a program in which something waits: from the world and the arguments before it. */
+  readonly fills?: (w: W, a: readonly unknown[]) => unknown;
+  /** No program declares it, as with a deadline: no draw has its value in reach. */
+  readonly unseen?: true;
+  /** As those of a field. */
+  readonly labels?: number;
 }
 
 /** A library's note or trigger: `cli("add")`, `tick(60Hz)`. */
@@ -61,7 +67,7 @@ export interface RuleInfo<W = never> {
   /** The last part of the module's path, as an event shows it. */
   readonly module: string;
   readonly why: string | undefined;
-  readonly params: readonly ParamInfo[];
+  readonly params: readonly ParamInfo<W>[];
   readonly result: Type;
   readonly triggers: readonly Note[];
   /** The rule's write set is empty: it reads the world and changes nothing in it. */
@@ -91,6 +97,8 @@ export interface Step<V> {
   readonly reply: Reply;
   readonly before: V;
   readonly after: V;
+  /** When it happened, since the world began. */
+  readonly at: bigint;
 }
 
 export interface Trace<V> {
@@ -105,10 +113,26 @@ const okTypes = new WeakMap<Reply, Type>();
 /** A rule called from outside: its reply, `Err` for a refusal. A stop is not a reply: it propagates. */
 export function reply<W>(rule: RuleInfo<W>, w: W, args: readonly unknown[]): Reply {
   const r = outcome(() => rule.call(w, args));
-  if (!r.ok) return { kind: "Err", error: failureValue(r.failure) };
-  const value: Reply = { kind: "Ok", value: r.value };
-  okTypes.set(value, rule.result);
-  return value;
+  return replied(rule, r.ok ? { kind: "Ok", value: r.value } : { kind: "Err", error: failureValue(r.failure) });
+}
+
+/** What a call of the rule came to, as its reply: one that knows the type of its value. */
+export function replied<W>(rule: RuleInfo<W>, reply: Reply): Reply {
+  if (reply.kind === "Ok") okTypes.set(reply, rule.result);
+  return reply;
+}
+
+/** Whether the call is one of the rule with this id, whose parameters have the types `A`. */
+export function isCall<A extends readonly unknown[]>(e: Event, id: string): e is Event & { readonly args: A } {
+  return e.rule.id === id;
+}
+
+/** Whether the failure has this name, and so data of the types `D`. */
+export function isError<D extends readonly unknown[]>(
+  e: FailureValue,
+  name: string,
+): e is FailureValue & { readonly data: D } {
+  return e.name === name;
 }
 
 /** The types of a failure's data, by the data. */
@@ -117,6 +141,11 @@ const dataTypes = new WeakMap<readonly unknown[], readonly Type[]>();
 export function failureValue(f: Failure): FailureValue {
   dataTypes.set(f.data, f.types as readonly Type[]);
   return { name: f.failure, data: f.data };
+}
+
+/** The failure itself, to go on as one. */
+export function failureOf(v: FailureValue): Failure {
+  return new Failure(v.name, v.data, dataTypes.get(v.data));
 }
 
 function sign(n: number): number {

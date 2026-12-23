@@ -1,0 +1,13 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    warning  1 warning
+  warning[W-LINT-EFFECT-UNUSED]: `@uses` lists `log.write`, but the body never has that effect
+    --> <dir>/main.slg:7:10-7:13  in main.buy
+    |
+  7 | pub rule buy(no: Int, who: Text) = { //~ W-LINT-EFFECT-UNUSED
+    |          ^^^
+     = edit: replace `@uses(seats[no].write, log.write)` with `@uses(seats[no].write)` at 6:1
+  main
+    pass    test     bought                example
+test    ok       seed 0
+1 check: 1 passed, 0 failed, 0 blocked

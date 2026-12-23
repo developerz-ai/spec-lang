@@ -1,0 +1,95 @@
+// world-ids pins: `Id.fresh()` is an id that nobody has. No two of a world are equal, whatever `random.seed` says, and none
+// is one that a test writes by hand; what it is an id of, the place says that it goes to. A commit that loses and a child
+// of a `@given` test go on in the one row. Which id it is means nothing, so no check here says one.
+
+type Ticket(by: Text, after: Option[Id[Ticket]] = none);
+state tickets: Map[Id[Ticket], Ticket];
+state last: Option[Id[Ticket]];
+
+@why("the id is new, so the entry is")
+@uses(tickets[Id.fresh()].write, last.write, random.read)
+pub rule open(by: Text) -> Id[Ticket] = {
+  let id = Id.fresh();
+  tickets[id] = Ticket(by, after: last);
+  last = Some(id);
+  return id;
+}
+
+@why("takes an id, and then everything back")
+@fails(Dropped)
+@uses(tickets[Id.fresh()].write, last.write, random.read)
+pub rule open_and_drop() = {
+  open("nobody");
+  fail Dropped;
+}
+
+@why("writes nothing: the type it gives says what the id is of")
+@uses(random.read)
+pub rule spare() -> Id[Ticket] = Id.fresh();
+
+@why("two in one step")
+@uses(random.read)
+pub rule pair() -> (Id[Ticket], Id[Ticket]) = (Id.fresh(), Id.fresh());
+
+test each_is_new = {
+  for i in 1..=40 { open("ana"); }
+  assert tickets.size == 40;
+}
+
+test none_is_written_by_hand(n: 0..=1000) = {
+  open("ana");
+  assert not (Id(n) in tickets);
+}
+
+test it_is_found_again = {
+  let first = open("ana");
+  let second = open("bo");
+  assert tickets[first].by == "ana" and tickets[second].after == Some(first);
+  assert "{first}" != "{second}";
+}
+
+test two_in_one_step = {
+  match pair() {
+    (a, b) => { assert a != b and spare() != a; }
+  }
+}
+
+test a_seed_does_not_start_them_again = {
+  random.seed(7);
+  let a = spare();
+  random.seed(7);
+  assert spare() != a;
+}
+
+test a_refused_rule_leaves_none = {
+  open_and_drop() -> fail Dropped;
+  assert tickets.size == 0;
+  open("ana");
+  assert tickets.size == 1;
+}
+
+test a_commit_that_loses_runs_again = {
+  store.conflict(4);
+  let id = open("ana");
+  assert tickets.size == 1 and id in tickets;
+}
+
+test a_parent = {
+  open("ana");
+  open("bo");
+}
+
+@given(a_parent)
+test a_child_goes_on = {
+  let id = open("cy");
+  assert tickets.size == 3 and tickets[id].by == "cy";
+}
+
+test an_id_of_what_has_no_type = {
+  let a: Id[Parcel] = Id.fresh();
+  let b: Id[Parcel] = Id.fresh();
+  assert a != b;
+}
+
+law none_is_given_twice(t: Trace[open]) =
+  t.steps.all(s => s.after.tickets.size == s.before.tickets.size + 1);

@@ -1,0 +1,25 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    law      never_shared (t: Trace[alloc | release])      sampled(1 traces of up to 40 steps, 0 from lawful worlds)
+        failure[F-LAW]: law never_shared is false after 2 calls from a reached world
+          --> <dir>/main.slg:9:3-9:73  in main.never_shared
+          |
+        9 |   t.states.all(s => s.live(Frame).distinct().size == s.live(Frame).size); //~ F-LAW
+          |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = counterexample, shrunk from 45 calls to 2 calls
+               start    main.used = Set(), live(main.Frame) = [0]
+               reached  let frame1 = main.alloc(); // 0
+               call 1   let frame2 = main.alloc(); // 0   <- broke here
+               changed  live(main.Frame): [0] -> [0, 0]
+               as a test:
+                 test never_shared_counterexample = {
+                   let frame1 = alloc(); // 0
+                   // the trace starts here
+                   let frame2 = alloc(); // 0
+                   // what the law asks here has no short form in a test: say it with `assert`
+                 }
+           = trace 0 of 200, seed 1836578451064566571 (base seed 0)
+test    failure  seed 0; 200 traces of up to 40 calls a law
+1 check: 0 passed, 1 failed, 0 blocked

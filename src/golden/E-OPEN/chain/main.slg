@@ -1,0 +1,5 @@
+// Each says less than it seems: `1 != 2 != 1` would hold.
+fn distinct(a: Int, b: Int, c: Int) -> Bool = a != b != c; //~ E-OPEN
+fn peak(a: Int, b: Int, c: Int) -> Bool = a < b > c; //~ E-OPEN
+fn known(k: Int, m: Map[Int, Int]) -> Bool = 1 <= k in m; //~ E-OPEN
+fn inside(k: Int) -> Bool = 1 <= k < 9 and 9 > k >= 1 and k == k <= k;

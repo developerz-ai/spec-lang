@@ -1,0 +1,3 @@
+type Page(no: Int);
+pub fn number(p: ref Page) -> Int = p.no; //~ E-ALTITUDE
+pub rule drop(p: own Page) = { assert p.no == 0; } //~ E-ALTITUDE

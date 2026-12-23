@@ -1,0 +1,24 @@
+type Cup(size: Int; milk: Bool); //~ E-PARSE
+
+state cups: List[Cup];
+
+fn first(cup: Cup?) -> Int = 1; //~ E-PARSE
+
+const patience: Time = 5 minutes; //~ E-PARSE
+
+rule buy(size: Int) = {
+  if (size > 0) cups.push(Cup(size, milk: false)); //~ E-PARSE
+}
+
+fn more(xs: List[Int]) -> List[Int] = [...xs, 1]; //~ E-PARSE
+
+fn larger(cup: Cup) -> Cup = Cup(...cup, size: 9); //~ E-PARSE
+
+test buys = {
+  buy(1);
+  assert cups.size == 1, "one cup"; //~ E-PARSE
+}
+
+test refuses = {
+  assert first(none) == fail Missing; //~ E-PARSE
+}

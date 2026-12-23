@@ -1,0 +1,63 @@
+// errors-with-data pins: the error of a `@guard` clause may carry data, evaluated only where the clause says no, in the
+// scope of the clauses before it. A record type of the error's name declares its fields; without one the data is what is
+// written. A test compares the data it writes and no more.
+
+type Item = 1..=3;
+
+@why("asked for more than there is")
+type SoldOut(item: Item, left: Int);
+
+state stock: Map[Item, Int] = Map(1 -> 5, 2 -> 0);
+state asked: Int = 0;
+
+@guard(item in stock else Unknown(item))
+@guard(stock.get(item).is(Some(left)) else Never)
+@guard(left >= n else SoldOut(item, left: left), left - n >= 1 else LastOne(left - n, "kept"))
+rule reserve(item: Item, n: 1..=9) -> Int = {
+  stock[item] = left - n;
+  asked = asked + 1;
+  return left - n;
+}
+
+// The data would fail on an empty list, and there it is asked for: the clause fails with what the data fails with.
+@guard(xs.size > 2 else Short(xs[0]))
+rule third(xs: List[Int]) -> Int = {
+  return xs[2];
+}
+
+rule reserve_or_none(item: Item, n: 1..=9) -> Int = {
+  return match try_call(reserve(item, n: n)) {
+    Ok(left) => left;
+    Err(SoldOut(_, left)) => 0 - left;
+    Err(_) => -100;
+  }
+}
+
+test each_clause_says_what_it_knows = {
+  reserve(3, n: 1) -> fail Unknown(3);
+  reserve(2, n: 1) -> fail SoldOut(2, left: 0);
+  reserve(1, n: 7) -> fail SoldOut(1, left: 5);
+  reserve(1, n: 5) -> fail LastOne;
+  reserve(1, n: 5) -> fail LastOne(0, "kept");
+  reserve(1, n: 2) -> 3;
+  assert stock[1] == 3 and asked == 1;
+}
+
+test the_data_is_a_value = {
+  assert reserve_or_none(1, n: 6) == -5;
+  assert reserve_or_none(3, n: 6) == -100;
+  assert reserve_or_none(1, n: 1) == 4;
+}
+
+test the_data_may_fail = {
+  third([4]) -> fail Short(4);
+  third([]) -> fail Missing;
+  third([4, 5, 6]) -> 6;
+}
+
+test other_data_is_another_refusal = {
+  reserve(1, n: 7) -> fail SoldOut(1, left: 4);
+}
+
+law a_refusal_says_what_is_left(t: Trace[reserve], item: Item) =
+  t.steps.all(s => s.reply.is(Err(SoldOut(i, left))) implies s.before.stock[i] == left);

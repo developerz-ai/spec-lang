@@ -1,0 +1,2 @@
+@allows(module)
+kind room { state this: Int = 0; lamp ceiling; } //~ E-KIND-UNKNOWN

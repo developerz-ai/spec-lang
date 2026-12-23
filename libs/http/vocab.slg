@@ -1,0 +1,10 @@
+// http: what somebody outside may ask for over the web.
+
+@why("where it is asked for, from the first slash on: \"/orders/pay\"")
+pub type Path = Text where self.starts_with("/");
+
+handler http {
+  @why("sent to this path by somebody outside; what the rule takes is what they sent, and `by` is who they are")
+  @allows(on)
+  note post(path: Path);
+}
