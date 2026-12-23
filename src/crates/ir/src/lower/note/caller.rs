@@ -5,7 +5,7 @@ use super::args::Takes;
 use crate::error::IrError;
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
-use crate::lower::decl::{clause_error, refusal};
+use crate::lower::decl::refusal;
 use crate::program::Guard;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -41,7 +41,7 @@ impl Lowerer {
                 .with_expected("@access(condition else Error)", self.prog.snippet(clause.span)));
         }
         let (cond, error) = match &clause.kind {
-            AK::Else(cond, err) => (&**cond, clause_error(err)?),
+            AK::Else(cond, err) => (&**cond, self.clause_error(cx, err)?),
             _ => (clause, refusal(DENIED, clause.span)),
         };
         let cond = self.lower_condition(cx, cond).map_err(|e| self.without_caller(e))?;

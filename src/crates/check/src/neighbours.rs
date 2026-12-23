@@ -9,7 +9,8 @@ use spec_lang_syntax::Span;
 pub(crate) fn unnamed_neighbours(p: &Program, out: &mut Vec<Diag>) {
     for d in p.own() {
         let mut calls = Vec::new();
-        let mut met = |e: &Expr| calls.extend(swappable(p, e));
+        let written = |e: &Expr| e.span.file == p.info(d).span.file;
+        let mut met = |e: &Expr| calls.extend(swappable(p, e).filter(|_| written(e)));
         exprs_of(p, d).into_iter().for_each(|e| walk_expr(p, e, &mut met));
         if let DeclRef::Test(t) = d {
             walk_block(p, &p.test(t).body, &mut met);

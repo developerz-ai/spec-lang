@@ -30,6 +30,8 @@ pub struct Edges {
     pub choices: Vec<Choice>,
     /// The table to paste: rows of its own `@cases` for a `fn`, a test for a rule.
     pub table: Vec<String>,
+    /// The use of a kind that stands for it, `counter seats`: its text is the kind's, so no table goes beside it.
+    pub part_of: Option<String>,
     /// The states of other modules without which some of the calls are not made: no test beside it can give them.
     pub out_of_reach: Vec<String>,
     /// The calls it began from, and what they were drawn with.
@@ -106,13 +108,16 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
             is_edge: sides.at.is_some(),
         }
     };
-    let (table, out_of_reach) = table::of(p, d, params, &rows_of(&shown, &sides), &|case| look.world(case));
+    let part_of = p.expansion(d).filter(|_| p.is_part(d)).map(|x| format!("{} {}", x.word, x.name));
+    let rows = if part_of.is_some() { Vec::new() } else { rows_of(&shown, &sides) };
+    let (table, out_of_reach) = table::of(p, d, params, &rows, &|case| look.world(case));
     Ok(Edges {
         decl: p.qualified(p.info(d)),
         kind: p.kind_of(d),
         at: p.location(p.info(d).span).to_string(),
         choices: shown.iter().map(choice).collect(),
         table,
+        part_of,
         out_of_reach,
         runs,
         seed: config.seed,

@@ -675,6 +675,31 @@ test what_is_done_stays_done = {
 }
 ```
 
+## `kind`
+
+> A `kind` is the declarations that a use of it stands for, written as they would stand in the module:
+
+```slg
+use errors;
+
+state held: Map[Int, Text];
+
+// A use of the kind `error`: `Taken`, `Taken.status`, `Taken.cause` and more.
+@status(409)
+error Taken(seat: Int) = "seat {seat} is held";
+
+rule hold(seat: Int, who: Text) = {
+  if seat in held { fail Taken(seat); }
+  held[seat] = who;
+}
+
+test a_refusal_says_what_it_is = {
+  hold(7, who: "ana");
+  hold(7, who: "bob") -> fail Taken(7);
+  assert Taken.status == 409 and Taken.cause(7) == "seat 7 is held";
+}
+```
+
 ## `foreign`
 
 > foreign: evidence starts at assumed

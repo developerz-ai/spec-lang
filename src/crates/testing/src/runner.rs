@@ -133,7 +133,8 @@ impl<'p> Runner<'p> {
     }
 
     fn judged(&self, check: Check, ended: Ended, traces: Traces, start: &Stopwatch) -> Judged {
-        let Ended { status, diag, found, digest, pending } = ended;
+        let Ended { status, mut diag, found, digest, pending } = ended;
+        diag.iter_mut().for_each(|d| self.prog.blame(d));
         let evidence = match diag.as_ref().filter(|d| d.code == "B-FOREIGN") {
             Some(d) => Evidence::Assumed(d.found.clone().unwrap_or_else(|| "foreign".to_string())),
             None => Evidence::of(self.prog, check, &self.ctx.cfg, traces),

@@ -1,0 +1,43 @@
+parse   ok       
+check   error    8 errors
+  error[E-LIB-FORM]: this use has no `@loud`: read its `by` where `given(loud)` holds
+    --> <dir>/house.slg:8:37-8:39  in main.a
+    |
+  8 | kind plain { const this: Int = loud.by; } //~ E-LIB-FORM
+    |                                     ^^
+  error[E-LIB-FORM]: two declarations of this kind are called `size`
+    --> <dir>/house.slg:11:62-11:66  in main.b
+     |
+  11 | kind twice { const this: Int = 1; const size: Int = 2; const size: Int = 3; } //~ E-LIB-FORM
+     |                                                              ^^^^
+  error[E-LIB-FORM]: the data of a use stands where parameters or arguments do: `fn cause(data)`, `this(data)`
+    --> <dir>/house.slg:14:50-14:54  in main.c
+     |
+  14 | kind bare(data: List[Field]) { const this: Int = data; } //~ E-LIB-FORM
+     |                                                  ^^^^
+  error[E-LIB-FORM]: a text of a template holds no part of the use: give that to a `fn` of the library, whose text holds it
+    --> <dir>/house.slg:17:60-17:64  in main.d
+     |
+  17 | kind hole(data: List[Field]) -> Int { const this: Text = "{body}"; } //~ E-LIB-FORM
+     |                                                            ^^^^
+  error[E-LIB-FORM]: `body` is a part of the use here, so nothing else goes by that name
+    --> <dir>/house.slg:20:69-20:73  in main.e
+     |
+  20 | kind taken(data: List[Field]) -> Int { fn this(data) -> Int = { let body = 1; return body; } } //~ E-LIB-FORM
+     |                                                                     ^^^^
+  error[E-LIB-FORM]: whether a use has this part is known where the use stands
+    --> <dir>/house.slg:23:38-23:46  in main.f
+     |
+  23 | kind late(data: List[Field]) { @when(size > 1) const this: Int = 1; } //~ E-LIB-FORM
+     |                                      ^^^^^^^^
+  error[E-LIB-FORM]: no use of a kind stands for an `app`
+    --> <dir>/house.slg:26:21-26:24  in main.g
+     |
+  26 | kind holds_an_app { app this(rules: []); } //~ E-LIB-FORM
+     |                     ^^^
+     = expected type, const, state, fn, rule, law, test, event, found app
+  error[E-LIB-FORM]: `given` takes a note that may stand on an `asks`
+    --> <dir>/house.slg:29:32-29:44  in main.h
+     |
+  29 | kind asks { const this: Bool = given(quiet); } //~ E-LIB-FORM
+     |                                ^^^^^^^^^^^^

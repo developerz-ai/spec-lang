@@ -42,7 +42,9 @@ fn rules_of(p: &Program, named: &BTreeSet<DeclRef>) -> BTreeSet<DeclRef> {
 fn the_graph_is_what_the_words_say() {
     let mut refs = 0;
     for p in programs() {
-        for d in p.modules.iter().skip(1).flat_map(|m| &m.decls) {
+        // The words that a use of a kind leans on are its own and those of the template.
+        let whole = |d: &&DeclRef| p.expansion(**d).is_none();
+        for d in p.modules.iter().skip(1).flat_map(|m| &m.decls).filter(whole) {
             let name = p.qualified(p.info(*d));
             let named = named(&p, *d);
             let to = refs_of(&p, *d).into_iter().filter_map(|r| match r.to {
@@ -59,7 +61,11 @@ fn the_graph_is_what_the_words_say() {
             for to in named.difference(&graph).filter(|to| own(to)) {
                 let set = matches!(to, DeclRef::Type(t) if matches!(p.ty(*t).def, TypeDef::Rules(_)));
                 let effect = matches!(to, DeclRef::State(_) | DeclRef::Event(_));
-                assert!(set || effect, "{name}: {} is not in the graph", p.info(*to).name);
+                // `Taken.status` names the use too, and leans on that part.
+                let of_part = p.expansion(*to).is_some_and(|x| x.parts.iter().any(|(_, part)| graph.contains(part)));
+                // Where a note may stand is said in words.
+                let place = matches!(to, DeclRef::Kind(_));
+                assert!(set || effect || of_part || place, "{name}: {} is not in the graph", p.info(*to).name);
             }
             refs += graph.len();
         }

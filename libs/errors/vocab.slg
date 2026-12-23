@@ -1,0 +1,35 @@
+// errors: a refusal the caller can act on. `error Taken(seat: Int) = "seat {seat} is held";` is raised with
+// `fail Taken(7)` or behind the `else` of a guard, and is `Taken.code`, `Taken.status`, `Taken.retryable`,
+// `Taken.cause(..)` and, where it is written, `Taken.fix(..)` for whoever answers with it.
+
+use vocab;
+
+@why("the status on the wire, the same on every surface")
+@allows(error)
+note status(code: 400..=599);
+
+@why("what the caller does next; it may name the data of the error")
+@allows(error)
+note fix(text: Expr[Text]);
+
+@why("the same call may be tried again unchanged")
+@allows(error)
+note retryable();
+
+@why("a failure with a cause, one status and a stable code")
+@allows(module)
+kind error(data: List[Field]) -> Text {
+  pub type this(data);
+
+  @why("stable: the module and the name")
+  pub const code: Text = path(this);
+
+  pub const status: Int = if given(status) then status.code else status_of(raised(this));
+
+  pub const retryable: Bool = given(retryable);
+
+  pub fn cause(data) -> Text = body;
+
+  @when(given(fix))
+  pub fn fix(data) -> Text = fix.text;
+}

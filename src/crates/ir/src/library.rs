@@ -105,7 +105,8 @@ impl LibPath {
 pub struct Library {
     pub name: String,
     pub from: LibFrom,
-    /// SHA-256 over the name and the text of each of its files: all that a word of it can mean.
+    /// SHA-256 over the name and the text of each of its files, and the hashes of the libraries it uses: all that a word
+    /// of it can mean.
     pub hash: [u8; 32],
     /// The module its declarations and its words are in.
     pub module: ModuleId,

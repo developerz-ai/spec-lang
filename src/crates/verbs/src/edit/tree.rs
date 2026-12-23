@@ -4,7 +4,7 @@
 use super::refused::{error, unread};
 use crate::project::module_of;
 use spec_lang_diag::Diag;
-use spec_lang_ir::{Texts, nearest};
+use spec_lang_ir::{CORE_KINDS, Texts, nearest};
 use spec_lang_syntax::lexer::lex_from;
 use spec_lang_syntax::token::{Punct, Token, TokenKind};
 use spec_lang_syntax::{Diagnostic, FileId, Span, ast, parse_all};
@@ -126,6 +126,13 @@ impl Tree {
     /// The error of a name that [`Tree::find`] does not find.
     pub(crate) fn unknown(&self, name: &str, others: &[String]) -> Diag {
         if others.is_empty() {
+            if let Some((of, _)) = name.rsplit_once('.')
+                && let Ok(Found::Decl(at)) = self.find(of)
+                && let Some(kind) = self.decl(&at).map(|d| d.kind.dotted())
+                && !CORE_KINDS.contains(&kind.as_str())
+            {
+                return error(name, format!("`{name}` is what `{kind} {of}` stands for: change that, or the kind"));
+            }
             let modules = self.files.iter().map(|f| f.module.clone());
             let all = self.decls().into_iter().map(|(_, n)| n).chain(modules);
             // As much of a whole name as was asked for: `board.don` is near `board.done`, not near `todo.board.done`.

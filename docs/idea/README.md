@@ -68,7 +68,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; the engine runs it, the printers refuse it | yes | world-events |
 | `flow` with `@edge`, `via:` and `by:`; the engine runs it, the printers refuse it | yes | access-flow-edges |
 | `after:` on an `@edge`; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/edge-after, E-UNSUPPORTED/flow-in-a-list |
-| `kind`, and a note that stands for declarations | refused | E-UNSUPPORTED/kind-kind, E-UNSUPPORTED/note-template |
+| `kind`: a library's, or of a module of the program | yes | vocab-errors, vocab-own-kind |
+| in the template of a `kind`: a `handler`, type parameters, kinds of others, a local called as one in a use | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/local-of-a-template |
+| a note that stands for declarations | refused | E-UNSUPPORTED/note-template |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
 | domain kinds: `entity`, `query`, `page`, `layout` | refused | E-KIND-UNKNOWN/domain-kind |

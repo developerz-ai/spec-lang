@@ -2,9 +2,9 @@
 //! program is still refused ([`Lowerer::core`]).
 
 use super::cx::R;
-use super::library::form;
+use super::library::{Role, form};
 use super::scope::Binding;
-use super::{Entry, Lowerer};
+use super::{Entry, Lowerer, Tree};
 use crate::core::{CoreHead, CoreIds, CoreSig, CoreTable};
 use crate::error::IrError;
 use crate::ids::*;
@@ -28,7 +28,7 @@ const FILES: [(&str, &str); 2] = [
 
 /// `libs/core`, parsed.
 pub(super) struct CoreSource {
-    vocab: Arc<ast::File>,
+    vocab: Tree,
     members: ast::File,
     hash: [u8; 32],
 }
@@ -47,7 +47,7 @@ impl CoreSource {
             tree
         });
         if errors.is_empty() {
-            Ok(CoreSource { vocab: Arc::new(vocab), members, hash: hash.finish() })
+            Ok(CoreSource { vocab: Tree::new(CORE, Arc::new(vocab), Role::Module), members, hash: hash.finish() })
         } else {
             Err(errors)
         }
@@ -69,9 +69,9 @@ impl Lowerer {
             ..CoreIds::default()
         };
         self.prog.core.library = library(source.hash);
-        self.prog.modules[CORE.index()].ast = Some(source.vocab.clone());
+        self.prog.modules[CORE.index()].ast = Some(source.vocab.file.clone());
         self.core = true;
-        let entries = self.declare_module(CORE, &source.vocab);
+        let entries = self.declare_module(&source.vocab);
         self.core = false;
         entries
     }

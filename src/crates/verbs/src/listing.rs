@@ -12,7 +12,8 @@ const FORM: usize = 80;
 pub struct Listed {
     pub module: String,
     pub decl: String,
-    pub kind: &'static str,
+    /// The word it is declared with: `rule`, or a kind of a library.
+    pub kind: String,
     pub is_pub: bool,
     /// As it is written, without its notes and its body: `hold(n: SeatNo) -> Time`, `Seat = Free | Sold(to: Person)`.
     pub form: String,
@@ -28,14 +29,15 @@ pub(crate) fn listing(p: &Program, name: Option<&str>) -> Option<Vec<Listed>> {
     }
     let own = p.own().filter(|d| {
         let module = p.info(*d).module;
-        p.module(module).library.is_none() && modules.as_ref().is_none_or(|m| m.contains(&module))
+        let named = modules.as_ref().is_none_or(|m| m.contains(&module));
+        p.module(module).library.is_none() && named && !p.is_part(*d)
     });
     Some(own.map(|d| listed(p, d)).collect())
 }
 
 fn listed(p: &Program, d: DeclRef) -> Listed {
     let info = p.info(d);
-    let kind = p.kind_of(d);
+    let kind = p.written_kind(d);
     let text = p.snippet(info.span);
     let name_at = info.name_span.lo.saturating_sub(info.span.lo) as usize;
     let written = text.get(name_at..).unwrap_or(&info.name);
@@ -45,7 +47,7 @@ fn listed(p: &Program, d: DeclRef) -> Listed {
     Listed {
         module: p.module(info.module).name.clone(),
         decl: p.qualified(info),
-        kind,
+        kind: kind.to_string(),
         is_pub: info.is_pub,
         form: cut(form),
         why: info.why.clone(),
@@ -77,7 +79,7 @@ impl Listed {
     pub(crate) fn json(&self) -> Object {
         Object::new()
             .set("decl", &self.decl)
-            .set("kind", self.kind)
+            .set("kind", &self.kind)
             .set("pub", self.is_pub)
             .set("form", &self.form)
             .set_opt("why", self.why.as_ref())

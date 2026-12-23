@@ -50,7 +50,9 @@ pub(crate) fn interface<'p>(
         uses.iter().map(|label| written(p, ids, p.info(d).module, label)).collect()
     };
     let clauses = rule.into_iter().flat_map(RuleDecl::clauses);
-    let fails: BTreeSet<&str> = clauses.map(|(_, g)| g.error.error.name.as_str()).collect();
+    // An error that is declared keeps its identity when it is called something else.
+    let error = |e: &'p ErrorRef| e.ty.map_or(e.name.as_str(), |t| ids.id(DeclRef::Type(t)));
+    let fails: BTreeSet<&str> = clauses.map(|(_, g)| error(&g.error.error)).collect();
     out.push(&[b"uses"]);
     effects.iter().for_each(|e| out.push(&[e.as_bytes()]));
     out.push(&[b"fails"]);

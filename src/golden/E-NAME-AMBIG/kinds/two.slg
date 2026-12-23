@@ -1,0 +1,2 @@
+@allows(module)
+kind flag { state this: Bool = false; }

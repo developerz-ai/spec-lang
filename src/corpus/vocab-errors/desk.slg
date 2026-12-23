@@ -1,0 +1,13 @@
+// An error of another module, by its name.
+use seats;
+use seats.Taken;
+
+@why("the desk tells a caller what the house says")
+fn told(seat: Int, until: Int) -> Text =
+  "{Taken.status} {Taken.code}: {seats.Taken.cause(seat, until: until)}";
+
+test the_desk_tells = {
+  seats.hold(3) -> 10;
+  seats.hold(3) -> fail Taken(3, until: 10);
+  assert told(3, until: 10) == "409 seats.Taken: seat 3 is held until 10";
+}

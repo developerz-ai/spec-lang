@@ -1,0 +1,10 @@
+use house;
+
+plain a;
+twice b;
+bare c(n: Int);
+hole d(n: Int) = 1;
+taken e(n: Int) = 1;
+late f(n: Int);
+holds_an_app g;
+asks h;

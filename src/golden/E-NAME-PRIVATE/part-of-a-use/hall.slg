@@ -1,0 +1,8 @@
+use house;
+
+pub counter seats = 4;
+counter doors = 2;
+
+test its_own_module_sees_every_part = {
+  assert seats.double() == 8 and seats.half() == 2 and doors.double() == 4;
+}

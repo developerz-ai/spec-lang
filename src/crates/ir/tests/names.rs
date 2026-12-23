@@ -238,6 +238,8 @@ fn a_word_is_the_name_of_what_it_means() {
                     let handler = p.handler(*h);
                     handler.info.name == word || handler.labels.iter().any(|l| l.starts_with(&format!("{word}.")))
                 }
+                // `up` in `seats.up`, a part of the use `counter seats`.
+                NameTarget::Decl(d) if p.is_part(*d) => p.info(*d).name.ends_with(&format!(".{word}")),
                 NameTarget::Decl(d) => p.info(*d).name == word,
                 NameTarget::Variant(..) => meaning(&p, &n.to).ends_with(&format!(".{word}")),
                 NameTarget::Module(m) => format!(".{}", p.module(*m).name).ends_with(&format!(".{word}")),
@@ -254,7 +256,13 @@ fn a_word_is_the_name_of_what_it_means() {
         }
         for d in p.modules.iter().skip(1).flat_map(|m| &m.decls) {
             let info = p.info(*d);
-            assert_eq!(p.name_at(info.name_span.file, info.name_span.lo).unwrap().to, NameTarget::Decl(*d));
+            let named = p.name_at(info.name_span.file, info.name_span.lo).unwrap().to;
+            if p.is_part(*d) {
+                // Its name is that of the use, whose tree it is of.
+                assert!(named != NameTarget::Decl(*d) && p.ast_of(*d).is_none(), "{}", info.name);
+                continue;
+            }
+            assert_eq!(named, NameTarget::Decl(*d));
             assert_eq!(p.ast_of(*d).unwrap().span, info.span);
             let why = info.why_span.map(|s| p.snippet(s));
             assert_eq!(why.is_some_and(|w| w.starts_with("@why(")), info.why.is_some(), "{}", info.name);

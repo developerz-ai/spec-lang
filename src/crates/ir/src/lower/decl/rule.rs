@@ -84,18 +84,18 @@ impl Lowerer {
             return Err(IrError::error("E-GUARD-FORM", clause.span, "a guard clause is `condition else Error`")
                 .with_edit(clause.span, format!("{} else Refused", self.prog.snippet(clause.span))));
         };
-        let error = clause_error(err)?;
+        let error = self.clause_error(cx, err)?;
         let cond = self.lower_condition(cx, cond)?;
         Ok(Guard { cond, error, span: clause.span })
     }
-}
 
-/// The error behind the `else` of a clause.
-pub(crate) fn clause_error(err: &ast::Expr) -> R<Failure> {
-    let Some(name) = err.as_name() else {
-        return Err(IrError::error("E-GUARD-FORM", err.span, "the error of a clause is a name"));
-    };
-    Ok(refusal(name, err.span))
+    /// The error behind the `else` of a clause: what `fail` of that name raises.
+    pub(crate) fn clause_error(&mut self, cx: &mut Cx, err: &ast::Expr) -> R<Failure> {
+        if err.as_name().is_none() {
+            return Err(IrError::error("E-GUARD-FORM", err.span, "the error of a clause is a name"));
+        }
+        self.lower_failure(cx, err)
+    }
 }
 
 /// The failure `name`, which says nothing more.

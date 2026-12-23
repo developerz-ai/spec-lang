@@ -117,7 +117,7 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
                     (_, Some(p)) => format!("{}: {}", p.name, show(lir, a)),
                 })
                 .collect();
-            out.push_str(&format!("{module}.{}({})", r.info.name, args.join(", ")));
+            out.push_str(&format!("{module}.{}({})", lir.written(&r.info), args.join(", ")));
         }
         Value::World(w) => {
             let items =

@@ -1,0 +1,183 @@
+//! Kinds that a module or a library declares, and what each use of one becomes.
+
+#![allow(clippy::panic, clippy::unwrap_used)]
+
+use spec_lang_ir::*;
+use std::collections::BTreeSet;
+
+fn try_load(modules: &[(&str, &str)]) -> Result<Program, LoadFailure> {
+    let sources = modules.iter().map(|(name, text)| (name.to_string(), format!("{name}.slg"), text.to_string()));
+    load_sources_with(sources.collect(), &LibPath::bundled())
+}
+
+fn load(modules: &[(&str, &str)]) -> Program {
+    try_load(modules).unwrap_or_else(|e| panic!("{}", e.render()))
+}
+
+const HOUSE: &str = "\
+use vocab;
+@allows(counter, answer) note most(is: Int = 9);
+@allows(module)
+kind counter -> Int {
+  pub state this: Int = 0;
+  pub const start: Int = body;
+  @when(given(most)) const limit: Int = most.is;
+  pub rule up(by: Int) = { let n = twice(by); this = this + n; }
+}
+@allows(module)
+kind answer[T](data: List[Field]) -> T { pub fn this(data) -> T = body; fn both(data) -> List[T] = [this(data), body]; }
+fn twice(n: Int) -> Int = n * 2;
+const size: Int = 100;
+";
+
+/// The names of the declarations of `module`, in order.
+fn declared(p: &Program, module: &str) -> Vec<String> {
+    let m = p.find_module(module).unwrap();
+    m.decls.iter().map(|d| format!("{} {}", p.kind_of(*d), p.info(*d).name)).collect()
+}
+
+#[test]
+fn a_use_becomes_its_parts_in_the_place_where_it_stands() {
+    let p = load(&[
+        ("house", HOUSE),
+        ("hall", "use house;\nstate a: Int = 0;\n@most pub counter seats = 3;\nstate b: Int = 0;\n"),
+    ]);
+    let parts = ["state seats", "const seats.start", "const seats.limit", "rule seats.up"];
+    let all: Vec<&str> = ["state a"].into_iter().chain(parts).chain(["state b"]).collect();
+    assert_eq!(declared(&p, "hall"), all);
+    let [x] = &p.expansions[..] else { panic!("{:?}", p.expansions) };
+    assert_eq!((x.word.as_str(), x.library.as_str(), x.name.as_str()), ("counter", "house", "seats"));
+    let roles: Vec<&str> = x.parts.iter().map(|(role, _)| role.as_str()).collect();
+    assert_eq!(roles, ["", "start", "limit", "up"]);
+    assert_eq!(x.notes.iter().map(NoteUse::to_string).collect::<Vec<_>>(), ["most(9)"]);
+    let DeclRef::Kind(k) = x.of else { panic!("{:?}", x.of) };
+    assert_eq!((p.kind(k).info.name.as_str(), p.kind(k).data), ("counter", false));
+    let seats = p.find_decl("seats").unwrap();
+    assert_eq!(p.role(seats, "up"), Some(p.find_decl("seats.up").unwrap()));
+    assert_eq!(p.find_decl("up"), Err(Vec::new()), "a part is called with its use");
+    assert_eq!((p.role(seats, "down"), p.role(p.find_decl("a").unwrap(), "up")), (None, None));
+    assert_eq!((p.written_kind(seats), p.is_part(seats), p.is_part(x.parts[1].1)), ("counter", false, true));
+    // Each is of the text of the use, and the use is the tree of the one it names.
+    for (role, d) in &x.parts {
+        let info = p.info(*d);
+        assert_eq!(p.snippet(info.span), "@most pub counter seats = 3;", "{role}");
+        assert_eq!(p.snippet(info.name_span), "seats", "{role}");
+        assert_eq!(p.ast_of(*d).map(|tree| tree.kind.dotted()), role.is_empty().then(|| "counter".into()), "{role}");
+    }
+    // What is not `pub` in the kind stays the module's.
+    let public = x.parts.iter().filter(|(_, d)| p.info(*d).is_pub).map(|(role, _)| role.as_str());
+    assert_eq!(public.collect::<Vec<_>>(), ["", "start", "up"]);
+}
+
+/// A name means what it means in the file it is written in.
+#[test]
+fn a_template_and_a_use_do_not_see_each_others_names() {
+    // `twice`, `size` and the local `n` are names of both.
+    let src = "use house.answer;\nuse house.counter;\nfn twice(n: Int) -> Text = \"{n}\";\nconst size: Int = 5;\n\
+        counter seats = size;\nanswer line(n: Int) -> Text = twice(n + size);\n";
+    let p = load(&[("house", HOUSE), ("hall", src)]);
+    let module_of = |name: &str| p.module(p.info(p.find_decl(name).unwrap()).module).name.clone();
+    assert_eq!(module_of("seats.up"), "hall");
+    let called = |name: &str| {
+        let refs = refs::decl_refs(&p).remove(&p.find_decl(name).unwrap()).unwrap();
+        refs.into_iter().map(|d| p.qualified(p.info(d))).collect::<Vec<_>>()
+    };
+    assert_eq!(called("seats.up"), ["hall.seats", "house.twice"]);
+    assert_eq!(called("seats.start"), ["hall.size"]);
+    assert_eq!(called("hall.line"), ["hall.size", "hall.twice"]);
+}
+
+/// Each once, however many uses a kind has. `this`, its data and body, and a local of the template mean another thing in
+/// each use, so they have no meaning here.
+#[test]
+fn the_words_of_a_template_mean_what_they_mean_in_its_module() {
+    let uses = "use house;\ncounter seats = 1;\ncounter doors = 2;\n";
+    for hall in ["use house;\n", uses] {
+        let p = load(&[("house", HOUSE), ("hall", hall)]);
+        let kinds = [p.find_decl("counter").unwrap(), p.find_decl("answer").unwrap()].map(|k| p.info(k).span);
+        let inside = |n: &&NameUse| kinds.iter().any(|k| k.file == n.span.file && k.lo < n.span.lo && n.span.hi < k.hi);
+        let words = p.names.iter().filter(inside).filter(|n| !matches!(n.to, NameTarget::Decl(DeclRef::Kind(_))));
+        let words = words.map(|n| match n.to {
+            NameTarget::Decl(d) => (p.snippet(n.span), p.kind_of(d), p.qualified(p.info(d))),
+            ref other => panic!("{} means {other:?}", p.snippet(n.span)),
+        });
+        let most = || ("most", "note", "house.most".to_string());
+        let want = [("when", "note", "vocab.when".into()), most(), most(), ("twice", "fn", "house.twice".into())];
+        assert_eq!(words.collect::<Vec<_>>(), want, "{hall}");
+        // `given` is in no table, and still what `use vocab;` is for.
+        let asked = &p.find_module("house").unwrap().words.asks;
+        assert_eq!(asked.iter().map(|m| p.module(*m).name.as_str()).collect::<Vec<_>>(), ["vocab"]);
+    }
+}
+
+#[test]
+fn an_error_of_a_use_is_told_where_the_use_is() {
+    let bad = [
+        "counter seats = \"three\" + nobody;",
+        "counter seats = 3;\nstate seats: Int = 0;",
+        "@most(\"nine\") counter seats = 3;",
+        "@most(1, 2) counter seats = 3;",
+        "@most @most counter seats = 3;",
+        "@most(at: 1) counter seats = 3;",
+        "@guard(true else Full) counter seats = 3;",
+        "counter seats;",
+        "counter seats(n: Int) = 3;",
+        "answer line;",
+        "answer line(n: Nothing) -> Int = 1;",
+        "answer line(n: Int, n: Int) -> Int = 1;",
+        "answer line(n: Int) = 1;",
+        "answer line(n: Int) -> Nothing = 1;",
+        "rule add() = { seats.up(1); }\nanswer seats(n: Int) -> Int = n;",
+        "answer line(n: Int) -> Int = this(n);",
+        "answer line(n: Int) -> Int = twice(n);",
+        "answer line(n: Int) -> Int = { var twice = m; return n; }",
+    ];
+    for src in bad {
+        let failure = try_load(&[("house", HOUSE), ("hall", &format!("use house;\n{src}\n"))]).map(|_| ()).unwrap_err();
+        for e in &failure.errors {
+            let at = e.span.map(|s| failure.sources.location(s).path);
+            assert_eq!(at.as_deref(), Some("hall.slg"), "{src}\n{}", failure.render());
+        }
+    }
+}
+
+#[test]
+fn a_program_is_opened_the_same_each_time_and_grows_with_its_uses() {
+    let src = |n: usize| {
+        let uses = (0..n).map(|i| format!("counter c{i} = {i};\n"));
+        format!("use house;\n{}", uses.collect::<String>())
+    };
+    let one = load(&[("house", HOUSE), ("hall", &src(1))]);
+    let many = load(&[("house", HOUSE), ("hall", &src(200))]);
+    assert_eq!(one.find_module("hall").unwrap().decls.len(), 3);
+    assert_eq!(many.find_module("hall").unwrap().decls.len(), 600);
+    let ids: BTreeSet<DeclRef> = many.expansions.iter().flat_map(|x| &x.parts).map(|(_, d)| *d).collect();
+    assert_eq!(ids.len(), 600);
+    let again = load(&[("house", HOUSE), ("hall", &src(200))]);
+    assert_eq!(format!("{:?}", many.expansions), format!("{:?}", again.expansions));
+}
+
+/// The library `errors`, whose default status asks where the program raises an error.
+#[test]
+fn where_an_error_is_raised_is_known() {
+    let src = "use errors;\nerror A = \"a\";\nerror B = \"b\";\nerror C = \"c\";\nerror D = \"d\";\n\
+        @guard(n > 0 else A, n > 1 else D) rule r(n: Int) = { if n > 3 { fail B; } }\n\
+        fn f(n: Int) -> Int = if n > 0 then n else fail D;\n\
+        test t = { r(0) -> fail C; }\n";
+    let p = load(&[("m", src)]);
+    let raised = |error: &str| {
+        let d = p.role(p.find_decl(error).unwrap(), "status").unwrap();
+        let DeclRef::Const(c) = d else { panic!("{d:?}") };
+        let mut sites = Vec::new();
+        visit::walk_expr(&p, &p.constant(c).value, &mut |e| {
+            if let ExprKind::Text(site) = &e.kind {
+                sites.push(site.clone());
+            }
+        });
+        sites
+    };
+    assert_eq!(raised("m.A"), ["guard"]);
+    assert_eq!(raised("m.B"), ["fail"]);
+    assert_eq!(raised("m.C"), Vec::<String>::new(), "a test says what it expects");
+    assert_eq!(raised("m.D"), ["fail", "guard"]);
+}

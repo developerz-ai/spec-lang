@@ -9,9 +9,10 @@ use crate::library::Library;
 use crate::lower::cx::R;
 use crate::lower::note::clauses;
 use crate::lower::{Entry, Lowerer, Tree};
+use crate::native::{CheckOp, ExpandOp, Native};
 use crate::program::*;
-use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail};
+use spec_lang_syntax::{SourceMap, Span};
 use std::sync::Arc;
 
 /// A word declared in a form the language does not have, by a library or a program.
@@ -34,7 +35,7 @@ impl Lowerer {
             self.prog.modules[module.index()].library = Some(name.clone());
             self.prog.libraries.push(Library { name, from, hash, module });
             for (file, is) in [(vocab, Role::Vocabulary), (pretend, Role::Pretend)] {
-                trees.extend(file.map(|file| Tree { module, file: Arc::new(file), is }));
+                trees.extend(file.map(|file| Tree::new(module, Arc::new(file), is)));
             }
         }
         trees
@@ -49,11 +50,16 @@ impl Lowerer {
                 self.err(e);
             } else if shape {
                 self.declare_shape(tree.module, decl).unwrap_or_else(|e| self.err(e));
-            } else if let Some(d) = self.declare_in(tree.module, decl) {
+            } else if decl.kind.dotted() == "fn" && of_a_template(decl) {
+                match template_fn(&self.prog.sources, decl) {
+                    Ok(()) => self.prog.modules[tree.module.index()].words.of_templates.push(decl.name.name.clone()),
+                    Err(e) => self.err(e),
+                }
+            } else if let Some(d) = self.declare_in(tree.module, decl, None) {
                 if let DeclRef::Type(_) | DeclRef::Fn(_) = d {
                     self.prog.modules[tree.module.index()].words.decls.push(d);
                 }
-                out.push(Entry { d, decl });
+                out.push(Entry { d, decl, of_use: None });
             }
         }
         out
@@ -126,6 +132,37 @@ impl Lowerer {
         }
         Ok(())
     }
+}
+
+/// Whether `decl` is a function that only a template calls: `given`, `path`, `raised`. No table has it, since no
+/// program does.
+fn of_a_template(decl: &ast::Decl) -> bool {
+    matches!(&decl.tail, Tail::Body(ast::Body::Foreign { lang, .. }) if matches!(lang.name.as_str(), "expand" | "check"))
+}
+
+/// Its declaration says what the toolchain does.
+fn template_fn(sources: &SourceMap, decl: &ast::Decl) -> R<()> {
+    let Tail::Body(ast::Body::Foreign { lang, symbol }) = &decl.tail else { return Ok(()) };
+    let span = Span::new(lang.span.file, lang.span.lo, symbol.span.hi);
+    let takes = match Native::find(&lang.name, &symbol.raw) {
+        Some(Native::Expand(ExpandOp::Given)) => "(Name) -> Bool",
+        Some(Native::Expand(ExpandOp::Path)) => "(Name) -> Text",
+        Some(Native::Check(CheckOp::Raised)) => "(Name) -> Set[Text]",
+        _ => {
+            let what = format!("the toolchain knows no function `foreign {} \"{}\"`", lang.name, symbol.raw);
+            return Err(form(span, what));
+        }
+    };
+    let text = |e: &ast::Expr| sources.slice(e.span).split_whitespace().collect::<String>();
+    let params: Option<Vec<String>> = decl.params.iter().flatten().map(|p| p.ty.as_ref().map(text)).collect();
+    let result = decl.result.as_ref().map(|r| text(&r.ty)).unwrap_or_default();
+    let says = format!("({}) -> {result}", params.unwrap_or_default().join(", "));
+    if says != takes || !decl.notes.iter().all(|n| n.path.dotted() == "why") {
+        return Err(
+            form(decl.name.span, format!("this function of the toolchain is `{takes}`")).with_expected(takes, says)
+        );
+    }
+    Ok(())
 }
 
 /// What a file is to the module it is of.

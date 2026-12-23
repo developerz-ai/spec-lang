@@ -2,6 +2,7 @@
 
 use super::params::body_expr;
 use crate::error::IrError;
+use crate::expand::CORE_KINDS;
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
@@ -9,15 +10,13 @@ use crate::lower::library::form;
 use crate::lower::names::nearest;
 use crate::lower::note::{NoteScope, clauses, num_of};
 use crate::lower::scope::Binding;
+use crate::names::NameTarget;
 use crate::program::*;
 use crate::ty::Ty;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, Tail};
 
-/// Where a note may stand: on a declaration of a kind, or in one of the six places that are none.
-const PLACES: &[&str] = &[
-    "type", "const", "state", "fn", "rule", "task", "event", "flow", "test", "law", "app", "note", "kind", "handler",
-    "on", "module", "field", "param", "child",
-];
+/// Where a note may stand beside a declaration of a kind.
+const PLACES: [&str; 5] = ["on", "module", "field", "param", "child"];
 
 impl Lowerer {
     /// Its name and its place in the table. A handler's trigger, `http.post`, is `inside` it.
@@ -33,7 +32,7 @@ impl Lowerer {
         if let Some(r) = &decl.result {
             return Err(form(r.ty.span, "a note has no result"));
         }
-        let allows = self.places_of(decl)?;
+        let allows = self.places_of(m, decl)?;
         let mut params = Vec::new();
         for (i, p) in decl.params.iter().flatten().enumerate() {
             params.push(self.note_param(m, p)?);
@@ -55,17 +54,21 @@ impl Lowerer {
     }
 
     /// `@allows(rule, task)`.
-    fn places_of(&self, decl: &ast::Decl) -> R<Vec<String>> {
+    fn places_of(&self, m: ModuleId, decl: &ast::Decl) -> R<Vec<String>> {
         let mut out = Vec::new();
         for e in clauses(&decl.notes, "allows") {
             let word = self.prog.snippet(e.span).to_string();
-            if !PLACES.contains(&word.as_str()) {
-                let known: Vec<String> = PLACES.iter().map(|p| p.to_string()).collect();
+            let mut known: Vec<String> = CORE_KINDS.iter().chain(&PLACES).map(|p| p.to_string()).collect();
+            known.extend(self.kinds_near(m).map(|k| self.prog.kind(k).info.name.clone()));
+            if !known.contains(&word) {
                 let wrong = form(e.span, format!("`{word}` is no kind and no other place a note may stand"));
                 return Err(match nearest(&word, known.iter()) {
                     Some(near) => wrong.with_edit(e.span, near.clone()).with_note(format!("did you mean `{near}`?")),
-                    None => wrong.with_expected(PLACES.join(", "), word),
+                    None => wrong.with_expected(known.join(", "), word),
                 });
+            }
+            if let Some(kind) = self.kinds_near(m).find(|k| self.prog.kind(*k).info.name == word) {
+                self.record(e.span, NameTarget::Decl(DeclRef::Kind(kind)));
             }
             out.push(word);
         }

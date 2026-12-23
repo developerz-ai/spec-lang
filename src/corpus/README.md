@@ -131,6 +131,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-handler` | 7 | a handler and its pretends that a module declares: configuration in order, by name and by default, a start that reads it, which pretend answers, a parent's pretend and one in its place, a refusal inside a pretend |
 | `vocab-note-values` | 2 | notes and triggers that a module declares, one parameter of each type, its arguments in order, by name and left out: a note is data and changes nothing that runs |
 | `vocab-pretend-told` | 6 (1 fails) | what a pretend is told is held to its claims, a default reads what stands before it, what a refused rule changed in a pretend goes back, two pretends in one `@given` |
+| `vocab-own-kind` | 9 | kinds that a module declares: a state with rules and a law, a function of the use's own result type; notes that decide which parts a use has, names that template and use both have, parts reached from another module |
+| `vocab-errors` | 4 | `error` of `libs/errors`: raised by a guard and by `fail` with data, its code, cause, fix and status, the default status by where it is raised |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 

@@ -21,7 +21,7 @@ mod tests {
 
     #[test]
     fn a_library_is_known_by_its_directory() {
-        assert_eq!(names(), ["cli", "desktop", "game", "raylib", "text"]);
+        assert_eq!(names(), ["cli", "desktop", "errors", "game", "raylib", "text", "vocab"]);
         assert!(bundled("cli/vocab.slg").is_some_and(|text| text.contains("handler out")));
         // Every program has `core` without a `use`; `text` brings no words.
         assert_eq!((bundled("core/vocab.slg"), bundled("text/vocab.slg")), (None, None));

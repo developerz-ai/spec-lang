@@ -10,6 +10,7 @@ use crate::program::*;
 use crate::shape::open;
 use crate::ty::{Brand, TraceSet, Ty, TyArg};
 use crate::visit::{keys, walk_expr};
+use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How one declaration refers to another.
@@ -254,18 +255,40 @@ impl Collector<'_> {
                     Meaning::Data | Meaning::Template | Meaning::Native(_) => {}
                 }
             }
-            DeclRef::Kind(id) => match &p.kind(id).body {
-                BodyRule::Of(ty) => self.ty(ty),
-                BodyRule::None | BodyRule::Own => {}
-            },
+            DeclRef::Kind(id) => {
+                if let BodyRule::Of(ty) = &p.kind(id).body {
+                    self.ty(ty);
+                }
+                // Its template is no code yet, so its words say what it leans on.
+                for n in p.names_in(p.info(r).span) {
+                    match n.to {
+                        NameTarget::Decl(d) if d != r => self.word(d),
+                        NameTarget::Variant(t, _) => self.word(DeclRef::Type(t)),
+                        _ => {}
+                    }
+                }
+            }
             DeclRef::Device(id) => self.to(RefKind::Uses, DeclRef::Type(p.device(id).ty)),
         }
     }
 
     /// A type holds the number that a constant in it gave (`0..<FRAMES`), and no longer which: the words say it.
     fn constants_of_types(&mut self, d: DeclRef) {
+        let p = self.p;
         self.phase = Phase::Signature;
-        for n in self.p.names_in(self.p.info(d).span) {
+        // The text of a use of a kind is of all its parts. Those with its data have the types in it; any other constant
+        // of a type is one that the template names, which the kind refers to.
+        let of_data: Vec<Span> = match d {
+            DeclRef::Type(t) => match &p.ty(t).def {
+                TypeDef::Record(fields) => fields.iter().map(|x| x.span).collect(),
+                _ => Vec::new(),
+            },
+            DeclRef::Fn(f) => p.func(f).params.iter().map(|x| x.span).collect(),
+            DeclRef::Rule(r) => p.rule(r).params.iter().map(|x| x.span).collect(),
+            _ => Vec::new(),
+        };
+        let text = if p.info(d).origin.is_some() { of_data } else { vec![p.info(d).span] };
+        for n in text.into_iter().flat_map(|span| p.names_in(span)) {
             if let NameTarget::Decl(c @ DeclRef::Const(_)) = n.to
                 && c != d
                 && !self.refs.iter().any(|r| r.to == Target::Decl(c))

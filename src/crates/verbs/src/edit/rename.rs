@@ -5,7 +5,7 @@ use super::{Files, is_name};
 use crate::Loaded;
 use crate::members::{Slot, words_for};
 use crate::project::Project;
-use spec_lang_ir::{DeclRef, NameTarget, NameUse, Program, TypeDef};
+use spec_lang_ir::{DeclRef, NameTarget, NameUse, Param, Program, TypeDef};
 use spec_lang_syntax::Span;
 use std::collections::BTreeMap;
 
@@ -25,12 +25,41 @@ pub(crate) fn words(p: &Program, what: Named) -> Result<Vec<Span>, String> {
     let named = |to: NameTarget| p.names.iter().filter(move |n| n.to == to).map(|n| n.span);
     let mut out: Vec<Span> = match what {
         Named::Name(to) => named(to).collect(),
-        Named::Param(slot, at) => named(NameTarget::Local(at)).chain(words_for(p, slot, p.snippet(at))?).collect(),
-        Named::Field(slot, at) => [at].into_iter().chain(words_for(p, slot, p.snippet(at))?).collect(),
+        Named::Param(slot, at) | Named::Field(slot, at) => {
+            // A field is a local too where a use of a kind gives its data to a function.
+            let mut words: Vec<Span> = [at].into_iter().chain(named(NameTarget::Local(at))).collect();
+            for slot in declared_by(p, slot) {
+                words.extend(words_for(p, slot, p.snippet(at))?);
+            }
+            words
+        }
     };
     out.sort_by_key(|s| (s.file, s.lo));
     out.dedup();
     Ok(out)
+}
+
+/// The slots that the word which declares `slot` declares: of a use of a kind, one of each part that takes its data.
+fn declared_by(p: &Program, slot: Slot) -> Vec<Slot> {
+    let of = |d: DeclRef| -> Vec<(Slot, Span)> {
+        let params = |params: &[Param]| (0..).zip(params).map(|(i, x)| (Slot::Param(d, i), x.span)).collect();
+        match d {
+            DeclRef::Fn(f) => params(&p.func(f).params),
+            DeclRef::Rule(r) => params(&p.rule(r).params),
+            DeclRef::Type(t) => match &p.ty(t).def {
+                TypeDef::Record(fields) => (0..).zip(fields).map(|(i, x)| (Slot::Field(t, i), x.span)).collect(),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
+    };
+    let decl = match slot {
+        Slot::Param(d, _) => d,
+        Slot::Field(t, _) | Slot::VariantField(t, ..) => DeclRef::Type(t),
+    };
+    let Some(x) = p.expansion(decl) else { return vec![slot] };
+    let at = of(decl).into_iter().find(|(s, _)| *s == slot).map(|(_, at)| at);
+    x.parts.iter().flat_map(|(_, part)| of(*part)).filter(|(_, span)| Some(*span) == at).map(|(s, _)| s).collect()
 }
 
 /// The files of the project in which something is called `to` instead, and the declarations that call a variant, a
@@ -87,6 +116,9 @@ fn owned(p: &Program, what: NameTarget) -> Result<(), String> {
         NameTarget::Op(_) => return Err("an operation is its handler's".into()),
     };
     let info = p.info(decl);
+    if let Some(of) = p.expansion(decl).filter(|_| p.is_part(decl)) {
+        return Err(format!("`{}` is a part that every `{}` has", info.name, of.word));
+    }
     match &p.module(info.module).library {
         Some(library) => Err(format!("`{}` belongs to the library `{library}`", info.name)),
         None if p.is_core(info) => Err(format!("`{}` belongs to the language", info.name)),

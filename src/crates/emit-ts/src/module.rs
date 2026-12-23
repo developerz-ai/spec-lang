@@ -53,7 +53,10 @@ impl<'l> Out<'_, 'l> {
     fn record(&mut self, id: TypeId, info: &Info, fields: &[Field]) {
         let name = self.plan.name(info);
         let properties = self.properties(id, 0, fields);
-        self.file.line(format!("export interface {name} {{ {properties} }}"));
+        self.file.line(match fields {
+            [] => format!("export type {name} = Record<string, never>;"),
+            _ => format!("export interface {name} {{ {properties} }}"),
+        });
         self.file.blank();
         let value = format!("[{}]", self.fields(id, 0, fields));
         self.type_const(info, "RecordType", "record", name, value);

@@ -1,0 +1,2 @@
+@allows(module)
+kind doubled(data: List[Field]) -> Int { pub fn this(data) -> Int = body * 2; }

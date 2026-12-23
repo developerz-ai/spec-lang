@@ -98,6 +98,10 @@ fn no_operand_can_be_of_another_type() {
         let mut mutants = Vec::new();
         for e in expressions(&p).into_iter().flat_map(|e| operands(&p, e)) {
             let (Some(t), file) = (typed.ty(e), e.span.file.0 as usize) else { panic!("an operand without a type") };
+            // What a use of a kind stands for has operands in the file of the kind, which may be a library's.
+            if file >= paths.len() {
+                continue;
+            }
             let mutant = |value| Mutant { file, from: e.span.lo as usize, to: e.span.hi as usize, value };
             mutants.extend(values(t).into_iter().filter(|(_, same)| !same).map(|(value, _)| mutant(value)));
         }

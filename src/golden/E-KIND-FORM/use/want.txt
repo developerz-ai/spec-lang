@@ -1,0 +1,49 @@
+parse   ok       
+check   error    8 errors
+  error[E-KIND-FORM]: a flag has no data
+    --> <dir>/main.slg:5:11-5:17  in main.shut
+    |
+  5 | flag shut(n: Int); //~ E-KIND-FORM
+    |           ^^^^^^
+     = expected flag Name;, found flag shut
+  error[E-KIND-FORM]: a flag has no body
+    --> <dir>/main.slg:6:6-6:10  in main.late
+    |
+  6 | flag late = true; //~ E-KIND-FORM
+    |      ^^^^
+     = expected flag Name;, found flag late
+  error[E-KIND-FORM]: a flag has no result
+    --> <dir>/main.slg:7:14-7:18  in main.loud
+    |
+  7 | flag loud -> Bool; //~ E-KIND-FORM
+    |              ^^^^
+     = expected flag Name;, found flag loud
+  error[E-KIND-FORM]: an answer writes its result: `-> T`
+    --> <dir>/main.slg:10:8-10:14  in main.thrice
+     |
+  10 | answer thrice(n: Int) = n * 3; //~ E-KIND-FORM
+     |        ^^^^^^
+     = expected answer Name(field: T, ..) -> T = value;, found answer thrice
+  error[E-KIND-FORM]: an answer has a body: `= ..`
+    --> <dir>/main.slg:12:8-12:16  in main.none_yet
+     |
+  12 | answer none_yet(n: Int) -> Int; //~ E-KIND-FORM
+     |        ^^^^^^^^
+     = expected answer Name(field: T, ..) -> T = value;, found answer none_yet
+  error[E-KIND-FORM]: an answer has no generic parameters
+    --> <dir>/main.slg:13:11-13:12  in main.of
+     |
+  13 | answer of[T](n: Int) -> Int = n; //~ E-KIND-FORM
+     |           ^
+     = expected answer Name(field: T, ..) -> T = value;, found answer of
+  error[E-KIND-FORM]: a saying has a value for its body, in this language
+    --> <dir>/main.slg:16:8-16:11  in main.bye
+     |
+  16 | saying bye(name: Text) = foreign rust "bye"; //~ E-KIND-FORM
+     |        ^^^
+     = expected saying Name(field: T, ..) = value;, found saying bye
+  error[E-KIND-FORM]: the body of a `saying` is one expression: its text is part of a longer one
+    --> <dir>/main.slg:18:27-18:43  in main.long
+     |
+  18 | saying long(name: Text) = { return name; } //~ E-KIND-FORM
+     |                           ^^^^^^^^^^^^^^^^

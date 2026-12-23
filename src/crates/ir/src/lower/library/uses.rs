@@ -29,10 +29,10 @@ impl Lowerer {
         let AK::Name(h) = &recv.kind else { return Ok(None) };
         let visible = match self.resolve(cx, h, recv.span) {
             Ok(Named::Bind(Binding::Decl(DeclRef::Handler(own)))) => Some(own),
-            Err(LookupError::Unknown) => self.visible_handler(cx.module, h, recv.span)?,
+            Err(LookupError::Unknown) => self.visible_handler(self.home(cx.module, recv.span), h, recv.span)?,
             // The module `mail` and the handler `mail` it declares: what one does not have is of the other.
             Ok(Named::Bind(Binding::Module(m))) => {
-                let handler = self.visible_handler(cx.module, h, recv.span)?;
+                let handler = self.visible_handler(self.home(cx.module, recv.span), h, recv.span)?;
                 let has = |h: &HandlerId| self.prog.handler(*h).ops.iter().any(|o| o.name == op.name);
                 let Some(handler) = handler.filter(has) else { return Ok(None) };
                 if self.scopes.member(m, &op.name).is_some() {
@@ -92,7 +92,7 @@ impl Lowerer {
     }
 
     /// The modules whose words `m` may use: itself, the libraries and the modules it `use`s.
-    fn word_modules(&self, m: ModuleId) -> BTreeSet<ModuleId> {
+    pub(crate) fn word_modules(&self, m: ModuleId) -> BTreeSet<ModuleId> {
         let module = self.prog.module(m);
         let libraries = module.vocabularies.iter().filter_map(|v| self.prog.library(v)).map(|l| l.module);
         let used = module.uses.iter().filter_map(|u| match u {
@@ -101,6 +101,11 @@ impl Lowerer {
         });
         // The words of core lose to these: see `core_handler` and `word_note`.
         used.chain(libraries).filter(|used| *used != CORE).chain([m]).collect()
+    }
+
+    /// The kinds that `m` declares or may use.
+    pub(crate) fn kinds_near(&self, m: ModuleId) -> impl Iterator<Item = KindId> {
+        self.word_modules(m).into_iter().flat_map(|m| self.prog.module(m).words.kinds.iter().copied())
     }
 
     /// The libraries whose app shape an app of `m` may have.
@@ -118,6 +123,7 @@ impl Lowerer {
 
     /// The note or trigger that `name`, the word at `word`, is in `m`. Two of one name are `E-NOTE-AMBIG`.
     pub(crate) fn word_note(&self, m: ModuleId, name: &str, word: Span) -> R<Option<NoteId>> {
+        let m = self.home(m, word);
         let called = |n: &NoteId| self.prog.note(*n).info.name == name;
         // `use cli.bin;` says which, as for any other name.
         let alone = self.prog.module(m).uses.iter().filter_map(|u| match u {

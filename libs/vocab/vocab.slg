@@ -1,0 +1,15 @@
+// vocab: what the template of a kind is written with. Each word is bound to a meaning the toolchain knows by its symbol;
+// the toolchain does not know this library.
+
+@why("a use has this part only where the condition holds")
+@allows(child)
+note when(p: Expr[Bool]) = foreign expand "when";
+
+@why("does the use carry this note?")
+pub fn given(note: Name) -> Bool = foreign expand "given";
+
+@why("the module and the name of the use: \"seats.Taken\"")
+pub fn path(of: Name) -> Text = foreign expand "path";
+
+@why("where the program raises this error: a set of \"access\", \"guard\" and \"fail\"")
+pub fn raised(error: Name) -> Set[Text] = foreign check "raised";

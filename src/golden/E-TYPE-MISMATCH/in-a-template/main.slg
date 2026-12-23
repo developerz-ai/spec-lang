@@ -1,0 +1,4 @@
+// Whoever wrote the use never saw the template: an error goes to the use, and a note says which line it is of.
+use house;
+
+doubled wrong(name: Text) = name; //~ E-TYPE-MISMATCH

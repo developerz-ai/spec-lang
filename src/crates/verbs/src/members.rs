@@ -22,7 +22,11 @@ pub(crate) fn name_states(p: &mut Program) -> bool {
     for e in expressions(p) {
         if let Some(Member::WorldState(state)) = typed.member(e) {
             let name = &p.state(*state).info.name;
-            found.push(NameUse { span: last_word(e.span, name), to: NameTarget::Decl(DeclRef::State(*state)) });
+            let span = last_word(e.span, name);
+            // `s.this` in the template of a kind means another state in each use.
+            if p.snippet(span) == name {
+                found.push(NameUse { span, to: NameTarget::Decl(DeclRef::State(*state)) });
+            }
         }
     }
     p.names.extend(found);

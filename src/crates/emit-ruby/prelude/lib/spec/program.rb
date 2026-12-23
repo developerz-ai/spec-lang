@@ -41,9 +41,10 @@ module Spec
     # `writes` names every state a call can write, itself or through a rule it calls.
     attr_reader :id, :name, :params, :triggers, :why, :writes, :extern
 
-    def initialize(id, name, params, body, result: nil, triggers: [], why: nil, writes: [], extern: nil)
+    def initialize(id, name, params, body, short: nil, result: nil, triggers: [], why: nil, writes: [], extern: nil)
       @id = id
       @name = name
+      @short = short
       @params = params
       @body = body
       @result = result

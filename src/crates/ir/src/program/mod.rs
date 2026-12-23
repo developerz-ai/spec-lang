@@ -30,7 +30,7 @@ use crate::library::Library;
 use crate::names::NameUse;
 use crate::ty::Claim;
 use spec_lang_syntax::{FileId, Location, SourceMap, Span, ast};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// A whole resolved program. Every table is indexed by its id type; every
@@ -230,11 +230,14 @@ impl Program {
     /// suffix of it (`board.done`, `done`) when exactly one matches.
     pub fn find_decl(&self, name: &str) -> Result<DeclRef, Vec<String>> {
         let suffix = format!(".{name}");
+        // A part of a use of a kind is `Taken.status`, never `status`.
+        let whole = |own: &str| name.strip_suffix(own).is_some_and(|before| before.is_empty() || before.ends_with('.'));
         let hits: Vec<DeclRef> = self
             .own()
             .filter(|d| {
-                let q = self.qualified(self.info(*d));
-                q == name || q.ends_with(&suffix)
+                let info = self.info(*d);
+                let q = self.qualified(info);
+                q == name || whole(&info.name) && q.ends_with(&suffix)
             })
             .collect();
         match hits.as_slice() {
@@ -243,8 +246,12 @@ impl Program {
         }
     }
 
-    /// The tree a declaration was read from; `None` for one of the core library.
+    /// The tree a declaration was read from: for what a use of a kind declares, the use. `None` for one of the core
+    /// library, and for a part of a use.
     pub fn ast_of(&self, d: DeclRef) -> Option<&ast::Decl> {
+        if self.is_part(d) {
+            return None;
+        }
         let info = self.info(d);
         let decls = &self.module(info.module).ast.as_ref()?.decls;
         decls.get(decls.binary_search_by_key(&info.span.lo, |decl| decl.span.lo).ok()?)
@@ -438,6 +445,11 @@ pub struct Words {
     /// The types and functions of a `vocab.slg`: what its words are made of, and with `pub` a name for whoever uses the
     /// library. In the tables they stand behind the declarations of the program.
     pub decls: Vec<DeclRef>,
+    /// The functions that only a template calls, `given`: a use is opened before anything is declared, so no table has
+    /// them.
+    pub of_templates: Vec<String>,
+    /// The modules whose `of_templates` the kinds of this one call.
+    pub asks: BTreeSet<ModuleId>,
 }
 
 impl Words {

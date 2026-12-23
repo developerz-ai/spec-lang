@@ -209,7 +209,7 @@ impl Lowerer {
     fn lower_place(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Place> {
         match &e.kind {
             AK::Name(n) => match self.resolve(cx, n, e.span) {
-                Ok(Named::Local) => match cx.place_root(n) {
+                Ok(Named::Local) => match cx.place_root(n, e.span) {
                     Some(root) => Ok(Place { root, path: Vec::new(), span: e.span }),
                     None => Err(IrError::error(
                         "E-PLACE-ASSIGN",
@@ -223,6 +223,9 @@ impl Lowerer {
                 Err(why) => Err(self.unresolved(cx, n, e.span, why)),
             },
             AK::Field(recv, name) => {
+                if let Some(Ok(Binding::Decl(DeclRef::State(st)))) = self.part_of(cx, recv, name) {
+                    return self.state_place(cx, st, e);
+                }
                 if let Some(m) = self.module_of(cx, recv) {
                     return match self.member(m, &name.name, name.span)? {
                         Binding::Decl(DeclRef::State(st)) => self.state_place(cx, st, e),

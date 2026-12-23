@@ -312,7 +312,9 @@ pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]
     };
     for (r, eff) in rules() {
         out.extend(asked(p, r, &closed));
-        if r.info.is_pub || r.info.uses_span.is_some() {
+        // The effects of a part of a use of a kind are those of its template, where nobody writes them for this use.
+        let part = r.info.origin.as_ref().is_some_and(|o| !o.role.is_empty());
+        if r.info.is_pub && !part || r.info.uses_span.is_some() {
             out.extend(undeclared(p, &r.info, "rule", &r.uses, &unnamed(p, r, eff)));
         }
     }

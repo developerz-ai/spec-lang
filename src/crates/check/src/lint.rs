@@ -31,7 +31,9 @@ pub(crate) fn lint(p: &Program) -> Vec<Diag> {
 }
 
 fn why(p: &Program, out: &mut Vec<Diag>) {
-    for r in p.rules.iter().filter(|r| r.info.is_pub && r.info.why.is_none() && !p.is_core(&r.info)) {
+    let parts = |info: &DeclInfo| info.origin.as_ref().is_some_and(|o| !o.role.is_empty());
+    let open = |info: &DeclInfo| info.is_pub && info.why.is_none() && !p.is_core(info) && !parts(info);
+    for r in p.rules.iter().filter(|r| open(&r.info)) {
         out.push(
             Diag::warning(
                 "W-LINT-WHY",
@@ -67,15 +69,20 @@ fn unused_uses(p: &Program, out: &mut Vec<Diag>) {
             let mut own = p.apps.iter().filter(|a| a.info.module == m.id);
             library.is_some() && own.any(|a| a.shape.as_deref() == library)
         };
+        // `given` of `vocab`, which the template of a kind calls and no table has.
+        let asked = |module: ModuleId| m.words.asks.contains(&module);
         for u in &m.uses {
             let word = names.iter().filter_map(|to| declared(to)).any(|d| p.comes_through(d, u));
             let (is_used, span, name) = match u {
                 UseItem::Module { module, span, alias } => {
-                    let named = names.iter().any(|to| **to == NameTarget::Module(*module));
+                    let named = names.iter().any(|to| **to == NameTarget::Module(*module)) || asked(*module);
                     (named || shaped(p.module(*module).library.as_deref()), *span, alias)
                 }
                 UseItem::Decl { decl, span, name } => (names.iter().any(|to| declared(to) == Some(*decl)), *span, name),
-                UseItem::Vocabulary { name, span } => (shaped(Some(name)), *span, name),
+                UseItem::Vocabulary { name, span } => {
+                    let library = p.library(name).map(|l| l.module);
+                    (shaped(Some(name)) || library.is_some_and(asked), *span, name)
+                }
             };
             if !is_used && !word {
                 out.push(
@@ -122,7 +129,8 @@ fn unused_decls(p: &Program, out: &mut Vec<Diag>) {
     for d in p.own() {
         let info = p.info(d);
         let lintable = matches!(d, DeclRef::Fn(_) | DeclRef::Type(_) | DeclRef::Const(_) | DeclRef::State(_));
-        if !lintable || info.is_pub || useful.contains(&d) {
+        // A kind gives every use the same parts, whether or not this program asks for each.
+        if !lintable || info.is_pub || useful.contains(&d) || p.is_part(d) {
             continue;
         }
         let what = if written.contains(&d) { "is written and never read" } else { "is not used anywhere" };

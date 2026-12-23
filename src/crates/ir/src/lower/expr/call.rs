@@ -10,6 +10,7 @@ use crate::lower::names::{Core, Named};
 use crate::lower::pattern::no_item_names;
 use crate::lower::scope::{Binding, LookupError};
 use crate::name::Name;
+use crate::native::{CheckOp, Native};
 use crate::num::Word;
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
@@ -17,6 +18,14 @@ use spec_lang_syntax::ast::{self, ExprKind as AK};
 
 impl Lowerer {
     pub(super) fn lower_call(&mut self, cx: &mut Cx, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> R<Expr> {
+        if let Some(Native::Check(CheckOp::Raised)) = self.natives.get(&(callee.span.file, callee.span.lo))
+            && let [ast::Arg { value, .. }] = args
+        {
+            return match self.binding_of(cx, value) {
+                Some(Ok(Binding::Decl(DeclRef::Type(error)))) => Ok(self.raised(error, span)),
+                _ => Err(IrError::error("E-LIB-FORM", span, "only a type is raised, and this use declares none")),
+            };
+        }
         if let AK::Name(n) = &callee.kind {
             match self.resolve(cx, n, callee.span) {
                 Ok(Named::Local) if FREE_NAMES.contains(&n.as_str()) || self.core_decl(n).is_some() => {

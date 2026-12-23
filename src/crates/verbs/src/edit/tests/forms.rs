@@ -354,6 +354,61 @@ fn another_name_reaches_every_word_that_means_it() {
     assert!(got.unwrap().contains("+fn double(n: Int) -> Int = ?twice;"));
 }
 
+const KINDS: &str = "\
+use vocab;
+
+@allows(module)
+kind answer[T](data: List[Field]) -> T {
+  pub fn this(data) -> T = body;
+  pub fn twice(data) -> List[T] = pair(body, b: body);
+}
+
+fn pair[T](a: T, b: T) -> List[T] = [a, b];
+";
+
+const USES: &str = "\
+use errors;
+use shop.kinds;
+
+pub error Full(size: Int) = \"{size} is all there is\";
+
+answer more(n: Int, by: Int = 1) -> Int = n + by;
+
+test both = {
+  assert more(1, by: 2) == 3 and more.twice(1, by: 2) == [3, 3];
+  assert Full.cause(3) == \"3 is all there is\" and Full(size: 3).size == 3;
+}
+";
+
+/// A use of a kind and each of its parts share one word for a field, and a template calls what its module has.
+#[test]
+fn a_use_of_a_kind_and_its_template_are_renamed_like_any_other_words() {
+    let project = project_of("kinds", &[("kinds", KINDS), ("uses", USES)]);
+    let new = |json: &str| {
+        let got = change(&project, json).unwrap_or_else(|e| panic!("{json}\n{:#?}", e.errors));
+        got.lines().filter_map(|l| l.strip_prefix('+')).filter(|l| l.contains("new")).collect::<Vec<_>>().join("\n")
+    };
+    assert_eq!(
+        new(r#"{"edits":[{"op":"rename","target":"more","at":"by","to":"new"}]}"#),
+        "answer more(n: Int, new: Int = 1) -> Int = n + new;\n  \
+         assert more(1, new: 2) == 3 and more.twice(1, new: 2) == [3, 3];"
+    );
+    assert_eq!(
+        new(r#"{"edits":[{"op":"rename","target":"Full","at":"size","to":"new"}]}"#),
+        "pub error Full(new: Int) = \"{new} is all there is\";\n  \
+         assert Full.cause(3) == \"3 is all there is\" and Full(new: 3).new == 3;"
+    );
+    assert_eq!(
+        new(r#"{"edits":[{"op":"rename","target":"kinds.pair","to":"new"}]}"#),
+        "  pub fn twice(data) -> List[T] = new(body, b: body);\nfn new[T](a: T, b: T) -> List[T] = [a, b];\n    \
+         \"shop.kinds.new\": \"shop.kinds.pair\""
+    );
+    let Err(refused) = change(&project, r#"{"edits":[{"op":"rename","target":"more.twice","to":"both"}]}"#) else {
+        panic!("a part has another name in one use")
+    };
+    assert_eq!(refused.errors[0].message, "`more.twice` is what `answer more` stands for: change that, or the kind");
+}
+
 /// What a declaration was first called goes with it; one that is gone leaves its name to another.
 #[test]
 fn the_lock_file_knows_no_name_that_is_gone() {

@@ -1,0 +1,5 @@
+use house;
+
+of_another a;
+generic b;
+with_a_handler c;

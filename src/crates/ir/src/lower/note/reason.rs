@@ -20,6 +20,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
             "law",
             "app",
             "note",
+            "kind",
             "handler",
             "operation",
         ],

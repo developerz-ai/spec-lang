@@ -106,6 +106,18 @@ fn what_has_no_edges_says_why() {
     assert!(of(&loaded, "m.two", Config::default()).unwrap().choices.is_empty());
 }
 
+/// `seats.up` is what `counter seats` stands for: it has edges, and no place of its own for a table.
+#[test]
+fn a_part_of_a_use_has_edges_and_no_table() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/vocab-own-kind");
+    let loaded =
+        Project::open(&dir).and_then(|p| p.check(&Overlay::new())).unwrap_or_else(|s| panic!("{:?}", s.errors()));
+    let e = of(&loaded, "hall.seats.up", Config::default()).unwrap();
+    assert_eq!(e.choices.len(), 1);
+    assert!(e.choices[0].is_edge && e.table.is_empty(), "{e:?}");
+    assert!(e.text().contains("\n  no table: it is what `counter seats` stands for"), "{}", e.text());
+}
+
 /// Each part of a choice has its two sides, whatever it asks; a number of any kind has an edge, one step wide.
 #[test]
 fn every_part_of_a_choice_is_shown() {
@@ -181,6 +193,10 @@ fn pasted_holds(dir: &Path, config: Config) -> Count {
         let with_edge = e.choices.iter().filter(|c| c.is_edge).count();
         let info = p.info(d);
         let file = p.sources.get(info.span.file).unwrap();
+        if project.path_of(&file.path).is_none() {
+            // Of a library: nothing is pasted there.
+            continue;
+        }
         for table in &e.table {
             let own = table.contains("\ntest ") || table.starts_with("test ");
             if !own && matches!(d, DeclRef::Fn(f) if !p.func(f).cases.is_empty()) {

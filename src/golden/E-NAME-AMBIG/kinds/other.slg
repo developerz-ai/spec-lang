@@ -1,0 +1,9 @@
+// `use one.flag;` says which.
+use one.flag;
+use two;
+
+flag open;
+
+test it_is_there = {
+  assert not open;
+}

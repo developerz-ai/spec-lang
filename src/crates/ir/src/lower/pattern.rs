@@ -39,6 +39,7 @@ impl Lowerer {
                     })
                 }
                 Err(LookupError::Unknown) => {
+                    self.apart(cx, n, e.span)?;
                     self.push_local(cx, n, false, e.span);
                     binds.push(n.clone());
                     Ok(Pattern::Bind(Name::new(n), e.span))
@@ -60,7 +61,7 @@ impl Lowerer {
             }
             AK::Fail(x) => Err(self.fail_pattern(e, x.span)),
             AK::Call(callee, args) => {
-                if callee.as_name() == Some("fail") && !cx.is_local("fail") {
+                if callee.as_name() == Some("fail") && !cx.is_local("fail", callee.span) {
                     return Err(self.fail_pattern(e, callee.span));
                 }
                 let target = match &callee.kind {
@@ -126,7 +127,7 @@ impl Lowerer {
             AK::Call(callee, args) => (&**callee, args.as_slice()),
             _ => (e, &[][..]),
         };
-        let name = word.as_name().filter(|n| n.starts_with(char::is_uppercase) && !cx.is_local(n));
+        let name = word.as_name().filter(|n| n.starts_with(char::is_uppercase) && !cx.is_local(n, word.span));
         let Some(name) = name else { return self.lower_pattern(cx, e, binds) };
         let error = self.error_named(cx, name, word.span)?;
         let args = match error.ty {

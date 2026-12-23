@@ -109,10 +109,10 @@ impl<'p> Infer<'p> {
             DeclRef::Law(l) => self.law(l),
             DeclRef::Event(e) => self.event(p.event(e)),
             // Nothing but notes; and words, which `declarations` types with those of libraries.
-            DeclRef::App(_) | DeclRef::Handler(_) | DeclRef::Pretend(_) | DeclRef::Note(_) => {}
-            // `ir` refuses each: it gives no program that has one.
+            DeclRef::App(_) | DeclRef::Handler(_) | DeclRef::Pretend(_) | DeclRef::Note(_) | DeclRef::Kind(_) => {}
             DeclRef::Flow(f) => self.flow(p.flow(f)),
-            DeclRef::Kind(_) | DeclRef::Device(_) => {
+            // `ir` refuses it: it gives no program that has one.
+            DeclRef::Device(_) => {
                 let info = p.info(d);
                 self.body(info).unsupported(info.name_span, format!("kind `{}`", p.kind_of(d)));
             }

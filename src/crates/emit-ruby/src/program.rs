@@ -39,6 +39,13 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     }
     for (i, r) in lir.rules.iter().enumerate() {
         let mut args = callable(&mut fx, &r.info, &r.params)?;
+        let own = g.lir.written(&r.info);
+        // `seats.up`, a part of a use of a kind: its dot is none behind a module.
+        if own.contains('.') {
+            let module = &g.lir.modules[r.info.module.index()].name;
+            let last = module.rsplit('.').next().unwrap_or(module);
+            args.push(format!("short: {}", code::string(&format!("{last}.{own}"))));
+        }
         if !r.triggers.is_empty() {
             let notes: Vec<String> = r.triggers.iter().map(note).collect();
             args.push(format!("triggers: {}", code::list("", "[", &notes, "]")));

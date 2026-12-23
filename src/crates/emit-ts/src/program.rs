@@ -82,7 +82,7 @@ impl Out<'_, '_> {
         let result = self.type_value(result);
         vec![
             format!("id: {}", string_literal(&info.qualified)),
-            format!("name: {}", string_literal(&info.name)),
+            format!("name: {}", string_literal(self.plan.lir.written(info))),
             format!("why: {}", info.why.as_ref().map_or_else(|| "undefined".into(), |w| string_literal(w))),
             format!("params: [{params}]"),
             format!("result: {result}"),

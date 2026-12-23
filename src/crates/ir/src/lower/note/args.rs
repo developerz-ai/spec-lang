@@ -3,6 +3,7 @@
 //! declaration ([`NoteSig`]). A wrong use is `E-NOTE-ARG` at the argument that is wrong.
 
 use crate::error::IrError;
+use crate::expand::CORE_KINDS;
 use crate::ids::{ModuleId, NoteId, next_id};
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
@@ -299,7 +300,11 @@ impl Lowerer {
             NoteTy::Expr(_) => {
                 let mut cx = Cx::new(at.module, BodyKind::Fn);
                 // The others have no parameters, or fields in their place.
-                let runs = |d: &&ast::Decl| matches!(d.kind.dotted().as_str(), "fn" | "rule" | "task" | "test" | "law");
+                let runs = |d: &&ast::Decl| {
+                    let kind = d.kind.dotted();
+                    // The fields of a use of a kind are parameters of what it stands for.
+                    matches!(kind.as_str(), "fn" | "rule" | "task" | "test" | "law") || !CORE_KINDS.contains(&&*kind)
+                };
                 for p in at.decl.filter(runs).and_then(|d| d.params.as_ref()).into_iter().flatten() {
                     self.push_local(&mut cx, &p.name.name, false, p.name.span);
                 }

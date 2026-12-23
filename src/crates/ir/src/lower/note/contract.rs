@@ -1,7 +1,7 @@
 //! What a call needs, gives and touches: `@pre`, `@post`, `@guard`, `@fails`, `@uses`.
 
 use super::NoteSpec;
-use super::args::{Takes, clauses};
+use super::args::{Takes, clauses, dotted};
 use crate::entries::Named;
 use crate::error::IrError;
 use crate::expr::{Place, PlaceRoot, PlaceStep};
@@ -60,14 +60,16 @@ impl Lowerer {
     pub(crate) fn uses_of(&mut self, m: ModuleId, cx: &mut Cx, notes: &[ast::Note]) -> R<(Vec<String>, Vec<Named>)> {
         let (mut uses, mut entries) = (Vec::new(), Vec::new());
         for e in clauses(notes, "uses") {
-            let label = self.prog.snippet(e.span).to_string();
+            // Of the tree: the template of a kind says `this.write`, and means a state of the use.
+            let label = dotted(e).unwrap_or_else(|| self.prog.snippet(e.span).to_string());
             let AK::Field(subject, verb) = &e.kind else {
                 let what = format!("`{label}` is no effect: one is `place.read`, `place.write` or a handler's");
                 return Err(IrError::error("E-NOTE-ARG", e.span, what));
             };
             if let Some((state, steps)) = entry(subject) {
                 let place = self.entry_place(m, cx, (state, &steps, verb), subject.span)?;
-                let whole = format!("{}.write", self.prog.snippet(state.span));
+                let state = dotted(state).unwrap_or_else(|| self.prog.snippet(state.span).to_string());
+                let whole = format!("{state}.write");
                 entries.push(Named { text: label.clone(), label: whole, place, span: e.span });
                 uses.push(label);
                 continue;

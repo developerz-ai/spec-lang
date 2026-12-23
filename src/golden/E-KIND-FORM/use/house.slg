@@ -1,0 +1,10 @@
+@allows(module)
+kind flag { pub state this: Bool = false; }
+
+@allows(module)
+kind answer[T](given: List[Field]) -> T { pub fn this(given) -> T = body; }
+
+@allows(module)
+kind saying(given: List[Field]) -> Text { pub fn this(given) -> Text = so(body); }
+
+fn so(t: Text) -> Text = "so: {t}";

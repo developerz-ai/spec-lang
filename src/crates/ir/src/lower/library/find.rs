@@ -72,6 +72,10 @@ impl Finder<'_> {
             self.contracts.push((name.to_string(), format!("{}/contract.slg", from.path(name)), c));
             name.to_string()
         });
+        // What a word of it means can be made of the words of another.
+        for other in needs.iter().filter_map(|n| self.found.iter().find(|l| l.name == *n)) {
+            hash.part(&other.hash);
+        }
         self.found.push(LibSource { name: name.to_string(), from, vocab, pretend, contract, hash: hash.finish() });
     }
 

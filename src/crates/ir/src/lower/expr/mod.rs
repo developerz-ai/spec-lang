@@ -52,9 +52,8 @@ impl Lowerer {
                 if let Some(effect) = self.effect_of(cx, recv, name, false, span)? {
                     return Ok(Expr::new(ExprKind::EffectRead(effect), span));
                 }
-                if let Some(m) = self.module_of(cx, recv) {
-                    let b = self.member(m, &name.name, name.span)?;
-                    return self.lower_binding(cx, b, &name.name, span);
+                if let Some(b) = self.binding_of(cx, e) {
+                    return self.lower_binding(cx, b?, &name.name, span);
                 }
                 ExprKind::Prop { recv: Box::new(self.lower_expr(cx, recv)?), name: Name::new(&name.name) }
             }
@@ -174,7 +173,7 @@ impl Lowerer {
 
     /// The error called `name`: a record type of that name declares its data.
     pub(crate) fn error_named(&self, cx: &Cx, name: &str, span: Span) -> R<ErrorRef> {
-        let ty = match self.scopes.lookup(cx.module, name) {
+        let ty = match self.lookup(cx.module, name, span) {
             Ok(Binding::Decl(DeclRef::Type(t))) if self.sigs.contains_key(&Callee::Record(t)) => {
                 self.resolve(cx, name, span).map_err(|why| self.unresolved(cx, name, span, why))?;
                 Some(t)

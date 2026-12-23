@@ -13,7 +13,7 @@ A vocabulary is a module of ordinary declarations: the `vocab.slg` of a library 
 | Kinds | `kind` | new declaration words: `entity`, `query`, `system`, `layout` |
 | Notes | `note` | new policy slots: `@page`, `@index`, `@replicas`; with `@allows(on)`, a trigger: `@on(cli("add"))` |
 | Typing | parameter types on the kind or note, plus `@allows` | rejecting a misplaced or ill-typed use before expansion |
-| Expansion | a pure `fn` from the declaration to lower declarations | the meaning; what the interpreter runs |
+| Expansion | the children of the `kind`: a template of ordinary declarations ([012](../decisions/012-a-kind-is-a-template.md)) | the meaning; what the interpreter runs |
 | Laws | `law` | proof facts, rewrite rules and parity tests, from one statement |
 | Effects | `handler out { rule line(text: Text); test text -> Text; }`, and in `pretend.slg` a `handler` whose arms implement each operation | the model the interpreter and tests run against; an operation's kind says who may use it (`rule`: rules, `fn`: any body, `test`: tests) |
 | App shape | `app Game(start: rule, @on(tick) tick: rule, ...)` | the parameters an `app` takes in a module that uses the vocabulary, and the trigger a named rule must carry |
@@ -22,17 +22,60 @@ A vocabulary is a module of ordinary declarations: the `vocab.slg` of a library 
 
 A vocabulary never ships target code. Implementations belong to backends, so a vocabulary cannot smuggle a runtime in.
 
-The notes that describe a vocabulary are not core either. Apart from `@allows`, they are declared by the `vocab` vocabulary that every vocabulary `use`s:
+## A kind is a template
+
+What a use of a kind stands for is written as declarations, in the grammar of any other module. This is all of [`libs/errors/vocab.slg`](../../libs/errors/vocab.slg) but its `@why`s:
 
 ```slg
-@allows(kind, note) note reads(aspects: List[Aspect]) = footprint;
-@allows(kind, note) note writes(aspects: List[Aspect]) = footprint;
-@allows(kind) note explain(text: Text) = explanation;
-@allows(note) note default(policy: Policy) = default_policy;
-@allows(kind) note bridges(a: Kind, b: Kind) = bridge;
+use vocab;
+
+@allows(error) note status(code: 400..=599);
+@allows(error) note fix(text: Expr[Text]);
+@allows(error) note retryable();
+
+@allows(module)
+kind error(data: List[Field]) -> Text {
+  pub type this(data);
+  pub const code: Text = path(this);
+  pub const status: Int = if given(status) then status.code else status_of(raised(this));
+  pub const retryable: Bool = given(retryable);
+  pub fn cause(data) -> Text = body;
+  @when(given(fix)) pub fn fix(data) -> Text = fix.text;
+}
 ```
 
-Then a slice of `web`:
+The header mirrors a use: `( )` where a use has fields (one without them has none: `error Closed = "the house is closed";`), `-> Text` where it has a body of that type, `kind query[T](data: List[Field]) -> T` where the use writes its own result, which the template calls `T`. A use with a part too few or too many is `E-KIND-FORM`.
+
+| In a template | Is |
+|---|---|
+| `this` | the name of the use. The child named so is what the use declares; after a dot, `s.this`, its state in a world |
+| any other child, `status` | a **part** of the use, `Taken.status`; `pub` where the child and the use both are |
+| `data` | the fields of the use, where parameters or arguments stand: `fn cause(data)`, `this(data)` |
+| `body` | what stands behind the `=` of the use |
+| `status.code` | the argument of the use's note `@status`, a note that `@allows(error)` |
+
+What a template may ask comes from the library `vocab`, whose words the toolchain knows by symbol and not by name:
+
+| Word | Answers, when a use is opened |
+|---|---|
+| `given(status)` | whether the use has the note |
+| `path(this)` | the module and the name, `"seats.Taken"` |
+| `raised(this)` | where the program raises the error: a set of `"access"`, `"guard"`, `"fail"` |
+| `@when(p)` on a child | the use has this part only where `p` holds |
+
+An `if`, `and`, `or`, `not`, `implies`, `==` and `!=` over what is known is computed, and the branch that does not count is gone: `status.code` stands behind `given(status)`. That is all there is to compute. Everything else is copied, so a template ends, and is as long as itself and the use.
+
+**A name belongs to the file it is written in.** One of the template means what it means in the library, one of the use what it means in the program; neither can take the other's by accident. What a part calls when it runs is in the library's `contract.slg`, an ordinary module: `status_of` above.
+
+**Notes.** One that `@allows` the kind is read by the template. Any other goes to the child named `this`, if it may stand there: `@why` always, `@uses` on a kind whose use is a function. Else it is `E-NOTE-PLACE`.
+
+**Errors.** One inside what a use stands for is told at the use, with the line of the template in a note: whoever wrote the use never saw the template.
+
+A module of a program declares kinds in the same way, for the modules that `use` it; in its own it is `E-KIND-LOCAL`.
+
+## Not built: a slice of `web`
+
+Notes with children, copies of a child per item of a list, and what describes a vocabulary to others are design:
 
 ```slg
 use vocab;
@@ -40,19 +83,27 @@ use vocab;
 @allows(module)
 @reads(fields)
 @writes(storage, identity, access)
-@explain("{name}: a stored record. {access}")
-kind entity(fields: List[Field]) -> List[Decl] = expand_entity;
+@explain("{this}: a stored record")
+kind entity(fields: List[Field]) {
+  pub type this(fields);
 
-fn expand_entity(e: Entity) -> List[Decl] = [
-  record_type(e),
-  store_state(e),
-  crud_rules(e),
-  access_law(e),
-];
+  state this: Map[Id[this], this];
+
+  @each(u in unique)
+  law unique(t: Trace[this]) =
+    t.states.all(s => s.this.values.all(a => s.this.values.all(b => a.id == b.id or not u.by.all(f => a.f == b.f))));
+}
+
+@allows(state)
+@writes(lifecycle)
+note retain(keep: Time, by: Name) {
+  rule purge(n: 1..=10_000) = {
+    for k in this.keys.filter(this[it].by + keep <= now()).take(n) { this.remove(k); }
+  }
+}
 
 @allows(rule, query)
-@default(keyset)
-note page(size: 1..=500, by: PageBy = keyset) = page_policy;
+note page(size: 1..=500, by: PageBy = keyset);
 
 law pages_cover(q: Query, n: 1..=500) =
   q.stable implies q.pages(n).flat_map(it.rows) == q.rows;
@@ -84,15 +135,15 @@ The optimiser cannot use a rule nobody checked, because there is no second place
 
 | Property | Mechanism |
 |---|---|
-| Terminating | an expansion `fn` is pure, uses structural recursion over its own declaration and bounded folds; no `while`, no effects |
+| Terminating | a template has no loop and calls nothing; `@each` copies a child once per item of a list the use wrote |
 | Stratified | an expansion may emit only core kinds and kinds from vocabularies it `use`s; the `use` graph is acyclic, so depth is bounded |
-| Hygienic | an expansion sees its own declaration and the typed interfaces of declarations it names; never bodies, never names in scope |
+| Hygienic | a name means what it means in the file it is written in, the library's or the program's |
 | Ownership | expanded declarations land in the module that wrote the kind, so that module owns any `state` they create and only its rules write it; an expansion cannot add a writer to another module's state |
 | Stable names | an entity's state has the entity's own name (`Note`); every other generated name is derived from the declaration's identity and a role (`Note.insert`, `Taken.status`); no counters |
 | Typed once | expansion output is checked against the lower vocabulary for every shape the kind's parameters allow, when the package is built |
 | No ambient power | opening, viewing and checking a module run no package code outside this machinery ([08](08-approval-and-anti-cheating.md)) |
 
-"Typed once" is undecidable in general. Where the generic check fails, the package is marked `checked-per-use` and its errors must name the vocabulary, not the user's line.
+"Typed once" is undecidable in general, and not built: a template is checked at each use. An error is told at the use and names the line of the vocabulary.
 
 ## Notes are closed and typed
 
@@ -142,10 +193,12 @@ use audit;
 
 @bridges(sync.live, audit.logged)
 @writes(changes)
-kind live_logged(of: Entity) -> List[Decl] = one_stream;
+kind live_logged(fields: List[Field]) {
+  state this: List[Change] = [];
 
-law audit_sees_all(t: Trace[change]) =
-  t.steps.all(s => s.after.audit.contains(s.event));
+  law audit_sees_all(t: Trace[this]) =
+    t.steps.all(s => s.after.audit.contains(s.event));
+}
 ```
 
 ## Versions
@@ -179,7 +232,8 @@ Not early: a general UI vocabulary. Presentation code is large and was not shown
 
 ## Limits
 
-- **Only part of this runs.** The toolchain reads notes and their arguments, triggers, handlers with their pretends, and an app shape, from `libs/<name>/`, and all but the shape from any module of a program. Kinds, expansion, laws in a vocabulary, footprints, bridges and versions are design.
+- **Only part of this runs.** The toolchain reads kinds, notes and their arguments, triggers, handlers with their pretends, and an app shape, from `libs/<name>/`, and all but the shape from any module of a program. In a template: notes with children, kinds of other libraries, a `handler`, type parameters of a part, `@each` and every note that describes a vocabulary (`@requires` `@explain` `@reads` `@writes` `@bridges`) are refused. Footprints, bridges and versions are design.
+- **A template is not checked before it is used.** A mistake in a kind that no program uses is found by its library's suite, or not at all.
 - **Footprints are coarse.** Eight aspects will produce false overlaps, and two vocabularies can still interfere through shared runtime state that no aspect names. The both-orders check catches only expansion-time interference.
 - **Bridges can multiply.** Worst case is one per pair of writers on an aspect. The mitigation is that most vocabularies only read; whether that holds is unknown until several exist.
 - **A wrong expansion is a wrong meaning** that every test agrees with. The suite is written by the same authors as the expansion; independent review of vocabularies matters more than of application code.

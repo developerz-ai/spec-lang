@@ -1,0 +1,31 @@
+// What stands in a template is known when a use is opened, or is code. Each kind has one mistake, and one use.
+use vocab;
+
+@allows(plain, twice)
+note loud(by: Int);
+
+@allows(module)
+kind plain { const this: Int = loud.by; } //~ E-LIB-FORM
+
+@allows(module)
+kind twice { const this: Int = 1; const size: Int = 2; const size: Int = 3; } //~ E-LIB-FORM
+
+@allows(module)
+kind bare(data: List[Field]) { const this: Int = data; } //~ E-LIB-FORM
+
+@allows(module)
+kind hole(data: List[Field]) -> Int { const this: Text = "{body}"; } //~ E-LIB-FORM
+
+@allows(module)
+kind taken(data: List[Field]) -> Int { fn this(data) -> Int = { let body = 1; return body; } } //~ E-LIB-FORM
+
+@allows(module)
+kind late(data: List[Field]) { @when(size > 1) const this: Int = 1; } //~ E-LIB-FORM
+
+@allows(module)
+kind holds_an_app { app this(rules: []); } //~ E-LIB-FORM
+
+@allows(module)
+kind asks { const this: Bool = given(quiet); } //~ E-LIB-FORM
+
+const size: Int = 2;

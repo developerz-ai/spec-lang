@@ -48,7 +48,11 @@ pub fn check(prog: Program) -> Result<Checked, Box<CheckFailure>> {
     if errors.is_empty() {
         errors = with_stack(|| defaults::check_defaults(&program));
     }
-    if errors.is_empty() { Ok(program) } else { Err(Box::new(CheckFailure { prog: program.prog, errors })) }
+    if errors.is_empty() {
+        return Ok(program);
+    }
+    errors.iter_mut().for_each(|e| program.prog.blame(e));
+    Err(Box::new(CheckFailure { prog: program.prog, errors }))
 }
 
 /// A program with errors. It is still there to be shown.

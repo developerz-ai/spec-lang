@@ -1,0 +1,59 @@
+// What a use of a kind declares is used like any other declaration.
+use house.counter;
+use house.answer;
+use house.refills;
+use house.named;
+use house.once;
+
+@refills(to: 1)
+counter seats = 3;
+
+@named("the \"back\" door")
+@refills
+counter doors = step + 1;
+
+pub counter lamps = 2 * step;
+
+const step: Int = 1;
+
+fn twice(t: Text) -> Text = "{t}{t}";
+
+@why("how many there are of each")
+answer next(n: Int, by: Int = step) -> Int = n + by;
+
+answer line(words: List[Text]) -> Text = {
+  var out = "";
+  for w in words { out = "{out}{w}"; }
+  return out;
+}
+
+@once
+answer hour -> Int = 60;
+
+test a_step_goes_up_to_the_limit = {
+  seats.up(2) -> 2;
+  seats.up(2) -> fail Full;
+  assert seats == 2 and seats.most == 3;
+  seats.refill();
+  assert seats == 1 and seats.double() == 2 and twice("a") == "aa";
+}
+
+test each_use_is_its_own = {
+  doors.up(1);
+  lamps.up(2);
+  assert (seats, doors, lamps) == (0, 1, 2);
+  doors.refill();
+  assert doors == 0;
+}
+
+test what_is_known_when_a_use_is_opened = {
+  assert seats.label == "hall.seats" and doors.label == "the \"back\" door";
+  assert lamps.most == 2;
+}
+
+test a_function_of_a_kind = {
+  assert next(1) == 2 and next(1, by: 4) == 5;
+  assert next.again(3, by: 2) == [5, 5];
+  assert hour() == 60;
+  assert line(["a", "b"]) == "ab" and line.again(["c"]) == ["c", "c"];
+}

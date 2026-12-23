@@ -1,0 +1,4 @@
+use one;
+use two;
+
+flag open; //~ E-NAME-AMBIG

@@ -171,8 +171,17 @@ pub(crate) struct Identities<'p> {
 impl<'p> Identities<'p> {
     fn of(p: &'p Program, moves: &Moves) -> Self {
         let decls = p.modules.iter().flat_map(|m| m.decls.iter().copied());
+        let id = |d: DeclRef| moves.id_of(&p.qualified(p.info(d)));
+        // A part of a use of a kind goes with the use, whose name begins its own.
+        let part = |d: DeclRef, x: &Expansion| match &p.info(d).origin {
+            Some(o) if !o.role.is_empty() => {
+                let of = moves.id_of(&format!("{}.{}", p.module(x.module).name, x.name));
+                format!("{of}.{}", o.role)
+            }
+            _ => id(d),
+        };
         Identities {
-            ids: decls.map(|d| (d, moves.id_of(&p.qualified(p.info(d))))).collect(),
+            ids: decls.map(|d| (d, p.expansion(d).map_or_else(|| id(d), |x| part(d, x)))).collect(),
             modules: p.modules.iter().map(|m| m.name.as_str()).collect(),
             libraries: p.libraries.iter().map(|l| (l.name.as_str(), Hash(l.hash))).collect(),
         }
@@ -222,6 +231,10 @@ impl<'p> Identities<'p> {
         {
             // What an app with a library's shape means is the library's to say, and no word of it need show that.
             pieces.push(Piece::Library(library));
+        }
+        if let Some(origin) = &info.origin {
+            // The parts of one use of a kind have one text. The kind, a word of it, is among the pieces.
+            pieces.push(Piece::Text(origin.role.as_str().into()));
         }
         let runs = lexed.has("cases").then(|| self.encode(&lexed.but(&["why", "cases"], cx), d).hash());
         let name = p.qualified(info);

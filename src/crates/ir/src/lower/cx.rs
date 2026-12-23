@@ -59,12 +59,14 @@ impl Cx {
         self.locals.push(Local { name: name.to_string(), mutable: false, ty: None, bound: stands_in });
     }
 
-    pub(super) fn local(&self, name: &str) -> Option<&Local> {
-        self.locals.iter().rev().find(|l| l.name == name)
+    /// The local that `name`, the word at `word`, means: one of the same file, since a kind's template and a use of it
+    /// do not see each other's.
+    pub(super) fn local(&self, name: &str, word: Span) -> Option<&Local> {
+        self.locals.iter().rev().find(|l| l.name == name && l.bound.file == word.file)
     }
 
-    pub(crate) fn is_local(&self, name: &str) -> bool {
-        self.local(name).is_some()
+    pub(crate) fn is_local(&self, name: &str, word: Span) -> bool {
+        self.local(name, word).is_some()
     }
 
     /// Write a type on the innermost local.
@@ -75,8 +77,8 @@ impl Cx {
     }
 
     /// The place a changeable local names; `None` for a `let`, a parameter or a loop variable.
-    pub(crate) fn place_root(&self, name: &str) -> Option<PlaceRoot> {
-        let l = self.local(name).filter(|l| l.mutable)?;
+    pub(crate) fn place_root(&self, name: &str, word: Span) -> Option<PlaceRoot> {
+        let l = self.local(name, word).filter(|l| l.mutable)?;
         Some(PlaceRoot::Local { name: Name::new(&l.name), ty: l.ty.clone() })
     }
 }

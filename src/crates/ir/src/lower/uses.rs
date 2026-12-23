@@ -65,20 +65,28 @@ impl Lowerer {
             (UseItem::Vocabulary { name: dotted.clone(), span: u.span }, library)
         } else if let Some((target, written, last)) = self.split_decl_path(&u.path) {
             let name = last.name.clone();
-            let notes = self.prog.module(target).words.notes.iter().copied();
-            let note = notes.map(DeclRef::Note).find(|n| self.prog.info(*n).name == name);
-            let d = match (self.scopes.member(target, &name), note) {
-                (Some(Binding::Decl(d)), None) => {
+            let words = &self.prog.module(target).words;
+            let words = words.notes.iter().copied().map(DeclRef::Note);
+            let words = words.chain(self.prog.module(target).words.kinds.iter().copied().map(DeclRef::Kind));
+            let words: Vec<DeclRef> = words.filter(|w| self.prog.info(*w).name == name).collect();
+            let named = match self.scopes.member(target, &name) {
+                Some(Binding::Decl(d)) => Some(d),
+                _ => None,
+            };
+            let all: Vec<DeclRef> = words.iter().copied().chain(named).collect();
+            let d = match (named, all.as_slice()) {
+                (Some(d), [_]) => {
                     self.check_visible(Binding::Decl(d), u.span)?;
                     d
                 }
-                (None, Some(note)) => note,
-                (Some(Binding::Decl(d)), Some(_)) => {
-                    let (module, kind) = (&self.prog.module(target).name, self.prog.kind_of(d));
-                    let what = format!("`{name}` is a note and a {kind} of {module}: `use {module};` has both");
+                (None, [word]) => *word,
+                (_, [one, other, ..]) => {
+                    let (module, one, two) =
+                        (&self.prog.module(target).name, self.prog.kind_of(*one), self.prog.kind_of(*other));
+                    let what = format!("`{name}` is a {one} and a {two} of {module}: `use {module};` has both");
                     return Err(IrError::error("E-NAME-AMBIG", u.span, what));
                 }
-                _ => {
+                (_, []) => {
                     let what = format!("module {} declares no {name}", self.prog.module(target).name);
                     return Err(IrError::error("E-NAME-UNKNOWN", u.span, what));
                 }
@@ -96,7 +104,7 @@ impl Lowerer {
         let bound = match &item {
             UseItem::Module { alias, module, .. } => Some((alias.clone(), Binding::Module(*module))),
             // A note goes by its own names, and is found by this item.
-            UseItem::Decl { decl: DeclRef::Note(_), .. } | UseItem::Vocabulary { .. } => None,
+            UseItem::Decl { decl: DeclRef::Note(_) | DeclRef::Kind(_), .. } | UseItem::Vocabulary { .. } => None,
             UseItem::Decl { name, decl, .. } => Some((name.clone(), Binding::Decl(*decl))),
         };
         self.prog.modules[m.index()].uses.push(item);

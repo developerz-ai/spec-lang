@@ -2,7 +2,8 @@
 //!
 //! 1. parse every file, then every library they `use` (`library`): a contract joins the modules, the files of words
 //!    ([`Tree`]) go behind them;
-//! 2. declare: one table entry per declaration, names into module scopes;
+//! 2. open every use of a kind into the declarations it stands for ([`crate::expand`]), then declare: one table entry
+//!    per declaration, names into module scopes;
 //! 3. resolve `use` items, and refuse import cycles;
 //! 4. classify `type` bodies (alias, record, sum, rule set) and declare variants;
 //! 5. give every rule set its rules (`rule_set`);
@@ -23,20 +24,23 @@
 
 mod constant;
 pub(crate) mod core;
-mod cx;
+pub(crate) mod cx;
 mod cycle;
 mod decl;
 mod expr;
-mod library;
+pub(crate) mod library;
 mod names;
-mod note;
+pub(crate) mod note;
 mod pattern;
+mod raise;
 mod rule_set;
 mod scope;
 mod stmt;
+mod template;
 pub(crate) mod text;
 mod ty;
 mod uses;
+mod walk;
 
 use self::core::{CORE, CoreSource};
 pub use self::decl::variant_written;
@@ -44,13 +48,16 @@ pub use self::expr::call::slots_of;
 use self::library::Role;
 pub use self::names::nearest;
 pub use self::note::core_notes;
+use self::raise::Raise;
 use crate::core::{Core, CoreIds, CoreTable};
 use crate::entries;
 use crate::error::IrError;
+use crate::expand::{self, Opened};
 use crate::ids::*;
 use crate::library::LibPath;
 use crate::load::LoadFailure;
-use crate::names::NameUse;
+use crate::names::{NameTarget, NameUse};
+use crate::native::Native;
 use crate::program::*;
 use crate::ty::Generic;
 use scope::Scopes;
@@ -60,10 +67,30 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// One file, parsed, and the module it is of. A library is one module made of several.
+#[derive(Debug)]
 pub(crate) struct Tree {
     pub(crate) module: ModuleId,
     pub(crate) file: Arc<ast::File>,
     pub(crate) is: Role,
+    /// Its declarations of a kind that is a word, by their places: what each stands for.
+    pub(crate) opened: BTreeMap<usize, Opened>,
+}
+
+impl Tree {
+    pub(crate) fn new(module: ModuleId, file: Arc<ast::File>, is: Role) -> Self {
+        Tree { module, file, is, opened: BTreeMap::new() }
+    }
+
+    /// What it declares. In the place of a use of a kind, what that stands for, each with where in the use it is.
+    fn decls(&self) -> impl Iterator<Item = (&ast::Decl, Option<Origin>)> {
+        self.file.decls.iter().enumerate().flat_map(|(i, decl)| {
+            let opened = self.opened.get(&i);
+            let parts = opened.into_iter().flat_map(|o| {
+                o.parts.iter().map(|(role, d)| (d, Some(Origin { expansion: o.expansion, role: role.clone() })))
+            });
+            opened.is_none().then_some((decl, None)).into_iter().chain(parts)
+        })
+    }
 }
 
 /// A declaration in the tables, and the tree it is read from.
@@ -71,6 +98,8 @@ pub(crate) struct Tree {
 pub(crate) struct Entry<'t> {
     pub(crate) d: DeclRef,
     pub(crate) decl: &'t ast::Decl,
+    /// It is what a use of a kind stands for: the file of the use. Its other files are those of the kind.
+    pub(crate) of_use: Option<FileId>,
 }
 
 pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPath) -> Result<Program, LoadFailure> {
@@ -97,6 +126,9 @@ pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPa
     };
     let mut lw = Lowerer::new(map, libs.clone());
     lw.run(files, found, &core);
+    let mut errors = std::mem::take(&mut lw.errors);
+    errors.iter_mut().for_each(|e| lw.prog.blame(e));
+    lw.errors = errors;
     lw.prog.names = lw.names.into_inner().into_values().collect();
     crate::number::number(&mut lw.prog);
     if lw.errors.is_empty() {
@@ -123,6 +155,14 @@ pub(crate) struct Lowerer {
     pub(crate) needs: BTreeMap<ModuleId, Vec<(ModuleId, Span)>>,
     /// Whether what is being lowered is `libs/core`, which may write the forms a program is still refused.
     pub(crate) core: bool,
+    /// [`Entry::of_use`] of what is being lowered.
+    pub(crate) of_use: Option<FileId>,
+    /// The module of each file: a word means what it means where it is written, and a use of a kind mixes two files.
+    homes: BTreeMap<FileId, ModuleId>,
+    /// Where a template calls what the check stage answers.
+    pub(crate) natives: BTreeMap<(FileId, u32), Native>,
+    /// Where the bodies and guards of the program raise which error, for `raised`.
+    pub(crate) raises: Vec<Raise>,
     /// The rules of each rule set. A signature may name a set that is declared after it, so all are known before any
     /// signature is read ([`Lowerer::resolve_rule_sets`]).
     pub(crate) rule_sets: BTreeMap<TypeId, Vec<RuleId>>,
@@ -173,6 +213,10 @@ impl Lowerer {
             lib_path,
             needs: BTreeMap::new(),
             core: false,
+            of_use: None,
+            homes: BTreeMap::new(),
+            natives: BTreeMap::new(),
+            raises: Vec::new(),
             rule_sets: BTreeMap::new(),
             generics: Vec::new(),
             functions: false,
@@ -189,9 +233,14 @@ impl Lowerer {
             self.prog.modules.push(Module::new(id, name, path, Some(Arc::new(file))));
         }
         let modules = self.prog.modules.iter().filter_map(|m| Some((m.id, m.ast.clone()?)));
-        let mut trees: Vec<Tree> = modules.map(|(module, file)| Tree { module, file, is: Role::Module }).collect();
+        let mut trees: Vec<Tree> = modules.map(|(module, file)| Tree::new(module, file, Role::Module)).collect();
         trees.extend(self.library_modules(libraries));
         self.scopes.ensure(self.prog.modules.len());
+        if !self.errors.is_empty() {
+            return;
+        }
+        self.homes = trees.iter().map(|t| (t.file.span.file, t.module)).collect();
+        self.open_kinds(&mut trees);
         if !self.errors.is_empty() {
             return;
         }
@@ -218,6 +267,13 @@ impl Lowerer {
         if !self.errors.is_empty() {
             return;
         }
+        if !self.natives.is_empty() {
+            self.raises = self.raises_of(&entries);
+        }
+        for tree in &trees {
+            self.read_templates(tree);
+            self.read_uses_of_kinds(tree);
+        }
         // Core's own come last: an error of the program is told before one of the toolchain.
         self.each(&entries, |lw, e| lw.lower_decl_body(e.d, e.decl));
         if self.errors.is_empty() {
@@ -227,12 +283,43 @@ impl Lowerer {
         }
     }
 
+    /// Each use of a kind opened, before anything is declared ([`crate::expand`]).
+    fn open_kinds(&mut self, trees: &mut [Tree]) {
+        let openings = expand::open(trees, &self.prog.modules, &self.prog.sources);
+        for ((t, i), opened) in openings.opened {
+            trees[t].opened.insert(i, opened);
+        }
+        self.prog.expansions = openings.expansions;
+        self.natives = openings.natives;
+        self.errors.extend(openings.errors);
+    }
+
+    /// The notes of each use that its kind reads: they are on none of the declarations it stands for. And the kind
+    /// itself, a word of the use.
+    fn read_uses_of_kinds(&mut self, tree: &Tree) {
+        for (i, opened) in &tree.opened {
+            let decl = &tree.file.decls[*i];
+            let x = &self.prog.expansions[opened.expansion.index()];
+            let (word, name) = (x.word.clone(), format!("{}.{}", self.prog.module(x.module).name, x.name));
+            let read: Vec<ast::Note> = opened.read.iter().map(|n| decl.notes[*n].clone()).collect();
+            match self.notes_of_use(tree.module, &word, decl, &read) {
+                Ok(notes) => self.prog.expansions[opened.expansion.index()].notes = notes,
+                Err(e) => self.err(e.in_decl(&name)),
+            }
+            let mut kinds = self.prog.module(opened.by).words.kinds.iter().copied();
+            if let Some(k) = kinds.find(|k| self.prog.kind(*k).info.name == word) {
+                self.prog.expansions[opened.expansion.index()].of = DeclRef::Kind(k);
+                self.record(decl.kind.span, NameTarget::Decl(DeclRef::Kind(k)));
+            }
+        }
+    }
+
     /// Pass 2: the modules, then the words, then core.
     fn declare_all<'t>(&mut self, trees: &'t [Tree], core: &'t CoreSource) -> Vec<Entry<'t>> {
         let (modules, words): (Vec<&Tree>, Vec<&Tree>) = trees.iter().partition(|t| t.is == Role::Module);
         let mut out = Vec::new();
         for tree in modules {
-            out.extend(self.declare_module(tree.module, &tree.file));
+            out.extend(self.declare_module(tree));
         }
         let (first_type, first_fn) = (next_id(self.prog.types.len()), next_id(self.prog.fns.len()));
         for tree in words {
@@ -275,11 +362,13 @@ impl Lowerer {
             // `declare` has refused those that are none.
             self.generics = self.generics_of(e.decl).unwrap_or_default();
             self.functions = matches!(e.d, DeclRef::Fn(_));
+            self.of_use = e.of_use;
             f(self, e);
         }
         self.core = false;
         self.functions = false;
         self.generics.clear();
+        self.of_use = None;
     }
 
     fn core_sigs() -> std::collections::HashMap<crate::expr::Callee, Vec<(String, bool)>> {

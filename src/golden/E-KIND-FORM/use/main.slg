@@ -1,0 +1,22 @@
+// A use has the parts that the header of its kind asks for, and no other.
+use house;
+
+flag open;
+flag shut(n: Int); //~ E-KIND-FORM
+flag late = true; //~ E-KIND-FORM
+flag loud -> Bool; //~ E-KIND-FORM
+
+answer twice(n: Int) -> Int = n * 2;
+answer thrice(n: Int) = n * 3; //~ E-KIND-FORM
+answer half -> Int = 2;
+answer none_yet(n: Int) -> Int; //~ E-KIND-FORM
+answer of[T](n: Int) -> Int = n; //~ E-KIND-FORM
+
+saying hello(name: Text) = "hello {name}";
+saying bye(name: Text) = foreign rust "bye"; //~ E-KIND-FORM
+// Its text is part of a longer one, so it is an expression.
+saying long(name: Text) = { return name; } //~ E-KIND-FORM
+
+test all_are_there = {
+  assert not open and twice(2) == 4 and half() == 2 and hello("you") == "so: hello you";
+}

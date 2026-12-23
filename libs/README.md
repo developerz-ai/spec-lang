@@ -7,6 +7,8 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | [`core`](core/README.md) | what every program has without a `use`: the members of the built-in types, `clock`, `random`, `tasks` and the faults a test can set |
 | [`cli`](cli/README.md) | a program run from a shell: trigger `cli`, app notes `@bin` `@store`, handler `out` |
 | [`game`](game/README.md) | a fixed-tick game with a window: trigger `tick`, app notes `@bin` `@window`, an app shape, handlers `screen` `keys`; offers `cli`'s `out` |
+| [`errors`](errors/README.md) | the kind `error`, with `@status` `@fix` `@retryable`: a refusal with a cause, a code and a status |
+| [`vocab`](vocab/README.md) | what the template of a kind is written with: `given`, `path`, `raised`, `@when` |
 | [`text`](text/README.md) | parts of a `Text` by position: `text.slice`, `text.splice` |
 | [`desktop`](desktop/README.md) | a program in a window of its platform: trigger `key` |
 | [`raylib`](raylib/README.md) | raylib 5.5's calls as `foreign` declarations; offers `game`'s `screen` and `keys` |
@@ -15,14 +17,14 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 
 | File | Holds | Read as |
 |---|---|---|
-| `vocab.slg` | `@allows(...) note` (a trigger with `@allows(on)`), `handler` with its operations and triggers, `type` and `fn` that these are made of, at most one `app` shape, `use other.handler;` to offer another library's handler | words: checked against. Whoever uses the library has them, and each `pub` type and `fn` here, by the bare name |
-| `contract.slg` | ordinary declarations, `foreign` ones for a C library | the module `<name>`: `text.slice(...)` |
+| `vocab.slg` | `kind` with the declarations a use stands for, `@allows(...) note` (a trigger with `@allows(on)`), `handler` with its operations and triggers, `type` and `fn` that these are made of, at most one `app` shape, `use other.handler;` to offer another library's handler | words: checked against. Whoever uses the library has them, and each `pub` type and `fn` here, by the bare name |
+| `contract.slg` | ordinary declarations, `foreign` ones for a C library, and what the parts of a kind call when they run | the module `<name>`: `text.slice(...)` |
 | `pretend.slg` | `handler Name(told: A = a, state: mut T = start) = { handler.op(x) -> reply; }` | what the engine runs for each operation in tests: the only one that needs to be told nothing, or the one a test names, `@given(Name(told: 3))` |
 | `tests/` | the suite, a program that `use`s the library | `spec-lang test libs/<name>/tests`, and by [`src/bin/corpus`](../src/corpus/README.md) in every backend |
 | `real/` | one runtime per language, over the app manifest ([`real/README.md`](cli/real/README.md)) | by a build |
 | `README.md` | what it adds, ending with Limits | people and agents |
 
-A library has a `vocab.slg` or a `contract.slg`; the rest where it needs it. A program needs no library to add words: a module of it declares notes, triggers, handlers and pretends the same way, in any file, and `use that.module;` gives them to another.
+A library has a `vocab.slg` or a `contract.slg`; the rest where it needs it. A program needs no library to add words: a module of it declares kinds, notes, triggers, handlers and pretends the same way, in any file, and `use that.module;` gives them to another.
 
 ## What an app shape asks for
 
@@ -44,4 +46,4 @@ Nothing else is ever read: no install step, no code runs at load.
 - `cli`, `game` and `raylib` are written for two POCs, `text` and `desktop` for one example of the docs. A second program of each kind will find what they lack.
 - `cli` and `game` have a runtime for Rust, TypeScript, Ruby and C++, lifted from one POC's hand-written backends; `desktop` has none.
 - A note may say that it stands on any kind. Only a runtime reads what it says, and the four that exist read the notes of an `app` alone.
-- A `kind`, and a note that stands for declarations (`note retain(...) { ... }`), are refused (`E-UNSUPPORTED`), as are a trigger that falls due by itself and `@exposed` in an app shape.
+- A note that stands for declarations (`note retain(...) { ... }`) is refused (`E-UNSUPPORTED`), as are a kind in the template of another, a trigger that falls due by itself and `@exposed` in an app shape.

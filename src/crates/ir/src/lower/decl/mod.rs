@@ -7,6 +7,7 @@ mod event;
 mod flow;
 mod func;
 mod handler;
+mod kind;
 mod law;
 mod note;
 mod params;
@@ -18,12 +19,12 @@ mod type_;
 
 pub use flow::variant_written;
 pub(crate) use params::body_expr;
-pub(crate) use rule::{clause_error, refusal};
+pub(crate) use rule::refusal;
 pub(crate) use type_::{add_core, flatten_bar};
 
 use super::cx::R;
 use super::scope::Binding;
-use super::{Entry, Lowerer};
+use super::{Entry, Lowerer, Tree};
 use crate::error::IrError;
 use crate::expr::{Expr, ExprKind};
 use crate::ids::*;
@@ -38,21 +39,23 @@ impl Lowerer {
     }
 
     /// Pass 2: a table entry per declaration and its name in the module scope. Each entry, with its tree.
-    pub(super) fn declare_module<'t>(&mut self, m: ModuleId, file: &'t ast::File) -> Vec<Entry<'t>> {
+    pub(super) fn declare_module<'t>(&mut self, tree: &'t Tree) -> Vec<Entry<'t>> {
+        let m = tree.module;
         let mut declared = Vec::new();
-        for decl in &file.decls {
-            if let Some(d) = self.declare_in(m, decl) {
+        for (decl, origin) in tree.decls() {
+            let of_use = origin.is_some().then_some(tree.file.span.file);
+            if let Some(d) = self.declare_in(m, decl, origin) {
                 if !self.prog.is_word(d) {
                     self.prog.modules[m.index()].decls.push(d);
                 }
-                declared.push(Entry { d, decl });
+                declared.push(Entry { d, decl, of_use });
             }
         }
         declared
     }
 
     /// [`Self::declare`] with the name in the scope of `m`, and a word among those of `m`.
-    pub(super) fn declare_in(&mut self, m: ModuleId, decl: &ast::Decl) -> Option<DeclRef> {
+    pub(super) fn declare_in(&mut self, m: ModuleId, decl: &ast::Decl, origin: Option<Origin>) -> Option<DeclRef> {
         let d = self.declare(m, decl)?;
         let name = &decl.name;
         let words = &mut self.prog.modules[m.index()].words;
@@ -60,19 +63,33 @@ impl Lowerer {
             DeclRef::Note(n) => words.notes.push(n),
             DeclRef::Handler(h) => words.handlers.push(h),
             DeclRef::Pretend(h) => words.pretends.push(h),
+            DeclRef::Kind(k) => words.kinds.push(k),
             _ => {}
         }
-        let twice = if let DeclRef::Note(_) = d {
-            // `@page(20)` and a call of `page` are no two meanings of one place: notes have names of their own.
-            let notes = &self.prog.module(m).words.notes;
-            notes.iter().filter(|n| self.prog.note(**n).info.name == name.name).count() > 1
-        } else {
-            self.scopes.own[m.index()].insert(name.name.clone(), Binding::Decl(d)).is_some()
+        // `@page(20)`, `page Home()` and a call of `page` are no three meanings of one place: notes have names of their
+        // own, and so have kinds.
+        let twice = match d {
+            DeclRef::Note(_) => {
+                let notes = &self.prog.module(m).words.notes;
+                notes.iter().filter(|n| self.prog.note(**n).info.name == name.name).count() > 1
+            }
+            DeclRef::Kind(_) => {
+                let kinds = &self.prog.module(m).words.kinds;
+                kinds.iter().filter(|k| self.prog.kind(**k).info.name == name.name).count() > 1
+            }
+            _ => self.scopes.own[m.index()].insert(name.name.clone(), Binding::Decl(d)).is_some(),
         };
         if twice {
             self.err(IrError::error("E-NAME-AMBIG", name.span, format!("{} is declared twice", name.name)));
         }
-        self.record(name.span, NameTarget::Decl(d));
+        // The word of the use names the part that is named as the use, not those that have a role.
+        if origin.as_ref().is_none_or(|o| o.role.is_empty()) {
+            self.record(name.span, NameTarget::Decl(d));
+        }
+        if let Some(o) = origin {
+            self.prog.expansions[o.expansion.index()].parts.push((o.role.clone(), d));
+            self.prog.info_mut(d).origin = Some(o);
+        }
         Some(d)
     }
 
@@ -90,7 +107,9 @@ impl Lowerer {
             return None;
         }
         parts::surplus(&kind, decl).into_iter().for_each(|e| self.err(e));
+        // Those of a kind stand for types of a use: its template has been read.
         let generics = match self.declared_generics(decl) {
+            _ if kind == "kind" => Vec::new(),
             Ok(generics) => generics,
             Err(e) => {
                 self.err(e);
@@ -120,16 +139,9 @@ impl Lowerer {
                     return None;
                 }
             },
-            "kind" => {
-                self.err(no_kind(decl));
-                return None;
-            }
+            "kind" => DeclRef::Kind(self.declare_kind(info)),
             _ => {
-                self.err(IrError::error(
-                    "E-KIND-UNKNOWN",
-                    decl.kind.span,
-                    format!("`{kind}` is neither a core kind nor a kind of a used library"),
-                ));
+                self.err(crate::expand::unknown(decl));
                 return None;
             }
         };
@@ -182,7 +194,8 @@ impl Lowerer {
             DeclRef::Pretend(h) => self.pretend_signature(h, m, decl),
             DeclRef::Event(e) => self.event_signature(e, m, decl),
             DeclRef::Flow(f) => self.flow_signature(f, m, decl),
-            DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
+            DeclRef::Kind(k) => self.kind_signature(k, m, decl),
+            DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
 
@@ -225,11 +238,12 @@ impl Lowerer {
             DeclRef::Test(t) => self.test_body(t, m, decl),
             DeclRef::Law(l) => self.law_body(l, m, decl),
             DeclRef::App(a) => self.app_target(a, decl),
-            DeclRef::Event(_) | DeclRef::Note(_) => Ok(()),
+            // What a kind stands for is lowered where it is used.
+            DeclRef::Event(_) | DeclRef::Note(_) | DeclRef::Kind(_) => Ok(()),
             DeclRef::Handler(h) => self.handler_body(h, decl),
             DeclRef::Pretend(h) => self.pretend_body(h, m, decl),
             DeclRef::Flow(f) => self.flow_body(f, m, decl),
-            DeclRef::Kind(_) | DeclRef::Device(_) => Err(no_kind(decl)),
+            DeclRef::Device(_) => Err(no_kind(decl)),
         }
     }
 }

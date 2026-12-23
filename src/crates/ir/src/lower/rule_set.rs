@@ -28,7 +28,7 @@ impl Lowerer {
     /// `E-DECL-CYCLE`.
     pub(super) fn resolve_rule_sets(&mut self, decls: &[Entry<'_>]) {
         let mut open: BTreeMap<TypeId, Vec<Member>> = BTreeMap::new();
-        for Entry { d, decl } in decls {
+        for Entry { d, decl, .. } in decls {
             let DeclRef::Type(t) = *d else { continue };
             let (TypeDef::Rules(_), Some(body)) = (&self.prog.ty(t).def, body_expr(decl)) else { continue };
             match self.members(self.decl_module(*d), body) {

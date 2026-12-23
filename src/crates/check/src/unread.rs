@@ -21,7 +21,8 @@ pub(crate) fn unread(p: &Program, out: &mut Vec<Diag>) {
             _ => None,
         })
         .collect();
-    for Body { d, lets, .. } in bodies.iter().filter(|b| !b.open) {
+    // What a part of a use of a kind asks for, its kind says.
+    for Body { d, lets, .. } in bodies.iter().filter(|b| !b.open && !p.is_part(b.d)) {
         let info = p.info(*d);
         let params = match d {
             DeclRef::Fn(f) if p.func(*f).body.foreign().is_none() => &p.func(*f).params[..],

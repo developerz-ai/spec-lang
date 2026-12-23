@@ -225,7 +225,7 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
         let pat = format!("Event::{v} {{ {} }}", names.join(", "));
         shows.push(format!(
             "{pat} => rt::show::seq(\"{module}.{}(\", [{}].into_iter(), \")\"),",
-            r.info.name,
+            lir.written(&r.info),
             shown.join(", ")
         ));
         let lent = cx.lent_by(&r.params, &r.body);

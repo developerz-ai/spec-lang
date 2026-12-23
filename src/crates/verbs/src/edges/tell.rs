@@ -61,6 +61,9 @@ impl Edges {
             out +=
                 &format!("  not in the table: calls that need {states}, which only a test of that module can give\n");
         }
+        if let Some(of) = &self.part_of {
+            out += &format!("  no table: it is what `{of}` stands for, and its text is the kind's\n");
+        }
         out.extend(self.table.iter().map(|text| format!("\n{text}")));
         out
     }
@@ -72,6 +75,7 @@ impl Edges {
             .set("at", &self.at)
             .set("choices", self.choices.iter().map(Choice::json).collect::<Json>())
             .set("table", &self.table)
+            .set_opt("partOf", self.part_of.as_ref())
             .set("outOfReach", &self.out_of_reach)
             .set("runs", self.runs)
             .set("seed", self.seed);

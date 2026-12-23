@@ -24,6 +24,7 @@ use spec_lang_ir::num::F64;
 use spec_lang_ir::{ConstId, DeclRef, FnId, RangeTy, RuleId, StateId, Ty, TyArg};
 use spec_lang_types::{Checked, TypeArg, Typed};
 use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) use code::{Code, R};
 use instance::Instances;
@@ -42,6 +43,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         claims: Vec::new(),
         instances: Instances::default(),
         targs: Vec::new(),
+        flat: flat_names(prog),
     };
     let own = prog.core.ids;
     let mut types = each(&mut errors, own.first_type.index(), |i| decls::lower_type(&mut low, ir::TypeId(i)));
@@ -201,6 +203,23 @@ pub(crate) struct Lowerer<'p> {
     pub(crate) instances: Instances,
     /// What the type parameters of the declaration being lowered stand for; none of a generic one, which is no body.
     pub(crate) targs: Vec<TypeArg>,
+    /// What a part of a use of a kind is called, `Taken.status`, as one word: `Taken_status`.
+    flat: BTreeMap<(ir::ModuleId, &'p str), String>,
+}
+
+/// One word for each name with a dot, which no other declaration of its module has.
+fn flat_names(prog: &ir::Program) -> BTreeMap<(ir::ModuleId, &str), String> {
+    let all: Vec<&ir::DeclInfo> = prog.own().map(|d| prog.info(d)).collect();
+    let mut taken: BTreeSet<(ir::ModuleId, String)> = all.iter().map(|i| (i.module, i.name.clone())).collect();
+    let mut out = BTreeMap::new();
+    for i in all.iter().filter(|i| i.name.contains('.')) {
+        let mut name = i.name.replace('.', "_");
+        while !taken.insert((i.module, name.clone())) {
+            name.push('_');
+        }
+        out.insert((i.module, i.name.as_str()), name);
+    }
+    out
 }
 
 impl<'p> Lowerer<'p> {
@@ -217,7 +236,7 @@ impl<'p> Lowerer<'p> {
         }
         Info {
             module: i.module,
-            name: i.name.clone(),
+            name: self.flat.get(&(i.module, i.name.as_str())).unwrap_or(&i.name).clone(),
             qualified,
             is_pub: i.is_pub,
             why: i.why.clone(),

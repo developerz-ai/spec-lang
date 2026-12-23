@@ -6,6 +6,7 @@ use crate::error::IrError;
 use crate::expr::*;
 use spec_lang_syntax::ast::{self, TextLit};
 use spec_lang_syntax::{Span, parse_expr};
+use std::ops::Range;
 
 /// A part of a text as it is written.
 pub(super) enum Piece {
@@ -79,6 +80,27 @@ impl Lowerer {
     }
 }
 
+/// Where in the raw text of a literal each interpolation is, without its braces. One that never closes is none: it is
+/// refused where the text is lowered.
+pub(crate) fn holes(raw: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(c) = raw.get(at..).and_then(|rest| rest.chars().next()) {
+        at += match c {
+            '\\' => raw.get(at..).and_then(escape).map_or(1, |(_, len)| len),
+            '{' => match raw.get(at..).and_then(|rest| rest.find('}')) {
+                Some(close) => {
+                    out.push(at + 1..at + close);
+                    close + 1
+                }
+                None => return out,
+            },
+            c => c.len_utf8(),
+        };
+    }
+    out
+}
+
 /// The text a literal in a note stands for. It is a constant, so an interpolation in it is refused, as is an escape
 /// the language does not have: the error says which, for `unsupported: {} in a note's text`.
 pub fn note_text(raw: &str) -> Result<String, &'static str> {
@@ -136,7 +158,15 @@ pub fn escape(s: &str) -> Option<(char, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{note_text, quote};
+    use super::{holes, note_text, quote};
+
+    #[test]
+    fn a_hole_is_what_stands_between_two_braces() {
+        let found = |raw: &str| holes(raw).into_iter().map(|at| raw[at].to_string()).collect::<Vec<_>>();
+        assert_eq!(found("seat {n} of \\{all}, {free(n)}é{x}"), ["n", "free(n)", "x"]);
+        assert_eq!(found("\\u{41}{x}"), ["x"], "the braces of an escape are none");
+        assert!(found("open {n").is_empty());
+    }
 
     #[test]
     fn a_quoted_text_reads_as_itself() {

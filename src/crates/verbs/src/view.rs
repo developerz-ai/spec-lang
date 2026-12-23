@@ -46,7 +46,8 @@ pub enum Answer {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
     pub decl: String,
-    pub kind: &'static str,
+    /// The word it is declared with: `rule`, or a kind of a library.
+    pub kind: String,
     pub is_pub: bool,
     /// `todo/board.slg:47:10`.
     pub at: String,
@@ -98,7 +99,7 @@ impl Card {
             |c: &Check| Object::new().set("check", &c.name).set("kind", c.kind.as_str()).set_opt("row", c.row.as_ref());
         Object::new()
             .set("decl", &self.decl)
-            .set("kind", self.kind)
+            .set("kind", &self.kind)
             .set("pub", self.is_pub)
             .set("at", &self.at)
             .set("handle", self.handle.to_string())
@@ -121,7 +122,7 @@ pub fn card(p: &Program, name: &str) -> Result<Card, String> {
     let plan = spec_lang_testing::plan(p);
     Ok(Card {
         decl: p.qualified(info),
-        kind: p.kind_of(d),
+        kind: p.written_kind(d).to_string(),
         is_pub: info.is_pub,
         at: p.location(info.span).to_string(),
         handle: written(p.snippet(info.span)),

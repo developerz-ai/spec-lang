@@ -1,0 +1,5 @@
+// The template binds `sum` too, and behind this stage nothing tells the two apart.
+use house;
+
+counted total(n: Int) = [n].map(sum => sum).sum; //~ E-UNSUPPORTED
+counted all(n: Int) = [n].map(x => x).sum;

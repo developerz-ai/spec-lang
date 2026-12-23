@@ -16,11 +16,14 @@ mod reason;
 mod trigger;
 mod vocabulary;
 
+/// Which parameter each argument of a note is for, as for those of a call.
+pub(crate) use crate::lower::expr::call::{slots_of as slots, written};
 pub(crate) use args::{NoteScope, clauses, dotted, notes_named, num_of};
 
 use super::Lowerer;
 use super::cx::R;
 use crate::error::IrError;
+use crate::expand::article;
 use crate::ids::{DeclRef, ModuleId};
 use crate::program::{Assume, Meaning, NoteUse};
 use args::{Takes, text_of};
@@ -60,6 +63,11 @@ fn core_note(name: &str) -> Option<&'static NoteSpec> {
     GROUPS.iter().copied().flatten().find(|s| s.name == name)
 }
 
+/// The kinds a note of the language may stand on; `None` when `name` is none of them.
+pub(crate) fn core_places(name: &str) -> Option<&'static [&'static str]> {
+    core_note(name).map(|s| s.on)
+}
+
 /// The notes of one declaration that say something about all of it. What the others mean, whoever lowers the
 /// declaration reads by their name.
 #[derive(Default)]
@@ -85,6 +93,17 @@ impl Lowerer {
         (info.why, info.why_span) = why.unzip();
         info.assume = assume.map(|(reason, span)| Assume { reason, span });
         Ok(())
+    }
+
+    /// The notes of a use of `kind` that the kind reads.
+    pub(crate) fn notes_of_use(
+        &mut self,
+        module: ModuleId,
+        kind: &str,
+        decl: &ast::Decl,
+        read: &[ast::Note],
+    ) -> R<Vec<NoteUse>> {
+        self.notes(NoteScope { module, decl: Some(decl) }, kind, read).map(|notes| notes.words)
     }
 
     /// The notes of what is no declaration of its own, an operation of a handler: none of a library.
@@ -135,10 +154,6 @@ impl Lowerer {
         }
         Ok(out)
     }
-}
-
-fn article(word: &str) -> &'static str {
-    if word.starts_with(['a', 'e', 'o']) { "an" } else { "a" }
 }
 
 #[cfg(test)]

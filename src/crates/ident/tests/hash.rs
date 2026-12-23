@@ -226,7 +226,8 @@ fn renamed_declarations_change_no_hash_but_that_of_their_text() {
     let mut checked = 0;
     for (name, dir) in corpus() {
         let p = load(&dir);
-        let own = |d: &DeclRef| p.module(p.info(*d).module).library.is_none();
+        // A part of a use of a kind is called as its kind says, behind the name of the use.
+        let own = |d: &DeclRef| p.module(p.info(*d).module).library.is_none() && !p.is_part(*d);
         let new = renamed(&dir, &p, |to, word| match to {
             NameTarget::Decl(d) if own(d) => Some(format!("{}_new", p.snippet(word))),
             _ => None,

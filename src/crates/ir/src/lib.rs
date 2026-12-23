@@ -28,6 +28,7 @@
 pub mod core;
 pub mod entries;
 pub mod error;
+mod expand;
 pub mod expr;
 mod form;
 pub mod ids;
@@ -51,6 +52,7 @@ pub mod visit;
 
 pub use core::{Core, CoreHead, CoreIds, CoreSig, CoreTable};
 pub use error::IrError;
+pub use expand::CORE_KINDS;
 pub use expr::*;
 pub use ids::*;
 pub use library::*;

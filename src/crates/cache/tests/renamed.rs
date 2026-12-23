@@ -33,7 +33,8 @@ fn checked(p: Program) -> Checked {
 
 /// The program with a new name for each of its own declarations that `is` true of, and the moves that say so.
 fn renamed(p: &Program, libs: &LibPath, is: fn(DeclRef) -> bool) -> (Checked, Moves) {
-    let is = |d: DeclRef| is(d) && p.own().any(|own| own == d);
+    // A part of a use of a kind is called as its kind says, behind the name of the use.
+    let is = |d: DeclRef| is(d) && !p.is_part(d) && p.own().any(|own| own == d);
     let own = p.modules.iter().skip(1).filter(|m| m.library.is_none());
     let sources = own.map(|m| {
         let file = m.ast.as_ref().unwrap().span.file;

@@ -49,7 +49,7 @@ fn every_word_has_a_page() {
 
 #[test]
 fn what_the_toolchain_does_not_have_is_said_to_be_missing() {
-    for word in ["@memo", "@place", "kind"] {
+    for word in ["@memo", "@place"] {
         let page = explain(Some(word)).unwrap();
         assert!(page.says.ends_with("this toolchain does not have it yet"), "{word}: {}", page.says);
         assert!(page.programs[0].answer.as_ref().unwrap().contains("E-UNSUPPORTED"), "{word}");

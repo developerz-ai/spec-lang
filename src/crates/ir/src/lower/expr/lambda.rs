@@ -13,7 +13,7 @@ use spec_lang_syntax::ast::{self, ExprKind as AK};
 impl Lowerer {
     pub(super) fn implicit_lambda(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expr> {
         let mark = cx.mark();
-        if cx.is_local("it") {
+        if cx.is_local("it", e.span) {
             return Err(IrError::error(
                 "E-NAME-SHADOW",
                 e.span,

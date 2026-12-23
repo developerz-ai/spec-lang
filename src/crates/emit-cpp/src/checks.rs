@@ -460,7 +460,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
             rule_names,
             "{{{}, {}, {{{}}}}},",
             string_literal(&module),
-            string_literal(&r.info.name),
+            string_literal(lir.written(&r.info)),
             ps.join(", ")
         );
     }

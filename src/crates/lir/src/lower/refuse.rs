@@ -27,7 +27,9 @@ pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
             | ir::DeclRef::Pretend(_) => {}
             // It is data on the declarations that carry it.
             ir::DeclRef::Note(_) => continue,
-            ir::DeclRef::Event(_) | ir::DeclRef::Flow(_) | ir::DeclRef::Kind(_) | ir::DeclRef::Device(_) => {
+            // Each use of it is among the declarations.
+            ir::DeclRef::Kind(_) => continue,
+            ir::DeclRef::Event(_) | ir::DeclRef::Flow(_) | ir::DeclRef::Device(_) => {
                 let form = format!("kind `{}`", prog.kind_of(d));
                 out.push(Diag::unsupported(info.name_span, form).with_decl(prog.qualified(info)));
             }

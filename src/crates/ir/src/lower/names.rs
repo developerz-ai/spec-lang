@@ -51,19 +51,30 @@ pub(crate) enum Named {
 impl Lowerer {
     /// `span` is a word that means `to`. The words of core's own files are no names of the program.
     pub(crate) fn record(&self, span: Span, to: NameTarget) {
-        if self.core {
+        // One line of a template means another thing for each use of the kind (`template.rs` has what is the same).
+        if self.core || self.of_use.is_some_and(|file| file != span.file) {
             return;
         }
         self.names.borrow_mut().insert((span.file, span.lo), NameUse { span, to });
     }
 
+    /// The module whose names the word at `span` means, in a declaration of `m`: the one it is written in.
+    pub(crate) fn home(&self, m: ModuleId, span: Span) -> ModuleId {
+        self.homes.get(&span.file).copied().unwrap_or(m)
+    }
+
+    /// What `name`, the word at `span`, is at the level of modules, in a declaration of `m`.
+    pub(crate) fn lookup(&self, m: ModuleId, name: &str, span: Span) -> Result<Binding, LookupError> {
+        self.scopes.lookup(self.home(m, span), name)
+    }
+
     /// What `name`, the word at `span`, means in a body.
     pub(crate) fn resolve(&self, cx: &Cx, name: &str, span: Span) -> Result<Named, LookupError> {
-        if let Some(local) = cx.local(name) {
+        if let Some(local) = cx.local(name, span) {
             self.record(span, NameTarget::Local(local.bound));
             return Ok(Named::Local);
         }
-        match self.scopes.lookup(cx.module, name) {
+        match self.lookup(cx.module, name, span) {
             Ok(b) => {
                 self.record(span, b.into());
                 Ok(Named::Bind(b))
@@ -106,14 +117,25 @@ impl Lowerer {
 
     /// Bind a local, refusing to shadow a local or a module-level name.
     pub(crate) fn bind_local(&self, cx: &mut Cx, name: &str, mutable: bool, word: Span) -> R<()> {
-        if name != "_" && (cx.is_local(name) || self.scopes.lookup(cx.module, name).is_ok()) {
+        if name != "_" && (cx.is_local(name, word) || self.lookup(cx.module, name, word).is_ok()) {
             return Err(IrError::error(
                 "E-NAME-SHADOW",
                 word,
                 format!("`{name}` is already a name here; nothing shadows, so pick another"),
             ));
         }
+        self.apart(cx, name, word)?;
         self.push_local(cx, name, mutable, word);
+        Ok(())
+    }
+
+    /// The template of a kind and a use of it do not see each other's locals, and two of one name in one body are not
+    /// told apart behind this stage.
+    pub(crate) fn apart(&self, cx: &Cx, name: &str, word: Span) -> R<()> {
+        if name != "_" && cx.locals.iter().any(|l| l.name == name && l.bound.file != word.file) {
+            let what = format!("`{name}` in both the template of a kind and a use of it");
+            return Err(IrError::unsupported(word, what));
+        }
         Ok(())
     }
 
@@ -145,7 +167,8 @@ impl Lowerer {
 
     fn nearest_name(&self, cx: &Cx, name: &str) -> Option<String> {
         let locals = cx.locals.iter().map(|l| &l.name);
-        nearest(name, self.module_names(cx).map(|(n, _)| n).chain(locals))
+        // A part of a use, `Taken.status`, is one of no kind's use by a slip.
+        nearest(name, self.module_names(cx).map(|(n, _)| n).filter(|n| !n.contains('.')).chain(locals))
     }
 
     /// The variant in scope whose name is nearest to `name`.
@@ -212,9 +235,30 @@ impl Lowerer {
                 Err(LookupError::Ambiguous) => Some(Err(self.unresolved(cx, n, e.span, LookupError::Ambiguous))),
                 _ => None,
             },
-            AK::Field(recv, name) => self.module_of(cx, recv).map(|m| self.member(m, &name.name, name.span)),
+            AK::Field(recv, name) => match self.module_of(cx, recv) {
+                Some(m) => Some(self.member(m, &name.name, name.span)),
+                None => self.part_of(cx, recv, name),
+            },
             _ => None,
         }
+    }
+
+    /// `Taken.status`: the part of a use of a kind that has this role, if `recv` is a use and has one.
+    pub(crate) fn part_of(&self, cx: &Cx, recv: &ast::Expr, role: &ast::Ident) -> Option<R<Binding>> {
+        let of = match self.binding_of(cx, recv)? {
+            Ok(Binding::Decl(of)) => self.prog.info(of),
+            _ => return None,
+        };
+        // A template sees every part of its own use, `pub` or not.
+        let own = self.of_use.is_some_and(|file| file != role.span.file && file == of.span.file);
+        of.origin.as_ref()?;
+        let part = self.scopes.member(of.module, &format!("{}.{}", of.name, role.name))?;
+        self.record(role.span, part.into());
+        Some(if of.module == self.home(cx.module, role.span) || own {
+            Ok(part)
+        } else {
+            self.check_visible(part, role.span).map(|()| part)
+        })
     }
 }
 
