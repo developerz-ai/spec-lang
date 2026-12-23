@@ -109,7 +109,9 @@ impl Lowerer {
 
     /// The kinds that `m` declares or may use.
     pub(crate) fn kinds_near(&self, m: ModuleId) -> impl Iterator<Item = KindId> {
-        self.word_modules(m).into_iter().flat_map(|m| self.prog.module(m).words.kinds.iter().copied())
+        let all = self.word_modules(m).into_iter().flat_map(|m| self.prog.module(m).words.offered_kinds());
+        // One that two libraries offer is one.
+        all.collect::<BTreeSet<_>>().into_iter()
     }
 
     /// The libraries whose app shape an app of `m` may have.
@@ -137,7 +139,8 @@ impl Lowerer {
         let mut found: Vec<NoteId> = alone.filter(called).collect();
         if found.is_empty() {
             let from = self.word_modules(m).into_iter();
-            found = from.flat_map(|m| self.prog.module(m).words.notes.iter().copied()).filter(called).collect();
+            let all = from.flat_map(|m| self.prog.module(m).words.offered_notes()).filter(called);
+            found = all.collect::<BTreeSet<_>>().into_iter().collect();
         }
         if found.is_empty() {
             found = self.prog.module(CORE).words.notes.iter().copied().filter(called).collect();

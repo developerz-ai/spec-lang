@@ -34,7 +34,7 @@ impl<'p> Scope<'p> {
         }
         for lib in m.vocabularies.iter().filter_map(|name| p.library(name)) {
             scope.add(&lib.name, Meaning::Library(&lib.name));
-            let notes = p.words(lib).notes.iter().map(|n| &p.note(*n).info);
+            let notes = p.words(lib).offered_notes().map(|n| &p.note(n).info);
             let words = notes.chain(p.library_handlers(lib).map(|h| &p.handler(h).info));
             words.for_each(|w| scope.add(&w.name, Meaning::Library(p.declared_by(w))));
             for d in &p.words(lib).decls {

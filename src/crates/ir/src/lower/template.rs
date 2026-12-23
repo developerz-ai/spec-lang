@@ -24,12 +24,22 @@ impl Lowerer {
             let own = decl.params.iter().flatten().map(|p| p.name.name.as_str());
             let own = own.chain(decl.generics.iter().flatten().map(|g| g.name.name.as_str()));
             let of_use: Vec<&str> = of_all.iter().copied().chain(own).collect();
+            for n in &decl.notes {
+                let word = self.word_note(tree.module, &n.path.dotted(), n.path.span);
+                if matches!(word, Ok(Some(note)) if self.is_asked_of_uses(note)) {
+                    let args = n.args.iter().flatten();
+                    args.for_each(|a| {
+                        walk::expr(&a.value, &mut |e| self.word_of_template(tree.module, decl, &of_use, e))
+                    });
+                }
+            }
             for child in children {
                 let word = child.kind.dotted();
                 if let Some(kind) = self.kinds_near(tree.module).find(|k| self.prog.kind(*k).info.name == word) {
                     self.record(child.kind.span, NameTarget::Decl(DeclRef::Kind(kind)));
                 }
-                for n in &child.notes {
+                let of_params = child.params.iter().flatten().flat_map(|p| &p.notes);
+                for n in child.notes.iter().chain(of_params) {
                     // An unknown one is told where the kind is used.
                     let _ = self.word_note(tree.module, &n.path.dotted(), n.path.span);
                 }
@@ -82,7 +92,7 @@ impl Lowerer {
 
     /// The note that a template of `kind` calls `name`: one that may stand on a use.
     fn note_of_kind(&self, m: ModuleId, name: &str, kind: &str) -> Option<NoteId> {
-        let mut near = self.word_modules(m).into_iter().flat_map(|m| self.prog.module(m).words.notes.iter().copied());
+        let mut near = self.word_modules(m).into_iter().flat_map(|m| self.prog.module(m).words.offered_notes());
         near.find(|n| {
             let note = self.prog.note(*n);
             note.info.name == name && note.allows.iter().any(|k| k == kind)

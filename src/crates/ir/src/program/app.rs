@@ -62,6 +62,8 @@ pub struct ShapeParam {
     pub name: String,
     /// The kinds of declaration it may name: `rule`, or `rule` and `query`.
     pub kinds: Vec<String>,
+    /// Those of these that a library declares: `services: [service]`.
+    pub words: Vec<KindId>,
     /// A list of them.
     pub many: bool,
     pub required: bool,

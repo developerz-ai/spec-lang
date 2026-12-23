@@ -1,6 +1,6 @@
 parse   ok       3 files
 check   ok       names, types, notes, effects
-lint    warning  3 warnings
+lint    warning  4 warnings
   warning[W-LINT-UNUSED-USE]: `cli` is used nowhere in main
     --> <dir>/main.slg:1:1-1:9  in main
     |
@@ -14,11 +14,17 @@ lint    warning  3 warnings
     | ^^^^^^^^^^^
      = edit: delete `use shapes;`
   warning[W-LINT-UNUSED-USE]: `one` is used nowhere in main
-    --> <dir>/main.slg:3:1-3:14  in main
+    --> <dir>/main.slg:4:1-4:14  in main
     |
-  3 | use sums.one; //~ W-LINT-UNUSED-USE
+  4 | use sums.one; //~ W-LINT-UNUSED-USE
     | ^^^^^^^^^^^^^
      = edit: delete `use sums.one;`
+  warning[W-LINT-UNUSED-USE]: `three` is used nowhere in main
+    --> <dir>/main.slg:5:1-5:16  in main
+    |
+  5 | use sums.three; //~ W-LINT-UNUSED-USE
+    | ^^^^^^^^^^^^^^^
+     = edit: delete `use sums.three;`
   main
     pass    test     sums_up               example
 test    ok       seed 0

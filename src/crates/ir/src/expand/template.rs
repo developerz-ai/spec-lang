@@ -1,10 +1,12 @@
 //! The header of a `kind`, which mirrors a use of it: `( )` where a use has data, `-> T` where it has a body.
 
+use super::native_of;
 use crate::error::IrError;
 use crate::ids::ModuleId;
 use crate::lower::cx::R;
 use crate::lower::library::form;
 use crate::lower::note::clauses;
+use crate::native::{ExpandOp, Native};
 use spec_lang_syntax::ast::{self, Body, ResultSep, Tail};
 use spec_lang_syntax::{SourceMap, Span};
 
@@ -16,6 +18,8 @@ pub(super) struct Template<'t> {
     pub(super) data: Option<&'t str>,
     pub(super) body: UseBody<'t>,
     pub(super) children: &'t [ast::Decl],
+    /// `= foreign expand "layout"`: the toolchain makes the declarations.
+    pub(super) made: Option<Native>,
     /// `note retain(keep: Time) { .. }`: it is of what a note stands on, not of a use of a kind.
     pub(super) is_note: bool,
 }
@@ -39,11 +43,15 @@ impl<'t> Template<'t> {
         if let Some(other) = places.iter().find(|p| p.as_name() != Some("module")) {
             return Err(form(other.span, "a kind declares something in a module: `@allows(module)`"));
         }
-        let Tail::Children(children) = &decl.tail else {
+        let made = native_of(decl).filter(|n| *n == Native::Expand(ExpandOp::Layout));
+        let Some(children) = (match &decl.tail {
+            Tail::Children(children) => Some(children.as_slice()),
+            _ => made.map(|_| &[][..]),
+        }) else {
             let what = "a kind is the declarations a use of it stands for: `kind error(data: List[Field]) { .. }`";
             return Err(form(decl.name.span, what));
         };
-        if children.is_empty() {
+        if children.is_empty() && made.is_none() {
             return Err(form(decl.name.span, "a kind that stands for no declaration says nothing"));
         }
         let data = match decl.params.as_deref() {
@@ -72,7 +80,7 @@ impl<'t> Template<'t> {
                 return Err(form(decl.name.span, what));
             }
         };
-        Ok(Template { module, decl, data, body, children, is_note: false })
+        Ok(Template { module, decl, data, body, children, made, is_note: false })
     }
 
     /// `note retain(keep: Time, by: Name) { rule purge(..) = ..; }`; `None` for a note without children.
@@ -104,7 +112,7 @@ impl<'t> Template<'t> {
                 return Err(form(decl.name.span, what));
             }
         };
-        Ok(Some(Template { module, decl, data: Some("data"), body, children, is_note: true }))
+        Ok(Some(Template { module, decl, data: Some("data"), body, children, made: None, is_note: true }))
     }
 
     pub(super) fn name(&self) -> &'t str {

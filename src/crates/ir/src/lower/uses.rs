@@ -12,8 +12,30 @@ use spec_lang_syntax::ast;
 use std::collections::BTreeSet;
 
 impl Lowerer {
-    /// Pass 3: bind every `use` of a file.
-    pub(super) fn resolve_uses(&mut self, tree: &Tree) {
+    /// Pass 3: bind every `use`. Of the vocabularies first, and of one after those it uses: what a vocabulary offers is of
+    /// another, which may have it of a third.
+    pub(super) fn resolve_uses(&mut self, trees: &[Tree]) {
+        let mut todo: Vec<&Tree> = trees.iter().filter(|t| t.is == Role::Vocabulary).collect();
+        while !todo.is_empty() {
+            let open: BTreeSet<&str> = todo.iter().filter_map(|t| self.library_of(t)).collect();
+            let waits = |t: &&Tree| {
+                let used = t.file.uses.iter().filter_map(|u| u.path.segments.first());
+                used.map(|s| s.name.as_str()).any(|used| open.contains(used) && self.library_of(t) != Some(used))
+            };
+            let (later, now): (Vec<&Tree>, Vec<&Tree>) = todo.iter().copied().partition(waits);
+            // Those that use each other in a circle are told of it by `check_use_cycles`.
+            let (later, now) = if now.is_empty() { (now, later) } else { (later, now) };
+            now.into_iter().for_each(|tree| self.bind_uses(tree));
+            todo = later;
+        }
+        trees.iter().filter(|t| t.is != Role::Vocabulary).for_each(|tree| self.bind_uses(tree));
+    }
+
+    fn library_of(&self, tree: &Tree) -> Option<&str> {
+        self.prog.module(tree.module).library.as_deref()
+    }
+
+    fn bind_uses(&mut self, tree: &Tree) {
         for u in &tree.file.uses {
             let done = match tree.is {
                 Role::Module => self.use_names(tree.module, u),
@@ -27,14 +49,15 @@ impl Lowerer {
         }
     }
 
-    /// `use lib;` in a vocabulary: its words. `use lib.out;` offers a handler of it to whoever uses this one.
+    /// `use lib;` in a vocabulary: its words. `use lib.out;` offers a word of it to whoever uses this one: a handler, a
+    /// note, a kind, and all that go by that name.
     fn use_words(&mut self, m: ModuleId, u: &ast::Use) -> Result<(), IrError> {
         let segments: Vec<&str> = u.path.segments.iter().map(|s| s.name.as_str()).collect();
         let (library, word) = match segments.as_slice() {
             [library] => (*library, None),
             [library, word] => (*library, Some(*word)),
             _ => {
-                let what = "a vocabulary uses a library, `use cli;`, or offers a handler of it: `use cli.out;`";
+                let what = "a vocabulary uses a library, `use cli;`, or offers a word of it: `use cli.out;`";
                 return Err(super::library::form(u.span, what));
             }
         };
@@ -44,13 +67,21 @@ impl Lowerer {
             self.prog.modules[m.index()].vocabularies.push(library.to_string());
             return Ok(());
         };
-        let handlers = &self.prog.module(found).words.handlers;
-        let Some(h) = handlers.iter().copied().find(|h| self.prog.handler(*h).info.name == word) else {
-            let what = format!("library `{library}` has no handler `{word}`");
+        let of = self.words_called(found, word);
+        if of.is_empty() {
+            let what = format!("library `{library}` has no word `{word}`: no handler, no note and no kind");
             return Err(IrError::error("E-NAME-UNKNOWN", u.span, what));
-        };
-        self.prog.modules[m.index()].words.offers.push(h);
+        }
+        self.prog.modules[m.index()].words.offers.extend(of);
         Ok(())
+    }
+
+    /// The handlers, notes and kinds that `m` gives under this name.
+    fn words_called(&self, m: ModuleId, name: &str) -> Vec<DeclRef> {
+        let words = &self.prog.module(m).words;
+        let all = words.offered().map(DeclRef::Handler).chain(words.offered_notes().map(DeclRef::Note));
+        let all = all.chain(words.offered_kinds().map(DeclRef::Kind));
+        all.filter(|w| self.prog.info(*w).name == name).collect()
     }
 
     fn use_names(&mut self, m: ModuleId, u: &ast::Use) -> Result<(), IrError> {
@@ -65,10 +96,9 @@ impl Lowerer {
             (UseItem::Vocabulary { name: dotted.clone(), span: u.span }, library)
         } else if let Some((target, written, last)) = self.split_decl_path(&u.path) {
             let name = last.name.clone();
-            let words = &self.prog.module(target).words;
-            let words = words.notes.iter().copied().map(DeclRef::Note);
-            let words = words.chain(self.prog.module(target).words.kinds.iter().copied().map(DeclRef::Kind));
-            let words: Vec<DeclRef> = words.filter(|w| self.prog.info(*w).name == name).collect();
+            let words = self.words_called(target, &name).into_iter();
+            // A module's handler is a name of its scope.
+            let words: Vec<DeclRef> = words.filter(|w| !matches!(w, DeclRef::Handler(_))).collect();
             let named = match self.scopes.member(target, &name) {
                 Some(Binding::Decl(d)) => Some(d),
                 _ => None,

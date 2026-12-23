@@ -68,6 +68,8 @@ impl Lowerer {
         let AK::Field(of, op) = &callee.kind else { return Ok(None) };
         match self.binding_of(cx, of) {
             Some(Ok(Binding::Decl(DeclRef::Event(e)))) => self.lower_emit(cx, e, op, args, span).map(Some),
+            // `count.one(..)` is a part of a use that is a rule itself, and a call like any other.
+            Some(Ok(Binding::Decl(DeclRef::Rule(_)))) if matches!(self.binding_of(cx, callee), Some(Ok(_))) => Ok(None),
             Some(Ok(Binding::Decl(DeclRef::Rule(r)))) => self.lower_start(cx, r, op, args, span).map(Some),
             _ => Ok(None),
         }

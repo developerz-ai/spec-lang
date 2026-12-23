@@ -34,6 +34,16 @@ use std::collections::BTreeMap;
 /// The kinds a template may hold: what declares something that runs, or is read.
 const CHILDREN: [&str; 9] = ["type", "const", "state", "fn", "rule", "task", "law", "test", "event"];
 
+const EACH: Native = Native::Expand(ExpandOp::Each);
+
+/// `Pos` of `mut Pos`.
+fn lent(ty: &Expr) -> Option<&Expr> {
+    match &ty.kind {
+        ExprKind::Unary(UnOp::Mut, of) => Some(of),
+        _ => None,
+    }
+}
+
 /// One use of a kind, being opened.
 pub(super) struct Opening<'a, 't> {
     words: &'a Words<'t>,
@@ -157,6 +167,7 @@ impl<'a, 't> Opening<'a, 't> {
 
     /// The children of the template, opened, with the notes of the use that are not the kind's on the one named `this`.
     pub(super) fn parts(self) -> R<Opened> {
+        self.has_what_it_needs()?;
         let mut parts: Vec<(String, Span, Decl)> = Vec::new();
         for (child, role, decl) in self.children()? {
             if parts.iter().any(|(r, _, d)| *r == role && declares_twice(d, &decl)) {
@@ -166,6 +177,10 @@ impl<'a, 't> Opening<'a, 't> {
                 ));
             }
             parts.push((role, child.name.span, decl));
+        }
+        if !self.template.is_note && !parts.iter().any(|(role, ..)| role.is_empty()) {
+            let what = "a use declares something by its own name: a kind has a child `this`, also where `@when` leaves others out";
+            return Err(form(self.template.decl.name.span, what));
         }
         for (_, n) in self.of.notes.iter().enumerate().filter(|(i, _)| !self.read.contains(i)) {
             let name = n.path.dotted();
@@ -192,11 +207,41 @@ impl<'a, 't> Opening<'a, 't> {
         Ok(Opened { parts, read: self.read, natives: self.natives.into_inner() })
     }
 
+    /// `@requires(data.any(f => f.name == "id"), "a row has a field `id`")` on the word whose template this is.
+    fn has_what_it_needs(&self) -> R<()> {
+        for n in &self.template.decl.notes {
+            if self.words.native(self.template.module, &n.path.dotted()) != Some(Native::Expand(ExpandOp::Requires)) {
+                continue;
+            }
+            let takes = || {
+                form(n.span, format!("`@{0}` takes a condition and what to say: `@{0}(p, \"..\")`", n.path.dotted()))
+            };
+            let [Arg { name: None, value: needs, .. }, Arg { value: say, .. }] = n.args.as_deref().unwrap_or(&[])
+            else {
+                return Err(takes());
+            };
+            let ExprKind::Text(say) = &say.kind else { return Err(takes()) };
+            let say = note_text(&say.raw).map_err(|_| takes())?;
+            match self.part(needs)? {
+                Part::Known(Known::Bool(true), _) => {}
+                Part::Known(Known::Bool(false), _) => {
+                    return Err(IrError::error("E-KIND-FORM", self.of.name.span, say));
+                }
+                _ => return Err(form(needs.span, "what a use needs is known where the use stands")),
+            }
+        }
+        Ok(())
+    }
+
     /// Every child with its role, in the order of the template: `@each` copies one, `@when` leaves one out.
     fn children(&self) -> R<Vec<(&'t Decl, String, Decl)>> {
+        if let Some(made) = self.template.made {
+            let what = format!("a kind that the toolchain opens (`foreign {} \"{}\"`)", made.stage(), made.symbol());
+            return Err(IrError::unsupported(self.of.kind.span, what));
+        }
         let mut out = Vec::new();
         for child in self.template.children {
-            let Some((name, items)) = self.each(child)? else {
+            let Some((name, items)) = self.each(&child.notes)? else {
                 out.extend(self.child(child, "")?.map(|(role, d)| (child, role, d)));
                 continue;
             };
@@ -206,16 +251,17 @@ impl<'a, 't> Opening<'a, 't> {
                 let copy = self.at(name, item.clone(), || self.child(child, &of))?;
                 out.extend(copy.map(|(role, d)| (child, role, d)));
             }
+            if child.name.name == "this" && items.len() > 1 {
+                return Err(form(child.name.span, "a use declares one `this`: give the copies a name of their own"));
+            }
         }
         Ok(out)
     }
 
-    /// `@each(u in unique)`: what the copies of `d` call an item, and the list.
-    fn each<'d>(&self, d: &'d Decl) -> R<Option<(&'d str, Vec<Part>)>> {
-        let is_each = |n: &&Note| {
-            self.words.native(self.template.module, &n.path.dotted()) == Some(Native::Expand(ExpandOp::Each))
-        };
-        let mut all = d.notes.iter().filter(is_each);
+    /// `@each(u in unique)`: what the copies of a child or a parameter with these notes call an item, and the list.
+    fn each<'d>(&self, notes: &'d [Note]) -> R<Option<(&'d str, Vec<Part>)>> {
+        let is_each = |n: &&Note| self.words.native(self.template.module, &n.path.dotted()) == Some(EACH);
+        let mut all = notes.iter().filter(is_each);
         let Some(n) = all.next() else { return Ok(None) };
         let takes = || form(n.span, format!("`@{0}` takes an item and a list: `@{0}(f in data)`", n.path.dotted()));
         let [Arg { name: None, value, .. }] = n.args.as_deref().unwrap_or(&[]) else { return Err(takes()) };
@@ -231,9 +277,6 @@ impl<'a, 't> Opening<'a, 't> {
         };
         if let Some(second) = all.next() {
             return Err(IrError::unsupported(second.span, "copies of copies"));
-        }
-        if d.name.name == "this" && items.len() > 1 {
-            return Err(form(d.name.span, "a use declares one `this`: give the copies a name of their own"));
         }
         Ok(Some((name, items)))
     }
@@ -336,16 +379,49 @@ impl<'a, 't> Opening<'a, 't> {
                 out.extend(self.of.params.iter().flatten().cloned());
                 continue;
             }
-            self.binds(&p.name)?;
-            out.push(Param {
-                notes: p.notes.iter().map(|n| self.opened_note(n)).collect::<R<_>>()?,
-                name: p.name.clone(),
-                ty: p.ty.as_ref().map(|t| self.code(t)).transpose()?,
-                default: p.default.as_ref().map(|d| self.code(d)).transpose()?,
-                span: p.span,
-            });
+            let Some((name, items)) = self.each(&p.notes)? else {
+                self.binds(&p.name)?;
+                out.push(self.param(p, p.name.clone())?);
+                continue;
+            };
+            if p.name.name != name {
+                let what = format!("a parameter for each item is called as the item: `@each({name} in ..) {name}: T`");
+                return Err(form(p.name.span, what));
+            }
+            for item in items {
+                let called = match &item {
+                    Part::Field(i) => self.field(*i).map(|x| x.name.clone()),
+                    Part::Code(e) => e.as_name().map(|name| Ident { name: name.to_string(), span: e.span }),
+                    Part::Known(..) | Part::Note(_) | Part::List(_) => None,
+                };
+                let Some(called) = called else {
+                    return Err(form(p.span, "a parameter for each item has its name, and this item has none"));
+                };
+                out.push(self.at(name, item, || self.param(p, called))?);
+            }
         }
         Ok(out)
+    }
+
+    /// `p` of a child, called `name` in this use.
+    fn param(&self, p: &Param, name: Ident) -> R<Param> {
+        let is_each = |n: &&Note| self.words.native(self.template.module, &n.path.dotted()) != Some(EACH);
+        let ty = p.ty.as_ref().map(|t| match (&t.kind, self.item(&p.name.name)) {
+            // `f: f.type` is a parameter as the use writes it: one that is lent stays so.
+            (ExprKind::Field(of, asked), Some(Part::Field(i)))
+                if of.as_name() == Some(&p.name.name) && asked.name == "type" =>
+            {
+                self.field(i).and_then(|x| x.ty.clone()).map_or_else(|| self.code(t), Ok)
+            }
+            _ => self.code(t),
+        });
+        Ok(Param {
+            notes: p.notes.iter().filter(is_each).map(|n| self.opened_note(n)).collect::<R<_>>()?,
+            name,
+            ty: ty.transpose()?,
+            default: p.default.as_ref().map(|d| self.code(d)).transpose()?,
+            span: p.span,
+        })
     }
 
     fn opened_note(&self, n: &Note) -> R<Note> {
@@ -415,6 +491,9 @@ impl<'a, 't> Opening<'a, 't> {
                 if let Some(known) = self.known_member(of, name)? {
                     return Ok(known);
                 }
+                if let Some(copy) = self.copy_named(of, name) {
+                    return self.part(&copy);
+                }
                 let of = self.boxed(of)?;
                 if name.name == "this" {
                     return Ok(Part::Code(grafted(*of, self.this)));
@@ -476,6 +555,17 @@ impl<'a, 't> Opening<'a, 't> {
             ExprKind::Fail(x) => ExprKind::Fail(self.boxed(x)?),
         };
         Ok(Part::Code(Expr::new(kind, span)))
+    }
+
+    /// `this.kept.f`, where `f` is an item and the child `kept` has a copy for each: the part `kept_row`.
+    fn copy_named(&self, of: &Expr, name: &Ident) -> Option<Expr> {
+        let ExprKind::Field(this, child) = &of.kind else { return None };
+        let item = self.item(&name.name).filter(|_| this.as_name() == Some("this"))?;
+        let is_each = |n: &Note| self.words.native(self.template.module, &n.path.dotted()) == Some(EACH);
+        let has = |d: &&Decl| d.name.name == child.name && d.notes.iter().any(is_each);
+        self.template.children.iter().find(has)?;
+        let copy = Ident { name: format!("{}_{}", child.name, label(self, &item)?), span: child.span };
+        Some(Expr::new(ExprKind::Field(this.clone(), copy), of.span))
     }
 
     /// The word after a dot: `row.f` is the field that the item `f` names.
@@ -636,11 +726,12 @@ impl<'a, 't> Opening<'a, 't> {
         let Some(field) = self.field(i) else { return Ok(Part::List(Vec::new())) };
         match (asked.name.as_str(), &field.ty, &field.default) {
             ("name", ..) => Ok(Part::text(&field.name.name, asked.span)),
-            ("type", Some(ty), _) => Ok(Part::Code(ty.clone())),
+            ("type", Some(ty), _) => Ok(Part::Code(lent(ty).unwrap_or(ty).clone())),
+            ("lent", ty, _) => Ok(Part::bool(ty.as_ref().and_then(lent).is_some(), asked.span)),
             ("optional", _, default) => Ok(Part::bool(default.is_some(), asked.span)),
             ("default", _, Some(default)) => Ok(Part::Code(default.clone())),
             ("default", _, None) => Err(form(asked.span, "this field has no default: ask `f.optional` first")),
-            _ => Err(form(asked.span, "a field has `name`, `type`, `optional` and `default`")),
+            _ => Err(form(asked.span, "a field has `name`, `type`, `lent`, `optional` and `default`")),
         }
     }
 

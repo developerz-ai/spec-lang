@@ -74,6 +74,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | an `after:` that is no length of time as it stands; a flow with one of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/after-of-a-constant, E-UNSUPPORTED/after-inside-an-option, E-UNSUPPORTED/flow-in-a-list |
 | in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list; kinds and notes of the modules it uses | yes | vocab-type-and-state, vocab-lists, vocab-nested |
 | in the template of a `kind`: a `handler`, type parameters, copies of copies, a local called as one in a use | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies, E-UNSUPPORTED/local-of-a-template |
+| in the template of a `kind`: `@each` on a parameter, `this.kept.f`, `f.lent`; `@requires` on a kind | yes | vocab-remembers, vocab-systems, vocab-lent |
+| a kind that the toolchain opens, `foreign expand "layout"` | refused | E-UNSUPPORTED/kind-of-the-toolchain |
 | a note that stands for declarations beside the one it is on | yes | vocab-notes |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |

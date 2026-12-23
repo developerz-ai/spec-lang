@@ -66,6 +66,8 @@ What a template may ask comes from the library `vocab`, whose words the toolchai
 | `raised(this)` | where the program raises the error: a set of `"access"`, `"guard"`, `"fail"` |
 | `@when(p)` on a child | the use has this part only where `p` holds |
 | `@each(f in data)` on a child | a copy for each item of a list, below |
+| `@each(f in data)` on a parameter `f` | a parameter for each item, called by it |
+| `@requires(p, "it has a key")` on a kind, or on a note with children | a use where `p` does not hold is `E-KIND-FORM`, told in this text |
 | `@repeats` on a note | it may stand on one declaration more than once |
 
 An `if`, `and`, `or`, `not`, `implies`, `==` and `!=` over what is known is computed, and the branch that does not count is gone: `status.code` stands behind `given(status)`. Of a list, `map`, `filter`, `any`, `all` and `contains` are. That is all there is to compute. Everything else is copied, so a template ends, and is as long as itself and the use.
@@ -104,7 +106,11 @@ With `@unique(row, number) table Seat(row: Int, number: Int);` the name `Seat` i
 |---|---|
 | `@each(f in data)` on a child `column` | a part for each field, `Seat.column_row`; for a note, `Seat.unique_row_number`, by the names it lists |
 | `f` | the field's name: `row.f` is `row.number` |
+| `this.kept.f`, where the child `kept` has a copy for each item | the copy for this one, `Asked.kept_before` |
+| `rule ask(@each(f in data.filter(f => not f.optional)) f: f.type)` | `rule ask(seen: Int)`: those of the fields, each a parameter |
+| `@uses(data.map(f => this.kept.f.read))` | an item for each: what a list holds stands where arguments do |
 | `f.name` `f.type` `f.optional` `f.default` | its name as a text, its type, whether it has a default, the default |
+| `f.lent` | whether it is lent, `pos: mut Pos`, whose `f.type` is `Pos`: `this.one(data.map(f => if f.lent then mut f.type[id] else f.type[id]))` |
 | `data.all(f => p)`, `data.any(f => p)` | `p and p ..`, `p or p ..`, one for each item; `true` and `false` of no item |
 | `data.map(f => e)`, `data.filter(f => p)` | a list; `p` is known |
 | `u.by.contains("row")` | known |
@@ -144,7 +150,7 @@ note twice[T]() -> T {
 
 `@retain(30days, by: at) state lines: Map[Int, Line];` has the rule `lines.purge` too. In such a template `this`, `data` and `body` are of the declaration it stands on, `[T] .. -> T` names its type, and the arguments of the note go by the names of its parameters. A child `rule this;` is no part: its notes go to the declaration. Two notes, or a kind and a note, that give one declaration a part of one name are `E-NAME-AMBIG`. A note like this is for those who `use` its module, as a kind is.
 
-**Words made of words.** A template may use the kinds and the notes of the modules that its own module uses, so a part has parts: with `kind room { switch lamp; }` and `room Kitchen;` there is `Kitchen.lamp.flip()`. Never those of its own module (`E-KIND-LOCAL`), and `use` has no cycle, so the depth is that of the `use` items. More than 4096 declarations from one use are refused.
+**Words made of words.** A template may use the kinds and the notes of the modules that its own module uses, so a part has parts: with `kind room { switch lamp; }` and `room Kitchen;` there is `Kitchen.lamp.flip()`. A vocabulary offers a word of another library to whoever uses it, `use base.lamp;`: a kind, a note or a handler. A template never uses those of its own module (`E-KIND-LOCAL`), and `use` has no cycle, so the depth is that of the `use` items. More than 4096 declarations from one use are refused.
 
 ## Not built: a slice of `web`
 
@@ -297,7 +303,7 @@ Not early: a general UI vocabulary. Presentation code is large and was not shown
 
 ## Limits
 
-- **Only part of this runs.** The toolchain reads kinds, notes and their arguments, triggers, handlers with their pretends, and an app shape, from `libs/<name>/`, and all but the shape from any module of a program. In a template: a `handler`, type parameters of a part, `@each` on a child that has one already, and every note that describes a vocabulary (`@requires` `@explain` `@reads` `@writes` `@bridges`) are refused. Footprints, bridges and versions are design.
+- **Only part of this runs.** The toolchain reads kinds, notes and their arguments, triggers, handlers with their pretends, and an app shape, from `libs/<name>/`, and all but the shape from any module of a program. In a template: a `handler`, type parameters of a part, `@each` on a child that has one already, and every note that describes a vocabulary (`@explain` `@reads` `@writes` `@bridges`) are refused. Footprints, bridges and versions are design.
 - **A template is not checked before it is used.** A mistake in a kind that no program uses is found by its library's suite, or not at all.
 - **Footprints are coarse.** Eight aspects will produce false overlaps, and two vocabularies can still interfere through shared runtime state that no aspect names. The both-orders check catches only expansion-time interference.
 - **Bridges can multiply.** Worst case is one per pair of writers on an aspect. The mitigation is that most vocabularies only read; whether that holds is unknown until several exist.

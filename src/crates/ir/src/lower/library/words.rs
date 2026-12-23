@@ -4,11 +4,13 @@
 
 use super::LibSource;
 use crate::error::IrError;
+use crate::expand::CORE_KINDS;
 use crate::ids::*;
 use crate::library::Library;
 use crate::lower::cx::R;
 use crate::lower::note::clauses;
 use crate::lower::{Entry, Lowerer, Tree};
+use crate::names::NameTarget;
 use crate::native::{CheckOp, ExpandOp, Native};
 use crate::program::*;
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail};
@@ -86,6 +88,8 @@ impl Lowerer {
             Some(k @ ("rule" | "fn")) => Ok(k.to_string()),
             // The kinds the card has, of which no program has a declaration yet.
             Some("task") => Err(IrError::unsupported(e.span, "a task in an app")),
+            // A word: `check_shape` says whether the library has it.
+            Some(k) if !CORE_KINDS.contains(&k) => Ok(k.to_string()),
             _ => Err(bad(e.span)),
         };
         let (kinds, many) = match p.ty.as_ref().map(|t| &t.kind) {
@@ -115,6 +119,7 @@ impl Lowerer {
         Ok(ShapeParam {
             name: p.name.name.clone(),
             kinds,
+            words: Vec::new(),
             many,
             required,
             exposed: false,
@@ -122,11 +127,32 @@ impl Lowerer {
         })
     }
 
-    /// The triggers a shape names are the library's own: all of its notes are known now.
-    pub(crate) fn check_shape(&self, tree: &Tree) -> R<()> {
+    /// The kinds and the triggers a shape names are words that the library has: all of them are known now.
+    pub(crate) fn check_shape(&mut self, tree: &Tree) -> R<()> {
+        let shapes = || tree.file.decls.iter().filter(|d| d.kind.dotted() == "app");
+        for (i, p) in shapes().flat_map(|d| d.params.iter().flatten()).enumerate() {
+            let kinds = match p.ty.as_ref().map(|t| (t, &t.kind)) {
+                Some((_, AK::List(items))) => items.iter().map(|a| &a.value).collect(),
+                Some((one, _)) => vec![one],
+                None => Vec::new(),
+            };
+            let mut words = Vec::new();
+            for e in kinds {
+                let Some(word) = e.as_name().filter(|k| !CORE_KINDS.contains(k)) else { continue };
+                let Some(kind) = self.kinds_near(tree.module).find(|k| self.prog.kind(*k).info.name == word) else {
+                    let what = format!("`{word}` is neither a core kind nor a kind of this library or of one it uses");
+                    return Err(IrError::error("E-KIND-UNKNOWN", e.span, what));
+                };
+                self.record(e.span, NameTarget::Decl(DeclRef::Kind(kind)));
+                words.push(kind);
+            }
+            let app = self.prog.modules[tree.module.index()].words.app.as_mut();
+            if let Some(param) = app.and_then(|app| app.params.get_mut(i)) {
+                param.words = words;
+            }
+        }
         let words = &self.prog.module(tree.module).words;
-        let shapes = tree.file.decls.iter().filter(|d| d.kind.dotted() == "app");
-        for t in shapes.flat_map(|d| d.params.iter().flatten()).flat_map(|p| clauses(&p.notes, "on")) {
+        for t in shapes().flat_map(|d| d.params.iter().flatten()).flat_map(|p| clauses(&p.notes, "on")) {
             let own = words.notes.iter().map(|n| self.prog.note(*n)).filter(|n| n.is_trigger());
             if !own.map(|n| &n.info.name).any(|n| Some(n.as_str()) == t.as_name()) {
                 return Err(form(t.span, "a shape parameter may carry `@on(<trigger of this library>)`"));

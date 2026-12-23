@@ -37,7 +37,9 @@ fn renamed(p: &Program, libs: &LibPath, is: fn(DeclRef) -> bool) -> (Checked, Mo
     // A part of a use of a kind is called as its kind says, behind the name of the use.
     // The text of a library is not the program's to change.
     let is_ours = |d: DeclRef| p.own().any(|own| own == d) && p.module(p.info(d).module).library.is_none();
-    let is = |d: DeclRef| is(d) && !p.is_part(d) && is_ours(d);
+    // The name of a use is in that of each part: `Level` in the state `Level.kept_before`, which a run sees.
+    let is_whole = |d: DeclRef| p.expansion(d).is_none_or(|x| x.parts.iter().all(|(_, part)| is(*part)));
+    let is = |d: DeclRef| is(d) && !p.is_part(d) && is_whole(d) && is_ours(d);
     let own = p.modules.iter().skip(1).filter(|m| m.library.is_none());
     let sources = own.map(|m| {
         let file = m.ast.as_ref().unwrap().span.file;

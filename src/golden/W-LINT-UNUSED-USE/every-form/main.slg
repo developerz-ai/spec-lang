@@ -1,5 +1,7 @@
 use cli; //~ W-LINT-UNUSED-USE
 use shapes; //~ W-LINT-UNUSED-USE
+use sums; // `sums.three()` leans on it, and not on the `use` of that name
 use sums.one; //~ W-LINT-UNUSED-USE
+use sums.three; //~ W-LINT-UNUSED-USE
 use sums.two;
-test sums_up = { assert two() == 2; }
+test sums_up = { assert two() == 2 and sums.three() == 3; }

@@ -1,0 +1,4 @@
+use vocab;
+
+@allows(module)
+kind packed(data: List[Field]) = foreign expand "layout";

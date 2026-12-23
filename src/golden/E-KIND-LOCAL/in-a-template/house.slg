@@ -3,4 +3,4 @@
 kind flag { state this: Bool = false; }
 
 @allows(module)
-kind room { flag lamp; } //~ E-KIND-LOCAL
+kind room { state this: Int = 0; flag lamp; } //~ E-KIND-LOCAL

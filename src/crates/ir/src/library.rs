@@ -6,8 +6,8 @@
 //!
 //! * `vocab.slg`: its words. Notes (`@allows(app) note bin(name: Text);`), triggers (`@allows(on) note cli(command:
 //!   Text);`), handlers with their operations (`handler out { rule line(text: Text); test text -> Text; }`), at most one
-//!   app shape (`app Game(start: rule, ...)`), the types and functions these are made of, and `use other.handler;` to
-//!   offer another library's handler;
+//!   app shape (`app Game(start: rule, ...)`), the types and functions these are made of, and `use other.word;` to
+//!   offer another library's handler, note or kind;
 //! * `contract.slg`: ordinary declarations, `foreign` ones among them;
 //! * `pretend.slg`: `handler Name(state) = { op -> reply; ... }`, what the engine runs for each operation in tests.
 //!

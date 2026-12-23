@@ -1,0 +1,9 @@
+use house;
+
+says_nothing A(a: Int);
+
+not_known B(a: Int);
+
+other_name C(a: Int);
+
+nameless D(a: Int);

@@ -37,17 +37,18 @@ fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
 }
 
 pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Result<Manifest, Diag> {
-    let named = |d: &DeclRef| match d {
-        DeclRef::Rule(r) => Some(Named::Rule(*r)),
-        DeclRef::Fn(f) => Some(Named::Fn(*f)),
-        _ => None,
+    let named = |f: &ir::AppField, d: &DeclRef| match d {
+        DeclRef::Rule(r) => Ok(Named::Rule(*r)),
+        DeclRef::Fn(x) => Ok(Named::Fn(*x)),
+        d => Err(Diag::unsupported(f.span, format!("an app that names a `{}`", prog.kind_of(*d)))),
     };
     let mut params = Vec::new();
     if !a.rules.is_empty() {
         params.push(AppParam { name: "rules".into(), decls: a.rules.iter().map(|r| Named::Rule(*r)).collect() });
     }
     for f in &a.fields {
-        params.push(AppParam { name: f.name.clone(), decls: f.decls.iter().filter_map(named).collect() });
+        let decls = f.decls.iter().map(|d| named(f, d)).collect::<Result<_, _>>()?;
+        params.push(AppParam { name: f.name.clone(), decls });
     }
     let roots = a.named().into_iter().filter_map(|d| match d {
         DeclRef::Rule(r) => Some(Callee::Rule(r)),

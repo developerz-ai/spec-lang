@@ -10,4 +10,4 @@ note every(of: Period, part: Part = 50%);
 kind room { pub const this: Time = every.of; }
 
 @allows(module)
-kind day(data: List[Field]) { pub fn at(data) -> Part = every.part; }
+kind day(data: List[Field]) { pub fn this(data) -> Part = every.part; }

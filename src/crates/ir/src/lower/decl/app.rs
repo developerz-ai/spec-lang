@@ -119,9 +119,14 @@ impl Lowerer {
         };
         let mut cx = Cx::new(m, BodyKind::Value);
         let mut decls = Vec::new();
+        // `databases: [database]`: what a use of that kind declares.
+        let is = |lw: &Self, d: DeclRef| {
+            let of = lw.prog.expansion(d).filter(|x| x.decl() == Some(d)).and_then(|x| x.of);
+            of.is_some_and(|kind| asked.words.contains(&kind)) || asked.kinds.iter().any(|k| k == lw.prog.kind_of(d))
+        };
         for e in named {
             let d = match self.binding_of(&cx, e) {
-                Some(Ok(Binding::Decl(d))) if asked.kinds.iter().any(|k| k == self.prog.kind_of(d)) => d,
+                Some(Ok(Binding::Decl(d))) if is(self, d) => d,
                 Some(Err(e)) => return Err(e),
                 // A name that resolves to nothing says so, with its suggestion.
                 None => match self.lower_expr(&mut cx, e) {

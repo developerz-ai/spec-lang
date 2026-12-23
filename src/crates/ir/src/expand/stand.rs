@@ -30,9 +30,8 @@ pub(crate) struct Piece {
 /// A use of a kind inside the template of another word.
 #[derive(Debug)]
 pub(crate) struct Inner {
-    /// The module it is written in, and the one that declares its kind.
+    /// The module it is written in.
     pub(crate) module: ModuleId,
-    pub(crate) by: ModuleId,
     pub(crate) decl: Decl,
     /// Which of its notes the kind reads, by their places.
     pub(crate) read: Vec<usize>,
@@ -96,10 +95,10 @@ impl<'w, 't> Standing<'w, 't> {
     fn settle(&mut self, m: ModuleId, mut piece: Piece, this: &Expr) -> R<()> {
         self.count(piece.decl.name.span)?;
         if !CORE_KINDS.contains(&piece.decl.kind.dotted().as_str()) {
-            let Some((by, read)) = self.use_of_kind(m, &piece.decl, this, &piece.role)? else {
+            let Some((_, read)) = self.use_of_kind(m, &piece.decl, this, &piece.role)? else {
                 return Err(unknown(&piece.decl));
             };
-            self.out.inner.push(Inner { module: m, by, decl: piece.decl, read });
+            self.out.inner.push(Inner { module: m, decl: piece.decl, read });
             return Ok(());
         }
         let mut more = Vec::new();

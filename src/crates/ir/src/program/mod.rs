@@ -349,7 +349,7 @@ impl Program {
 
     /// The note or trigger `name` of a library.
     pub fn library_note(&self, library: &Library, name: &str) -> Option<NoteId> {
-        self.words(library).notes.iter().copied().find(|n| self.note(*n).info.name == name)
+        self.words(library).offered_notes().find(|n| self.note(*n).info.name == name)
     }
 
     /// The handlers a module that uses a library may call: its own, then those it offers from others.
@@ -377,7 +377,9 @@ impl Program {
         let words = &self.module(from).words;
         match d {
             DeclRef::Handler(h) => words.offered().any(|x| x == h),
-            DeclRef::Note(_) | DeclRef::Pretend(_) | DeclRef::Kind(_) => self.info(d).module == from,
+            DeclRef::Note(n) => words.offered_notes().any(|x| x == n),
+            DeclRef::Kind(k) => words.offered_kinds().any(|x| x == k),
+            DeclRef::Pretend(_) => self.info(d).module == from,
             _ => words.decls.contains(&d),
         }
     }
@@ -479,8 +481,8 @@ pub struct Words {
     pub kinds: Vec<KindId>,
     pub notes: Vec<NoteId>,
     pub handlers: Vec<HandlerId>,
-    /// Handlers of other libraries it offers: `use cli.out;`.
-    pub offers: Vec<HandlerId>,
+    /// Handlers, notes and kinds of other libraries it offers: `use cli.out;`.
+    pub offers: Vec<DeclRef>,
     pub pretends: Vec<PretendId>,
     pub app: Option<AppShape>,
     /// The types and functions of a `vocab.slg`: what its words are made of, and with `pub` a name for whoever uses the
@@ -496,7 +498,20 @@ pub struct Words {
 impl Words {
     /// The handlers it gives: its own, then those of others.
     pub fn offered(&self) -> impl Iterator<Item = HandlerId> {
-        self.handlers.iter().chain(&self.offers).copied()
+        let others = self.offers.iter().filter_map(|d| if let DeclRef::Handler(h) = d { Some(h) } else { None });
+        self.handlers.iter().chain(others).copied()
+    }
+
+    /// The notes it gives, likewise.
+    pub fn offered_notes(&self) -> impl Iterator<Item = NoteId> {
+        let others = self.offers.iter().filter_map(|d| if let DeclRef::Note(n) = d { Some(n) } else { None });
+        self.notes.iter().chain(others).copied()
+    }
+
+    /// The kinds it gives, likewise.
+    pub fn offered_kinds(&self) -> impl Iterator<Item = KindId> {
+        let others = self.offers.iter().filter_map(|d| if let DeclRef::Kind(k) = d { Some(k) } else { None });
+        self.kinds.iter().chain(others).copied()
     }
 }
 

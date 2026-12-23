@@ -209,3 +209,59 @@ fn a_default_may_call_a_member_that_takes_a_function() {
     let ExprKind::Method { args, .. } = &p.fns[0].params[0].default.as_ref().unwrap().kind else { panic!() };
     assert!(matches!(args[0].value.kind, ExprKind::Lambda(_)));
 }
+
+const BASE: &str = "\
+use vocab;
+@allows(rule) note loud(times: Int = 1);
+@allows(state) note kept[T]() -> T { pub fn first(data) -> T = body; }
+@allows(module) kind lamp { pub state this: Bool = false; }
+@allows(module) kind bulb { pub state this: Bool = false; }
+";
+
+/// `BASE` as a library, and `over`, which offers some of its words.
+fn over(offers: &str, src: &str) -> Result<Program, Vec<IrError>> {
+    // The first by name has its word of the last.
+    let files = [("base/vocab.slg", BASE), ("over/vocab.slg", offers), ("again/vocab.slg", "use over.lamp;\n")];
+    let files = files.map(|(path, text)| (PathBuf::from("libs").join(path), text.to_string()));
+    let path = LibPath { files: files.into(), dirs: vec!["libs".into()], ..LibPath::bundled() };
+    load_sources_with(vec![("m".into(), "m.slg".into(), src.into())], &path).map_err(|f| f.errors)
+}
+
+#[test]
+fn a_library_offers_a_note_and_a_kind_of_another() {
+    let offers = "use base.loud;\nuse base.lamp;\nuse base.kept;\n";
+    let src = "use over;\nlamp Hall;\n@loud(2) rule r() = { }\n@kept state n: Int = 3;\n";
+    let p = over(offers, src).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(p.written_kind(p.find_decl("Hall").unwrap()), "lamp");
+    assert_eq!(notes(&p, "r"), ["loud(2)"]);
+    assert!(p.find_decl("n.first").is_ok());
+    // One word by name, and one that comes both ways is one.
+    assert!(over(offers, "use over.lamp;\nlamp Hall;\n").is_ok());
+    assert!(over(offers, "use over;\nuse base;\nlamp Hall;\n@loud rule r() = { }\n").is_ok());
+    assert!(over(offers, "use again;\nlamp Hall;\n").is_ok());
+    assert!(over(offers, "use again.lamp;\nlamp Hall;\n").is_ok());
+    // What it does not offer is not in reach, and what is offered on is.
+    let e = &over(offers, "use over;\nbulb Hall;\n").unwrap_err()[0];
+    assert_eq!(e.code, "E-KIND-UNKNOWN");
+    let e = &over("use base.loud;\nuse base.dark;\n", "use over;\n").unwrap_err()[0];
+    assert_eq!(e.code, "E-NAME-UNKNOWN");
+}
+
+#[test]
+fn an_app_names_uses_of_a_kind() {
+    let shape = "use base;\napp Lit(lamps: [lamp] = [], start: rule);\n";
+    let src = |of: &str| {
+        format!("use over;\nuse base;\nlamp Hall;\nbulb Yard;\nrule go() = {{ }}\napp Lit({of}start: go);\n")
+    };
+    let p = over(shape, &src("lamps: [Hall], ")).unwrap_or_else(|e| panic!("{e:?}"));
+    let hall = p.find_decl("Hall").unwrap();
+    assert!(p.apps[0].fields.iter().any(|f| f.decls.contains(&hall)), "{:?}", p.apps[0]);
+    assert!(over(shape, &src("")).is_ok());
+    for (given, shape, code) in [
+        ("lamps: [Yard], ", shape, "E-NAME-KIND"),
+        ("lamps: [go], ", shape, "E-NAME-KIND"),
+        ("", "app Lit(lamps: [lamp] = [], start: rule);\n", "E-KIND-UNKNOWN"),
+    ] {
+        assert_eq!(over(shape, &src(given)).unwrap_err()[0].code, code, "{given}{shape}");
+    }
+}

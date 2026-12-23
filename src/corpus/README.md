@@ -159,6 +159,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-task` | 2 | a task as a part of a use of a kind, called by a test and by another task |
 | `vocab-notes` | 7 | notes that stand for declarations beside a state and a function: their arguments by name, a part of the note's own, a note that adds one, two uses side by side, from another module |
 | `vocab-nested` | 8 | a kind made of the kinds and the notes of another module: parts of parts, each use with its own, laws of an inner template |
+| `vocab-remembers` | 2 | a rule of a kind that takes some of the fields as its parameters, and a state for each of the others, which it reads by the name of the field |
+| `vocab-systems` | 2 | a kind whose use is a rule, which calls a part of its own for each key that all of the named states have |
+| `vocab-lent` | 3 | the same, and the rows that the use says are `mut` are lent to that part; the LIR and the printers refuse it |
 | `vocab-lists` | 6 | what a template makes of the lists of a use: a part for each field and each note, a condition over them, their names and types, a note that stands on a use more than once |
 | `vocab-errors` | 4 | `error` of `libs/errors`: raised by a guard and by `fail` with data, its code, cause, fix and status, the default status by where it is raised |
 | `vocab-ml-hash` | 13 | which of 10,000 parts a key is in, and on which side of a share: `ml.bucket` and `ml.is_for_training`, held to values of another program |

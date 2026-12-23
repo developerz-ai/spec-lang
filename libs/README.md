@@ -24,7 +24,7 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 
 | File | Holds | Read as |
 |---|---|---|
-| `vocab.slg` | `kind` with the declarations a use stands for, `@allows(...) note` (a trigger with `@allows(on)`), `handler` with its operations and triggers, `type` and `fn` that these are made of, at most one `app` shape, `use other.handler;` to offer another library's handler | words: checked against. Whoever uses the library has them, and each `pub` type and `fn` here, by the bare name |
+| `vocab.slg` | `kind` with the declarations a use stands for, `@allows(...) note` (a trigger with `@allows(on)`), `handler` with its operations and triggers, `type` and `fn` that these are made of, at most one `app` shape, `use other.word;` to offer another library's handler, note or kind | words: checked against. Whoever uses the library has them, and each `pub` type and `fn` here, by the bare name |
 | `contract.slg` | ordinary declarations, `foreign` ones for a C library, and what the parts of a kind call when they run | the module `<name>`: `text.slice(...)` |
 | `pretend.slg` | `handler Name(told: A = a, state: mut T = start) = { handler.op(x) -> reply; }` | what the engine runs for each operation in tests: the only one that needs to be told nothing, or the one a test names, `@given(Name(told: 3))` |
 | `tests/` | the suite, a program that `use`s the library | `spec-lang test libs/<name>/tests`, and by [`src/bin/corpus`](../src/corpus/README.md) in every backend |
@@ -35,7 +35,7 @@ A library has a `vocab.slg` or a `contract.slg`; the rest where it needs it. `sp
 
 ## What an app shape asks for
 
-`app Game(start: rule, @on(tick) tick: rule, pages: [rule, fn] = []);` says what an app of this library names: a declaration of a kind, a rule that carries a trigger of the library, or a list. Only a list may be left out, and it is empty then. `rules: [...]` goes with any shape.
+`app Game(start: rule, @on(tick) tick: rule, pages: [rule, fn] = []);` says what an app of this library names: a declaration of a kind, a rule that carries a trigger of the library, or a list. A kind may be a library's too, its own or one of a library it uses: with `app Infra(services: [service] = []);`, `services: [Api]` names the use `service Api(..)`. Only a list may be left out, and it is empty then. `rules: [...]` goes with any shape.
 
 ## Where `use` looks
 
@@ -53,5 +53,6 @@ Nothing else is ever read: no install step, no code runs at load.
 - `cli`, `game` and `raylib` are written for two POCs, `text`, `desktop` and `fs` for one example of the docs. A second program of each kind will find what they lack.
 - `cli` and `game` have a runtime for Rust, TypeScript, Ruby and C++, lifted from one POC's hand-written backends; `desktop` and `fs` have none.
 - A note may say that it stands on any kind. Only a runtime reads what it says, and the four that exist read the notes of an `app` alone.
-- A note that stands for declarations (`note retain(...) { ... }`) is refused (`E-UNSUPPORTED`), as are a kind in the template of another and `@exposed` in an app shape.
+- `@exposed` in an app shape is refused (`E-UNSUPPORTED`). So is every use of a kind that the toolchain opens, `kind packed(data: List[Field]) = foreign expand "layout";`.
+- An app that names a use of a kind which is neither a rule nor a `fn` runs on the engine alone: the LIR and the printers refuse it.
 - A trigger that falls due by itself (`note daily(at: Time) = next_daily;`) takes times, numbers and values of a claimed type; a choice, as a day of the week, is refused.

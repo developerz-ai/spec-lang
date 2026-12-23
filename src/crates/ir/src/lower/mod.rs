@@ -46,7 +46,7 @@ mod walk;
 use self::core::{CORE, CoreSource};
 pub use self::decl::variant_written;
 pub use self::expr::call::slots_of;
-use self::library::Role;
+pub(crate) use self::library::Role;
 pub use self::names::nearest;
 pub use self::note::core_notes;
 use self::raise::Raise;
@@ -253,7 +253,8 @@ impl Lowerer {
             return;
         }
         let entries = self.declare_all(&trees, core);
-        trees.iter().for_each(|tree| self.resolve_uses(tree));
+        self.kinds_of_uses(&trees);
+        self.resolve_uses(&trees);
         self.check_use_cycles();
         if !self.errors.is_empty() {
             return;
@@ -302,28 +303,34 @@ impl Lowerer {
         self.errors.extend(openings.errors);
     }
 
-    /// The notes of each use that its kind reads: they are on none of the declarations it stands for. And the kind
-    /// itself, a word of the use.
+    /// The kind of each use, now that the kinds are declared.
+    fn kinds_of_uses(&mut self, trees: &[Tree]) {
+        for (tree, (i, opened)) in trees.iter().flat_map(|t| t.opened.iter().map(move |o| (t, o))) {
+            let Some((by, _)) = &opened.kind else { continue };
+            let word = &tree.file.decls[*i].kind;
+            let mut kinds = self.prog.module(*by).words.kinds.iter().copied();
+            let Some(kind) = kinds.find(|k| self.prog.kind(*k).info.name == word.dotted()) else { continue };
+            self.prog.expansions[opened.expansion.index()].of = Some(kind);
+            self.record(word.span, NameTarget::Decl(DeclRef::Kind(kind)));
+        }
+    }
+
+    /// The notes of each use that its kind reads: they are on none of the declarations it stands for.
     fn read_uses_of_kinds(&mut self, tree: &Tree) {
         for (i, opened) in &tree.opened {
             let x = &self.prog.expansions[opened.expansion.index()];
             let name = format!("{}.{}", self.prog.module(x.module).name, x.name);
             let decl = &tree.file.decls[*i];
-            let of = opened.kind.as_ref().map(|(by, read)| (tree.module, *by, decl, read));
-            let inner = opened.inner.iter().map(|x| (x.module, x.by, &x.decl, &x.read));
-            for (at, (module, by, decl, read)) in of.into_iter().chain(inner).enumerate() {
+            let of = opened.kind.as_ref().map(|(_, read)| (tree.module, decl, read));
+            let inner = opened.inner.iter().map(|x| (x.module, &x.decl, &x.read));
+            for (at, (module, decl, read)) in of.into_iter().chain(inner).enumerate() {
                 let word = decl.kind.dotted();
                 let read: Vec<ast::Note> = read.iter().map(|n| decl.notes[*n].clone()).collect();
                 let notes = self.notes_of_use(module, &word, decl, &read);
-                let mut kinds = self.prog.module(by).words.kinds.iter().copied();
-                let kind = kinds.find(|k| self.prog.kind(*k).info.name == word);
-                let x = &mut self.prog.expansions[opened.expansion.index()];
                 match notes {
                     // What a template writes on a use of its own is the same in every use of it.
                     Ok(notes) if at == 0 && opened.kind.is_some() => {
-                        x.notes = notes;
-                        x.of = kind;
-                        kind.into_iter().for_each(|k| self.record(decl.kind.span, NameTarget::Decl(DeclRef::Kind(k))));
+                        self.prog.expansions[opened.expansion.index()].notes = notes;
                     }
                     Ok(_) => {}
                     Err(e) => self.err(e.in_decl(&name)),

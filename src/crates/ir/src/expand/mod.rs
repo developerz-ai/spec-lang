@@ -155,7 +155,7 @@ impl<'t> Words<'t> {
                     }
                     _ => {}
                 }
-                if let Some(native) = native_of(decl) {
+                if let Some(native) = native_of(decl).filter(|_| decl.kind.dotted() != "kind") {
                     words.natives.insert(tree.module, name, native);
                 }
             }

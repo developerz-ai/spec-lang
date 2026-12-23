@@ -24,7 +24,7 @@ use super::Lowerer;
 use super::cx::R;
 use crate::error::IrError;
 use crate::expand::article;
-use crate::ids::{DeclRef, ModuleId};
+use crate::ids::{DeclRef, ModuleId, NoteId};
 use crate::native::{ExpandOp, Native};
 use crate::program::{Assume, Meaning, NoteUse};
 use args::{Takes, text_of};
@@ -112,6 +112,11 @@ impl Lowerer {
         self.notes(NoteScope { module, decl: None }, kind, notes).map(|_| ())
     }
 
+    /// `@requires(p, "..")`: `p` is over the parts of a use, and asked when one is opened.
+    pub(crate) fn is_asked_of_uses(&self, note: NoteId) -> bool {
+        matches!(self.prog.note(note).meaning, Meaning::Native(Native::Expand(ExpandOp::Requires)))
+    }
+
     fn notes(&mut self, at: NoteScope<'_>, kind: &str, notes: &[ast::Note]) -> R<Notes> {
         let mut out = Notes { why: text_of(notes, "why")?, assume: text_of(notes, "assume")?, words: Vec::new() };
         let mut seen: Vec<String> = Vec::new();
@@ -151,6 +156,10 @@ impl Lowerer {
                 (None, note) => note.is_some_and(|n| match self.prog.note(n).meaning {
                     Meaning::Data | Meaning::Template => true,
                     Meaning::Native(Native::Expand(ExpandOp::Repeats)) => kind == "note",
+                    // Asked when a use is opened: a note without children is none.
+                    Meaning::Native(Native::Expand(ExpandOp::Requires)) => {
+                        at.decl.is_some_and(|d| matches!(d.tail, ast::Tail::Children(_)))
+                    }
                     _ => false,
                 }),
             };
@@ -165,7 +174,7 @@ impl Lowerer {
                 });
             }
             seen.push(name);
-            if let Some(note) = word {
+            if let Some(note) = word.filter(|note| !self.is_asked_of_uses(*note)) {
                 out.words.push(self.note_use(at, note, n.args.as_deref().unwrap_or(&[]), n.span)?);
             }
         }

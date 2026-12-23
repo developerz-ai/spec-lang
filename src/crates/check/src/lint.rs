@@ -46,9 +46,9 @@ fn why(p: &Program, out: &mut Vec<Diag>) {
     }
 }
 
-/// What the words of a module mean that lean on a `use`: not those of the `use` items themselves, nor a state in
+/// The words of a module that lean on a `use`, with what they mean: not those of the `use` items themselves, nor a state in
 /// `@uses(board.tasks.write)`, which is called by its module whether or not a `use` binds that.
-fn names_in<'p>(p: &'p Program, m: &Module) -> Vec<&'p NameTarget> {
+fn names_in<'p>(p: &'p Program, m: &Module) -> Vec<&'p NameUse> {
     let Some(tree) = &m.ast else { return Vec::new() };
     let within = |outer: Span, n: &NameUse| outer.lo <= n.span.lo && n.span.hi <= outer.hi;
     let notes = tree.decls.iter().flat_map(|d| &d.notes);
@@ -56,7 +56,6 @@ fn names_in<'p>(p: &'p Program, m: &Module) -> Vec<&'p NameTarget> {
     let here = p.names.iter().filter(|n| n.span.file == tree.span.file);
     here.filter(|n| !tree.uses.iter().any(|u| within(u.span, n)))
         .filter(|n| matches!(n.to, NameTarget::Decl(DeclRef::Handler(_))) || !labels.iter().any(|l| within(*l, n)))
-        .map(|n| &n.to)
         .collect()
 }
 
@@ -72,13 +71,17 @@ fn unused_uses(p: &Program, out: &mut Vec<Diag>) {
         // `given` of `vocab`, which the template of a kind calls and no table has.
         let asked = |module: ModuleId| m.words.asks.contains(&module);
         for u in &m.uses {
-            let word = names.iter().filter_map(|to| declared(to)).any(|d| p.comes_through(d, u));
+            let word = names.iter().filter_map(|n| declared(&n.to)).any(|d| p.comes_through(d, u));
             let (is_used, span, name) = match u {
                 UseItem::Module { module, span, alias } => {
-                    let named = names.iter().any(|to| **to == NameTarget::Module(*module)) || asked(*module);
+                    let named = names.iter().any(|n| n.to == NameTarget::Module(*module)) || asked(*module);
                     (named || shaped(p.module(*module).library.as_deref()), *span, alias)
                 }
-                UseItem::Decl { decl, span, name } => (names.iter().any(|to| declared(to) == Some(*decl)), *span, name),
+                // `tools.two()` leans on `use tools;`, and only `two()` on `use tools.two;`.
+                UseItem::Decl { decl, span, name } => {
+                    let bare = |n: &&&NameUse| !behind_a_dot(p, n.span);
+                    (names.iter().filter(bare).any(|n| declared(&n.to) == Some(*decl)), *span, name)
+                }
                 UseItem::Vocabulary { name, span } => {
                     let library = p.library(name).map(|l| l.module);
                     (shaped(Some(name)) || library.is_some_and(asked), *span, name)
@@ -93,6 +96,11 @@ fn unused_uses(p: &Program, out: &mut Vec<Diag>) {
             }
         }
     }
+}
+
+fn behind_a_dot(p: &Program, word: Span) -> bool {
+    let before = p.sources.get(word.file).and_then(|f| f.text.get(..word.lo as usize));
+    before.is_some_and(|text| text.trim_end().ends_with('.'))
 }
 
 /// The declaration a word leans on: a variant is its type's.
