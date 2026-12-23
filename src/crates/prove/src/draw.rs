@@ -5,7 +5,7 @@ use spec_lang_ir::{FnId, LabelSet, Mentions, RuleId};
 use spec_lang_lir::eval::show::said;
 use spec_lang_lir::eval::value::{Failure, Value};
 use spec_lang_lir::eval::{Around, Draw, Halt, Machine, draw};
-use spec_lang_lir::{Info, Lir, Param, State, set_of};
+use spec_lang_lir::{Body, Contract, Info, Lir, Param, State, set_of};
 use spec_lang_world::{Rng, seed_for};
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -29,6 +29,20 @@ impl Decl {
         match self {
             Decl::Fn(f) => &lir.func(f).params,
             Decl::Rule(r) => &lir.rule(r).params,
+        }
+    }
+
+    pub fn body(self, lir: &Lir) -> &Body {
+        match self {
+            Decl::Fn(f) => &lir.func(f).body,
+            Decl::Rule(r) => &lir.rule(r).body,
+        }
+    }
+
+    pub fn pre(self, lir: &Lir) -> &[Contract] {
+        match self {
+            Decl::Fn(f) => &lir.func(f).pre,
+            Decl::Rule(r) => &lir.rule(r).pre,
         }
     }
 }

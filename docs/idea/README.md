@@ -203,7 +203,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `edges`: of each guard and branch of a `fn` or a rule the two calls beside it, and the `@cases` rows that pin them | yes | spec-lang edges |
 | `ask`: each small mistake that no check notices as a question to a person, with the smallest input and the answers as edits | yes | spec-lang ask |
 | `init`; `mcp`: `view`, `edit`, `test`, `build`, `diff`, `story`, `edges` and `ask` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
-| `prove`: the claims of types, operations and indexes in the bodies of functions and rules, each looked at alone; no law, no `@post` | yes | spec-lang prove |
+| `prove`: the claims of types, operations, indexes, `@pre` and `@post` in the bodies of functions and rules, each looked at alone; no law | yes | spec-lang prove |
 | `land` | refused | spec-lang land |
 
 A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `prove` alone, of a claim whose certificate the kernel accepted; nothing prints `bounded`. A mistyped expression is refused before anything runs; units and decimals are not typed yet. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).

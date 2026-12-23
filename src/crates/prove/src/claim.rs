@@ -10,6 +10,10 @@ pub enum Kind {
     Type,
     /// An operation is given what it needs: `lo <= hi` of `clamp`, an exponent from 0 up.
     Need,
+    /// `@pre` of what is called.
+    Pre,
+    /// `@post` of the declaration.
+    Post,
     /// Some arm of a `match` takes the value, or the value has the part that is read.
     Arm,
     /// `m[k]`, `xs[i]`, `xs.first`: it is there.
@@ -21,12 +25,15 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [Kind::Type, Kind::Need, Kind::Arm, Kind::Key, Kind::Divisor, Kind::Fits];
+    pub const ALL: [Kind; 8] =
+        [Kind::Type, Kind::Need, Kind::Pre, Kind::Post, Kind::Arm, Kind::Key, Kind::Divisor, Kind::Fits];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Kind::Type => "type",
             Kind::Need => "need",
+            Kind::Pre => "pre",
+            Kind::Post => "post",
             Kind::Arm => "arm",
             Kind::Key => "key",
             Kind::Divisor => "divisor",
@@ -38,8 +45,19 @@ impl Kind {
     /// not there and a divisor of 0 are failures a caller can handle, and an `Int` has no bound but the machine's.
     pub fn promised(self) -> bool {
         match self {
-            Kind::Type | Kind::Need | Kind::Arm => true,
+            Kind::Type | Kind::Need | Kind::Pre | Kind::Post | Kind::Arm => true,
             Kind::Key | Kind::Divisor | Kind::Fits => false,
+        }
+    }
+}
+
+impl Kind {
+    /// The code of a run that breaks it.
+    pub fn code(self) -> &'static str {
+        match self {
+            Kind::Pre => "E-CLAIM-PRE",
+            Kind::Post => "E-CLAIM-POST",
+            Kind::Type | Kind::Need | Kind::Arm | Kind::Key | Kind::Divisor | Kind::Fits => "E-CLAIM",
         }
     }
 }

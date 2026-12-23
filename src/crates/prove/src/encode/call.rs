@@ -1,16 +1,28 @@
 //! Calls, unfolded: the prologue, the guards, the body and the check of the result, as the evaluator runs them. A call
 //! that goes round, or one too many, is a name: what the function gives on these arguments in this world.
+//!
+//! **Contracts.** `@pre` is owed by whoever calls, and known in the body. `@post` is owed by the body, and known behind
+//! every call, also of one that is a name: so what a function promises is shown of its body with the promise known of the
+//! calls that come back to it. A run that ends has finitely many of them, and the innermost leans on none.
 
-use super::{Callee, Encoder, Flow, Local, Meaning, R, Since, Sv, UNFOLD, lost};
-use crate::claim::End;
+use super::{Callee, Encoder, Entry, Flow, Local, Meaning, NotSeen, R, Since, Sv, UNFOLD, lost};
+use crate::claim::{End, Kind};
 use crate::term::Terms;
 use spec_lang_ir::{FnId, RuleId, RuleKind};
+use spec_lang_lir::node::Expr;
 use spec_lang_lir::{Body, Contract, DTy, Guard, Info, LTy, Param};
 use spec_lang_proof::{Bank, TermId};
 use spec_lang_syntax::Span;
 use std::rc::Rc;
 
 type Given<'l> = Vec<Option<Sv<'l>>>;
+
+/// Who calls: where, and whether that is the declaration that is looked at.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct By {
+    span: Span,
+    own: bool,
+}
 
 impl<'l> Encoder<'l> {
     /// Whether a call can be unfolded here.
@@ -21,37 +33,45 @@ impl<'l> Encoder<'l> {
 
     pub(super) fn call_fn(&mut self, fl: &mut Flow<'l>, f: FnId, args: Given<'l>, span: Span) -> R<Sv<'l>> {
         let d = self.lir.func(f);
-        let Some(params) = self.prologue(fl, Callee::Fn(f), args, span)? else { return Ok(Sv::Dead) };
-        let own = std::mem::replace(&mut self.own, false);
+        let callee = Callee::Fn(f);
+        let Some(params) = self.prologue(fl, callee, args, span)? else { return Ok(Sv::Dead) };
+        let by = By { span, own: std::mem::replace(&mut self.own, false) };
+        let mark = fl.fails.len();
+        let mut entry = fl.clone();
+        entry.locals.clone_from(&params);
+        let says = self.may_ask(callee, by, (&d.info, !d.pre.is_empty() || !d.post.is_empty()));
+        self.before_fn(&mut entry, f, says.then_some(by))?;
         let (path, handled, unknowns) = (self.path.len(), self.handled, self.unknowns);
         let (log, calls, under) = (self.log.len(), self.calls.len(), self.under.len());
-        let mut inner = fl.clone();
-        let unfolded = if self.unfolds(Callee::Fn(f)) && !matches!(d.body, Body::Extern(_)) {
-            self.calls.push(Callee::Fn(f));
-            let mark = inner.fails.len();
-            inner.locals.clone_from(&params);
-            let v = self.body_of_fn(&mut inner, f);
-            self.back_out(&mut inner, mark, fl.locals.clone());
-            Some(v)
+        let unfolded = if self.unfolds(callee) && !matches!(d.body, Body::Extern(_)) {
+            self.calls.push(callee);
+            let mut inner = entry.clone();
+            Some(self.run(&mut inner, &d.info, &d.body, d.result_check.as_ref()).map(|v| (inner, v)))
         } else {
             None
         };
         self.calls.truncate(calls);
         self.path.truncate(path);
         self.under.truncate(under);
-        (self.own, self.handled) = (own, handled);
-        match unfolded {
-            Some(Ok(v)) if self.unknowns == unknowns => {
-                *fl = inner;
-                return Ok(v);
-            }
+        self.handled = handled;
+        let (mut end, v) = match unfolded {
+            Some(Ok(done)) if self.unknowns == unknowns => done,
             Some(Err(fault @ super::Gone::Fault(_))) => return Err(fault),
-            Some(_) | None => {}
+            Some(_) | None => {
+                // What was learned of a body that is not kept is not kept either.
+                self.log.truncate(log);
+                self.unknowns = unknowns;
+                let v = self.named_call(&mut entry, f, &params)?;
+                (entry, v)
+            }
+        };
+        if says {
+            self.promised(&mut end, callee, &d.info, &d.post, &v)?;
         }
-        // What was learned of a body that is not kept is not kept either.
-        self.log.truncate(log);
-        self.unknowns = unknowns;
-        self.named_call(fl, f, &params)
+        self.own = by.own;
+        self.back_out(&mut end, mark, fl.locals.clone());
+        *fl = end;
+        Ok(v)
     }
 
     /// The call as a name. A function gives the same on the same arguments in the same world; a `foreign` one need not.
@@ -142,29 +162,44 @@ impl<'l> Encoder<'l> {
         Ok(Some(locals))
     }
 
-    /// What runs of a function behind its prologue.
+    /// What runs of a function behind its prologue, for the declaration that is looked at.
     pub(super) fn body_of_fn(&mut self, fl: &mut Flow<'l>, f: FnId) -> R<Sv<'l>> {
         let d = self.lir.func(f);
-        self.guards(fl, &d.guards)?;
-        self.contracts(&d.pre, &d.post)?;
-        self.run(fl, &d.info, &d.body, d.result_check.as_ref())
+        self.before_fn(fl, f, None)?;
+        let v = self.run(fl, &d.info, &d.body, d.result_check.as_ref())?;
+        self.promised(fl, Callee::Fn(f), &d.info, &d.post, &v)?;
+        Ok(v)
     }
 
+    /// The same of a rule.
     pub(super) fn body_of_rule(&mut self, fl: &mut Flow<'l>, r: RuleId) -> R<Sv<'l>> {
         let d = self.lir.rule(r);
-        let before = fl.world.clone();
-        let mark = fl.fails.len();
+        let (before, mark) = (fl.world.clone(), fl.fails.len());
+        self.before_rule(fl, r, None)?;
+        let v = self.run(fl, &d.info, &d.body, d.result_check.as_ref())?;
+        self.promised(fl, Callee::Rule(r), &d.info, &d.post, &v)?;
+        all_or_nothing(fl, mark, &before);
+        Ok(v)
+    }
+
+    /// What runs of a function between its prologue and its body. `by` calls it; `None`: nobody here.
+    fn before_fn(&mut self, fl: &mut Flow<'l>, f: FnId, by: Option<By>) -> R<()> {
+        let d = self.lir.func(f);
+        self.guards(fl, &d.guards)?;
+        self.owes(fl, Callee::Fn(f), (&d.info, &d.pre), by)?;
+        self.olds(fl, Callee::Fn(f), &d.olds)
+    }
+
+    fn before_rule(&mut self, fl: &mut Flow<'l>, r: RuleId, by: Option<By>) -> R<()> {
+        let d = self.lir.rule(r);
         if let Some(replay) = &d.replay {
             return lost(replay.key.span, "`@idempotent`");
         }
-        self.guards(fl, &d.guards)?;
-        self.contracts(&d.pre, &d.post)?;
-        let v = self.run(fl, &d.info, &d.body, d.result_check.as_ref())?;
-        // All or nothing.
-        for left in &mut fl.fails[mark..] {
-            left.world.clone_from(&before);
-        }
-        Ok(v)
+        let (first, then) = d.around_pre();
+        self.guards(fl, first)?;
+        self.owes(fl, Callee::Rule(r), (&d.info, &d.pre), by)?;
+        self.guards(fl, then)?;
+        self.olds(fl, Callee::Rule(r), &d.olds)
     }
 
     /// The body, and the check of what it gives.
@@ -190,19 +225,7 @@ impl<'l> Encoder<'l> {
             if fl.live == Terms::FALSE {
                 return Ok(());
             }
-            // A condition that fails is one that does not hold.
-            let mut inner = self.enter(fl, Terms::TRUE)?;
-            self.handled += 1;
-            let holds = self.value(&mut inner, &g.cond)?;
-            self.handled -= 1;
-            let caught: Vec<TermId> = inner.fails.drain(..).map(|l| l.when).collect();
-            self.exit(fl, &mut inner)?;
-            let failed = self.terms.or(&caught)?;
-            let fine = self.terms.not(failed)?;
-            let holds = match holds {
-                Some(h) => self.terms.and(&[fine, h])?,
-                None => Terms::FALSE,
-            };
+            let holds = self.holds(fl, &g.cond)?;
             let not = self.terms.not(holds)?;
             // Its data is worked out only then.
             let mut other = self.enter(fl, not)?;
@@ -218,11 +241,123 @@ impl<'l> Encoder<'l> {
         Ok(())
     }
 
-    fn contracts(&mut self, pre: &'l [Contract], post: &'l [Contract]) -> R<()> {
-        match pre.iter().chain(post).next() {
-            Some(c) => lost(c.span, "`@pre` and `@post`"),
-            None => Ok(()),
+    /// Whether a condition holds: one that fails does not.
+    pub(super) fn holds(&mut self, fl: &mut Flow<'l>, cond: &'l Expr) -> R {
+        let (fine, value) = self.caught(fl, |s, inner| s.value(inner, cond))?;
+        match value {
+            Some(holds) => Ok(self.terms.and(&[fine, holds])?),
+            None => Ok(Terms::FALSE),
         }
+    }
+
+    /// `f` where a failure goes no further, and when it does not fail.
+    fn caught<T>(&mut self, fl: &mut Flow<'l>, f: impl FnOnce(&mut Self, &mut Flow<'l>) -> R<T>) -> R<(TermId, T)> {
+        let mut inner = self.enter(fl, Terms::TRUE)?;
+        self.handled += 1;
+        let value = f(self, &mut inner)?;
+        self.handled -= 1;
+        let caught: Vec<TermId> = inner.fails.drain(..).map(|l| l.when).collect();
+        self.exit(fl, &mut inner)?;
+        let failed = self.terms.or(&caught)?;
+        Ok((self.terms.not(failed)?, value))
+    }
+
+    // ---- contracts
+
+    /// Whether the contract of a callee is looked at. Not one that comes back to itself, nor behind too many calls: no
+    /// claim of it is asked for then, and that is said.
+    fn may_ask(&mut self, callee: Callee, by: By, (info, has_one): (&Info, bool)) -> bool {
+        let again = self.asking.contains(&callee);
+        let may = !again && self.unfolded <= UNFOLD;
+        if has_one && !may {
+            self.hidden += 1;
+            if by.own && self.asked.is_none() {
+                let behind = if again { "in what it promises" } else { "behind so many calls" };
+                let what = format!("what `{}` promises, {behind}", info.name);
+                self.not_seen.push(NotSeen { span: Some(by.span), what });
+            }
+        }
+        may
+    }
+
+    /// `@pre`: known where the declaration is looked at, for a run that breaks it does not get here; owed by a caller.
+    fn owes(
+        &mut self,
+        fl: &mut Flow<'l>,
+        callee: Callee,
+        (info, pre): (&'l Info, &'l [Contract]),
+        by: Option<By>,
+    ) -> R<()> {
+        for c in pre {
+            if fl.live == Terms::FALSE {
+                return Ok(());
+            }
+            let holds = self.of_contract(callee, |s| s.holds(fl, &c.cond))?;
+            let end = End::Stop { code: "E-CLAIM-PRE", span: c.span, says: format!("a `@pre` of `{}`", info.name) };
+            if let Some(by) = by {
+                let own = std::mem::replace(&mut self.own, by.own);
+                self.claim(fl, holds, Kind::Pre, by.span, end, &format!("pre:{}", info.name))?;
+                self.own = own;
+            } else {
+                let here = self.here(fl)?;
+                let term = self.terms.implies(here, holds)?;
+                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), end: Some(end) });
+            }
+        }
+        Ok(())
+    }
+
+    /// Each `old(..)` as a local. One that fails before the body breaks the promise it is in.
+    fn olds(&mut self, fl: &mut Flow<'l>, callee: Callee, olds: &'l [(String, Expr)]) -> R<()> {
+        for (name, before) in olds {
+            if fl.live == Terms::FALSE {
+                return Ok(());
+            }
+            let mut goes_on = Terms::TRUE;
+            let (fine, value) = self.of_contract(callee, |s| {
+                s.caught(fl, |s, inner| {
+                    let v = s.expr(inner, before);
+                    goes_on = inner.live;
+                    v
+                })
+            })?;
+            let end = End::Stop { code: "E-CLAIM-POST", span: before.span, says: "`old(..)` fails".into() };
+            self.claim(fl, fine, Kind::Post, before.span, end, "old")?;
+            fl.live = self.terms.and(&[fl.live, goes_on])?;
+            fl.locals.push(Local { name: Rc::from(name.as_str()), value, check: None });
+        }
+        Ok(())
+    }
+
+    /// `@post`, of what the body gave: owed by the declaration that is looked at, known of one that it calls.
+    fn promised(
+        &mut self,
+        fl: &mut Flow<'l>,
+        callee: Callee,
+        info: &Info,
+        post: &'l [Contract],
+        gave: &Sv<'l>,
+    ) -> R<()> {
+        let mark = fl.locals.len();
+        fl.locals.push(Local { name: Rc::from("result"), value: gave.clone(), check: None });
+        for c in post {
+            if fl.live == Terms::FALSE {
+                break;
+            }
+            let holds = self.of_contract(callee, |s| s.holds(fl, &c.cond))?;
+            let end = End::Stop { code: "E-CLAIM-POST", span: c.span, says: format!("a `@post` of `{}`", info.name) };
+            self.claim(fl, holds, Kind::Post, c.span, end, "post")?;
+        }
+        fl.locals.truncate(mark);
+        Ok(())
+    }
+
+    /// Works out a condition of the contract of `callee`, which may call it again.
+    fn of_contract<T>(&mut self, callee: Callee, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        self.asking.push(callee);
+        let r = f(self);
+        self.asking.pop();
+        r
     }
 
     pub(super) fn call_rule(&mut self, fl: &mut Flow<'l>, r: RuleId, args: Given<'l>, span: Span) -> R<Sv<'l>> {
@@ -230,40 +365,63 @@ impl<'l> Encoder<'l> {
         if d.kind == RuleKind::Task {
             return lost(span, "a call of a task");
         }
-        let Some(params) = self.prologue(fl, Callee::Rule(r), args, span)? else { return Ok(Sv::Dead) };
-        if self.unfolds(Callee::Rule(r)) {
-            let (own, locals) = (std::mem::replace(&mut self.own, false), fl.locals.clone());
+        let callee = Callee::Rule(r);
+        let Some(params) = self.prologue(fl, callee, args, span)? else { return Ok(Sv::Dead) };
+        let by = By { span, own: std::mem::replace(&mut self.own, false) };
+        let (before, mark) = (fl.world.clone(), fl.fails.len());
+        let mut entry = fl.clone();
+        entry.locals = params;
+        let says = d.replay.is_none() && self.may_ask(callee, by, (&d.info, !d.pre.is_empty() || !d.post.is_empty()));
+        if d.replay.is_none() {
+            self.before_rule(&mut entry, r, says.then_some(by))?;
+        }
+        let mut unfolded = None;
+        if d.replay.is_none() && self.unfolds(callee) {
             let (path, handled, calls, under) = (self.path.len(), self.handled, self.calls.len(), self.under.len());
-            self.calls.push(Callee::Rule(r));
-            let mut inner = fl.clone();
-            let mark = inner.fails.len();
-            inner.locals = params;
-            let v = self.body_of_rule(&mut inner, r);
-            self.back_out(&mut inner, mark, locals);
+            self.calls.push(callee);
+            let mut inner = entry.clone();
+            let v = self.run(&mut inner, &d.info, &d.body, d.result_check.as_ref());
             self.calls.truncate(calls);
             self.path.truncate(path);
             self.under.truncate(under);
-            (self.own, self.handled) = (own, handled);
-            match v {
-                Err(super::Gone::Lost { .. }) => {}
-                v => {
-                    let v = v?;
-                    *fl = inner;
-                    return Ok(v);
+            self.handled = handled;
+            unfolded = match v {
+                Ok(v) => Some((inner, v)),
+                Err(super::Gone::Lost { .. }) => None,
+                Err(fault) => return Err(fault),
+            };
+        }
+        let (mut end, v) = match unfolded {
+            Some(done) => done,
+            None => {
+                // What it may write has any value of its type; where it fails, nothing has changed.
+                self.hidden += 1;
+                let (fine, failure) = (self.unknown(Bank::BOOL)?, self.unknown(self.sorts.failure)?);
+                self.leave_unless(&mut entry, fine, failure)?;
+                let states = self.written_by_rule(r);
+                self.forget(&mut entry, &std::collections::BTreeSet::new(), &states)?;
+                let value = self.unknown_of(&d.result)?;
+                if let Some(t) = &d.result_check {
+                    let is = self.conform(value, t)?;
+                    self.fact(is, Since::Always);
                 }
+                (entry, Sv::T(value))
             }
+        };
+        if says {
+            self.promised(&mut end, callee, &d.info, &d.post, &v)?;
         }
-        // What it may write has any value of its type; where it fails, nothing has changed.
-        self.hidden += 1;
-        let (fine, failure) = (self.unknown(Bank::BOOL)?, self.unknown(self.sorts.failure)?);
-        self.leave_unless(fl, fine, failure)?;
-        let states = self.written_by_rule(r);
-        self.forget(fl, &std::collections::BTreeSet::new(), &states)?;
-        let value = self.unknown_of(&d.result)?;
-        if let Some(t) = &d.result_check {
-            let is = self.conform(value, t)?;
-            self.fact(is, Since::Always);
-        }
-        Ok(Sv::T(value))
+        self.own = by.own;
+        self.back_out(&mut end, mark, fl.locals.clone());
+        all_or_nothing(&mut end, mark, &before);
+        *fl = end;
+        Ok(v)
+    }
+}
+
+/// A rule that fails leaves the world as it was.
+fn all_or_nothing(fl: &mut Flow<'_>, mark: usize, before: &[TermId]) {
+    for left in &mut fl.fails[mark..] {
+        left.world = before.to_vec();
     }
 }

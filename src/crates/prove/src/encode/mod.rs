@@ -14,7 +14,7 @@
 //! |---|---|
 //! | `expr.rs` `pattern.rs` | expressions; patterns |
 //! | `stmt.rs` `place.rs` | statements and loops; writes |
-//! | `call.rs` | calls of functions and rules, unfolded |
+//! | `call.rs` | calls of functions and rules, unfolded; `@pre` and `@post` |
 //! | `types.rs` | that a value is of a declared type |
 //! | `prim.rs` `number.rs` `list.rs` | the operations |
 
@@ -198,6 +198,8 @@ pub struct Encoder<'l> {
     calls: Vec<Callee>,
     /// Whose defaults are worked out around here.
     defaults: Vec<Callee>,
+    /// Whose contracts are.
+    asking: Vec<Callee>,
     unfolded: u32,
     /// How many entries of the log are what is known of the states at the start.
     of_states: usize,
@@ -262,6 +264,7 @@ impl<'l> Encoder<'l> {
             under: Vec::new(),
             calls: Vec::new(),
             defaults: Vec::new(),
+            asking: Vec::new(),
             unfolded: 0,
             of_states: 0,
             own: true,
@@ -379,8 +382,7 @@ impl<'l> Encoder<'l> {
     fn outcome(&mut self, mut fl: Flow<'l>, value: Sv<'l>) -> R<Outcome> {
         let gives = fl.live;
         let value = match value {
-            Sv::Dead => None,
-            Sv::Fun(_) | Sv::SomeFun => None,
+            Sv::Dead | Sv::Fun(_) | Sv::SomeFun => None,
             v => Some(self.term(&v)?),
         };
         let fails = std::mem::take(&mut fl.fails);

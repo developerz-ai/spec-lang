@@ -1,6 +1,6 @@
 # 010 A built-in prover, checked by a small kernel
 
-**Status:** accepted, 2026-12-21. Built: the kernel, `src/crates/proof`, with certificates written by hand for 19 obligations, most of them laws of the todo app and the corpus. And `spec-lang prove`, `src/crates/prove`: the translation of a body into the kernel's terms and the search, for the claims of types, operations and indexes. Not built: loop invariants, laws, contracts and bounded search.
+**Status:** accepted, 2026-12-21. Built: the kernel, `src/crates/proof`, with certificates written by hand for 19 obligations, most of them laws of the todo app and the corpus. And `spec-lang prove`, `src/crates/prove`: the translation of a body into the kernel's terms and the search, for the claims of types, operations, indexes and contracts. Not built: loop invariants, laws and bounded search.
 
 **Decision.** `proven` means one thing: the kernel accepted a certificate. The work is split by who must be trusted:
 

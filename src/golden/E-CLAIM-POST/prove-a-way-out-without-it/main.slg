@@ -1,0 +1,8 @@
+// `spec-lang test` passes: no test takes the way out for 0. The promise does not follow there, and a run says why.
+@post(result > n) //~ E-CLAIM-POST
+pub fn above(n: 0..=9) -> Int = {
+  if n > 0 { return n + n; }
+  return n;
+}
+
+test the_first = { above(1) -> 2; }

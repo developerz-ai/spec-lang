@@ -174,7 +174,7 @@ impl Report {
         }
         for c in &self.claims {
             if let (Level::Refuted(counter), true) = (&c.level, c.kind.promised()) {
-                let mut d = Diag::error("E-CLAIM", c.span, counter.says.clone()).with_decl(self.name.clone());
+                let mut d = Diag::error(c.kind.code(), c.span, counter.says.clone()).with_decl(self.name.clone());
                 d.input = Some(counter.call.clone());
                 for (state, value) in &counter.world {
                     d = d.with_note(format!("with {state} = {value}"));
@@ -411,6 +411,10 @@ fn level<'l>(
     }
     match found {
         Ok(Found::Proved { .. }) if !audit.wrong.is_empty() => unknown("its terms are not what the program does", None),
+        // Whatever follows from a condition that nothing meets says nothing.
+        Ok(Found::Proved { .. }) if audit.runs > 0 && audit.entered == 0 => {
+            unknown("proved, but no run that was tried meets its `@pre`", None)
+        }
         // A run at the claim is what may break it, and shows that what is known there holds together. That none comes
         // is held against every run.
         Ok(Found::Proved { goal, .. }) if audit.runs == 0 || (goal && seen.reached == 0) => {
