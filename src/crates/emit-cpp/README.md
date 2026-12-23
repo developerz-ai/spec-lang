@@ -88,13 +88,21 @@ Method: user CPU seconds of `/usr/bin/time`, this printer against the one before
 | 1,000,000 idle ticks of `SkyhopCpp`: `run` on ten `100000 -` lines, median of seven | 2.15 s | 1.72 s |
 | 10,000 calls of a rule that writes one entry of a map of 10,000 | 4.9 s | under 0.01 s |
 
+Building an app, `SkyhopCpp` with its libraries, checks and tests: everything but the program's own modules is compiled with `-O1`, and shares one precompiled header (`CMAKE_ONCE` in `src/app.rs`). Method: `cmake --build --parallel 8` into an empty folder, GCC 16, no compiler cache, user CPU seconds, both ways in turn, two runs each; the caveat above holds.
+
+| What | All with `-O3` | Split |
+|---|---|---|
+| the whole build | 133 s, 136 s | 87 s, 85 s |
+| the app's `build/checks`, median of three | 2.14 s | 2.46 s |
+| the 1,000,000 idle ticks, median of seven | 1.31 s | 1.36 s |
+
 The ticks gain little from the undo log: the platformer's world is one small level, so copying it was a few percent of the instructions (`valgrind --tool=callgrind`, 5,000 ticks), and nearly all of the gain is `rt::claim`, whose passing side is inline. The last row is what the log is for: a rule costs what it writes, not what the world holds.
 
 | What | Lines (`wc -l`) |
 |---|---|
-| this printer, `src/` | 4,991 |
-| runtime (`runtime/include`, `runtime/src`) | 2,386 |
-| test runner (`runtime/tests`) | 798 |
+| this printer, `src/` | 8,068 |
+| runtime (`runtime/include`, `runtime/src`) | 5,068 |
+| test runner (`runtime/tests`) | 1,782 |
 
 `bin/corpus --target cpp --force`: 58 of 58 programs, 1,444 checks, agree with the engine, digests included.
 

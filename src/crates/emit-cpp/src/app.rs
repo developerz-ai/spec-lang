@@ -402,30 +402,43 @@ fn main(g: &Gen<'_>, runner: &Runtime, entry: &str, module: &str, what: &str) ->
     Unit { path: "src/main.cpp".into(), text }
 }
 
+/// Everything but the program itself: optimizing it takes longer than it ever runs.
+const CMAKE_ONCE: &str =
+    "# What follows runs once, or hands values on: built for a short build, not for speed. `manifest` is the app as its
+# libraries' runtimes read it; they and the checks take its precompiled header.
+add_compile_options($<$<CONFIG:Release>:-O1>)
+add_library(manifest STATIC src/program/data.cpp src/program/manifest.cpp)
+target_link_libraries(manifest PUBLIC program)
+target_precompile_headers(manifest PRIVATE include/rt/prelude.hpp)
+
+";
+
 fn cmake(g: &Gen<'_>, app: &Manifest, libs: &Runtimes, printed: &Project, what: &str) -> String {
     let line = comment_line(what);
+    let apart = ["src/main.cpp", "src/program/data.cpp", "src/program/manifest.cpp"];
     let program: String = project::sources(printed, "src/")
         .lines()
-        .filter(|l| !l.ends_with("src/main.cpp") && !l.contains("src/program/foreign_"))
+        .filter(|l| !apart.contains(&l.trim_start()) && !l.contains("src/program/foreign_"))
         .map(|l| format!("{l}\n"))
         .collect();
     let mut cmake = format!("# {line}\n{}", project::cmake_head(&snake(&app.name), project::has_floats(printed)));
     let _ = writeln!(
         cmake,
-        "\n# The program: its modules, the machine, the manifest, the runtime prelude. No library, no I/O.\nadd_library(program STATIC\n{program})\ntarget_include_directories(program PUBLIC include ${{CMAKE_CURRENT_SOURCE_DIR}})\ntarget_precompile_headers(program PRIVATE include/rt/prelude.hpp)\n"
+        "\n# The program: its modules, the machine, the runtime. No library, no I/O.\nadd_library(program STATIC\n{program})\ntarget_include_directories(program PUBLIC include ${{CMAKE_CURRENT_SOURCE_DIR}})\ntarget_precompile_headers(program PRIVATE include/rt/prelude.hpp)\n"
     );
-    cmake.push_str("# The program with its foreign declarations: bound to the libraries' runtimes for the app, and blocked\n# for tests, where a check that reaches a foreign body is blocked, never run.\nadd_library(program_real INTERFACE)\ntarget_link_libraries(program_real INTERFACE program)\nadd_library(program_blocked INTERFACE)\ntarget_link_libraries(program_blocked INTERFACE program)\n");
+    cmake.push_str(CMAKE_ONCE);
+    cmake.push_str("# The program with its foreign declarations: bound to the libraries' runtimes for the app, and blocked\n# for tests, where a check that reaches a foreign body is blocked, never run.\nadd_library(program_real INTERFACE)\ntarget_link_libraries(program_real INTERFACE manifest)\nadd_library(program_blocked INTERFACE)\ntarget_link_libraries(program_blocked INTERFACE manifest)\n");
     if crate::machine::has_foreign(g) {
         cmake.push_str("target_sources(program_real INTERFACE src/program/foreign_real.cpp)\ntarget_sources(program_blocked INTERFACE src/program/foreign_blocked.cpp)\n");
     }
     let _ = writeln!(
         cmake,
-        "\n# The app: `main` hands the manifest to the library that runs it.\nadd_executable(app src/main.cpp)\ntarget_link_libraries(app PRIVATE program_real)\nset_target_properties(app PROPERTIES OUTPUT_NAME \"{}\")\n",
+        "\n# The app: `main` hands the manifest to the library that runs it.\nadd_executable(app src/main.cpp)\ntarget_link_libraries(app PRIVATE program_real)\ntarget_precompile_headers(app REUSE_FROM manifest)\nset_target_properties(app PROPERTIES OUTPUT_NAME \"{}\")\n",
         libs.executable
     );
     let _ = writeln!(
         cmake,
-        "# The program's own checks, as `spec-lang test` runs them.\nenable_testing()\nadd_executable(checks\n{})\ntarget_include_directories(checks PRIVATE tests)\ntarget_link_libraries(checks PRIVATE program_blocked)\ntarget_precompile_headers(checks REUSE_FROM program)\nadd_test(NAME checks COMMAND checks)\n",
+        "# The program's own checks, as `spec-lang test` runs them.\nenable_testing()\nadd_executable(checks\n{})\ntarget_include_directories(checks PRIVATE tests)\ntarget_link_libraries(checks PRIVATE program_blocked)\ntarget_precompile_headers(checks REUSE_FROM manifest)\nadd_test(NAME checks COMMAND checks)\n",
         project::sources(printed, "tests/")
     );
     cmake.push_str("# The libraries' runtimes, each as its own build file says.\n");

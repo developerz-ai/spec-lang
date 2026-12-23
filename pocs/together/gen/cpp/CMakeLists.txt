@@ -18,11 +18,9 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL GNU)
   add_compile_options(-Wno-maybe-uninitialized)
 endif()
 
-# The program: its modules, the machine, the manifest, the runtime prelude. No library, no I/O.
+# The program: its modules, the machine, the runtime. No library, no I/O.
 add_library(program STATIC
-  src/program/data.cpp
   src/program/machine.cpp
-  src/program/manifest.cpp
   src/rt/atomic.cpp
   src/rt/budget.cpp
   src/rt/data.cpp
@@ -43,16 +41,24 @@ add_library(program STATIC
 target_include_directories(program PUBLIC include ${CMAKE_CURRENT_SOURCE_DIR})
 target_precompile_headers(program PRIVATE include/rt/prelude.hpp)
 
+# What follows runs once, or hands values on: built for a short build, not for speed. `manifest` is the app as its
+# libraries' runtimes read it; they and the checks take its precompiled header.
+add_compile_options($<$<CONFIG:Release>:-O1>)
+add_library(manifest STATIC src/program/data.cpp src/program/manifest.cpp)
+target_link_libraries(manifest PUBLIC program)
+target_precompile_headers(manifest PRIVATE include/rt/prelude.hpp)
+
 # The program with its foreign declarations: bound to the libraries' runtimes for the app, and blocked
 # for tests, where a check that reaches a foreign body is blocked, never run.
 add_library(program_real INTERFACE)
-target_link_libraries(program_real INTERFACE program)
+target_link_libraries(program_real INTERFACE manifest)
 add_library(program_blocked INTERFACE)
-target_link_libraries(program_blocked INTERFACE program)
+target_link_libraries(program_blocked INTERFACE manifest)
 
 # The app: `main` hands the manifest to the library that runs it.
 add_executable(app src/main.cpp)
 target_link_libraries(app PRIVATE program_real)
+target_precompile_headers(app REUSE_FROM manifest)
 set_target_properties(app PROPERTIES OUTPUT_NAME "together")
 
 # The program's own checks, as `spec-lang test` runs them.
@@ -65,7 +71,7 @@ add_executable(checks
 )
 target_include_directories(checks PRIVATE tests)
 target_link_libraries(checks PRIVATE program_blocked)
-target_precompile_headers(checks REUSE_FROM program)
+target_precompile_headers(checks REUSE_FROM manifest)
 add_test(NAME checks COMMAND checks)
 
 # The libraries' runtimes, each as its own build file says.

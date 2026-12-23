@@ -10,6 +10,7 @@ add_library(lib_cli STATIC
 )
 target_include_directories(lib_cli PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(lib_cli PUBLIC program)
+target_precompile_headers(lib_cli REUSE_FROM manifest)
 target_link_libraries(app PRIVATE lib_cli)
 
 # The runtime's own tests: the store's format and its failure paths over the app's manifest.
