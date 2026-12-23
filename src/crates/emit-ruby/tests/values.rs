@@ -213,6 +213,7 @@ fn a_step_of_a_trace_shows_its_reply_as_the_rule_declares_it() {
     lir.laws.push(Law {
         info: build::info("holds"),
         params: vec![param("t", LTy::Trace(traced.clone()), DTy::Trace(traced.clone()))],
+        beside: None,
         trace: Some(0),
         traced: traced.clone(),
         fires: Vec::new(),

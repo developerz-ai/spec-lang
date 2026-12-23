@@ -728,6 +728,9 @@ pub struct Law {
     pub params: Vec<Param>,
     /// Which parameter is the trace. `None`: the law is over values, and asks nothing of a world.
     pub trace: Option<usize>,
+    /// Which parameter is a second trace, of the same rules and from the same start: the law compares two runs. In
+    /// neither does anything happen but calls.
+    pub beside: Option<usize>,
     /// The rules the trace calls. After `expand`, neither one of a timer nor one that listens to an event which the
     /// trace emits: those run when their time or their event comes.
     pub traced: Vec<RuleId>,
@@ -759,6 +762,19 @@ pub struct Law {
     pub body: Expr,
     /// What the draws of its traces lean on.
     pub mentions: Mentions,
+}
+
+impl Law {
+    /// The parameters beside the traces.
+    pub fn others(&self) -> impl Iterator<Item = &Param> {
+        let is_trace = |i| Some(i) == self.trace || Some(i) == self.beside;
+        self.params.iter().enumerate().filter(move |(i, _)| !is_trace(*i)).map(|(_, p)| p)
+    }
+
+    /// Nothing happens in its traces but calls: no time passes, nothing is caused and nothing stops the process.
+    pub fn only_calls(&self) -> bool {
+        !self.crash && !self.timed && self.deadlines.is_empty() && self.fires.is_empty() && self.caused == self.traced
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

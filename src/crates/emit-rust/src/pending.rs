@@ -28,6 +28,7 @@ pub const PENDING: &[Form] = &[
     given_joins,
     given_calls_of_rules,
     odd_operations,
+    pairs,
     note_values,
 ];
 

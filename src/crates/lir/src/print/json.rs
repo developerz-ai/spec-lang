@@ -807,6 +807,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set("starts_under", arr(&l.starts_under, |l| l.0))
                     .set("binds_stored", l.binds_stored)
                     .set("body", expr(&l.body))
+                    .set_opt("beside", l.beside.and_then(|i| i128::try_from(i).ok()))
                     .set_opt("fires", some(&l.fires, |r| r.0))
                     .set_opt("caused", (l.caused != l.traced).then(|| rules(&l.caused)))
                     .set_opt("deadlines", some(&l.deadlines, |(f, e)| Object::new().set("flow", f.0).set("edge", *e)))

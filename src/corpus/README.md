@@ -57,7 +57,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f28-scenarios` | 5 | `call;`, `call -> value;`, `call -> fail E;` for guards, `fail`, `Missing`, `Uneven`, `DivByZero` |
 | `f29-properties` | 14 | generation from every type form, early return, a fresh world per run, `@given` and `@cases` on a test |
 | `f30-laws-traces` | 15 | `t.states`, `t.steps` with `before after event reply`, `s.event.n`, `s.event.is(rule(..))`, event sets, a law parameter |
-| `laws-over-two-traces` | 6 (3 fail) | a law that compares two runs: what each organisation is told hangs on its own calls alone; a count of the others' is found out; one start for both, the empty pair asked too, and the second run does part from the first |
+| `laws-over-two-traces` | 8 (4 fail) | a law that compares two runs: what each organisation is told hangs on its own calls alone; a count of the others' is found out; one start for both, the empty pair asked too, and the second run does part from the first; a call draws the same numbers in both |
 | `laws-over-values` | 16 (5 fail, 2 blocked) | a law without a `Trace`: its values are drawn as those of a property are; false in one run of many, without an answer, at a hole, at a `foreign` body, and without a parameter |
 | `laws-with-a-premise-that-fails` | 14 (5 fail, 1 blocked) | in a law what stands left of `implies` and fails is false, with the names it binds; not in a test, not on the right side, not a hole |
 | `laws-on-prefixes` | 11 (6 fail) | a law is asked of every prefix of a trace, the empty one included: a size that only the whole trace has, a first or last step without a guard, something that is undone again |

@@ -464,6 +464,13 @@ impl<'l> Machine<'l> {
         }
     }
 
+    /// What is drawn from here on begins at `seed`.
+    pub(super) fn words_from(&mut self, seed: u64) {
+        if let Some(k) = self.kernel() {
+            self.count(k, WORDS, |_| i128::from(seed));
+        }
+    }
+
     fn word(&mut self, k: &Kernel) -> u64 {
         const NEXT: u64 = 0x9E37_79B9_7F4A_7C15;
         let state =

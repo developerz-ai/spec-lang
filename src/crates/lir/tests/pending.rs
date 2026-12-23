@@ -88,6 +88,7 @@ const FORMS: &[(&str, Form)] = forms![
     installs,
     value_laws,
     laws,
+    pairs,
     operations,
     note_values,
 ];
@@ -335,6 +336,7 @@ fn plain() -> Lir {
         info: info("l"),
         params: Vec::new(),
         trace: Some(0),
+        beside: None,
         traced: vec![RuleId(0)],
         fires: Vec::new(),
         start_rules: vec![RuleId(0)],
@@ -484,6 +486,7 @@ fn what_a_declaration_has_is_named_by_its_form() {
         ("value_laws", |l| l.laws[0].trace = None),
         ("laws", |l| l.laws[0].crash = true),
         ("laws", |l| l.laws[0].deadlines.push((FlowId(0), 0))),
+        ("pairs", |l| l.laws[0].beside = Some(1)),
         ("operations", |l| l.handlers[0].ops[0].kind = OpKind::Task),
         ("operations", |l| l.handlers[0].ops[0].open = true),
         ("operations", |l| l.handlers[0].ops[0].native = Some(EngineOp::ALL[0])),

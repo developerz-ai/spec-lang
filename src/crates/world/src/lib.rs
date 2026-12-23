@@ -9,6 +9,7 @@
 //! | [`rng`] | SplitMix64, and the seed of a numbered run |
 //! | [`draw`] | an `Int` and a `Text` |
 //! | [`choice`] | what happens next in a trace |
+//! | [`beside`] | where the second of two traces goes its own way |
 //! | [`config`] | how much is sampled |
 //! | [`digest`] | what a passing check saw, as one hash |
 //! | [`fresh`] | the identities a program makes |
@@ -18,6 +19,7 @@
 //! | [`stopwatch`] | how long a check took, on hosts with a clock |
 
 pub mod automaton;
+pub mod beside;
 pub mod choice;
 pub mod config;
 pub mod digest;

@@ -759,6 +759,23 @@ What falls outside it is one drawn inside. Of `lo..<hi` the last one is the `Flo
 
 **What is reproducible.** Everything above is a pure function of the seed, so a printer that implements the generator draws the engine's inputs exactly: the same property arguments, the same traces and lawful worlds; the evaluator does, which is why a law it finds false is false on the engine's same trace number. What is not: shrinking (the engine shrinks a failure; the evaluator reports the failing run unshrunk, so messages differ, statuses do not), and the evaluation budget's count.
 
+### A law over two traces
+
+`Law.beside` is a second trace of the same rules. Trace `i` of such a law is a pair, from the one `Rng` of its number:
+
+1. **The first run** is a trace as above, start and steps.
+2. **The second run** begins in the world where the first began, what the kernel and the pretends hold included. It is the first with a few of its calls left out, changed, or others added between them (`crates/world/src/beside.rs`). Of `n` calls of the first, `below(4) + 1` times: the place `below(n + 1)`, then `below(4)`: 0 or 1 leave out the call there, 2 changes it, 3 adds one before it. At place `n`, behind the last, it is always one more. A call that is left out is not changed as well, and to change it twice is to change it once.
+3. Then place after place, while the second run does not stop: for each call that is added, `pick` a traced rule and draw its arguments in the world of the second run, then take one number, for the order in which what a call causes would come; make it. Then the call of the first run: the same; or none; or, changed, another call of its rule drawn in the world of the second run (one number for the `pick` of the one rule, then the arguments), `below(arguments)` saying which one of them the call takes from it. A call without arguments that is changed is left out, and nothing is drawn.
+4. **The law's other parameters**, as above, from the worlds and the calls of the first run.
+
+A **turn** is a call of the first run with what the second does there, or a call that only the second makes. The law is asked at the start and after each turn, of the two as far as they had come: never `whole_decides`. What is asked before the turn at which the two part first counts for no premise, for a run is always like itself. A second run that stopped ends the check as a first one does.
+
+**Chance.** From its start on, a call of either run draws from a row of its own: before it, what `random` draws from is set to `seed_for(<the seed of the world>, <the call, as `show` prints it>, k)`, where `k` counts the calls like it that the run has made. So the numbers of one caller do not hang on what the others did.
+
+The digest has the steps of the first run and its last world, those of the second, then the sets.
+
+In neither run does anything happen but calls: a law over two traces of a rule that reads the time, that is a timer's or a task, whose event is heard, or that writes a place with a deadline is refused with `E-UNSUPPORTED`. The engine runs those too.
+
 ## The manifest
 
 `Manifest` per app: `name`, `qualified`, `module`, `target` (`@target`), `shape` (the library whose app shape it has, `game`), `notes` (each library note as `{library, name, args: [{param, value}]}`, values `Int | Text | Quantity{value, unit} | Variant{name, args}`; a `Text` is the text its literal stands for, its escapes read), `params` (`rules: [...]`, then the shape's parameters, each naming rules or `fn`s), and `rules`: every rule a named declaration reaches through calls. The JSON spells each rule out: parameters with `LTy`, `DTy` and default, result, triggers (library notes, `cli("add")`, `tick(60Hz)`), `why` (its escapes read as well), `uses`, and its `extern` when foreign. Nothing in this crate knows a library by name.

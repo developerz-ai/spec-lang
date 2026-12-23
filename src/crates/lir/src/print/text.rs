@@ -263,7 +263,8 @@ impl Printer<'_> {
             let traced: Vec<String> = l.traced.iter().map(|r| lir.rule(*r).info.qualified.clone()).collect();
             let start: Vec<String> = l.start_rules.iter().map(|r| lir.rule(*r).info.qualified.clone()).collect();
             self.line(&format!("law {}({})", l.info.qualified, self.params(&l.params)));
-            self.line(&format!("  traces {}; start worlds from {}", traced.join(" | "), start.join(", ")));
+            let traces = if l.beside.is_some() { "two traces of" } else { "traces" };
+            self.line(&format!("  {traces} {}; start worlds from {}", traced.join(" | "), start.join(", ")));
             let under: Vec<&str> = l.starts_under.iter().map(|u| lir.law(*u).info.qualified.as_str()).collect();
             let asked = if l.whole_decides { "asked of each trace" } else { "asked of each prefix" };
             self.line(&format!(

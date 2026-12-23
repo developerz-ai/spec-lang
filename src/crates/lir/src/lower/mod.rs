@@ -148,6 +148,11 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         sources: copy_sources(&prog.sources),
     };
     expand(&mut lir, ticks)?;
+    let mut errors: Vec<Diag> = Vec::new();
+    for l in lir.laws.iter().filter(|l| l.beside.is_some() && !l.only_calls()) {
+        let what = "a law over two traces in which more happens than calls";
+        errors.push(Diag::unsupported(l.info.span, what).with_decl(l.info.qualified.clone()));
+    }
     if lir.tests.iter().any(|t| t.given.len() > 1) {
         worlds::settle(&mut lir)?;
     }
@@ -156,7 +161,6 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     }
     crate::names::instances(&mut lir);
     let facts = crate::facts::Facts::of(&lir);
-    let mut errors = Vec::new();
     for a in &prog.apps {
         match crate::manifest_of::manifest(prog, &facts, a) {
             Ok(m) => lir.apps.push(m),

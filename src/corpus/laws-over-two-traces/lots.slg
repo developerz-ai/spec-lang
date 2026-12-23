@@ -1,0 +1,20 @@
+// lots: where numbers are drawn, a call draws the same ones in both runs, whatever was called before it. With one row for
+// all of them the luck of one would tell what the others did.
+type Who = 1..=3;
+state drawn: Map[Who, 1..=6];
+
+@uses(drawn[by].write, random.read)
+rule draw(by: Who) -> Int = {
+  let n = random.int(1..=6);
+  drawn[by] = n;
+  return n;
+}
+
+law own_luck(a: Trace[draw], b: Trace[draw], w: Who) =
+  a.steps.filter(it.event.by == w).size == b.steps.filter(it.event.by == w).size implies
+  a.steps.filter(it.event.by == w).map(it.reply) == b.steps.filter(it.event.by == w).map(it.reply);
+
+// False: the second call of somebody is not the first again.
+law one_number(a: Trace[draw], b: Trace[draw], w: Who) =
+  a.steps.size > 0 and b.steps.size > 0 implies
+  a.states.last.drawn.get(w) == b.states.last.drawn.get(w);

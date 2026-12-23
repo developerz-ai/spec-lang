@@ -3,6 +3,7 @@
 use super::generate::{Draw, value};
 use super::kernel::{Happened, Traced};
 use super::machine::{Halted, Machine};
+use super::pair::{Chances, Pair};
 use super::reach::Around;
 use super::run::{Ctx, halt_diag};
 use super::value::{Event, Value};
@@ -38,18 +39,20 @@ impl<'l> TraceRun<'l> {
     }
 }
 
-/// Trace `i` of a law, from `start` or from where random calls of its start rules lead.
+/// Trace `i` of a law, from `start` or from where random calls of its start rules lead, and the run beside it where the
+/// law compares two.
 pub(super) fn generate<'l>(
     ctx: &Ctx<'l>,
     rng: &mut Rng,
     law: &'l Law,
     i: u32,
     start: Option<Vec<Value<'l>>>,
-) -> Result<TraceRun<'l>, Diag> {
+) -> Result<(TraceRun<'l>, Option<Pair<'l>>), Diag> {
     let stopped = |h| halt_diag(h, ctx.lir);
     let mut m = ctx.machine()?;
     let lawful_start = start.is_some();
-    m.seed(seed_for(ctx.cfg.seed, &format!("{}#world", law.info.qualified), u64::from(i)));
+    let seed = seed_for(ctx.cfg.seed, &format!("{}#world", law.info.qualified), u64::from(i));
+    m.seed(seed);
     m.around.traced = Some(Traced::default());
     if let Some(world) = start {
         m.stand(world).map_err(stopped)?;
@@ -77,8 +80,9 @@ pub(super) fn generate<'l>(
     }
     m.around.traced = Some(Traced { fires: law.fires.clone(), lossy: Some(law.crash), ..Traced::default() });
     let mut run = TraceRun { lawful_start, start: m.seen(), steps: Vec::new(), stopped: None };
+    let mut compared = law.beside.map(|_| (m.fork(), Chances::of(seed)));
     for _ in 0..ctx.cfg.steps {
-        match next(ctx, &mut m, rng, law) {
+        match next(ctx, &mut m, rng, law, compared.as_mut().map(|(_, chances)| chances)) {
             Ok(true) => {}
             Ok(false) => break,
             Err(d) => {
@@ -88,7 +92,8 @@ pub(super) fn generate<'l>(
         }
     }
     run.steps = m.around.traced.take().unwrap_or_default().log;
-    Ok(run)
+    let pair = compared.map(|(m, _)| Pair::draw(ctx, rng, law, &run, m, seed)).transpose()?;
+    Ok((run, pair))
 }
 
 /// Runs `f` with the trace's own stream for every order that it draws.
@@ -105,8 +110,14 @@ fn drawing<'l, T>(
     given
 }
 
-/// One choice. False when nothing can happen.
-fn next<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, rng: &mut Rng, law: &'l Law) -> Result<bool, Diag> {
+/// One choice. False when nothing can happen. `chances` where the run is compared with another.
+fn next<'l>(
+    ctx: &Ctx<'l>,
+    m: &mut Machine<'l>,
+    rng: &mut Rng,
+    law: &'l Law,
+    chances: Option<&mut Chances>,
+) -> Result<bool, Diag> {
     let stopped = |h| halt_diag(h, ctx.lir);
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let ready = m.ready().map_err(stopped)?;
@@ -120,6 +131,9 @@ fn next<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, rng: &mut Rng, law: &'l Law) -> 
     let Some(kind) = choice::draw(rng, &view) else { return Ok(false) };
     if kind == Kind::Call {
         let event = random_event(ctx, m, rng, &law.traced, &law.mentions)?;
+        if let Some(chances) = chances {
+            chances.begin(m, &event);
+        }
         drawing(m, rng, |m| m.happens(&event)).map_err(stopped)?;
         return Ok(true);
     }
@@ -149,7 +163,7 @@ fn next<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, rng: &mut Rng, law: &'l Law) -> 
 }
 
 /// A call of one of the rules, its arguments drawn among what the world holds.
-fn random_event<'l>(
+pub(super) fn random_event<'l>(
     ctx: &Ctx<'l>,
     m: &mut Machine<'l>,
     rng: &mut Rng,
@@ -170,7 +184,7 @@ fn random_event<'l>(
 
 impl<'l> Machine<'l> {
     /// A call of a trace: of a rule from outside, or the start of a task.
-    fn happens(&mut self, e: &Event<'l>) -> Halted<'l, ()> {
+    pub(super) fn happens(&mut self, e: &Event<'l>) -> Halted<'l, ()> {
         let args = e.args.iter().cloned().map(Some).collect();
         match self.kernel().and_then(|k| k.runs.iter().find(|t| t.task == e.rule)) {
             Some(t) => self.begin(t, args)?,

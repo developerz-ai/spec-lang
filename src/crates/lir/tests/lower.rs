@@ -375,6 +375,29 @@ test one_is_too_few = { assert not full(pot, from: 2); pour(4); assert full(pot,
     assert_eq!(modules("use made;\ntest t = { assert 1 < 2; }"), ["core", "m"]);
 }
 
+/// The pairs of the evaluator are pairs of calls.
+#[test]
+fn a_law_over_two_traces_is_refused_where_more_happens_than_calls() {
+    let law = |rules: &str| {
+        let head = "state n: Int = 0;\nstate at: Time = 0s;\nevent moved();\n";
+        format!("{head}{rules}\nlaw two(a: Trace[up], b: Trace[up]) = a.steps.size >= 0 or b.steps.size > 9;")
+    };
+    let calls = law("rule up() = { n = n + 1; }");
+    assert!(spec_lang_lir::lower(&program(&calls)).is_ok_and(|l| l.laws[0].beside == Some(1)));
+    let more = [
+        "@uses(at.write, clock.read)\nrule up() = { at = now(); }",
+        "@on(every(1s))\nrule up() = { n = n + 1; }",
+        "@uses(moved.emit)\nrule up() = { moved.emit(); }\n@on(moved)\nrule hear() = { n = n + 1; }",
+    ];
+    for rules in more {
+        let said = refusals(&law(rules));
+        assert!(
+            said.iter().any(|(d, _)| d.contains("a law over two traces in which more happens")),
+            "{rules}: {said:?}"
+        );
+    }
+}
+
 #[test]
 fn a_default_of_an_operation_stands_where_it_is_left_out() {
     let bell = |default: &str| {

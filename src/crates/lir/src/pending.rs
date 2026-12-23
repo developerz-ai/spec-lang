@@ -497,6 +497,11 @@ pub fn laws(lir: &Lir) -> Vec<Diag> {
     lir.laws.iter().filter_map(|l| what(l).map(|w| of(&l.info, w))).collect()
 }
 
+/// A law over two traces.
+pub fn pairs(lir: &Lir) -> Vec<Diag> {
+    lir.laws.iter().filter(|l| l.beside.is_some()).map(|l| of(&l.info, "a law over two traces")).collect()
+}
+
 /// An operation that can be lost, that takes any argument, or that the kernel performs.
 pub fn operations(lir: &Lir) -> Vec<Diag> {
     let mut used: Vec<(Span, &'static str)> = Vec::new();

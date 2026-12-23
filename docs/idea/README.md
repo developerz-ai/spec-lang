@@ -159,7 +159,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | table, property, scenario, nested context | yes | f20-conditions-logic, f29-properties, f28-scenarios, f27-given-chains |
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
 | time that passes in a trace, `at` of a step; C++ refuses it | yes | world-clock, world-timers |
-| a `law` over two traces of the same rules; the engine runs it, the printers refuse it | yes | laws-over-two-traces |
+| a `law` over two traces of the same rules; the engine and the evaluator run it, the printers refuse it; where more happens than calls the evaluator refuses it too | yes | laws-over-two-traces |
 | `crash`, `net.drop`, `net.duplicate`, `tasks.drain`, `tasks.dead`; the engine runs them, the printers refuse them | yes | world-crash, world-retry |
 | faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine runs them, the printers refuse such a law | yes | world-faults |
 | `@given` on a law | refused | E-UNSUPPORTED/given-on-a-law |
