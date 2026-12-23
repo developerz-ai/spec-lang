@@ -1,0 +1,9 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-EFFECT-UNDECLARED]: the body has effects `@uses` does not list: log.write
+    --> <dir>/main.slg:5:10-5:12  in main.up
+    |
+  5 | pub rule up() = { //~ E-EFFECT-UNDECLARED
+    |          ^^
+     = expected @uses(log.write, n.write), found @uses(n.write)
+     = edit: replace `@uses(n.write)` with `@uses(log.write, n.write)` at 4:1

@@ -92,6 +92,15 @@ impl LibPath {
         held.map_or_else(|| crate::load::read(&path), |text| Ok(text.to_string()))
     }
 
+    /// The names of the libraries here, by the alphabet.
+    pub fn names(&self) -> Vec<String> {
+        let own = if self.bundled { libfiles::names() } else { Vec::new() };
+        let found = self.dirs.iter().filter_map(|dir| std::fs::read_dir(dir).ok()).flatten().flatten();
+        let found = found.map(|entry| entry.file_name().to_string_lossy().into_owned());
+        let all: std::collections::BTreeSet<String> = own.into_iter().map(str::to_string).chain(found).collect();
+        all.into_iter().filter(|name| self.find(name).is_some()).collect()
+    }
+
     /// The places, for a `use` that found nothing.
     pub(crate) fn places(&self) -> String {
         let dirs = self.dirs.iter().map(|d| d.display().to_string());

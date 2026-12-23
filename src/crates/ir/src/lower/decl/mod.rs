@@ -107,24 +107,10 @@ impl Lowerer {
             DeclRef::Kind(k) => words.kinds.push(k),
             _ => {}
         }
-        // `@page(20)`, `page Home()` and a call of `page` are no three meanings of one place: notes have names of their
-        // own, and so have kinds.
-        let twice = match d {
-            DeclRef::Note(_) => {
-                let notes = &self.prog.module(m).words.notes;
-                notes.iter().filter(|n| self.prog.note(**n).info.name == name.name).count() > 1
-            }
-            DeclRef::Kind(_) => {
-                let kinds = &self.prog.module(m).words.kinds;
-                kinds.iter().filter(|k| self.prog.kind(**k).info.name == name.name).count() > 1
-            }
-            _ => match self.scopes.own[m.index()].insert(name.name.clone(), Binding::Decl(d)) {
-                None => false,
-                Some(old) => !self.shares_name(m, old, d, origin.as_ref()),
-            },
-        };
-        if twice {
-            self.err(IrError::error("E-NAME-AMBIG", name.span, format!("{} is declared twice", name.name)));
+        if let Some(first) = self.first_of(m, &name.name, d, origin.as_ref()) {
+            let what = format!("`{}` is declared twice", name.name);
+            let before = format!("the first is at {}", self.prog.location(self.prog.info(first).name_span));
+            self.err(IrError::error("E-NAME-AMBIG", name.span, what).with_note(before));
         }
         if let Some(o) = origin {
             let x = &mut self.prog.expansions[o.expansion.index()];
@@ -153,6 +139,24 @@ impl Lowerer {
             self.scopes.own[m.index()].insert(name, Binding::Decl(DeclRef::Type(t)));
         }
         of_one_use
+    }
+
+    /// Names `d` in the scope of `m`. What has the name there already, if anything has that may not share it.
+    fn first_of(&mut self, m: ModuleId, name: &str, d: DeclRef, origin: Option<&Origin>) -> Option<DeclRef> {
+        let words = &self.prog.module(m).words;
+        let same = |w: &DeclRef| *w != d && self.prog.info(*w).name == name;
+        // `@page(20)`, `page Home()` and a call of `page` are no three meanings of one place: notes have names of their
+        // own, and so have kinds.
+        match d {
+            DeclRef::Note(_) => words.notes.iter().map(|n| DeclRef::Note(*n)).find(same),
+            DeclRef::Kind(_) => words.kinds.iter().map(|k| DeclRef::Kind(*k)).find(same),
+            _ => match self.scopes.own[m.index()].insert(name.to_string(), Binding::Decl(d))? {
+                old if self.shares_name(m, old, d, origin) => None,
+                Binding::Decl(first) => Some(first),
+                Binding::Variant(of, _) => Some(DeclRef::Type(of)),
+                Binding::Module(_) => None,
+            },
+        }
     }
 
     fn declare(&mut self, m: ModuleId, decl: &ast::Decl, name: String) -> Option<DeclRef> {

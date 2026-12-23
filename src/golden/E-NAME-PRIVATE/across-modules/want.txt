@@ -1,0 +1,9 @@
+parse   ok       
+check   error    1 error
+  error[E-NAME-PRIVATE]: `secret` is not `pub` in tools
+    --> <dir>/main.slg:2:22-2:28  in main.n
+    |
+  2 | const n: Int = tools.secret(); //~ E-NAME-PRIVATE
+    |                      ^^^^^^
+     = option: `pub` lets other modules name it, <dir>/tools.slg:1:4: insert `pub ` at <dir>/tools.slg:1:1
+     = option: only tools names it, so what needs it is written there

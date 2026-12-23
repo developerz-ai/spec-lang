@@ -311,7 +311,8 @@ impl<'p> Body<'_, 'p> {
             BinOp::Mul | BinOp::Div => "a number or a Time",
             _ => "an Int",
         };
-        self.wrong(numbers.with_expected(takes, text))
+        let d = numbers.with_expected(takes, text);
+        self.wrong(if let Type::Option(_) = t { d.with_note(self.none_there(l)) } else { d })
     }
 
     /// `e` is a `found` where a `want` belongs, both numbers of one kind: what stands between them is a unit, or

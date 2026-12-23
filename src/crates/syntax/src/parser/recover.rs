@@ -17,6 +17,8 @@ use crate::token::{Punct, Token, TokenKind, is_reserved};
 pub(super) struct Trail {
     /// The first token of the declaration.
     pub(super) start: usize,
+    /// The first token of the one before it, which may have ended too early.
+    pub(super) before: usize,
     /// Errors that may have a nearest legal form: which of [`Parser::errors`], and the token it was met at.
     pub(super) to_help: Vec<(usize, usize)>,
     /// The `{` of each declaration around the cursor that holds declarations.
@@ -46,7 +48,7 @@ impl Parser<'_> {
     /// A `use` or a declaration of the file; `None` when it goes on after an error in one.
     pub(super) fn top_level<T>(&mut self, read: fn(&mut Self) -> PResult<T>) -> Option<T> {
         let from = self.pos;
-        self.trail = Trail { start: from, ..Trail::default() };
+        self.trail = Trail { start: from, before: self.trail.start, ..Trail::default() };
         let out = read(self);
         let out = out.map_err(|e| self.next_declaration(e, from)).ok();
         self.help();

@@ -6,7 +6,8 @@ use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::core::CORE;
 use crate::lower::cx::{BodyKind, Cx, R};
-use crate::lower::names::Named;
+use crate::lower::names::{Named, nearest};
+use crate::lower::note::core_notes;
 use crate::lower::scope::{Binding, LookupError};
 use crate::names::NameTarget;
 use crate::program::*;
@@ -151,6 +152,15 @@ impl Lowerer {
                 Err(IrError::error("E-NOTE-AMBIG", word, what))
             }
         }
+    }
+
+    /// The note of the language, or of what `m` uses, whose name is nearest to `name`.
+    pub(crate) fn nearest_note(&self, m: ModuleId, name: &str) -> Option<String> {
+        let words = self.word_modules(m).into_iter().flat_map(|m| self.prog.module(m).words.notes.iter());
+        let words = words.map(|n| self.prog.note(*n)).filter(|n| matches!(n.meaning, Meaning::Data));
+        let words = words.map(|n| n.info.name.clone());
+        let all: Vec<String> = core_notes().map(|(name, _)| name.to_string()).chain(words).collect();
+        nearest(name, all.iter())
     }
 
     /// A hint for a note or trigger that no word of the module is: who does declare it.

@@ -30,7 +30,8 @@ pub struct Made {
 pub fn init(dir: &Path, target: Option<Target>) -> Result<Made, String> {
     let lock = dir.join(Lock::FILE);
     if lock.exists() {
-        return Err(format!("{} is a project already: it has a {}", dir.display(), Lock::FILE));
+        let is = format!("{} is a project already: it has a {}", dir.display(), Lock::FILE);
+        return Err(format!("{is}. `spec-lang test` runs what is there, `spec-lang view` lists it"));
     }
     let failed = |path: &Path, e: io::Error| format!("{}: {e}", path.display());
     std::fs::create_dir_all(dir).map_err(|e| failed(dir, e))?;

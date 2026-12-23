@@ -1,0 +1,8 @@
+fn or_zero(n: Option[Int]) -> Int = match n {
+  Some(x) => x;
+  None => 0;
+}; //~ E-PARSE
+
+fn twice(n: Int) -> Int = {
+  return n * 2;
+}; //~ E-PARSE

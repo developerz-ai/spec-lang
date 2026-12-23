@@ -36,6 +36,11 @@ pub(super) enum Takes {
 }
 
 impl Takes {
+    /// Whether more of the same go between the parentheses.
+    pub(super) fn is_list(self) -> bool {
+        matches!(self, Takes::Clauses(_) | Takes::AnyClauses(_))
+    }
+
     /// One argument, read by the note.
     pub(super) const fn one(what: &'static str) -> Takes {
         Takes::Args { first: Some(what), named: &[] }

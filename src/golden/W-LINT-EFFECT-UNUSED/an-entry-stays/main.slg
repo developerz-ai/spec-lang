@@ -1,0 +1,14 @@
+// The edit takes out what the rule does not do, and leaves the entry it names an entry.
+state seats: Map[Int, Text] = Map();
+state log: List[Int] = [];
+
+@why("a seat is bought")
+@uses(seats[no].write, log.write)
+pub rule buy(no: Int, who: Text) = { //~ W-LINT-EFFECT-UNUSED
+  seats[no] = who;
+}
+
+test bought = {
+  buy(1, who: "ana");
+  assert seats.size == 1 and log == [];
+}

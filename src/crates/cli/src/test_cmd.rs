@@ -130,6 +130,7 @@ impl<'a> Asked<'a> {
                     render::reply(stopped.reply("test"));
                 } else {
                     tell(&stages_to(&stopped));
+                    render::more(stopped.errors());
                 }
                 return 1;
             }

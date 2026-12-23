@@ -1,0 +1,11 @@
+state sold: Int = 0;
+
+fn first() -> Option[Int] = null; //~ E-NAME-UNKNOWN
+
+rule tell(name: Text) = {
+  print("hello {name}"); //~ E-NAME-UNKNOWN
+}
+
+rule buy() = {
+  bought = sold + 1; //~ E-NAME-UNKNOWN
+}

@@ -268,18 +268,22 @@ impl Lowerer {
                         cx.writes(n, e.span)?;
                         whole(root)
                     }
-                    None => Err(IrError::error(
-                        "E-PLACE-ASSIGN",
-                        e.span,
-                        format!("`{n}` is a `let`: only a `var` or a `state` changes"),
-                    )
-                    .with_note("declare it with `var` to change it")),
+                    None => Err(self.unchanging(cx, n, e.span)),
                 },
                 Ok(Named::Bind(b)) if let Binding::Decl(DeclRef::State(st)) = self.scopes.as_value(b) => {
                     of_state(self, cx, st)
                 }
                 Ok(_) => Err(IrError::error("E-PLACE-ASSIGN", e.span, format!("`{n}` is not a place"))),
-                Err(why) => Err(self.unresolved(cx, n, e.span, why)),
+                Err(why) => {
+                    let d = self.unresolved(cx, n, e.span, why);
+                    // What is meant may be near; else nothing declares it yet.
+                    let declared = if cx.body == BodyKind::Rule {
+                        format!("what a rule changes is declared beside it: `state {n}: Int = 0;`")
+                    } else {
+                        format!("a local that changes is declared before: `var {n} = 0;`")
+                    };
+                    Err(if d.notes.is_empty() { d.with_note(declared) } else { d })
+                }
             },
             AK::Field(recv, name) => {
                 if let Some(Ok(Binding::Decl(DeclRef::State(st)))) = self.part_of(cx, recv, name) {
@@ -311,6 +315,27 @@ impl Lowerer {
         }
     }
 
+    /// A local that no statement changes: a `let` can be a `var`, what a caller, a `for` or a pattern gives is copied.
+    fn unchanging(&self, cx: &Cx, name: &str, at: Span) -> IrError {
+        let kind = cx.local(name, at).map(|l| l.bound).and_then(|word| {
+            let before = self.prog.sources.get(word.file)?.text.get(..word.lo as usize)?.trim_end();
+            let lo = u32::try_from(before.strip_suffix("let")?.len()).ok()?;
+            Some(Span::new(word.file, lo, lo + 3))
+        });
+        match kind {
+            Some(kind) => {
+                IrError::error("E-PLACE-ASSIGN", at, format!("`{name}` is a `let`: only a `var` or a `state` changes"))
+                    .with_edit(kind, "var")
+            }
+            None => IrError::error(
+                "E-PLACE-ASSIGN",
+                at,
+                format!("`{name}` is given here: only a `var` or a `state` changes"),
+            )
+            .with_note(format!("a copy can change: `var now = {name};`")),
+        }
+    }
+
     fn state_place(&self, cx: &Cx, st: crate::ids::StateId, e: &ast::Expr) -> R<Place> {
         let owner = self.prog.state(st).info.module;
         if cx.body != BodyKind::Rule || owner != cx.module {
@@ -319,7 +344,22 @@ impl Lowerer {
                 "E-STATE-FOREIGN",
                 e.span,
                 format!("state {name} is written only by rules of {}", self.prog.module(owner).name),
-            ));
+            )
+            .with_note(if cx.body == BodyKind::Fn {
+                "a `fn` gives an answer and changes nothing: what changes a state is a `rule`".to_string()
+            } else if cx.body == BodyKind::Test {
+                format!(
+                    "a test begins with a value of it by `@given({} -> ..)`, and changes it by a call",
+                    self.prog.state(st).info.name
+                )
+            } else if owner == cx.module {
+                "here it is read: call a rule that writes it".to_string()
+            } else {
+                format!(
+                    "so its laws hold whoever calls: call a rule of {} here, or write one there",
+                    self.prog.module(owner).name
+                )
+            }));
         }
         Ok(Place { root: PlaceRoot::State(st), path: Vec::new(), span: e.span })
     }

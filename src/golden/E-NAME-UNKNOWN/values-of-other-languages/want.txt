@@ -1,0 +1,21 @@
+parse   ok       
+check   error    3 errors
+  error[E-NAME-UNKNOWN]: no `null` in scope
+    --> <dir>/main.slg:3:29-3:33  in main.first
+    |
+  3 | fn first() -> Option[Int] = null; //~ E-NAME-UNKNOWN
+    |                             ^^^^
+     = edit: replace `null` with `none`
+     = a value that is not there is `none`, of an `Option[T]`
+  error[E-NAME-UNKNOWN]: no `print` in scope
+    --> <dir>/main.slg:6:3-6:8  in main.tell body.stmt[0]
+    |
+  6 |   print("hello {name}"); //~ E-NAME-UNKNOWN
+    |   ^^^^^
+     = a rule tells its user with `out.line(text);`, in a module that says `use cli;`
+  error[E-NAME-UNKNOWN]: no `bought` in scope
+    --> <dir>/main.slg:10:3-10:9  in main.buy body.stmt[0]
+     |
+  10 |   bought = sold + 1; //~ E-NAME-UNKNOWN
+     |   ^^^^^^
+     = what a rule changes is declared beside it: `state bought: Int = 0;`

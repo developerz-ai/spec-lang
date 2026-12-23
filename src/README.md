@@ -262,6 +262,10 @@ A [session](#editing) counts how many edits in a row ended with one error: the s
 
 `xs.length()`, `t.strip()`: when this is the one mistake of a program, `test` and `edit` put each member of the type in its place, with the arguments as they stand and, where there are none, with and without the parentheses. What does not check is out. Of the rest those are offered with which the `@cases` rows and tests that reach the declaration pass: one is an edit, several are options, none is said to be none. Without such a check the types alone speak, and the message says that nothing says which. With a second mistake the edit goes by spelling. The checks have a million evaluation steps for each member, and a run a hundred thousand.
 
+### A word that is not of this language, or not here
+
+`def`, `String`, `null`, `!done`, `{}` for an empty map: what other languages call it is answered with what it is here, as an edit where one word stands for the other. A name that a used module or a library almost has is offered by its spelling. A word of a library that no `use` of the module names, `out.line` or `@bin`, comes with the line that brings it: each library is put in, and those with which the error is gone are offered (`crates/verbs/tests/offered.rs` makes every edit of every golden program and looks whether the error is gone).
+
 ## What a call does: `run` and `repl`
 
 `spec-lang run <name> [<argument>]...` calls a rule or a `fn`, or asks for a state or a constant, in the interpreter: nothing is built. An argument is written as a shell has it: a text without quotes, a variant in any case; anything else as in the source. `spec-lang run <app> <command> ...` goes by the commands of a `cli` app. A single word that is no name is statements of a test: `'buy(Ana); buy(Bob) -> 1; cards'`.

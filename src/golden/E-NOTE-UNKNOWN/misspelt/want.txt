@@ -1,0 +1,9 @@
+parse   ok       
+check   error    1 error
+  error[E-NOTE-UNKNOWN]: no note `@gaurd`
+    --> <dir>/main.slg:2:1-2:24  in main.up
+    |
+  2 | @gaurd(n < 3 else Full) //~ E-NOTE-UNKNOWN
+    | ^^^^^^^^^^^^^^^^^^^^^^^
+     = edit: replace `gaurd` with `guard`
+     = did you mean `@guard`?

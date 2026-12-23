@@ -13,6 +13,7 @@ pub mod ast;
 pub mod diag;
 pub mod fence;
 mod fmt;
+pub mod kinds;
 pub mod lexer;
 pub mod parser;
 pub mod span;

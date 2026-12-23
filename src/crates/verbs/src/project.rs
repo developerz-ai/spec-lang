@@ -162,6 +162,11 @@ impl Project {
         Project { dir: PathBuf::new(), file: None, not_read: Vec::new(), libs, texts, lock: Lock::default() }
     }
 
+    /// Where its libraries are looked for.
+    pub(crate) fn libraries(&self) -> &LibPath {
+        &self.libs
+    }
+
     /// All that was read, to compare with another reading.
     pub fn as_read(&self) -> (Texts, Lock) {
         (self.texts.clone(), self.lock.clone())

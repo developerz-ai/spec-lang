@@ -11,6 +11,7 @@ use crate::ids::DeclRef;
 use crate::name::Name;
 use crate::num::Num;
 use crate::program::{ERR_TAG, NONE_TAG};
+use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, UnOp as AU};
 
 impl Lowerer {
@@ -35,11 +36,9 @@ impl Lowerer {
                 Err(LookupError::Ambiguous) => Err(self.unresolved(cx, n, e.span, LookupError::Ambiguous)),
                 // Only a variant begins with a capital letter, so this is one that nobody declares.
                 Err(LookupError::Unknown) if n.starts_with(char::is_uppercase) => {
-                    let d = IrError::error("E-NAME-UNKNOWN", e.span, format!("no variant `{n}` in scope"));
-                    Err(match self.nearest_variant(cx, n) {
-                        Some(v) => d.with_edit(e.span, v.clone()).with_note(format!("did you mean `{v}`?")),
-                        None => d.with_note("a name that a pattern binds begins with a small letter"),
-                    })
+                    let d = self.no_variant(cx, n, e.span);
+                    let new = "a name that a pattern binds begins with a small letter";
+                    Err(if d.edits.is_empty() { d.with_note(new) } else { d })
                 }
                 Err(LookupError::Unknown) => {
                     self.apart(cx, n, e.span)?;
@@ -94,6 +93,9 @@ impl Lowerer {
                         span: e.span,
                     }),
                     Some(Err(d)) => Err(d),
+                    None if callee.as_name().is_some_and(|n| n.starts_with(char::is_uppercase)) => {
+                        Err(self.no_variant(cx, callee.as_name().unwrap_or_default(), callee.span))
+                    }
                     _ => Err(IrError::unsupported(
                         e.span,
                         "this pattern: a variant, a rule call, `fail(...)`, a literal or a name",
@@ -104,6 +106,14 @@ impl Lowerer {
                 e.span,
                 "this pattern: a variant, a rule call, `fail(...)`, a literal or a name",
             )),
+        }
+    }
+
+    fn no_variant(&self, cx: &Cx, name: &str, at: Span) -> IrError {
+        let d = IrError::error("E-NAME-UNKNOWN", at, format!("no variant `{name}` in scope"));
+        match self.nearest_variant(cx, name) {
+            Some(v) => d.with_edit(at, v.clone()).with_note(format!("did you mean `{v}`?")),
+            None => d,
         }
     }
 

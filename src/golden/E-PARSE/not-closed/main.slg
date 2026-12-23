@@ -1,0 +1,6 @@
+fn first(xs: List[Int]) -> Int = xs[0; //~ E-PARSE
+
+fn capped(n: Int) -> Int = {
+  if (n > 3 { return 3; } //~ E-PARSE
+  return n;
+}

@@ -1,0 +1,40 @@
+parse   error    6 errors
+  error[E-PARSE]: expected `=`, found `{`
+    --> <dir>/main.slg:1:23-1:24
+    |
+  1 | def greet(name: Text) { //~ E-PARSE
+    |                       ^
+     = edit: insert `= ` at 1:23
+     = a body follows `=`: `fn f() -> Int = { return 1; }`
+  error[E-PARSE]: expected a declaration, found `;`
+    --> <dir>/main.slg:5:33-5:34
+    |
+  5 | state stock: Map[Text, Int] = {}; //~ E-PARSE
+    |                                 ^
+     = edit: replace `{}` with `Map()`
+     = an empty map is `Map()`, an empty set `Set()`, an empty list `[]`
+  error[E-PARSE]: expected an expression, found `:`
+    --> <dir>/main.slg:7:31-7:32
+    |
+  7 | state sold: Map[Text, Int] = [:]; //~ E-PARSE
+    |                               ^
+     = edit: replace `[:]` with `Map()`
+     = an empty map is `Map()`, an empty set `Set()`, an empty list `[]`
+  error[E-PARSE]: expected a name, found `:`
+    --> <dir>/main.slg:10:7-10:8
+     |
+  10 |   size: Int; //~ E-PARSE
+     |       ^
+     = there is no `struct` here: write `type Order(cups: Int);`, `type Size = Small | Large;`
+  error[E-PARSE]: expected a name, found `own`
+    --> <dir>/main.slg:14:7-14:10
+     |
+  14 |   let own = 3; //~ E-PARSE
+     |       ^^^
+     = `own` is a reserved word and names nothing: `own_` can
+  error[E-PARSE]: expected an expression, found `.`
+    --> <dir>/main.slg:15:13-15:14
+     |
+  15 |   return own.max(n); //~ E-PARSE
+     |             ^
+     = `own` says who holds the value after it: give what is named so another name

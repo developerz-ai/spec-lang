@@ -42,10 +42,12 @@ type Way<'a> = (&'a str, &'a Edit);
 
 impl Project {
     /// [`Project::check_known`] for whoever mends what it says: a member that does not exist is answered with the ones that
-    /// do what the program asks for. It takes one check of the program for each member of the type.
+    /// do what the program asks for, and a word of a library with the `use` that brings it. It takes one check of the
+    /// program for each member of the type, one reading for each library.
     pub fn check_and_advise(&self, edits: &Overlay, config: Config, store: &Store) -> Result<Loaded<Checked>, Stopped> {
         self.check_known(edits, store).map_err(|mut stopped| {
             advise(self, edits, &mut stopped, config);
+            super::library::advise(self, edits, &mut stopped);
             stopped
         })
     }
@@ -109,7 +111,8 @@ fn say(error: &mut Diag, fits: &[Way<'_>], passes: &[Way<'_>], checks: usize) {
     error.notes.retain(|n| !n.starts_with("did you mean"));
     error.notes.push(note);
     error.edits = if let [(_, edit)] = offered { vec![(*edit).clone()] } else { Vec::new() };
-    if offered.len() > 1 {
+    // What the types alone allow is said, not offered.
+    if offered.len() > 1 && checks > 0 {
         let option =
             |(member, edit): &Way<'_>| Alternative { does: format!("`{member}`"), edits: vec![(*edit).clone()] };
         error.alternatives = offered.iter().map(option).collect();

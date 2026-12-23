@@ -1,0 +1,16 @@
+def greet(name: Text) { //~ E-PARSE
+  return "hello {name}";
+}
+
+state stock: Map[Text, Int] = {}; //~ E-PARSE
+
+state sold: Map[Text, Int] = [:]; //~ E-PARSE
+
+struct Cup {
+  size: Int; //~ E-PARSE
+}
+
+fn larger(n: Int) -> Int = {
+  let own = 3; //~ E-PARSE
+  return own.max(n); //~ E-PARSE
+}

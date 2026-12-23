@@ -158,16 +158,23 @@ fn no_app(p: &Program, wanted: Option<&str>) -> String {
 }
 
 fn print_app(lir: &Lir, app: &AppDecl, name: String, store: &Store) -> Result<Vec<OutFile>, Vec<Diag>> {
-    let target = app.target.as_deref().unwrap_or("");
-    match Target::named(target) {
+    let target = app.target.as_deref();
+    match Target::named(target.unwrap_or("")) {
         Ok(t) => {
             let manifest = lir.apps.iter().find(|a| a.name == app.info.name);
             t.meets(&plan::needs(lir, manifest))?;
             t.with(&Texts(store), |printer| printer.app(lir, &app.info.name))
         }
         Err(names) => Err(vec![
-            Diag::error("E-NOTE-ARG", app.info.name_span, format!("no printer for `@target({target})`: {names}"))
-                .with_decl(name),
+            Diag::error(
+                "E-NOTE-ARG",
+                app.info.name_span,
+                match target {
+                    Some(target) => format!("no printer for `@target({target})`: {names}"),
+                    None => format!("an app says which language it is printed in, `@target(ts)`: {names}"),
+                },
+            )
+            .with_decl(name),
         ]),
     }
 }

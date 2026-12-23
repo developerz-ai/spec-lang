@@ -191,7 +191,7 @@ fn g() = ;",
     assert_eq!(
         found,
         [
-            "2:11 expected `)`, found `;`",
+            "2:11 expected `)`, found `;`; a `(` before it is not closed",
             "3:8 expected `{`, found name `b`",
             "5:9 expected `;`, found name `bad`",
             "7:11 expected `;`, found name `worse`",

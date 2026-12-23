@@ -32,6 +32,7 @@ use crate::lower::{Tree, nearest};
 use crate::native::Native;
 use crate::program::*;
 use spec_lang_syntax::ast::{self, Body, Tail};
+use spec_lang_syntax::kinds::kind_meant;
 use spec_lang_syntax::{FileId, SourceMap, Span};
 use std::collections::BTreeMap;
 
@@ -225,11 +226,15 @@ fn native_of(decl: &ast::Decl) -> Option<Native> {
 
 /// A kind that is neither of the language nor in reach.
 pub(crate) fn unknown(decl: &ast::Decl) -> IrError {
-    let kind = decl.kind.dotted();
-    let what = format!("`{kind}` is neither a core kind nor a kind of a used library");
-    let e = IrError::error("E-KIND-UNKNOWN", decl.kind.span, what);
+    let (kind, at) = (decl.kind.dotted(), decl.kind.span);
+    let e = IrError::error("E-KIND-UNKNOWN", at, format!("there is no kind `{kind}`"));
+    if let Some((ours, form)) = kind_meant(&kind) {
+        return e.with_edit(at, ours).with_note(format!("here it is `{ours}`: {form}"));
+    }
     match nearest(&kind, CORE_KINDS.map(String::from).iter()) {
-        Some(near) => e.with_edit(decl.kind.span, near.clone()).with_note(format!("did you mean `{near}`?")),
-        None => e,
+        Some(near) => e.with_edit(at, near.clone()).with_note(format!("did you mean `{near}`?")),
+        None => {
+            e.with_note(format!("a program declares with {}, or a kind of a library it uses", CORE_KINDS.join(", ")))
+        }
     }
 }

@@ -7,6 +7,7 @@
 
 use super::{Parser, read};
 use crate::diag::Diagnostic;
+use crate::kinds::kind_meant;
 use crate::lexer::margin;
 use crate::span::{Span, to_u32};
 use crate::token::{Punct, Token, TokenKind};
@@ -81,7 +82,9 @@ impl Parser<'_> {
     /// the parser reads the declaration with them, and what stops it there
     /// next, if anything, comes later.
     fn is_legal(&self, edits: &[(Span, String)], nth: usize) -> bool {
-        let (from, end) = (self.trail.start, self.declaration_after(self.pos + 1, self.trail.start));
+        let end = self.declaration_after(self.pos + 1, self.trail.start);
+        let is_earlier = edits.first().is_some_and(|(span, _)| span.lo < self.nth(self.trail.start).span.lo);
+        let from = if is_earlier { self.trail.before } else { self.trail.start };
         let lo = self.nth(from).span.lo as usize;
         // From the start of the line, so that the declaration keeps its margin.
         let lo = lo - margin(self.src, lo).unwrap_or(0).min(lo);
@@ -106,11 +109,33 @@ impl Parser<'_> {
         let found = self.tok();
         let before = |n: usize| self.pos.checked_sub(n).map(|i| self.nth(i));
         let Some(prev) = before(1) else { return self.foreign_character(found) };
+        let word = self.text_of(prev);
+        if ["own", "ref", "mut"].contains(&word) && ends_expr(found.kind) {
+            return vec![Guess::say(&format!(
+                "`{word}` says who holds the value after it: give what is named so another name"
+            ))];
+        }
+        if let Some(said) = self.unfinished(word, prev, found) {
+            return vec![said];
+        }
+        let foreign = self.foreign_kind();
+        if !foreign.is_empty() {
+            return foreign;
+        }
         let is = |t: Token, p: Punct| t.kind == TokenKind::Punct(p);
         let joined = prev.span.hi == found.span.lo;
         let increment = vec![Guess::say("there is no `+=` or `++`: write `x = x + 1;`")];
         match found.kind {
             TokenKind::Error(_) => return self.foreign_character(found),
+            _ if is(prev, Punct::RBrace) && before(2).is_some_and(|t| is(t, Punct::LBrace)) => {
+                let braces = before(2).map_or(prev.span, |t| t.span.to(prev.span));
+                return vec![self.nothing_in_it(braces)];
+            }
+            TokenKind::Punct(Punct::Colon)
+                if is(prev, Punct::LBracket) && is(self.nth(self.pos + 1), Punct::RBracket) =>
+            {
+                return vec![self.nothing_in_it(prev.span.to(self.nth(self.pos + 1).span))];
+            }
             TokenKind::Punct(Punct::Eq) if is(prev, Punct::Colon) && joined => {
                 return vec![Guess::edit(
                     "`=` alone gives a name its value: `let x = 1;`",
@@ -120,6 +145,10 @@ impl Parser<'_> {
             TokenKind::Punct(Punct::Eq) if is_arithmetic(prev) && joined => return increment,
             TokenKind::Punct(Punct::Semi) if is_arithmetic(prev) && before(2).is_some_and(|t| t.kind == prev.kind) => {
                 return increment;
+            }
+            TokenKind::Punct(Punct::Eq) if self.is_in_given() => {
+                let edit = vec![(found.span, "->".to_string())];
+                return vec![Guess::edit("a state begins with a value: `@given(stock -> 3)`", edit)];
             }
             TokenKind::Punct(Punct::Eq) if before(2).is_some_and(|t| is(t, Punct::LParen) || is(t, Punct::Comma)) => {
                 return vec![Guess::say("an argument is named with `:`, and `==` compares")];
@@ -157,6 +186,14 @@ impl Parser<'_> {
             out.push(Guess::edit("a local that changes is a `var`", vec![(both, "var".to_string())]));
         }
         let after = Span { lo: prev.span.hi, ..prev.span };
+        if is(found, Punct::Semi) && is(prev, Punct::RBrace) {
+            out.push(Guess::edit("no `;` follows the `}` of a body", vec![(found.span, String::new())]));
+        }
+        if is(found, Punct::Semi) || is(found, Punct::LBrace) {
+            for (open, close) in [("(", ")"), ("[", "]")] {
+                out.push(Guess::edit(&format!("a `{open}` before it is not closed"), vec![(after, close.to_string())]));
+            }
+        }
         if is(found, Punct::Comma) {
             out.push(Guess::edit("a statement and an arm end in `;`", vec![(found.span, ";".to_string())]));
         } else if self.is_first_on_line(found) || is(found, Punct::RBrace) || found.kind == TokenKind::Eof {
@@ -165,6 +202,80 @@ impl Parser<'_> {
         }
         out.push(Guess::edit("items are separated by `,`", vec![(after, ",".to_string())]));
         out
+    }
+
+    /// Whether the innermost open bracket before the cursor is the one of a `@given`.
+    fn is_in_given(&self) -> bool {
+        let mut closed = 0;
+        for i in (self.trail.start + 2..self.pos).rev() {
+            match self.nth(i).kind {
+                TokenKind::Punct(Punct::RParen | Punct::RBracket | Punct::RBrace) => closed += 1,
+                TokenKind::Punct(Punct::LParen | Punct::LBracket | Punct::LBrace) if closed > 0 => closed -= 1,
+                TokenKind::Punct(Punct::LParen) => {
+                    let note = self.nth(i - 2).kind == TokenKind::Punct(Punct::At);
+                    return note && self.text_of(self.nth(i - 1)) == "given";
+                }
+                TokenKind::Punct(Punct::LBracket | Punct::LBrace) => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// A statement or a declaration that begins like one of ours, and goes on like another language's.
+    fn unfinished(&self, word: &str, prev: Token, found: Token) -> Option<Guess> {
+        let is = |p: Punct| found.kind == TokenKind::Punct(p);
+        let ends = is(Punct::Semi) || is(Punct::RBrace);
+        let kind = self.nth(self.trail.start);
+        let kind = if self.text_of(kind) == "pub" { self.nth(self.trail.start + 1) } else { kind };
+        let begins = (self.trail.start..self.pos).rev().take_while(|&i| !ends_type(self.nth(i).kind)).last();
+        let is_local = begins.is_some_and(|i| ["let", "var"].contains(&self.text_of(self.nth(i))));
+        match word {
+            "fail" if ends => Some(Guess::say("`fail` says what is wrong, in a name of your choice: `fail Short;`")),
+            "throw" | "raise" => Some(Guess::edit(
+                "a refusal is a `fail`, and the call then changes nothing",
+                vec![(prev.span, "fail".into())],
+            )),
+            _ if is(Punct::Semi) && is_local => Some(Guess::say("a local has its value at once: `var x: Int = 0;`")),
+            _ if is(Punct::Colon) && self.text_of(kind) == "type" => {
+                Some(Guess::say("the fields of a record stand in parentheses: `type Cup(size: Int, milk: Bool);`"))
+            }
+            _ => None,
+        }
+    }
+
+    /// The declaration begins with a word that another language has for its kind.
+    fn foreign_kind(&self) -> Vec<Guess> {
+        let mut at = self.trail.start;
+        if self.text_of(self.nth(at)) == "pub" {
+            at += 1;
+        }
+        let word = self.nth(at);
+        let Some((ours, form)) = kind_meant(self.text_of(word)).filter(|_| at < self.pos) else { return Vec::new() };
+        let help = format!("there is no `{}` here: write {form}", self.text_of(word));
+        vec![Guess::edit(&help, vec![(word.span, ours.to_string())]), Guess::say(&help)]
+    }
+
+    /// `{}` and `[:]`, by the type that stands before it.
+    fn nothing_in_it(&self, span: Span) -> Guess {
+        let mut kind = None;
+        for i in self.trail.before..self.pos {
+            let t = self.nth(i);
+            match self.text_of(t) {
+                _ if t.kind == TokenKind::Punct(Punct::Colon) || t.kind == TokenKind::Punct(Punct::Arrow) => {
+                    kind = None
+                }
+                word @ ("Map" | "Set" | "List") if kind.is_none() => kind = Some(word),
+                _ => {}
+            }
+        }
+        let empty = match kind {
+            Some("List") => "[]",
+            Some("Set") => "Set()",
+            _ => "Map()",
+        };
+        let help = "an empty map is `Map()`, an empty set `Set()`, an empty list `[]`";
+        Guess::edit(help, vec![(span, empty.to_string())])
     }
 
     /// Characters other languages use and this one has no token for.
@@ -245,6 +356,12 @@ fn arm(found: Token) -> Guess {
 
 fn is_arithmetic(t: Token) -> bool {
     matches!(t.kind, TokenKind::Punct(Punct::Plus | Punct::Minus | Punct::Star | Punct::Slash))
+}
+
+/// Tokens that go on after an expression, or end it: before one a name has to stand.
+fn ends_expr(k: TokenKind) -> bool {
+    use Punct::{Comma, Dot, Eq, RBrace, RBracket, RParen, Semi, Slash, Star};
+    matches!(k, TokenKind::Punct(Dot | Comma | Semi | Eq | RParen | RBracket | RBrace | Star | Slash))
 }
 
 /// Tokens no type argument list contains.

@@ -21,7 +21,11 @@ impl Lowerer {
                 return Err(IrError::unsupported(n.span, "notes on fields"));
             }
             let Some(ty) = &p.ty else {
-                return Err(IrError::error("E-TYPE-MISMATCH", p.span, format!("field `{}` needs a type", p.name.name)));
+                return Err(IrError::error(
+                    "E-TYPE-MISMATCH",
+                    p.span,
+                    format!("field `{0}` needs a type: `{0}: Int`", p.name.name),
+                ));
             };
             let ty = self.lower_ty(m, ty)?;
             let default = match &p.default {
@@ -42,7 +46,7 @@ impl Lowerer {
                 return Err(IrError::error(
                     "E-TYPE-MISMATCH",
                     p.span,
-                    format!("parameter `{}` needs a type", p.name.name),
+                    format!("parameter `{0}` needs a type: `{0}: Int`", p.name.name),
                 ));
             };
             let (mode, ty) = mode_of(ty);

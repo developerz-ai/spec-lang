@@ -34,7 +34,32 @@ const OTHER_NAMES: &[(&str, &str)] = &[
     ("has", "contains"),
     ("reduce", "fold"),
     ("index_of", "position"),
+    ("indexOf", "position"),
+    ("toLowerCase", "lower"),
+    ("to_lowercase", "lower"),
+    ("downcase", "lower"),
+    ("strip", "trim"),
+    ("startsWith", "starts_with"),
+    ("start_with", "starts_with"),
+    ("some", "any"),
+    ("exists", "any"),
+    ("every", "all"),
+    ("select", "filter"),
+    ("detect", "find"),
+    ("collect", "map"),
+    ("flatMap", "flat_map"),
+    ("groupBy", "group_by"),
+    ("inject", "fold"),
+    ("uniq", "distinct"),
+    ("unique", "distinct"),
+    ("delete", "remove"),
+    ("toList", "list"),
+    ("to_list", "list"),
 ];
+
+/// What other languages take the value out of an Option with.
+const OUT_OF_AN_OPTION: &[&str] =
+    &["unwrap", "unwrap_or", "expect", "get", "value", "or", "orElse", "getOrElse", "or_else"];
 
 impl<'p> Body<'_, 'p> {
     /// `recv.name`.
@@ -419,14 +444,28 @@ impl<'p> Body<'_, 'p> {
             Span { lo, hi: lo + u32::try_from(name.len()).unwrap_or(0), ..at }
         });
         let mut d = Diag::error("E-TYPE-MISMATCH", word, format!("{text} has no `{name}`"));
+        // `s.card` of a world with the one state `cards`, which also stands for that state.
+        let state = self.it.typed.only_state.get(&recv.id).map(|s| self.p.state(*s).info.name.clone());
         let other = OTHER_NAMES.iter().find(|(theirs, _)| *theirs == name).map(|(_, ours)| (*ours).to_string());
         let alike = |n: &String| n.chars().next() == name.chars().next();
-        let meant = other.filter(|n| names.contains(n)).or_else(|| nearest(name, names.iter().filter(|n| alike(n))));
+        let state = state.filter(|state| nearest(name, std::iter::once(state)).is_some());
+        let meant =
+            state.or(other.filter(|n| names.contains(n))).or_else(|| nearest(name, names.iter().filter(|n| alike(n))));
         d = match meant {
             Some(n) => d.with_edit(word, n.clone()).with_note(format!("did you mean `{n}`?")),
+            None if matches!(t, Type::Option(_)) && OUT_OF_AN_OPTION.contains(&name) => {
+                self.blame(recv);
+                d.with_note(self.none_there(recv))
+            }
             None if names.is_empty() => {
                 self.blame(recv);
                 d
+            }
+            // What a List has, the `values` and the `keys` of a Map have.
+            None if matches!(t, Type::Map(..)) && self.p.core.members.get(CoreHead::List, name).is_some() => {
+                self.blame(recv);
+                let map = self.p.snippet(recv.span);
+                d.with_note(format!("its values have it, and its keys: `{map}.values.{name}`, `{map}.keys.{name}`"))
             }
             None => {
                 self.blame(recv);

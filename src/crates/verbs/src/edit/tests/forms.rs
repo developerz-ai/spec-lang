@@ -564,7 +564,7 @@ fn what_cannot_be_done_says_why() {
                 r#"{"edits":[{"op":"rename","target":"reserve","at":"nothing","to":"x"}]}"#,
                 "E-EDIT: it binds no `nothing`",
             ),
-            (r#"{"edits":[{"op":"rename","target":"size","to":"twice"}]}"#, "E-NAME-AMBIG: twice is declared twice"),
+            (r#"{"edits":[{"op":"rename","target":"size","to":"twice"}]}"#, "E-NAME-AMBIG: `twice` is declared twice"),
             (
                 r#"{"edits":[{"op":"replace","target":"reserve","at":"guard[0]","with":"true else A"},{"op":"remove","target":"reserve","at":"@guard"}]}"#,
                 "E-EDIT: edits[0] and edits[1] change the same text",

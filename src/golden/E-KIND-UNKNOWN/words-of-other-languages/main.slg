@@ -1,0 +1,5 @@
+func twice(n: Int) -> Int = n * 2; //~ E-KIND-UNKNOWN
+
+enum Size = Small | Large; //~ E-KIND-UNKNOWN
+
+rul up() = { } //~ E-KIND-UNKNOWN

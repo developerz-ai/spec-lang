@@ -10,7 +10,7 @@
 //! A state of the rule's own module is named bare (`tasks`), another's with
 //! its module's last segment (`board.tasks`).
 
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::visit::{walk_expr, walk_stmts_in_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
@@ -429,13 +429,31 @@ fn undeclared(p: &Program, info: &DeclInfo, kind: &str, uses: &[String], inferre
             missing.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
         )
     };
-    Some(
-        Diag::error("E-EFFECT-UNDECLARED", info.name_span, msg)
-            .with_decl(p.qualified(info))
-            .with_expected(
-                format!("@uses({})", all.join(", ")),
-                if info.uses_span.is_none() { "no `@uses`".to_string() } else { format!("@uses({})", uses.join(", ")) },
-            )
-            .with_note(format!("add `@uses({})`", all.join(", "))),
-    )
+    let d = Diag::error("E-EFFECT-UNDECLARED", info.name_span, msg).with_decl(p.qualified(info)).with_expected(
+        format!("@uses({})", all.join(", ")),
+        if info.uses_span.is_none() { "no `@uses`".to_string() } else { format!("@uses({})", uses.join(", ")) },
+    );
+    Some(match says_uses(p, info, &all.join(", ")) {
+        Some(edit) => d.with_edit(edit.span, edit.text),
+        None => d.with_note(format!("add `@uses({})`", all.join(", "))),
+    })
+}
+
+/// The edit that has the declaration say `@uses(all)`: in place of the note it has, else on a line before its `pub`.
+/// What the template of a kind says of every use is not its user's to change.
+fn says_uses(p: &Program, info: &DeclInfo, all: &str) -> Option<Edit> {
+    if let Some(at) = info.uses_span {
+        return info.wrote(at).then(|| Edit { span: at, text: format!("@uses({all})") });
+    }
+    if info.origin.is_some() {
+        return None;
+    }
+    let text = p.sources.get(info.span.file)?.text.get(..info.name_span.lo as usize)?;
+    // Behind the notes stand the kind and the name, and `pub` before them.
+    let kind = text.trim_end().rfind(char::is_whitespace).map_or(0, |i| i + 1);
+    let head = text.get(..kind)?.trim_end().strip_suffix("pub").map_or(kind, str::len);
+    let margin = text[..head].rsplit('\n').next()?;
+    let line = if margin.trim().is_empty() { format!("@uses({all})\n{margin}") } else { format!("@uses({all}) ") };
+    let at = u32::try_from(head).ok()?;
+    Some(Edit { span: Span::new(info.span.file, at, at), text: line })
 }

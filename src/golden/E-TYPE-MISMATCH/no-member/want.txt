@@ -6,5 +6,4 @@ check   error    1 error
   3 | fn clean(t: Text) -> Text = t.strip(); //~ E-TYPE-MISMATCH
     |                               ^^^^^
      = edit: replace `strip` with `trim`
-     = it has `bytes`, `contains`, `drop`, `lower`, `replace`, `size`, `split`, `starts_with`, `take`, `trim`
      = with `trim` the case or test that reaches this passes

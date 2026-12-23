@@ -130,8 +130,25 @@ impl<'p> Body<'_, 'p> {
         let mut d = self.not_of(e.span, want, found, why);
         if let Some(text) = self.repaired(e, want, found) {
             d = d.with_edit(e.span, text);
+        } else if let Type::Option(inside) = self.known(found)
+            && self.could_be(&inside, want)
+        {
+            d = d.with_note(self.none_there(e));
         }
         self.wrong(d)
+    }
+
+    /// How an Option becomes the value in it.
+    pub(super) fn none_there(&self, e: &Expr) -> String {
+        let src = self.p.snippet(e.span);
+        let known = match &e.kind {
+            ExprKind::Method { recv, name, args, .. } if name == "get" && args.len() == 1 => {
+                let (recv, key) = (self.p.snippet(recv.span), self.p.snippet(args[0].span));
+                format!("; `{recv}[{key}]` is for one that has to be there")
+            }
+            _ => String::new(),
+        };
+        format!("it may be `none`: `{src} else ..` says what holds then{known}")
     }
 
     /// The same of a pattern.

@@ -59,8 +59,16 @@ pub fn stopped(stopped: &Stopped, verb: &'static str, json: bool) -> u8 {
         reply(stopped.reply(verb));
     } else {
         complain(&diags(stopped.errors(), stopped.sources()));
+        more(stopped.errors());
     }
     1
+}
+
+/// Tell a person at a terminal which command says more of an error.
+pub fn more(errors: &[Diag]) {
+    if let Some(first) = errors.first().filter(|_| std::io::stdout().is_terminal()) {
+        tell(&format!("  = more: spec-lang explain {}\n", first.code));
+    }
 }
 
 /// Say why the program has no answer for `verb`, and give the exit code.

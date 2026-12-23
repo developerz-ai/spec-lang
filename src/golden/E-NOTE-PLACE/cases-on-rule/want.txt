@@ -1,0 +1,10 @@
+parse   ok       
+check   error    1 error
+  error[E-NOTE-PLACE]: `@cases` does not belong on a `rule`
+    --> <dir>/main.slg:2:1-2:17  in main.add
+    |
+  2 | @cases((1) -> 1) //~ E-NOTE-PLACE
+    | ^^^^^^^^^^^^^^^^
+     = expected fn, test, found rule
+     = a rule changes the world, so its example is a `test` that calls it
+     = on a `rule` may stand `@why`, `@guard`, `@fails`, `@uses`, `@access`, `@on`, `@idempotent`

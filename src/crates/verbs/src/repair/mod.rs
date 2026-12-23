@@ -6,6 +6,7 @@
 
 mod asked;
 mod examples;
+mod library;
 mod local;
 mod member;
 mod red;

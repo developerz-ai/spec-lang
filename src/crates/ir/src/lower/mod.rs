@@ -38,6 +38,7 @@ mod scope;
 mod stmt;
 mod template;
 pub(crate) mod text;
+mod theirs;
 mod ty;
 mod uses;
 mod walk;

@@ -95,7 +95,9 @@ fn a_project_is_made_once() {
     assert_eq!(run(&dir, &["init"]).0, 0);
     std::fs::write(dir.join("cards.slg"), "fn mine() -> Int = 1;\n").unwrap();
     let (code, why) = run(&dir, &["init"]);
-    assert_eq!((code, why.as_str()), (1, "error: . is a project already: it has a spec-lang.lock\n"));
+    let said = "error: . is a project already: it has a spec-lang.lock. `spec-lang test` runs what is there, `spec-lang \
+                view` lists it\n";
+    assert_eq!((code, why.as_str()), (1, said));
     assert_eq!(read(&dir, "cards.slg"), "fn mine() -> Int = 1;\n");
 }
 

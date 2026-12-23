@@ -5,12 +5,14 @@ use super::Lowerer;
 use super::core::CORE;
 use super::cx::{Cx, Local, R};
 use super::scope::{Binding, LookupError};
+use super::theirs::{Ours, ours};
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
 use crate::names::{NameTarget, NameUse};
 use crate::program::{ERR_TAG, OK_TAG, SOME_TAG, TypeDef};
 use crate::ty::Ty;
+use spec_lang_diag::Edit;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -49,6 +51,9 @@ pub(crate) enum Named {
     Bind(Binding),
     Core(Core),
 }
+
+/// Names of a module that an error lists.
+const NAMED: usize = 8;
 
 impl Lowerer {
     /// `span` is a word that means `to`. The words of core's own files are no names of the program.
@@ -129,12 +134,19 @@ impl Lowerer {
 
     /// Bind a local, refusing to shadow a local or a module-level name.
     pub(crate) fn bind_local(&self, cx: &mut Cx, name: &str, mutable: bool, word: Span) -> R<()> {
-        if name != "_" && (cx.is_local(name, word) || self.in_module(cx.module, name, word).is_ok()) {
-            return Err(IrError::error(
-                "E-NAME-SHADOW",
-                word,
-                format!("`{name}` is already a name here; nothing shadows, so pick another"),
-            ));
+        let own = || match self.in_module(cx.module, name, word).ok()? {
+            Binding::Decl(d) => Some(Some(self.prog.info(d).name_span)),
+            _ => Some(None),
+        };
+        if name != "_"
+            && let Some(first) = cx.local(name, word).map(|l| Some(l.bound)).or_else(own)
+        {
+            let what = format!("`{name}` is already a name here; nothing shadows, so pick another");
+            let d = IrError::error("E-NAME-SHADOW", word, what);
+            return Err(match first {
+                Some(at) => d.with_note(format!("it is declared at {}", self.prog.location(at))),
+                None => d,
+            });
         }
         self.apart(cx, name, word)?;
         self.push_local(cx, name, mutable, word);
@@ -177,6 +189,10 @@ impl Lowerer {
 
     pub(crate) fn unknown_name(&self, cx: &Cx, name: &str, span: Span) -> IrError {
         let mut d = IrError::error("E-NAME-UNKNOWN", span, format!("no `{name}` in scope"));
+        if let Some(Ours { word, says }) = ours(name) {
+            d = d.with_note(says);
+            return if let Some(word) = word { d.with_edit(span, word) } else { d };
+        }
         if let Some(best) = self.nearest_name(cx, name) {
             d = d.with_edit(span, best.clone()).with_note(format!("did you mean `{best}`?"));
         }
@@ -213,12 +229,25 @@ impl Lowerer {
 
     /// A member `m.name` of a module.
     pub(crate) fn member(&self, m: ModuleId, name: &str, span: Span) -> R<Binding> {
-        let b = self.scopes.member(m, name).ok_or_else(|| {
-            IrError::error("E-NAME-UNKNOWN", span, format!("module {} declares no `{name}`", self.prog.module(m).name))
-        })?;
+        let b = self.scopes.member(m, name).ok_or_else(|| self.no_member_of(m, name, span))?;
         self.check_visible(b, span)?;
         self.record(span, b.into());
         Ok(b)
+    }
+
+    fn no_member_of(&self, m: ModuleId, name: &str, span: Span) -> IrError {
+        let module = &self.prog.module(m).name;
+        let d = IrError::error("E-NAME-UNKNOWN", span, format!("module {module} declares no `{name}`"));
+        let names = || self.scopes.own.get(m.index()).into_iter().flatten().map(|(n, _)| n);
+        if let Some(best) = nearest(name, names()) {
+            return d.with_edit(span, best.clone()).with_note(format!("did you mean `{best}`?"));
+        }
+        let some: Vec<String> = names().take(NAMED).map(|n| format!("`{n}`")).collect();
+        match names().count() {
+            0 => d,
+            n if n > NAMED => d.with_note(format!("it has {} and {} more", some.join(", "), n - NAMED)),
+            _ => d.with_note(format!("it has {}", some.join(", "))),
+        }
     }
 
     /// Another module's name must be `pub` (`docs/idea/30-type-rules.md` section 2).
@@ -234,15 +263,19 @@ impl Lowerer {
         if info.is_pub {
             return Ok(());
         }
-        Err(IrError::error(
-            "E-NAME-PRIVATE",
-            span,
-            format!("`{}` is not `pub` in {}", info.name, self.prog.module(info.module).name),
-        )
-        .with_note(format!(
-            "mark it `pub` at {}, or keep its use inside its module",
-            self.prog.location(info.name_span)
-        )))
+        let owner = &self.prog.module(info.module).name;
+        let e = IrError::error("E-NAME-PRIVATE", span, format!("`{}` is not `pub` in {owner}", info.name));
+        // A library is not the author's to change.
+        let kind = self.prog.ast_of(d).filter(|_| self.prog.module(info.module).library.is_none()).map(|t| t.kind.span);
+        let inside = format!("only {owner} names it, so what needs it is written there");
+        Err(match kind {
+            Some(at) => {
+                let begin = Edit { span: Span::new(at.file, at.lo, at.lo), text: "pub ".into() };
+                let does = format!("`pub` lets other modules name it, {}", self.prog.location(info.name_span));
+                e.with_alternative(does, vec![begin]).with_alternative(inside, Vec::new())
+            }
+            None => e.with_note(inside),
+        })
     }
 
     /// A name or `module.member` that denotes a binding, if `e` is one.

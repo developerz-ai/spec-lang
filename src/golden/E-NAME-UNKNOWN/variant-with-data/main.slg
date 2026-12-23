@@ -1,0 +1,8 @@
+type Seat = Free | Held(by: Text);
+
+fn who(s: Seat) -> Text = match s {
+  Free => "nobody";
+  Heldd(by) => by; //~ E-NAME-UNKNOWN
+}
+
+fn is_held(s: Seat) -> Bool = s.is(Taken(_)); //~ E-NAME-UNKNOWN

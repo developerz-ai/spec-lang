@@ -69,8 +69,12 @@ fn without_a_case_a_known_name_stands_and_others_are_listed() {
     let (edits, options, says) = offered("fn f(xs: List[Int]) -> Int = xs.length();");
     assert_eq!((edits, options.len()), (vec!["size".to_string()], 0));
     assert!(says.contains("`first`") && says.ends_with("too; no case or test says which"), "{says}");
-    let (edits, options, _) = offered("fn f(xs: List[Int]) -> Bool = xs.some(x => x > 0);");
-    assert_eq!((edits.len(), options), (0, vec!["all".to_string(), "any".to_string()]));
+    let (edits, _, _) = offered("fn f(xs: List[Int]) -> Bool = xs.some(x => x > 0);");
+    assert_eq!(edits, ["any"]);
+    // What the types alone allow is said, not offered.
+    let (edits, options, says) = offered("fn f(xs: List[Int]) -> Bool = xs.holds(x => x > 0);");
+    assert_eq!((edits.len(), options.len()), (0, 0));
+    assert_eq!(says, "the types let `all`, `any` stand here; no case or test says which");
 }
 
 #[test]

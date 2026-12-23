@@ -1,0 +1,15 @@
+parse   ok       1 file
+check   error    2 errors
+  error[E-TYPE-MISMATCH]: Map[Text, Int] has no `card`
+    --> <dir>/main.slg:7:43-7:47  in main.some body
+    |
+  7 | law some(t: Trace[buy]) = t.states.all(it.card.size >= 0); //~ E-TYPE-MISMATCH
+    |                                           ^^^^
+     = edit: replace `card` with `cards`
+     = did you mean `cards`?
+  error[E-TYPE-MISMATCH]: Map[Text, Int] has no `max`
+    --> <dir>/main.slg:9:26-9:29  in main.best body
+    |
+  9 | fn best() -> Int = cards.max(); //~ E-TYPE-MISMATCH
+    |                          ^^^
+     = its values have it, and its keys: `cards.values.max`, `cards.keys.max`

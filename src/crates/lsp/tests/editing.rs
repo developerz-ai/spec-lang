@@ -219,7 +219,7 @@ fn a_new_name_reaches_every_file() {
     assert_eq!(files[BOARD_AT], want.replace("add(1, title:", "add(1, name:"));
     // What cannot be.
     for (mark, name, why) in [
-        ("state ta|sks", "count", "count is declared twice"),
+        ("state ta|sks", "count", "`count` is declared twice"),
         ("state ta|sks", "9", "`9` is no name"),
         ("Map[I|nt, Task];", "Whole", "no name of the program stands here"),
     ] {

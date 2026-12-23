@@ -4,7 +4,7 @@ use crate::effects::infer;
 use crate::entries::lint_entries;
 use crate::neighbours::unnamed_neighbours;
 use crate::unread::unread;
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::refs::{RefKind, Target, refs_of, world_reads};
 use spec_lang_ir::visit::walk_stmts_in_expr;
 use spec_lang_ir::*;
@@ -21,10 +21,10 @@ pub(crate) fn lint(p: &Program) -> Vec<Diag> {
     lonely_events(p, &mut out);
     tests_without_expectations(p, &mut out);
     let (fn_effects, effects) = infer(p);
-    let fns = p.fns.iter().map(|f| (&f.info, &f.uses)).zip(&fn_effects);
+    let fns = p.fns.iter().map(|f| (&f.info, &f.uses, &f.uses)).zip(&fn_effects);
     let labels: Vec<Vec<String>> = p.rules.iter().map(RuleDecl::labels).collect();
-    let rules = p.rules.iter().map(|r| &r.info).zip(&labels).zip(&effects);
-    effects_unused(p, fns.chain(rules).filter(|((info, _), _)| !p.is_core(info)), &mut out);
+    let rules = p.rules.iter().zip(&labels).map(|(r, labels)| (&r.info, &r.uses, labels)).zip(&effects);
+    effects_unused(p, fns.chain(rules).filter(|((info, ..), _)| !p.is_core(info)), &mut out);
     out.extend(lint_entries(p));
     inert_laws(p, &effects, &mut out);
     out
@@ -134,11 +134,21 @@ fn unused_decls(p: &Program, out: &mut Vec<Diag>) {
             continue;
         }
         let what = if written.contains(&d) { "is written and never read" } else { "is not used anywhere" };
-        out.push(
-            Diag::warning("W-LINT-UNUSED-DECL", info.name_span, format!("`{}` {what}", info.name))
-                .with_decl(p.qualified(info)),
-        );
+        let said = Diag::warning("W-LINT-UNUSED-DECL", info.name_span, format!("`{}` {what}", info.name));
+        out.push(ways_out(p, d, said, written.contains(&d)).with_decl(p.qualified(info)));
     }
+}
+
+/// Something that nobody names is for another module, or for nobody. What is written has a place in some rule: a check
+/// that reads it says why.
+fn ways_out(p: &Program, d: DeclRef, said: Diag, is_written: bool) -> Diag {
+    let Some(decl) = p.ast_of(d) else { return said };
+    let public = Edit { span: Span { hi: decl.kind.span.lo, ..decl.kind.span }, text: "pub ".into() };
+    let said = said.with_alternative("`pub`: it is for whoever uses this module", vec![public]);
+    if is_written {
+        return said.with_alternative("a test or a law reads it", Vec::new());
+    }
+    said.with_alternative("without it", vec![Edit { span: decl.span, text: String::new() }])
 }
 
 /// An event that no rule emits: whoever listens never runs. Or that nobody hears, though no other program could: only a
@@ -190,12 +200,13 @@ fn tests_without_expectations(p: &Program, out: &mut Vec<Diag>) {
     }
 }
 
+/// Each declaration comes with its `@uses` as written, and with the labels of it, which name no entry.
 fn effects_unused<'p>(
     p: &'p Program,
-    decls: impl Iterator<Item = ((&'p DeclInfo, &'p Vec<String>), &'p crate::effects::Effects)>,
+    decls: impl Iterator<Item = ((&'p DeclInfo, &'p Vec<String>, &'p Vec<String>), &'p crate::effects::Effects)>,
     out: &mut Vec<Diag>,
 ) {
-    for ((info, uses), e) in decls {
+    for ((info, written, uses), e) in decls {
         // What a kind says of every use may be wider than one of them.
         if info.uses_span.is_some_and(|at| !info.wrote(at)) {
             continue;
@@ -210,7 +221,14 @@ fn effects_unused<'p>(
                 } else {
                     format!("`@uses` lists `{u}`, but the body never has that effect")
                 };
-                out.push(Diag::warning("W-LINT-EFFECT-UNUSED", info.name_span, msg).with_decl(p.qualified(info)));
+                let mut d = Diag::warning("W-LINT-EFFECT-UNUSED", info.name_span, msg).with_decl(p.qualified(info));
+                if let Some(at) = info.uses_span {
+                    let has = |(_, label): &(&String, &String)| inferred.contains(*label);
+                    let mut stay: Vec<&str> = written.iter().zip(uses).filter(has).map(|(w, _)| w.as_str()).collect();
+                    stay.extend(read.as_deref().filter(|label| only_read && !uses.iter().any(|u| u == label)));
+                    d = d.with_edit(at, format!("@uses({})", stay.join(", ")));
+                }
+                out.push(d);
             }
         }
     }

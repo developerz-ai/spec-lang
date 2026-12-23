@@ -127,13 +127,21 @@ impl Lowerer {
                 }
                 (None, None) => {
                     let what = format!("no note `@{name}`{}", self.note_hint(&name));
-                    return Err(IrError::error("E-NOTE-UNKNOWN", n.span, what));
+                    let d = IrError::error("E-NOTE-UNKNOWN", n.span, what);
+                    return Err(match self.nearest_note(at.module, &name) {
+                        Some(best) => d.with_edit(n.path.span, &best).with_note(format!("did you mean `@{best}`?")),
+                        None => d,
+                    });
                 }
             };
             if !places.contains(&"*") && !places.contains(&kind) {
                 let what = format!("`@{name}` does not belong on {} `{kind}`", article(kind));
                 let places = places.join(", ");
-                return Err(IrError::error("E-NOTE-PLACE", n.span, what).with_expected(places, kind.to_string()));
+                let mut d = IrError::error("E-NOTE-PLACE", n.span, what).with_expected(places, kind.to_string());
+                if let Some(instead) = instead(&name, kind) {
+                    d = d.with_note(instead);
+                }
+                return Err(d.with_note(format!("on {} `{kind}` may stand {}", article(kind), may_stand_on(kind))));
             }
             if let Some(spec) = core {
                 spec.takes.check(&name, n, &self.prog.sources)?;
@@ -150,7 +158,11 @@ impl Lowerer {
                 return Err(IrError::unsupported(n.span, format!("the note `@{name}` on {} `{kind}`", article(kind))));
             }
             if seen.contains(&name) && !repeats {
-                return Err(IrError::error("E-NOTE-DUP", n.span, format!("`@{name}` appears twice")));
+                let d = IrError::error("E-NOTE-DUP", n.span, format!("`@{name}` appears twice"));
+                return Err(match core.is_some_and(|spec| spec.takes.is_list()) {
+                    true => d.with_note(format!("one `@{name}` takes all of them, with `,` between")),
+                    false => d,
+                });
             }
             seen.push(name);
             if let Some(note) = word {
@@ -159,6 +171,24 @@ impl Lowerer {
         }
         Ok(out)
     }
+}
+
+/// What says the same of a declaration of this kind.
+fn instead(note: &str, kind: &str) -> Option<&'static str> {
+    Some(match (note, kind) {
+        ("cases", "rule") => "a rule changes the world, so its example is a `test` that calls it",
+        ("guard", "fn") => {
+            "a `fn` cannot refuse: a narrower type keeps the value out, `n: 1..=9`, or it gives an `Option`"
+        }
+        ("guard", "test" | "law") => "a test expects a refusal with `call() -> fail Name;`",
+        ("given", "rule" | "fn") => "where a test begins is said on the test",
+        _ => return None,
+    })
+}
+
+fn may_stand_on(kind: &str) -> String {
+    let own = core_notes().filter(|(_, on)| on.contains(&"*") || on.contains(&kind));
+    own.map(|(name, _)| format!("`@{name}`")).collect::<Vec<_>>().join(", ")
 }
 
 #[cfg(test)]

@@ -1,0 +1,9 @@
+state cards: Map[Text, Int];
+
+rule buy(who: Text) = {
+  cards[who] = (cards[who] else 0) + 1;
+}
+
+law some(t: Trace[buy]) = t.states.all(it.card.size >= 0); //~ E-TYPE-MISMATCH
+
+fn best() -> Int = cards.max(); //~ E-TYPE-MISMATCH
