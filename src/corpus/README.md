@@ -138,6 +138,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-note-values` | 2 | notes and triggers that a module declares, one parameter of each type, its arguments in order, by name and left out: a note is data and changes nothing that runs |
 | `vocab-pretend-told` | 6 (1 fails) | what a pretend is told is held to its claims, a default reads what stands before it, what a refused rule changed in a pretend goes back, two pretends in one `@given` |
 | `vocab-own-kind` | 9 | kinds that a module declares: a state with rules and a law, a function of the use's own result type; notes that decide which parts a use has, names that template and use both have, parts reached from another module |
+| `vocab-type-and-state` | 5 | a use of a kind that is a type and a state of one name: which of them is meant in each place, from another module, in `@given`, in a trace and in a law of the template |
+| `vocab-task` | 2 | a task as a part of a use of a kind, called by a test and by another task |
+| `vocab-lists` | 6 | what a template makes of the lists of a use: a part for each field and each note, a condition over them, their names and types, a note that stands on a use more than once |
 | `vocab-errors` | 4 | `error` of `libs/errors`: raised by a guard and by `fail` with data, its code, cause, fix and status, the default status by where it is raised |
 | `vocab-ml-hash` | 13 | which of 10,000 parts a key is in, and on which side of a share: `ml.bucket` and `ml.is_for_training`, held to values of another program |
 | `vocab-ml-gate` | 6 | `dataset` of `libs/ml`: sides by a field and by a computed key, one without `@split`, `accuracy` in a guard that lets a model in only if it is better, and a law that nothing worse goes live |

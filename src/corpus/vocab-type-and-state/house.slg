@@ -1,0 +1,23 @@
+// A kind whose use is a type and a state of one name: the shape of a row, and the rows.
+@why("rows of one shape, each by its number")
+@allows(module)
+kind table(data: List[Field]) {
+  pub type this(data);
+
+  state this: Map[Int, this];
+
+  pub state puts: Int = 0;
+
+  @why("a row goes in once")
+  @uses(this[at].write, this.puts.write)
+  @guard(not (at in this) else Occupied)
+  pub rule put(at: Int, row: this) = {
+    this[at] = row;
+    this.puts = this.puts + 1;
+  }
+
+  pub fn count(rows: Map[Int, this]) -> Int = rows.size;
+
+  law keeps(t: Trace[this.put]) =
+    t.steps.all(s => s.before.this.keys.all(k => s.after.this[k] == s.before.this[k]));
+}

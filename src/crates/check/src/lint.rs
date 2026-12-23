@@ -196,6 +196,10 @@ fn effects_unused<'p>(
     out: &mut Vec<Diag>,
 ) {
     for ((info, uses), e) in decls {
+        // What a kind says of every use may be wider than one of them.
+        if info.uses_span.is_some_and(|at| !info.wrote(at)) {
+            continue;
+        }
         let inferred = e.labels(p, info.module);
         for u in uses {
             let read = u.strip_suffix(".write").map(|s| format!("{s}.read"));

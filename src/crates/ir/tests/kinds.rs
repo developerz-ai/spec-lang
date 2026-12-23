@@ -157,6 +157,90 @@ fn a_program_is_opened_the_same_each_time_and_grows_with_its_uses() {
     assert_eq!(format!("{:?}", many.expansions), format!("{:?}", again.expansions));
 }
 
+const ROWS: &str = "\
+use vocab;
+@allows(table) @repeats note unique(by: List[Name]);
+@allows(module)
+kind table(data: List[Field]) {
+  pub type this(data);
+  state this: Map[Int, this];
+  @uses(this[at].write) @guard(unique.all(u => not this.values.any(old => u.by.all(f => old.f == row.f))) else Alike)
+  pub rule put(at: Int, row: this) = { this[at] = row; }
+  @each(f in data) pub fn column(rows: List[this]) -> List[f.type] = rows.map(row => row.f);
+  @each(f in data.filter(f => f.optional and f.name != \"id\")) const usual: f.type = f.default;
+  @each(u in unique) pub const alike: Int = [u.by.map(f => 1)].size;
+  pub const width: Int = [data.map(f => 1)].size;
+}
+";
+
+/// One word is the type and the state of a use. Which of them is meant is known by where it stands.
+#[test]
+fn a_type_and_a_state_of_one_use_share_its_name() {
+    let src = "use house;\npub table Seat(row: Int, taken: Bool = false);\n\
+        @uses(Seat[n].write) pub rule take(n: Int) = { Seat[n].taken = true; }\n\
+        fn free(s: Seat) -> Int = match s { Seat(row, taken) => if taken then 0 else row; }\n\
+        @given(Seat -> Map(1 -> Seat(1)), Seat[1].taken -> true)\ntest t = { assert Seat[1] == Seat(1, taken: true); }\n";
+    let p = load(&[("house", ROWS), ("hall", src)]);
+    let parts = ["type Seat", "state Seat", "rule Seat.put", "fn Seat.column_row", "fn Seat.column_taken"];
+    let all = declared(&p, "hall");
+    assert_eq!(all[..5], parts, "{all:?}");
+    assert_eq!(all[5..7], ["const Seat.usual_taken", "const Seat.width"], "{all:?}");
+    let [x] = &p.expansions[..] else { panic!("{:?}", p.expansions) };
+    let (ty, state) = (x.parts[0].1, x.parts[1].1);
+    assert_eq!((x.decl(), p.find_decl("hall.Seat")), (Some(ty), Ok(ty)));
+    assert!(!p.is_part(ty) && p.is_part(state));
+    // Every word of the program is the type's: it is the name of the use.
+    let hall = p.info(ty).span.file;
+    let words = p.names.iter().filter(|n| n.span.file == hall && p.snippet(n.span) == "Seat");
+    let mut meant: Vec<NameTarget> = words.map(|n| n.to).collect();
+    assert_eq!(meant.len(), 10, "{meant:?}");
+    meant.dedup();
+    assert_eq!(meant, [NameTarget::Decl(ty)]);
+    let twice = [
+        "type Seat(row: Int);\nstate Seat: Map[Int, Int];",
+        "use house;\ntable Seat(row: Int);\nstate Seat: Int = 0;",
+        "use house;\nstate Seat: Int = 0;\ntable Seat(row: Int);",
+        "use house;\ntable Seat(row: Int);\ntable Seat(row: Int);",
+    ];
+    for src in twice {
+        let failure = try_load(&[("house", ROWS), ("hall", src)]).map(|_| ()).unwrap_err();
+        assert!(failure.errors.iter().any(|e| e.code == "E-NAME-AMBIG"), "{src}\n{}", failure.render());
+    }
+}
+
+#[test]
+fn a_child_is_copied_for_each_item_of_a_list() {
+    let load_hall = |src: &str| load(&[("house", ROWS), ("hall", &format!("use house;\n{src}\n"))]);
+    let roles = |p: &Program| p.expansions[0].parts.iter().map(|(role, _)| role.clone()).collect::<Vec<_>>();
+    let p = load_hall("@unique(row, n) @unique(who) table Seat(row: Int, n: Int = 1, who: Text = \"\");");
+    let want = [
+        "",
+        "",
+        "put",
+        "column_row",
+        "column_n",
+        "column_who",
+        "usual_n",
+        "usual_who",
+        "alike_row_n",
+        "alike_who",
+        "width",
+    ];
+    assert_eq!(roles(&p), want);
+    let size = |name: &str| {
+        let DeclRef::Const(c) = p.find_decl(name).unwrap() else { panic!("{name}") };
+        let mut items = None;
+        visit::walk_expr(&p, &p.constant(c).value, &mut |e| {
+            if let ExprKind::List(all) = &e.kind {
+                items = Some(all.len());
+            }
+        });
+        items
+    };
+    assert_eq!(["Seat.width", "Seat.alike_row_n", "Seat.alike_who"].map(size), [Some(3), Some(2), Some(1)]);
+    assert_eq!(roles(&load_hall("table Seat;")).len(), 4, "without fields and notes no copy");
+}
+
 /// The library `errors`, whose default status asks where the program raises an error.
 #[test]
 fn where_an_error_is_raised_is_known() {

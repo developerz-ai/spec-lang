@@ -208,12 +208,11 @@ impl<'p> Identities<'p> {
     fn of(p: &'p Program, moves: &Moves) -> Self {
         let decls = p.modules.iter().flat_map(|m| m.decls.iter().copied());
         let id = |d: DeclRef| moves.id_of(&p.qualified(p.info(d)));
-        // A part of a use of a kind goes with the use, whose name begins its own.
-        let part = |d: DeclRef, x: &Expansion| match &p.info(d).origin {
-            Some(o) if !o.role.is_empty() => {
-                let of = moves.id_of(&format!("{}.{}", p.module(x.module).name, x.name));
-                format!("{of}.{}", o.role)
-            }
+        // A part of a use of a kind goes with the use. The state that has the name of a type says what it is.
+        let part = |d: DeclRef, x: &Expansion| match (x.decl(), &p.info(d).origin) {
+            (Some(of), _) if of == d => id(d),
+            (Some(of), Some(o)) if o.role.is_empty() => format!("{}#{}", id(of), p.kind_of(d)),
+            (Some(of), Some(o)) => format!("{}.{}", id(of), o.role),
             _ => id(d),
         };
         Identities {
@@ -271,9 +270,12 @@ impl<'p> Identities<'p> {
         if let Some(origin) = &info.origin {
             // The parts of one use of a kind have one text. The kind, a word of it, is among the pieces.
             pieces.push(Piece::Text(origin.role.as_str().into()));
+            pieces.push(Piece::Text(p.kind_of(d).into()));
         }
         let runs = lexed.has("cases").then(|| self.encode(&lexed.but(&["why", "cases"], cx), d).hash());
-        let name = p.qualified(info);
+        // The state that has the name of a type is found as its own, and the name alone is the type.
+        let twin = info.origin.as_ref().is_some_and(|o| o.role.is_empty()) && p.is_part(d);
+        let name = if twin { format!("{}#{}", p.qualified(info), p.kind_of(d)) } else { p.qualified(info) };
         let id = self.id(d).to_string();
         let says = self.encode(&pieces, d);
         let body = says.hash();

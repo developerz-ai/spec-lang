@@ -362,7 +362,9 @@ impl Before {
             }
         }
         for e in &request.edits {
-            let brings = |name: &String| e.change.with().is_some_and(|w| w.contains(name.rsplit('.').next().unwrap()));
+            // `this#state` is written `this`.
+            let word = |name: &str| name.rsplit('.').next().unwrap().trim_end_matches("#state").to_string();
+            let brings = |name: &String| e.change.with().is_some_and(|w| w.contains(&word(name)));
             left.retain(|name, _| !brings(name));
         }
         if left.is_empty() { Ok(()) } else { Err(format!("new declarations: {:?}", left.keys())) }

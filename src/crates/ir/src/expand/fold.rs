@@ -9,9 +9,11 @@
 //! | `status.code` | the argument `code` of the use's note `@status`, a note that `@allows` the kind |
 //!
 //! `given(status)` and `path(this)` are known, and so is what `if`, `and`, `or`, `not`, `implies`, `==` and `!=` make of
-//! known values: an `if` on one keeps the branch that counts. That is all there is to compute. The rest of a template is
-//! copied as it stands.
+//! known values: an `if` on one keeps the branch that counts. The fields of a use, the uses of a note on it and the names
+//! a note lists are lists that are known too ([`super::list`]). That is all there is to compute. The rest of a template
+//! is copied as it stands.
 
+use super::list::label;
 use super::template::{Template, UseBody, article};
 use super::{CORE_KINDS, Words};
 use crate::error::IrError;
@@ -27,7 +29,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 /// The kinds a template may hold: what declares something that runs, or is read.
-const CHILDREN: [&str; 8] = ["type", "const", "state", "fn", "rule", "law", "test", "event"];
+const CHILDREN: [&str; 9] = ["type", "const", "state", "fn", "rule", "task", "law", "test", "event"];
 
 /// One use of a kind, being opened.
 pub(super) struct Opening<'a, 't> {
@@ -37,41 +39,44 @@ pub(super) struct Opening<'a, 't> {
     module: ModuleId,
     of: &'t Decl,
     /// Its notes that the kind reads, by who declares the note and its name.
-    notes: BTreeMap<(ModuleId, &'t str), &'t Note>,
+    notes: BTreeMap<(ModuleId, &'t str), Vec<usize>>,
     read: Vec<usize>,
     natives: RefCell<Vec<(Span, Native)>>,
+    /// What the copies of a child and the questions about a list call the item they are at, innermost last.
+    items: RefCell<Vec<(String, Part)>>,
 }
 
 /// What an expression of a template is once it is opened.
-enum Part {
+#[derive(Clone, Debug)]
+pub(super) enum Part {
     /// Code of the program.
     Code(Expr),
     /// Known here, and as code this literal.
     Known(Known, Expr),
-    /// The fields of the use, of which there is no value.
-    Fields,
+    /// A field of the use, by its place. As code it is its name.
+    Field(usize),
+    /// A note of the use, by its place among those the use has.
+    Note(usize),
+    /// Of any of these. There is no value of it: its items stand where parameters or arguments do.
+    List(Vec<Part>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Known {
+pub(super) enum Known {
     Bool(bool),
     Text(String),
 }
 
 impl Part {
-    fn bool(value: bool, span: Span) -> Part {
+    pub(super) fn bool(value: bool, span: Span) -> Part {
         Part::Known(Known::Bool(value), Expr::new(ExprKind::Name(value.to_string()), span))
     }
 
-    /// As code, of what stands at `at` in the template.
-    fn code(self, at: Span) -> R<Expr> {
-        match self {
-            Part::Code(e) | Part::Known(_, e) => Ok(e),
-            Part::Fields => Err(form(
-                at,
-                "the data of a use stands where parameters or arguments do: `fn cause(data)`, `this(data)`",
-            )),
-        }
+    pub(super) fn text(text: &str, span: Span) -> Part {
+        let quoted = quote(text);
+        let raw = quoted.trim_matches('"').to_string();
+        let lit = TextLit { prefix: None, raw, raw_offset: span.lo, span };
+        Part::Known(Known::Text(text.to_string()), Expr::new(ExprKind::Text(lit), span))
     }
 }
 
@@ -85,6 +90,7 @@ impl<'a, 't> Opening<'a, 't> {
             notes: BTreeMap::new(),
             read: Vec::new(),
             natives: RefCell::default(),
+            items: RefCell::default(),
         };
         for (i, n) in of.notes.iter().enumerate() {
             if let Some((by, note)) =
@@ -92,8 +98,7 @@ impl<'a, 't> Opening<'a, 't> {
                 && stands_on(note, template.name())
             {
                 opening.read.push(i);
-                // A second one is refused with the types of its arguments.
-                opening.notes.entry((by, note.name.name.as_str())).or_insert(n);
+                opening.notes.entry((by, note.name.name.as_str())).or_default().push(i);
             }
         }
         opening
@@ -102,9 +107,14 @@ impl<'a, 't> Opening<'a, 't> {
     /// The children of the template, opened, with the notes of the use that are not the kind's on the one named `this`.
     pub(super) fn parts(self) -> R<super::Parts> {
         let mut parts: Vec<(String, Decl)> = Vec::new();
-        for child in self.template.children {
-            let Some((role, decl)) = self.child(child)? else { continue };
-            if parts.iter().any(|(r, _)| *r == role) {
+        for (child, role, decl) in self.children()? {
+            // `pub type this(data); state this: Map[Int, this];`: a type and a state of one use may be called alike.
+            let kinds = |d: &Decl| [d.kind.dotted(), decl.kind.dotted()];
+            let alike = |d: &Decl| {
+                let both = kinds(d);
+                role.is_empty() && ["type", "state"].iter().all(|k| both.iter().any(|b| b == k))
+            };
+            if parts.iter().any(|(r, d)| *r == role && !alike(d)) {
                 return Err(form(
                     child.name.span,
                     format!("two declarations of this kind are called `{}`", child.name.name),
@@ -137,8 +147,66 @@ impl<'a, 't> Opening<'a, 't> {
         Ok(super::Parts { parts, read: self.read, natives: self.natives.into_inner() })
     }
 
-    /// A child with its role; `None` when `@when` leaves it out.
-    fn child(&self, d: &Decl) -> R<Option<(String, Decl)>> {
+    /// Every child with its role, in the order of the template: `@each` copies one, `@when` leaves one out.
+    fn children(&self) -> R<Vec<(&'t Decl, String, Decl)>> {
+        let mut out = Vec::new();
+        for child in self.template.children {
+            let Some((name, items)) = self.each(child)? else {
+                out.extend(self.child(child, "")?.map(|(role, d)| (child, role, d)));
+                continue;
+            };
+            for (i, item) in items.iter().enumerate() {
+                // `Task.unique_owner_title`: called by the item, or by its place where that has no name.
+                let of = label(self, item).unwrap_or_else(|| (i + 1).to_string());
+                let copy = self.at(name, item.clone(), || self.child(child, &of))?;
+                out.extend(copy.map(|(role, d)| (child, role, d)));
+            }
+        }
+        Ok(out)
+    }
+
+    /// `@each(u in unique)`: what the copies of `d` call an item, and the list.
+    fn each<'d>(&self, d: &'d Decl) -> R<Option<(&'d str, Vec<Part>)>> {
+        let is_each = |n: &&Note| {
+            self.words.native(self.template.module, &n.path.dotted()) == Some(Native::Expand(ExpandOp::Each))
+        };
+        let mut all = d.notes.iter().filter(is_each);
+        let Some(n) = all.next() else { return Ok(None) };
+        let takes = || form(n.span, format!("`@{0}` takes an item and a list: `@{0}(f in data)`", n.path.dotted()));
+        let [Arg { name: None, value, .. }] = n.args.as_deref().unwrap_or(&[]) else { return Err(takes()) };
+        let ExprKind::Compare(item, rest) = &value.kind else { return Err(takes()) };
+        let [(CmpOp::In, list)] = rest.as_slice() else { return Err(takes()) };
+        let Some(name) = item.as_name() else { return Err(takes()) };
+        self.binds(&Ident { name: name.to_string(), span: item.span })?;
+        let Some(items) = self.list(list)? else {
+            return Err(form(
+                list.span,
+                "a list that is known where a use stands: its data, a note, what a note lists",
+            ));
+        };
+        if let Some(second) = all.next() {
+            return Err(IrError::unsupported(second.span, "copies of copies"));
+        }
+        if d.name.name == "this" && items.len() > 1 {
+            return Err(form(d.name.span, "a use declares one `this`: give the copies a name of their own"));
+        }
+        Ok(Some((name, items)))
+    }
+
+    /// `f` where `name` is `item`.
+    pub(super) fn at<T>(&self, name: &str, item: Part, f: impl FnOnce() -> R<T>) -> R<T> {
+        self.items.borrow_mut().push((name.to_string(), item));
+        let out = f();
+        self.items.borrow_mut().pop();
+        out
+    }
+
+    pub(super) fn item(&self, name: &str) -> Option<Part> {
+        self.items.borrow().iter().rev().find(|(n, _)| n == name).map(|(_, item)| item.clone())
+    }
+
+    /// A child with its role, of the copy `of`; `None` when `@when` leaves it out.
+    fn child(&self, d: &Decl, of: &str) -> R<Option<(String, Decl)>> {
         let kind = d.kind.dotted();
         if !CORE_KINDS.contains(&kind.as_str()) {
             return Err(IrError::unsupported(d.kind.span, format!("the kind `{kind}` in the template of another")));
@@ -156,7 +224,8 @@ impl<'a, 't> Opening<'a, 't> {
         let mut notes = Vec::new();
         for n in &d.notes {
             match self.words.native(self.template.module, &n.path.dotted()) {
-                None => notes.push(self.note(n)?),
+                None => notes.push(self.opened_note(n)?),
+                Some(Native::Expand(ExpandOp::Each)) => {}
                 Some(Native::Expand(ExpandOp::When)) => {
                     let [Arg { name: None, value, .. }] = n.args.as_deref().unwrap_or(&[]) else {
                         return Err(form(n.span, format!("`@{}` takes one condition", n.path.dotted())));
@@ -174,7 +243,11 @@ impl<'a, 't> Opening<'a, 't> {
                 }
             }
         }
-        let role = if d.name.name == "this" { String::new() } else { d.name.name.clone() };
+        let role = match (d.name.name.as_str(), of) {
+            ("this", _) => String::new(),
+            (name, "") => name.to_string(),
+            (name, of) => format!("{name}_{of}"),
+        };
         let name = if role.is_empty() { self.of.name.name.clone() } else { format!("{}.{role}", self.of.name.name) };
         let result = match &d.result {
             Some(r) => Some(ResultType { sep: r.sep, ty: self.code(&r.ty)? }),
@@ -216,7 +289,7 @@ impl<'a, 't> Opening<'a, 't> {
             }
             self.binds(&p.name)?;
             out.push(Param {
-                notes: p.notes.iter().map(|n| self.note(n)).collect::<R<_>>()?,
+                notes: p.notes.iter().map(|n| self.opened_note(n)).collect::<R<_>>()?,
                 name: p.name.clone(),
                 ty: p.ty.as_ref().map(|t| self.code(t)).transpose()?,
                 default: p.default.as_ref().map(|d| self.code(d)).transpose()?,
@@ -226,12 +299,12 @@ impl<'a, 't> Opening<'a, 't> {
         Ok(out)
     }
 
-    fn note(&self, n: &Note) -> R<Note> {
+    fn opened_note(&self, n: &Note) -> R<Note> {
         Ok(Note { args: n.args.as_ref().map(|a| self.args(a)).transpose()?, ..n.clone() })
     }
 
     /// A name the template gives something of its own: not one that it has for a part of the use.
-    fn binds(&self, name: &Ident) -> R<()> {
+    pub(super) fn binds(&self, name: &Ident) -> R<()> {
         if self.is_taken(&name.name) {
             let what = format!("`{}` is a part of the use here, so nothing else goes by that name", name.name);
             return Err(form(name.span, what));
@@ -245,7 +318,8 @@ impl<'a, 't> Opening<'a, 't> {
             UseBody::Of => name == "body",
             UseBody::Own(own) => name == "body" || name == own,
         };
-        name == "this" || body || self.template.data == Some(name) || self.note_named(name).is_some()
+        let ours = name == "this" || body || self.template.data == Some(name);
+        ours || self.note_named(name).is_some() || self.item(name).is_some()
     }
 
     /// The note that the template calls `name`: one that may stand on a use.
@@ -254,23 +328,50 @@ impl<'a, 't> Opening<'a, 't> {
     }
 
     fn code(&self, e: &Expr) -> R<Expr> {
-        self.part(e)?.code(e.span)
+        self.as_code(self.part(e)?, e.span)
+    }
+
+    /// `part` as code, of what stands at `at` in the template.
+    pub(super) fn as_code(&self, part: Part, at: Span) -> R<Expr> {
+        match part {
+            Part::Code(e) | Part::Known(_, e) => Ok(e),
+            Part::Field(i) => Ok(self.field_name(i, at)),
+            Part::Note(_) => Err(form(at, "a note of a use is no value: `u.by` is its argument `by`")),
+            Part::List(_) => Err(form(
+                at,
+                "the data of a use stands where parameters or arguments do: `fn cause(data)`, `this(data)`",
+            )),
+        }
+    }
+
+    pub(super) fn field(&self, i: usize) -> Option<&'t Param> {
+        self.of.params.as_deref()?.get(i)
+    }
+
+    fn field_name(&self, i: usize, at: Span) -> Expr {
+        let name = self.field(i).map(|p| p.name.clone()).unwrap_or(Ident { name: String::new(), span: at });
+        Expr::new(ExprKind::Name(name.name), name.span)
     }
 
     fn boxed(&self, e: &Expr) -> R<Box<Expr>> {
         self.code(e).map(Box::new)
     }
 
-    fn part(&self, e: &Expr) -> R<Part> {
+    pub(super) fn part(&self, e: &Expr) -> R<Part> {
         let span = e.span;
         let kind = match &e.kind {
             ExprKind::Name(name) => return self.name(name, span),
             ExprKind::Text(t) => return self.text(t, e),
-            ExprKind::Field(of, name) => match of.as_name().and_then(|n| self.note_named(n)) {
-                Some(note) => return self.argument(note, name).map(Part::Code),
-                None => ExprKind::Field(self.boxed(of)?, self.member(name)),
-            },
+            ExprKind::Field(of, name) => {
+                if let Some(known) = self.known_member(of, name)? {
+                    return Ok(known);
+                }
+                ExprKind::Field(self.boxed(of)?, self.member(name))
+            }
             ExprKind::Call(callee, args) => {
+                if let Some(answer) = self.of_list(callee, args, span)? {
+                    return Ok(answer);
+                }
                 match callee.as_name().and_then(|n| self.words.native(self.template.module, n)) {
                     Some(native) => return self.native(native, callee, args, span),
                     None => ExprKind::Call(self.boxed(callee)?, self.args(args)?),
@@ -279,11 +380,11 @@ impl<'a, 't> Opening<'a, 't> {
             ExprKind::Cond(cond, then, els) => match self.part(cond)? {
                 Part::Known(Known::Bool(holds), _) => return self.part(if holds { then } else { els }),
                 Part::Code(cond) => ExprKind::Cond(Box::new(cond), self.boxed(then)?, self.boxed(els)?),
-                Part::Known(..) | Part::Fields => return Err(form(cond.span, "this is no condition")),
+                _ => return Err(form(cond.span, "this is no condition")),
             },
             ExprKind::Unary(UnOp::Not, x) => match self.part(x)? {
                 Part::Known(Known::Bool(b), _) => return Ok(Part::bool(!b, span)),
-                other => ExprKind::Unary(UnOp::Not, Box::new(other.code(x.span)?)),
+                other => ExprKind::Unary(UnOp::Not, Box::new(self.as_code(other, x.span)?)),
             },
             ExprKind::Binary(op @ (BinOp::And | BinOp::Or | BinOp::Implies), l, r) => {
                 return self.connective(*op, l, r, span);
@@ -295,8 +396,8 @@ impl<'a, 't> Opening<'a, 't> {
                 {
                     return Ok(Part::bool((a == b) == (matches!(op, CmpOp::Eq)), span));
                 }
-                let rest = rest.into_iter().map(|(op, at, x)| Ok((op, x.code(at)?))).collect::<R<_>>()?;
-                ExprKind::Compare(Box::new(left.code(first.span)?), rest)
+                let rest = rest.into_iter().map(|(op, at, x)| Ok((op, self.as_code(x, at)?))).collect::<R<_>>()?;
+                ExprKind::Compare(Box::new(self.as_code(left, first.span)?), rest)
             }
             ExprKind::Num(_) | ExprKind::Hole(_) => e.kind.clone(),
             ExprKind::Group { args, trailing_comma } => match args.as_slice() {
@@ -324,9 +425,19 @@ impl<'a, 't> Opening<'a, 't> {
         Ok(Part::Code(Expr::new(kind, span)))
     }
 
-    /// The word after a dot: `s.this` is the state that the use declares, read from a world.
+    /// The word after a dot: `s.this` is the state that the use declares, read from a world, and `row.f` the field that
+    /// the item `f` names.
     fn member(&self, name: &Ident) -> Ident {
-        if name.name == "this" { self.of.name.clone() } else { name.clone() }
+        if name.name == "this" {
+            return self.of.name.clone();
+        }
+        let named = |e: Expr| Some(Ident { name: e.as_name()?.to_string(), span: e.span });
+        let item = self.item(&name.name).and_then(|item| match item {
+            Part::Code(e) => named(e),
+            Part::Field(i) => named(self.field_name(i, name.span)),
+            Part::Known(..) | Part::Note(_) | Part::List(_) => None,
+        });
+        item.unwrap_or_else(|| name.clone())
     }
 
     fn name(&self, name: &str, span: Span) -> R<Part> {
@@ -334,8 +445,11 @@ impl<'a, 't> Opening<'a, 't> {
         if name == "this" {
             return Ok(Part::Code(Expr::new(ExprKind::Name(of.name.name.clone()), of.name.span)));
         }
+        if let Some(item) = self.item(name) {
+            return Ok(item);
+        }
         if self.template.data == Some(name) {
-            return Ok(Part::Fields);
+            return Ok(Part::List(self.fields()));
         }
         match (self.template.body, &of.tail, &of.result) {
             (UseBody::Own(own), _, Some(r)) if own == name => return Ok(Part::Code(r.ty.clone())),
@@ -384,24 +498,97 @@ impl<'a, 't> Opening<'a, 't> {
         })
     }
 
-    /// `status.code`.
-    fn argument(&self, (by, note): (ModuleId, &'t Decl), param: &Ident) -> R<Expr> {
-        let name = note.name.name.as_str();
+    pub(super) fn is_data(&self, name: &str) -> bool {
+        self.template.data == Some(name)
+    }
+
+    pub(super) fn note(&self, i: usize) -> &'t Note {
+        &self.of.notes[i]
+    }
+
+    /// The fields of the use.
+    pub(super) fn fields(&self) -> Vec<Part> {
+        (0..self.of.params.as_ref().map_or(0, Vec::len)).map(Part::Field).collect()
+    }
+
+    /// The notes of the use that the template calls `name`; `None` where no note is called so.
+    pub(super) fn notes_named(&self, name: &str) -> Option<Vec<Part>> {
+        let (by, note) = self.note_named(name)?;
+        let given = self.notes.get(&(by, note.name.name.as_str()));
+        Some(given.into_iter().flatten().map(|i| Part::Note(*i)).collect())
+    }
+
+    /// `status.code`, `u.by`, `f.name`: what is asked of a note or a field of the use. `None` when `of` is neither.
+    pub(super) fn known_member(&self, of: &Expr, name: &Ident) -> R<Option<Part>> {
+        let Some(word) = of.as_name() else { return Ok(None) };
+        match self.item(word) {
+            Some(Part::Note(i)) => return self.argument(i, name).map(Some),
+            Some(Part::Field(i)) => return self.of_field(i, name).map(Some),
+            Some(_) => return Ok(None),
+            None => {}
+        }
+        match self.notes_named(word).as_deref() {
+            None => Ok(None),
+            // A second one that may not be there is refused with the types of its arguments.
+            Some([Part::Note(i), rest @ ..]) if rest.is_empty() || !self.repeats(word) => {
+                self.argument(*i, name).map(Some)
+            }
+            Some([]) => {
+                let has = self
+                    .note_named(word)
+                    .is_some_and(|(_, note)| note.params.iter().flatten().any(|p| p.name.name == name.name));
+                let what = if has {
+                    format!("this use has no `@{word}`: read its `{}` where `given({word})` holds", name.name)
+                } else {
+                    format!("`@{word}` has no `{}`", name.name)
+                };
+                Err(form(name.span, what))
+            }
+            Some(_) => Err(form(of.span, format!("a use may have `@{word}` more than once: `@each(u in {word})`"))),
+        }
+    }
+
+    /// Whether a use may have the note that the template calls `name` more than once: that note has `@repeats`.
+    fn repeats(&self, name: &str) -> bool {
+        self.note_named(name).is_some_and(|(by, note)| {
+            let says = |n: &Note| self.words.native(by, &n.path.dotted());
+            note.notes.iter().any(|n| says(n) == Some(Native::Expand(ExpandOp::Repeats)))
+        })
+    }
+
+    /// The argument `param` of the note at this place of the use. One that is a list has the items the use writes.
+    fn argument(&self, i: usize, param: &Ident) -> R<Part> {
+        let given = &self.of.notes[i];
+        let word = self.words.note(self.module, &given.path.dotted());
+        let Some((_, note)) = word else { return Ok(Part::List(Vec::new())) };
         let params = note.params.as_deref().unwrap_or(&[]);
         let Some(at) = params.iter().position(|p| p.name.name == param.name) else {
-            return Err(form(param.span, format!("`@{name}` has no `{}`", param.name)));
+            return Err(form(param.span, format!("`@{}` has no `{}`", note.name.name, param.name)));
         };
-        let Some(given) = self.notes.get(&(by, name)) else {
-            let what = format!("this use has no `@{name}`: read its `{}` where `given({name})` holds", param.name);
-            return Err(form(param.span, what));
-        };
-        let names: Vec<&str> = params.iter().map(|p| p.name.name.as_str()).collect();
         let args = given.args.as_deref().unwrap_or(&[]);
+        if params[at].ty.as_ref().is_some_and(is_list) {
+            let rest = args.iter().skip(at).map(|a| Part::Code(a.value.clone()));
+            return Ok(Part::List(rest.collect()));
+        }
+        let names: Vec<&str> = params.iter().map(|p| p.name.name.as_str()).collect();
         let slots = slots(&names, written(args)).unwrap_or_default();
         let arg = slots.iter().position(|slot| *slot == at).map(|i| args[i].value.clone());
         // An argument that is missing or stands nowhere is refused where the notes of the use are read.
         let hole = || Expr::new(ExprKind::Hole(param.clone()), given.span);
-        Ok(arg.or_else(|| params[at].default.clone()).unwrap_or_else(hole))
+        Ok(Part::Code(arg.or_else(|| params[at].default.clone()).unwrap_or_else(hole)))
+    }
+
+    /// `f.name`, a text; `f.type` and `f.default`, as the use has them; `f.given`, whether it has a default.
+    fn of_field(&self, i: usize, asked: &Ident) -> R<Part> {
+        let Some(field) = self.field(i) else { return Ok(Part::List(Vec::new())) };
+        match (asked.name.as_str(), &field.ty, &field.default) {
+            ("name", ..) => Ok(Part::text(&field.name.name, asked.span)),
+            ("type", Some(ty), _) => Ok(Part::Code(ty.clone())),
+            ("optional", _, default) => Ok(Part::bool(default.is_some(), asked.span)),
+            ("default", _, Some(default)) => Ok(Part::Code(default.clone())),
+            ("default", _, None) => Err(form(asked.span, "this field has no default: ask `f.optional` first")),
+            _ => Err(form(asked.span, "a field has `name`, `type`, `optional` and `default`")),
+        }
     }
 
     /// `given(status)`, `path(this)`, `raised(this)`.
@@ -426,10 +613,7 @@ impl<'a, 't> Opening<'a, 't> {
                     return takes("`this`");
                 }
                 let path = format!("{}.{}", self.words.modules[self.module.index()].name, self.of.name.name);
-                let quoted = quote(&path);
-                let raw = quoted.trim_matches('"').to_string();
-                let text = TextLit { prefix: None, raw, raw_offset: span.lo, span };
-                Ok(Part::Known(Known::Text(path), Expr::new(ExprKind::Text(text), span)))
+                Ok(Part::text(&path, span))
             }
             Native::Check(CheckOp::Raised) => {
                 if one != Some("this") {
@@ -455,25 +639,24 @@ impl<'a, 't> Opening<'a, 't> {
                 _ => self.part(r),
             };
         }
-        Ok(Part::Code(Expr::new(ExprKind::Binary(op, Box::new(left.code(l.span)?), self.boxed(r)?), span)))
+        Ok(Part::Code(Expr::new(ExprKind::Binary(op, Box::new(self.as_code(left, l.span)?), self.boxed(r)?), span)))
     }
 
     fn args(&self, args: &[Arg]) -> R<Vec<Arg>> {
         let mut out = Vec::new();
         for a in args {
             let value = self.part(&a.value)?;
-            if let Part::Fields = value {
+            if let Part::List(items) = value {
                 if let Some(label) = &a.name {
-                    return Err(form(label.span, "the data of a use is many arguments, so it has no name"));
+                    return Err(form(label.span, "a list of a use is many arguments, so it has no name"));
                 }
-                out.extend(self.of.params.iter().flatten().map(|p| Arg {
-                    name: None,
-                    value: Expr::new(ExprKind::Name(p.name.name.clone()), p.name.span),
-                    span: p.name.span,
-                }));
+                for item in items {
+                    let value = self.as_code(item, a.value.span)?;
+                    out.push(Arg { name: None, span: value.span, value });
+                }
                 continue;
             }
-            out.push(Arg { name: a.name.clone(), value: value.code(a.value.span)?, span: a.span });
+            out.push(Arg { name: a.name.clone(), value: self.as_code(value, a.value.span)?, span: a.span });
         }
         Ok(out)
     }
@@ -548,4 +731,9 @@ impl<'a, 't> Opening<'a, 't> {
 /// Whether `note` says that it may stand on a declaration of `kind`.
 fn stands_on(note: &Decl, kind: &str) -> bool {
     clauses(&note.notes, "allows").any(|e| e.as_name() == Some(kind))
+}
+
+/// `List[Name]`.
+fn is_list(ty: &Expr) -> bool {
+    matches!(&ty.kind, ExprKind::Index(of, _) if of.as_name() == Some("List"))
 }

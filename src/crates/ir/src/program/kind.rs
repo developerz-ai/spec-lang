@@ -45,15 +45,30 @@ pub struct Expansion {
     pub notes: Vec<NoteUse>,
 }
 
+impl Expansion {
+    /// The declaration that the use is called by: the one named as it is, the type where a state has that name too.
+    pub fn decl(&self) -> Option<DeclRef> {
+        let named = || self.parts.iter().filter(|(role, _)| role.is_empty()).map(|(_, d)| *d);
+        named().find(|d| matches!(d, DeclRef::Type(_))).or_else(|| named().next())
+    }
+}
+
 impl Program {
     /// The use of a kind that `d` came of; `None` when it is written as it is.
     pub fn expansion(&self, d: DeclRef) -> Option<&Expansion> {
         self.expansions.get(self.info(d).origin.as_ref()?.expansion.index())
     }
 
-    /// Whether `d` has a role in a use of a kind, `Taken.status`: the source has it nowhere, only the use.
+    /// Whether one use of a kind stands for both.
+    pub(crate) fn one_use(&self, a: DeclRef, b: DeclRef) -> bool {
+        let of = |d| self.info(d).origin.as_ref().map(|o| o.expansion);
+        of(a).is_some() && of(a) == of(b)
+    }
+
+    /// Whether `d` has a role in a use of a kind, `Taken.status`, or is the state that is called as the type of the use
+    /// is: the source has it nowhere, only the use.
     pub fn is_part(&self, d: DeclRef) -> bool {
-        self.info(d).origin.as_ref().is_some_and(|o| !o.role.is_empty())
+        self.expansion(d).is_some_and(|x| x.decl() != Some(d))
     }
 
     /// The word that the source declares `d` with: `rule`, `task`, and `error` for what a use of that kind declares.

@@ -64,6 +64,8 @@ struct Place {
     /// The name of a note of the language: `@fails` is no test called `fails`. Any other note is recorded.
     in_note: bool,
     in_head: bool,
+    /// Behind the word of its kind, `law unique`: what is declared there, which names nothing else.
+    is_declared: bool,
 }
 
 /// Reads ranges of one declaration, one after the other, into pieces.
@@ -101,6 +103,8 @@ impl<'l, 'p> Reader<'l, 'p> {
                 in_hole: matches!(&toks[..at], [before @ .., mark]
                     if mark.kind == TokenKind::Punct(Punct::Question) && !self.is_whole(before)),
                 in_head,
+                is_declared: matches!(&toks[..at], [.., kind] if kind.kind == TokenKind::Word
+                    && !KEYWORDS.contains(&self.lexed.text(kind.span))),
             };
             match t.kind {
                 TokenKind::Word => {
@@ -191,8 +195,11 @@ impl<'l, 'p> Reader<'l, 'p> {
             Some(NameTarget::Op(_)) => self.push(text.into()),
             None => {
                 self.push(text.into());
-                // `x.name`, `name:` and `?name` never name what a module declares.
-                if !place.after_dot && !place.before_colon && !place.in_hole && !place.in_note {
+                // `x.name`, `name:`, `?name` and `law name` never name what a module declares.
+                let inside = place.after_dot || place.before_colon || place.in_hole || place.in_note;
+                if !inside && place.is_declared {
+                    self.behind_keyword(text);
+                } else if !inside {
                     self.meanings(text);
                 }
             }
@@ -212,6 +219,10 @@ impl<'l, 'p> Reader<'l, 'p> {
             Meaning::Module(m) => Piece::Module(m),
             Meaning::Library(name) => Piece::Library(name),
         }));
+        self.behind_keyword(word);
+    }
+
+    fn behind_keyword(&mut self, word: &str) {
         KEYWORDS.iter().filter_map(|k| word.strip_prefix(k)).for_each(|rest| self.meanings(rest));
     }
 

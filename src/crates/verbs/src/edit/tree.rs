@@ -72,11 +72,15 @@ impl File {
         })
     }
 
-    /// Every declaration with its place and its name in the module, `Bitmap.clear` for one written inside `Bitmap`.
+    /// Every declaration with its place and its name in the module, `Bitmap.clear` for one written inside `Bitmap`. A
+    /// template may call a type and a state `this`: the state is `this#state`.
     fn decls(&self) -> Vec<(Vec<usize>, String)> {
         fn walk(decls: &[ast::Decl], outer: &[usize], prefix: &str, out: &mut Vec<(Vec<usize>, String)>) {
             for (i, d) in decls.iter().enumerate() {
-                let (at, name) = ([outer, &[i]].concat(), format!("{prefix}{}", d.name.name));
+                let is = |d: &ast::Decl, kind: &str| d.kind.dotted() == kind;
+                let twin = is(d, "state") && decls.iter().any(|x| is(x, "type") && x.name.name == d.name.name);
+                let name = format!("{prefix}{}{}", d.name.name, if twin { "#state" } else { "" });
+                let at = [outer, &[i]].concat();
                 out.push((at.clone(), name.clone()));
                 if let ast::Tail::Children(children) = &d.tail {
                     walk(children, &at, &format!("{name}."), out);

@@ -12,7 +12,7 @@ use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::Binding;
 use crate::name::Name;
 use crate::names::NameTarget;
-use crate::program::Module;
+use crate::program::{Expansion, Module};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -134,22 +134,34 @@ impl Lowerer {
         Ok(out)
     }
 
-    /// `tasks.write` of the module's own state, `board.tasks.read` of the state of another, `placed.emit` of an event. A
-    /// module goes by its last name; where several have it, which one a label means is not known.
+    /// `tasks.write` of the module's own state, `board.tasks.read` of the state of another, `placed.emit` of an event,
+    /// `Orders.kept.write` and `board.Orders.kept.write` of a part of a use of a kind. A module goes by its last name;
+    /// where several have it, which one a label means is not known.
     /// Gives the one that is meant, where it is known.
     fn place_label(&self, m: ModuleId, subject: &ast::Expr, verb: &ast::Ident) -> R<Option<DeclRef>> {
-        let (module, name, word) = match &subject.kind {
-            AK::Name(n) => (None, n, subject.span),
-            AK::Field(module, state) => (Some(&**module), &state.name, state.span),
+        let (module, of_use, last) = match &subject.kind {
+            AK::Name(n) => (None, None, ast::Ident { name: n.clone(), span: subject.span }),
+            AK::Field(of, last) => match &of.kind {
+                // `Orders.kept`, where `Orders` is a use of a kind and has that part.
+                AK::Name(u) if self.scopes.member(m, &format!("{u}.{}", last.name)).is_some() => {
+                    (None, Some(ast::Ident { name: u.clone(), span: of.span }), last.clone())
+                }
+                AK::Field(module, u) => (Some(&**module), Some(u.clone()), last.clone()),
+                _ => (Some(&**of), None, last.clone()),
+            },
             _ => return Err(self.no_place(subject)),
         };
+        let word = last.span;
+        let name = &of_use.as_ref().map_or_else(|| last.name.clone(), |u| format!("{}.{}", u.name, last.name));
         let meant = |x: &&Module| match module {
             None => x.id == m,
             Some(e) => x.id != m && e.as_name() == x.name.rsplit('.').next(),
         };
-        let named = self.prog.modules.iter().filter(meant).filter_map(|x| match self.scopes.member(x.id, name) {
-            Some(Binding::Decl(d @ (DeclRef::State(_) | DeclRef::Event(_)))) => Some((x.id, d)),
-            _ => None,
+        let named = self.prog.modules.iter().filter(meant).filter_map(|x| {
+            match self.scopes.as_value(self.scopes.member(x.id, name)?) {
+                Binding::Decl(d @ (DeclRef::State(_) | DeclRef::Event(_))) => Some((x.id, d)),
+                _ => None,
+            }
         });
         let named: Vec<(ModuleId, DeclRef)> = named.collect();
         if named.is_empty() {
@@ -157,7 +169,15 @@ impl Lowerer {
         }
         if let [(owner, decl)] = named[..] {
             module.into_iter().for_each(|e| self.record(e.span, NameTarget::Module(owner)));
-            self.record(word, NameTarget::Decl(decl));
+            // The word of a use of a kind means its type, also where it is the state.
+            let named = self.prog.expansion(decl).and_then(Expansion::decl).unwrap_or(decl);
+            match &of_use {
+                None => self.record(word, NameTarget::Decl(named)),
+                Some(u) => {
+                    self.record(u.span, NameTarget::Decl(named));
+                    self.record(word, NameTarget::Decl(decl));
+                }
+            }
         }
         let does = |d: &DeclRef| match d {
             DeclRef::Event(_) => verb.name == "emit",

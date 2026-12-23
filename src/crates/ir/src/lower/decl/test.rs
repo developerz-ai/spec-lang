@@ -102,7 +102,7 @@ impl Lowerer {
     /// `seats[1]`: a state of this module, and the way into it. `None`: it is no state.
     fn given_place(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Option<Place>> {
         if let Some(found) = self.binding_of(cx, e) {
-            let Binding::Decl(DeclRef::State(state)) = found? else { return Ok(None) };
+            let Binding::Decl(DeclRef::State(state)) = self.scopes.as_value(found?) else { return Ok(None) };
             let owner = self.prog.state(state).info.module;
             if owner != cx.module {
                 let owner = self.prog.module(owner).name.clone();

@@ -32,7 +32,7 @@ impl Lowerer {
     }
 
     pub(super) fn lower_binding(&mut self, cx: &mut Cx, b: Binding, n: &str, span: Span) -> R<Expr> {
-        let kind = match b {
+        let kind = match self.scopes.as_value(b) {
             Binding::Decl(DeclRef::Const(c)) => ExprKind::Const(c),
             Binding::Decl(DeclRef::State(s)) => {
                 if cx.body == BodyKind::Claim {

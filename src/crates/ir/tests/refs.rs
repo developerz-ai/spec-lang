@@ -54,16 +54,22 @@ fn the_graph_is_what_the_words_say() {
             let own = |to: &DeclRef| p.info(*to).module != ModuleId(0) && to != d;
             let graph: BTreeSet<DeclRef> = to.filter(own).collect();
             let rules = rules_of(&p, &named);
+            // The state that has the name of a type is named by it.
+            let use_of = |to: &DeclRef| {
+                p.expansion(*to).and_then(Expansion::decl).filter(|d| p.info(*d).name == p.info(*to).name)
+            };
             for to in &graph {
-                assert!(named.contains(to) || rules.contains(to), "{name}: no word names {}", p.info(*to).name);
+                let is_named = named.contains(to) || use_of(to).is_some_and(|d| named.contains(&d));
+                assert!(is_named || rules.contains(to), "{name}: no word names {}", p.info(*to).name);
             }
             // A rule set is gone from the IR of a trace, and an effect of `@uses` is not in the IR of a body.
             // A word may be named in a note alone, `@store(file("x"))`, which is data.
             for to in named.difference(&graph).filter(|to| own(to) && !p.is_word(**to)) {
                 let set = matches!(to, DeclRef::Type(t) if matches!(p.ty(*t).def, TypeDef::Rules(_)));
                 let effect = matches!(to, DeclRef::State(_) | DeclRef::Event(_));
-                // `Taken.status` names the use too, and leans on that part.
-                let of_part = p.expansion(*to).is_some_and(|x| x.parts.iter().any(|(_, part)| graph.contains(part)));
+                // `Taken.status` names the use too, and leans on that part. In `@uses(Seat.puts.write)` that is an effect.
+                let leans = |part: &DeclRef| graph.contains(part) || part != to && named.contains(part);
+                let of_part = p.expansion(*to).is_some_and(|x| x.parts.iter().any(|(_, part)| leans(part)));
                 // Where a note may stand is said in words.
                 let place = matches!(to, DeclRef::Kind(_));
                 assert!(set || effect || of_part || place, "{name}: {} is not in the graph", p.info(*to).name);

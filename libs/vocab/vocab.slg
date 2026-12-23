@@ -5,6 +5,14 @@
 @allows(child)
 note when(p: Expr[Bool]) = foreign expand "when";
 
+@why("one copy of this part for each item of a list of the use: `@each(f in data)`; it is called after the item")
+@allows(child)
+note each(item: Expr) = foreign expand "each";
+
+@why("this note may stand on one declaration more than once")
+@allows(note)
+note repeats() = foreign expand "repeats";
+
 @why("does the use carry this note?")
 pub fn given(note: Name) -> Bool = foreign expand "given";
 

@@ -50,9 +50,12 @@ The header mirrors a use: `( )` where a use has fields (one without them has non
 |---|---|
 | `this` | the name of the use. The child named so is what the use declares; after a dot, `s.this`, its state in a world |
 | any other child, `status` | a **part** of the use, `Taken.status`; `pub` where the child and the use both are |
+| a type and a state, both named `this` | one name for both, below |
 | `data` | the fields of the use, where parameters or arguments stand: `fn cause(data)`, `this(data)` |
 | `body` | what stands behind the `=` of the use |
 | `status.code` | the argument of the use's note `@status`, a note that `@allows(error)` |
+| `unique`, a note that `@repeats` | the list of its uses on the use |
+| `u.by`, an argument of type `List[Name]` | the list of the names it wrote |
 
 What a template may ask comes from the library `vocab`, whose words the toolchain knows by symbol and not by name:
 
@@ -62,8 +65,49 @@ What a template may ask comes from the library `vocab`, whose words the toolchai
 | `path(this)` | the module and the name, `"seats.Taken"` |
 | `raised(this)` | where the program raises the error: a set of `"access"`, `"guard"`, `"fail"` |
 | `@when(p)` on a child | the use has this part only where `p` holds |
+| `@each(f in data)` on a child | a copy for each item of a list, below |
+| `@repeats` on a note | it may stand on one declaration more than once |
 
-An `if`, `and`, `or`, `not`, `implies`, `==` and `!=` over what is known is computed, and the branch that does not count is gone: `status.code` stands behind `given(status)`. That is all there is to compute. Everything else is copied, so a template ends, and is as long as itself and the use.
+An `if`, `and`, `or`, `not`, `implies`, `==` and `!=` over what is known is computed, and the branch that does not count is gone: `status.code` stands behind `given(status)`. Of a list, `map`, `filter`, `any`, `all` and `contains` are. That is all there is to compute. Everything else is copied, so a template ends, and is as long as itself and the use.
+
+**One name for a type and its rows.** `entity Seat(row: Int)` is a record and the rows of that shape. A template says so with two children named `this`:
+
+```slg
+use vocab;
+
+@allows(table)
+@repeats
+note unique(by: List[Name]);
+
+@allows(module)
+kind table(data: List[Field]) {
+  pub type this(data);
+
+  state this: Map[Int, this];
+
+  @uses(this[at].write)
+  @guard(unique.all(u => not this.values.any(old => u.by.all(f => old.f == row.f))) else Alike)
+  pub rule put(at: Int, row: this) = {
+    this[at] = row;
+  }
+
+  @each(f in data)
+  pub fn column(rows: List[this]) -> List[f.type] = rows.map(row => row.f);
+}
+```
+
+With `@unique(row, number) table Seat(row: Int, number: Int);` the name `Seat` is the type where a type or a pattern stands and where it is called, `Seat(1, number: 2)`, and the state elsewhere: `Seat[7].row`, `Seat.size`, `@uses(Seat.write)`. Only a use of a kind has this. A `type` and a `state` of one name written by hand are `E-NAME-AMBIG`.
+
+**Lists.** The fields of a use, the uses of a note that `@repeats`, and what a note lists are known. A list has no value: it stands where arguments, parameters or the items of `[..]` do.
+
+| Written | Becomes |
+|---|---|
+| `@each(f in data)` on a child `column` | a part for each field, `Seat.column_row`; for a note, `Seat.unique_row_number`, by the names it lists |
+| `f` | the field's name: `row.f` is `row.number` |
+| `f.name` `f.type` `f.optional` `f.default` | its name as a text, its type, whether it has a default, the default |
+| `data.all(f => p)`, `data.any(f => p)` | `p and p ..`, `p or p ..`, one for each item; `true` and `false` of no item |
+| `data.map(f => e)`, `data.filter(f => p)` | a list; `p` is known |
+| `u.by.contains("row")` | known |
 
 **A name belongs to the file it is written in.** One of the template means what it means in the library, one of the use what it means in the program; neither can take the other's by accident. What a part calls when it runs is in the library's `contract.slg`, an ordinary module: `status_of` above.
 
@@ -75,7 +119,7 @@ A module of a program declares kinds in the same way, for the modules that `use`
 
 ## Not built: a slice of `web`
 
-Notes with children, copies of a child per item of a list, and what describes a vocabulary to others are design:
+Notes with children, and what describes a vocabulary to others, are design. So is `Trace[this]` of a state, every rule that writes it:
 
 ```slg
 use vocab;
@@ -135,7 +179,7 @@ The optimiser cannot use a rule nobody checked, because there is no second place
 
 | Property | Mechanism |
 |---|---|
-| Terminating | a template has no loop and calls nothing; `@each` copies a child once per item of a list the use wrote |
+| Terminating | a template has no loop and calls nothing; `@each`, `all` and `any` copy once per item of a list the use wrote |
 | Stratified | an expansion may emit only core kinds and kinds from vocabularies it `use`s; the `use` graph is acyclic, so depth is bounded |
 | Hygienic | a name means what it means in the file it is written in, the library's or the program's |
 | Ownership | expanded declarations land in the module that wrote the kind, so that module owns any `state` they create and only its rules write it; an expansion cannot add a writer to another module's state |
@@ -232,7 +276,7 @@ Not early: a general UI vocabulary. Presentation code is large and was not shown
 
 ## Limits
 
-- **Only part of this runs.** The toolchain reads kinds, notes and their arguments, triggers, handlers with their pretends, and an app shape, from `libs/<name>/`, and all but the shape from any module of a program. In a template: notes with children, kinds of other libraries, a `handler`, type parameters of a part, `@each` and every note that describes a vocabulary (`@requires` `@explain` `@reads` `@writes` `@bridges`) are refused. Footprints, bridges and versions are design.
+- **Only part of this runs.** The toolchain reads kinds, notes and their arguments, triggers, handlers with their pretends, and an app shape, from `libs/<name>/`, and all but the shape from any module of a program. In a template: notes with children, kinds of other libraries, a `handler`, type parameters of a part, `@each` on a child that has one already, and every note that describes a vocabulary (`@requires` `@explain` `@reads` `@writes` `@bridges`) are refused. Footprints, bridges and versions are design.
 - **A template is not checked before it is used.** A mistake in a kind that no program uses is found by its library's suite, or not at all.
 - **Footprints are coarse.** Eight aspects will produce false overlaps, and two vocabularies can still interfere through shared runtime state that no aspect names. The both-orders check catches only expansion-time interference.
 - **Bridges can multiply.** Worst case is one per pair of writers on an aspect. The mitigation is that most vocabularies only read; whether that holds is unknown until several exist.

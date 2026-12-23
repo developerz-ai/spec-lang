@@ -77,20 +77,41 @@ impl Lowerer {
                 let kinds = &self.prog.module(m).words.kinds;
                 kinds.iter().filter(|k| self.prog.kind(**k).info.name == name.name).count() > 1
             }
-            _ => self.scopes.own[m.index()].insert(name.name.clone(), Binding::Decl(d)).is_some(),
+            _ => match self.scopes.own[m.index()].insert(name.name.clone(), Binding::Decl(d)) {
+                None => false,
+                Some(old) => !self.shares_name(m, old, d, origin.as_ref()),
+            },
         };
         if twice {
             self.err(IrError::error("E-NAME-AMBIG", name.span, format!("{} is declared twice", name.name)));
         }
-        // The word of the use names the part that is named as the use, not those that have a role.
-        if origin.as_ref().is_none_or(|o| o.role.is_empty()) {
+        if let Some(o) = origin {
+            let x = &mut self.prog.expansions[o.expansion.index()];
+            x.parts.push((o.role.clone(), d));
+            // The word of the use names the part that is called so, not those that have a role.
+            let named = x.decl().filter(|_| o.role.is_empty());
+            named.into_iter().for_each(|d| self.record(name.span, NameTarget::Decl(d)));
+            self.prog.info_mut(d).origin = Some(o);
+        } else {
             self.record(name.span, NameTarget::Decl(d));
         }
-        if let Some(o) = origin {
-            self.prog.expansions[o.expansion.index()].parts.push((o.role.clone(), d));
-            self.prog.info_mut(d).origin = Some(o);
-        }
         Some(d)
+    }
+
+    /// Whether `old` and `new`, both called alike in `m`, are the type and the state of one use of a kind. The name is
+    /// bound to the type then, and to the state where a value or a place stands.
+    fn shares_name(&mut self, m: ModuleId, old: Binding, new: DeclRef, origin: Option<&Origin>) -> bool {
+        let (Binding::Decl(old), Some(origin)) = (old, origin) else { return false };
+        let of_one_use = self.prog.info(old).origin.as_ref().is_some_and(|o| o.expansion == origin.expansion);
+        let ((DeclRef::Type(t), DeclRef::State(s)) | (DeclRef::State(s), DeclRef::Type(t))) = (old, new) else {
+            return false;
+        };
+        if of_one_use {
+            self.scopes.stored.insert(t, s);
+            let name = self.prog.ty(t).info.name.clone();
+            self.scopes.own[m.index()].insert(name, Binding::Decl(DeclRef::Type(t)));
+        }
+        of_one_use
     }
 
     fn declare(&mut self, m: ModuleId, decl: &ast::Decl) -> Option<DeclRef> {

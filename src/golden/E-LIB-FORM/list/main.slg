@@ -1,0 +1,15 @@
+use house;
+
+of_size a;
+not_in b(n: Int);
+many_of_one c(n: Int, m: Int);
+
+@key(n)
+@key(m)
+of_none d;
+
+asked e(n: Int);
+no_such f(n: Int);
+unknown g(n: Int);
+usual h(n: Int);
+two i(n: Int);

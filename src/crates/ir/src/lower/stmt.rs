@@ -203,8 +203,9 @@ impl Lowerer {
                 _ => None,
             };
             if let Some(op) = op {
-                // `board.remove(2)` is the rule `remove` of module `board`, not a mutation.
-                if self.module_of(cx, recv).is_none() {
+                // `board.remove(2)` is the rule `remove` of module `board`, `Seat.insert(row)` a part of a use of a kind:
+                // no mutation.
+                if self.module_of(cx, recv).is_none() && self.part_of(cx, recv, m).is_none() {
                     let place = self.lower_place(cx, recv)?;
                     let args = self.lower_positional(cx, args)?;
                     return Ok(Stmt { kind: StmtKind::Mutate { place, op, args }, span });
@@ -237,7 +238,9 @@ impl Lowerer {
                     )
                     .with_note("declare it with `var` to change it")),
                 },
-                Ok(Named::Bind(Binding::Decl(DeclRef::State(st)))) => self.state_place(cx, st, e),
+                Ok(Named::Bind(b)) if let Binding::Decl(DeclRef::State(st)) = self.scopes.as_value(b) => {
+                    self.state_place(cx, st, e)
+                }
                 Ok(_) => Err(IrError::error("E-PLACE-ASSIGN", e.span, format!("`{n}` is not a place"))),
                 Err(why) => Err(self.unresolved(cx, n, e.span, why)),
             },
@@ -246,7 +249,8 @@ impl Lowerer {
                     return self.state_place(cx, st, e);
                 }
                 if let Some(m) = self.module_of(cx, recv) {
-                    return match self.member(m, &name.name, name.span)? {
+                    let member = self.member(m, &name.name, name.span)?;
+                    return match self.scopes.as_value(member) {
                         Binding::Decl(DeclRef::State(st)) => self.state_place(cx, st, e),
                         _ => Err(IrError::error("E-PLACE-ASSIGN", e.span, "not a place")),
                     };

@@ -11,6 +11,7 @@ use crate::lower::names::nearest;
 use crate::lower::note::{NoteScope, clauses, num_of};
 use crate::lower::scope::Binding;
 use crate::names::NameTarget;
+use crate::native::{ExpandOp, Native};
 use crate::program::*;
 use crate::ty::Ty;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, Tail};
@@ -204,6 +205,18 @@ impl Lowerer {
         };
         self.prog.notes[id.index()].meaning = meaning;
         Ok(())
+    }
+
+    /// Whether it has the note that says a declaration may have it more than once: `@repeats` of `vocab`.
+    pub(crate) fn may_repeat(&self, d: DeclRef, decl: &ast::Decl) -> bool {
+        let m = self.prog.info(d).module;
+        decl.notes.iter().any(|n| {
+            // One of two libraries, or of none, is told where the notes of the note are read.
+            let word = self.word_note(m, &n.path.dotted(), n.path.span).ok().flatten();
+            word.is_some_and(|w| {
+                matches!(self.prog.note(w).meaning, Meaning::Native(Native::Expand(ExpandOp::Repeats)))
+            })
+        })
     }
 
     /// `next(after: Time, ..) -> Time`, with the parameters of the note behind the first.

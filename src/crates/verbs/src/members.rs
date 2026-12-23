@@ -4,7 +4,7 @@
 use spec_lang_ir::visit::{
     claims_in, exprs_of, types_of, walk_block, walk_expr, walk_stmts_in_block, walk_stmts_in_expr,
 };
-use spec_lang_ir::{DeclRef, Expr, ExprKind, NameTarget, NameUse, Program, Stmt, StmtKind, TypeId};
+use spec_lang_ir::{DeclRef, Expansion, Expr, ExprKind, NameTarget, NameUse, Program, Stmt, StmtKind, TypeId};
 use spec_lang_syntax::lexer::lex_from;
 use spec_lang_syntax::token::{Punct, Token, TokenKind};
 use spec_lang_syntax::{FileId, Span, ast};
@@ -25,7 +25,10 @@ pub(crate) fn name_states(p: &mut Program) -> bool {
             let span = last_word(e.span, name);
             // `s.this` in the template of a kind means another state in each use.
             if p.snippet(span) == name {
-                found.push(NameUse { span, to: NameTarget::Decl(DeclRef::State(*state)) });
+                let state = DeclRef::State(*state);
+                // The word of a use of a kind means its type, also where it is the state.
+                let of = p.expansion(state).and_then(Expansion::decl).unwrap_or(state);
+                found.push(NameUse { span, to: NameTarget::Decl(of) });
             }
         }
     }

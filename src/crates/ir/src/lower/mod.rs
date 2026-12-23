@@ -352,6 +352,11 @@ impl Lowerer {
         if self.errors.is_empty() {
             self.own_pretends();
             self.each(&of(is_word), |lw, e| lw.lower_meaning(e.d, e.decl));
+            for e in entries {
+                if let DeclRef::Note(n) = e.d {
+                    self.prog.notes[n.index()].repeats = self.may_repeat(e.d, e.decl);
+                }
+            }
         }
     }
 

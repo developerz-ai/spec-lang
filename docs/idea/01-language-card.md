@@ -331,7 +331,7 @@ kind error(data: List[Field]) -> Text {               // error Taken(seat: Int) 
 }
 ```
 
-A child named `this` is what the use declares; any other is `Taken.status`. A name in the kind means what it means there, a name in the use what it means in the program.
+A child named `this` is what the use declares; any other is `Taken.status`. A type and a state may both be `this`: `Seat` is the type where a type or a pattern stands and where it is called, the state elsewhere. `@each(f in data)` copies a child for each item of a list of the use: `column` is `Seat.column_row` for the field `row`. A name in the kind means what it means there, a name in the use what it means in the program.
 
 `contract.slg` holds ordinary declarations, `foreign` ones for a C library, and becomes the module `cli`. `use cli.out;` in a vocabulary offers another library's handler. A note's arguments are checked against its declared types; a `foreign` declaration may state only effects a loaded library declares. Where libraries are found: [`libs/README.md`](../../libs/README.md).
 

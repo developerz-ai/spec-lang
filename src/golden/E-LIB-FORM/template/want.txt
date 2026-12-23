@@ -35,7 +35,7 @@ check   error    8 errors
      |
   26 | kind holds_an_app { app this(rules: []); } //~ E-LIB-FORM
      |                     ^^^
-     = expected type, const, state, fn, rule, law, test, event, found app
+     = expected type, const, state, fn, rule, task, law, test, event, found app
   error[E-LIB-FORM]: `given` takes a note that may stand on an `asks`
     --> <dir>/house.slg:29:32-29:44  in main.h
      |

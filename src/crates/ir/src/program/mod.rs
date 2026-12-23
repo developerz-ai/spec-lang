@@ -242,6 +242,10 @@ impl Program {
             .collect();
         match hits.as_slice() {
             [one] => Ok(*one),
+            // A type and a state of one use: its name is the type's.
+            [one, rest @ ..] if rest.iter().all(|d| self.one_use(*one, *d)) => {
+                Ok(self.expansion(*one).and_then(Expansion::decl).unwrap_or(*one))
+            }
             many => Err(many.iter().map(|d| self.qualified(self.info(*d))).collect()),
         }
     }
@@ -502,6 +506,11 @@ pub struct DeclInfo {
 }
 
 impl DeclInfo {
+    /// Whether the text at `at` is of this declaration, and not of the template of the kind it is a use of.
+    pub fn wrote(&self, at: Span) -> bool {
+        at.file == self.span.file
+    }
+
     /// A declaration named `name`, without notes.
     pub(crate) fn new(module: ModuleId, name: impl Into<String>, span: Span, name_span: Span) -> Self {
         DeclInfo {

@@ -1,6 +1,6 @@
 # 012 A kind is a template
 
-**Status:** accepted, 2026-12-22. Built: kinds of libraries and of a program's own modules, on the engine, the LIR evaluator and four printers; the library [`errors`](../../libs/errors/README.md) is written with one. Not built: notes with children, a kind of others or a `handler` in a template, type parameters of a part, copies per item of a list, `view --as expanded`.
+**Status:** accepted, 2026-12-22. Built: kinds of libraries and of a program's own modules, on the engine, the LIR evaluator and four printers; the library [`errors`](../../libs/errors/README.md) is written with one. Built since: a type and a state of one name, copies per item of a list. Not built: notes with children, a kind of others or a `handler` in a template, type parameters of a part, `view --as expanded`.
 
 **Decision.** The children of a `kind` are the declarations that a use of it stands for, written in the grammar of any module: `kind error(data: List[Field]) -> Text { pub type this(data); pub fn cause(data) -> Text = body; }`. Its header mirrors a use. `this`, the data, `body` and the arguments of the use's notes stand in the template by name; `given(note)` and `path(this)` are known when a use is opened, and an `if` on what is known keeps one branch. Nothing else is computed. A name means what it means in the file it is written in.
 

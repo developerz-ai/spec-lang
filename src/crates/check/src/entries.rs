@@ -164,10 +164,12 @@ fn named_key(p: &Program, d: &RuleDecl, at: Span, n: &Named) -> Option<Edit> {
 }
 
 /// `W-LINT-EFFECT-UNUSED` for a note that is wider than its rule: it says any entry where the rule says which, or it
-/// names one that no write goes to.
+/// names one that no write goes to. What a kind says of every use may be wider than one of them.
 pub(crate) fn lint_entries(p: &Program) -> Vec<Diag> {
     let mut out = Vec::new();
-    for (r, d) in rules(p).filter(|(_, d)| d.info.uses_span.is_some() && d.body.expr().is_some()) {
+    for (r, d) in
+        rules(p).filter(|(_, d)| d.info.uses_span.is_some_and(|at| d.info.wrote(at)) && d.body.expr().is_some())
+    {
         let writes = writes(p, r);
         let all_seen =
             |s| of(&writes, s).all(|w| w.path.iter().all(|x| !matches!(x, Step::At(Key::Unseen | Key::Hidden))));

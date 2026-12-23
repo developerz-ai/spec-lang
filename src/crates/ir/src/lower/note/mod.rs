@@ -25,6 +25,7 @@ use super::cx::R;
 use crate::error::IrError;
 use crate::expand::article;
 use crate::ids::{DeclRef, ModuleId};
+use crate::native::{ExpandOp, Native};
 use crate::program::{Assume, Meaning, NoteUse};
 use args::{Takes, text_of};
 use spec_lang_syntax::Span;
@@ -139,7 +140,11 @@ impl Lowerer {
             }
             let implemented = match (core, word) {
                 (Some(spec), _) => spec.means_on.contains(&kind),
-                (None, note) => note.is_some_and(|n| matches!(self.prog.note(n).meaning, Meaning::Data)),
+                (None, note) => note.is_some_and(|n| match self.prog.note(n).meaning {
+                    Meaning::Data => true,
+                    Meaning::Native(Native::Expand(ExpandOp::Repeats)) => kind == "note",
+                    _ => false,
+                }),
             };
             if !implemented {
                 return Err(IrError::unsupported(n.span, format!("the note `@{name}` on {} `{kind}`", article(kind))));

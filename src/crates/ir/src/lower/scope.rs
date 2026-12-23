@@ -5,7 +5,7 @@
 //! then names bound by `use`, then the core library. A name found both in
 //! this module and through `use` is ambiguous.
 
-use crate::ids::{DeclRef, ModuleId, TypeId};
+use crate::ids::{DeclRef, ModuleId, StateId, TypeId};
 use crate::names::NameTarget;
 use std::collections::BTreeMap;
 
@@ -33,6 +33,8 @@ pub(crate) struct Scopes {
     pub(crate) own: Vec<BTreeMap<String, Binding>>,
     /// Per module: names bound by its `use` items.
     pub(crate) imported: Vec<BTreeMap<String, Binding>>,
+    /// The state that one use of a kind calls as its type: `entity Task(..)` has both. The name is bound to the type.
+    pub(crate) stored: BTreeMap<TypeId, StateId>,
 }
 
 /// Why a lookup failed.
@@ -55,6 +57,16 @@ impl Scopes {
             (Some(a), Some(b)) if a != b => Err(LookupError::Ambiguous),
             (Some(a), _) | (None, Some(a)) => Ok(*a),
             (None, None) => Err(LookupError::Unknown),
+        }
+    }
+
+    /// What a name is where a value or a place stands: of a type that a state is called like, that state.
+    pub(crate) fn as_value(&self, b: Binding) -> Binding {
+        match b {
+            Binding::Decl(DeclRef::Type(t)) => {
+                self.stored.get(&t).map_or(b, |state| Binding::Decl(DeclRef::State(*state)))
+            }
+            _ => b,
         }
     }
 
