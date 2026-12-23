@@ -149,6 +149,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a `law` over two traces | refused | E-TYPE-MISMATCH/law-over-two-traces |
 | time that passes in a trace, `at` of a step; C++ refuses it | yes | world-clock, world-timers |
 | `crash`, `net.drop`, `net.duplicate`, `tasks.drain`, `tasks.dead`; the engine runs them, the printers refuse them | yes | world-crash, world-retry |
+| faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine runs them, the printers refuse such a law | yes | world-faults |
 | `@given` on a law | refused | E-UNSUPPORTED/given-on-a-law |
 | `t.eventually`, `t.within`; `at` of a state of a trace; the engine runs them, the printers refuse them | yes | world-liveness |
 | `t.eventually` in a `fn`, or for something made of the steps | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index |

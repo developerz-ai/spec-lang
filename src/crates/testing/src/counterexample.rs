@@ -6,6 +6,7 @@ use crate::pending::Pending;
 use crate::report::{CheckResult, Status};
 use crate::trace::{Choice, TraceRun};
 use spec_lang_diag::Diag;
+use spec_lang_engine::machine::faults::Planned;
 use spec_lang_engine::watch::Came;
 use spec_lang_engine::{Value, World};
 use spec_lang_world::Digest;
@@ -35,6 +36,8 @@ pub struct BrokenTrace {
     pub start: Option<World>,
     /// What its world draws from.
     pub seed: u64,
+    /// Which of its calls to the outside go wrong, where that was planned.
+    pub faults: Option<Planned>,
     /// What leads to the start of the trace. The law does not see it.
     pub prefix: Vec<Choice>,
     /// What makes the trace: its calls, and when what they cause runs.
@@ -48,7 +51,7 @@ pub struct BrokenTrace {
 impl BrokenTrace {
     pub(crate) fn of(run: TraceRun, others: Vec<(String, Value)>, broke_at: usize) -> Self {
         let (prefix, steps) = (run.before.choices().to_vec(), run.after.choices().to_vec());
-        BrokenTrace { seed: run.seed, start: run.start, prefix, steps, others, broke_at }
+        BrokenTrace { seed: run.seed, faults: run.faults, start: run.start, prefix, steps, others, broke_at }
     }
 }
 

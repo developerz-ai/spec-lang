@@ -116,3 +116,16 @@ pub(super) fn other_params(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, rng: &m
     }
     Ok(out)
 }
+
+/// The set with the arguments of a call in the place of what was drawn, each for the first parameter it is a value of.
+pub(super) fn with_arguments(ctx: &Ctx<'_>, law: &LawDecl, mut set: Others, args: &[Value]) -> Others {
+    let Ok(mut it) = ctx.interp() else { return set };
+    let mut left: Vec<&Value> = args.iter().collect();
+    let asked = law.params.iter().filter(|p| !matches!(p.ty, Ty::Trace(_)));
+    for (p, (_, drawn)) in asked.zip(&mut set) {
+        if let Some(at) = left.iter().position(|v| matches!(it.conform_whole(v, &p.ty), Ok(None))) {
+            *drawn = left.remove(at).clone();
+        }
+    }
+    set
+}

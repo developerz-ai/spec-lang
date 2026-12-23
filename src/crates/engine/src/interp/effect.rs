@@ -32,15 +32,13 @@ impl Interp<'_> {
     fn perform(&mut self, e: Effect, args: Vec<Value>, span: spec_lang_syntax::Span) -> Halted<Value> {
         match self.prog.effect_op(e) {
             Some(HandlerOp { native: Some(op), .. }) => self.native(*op, args, span),
-            Some(HandlerOp { kind: OpKind::Task, fails, .. }) => {
-                self.outside(fails.as_deref(), |it| it.pretend(e, args.clone(), span))
-            }
+            Some(op @ HandlerOp { kind: OpKind::Task, .. }) => self.outside(e, op, args, span),
             _ => self.pretend(e, args, span),
         }
     }
 
     /// The arm of the handler's pretend.
-    fn pretend(&mut self, e: Effect, args: Vec<Value>, span: spec_lang_syntax::Span) -> Halted<Value> {
+    pub(crate) fn pretend(&mut self, e: Effect, args: Vec<Value>, span: spec_lang_syntax::Span) -> Halted<Value> {
         let prog = self.prog;
         let name = prog.effect_name(e);
         let (Some(installed), Some(op)) = (self.machine.installed.get(&e.handler), prog.effect_op(e)) else {

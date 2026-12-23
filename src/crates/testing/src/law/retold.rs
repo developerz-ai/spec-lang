@@ -3,7 +3,7 @@
 use super::Law;
 use crate::counterexample::BrokenTrace;
 use crate::scenario::Ctx;
-use crate::trace::{Choice, Clock, Part, replay};
+use crate::trace::{Beside, Choice, Part, replay};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::LawId;
@@ -41,10 +41,10 @@ pub fn retold(program: &Checked, cfg: Config, law: LawId, t: &BrokenTrace) -> Re
         let what = format!("`{}` is of no trace", program.prog.law(law).info.name);
         Diag::new(Severity::Error, "E-RUNTIME", what)
     })?;
-    let run = replay(&ctx, &moves, &t.start, t.seed, &t.prefix, &t.steps)?;
+    let run = replay(&ctx, &moves, &t.start, t.seed, t.faults, &t.prefix, &t.steps)?;
     let told = |part: &Part, all: &[(Rc<Event>, Value)]| {
-        let of = |(choice, made, clock): (&Choice, std::ops::Range<usize>, &Clock)| {
-            let (caused, first, by) = (choice.call().is_none(), made.start, clock.by);
+        let of = |(choice, made, beside): (&Choice, std::ops::Range<usize>, &Beside)| {
+            let (caused, first, by) = (choice.call().is_none(), made.start, beside.by);
             let steps = made.clone().zip(all.get(made).unwrap_or_default());
             steps.map(move |(i, (event, reply))| RetoldStep {
                 event: event.clone(),

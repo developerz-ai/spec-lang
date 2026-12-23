@@ -33,7 +33,7 @@ mod wait;
 use crate::value::{Event, Failure, Value};
 use crate::world::{FlowPlace, World};
 use clock::Tie;
-use faults::Faults;
+use faults::{Faults, Wrong};
 use policy::Policy;
 use preempt::Preempt;
 use spec_lang_ir::{FlowId, HandlerId, OK_TAG, Over, PretendId, RuleId};
@@ -60,6 +60,10 @@ pub struct Machine {
     pub refused: Vec<(Event, Rc<Failure>)>,
     /// What was due together in a trace, for the text of a counterexample.
     pub ties: Vec<Tie>,
+    /// The calls to the outside that went wrong in a trace, for the same.
+    pub wrong: Vec<Wrong>,
+    /// Of each call to the outside so far whether it can be lost, where what goes wrong is planned.
+    pub outside: Vec<bool>,
     /// What `@within` says of the attempt under way, once it is past its time.
     pub(crate) over: Option<Over>,
     /// The last call that was refused, and by what: the failure says it only to who may know.

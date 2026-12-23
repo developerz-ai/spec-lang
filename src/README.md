@@ -701,6 +701,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 53. **`@within` of a task.** Counted for each try, from its first turn, and asked before each new step; `over: stop` ends a task without a result. The default, which only reports, is refused until a report says it (`crates/ir/src/lower/decl/task.rs`).
 54. **The numbers of runs.** A run without a key is called `#n` in `tasks.dead`, by the number of its start among all starts, those of calls in a test included.
 55. **What a fair end is.** The card says that `eventually` and `within` assume fair scheduling. Chosen: after the last step nobody calls, no fault comes and of several things the first runs; the watch ends when nothing can change, after 1000 things that fell due, or 10,000 where the law says for how long it asks (`crates/testing/src/tail.rs`). A law that is open then is `F-BLOCKED`. It is asked of the whole trace and not of each prefix, so its traces are drawn with any length up to `--steps`.
+56. **Which faults are derived.** Doc 06 asks for a crash, a lost reply and a second trigger for every task. Chosen: four runs of the traced rules, each followed alone and then again with one fault at each of its first eight calls to the outside, an outage from each on among them; `crash` only where the law traces it (`crates/testing/src/faults.rs`). They are counted apart from the drawn traces.
 
 ## Limits
 

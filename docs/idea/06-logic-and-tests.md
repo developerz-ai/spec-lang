@@ -256,7 +256,7 @@ The default world is simulated and seeded, so every run replays. A handler is **
 
 ## Testing a task
 
-A `rule` is atomic: nothing to interrupt. A `task` is a **run** with one key, made of **attempts** made of steps. The interpreter enumerates three faults for every task with nothing written: a crash at each gap and inside each call, a lost reply, a duplicate trigger. The author writes what must survive.
+A `rule` is atomic: nothing to interrupt. A `task` is a **run** with one key, made of **attempts** made of steps. The interpreter enumerates faults for every task that calls out, with nothing written: a lost reply, a lost request, an outage from each call on, a crash inside each call where the law traces `crash`, a duplicate trigger. A crash between two steps loses nothing, so the drawn traces are enough for it. The author writes what must survive.
 
 | Event | Finished steps | Key |
 |---|---|---|
@@ -316,7 +316,7 @@ test duplicate_trigger = {
 | crash between two rules | the state between them is visible to other rules | no law forbids that state |
 | `all` or `race` in a task | every completion order | no reply depends on which finished first |
 
-In a trace, `capture` is a whole run, retries included. Crash points are enumerated up to a small trace, so this is `bounded(k)`. The `@assume` stays `assumed`, listed in every report. Without `exhausted: give_up` the law is refuted by five unreachable replies: an order that is neither captured nor failed.
+In a trace, `capture` is a whole run, retries included. What is enumerated is one fault at each of the first eight calls of four runs, each run alone. The evidence counts these traces apart from the drawn ones, `16 more with a planned fault`, and calls neither `bounded`. The `@assume` stays `assumed`, listed in every report. Without `exhausted: give_up` the law is refuted by five unreachable replies: an order that is neither captured nor failed.
 
 ## Holes run
 

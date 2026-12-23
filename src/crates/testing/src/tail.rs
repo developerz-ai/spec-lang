@@ -6,6 +6,7 @@ use crate::scenario::{Ctx, halt_diag};
 use spec_lang_diag::Diag;
 use spec_lang_engine::Interp;
 use spec_lang_engine::machine::clock::Waits;
+use spec_lang_engine::machine::policy::Outside;
 use spec_lang_engine::value::{Snapshot, Tail};
 use spec_lang_world::choice::Picks;
 use std::collections::BTreeSet;
@@ -20,7 +21,7 @@ pub(crate) fn tail(ctx: &Ctx<'_>, it: &mut Interp<'_>, index: usize, horizon: Op
     let stopped = |h| halt_diag(ctx.prog, h, None);
     it.machine.picks = Picks::First;
     let policy = &mut it.machine.policy;
-    (policy.again, policy.outside, policy.crash, policy.ties) = (false, false, false, false);
+    (policy.again, policy.outside, policy.crash, policy.ties) = (false, Outside::AsAsked, false, false);
     it.machine.log = Some(Vec::new());
     let mut tail = Tail::default();
     // The timers that rang since something changed, and changed nothing.

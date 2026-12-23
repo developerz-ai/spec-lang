@@ -6,6 +6,7 @@ use super::{Law, Others, never_allowed};
 use crate::scenario::Ctx;
 use crate::shrink::candidates;
 use crate::trace::{Choice, Next, TraceRun, replay};
+use spec_lang_engine::machine::faults::Planned;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::Ty;
 use spec_lang_world::Rng;
@@ -20,7 +21,7 @@ type Choices = Vec<Choice>;
 pub(super) fn shrink(ctx: &Ctx<'_>, law: &Law<'_>, run: TraceRun, others: &Others, broke: Break) -> (TraceRun, Break) {
     let mut s = Shrinker { ctx, law, others, best: run.cut(broke.at), broke, budget: BUDGET };
     while s.budget > 0 {
-        let smaller = [s.drop_calls(), s.shrink_start(), s.shrink_arguments()];
+        let smaller = [s.fewer_faults(), s.drop_calls(), s.shrink_start(), s.shrink_arguments()];
         if !smaller.contains(&true) {
             break;
         }
@@ -40,7 +41,9 @@ struct Shrinker<'a, 'c, 'p> {
 impl Shrinker<'_, '_, '_> {
     /// Runs these calls and keeps the run, up to where it breaks the law, when it does so the same way.
     fn keep(&mut self, start: &Option<World>, prefix: &Choices, steps: &Choices) -> bool {
-        let Ok(run) = replay(self.ctx, &self.law.moves, start, self.best.seed, prefix, steps) else { return false };
+        let Ok(run) = replay(self.ctx, &self.law.moves, start, self.best.seed, self.best.faults, prefix, steps) else {
+            return false;
+        };
         let Some(found) = judge(self.ctx, self.law, &run.trace(), self.others) else { return false };
         if !found.how.is_like(&self.broke.how) || never_allowed(self.law, &run, &found) {
             return false;
@@ -57,6 +60,24 @@ impl Shrinker<'_, '_, '_> {
 
     fn choices(&self) -> [Choices; 2] {
         [&self.best.before, &self.best.after].map(|part| part.choices().to_vec())
+    }
+
+    /// Of a trace whose faults are planned: none of them, then one call less, then only the first.
+    fn fewer_faults(&mut self) -> bool {
+        let Some(plan) = self.best.faults.filter(|plan| *plan != Planned::NOTHING) else { return false };
+        let sooner = plan.from.checked_sub(1).map(|from| Planned { from, ..plan });
+        let one = plan.on.then_some(Planned { on: false, ..plan });
+        let fewer = [Some(Planned::NOTHING), one, sooner].into_iter().flatten();
+        let [prefix, steps] = self.choices();
+        let start = self.best.start.clone();
+        for faults in fewer {
+            let was = self.best.faults.replace(faults);
+            if self.spend() && self.keep(&start, &prefix, &steps) {
+                return true;
+            }
+            self.best.faults = was;
+        }
+        false
     }
 
     /// Drop calls and what else happened, that of the trace first, then that before it.

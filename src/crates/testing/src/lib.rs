@@ -16,6 +16,7 @@ mod accepts;
 mod codec;
 pub mod counterexample;
 mod coverage;
+mod faults;
 mod found;
 mod generate;
 mod given;

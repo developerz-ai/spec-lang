@@ -35,7 +35,10 @@ impl Found {
         let json = match &self.case {
             Counterexample::Args(args) => json.set("args", all(args)?),
             Counterexample::Trace(t) => {
-                // What a call causes has no JSON yet, so a trace that shows it is looked for again.
+                // What a call causes has no JSON yet, nor has a fault, so a trace that shows one is looked for again.
+                if t.faults.is_some() {
+                    return None;
+                }
                 let calls = |es: &[Choice]| {
                     let call = |c: &Choice| {
                         let e = c.call()?;
@@ -96,6 +99,7 @@ impl Found {
                 Counterexample::Trace(BrokenTrace {
                     start,
                     seed,
+                    faults: None,
                     prefix: calls(json.get("prefix")?)?,
                     steps: calls(json.get("steps")?)?,
                     others: others.collect::<Option<_>>()?,

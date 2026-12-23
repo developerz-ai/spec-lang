@@ -1,10 +1,12 @@
 //! What a test makes go wrong (card, Tests).
 
+use super::policy::Outside;
+use crate::display::show;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::{Event, Value};
 use spec_lang_diag::Diag;
-use spec_lang_ir::EngineOp;
+use spec_lang_ir::{Effect, EngineOp, HandlerOp};
 use spec_lang_syntax::Span;
 
 /// How many of the next calls each fault hits. They are no part of a world, so a test that starts where another ended has
@@ -37,8 +39,7 @@ impl Interp<'_> {
         };
         let more = if let Value::Int(n) = n { u32::try_from(*n).ok() } else { None };
         let more = more.ok_or_else(|| {
-            let what =
-                format!("`{}({})`: a number from 0 to {}", op.symbol(), crate::display::show(self.prog, n), u32::MAX);
+            let what = format!("`{}({})`: a number from 0 to {}", op.symbol(), show(self.prog, n), u32::MAX);
             Diag::error("E-CLAIM", span, what)
         })?;
         *hits = hits.saturating_add(more);
@@ -53,40 +54,49 @@ impl Interp<'_> {
         Ok(())
     }
 
-    /// A call to the outside that waits for its reply: `call` makes it, unless one of its ways is lost. `lost` is what it
-    /// fails with then; a call without one always comes back.
-    pub(crate) fn outside(
-        &mut self,
-        lost: Option<&str>,
-        mut call: impl FnMut(&mut Self) -> Halted<Value>,
-    ) -> Halted<Value> {
-        let fate = self.fate(lost.is_some());
-        let lost = || Err(Halt::fail(lost.unwrap_or("Unreachable")));
+    /// A call to the outside that waits for its reply: `op` with `args`, unless one of its ways is lost. An operation
+    /// without `@fails` always comes back.
+    pub(crate) fn outside(&mut self, e: Effect, op: &HandlerOp, args: Vec<Value>, span: Span) -> Halted<Value> {
+        let fate = self.fate(op.fails.is_some());
+        if fate != Fate::Answered && self.machine.log.is_some() {
+            let args: Vec<String> = args.iter().map(|v| show(self.prog, v)).collect();
+            let call = format!("{}({})", self.prog.effect_name(e), args.join(", "));
+            self.machine.wrong.push(Wrong { call, fate });
+        }
+        let lost = || Err(Halt::fail(op.fails.as_deref().unwrap_or("Unreachable")));
         match fate {
-            Fate::Answered => call(self),
+            Fate::Answered => self.pretend(e, args, span),
             Fate::RequestLost => lost(),
-            Fate::ReplyLost => call(self).and_then(|_| lost()),
+            Fate::ReplyLost => self.pretend(e, args, span).and_then(|_| lost()),
             Fate::Twice => {
-                let first = call(self)?;
-                call(self)?;
+                let first = self.pretend(e, args.clone(), span)?;
+                self.pretend(e, args, span)?;
                 Ok(first)
             }
-            Fate::CutOff => call(self).and(Err(Halt::Crashed)),
+            Fate::CutOff => self.pretend(e, args, span).and(Err(Halt::Crashed)),
         }
     }
 
-    /// In a trace it is drawn for each call, out of eight; in a test it is what the test asked for.
+    /// In a trace it is planned, or drawn for each call, out of eight; in a test it is what the test asked for.
     fn fate(&mut self, may_be_lost: bool) -> Fate {
-        if self.machine.policy.outside {
-            return match self.machine.picks.pick(8) {
-                5 if may_be_lost => Fate::ReplyLost,
-                6 if may_be_lost => Fate::RequestLost,
-                7 if self.machine.policy.crash => Fate::CutOff,
-                _ => Fate::Answered,
-            };
-        }
-        if !may_be_lost {
-            return Fate::Answered;
+        match self.machine.policy.outside {
+            Outside::Drawn => {
+                return match self.machine.picks.pick(8) {
+                    5 if may_be_lost => Fate::ReplyLost,
+                    6 if may_be_lost => Fate::RequestLost,
+                    7 if self.machine.policy.crash => Fate::CutOff,
+                    _ => Fate::Answered,
+                };
+            }
+            Outside::Planned(plan) => {
+                let n = self.machine.outside.len();
+                self.machine.outside.push(may_be_lost);
+                let is_hit = n == plan.from || plan.on && n > plan.from;
+                let is_possible = may_be_lost || plan.fate == Fate::CutOff;
+                return if is_hit && is_possible { plan.fate } else { Fate::Answered };
+            }
+            Outside::AsAsked if !may_be_lost => return Fate::Answered,
+            Outside::AsAsked => {}
         }
         let Faults { drop_reply, drop_request, duplicate, .. } = &mut self.machine.faults;
         for (left, fate) in [(drop_request, Fate::RequestLost), (drop_reply, Fate::ReplyLost), (duplicate, Fate::Twice)]
@@ -101,7 +111,8 @@ impl Interp<'_> {
 }
 
 /// What becomes of a call to the outside.
-enum Fate {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fate {
     Answered,
     /// It is made twice, and the first reply counts.
     Twice,
@@ -111,4 +122,26 @@ enum Fate {
     ReplyLost,
     /// It is made, and the caller stops before it has written the reply down.
     CutOff,
+}
+
+/// Which calls to the outside go wrong, counted from the first one of the trace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Planned {
+    pub from: usize,
+    /// And every one after it.
+    pub on: bool,
+    pub fate: Fate,
+}
+
+impl Planned {
+    /// Every call is answered.
+    pub const NOTHING: Planned = Planned { from: 0, on: false, fate: Fate::Answered };
+}
+
+/// A call to the outside that went wrong, for the text of a counterexample.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wrong {
+    /// `post.send(4)`.
+    pub call: String,
+    pub fate: Fate,
 }

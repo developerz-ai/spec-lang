@@ -199,7 +199,10 @@ fn traces(p: &Program, narrowed_by: Vec<LawId>, l: LawId, evidence: &Evidence) -
         narrowed_by.into_iter().filter(|k| *k != l).map(|k| p.qualified(&p.law(k).info).into()).collect();
     let closed_by: Vec<Json> = t.closed_by().into_iter().map(Json::from).collect();
     let counted = Object::new().set("judged", t.judged).set("steps", t.steps).set("lawful", t.lawful);
-    let counted = counted.set_opt("fair", t.fair.then_some(true)).set("restsOn", rests_on);
+    let counted = counted
+        .set_opt("faults", Some(t.faults).filter(|n| *n > 0))
+        .set_opt("fair", t.fair.then_some(true))
+        .set("restsOn", rests_on);
     Some(counted.set_opt("closedBy", Some(closed_by).filter(|laws| !laws.is_empty())))
 }
 

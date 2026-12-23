@@ -11,10 +11,11 @@ mod start;
 mod verdict;
 
 use crate::counterexample::{BrokenTrace, Counterexample, Ended};
+use crate::faults::{self, Point, points};
 use crate::found::Found;
 use crate::report::{Calls, Traces};
 use crate::scenario::{Ctx, Run};
-use crate::trace::{Moves, TraceRun, generate};
+use crate::trace::{Choice, Moves, TraceRun, generate};
 pub(crate) use again::again;
 pub use retold::{Retold, RetoldStep, retold};
 pub(crate) use says::{says, says_of_values};
@@ -27,7 +28,7 @@ use spec_lang_ir::laws::{narrowing, whole_decides};
 use spec_lang_ir::*;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
-use start::{Admitted, admits, lawful_world, other_params, sets};
+use start::{Admitted, admits, lawful_world, other_params, sets, with_arguments};
 use std::collections::BTreeSet;
 pub(crate) use verdict::claim;
 use verdict::{Break, How, is_open, judge};
@@ -37,7 +38,7 @@ pub(crate) struct Law<'p> {
     pub(crate) id: LawId,
     pub(crate) decl: &'p LawDecl,
     /// What may happen in its traces.
-    moves: Moves,
+    pub(crate) moves: Moves,
     /// A trace on which it holds is one on every prefix of which it holds.
     whole_decides: bool,
     /// The laws whose `false` on a drawn world keeps a trace from starting there; itself among them when what it says
@@ -113,10 +114,11 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
         return ended;
     }
     ctx.study(&law.mentions);
+    let points = points(ctx, &law);
     let one = |ctx: &mut Ctx<'_>, i| {
         let watch = ctx.watched.by.clone();
         // The law may be asked while a start is looked for. Only a trace that counts meets its premises.
-        let t = match watch.apart(|| one_trace(ctx, &law, i)) {
+        let t = match watch.apart(|| trace_of(ctx, &law, &points, i)) {
             Ok(t) => t,
             Err(d) => return RunResult { tally: Traces::default(), failure: Some(Failure::Stopped(d)), record: None },
         };
@@ -139,15 +141,20 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
     };
     let together = ctx.together();
     let start = || Ctx::watching(program, cfg, &together).studied(&law.mentions);
-    let merged = decide(cfg.traces, cfg.jobs, Failure::weight, start, one);
+    let planned = u32::try_from(points.len()).unwrap_or(u32::MAX);
+    let merged = decide(cfg.traces.saturating_add(planned), cfg.jobs, Failure::weight, start, one);
     *counted = merged.tally;
     match merged.first {
         None => Ended::pass(merged.digest),
         Some((_, Failure::Stopped(d))) => Ended::stopped(d.in_decl(&prog.qualified(&law.decl.info))),
         // Run that trace again here, where its values can live, and shrink it.
-        Some((i, Failure::Law(set, _))) => match one_trace(ctx, &law, i) {
+        Some((i, Failure::Law(set, _))) => match trace_of(ctx, &law, &points, i) {
             Ok(mut t) => {
-                let how = format!("trace {i} of {}, seed {} (base seed {})", cfg.traces, t.seed, cfg.seed);
+                let of = match t.point {
+                    Some(point) => format!("{}, trace {} of {planned} with a fault", point.text(), i - cfg.traces),
+                    None => format!("trace {i} of {}", cfg.traces),
+                };
+                let how = format!("{of}, seed {} (base seed {})", t.seed, cfg.seed);
                 let from = t.run.prefix.len() + t.run.steps.len();
                 let end = if cfg.verdict_only { as_drawn } else { broken };
                 end(ctx, &law, t.run, t.sets.swap_remove(set), how, from)
@@ -243,6 +250,8 @@ struct OneTrace {
     sets: Vec<Others>,
     index: u32,
     seed: u64,
+    /// What was planned to go wrong in it.
+    point: Option<Point>,
 }
 
 impl OneTrace {
@@ -287,6 +296,9 @@ impl OneTrace {
     fn tally(&self, prog: &Program, law: &Law<'_>) -> Traces {
         let named = law.decl.trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
         let calls = named.iter().map(|r| self.calls_of(*r, prog.rule(*r))).collect();
+        if self.point.is_some() {
+            return Traces { calls, faults: 1, ..Traces::default() };
+        }
         Traces { calls, ..Traces::one(self.run.steps.len(), self.run.start.is_some()) }
     }
 
@@ -307,8 +319,30 @@ impl OneTrace {
     }
 
     fn at(&self) -> String {
-        format!("trace {}, seed {}", self.index, self.seed)
+        match self.point {
+            Some(point) => format!("{}, seed {}", point.text(), self.seed),
+            None => format!("trace {}, seed {}", self.index, self.seed),
+        }
     }
+}
+
+/// Trace number `i` of the check of a law: the drawn ones, then those of `points`.
+fn trace_of(ctx: &Ctx<'_>, law: &Law<'_>, points: &[Point], i: u32) -> Result<OneTrace, Diag> {
+    let planned = i.checked_sub(ctx.cfg.traces).and_then(|at| points.get(at as usize));
+    planned.map_or_else(|| one_trace(ctx, law, i), |point| planned_trace(ctx, law, *point, i))
+}
+
+/// The trace of a point. The first set of the other parameters has what the call was given, wherever it fits.
+fn planned_trace(ctx: &Ctx<'_>, law: &Law<'_>, point: Point, index: u32) -> Result<OneTrace, Diag> {
+    let (seed, decl) = (faults::seed(ctx, law, point), ctx.prog.qualified(&law.decl.info));
+    let run = faults::run(ctx, law, point).map_err(|d| d.in_decl(&decl))?;
+    let mut rng = Rng::new(seed);
+    let drawn = (0..sets(law.decl)).map(|_| other_params(ctx, law.decl, &run, &mut rng));
+    let mut sets = drawn.collect::<Result<Vec<_>, _>>().map_err(|d| d.in_decl(&decl))?;
+    if let (Some(first), Some(call)) = (sets.first_mut(), run.after.choices().iter().find_map(Choice::call)) {
+        *first = with_arguments(ctx, law.decl, std::mem::take(first), &call.args);
+    }
+    Ok(OneTrace { refused_by: BTreeSet::new(), run, sets, index, seed, point: Some(point) })
 }
 
 /// Trace number `i` of a law: a pure function of the base seed, the law's name and `i`. Odd traces start from a random
@@ -334,7 +368,7 @@ fn one_trace(ctx: &Ctx<'_>, law: &Law<'_>, i: u32) -> Result<OneTrace, Diag> {
             .collect::<Result<_, _>>()
             .map_err(|d| d.in_decl(&decl))?,
     };
-    Ok(OneTrace { refused_by, run, sets, index: i, seed })
+    Ok(OneTrace { refused_by, run, sets, index: i, seed, point: None })
 }
 
 /// What trace number `i` of a law saw.

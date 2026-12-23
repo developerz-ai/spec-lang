@@ -1,0 +1,89 @@
+// world-faults pins: what goes wrong with a task and nobody listed. A law whose trace has a task that calls out is asked
+// of more than drawn traces: one call is followed to its end, and again with one thing going wrong at each call to the
+// outside. A reply is lost, a request, every reply from there on; the process stops in it, where the law traces `crash`;
+// and what started the run comes twice.
+
+@why("another machine: it may do what it is asked and not be heard")
+@uses(bank.write, bank.read)
+handler bank {
+  @uses(bank.write)
+  @fails(Unreachable)
+  task charge(order: Int);
+
+  // Has no `@fails`: it cannot be lost.
+  @uses(bank.write)
+  task tell(order: Int);
+
+  @uses(bank.read)
+  fn times(order: Int) -> Int;
+}
+
+@why("counts how often it was asked: a second time shows")
+handler PretendBank(asked: mut List[Int] = []) = {
+  bank.charge(order) -> asked.push(order);
+  bank.tell(order) -> asked.push(order);
+  bank.times(order) -> asked.filter(it == order).size;
+}
+
+type OrderNo = 0..=5;
+
+state captured: Map[OrderNo, Int];
+state failed: Set[OrderNo];
+
+rule record(order: OrderNo) = {
+  captured[order] = bank.times(order);
+}
+
+rule give_up(order: OrderNo) = {
+  failed.insert(order);
+}
+
+// ---- five tries, and what comes after the last ----
+
+@retry(5, backoff: 2s, on: Unreachable, exhausted: give_up)
+task capture(order: OrderNo) = {
+  bank.charge(order);
+  record(order);
+}
+
+law it_settles(t: Trace[capture | crash], o: OrderNo) =
+  t.steps.any(it.event.is(capture(o))) implies t.eventually(o in it.captured or o in it.failed);
+
+// The same with nothing after the last try.
+@retry(5, backoff: 2s, on: Unreachable)
+task forget(order: OrderNo) = {
+  bank.charge(order);
+  record(order);
+}
+
+// False: after five lost replies, one behind the other, the order is neither.
+law it_settles_too(t: Trace[forget], o: OrderNo) =
+  t.steps.any(it.event.is(forget(o))) implies t.eventually(o in it.captured or o in it.failed);
+
+// ---- asked twice ----
+
+// False: the reply is lost, and the next try asks again.
+law a_retry_asks_once(t: Trace[capture]) =
+  t.states.all(w => w.captured.keys.all(o => w.captured[o] <= 1 or o in t.states.first.captured));
+
+@idempotent(order)
+task tell_once(order: OrderNo) = {
+  bank.tell(order);
+  record(order);
+}
+
+law one_key_asks_once(t: Trace[tell_once]) =
+  t.states.all(w => w.captured.keys.all(o => w.captured[o] <= 1 or o in t.states.first.captured));
+
+// False: the process stops after it asked and before that is written down.
+law one_key_asks_once_whatever_stops(t: Trace[tell_once | crash]) =
+  t.states.all(w => w.captured.keys.all(o => w.captured[o] <= 1 or o in t.states.first.captured));
+
+task tell_each(order: OrderNo) = {
+  bank.tell(order);
+  record(order);
+}
+
+// False: whoever starts it twice asks twice.
+law no_key_asks_once(t: Trace[tell_each]) =
+  t.states.all(w => w.captured.keys.all(o => w.captured[o] <= 1 or o in t.states.first.captured));

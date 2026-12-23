@@ -4,8 +4,9 @@
 use super::render::{lines, step_line};
 use super::{Law, Others};
 use crate::scenario::Ctx;
-use crate::trace::{Choice, Clock, Part, TraceRun};
+use crate::trace::{Beside, Choice, Part, TraceRun};
 use spec_lang_engine::display::{call, made, made_in, show_in};
+use spec_lang_engine::machine::faults::Fate;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::laws::{self, asks_each, is_local};
 use spec_lang_ir::visit::walk_expr;
@@ -28,11 +29,15 @@ pub(super) fn test(ctx: &Ctx<'_>, law: &Law<'_>, run: &TraceRun, others: &Others
     }
     body.extend(home.lines(&run.before, &run.prefix));
     body.push("// the trace starts here".to_string());
+    let dropped = dropped(run);
+    body.extend(dropped.clone());
     let steps = home.lines(&run.after, &run.steps);
     // A test settles after each call, so the pasted one goes further than the run it shows.
     let waits = run.worlds.last().map_or(0, |w| w.flight.ready());
-    let is_said = |(choice, made, clock): (&Choice, std::ops::Range<usize>, &Clock)| {
-        (choice.call().is_some() || made.is_empty()) && clock.ties.is_empty()
+    let is_said = |(choice, made, beside): (&Choice, std::ops::Range<usize>, &Beside)| {
+        (choice.call().is_some() || made.is_empty())
+            && beside.ties.is_empty()
+            && (beside.wrong.is_empty() || dropped.is_some())
     };
     let by_calls = waits == 0 && run.after.turns().all(is_said);
     let asks = asks_each(p, law.decl).map(|asked| home.asked(&asked).filter(|_| by_calls));
@@ -57,6 +62,18 @@ pub(super) fn test(ctx: &Ctx<'_>, law: &Law<'_>, run: &TraceRun, others: &Others
     let given = if given.is_empty() { String::new() } else { format!("@given(\n{}\n)\n", given.join("\n")) };
     let body: String = body.iter().map(|line| format!("  {line}\n")).collect();
     format!("{given}test {}_counterexample = {{\n{body}}}", info.name)
+}
+
+/// What loses the calls of the run in a test: it can say so of the next ones, and only of those.
+fn dropped(run: &TraceRun) -> Option<String> {
+    let plan = run.faults.filter(|plan| plan.from == 0)?;
+    let lost = run.after.turns().map(|(_, _, beside)| beside.wrong.len()).sum::<usize>();
+    match plan.fate {
+        _ if lost == 0 => None,
+        Fate::ReplyLost => Some(format!("net.drop({lost});")),
+        Fate::RequestLost => Some(format!("net.drop({lost}, leg: request);")),
+        Fate::Answered | Fate::Twice | Fate::CutOff => None,
+    }
 }
 
 /// What a law asks, as a test can.

@@ -1,0 +1,4 @@
+pay.it_settles_too	fail	F-LAW
+pay.a_retry_asks_once	fail	F-LAW
+pay.one_key_asks_once_whatever_stops	fail	F-LAW
+pay.no_key_asks_once	fail	F-LAW

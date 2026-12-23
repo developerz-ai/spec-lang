@@ -81,6 +81,9 @@ pub struct Traces {
     pub steps: u32,
     /// Those that started from a random world the types and laws allow; the others from one the rules reached.
     pub lawful: u32,
+    /// Those beside them in which one thing goes wrong with a task, a thing at a call: a law of a trace without a task
+    /// that calls out has none.
+    pub faults: u32,
     /// The law asks what comes after a trace, and rests on a fair end: nobody calls, nothing goes wrong.
     pub fair: bool,
     /// The laws that were false of drawn worlds until a trace had none left to start from, by path.
@@ -129,6 +132,7 @@ impl Tally for Traces {
         self.judged += later.judged;
         self.steps = self.steps.max(later.steps);
         self.lawful += later.lawful;
+        self.faults += later.faults;
         self.refused_by.extend(later.refused_by);
         let most = self.calls.len().max(later.calls.len());
         self.calls.resize(most, Calls::default());
@@ -160,7 +164,11 @@ impl std::fmt::Display for Evidence {
                 let Traces { judged, steps, lawful, .. } = traces;
                 write!(f, "sampled({judged} traces of up to {steps} steps, ")?;
                 let closed_by = traces.closed_by();
-                let end = if traces.fair { ", each with a fair end)" } else { ")" };
+                let faults = match traces.faults {
+                    0 => String::new(),
+                    n => format!(", {n} more with a planned fault"),
+                };
+                let end = format!("{faults}{})", if traces.fair { ", each with a fair end" } else { "" });
                 if closed_by.is_empty() {
                     return write!(f, "{lawful} from lawful worlds{end}");
                 }

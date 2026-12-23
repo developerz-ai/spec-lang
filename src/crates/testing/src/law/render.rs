@@ -8,6 +8,7 @@ use spec_lang_diag::contract::{Counterexample, Reached, Start};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{call, made, show};
 use spec_lang_engine::machine::clock::Tie;
+use spec_lang_engine::machine::faults::{Fate, Wrong};
 use spec_lang_engine::{Event, Tail, Value, World};
 use spec_lang_ir::*;
 use std::rc::Rc;
@@ -33,17 +34,18 @@ pub(super) fn lines(
     step: impl Fn(&str, &Event, &Value) -> String,
 ) -> (Vec<String>, Vec<usize>) {
     let (mut lines, mut at) = (Vec::new(), Vec::new());
-    for (choice, made, clock) in part.turns() {
+    for (choice, made, beside) in part.turns() {
         let what = match &choice.next {
             Next::Call(_) | Next::Crash => "",
             Next::Ready(_) | Next::Advance(_) => "// then runs ",
             Next::Again(_) => "// once more runs ",
             Next::Due(_) => "// falls due ",
         };
-        if clock.by != 0 {
-            lines.push(format!("clock.advance({});", show(prog, &Value::Time(clock.by))));
+        if beside.by != 0 {
+            lines.push(format!("clock.advance({});", show(prog, &Value::Time(beside.by))));
         }
-        lines.extend(clock.ties.iter().map(|tie| together(prog, tie)));
+        lines.extend(beside.ties.iter().map(|tie| together(prog, tie)));
+        lines.extend(beside.wrong.iter().map(went_wrong));
         let made = steps.get(made).unwrap_or_default();
         if let Next::Call(e) = &choice.next
             && e.rule().is_some_and(|r| prog.rule(r).kind == RuleKind::Task)
@@ -68,6 +70,16 @@ fn together(prog: &Program, tie: &Tie) -> String {
     let others: Vec<String> = tie.others.iter().map(name).collect();
     let at = show(prog, &Value::Time(tie.at));
     format!("// due together at {at}: {} first, then {}", name(&tie.first), others.join(" and "))
+}
+
+fn went_wrong(Wrong { call, fate }: &Wrong) -> String {
+    match fate {
+        Fate::RequestLost => format!("// `{call}` is lost on its way there"),
+        Fate::ReplyLost => format!("// the reply to `{call}` is lost"),
+        Fate::CutOff => format!("// the process stops in `{call}`, which has arrived"),
+        Fate::Twice => format!("// `{call}` arrives twice"),
+        Fate::Answered => format!("// `{call}` is answered"),
+    }
 }
 
 fn calls(n: usize) -> String {

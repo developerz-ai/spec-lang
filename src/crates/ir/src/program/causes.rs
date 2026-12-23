@@ -1,6 +1,6 @@
 //! What runs because something else did: a listener after the rule that emitted its event.
 
-use super::{Backoff, Program, RuleKind, Timer};
+use super::{Backoff, HandlerOp, OpKind, Program, RuleKind, Timer};
 use crate::expr::{Callee, Effect, ExprKind};
 use crate::ids::*;
 use crate::native::EngineOp;
@@ -119,18 +119,23 @@ impl Program {
 
     /// Whether `r`, or anything it reaches, reads the time.
     pub fn reads_clock(&self, r: RuleId) -> bool {
-        self.asks(r, |op| op == Some(EngineOp::ClockNow))
+        self.asks(r, |op| op.is_some_and(|op| op.native == Some(EngineOp::ClockNow)))
+    }
+
+    /// Whether `r`, or anything it reaches, waits for a reply from outside.
+    pub fn calls_out(&self, r: RuleId) -> bool {
+        self.asks(r, |op| op.is_some_and(|op| op.kind == OpKind::Task && op.native.is_none()))
     }
 
     /// Whether `r`, or anything it reaches, does an operation of a handler that `is` one of those.
-    fn asks(&self, r: RuleId, is: impl Fn(Option<EngineOp>) -> bool) -> bool {
+    fn asks(&self, r: RuleId, is: impl Fn(Option<&HandlerOp>) -> bool) -> bool {
         let (mut seen, mut todo) = (BTreeSet::from([DeclRef::Rule(r)]), vec![DeclRef::Rule(r)]);
         while let Some(d) = todo.pop() {
             let mut found = false;
             for e in exprs_of(self, d) {
                 walk_expr(self, e, &mut |x| {
                     if let ExprKind::EffectRead(e) | ExprKind::Call { callee: Callee::Effect(e), .. } = &x.kind {
-                        found |= is(self.effect_op(*e).and_then(|o| o.native));
+                        found |= is(self.effect_op(*e));
                     }
                 });
             }

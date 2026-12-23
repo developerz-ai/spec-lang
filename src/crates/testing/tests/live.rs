@@ -25,11 +25,13 @@ rule order(n: Int) = { deliver.start(n); }
 law it_arrives(t: Trace[order], n: Int) = t.steps.all(s => s.event.is(order(n)) implies t.eventually(n in it.sent));
 ";
 
-/// In a trace of one call the run goes on after it, and there nothing is lost. In a longer one it may be.
+/// In a trace of one step the run goes on after it, and there nothing is lost. In a longer one it may be, and where it
+/// is planned it is.
 #[test]
 fn nothing_goes_wrong_after_the_trace() {
-    let of = |steps| all(SHOP, Config { steps, ..Config::default() })[0].status;
-    assert_eq!([of(1), of(40)], [Status::Pass, Status::Fail]);
+    let of = |text: &str, traces| all(text, Config { steps: 1, traces, ..Config::default() })[0].status;
+    let of_one_step = SHOP.replace("= t.steps.all", "= t.steps.size == 1 implies t.steps.all");
+    assert_eq!([of(&of_one_step, 200), of(SHOP, 0)], [Status::Pass, Status::Fail]);
 }
 
 /// The one step only starts the run, and nothing was called before it: what stops is what comes after.
@@ -65,6 +67,56 @@ fn a_stated_time_is_watched_to_its_end() {
     let config = Config { traces: 4, steps: 2, ..Config::default() };
     let status: Vec<Status> = all(text, config).iter().map(|c| c.status).collect();
     assert_eq!(status, [Status::Pass, Status::Fail]);
+}
+
+/// No test has a trace, so none can ask what comes after it.
+#[test]
+fn the_pasted_test_does_not_ask_what_only_a_law_can() {
+    let text = "state n: Int = 0; rule up() = { n = n + 1; }
+        law down(t: Trace[up]) = t.steps.all(s => s.event.is(up()) implies t.within(5s, it.n < s.after.n));";
+    let test = all(text, Config::default())[0].diag.clone().unwrap().counterexample.unwrap().test;
+    assert!(!test.contains("assert"), "{test}");
+}
+
+/// Such a law is not asked of each prefix, so its traces are drawn with any length.
+#[test]
+fn a_short_trace_is_asked_too() {
+    let text = "state n: Int = 0; rule up() = { n = n + 1; }
+        law of_three(t: Trace[up]) = t.steps.size == 3 implies t.eventually(it.n < t.states.first.n);";
+    assert_eq!(all(text, Config::default())[0].status, Status::Fail);
+}
+
+/// Nobody looks for ever: four hours of that timer are more than is watched, and what was not seen is not false.
+#[test]
+fn what_was_not_watched_to_its_end_is_open() {
+    let text = "state n: Int = 0; @on(every(1s)) rule tick() = { n = n + 1; }
+        law far(t: Trace[tick]) = t.within(4h, it.n < t.states.first.n);";
+    let config = Config { traces: 2, steps: 1, ..Config::default() };
+    let found = all(text, config)[0].diag.clone().unwrap();
+    assert_eq!(found.code, "F-BLOCKED", "{found:?}");
+}
+
+/// `looks` changes nothing at 10s, and is asked again after `grows` has changed something, though that has come to rest
+/// by then.
+#[test]
+fn a_timer_that_did_nothing_is_asked_again_after_a_change() {
+    let text = "state n: 0..=5 = 0; state seen: Bool = false;
+        @on(every(3s)) rule grows() = { if n < 5 { n = n + 1; } }
+        @on(every(10s)) rule looks() = { if n == 5 { seen = true; } }
+        law it_is_seen(t: Trace[grows | looks]) = t.eventually(it.seen);";
+    let found = &all(text, Config::default())[0];
+    assert_eq!(found.status, Status::Pass, "{:?}", found.diag);
+}
+
+/// In the trace either branch may come first, after it the first one does.
+#[test]
+fn of_two_things_the_first_comes_first_after_the_trace() {
+    let text = "state log: List[Int]; rule add(k: Int) = { log.push(k); } task both() = { all(add(1), add(2)); }
+        rule go() = { both.start(); }
+        law in_order(t: Trace[go]) = t.steps.all(s => s.event.is(go()) implies
+          t.eventually(it.log.size >= 2 and it.log.drop(it.log.size - 2) == [1, 2]));";
+    let of = |steps| all(text, Config { steps, prefix: 0, reached_only: true, ..Config::default() })[0].status;
+    assert_eq!([of(1), of(40)], [Status::Pass, Status::Fail]);
 }
 
 const LEASES: &str = "
