@@ -345,6 +345,7 @@ dependencies = [
  "spec-lang-diag",
  "spec-lang-syntax",
  "spec-lang-wire",
+ "spec-lang-world",
 ]
 
 [[package]]

@@ -95,6 +95,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-url` | 255 | a `Url`: its scheme, host, port, path, query and fragment, for the addresses of the URL standard's own test data that can be one; the host behind an `@`; as a text and as source, equality, a key; a guard and a claim over its parts; a hook that goes over `https` alone |
 | `types-date` | 109 | a `Date`: days after a day and between two, its year, month, day and weekday, by Python's calendar, above all around a February that is long, is not, or would be without the rule of 100; `<`, `sort`, a key; as a text and as source; a loan that is late |
 | `types-token` | 4 | a `Token`: made of a text in a test and a constant, kept in a state and in a record, given to a rule and compared, its text and its source, a key of a map; an invitation that takes the right one once and says the same of a wrong one as of none |
+| `types-patterns-of-text` | 195 | `re".."` is a set of texts that `matches` asks the whole of: 175 rows of what Python says of random patterns, code points, no line feed for `.`, patterns as values, types that claim one, a law |
+| `draws-of-patterns` | 5 | what a seed draws of a text with a pattern; its digests are worked out by `patterns.py` beside it, which makes its tables another way |
 | `draws-of-urls` | 3 | what a seed draws of a `Url`; its digests are worked out by `urls.py` beside it |
 | `draws-of-dates` | 3 | what a seed draws of a `Date`; its digests are worked out by `dates.py` beside it |
 | `draws-of-tokens` | 3 | what a seed draws of a `Token`; its digests are worked out by `tokens.py` beside it |

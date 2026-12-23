@@ -1,5 +1,6 @@
 //! Scenarios and `@cases`: build the `@given` world, run the steps.
 
+use crate::fits::Fits;
 use crate::given::{Stated, twice};
 use crate::pending::{Pending, Starts, pending};
 use crate::plan::{Table, at_row};
@@ -110,7 +111,7 @@ pub(crate) struct Ctx<'p> {
     pub(crate) cfg: Config,
     /// An interpreter at the initial world, or why there is none, once something runs.
     base: OnceCell<Result<Interp<'p>, Diag>>,
-    pub(crate) shapes: Shapes,
+    pub(crate) fits: Fits<'p>,
     pub(crate) marks: Marks<'p>,
     known: Result<Rc<Known>, Diag>,
     /// Each with what it came to: the check of a test that was run for a child has to know.
@@ -138,7 +139,7 @@ impl<'p> Ctx<'p> {
     pub(crate) fn watching(program: &'p Checked, cfg: Config, together: &Together) -> Self {
         let prog = &program.prog;
         let watched = together.watch();
-        let (shapes, marks) = (Shapes::of(prog), Marks::new(program));
+        let (fits, marks) = (Fits::of(prog), Marks::new(program));
         let (end_worlds, running) = (HashMap::new(), Vec::new());
         let (known, draws, counted, durations) = (Ok(Rc::default()), prog.draws(), BTreeSet::new(), OnceCell::new());
         let base = OnceCell::new();
@@ -148,7 +149,7 @@ impl<'p> Ctx<'p> {
             prog,
             cfg,
             base,
-            shapes,
+            fits,
             marks,
             known,
             end_worlds,

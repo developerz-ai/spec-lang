@@ -5,10 +5,13 @@ use super::cx::{Cx, R};
 use crate::date::Date;
 use crate::error::IrError;
 use crate::expr::*;
+use crate::patterns::Regex;
 use crate::url::{Address, NoAddress};
 use spec_lang_syntax::ast::{self, TextLit};
 use spec_lang_syntax::{Span, parse_expr};
+use spec_lang_world::Automaton;
 use std::ops::Range;
+use std::sync::Arc;
 
 /// A part of a text as it is written.
 pub(super) enum Piece {
@@ -24,6 +27,7 @@ impl Lowerer {
             Some("b") => return Ok(Expr::new(ExprKind::Lit(Lit::Bytes(bytes_of(t)?)), t.span)),
             Some("date") => return Ok(Expr::new(ExprKind::Lit(Lit::Date(date_of(t)?)), t.span)),
             Some("url") => return Ok(Expr::new(ExprKind::Lit(Lit::Url(url_of(t)?)), t.span)),
+            Some("re") => return Ok(Expr::new(ExprKind::Lit(Lit::Regex(self.regex_of(t)?)), t.span)),
             // `f"n is {n}"` of Python: a text takes values as it is.
             Some("f") => {
                 let prefix = Span { hi: t.span.lo + 1, ..t.span };
@@ -43,6 +47,19 @@ impl Lowerer {
             Piece::Expr(e) => Ok(InterpPart::Expr(self.lower_expr(cx, &e)?)),
         };
         Ok(Expr::new(ExprKind::Interp(pieces.into_iter().map(part).collect::<R<_>>()?), t.span))
+    }
+
+    /// `re".."`; each text is compiled once.
+    fn regex_of(&mut self, t: &TextLit) -> R<Arc<Regex>> {
+        let patterns = &mut self.prog.patterns;
+        match patterns.binary_search_by(|p| p.text.as_str().cmp(&t.raw)) {
+            Ok(i) => Ok(patterns[i].clone()),
+            Err(i) => {
+                let pattern = Arc::new(Regex { text: t.raw.clone(), automaton: pattern_of(t)? });
+                patterns.insert(i, pattern.clone());
+                Ok(pattern)
+            }
+        }
     }
 
     /// The parts of a text without a prefix, none of them empty.
@@ -185,6 +202,19 @@ fn url_of(t: &TextLit) -> R<String> {
             Err(if let Some(form) = form { no.with_edit(t.span, format!("url\"{form}\"")) } else { no })
         }
     }
+}
+
+fn pattern_of(t: &TextLit) -> R<Automaton> {
+    Automaton::compile(&t.raw).map_err(|e| {
+        let at = |at: Range<usize>| {
+            let at = [at.start, at.end].map(|i| t.raw_offset.saturating_add(u32::try_from(i).unwrap_or(u32::MAX)));
+            Span::new(t.span.file, at[0], at[1])
+        };
+        let code = if e.unknown { "E-UNSUPPORTED" } else { "E-CLAIM" };
+        let no = IrError::error(code, at(e.at), e.what);
+        let no = e.instead.into_iter().fold(no, |no, (it, by)| no.with_edit(at(it), by));
+        e.note.into_iter().fold(no, IrError::with_note)
+    })
 }
 
 /// What stands in a literal of bytes and cannot.

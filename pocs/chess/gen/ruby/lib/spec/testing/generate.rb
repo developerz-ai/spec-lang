@@ -5,6 +5,9 @@
 
 module Spec
   module Testing
+    # What draws the types that claim a pattern, by the number of the claim (testing/patterns.rb).
+    def self.walks = @walks ||= {}
+
     # Draws the values of one call, one start world, one run or one set of a law's parameters exactly as the engine does,
     # so a seed reproduces its run here. `there` are the values in reach (spec/testing/seen.rb).
     class Generator
@@ -129,8 +132,9 @@ module Spec
         when :id then @rng.between(1, 9)
         when :text, :token then text
         when :url then url
+        when :regex then @rng.pick(Patterns.all)
         when :alias then draw(type.of)
-        when :where then draw(type.base)
+        when :where then Testing.walks.key?(type.id) ? fitting(Testing.walks[type.id]) : draw(type.base)
         when :sized then sized(draw(type.of), type.lo, type.hi)
         when :sum then variant(type)
         when :option then ends?(type) || @rng.chance(1, 3) ? NONE : Some.new(draw(type.of))
@@ -347,6 +351,19 @@ module Spec
 
         more = size - text.size
         text + (word * more)[0, more]
+      end
+
+      # A text that a pattern leaves: one that the program mentions, one of the world or one drawn a moment ago, else one
+      # that the walk makes.
+      def fitting(walk)
+        known =
+          case @rng.below(16)
+          when 0..2 then @mentions.texts
+          when 3 then @there.from(@labels).texts
+          when 4 then @drawn.from(@labels).texts
+          else []
+          end
+        @rng.pick(known.select { |text| walk.takes?(text) }) || walk.text(@rng) { |most| size(most) }
       end
 
       def word = Array.new(1 + @rng.below(8)) { @rng.pick(WORD) }.join

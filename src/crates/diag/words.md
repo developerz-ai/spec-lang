@@ -428,6 +428,30 @@ test greets = {
 }
 ```
 
+## `Regex` `matches`
+
+> `t.matches(re"a+")` asks the whole text
+
+```slg
+type Slug = Text where self.matches(re"[a-z0-9]+(-[a-z0-9]+)*");
+
+fn home(of: Slug) -> Text = "/{of}/";
+
+// What may stand around a part is written too. `.` takes any character but a line feed.
+const urgent: Regex = re".*URGENT.*";
+fn is_urgent(line: Text) -> Bool = line.matches(urgent);
+
+test the_whole_text_is_asked = {
+  assert is_urgent("re: URGENT!") and not "re: URGENT!".matches(re"URGENT");
+  assert "two\nlines".contains("lines") and not "two\nlines".matches(re".*lines.*");
+  assert "7".matches(re"\d") and "7".matches(re"[0-9]") and re"\d" != re"[0-9]";
+}
+
+test a_slug_is_drawn_from_its_pattern(s: Slug) = {
+  assert home(s).size == s.size + 2 and not s.contains("--");
+}
+```
+
 ## `Int` `mod` `band` `bor` `bxor` `shl` `shr` `^`
 
 > `mod`, `band bor bxor shl shr` (`%` is only percent)

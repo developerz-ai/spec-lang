@@ -101,33 +101,43 @@ pub fn refused(lir: &Lir) -> Vec<Diag> {
 
 /// The pools that the checks draw from.
 pub fn pools(lir: &Lir) -> BTreeSet<Pool> {
-    let (mut pools, mut seen) = (BTreeSet::new(), BTreeSet::new());
-    each(lir, &mut |_, t| pools_in(lir, t, &mut seen, &mut pools));
+    let mut pools = BTreeSet::new();
+    every(lir, &mut |t| pools.extend(Pool::of(t)));
     pools
 }
 
-fn pools_in(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>, out: &mut BTreeSet<Pool>) {
-    if let Some(pool) = Pool::of(t) {
-        out.insert(pool);
-        return;
-    }
+/// Whether a check draws a text that a pattern leaves.
+pub fn walks(lir: &Lir) -> bool {
+    let mut any = false;
+    every(lir, &mut |t| any |= matches!(t, DTy::Where(_, claim) if lir.claim(*claim).texts.is_some()));
+    any
+}
+
+/// Every type a check draws a value of, with those inside of it.
+fn every(lir: &Lir, found: &mut dyn FnMut(&DTy)) {
+    let mut seen = BTreeSet::new();
+    each(lir, &mut |_, t| every_in(lir, t, &mut seen, found));
+}
+
+fn every_in(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>, found: &mut dyn FnMut(&DTy)) {
+    found(t);
     match t {
         DTy::Named(id) if seen.insert(*id) => match &lir.ty(*id).def {
-            TypeDef::Alias { of } => pools_in(lir, of, seen, out),
-            TypeDef::Record { fields } => fields.iter().for_each(|f| pools_in(lir, &f.check, seen, out)),
+            TypeDef::Alias { of } => every_in(lir, of, seen, found),
+            TypeDef::Record { fields } => fields.iter().for_each(|f| every_in(lir, &f.check, seen, found)),
             TypeDef::Sum { variants } => {
-                variants.iter().flat_map(|v| &v.fields).for_each(|f| pools_in(lir, &f.check, seen, out));
+                variants.iter().flat_map(|v| &v.fields).for_each(|f| every_in(lir, &f.check, seen, found));
             }
             TypeDef::RuleSet { .. } | TypeDef::Template => {}
         },
-        _ => t.inside().into_iter().for_each(|t| pools_in(lir, t, seen, out)),
+        _ => t.inside().into_iter().for_each(|t| every_in(lir, t, seen, found)),
     }
 }
 
 /// What in the type the runner cannot draw.
 fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static str> {
     match t {
-        DTy::Regex => Some("Regex"),
+        DTy::Regex if lir.patterns.is_empty() => Some("Regex"),
         DTy::Bytes => Some("Bytes"),
         DTy::Data => Some("Data"),
         DTy::Qty(of, _) | DTy::Between { of, .. } | DTy::FloatRange { of, .. } => undrawn(lir, of, seen),

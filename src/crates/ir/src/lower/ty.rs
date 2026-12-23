@@ -360,6 +360,7 @@ impl Lowerer {
                 Some("Token") => Ok(Ty::Token),
                 Some("Date") => Ok(Ty::Date),
                 Some("Url") => Ok(Ty::Url),
+                Some("Regex") => Ok(Ty::Regex),
                 Some("Decimal") => Ok(Ty::Decimal(Scale::Exact)),
                 Some(n) if let Some(word) = Word::named(n) => Ok(Ty::Word(word)),
                 Some(n) => {

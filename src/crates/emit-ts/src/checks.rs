@@ -3,10 +3,11 @@
 
 use crate::code::{Caller, Code, Sink, prec};
 use crate::decl::{Body, Function, labels};
-use crate::drawn::{self, AMOUNTS, Drawing, FLOATS};
+use crate::drawn::{self, AMONG, AMOUNTS, Drawing, FLOATS, PATTERNED};
 use crate::file::Printed;
 use crate::names::{float_literal, string_literal};
 use crate::out::Out;
+use crate::patterns::table;
 use crate::plan::Plan;
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{F64, Ratio};
@@ -101,7 +102,17 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     out.file.line(format!("recursive: {{ {} }},\nmentions,", recursive(plan).join(", ")));
     if !drawings.is_empty() {
         drawings.iter().for_each(|(file, name)| out.file.value(&format!("test/support/{file}"), name));
-        let names: Vec<&str> = drawings.iter().map(|(_, name)| *name).collect();
+        let names: Vec<String> = drawings
+            .iter()
+            .map(|(_, name)| match *name {
+                PATTERNED => out.patterned(),
+                AMONG => {
+                    let all: Vec<String> = (0..lir.patterns.len()).map(|i| out.pattern(i as i128)).collect();
+                    format!("{AMONG}([{}])", all.join(", "))
+                }
+                name => name.to_string(),
+            })
+            .collect();
         out.file.line(format!("drawings: [{}],", names.join(", ")));
     }
     out.file.line("};");
@@ -138,6 +149,22 @@ fn recursive(plan: &Plan<'_>) -> Vec<String> {
 }
 
 impl Out<'_, '_> {
+    /// `patterned({ 3: { table: patterns.re0, least: 1 } })`: what each claim that asks a pattern leaves, by its number.
+    fn patterned(&mut self) -> String {
+        let lir = self.plan.lir;
+        let mut rows = Vec::new();
+        for (i, claim) in lir.claims.iter().enumerate() {
+            let Some(texts) = &claim.texts else { continue };
+            let table = match lir.patterns.iter().position(|p| p.automaton == texts.table) {
+                Some(at) => self.pattern(at as i128),
+                None => format!("new {}(-1, \"\", {})", self.rt("Pattern"), table(&texts.table)),
+            };
+            let most = texts.most.map_or(String::new(), |most| format!(", most: {most}"));
+            rows.push(format!("{i}: {{ table: {table}, least: {}{most} }}", texts.least));
+        }
+        format!("{PATTERNED}({{ {} }})", rows.join(", "))
+    }
+
     /// A test as the runner reads it: `"todo.scenarios.adds": { ... },`.
     fn test(&mut self, t: &Test) {
         let plan = self.plan;

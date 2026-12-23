@@ -173,7 +173,11 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         queries,
         kernel: None,
         durations: Vec::new(),
-        patterns: Vec::new(),
+        patterns: prog
+            .patterns
+            .iter()
+            .map(|p| Pattern { text: p.text.clone(), automaton: p.automaton.clone() })
+            .collect(),
         kinds: Vec::new(),
         vias: vec![Vec::new()],
         option_type: prog.option_type,
@@ -402,6 +406,7 @@ impl<'p> Lowerer<'p> {
             Ty::Time => DTy::Time,
             Ty::Date => DTy::Date,
             Ty::Url => DTy::Url,
+            Ty::Regex => DTy::Regex,
             Ty::Bytes => DTy::Bytes,
             Ty::Token => DTy::Token,
             Ty::Float => DTy::Float,
@@ -453,7 +458,7 @@ impl<'p> Lowerer<'p> {
                 }
             }
             // `refuse::types` lets none of these through.
-            Ty::Regex | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) => DTy::Unit,
+            Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) => DTy::Unit,
         }
     }
 

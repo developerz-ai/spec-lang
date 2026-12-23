@@ -1,6 +1,7 @@
 //! The core dialect of patterns, read into a tree.
 
-use super::PatternError;
+use super::{PatternError, strange};
+use std::ops::Range;
 
 /// Code points, as ranges that ascend and do not touch.
 pub(super) type Set = Vec<(u32, u32)>;
@@ -9,10 +10,6 @@ pub(super) type Set = Vec<(u32, u32)>;
 pub(super) enum Node {
     /// One code point of the set.
     One(Set),
-    /// `^`.
-    Start,
-    /// `$`.
-    End,
     /// One after another; none is the empty text.
     All(Vec<Node>),
     Any(Vec<Node>),
@@ -21,6 +18,8 @@ pub(super) enum Node {
         of: Box<Node>,
         min: u32,
         max: Option<u32>,
+        /// Where it is written, with what it repeats.
+        at: Range<usize>,
     },
 }
 
@@ -40,7 +39,7 @@ pub(super) fn parse(pattern: &str) -> Result<Node, PatternError> {
     let node = p.any()?;
     match p.peek() {
         None => Ok(node),
-        Some(_) => Err(p.wrong(p.at, "a `)` that closes nothing")),
+        Some(_) => Err(p.wrong(p.at..p.at + 1, "a `)` that closes nothing")),
     }
 }
 
@@ -58,7 +57,7 @@ pub(super) fn normal(mut ranges: Set) -> Set {
 }
 
 /// Every character that is not in the set.
-fn others(set: Set) -> Set {
+pub(super) fn others(set: Set) -> Set {
     let mut taken = set;
     taken.push(SURROGATES);
     let mut out = Vec::new();
@@ -110,8 +109,13 @@ impl Parser<'_> {
         is
     }
 
-    fn wrong(&self, at: usize, what: impl Into<String>) -> PatternError {
-        PatternError { at, what: what.into() }
+    fn wrong(&self, at: Range<usize>, what: impl Into<String>) -> PatternError {
+        PatternError::new(at, what)
+    }
+
+    /// What is not read yet.
+    fn rest(&self) -> &str {
+        self.text.get(self.at..).unwrap_or("")
     }
 
     /// `a|b|c`.
@@ -126,94 +130,112 @@ impl Parser<'_> {
     fn all(&mut self) -> Result<Node, PatternError> {
         let mut items = Vec::new();
         while !matches!(self.peek(), None | Some('|' | ')')) {
+            let from = self.at;
             let item = self.item()?;
-            items.push(self.repeated(item)?);
+            items.push(self.repeated(from, item)?);
         }
         Ok(Node::All(items))
     }
 
     fn item(&mut self) -> Result<Node, PatternError> {
         let from = self.at;
-        let Some(c) = self.next() else { return Err(self.wrong(from, "a pattern that ends too early")) };
+        let Some(c) = self.next() else { return Err(self.wrong(from..from, "a pattern that ends too early")) };
+        let here = from..self.at;
         Ok(match c {
             '(' => {
-                if self.peek() == Some('?') {
-                    return Err(self.wrong(self.at, "`(?`: a group is only `(..)`, without a name or a condition"));
+                if let Some(rest) = self.rest().strip_prefix('?') {
+                    return Err(strange::group(from, rest));
                 }
                 self.deep += 1;
                 if self.deep > DEEPEST {
-                    return Err(self.wrong(from, format!("groups more than {DEEPEST} deep")));
+                    return Err(self.wrong(here, format!("groups more than {DEEPEST} deep")));
                 }
                 let inside = self.any()?;
                 if !self.takes(')') {
-                    return Err(self.wrong(from, "a `(` that nothing closes"));
+                    return Err(self.wrong(here, "a `(` that nothing closes"));
                 }
                 self.deep -= 1;
                 inside
             }
             '[' => self.class(from)?,
             '.' => Node::One(others(vec![(0x0A, 0x0A)])),
-            '^' => Node::Start,
-            '$' => Node::End,
-            '\\' => match self.escape(from)? {
+            '^' | '$' => return Err(strange::end_of_text(self.text, from, c)),
+            '\\' => match self.escape(from, false)? {
                 Escape::Char(c) => Node::One(vec![(c.into(), c.into())]),
                 Escape::Class(set) => Node::One(set.to_vec()),
             },
-            '*' | '+' | '?' => return Err(self.wrong(from, format!("a `{c}` with nothing before it to repeat"))),
+            '*' | '+' | '?' => return Err(self.wrong(here, format!("a `{c}` with nothing before it to repeat"))),
+            '{' if self.is_of_a_value() => return Err(self.value(from)),
             '{' | '}' | ']' => {
-                return Err(self.wrong(from, format!("a `{c}` that stands for itself is written `\\{c}`")));
+                let what = format!("a `{c}` that stands for itself is written `\\{c}`");
+                return Err(self.wrong(here, what).instead(format!("\\{c}")));
             }
             c => Node::One(vec![(c.into(), c.into())]),
         })
     }
 
-    /// `item`, and how often it stands.
-    fn repeated(&mut self, item: Node) -> Result<Node, PatternError> {
-        let from = self.at;
+    /// Behind a `{`: the name of a value, as in a text.
+    fn is_of_a_value(&self) -> bool {
+        self.rest().starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && self.rest().contains('}')
+    }
+
+    fn value(&self, from: usize) -> PatternError {
+        let end = self.rest().find('}').map_or(self.at, |i| self.at + i + 1);
+        self.wrong(from..end, "no value is put into a pattern: it is compiled before the program runs")
+    }
+
+    /// `item`, which starts at `from`, and how often it stands.
+    fn repeated(&mut self, from: usize, item: Node) -> Result<Node, PatternError> {
         let (min, max) = match self.peek() {
-            Some('*') => (0, None),
-            Some('+') => (1, None),
-            Some('?') => (0, Some(1)),
-            Some('{') => {
-                let times = self.times()?;
-                return self.once(from, item, times);
+            Some('{') => self.times()?,
+            Some(sign @ ('*' | '+' | '?')) => {
+                self.at += 1;
+                match sign {
+                    '*' => (0, None),
+                    '+' => (1, None),
+                    _ => (0, Some(1)),
+                }
             }
             _ => return Ok(item),
         };
-        self.at += 1;
-        self.once(from, item, (min, max))
-    }
-
-    fn once(&self, from: usize, item: Node, (min, max): (u32, Option<u32>)) -> Result<Node, PatternError> {
-        if matches!(item, Node::Start | Node::End) {
-            return Err(self.wrong(from, "an end of the text cannot be repeated"));
+        if let Some(c @ ('*' | '+' | '?' | '{')) = self.peek() {
+            return Err(strange::repeated_twice(self.at, c));
         }
-        if matches!(self.peek(), Some('*' | '+' | '?' | '{')) {
-            let what = "two signs of repetition: put a group around the first; no form is lazy or possessive";
-            return Err(self.wrong(self.at, what));
-        }
-        Ok(Node::Repeat { of: Box::new(item), min, max })
+        Ok(Node::Repeat { of: Box::new(item), min, max, at: from..self.at })
     }
 
     /// `{m}`, `{m,}`, `{m,n}`.
     fn times(&mut self) -> Result<(u32, Option<u32>), PatternError> {
         let from = self.at;
-        let wrong = |p: &Self| p.wrong(from, "a repetition is `{m}`, `{m,}` or `{m,n}`; a plain `{` is written `\\{`");
         self.at += 1;
-        let Some(min) = self.number() else { return Err(wrong(self)) };
-        let max = if self.takes(',') {
-            if self.peek() == Some('}') { None } else { Some(self.number().ok_or_else(|| wrong(self))?) }
-        } else {
-            Some(min)
-        };
-        if !self.takes('}') {
-            return Err(wrong(self));
+        if self.is_of_a_value() {
+            return Err(self.value(from));
         }
+        let least = self.number();
+        let most = if self.takes(',') {
+            if self.peek() == Some('}') { Some(None) } else { self.number().map(Some) }
+        } else {
+            least.map(Some)
+        };
+        let closed = self.takes('}');
+        let here = from..self.at;
+        let (min, max) = match (least, most) {
+            (Some(min), Some(max)) if closed => (min, max),
+            (None, Some(Some(max))) if closed => {
+                let what = format!("`{{,{max}}}` does not say how often at least");
+                return Err(self.wrong(here, what).instead(format!("{{0,{max}}}")));
+            }
+            _ => {
+                let what = "a repetition is `{m}`, `{m,}` or `{m,n}`; a plain `{` is written `\\{`";
+                return Err(self.wrong(from..from + 1, what));
+            }
+        };
         if max.is_some_and(|max| max < min) {
-            return Err(self.wrong(from, format!("at least {min} and at most {} is never", max.unwrap_or(0))));
+            let what = format!("at least {min} times and at most {} is never", max.unwrap_or(0));
+            return Err(self.wrong(here, what));
         }
         if min.max(max.unwrap_or(0)) > MOST_TIMES {
-            return Err(self.wrong(from, format!("more than {MOST_TIMES} times")));
+            return Err(self.wrong(here, format!("more than {MOST_TIMES} times")));
         }
         Ok((min, max))
     }
@@ -229,14 +251,19 @@ impl Parser<'_> {
     /// After the `[` at `from`.
     fn class(&mut self, from: usize) -> Result<Node, PatternError> {
         let not = self.takes('^');
+        let open = |p: &Self| p.wrong(from..from + 1, "a `[` that nothing closes");
         let mut set = Set::new();
         loop {
             let at = self.at;
             let first = match self.next() {
-                None => return Err(self.wrong(from, "a `[` that nothing closes")),
-                Some(']') if set.is_empty() => return Err(self.wrong(from, "a class with nothing in it")),
+                None => return Err(open(self)),
+                Some(']') if set.is_empty() => return Err(self.wrong(from..self.at, "a class with nothing in it")),
                 Some(']') => break,
-                Some('\\') => self.escape(at)?,
+                Some('[') if self.peek() == Some(':') => {
+                    let what = "`[:`, a class by its name: write what is in it, as `a-z`; a plain `[` is `\\[`";
+                    return Err(self.wrong(at..self.at + 1, what));
+                }
+                Some('\\') => self.escape(at, true)?,
                 Some(c) => Escape::Char(c),
             };
             let lo = match first {
@@ -247,22 +274,21 @@ impl Parser<'_> {
                 Escape::Char(c) => u32::from(c),
             };
             // A `-` between two characters makes a range; first or last it is itself.
-            let rest = self.text.get(self.at..).unwrap_or("");
-            if !rest.starts_with('-') || rest.starts_with("-]") {
+            if !self.rest().starts_with('-') || self.rest().starts_with("-]") {
                 set.push((lo, lo));
                 continue;
             }
             self.at += 1;
             let to = self.at;
             let hi = match self.next() {
-                None => return Err(self.wrong(from, "a `[` that nothing closes")),
-                Some('\\') => self.escape(to)?,
+                None => return Err(open(self)),
+                Some('\\') => self.escape(to, true)?,
                 Some(c) => Escape::Char(c),
             };
             match hi {
-                Escape::Class(_) => return Err(self.wrong(to, "a range ends in one character")),
+                Escape::Class(_) => return Err(self.wrong(to..self.at, "a range ends in one character")),
                 Escape::Char(hi) if u32::from(hi) < lo => {
-                    return Err(self.wrong(at, "a range that ends before it starts"));
+                    return Err(self.wrong(at..self.at, "a range that ends before it starts"));
                 }
                 Escape::Char(hi) => set.push((lo, hi.into())),
             }
@@ -272,7 +298,7 @@ impl Parser<'_> {
     }
 
     /// After the `\` at `from`.
-    fn escape(&mut self, from: usize) -> Result<Escape, PatternError> {
+    fn escape(&mut self, from: usize, in_class: bool) -> Result<Escape, PatternError> {
         Ok(match self.next() {
             Some('d') => Escape::Class(DIGIT),
             Some('w') => Escape::Class(WORD),
@@ -280,12 +306,17 @@ impl Parser<'_> {
             Some('n') => Escape::Char('\n'),
             Some('t') => Escape::Char('\t'),
             Some('r') => Escape::Char('\r'),
-            Some('u') => Escape::Char(
-                self.code_point().ok_or_else(|| self.wrong(from, "a character by its number is `\\u{1F600}`"))?,
-            ),
+            Some('u') if self.rest().starts_with('{') => match self.code_point() {
+                Some(c) => Escape::Char(c),
+                None => {
+                    let end = self.rest().find('}').map_or(self.at, |i| self.at + i + 1);
+                    let what = "a character by its number is `\\u{0}` to `\\u{10FFFF}`, but none from D800 to DFFF";
+                    return Err(self.wrong(from..end, what));
+                }
+            },
             Some(c) if c.is_ascii_punctuation() || c == ' ' => Escape::Char(c),
-            Some(c) => return Err(self.wrong(from, format!("`\\{c}` is not of the dialect"))),
-            None => return Err(self.wrong(from, "a `\\` with nothing after it")),
+            Some(c) => return Err(strange::escape(from, c, self.rest(), in_class)),
+            None => return Err(self.wrong(from..self.at, "a `\\` with nothing after it")),
         })
     }
 

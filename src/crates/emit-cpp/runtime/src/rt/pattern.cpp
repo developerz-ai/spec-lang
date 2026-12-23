@@ -6,15 +6,21 @@
 
 namespace rt {
 
+std::optional<std::uint16_t> class_of(const Pattern& pattern, char32_t c) {
+  const auto found = std::ranges::lower_bound(pattern.classes, c, {}, &CharClass::last);
+  if (found == pattern.classes.end() || found->first > c) return std::nullopt;
+  return found->number;
+}
+
 bool Regex::matches(std::string_view text) const {
-  const auto& [_, classes, next, accept] = *pattern_;
+  const auto& next = pattern_->next;
+  const auto& accept = pattern_->accept;
   const std::size_t columns = next.size() / accept.size();
   std::size_t state = 0;
   for (std::size_t at = 0; at < text.size();) {
-    const char32_t c = unicode::next(text, at);
-    const auto of_c = std::ranges::lower_bound(classes, c, {}, &CharClass::last);
-    if (of_c == classes.end() || of_c->first > c) return false;
-    state = next[state * columns + of_c->number];
+    const auto found = class_of(*pattern_, unicode::next(text, at));
+    if (!found) return false;
+    state = next[state * columns + *found];
   }
   return accept[state];
 }

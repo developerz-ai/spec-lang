@@ -1,0 +1,124 @@
+# draws.one, run 0
+a = "ien"
+b = "h@)"
+c = "5201-07"
+# draws.one, run 1
+a = "8aa--4"
+b = "h@V"
+c = "9112-01"
+# draws.one, run 2
+a = "a-g-4n"
+b = "\u{12}@o!񭌗"
+c = "1111-06"
+# draws.one, run 3
+a = "1"
+b = "r@,(m"
+c = "0201-12"
+# draws.of_few, run 0
+a = ""
+b = ""
+c = ""
+# draws.of_few, run 1
+a = ""
+b = ""
+c = "lZA"
+# draws.of_few, run 2
+a = ""
+b = "false"
+c = "N]"
+# draws.of_few, run 3
+a = "false"
+b = ""
+c = "XAu5~@NpThu="
+# draws.near_what_is_known, run 0
+t = "BB9lw839"
+a = "e"
+b = "be"
+u = User("12gy", mail: "t@KPWIWtqUhCSm;!47oi\"ah7#zVb5bb%/th'RAS_Q/}*U+>j2Bd9TGHw2^Eo0mh=}EK/<>.\{W-yxh&mq5*LkO*<-}_n=\"}#wu`nm<IN\{NRZ|TEUh&hL+XnmA::}GqrG3qV?M|Fe1DZD;-yiDpFJfFo.P[&603MG<;u-tZ.7cy`/a%*}jL'xl8\{got2Hl.0-:4u?J[wQGG7f$T0N1]dU+d(^[-EL.FMa~eb#(v&/J++~M$>%`<DWyQ]75.sa[/O")
+# draws.near_what_is_known, run 1
+t = "t3-xj"
+a = "zo"
+b = "zo"
+u = User("ea", mail: "w\u{1C}ꡈ@.")
+# draws.near_what_is_known, run 2
+t = "root"
+a = "root"
+b = "-"
+u = User("4qr", mail: "9@I")
+# draws.near_what_is_known, run 3
+t = "g"
+a = "root"
+b = "root"
+u = User("root", mail: "*@‍")
+# draws.one_of_those_written, run 0
+r = re"-.*|.*-"
+others = [re".{2,}", re".{2,}", re"\d{4}-(0[1-9]|1[0-2])", re"(.|\n)*", re".{2,}", re"(true|false|null)?", re".{2,}", re"(true|false|null)?"]
+s = "a"
+# draws.one_of_those_written, run 1
+r = re".{2,}"
+others = [re"(true|false|null)?", re"(true|false|null)?", re"\d{4}-(0[1-9]|1[0-2])", re"[a-z0-9-]+", re"[^@ ]+@[^@ ]+", re"(true|false|null)?", re"[a-z0-9-]+", re"(true|false|null)?", re"(.|\n)*", re".{2,}", re"(true|false|null)?", re"(true|false|null)?", re"[a-z0-9-]+", re"[a-z0-9-]+", re"(.|\n)*", re"(true|false|null)?", re"(.|\n)*", re"\d{4}-(0[1-9]|1[0-2])", re"(.|\n)*", re".{2,}", re"-.*|.*-", re"(true|false|null)?", re".{2,}", re"\d{4}-(0[1-9]|1[0-2])", re".{2,}", re"(true|false|null)?", re".{2,}", re".{2,}", re".{2,}", re"(.|\n)*", re"(true|false|null)?", re"(.|\n)*", re"\d{4}-(0[1-9]|1[0-2])", re"[a-z0-9-]+", re"[a-z0-9-]+", re"[^@ ]+@[^@ ]+", re"[^@ ]+@[^@ ]+", re".{2,}", re"-.*|.*-", re"(.|\n)*"]
+s = "1-7"
+# draws.one_of_those_written, run 2
+r = re"-.*|.*-"
+others = [re"-.*|.*-"]
+s = "6"
+# draws.one_of_those_written, run 3
+r = re"\d{4}-(0[1-9]|1[0-2])"
+others = [re"(.|\n)*"]
+s = "lr54"
+# draws.nobody_is_forgotten, trace 0
+draws.join("1oj", mail: "8@\"") -> Ok(())
+draws.join("root", mail: "ᦛ@'") -> Ok(())
+draws.join("1oj", mail: "8@\"") -> Ok(())
+draws.join("1oj", mail: "㎔@4") -> Ok(())
+draws.users = [User("1oj", mail: "8@\""), User("1oj", mail: "8@\""), User("root", mail: "ᦛ@'"), User("1oj", mail: "8@\""), User("1oj", mail: "㎔@4")]
+a = "1oj"
+a = "nobody"
+a = "1oj"
+a = "root"
+a = "1oj"
+a = "1oj"
+a = "aai3---p"
+a = "root"
+# draws.nobody_is_forgotten, trace 1
+draws.join("at", mail: ":@m") -> Ok(())
+draws.join("oz", mail: "Σ@\u{1F}M") -> Ok(())
+draws.join("zw", mail: "Σ@\u{1F}M") -> Ok(())
+draws.join("at", mail: "Σ@\u{1F}M") -> Ok(())
+draws.users = [User("at", mail: "Σ@\u{1F}M"), User("at", mail: "Σ@\u{1F}M"), User("at", mail: "AA'񬩞@\{%`\u{D}􏿿\u{1F}􏿿\u{1}\u{1C}􏿿\{﻿𼱏3R)b\u{1F}\{懳򓃮5\u{1}먒j\u{1F}}H\u{16}eé\u{85}\\​\"\u{0}%eT#\u{1}?틍%=\u{85}\\뽰▆_?vß)\u{1F}􏿿\u{1F}N򷏘󳾨퟿'中9롘ꕑ\u{1F}Aໂ񗵚ßZ2ΣA\n筋\u{7}쨍\u{1F}?\\[\{\u{C}aY*A0\"󺥔CM👩\u{1F}\u{0}+􏿿#퟿\u{1F}\u{3000}\u{1B}A?=硱.\u{7}LAg﻿㼴凐Ls\u{D}u؀J!줼\u{3000}\\􏿿\u{1F}\u{0}=\u{0}\n\n!T\"\u{0}\u{13}\u{D}ha\u{85}혯ℭ󋩞68*7􅓺\u{0}5J?\u{1F}(綮​ß2⡆B‍é\u{85}􂖥퟿!\u{85}%J\"W\u{19}\u{1F}󦴼胲󖚤AYଗ\u{10}O퟿2\u{7F}😀\u{1F}􏿿\u{3}𻈐퟿\u{12}AQ潜宠䧸\u{12}İ?\u{11}R0HΣ򏶜!b?!q􏿿퟿\u{D}!\u{1F}‍aOW}\u{1F}og򐽫\u{A0}*!A򿓤T⼢\u{0}kDé\u{7F}𖬅\\$!-/"), User("at", mail: ":@m"), User("oz", mail: "Σ@\u{1F}M"), User("zw", mail: "Σ@\u{1F}M"), User("at", mail: "Σ@\u{1F}M")]
+a = "root"
+a = "at"
+a = "root"
+a = "at"
+a = "s-r"
+a = "oz"
+a = "dq"
+a = "at"
+# draws.nobody_is_forgotten, trace 2
+draws.join("1su", mail: "|@W") -> Ok(())
+draws.join("1su", mail: "􏿿@\u{15}") -> Ok(())
+draws.join("1su", mail: "􏿿@\u{15}") -> Ok(())
+draws.join("1su", mail: "|@W") -> Ok(())
+draws.users = [User("1su", mail: "|@W"), User("1su", mail: "􏿿@\u{15}"), User("1su", mail: "􏿿@\u{15}"), User("1su", mail: "|@W")]
+a = "1su"
+a = "1su"
+a = "1su"
+a = "root"
+a = "root"
+a = "1su"
+a = "1su"
+a = "1su"
+# draws.nobody_is_forgotten, trace 3
+draws.join("ee", mail: "w@7H") -> Ok(())
+draws.join("5--a3", mail: "?@!5") -> Ok(())
+draws.join("root", mail: "/B(Zj8O'@c,4hC\"S\{iI`]~<\"y:j1_bLx2PkvnPe'ZU'c%I^ad\"%=-|Y,Nz\{_,y[2_qXs%>2:(\"hqd]8o4BM5*:?[heG8V-,|j`e)0:<TNz3q;XI`UL}]CNon4%RAz[Rwk42~2f}BvesUrQrl1j=lG(X^(b#[\{tZV.JtL~(\{=l\{MTV#o#:js6ONh<j`|W'm&<T9Gr?dD(;nSQdnD7];y8Q?1_Et>kUvnJB$Jit*]:E1WQ,|;p:zu8/p8}?=LW\\M") -> Ok(())
+draws.join("9pz9", mail: "?@!5") -> Ok(())
+draws.users = [User("xi", mail: "?@!5"), User("0-9", mail: "?@!5"), User("5--a3", mail: "?@!5"), User("5--a3", mail: "?@!5"), User("5--a3", mail: "?@!5"), User("9pz9", mail: "?@!5"), User("nobody", mail: "|@NEg!OWhQK"), User("5--a3", mail: "1@Σ"), User("ee", mail: "w@7H"), User("5--a3", mail: "?@!5"), User("root", mail: "/B(Zj8O'@c,4hC\"S\{iI`]~<\"y:j1_bLx2PkvnPe'ZU'c%I^ad\"%=-|Y,Nz\{_,y[2_qXs%>2:(\"hqd]8o4BM5*:?[heG8V-,|j`e)0:<TNz3q;XI`UL}]CNon4%RAz[Rwk42~2f}BvesUrQrl1j=lG(X^(b#[\{tZV.JtL~(\{=l\{MTV#o#:js6ONh<j`|W'm&<T9Gr?dD(;nSQdnD7];y8Q?1_Et>kUvnJB$Jit*]:E1WQ,|;p:zu8/p8}?=LW\\M"), User("9pz9", mail: "?@!5")]
+a = "root"
+a = "5--a3"
+a = "9pz9"
+a = "root"
+a = "9pz9"
+a = "root"
+a = "xi"
+a = "9pz9"

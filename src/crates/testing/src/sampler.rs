@@ -140,7 +140,7 @@ impl<'p> Sampler<'p> {
         places: &[Place<'_>],
     ) -> Result<Vec<Value>, Diag> {
         let (world, known) = (it.world.clone(), self.ctx.known()?);
-        let mut draw = Draw::new(rng, Around::world(&world), &self.ctx.shapes, self.ctx.marks, &known);
+        let mut draw = Draw::new(rng, Around::world(&world), &self.ctx.fits, self.ctx.marks, &known);
         places.iter().map(|x| value(it, &mut draw, x.ty, x.labels).map_err(|e| e.into_diag(at))).collect()
     }
 
@@ -149,7 +149,7 @@ impl<'p> Sampler<'p> {
         let mut it = self.interp()?;
         let known = self.ctx.known()?;
         let initial = it.world.clone();
-        let mut draw = Draw::new(rng, Around::world(&initial), &self.ctx.shapes, self.ctx.marks, &known);
+        let mut draw = Draw::new(rng, Around::world(&initial), &self.ctx.fits, self.ctx.marks, &known);
         let mut states = Vec::new();
         for (s, at_first) in self.ctx.prog.states.iter().zip(&initial.states) {
             // States that must agree often do where half of them stay as they are at the beginning.

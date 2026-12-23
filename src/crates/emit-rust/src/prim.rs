@@ -290,7 +290,11 @@ impl Fx<'_, '_> {
             Prim::TextSize => pure(format!("rt::text::size({})", r(0))),
             Prim::TextBytes => pure(format!("rt::text::bytes({})", r(0))),
             Prim::TextTrim => pure(format!("rt::text::trim({})", r(0))),
-            Prim::TextMatches => pure(format!("{}.automaton.matches({})", v(1), r(0))),
+            Prim::TextMatches => {
+                let pattern = v(1);
+                // Of a literal, `&crate::patterns::P0`, the dot sees through the reference.
+                pure(format!("{}.automaton.matches({})", pattern.strip_prefix('&').unwrap_or(&pattern), r(0)))
+            }
             Prim::TextLower => pure(format!("rt::text::lower({})", r(0))),
             Prim::TextStartsWith => pure(format!("{}.starts_with({})", v(0), text(1))),
             Prim::TextContains => pure(format!("{}.contains({})", v(0), text(1))),

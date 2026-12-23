@@ -16,9 +16,6 @@ use spec_lang_ir::{
 };
 use spec_lang_syntax::Span;
 
-/// Rows that nothing computes yet: a call of one is refused, not run into.
-pub(crate) const NOT_BUILT: &[(CoreHead, &str)] = &[(CoreHead::Text, "matches")];
-
 /// What other languages call a member, and what this one does (`docs/idea/28-standard-library.md`, The trial's
 /// questions).
 const OTHER_NAMES: &[(&str, &str)] = &[
@@ -40,6 +37,8 @@ const OTHER_NAMES: &[(&str, &str)] = &[
     ("downcase", "lower"),
     ("strip", "trim"),
     ("startsWith", "starts_with"),
+    ("is_match", "matches"),
+    ("fullmatch", "matches"),
     ("start_with", "starts_with"),
     ("some", "any"),
     ("exists", "any"),
@@ -211,9 +210,6 @@ impl<'p> Body<'_, 'p> {
 
     fn core_prop(&mut self, e: &'p Expr, recv: &'p Expr, t: &Type, name: &'p str) -> Option<(Member, Type)> {
         let (head, sig) = self.row(t, name)?;
-        if NOT_BUILT.contains(&(head, name)) {
-            return Some((Member::Core(head), self.unsupported(e.span, format!("`.{name}`"))));
-        }
         if sig.params.is_some() {
             let call = Span { lo: recv.span.hi, ..e.span };
             let d = Diag::error("E-TYPE-MISMATCH", call, format!("`{name}` is called: `x.{name}(..)`"));
@@ -250,11 +246,7 @@ impl<'p> Body<'_, 'p> {
         let row = self.row(&t, name).and_then(|(head, sig)| Some((head, sig, sig.params.as_ref()?)));
         let (head, sig, params) = match row {
             // What changes an atomic place may also give what was there.
-            Some((head, sig, params))
-                if (sig.kind != OpKind::Rule || head == CoreHead::Atomic) && !NOT_BUILT.contains(&(head, name)) =>
-            {
-                (head, sig, params)
-            }
+            Some((head, sig, params)) if sig.kind != OpKind::Rule || head == CoreHead::Atomic => (head, sig, params),
             _ => return self.no_method(e, recv, name, args, t),
         };
         self.set_member(e, Member::Core(head));
@@ -321,16 +313,13 @@ impl<'p> Body<'_, 'p> {
     #[inline(never)]
     fn no_method(&mut self, e: &'p Expr, recv: &'p Expr, name: &'p str, args: &'p [Arg], t: Type) -> Type {
         args.iter().for_each(|a| self.blind(&a.value));
-        let Some((head, sig)) = self.row(&t, name) else {
+        let Some((_, sig)) = self.row(&t, name) else {
             return match &t {
                 Type::Never | Type::Error => t,
                 Type::Var(_) => self.ambiguous(recv.span, format!("`.{name}(..)`")),
                 _ => self.no_member(e, recv, &t, name),
             };
         };
-        if NOT_BUILT.contains(&(head, name)) {
-            return self.unsupported(e.span, format!("`.{name}(..)`"));
-        }
         if sig.kind == OpKind::Rule {
             let text = format!("`{name}` changes a place and returns nothing: use it as a statement");
             return self.wrong(Diag::error("E-PLACE-ASSIGN", e.span, text));

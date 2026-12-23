@@ -1,0 +1,8 @@
+// A text that is written where a type wants a pattern is asked before anything runs.
+type Slug = Text[0..=8] where self.matches(re"[a-z-]+");
+type Page(at: Slug);
+
+fn good() -> Slug = "on-time";
+fn other_case() -> Slug = "On-Time"; //~ E-CLAIM
+fn too_long() -> Slug = "on-the-way"; //~ E-CLAIM
+fn start() -> Page = Page("the start"); //~ E-CLAIM

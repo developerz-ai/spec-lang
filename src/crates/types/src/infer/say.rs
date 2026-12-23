@@ -200,6 +200,11 @@ impl<'p> Body<'_, 'p> {
                 ExprKind::Text(t) => t.parse::<i128>().ok().map(|n| n.to_string()),
                 _ => None,
             },
+            // `"\\d+"` is the pattern `\d+`.
+            (Type::Regex, Type::Text) => match &e.kind {
+                ExprKind::Text(t) if !t.contains(['"', '\n']) => Some(format!("re\"{t}\"")),
+                _ => None,
+            },
             (Type::Text, Type::Int(_) | Type::Bool) => in_text(src).map(|x| format!("\"{x}\"")),
             (Type::Option(inside), _) if self.could_be(inside, &found) => Some(format!("Some({src})")),
             (Type::Float(u), Type::Int(v)) if u.is_none() && v.is_none() => Some(format!("{}.float", receiver(e, src))),

@@ -96,6 +96,10 @@ impl<'p> Code<'_, 'p> {
             K::Lit(ir::Lit::Bytes(bytes)) => ExprKind::Bytes(bytes.clone()),
             K::Lit(ir::Lit::Date(day)) => ExprKind::Int(day.days()),
             K::Lit(ir::Lit::Url(t)) => ExprKind::Text(t.clone()),
+            K::Lit(ir::Lit::Regex(pattern)) => {
+                let at = prog.patterns.binary_search_by(|p| p.text.cmp(&pattern.text));
+                ExprKind::Int(at.unwrap_or_else(|at| at) as i128)
+            }
             K::Interp(parts) => {
                 let mut out = Vec::new();
                 for p in parts {
@@ -276,7 +280,7 @@ impl<'p> Code<'_, 'p> {
                 let n = Expr::new(ExprKind::Int(i128::from(n)), LTy::Int, span);
                 return Ok(Expr::prim(Prim::ArrayFill, vec![self.expr(x)?, n], ty, span));
             }
-            K::Quant(..) | K::Lit(_) | K::Borrow { .. } | K::Atomic { .. } | K::Device { .. } | K::DeviceWrites(_) => {
+            K::Quant(..) | K::Borrow { .. } | K::Atomic { .. } | K::Device { .. } | K::DeviceWrites(_) => {
                 return Err(self.unsupported(span, e.kind.form()));
             }
         };

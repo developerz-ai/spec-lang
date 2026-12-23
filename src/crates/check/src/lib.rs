@@ -33,6 +33,7 @@ mod own;
 mod places;
 mod repeat;
 mod settled;
+mod texts;
 mod unread;
 mod vacuous;
 mod waits;
@@ -78,6 +79,7 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     errors.extend(devices::check_devices(&acts));
     errors.extend(dropped::check_dropped(&acts, &errors));
     errors.extend(vacuous::check_vacuous(&acts));
+    errors.extend(texts::check_texts(&prog));
     let mut labels = Labels::default();
     if errors.is_empty() {
         (labels, errors) = with_stack(|| spec_lang_types::labels(&prog, &typed));

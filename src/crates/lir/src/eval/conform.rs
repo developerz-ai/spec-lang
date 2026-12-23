@@ -66,6 +66,7 @@ impl<'l> Machine<'l> {
             | (DTy::Float, Value::Float(_))
             | (DTy::Url, Value::Url(_))
             | (DTy::Token, Value::Token(_))
+            | (DTy::Regex, Value::Regex(_))
             | (DTy::Bytes, Value::Bytes(_)) => Ok(None),
             (DTy::Date, Value::Date(days)) if Date::from_days(*days).is_some() => Ok(None),
             (DTy::Decimal { scale }, Value::Decimal(_, s)) if s == scale => Ok(None),
@@ -99,6 +100,7 @@ impl<'l> Machine<'l> {
             (DTy::Url, _) => no("a Url"),
             (DTy::Token, _) => no("a Token"),
             (DTy::Bytes, _) => no("Bytes"),
+            (DTy::Regex, _) => no("a Regex"),
             (DTy::Decimal { .. } | DTy::Exact, _) => no("a Decimal of its digits"),
             (DTy::Word(w), _) => no(&format!("a {}", w.name())),
             (DTy::Qty(_, unit), _) => no(&format!("a number of {}", dim_text(unit))),
@@ -183,7 +185,7 @@ impl<'l> Machine<'l> {
                     no(&format!("of a size in {lo}..={hi}: it has {size}"))
                 }
             }
-            (DTy::Regex | DTy::Data, _) => Err(new_type(ty)),
+            (DTy::Data, _) => Err(new_type(ty)),
             (DTy::Func(..), Value::Func(_)) | (DTy::Trace(_), Value::Trace(_)) | (DTy::Unchecked(_), _) => Ok(None),
             (DTy::Func(..), _) => no("a function"),
             (DTy::Trace(_), _) => no("a Trace"),

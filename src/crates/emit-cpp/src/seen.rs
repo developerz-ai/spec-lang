@@ -155,7 +155,7 @@ impl<'g, 'a> Sees<'g, 'a> {
             DTy::Between { .. } | DTy::FloatRange { .. } => self.note(d),
             // What the kernel holds is in nobody's reach.
             DTy::Unit | DTy::Bool | DTy::Trace(_) | DTy::Unchecked(_) => String::new(),
-            DTy::Id(_) | DTy::Token | DTy::Url => String::new(),
+            DTy::Id(_) | DTy::Token | DTy::Url | DTy::Regex => String::new(),
             DTy::Where(x, _) | DTy::Len { of: x, .. } => self.call(x, "value"),
             DTy::Option(x) => match self.call(x, "*value") {
                 none if none.is_empty() => none,
@@ -188,7 +188,7 @@ impl<'g, 'a> Sees<'g, 'a> {
                 }
                 TypeDef::RuleSet { .. } | TypeDef::Template => String::new(),
             },
-            DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => UNPRINTED.into(),
+            DTy::Bytes | DTy::Data | DTy::Func(..) => UNPRINTED.into(),
         }
     }
 

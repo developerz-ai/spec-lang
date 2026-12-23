@@ -1,0 +1,8 @@
+// A pattern is no text: which of the two a text is, `re` says.
+const slug: Regex = re"[a-z]+";
+fn as_a_text(t: Text) -> Bool = t.matches("[a-z]+"); //~ E-TYPE-MISMATCH
+fn the_other_way(t: Text) -> Bool = slug.matches(t); //~ E-TYPE-MISMATCH
+fn no_text(n: Int) -> Bool = n.matches(slug); //~ E-TYPE-MISMATCH
+fn joined() -> Regex = slug + "x"; //~ E-TYPE-MISMATCH
+fn like_a_text(t: Text) -> Bool = t == slug; //~ E-TYPE-MISMATCH
+fn good(t: Text) -> Bool = t.matches(slug);

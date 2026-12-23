@@ -1,5 +1,5 @@
 //! The automaton against another engine: `vectors/patterns.tsv` holds random patterns of the dialect, texts, and what
-//! Python's `re` says of each (`vectors/patterns.py`).
+//! `re.fullmatch` of Python says of each (`vectors/patterns.py`).
 
 #![allow(clippy::panic)]
 
@@ -21,19 +21,17 @@ fn text(field: &str) -> String {
 
 #[test]
 fn the_automaton_says_what_another_engine_says() {
-    let (mut yes, mut no) = (0, 0);
-    let mut last: Option<(String, Automaton)> = None;
+    let (mut patterns, mut yes, mut no) = (0, 0, 0);
     for line in VECTORS.lines() {
-        let [pattern, given, want] =
-            line.split('\t').map(text).collect::<Vec<_>>().try_into().unwrap_or_else(|f| panic!("{f:?}"));
-        if last.as_ref().is_none_or(|(p, _)| *p != pattern) {
-            let automaton =
-                Automaton::compile(&pattern).unwrap_or_else(|e| panic!("{pattern}: {} at {}", e.what, e.at));
-            last = Some((pattern.clone(), automaton));
+        let mut fields = line.split('\t').map(text);
+        let pattern = fields.next().unwrap_or_default();
+        let automaton = Automaton::compile(&pattern).unwrap_or_else(|e| panic!("{pattern}: {} at {:?}", e.what, e.at));
+        patterns += 1;
+        for field in fields {
+            let (sign, given) = field.split_at(1);
+            assert_eq!(automaton.matches(given), sign == "+", "{pattern:?} on {given:?}");
+            if sign == "+" { yes += 1 } else { no += 1 }
         }
-        let took = last.as_ref().is_some_and(|(_, a)| a.matches(&given));
-        assert_eq!(took, want == "yes", "{pattern:?} on {given:?}");
-        if took { yes += 1 } else { no += 1 }
     }
-    assert!(yes > 1000 && no > 1000, "{yes} texts taken, {no} not");
+    assert!(patterns == 3000 && yes > 8000 && no > 8000, "{patterns} patterns, {yes} texts taken, {no} not");
 }

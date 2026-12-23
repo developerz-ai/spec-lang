@@ -166,10 +166,11 @@ module Spec
 
     # `T where claim`: the base first, then the claim. True holds; false or a failure does not.
     class Where < Type
-      attr_reader :text
+      attr_reader :id, :text
 
-      def initialize(base, text, claim)
+      def initialize(id, base, text, claim)
         super(:where)
+        @id = id
         @base = base
         @text = text
         @claim = claim
@@ -262,7 +263,7 @@ module Spec
       def tuple(*items) = made([:tuple, *items]) { TupleOf.new(items) }
 
       # `id` is the claim's number in the program: one claim, one type, wherever it is named.
-      def where(id, text, base, &claim) = made([:where, id]) { Where.new(base, text, claim) }
+      def where(id, text, base, &claim) = made([:where, id]) { Where.new(id, base, text, claim) }
 
       def alias(name, &of) = Alias.new(name, of)
 

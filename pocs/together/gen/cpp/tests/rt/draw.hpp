@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -21,6 +22,13 @@ namespace rt::test {
 inline constexpr int kTries = 400;
 // How many values of recursive types are drawn one inside the other; the next has none in it.
 inline constexpr int kNested = 5;
+
+// The most characters of a text drawn for its length.
+inline constexpr std::uint64_t kLongest = 1000;
+
+// Unicode space, controls, astral characters, letters that change size or shape in another case, marks that join the
+// letter before them, and what a shell or a string literal reads as its own.
+std::span<const char32_t> mix();
 
 // Whole numbers and texts.
 struct Plain {
@@ -135,6 +143,11 @@ class Draws {
   // cut, or goes on with a word over and over. Of kLongest at most, unless the least is more.
   Text sized(const Text& text, std::uint64_t lo, std::uint64_t hi);
 
+  // How many characters or items; few most of the time, sometimes near a number the program mentions; at most `most`.
+  std::uint64_t size(std::uint64_t most);
+  // Now and then a text the program mentions, one of the world or one drawn a moment ago, of those that fit.
+  std::optional<Text> known_text(const std::function<bool(const Text&)>& fits);
+
   // Goes into a collection and gives how many items it has; `close` leaves it.
   std::uint64_t open();
   void close() {
@@ -168,7 +181,6 @@ class Draws {
   }
 
  private:
-  std::uint64_t size(std::uint64_t most);
   Known<Int> whole() const {
     return {mentioned_.ints, there_->ints, drawn_->ints};
   }

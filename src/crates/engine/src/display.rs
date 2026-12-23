@@ -148,7 +148,7 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
             out.push_str("url");
             quote(t, out);
         }
-        Value::Regex(_) => out.push_str(&format!("<{}>", literal(v))),
+        Value::Regex(pattern) => out.push_str(&format!("re\"{}\"", pattern.text)),
         Value::Group(xs) => list(xs.iter().map(|(name, x)| format!("{name}: {}", show(x))), "all(", ")", out),
         Value::List(xs) | Value::Array(xs) => list(xs.iter().map(show), "[", "]", out),
         Value::Set(xs) => list(xs.iter().map(show), "Set(", ")", out),
@@ -199,16 +199,6 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
         }
         Value::Step(s) => out.push_str(&format!("{} -> {}", show(&s.event), show(&s.reply))),
         Value::Trace(t) => out.push_str(&format!("<trace of {} steps>", t.steps.len())),
-    }
-}
-
-/// The type of a value that a literal with a suffix or a prefix stands for. The interpreter makes none yet, so its text is
-/// not written.
-fn literal(v: &Value) -> &'static str {
-    match v {
-        Value::Word(w, _) => w.name(),
-        Value::Regex(_) => "Regex",
-        _ => "number",
     }
 }
 

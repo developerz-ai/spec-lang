@@ -12,6 +12,7 @@
 //! | [`beside`] | where the second of two traces goes its own way |
 //! | [`config`] | how much is sampled |
 //! | [`digest`] | what a passing check saw, as one hash |
+//! | [`fitting`] | the texts that patterns and a size leave, and draws of them |
 //! | [`fresh`] | the identities a program makes |
 //! | [`outcome`] | what a check is when its runs ended differently |
 //! | [`parallel`] | numbered runs over threads, merged by number |
@@ -24,6 +25,7 @@ pub mod choice;
 pub mod config;
 pub mod digest;
 pub mod draw;
+pub mod fitting;
 pub mod fresh;
 pub mod memo;
 pub mod outcome;
@@ -35,6 +37,7 @@ pub mod stopwatch;
 pub use automaton::Automaton;
 pub use config::Config;
 pub use digest::{Digest, Record};
+pub use fitting::{Fitting, Walk};
 pub use memo::Memo;
 pub use outcome::Weight;
 pub use rng::{Rng, seed_for};

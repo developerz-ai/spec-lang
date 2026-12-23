@@ -17,6 +17,7 @@ const FILES: &[(&str, &str)] = &[
     ("draw-date.ts", include_str!("../runtime/test/support/draw-date.ts")),
     ("draw-decimal.ts", include_str!("../runtime/test/support/draw-decimal.ts")),
     ("draw-float.ts", include_str!("../runtime/test/support/draw-float.ts")),
+    ("draw-pattern.ts", include_str!("../runtime/test/support/draw-pattern.ts")),
     ("draw-text.ts", include_str!("../runtime/test/support/draw-text.ts")),
     ("draw-time.ts", include_str!("../runtime/test/support/draw-time.ts")),
     ("draw-url.ts", include_str!("../runtime/test/support/draw-url.ts")),

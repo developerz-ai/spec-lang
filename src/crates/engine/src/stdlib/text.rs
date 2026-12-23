@@ -41,6 +41,10 @@ impl Interp<'_> {
             ("replace", 2) if texts.len() == 2 && !texts[0].is_empty() => Value::text(&t.replace(texts[0], texts[1])),
             ("take", 1) if n.is_some() => Value::text(&t.chars().take(count(n.unwrap_or(0))).collect::<String>()),
             ("drop", 1) if n.is_some() => Value::text(&t.chars().skip(count(n.unwrap_or(0))).collect::<String>()),
+            ("matches", 1) => match args.as_slice() {
+                [Some(Value::Regex(pattern))] => Value::Bool(pattern.automaton.matches(&t)),
+                _ => return Err(wrong_args(span, name, "one Regex")),
+            },
             ("trim" | "lower", _) => return Err(wrong_args(span, name, "no arguments")),
             ("starts_with" | "contains" | "split", _) => return Err(wrong_args(span, name, "one non-empty Text")),
             ("replace", _) => return Err(wrong_args(span, name, "two Text, the first not empty")),

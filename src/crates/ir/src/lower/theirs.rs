@@ -7,8 +7,6 @@ pub(crate) struct Ours {
     pub(crate) says: &'static str,
 }
 
-/// Of the language, and nothing a program may write while the toolchain does not have it.
-const NOT_YET: &str = "the language has this, and this toolchain does not have it yet";
 const RANGE: &str = "a number with a limit is a range: `type Byte = 0..=255;`";
 const TIME: &str = "a time and a length of time are a `Time`: `const wait: Time = 5min;`";
 
@@ -27,7 +25,7 @@ const NAMES: &[(&[&str], Option<&str>, &str)] = &[
     ),
     (&["Money"], None, "an amount names its currency: `Money[EUR]`"),
     (&["usize", "isize", "byte", "short"], None, RANGE),
-    (&["Token", "Regex"], None, NOT_YET),
+    (&["Pattern", "RegExp", "Regexp"], Some("Regex"), "a pattern is a `Regex`: `const slug: Regex = re\"[a-z0-9-]+\"`"),
     (&["URL", "Uri", "URI"], Some("Url"), "an address is a `Url`: `url\"https://a.example/\"`"),
     (&["DateTime", "Instant", "Duration", "Timestamp"], Some("Time"), TIME),
     (&["Vec", "Seq", "array", "list", "vector"], Some("List"), "a list is a `List[T]`"),

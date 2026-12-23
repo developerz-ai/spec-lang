@@ -141,7 +141,8 @@ impl<'l> Machine<'l> {
             | Prim::TextSplit
             | Prim::TextReplace
             | Prim::TextTake
-            | Prim::TextDrop => self.text_prim(op, a, span),
+            | Prim::TextDrop
+            | Prim::TextMatches => self.text_prim(op, a, span),
             Prim::ListSize
             | Prim::ListFirst
             | Prim::ListLast
@@ -256,7 +257,7 @@ impl<'l> Machine<'l> {
                 self.url(op, a, span)
             }
             Prim::ArrayIndex | Prim::ArrayFill | Prim::ArrayList => array::apply(op, a, span),
-            Prim::TextMatches | Prim::DataField => Err(unsupported(op, span)),
+            Prim::DataField => Err(unsupported(op, span)),
         }
     }
 

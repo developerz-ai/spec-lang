@@ -177,6 +177,7 @@ fn scalar(head: CoreHead, name: &str) -> Option<Prim> {
         (CoreHead::Text, "lower") => Prim::TextLower,
         (CoreHead::Text, "starts_with") => Prim::TextStartsWith,
         (CoreHead::Text, "contains") => Prim::TextContains,
+        (CoreHead::Text, "matches") => Prim::TextMatches,
         (CoreHead::Text, "split") => Prim::TextSplit,
         (CoreHead::Text, "replace") => Prim::TextReplace,
         (CoreHead::Text, "take") => Prim::TextTake,

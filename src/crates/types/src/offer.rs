@@ -1,7 +1,7 @@
 //! What can stand behind a value: for a reader that completes `x.`.
 
 use crate::Member;
-use crate::infer::{NOT_BUILT, arguments, head, signature};
+use crate::infer::{arguments, head, signature};
 use crate::text::written;
 use crate::ty::{Type, erase};
 use spec_lang_ir::{CoreHead, CoreSig, DeclRef, Field, OpKind, Program, RuleId, StateId, Ty, TypeDef, TypeId};
@@ -133,6 +133,6 @@ fn core(p: &Program, t: &Type, head: CoreHead) -> Vec<Offer> {
             }
         }
     };
-    let rows = p.core.members.of(head).filter(|(name, sig)| !sig.on_type && !NOT_BUILT.contains(&(head, name)));
+    let rows = p.core.members.of(head).filter(|(_, sig)| !sig.on_type);
     rows.map(|(name, sig)| Offer { name: name.to_string(), form: form(sig), member: Member::Core(head) }).collect()
 }

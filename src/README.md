@@ -624,7 +624,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `check` | effects inferred against `@uses`; defaults; lint |
 | `ident` | whether a declaration changed, whatever it is called now: hashes of its body, interface and text, what they reach, and the handles (`b:41f0`) that stand for them. A reply's `program` is one |
 | `ledger` | what a project commits beside its source: `spec-lang.lock`, the first name of each declaration that has another today, which `edit` writes, and `spec-lang.ledger`, how each claim is known, which `prove` writes |
-| `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack; the automaton of a `Regex`. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
+| `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack; the table of a `Regex` and the draws of its texts. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
 | `engine` | values, worlds, evaluation, atomic rules, claims, the core library |
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
 | `cache` | which checks need no run: the hash of all a check could read, the kept results, and running the rest |

@@ -145,8 +145,9 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
         | DTy::FloatRange { .. }
         | DTy::Id(_)
         | DTy::Url
+        | DTy::Regex
         | DTy::Token => {}
-        DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) => out.push(UNPRINTED.into()),
+        DTy::Bytes | DTy::Data | DTy::Func(..) => out.push(UNPRINTED.into()),
     }
     out.join(" ")
 }

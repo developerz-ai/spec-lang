@@ -39,6 +39,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | `for x in e` | `e` is evaluated once, before the loop | removing while iterating is safe |
 | what `Text.size` counts | Unicode scalar values (code points) | does not change with the Unicode version, unlike grapheme clusters |
 | `Text` equality | same code points; nothing is normalised | |
+| `Regex` equality | written alike: `re"\d" != re"[0-9]"`, though both take the same texts | a text can say why two are not equal, a set of texts cannot |
 | `and` `or` `implies` | left to right, stop when decided; so do chained comparisons | `k in m and m[k] > 0` is safe |
 | `Int` overflow | cannot happen; a backend proves a width from claims or uses a big integer | |
 | value outside a range type | an obligation, never a wrap or a clamp | `floor = floor + 1` must be shown to stay a `Floor` |
@@ -178,9 +179,25 @@ Refused today: a host outside of ASCII and one with `xn--`, because which of the
 | `contains(x: Text) -> Bool` | - | substring; `x in t` |
 | `replace(old: Text, new: Text) -> Text` | - | every match, left to right; `old` not empty |
 | `take(n: Int) -> Text` | - | first code points, of `Bytes` the first bytes; `drop` likewise; a negative `n` is 0 |
-| `matches(r: Regex) -> Bool` | - | the whole text is one match of the pattern |
+| `matches(r: Regex) -> Bool` | - | the pattern takes the whole text; `contains(x)` asks for a plain part |
 
 Unicode tables are pinned in the lock file. Escapes: `\n \t \\ \" \{ \u{1F600}`. `"{x}"` prints any data except `@secret`. `t[i]` is an error (`take`, `drop`); `b[i]` is a `u8`, and fails `Missing` outside of `b`. `a + b` joins two `Bytes`; they are ordered byte by byte, a prefix first. `b"ab\x00"` holds printable ASCII and the escapes `\n \t \\ \" \xNN`, and interpolates nothing.
+
+**A pattern** `re"[a-z]+"` is a set of texts, and `matches` its one use. "Somewhere in it" is written: `t.matches(re".*x.*")`. The dialect is the same on every side, for each pattern is compiled to one table, which reads a text once ([017](../decisions/017-a-pattern-is-a-table.md)):
+
+| Written | Takes |
+|---|---|
+| `a`, `\.` | that character; plain only behind a `\`: `\ . [ ] ( ) { } * + ? \| ^ $` |
+| `.` | any code point but a line feed |
+| `[a-z_]`, `[^"]` | one of them; any other |
+| `\d` `\w` `\s` | `[0-9]`, `[0-9A-Za-z_]`, space, tab and U+000A to U+000D; in a class too |
+| `\n` `\t` `\r` `\u{1F600}` | one character |
+| `(ab)`, `a\|b` | a group; either |
+| `*` `+` `?` `{m}` `{m,}` `{m,n}` | what stands before it so often, at most 1,000 times |
+
+`^` and `$` (the whole text is asked), `(?:`, `*?`, `\b`, `(?i)`, a look around and a back-reference are refused by their names, with the edit that says the same where there is one. So is a pattern of more than 10,000 states, and the message names the repetition that takes them: `(a|b)*a(a|b){20}` remembers the last twenty characters.
+
+A type may claim one: `type Slug = Text where self.matches(re"[a-z0-9-]+")`. A check draws its values from the table, none of them in vain. A `Regex` that a check takes is one of those the program writes.
 
 ## List
 

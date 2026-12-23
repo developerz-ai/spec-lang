@@ -8,7 +8,7 @@ use crate::program::*;
 use crate::ty::{DTy, GenericArg, LTy};
 use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Over, RowOp, RowOps, Who, dim_text};
 use spec_lang_wire::{Json, Object};
-use spec_lang_world::Automaton;
+use spec_lang_world::{Automaton, Fitting};
 
 fn arr<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Json {
     xs.iter().map(f).collect()
@@ -584,6 +584,10 @@ fn automaton(a: &Automaton) -> Object {
         .set("accept", arr(&a.accept, |x| *x))
 }
 
+fn texts(t: &Fitting) -> Object {
+    Object::new().set("table", automaton(&t.table)).set("least", t.least).set("most", t.most)
+}
+
 fn kind_use(lir: &Lir, k: &KindUse) -> Object {
     Object::new()
         .set("library", &k.library)
@@ -720,6 +724,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set("self", lty(&c.self_ty))
                     .set("body", expr(&c.body))
                     .set("text", &c.text)
+                    .set_opt("texts", c.texts.as_ref().map(texts))
             }),
         )
         .set(

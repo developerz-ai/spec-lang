@@ -171,7 +171,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `Date`: `date"2026-12-23"`, `due + 3`, `late - due`, `<`, `due.weekday` | yes | types-date, draws-of-dates |
 | `Url`: `url"https://a.example/x"`, `u.host`, `u.port`, `u.query` | yes | types-url, draws-of-urls |
 | a `Url` whose host is not ASCII or has `xn--`, or with a `\` in it | refused | E-UNSUPPORTED/url-host, E-UNSUPPORTED/url-backslash |
-| `re".."` | refused | E-UNSUPPORTED/text-prefix |
+| `Regex`: `re"[a-z]+"`, `t.matches(r)`, a type that claims one and is drawn from it | yes | types-patterns-of-text, draws-of-patterns |
+| a class of Unicode in a pattern, `re"\p{L}"` | refused | E-UNSUPPORTED/regex-unicode-class |
+| `f"n is {n}"`, any other word before a text | refused | E-UNSUPPORTED/text-prefix |
 | an escape that no text and no `Bytes` has: `"\q"`, `b"\q"` | refused | E-UNSUPPORTED/bytes-escape |
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)` | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named |

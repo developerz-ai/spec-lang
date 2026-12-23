@@ -4,16 +4,26 @@
 use spec_lang_engine::{Dec, Value};
 use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_ir::url::Path;
-use spec_lang_ir::{Address, Date};
+use spec_lang_ir::{Address, Date, Regex};
+use spec_lang_world::Automaton;
 use spec_lang_world::draw::UNITS;
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// How many items of an array are made smaller one by one.
 const SHRUNK_ITEMS: usize = 64;
 
+/// [`candidates`], of a value that no pattern says anything of.
+pub fn smaller(v: &Value) -> Vec<Value> {
+    candidates(v, &[])
+}
+
 /// Candidates smaller than `v`, smallest first. The caller keeps only those
-/// that still meet the type.
-pub fn candidates(v: &Value) -> Vec<Value> {
+/// that still meet the type. `patterns`: those that a type of the program asks a text for.
+pub(crate) fn candidates(v: &Value, patterns: &[Arc<Regex>]) -> Vec<Value> {
+    let candidates = |v: &Value| candidates(v, patterns);
     match v {
         // As it plays no part: what it is where it does, stays.
         Value::Bool(true) => vec![Value::Bool(false)],
@@ -39,6 +49,7 @@ pub fn candidates(v: &Value) -> Vec<Value> {
                 c.push(chars[..chars.len() - 1].iter().collect());
                 c.push(chars[1..].iter().collect());
             }
+            c.extend(patterns.iter().flat_map(|p| of_pattern(&chars, &p.automaton)));
             c.into_iter().map(|s| Value::text(&s)).collect()
         }
         Value::List(xs) => (0..xs.len())
@@ -130,6 +141,44 @@ pub fn candidates(v: &Value) -> Vec<Value> {
     }
 }
 
+/// Smaller texts that the pattern takes too: what stands between two places where it is in the same state goes, the most
+/// at once first, and what stays gets plainer. None of a text it does not take. Of the places, those next to each other
+/// and those farthest apart: every two would be too many for a long text.
+fn of_pattern(chars: &[char], pattern: &Automaton) -> Vec<String> {
+    let Some(states) = pattern.states(chars) else { return Vec::new() };
+    let mut cuts = BTreeSet::new();
+    let places = 0..states.len();
+    for from in places.clone() {
+        let mut like = places.clone().filter(|at| states[*at] == states[from]);
+        let (first, last) = (like.next().unwrap_or(from), like.next_back().unwrap_or(from));
+        let next = places.clone().skip(from + 1).find(|at| states[*at] == states[from]).unwrap_or(from);
+        cuts.extend([(first, from), (from, next), (from, last)]);
+    }
+    let mut cuts: Vec<(usize, usize)> = cuts.into_iter().filter(|(from, to)| from < to).collect();
+    cuts.sort_by_key(|(from, to)| Reverse(to - from));
+    let without = |(from, to): (usize, usize)| chars[..from].iter().chain(&chars[to..]).collect();
+    let mut out: Vec<String> = cuts.into_iter().map(without).collect();
+    let plain: Vec<char> = chars.iter().map(|c| plainest(*c, pattern)).collect();
+    if plain != chars {
+        out.push(plain.iter().collect());
+        for (i, c) in plain.iter().enumerate().filter(|(i, c)| **c != chars[*i]) {
+            let mut one = chars.to_vec();
+            one[i] = *c;
+            out.push(one.iter().collect());
+        }
+    }
+    // `aaa` without its first `a` is `aaa` without its last.
+    let mut seen = BTreeSet::new();
+    out.retain(|t| seen.insert(t.clone()));
+    out
+}
+
+/// `c`, or a letter or a digit before it that the pattern takes for the same.
+fn plainest(c: char, pattern: &Automaton) -> char {
+    let class = pattern.class(c);
+    ['a', 'A', '0', '1'].into_iter().take_while(|x| *x != c).find(|x| pattern.class(*x) == class).unwrap_or(c)
+}
+
 /// The same address with less behind its host, and one that nobody chose.
 fn urls(t: &str) -> Vec<String> {
     let plain = "https://a.example/".to_string();
@@ -217,12 +266,12 @@ mod tests {
 
     #[test]
     fn an_address_loses_what_stands_behind_its_host_first() {
-        let smaller = |t: &str| {
+        let less = |t: &str| {
             let of = |v: &Value| if let Value::Url(t) = v { t.to_string() } else { String::new() };
-            candidates(&Value::Url(t.into())).iter().map(of).collect::<Vec<_>>()
+            smaller(&Value::Url(t.into())).iter().map(of).collect::<Vec<_>>()
         };
         assert_eq!(
-            smaller("postgres://ada:pw@b.example:81/x?y#z"),
+            less("postgres://ada:pw@b.example:81/x?y#z"),
             [
                 "https://a.example/",
                 "postgres://ada:pw@b.example:81/x?y",
@@ -232,7 +281,24 @@ mod tests {
                 "postgres://b.example:81/x?y#z",
             ]
         );
-        assert_eq!(smaller("https://a.example/"), Vec::<String>::new());
-        assert_eq!(smaller("http://[::1]/"), Vec::<String>::new());
+        assert_eq!(less("https://a.example/"), Vec::<String>::new());
+        assert_eq!(less("http://[::1]/"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_text_of_a_pattern_gets_smaller_without_leaving_it() {
+        let less = |t: &str, pattern: &str| {
+            let table = Automaton::compile(pattern).unwrap();
+            let all = of_pattern(&t.chars().collect::<Vec<_>>(), &table);
+            assert!(all.iter().all(|t| table.matches(t)), "{all:?}");
+            all
+        };
+        assert_eq!(less("ababab", "(ab)+"), ["ab", "abab"]);
+        let any = ["", "b", "a", "-b", "a7", "7-b", "a-b", "a7b", "a7-", "aaaa", "aa-b", "a7ab", "a7-a"];
+        assert_eq!(less("a7-b", "[a-z0-9-]*"), any);
+        assert!(less(&"a7".repeat(500), "[a-z0-9]*").len() < 4000);
+        assert_eq!(less("2026-07", r"\d{4}-\d{2}"), ["0000-00", "0026-07", "2006-07", "2020-07", "2026-00",]);
+        assert_eq!(less("a@a", "[^@ ]+@[^@ ]+"), Vec::<String>::new());
+        assert_eq!(less("no", r"\d+"), Vec::<String>::new());
     }
 }

@@ -88,8 +88,7 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 
 ## Limits
 
-- No program reaches a pattern over text yet, for no source lowers to one: the lines of [`values.tsv`](../lir/vectors/values.tsv) and the cases of `lir/src/values/by_hand.rs`, printed and run by `tests/values.rs`, are all that has judged it.
-- A property or a law that draws a pattern, `Bytes`, or a text or a list of a given size, is refused by name (`src/drawn.rs`).
+- A property or a law that draws a pattern, `Bytes` or data is refused by name (`src/drawn.rs`).
 - An app that stores a `Time`, a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
 - An app in which something waits or falls due is refused: `Spec::Testing::Scheduler` has a clock that only a test moves. `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md) too, and each check ends as the model of the vectors says, by its digest.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.

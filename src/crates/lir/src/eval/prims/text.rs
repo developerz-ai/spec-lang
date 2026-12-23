@@ -25,6 +25,7 @@ impl<'l> Machine<'l> {
             (Prim::TextLower, [V::Text(t)]) => V::text(&t.to_lowercase()),
             (Prim::TextStartsWith, [V::Text(t), V::Text(x)]) => V::Bool(t.starts_with(&**x)),
             (Prim::TextContains, [V::Text(t), V::Text(x)]) => V::Bool(t.contains(&**x)),
+            (Prim::TextMatches, [V::Text(t), V::Regex(pattern)]) => V::Bool(pattern.automaton.matches(t)),
             (Prim::TextSplit, [V::Text(t), V::Text(sep)]) if !sep.is_empty() => {
                 V::list(t.split(&**sep).map(V::text).collect())
             }

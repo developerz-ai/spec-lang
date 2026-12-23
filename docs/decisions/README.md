@@ -18,3 +18,4 @@ One record per one-way door: what was chosen, what was rejected, when to reopen.
 - [014 A trace of a state is every rule that writes it](014-a-trace-of-a-state.md)
 - [015 A page is a value](015-a-page-is-a-value.md)
 - [016 A called task has its own run](016-a-called-task-has-its-own-run.md)
+- [017 A pattern is a table](017-a-pattern-is-a-table.md)

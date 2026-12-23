@@ -1,0 +1,273 @@
+// types-patterns-of-text pins: `re".."` is a set of texts, and `matches` asks whether the whole of a text is in it. One
+// table answers on every side, so no language's own patterns do: characters are code points, `.` takes no line feed, and
+// no text takes longer than reading it once. A type that claims a pattern is drawn from it.
+// The rows of `taken` are what `re.fullmatch` of Python says (`rows.py` beside this file).
+
+type Slug = Text[1..=24] where self.matches(slug);
+type Email = Text[3..=254] where self.matches(re"[^@ ]+@[^@ ]+");
+type Code = Text where self.matches(re"[A-Z]{2}\d{4}") and not self.matches(re"XX.*");
+type Page(at: Slug, by: Email, code: Option[Code] = none);
+
+const slug: Regex = re"[a-z0-9]+(-[a-z0-9]+)*";
+const home: Slug = "home";
+
+// The last two are of the same texts and are not equal: two patterns are when they are written alike.
+const shapes: List[Regex] = [slug, re"\d+", re"[0-9]+"];
+
+state pages: Map[Slug, Page];
+
+@cases( // taken, by rows.py
+  (re"|\t", "") -> true,
+  (re"|\t", "\t") -> true,
+  (re"|\t", "😀-0") -> false,
+  (re"[\d]|\w+", "00_") -> true,
+  (re"[\d]|\w+", "a__") -> true,
+  (re"[\d]|\w+", "-é") -> false,
+  (re"[ab]", "b") -> true,
+  (re"[ab]", ".") -> false,
+  (re"[a]", "İ-") -> false,
+  (re"[b]", "b") -> true,
+  (re"[b]", "b\n") -> false,
+  (re"[ba-é]", "\t中") -> false,
+  (re"([^9-é\s\-]+|.?|中){2}", "-") -> true,
+  (re"([^9-é\s\-]+|.?|中){2}", "") -> true,
+  (re"([c-中]{0,2}|中|[\-\s\s]|.)[_x-z]{1,3}", "中éb") -> false,
+  (re"[^ \w\s]", ".") -> true,
+  (re"[^ \w\s]", "İ") -> true,
+  (re"[^ \w\s]", "é😀") -> false,
+  (re"([^\da].\u{E9}){1,3}", "_aé") -> true,
+  (re"([^\da].\u{E9}){1,3}", "_中é") -> true,
+  (re"([^\da].\u{E9}){1,3}", "a.é中é") -> false,
+  (re"..{0,2}|\d", "İa") -> true,
+  (re"..{0,2}|\d", "b") -> true,
+  (re"..{0,2}|\d", "") -> false,
+  (re"[^\d_é]|([9-x]\d-)+", "a\n ") -> false,
+  (re"(\t{2})?", "\t\t") -> true,
+  (re"(\t{2})?", "") -> true,
+  (re"(\t{2})?", " ") -> false,
+  (re"(\d[^b]-😀_-)?", "9 -😀_-") -> true,
+  (re"(\d[^b]-😀_-)?", "9\t-😀_-") -> true,
+  (re"(\d[^b]-😀_-)?", "9a-😀-") -> false,
+  (re"((.|.|a){2,})*", "") -> true,
+  (re"((.|.|a){2,})*", "a._") -> true,
+  (re"((.|.|a){2,})*", "😀") -> false,
+  (re"[^é]", "中") -> true,
+  (re"[^é]", "\n") -> true,
+  (re"[^é]", "\n_😀") -> false,
+  (re"a\t", "a\t") -> true,
+  (re"a\t", "a-") -> false,
+  (re"[a c-y]", " ") -> true,
+  (re"[a c-y]", "😀") -> false,
+  (re"(é.?(a|[éb-é ]|_)){0,2}", "é-a") -> true,
+  (re"(é.?(a|[éb-é ]|_)){0,2}", "éé_éİa") -> true,
+  (re"(é.?(a|[éb-é ]|_)){0,2}", "a") -> false,
+  (re"((.{2}){2,}){2,}", "_\nb bé\n\tbé_a") -> false,
+  (re"b{2,}中.中.|0", "0") -> true,
+  (re"b{2,}中.中.|0", "bbb中.中-") -> true,
+  (re"b{2,}中.中.|0", "bb中-中00") -> false,
+  (re"b|[a]", "b") -> true,
+  (re"b|[a]", "a") -> true,
+  (re"b|[a]", "b_") -> false,
+  (re"(\n[b\sb]éé){2,}", "\nbé\nbéé") -> false,
+  (re"\s [0-xx-y\d]\u{130}\t", "\n 0İ\t") -> true,
+  (re"\s [0-xx-y\d]\u{130}\t", "\t 9İ\t") -> true,
+  (re"\s [0-xx-y\d]\u{130}\t", "\nyİ\t") -> false,
+  (re"[_]?", "") -> true,
+  (re"[_]?", "_") -> true,
+  (re"[_]?", "b") -> false,
+  (re"((\n|\n)){0,2}", "") -> true,
+  (re"((\n|\n)){0,2}", "\n") -> true,
+  (re"((\n|\n)){0,2}", "😀") -> false,
+  (re"-|İ", "İ") -> true,
+  (re"-|İ", "a-") -> false,
+  (re"([é]{0,2})?", ".\t\n") -> false,
+  (re"([y-中\d]+|\u{130})?", "a") -> false,
+  (re"(😀{1,3}|[az-é]\n😀)", "z\n😀") -> true,
+  (re"(😀{1,3}|[az-é]\n😀)", "😀😀😀") -> true,
+  (re"(😀{1,3}|[az-é]\n😀)", "中\n😀") -> false,
+  (re"( ){0,2}", "") -> true,
+  (re"( ){0,2}", "\t") -> false,
+  (re"((\t|[\w])([b\s]|b)\s[.]\t)[0]", "\tb \t\tİ") -> false,
+  (re"\u{130}é[\dc-z9-z] .中|😀", "İé9 \t中") -> true,
+  (re"\u{130}é[\dc-z9-z] .中|😀", "é😀") -> false,
+  (re"[\db]", "é") -> false,
+  (re"(([^İy-é ]|[中a\s]|a){2})?", "") -> true,
+  (re"(([^İy-é ]|[中a\s]|a){2})?", "a\t") -> true,
+  (re"(([^İy-é ]|[中a\s]|a){2})?", " ") -> false,
+  (re"(([^😀a.]|0)*){1,3}", "0") -> true,
+  (re"(([^😀a.]|0)*){1,3}", "0bİ") -> true,
+  (re"(([^😀a.]|0)*){1,3}", "00\t😀0-") -> false,
+  (re"é(\d*){0,2}", "é0") -> true,
+  (re"é(\d*){0,2}", "é00") -> true,
+  (re"é(\d*){0,2}", "\t. ") -> false,
+  (re"\d(.){0,2}\t", "9-\t") -> true,
+  (re"\d(.){0,2}\t", "0é\t") -> true,
+  (re"\d(.){0,2}\t", "9İa") -> false,
+  (re"[\-](b|\t|a|é\da|\n\t)", "aİ-\n") -> false,
+  (re"(\u{1F600}{2,})*(.(\u{130}|\d|.))", "😀😀😀.") -> true,
+  (re"(\u{1F600}{2,})*(.(\u{130}|\d|.))", "a0") -> true,
+  (re"(\u{1F600}{2,})*(.(\u{130}|\d|.))", "😀😀😀😀😀😀\nİ") -> false,
+  (re".{1,3}", "İb") -> true,
+  (re".{1,3}", "é") -> true,
+  (re".{1,3}", ".İ\n") -> false,
+  (re"(_{1,3}|0é😀|a)?", "") -> true,
+  (re"(_{1,3}|0é😀|a)?", "_") -> true,
+  (re"(_{1,3}|0é😀|a)?", "0__é") -> false,
+  (re"\s[😀]", "😀 😀") -> false,
+  (re"|-\u{E9}|_a\u{130}(İ|中)", "") -> true,
+  (re"|-\u{E9}|_a\u{130}(İ|中)", "_aİİ") -> true,
+  (re"|-\u{E9}|_a\u{130}(İ|中)", "é") -> false,
+  (re"[\w](é|\s{1,3})", "0\n") -> true,
+  (re"[\w](é|\s{1,3})", "b\t \t") -> true,
+  (re"[\w](é|\s{1,3})", "") -> false,
+  (re"(\u{4E2D}* .\.){0,2}", " 0. é.") -> true,
+  (re"(\u{4E2D}* .\.){0,2}", " \t中中 b.") -> false,
+  (re"|a[éx-y]+", "a\t-b") -> false,
+  (re"(([é]+)+)?", "b") -> false,
+  (re"😀.{1,3}", "😀 _") -> true,
+  (re"😀.{1,3}", "😀😀") -> true,
+  (re"😀.{1,3}", "😀İ\n") -> false,
+  (re"\s{0,2}|😀|-\.[^ ](b|b)", "-.-b") -> true,
+  (re"\s{0,2}|😀|-\.[^ ](b|b)", "-.😀b") -> true,
+  (re"\s{0,2}|😀|-\.[^ ](b|b)", "-.İ\nb") -> false,
+  (re"\s|\n?", "\n") -> true,
+  (re"\s|\n?", "\t") -> true,
+  (re"\s|\n?", "İ") -> false,
+  (re"(\.{1,3}){0,2}", "...") -> true,
+  (re"(\.{1,3}){0,2}", "....") -> true,
+  (re"(\.{1,3}){0,2}", "_") -> false,
+  (re"(b|\s?|.){2}", "\t") -> true,
+  (re"(b|\s?|.){2}", "İ_") -> true,
+  (re"(b|\s?|.){2}", "İ\n中.") -> false,
+  (re"[İ]{2,}", "İ__") -> false,
+  (re"b*[^0-é][İ]b\w\t", "") -> false,
+  (re"[^a-y_]{0,2}", "中") -> true,
+  (re"[^a-y_]{0,2}", "😀") -> true,
+  (re"[^a-y_]{0,2}", "__") -> false,
+  (re"([^b\sé]{1,3})*", "0😀__") -> true,
+  (re"([^b\sé]{1,3})*", "-") -> true,
+  (re"([^b\sé]{1,3})*", "b") -> false,
+  (re"\t\.", "\t\t.") -> false,
+  (re"a+_?", "a") -> true,
+  (re"a+_?", "aa_") -> true,
+  (re"a+_?", "b中__") -> false,
+  (re"İ{1,3}", "İ") -> true,
+  (re"İ{1,3}", " .") -> false,
+  (re"(\u{1F600}*|[\sİ\s])[^中\w9-é](-\s|0)", "😀0") -> true,
+  (re"(\u{1F600}*|[\sİ\s])[^中\w9-é](-\s|0)", "😀_") -> false,
+  (re"((\n|.)*)", "\n") -> true,
+  (re"((\n|.)*)", "\nb") -> true,
+  (re"[.5-9.]", "5") -> true,
+  (re"[.5-9.]", "") -> false,
+  (re"( {2}){1,3}", "-0中\t") -> false,
+  (re"(é(a|.)[\s])+", "é中\t") -> true,
+  (re"(é(a|.)[\s])+", "éa ") -> true,
+  (re"(é(a|.)[\s])+", "éİbé.a_") -> false,
+  (re"((\s+)+){2}", " \n\n\n \n b") -> false,
+  (re"\s\s\n| ?", "\t \n") -> true,
+  (re"\s\s\n| ?", " ") -> true,
+  (re"\s\s\n| ?", "é ") -> false,
+  (re"0|b|(😀\s\.){0,2}", "😀\t.") -> true,
+  (re"0|b|(😀\s\.){0,2}", "") -> true,
+  (re"0|b|(😀\s\.){0,2}", "é0") -> false,
+  (re".\s|b|", "a ") -> true,
+  (re".\s|b|", "b\t") -> true,
+  (re".\s|b|", "\n") -> false,
+  (re"é+|\u{E9}|[İ]", "é") -> true,
+  (re"é+|\u{E9}|[İ]", "0bb") -> false,
+  (re"b?|[^\d]|中", "\t") -> true,
+  (re"b?|[^\d]|中", "中") -> true,
+  (re"b?|[^\d]|中", "00") -> false,
+  (re"[İz-中a-b]", "İ") -> true,
+  (re"[İz-中a-b]", "b") -> true,
+  (re"[İz-中a-b]", "bé") -> false,
+  (re"(\s*| |.0){2,}", "\t0中0é") -> false,
+  (re"[5-a5-9.]", "a") -> true,
+  (re"[5-a5-9.]", "5") -> true,
+  (re"[5-a5-9.]", "aİ") -> false,
+  (re" {2}[İ]", " 中 b") -> false,
+  (re"(\.|\n|)(\u{E9})+\s", "éé\t") -> true,
+  (re"(\.|\n|)(\u{E9})+\s", "\nééé\t") -> true,
+  (re"(\.|\n|)(\u{E9})+\s", "éb\t") -> false,
+  (re"((a|[^\d])[9-é]){2,}", "a.0a0") -> false,
+  (re"\u{1F600}{1,3}", "😀😀😀") -> true,
+  (re"\u{1F600}{1,3}", "中😀") -> false,
+)
+pub fn taken(r: Regex, t: Text) -> Bool = t.matches(r);
+
+@cases(
+  ("a@b") -> true,
+  ("é@中") -> true,
+  ("a@b@c") -> false,
+  ("a b@c") -> false,
+  ("") -> false,
+)
+pub fn is_address(t: Text) -> Bool = t.matches(re"[^@ ]+@[^@ ]+");
+
+// Somewhere in it, at its start, at its end: the pattern says what may stand around.
+@cases(
+  ("a needle") -> (true, true, false),
+  ("needle, a") -> (true, true, true),
+  ("needles") -> (true, true, true),
+  ("line\nneedle") -> (false, true, false),
+  ("") -> (false, false, false),
+)
+pub fn around(t: Text) -> (Bool, Bool, Bool) =
+  (t.matches(re".*needle.*"), t.contains("needle"), t.matches(re"needle.*"));
+
+// The first of them that takes it whole.
+@cases(
+  ("on-the-way") -> 0,
+  ("2026") -> 0,
+  ("٣") -> 3,
+  ("") -> 3,
+)
+pub fn first_shape(t: Text) -> Int = shapes.position(r => t.matches(r)) else shapes.size;
+
+// A pattern that asks the same of many ways to read a text: each character is read once.
+fn is_long(n: Int) -> Bool = {
+  let text = [1..=n].map(i => "a").join("");
+  return text.matches(re"(a*)*b?") and not text.matches(re"(a|a)*b");
+}
+
+@fails(Taken)
+rule publish(at: Slug, by: Email) = {
+  if at in pages { fail Taken; }
+  pages[at] = Page(at, by);
+}
+
+test each_character_is_a_code_point = {
+  assert "😀".matches(re".") and not "e\u{301}".matches(re".") and "e\u{301}".matches(re"..");
+  assert not "\n".matches(re".") and "\u{D}".matches(re".") and "\n".matches(re".|\n");
+  assert "a\"b".matches(re"\w\"\w") and "\{}\\".matches(re"\{\}\\");
+  assert "".matches(re"") and not " ".matches(re"");
+  assert "\t".matches(re"\s") and not "\u{A0}".matches(re"\s");
+}
+
+test a_pattern_is_a_value_that_is_equal_as_it_is_written = {
+  assert re"\d+" == re"\d+" and re"\d+" != re"[0-9]+";
+  assert "{slug}" == "re\"[a-z0-9]+(-[a-z0-9]+)*\"";
+  assert Set(re"b", re"a", re"b") == Set(re"a", re"b");
+  assert shapes.map(r => "7".matches(r)) == [true, true, true];
+  assert Map(re"a" -> 1, re"a|a" -> 2)[re"a"] == 1;
+}
+
+test a_long_text_is_read_once = {
+  assert is_long(2000);
+}
+
+test a_page_has_an_address = {
+  publish("on-the-way", "ada@example.com");
+  publish("on-the-way", "bob@example.com") -> fail Taken;
+  assert pages["on-the-way"].by == "ada@example.com" and not home in pages;
+}
+
+test what_is_drawn_has_its_pattern(s: Slug, e: Email, c: Code) = {
+  assert not s.starts_with("-") and s.size in 1..=24;
+  assert e.split("@").size == 2 and e.contains("@");
+  assert c.size == 6 and not c.starts_with("XX");
+}
+
+law each_page_has_an_address_and_an_author(t: Trace[publish]) =
+  t.states.all(s => s.pages.keys.all(k => k.matches(slug))
+    and s.pages.values.all(p => p.by.contains("@")));

@@ -102,6 +102,7 @@ rule pay(id: Id[Account], n: Cents) = {
 | `Time` or `Duration` | one type, `Time`; `now()` is time since the world began, `10min` is the same unit. A moment is a `Time` too: there is no `Instant` |
 | Dates | `date"2026-12-23"` is a `Date`: a day of the calendar, without a time and without a zone. `due + 3` is three days later, `later - earlier` an `Int` of days. None is made from a `Time`: which day it is depends on where, so whoever calls says it |
 | Addresses | `url"https://a.example/x?y=1"` is a `Url`: an address with a host, in the one form that the URL standard gives it, so equal ones are one text. `u.scheme`, `u.host` and `u.path` are `Text`; `u.port`, `u.query` and `u.fragment` are there or `none`. It is no `Text`, `"{u}"` is |
+| Patterns | `re"[a-z]+"` is a `Regex`, a set of texts. `t.matches(r)` asks the whole of `t`, so there is no `^` and no `$`; for one that has it somewhere write `.*x.*`. A type that claims one, `Text where self.matches(re"[a-z-]+")`, is drawn from it |
 | Arithmetic | `+ - * /`; `Time / Time` is a number, `Int * Time` is a `Time`; on `Int` use `a.div(b, floor)`, because `/` on `Int` is an open choice; `/` on `Money` and `Decimal` gives an unrounded `Decimal` |
 | Ids, random | `Id.fresh()`, `random.token()`, `random.int(1..=6)`: effects, seeded and replayable in tests |
 | Errors | a name after `fail` or `else` declares itself; give it data with `type Held(by: Id[User]);` |
@@ -216,7 +217,7 @@ app Site(rules: [deliver, sweep]);
 | Logic | `and or not implies`; `a <= b <= c` means both, and a chain runs one way, without `!=`; a guard's clauses `@guard(p else X, q else Y)` run in order; `s.all(p)`, `s.any(p)`, `s.sum()`, `s.sum(f)` |
 | Modulo, bits | `mod`, `band bor bxor shl shr` (`%` is only percent) |
 | Units | `10ms 60Hz 4KiB 80°C 70% 19.99USD 5u64`; compound `9.81[m/s²]`; `5m ± 0.1m` |
-| Text | `"hi {name}"`, `date"2026-11-24"`, `re"^a+$"`, `url"..."`, `b"..."` |
+| Text | `"hi {name}"`, `date"2026-11-24"`, `url"..."`, `b"..."`; `t.matches(re"a+")` asks the whole text |
 | Step by step | `let`, `var`, `=`, `for x in xs { }`, `while c { }`, `return`, `assert` |
 | Ownership | `mut` on a parameter anywhere; `own` in `machine` only; `ref` there and as an argument of a `foreign` function |
 | Reserved words | no name anywhere, not of a field or a parameter either: `and assert band bor bxor else fail for foreign if implies in let machine match mod mut not or own pub ref return shl shr then use var where while` |

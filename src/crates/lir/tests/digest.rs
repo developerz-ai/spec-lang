@@ -60,6 +60,11 @@ fn so_do_addresses() {
 }
 
 #[test]
+fn so_do_texts_of_a_pattern() {
+    agree(drawn!("draws-of-patterns"));
+}
+
+#[test]
 fn so_do_values_under_labels() {
     agree(drawn!("draws-of-labels"));
 }

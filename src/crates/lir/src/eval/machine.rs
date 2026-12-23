@@ -7,11 +7,12 @@ use super::kernel::Around;
 use super::value::{Failure, Value, World};
 use crate::node::Expr;
 use crate::program::*;
-use crate::ty::LTy;
+use crate::ty::{ClaimId, LTy};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{ConstId, FnId, HandlerId, PretendId, RuleId, StateId};
 use spec_lang_syntax::Span;
-use spec_lang_world::{Memo, Record, stack};
+use spec_lang_world::{Memo, Record, Walk, stack};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -173,6 +174,8 @@ pub struct Machine<'l> {
     pub(super) around: Around<'l>,
     /// Where its runs write down what a check waits for; its forks write there too.
     pub(crate) notes: Rc<Notes>,
+    /// What draws the types with a pattern, by their claim, for those drawn so far; its forks have them too.
+    walks: Rc<RefCell<BTreeMap<ClaimId, Rc<Walk>>>>,
     /// The calls of a run, kept while somebody listens (`heard.rs`); a fork has none.
     pub(super) heard: Option<Box<Heard<'l>>>,
     /// The places a run got past, by file, first and last byte, kept while somebody asks for them; a fork has none.
@@ -203,6 +206,7 @@ impl<'l> Machine<'l> {
             record: None,
             around: Around::default(),
             notes: Rc::default(),
+            walks: Rc::default(),
             heard: None,
             past: None,
             stopped: 0,
@@ -249,6 +253,13 @@ impl<'l> Machine<'l> {
         Ok(m)
     }
 
+    /// What draws a type with this claim, where a pattern says which texts it leaves.
+    pub(super) fn walk(&self, claim: ClaimId) -> Option<Rc<Walk>> {
+        let texts = self.lir.claim(claim).texts.as_ref()?;
+        let mut walks = self.walks.borrow_mut();
+        Some(walks.entry(claim).or_insert_with(|| Rc::new(Walk::new(texts.clone()))).clone())
+    }
+
     /// A machine at this one's world, with a full budget.
     pub fn fork(&self) -> Self {
         Machine {
@@ -263,6 +274,7 @@ impl<'l> Machine<'l> {
             record: None,
             around: Around::default(),
             notes: self.notes.clone(),
+            walks: self.walks.clone(),
             heard: None,
             past: None,
             stopped: 0,

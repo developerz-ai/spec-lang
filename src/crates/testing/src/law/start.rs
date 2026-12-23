@@ -65,7 +65,7 @@ pub(super) fn lawful_world(ctx: &Ctx<'_>, law: &Law<'_>, rng: &mut Rng) -> Resul
         let tries = attempt + 1;
         // A stream of its own, so that a world may be refused before all of it is drawn.
         let rng = &mut Rng::new(rng.next_u64());
-        let mut draw = Draw::new(rng, Around::world(&initial), &ctx.shapes, ctx.marks, &known);
+        let mut draw = Draw::new(rng, Around::world(&initial), &ctx.fits, ctx.marks, &known);
         let mut states = Vec::new();
         for (s, at_first) in ctx.prog.states.iter().zip(&initial.states) {
             // Where a world of values that have nothing to do with each other is refused, half of them stay as they are
@@ -125,7 +125,7 @@ pub(super) fn other_params(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, rng: &m
     let at = usize::try_from(rng.below(run.worlds.len() as u64)).unwrap_or(0);
     let call = at.checked_sub(1).and_then(|i| run.steps.get(i)).map(|(e, _)| &**e);
     let known = ctx.known()?;
-    let mut draw = Draw::new(rng, Around { call, world: run.worlds.get(at) }, &ctx.shapes, ctx.marks, &known);
+    let mut draw = Draw::new(rng, Around { call, world: run.worlds.get(at) }, &ctx.fits, ctx.marks, &known);
     let mut it = ctx.interp()?;
     let mut out = Vec::new();
     for p in law.others() {

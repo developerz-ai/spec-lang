@@ -11,9 +11,11 @@ use crate::date::Date;
 use crate::ids::*;
 use crate::name::Name;
 use crate::num::{Dim, Num, Suffix, Word};
+use crate::patterns::Regex;
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
 pub use spec_lang_syntax::ast::{CmpOp, UnOp};
+use std::sync::Arc;
 
 /// Not comparable: two spellings of one claim are two expressions.
 #[derive(Clone, Debug)]
@@ -263,8 +265,7 @@ pub enum ExprKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lit {
     Bytes(Vec<u8>),
-    /// The pattern as written, of the core dialect.
-    Regex(String),
+    Regex(Arc<Regex>),
     Url(String),
     Date(Date),
 }

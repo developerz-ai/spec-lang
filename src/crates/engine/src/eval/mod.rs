@@ -54,7 +54,7 @@ impl Interp<'_> {
             ExprKind::Num(n) => self.number(e, n),
             ExprKind::Quant(x, unit) => self.quantity(env, x, unit, e.span),
             ExprKind::Text(t) => Ok(Value::text(t)),
-            ExprKind::Lit(l) => self.literal(l, e.span),
+            ExprKind::Lit(l) => Ok(number::literal(l)),
             ExprKind::Interp(parts) => {
                 let mut s = String::new();
                 for p in parts {

@@ -5,11 +5,11 @@
 
 use crate::world::World;
 use spec_lang_ir::num::{Dim, F64, Ratio, Word};
-use spec_lang_ir::{Date, ExprId, FlowId, LambdaId, Name, RuleId, TyArg, TypeId};
-use spec_lang_world::Automaton;
+use spec_lang_ir::{Date, ExprId, FlowId, LambdaId, Name, Regex, RuleId, TyArg, TypeId};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Values of two kinds are ordered as the kinds stand here. An `Atomic[T]` is its `T`.
 #[derive(Clone, Debug)]
@@ -32,7 +32,7 @@ pub enum Value {
     Url(Rc<str>),
     Token(Rc<str>),
     Bytes(Rc<[u8]>),
-    Regex(Rc<Regex>),
+    Regex(Arc<Regex>),
     List(Rc<Vec<Value>>),
     Array(Rc<Vec<Value>>),
     Set(Rc<BTreeSet<Value>>),
@@ -73,13 +73,6 @@ impl RangeValue {
     pub fn holds(&self, x: &Value) -> bool {
         self.lo <= *x && if self.inclusive { *x <= self.hi } else { *x < self.hi }
     }
-}
-
-/// `re"..."`, compiled once. Two are equal when their texts are.
-#[derive(Debug)]
-pub struct Regex {
-    pub text: String,
-    pub automaton: Automaton,
 }
 
 /// A lambda with the locals it saw.
@@ -328,6 +321,7 @@ impl Eq for Value {}
 mod tests {
     use super::*;
     use spec_lang_ir::num::DimAtom;
+    use spec_lang_world::Automaton;
 
     #[test]
     fn order_is_the_library_order() {
@@ -352,7 +346,7 @@ mod tests {
         let dec = |n| Value::Dec(Dec { value: Ratio::from(n), scale: None });
         let metres = Rc::new(Dim::product([(DimAtom::Base(spec_lang_ir::num::Base::M), 1)]).unwrap_or_default());
         let automaton = || Automaton { classes: Vec::new(), next: Vec::new(), accept: Vec::new() };
-        let regex = |s: &str| Value::Regex(Rc::new(Regex { text: s.into(), automaton: automaton() }));
+        let regex = |s: &str| Value::Regex(Arc::new(Regex { text: s.into(), automaton: automaton() }));
         let date = |day| Value::Date(Date::of(2026, 1, day).unwrap());
         let closure = || {
             Value::Func(Rc::new(Closure {

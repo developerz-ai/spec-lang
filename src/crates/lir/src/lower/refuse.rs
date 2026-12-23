@@ -84,6 +84,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Time
         | Ty::Date
         | Ty::Url
+        | Ty::Regex
         | Ty::Bytes
         | Ty::Token
         | Ty::Float
@@ -104,7 +105,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Len(..)
         | Ty::Trace(_) => true,
         Ty::Named(_, args) => !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t)),
-        Ty::Regex | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) => false,
+        Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) => false,
     };
     if taken { t.inside().into_iter().find_map(|t| ty(prog, t)) } else { Some(t) }
 }

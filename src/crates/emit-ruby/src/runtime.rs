@@ -59,6 +59,7 @@ const FAMILIES: &[Family] = &[
 /// A file of the tests' runtime that goes with some families, and those.
 const TESTING: &[Family] = &[
     (file!("testing/numbers.rb"), &["word.rb", "decimal.rb", "exact.rb", "float.rb"]),
+    (file!("testing/patterns.rb"), &["regex.rb"]),
     // The tests of a program in which something waits run on a machine of their own.
     (file!("testing/passes.rb"), &["schedule.rb"]),
     (file!("testing/scheduler.rb"), &["schedule.rb"]),

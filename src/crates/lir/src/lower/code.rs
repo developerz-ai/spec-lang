@@ -221,6 +221,7 @@ impl Lowerer<'_> {
             Type::Time => LTy::Time,
             Type::Date => LTy::Date,
             Type::Url => LTy::Url,
+            Type::Regex => LTy::Regex,
             Type::Bytes => LTy::Bytes,
             Type::Token => LTy::Token,
             Type::Word(w) => LTy::Word(*w),
@@ -238,7 +239,6 @@ impl Lowerer<'_> {
             Type::World(_) => LTy::World,
             Type::Never => LTy::Never,
             Type::Int(_)
-            | Type::Regex
             | Type::Data
             | Type::Brand(_)
             | Type::Atomic(_)

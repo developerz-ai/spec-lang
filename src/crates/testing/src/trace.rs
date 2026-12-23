@@ -485,7 +485,7 @@ pub(crate) fn random_event(
     };
     let (world, known) = (it.world.clone(), ctx.known()?);
     let mut owned = owned::draw(ctx.prog, rule, &world, rng);
-    let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, ctx.marks, &known);
+    let mut draw = Draw::new(rng, Around::world(&world), &ctx.fits, ctx.marks, &known);
     let mut args = Vec::new();
     for (i, p) in ctx.prog.rule(rule).params.iter().enumerate() {
         args.push(match owned.remove(&i) {
@@ -510,7 +510,7 @@ fn registers(
         return Ok(out);
     }
     let (world, known) = (it.world.clone(), ctx.known()?);
-    let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, ctx.marks, &known);
+    let mut draw = Draw::new(rng, Around::world(&world), &ctx.fits, ctx.marks, &known);
     for (d, device) in (0..).map(DeviceId).zip(&p.devices) {
         let TypeDef::Record(fields) = &p.ty(device.ty).def else { continue };
         for (i, (f, register)) in (0..).zip(fields.iter().zip(&device.registers)) {

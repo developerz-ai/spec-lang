@@ -6,6 +6,7 @@ use crate::code::{Code, Fx, match_stmt};
 use crate::cx::Cx;
 use crate::expr::int_lit;
 use crate::names::ident;
+use crate::value::drawn_text;
 use spec_lang_emit::model::shown;
 use spec_lang_ir::TypeId;
 use spec_lang_lir::pending::UNPRINTED;
@@ -382,7 +383,10 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
             let items: Vec<String> = xs.iter().map(|x| draw(cx, x)).collect();
             crate::expr::tuple_text(items)
         }
-        DTy::Where(b, _) => draw(cx, b),
+        DTy::Where(b, claim) => match &lir.claim(*claim).texts {
+            Some(texts) => drawn_text(lir, texts),
+            None => draw(cx, b),
+        },
         DTy::Len { of, lo, hi } => format!("let t = {}; draw.sized(&t, {lo}, {hi})", draw(cx, of)),
         DTy::Named(t) => {
             let decl = lir.ty(*t);
@@ -434,7 +438,11 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
         },
         DTy::Id(_) => format!("{}(draw.rng.between(1, 9))", cx.runtime_type("Id")),
         DTy::Url => "rt::draw_url::any(draw)".into(),
-        DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => UNPRINTED.into(),
+        DTy::Regex => {
+            let all: Vec<String> = (0..lir.patterns.len()).map(|i| format!("&crate::patterns::P{i}")).collect();
+            format!("[{}][draw.rng.count({})]", all.join(", "), all.len())
+        }
+        DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => UNPRINTED.into(),
         DTy::Trace(_) => "return Err(rt::stop(\"E-GEN\", \"a Trace is not generated\"))".into(),
     }
 }

@@ -105,6 +105,7 @@ impl Shown<'_> {
                 out.push(')');
             }
             Value::Bytes(b) => out.push_str(&bytes(b)),
+            Value::Regex(pattern) => out.push_str(&format!("re\"{}\"", pattern.text)),
             Value::List(xs) => list(xs.iter().map(|x| self.text(x)), "[", "]", out),
             Value::Set(xs) => list(xs.iter().map(|x| self.text(x)), "Set(", ")", out),
             Value::Map(m) => {

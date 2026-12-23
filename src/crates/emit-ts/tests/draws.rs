@@ -53,6 +53,11 @@ fn so_does_every_other_number() {
     draws!("draws-of-numbers");
 }
 
+#[test]
+fn so_do_texts_of_a_pattern() {
+    draws!("draws-of-patterns");
+}
+
 /// An amount near one that is mentioned may be past an Int in units of the last digit: then it is near nothing.
 #[test]
 fn what_no_int_holds_is_not_drawn() {

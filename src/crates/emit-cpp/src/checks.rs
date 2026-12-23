@@ -2,10 +2,11 @@
 //! the generators its properties and laws draw from.
 
 use crate::decls::{ModuleDecls, Params, Unit, banner, body, origin, params, prologue, result};
-use crate::drawn::{Pool, pools};
+use crate::drawn::{Pool, pools, walks};
 use crate::emit::{Caller, Code, Declared, Fx, Gen, Ret, int_literal, machine_param, value};
 use crate::family::Family;
 use crate::names::{path, string_literal};
+use crate::patterns;
 use crate::reach;
 use crate::seen::{Sees, noted, repeats, typed};
 use crate::waits;
@@ -95,7 +96,10 @@ impl<'g, 'a> Gens<'g, 'a> {
                 let items: Vec<String> = ts.iter().map(|t| self.call(t)).collect();
                 format!("return {ty}{{{}}};", items.join(", "))
             }
-            DTy::Where(b, _) => format!("return {};", self.call(b)),
+            DTy::Where(b, claim) => match patterns::drawn(g.lir, *claim) {
+                Some(walk) => walk,
+                None => format!("return {};", self.call(b)),
+            },
             DTy::Len { of, lo, hi } => {
                 format!("const rt::Text text = {};\nreturn g.sized(text, {lo}, {hi});", self.call(of))
             }
@@ -139,7 +143,12 @@ impl<'g, 'a> Gens<'g, 'a> {
                 }
             },
             DTy::Id(_) => format!("return {ty}{{g.rng.between(rt::Int{{1}}, rt::Int{{9}})}};"),
-            DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
+            DTy::Regex => {
+                let count = g.lir.patterns.len();
+                let all: Vec<String> = (0..count).map(|i| format!("{ty}{{{}}}", patterns::name(i as i128))).collect();
+                format!("return std::array<{ty}, {count}>{{{}}}.at(g.rng.below({count}));", all.join(", "))
+            }
+            DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
                 format!("return {UNPRINTED};")
             }
             DTy::Trace(_) => "rt::stop(\"E-GEN\", \"no value of `Trace` can be drawn\");".into(),
@@ -663,6 +672,9 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     text.push_str("// Each check as `spec-lang test` runs it; one JSON line per check on standard output.\n#include \"program/machine.hpp\"\n#include \"rt/suite.hpp\"\n");
     let mut used = reach::of_program(lir);
     used.families.extend(pools.iter().map(|p| p.family()).chain(lir.kernel.as_ref().map(|_| Family::Choice)));
+    if walks(lir) {
+        used.families.extend([Family::Pattern, Family::DrawPattern]);
+    }
     let paired: Vec<String> =
         (0..lir.laws.len()).filter(|i| lir.laws[*i].beside.is_some()).map(|i| i.to_string()).collect();
     used.families.extend((!paired.is_empty()).then_some(Family::Pair));

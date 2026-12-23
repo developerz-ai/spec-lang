@@ -78,12 +78,18 @@ pub(super) fn lower_claim(low: &mut Lowerer<'_>, id: ClaimId) -> R<Claim> {
         (s.src, s.self_ty.clone(), s.of.args.iter().map(|a| spec_lang_types::arg(prog, a, &[])).collect())
     };
     low.targs = targs;
+    let whole = ir::Ty::Where(Box::new(src.self_ty.clone()), low.claims[id.index()].of.clone());
+    let texts = match prog.fitting(&whole) {
+        Some(ir::Patterned::Texts(texts)) => Some(texts),
+        // The check stage lets no type through that is empty.
+        Some(ir::Patterned::Nothing) | None => None,
+    };
     let text = prog.snippet(src.expr.span).to_string();
     let decl = format!("{}: claim `{text}`", prog.module(src.module).name);
     let mut t = Code::new(low, decl);
     t.bind("self", self_ty.clone());
     let body = t.expr(&src.expr)?;
-    Ok(Claim { module: src.module, self_ty, body, text })
+    Ok(Claim { module: src.module, self_ty, body, text, texts })
 }
 
 pub(super) fn lower_const(low: &mut Lowerer<'_>, id: ConstId) -> R<Const> {

@@ -7,6 +7,7 @@
 
 use super::machine::Halt;
 use crate::node::Lambda;
+use crate::program::Pattern;
 use crate::ty::{DTy, LTy};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::num::{Dim, F64, Ratio, Word};
@@ -37,6 +38,7 @@ pub enum Value<'l> {
     Url(Rc<str>),
     Token(Rc<str>),
     Bytes(Rc<[u8]>),
+    Regex(&'l Pattern),
     List(Rc<Vec<Value<'l>>>),
     Set(Rc<BTreeSet<Value<'l>>>),
     Map(Rc<BTreeMap<Value<'l>, Value<'l>>>),
@@ -186,6 +188,7 @@ impl<'l> Value<'l> {
             Value::Url(_) => 11,
             Value::Token(_) => 12,
             Value::Bytes(_) => 13,
+            Value::Regex(_) => 14,
             Value::List(_) => 15,
             Value::Set(_) => 17,
             Value::Map(_) => 18,
@@ -218,6 +221,7 @@ impl Ord for Value<'_> {
             (Qty(a, _), Qty(b, _)) => a.cmp(b),
             (Text(a), Text(b)) | (Url(a), Url(b)) | (Token(a), Token(b)) => a.cmp(b),
             (Bytes(a), Bytes(b)) => a.cmp(b),
+            (Regex(a), Regex(b)) => a.text.cmp(&b.text),
             (List(a), List(b)) | (Tuple(a), Tuple(b)) => a.cmp(b),
             (World(a), World(b)) => a.states.cmp(&b.states),
             (Set(a), Set(b)) => a.cmp(b),

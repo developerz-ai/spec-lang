@@ -1,0 +1,19 @@
+// A pattern is a set of texts, and `matches` asks the whole of one. What other dialects have beyond that is refused by the
+// name it has there, with the edit that says the same here where there is one.
+const good: Regex = re"[a-z]+(-[a-z]+)*";
+const from_start_to_end: Regex = re"^a+$"; //~ E-CLAIM
+const either_end: Regex = re"^a|b$"; //~ E-CLAIM
+const in_between: Regex = re"a^b"; //~ E-CLAIM
+const group_not_kept: Regex = re"(?:ab)+"; //~ E-CLAIM
+const group_with_a_name: Regex = re"(?<year>\d{4})"; //~ E-CLAIM
+const as_few_as_can_be: Regex = re"a*?b"; //~ E-CLAIM
+const never_given_back: Regex = re"a*+b"; //~ E-CLAIM
+const at_a_word: Regex = re"\bword\b"; //~ E-CLAIM
+const in_any_case: Regex = re"(?i)word"; //~ E-CLAIM
+const the_same_again: Regex = re"(a|b)\1"; //~ E-CLAIM
+const what_follows: Regex = re"a(?=b)"; //~ E-CLAIM
+const what_stood_before: Regex = re"(?<!a)b"; //~ E-CLAIM
+const no_digit: Regex = re"\D+"; //~ E-CLAIM
+const by_its_number: Regex = re"\x41\u00e9"; //~ E-CLAIM
+const class_by_name: Regex = re"[[:alpha:]]+"; //~ E-CLAIM
+const at_most: Regex = re"a{,3}"; //~ E-CLAIM

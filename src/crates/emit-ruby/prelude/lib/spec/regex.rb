@@ -29,6 +29,8 @@ module Spec
   module Patterns
     @all = []
 
+    def self.all = @all
+
     def self.add(text, classes, rows, ends) = @all << Pattern.new(text:, classes:, rows:, ends:)
 
     def self.at(number) = @all.fetch(number)

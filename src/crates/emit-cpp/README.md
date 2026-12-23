@@ -34,7 +34,7 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
 | `src/headers.rs` | what stands in which header, in an order C++ accepts. Modules whose headers would include each other have one for all of them: `boxes.Box[Thing]` holds what `shop` declares, and `shop` a function that gives one |
 | `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core, and none for a unit whose layout an earlier build kept (`Printer::keeping`) |
 | `runtime/include/rt` | `Int`, `Text` by code point, `Option`, ordered `Set` and `Map` (`std::set`, `std::map` over `<=>`), `show`, failures, traces, `Atomic`, the budget |
-| `runtime/tests/rt` | the test runner, the digest, and the engine's draws that need no type of the program (`draw`; `draw_time`, `draw_date`, `draw_url`, `draw_amount` and `draw_float` for the programs whose checks draw such values; `choice` for the traces of one in which something waits) |
+| `runtime/tests/rt` | the test runner, the digest, and the engine's draws that need no type of the program (`draw`; `draw_time`, `draw_date`, `draw_url`, `draw_pattern`, `draw_amount` and `draw_float` for the programs whose checks draw such values; `choice` for the traces of one in which something waits) |
 | `runtime/test` | the runtime's own test, printed nowhere |
 
 What an expression can do (fail, stop, read or write a state) comes from `lir::facts`; names, provenance, the manifest's model and the libraries' runtimes come from [`emit`](../emit/README.md).

@@ -47,6 +47,8 @@ export interface Drawing<K extends Kind = Kind> {
   readonly kind: K;
   /** Whether it draws values of `type`. */
   draws(type: rt.Type): boolean;
+  /** Every value of such a type comes soon, so none is drawn again on purpose. */
+  readonly isFew?: true;
   /** A value of `type` as such a number; none when nothing is near it. */
   number(type: rt.Type, v: unknown): Numbers[K] | undefined;
   fresh(type: rt.Type, draw: Digits): unknown;
@@ -66,6 +68,10 @@ export interface Digits {
   magnitude(): bigint;
   value(type: rt.Type): unknown;
   word(): string;
+  /** How many items a collection has, or characters a text; at most `most`. */
+  size(most: number): number;
+  /** Now and then a text the check mentions, one of the world or one drawn a moment ago, of those that fit. */
+  knownText(fits: (text: string) => boolean): string | undefined;
 }
 
 /** The whole numbers of a range. */
@@ -95,7 +101,7 @@ export class Repeats {
         type instanceof rt.TextType ||
         type instanceof rt.WhereType ||
         type instanceof rt.RecordType ||
-        this.drawings.some((d) => d.draws(type))
+        this.drawings.some((d) => d.isFew !== true && d.draws(type))
       );
     });
   }

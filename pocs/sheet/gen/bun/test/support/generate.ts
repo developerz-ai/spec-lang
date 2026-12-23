@@ -185,7 +185,7 @@ export class Draw implements Digits {
       );
     }
     if (type instanceof rt.TupleType) return type.items.map((t) => this.value(t));
-    if (type instanceof rt.WhereType) return this.value(type.base);
+    if (type instanceof rt.WhereType) return this.drawing(type)?.fresh(type, this) ?? this.value(type.base);
     if (type instanceof rt.AliasType) return this.value(type.of);
     if (type instanceof rt.RecordType)
       return this.fields({}, type.fields, this.source.recursion.least(type) !== undefined);
@@ -195,9 +195,14 @@ export class Draw implements Digits {
       const v = rng.pick(open);
       return this.fields({ kind: v?.name ?? "" }, v?.fields ?? [], least !== undefined);
     }
-    const drawing = this.source.repeats.drawings.find((d) => d.draws(type));
+    const drawing = this.drawing(type);
     if (drawing !== undefined) return drawing.fresh(type, this);
     throw new Exhausted(`no generator for \`${type.key}\``);
+  }
+
+  /** What draws a type that few programs have. */
+  private drawing(type: rt.Type) {
+    return this.source.repeats.drawings.find((d) => d.draws(type));
   }
 
   /** `into` with each field drawn; inside a recursive type one less may nest. */
@@ -220,7 +225,7 @@ export class Draw implements Digits {
   }
 
   /** Few most of the time, sometimes near a number the program mentions; at most `most`. */
-  private size(most: number): number {
+  size(most: number): number {
     const rng = this.rng;
     const way = rng.below(16);
     if (way < 2) return 0;
@@ -316,6 +321,14 @@ export class Draw implements Digits {
     return near === undefined ? this.word() : this.like(near);
   }
 
+  knownText(fits: (text: string) => boolean): string | undefined {
+    const way = this.rng.below(16);
+    let known: readonly string[] = [];
+    if (way < 3) known = this.source.mentions.texts;
+    else if (way < 5) known = (way === 3 ? this.there : this.drawn).from(this.labels).texts;
+    return this.rng.pick(known.filter(fits));
+  }
+
   word(): string {
     return joined(1 + this.rng.below(8), () => WORD[this.rng.below(WORD.length)] ?? "a");
   }
@@ -344,7 +357,7 @@ const WORD = "abcdefghijklmnopqrstuvwxyz0123456789-ABZ";
  * Unicode space, controls, astral characters, letters that change size or shape in another case, marks that join the
  * letter before them, and what a shell or a string literal reads as its own.
  */
-const MIX: readonly string[] = [
+export const MIX: readonly string[] = [
   ..."aZ \t\n\r\0",
   ...["é", "e", "\u0301", "ß", "İ", "Σ", "ς", "ǅ", "中", "😀", "👩", "\u200d", "\u3000", "\u0085", "\u00a0", "\u200b"],
   ...["\u2028", "\ufeff", "\u007f", "\u0001", '"', "'", "\\", "{", "}", "#", "-", "/", "%", "٣"],

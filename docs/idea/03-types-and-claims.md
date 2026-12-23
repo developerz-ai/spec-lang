@@ -24,7 +24,7 @@ The subjects are not interchangeable: one run cannot refute a run-pair claim, an
 
 | In the core | In the library or a vocabulary | Excluded |
 |---|---|---|
-| carriers: `Bool`, `Int`, `u8 ... i64`, `Decimal`, `Money`, `Float`, `Time`, `Date`, `Text`, `Bytes`, `Token`, `Url`, records, sums, functions, `List`, `Set`, `Map`, `Option`, `Id[T]`; the unit symbols a literal may carry, currencies included | vectors | type-level computation |
+| carriers: `Bool`, `Int`, `u8 ... i64`, `Decimal`, `Money`, `Float`, `Time`, `Date`, `Text`, `Bytes`, `Token`, `Url`, `Regex`, records, sums, functions, `List`, `Set`, `Map`, `Option`, `Id[T]`; the unit symbols a literal may carry, currencies included | vectors | type-level computation |
 | `where` claims; `@pre`, `@post`, `@guard`; `law`; `flow` | `entity`, `layout`, `system`, `controller` | full dependent types |
 | three grade algebras: group, lattice, ordered monoid; the labels `@pii`, `@secret`, `@tenant`; the budgets `@within`, `@alloc` | token and money budgets | inheritance |
 | effect rows, handlers | consistency levels, CRDT laws | implicit conversion, null, exceptions |
@@ -40,7 +40,7 @@ Ownership is core for a reason that is not about systems code: a refinement on a
 ```slg
 type Age = 0..=150;                                       // a range is a type
 type Cents = Int where self >= 0;                         // refinement
-type Email = Text[3..=254] where self.matches(re"^[^@ ]+@[^@ ]+$");
+type Email = Text[3..=254] where self.matches(re"[^@ ]+@[^@ ]+");
 type User(id: Id[User], email: Email, verified: Bool);
 type Verified = User where self.verified;                 // a state type is a refinement
 type Seat = Free | Held(by: Id[User], until: Time) | Sold(to: Id[User]);

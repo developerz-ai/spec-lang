@@ -1,0 +1,68 @@
+parse   ok       
+check   error    13 errors
+  error[E-CLAIM]: a `*` with nothing before it to repeat
+    --> <dir>/main.slg:2:37-2:38  in main.nothing_to_repeat
+    |
+  2 | const nothing_to_repeat: Regex = re"*a";  //~ E-CLAIM
+    |                                     ^
+  error[E-CLAIM]: two signs of repetition: put a group around the first
+    --> <dir>/main.slg:3:27-3:28  in main.twice
+    |
+  3 | const twice: Regex = re"a**";             //~ E-CLAIM
+    |                           ^
+  error[E-CLAIM]: a `(` that nothing closes
+    --> <dir>/main.slg:4:29-4:30  in main.left_open
+    |
+  4 | const left_open: Regex = re"(a|b";        //~ E-CLAIM
+    |                             ^
+  error[E-CLAIM]: a `)` that closes nothing
+    --> <dir>/main.slg:5:33-5:34  in main.closed_again
+    |
+  5 | const closed_again: Regex = re"a)";       //~ E-CLAIM
+    |                                 ^
+  error[E-CLAIM]: a class with nothing in it
+    --> <dir>/main.slg:6:28-6:30  in main.no_class
+    |
+  6 | const no_class: Regex = re"[]";           //~ E-CLAIM
+    |                            ^^
+  error[E-CLAIM]: a `[` that nothing closes
+    --> <dir>/main.slg:7:35-7:36  in main.class_left_open
+    |
+  7 | const class_left_open: Regex = re"[a-z";  //~ E-CLAIM
+    |                                   ^
+  error[E-CLAIM]: a range that ends before it starts
+    --> <dir>/main.slg:8:30-8:33  in main.backwards
+    |
+  8 | const backwards: Regex = re"[z-a]";       //~ E-CLAIM
+    |                              ^^^
+  error[E-CLAIM]: at least 3 times and at most 1 is never
+    --> <dir>/main.slg:9:35-9:40  in main.more_than_most
+    |
+  9 | const more_than_most: Regex = re"a{3,1}"; //~ E-CLAIM
+    |                                   ^^^^^
+  error[E-CLAIM]: more than 1000 times
+    --> <dir>/main.slg:10:30-10:36  in main.too_often
+     |
+  10 | const too_often: Regex = re"a{1001}";     //~ E-CLAIM
+     |                              ^^^^^^
+  error[E-CLAIM]: a `{` that stands for itself is written `\{`
+    --> <dir>/main.slg:11:31-11:32  in main.plain_brace
+     |
+  11 | const plain_brace: Regex = re"{}";        //~ E-CLAIM
+     |                               ^
+     = edit: replace `{` with `\{`
+  error[E-CLAIM]: `\y`, no escape of a pattern
+    --> <dir>/main.slg:12:29-12:31  in main.no_escape
+     |
+  12 | const no_escape: Regex = re"\y";          //~ E-CLAIM
+     |                             ^^
+  error[E-CLAIM]: a character by its number is `\u{0}` to `\u{10FFFF}`, but none from D800 to DFFF
+    --> <dir>/main.slg:13:32-13:40  in main.no_character
+     |
+  13 | const no_character: Regex = re"\u{D800}"; //~ E-CLAIM
+     |                                ^^^^^^^^
+  error[E-CLAIM]: no value is put into a pattern: it is compiled before the program runs
+    --> <dir>/main.slg:14:33-14:40  in main.from_a_value
+     |
+  14 | const from_a_value: Regex = re"a{twice}"; //~ E-CLAIM
+     |                                 ^^^^^^^

@@ -11,7 +11,7 @@ use spec_lang_ir::{
 };
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_types::Labels;
-use spec_lang_world::Automaton;
+use spec_lang_world::{Automaton, Fitting};
 use std::collections::BTreeSet;
 
 /// A whole program, lowered.
@@ -358,6 +358,9 @@ pub struct Claim {
     pub body: Expr,
     /// The claim as written, for messages.
     pub text: String,
+    /// The texts that the type with this claim leaves, as far as patterns and a size say it: what a draw of the type
+    /// walks. `None`: no pattern says anything of it.
+    pub texts: Option<Fitting>,
 }
 
 #[derive(Debug)]

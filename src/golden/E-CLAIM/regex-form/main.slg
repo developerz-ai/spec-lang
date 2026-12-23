@@ -1,0 +1,14 @@
+// What is no pattern in any dialect, or says nothing.
+const nothing_to_repeat: Regex = re"*a";  //~ E-CLAIM
+const twice: Regex = re"a**";             //~ E-CLAIM
+const left_open: Regex = re"(a|b";        //~ E-CLAIM
+const closed_again: Regex = re"a)";       //~ E-CLAIM
+const no_class: Regex = re"[]";           //~ E-CLAIM
+const class_left_open: Regex = re"[a-z";  //~ E-CLAIM
+const backwards: Regex = re"[z-a]";       //~ E-CLAIM
+const more_than_most: Regex = re"a{3,1}"; //~ E-CLAIM
+const too_often: Regex = re"a{1001}";     //~ E-CLAIM
+const plain_brace: Regex = re"{}";        //~ E-CLAIM
+const no_escape: Regex = re"\y";          //~ E-CLAIM
+const no_character: Regex = re"\u{D800}"; //~ E-CLAIM
+const from_a_value: Regex = re"a{twice}"; //~ E-CLAIM
