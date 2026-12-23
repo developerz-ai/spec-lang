@@ -7,6 +7,7 @@
 //! | `decl` | a declaration: its parameters, claims, notes, body |
 //! | `expr` | expressions |
 //! | `call` `member` `num` | what is called, what stands after a dot, what is computed |
+//! | `declared` | what stands after a dot, declared in the braces of a type |
 //! | `instance` | what the type parameters of a generic declaration stand for where it is used |
 //! | `stmt` `pattern` `arms` | statements and places, patterns, whether those of a `match` are enough |
 //! | `say` | nothing: what a mistake is called, and the edit that repairs it |
@@ -18,6 +19,7 @@
 mod arms;
 mod call;
 mod decl;
+mod declared;
 mod expr;
 mod instance;
 mod member;
@@ -27,6 +29,7 @@ mod pattern;
 mod say;
 mod stmt;
 
+pub(crate) use declared::signature;
 pub(crate) use member::{NOT_BUILT, arguments, head};
 
 use crate::solve::Solver;
@@ -111,6 +114,9 @@ impl<'p> Infer<'p> {
         let args = typed.insts.values_mut().flatten().filter_map(TypeArg::ty_mut);
         for t in typed.types.iter_mut().chain(typed.results.values_mut()).chain(args) {
             *t = solver.closed(t);
+        }
+        for c in typed.calls.values_mut() {
+            (c.on, c.gives) = (solver.closed(&c.on), solver.closed(&c.gives));
         }
         errors.extend(written.into_iter().filter_map(|n| Written { ty: solver.closed(&n.ty), ..n }.mistake(p)));
         errors.sort_by_key(|d| d.span.map(|s| (s.file, s.lo)));

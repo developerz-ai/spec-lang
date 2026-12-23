@@ -42,7 +42,7 @@ impl Lowerer {
         let m = self.prog.ty(t).info.module;
         self.prog.types[t.index()].generics.clone_from(&self.generics);
         let body = match (&decl.params, &decl.tail) {
-            (Some(_), Tail::Semi) => {
+            (Some(_), Tail::Semi | Tail::Children(_)) => {
                 self.prog.types[t.index()].def = TypeDef::Record(Vec::new());
                 return;
             }

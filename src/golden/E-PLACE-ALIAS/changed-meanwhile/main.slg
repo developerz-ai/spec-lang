@@ -1,0 +1,8 @@
+state n: Int = 0;
+
+rule bump() -> Int = { n = n + 1; return n; }
+rule add(to: mut Int, by: Int) = { to = to + by; }
+rule add_seen(to: mut Int) = { to = to + n; }
+
+rule by_the_callee() = { add_seen(mut n); } //~ E-PLACE-ALIAS
+rule by_an_argument() = { add(mut n, by: bump()); } //~ E-PLACE-ALIAS

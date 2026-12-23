@@ -107,7 +107,6 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
         }
         Value::Event(e) => {
             let r = lir.rule(e.rule);
-            let module = lir.modules[r.info.module.index()].name.rsplit('.').next().unwrap_or("").to_string();
             let args: Vec<String> = e
                 .args
                 .iter()
@@ -117,7 +116,7 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
                     (_, Some(p)) => format!("{}: {}", p.name, show(lir, a)),
                 })
                 .collect();
-            out.push_str(&format!("{module}.{}({})", lir.written(&r.info), args.join(", ")));
+            out.push_str(&format!("{}({})", lir.called(e.rule), args.join(", ")));
         }
         Value::World(w) => {
             // A kernel's states are no part of it.

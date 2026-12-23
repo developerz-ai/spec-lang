@@ -32,6 +32,8 @@ O   obligations: a set of  (Φ ⊨ φ, origin, code)
 use a.b;              binds b to module a.b          (members as  b.name)
 use a.b.c;            binds c to declaration c of a.b
 use v;  (vocabulary)  adds v's kinds and notes
+type T(..) { d.. }    each `fn` `rule` `law` `test` d is T.d; between these braces also d, unless the module has a d
+                      a field of T is called d, or two of them are                       E-NAME-AMBIG
 
 lookup of a bare NAME, first hit wins:
   1 locals and pattern bindings   2 parameters   3 this module   4 names bound by use   5 core library
@@ -95,6 +97,8 @@ T-Call    Σ(f) = (x_i: T_i) -> R ! ε_f;F_f  with @pre P, @post Q
           e_i ⇐ T_i[e/x]      O += { Φ ⊨ P[e/x] }      Φ += Q[e/x, call/result]
           F_f joins the caller's F, unless `else`, try_call or a test arrow handles it here
           ⊢ f(e...) ⇒ R[e/x] ! ε_f ∪ ε_args ; F as handled
+T-Member  x ⇒ T , T.f takes a T first                  ⊢ x.f(e...) ⇒ T.f(x, e...)
+          that parameter is mut: x is a place, and the call a statement                E-PLACE-ASSIGN
 T-Index   m ⇒ Map[K, V] ,  k ⇐ K
           Φ ⊨ k in m is an obligation of code INFO only: if open, F += Missing     ⊢ m[k] ⇒ V
 T-Else    e ⇒ T ! F , F ≠ ∅ ,  d ⇐ T (or d = fail E)  ⊢ e else d ⇒ T ! F_d (plus E): d handles every failure of e
@@ -188,7 +192,12 @@ Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer in
 
 ```text
 above machine   every local is val or var. A parameter marked mut names a place the callee may write.
-  M-Arg         the argument is a place expression: a var, or a state path inside a rule
+  M-Arg         the argument is a place expression, written `mut p`: a var, or a state path inside a rule.
+                The place in front of a member's dot is lent without the word.
+                The callee works on a value of its own; when the call succeeds, p takes what it left, claims kept.
+                When it fails, p is as it was.                                      E-TYPE-MISMATCH without `mut`
+  M-Lend        nobody but a rule or a test has a place to lend: not a trace, not an app, not an event
+                                                                                    E-PLACE-ESCAPE
   M-Disjoint    two mut arguments of one call have different roots or provably different indices
                 (syntactic prefix test; unequal indices become an obligation)          E-PLACE-ALIAS
 machine         own T is used exactly once; ref T shared; mut T unique

@@ -2,11 +2,11 @@
 //!
 //! * [`check`] (errors): every expression has a type; every `pub` rule writes `@uses`, and what it lists
 //!   covers the effects its body has, called rules and fns included; every `pub` declaration lists in `@fails` what it
-//!   can fail with beside its guards and `Missing`; what is computed outside a world reads none; whoever may be called
-//!   from outside says by whom; every move that is written out has an edge; every default, constant, state initial value
-//!   and argument of a note is of its declared type; what `@retry` does again is safe to do again; every statement does
-//!   something, and every condition decides something. What passes is a [`Checked`], the only program that runs or is
-//!   lowered.
+//!   can fail with beside its guards and `Missing`; a place that a call changes is lent to it, and to it alone; what is
+//!   computed outside a world reads none; whoever may be called from outside says by whom; every move that is written
+//!   out has an edge; every default, constant, state initial value and argument of a note is of its declared type; what
+//!   `@retry` does again is safe to do again; every statement does something, and every condition decides something.
+//!   What passes is a [`Checked`], the only program that runs or is lowered.
 //! * [`lint`] (warnings): `pub` rules without `@why`, unused `use` items and
 //!   private declarations, tests that expect nothing, laws whose trace names
 //!   a rule that cannot change what the law reads, declared effects the body
@@ -26,6 +26,7 @@ mod flows;
 mod lint;
 mod neighbours;
 mod note_args;
+mod places;
 mod repeat;
 mod settled;
 mod unread;
@@ -34,18 +35,22 @@ mod vacuous;
 use dropped::Acts;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Expr, ExprKind, Program};
-use spec_lang_types::{Checked, Typed, infer};
+use spec_lang_types::{Checked, Typed, infer, settle};
 use spec_lang_world::stack::with_stack;
 
 /// The check stage: every error, those of one step in declaration order. A program whose types or effects are wrong
 /// is not evaluated: its constants may lean on a world.
-pub fn check(prog: Program) -> Result<Checked, Box<CheckFailure>> {
-    let (typed, mut errors) = infer(&prog);
+pub fn check(mut prog: Program) -> Result<Checked, Box<CheckFailure>> {
+    let (mut typed, mut errors) = infer(&prog);
+    if errors.is_empty() {
+        settle(&mut prog, &mut typed);
+    }
     let (fns, rules) = effects::infer(&prog);
     errors.extend(effects::check_uses(&prog, &fns, &rules));
     errors.extend(access::check_access(&prog));
     errors.extend(flows::check_flows(&prog, &fns));
     errors.extend(entries::check_entries(&prog, &rules));
+    errors.extend(places::check_places(&prog, &rules));
     errors.extend(closed::check_closed(&prog, &fns));
     errors.extend(repeat::check_repeat(&prog, &typed, &rules));
     let fails = fails::Fails::of(&prog, &typed);

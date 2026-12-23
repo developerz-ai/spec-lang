@@ -398,6 +398,13 @@ impl Maker<'_> {
                 if spot == own() {
                     return Err(fail("it stands beside itself already".into()));
                 }
+                // In the braces of a type it would have another name, and nobody asked for that.
+                if let Spot::Decl(there) = &spot
+                    && there.split_last().map(|x| x.1) != t.at.path.split_last().map(|x| x.1)
+                {
+                    let why = format!("it does not stand among the declarations that `{other}` stands among");
+                    return Err(fail(format!("{why}: there it would have another name")));
+                }
                 let text = with_comments(t.file, t.decl.span);
                 add(m, own(), Act::Remove);
                 add(m, spot, if matches!(place, Place::Before(_)) { Act::Before(text) } else { Act::After(text) });

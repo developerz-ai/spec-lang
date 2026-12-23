@@ -87,6 +87,7 @@ types-in-circles	1	0	1	0
 types-is-bindings	4	0	10	0
 types-match-arms	1	0	0	0
 types-match-return	8	0	5	0
+types-members	9	0	3	0
 types-patterns	0	0	0	5
 types-single-world	4	0	2	0
 types-try-call	1	0	4	2

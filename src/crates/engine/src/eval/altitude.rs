@@ -4,18 +4,16 @@ use super::Env;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
-use spec_lang_ir::{Arg, AtomicOp, DevOp, DeviceId, Expr, Order, Place, Take, TypeId};
+use spec_lang_ir::{AtomicOp, DevOp, DeviceId, Expr, Order, Place, Take, TypeId};
 use spec_lang_syntax::Span;
 
 impl Interp<'_> {
-    /// `machine { }`: the block, with places in place of values.
-    pub(crate) fn machine_body(&mut self, _env: &mut Env, body: &Expr) -> Halted<Value> {
-        Err(Halt::unsupported(body.span, "a `machine` body"))
-    }
-
-    /// `ref p`, `mut p`: what the callee reads or writes in place.
-    pub(super) fn borrow(&mut self, _env: &mut Env, _mutable: bool, _place: &Place, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "`ref` and `mut`"))
+    /// `ref p`: what the callee reads. Of `mut p` too; what the callee leaves there, [`Interp::eval_call`] writes back.
+    /// Nobody else sees the place meanwhile, so a copy is as good as the place.
+    pub(super) fn borrow(&mut self, env: &mut Env, place: &Place) -> Halted<Value> {
+        let keys = self.keys(env, place)?;
+        let root = self.root(env, place)?;
+        self.read(root, &keys, place.span)
     }
 
     /// A use of a local that owns its value: after it the local holds nothing.
@@ -39,18 +37,6 @@ impl Interp<'_> {
         span: Span,
     ) -> Halted<Value> {
         Err(Halt::unsupported(span, "an atomic operation"))
-    }
-
-    /// `b.clear(i);`: the member runs with the place as its first argument, and what it leaves there is written back.
-    pub(super) fn member_call(
-        &mut self,
-        _env: &mut Env,
-        _place: &Place,
-        _name: &str,
-        _args: &[Arg],
-        span: Span,
-    ) -> Halted<()> {
-        Err(Halt::unsupported(span, "a member that changes a place"))
     }
 
     /// `Uart.data.read()`, `Uart.data.write(x)`.

@@ -229,7 +229,10 @@ fn renamed_declarations_change_no_hash_but_that_of_their_text() {
         let old = index(&p);
         let mut moves = Moves::default();
         for d in old.decls.iter().filter(|d| own(&d.r)) {
-            moves.moved(&d.name, &format!("{}_new", d.name));
+            // A member has the name of its type in its own.
+            let info = p.info(d.r);
+            let new = info.name.split('.').map(|part| format!("{part}_new")).collect::<Vec<_>>().join(".");
+            moves.moved(&d.name, &format!("{}.{new}", p.module(info.module).name));
         }
         let new = Index::of(&new, &moves);
         for d in &old.decls {

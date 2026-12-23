@@ -44,19 +44,60 @@ impl Lowerer {
         let mut declared = Vec::new();
         for (decl, origin) in tree.decls() {
             let of_use = origin.is_some().then_some(tree.file.span.file);
-            if let Some(d) = self.declare_in(m, decl, origin) {
-                if !self.prog.is_word(d) {
+            let Some(d) = self.declare_in(m, decl, origin) else { continue };
+            if !self.prog.is_word(d) {
+                self.prog.modules[m.index()].decls.push(d);
+            }
+            declared.push(Entry { d, decl, of_use });
+            if let (DeclRef::Type(t), Tail::Children(members)) = (d, &decl.tail) {
+                for member in members {
+                    let Some(d) = self.declare_member(t, decl, member) else { continue };
                     self.prog.modules[m.index()].decls.push(d);
+                    declared.push(Entry { d, decl: member, of_use });
                 }
-                declared.push(Entry { d, decl, of_use });
             }
         }
         declared
     }
 
+    /// A declaration in the braces of the type `t`, which `of` declares. Its name is that of the type, a dot and its
+    /// own.
+    fn declare_member(&mut self, t: TypeId, of: &ast::Decl, decl: &ast::Decl) -> Option<DeclRef> {
+        let m = self.prog.ty(t).info.module;
+        let (kind, own) = (decl.kind.dotted(), &decl.name);
+        if !matches!(kind.as_str(), "fn" | "rule" | "law" | "test") {
+            self.err(IrError::unsupported(decl.span, format!("a {kind} inside a type")));
+            return None;
+        }
+        if of.generics.is_some() {
+            self.err(IrError::unsupported(decl.span, "a member of a type with type parameters"));
+            return None;
+        }
+        let taken = if of.params.iter().flatten().any(|p| p.name.name == own.name) {
+            Some(format!("`{}` is a field of `{}` already", own.name, of.name.name))
+        } else if matches!(own.name.as_str(), "with" | "is") {
+            Some(format!("every value has `.{}(..)` already", own.name))
+        } else {
+            None
+        };
+        if let Some(what) = taken {
+            self.err(IrError::error("E-NAME-AMBIG", own.span, what));
+            return None;
+        }
+        let name = format!("{}.{}", of.name.name, own.name);
+        let d = self.declare(m, decl, name.clone())?;
+        self.prog.info_mut(d).owner = Some(t);
+        if self.scopes.own[m.index()].insert(name.clone(), Binding::Decl(d)).is_some() {
+            self.err(IrError::error("E-NAME-AMBIG", own.span, format!("{name} is declared twice")));
+        }
+        self.prog.members.insert((t, own.name.clone()), d);
+        self.record(own.span, NameTarget::Decl(d));
+        Some(d)
+    }
+
     /// [`Self::declare`] with the name in the scope of `m`, and a word among those of `m`.
     pub(super) fn declare_in(&mut self, m: ModuleId, decl: &ast::Decl, origin: Option<Origin>) -> Option<DeclRef> {
-        let d = self.declare(m, decl)?;
+        let d = self.declare(m, decl, decl.name.name.clone())?;
         let name = &decl.name;
         let words = &mut self.prog.modules[m.index()].words;
         match d {
@@ -114,15 +155,15 @@ impl Lowerer {
         of_one_use
     }
 
-    fn declare(&mut self, m: ModuleId, decl: &ast::Decl) -> Option<DeclRef> {
+    fn declare(&mut self, m: ModuleId, decl: &ast::Decl, name: String) -> Option<DeclRef> {
         let kind = decl.kind.dotted();
         let info = DeclInfo {
             is_pub: decl.is_pub,
             uses_span: decl.notes.iter().find(|n| n.path.dotted() == "uses").map(|n| n.span),
-            ..DeclInfo::new(m, &decl.name.name, decl.span, decl.name.span)
+            ..DeclInfo::new(m, name, decl.span, decl.name.span)
         };
         if let Tail::Children(_) = decl.tail
-            && !matches!(kind.as_str(), "note" | "handler" | "kind")
+            && !matches!(kind.as_str(), "type" | "note" | "handler" | "kind")
         {
             self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
             return None;

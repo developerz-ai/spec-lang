@@ -1,4 +1,5 @@
-//! A declaration's lexemes, cut into its notes, what the grammar puts before its body, and its body.
+//! A declaration's lexemes, cut into its notes, what the grammar puts before its body, and its body. What stands in the
+//! braces of a type is declared there: its lexemes are its own, and none of the type.
 
 use crate::pieces::{Context, Piece, Reader};
 use spec_lang_ir::{DeclRef, Program};
@@ -27,7 +28,7 @@ impl<'p> Lexed<'p> {
         let src = p.sources.get(file).map_or("", |f| f.text.as_str());
         let src = src.get(..hi as usize).unwrap_or("");
         let mut toks = lex_from(file, src, lo as usize);
-        toks.retain(|t| t.kind != TokenKind::Eof);
+        toks.retain(|t| t.kind != TokenKind::Eof && p.is_of(decl, t.span));
         let mut lexed = Lexed { p, file, src, toks, notes: Vec::new(), head: 0..0 };
         let mut at = 0;
         while lexed.is(at, Punct::At) {

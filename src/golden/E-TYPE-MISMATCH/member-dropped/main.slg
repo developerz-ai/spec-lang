@@ -1,0 +1,9 @@
+type Count(n: Int = 0) {
+  fn is_even(c: Count) -> Bool = c.n mod 2 == 0;
+}
+
+test says_and_does_not_ask = {
+  let c = Count(n: 3);
+  c.is_even(); //~ E-TYPE-MISMATCH
+  assert not c.is_even();
+}

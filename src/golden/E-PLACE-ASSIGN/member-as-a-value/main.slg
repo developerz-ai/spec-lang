@@ -1,0 +1,9 @@
+type Count(n: Int = 0) {
+  rule up(c: mut Count) = { c.n = c.n + 1; }
+}
+
+test no_value = {
+  var c = Count();
+  let d = c.up(); //~ E-PLACE-ASSIGN
+  assert c.n == 1 and d == ();
+}

@@ -1,6 +1,5 @@
 //! `rule`.
 
-use super::params::{body_value, prefix_at};
 use crate::error::IrError;
 use crate::expr::{Args, ErrorRef, Failure};
 use crate::ids::*;
@@ -30,7 +29,7 @@ impl Lowerer {
     pub(super) fn rule_body(&mut self, r: RuleId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let kind = self.prog.rule(r).kind;
         let body = if kind == RuleKind::Task { BodyKind::Task } else { BodyKind::Rule };
-        let mut cx = self.params_cx(m, body, &decl.params);
+        let mut cx = self.params_cx(m, body, &decl.params, &self.prog.rule(r).params);
         let mut access = Vec::new();
         for clause in clauses(&decl.notes, "access") {
             let at = format!("access[{}]", access.len());
@@ -58,13 +57,7 @@ impl Lowerer {
         }
         let body = match &decl.tail {
             Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
-            _ => {
-                let v = body_value(decl).ok_or_else(|| {
-                    IrError::unsupported(decl.span, format!("a `{}` without a define body", kind.as_str()))
-                })?;
-                let body = self.lower_value(&mut cx, v);
-                Body::Define(body.map_err(|e| if e.at.is_none() { e } else { prefix_at(e, "body") })?)
-            }
+            _ => self.written_body(&mut cx, decl)?,
         };
         let x = &mut self.prog.rules[r.index()];
         x.access = access;

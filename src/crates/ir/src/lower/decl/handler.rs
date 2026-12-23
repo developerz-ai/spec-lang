@@ -152,6 +152,9 @@ impl Lowerer {
             [one, ..] => return Err(form(one.span, "only the call of a `task` can be lost, with one error")),
         };
         let params = if c.params.is_some() { Some(self.lower_params(m, c)?) } else { None };
+        if let Some(p) = params.iter().flatten().find(|p| p.mode != Mode::Val) {
+            return Err(form(p.span, "an operation takes values: what is outside the program is lent no place of it"));
+        }
         let result = self.lower_result(m, c)?;
         if let (OpKind::Rule, Some(r)) = (kind, &c.result) {
             return Err(form(r.ty.span, "a `rule` operation is sent, not answered: one with a reply is a `task`"));

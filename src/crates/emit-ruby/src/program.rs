@@ -8,7 +8,7 @@ use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use crate::schedule;
 use spec_lang_emit::model::stored;
-use spec_lang_ir::PretendId;
+use spec_lang_ir::{PretendId, RuleId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::StateRole;
@@ -39,13 +39,6 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     }
     for (i, r) in lir.rules.iter().enumerate() {
         let mut args = callable(&mut fx, &r.info, &r.params)?;
-        let own = g.lir.written(&r.info);
-        // `seats.up`, a part of a use of a kind: its dot is none behind a module.
-        if own.contains('.') {
-            let module = &g.lir.modules[r.info.module.index()].name;
-            let last = module.rsplit('.').next().unwrap_or(module);
-            args.push(format!("short: {}", code::string(&format!("{last}.{own}"))));
-        }
         if !r.triggers.is_empty() {
             let notes: Vec<String> = r.triggers.iter().map(note).collect();
             args.push(format!("triggers: {}", code::list("", "[", &notes, "]")));
@@ -57,6 +50,10 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             g.facts.rules[i].writes.iter().map(|s| lir.state(*s).info.qualified.clone()).collect();
         if !writes.is_empty() {
             args.push(format!("writes: {}", code::words(&writes)));
+        }
+        // `seats.up`, a part of a use of a kind, or `Board.put`, a member: its dot is none behind a module.
+        if lir.written(&r.info).contains('.') {
+            args.push(format!("short: {}", code::string(&lir.called(RuleId(i as u32)))));
         }
         args.extend(foreign(&r.body));
         entries.push(code::call("p.rule", &args).s);

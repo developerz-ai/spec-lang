@@ -170,6 +170,8 @@ pub(crate) struct Lowerer {
     pub(crate) generics: Vec<Generic>,
     /// Whether it may write the type of a function: a `fn` may, whose values nobody stores, compares or draws.
     pub(crate) functions: bool,
+    /// The type in whose braces it stands.
+    pub(crate) owner: Option<TypeId>,
 }
 
 impl Lowerer {
@@ -220,6 +222,7 @@ impl Lowerer {
             rule_sets: BTreeMap::new(),
             generics: Vec::new(),
             functions: false,
+            owner: None,
         }
     }
 
@@ -368,12 +371,14 @@ impl Lowerer {
             self.generics = self.generics_of(e.decl).unwrap_or_default();
             self.functions = matches!(e.d, DeclRef::Fn(_));
             self.of_use = e.of_use;
+            self.owner = self.prog.info(e.d).owner;
             f(self, e);
         }
         self.core = false;
         self.functions = false;
         self.generics.clear();
         self.of_use = None;
+        self.owner = None;
     }
 
     fn core_sigs() -> std::collections::HashMap<crate::expr::Callee, Vec<(String, bool)>> {

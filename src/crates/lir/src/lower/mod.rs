@@ -229,7 +229,7 @@ pub(crate) struct Lowerer<'p> {
     pub(crate) targs: Vec<TypeArg>,
     /// The triggers met so far that fall due by themselves.
     pub(crate) ticks: Vec<Tick>,
-    /// What a part of a use of a kind is called, `Taken.status`, as one word: `Taken_status`.
+    /// What a part of a use of a kind, `Taken.status`, or a member of a type is called as one word: `Taken_status`.
     flat: BTreeMap<(ir::ModuleId, &'p str), String>,
 }
 

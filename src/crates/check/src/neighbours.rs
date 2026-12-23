@@ -1,4 +1,4 @@
-//! Two arguments of one type side by side, neither with a name: swapped, they are a call as good as the one that was
+//! Two arguments of one type side by side, both lent or both not, neither with a name: swapped, they are a call as good as the one that was
 //! meant (card, Expressions: name arguments after the first unless the type makes the order obvious).
 
 use spec_lang_diag::Diag;
@@ -34,7 +34,7 @@ fn swappable(p: &Program, e: &Expr) -> Option<Diag> {
     let unnamed: Vec<(usize, Span)> =
         given.iter().skip(1).map_while(|(i, x)| Some((*i, unnamed(p, x.span)?))).collect();
     let first = unnamed.iter().position(|(i, _)| params[*i].1 == params[*i - 1].1)?;
-    let ((i, at), ty) = (unnamed[first], params[unnamed[first].0].1);
+    let ((i, at), (ty, _)) = (unnamed[first], params[unnamed[first].0].1);
     let ty = TyText { p, name: &|d| p.info(d).name.clone(), claim: &str::to_string }.ty(ty);
     let what = format!("`{}` and `{}` are both `{ty}`, and neither has its name here", params[i - 1].0, params[i].0);
     let named = unnamed[first..].iter().map(|(i, at)| (*at, format!("{}: ", params[*i].0)));
@@ -43,8 +43,10 @@ fn swappable(p: &Program, e: &Expr) -> Option<Diag> {
     Some(named.fold(warning, |w, (at, name)| w.with_edit(Span { hi: at.lo, ..at }, name)))
 }
 
-/// Each parameter of what is called, by name and type.
-fn params(p: &Program, callee: Callee) -> Option<Vec<(&str, &Ty)>> {
+/// Each parameter of what is called: its name, and what an argument for it must be.
+type Taken<'a> = Vec<(&'a str, (&'a Ty, Mode))>;
+
+fn params(p: &Program, callee: Callee) -> Option<Taken<'_>> {
     match callee {
         Callee::Fn(f) => Some(of(&p.func(f).params)),
         Callee::Rule(r) => Some(of(&p.rule(r).params)),
@@ -58,12 +60,12 @@ fn params(p: &Program, callee: Callee) -> Option<Vec<(&str, &Ty)>> {
     }
 }
 
-fn of(ps: &[Param]) -> Vec<(&str, &Ty)> {
-    ps.iter().map(|x| (x.name.as_str(), &x.ty)).collect()
+fn of(ps: &[Param]) -> Taken<'_> {
+    ps.iter().map(|x| (x.name.as_str(), (&x.ty, x.mode))).collect()
 }
 
-fn fields(fs: &[Field]) -> Vec<(&str, &Ty)> {
-    fs.iter().map(|x| (x.name.as_str(), &x.ty)).collect()
+fn fields(fs: &[Field]) -> Taken<'_> {
+    fs.iter().map(|x| (x.name.as_str(), (&x.ty, Mode::Val))).collect()
 }
 
 fn literal(e: &Expr) -> bool {

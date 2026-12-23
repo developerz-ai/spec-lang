@@ -12,16 +12,18 @@ mod exhaust;
 mod infer;
 mod oblige;
 mod offer;
+mod settle;
 mod solve;
 mod text;
 mod ty;
 
 pub use oblige::{Fact, Goal, ObKind, Obligation};
 pub use offer::{Offer, members_of};
+pub use settle::settle;
 pub use ty::{Type, TypeArg, arg, erase};
 
 use spec_lang_diag::Diag;
-use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, Place, Program, RuleId, StateId, TypeId};
+use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, Place, Program, RuleId, StateId, Stmt, TypeId};
 use spec_lang_syntax::FileId;
 use std::any::Any;
 use std::borrow::Borrow;
@@ -42,6 +44,8 @@ pub struct Typed {
     elses: BTreeMap<ExprId, ElseKind>,
     insts: BTreeMap<ExprId, Vec<TypeArg>>,
     only_state: BTreeMap<ExprId, StateId>,
+    /// The members that statements call on a place, by where the statement starts.
+    calls: BTreeMap<(FileId, u32), Called>,
     /// By where the place starts.
     places: BTreeMap<(FileId, u32), Vec<(TypeId, u32)>>,
     /// The result of each declaration that writes none.
@@ -59,6 +63,11 @@ impl Typed {
 
     pub fn member(&self, e: &Expr) -> Option<&Member> {
         self.members.get(&e.id)
+    }
+
+    /// What the statement that starts here calls, where it is a member of a declared type.
+    pub fn called(&self, s: &Stmt) -> Option<&Called> {
+        self.calls.get(&(s.span.file, s.span.lo))
     }
 
     pub fn else_kind(&self, e: &Expr) -> Option<ElseKind> {
@@ -79,6 +88,15 @@ impl Typed {
     pub fn only_state(&self, e: &Expr) -> Option<StateId> {
         self.only_state.get(&e.id).copied()
     }
+}
+
+/// `b.clear(3);`: a member of a declared type, as a statement.
+#[derive(Clone, Debug)]
+pub struct Called {
+    pub decl: DeclRef,
+    /// The type of the place.
+    pub on: Type,
+    pub gives: Type,
 }
 
 /// An error a body can fail with: a declared one, or a name.
@@ -152,8 +170,12 @@ impl Checked {
     }
 
     /// `prog` with its types, none of the other rules of the check stage applied: for the test of a later one.
-    pub fn typed(prog: Program) -> Result<Checked, Vec<Diag>> {
-        let (typed, errors) = infer(&prog);
-        if errors.is_empty() { Ok(Checked::new(prog, typed)) } else { Err(errors) }
+    pub fn typed(mut prog: Program) -> Result<Checked, Vec<Diag>> {
+        let (mut typed, errors) = infer(&prog);
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        settle(&mut prog, &mut typed);
+        Ok(Checked::new(prog, typed))
     }
 }

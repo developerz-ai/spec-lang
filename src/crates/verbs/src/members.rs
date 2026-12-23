@@ -4,20 +4,21 @@
 use spec_lang_ir::visit::{
     claims_in, exprs_of, types_of, walk_block, walk_expr, walk_stmts_in_block, walk_stmts_in_expr,
 };
-use spec_lang_ir::{DeclRef, Expansion, Expr, ExprKind, NameTarget, NameUse, Program, Stmt, StmtKind, TypeId};
+use spec_lang_ir::{DeclRef, Expansion, Expr, ExprKind, NameTarget, NameUse, Place, Program, Stmt, StmtKind, TypeId};
 use spec_lang_syntax::lexer::lex_from;
 use spec_lang_syntax::token::{Punct, Token, TokenKind};
 use spec_lang_syntax::{FileId, Span, ast};
-use spec_lang_types::{Member, Type, Typed, infer};
+use spec_lang_types::{Member, Type, Typed, infer, settle};
 
-/// Add to [`Program::names`] each state read from a world of a trace. A rename then reaches it, and a hash knows it
-/// by its declaration. False for a program that is ill-typed: it has none of them, and its hashes hold these words as
-/// written.
+/// Add to [`Program::names`] each state read from a world of a trace, and each member of a declared type. A rename then
+/// reaches it, and a hash knows it by its declaration. False for a program that is ill-typed: it has none of them, and
+/// its hashes hold these words as written.
 pub(crate) fn name_states(p: &mut Program) -> bool {
-    let (typed, errors) = infer(p);
+    let (mut typed, errors) = infer(p);
     if !errors.is_empty() {
         return false;
     }
+    settle(p, &mut typed);
     let mut found = Vec::new();
     for e in expressions(p) {
         if let Some(Member::WorldState(state)) = typed.member(e) {
@@ -145,20 +146,37 @@ fn in_rows(p: &Program, d: DeclRef) -> impl Iterator<Item = Span> {
     inputs.flatten().filter_map(|arg| arg.name.as_ref().map(|n| n.span))
 }
 
-/// The words of the places that statements write: `title` in `tasks[no].title = x;`.
+/// The words of the places that are written, `title` in `tasks[no].title = x;`, or lent, `mut tasks[no].title`.
 fn written(p: &Program, typed: &Typed, slot: Slot, out: &mut Vec<Span>) {
-    let mut look = |s: &Stmt| {
-        let (StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. }) = &s.kind else { return };
+    let mut look = |place: &Place| {
         let fields = typed.fields(place).iter().map(|(ty, index)| slot == Slot::Field(*ty, *index));
-        let words = members(lex(p, s.span.file, s.span.lo));
+        let words = members(lex(p, place.span.file, place.span.lo));
         out.extend(fields.zip(words).filter(|(is_it, _)| *is_it).map(|(_, word)| word));
     };
+    let mut places = Vec::new();
+    let mut stmt = |s: &Stmt| {
+        if let StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } = &s.kind {
+            places.push(place.clone());
+        }
+    };
     for d in p.own() {
-        exprs_of(p, d).into_iter().for_each(|e| walk_stmts_in_expr(p, e, &mut look));
+        exprs_of(p, d).into_iter().for_each(|e| walk_stmts_in_expr(p, e, &mut stmt));
         if let DeclRef::Test(t) = d {
-            walk_stmts_in_block(p, &p.test(t).body, &mut look);
+            walk_stmts_in_block(p, &p.test(t).body, &mut stmt);
         }
     }
+    let mut expr = |e: &Expr| {
+        if let ExprKind::Borrow { place, .. } = &e.kind {
+            places.push(place.clone());
+        }
+    };
+    for d in p.own() {
+        exprs_of(p, d).into_iter().for_each(|e| walk_expr(p, e, &mut expr));
+        if let DeclRef::Test(t) = d {
+            walk_block(p, &p.test(t).body, &mut expr);
+        }
+    }
+    places.iter().for_each(&mut look);
 }
 
 /// `tasks` in `w.tasks`.

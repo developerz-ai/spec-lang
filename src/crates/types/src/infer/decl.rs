@@ -377,13 +377,12 @@ impl<'p> Body<'_, 'p> {
             erase(self.p, t, &[])
         });
         match body {
-            Code::Define(e) => self.part(Part::Body, |b| {
+            Code::Define(e) | Code::Machine(e) => self.part(Part::Body, |b| {
                 let given = b.expr(e, want.as_ref().map(|t| (t, Why::Result)));
                 if want.is_none() && b.decl.is_pub { b.gives_nothing(e, given) } else { given }
             }),
             // A backend, or whoever derives it, answers for the result.
             Code::Declared | Code::Foreign(_) => want.unwrap_or(Type::Unit),
-            Code::Machine(e) => self.unsupported(e.span, "a `machine` body"),
             Code::Native(_) => self.unsupported(self.decl.span, "a body the toolchain performs"),
         }
     }

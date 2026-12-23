@@ -74,7 +74,8 @@ impl Interp<'_> {
                 self.mutate(env, place, &keys, *op, args, s.span)?;
                 touched.map_or(Ok(()), |t| self.moved(env, &keys, &t))?;
             }
-            StmtKind::MemberCall { place, name, args } => self.member_call(env, place, name, args, s.span)?,
+            // `spec_lang_types::settle` has made each the call it is.
+            StmtKind::MemberCall { .. } => return Err(Halt::unsupported(s.span, s.kind.form())),
             StmtKind::Match { scrutinee, arms } => return self.match_stmt(env, scrutinee, arms),
             StmtKind::Expr(e) => {
                 self.eval(env, e)?;

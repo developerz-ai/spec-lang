@@ -9,6 +9,8 @@ rule pay(order: Int) = { paid.insert(order); amounts[order] = 3; }
 rule note(order: Int) = { log.push("note {order}"); }
 rule add() = { total = total + 1; }
 rule tell(order: Int) = { placed.emit(order); }
+rule raise(n: mut Int) = { n = n + 1; }
+rule lend() = { raise(mut total); }
 rule sum() -> Int = total;
 fn is_paid(order: Int) -> Bool = order in paid;
 
@@ -34,6 +36,7 @@ task work(order: Int) = {
   keyed.start(order);
   note(order); //~ E-OPEN
   add(); //~ E-OPEN
+  lend(); //~ E-OPEN
   tell(order); //~ E-OPEN
   pay_first(order); //~ E-OPEN
   deep(order); //~ E-OPEN

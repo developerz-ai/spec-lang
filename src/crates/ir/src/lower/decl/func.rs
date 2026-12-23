@@ -1,7 +1,5 @@
 //! `fn`.
 
-use super::params::{body_value, prefix_at};
-use crate::error::IrError;
 use crate::expr::Callee;
 use crate::ids::*;
 use crate::lower::Lowerer;
@@ -26,20 +24,14 @@ impl Lowerer {
     }
 
     pub(super) fn fn_body(&mut self, f: FnId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let mut cx = self.params_cx(m, BodyKind::Fn, &decl.params);
+        let mut cx = self.params_cx(m, BodyKind::Fn, &decl.params, &self.prog.func(f).params);
         cx.traces(&self.prog.fns[f.index()].params);
         // A `fn` writes nothing, so an entry in its note is refused as an effect it cannot have.
         let (uses, _) = self.uses_of(m, &mut cx, &decl.notes)?;
         let fails = self.errors_of(m, &decl.notes)?;
         let body = match &decl.tail {
             Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
-            _ => {
-                let v = body_value(decl).ok_or_else(|| {
-                    IrError::unsupported(decl.span, "a `fn` without a define body (declared or machine)")
-                })?;
-                let body = self.lower_value(&mut cx, v);
-                Body::Define(body.map_err(|e| if e.at.is_none() { e } else { prefix_at(e, "body") })?)
-            }
+            _ => self.written_body(&mut cx, decl)?,
         };
         let sig = self.sigs.get(&Callee::Fn(f)).cloned().unwrap_or_default();
         let cases = self.lower_cases(m, &sig, decl)?;

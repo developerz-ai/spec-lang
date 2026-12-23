@@ -55,6 +55,8 @@ impl Lowerer {
                     Ok(()) => self.prog.modules[tree.module.index()].words.of_templates.push(decl.name.name.clone()),
                     Err(e) => self.err(e),
                 }
+            } else if let ("type", Tail::Children(_)) = (decl.kind.dotted().as_str(), &decl.tail) {
+                self.err(IrError::unsupported(decl.span, "a type with nested declarations in a file of words"));
             } else if let Some(d) = self.declare_in(tree.module, decl, None) {
                 if let DeclRef::Type(_) | DeclRef::Fn(_) = d {
                     self.prog.modules[tree.module.index()].words.decls.push(d);

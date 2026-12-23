@@ -56,9 +56,10 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | **Kinds** | | |
 | `type`: record, sum, alias, range, `T where claim` | yes | f01-records, f02-sums, f03-ranges-claims |
 | the end of a range in a type: a literal, a constant, whole numbers computed from those | yes | num-sizes |
-| `type` with a range end that a call gives, a size (`Text[1..=500]`), a union of types, declarations inside | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
+| `type` with a range end that a call gives, a size (`Text[1..=500]`), a union of types, a `state` or a `type` inside its braces, anything inside those of a generic one | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
 | a bound on a type parameter, one on a `rule`, a function type outside a `fn`, `@cases` of a generic `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-cases, E-UNSUPPORTED/generic-growing |
+| `fn` `rule` `law` `test` in the braces of a type: `s.end()`, `Span.until(3)` | yes | types-members |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values |
 | `app` | yes | pocs/todo-app, pocs/platformer |
@@ -79,7 +80,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | an expression or a block | yes | f18-lambdas, f19-loops-var-return |
 | `foreign`: a check that reaches one is blocked | yes | f31-foreign |
 | `?hole`: runs until reached | yes | F-BLOCKED/hole |
-| declared only, `machine` | refused | E-UNSUPPORTED/body-declared, E-UNSUPPORTED/body-machine |
+| `machine`; the engine runs it, the printers refuse it | yes | machine-members |
+| declared only | refused | E-UNSUPPORTED/body-declared |
 | **Notes** | | |
 | `@why` `@guard` `@uses` | yes | f23-rule-guards, f24-rule-atomic |
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
@@ -142,7 +144,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `Float[m/s²]`, `3kg`, `9.81[m/s²]`, `4KiB`, `x ± 2%` | yes | num-units |
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
-| `own` `ref` `mut`, also on a parameter | refused | E-UNSUPPORTED/ownership, E-UNSUPPORTED/parameter-mut |
+| `mut` on a parameter of a rule, `mut place` at the call, `ref` into a `machine` body; the engine runs them, the printers refuse them | yes | machine-members |
+| `own` | refused | E-UNSUPPORTED/ownership |
 | **Modules** | | |
 | path is the module, `use`, `pub`, a module owns its `state` | yes | f26-state-ownership, f33-modules-consts |
 | **Tests** | | |

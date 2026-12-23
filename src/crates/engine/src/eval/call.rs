@@ -1,6 +1,6 @@
 //! Calls with a known callee, record construction and `.with`.
 
-use super::{Env, runtime};
+use super::{Env, Key, runtime};
 use crate::display::{show, show_ty};
 use crate::error::Halted;
 use crate::interp::Interp;
@@ -9,6 +9,13 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::*;
 use spec_lang_types::Type;
 use std::rc::Rc;
+
+/// A place that a call changes, `mut seats[no]`, and its keys as they were when the call began.
+struct Lent<'a> {
+    param: usize,
+    place: &'a Place,
+    keys: Vec<Key>,
+}
 
 impl Interp<'_> {
     pub(crate) fn eval_call(
@@ -25,9 +32,30 @@ impl Interp<'_> {
             Callee::Record(_) | Callee::Variant(..) => self.parts_of(env, e),
             _ => env.found(self.typed.inst(e)),
         };
-        let vals = self.eval_args(env, args)?;
+        let (vals, lent) = self.args_and_lent(env, args)?;
+        let gave = self.call(callee, &targs, vals, span)?;
+        if !lent.is_empty() {
+            let left = self.take_left();
+            for (Lent { place, keys, .. }, v) in lent.iter().zip(left) {
+                self.ask_write(place, keys, None)?;
+                // A move of a `flow` that the callee made is one of the rule that lent the place.
+                let touched = self.touched(place, keys);
+                self.assign(env, place, keys, v)?;
+                touched.map_or(Ok(()), |t| self.moved(env, keys, &t))?;
+            }
+        }
+        Ok(gave)
+    }
+
+    fn call(
+        &mut self,
+        callee: Callee,
+        targs: &[TyArg],
+        vals: Vec<Option<Value>>,
+        span: spec_lang_syntax::Span,
+    ) -> Halted<Value> {
         match callee {
-            Callee::Fn(f) => self.call_fn(f, &targs, vals),
+            Callee::Fn(f) => self.call_fn(f, targs, vals),
             Callee::Rule(r) => {
                 self.ask_call(r, &vals, span)?;
                 self.rule_called(r, vals)
@@ -36,7 +64,7 @@ impl Interp<'_> {
                 let TypeDef::Record(fields) = &self.prog.ty(t).def else {
                     return Err(runtime(span, "not a record type"));
                 };
-                let vals = self.fields_of(fields, &targs, vals, span)?;
+                let vals = self.fields_of(fields, targs, vals, span)?;
                 Ok(Value::Record(t, Rc::new(vals)))
             }
             Callee::Variant(t, tag) => {
@@ -49,7 +77,7 @@ impl Interp<'_> {
                 let vals = if t == self.prog.option_type {
                     vals.into_iter().flatten().collect()
                 } else {
-                    self.fields_of(&v.fields, &targs, vals, span)?
+                    self.fields_of(&v.fields, targs, vals, span)?
                 };
                 Ok(Value::Variant(t, tag, Rc::new(vals)))
             }
@@ -63,13 +91,26 @@ impl Interp<'_> {
 
     /// The arguments by parameter, `None` for one that takes its default. They run in the order they are written.
     pub(crate) fn eval_args(&mut self, env: &mut Env, args: &Args) -> Halted<Vec<Option<Value>>> {
-        let mut out = vec![None; args.len()];
+        self.args_and_lent(env, args).map(|(vals, _)| vals)
+    }
+
+    /// [`Self::eval_args`], and the places among them that the call changes, in the order of its parameters.
+    fn args_and_lent<'a>(&mut self, env: &mut Env, args: &'a Args) -> Halted<(Vec<Option<Value>>, Vec<Lent<'a>>)> {
+        let (mut out, mut lent) = (vec![None; args.len()], Vec::new());
         for i in args.written().iter().map(|i| *i as usize) {
-            if let (Some(slot), Some(Some(x))) = (out.get_mut(i), args.get(i)) {
-                *slot = Some(self.eval(env, x)?);
-            }
+            let (Some(slot), Some(Some(x))) = (out.get_mut(i), args.get(i)) else { continue };
+            *slot = Some(match &x.kind {
+                ExprKind::Borrow { mutable: true, place } => {
+                    let keys = self.keys(env, place)?;
+                    let v = self.root(env, place).and_then(|root| self.read(root, &keys, place.span))?;
+                    lent.push(Lent { param: i, place, keys });
+                    v
+                }
+                _ => self.eval(env, x)?,
+            });
         }
-        Ok(out)
+        lent.sort_by_key(|l| l.param);
+        Ok((out, lent))
     }
 
     /// The type arguments of the declared type that `e` gives.

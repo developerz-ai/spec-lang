@@ -75,6 +75,15 @@ fn a_rule_is_shown_by_the_shortest_run_from_the_beginning() {
     assert_eq!(what, ["orders[1]", "refunded"]);
 }
 
+/// Nobody sees what a rule leaves in a place but whoever lent it.
+#[test]
+fn what_is_left_in_a_lent_place_is_part_of_the_answer() {
+    let old = "rule add(n: mut Int, by: Int) = { n = n + by; }\n";
+    let d = between("lent", old, &old.replace("n + by", "n - by"));
+    let line = lines(of(&d, "m.add")).pop().unwrap();
+    assert!(["add(0, by: 1): 1 -> -1", "add(0, by: -1): -1 -> 1"].contains(&line.as_str()), "{line}");
+}
+
 /// `finish(1)` is to finish task 1. An update without its `where` is green in every test with one row.
 #[test]
 fn a_rule_that_writes_more_than_its_entry_shows_with_two() {

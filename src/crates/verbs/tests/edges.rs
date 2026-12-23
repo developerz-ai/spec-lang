@@ -97,10 +97,13 @@ fn an_arm_has_the_values_beside_it() {
 
 #[test]
 fn what_has_no_edges_says_why() {
-    let shop = format!("{SHOP}fn key() -> Int = foreign c \"key\";\nfn two() -> Int = 2;\n");
+    let shop = format!(
+        "{SHOP}fn key() -> Int = foreign c \"key\";\nfn two() -> Int = 2;\nrule add(n: mut Int) = {{ n = n + 1; }}\n"
+    );
     let loaded = load("none", &shop);
     let why = |name: &str| of(&loaded, name, Config::default()).unwrap_err();
     assert_eq!(why("m.key"), "the body of `key` is `foreign`: only a backend runs it");
+    assert_eq!(why("m.add"), "`add` changes the place `n` that it is lent: a row has none to lend");
     assert_eq!(why("m.orders"), "`orders` is a state: edges are of a fn or a rule");
     assert_eq!(why("m"), "`m` is more than one declaration: name a fn or a rule");
     assert!(of(&loaded, "m.two", Config::default()).unwrap().choices.is_empty());
@@ -116,6 +119,15 @@ fn a_part_of_a_use_has_edges_and_no_table() {
     assert_eq!(e.choices.len(), 1);
     assert!(e.choices[0].is_edge && e.table.is_empty(), "{e:?}");
     assert!(e.text().contains("\n  no table: it is what `counter seats` stands for"), "{}", e.text());
+}
+
+/// `Bits.has` is no name for a test, and its table calls it by that name.
+#[test]
+fn a_member_has_a_table_of_its_own() {
+    let text = "type Bits(low: Int) { fn is_low(b: Bits) -> Bool = b.low < 5; }\n\
+                state all: Bits = Bits(3);\nfn now_low(n: 0..=9) -> Bool = n > 4 and all.is_low();\n";
+    let e = found("member", text, "m.Bits.is_low");
+    assert_eq!(sides(&e.choices[0]).0, "Bits.is_low(Bits(4)) -> true | Bits.is_low(Bits(5)) -> false");
 }
 
 /// Each part of a choice has its two sides, whatever it asks; a number of any kind has an edge, one step wide.
@@ -206,7 +218,8 @@ fn pasted_holds(dir: &Path, config: Config) -> Count {
             let at = if own { file.text.len() } else { info.span.lo as usize };
             let text = if own { format!("\n{table}") } else { table.clone() };
             pasted.entry(info.span.file).or_default().push((at, text));
-            names.push((info.module, if own { format!("{}_at_its_edges", info.name) } else { info.name.clone() }, own));
+            let test = || table.split("test ").nth(1).and_then(|t| t.split(['(', ' ']).next()).unwrap().to_string();
+            names.push((info.module, if own { test() } else { info.name.clone() }, own));
             count[3] += 1;
         }
         for (all, more) in count.iter_mut().zip([1, e.choices.len(), with_edge]) {

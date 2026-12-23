@@ -153,9 +153,11 @@ impl Lowerer {
                 let of = recv;
                 let recv = Box::new(self.lower_expr(cx, recv)?);
                 let takes_fn = self.prog.core.members.takes_fn(m);
+                // A member that the program declares may keep what it is given.
+                let at_once = takes_fn && self.prog.members_named(m).next().is_none();
                 let mut out = Vec::new();
                 for (i, a) in args.iter().enumerate() {
-                    if takes_fn && (matches!(a.value.kind, AK::Lambda(..)) || self.mentions_it(&a.value)) {
+                    if at_once && (matches!(a.value.kind, AK::Lambda(..)) || self.mentions_it(&a.value)) {
                         cx.runs_the_next_lambda();
                     }
                     let around = cx.visits.len();
@@ -165,7 +167,7 @@ impl Lowerer {
                     } else if takes_fn && self.mentions_it(&a.value) {
                         self.implicit_lambda(cx, &a.value)
                     } else {
-                        self.lower_expr(cx, &a.value)
+                        self.lower_arg(cx, &a.value)
                     };
                     cx.visits.truncate(around);
                     let value = value?;
@@ -274,7 +276,7 @@ impl Lowerer {
             let value = match ty.and_then(|ty| self.core_choice(ty, &a.value)) {
                 Some(choice) => choice,
                 None if is_fn && self.mentions_it(&a.value) => self.implicit_lambda(cx, &a.value)?,
-                None => self.lower_expr(cx, &a.value)?,
+                None => self.lower_arg(cx, &a.value)?,
             };
             slots.give(idx, value);
         }

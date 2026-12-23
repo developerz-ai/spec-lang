@@ -80,6 +80,9 @@ pub(super) fn of<'a>(
         }
     }
     let name = &p.info(d).name;
+    // `Bits.has` is no name for a test.
+    let test = name.replace('.', "_").to_lowercase();
+    let test = if name.contains('.') { &test } else { name };
     let note =
         |rows: &[String]| format!("@cases(\n{})\n", rows.iter().map(|r| format!("  {r},\n")).collect::<String>());
     let mut out = Vec::new();
@@ -108,7 +111,7 @@ pub(super) fn of<'a>(
         if params.is_empty() {
             // A row has an argument.
             let steps: String = rows.iter().map(|r| format!("  {name}{r};\n")).collect();
-            out.push(format!("{text}test {name}_at_its_edges{number} = {{\n{steps}}}\n"));
+            out.push(format!("{text}test {test}_at_its_edges{number} = {{\n{steps}}}\n"));
             continue;
         }
         text += &note(rows);
@@ -122,7 +125,7 @@ pub(super) fn of<'a>(
             Some(ty) => (format!(" -> {}", spec_lang_engine::display::show_ty(p, ty)), format!("return {call};")),
             None => (String::new(), format!("{call};")),
         };
-        out.push(format!("{text}test {name}_at_its_edges{number}({}){gives} = {{\n  {body}\n}}\n", taken.join(", ")));
+        out.push(format!("{text}test {test}_at_its_edges{number}({}){gives} = {{\n  {body}\n}}\n", taken.join(", ")));
     }
     (out, out_of_reach.into_iter().collect())
 }

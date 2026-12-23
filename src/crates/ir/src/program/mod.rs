@@ -266,8 +266,17 @@ impl Program {
             return None;
         }
         let info = self.info(d);
-        let decls = &self.module(info.module).ast.as_ref()?.decls;
-        decls.get(decls.binary_search_by_key(&info.span.lo, |decl| decl.span.lo).ok()?)
+        let mut decls = &self.module(info.module).ast.as_ref()?.decls;
+        loop {
+            let last = decls.partition_point(|decl| decl.span.lo <= info.span.lo).checked_sub(1)?;
+            let decl = &decls[last];
+            if decl.span.lo == info.span.lo {
+                return Some(decl);
+            }
+            // A member stands in the braces of its type.
+            let ast::Tail::Children(inside) = &decl.tail else { return None };
+            decls = inside;
+        }
     }
 
     /// The name that covers a byte of a file.
@@ -275,6 +284,25 @@ impl Program {
         let after = self.names.partition_point(|n| (n.span.file, n.span.lo) <= (file, offset));
         let name = self.names.get(after.checked_sub(1)?)?;
         (name.span.file == file && offset < name.span.hi).then_some(name)
+    }
+
+    /// The declaration `name` in the braces of a type.
+    pub fn member(&self, of: TypeId, name: &str) -> Option<DeclRef> {
+        let mut named = self.members.range((of, name.to_string())..);
+        named.next().filter(|((t, n), _)| *t == of && n == name).map(|(_, d)| *d)
+    }
+
+    /// Whether what stands at `at` is in the text of `d` itself, and in that of none of its members.
+    pub fn is_of(&self, d: DeclRef, at: Span) -> bool {
+        let holds = |of: Span| of.file == at.file && of.lo <= at.lo && at.hi <= of.hi;
+        let DeclRef::Type(t) = d else { return holds(self.info(d).span) };
+        let mut members = self.members.range((t, String::new())..).take_while(|((of, _), _)| *of == t);
+        holds(self.info(d).span) && !members.any(|(_, m)| holds(self.info(*m).span))
+    }
+
+    /// Every declaration `name` in the braces of some type: what `x.name(..)` may be while nobody knows the type of `x`.
+    pub fn members_named(&self, name: &str) -> impl Iterator<Item = DeclRef> {
+        self.members.iter().filter(move |((_, n), _)| n == name).map(|(_, d)| *d)
     }
 
     /// The names that stand in `span`, in the order written.

@@ -89,11 +89,12 @@ impl<'p> Body<'_, 'p> {
                 self.check(value, &want, Why::Place) != Type::Never
             }
             StmtKind::Mutate { place, op, args } => {
-                self.mutate(place, *op, args, s.span);
+                let t = self.place(place);
+                self.mutate(place, &t, *op, args.iter().collect(), s.span);
                 true
             }
-            StmtKind::MemberCall { .. } => {
-                self.unsupported(s.span, s.kind.form());
+            StmtKind::MemberCall { place, name, args } => {
+                self.member_call(place, name, args, s.span);
                 true
             }
             StmtKind::Match { scrutinee, arms } => self.match_stmt(scrutinee, arms),
@@ -348,9 +349,8 @@ impl<'p> Body<'_, 'p> {
     }
 
     /// `place.push(x)`, `place.insert(..)`, `place.remove(k)`: the rows of the type of the place.
-    fn mutate(&mut self, place: &'p Place, op: MutOp, args: &'p [Expr], span: Span) {
-        let t = self.place(place);
-        let t = self.known(&t);
+    pub(super) fn mutate(&mut self, place: &'p Place, t: &Type, op: MutOp, args: Vec<&'p Expr>, span: Span) {
+        let t = self.known(t);
         let name = match op {
             MutOp::Push => "push",
             MutOp::Insert => "insert",
@@ -358,7 +358,7 @@ impl<'p> Body<'_, 'p> {
         };
         let row = head(&t).and_then(|h| self.p.core.members.get(h, name));
         let Some(params) = row.and_then(|sig| sig.params.as_ref()) else {
-            args.iter().for_each(|x| {
+            args.into_iter().for_each(|x| {
                 self.synth(x);
             });
             if t != Type::Error {

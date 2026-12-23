@@ -126,6 +126,7 @@ impl<'p> Body<'_, 'p> {
             }
             K::All { branches } => self.all(branches),
             K::Race { branches, timeout } => self.race(branches, timeout.as_deref(), goal),
+            K::Borrow { place, .. } => self.place(place),
             K::Around { x, by } => {
                 let t = self.number(x, Why::Bound);
                 self.spread(&t, x, by)
@@ -139,7 +140,6 @@ impl<'p> Body<'_, 'p> {
             | K::Generic(_)
             | K::ArrayFill(_)
             | K::Old(_)
-            | K::Borrow { .. }
             | K::Take { .. }
             | K::Mint { .. }
             | K::Atomic { .. }

@@ -173,7 +173,6 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
         let fields: Vec<String> =
             names.iter().zip(&r.params).map(|(n, p)| format!("{n}: {}", cx.ty(&p.ty, None))).collect();
         variants.push(format!("/// `{}`\n{v} {{ {} }},", r.info.qualified, fields.join(", ")));
-        let module = lir.modules[r.info.module.index()].name.rsplit('.').next().unwrap_or("").to_string();
         let shown: Vec<String> = names
             .iter()
             .zip(&r.params)
@@ -185,8 +184,8 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
             .collect();
         let pat = format!("Event::{v} {{ {} }}", names.join(", "));
         shows.push(format!(
-            "{pat} => rt::show::seq(\"{module}.{}(\", [{}].into_iter(), \")\"),",
-            lir.written(&r.info),
+            "{pat} => rt::show::seq(\"{}(\", [{}].into_iter(), \")\"),",
+            lir.called(RuleId(i as u32)),
             shown.join(", ")
         ));
         let lent = cx.lent_by(&r.params, &r.body);

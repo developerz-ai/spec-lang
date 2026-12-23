@@ -1,14 +1,37 @@
-//! Numbers every expression of a finished program, so that what is learned about one can be kept beside it by
-//! [`ExprId`]. The only walk that changes expressions; every other one is in [`crate::visit`].
+//! The one walk that changes expressions, and its first use: a number for every expression of a finished program, so
+//! that what is learned about one can be kept beside it by [`ExprId`]. Every other walk is in [`crate::visit`].
 
 use crate::expr::*;
 use crate::ids::ExprId;
 use crate::program::*;
 
-/// 0, 1, 2 in the order of the tables, an expression before those inside it. A lambda's body is in the table of
-/// lambdas, a claim in that of claims.
+/// What a walk does with each expression and statement it meets, before it goes on with what is inside: what stands
+/// there then.
+pub trait Change {
+    fn expr(&mut self, _: &mut Expr) {}
+    fn stmt(&mut self, _: &mut Stmt) {}
+}
+
+/// 0, 1, 2 in the order of the walk.
+struct Numbers(u32);
+
+impl Change for Numbers {
+    fn expr(&mut self, e: &mut Expr) {
+        e.id = ExprId(self.0);
+        self.0 += 1;
+    }
+}
+
 pub(crate) fn number(p: &mut Program) {
-    let mut n = Numbers(0);
+    let mut numbers = Numbers(0);
+    change(p, &mut numbers);
+    p.expr_count = numbers.0;
+}
+
+/// Hands every expression and statement of `p` to `by`, in the order of the tables, an outer one before those inside
+/// it. A lambda's body is in the table of lambdas, a claim in that of claims.
+pub fn change(p: &mut Program, by: &mut dyn Change) {
+    let mut n = Walk { by };
     for t in &mut p.types {
         n.info(&mut t.info);
         match &mut t.def {
@@ -95,16 +118,15 @@ pub(crate) fn number(p: &mut Program) {
             LambdaBody::Block(b) => n.block(b),
         }
     }
-    p.expr_count = n.0;
 }
 
-/// How many expressions have a number.
-struct Numbers(u32);
+struct Walk<'c> {
+    by: &'c mut dyn Change,
+}
 
-impl Numbers {
+impl Walk<'_> {
     fn expr(&mut self, e: &mut Expr) {
-        e.id = ExprId(self.0);
-        self.0 += 1;
+        self.by.expr(e);
         match &mut e.kind {
             ExprKind::Unit
             | ExprKind::Bool(_)
@@ -220,6 +242,7 @@ impl Numbers {
     }
 
     fn stmt(&mut self, s: &mut Stmt) {
+        self.by.stmt(s);
         match &mut s.kind {
             StmtKind::Let { value, .. } => self.expr(value),
             StmtKind::Assign { place, value } => {

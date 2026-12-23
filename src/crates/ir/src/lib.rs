@@ -66,6 +66,7 @@ pub use mentions::{Mentions, mentions};
 pub use name::Name;
 pub use names::{NameTarget, NameUse};
 pub use native::{CheckOp, EngineOp, ExpandOp, Native};
+pub use number::{Change, change};
 pub use program::*;
 pub use shape::{Shapes, is_refined, open, within};
 pub use stands::{Hop, Reach, Stand};

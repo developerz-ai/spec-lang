@@ -299,6 +299,22 @@ fn a_part_moves_with_what_is_said_about_it() {
 }
 
 /// What is said behind a note is about its one value, and goes where that goes.
+/// Beside a member it would be a member itself, with another name.
+#[test]
+fn a_declaration_moves_among_its_like_only() {
+    let text = "type Bits(low: Int) {\n  fn one() -> Int = 1;\n  fn two() -> Int = 2;\n}\n\nfn three() -> Int = 3;\n";
+    let project = project_of("among", &[("bits", text)]);
+    let moved = |target: &str, other: &str| {
+        change(&project, &format!(r#"{{"edits":[{{"op":"move","target":"{target}","before":"{other}"}}]}}"#))
+    };
+    let why = |r: Result<String, Refused>| r.unwrap_err().errors[0].message.clone();
+    let among = |other: &str| format!("it does not stand among the declarations that `{other}` stands among");
+    assert!(why(moved("three", "one")).starts_with(&among("one")));
+    assert!(why(moved("Bits.one", "three")).starts_with(&among("three")));
+    let swapped = "shop/bits.slg\n-  fn one() -> Int = 1;\n-  fn two() -> Int = 2;\n+  fn two() -> Int = 2;\n+  fn one() -> Int = 1;\n";
+    assert_eq!(moved("two", "Bits.one").unwrap_or_else(|e| panic!("{:#?}", e.errors)), swapped);
+}
+
 #[test]
 fn the_only_value_of_a_note_takes_what_is_said_about_the_note() {
     let project = project("alone");

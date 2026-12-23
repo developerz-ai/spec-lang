@@ -51,7 +51,6 @@ fn expressions(state: StateId, ty: TypeId) -> Vec<Expr> {
         call(Callee::Token),
         call(Callee::OnType(Word::U8, OnType::OfBytes)),
         ExprKind::ArrayFill(Box::new(one())),
-        ExprKind::Borrow { mutable: true, place: place() },
         ExprKind::Take { name: "x".into(), how: Take::Move },
         ExprKind::Mint { ty, value: Box::new(one()) },
         ExprKind::Atomic { place: place(), op: AtomicOp::Load, args: Vec::new(), order: Order::Seq },

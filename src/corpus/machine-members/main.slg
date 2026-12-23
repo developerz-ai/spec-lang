@@ -1,0 +1,104 @@
+// machine-members pins: `machine` bodies and `mut` parameters. A rule changes the place it is lent, a local or a part of
+// a state, by the name of the place with a member, as `mut place` else; what it leaves is there when it is done; what it
+// left when it fails is not; the claims of the place are kept; and a place is lent on from rule to rule.
+
+use bits.Bits;
+
+type Pool(used: Bits, taken: 0..=128);
+
+state pool: Pool = Pool(used: Bits(), taken: 0);
+state counts: List[Int] = [0, 0];
+
+rule add(n: mut Int, by: Int) = {
+  n = n + by;
+}
+
+rule swap(a: mut Int, b: mut Int) = {
+  let was = a;
+  a = b;
+  b = was;
+}
+
+rule twice(n: mut Int, by: Int) = {
+  add(mut n, by);
+  add(mut n, by);
+}
+
+@guard(by != 0 else Nothing)
+rule add_or_fail(n: mut Int, by: Int) = {
+  n = n + by;
+  if n > 100 { fail TooMuch; }
+}
+
+rule take() -> 0..<128 = {
+  let at = Bits.first_free(mut pool.used);
+  pool.taken = pool.taken + 1;
+  return at;
+}
+
+rule give(i: 0..<128) = {
+  if pool.used.has(i) {
+    pool.used.clear(i);
+    pool.taken = pool.taken - 1;
+  }
+}
+
+rule count(i: 0..=1, by: 1..=5) = {
+  add(mut counts[i], by);
+}
+
+rule count_both(by: 1..=5) = {
+  add(mut counts[0], by);
+  add(mut counts[1], by);
+  swap(mut counts[0], b: mut counts[1]);
+}
+
+test a_local_is_changed = {
+  var n = 1;
+  add(mut n, 2);
+  assert n == 3;
+  twice(mut n, by: 5);
+  assert n == 13;
+  var m = 4;
+  swap(mut n, b: mut m);
+  assert n == 4 and m == 13;
+}
+
+test a_failure_leaves_the_place_as_it_was = {
+  var n = 99;
+  add_or_fail(mut n, 5) -> fail TooMuch;
+  add_or_fail(mut n, 0) -> fail Nothing;
+  assert n == 99;
+  add_or_fail(mut n, 1);
+  assert n == 100;
+}
+
+test a_part_of_a_state_is_changed = {
+  assert [take(), take(), take()] == [0, 1, 2];
+  give(1);
+  give(7);
+  assert pool.used == Bits(low: 5) and pool.taken == 2;
+  assert take() == 1;
+}
+
+test an_index_is_a_place = {
+  count(1, by: 5);
+  count_both(2);
+  assert counts == [7, 2];
+}
+
+test over_both_words = {
+  var b = Bits();
+  for i in 60..<70 { b.set(i); }
+  assert b.count() == 10 and b.low == 0xF000_0000_0000_0000 and b.high == 0x3F;
+  b.clear(63);
+  b.clear(64);
+  assert b.count() == 8 and not b.has(63) and not b.has(64) and b.has(65);
+  assert Bits.first_free(mut b) == 0;
+  var full = Bits(low: u64.wrap(-1), high: u64.wrap(-1));
+  assert full.count() == 128;
+  Bits.first_free(mut full) -> fail Full;
+}
+
+law as_many_as_are_taken(t: Trace[give | take]) =
+  t.states.all(s => s.pool.used.count() == s.pool.taken);

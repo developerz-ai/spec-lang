@@ -451,10 +451,10 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
             }
         }
         TypeDef::Record { fields } => {
+            let unused = if fields.is_empty() { "[[maybe_unused]] " } else { "" };
             let _ = writeln!(
                 out,
-                "rt::Text show({}const {name}& value) {{\nreturn {};\n}}\n",
-                if fields.is_empty() { "[[maybe_unused]] " } else { "" },
+                "rt::Text show({unused}const {name}& value) {{\nreturn {};\n}}\n",
                 shown(g, t, None, g.lir.written(&d.info), "value.")
             );
             if checks {

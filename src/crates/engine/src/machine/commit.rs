@@ -25,7 +25,9 @@ impl Interp<'_> {
             }
             Frame::Outside => {
                 let reply = self.commit(r, args)?;
+                let left = self.take_left();
                 self.settle()?;
+                self.machine.left = left;
                 Ok(reply)
             }
             Frame::Task(_) => match self.prog.rule(r).kind {
@@ -33,6 +35,11 @@ impl Interp<'_> {
                 RuleKind::Task => self.inline(r, args),
             },
         }
+    }
+
+    /// What the rule called last left in the places it was lent, in the order of its `mut` parameters.
+    pub fn take_left(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.machine.left)
     }
 
     /// One step of a trace: the call and nothing it causes. A task is started.

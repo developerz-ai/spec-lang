@@ -1,0 +1,39 @@
+// access-flow-edges: a move that a call makes in a place it is lent is one of the rule that lent it.
+
+type Door = Shut | Open | Locked;
+
+type Gate(door: Door, opened: Int = 0);
+
+state gate: Gate = Gate(door: Shut);
+
+@edge(Shut -> Open, via: open)
+@edge(Open -> Shut, via: close)
+@edge(Shut -> Locked, via: lock)
+flow Hinge(at: Gate.door);
+
+rule turn(d: mut Door, to: Door) = {
+  d = to;
+}
+
+rule open() = {
+  turn(mut gate.door, to: Open);
+  gate.opened = gate.opened + 1;
+}
+
+rule close() = {
+  turn(mut gate.door, to: Shut);
+}
+
+rule lock() = {
+  turn(mut gate.door, to: Locked);
+}
+
+test whoever_lends_a_place_makes_its_moves = {
+  close() -> fail IllegalMove;
+  open();
+  lock() -> fail IllegalMove;
+  close();
+  lock();
+  open() -> fail IllegalMove;
+  assert gate == Gate(door: Locked, opened: 1);
+}

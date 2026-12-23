@@ -1,0 +1,30 @@
+// machine-members: a set of small numbers in words, changed where it stands. The kernel's `Bitmap` in the small.
+
+pub type Bits(low: u64 = 0, high: u64 = 0) {
+  pub fn has(b: Bits, i: 0..<128) -> Bool =
+    (if i < 64 then b.low else b.high) band (1u64 shl (i mod 64)) != 0;
+
+  pub fn count(b: Bits) -> Int = b.low.count_ones() + b.high.count_ones();
+
+  @why("whoever takes a number marks it")
+  pub rule set(b: mut Bits, i: 0..<128) = machine {
+    let mask = 1u64 shl (i mod 64);
+    if i < 64 { b.low = b.low bor mask; } else { b.high = b.high bor mask; }
+  }
+
+  @why("whoever gives a number back takes the mark away")
+  pub rule clear(b: mut Bits, i: 0..<128) = machine {
+    let mask = (1u64 shl (i mod 64)).invert();
+    if i < 64 { b.low = b.low band mask; } else { b.high = b.high band mask; }
+  }
+
+  @why("the lowest number is as good as any, and found without a search")
+  @guard(b.count() < 128 else Full)
+  pub rule first_free(b: mut Bits) -> 0..<128 = machine {
+    let at =
+      if b.low.invert() != 0 then b.low.invert().trailing_zeros()
+      else 64 + b.high.invert().trailing_zeros();
+    b.set(at);
+    return at;
+  }
+}

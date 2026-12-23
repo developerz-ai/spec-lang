@@ -41,7 +41,10 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-STATE-FOREIGN` | a write to state of another module, or outside a rule, or a `@given` setting another module's state | card, Names: a module owns its state |
 | `E-PLACE-ASSIGN` | an assignment to something that is not a `var` or a `state` | `30` section 7 |
 | `E-EFFECT-UNDECLARED` | a body has an effect its written `@uses` does not list, also when that lists nothing; a `pub` rule has one and no `@uses`; a `pub fn` has a world effect (`keys.read`) and no `@uses`; a write goes to another entry than `@uses(s[k].write)` names, told at the write or at the call | `30` section 8 |
-| `E-PLACE-CAPTURE` | a lambda writes a `var` around it, which would be lost, or is kept and reads one, which would be an old value | `30` section 4, St-Var |
+| `E-PLACE-ALIAS` | two arguments of a call that may be one place, one of them `mut`; a place that is lent while the call, or another argument of it, changes it | `30` section 7 |
+| `E-PLACE-ESCAPE` | a borrow outside the arguments of a call, or as its result; a rule that takes one where nobody has a place to lend: in a trace, an app, behind `@on` or `@idempotent` | `30` section 7 |
+| `E-PLACE-CAPTURE` | a lambda writes a `var` around it or lends it to a call that does, which would be lost, or is kept and reads one, which would be an old value | `30` section 4, St-Var |
+| `E-ALTITUDE` | `own` or `ref` on a parameter of a body that is neither `machine` nor `foreign`; `own` as an expression | card, Machine altitude |
 | `E-EFFECT-KIND` | an effect where the kind forbids it: a library handler's `rule` operation outside a rule (`out.line` in a `fn`), its `test` operation outside a test, a `fn` that reaches a `.write` effect (`screen.write`); a constant, a claim, the initial value of a state, or the body of a law that reads a state or has an effect other than through its trace; a clause of `@access`, or a subject of an `@edge`, that does more than read states and the time | `30` section 8, E-Kind |
 | `E-FAIL-UNDECLARED` | a `pub` declaration can fail, by itself or by what it calls, with an error that its guards and `@fails` do not name; `Missing` owes nothing | `30` section 8 |
 | `E-WORLD` | two items of a `@given` that leave one module, one place of a state or the clock different, or ran another pretend for one handler | `06-logic-and-tests.md`: what a test starts from |
@@ -122,11 +125,8 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | `E-HOLE` | a hole in something that is built or landed | verbs |
 | `E-NOTE-CLASH` | two notes that exclude each other | types |
 | `W-LINT-CONTAINS` | `xs.contains(x)` where `x in xs` is the one spelling | types |
-| `E-ALTITUDE` | `own ref mut`, an atomic or a device outside a body that may use it | machine |
 | `E-PLACE-MOVED` | a use after a move | machine |
 | `E-PLACE-LEAK` | an owned value that a `machine` body neither moves nor consumes on every path | machine |
-| `E-PLACE-ALIAS` | two arguments that may be one place, one of them `mut` | machine |
-| `E-PLACE-ESCAPE` | a borrow or an owned type where it outlives the call | machine |
 | `E-PLACE-UNDO` | a rule that can fail after it touched a device | machine |
 | `E-PLACE-SPAN` | a rule that touches two places, or waits for another | machine |
 | `E-LAYOUT` | bytes that overlap, leave a gap, or miss the size | machine |

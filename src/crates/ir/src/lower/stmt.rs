@@ -7,8 +7,9 @@ use super::names::Named;
 use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::*;
-use crate::ids::DeclRef;
+use crate::ids::{DeclRef, RuleId};
 use crate::name::Name;
+use crate::program::Mode;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, StmtKind as SK};
 
@@ -202,14 +203,26 @@ impl Lowerer {
                 "remove" => Some(MutOp::Remove),
                 _ => None,
             };
-            if let Some(op) = op {
-                // `board.remove(2)` is the rule `remove` of module `board`, `Seat.insert(row)` a part of a use of a kind:
-                // no mutation.
-                if self.module_of(cx, recv).is_none() && self.part_of(cx, recv, m).is_none() {
-                    let place = self.lower_place(cx, recv)?;
-                    let args = self.lower_positional(cx, args)?;
-                    return Ok(Stmt { kind: StmtKind::Mutate { place, op, args }, span });
+            // `board.remove(2)` is the rule `remove` of module `board`, `Seat.insert(row)` a part of a use of a kind: no
+            // mutation.
+            let of_place = self.module_of(cx, recv).is_none() && self.part_of(cx, recv, m).is_none();
+            // Only the type of the place says whether `x.insert(1)` is the member of a program's type.
+            if of_place && self.changes_place(&m.name) && self.is_place(cx, recv) {
+                let place = self.lower_place(cx, recv)?;
+                let mut out = Vec::new();
+                for a in args {
+                    let value = self.lower_arg(cx, &a.value)?;
+                    out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value, span: a.span });
                 }
+                let kind = StmtKind::MemberCall { place, name: m.name.clone(), args: out };
+                return Ok(Stmt { kind, span });
+            }
+            if let Some(op) = op
+                && of_place
+            {
+                let place = self.lower_place(cx, recv)?;
+                let args = self.lower_positional(cx, args)?;
+                return Ok(Stmt { kind: StmtKind::Mutate { place, op, args }, span });
             }
         }
         Ok(Stmt { kind: StmtKind::Expr(self.lower_expr(cx, e)?), span })
@@ -223,13 +236,37 @@ impl Lowerer {
         }
     }
 
-    fn lower_place(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Place> {
+    /// Whether some type of the program has a member `name` that changes the value it is called on.
+    fn changes_place(&self, name: &str) -> bool {
+        let of = |r: RuleId| self.prog.rule(r).params.first().is_some_and(|x| x.mode == Mode::Mut);
+        self.prog.members_named(name).any(|d| matches!(d, DeclRef::Rule(r) if of(r)))
+    }
+
+    /// A place that is written, or that a call changes.
+    pub(super) fn lower_place(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Place> {
+        self.place_of(cx, e, true)
+    }
+
+    /// A place that is read where it is: any local, any state.
+    pub(super) fn lower_read(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Place> {
+        self.place_of(cx, e, false)
+    }
+
+    fn place_of(&mut self, cx: &mut Cx, e: &ast::Expr, writes: bool) -> R<Place> {
+        let whole = |root| Ok(Place { root, path: Vec::new(), span: e.span });
+        let of_state = |it: &mut Self, cx: &Cx, st| {
+            if writes { it.state_place(cx, st, e) } else { whole(PlaceRoot::State(st)) }
+        };
         match &e.kind {
             AK::Name(n) => match self.resolve(cx, n, e.span) {
+                Ok(Named::Local) if !writes => {
+                    cx.reads(n, e.span);
+                    whole(PlaceRoot::Local { name: Name::new(n), ty: None })
+                }
                 Ok(Named::Local) => match cx.place_root(n, e.span) {
                     Some(root) => {
                         cx.writes(n, e.span)?;
-                        Ok(Place { root, path: Vec::new(), span: e.span })
+                        whole(root)
                     }
                     None => Err(IrError::error(
                         "E-PLACE-ASSIGN",
@@ -239,29 +276,29 @@ impl Lowerer {
                     .with_note("declare it with `var` to change it")),
                 },
                 Ok(Named::Bind(b)) if let Binding::Decl(DeclRef::State(st)) = self.scopes.as_value(b) => {
-                    self.state_place(cx, st, e)
+                    of_state(self, cx, st)
                 }
                 Ok(_) => Err(IrError::error("E-PLACE-ASSIGN", e.span, format!("`{n}` is not a place"))),
                 Err(why) => Err(self.unresolved(cx, n, e.span, why)),
             },
             AK::Field(recv, name) => {
                 if let Some(Ok(Binding::Decl(DeclRef::State(st)))) = self.part_of(cx, recv, name) {
-                    return self.state_place(cx, st, e);
+                    return of_state(self, cx, st);
                 }
                 if let Some(m) = self.module_of(cx, recv) {
                     let member = self.member(m, &name.name, name.span)?;
                     return match self.scopes.as_value(member) {
-                        Binding::Decl(DeclRef::State(st)) => self.state_place(cx, st, e),
+                        Binding::Decl(DeclRef::State(st)) => of_state(self, cx, st),
                         _ => Err(IrError::error("E-PLACE-ASSIGN", e.span, "not a place")),
                     };
                 }
-                let mut p = self.lower_place(cx, recv)?;
+                let mut p = self.place_of(cx, recv, writes)?;
                 p.path.push(PlaceStep::Field(Name::new(&name.name)));
                 p.span = e.span;
                 Ok(p)
             }
             AK::Index(recv, args) if args.len() == 1 && args[0].name.is_none() => {
-                let mut p = self.lower_place(cx, recv)?;
+                let mut p = self.place_of(cx, recv, writes)?;
                 p.path.push(PlaceStep::Index(self.lower_expr(cx, &args[0].value)?));
                 p.span = e.span;
                 Ok(p)

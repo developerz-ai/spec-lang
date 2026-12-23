@@ -1,0 +1,4 @@
+use crate;
+rule start() = { }
+rule up(n: mut Int) = { n = n + 1; }
+app Shaped(start: start, others: [up]); //~ E-PLACE-ESCAPE

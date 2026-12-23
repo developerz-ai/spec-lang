@@ -1,0 +1,15 @@
+type Count(n: Int = 0) {
+  rule up(c: mut Count, by: Int = 1) = { c.n = c.n + by; }
+  fn is_even(c: Count) -> Bool = c.n mod 2 == 0;
+  fn of(n: Int) -> Count = Count(n: n);
+}
+
+test called_as_they_are = {
+  var c = Count.of(2);
+  assert c.is_even; //~ E-TYPE-MISMATCH
+  assert c.of(1).n == 1; //~ E-TYPE-MISMATCH
+  c.up(true); //~ E-TYPE-MISMATCH
+  c.down(); //~ E-TYPE-MISMATCH
+  c.up(by: 2);
+  assert c == Count.of(4);
+}

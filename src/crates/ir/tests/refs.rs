@@ -16,9 +16,7 @@ fn module(text: &str) -> Program {
 /// The declarations that the text of `d` names, its own name apart; a variant names its type. Of the words of libraries
 /// the types and functions: a note, a trigger and a handler are in no table of the graph.
 fn named(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
-    let span = p.info(d).span;
-    let within = p.names.iter().filter(|n| n.span.file == span.file && span.lo <= n.span.lo && n.span.hi <= span.hi);
-    let decls = within.filter_map(|n| match n.to {
+    let decls = p.names.iter().filter(|n| p.is_of(d, n.span)).filter_map(|n| match n.to {
         NameTarget::Decl(to) => (matches!(to, DeclRef::Type(_) | DeclRef::Fn(_)) || !p.is_word(to)).then_some(to),
         NameTarget::Variant(t, _) => Some(DeclRef::Type(t)),
         _ => None,
@@ -60,7 +58,9 @@ fn the_graph_is_what_the_words_say() {
             };
             for to in &graph {
                 let is_named = named.contains(to) || use_of(to).is_some_and(|d| named.contains(&d));
-                assert!(is_named || rules.contains(to), "{name}: no word names {}", p.info(*to).name);
+                // Which member `x.f()` calls only a type tells, so each of that name is in the graph.
+                let is_member = p.info(*to).owner.is_some();
+                assert!(is_named || is_member || rules.contains(to), "{name}: no word names {}", p.info(*to).name);
             }
             // A rule set is gone from the IR of a trace, and an effect of `@uses` is not in the IR of a body.
             // A word may be named in a note alone, `@store(file("x"))`, which is data.
@@ -72,7 +72,9 @@ fn the_graph_is_what_the_words_say() {
                 let of_part = p.expansion(*to).is_some_and(|x| x.parts.iter().any(|(_, part)| leans(part)));
                 // Where a note may stand is said in words.
                 let place = matches!(to, DeclRef::Kind(_));
-                assert!(set || effect || of_part || place, "{name}: {} is not in the graph", p.info(*to).name);
+                // `Span.until(3)`: the call names the type to find its member.
+                let owner = graph.iter().any(|d| p.info(*d).owner.map(DeclRef::Type) == Some(*to));
+                assert!(set || effect || of_part || place || owner, "{name}: {} is not in the graph", p.info(*to).name);
             }
             refs += graph.len();
         }

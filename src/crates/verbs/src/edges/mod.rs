@@ -87,6 +87,9 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
     if body.foreign().is_some() {
         return Err(format!("the body of `{name}` is `foreign`: only a backend runs it"));
     }
+    if let Some(lent) = params.iter().find(|x| x.mode == Mode::Mut) {
+        return Err(format!("`{name}` changes the place `{}` that it is lent: a row has none to lend", lent.name));
+    }
     let points = points(p, d);
     let look = Look::of(program, d, params, config).map_err(|d| d.message)?;
     let (sides, runs) = look.sides(program, &points, config);

@@ -1,0 +1,12 @@
+type Count(n: Int = 0) {
+  rule up(c: mut Count) = { c.n = c.n + 1; }
+  rule next(c: Count) -> Int = { return c.n + 1; }
+}
+
+pub fn later(c: Count) -> Int = c.next(); //~ E-EFFECT-KIND
+test up_twice = {
+  var c = Count();
+  c.up();
+  c.up();
+  assert c.n == 2 and c.next() == 3;
+}

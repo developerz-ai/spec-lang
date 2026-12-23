@@ -1,0 +1,57 @@
+// types-members pins: `fn` `rule` `law` `test` in the braces of a type. A member is called on a value, `s.end()`, by the
+// name of its type, `Span.until(3)`, and beside its type's other members by its own name alone; its arguments may be
+// named and left out; a member rule is called and traced as any other; a field keeps its name beside a member of
+// another type that has the same.
+
+use shapes;
+use shapes.Span;
+
+type Seat(no: 1..=9, taken: Bool = false) {
+  fn free(s: Seat) -> Bool = not s.taken;
+  fn end(s: Seat) -> Int = s.no;
+}
+
+type Sum(end: Int, count: Int);
+
+state seats: Map[1..=9, Seat];
+state total: Int = 0;
+
+type Board() {
+  @guard(not (no in seats) else Taken)
+  rule put(no: 1..=9) = {
+    seats[no] = Seat(no: no);
+    total = total + 1;
+  }
+
+  law counted(t: Trace[put]) =
+    t.states.all(s => s.total == s.seats.size);
+}
+
+@guard(seats[no].free() else Taken)
+rule take(no: 1..=9) = {
+  seats[no].taken = true;
+}
+
+test called_on_a_value = {
+  let s = Span(from: 4, size: 6);
+  assert s.end() == 10 and s.moved().from == 5 and s.moved(by: -4).end() == 6;
+  assert s.moved(2).moved(by: 3) == Span(from: 9, size: 6);
+  assert Seat(no: 7).end() == 7 and Sum(end: 3, count: 0).end == 3;
+}
+
+test called_by_the_name_of_its_type = {
+  assert Span.until(3).holds(2) and not Span.until(3).holds(3);
+  assert shapes.Span.end(Span.until(8)) == 8;
+  assert [Span.until(1), Span.until(5)].map(s => s.end()) == [1, 5];
+}
+
+test a_rule_of_a_type = {
+  Board.put(2);
+  Board.put(2) -> fail Taken;
+  take(2);
+  take(2) -> fail Taken;
+  assert total == 1 and seats.values.filter(s => s.free()) == [];
+}
+
+law only_what_was_put(t: Trace[Board.put | take]) =
+  t.states.all(s => s.seats.keys.all(n => s.seats[n].end() == n));

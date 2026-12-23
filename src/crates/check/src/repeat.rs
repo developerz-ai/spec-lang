@@ -178,12 +178,15 @@ impl Twice<'_> {
             why.get_or_insert(text);
         };
         for e in &exprs {
-            walk_expr(self.p, e, &mut |x| {
-                if let ExprKind::Start { task, .. } = &x.kind
-                    && self.p.rule(*task).idempotent.is_none()
-                {
+            walk_expr(self.p, e, &mut |x| match &x.kind {
+                ExprKind::Start { task, .. } if self.p.rule(*task).idempotent.is_none() => {
                     say(format!("starts `{}` again", self.p.rule(*task).info.name));
                 }
+                // Whoever is lent a place may add to what is there.
+                ExprKind::Borrow { mutable: true, place: Place { root: PlaceRoot::State(s), .. } } => {
+                    say(format!("lends `{}` again", self.p.state(*s).info.name));
+                }
+                _ => {}
             });
             walk_stmts_in_expr(self.p, e, &mut |s| {
                 if let Some(text) = self.statement(s) {

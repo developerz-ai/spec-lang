@@ -10,9 +10,7 @@ use support::*;
 
 /// What the words of `d` name, but words of a library.
 fn named(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
-    let span = p.info(d).span;
-    let within = p.names.iter().filter(|n| n.span.file == span.file && span.lo <= n.span.lo && n.span.hi <= span.hi);
-    let decls = within.filter_map(|n| match n.to {
+    let decls = p.names.iter().filter(|n| p.is_of(d, n.span)).filter_map(|n| match n.to {
         NameTarget::Decl(to) => (!p.is_word(to) && !p.is_core(p.info(to))).then_some(to),
         NameTarget::Variant(t, _) => Some(DeclRef::Type(t)).filter(|t| !p.is_word(*t) && !p.is_core(p.info(*t))),
         _ => None,

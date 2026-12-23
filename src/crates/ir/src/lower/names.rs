@@ -76,7 +76,7 @@ impl Lowerer {
             self.record(span, NameTarget::Local(local.bound));
             return Ok(Named::Local);
         }
-        match self.lookup(cx.module, name, span) {
+        match self.in_module(cx.module, name, span) {
             Ok(b) => {
                 self.record(span, b.into());
                 Ok(Named::Bind(b))
@@ -95,6 +95,16 @@ impl Lowerer {
         let Some(Binding::Decl(d)) = self.scopes.member(CORE, name) else { return None };
         let offered = matches!(d, DeclRef::Fn(_) | DeclRef::Const(_) | DeclRef::Rule(_));
         (offered && self.prog.info(d).is_pub).then_some(d)
+    }
+
+    /// What `name` means in a module; between the braces of a type, the declarations beside it too.
+    fn in_module(&self, m: ModuleId, name: &str, span: Span) -> Result<Binding, LookupError> {
+        let beside = self.owner.and_then(|t| self.prog.member(t, name)).map(Binding::Decl);
+        match (beside, self.lookup(m, name, span)) {
+            (None, found) => found,
+            (Some(member), Err(LookupError::Unknown)) => Ok(member),
+            (Some(_), _) => Err(LookupError::Ambiguous),
+        }
     }
 
     /// `floor` in `a.div(b, floor)`: a variant of a sum of core, where the parameter `ty` has that sum. There it comes
@@ -119,7 +129,7 @@ impl Lowerer {
 
     /// Bind a local, refusing to shadow a local or a module-level name.
     pub(crate) fn bind_local(&self, cx: &mut Cx, name: &str, mutable: bool, word: Span) -> R<()> {
-        if name != "_" && (cx.is_local(name, word) || self.lookup(cx.module, name, word).is_ok()) {
+        if name != "_" && (cx.is_local(name, word) || self.in_module(cx.module, name, word).is_ok()) {
             return Err(IrError::error(
                 "E-NAME-SHADOW",
                 word,
@@ -154,7 +164,13 @@ impl Lowerer {
         match why {
             LookupError::Unknown => self.unknown_name(cx, name, span),
             LookupError::Ambiguous => {
-                IrError::error("E-NAME-AMBIG", span, format!("`{name}` is both declared here and bound by `use`"))
+                let what = match self.owner.filter(|t| self.prog.member(*t, name).is_some()) {
+                    Some(t) => {
+                        format!("`{name}` is a member of `{}` and a name of the module", self.prog.ty(t).info.name)
+                    }
+                    None => format!("`{name}` is both declared here and bound by `use`"),
+                };
+                IrError::error("E-NAME-AMBIG", span, what)
             }
         }
     }
@@ -239,7 +255,7 @@ impl Lowerer {
             },
             AK::Field(recv, name) => match self.module_of(cx, recv) {
                 Some(m) => Some(self.member(m, &name.name, name.span)),
-                None => self.part_of(cx, recv, name),
+                None => self.of_type(cx, recv, name).or_else(|| self.part_of(cx, recv, name)),
             },
             _ => None,
         }
@@ -261,6 +277,38 @@ impl Lowerer {
         } else {
             self.check_visible(part, role.span).map(|()| part)
         })
+    }
+
+    /// `Bitmap.count`: a declaration in the braces of a type, by the name of the type.
+    fn of_type(&self, cx: &Cx, of: &ast::Expr, name: &ast::Ident) -> Option<R<Binding>> {
+        let Binding::Decl(DeclRef::Type(t)) = self.binding_of(cx, of)?.ok()? else { return None };
+        let member = Binding::Decl(self.prog.member(t, &name.name)?);
+        if self.prog.ty(t).info.module != cx.module
+            && let Err(private) = self.check_visible(member, name.span)
+        {
+            return Some(Err(private));
+        }
+        self.record(name.span, member.into());
+        Some(Ok(member))
+    }
+
+    /// Whether `e` begins with a local or a state: what `e.push(x);` changes.
+    pub(crate) fn is_place(&self, cx: &Cx, e: &ast::Expr) -> bool {
+        let is_state = |b| matches!(self.scopes.as_value(b), Binding::Decl(DeclRef::State(_)));
+        match &e.kind {
+            AK::Name(n) => match self.resolve(cx, n, e.span) {
+                Ok(Named::Local) => true,
+                Ok(Named::Bind(b)) => is_state(b),
+                _ => false,
+            },
+            AK::Field(recv, name) => match (self.module_of(cx, recv), self.part_of(cx, recv, name)) {
+                (Some(m), _) => self.scopes.member(m, &name.name).is_some_and(is_state),
+                (None, Some(part)) => part.is_ok_and(is_state),
+                (None, None) => self.is_place(cx, recv),
+            },
+            AK::Index(recv, _) => self.is_place(cx, recv),
+            _ => false,
+        }
     }
 }
 

@@ -40,6 +40,8 @@ impl Interp<'_> {
         self.access(&mut env, r, &d.access)?;
         let keyed = self.keyed(&mut env, r, d)?;
         if let Some(reply) = keyed.as_ref().map_or(Ok(None), |call| self.replay(call))? {
+            // Done once, so this call changes no place.
+            self.machine.left.clear();
             return Ok(reply);
         }
         self.entry_moves(&mut env, r, &d.entry_moves)?;
@@ -52,6 +54,8 @@ impl Interp<'_> {
         if let Some(call) = keyed {
             self.keep_reply(call, &v);
         }
+        let lent = d.params.iter().filter(|x| x.mode == Mode::Mut);
+        self.machine.left = lent.filter_map(|x| env.get(x.name).cloned()).collect();
         Ok(v)
     }
 

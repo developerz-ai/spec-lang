@@ -31,7 +31,8 @@ fn checked(p: Program) -> Checked {
     spec_lang_check::check(p).unwrap_or_else(|e| panic!("{:?}", e.errors))
 }
 
-/// The program with a new name for each of its own declarations that `is` true of, and the moves that say so.
+/// The program with a new name for each of its own declarations that `is` true of, and the moves that say so. It has
+/// been checked: which member `x.f()` calls, only a type tells.
 fn renamed(p: &Program, libs: &LibPath, is: fn(DeclRef) -> bool) -> (Checked, Moves) {
     // A part of a use of a kind is called as its kind says, behind the name of the use.
     let is = |d: DeclRef| is(d) && !p.is_part(d) && p.own().any(|own| own == d);
@@ -83,9 +84,10 @@ fn a_new_name_runs_nothing_again() {
     for dir in programs() {
         let name = dir.components().next_back().unwrap().as_os_str().display().to_string();
         let (p, libs) = load(&dir);
-        let (new, moves) = renamed(&p, &libs, |d| matches!(d, DeclRef::Rule(_)) || is_seen_by_nobody(d));
+        let p = checked(p);
+        let (new, moves) = renamed(&p.prog, &libs, |d| matches!(d, DeclRef::Rule(_)) || is_seen_by_nobody(d));
         let store = store(&name);
-        ran(&checked(p), &Moves::default(), FEW, &store);
+        ran(&p, &Moves::default(), FEW, &store);
         let known = ran(&new, &moves, FEW, &store);
         let fresh = ran(&new, &moves, FEW, &Store::Off);
         for (known, fresh) in known.report.checks.iter().zip(&fresh.report.checks) {
@@ -111,10 +113,11 @@ fn no_run_sees_what_a_function_is_called() {
     let digests = Config { digests: true, ..FEW };
     for dir in programs() {
         let (p, libs) = load(&dir);
-        let (new, moves) = renamed(&p, &libs, is_seen_by_nobody);
+        let p = checked(p);
+        let (new, moves) = renamed(&p.prog, &libs, is_seen_by_nobody);
         let saw = |t: Tested| t.report.checks.into_iter().map(|c| c.digest).collect::<Vec<_>>();
         let (before, after) =
-            (ran(&checked(p), &Moves::default(), digests, &Store::Off), ran(&new, &moves, digests, &Store::Off));
+            (ran(&p, &Moves::default(), digests, &Store::Off), ran(&new, &moves, digests, &Store::Off));
         assert_eq!(saw(before), saw(after), "{}", dir.display());
     }
 }
@@ -140,9 +143,10 @@ law says(t: Trace[Move]) = {body};
         let module = |name: &str, text: &str| (name.to_string(), format!("{name}.slg"), text.to_string());
         let p = load_sources_with(vec![module("laws", &laws), module("tank", tank)], &libs);
         let p = p.unwrap_or_else(|e| panic!("{}", e.render()));
-        let (new, moves) = renamed(&p, &libs, is);
+        let p = checked(p);
+        let (new, moves) = renamed(&p.prog, &libs, is);
         let store = store(name);
-        assert_eq!(ran(&checked(p), &Moves::default(), FEW, &store).report.checks[0].status, Status::Pass, "{name}");
+        assert_eq!(ran(&p, &Moves::default(), FEW, &store).report.checks[0].status, Status::Pass, "{name}");
         let after = ran(&new, &moves, FEW, &store);
         (after.report.checks[0].status, after.cost.ran)
     };

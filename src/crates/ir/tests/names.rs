@@ -238,9 +238,10 @@ fn a_word_is_the_name_of_what_it_means() {
                     let handler = p.handler(*h);
                     handler.info.name == word || handler.labels.iter().any(|l| l.starts_with(&format!("{word}.")))
                 }
-                // `up` in `seats.up`, a part of the use `counter seats`.
+                // A member is called by its own name behind that of its type, and `up` in `seats.up` is a part of the use
+                // `counter seats`.
                 NameTarget::Decl(d) if p.is_part(*d) => p.info(*d).name.ends_with(&format!(".{word}")),
-                NameTarget::Decl(d) => p.info(*d).name == word,
+                NameTarget::Decl(d) => p.info(*d).name.rsplit('.').next() == Some(word),
                 NameTarget::Variant(..) => meaning(&p, &n.to).ends_with(&format!(".{word}")),
                 NameTarget::Module(m) => format!(".{}", p.module(*m).name).ends_with(&format!(".{word}")),
                 NameTarget::Local(bound) if ["it", "self"].contains(&word) => {

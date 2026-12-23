@@ -2,7 +2,7 @@
 
 use crate::effects::{Effects, may_tell_who};
 use spec_lang_diag::Diag;
-use spec_lang_ir::visit::walk_stmts_in_expr;
+use spec_lang_ir::visit::{walk_expr, walk_stmts_in_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -43,23 +43,26 @@ struct Write<'p> {
 }
 
 fn writes<'p>(p: &'p Program, stands: &[Stand], rule: RuleId) -> Vec<Write<'p>> {
-    let mut out = Vec::new();
-    p.rule(rule).body.expr().into_iter().for_each(|body| {
-        walk_stmts_in_expr(p, body, &mut |s| {
-            let (place, value) = match &s.kind {
-                StmtKind::Assign { place, value } => (place, Some(value)),
-                StmtKind::Mutate { place, .. } | StmtKind::MemberCall { place, .. } => (place, None),
-                _ => return,
-            };
-            for stand in stands {
-                let reach = stand.reach(p, place);
-                if reach != Reach::None {
-                    out.push(Write { rule, flow: stand.flow, reach, place, value });
-                }
+    let mut found: Vec<(&Place, Option<&Expr>)> = Vec::new();
+    if let Some(body) = p.rule(rule).body.expr() {
+        walk_stmts_in_expr(p, body, &mut |s| match &s.kind {
+            StmtKind::Assign { place, value } => found.push((place, Some(value))),
+            StmtKind::Mutate { place, .. } | StmtKind::MemberCall { place, .. } => found.push((place, None)),
+            _ => {}
+        });
+        // Whoever lends a place makes the moves of the call it is lent to.
+        walk_expr(p, body, &mut |x| {
+            if let ExprKind::Borrow { mutable: true, place } = &x.kind {
+                found.push((place, None));
             }
         });
-    });
-    out
+    }
+    let reached = |(place, value): (&'p Place, Option<&'p Expr>)| {
+        let reach = stands.iter().map(move |stand| (stand.flow, stand.reach(p, place)));
+        let reach = reach.filter(|(_, reach)| *reach != Reach::None);
+        reach.map(move |(flow, reach)| Write { rule, flow, reach, place, value }).collect::<Vec<_>>()
+    };
+    found.into_iter().flat_map(reached).collect()
 }
 
 /// What the edges of the flows can refuse of what each rule writes itself.

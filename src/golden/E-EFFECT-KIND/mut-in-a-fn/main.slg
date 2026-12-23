@@ -1,0 +1,1 @@
+pub fn grow(xs: mut List[Int]) -> Int = xs.size; //~ E-EFFECT-KIND

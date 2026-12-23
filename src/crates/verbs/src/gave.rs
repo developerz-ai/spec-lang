@@ -70,6 +70,16 @@ impl Gave {
     }
 }
 
+/// The reply of a rule, and behind it what it left in the places it was lent: nothing else holds them here.
+fn with_places(it: &mut Interp<'_>, reply: Value) -> Value {
+    let left = it.take_left();
+    if left.is_empty() {
+        return reply;
+    }
+    let mut all: Vec<Value> = Some(reply).filter(|v| *v != Value::Unit).into_iter().chain(left).collect();
+    if all.len() == 1 { all.remove(0) } else { Value::Tuple(Rc::new(all)) }
+}
+
 /// Make the call, `None` for a parameter that takes its default, and let everything it causes happen: a test goes on
 /// only then. `None`: `to` is nothing that is called.
 pub(crate) fn made(it: &mut Interp<'_>, to: DeclRef, args: Vec<Option<Value>>) -> Option<Gave> {
@@ -99,7 +109,7 @@ pub(crate) fn made(it: &mut Interp<'_>, to: DeclRef, args: Vec<Option<Value>>) -
             it.rule_called(r, bound.into_iter().map(Some).collect()).map(Gave::Ok)
         }
         DeclRef::Rule(r) => it.step(r, bound).map(|out| match out {
-            Outcome::Ok(v) => Gave::Ok(v),
+            Outcome::Ok(v) => Gave::Ok(with_places(it, v)),
             Outcome::Refused(f) => Gave::Refused(f),
         }),
         _ => return None,

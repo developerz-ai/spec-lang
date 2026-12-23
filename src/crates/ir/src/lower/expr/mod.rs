@@ -85,9 +85,7 @@ impl Lowerer {
             }
             AK::Unary(op, x) => match op {
                 AU::Neg | AU::Pos | AU::Not => ExprKind::Unary(*op, Box::new(self.lower_expr(cx, x)?)),
-                AU::Own | AU::Ref | AU::Mut => {
-                    return Err(IrError::unsupported(span, "`own`, `ref` and `mut` (machine altitude)"));
-                }
+                AU::Own | AU::Ref | AU::Mut => return Err(not_lent(*op, span)),
             },
             AK::Binary(AB::And, l, r) => {
                 let l = Box::new(self.lower_condition(cx, l)?);
@@ -166,6 +164,17 @@ impl Lowerer {
         Ok(Expr::new(ExprKind::List((0..variants.len()).map(one).collect()), span))
     }
 
+    /// An argument of a call: a value, or a place that is lent for as long as the call runs, `mut x`, `ref x`.
+    pub(crate) fn lower_arg(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expr> {
+        let (mutable, of) = match &e.kind {
+            AK::Unary(AU::Mut, of) => (true, of),
+            AK::Unary(AU::Ref, of) => (false, of),
+            _ => return self.lower_expr(cx, e),
+        };
+        let place = if mutable { self.lower_place(cx, of)? } else { self.lower_read(cx, of)? };
+        Ok(Expr::new(ExprKind::Borrow { mutable, place }, e.span))
+    }
+
     pub(crate) fn lower_positional(&mut self, cx: &mut Cx, args: &[ast::Arg]) -> R<Vec<Expr>> {
         let mut out = Vec::new();
         for a in args {
@@ -204,5 +213,15 @@ impl Lowerer {
             _ => None,
         };
         Ok(ErrorRef { name: name.to_string(), ty, span })
+    }
+}
+
+/// `own x`, `ref x` or `mut x` where nothing is lent.
+fn not_lent(op: AU, span: Span) -> IrError {
+    match op {
+        AU::Own => IrError::error("E-ALTITUDE", span, "a value is not made owned where it is used")
+            .with_note("it is owned from the `return` of a rule that gives `-> own T`"),
+        _ => IrError::error("E-PLACE-ESCAPE", span, "a place is lent to a call only, for as long as it runs")
+            .with_note("as an argument: `clear(mut used, 3);`"),
     }
 }

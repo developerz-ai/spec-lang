@@ -68,6 +68,8 @@ pub struct Machine {
     pub(crate) over: Option<Over>,
     /// The last call that was refused, and by what: the failure says it only to who may know.
     pub(crate) refusal: Option<Refusal>,
+    /// What the call that ended last left in the places it was lent, in the order of its `mut` parameters.
+    pub(crate) left: Vec<Value>,
     /// The arguments of the call under way, once its defaults are known.
     pub(crate) bound: Option<Vec<Value>>,
     /// The edges of flows that were taken, by their place in the flow.

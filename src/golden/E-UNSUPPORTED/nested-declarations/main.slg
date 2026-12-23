@@ -1,1 +1,7 @@
-type Shape { fn area() -> Int = 1; } //~ E-UNSUPPORTED
+type Shape(side: Int) {
+  state all: List[Shape] = []; //~ E-UNSUPPORTED
+}
+
+type Pair[T](a: T, b: T) {
+  fn first(p: Pair[T]) -> T = p.a; //~ E-UNSUPPORTED
+}

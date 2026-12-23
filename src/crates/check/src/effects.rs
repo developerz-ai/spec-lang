@@ -123,8 +123,12 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
         ExprKind::Emit { event, .. } => {
             e.emits.insert(*event);
         }
-        ExprKind::Borrow { .. }
-        | ExprKind::Take { .. }
+        ExprKind::Borrow { mutable, place } => {
+            if let PlaceRoot::State(s) = place.root {
+                if *mutable { &mut e.writes } else { &mut e.reads }.insert(s);
+            }
+        }
+        ExprKind::Take { .. }
         | ExprKind::Mint { .. }
         | ExprKind::Atomic { .. }
         | ExprKind::Device { .. }

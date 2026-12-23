@@ -30,7 +30,8 @@ pub(crate) fn unread(p: &Program, out: &mut Vec<Diag>) {
             _ => &[],
         };
         let on_edge = matches!(d, DeclRef::Rule(r) if asked_on_an_edge(p, *r));
-        for x in params.iter().filter(|x| !(on_edge && x.name == CALLER)) {
+        // What a parameter that is a place becomes, the caller reads.
+        for x in params.iter().filter(|x| x.mode != Mode::Mut && !(on_edge && x.name == CALLER)) {
             let Some(at) = binder(p, x.span, &x.name) else { continue };
             if !read.contains(&word(at)) {
                 let what = format!("`{}` is asked for, and nothing asks about it", x.name);

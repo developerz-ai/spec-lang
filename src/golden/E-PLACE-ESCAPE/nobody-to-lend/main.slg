@@ -1,0 +1,5 @@
+state seen: Int = 0;
+rule up(n: mut Int) = { n = n + 1; seen = n; }
+@idempotent(k) //~ E-PLACE-ESCAPE
+rule once(k: Int, n: mut Int) = { n = n + k; seen = n; }
+law steady(t: Trace[up]) = t.states.all(s => s.seen >= 0); //~ E-PLACE-ESCAPE

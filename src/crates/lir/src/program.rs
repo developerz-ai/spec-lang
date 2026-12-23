@@ -72,11 +72,19 @@ impl Lir {
         Via(u16::try_from(at).unwrap_or(u16::MAX))
     }
 
-    /// The name in the source, which `show` writes: `Pair`, also of the instance `PairIntText`.
+    /// The name in the source, which `show` writes: `add`, `Pair`, also of the instance `PairIntText`, and `Board.put` of
+    /// a member of `Board`.
     pub fn written<'a>(&self, info: &'a Info) -> &'a str {
         let module = self.modules.get(info.module.index()).map_or(0, |m| m.name.len() + 1);
         let own = info.qualified.get(module..).unwrap_or(&info.name);
         own.split_once('[').map_or(own, |(generic, _)| generic)
+    }
+
+    /// `board.add`, `board.Board.put`: a rule as a step of a trace shows its call, behind the last part of its module.
+    pub fn called(&self, rule: RuleId) -> String {
+        let info = &self.rule(rule).info;
+        let module = &self.modules[info.module.index()].name;
+        format!("{}.{}", module.rsplit('.').next().unwrap_or(module), self.written(info))
     }
 
     pub fn ty(&self, id: TypeId) -> &TypeDecl {

@@ -101,9 +101,8 @@ impl Interp<'_> {
 
     fn run_body(&mut self, env: &mut Env, decl: &DeclInfo, body: &Body) -> Halted<Value> {
         match body {
-            Body::Define(e) => self.eval(env, e),
+            Body::Define(e) | Body::Machine(e) => self.eval(env, e),
             Body::Declared => Err(Halt::hole(&decl.name, decl.span)),
-            Body::Machine(e) => self.machine_body(env, e),
             Body::Foreign(f) => Err(Halt::foreign(&self.prog.qualified(decl), f)),
             Body::Native(Native::Engine(op)) => self.native(*op, env.values(), decl.span),
             Body::Native(op) => {

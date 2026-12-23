@@ -85,6 +85,13 @@ impl<'p> Body<'_, 'p> {
                 self.set_member(e, member);
                 t
             }
+            None if self.member_of(&t, name).is_some() => {
+                let call = Span { lo: recv.span.hi, ..e.span };
+                self.wrong(
+                    Diag::error("E-TYPE-MISMATCH", call, format!("`{name}` is called: `x.{name}(..)`"))
+                        .with_edit(call, format!(".{name}()")),
+                )
+            }
             None => self.no_member(e, recv, &t, name),
         }
     }
@@ -201,6 +208,9 @@ impl<'p> Body<'_, 'p> {
         let t = self.synth(recv);
         let t = self.known(&t);
         let t = self.only_state(recv, t);
+        if let Some(d) = self.member_of(&t, name) {
+            return self.member_as_value(e, recv, &t, d, args);
+        }
         let row = self.row(&t, name).and_then(|(head, sig)| Some((head, sig, sig.params.as_ref()?)));
         let (head, sig, params) = match row {
             Some((head, sig, params)) if sig.kind != OpKind::Rule && !NOT_BUILT.contains(&(head, name)) => {

@@ -1,10 +1,10 @@
 //! What can stand behind a value: for a reader that completes `x.`.
 
 use crate::Member;
-use crate::infer::{NOT_BUILT, arguments, head};
+use crate::infer::{NOT_BUILT, arguments, head, signature};
 use crate::text::written;
 use crate::ty::{Type, erase};
-use spec_lang_ir::{CoreHead, CoreSig, Field, OpKind, Program, RuleId, StateId, Ty, TypeDef, TypeId};
+use spec_lang_ir::{CoreHead, CoreSig, DeclRef, Field, OpKind, Program, RuleId, StateId, Ty, TypeDef, TypeId};
 use std::collections::BTreeMap;
 
 /// One name behind a dot.
@@ -20,7 +20,7 @@ pub struct Offer {
 pub fn members_of(p: &Program, t: &Type) -> Vec<Offer> {
     let offer = |name: &str, form: String, member: Member| Offer { name: name.to_string(), form, member };
     let mut out: Vec<Offer> = match t {
-        Type::Named(ty, _) => fields(p, *ty),
+        Type::Named(ty, _) => fields(p, *ty).into_iter().chain(declared(p, *ty)).collect(),
         Type::World(m) => {
             let state = |(i, s): (usize, &spec_lang_ir::StateDecl)| {
                 let id = StateId(u32::try_from(i).unwrap_or(u32::MAX));
@@ -84,6 +84,20 @@ fn fields(p: &Program, ty: TypeId) -> Vec<Offer> {
         }
         TypeDef::Alias(_) | TypeDef::Rules(_) => Vec::new(),
     }
+}
+
+/// What the braces of a type declare that is called on a value of it.
+fn declared(p: &Program, ty: TypeId) -> Vec<Offer> {
+    let on = |t: &Ty| erase(p, t, &[]) == Type::Named(ty, Vec::new());
+    let members = p.members.iter().filter(|((t, _), _)| *t == ty);
+    let one = |((_, name), d): (&(TypeId, String), &DeclRef)| {
+        let (params, result) = signature(p, *d);
+        let (_, others) = params.split_first().filter(|(first, _)| on(&first.ty))?;
+        let others: Vec<String> = others.iter().map(|x| format!("{}{}", x.name, colon(p, &x.ty))).collect();
+        let result = result.map_or(String::new(), |t| format!(" -> {}", written(p, t)));
+        Some(Offer { name: name.clone(), form: format!("({}){result}", others.join(", ")), member: Member::Decl(*d) })
+    };
+    members.filter_map(one).collect()
 }
 
 /// The parameters of the rules an event may be a call of.

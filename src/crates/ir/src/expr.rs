@@ -335,6 +335,13 @@ impl Args {
         out
     }
 
+    /// Those of a call of `n` parameters, each with the parameter it is for, in the order written.
+    pub fn given(n: usize, args: impl IntoIterator<Item = (usize, Expr)>) -> Self {
+        let mut out = Args::none(n);
+        args.into_iter().for_each(|(i, a)| out.give(i, a));
+        out
+    }
+
     /// The argument written next, for parameter `i`.
     pub(crate) fn give(&mut self, i: usize, arg: Expr) {
         self.slots[i] = Some(arg);

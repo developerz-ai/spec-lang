@@ -467,9 +467,10 @@ impl Collector<'_> {
                 args.iter().for_each(|a| self.expr(a));
                 self.place(place, RefKind::Writes);
             }
-            StmtKind::MemberCall { place, args, .. } => {
+            StmtKind::MemberCall { place, name, args } => {
                 args.iter().for_each(|a| self.expr(&a.value));
                 self.place(place, RefKind::Writes);
+                self.members(name);
             }
             StmtKind::Match { scrutinee, arms } => {
                 self.expr(scrutinee);
@@ -498,6 +499,11 @@ impl Collector<'_> {
                 self.expect(expect);
             }
         }
+    }
+
+    /// `x.name(..)` may be a call of each member with this name: only a type tells which.
+    fn members(&mut self, name: &str) {
+        self.p.members_named(name).for_each(|d| self.to(RefKind::Calls, d));
     }
 
     /// A state or a device is set, read or written, and the keys on the way are read.
@@ -584,8 +590,9 @@ impl Collector<'_> {
                 self.expr(callee);
                 args.iter().for_each(|a| self.expr(a));
             }
-            ExprKind::Method { recv, args, .. } => {
+            ExprKind::Method { recv, name, args } => {
                 self.expr(recv);
+                self.members(name);
                 args.iter().for_each(|a| self.expr(&a.value));
             }
             ExprKind::Prop { recv, .. } => self.expr(recv),

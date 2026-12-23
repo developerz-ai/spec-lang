@@ -40,7 +40,7 @@ impl Lowerer {
         let sig: Vec<(String, bool)> =
             decl.params.iter().flatten().map(|p| (p.name.name.clone(), p.default.is_some())).collect();
         let cases = self.lower_cases(m, &sig, decl)?;
-        let mut cx = self.params_cx(m, BodyKind::Test, &decl.params);
+        let mut cx = self.params_cx(m, BodyKind::Test, &decl.params, &self.prog.test(t).params);
         let body = match &decl.tail {
             Tail::Body(ast::Body::Value(ast::Value::Block(b))) => {
                 self.lower_block(&mut cx, b).map_err(|e| prefix_at(e, "body"))?
