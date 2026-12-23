@@ -30,14 +30,7 @@ impl Lowerer {
         let kind = self.prog.rule(r).kind;
         let body = if kind == RuleKind::Task { BodyKind::Task } else { BodyKind::Rule };
         let mut cx = self.params_cx(m, body, &decl.params, &self.prog.rule(r).params);
-        let mut access = Vec::new();
-        for clause in clauses(&decl.notes, "access") {
-            let at = format!("access[{}]", access.len());
-            // Who may call is asked by itself: what a clause binds is gone behind it.
-            let mark = cx.mark();
-            access.push(self.access_clause(&mut cx, clause).map_err(|e| e.with_at(at))?);
-            cx.pop_to(mark);
-        }
+        let access = self.access_of(&mut cx, decl)?;
         let of_run = |what| if kind == RuleKind::Task { what } else { OfRun::Nothing };
         cx.of_run = of_run(OfRun::Due);
         let idempotent = self.idempotent_of(&mut cx, decl)?;

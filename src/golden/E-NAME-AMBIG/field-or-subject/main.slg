@@ -1,0 +1,7 @@
+type Note(owner: Int, admin: Bool);
+
+fn owner(by: Int) -> Bool = by == 1;
+
+// The field of the note, or whoever the `fn` says?
+@access(owner -> all) //~ E-NAME-AMBIG
+state notes: Map[Int, Note];

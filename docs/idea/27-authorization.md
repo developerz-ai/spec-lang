@@ -11,7 +11,7 @@
 | caller | `by: Id[User]`, the first parameter of anything that can be called from outside | a session, a token, a request |
 | subject | a `fn` returning `Bool` whose first parameter is `by` | a built-in role, a string, a group in a config file |
 | access | `@access(p else Err)` on a `rule`, `query` or `task`: may this caller call at all | "is the call legal now", which is a `@guard` |
-| row access | `@access(subject -> ops, ...)` on an `entity` | a filter the author writes into each query |
+| row access | `@access(subject -> ops, ...)` on a `state` of rows, so on an `entity` too | a filter the author writes into each query |
 | field access | the same note on one field | a serializer option |
 | tenancy | `@tenant(x)`: a label, checked as information flow | an access rule |
 | move access | `by:` on a flow `@edge` | a guard inside the rule |
@@ -61,21 +61,26 @@ Order of evaluation for a call that arrives from outside:
 - **A guard that mentions `by` is not access.** It is legal (`@guard(votes[by] == none else AlreadyVoted)`), but a declaration someone can call in to (a calling trigger, or a place on an `app` surface) and no `@access` is denied whatever its guards say: the checker reports `E-ACCESS-MISSING`, and it gets no route, tool or client. A declaration nobody can call in to, like the card's `hold`, needs none, and a direct call then has no access to check. The split is what lets a reviewer read one note to learn who may call.
 - A private rule called by another rule joins its caller. If it has a `by` parameter and its own `@access`, that is checked with the `by` it is given. Access is part of what the rule means, not part of the transport.
 
-## Access on entities and fields
+## Access on rows and fields
+
+On a `state` that is a `Map` to a record, and on an `entity`, which is one:
 
 ```text
 @access(owner -> all, shared -> read, admin -> read)
 
 left   a field of type Id[User]  (means row.field == by)
        or a subject taking (by) or (by, row)
-right  read | create | update | remove | write (the last three) | all
+right  read | create | update | remove | write (the last three) | all, or several: (read, remove)
 ```
+
+The caller is the `by` of the call under way, or, where that names none, of the call it was made in. All clauses of a state ask about one type of caller.
 
 | Effect | Mechanism |
 |---|---|
 | derived operations of the entity | each gets the matching `@access`; nothing is exposed that no clause allows |
-| any `query` with a caller that reads the entity | rows the caller may not read are **absent** from the result: counts, pages and sort positions are computed after the filter |
-| any `rule` with a caller that writes a row | a row the caller may not write behaves as `Missing` |
+| a `fn` with an `@access`, which a `query` is | it runs as if the rows its caller may not read were not there, in what it calls too: they are **absent** from the result, and counts, pages and sort positions are computed after the filter |
+| any `rule` with a caller that writes a row | a row the caller may not write behaves as `Missing`. Asked before the write, of the row as it is, and of a new one as it will be; a write that changes nothing is one too, or it would tell what the row holds |
+| a rule or a `fn` without a caller | nobody is asked: a timer writes every row. With an `@access` and no `by` it is `E-ACCESS-ORPHAN` |
 | a hand-written `pub` declaration | still needs its own `@access`; the entity's clauses are and-ed with it. Access narrows, never widens |
 
 **Field access is a label, not a filter.** `@access(owner -> read)` on a field gives its values a visibility label. Like `@pii` and `@secret`, it joins through expressions and is checked at every exit. A derived read returns the record without fields the caller may not see. A hand-written query that would return such a field to a caller who may not see it does not type-check; it returns a narrower type instead. A reply's shape never silently depends on who asked.
@@ -245,6 +250,7 @@ What the author did not write: a route guard, a query filter, a serializer field
 
 ## Limits: threats this does not cover
 
+- **A rule's reads are not filtered.** What it answers from rows, its own `@access` and its body decide; only a `fn` with an `@access` sees the caller's rows alone.
 - **Entity clauses and a rule's own `@access` are and-ed.** Safe by default, but an entity clause has to be wide enough for every hand-written rule, so `admin -> update` also opens derived updates. The other choice, a rule's clause deciding its own writes, is open.
 - **Authentication.** Credential theft, weak sessions, token replay, cross-site request forgery and key storage belong to the backend and its framework.
 - **The wrong predicate.** A correctly enforced bad policy is still bad. The access matrix makes it reviewable; it does not make it right.

@@ -143,8 +143,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `world-given` | 18 | a `@given` with several items: tests about different modules put together in either order, with the replies their rules have kept and the pretends they ran; parents that agree; a module left as it began |
 | `world-idempotent` | 14 (1 fails) | the first reply under a key, kept with its arguments: it comes back before the guards and to nobody whom `@access` denies, `KeyReused` for other arguments, nothing kept of a refusal or of a caller that failed, the key from before the body; what is kept is no part of a world, compared or shown |
 | `access-rules` | 11 | `@access` before every guard: a clause that is false or fails gives `NotFound` or the error it names, the first that says no; a rule inside a rule is asked too; what a clause binds is its own; a law that only who may changes a row |
+| `access-rows` | 13 | `@access(owner -> all, admin -> read)` on a state: a row that the caller may not write is `Missing`, also for a write that changes nothing, in a rule without a caller that a rule with one calls, and in one that writes the whole state; an answer of a `fn` with an `@access` has the rows that its caller may read and no others; the note on the use of a kind stands on the state that the kind makes |
+| `access-rows-steps` | 2 | a task writes rows for whoever called it, also in a step that names no caller; a place in a row is lent by who may write it; only the engine has it |
 | `access-flow-edges` | 11 | a `flow`: a move that no `@edge` allows is `IllegalMove`, one to the same variant needs an edge too, a whole record moves where its variant differs, one that appears has not moved; `by:` is asked before the guards; the rule that writes is the one that moves |
-| `access-flow-asked` | 5 | `by:` where only the run knows what moves, in a loop, behind a `return`, in a whole record: asked at each write, of the record and the world as they were before it; one no undoes all; only the engine has it |
+| `access-flow-asked` | 10 | `by:` where only the run knows what moves, in a loop, behind a `return`, in a whole record: asked at each write, of the record and the world as they were before it; one no undoes all; also behind two keys, in an `Option`, and of several that one write moves, up to the first that no edge allows |
 | `access-flow-deadline` | 9 | `after:` on an `@edge`: a record takes it by itself, at the nanosecond, counted from when it took its variant; a move to the same variant, a new record and a `@given` begin the time anew, a refusal does not; what the clock was put past happens as soon as time passes; in a trace between the calls; C++ refuses it |
 | `access-flow-lent` | 1 | a move that a call makes in a place it is lent, `mut gate.door`, is one of the rule that lent it; only the engine has it |
 | `world-random` | 14 (1 fails) | `random.int` under a seed as a model of SplitMix64 gives it, a failed rule that gives back what it drew, a child that goes on; `store.conflict`: a lost commit runs again, the fifth is `Contended`, two of them add up |
@@ -193,13 +195,13 @@ Expected values in the number and text programs were computed outside the engine
 
 ## Ports of the design POCs
 
-The five programs of `docs/pocs/*/program.md`, kept to the part the engine runs. Each has a `README.md` with its cut table: the form as the design writes it, the diagnostic the engine gives for it, and what the port does instead. A modelled form (time as a state moved by a rule, `@access` as a first guard) is marked as a model there.
+The five programs of `docs/pocs/*/program.md`, kept to the part the engine runs. Each has a `README.md` with its cut table: the form as the design writes it, the diagnostic the engine gives for it, and what the port does instead. A modelled form (time as a state moved by a rule) is marked as a model there.
 
 | Program | Checks | Kept | Cut |
 |---|---|---|---|
-| [`p01-seat-limits`](p01-seat-limits/README.md) | 8 | four rules, two laws, the six scenarios | `Id[T]`, `@access`, `Map.entries`, `@given(m[k] -> v)` |
+| [`p01-seat-limits`](p01-seat-limits/README.md) | 8 | four rules, two laws, the six scenarios | `Id[T]`, `Map.entries`, `@given(m[k] -> v)` |
 | [`p02-ledger`](p02-ledger/README.md) | 9 | `transfer`, an added `open`, four laws, four scenarios, the property | `Id[T]`, `@idempotent` and the test `sent_again` |
-| [`p03-invites-and-webhooks`](p03-invites-and-webhooks/README.md) | 8 | three rules, two laws, six scenarios | `flow` and `@edge`, `event` and `.emit`, `@access`, `@secret` on a parameter, `random.token()`, the clock, `crash`, two tests |
+| [`p03-invites-and-webhooks`](p03-invites-and-webhooks/README.md) | 10 | three rules, an added `invite`, the flow with its week, `@access`, two laws, eight scenarios | `Id[T]`, `event` and `.emit`, `@secret` on a parameter, `random.token()` |
 | [`p04-task-lifecycle`](p04-task-lifecycle/README.md) | 11 | four rules, an added `add`, the two safety laws, the four scenarios | `Time`, units, `now()`, `@on(every(1s))`, a binding `.is`, `crash`, `t.within` |
 | [`p05-elevator`](p05-elevator/README.md) | 13 | `step`, two rules, one law, two scenarios | `@on(tick(1Hz))`, the clock, `t.within` |
 
@@ -210,22 +212,19 @@ Every form the ports had to leave out, once. This is the to-do list of the engin
 | Form | The engine says | Ports |
 |---|---|---|
 | `Id[Org]`, `Id(1)` | runs | p01 to p04 |
-| `@access(..)` on a rule | runs | p01, p03 |
 | `@idempotent(request)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p02 |
-| `flow` with `@edge` | runs | p03 |
-| `after: 7d` on an `@edge` | runs; `spec-lang build` says `E-UNSUPPORTED` for C++, and a port is judged on every target | p03 |
-| `event`, `accepted.emit(..)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p03 |
+| `event`, `accepted.emit(..)` | runs; nobody listens to it, which is `W-LINT-UNUSED-DECL` | p03 |
 | `@secret token: Token` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | p03 |
 | `random.token()` | `E-UNSUPPORTED` unsupported: `random.token` | p03 |
 | `Time` | `E-NAME-UNKNOWN` no `Time` in scope | p04 |
-| `5min`, `7d`, `40s`, `1s` | `E-UNSUPPORTED` unsupported: the number `5min`: only whole numbers without a unit | p03, p04, p05 |
+| `5min`, `40s`, `1s` | runs; the ports are older | p04, p05 |
 | `now()` | `E-NAME-UNKNOWN` no `now` in scope | p04 |
 | `@on(every(1s))` | `E-UNSUPPORTED` unsupported: the trigger `every(1s)` | p04 |
 | `@on(tick(1Hz))` in a module without `use game` | `E-UNSUPPORTED` unsupported: the trigger `tick(1Hz)` | p05 |
-| `@given(clock.at(0s))` | `E-UNSUPPORTED` unsupported: the `@given` item `clock.at(0s)` (handlers are not implemented) | p03, p04, p05 |
-| `clock.advance(..)` | `E-UNSUPPORTED` unsupported: `clock.advance` | p03, p04, p05 |
+| `@given(clock.at(0s))` | runs; the ports are older | p04, p05 |
+| `clock.advance(..)` | runs; the ports are older | p04, p05 |
 | `@given(m[k] -> v)` | `E-UNSUPPORTED` unsupported: the `@given` item `orgs[1] -> Org(limit: 3)` | p01 to p04 |
-| `crash` in `Trace[..]` | `E-NAME-UNKNOWN` no `crash` in scope | p03, p04 |
+| `crash` in `Trace[..]` | runs; the port is older | p04 |
 | `t.within(d, p)` | `E-UNSUPPORTED` unsupported: `t.within`: liveness over traces, when the law runs | p04, p05 |
 | `m.entries` | `E-UNSUPPORTED` unsupported: `.entries` | p01, p04 |
 

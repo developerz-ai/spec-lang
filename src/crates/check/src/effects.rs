@@ -315,6 +315,10 @@ pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]
         }
         out
     };
+    for f in p.fns.iter().filter(|f| !f.access.is_empty()) {
+        let access = f.access.iter().map(|g| (ACCESS, &g.cond));
+        out.extend(access.filter_map(|(what, e)| only_asks(p, &f.info, what, e, &closed)));
+    }
     for (r, eff) in rules() {
         out.extend(asked(p, r, &closed));
         // The effects of a part of a use of a kind are those of its template, where nobody writes them for this use.
@@ -337,27 +341,27 @@ fn asked(p: &Program, r: &RuleDecl, closed: &dyn Fn(&Expr) -> Effects) -> Vec<Di
     let guards = r.guards.iter().map(|g| ("a guard", &g.cond));
     let contracts = r.pre.iter().chain(&r.post).map(|c| ("a contract", &c.cond));
     let key = r.idempotent.iter().map(|key| (KEY, key));
-    let does = |(what, e): (&str, &Expr)| {
-        let mut starts = None;
-        walk_expr(p, e, &mut |x| {
-            if let ExprKind::Start { task, .. } = x.kind {
-                starts.get_or_insert(format!("{}.start", p.rule(task).info.name));
-            }
-        });
-        let labels = closed(e).labels(p, r.info.module);
-        let may = |l: &String| match what {
-            KEY => is_read_of_a_state(p, l),
-            ACCESS => may_tell_who(p, l),
-            // A draw takes a number away from what comes after it.
-            _ => l == "clock.read" || l.ends_with(".read") && !of_core(p, l),
-        };
-        let found = starts.or_else(|| labels.into_iter().find(|l| !may(l)))?;
-        Some(
-            Diag::error("E-EFFECT-KIND", e.span, format!("{what} only asks, so it cannot have the effect `{found}`"))
-                .with_decl(p.qualified(&r.info)),
-        )
+    let all = access.chain(guards).chain(contracts).chain(key);
+    all.filter_map(|(what, e)| only_asks(p, &r.info, what, e, closed)).collect()
+}
+
+fn only_asks(p: &Program, of: &DeclInfo, what: &str, e: &Expr, closed: &dyn Fn(&Expr) -> Effects) -> Option<Diag> {
+    let mut starts = None;
+    walk_expr(p, e, &mut |x| {
+        if let ExprKind::Start { task, .. } = x.kind {
+            starts.get_or_insert(format!("{}.start", p.rule(task).info.name));
+        }
+    });
+    let labels = closed(e).labels(p, of.module);
+    let may = |l: &String| match what {
+        KEY => is_read_of_a_state(p, l),
+        ACCESS => may_tell_who(p, l),
+        // A draw takes a number away from what comes after it.
+        _ => l == "clock.read" || l.ends_with(".read") && !of_core(p, l),
     };
-    access.chain(guards).chain(contracts).chain(key).filter_map(does).collect()
+    let found = starts.or_else(|| labels.into_iter().find(|l| !may(l)))?;
+    let what = format!("{what} only asks, so it cannot have the effect `{found}`");
+    Some(Diag::error("E-EFFECT-KIND", e.span, what).with_decl(p.qualified(of)))
 }
 
 /// Whether what has the effect `label` may say who may call: it reads a state or the clock.

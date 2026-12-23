@@ -67,7 +67,7 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 | `Place` | `PlaceStep::ArrayIndex` |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; the `role` and `level` of a state |
-| `Lir` | `flows` · `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
+| `Lir` | `flows` · `rows`, `queries` · `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
 | `Test`, `Law` | `Given::{Place, Do, Join}`: a place inside a state, a call, a test behind another item · a law with deadlines, a crash, `eventually` |
 
 `plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. `needs` finds them in what an app reaches, listeners and started tasks included; the checks of a program need nothing. No source lowers to a program with a need yet, so a refusal is `E-UNSUPPORTED`, and `E-PLAN-REFUSED` stays reserved in `codes.md` until one does.
@@ -420,6 +420,15 @@ A **place** of a flow is a record of its type inside a state, under fields, map 
 - **A deadline.** An edge `A -> B` with `after: d` is due at `since + d` while the place holds `A`. It is a commit of its own without a caller: it writes `B`, `since = now`, and the claims around the place are checked as at any write. A place that moved, went or began anew has no deadline of its earlier stay.
 - **Its name** in a trace. Where records of the type can stand in one way only, its deadlines are calls of `Life`, the flow; where in several (two states, two fields), of `Life_orders_item`: the flow, the state, and the names of the fields and variants on the way, a place in a tuple by its number.
 
+### Rows
+
+`Lir.rows` has the states with an `@access` of their own, each a `Map` to a record: who (a field of the row that holds the caller, or a function over the caller, or over both) may do what (read, create, update, remove).
+
+- **The caller** is the parameter `by` of the rule under way; of a rule without one, that of whoever called it. A call from outside of a rule without `by`, a delivery, a timer and a deadline have none, and then nobody is asked.
+- **Before a write** to such a state, after its value, its arguments and its keys are there. A place in the row of a key updates that row, whatever it holds and whatever is written; the whole row of a key that is not there creates it; `remove(k)` of one that is there removes it. A write of the whole state does so with each row that will differ. Each is asked about the row as it is, a new one as it will be: some clause with that word has to say yes, and one that fails says no. Else the write fails `Missing`, and is not made.
+- **An answer.** A function in `Lir.queries`, one with an `@access`, sees of such a state the rows that its `by` may read, and so does every function that it calls. One of `Lir.queries` that it calls is asked in the whole state, for the `by` that it is given.
+- Refused: a task whose steps would write rows for its caller through a rule that names none.
+
 ### Tasks
 
 A **run** is one start of a task, with one key. An **attempt** is one pass over its steps, from the first. Its **journal** holds what each step gave.
@@ -548,7 +557,8 @@ One `below(sum of the weights)` chooses; where only a call is possible nothing i
 | `t.start(..)` | a call of a rule that finds the run of its key, or makes one |
 | `now()`, `tasks.dead` | reads of states |
 | `@idempotent` on a rule | its access, then the key: a rule `.._first`, with everything else, is called when the key is new |
-| a flow | after each write that can move it, a call of a rule `.._moved` or `.._changed` with what the tags were before; a rule for its deadlines |
+| a flow | after each write that can move it, a call of a rule `.._moved` or `.._changed` with what the tags were before; a rule for its deadlines. In a rule that no guard of kind `Edge` asks, before the write `let no = .._forbids(by, ..)` and after it `if no { fail Forbidden }`: the answer is of the world before the write, and `Missing` comes first. One that is asked before its body about a move and makes others is refused |
+| `@access` on a state | before each write of a row a question, `<state>_may_update(by, row)`, and `fail Missing`; for a function in `Lir.queries` its rows in a local at its start, and `<fn>_seen` for each function that it calls, which takes them as its first arguments; for a rule without `by` that is called by one with it `<rule>_for`, which sets the state `called_by` while it runs |
 | `@retry`, `exhausted`, the runs, the journal | tables and rules per task |
 | the body of a task | the same body, its steps in `Step`, its reads of state in `Look`, an `all` or a `race` as it is; a guard that reads anything is one `Look`. An argument of a step stands before it in a `let`, so no step is inside another |
 | a timer | a rule of the kernel that says when it is due next. The function its note names, `next_every` of core, is the kernel's then: no backend prints core. The rule it calls takes the default of each parameter |

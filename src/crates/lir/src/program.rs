@@ -7,7 +7,7 @@ use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_ir::LabelSet;
 use spec_lang_ir::{
     Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, LibFrom, Listener, Mentions,
-    ModuleId, Over, PretendId, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
+    ModuleId, Over, PretendId, RowGrant, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
 };
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_types::Labels;
@@ -30,6 +30,9 @@ pub struct Lir {
     pub rules: Vec<Rule>,
     pub events: Vec<Event>,
     pub flows: Vec<Flow>,
+    pub rows: Vec<Rows>,
+    /// Every `fn` with an `@access`: of the states in [`Lir::rows`] it sees what its caller may read.
+    pub queries: Vec<FnId>,
     pub tests: Vec<Test>,
     pub laws: Vec<Law>,
     /// Every check, in the order and with the names `spec-lang test` uses.
@@ -359,6 +362,14 @@ pub struct Const {
     pub value: Expr,
 }
 
+/// `@access(owner -> all, admin -> read)` on a state, a `Map` to a record: who may do what with each of its rows. After
+/// `expand` every write of one asks.
+#[derive(Clone, Debug)]
+pub struct Rows {
+    pub state: StateId,
+    pub grants: Vec<RowGrant>,
+}
+
 #[derive(Debug)]
 pub struct State {
     pub info: Info,
@@ -384,7 +395,7 @@ pub enum StateRole {
     Ledger(TypeId),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Param {
     pub name: String,
     pub ty: LTy,

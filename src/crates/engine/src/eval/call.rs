@@ -39,6 +39,7 @@ impl Interp<'_> {
             let left = self.take_left();
             for (Lent { place, keys, .. }, v) in lent.iter().zip(left) {
                 self.ask_write(place, keys, None)?;
+                self.may_write(place, keys, Some(&v), None)?;
                 // A move of a `flow` that the callee made is one of the rule that lent the place.
                 let touched = self.touched(place, keys);
                 self.assign(env, place, keys, v)?;

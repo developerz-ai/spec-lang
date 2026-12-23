@@ -13,6 +13,7 @@
 //! | `queue` | events, and what waits to run |
 //! | `random` | fresh identities, tokens and numbers |
 //! | `replay` | `@idempotent` |
+//! | `rows` | `@access` on a state |
 //! | `task` | tasks |
 //! | `wait` | `all` and `race` |
 
@@ -27,6 +28,7 @@ pub mod preempt;
 mod queue;
 mod random;
 mod replay;
+mod rows;
 mod task;
 mod wait;
 
@@ -36,7 +38,7 @@ use clock::Tie;
 use faults::{Faults, Wrong};
 use policy::Policy;
 use preempt::Preempt;
-use spec_lang_ir::{FlowId, HandlerId, OK_TAG, Over, PretendId, RuleId};
+use spec_lang_ir::{DeclRef, FlowId, HandlerId, OK_TAG, Over, PretendId, RowOp, RuleId, StateId};
 use spec_lang_syntax::Span;
 use spec_lang_world::choice::Picks;
 use std::collections::{BTreeMap, BTreeSet};
@@ -78,6 +80,10 @@ pub struct Machine {
     pub edges: BTreeSet<(FlowId, u32)>,
     /// The moves that the caller of the rule under way was asked about before it ran: a place, and what it held.
     pub(crate) asked: Vec<(FlowPlace, u32)>,
+    /// Who calls: the `by` of the innermost call under way that has one. `None`: nobody, as for a timer.
+    pub(crate) caller: Option<Value>,
+    /// Of each state that the `fn` under way sees a part of, for whom it answers, the whole.
+    pub(crate) whole: Vec<(StateId, Value)>,
 }
 
 impl Machine {
@@ -91,8 +97,8 @@ impl Machine {
 #[derive(Clone, Debug)]
 pub(crate) struct Refusal {
     pub(crate) failure: Rc<Failure>,
-    /// The rule that refused.
-    pub(crate) rule: RuleId,
+    /// The rule that refused, or the `fn`.
+    pub(crate) of: DeclRef,
     pub(crate) by: RefusedBy,
 }
 
@@ -104,6 +110,8 @@ pub(crate) enum RefusedBy {
     Edge { flow: FlowId, edge: u32 },
     /// The flow has no such edge for the rule.
     Move { flow: FlowId, from: u32, to: u32 },
+    /// No clause of the state lets the caller do this with a row.
+    Row { state: StateId, op: RowOp },
 }
 
 /// `@given(Pretend(config))`.

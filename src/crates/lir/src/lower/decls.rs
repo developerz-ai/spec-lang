@@ -98,7 +98,6 @@ pub(super) fn lower_state(low: &mut Lowerer<'_>, id: StateId) -> R<State> {
     let prog = low.prog;
     let d = prog.state(id);
     refuse::declaration(&d.info)?;
-    refuse::state(d)?;
     let info = low.info(&d.info);
     let ty = low.erase(&d.ty);
     let check = low.dty(&d.ty);
@@ -181,10 +180,12 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
     let info = low.info(&d.info);
     let template = is_template(low, &d.generics);
     let mut t = Code::new(low, info.qualified.clone());
-    let (params, (body, result, result_check)) = if template {
-        (Vec::new(), (Body::Template, LTy::Unit, None))
+    let (params, guards, (body, result, result_check)) = if template {
+        (Vec::new(), Vec::new(), (Body::Template, LTy::Unit, None))
     } else {
-        (params(&mut t, &d.params)?, body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| t.expr(e))?)
+        let params = params(&mut t, &d.params)?;
+        let guards = access(&mut t, &d.access)?;
+        (params, guards, body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| t.expr(e))?)
     };
     // `refuse::func` lets through nothing that would fill the empty ones.
     Ok(Func {
@@ -193,7 +194,7 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
         result,
         result_check,
         result_trusted: false,
-        guards: Vec::new(),
+        guards,
         pre: Vec::new(),
         body,
         post: Vec::new(),
@@ -237,6 +238,22 @@ fn retry(r: &ir::Retry) -> Retry {
     Retry { tries: *tries, on, backoff: *backoff, exhausted: exhausted.clone() }
 }
 
+/// The clauses of an `@access`. None sees what another binds.
+fn access<'p>(t: &mut Code<'_, 'p>, clauses: &'p [ir::Guard]) -> R<Vec<Guard>> {
+    // `@access(true)` lets everybody in: it is for who reads the program.
+    let asks = clauses.iter().filter(|g| !matches!(g.cond.kind, ir::ExprKind::Bool(true)));
+    asks.map(|g| {
+        let cond = t.behind(&[], &g.cond, &|_| Expr::new(ExprKind::Bool(false), LTy::Bool, g.span))?;
+        Ok(guard(g, GuardKind::Access, cond))
+    })
+    .collect()
+}
+
+fn guard(g: &ir::Guard, kind: GuardKind, cond: Expr) -> Guard {
+    let error = Refusal { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
+    Guard { cond, error, kind, span: g.span, via: Via::default() }
+}
+
 pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
     let prog = low.prog;
     let d = prog.rule(id);
@@ -245,26 +262,14 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
     let mut t = Code::new(low, info.qualified.clone());
     let params = params(&mut t, &d.params)?;
     let replay = d.idempotent.as_ref().map(|key| t.expr(key)).transpose()?.map(|key| Replay { key });
-    let mut guards = Vec::new();
     let written: Vec<&ir::Guard> = d.guards.iter().collect();
-    // No clause of `@access` sees what another binds.
-    let access = d.access.iter().map(|g| (g, GuardKind::Access, &[][..]));
-    let asked = d.guards.iter().enumerate().map(|(i, g)| (g, GuardKind::Guard, &written[..i]));
-    let mut moves = super::flows::edge_guards(&mut t, id, &d.entry_moves)?;
-    for (g, kind, before) in access.chain(asked) {
-        if kind == GuardKind::Guard {
-            guards.append(&mut moves);
-        }
-        // `@access(true)` lets everybody in: it is for who reads the program.
-        if let ir::ExprKind::Bool(true) = g.cond.kind {
-            continue;
-        }
+    let mut guards = access(&mut t, &d.access)?;
+    guards.append(&mut super::flows::edge_guards(&mut t, id, &d.entry_moves)?);
+    for (i, g) in d.guards.iter().enumerate() {
         let unmet = |_: &ir::Guard| Expr::new(ExprKind::Bool(false), LTy::Bool, g.span);
-        let cond = t.behind(before, &g.cond, &unmet)?;
-        let error = Refusal { name: g.error.error.name.clone(), ty: g.error.error.ty, args: Vec::new() };
-        guards.push(Guard { cond, error, kind, span: g.span, via: Via::default() });
+        let cond = t.behind(&written[..i], &g.cond, &unmet)?;
+        guards.push(guard(g, GuardKind::Guard, cond));
     }
-    guards.append(&mut moves);
     let (body, result, result_check) = body(&mut t, &d.body, &d.info, &d.result, &d.uses, |t, e| {
         t.naming(d, |t| {
             t.behind(&written, e, &|g| {

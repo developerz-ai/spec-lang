@@ -1,0 +1,26 @@
+// One state each, for what a clause about rows can have wrong.
+
+type Note(owner: Int, text: Text = "");
+
+state admins: Set[Int];
+
+fn admin(by: Int) -> Bool = by in admins;
+fn three(by: Int, n: Note, more: Int) -> Bool = by == more and n.owner == by;
+
+@access(owner -> all) //~ E-NOTE-ARG
+state count: Int = 0;
+
+@access(admin(1)) //~ E-NOTE-ARG
+state asked: Map[Int, Note];
+
+@access(owner -> change) //~ E-NOTE-ARG
+state done: Map[Int, Note];
+
+@access(admins -> all) //~ E-NOTE-ARG
+state nobody: Map[Int, Note];
+
+@access(three -> all) //~ E-NOTE-ARG
+state too_many: Map[Int, Note];
+
+@access(owner -> read, admin -> read, owner -> update) //~ E-NOTE-ARG
+state twice: Map[Int, Note];

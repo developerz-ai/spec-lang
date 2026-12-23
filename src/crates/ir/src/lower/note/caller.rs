@@ -1,7 +1,7 @@
 //! Who may call, and from where: `@access`, `@edge`.
 
 use super::NoteSpec;
-use super::args::Takes;
+use super::args::{Takes, clauses};
 use crate::error::IrError;
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
@@ -19,8 +19,8 @@ pub(super) const SPECS: &[NoteSpec] = &[
     NoteSpec {
         name: "access",
         takes: Takes::Clauses("condition else Error"),
-        on: &["rule", "task", "entity"],
-        means_on: &["rule", "task"],
+        on: &["rule", "task", "fn", "state"],
+        means_on: &["rule", "task", "fn", "state"],
         repeats: true,
     },
     NoteSpec {
@@ -33,10 +33,23 @@ pub(super) const SPECS: &[NoteSpec] = &[
 ];
 
 impl Lowerer {
+    /// Every clause of the `@access` of a rule, a task or a `fn`.
+    pub(crate) fn access_of(&mut self, cx: &mut Cx, decl: &ast::Decl) -> R<Vec<Guard>> {
+        let mut out = Vec::new();
+        for clause in clauses(&decl.notes, "access") {
+            let at = format!("access[{}]", out.len());
+            // Who may call is asked by itself: what a clause binds is gone behind it.
+            let mark = cx.mark();
+            out.push(self.access_clause(cx, clause).map_err(|e| e.with_at(at))?);
+            cx.pop_to(mark);
+        }
+        Ok(out)
+    }
+
     /// `condition else Error` of an `@access`, `NotFound` where no error is written.
-    pub(crate) fn access_clause(&mut self, cx: &mut Cx, clause: &ast::Expr) -> R<Guard> {
+    fn access_clause(&mut self, cx: &mut Cx, clause: &ast::Expr) -> R<Guard> {
         if let AK::Arrow(..) = &clause.kind {
-            let what = "`who -> what` says what a caller may do with a row; who may call is a condition";
+            let what = "`who -> what` stands on a state, for its rows; who may call is a condition";
             return Err(IrError::error("E-NOTE-ARG", clause.span, what)
                 .with_expected("@access(condition else Error)", self.prog.snippet(clause.span)));
         }

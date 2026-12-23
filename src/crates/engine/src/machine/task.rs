@@ -144,17 +144,25 @@ impl Interp<'_> {
         gave
     }
 
-    /// What `r` checks and its body, as far as its steps may go.
+    /// What `r` checks and its body, as far as its steps may go. Its steps are done for who called it.
     fn task_body(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
+        let caller = self.machine.caller.clone();
+        let gave = self.checked_body(r, args);
+        self.machine.caller = caller;
+        gave
+    }
+
+    fn checked_body(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.rule(r);
         let mut env = self.bind(&d.info, &d.params, args)?;
+        self.called_by(&env);
         let at = StepPath(self.task_frame()?.within.clone());
         if !self.run_now()?.journal.admitted.contains(&at) {
             self.reading(|it| {
-                it.access(&mut env, r, &d.access)?;
+                it.access(&mut env, DeclRef::Rule(r), &d.access)?;
                 it.entry_moves(&mut env, r, &d.entry_moves)?;
                 it.check_pre(&mut env, &d.info, &d.pre)?;
-                d.guards.iter().try_for_each(|g| it.clause(&mut env, r, "guard", g))
+                d.guards.iter().try_for_each(|g| it.clause(&mut env, DeclRef::Rule(r), "guard", g))
             })?;
             Rc::make_mut(&mut self.run_now()?.journal).admitted.insert(at);
         }
@@ -235,7 +243,7 @@ impl Interp<'_> {
         self.made(DeclRef::Rule(task), &env);
         let args = Rc::new(env.values());
         // Before the key: a stranger neither takes one nor learns that somebody has it.
-        self.access(&mut env, task, &d.access)?;
+        self.access(&mut env, DeclRef::Rule(task), &d.access)?;
         let key = self.run_key(&mut env, task, d)?;
         let known = self.world.flight.runs.get(&key);
         let attempt = match known {
@@ -381,7 +389,7 @@ impl Interp<'_> {
         self.made(DeclRef::Rule(task), &env);
         let args = Rc::new(env.values());
         let key = self.reading(|it| {
-            it.access(&mut env, task, &d.access)?;
+            it.access(&mut env, DeclRef::Rule(task), &d.access)?;
             it.run_key(&mut env, task, d)
         })?;
         let attempt = match self.world.flight.runs.get(&key) {

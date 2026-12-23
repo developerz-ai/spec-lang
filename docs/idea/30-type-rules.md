@@ -252,6 +252,10 @@ N-Access            a declaration someone can call in to (a calling trigger, an 
                     where the trigger has no caller, as a command line, one that takes `by`  E-ACCESS-MISSING
                     a clause that names `by` stands on a declaration with that parameter      E-ACCESS-ORPHAN
                     what a pattern in a clause binds is in scope of that clause alone
+N-Rows              `who -> what` stands on a state that is a Map to a record: who is a field of it, or a fn
+                    over (by) or (by, row); what is read, create, update, remove, write, all     E-NOTE-ARG
+                    all clauses ask about one type, and whoever reaches the rows has a `by` of it;
+                    a declaration with @access that reaches them has a `by`                   E-ACCESS-ORPHAN
 ```
 
 ```text
@@ -293,6 +297,12 @@ R-Join     a rule called inside a rule runs in the caller's local store; its fai
 R-Move     assigning a flow's field is a move, also to the variant it holds: a self-move needs an edge
            and restarts `after`. Writing a whole record is a move only where the variant changes.
            A place that appears or goes is no move; `after` counts from when it appeared
+R-Row      s: Map[K, R] with @access(who -> what, ..). In a call for a caller, its own `by` or that of whoever
+           called it, a write creates, updates or removes the rows that it names, or, of all of s, those that
+           will differ. Each needs a clause with that word whose who holds of the caller and the row as it is,
+           a new one as it will be; else fail Missing, before the write is made and its moves are looked at.
+           A fn with @access runs in σ where s has only the rows whose `read` holds of its `by`; one that it
+           calls is asked in σ. Without a caller nobody is asked
 step       (event = r(v...), reply, at = now, before = σ, after = σ')
 ```
 

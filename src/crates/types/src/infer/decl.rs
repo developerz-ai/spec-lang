@@ -7,9 +7,10 @@ use crate::ty::{Type, erase};
 use spec_lang_ir::visit::claims_in;
 use spec_lang_ir::{
     Body as Code, Case, Contract, DeclInfo, DeclRef, EventDecl, Expr, ExprId, Field, FlowDecl, Given, Guard, HandlerId,
-    LawId, NoteSig, OpKind, Param, PretendId, Program, Trigger, Ty, TypeDef, TypeId, TypedArg,
+    LawId, NoteSig, OpKind, Param, PretendId, Program, StateDecl, StateId, Trigger, Ty, TypeDef, TypeId, TypedArg, Who,
 };
 use spec_lang_syntax::Span;
+use std::collections::BTreeMap;
 
 impl<'p> Infer<'p> {
     pub(super) fn declarations(&mut self) {
@@ -17,6 +18,7 @@ impl<'p> Infer<'p> {
             self.declaration(d);
             self.notes(d);
         }
+        self.callers();
         // Words, those of a library too. The toolchain performs those of core.
         for sig in self.p.notes.iter().filter(|sig| !self.p.is_core(&sig.info)) {
             self.note(sig);
@@ -56,6 +58,7 @@ impl<'p> Infer<'p> {
                 let f = p.func(f);
                 let mut b = self.body(&f.info).with_generics(&f.generics);
                 b.params(&f.params);
+                b.access(&f.access);
                 b.contracts(Part::Pre, &f.pre);
                 let given = b.code(&f.body, f.result.as_ref());
                 b.post(&f.post, f.result.as_ref(), &given);
@@ -178,6 +181,68 @@ impl<'p> Infer<'p> {
                 }
             }
         }
+    }
+
+    /// Whoever calls is asked about the rows that the call reaches: they are of the type that those rows ask about.
+    fn callers(&mut self) {
+        let p = self.p;
+        let guarded = (0..).map(StateId).zip(&p.states).filter(|(_, s)| !s.access.is_empty());
+        let asks: BTreeMap<StateId, Type> = guarded.filter_map(|(id, s)| Some((id, self.rows(s)?))).collect();
+        if asks.is_empty() {
+            return;
+        }
+        for d in p.own() {
+            let params = match d {
+                DeclRef::Rule(r) => &p.rule(r).params,
+                DeclRef::Fn(f) if !p.func(f).access.is_empty() => &p.func(f).params,
+                _ => continue,
+            };
+            let Some(by) = params.iter().find(|x| x.name == "by") else { continue };
+            for s in p.rows_asked(d) {
+                let Some(want) = asks.get(&s) else { continue };
+                let given = erase(p, &by.ty, &[]);
+                if !self.solver.unify(want, &given) {
+                    let mut b = self.body(p.info(d));
+                    let d = b.not_of(by.span, want, &given, Why::Caller(&p.state(s).info.name));
+                    b.wrong(d);
+                }
+            }
+        }
+    }
+
+    /// Who may do what with a row of `s`: every subject is asked about a caller of one type, which this gives.
+    fn rows(&mut self, s: &'p StateDecl) -> Option<Type> {
+        let p = self.p;
+        let row = p.row_of(&s.ty)?;
+        let caller = self.solver.fresh();
+        for (i, grant) in s.access.iter().enumerate() {
+            let mut told = Vec::new();
+            match grant.who {
+                Who::Field(n) => {
+                    let Some(ty) = p.field_of_row(&row, n) else { continue };
+                    told.push((caller.clone(), erase(p, &ty, &[]), Why::Caller(&s.info.name)));
+                }
+                Who::Subject(by) => {
+                    let subject = p.func(by.f);
+                    let given = [caller.clone(), erase(p, &row, &[])];
+                    let asked = subject.params.iter().zip(given);
+                    told.extend(asked.map(|(x, given)| {
+                        (erase(p, &x.ty, &[]), given, Why::Argument { name: &x.name, of: &subject.info.name })
+                    }));
+                    let answer = self.result(DeclRef::Fn(by.f), subject.result.as_ref(), &[]);
+                    told.push((Type::Bool, answer, Why::Truth("who may do something with a row")));
+                }
+            }
+            for (want, given, why) in told {
+                if !self.solver.unify(&want, &given) {
+                    self.body(&s.info).part(Part::Access(i), |b| {
+                        let d = b.not_of(grant.span, &want, &given, why);
+                        b.wrong(d);
+                    });
+                }
+            }
+        }
+        Some(caller)
     }
 
     fn law(&mut self, l: LawId) {

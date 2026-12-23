@@ -56,6 +56,7 @@ impl Lowerer {
         if let Some(v) = body_value(decl) {
             self.prog.states[s.index()].init = Some(self.lower_value(&mut Cx::new(m, BodyKind::Value), v)?);
         }
+        self.prog.states[s.index()].access = self.grants_of(s, m, decl)?;
         Ok(())
     }
 

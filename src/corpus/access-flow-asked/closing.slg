@@ -1,0 +1,36 @@
+// A step of a task is asked where its rule writes, for whoever called the task.
+type Person = Ann | Bob;
+type Status = Open | Shut;
+type Ticket(owner: Person, status: Status = Open);
+
+state tickets: Map[1..=3, Ticket];
+
+fn owns(by: Person, t: Ticket) -> Bool = t.owner == by;
+
+@edge(Open -> Shut, via: shut_open, by: owns)
+flow Life(at: Ticket.status);
+
+rule file(owner: Person, id: 1..=3) = {
+  tickets[id] = Ticket(owner: owner);
+}
+
+@access(true)
+rule shut_open(by: Person) = {
+  for id in tickets.keys {
+    if tickets[id].status == Open { tickets[id].status = Shut; }
+  }
+}
+
+@access(true)
+task close(by: Person) -> Int = {
+  shut_open(by);
+  return tickets.size;
+}
+
+test a_step_is_asked_at_its_write = {
+  file(Ann, id: 1);
+  close(Bob) -> fail Forbidden;
+  assert tickets[1].status == Open;
+  close(Ann) -> 1;
+  assert tickets[1].status == Shut;
+}

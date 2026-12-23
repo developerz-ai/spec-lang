@@ -1,0 +1,21 @@
+// The rows ask about one type of caller, and whoever calls is of that type.
+
+type Note(owner: Int, title: Text);
+
+fn named(by: Text) -> Bool = by == "ann";
+fn odd(by: Int) -> Int = by;
+
+@access(owner -> all, named -> read) //~ E-TYPE-MISMATCH
+state notes: Map[Int, Note];
+
+@access(owner -> all, odd -> read) //~ E-TYPE-MISMATCH
+state others: Map[Int, Note];
+
+@access(owner -> all)
+state third: Map[Int, Note];
+
+@access(true)
+rule drop(by: Text, id: Int) = { third.remove(id); } //~ E-TYPE-MISMATCH
+
+@access(true)
+fn count(by: Text) -> Int = third.size; //~ E-TYPE-MISMATCH

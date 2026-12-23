@@ -7,7 +7,7 @@ use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
 
-impl Interp<'_> {
+impl<'p> Interp<'p> {
     /// Bind `args` to `params` as a call does: an absent one takes its
     /// default, with the earlier parameters in scope; then each is checked
     /// against its type, claims included.
@@ -73,8 +73,17 @@ impl Interp<'_> {
         let d = self.prog.func(f);
         let mut env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
         self.made(DeclRef::Fn(f), &env);
-        self.check_pre(&mut env, &d.info, &d.pre)?;
-        self.cached(&mut env, d, |it, env| {
+        if d.access.is_empty() {
+            self.answer(&mut env, d)
+        } else {
+            self.query(&mut env, f, |it, env| it.answer(env, d))
+        }
+    }
+
+    /// The call of `d` whose arguments are `env`, for whoever may ask.
+    fn answer(&mut self, env: &mut Env, d: &'p FnDecl) -> Halted<Value> {
+        self.check_pre(env, &d.info, &d.pre)?;
+        self.cached(env, d, |it, env| {
             it.save_old(env, &d.info, &d.post)?;
             let v = it.body(env, &d.info, &d.params, &d.body)?;
             it.check_result(env, &d.info, &d.result, &v)?;

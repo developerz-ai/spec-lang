@@ -61,6 +61,7 @@ impl Interp<'_> {
                 let v = self.eval(env, value)?;
                 let keys = self.keys(env, place)?;
                 self.ask_write(place, &keys, None)?;
+                self.may_write(place, &keys, Some(&v), None)?;
                 let touched = self.touched(place, &keys);
                 self.assign(env, place, &keys, v)?;
                 touched.map_or(Ok(()), |t| self.moved(env, &keys, &t))?;
@@ -70,6 +71,7 @@ impl Interp<'_> {
                 let keys = self.keys(env, place)?;
                 let last = if entries::is_keyed(self.prog, place, *op) { args.first() } else { None };
                 self.ask_write(place, &keys, last)?;
+                self.may_write(place, &keys, None, last)?;
                 let touched = self.touched(place, &keys);
                 self.mutate(env, place, &keys, *op, args, s.span)?;
                 touched.map_or(Ok(()), |t| self.moved(env, &keys, &t))?;

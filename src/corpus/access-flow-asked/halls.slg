@@ -1,0 +1,82 @@
+// The same where two keys, an `Option` and a field lead to the record, and where one write moves several of them.
+
+type Person = Ann | Bob;
+type Life = Free | Taken | Broken;
+type Seat(owner: Person, life: Life = Free);
+type Box(best: Option[Seat] = none, name: Int = 0);
+
+state halls: Map[1..=2, Map[1..=2, Seat]];
+state boxes: Map[1..=2, Box];
+
+fn owns(by: Person, s: Seat) -> Bool = s.owner == by;
+
+@edge(Free -> Taken, via: take_hall, by: owns)
+@edge(Free -> Taken, via: take_best, by: owns)
+@edge(Taken -> Free, via: free_all, by: owns)
+flow SeatLife(at: Seat.life);
+
+rule put(owner: Person, hall: 1..=2, no: 1..=2) = {
+  if not (hall in halls) { halls[hall] = Map(); }
+  halls[hall][no] = Seat(owner: owner);
+}
+
+rule put_best(owner: Person, hall: 1..=2) = {
+  boxes[hall] = Box(best: Some(Seat(owner: owner)));
+}
+
+// A map of seats at once: each that is free is asked about, in the order of the numbers.
+@access(true)
+rule take_hall(by: Person, hall: 1..=2) = {
+  halls[hall] = Map(1 -> Seat(owner: Bob, life: Taken), 2 -> Seat(owner: Bob, life: Taken));
+}
+
+@access(true)
+rule take_best(by: Person, hall: 1..=2) = {
+  boxes[hall].best = Some(Seat(owner: by, life: Taken));
+}
+
+// All there is, for good or for nothing.
+@access(true)
+rule free_all(by: Person, life: Life) = {
+  halls = Map(1 -> Map(1 -> Seat(owner: by, life: life)));
+  boxes[1].name = 1;
+}
+
+test each_seat_of_a_hall_is_asked_about = {
+  put(Ann, hall: 1, no: 1);
+  take_hall(Bob, hall: 1) -> fail Forbidden;
+  take_hall(Ann, hall: 1);
+  // The second was not there: one that appears has not moved.
+  assert halls[1].keys == [1, 2];
+  put(Ann, hall: 2, no: 1);
+  put(Bob, hall: 2, no: 2);
+  take_hall(Ann, hall: 2) -> fail Forbidden;
+  take_hall(Bob, hall: 2) -> fail Forbidden;
+}
+
+test one_in_an_option = {
+  take_best(Ann, hall: 1) -> fail Missing;
+  put_best(Ann, hall: 1);
+  take_best(Bob, hall: 1) -> fail Forbidden;
+  take_best(Ann, hall: 1);
+  take_best(Ann, hall: 1);
+}
+
+// What no edge allows is said of the first seat that it is true of; what is not there is `Missing` before either.
+test what_is_said_first = {
+  put_best(Ann, hall: 1);
+  put(Ann, hall: 1, no: 1);
+  take_hall(Ann, hall: 1);
+  free_all(Bob, life: Broken) -> fail IllegalMove;
+  free_all(Ann, life: Free) -> fail Forbidden;
+  free_all(Bob, life: Free);
+  assert halls == Map(1 -> Map(1 -> Seat(owner: Bob)));
+}
+
+// One that is taken already and written over has not moved: nobody is asked.
+law a_free_seat_is_taken_by_its_owner(t: Trace[put_best | take_best]) =
+  t.steps.all(s =>
+    s.event.is(take_best(who, hall: n))
+      and s.reply.is(Ok(_))
+      and s.before.boxes[n].best.is(Some(Seat(owner, life: Free))) implies
+    owner == who);

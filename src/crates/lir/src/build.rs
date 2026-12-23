@@ -126,6 +126,8 @@ pub fn lir(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
         rules,
         events: Vec::new(),
         flows: Vec::new(),
+        rows: Vec::new(),
+        queries: Vec::new(),
         tests: Vec::new(),
         laws: Vec::new(),
         checks: Vec::new(),

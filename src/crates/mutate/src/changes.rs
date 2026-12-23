@@ -1,9 +1,9 @@
-//! What could be written wrong in a `fn`, a `rule` or a `flow`.
+//! What could be written wrong in a `fn`, a `rule`, a `flow` or the `@access` of a `state`.
 
 use crate::walk::{self, Node};
 use crate::{Mutant, Op};
 use spec_lang_ir::visit::{exprs_of, walk_expr};
-use spec_lang_ir::{Callee, DeclRef, FnId, NameTarget, Program, TypeDef};
+use spec_lang_ir::{Callee, DeclRef, FnId, NameTarget, Program, RowOp, RowOps, TypeDef, Who};
 use spec_lang_syntax::ast::{Arg, BinOp, Body, CmpOp, Decl, Expr, ExprKind, Stmt, StmtKind, Tail, UnOp};
 use spec_lang_syntax::lexer::lex;
 use spec_lang_syntax::token::TokenKind;
@@ -15,13 +15,19 @@ const LIKE: [(&str, &str); 4] = [("all", "any"), ("min", "max"), ("first", "last
 
 /// The mutants of `d`, in the order of its text; none for what is no `fn` or `rule` with a body of the language.
 pub fn changes(p: &Program, d: DeclRef) -> Vec<Mutant> {
-    let (DeclRef::Fn(_) | DeclRef::Rule(_) | DeclRef::Flow(_), Some(decl)) = (d, p.ast_of(d)) else {
-        return Vec::new();
-    };
+    let Some(decl) = p.ast_of(d) else { return Vec::new() };
     let mut out = Changes { p, d, out: Vec::new() };
-    if let DeclRef::Flow(_) = d {
-        out.edges(decl);
-        return out.out;
+    match d {
+        DeclRef::Fn(_) | DeclRef::Rule(_) => {}
+        DeclRef::Flow(_) => {
+            out.edges(decl);
+            return out.out;
+        }
+        DeclRef::State(_) => {
+            out.grants(decl);
+            return out.out;
+        }
+        _ => return Vec::new(),
     }
     out.clauses(decl, "access");
     out.clauses(decl, "guard");
@@ -54,7 +60,8 @@ pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
             _ => {}
         }
         let keeps = match m.op {
-            Op::GuardGone | Op::StatementGone | Op::EdgeGone | Op::Text | Op::Denial | Op::Constant => false,
+            Op::GuardGone | Op::StatementGone | Op::EdgeGone | Op::Grant => false,
+            Op::Text | Op::Denial | Op::Constant => false,
             // `a and b` for `a or b`, not one side alone.
             Op::Logic => matches!(m.text.as_str(), "and" | "or"),
             _ => true,
@@ -66,7 +73,7 @@ pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
     out
 }
 
-/// The `fn`s that a clause of `@access` or the `by:` of an `@edge` comes to.
+/// The `fn`s that a clause of `@access`, one on a state too, or the `by:` of an `@edge` comes to.
 fn tell_who(p: &Program) -> BTreeSet<FnId> {
     fn called<'a>(p: &'a Program, e: &'a spec_lang_ir::Expr, out: &mut Vec<FnId>) {
         walk_expr(p, e, &mut |x| {
@@ -76,7 +83,10 @@ fn tell_who(p: &Program) -> BTreeSet<FnId> {
         });
     }
     let mut todo: Vec<FnId> = p.flows.iter().flat_map(|f| &f.edges).filter_map(|e| Some(e.by?.f)).collect();
-    p.rules.iter().flat_map(|r| &r.access).for_each(|g| called(p, &g.cond, &mut todo));
+    let grants = p.states.iter().flat_map(|s| &s.access);
+    todo.extend(grants.filter_map(|g| if let Who::Subject(s) = g.who { Some(s.f) } else { None }));
+    let clauses = p.rules.iter().flat_map(|r| &r.access).chain(p.fns.iter().flat_map(|f| &f.access));
+    clauses.for_each(|g| called(p, &g.cond, &mut todo));
     let mut found = BTreeSet::new();
     while let Some(f) = todo.pop() {
         if found.insert(f) {
@@ -129,6 +139,28 @@ impl<'p> Changes<'p> {
                 let turned = [self.p.snippet(next.span), self.p.snippet(between), self.p.snippet(clause.span)];
                 // Clauses of two notes have the end of one between them, which is a text like any other here.
                 self.put(Op::GuardOrder, clause.span.to(next.span), turned.concat());
+            }
+        }
+    }
+
+    /// What each may do with a row: everything, or no more than read it.
+    fn grants(&mut self, state: &Decl) {
+        let notes = state.notes.iter().filter(|n| n.path.dotted() == "access");
+        for clause in notes.flat_map(|n| n.args.iter().flatten()) {
+            let ExprKind::Arrow(_, what) = &clause.value.kind else { continue };
+            let may = match &what.kind {
+                ExprKind::Group { args, .. } => args.iter().map(|a| &a.value).collect(),
+                _ => vec![&**what],
+            };
+            let may = may.into_iter().filter_map(|e| RowOps::named(e.as_name()?)).fold(RowOps::default(), RowOps::and);
+            if may != RowOps::ALL {
+                self.put(Op::Grant, what.span, "all");
+            }
+            if [RowOp::Create, RowOp::Update, RowOp::Remove].into_iter().any(|op| may.allows(op)) {
+                self.put(Op::Grant, what.span, "read");
+            }
+            if may.read {
+                self.put(Op::Grant, what.span, "write");
             }
         }
     }

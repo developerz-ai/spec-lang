@@ -339,6 +339,11 @@ impl Printer<'_> {
             self.line(&format!("flow {} of {}#{}", f.info.qualified, self.name(f.record), f.field));
             edges.iter().for_each(|e| self.line(&format!("  {e}")));
         }
+        for r in &lir.rows {
+            let of = &lir.state(r.state).info;
+            let clauses: Vec<&str> = r.grants.iter().map(|g| lir.sources.slice(g.span)).collect();
+            self.line(&format!("rows of {}: {}", of.qualified, clauses.join(", ")));
+        }
         if let Some(k) = &lir.kernel {
             let rule = |r: RuleId| lir.rule(r).info.qualified.as_str();
             let state = |s: StateId| lir.state(s).info.qualified.as_str();

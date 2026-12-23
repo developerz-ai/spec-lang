@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `steps` | bodies of tasks | `Step` and `Look` around what is one, with its site |
 //! | `runs` | tasks | a table of runs, and the rules from a start to an end |
+//! | `rows` | `@access` on states | a question before every write of a row, and what a `fn` sees of them |
 //! | `flows` | flows | a check after every write that can move one, and a rule for its deadlines |
 //! | `replay` | `Rule.replay` of a rule | a rule that keeps replies around one that acts |
 //! | `given` | a test behind another item of a `@given` | a rule that puts its end over the world that stands |
@@ -16,6 +17,7 @@ mod given;
 mod kernel;
 mod make;
 mod replay;
+mod rows;
 mod runs;
 mod steps;
 
@@ -41,7 +43,8 @@ pub struct Tick {
 /// Makes ordinary code of every form above. What a program has no meaning for yet is refused at its place.
 pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
     let waits = waits(lir, &ticks);
-    if !waits && !given::is_joined(lir) && lir.flows.is_empty() && lir.rules.iter().all(|r| r.replay.is_none()) {
+    let asks = !lir.flows.is_empty() || !lir.rows.is_empty() || lir.rules.iter().any(|r| r.replay.is_some());
+    if !waits && !asks && !given::is_joined(lir) {
         return Ok(());
     }
     let module = ModuleId(id32(lir.modules.len()));
@@ -53,6 +56,7 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
     lir.modules.push(Module { id: module, name, path: String::new(), vocabularies: Vec::new() });
     let mut m = Making::new(lir, module);
     trace_calls(m.lir, &ticks);
+    rows::make(&mut m)?;
     let sites = steps::mark(&mut m)?;
     if !waits {
         let mut places = flows::make(&mut m, None)?;
@@ -91,13 +95,14 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
     Ok(())
 }
 
-/// Whether something of the program waits, falls due, reads the clock or takes from chance.
+/// Whether something of the program waits, falls due, reads the clock or takes from chance, or a law speaks of a crash.
 fn waits(lir: &Lir, ticks: &[Tick]) -> bool {
     let mut engine = false;
     walk::program_exprs(lir, &mut |e| engine |= matches!(e.kind, ExprKind::Engine { .. }));
     let deadline = lir.flows.iter().flat_map(|f| &f.edges).any(|e| e.after.is_some());
     let task = lir.rules.iter().any(|r| r.kind == RuleKind::Task);
-    engine || deadline || task || !ticks.is_empty() || !lir.events.is_empty()
+    let crash = lir.laws.iter().any(|l| l.crash);
+    engine || deadline || task || crash || !ticks.is_empty() || !lir.events.is_empty()
 }
 
 fn nowhere() -> Span {

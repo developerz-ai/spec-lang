@@ -1,16 +1,73 @@
-//! `@access`: which rules must say who may call them (`docs/idea/27-authorization.md`). What a clause may do is with the
-//! other questions of a call, in [`crate::effects`].
+//! `@access`: what must say who may call it, and whose rows are asked about (`docs/idea/27-authorization.md`). What a
+//! clause may do is with the other questions of a call, in [`crate::effects`].
 
+use crate::effects::{Effects, may_tell_who};
 use spec_lang_diag::{Diag, Edit};
+use spec_lang_ir::refs::{Phase, RefKind, Target, refs_of};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
+use std::collections::BTreeSet;
 
 /// The parameter that is the caller.
 pub(crate) const CALLER: &str = "by";
 
-pub(crate) fn check_access(p: &Program) -> Vec<Diag> {
-    let own = p.own().filter_map(|d| if let DeclRef::Rule(r) = d { Some(r) } else { None });
-    own.filter_map(|r| Some(unsaid(p, r)?.with_decl(p.qualified(&p.rule(r).info)))).collect()
+pub(crate) fn check_access(p: &Program, fns: &[Effects]) -> Vec<Diag> {
+    let own = |d| match d {
+        DeclRef::Rule(r) => {
+            let orphan = || nobody(p, d, &p.rule(r).access, &p.rule(r).params);
+            unsaid(p, r).or_else(orphan).or_else(|| asks_in_a_task(p, r))
+        }
+        DeclRef::Fn(f) => nobody(p, d, &p.func(f).access, &p.func(f).params),
+        DeclRef::State(s) => busy_subject(p, fns, p.state(s)),
+        _ => None,
+    };
+    p.own().filter_map(|d| Some(own(d)?.with_decl(p.qualified(p.info(d))))).collect()
+}
+
+/// Somebody may call `d`, which does not say who, and rows that it reaches are not for everybody.
+fn nobody(p: &Program, d: DeclRef, access: &[Guard], params: &[Param]) -> Option<Diag> {
+    let clause = access.first()?;
+    if params.iter().any(|x| x.name == CALLER) {
+        return None;
+    }
+    let state = &p.state(p.rows_asked(d).pop_first()?).info.name;
+    let what = format!("the `@access` of `{state}` asks who calls, and nothing here says it");
+    let d = Diag::error("E-ACCESS-ORPHAN", clause.span, what);
+    Some(d.with_note("whoever may call in is the first parameter, `by`; a rule that nobody calls has no `@access`"))
+}
+
+/// A body of a task runs again from its journal, which does not hold what a `fn` answers one caller.
+fn asks_in_a_task(p: &Program, r: RuleId) -> Option<Diag> {
+    let (mut seen, mut todo) = (BTreeSet::new(), vec![DeclRef::Rule(r)]);
+    if p.rule(r).kind != RuleKind::Task {
+        return None;
+    }
+    while let Some(d) = todo.pop() {
+        for to in refs_of(p, d).into_iter().filter(|r| r.kind == RefKind::Calls && r.phase == Phase::Body) {
+            let Target::Decl(to @ DeclRef::Fn(f)) = to.to else { continue };
+            if !p.func(f).access.is_empty() {
+                let what = format!("a task that asks `{}`, a `fn` with an `@access`", p.func(f).info.name);
+                return Some(
+                    Diag::unsupported(p.rule(r).info.name_span, what).with_note("a rule that the task calls may"),
+                );
+            }
+            if seen.insert(to) {
+                todo.push(to);
+            }
+        }
+    }
+    None
+}
+
+/// A subject of the rows of `s` that does more than read: asking has changed nothing.
+fn busy_subject(p: &Program, fns: &[Effects], s: &StateDecl) -> Option<Diag> {
+    s.access.iter().enumerate().find_map(|(i, g)| {
+        let Who::Subject(by) = g.who else { return None };
+        let info = &p.func(by.f).info;
+        let found = fns.get(by.f.index())?.labels(p, info.module).into_iter().find(|l| !may_tell_who(p, l))?;
+        let what = format!("`{}` only says who, so it cannot have the effect `{found}`", info.name);
+        Some(Diag::error("E-EFFECT-KIND", g.span, what).with_at(format!("access[{i}]")))
+    })
 }
 
 /// A rule that is called from outside and is told by whom says who that may be. It is never open without a word.

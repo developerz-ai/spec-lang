@@ -10,6 +10,7 @@ mod args;
 mod caller;
 mod check;
 mod contract;
+mod grant;
 mod label;
 mod machine;
 mod reason;

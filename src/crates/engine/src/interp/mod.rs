@@ -23,6 +23,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
 use spec_lang_types::{Labels, Typed};
 use spec_lang_world::{Record, stack};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// The default evaluation budget per run: steps of the evaluator.
@@ -57,6 +58,10 @@ pub struct Interp<'p> {
     pub(crate) shapes: Rc<Shapes>,
     /// Where the records stand that flows are about.
     pub(crate) stands: Rc<[Stand]>,
+    /// What the caller is called, where some state asks who they are.
+    pub(crate) caller: Option<Name>,
+    /// Of each `fn` with an `@access`, the states it sees only the rows of that its caller may read.
+    pub(crate) queries: Rc<BTreeMap<FnId, BTreeSet<StateId>>>,
     /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
     /// at its end, however it ends, and a fork has none.
     pub record: Option<Record>,
@@ -83,6 +88,8 @@ impl<'p> Interp<'p> {
             depth_left: stack::depth_limit(),
             shapes: self.shapes.clone(),
             stands: self.stands.clone(),
+            caller: self.caller,
+            queries: self.queries.clone(),
             record: None,
             stopped: 0,
             watch: self.watch.clone(),

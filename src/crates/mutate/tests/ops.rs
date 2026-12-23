@@ -109,6 +109,23 @@ flow Life(at: Task.status);";
     assert_eq!(said(text, "m.Life", repairs), [""; 0]);
 }
 
+/// Somebody may do more with a row, or less, and who that is stays as it was. Nothing is mended there, nor in the `fn`
+/// that says who.
+#[test]
+fn what_may_be_done_with_a_row() {
+    let text = "type Task(owner: Int);
+fn boss(by: Int) -> Bool = by == 1;
+@access(owner -> all, boss -> (read, remove))
+state tasks: Map[Int, Task];
+@access(true)
+rule drop(by: Int, id: Int) = { tasks.remove(id); }";
+    let grants =
+        ["all | read", "all | write", "(read, remove) | all", "(read, remove) | read", "(read, remove) | write"];
+    assert_eq!(said(text, "m.tasks", changes), grants.map(|g| format!("grant: {g}")));
+    assert_eq!(said(text, "m.tasks", repairs), [""; 0]);
+    assert_eq!(said(text, "m.boss", repairs), [""; 0]);
+}
+
 /// A record that leaves by itself leaves too late.
 #[test]
 fn when_it_follows() {

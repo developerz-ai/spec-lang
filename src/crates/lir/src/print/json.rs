@@ -6,7 +6,7 @@ use crate::manifest::{KindUse, Manifest, Named, Note, NoteArg, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, LTy};
-use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Over, dim_text};
+use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Over, RowOp, RowOps, Who, dim_text};
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::Automaton;
 
@@ -482,6 +482,23 @@ fn event(e: &Event) -> Object {
         .set("listeners", arr(&e.listeners, listener))
 }
 
+fn rows(r: &Rows) -> Object {
+    let what = |ops: RowOps| {
+        let writes = [RowOp::Create, RowOp::Update, RowOp::Remove].into_iter().filter(move |op| ops.allows(*op));
+        ops.read.then_some("read").into_iter().chain(writes.map(RowOp::as_str)).collect::<Json>()
+    };
+    Object::new().set("state", r.state.0).set(
+        "grants",
+        arr(&r.grants, |g| {
+            let of = match g.who {
+                Who::Field(i) => Object::new().set("field", i),
+                Who::Subject(s) => Object::new().set("fn", s.f.0).set("takes_row", s.takes_row),
+            };
+            of.set("may", what(g.ops))
+        }),
+    )
+}
+
 fn flow(f: &Flow) -> Object {
     let edge = |e: &Edge| {
         Object::new()
@@ -829,6 +846,8 @@ pub fn program(lir: &Lir) -> Object {
         .set("apps", arr(&lir.apps, |m| manifest(lir, m)))
         .set_opt("events", some(&lir.events, event))
         .set_opt("flows", some(&lir.flows, flow))
+        .set_opt("rows", some(&lir.rows, rows))
+        .set_opt("queries", some(&lir.queries, |f| f.0))
         .set_opt("kernel", lir.kernel.as_ref().map(kernel))
         .set_opt("durations", some(&lir.durations, |d| *d))
         .set_opt("patterns", some(&lir.patterns, |p| automaton(&p.automaton).set("text", &p.text)))

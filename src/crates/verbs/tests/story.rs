@@ -136,7 +136,7 @@ fn a_law_that_holds_shows_what_it_claims_and_that_it_is_no_proof() {
                  then the status of invite i after is the status of invite i before";
     assert_eq!(story.claims, ["for i any invite id", claim]);
     assert_eq!((story.lines.len(), story.diagram.as_ref()), (0, None));
-    assert_eq!(story.ends, "It held in all 200 runs of up to 40 steps that were tried. That is no proof.");
+    assert_eq!(story.ends, "It held in all 200 runs of up to 37 steps that were tried. That is no proof.");
 }
 
 /// A paraphrase that says something else would be believed.

@@ -57,7 +57,7 @@ pub struct StateDecl {
     /// `None`: starts empty (a `Map`, `Set`, `List` or `Option`). Of an array, and of a record whose every field has a
     /// default, what it starts as is here though nobody wrote it.
     pub init: Option<Expr>,
-    /// `@access(owner -> all, admin -> read)`: what each caller may do with a row.
+    /// `@access(owner -> all, admin -> read)`: what each caller may do with a row. Empty: it is asked about nobody.
     pub access: Vec<RowGrant>,
 }
 

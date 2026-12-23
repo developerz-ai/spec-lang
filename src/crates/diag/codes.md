@@ -55,7 +55,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-APP-TRIGGER` | an app parameter names a rule without the trigger its library's app shape requires (`app Game(@on(tick) tick: rule, ...)`) | the library's `vocab.slg` |
 | `E-GUARD-FORM` | a `@guard` clause is not `condition else Error`, or what stands behind the `else` is no error: a name, of a `@guard` also with data | card, Core notes: `@guard(p else Err)`, `@access(p else Err)` |
 | `E-ACCESS-MISSING` | a rule that a trigger or an app lets the outside call and that takes the caller, `by`, without an `@access`; it offers the `fn`s of its module that ask about `by` | `27-authorization.md`; `30` section 9, N-Access |
-| `E-ACCESS-ORPHAN` | an `@access` that names `by` on a declaration without that parameter | `30` section 9, N-Access |
+| `E-ACCESS-ORPHAN` | an `@access` that names `by` on a declaration without that parameter, or on one that reaches rows whose `@access` asks who calls | `30` section 9, N-Access, N-Rows |
 | `E-FLOW-EDGE` | an `@edge` that is no move between two variants of the field, that nothing takes, whose `via:` is no rule or one that never writes the field, whose `by:` is no `fn` asked about the caller or stands where there is none, or that is there twice; an `after:` of no time at all, into a variant that holds data, or beside another out of the same variant; a second `flow` of one field | card, `@edge` |
 | `E-FLOW-MOVE` | a rule that writes out a move no `@edge` of the flow lets it make, or that writes the field and has no edge at all | `30` section 5, O-Flow |
 | `E-UNSUPPORTED` | a form this toolchain does not implement yet; never a silent wrong answer | `src/README.md`, Limits |

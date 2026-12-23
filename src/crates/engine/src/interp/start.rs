@@ -21,6 +21,7 @@ impl<'p> Interp<'p> {
     pub fn new(program: &'p Checked) -> Halted<Self> {
         let prog = &program.prog;
         let shared = program.found::<Shared>().cloned().unwrap_or_default();
+        let queries = (0..).map(FnId).zip(&prog.fns).filter(|(_, f)| !f.access.is_empty()).map(|(f, _)| f);
         let mut it = Interp {
             prog,
             typed: &program.typed,
@@ -33,6 +34,8 @@ impl<'p> Interp<'p> {
             depth_left: stack::depth_limit(),
             shapes: Rc::new(Shapes::of(prog)),
             stands: prog.stands().into(),
+            caller: prog.states.iter().any(|s| !s.access.is_empty()).then(|| Name::new("by")),
+            queries: Rc::new(queries.map(|f| (f, prog.rows_asked(DeclRef::Fn(f)))).collect()),
             record: None,
             stopped: 0,
             watch: None,

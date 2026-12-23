@@ -133,7 +133,8 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         params,
         result: _,
         result_own,
-        access,
+        // [`crate::Lir::queries`].
+        access: _,
         pre,
         body: _,
         post,
@@ -146,7 +147,6 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
     } = d;
     sized(generics)?;
     header(info, params, *result_own)?;
-    none(access.first().map(|g| g.span), "`@access` on a `fn`")?;
     contracts(pre, post)?;
     cost(budget)?;
     none(memo.as_ref().map(|m| m.span), "`@memo`")
@@ -234,10 +234,6 @@ pub(super) fn params(params: &[ir::Param]) -> R<()> {
     let placed = params.iter().find(|p| p.mode != ir::Mode::Val);
     none(placed.map(|p| p.span), "a parameter that is `own`, `ref` or `mut`")?;
     none(params.iter().find(|p| other(&p.labels)).map(|p| p.span), "a label")
-}
-
-pub(super) fn state(d: &ir::StateDecl) -> R<()> {
-    none(d.access.first().map(|g| g.span), "`@access`")
 }
 
 pub(super) fn fields(fields: &[ir::Field]) -> R<()> {

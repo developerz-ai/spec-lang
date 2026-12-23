@@ -21,7 +21,7 @@ use crate::program::*;
 use crate::rewrite::{Rewrite, statements};
 use crate::ty::{DTy, LTy};
 use crate::walk;
-use spec_lang_ir::{FnId, TypeId};
+use spec_lang_ir::{FnId, TypeId, Who};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -99,6 +99,10 @@ fn outside(lir: &Lir) -> BTreeSet<FnId> {
     for edge in lir.flows.iter().flat_map(|f| &f.edges) {
         out.extend(edge.by.as_ref().map(|who| who.f));
     }
+    out.extend(lir.rows.iter().flat_map(|r| &r.grants).filter_map(|g| match g.who {
+        Who::Subject(who) => Some(who.f),
+        Who::Field(_) => None,
+    }));
     let of_apps = lir.apps.iter().flat_map(|a| &a.params).flat_map(|p| &p.decls);
     for named in of_apps.chain(lir.kinds.iter().flat_map(|k| k.decls.iter().map(|(_, named)| named))) {
         if let Named::Fn(f) = named {

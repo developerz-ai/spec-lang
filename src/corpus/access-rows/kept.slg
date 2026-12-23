@@ -1,0 +1,32 @@
+// `@access(owner -> all)` on the use of a kind stands on the state that the kind makes, and `@access(true)` on the `fn`.
+
+use rows;
+
+type Who = Ann | Bob;
+
+@access(owner -> all)
+kept Task(owner: Who, title: Int);
+
+@access(true)
+@uses(Task[id].write)
+rule rename(by: Who, id: 0..=3, title: Int) = {
+  Task[id].title = title;
+}
+
+@access(true)
+asked mine(by: Who) -> Int = Task.values.size;
+
+test a_row_of_a_kind_has_its_owner = {
+  Task.add(1, owner: Ann, title: 5);
+  rename(Bob, id: 1, title: 6) -> fail Missing;
+  assert Task[1].title == 5;
+  rename(Ann, id: 1, title: 6);
+  assert Task[1].title == 6;
+  mine(Ann) -> 1;
+  mine(Bob) -> 0;
+}
+
+@why("whoever comes, a row changes for its owner only")
+law nobody_else_renames(t: Trace[Task.add | rename], who: Who, n: 0..=3) =
+  t.steps.all(s => s.event.is(rename(who, id: n, title: _)) and s.reply.is(Ok(_)) implies
+    s.before.Task[n].owner == who);

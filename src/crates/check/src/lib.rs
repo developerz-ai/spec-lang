@@ -55,7 +55,7 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     let is_typed = errors.is_empty();
     let (fns, rules) = effects::infer(&prog);
     errors.extend(effects::check_uses(&prog, &fns, &rules));
-    errors.extend(access::check_access(&prog));
+    errors.extend(access::check_access(&prog, &fns));
     errors.extend(flows::check_flows(&prog, &fns));
     errors.extend(entries::check_entries(&prog, &rules));
     errors.extend(places::check_places(&prog, &rules));

@@ -70,8 +70,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace | yes | world-events |
 | `kind`: a library's, or of a module of the program | yes | vocab-errors, vocab-own-kind |
 | `flow` with `@edge`, `via:` and `by:` | yes | access-flow-edges |
-| a `by:` that only the write can ask about; the engine runs it, the printers refuse it | yes | access-flow-asked |
 | `after:` on an `@edge`, a length of time: the record takes the edge by itself | yes | access-flow-deadline |
+| a `by:` that only the write can ask about; the printers refuse a rule that is asked about one move at its start and makes others | yes | access-flow-asked |
 | an `after:` that is no length of time as it stands; a flow with one of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/after-of-a-constant, E-UNSUPPORTED/after-inside-an-option, E-UNSUPPORTED/flow-in-a-list |
 | in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list; kinds and notes of the modules it uses | yes | vocab-type-and-state, vocab-lists, vocab-nested |
 | in the template of a `kind`: a `handler`, type parameters, copies of copies, a local called as one in a use | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies, E-UNSUPPORTED/local-of-a-template |
@@ -114,7 +114,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
 | `@access` on a `rule`, over `by`, the parameters, states and `fn`s | yes | access-rules |
 | `@fails(Err, ...)` on a `fn`, a `rule` and a `task`; what a `pub` one can fail with is in it | yes | types-fails, world-task-steps |
-| `@access` on a `task`, asked at each start and call; the engine runs it, the printers refuse it | yes | access-task |
+| `@access(owner -> all)` on a `state` of rows: who may write one, and what a `fn` with an `@access` sees | yes | access-rows |
+| a `task` that asks a `fn` with an `@access` | refused | E-UNSUPPORTED/query-in-a-task |
+| `@access` on a `task`, asked at each start and call | yes | access-task |
 | `@assume` on anything else, `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
 | `@pii` `@secret` `@tenant`, any note on a parameter or a field | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
 | `@pii` `@secret` on a type, a state, a field, a parameter; the reply of a rule may still have one | yes | types-labels |

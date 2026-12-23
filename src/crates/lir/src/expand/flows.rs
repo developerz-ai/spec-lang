@@ -8,6 +8,8 @@
 //! | `<flow>_tags<d>` | the tag of every record below a value that stands `d` hops down, by the keys on the way |
 //! | `<flow>_moved` | the write of the field itself: a move, also to the same variant |
 //! | `<flow>_changed` | a write around it: the tags before and after |
+//! | `<flow>_forbids` | whether somebody may not make a move of one place, for a rule that is not asked before its body |
+//! | `<flow>_forbids_any` | the same of each that a write around them makes, up to one that no edge allows |
 //! | `<flow>` | a deadline: the move that nobody calls |
 
 use super::kernel::Clock;
@@ -20,7 +22,7 @@ use crate::ty::ClaimId;
 use crate::{DTy, LTy, Lir, Prim, walk};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{FlowId, FnId, RuleId, SOME_TAG, StateId, TypeId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One step on the way from a state to each record of a type in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +51,9 @@ pub(super) struct Places {
     pub(super) since: Option<(StateId, Shape, FnId)>,
     tag: FnId,
     tags: BTreeMap<usize, FnId>,
+    legal: FnId,
+    /// `<flow>_forbids` and `<flow>_forbids_any`, when a rule has to ask at its writes.
+    forbids: Option<(FnId, FnId)>,
     moved: RuleId,
     changed: RuleId,
     /// The rule of its deadlines, with the variants it writes.
@@ -172,14 +177,17 @@ pub(super) fn make(m: &mut Making<'_>, clock: Option<&Clock>) -> Result<Vec<Plac
             }
         }
     }
-    refused.extend(unasked(m.lir, &made));
+    match unasked(m.lir, &made) {
+        Ok(asks) => made.iter_mut().for_each(|p| p.forbids = forbids(m, p, &asks)),
+        Err(more) => refused.extend(more),
+    }
     if refused.is_empty() { Ok(made) } else { Err(refused) }
 }
 
-/// The rules of an edge with `by` whose guard, asked once before the body, does not speak for every write of the flow: it
-/// speaks for one, straight to the field.
-fn unasked(lir: &Lir, places: &[Places]) -> Vec<Diag> {
-    let mut found = Vec::new();
+/// The rules of an edge with `by` that are asked at their writes: no guard asks them before the body. One that has such a
+/// guard is asked no more, so it has to speak for every write of the flow: it does for one, straight to the field.
+fn unasked(lir: &Lir, places: &[Places]) -> Result<BTreeSet<RuleId>, Vec<Diag>> {
+    let (mut asks, mut found) = (BTreeSet::new(), Vec::new());
     for f in (0..id32(lir.flows.len())).map(FlowId) {
         let flow = lir.flow(f);
         let does = |s: &Stmt| {
@@ -189,8 +197,13 @@ fn unasked(lir: &Lir, places: &[Places]) -> Vec<Diag> {
             there.filter_map(|p| does(&p.hops, flow.field, &place.path)).next()
         };
         let asked = flow.edges.iter().filter(|e| e.by.is_some()).filter_map(|e| Some((e.via?, e.span)));
-        for (rule, span) in asked.collect::<BTreeMap<_, _>>() {
-            let rule = lir.rule(rule);
+        for (id, span) in asked.collect::<BTreeMap<_, _>>() {
+            let rule = lir.rule(id);
+            let guarded = rule.guards.iter().any(|g| g.kind == GuardKind::Edge);
+            if !guarded && rule.params.iter().any(|p| p.name == "by") {
+                asks.insert(id);
+                continue;
+            }
             let (mut writes, mut straight) = (0, true);
             if let Some(e) = rule.body.expr() {
                 walk::stmts(e, &mut |s| {
@@ -204,14 +217,13 @@ fn unasked(lir: &Lir, places: &[Places]) -> Vec<Diag> {
                     }
                 });
             }
-            let guarded = rule.guards.iter().any(|g| g.kind == GuardKind::Edge);
-            if writes > 1 || !straight || !guarded {
+            if !guarded || writes > 1 || !straight {
                 let what = "`by` on an edge of a rule that is not asked before its body for each write of the flow";
                 found.push(Diag::unsupported(span, what));
             }
         }
     }
-    found
+    if found.is_empty() { Ok(asks) } else { Err(found) }
 }
 
 fn places(
@@ -243,6 +255,8 @@ fn places(
         since: None,
         tag,
         tags: BTreeMap::new(),
+        legal: legal(m, at, &name, &edges),
+        forbids: None,
         moved: RuleId(0),
         changed: RuleId(0),
         expire: None,
@@ -263,9 +277,8 @@ fn places(
         p.since = Some((since, stay, stays));
         p.expire = Some(expire(m, at, &p, &info, shown, &status, clock)?);
     }
-    let legal = legal(m, at, &name, &edges);
-    p.moved = moved(m, at, &p, legal, clock);
-    p.changed = changed(m, at, &p, legal, clock);
+    p.moved = moved(m, at, &p, clock);
+    p.changed = changed(m, at, &p, clock);
     Ok(p)
 }
 
@@ -352,7 +365,13 @@ fn tags(m: &mut Making<'_>, at: At, p: &mut Places, depth: usize) -> FnId {
     let ty = p.by_key(LTy::Int);
     let (out, start) = at.var("found", at.e(ExprKind::MapOf(Vec::new()), ty));
     let mut stmts = vec![start];
-    stmts.extend(collect(m.lir, at, p, depth, at.local(&value), at.locals(&keys), &out));
+    let field = m.lir.flow(p.flow).field;
+    let put = |record: Expr, keys: Vec<Expr>| {
+        let LTy::Named(ty) = record.ty else { return Vec::new() };
+        let to = place(PlaceRoot::Local(out.0.clone()), vec![PlaceStep::MapKey(at.all_of(keys))], LTy::Int);
+        vec![at.assign(to, at.call_fn(p.tag, vec![field_of(m.lir, at, record, ty, field)], LTy::Int))]
+    };
+    stmts.extend(below(m.lir, at, p, depth, at.local(&value), at.locals(&keys), None, &put));
     stmts.push(at.ret(at.local(&out)));
     let body = at.value(stmts, out.1.clone());
     let params: Vec<Named> = std::iter::once(value).chain(keys).collect();
@@ -361,18 +380,24 @@ fn tags(m: &mut Making<'_>, at: At, p: &mut Places, depth: usize) -> FnId {
     f
 }
 
-fn collect(lir: &Lir, at: At, p: &Places, depth: usize, value: Expr, mut keys: Vec<Expr>, out: &Named) -> Vec<Stmt> {
-    let (Some(hop), Some(next)) = (p.hops.get(depth), p.types.get(depth + 1)) else {
-        let LTy::Named(record) = value.ty else { return Vec::new() };
-        let field = lir.flow(p.flow).field;
-        let read = field_of(lir, at, value, record, field);
-        let to = place(PlaceRoot::Local(out.0.clone()), vec![PlaceStep::MapKey(at.all_of(keys))], LTy::Int);
-        return vec![at.assign(to, at.call_fn(p.tag, vec![read], LTy::Int))];
-    };
+/// `does` with every record below `value`, which stands `depth` hops down behind `keys`, and with its own keys; with
+/// `only`, all the keys of one, with that record, if it is there.
+#[allow(clippy::too_many_arguments)] // Where it stands, and what it looks for.
+fn below(
+    lir: &Lir,
+    at: At,
+    p: &Places,
+    depth: usize,
+    value: Expr,
+    mut keys: Vec<Expr>,
+    only: Option<&[Expr]>,
+    does: &dyn Fn(Expr, Vec<Expr>) -> Vec<Stmt>,
+) -> Vec<Stmt> {
+    let (Some(hop), Some(next)) = (p.hops.get(depth), p.types.get(depth + 1)) else { return does(value, keys) };
     let part = named(&format!("part{depth}"), next.clone());
-    let below = |keys| collect(lir, at, p, depth + 1, at.local(&part), keys, out);
+    let below = |keys| below(lir, at, p, depth + 1, at.local(&part), keys, only, does);
     // One arm that goes on with the part a pattern finds, and one for everything else.
-    let only = |steps: Vec<PatStep>, path: PathStep, body: Vec<Stmt>, value: Expr| {
+    let matched = |steps: Vec<PatStep>, path: PathStep, body: Vec<Stmt>, value: Expr| {
         let bind = PatStep::Bind { name: part.0.clone(), path: vec![path], ty: part.1.clone() };
         let steps = steps.into_iter().chain([bind]).collect();
         let found = Arm { pat: Pat { steps }, value: at.value(body, LTy::Unit) };
@@ -387,6 +412,12 @@ fn collect(lir: &Lir, at: At, p: &Places, depth: usize, value: Expr, mut keys: V
         }
         Hop::MapValue => {
             let LTy::Map(k, _) = &value.ty else { return Vec::new() };
+            if let Some(key) = only.and_then(|all| all.get(keys.len())) {
+                let there = at.prim(Prim::MapHas, vec![value.clone(), key.clone()], LTy::Bool);
+                let (_, bind) = at.let_(&part.0, at.prim(Prim::MapIndex, vec![value, key.clone()], next.clone()));
+                keys.push(key.clone());
+                return vec![at.when(there, std::iter::once(bind).chain(below(keys)).collect())];
+            }
             let key = named(&format!("at{depth}"), (**k).clone());
             let all = at.prim(Prim::MapKeys, vec![value.clone()], LTy::list(key.1.clone()));
             let (_, bind) = at.let_(&part.0, at.prim(Prim::MapIndex, vec![value, at.local(&key)], next.clone()));
@@ -396,14 +427,14 @@ fn collect(lir: &Lir, at: At, p: &Places, depth: usize, value: Expr, mut keys: V
         Hop::Some => {
             let ty = lir.option_type;
             let tag = PatStep::Tag { path: Vec::new(), ty, tag: SOME_TAG };
-            only(vec![tag], PathStep::VariantField { ty, tag: SOME_TAG, index: 0 }, below(keys), value)
+            matched(vec![tag], PathStep::VariantField { ty, tag: SOME_TAG, index: 0 }, below(keys), value)
         }
         Hop::VariantField { tag, index } => {
             let LTy::Named(ty) = value.ty else { return Vec::new() };
             let is = PatStep::Tag { path: Vec::new(), ty, tag };
-            only(vec![is], PathStep::VariantField { ty, tag, index }, below(keys), value)
+            matched(vec![is], PathStep::VariantField { ty, tag, index }, below(keys), value)
         }
-        Hop::TupleItem(i) => only(Vec::new(), PathStep::TupleItem(i), below(keys), value),
+        Hop::TupleItem(i) => matched(Vec::new(), PathStep::TupleItem(i), below(keys), value),
     }
 }
 
@@ -444,16 +475,16 @@ fn unless_legal(at: At, legal: FnId, [from, to, via]: [Expr; 3]) -> Stmt {
     at.when(at.not(allowed), vec![at.s(StmtKind::Expr(at.fail("IllegalMove")))])
 }
 
-fn moved(m: &mut Making<'_>, at: At, p: &Places, legal: FnId, clock: Option<&Clock>) -> RuleId {
+fn moved(m: &mut Making<'_>, at: At, p: &Places, clock: Option<&Clock>) -> RuleId {
     let params = [named("at", p.key()), named("from", LTy::Int), named("to", LTy::Int), named("via", LTy::Int)];
     let [key, from, to, via] = [0, 1, 2, 3].map(|i| at.local(&params[i]));
-    let mut stmts = vec![unless_legal(at, legal, [from, to.clone(), via])];
+    let mut stmts = vec![unless_legal(at, p.legal, [from, to.clone(), via])];
     stmts.extend(stays(at, p, clock, key, to));
     let body = at.value(stmts, LTy::Unit);
     m.rule(at, &format!("{}_moved", p.name), &params, body)
 }
 
-fn changed(m: &mut Making<'_>, at: At, p: &Places, legal: FnId, clock: Option<&Clock>) -> RuleId {
+fn changed(m: &mut Making<'_>, at: At, p: &Places, clock: Option<&Clock>) -> RuleId {
     let all = p.by_key(LTy::Int);
     let params = [named("before", all.clone()), named("after", all), named("via", LTy::Int)];
     let [before, after, via] = [0, 1, 2].map(|i| at.local(&params[i]));
@@ -465,7 +496,7 @@ fn changed(m: &mut Making<'_>, at: At, p: &Places, legal: FnId, clock: Option<&C
     let (from, bind_from) = at.let_("from", was);
     let (from, to) = (at.local(&from), at.local(&to));
     let there = at.not(at.eq(from.clone(), at.int(ABSENT)));
-    let check = at.when(there, vec![unless_legal(at, legal, [from.clone(), to.clone(), via])]);
+    let check = at.when(there, vec![unless_legal(at, p.legal, [from.clone(), to.clone(), via])]);
     let differs = std::iter::once(check).chain(stays(at, p, clock, at.local(&key), to.clone())).collect();
     let mut stmts =
         vec![at.for_(&key, keys(&after), vec![bind_to, bind_from, at.when(at.not(at.eq(from, to)), differs)])];
@@ -477,6 +508,89 @@ fn changed(m: &mut Making<'_>, at: At, p: &Places, legal: FnId, clock: Option<&C
     }
     let body = at.value(stmts, LTy::Unit);
     m.rule(at, &format!("{}_changed", p.name), &params, body)
+}
+
+/// `fn (by, at, from, to, via) -> Bool` of one move and `fn (by, before, after, via) -> Bool` of those between two states, for
+/// the rules of `asks`: is there somebody in `by` of the edge who says no? Both read the world as it is, so they are asked
+/// before the write. A subject that fails says no.
+fn forbids(m: &mut Making<'_>, p: &Places, asks: &BTreeSet<RuleId>) -> Option<(FnId, FnId)> {
+    let at = m.at(m.lir.flow(p.flow).info.span, "flow");
+    let edges = m
+        .lir
+        .flow(p.flow)
+        .edges
+        .iter()
+        .filter_map(|e| Some((e.from, e.to, e.via.filter(|r| asks.contains(r))?, e.by?)));
+    let edges: Vec<_> = edges.collect();
+    let by = named("by", m.lir.func(edges.first()?.3.f).params.first()?.ty.clone());
+    let key = named("at", p.key());
+    let [from, to, via] = ["from", "to", "via"].map(|name| named(name, LTy::Int));
+
+    let (no, start) = at.var("no", at.bool(false));
+    let (parts, mut stmts) = (parts(p), vec![start]);
+    for (a, b, rule, who) in edges {
+        let is = |x: &Named, n: u32| at.eq(at.local(x), at.int(n));
+        let moves = at.logic(Logic::And, is(&from, a), is(&to, b));
+        let says_no = |row: Option<Expr>| {
+            let args = std::iter::once(at.local(&by)).chain(row).collect();
+            let value = Box::new(at.call_fn(who.f, args, LTy::Bool));
+            let yes = at.e(ExprKind::Else { value, fallback: Box::new(at.bool(false)), unwrap: false }, LTy::Bool);
+            vec![at.assign(place(PlaceRoot::Local(no.0.clone()), Vec::new(), LTy::Bool), at.not(yes))]
+        };
+        let asked = if who.takes_row {
+            let keys = at.locals(&parts);
+            let row = |row: Expr, _: Vec<Expr>| says_no(Some(row));
+            let there = below(m.lir, at, p, 0, at.state(p.state, &p.types[0]), Vec::new(), Some(&keys), &row);
+            vec![at.s(StmtKind::Expr(apart(at, &key, &parts, at.value(there, LTy::Unit))))]
+        } else {
+            says_no(None)
+        };
+        stmts.push(at.when(at.logic(Logic::And, moves, is(&via, rule.0)), asked));
+    }
+    stmts.push(at.ret(at.local(&no)));
+    let params = [by.clone(), key.clone(), from.clone(), to.clone(), via.clone()];
+    let one = m.func(at, &format!("{}_forbids", p.name), &params, at.value(stmts, LTy::Bool));
+
+    let all = p.by_key(LTy::Int);
+    let (before, after) = (named("before", all.clone()), named("after", all));
+    let was = at.prim(Prim::MapGet, vec![at.local(&before), at.local(&key)], LTy::option(LTy::Int));
+    let was = at.if_some(m.lir.option_type, was, "tag", at.local(&named("tag", LTy::Int)), at.int(ABSENT));
+    let (_, bind_from) = at.let_(&from.0, was);
+    let (_, bind_to) = at.let_(&to.0, at.prim(Prim::MapIndex, vec![at.local(&after), at.local(&key)], LTy::Int));
+    let [a, b] = [&from, &to].map(|x| at.local(x));
+    let moves = at.logic(Logic::And, at.not(at.eq(a.clone(), at.int(ABSENT))), at.not(at.eq(a.clone(), b.clone())));
+    let legal = at.call_fn(p.legal, vec![a.clone(), b.clone(), at.local(&via)], LTy::Bool);
+    let no = at.call_fn(one, vec![at.local(&by), at.local(&key), a, b, at.local(&via)], LTy::Bool);
+    let asked = vec![at.when(at.not(legal), vec![at.ret(at.bool(false))]), at.when(no, vec![at.ret(at.bool(true))])];
+    let keys = at.prim(Prim::MapKeys, vec![at.local(&after)], LTy::list(p.key()));
+    let body = vec![at.for_(&key, keys, vec![bind_from, bind_to, at.when(moves, asked)]), at.ret(at.bool(false))];
+    let any = m.func(at, &format!("{}_forbids_any", p.name), &[by, before, after, via], at.value(body, LTy::Bool));
+    Some((one, any))
+}
+
+/// A name for each key on the way to a place.
+fn parts(p: &Places) -> Vec<Named> {
+    (0..).zip(p.keys(p.hops.len())).map(|(i, t): (u32, _)| named(&format!("key{i}"), t)).collect()
+}
+
+/// `body`, with the keys that `key` is made of under the names of `parts`.
+fn apart(at: At, key: &Named, parts: &[Named], body: Expr) -> Expr {
+    match parts {
+        [] => body,
+        [one] => {
+            let (_, bind) = at.let_(&one.0, at.local(key));
+            at.value(vec![bind, at.s(StmtKind::Expr(body))], LTy::Unit)
+        }
+        _ => {
+            let bind = |(i, (name, ty)): (u32, &Named)| PatStep::Bind {
+                name: name.clone(),
+                path: vec![PathStep::TupleItem(i)],
+                ty: ty.clone(),
+            };
+            let pat = Pat { steps: (0..).zip(parts).map(bind).collect() };
+            at.choose(at.local(key), vec![Arm { pat, value: body }])
+        }
+    }
 }
 
 /// The rule of a flow's deadlines: `Life(at, to: Expired)`. It is one of the flow's own module, so that a trace shows it so.
@@ -491,10 +605,9 @@ fn expire(
 ) -> Result<RuleId, Diag> {
     let flow = m.lir.flow(p.flow);
     let (record, field) = (flow.record, flow.field);
-    let keys = p.keys(p.hops.len());
     let to = named("to", status.clone());
     let key = named("at", p.key());
-    let single: Vec<Named> = (0..).zip(&keys).map(|(i, t): (u32, _)| named(&format!("key{i}"), t.clone())).collect();
+    let single = parts(p);
     let mut from_key = at.locals(&single).into_iter();
     let mut steps = Vec::new();
     for (hop, ty) in p.hops.iter().zip(&p.types) {
@@ -513,23 +626,8 @@ fn expire(
     let mut stmts = vec![write];
     stmts.extend(stays(at, p, Some(clock), at.local(&key), tag));
     let body = at.value(stmts, LTy::Unit);
-    let (params, body) = match keys.len() {
-        0 => (vec![to], body),
-        1 => {
-            let (_, bind) = at.let_(&single[0].0, at.local(&key));
-            (vec![key, to], at.value(vec![bind, at.s(StmtKind::Expr(body))], LTy::Unit))
-        }
-        _ => {
-            let bind = |(i, (name, ty)): (u32, &Named)| PatStep::Bind {
-                name: name.clone(),
-                path: vec![PathStep::TupleItem(i)],
-                ty: ty.clone(),
-            };
-            let pat = Pat { steps: (0..).zip(&single).map(bind).collect() };
-            let body = at.choose(at.local(&key), vec![Arm { pat, value: body }]);
-            (vec![key, to], body)
-        }
-    };
+    let params = if single.is_empty() { vec![to] } else { vec![key.clone(), to] };
+    let body = apart(at, &key, &single, body);
     let r = m.rule(at, &name, &params, body);
     let module = m.lir.modules[info.module.0 as usize].name.clone();
     let made = &mut m.lir.rules[r.index()].info;
@@ -594,14 +692,16 @@ pub(super) fn guard_writes(m: &mut Making<'_>, places: &mut [Places]) {
     if places.is_empty() {
         return;
     }
-    let (kept, was) = (m.unused("kept"), m.unused("was"));
+    let (kept, was, no) = (m.unused("kept"), m.unused("was"), m.unused("no"));
     for r in 0..m.lir.rules.len() {
         if m.lir.rules[r].info.module == m.module || places.iter().any(|p| p.expire == Some(RuleId(id32(r)))) {
             continue;
         }
         let Body::Expr(e) = &mut m.lir.rules[r].body else { continue };
         let mut body = std::mem::replace(e, Expr::new(ExprKind::Unit, LTy::Unit, e.span));
-        Writes { m, places, via: id32(r), kept: kept.clone(), was: was.clone(), names: 0 }.expr(&mut body);
+        let by = m.lir.rules[r].params.iter().find(|p| p.name == "by").map(|p| named("by", p.ty.clone()));
+        let [kept, was, no] = [&kept, &was, &no].map(String::clone);
+        Writes { m, places, via: id32(r), by, kept, was, no, names: 0 }.expr(&mut body);
         m.lir.rules[r].body = Body::Expr(body);
     }
 }
@@ -610,9 +710,12 @@ struct Writes<'a, 'b> {
     m: &'a mut Making<'b>,
     places: &'a mut [Places],
     via: u32,
+    /// Its caller, where it names one.
+    by: Option<Named>,
     /// The beginnings of the names it gives, and how many it gave.
     kept: String,
     was: String,
+    no: String,
     names: u32,
 }
 
@@ -675,6 +778,8 @@ impl Writes<'_, '_> {
         if let StmtKind::Mutate { op: Prim::MapRemove, args, .. } = &s.kind {
             path.extend(args.first().cloned().map(PlaceStep::MapKey));
         }
+        // What the write puts there, now that it runs only once. Taking an entry out moves nothing.
+        let new = if let StmtKind::Assign { value, .. } = &s.kind { Some(value.clone()) } else { None };
         let mut after = Vec::new();
         for (i, what) in found {
             self.names += 1;
@@ -684,6 +789,13 @@ impl Writes<'_, '_> {
                 Does::Around(_) => (Does::Around(path.len()), self.read(at, state, &path)),
             };
             let via = at.int(self.via);
+            // Asked before the write, of the world as it is, and said after it: that the place is not there comes first.
+            let asks = self.places[i].forbids.zip(self.by.as_ref().map(|by| at.local(by))).zip(new.clone());
+            let mut say = |asked: Expr, out: &mut Vec<Stmt>| {
+                let (no, bind) = at.let_(&format!("{}{}", self.no, self.names), asked);
+                out.push(bind);
+                after.push(at.when(at.local(&no), vec![at.s(StmtKind::Expr(at.fail("Forbidden")))]));
+            };
             match does {
                 Does::Moves => {
                     let p = &self.places[i];
@@ -693,7 +805,13 @@ impl Writes<'_, '_> {
                     let there = at.e(ExprKind::Else { value, fallback, unwrap: false }, LTy::Int);
                     let (from, bind) = at.let_(&was, there);
                     out.push(bind);
-                    let args = vec![at.all_of(keys(&path)), at.local(&from), tag, via];
+                    let key = at.all_of(keys(&path));
+                    if let Some((((one, _), by), new)) = asks {
+                        let to = at.call_fn(p.tag, vec![new], LTy::Int);
+                        let args = vec![by, key.clone(), at.local(&from), to, via.clone()];
+                        say(at.call_fn(one, args, LTy::Bool), out);
+                    }
+                    let args = vec![key, at.local(&from), tag, via];
                     after.push(at.s(StmtKind::Expr(at.call_rule(p.moved, args, LTy::Unit))));
                 }
                 Does::Around(depth) => {
@@ -707,6 +825,11 @@ impl Writes<'_, '_> {
                     let all = at.e(kind, ty);
                     let (before, bind) = at.let_(&was, all.clone());
                     out.push(bind);
+                    if let Some((((_, any), by), new)) = asks {
+                        let args = std::iter::once(new).chain(keys(&path)).collect();
+                        let args = vec![by, at.local(&before), at.call_fn(f, args, all.ty.clone()), via.clone()];
+                        say(at.call_fn(any, args, LTy::Bool), out);
+                    }
                     let args = vec![at.local(&before), all, via];
                     after.push(at.s(StmtKind::Expr(at.call_rule(p.changed, args, LTy::Unit))));
                 }

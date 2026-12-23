@@ -12,6 +12,7 @@ mod handler;
 mod kind;
 mod label;
 mod note;
+mod rows;
 
 pub use app::*;
 pub use check::*;
@@ -24,6 +25,7 @@ pub use handler::*;
 pub use kind::*;
 pub use label::*;
 pub use note::*;
+pub use rows::*;
 
 use crate::core::Core;
 use crate::expr::Lambda;

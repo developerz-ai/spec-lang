@@ -75,6 +75,9 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     let read = if handlers.len() == own.first_handler.index() { prog.pretends.len() } else { 0 };
     let pretends = each(&mut errors, read, |i| handlers::lower_pretend(&mut low, ir::PretendId(i), &handlers));
     let flows = each(&mut errors, prog.flows.len(), |i| flows::lower_flow(&mut low, ir::FlowId(i)));
+    let asks = (0..).map(ir::StateId).zip(&prog.states).filter(|(_, s)| !s.access.is_empty());
+    let rows = asks.map(|(state, s)| Rows { state, grants: s.access.clone() }).collect();
+    let queries = (0..).map(ir::FnId).zip(&prog.fns).filter(|(_, f)| !f.access.is_empty()).map(|(id, _)| id).collect();
     let tests = each(&mut errors, prog.tests.len(), |i| checks::lower_test(&mut low, ir::TestId(i)));
     let laws = each(&mut errors, prog.laws.len(), |i| checks::lower_law(&mut low, ir::LawId(i)));
     let checks = checks::checks(&mut low).unwrap_or_else(|d| {
@@ -146,6 +149,8 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         events,
         // The lowering takes no form yet that would fill these.
         flows,
+        rows,
+        queries,
         kernel: None,
         durations: Vec::new(),
         patterns: Vec::new(),

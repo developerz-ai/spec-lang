@@ -3,7 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::{Brand, LibPath};
+use spec_lang_ir::{Brand, LibPath, RuleId};
 use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::node::{ExprKind, PatStep};
 use spec_lang_lir::{Body, DTy, Given, LTy, Lir, Prim, TypeDef};
@@ -471,6 +471,59 @@ test asked = {
     };
     assert_eq!(kinds("close"), [Access, Edge, Guard]);
     assert_eq!(kinds("reopen"), []);
+    green(&l);
+}
+
+/// `crash` of core is no rule that the program calls: a law says that one may come, also where nothing waits.
+#[test]
+fn a_law_that_traces_a_crash_meets_one_where_nothing_waits() {
+    let of = |says: &str| {
+        let head =
+            "state n: Int = 0;\nrule put(x: Int) = { n = x; }\nlaw kept(t: Trace[put | crash]) = t.steps.all(s => ";
+        lir(&format!("{head}{says});")).1
+    };
+    let l = of("s.event.is(put(_)) or s.event.is(crash()) and s.before.n == s.after.n");
+    let named = |rules: &[RuleId]| rules.iter().map(|r| l.rule(*r).info.qualified.clone()).collect::<Vec<_>>();
+    assert_eq!((named(&l.laws[0].traced), l.laws[0].crash), (vec!["m.put".to_string()], true));
+    green(&l);
+    let never = of("not s.event.is(crash())");
+    let came = eval::run_all(&never, Config { jobs: 1, ..Config::default() });
+    assert_eq!(came.iter().map(|c| c.status).collect::<Vec<_>>(), [Status::Fail]);
+}
+
+/// Who may write a row is asked before the write, for the caller of a rule that names none too, and a function with an
+/// `@access` has its caller's rows in a local, which what it calls takes. Nothing is asked where nobody calls.
+#[test]
+fn whose_rows_they_are_is_asked_before_a_write_and_of_an_answer() {
+    let (_, l) = lir("type Note(owner: Int, text: Int);
+@access(owner -> all)
+state notes: Map[Int, Note];
+rule blank(id: Int) = { notes[id].text = 0; }
+@access(true)
+rule write(by: Int, id: Int) = { notes[id] = Note(owner: by, text: id); }
+@access(true)
+rule blank_mine(by: Int, id: Int) = { blank(id); }
+fn total() -> Int = notes.values.map(it.text).sum();
+@access(by > 0)
+fn sum(by: Int) -> Int = [1].map(it * total()).sum();
+test asked = {
+  write(1, id: 5);
+  write(2, id: 6);
+  write(2, id: 5) -> fail Missing;
+  blank_mine(2, id: 5) -> fail Missing;
+  sum(1) -> 5;
+  sum(0) -> fail NotFound;
+  total() -> 11;
+  blank(5);
+  blank_mine(2, id: 6);
+  total() -> 0;
+}");
+    let names = |infos: Vec<&spec_lang_lir::Info>| infos.into_iter().map(|i| i.name.clone()).collect::<Vec<_>>();
+    let made = names(l.rules.iter().map(|r| &r.info).filter(|i| i.qualified.starts_with("kernel.")).collect());
+    assert_eq!(made, ["m_blank_for"]);
+    let asked = l.fns.iter().map(|f| &f.info).filter(|i| i.qualified.starts_with("kernel."));
+    let seen: Vec<String> = names(asked.collect()).into_iter().filter(|n| n.ends_with("_seen")).collect();
+    assert_eq!(seen, ["m_notes_seen", "m_total_seen"]);
     green(&l);
 }
 

@@ -29,9 +29,13 @@ pub(crate) fn unread(p: &Program, out: &mut Vec<Diag>) {
             DeclRef::Rule(r) if p.rule(*r).body.foreign().is_none() => &p.rule(*r).params[..],
             _ => &[],
         };
-        let on_edge = matches!(d, DeclRef::Rule(r) if asked_on_an_edge(p, *r));
+        let asked = match d {
+            DeclRef::Rule(r) => asked_on_an_edge(p, *r) || !p.rows_asked(*d).is_empty(),
+            DeclRef::Fn(f) => !p.func(*f).access.is_empty() && !p.rows_asked(*d).is_empty(),
+            _ => false,
+        };
         // What a parameter that is a place becomes, the caller reads; an owned value ends here, which `own` says.
-        let looked_at = |x: &&Param| matches!(x.mode, Mode::Val | Mode::Ref) && !(on_edge && x.name == CALLER);
+        let looked_at = |x: &&Param| matches!(x.mode, Mode::Val | Mode::Ref) && !(asked && x.name == CALLER);
         for x in params.iter().filter(looked_at) {
             let Some(at) = binder(p, x.span, &x.name) else { continue };
             if !read.contains(&word(at)) {

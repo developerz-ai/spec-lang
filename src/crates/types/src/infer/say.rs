@@ -30,6 +30,8 @@ pub(super) enum Why<'p> {
         name: &'p str,
         by: &'p str,
     },
+    /// Who calls, for the rows of this state.
+    Caller(&'p str),
     /// `if`, `while`, a claim, a law: what is a `Bool`.
     Truth(&'static str),
     /// A side of `and`, `or`, `implies`, `not`.
@@ -76,6 +78,7 @@ impl Why<'_> {
             Why::Field { name, of } => format!("the field `{name}` of `{of}` has another type"),
             Why::Noted { name, of } => format!("the note `{of}` takes another type for `{name}`"),
             Why::Told { name, by } => format!("the event `{by}` tells its `{name}` as another type"),
+            Why::Caller(state) => format!("the `@access` of `{state}` asks about a caller of another type"),
             Why::Truth(what) => format!("{what} is a Bool"),
             Why::Logic(op) => format!("`{op}` is about Bools"),
             Why::Operand(op) => format!("`{}` takes two values of one type", symbol(op)),

@@ -3,7 +3,7 @@
 //!
 //! | Of | Gives | A check should |
 //! |---|---|---|
-//! | [`changes`] | a `fn` or a `rule` with one thing in it another | fail |
+//! | [`changes`] | a `fn`, a `rule`, a `flow` or the `@access` of a `state` with one thing in it another | fail |
 //! | [`repairs`] | those of them that could mend a mistake | turn green |
 //! | [`denials`] | a test, a law or a claim that asks for the opposite | fail: else it never came to that place |
 //! | [`constants`] | a body with a constant in the place of one expression | turn green where the mistake is |
@@ -59,6 +59,8 @@ pub enum Op {
     StatementGone,
     /// An `@edge` that is not there: a move less that is legal.
     EdgeGone,
+    /// What somebody may do with the rows of a state: more, or less.
+    Grant,
     /// The opposite of what a check asks for.
     Denial,
     /// A constant for whatever an expression gives.
@@ -83,6 +85,7 @@ impl Op {
             Op::GuardOrder => "guard order",
             Op::StatementGone => "statement gone",
             Op::EdgeGone => "edge gone",
+            Op::Grant => "grant",
             Op::Denial => "denial",
             Op::Constant => "constant",
         }

@@ -1,0 +1,47 @@
+// Rows are written for whoever called, also in a step of a task that names no caller and in a place that is lent.
+
+type Person = Ann | Bob;
+type Note(owner: Person, text: Int);
+
+@access(owner -> all)
+state notes: Map[1..=4, Note];
+
+@access(true)
+rule write(by: Person, id: 1..=4, text: Int) = {
+  notes[id] = Note(owner: by, text: text);
+}
+
+rule blank(id: 1..=4) = {
+  notes[id].text = 0;
+}
+
+// Each step is a commit of its own, and done for whoever called the task.
+@access(true)
+task blank_each(by: Person, a: 1..=4, b: 1..=4) = {
+  blank(a);
+  blank(b);
+}
+
+rule add(to: mut Int, n: Int) = {
+  to = to + n;
+}
+
+@access(true)
+rule raise(by: Person, id: 1..=4) = {
+  add(mut notes[id].text, n: 1);
+}
+
+test a_step_of_a_task_is_done_for_who_called = {
+  write(Ann, id: 1, text: 5);
+  write(Bob, id: 2, text: 6);
+  blank_each(Ann, a: 1, b: 2) -> fail Missing;
+  assert notes.values.map(it.text) == [0, 6];
+}
+
+test a_place_is_lent_by_who_may_write_it = {
+  write(Ann, id: 1, text: 5);
+  raise(Bob, id: 1) -> fail Missing;
+  assert notes[1].text == 5;
+  raise(Ann, id: 1);
+  assert notes[1].text == 6;
+}
