@@ -140,6 +140,10 @@ note cpu(least: Decimal, most: Decimal);
 @allows(service)
 note memory(least: Int, most: Int);
 
+@why("what whoever asks is promised: this share of the requests of any such span is answered")
+@allows(service)
+note slo(availability: 0%..=100%, over: Time where self > 0s);
+
 @uses(cluster.read)
 handler cluster {
   @why("requests in a second")
@@ -188,6 +192,11 @@ kind service(data: List[Field]) {
     ),
     over: over,
   );
+
+  @when(given(slo))
+  @why("whether the span that ends now is as `@slo` promises")
+  @uses(cluster.read)
+  pub fn holds_slo() -> Bool = this.failing(over: slo.over) <= 100% - slo.availability;
 }
 
 @why("who may call whom; what it does not name is denied")

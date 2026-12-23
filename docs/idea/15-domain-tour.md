@@ -6,7 +6,7 @@ Every program is rules over state, plus tasks where it must wait on the outside 
 
 Three questions per domain: what is **derived** (never written), what stays **foreign** (reached by contract, evidence `assumed`), and what is **hard**. No backend for the targets named here exists.
 
-Eight longer programs are in [24](24-examples.md): [seats](24-examples.md#seats-pure-logic-scenarios-laws), [todo](24-examples.md#todo-a-web-feature), [movement](24-examples.md#game-movement), [k8s service](24-examples.md#kubernetes-service), [PID](24-examples.md#pid-controller), [page allocator](24-examples.md#kernel-page-allocator), [B-tree + WAL](24-examples.md#b-tree-page-and-wal), [webhooks](24-examples.md#webhooks-tasks-retries-signing). Games are covered in [13](13-games.md), kernels and databases in [14](14-systems.md).
+Longer programs are in [24](24-examples.md): [seats](24-examples.md#seats-pure-logic-scenarios-laws), [todo](24-examples.md#todo-a-web-feature), [movement](24-examples.md#game-movement), [k8s service](24-examples.md#kubernetes-service), [PID](24-examples.md#pid-controller), [page allocator](24-examples.md#kernel-page-allocator), [B-tree + WAL](24-examples.md#b-tree-page-and-wal), [webhooks](24-examples.md#webhooks-tasks-retries-signing), [rate limiter](24-examples.md#rate-limiter-a-window-that-slides), [shopping cart](24-examples.md#shopping-cart-stock-that-is-held), [feature flag](24-examples.md#feature-flag-a-rollout-that-never-takes-back), [audit log](24-examples.md#audit-log-a-change-shows), [leader lease](24-examples.md#leader-lease-one-at-a-time). Games are covered in [13](13-games.md), kernels and databases in [14](14-systems.md).
 
 ## Web: pay for an order
 

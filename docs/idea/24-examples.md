@@ -445,7 +445,7 @@ use infra;
 @memory(least: 256MiB, most: 512MiB)
 @ready(notice: 10s, start: 20s)
 @drain(30s)
-@slo(p99(latency) <= 200ms, availability >= 99.9%)
+@slo(availability: 99.9%, over: 30d)
 service Api(image: Text = "api", @secret db: Url, port: 1..=65_535 = 8080);
 
 network Edge = [("internet", "gateway"), ("gateway", Api.name), (Api.name, "postgres")];
@@ -460,6 +460,7 @@ test survives_node_loss = {
   clock.advance(60s);
   assert Api.failing(over: 60s) == 6.25%;
   assert Api.failing(over: 50s) == 0%;
+  assert Api.holds_slo();
 }
 
 @why("a new version of the machine: what is under way there is ended first")
@@ -479,7 +480,7 @@ What a lost node costs is easy to guess wrong. `Api.failing(over: 60s) < 0.1%` l
 
 A node that is taken away on purpose is another matter: nobody asks its pods any more, and `@drain` lets them end what they have begun. One that dies ends nothing.
 
-`@cpu` and `@memory` are said for the cluster and change nothing in a test. Refused today: `@slo`, because nothing here measures a latency, and a size as `256MiB` in a note. Without these the program runs: [`vocab-infra-cluster`](../../src/corpus/vocab-infra-cluster/shop.slg) has the same service.
+A month may bear it all the same: `@slo` promises 99.9% of thirty days, which leaves 43 minutes in which nobody is answered. Nothing here measures a latency, so none is promised. `@cpu` and `@memory` are said for the cluster and change nothing in a test.
 
 ## PID controller
 
@@ -665,6 +666,270 @@ law durable(t: Trace[put | commit | evict | crash]) =
   t.states.all(s => s.acked.all(tx => Commit(tx) in recover(s.wal.disk)));
 ```
 
+## Rate limiter: a window that slides
+
+```slg
+const MOST: Int = 5;
+const WINDOW: Time = 1min;
+
+state recent: Map[Id[Client], List[Time]];
+
+const ana: Id[Client] = Id(1);
+const bob: Id[Client] = Id(2);
+
+fn still_counts(calls: List[Time], at: Time) -> List[Time] = calls.filter(it + WINDOW > at);
+
+@why("a client that asks too often is told so, before it costs anybody anything")
+@uses(recent[by].write, clock.read)
+@guard(still_counts(recent[by] else [], at: now()).size < MOST else TooMany)
+pub rule ask(by: Id[Client]) = {
+  recent[by] = still_counts(recent[by] else [], at: now()) + [now()];
+}
+
+@why("the window slides: whichever minute somebody looks at, it has no more than five")
+law five_in_any_minute(t: Trace[ask], by: Id[Client]) = {
+  let let_in = t.steps.filter(it.event.by == by and it.reply.is(Ok(_))).map(it.at);
+  return let_in.all(end => let_in.filter(end - WINDOW < it <= end).size <= MOST);
+}
+
+@why("nothing is kept that no longer counts, or the list would grow for ever")
+law it_forgets(t: Trace[ask]) =
+  t.steps.all(s => s.reply.is(Ok(_)) implies s.after[s.event.by].size <= MOST);
+
+@given(clock.at(59s))
+test a_full_minute_begins_nothing_anew = {
+  for _ in 1..=MOST { ask(ana); }
+  ask(ana) -> fail TooMany;
+  ask(bob);
+  clock.advance(1s);
+  ask(ana) -> fail TooMany;
+  clock.advance(59s);
+  ask(ana);
+}
+```
+
+Without the line `@guard(still_counts(recent[by] else [], at: now()).size < MOST else TooMany)`, `five_in_any_minute` is false: a sixth call is let through. A counter that starts again every full minute is the usual mistake: it lets ten calls through in two seconds, five before the minute and five after it. The test begins one second before a full minute, so it finds that every time; the random traces of the law find it only with some seeds.
+
+## Shopping cart: stock that is held
+
+```slg
+type Count = Int where self >= 1;
+type Line(by: Id[User], item: Id[Item]);
+
+state stock: Map[Id[Item], Int where self >= 0];
+state carts: Map[Line, Count];
+state sold: Map[Id[Item], Count];
+
+const ana: Id[User] = Id(1);
+const bob: Id[User] = Id(2);
+const lamp: Id[Item] = Id(7);
+
+@why("what lies in a cart is nobody else's to buy")
+@uses(stock[item].write, carts[Line(by, item: item)].write)
+@guard((stock[item] else 0) >= n else SoldOut)
+pub rule put(by: Id[User], item: Id[Item], n: Count) = {
+  let line = Line(by, item: item);
+  stock[item] = stock[item] - n;
+  carts[line] = (carts[line] else 0) + n;
+}
+
+@why("what somebody puts back can be bought again")
+@uses(stock[item].write, carts[Line(by, item: item)].write)
+@guard(Line(by, item: item) in carts else NotInCart)
+pub rule put_back(by: Id[User], item: Id[Item]) = {
+  let line = Line(by, item: item);
+  stock[item] = (stock[item] else 0) + carts[line];
+  carts.remove(line);
+}
+
+@why("a cart is paid as a whole, and is empty then")
+@uses(carts.write, sold.write)
+@guard(carts.keys.any(it.by == by) else Empty)
+pub rule pay(by: Id[User]) = {
+  for e in carts.entries.filter(it.key.by == by) {
+    sold[e.key.item] = (sold[e.key.item] else 0) + e.value;
+    carts.remove(e.key);
+  }
+}
+
+@why("each lamp is on the shelf, in one cart or sold: none is lost, and none is there twice")
+law every_piece_is_somewhere(t: Trace[put | put_back | pay], item: Id[Item]) =
+  t.states
+    .map(w => (w.stock[item] else 0)
+      + (w.sold[item] else 0)
+      + w.carts.entries.filter(it.key.item == item).sum(it.value))
+    .distinct().size == 1;
+
+@given(stock -> Map(lamp -> 2))
+test the_last_two = {
+  put(ana, item: lamp, n: 2);
+  put(bob, item: lamp, n: 1) -> fail SoldOut;
+  put_back(ana, item: lamp);
+  put(bob, item: lamp, n: 1);
+  pay(bob);
+  pay(bob) -> fail Empty;
+  assert stock[lamp] == 1 and sold[lamp] == 1 and carts == Map();
+}
+```
+
+Without the line `carts.remove(line);`, `every_piece_is_somewhere` is false: what was put back is on the shelf and in the cart. The law says nothing of `put`, `put_back` or `pay`; it counts pieces, so it holds a rule that somebody adds later to the same.
+
+## Feature flag: a rollout that never takes back
+
+```slg
+state shares: Map[Text, 0..=100];
+
+@why("a user stands at the same place each time, and at another one for another flag")
+fn place(flag: Text, user: Id[User]) -> 0..=99 =
+  "{flag} {user}".bytes.fold(7, (n, b) => (n * 31 + b) mod 1_000_003) mod 100;
+
+@why("a flag that nobody knows is off")
+fn is_on(flag: Text, user: Id[User]) -> Bool = place(flag, user: user) < (shares[flag] else 0);
+
+@why("more and more users get it, and nobody loses it on the way")
+@uses(shares[flag].write)
+@guard(to > (shares[flag] else 0) else Narrower)
+pub rule widen(flag: Text, to: 0..=100) = {
+  shares[flag] = to;
+}
+
+@why("when it goes wrong it is off for everybody at once")
+@uses(shares[flag].write)
+pub rule stop(flag: Text) = {
+  shares.remove(flag);
+}
+
+law who_has_it_keeps_it(t: Trace[widen], flag: Text, user: Id[User]) =
+  t.steps.all(s => place(flag, user: user) < (s.before.shares[flag] else 0) implies
+    place(flag, user: user) < (s.after.shares[flag] else 0));
+
+test a_tenth_and_then_everybody = {
+  widen("dark", to: 10);
+  assert (1..=1000).filter(is_on("dark", user: Id(it))).size in 80..=120;
+  widen("dark", to: 5) -> fail Narrower;
+  widen("dark", to: 100);
+  assert (1..=1000).all(is_on("dark", user: Id(it))) and not is_on("light", user: Id(1));
+  stop("dark");
+  assert not is_on("dark", user: Id(1));
+}
+```
+
+Without the line `@guard(to > (shares[flag] else 0) else Narrower)`, `who_has_it_keeps_it` is false. Drawing a random number for each request, as in `random.int(0..=99) < 10`, gives a tenth of the requests the new page and every user both: `place` is a function of the user, and the law could not be written of the other.
+
+## Audit log: a change shows
+
+```slg
+type Entry(who: Id[User], did: Text, before: Int);
+
+state log: List[Entry];
+
+const ana: Id[User] = Id(1);
+
+@why("a mark of an entry and, by its `before`, of all that stand before it")
+fn mark(e: Entry) -> Int =
+  "{e}".bytes.fold(1, (n, b) => (n * 257 + b) mod 2_305_843_009_213_693_951);
+
+fn mark_of(entries: List[Entry]) -> Int = if entries == [] then 0 else mark(entries.last);
+
+fn with_next(entries: List[Entry], who: Id[User], did: Text) -> List[Entry] =
+  entries + [Entry(who, did: did, before: mark_of(entries))];
+
+@why("what was done is written down once; the mark is given to somebody who does not keep the log")
+@uses(log.write)
+pub rule note(by: Id[User], did: Text) -> Int = {
+  log = with_next(log, who: by, did: did);
+  return mark_of(log);
+}
+
+@why("whether this is the log that had this mark")
+fn is_whole(entries: List[Entry], seal: Int) -> Bool = {
+  if mark_of(entries) != seal { return false; }
+  return (0..<entries.size).all(i => entries[i].before == mark_of(entries.take(i)));
+}
+
+@why("an entry stays as it is and where it is, whichever rule comes")
+law nothing_is_changed(t: Trace[log]) =
+  t.steps.all(s => s.after.log.take(s.before.log.size) == s.before.log);
+
+@why("whoever changes an entry behind our back is found out by the mark of the last one")
+law a_change_shows(all: List[Text], at: 0..=9, did: Text) = {
+  let kept = all.fold([], (entries, x) => with_next(entries, who: ana, did: x));
+  let changed = kept.take(at) + kept.drop(at).take(1).map(it.with(did: did)) + kept.drop(at + 1);
+  return changed == kept or not is_whole(changed, seal: mark_of(kept));
+}
+
+test one_that_is_missing_shows = {
+  note(ana, did: "took 10 out");
+  let seal = note(ana, did: "locked up");
+  assert is_whole(log, seal: seal) and not is_whole(log.drop(1), seal: seal);
+}
+```
+
+Without the line `if mark_of(entries) != seal { return false; }`, `a_change_shows` is false: nothing stands behind the last entry, so only the mark that somebody else keeps can tell. `mark` finds a mistake and a careless hand. Whoever means harm can work out a text with the same mark; against them it has to be a hash made for that, as SHA-256, which a program reaches as `foreign`.
+
+## Leader lease: one at a time
+
+```slg
+const LEASE: Time = 10s;
+
+@why("who leads, from when and until when: whoever has not heard more stops by itself at `until`")
+type Lease(node: Id[Node], since: Time, until: Time);
+
+state lease: Lease = Lease(Id(0), since: 0s, until: 0s);
+state told: Map[Id[Node], Lease];
+
+const a: Id[Node] = Id(1);
+const b: Id[Node] = Id(2);
+
+@why("only when the lease of the last one is over, whether that one has gone or only cannot be heard")
+@uses(lease.write, told[node].write, clock.read)
+@guard(now() >= lease.until else Led)
+pub rule stand(node: Id[Node]) = {
+  lease = Lease(node, since: now(), until: now() + LEASE);
+  told[node] = lease;
+}
+
+@why("whoever leads goes on, if it asks in time")
+@uses(lease.write, told[node].write, clock.read)
+@guard(lease.node == node and lease.since <= now() < lease.until else Over)
+pub rule renew(node: Id[Node]) = {
+  lease.until = now() + LEASE;
+  told[node] = lease;
+}
+
+@why("nobody has to wait for a node that says it goes")
+@uses(lease.write, told[node].write, clock.read)
+@guard(lease.node == node and lease.since <= now() < lease.until else Over)
+pub rule resign(node: Id[Node]) = {
+  lease.until = now();
+  told.remove(node);
+}
+
+law it_ends_after_it_began(t: Trace[stand | renew | resign]) =
+  t.states.all(w => w.lease.since <= w.lease.until);
+
+@why("what a node was told before is over when the next one begins, so no two lead at once")
+law one_at_a_time(t: Trace[stand | renew | resign]) =
+  t.states.all(w => w.told.values.all(it == w.lease or it.until <= w.lease.since));
+
+@given(clock.at(0s))
+test the_next_one_waits_for_the_end = {
+  stand(a);
+  stand(b) -> fail Led;
+  clock.advance(9s);
+  renew(a);
+  clock.advance(9s);
+  stand(b) -> fail Led;
+  clock.advance(1s);
+  stand(b);
+  renew(a) -> fail Over;
+  resign(b);
+  stand(a);
+}
+```
+
+Without the line `@guard(now() >= lease.until else Led)`, `one_at_a_time` is false: a second node leads while the first still believes it does. `told` is what each node knows by itself, so the law is about nodes that hear nothing any more. It takes the clocks of all of them to run alike; where they do not, what the leader writes needs a [fence](15-domain-tour.md#distributed-a-lease-with-fencing).
+
 ## Limits
 
-All designer-written. But for the PID controller none has run as it stands, so an example may hold a logic error that a test would find at once. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.
+All designer-written. What [`green.txt`](../../scripts/programs/green.txt) names passes its own tests and laws on the engine, as it stands here; a law is `sampled`, which finds bugs and proves nothing. The others are unchecked, and an example among them may hold a logic error that a test would find at once. Of a line that is said to be missed, the gate tries that one line and no other bug. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.

@@ -21,8 +21,10 @@ const VACUOUS = "E-VACUOUS";
 const HELP = `Usage: bin/programs [name]... [--floor] [--add]
 
 Runs each larger program of the docs, as its document has it, through \`spec-lang test\`, and says how far it gets:
-its name, the stage it reached (parse, check, test, vacuous, green), the checks that passed, and the codes that stopped
+its name, the stage it reached (parse, check, test, vacuous, untrue, green), the checks that passed, and the codes that stopped
 it. A program whose checks all pass and one of which asked nothing (${VACUOUS}) is vacuous and not green.
+One of which the document says \`Without the line \`x\`, \`a_law\` is false\` is tried without it, and is untrue when that
+check does not fail.
 With names: only those, each with the first thing that stopped it.
 
   --floor    exit 1 when a program that ${FLOOR} names is not green any more
@@ -31,9 +33,22 @@ With names: only those, each with the first thing that stopped it.
 
 The binary is the one in SPEC_LANG, or else what bin/toolchain builds.`;
 
-export type Example = { name: string; from: string; source: string };
+/** What a document says of a program of its own: with that line taken out, that check fails. */
+export type Without = { line: string; check: string };
 
-/** Each `slg` fence of a document that holds many programs, named by the heading it is under. */
+/** A program of a document: its files by their path, and which of its lines the document says are missed. */
+export type Example = { name: string; from: string; files: Map<string, string>; without: Without[] };
+
+/** A file name is a module name: one that no library has, or `use web;` in `web.slg` would use itself. */
+const ALONE = "example.slg";
+
+/** `// postly/orgs.slg: who may speak`, on the first line of a fence: the file that it is, beside the others of its heading. */
+const FILE = /^\/\/ ((?:\w+\/)*\w+\.slg)\b/;
+
+/** `Without the line `lease = none;`, `one_at_a_time` is false`: a sentence that the board tries. */
+const MISSED = /\bWithout the line `([^`]+)`, `(\w+)` is false\b/g;
+
+/** The programs of a document that holds many, each named by the heading its `slg` fences are under. */
 export function sections(text: string, from: string): Example[] {
   const found: Example[] = [];
   let title = "";
@@ -41,15 +56,29 @@ export function sections(text: string, from: string): Example[] {
   text.split("\n").forEach((line, i) => {
     if (source) {
       if (line === "```") {
-        found.push({ name: title, from, source: source.join("\n") });
+        put(found, { name: title, from }, source);
         source = undefined;
       } else source.push(line);
     } else if (line === "```slg") {
       // Blank lines before it keep a diagnostic's line the document's.
       source = Array<string>(i + 1).fill("");
     } else if (line.startsWith("## ")) title = anchor((line.slice(3).split(":")[0] as string).trim());
+    else {
+      const missed = [...line.matchAll(MISSED)].map(([, line = "", check = ""]) => ({ line, check }));
+      if (missed.length && found.at(-1)?.name !== title) throw new Error(`${from}:${i + 1}: no program stands above this line`);
+      found.at(-1)?.without.push(...missed);
+    }
   });
   return found;
+}
+
+function put(found: Example[], of: Pick<Example, "name" | "from">, source: string[]): void {
+  const path = FILE.exec(source.find((l) => l) ?? "")?.[1] ?? ALONE;
+  const last = found.at(-1);
+  const files = last?.name === of.name ? last.files : new Map<string, string>();
+  if (files.has(path)) throw new Error(`${of.from}: two programs are named ${of.name}`);
+  if (last?.files !== files) found.push({ ...of, files, without: [] });
+  files.set(path, source.join("\n"));
 }
 
 export type Result = {
@@ -93,14 +122,39 @@ function examples(): Example[] {
   return all;
 }
 
-async function run(binary: string, { name, source }: Example): Promise<Result> {
+async function test(binary: string, name: string, files: Map<string, string>): Promise<string> {
   const dir = join(WORK, name);
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
-  // A file name is a module name: one that no library has, or `use web;` in `web.slg` would use itself.
-  writeFileSync(join(dir, "example.slg"), source);
+  for (const [path, source] of files) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), source);
+  }
   const child = Bun.spawn(["timeout", "60", binary, "test", dir, "--json"], { stdout: "pipe", stderr: "ignore" });
-  return read(await new Response(child.stdout).text());
+  return new Response(child.stdout).text();
+}
+
+/** The program without the one line that has this text: an empty one stands for it, so every other keeps its number. */
+export function lacking(files: Map<string, string>, line: string): Map<string, string> {
+  const lines = [...files.values()].flatMap((source) => source.split("\n")).filter((l) => l.includes(line));
+  if (lines.length !== 1) throw new Error(`${lines.length} lines have \`${line}\`: one has to`);
+  return new Map([...files].map(([path, source]) => [path, source.replace(lines[0] as string, "")]));
+}
+
+/** A green program is held to what its document says of it. */
+async function run(binary: string, { name, files, without }: Example): Promise<Result> {
+  const result = read(await test(binary, name, files));
+  if (result.stage !== "green") return result;
+  for (const [i, { line, check }] of without.entries()) {
+    const reply = replyOf(await test(binary, `${name}.without-${i + 1}`, lacking(files, line)));
+    const failed = reply?.result.checks?.filter((c) => c.status === "fail").map((c) => c.check) ?? [];
+    if (!failed.some((c) => c === check || c.endsWith(`.${check}`)))
+      return {
+        ...result,
+        stage: "untrue",
+        first: `without \`${line}\` \`${check}\` does not fail; ${failed.join(", ") || "nothing"} does`,
+      };
+  }
+  return result;
 }
 
 function row(e: Example, r: Result): string {

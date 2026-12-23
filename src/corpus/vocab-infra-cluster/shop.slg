@@ -1,5 +1,6 @@
 // vocab-infra-cluster pins: `service` and `network` of libs/infra. How many run under a load, what fails while a lost node
-// is not yet noticed and not yet replaced, what one that is taken away on purpose may still end, and who can reach whom.
+// is not yet noticed and not yet replaced, whether a promise of `@slo` holds all the same, what one that is taken away on
+// purpose may still end, and who can reach whom.
 use infra;
 
 @replicas(least: 2, most: 20)
@@ -7,6 +8,7 @@ use infra;
 @carries(100)
 @ready(notice: 10s, start: 20s)
 @drain(30s)
+@slo(availability: 95%, over: 1min)
 @cpu(least: 0.25, most: 1.0)
 @memory(least: 268_435_456, most: 536_870_912)
 service Api(image: Text = "api", port: 1..=65_535 = 8080);
@@ -15,6 +17,7 @@ service Api(image: Text = "api", port: 1..=65_535 = 8080);
 @replicas(least: 1, most: 1)
 @carries(500)
 @ready(notice: 10s, start: 20s)
+@slo(availability: 99.9%, over: 1d)
 service Mail(image: Text);
 
 network Edge = [
@@ -49,6 +52,19 @@ test a_node_is_lost_and_replaced = {
   clock.advance(50s);
   // Five are left for 500 a second, and each answers 100.
   assert Api.failing(over: 50s) == 0% and Api.failing(over: 1min) == 6.25%;
+}
+
+@given(Cluster(nodes: 3, load: 500))
+test a_promise_is_kept_again_once_it_is_long_ago = {
+  assert Api.holds_slo() and Mail.holds_slo();
+  cluster.kill(node: 1);
+  clock.advance(61s);
+  // Nine of the ten seconds are in the last minute, eight a second later: 37.5% of them is all that may fail.
+  assert Api.failing(over: 1min) == 5.625% and not Api.holds_slo();
+  clock.advance(1s);
+  assert Api.failing(over: 1min) == 5% and Api.holds_slo();
+  // It was gone for half a minute, and a thousandth of a day is 86.4 s.
+  assert Mail.holds_slo();
 }
 
 @given(Cluster(nodes: 3, load: 500, takes: 2s))

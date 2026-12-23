@@ -1,12 +1,34 @@
 import { expect, test } from "bun:test";
-import { compare, read, sections } from "./board.ts";
+import { compare, lacking, read, sections } from "./board.ts";
 
 test("a program is named by its heading, and keeps the document's line numbers", () => {
   const doc = "# Tour\n\n## Web: pay for an order\n\n```slg\nfn a() -> Int = 1;\n```\n\n```text\nno\n```\n";
   const [one, ...rest] = sections(doc, "tour.md");
   expect(rest).toEqual([]);
   expect(one?.name).toBe("web");
-  expect(one?.source.split("\n").indexOf("fn a() -> Int = 1;")).toBe(5);
+  expect(one?.files.get("example.slg")?.split("\n").indexOf("fn a() -> Int = 1;")).toBe(5);
+});
+
+test("a fence that begins with the name of its file is a module of the program under that heading", () => {
+  const fence = (source: string) => `\`\`\`slg\n${source}\n\`\`\`\n`;
+  const orgs = fence("// postly/orgs.slg: who may speak\nconst A: Int = 1;");
+  const [one, two] = sections(
+    `## Hooks\n\n${orgs}\n${fence("use postly.orgs;")}\n## More\n\n${fence("// see a.slg\nconst B: Int = 1;")}`,
+    "tour.md",
+  );
+  expect([...(one?.files.keys() ?? [])]).toEqual(["postly/orgs.slg", "example.slg"]);
+  expect([two?.name, ...(two?.files.keys() ?? [])]).toEqual(["more", "example.slg"]);
+  expect(() => sections(`## Hooks\n\n${fence("a")}\n${fence("b")}`, "tour.md")).toThrow("two programs are named hooks");
+});
+
+test("what a document says of a line that is missed belongs to the program above it", () => {
+  const program = "```slg\nfn a() -> Int = 1;\n```\n";
+  const [one] = sections(`## A\n\n${program}\nWithout the line \`x = 1;\`, \`a_law\` is false: so.\n`, "tour.md");
+  expect(one?.without).toEqual([{ line: "x = 1;", check: "a_law" }]);
+  expect(() => sections("## A\n\nWithout the line `x`, `y` is false.\n", "tour.md")).toThrow("tour.md:3");
+  const files = new Map([["a.slg", "one;\n  x = 1;\ntwo;"]]);
+  expect(lacking(files, "x = 1;").get("a.slg")).toBe("one;\n\ntwo;");
+  expect(() => lacking(files, ";")).toThrow("3 lines have");
 });
 
 test("a program with errors says the stage they stop, with its codes counted", () => {
