@@ -15,10 +15,14 @@ const POCS = "docs/pocs/*/program.md";
 const FLOOR = "scripts/programs/green.txt";
 const WORK = join(ROOT, "tmp/programs");
 
+/** A check that passed and had nothing to ask: no call of a traced rule was accepted, no left side ever held. */
+const VACUOUS = "E-VACUOUS";
+
 const HELP = `Usage: bin/programs [name]... [--floor] [--add]
 
 Runs each larger program of the docs, as its document has it, through \`spec-lang test\`, and says how far it gets:
-its name, the stage it reached (parse, check, test, green), the checks that passed, and the codes that stopped it.
+its name, the stage it reached (parse, check, test, vacuous, green), the checks that passed, and the codes that stopped
+it. A program whose checks all pass and one of which asked nothing (${VACUOUS}) is vacuous and not green.
 With names: only those, each with the first thing that stopped it.
 
   --floor    exit 1 when a program that ${FLOOR} names is not green any more
@@ -62,13 +66,14 @@ export function read(output: string): Result {
   const reply = replyOf(output);
   if (!reply) return { stage: "crashed", passed: 0, checks: 0, codes: [] };
   const { stage, checks = [], counts } = reply.result;
-  const problems = reply.diagnostics.filter((d) => d.severity !== "warning");
+  const problems = reply.diagnostics.filter((d) => d.severity !== "warning" || d.code === VACUOUS);
   const count = new Map<string, number>();
   for (const { code } of problems) count.set(code, (count.get(code) ?? 0) + 1);
   const [one] = problems;
   const passed = counts?.passed ?? 0;
+  const pass = count.has(VACUOUS) ? "vacuous" : "green";
   return {
-    stage: stage === "test" && passed === checks.length ? "green" : stage,
+    stage: stage === "test" && passed === checks.length ? pass : stage,
     passed,
     checks: checks.length,
     codes: [...count].sort(([, a], [, b]) => b - a),

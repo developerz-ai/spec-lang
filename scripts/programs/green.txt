@@ -5,9 +5,10 @@ compiler-pass
 cli
 01-seat-limits
 02-ledger
-04-task-lifecycle
 05-elevator
 scientific
 devops
 web
+embedded
 robotics
+data-and-ml
