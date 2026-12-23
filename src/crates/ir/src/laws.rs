@@ -4,7 +4,7 @@
 use crate::expr::*;
 use crate::ids::*;
 use crate::program::*;
-use crate::refs::{RefKind, Refs, Target, refs_of};
+use crate::refs::{RefKind, Refs, Target};
 use crate::ty::TraceSet;
 use crate::visit::{reaches_foreign, walk_expr};
 use std::collections::BTreeSet;
@@ -21,9 +21,9 @@ pub fn whole_decides(p: &Program, l: LawId) -> bool {
 ///
 /// A law over single states, `t.states.all(..)` or some joined by `and`, says of `l` itself what holds before each
 /// step, so `l` rests on itself: with the initial world and every step of its rules checked, that is induction. It says
-/// it of the traces of another law only when every rule that writes what it reads is one it traces, or writes it through
-/// those alone, else a rule it never looked at may lead to the world it rules out; and only when both trace a rule of
-/// one module, wherever the laws themselves are written. A law with a `@given` speaks of what one world leads to, and
+/// it of the traces of another law only when every rule that may be called from outside and writes what it reads is one it
+/// traces, or writes it through those alone, else a rule it never looked at may lead to the world it rules out; and only
+/// when both trace a rule of one module, wherever the laws themselves are written. A law with a `@given` speaks of what one world leads to, and
 /// says it of no start.
 pub fn narrowing(p: &Program, l: LawId) -> Vec<LawId> {
     Narrowing::of(p).by(l)
@@ -61,28 +61,37 @@ impl Narrowing {
 /// The rules whose calls may build the world a trace of `set` starts from: every rule beside the traced ones and those
 /// they cause, except one that can reach a `foreign` body (only a backend runs it; a traced rule that reaches one still
 /// blocks), one that an event of the program or the time calls, a task, whose steps would come later, and one that `set`
-/// does not trace and only rules call: what it is called with, and when, is theirs to say.
+/// does not trace and only rules call ([`from_outside`]).
 pub fn start_rules(p: &Program, set: &TraceSet) -> Vec<RuleId> {
-    let (heard, timed, inner) = (heard(p, &p.emitted()), by_time(p), inner(p));
+    let (heard, timed, outside) = (heard(p, &p.emitted()), by_time(p), from_outside(p));
     let called = |r: &RuleId| !heard.contains(r) && !timed.contains(r) && *r != p.core.ids.crash;
     let starts =
-        |r: &RuleId| p.rule(*r).kind == RuleKind::Rule && called(r) && (set.rules.contains(r) || !inner.contains(r));
+        |r: &RuleId| p.rule(*r).kind == RuleKind::Rule && called(r) && (set.rules.contains(r) || outside.contains(r));
     beside(p, &p.caused_by(set)).filter(|r| starts(r) && !reaches_foreign(p, *r)).collect()
 }
 
-/// The rules that no caller of the program reaches by themselves: not `pub`, without a trigger, named by no app, and
-/// called by another rule or task. One that nobody calls is not among them: a test asks about it, or it is still to be
-/// used.
-fn inner(p: &Program) -> BTreeSet<RuleId> {
-    let of = |caller: RuleId| {
-        let calls = refs_of(p, DeclRef::Rule(caller)).into_iter().filter(|r| r.kind == RefKind::Calls);
-        calls
-            .filter_map(move |r| if let Target::Decl(DeclRef::Rule(to)) = r.to { Some(to) } else { None })
-            .filter(move |to| *to != caller)
-    };
-    let is_closed = |r: &RuleId| !p.rule(*r).info.is_pub && p.rule(*r).triggers.is_empty();
+/// The rules that somebody outside the rules may call: `pub`, with a trigger, named by an app, or called by no other rule
+/// or task: a test asks about that one, or it is still to be used. Every other is only ever called inside another, which
+/// says with what, and when: it leads to no world of its own.
+pub fn from_outside(p: &Program) -> BTreeSet<RuleId> {
+    outside(&Refs::of(p))
+}
+
+fn outside(refs: &Refs<'_>) -> BTreeSet<RuleId> {
+    let p = refs.p;
+    let mut inner = BTreeSet::new();
+    for caller in rules(p) {
+        for r in refs.by(DeclRef::Rule(caller)).iter() {
+            if let (RefKind::Calls, Target::Decl(DeclRef::Rule(to))) = (r.kind, r.to)
+                && to != caller
+            {
+                inner.insert(to);
+            }
+        }
+    }
     let shown: BTreeSet<DeclRef> = p.apps.iter().flat_map(|a| a.named()).collect();
-    rules(p).flat_map(of).filter(|r| is_closed(r) && !shown.contains(&DeclRef::Rule(*r))).collect()
+    let is_open = |r: &RuleId| p.rule(*r).info.is_pub || !p.rule(*r).triggers.is_empty();
+    rules(p).filter(|r| is_open(r) || !inner.contains(r) || shown.contains(&DeclRef::Rule(*r))).collect()
 }
 
 /// The traced rules that a trace calls: not one that listens to an event which the trace emits, which runs when the
@@ -110,19 +119,20 @@ pub fn beside(p: &Program, traced: &[RuleId]) -> impl Iterator<Item = RuleId> {
     rules(p).filter(move |r| modules.contains(&p.rule(*r).info.module))
 }
 
-/// The rules that write a state of `states`, themselves or through what they call.
+/// The rules that may be called from outside and write a state of `states`, themselves or through what they call.
 pub fn writers(p: &Program, states: &BTreeSet<StateId>) -> Vec<RuleId> {
-    let refs = Refs::of(p);
-    rules(p).filter(|r| !writes(&refs, *r).is_disjoint(states)).collect()
+    rules(p).zip(all_writes(&Refs::of(p))).filter(|(_, w)| !w.is_disjoint(states)).map(|(r, _)| r).collect()
 }
 
-/// What a call of each rule writes, by rule.
+/// What a call of each rule writes, by rule. Nothing for one that only others call: what it writes they write, and each
+/// of them is asked itself.
 fn all_writes(refs: &Refs<'_>) -> Vec<BTreeSet<StateId>> {
-    rules(refs.p).map(|r| writes(refs, r)).collect()
+    let outside = outside(refs);
+    rules(refs.p).map(|r| if outside.contains(&r) { writes(refs, r) } else { BTreeSet::new() }).collect()
 }
 
 /// Whether a law over single states is kept by every rule that could break it, if it holds at all: it traces every
-/// rule that writes a state it reads, but those that only call a traced one for it.
+/// rule that may be called from outside and writes a state it reads, but those that only call a traced one for it.
 fn keeps(refs: &Refs<'_>, l: LawId, written: &[BTreeSet<StateId>]) -> bool {
     let p = refs.p;
     let Some(reads) = states_read(p, l) else { return false };

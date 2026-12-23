@@ -71,7 +71,7 @@ A world that calls lead to is reached the way a caller of the program reaches it
 
 | Law is about | At the start | Checked |
 |---|---|---|
-| single states: `t.states.all(...)`, or some joined by `and` | assumed, and so is every other state law of those modules whose `Trace` names **every** rule that writes what it reads, or writes it only by calling one it names | the initial world satisfies it, and every step of every rule its trace names keeps it: induction |
+| single states: `t.states.all(...)`, or some joined by `and` | assumed, and so is every other state law of those modules whose `Trace` names **every** rule that writes what it reads. A rule that writes it only by calling one that is named need not be, nor one that nothing but other rules or tasks call: its callers write what it writes, so an unnamed `pub` rule or task that calls it is an unnamed writer | the initial world satisfies it, and every step of every rule its trace names keeps it: induction |
 | steps (`t.steps.all(...)`) | nothing | every step from every allowed world |
 | anything else (`t.states.last.n < 9`, a `fn` of the trace) | nothing | every allowed world, before any step too: false there is false |
 

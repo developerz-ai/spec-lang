@@ -137,10 +137,46 @@ fn a_rule_writes_what_the_rules_it_calls_write() {
             law other(t: Trace[aside]) = t.steps.all(it.after.n == it.before.n);"
         )
     };
-    // Who only calls a traced rule leads to nothing that a trace does not; `inner` is the one that writes.
-    for (trace, want) in [("inner | outer | outermost", 1), ("inner", 1), ("outer | outermost", 0)] {
+    // `outermost` is the one that is called from outside, and what it does is what each of the others does.
+    for (trace, want) in [("inner | outer | outermost", 1), ("inner", 1), ("outer", 1), ("outermost", 1), ("aside", 0)]
+    {
         let p = program(&[("m", &text(trace))]);
         assert_eq!(narrowing(&p, law(&p, "m.other")).len(), want, "Trace[{trace}]");
+    }
+}
+
+/// A rule that only traced rules call writes nothing that they do not. Whoever else calls it is a writer.
+#[test]
+fn a_rule_that_only_others_call_is_no_writer_by_itself() {
+    let show = "rule show(n: Int) = { keep(n); shown = n; }";
+    let rows = [
+        ("rule keep(n: Int) = { kept = n; }", "show | again", true),
+        ("rule keep(n: Int) = { kept = n; }", "show | again | keep", true),
+        ("rule keep(n: Int) = { store(n); } rule store(n: Int) = { kept = n; }", "show | again", true),
+        // Somebody outside calls it too.
+        ("@why(\"keeps\") @uses(kept.write) pub rule keep(n: Int) = { kept = n; }", "show | again", false),
+        ("@on(cli(\"keep\")) rule keep(n: Int) = { kept = n; }", "show | again", false),
+        // So does a rule or a task that the law does not trace.
+        ("rule keep(n: Int) = { kept = n; } rule side() = { keep(3); }", "show | again", false),
+        (
+            "rule keep(n: Int) = { kept = n; } rule side() = { deep(); } rule deep() = { keep(3); }",
+            "show | again",
+            false,
+        ),
+        ("rule keep(n: Int) = { kept = n; } task later() = { keep(3); }", "show | again", false),
+        ("rule keep(n: Int) = { kept = n; } task later() = { keep(3); }", "show | again | later", true),
+        // It does not trace the one that calls it.
+        ("rule keep(n: Int) = { kept = n; }", "again", false),
+    ];
+    for (keep, traced, want) in rows {
+        let text = format!(
+            "use cli; state shown: Int = 0; state kept: Int = 0; {keep} {show} rule again() = {{ shown = kept; }}
+            law alike(t: Trace[{traced}]) = t.states.all(w => w.shown == w.kept);
+            law other(t: Trace[again]) = t.steps.all(it.after.kept == it.before.kept);"
+        );
+        let p = program(&[("m", &text)]);
+        assert_eq!(names(&p, narrowing(&p, law(&p, "m.other"))) == ["m.alike"], want, "{keep} with {traced}");
+        assert_eq!(binds_stored(&p, law(&p, "m.alike")), want, "{keep} with {traced}");
     }
 }
 
