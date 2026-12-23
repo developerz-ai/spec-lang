@@ -10,93 +10,82 @@ use crate::rt::app::{
 
 use std::collections::{BTreeMap, BTreeSet};
 
-fn call_set_up_0(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::chess::position::Position>(&mut args, "p")?;
+fn call_set_up_0(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::chess::position::Position>(args, 0, "p")?;
     Ok(crate::chess::game::set_up(m, &a0)?.to_data())
 }
 
-fn call_play_1(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::chess::moves::Move>(&mut args, "move")?;
+fn call_play_1(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::chess::moves::Move>(args, 0, "move")?;
     Ok(crate::chess::game::play(m, &a0)?.to_data())
 }
 
-fn call_take_back_2(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_take_back_2(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::chess::game::take_back(m)?.to_data())
 }
 
-fn call_claim_draw_3(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
+fn call_claim_draw_3(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
     let a0 = rt::app::arg_or_default::<
         Opt<crate::chess::moves::Move>,
-    >(&mut args, "before")?;
+    >(args, 0, "before")?;
     Ok(crate::chess::game::claim_draw(m, a0)?.to_data())
 }
 
-fn call_answer_4(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg_or_default::<Int>(&mut args, "depth")?;
+fn call_answer_4(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg_or_default::<Int>(args, 0, "depth")?;
     Ok(crate::chess::opponent::answer(m, a0)?.to_data())
 }
 
-fn call_show_board_5(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_show_board_5(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::chess::table::show_board(m)?.to_data())
 }
 
-fn call_new_6(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg_or_default::<String>(&mut args, "from")?;
+fn call_new_6(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg_or_default::<String>(args, 0, "from")?;
     Ok(crate::chess::table::new(m, a0)?.to_data())
 }
 
-fn call_show_7(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_show_7(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::chess::table::show(m)?.to_data())
 }
 
-fn call_moves_of_8(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg_or_default::<Opt<String>>(&mut args, "from")?;
+fn call_moves_of_8(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg_or_default::<Opt<String>>(args, 0, "from")?;
     Ok(crate::chess::table::moves_of(m, a0)?.to_data())
 }
 
-fn call_play_9(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<String>(&mut args, "move")?;
+fn call_play_9(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<String>(args, 0, "move")?;
     Ok(crate::chess::table::play(m, &a0)?.to_data())
 }
 
-fn call_answer_10(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg_or_default::<Int>(&mut args, "depth")?;
+fn call_answer_10(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg_or_default::<Int>(args, 0, "depth")?;
     Ok(crate::chess::table::answer(m, a0)?.to_data())
 }
 
-fn call_back_11(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_back_11(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::chess::table::back(m)?.to_data())
 }
 
-fn call_claim_12(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg_or_default::<Opt<String>>(&mut args, "before")?;
+fn call_claim_12(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg_or_default::<Opt<String>>(args, 0, "before")?;
     Ok(crate::chess::table::claim(m, a0)?.to_data())
 }
 
-fn call_score_13(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_score_13(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::chess::table::score(m)?.to_data())
 }
 
-fn call_count_14(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "depth")?;
-    let a1 = rt::app::arg_or_default::<String>(&mut args, "from")?;
+fn call_count_14(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "depth")?;
+    let a1 = rt::app::arg_or_default::<String>(args, 1, "from")?;
     Ok(crate::chess::table::count(m, a0, a1)?.to_data())
 }
 
-fn call_best_15(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "depth")?;
-    let a1 = rt::app::arg_or_default::<String>(&mut args, "from")?;
+fn call_best_15(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "depth")?;
+    let a1 = rt::app::arg_or_default::<String>(args, 1, "from")?;
     Ok(crate::chess::table::best(m, a0, a1)?.to_data())
 }
 

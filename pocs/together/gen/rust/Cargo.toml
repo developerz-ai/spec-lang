@@ -17,7 +17,8 @@ name = "checks"
 path = "src/bin/checks.rs"
 
 [profile.release]
-debug = false
+codegen-units = 1
+lto = "fat"
 
 # A printed project stands alone; it never joins an enclosing workspace.
 [workspace]

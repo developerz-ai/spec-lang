@@ -10,45 +10,41 @@ use crate::rt::app::{
 
 use std::collections::{BTreeMap, BTreeSet};
 
-fn call_open_0(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "site")?;
+fn call_open_0(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "site")?;
     Ok(crate::together::terminal::open(m, a0)?.to_data())
 }
 
-fn call_edit_1(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "at")?;
-    let a1 = rt::app::arg::<Int>(&mut args, "cut")?;
-    let a2 = rt::app::arg::<String>(&mut args, "add")?;
+fn call_edit_1(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "at")?;
+    let a1 = rt::app::arg::<Int>(args, 1, "cut")?;
+    let a2 = rt::app::arg::<String>(args, 2, "add")?;
     Ok(crate::together::terminal::edit(m, a0, a1, &a2)?.to_data())
 }
 
-fn call_undo_2(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_undo_2(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::together::terminal::undo(m)?.to_data())
 }
 
-fn call_redo_3(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_redo_3(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::together::terminal::redo(m)?.to_data())
 }
 
-fn call_hear_4(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<String>(&mut args, "lines")?;
+fn call_hear_4(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<String>(args, 0, "lines")?;
     Ok(crate::together::terminal::hear(m, &a0)?.to_data())
 }
 
-fn call_say_5(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_say_5(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::together::terminal::say(m)?.to_data())
 }
 
-fn call_show_6(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_show_6(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::together::terminal::show(m)?.to_data())
 }
 
-fn call_play_7(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<String>(&mut args, "told")?;
+fn call_play_7(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<String>(args, 0, "told")?;
     Ok(crate::together::terminal::play(m, &a0)?.to_data())
 }
 

@@ -19,7 +19,7 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
     let mut file = ModuleFile::new(g, m);
     let mut decls: Vec<(u32, String)> = Vec::new();
     for (i, t) in lir.types.iter().enumerate() {
-        if t.info.module == m && m != CORE && !t.is_generic() {
+        if t.info.module == m && (m != CORE || !t.info.args.is_empty()) && !t.is_generic() {
             let text = type_decl(g, TypeId(crate::id32(i)), t)?;
             decls.push((t.info.span.lo, file.declared("type", &t.info, &text)));
         }

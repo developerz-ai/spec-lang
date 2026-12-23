@@ -255,7 +255,7 @@ fn params_text(app: &AppModel, ps: &[ParamShape]) -> String {
 
 /// The function `name` that calls the declaration from plain data.
 fn call_item(cx: &Cx<'_>, app: &AppModel, c: &Callable, name: &str) -> String {
-    let mut lines = if c.params.is_empty() { Vec::new() } else { vec!["let mut args = args.into_iter();".to_string()] };
+    let mut lines = Vec::new();
     let machine = match c.decl {
         Named::Rule(_) => true,
         Named::Fn(f) => cx.fn_m(f),
@@ -271,13 +271,17 @@ fn call_item(cx: &Cx<'_>, app: &AppModel, c: &Callable, name: &str) -> String {
     for (i, p) in c.params.iter().enumerate() {
         let t = cx.ty(&cx.lty(&app.types[p.ty].declared), None);
         let getter = if p.has_default { "arg_or_default" } else { "arg" };
-        lines.push(format!("let a{i} = rt::app::{getter}::<{t}>(&mut args, {:?})?;", p.name));
+        lines.push(format!("let a{i} = rt::app::{getter}::<{t}>(args, {i}, {:?})?;", p.name));
         call.push(if lent.get(i) == Some(&true) { format!("&a{i}") } else { format!("a{i}") });
     }
-    let path = cx.names.path(None, c.info.module, &ident(&c.info.name));
+    let own = match c.decl {
+        Named::Fn(f) => cx.names.func(f).to_string(),
+        _ => ident(&c.info.name),
+    };
+    let path = cx.names.path(None, c.info.module, &own);
     lines.push(format!("Ok({path}({})?.to_data())", call.join(", ")));
     let text = lines.join(" ");
-    let list = ["m: &mut Machine", "args: Vec<Option<Data>>"].map(str::to_string);
+    let list = ["m: &mut Machine", "args: &[Option<&Data>]"].map(str::to_string);
     format!("fn {name}({}) -> R<Data> {{ {text} }}", params(&list, &text))
 }
 

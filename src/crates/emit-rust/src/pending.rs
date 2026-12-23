@@ -2,8 +2,8 @@
 //! A form leaves the list with the code that prints it.
 
 use spec_lang_diag::Diag;
-use spec_lang_ir::{EngineOp, RuleKind};
-use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_ir::RuleKind;
+use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::pending::*;
 use spec_lang_lir::{CheckWhat, DTy, Given, Info, Lir, TypeDef};
 use std::collections::BTreeSet;
@@ -16,13 +16,10 @@ pub const PENDING: &[Form] = &[
     devices,
     draws,
     given_calls_of_rules,
-    given_joins,
-    given_places,
     law_starts,
     limits,
     liveness,
     machine_bodies,
-    map_entries,
     note_values,
     notes,
     odd_operations,
@@ -44,10 +41,9 @@ fn said(i: &Info, what: &str) -> Diag {
     Diag::unsupported(i.span, format!("this printer does not print {what}")).with_decl(i.qualified.clone())
 }
 
-/// `@given(add(1))`. `clock.at(9h)` and `random.seed(7)` there only set the world.
+/// `@given(add(1))`, which is no operation of a test, as `clock.at(9h)` is.
 fn given_calls_of_rules(lir: &Lir) -> Vec<Diag> {
-    let sets = |e: &Expr| matches!(e.kind, ExprKind::Engine { op: EngineOp::ClockAt | EngineOp::RandomSeed, .. });
-    let is_call = |g: &Given| matches!(g, Given::Do(e) if !sets(e));
+    let is_call = |g: &Given| matches!(g, Given::Do(e) if !matches!(e.kind, ExprKind::Engine { .. }));
     let tests = lir.tests.iter().filter(|t| t.given.iter().any(is_call));
     tests.map(|t| said(&t.info, "a call in `@given`")).collect()
 }
@@ -68,7 +64,7 @@ fn odd_operations(lir: &Lir) -> Vec<Diag> {
     used
 }
 
-/// A property, a law or a start world that draws a date, an address, a token, bytes or a text of some size.
+/// A property, a law or a start world that draws a date, an address, bytes or a text of some size.
 fn draws(lir: &Lir) -> Vec<Diag> {
     let mut drawn: Vec<(&Info, &DTy)> = Vec::new();
     let properties = lir.checks.iter().filter_map(|c| if let CheckWhat::Property(t) = c.what { Some(t) } else { None });

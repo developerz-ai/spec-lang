@@ -159,7 +159,7 @@ impl Fx<'_, '_> {
                     f.params.iter().map(|p| (p.default.is_some(), p.name.clone())).collect();
                 let lent = self.cx.lent_by(&f.params, &f.body);
                 let args = self.call_args(&params, args, &lent, e.span);
-                let p = self.item(f.info.module, &ident(&f.info.name));
+                let p = self.item(f.info.module, self.cx.names.func(*func));
                 let m = self.cx.fn_m(*func);
                 self.call_lending(p, m, args, &lent)
             }

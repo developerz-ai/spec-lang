@@ -120,8 +120,12 @@ impl<'a> Fx<'a> {
 
     pub(crate) fn type_ref(&self, t: TypeId) -> String {
         let info = &self.g.lir.ty(t).info;
-        // Core's own types are the runtime's, by name.
-        if info.module == CORE { format!("Spec::{}", info.name) } else { self.const_path(&self.g.type_path(t)) }
+        // Core's own types are the runtime's, by name; an instance of a generic one is printed.
+        if info.module == CORE && info.args.is_empty() {
+            format!("Spec::{}", info.name)
+        } else {
+            self.const_path(&self.g.type_path(t))
+        }
     }
 
     pub(crate) fn variant_ref(&self, t: TypeId, tag: u32) -> String {

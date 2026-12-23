@@ -67,7 +67,7 @@ mod libs {
 
 use rt::draw::{Draw, Mentions, Seen};
 use rt::memo::Memo;
-use rt::program::{Body, Check, LawBody, LawDecl, Program, TestDecl, TraceOf, What};
+use rt::program::{Body, Check, Given, LawBody, LawDecl, Program, TestDecl, TraceOf, What};
 use rt::runner::{Config, Shard, Verdict, run};
 use rt::undo::{Log, atomic};
 use rt::{Failure, Int, R, Show, budget, digest, fail, int, settle};
@@ -191,7 +191,30 @@ const fn test(name: &'static str, run: fn(&mut Counter) -> R<()>) -> TestDecl<Co
     TestDecl { name, has_params: false, given: &[], run }
 }
 
-static TESTS: &[TestDecl<Counter>] = &[test("m.loops", loops), test("m.recurses", recurses), test("m.adds", adds)];
+/// Puts the end of a test over the world that stands, and fails where an item before it set another `n`.
+fn over(m: &mut Counter, end: &Counter) -> R<()> {
+    if m.world.n != 0 && m.world.n != end.world.n {
+        return Err(fail("Clash", Vec::new()));
+    }
+    m.set_n(end.world.n);
+    Ok(())
+}
+
+fn at_two(m: &mut Counter) -> R<()> {
+    rt::assert(m.world.n == 2)
+}
+
+const fn joined(name: &'static str, given: &'static [Given<Counter>]) -> TestDecl<Counter> {
+    TestDecl { name, has_params: false, given, run: at_two }
+}
+
+static TESTS: &[TestDecl<Counter>] = &[
+    test("m.loops", loops),
+    test("m.recurses", recurses),
+    test("m.adds", adds),
+    joined("m.joins", &[Given::Join(2, over)]),
+    joined("m.clashes", &[Given::State(|m| m.stand(World { n: 7 })), Given::Join(2, over)]),
+];
 static LAWS: &[LawDecl<Counter>] = &[
     law("m.law", &[0], true, draw_law),
     law("m.unassumed", &[], true, draw_law),
@@ -209,6 +232,8 @@ static CHECKS: &[Check<Counter>] = &[
     Check { name: "m.stops", what: What::Law(2) },
     Check { name: "m.not_seven", what: What::Law(3) },
     Check { name: "m.hole_first", what: What::Law(4) },
+    Check { name: "m.joins", what: What::Test(3) },
+    Check { name: "m.clashes", what: What::Test(4) },
 ];
 
 impl Program for Counter {
@@ -297,7 +322,7 @@ fn a_program_that_does_not_end_stops() {
 #[test]
 fn a_shard_runs_every_nth_check() {
     let names = |index, of| verdicts(Config::default(), Shard { index, of }).into_iter().map(|(n, _)| n);
-    assert_eq!(names(0, 5).collect::<Vec<_>>(), ["m.loops", "m.unassumed"]);
+    assert_eq!(names(0, 5).collect::<Vec<_>>(), ["m.loops", "m.unassumed", "m.clashes"]);
     assert_eq!(names(3, 5).collect::<Vec<_>>(), ["m.property", "m.hole_first"]);
     let whole = verdicts(Config::default(), Shard::ALL);
     let parts = verdicts(Config::default(), Shard { index: 2, of: whole.len() });
@@ -446,4 +471,11 @@ fn the_constants_of_a_check_are_walked_once() {
         assert!(drawn.len() > 10 && drawn.iter().all(|d| *d == n), "{drawn:?}");
         assert_eq!(WALKS.get(), 1);
     }
+}
+
+#[test]
+fn a_test_behind_another_item_is_put_over_the_world_that_stands() {
+    assert!(matches!(verdict("m.joins"), Verdict::Pass { .. }));
+    let Verdict::Fail(note) = verdict("m.clashes") else { panic!("two items differ") };
+    assert_eq!(note.code, "E-WORLD");
 }

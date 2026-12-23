@@ -1,6 +1,6 @@
 # emit-rust
 
-> **Status `As of 2026-12-22`.** The Rust printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target rust` shows `agrees on 48 of 48` programs; the todo app and the platformer build from it and pass their gates and parity suites.
+> **Status `As of 2026-12-23`.** The Rust printer over the LIR ([decision 009](../../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --target rust` agrees on every program that the LIR runs, 161; the todo app and the platformer build from it and pass their gates and parity suites.
 
 `Rust` implements `spec_lang_lir::Printer` for `@target(rust)`. `tests(lir)` is a Cargo project whose `bin/test` runs every check; `batch(programs)` is one such project for many programs; `app(lir, name)` adds the manifest as Rust data and the runtimes of the app's libraries. It names no program and no library.
 
@@ -93,18 +93,19 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 
 | What | Result |
 |---|---|
-| Corpus | 76 of 78 programs agree with the engine in the status and the digest of every check; two are refused by name |
+| Corpus | 161 of 180 programs agree with the engine in the status and the digest of every check (2026-12-23); 19 hold a form that is not lowered yet and are refused by name |
 | Values | 2,850 of 2,850 lines of `values.tsv` (2026-12-23) hold in the runtime, and as printed programs, each on parameters and on literals |
-| The world | the 236 checks of `lir/vectors/world` end with the model's digest, from seed 0, one trace a law; `clippy --all-targets -D warnings` finds nothing in the programs printed |
+| The world | the 247 checks of `lir/vectors/world` end with the model's digest, from seed 0, one trace a law; `clippy --all-targets -D warnings` finds nothing in the programs printed |
 | `todo-app/gen/rust` | `bin/check` green; parity 68 of 68, 68 of 68 taking turns with `out/rust` over one store (`--mix`), `--race 40` with it loses none |
 | `platformer/gen/rust` | `bin/check` green; parity 46 of 46; 4 of 4 machine-dependent lines, shot hashes among them, alike with `out/rust` |
-| 1,000,000 ticks of `run` | 1.3 s printed, 0.13 s hand-written (`out/rust`), on 2026-12-22 at a load average of about 130: 10 runs, 1.30 to 1.33, and 5 runs, 0.13 each. The script is ten lines `100000 -`: a player who stands still, so no step is refused and nothing is undone |
+| 1,000,000 ticks of `run` | 0.80 s printed, 0.14 s hand-written (`out/rust`), on 2026-12-23 at load averages of 109 and 96: 5 runs each, 0.80 to 0.81 and 0.14 each. The script is ten lines `100000 -`: a player who stands still, so no step is refused and nothing is undone |
+| An app's release build | one unit and `lto = "fat"`: 16.9 s of processor time from nothing where Cargo's own settings take 17.5, a binary of 716 KB where it was 957, and the ticks above in 0.97 s where they took 1.20 (platformer, before its arguments were lent) |
 | `spec-lang build` | todo 0.03 s, platformer 0.09 s |
-| Lines, blank ones left out | printer 7844, prelude 4232; runtimes: cli 1002, game 512, raylib 612 |
+| Lines, blank ones left out | printer 8790, prelude 4811; runtimes: cli 1065, game 512, raylib 612 |
 
 ## Limits
 
-- **Slower than by hand.** The 1,000,000 ticks above cost about 10 times the hand projection. What is left is mostly `i128` arithmetic with a range check on every result, and the lists that `map` and `filter` make. A whole list, set or map is copied when a claim around a written part must be asked, and by `insert` and `remove`.
+- **Slower than by hand.** The 1,000,000 ticks above cost about 6 times the hand projection. A fifth of what they took on 2026-12-22 was the width of `Int`: with 64 bits for its 128 they took 0.95 s where they took 1.21. The rest is range checks, lists that `map` and `filter` make, and what the program asks for more often than the hand projection does: the box of the player for each gem and each crawler. A whole list, set or map is copied when a claim around a written part must be asked, and by `insert` and `remove`.
 - **The stack is reserved, not measured.** A check's thread reserves 512 MiB for its 30,000 levels, about 17 KB a call; a function whose frame is larger can overflow first, and that aborts the run.
 - **The budget is per kind of work, not the engine's count.** A program near the engine's own limit can stop there and pass here, or the reverse.
 - **Lint-clean is measured, not guaranteed.** The two apps, `pocs/consensus` and the programs of `tests/printer.rs` pass clippy with warnings denied and nothing allowed. A program whose own names are not in Rust's case keeps them, and clippy says so; other corpus programs' projects print code it has remarks on.
@@ -114,6 +115,6 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 - The `game` runtime checks the app's shape (the tick rule takes one record of `Bool` fields) when the app starts, not when it is built.
 - `tests/runtime.rs` leaves out the `raylib` runtime, which links a C library: only the platformer's gate runs it.
 - Provenance is per item, not per expression.
-- No generator draws a date, an id, an address, a token, bytes, or a text or list of a declared size: a property or a law with one is refused by name.
+- No generator draws a date, an address, bytes, or a text or list of a declared size: a property or a law with one is refused by name.
 - `play` is checked by nobody but a person at the keyboard.
 - Two programs judged the apps; another will find what the runtimes lack.

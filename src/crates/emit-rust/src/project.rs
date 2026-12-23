@@ -149,7 +149,7 @@ fn imported(path: &str, names: &[&str], own: &str) -> bool {
 }
 
 /// The names that code finds by an import: not a field, nor the end of a path, nor a variant where its `enum` declares it.
-/// A call of `.show()` finds `Show`.
+/// A call of `.show()` finds `Show`, one of `.to_data()` finds `AsData`.
 fn names_used(code: TokenStream, in_enum: bool, out: &mut BTreeSet<String>) {
     let (mut before, mut last, mut enum_named) = (' ', ' ', false);
     for token in code {
@@ -161,9 +161,12 @@ fn names_used(code: TokenStream, in_enum: bool, out: &mut BTreeSet<String>) {
                 // After `::` or `.`, but not after the `..` of a range or of `..rest`.
                 let of_another = (before, last) == (':', ':') || (last == '.' && before != '.');
                 let declared = in_enum && matches!(last, ' ' | ',' | ']');
-                if last == '.' && name == "show" {
-                    out.insert("Show".into());
-                }
+                let asks = match name.as_str() {
+                    "show" => Some("Show"),
+                    "to_data" => Some("AsData"),
+                    _ => None,
+                };
+                out.extend(asks.filter(|_| last == '.').map(str::to_string));
                 enum_named |= name == "enum";
                 if !of_another && !declared {
                     out.insert(name);
@@ -179,6 +182,20 @@ fn names_used(code: TokenStream, in_enum: bool, out: &mut BTreeSet<String>) {
         }
         (before, last) = (last, now);
     }
+}
+
+/// The types that a file declares: a task `check` is a type `Check` there, whatever the runtime has by that name.
+fn types_declared(code: TokenStream) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut is_named = false;
+    for token in code {
+        let word = if let TokenTree::Ident(word) = token { word.to_string() } else { String::new() };
+        if is_named {
+            out.push(word.clone());
+        }
+        is_named = matches!(word.as_str(), "struct" | "enum" | "trait" | "type");
+    }
+    out
 }
 
 /// `use` lines for the names a file's body uses; `spoken` are the program's own.
@@ -243,8 +260,12 @@ impl Printed {
     /// A Rust file, parsed and printed; `body` holds the marks `cx` has given since the last one.
     fn rust(&mut self, cx: &mut Cx<'_>, path: &str, header: &str, own: &str, body: &str) -> Result<(), Diag> {
         let code = cx.marks.take(body).map_err(|why| broken(path, why))?.text;
+        let tokens: TokenStream = code.parse().map_err(|why| broken(path, why))?;
         let mut used = BTreeSet::new();
-        names_used(code.parse().map_err(|why| broken(path, why))?, false, &mut used);
+        names_used(tokens.clone(), false, &mut used);
+        types_declared(tokens).iter().for_each(|own| {
+            used.remove(own);
+        });
         // `pub use rt;` names the crate itself.
         if !code.contains("rt::") {
             used.remove("rt");
@@ -275,10 +296,12 @@ impl Printed {
     }
 }
 
-/// Every module of the program, by its Rust path. Of `core` a program has functions and rules when something waits.
+/// Every module of the program, by its Rust path. Of `core` a program has functions and rules when something waits, and
+/// the instances of its generic types.
 fn module_tree(cx: &Cx<'_>) -> BTreeMap<Vec<String>, Option<ModuleId>> {
     let mut tree: BTreeMap<Vec<String>, Option<ModuleId>> = BTreeMap::new();
-    let of_core = cx.lir.fns.iter().map(|f| &f.info).chain(cx.lir.rules.iter().map(|r| &r.info));
+    let instances = cx.lir.types.iter().map(|t| &t.info).filter(|i| !i.args.is_empty());
+    let of_core = cx.lir.fns.iter().map(|f| &f.info).chain(cx.lir.rules.iter().map(|r| &r.info)).chain(instances);
     let has_core = of_core.into_iter().any(|i| i.module.index() == 0);
     for m in cx.lir.modules.iter().skip(usize::from(!has_core)) {
         let segs = cx.names.module(m.id).to_vec();
@@ -416,7 +439,8 @@ pub struct Root {
     pub body: Option<String>,
 }
 
-fn cargo_toml(package: &str, bins: &[(&str, &str)], has_build: bool) -> String {
+/// `profile`: what a release build of it takes time for.
+fn cargo_toml(package: &str, bins: &[(&str, &str)], has_build: bool, profile: &str) -> String {
     let build = if has_build { "build = \"build.rs\"\n" } else { "" };
     let mut s = format!(
         "[package]\nname = \"{package}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n{build}\n[lib]\nname = \"program\"\npath = \"src/lib.rs\"\n"
@@ -424,7 +448,7 @@ fn cargo_toml(package: &str, bins: &[(&str, &str)], has_build: bool) -> String {
     for (name, path) in bins {
         s.push_str(&format!("\n[[bin]]\nname = \"{name}\"\npath = \"{path}\"\n"));
     }
-    s.push_str("\n[profile.release]\ndebug = false\n\n# A printed project stands alone; it never joins an enclosing workspace.\n[workspace]\n");
+    s.push_str(&format!("\n[profile.release]\n{profile}\n\n# A printed project stands alone; it never joins an enclosing workspace.\n[workspace]\n"));
     s
 }
 
@@ -484,7 +508,8 @@ fn limits(cx: &Cx<'_>) -> Option<String> {
 pub fn tests(lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
     let mut cx = Cx::new(lir, Mode::Tests);
     let mut out = program(&mut cx, Runtime::Module, |_| Vec::new())?;
-    out.project.text("Cargo.toml", cargo_toml("spec-program", &[("checks", "src/bin/checks.rs")], false));
+    out.project
+        .text("Cargo.toml", cargo_toml("spec-program", &[("checks", "src/bin/checks.rs")], false, "debug = false"));
     out.project.text("src/bin/checks.rs", checks_main("program", cx.lir.has_labels()));
     out.project.script("bin/test", TEST_SCRIPT);
     limits(&cx).into_iter().for_each(|text| out.project.text("clippy.toml", text));
@@ -577,7 +602,8 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         );
     }
     let bins = [(exe.as_str(), "src/main.rs"), ("checks", "src/bin/checks.rs")];
-    project.text("Cargo.toml", cargo_toml(&package(exe), &bins, !builds.is_empty()));
+    project
+        .text("Cargo.toml", cargo_toml(&package(exe), &bins, !builds.is_empty(), "codegen-units = 1\nlto = \"fat\""));
     project.script("bin/test", TEST_SCRIPT);
     project.script("bin/check", CHECK_SCRIPT);
     limits(&cx).into_iter().for_each(|text| project.text("clippy.toml", text));

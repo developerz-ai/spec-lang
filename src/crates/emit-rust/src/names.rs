@@ -3,8 +3,9 @@
 //! stand, by `spec_lang_emit::names`.
 
 use crate::kernel::{is_event, is_made};
+use crate::value::infos;
 use spec_lang_emit::names::{Unique, distinct, pascal, screaming, snake, state_names, value_word};
-use spec_lang_ir::{ConstId, HandlerId, ModuleId, RuleId, StateId, TypeId};
+use spec_lang_ir::{ConstId, FnId, HandlerId, ModuleId, RuleId, StateId, TypeId};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::{ClaimId, DTy, Info, LTy, Lir, Module, Param, Prim, TypeDecl, TypeDef};
 use std::collections::BTreeMap;
@@ -101,6 +102,7 @@ pub struct Names {
     variants: Vec<Vec<String>>,
     consts: Vec<String>,
     claims: Vec<String>,
+    fns: Vec<String>,
     rules: Vec<String>,
     /// World field per state.
     states: Vec<String>,
@@ -162,6 +164,21 @@ fn made_up(lir: &Lir, module: ModuleId, consts: &mut [String], claims: &mut [Str
     }
 }
 
+/// The functions by their own names. A kind that is called has a type's: `Lower(n)` is `lower(n)`, and has a number where
+/// its module has that name already.
+fn functions(lir: &Lir) -> Vec<String> {
+    let of_type = |i: &Info| i.name.starts_with(char::is_uppercase);
+    let mut taken: BTreeMap<ModuleId, Unique> = BTreeMap::new();
+    for i in infos(lir).filter(|i| !of_type(i)) {
+        taken.entry(i.module).or_insert_with(|| Unique::new("_")).reserve(ident(&i.name));
+    }
+    let mut name = |i: &Info| match of_type(i) {
+        true => taken.entry(i.module).or_insert_with(|| Unique::new("_")).take(&ident(&snake(&i.name))),
+        false => ident(&i.name),
+    };
+    lir.fns.iter().map(|f| name(&f.info)).collect()
+}
+
 impl Names {
     pub fn new(lir: &Lir) -> Self {
         let module = |m: &Module| match is_made(m) {
@@ -210,6 +227,7 @@ impl Names {
             variants: variants.collect(),
             consts,
             claims,
+            fns: functions(lir),
             rules: rules.collect(),
             states: state_names(lir, "_", |n| ident(&n.replace('.', "_"))),
             events: distinct(lir.rules.iter().map(|r| &r.info), "", variant),
@@ -244,6 +262,10 @@ impl Names {
 
     pub fn claim(&self, c: ClaimId) -> &str {
         &self.claims[c.index()]
+    }
+
+    pub fn func(&self, f: FnId) -> &str {
+        &self.fns[f.index()]
     }
 
     pub fn rule(&self, r: RuleId) -> &str {

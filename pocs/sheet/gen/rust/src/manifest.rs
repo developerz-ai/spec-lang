@@ -10,55 +10,48 @@ use crate::rt::app::{
 
 use std::collections::{BTreeMap, BTreeSet};
 
-fn call_settle_0(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<BTreeSet<crate::sheet::cell::Cell>>(&mut args, "changed")?;
+fn call_settle_0(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<BTreeSet<crate::sheet::cell::Cell>>(args, 0, "changed")?;
     Ok(crate::sheet::book::settle(m, &a0)?.to_data())
 }
 
-fn call_go_1(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::sheet::book::Move>(&mut args, "move")?;
+fn call_go_1(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::sheet::book::Move>(args, 0, "move")?;
     Ok(crate::sheet::book::go(m, &a0)?.to_data())
 }
 
-fn call_put_2(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::sheet::cell::Cell>(&mut args, "at")?;
-    let a1 = rt::app::arg::<String>(&mut args, "typed")?;
+fn call_put_2(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::sheet::cell::Cell>(args, 0, "at")?;
+    let a1 = rt::app::arg::<String>(args, 1, "typed")?;
     Ok(crate::sheet::book::put(m, &a0, &a1)?.to_data())
 }
 
-fn call_open_3(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Vec<Vec<String>>>(&mut args, "rows")?;
+fn call_open_3(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Vec<Vec<String>>>(args, 0, "rows")?;
     Ok(crate::sheet::book::open(m, &a0)?.to_data())
 }
 
-fn call_insert_4(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::sheet::cell::Line>(&mut args, "line")?;
+fn call_insert_4(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::sheet::cell::Line>(args, 0, "line")?;
     Ok(crate::sheet::book::insert(m, &a0)?.to_data())
 }
 
-fn call_delete_5(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::sheet::cell::Line>(&mut args, "line")?;
+fn call_delete_5(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::sheet::cell::Line>(args, 0, "line")?;
     Ok(crate::sheet::book::delete(m, &a0)?.to_data())
 }
 
-fn call_undo_6(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_undo_6(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::sheet::book::undo(m)?.to_data())
 }
 
-fn call_redo_7(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_redo_7(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::sheet::book::redo(m)?.to_data())
 }
 
-fn call_run_8(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<String>(&mut args, "input")?;
-    let a1 = rt::app::arg::<Vec<String>>(&mut args, "words")?;
+fn call_run_8(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<String>(args, 0, "input")?;
+    let a1 = rt::app::arg::<Vec<String>>(args, 1, "words")?;
     Ok(crate::sheet::command::run(m, &a0, &a1)?.to_data())
 }
 

@@ -36,7 +36,8 @@ fn run<P: Program>(app: &App<P>, input: String, words: Vec<Data>) -> R<Result<St
         return Ok(Err(format!("app {}: no rule has @on(piped)", app.name)));
     };
     let mut m = P::start()?;
-    if let Err(refusal) = settle((rule.call)(&mut m, vec![Some(Data::Text(input)), Some(Data::List(words))]))? {
+    let (input, words) = (Data::Text(input), Data::List(words));
+    if let Err(refusal) = settle((rule.call)(&mut m, &[Some(&input), Some(&words)]))? {
         return Ok(Err(refusal.show().trim_start_matches("fail ").to_owned()));
     }
     let written = app.read("out", "text").map(|r| (r.read)(&mut m)).transpose()?;

@@ -269,7 +269,9 @@ fn replied(fx: &mut Fx<'_, '_>, arm: &PretendArm, op: &HandlerOp, writes: Option
     let mut lines = v.pre;
     let end = match (same, &op.result) {
         (true, LTy::Unit) => {
-            lines.push(format!("{};", v.text));
+            if v.text != "()" {
+                lines.push(format!("{};", v.text));
+            }
             "Ok(())"
         }
         (true, ret) => {

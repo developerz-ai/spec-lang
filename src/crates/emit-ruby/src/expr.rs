@@ -9,7 +9,7 @@ use spec_lang_emit::Text;
 use spec_lang_ir::{FnId, RuleId, TypeId};
 use spec_lang_lir::node::*;
 use spec_lang_lir::pending;
-use spec_lang_lir::{DTy, Info, LTy, Param, TypeDef};
+use spec_lang_lir::{DTy, Info, LTy, Param, Prim, TypeDef};
 use spec_lang_syntax::Span;
 
 impl Fx<'_> {
@@ -43,6 +43,7 @@ impl Fx<'_> {
                 code::call("Spec.effect", &all)
             }
             ExprKind::EffectRead { handler, name, .. } => code::call("Spec.effect", &self.effect_head(*handler, name)),
+            ExprKind::Prim { op: Prim::MapEntries, args, .. } => self.entries(e, args)?,
             ExprKind::Prim { op, args, fits, .. } => {
                 let given = if *fits { self.fitting(*op, args)? } else { self.prim(*op, args)? };
                 match e.ty {
@@ -285,6 +286,20 @@ impl Fx<'_> {
             Text::atom(format!("{target}.new"))
         } else {
             code::call(&format!("{target}.new"), &items)
+        })
+    }
+
+    /// `m.map { |key, value| EntryIntText.new(key:, value:) }`.
+    fn entries(&mut self, e: &Expr, args: &[Expr]) -> R<Text> {
+        let ([map], LTy::List(entry)) = (args, &e.ty) else { return Err(self.g.unsupported(e.span, "these entries")) };
+        let LTy::Named(entry) = **entry else { return Err(self.g.unsupported(e.span, "an entry that is no record")) };
+        let head = format!("{}.map", self.expr(map)?.at(ATOM));
+        let made = format!("{}.new", self.type_ref(entry));
+        let members = self.g.names.members(entry, None).to_vec();
+        self.in_block(|fx| {
+            let params: Vec<String> = members.iter().map(|m| fx.fresh(m)).collect();
+            let given: Vec<String> = members.iter().zip(&params).map(|(m, p)| keyword(m, p)).collect();
+            Ok(code::block(&head, &params, &[code::call(&made, &given).s]))
         })
     }
 

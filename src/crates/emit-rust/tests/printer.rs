@@ -211,7 +211,7 @@ fn a_name_the_printer_uses_is_no_longer_the_programs() {
         "pub const RT_MAX_SEATS: Int = 3;",
         "pub const RT_MAX_SEATS_2: Int = 4;",
         "pub const TOP_2: Int = 9;",
-        "pub fn TOP() -> R<Int>",
+        "pub fn top_2() -> R<Int> {\n    Ok(TOP_2)",
         "let _t: Int = 1;",
         "let _le: Int = 2;",
     ] {
@@ -693,16 +693,21 @@ handler post {
   @uses(post.write)
   rule send(to: Text);
 
+  @uses(post.write)
+  rule forget(to: Text);
+
   test sent -> List[Text];
 }
 
 handler Kept(sent: mut List[Text] = []) = {
   post.send(to) -> sent.push(to);
+  post.forget(_) -> ();
   post.sent -> sent;
 }
 
 handler Late(by: Int, sent: mut List[Text] = []) = {
   post.send(to) -> sent.push("{to} {by}");
+  post.forget(_) -> ();
   post.sent -> sent;
 }
 
@@ -902,4 +907,35 @@ fn a_parameter_left_out_is_left_out() {
     assert!(third.contains("few(&left_out)?") && third.contains("few(&left_out_2)?"), "{third}");
     let machine = module(&lir, "machine");
     assert!(machine.contains("Sell { left_out: Int, left_out_2: String, n: Int },"), "{machine}");
+}
+
+const LOWER: &str = r#"
+use cli;
+use control;
+
+@period(10ms)
+pub controller Lower(n: Int) -> Int = n - 1;
+
+fn lower(n: Int) -> Int = Lower(n) - 1;
+
+@on(cli("lower"))
+@uses(out.write)
+pub rule lowered(n: Int) = { out.line("{lower(n)}"); }
+
+@target(rust)
+@bin("lower")
+app Lowers(rules: [lowered]);
+"#;
+
+#[test]
+fn an_app_calls_a_kind_by_the_name_of_a_function_and_takes_a_reply_of_nothing_as_data() {
+    let program = vec![("demo".into(), "demo.slg".into(), LOWER.to_string())];
+    let lir = sources(program, &LibPath::for_project(&root().join("pocs/todo-app/src")));
+    let files = PRINTER.app(&lir, "Lowers").unwrap_or_else(|ds| panic!("{ds:?}"));
+    let file = |path: &str| text(&files, path).unwrap_or_else(|| panic!("no {path}"));
+    assert!(function(file("src/demo.rs"), "lower_2").contains("rt::int::sub(n, 1)"), "{}", file("src/demo.rs"));
+    assert!(function(file("src/demo.rs"), "lower").contains("lower_2(n)?"), "{}", file("src/demo.rs"));
+    let manifest = file("src/manifest.rs");
+    let import = manifest.lines().find(|l| l.starts_with("use crate::rt::data")).unwrap_or_default();
+    assert!(import.contains("AsData"), "{manifest}");
 }

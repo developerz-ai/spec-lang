@@ -337,6 +337,14 @@ impl Fx<'_, '_> {
             Prim::SetRemove => pure(format!("rt::list::set_remove({}, {})", r(0), key(1))),
             Prim::MapKeys => pure(format!("{}.keys().cloned().collect::<Vec<_>>()", v(0))),
             Prim::MapValues => pure(format!("{}.values().cloned().collect::<Vec<_>>()", v(0))),
+            // The result says which record an entry is.
+            Prim::MapEntries if let (LTy::Map(k, of), LTy::List(entry)) = (&args[0].ty, ty) => {
+                let part = |n: &str, t| {
+                    format!("{n}: {}", if self.cx.copy(t) { format!("*{n}") } else { format!("{n}.clone()") })
+                };
+                let one = format!("{} {{ {}, {} }}", self.ty(entry), part("key", k), part("value", of));
+                pure(format!("{}.iter().map(|(key, value)| {one}).collect::<Vec<_>>()", v(0)))
+            }
             Prim::MapGet => pure(format!("rt::list::map_get({}, {})", r(0), key(1))),
             Prim::MapIndex => of_place(format!("rt::list::map_at({}, {})?", r(0), key(1))),
             Prim::MapHas => pure(format!("{}.contains_key({})", v(0), key(1))),

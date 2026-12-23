@@ -97,7 +97,7 @@ fn call_fn(cx: &Cx<'_>, f: FnId, m: &str, args: &[&str]) -> String {
     let f_ = cx.lir.func(f);
     let args = passed(cx, &f_.params, &f_.body, args);
     let list: Vec<String> = cx.fn_m(f).then(|| m.to_string()).into_iter().chain(args).collect();
-    format!("{}({})", cx.names.path(None, f_.info.module, &ident(&f_.info.name)), list.join(", "))
+    format!("{}({})", cx.names.path(None, f_.info.module, cx.names.func(f)), list.join(", "))
 }
 
 /// The call of a rule with these locals, in what has the machine as `m`.

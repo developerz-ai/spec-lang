@@ -10,45 +10,40 @@ use crate::rt::app::{
 
 use std::collections::{BTreeMap, BTreeSet};
 
-fn call_done_0(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::raft::server::Turn>(&mut args, "turn")?;
+fn call_done_0(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::raft::server::Turn>(args, 0, "turn")?;
     Ok(crate::raft::node::done(m, &a0)?.to_data())
 }
 
-fn call_start_1(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "no")?;
+fn call_start_1(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "no")?;
     Ok(crate::raft::node::start(m, a0)?.to_data())
 }
 
-fn call_time_out_2(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_time_out_2(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::raft::node::time_out(m)?.to_data())
 }
 
-fn call_beat_3(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_beat_3(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::raft::node::beat(m)?.to_data())
 }
 
-fn call_hear_4(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<String>(&mut args, "line")?;
+fn call_hear_4(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<String>(args, 0, "line")?;
     Ok(crate::raft::node::hear(m, &a0)?.to_data())
 }
 
-fn call_ask_5(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "value")?;
+fn call_ask_5(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "value")?;
     Ok(crate::raft::node::ask(m, a0)?.to_data())
 }
 
-fn call_change_6(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "who")?;
+fn call_change_6(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "who")?;
     Ok(crate::raft::node::change(m, a0)?.to_data())
 }
 
-fn call_show_7(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_show_7(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::raft::node::show(m)?.to_data())
 }
 

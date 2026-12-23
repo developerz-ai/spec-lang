@@ -92,7 +92,7 @@ impl Fx<'_, '_> {
         // A local nothing reads is declared so.
         for (i, n) in lets {
             let read = out[i + 1..].iter().any(|l| uses(l, &n)) || tail.as_ref().is_some_and(|c| uses(&c.text, &n));
-            if !read {
+            if !read && n != "_" {
                 out[i] = out[i].replacen(&format!("let {n}:"), &format!("let _{}:", bare(&n)), 1);
             }
         }
@@ -148,6 +148,9 @@ impl Fx<'_, '_> {
             StmtKind::Expr(e) => {
                 let c = self.expr(e);
                 out.extend(c.pre.iter().cloned());
+                if c.text == "()" {
+                    return;
+                }
                 if ends && c.text.starts_with("return ") {
                     out.push(crate::code::ok(&c.text));
                 } else if matches!(e.ty, LTy::Unit | LTy::Never) || c.text.ends_with('?') {
@@ -303,7 +306,7 @@ impl Fx<'_, '_> {
         (value, keys.into_iter().map(|k| self.bind(k, out)).collect())
     }
 
-    fn assign(&mut self, place: &Place, v: Code, out: &mut Vec<String>) {
+    pub fn assign(&mut self, place: &Place, v: Code, out: &mut Vec<String>) {
         if let ([], PlaceRoot::Local(n), true) = (place.path.as_slice(), &place.root, self.unchecked(place.asks())) {
             out.extend(v.pre.iter().cloned());
             out.push(assigned(&ident(n), &v.text));

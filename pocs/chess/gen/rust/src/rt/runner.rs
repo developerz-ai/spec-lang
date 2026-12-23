@@ -4,7 +4,7 @@
 use super::draw::{Draw, Mentions, Seen};
 use super::program::{Body, Given, Program, What};
 use super::rng::{Rng, seed_for};
-use super::{Halt, R, Show, Why, budget, digest};
+use super::{Halt, R, Show, Why, budget, digest, settle};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -172,7 +172,8 @@ fn install<P: Program>(m: &mut P, t: usize, met: &mut BTreeSet<usize>) -> R<()> 
         return Ok(());
     }
     let given = P::tests()[t].given;
-    for parent in given.iter().filter_map(|g| if let Given::Test(t) = g { Some(*t) } else { None }) {
+    for parent in given.iter().filter_map(|g| if let Given::Test(t) | Given::Join(t, _) = g { Some(*t) } else { None })
+    {
         install(m, parent, met)?;
     }
     given.iter().try_for_each(|g| if let Given::Answer(begin) = g { begin(m) } else { Ok(()) })
@@ -198,6 +199,15 @@ impl<P: Program> Runner<P> {
                 Given::Answer(_) => {}
                 Given::State(set) => set(&mut m).map_err(|h| Note::of(&h))?,
                 Given::Test(parent) => m.go_on(&*self.parent(t, *parent)?),
+                Given::Join(parent, put) => {
+                    let end = self.parent(t, *parent)?;
+                    let differ = |_| {
+                        let name = P::tests()[*parent].name;
+                        let what = format!("`{name}` and an item of the `@given` before it leave different worlds");
+                        Note::new("E-WORLD", what)
+                    };
+                    settle(put(&mut m, &end)).map_err(|h| Note::of(&h))?.map_err(differ)?;
+                }
             }
         }
         budget::refill();

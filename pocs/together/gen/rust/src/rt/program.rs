@@ -106,6 +106,8 @@ pub enum Given<P> {
     State(fn(&mut P) -> R<()>),
     /// The end world of another test, by its number.
     Test(usize),
+    /// The same behind another item: put over the world that stands, which fails where the two differ.
+    Join(usize, fn(&mut P, &P) -> R<()>),
     /// Has a pretend answer for its handler, from its start on.
     Answer(fn(&mut P) -> R<()>),
 }

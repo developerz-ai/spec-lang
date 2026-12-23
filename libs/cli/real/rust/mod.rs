@@ -55,7 +55,7 @@ pub fn main<P: Program>(app: &'static App<P>) -> ExitCode {
         }
     };
     let store = store_path(app, bin).map(store::Store::at);
-    match run(app, command.rule, values, store.as_ref()) {
+    match run(app, command.rule, &values, store.as_ref()) {
         Ok(text) => {
             emit(&mut stdout, &text);
             ExitCode::SUCCESS
@@ -93,7 +93,7 @@ enum Failure {
 fn run<P: Program>(
     app: &App<P>,
     rule: &Rule<P>,
-    values: Vec<Option<Data>>,
+    values: &[Option<Data>],
     store: Option<&store::Store>,
 ) -> Result<String, Failure> {
     let stopped = |h: Halt| Failure::Stopped(h.message());
@@ -104,7 +104,8 @@ fn run<P: Program>(
         let world = store::load(app, m.world().clone(), bytes).map_err(Failure::Store)?;
         m.set_world(world);
     }
-    if let Err(refusal) = settle((rule.call)(&mut m, values)).map_err(stopped)? {
+    let values: Vec<Option<&Data>> = values.iter().map(Option::as_ref).collect();
+    if let Err(refusal) = settle((rule.call)(&mut m, &values)).map_err(stopped)? {
         return Err(Failure::Refused(refusal.name));
     }
     if let (Some(s), true) = (store, rule.writes) {

@@ -1,13 +1,13 @@
 //! `checks.rs`: every check of the program as data for the runner (`rt::runner`), in the LIR's order and with
 //! `spec-lang test`'s names: `@cases` rows, scenarios with their `@given` worlds, properties, laws.
 
-use crate::code::{Fx, params};
+use crate::code::{As, Fx, params};
 use crate::cx::Cx;
 use crate::dty::{draw, draw_params};
 use crate::names::ident;
 use crate::seen::mentions;
 use spec_lang_ir::{LawId, TestId};
-use spec_lang_lir::node::{Expected, Expr, ExprKind};
+use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test};
 use spec_lang_lir::{LTy, Law, Lir};
@@ -130,7 +130,7 @@ fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
         match g {
             Given::Test(parent) => given.push(format!("Given::Test({})", parent.index())),
             Given::Place { place, value } => {
-                let Some(state) = place.whole_state() else {
+                let PlaceRoot::State(state) = place.root else {
                     given.push(UNPRINTED.into());
                     continue;
                 };
@@ -138,11 +138,16 @@ fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
                 let s = cx.lir.state(state);
                 let mut fx = Fx::new(cx, None, true);
                 let v = fx.value(value);
-                let mut lines = v.pre.clone();
-                lines.push(format!("let v = {};", v.text));
-                lines.extend(fx.check(&s.check, "v", &format!("the `@given` value of {}", s.info.qualified)));
+                let mut lines = Vec::new();
+                if place.whole_state().is_some() {
+                    lines.extend(v.pre.iter().cloned());
+                    lines.push(format!("let v = {};", v.text));
+                    lines.extend(fx.check(&s.check, "v", &format!("the `@given` value of {}", s.info.qualified)));
+                    lines.push(format!("m.{} = v;", fx.cx.state(state)));
+                } else {
+                    fx.assign(place, v, &mut lines);
+                }
                 let to = cx.state(state);
-                lines.push(format!("m.{to} = v;"));
                 for since in cx.lir.kernel.iter().flat_map(|k| &k.since).filter(|x| x.state == state) {
                     let stays = crate::kernel::stays(cx, since, "m", &format!("m.{to}"));
                     lines.push(format!("m.{} = {stays};", cx.state(since.since)));
@@ -167,7 +172,29 @@ fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
                 items.push(function(&doc, &f, "()", &lines));
                 given.push(format!("Given::Answer({f})"));
             }
-            Given::Join { .. } => given.push(UNPRINTED.into()),
+            Given::Join { test, takes, call } => {
+                let f = format!("given_{}_{k}", id.index());
+                let mut fx = Fx::new(cx, None, true);
+                let mut lines = Vec::new();
+                for (name, state) in takes {
+                    let is_copy = fx.cx.copy(&fx.cx.lir.state(*state).ty);
+                    let lend = if is_copy { "" } else { "&" };
+                    lines.push(format!("let {} = {lend}end.{};", ident(name), fx.cx.state(*state)));
+                    if !is_copy {
+                        fx.lent.insert(ident(name), As::Whole);
+                    }
+                }
+                let v = fx.value(call);
+                lines.extend(v.pre.iter().cloned());
+                lines.extend([format!("{};", v.text), "Ok(())".into()]);
+                let end = &cx.lir.test(*test).info.qualified;
+                items.push(format!(
+                    "/// The end of `{end}`, in `@given` of `{}`.\nfn {f}(m: &mut Machine, end: &Machine) -> R<()> {{ {} }}",
+                    t.info.qualified,
+                    lines.join(" ")
+                ));
+                given.push(format!("Given::Join({}, {f})", test.index()));
+            }
         }
     }
     let path = cx.names.path(None, t.info.module, &ident(&t.info.name));

@@ -481,7 +481,7 @@ fn fn_item(cx: &mut Cx<'_>, module: ModuleId, id: FnId) -> String {
         Some(size) => memo(&mut fx, &f.info, &f.params, &f.result, size, &steps.join(" ")),
         None => steps,
     });
-    function(&head, &ident(&f.info.name), &params, &ret, &lines.join(" "))
+    function(&head, cx.names.func(id), &params, &ret, &lines.join(" "))
 }
 
 fn rule_item(cx: &mut Cx<'_>, module: ModuleId, id: RuleId) -> String {

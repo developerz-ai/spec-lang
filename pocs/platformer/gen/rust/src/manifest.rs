@@ -10,126 +10,111 @@ use crate::rt::app::{
 
 use std::collections::{BTreeMap, BTreeSet};
 
-fn call_clear_background_0(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::model::Rgb>(&mut args, "color")?;
+fn call_clear_background_0(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::model::Rgb>(args, 0, "color")?;
     Ok(crate::hop::screen::clear_background(m, a0)?.to_data())
 }
 
-fn call_begin_mode_3d_1(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::geom::Vec3>(&mut args, "eye")?;
-    let a1 = rt::app::arg::<crate::hop::geom::Vec3>(&mut args, "target")?;
+fn call_begin_mode_3d_1(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::geom::Vec3>(args, 0, "eye")?;
+    let a1 = rt::app::arg::<crate::hop::geom::Vec3>(args, 1, "target")?;
     Ok(crate::hop::screen::begin_mode_3d(m, a0, a1)?.to_data())
 }
 
-fn call_end_mode_3d_2(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_end_mode_3d_2(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::hop::screen::end_mode_3d(m)?.to_data())
 }
 
-fn call_begin_lit_3(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "time")?;
+fn call_begin_lit_3(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "time")?;
     Ok(crate::hop::screen::begin_lit(m, a0)?.to_data())
 }
 
-fn call_end_lit_4(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_end_lit_4(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::hop::screen::end_lit(m)?.to_data())
 }
 
-fn call_draw_cube_5(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::geom::Box_>(&mut args, "box")?;
-    let a1 = rt::app::arg::<crate::hop::model::Rgb>(&mut args, "color")?;
+fn call_draw_cube_5(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::geom::Box_>(args, 0, "box")?;
+    let a1 = rt::app::arg::<crate::hop::model::Rgb>(args, 1, "color")?;
     Ok(crate::hop::screen::draw_cube(m, a0, a1)?.to_data())
 }
 
-fn call_draw_cube_wires_6(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::geom::Box_>(&mut args, "box")?;
-    let a1 = rt::app::arg::<crate::hop::model::Rgb>(&mut args, "color")?;
+fn call_draw_cube_wires_6(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::geom::Box_>(args, 0, "box")?;
+    let a1 = rt::app::arg::<crate::hop::model::Rgb>(args, 1, "color")?;
     Ok(crate::hop::screen::draw_cube_wires(m, a0, a1)?.to_data())
 }
 
-fn call_draw_model_7(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::render::Asset>(&mut args, "asset")?;
-    let a1 = rt::app::arg::<crate::hop::geom::Vec3>(&mut args, "at")?;
-    let a2 = rt::app::arg::<Int>(&mut args, "yaw")?;
+fn call_draw_model_7(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::render::Asset>(args, 0, "asset")?;
+    let a1 = rt::app::arg::<crate::hop::geom::Vec3>(args, 1, "at")?;
+    let a2 = rt::app::arg::<Int>(args, 2, "yaw")?;
     Ok(crate::hop::screen::draw_model(m, a0, a1, a2)?.to_data())
 }
 
-fn call_draw_text_8(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<String>(&mut args, "text")?;
-    let a1 = rt::app::arg::<Int>(&mut args, "x")?;
-    let a2 = rt::app::arg::<Int>(&mut args, "y")?;
-    let a3 = rt::app::arg::<Int>(&mut args, "size")?;
-    let a4 = rt::app::arg::<crate::hop::model::Rgb>(&mut args, "color")?;
+fn call_draw_text_8(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<String>(args, 0, "text")?;
+    let a1 = rt::app::arg::<Int>(args, 1, "x")?;
+    let a2 = rt::app::arg::<Int>(args, 2, "y")?;
+    let a3 = rt::app::arg::<Int>(args, 3, "size")?;
+    let a4 = rt::app::arg::<crate::hop::model::Rgb>(args, 4, "color")?;
     Ok(crate::hop::screen::draw_text(m, a0, a1, a2, a3, a4)?.to_data())
 }
 
-fn call_present_9(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn call_present_9(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::hop::screen::present(m)?.to_data())
 }
 
-fn call_start_10(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<Int>(&mut args, "level")?;
+fn call_start_10(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<Int>(args, 0, "level")?;
     Ok(crate::hop::world::start(m, a0)?.to_data())
 }
 
-fn call_lose_11(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<String>(&mut args, "why")?;
+fn call_lose_11(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<String>(args, 0, "why")?;
     Ok(crate::hop::world::lose(m, &a0)?.to_data())
 }
 
-fn call_step_12(m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::model::Pad>(&mut args, "pad")?;
+fn call_step_12(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::model::Pad>(args, 0, "pad")?;
     Ok(crate::hop::world::step(m, &a0)?.to_data())
 }
 
-fn fn_read_pad_0(_m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn fn_read_pad_0(_m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::hop::screen::read_pad()?.to_data())
 }
 
-fn fn_dump_1(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn fn_dump_1(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::hop::render::dump(m)?.to_data())
 }
 
-fn fn_summary_2(m: &mut Machine, _args: Vec<Option<Data>>) -> R<Data> {
+fn fn_summary_2(m: &mut Machine, _args: &[Option<&Data>]) -> R<Data> {
     Ok(crate::hop::world::summary(m)?.to_data())
 }
 
-fn fn_vec_text_3(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::geom::Vec3>(&mut args, "v")?;
+fn fn_vec_text_3(_m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::geom::Vec3>(args, 0, "v")?;
     Ok(crate::hop::geom::vec_text(&a0)?.to_data())
 }
 
-fn fn_body_4(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::geom::Vec3>(&mut args, "at")?;
+fn fn_body_4(_m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::geom::Vec3>(args, 0, "at")?;
     Ok(crate::hop::physics::body(&a0)?.to_data())
 }
 
-fn fn_asset_name_5(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::render::Asset>(&mut args, "a")?;
+fn fn_asset_name_5(_m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::render::Asset>(args, 0, "a")?;
     Ok(crate::hop::render::asset_name(&a0)?.to_data())
 }
 
-fn fn_rgb_text_6(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::model::Rgb>(&mut args, "c")?;
+fn fn_rgb_text_6(_m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::model::Rgb>(args, 0, "c")?;
     Ok(crate::hop::render::rgb_text(&a0)?.to_data())
 }
 
-fn fn_far_7(_m: &mut Machine, args: Vec<Option<Data>>) -> R<Data> {
-    let mut args = args.into_iter();
-    let a0 = rt::app::arg::<crate::hop::geom::Vec3>(&mut args, "at")?;
+fn fn_far_7(_m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
+    let a0 = rt::app::arg::<crate::hop::geom::Vec3>(args, 0, "at")?;
     Ok(crate::hop::world::far(&a0)?.to_data())
 }
 

@@ -500,7 +500,8 @@ pub fn spoken(lir: &Lir) -> BTreeSet<String> {
     out
 }
 
-fn infos(lir: &Lir) -> impl Iterator<Item = &Info> {
+/// What the program declares.
+pub fn infos(lir: &Lir) -> impl Iterator<Item = &Info> {
     let values = lir.consts.iter().map(|c| &c.info).chain(lir.states.iter().map(|s| &s.info));
     let code = lir.fns.iter().map(|f| &f.info).chain(lir.rules.iter().map(|r| &r.info));
     let checks = lir.tests.iter().map(|t| &t.info).chain(lir.laws.iter().map(|l| &l.info));

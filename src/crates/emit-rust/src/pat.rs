@@ -571,20 +571,7 @@ impl Fx<'_, '_> {
         let (root, m, fail) = self.root(value, &mut pre);
         let mut ch = self.chain(&root, pat, &BTreeSet::new(), &BTreeSet::new(), value.span);
         ch.links = ch.links.iter().map(asked).collect();
-        let text = match ch.links.as_slice() {
-            [] => "true".to_string(),
-            [Link::Let { pat, of }, rest @ ..] if rest.iter().all(|l| matches!(l, Link::Cond(_))) => {
-                let conds: Vec<String> =
-                    rest.iter().filter_map(|l| if let Link::Cond(c) = l { Some(c.clone()) } else { None }).collect();
-                if conds.is_empty() {
-                    format!("matches!({of}, {pat})")
-                } else {
-                    format!("matches!({of}, {pat} if {})", conds.join(" && "))
-                }
-            }
-            links if links.iter().all(|l| matches!(l, Link::Cond(_))) => chain_text(&ch.links),
-            _ => format!("if {} {{ true }} else {{ false }}", chain_text(&ch.links)),
-        };
+        let text = answered(&ch.links);
         Code { pre, text, atomic: false, m: m || ch.m, fail: fail || ch.fail, ..Code::default() }
     }
 
@@ -657,6 +644,13 @@ impl Fx<'_, '_> {
                 break;
             }
         }
+        // `Some(_) => true; _ => false;` asks whether it fits.
+        if let [(links, yes), (rest, no)] = &printed[..]
+            && let ([yes], [no], []) = (&yes[..], &no[..], &rest[..])
+            && (yes.as_str(), no.as_str()) == ("true", "false")
+        {
+            return Code { pre, text: answered(links), atomic: false, m, fail, ..Code::default() };
+        }
         let none = if ends { crate::code::ok(NO_ARM) } else { NO_ARM.to_string() };
         let variants = match &scrutinee.ty {
             LTy::Option(_) | LTy::Outcome(_) => Some(2),
@@ -669,6 +663,21 @@ impl Fx<'_, '_> {
         let (text, total) =
             as_match(&root, &printed, variants, runs, &none).unwrap_or_else(|| as_chain(&printed, &none));
         Code { pre, text, atomic: true, m, fail: fail || !total, ..Code::default() }
+    }
+}
+
+/// Whether all of it fits, as a `bool`.
+fn answered(links: &[Link]) -> String {
+    let cond = |l: &Link| if let Link::Cond(c) = l { Some(c.clone()) } else { None };
+    match links {
+        [] => "true".to_string(),
+        [Link::Let { pat, of }, rest @ ..] if rest.iter().all(|l| cond(l).is_some()) => {
+            let conds: Vec<String> = rest.iter().filter_map(cond).collect();
+            let when = if conds.is_empty() { String::new() } else { format!(" if {}", conds.join(" && ")) };
+            format!("matches!({of}, {pat}{when})")
+        }
+        links if links.iter().all(|l| cond(l).is_some()) => chain_text(links),
+        _ => format!("if {} {{ true }} else {{ false }}", chain_text(links)),
     }
 }
 

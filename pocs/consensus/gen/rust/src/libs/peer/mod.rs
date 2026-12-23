@@ -58,7 +58,8 @@ fn run<P: Program>(
     if let Some(bytes) = store.map(Store::bytes).transpose().map_err(unkept)?.flatten() {
         m.set_world(load(app, m.world().clone(), &bytes).map_err(unkept)?);
     }
-    settle((command.rule.call)(&mut m, values)).map_err(|h| h.message())?.map_err(|refused| refused.name.to_string())?;
+    let values: Vec<Option<&Data>> = values.iter().map(Option::as_ref).collect();
+    settle((command.rule.call)(&mut m, &values)).map_err(|h| h.message())?.map_err(|refused| refused.name.to_string())?;
     if let (Some(s), true) = (store, command.rule.writes) {
         s.replace(&dump(app, m.world()).map_err(unkept)?).map_err(unkept)?;
     }
