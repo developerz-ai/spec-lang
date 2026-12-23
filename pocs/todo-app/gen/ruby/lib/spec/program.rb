@@ -14,10 +14,12 @@ module Spec
   # one has a default in the declaration.
   class Param
     # `default` takes the arguments before it. Only where a machine calls without one it is here.
-    attr_reader :name, :default
+    # `labels`: who may see it (values.rb).
+    attr_reader :name, :default, :labels
 
-    def initialize(name, type, optional: false, default: nil)
+    def initialize(name, type, optional: false, default: nil, labels: 0)
       @name = name
+      @labels = labels
       @type_of = type
       @optional = optional
       @default = default
@@ -90,10 +92,11 @@ module Spec
 
   # One state: its place in the world, declared type and initial value. The program itself does not see a hidden one.
   class State
-    attr_reader :name, :member
+    attr_reader :name, :member, :labels
 
-    def initialize(name, member, type, init, hidden: false)
+    def initialize(name, member, type, init, hidden: false, labels: 0)
       @name = name
+      @labels = labels
       @member = member
       @type_of = type
       @init = init

@@ -81,14 +81,15 @@ pub fn start<'l>(
         for (s, v) in lir.states.iter().zip(&mut world) {
             // A type nobody draws a value of stays as it is.
             if !new.keeps()
-                && let Ok(drawn) = draw(&mut m, &mut new, &s.check)
+                && let Ok(drawn) = draw(&mut m, &mut new, &s.info.labels, &s.check)
             {
                 *v = drawn;
             }
         }
     }
     let mut new = Draw::new(&mut rng, Around::world(&world), mentions);
-    let args = decl.params(lir).iter().map(|p| draw(&mut m, &mut new, &p.check).ok()).collect::<Option<Vec<_>>>();
+    let args =
+        decl.params(lir).iter().map(|p| draw(&mut m, &mut new, &p.labels, &p.check).ok()).collect::<Option<Vec<_>>>();
     (args.map(|args| Start { world, args }), from - m.steps_left())
 }
 

@@ -2,7 +2,7 @@
 //! check in the order and with the names `spec-lang test` uses.
 
 use crate::code::{Caller, Code, Sink, prec};
-use crate::decl::{Body, Function};
+use crate::decl::{Body, Function, labels};
 use crate::drawn::{self, AMOUNTS, Drawing, FLOATS};
 use crate::file::Printed;
 use crate::names::{float_literal, string_literal};
@@ -13,7 +13,7 @@ use spec_lang_ir::num::{F64, Ratio};
 use spec_lang_ir::{Mentions, ModuleId};
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
-use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef};
+use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef, set_of};
 use std::collections::BTreeSet;
 
 /// The type of a printed check, a printed test and the suite.
@@ -161,14 +161,17 @@ impl Out<'_, '_> {
         let whole = |ns: &[i128]| ns.iter().map(|n| format!("{n}n")).collect::<Vec<String>>().join(", ");
         let texts: Vec<String> = m.texts.iter().map(|t| string_literal(t)).collect();
         let consts = m.consts.iter().map(|id| (*id, plan.lir.constant(*id)));
-        let consts: Vec<(String, Expr)> = consts
+        let consts: Vec<(String, Expr, u8)> = consts
             .filter_map(|(id, c)| {
                 let ty = self.declared_value(c.declared.as_ref()?);
-                Some((ty, Expr::new(ExprKind::Const(id), c.ty.clone(), c.info.span)))
+                Some((ty, Expr::new(ExprKind::Const(id), c.ty.clone(), c.info.span), set_of(&c.info.labels).bits()))
             })
             .collect();
         let consts = self.of_world(|code| {
-            let places = consts.iter().map(|(ty, value)| format!("[{ty}, {}]", code.expr(value).at(prec::ARROW)));
+            let places = consts.iter().map(|(ty, value, labels)| {
+                let labels = if *labels == 0 { String::new() } else { format!(", {labels}") };
+                format!("[{ty}, {}{labels}]", code.expr(value).at(prec::ARROW))
+            });
             format!("[{}]", places.collect::<Vec<_>>().join(", "))
         });
         let mut numbers = format!("ints: [{}],", whole(&m.ints));
@@ -208,6 +211,7 @@ impl Out<'_, '_> {
             if let Some(default) = self.default_of(&t.params, i, Caller::Test) {
                 info.push_str(&format!(", default: {default}"));
             }
+            info.push_str(&labels(&p.labels));
             out.push(format!("{{ {info} }}"));
         }
         out.join(", ")

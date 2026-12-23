@@ -8,7 +8,7 @@ import { CheckFailed, type End, heaviest } from "./ends.ts";
 import { Draw, Recursion, type Source } from "./generate.ts";
 import { judgeTrace } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
-import { type Drawing, type Mentions, type Place, Repeats, Seen } from "./seen.ts";
+import { type Drawing, type Mentions, type Place, Repeats, Sights } from "./seen.ts";
 
 export type { Mentions } from "./seen.ts";
 
@@ -115,6 +115,8 @@ export interface TestParam<W> {
   readonly type: rt.Type;
   /** Its value when a row leaves it out; `a` holds the arguments before it. */
   readonly default?: (w: W, a: readonly unknown[]) => unknown;
+  /** As those of a field. */
+  readonly labels?: number;
 }
 
 export interface Test<W> {
@@ -224,11 +226,11 @@ export class Runner<W extends rt.Machine, V> {
 
   /** Every state's value in `world`, at the type the state has. */
   places(world: V): Place[] {
-    return this.program.states.map((s) => [s.type, (world as Record<string, unknown>)[s.prop]]);
+    return this.program.states.map((s) => [s.type, (world as Record<string, unknown>)[s.prop], s.labels]);
   }
 
   /** Draws for the property or the law `id`, with the values `there` in reach. */
-  draw(rng: Rng, id: string, there?: Seen): Draw {
+  draw(rng: Rng, id: string, there?: Sights): Draw {
     let source = this.sources.get(id);
     if (source === undefined) {
       source = this.source(id);
@@ -246,8 +248,8 @@ export class Runner<W extends rt.Machine, V> {
   }
 
   /** The values at these places and in them. */
-  seen(places: Iterable<Place>): Seen {
-    return new Seen(this.repeats, places);
+  seen(places: readonly Place[]): Sights {
+    return new Sights(this.repeats, places);
   }
 
   /** The lines that say a world. */
@@ -312,10 +314,10 @@ export class Runner<W extends rt.Machine, V> {
   }
 
   /** The arguments of run number `run` of the property or the law `id`. */
-  drawn(id: string, params: readonly { readonly type: rt.Type }[], run: number): readonly unknown[] {
+  drawn(id: string, params: readonly Pick<rt.ParamInfo, "type" | "labels">[], run: number): readonly unknown[] {
     this.fresh();
     const draw = this.draw(new Rng(seedFor(this.config.seed, id, run)), id);
-    return params.map((p) => draw.value(p.type));
+    return params.map((p) => draw.at(p.type, p.labels));
   }
 
   law(id: string): Status {

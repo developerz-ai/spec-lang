@@ -14,6 +14,7 @@ using program::World;
 
 // The values of each type of which one may be drawn again.
 struct Typed {
+  static constexpr std::size_t kSets = 1;
   std::vector<slg_program::todo::model::TaskNo> of_0 = {};
   std::vector<slg_program::todo::model::Title> of_1 = {};
   std::vector<rt::Int> of_7 = {};
@@ -145,7 +146,7 @@ slg_program::todo::model::Task draw_10([[maybe_unused]] Gen g) {
 rt::Int draw_11([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_11, true, [&]() -> rt::Int { return g.number(); },
                                                         [](auto&) {}, [](const auto&) { return true; }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -153,7 +154,7 @@ rt::Text draw_12([[maybe_unused]] Gen g) {
   const rt::Text value = rt::test::keep_or_take<rt::Text>(g, &Typed::of_12, true, [&]() -> rt::Text {
     return g.text();
   }, [](auto&) {}, [](const auto&) { return true; }, "rt::Text");
-  g.drawn.texts.push_back(value);
+  g.keep([&](Seen& seen) { seen.texts.push_back(value); });
   return value;
 }
 

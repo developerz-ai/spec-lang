@@ -13,7 +13,9 @@ pub fn near(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::range_0_12(m, draw)?,
         };
         if crate::conform::near(&v)? {
-            draw.drawn.of.near.push(v);
+            draw.keep(|seen| {
+                seen.of.near.push(v);
+            });
             return Ok(v);
         }
     }
@@ -28,7 +30,9 @@ pub fn pick(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::range_0_255(m, draw)?,
         };
         if crate::conform::pick(&v)? {
-            draw.drawn.of.pick.push(v);
+            draw.keep(|seen| {
+                seen.of.pick.push(v);
+            });
             return Ok(v);
         }
     }
@@ -55,7 +59,9 @@ pub fn r#move(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::chess::moves::Mo
             }
         }
     };
-    draw.drawn.of.r#move.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.r#move.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -91,8 +97,10 @@ pub fn range_0_3(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 3),
         };
         if crate::conform::range_0_3(&v)? {
-            draw.drawn.of.range_0_3.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_3.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -110,7 +118,9 @@ pub fn lawful(
             None => crate::draw::position_where4(m, draw)?,
         };
         if crate::conform::lawful(&v)? {
-            draw.drawn.of.lawful.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.lawful.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -162,8 +172,10 @@ pub fn range_0_12(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 12),
         };
         if crate::conform::range_0_12(&v)? {
-            draw.drawn.of.range_0_12.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_12.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -178,8 +190,10 @@ pub fn range_0_255(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 255),
         };
         if crate::conform::range_0_255(&v)? {
-            draw.drawn.of.range_0_255.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_255.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -194,7 +208,9 @@ pub fn square(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::range_0_63(m, draw)?,
         };
         if crate::conform::square(&v)? {
-            draw.drawn.of.square.push(v);
+            draw.keep(|seen| {
+                seen.of.square.push(v);
+            });
             return Ok(v);
         }
     }
@@ -256,7 +272,9 @@ pub fn position_where4(
             None => crate::draw::position(m, draw)?,
         };
         if crate::conform::position_where4(&v)? {
-            draw.drawn.of.position_where4.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.position_where4.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -283,7 +301,9 @@ pub fn ply(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::chess::game::Ply> {
             }
         }
     };
-    draw.drawn.of.ply.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.ply.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -295,7 +315,9 @@ pub fn claim(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::chess::ending::Re
             None => crate::draw::reason_where0(m, draw)?,
         };
         if crate::conform::claim(&v)? {
-            draw.drawn.of.claim.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.claim.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -310,8 +332,10 @@ pub fn range_0_63(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 63),
         };
         if crate::conform::range_0_63(&v)? {
-            draw.drawn.of.range_0_63.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_63.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -326,7 +350,9 @@ pub fn officer(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::chess::board::K
             None => crate::draw::kind_where1(m, draw)?,
         };
         if crate::conform::officer(&v)? {
-            draw.drawn.of.officer.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.officer.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -351,7 +377,9 @@ pub fn piece(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::chess::board::Pie
             }
         }
     };
-    draw.drawn.of.piece.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.piece.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -384,7 +412,9 @@ pub fn position(
             }
         }
     };
-    draw.drawn.of.position.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.position.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -399,7 +429,9 @@ pub fn reason_where0(
             None => crate::draw::reason(m, draw)?,
         };
         if crate::conform::reason_where0(&v)? {
-            draw.drawn.of.reason_where0.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.reason_where0.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -422,7 +454,9 @@ pub fn kind_where1(
             None => crate::draw::kind(m, draw)?,
         };
         if crate::conform::kind_where1(&v)? {
-            draw.drawn.of.kind_where1.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.kind_where1.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -490,7 +524,9 @@ pub fn int_where2(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::int(m, draw)?,
         };
         if crate::conform::int_where2(&v)? {
-            draw.drawn.of.int_where2.push(v);
+            draw.keep(|seen| {
+                seen.of.int_where2.push(v);
+            });
             return Ok(v);
         }
     }
@@ -505,7 +541,9 @@ pub fn int_where3(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::int(m, draw)?,
         };
         if crate::conform::int_where3(&v)? {
-            draw.drawn.of.int_where3.push(v);
+            draw.keep(|seen| {
+                seen.of.int_where3.push(v);
+            });
             return Ok(v);
         }
     }
@@ -544,7 +582,9 @@ pub fn int(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
         Some(v) => v,
         None => draw.int(),
     };
-    draw.drawn.of.int.push(v);
-    draw.drawn.ints.push(v);
+    draw.keep(|seen| {
+        seen.of.int.push(v);
+        seen.ints.push(v);
+    });
     Ok(v)
 }

@@ -1,0 +1,544 @@
+# draws.of_texts, run 0
+a = " "
+b = "A"
+c = "n2yv2tA 21Z7aelc 7tmdta "
+d = ".n3qmg.vh31"
+e = "A"
+# draws.of_texts, run 1
+a = "2adq2"
+b = ""
+c = "iifiif"
+d = ""
+e = ""
+# draws.of_texts, run 2
+a = "/"
+b = "/"
+c = "/0"
+d = "/0"
+e = "u42s9h"
+# draws.of_texts, run 3
+a = "ς\u{0}İ"
+b = "um0kk"
+c = "um0kk"
+d = "BBB"
+e = ""
+# draws.of_numbers, run 0
+a = 5
+b = -10
+c = -10
+d = 735968
+e = 1
+# draws.of_numbers, run 1
+a = 1000000
+b = 4
+c = 4
+d = 268844
+e = 4
+# draws.of_numbers, run 2
+a = 0
+b = 1
+c = 1
+d = 456025
+e = 1
+# draws.of_numbers, run 3
+a = 0
+b = 3
+c = 3
+d = 0
+e = 3
+# draws.of_what_holds_them, run 0
+u = User("`XZN>B}rE0Ed", mail: "`XZN>B}rE0Ed", pin: "9, ", visits: -10)
+v = User("`XZN>B}rE0Ed", mail: "`XZN>B}rE0Ed", pin: "9, ", visits: -10)
+t = "`XZN>B}rE0Ed"
+n = 10
+us = [User("ghB8d", mail: "l5", pin: "ghB8d", visits: -9), User("z", mail: "", pin: "ghB8d", visits: 10), User("z", mail: "", pin: "Σ٣", visits: 30), User("z", mail: "3zy2:411kB", pin: "m44xx", visits: 6), User("v5w1v5w1v5w1v5", mail: "d6xd", pin: "9, ", visits: 174), User("v5w1v5w1v5w1v5", mail: "mZmZmZmZ", pin: "9, ", visits: 134298280081), User("﻿'👩", mail: "3", pin: "9, ", visits: -29764223), User("`XZN>B}rE0E", mail: "0A2lp2a", pin: "\t'\u{D}\u{D}", visits: -7), User("`XZN>B}rE0E", mail: "0A2lp2a", pin: "\t'\u{D}\u{D}", visits: -7), User("ς中", mail: "\n\{", pin: "\t'\u{D}\u{D}", visits: 7), User("\u{7F}٣\nßΣ", mail: "x", pin: "9, ", visits: -7), User("z", mail: "", pin: "Σ٣", visits: 30)]
+p = User("", mail: "jqgn", pin: "9, ", visits: -9)
+s = "9, "
+# draws.of_what_holds_them, run 1
+u = User("/é\u{0}", mail: "/é\u{0}", pin: "/é\u{0}", visits: 126768144136450)
+v = User("", mail: "'S", pin: "fB", visits: 86)
+t = "np2snp"
+n = -3
+us = [User("-", mail: "hA4laqb", pin: "fB", visits: 21218895), User("9ftn67oy", mail: "hA4laqb0", pin: "fB", visits: 310), User("", mail: "😀İ😀", pin: "fB", visits: 6), User("-", mail: "\n", pin: "fB", visits: 21218895), User(", ", mail: "\n", pin: "fB", visits: 21218895), User("", mail: "'S", pin: "fB", visits: 86), User("Bq", mail: "mv", pin: "fh8Zs", visits: -5)]
+p = User("v8fdc", mail: "B69eB", pin: "fB", visits: -5)
+s = "uhxc"
+# draws.of_what_holds_them, run 2
+u = User("#\u{85}\u{85}%👩", mail: "#\u{85}\u{85}%👩", pin: "#\u{85}\u{85}%👩", visits: 10)
+v = User("ςé", mail: "ςé", pin: "#\u{85}\u{85}%👩", visits: 5)
+t = "#\u{85}\u{85}%👩"
+n = 3062458759742381
+us = []
+p = User("7k5g9Bn2", mail: "9", pin: "#\u{85}\u{85}%👩", visits: 3062458759742381)
+s = "ς\t"
+# draws.of_what_holds_them, run 3
+u = User(",o5s", mail: ",o5s", pin: "", visits: 1)
+v = User("‍% ǅǅ", mail: "y", pin: "", visits: -9)
+t = ""
+n = 379697
+us = [User("", mail: "‍% ǅǅ", pin: "", visits: 6), User("‍% ǅǅ", mail: "y", pin: "", visits: -9)]
+p = User("", mail: "p", pin: "ko", visits: -10)
+s = ""
+# draws.of_constants, run 0
+c = Contact("a37hh", no: -2)
+d = Shut(37)
+n = 3
+t = " >h"
+e = Shut(271828)
+# draws.of_constants, run 1
+c = Contact("y", no: 24975045)
+d = Shut(1036684075694120158)
+n = 9
+t = ">7,$?."
+e = Open("bew3p", floor: -9)
+# draws.of_constants, run 2
+c = Contact("YZmG`O", no: -3)
+d = Open("hg49a at ba at bs9m97fa at b", floor: 10)
+n = 10
+t = "hg49a at ba at bs9m97fa at b"
+e = Shut(-182)
+# draws.of_constants, run 3
+c = Contact("a at b", no: 283173)
+d = Shut(10601292)
+n = 4
+t = "9K/q4"
+e = Shut(271828)
+# draws.of_a_user, trace 0
+draws.visit(2, n: 0) -> Err(fail NotFound)
+draws.join(2, name: "\{中}​\u{D}İZ😀", mail: "@i &", pin: "\u{D}\"e#") -> Ok(())
+draws.visit(2, n: 0) -> Ok(())
+draws.join(3, name: "a\t/-😀'}\u{1}", mail: "NOBODY", pin: "\u{D}\"e#") -> Ok(())
+draws.users = Map(2 -> User("\{中}​\u{D}İZ😀", mail: "@i &", pin: "\u{D}\"e#", visits: 0), 3 -> User("a\t/-😀'}\u{1}", mail: "NOBODY", pin: "\u{D}\"e#", visits: 0))
+draws.last = "\u{D}\"e#"
+draws.seen = []
+draws.door = Open("nobody", floor: 0)
+draws.tally = 0
+pin = "none"
+name = "nobody"
+mail = "<Xo}^t-Wc*`"
+n = 5
+u = User("d9fjcy90,a", mail: "nobody", pin: "\{​", visits: -1)
+pin = "\u{D}\"e#"
+name = "İ"
+mail = "İ"
+n = 0
+u = User("\{中}​\u{D}İZ😀", mail: "@i &", pin: "\u{D}\"e#", visits: 0)
+pin = "\u{D}\"e#"
+name = ""
+mail = "@i &"
+n = 18446744073709551615
+u = User("\{中}​\u{D}İZ😀", mail: "lv-d8o", pin: "\u{D}\"e#", visits: 0)
+pin = "nobody"
+name = ",K;!+HWw%<PV"
+mail = "nobody"
+n = 0
+u = User("Ź\\\u{0}\u{A0}", mail: "nobody", pin: " ‍\\ςß", visits: 6)
+pin = "NONE"
+name = "ß\u{2028}\u{0}ß\u{85}中"
+mail = "nobody"
+n = 40
+u = User("&y", mail: "nobody", pin: "\t\u{7F}a\{﻿\\", visits: 0)
+pin = "s927p6cvnonepxz"
+name = "nobody"
+mail = "@i & "
+n = 0
+u = User("a\t/-😀'}\u{1}", mail: "NOBODY", pin: "\u{D}\"e#", visits: 0)
+pin = "NOBODY"
+name = "noned7fB3ru1nonexA63oul0noneyri-odzx"
+mail = "ydmfwxwp"
+n = 136393677410
+u = User("iiiii", mail: "n", pin: "NONE", visits: 0)
+pin = "none"
+name = "tE.Va37\\~m|"
+mail = "nobody"
+n = -3
+u = User("nobody", mail: "none", pin: "nobody", visits: 0)
+# draws.of_a_user, trace 1
+draws.visit(5, n: 0) -> Err(fail NotFound)
+draws.join(2, name: "", mail: "7", pin: "none") -> Err(fail Taken)
+draws.visit(4, n: -4) -> Ok(())
+draws.join(4, name: " >fT<]uUZM", mail: "vobvob", pin: "none") -> Err(fail Taken)
+draws.users = Map(2 -> User("NOBODY", mail: "NOBODY", pin: "none", visits: 3), 4 -> User("NOBODY", mail: "NOBODY", pin: "none", visits: -4))
+draws.last = "nG5vi"
+draws.seen = [3, -7806722, 78324493572977, -9, 144408510501749]
+draws.door = Open("nobody", floor: 0)
+draws.tally = -4
+pin = "none"
+name = ""
+mail = "TB-_"
+n = 4
+u = User("NOBODY", mail: "nobody", pin: "none", visits: 9)
+pin = "1s"
+name = "NOBODY"
+mail = "bah, 31, k"
+n = -4
+u = User("", mail: "bah, 31, k", pin: "none", visits: 3)
+pin = ""
+name = "i-ip6Bj3"
+mail = "nobody"
+n = 9
+u = User("\u{3000}#}", mail: ",q", pin: "none", visits: 5)
+pin = "nG5via"
+name = "NOBODY"
+mail = "7"
+n = 6
+u = User("", mail: "", pin: "none", visits: 3)
+pin = "nobody"
+name = "zlz(+WRZ_L#"
+mail = "nobody"
+n = 5
+u = User("nobody", mail: "nobody", pin: "none", visits: 5)
+pin = "2-$)j"
+name = "nobody"
+mail = "NOBODY"
+n = 5
+u = User("NOBODY", mail: "NOBODY", pin: "none", visits: 3)
+pin = "#Z"
+name = "!i)IqeH"
+mail = "wviy7"
+n = 3
+u = User("NOBODY", mail: "NOBODY", pin: "none", visits: 3)
+pin = ""
+name = " >fT<]uUZM"
+mail = "40zvs"
+n = -6
+u = User("8st3rm6", mail: "", pin: "none", visits: 462)
+# draws.of_a_user, trace 2
+draws.join(3, name: "vti6ur", mail: "NOBODY", pin: "none") -> Ok(())
+draws.join(3, name: "", mail: "<6N1tlG9ry+=", pin: "none") -> Err(fail Taken)
+draws.join(3, name: "w44jidp", mail: "T[?", pin: "none") -> Err(fail Taken)
+draws.visit(3, n: 0) -> Ok(())
+draws.users = Map(3 -> User("vti6ur", mail: "NOBODY", pin: "none", visits: 0))
+draws.last = "none"
+draws.seen = []
+draws.door = Open("NOBODY", floor: 0)
+draws.tally = 0
+pin = "none"
+name = "vti6ur"
+mail = "NOBODY"
+n = -1
+u = User("3", mail: "\n\n\n43", pin: "none", visits: 600623)
+pin = ""
+name = "NOBODY"
+mail = "NOBODY"
+n = 77
+u = User("NOBODY", mail: "", pin: "none", visits: 0)
+pin = "vti6ur"
+name = "ogqn"
+mail = "rAa"
+n = 0
+u = User("vti6ur", mail: "NOBODY", pin: "none", visits: 0)
+pin = "A2ZutA2ZutA2ZutA2ZutA2"
+name = "um08iqt"
+mail = "ohzf4yjZ"
+n = 0
+u = User("😀%Σ", mail: "NOBODY", pin: "none", visits: 0)
+pin = "NONE"
+name = "AneA-B"
+mail = "wbev"
+n = 64
+u = User("vti6ur", mail: "NOBODY", pin: "none", visits: 0)
+pin = "none"
+name = "NOBODY"
+mail = "none"
+n = -7
+u = User("NOBODY", mail: "NOBODY", pin: "NOBODY", visits: -2)
+pin = "none"
+name = "B74ryprx"
+mail = "NOBODY"
+n = -6
+u = User("vti6ur", mail: "o77a5y", pin: "none", visits: 0)
+pin = "NOBODY"
+name = "nobody"
+mail = "BA3bB2"
+n = 5
+u = User("none", mail: "none", pin: "none", visits: 5)
+# draws.of_a_user, trace 3
+draws.join(1, name: "nobody ", mail: "NOBODY0", pin: "nobody") -> Err(fail Taken)
+draws.join(2, name: "Bxw4w8vnobodyy", mail: "NOBODY", pin: "none") -> Err(fail Taken)
+draws.visit(2, n: 1) -> Ok(())
+draws.visit(3, n: 85) -> Err(fail NotFound)
+draws.users = Map(1 -> User("nobody", mail: "wr", pin: "none", visits: 85), 2 -> User("nobody", mail: "nobody0", pin: "nobody", visits: 1))
+draws.last = "veocv"
+draws.seen = [32769, 0, -9, 392250453, 10]
+draws.door = Open("nobody ", floor: 0)
+draws.tally = 1
+pin = "veocv"
+name = "rxy4B3pe"
+mail = "rxy4B3pe"
+n = 27586
+u = User("nobody ", mail: "0Boy9", pin: "none", visits: 27586)
+pin = "#"
+name = "zc"
+mail = "nobody"
+n = 0
+u = User("nobody", mail: "wr", pin: "none", visits: 85)
+pin = "-"
+name = "nobody "
+mail = "nobody "
+n = 1
+u = User("vkknobodytpenobody9Zz6abnobody2yycx", mail: "fon:qqkoA3n", pin: "none", visits: 1)
+pin = "Σ "
+name = "8t"
+mail = "nobody "
+n = 0
+u = User("nobody", mail: "wr", pin: "none", visits: 85)
+pin = "NOBODY "
+name = "nobod"
+mail = "nobod"
+n = 0
+u = User("nobody", mail: "nobody0", pin: "nobody", visits: 1)
+pin = "bsat"
+name = "vBvsf-"
+mail = "zmn"
+n = 0
+u = User("nobody", mail: "wr", pin: "none", visits: 85)
+pin = "nobody "
+name = "nobody"
+mail = "nobody"
+n = 1
+u = User("nobody ", mail: "nobody", pin: "none", visits: 0)
+pin = "Bxw4w8vnobodyy"
+name = "nobody "
+mail = "nobody"
+n = 2
+u = User("nobody", mail: "wr", pin: "none", visits: 85)
+# draws.of_a_door, trace 0
+draws.open("", floor: 1) -> Ok(())
+draws.shut(0, who: 10) -> Ok(())
+draws.shut(-5, who: 0) -> Ok(())
+draws.open("uh77w3", floor: 2147483649) -> Ok(())
+draws.users = Map()
+draws.last = "none"
+draws.seen = [0, 10, 0]
+draws.door = Open("uh77w3", floor: 2147483649)
+draws.tally = 0
+n = 0
+d = Open("3nl3kbnoneb32s1", floor: 0)
+code = 0
+who = 4
+by = "uh77w3"
+n = 67
+d = Shut(67)
+code = 0
+who = 0
+by = "qmsbfn9-nobody3Awjrdnobody4b"
+n = -4
+d = Open("uh77w3", floor: 2147483649)
+code = 0
+who = 2147483649
+by = "uh77w3"
+n = 8
+d = Shut(2)
+code = 1
+who = 6
+by = ""
+n = 0
+d = Shut(2)
+code = 245
+who = -6
+by = "e\u{0}\{​Z\u{D}"
+n = 0
+d = Shut(0)
+code = 0
+who = 0
+by = "b6wvj4"
+n = 0
+d = Open("", floor: 1)
+code = 0
+who = 0
+by = "E"
+n = 9
+d = Open("7ti9jmw6none", floor: 0)
+code = 10
+who = 2
+by = "nonepcnone"
+# draws.of_a_door, trace 1
+draws.shut(0, who: 0) -> Ok(())
+draws.shut(-1155486313629, who: 6) -> Ok(())
+draws.shut(8, who: 0) -> Ok(())
+draws.open("nobody", floor: 6) -> Ok(())
+draws.users = Map(3 -> User("nobody", mail: "nobody", pin: " ", visits: 0), 4 -> User("rbivxmi", mail: "nobody", pin: "none", visits: 0))
+draws.last = "tvxB647"
+draws.seen = [0, 0, 6, 0]
+draws.door = Open("nobody", floor: 6)
+draws.tally = 0
+n = 1
+d = Shut(0)
+code = 2
+who = 0
+by = "nobody"
+n = 9
+d = Open("nobody", floor: 29)
+code = 65536
+who = 0
+by = "d2gg9"
+n = 4
+d = Open("nobody", floor: 0)
+code = -4
+who = 0
+by = "rbivxmi"
+n = -1
+d = Open("#Σ", floor: 102917985)
+code = 4
+who = 0
+by = "nobody"
+n = 3
+d = Open("nobody", floor: 6)
+code = 127
+who = 0
+by = "nobody"
+n = 0
+d = Open("😀e😀", floor: 0)
+code = -1155486313629
+who = 0
+by = "rbivxmi"
+n = 0
+d = Shut(8)
+code = 0
+who = 7024805939963
+by = "t5Bc."
+n = 6
+d = Open("nobody", floor: 0)
+code = 52
+who = 6
+by = "u10y9"
+# draws.of_a_door, trace 2
+draws.open("1oz0hi", floor: 8) -> Ok(())
+draws.shut(3, who: 7) -> Ok(())
+draws.open("nobody", floor: 0) -> Ok(())
+draws.shut(2456078851, who: 55787397140) -> Ok(())
+draws.users = Map()
+draws.last = "none"
+draws.seen = [7, 55787397140]
+draws.door = Shut(2456078851)
+draws.tally = 0
+n = 8
+d = Shut(8)
+code = 0
+who = 8
+by = "1oz0hi"
+n = 0
+d = Shut(3)
+code = 0
+who = 1807245794178
+by = "Z"
+n = 8
+d = Open("1oz0hi", floor: 8)
+code = 8
+who = 0
+by = "pnobodyxnobodytd-fBnobodyqxid"
+n = 8
+d = Shut(3)
+code = 3
+who = 6
+by = "/2k99vbpa"
+n = 0
+d = Shut(31)
+code = 31
+who = 65536
+by = ""
+n = 1
+d = Shut(0)
+code = 7
+who = 55787397140
+by = "O<"
+n = 0
+d = Open("nobody", floor: 0)
+code = 0
+who = 0
+by = "jda7-"
+n = 7
+d = Open("ikjBnone", floor: -1)
+code = 0
+who = 6
+by = "nobody"
+# draws.of_a_door, trace 3
+draws.open("pi9nnoned8n5rnoneuhdh3", floor: 18446744073709551615) -> Ok(())
+draws.shut(11, who: 5) -> Ok(())
+draws.open("nobody", floor: 7754366712544) -> Ok(())
+draws.open("", floor: 6) -> Ok(())
+draws.users = Map(1 -> User("nobody", mail: "-a1dnobodyinobodynobodyko4", pin: "nobody", visits: 6), 2 -> User("w77yA", mail: "w77yA", pin: "|SV\\^", visits: 0), 3 -> User("none", mail: "xxc7", pin: "none", visits: 6), 4 -> User("nobody", mail: "-a1dnobodyinobodynobodyko4", pin: "NONE", visits: 0), 5 -> User("nobody", mail: "66wB", pin: "nobody", visits: 18446744073709551615))
+draws.last = "\nZw\npfA-182t\ngfxn91"
+draws.seen = [0, 0, -1, 0, 18446744073709551614, 0, 0, 0, 0, 0, 2, 7, 0, 41, 8, -7141119873589, 7, 6, -3, 4, 5]
+draws.door = Open("", floor: 6)
+draws.tally = 1
+n = 0
+d = Shut(11)
+code = 1
+who = 0
+by = "7Bn2n97m"
+n = 0
+d = Open("́ßé", floor: 127)
+code = 1
+who = 0
+by = "-r28-y0nobodyAxtnobodyb5s3l"
+n = 0
+d = Shut(11)
+code = 5
+who = 1
+by = "😀́﻿é#\u{7F}Σé"
+n = 0
+d = Open("", floor: 1)
+code = 2
+who = -18446744073709551615
+by = ""
+n = 7
+d = Open("nobody", floor: 7754366712544)
+code = 0
+who = 0
+by = "none"
+n = -4
+d = Open("", floor: 6)
+code = 0
+who = -7141119873589
+by = "nobody"
+n = 114
+d = Shut(4)
+code = -6
+who = 9
+by = "none"
+n = 6
+d = Open("nobody", floor: 0)
+code = -5
+who = 6
+by = "nobody"
+# draws.nobody_is_lost, trace 0
+draws.join(4, name: "nobody", mail: "nobody", pin: "none") -> Ok(())
+draws.visit(4, n: 0) -> Ok(())
+draws.visit(3, n: 8) -> Err(fail NotFound)
+draws.visit(1, n: 0) -> Err(fail NotFound)
+draws.users = Map(4 -> User("nobody", mail: "nobody", pin: "none", visits: 0))
+draws.last = "none"
+draws.seen = []
+draws.door = Open("nobody", floor: 0)
+draws.tally = 0
+# draws.nobody_is_lost, trace 1
+draws.join(4, name: "nobody0", mail: "[p~1", pin: "NONE") -> Err(fail Taken)
+draws.join(1, name: "ay6l", mail: "k92nobody011gm", pin: "") -> Ok(())
+draws.join(4, name: "9cd30m6y", mail: "=7Zd0?e", pin: "") -> Err(fail Taken)
+draws.visit(1, n: 2) -> Ok(())
+draws.users = Map(1 -> User("ay6l", mail: "k92nobody011gm", pin: "", visits: 2), 2 -> User("nobody", mail: "nobody", pin: "NONE", visits: 0), 3 -> User("nobody", mail: "nobody", pin: "g3A", visits: 0), 4 -> User("nobody", mail: "nobody", pin: "g3A", visits: 0), 5 -> User("nobody", mail: "nobody", pin: "nobody", visits: 5))
+draws.last = ""
+draws.seen = [9]
+draws.door = Open("nobody", floor: 0)
+draws.tally = 2
+# draws.nobody_is_lost, trace 2
+draws.join(2, name: "7A", mail: "t", pin: "none") -> Ok(())
+draws.join(5, name: "E&0)X", mail: "T", pin: "none") -> Ok(())
+draws.join(5, name: "h", mail: "7A", pin: "none") -> Err(fail Taken)
+draws.visit(5, n: 0) -> Ok(())
+draws.users = Map(2 -> User("7A", mail: "t", pin: "none", visits: 0), 5 -> User("E&0)X", mail: "T", pin: "none", visits: 0))
+draws.last = "none"
+draws.seen = [0, 26]
+draws.door = Shut(7)
+draws.tally = 0
+# draws.nobody_is_lost, trace 3
+draws.join(2, name: "foc5b", mail: "xhfdsb4x", pin: "​a😀") -> Err(fail Taken)
+draws.join(5, name: "z", mail: "B21", pin: "NOBODY") -> Ok(())
+draws.join(1, name: "xy", mail: "z", pin: "NOBODY") -> Ok(())
+draws.join(1, name: "👩", mail: "none", pin: "NOBODY") -> Err(fail Taken)
+draws.users = Map(1 -> User("xy", mail: "z", pin: "NOBODY", visits: 0), 2 -> User("nobody", mail: "nobody", pin: "NOBODY", visits: -8), 5 -> User("z", mail: "B21", pin: "NOBODY", visits: 0))
+draws.last = "NOBODY"
+draws.seen = [0, -4, 0]
+draws.door = Open("nobody", floor: 0)
+draws.tally = 0

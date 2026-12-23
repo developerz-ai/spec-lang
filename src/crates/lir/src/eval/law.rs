@@ -362,7 +362,7 @@ fn lawful_world<'l>(ctx: &Ctx<'l>, l: LawId, rng: &mut Rng) -> Result<Option<Dra
             let drawn = if keeps {
                 at_first.clone()
             } else {
-                value(&mut m, &mut draw, &s.check).map_err(|e| e.into_diag(s.info.span))?
+                value(&mut m, &mut draw, &s.info.labels, &s.check).map_err(|e| e.into_diag(s.info.span))?
             };
             states.push(drawn);
         }
@@ -429,7 +429,7 @@ fn other_params<'l>(
     let around = Around { call: led.map(|s| &*s.event), world: Some(world) };
     let mut draw = Draw::new(rng, around, mentions);
     for p in law.others() {
-        out.push(value(&mut m, &mut draw, &p.check).map_err(|e| e.into_diag(law.info.span))?);
+        out.push(value(&mut m, &mut draw, &p.labels, &p.check).map_err(|e| e.into_diag(law.info.span))?);
     }
     Ok(out)
 }

@@ -278,6 +278,8 @@ export interface Field {
   readonly type: Type;
   /** Evaluated when the field is not given. */
   readonly default?: () => unknown;
+  /** Who may see what is in it: 1 is `@pii`, 2 `@secret`, 3 both. */
+  readonly labels?: number;
 }
 
 export function field(name: string, prop: string, type: Type, fallback?: () => unknown): Field {
@@ -325,6 +327,11 @@ let hides = false;
 /** From here on no message says a value: the program has some with a label. */
 export function hideValues(): void {
   hides = true;
+}
+
+/** Whether the program has values with a label. */
+export function hidesValues(): boolean {
+  return hides;
 }
 
 /** `text`, which says a value; where values are hidden, that there is one. */

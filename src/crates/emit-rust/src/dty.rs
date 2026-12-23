@@ -9,7 +9,7 @@ use crate::names::ident;
 use spec_lang_emit::model::shown;
 use spec_lang_ir::TypeId;
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{DTy, Field, LTy, TypeDef};
+use spec_lang_lir::{DTy, Field, LTy, LabelKind, TypeDef, set_of};
 
 /// The name of the function in `conform.rs` checking a value against `d` (never asked for a trivial `d`).
 pub fn conform_fn(cx: &mut Cx<'_>, d: &DTy) -> String {
@@ -188,6 +188,15 @@ pub fn conform_file(cx: &mut Cx<'_>) -> String {
     out.join("\n\n")
 }
 
+/// The same for a place with these labels beside those around it.
+pub fn draw_for(cx: &mut Cx<'_>, labels: &[LabelKind], d: &DTy) -> String {
+    let v = draw(cx, d);
+    match set_of(labels).bits() {
+        0 => v,
+        labels => format!("{{ let around = draw.go_under({labels}); let v = {v}; draw.come_from(around); v }}"),
+    }
+}
+
 /// The draw of one parameter or one state, for the body of a function that has `m` and `draw`.
 pub fn draw(cx: &mut Cx<'_>, d: &DTy) -> String {
     format!("crate::draw::{}(m, draw)?", gen_fn(cx, d))
@@ -317,7 +326,7 @@ fn fields(cx: &mut Cx<'_>, t: TypeId, tag: Option<u32>, path: &str, fields: &[Fi
     let inits: Vec<String> = (0..)
         .zip(fields)
         .map(|(i, f)| {
-            let v = draw(cx, &f.check);
+            let v = draw_for(cx, &f.labels, &f.check);
             let v = if cx.is_boxed(t, tag, i) { format!("Box::new({v})") } else { v };
             format!("{}: {v}", ident(&f.name))
         })
@@ -433,7 +442,7 @@ fn again(cx: &mut Cx<'_>, d: &DTy, name: &str, fresh: &str) -> String {
         && !fields.is_empty()
     {
         let one = |(i, f): (u32, &Field)| {
-            let v = draw(cx, &f.check);
+            let v = draw_for(cx, &f.labels, &f.check);
             let v = if cx.is_boxed(*t, None, i) { format!("Box::new({v})") } else { v };
             (format!("Some({i})"), format!("v.{} = {v}", ident(&f.name)))
         };
@@ -464,14 +473,17 @@ pub fn gen_file(cx: &mut Cx<'_>) -> String {
         let fresh = base(cx, &d);
         let kept = if cx.copy(&cx.lty(&d)) { "v" } else { "v.clone()" };
         let (b, mut keep) = if repeats(cx, &d) {
-            (again(cx, &d, &name, &fresh), format!("draw.drawn.of.{name}.push({kept});"))
+            (again(cx, &d, &name, &fresh), format!("seen.of.{name}.push({kept});"))
         } else {
             (format!("{{ {fresh} }}"), String::new())
         };
         match Number::of(&d) {
-            Some(n) => keep.push_str(&n.keep(&d, "v", false, "draw.drawn", cx)),
-            None if d == DTy::Text => keep.push_str("draw.drawn.texts.push(v.clone());"),
+            Some(n) => keep.push_str(&n.keep(&d, "v", false, "seen", cx)),
+            None if d == DTy::Text => keep.push_str("seen.texts.push(v.clone());"),
             None => {}
+        }
+        if !keep.is_empty() {
+            keep = format!("draw.keep(|seen| {{ {keep} }});");
         }
         let body = if !cx.trivial(&d) {
             let f = conform_fn(cx, &d);

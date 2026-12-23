@@ -6,11 +6,11 @@ use crate::drawn::Pool;
 use crate::emit::value::float;
 use crate::emit::{Gen, int_literal};
 use crate::names::string_literal;
-use spec_lang_ir::Mentions;
 use spec_lang_ir::num::{F64, Ratio};
+use spec_lang_ir::{LabelSet, Mentions};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::StateRole;
-use spec_lang_lir::{DTy, Rule, TypeDef};
+use spec_lang_lir::{DTy, LabelKind, Rule, TypeDef, set_of};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -94,18 +94,28 @@ impl<'g, 'a> Sees<'g, 'a> {
         format!("see_{i}({v}, seen);\n")
     }
 
+    /// The same of a value in a place with these labels: only where they are known.
+    fn place(&mut self, labels: &[LabelKind], d: &DTy, v: &str) -> String {
+        let call = self.call(d, v);
+        match set_of(labels).bits() {
+            labels if labels != 0 && !call.is_empty() => format!("if (seen.knows({labels})) {call}"),
+            _ => call,
+        }
+    }
+
     /// Every value of a world, a state after the other.
     pub fn world(&mut self) -> String {
         let g = self.g;
         let states = g.states(StateRole::Program);
-        states.map(|(id, s)| self.call(&s.check, &format!("world.{}", g.state_field(id)))).collect()
+        states.map(|(id, s)| self.place(&s.info.labels, &s.check, &format!("world.{}", g.state_field(id)))).collect()
     }
 
     /// A function that shows every value the arguments of a call of `rule` hold.
     pub fn of_event(&mut self, rule: &Rule) -> String {
         let g = self.g;
         let params = rule.params.iter().enumerate();
-        let shown = params.map(|(i, p)| self.call(&p.check, &format!("e.args.at({i}).as<{}>()", g.ty(&p.ty))));
+        let shown =
+            params.map(|(i, p)| self.place(&p.labels, &p.check, &format!("e.args.at({i}).as<{}>()", g.ty(&p.ty))));
         let shown: String = shown.collect();
         format!("[]([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {{\n{shown}}}")
     }
@@ -115,8 +125,11 @@ impl<'g, 'a> Sees<'g, 'a> {
         let g = self.g;
         let ints: Vec<String> = m.ints.iter().map(|n| int_literal(*n).s).collect();
         let texts: Vec<String> = m.texts.iter().map(|t| format!("{}s", string_literal(t))).collect();
-        let consts = m.consts.iter().filter_map(|c| Some((*c, g.lir.constant(*c).declared.as_ref()?)));
-        let seen: String = consts.map(|(c, declared)| self.call(declared, &g.const_ref(c))).collect();
+        let consts = m.consts.iter().filter_map(|c| {
+            let of = g.lir.constant(*c);
+            Some((*c, &of.info.labels, of.declared.as_ref()?))
+        });
+        let seen: String = consts.map(|(c, labels, declared)| self.place(labels, declared, &g.const_ref(c))).collect();
         let consts = if seen.is_empty() { "{}".into() } else { format!("[](Seen& seen) {{\n{seen}}}") };
         let numbers: Vec<String> = self.pools.iter().filter_map(|p| mentioned(*p, m)).collect();
         let more = match (numbers.as_slice(), consts.as_str()) {
@@ -155,15 +168,16 @@ impl<'g, 'a> Sees<'g, 'a> {
             }
             DTy::Named(t) => match &g.lir.ty(*t).def {
                 TypeDef::Alias { of } => self.call(of, "value"),
-                TypeDef::Record { fields } => {
-                    (0..).zip(fields).map(|(i, f)| self.call(&f.check, &g.field("value", *t, None, i))).collect()
-                }
+                TypeDef::Record { fields } => (0..)
+                    .zip(fields)
+                    .map(|(i, f)| self.place(&f.labels, &f.check, &g.field("value", *t, None, i)))
+                    .collect(),
                 TypeDef::Sum { variants } => {
                     let mut out = String::new();
                     for (tag, v) in (0..).zip(variants) {
                         let fields = (0..).zip(&v.fields);
                         let sees: String =
-                            fields.map(|(i, f)| self.call(&f.check, &of_pointer(g, *t, tag, i))).collect();
+                            fields.map(|(i, f)| self.place(&f.labels, &f.check, &of_pointer(g, *t, tag, i))).collect();
                         if !sees.is_empty() {
                             let variant = g.variant_name(*t, tag);
                             let _ =
@@ -225,6 +239,8 @@ fn mentioned(pool: Pool, m: &Mentions) -> Option<String> {
 /// that are no Int, by kind.
 pub fn typed(g: &Gen<'_>, drawn: &[DTy], pools: &BTreeSet<Pool>) -> String {
     let mut out = String::from("// The values of each type of which one may be drawn again.\nstruct Typed {\n");
+    let sets = if g.lir.has_labels() { LabelSet::ALL.len() } else { 1 };
+    let _ = writeln!(out, "static constexpr std::size_t kSets = {sets};");
     for (i, d) in drawn.iter().enumerate().filter(|(_, d)| repeats(g, d)) {
         let _ = writeln!(out, "std::vector<{}> of_{i} = {{}};", g.dty(d));
     }

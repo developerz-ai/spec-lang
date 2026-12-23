@@ -18,15 +18,39 @@ pub const SETS: usize = 8;
 /// How many values of recursive types are drawn one inside the other; the next has none in it.
 const LEVELS: u32 = 5;
 
-/// Values by the type they stand at, in the order they were seen.
+/// Values by the type they stand at, in the order they were seen. One under a label is among them only for a place that
+/// is under it too.
 #[derive(Clone, Debug, Default)]
 pub struct Seen<T> {
+    /// The labels of the place they are for: 1 is `@pii`, 2 `@secret`, 3 both.
+    under: usize,
     /// Those that stand at `Int` or at a range.
     pub ints: Vec<Int>,
     /// Those that stand at `Text`.
     pub texts: Vec<String>,
     /// Those of each type of which a value may be drawn again.
     pub of: T,
+}
+
+impl<T: Default> Seen<T> {
+    /// None yet, for a place under each set of labels, each at its number.
+    fn none(sets: usize) -> Vec<Self> {
+        (0..sets).map(|under| Seen { under, ..Seen::default() }).collect()
+    }
+}
+
+impl<T> Seen<T> {
+    /// Whether the place has all of `labels`.
+    pub fn knows(&self, labels: usize) -> bool {
+        labels | self.under == self.under
+    }
+}
+
+/// What a place under each set of labels sees of what `shown` shows.
+pub fn sights<P: Program>(shown: impl Fn(&mut Seen<P::Typed>)) -> Vec<Seen<P::Typed>> {
+    let mut sights = Seen::none(P::SETS);
+    sights.iter_mut().for_each(shown);
+    sights
 }
 
 /// What a check and all it reaches is written with.
@@ -55,14 +79,14 @@ thread_local! {
 }
 
 /// What `shown` shows. Constants stay as they are, so one walk through them does for all the draws of a check.
-fn constants<P: Program>(m: &mut P, shown: fn(&mut P, &mut Seen<P::Typed>) -> R<()>) -> R<Rc<Seen<P::Typed>>> {
+fn constants<P: Program>(m: &mut P, shown: fn(&mut P, &mut Seen<P::Typed>) -> R<()>) -> R<Rc<Vec<Seen<P::Typed>>>> {
     let by = shown as usize;
     let kept = CONSTANTS.with_borrow(|kept| kept.as_ref().filter(|(of, _)| *of == by).map(|(_, seen)| seen.clone()));
     if let Some(Ok(seen)) = kept.map(Rc::downcast) {
         return Ok(seen);
     }
-    let mut seen = Seen::default();
-    shown(m, &mut seen)?;
+    let mut seen = Seen::none(P::SETS);
+    seen.iter_mut().try_for_each(|seen| shown(m, seen))?;
     let seen = Rc::new(seen);
     CONSTANTS.set(Some((by, seen.clone())));
     Ok(seen)
@@ -94,10 +118,12 @@ impl Near for Int {
 pub struct Draw<'a, P: Program> {
     pub rng: &'a mut Rng,
     pub mentions: &'a Mentions<P>,
-    /// The values in reach.
-    there: Seen<P::Typed>,
-    /// What was drawn so far.
-    pub drawn: Seen<P::Typed>,
+    /// The values in reach, for each set of labels.
+    there: Vec<Seen<P::Typed>>,
+    /// What was drawn so far, for each set of labels.
+    drawn: Vec<Seen<P::Typed>>,
+    /// The labels of the place that is drawn for.
+    under: usize,
     /// How many more recursive types may nest here.
     left: u32,
     /// How many collections this is in.
@@ -105,8 +131,25 @@ pub struct Draw<'a, P: Program> {
 }
 
 impl<'a, P: Program> Draw<'a, P> {
-    pub fn new(rng: &'a mut Rng, mentions: &'a Mentions<P>, there: Seen<P::Typed>) -> Self {
-        Draw { rng, mentions, there, drawn: Seen::default(), left: LEVELS, inside: 0 }
+    pub fn new(rng: &'a mut Rng, mentions: &'a Mentions<P>, there: Vec<Seen<P::Typed>>) -> Self {
+        Draw { rng, mentions, there, drawn: Seen::none(P::SETS), under: 0, left: LEVELS, inside: 0 }
+    }
+
+    /// Goes to a place with these labels beside those around it; gives what [`Draw::come_from`] takes.
+    pub fn go_under(&mut self, labels: usize) -> usize {
+        let around = self.under;
+        self.under = around | labels;
+        around
+    }
+
+    pub fn come_from(&mut self, around: usize) {
+        self.under = around;
+    }
+
+    /// Has `put` add the value of this place to those that were drawn.
+    pub fn keep(&mut self, put: impl FnMut(&mut Seen<P::Typed>)) {
+        let under = self.under;
+        self.drawn.iter_mut().filter(|seen| seen.knows(under)).for_each(put);
     }
 
     /// A value that is there already, of the type whose values `of` gives: in the world, drawn a moment ago, or a
@@ -118,14 +161,15 @@ impl<'a, P: Program> Draw<'a, P> {
         }
         if way == 4 {
             let seen = constants(m, self.mentions.consts)?;
-            return Ok(self.rng.pick(of(&seen.of)).cloned());
+            return Ok(self.rng.pick(of(&seen[self.under].of)).cloned());
         }
-        let there = of(&self.there.of);
+        let there = of(&self.there[self.under].of);
         if way < 3 && !there.is_empty() {
             return Ok(self.rng.pick(there).cloned());
         }
-        let Some(last) = of(&self.drawn.of).last().filter(|_| way > 1) else { return Ok(None) };
-        Ok(if self.rng.chance(1, 2) { Some(last.clone()) } else { self.rng.pick(of(&self.drawn.of)).cloned() })
+        let drawn = of(&self.drawn[self.under].of);
+        let Some(last) = drawn.last().filter(|_| way > 1) else { return Ok(None) };
+        Ok(if self.rng.chance(1, 2) { Some(last.clone()) } else { self.rng.pick(drawn).cloned() })
     }
 
     /// Whether a state of a start world stays as it is in the initial one.
@@ -199,7 +243,7 @@ impl<'a, P: Program> Draw<'a, P> {
 
     /// A number the program mentions, one `of` the world, or one of those drawn a moment ago.
     pub fn known<T: Copy>(&mut self, mentioned: &[T], of: Of<P, T>) -> Option<T> {
-        let from = [mentioned, of(&self.there), of(&self.drawn)];
+        let from = [mentioned, of(&self.there[self.under]), of(&self.drawn[self.under])];
         let first = [0, 0, 1, 2][self.rng.count(4)];
         let numbers = (first..first + 3).map(|i| from[i % 3]).find(|numbers| !numbers.is_empty())?;
         self.rng.pick(numbers).copied()
@@ -313,8 +357,8 @@ impl<'a, P: Program> Draw<'a, P> {
                 if words.len() == 1 { between.to_string() } else { words.join(between) }
             }
             _ => {
-                let known = if self.there.texts.is_empty() { &self.drawn.texts } else { &self.there.texts };
-                match self.rng.pick(known) {
+                let (there, drawn) = (&self.there[self.under].texts, &self.drawn[self.under].texts);
+                match self.rng.pick(if there.is_empty() { drawn } else { there }) {
                     Some(t) => like(self.rng, t),
                     None => self.word(),
                 }

@@ -187,7 +187,6 @@ Determinism is a run-pair claim: equal inputs and equal handler replies give equ
 - **Guards must be pure and atomic with their use.** That holds inside one rule. A check in one rule and a use in another is a time-of-check gap unless a `law` connects them.
 - **A label covers the whole of what it is on.** A `Map` with a `@secret` type in it is `@secret` as one: its size too.
 - **A secret written as a literal is in the source.** The line of the program that a report quotes shows it.
-- **A drawn value may repeat one with a label.** Where the parameter it is drawn for has none, a counterexample shows it.
 - **`@within` on managed and GPU targets is a measurement.**
 - **The prompt-integrity rule is conservative.** Almost every useful model call mixes trusted instructions with untrusted text, so almost every output is untrusted and must be guarded. That is the intent, and it will feel heavy.
 - **Uncheckable semantics stay uncheckable.** No guard decides whether a summary is faithful; that claim stays statistical.

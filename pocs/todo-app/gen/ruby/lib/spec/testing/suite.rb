@@ -65,8 +65,9 @@ module Spec
       end
     end
 
-    # A parameter of a test. `default` takes the arguments before it; it is nil when an argument is required.
-    Argument = Data.define(:name, :type_of, :default) do
+    # A parameter of a test. `default` takes the arguments before it; it is nil when an argument is required. `labels`: who
+    # may see it (values.rb).
+    Argument = Data.define(:name, :type_of, :default, :labels) do
       def type = type_of.call
 
       # The argument as a call binds it: the default when it is absent, and in the declared type.
@@ -131,7 +132,7 @@ module Spec
 
       def does(&call) = Does.new(call:)
 
-      def argument(name, type, default: nil) = Argument.new(name:, type_of: type, default:)
+      def argument(name, type, default: nil, labels: 0) = Argument.new(name:, type_of: type, default:, labels:)
 
       def gives(&value) = Gives.new(value:)
 
@@ -186,7 +187,7 @@ module Spec
       # What run number `run` of a property or of a law over values draws for its parameters.
       def arguments(of, mentions, run)
         generator = Generator.new(Rng.new(Rng.seed_for(@config.seed, of.name, run)), mentions)
-        Spec.on(machine) { of.params.map { |param| generator.draw(param.type) } }
+        Spec.on(machine) { of.params.map { |param| generator.draw(param.type, param.labels) } }
       end
 
       def machine = (@program.schedule ? Scheduler : Machine).new(@program, turns: TURNS)

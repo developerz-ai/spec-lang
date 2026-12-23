@@ -97,6 +97,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `draws-of-dates` | 3 | what a seed draws of a `Date`; its digests are worked out by `dates.py` beside it |
 | `draws-of-tokens` | 3 | what a seed draws of a `Token`; its digests are worked out by `tokens.py` beside it |
 | `draws-from-a-given` | 4 | what a seed draws of a law with a `@given`: nothing for the start, every trace is in that world, and what the law mentions leaves the start rules out; its digests are worked out by `given.py` beside it. The engine and the LIR evaluator alone run it |
+| `draws-of-labels` | 7 | what a seed draws where values have labels: one under `@pii` or `@secret` comes again, or has another drawn near it, only for a place that is under its label too; its digests are worked out by `labels.py` beside it |
 | `num-money` | 51 | `Money` and `Decimal`: digits and text by currency, products and quotients that keep every digit until they are rounded, the six roundings, `split`, percents, a price as a range, a pattern, a key and state, and a law that no cent is lost |
 | `num-float` | 43 | `Float`: its text, arithmetic to the last bit, NaN and the infinities in one order, `round`, `sqrt`, the tree a sum is added up in, a range and a law |
 | `num-bytes` | 39 | bytes: literals, joining, order, an index, UTF-8, a word as bytes in both orders and back, a frame written and read, bytes as a key, a claim and state |

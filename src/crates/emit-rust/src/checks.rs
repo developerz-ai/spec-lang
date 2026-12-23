@@ -3,7 +3,7 @@
 
 use crate::code::{As, Fx, params};
 use crate::cx::Cx;
-use crate::dty::{draw, draw_params};
+use crate::dty::{draw_for, draw_params};
 use crate::names::ident;
 use crate::seen::mentions;
 use spec_lang_ir::{LawId, TestId};
@@ -225,7 +225,7 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
             args.push(if Some(pi) == l.trace { "t" } else { beside }.into());
             continue;
         }
-        lines.push(format!("let a{pi} = {};", draw(cx, &p.check)));
+        lines.push(format!("let a{pi} = {};", draw_for(cx, &p.labels, &p.check)));
         lines.push(format!("rt::digest::value({:?}, &a{pi});", p.name));
         args.push(if cx.copy(&p.ty) { format!("a{pi}") } else { format!("a{pi}.clone()") });
     }
@@ -264,7 +264,7 @@ fn claim_item(cx: &mut Cx<'_>, id: LawId, items: &mut Vec<String>) -> String {
     let mut lines = Vec::new();
     let mut args = vec!["m".to_string()];
     for (pi, p) in l.params.iter().enumerate() {
-        lines.push(format!("let a{pi} = {};", draw(cx, &p.check)));
+        lines.push(format!("let a{pi} = {};", draw_for(cx, &p.labels, &p.check)));
         lines.push(format!("rt::digest::value({:?}, &a{pi});", p.name));
         args.push(format!("a{pi}"));
     }
@@ -289,7 +289,7 @@ fn property_item(cx: &mut Cx<'_>, f: &str, t: &Test) -> String {
     let mut lines = Vec::new();
     let mut args = Vec::new();
     for (pi, p) in t.params.iter().enumerate() {
-        lines.push(format!("let a{pi} = {};", draw(cx, &p.check)));
+        lines.push(format!("let a{pi} = {};", draw_for(cx, &p.labels, &p.check)));
         args.push(Some(format!("a{pi}")));
     }
     lines.push(boxed(&steps(t, &test_call(cx, t, &args))));

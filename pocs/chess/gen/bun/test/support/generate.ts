@@ -10,7 +10,7 @@ import {
   type Mentioned,
   type Numbers,
   type Repeats,
-  Seen,
+  Sights,
   type Whole,
 } from "./seen.ts";
 
@@ -78,14 +78,16 @@ export interface Source {
   readonly recursion: Recursion;
   readonly mentions: Mentioned;
   /** What the constants hold that the check mentions. */
-  readonly constants: () => Seen;
+  readonly constants: () => Sights;
   readonly repeats: Repeats;
 }
 
 /** The draws of one call, one start world, one run or one set of a law's parameters. */
 export class Draw implements Digits {
   /** What was drawn so far. */
-  private readonly drawn: Seen;
+  private readonly drawn: Sights;
+  /** The labels of the place that is filled. */
+  private labels = 0;
   private left = NESTED;
   /** How many collections this is in. */
   private inside = 0;
@@ -94,9 +96,9 @@ export class Draw implements Digits {
     readonly rng: Rng,
     private readonly source: Source,
     /** The values in reach. */
-    private readonly there: Seen = new Seen(source.repeats),
+    private readonly there: Sights = new Sights(source.repeats),
   ) {
-    this.drawn = new Seen(source.repeats);
+    this.drawn = new Sights(source.repeats);
   }
 
   /** Whether a state of a start world stays as it is in the initial one. */
@@ -104,7 +106,16 @@ export class Draw implements Digits {
     return this.rng.chance(1, 2);
   }
 
-  /** A value of `type`: one that is there already or a fresh one, kept when it conforms. */
+  /** A value of `type` for a place with these labels beside those around it. */
+  at(type: rt.Type, labels = 0): unknown {
+    const around = this.labels;
+    this.labels = around | labels;
+    const v = this.value(type);
+    this.labels = around;
+    return v;
+  }
+
+  /** One that is there already or a fresh one, kept when it conforms, under the labels of the place that is filled. */
   value(type: rt.Type): unknown {
     const again = this.source.repeats.is(type);
     for (let i = 0; i < TRIES; i++) {
@@ -114,7 +125,7 @@ export class Draw implements Digits {
         again && (this.left === NESTED || !this.source.recursion.holds(type)) ? this.again(type) : undefined;
       const v = taken === undefined ? this.base(type) : this.otherField(type, taken.value);
       if (type.conform(v) === undefined) {
-        if (again) this.drawn.add(type, v);
+        if (again) this.drawn.add(this.labels, type, v);
         return v;
       }
     }
@@ -127,10 +138,10 @@ export class Draw implements Digits {
     const one = (values: readonly unknown[]) => (values.length === 0 ? undefined : { value: rng.pick(values) });
     const way = rng.below(8);
     if (way > 4) return undefined;
-    if (way === 4) return one(this.source.constants().of(type));
-    const there = this.there.of(type);
+    if (way === 4) return one(this.source.constants().from(this.labels).of(type));
+    const there = this.there.from(this.labels).of(type);
     if (way < 3 && there.length > 0) return one(there);
-    const drawn = this.drawn.of(type);
+    const drawn = this.drawn.from(this.labels).of(type);
     if (way < 2 || drawn.length === 0) return undefined;
     return rng.chance(1, 2) ? { value: drawn.at(-1) } : one(drawn);
   }
@@ -186,7 +197,7 @@ export class Draw implements Digits {
   private fields(into: Record<string, unknown>, fields: readonly rt.Field[], recursive: boolean): unknown {
     const around = this.left;
     if (recursive) this.left = Math.max(around - 1, 0);
-    for (const f of fields) into[f.prop] = this.value(f.type);
+    for (const f of fields) into[f.prop] = this.at(f.type, f.labels);
     this.left = around;
     return into;
   }
@@ -217,7 +228,8 @@ export class Draw implements Digits {
 
   known<K extends Kind>(of: K): Numbers[K] | undefined {
     const mentioned: Known = this.source.mentions;
-    const from = [mentioned[of] ?? [], this.there.numbersOf(of), this.drawn.numbersOf(of)];
+    const seen = [this.there, this.drawn].map((sights) => sights.from(this.labels).numbersOf(of));
+    const from = [mentioned[of] ?? [], ...seen];
     const first = [0, 0, 1, 2][this.rng.below(4)] ?? 0;
     const numbers = [...from.slice(first), ...from.slice(0, first)].find((xs) => xs.length > 0);
     return numbers && this.rng.pick(numbers);
@@ -292,7 +304,8 @@ export class Draw implements Digits {
       const words = Array.from({ length: 1 + rng.below(4) }, () => (rng.chance(1, 3) ? "" : this.word()));
       return words.length === 1 ? between : words.join(between);
     }
-    const near = rng.pick(this.there.texts.length > 0 ? this.there.texts : this.drawn.texts);
+    const there = this.there.from(this.labels).texts;
+    const near = rng.pick(there.length > 0 ? there : this.drawn.from(this.labels).texts);
     return near === undefined ? this.word() : this.like(near);
   }
 

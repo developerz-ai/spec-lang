@@ -1,7 +1,7 @@
 //! The check runner: every check of the program, with the engine's verdicts. A `@cases` row, a scenario (its `@given`
 //! world, then its steps), a property (generated arguments, the lowest failing run decides) and a law (`law.rs`).
 
-use super::draw::{Draw, Mentions, Seen};
+use super::draw::{Draw, Mentions, sights};
 use super::program::{Body, Given, Program, What};
 use super::rng::{Rng, seed_for};
 use super::{Halt, R, Show, Why, budget, digest, settle};
@@ -257,7 +257,7 @@ impl<P: Program> Runner<P> {
             What::Law(l) => super::law::run(&self.start, self.cfg, *l),
             What::Claim { law, has_params, mentions, draw } => {
                 super::law::claim(&self.start, self.cfg, law, *has_params, |m, rng| {
-                    draw(m, &mut Draw::new(rng, mentions, Seen::default()))
+                    draw(m, &mut Draw::new(rng, mentions, sights::<P>(|_| {})))
                 })
             }
         })
@@ -288,7 +288,7 @@ impl<P: Program> Runner<P> {
             let seed = seed_for(self.cfg.seed, name, u64::from(run));
             let mut m = self.start.machine()?;
             let mut rng = Rng::new(seed);
-            let args = draw(&mut m, &mut Draw::new(&mut rng, mentions, Seen::default()));
+            let args = draw(&mut m, &mut Draw::new(&mut rng, mentions, sights::<P>(|_| {})));
             let body = args.map_err(|h| Note::of_gen(&h))?;
             let end = self.run_test(t, body, seen);
             end.map(|end| end.digest)

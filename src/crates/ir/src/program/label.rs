@@ -1,6 +1,6 @@
 //! Who may see a value (card, Labels): what is written on the place it is in, and on the types the place names.
 
-use super::{Label, Program, TypeDef};
+use super::{Label, Param, Program, TypeDef};
 use crate::ids::{ClaimId, TypeId};
 use crate::ty::Ty;
 use crate::visit::{claims_in, named_types};
@@ -14,6 +14,13 @@ pub struct LabelSet {
 
 impl LabelSet {
     pub const NONE: LabelSet = LabelSet { pii: false, secret: false };
+    /// Every set there is, each at the place its [`LabelSet::bits`] say.
+    pub const ALL: [LabelSet; 4] = [
+        LabelSet::NONE,
+        LabelSet { pii: true, secret: false },
+        LabelSet { pii: false, secret: true },
+        LabelSet { pii: true, secret: true },
+    ];
 
     pub fn of(labels: &[Label]) -> LabelSet {
         LabelSet {
@@ -34,6 +41,16 @@ impl LabelSet {
     #[must_use]
     pub fn without(self, other: LabelSet) -> LabelSet {
         LabelSet { pii: self.pii && !other.pii, secret: self.secret && !other.secret }
+    }
+
+    /// Whether `other` has all of these.
+    pub fn within(self, other: LabelSet) -> bool {
+        self.without(other).is_empty()
+    }
+
+    /// As a number: `@pii` is 1, `@secret` 2.
+    pub fn bits(self) -> u8 {
+        u8::from(self.pii) | u8::from(self.secret) << 1
     }
 
     /// What stands where a value with these labels would: a hole of the stronger one's name, so that what holds it is
@@ -59,6 +76,27 @@ impl std::fmt::Display for LabelSet {
 }
 
 impl Program {
+    /// Whether `@pii` or `@secret` stands anywhere.
+    pub fn has_labels(&self) -> bool {
+        let on = |labels: &[Label]| !LabelSet::of(labels).is_empty();
+        let params = |ps: &[Param]| ps.iter().any(|x| on(&x.labels));
+        self.types.iter().any(|t| {
+            on(&t.info.labels)
+                || match &t.def {
+                    TypeDef::Record(fields) => fields.iter().any(|f| on(&f.labels)),
+                    TypeDef::Sum(variants) => variants.iter().flat_map(|v| &v.fields).any(|f| on(&f.labels)),
+                    TypeDef::Alias(_) | TypeDef::Rules(_) => false,
+                }
+        }) || self.states.iter().any(|s| on(&s.info.labels))
+            || self.fns.iter().any(|f| params(&f.params))
+            || self.rules.iter().any(|r| params(&r.params))
+            || self.events.iter().any(|e| params(&e.params))
+            || self.tests.iter().any(|t| params(&t.params))
+            || self.laws.iter().any(|l| params(&l.params))
+            || self.handlers.iter().flat_map(|h| &h.ops).any(|o| o.params.as_deref().is_some_and(params))
+            || self.pretends.iter().any(|x| params(&x.config) || params(&x.state))
+    }
+
     /// The labels of all that is in a place which holds a `ty` and has these on it: theirs, and those of the types it
     /// names. A field's own are not among them, whoever reads the field meets them.
     pub fn labels_of(&self, on: &[Label], ty: &Ty) -> LabelSet {
@@ -107,5 +145,15 @@ mod tests {
         );
         assert_eq!(pii.join(secret).to_string(), "@pii @secret");
         assert_eq!(pii.join(secret).without(secret), pii);
+    }
+
+    #[test]
+    fn a_set_stands_at_its_bits_and_is_within_those_that_have_its_labels() {
+        for (i, set) in (0..).zip(LabelSet::ALL) {
+            assert_eq!(set.bits(), i);
+            for (j, other) in (0..).zip(LabelSet::ALL) {
+                assert_eq!(set.within(other), i & j == i, "{set} in {other}");
+            }
+        }
     }
 }

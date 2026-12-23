@@ -29,6 +29,7 @@ using program::World;
 
 // The values of each type of which one may be drawn again.
 struct Typed {
+  static constexpr std::size_t kSets = 1;
   std::vector<slg_program::sheet::book::Move> of_1 = {};
   std::vector<slg_program::sheet::cell::Cell> of_2 = {};
   std::vector<rt::Text> of_3 = {};
@@ -196,7 +197,7 @@ slg_program::sheet::cell::Cell draw_2([[maybe_unused]] Gen g) {
 rt::Text draw_3([[maybe_unused]] Gen g) {
   const rt::Text value = rt::test::keep_or_take<rt::Text>(g, &Typed::of_3, true, [&]() -> rt::Text { return g.text(); },
                                                           [](auto&) {}, [](const auto&) { return true; }, "rt::Text");
-  g.drawn.texts.push_back(value);
+  g.keep([&](Seen& seen) { seen.texts.push_back(value); });
   return value;
 }
 
@@ -467,7 +468,7 @@ rt::Int draw_24([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_24, true, [&]() -> rt::Int {
     return g.range(1_i, 4_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 4_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -475,7 +476,7 @@ rt::Int draw_25([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_25, true, [&]() -> rt::Int {
     return g.range(1_i, 3_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 3_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -483,7 +484,7 @@ rt::Int draw_26([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_26, true, [&]() -> rt::Int {
     return g.range(-2_i, 2_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= -2_i && value <= 2_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -491,7 +492,7 @@ rt::Int draw_27([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_27, true, [&]() -> rt::Int {
     return g.range(0_i, 2_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value < 3_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -517,7 +518,7 @@ rt::Int draw_30([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_30, true, [&]() -> rt::Int {
     return g.range(1_i, 5_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 5_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -597,7 +598,7 @@ rt::Int draw_35([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_35, true, [&]() -> rt::Int {
     return g.range(0_i, 23_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value < 24_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -717,7 +718,7 @@ rt::Int draw_47([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_47, true, [&]() -> rt::Int {
     return g.range(1_i, 10000_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 10000_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -725,7 +726,7 @@ rt::Int draw_48([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_48, true, [&]() -> rt::Int {
     return g.range(1_i, 702_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 702_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -778,7 +779,7 @@ rt::Int draw_53([[maybe_unused]] Gen g) {
   }, [](auto&) {}, [&](const rt::Int& value) {
     return (value >= -999999999999999999_i && value <= 999999999999999999_i);
   }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -786,7 +787,7 @@ rt::Int draw_54([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_54, true, [&]() -> rt::Int {
     return g.range(0_i, 18_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 18_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -903,7 +904,7 @@ rt::Int draw_66([[maybe_unused]] Gen g) {
   }, [](auto&) {}, [&](const rt::Int& value) {
     return (value >= -1000000000000000000_i && value <= 1000000000000000000_i);
   }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -911,7 +912,7 @@ rt::Int draw_67([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_67, true, [&]() -> rt::Int {
     return g.range(1_i, 1000000000000000000_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 1000000000000000000_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 

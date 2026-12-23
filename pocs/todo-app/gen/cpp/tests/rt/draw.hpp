@@ -28,11 +28,53 @@ struct Plain {
   std::vector<Text> texts;
 };
 
+// Whether a place with the labels `under` has all of `labels`: 1 is `@pii`, 2 `@secret`, 3 both.
+constexpr bool is_within(unsigned labels, unsigned under) {
+  return (labels | under) == under;
+}
+
 // Values by the type they stand at, in the order they were seen: `ints` those at `Int` or a range, `texts` those at
-// `Text`, `of` those of each type of which a value may be drawn again.
+// `Text`, `of` those of each type of which a value may be drawn again. A value under a label is among them only for a
+// place that is under it too.
 template <class Typed>
 struct Seen : Plain {
   Typed of;
+  // The labels of the place they are for.
+  unsigned under = 0;
+
+  bool knows(unsigned labels) const {
+    return is_within(labels, under);
+  }
+};
+
+// What is there for a place under each set of labels, each at its number. `Typed::kSets` is 1 where nothing has a label.
+template <class Typed>
+class Sights {
+ public:
+  Sights() {
+    for (unsigned under = 0; under < sets_.size(); ++under) sets_.at(under).under = under;
+  }
+
+  const Seen<Typed>& from(unsigned labels) const {
+    return sets_.at(labels);
+  }
+
+  // Has `show` put what it knows into each.
+  template <class Show>
+  void see(Show&& show) {
+    for (Seen<Typed>& seen : sets_) show(seen);
+  }
+
+  // Has `put` add a value of a place with these labels.
+  template <class Put>
+  void keep(unsigned labels, Put&& put) {
+    for (Seen<Typed>& seen : sets_) {
+      if (seen.knows(labels)) put(seen);
+    }
+  }
+
+ private:
+  std::array<Seen<Typed>, Typed::kSets> sets_;
 };
 
 // What a check and all it reaches is written with; `consts` shows every value that stands in the constants.
@@ -76,7 +118,7 @@ Int magnitude(Rng& rng);
 class Draws {
  public:
   Draws(Rng& numbers, const Plain& mentioned, const Plain& there, const Plain& drawn)
-      : rng(numbers), mentioned_(mentioned), there_(there), drawn_(drawn) {}
+      : rng(numbers), mentioned_(mentioned), there_(&there), drawn_(&drawn) {}
 
   Rng& rng;
 
@@ -119,16 +161,22 @@ class Draws {
     return count == 0 || rng.chance(1, 2) ? -1 : static_cast<int>(rng.below(static_cast<std::uint64_t>(count)));
   }
 
+ protected:
+  void lean_on(const Plain& there, const Plain& drawn) {
+    there_ = &there;
+    drawn_ = &drawn;
+  }
+
  private:
   std::uint64_t size(std::uint64_t most);
   Known<Int> whole() const {
-    return {mentioned_.ints, there_.ints, drawn_.ints};
+    return {mentioned_.ints, there_->ints, drawn_->ints};
   }
   Text word();
 
   const Plain& mentioned_;
-  const Plain& there_;
-  const Plain& drawn_;
+  const Plain* there_;
+  const Plain* drawn_;
   int left_ = kNested;
   int inside_ = 0;
 };
@@ -136,19 +184,33 @@ class Draws {
 // The draws of one call, one start world, one run or one set of a law's parameters.
 template <class Typed>
 struct Gen : Draws {
-  Gen(Rng& numbers, const Mentions<Typed>& mentioned, const Seen<Typed>& in_reach, Seen<Typed>& so_far)
-      : Draws(numbers, mentioned, in_reach, so_far), mentions(mentioned), there(in_reach), drawn(so_far) {}
+  // `in_reach` are the values there are, `so_far` those drawn.
+  Gen(Rng& numbers, const Mentions<Typed>& mentioned, const Sights<Typed>& in_reach, Sights<Typed>& so_far)
+      : Draws(numbers, mentioned, in_reach.from(0), so_far.from(0)),
+        mentions(mentioned),
+        in_reach_(in_reach),
+        so_far_(so_far) {}
 
   const Mentions<Typed>& mentions;
-  // The values in reach.
-  const Seen<Typed>& there;
-  // What was drawn so far.
-  Seen<Typed>& drawn;
+
+  // The draws of a place with these labels beside those around it.
+  Gen under(unsigned labels) const {
+    Gen inside = *this;
+    inside.labels_ |= labels;
+    inside.lean_on(inside.there(), inside.drawn());
+    return inside;
+  }
+
+  // Has `put` add the value of this place to those drawn.
+  template <class Put>
+  void keep(Put&& put) {
+    so_far_.keep(labels_, put);
+  }
 
   // The numbers of a kind that few programs have.
   template <class N>
   Known<N> known(std::vector<N> Typed::* of) const {
-    return {mentions.of.*of, there.of.*of, drawn.of.*of};
+    return {mentions.of.*of, there().of.*of, drawn().of.*of};
   }
 
   template <class T>
@@ -164,14 +226,27 @@ struct Gen : Draws {
     if (way > 4) return std::nullopt;
     if (way == 4) {
       Seen<Typed> seen;
+      seen.under = labels_;
       if (mentions.consts) mentions.consts(seen);
       return one_of(seen.of.*of);
     }
-    if (way < 3 && !(there.of.*of).empty()) return one_of(there.of.*of);
-    const std::vector<T>& before = drawn.of.*of;
+    if (way < 3 && !(there().of.*of).empty()) return one_of(there().of.*of);
+    const std::vector<T>& before = drawn().of.*of;
     if (way < 2 || before.empty()) return std::nullopt;
     return rng.chance(1, 2) ? before.back() : one_of(before);
   }
+
+ private:
+  const Seen<Typed>& there() const {
+    return in_reach_.from(labels_);
+  }
+  const Seen<Typed>& drawn() const {
+    return so_far_.from(labels_);
+  }
+
+  const Sights<Typed>& in_reach_;
+  Sights<Typed>& so_far_;
+  unsigned labels_ = 0;
 };
 
 // A value kept when it conforms.
@@ -195,7 +270,7 @@ T keep_or_take(Gen<Typed>& g, std::vector<T> Typed::* of, bool may_take, Fresh&&
     change(*taken);
     return std::move(*taken);
   }, conforms, type);
-  (g.drawn.of.*of).push_back(value);
+  g.keep([&](Seen<Typed>& seen) { (seen.of.*of).push_back(value); });
   return value;
 }
 

@@ -4,10 +4,10 @@
 use crate::code::{Fx, declared, params};
 use crate::cx::Cx;
 use crate::decls::VALUE;
-use crate::dty::draw;
+use crate::dty::draw_for;
 use crate::kernel::is_event;
 use crate::names;
-use spec_lang_ir::{HandlerId, RuleId, RuleKind, StateId};
+use spec_lang_ir::{HandlerId, LabelSet, RuleId, RuleKind, StateId};
 use spec_lang_lir::{LTy, State, StateRole};
 use std::collections::BTreeSet;
 
@@ -62,9 +62,11 @@ pub fn file(cx: &mut Cx<'_>) -> String {
     let digest: Vec<String> =
         seen(cx).iter().map(|(f, s)| format!("rt::digest::value({:?}, &world.{f});", s.info.qualified)).collect();
     let digest = digest.join(" ");
+    let sets =
+        if cx.lir.has_labels() { format!(" const SETS: usize = {};", LabelSet::ALL.len()) } else { String::new() };
     out.push(format!(
         "impl Program for Machine {{\n\
-         type World = World; type Event = Event; type Out = Out; type Typed = Typed; type Undo = Undo;\n\n\
+         type World = World; type Event = Event; type Out = Out; type Typed = Typed; type Undo = Undo;{sets}\n\n\
          {start}\n\n\
          fn world(&self) -> &World {{ &self.world }}\n\n\
          fn set_world(&mut self, world: World) {{ self.world = world; }}\n\n\
@@ -285,7 +287,10 @@ fn draws(cx: &mut Cx<'_>) -> String {
         for (f, s) in seen(cx) {
             let at_first =
                 if cx.copy(&cx.lty(&s.check)) { format!("m.world.{f}") } else { format!("m.world.{f}.clone()") };
-            fields.push(format!("{f}: if !whole && draw.keeps() {{ {at_first} }} else {{ {} }}", draw(cx, &s.check)));
+            fields.push(format!(
+                "{f}: if !whole && draw.keeps() {{ {at_first} }} else {{ {} }}",
+                draw_for(cx, &s.info.labels, &s.check)
+            ));
         }
         fields
     };
@@ -299,8 +304,11 @@ fn draws(cx: &mut Cx<'_>) -> String {
     let mut arms = Vec::new();
     for id in traced {
         let params = &lir.rule(id).params;
-        let fields: Vec<String> =
-            params.iter().zip(names::params(params)).map(|(p, n)| format!("{n}: {}", draw(cx, &p.check))).collect();
+        let fields: Vec<String> = params
+            .iter()
+            .zip(names::params(params))
+            .map(|(p, n)| format!("{n}: {}", draw_for(cx, &p.labels, &p.check)))
+            .collect();
         arms.push(format!("{} => Ok(Event::{} {{ {} }}),", id.index(), cx.names.event(id), fields.join(", ")));
     }
     let event = if arms.is_empty() {

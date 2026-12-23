@@ -132,6 +132,7 @@ class Suite {
   using RunT = Run<Machine>;
   using GenT = Gen<Typed>;
   using SeenT = Seen<Typed>;
+  using SightsT = Sights<Typed>;
   using MentionsT = Mentions<Typed>;
   // Builds the world a test starts from; empty for the initial one.
   using Given = std::function<void(Suite&, Machine&)>;
@@ -271,8 +272,8 @@ class Suite {
     Digest seen;
     const auto ended = heaviest(config_.runs, [&](std::uint64_t i) -> std::optional<Diag> {
       Rng rng{seed_for(config_.seed, decl, i)};
-      const SeenT nothing;
-      SeenT drawn;
+      const SightsT nothing;
+      SightsT drawn;
       RunT r;
       try {
         budget::refill();
@@ -301,8 +302,8 @@ class Suite {
     Digest seen;
     const auto run = [&](std::uint64_t i) -> std::optional<Diag> {
       Rng rng{seed_for(config_.seed, def.name, i)};
-      const SeenT nothing;
-      SeenT drawn;
+      const SightsT nothing;
+      SightsT drawn;
       try {
         budget::refill();
         const Bound bound = def.bind(GenT{rng, def.mentions, nothing, drawn});
@@ -400,9 +401,9 @@ class Suite {
   Event random_event(Machine& m, Rng& rng, const LawDef& def, const std::vector<int>& from) {
     if (from.empty()) stop("E-GEN", "a trace with no rules");
     const int rule = from[rng.below(from.size())];
-    SeenT there;
-    see_world(m.world, there);
-    SeenT drawn;
+    SightsT there;
+    there.see([&](SeenT& seen) { see_world(m.world, seen); });
+    SightsT drawn;
     return rules.at(rule).draw(GenT{rng, def.mentions, there, drawn});
   }
 
@@ -537,16 +538,18 @@ class Suite {
   // One set of the law's other parameters, drawn with one world of the walk in reach and the call that led there.
   // `mentions` are those of the law that is checked, also where `def` only narrows its starts.
   Bound bind(const LawDef& def, const MentionsT& mentions, const Walk& walk, Rng& rng) {
-    SeenT there;
+    SightsT there;
     if (def.has_params) {
       const auto at = rng.below(walk.worlds.size());
-      if (at > 0) {
-        const Event& event = walk.steps[at - 1].event;
-        rules.at(event.rule).see(event, there);
-      }
-      see_world(walk.worlds[at], there);
+      there.see([&](SeenT& seen) {
+        if (at > 0) {
+          const Event& event = walk.steps[at - 1].event;
+          rules.at(event.rule).see(event, seen);
+        }
+        see_world(walk.worlds[at], seen);
+      });
     }
-    SeenT drawn;
+    SightsT drawn;
     budget::refill();
     return def.bind(GenT{rng, mentions, there, drawn});
   }
@@ -570,11 +573,11 @@ class Suite {
   // those parameters.
   std::optional<Drawn> lawful_world(Rng& rng, std::size_t law) {
     const MentionsT& mentions = laws[law].mentions;
-    SeenT initial;
-    see_world(Machine{}.world, initial);
+    SightsT initial;
+    initial.see([&](SeenT& seen) { see_world(Machine{}.world, seen); });
     for (int tries = 0; tries < 200; ++tries) {
       Rng own(rng.next());
-      SeenT states;
+      SightsT states;
       Drawn drawn{draw_world(GenT{own, mentions, initial, states}, tries == 0), {}};
       const Walk walk{{}, {drawn.world}};
       bool lawful = true;

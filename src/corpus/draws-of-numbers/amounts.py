@@ -260,7 +260,7 @@ class Finite(vectors.Draw):
             return super().known(count)
         first = [0, 0, 1, 2][self.rng.below(4)]
         for source in [first, (first + 1) % 3, (first + 2) % 3]:
-            values = vectors.each(self.places) if source == 1 else self.drawn
+            values = self.sees(self.places) if source == 1 else self.before()
             there = [v for t, v in values if getattr(t, "count", None) == "float" and math.isfinite(v)]
             floats = self.mentions.counts["float"] if source == 0 else there
             if floats:

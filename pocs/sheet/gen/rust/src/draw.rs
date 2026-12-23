@@ -23,7 +23,9 @@ pub fn cell(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::cell::Cell>
             }
         }
     };
-    draw.drawn.of.cell.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.cell.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -93,8 +95,10 @@ pub fn text(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
         Some(v) => v,
         None => draw.text(),
     };
-    draw.drawn.of.text.push(v.clone());
-    draw.drawn.texts.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.text.push(v.clone());
+        seen.texts.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -154,7 +158,9 @@ pub fn content(
             }
         }
     };
-    draw.drawn.of.content.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.content.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -239,7 +245,9 @@ pub fn expr(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::formula::Ex
             v
         }
     };
-    draw.drawn.of.expr.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.expr.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -265,7 +273,9 @@ pub fn near(
             }
         }
     };
-    draw.drawn.of.near.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.near.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -401,7 +411,9 @@ pub fn r#move(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::book::Mov
             }
         }
     };
-    draw.drawn.of.r#move.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.r#move.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -438,7 +450,9 @@ pub fn line(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::cell::Line>
             }
         }
     };
-    draw.drawn.of.line.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.line.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -477,7 +491,9 @@ pub fn spot(
             }
         }
     };
-    draw.drawn.of.spot.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.spot.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -530,7 +546,9 @@ pub fn typed(
             }
         }
     };
-    draw.drawn.of.typed.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.typed.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -542,7 +560,9 @@ pub fn row_no(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::range_1_10000(m, draw)?,
         };
         if crate::conform::row_no(&v)? {
-            draw.drawn.of.row_no.push(v);
+            draw.keep(|seen| {
+                seen.of.row_no.push(v);
+            });
             return Ok(v);
         }
     }
@@ -557,7 +577,9 @@ pub fn col_no(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::range_1_702(m, draw)?,
         };
         if crate::conform::col_no(&v)? {
-            draw.drawn.of.col_no.push(v);
+            draw.keep(|seen| {
+                seen.of.col_no.push(v);
+            });
             return Ok(v);
         }
     }
@@ -602,7 +624,9 @@ pub fn typing(
             }
         }
     };
-    draw.drawn.of.typing.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.typing.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -614,8 +638,10 @@ pub fn range_0_24_open(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 23),
         };
         if crate::conform::range_0_24_open(&v)? {
-            draw.drawn.of.range_0_24_open.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_24_open.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -651,7 +677,9 @@ pub fn literal(
             }
         }
     };
-    draw.drawn.of.literal.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.literal.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -671,7 +699,9 @@ pub fn unsigned(
             None => crate::draw::literal_where5(m, draw)?,
         };
         if crate::conform::unsigned(&v)? {
-            draw.drawn.of.unsigned.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.unsigned.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -714,7 +744,9 @@ pub fn r#ref(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::formula::R
             }
         }
     };
-    draw.drawn.of.r#ref.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.r#ref.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -726,7 +758,9 @@ pub fn area(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::formula::Co
             None => crate::draw::corners_where2(m, draw)?,
         };
         if crate::conform::area(&v)? {
-            draw.drawn.of.area.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.area.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -753,7 +787,9 @@ pub fn op(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::formula::Op> 
             }
         }
     };
-    draw.drawn.of.op.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.op.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -800,7 +836,9 @@ pub fn stranger(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
             None => crate::draw::text_where1(m, draw)?,
         };
         if crate::conform::stranger(&v)? {
-            draw.drawn.of.stranger.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.stranger.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -815,7 +853,9 @@ pub fn name(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
             None => crate::draw::text_where0(m, draw)?,
         };
         if crate::conform::name(&v)? {
-            draw.drawn.of.name.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.name.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -830,8 +870,10 @@ pub fn range_1_5(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(1, 5),
         };
         if crate::conform::range_1_5(&v)? {
-            draw.drawn.of.range_1_5.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_1_5.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -846,8 +888,10 @@ pub fn range_1_4(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(1, 4),
         };
         if crate::conform::range_1_4(&v)? {
-            draw.drawn.of.range_1_4.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_1_4.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -862,7 +906,9 @@ pub fn row(m: &mut Machine, draw: &mut Draw<'_>) -> R<Vec<String>> {
             None => crate::draw::list_text_where6(m, draw)?,
         };
         if crate::conform::row(&v)? {
-            draw.drawn.of.row.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.row.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -899,7 +945,9 @@ pub fn value(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::value::Val
             }
         }
     };
-    draw.drawn.of.value.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.value.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -925,7 +973,9 @@ pub fn block(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::cell::Bloc
             }
         }
     };
-    draw.drawn.of.block.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.block.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -945,8 +995,10 @@ pub fn range_1_3(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(1, 3),
         };
         if crate::conform::range_1_3(&v)? {
-            draw.drawn.of.range_1_3.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_1_3.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -961,8 +1013,10 @@ pub fn range_minus2_2(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(-2, 2),
         };
         if crate::conform::range_minus2_2(&v)? {
-            draw.drawn.of.range_minus2_2.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_minus2_2.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -977,8 +1031,10 @@ pub fn range_0_3_open(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 2),
         };
         if crate::conform::range_0_3_open(&v)? {
-            draw.drawn.of.range_0_3_open.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_3_open.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -993,8 +1049,10 @@ pub fn range_1_10000(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(1, 10000),
         };
         if crate::conform::range_1_10000(&v)? {
-            draw.drawn.of.range_1_10000.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_1_10000.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -1009,8 +1067,10 @@ pub fn range_1_702(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(1, 702),
         };
         if crate::conform::range_1_702(&v)? {
-            draw.drawn.of.range_1_702.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_1_702.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -1030,8 +1090,10 @@ pub fn range_minus999999999999999999_999999999999999999(
             None => draw.range(-999999999999999999_i128, 999999999999999999_i128),
         };
         if crate::conform::range_minus999999999999999999_999999999999999999(&v)? {
-            draw.drawn.of.range_minus999999999999999999_999999999999999999.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_minus999999999999999999_999999999999999999.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -1051,8 +1113,10 @@ pub fn range_0_18(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 18),
         };
         if crate::conform::range_0_18(&v)? {
-            draw.drawn.of.range_0_18.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_18.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -1070,7 +1134,9 @@ pub fn literal_where5(
             None => crate::draw::literal(m, draw)?,
         };
         if crate::conform::literal_where5(&v)? {
-            draw.drawn.of.literal_where5.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.literal_where5.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -1093,7 +1159,9 @@ pub fn corners_where2(
             None => crate::draw::corners(m, draw)?,
         };
         if crate::conform::corners_where2(&v)? {
-            draw.drawn.of.corners_where2.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.corners_where2.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -1146,7 +1214,9 @@ pub fn text_where1(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
             None => crate::draw::text(m, draw)?,
         };
         if crate::conform::text_where1(&v)? {
-            draw.drawn.of.text_where1.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.text_where1.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -1166,7 +1236,9 @@ pub fn text_where0(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
             None => crate::draw::text(m, draw)?,
         };
         if crate::conform::text_where0(&v)? {
-            draw.drawn.of.text_where0.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.text_where0.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -1181,7 +1253,9 @@ pub fn list_text_where6(m: &mut Machine, draw: &mut Draw<'_>) -> R<Vec<String>> 
             None => crate::draw::list_text(m, draw)?,
         };
         if crate::conform::list_text_where6(&v)? {
-            draw.drawn.of.list_text_where6.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.list_text_where6.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -1211,7 +1285,9 @@ pub fn number(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::number::N
             }
         }
     };
-    draw.drawn.of.number.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.number.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -1235,7 +1311,9 @@ pub fn trouble(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::value::T
             }
         }
     };
-    draw.drawn.of.trouble.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.trouble.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -1282,7 +1360,9 @@ pub fn corners(
             }
         }
     };
-    draw.drawn.of.corners.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.corners.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -1296,7 +1376,9 @@ pub fn top(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             }
         };
         if crate::conform::top(&v)? {
-            draw.drawn.of.top.push(v);
+            draw.keep(|seen| {
+                seen.of.top.push(v);
+            });
             return Ok(v);
         }
     }
@@ -1311,7 +1393,9 @@ pub fn under(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::range_1_1000000000000000000(m, draw)?,
         };
         if crate::conform::under(&v)? {
-            draw.drawn.of.under.push(v);
+            draw.keep(|seen| {
+                seen.of.under.push(v);
+            });
             return Ok(v);
         }
     }
@@ -1353,7 +1437,9 @@ pub fn change(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::book::Cha
             }
         }
     };
-    draw.drawn.of.change.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.change.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -1370,8 +1456,10 @@ pub fn range_minus1000000000000000000_1000000000000000000(
             None => draw.range(-1000000000000000000_i128, 1000000000000000000_i128),
         };
         if crate::conform::range_minus1000000000000000000_1000000000000000000(&v)? {
-            draw.drawn.of.range_minus1000000000000000000_1000000000000000000.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_minus1000000000000000000_1000000000000000000.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -1391,8 +1479,10 @@ pub fn range_1_1000000000000000000(m: &mut Machine, draw: &mut Draw<'_>) -> R<In
             None => draw.range(1, 1000000000000000000_i128),
         };
         if crate::conform::range_1_1000000000000000000(&v)? {
-            draw.drawn.of.range_1_1000000000000000000.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_1_1000000000000000000.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }

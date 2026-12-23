@@ -368,11 +368,30 @@ class Mentions:
         self.counts = {"int": self.ints, "time": sorted(set(times)), "date": sorted(set(dates))}
 
 
-def each(places):
-    """Every value at these places, a value before its parts."""
+class Under(Type):
+    """A place with labels: what is in it stands under them."""
+
+    def __init__(self, labels, of):
+        self.labels, self.of = frozenset(labels.split()), of
+
+    def holds(self):
+        return self.of.holds()
+
+    def conforms(self, v):
+        return self.of.conforms(v)
+
+    def show(self, v):
+        return self.of.show(v)
+
+
+def each(places, labels):
+    """Every value at these places that a draw under `labels` knows, a value before its parts."""
     for t, v in places:
-        yield t, v
-        yield from each(t.inside(v))
+        if not isinstance(t, Under):
+            yield t, v
+            yield from each(t.inside(v), labels)
+        elif t.labels <= labels:
+            yield from each([(t.of, v)], labels)
 
 
 class Draw:
@@ -380,13 +399,26 @@ class Draw:
 
     def __init__(self, rng, mentions, places=()):
         self.rng, self.mentions, self.places = rng, mentions, places
-        self.drawn, self.left, self.deep = [], NESTED, 0
+        self.drawn, self.left, self.deep, self.labels = [], NESTED, 0, frozenset()
+
+    def sees(self, places):
+        return each(places, self.labels)
+
+    def before(self):
+        """What was drawn a moment ago, as far as this place may know it."""
+        return [(t, v) for t, v, labels in self.drawn if labels <= self.labels]
 
     def value(self, t):
         self.left, self.deep = NESTED, 0
         return self.part(t)
 
     def part(self, t):
+        if isinstance(t, Under):
+            around = self.labels
+            self.labels = around | t.labels
+            v = self.part(t.of)
+            self.labels = around
+            return v
         for _ in range(TRIES):
             v = None
             if t.repeats and (self.left == NESTED or not t.holds()):
@@ -398,7 +430,7 @@ class Draw:
                 v = (*v[:i], *self.fields(t, t.fields[i : i + 1]), *v[i + 1 :])
             if t.conforms(v):
                 if t.repeats:
-                    self.drawn.append((t, v))
+                    self.drawn.append((t, v, self.labels))
                 return v
         raise RuntimeError("no value")
 
@@ -416,11 +448,11 @@ class Draw:
         if way > 4:
             return None
         if way == 4:
-            return self.rng.pick([v for u, v in each(self.mentions.consts) if u is t])
-        there = [v for u, v in each(self.places) if u is t]
+            return self.rng.pick([v for u, v in self.sees(self.mentions.consts) if u is t])
+        there = [v for u, v in self.sees(self.places) if u is t]
         if there and way < 3:
             return self.rng.pick(there)
-        drawn = [v for u, v in self.drawn if u is t]
+        drawn = [v for u, v in self.before() if u is t]
         if way < 2 or not drawn:
             return None
         return drawn[-1] if self.rng.chance(1, 2) else self.rng.pick(drawn)
@@ -453,7 +485,7 @@ class Draw:
             if source == 0:
                 numbers = self.mentions.counts[count]
             else:
-                values = each(self.places) if source == 1 else self.drawn
+                values = self.sees(self.places) if source == 1 else self.before()
                 numbers = [v for t, v in values if getattr(t, "count", None) == count]
             if numbers:
                 return self.rng.pick(numbers)
@@ -583,8 +615,8 @@ class Draw:
                 between = self.rng.pick(SEPARATORS)
             words = ["" if self.rng.chance(1, 3) else self.word() for _ in range(1 + self.rng.below(4))]
             return between if len(words) == 1 else between.join(words)
-        texts = [v for t, v in each(self.places) if isinstance(t, Text)]
-        near = self.rng.pick(texts or [v for t, v in self.drawn if isinstance(t, Text)])
+        texts = [v for t, v in self.sees(self.places) if isinstance(t, Text)]
+        near = self.rng.pick(texts or [v for t, v in self.before() if isinstance(t, Text)])
         if near is None:
             return self.word()
         way = self.rng.below(4)

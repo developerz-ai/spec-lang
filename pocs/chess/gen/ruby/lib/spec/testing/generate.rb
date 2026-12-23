@@ -32,11 +32,12 @@ module Spec
       ].freeze
       SEPARATORS = [" ", ",", "\n", "-", ".", "/", ":", ", "].freeze
 
-      def initialize(rng, mentions, there = Seen.new)
+      def initialize(rng, mentions, there = Sights.new)
         @rng = rng
         @mentions = mentions
         @there = there
-        @drawn = Seen.new
+        @drawn = Sights.new
+        @labels = 0
         @left = DEPTH
         @inside = 0
       end
@@ -44,25 +45,34 @@ module Spec
       # Whether a state of a start world stays as it is in the initial one.
       def keeps? = @rng.chance(1, 2)
 
-      # A value of the type: one that is there already or a fresh one, kept when it conforms. The parts of a fresh one
-      # are drawn to conform, so of those only a claim can refuse one.
-      def draw(type)
-        repeats = Testing.repeats?(type)
-        TRIES.times do
-          taken = repeats && may_take?(type) ? again(type) : NOTHING
-          value = taken.equal?(NOTHING) ? fresh(type) : other_field(type, taken)
-          next unless taken.equal?(NOTHING) && type.kind != :where || type.conforms?(value)
-
-          @drawn.add(type, value) if repeats
-          return value
-        end
-        Spec.stop!("E-GEN", "no value of the type found in #{TRIES} tries")
+      # A value of the type, for a place with these labels beside those around it.
+      def draw(type, labels = 0)
+        around = @labels
+        @labels |= labels
+        made = value(type)
+        @labels = around
+        made
       end
 
       private
 
       # No value: nil is one, `()`.
       NOTHING = Object.new.freeze
+
+      # One that is there already or a fresh one, kept when it conforms. The parts of a fresh one are drawn to conform,
+      # so of those only a claim can refuse one.
+      def value(type)
+        repeats = Testing.repeats?(type)
+        TRIES.times do
+          taken = repeats && may_take?(type) ? again(type) : NOTHING
+          value = taken.equal?(NOTHING) ? fresh(type) : other_field(type, taken)
+          next unless taken.equal?(NOTHING) && type.kind != :where || type.conforms?(value)
+
+          @drawn.add(@labels, type, value) if repeats
+          return value
+        end
+        Spec.stop!("E-GEN", "no value of the type found in #{TRIES} tries")
+      end
 
       # Inside a value of a recursive type one that can hold another is always fresh: each would nest what the last one
       # nests, and no count would end it.
@@ -72,12 +82,12 @@ module Spec
       def again(type)
         way = @rng.below(8)
         return NOTHING if way > 4
-        return one_of(Seen.all(@mentions.consts.call).of(type)) if way == 4
+        return one_of(Seen.all(@mentions.consts.call, @labels).of(type)) if way == 4
 
-        there = @there.of(type)
+        there = @there.from(@labels).of(type)
         return one_of(there) if way < 3 && !there.empty?
 
-        drawn = @drawn.of(type)
+        drawn = @drawn.from(@labels).of(type)
         return NOTHING if way < 2 || drawn.empty?
 
         @rng.chance(1, 2) ? drawn.last : one_of(drawn)
@@ -91,13 +101,13 @@ module Spec
 
         index = @rng.below(type.field_types.size)
         parts = value.deconstruct.dup
-        parts[index] = inside(type) { draw(type.field_types[index]) }
+        parts[index] = inside(type) { draw(type.field_types[index], type.field_labels[index]) }
         type.new(*parts)
       end
 
       def fresh(type)
         case type.kind
-        when :record then inside(type) { type.new(*type.field_types.map { |field| draw(field) }) }
+        when :record then inside(type) { type.new(*fields(type)) }
         when :range then in_range(type.lo, type.last) { near(:ints) }
         when :int then int
         when :time then time
@@ -120,6 +130,8 @@ module Spec
         else Spec.stop!("E-GEN", "no value of a #{type.kind} can be drawn")
         end
       end
+
+      def fields(of) = of.field_types.zip(of.field_labels).map { |type, labels| draw(type, labels) }
 
       # The parts of a value of a recursive type are one level deeper than it.
       def inside(type)
@@ -168,14 +180,14 @@ module Spec
         chosen = variants.fetch(@rng.below(variants.size))
         return chosen unless chosen.is_a?(Class)
 
-        inside(type) { chosen.new(*chosen.field_types.map { |field| draw(field) }) }
+        inside(type) { chosen.new(*fields(chosen)) }
       end
 
       # A number the program mentions, one of the world, or one drawn a moment ago; nil without any. The kinds, such as
       # `ints` and `times`, never lean on each other.
       def known(kind)
         first = [0, 0, 1, 2][@rng.below(4)]
-        numbers = [@mentions, @there, @drawn].map(&kind).rotate(first).find { |from| !from.empty? }
+        numbers = [@mentions, @there.from(@labels), @drawn.from(@labels)].map(&kind).rotate(first).find { |from| !from.empty? }
         numbers && @rng.pick(numbers)
       end
 
@@ -295,7 +307,8 @@ module Spec
           (word * length)[0, length]
         when 11..13 then joined
         else
-          known = @rng.pick(@there.texts.empty? ? @drawn.texts : @there.texts)
+          there = @there.from(@labels).texts
+          known = @rng.pick(there.empty? ? @drawn.from(@labels).texts : there)
           known ? like(known) : word
         end
       end

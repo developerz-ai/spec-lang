@@ -128,7 +128,7 @@ module Spec
       # Every state drawn, or some of them as they are in the initial world.
       def draw_world(generator, initial, whole:)
         states = @program.states.zip(initial.deconstruct).map do |state, at_first|
-          state.hidden? || (!whole && generator.keeps?) ? at_first : generator.draw(state.type)
+          state.hidden? || (!whole && generator.keeps?) ? at_first : generator.draw(state.type, state.labels)
         end
         @program.world_class.new(*states)
       end
@@ -162,13 +162,14 @@ module Spec
         at = rng.below(walk.worlds.size)
         event = at.zero? ? nil : walk.steps[at - 1].event
         generator = Generator.new(rng, @mentions, in_reach(walk.worlds[at], event))
-        Spec.on(@suite.machine) { params.map { |param| generator.draw(param.type) } }
+        Spec.on(@suite.machine) { params.map { |param| generator.draw(param.type, param.labels) } }
       end
 
       # The values of a world, before them those of the arguments of the call that led there.
       def in_reach(world, event = nil)
-        arguments = event ? event.rule.params.map(&:type).zip(event.args) : []
-        Seen.all(arguments + Seen.places(@program, world))
+        params = event ? event.rule.params : []
+        arguments = params.each_with_index.map { |param, i| [param.type, event.args[i], param.labels] }
+        Sights.new(arguments + Seen.places(@program, world))
       end
 
       # The machine where a trace starts: at a drawn world, or where random calls lead.
@@ -209,8 +210,8 @@ module Spec
       def random_event(machine, rules)
         Spec.stop!("E-GEN", "a trace with no rules") if rules.empty?
         rule = @program.rules.fetch(@rng.pick(rules))
-        generator = Generator.new(@rng, @mentions, rule.params.empty? ? Seen.new : in_reach(machine.world))
-        Event.new(rule:, args: rule.params.map { |param| generator.draw(param.type) })
+        generator = Generator.new(@rng, @mentions, rule.params.empty? ? Sights.new : in_reach(machine.world))
+        Event.new(rule:, args: rule.params.map { |param| generator.draw(param.type, param.labels) })
       end
 
       # One call from outside: its value, or the refusal it gave.

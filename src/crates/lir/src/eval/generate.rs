@@ -5,7 +5,7 @@ use super::machine::{Halt, Machine};
 use super::numbers::{Day, Nanos, Number, Steps, Whole, is_number, of_units};
 use super::reach::{Around, each};
 use super::value::{Value, new_type};
-use crate::program::{Field, Lir, TypeDecl, TypeDef, Variant};
+use crate::program::{Field, LabelKind, Lir, TypeDecl, TypeDef, Variant, set_of};
 use crate::ty::DTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{F64, Ratio, Rounding};
@@ -53,17 +53,27 @@ pub struct Draw<'a, 'l> {
     rng: &'a mut Rng,
     around: Around<'a, 'l>,
     mentions: &'l Mentions,
-    /// What was drawn so far, the last one last.
-    drawn: Vec<(&'l DTy, Value<'l>)>,
+    /// The labels of the place that is drawn for.
+    under: LabelSet,
+    /// What was drawn so far, the last one last, each with the labels it stands under.
+    drawn: Vec<(LabelSet, &'l DTy, Value<'l>)>,
     /// How many more recursive types may nest here.
     left: u32,
     /// How many collections this is in.
     inside: usize,
 }
 
+/// Those of `drawn` that a place under these labels knows.
+fn before<'d, 'l>(
+    drawn: &'d [(LabelSet, &'l DTy, Value<'l>)],
+    under: LabelSet,
+) -> impl Iterator<Item = (&'l DTy, &'d Value<'l>)> {
+    drawn.iter().filter(move |(labels, ..)| labels.within(under)).map(|(_, t, v)| (*t, v))
+}
+
 impl<'a, 'l> Draw<'a, 'l> {
     pub fn new(rng: &'a mut Rng, around: Around<'a, 'l>, mentions: &'l Mentions) -> Self {
-        Draw { rng, around, mentions, drawn: Vec::new(), left: NESTED, inside: 0 }
+        Draw { rng, around, mentions, under: LabelSet::NONE, drawn: Vec::new(), left: NESTED, inside: 0 }
     }
 
     /// Whether a state of a start world stays as it is in the initial one.
@@ -76,13 +86,14 @@ impl<'a, 'l> Draw<'a, 'l> {
     fn again(&mut self, m: &mut Machine<'l>, ty: &DTy) -> Result<Option<Value<'l>>, GenError<'l>> {
         let lir = m.lir;
         let way = self.rng.below(8);
-        let there = if way < 3 { self.around.of(lir, ty) } else { Vec::new() };
+        let there = if way < 3 { self.around.of(lir, self.under, ty) } else { Vec::new() };
         if let Some(v) = self.rng.pick(&there) {
             return Ok(Some((*v).clone()));
         }
         Ok(match way {
             2 | 3 => {
-                let drawn: Vec<&Value<'l>> = self.drawn.iter().filter(|(t, _)| *t == ty).map(|(_, v)| v).collect();
+                let drawn: Vec<&Value<'l>> =
+                    before(&self.drawn, self.under).filter(|(t, _)| *t == ty).map(|(_, v)| v).collect();
                 match drawn.last() {
                     Some(last) if self.rng.chance(1, 2) => Some((*last).clone()),
                     Some(_) => self.rng.pick(&drawn).map(|v| (*v).clone()),
@@ -92,9 +103,12 @@ impl<'a, 'l> Draw<'a, 'l> {
             4 => {
                 let mut of_type = Vec::new();
                 for c in &self.mentions.consts {
-                    if let Some(declared) = &lir.constant(*c).declared {
+                    let decl = lir.constant(*c);
+                    if let Some(declared) = &decl.declared {
                         let v = m.constant(*c)?;
-                        each(lir, declared, &v, &mut |t, v| of_type.extend((t == ty).then(|| v.clone())));
+                        each(lir, self.under, (&decl.info.labels, declared), &v, &mut |t, v| {
+                            of_type.extend((t == ty).then(|| v.clone()))
+                        });
                     }
                 }
                 self.rng.pick(&of_type).cloned()
@@ -113,8 +127,11 @@ impl<'a, 'l> Draw<'a, 'l> {
         (first..first + 3).find_map(|from| {
             let numbers = match from % 3 {
                 0 => N::mentioned(self.mentions),
-                1 => self.around.numbers(lir),
-                _ => self.drawn.iter().filter(|(t, _)| is_number(t)).filter_map(|(_, v)| N::of(v)).collect(),
+                1 => self.around.numbers(lir, self.under),
+                _ => before(&self.drawn, self.under)
+                    .filter(|(t, _)| is_number(t))
+                    .filter_map(|(_, v)| N::of(v))
+                    .collect(),
             };
             self.rng.pick(&numbers).copied()
         })
@@ -251,9 +268,9 @@ impl<'a, 'l> Draw<'a, 'l> {
         if let draw::Drawn::Value(t) = draw::text(self.rng, &self.mentions.ints, &self.mentions.texts) {
             return t;
         }
-        let mut texts = self.around.texts(lir);
+        let mut texts = self.around.texts(lir, self.under);
         if texts.is_empty() {
-            texts.extend(self.drawn.iter().filter_map(|(t, v)| match (t, v) {
+            texts.extend(before(&self.drawn, self.under).filter_map(|(t, v)| match (t, v) {
                 (DTy::Text, Value::Text(x)) => Some(&**x),
                 _ => None,
             }));
@@ -265,9 +282,14 @@ impl<'a, 'l> Draw<'a, 'l> {
     }
 }
 
-/// A value of a parameter or of a state of type `ty`, claims included.
-pub fn value<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result<Value<'l>, GenError<'l>> {
-    (draw.left, draw.inside) = (NESTED, 0);
+/// A value of a parameter or of a state with these labels and of type `ty`, claims included.
+pub fn value<'l>(
+    m: &mut Machine<'l>,
+    draw: &mut Draw<'_, 'l>,
+    labels: &[LabelKind],
+    ty: &'l DTy,
+) -> Result<Value<'l>, GenError<'l>> {
+    (draw.left, draw.inside, draw.under) = (NESTED, 0, set_of(labels));
     part(m, draw, ty)
 }
 
@@ -285,7 +307,7 @@ fn part<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         };
         if m.conform(&v, ty, LabelSet::NONE)?.is_none() {
             if repeats {
-                draw.drawn.push((ty, v.clone()));
+                draw.drawn.push((draw.under, ty, v.clone()));
             }
             return Ok(v);
         }
@@ -446,11 +468,15 @@ fn parts<'l>(
     decl: &TypeDecl,
     fields: &'l [Field],
 ) -> Result<Vec<Value<'l>>, GenError<'l>> {
-    let around = draw.left;
+    let (around, under) = (draw.left, draw.under);
     if decl.recursive {
         draw.left = around.saturating_sub(1);
     }
-    let out = fields.iter().map(|f| part(m, draw, &f.check)).collect();
-    draw.left = around;
-    out
+    let mut out = Vec::new();
+    for f in fields {
+        draw.under = under.join(set_of(&f.labels));
+        out.push(part(m, draw, &f.check)?);
+    }
+    (draw.left, draw.under) = (around, under);
+    Ok(out)
 }

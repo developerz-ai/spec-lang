@@ -440,7 +440,7 @@ A counterexample with such a value is written into no file, so it has no handle 
 
 A printed program that has a label anywhere says of a check that failed only its code. A claim that broke while it runs is named without the value, and an error that ends a command by its name.
 
-**Limit.** A drawn argument may repeat a value that is there already, also one that has a label. Where the argument has none, it is shown.
+A drawn value is told by its own place, so it must not repeat what another place hides: a draw takes again, or draws near, only values under no label that its place is not under (`crates/lir/README.md`, Generation).
 
 ### The reply
 

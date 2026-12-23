@@ -1,7 +1,7 @@
 //! Laws over random traces, drawn as the engine draws them: from a world the program reached or from any lawful one. A
 //! law must hold of every prefix of a trace. One without a trace is asked of drawn values, as a property is.
 
-use super::draw::{Draw, Mentions, SETS, Seen};
+use super::draw::{Draw, Mentions, SETS, sights};
 use super::program::{Claim, LawBody, LawDecl, Program, TraceOf};
 use super::rng::{Rng, seed_for};
 use super::runner::{Config, Note, Start, Weight, decide};
@@ -234,13 +234,13 @@ impl<P: Program> Laws<'_, P> {
         rng: &mut Rng,
     ) -> Result<LawBody<P>, Note> {
         let mut m = self.start.machine()?;
-        let mut there = Seen::default();
-        if law.has_params {
-            let at = rng.count(run.worlds.len() as u64);
+        let at = if law.has_params { Some(rng.count(run.worlds.len() as u64)) } else { None };
+        let there = sights::<P>(|seen| {
+            let Some(at) = at else { return };
             let call = at.checked_sub(1).and_then(|before| run.steps.get(before));
-            call.into_iter().for_each(|(event, ..)| P::see_event(event, &mut there));
-            run.worlds.get(at).into_iter().for_each(|world| P::see_world(world, &mut there));
-        }
+            call.into_iter().for_each(|(event, ..)| P::see_event(event, seen));
+            run.worlds.get(at).into_iter().for_each(|world| P::see_world(world, seen));
+        });
         (law.draw)(&mut m, &mut Draw::new(rng, mentions, there)).map_err(|h| Note::of_gen(&h))
     }
 
@@ -249,8 +249,7 @@ impl<P: Program> Laws<'_, P> {
     fn lawful_world(&self, rng: &mut Rng, l: usize) -> Result<Option<Drawn<P>>, Note> {
         let mut m = self.start.machine()?;
         let mentions = &P::laws()[l].mentions;
-        let mut initial = Seen::default();
-        P::see_world(m.world(), &mut initial);
+        let initial = sights::<P>(|seen| P::see_world(m.world(), seen));
         'worlds: for attempt in 0..WORLD_TRIES {
             let rng = &mut Rng::new(rng.next_u64());
             let mut draw = Draw::new(rng, mentions, initial.clone());
@@ -327,7 +326,6 @@ pub(super) fn random_event<P: Program>(
     let Some(&rule) = rng.pick(rules) else {
         return Err(Note::new("E-GEN", "a trace with no rules"));
     };
-    let mut there = Seen::default();
-    P::see_world(m.world(), &mut there);
+    let there = sights::<P>(|seen| P::see_world(m.world(), seen));
     m.random_event(&mut Draw::new(rng, mentions, there), rule).map_err(|h| Note::of_gen(&h))
 }

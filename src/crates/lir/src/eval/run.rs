@@ -560,7 +560,7 @@ pub(crate) fn args_of<'l>(
     let mut rng = Rng::new(seed_for(ctx.cfg.seed, &info.qualified, u64::from(run)));
     let mut m = ctx.machine()?;
     let mut draw = Draw::new(&mut rng, Around::default(), mentions);
-    params.iter().map(|p| value(&mut m, &mut draw, &p.check).map_err(|e| e.into_diag(info.span))).collect()
+    params.iter().map(|p| value(&mut m, &mut draw, &p.labels, &p.check).map_err(|e| e.into_diag(info.span))).collect()
 }
 
 #[cfg(test)]

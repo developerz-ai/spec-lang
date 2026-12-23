@@ -73,6 +73,13 @@ pub fn examples(
     ctx.watched.by.made()
 }
 
+/// What a value is drawn for.
+#[derive(Clone, Copy, Debug)]
+pub struct Place<'x> {
+    pub ty: &'x Ty,
+    pub labels: LabelSet,
+}
+
 /// What a law says of one trace.
 #[derive(Clone, Debug)]
 pub struct Said {
@@ -118,11 +125,23 @@ impl<'p> Sampler<'p> {
         self.ctx.interp()
     }
 
-    /// One value of each type, near what the world of `it` holds and near each other. The types are written `at` a place.
-    pub fn values(&self, it: &mut Interp<'p>, rng: &mut Rng, at: Span, types: &[&Ty]) -> Result<Vec<Value>, Diag> {
+    /// What [`Self::values`] has to know of a parameter.
+    pub fn place<'x>(&self, x: &'x Param) -> Place<'x> {
+        Place { ty: &x.ty, labels: self.ctx.marks.param(x) }
+    }
+
+    /// One value for each place, near what the world of `it` holds and near each other, but for what a place's labels
+    /// hide from it. The places are written `at` a place of the source.
+    pub fn values(
+        &self,
+        it: &mut Interp<'p>,
+        rng: &mut Rng,
+        at: Span,
+        places: &[Place<'_>],
+    ) -> Result<Vec<Value>, Diag> {
         let (world, known) = (it.world.clone(), self.ctx.known()?);
-        let mut draw = Draw::new(rng, Around::world(&world), &self.ctx.shapes, &known);
-        types.iter().map(|ty| value(it, &mut draw, ty).map_err(|e| e.into_diag(at))).collect()
+        let mut draw = Draw::new(rng, Around::world(&world), &self.ctx.shapes, self.ctx.marks, &known);
+        places.iter().map(|x| value(it, &mut draw, x.ty, x.labels).map_err(|e| e.into_diag(at))).collect()
     }
 
     /// A world of values of the states' types, whatever the laws say of it.
@@ -130,14 +149,14 @@ impl<'p> Sampler<'p> {
         let mut it = self.interp()?;
         let known = self.ctx.known()?;
         let initial = it.world.clone();
-        let mut draw = Draw::new(rng, Around::world(&initial), &self.ctx.shapes, &known);
+        let mut draw = Draw::new(rng, Around::world(&initial), &self.ctx.shapes, self.ctx.marks, &known);
         let mut states = Vec::new();
         for (s, at_first) in self.ctx.prog.states.iter().zip(&initial.states) {
             // States that must agree often do where half of them stay as they are at the beginning.
             states.push(if draw.keeps() {
                 at_first.clone()
             } else {
-                value(&mut it, &mut draw, &s.ty).map_err(|e| e.into_diag(s.info.span))?
+                value(&mut it, &mut draw, &s.ty, self.ctx.marks.state(s)).map_err(|e| e.into_diag(s.info.span))?
             });
         }
         Ok(World::new(states))
@@ -168,11 +187,11 @@ impl<'p> Sampler<'p> {
 
     /// One set of the parameters of a law besides its trace, near what `world` holds.
     pub fn others(&self, l: LawId, world: &World, rng: &mut Rng) -> Result<Vec<Value>, Diag> {
-        let params = self.ctx.prog.law(l).params.iter().map(|p| &p.ty);
-        let types: Vec<&Ty> = params.filter(|ty| !matches!(ty, Ty::Trace(_))).collect();
+        let params = self.ctx.prog.law(l).params.iter().filter(|p| !matches!(p.ty, Ty::Trace(_)));
+        let places: Vec<_> = params.map(|p| self.place(p)).collect();
         let mut it = self.interp()?;
         it.world = world.clone();
-        self.values(&mut it, rng, self.ctx.prog.law(l).info.span, &types)
+        self.values(&mut it, rng, self.ctx.prog.law(l).info.span, &places)
     }
 
     /// What `l` says of the trace that these calls make from `start`, with these other parameters in their order. A law

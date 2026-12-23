@@ -28,13 +28,21 @@ module Spec
       # or a unit or without.
       attr_reader :ints, :times, :dates, :amounts, :floats, :texts
 
-      # The value of each [type, value], then what it holds, in order.
-      def self.all(places) = new.tap { |seen| places.each { |type, value| seen.within(type, value) } }
+      # The value of each place, then what it holds, in order: [type, value], or [type, value, labels].
+      def self.all(places, under = 0)
+        new(under).tap do |seen|
+          places.each { |type, value, labels = 0| seen.within(type, value) if seen.knows?(labels) }
+        end
+      end
 
       # The places of a world: every state's value at the state's type.
-      def self.places(program, world) = program.states.map(&:type).zip(world.deconstruct)
+      def self.places(program, world)
+        program.states.zip(world.deconstruct).map { |state, value| [state.type, value, state.labels] }
+      end
 
-      def initialize
+      # `under` are the labels of the place that they are for.
+      def initialize(under = 0)
+        @under = under
         @ints = []
         @times = []
         @dates = []
@@ -47,6 +55,9 @@ module Spec
       def of(type) = @typed.fetch(type, NOTHING)
 
       NOTHING = [].freeze
+
+      # Whether a value with these labels is there: only where all of them are.
+      def knows?(labels) = (labels | @under) == @under
 
       # A value alone, not what it holds.
       def add(type, value)
@@ -63,8 +74,8 @@ module Spec
         when :list, :set then value.each { |item| within(type.of, item) }
         when :map then value.each { |key, item| parts([type.key, type.of], [key, item]) }
         when :tuple then parts(type.items, value)
-        when :record then parts(type.field_types, value.deconstruct)
-        when :sum then parts(value.class.field_types, value.spec_fields) unless value.is_a?(Sum::Constant)
+        when :record then fields(type, value.deconstruct)
+        when :sum then fields(value.class, value.spec_fields) unless value.is_a?(Sum::Constant)
         end
       end
 
@@ -84,6 +95,25 @@ module Spec
       end
 
       def parts(types, values) = types.zip(values) { |type, value| within(type, value) }
+
+      def fields(of, values)
+        labels = of.field_labels
+        of.field_types.each_with_index { |type, i| within(type, values[i]) if knows?(labels[i]) }
+      end
+    end
+
+    # What is there for a place under each set of labels.
+    class Sights
+      def initialize(places = [])
+        @sets = Array.new(Spec.hides_values? ? 4 : 1) { |under| Seen.all(places, under) }
+      end
+
+      def from(labels) = @sets.fetch(labels)
+
+      # A value alone, not what it holds, of a place with these labels.
+      def add(labels, type, value)
+        @sets.each { |seen| seen.add(type, value) if seen.knows?(labels) }
+      end
     end
   end
 end

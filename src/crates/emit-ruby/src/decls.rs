@@ -10,7 +10,7 @@ use crate::stmt::assign;
 use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{Body, DTy, Extern, Field, Guard, Info, Param, TypeDecl, TypeDef};
+use spec_lang_lir::{Body, DTy, Extern, Field, Guard, Info, Param, TypeDecl, TypeDef, set_of};
 
 /// The file of module `m`, or nothing when it declares nothing that runs.
 pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
@@ -255,6 +255,7 @@ fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
                 if v.fields.iter().any(|f| fx.strict(&f.check)) {
                     args.push("claims: true".into());
                 }
+                args.extend(field_labels(&v.fields));
                 let head = code::call(&format!("{} = variant", g.names.variant_const(id, tag)), &args).s;
                 lines.push(if v.fields.is_empty() {
                     head
@@ -272,6 +273,13 @@ fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
 fn renamed(fields: &[Field], members: &[String]) -> Option<String> {
     let written: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
     (written != members).then(|| code::words(&written))
+}
+
+/// Who may see each field, when one is not for everybody.
+fn field_labels(fields: &[Field]) -> Option<String> {
+    let bits: Vec<u8> = fields.iter().map(|f| set_of(&f.labels).bits()).collect();
+    let each: Vec<String> = bits.iter().map(u8::to_string).collect();
+    bits.iter().any(|b| *b != 0).then(|| format!("labels: [{}]", each.join(", ")))
 }
 
 fn field_types(fx: &mut Fx<'_>, fields: &[Field]) -> R<String> {
@@ -292,6 +300,7 @@ fn record(g: &Gen<'_>, id: TypeId, spec_name: &str, fields: &[Field], recursive:
     if recursive {
         spec.push("recursive: true".into());
     }
+    spec.extend(field_labels(fields));
     let spec_head = code::call("spec", &spec).s;
     let mut lines = vec![
         "extend Spec::Record".to_string(),

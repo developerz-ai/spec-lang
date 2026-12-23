@@ -89,9 +89,9 @@ function drawOthers<W extends rt.Machine, V>(
   const at = rng.below(trace.states.length);
   const call = trace.steps[at - 1]?.event;
   const args = call ? call.rule.params.map((p, i) => ({ ...p, value: call.args[i] })) : [];
-  const places = args.filter((a) => !a.unseen).map((a): Place => [a.type, a.value]);
+  const places = args.filter((a) => !a.unseen).map((a): Place => [a.type, a.value, a.labels]);
   const draw = r.draw(rng, id, r.seen([...places, ...r.places(trace.states[at] as V)]));
-  return params.map((p) => [p, draw.value(p.type)] as const);
+  return params.map((p) => [p, draw.at(p.type, p.labels)] as const);
 }
 
 /** Why the law does not hold of its traces, in a fresh machine: that it is false, or what it stopped with. */
@@ -153,7 +153,7 @@ function lawfulWorld<W extends rt.Machine, V>(
     const w = r.fresh();
     const draw = r.draw(own, law.id, initial);
     // `w` is the initial world: from the second attempt on some states stay as they are there.
-    for (const s of r.program.states) if (i === 0 || !draw.keeps()) s.set(w, draw.value(s.type));
+    for (const s of r.program.states) if (i === 0 || !draw.keeps()) s.set(w, draw.at(s.type, s.labels));
     const world = r.program.value(w);
     let brokeWith: Others | undefined;
     for (const id of law.startsUnder) {
@@ -226,7 +226,7 @@ export function randomEvent<W extends rt.Machine, V>(
   const rule = rng.pick(rules);
   if (rule === undefined) throw new Exhausted("a trace with no rules");
   const draw = r.draw(rng, law.id, r.seen(r.places(r.program.value(w))));
-  return { rule: rule as rt.RuleInfo<never>, args: rule.params.map((p) => draw.value(p.type)) };
+  return { rule: rule as rt.RuleInfo<never>, args: rule.params.map((p) => draw.at(p.type, p.labels)) };
 }
 
 function reply<W extends rt.Machine>(w: W, event: rt.Event): rt.Reply {

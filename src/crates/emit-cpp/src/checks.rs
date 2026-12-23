@@ -15,7 +15,7 @@ use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, ExprKind, PlaceRoot};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{Kernel, StateRole};
-use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Given, Info, LTy, Law, Lir, TypeDef};
+use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Given, Info, LTy, LabelKind, Law, Lir, TypeDef, set_of};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -41,6 +41,15 @@ impl<'g, 'a> Gens<'g, 'a> {
             }
         };
         format!("draw_{i}(g)")
+    }
+
+    /// The call that draws the value of a place with these labels, beside those around it.
+    fn place(&mut self, labels: &[LabelKind], d: &DTy) -> String {
+        let call = self.call(d);
+        match set_of(labels).bits() {
+            0 => call,
+            labels => call.replace("(g)", &format!("(g.under({labels}))")),
+        }
     }
 
     /// A fresh base value of `d`, as the statements of a function that returns it. `ends`: unless told it does not,
@@ -89,7 +98,7 @@ impl<'g, 'a> Gens<'g, 'a> {
             DTy::Named(t) => match &g.lir.ty(*t).def {
                 TypeDef::Alias { of } => format!("return {};", self.call(of)),
                 TypeDef::Record { fields } => {
-                    let items: Vec<String> = fields.iter().map(|f| self.call(&f.check)).collect();
+                    let items: Vec<String> = fields.iter().map(|f| self.place(&f.labels, &f.check)).collect();
                     format!("return {ty}{{{}}};", items.join(", "))
                 }
                 TypeDef::Sum { variants } if g.is_enum(*t) => {
@@ -109,7 +118,7 @@ impl<'g, 'a> Gens<'g, 'a> {
                     };
                     let mut s = format!("switch ({pick}) {{\n");
                     for (i, v) in variants.iter().enumerate() {
-                        let items: Vec<String> = v.fields.iter().map(|f| self.call(&f.check)).collect();
+                        let items: Vec<String> = v.fields.iter().map(|f| self.place(&f.labels, &f.check)).collect();
                         let label = if i + 1 == variants.len() { "default".to_string() } else { format!("case {i}") };
                         let _ = writeln!(
                             s,
@@ -143,7 +152,7 @@ impl<'g, 'a> Gens<'g, 'a> {
         }
         let mut out = format!("switch (g.other_field({})) {{\n", fields.len());
         for (i, f) in (0..).zip(fields) {
-            let draw = self.call(&f.check);
+            let draw = self.place(&f.labels, &f.check);
             let _ = writeln!(out, "case {i}:\nvalue.{} = {draw};\nbreak;", g.field_name(*t, None, i));
         }
         out + "default:\nbreak;\n}\n"
@@ -193,7 +202,10 @@ impl<'g, 'a> Gens<'g, 'a> {
             } else {
                 String::new()
             };
-            let noted = noted(&self.pools, &d, "value", "g.drawn");
+            let noted = match noted(&self.pools, &d, "value", "seen") {
+                none if none.is_empty() => none,
+                put => format!("g.keep([&](Seen& seen) {{ {} }});\n", put.trim_end()),
+            };
             body = match (body.is_empty(), noted.is_empty()) {
                 (true, _) => base,
                 (false, true) => format!("return {body};"),
@@ -467,7 +479,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
             } else if Some(i) == l.beside {
                 beside = format!(" {name}");
             } else {
-                let _ = writeln!(draws, "{mark}const auto {name} = {};", gens.call(&p.check));
+                let _ = writeln!(draws, "{mark}const auto {name} = {};", gens.place(&p.labels, &p.check));
                 lines.push(format!("rt::test::line({}, {name})", string_literal(&p.name)));
             }
         }
@@ -506,7 +518,8 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     }
     for r in &driven {
         let d = lir.rule(*r);
-        let draws: Vec<String> = d.params.iter().map(|p| format!("rt::Dyn{{{}}}", gens.call(&p.check))).collect();
+        let draws: Vec<String> =
+            d.params.iter().map(|p| format!("rt::Dyn{{{}}}", gens.place(&p.labels, &p.check))).collect();
         let args: Vec<String> = std::iter::once("ctx".to_string())
             .chain(d.params.iter().enumerate().map(|(i, p)| format!("e.args.at({i}).as<{}>()", g.ty(&p.ty))))
             .collect();
@@ -539,7 +552,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         world.push_str("suite.draw_world = []([[maybe_unused]] Gen g, [[maybe_unused]] bool whole) {\n");
         world.push_str("World world = Machine{}.world;\n");
         for (id, st) in g.states(StateRole::Program) {
-            let (field, drawn) = (g.state_field(id), gens.call(&st.check));
+            let (field, drawn) = (g.state_field(id), gens.place(&st.info.labels, &st.check));
             let _ = writeln!(world, "if (whole || !g.keeps()) world.{field} = {drawn};");
         }
         world.push_str("return world;\n};\n");
@@ -580,7 +593,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
                 let mut draws = String::new();
                 let mut args = vec!["ctx".to_string()];
                 for (i, p) in test.params.iter().enumerate() {
-                    let _ = writeln!(draws, "const auto arg_{i} = {};", gens.call(&p.check));
+                    let _ = writeln!(draws, "const auto arg_{i} = {};", gens.place(&p.labels, &p.check));
                     args.push(format!("arg_{i}"));
                 }
                 let begins = lir.kernel.is_some().then(|| {

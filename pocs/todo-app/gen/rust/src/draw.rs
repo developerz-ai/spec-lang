@@ -13,7 +13,9 @@ pub fn task_no(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::int_where2(m, draw)?,
         };
         if crate::conform::task_no(&v)? {
-            draw.drawn.of.task_no.push(v);
+            draw.keep(|seen| {
+                seen.of.task_no.push(v);
+            });
             return Ok(v);
         }
     }
@@ -52,7 +54,9 @@ pub fn title(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
             None => crate::draw::text_where0(m, draw)?,
         };
         if crate::conform::title(&v)? {
-            draw.drawn.of.title.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.title.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -122,7 +126,9 @@ pub fn int_where2(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::int(m, draw)?,
         };
         if crate::conform::int_where2(&v)? {
-            draw.drawn.of.int_where2.push(v);
+            draw.keep(|seen| {
+                seen.of.int_where2.push(v);
+            });
             return Ok(v);
         }
     }
@@ -153,7 +159,9 @@ pub fn task(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::todo::model::Task>
             }
         }
     };
-    draw.drawn.of.task.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.task.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -165,7 +173,9 @@ pub fn text_where0(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
             None => crate::draw::text(m, draw)?,
         };
         if crate::conform::text_where0(&v)? {
-            draw.drawn.of.text_where0.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.text_where0.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -180,7 +190,9 @@ pub fn tag(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
             None => crate::draw::text_where1(m, draw)?,
         };
         if crate::conform::tag(&v)? {
-            draw.drawn.of.tag.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.tag.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -193,8 +205,10 @@ pub fn int(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
         Some(v) => v,
         None => draw.int(),
     };
-    draw.drawn.of.int.push(v);
-    draw.drawn.ints.push(v);
+    draw.keep(|seen| {
+        seen.of.int.push(v);
+        seen.ints.push(v);
+    });
     Ok(v)
 }
 
@@ -214,8 +228,10 @@ pub fn text(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
         Some(v) => v,
         None => draw.text(),
     };
-    draw.drawn.of.text.push(v.clone());
-    draw.drawn.texts.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.text.push(v.clone());
+        seen.texts.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -227,7 +243,9 @@ pub fn text_where1(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
             None => crate::draw::text(m, draw)?,
         };
         if crate::conform::text_where1(&v)? {
-            draw.drawn.of.text_where1.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.text_where1.push(v.clone());
+            });
             return Ok(v);
         }
     }

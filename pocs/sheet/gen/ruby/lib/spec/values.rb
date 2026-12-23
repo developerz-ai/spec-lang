@@ -58,11 +58,13 @@ module Spec
   module Record
     include Declared
 
-    # `spec "Task", %w[no title]` when a member had to be renamed for Ruby; else the members are the names.
-    def spec(name, field_names = nil, recursive: false, &types)
+    # `spec "Task", %w[no title]` when a member had to be renamed for Ruby; else the members are the names. `labels` says
+    # of each field who may see it, where one is not for all: 1 is `@pii`, 2 `@secret`, 3 both.
+    def spec(name, field_names = nil, recursive: false, labels: nil, &types)
       @spec_name = name
       @field_names = field_names
       @recursive = recursive
+      @field_labels = labels
       @types = types
     end
 
@@ -73,6 +75,8 @@ module Spec
     def field_names = @field_names ||= members.map(&:to_s)
 
     def field_types = @field_types ||= @types.call
+
+    def field_labels = @field_labels ||= Array.new(members.size, 0)
 
     alias part_types field_types
 
@@ -129,9 +133,9 @@ module Spec
     def part_types = variants.grep(Class).flat_map(&:field_types)
 
     # A variant without fields is one frozen value; one with fields is a Data class.
-    # `claims`: the type of one of its fields can refuse a value.
-    def variant(name, *members, field_names: nil, claims: false, &types)
-      made = members.empty? ? Constant.new(self, variants.size, name) : fielded(name, members, field_names, types)
+    # `claims`: the type of one of its fields can refuse a value. `labels`: as those of a record.
+    def variant(name, *members, field_names: nil, claims: false, labels: nil, &types)
+      made = members.empty? ? Constant.new(self, variants.size, name) : fielded(name, members, field_names, labels, types)
       made.include(Claimed) if claims
       variants << made
       made
@@ -152,14 +156,14 @@ module Spec
 
     private
 
-    def fielded(name, members, field_names, types)
+    def fielded(name, members, field_names, labels, types)
       sum = self
       tag = variants.size
       Data.define(*members) do
         extend Fields
         include Fielded
 
-        setup(sum, tag, name, field_names, types)
+        setup(sum, tag, name, field_names, labels, types)
       end
     end
 
@@ -183,17 +187,20 @@ module Spec
     module Fields
       attr_reader :spec_sum, :spec_tag, :variant_name
 
-      def setup(sum, tag, name, field_names, types)
+      def setup(sum, tag, name, field_names, labels, types)
         @spec_sum = sum
         @spec_tag = tag
         @variant_name = name
         @field_names = field_names
+        @field_labels = labels
         @types = types
       end
 
       def field_names = @field_names ||= members.map(&:to_s)
 
       def field_types = @field_types ||= @types.call
+
+      def field_labels = @field_labels ||= Array.new(members.size, 0)
 
       def strict_fields
         @strict_fields ||= field_names.zip(members, field_types).select { |_, _, type| type.strict? }

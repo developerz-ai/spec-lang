@@ -44,7 +44,9 @@ pub fn message(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::Me
             }
         }
     };
-    draw.drawn.of.message.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.message.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -56,8 +58,10 @@ pub fn range_0_60(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 60),
         };
         if crate::conform::range_0_60(&v)? {
-            draw.drawn.of.range_0_60.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_60.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -72,8 +76,10 @@ pub fn range_0_3(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 3),
         };
         if crate::conform::range_0_3(&v)? {
-            draw.drawn.of.range_0_3.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_3.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -86,8 +92,10 @@ pub fn text(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
         Some(v) => v,
         None => draw.text(),
     };
-    draw.drawn.of.text.push(v.clone());
-    draw.drawn.texts.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.text.push(v.clone());
+        seen.texts.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -113,7 +121,9 @@ pub fn world(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::cluster::Wo
             }
         }
     };
-    draw.drawn.of.world.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.world.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -125,7 +135,9 @@ pub fn server_no(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::range_1_5(m, draw)?,
         };
         if crate::conform::server_no(&v)? {
-            draw.drawn.of.server_no.push(v);
+            draw.keep(|seen| {
+                seen.of.server_no.push(v);
+            });
             return Ok(v);
         }
     }
@@ -152,7 +164,9 @@ pub fn server(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::Ser
             }
         }
     };
-    draw.drawn.of.server.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.server.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -203,7 +217,9 @@ pub fn r#move(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::cluster::M
             }
         }
     };
-    draw.drawn.of.r#move.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.r#move.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -215,7 +231,9 @@ pub fn arrivals(m: &mut Machine, draw: &mut Draw<'_>) -> R<Vec<Int>> {
             None => crate::draw::list_pick_where0(m, draw)?,
         };
         if crate::conform::arrivals(&v)? {
-            draw.drawn.of.arrivals.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.arrivals.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -247,7 +265,9 @@ pub fn term(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::int_where1(m, draw)?,
         };
         if crate::conform::term(&v)? {
-            draw.drawn.of.term.push(v);
+            draw.keep(|seen| {
+                seen.of.term.push(v);
+            });
             return Ok(v);
         }
     }
@@ -285,7 +305,9 @@ pub fn says(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::Says>
             }
         }
     };
-    draw.drawn.of.says.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.says.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -379,8 +401,10 @@ pub fn range_1_5(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(1, 5),
         };
         if crate::conform::range_1_5(&v)? {
-            draw.drawn.of.range_1_5.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_1_5.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -407,7 +431,9 @@ pub fn kept(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::Kept>
             }
         }
     };
-    draw.drawn.of.kept.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.kept.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -432,7 +458,9 @@ pub fn role(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::Role>
             }
         }
     };
-    draw.drawn.of.role.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.role.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -444,7 +472,9 @@ pub fn index(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::int_where2(m, draw)?,
         };
         if crate::conform::index(&v)? {
-            draw.drawn.of.index.push(v);
+            draw.keep(|seen| {
+                seen.of.index.push(v);
+            });
             return Ok(v);
         }
     }
@@ -459,7 +489,9 @@ pub fn value(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::range_0_9(m, draw)?,
         };
         if crate::conform::value(&v)? {
-            draw.drawn.of.value.push(v);
+            draw.keep(|seen| {
+                seen.of.value.push(v);
+            });
             return Ok(v);
         }
     }
@@ -474,7 +506,9 @@ pub fn pick(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::range_0_99(m, draw)?,
         };
         if crate::conform::pick(&v)? {
-            draw.drawn.of.pick.push(v);
+            draw.keep(|seen| {
+                seen.of.pick.push(v);
+            });
             return Ok(v);
         }
     }
@@ -494,7 +528,9 @@ pub fn list_pick_where0(m: &mut Machine, draw: &mut Draw<'_>) -> R<Vec<Int>> {
             None => crate::draw::list_pick(m, draw)?,
         };
         if crate::conform::list_pick_where0(&v)? {
-            draw.drawn.of.list_pick_where0.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.list_pick_where0.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -527,7 +563,9 @@ pub fn step(
             }
         }
     };
-    draw.drawn.of.step.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.step.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -539,7 +577,9 @@ pub fn int_where1(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::int(m, draw)?,
         };
         if crate::conform::int_where1(&v)? {
-            draw.drawn.of.int_where1.push(v);
+            draw.keep(|seen| {
+                seen.of.int_where1.push(v);
+            });
             return Ok(v);
         }
     }
@@ -564,7 +604,9 @@ pub fn place(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::Plac
             }
         }
     };
-    draw.drawn.of.place.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.place.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -644,7 +686,9 @@ pub fn applied(
             }
         }
     };
-    draw.drawn.of.applied.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.applied.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -697,7 +741,9 @@ pub fn int_where2(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => crate::draw::int(m, draw)?,
         };
         if crate::conform::int_where2(&v)? {
-            draw.drawn.of.int_where2.push(v);
+            draw.keep(|seen| {
+                seen.of.int_where2.push(v);
+            });
             return Ok(v);
         }
     }
@@ -712,8 +758,10 @@ pub fn range_0_9(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 9),
         };
         if crate::conform::range_0_9(&v)? {
-            draw.drawn.of.range_0_9.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_9.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -728,8 +776,10 @@ pub fn range_0_99(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
             None => draw.range(0, 99),
         };
         if crate::conform::range_0_99(&v)? {
-            draw.drawn.of.range_0_99.push(v);
-            draw.drawn.ints.push(v);
+            draw.keep(|seen| {
+                seen.of.range_0_99.push(v);
+                seen.ints.push(v);
+            });
             return Ok(v);
         }
     }
@@ -761,8 +811,10 @@ pub fn int(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
         Some(v) => v,
         None => draw.int(),
     };
-    draw.drawn.of.int.push(v);
-    draw.drawn.ints.push(v);
+    draw.keep(|seen| {
+        seen.of.int.push(v);
+        seen.ints.push(v);
+    });
     Ok(v)
 }
 
@@ -784,7 +836,9 @@ pub fn entry(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::Entr
             }
         }
     };
-    draw.drawn.of.entry.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.entry.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -807,7 +861,9 @@ pub fn what(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::What>
             }
         }
     };
-    draw.drawn.of.what.push(v.clone());
+    draw.keep(|seen| {
+        seen.of.what.push(v.clone());
+    });
     Ok(v)
 }
 
@@ -819,7 +875,9 @@ pub fn members(m: &mut Machine, draw: &mut Draw<'_>) -> R<BTreeSet<Int>> {
             None => crate::draw::set_server_no_where3(m, draw)?,
         };
         if crate::conform::members(&v)? {
-            draw.drawn.of.members.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.members.push(v.clone());
+            });
             return Ok(v);
         }
     }
@@ -834,7 +892,9 @@ pub fn set_server_no_where3(m: &mut Machine, draw: &mut Draw<'_>) -> R<BTreeSet<
             None => crate::draw::set_server_no(m, draw)?,
         };
         if crate::conform::set_server_no_where3(&v)? {
-            draw.drawn.of.set_server_no_where3.push(v.clone());
+            draw.keep(|seen| {
+                seen.of.set_server_no_where3.push(v.clone());
+            });
             return Ok(v);
         }
     }

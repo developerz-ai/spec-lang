@@ -169,10 +169,10 @@ pub(crate) fn args_of(ctx: &Ctx<'_>, subject: Subject, decl: &str, run: u32) -> 
     let mut rng = Rng::new(seed_for(ctx.cfg.seed, decl, u64::from(run)));
     let mut it = ctx.interp()?;
     let known = ctx.known()?;
-    let mut draw = Draw::new(&mut rng, Around::default(), &ctx.shapes, &known);
+    let mut draw = Draw::new(&mut rng, Around::default(), &ctx.shapes, ctx.marks, &known);
     let mut args = Vec::new();
     for p in subject.params(ctx.prog) {
-        args.push(value(&mut it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span).in_decl(decl))?);
+        args.push(value(&mut it, &mut draw, &p.ty, ctx.marks.param(p)).map_err(|e| e.into_diag(p.span).in_decl(decl))?);
     }
     Ok(args)
 }

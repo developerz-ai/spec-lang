@@ -58,6 +58,8 @@ module Spec
     @hides = true
   end
 
+  def self.hides_values? = @hides ? true : false
+
   # `text`, which says a value; where values are hidden, that there is one.
   def self.said(text) = @hides ? "not said, for the program has values with a label" : text
 

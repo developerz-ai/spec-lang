@@ -182,7 +182,7 @@ Text Draws::text() {
     }
     return pieces == 1 ? between : out;
   } else {
-    const std::vector<Text>& texts = there_.texts.empty() ? drawn_.texts : there_.texts;
+    const std::vector<Text>& texts = there_->texts.empty() ? drawn_->texts : there_->texts;
     return texts.empty() ? word() : like(rng, texts[rng.below(texts.size())]);
   }
   return out;

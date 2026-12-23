@@ -7,7 +7,7 @@ use crate::out::Out;
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Block, Expr};
 use spec_lang_lir::program::{Guard, Param};
-use spec_lang_lir::{DTy, Info, LTy, walk};
+use spec_lang_lir::{DTy, Info, LTy, LabelKind, set_of, walk};
 
 /// The body of a function.
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +36,14 @@ pub struct Function<'l> {
     pub result: &'l LTy,
     pub result_check: Option<&'l DTy>,
     pub body: Body<'l>,
+}
+
+/// What follows the members of a field, a parameter or a state that has labels: `, labels: 2`.
+pub fn labels(on: &[LabelKind]) -> String {
+    match set_of(on).bits() {
+        0 => String::new(),
+        labels => format!(", labels: {labels}"),
+    }
 }
 
 impl<'l> Out<'_, 'l> {
@@ -135,7 +143,11 @@ impl<'l> Out<'_, 'l> {
         };
         let name = string_literal(&p.name);
         let unseen = if let DTy::Unchecked(_) = p.check { ", unseen: true" } else { "" };
-        format!("{{ name: {name}, type: {ty}, hasDefault: {}{default}{unseen} }}", p.default.is_some())
+        format!(
+            "{{ name: {name}, type: {ty}, hasDefault: {}{default}{unseen}{} }}",
+            p.default.is_some(),
+            labels(&p.labels)
+        )
     }
 
     /// `(w, a) => add(w, a[0] as string)`: the declaration as a function of the world and an array of arguments.

@@ -42,6 +42,8 @@ export interface ParamInfo<W = never> {
   readonly fills?: (w: W, a: readonly unknown[]) => unknown;
   /** No program declares it, as with a deadline: no draw has its value in reach. */
   readonly unseen?: true;
+  /** As those of a field. */
+  readonly labels?: number;
 }
 
 /** A library's note or trigger: `cli("add")`, `tick(60Hz)`. */

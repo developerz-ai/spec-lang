@@ -3,7 +3,7 @@
 use crate::given::{Stated, twice};
 use crate::pending::{Pending, Starts, pending};
 use crate::plan::Table;
-use crate::reach::Known;
+use crate::reach::{Known, Marks};
 use crate::watched::{Together, Watched};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{self, exact, show, show_as};
@@ -111,6 +111,7 @@ pub(crate) struct Ctx<'p> {
     /// An interpreter at the initial world, or why there is none, once something runs.
     base: OnceCell<Result<Interp<'p>, Diag>>,
     pub(crate) shapes: Shapes,
+    pub(crate) marks: Marks<'p>,
     known: Result<Rc<Known>, Diag>,
     /// Each with what it came to: the check of a test that was run for a child has to know.
     end_worlds: HashMap<TestId, (Ran, Came)>,
@@ -137,7 +138,8 @@ impl<'p> Ctx<'p> {
     pub(crate) fn watching(program: &'p Checked, cfg: Config, together: &Together) -> Self {
         let prog = &program.prog;
         let watched = together.watch();
-        let (shapes, end_worlds, running) = (Shapes::of(prog), HashMap::new(), Vec::new());
+        let (shapes, marks) = (Shapes::of(prog), Marks::new(program));
+        let (end_worlds, running) = (HashMap::new(), Vec::new());
         let (known, draws, counted, durations) = (Ok(Rc::default()), prog.draws(), BTreeSet::new(), OnceCell::new());
         let base = OnceCell::new();
         let law_start = None;
@@ -147,6 +149,7 @@ impl<'p> Ctx<'p> {
             cfg,
             base,
             shapes,
+            marks,
             known,
             end_worlds,
             counted,
@@ -195,9 +198,9 @@ impl<'p> Ctx<'p> {
         it.watch = None;
         let mut consts = Vec::new();
         for (id, c) in mentions.consts.iter().map(|c| (*c, self.prog.constant(*c))) {
-            if let Some(ty) = &c.ty {
+            if c.ty.is_some() {
                 let v = it.constant(id).map_err(|h| halt_diag(self.prog, h, Some(c.info.name_span)))?;
-                consts.push((ty.clone(), v));
+                consts.push((id, v));
             }
         }
         Ok(Known::new(mentions.clone(), consts))

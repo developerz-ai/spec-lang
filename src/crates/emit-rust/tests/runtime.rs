@@ -65,7 +65,7 @@ mod libs {
     }
 }
 
-use rt::draw::{Draw, Mentions, Seen};
+use rt::draw::{Draw, Mentions, Seen, sights};
 use rt::memo::Memo;
 use rt::program::{Body, Check, Given, LawBody, LawDecl, Program, TestDecl, TraceOf, What};
 use rt::runner::{Config, Shard, Verdict, run};
@@ -466,7 +466,7 @@ fn the_constants_of_a_check_are_walked_once() {
     let mut rng = rt::rng::Rng::new(1);
     for (mentions, n) in [(&threes, 3), (&fours, 4)] {
         WALKS.set(0);
-        let mut again = || Draw::new(&mut rng, mentions, Seen::default()).again(&mut m, |of| &of[..]);
+        let mut again = || Draw::new(&mut rng, mentions, sights::<Counter>(|_| {})).again(&mut m, |of| &of[..]);
         let drawn: Vec<Int> = (0..200).filter_map(|_| again().expect("draws")).collect();
         assert!(drawn.len() > 10 && drawn.iter().all(|d| *d == n), "{drawn:?}");
         assert_eq!(WALKS.get(), 1);

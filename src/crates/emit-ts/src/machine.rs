@@ -2,6 +2,7 @@
 //! moment, how to save it and how to put it back.
 
 use crate::code::Code;
+use crate::decl::labels;
 use crate::file::Printed;
 use crate::names::{camel, pascal, string_literal};
 use crate::out::Out;
@@ -81,10 +82,11 @@ impl Out<'_, '_> {
         for (id, s) in &states {
             let (property, ty) = (plan.state(*id), self.type_text(&s.ty));
             infos.push(format!(
-                "{{ name: {}, prop: {}, type: {}, set: (w, v) => {{ w.{property} = v as {ty}; }} }}",
+                "{{ name: {}, prop: {}, type: {}{}, set: (w, v) => {{ w.{property} = v as {ty}; }} }}",
                 string_literal(&s.info.qualified),
                 string_literal(property),
                 self.declared_value(&s.check),
+                labels(&s.info.labels),
             ));
         }
         let (info, lazy, world_type) = (self.rt_type("StateInfo"), self.rt("lazy"), self.rt("WorldType"));

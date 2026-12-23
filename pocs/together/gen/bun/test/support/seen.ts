@@ -4,8 +4,8 @@
 import * as rt from "../../src/runtime/index.ts";
 import type { Rng } from "./rng.ts";
 
-/** A value and the type it stands at. */
-export type Place = readonly [rt.Type, unknown];
+/** The type a value stands at, the value, and the labels of its place, as those of a field. */
+export type Place = readonly [rt.Type, unknown, (number | undefined)?];
 
 /**
  * The numbers a draw leans on: those of one kind lean on each other, and on no others. A drawing whose numbers have a
@@ -118,6 +118,31 @@ function once(known: Map<rt.Type, boolean>, type: rt.Type, find: () => boolean):
   return is;
 }
 
+/** What is there for a place under each set of labels: a value under a label is, only for one that is under it too. */
+export class Sights {
+  /** Each at the number of its labels. */
+  private readonly sets: readonly Seen[];
+
+  constructor(repeats: Repeats, places: readonly Place[] = []) {
+    this.sets = (rt.hidesValues() ? [0, 1, 2, 3] : [0]).map((under) => new Seen(repeats, places, under));
+  }
+
+  from(labels: number): Seen {
+    return this.sets[labels] ?? rt.stop("E-RUNTIME", "a label of a program that has none");
+  }
+
+  /** A value alone, not what it holds, of a place with these labels. */
+  add(labels: number, type: rt.Type, v: unknown): void {
+    this.sets.forEach((seen, under) => {
+      if (isWithin(labels, under)) seen.add(type, v);
+    });
+  }
+}
+
+function isWithin(labels: number, under: number): boolean {
+  return (labels | under) === under;
+}
+
 /** Values by the type they stand at, in the order they were seen. */
 export class Seen {
   private readonly text: string[] = [];
@@ -127,13 +152,15 @@ export class Seen {
   constructor(
     private readonly repeats: Repeats,
     /** Where the first of them stand, each before what it holds: gone through when somebody asks, which many draws do not. */
-    private places: Iterable<Place> = [],
+    private places: readonly Place[] = [],
+    /** The labels of the place they are for. */
+    private readonly under = 0,
   ) {}
 
   private look(): void {
     const places = this.places;
     this.places = [];
-    for (const [type, v] of places) this.within(type, v);
+    for (const [type, v, labels = 0] of places) if (isWithin(labels, this.under)) this.within(type, v);
   }
 
   /** Those that stand at `Text`. */
@@ -191,7 +218,9 @@ export class Seen {
   }
 
   private fields(fields: readonly rt.Field[], v: unknown): void {
-    for (const f of fields) this.within(f.type, (v as Record<string, unknown>)[f.prop]);
+    for (const f of fields) {
+      if (isWithin(f.labels ?? 0, this.under)) this.within(f.type, (v as Record<string, unknown>)[f.prop]);
+    }
   }
 }
 

@@ -7,10 +7,10 @@ use crate::expr::lambda_text;
 use crate::file::{ModuleFile, Printed};
 use crate::gen_::{Fx, Gen, R};
 use crate::names;
-use crate::program::pretend_name;
+use crate::program::{labels, pretend_name};
 use spec_lang_ir::{Mentions, ModuleId};
 use spec_lang_lir::node::{Expected, Expr, ExprKind};
-use spec_lang_lir::{CaseTarget, Check, CheckWhat, Given, Test};
+use spec_lang_lir::{CaseTarget, Check, CheckWhat, Given, Test, set_of};
 
 fn fx<'a>(g: &'a Gen<'a>) -> Fx<'a> {
     let mut fx = Fx::outside(g);
@@ -56,6 +56,7 @@ fn test(g: &Gen<'_>, t: &Test) -> R<String> {
             let default = f.scoped(|f| f.value_lines(d))?;
             args.push(format!("default: {}", lambda_text(&params[..i], &default)));
         }
+        args.extend(labels(&p.labels));
         arguments.push(code::call("SUITE.argument", &args).s);
         f.bind_named(&p.name, ruby);
     }
@@ -162,7 +163,10 @@ fn mentions(g: &Gen<'_>, m: &Mentions) -> R<String> {
         let c = g.lir.constant(*id);
         if let Some(declared) = &c.declared {
             let value = f.expr(&Expr::new(ExprKind::Const(*id), c.ty.clone(), c.info.span))?.s;
-            consts.push(code::list("", "[", &[f.dty(declared)?, value], "]"));
+            let labels = set_of(&c.info.labels).bits();
+            let labels = (labels != 0).then(|| labels.to_string());
+            let place: Vec<String> = [f.dty(declared)?, value].into_iter().chain(labels).collect();
+            consts.push(code::list("", "[", &place, "]"));
         }
     }
     // Only what there is: most programs have none of these.

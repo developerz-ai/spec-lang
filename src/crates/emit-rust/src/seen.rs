@@ -11,7 +11,7 @@ use spec_lang_emit::model::shown;
 use spec_lang_ir::{Mentions, RuleId, StateId};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{DTy, LTy, StateRole, TypeDef};
+use spec_lang_lir::{DTy, LTy, LabelKind, StateRole, TypeDef, set_of};
 use std::collections::BTreeSet;
 
 /// The types whose values are kept, each with its field of `Typed`: those that are drawn, and of which a value may be
@@ -27,6 +27,15 @@ fn see(cx: &mut Cx<'_>, d: &DTy, v: &str) -> Option<String> {
         return None;
     }
     Some(format!("{}({v}, seen);", cx.sees.name(cx.lir, d)))
+}
+
+/// The same of a value in a place with these labels: only where they are known.
+fn see_in(cx: &mut Cx<'_>, labels: &[LabelKind], d: &DTy, v: &str) -> Option<String> {
+    let sees = see(cx, d, v)?;
+    match set_of(labels).bits() {
+        0 => Some(sees),
+        labels => Some(format!("if seen.knows({labels}) {{ {sees} }}")),
+    }
 }
 
 /// Whether a value of `d` is, or holds, a whole number, a text or one of `kept`.
@@ -99,7 +108,7 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
             TypeDef::Alias { of } => out.extend(see(cx, of, "v")),
             TypeDef::Record { fields } => {
                 for f in fields {
-                    out.extend(see(cx, &f.check, &format!("&v.{}", ident(&f.name))));
+                    out.extend(see_in(cx, &f.labels, &f.check, &format!("&v.{}", ident(&f.name))));
                 }
             }
             TypeDef::Sum { variants } => {
@@ -108,7 +117,7 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
                 for (tag, var) in (0..).zip(variants) {
                     let (mut names, mut sees) = (Vec::new(), Vec::new());
                     for (i, f) in var.fields.iter().enumerate() {
-                        if let Some(s) = see(cx, &f.check, &format!("x{i}")) {
+                        if let Some(s) = see_in(cx, &f.labels, &f.check, &format!("x{i}")) {
                             names.push(format!("{}: x{i}", ident(&f.name)));
                             sees.push(s);
                         }
@@ -149,7 +158,7 @@ fn places(cx: &mut Cx<'_>) -> [String; 2] {
     if lir.has_traces() {
         for (i, s) in (0..).zip(&lir.states).filter(|(_, s)| s.role == StateRole::Program) {
             let field = cx.names.state(StateId(i)).to_string();
-            world.extend(see(cx, &s.check, &format!("&world.{field}")));
+            world.extend(see_in(cx, &s.info.labels, &s.check, &format!("&world.{field}")));
         }
     }
     // What a trace causes leads to a world as well as what it calls.
@@ -158,7 +167,7 @@ fn places(cx: &mut Cx<'_>) -> [String; 2] {
         let (mut names, mut sees) = (Vec::new(), Vec::new());
         let params = &lir.rule(id).params;
         for (i, (p, name)) in params.iter().zip(names::params(params)).enumerate() {
-            if let Some(s) = see(cx, &p.check, &format!("x{i}")) {
+            if let Some(s) = see_in(cx, &p.labels, &p.check, &format!("x{i}")) {
                 names.push(format!("{name}: x{i}"));
                 sees.push(s);
             }
@@ -214,7 +223,7 @@ fn constants(cx: &mut Cx<'_>, m: &Mentions, name: &str, of: &str) -> Option<Stri
     for (i, id) in m.consts.iter().enumerate() {
         let c = cx.lir.constant(*id);
         let Some(declared) = &c.declared else { continue };
-        let Some(sees) = see(cx, declared, &format!("&c{i}")) else { continue };
+        let Some(sees) = see_in(cx, &c.info.labels, declared, &format!("&c{i}")) else { continue };
         let mut fx = Fx::new(cx, None, true);
         let v = fx.value(&Expr::new(ExprKind::Const(*id), c.ty.clone(), c.info.span));
         lines.extend(v.pre);

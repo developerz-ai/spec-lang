@@ -21,6 +21,8 @@ pub trait Program: Clone + Debug + 'static {
     type Out: Clone + Debug + Ord + Show;
     /// The values of each type of which one may be drawn again (`draw.rs`).
     type Typed: Clone + Debug + Default + 'static;
+    /// How many sets of labels a place may have: 1 where nothing has one, else 4 (`draw.rs`).
+    const SETS: usize = 1;
     /// What puts one write back, one variant per way the program writes (`undo.rs`).
     type Undo: Clone + Debug;
 

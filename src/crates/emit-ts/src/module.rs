@@ -2,7 +2,7 @@
 //! name, its constants, functions, rules and laws, in the order they are declared within each kind.
 
 use crate::code::{Caller, Code, prec, thunk};
-use crate::decl::{Body, Function};
+use crate::decl::{Body, Function, labels};
 use crate::file::Printed;
 use crate::names::string_literal;
 use crate::out::Out;
@@ -110,7 +110,11 @@ impl<'l> Out<'_, 'l> {
         for (property, f) in plan.fields(id, tag).iter().zip(fields) {
             let mut args = vec![string_literal(&f.name), string_literal(property), self.declared_value(&f.check)];
             args.extend(f.default.as_ref().map(|d| thunk(&Code::new(self, false).expr(d))));
-            out.push(format!("{}({})", self.rt("field"), args.join(", ")));
+            let field = format!("{}({})", self.rt("field"), args.join(", "));
+            out.push(match labels(&f.labels) {
+                none if none.is_empty() => field,
+                labels => format!("{{ ...{field}{labels} }}"),
+            });
         }
         out.join(", ")
     }

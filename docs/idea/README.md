@@ -124,7 +124,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@access` on a `task`, asked at each start and call | yes | access-task |
 | `@assume` on anything else, `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
 | `@pii` `@secret` `@tenant`, any note on a parameter or a field | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
-| `@pii` `@secret` on a type, a state, a field, a parameter; the reply of a rule may still have one | yes | types-labels |
+| `@pii` `@secret` on a type, a state, a field, a parameter; the reply of a rule may still have one | yes | types-labels, draws-of-labels |
 | `@tenant`; a note on a parameter of an `app` | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
 | **Data** | | |
 | `Bool` `Int` `Text` `List` `Map` `Set` `Option`, tuples, ranges as values | yes | f04-int-edges, f11-list-access, f14-set, f15-map, f16-option-else, f21-tuples, f22-range-values |

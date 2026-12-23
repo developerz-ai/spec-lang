@@ -68,7 +68,7 @@ impl Labels {
 
 /// The labels of every value, and each place where one goes that does not say its label.
 pub(crate) fn labels(p: &Program, typed: &Typed) -> (Labels, Vec<Diag>) {
-    if !has_labels(p) {
+    if !p.has_labels() {
         return (Labels::default(), Vec::new());
     }
     let mut pass = Pass::new(p, typed);
@@ -82,26 +82,6 @@ pub(crate) fn labels(p: &Program, typed: &Typed) -> (Labels, Vec<Diag>) {
     pass.last = true;
     pass.read_all();
     (pass.out, pass.errors)
-}
-
-fn has_labels(p: &Program) -> bool {
-    let on = |labels: &[spec_lang_ir::Label]| !LabelSet::of(labels).is_empty();
-    let params = |ps: &[Param]| ps.iter().any(|x| on(&x.labels));
-    p.types.iter().any(|t| {
-        on(&t.info.labels)
-            || match &t.def {
-                TypeDef::Record(fields) => fields.iter().any(|f| on(&f.labels)),
-                TypeDef::Sum(variants) => variants.iter().flat_map(|v| &v.fields).any(|f| on(&f.labels)),
-                TypeDef::Alias(_) | TypeDef::Rules(_) => false,
-            }
-    }) || p.states.iter().any(|s| on(&s.info.labels))
-        || p.fns.iter().any(|f| params(&f.params))
-        || p.rules.iter().any(|r| params(&r.params))
-        || p.events.iter().any(|e| params(&e.params))
-        || p.tests.iter().any(|t| params(&t.params))
-        || p.laws.iter().any(|l| params(&l.params))
-        || p.handlers.iter().flat_map(|h| &h.ops).any(|o| o.params.as_deref().is_some_and(params))
-        || p.pretends.iter().any(|x| params(&x.config) || params(&x.state))
 }
 
 /// What is known of the whole program so far. All of it only grows.

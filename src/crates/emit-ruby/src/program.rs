@@ -12,7 +12,7 @@ use spec_lang_ir::{PretendId, RuleId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::StateRole;
-use spec_lang_lir::{Handler, Info, Lir, Manifest, OpKind, Param, Pretend};
+use spec_lang_lir::{Handler, Info, LabelKind, Lir, Manifest, OpKind, Param, Pretend, set_of};
 
 pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     let lir = g.lir;
@@ -35,6 +35,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
         if s.role == StateRole::Kernel {
             args.push("hidden: true".into());
         }
+        args.extend(labels(&s.info.labels));
         entries.push(code::call("p.state", &args).s);
     }
     for (i, r) in lir.rules.iter().enumerate() {
@@ -157,7 +158,14 @@ fn param(fx: &mut Fx<'_>, params: &[&Param], at: usize, filled: bool) -> R<Strin
             args.extend(schedule::default(fx.g, params, at)?);
         }
     }
+    args.extend(labels(&p.labels));
     Ok(code::call("p.param", &args).s)
+}
+
+/// Who may see a parameter or a state, when that is not everybody.
+pub(crate) fn labels(on: &[LabelKind]) -> Option<String> {
+    let bits = set_of(on).bits();
+    (bits != 0).then(|| format!("labels: {bits}"))
 }
 
 /// Name, parameters, and a lambda that calls the declaration with every argument in one Array; an argument

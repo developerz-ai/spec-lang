@@ -196,6 +196,13 @@ law l_users(t: Trace[fill | set]) =
 law l_reply(t: Trace[fill | set], u: User) =
   t.steps.all(s => s.after.users.size < 2 or u.key == "");
 
+// Green for as long as nothing without a label is drawn from what has one, or near it: a failure would show it.
+law l_drawn(t: Trace[fill], x: Text) =
+  not x.contains(["zz", "qq"].join(""));
+
+law l_near(t: Trace[fill], n: Int) =
+  n < 7919 * 7919 - 9 or n > 7919 * 7919 + 9;
+
 type Even = Int where self mod 2 == 0;
 type Pos = 0..=9;
 fn even() -> Even = code();

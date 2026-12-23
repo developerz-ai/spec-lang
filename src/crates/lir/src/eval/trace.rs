@@ -203,7 +203,7 @@ pub(super) fn random_event<'l>(
     let mut draw = Draw::new(rng, Around::world(&world), mentions);
     let mut args = Vec::new();
     for p in &ctx.lir.rule(rule).params {
-        args.push(value(m, &mut draw, &p.check).map_err(|e| e.into_diag(ctx.lir.rule(rule).info.span))?);
+        args.push(value(m, &mut draw, &p.labels, &p.check).map_err(|e| e.into_diag(ctx.lir.rule(rule).info.span))?);
     }
     Ok(Event { rule, args })
 }

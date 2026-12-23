@@ -55,6 +55,11 @@ fn so_do_lengths_of_time() {
 }
 
 #[test]
+fn so_do_values_under_labels() {
+    agree(drawn!("draws-of-labels"));
+}
+
+#[test]
 fn so_does_every_other_number() {
     agree(drawn!("draws-of-numbers"));
 }

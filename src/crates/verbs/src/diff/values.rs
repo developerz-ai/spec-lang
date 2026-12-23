@@ -6,7 +6,7 @@ use super::smaller::smallest_value;
 use spec_lang_engine::Value;
 use spec_lang_ir::Ty;
 use spec_lang_syntax::Span;
-use spec_lang_testing::Config;
+use spec_lang_testing::{Config, Place};
 use spec_lang_world::{Rng, seed_for};
 
 /// A value that only the type of `side` takes.
@@ -44,7 +44,9 @@ pub(super) fn taken(duo: &Duo<'_>, types: [&Ty; 2], name: &str, at: Span, cfg: C
         }
         let mut rng = Rng::new(seed_for(cfg.seed, &format!("diff {name}"), u64::from(i)));
         let drawn = duo.interp(side).map_err(|why| why.0).and_then(|mut it| {
-            let drawn = duo.samplers[side.i()].values(&mut it, &mut rng, at, &types[side.i()..=side.i()]);
+            let ty = types[side.i()];
+            let place = Place { ty, labels: duo.pairs.program(side).labels_of(&[], ty) };
+            let drawn = duo.samplers[side.i()].values(&mut it, &mut rng, at, &[place]);
             drawn.map_err(|d| d.message)
         });
         let v = match drawn.map(|mut all| all.pop()) {

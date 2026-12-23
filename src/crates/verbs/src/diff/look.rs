@@ -219,8 +219,9 @@ fn example(duo: &Duo<'_>, side: Which, made: &Made, ground: &Ground) -> Case {
 fn answering(duo: &Duo<'_>, side: Which, pretends: &[PretendId], rng: &mut Rng) -> Result<Option<Call>, Lost> {
     let Some(pretend) = rng.pick(pretends).copied() else { return Ok(None) };
     let of = duo.pairs.program(side).pretend(pretend);
-    let types: Vec<&Ty> = of.config.iter().map(|x| &x.ty).collect();
-    let drawn = duo.samplers[side.i()].values(&mut duo.interp(side)?, rng, of.info.name_span, &types);
+    let sampler = &duo.samplers[side.i()];
+    let places: Vec<_> = of.config.iter().map(|x| sampler.place(x)).collect();
+    let drawn = sampler.values(&mut duo.interp(side)?, rng, of.info.name_span, &places);
     let to = DeclRef::Pretend(pretend);
     Ok(Some(Call { to, args: known(duo, side, to, drawn.map_err(|d| Lost(d.message))?) }))
 }
@@ -245,7 +246,8 @@ fn beside(duo: &Duo<'_>, side: Which, ground: &Ground, rng: &mut Rng) -> Result<
                 _ => {
                     let mut it = duo.interp(side)?;
                     it.world = made.world.clone();
-                    let drawn = duo.samplers[side.i()].values(&mut it, rng, x.span, &[&x.ty]);
+                    let sampler = &duo.samplers[side.i()];
+                    let drawn = sampler.values(&mut it, rng, x.span, &[sampler.place(x)]);
                     drawn.map_err(|d| Lost(d.message))?.pop().unwrap_or(Value::Unit)
                 }
             };
@@ -302,10 +304,10 @@ fn drawn(duo: &Duo<'_>, d: [DeclRef; 2], ground: &Ground, i: u32, rng: &mut Rng,
         world = Some(drawn);
     }
     let values = |it: &Interp<'_>, rng: &mut Rng| {
-        let types: Vec<&Ty> = drawn_of(p, d).unwrap_or_default().into_iter().map(|x| &x.ty).collect();
+        let places: Vec<_> = drawn_of(p, d).unwrap_or_default().into_iter().map(|x| sampler.place(x)).collect();
         let (mut own, at) = (duo.interp(side)?, p.info(d).name_span);
         own.world = it.world.clone();
-        let all = sampler.values(&mut own, rng, at, &types).map_err(|d| Lost(d.message))?;
+        let all = sampler.values(&mut own, rng, at, &places).map_err(|d| Lost(d.message))?;
         Ok(known(duo, side, d, all))
     };
     // Half of what reads the clock is asked at another time than the beginning.
@@ -347,8 +349,9 @@ fn next<'p>(
 ) -> Result<Option<Call>, Lost> {
     let Some(rule) = rng.pick(rules).copied() else { return Ok(None) };
     let decl = duo.pairs.program(side).rule(rule);
-    let types: Vec<&Ty> = decl.params.iter().map(|x| &x.ty).collect();
-    let drawn = duo.samplers[side.i()].values(it, rng, decl.info.name_span, &types);
+    let sampler = &duo.samplers[side.i()];
+    let places: Vec<_> = decl.params.iter().map(|x| sampler.place(x)).collect();
+    let drawn = sampler.values(it, rng, decl.info.name_span, &places);
     let to = DeclRef::Rule(rule);
     let call = Call { to, args: known(duo, side, to, drawn.map_err(|d| Lost(d.message))?) };
     duo.call(it, side, side, &call)?;
@@ -365,8 +368,9 @@ pub(super) fn trace<'p>(duo: &Duo<'p>, callable: &[Vec<RuleId>; 2], i: u32, cfg:
     for _ in 0..cfg.steps {
         let rule = *rng.pick(&callable[side.i()])?;
         let decl = duo.pairs.program(side).rule(rule);
-        let types: Vec<&Ty> = decl.params.iter().map(|x| &x.ty).collect();
-        let args = duo.samplers[side.i()].values(&mut its[side.i()], &mut rng, decl.info.name_span, &types).ok()?;
+        let sampler = &duo.samplers[side.i()];
+        let places: Vec<_> = decl.params.iter().map(|x| sampler.place(x)).collect();
+        let args = sampler.values(&mut its[side.i()], &mut rng, decl.info.name_span, &places).ok()?;
         let to = DeclRef::Rule(rule);
         let call = Call { to, args: known(duo, side, to, args) };
         let was = its.each_ref().map(Interp::fork);

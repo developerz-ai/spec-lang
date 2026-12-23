@@ -11,7 +11,7 @@ use spec_lang_engine::watch::{Allowance, Came};
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
-use spec_lang_testing::{Config, Sampler, examples};
+use spec_lang_testing::{Config, Place, Sampler, examples};
 use spec_lang_types::Checked;
 use spec_lang_world::choice::length;
 use spec_lang_world::{Rng, seed_for};
@@ -58,7 +58,7 @@ pub(super) struct Look<'p> {
     sampler: Sampler<'p>,
     p: &'p Program,
     d: DeclRef,
-    types: Vec<&'p Ty>,
+    places: Vec<Place<'p>>,
     at: Span,
     initial: World,
     /// The lengths of time that the program names, where a rule reads the clock.
@@ -78,10 +78,10 @@ impl<'p> Look<'p> {
         let mut sampler = Sampler::watching(program, cfg, STEPS);
         sampler.study(&mentions(p, d));
         let initial = sampler.interp()?.world;
-        let types = params.iter().map(|x| &x.ty).collect();
+        let places = params.iter().map(|x| sampler.place(x)).collect();
         let reads_clock = matches!(d, DeclRef::Rule(r) if p.reads_clock(r));
         let times = reads_clock.then(|| p.lengths().into_iter().collect());
-        Ok(Look { sampler, p, d, types, at: p.info(d).name_span, initial, times })
+        Ok(Look { sampler, p, d, places, at: p.info(d).name_span, initial, times })
     }
 
     /// The states that are not as they are at the beginning.
@@ -164,7 +164,7 @@ impl<'p> Look<'p> {
             it.world.now = length(rng, times);
         }
         let world = it.world.clone();
-        let args = self.sampler.values(&mut it, rng, self.at, &self.types).ok()?;
+        let args = self.sampler.values(&mut it, rng, self.at, &self.places).ok()?;
         let now = world.now;
         Some(self.case(args, world, now))
     }

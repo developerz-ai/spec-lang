@@ -28,6 +28,7 @@ using program::World;
 
 // The values of each type of which one may be drawn again.
 struct Typed {
+  static constexpr std::size_t kSets = 1;
   std::vector<slg_program::chess::tests::walk::Near> of_0 = {};
   std::vector<slg_program::chess::tests::walk::Pick> of_1 = {};
   std::vector<slg_program::chess::position::Lawful> of_2 = {};
@@ -167,7 +168,7 @@ rt::Int draw_8([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_8, true, [&]() -> rt::Int {
     return g.range(0_i, 3_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 3_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -175,7 +176,7 @@ rt::Int draw_9([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_9, true, [&]() -> rt::Int {
     return g.range(0_i, 12_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 12_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -183,7 +184,7 @@ rt::Int draw_10([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_10, true, [&]() -> rt::Int {
     return g.range(0_i, 255_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 255_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -294,7 +295,7 @@ rt::Int draw_19([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_19, true, [&]() -> rt::Int {
     return g.range(0_i, 63_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 63_i); }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
@@ -370,7 +371,7 @@ slg_program::chess::position::Right draw_29([[maybe_unused]] Gen g) {
 rt::Int draw_30([[maybe_unused]] Gen g) {
   const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_30, true, [&]() -> rt::Int { return g.number(); },
                                                         [](auto&) {}, [](const auto&) { return true; }, "rt::Int");
-  g.drawn.ints.push_back(value);
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 

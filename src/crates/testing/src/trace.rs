@@ -485,12 +485,12 @@ pub(crate) fn random_event(
     };
     let (world, known) = (it.world.clone(), ctx.known()?);
     let mut owned = owned::draw(ctx.prog, rule, &world, rng);
-    let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, &known);
+    let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, ctx.marks, &known);
     let mut args = Vec::new();
     for (i, p) in ctx.prog.rule(rule).params.iter().enumerate() {
         args.push(match owned.remove(&i) {
             Some(v) => v,
-            None => value(it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span))?,
+            None => value(it, &mut draw, &p.ty, ctx.marks.param(p)).map_err(|e| e.into_diag(p.span))?,
         });
     }
     Ok(Rc::new(Event::call(rule, args)))
@@ -510,12 +510,12 @@ fn registers(
         return Ok(out);
     }
     let (world, known) = (it.world.clone(), ctx.known()?);
-    let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, &known);
+    let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, ctx.marks, &known);
     for (d, device) in (0..).map(DeviceId).zip(&p.devices) {
         let TypeDef::Record(fields) = &p.ty(device.ty).def else { continue };
         for (i, (f, register)) in (0..).zip(fields.iter().zip(&device.registers)) {
             if register.access != RegisterAccess::WriteOnly && draw.keeps() {
-                out.push((d, i, value(it, &mut draw, &f.ty).map_err(|e| e.into_diag(f.span))?));
+                out.push((d, i, value(it, &mut draw, &f.ty, ctx.marks.field(f)).map_err(|e| e.into_diag(f.span))?));
             }
         }
     }
