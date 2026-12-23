@@ -13,7 +13,6 @@ use spec_lang_ir::num::{F64, Ratio};
 use spec_lang_ir::{Mentions, ModuleId};
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
-use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef};
 use std::collections::BTreeSet;
 
@@ -217,7 +216,18 @@ impl Out<'_, '_> {
                 format!("{{ state: {name}, value: {value} }}")
             }
             Given::Do(call) => format!("{{ {} }}", self.change(|code| code.tail(call, Sink::Discard))),
-            Given::Install { .. } => UNPRINTED.into(),
+            Given::Install { pretend, args } => {
+                let plan = self.plan;
+                let class = plan.pretend(*pretend);
+                let handler = plan.handler(plan.lir.pretends[pretend.index()].handler);
+                self.file.value("test/pretend.ts", "answered");
+                self.file.value("test/pretend.ts", class);
+                let answers = self.of_world(|code| {
+                    code.world_used = true;
+                    format!("answered(w, {{ {handler}: new {class}({}) }})", code.args(args).join(", "))
+                });
+                format!("{{ answers: {answers} }}")
+            }
         }
     }
 

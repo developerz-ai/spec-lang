@@ -221,3 +221,39 @@ test locals_{i} = {{
     let failed: Vec<&String> = checks.iter().filter(|c| !c.contains("\"pass\"")).collect();
     assert!(failed.is_empty(), "{failed:#?}");
 }
+
+/// Two pretends whose classes would be called like the handler's type and like the one that answers unasked; what one is
+/// told and nothing reads is a parameter whose name says so.
+#[test]
+fn a_test_names_who_answers_whatever_it_is_called() {
+    let source = r#"
+@uses(bell.write, bell.read)
+handler bell {
+  @uses(bell.write)
+  rule ring(times: Int);
+  @uses(bell.read)
+  fn rung -> Int;
+}
+handler Pretend(at: Int, rings: mut List[Int] = []) = {
+  bell.ring(times) -> rings.push(times);
+  bell.rung -> at + rings.size;
+}
+handler Handler(why: Text, rings: mut List[Int] = [7]) = {
+  bell.ring(times) -> rings.push(times);
+  bell.rung -> rings.size;
+}
+@uses(bell.write)
+rule call(times: Int) = { bell.ring(times); }
+@given(Pretend(5))
+test five_and_one = { call(1); assert bell.rung == 6; }
+@given(Handler("nobody asks"))
+test one_and_one = { call(1); assert bell.rung == 2; }
+test nobody = { call(1); }
+"#;
+    let dir = project("answers", source);
+    let status = |line: &String| line.split_once("\"status\":\"").map(|(_, s)| s[..4].to_string());
+    let said = lines(&bun(&dir, &["test/run.ts"]));
+    assert_eq!(said.iter().filter_map(status).collect::<Vec<_>>(), ["pass", "pass", "fail"], "{said:?}");
+    let pretend = std::fs::read_to_string(dir.join("test/pretend.ts")).expect("the pretends");
+    assert!(pretend.contains("constructor(_why: string)"), "{pretend}");
+}

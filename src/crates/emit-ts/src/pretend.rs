@@ -1,5 +1,5 @@
-//! `test/pretend.ts`: what the checks run for each effect handler, from its library's `pretend.slg`: a class whose
-//! state the world saves and puts back with its own.
+//! `test/pretend.ts`: what the checks run for each effect handler, from its library's `pretend.slg` or the module that
+//! declares it: a class for each pretend that may answer, whose state the world saves and puts back with its own.
 
 use crate::code::Code;
 use crate::file::Printed;
@@ -9,25 +9,56 @@ use crate::out::Out;
 use crate::plan::Plan;
 use spec_lang_diag::Diag;
 use spec_lang_emit::names::Unique;
-use spec_lang_ir::HandlerId;
+use spec_lang_ir::{HandlerId, PretendId};
 use spec_lang_lir::node::ExprKind;
-use spec_lang_lir::program::{Handler, HandlerOp, Param, PretendArm};
-use spec_lang_lir::walk;
+use spec_lang_lir::program::{Given, Handler, HandlerOp, Param, Pretend, PretendArm};
+use spec_lang_lir::{Lir, walk};
+use std::collections::BTreeSet;
 
 pub fn pretend_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     let about = ": the effect handlers the checks run, from each library's pretend.slg.";
     let mut out = Out::new(plan, "test/pretend.ts", about, None);
     let mut made = Vec::new();
+    let named = named(plan.lir);
     for (id, h) in (0..).map(HandlerId).zip(&plan.lir.handlers) {
-        let class = format!("{}Pretend", pascal(&h.name));
-        out.pretend_class(id, h, &class);
+        for p in named.iter().filter(|p| plan.lir.pretends[p.index()].handler == id) {
+            out.pretend_class(id, plan.pretend(*p), Some(&plan.lir.pretends[p.index()]), true);
+        }
+        // The one that answers unasked may be named as well.
+        let class = match h.pretend.filter(|p| named.contains(p)) {
+            Some(p) => plan.pretend(p).to_string(),
+            None => {
+                let class = unasked_class(&h.name);
+                out.pretend_class(id, &class, plan.lir.pretend_of(h), false);
+                class
+            }
+        };
         made.push(format!("{}: new {class}()", plan.handler(id)));
     }
     let handlers = out.machine_type("Handlers");
     out.file.blank();
     out.file.line("/** Fresh handlers: each check starts with none of their state. */");
     out.file.line(format!("export function pretend(): {handlers} {{\nreturn {{ {} }};\n}}", made.join(", ")));
+    if !named.is_empty() {
+        let world = out.machine_type("World");
+        out.file.blank();
+        out.file.line("/** These answer from here on, in place of those that did. */");
+        out.file.line(format!(
+            "export function answered(w: {world}, by: Partial<{handlers}>): void {{\nObject.assign(w.fx, by);\n}}"
+        ));
+    }
     out.finish()
+}
+
+/// The pretends that a test names, each once.
+fn named(lir: &Lir) -> BTreeSet<PretendId> {
+    let given = lir.tests.iter().flat_map(|t| &t.given);
+    given.filter_map(|g| if let Given::Install { pretend, .. } = g { Some(*pretend) } else { None }).collect()
+}
+
+/// The class of what answers for a handler where a test names nobody: `PostPretend`.
+pub fn unasked_class(handler: &str) -> String {
+    format!("{}Pretend", pascal(handler))
 }
 
 /// What a pretend keeps between calls: the state's parameter, and its private field.
@@ -37,26 +68,37 @@ struct Kept<'l> {
 }
 
 impl Out<'_, '_> {
-    fn pretend_class(&mut self, id: HandlerId, h: &Handler, class: &str) {
+    fn pretend_class(&mut self, id: HandlerId, class: &str, pretend: Option<&Pretend>, named: bool) {
+        let h = self.plan.lir.handler(id);
         let interface = handler_type(&h.name);
         self.file.type_only("src/machine.ts", &interface);
         self.file.blank();
-        self.file.line(format!("/** `{}` of library `{}` in the checks. */", h.name, h.library));
-        self.file.line(format!("class {class} implements {interface} {{"));
+        let what = pretend.filter(|_| named).map(|p| format!(", as `{}` answers for it", p.name)).unwrap_or_default();
+        self.file.line(format!("/** `{}` of library `{}` in the checks{what}. */", h.name, h.library));
+        let export = if named { "export " } else { "" };
+        self.file.line(format!("{export}class {class} implements {interface} {{"));
         let mut taken = Unique::new("");
-        let pretend = self.plan.lir.pretend_of(h);
-        let state = pretend.into_iter().flat_map(|p| &p.state);
-        let kept: Vec<Kept<'_>> =
-            state.map(|param| Kept { param, field: format!("#{}", taken.take(&camel(&param.name))) }).collect();
-        for k in &kept {
-            let ty = self.type_text(&k.param.ty);
-            let first = k.param.default.as_ref().map(|d| Code::new(self, false).expr(d).s);
-            self.file.line(format!("{}: {ty} = {};", k.field, first.unwrap_or_else(|| "undefined".into())));
+        let mut field = |param| Kept { param, field: format!("#{}", taken.take(&camel(&param.name))) };
+        let kept: Vec<Kept<'_>> = pretend.into_iter().flat_map(|p| &p.state).map(&mut field).collect();
+        // What no arm reads is asked for once, where it starts.
+        let arms = || pretend.into_iter().flat_map(|p| p.arms.iter().flatten());
+        let read = |param: &&Param| arms().any(|a| walk::mentions(&a.body, &param.name));
+        let told: Vec<Kept<'_>> = pretend.into_iter().flat_map(|p| &p.config).filter(read).map(field).collect();
+        match pretend.filter(|p| !p.config.is_empty()) {
+            None => {
+                for k in &kept {
+                    let ty = self.type_text(&k.param.ty);
+                    let first = k.param.default.as_ref().map(|d| Code::new(self, false).expr(d).s);
+                    self.file.line(format!("{}: {ty} = {};", k.field, first.unwrap_or_else(|| "undefined".into())));
+                }
+            }
+            Some(p) => self.told(p, &told, &kept),
         }
         for (i, op) in h.ops.iter().enumerate() {
             let arm = pretend.and_then(|p| p.arms.get(i)).and_then(Option::as_ref);
+            let stops = if pretend.is_none() { self.plan.lir.unanswered(id) } else { "E-UNSUPPORTED" };
             self.file.blank();
-            self.operation(self.plan.op(id, i), h, op, arm, &kept);
+            self.operation(self.plan.op(id, i), h, op, arm.ok_or(stops), (&told, &kept));
         }
         let fields: Vec<String> = kept.iter().map(|k| format!("this.{}", k.field)).collect();
         let fields = fields.join(", ");
@@ -72,13 +114,56 @@ impl Out<'_, '_> {
         }
     }
 
-    /// One operation: its arm runs with the state and the arguments as locals; the state's as they end are the state.
-    fn operation(&mut self, name: &str, h: &Handler, op: &HandlerOp, arm: Option<&PretendArm>, kept: &[Kept<'_>]) {
+    /// The constructor of a pretend with a configuration: what it is told is checked as the arguments of a call are, and
+    /// its state starts from it.
+    fn told(&mut self, p: &Pretend, told: &[Kept<'_>], kept: &[Kept<'_>]) {
+        for k in told.iter().chain(kept) {
+            let ty = self.type_text(&k.param.ty);
+            self.file.line(format!("{}: {ty};", k.field));
+        }
+        let mut code = Code::new(self, false);
+        let (mut names, mut declared) = (Vec::new(), Vec::new());
+        for x in &p.config {
+            let default = x.default.as_ref().map(|d| format!(" = {}", code.default(d))).unwrap_or_default();
+            let name = code.bind(&x.name);
+            // What it is called when nothing reads it.
+            code.reserve(&format!("_{name}"));
+            declared.push(format!(": {}{default}", code.out.type_text(&x.ty)));
+            names.push(name);
+        }
+        code.check_params(&p.config, &names);
+        for (x, name) in p.config.iter().zip(&names) {
+            if let Some(k) = told.iter().find(|k| k.param.name == x.name) {
+                code.reads(name);
+                code.line(format!("this.{} = {name};", k.field));
+            }
+        }
+        for k in kept {
+            let first = k.param.default.as_ref().map_or_else(|| "undefined".into(), |d| code.expr(d).s);
+            code.line(format!("this.{} = {first};", k.field));
+            code.bind_as(&k.param.name, &format!("this.{}", k.field), false);
+        }
+        let (body, read) = code.finish();
+        let param = |(name, rest)| format!("{}{name}{rest}", if read.contains(name) { "" } else { "_" });
+        let params: Vec<String> = names.iter().zip(declared).map(param).collect();
+        self.file.line(format!("\nconstructor({}) {{\n{}\n}}", params.join(", "), body.join("\n")));
+    }
+
+    /// One operation: its arm runs with what the pretend is told, its state and the arguments as locals; the state's as
+    /// they end are the state. Without an arm it stops with that code.
+    fn operation(
+        &mut self,
+        name: &str,
+        h: &Handler,
+        op: &HandlerOp,
+        arm: Result<&PretendArm, &str>,
+        (told, kept): (&[Kept<'_>], &[Kept<'_>]),
+    ) {
         let result = self.type_text(&op.result);
         let mut code = Code::new(self, false);
         let mut params = Vec::new();
         for (i, p) in op.params.iter().flatten().enumerate() {
-            let read = arm.and_then(|a| Some((a, &a.params.get(i)?.0)));
+            let read = arm.ok().and_then(|a| Some((a, &a.params.get(i)?.0)));
             let bound = match read {
                 Some((a, n)) if walk::mentions(&a.body, n) => code.bind(n),
                 Some((_, n)) => code.bind_unused(n),
@@ -87,11 +172,14 @@ impl Out<'_, '_> {
             params.push(format!("{bound}: {}", code.out.type_text(&p.ty)));
         }
         match arm {
-            Some(arm) => code.arm(arm, kept),
-            None => {
-                let why = format!("`{}.{}` has no pretend in library `{}`", h.name, op.name, h.library);
+            Ok(arm) => code.arm(arm, told, kept),
+            Err(stops) => {
+                let why = match stops {
+                    "E-NAME-AMBIG" => format!("`{}.{}`: a test names the pretend that answers", h.name, op.name),
+                    _ => format!("`{}.{}` has no pretend in library `{}`", h.name, op.name, h.library),
+                };
                 let stop = code.out.rt("stop");
-                code.line(format!("{stop}(\"E-UNSUPPORTED\", {});", string_literal(&why)));
+                code.line(format!("{stop}({}, {});", string_literal(stops), string_literal(&why)));
             }
         }
         let body = code.finish().0.join("\n");
@@ -100,10 +188,10 @@ impl Out<'_, '_> {
 }
 
 impl Code<'_, '_, '_> {
-    fn arm(&mut self, arm: &PretendArm, kept: &[Kept<'_>]) {
+    fn arm(&mut self, arm: &PretendArm, told: &[Kept<'_>], kept: &[Kept<'_>]) {
         let found = walk::locals(&arm.body);
         let mut changed = Vec::new();
-        for k in kept {
+        for k in told.iter().chain(kept) {
             let name = &k.param.name;
             let written = found.written.contains(name);
             if written || found.read.contains(name) {

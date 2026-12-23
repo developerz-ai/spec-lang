@@ -73,10 +73,14 @@ export interface Program<W extends rt.Machine, V> {
   readonly drawings?: readonly Drawing[];
 }
 
-/** A state set to a value, by its qualified name; the end world of another test; or a change of the world so far. */
+/**
+ * A state set to a value, by its qualified name; the end world of another test; a pretend that answers for its handler;
+ * or a change of the world so far.
+ */
 export type Given<W> =
   | { readonly state: string; readonly value: (w: W) => unknown }
   | { readonly test: string }
+  | { readonly answers: (w: W) => void }
   | { readonly change: (w: W) => unknown; readonly state?: string };
 
 /** What the checks do with a world in which something waits or falls due. */
@@ -331,7 +335,9 @@ export class Runner<W extends rt.Machine, V> {
   /** A fresh world, then each `@given` item in order. */
   private given(test: Test<W>): W {
     const w = this.fresh();
+    this.install(w, test, new Set());
     for (const g of test.given) {
+      if ("answers" in g) continue;
       if ("test" in g) {
         if (this.running.includes(g.test) || g.test === test.id) {
           rt.stop("E-TYPE-MISMATCH", "`@given` tests form a cycle");
@@ -353,6 +359,13 @@ export class Runner<W extends rt.Machine, V> {
       }
     }
     return w;
+  }
+
+  /** The pretends of a test: those of the test it starts from, then its own in their place, each at its start. */
+  private install(w: W, test: Test<W>, met: Set<string>): void {
+    met.add(test.id);
+    for (const g of test.given) if ("test" in g && !met.has(g.test)) this.install(w, this.testNamed(g.test), met);
+    for (const g of test.given) if ("answers" in g) g.answers(w);
   }
 
   /** How a test another starts from ended, run once; it records no lines. */

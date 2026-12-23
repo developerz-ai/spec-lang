@@ -1,9 +1,11 @@
 //! The program-wide decisions made once, before any file is printed: each module's file and import alias, and the
 //! name of everything declared. What the program can do is not decided here: [`Facts`] says it.
 
+use crate::machine::handler_type;
 use crate::names::{camel, pascal};
+use crate::pretend::unasked_class;
 use spec_lang_emit::names::{Unique, distinct, kebab, state_names};
-use spec_lang_ir::{FnId, HandlerId, LawId, ModuleId, RuleId, StateId, TypeId};
+use spec_lang_ir::{FnId, HandlerId, LawId, ModuleId, PretendId, RuleId, StateId, TypeId};
 use spec_lang_lir::facts::Facts;
 use spec_lang_lir::node::{Expr, ExprKind, StmtKind};
 use spec_lang_lir::program::{Body, Field, Info, TypeDef};
@@ -30,6 +32,7 @@ pub fn reserved(lir: &Lir) -> impl Iterator<Item = &'static str> {
 const AROUND: &[&str] = &[
     "a",
     "_a",
+    "answered",
     "r",
     "v",
     "fx",
@@ -88,6 +91,8 @@ pub struct Plan<'l> {
     handlers: Vec<String>,
     /// Per handler, per operation: its method.
     ops: Vec<Vec<String>>,
+    /// Per pretend: the class in `test/pretend.ts` that a test names.
+    pretends: Vec<String>,
     /// Names in `src/program.ts`, by id.
     rules: Vec<String>,
     fns: Vec<String>,
@@ -111,6 +116,7 @@ impl<'l> Plan<'l> {
             fields: lir.types.iter().map(|t| fields_of(&t.def)).collect(),
             handlers: unique(lir.handlers.iter().map(|h| camel(&h.name))),
             ops: lir.handlers.iter().map(|h| methods(h.ops.iter().map(|o| o.name.as_str()))).collect(),
+            pretends: pretends(lir),
             rules: Vec::new(),
             fns: Vec::new(),
             laws: Vec::new(),
@@ -276,6 +282,10 @@ impl<'l> Plan<'l> {
         self.ops[h.index()].get(op).map_or("", String::as_str)
     }
 
+    pub fn pretend(&self, p: PretendId) -> &str {
+        &self.pretends[p.index()]
+    }
+
     /// The property of field `index` of variant `tag` (0 for a record) of `ty`.
     pub fn field(&self, ty: TypeId, tag: usize, index: usize) -> &str {
         // The runtime declares `Option` and `Result`.
@@ -308,6 +318,17 @@ impl<'l> Plan<'l> {
 fn unique(names: impl Iterator<Item = String>) -> Vec<String> {
     let mut taken = Unique::new("");
     names.map(|n| taken.take(&n)).collect()
+}
+
+/// `PostKept` for the pretend `Kept` of the handler `post`: no handler's type, nor the class of the one that answers for it
+/// unasked.
+fn pretends(lir: &Lir) -> Vec<String> {
+    let mut taken = Unique::new("");
+    for h in &lir.handlers {
+        taken.reserve(handler_type(&h.name));
+        taken.reserve(unasked_class(&h.name));
+    }
+    lir.pretends.iter().map(|p| taken.take(&(pascal(&lir.handler(p.handler).name) + &pascal(&p.name)))).collect()
 }
 
 /// The name, with `_` after it when the class it is a member of has one of its own.

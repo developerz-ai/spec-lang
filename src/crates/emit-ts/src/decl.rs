@@ -158,7 +158,7 @@ impl<'l> Code<'_, '_, 'l> {
         self.expr(d).at(prec::ARROW)
     }
 
-    fn check_params(&mut self, params: &[Param], names: &[String]) {
+    pub fn check_params(&mut self, params: &[Param], names: &[String]) {
         for (p, name) in params.iter().zip(names) {
             if self.out.plan.facts.asks(p) {
                 let ty = self.out.declared_value(&p.check);

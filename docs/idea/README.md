@@ -85,7 +85,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
 | `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)`; the engine runs them, the printers refuse them | yes | world-given, world-clock |
-| `@given` a pretend, told how to behave; Ruby prints it, the other printers refuse it | yes | vocab-handler |
+| `@given` a pretend, told how to behave | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library; C++ refuses them | yes | world-timers |

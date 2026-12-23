@@ -5,7 +5,7 @@
 use super::{Code, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
-use spec_lang_ir::RuleId;
+use spec_lang_ir::{ModuleId, RuleId};
 use spec_lang_lir::node::{Pat, PatStep, PathStep};
 use spec_lang_lir::program::TypeDef;
 use spec_lang_lir::{LTy, Lir};
@@ -27,7 +27,8 @@ impl Code<'_, '_, '_> {
     pub(super) fn is_error(&mut self, subject: &str, pat: &Pat, path: &[PathStep], name: &str) -> (Text, bool) {
         let at = self.path(subject, path);
         let name_text = string_literal(name);
-        match record_of(self.out.plan.lir, pat, path, name).filter(|_| goes_into_a_part(pat, path)) {
+        let named = record_of(self.out.plan.lir, self.out.module, pat, path, name);
+        match named.filter(|_| goes_into_a_part(pat, path)) {
             Some(types) => (self.says("isError", &types, &at, &name_text), true),
             None => (Text::new(format!("{at}.name === {name_text}"), prec::EQ), false),
         }
@@ -55,14 +56,21 @@ fn goes_into_a_part(pat: &Pat, path: &[PathStep]) -> bool {
 }
 
 /// The types of the data of the error `name` at `path`: those of a record so called. Two modules may each have one; that
-/// all the pattern asks for has its type there tells which.
-fn record_of<'l>(lir: &'l Lir, pat: &Pat, path: &[PathStep], name: &str) -> Option<Vec<&'l LTy>> {
+/// all the pattern asks for has its type there tells which, and where both would do it is the one of the pattern's module.
+fn record_of<'l>(
+    lir: &'l Lir,
+    own: Option<ModuleId>,
+    pat: &Pat,
+    path: &[PathStep],
+    name: &str,
+) -> Option<Vec<&'l LTy>> {
     let named = lir.types.iter().filter(|t| t.info.name == name);
-    let mut records = named.filter_map(|t| match &t.def {
-        TypeDef::Record { fields } => Some(fields.iter().map(|f| &f.ty).collect::<Vec<_>>()),
+    let records = named.filter_map(|t| match &t.def {
+        TypeDef::Record { fields } => Some((t.info.module, fields.iter().map(|f| &f.ty).collect::<Vec<_>>())),
         _ => None,
     });
-    records.find(|types| pat.steps.iter().all(|step| fits(lir, step, path, types)))
+    let fitting = records.filter(|(_, types)| pat.steps.iter().all(|step| fits(lir, step, path, types)));
+    fitting.min_by_key(|(module, _)| Some(*module) != own).map(|(_, types)| types)
 }
 
 /// Whether a step into the data of the failure at `path` finds there what it asks for, when the data has these types.
