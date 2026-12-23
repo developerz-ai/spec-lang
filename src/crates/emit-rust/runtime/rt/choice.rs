@@ -20,6 +20,8 @@ pub struct Passing {
     pub crash: bool,
     /// The timers that fire, by the numbers of their rules.
     pub fires: &'static [usize],
+    /// The rules that a step can be of, by their numbers.
+    pub caused: &'static [usize],
 }
 
 /// A program whose traces have more in them than calls.
@@ -32,6 +34,10 @@ pub trait Passes: Waits {
     fn forget(&mut self) -> R<()>;
     /// The call that a crash is.
     fn crash() -> Option<(Self::Event, Self::Out)>;
+    /// The tasks that have a run under way, each by the number of its rule and its name.
+    fn under_way(&self) -> Vec<(usize, &'static str)> {
+        Vec::new()
+    }
 }
 
 /// A kind of what comes next.
@@ -91,7 +97,7 @@ fn drawing<P: Waits, T>(m: &mut P, rng: &mut Rng, f: impl FnOnce(&mut P) -> R<T>
 pub fn lead<P: Passes>(m: &mut P, rng: &mut Rng, event: P::Event) -> R<()> {
     m.between().traced.get_or_insert_default();
     drawing(m, rng, |m| {
-        m.begin(event)?;
+        m.drawn(event, P::begin)?;
         for _ in 0..SETTLED {
             let mut ready = m.ready()?;
             if ready.is_empty() {
@@ -104,9 +110,17 @@ pub fn lead<P: Passes>(m: &mut P, rng: &mut Rng, event: P::Event) -> R<()> {
     })
 }
 
-/// The trace of law number `l` starts here.
+/// A task that has a run under way, of which no trace of law number `l` has a step.
+pub fn stray<P: Passes>(m: &P, l: usize) -> Option<&'static str> {
+    let caused = P::passing()[l].caused;
+    m.under_way().into_iter().find(|(task, _)| !caused.contains(task)).map(|(_, name)| name)
+}
+
+/// The trace of law number `l` starts here. What is under way in the world of its `@given` goes on in it.
 pub fn start<P: Passes>(m: &mut P, l: usize) -> R<()> {
-    m.forget()?;
+    if P::laws()[l].given.is_empty() {
+        m.forget()?;
+    }
     let passing = &P::passing()[l];
     m.between().traced = Some(Traced { fires: passing.fires, lossy: Some(passing.crash), ..Traced::default() });
     Ok(())
@@ -121,9 +135,9 @@ pub fn next<P: Passes>(m: &mut P, rng: &mut Rng, l: usize, run: &mut Executed<P>
 
 /// A call from outside, and the step that it is.
 pub fn step<P: Passes>(m: &mut P, event: P::Event, run: &mut Executed<P>) -> Result<(), Note> {
-    let done = m.begin(event).map_err(|h| Note::of(&h));
+    let done = m.drawn(event, P::begin).map_err(|h| Note::of(&h));
     taken(m, run);
-    done
+    done.map(|_| ())
 }
 
 /// The steps that happened since somebody last took them.
@@ -149,7 +163,7 @@ fn choose<P: Passes>(m: &mut P, rng: &mut Rng, l: usize) -> Result<bool, Note> {
     let Some(kind) = kind(rng, kinds) else { return Ok(false) };
     if kind == Kind::Call {
         let event = random_event(m, rng, &law.mentions, law.traced)?;
-        drawing(m, rng, |m| m.begin(event)).map_err(note)?;
+        drawing(m, rng, |m| m.drawn(event, P::begin)).map_err(note)?;
         return Ok(true);
     }
     // Nothing settles after the one thing that is due, so a call can come between two that were due together.

@@ -9,14 +9,12 @@ use spec_lang_lir::{CheckWhat, DTy, Given, Info, Lir, TypeDef};
 use std::collections::BTreeSet;
 
 pub const PENDING: &[Form] = &[
-    contracts,
     conversions,
     data,
     data_field,
     devices,
     draws,
     given_calls_of_rules,
-    law_starts,
     limits,
     liveness,
     note_values,
@@ -40,11 +38,11 @@ fn said(i: &Info, what: &str) -> Diag {
     Diag::unsupported(i.span, format!("this printer does not print {what}")).with_decl(i.qualified.clone())
 }
 
-/// `@given(add(1))`, which is no operation of a test, as `clock.at(9h)` is.
+/// `@given(add(1))` of a test or a law, which is no operation of a test, as `clock.at(9h)` is.
 fn given_calls_of_rules(lir: &Lir) -> Vec<Diag> {
     let is_call = |g: &Given| matches!(g, Given::Do(e) if !matches!(e.kind, ExprKind::Engine { .. }));
-    let tests = lir.tests.iter().filter(|t| t.given.iter().any(is_call));
-    tests.map(|t| said(&t.info, "a call in `@given`")).collect()
+    let all = lir.tests.iter().map(|t| (&t.info, &t.given)).chain(lir.laws.iter().map(|l| (&l.info, &l.given)));
+    all.filter(|(_, given)| given.iter().any(is_call)).map(|(i, _)| said(i, "a call in `@given`")).collect()
 }
 
 /// An operation that takes any argument, or that the kernel performs.

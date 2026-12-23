@@ -24,11 +24,9 @@ pub trait Pairs: Program {
     fn ids(&self) -> u64 {
         0
     }
-    /// A call from outside, and the step that it is.
+    /// A call that is drawn, and the step that it is.
     fn step(&mut self, event: Self::Event, run: &mut Executed<Self>) -> Result<(), Note> {
-        let reply = self.call(&event).map_err(|h| Note::of(&h))?;
-        run.push(event, reply, 0, self.world().clone());
-        Ok(())
+        super::law::step(self, event, run)
     }
 }
 

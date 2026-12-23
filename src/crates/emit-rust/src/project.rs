@@ -43,6 +43,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("bytes", include_str!("../runtime/rt/bytes.rs")),
     ("chance", include_str!("../runtime/rt/chance.rs")),
     ("choice", include_str!("../runtime/rt/choice.rs")),
+    ("contract", include_str!("../runtime/rt/contract.rs")),
     ("date", include_str!("../runtime/rt/date.rs")),
     ("decimal", include_str!("../runtime/rt/decimal.rs")),
     ("draw_amount", include_str!("../runtime/rt/draw_amount.rs")),

@@ -27,6 +27,7 @@ pub mod array;
 pub mod bytes;
 pub mod chance;
 pub mod choice;
+pub mod contract;
 pub mod date;
 pub mod decimal;
 pub mod draw_amount;

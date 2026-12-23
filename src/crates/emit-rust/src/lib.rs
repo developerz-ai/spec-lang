@@ -11,6 +11,7 @@ mod app;
 mod batch;
 mod checks;
 mod code;
+mod contract;
 mod cx;
 mod decls;
 mod dty;

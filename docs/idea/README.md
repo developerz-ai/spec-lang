@@ -98,6 +98,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
 | `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)` | yes | world-given, world-clock |
+| `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)`; Ruby refuses them | yes | world-given, world-clock |
 | `@given` a pretend, told how to behave | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | an app in which something waits: each command does what fell due, `serve` stays; Rust, Ruby and C++ refuse it | yes | app-remind, app-offers, app-parcels |
@@ -105,7 +106,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@on(every(..))`, `@on(tick(..))` without a library | yes | world-timers |
 | `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")` | yes | vocab-jobs-calendar |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
-| `@pre` `@post`, `result`, `old(..)`; the engine and the LIR run them, the printers refuse them | yes | contracts |
+| `@pre` `@post`, `result`, `old(..)`; TypeScript, Ruby and C++ refuse them | yes | contracts |
 | `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
 | `@within(d, over: stop)`, `over: refuse`, on a `task` | yes | world-crash |
 | `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time | yes | world-crash |
@@ -113,6 +114,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `per:` of `@within`; `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-per, E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
 | `@retry` on a `task` | yes | world-retry |
 | `@idempotent`, on a `rule` and on a `task` | yes | world-idempotent, world-retry |
+| `@idempotent` | yes | world-idempotent, world-retry |
 | `run.attempt`, `run.due`, `run.key` of `jobs` in the body of a `task`; the engine runs them, the printers refuse them | yes | world-run-facts |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
@@ -134,6 +136,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `entries` of a `Map` | yes | map-entries |
 | `/` on `Int` | refused | E-OPEN/division |
 | `now()`, `clock.at`, `clock.advance` | yes | world-clock |
+| `now()`, `clock.at`, `clock.advance`; Ruby refuses them | yes | world-clock |
 | `Id[T]`, `Id(1)` in tests and constants | yes | types-ids |
 | `Id.fresh()` | yes | world-ids |
 | `random.token` | yes | world-token |
@@ -184,7 +187,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a `law` over two traces of the same rules; the engine runs it; the evaluator and the printers run it where nothing happens but calls | yes | laws-over-two-traces, laws-over-two-traces-that-draw |
 | time that passes in a trace, `at` of a step | yes | world-clock, world-timers |
 | faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine and the evaluator run them, the printers refuse such a law | yes | world-faults |
-| `@given` on a law: every trace starts in that world; the engine runs it, the printers refuse it | yes | laws-given-a-world, draws-from-a-given |
+| `@given` on a law: every trace starts in that world; TypeScript, Ruby and C++ refuse it | yes | laws-given-a-world, draws-from-a-given |
 | `t.eventually`, `t.within`; `at` of a state of a trace; the engine and the evaluator run them, the printers refuse them | yes | world-liveness |
 | `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index, E-UNSUPPORTED/liveness-of-two-traces |
 | **Verbs** | | |

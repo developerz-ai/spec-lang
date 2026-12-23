@@ -366,6 +366,13 @@ pub fn seed_world<P: Waits>(m: &mut P, name: &str, i: u32) {
     m.set_counters(Counters { seed, words, ..counters });
 }
 
+/// Trace `i` of `law` begins. Of what was said where it starts only the seed of chance goes on, not a fault.
+pub fn trace<P: Waits>(m: &mut P, law: &str, i: u32) {
+    let Between { base, seeded, .. } = *m.between();
+    *m.between() = Between { base, seeded, ..Between::default() };
+    seed_world(m, law, i);
+}
+
 /// What is drawn from here on begins at `seed`, and identities are counted from `ids`.
 pub fn chance_from<P: Waits>(m: &mut P, seed: u64, ids: u64) {
     let counters = m.counters();

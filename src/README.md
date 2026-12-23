@@ -608,7 +608,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 
 `@pii` and `@secret` stand on a type, a state, a field or a parameter: [what is not shown](#what-is-not-shown).
 
-Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED` for a form, `E-NAME-UNKNOWN` for a core name (`now`, `clock`, `random`), `E-OPEN` for `/` on `Int`. No target prints a `Time` yet: `spec-lang build` refuses it. Every `E-UNSUPPORTED` has a program in [`golden/`](golden/README.md) and a row in [the status](../docs/idea/README.md#what-runs).
+Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED` for a form, `E-NAME-UNKNOWN` for a core name (`now`, `clock`, `random`), `E-OPEN` for `/` on `Int`. A form that a printer does not have is refused by `spec-lang build` the same way: the README of each `crates/emit-*` says which. Every `E-UNSUPPORTED` has a program in [`golden/`](golden/README.md) and a row in [the status](../docs/idea/README.md#what-runs).
 
 `Int` is `i128`, and `Time` as many nanoseconds; leaving it stops evaluation with `E-RUNTIME` rather than wrapping. `Text.size` counts code points; `trim` removes exactly Unicode `White_Space` (Rust's `char::is_whitespace`, 25 code points, checked by a unit test). `Map` and `Set` iterate in ascending order; values order as `docs/idea/28-standard-library.md` fixes. A rule called from outside is atomic: on a failure the world and every library pretend's state (the lines `out.line` sent) are restored.
 

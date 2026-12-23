@@ -210,14 +210,24 @@ pub fn hooks(cx: &mut Cx<'_>) -> String {
         })
         .collect();
     format!(
-        "fn prepare(&mut self, seed: u64, trace: Option<(&'static str, u32)>) {{ self.between.base = seed; if let Some((law, i)) = trace {{ rt::world::seed_world(self, law, i); }} }}\n\n\
+        "fn prepare(&mut self, seed: u64, trace: Option<(&'static str, u32)>) {{ self.between.base = seed; if let Some((law, i)) = trace {{ rt::world::trace(self, law, i); }} }}\n\n\
          fn go_on(&mut self, from: &Machine) {{ self.world = from.world.clone(); self.kernel = from.kernel.clone(); self.between.goes_on = true; }}\n\n\
          fn stand(&mut self, world: World) -> R<()> {{ self.world = world; {} Ok(()) }}\n\n\
          fn lead(&mut self, rng: &mut rt::rng::Rng, event: Event) -> R<()> {{ rt::choice::lead(self, rng, event) }}\n\n\
          fn start_trace(&mut self, law: usize) -> R<()> {{ rt::choice::start(self, law) }}\n\n\
-         fn next(&mut self, rng: &mut rt::rng::Rng, law: usize, run: &mut rt::law::Executed<Machine>) -> Result<bool, rt::runner::Note> {{ rt::choice::next(self, rng, law, run) }}",
-        since.join(" ")
+         fn next(&mut self, rng: &mut rt::rng::Rng, law: usize, run: &mut rt::law::Executed<Machine>) -> Result<bool, rt::runner::Note> {{ rt::choice::next(self, rng, law, run) }}\n\n{}",
+        since.join(" "),
+        if goes_on(lir, k) {
+            "fn stray(&self, law: usize) -> Option<&'static str> { rt::choice::stray(self, law) }"
+        } else {
+            ""
+        }
     )
+}
+
+/// Whether the trace of a law may go on with a run that is under way where it starts.
+fn goes_on(lir: &Lir, k: &Kernel) -> bool {
+    !k.runs.is_empty() && lir.laws.iter().any(|l| !l.given.is_empty())
 }
 
 /// What the places in `value`, which was written from outside every rule, are since: now.
@@ -406,8 +416,9 @@ fn passes(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
         .laws
         .iter()
         .map(|l| {
-            let fires: Vec<String> = l.fires.iter().map(|r| r.index().to_string()).collect();
-            format!("rt::choice::Passing {{ timed: {}, crash: {}, fires: &[{}] }}", l.timed, l.crash, fires.join(", "))
+            let numbers = |of: &[RuleId]| of.iter().map(|r| r.index().to_string()).collect::<Vec<_>>().join(", ");
+            let (timed, crash, fires, caused) = (l.timed, l.crash, numbers(&l.fires), numbers(&l.caused));
+            format!("rt::choice::Passing {{ timed: {timed}, crash: {crash}, fires: &[{fires}], caused: &[{caused}] }}")
         })
         .collect();
     let lengths: Vec<String> = lir.durations.iter().map(|d| format!("Time({d})")).collect();
@@ -420,10 +431,26 @@ fn passes(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
          fn passing() -> &'static [rt::choice::Passing] {{ &[{}] }}\n\n\
          fn lengths() -> &'static [Time] {{ &[{}] }}\n\n\
          fn forget(&mut self) -> R<()> {{ {}(self) }}\n\n\
-         fn crash() -> Option<(Self::Event, Self::Out)> {{ {crash} }} }}",
+         fn crash() -> Option<(Self::Event, Self::Out)> {{ {crash} }}\n\n{} }}",
         laws.join(", "),
         lengths.join(", "),
-        rule_path(cx, roles.k.forget)
+        rule_path(cx, roles.k.forget),
+        if goes_on(lir, roles.k) { under_way(cx, roles.k) } else { String::new() }
+    )
+}
+
+fn under_way(cx: &Cx<'_>, k: &Kernel) -> String {
+    let one = |t: &TaskRuns| {
+        let LTy::Map(_, run) = &cx.lir.state(t.runs).ty else { return UNPRINTED.into() };
+        let lives = pattern(cx, field(cx.lir, run, "end"), 0, &[]);
+        let any = format!("self.{}.values().any(|run| matches!(run.end, {lives}))", cx.state(t.runs));
+        format!("({any}, ({}, {:?}))", t.task.index(), cx.lir.rule(t.task).info.qualified)
+    };
+    let runs: Vec<String> = k.runs.iter().map(one).collect();
+    format!(
+        "fn under_way(&self) -> Vec<(usize, &'static str)> {{ \
+         let runs = [{}]; runs.into_iter().filter_map(|(lives, task)| lives.then_some(task)).collect() }}",
+        runs.join(", ")
     )
 }
 

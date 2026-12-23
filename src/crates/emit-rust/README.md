@@ -15,7 +15,7 @@
 | `moves.rs` | which reads of a local give its value away |
 | `expr.rs` `stmt.rs` `pat.rs` `prim.rs` | every node, statement, place and pattern; the primitives |
 | `logic.rs` | questions, and a value or another in its place |
-| `decls.rs` | a module's file |
+| `decls.rs` `contract.rs` | a module's file; `@pre`, `@post` and `old(..)` around a body |
 | `dty.rs` | `conform.rs` and `draw.rs`: a check and a generator per declared type |
 | `seen.rs` | `seen.rs`: every value a world, a call or a constant holds, by the type it stands at: what a draw takes again |
 | `machine.rs` `undo.rs` `checks.rs` | the world and traces; what a write leaves to undo; every check as data |
@@ -57,12 +57,13 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | Clippy's limits | a function wider than 7 parameters, or a type or a call larger than 200 bytes, is as its author made it: `clippy.toml` then says the program's own number |
 | The machine | `m: &mut Machine` first, only where a declaration needs it (a state, a rule, an effect, a function value) |
 | A rule | what `facts` says it needs. One that never refuses after a write is a plain function; any other is `rt::undo::atomic`: each write pushes the old part on a log, and a halt puts the parts back, last first. A rule inside a rule shares the log |
+| `@pre`, `@post` | a line each around the body, `rt::contract::pre(n >= 0, "..")?`, which stops with `E-CLAIM-PRE` or `E-CLAIM-POST`; an `old(..)` is a local before the body. Where a trace draws calls of a rule, its `@pre` asks whether this is the drawn call: that one is then not made (`Program::drawn`), and one that a body makes stops |
 | A check of a value | where a value is made or a part written, and where data comes from outside (a store, a foreign body). A record's or a sum's own claims are not asked again of a value that has its type, unless they read a state |
 | A write to a part | the claims of every place around it are asked of the changed copy before it is stored |
 | A program without end | a `while` turn costs one of 20,000,000 a check may spend; a call that can reach itself costs one of 30,000 levels. Out of either stops `E-RUNTIME`. Nothing else is counted |
 | A draw | `rt/draw.rs` has whole numbers, texts and sizes; `draw_time.rs`, `draw_date.rs`, `draw_url.rs`, `draw_amount.rs` and `draw_float.rs` the others, each only in a program that draws one. `Typed`, printed, is what was seen: the values of each type, and the numbers of each kind, for a length of time leans on no `Int` |
 | A recursive type | drawn as the engine draws it: past the fifth level only the variants of least height |
-| A law | a trace is judged with eight sets of its other parameters; one that starts in a drawn world some set refutes, where the law is assumed, says nothing |
+| A law | a trace is judged with eight sets of its other parameters; one that starts in a drawn world some set refutes, where the law is assumed, says nothing. The world of a `@given` is built once, as a test's is, and each trace starts from a copy of that machine |
 | A failure's data | kept as `show` prints it, so two values that show alike are equal there |
 | A handler in a check | a struct with what its pretend is told and what it keeps. Where a test may name another, `Handlers` has an enum of those that may answer, and an operation asks which it is; with none that answers unasked it is an `Option`, and `None` stops `E-NAME-AMBIG`. `@given(Late(by: 3))` is `Given::Answer`: every pretend begins before the rest of the world is set, a parent's first |
 | A handler in an app | its pretend runs there too; the library's runtime reads the result (`out.text`) after the rule commits |

@@ -76,8 +76,9 @@ pub fn file(cx: &mut Cx<'_>) -> String {
          fn tests() -> &'static [TestDecl<Machine>] {{ crate::checks::TESTS }}\n\n\
          fn laws() -> &'static [LawDecl<Machine>] {{ crate::checks::LAWS }}\n\n\
          fn checks() -> &'static [Check<Machine>] {{ crate::checks::CHECKS }}\n\n\
-         {draws}\n\n{call}\n\n{} }}",
+         {draws}\n\n{call}\n\n{} {} }}",
         declared("world", &digest),
+        crate::contract::hook(cx).unwrap_or_default(),
         crate::kernel::hooks(cx)
     ));
     out.extend(pairs(cx));

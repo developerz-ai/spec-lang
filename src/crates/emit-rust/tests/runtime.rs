@@ -175,6 +175,7 @@ const fn law(
 ) -> LawDecl<Counter> {
     LawDecl {
         name,
+        given: &[],
         traced: &[0],
         start: &[0],
         whole_decides: false,

@@ -513,6 +513,42 @@ pub fn of_size(xs: List[Int]) -> Bool = if 1 <= xs.size <= 3 then true else fals
 pub fn between_calls(xs: List[Int]) -> Int = if low(xs[0]) <= low(xs[0] + 1) <= low(3) then 1 else 2;
 "#;
 
+/// Contracts of a `fn`, of a rule that gives nothing, of one that a trace draws and of a place that is lent; a law from a
+/// given world.
+const OWED: &str = "state level: 0..=9 = 0;
+state seen: List[Text];
+
+@pre(xs.size > 0, xs.all(it != \"\"))
+@post(result in old(xs))
+pub fn longest(xs: List[Text]) -> Text = xs.max(it.size);
+
+@pre(by > 0)
+@guard(level + by <= 9 else Full)
+@post(level == old(level) + by, seen.last == name)
+rule fill(by: 0..=2, name: Text) = {
+  level = level + by;
+  if name == \"\" { fail NoName; }
+  seen.push(name);
+}
+
+@post(n == old(n) + 1, result == seen.size)
+rule counted(n: mut Int) -> Int = {
+  n = n + 1;
+  return seen.size;
+}
+
+test it_counts = {
+  var n = 1;
+  counted(mut n) -> 0;
+  fill(2, name: \"a\");
+  assert n == 2 and longest([\"a\", \"bc\"]) == \"bc\";
+}
+
+@given(it_counts)
+law never_less(t: Trace[fill], name: Text) =
+  t.states.all(w => w.level >= 2) and t.steps.all(s => not s.event.is(fill(0, name)));
+";
+
 #[test]
 fn what_is_printed_passes_the_linter() {
     let programs = [
@@ -524,6 +560,7 @@ fn what_is_printed_passes_the_linter() {
         ("sent", SENT),
         ("kept", KEPT),
         ("left_out", LEFT_OUT),
+        ("owed", OWED),
     ];
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
@@ -664,7 +701,9 @@ fn an_executable_is_a_file_of_its_own() {
 fn what_a_foreign_body_gives_is_checked() {
     let more = "pub type Digit = Int where 0 <= self < 10;\n\
                 pub fn digit(n: Int) -> Digit = foreign rust \"cli#digit\";\n\
-                pub fn plain(n: Int) -> Int = foreign rust \"cli#plain\";\n";
+                pub fn plain(n: Int) -> Int = foreign rust \"cli#plain\";\n\
+                @pre(n > 0)\n@post(result > old(n))\n\
+                pub fn more(n: Int) -> Int = foreign rust \"cli#more\";\n";
     let files = PRINTER.app(&todo_with("todo", more), "TodoRust").unwrap_or_else(|ds| panic!("{ds:?}"));
     let printed = text(&files, "src/todo/more.rs").unwrap_or_default();
     for (name, checked) in [("digit", true), ("plain", false)] {
@@ -672,6 +711,11 @@ fn what_a_foreign_body_gives_is_checked() {
         assert!(body.contains(&format!("crate::libs::cli::call({:?}", name)), "{body}");
         assert_eq!(body.contains("crate::conform::"), checked, "{body}");
     }
+    let more = function(printed, "more");
+    let order =
+        ["contract::pre(n > 0", "let tmp_old1: Int = n;", "let result: Int = ", "contract::post(result > tmp_old1"];
+    let places: Vec<Option<usize>> = order.iter().map(|part| more.find(part)).collect();
+    assert!(places.is_sorted() && places.iter().all(Option::is_some), "{places:?} in {more}");
 }
 
 const COUNTED: &str = r"
