@@ -2,7 +2,7 @@
 
 use crate::node::*;
 use crate::program::*;
-use crate::{DTy, LTy, Lir, Prim, names};
+use crate::{DTy, LTy, Lir, Prim, names, walk};
 use spec_lang_ir::{FnId, ModuleId, NONE_TAG, RuleId, RuleKind, SOME_TAG, StateId, TypeId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -270,6 +270,24 @@ impl Making<'_> {
 
     pub(super) fn at(&mut self, span: Span, strategy: &str) -> At {
         At { span, via: self.lir.via(Via::default(), strategy) }
+    }
+
+    /// A function that no module of the program declares, `next_every` of core, becomes one of the kernel, with all that
+    /// it calls: a backend prints nothing else that core has.
+    pub(super) fn adopt(&mut self, f: FnId, at: At) {
+        let of = self.lir.func(f).info.module;
+        if self.lir.modules.iter().skip(1).any(|m| m.id == of) {
+            return;
+        }
+        let name = self.lir.func(f).info.name.clone();
+        let mut calls = Vec::new();
+        self.lir.func(f).body.expr().into_iter().for_each(|body| {
+            walk::exprs(body, &mut |e| {
+                calls.extend(if let ExprKind::CallFn { func, .. } = e.kind { Some(func) } else { None })
+            });
+        });
+        self.lir.fns[f.index()].info = self.info(at, &name);
+        calls.into_iter().for_each(|f| self.adopt(f, at));
     }
 
     fn info(&mut self, at: At, name: &str) -> Info {

@@ -20,6 +20,7 @@ pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
             | ir::DeclRef::State(_)
             | ir::DeclRef::Fn(_)
             | ir::DeclRef::Rule(_)
+            | ir::DeclRef::Event(_)
             | ir::DeclRef::Test(_)
             | ir::DeclRef::Law(_)
             | ir::DeclRef::App(_)
@@ -29,7 +30,7 @@ pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
             ir::DeclRef::Note(_) => continue,
             // Each use of it is among the declarations.
             ir::DeclRef::Kind(_) => continue,
-            ir::DeclRef::Event(_) | ir::DeclRef::Flow(_) | ir::DeclRef::Device(_) => {
+            ir::DeclRef::Flow(_) | ir::DeclRef::Device(_) => {
                 let form = format!("kind `{}`", prog.kind_of(d));
                 out.push(Diag::unsupported(info.name_span, form).with_decl(prog.qualified(info)));
             }
@@ -148,7 +149,7 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         result: _,
         result_own,
         access,
-        idempotent,
+        idempotent: _,
         pre,
         guards,
         body: _,
@@ -169,7 +170,6 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         access.iter().chain(guards).find(|g| !g.error.args.is_empty()).map(|g| g.error.error.span),
         "the data of a guard's error",
     )?;
-    none(idempotent.as_ref().map(|e| e.span), "`@idempotent`")?;
     none(retry.first().map(|r| r.span), "`@retry`")?;
     none(entry_moves.first().map(|m| m.place.span), "a move of a `flow`")?;
     cost(budget)

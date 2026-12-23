@@ -1,11 +1,12 @@
 //! Types, claims, constants, states, functions and rules.
 
 use super::{Code, Lowerer, R, refuse};
+use crate::expand::Tick;
 use crate::node::{Expr, ExprKind, Via};
 use crate::program::*;
 use crate::ty::{ClaimId, LTy};
 use spec_lang_ir as ir;
-use spec_lang_ir::{ConstId, FnId, RuleId, StateId, TypeId};
+use spec_lang_ir::{ConstId, EventId, FnId, RuleId, StateId, TypeId};
 
 /// Fields of a record or variant: types, checks and defaults (closed expressions).
 fn fields<'p>(low: &mut Lowerer<'p>, decl: &str, fs: &'p [ir::Field]) -> R<Vec<Field>> {
@@ -123,6 +124,15 @@ pub(super) fn params<'p>(t: &mut Code<'_, 'p>, ps: &'p [ir::Param]) -> R<Vec<Par
     Ok(out)
 }
 
+pub(super) fn lower_event(low: &mut Lowerer<'_>, id: EventId) -> R<Event> {
+    let d = low.prog.event(id);
+    refuse::declaration(&d.info)?;
+    refuse::params(&d.params)?;
+    let info = low.info(&d.info);
+    let params = params(&mut Code::new(low, info.qualified.clone()), &d.params)?;
+    Ok(Event { info, params, listeners: d.listeners.clone() })
+}
+
 fn extern_of(f: &ir::Foreign, uses: &[String]) -> Extern {
     let (library, symbol) = match f.symbol.split_once('#') {
         Some((l, s)) => (l.to_string(), s.to_string()),
@@ -198,6 +208,7 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
     let info = low.info(&d.info);
     let mut t = Code::new(low, info.qualified.clone());
     let params = params(&mut t, &d.params)?;
+    let replay = d.idempotent.as_ref().map(|key| t.expr(key)).transpose()?.map(|key| Replay { key });
     let mut guards = Vec::new();
     let written: Vec<&ir::Guard> = d.guards.iter().collect();
     // No clause of `@access` sees what another binds.
@@ -217,7 +228,20 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
             })
         })
     })?;
-    let triggers = d.triggers.iter().map(crate::manifest_of::trigger).collect::<R<_>>()?;
+    let mut triggers = Vec::new();
+    for word in &d.triggers {
+        match word {
+            // Its event has it among its listeners.
+            ir::Trigger::Event { .. } => {}
+            ir::Trigger::Word { word, timer: None } => triggers.push(crate::manifest_of::note(word)?),
+            // The kernel calls the rule.
+            ir::Trigger::Word { timer: Some(timer), .. } => {
+                let next = t.low.fn_instance(timer.next, Vec::new());
+                let args = t.exprs(&timer.args)?;
+                t.low.ticks.push(Tick { rule: id, next, args });
+            }
+        }
+    }
     // `refuse::rule` lets through nothing that would fill the empty ones.
     Ok(Rule {
         info,
@@ -226,7 +250,7 @@ pub(super) fn lower_rule(low: &mut Lowerer<'_>, id: RuleId) -> R<Rule> {
         result_check,
         kind: d.kind,
         guards,
-        replay: None,
+        replay,
         pre: Vec::new(),
         body,
         post: Vec::new(),

@@ -61,7 +61,7 @@ module Spec
     else
       kind = value.class
       if kind.respond_to?(:spec_name) then "#{kind.spec_name}(#{show_fields(kind.field_names, value.deconstruct, kind.field_types)})"
-      elsif kind.respond_to?(:states) then "World(#{kind.states.zip(value.deconstruct).map { |s, x| "#{s.name}: #{show(x, s.type)}" }.join(", ")})"
+      elsif kind.respond_to?(:states) then show_world(kind.states.zip(value.deconstruct))
       elsif value.respond_to?(:exclude_end?) then show_range(value, type)
       else value.inspect
       end
@@ -73,6 +73,12 @@ module Spec
   end
 
   def self.show_reply(reply, result) = reply.is_a?(Ok) ? "Ok(#{show(reply.value, result)})" : show(reply)
+
+  # What a program cannot see is no part of its world.
+  def self.show_world(states)
+    seen = states.reject { |state, _| state.hidden? }
+    "World(#{seen.map { |state, x| "#{state.name}: #{show(x, state.type)}" }.join(", ")})"
+  end
 
   # The first field by position, the rest by name.
   def self.show_fields(names, values, types)

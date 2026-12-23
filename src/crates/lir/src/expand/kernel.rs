@@ -229,6 +229,7 @@ enum Falls<'p> {
 
 /// The timers of a program: `List[Time]`, when each is due next.
 fn timers(m: &mut Making<'_>, at: At, clock: Clock, timers: Vec<Tick>) -> (StateId, Vec<Timer>, RuleId) {
+    timers.iter().for_each(|t| m.adopt(t.next, at));
     let ty = LTy::list(LTy::Time);
     let next = |t: &Tick, after: Expr| {
         at.call_fn(t.next, std::iter::once(after).chain(t.args.iter().cloned()).collect(), LTy::Time)
@@ -261,16 +262,17 @@ fn due(
     places: &[Places],
     runs: &[Runs],
 ) -> (FnId, Vec<Fall>) {
-    let place_of = |r: RuleId| m.lir.rule(r).info.span;
-    let modules = |span: spec_lang_syntax::Span| (span.file, span.lo);
+    // The order of the source: modules, then where each stands.
+    let place_of = |r: RuleId| (m.lir.rule(r).info.module, m.lir.rule(r).info.span.lo);
     let mut all: Vec<_> = Vec::new();
     for (r, _) in (0..).map(RuleId).zip(&m.lir.rules) {
         let mine = timers.iter().enumerate().filter(|(_, t)| t.rule == r);
-        all.extend(mine.map(|(i, _)| (modules(place_of(r)), Falls::Timer(i))));
+        all.extend(mine.map(|(i, _)| (place_of(r), Falls::Timer(i))));
         let mine = runs.iter().enumerate().filter(|(_, x)| x.task == r && x.sleeps);
-        all.extend(mine.map(|(i, _)| (modules(place_of(r)), Falls::Wake(i))));
+        all.extend(mine.map(|(i, _)| (place_of(r), Falls::Wake(i))));
     }
-    all.extend(flows::deadlines(m.lir, places).into_iter().map(|d| (modules(d.edge.span), Falls::Deadline(d))));
+    let deadlines = flows::deadlines(m.lir, places).into_iter();
+    all.extend(deadlines.map(|d| ((m.lir.flow(d.places.flow).info.module, d.edge.span.lo), Falls::Deadline(d))));
     all.sort_by_key(|(at, _)| *at);
 
     let variants = all.iter().enumerate().map(|(n, (_, f))| match f {

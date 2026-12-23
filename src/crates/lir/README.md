@@ -63,11 +63,11 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 | Where | What |
 |---|---|
 | `LTy`, `DTy` | `Id Date Url Token Regex Bytes Data`; as declared, also `Len`. `Id` and `Date` are whole numbers at run time, as `Time`, `Decimal` and `Word` are: the type is what `show`, `conform` and a draw go by |
-| `ExprKind` | `Bytes Project` · `Emit Start`, which `expand` takes away · of a task `Step Look All Race` · `Engine` (tests of the clock, faults, chance) · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
+| `ExprKind` | `Bytes Project` · `Start`, which `expand` takes away as it does `Emit` · of a task `Step Look All Race` · `Engine` of a task, an outage, an `Id` or a token · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
 | `Place` | `PlaceStep::ArrayIndex` |
-| `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `replay` and `task` of a rule; `Body::Machine`, `Body::Template` |
+| `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; `labels`; the `role` and `level` of a state |
-| `Lir` | `events`, `flows`, and `kernel`, which `expand` makes of them ("In the LIR") · `durations`, `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
+| `Lir` | `flows` · `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
 | `Test`, `Law` | `Given::{Place, Do}`: a place inside a state, a call · a law with deadlines, a crash, `eventually` |
 
 `plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. `needs` finds them in what an app reaches, listeners and started tasks included; the checks of a program need nothing. No source lowers to a program with a need yet, so a refusal is `E-UNSUPPORTED`, and `E-PLAN-REFUSED` stays reserved in `codes.md` until one does.
@@ -523,6 +523,7 @@ One `below(sum of the weights)` chooses; where only a call is possible nothing i
 | a flow | after each write that can move it, a call of a rule `.._moved` or `.._changed` with what the tags were before; a rule for its deadlines |
 | `@retry`, `exhausted`, the runs, the journal | tables and rules per task |
 | the body of a task | the same body, its steps in `Step`, its reads of state in `Look`, an `all` or a `race` as it is; a guard that reads anything is one `Look`. An argument of a step stands before it in a `let`, so no step is inside another |
+| a timer | a rule of the kernel that says when it is due next. The function its note names, `next_every` of core, is the kernel's then: no backend prints core. The rule it calls takes the default of each parameter |
 | `Law.traced`, `Law.start_rules` | only what a trace calls itself; `Law.fires` are its timers; `Law.caused` has the rules of deadlines and `core.crash` too |
 
 Not as code, for a runtime: `Step`, `Look`, `All`, `Race`; `Engine` for chance (`Id.fresh`, `random.*`) and for what only a test says (`clock.at`, `clock.advance`, `tasks.drain`, `random.seed`, `store.conflict`, `net.*`, `crash`); and what comes next.
@@ -796,6 +797,6 @@ Two mutants of the todo program (`next_no = no`, a misspelt `!high`) fail the sa
 - `Int` is `i128` in the evaluator, like the engine; the language's is unbounded.
 - The evaluation budget counts differently from the engine's.
 - A pretend arm is one expression, so an operation that a pretend must keep and answer cannot be written: `vectors/libs/wire` has one that keeps and one that answers. A library that needs both in one call waits for the grammar.
-- "The world" is judged against `vectors/model.py`, not against the engine, and no source lowers to it yet: on the 245 checks of `vectors/world`, and as of 2026-12-22 on 6,723 checks of 249 programs that `wild.py` drew (`7000 7300 3` and `7300 7500 3`: three seeds, one trace for each law). Programs drawn before had found two mistakes in this crate and one in the model. The model is by the author of the text, so what both misread is not found.
+- "The world" is judged against `vectors/model.py`, the programs built from data and, but for the ten with a form that is not lowered yet, from their source (`tests/world.rs` names those): on the 245 checks of `vectors/world`, and as of 2026-12-22 on 6,723 checks of 249 programs that `wild.py` drew (`7000 7300 3` and `7300 7500 3`: three seeds, one trace for each law). Programs drawn before had found two mistakes in this crate and one in the model. The model is by the author of the text, so what both misread is not found.
 - Only the programs of `src/corpus` and the two POCs were judged; another program may find a lowering the corpus does not.
 - The checklist above was written before the four printers and is kept true by them; no fifth language has tried it.

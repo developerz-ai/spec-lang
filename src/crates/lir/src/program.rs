@@ -465,7 +465,7 @@ pub struct Rule {
     /// As [`Func::olds`].
     pub olds: Vec<(String, Expr)>,
     pub uses: Vec<String>,
-    /// `@on(...)` as data: `cli("add")`, `tick(60Hz)`.
+    /// `@on(...)` as data: `cli("add")`. An event has the rule among its listeners, and a timer is the kernel's.
     pub triggers: Vec<Note>,
     pub budget: Budget,
     /// What makes it a task.

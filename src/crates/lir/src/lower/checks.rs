@@ -1,12 +1,13 @@
 //! Tests, laws, and the list of checks in the order `spec-lang test` runs them.
 
 use super::{Code, Lowerer, R, decls, refuse};
-use crate::node::{Place, PlaceRoot};
+use crate::node::{ExprKind, Place, PlaceRoot};
 use crate::program::*;
+use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::laws::{binds_stored, narrowing, start_rules, whole_decides};
-use spec_lang_ir::{DeclRef, LawId, Mentions, TestId, mentions};
+use spec_lang_ir::{DeclRef, EngineOp, LawId, Mentions, TestId, mentions};
 
 pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     let prog = low.prog;
@@ -41,7 +42,13 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
                 Given::Place { place, value: Code::new(low, info.qualified.clone()).expr(value)? }
             }
             ir::Given::Test { test, .. } => Given::Test(*test),
-            ir::Given::Do { span, .. } => return Err(Diag::unsupported(*span, "a call in `@given`")),
+            ir::Given::Do { call, span } => {
+                let call = Code::new(low, info.qualified.clone()).expr(call)?;
+                let ExprKind::Engine { op: EngineOp::ClockAt | EngineOp::RandomSeed, .. } = call.kind else {
+                    return Err(Diag::unsupported(*span, "a call in `@given`"));
+                };
+                Given::Do(call)
+            }
             ir::Given::Install { pretend, args, .. } => {
                 let mut told = Vec::new();
                 for a in args.iter() {
@@ -73,6 +80,8 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     let rules = || traced.map(|(_, set)| set.rules.clone()).unwrap_or_default();
     let mut t = Code::new(low, info.qualified.clone());
     let params = decls::params(&mut t, &d.params)?;
+    let steps = traced.and_then(|(i, _)| params.get(i)).map(|p| &p.ty);
+    let caused = if let Some(LTy::Trace(rules)) = steps { rules.clone() } else { Vec::new() };
     let body = t.expr(&d.body)?;
     Ok(Law {
         info,
@@ -84,11 +93,11 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         whole_decides: whole_decides(prog, id),
         starts_under: narrowing(prog, id),
         binds_stored: binds_stored(prog, id),
-        // A rule causes no other: nothing here waits, falls due or can be cut short.
-        caused: rules(),
+        caused,
+        // Nothing here falls due or can be cut short.
         deadlines: Vec::new(),
         crash: false,
-        timed: false,
+        timed: traced.is_some_and(|(_, set)| prog.is_timed(set)),
         horizon: None,
         eventually: false,
         body,

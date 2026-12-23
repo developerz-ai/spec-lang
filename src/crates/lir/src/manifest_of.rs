@@ -12,15 +12,6 @@ pub(crate) fn note(n: &ir::NoteUse) -> Result<Note, Diag> {
     Ok(Note { library: n.library.clone(), name: n.name.clone(), args: args(&n.args, n.span)? })
 }
 
-/// What calls a rule from outside.
-pub(crate) fn trigger(t: &ir::Trigger) -> Result<Note, Diag> {
-    match t {
-        ir::Trigger::Word { word, timer: None } => note(word),
-        ir::Trigger::Word { word, timer: Some(_) } => Err(Diag::unsupported(word.span, "a trigger that is a timer")),
-        ir::Trigger::Event { span, .. } => Err(Diag::unsupported(*span, "a trigger that is an event")),
-    }
-}
-
 fn args(all: &[ir::NoteArg], span: Span) -> Result<Vec<NoteArg>, Diag> {
     all.iter()
         .map(|a| {

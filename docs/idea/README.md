@@ -65,7 +65,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `task`: its steps, `start`, `all`, `race` with `timeout`; the engine runs it, the printers refuse it | yes | world-task-steps, world-all-race |
 | a task that calls one with a key or with tries of its own | refused | E-UNSUPPORTED/task-in-task |
 | a call of a `task` in a test while the run of its key waits for its next try | refused | E-UNSUPPORTED/call-of-a-waiting-run |
-| `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; the engine runs it, the printers refuse it | yes | world-events |
+| `event`: `emit`, delivery after the commit, late, again and overtaken in a trace; C++ refuses it | yes | world-events |
 | `flow` with `@edge`, `via:` and `by:`; the engine runs it, the printers refuse it | yes | access-flow-edges |
 | `after:` on an `@edge`; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/edge-after, E-UNSUPPORTED/flow-in-a-list |
 | `kind`: a library's, or of a module of the program | yes | vocab-errors, vocab-own-kind |
@@ -87,12 +87,12 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@given` a pretend, told how to behave; Ruby prints it, the other printers refuse it | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | `@on` an event, its parameters by name | yes | world-events |
-| `@on(every(..))`, `@on(tick(..))` without a library; the engine runs them, the printers refuse them | yes | world-timers |
+| `@on(every(..))`, `@on(tick(..))` without a library; C++ refuses them | yes | world-timers |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
 | `@pre` `@post` | refused | E-UNSUPPORTED/note-pre, E-UNSUPPORTED/note-post |
 | `@within(d, over: stop)`, `over: refuse`, on a `task`; the engine runs it, the printers refuse it | yes | world-crash |
 | `@within` that only reports, or on a `rule` or `fn`; `@alloc` | refused | E-UNSUPPORTED/within-reports, E-UNSUPPORTED/note-within, E-UNSUPPORTED/note-alloc |
-| `@idempotent`; the engine runs it, the printers refuse it | yes | world-idempotent, world-retry |
+| `@idempotent`; C++ refuses it, and all printers do on a `task` | yes | world-idempotent, world-retry |
 | `@retry` on a `task`; the engine runs it, the printers refuse it | yes | world-retry |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
@@ -111,7 +111,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `now()`, `clock.at`, `clock.advance`; the engine runs them, the printers refuse them | yes | world-clock |
 | `Id[T]`, `Id(1)` in tests and constants | yes | types-ids |
 | `Id.fresh()` | refused | E-UNSUPPORTED/id-fresh |
-| `random.int`, `random.seed`, and in a test `store.conflict`; the engine runs them, the printers refuse them | yes | world-random |
+| `random.int`, `random.seed`, and in a test `store.conflict`; C++ refuses them | yes | world-random |
 | `random.token` | refused | E-UNSUPPORTED/core-token |
 | `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%`; TypeScript refuses them | yes | num-money |
 | `Float`, `sqrt`; TypeScript refuses them | yes | num-float |
@@ -147,7 +147,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | table, property, scenario, nested context | yes | f20-conditions-logic, f29-properties, f28-scenarios, f27-given-chains |
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
 | a `law` over two traces | refused | E-TYPE-MISMATCH/law-over-two-traces |
-| time that passes in a trace, `at` of a step; the engine runs it, the printers refuse it | yes | world-clock, world-timers |
+| time that passes in a trace, `at` of a step; C++ refuses it | yes | world-clock, world-timers |
 | `crash`, `net.drop`, `net.duplicate`, `tasks.drain`, `tasks.dead`; the engine runs them, the printers refuse them | yes | world-crash, world-retry |
 | `@given` on a law | refused | E-UNSUPPORTED/given-on-a-law |
 | `t.eventually`, `t.within`; `at` of a state of a trace; the engine runs them, the printers refuse them | yes | world-liveness |

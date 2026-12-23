@@ -179,7 +179,10 @@ impl<'l> Machine<'l> {
 
     /// The step of a trace that a call was.
     pub(super) fn happened(&mut self, rule: RuleId, args: Vec<Value<'l>>, reply: &Reply<'l>) {
-        let now = self.now();
+        if self.around.traced.is_none() {
+            return;
+        }
+        let (now, world) = (self.now(), self.seen());
         let result = self.lir.result_type;
         let Some(traced) = &mut self.around.traced else { return };
         let (tag, v) = match reply {
@@ -190,7 +193,7 @@ impl<'l> Machine<'l> {
             event: Rc::new(Event { rule, args }),
             reply: Value::Variant(result, tag, Rc::new(vec![v])),
             at: now,
-            world: self.world.clone(),
+            world,
         });
     }
 
@@ -347,7 +350,7 @@ impl<'l> Machine<'l> {
                 let timer = &k.timers[*i as usize];
                 self.joined(timer.fired, Vec::new())?;
                 if let Some(t) = k.runs.iter().find(|t| t.task == timer.rule) {
-                    self.begin(t, Vec::new())?.ok();
+                    self.begin(t, vec![None; self.lir.rule(timer.rule).params.len()])?.ok();
                 } else {
                     self.fire(timer.rule)?;
                 }
@@ -386,7 +389,8 @@ impl<'l> Machine<'l> {
     fn fire(&mut self, r: RuleId) -> Halted<'l, ()> {
         let before = if self.around.traced.is_some() { Some((self.seen(), self.ready()?.len())) } else { None };
         let steps = self.around.traced.as_ref().map_or(0, |t| t.log.len());
-        let given = self.outcome(r, Vec::new())?;
+        // Each parameter takes its default.
+        let given = self.outcome(r, vec![None; self.lir.rule(r).params.len()])?;
         if given.is_ok()
             && let Some((seen, ready)) = before
             && seen == self.seen()

@@ -23,7 +23,7 @@ use crate::prim::Prim;
 use crate::program::{Body, Contract, Field, Guard, Lir, Param, TypeDecl, TypeDef};
 use crate::ty::{ClaimId, DTy, LTy};
 use crate::walk;
-use spec_lang_ir::{FnId, HandlerId, RuleId, RuleKind, TypeId};
+use spec_lang_ir::{EngineOp, FnId, HandlerId, RuleId, RuleKind, TypeId};
 use std::collections::BTreeSet;
 
 /// The facts of one program. The public tables are indexed by id; an entry is what evaluating the declaration can do:
@@ -42,6 +42,8 @@ pub struct Facts {
     applied: Effects,
     /// What a node nobody has looked into may do.
     anything: Effects,
+    /// A check of the program makes commits lose (`store.conflict`), so any call of a rule may be one that gives up.
+    contended: bool,
     trivial: Vec<bool>,
     boxed: BTreeSet<(TypeId, u32, u32)>,
     types: Vec<TypeFacts>,
@@ -81,11 +83,15 @@ impl Facts {
             ops: lir.handlers.iter().map(|h| vec![Effects::default(); h.ops.len()]).collect(),
             applied: Effects::default(),
             anything: Effects::anything(lir),
+            contended: false,
             trivial: types::trivial(lir),
             boxed: types::boxed(lir),
             types: lir.types.iter().map(TypeFacts::of).collect(),
             commits: Vec::new(),
         };
+        walk::program_exprs(lir, &mut |e| {
+            f.contended |= matches!(e.kind, ExprKind::Engine { op: EngineOp::StoreConflict, .. });
+        });
         while f.pass(lir) {}
         f.commits = lir.rules.iter().map(|r| commit::of(&f, r)).collect();
         f
@@ -402,7 +408,12 @@ impl Facts {
                 }
             }
             ExprKind::CallFn { func, .. } => fx = called(&self.fns[func.index()], Callee::Fn(*func)),
-            ExprKind::CallRule { rule, .. } => fx = called(&self.rules[rule.index()], Callee::Rule(*rule)),
+            ExprKind::CallRule { rule, .. } => {
+                fx = called(&self.rules[rule.index()], Callee::Rule(*rule));
+                if self.contended {
+                    fx.fail("Contended");
+                }
+            }
             ExprKind::Effect { handler, op, .. } => {
                 fx = self.op(*handler, *op);
                 fx.outside = true;

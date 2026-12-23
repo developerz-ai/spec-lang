@@ -15,13 +15,16 @@ mod pattern;
 mod refuse;
 mod stmt;
 
+use crate::eval::value::Value;
+use crate::eval::{Env, Machine};
+use crate::expand::{Tick, expand};
 use crate::node::Via;
 use crate::program::*;
 use crate::ty::{ClaimId, DTy, LTy};
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::num::F64;
-use spec_lang_ir::{ConstId, DeclRef, FnId, RangeTy, RuleId, StateId, Ty, TyArg};
+use spec_lang_ir::{ConstId, DeclRef, EventId, FnId, RangeTy, RuleId, StateId, Ty, TyArg};
 use spec_lang_types::{Checked, TypeArg, Typed};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,6 +47,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         instances: Instances::default(),
         targs: Vec::new(),
         flat: flat_names(prog),
+        ticks: Vec::new(),
     };
     let own = prog.core.ids;
     let mut types = each(&mut errors, own.first_type.index(), |i| decls::lower_type(&mut low, ir::TypeId(i)));
@@ -51,6 +55,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     let states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
     let mut fns = each(&mut errors, own.first_fn.index(), |i| decls::lower_fn(&mut low, FnId(i)));
     let rules = each(&mut errors, own.first_rule.index(), |i| decls::lower_rule(&mut low, RuleId(i)));
+    let events = each(&mut errors, prog.events.len(), |i| decls::lower_event(&mut low, EventId(i)));
     let handlers =
         each(&mut errors, own.first_handler.index(), |i| handlers::lower_handler(&mut low, ir::HandlerId(i)));
     // An arm takes what its operation does, so a handler that did not lower leaves its pretends unread.
@@ -99,6 +104,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         });
         return Err(errors);
     }
+    let ticks = std::mem::take(&mut low.ticks);
     let mut lir = Lir {
         modules: prog
             .modules
@@ -123,8 +129,8 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         apps: Vec::new(),
         handlers,
         pretends,
+        events,
         // The lowering takes no form yet that would fill these.
-        events: Vec::new(),
         flows: Vec::new(),
         kernel: None,
         durations: Vec::new(),
@@ -136,6 +142,10 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), from: l.from.clone() }).collect(),
         sources: copy_sources(&prog.sources),
     };
+    expand(&mut lir, ticks)?;
+    if lir.laws.iter().any(|l| l.timed) {
+        lir.durations = durations(prog, &lir);
+    }
     crate::names::instances(&mut lir);
     let facts = crate::facts::Facts::of(&lir);
     let mut errors = Vec::new();
@@ -151,6 +161,20 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     crate::facts::bounds::mark(&mut lir);
     crate::trust::trust(&mut lir);
     Ok(lir)
+}
+
+/// The lengths of time a trace may let pass (`README.md`, Lengths). A constant without a value fails where it is read.
+fn durations(prog: &ir::Program, lir: &Lir) -> Vec<i128> {
+    let mut all = prog.lengths();
+    all.insert(0);
+    if let Ok(mut m) = Machine::new(lir) {
+        let own = prog.own().filter_map(|d| if let DeclRef::Const(c) = d { Some(lir.constant(c)) } else { None });
+        all.extend(own.filter_map(|c| match m.eval(&mut Env::default(), &c.value) {
+            Ok(Value::Time(t)) => Some(t),
+            _ => None,
+        }));
+    }
+    all.into_iter().collect()
 }
 
 /// The program's files again, for [`Lir::sources`].
@@ -203,6 +227,8 @@ pub(crate) struct Lowerer<'p> {
     pub(crate) instances: Instances,
     /// What the type parameters of the declaration being lowered stand for; none of a generic one, which is no body.
     pub(crate) targs: Vec<TypeArg>,
+    /// The triggers met so far that fall due by themselves.
+    pub(crate) ticks: Vec<Tick>,
     /// What a part of a use of a kind is called, `Taken.status`, as one word: `Taken_status`.
     flat: BTreeMap<(ir::ModuleId, &'p str), String>,
 }

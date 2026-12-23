@@ -29,10 +29,12 @@ pub(super) fn order(p: &Program) -> Vec<DeclRef> {
     out
 }
 
-/// What the program and its libraries declare, and what the words of a library are made of.
+/// What the program and its libraries declare, and what the words of a library are made of. The toolchain performs core,
+/// but for the functions that say when a timer is due.
 fn declared(p: &Program) -> impl Iterator<Item = DeclRef> {
-    // Module 0 is core, which the toolchain performs.
-    p.own().chain(p.modules.iter().skip(1).flat_map(|m| m.words.decls.iter().copied()))
+    let timers = p.timers().into_iter().map(|(_, _, t)| DeclRef::Fn(t.next)).filter(|d| p.is_core(p.info(*d)));
+    let words = p.modules.iter().skip(1).flat_map(|m| m.words.decls.iter().copied());
+    p.own().chain(words).chain(timers.collect::<BTreeSet<_>>())
 }
 
 /// The body that gives the result of `d`, when no type is written for it.

@@ -9,7 +9,7 @@ use crate::prim::Prim;
 use crate::ty::LTy;
 use spec_lang_ir as ir;
 use spec_lang_ir::num::Num;
-use spec_lang_ir::{BinOp, Callee, CmpOp, ExprKind as K, InterpPart, LambdaBody as IrBody, UnOp};
+use spec_lang_ir::{BinOp, Callee, CmpOp, EngineOp, ExprKind as K, InterpPart, LambdaBody as IrBody, UnOp};
 use spec_lang_syntax::Span;
 use spec_lang_types::ElseKind;
 
@@ -159,17 +159,15 @@ impl<'p> Code<'_, 'p> {
                 let ty = self.ty(e)?;
                 ExprKind::Block(self.value_block(b, ty)?)
             }
-            K::EffectRead(x) => {
-                self.in_the_lir(*x, span)?;
-                ExprKind::EffectRead { handler: x.handler, op: x.op, name: prog.effect_name(*x) }
-            }
+            K::EffectRead(x) if let Some(op) = self.engine(*x, span)? => ExprKind::Engine { op, args: Vec::new() },
+            K::EffectRead(x) => ExprKind::EffectRead { handler: x.handler, op: x.op, name: prog.effect_name(*x) },
+            K::Emit { event, args } => ExprKind::Emit { event: *event, args: self.args(args)? },
             K::Hole { name, .. } => ExprKind::Hole(name.clone()),
             K::Quant(..)
             | K::Lit(_)
             | K::Generic(_)
             | K::ArrayFill(_)
             | K::Old(_)
-            | K::Emit { .. }
             | K::Start { .. }
             | K::All { .. }
             | K::Race { .. }
@@ -257,13 +255,21 @@ impl<'p> Code<'_, 'p> {
         self.by_place(args.len(), &written)
     }
 
-    /// What core declares is not in the LIR.
-    fn in_the_lir(&self, x: ir::Effect, span: Span) -> R<()> {
+    /// What the kernel performs of `x`: the handlers of core are not in the LIR.
+    fn engine(&self, x: ir::Effect, span: Span) -> R<Option<EngineOp>> {
         let prog = self.low.prog;
-        if prog.is_core(&prog.handler(x.handler).info) {
-            return Err(self.unsupported(span, format!("`{}`", prog.effect_name(x))));
+        match prog.effect_op(x).and_then(|o| o.native) {
+            None => Ok(None),
+            Some(
+                op @ (EngineOp::ClockNow
+                | EngineOp::ClockAt
+                | EngineOp::ClockAdvance
+                | EngineOp::RandomInt
+                | EngineOp::RandomSeed
+                | EngineOp::StoreConflict),
+            ) => Ok(Some(op)),
+            Some(_) => Err(self.unsupported(span, format!("`{}`", prog.effect_name(x)))),
         }
-        Ok(())
     }
 
     /// The declared type that `e` is of.
@@ -281,6 +287,11 @@ impl<'p> Code<'_, 'p> {
             Callee::Rule(r) => Some(&prog.rule(r).info),
             _ => None,
         };
+        if let Callee::Fn(f) = callee
+            && let Some(op) = asks(prog, f)
+        {
+            return Ok(ExprKind::Engine { op, args: Vec::new() });
+        }
         if let Some(info) = info.filter(|info| prog.is_core(info)) {
             return Err(self.unsupported(span, format!("`{}`", info.name)));
         }
@@ -306,7 +317,7 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::Construct { ty: self.named(e)?, tag: Some(tag), args: self.args(args)? }
             }
             Callee::Effect(x) => {
-                self.in_the_lir(x, span)?;
+                let engine = self.engine(x, span)?;
                 let ps = prog.effect_op(x).and_then(|o| o.params.as_deref()).unwrap_or(&[]);
                 let mut given = Vec::new();
                 for (a, p) in args.iter().zip(ps) {
@@ -316,7 +327,10 @@ impl<'p> Code<'_, 'p> {
                     };
                     given.push(self.expr(a)?);
                 }
-                ExprKind::Effect { handler: x.handler, op: x.op, name: prog.effect_name(x), args: given }
+                match engine {
+                    Some(op) => ExprKind::Engine { op, args: given },
+                    None => ExprKind::Effect { handler: x.handler, op: x.op, name: prog.effect_name(x), args: given },
+                }
             }
             Callee::Word(w) => self.of_word(w, false, args, span)?,
             Callee::OnType(w, ir::OnType::Wrap) => self.of_word(w, true, args, span)?,
@@ -367,6 +381,13 @@ impl<'p> Code<'_, 'p> {
         }
         Ok(ExprKind::Compare { first: Box::new(head), links })
     }
+}
+
+/// What a `fn` of core asks the kernel that does nothing else: `now()` is `clock.now`.
+fn asks(prog: &ir::Program, f: ir::FnId) -> Option<EngineOp> {
+    let d = prog.func(f);
+    let ir::Body::Define(ir::Expr { kind: K::EffectRead(x), .. }) = &d.body else { return None };
+    prog.effect_op(*x).and_then(|o| o.native).filter(|_| prog.is_core(&d.info) && d.params.is_empty())
 }
 
 fn either(value: Expr, fallback: Expr, unwrap: bool) -> ExprKind {

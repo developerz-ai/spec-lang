@@ -180,6 +180,11 @@ law a_no_changes_nothing(t: Trace[pay | pay_twice]) =
   t.steps.all(s => s.event.is(pay(_, amount: _, by: _)) and s.reply.is(Err(_)) implies
     s.after == s.before);
 
+// What the kept replies are held in is no part of a world, not where it is compared nor where it is shown.
+law a_no_shows_nothing(t: Trace[pay | ticket]) =
+  t.steps.all(s => s.reply.is(Err(_)) implies "{s.before}" == "{s.after}")
+  and t.states.all("bank.balance: " in "{it}" and not ("kernel" in "{it}"));
+
 // False: a trace asks with a key and arguments it has used before, and the reply is an old one.
 law every_yes_pays(t: Trace[pay_twice]) =
   t.steps.all(s => s.event.is(pay_twice(_)) and s.reply.is(Ok(_)) implies

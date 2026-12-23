@@ -7,7 +7,7 @@
 //! or `Open`, `Some(1)`, `none`, a range `1..=5`, a failure `fail Name(data)`.
 
 use super::value::Value;
-use crate::program::{Lir, TypeDef};
+use crate::program::{Lir, StateRole, TypeDef};
 use spec_lang_ir::dim_text;
 use spec_lang_ir::num::{Dim, date_text, time_text};
 
@@ -120,8 +120,9 @@ fn write(lir: &Lir, v: &Value<'_>, out: &mut String) {
             out.push_str(&format!("{module}.{}({})", lir.written(&r.info), args.join(", ")));
         }
         Value::World(w) => {
-            let items =
-                w.iter().enumerate().map(|(i, x)| format!("{}: {}", lir.states[i].info.qualified, show(lir, x)));
+            // A kernel's states are no part of it.
+            let own = lir.states.iter().zip(w.iter()).filter(|(s, _)| s.role != StateRole::Kernel);
+            let items = own.map(|(s, x)| format!("{}: {}", s.info.qualified, show(lir, x)));
             list(items, "World(", ")", out);
         }
         Value::Step(s) => out.push_str(&format!("{} -> {}", show(lir, &s.event), show(lir, &s.reply))),
