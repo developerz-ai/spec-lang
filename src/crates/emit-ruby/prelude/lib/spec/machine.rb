@@ -25,6 +25,18 @@ module Spec
       @taken = 0
     end
 
+    # Another that stands in the same world, with every turn still to take.
+    def initialize_copy(source)
+      super
+      @taken = 0
+    end
+
+    # The world as the program sees it.
+    def seen = @world
+
+    # The time. Without a schedule nothing moves it.
+    def now = 0
+
     # One turn of a `while`, or one call of a function that can call itself: only there can a program run for ever.
     def turn
       @taken += 1

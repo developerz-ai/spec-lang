@@ -13,45 +13,42 @@ module Spec
 
       private
 
+      def given_machine
+        super.tap do |machine|
+          waits = machine.under_way - @law.caused
+          next if waits.empty?
+
+          raise Ended.new("E-OPEN", "`#{waits.first}` waits in the world of this `@given`, and the law does not trace it")
+        end
+      end
+
       def begun(start)
-        @machine = @suite.machine
+        @machine = @begin ? @begin.dup : @suite.machine
         Spec.on(@machine) do
           @machine.seed(Rng.seed_for(@config.seed, "#{@law.name}#world", @index))
           @machine.trail = Trail.begin
-          start ? @machine.stand(start) : reach_a_start(@machine)
+          start ? @machine.stand(start) : reach_a_start(@machine) unless @begin
           @machine.trail = Trail.begin(fires: @law.fires, lossy: @law.crash ? :crash : :lost)
         end
         @machine
       end
 
-      def made(machine, event, before)
+      def made(machine, event)
         machine.drawn(event.rule) do
           machine.happens(event.rule, event.args)
-          called, reply, at, after = machine.trail.steps.last
-          Step.new(event: called, reply:, before:, after:, at:)
+          machine.trail.steps.last
         end
       end
 
       def walk_from(start)
-        Spec.on(begun(start)) do
-          first = @machine.seen
-          stopped = nil
-          @config.steps.times do
-            goes_on = false
-            stopped = Testing.stopped { goes_on = choose }
-            break unless goes_on
+        begun(start)
+        first = @machine.seen
+        Spec.on(@machine) do
+          stopped = Testing.stopped do
+            @config.steps.times { break unless choose }
           end
-          walked(first, stopped)
+          walked(first, @machine.trail.steps, stopped)
         end
-      end
-
-      def walked(first, stopped)
-        worlds = [first]
-        steps = @machine.trail.steps.map do |event, reply, at, world|
-          worlds << world
-          Step.new(event:, reply:, before: worlds[-2], after: world, at:)
-        end
-        Walk.new(steps:, worlds:, stopped:)
       end
 
       def reach_a_start(machine)
@@ -87,7 +84,9 @@ module Spec
         waiting = @machine.ready
         case kind(waiting)
         when nil then return false
-        when :call then happens(random_event(@machine, @law.traced))
+        when :call
+          event = random_event(@machine, @law.traced)
+          in_order { happens(event) }
         when :ready
           turn = waiting[one_of(waiting.size)]
           in_order { @machine.perform(turn) }

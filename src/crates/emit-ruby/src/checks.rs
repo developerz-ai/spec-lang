@@ -130,7 +130,14 @@ fn check(g: &Gen<'_>, c: &Check) -> R<String> {
     Ok(match &c.what {
         CheckWhat::Test(_) => format!("SUITE.scenario({name})"),
         CheckWhat::Property(t) => code::call("SUITE.property", &[name, mentions(g, &g.lir.test(*t).mentions)?]).s,
-        CheckWhat::Law(l) => code::call("SUITE.law", &[name, mentions(g, &g.lir.law(*l).mentions)?]).s,
+        CheckWhat::Law(l) => {
+            let law = g.lir.law(*l);
+            let mut args = vec![name, mentions(g, &law.mentions)?];
+            if !law.given.is_empty() {
+                args.push(format!("given: {}", given(&mut fx(g), &law.given)?));
+            }
+            code::call("SUITE.law", &args).s
+        }
         CheckWhat::Case { target, args, expect } => {
             let mut f = fx(g);
             let ty;

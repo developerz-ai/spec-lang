@@ -7,9 +7,8 @@ require_relative "passes"
 
 module Spec
   module Testing
-    # What a trace adds to a machine: the steps it saw, each [event, reply, time, world after it]; the timers that fire;
-    # whether calls to the outside may be lost, and cut off by a crash (nil, :lost, :crash); the deliveries that may come
-    # once more.
+    # What a trace adds to a machine: what happened, each a Happened; the timers that fire; whether calls to the outside
+    # may be lost, and cut off by a crash (nil, :lost, :crash); the deliveries that may come once more.
     Trail = Struct.new(:steps, :fires, :lossy, :again) do
       def self.begin(fires: [], lossy: nil) = new([], fires, lossy, [])
     end
@@ -40,6 +39,14 @@ module Spec
         @faults = Hash.new(0)
         @goes_on = false
         @seeded = false
+      end
+
+      # Another that stands in the same world: what a test asked for and what a trace saw stay behind.
+      def initialize_copy(source)
+        super
+        @faults = Hash.new(0)
+        @goes_on = false
+        @order = @trail = nil
       end
 
       # ---- calls ----
@@ -182,6 +189,14 @@ module Spec
         falls.reject { |one| one.fall.kind == :timer && !@trail.fires.include?(@plan.timers.fetch(one.fall.of).rule) }
       end
 
+      # The tasks with a run that has not ended, whether it sleeps or not.
+      def under_way
+        live = @plan.runs.select do |run|
+          @world.public_send(run.runs).any? { |_, record| record.deconstruct.last.spec_tag.zero? }
+        end
+        live.map(&:task)
+      end
+
       # Does the first thing that is due. Of several at one time a test takes the first in the source, a trace any.
       def first_due(falls)
         return if falls.empty?
@@ -316,7 +331,7 @@ module Spec
       end
 
       def happened(rule, args, reply)
-        @trail&.steps&.push([Event.new(rule:, args:), reply, now, seen])
+        @trail&.steps&.push(Happened.new(event: Event.new(rule:, args:), reply:, at: now, world: seen))
       end
 
       # A delivery was made: in a trace it may come once more, and the one before it, to the same listener of the same

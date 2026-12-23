@@ -92,6 +92,8 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             args.push(format!("fires: {}", names_of(&l.fires)));
             args.extend(l.timed.then(|| "timed: true".to_string()));
             args.extend(l.crash.then(|| "crash: true".to_string()));
+            // Asked only of a world that something may be under way in.
+            args.extend((!l.given.is_empty()).then(|| format!("caused: {}", names_of(&l.caused))));
         }
         entries.push(code::call("p.law", &args).s);
     }
