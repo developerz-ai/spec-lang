@@ -36,7 +36,7 @@ What survives a cut is always a beginning of what was written, never a sequence 
 
 ## Limits
 
-- A cut takes the tail of the log and nothing else. The other states of a program stay as they are, so a rule that plays the restart works them out again itself.
+- A cut takes the tail of the log and nothing else. The other states of a program stay as they are, so a rule that plays the restart works them out again itself, and no law here notices one that forgets to.
 - `sync` does not fail here. On Linux [one that failed may have dropped what it was asked to write](https://wiki.postgresql.org/wiki/Fsync_Errors), and the next can succeed all the same, so a real log must not simply try again.
 - `crash` in a trace stops the program and takes nothing from a log: what a process has written outlives it.
 - `Pages[P]`, `layout` and `@durable` of [29](../../docs/idea/29-first-vocabularies.md#storage) are not here, nor is a runtime that writes a file.

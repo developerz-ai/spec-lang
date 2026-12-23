@@ -1,0 +1,24 @@
+// web: what is kept, one row of a shape under an id. `entity Order(owner: Id[User], ..)` is the type of a row and the rows.
+
+use vocab;
+
+@why("rows of one shape, each under an id; only the rules of the module that declares it write them")
+@allows(module)
+kind entity(data: List[Field]) {
+  pub type this(data);
+
+  state this: Map[Id[this], this];
+
+  @why("a new row, under an id that nothing has or had")
+  @uses(this[Id.fresh()].write, random.read)
+  rule add(row: this) -> Id[this] = {
+    let id = Id.fresh();
+    this[id] = row;
+    return id;
+  }
+
+  @why("whoever comes takes nobody's place")
+  law a_new_row_is_one_more(t: Trace[this.add]) =
+    t.steps.all(s => s.after.this.size == s.before.this.size + 1
+      and s.before.this.keys.all(k => s.after.this[k] == s.before.this[k]));
+}

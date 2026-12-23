@@ -17,19 +17,21 @@ use payments;
 
 type Status = Open | Paying | Paid | Refused | Unsettled;
 
-@access(owner -> read)
 entity Order(owner: Id[User], total: Money[USD] where self > 0USD, status: Status = Open);
 
 event paying(order: Id[Order]);
 
-@edge(Open -> Paying, via: pay, by: owner)
+fn owns(by: Id[User], order: Order) -> Bool = order.owner == by;
+
+@edge(Open -> Paying, via: pay, by: owns)
 @edge(Paying -> Paid, via: settle)
 @edge(Paying -> Refused, via: settle)
 @edge(Paying -> Unsettled, via: give_up)
 flow OrderLife(at: Order.status);
 
+@why("only the owner pays, and only once")
 @on(http.post("/orders/pay"))
-@access(Order[id].owner == by)
+@access(owns(by, Order[id]))
 @uses(Order[id].write, paying.emit)
 @guard(Order[id].status == Open else Closed)
 pub rule pay(by: Id[User], id: Id[Order]) = {
@@ -37,21 +39,52 @@ pub rule pay(by: Id[User], id: Id[Order]) = {
   paying.emit(id);
 }
 
-@guard(Order[id].status == Paying else Closed)
-rule settle(id: Id[Order], ok: Bool) = { Order[id].status = if ok then Paid else Refused; }
+@idempotent(order)
+@uses(Order[order].write)
+@guard(Order[order].status == Paying else Closed)
+rule settle(order: Id[Order], ok: Bool) = {
+  Order[order].status = if ok then Paid else Refused;
+}
 
-@guard(Order[id].status == Paying else Closed)
-rule give_up(id: Id[Order]) = { Order[id].status = Unsettled; }
+@uses(Order[order].write)
+@guard(Order[order].status == Paying else Closed)
+rule give_up(order: Id[Order]) = {
+  Order[order].status = Unsettled;
+}
 
 @on(paying)
 @retry(5, backoff: 2s, on: Unreachable, exhausted: give_up)
 @idempotent(order)
 task charge(order: Id[Order]) = {
   let o = Order[order];
-  let reply = payments.charge(o.owner, amount: o.total, key: order) else fail Unreachable;
+  let reply = payments.charge(o.owner, amount: o.total, key: "{order}");
   settle(order, ok: reply.accepted);
 }
+
+const ana: Id[User] = Id(1);
+
+const bob: Id[User] = Id(2);
+
+test paid_once_though_the_answer_is_lost = {
+  let lamp = Order.add(Order(ana, total: 20USD));
+  net.drop(2);
+  pay(bob, id: lamp) -> fail NotFound;
+  pay(ana, id: lamp);
+  tasks.drain();
+  assert Order[lamp].status == Paid and payments.taken == Map("{lamp}" -> 20USD);
+  pay(ana, id: lamp) -> fail Closed;
+}
+
+test nobody_answers = {
+  let lamp = Order.add(Order(ana, total: 20USD));
+  net.drop(5);
+  pay(ana, id: lamp);
+  tasks.drain();
+  assert Order[lamp].status == Unsettled;
+}
 ```
+
+`@retry` repeats every step of a try that failed, and `settle` changes what its own guard asks about. Without `@idempotent(order)` the program is refused (`E-OPEN`): a second `settle` would fail `Closed`. As the task stands nothing comes after `settle`, so no try follows it; with a receipt sent after it, one lost letter is enough ([`vocab-web-order`](../../src/corpus/vocab-web-order/shop.slg)).
 
 | | |
 |---|---|

@@ -1,0 +1,21 @@
+// payments: money from a card, through a provider that may not hear us, or whose answer we may not hear. `payments.charge`
+// asks under a key: the same key never takes the money twice, so a task may ask again until it hears an answer.
+
+@why("what the provider says: it took the money, or the card was refused")
+pub type Receipt(accepted: Bool);
+
+@uses(payments.charge)
+handler payments {
+  @why("asks for the money; under a key that was asked before, nothing happens")
+  @uses(payments.charge)
+  @fails(Unreachable)
+  task ask(who: Id[User], amount: Money[USD], key: Text);
+
+  @why("what became of the asking under this key")
+  @uses(payments.charge)
+  @fails(Unreachable)
+  task answer(key: Text) -> Receipt;
+
+  @why("the money that was taken, by the key it was asked under")
+  test taken -> Map[Text, Money[USD]];
+}

@@ -79,7 +79,8 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a note that stands for declarations beside the one it is on | yes | vocab-notes |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
-| domain kinds: `entity`, `query`, `page`, `layout` | refused | E-KIND-UNKNOWN/domain-kind |
+| `entity` of `libs/web`, `@on(http.post(..))`, `payments.charge`; nothing listens on the path | yes | vocab-web-order |
+| a kind of a library that the module does not use; `query`, `page`, `layout`, which no library has | refused | E-KIND-UNKNOWN/domain-kind |
 | **Bodies** | | |
 | an expression or a block | yes | f18-lambdas, f19-loops-var-return |
 | `foreign`: a check that reaches one is blocked | yes | f31-foreign |

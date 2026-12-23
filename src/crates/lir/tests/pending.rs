@@ -11,9 +11,7 @@ use spec_lang_lir::eval::{Halt, Machine};
 use spec_lang_lir::facts::Facts;
 use spec_lang_lir::manifest::{Note, NoteArg, NoteValue};
 use spec_lang_lir::node::*;
-use spec_lang_lir::pending::{
-    self, Form,
-};
+use spec_lang_lir::pending::{self, Form};
 use spec_lang_lir::print::{json, text as as_text};
 use spec_lang_lir::program::*;
 use spec_lang_lir::{DTy, LTy, Prim};

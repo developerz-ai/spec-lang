@@ -177,6 +177,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-jobs-calendar` | 3 | `daily` and `cron` of `libs/jobs`: when they are due in a week, in other zones and over months, each time once, in one step of the clock or in many |
 | `vocab-infra-drill` | 7 | `database` of `libs/infra`: a backup that the clock takes holds what was there then, one that is spoilt is found when it is read back, every one that is kept can be, and no copy stays when calls get lost |
 | `vocab-storage-log` | 4 | `log` of `libs/storage`: an order is told as done only when it is on the disk, and after a power cut the balances are worked out from the log alone |
+| `vocab-web-order` | 6 | `entity`, `http.post` and `payments.charge` of `libs/`: an order is told as paid only when money was taken, two orders are two payments, and a receipt that fails after the order is settled does not settle it twice |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 

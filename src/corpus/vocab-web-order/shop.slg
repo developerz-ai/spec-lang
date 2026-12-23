@@ -1,0 +1,121 @@
+// An order is paid for once, whatever the net does to the calls: `entity` of `libs/web`, `http.post`, `payments.charge`.
+use web;
+use http;
+use payments;
+
+type Status = Open | Paying | Paid | Refused | Unsettled;
+
+entity Order(owner: Id[User], total: Money[USD] where self > 0USD, status: Status = Open);
+
+event paying(order: Id[Order]);
+
+@why("letters go out by a machine that does not always answer")
+@uses(post.send)
+handler post {
+  @uses(post.send)
+  @fails(Unreachable)
+  task put(letter: Text);
+
+  @uses(post.send)
+  @fails(Unreachable)
+  task arrived(letter: Text) -> Bool;
+}
+
+@why("says nothing of a letter until as many were put as it `needs`")
+handler Post(needs: Int = 1, sent: mut List[Text] = []) = {
+  post.put(letter) -> sent.push(letter);
+  post.arrived(letter) -> if sent.size >= needs then true else fail Unreachable;
+}
+
+fn owns(by: Id[User], order: Order) -> Bool = order.owner == by;
+
+@edge(Open -> Paying, via: pay, by: owns)
+@edge(Paying -> Paid, via: settle)
+@edge(Paying -> Refused, via: settle)
+@edge(Paying -> Unsettled, via: give_up)
+flow OrderLife(at: Order.status);
+
+@why("only the owner pays, and only once")
+@on(http.post("/orders/pay"))
+@access(owns(by, Order[id]))
+@uses(Order[id].write, paying.emit)
+@guard(Order[id].status == Open else Closed)
+pub rule pay(by: Id[User], id: Id[Order]) = {
+  Order[id].status = Paying;
+  paying.emit(id);
+}
+
+@idempotent(order)
+@uses(Order[order].write)
+@guard(Order[order].status == Paying else Closed)
+rule settle(order: Id[Order], ok: Bool) = {
+  Order[order].status = if ok then Paid else Refused;
+}
+
+@uses(Order[order].write)
+@guard(Order[order].status == Paying else Closed)
+rule give_up(order: Id[Order]) = {
+  Order[order].status = Unsettled;
+}
+
+@on(paying)
+@retry(5, backoff: 2s, on: Unreachable, exhausted: give_up)
+@idempotent(order)
+task charge(order: Id[Order]) = {
+  let o = Order[order];
+  let reply = payments.charge(o.owner, amount: o.total, key: "{order}");
+  settle(order, ok: reply.accepted);
+  post.put("{order}");
+  post.arrived("{order}");
+}
+
+const ana: Id[User] = Id(1);
+
+const bob: Id[User] = Id(2);
+
+@why("paid is said only of money that was taken, and refused only where none was; unsettled says that nobody knows")
+test what_is_said_is_true(lost: 0..=12, heard: Bool, twice: 0..=3) = {
+  let lamp = Order.add(Order(ana, total: 20USD));
+  if heard { net.drop(lost); } else { net.drop(lost, leg: request); }
+  net.duplicate(twice);
+  pay(ana, id: lamp);
+  tasks.drain();
+  assert not (Order[lamp].status in [Open, Paying, Refused]);
+  assert Order[lamp].status == Paid implies payments.taken == Map("{lamp}" -> 20USD);
+  assert payments.taken.size <= 1;
+}
+
+@why("the receipt fails after the order is settled, so the next try settles it again")
+@given(Post(needs: 3))
+test a_receipt_that_takes_three_tries = {
+  let lamp = Order.add(Order(ana, total: 20USD));
+  pay(ana, id: lamp);
+  tasks.drain();
+  assert tasks.dead == [] and Order[lamp].status == Paid;
+  assert payments.taken == Map("{lamp}" -> 20USD);
+}
+
+@given(Bank(refuses: true))
+test a_card_is_refused = {
+  let lamp = Order.add(Order(ana, total: 20USD));
+  pay(ana, id: lamp);
+  assert Order[lamp].status == Refused and payments.taken == Map();
+}
+
+@why("two orders are two payments, though the sums are alike")
+test each_order_has_its_own_key = {
+  let lamp = Order.add(Order(ana, total: 20USD));
+  let chair = Order.add(Order(bob, total: 20USD));
+  pay(ana, id: lamp);
+  pay(bob, id: chair);
+  assert payments.taken == Map("{lamp}" -> 20USD, "{chair}" -> 20USD);
+}
+
+test only_the_owner_and_once = {
+  let lamp = Order.add(Order(ana, total: 20USD));
+  pay(bob, id: lamp) -> fail NotFound;
+  assert payments.taken == Map();
+  pay(ana, id: lamp);
+  pay(ana, id: lamp) -> fail Closed;
+  assert payments.taken.size == 1;
+}

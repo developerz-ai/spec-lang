@@ -1,0 +1,8 @@
+// payments in tests: a bank that takes the money, or one that a test tells to refuse every card.
+
+@why("remembers what it was asked, in order")
+handler Bank(refuses: Bool = false, asked: mut List[Asked] = []) = {
+  payments.ask(who, amount, key) -> asked.push(Asked(key, amount: amount));
+  payments.answer(key) -> Receipt(not refuses);
+  payments.taken -> taken_of(asked, refuses: refuses);
+}

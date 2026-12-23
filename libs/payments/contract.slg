@@ -1,0 +1,18 @@
+@why("takes the money once for a key, however often it is asked and however often an answer is lost")
+@uses(payments.charge)
+@fails(Unreachable)
+pub task charge(who: Id[User], amount: Money[USD], key: Text) -> Receipt = {
+  payments.ask(who, amount: amount, key: key);
+  return payments.answer(key);
+}
+
+pub type Asked(key: Text, amount: Money[USD]);
+
+@why("the first asking under a key is the one that counts")
+pub fn taken_of(asked: List[Asked], refuses: Bool) -> Map[Text, Money[USD]] = {
+  var out: Map[Text, Money[USD]] = Map();
+  for a in asked {
+    if not refuses and not (a.key in out) { out[a.key] = a.amount; }
+  }
+  return out;
+}

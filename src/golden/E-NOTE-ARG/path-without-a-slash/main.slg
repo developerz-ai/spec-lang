@@ -1,0 +1,10 @@
+// The path of a request begins with a slash: another one is refused where it is written.
+use http;
+
+state seen: Int = 0;
+
+@on(http.post("orders")) //~ E-NOTE-ARG
+@uses(seen.write)
+rule order() = {
+  seen = seen + 1;
+}

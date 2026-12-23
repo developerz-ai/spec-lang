@@ -1,0 +1,46 @@
+// The laws of the bank that tests run against: whatever is lost, repeated or refused, a key costs money once.
+use payments;
+
+type Key = 1..=3;
+
+const ana: Id[User] = Id(1);
+
+state done: Set[Key];
+
+@idempotent(order)
+@retry(4, on: Unreachable)
+task charge(order: Key, cents: 1..=900) = {
+  let receipt = payments.charge(ana, amount: cents * 0.01USD, key: "{order}");
+  if receipt.accepted { note(order); }
+}
+
+rule note(order: Key) = {
+  done.insert(order);
+}
+
+test once_whatever_gets_lost(order: Key, cents: 1..=900, lost: 0..=3, heard: Bool, twice: 0..=3) = {
+  if heard { net.drop(lost); } else { net.drop(lost, leg: request); }
+  net.duplicate(twice);
+  charge.start(order, cents: cents);
+  tasks.drain();
+  assert payments.taken == Map("{order}" -> cents * 0.01USD) and done == Set(order);
+}
+
+@given(Bank(refuses: true))
+test a_refused_card_pays_nothing = {
+  charge(1, cents: 500);
+  assert payments.taken == Map() and done == Set();
+}
+
+fn asked(on: List[(Key, 1..=900)]) -> List[payments.Asked] = on.map(a => one(a));
+
+fn one(a: (Key, 1..=900)) -> payments.Asked = match a {
+  (key, cents) => payments.Asked("{key}", amount: cents * 0.01USD);
+}
+
+@why("a second asking, for whatever sum, changes nothing")
+law the_first_asking_counts(on: List[(Key, 1..=900)], again: (Key, 1..=900)) =
+  payments
+    .taken_of(asked(on), refuses: false).keys
+    .all(k => payments.taken_of(asked(on + [again]), refuses: false)[k]
+      == payments.taken_of(asked(on), refuses: false)[k]);
