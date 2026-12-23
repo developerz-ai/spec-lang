@@ -385,6 +385,7 @@ pub static TESTS: &[TestDecl<Machine>] = &[
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "todo.laws.numbers_below_next",
+        given: &[],
         traced: &[0, 2, 3, 4, 5, 6],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
         whole_decides: true,
@@ -419,6 +420,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "todo.laws.next_only_grows",
+        given: &[],
         traced: &[0],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
         whole_decides: true,
@@ -453,6 +455,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "todo.laws.others_untouched",
+        given: &[],
         traced: &[2, 3, 4, 5],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
         whole_decides: true,
@@ -487,6 +490,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "todo.laws.clear_keeps_every_open_task",
+        given: &[],
         traced: &[0, 2, 3, 4, 5, 6],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
         whole_decides: true,
@@ -521,6 +525,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "todo.laws.reads_change_nothing",
+        given: &[],
         traced: &[1, 7],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
         whole_decides: true,
@@ -555,6 +560,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "todo.laws.refusal_changes_nothing",
+        given: &[],
         traced: &[0, 2, 3, 4, 5, 6],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
         whole_decides: true,
@@ -589,6 +595,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "todo.laws.stored_under_its_number",
+        given: &[],
         traced: &[0, 2, 3, 4, 5, 6],
         start: &[0, 1, 2, 3, 4, 5, 6, 7],
         whole_decides: true,

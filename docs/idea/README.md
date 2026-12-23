@@ -107,6 +107,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")` | yes | vocab-jobs-calendar |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
 | `@pre` `@post`, `result`, `old(..)`; TypeScript, Ruby and C++ refuse them | yes | contracts |
+| `@pre` `@post`, `result`, `old(..)`; the engine, the LIR and Ruby run them, the other printers refuse them | yes | contracts |
 | `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
 | `@within(d, over: stop)`, `over: refuse`, on a `task` | yes | world-crash |
 | `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time | yes | world-crash |

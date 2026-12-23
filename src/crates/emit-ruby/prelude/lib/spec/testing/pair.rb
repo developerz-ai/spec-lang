@@ -134,7 +134,8 @@ module Spec
         machine = side.machine
         Spec.on(machine) do
           machine.chance_from(seed, ids) if @program.schedule
-          side.steps << made(machine, event, side.steps.last&.after || side.first)
+          step = made(machine, event, side.steps.last&.after || side.first)
+          side.steps << step if step
         end
         return if made_by(machine) <= ids + IDS
 

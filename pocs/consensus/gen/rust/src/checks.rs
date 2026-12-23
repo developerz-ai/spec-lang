@@ -600,6 +600,7 @@ pub static TESTS: &[TestDecl<Machine>] = &[
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "raft.cluster.every_world_was_come_to",
+        given: &[],
         traced: &[0],
         start: &[0],
         whole_decides: true,
@@ -616,6 +617,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "raft.laws.election_safety",
+        given: &[],
         traced: &[0],
         start: &[0],
         whole_decides: true,
@@ -632,6 +634,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "raft.laws.leader_append_only",
+        given: &[],
         traced: &[0],
         start: &[0],
         whole_decides: true,
@@ -648,6 +651,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "raft.laws.log_matching",
+        given: &[],
         traced: &[0],
         start: &[0],
         whole_decides: true,
@@ -664,6 +668,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "raft.laws.leader_completeness",
+        given: &[],
         traced: &[0],
         start: &[0],
         whole_decides: true,
@@ -680,6 +685,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "raft.laws.state_machine_safety",
+        given: &[],
         traced: &[0],
         start: &[0],
         whole_decides: true,

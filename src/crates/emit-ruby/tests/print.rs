@@ -213,6 +213,21 @@ fn a_given_world_that_cannot_be_is_a_failure() {
     agrees("two-worlds");
 }
 
+/// A `@post` behind an early return, an `old(..)` that fails before the body, and a drawn rule that breaks its own `@pre`
+/// in a call of its body: each says which contract it was.
+#[test]
+fn a_contract_that_does_not_hold_stops_the_check() {
+    if !ruby() {
+        return;
+    }
+    agrees("contracts");
+    let dir = printed("contract-codes", &programs().join("contracts"));
+    let (lines, _) = run(&dir, &["--jobs", "1"]);
+    let codes: Vec<Option<&str>> =
+        lines.iter().map(|l| field(l, "why").and_then(|why| why.split_once(':')).map(|(code, _)| code)).collect();
+    assert_eq!(codes, [None, Some("E-CLAIM-POST"), None, Some("E-CLAIM-PRE")], "{lines:#?}");
+}
+
 /// No pretend, several of which a test names none, and one without an arm: each stops the check, and says so by its code.
 #[test]
 fn a_handler_nobody_answers_for_stops_the_check() {

@@ -52,6 +52,7 @@ const FAMILIES: &[Family] = &[
     (file!("interval.rb"), &["Spec::Interval", "Spec::Intervals"]),
     (file!("regex.rb"), &["Spec::Patterns", "Spec::Type::REGEX"]),
     (file!("memo.rb"), &["Spec.memo"]),
+    (file!("contract.rb"), &["Spec.pre", "Spec.post"]),
     (file!("schedule.rb"), &["Spec::Schedule"]),
 ];
 

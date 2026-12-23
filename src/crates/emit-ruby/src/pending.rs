@@ -7,7 +7,6 @@ use spec_lang_lir::pending::*;
 use spec_lang_lir::{Lir, walk};
 
 pub const PENDING: &[Form] = &[
-    contracts,
     conversions,
     data,
     data_field,

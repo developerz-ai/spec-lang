@@ -34,6 +34,9 @@ module Spec
     end
   end
 
+  # A `@pre` rules out the very call that a trace drew: its drawer may not make it.
+  class Unowed < Stop; end
+
   # A `?hole` (F-BLOCKED) or a foreign body nothing here runs (B-FOREIGN): the check is blocked, not failed.
   class Blocked < StandardError
     attr_reader :code

@@ -25,9 +25,11 @@ module Spec
       end
 
       def made(machine, event, before)
-        machine.happens(event.rule, event.args)
-        called, reply, at, after = machine.trail.steps.last
-        Step.new(event: called, reply:, before:, after:, at:)
+        machine.drawn(event.rule) do
+          machine.happens(event.rule, event.args)
+          called, reply, at, after = machine.trail.steps.last
+          Step.new(event: called, reply:, before:, after:, at:)
+        end
       end
 
       def walk_from(start)
@@ -58,7 +60,7 @@ module Spec
       end
 
       # A call that leads to a start, and what it caused.
-      def call(event)
+      def lead(_machine, event)
         in_order do
           happens(event)
           SETTLED.times do
@@ -78,7 +80,7 @@ module Spec
         @machine.order = nil
       end
 
-      def happens(event) = @machine.happens(event.rule, event.args)
+      def happens(event) = @machine.drawn(event.rule) { @machine.happens(event.rule, event.args) }
 
       # One choice. False when nothing can happen.
       def choose

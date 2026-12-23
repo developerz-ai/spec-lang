@@ -47,6 +47,7 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | `try_call(x)` | `Spec.outcome { x }`: `Spec::Ok` or `Spec::Err` |
 | a write to a part (`shelf.rest[k].span.hi = v`) | a new root value from `Spec.put`; the part is checked, then each claimed value around it, innermost first |
 | rule | a module method; in `Spec.rule do ... end` when a refusal could leave a write behind (`lir::facts`): the world and handler state are restored on any way out but a value |
+| `@pre(n > 0)`, `@post(result > n)` | `Spec.pre("shop.pay", "n > 0" => -> { n > 0 })` where it is asked, between the guards of a rule; the body ends in `result = ..`, `Spec.post(..)` and `result`; each `old(e)` is a local before it. One that does not hold is a `Spec::Stop`. Of a call that a trace drew it is `Spec::Unowed`, and the call is not made |
 | an operation of a handler | `Spec.effect("cli.out", :line, text)`: a library's runtime does it; in a test the pretend that `@given` names (`SUITE.with("shop.post/Kept") { [9] }`), else the handler's own. A pretend is data: what it is told, its state, and a lambda for each operation, which gives the reply and the state after it |
 | a loop's turn, a call of a recursive `fn` or rule | `Spec.turn`: 20,000,000 of them end a check with `E-RUNTIME` |
 | a call from outside every rule, in such a program | `Spec.call("shop.pay", 1)`: the machine makes a commit of it, and in a test does all that it causes. Inside a rule a call is a call |
@@ -90,7 +91,7 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 - No program reaches an array or a pattern over text yet, for no source lowers to them: the lines of [`values.tsv`](../lir/vectors/values.tsv) and the cases of `lir/src/values/by_hand.rs`, printed and run by `tests/values.rs`, are all that has judged them.
 - A property or a law that draws one of those, `Bytes`, or a text or a list of a given size, is refused by name (`src/drawn.rs`).
 - An app that stores a `Time`, a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
-- An app in which something waits or falls due is refused: `Spec::Testing::Scheduler` has a clock that only a test moves. No program reaches this part yet, for no source lowers to it: `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md), and each check ends as the model of the vectors says, by its digest.
+- An app in which something waits or falls due is refused: `Spec::Testing::Scheduler` has a clock that only a test moves. `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md) too, and each check ends as the model of the vectors says, by its digest.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.
 - The budget counts turns of loops and calls that recurse, not every evaluation as the engine does, so the two stop at different points of a program that does not end. A recursion too deep for Ruby's own stack ends its check with a failure before the budget is spent.
 - Lines are broken at lists, chains of `and`/`or` and blocks only; a long interpolated string stays long. No rubocop in the gate: `ruby -wc` on every file, the program's checks, the runtimes' minitest.

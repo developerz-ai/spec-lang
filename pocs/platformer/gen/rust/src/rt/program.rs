@@ -3,7 +3,7 @@
 //! so none of them names a program and each can be tested against a small one written by hand.
 
 use super::draw::{Draw, Mentions, Seen};
-use super::law::{Executed, Runs, random_event};
+use super::law::{Executed, Runs, random_event, step};
 use super::rng::Rng;
 use super::runner::Note;
 use super::trace::Trace;
@@ -54,6 +54,10 @@ pub trait Program: Clone + Debug + 'static {
     fn random_event(&mut self, draw: &mut Draw<'_, Self>, rule: usize) -> R<Self::Event>;
     /// The call as one step from outside: its value or its refusal.
     fn call(&mut self, event: &Self::Event) -> R<Result<Self::Out, Failure>>;
+    /// Makes a call that a trace drew; `None` where nobody may make it (`contract.rs`).
+    fn drawn<T>(&mut self, event: Self::Event, call: impl FnOnce(&mut Self, Self::Event) -> R<T>) -> R<Option<T>> {
+        call(self, event).map(Some)
+    }
 
     // A program in which something waits does these another way (`world.rs`, `choice.rs`).
 
@@ -70,18 +74,21 @@ pub trait Program: Clone + Debug + 'static {
     }
     /// One of the calls that lead to where a trace starts. A refused one leaves the world as it was.
     fn lead(&mut self, _rng: &mut Rng, event: Self::Event) -> R<()> {
-        self.call(&event).map(|_| ())
+        self.drawn(event, |m, event| m.call(&event)).map(|_| ())
     }
     /// The trace of this law starts here.
     fn start_trace(&mut self, _law: usize) -> R<()> {
         Ok(())
     }
+    /// A task that has a run under way here, which no trace of this law could go on with.
+    fn stray(&self, _law: usize) -> Option<&'static str> {
+        None
+    }
     /// What happens next in it; false when nothing can.
     fn next(&mut self, rng: &mut Rng, law: usize, run: &mut Executed<Self>) -> Result<bool, Note> {
         let decl = &Self::laws()[law];
         let event = random_event(self, rng, &decl.mentions, decl.traced)?;
-        let reply = self.call(&event).map_err(|h| Note::of(&h))?;
-        run.push(event, reply, 0, self.world().clone());
+        step(self, event, run)?;
         Ok(true)
     }
 }
@@ -126,6 +133,8 @@ pub struct TestDecl<P: 'static> {
 #[derive(Debug)]
 pub struct LawDecl<P: Program> {
     pub name: &'static str,
+    /// The world that every trace starts from. Empty: the starts are drawn.
+    pub given: &'static [Given<P>],
     /// The rules a trace calls and the rules that may build its start world, by [`Program::random_event`]'s numbers.
     pub traced: &'static [usize],
     pub start: &'static [usize],

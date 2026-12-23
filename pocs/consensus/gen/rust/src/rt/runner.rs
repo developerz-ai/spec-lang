@@ -166,15 +166,14 @@ struct Runner<P: Program> {
     open: Vec<usize>,
 }
 
-/// The pretends that answer in test `t`: those of the tests it starts from, then its own in their place.
-fn install<P: Program>(m: &mut P, t: usize, met: &mut BTreeSet<usize>) -> R<()> {
-    if !met.insert(t) {
-        return Ok(());
-    }
-    let given = P::tests()[t].given;
+/// The pretends that a `@given` leaves: those of the tests it names, then its own in their place. `met`: the tests whose
+/// pretends are there.
+fn install<P: Program>(m: &mut P, given: &[Given<P>], met: &mut BTreeSet<usize>) -> R<()> {
     for parent in given.iter().filter_map(|g| if let Given::Test(t) | Given::Join(t, _) = g { Some(*t) } else { None })
     {
-        install(m, parent, met)?;
+        if met.insert(parent) {
+            install(m, P::tests()[parent].given, met)?;
+        }
     }
     given.iter().try_for_each(|g| if let Given::Answer(begin) = g { begin(m) } else { Ok(()) })
 }
@@ -191,16 +190,21 @@ impl<P: Program> Runner<P> {
 
     /// A fresh machine at a test's `@given` world.
     fn given(&mut self, t: usize) -> Result<P, Note> {
+        self.start_of(Some(t), P::tests()[t].given)
+    }
+
+    /// A fresh machine at the world that `given` makes, written on the test `of`, or on a law.
+    fn start_of(&mut self, of: Option<usize>, given: &[Given<P>]) -> Result<P, Note> {
         let mut m = self.start.machine()?;
         m.prepare(self.cfg.seed, None);
-        install(&mut m, t, &mut BTreeSet::new()).map_err(|h| Note::of(&h))?;
-        for g in P::tests()[t].given {
+        install(&mut m, given, &mut of.into_iter().collect()).map_err(|h| Note::of(&h))?;
+        for g in given {
             match g {
                 Given::Answer(_) => {}
                 Given::State(set) => set(&mut m).map_err(|h| Note::of(&h))?,
-                Given::Test(parent) => m.go_on(&*self.parent(t, *parent)?),
+                Given::Test(parent) => m.go_on(&*self.parent(of, *parent)?),
                 Given::Join(parent, put) => {
-                    let end = self.parent(t, *parent)?;
+                    let end = self.parent(of, *parent)?;
                     let differ = |_| {
                         let name = P::tests()[*parent].name;
                         let what = format!("`{name}` and an item of the `@given` before it leave different worlds");
@@ -214,19 +218,20 @@ impl<P: Program> Runner<P> {
         Ok(m)
     }
 
-    /// The end of `parent`, which test `t` starts from.
-    fn parent(&mut self, t: usize, parent: usize) -> Result<Rc<P>, Note> {
+    /// The end of `parent`, which the test `of`, or a law, starts from.
+    fn parent(&mut self, of: Option<usize>, parent: usize) -> Result<Rc<P>, Note> {
         let refused = |message: &str| Err(Note::new("E-TYPE-MISMATCH", message));
-        if self.open.contains(&parent) || parent == t {
+        if self.open.contains(&parent) || Some(parent) == of {
             return refused("`@given` tests form a cycle");
         }
         let decl = &P::tests()[parent];
         if decl.has_params {
             return refused("`@given` names a test with parameters; it has no one end world");
         }
-        self.open.push(t);
+        let depth = self.open.len();
+        self.open.extend(of);
         let end = self.end_of(parent);
-        self.open.pop();
+        self.open.truncate(depth);
         match end {
             Ok(end) => Ok(end.machine),
             Err(n) if n.weight() == Weight::Foreign => {
@@ -254,13 +259,19 @@ impl<P: Program> Runner<P> {
             What::TestCase { test, args } => self.test_case(*test, *args),
             What::Test(t) => self.end_of(*t).map(|end| end.digest),
             What::Property { test, mentions, draw } => self.property(*test, mentions, *draw),
-            What::Law(l) => super::law::run(&self.start, self.cfg, *l),
+            What::Law(l) => self.law(*l),
             What::Claim { law, has_params, mentions, draw } => {
                 super::law::claim(&self.start, self.cfg, law, *has_params, |m, rng| {
                     draw(m, &mut Draw::new(rng, mentions, sights::<P>(|_| {})))
                 })
             }
         })
+    }
+
+    fn law(&mut self, l: usize) -> Result<u64, Note> {
+        let given = P::laws()[l].given;
+        let given = if given.is_empty() { None } else { Some(self.start_of(None, given)?) };
+        super::law::run(&self.start, self.cfg, l, given)
     }
 
     fn case(&self, row: fn(&mut P) -> R<()>) -> Result<u64, Note> {

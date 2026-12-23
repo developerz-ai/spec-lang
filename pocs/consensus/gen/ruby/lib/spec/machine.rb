@@ -45,6 +45,25 @@ module Spec
       raise
     end
 
+    # Makes a call of the rule that nobody wrote, a trace drew it. One that a `@pre` of the rule itself rules out is not
+    # made: nil.
+    def drawn(rule)
+      @owing = rule.name
+      yield
+    rescue Unowed
+      nil
+    ensure
+      @owing = nil
+    end
+
+    # Whether this is that call. It is asked once: a call that its body makes of the same rule is the body's.
+    def owes?(name)
+      return false unless @owing == name
+
+      @owing = nil
+      true
+    end
+
     # A library's runtime does the real thing for a handler: `perform(op, args)`, `mark`, `rewind(mark)`.
     def serve(key, real) = @served[key] = real
 

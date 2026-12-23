@@ -185,27 +185,37 @@ module Spec
           steps = []
           worlds = [machine.world]
           stopped = nil
-          while steps.size < @config.steps && stopped.nil?
+          @config.steps.times do
+            break if stopped
+
             event = random_event(machine, @law.traced)
             stopped = Testing.stopped do
-              steps << made(machine, event, worlds.last)
-              worlds << steps.last.after
+              step = made(machine, event, worlds.last)
+              next if step.nil?
+
+              steps << step
+              worlds << step.after
             end
           end
           Walk.new(steps:, worlds:, stopped:)
         end
       end
 
-      # A call from outside, as the step that it is.
-      def made(machine, event, before) = Step.new(event:, reply: call(event), before:, after: machine.world)
+      # A call from outside, as the step that it is; nil when it was not made.
+      def made(machine, event, before)
+        machine.drawn(event.rule) { Step.new(event:, reply: call(event), before:, after: machine.world) }
+      end
 
       # Random calls from the initial world. Where every rule of the modules reaches a foreign body, only the initial
       # world is known to be reached.
       def reach_a_start(machine)
         calls = @rng.below(@config.prefix + 1)
         calls = 0 if @law.start.empty?
-        calls.times { call(random_event(machine, @law.start)) }
+        calls.times { lead(machine, random_event(machine, @law.start)) }
       end
+
+      # A call that leads to a start.
+      def lead(machine, event) = machine.drawn(event.rule) { call(event) }
 
       def random_event(machine, rules)
         Spec.stop!("E-GEN", "a trace with no rules") if rules.empty?
