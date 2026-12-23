@@ -14,9 +14,12 @@ fn module(text: &str) -> Program {
 }
 
 /// The declarations that the text of `d` names, its own name apart; a variant names its type. Of the words of libraries
-/// the types and functions: a note, a trigger and a handler are in no table of the graph.
+/// the types and functions, and the function that says when a trigger is due: a note and a handler are in no table of the
+/// graph.
 fn named(p: &Program, d: DeclRef) -> BTreeSet<DeclRef> {
     let decls = p.names.iter().filter(|n| p.is_of(d, n.span)).filter_map(|n| match n.to {
+        // `@on(daily(3h))`: what is due next is asked of the function behind the trigger.
+        NameTarget::Decl(DeclRef::Note(n)) if let Meaning::Timer(next) = p.note(n).meaning => Some(DeclRef::Fn(next)),
         NameTarget::Decl(to) => (matches!(to, DeclRef::Type(_) | DeclRef::Fn(_)) || !p.is_word(to)).then_some(to),
         NameTarget::Variant(t, _) => Some(DeclRef::Type(t)),
         _ => None,

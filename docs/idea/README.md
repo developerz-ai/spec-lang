@@ -93,6 +93,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library; C++ refuses them | yes | world-timers |
+| `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")`; C++ refuses it | yes | vocab-jobs-calendar |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
 | `@pre` `@post` | refused | E-UNSUPPORTED/note-pre, E-UNSUPPORTED/note-post |
 | `@within(d, over: stop)`, `over: refuse`, on a `task`; the engine runs it, the printers refuse it | yes | world-crash |

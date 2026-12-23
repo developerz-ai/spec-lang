@@ -8,6 +8,7 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | [`cli`](cli/README.md) | a program run from a shell: trigger `cli`, app notes `@bin` `@store`, handler `out` |
 | [`game`](game/README.md) | a fixed-tick game with a window: trigger `tick`, app notes `@bin` `@window`, an app shape, handlers `screen` `keys`; offers `cli`'s `out` |
 | [`errors`](errors/README.md) | the kind `error`, with `@status` `@fix` `@retryable`: a refusal with a cause, a code and a status |
+| [`jobs`](jobs/README.md) | triggers of the calendar: `daily`, `cron` |
 | [`ml`](ml/README.md) | the kind `dataset`, with `@split`: rows to learn from and rows to judge on that share no key; `accuracy`, the effect `gpu` |
 | [`vocab`](vocab/README.md) | what the template of a kind is written with: `given`, `path`, `raised`, `@when` |
 | [`control`](control/README.md) | the kind `controller` with `@period`, and the run of a plant under one: `control.simulate` |
@@ -50,4 +51,5 @@ Nothing else is ever read: no install step, no code runs at load.
 - `cli`, `game` and `raylib` are written for two POCs, `text`, `desktop` and `fs` for one example of the docs. A second program of each kind will find what they lack.
 - `cli` and `game` have a runtime for Rust, TypeScript, Ruby and C++, lifted from one POC's hand-written backends; `desktop` and `fs` have none.
 - A note may say that it stands on any kind. Only a runtime reads what it says, and the four that exist read the notes of an `app` alone.
-- A note that stands for declarations (`note retain(...) { ... }`) is refused (`E-UNSUPPORTED`), as are a kind in the template of another, a trigger that falls due by itself and `@exposed` in an app shape.
+- A note that stands for declarations (`note retain(...) { ... }`) is refused (`E-UNSUPPORTED`), as are a kind in the template of another and `@exposed` in an app shape.
+- A trigger that falls due by itself (`note daily(at: Time) = next_daily;`) takes times, numbers and values of a claimed type; a choice, as a day of the week, is refused.

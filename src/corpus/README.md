@@ -157,6 +157,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-control` | 8 | `controller` and `simulate` of `libs/control`: a motor whose speed a PID controller holds, in units, for every motor of a series; it settles, does not overshoot and is off when hot, and its speed is that of a model outside whose motor moves by the exact exponential |
 | `vocab-science` | 6 | `solve`, `verlet`, `sin` and `cos` of `libs/science`: a pendulum in units, let go at an angle that is not small; its energy stays, a run backwards leads to where it began, and its period is the closed form's |
 | `vocab-game` | 3 | `component` of `libs/game`: a type and its rows under one name, keyed by an `Id[Entity]`; a rule moves what has a place and a speed, a law that nothing passes through the ground, a fall of 60 steps against its closed form |
+| `vocab-jobs-calendar` | 3 | `daily` and `cron` of `libs/jobs`: when they are due in a week, in other zones and over months, each time once, in one step of the clock or in many |
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 

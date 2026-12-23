@@ -1,0 +1,18 @@
+// jobs: when a rule or a task is due by a calendar. `task`, `every`, `@retry` and `@idempotent` are of every program.
+// The time 0 is 1970-01-01 00:00 UTC, a Thursday.
+
+@why("once a day, at this time of the day")
+@allows(on)
+note daily(at: TimeOfDay, zone: Zone = "UTC") = next_daily;
+
+@why("the five fields of cron: minute, hour, day of the month, month, day of the week")
+@allows(on)
+note cron(line: Cron, zone: Zone = "UTC") = next_cron;
+
+type TimeOfDay = Time where 0h <= self and self < 24h;
+
+@why("UTC or a fixed distance from it, `+02:00`: a zone with a summer needs a table that is not here")
+type Zone = Text where offset_of(self) != none;
+
+@why("a line that can be read, and names a minute that comes")
+type Cron = Text where comes(self);

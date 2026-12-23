@@ -1,0 +1,58 @@
+// vocab-jobs-calendar pins: `daily` and `cron` of libs/jobs. The clock calls a rule at the times its line
+// names, each time once, and the rule sees that time however long the clock was away. 0s is a Thursday, 1970-01-01.
+use jobs;
+
+type Run(what: Text, at: Time);
+
+state ran: List[Run];
+
+@uses(ran.write, clock.read)
+rule note(what: Text) = {
+  ran.push(Run(what, at: now()));
+}
+
+@on(daily(3h))
+rule sweep() = {
+  note("sweep");
+}
+
+@on(daily(at: 1h, zone: "+02:00"))
+rule open_in_athens() = {
+  note("athens");
+}
+
+@on(cron("0 9 * * 1", zone: "-03:30"))
+rule report() = {
+  note("report");
+}
+
+@on(cron("0 12 1 */2 *"))
+rule bill() = {
+  note("bill");
+}
+
+fn times(what: Text) -> List[Time] = ran.filter(it.what == what).map(it.at);
+
+test a_week = {
+  clock.advance(7d);
+  assert times("sweep") == [3h, 27h, 51h, 75h, 99h, 123h, 147h];
+  // One in the morning in Athens is eleven at night in Greenwich, the day before.
+  assert times("athens") == [23h, 47h, 71h, 95h, 119h, 143h, 167h];
+  assert times("report") == [4d + 12h + 30min];
+  assert times("bill") == [12h];
+}
+
+@why("what falls due at one moment is told once, whether the clock comes there in one step or in many")
+test in_one_step_or_in_many(days: 1..=4, steps: 1..=4) = {
+  for _ in 1..=steps { clock.advance((days * 24).div(steps, floor) * 1h); }
+  let stepped = ran;
+  clock.advance(days * 1d - now());
+  assert times("sweep") == (0..<days).map(d => d * 1d + 3h);
+  assert stepped == ran.take(stepped.size);
+}
+
+test each_other_month = {
+  clock.advance(130d);
+  // The first of January, of March and of May.
+  assert times("bill") == [12h, 59d + 12h, 120d + 12h];
+}
