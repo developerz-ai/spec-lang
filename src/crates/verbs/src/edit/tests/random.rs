@@ -23,8 +23,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// Requests a program, unless `SPEC_LANG_EDITS` says how many.
 const REQUESTS: u64 = 45;
 
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
 fn programs() -> Vec<PathBuf> {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let repo = repo();
     let mut all: Vec<PathBuf> =
         std::fs::read_dir(repo.join("src/corpus")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()).collect();
     all.extend(["pocs/todo-app/src", "pocs/platformer/src"].map(|p| repo.join(p)));
@@ -75,10 +79,10 @@ fn on(dir: &Path, count: u64) -> (Tally, Vec<String>) {
         (unwritten, Before { tree, loaded })
     });
     let (mut tally, mut wrong) = (Tally::new(), Vec::new());
-    let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+    // Where the program lies in the repository, never where the repository lies: the same requests on every machine.
+    let name = dir.strip_prefix(repo()).unwrap().display().to_string();
     for i in 0..count {
-        let mut rng =
-            Rng::new(seed_for(0, &format!("{}/{name}", dir.parent().unwrap().display().to_string().len()), i));
+        let mut rng = Rng::new(seed_for(0, &name, i));
         let (unwritten, before) = &bases[rng.below(2) as usize];
         let several = if rng.chance(1, 4) { rng.between(2, 3) } else { 1 };
         let edits: Vec<Edit> = (0..several).filter_map(|_| before.any_edit(&mut rng)).collect();

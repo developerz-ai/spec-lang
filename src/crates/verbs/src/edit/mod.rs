@@ -559,8 +559,7 @@ fn commented(f: &File, span: Span, inner: String) -> String {
     let end = f.comma(span.hi).map_or(span.hi, |comma| comma.hi);
     let above = f.text.get(step::lead(f, span)..span.lo as usize).unwrap_or("");
     let behind = f.text.get(end as usize..step::tail(f, end)).unwrap_or("").trim();
-    // A comment goes to the end of its line.
-    let gap = if inner.contains("//") { "\n" } else { " " };
+    let gap = if step::ends_in_comment(&inner) { "\n" } else { " " };
     if behind.is_empty() { format!("{above}{inner}") } else { format!("{above}{inner}{gap}{behind}") }
 }
 

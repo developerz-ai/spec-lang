@@ -312,6 +312,24 @@ fn the_only_value_of_a_note_takes_what_is_said_about_the_note() {
     assert!(now.contains(want), "{now}");
 }
 
+/// What is said behind a declaration stays behind it, whatever is said inside: on a line of its own it would be about
+/// the declaration that comes next.
+#[test]
+fn what_is_said_behind_a_declaration_stays_on_its_line() {
+    let two = "@cases(\n  1 -> 1, // the first\n)\npub fn one(n: Int) -> Int = n; // about one\n";
+    let link = "@why(\"see https://example.com\") pub fn link() -> Text = \"https://example.com\"; // about link\n";
+    let rest = "pub fn two(n: Int) -> Int = n;\n\npub fn three(n: Int) -> Int = n;\n";
+    let project = project_of("behind", &[("said", &format!("{two}\n{link}\n{rest}"))]);
+    for (target, said) in [("one", "= n; // about one\n"), ("link", "\"https://example.com\"; // about link\n")] {
+        for place in [r#""before":"three""#, r#""after":"two""#, r#""after":"three""#] {
+            let json = format!(r#"{{"edits":[{{"op":"move","target":"said.{target}",{place}}}]}}"#);
+            let edits = propose(&project, &Overlay::new(), &request(&json)).unwrap().edits;
+            let now = edits[Path::new("shop/said.slg")].as_ref().unwrap();
+            assert!(now.contains(said), "{json}\n{now}");
+        }
+    }
+}
+
 const LOCKED: &str = "spec-lang.lock\n+{\n+  \"format\": 1,\n+  \"moves\": {\n+    \"NEW\": \"OLD\"\n+  }\n+}\n";
 
 fn lock(old: &str, new: &str) -> String {

@@ -4,7 +4,9 @@
 use super::part::{Kind, Parts};
 use super::tree::File;
 use spec_lang_syntax::ast::Tail;
-use spec_lang_syntax::{Span, ast};
+use spec_lang_syntax::lexer::lex;
+use spec_lang_syntax::token::TokenKind;
+use spec_lang_syntax::{FileId, Span, ast};
 use std::cmp::Reverse;
 use std::ops::Range;
 
@@ -219,6 +221,13 @@ pub(crate) fn tail(f: &File, hi: u32) -> usize {
     behind.map_or(hi, |c| c.span.hi) as usize
 }
 
+/// Whether a comment is the last thing of a text, so that what follows needs a line of its own.
+pub(crate) fn ends_in_comment(text: &str) -> bool {
+    let last = lex(FileId(0), text).into_iter().rfind(|t| t.kind != TokenKind::Eof);
+    let end = last.map_or(0, |t| t.span.hi as usize);
+    text.get(end..).is_some_and(|rest| !rest.trim().is_empty())
+}
+
 /// Where the last comma before byte `lo` starts, when only comments stand between.
 fn comma_before(f: &File, lo: usize) -> Option<usize> {
     let mut end = lo;
@@ -260,7 +269,7 @@ fn insert_line(text: &str, at: usize, new: &str) -> String {
 /// `new` for a range. A comment at its end must not swallow what follows.
 fn put(text: &str, at: Range<usize>, new: &str) -> String {
     let (before, after) = (text.get(..at.start).unwrap_or(""), text.get(at.end..).unwrap_or(""));
-    let comment = new.rsplit('\n').next().is_some_and(|line| line.contains("//")) && !after.starts_with('\n');
+    let comment = ends_in_comment(new) && !after.starts_with('\n');
     format!("{before}{new}{}{after}", if comment { "\n" } else { "" })
 }
 
