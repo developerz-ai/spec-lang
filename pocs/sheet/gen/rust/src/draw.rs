@@ -668,7 +668,7 @@ pub fn unsigned(
     for _ in 0..rt::draw::TRIES {
         let v = match draw.again(m, |of| &of.unsigned)? {
             Some(v) => v,
-            None => crate::draw::literal_where3(m, draw)?,
+            None => crate::draw::literal_where5(m, draw)?,
         };
         if crate::conform::unsigned(&v)? {
             draw.drawn.of.unsigned.push(v.clone());
@@ -859,7 +859,7 @@ pub fn row(m: &mut Machine, draw: &mut Draw<'_>) -> R<Vec<String>> {
     for _ in 0..rt::draw::TRIES {
         let v = match draw.again(m, |of| &of.row)? {
             Some(v) => v,
-            None => crate::draw::list_text_where4(m, draw)?,
+            None => crate::draw::list_text_where6(m, draw)?,
         };
         if crate::conform::row(&v)? {
             draw.drawn.of.row.push(v.clone());
@@ -1060,17 +1060,17 @@ pub fn range_0_18(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
 }
 
 /// A value of `Literal where self.digits >= 0`.
-pub fn literal_where3(
+pub fn literal_where5(
     m: &mut Machine,
     draw: &mut Draw<'_>,
 ) -> R<crate::sheet::number::Literal> {
     for _ in 0..rt::draw::TRIES {
-        let v = match draw.again(m, |of| &of.literal_where3)? {
+        let v = match draw.again(m, |of| &of.literal_where5)? {
             Some(v) => v,
             None => crate::draw::literal(m, draw)?,
         };
-        if crate::conform::literal_where3(&v)? {
-            draw.drawn.of.literal_where3.push(v.clone());
+        if crate::conform::literal_where5(&v)? {
+            draw.drawn.of.literal_where5.push(v.clone());
             return Ok(v);
         }
     }
@@ -1174,14 +1174,14 @@ pub fn text_where0(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
 }
 
 /// A value of `List[Text] where self.size >= 1`.
-pub fn list_text_where4(m: &mut Machine, draw: &mut Draw<'_>) -> R<Vec<String>> {
+pub fn list_text_where6(m: &mut Machine, draw: &mut Draw<'_>) -> R<Vec<String>> {
     for _ in 0..rt::draw::TRIES {
-        let v = match draw.again(m, |of| &of.list_text_where4)? {
+        let v = match draw.again(m, |of| &of.list_text_where6)? {
             Some(v) => v,
             None => crate::draw::list_text(m, draw)?,
         };
-        if crate::conform::list_text_where4(&v)? {
-            draw.drawn.of.list_text_where4.push(v.clone());
+        if crate::conform::list_text_where6(&v)? {
+            draw.drawn.of.list_text_where6.push(v.clone());
             return Ok(v);
         }
     }

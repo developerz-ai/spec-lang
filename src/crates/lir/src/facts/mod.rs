@@ -338,31 +338,37 @@ impl Facts {
 
     /// Everything `e` can do but for its locals.
     fn effects(&self, e: &Expr) -> Effects {
-        let mut fx = match &e.kind {
+        let mut fx = Effects::default();
+        self.add_effects(e, &mut fx);
+        fx
+    }
+
+    /// The same, into one set for all of a body: only where failures are handled has a part of it a set of its own.
+    fn add_effects(&self, e: &Expr, fx: &mut Effects) {
+        match &e.kind {
             ExprKind::Else { value, fallback, unwrap } => {
                 let value = self.effects(value);
                 let falls_back = *unwrap || value.can_fail();
-                let mut fx = value.handled();
+                fx.add(&value.handled());
                 if falls_back {
-                    fx.add(&self.effects(fallback));
+                    self.add_effects(fallback, fx);
                 }
-                fx
             }
-            ExprKind::TryCall(call) => self.effects(call).handled(),
-            ExprKind::Block(b) => self.statements(&b.stmts),
-            _ => {
-                let mut fx = Effects::default();
-                walk::operands(e, &mut |x| fx.add(&self.effects(x)));
-                fx
-            }
-        };
-        fx.add(&self.own(e));
-        fx
+            ExprKind::TryCall(call) => fx.add(&self.effects(call).handled()),
+            ExprKind::Block(b) => self.add_statements(&b.stmts, fx),
+            _ => walk::operands(e, &mut |x| self.add_effects(x, fx)),
+        }
+        self.add_own(e, fx);
     }
 
     /// What the node itself does once the expressions in it have their values.
     fn own(&self, e: &Expr) -> Effects {
         let mut fx = Effects::default();
+        self.add_own(e, &mut fx);
+        fx
+    }
+
+    fn add_own(&self, e: &Expr, fx: &mut Effects) {
         match &e.kind {
             ExprKind::Unit
             | ExprKind::Bool(_)
@@ -386,9 +392,9 @@ impl Facts {
             | ExprKind::Tuple(_)
             | ExprKind::Range { .. } => {}
             ExprKind::Interp(_) => fx.allocates = true,
-            ExprKind::List(xs) | ExprKind::SetOf(xs) => fx.allocates = !xs.is_empty(),
-            ExprKind::MapOf(pairs) => fx.allocates = !pairs.is_empty(),
-            ExprKind::Const(c) => fx = called(&self.consts[c.index()], Callee::Const(*c)),
+            ExprKind::List(xs) | ExprKind::SetOf(xs) => fx.allocates |= !xs.is_empty(),
+            ExprKind::MapOf(pairs) => fx.allocates |= !pairs.is_empty(),
+            ExprKind::Const(c) => self.add_call(Callee::Const(*c), fx),
             ExprKind::State(s) => {
                 fx.reads.insert(*s);
             }
@@ -407,36 +413,38 @@ impl Facts {
                     fields.and_then(|fs| fs.get(*i as usize)).into_iter().for_each(|x| fx.add(&x.check));
                 }
             }
-            ExprKind::CallFn { func, .. } => fx = called(&self.fns[func.index()], Callee::Fn(*func)),
+            ExprKind::CallFn { func, .. } => self.add_call(Callee::Fn(*func), fx),
             ExprKind::CallRule { rule, .. } => {
-                fx = called(&self.rules[rule.index()], Callee::Rule(*rule));
+                self.add_call(Callee::Rule(*rule), fx);
                 if self.contended {
                     fx.fail("Contended");
                 }
             }
             ExprKind::Effect { handler, op, .. } => {
-                fx = self.op(*handler, *op);
+                self.add_op(*handler, *op, fx);
                 fx.outside = true;
             }
-            ExprKind::EffectRead { handler, op, .. } => fx = self.op(*handler, *op),
+            ExprKind::EffectRead { handler, op, .. } => self.add_op(*handler, *op, fx),
             ExprKind::Prim { op, args, divides, .. } => {
-                fx = prims::effects(*op, args.first(), args.get(1..).unwrap_or(&[]));
+                // `fx` may hold the same refusal of another expression: this one is taken out of its own.
+                let mut own = prims::effects(*op, args.first(), args.get(1..).unwrap_or(&[]));
                 if *divides {
-                    fx.fails.remove("DivByZero");
+                    own.fails.remove("DivByZero");
                 }
+                fx.add(&own);
                 args.iter().filter(|a| matches!(a.ty, LTy::Func(..))).for_each(|a| fx.add(&self.apply(a)));
             }
-            ExprKind::CallLambda { callee, .. } => fx = self.apply(callee),
-            ExprKind::VariantField { by_tag, .. } => fx.stops = by_tag.iter().any(Option::is_none),
-            ExprKind::EventArg { by_rule, .. } => fx.stops = by_rule.iter().any(|(_, i)| i.is_none()),
+            ExprKind::CallLambda { callee, .. } => fx.add(&self.apply(callee)),
+            ExprKind::VariantField { by_tag, .. } => fx.stops |= by_tag.iter().any(Option::is_none),
+            ExprKind::EventArg { by_rule, .. } => fx.stops |= by_rule.iter().any(|(_, i)| i.is_none()),
             ExprKind::Compare { links, .. } => links.iter().for_each(|(op, _)| fx.add(&prims::effects(*op, None, &[]))),
             ExprKind::Fail { name, args, .. } => {
                 fx.fail(name);
-                fx.fails_with_data = !args.is_empty();
+                fx.fails_with_data |= !args.is_empty();
             }
-            ExprKind::Match { scrutinee, arms } => fx.stops = !self.covers(&scrutinee.ty, arms),
+            ExprKind::Match { scrutinee, arms } => fx.stops |= !self.covers(&scrutinee.ty, arms),
             ExprKind::Hole(_) => fx.blocks = true,
-            ExprKind::Cast(_) => fx.stops = matches!(e.ty, LTy::Word(_)),
+            ExprKind::Cast(_) => fx.stops |= matches!(e.ty, LTy::Word(_)),
             ExprKind::Project { .. } => fx.stops = true,
             // Not looked into: never too little.
             ExprKind::Emit { .. }
@@ -449,13 +457,17 @@ impl Facts {
             | ExprKind::Liveness { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
-            | ExprKind::Iter { .. } => fx = self.anything.clone(),
+            | ExprKind::Iter { .. } => fx.add(&self.anything),
         }
-        fx
     }
 
-    fn op(&self, h: HandlerId, op: u32) -> Effects {
-        self.ops.get(h.index()).and_then(|ops| ops.get(op as usize)).cloned().unwrap_or_default()
+    fn add_call(&self, c: Callee, fx: &mut Effects) {
+        fx.add(self.callee(c));
+        fx.calls.insert(c);
+    }
+
+    fn add_op(&self, h: HandlerId, op: u32, fx: &mut Effects) {
+        self.ops.get(h.index()).and_then(|ops| ops.get(op as usize)).into_iter().for_each(|op| fx.add(op));
     }
 
     /// A function value called now.
@@ -468,8 +480,12 @@ impl Facts {
 
     fn pat(&self, p: &Pat) -> Effects {
         let mut fx = Effects::default();
-        walk::pat_values(p).for_each(|v| fx.add(&self.effects(v)));
+        self.add_pat(p, &mut fx);
         fx
+    }
+
+    fn add_pat(&self, p: &Pat, fx: &mut Effects) {
+        walk::pat_values(p).for_each(|v| self.add_effects(v, fx));
     }
 
     /// Whether some arm matches whatever the value is: one that only binds, or one per variant, rule or Bool that
@@ -515,64 +531,64 @@ impl Facts {
 
     fn statements(&self, list: &[Stmt]) -> Effects {
         let mut fx = Effects::default();
-        list.iter().for_each(|s| fx.add(&self.stmt(s)));
+        self.add_statements(list, &mut fx);
         fx
     }
 
-    fn stmt(&self, s: &Stmt) -> Effects {
-        let mut fx = Effects::default();
+    fn add_statements(&self, list: &[Stmt], fx: &mut Effects) {
+        list.iter().for_each(|s| self.add_stmt(s, fx));
+    }
+
+    fn add_stmt(&self, s: &Stmt, fx: &mut Effects) {
         match &s.kind {
             StmtKind::Let { value, check, .. } => {
-                fx = self.effects(value);
+                self.add_effects(value, fx);
                 check.iter().for_each(|c| fx.add(&self.check(c)));
             }
             StmtKind::Assign { place, value } => {
-                fx = self.effects(value);
-                walk::keys(place).for_each(|k| fx.add(&self.effects(k)));
+                self.add_effects(value, fx);
+                walk::keys(place).for_each(|k| self.add_effects(k, fx));
                 fx.add(&self.write(place, None));
             }
             StmtKind::Mutate { place, op, args } => {
-                args.iter().for_each(|a| fx.add(&self.effects(a)));
-                walk::keys(place).for_each(|k| fx.add(&self.effects(k)));
+                args.iter().chain(walk::keys(place)).for_each(|e| self.add_effects(e, fx));
                 fx.add(&self.write(place, Some((*op, args))));
             }
-            StmtKind::Expr(e) => fx = self.effects(e),
-            StmtKind::Return(v) => v.iter().for_each(|e| fx.add(&self.effects(e))),
+            StmtKind::Expr(e) => self.add_effects(e, fx),
+            StmtKind::Return(v) => v.iter().for_each(|e| self.add_effects(e, fx)),
             StmtKind::Assert(e) => {
-                fx = self.effects(e);
+                self.add_effects(e, fx);
                 fx.stops = true;
             }
             StmtKind::For { iter, body, .. } => {
-                fx = self.effects(iter);
-                fx.add(&self.statements(&body.stmts));
+                self.add_effects(iter, fx);
+                self.add_statements(&body.stmts, fx);
             }
             StmtKind::While { cond, body } => {
-                fx = self.effects(cond);
-                fx.add(&self.statements(&body.stmts));
+                self.add_effects(cond, fx);
+                self.add_statements(&body.stmts, fx);
                 fx.stops = true;
             }
             StmtKind::If { cond, then, els } => {
-                fx = self.effects(cond);
-                fx.add(&self.statements(&then.stmts));
-                els.iter().for_each(|b| fx.add(&self.statements(&b.stmts)));
+                self.add_effects(cond, fx);
+                [then].into_iter().chain(els).for_each(|b| self.add_statements(&b.stmts, fx));
             }
             StmtKind::Match { scrutinee, arms } => {
-                fx = self.effects(scrutinee);
+                self.add_effects(scrutinee, fx);
                 for a in arms {
-                    fx.add(&self.pat(&a.pat));
-                    fx.add(&self.statements(&a.body.stmts));
+                    self.add_pat(&a.pat, fx);
+                    self.add_statements(&a.body.stmts, fx);
                 }
             }
             StmtKind::Expect { subject, expect } => {
-                fx = self.effects(subject).handled();
+                fx.add(&self.effects(subject).handled());
                 match expect {
-                    Expected::Value(x) => fx.add(&self.effects(x)),
-                    Expected::Fail { args, .. } => args.iter().for_each(|a| fx.add(&self.effects(a))),
+                    Expected::Value(x) => self.add_effects(x, fx),
+                    Expected::Fail { args, .. } => args.iter().for_each(|a| self.add_effects(a, fx)),
                 }
                 fx.stops = true;
             }
         }
-        fx
     }
 
     /// A write to a place, its keys and value evaluated; `change` for an operation on the value it holds.
@@ -617,12 +633,6 @@ impl TypeFacts {
         };
         TypeFacts { check: Effects::default(), fields, variants }
     }
-}
-
-fn called(fx: &Effects, c: Callee) -> Effects {
-    let mut fx = fx.clone();
-    fx.calls.insert(c);
-    fx
 }
 
 /// A declaration that reaches itself may never end.

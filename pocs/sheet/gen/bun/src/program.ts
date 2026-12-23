@@ -1132,7 +1132,7 @@ export const sheetNumberRatioFn: rt.FnInfo<World> = {
   why: "lowest terms, and the sign above the line: equal numbers are then the same value",
   params: [
     { name: "top", type: rt.int, hasDefault: false },
-    { name: "under", type: rt.int, hasDefault: false },
+    { name: "under", type: number_.Below, hasDefault: false },
   ],
   result: rt.option(number_.Number_),
   call: (_w, a) => number_.ratio(a[0] as bigint, a[1] as bigint),
@@ -1186,10 +1186,10 @@ export const sheetNumberMultiplyFn: rt.FnInfo<World> = {
 export const sheetNumberDivideFn: rt.FnInfo<World> = {
   id: "sheet.number.divide",
   name: "divide",
-  why: "`b` is not zero: whoever divides asks first, because a sheet has an error of its own for that",
+  why: undefined,
   params: [
     { name: "a", type: number_.Number_, hasDefault: false },
-    { name: "b", type: number_.Number_, hasDefault: false },
+    { name: "b", type: number_.Divisor, hasDefault: false },
   ],
   result: rt.option(number_.Number_),
   call: (_w, a) => number_.divide(a[0] as number_.Number_, a[1] as number_.Number_),

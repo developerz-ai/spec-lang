@@ -183,6 +183,17 @@ fn tenth(n: Int) -> Int = n mod 10;",
     assert!(p.of_fn("tenth").is_constant(), "a literal divisor rules out both ends");
 }
 
+/// Only its own refusal: what the body does is gathered in one set, and `n mod m` stands in it already.
+#[test]
+fn a_division_that_cannot_fail_takes_no_refusal_from_another() {
+    let p = program(
+        "fn seen(n: Int, by: Int) -> Int = if by == 0 then 0 else n mod by;
+fn both(n: Int, m: Int, by: Int) -> Int = n mod m + (if by == 0 then 0 else n mod by);",
+    );
+    assert!(!p.of_fn("seen").can_fail());
+    assert_eq!(names(p.of_fn("both")), ["DivByZero"]);
+}
+
 /// What a primitive can end with, when a literal argument rules it out and when none does.
 #[test]
 fn a_literal_argument_rules_an_end_out() {

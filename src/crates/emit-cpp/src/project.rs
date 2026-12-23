@@ -4,7 +4,6 @@
 use crate::decls::Unit;
 use crate::emit::Gen;
 use crate::family::Family;
-use crate::unicode;
 use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
 use spec_lang_emit::provenance;
@@ -53,9 +52,9 @@ pub const TEST_RUNTIME: &[(&str, &str)] = &[
     ("tests/rt/suite.cpp", include_str!("../runtime/tests/rt/suite.cpp")),
 ];
 
-/// The runtime's table for `Text.lower`: only a program that lowers text carries it.
+/// The runtime's table for `Text.lower`, which `build.rs` makes: only a program that lowers text carries it.
 pub fn lower_table() -> OutFile {
-    runtime_file("src/rt/lower.cpp", unicode::lower_source())
+    runtime_file("src/rt/lower.cpp", include_str!(concat!(env!("OUT_DIR"), "/lower.cpp")))
 }
 
 pub fn runtime_files(files: &[(&str, &str)]) -> impl Iterator<Item = OutFile> {

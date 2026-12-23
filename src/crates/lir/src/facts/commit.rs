@@ -220,7 +220,7 @@ impl Follow<'_> {
             }
             // Only a test has these.
             StmtKind::Assert(_) | StmtKind::Expect { .. } => {
-                let fx = self.facts.stmt(s);
+                let fx = self.facts.statements(std::slice::from_ref(s));
                 self.writes(&fx);
                 self.ends(&fx);
             }

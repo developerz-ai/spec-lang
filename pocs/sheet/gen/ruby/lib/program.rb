@@ -795,7 +795,7 @@ PROGRAM = Spec::Program.new do |p|
   )
   p.fn(
     "sheet.number.ratio",
-    [p.param("top", -> { Spec::Type::INT }), p.param("under", -> { Spec::Type::INT })],
+    [p.param("top", -> { Spec::Type::INT }), p.param("under", -> { Sheet::Number::Below })],
     ->(a) { Sheet::Number.ratio(a[0], a[1]) },
     result: -> { Spec::Type.option(Sheet::Number::Number) },
     why: "lowest terms, and the sign above the line: equal numbers are then the same value"
@@ -826,10 +826,9 @@ PROGRAM = Spec::Program.new do |p|
   )
   p.fn(
     "sheet.number.divide",
-    [p.param("a", -> { Sheet::Number::Number }), p.param("b", -> { Sheet::Number::Number })],
+    [p.param("a", -> { Sheet::Number::Number }), p.param("b", -> { Sheet::Number::Divisor })],
     ->(a) { Sheet::Number.divide(a[0], a[1]) },
-    result: -> { Spec::Type.option(Sheet::Number::Number) },
-    why: "`b` is not zero: whoever divides asks first, because a sheet has an error of its own for that"
+    result: -> { Spec::Type.option(Sheet::Number::Number) }
   )
   p.fn(
     "sheet.number.percent",

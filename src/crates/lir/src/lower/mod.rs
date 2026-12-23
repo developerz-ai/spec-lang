@@ -174,13 +174,12 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
 fn durations(prog: &ir::Program, lir: &Lir) -> Vec<i128> {
     let mut all = prog.lengths();
     all.insert(0);
-    if let Ok(mut m) = Machine::new(lir) {
-        let own = prog.own().filter_map(|d| if let DeclRef::Const(c) = d { Some(lir.constant(c)) } else { None });
-        all.extend(own.filter_map(|c| match m.eval(&mut Env::default(), &c.value) {
-            Ok(Value::Time(t)) => Some(t),
-            _ => None,
-        }));
-    }
+    let mut m = Machine::nowhere(lir);
+    let own = prog.own().filter_map(|d| if let DeclRef::Const(c) = d { Some(lir.constant(c)) } else { None });
+    all.extend(own.filter(|c| c.ty == LTy::Time).filter_map(|c| match m.eval(&mut Env::default(), &c.value) {
+        Ok(Value::Time(t)) => Some(t),
+        _ => None,
+    }));
     all.into_iter().collect()
 }
 

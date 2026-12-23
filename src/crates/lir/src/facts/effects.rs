@@ -69,17 +69,17 @@ impl Effects {
 
     /// Both, one after the other or either.
     pub fn add(&mut self, o: &Effects) {
-        self.fails.extend(o.fails.iter().cloned());
+        join(&mut self.fails, &o.fails);
         self.fails_with_data |= o.fails_with_data;
         self.stops |= o.stops;
         self.blocks |= o.blocks;
-        self.reads.extend(&o.reads);
-        self.writes.extend(&o.writes);
-        self.ops.extend(&o.ops);
+        join(&mut self.reads, &o.reads);
+        join(&mut self.writes, &o.writes);
+        join(&mut self.ops, &o.ops);
         self.outside |= o.outside;
-        self.locals_read.extend(o.locals_read.iter().cloned());
-        self.locals_written.extend(o.locals_written.iter().cloned());
-        self.calls.extend(&o.calls);
+        join(&mut self.locals_read, &o.locals_read);
+        join(&mut self.locals_written, &o.locals_written);
+        join(&mut self.calls, &o.calls);
         self.applies |= o.applies;
         self.allocates |= o.allocates;
     }
@@ -153,6 +153,15 @@ impl Effects {
         let names: BTreeSet<&String> = self.fails.union(&other.fails).collect();
         let kinds = names.len() + usize::from(ways(|e| e.stops)) + usize::from(ways(|e| e.blocks));
         kinds == 1 && !ways(|e| e.fails_with_data)
+    }
+}
+
+/// `to` with what `more` holds. Most often that is nothing, or nothing new.
+fn join<T: Ord + Clone>(to: &mut BTreeSet<T>, more: &BTreeSet<T>) {
+    if to.is_empty() {
+        to.clone_from(more);
+    } else if !more.is_subset(to) {
+        to.extend(more.iter().cloned());
     }
 }
 

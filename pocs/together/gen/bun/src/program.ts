@@ -314,8 +314,8 @@ export const togetherDeskEditFn: rt.FnInfo<World> = {
   why: "the one thing an editor says: at this place so many characters go, and these come",
   params: [
     { name: "d", type: desk.Desk, hasDefault: false },
-    { name: "at", type: rt.int, hasDefault: false },
-    { name: "cut", type: rt.int, hasDefault: false },
+    { name: "at", type: shared.Count, hasDefault: false },
+    { name: "cut", type: shared.Count, hasDefault: false },
     { name: "add", type: rt.text, hasDefault: false },
   ],
   result: desk.Did,

@@ -8,7 +8,7 @@
 namespace slg_program::together::desk {
 
 // undone and done again belong to the person who typed, so only they keep them
-// type together.desk.Desk (together/desk.slg:14)
+// type together.desk.Desk (together/desk.slg:15)
 struct Desk {
   slg_program::together::model::Site site;
   rt::List<slg_program::together::model::No> done = {};
@@ -22,7 +22,7 @@ struct Desk {
 bool valid(const Desk& value);
 
 // what a person did, and what to tell the others
-// type together.desk.Did (together/desk.slg:17)
+// type together.desk.Did (together/desk.slg:18)
 struct Did {
   slg_program::together::desk::Desk desk;
   slg_program::together::model::Change change;
@@ -33,43 +33,44 @@ struct Did {
 // Whether a value conforms to Did: its claims and its fields'.
 bool valid(const Did& value);
 
-// fn together.desk.next_no (together/desk.slg:20)
+// fn together.desk.next_no (together/desk.slg:21)
 slg_program::together::model::No next_no(const slg_program::together::desk::Desk& d);
 
 // what a person does is one more change, taken in like anybody's
-// fn together.desk.act (together/desk.slg:22)
+// fn together.desk.act (together/desk.slg:23)
 slg_program::together::desk::Did act(const slg_program::together::desk::Desk& d,
                                      const slg_program::together::model::Act& a);
 
 // the character a new one is typed after: the one a person sees there, not an erased one behind it
-// fn together.desk.seen_before (together/desk.slg:28)
+// fn together.desk.seen_before (together/desk.slg:29)
 rt::Option<slg_program::together::model::Key> seen_before(const slg_program::together::desk::Desk& d, rt::Int at);
 
 // the character a new one is typed before: the next in the line, erased or not
-// fn together.desk.next_in_line (together/desk.slg:32)
+// fn together.desk.next_in_line (together/desk.slg:33)
 rt::Option<slg_program::together::model::Key> next_in_line(const slg_program::together::desk::Desk& d,
                                                            const rt::Option<slg_program::together::model::Key>& after);
 
 // the one thing an editor says: at this place so many characters go, and these come
-// fn together.desk.edit (together/desk.slg:41)
-slg_program::together::desk::Did edit(const slg_program::together::desk::Desk& d, rt::Int at, rt::Int cut,
+// fn together.desk.edit (together/desk.slg:42)
+slg_program::together::desk::Did edit(const slg_program::together::desk::Desk& d,
+                                      slg_program::together::shared::Count at, slg_program::together::shared::Count cut,
                                       const rt::Text& add);
 
 // takes back the last thing this person did that still holds, whatever others did since
-// fn together.desk.undo (together/desk.slg:59)
+// fn together.desk.undo (together/desk.slg:60)
 slg_program::together::desk::Did undo(const slg_program::together::desk::Desk& d);
 
 // does again what was undone last, until something new is typed
-// fn together.desk.redo (together/desk.slg:67)
+// fn together.desk.redo (together/desk.slg:68)
 slg_program::together::desk::Did redo(const slg_program::together::desk::Desk& d);
 
 // somebody else's change, whenever it comes and however often
-// fn together.desk.hear (together/desk.slg:78)
+// fn together.desk.hear (together/desk.slg:79)
 slg_program::together::desk::Desk hear(const slg_program::together::desk::Desk& d,
                                        const slg_program::together::model::Change& c);
 
 // of these changes, those that have not come: neither in nor waiting for another
-// fn together.desk.lacks (together/desk.slg:82)
+// fn together.desk.lacks (together/desk.slg:83)
 rt::List<slg_program::together::model::Change> lacks(const slg_program::together::desk::Desk& d,
                                                      const rt::List<slg_program::together::model::Change>& of);
 

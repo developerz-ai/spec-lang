@@ -23,6 +23,11 @@ pub fn no(v: &Int) -> R<bool> {
     int_where1(v)
 }
 
+/// Whether a value is of `Count`.
+pub fn count(v: &Int) -> R<bool> {
+    int_where5(v)
+}
+
 /// Whether a value is of `Seat`.
 pub fn seat(v: &Int) -> R<bool> {
     range_1_3(v)
@@ -36,11 +41,6 @@ pub fn int_where2(v: &Int) -> R<bool> {
 /// Whether a value is of `Text where self.size == 1`.
 pub fn text_where3(v: &str) -> R<bool> {
     rt::holds(crate::together::model::claim3(v))
-}
-
-/// Whether a value is of `Count`.
-pub fn count(v: &Int) -> R<bool> {
-    int_where5(v)
 }
 
 /// Whether a value is of `Side`.

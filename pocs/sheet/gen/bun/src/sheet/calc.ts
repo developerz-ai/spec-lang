@@ -113,7 +113,7 @@ export function arithmetic(op: sheetFormula.Reckoning, a: number_.Number_, b: nu
     return exact(number_.multiply(a, b));
   }
   if (op.kind === "Over") {
-    return rt.equal(b, number_.zero()) ? bad(sheetFormula.Code.make("DivZero")) : exact(number_.divide(a, b));
+    return b.top === 0n ? bad(sheetFormula.Code.make("DivZero")) : exact(number_.divide(a, b));
   }
   if (op.kind === "Power") {
     return power(a, b);

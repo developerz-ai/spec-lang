@@ -5,7 +5,7 @@ import * as model from "./model.ts";
 import * as togetherPlace from "./place.ts";
 import * as shared from "./shared.ts";
 
-/** type Desk (together/desk.slg:14): undone and done again belong to the person who typed, so only they keep them */
+/** type Desk (together/desk.slg:15): undone and done again belong to the person who typed, so only they keep them */
 export interface Desk {
   readonly site: bigint;
   readonly done: readonly bigint[];
@@ -20,7 +20,7 @@ export const Desk: rt.RecordType<Desk> = rt.record<Desk>("together.desk.Desk", (
   rt.field("text", "text", shared.Shared, () => shared.Shared.make([])),
 ]);
 
-/** type Did (together/desk.slg:17): what a person did, and what to tell the others */
+/** type Did (together/desk.slg:18): what a person did, and what to tell the others */
 export interface Did {
   readonly desk: Desk;
   readonly change: model.Change;
@@ -31,32 +31,34 @@ export const Did: rt.RecordType<Did> = rt.record<Did>("together.desk.Did", () =>
   rt.field("change", "change", model.Change),
 ]);
 
-/** fn next_no (together/desk.slg:20) */
+/** fn next_no (together/desk.slg:21) */
 export function nextNo(d: Desk): bigint {
   return rt.check(model.No, rt.add(shared.count(d.text.heard, d.site), 1n));
 }
 
-/** fn act (together/desk.slg:22): what a person does is one more change, taken in like anybody's */
+/** fn act (together/desk.slg:23): what a person does is one more change, taken in like anybody's */
 export function act(d: Desk, a: model.Act): Did {
   const change = model.Change.make([model.Name.make([d.site, nextNo(d)]), a]);
   return Did.make([Desk.with(d, { text: shared.hear(d.text, change) }), change]);
 }
 
-/** fn seen_before (together/desk.slg:28): the character a new one is typed after: the one a person sees there, not an erased one behind it */
+/** fn seen_before (together/desk.slg:29): the character a new one is typed after: the one a person sees there, not an erased one behind it */
 export function seenBefore(d: Desk, at: bigint): rt.Option<model.Key> {
   return at === 0n ? rt.none : rt.some(rt.at(shared.shown(d.text), rt.sub(at, 1n)).key);
 }
 
-/** fn next_in_line (together/desk.slg:32): the character a new one is typed before: the next in the line, erased or not */
+/** fn next_in_line (together/desk.slg:33): the character a new one is typed before: the next in the line, erased or not */
 export function nextInLine(d: Desk, after: rt.Option<model.Key>): rt.Option<model.Key> {
   const at =
     after.kind === "Some" ? togetherPlace.index(d.text.line, after.value) : after.kind === "none" ? -1n : rt.noMatch();
   return rt.add(at, 1n) < BigInt(d.text.line.length) ? rt.some(rt.at(d.text.line, rt.add(at, 1n)).key) : rt.none;
 }
 
-/** fn edit (together/desk.slg:41): the one thing an editor says: at this place so many characters go, and these come */
+/** fn edit (together/desk.slg:42): the one thing an editor says: at this place so many characters go, and these come */
 export function edit(d: Desk, at: bigint, cut: bigint, add: string): Did {
   rt.check(Desk, d, "argument `d`");
+  rt.check(shared.Count, at, "argument `at`");
+  rt.check(shared.Count, cut, "argument `cut`");
   if (cut === 0n && add === "") {
     rt.fail("NothingToDo");
   }
@@ -70,7 +72,7 @@ export function edit(d: Desk, at: bigint, cut: bigint, add: string): Did {
   return Did.with(did, { desk: Desk.with(did.desk, { done: [...d.done, ...[did.change.name.no]], undone: [] }) });
 }
 
-/** fn undo (together/desk.slg:59): takes back the last thing this person did that still holds, whatever others did since */
+/** fn undo (together/desk.slg:60): takes back the last thing this person did that still holds, whatever others did since */
 export function undo(d: Desk): Did {
   const no = rt.orElse(
     () => rt.last(d.done),
@@ -82,7 +84,7 @@ export function undo(d: Desk): Did {
   });
 }
 
-/** fn redo (together/desk.slg:67): does again what was undone last, until something new is typed */
+/** fn redo (together/desk.slg:68): does again what was undone last, until something new is typed */
 export function redo(d: Desk): Did {
   const no = rt.orElse(
     () => rt.last(d.undone),
@@ -94,13 +96,13 @@ export function redo(d: Desk): Did {
   });
 }
 
-/** fn hear (together/desk.slg:78): somebody else's change, whenever it comes and however often */
+/** fn hear (together/desk.slg:79): somebody else's change, whenever it comes and however often */
 export function hear(d: Desk, c: model.Change): Desk {
   rt.check(Desk, d, "argument `d`");
   return Desk.with(d, { text: shared.hear(d.text, c) });
 }
 
-/** fn lacks (together/desk.slg:82): of these changes, those that have not come: neither in nor waiting for another */
+/** fn lacks (together/desk.slg:83): of these changes, those that have not come: neither in nor waiting for another */
 export function lacks(d: Desk, of_: readonly model.Change[]): readonly model.Change[] {
   rt.check(Desk, d, "argument `d`");
   const heard = d.text.heard;

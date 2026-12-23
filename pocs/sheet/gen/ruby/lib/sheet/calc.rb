@@ -84,7 +84,7 @@ module Sheet
       when Sheet::Formula::Reckoning::Times
         exact(Sheet::Number.multiply(a, b))
       when Sheet::Formula::Reckoning::Over
-        b == Sheet::Number.zero ? bad(Sheet::Formula::Code::DivZero) : exact(Sheet::Number.divide(a, b))
+        b.top == 0 ? bad(Sheet::Formula::Code::DivZero) : exact(Sheet::Number.divide(a, b))
       when Sheet::Formula::Reckoning::Power
         power(a, b)
       end

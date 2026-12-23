@@ -30,7 +30,7 @@ pub fn option_row_no(v: &Opt<Int>) -> R<bool> {
 
 /// Whether a value is of `Unsigned`.
 pub fn unsigned(v: &crate::sheet::number::Literal) -> R<bool> {
-    literal_where3(v)
+    literal_where5(v)
 }
 
 /// Whether a value is of `Area`.
@@ -66,6 +66,16 @@ pub fn range_minus999999999999999999_999999999999999999(v: &Int) -> R<bool> {
 /// Whether a value is of `0..=18`.
 pub fn range_0_18(v: &Int) -> R<bool> {
     Ok((0..=18).contains(v))
+}
+
+/// Whether a value is of `Below`.
+pub fn below(v: &Int) -> R<bool> {
+    int_where3(v)
+}
+
+/// Whether a value is of `Divisor`.
+pub fn divisor(v: &crate::sheet::number::Number) -> R<bool> {
+    number_where4(v)
 }
 
 /// Whether a value is of `Option[Unsigned]`.
@@ -128,7 +138,7 @@ pub fn range_0_24_open(v: &Int) -> R<bool> {
 
 /// Whether a value is of `Row`.
 pub fn row(v: &[String]) -> R<bool> {
-    list_text_where4(v)
+    list_text_where6(v)
 }
 
 /// Whether a value is of `1..=10000`.
@@ -142,7 +152,7 @@ pub fn range_1_702(v: &Int) -> R<bool> {
 }
 
 /// Whether a value is of `Literal where self.digits >= 0`.
-pub fn literal_where3(v: &crate::sheet::number::Literal) -> R<bool> {
+pub fn literal_where5(v: &crate::sheet::number::Literal) -> R<bool> {
     rt::holds(crate::sheet::number::unsigned_holds(v))
 }
 
@@ -162,7 +172,7 @@ pub fn text_where0(v: &str) -> R<bool> {
 }
 
 /// Whether a value is of `List[Text] where self.size >= 1`.
-pub fn list_text_where4(v: &[String]) -> R<bool> {
+pub fn list_text_where6(v: &[String]) -> R<bool> {
     rt::holds(crate::sheet::tests::tables::row_holds(v))
 }
 
@@ -174,4 +184,14 @@ pub fn range_minus1000000000000000000_1000000000000000000(v: &Int) -> R<bool> {
 /// Whether a value is of `1..=1000000000000000000`.
 pub fn range_1_1000000000000000000(v: &Int) -> R<bool> {
     Ok((1..=1000000000000000000_i128).contains(v))
+}
+
+/// Whether a value is of `Int where self >= 1`.
+pub fn int_where3(v: &Int) -> R<bool> {
+    rt::holds(crate::sheet::number::below_holds(*v))
+}
+
+/// Whether a value is of `Number where self.top != 0`.
+pub fn number_where4(v: &crate::sheet::number::Number) -> R<bool> {
+    rt::holds(crate::sheet::number::divisor_holds(v))
 }

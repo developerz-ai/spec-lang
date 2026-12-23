@@ -222,8 +222,8 @@ PROGRAM = Spec::Program.new do |p|
     "together.desk.edit",
     [
       p.param("d", -> { Together::Desk::Desk }),
-      p.param("at", -> { Spec::Type::INT }),
-      p.param("cut", -> { Spec::Type::INT }),
+      p.param("at", -> { Together::Shared::Count }),
+      p.param("cut", -> { Together::Shared::Count }),
       p.param("add", -> { Spec::Type::TEXT })
     ],
     ->(a) { Together::Desk.edit(a[0], a[1], a[2], a[3]) },

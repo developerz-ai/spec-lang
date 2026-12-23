@@ -7,6 +7,6 @@ export type Row = readonly string[];
 export const Row: rt.AliasType<readonly string[]> = rt.alias<readonly string[]>("sheet.tests.tables.Row", () =>
   rt.where(
     rt.list(rt.text),
-    rt.claim(4, "self.size >= 1", (self: readonly string[]) => BigInt(self.length) >= 1n),
+    rt.claim(6, "self.size >= 1", (self: readonly string[]) => BigInt(self.length) >= 1n),
   ),
 );

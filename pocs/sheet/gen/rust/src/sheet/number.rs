@@ -38,9 +38,21 @@ impl Number {
     }
 }
 
+/// below the line stands no zero, and a product of two that stand there is as large as it comes
+///
+/// Type `sheet.number.Below`, `sheet/number.slg:13`.
+/// Checked against `Int where self >= 1` wherever a value of it is given.
+pub type Below = Int;
+
+/// what one can divide by; a sheet has an error of its own for the rest, so whoever divides asks first
+///
+/// Type `sheet.number.Divisor`, `sheet/number.slg:16`.
+/// Checked against `Number where self.top != 0` wherever a value of it is given.
+pub type Divisor = Number;
+
 /// a number as somebody writes it, in eighteen digits at most: `1.50` is 150 with two places, and is written back as `1.50`
 ///
-/// Record `sheet.number.Literal`, `sheet/number.slg:13`.
+/// Record `sheet.number.Literal`, `sheet/number.slg:19`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Literal {
     pub digits: Int,
@@ -69,9 +81,19 @@ impl Literal {
     }
 }
 
-/// Type `sheet.number.Unsigned`, `sheet/number.slg:16`.
+/// Type `sheet.number.Unsigned`, `sheet/number.slg:22`.
 /// Checked against `Literal where self.digits >= 0` wherever a value of it is given.
 pub type Unsigned = Literal;
+
+/// The claim `self >= 1`.
+pub fn below_holds(self_: Int) -> R<bool> {
+    Ok(self_ >= 1)
+}
+
+/// The claim `self.top != 0`.
+pub fn divisor_holds(self_: &Number) -> R<bool> {
+    Ok(self_.top != 0)
+}
 
 /// The claim `self.digits >= 0`.
 pub fn unsigned_holds(self_: &Literal) -> R<bool> {
@@ -81,19 +103,19 @@ pub fn unsigned_holds(self_: &Literal) -> R<bool> {
 /// Constant `sheet.number.limit`, `sheet/number.slg:9`.
 pub const LIMIT: Int = 1000000000000000000_i128;
 
-/// Constant `sheet.number.zero`, `sheet/number.slg:18`.
+/// Constant `sheet.number.zero`, `sheet/number.slg:24`.
 pub fn zero() -> R<&'static Number> {
     static KEPT: std::sync::OnceLock<Number> = std::sync::OnceLock::new();
     rt::memo::once(&KEPT, || { Number::new(0, None) })
 }
 
-/// Constant `sheet.number.one`, `sheet/number.slg:19`.
+/// Constant `sheet.number.one`, `sheet/number.slg:25`.
 pub fn one() -> R<&'static Number> {
     static KEPT: std::sync::OnceLock<Number> = std::sync::OnceLock::new();
     rt::memo::once(&KEPT, || { Number::new(1, None) })
 }
 
-/// Constant `sheet.number.hundred`, `sheet/number.slg:20`.
+/// Constant `sheet.number.hundred`, `sheet/number.slg:26`.
 pub fn hundred() -> R<&'static Number> {
     static KEPT: std::sync::OnceLock<Number> = std::sync::OnceLock::new();
     rt::memo::once(&KEPT, || { Number::new(100, None) })
@@ -101,12 +123,12 @@ pub fn hundred() -> R<&'static Number> {
 
 /// how many decimals a person is shown
 ///
-/// Constant `sheet.number.decimals_shown`, `sheet/number.slg:22`.
+/// Constant `sheet.number.decimals_shown`, `sheet/number.slg:28`.
 pub const DECIMALS_SHOWN: Int = 10;
 
 /// division bit by bit, as by hand: the engine runs `a.div(b, floor)` and no printer has it yet; `a >= 0`, `b >= 1`
 ///
-/// Fn `sheet.number.quotient`, `sheet/number.slg:25`.
+/// Fn `sheet.number.quotient`, `sheet/number.slg:31`.
 pub fn quotient(a: Int, b: Int) -> R<Int> {
     let mut part: Int = b;
     let mut bit: Int = 1;
@@ -129,7 +151,7 @@ pub fn quotient(a: Int, b: Int) -> R<Int> {
     Ok(found)
 }
 
-/// Fn `sheet.number.common`, `sheet/number.slg:55`.
+/// Fn `sheet.number.common`, `sheet/number.slg:61`.
 pub fn common(a: Int, b: Int) -> R<Int> {
     let mut x: Int = a;
     let mut y: Int = b;
@@ -144,8 +166,9 @@ pub fn common(a: Int, b: Int) -> R<Int> {
 
 /// lowest terms, and the sign above the line: equal numbers are then the same value
 ///
-/// Fn `sheet.number.ratio`, `sheet/number.slg:67`.
+/// Fn `sheet.number.ratio`, `sheet/number.slg:73`.
 pub fn ratio(top: Int, under: Int) -> R<Opt<Number>> {
+    rt::claim(crate::conform::below(&under)?, "argument `under` of sheet.number.ratio")?;
     let shared: Int = common(rt::int::abs(top)?, under)?;
     let above: Int = if shared == 1 {
         rt::int::abs(top)?
@@ -163,12 +186,12 @@ pub fn ratio(top: Int, under: Int) -> R<Opt<Number>> {
     )
 }
 
-/// Fn `sheet.number.add`, `sheet/number.slg:84`.
+/// Fn `sheet.number.add`, `sheet/number.slg:90`.
 pub fn add(a: &Number, b: &Number) -> R<Opt<Number>> {
     ratio((a.top * b.under) + (b.top * a.under), a.under * b.under)
 }
 
-/// Fn `sheet.number.opposite`, `sheet/number.slg:88`.
+/// Fn `sheet.number.opposite`, `sheet/number.slg:94`.
 pub fn opposite(a: &Number) -> R<Number> {
     let mut tmp1 = a.to_owned();
     let tmp2 = -a.top;
@@ -177,20 +200,19 @@ pub fn opposite(a: &Number) -> R<Number> {
     Ok(tmp1)
 }
 
-/// Fn `sheet.number.subtract`, `sheet/number.slg:90`.
+/// Fn `sheet.number.subtract`, `sheet/number.slg:96`.
 pub fn subtract(a: &Number, b: &Number) -> R<Opt<Number>> {
     add(a, &opposite(b)?)
 }
 
-/// Fn `sheet.number.multiply`, `sheet/number.slg:93`.
+/// Fn `sheet.number.multiply`, `sheet/number.slg:99`.
 pub fn multiply(a: &Number, b: &Number) -> R<Opt<Number>> {
     ratio(a.top * b.top, a.under * b.under)
 }
 
-/// `b` is not zero: whoever divides asks first, because a sheet has an error of its own for that
-///
-/// Fn `sheet.number.divide`, `sheet/number.slg:97`.
+/// Fn `sheet.number.divide`, `sheet/number.slg:103`.
 pub fn divide(a: &Number, b: &Number) -> R<Opt<Number>> {
+    rt::claim(crate::conform::divisor(b)?, "argument `b` of sheet.number.divide")?;
     Ok(
         if b.top < 0 {
             ratio((-a.top) * b.under, a.under * (-b.top))?
@@ -200,19 +222,19 @@ pub fn divide(a: &Number, b: &Number) -> R<Opt<Number>> {
     )
 }
 
-/// Fn `sheet.number.percent`, `sheet/number.slg:103`.
+/// Fn `sheet.number.percent`, `sheet/number.slg:108`.
 pub fn percent(a: &Number) -> R<Opt<Number>> {
     divide(a, hundred()?)
 }
 
-/// Fn `sheet.number.less`, `sheet/number.slg:106`.
+/// Fn `sheet.number.less`, `sheet/number.slg:111`.
 pub fn less(a: &Number, b: &Number) -> R<bool> {
     Ok((a.top * b.under) < (b.top * a.under))
 }
 
 /// a power by multiplying: past 0, 1 and -1 every step at least doubles a side, so it soon does not fit
 ///
-/// Fn `sheet.number.raise`, `sheet/number.slg:108`.
+/// Fn `sheet.number.raise`, `sheet/number.slg:113`.
 pub fn raise(a: &Number, times: Int) -> R<Opt<Number>> {
     if rt::int::abs(a.top)? <= 1 && a.under == 1 {
         return Ok(
@@ -249,7 +271,7 @@ pub fn raise(a: &Number, times: Int) -> R<Opt<Number>> {
 
 /// to so many decimals, a half away from zero; fewer than none counts tens and hundreds
 ///
-/// Fn `sheet.number.round`, `sheet/number.slg:131`.
+/// Fn `sheet.number.round`, `sheet/number.slg:136`.
 pub fn round(a: &Number, places: Int) -> R<Opt<Number>> {
     let up: Int = rt::int::pow(10, places.max(0))?;
     let down: Int = rt::int::pow(10, rt::int::neg(places)?.max(0))?;
@@ -262,12 +284,12 @@ pub fn round(a: &Number, places: Int) -> R<Opt<Number>> {
 
 /// the nearest whole number to `a / b`, a half going up; `a >= 0`, `b >= 1`
 ///
-/// Fn `sheet.number.rounded`, `sheet/number.slg:146`.
+/// Fn `sheet.number.rounded`, `sheet/number.slg:151`.
 pub fn rounded(a: Int, b: Int) -> R<Int> {
     quotient(rt::int::add(rt::int::mul(2, a)?, b)?, rt::int::mul(2, b)?)
 }
 
-/// Fn `sheet.number.written`, `sheet/number.slg:149`.
+/// Fn `sheet.number.written`, `sheet/number.slg:154`.
 pub fn written(digits: Int, places: Int) -> R<String> {
     if places == 0 {
         return Ok(digits.show());
@@ -282,12 +304,12 @@ pub fn written(digits: Int, places: Int) -> R<String> {
     Ok(format!("{}{}.{}", sign, quotient(size, unit)?.show(), decimals))
 }
 
-/// Fn `sheet.number.spelled`, `sheet/number.slg:164`.
+/// Fn `sheet.number.spelled`, `sheet/number.slg:169`.
 pub fn spelled(a: &Literal) -> R<String> {
     written(a.digits, a.places)
 }
 
-/// Fn `sheet.number.worth`, `sheet/number.slg:167`.
+/// Fn `sheet.number.worth`, `sheet/number.slg:172`.
 pub fn worth(a: &Literal) -> R<Number> {
     Ok(
         match rt::handled(rt::catch(|| ratio(a.digits, rt::int::pow(10, a.places)?)))? {
@@ -299,7 +321,7 @@ pub fn worth(a: &Literal) -> R<Number> {
 
 /// as a person reads it: whole, or with at most ten decimals and none that say nothing
 ///
-/// Fn `sheet.number.text`, `sheet/number.slg:169`.
+/// Fn `sheet.number.text`, `sheet/number.slg:174`.
 pub fn text(a: &Number) -> R<String> {
     if a.under == 1 {
         return Ok(a.top.show());
@@ -319,7 +341,7 @@ pub fn text(a: &Number) -> R<String> {
 
 /// digits, with a point somewhere if there is one; zeros in front count for nothing
 ///
-/// Fn `sheet.number.unsigned`, `sheet/number.slg:189`.
+/// Fn `sheet.number.unsigned`, `sheet/number.slg:194`.
 pub fn unsigned(typed: &str) -> R<Opt<Literal>> {
     let result: Opt<Literal> = 'b1: {
         let parts: Vec<String> = rt::text::split(typed, ".")?;
@@ -368,7 +390,7 @@ pub fn unsigned(typed: &str) -> R<Opt<Literal>> {
 
 /// a number typed into a cell or found in a text: a sign before it, a percent sign behind it
 ///
-/// Fn `sheet.number.read`, `sheet/number.slg:213`.
+/// Fn `sheet.number.read`, `sheet/number.slg:218`.
 pub fn read(typed: &str) -> R<Opt<Literal>> {
     let bare: String = rt::text::trim(typed);
     let signed: bool = bare.starts_with("-") || bare.starts_with("+");

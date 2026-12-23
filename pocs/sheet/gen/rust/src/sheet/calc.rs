@@ -136,7 +136,7 @@ pub fn arithmetic(
                 exact(&crate::sheet::number::multiply(a, b)?)?
             }
             crate::sheet::formula::Reckoning::Over => {
-                if *b == *crate::sheet::number::zero()? {
+                if b.top == 0 {
                     bad(&crate::sheet::formula::Code::DivZero)?
                 } else {
                     exact(&crate::sheet::number::divide(a, b)?)?

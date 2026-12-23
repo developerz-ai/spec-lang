@@ -131,9 +131,8 @@ slg_program::sheet::value_::Value arithmetic(slg_program::sheet::formula::Reckon
       return slg_program::sheet::calc::exact(slg_program::sheet::number::multiply(a, b));
     }
     case slg_program::sheet::formula::Reckoning::Over: {
-      return b == slg_program::sheet::number::zero
-                 ? slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::DivZero)
-                 : slg_program::sheet::calc::exact(slg_program::sheet::number::divide(a, b));
+      return b.top == 0_i ? slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::DivZero)
+                          : slg_program::sheet::calc::exact(slg_program::sheet::number::divide(a, b));
     }
     case slg_program::sheet::formula::Reckoning::Power: {
       return slg_program::sheet::calc::power(a, b);

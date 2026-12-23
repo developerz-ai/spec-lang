@@ -7,7 +7,7 @@ module Sheet
     module Tables
       # type Row (sheet/tests/tables.slg:5)
       Row = Spec::Type.alias("Row") do
-        Spec::Type.where(4, "self.size >= 1", -> { Spec::Type.list(Spec::Type::TEXT) }) do |this|
+        Spec::Type.where(6, "self.size >= 1", -> { Spec::Type.list(Spec::Type::TEXT) }) do |this|
           this.size >= 1
         end
       end

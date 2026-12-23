@@ -4,7 +4,7 @@
 
 module Together
   module Desk
-    # type Desk (together/desk.slg:14)
+    # type Desk (together/desk.slg:15)
     # @why undone and done again belong to the person who typed, so only they keep them
     Desk = Data.define(:site, :done, :undone, :text) do
       extend Spec::Record
@@ -24,7 +24,7 @@ module Together
       end
     end
 
-    # type Did (together/desk.slg:17)
+    # type Did (together/desk.slg:18)
     # @why what a person did, and what to tell the others
     Did = Data.define(:desk, :change) do
       extend Spec::Record
@@ -32,19 +32,19 @@ module Together
       spec("Did") { [Desk, Together::Model::Change] }
     end
 
-    # fn next_no (together/desk.slg:20)
+    # fn next_no (together/desk.slg:21)
     def self.next_no(d)
       Together::Model::No.check(Spec.int(Together::Shared.count(d.text.heard, d.site) + 1), "the result")
     end
 
-    # fn act (together/desk.slg:22)
+    # fn act (together/desk.slg:23)
     # @why what a person does is one more change, taken in like anybody's
     def self.act(d, a)
       change = Together::Model::Change.new(name: Together::Model::Name.new(by: d.site, no: next_no(d)), act: a)
       Did.new(desk: d.with(text: Together::Shared.hear(d.text, change)), change:)
     end
 
-    # fn seen_before (together/desk.slg:28)
+    # fn seen_before (together/desk.slg:29)
     # @why the character a new one is typed after: the one a person sees there, not an erased one behind it
     def self.seen_before(d, at)
       if at == 0
@@ -54,7 +54,7 @@ module Together
       end
     end
 
-    # fn next_in_line (together/desk.slg:32)
+    # fn next_in_line (together/desk.slg:33)
     # @why the character a new one is typed before: the next in the line, erased or not
     def self.next_in_line(d, after)
       at =
@@ -72,9 +72,11 @@ module Together
       end
     end
 
-    # fn edit (together/desk.slg:41)
+    # fn edit (together/desk.slg:42)
     # @why the one thing an editor says: at this place so many characters go, and these come
     def self.edit(d, at, cut, add)
+      Together::Shared::Count.check(at, "argument `at`")
+      Together::Shared::Count.check(cut, "argument `cut`")
       if cut == 0 && add == ""
         Spec.fail!("NothingToDo")
       end
@@ -91,7 +93,7 @@ module Together
       did.with(desk: did.desk.with(done: d.done + [did.change.name.no], undone: []))
     end
 
-    # fn undo (together/desk.slg:59)
+    # fn undo (together/desk.slg:60)
     # @why takes back the last thing this person did that still holds, whatever others did since
     def self.undo(d)
       no =
@@ -106,7 +108,7 @@ module Together
       )
     end
 
-    # fn redo (together/desk.slg:67)
+    # fn redo (together/desk.slg:68)
     # @why does again what was undone last, until something new is typed
     def self.redo_(d)
       no =
@@ -121,11 +123,11 @@ module Together
       )
     end
 
-    # fn hear (together/desk.slg:78)
+    # fn hear (together/desk.slg:79)
     # @why somebody else's change, whenever it comes and however often
     def self.hear(d, c) = d.with(text: Together::Shared.hear(d.text, c))
 
-    # fn lacks (together/desk.slg:82)
+    # fn lacks (together/desk.slg:83)
     # @why of these changes, those that have not come: neither in nor waiting for another
     def self.lacks(d, of)
       heard = d.text.heard

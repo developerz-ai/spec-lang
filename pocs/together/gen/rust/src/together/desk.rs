@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// undone and done again belong to the person who typed, so only they keep them
 ///
-/// Record `together.desk.Desk`, `together/desk.slg:14`.
+/// Record `together.desk.Desk`, `together/desk.slg:15`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Desk {
     pub site: Int,
@@ -51,7 +51,7 @@ impl Desk {
 
 /// what a person did, and what to tell the others
 ///
-/// Record `together.desk.Did`, `together/desk.slg:17`.
+/// Record `together.desk.Did`, `together/desk.slg:18`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Did {
     pub desk: Desk,
@@ -67,7 +67,7 @@ impl Show for Did {
     }
 }
 
-/// Fn `together.desk.next_no`, `together/desk.slg:20`.
+/// Fn `together.desk.next_no`, `together/desk.slg:21`.
 pub fn next_no(d: &Desk) -> R<Int> {
     let result: Int = rt::int::add(
         crate::together::shared::count(&d.text.heard, d.site)?,
@@ -79,7 +79,7 @@ pub fn next_no(d: &Desk) -> R<Int> {
 
 /// what a person does is one more change, taken in like anybody's
 ///
-/// Fn `together.desk.act`, `together/desk.slg:22`.
+/// Fn `together.desk.act`, `together/desk.slg:23`.
 pub fn act(d: &Desk, a: &crate::together::model::Act) -> R<Did> {
     let change: crate::together::model::Change = crate::together::model::Change {
         name: crate::together::model::Name::new(d.site, next_no(d)?)?,
@@ -93,7 +93,7 @@ pub fn act(d: &Desk, a: &crate::together::model::Act) -> R<Did> {
 
 /// the character a new one is typed after: the one a person sees there, not an erased one behind it
 ///
-/// Fn `together.desk.seen_before`, `together/desk.slg:28`.
+/// Fn `together.desk.seen_before`, `together/desk.slg:29`.
 pub fn seen_before(d: &Desk, at: Int) -> R<Opt<crate::together::model::Key>> {
     Ok(
         if at == 0 {
@@ -113,7 +113,7 @@ pub fn seen_before(d: &Desk, at: Int) -> R<Opt<crate::together::model::Key>> {
 
 /// the character a new one is typed before: the next in the line, erased or not
 ///
-/// Fn `together.desk.next_in_line`, `together/desk.slg:32`.
+/// Fn `together.desk.next_in_line`, `together/desk.slg:33`.
 pub fn next_in_line(
     d: &Desk,
     after: &Opt<crate::together::model::Key>,
@@ -133,8 +133,10 @@ pub fn next_in_line(
 
 /// the one thing an editor says: at this place so many characters go, and these come
 ///
-/// Fn `together.desk.edit`, `together/desk.slg:41`.
+/// Fn `together.desk.edit`, `together/desk.slg:42`.
 pub fn edit(d: &Desk, at: Int, cut: Int, add: &str) -> R<Did> {
+    rt::claim(crate::conform::count(&at)?, "argument `at` of together.desk.edit")?;
+    rt::claim(crate::conform::count(&cut)?, "argument `cut` of together.desk.edit")?;
     if cut == 0 && add.is_empty() {
         return Err(rt::fail("NothingToDo", vec![]));
     }
@@ -183,7 +185,7 @@ pub fn edit(d: &Desk, at: Int, cut: Int, add: &str) -> R<Did> {
 
 /// takes back the last thing this person did that still holds, whatever others did since
 ///
-/// Fn `together.desk.undo`, `together/desk.slg:59`.
+/// Fn `together.desk.undo`, `together/desk.slg:60`.
 pub fn undo(d: &Desk) -> R<Did> {
     let no: Int = match rt::handled(rt::catch(|| Ok(*rt::list::last(&d.done)?)))? {
         Some(x) => x,
@@ -206,7 +208,7 @@ pub fn undo(d: &Desk) -> R<Did> {
 
 /// does again what was undone last, until something new is typed
 ///
-/// Fn `together.desk.redo`, `together/desk.slg:67`.
+/// Fn `together.desk.redo`, `together/desk.slg:68`.
 pub fn redo(d: &Desk) -> R<Did> {
     let no: Int = match rt::handled(rt::catch(|| Ok(*rt::list::last(&d.undone)?)))? {
         Some(x) => x,
@@ -229,7 +231,7 @@ pub fn redo(d: &Desk) -> R<Did> {
 
 /// somebody else's change, whenever it comes and however often
 ///
-/// Fn `together.desk.hear`, `together/desk.slg:78`.
+/// Fn `together.desk.hear`, `together/desk.slg:79`.
 pub fn hear(d: &Desk, c: &crate::together::model::Change) -> R<Desk> {
     let mut tmp1 = d.to_owned();
     let tmp2 = crate::together::shared::hear(&d.text, c)?;
@@ -239,7 +241,7 @@ pub fn hear(d: &Desk, c: &crate::together::model::Change) -> R<Desk> {
 
 /// of these changes, those that have not come: neither in nor waiting for another
 ///
-/// Fn `together.desk.lacks`, `together/desk.slg:82`.
+/// Fn `together.desk.lacks`, `together/desk.slg:83`.
 pub fn lacks(
     d: &Desk,
     of: &[crate::together::model::Change],

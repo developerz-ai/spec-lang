@@ -180,9 +180,9 @@ pub struct Machine<'l> {
 }
 
 impl<'l> Machine<'l> {
-    /// A machine at the initial world.
-    pub fn new(lir: &'l Lir) -> Halted<'l, Self> {
-        let mut m = Machine {
+    /// A machine without a world: for what reads no state and asks no handler, as a constant.
+    pub fn nowhere(lir: &'l Lir) -> Self {
+        Machine {
             lir,
             world: Vec::new(),
             handlers: vec![Vec::new(); lir.handlers.len()],
@@ -200,7 +200,12 @@ impl<'l> Machine<'l> {
             found: Found::default(),
             #[cfg(test)]
             last: None,
-        };
+        }
+    }
+
+    /// A machine at the initial world.
+    pub fn new(lir: &'l Lir) -> Halted<'l, Self> {
+        let mut m = Machine::nowhere(lir);
         let mut states = Vec::new();
         for s in &lir.states {
             let v = match &s.init {

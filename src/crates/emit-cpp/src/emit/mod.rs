@@ -113,8 +113,8 @@ impl<'a> Gen<'a> {
     /// The constants made of values, constructors and primitives alone, whose value never stops: evaluated here to
     /// know. One that calls a `fn` could run before what that `fn` reads is there.
     fn find_plain_consts(&self) -> Vec<bool> {
-        let machine = Machine::new(self.lir).ok();
-        let has_value = |e: &'a Expr| machine.as_ref().is_some_and(|m| m.fork().eval(&mut Env::default(), e).is_ok());
+        let machine = Machine::nowhere(self.lir);
+        let has_value = |e: &'a Expr| machine.fork().eval(&mut Env::default(), e).is_ok();
         let consts = self.lir.consts.iter().zip(&self.facts.consts);
         consts
             .map(|(c, fx)| {

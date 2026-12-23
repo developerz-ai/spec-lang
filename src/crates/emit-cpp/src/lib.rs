@@ -17,7 +17,6 @@ mod pending;
 mod project;
 mod reach;
 mod seen;
-mod unicode;
 
 use decls::Unit;
 use emit::Gen;

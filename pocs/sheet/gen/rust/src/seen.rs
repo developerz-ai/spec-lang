@@ -74,7 +74,7 @@ pub struct Typed {
     /// `0..=18`
     pub range_0_18: Vec<Int>,
     /// `Literal where self.digits >= 0`
-    pub literal_where3: Vec<crate::sheet::number::Literal>,
+    pub literal_where5: Vec<crate::sheet::number::Literal>,
     /// `Corners where in_order(self)`
     pub corners_where2: Vec<crate::sheet::formula::Corners>,
     /// `Text where is_stranger(self)`
@@ -82,7 +82,7 @@ pub struct Typed {
     /// `Text where is_name(self)`
     pub text_where0: Vec<String>,
     /// `List[Text] where self.size >= 1`
-    pub list_text_where4: Vec<Vec<String>>,
+    pub list_text_where6: Vec<Vec<String>>,
     /// `Number`
     pub number: Vec<crate::sheet::number::Number>,
     /// `Trouble`
@@ -896,7 +896,7 @@ fn see_range_0_18(v: &Int, seen: &mut Seen<Typed>) {
 /// A value of `Unsigned`, and what it holds.
 fn see_unsigned(v: &crate::sheet::number::Literal, seen: &mut Seen<Typed>) {
     seen.of.unsigned.push(v.to_owned());
-    see_literal_where3(v, seen);
+    see_literal_where5(v, seen);
 }
 
 /// A value of `Ref`, and what it holds.
@@ -946,8 +946,8 @@ fn see_change(v: &crate::sheet::book::Change, seen: &mut Seen<Typed>) {
 }
 
 /// A value of `Literal where self.digits >= 0`, and what it holds.
-fn see_literal_where3(v: &crate::sheet::number::Literal, seen: &mut Seen<Typed>) {
-    seen.of.literal_where3.push(v.to_owned());
+fn see_literal_where5(v: &crate::sheet::number::Literal, seen: &mut Seen<Typed>) {
+    seen.of.literal_where5.push(v.to_owned());
     see_literal(v, seen);
 }
 
