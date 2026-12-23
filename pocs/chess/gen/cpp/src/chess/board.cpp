@@ -203,7 +203,7 @@ rt::List<slg_program::chess::board::Square> seen(const slg_program::chess::board
     const auto i = *subject;
     return rt::take(way, i + 1_i);
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // fn chess.board.meets (chess/board.slg:95)
@@ -221,7 +221,7 @@ bool meets(const slg_program::chess::board::Board& b, const rt::List<slg_program
            rt::at(b, s) ==
                slg_program::chess::board::Piece{.side = side, .kind = slg_program::chess::board::Kind::Queen};
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // looks from the square outwards, as a piece standing there would: what it meets that moves the same way meets it

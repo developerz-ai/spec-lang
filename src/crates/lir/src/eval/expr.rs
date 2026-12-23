@@ -1,7 +1,7 @@
 //! Expressions.
 
 use super::machine::{Env, Flow, Halt, Halted, Machine, mismatch, runtime};
-use super::show::{interpolate, show};
+use super::show::{interpolate, said};
 use super::value::{Bounds, Closure, Failure, Value};
 use crate::node::*;
 use crate::prim::Prim;
@@ -216,7 +216,7 @@ impl<'l> Machine<'l> {
                     }
                     env.truncate(mark);
                 }
-                Err(runtime(span, format!("no arm matches {}", show(self.lir, &v))))
+                Err(runtime(span, format!("no arm matches {}", said(self.lir, self.lir.labels.at(scrutinee.span), &v))))
             }
             ExprKind::Block(b) => match self.exec_block(env, b)? {
                 Flow::Return(v) => Ok(v),
@@ -303,9 +303,9 @@ impl<'l> Machine<'l> {
         env: &mut Env<'l>,
         first: &'l Expr,
         links: &'l [(Prim, Expr)],
-        mut see: impl FnMut(Prim, &Value<'l>, &Value<'l>, bool),
+        mut see: impl FnMut(Prim, (Span, &Value<'l>), (Span, &Value<'l>), bool),
     ) -> Halted<'l, bool> {
-        let mut left = self.eval(env, first)?;
+        let (mut left, mut at) = (self.eval(env, first)?, first.span);
         for (op, x) in links {
             let right = self.eval(env, x)?;
             // `x in c`: a containment primitive takes the collection first.
@@ -317,11 +317,11 @@ impl<'l> Machine<'l> {
                 Value::Bool(b) => b,
                 _ => return Err(runtime(x.span, "a comparison gave no Bool")),
             };
-            see(*op, &left, &right, held);
+            see(*op, (at, &left), (x.span, &right), held);
             if !held {
                 return Ok(false);
             }
-            left = right;
+            (left, at) = (right, x.span);
         }
         Ok(true)
     }
@@ -332,7 +332,7 @@ impl<'l> Machine<'l> {
     }
 
     pub(crate) fn check_field(&mut self, f: &crate::program::Field, v: &Value<'l>, span: Span) -> Halted<'l, ()> {
-        if let Some(reason) = self.conform(v, &f.check)? {
+        if let Some(reason) = self.conform(v, &f.check, crate::program::set_of(&f.labels))? {
             return Err(Diag::error("E-CLAIM", span, format!("field `{}`: {reason}", f.name)).into());
         }
         Ok(())

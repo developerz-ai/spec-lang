@@ -42,9 +42,9 @@ rt::Text said(const slg_program::raft::model::Says& says) {
     if (!upto.has_value()) {
       return "lacks"s;
     }
-    rt::no_arm(rt::str(upto));
+    rt::no_arm();
   }
-  rt::no_arm(rt::str(says));
+  rt::no_arm();
 }
 
 // fn raft.wire.entry (raft/wire.slg:45)
@@ -58,7 +58,7 @@ rt::Text entry(const slg_program::raft::model::Entry& e) {
     const auto all = rt::join(rt::map(rt::list(of), [&](rt::Int n) { return rt::concat({rt::str(n)}); }), ","s);
     return rt::concat({rt::str(e.term), "=", all});
   }
-  rt::no_arm(rt::str(e.what));
+  rt::no_arm();
 }
 
 // only a line that `written` makes is a message: whatever else is read here would be written another way

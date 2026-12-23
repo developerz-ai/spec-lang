@@ -185,9 +185,7 @@ impl Lowerer {
         let (mut config, mut state) = (Vec::new(), Vec::new());
         let mut cx = Cx::new(m, BodyKind::Value);
         for p in decl.params.iter().flatten() {
-            if let Some(n) = p.notes.first() {
-                return Err(IrError::unsupported(n.span, "notes on parameters"));
-            }
+            let labels = self.labels_on(m, "parameter", p)?;
             let (ty, of) = match p.ty.as_ref().map(|t| (&t.kind, t)) {
                 Some((AK::Unary(AU::Mut, inner), _)) => (self.lower_ty(m, inner)?, &mut state),
                 Some((_, ty)) => (self.lower_ty(m, ty)?, &mut config),
@@ -201,14 +199,7 @@ impl Lowerer {
                 None => None,
             };
             self.bind_local(&mut cx, &p.name.name, false, p.name.span)?;
-            of.push(Param {
-                name: Name::new(&p.name.name),
-                mode: Mode::Val,
-                ty,
-                default,
-                labels: Vec::new(),
-                span: p.span,
-            });
+            of.push(Param { name: Name::new(&p.name.name), mode: Mode::Val, ty, default, labels, span: p.span });
         }
         if let Some(p) = state.iter().find(|p| p.default.is_none()) {
             return Err(form(p.span, "a pretend's state needs a start value"));

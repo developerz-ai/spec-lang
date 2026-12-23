@@ -315,15 +315,27 @@ function build(fields: readonly Field[], args: readonly unknown[], into: Record<
       v = f.default();
     }
     const why = f.type.conform(v);
-    if (why !== undefined) throw new ClaimBroken(`field \`${f.name}\`: ${why}`);
+    if (why !== undefined) throw new ClaimBroken(`field \`${f.name}\``, why);
     into[f.prop] = v;
   });
 }
 
-/** A value broke its declared type (`E-CLAIM`). */
+let hides = false;
+
+/** From here on no message says a value: the program has some with a label. */
+export function hideValues(): void {
+  hides = true;
+}
+
+/** `text`, which says a value; where values are hidden, that there is one. */
+export function said(text: string): string {
+  return hides ? "not said, for the program has values with a label" : text;
+}
+
+/** A value broke its declared type (`E-CLAIM`): which one, and why. */
 export class ClaimBroken extends Stop {
-  constructor(message: string) {
-    super("E-CLAIM", message);
+  constructor(what: string, why: string) {
+    super("E-CLAIM", `${what}: ${said(why)}`);
   }
 }
 
@@ -367,7 +379,7 @@ export class RecordType<T> extends Named<T> {
     for (const [prop, v] of Object.entries(changes)) {
       const f = this.fields.find((x) => x.prop === prop);
       const why = f?.type.conform(v);
-      if (f !== undefined && why !== undefined) throw new ClaimBroken(`field \`${f.name}\`: ${why}`);
+      if (f !== undefined && why !== undefined) throw new ClaimBroken(`field \`${f.name}\``, why);
       out[prop] = v;
     }
     return out as T;
@@ -625,14 +637,14 @@ export function alias<T>(qualified: string, of: () => Type<T>, name?: string): A
 /** The value, when it conforms to `type`; else evaluation stops (`E-CLAIM`). */
 export function check<T>(type: Type<T>, v: T, what = "the value"): T {
   const why = type.conform(v);
-  if (why !== undefined) throw new ClaimBroken(`${what}: ${why}`);
+  if (why !== undefined) throw new ClaimBroken(what, why);
   return v;
 }
 
 /** The value, when the claim holds of it: asked of what is around a changed part, whose own type has said yes. */
 export function keep<T>(claim: Claim<T>, v: T): T {
   const why = claim.broken(v, anyType);
-  if (why !== undefined) throw new ClaimBroken(`the value: ${why}`);
+  if (why !== undefined) throw new ClaimBroken("the value", why);
   return v;
 }
 

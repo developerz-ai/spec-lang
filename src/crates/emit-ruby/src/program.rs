@@ -111,6 +111,9 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     for r in requires {
         out.push_str(&format!("require_relative {}\n", code::string(r)));
     }
+    if lir.has_labels() {
+        out.push_str("\nSpec.hide_values!\n");
+    }
     out.push_str("\n# Every state, rule, fn, law, handler and app of the program, by name.\n");
     out.push_str(&format!("PROGRAM = Spec::Program.new do |p|\n{}\nend\n", code::indent_lines(&entries)));
     Ok(out)

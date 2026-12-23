@@ -33,7 +33,7 @@ rt::Text reason_name(slg_program::chess::ending::Reason r) {
       return "seventy-five moves without a pawn move or a capture"s;
     }
   }
-  rt::no_arm(rt::str(r));
+  rt::no_arm();
 }
 
 // one sentence for whoever looks at the board
@@ -52,7 +52,7 @@ rt::Text sentence(const slg_program::chess::position::Position& p, const slg_pro
     const auto by = std::get<slg_program::chess::ending::Verdict::Draw>(v.alt).by;
     return rt::concat({"draw: ", slg_program::chess::render::reason_name(by)});
   }
-  rt::no_arm(rt::str(v));
+  rt::no_arm();
 }
 
 // fn chess.render.row (chess/render.slg:31)
@@ -68,7 +68,7 @@ rt::Text row(const slg_program::chess::position::Position& p, rt::Int rank) {
         const auto piece = *subject;
         return rt::concat({" ", slg_program::chess::fen::piece_letter(piece)});
       }
-      rt::no_arm(rt::str(subject));
+      rt::no_arm();
     }();
   }),
                   ""s);

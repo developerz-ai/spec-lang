@@ -307,6 +307,7 @@ impl Making<'_> {
             place: None,
             assume: None,
             notes: Vec::new(),
+            labels: Vec::new(),
             via: at.via,
         }
     }

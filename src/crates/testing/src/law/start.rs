@@ -7,8 +7,8 @@ use crate::reach::Around;
 use crate::scenario::Ctx;
 use crate::trace::TraceRun;
 use spec_lang_diag::Diag;
-use spec_lang_engine::{Value, World};
-use spec_lang_ir::{LawDecl, LawId};
+use spec_lang_engine::{Event, Value, World};
+use spec_lang_ir::{LabelSet, LawDecl, LawId, Param};
 use spec_lang_world::Rng;
 use spec_lang_world::draw::SETS;
 use std::collections::BTreeSet;
@@ -117,14 +117,50 @@ pub(super) fn other_params(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, rng: &m
     Ok(out)
 }
 
-/// The set with the arguments of a call in the place of what was drawn, each for the first parameter it is a value of.
-pub(super) fn with_arguments(ctx: &Ctx<'_>, law: &LawDecl, mut set: Others, args: &[Value]) -> Others {
+/// The set with the arguments of a call in the place of what was drawn, each for the first parameter it is a value of
+/// and that has its labels: the set is shown.
+pub(super) fn with_arguments(ctx: &Ctx<'_>, law: &LawDecl, mut set: Others, call: &Event) -> Others {
     let Ok(mut it) = ctx.interp() else { return set };
-    let mut left: Vec<&Value> = args.iter().collect();
+    let labels = |p: &Param| ctx.prog.labels_of(&p.labels, &p.ty);
+    let params = call.rule().map(|r| &ctx.prog.rule(r).params[..]).unwrap_or_default();
+    let mut left: Vec<_> = params.iter().map(labels).zip(&call.args).collect();
     for (p, (_, drawn)) in law.others().zip(&mut set) {
-        if let Some(at) = left.iter().position(|v| matches!(it.conform_whole(v, &p.ty), Ok(None))) {
-            *drawn = left.remove(at).clone();
+        let fits = |(has, v): &(LabelSet, &Value)| {
+            has.without(labels(p)).is_empty() && matches!(it.conform_whole(v, &p.ty), Ok(None))
+        };
+        if let Some(at) = left.iter().position(fits) {
+            *drawn = left.remove(at).1.clone();
         }
     }
     set
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spec_lang_ir::DeclRef;
+    use spec_lang_types::Checked;
+
+    /// The law's own parameters are shown by what is written on them.
+    #[test]
+    fn a_parameter_takes_an_argument_with_no_label_that_it_has_not() {
+        const SRC: &str = "
+            rule enter(@secret key: Text, name: Text) = { }
+            law open(t: Trace[enter], a: Text, b: Text) = true;
+            law shut(t: Trace[enter], @secret a: Text, b: Text) = true;
+        ";
+        let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), SRC.into())]);
+        let p = Checked::typed(loaded.unwrap_or_else(|f| panic!("{}", f.render()))).unwrap();
+        let ctx = Ctx::new(&p, spec_lang_world::Config::default());
+        let Ok(DeclRef::Rule(enter)) = p.prog.find_decl("m.enter") else { panic!("no rule") };
+        let text = |s: &str| Value::Text(s.into());
+        let call = Event::call(enter, vec![text("key"), text("name")]);
+        let given = |law: &str| {
+            let Ok(DeclRef::Law(l)) = p.prog.find_decl(law) else { panic!("no law") };
+            let drawn = vec![("a".to_string(), text("a")), ("b".to_string(), text("b"))];
+            with_arguments(&ctx, p.prog.law(l), drawn, &call).into_iter().map(|(_, v)| v).collect::<Vec<_>>()
+        };
+        assert_eq!(given("m.open"), [text("name"), text("b")]);
+        assert_eq!(given("m.shut"), [text("key"), text("name")]);
+    }
 }

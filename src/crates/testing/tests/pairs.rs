@@ -164,3 +164,26 @@ fn a_kept_pair_is_tried_again() {
     assert_eq!(shown(again.check), shown(judged.check));
     assert!(Runner::new(&mended, Config::default()).again(check(&mended), read(&mended), Since::Edits).is_none());
 }
+
+/// Two calls that differ in what is not shown are two lines, though they read alike; and such a pair is kept in no file.
+#[test]
+fn what_differs_and_is_hidden_is_not_one_call_of_both() {
+    let text = |label: &str| {
+        format!(
+            "state n: Int = 0;
+            rule put({label} t: Text) = {{ n = n + 1; }}
+            law law_(a: Trace[put], b: Trace[put]) =
+                a.steps.size == b.steps.size implies a.steps.map(it.event) == b.steps.map(it.event);"
+        )
+    };
+    let found = |label: &str| {
+        let p = program(&text(label));
+        let judged = Runner::new(&p, Config::default()).check(checks(&p.prog).pop().unwrap());
+        let (case, found) = (judged.check.diag.unwrap().counterexample.unwrap(), judged.found.unwrap());
+        (case.trace, found.is_said(&p.prog, checks(&p.prog).pop().unwrap()))
+    };
+    let (trace, is_said) = found("@secret");
+    assert!(!is_said && trace.iter().any(|l| l == "a: m.put(?secret);"), "{trace:?}");
+    assert!(trace.iter().any(|l| l == "b: m.put(?secret);"), "{trace:?}");
+    assert!(found("").1);
+}

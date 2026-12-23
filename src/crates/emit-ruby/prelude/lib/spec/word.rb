@@ -28,7 +28,7 @@ module Spec
     def wrap_shr(number, by, bits) = number >> shift(by, bits)
 
     def shift(by, bits)
-      Spec.stop!("E-CLAIM", "a shift of #{bits} bits by #{by}") unless by.between?(0, bits - 1)
+      Spec.stop!("E-CLAIM", "a shift of #{bits} bits by #{Spec.said(by.to_s)}") unless by.between?(0, bits - 1)
       by
     end
 

@@ -4,14 +4,14 @@ use super::ints::Case;
 use super::look::Shown;
 use crate::gave::Gave;
 use spec_lang_engine::Value;
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::{is_said, show, show_param, show_state};
 use spec_lang_ir::*;
 use std::collections::BTreeSet;
 
 /// `today: 31`, and without the name for the first.
 fn args(p: &Program, params: &[Param], values: &[Value]) -> String {
     let one = |(i, (x, v)): (usize, (&Param, &Value))| {
-        if i == 0 { show(p, v) } else { format!("{}: {}", x.name, show(p, v)) }
+        if i == 0 { show_param(p, x, v) } else { format!("{}: {}", x.name, show_param(p, x, v)) }
     };
     params.iter().zip(values).enumerate().map(one).collect::<Vec<_>>().join(", ")
 }
@@ -30,10 +30,10 @@ pub(super) fn call(p: &Program, d: DeclRef, values: &[Value]) -> String {
 }
 
 /// A row; `None` for a call that ended in no reply.
-fn row(p: &Program, params: &[Param], s: &Shown) -> Option<String> {
+fn row(p: &Program, params: &[Param], reply: LabelSet, s: &Shown) -> Option<String> {
     let gives = match &s.gave {
         Gave::Ok(Value::Unit) => "()".to_string(),
-        gave @ (Gave::Ok(_) | Gave::Refused(_)) => gave.text(p),
+        gave @ (Gave::Ok(_) | Gave::Refused(_)) => gave.text(p, reply),
         _ => return None,
     };
     let asked = args(p, params, &s.case.args);
@@ -47,24 +47,43 @@ pub(super) fn state(p: &Program, d: DeclRef, s: &StateDecl) -> String {
     if s.info.module == p.info(d).module { s.info.name.clone() } else { p.qualified(&s.info) }
 }
 
-/// The table of a `fn`, without the rows it has; for a rule a test for each world it was called in. Then the states of
-/// other modules that some of the calls need: a `@given` sets those of its own module and no others.
+/// What can be pasted, and what of the calls cannot.
+pub(super) struct Table {
+    /// The rows of a `fn` that it does not have; for a rule a test for each world it was called in.
+    pub(super) texts: Vec<String>,
+    /// The states of other modules that some of the calls need: a `@given` sets those of its own module and no others.
+    pub(super) out_of_reach: Vec<String>,
+    /// The calls with a value that is not shown: a row with a hole in it is no example.
+    pub(super) hidden: usize,
+}
+
+/// The table of `d`, whose reply has the labels `reply`.
 pub(super) fn of<'a>(
     p: &'a Program,
     d: DeclRef,
     params: &[Param],
+    reply: LabelSet,
     rows: &[&'a Shown],
     world: &dyn Fn(&'a Case) -> World<'a>,
-) -> (Vec<String>, Vec<String>) {
+) -> Table {
     let mut worlds: Vec<(World<'a>, Option<String>, Vec<String>)> = Vec::new();
-    let mut out_of_reach = BTreeSet::new();
+    let (mut out_of_reach, mut hidden) = (BTreeSet::new(), 0);
+    let is_all_said = |s: &Shown, w: &World<'_>| {
+        let args = params.iter().zip(&s.case.args).all(|(x, v)| is_said(p, p.labels_of(&x.labels, &x.ty), v));
+        let states = w.iter().all(|(s, v)| is_said(p, p.labels_of(&s.info.labels, &s.ty), v));
+        args && states && s.gave.is_said(p, reply)
+    };
     for s in rows {
-        let Some(row) = row(p, params, s) else { continue };
+        let Some(row) = row(p, params, reply, s) else { continue };
         let w = world(&s.case);
         let others: Vec<String> =
             w.iter().filter(|(s, _)| s.info.module != p.info(d).module).map(|(s, _)| p.qualified(&s.info)).collect();
         if !others.is_empty() {
             out_of_reach.extend(others);
+            continue;
+        }
+        if !is_all_said(s, &w) {
+            hidden += 1;
             continue;
         }
         let same =
@@ -98,7 +117,7 @@ pub(super) fn of<'a>(
             }
             continue;
         }
-        let states = world.iter().map(|(s, v)| format!("{} -> {}", s.info.name, show(p, v)));
+        let states = world.iter().map(|(s, v)| format!("{} -> {}", s.info.name, show_state(p, s, v)));
         let given: Vec<String> = now.iter().cloned().chain(states).collect();
         let mut text = if given.is_empty() { String::new() } else { format!("@given({})\n", given.join(", ")) };
         let result = match d {
@@ -127,5 +146,5 @@ pub(super) fn of<'a>(
         };
         out.push(format!("{text}test {test}_at_its_edges{number}({}){gives} = {{\n  {body}\n}}\n", taken.join(", ")));
     }
-    (out, out_of_reach.into_iter().collect())
+    Table { texts: out, out_of_reach: out_of_reach.into_iter().collect(), hidden }
 }

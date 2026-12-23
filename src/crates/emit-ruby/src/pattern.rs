@@ -210,8 +210,10 @@ impl Fx<'_> {
             }
         };
         let whens: Option<Vec<Option<String>>> = pats.iter().map(|p| self.when_of(p)).collect();
-        let none =
-            format!("Spec.stop!(\"E-RUNTIME\", \"no arm matches #{{{}}}\")", self.show(subject.clone(), &scrutinee.ty));
+        let none = format!(
+            "Spec.stop!(\"E-RUNTIME\", \"no arm matches #{{Spec.said({})}}\")",
+            self.show(subject.clone(), &scrutinee.ty)
+        );
         let mut branches: Vec<(Option<String>, Vec<String>)> = Vec::new();
         let (mut looked_at, mut closed) = (false, false);
         for (i, pat) in pats.iter().enumerate() {

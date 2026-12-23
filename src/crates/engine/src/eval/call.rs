@@ -1,7 +1,7 @@
 //! Calls with a known callee, record construction and `.with`.
 
 use super::{Env, Key, runtime};
-use crate::display::{show, show_ty};
+use crate::display::{show, show_as, show_ty};
 use crate::error::Halted;
 use crate::interp::Interp;
 use crate::value::Value;
@@ -155,13 +155,13 @@ impl Interp<'_> {
 
     fn check_field(&mut self, f: &Field, targs: &[TyArg], v: &Value, span: spec_lang_syntax::Span) -> Halted<()> {
         let ty = f.ty.subst(targs);
-        if let Some(reason) = self.conform(v, &ty)? {
+        if let Some(reason) = self.conform(v, &ty, LabelSet::of(&f.labels))? {
             return Err(Diag::error(
                 "E-CLAIM",
                 span,
                 format!("field `{}` is not a {}: {reason}", f.name, show_ty(self.prog, &ty)),
             )
-            .with_expected(show_ty(self.prog, &ty), show(self.prog, v))
+            .with_expected(show_ty(self.prog, &ty), show_as(self.prog, self.prog.labels_of(&f.labels, &f.ty), v))
             .into());
         }
         Ok(())

@@ -8,6 +8,7 @@ What to run
   --since <commit>    only checks that could read something different since
   --no-cache          every check, and keep no result; else one that passed runs again only when something it reads
                       has changed
+  --no-mends          do not look for what mends a red check: that may take longer than the checks
   --watch             again at every change of the project's files: what is not green, and how many are
   --deny <warnings>   lint warnings fail the run
 

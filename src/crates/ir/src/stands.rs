@@ -2,7 +2,7 @@
 
 use crate::expr::{Place, PlaceRoot, PlaceStep};
 use crate::ids::{FlowId, StateId, TypeId, next_id};
-use crate::program::{FlowDecl, Program, TypeDef};
+use crate::program::{FlowDecl, LabelSet, Program, TypeDef};
 use crate::shape::open;
 use crate::ty::Ty;
 
@@ -51,6 +51,36 @@ impl Program {
     /// which record is which there no key says.
     pub fn nameless(&self) -> Vec<(FlowId, StateId)> {
         self.ways_of_flows().1
+    }
+
+    /// The labels of the keys that name a record of stand number `n`: those of its state and of the fields on the way.
+    pub fn labels_of_stand(&self, n: u32) -> LabelSet {
+        let stands = self.stands();
+        let Some(stand) = stands.get(n as usize) else { return LabelSet::NONE };
+        let state = self.state(stand.state);
+        let mut out = self.labels_of(&state.info.labels, &state.ty);
+        let mut at = state.ty.clone();
+        for hop in &stand.hops {
+            at = match (hop, open(self, &at).0.into_owned()) {
+                (Hop::Field(_) | Hop::Data { .. }, Ty::Named(t, args)) => {
+                    let field = match (&self.ty(t).def, hop) {
+                        (TypeDef::Record(fields), Hop::Field(i)) => fields.get(*i as usize),
+                        (TypeDef::Sum(variants), Hop::Data { tag, index }) => {
+                            variants.get(*tag as usize).and_then(|v| v.fields.get(*index as usize))
+                        }
+                        _ => None,
+                    };
+                    let Some(field) = field else { return out };
+                    out = out.join(self.labels_of(&field.labels, &field.ty));
+                    field.ty.subst(&args).into_owned()
+                }
+                (Hop::MapValue, Ty::Map(_, v)) => *v,
+                (Hop::Some, Ty::Option(of)) => *of,
+                (Hop::Item(i), Ty::Tuple(items)) if (*i as usize) < items.len() => items[*i as usize].clone(),
+                _ => return out,
+            };
+        }
+        out
     }
 
     /// What a deadline of the records of stand number `n` is called: `Life`, as the flow where they stand in one way

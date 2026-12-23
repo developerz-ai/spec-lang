@@ -56,18 +56,9 @@ pub(crate) fn with_unit(x: Value, unit: &Dim) -> Value {
     if unit.is_none() { x } else { Value::Qty(Rc::new(x), Rc::new(unit.clone())) }
 }
 
-/// `n` as a word, where it is one.
-pub(crate) fn fitting(w: Word, n: i128, span: Span) -> Halted<Value> {
-    if (w.min()..=w.max()).contains(&n) {
-        return Ok(Value::Word(w, n));
-    }
-    let what = format!("{n} is no {}: those go from {} to {}", w.name(), w.min(), w.max());
-    Err(Diag::error("E-CLAIM", span, what).with_note(format!("`{}.wrap(n)` keeps the low bits", w.name())).into())
-}
-
 /// `a op b` of two words of one width, or of one and an exponent or a number of bits; `None` of anything else. What does
-/// not fit wraps.
-fn words(op: BinOp, a: &Value, b: &Value, span: Span) -> Halted<Option<Value>> {
+/// not fit wraps. `told` is how a reader gets a value of the operation.
+fn words(op: BinOp, a: &Value, b: &Value, span: Span, told: impl Fn(&Value) -> String) -> Halted<Option<Value>> {
     let Value::Word(w, x) = a else { return Ok(None) };
     let wrapped = |n: i128| Ok(Some(Value::Word(*w, w.wrap(n))));
     match (op, b) {
@@ -75,7 +66,7 @@ fn words(op: BinOp, a: &Value, b: &Value, span: Span) -> Halted<Option<Value>> {
             match u32::try_from(*n).ok().filter(|n| *n < w.bits()) {
                 Some(n) => wrapped(if op == BinOp::Shl { x << n } else { x >> n }),
                 None => {
-                    let what = format!("a shift by {n}: a {} has {} bits", w.name(), w.bits());
+                    let what = format!("a shift by {}: a {} has {} bits", told(&Value::Int(*n)), w.name(), w.bits());
                     Err(Diag::error("E-CLAIM", span, what).into())
                 }
             }
@@ -149,7 +140,7 @@ impl Interp<'_> {
         if let (BinOp::Shl | BinOp::Shr, Int(_), Value::Word(_, n)) = (op, &a, &b) {
             return self.arith(op, a, Int(*n), span);
         }
-        if let Some(word) = words(op, &a, &b, span)? {
+        if let Some(word) = words(op, &a, &b, span, |v| self.told(span, v))? {
             return Ok(word);
         }
         let ((x, u), (y, v)) = (parts(&a), parts(&b));
@@ -297,10 +288,20 @@ impl Interp<'_> {
         Ok(Value::Range(Rc::new(RangeValue { lo, hi, inclusive: true })))
     }
 
+    /// `n` as a word, where it is one.
+    pub(crate) fn fitting(&self, w: Word, n: i128, span: Span) -> Halted<Value> {
+        if (w.min()..=w.max()).contains(&n) {
+            return Ok(Value::Word(w, n));
+        }
+        let n = self.told(span, &Value::Int(n));
+        let what = format!("{n} is no {}: those go from {} to {}", w.name(), w.min(), w.max());
+        Err(Diag::error("E-CLAIM", span, what).with_note(format!("`{}.wrap(n)` keeps the low bits", w.name())).into())
+    }
+
     /// `u8(n)`: `n` fits, or the claim is broken.
     pub(super) fn word(&mut self, w: Word, args: Vec<Option<Value>>, span: Span) -> Halted<Value> {
         match args.as_slice() {
-            [Some(Value::Int(n))] => fitting(w, *n, span),
+            [Some(Value::Int(n))] => self.fitting(w, *n, span),
             _ => Err(Halt::unsupported(span, "a conversion of no Int to a machine word")),
         }
     }

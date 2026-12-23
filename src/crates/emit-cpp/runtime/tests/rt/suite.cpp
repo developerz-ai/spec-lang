@@ -9,6 +9,8 @@ namespace rt::test {
 namespace {
 
 bool any_failed = false;
+bool hides_values = false;
+const std::string hidden = "not said, for the program has values with a label: `spec-lang test` says it without them";
 
 std::string json(const std::string& text) {
   std::string out = "\"";
@@ -64,7 +66,8 @@ bool read_option(std::string_view name, std::string_view value, Config& config) 
 
 }  // namespace
 
-int run_checks(int argc, char** argv, const std::function<void(const Config&)>& checks) {
+int run_checks(int argc, char** argv, const std::function<void(const Config&)>& checks, bool hides) {
+  hides_values = hides;
   Config config;
   for (int i = 1; i < argc; i += 2) {
     if (i + 1 < argc && read_option(argv[i], argv[i + 1], config)) continue;
@@ -125,9 +128,10 @@ Weight weight(const Diag& diag) {
 
 void report(const std::string& check, const Diag& diag) {
   const bool failed = weight(diag) == Weight::Failed;
+  const std::string& message = failed && hides_values ? hidden : diag.message;
   any_failed = any_failed || failed;
   std::cout << "{\"check\": " << json(check) << ", \"status\": \"" << (failed ? "fail" : "blocked")
-            << "\", \"code\": " << json(diag.code) << ", \"diagnostic\": " << json(diag.message) << "}\n";
+            << "\", \"code\": " << json(diag.code) << ", \"diagnostic\": " << json(message) << "}\n";
 }
 
 }  // namespace rt::test

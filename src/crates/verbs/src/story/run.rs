@@ -2,10 +2,11 @@
 
 use super::english::{English, words};
 use super::{Line, Word};
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::{show, show_as, show_state};
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::*;
 use spec_lang_testing::{Counterexample, Retold, RetoldStep};
+use spec_lang_types::Checked;
 use spec_lang_view::sequence::{Trace, TraceReply, TraceStep, trace_sequence};
 use std::collections::BTreeSet;
 
@@ -15,13 +16,18 @@ struct Told {
 }
 
 /// The runs that break `law` line by line, and a diagram of one. Two begin alike, so the second is told from there.
-pub(super) fn lines(p: &Program, law: LawId, runs: &[Retold], case: &Counterexample) -> (Vec<Line>, Option<String>) {
+pub(super) fn lines(
+    program: &Checked,
+    law: LawId,
+    runs: &[Retold],
+    case: &Counterexample,
+) -> (Vec<Line>, Option<String>) {
     let others = match case {
         Counterexample::Args(_) => &[][..],
         Counterexample::Trace(t) => &t.others,
         Counterexample::Pair(t) => &t.others,
     };
-    let mut told = runs.iter().map(|run| told(p, law, run, others));
+    let mut told = runs.iter().map(|run| told(program, law, run, others));
     let Some(Told { mut lines, trace }) = told.next() else { return (Vec::new(), None) };
     let Some(second) = told.next() else { return (lines, Some(trace_sequence(&trace).to_mermaid())) };
     lines.push(Line { depth: 0, word: Word::Given, text: "the same beginning a second time".into(), step: None });
@@ -30,7 +36,8 @@ pub(super) fn lines(p: &Program, law: LawId, runs: &[Retold], case: &Counterexam
 }
 
 /// What a trace that starts at a drawn world finds as every program begins goes without saying.
-fn told(p: &Program, law: LawId, run: &Retold, others: &[(String, Value)]) -> Told {
+fn told(program: &Checked, law: LawId, run: &Retold, others: &[(String, Value)]) -> Told {
+    let p = &program.prog;
     let e = English::of(p);
     let info = &p.law(law).info;
     let mut lines = Vec::new();
@@ -47,7 +54,11 @@ fn told(p: &Program, law: LawId, run: &Retold, others: &[(String, Value)]) -> To
         .filter(|(s, v)| run.before.is_empty() && run.initial.states.get(s.index()) != Some(*v))
         .collect();
     for (s, v) in &given {
+        let labels = labels(p, *s);
         match v {
+            v if !labels.is_empty() => {
+                say(Word::Given, format!("{} is {}", words(&p.state(*s).info.name), e.value_as(labels, v)));
+            }
             Value::Map(entries) if !entries.is_empty() => {
                 entries.iter().for_each(|(k, v)| say(Word::Given, e.is_now(&e.entry(*s, &e.value(k)), "is", v)));
             }
@@ -55,7 +66,9 @@ fn told(p: &Program, law: LawId, run: &Retold, others: &[(String, Value)]) -> To
         }
     }
     for (name, v) in others {
-        say(Word::Where, format!("{} is {}", words(name), e.value(v)));
+        let param = p.law(law).params.iter().find(|x| x.name == *name);
+        let value = param.map_or_else(|| e.value(v), |x| e.given_to(x, v));
+        say(Word::Where, format!("{} is {value}", words(name)));
     }
     let mut steps = Vec::new();
     for (step, world) in run.steps.iter().zip(run.worlds.windows(2)) {
@@ -67,16 +80,16 @@ fn told(p: &Program, law: LawId, run: &Retold, others: &[(String, Value)]) -> To
         match reply(&step.reply) {
             Value::Unit => {}
             Value::Failure(f) => then.push(e.failure(f)),
-            v => then.push(format!("it gives {}", e.value(v))),
+            v => then.push(format!("it gives {}", e.value_as(replied(program, step), v))),
         }
         let changes = changes(e, &world[0], &world[1]);
         if then.is_empty() && changes.is_empty() {
             then.push("nothing changes".into());
         }
         then.into_iter().chain(changes).for_each(|text| say(Word::Then, text));
-        steps.push(drawn(p, step, &world[0], &world[1]));
+        steps.push(drawn(program, step, &world[0], &world[1]));
     }
-    let qualified = |(s, v): &(StateId, &Value)| (p.state(*s).info.name.clone(), show(p, v));
+    let qualified = |(s, v): &(StateId, &Value)| (p.state(*s).info.name.clone(), show_state(p, p.state(*s), v));
     let trace = Trace {
         title: p.qualified(info),
         actor: "trace".into(),
@@ -91,6 +104,17 @@ fn states(p: &Program) -> impl Iterator<Item = StateId> {
     (0..p.states.len()).filter_map(|i| u32::try_from(i).ok()).map(StateId)
 }
 
+fn labels(p: &Program, s: StateId) -> LabelSet {
+    let state = p.state(s);
+    p.labels_of(&state.info.labels, &state.ty)
+}
+
+/// The labels of what the rule of a step replies.
+fn replied(program: &Checked, step: &RetoldStep) -> LabelSet {
+    let name = step.event.rule().map(|r| program.prog.rule(r).info.name_span);
+    name.map_or(LabelSet::NONE, |at| program.labels.at(at))
+}
+
 /// What a step gave: the value, or the failure.
 fn reply(reply: &Value) -> &Value {
     match reply {
@@ -103,13 +127,15 @@ fn reply(reply: &Value) -> &Value {
 fn changes(e: English<'_>, before: &World, after: &World) -> Vec<String> {
     let mut out = Vec::new();
     for (s, (a, b)) in states(e.p).zip(before.states.iter().zip(&after.states)).filter(|(_, (a, b))| a != b) {
-        if let (Value::Map(a), Value::Map(b)) = (a, b) {
+        let name = words(&e.p.state(s).info.name);
+        if !labels(e.p, s).is_empty() {
+            out.push(format!("{name} is now another"));
+        } else if let (Value::Map(a), Value::Map(b)) = (a, b) {
             for (k, v) in b.iter().filter(|(k, v)| a.get(k) != Some(v)) {
                 out.push(e.is_now(&e.entry(s, &e.value(k)), "is now", v));
             }
             out.extend(a.keys().filter(|k| !b.contains_key(k)).map(|k| format!("{} is gone", e.entry(s, &e.value(k)))));
         } else {
-            let name = words(&e.p.state(s).info.name);
             out.push(format!("{name} is now {}, it was {}", e.value(b), e.value(a)));
         }
     }
@@ -117,7 +143,8 @@ fn changes(e: English<'_>, before: &World, after: &World) -> Vec<String> {
 }
 
 /// The step as the diagram draws it, its values as source.
-fn drawn(p: &Program, step: &RetoldStep, before: &World, after: &World) -> TraceStep {
+fn drawn(program: &Checked, step: &RetoldStep, before: &World, after: &World) -> TraceStep {
+    let p = &program.prog;
     let rule = step.event.rule().map(|r| p.rule(r));
     let module = rule.map(|r| p.module(r.info.module).name.clone()).unwrap_or_default();
     let call = spec_lang_engine::display::call(p, &step.event);
@@ -125,7 +152,9 @@ fn drawn(p: &Program, step: &RetoldStep, before: &World, after: &World) -> Trace
     let mut writes = Vec::new();
     for (s, (a, b)) in states(p).zip(before.states.iter().zip(&after.states)).filter(|(_, (a, b))| a != b) {
         let mut change = |text: String| writes.push((p.state(s).info.name.clone(), text));
-        if let (Value::Map(a), Value::Map(b)) = (a, b) {
+        if !labels(p, s).is_empty() {
+            change("changed".to_string());
+        } else if let (Value::Map(a), Value::Map(b)) = (a, b) {
             let keys: BTreeSet<&Value> = a.keys().chain(b.keys()).filter(|k| a.get(k) != b.get(k)).collect();
             keys.into_iter().for_each(|k| change(format!("{}: {} -> {}", show(p, k), of(a.get(k)), of(b.get(k)))));
         } else {
@@ -138,7 +167,7 @@ fn drawn(p: &Program, step: &RetoldStep, before: &World, after: &World) -> Trace
         reply: match reply(&step.reply) {
             Value::Unit => TraceReply::Ok,
             Value::Failure(f) => TraceReply::Fail(f.name.clone()),
-            v => TraceReply::Value(show(p, v)),
+            v => TraceReply::Value(show_as(p, replied(program, step), v)),
         },
         reads: Vec::new(),
         writes,

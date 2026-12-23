@@ -115,7 +115,8 @@ fn story(program: &Checked, check: Check, judged: &Judged, config: Config) -> St
             let at = result.diag.as_ref().and_then(|d| d.at.as_deref()?.strip_prefix("body.stmt["));
             out.broke_at = at.and_then(|at| at.split(']').next()?.parse().ok());
             if let Some(Counterexample::Args(args)) = judged.found.as_ref().map(|f| &f.case) {
-                let args = test.params.iter().zip(args).map(|(x, v)| format!("{} is {}", words(&x.name), e.value(v)));
+                let args =
+                    test.params.iter().zip(args).map(|(x, v)| format!("{} is {}", words(&x.name), e.given_to(x, v)));
                 out.lines.splice(0..0, args.map(|text| Line { depth: 0, word: Word::Where, text, step: None }));
             }
         }
@@ -126,7 +127,7 @@ fn story(program: &Checked, check: Check, judged: &Judged, config: Config) -> St
             let case = judged.found.as_ref().map(|f| &f.case);
             if let Some(case @ (Counterexample::Trace(_) | Counterexample::Pair(_))) = case {
                 match retold(program, config, l, case) {
-                    Ok(runs) => (out.lines, out.diagram) = run::lines(p, l, &runs, case),
+                    Ok(runs) => (out.lines, out.diagram) = run::lines(program, l, &runs, case),
                     Err(why) => {
                         let text = format!("the run that breaks it stops: {}", why.message);
                         out.lines.push(Line { depth: 0, word: Word::Then, text, step: None });

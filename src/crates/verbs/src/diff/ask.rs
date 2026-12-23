@@ -2,9 +2,9 @@
 
 use super::carry::{Lost, Shapes};
 use super::pair::{Pairs, Which, matched, params};
-use crate::gave::{EACH, Gave, Kind, halted, made};
+use crate::gave::{self, EACH, Gave, Kind, halted, made};
 use spec_lang_diag::Diag;
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::{show_as, show_param};
 use spec_lang_engine::watch::Allowance;
 use spec_lang_engine::{Event, Interp, Value, World};
 use spec_lang_ir::*;
@@ -91,6 +91,8 @@ pub(super) enum Asked {
 /// The state of a pretend that both programs have: the pretend and the place in it, on each side.
 struct Sent {
     name: String,
+    /// Those that either side has written on it.
+    labels: LabelSet,
     at: [(PretendId, usize); 2],
 }
 
@@ -161,7 +163,7 @@ impl<'p> Duo<'p> {
             for which in Which::BOTH {
                 let gave = self.call(&mut its[which.i()], which, case.side, call)?;
                 if gave.is_silent() {
-                    return Ok(Asked::Nothing(self.text(which, &gave)));
+                    return Ok(Asked::Nothing(self.text(which, LabelSet::NONE, &gave)));
                 }
             }
         }
@@ -193,7 +195,7 @@ impl<'p> Duo<'p> {
         let (DeclRef::Pretend(pretend), args) = self.args(which, side, call)? else {
             return Err(Lost("nothing of it answers".into()));
         };
-        it.install(pretend, args).map_err(|h| Lost(halted(it, h).text(self.pairs.program(which))))
+        it.install(pretend, args).map_err(|h| Lost(self.text(which, LabelSet::NONE, &halted(it, h))))
     }
 
     /// The worlds of `case` as each side has it: of its types, and one that no law of the program rules out.
@@ -258,7 +260,7 @@ impl<'p> Duo<'p> {
             }
         }
         if gave[0].kind() == gave[1].kind() && gave[0].is_silent() {
-            return Ok(Asked::Nothing(self.text(Which::New, &gave[1])));
+            return Ok(Asked::Nothing(self.text(Which::New, LabelSet::NONE, &gave[1])));
         }
         // Where one stopped there is no world after the call.
         let stopped = gave.iter().any(Gave::is_silent);
@@ -283,24 +285,31 @@ impl<'p> Duo<'p> {
     /// What of the worlds and of what was sent out of them is not alike, of all that both programs have.
     fn differs(&self, its: &[Interp<'p>; 2]) -> Result<Vec<Differs>, Lost> {
         let mut out = Vec::new();
-        let mut look = |name: &dyn Fn() -> String, a: Option<&Value>, b: Option<&Value>| {
+        let mut look = |name: &dyn Fn() -> String, labels: LabelSet, a: Option<&Value>, b: Option<&Value>| {
             let (Some(a), Some(b)) = (a, b) else { return Ok(()) };
             if self.shapes.shared(Which::Old, a)? != self.shapes.shared(Which::New, b)? {
-                out.extend(self.apart(&name(), [a, b])?);
+                out.extend(self.apart(&name(), labels, [a, b])?);
             }
             Ok(())
         };
         for [a, b] in self.pairs.all() {
             if let (DeclRef::State(a), DeclRef::State(b)) = (a, b) {
                 let name = || self.pairs.program(Which::New).state(b).info.name.clone();
-                look(&name, its[0].world.states.get(a.index()), its[1].world.states.get(b.index()))?;
+                let labels = |w: Which, s: StateId| {
+                    let (p, s) = (self.pairs.program(w), self.pairs.program(w).state(s));
+                    p.labels_of(&s.info.labels, &s.ty)
+                };
+                let labels = labels(Which::Old, a).join(labels(Which::New, b));
+                look(&name, labels, its[0].world.states.get(a.index()), its[1].world.states.get(b.index()))?;
             }
         }
         let owned = |w: Which, ty| Value::list(its[w.i()].world.live.get(&ty).cloned().unwrap_or_default());
         for [a, b] in self.pairs.all().filter(|_| its.iter().any(|it| !it.world.live.is_empty())) {
             if let (DeclRef::Type(a), DeclRef::Type(b)) = (a, b) {
                 let name = || format!("every owned {}", self.pairs.program(Which::New).ty(b).info.name);
-                look(&name, Some(&owned(Which::Old, a)), Some(&owned(Which::New, b)))?;
+                let labels = |w: Which, ty| LabelSet::of(&self.pairs.program(w).ty(ty).info.labels);
+                let labels = labels(Which::Old, a).join(labels(Which::New, b));
+                look(&name, labels, Some(&owned(Which::Old, a)), Some(&owned(Which::New, b)))?;
             }
         }
         for s in &self.sent {
@@ -310,15 +319,15 @@ impl<'p> Duo<'p> {
                 it.machine.installed.get(&handler).filter(|x| x.pretend == pretend)?;
                 it.handlers.get(handler.index())?.get(i)
             };
-            look(&|| s.name.clone(), at(Which::Old), at(Which::New))?;
+            look(&|| s.name.clone(), s.labels, at(Which::Old), at(Which::New))?;
         }
         Ok(out)
     }
 
     /// Two values of one place that are not alike: of maps only the entries that are not.
-    fn apart(&self, name: &str, raw: [&Value; 2]) -> Result<Vec<Differs>, Lost> {
-        let shown = |w: Which, v: &Value| show(self.pairs.program(w), v);
-        let ([Value::Map(a), Value::Map(b)], [old, new]) = (raw, Which::BOTH) else {
+    fn apart(&self, name: &str, labels: LabelSet, raw: [&Value; 2]) -> Result<Vec<Differs>, Lost> {
+        let shown = |w: Which, v: &Value| show_as(self.pairs.program(w), labels, v);
+        let ([Value::Map(a), Value::Map(b)], [old, new], true) = (raw, Which::BOTH, labels.is_empty()) else {
             let [a, b] = raw;
             return Ok(vec![Differs { what: name.into(), old: shown(Which::Old, a), new: shown(Which::New, b) }]);
         };
@@ -415,15 +424,32 @@ impl<'p> Duo<'p> {
         let Ok((to, args)) = self.args(which, side, call) else { return String::new() };
         let params = drawn_of(p, to).unwrap_or_default();
         let given = params.iter().zip(&args).enumerate().filter_map(|(i, (x, v))| {
-            let v = show(p, v.as_ref()?);
+            let v = show_param(p, x, v.as_ref()?);
             Some(if i == 0 { v } else { format!("{}: {v}", x.name) })
         });
         format!("{}({})", p.info(to).name, given.collect::<Vec<_>>().join(", "))
     }
 
+    /// The labels of what a declaration of `which` is or gives.
+    fn labels(&self, which: Which, d: DeclRef) -> LabelSet {
+        self.checked[which.i()].labels.at(self.pairs.program(which).info(d).name_span)
+    }
+
+    /// Those of what `which` answers to `case`.
+    pub(super) fn gives(&self, which: Which, case: &Case) -> LabelSet {
+        let Asks::Call(call) = &case.asks else { return LabelSet::NONE };
+        let to = if which == case.side { Some(call.to) } else { self.pairs.there(case.side, call.to) };
+        to.map_or(LabelSet::NONE, |d| gave::labels(self.checked[which.i()], d))
+    }
+
+    /// The value of the constant or the state `d`.
+    pub(super) fn standing(&self, which: Which, d: DeclRef, v: &Value) -> String {
+        show_as(self.pairs.program(which), self.labels(which, d), v)
+    }
+
     /// An answer in the words of the program that gave it.
-    pub(super) fn text(&self, which: Which, gave: &Gave) -> String {
-        gave.text(self.pairs.program(which))
+    pub(super) fn text(&self, which: Which, labels: LabelSet, gave: &Gave) -> String {
+        gave.text(self.pairs.program(which), labels)
     }
 }
 
@@ -469,7 +495,9 @@ fn sent(pairs: &Pairs<'_>) -> Vec<Sent> {
             for (i, s) in of.state.iter().enumerate().filter(|_| of.info.name == there.info.name) {
                 if let Some(j) = there.state.iter().position(|t| t.name == s.name) {
                     let name = format!("{}.{}", q.handler(b).info.name, s.name);
-                    out.push(Sent { name, at: [(x, i), (y, j)] });
+                    let t = &there.state[j];
+                    let labels = p.labels_of(&s.labels, &s.ty).join(q.labels_of(&t.labels, &t.ty));
+                    out.push(Sent { name, labels, at: [(x, i), (y, j)] });
                 }
             }
         }

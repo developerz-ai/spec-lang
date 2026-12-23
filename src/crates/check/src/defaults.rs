@@ -2,7 +2,7 @@
 
 use crate::note_args::{check_note_args, given};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_engine::display::{show, show_ty};
+use spec_lang_engine::display::show_ty;
 use spec_lang_engine::{Halt, Halted, Interp, Value};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
@@ -42,11 +42,11 @@ pub(crate) fn check_defaults(program: &Checked) -> Vec<Diag> {
     };
     let mut one = |it: &mut Interp<'_>, decl: &DeclInfo, what: &str, e: &Expr, gives: Halted<Value>, ty: &Ty| {
         let d = match gives {
-            Ok(v) => match it.conform(&v, ty) {
+            Ok(v) => match it.conform(&v, ty, it.labels.at(e.span)) {
                 Ok(None) => None,
                 Ok(Some(reason)) => Some(
                     Diag::error(MISFIT, e.span, format!("{what} is not a {}: {reason}", show_ty(p, ty)))
-                        .with_expected(show_ty(p, ty), show(p, &v)),
+                        .with_expected(show_ty(p, ty), it.told(e.span, &v)),
                 ),
                 Err(h) => halt(h, MISFIT, Some(e.span)),
             },

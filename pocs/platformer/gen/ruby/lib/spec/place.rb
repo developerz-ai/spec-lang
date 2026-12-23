@@ -35,7 +35,7 @@ module Spec
   # `T where claim` of a value that holds the place just written: the claim is asked again of the new value.
   def self.claim(value, text, &claim)
     reason = Type.refused(value, text, claim)
-    stop!("E-CLAIM", "a write inside a value: #{reason}") if reason
+    stop!("E-CLAIM", "a write inside a value: #{said(reason)}") if reason
   end
 
   # The value at a path; a missing key or index of a List fails Missing.

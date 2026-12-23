@@ -89,7 +89,7 @@ impl Diag {
             let whole = part == condition;
             let was = match was {
                 Was::Compared { left, sign: "==", right } if whole => {
-                    d = d.with_expected(show(&right), show(&left));
+                    d = d.with_sides(show(&right), show(&left));
                     continue;
                 }
                 Was::Held(_) if whole => continue,

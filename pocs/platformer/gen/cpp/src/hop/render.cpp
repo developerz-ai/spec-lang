@@ -93,7 +93,7 @@ rt::Text asset_name(slg_program::hop::render::Asset a) {
       return "flag"s;
     }
   }
-  rt::no_arm(rt::str(a));
+  rt::no_arm();
 }
 
 // a gem bobs a quarter of a metre and turns three degrees a tick
@@ -126,7 +126,7 @@ rt::List<slg_program::hop::render::Label> banner(slg_program::hop::model::Mode m
           .x = 400_i, .y = 250_i, .size = 40_i, .text = "game over"s, .color = slg_program::hop::render::ink})};
     }
   }
-  rt::no_arm(rt::str(m));
+  rt::no_arm();
 }
 
 // solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed
@@ -212,7 +212,7 @@ rt::Text draw_text(const slg_program::hop::render::Draw& d) {
     return rt::concat({"mesh ", slg_program::hop::render::asset_name(asset), " ", slg_program::hop::geom::vec_text(at),
                        " ", rt::str(yaw)});
   }
-  rt::no_arm(rt::str(d));
+  rt::no_arm();
 }
 
 // a frame as text, one line per call the screen will make, so four backends can be compared without a GPU

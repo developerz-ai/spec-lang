@@ -209,13 +209,18 @@ fn header(info: &ir::DeclInfo, params: &[ir::Param], result_own: bool) -> R<()> 
 pub(super) fn declaration(info: &ir::DeclInfo) -> R<()> {
     none(info.assume.as_ref().map(|a| a.span), "`@assume`")?;
     none(info.place.as_ref().map(|p| p.span), "`@place`")?;
-    none((!info.labels.is_empty()).then_some(info.name_span), "a label")
+    none(other(&info.labels).then_some(info.name_span), "a label")
+}
+
+/// Whether one of them is neither `@pii` nor `@secret`.
+fn other(labels: &[ir::Label]) -> bool {
+    labels.iter().any(|l| !matches!(l, ir::Label::Pii | ir::Label::Secret))
 }
 
 pub(super) fn params(params: &[ir::Param]) -> R<()> {
     let placed = params.iter().find(|p| p.mode != ir::Mode::Val);
     none(placed.map(|p| p.span), "a parameter that is `own`, `ref` or `mut`")?;
-    none(params.iter().find(|p| !p.labels.is_empty()).map(|p| p.span), "a label")
+    none(params.iter().find(|p| other(&p.labels)).map(|p| p.span), "a label")
 }
 
 pub(super) fn state(d: &ir::StateDecl) -> R<()> {
@@ -223,7 +228,7 @@ pub(super) fn state(d: &ir::StateDecl) -> R<()> {
 }
 
 pub(super) fn fields(fields: &[ir::Field]) -> R<()> {
-    none(fields.iter().find(|f| !f.labels.is_empty()).map(|f| f.span), "a label")
+    none(fields.iter().find(|f| other(&f.labels)).map(|f| f.span), "a label")
 }
 
 fn contracts(pre: &[ir::Contract], post: &[ir::Contract]) -> R<()> {

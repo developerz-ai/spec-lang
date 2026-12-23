@@ -10,6 +10,7 @@ mod event;
 mod flow;
 mod handler;
 mod kind;
+mod label;
 mod note;
 
 pub use app::*;
@@ -21,6 +22,7 @@ pub use event::*;
 pub use flow::*;
 pub use handler::*;
 pub use kind::*;
+pub use label::*;
 pub use note::*;
 
 use crate::core::Core;

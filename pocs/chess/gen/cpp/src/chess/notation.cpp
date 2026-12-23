@@ -19,7 +19,7 @@ rt::Text by_squares(const slg_program::chess::moves::Move& m) {
       const auto kind = *m.promotion;
       return rt::lower(slg_program::chess::fen::kind_letter(kind));
     }
-    rt::no_arm(rt::str(m.promotion));
+    rt::no_arm();
   }();
   return rt::concat({slg_program::chess::fen::square_name(m.from), slg_program::chess::fen::square_name(m.to), last});
 }
@@ -79,7 +79,7 @@ rt::Text said(const slg_program::chess::position::Position& p, const rt::List<sl
       const auto officer = *m.promotion;
       return rt::concat({"=", slg_program::chess::fen::kind_letter(officer)});
     }
-    rt::no_arm(rt::str(m.promotion));
+    rt::no_arm();
   }();
   const auto x = takes ? "x"s : ""s;
   return rt::concat({who, x, slg_program::chess::fen::square_name(m.to), last, sign});

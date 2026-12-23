@@ -120,6 +120,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-match-arms` | 3 | the arms of a statement `match` give values of several types, or none |
 | `types-members` | 9 | `fn` `rule` `law` `test` in the braces of a type: called on a value, by the name of the type, beside each other; named and absent arguments; a member rule in a trace |
 | `types-match-return` | 6 | a `return` in an arm of a statement `match`, and in an `if` or a `while` whose condition binds, leaves the function, the rule or the loop |
+| `types-labels` | 11 | `@pii` and `@secret` on fields, parameters, states and types change no value: kept, compared, sorted, put into a text, drawn; checks that fail on one fail everywhere |
 | `types-patterns` | 6 | patterns that are a range or a record, alone and inside others; a `match` over a range that is written needs no `_` |
 | `types-single-world` | 8 | a world seen from a module with one state stands for that state, by index, by member and by method, and in a law over single states; beside another module that has several |
 | `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply |

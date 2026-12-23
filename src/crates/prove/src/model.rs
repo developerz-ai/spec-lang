@@ -8,7 +8,7 @@ use crate::encode::{Encoder, Meaning};
 use crate::sorts::Sorts;
 use crate::term::{Coll, Terms, floor_mod};
 use crate::value::{Val, val, value};
-use spec_lang_ir::FnId;
+use spec_lang_ir::{FnId, LabelSet};
 use spec_lang_lir::eval::show::interpolate;
 use spec_lang_lir::eval::value::Value;
 use spec_lang_lir::eval::{Halt, Halted, Machine};
@@ -490,11 +490,11 @@ impl<'a, 'l> Model<'a, 'l> {
             }
             Meaning::Claim(c) => {
                 let v = self.typed(&values[0], &lir.claim(*c).self_ty)?;
-                yes(machine.claim(&v, *c))
+                yes(machine.claim(&v, *c, LabelSet::NONE))
             }
             Meaning::Is(t @ DTy::Named(id)) => {
                 let v = self.typed(&values[0], &LTy::Named(*id))?;
-                yes(machine.conform(&v, t))
+                yes(machine.conform(&v, t, LabelSet::NONE))
             }
             Meaning::Is(_) => None,
         }

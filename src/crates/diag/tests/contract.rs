@@ -32,7 +32,7 @@ fn conserved() -> (SourceMap, Diag) {
         .taught();
     d.input = Some("transfer(#1, to: #1, amount: 1)".into());
     d.counterexample = Some(Counterexample {
-        replay: Some("c:7d41".into()),
+        replay: Replay::By("c:7d41".into()),
         start: Start {
             world: vec![("bank.accounts".into(), "{#1: 1}".into())],
             reached: Reached::By(strings(&["deposit(#1, amount: 1)"])),

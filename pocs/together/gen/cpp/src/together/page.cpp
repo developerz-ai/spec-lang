@@ -183,7 +183,7 @@ slg_program::together::shared::Count caret_at(program::Machine& ctx, slg_program
         return slg_program::together::shared::is_shown(taken_back, it);
       }));
     }
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }();
   rt::claim(slg_program::together::shared::valid_count(result), "the result");
   return result;

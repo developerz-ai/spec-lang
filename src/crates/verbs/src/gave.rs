@@ -1,9 +1,10 @@
 //! One call made in an interpreter, and how it ended: what whoever asks a program something of their own works with.
 
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::{is_said, show, show_as};
 use spec_lang_engine::{Failure, Halt, Interp, Outcome, Value};
 use spec_lang_ir::*;
+use spec_lang_types::Checked;
 use std::rc::Rc;
 
 /// The evaluation steps one call may take.
@@ -55,11 +56,20 @@ impl Gave {
         matches!(self, Gave::Stopped(_) | Gave::NoEnd | Gave::NotTaken(_))
     }
 
-    /// The answer in the words of the program that gave it.
-    pub(crate) fn text(&self, p: &Program) -> String {
+    /// Whether [`Self::text`] says all of the value.
+    pub(crate) fn is_said(&self, p: &Program, labels: LabelSet) -> bool {
+        match self {
+            Gave::Ok(v) => is_said(p, labels, v),
+            Gave::Refused(f) => is_said(p, LabelSet::NONE, &Value::Failure(f.clone())),
+            _ => true,
+        }
+    }
+
+    /// The answer in the words of the program that gave it; its value has these labels.
+    pub(crate) fn text(&self, p: &Program, labels: LabelSet) -> String {
         match self {
             Gave::Ok(Value::Unit) => "ok".into(),
-            Gave::Ok(v) => show(p, v),
+            Gave::Ok(v) => show_as(p, labels, v),
             Gave::Refused(f) => show(p, &Value::Failure(f.clone())),
             Gave::Says(true) => "holds".into(),
             Gave::Says(false) => "is false".into(),
@@ -68,6 +78,14 @@ impl Gave {
             Gave::Stopped(d) => format!("stops: {}", d.message),
         }
     }
+}
+
+/// The labels of what a call of `d` gives: of its reply, and of what it leaves in the places it is lent.
+pub(crate) fn labels(program: &Checked, d: DeclRef) -> LabelSet {
+    let (p, reply) = (&program.prog, program.labels.at(program.prog.info(d).name_span));
+    let DeclRef::Rule(r) = d else { return reply };
+    let lent = p.rule(r).params.iter().filter(|x| x.mode == Mode::Mut);
+    lent.fold(reply, |out, x| out.join(p.labels_of(&x.labels, &x.ty)).join(program.labels.at(x.span)))
 }
 
 /// The reply of a rule, and behind it what it left in the places it was lent: nothing else holds them here.

@@ -255,7 +255,7 @@ slg_program::sheet::book::Edit step_of(program::Machine& ctx, const slg_program:
   if (std::holds_alternative<slg_program::sheet::book::Move::Again>(m.alt)) {
     return rt::last(ctx.world.future);
   }
-  rt::no_arm(rt::str(m));
+  rt::no_arm();
 }
 
 // fn sheet.book.turned (sheet/book.slg:181)
@@ -328,7 +328,7 @@ rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::
       now.insert_or_assign(to, value);
     } else if (!subject.has_value()) {
     } else {
-      rt::no_arm(rt::str(subject));
+      rt::no_arm();
     }
   }
   return now;
@@ -351,7 +351,7 @@ bool has_room(program::Machine& ctx, const slg_program::sheet::cell::Line& line)
       return it.right < slg_program::sheet::cell::last_col;
     });
   }
-  rt::no_arm(rt::str(line));
+  rt::no_arm();
 }
 
 // what a person sees in a cell
@@ -373,7 +373,7 @@ rt::Text entry(program::Machine& ctx, const slg_program::sheet::cell::Cell& at) 
   if (!subject.has_value()) {
     return ""s;
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // what a formula would be worth that is asked and put nowhere
@@ -388,7 +388,7 @@ rt::Text asked(program::Machine& ctx, const rt::Text& typed) {
   if (!subject.has_value()) {
     return ""s;
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // the blocks an arrow comes from when a person looks at this cell
@@ -463,7 +463,7 @@ void settle(program::Machine& ctx, const rt::Set<slg_program::sheet::cell::Cell>
                               slg_program::sheet::value_::Trouble::Circle{.through = rt::at(rings, at)}})}})
                     : slg_program::sheet::book::worth(ctx, c, used));
       } else {
-        rt::no_arm(rt::str(subject));
+        rt::no_arm();
       }
       for (const auto& reader : rt::filter(rt::list(rt::at(feeds, at)), [&](const slg_program::sheet::cell::Cell& it) {
         return rt::contains(waits, it);
@@ -516,7 +516,7 @@ void go(program::Machine& ctx, const slg_program::sheet::book::Move& move) {
                                   [](const auto& item_2) { return slg_program::sheet::book::valid_edit(item_2); }),
               "a write to sheet.book.future");
   } else {
-    rt::no_arm(rt::str(move));
+    rt::no_arm();
   }
   for (const auto& at : rt::keys(step)) {
     for (const auto& b : rt::list(slg_program::sheet::book::reads(rt::get(ctx.world.cells, at)))) {
@@ -556,7 +556,7 @@ void go(program::Machine& ctx, const slg_program::sheet::book::Move& move) {
                  std::ranges::all_of(ctx.world.cells, [](const auto& entry) { return valid(entry.second); })),
                 "a write to sheet.book.cells");
     } else {
-      rt::no_arm(rt::str(subject));
+      rt::no_arm();
     }
   }
   slg_program::sheet::book::settle(ctx, slg_program::sheet::book::set_of(rt::keys(step)));

@@ -45,7 +45,7 @@ slg_program::sheet::value_::Value exact(const rt::Option<slg_program::sheet::num
   if (!n.has_value()) {
     return slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::NoNumber);
   }
-  rt::no_arm(rt::str(n));
+  rt::no_arm();
 }
 
 // a value where a number is wanted: a text counts when it reads as one, nothing counts as 0
@@ -70,7 +70,7 @@ slg_program::sheet::value_::Value as_number(const slg_program::sheet::value_::Va
     if (!subject.has_value()) {
       return slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::NoValue);
     }
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }
   if (std::holds_alternative<slg_program::sheet::value_::Value::Flag>(v.alt)) {
     const auto on = std::get<slg_program::sheet::value_::Value::Flag>(v.alt).is;
@@ -80,7 +80,7 @@ slg_program::sheet::value_::Value as_number(const slg_program::sheet::value_::Va
   if (std::holds_alternative<slg_program::sheet::value_::Value::Bad>(v.alt)) {
     return v;
   }
-  rt::no_arm(rt::str(v));
+  rt::no_arm();
 }
 
 // a value where a choice is wanted: any number but 0 says yes
@@ -105,7 +105,7 @@ slg_program::sheet::value_::Value as_flag(const slg_program::sheet::value_::Valu
     if (!subject.has_value()) {
       return slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::NoValue);
     }
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }
   if (std::holds_alternative<slg_program::sheet::value_::Value::Flag>(v.alt)) {
     return v;
@@ -113,7 +113,7 @@ slg_program::sheet::value_::Value as_flag(const slg_program::sheet::value_::Valu
   if (std::holds_alternative<slg_program::sheet::value_::Value::Bad>(v.alt)) {
     return v;
   }
-  rt::no_arm(rt::str(v));
+  rt::no_arm();
 }
 
 // fn sheet.calc.arithmetic (sheet/calc.slg:66)
@@ -138,7 +138,7 @@ slg_program::sheet::value_::Value arithmetic(slg_program::sheet::formula::Reckon
       return slg_program::sheet::calc::power(a, b);
     }
   }
-  rt::no_arm(rt::str(op));
+  rt::no_arm();
 }
 
 // whole powers only: any other has no exact answer. `0^0` has none that all agree on, so it is an error
@@ -164,7 +164,7 @@ slg_program::sheet::value_::Value power(const slg_program::sheet::number::Number
     if (!subject.has_value()) {
       return slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::NoNumber);
     }
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }();
 }
 
@@ -186,7 +186,7 @@ rt::Int place(const slg_program::sheet::value_::Value& v) {
   if (std::holds_alternative<slg_program::sheet::value_::Value::Bad>(v.alt)) {
     return 3_i;
   }
-  rt::no_arm(rt::str(v));
+  rt::no_arm();
 }
 
 // an empty cell beside another value is the nothing of its kind
@@ -265,7 +265,7 @@ bool compared(slg_program::sheet::formula::Comparing op, const slg_program::shee
       return slg_program::sheet::calc::order(a, b) >= 0_i;
     }
   }
-  rt::no_arm(rt::str(op));
+  rt::no_arm();
 }
 
 // the left number is asked for first, so its error is the answer when both are wrong
@@ -322,7 +322,7 @@ slg_program::sheet::value_::Value combined(const slg_program::sheet::formula::Op
     return rt::checked(slg_program::sheet::value_::Value{
         slg_program::sheet::value_::Value::Flag{.is = slg_program::sheet::calc::compared(by, a, b)}});
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // what a function is given: a written value counts as a number when it reads as one, but of cells only those that hold a number count, so a heading over a column does no harm
@@ -390,7 +390,7 @@ slg_program::sheet::calc::Given numbers(const rt::List<slg_program::sheet::formu
         return slg_program::sheet::calc::number_in(it);
       })}});
     }
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }();
 }
 
@@ -422,7 +422,7 @@ slg_program::sheet::value_::Value mean(const rt::List<slg_program::sheet::number
   if (!subject.has_value()) {
     return slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::NoNumber);
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // fn sheet.calc.least (sheet/calc.slg:192)
@@ -522,7 +522,7 @@ slg_program::sheet::value_::Value called(slg_program::sheet::formula::Func f,
         const auto v = std::get<slg_program::sheet::calc::Given::Wrong>(subject.alt).is;
         return v;
       }
-      rt::no_arm(rt::str(subject));
+      rt::no_arm();
     }
     case slg_program::sheet::formula::Func::Min: {
       const auto subject = slg_program::sheet::calc::numbers(args, sight);
@@ -535,7 +535,7 @@ slg_program::sheet::value_::Value called(slg_program::sheet::formula::Func f,
         const auto v = std::get<slg_program::sheet::calc::Given::Wrong>(subject.alt).is;
         return v;
       }
-      rt::no_arm(rt::str(subject));
+      rt::no_arm();
     }
     case slg_program::sheet::formula::Func::Max: {
       const auto subject = slg_program::sheet::calc::numbers(args, sight);
@@ -548,7 +548,7 @@ slg_program::sheet::value_::Value called(slg_program::sheet::formula::Func f,
         const auto v = std::get<slg_program::sheet::calc::Given::Wrong>(subject.alt).is;
         return v;
       }
-      rt::no_arm(rt::str(subject));
+      rt::no_arm();
     }
     case slg_program::sheet::formula::Func::Average: {
       const auto subject = slg_program::sheet::calc::numbers(args, sight);
@@ -561,7 +561,7 @@ slg_program::sheet::value_::Value called(slg_program::sheet::formula::Func f,
         const auto v = std::get<slg_program::sheet::calc::Given::Wrong>(subject.alt).is;
         return v;
       }
-      rt::no_arm(rt::str(subject));
+      rt::no_arm();
     }
     case slg_program::sheet::formula::Func::Count: {
       return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Num{
@@ -588,7 +588,7 @@ slg_program::sheet::value_::Value called(slg_program::sheet::formula::Func f,
           : slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::NotThere);
     }
   }
-  rt::no_arm(rt::str(f));
+  rt::no_arm();
 }
 
 // a block of cells where one value is wanted has no answer: which of them would it be?
@@ -667,7 +667,7 @@ slg_program::sheet::value_::Value answer(const slg_program::sheet::formula::Expr
     if (std::holds_alternative<slg_program::sheet::formula::Expr::Named>(e.alt)) {
       return slg_program::sheet::calc::bad(slg_program::sheet::formula::Code::NoName);
     }
-    rt::no_arm(rt::str(e));
+    rt::no_arm();
   }();
   rt::claim(valid(result), "the result");
   return result;

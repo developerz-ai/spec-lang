@@ -9,6 +9,7 @@ mod rule;
 mod shared;
 mod start;
 
+use crate::display::show_as;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::eval::entries::Names;
@@ -20,7 +21,7 @@ use constants::Constants;
 use shared::Shared;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
-use spec_lang_types::Typed;
+use spec_lang_types::{Labels, Typed};
 use spec_lang_world::{Record, stack};
 use std::rc::Rc;
 
@@ -40,6 +41,7 @@ pub enum Outcome {
 pub struct Interp<'p> {
     pub prog: &'p Program,
     pub typed: &'p Typed,
+    pub labels: &'p Labels,
     pub world: World,
     /// The state of each library handler's pretend (`pretend.slg`), by
     /// handler id; empty for a handler without one. Committed and rolled
@@ -72,6 +74,7 @@ impl<'p> Interp<'p> {
         Interp {
             prog: self.prog,
             typed: self.typed,
+            labels: self.labels,
             world: self.world.clone(),
             handlers: self.handlers.clone(),
             machine: self.machine.fork(),
@@ -90,6 +93,11 @@ impl<'p> Interp<'p> {
     /// A fork for what is no part of a run: nobody hears of it, and its steps count for nobody.
     pub fn aside(&self) -> Self {
         Interp { watch: None, fuel: Fuel::of(None), ..self.fork() }
+    }
+
+    /// `v`, the value of what stands at `at`, for a reader.
+    pub fn told(&self, at: spec_lang_syntax::Span, v: &Value) -> String {
+        show_as(self.prog, self.labels.at(at), v)
     }
 
     /// A choice was `v`, when that is a Bool.

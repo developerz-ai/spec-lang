@@ -321,7 +321,7 @@ impl<'l> Auditor<'_, 'l> {
             }
         }
         if let Some(o) = self.outcome {
-            same(&mut model, o, &ran.ended, gave, &world, &mut look.wrong);
+            same(&mut model, o, &ran.ended, gave, &world, (self.at.lir.has_labels(), &mut look.wrong));
         }
         self.enc.log = log;
         if let Ended::Stops(d) = ran.ended {
@@ -345,14 +345,14 @@ pub fn ends_so(end: &End, d: &Diag) -> bool {
     matches!(end, End::Stop { code, span, says } if d.code == *code && d.span == Some(*span) && d.message.starts_with(says.as_str()))
 }
 
-/// Holds how a run ended against what the terms say.
+/// Holds how a run ended against what the terms say. With `hides` what is wrong says no value: one may have a label.
 fn same(
     model: &mut Model<'_, '_>,
     o: &Outcome,
     ended: &Ended<'_>,
     gave: Option<Val>,
     world: &[Option<Val>],
-    wrong: &mut Vec<String>,
+    (hides, wrong): (bool, &mut Vec<String>),
 ) {
     let (gives, of) = match ended {
         Ended::Gives(_) => (true, o.value),
@@ -368,7 +368,12 @@ fn same(
             && let Some(v) = model.value(term)
             && v != run
         {
-            wrong.push(format!("{what} is {run:?} in the run and {v:?} in the terms: {}", model.show(term)));
+            let term = model.show(term);
+            wrong.push(if hides {
+                format!("{what} is not the same in the run and in the terms: {term}")
+            } else {
+                format!("{what} is {run:?} in the run and {v:?} in the terms: {term}")
+            });
         }
     };
     hold(if gives { "the value" } else { "the failure" }, of, gave);

@@ -66,7 +66,7 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 | `ExprKind` | `Project` · `Start`, which `expand` takes away as it does `Emit` · of a task `Step Look All Race` · `Engine` of a task, an outage, an `Id` or a token · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
 | `Place` | `PlaceStep::ArrayIndex` |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `task` of a rule; `Body::Machine`, `Body::Template` |
-| `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; `labels`; the `role` and `level` of a state |
+| `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; the `role` and `level` of a state |
 | `Lir` | `flows` · `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
 | `Test`, `Law` | `Given::{Place, Do, Join}`: a place inside a state, a call, a test behind another item · a law with deadlines, a crash, `eventually` |
 

@@ -15,7 +15,7 @@ bool has_tag(const slg_program::todo::model::Task& t, const rt::Option<slg_progr
     const auto x = *tag;
     return rt::contains(t.tags, x);
   }
-  rt::no_arm(rt::str(tag));
+  rt::no_arm();
 }
 
 // a number is never reused, so an old note that says 'task 3' never names a new task

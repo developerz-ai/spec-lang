@@ -5,7 +5,7 @@ use crate::defaults::halt;
 use spec_lang_diag::Diag;
 use spec_lang_engine::Interp;
 use spec_lang_engine::display::{show, show_ty};
-use spec_lang_ir::{DeclRef, Program, TypedArg};
+use spec_lang_ir::{DeclRef, LabelSet, Program, TypedArg};
 use spec_lang_types::Checked;
 
 /// The code of every wrong argument of a note.
@@ -21,7 +21,7 @@ pub(crate) fn check_note_args(program: &Checked, it: &mut Interp<'_>) -> Vec<Dia
         let Some(ty) = arg.ty.filter(|_| arg.constant) else { continue };
         let e = arg.expr;
         let wrong = match it.eval_closed(e) {
-            Ok(v) => match it.conform(&v, ty) {
+            Ok(v) => match it.conform(&v, ty, LabelSet::NONE) {
                 Ok(None) => None,
                 Ok(Some(reason)) => {
                     let what = format!("`{}` does not fit `{}`: {reason}", p.snippet(e.span), arg.param.written);

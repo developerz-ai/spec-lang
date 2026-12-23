@@ -90,7 +90,7 @@ void show_(program::Machine& ctx) {
     if (std::holds_alternative<slg_program::raft::model::Role::Leader>(ctx.world.here.role.alt)) {
       return "leader"s;
     }
-    rt::no_arm(rt::str(ctx.world.here.role));
+    rt::no_arm();
   }();
   const auto log = rt::join(rt::map(ctx.world.here.kept.log,
                                     [&](const slg_program::raft::model::Entry& e) {

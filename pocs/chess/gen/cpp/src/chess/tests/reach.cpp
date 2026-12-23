@@ -50,7 +50,7 @@ bool takes_on(const slg_program::chess::board::Board& b, slg_program::chess::boa
         return rt::max(files, ranks) == 1_i;
       }
     }
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }();
 }
 

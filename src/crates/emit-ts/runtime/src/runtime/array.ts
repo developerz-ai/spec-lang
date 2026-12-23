@@ -4,7 +4,7 @@ import { stop } from "./failure.ts";
 import type { Int } from "./int.ts";
 
 function place(xs: readonly unknown[], i: Int): number {
-  return i >= 0n && i < BigInt(xs.length) ? Number(i) : stop("E-CLAIM", `${i} is no index of an array of ${xs.length}`);
+  return i >= 0n && i < BigInt(xs.length) ? Number(i) : stop("E-CLAIM", `no index of an array of ${xs.length}`);
 }
 
 /** `xs[i]`: outside the array the check stops. */

@@ -46,7 +46,7 @@ rt::Int strength(const slg_program::sheet::formula::Expr& e) {
   if (std::holds_alternative<slg_program::sheet::formula::Expr::Named>(e.alt)) {
     return slg_program::sheet::writer::leaf_strength;
   }
-  rt::no_arm(rt::str(e));
+  rt::no_arm();
 }
 
 // fn sheet.writer.ref_text (sheet/writer.slg:30)
@@ -146,7 +146,7 @@ rt::Text text(const slg_program::sheet::formula::Expr& e) {
     const auto name = std::get<slg_program::sheet::formula::Expr::Named>(e.alt).name;
     return name;
   }
-  rt::no_arm(rt::str(e));
+  rt::no_arm();
 }
 
 }  // namespace slg_program::sheet::writer

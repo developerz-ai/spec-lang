@@ -25,7 +25,7 @@ use runs::{Places, Runs};
 pub(crate) use says::{says, says_of_values};
 use shrink::shrink;
 use spec_lang_diag::{Diag, Edit, Severity};
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::exact;
 use spec_lang_engine::watch::{Came, Place, place};
 use spec_lang_engine::world::RunState;
 use spec_lang_engine::{Value, World};
@@ -296,14 +296,14 @@ impl OneTrace {
         let mut record = Record::default();
         for run in self.runs.all() {
             for (event, reply) in &run.steps {
-                record.line(&format!("{} -> {}", show(prog, &Value::Event(event.clone())), show(prog, reply)));
+                record.line(&format!("{} -> {}", exact(prog, &Value::Event(event.clone())), exact(prog, reply)));
             }
             for (state, v) in prog.states.iter().zip(run.worlds.last().iter().flat_map(|w| &w.states)) {
-                record.value(&prog.qualified(&state.info), &show(prog, v));
+                record.value(&prog.qualified(&state.info), &exact(prog, v));
             }
         }
         for (name, v) in self.sets.iter().flatten() {
-            record.value(name, &show(prog, v));
+            record.value(name, &exact(prog, v));
         }
         record
     }
@@ -385,7 +385,7 @@ fn planned_trace(ctx: &Ctx<'_>, law: &Law<'_>, point: Point, index: u32) -> Resu
     let drawn = (0..sets(law.decl)).map(|_| other_params(ctx, law.decl, &run, &mut rng));
     let mut sets = drawn.collect::<Result<Vec<_>, _>>().map_err(|d| d.in_decl(&decl))?;
     if let (Some(first), Some(call)) = (sets.first_mut(), run.after.choices().iter().find_map(Choice::call)) {
-        *first = with_arguments(ctx, law.decl, std::mem::take(first), &call.args);
+        *first = with_arguments(ctx, law.decl, std::mem::take(first), call);
     }
     let runs = Runs::One(run);
     Ok(OneTrace { refused_by: BTreeSet::new(), runs, sets, index, seed, point: Some(point) })

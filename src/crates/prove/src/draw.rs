@@ -1,11 +1,11 @@
 //! Runs of one declaration: where one starts, how it ends, and a smaller start that ends the same.
 
 use spec_lang_diag::Diag;
-use spec_lang_ir::{FnId, Mentions, RuleId};
-use spec_lang_lir::eval::show::show;
+use spec_lang_ir::{FnId, LabelSet, Mentions, RuleId};
+use spec_lang_lir::eval::show::said;
 use spec_lang_lir::eval::value::{Failure, Value};
 use spec_lang_lir::eval::{Around, Draw, Halt, Machine, draw};
-use spec_lang_lir::{Info, Lir, Param};
+use spec_lang_lir::{Info, Lir, Param, State, set_of};
 use spec_lang_world::{Rng, seed_for};
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -150,7 +150,7 @@ pub fn shrink<'l>(
                     break 'again;
                 }
                 left -= 1;
-                if !matches!(m.conform(&v, ty), Ok(None)) {
+                if !matches!(m.conform(&v, ty, LabelSet::NONE), Ok(None)) {
                     continue;
                 }
                 let mut next = best.clone();
@@ -251,9 +251,9 @@ fn numbers(n: i128) -> impl Iterator<Item = i128> {
 
 /// The run as a call: `m.clamped(5, lo: 3, hi: 1)`.
 pub fn call(lir: &Lir, decl: Decl, from: &Start<'_>) -> String {
-    let named = decl.params(lir).iter().zip(&from.args).enumerate().map(|(i, (p, v))| match i {
-        0 => show(lir, v),
-        _ => format!("{}: {}", p.name, show(lir, v)),
+    let named = decl.params(lir).iter().zip(&from.args).enumerate().map(|(i, (p, v))| {
+        let v = said(lir, set_of(&p.labels), v);
+        if i == 0 { v } else { format!("{}: {v}", p.name) }
     });
     format!("{}({})", decl.info(lir).name, named.collect::<Vec<_>>().join(", "))
 }
@@ -261,5 +261,6 @@ pub fn call(lir: &Lir, decl: Decl, from: &Start<'_>) -> String {
 /// The states that are not as the program starts with them.
 pub fn world(at: &Machine<'_>, from: &Start<'_>) -> Vec<(String, String)> {
     let states = at.lir.states.iter().zip(at.world.iter().zip(&from.world));
-    states.filter(|(_, (a, b))| a != b).map(|(s, (_, v))| (s.info.qualified.clone(), show(at.lir, v))).collect()
+    let said = |s: &State, v| (s.info.qualified.clone(), said(at.lir, set_of(&s.info.labels), v));
+    states.filter(|(_, (a, b))| a != b).map(|(s, (_, v))| said(s, v)).collect()
 }

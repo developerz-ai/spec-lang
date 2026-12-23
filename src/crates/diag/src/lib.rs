@@ -197,6 +197,14 @@ impl Diag {
         self
     }
 
+    /// The two sides of a check, as a reader gets them. What makes them differ may be a value nobody is shown.
+    pub fn with_sides(self, expected: impl Into<String>, found: impl Into<String>) -> Self {
+        let (expected, found) = (expected.into(), found.into());
+        let hidden = expected == found;
+        let d = self.with_expected(expected, found);
+        if hidden { d.with_note("they differ in what is not shown") } else { d }
+    }
+
     pub fn with_edit(mut self, span: Span, text: impl Into<String>) -> Self {
         self.edits.push(Edit { span, text: text.into() });
         self

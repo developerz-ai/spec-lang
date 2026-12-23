@@ -21,9 +21,13 @@ impl Interp<'_> {
     }
 
     /// The body of `decl` is about to run, with these arguments.
-    pub(super) fn enters(&self, decl: &DeclInfo, env: &Env) {
+    pub(super) fn enters(&self, decl: &DeclInfo, params: &[Param], env: &Env) {
         if let Some(log) = self.log() {
-            let given = env.named().map(|(name, v)| format!("{name}: {}", show(self.prog, v)));
+            let told = |name: Name, v| match params.iter().find(|p| p.name == name) {
+                Some(p) => self.told(p.span, v),
+                None => show(self.prog, v),
+            };
+            let given = env.named().map(|(name, v)| format!("{name}: {}", told(name, v)));
             let given = given.collect::<Vec<_>>().join(", ");
             let mut log = log.borrow_mut();
             log.line(format!("{}({given})", self.prog.qualified(decl)));
@@ -32,11 +36,11 @@ impl Interp<'_> {
     }
 
     /// It ran.
-    pub(super) fn leaves(&self, gave: &Halted<Value>) {
+    pub(super) fn leaves(&self, decl: &DeclInfo, gave: &Halted<Value>) {
         if let Some(log) = self.log() {
             let mut log = log.borrow_mut();
             log.line(match gave {
-                Ok(v) => format!("= {}", show(self.prog, v)),
+                Ok(v) => format!("= {}", self.told(decl.name_span, v)),
                 Err(Halt::Fail(f)) => format!("= {}", show(self.prog, &Value::Failure(f.clone()))),
                 Err(_) => "stops here".into(),
             });
@@ -47,7 +51,7 @@ impl Interp<'_> {
     /// A choice was `v`.
     pub(crate) fn decides(&self, what: &str, at: Span, v: &Value) {
         if let Some(log) = self.log() {
-            log.borrow_mut().line(format!("{what} {}: {}", self.source(at), show(self.prog, v)));
+            log.borrow_mut().line(format!("{what} {}: {}", self.source(at), self.told(at, v)));
         }
     }
 
@@ -61,17 +65,17 @@ impl Interp<'_> {
     /// A statement ran.
     pub(crate) fn did(&self, env: &Env, s: &Stmt, end: &Halted<Flow>) {
         let Some(log) = self.log() else { return };
-        let now = match &s.kind {
-            StmtKind::Let { name, .. } => env.get(*name),
+        let (now, at) = match &s.kind {
+            StmtKind::Let { name, .. } => (env.get(*name), s.span),
             StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } => match &place.root {
-                PlaceRoot::State(s) => self.world.states.get(s.index()),
-                PlaceRoot::Local { name, .. } => env.get(*name),
-                PlaceRoot::Device(_) => None,
+                PlaceRoot::State(s) => (self.world.states.get(s.index()), self.prog.state(*s).info.name_span),
+                PlaceRoot::Local { name, .. } => (env.get(*name), place.span),
+                PlaceRoot::Device(_) => (None, place.span),
             },
             // What is in them has its own lines, or is a call.
             _ => return,
         };
-        let now = now.filter(|_| end.is_ok()).map(|v| format!("  now {}", show(self.prog, v)));
+        let now = now.filter(|_| end.is_ok()).map(|v| format!("  now {}", self.told(at, v)));
         log.borrow_mut().line(format!("{}{}", self.source(s.span), now.unwrap_or_default()));
     }
 }

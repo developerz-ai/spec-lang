@@ -79,7 +79,7 @@ rt::Option<slg_program::sheet::cell::Cell> cell_after(const slg_program::sheet::
                        .col;
     return slg_program::sheet::shift::with_col(at, slg_program::sheet::shift::moved(at.col, n, false));
   }
-  rt::no_arm(rt::str(how));
+  rt::no_arm();
 }
 
 // fn sheet.shift.with_row (sheet/shift.slg:52)
@@ -97,7 +97,7 @@ rt::Option<slg_program::sheet::cell::Cell> with_row(const slg_program::sheet::ce
   if (!row.has_value()) {
     return rt::Option<slg_program::sheet::cell::Cell>{};
   }
-  rt::no_arm(rt::str(row));
+  rt::no_arm();
 }
 
 // fn sheet.shift.with_col (sheet/shift.slg:57)
@@ -115,7 +115,7 @@ rt::Option<slg_program::sheet::cell::Cell> with_col(const slg_program::sheet::ce
   if (!col.has_value()) {
     return rt::Option<slg_program::sheet::cell::Cell>{};
   }
-  rt::no_arm(rt::str(col));
+  rt::no_arm();
 }
 
 // fn sheet.shift.ref_after (sheet/shift.slg:62)
@@ -137,7 +137,7 @@ slg_program::sheet::formula::Expr ref_after(const slg_program::sheet::formula::R
     return rt::checked(slg_program::sheet::formula::Expr{
         slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // fn sheet.shift.area_after (sheet/shift.slg:67)
@@ -178,7 +178,7 @@ slg_program::sheet::formula::Expr area_after(const slg_program::sheet::formula::
     return slg_program::sheet::shift::with_cols(a,
                                                 slg_program::sheet::shift::stretched(a.from.col, a.to.col, n, false));
   }
-  rt::no_arm(rt::str(how));
+  rt::no_arm();
 }
 
 // fn sheet.shift.with_rows (sheet/shift.slg:74)
@@ -204,7 +204,7 @@ slg_program::sheet::formula::Expr with_rows(const slg_program::sheet::formula::A
     return rt::checked(slg_program::sheet::formula::Expr{
         slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
   }
-  rt::no_arm(rt::str(rows));
+  rt::no_arm();
 }
 
 // fn sheet.shift.with_cols (sheet/shift.slg:79)
@@ -230,7 +230,7 @@ slg_program::sheet::formula::Expr with_cols(const slg_program::sheet::formula::A
     return rt::checked(slg_program::sheet::formula::Expr{
         slg_program::sheet::formula::Expr::Fault{.code = slg_program::sheet::formula::Code::NoRef}});
   }
-  rt::no_arm(rt::str(cols));
+  rt::no_arm();
 }
 
 // a reference to a cell that is gone says `#REF!` from then on, `$` or not, and so does a block of which nothing is left
@@ -298,7 +298,7 @@ slg_program::sheet::formula::Expr after(const slg_program::sheet::formula::Expr&
   if (std::holds_alternative<slg_program::sheet::formula::Expr::Named>(e.alt)) {
     return e;
   }
-  rt::no_arm(rt::str(e));
+  rt::no_arm();
 }
 
 }  // namespace slg_program::sheet::shift

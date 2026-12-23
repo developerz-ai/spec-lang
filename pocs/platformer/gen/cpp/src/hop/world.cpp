@@ -71,7 +71,7 @@ rt::Text mode_text(slg_program::hop::model::Mode m) {
       return "lost"s;
     }
   }
-  rt::no_arm(rt::str(m));
+  rt::no_arm();
 }
 
 // one line that sums up a run, printed after the last tick

@@ -24,6 +24,7 @@ impl<'p> Interp<'p> {
         let mut it = Interp {
             prog,
             typed: &program.typed,
+            labels: &program.labels,
             world: World::default(),
             handlers: Vec::new(),
             machine: Machine::default(),
@@ -53,7 +54,7 @@ impl<'p> Interp<'p> {
     }
 
     /// Whether it has one is known from before: nobody has to make it to find out.
-    pub fn told(program: &'p Checked, starts: bool) {
+    pub fn tell_starts(program: &'p Checked, starts: bool) {
         program.found::<Shared>().into_iter().for_each(|shared| shared.tell_begins(starts));
     }
 
@@ -81,7 +82,7 @@ impl<'p> Interp<'p> {
             states.push(v);
         }
         for (i, s) in prog.states.iter().enumerate() {
-            if let Some(reason) = it.conform(&states[i], &s.ty)? {
+            if let Some(reason) = it.conform(&states[i], &s.ty, LabelSet::of(&s.info.labels))? {
                 return Err(Diag::error(
                     "E-CLAIM",
                     s.init.as_ref().map_or(s.info.name_span, |e| e.span),

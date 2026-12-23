@@ -23,7 +23,7 @@ pub(super) fn apply<'l>(op: Prim, a: &[Value<'l>], span: Span) -> Halted<'l, Val
         (Prim::BytesList, [V::Bytes(b)]) => V::list(b.iter().map(|b| V::Int(i128::from(*b))).collect()),
         (Prim::BytesOfList, [V::List(xs)]) => {
             let byte = |x: &V<'l>| match x {
-                V::Int(n) => u8::try_from(*n).map_err(|_| claim(span, format!("{n} is no byte"))),
+                V::Int(n) => u8::try_from(*n).map_err(|_| claim(span, "an item that is no byte")),
                 _ => Err(no_fit(op, span)),
             };
             V::Bytes(xs.iter().map(byte).collect::<Halted<'l, Vec<u8>>>()?.into())

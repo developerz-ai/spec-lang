@@ -29,7 +29,7 @@ use spec_lang_ir as ir;
 use spec_lang_ir::num::F64;
 use spec_lang_ir::{ConstId, DeclRef, EventId, FnId, RangeTy, RuleId, StateId, Ty, TyArg};
 use spec_lang_syntax::Span;
-use spec_lang_types::{Checked, TypeArg, Typed};
+use spec_lang_types::{Checked, Labels, TypeArg, Typed};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,7 +38,7 @@ use instance::Instances;
 
 /// Lower a whole program. Every error found is returned, deduplicated.
 pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
-    let Checked { prog, typed, .. } = program;
+    let Checked { prog, typed, labels, .. } = program;
     let mut errors = refuse::program(prog);
     if !errors.is_empty() {
         return Err(errors);
@@ -46,6 +46,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     let mut low = Lowerer {
         prog,
         typed,
+        labels,
         shapes: ir::Shapes::of(prog),
         claims: Vec::new(),
         instances: Instances::default(),
@@ -146,6 +147,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         result_type: prog.result_type,
         libraries: prog.libraries.iter().map(|l| Library { name: l.name.clone(), from: l.from.clone() }).collect(),
         sources: copy_sources(&prog.sources),
+        labels: labels.clone(),
     };
     expand(&mut lir, ticks)?;
     let mut errors: Vec<Diag> = Vec::new();
@@ -260,6 +262,7 @@ pub(crate) struct ClaimSlot<'p> {
 pub(crate) struct Lowerer<'p> {
     pub(crate) prog: &'p ir::Program,
     pub(crate) typed: &'p Typed,
+    pub(crate) labels: &'p Labels,
     pub(crate) shapes: ir::Shapes,
     pub(crate) claims: Vec<ClaimSlot<'p>>,
     pub(crate) instances: Instances,
@@ -310,6 +313,7 @@ impl<'p> Lowerer<'p> {
             place: None,
             assume: None,
             notes: Vec::new(),
+            labels: kinds(ir::LabelSet::of(&i.labels).join(self.labels.at(i.name_span))),
             via: Via::default(),
         }
     }

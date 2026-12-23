@@ -231,7 +231,7 @@ slg_program::raft::server::Turn hear(slg_program::raft::model::ServerNo me, cons
       return timely ? slg_program::raft::server::told(me, now, m.from, upto)
                     : rt::checked(slg_program::raft::server::Turn{.now = now});
     }
-    rt::no_arm(rt::str(m.says));
+    rt::no_arm();
   }();
 }
 
@@ -359,7 +359,7 @@ slg_program::raft::server::Turn told(slg_program::raft::model::ServerNo me, cons
       return rt::checked(
           slg_program::raft::server::Turn{.now = now, .says = slg_program::raft::server::shown(me, now, by)});
     }
-    rt::no_arm(rt::str(upto));
+    rt::no_arm();
   }
   return rt::checked(slg_program::raft::server::Turn{.now = s});
 }

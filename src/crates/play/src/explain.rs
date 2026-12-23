@@ -6,9 +6,9 @@
 //! and `s.before.n` is 2.
 
 use crate::shape::{arr, place};
-use spec_lang_engine::display::show;
 use spec_lang_engine::{Env, Interp, Trace, Value};
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 use spec_lang_wire::{Json, Object};
 
 /// What was found on the way down.
@@ -50,7 +50,7 @@ pub fn why<'p>(
     let p = it.prog;
     let side = |e: &Expr| {
         let v = it.eval_in(&mut env, e).ok().filter(|v| !matches!(v, Value::World(_) | Value::Func(_)));
-        Object::new().set("text", p.snippet(e.span)).set_opt("value", v.map(|v| show(p, &v)))
+        Object::new().set("text", p.snippet(e.span)).set_opt("value", v.map(|v| it.told(e.span, &v)))
     };
     let sides = arr(sides(claim), side);
     Some(
@@ -119,7 +119,7 @@ fn failing<'e>(
         inner.push(*name, x.clone());
         if it.eval_in(&mut inner, body).ok()? == Value::Bool(false) {
             *env = inner;
-            return Some((body, element(it.prog, trace, name, &x)));
+            return Some((body, element(it, trace, name, (recv.span, &x))));
         }
     }
     None
@@ -127,12 +127,12 @@ fn failing<'e>(
 
 /// The element an `all` failed at, by the name it has there: the call a step
 /// is of, the call a world is after (0: the start), or a value as source.
-fn element(p: &Program, whole: &Whole, name: &str, x: &Value) -> Object {
+fn element(it: &Interp<'_>, whole: &Whole, name: &str, (of, x): (Span, &Value)) -> Object {
     let at = |xs: &[Value]| xs.iter().position(|y| y == x).unwrap_or(0) + whole.lead;
     let (is, v): (&str, Json) = match x {
         Value::Step(_) => ("step", (at(&whole.trace.steps) + 1).into()),
         Value::World(_) => ("world", at(&whole.trace.states).into()),
-        _ => ("value", show(p, x).into()),
+        _ => ("value", it.told(of, x).into()),
     };
     Object::new().set("name", name).set(is, v)
 }

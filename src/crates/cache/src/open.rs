@@ -75,6 +75,9 @@ impl<'p> Open<'p> {
     }
 
     pub(crate) fn keep(self, cache: &Cache, key: &Hash, result: &CheckResult, found: &Found) {
+        if !found.is_said(self.program, self.check) {
+            return;
+        }
         let Some(json) = found.json(self.program) else { return };
         let entry = Object::new().set("key", key.to_string()).set("seen", Seen::of(result).json()).set("found", json);
         let others = self.entries.into_iter().filter(|e| !is_of(e, key));

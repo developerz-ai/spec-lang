@@ -2,7 +2,7 @@
 //! for `span`, `edits`, `alternatives` and `notes`, which are always there.
 
 use super::range;
-use crate::contract::{Cost, Counterexample, Evidence, Fix, Hole, Reached, Suspect};
+use crate::contract::{Cost, Counterexample, Evidence, Fix, Hole, Reached, Replay, Suspect};
 use crate::{Alternative, Diag, Edit, Lesson, Saw, Was, family};
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_wire::{Json, Object};
@@ -92,7 +92,8 @@ fn counterexample(c: &Counterexample) -> Object {
         missing => missing.to_string().into(),
     };
     Object::new()
-        .set_opt("replay", c.replay.as_ref())
+        .set_opt("replay", c.replay.handle())
+        .set_opt("kept", (c.replay == Replay::Hidden).then_some(false))
         .set("shrunk", vec![c.shrunk.0, c.shrunk.1])
         .set("start", Object::new().set("world", values(&c.start.world)).set("reached", reached))
         .set("trace", &c.trace)

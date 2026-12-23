@@ -32,7 +32,7 @@ rt::Int price(slg_program::chess::board::Kind k) {
       return 0_i;
     }
   }
-  rt::no_arm(rt::str(k));
+  rt::no_arm();
 }
 
 // 0 on the edge, 3 on the four squares in the middle
@@ -70,7 +70,7 @@ rt::Int place(slg_program::chess::board::Kind k, slg_program::chess::board::Squa
       return -10_i * slg_program::chess::search::middle(s);
     }
   }
-  rt::no_arm(rt::str(k));
+  rt::no_arm();
 }
 
 // what the men on the board are worth to the side to move, less what the other side's are
@@ -99,7 +99,7 @@ rt::Int gain(const slg_program::chess::position::Position& p, const slg_program:
         return arg - slg_program::chess::search::price(rt::at(p.board, m.from).kind);
       }();
     }
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }();
   return [&]() -> rt::Int {
     if (!m.promotion.has_value()) {
@@ -109,7 +109,7 @@ rt::Int gain(const slg_program::chess::position::Position& p, const slg_program:
       const auto kind = *m.promotion;
       return taken + slg_program::chess::search::price(kind);
     }
-    rt::no_arm(rt::str(m.promotion));
+    rt::no_arm();
   }();
 }
 

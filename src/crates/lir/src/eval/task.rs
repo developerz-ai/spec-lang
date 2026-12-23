@@ -3,7 +3,7 @@
 
 use super::kernel::{Frame, Reply, reply};
 use super::machine::{Env, Halt, Halted, Machine, PassEnd, runtime};
-use super::show::show;
+use super::show::exact;
 use super::value::{Failure, Value};
 use crate::node::{Expr, ExprKind};
 use crate::program::{OpKind, TaskRuns, TypeDef};
@@ -322,7 +322,7 @@ impl<'l> Machine<'l> {
         match end {
             Ok(v) => self.joined(t.well, vec![Some(key), Some(v.clone())]).map(|_| true),
             Err(f) => {
-                let shown = show(self.lir, &Value::Failure(f.clone()));
+                let shown = exact(self.lir, &Value::Failure(f.clone()));
                 let shown = shown.strip_prefix("fail ").unwrap_or(&shown);
                 let args = [key, Value::text(&f.name), Value::text(shown), Value::Bool(direct)];
                 let ended = self.joined(t.failed, args.into_iter().map(Some).collect())?;

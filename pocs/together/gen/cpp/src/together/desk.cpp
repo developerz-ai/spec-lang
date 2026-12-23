@@ -75,7 +75,7 @@ rt::Option<slg_program::together::model::Key> next_in_line(const slg_program::to
     if (!after.has_value()) {
       return -1_i;
     }
-    rt::no_arm(rt::str(after));
+    rt::no_arm();
   }();
   return at + 1_i < rt::size(d.text.line) ? rt::some(rt::at(d.text.line, at + 1_i).key)
                                           : rt::Option<slg_program::together::model::Key>{};

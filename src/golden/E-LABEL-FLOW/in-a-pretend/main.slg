@@ -1,0 +1,38 @@
+// What a handler is told under a label its pretend keeps under one, and gives back as one: else a test would show it.
+@secret type Key = Text;
+
+@uses(vault.write, vault.read)
+handler vault {
+  @uses(vault.write)
+  rule put(@secret key: Text, size: Int);
+  @uses(vault.read)
+  fn last -> Text;
+  @uses(vault.read)
+  fn newest -> Key;
+  test sizes -> List[Int];
+}
+
+handler Kept(@secret all: mut List[Text] = [], sizes: mut List[Int] = []) = {
+  vault.put(key, size) -> all.push(key);
+  vault.last -> all.last else ""; //~ E-LABEL-FLOW
+  vault.newest -> all.last else "";
+  vault.sizes -> sizes;
+}
+
+handler Open(limit: Int = 9, all: mut List[Text] = [], sizes: mut List[Int] = []) = {
+  vault.put(key, size) -> all.push(key); //~ E-LABEL-FLOW
+  vault.last -> all.last else "";
+  vault.newest -> "none";
+  vault.sizes -> sizes.filter(it < limit);
+}
+
+@uses(vault.write)
+rule keep(@secret key: Text) = { vault.put(key, size: 1); }
+
+fn key_of(no: Int) -> Key = "k{no}";
+
+@given(Open(limit: key_of(7).size)) //~ E-LABEL-FLOW
+test told = {
+  keep("k");
+  assert vault.sizes == [];
+}

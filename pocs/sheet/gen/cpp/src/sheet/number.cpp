@@ -273,7 +273,7 @@ rt::Option<slg_program::sheet::number::Literal> read(const rt::Text& typed) {
                  ? rt::Option<slg_program::sheet::number::Literal>{}
                  : rt::some(rt::checked(slg_program::sheet::number::Literal{.digits = digits, .places = places}));
     }
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }();
 }
 

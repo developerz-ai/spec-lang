@@ -42,7 +42,7 @@ function refused(got: Ended, name: string, data: readonly unknown[]): boolean {
 export function gives<T>(type: rt.Type<T>, subject: () => T, want: () => T): void {
   const got = rt.outcome(subject);
   record(() => reply(type as rt.Type, got));
-  if (!meets(got, { value: want() })) throw new CheckFailed(`the step gave ${reply(type as rt.Type, got)}`);
+  if (!meets(got, { value: want() })) throw new CheckFailed(`the step gave ${rt.said(reply(type as rt.Type, got))}`);
 }
 
 /** `subject -> fail Name(data)`. */
@@ -50,7 +50,7 @@ export function fails<T>(type: rt.Type<T>, subject: () => T, name: string, data?
   const got = rt.outcome(subject);
   record(() => reply(type as rt.Type, got));
   if (!refused(got, name, data?.() ?? [])) {
-    throw new CheckFailed(`the step gave ${reply(type as rt.Type, got)}, not fail ${name}`);
+    throw new CheckFailed(`the step gave ${rt.said(reply(type as rt.Type, got))}, not fail ${name}`);
   }
 }
 
@@ -278,7 +278,7 @@ export class Runner<W extends rt.Machine, V> {
       "gives" in expected
         ? meets(got, { value: expected.gives(w) })
         : refused(got, expected.fails, expected.data?.(w) ?? []);
-    if (!holds) throw new CheckFailed(`the case gave ${reply(type, got)}`);
+    if (!holds) throw new CheckFailed(`the case gave ${rt.said(reply(type, got))}`);
     return "pass";
   }
 

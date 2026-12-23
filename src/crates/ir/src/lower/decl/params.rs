@@ -17,9 +17,7 @@ impl Lowerer {
     pub(super) fn lower_fields(&mut self, m: ModuleId, params: &[ast::Param]) -> R<Vec<Field>> {
         let mut out = Vec::new();
         for p in params {
-            if let Some(n) = p.notes.first() {
-                return Err(IrError::unsupported(n.span, "notes on fields"));
-            }
+            let labels = self.labels_on(m, "field", p)?;
             let Some(ty) = &p.ty else {
                 return Err(IrError::error(
                     "E-TYPE-MISMATCH",
@@ -32,7 +30,7 @@ impl Lowerer {
                 Some(d) => Some(self.lower_expr(&mut Cx::new(m, BodyKind::Value), d)?),
                 None => None,
             };
-            out.push(Field { name: new_field(&out, &p.name)?, ty, default, labels: Vec::new(), span: p.span });
+            out.push(Field { name: new_field(&out, &p.name)?, ty, default, labels, span: p.span });
         }
         Ok(out)
     }
@@ -41,7 +39,7 @@ impl Lowerer {
         let mut out = Vec::new();
         let mut cx = Cx::new(m, BodyKind::Value);
         for p in decl.params.iter().flatten() {
-            without_notes(p)?;
+            let labels = self.labels_on(m, "parameter", p)?;
             let Some(ty) = &p.ty else {
                 return Err(IrError::error(
                     "E-TYPE-MISMATCH",
@@ -61,7 +59,7 @@ impl Lowerer {
             };
             self.bind_local(&mut cx, &p.name.name, false, p.name.span)?;
             let name = Name::new(&p.name.name);
-            out.push(Param { name, mode, ty, default, labels: Vec::new(), span: p.span });
+            out.push(Param { name, mode, ty, default, labels, span: p.span });
         }
         Ok(out)
     }
@@ -207,12 +205,6 @@ fn may_be(decl: &ast::Decl, p: &ast::Param, mode: Mode) -> R<()> {
         }
     }
 }
-
-/// A label on a parameter has no meaning yet.
-pub(super) fn without_notes(p: &ast::Param) -> R<()> {
-    p.notes.first().map_or(Ok(()), |n| Err(IrError::unsupported(n.span, "notes on parameters")))
-}
-
 /// The name of a field none of `fields` has.
 pub(super) fn new_field(fields: &[Field], name: &ast::Ident) -> R<Name> {
     if fields.iter().any(|f| f.name == name.name) {

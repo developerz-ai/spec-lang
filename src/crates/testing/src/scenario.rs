@@ -6,7 +6,7 @@ use crate::plan::Table;
 use crate::reach::Known;
 use crate::watched::{Together, Watched};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_engine::display::{self, show};
+use spec_lang_engine::display::{self, exact, show, show_as};
 use spec_lang_engine::machine::Installed;
 use spec_lang_engine::watch::{Came, Took};
 use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
@@ -278,7 +278,7 @@ impl<'p> Ctx<'p> {
                         Run::Fail(halt_diag(self.prog, h, Some(*span)).in_decl(&decl).with_at(at.clone()))
                     })?;
                     let ty = &self.prog.state(*state).ty;
-                    match it.conform(&v, ty) {
+                    match it.conform(&v, ty, LabelSet::of(&self.prog.state(*state).info.labels)) {
                         Ok(None) => {
                             stated.place(self.prog, *state, *span);
                             it.world.states[state.index()] = v;
@@ -432,7 +432,7 @@ impl<'p> Ctx<'p> {
         let mut record = it.record.take();
         if let Some(record) = &mut record {
             for (state, v) in self.prog.states.iter().zip(&it.world.states) {
-                record.value(&self.prog.qualified(&state.info), &show(self.prog, v));
+                record.value(&self.prog.qualified(&state.info), &exact(self.prog, v));
             }
         }
         let pending = match run {
@@ -457,7 +457,7 @@ impl<'p> Ctx<'p> {
     }
 
     fn seed_of(&self, t: TestId, args: &[Option<Value>], what: &str) -> u64 {
-        let given = args.iter().map(|a| a.as_ref().map_or("_".to_string(), |v| show(self.prog, v)));
+        let given = args.iter().map(|a| a.as_ref().map_or("_".to_string(), |v| exact(self.prog, v)));
         let given = given.collect::<Vec<_>>().join(", ");
         let name = format!("{}({given})#{what}", self.prog.qualified(&self.prog.test(t).info));
         seed_for(self.cfg.seed, &name, 0)
@@ -502,7 +502,7 @@ impl<'p> Ctx<'p> {
         };
         if let Some(record) = &mut it.record {
             for (p, v) in test.params.iter().filter_map(|p| Some((p, env.get(p.name)?))) {
-                record.value(&p.name, &show(self.prog, v));
+                record.value(&p.name, &exact(self.prog, v));
             }
         }
         let mut value = Value::Unit;
@@ -587,7 +587,7 @@ pub(crate) fn run_case(
         Expect::Value(e) => {
             let want = it.eval_closed(e).map_err(stopped)?;
             let same = matches!(&got, Ok(v) if *v == want);
-            (show(prog, &want), same)
+            (show_as(prog, ctx.program.labels.at(e.span), &want), same)
         }
         Expect::Fail(f) => {
             let want = it.failure(&mut Env::default(), f).map_err(stopped)?;
@@ -596,22 +596,28 @@ pub(crate) fn run_case(
             (show(prog, &Value::Failure(want)), same)
         }
     };
-    let shown = || match &got {
-        Ok(v) => show(prog, v),
-        Err(f) => show(prog, &Value::Failure(f.clone())),
-    };
     if same {
         if let Some(record) = &mut record {
-            record.line(&shown());
+            record.line(&match &got {
+                Ok(v) => exact(prog, v),
+                Err(f) => exact(prog, &Value::Failure(f.clone())),
+            });
         }
         return Ok((record, pending));
     }
-    let got = shown();
+    let name = match of {
+        Table::Fn(f) => prog.func(f).info.name_span,
+        Table::Test(t) => prog.test(t).info.name_span,
+    };
+    let got = match &got {
+        Ok(v) => show_as(prog, ctx.program.labels.at(name), v),
+        Err(f) => show(prog, &Value::Failure(f.clone())),
+    };
     Err(Diag::new(Severity::Failure, "F-CASE", format!("the case gave {got}"))
         .with_span(case.span)
         .with_decl(decl)
         .with_at(at)
-        .with_expected(want, got))
+        .with_sides(want, got))
 }
 
 #[cfg(test)]

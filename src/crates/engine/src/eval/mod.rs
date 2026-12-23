@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 pub use env::Env;
-pub(crate) use number::{decimal, exact, fitting, with_unit};
+pub(crate) use number::{decimal, exact, with_unit};
 pub use place::Key;
 pub(crate) use place::part;
 pub use stmt::Flow;
@@ -206,7 +206,7 @@ impl Interp<'_> {
                     }
                     env.truncate(mark);
                 }
-                Err(runtime(e.span, format!("no arm matches {}", show(self.prog, &v))))
+                Err(runtime(e.span, format!("no arm matches {}", self.told(scrutinee.span, &v))))
             }
             ExprKind::Block(b) => match self.exec_block(env, b)? {
                 Flow::Return(v) => Ok(v),

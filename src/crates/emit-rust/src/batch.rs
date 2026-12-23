@@ -65,7 +65,7 @@ fn own(name: &str, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
     refuse(lir, PENDING)?;
     let mut out = program(&mut Cx::new(lir, Mode::Tests), Runtime::Crate, |_| Vec::new())?;
     let lib = format!("program_{}", name.replace('-', "_"));
-    out.project.text("src/main.rs", checks_main(&lib));
+    out.project.text("src/main.rs", checks_main(&lib, lir.has_labels()));
     out.project.text(
         "Cargo.toml",
         format!(

@@ -226,7 +226,7 @@ class Dyn {
   template <class T>
   const T& as() const {
     if (const auto* h = dynamic_cast<const Holder<T>*>(held_.get())) return h->value;
-    throw Stop{"E-TYPE-MISMATCH", "a value of another type than the one asked for: " + held_->show()};
+    throw Stop{"E-TYPE-MISMATCH", "a value of another type than the one asked for"};
   }
 
   friend std::strong_ordering operator<=>(const Dyn& a, const Dyn& b) {
@@ -287,17 +287,13 @@ template <class... Ts>
 }
 [[noreturn]] Never missing();
 [[noreturn]] Never hole(const char* name);
-[[noreturn]] Never no_arm(const Text& shown);
+[[noreturn]] Never no_arm();
 // A foreign body in a build that has no library runtime linked: the check is blocked.
 [[noreturn]] Never foreign(const char* decl, const char* written);
 [[noreturn]] Never stop(const char* code, const Text& message);
 
 // Every value is checked where it is made, passed and stored: what holds is tested in line, what does not is apart.
 [[noreturn, gnu::cold]] void broken_claim(const char* what);
-template <class T>
-[[noreturn, gnu::cold, gnu::noinline]] void broken_value(const T& value) {
-  stop("E-CLAIM", show(value) + " breaks its declared type");
-}
 
 // `conform` broke: stops E-CLAIM.
 inline void claim(bool holds, const char* what) {
@@ -309,7 +305,7 @@ inline void claim(bool holds, const char* what) {
 template <class T>
 T checked(T value) {
   if (!valid(value)) [[unlikely]]
-    broken_value(value);
+    broken_claim("a value");
   return value;
 }
 

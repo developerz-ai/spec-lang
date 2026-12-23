@@ -65,13 +65,13 @@ impl<'p> Interp<'p> {
             Key::Field(_) => None,
         });
         for (ty, v) in types.value.map(|ty| (ty, &v)).into_iter().chain(key) {
-            if let Some(reason) = self.conform(v, &ty)? {
+            if let Some(reason) = self.conform(v, &ty, self.labels.at(p.span))? {
                 return Err(Diag::error(
                     "E-CLAIM",
                     p.span,
                     format!("a write to {} breaks its type {}: {reason}", self.place_name(p), show_ty(self.prog, &ty)),
                 )
-                .with_expected(show_ty(self.prog, &ty), show(self.prog, v))
+                .with_expected(show_ty(self.prog, &ty), self.told(p.span, v))
                 .into());
             }
         }
@@ -85,13 +85,13 @@ impl<'p> Interp<'p> {
         put(prog, &mut new, keys, v, p.span)?;
         for (depth, claim) in &types.around {
             let part = self.read(new.clone(), &keys[..*depth], p.span)?;
-            if let Some(reason) = self.claim(&part, claim)? {
+            if let Some(reason) = self.claim(&part, claim, self.labels.at(p.span))? {
                 return Err(Diag::error(
                     "E-CLAIM",
                     p.span,
                     format!("a write to {} breaks a claim around it: {reason}", self.place_name(p)),
                 )
-                .with_expected(self.prog.snippet(self.prog.claim(claim.id).expr.span), show(self.prog, &part))
+                .with_expected(self.prog.snippet(self.prog.claim(claim.id).expr.span), self.told(p.span, &part))
                 .into());
             }
         }

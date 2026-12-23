@@ -49,6 +49,8 @@ struct Asked<'a> {
     on: Option<Target>,
     /// Try mutants of the declarations it names, instead of picking checks by them.
     mutate: bool,
+    /// Look for what mends a red check.
+    mends: bool,
     coverage: bool,
     /// A question about traces to answer instead, and the module whose rules they call.
     find: Option<(&'a str, Option<&'a str>)>,
@@ -109,6 +111,7 @@ impl<'a> Asked<'a> {
             seeds,
             on,
             mutate: args.has("--mutate"),
+            mends: !args.has("--no-mends"),
             coverage: args.has("--coverage"),
             find: args.value("--find").map(|question| (question, args.value("--in"))),
             replay: args.value("--replay"),
@@ -179,7 +182,7 @@ impl<'a> Asked<'a> {
         }
         let list = list.into_inner().unwrap_or_else(PoisonError::into_inner);
         let before = suite.warnings.len();
-        suite.explain(&project, &mut tested, self.config, &self.store);
+        suite.explain(&project, &mut tested, self.config, &self.store, self.mends);
         let on = self.on.map(|target| (target, test::on(&project, &suite, &tested, target)));
         let green = suite.green(&tested) && on.as_ref().is_none_or(|(_, on)| test::agree(on));
         // Where a check is red without a change, red says nothing of one.

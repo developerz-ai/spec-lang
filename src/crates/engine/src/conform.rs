@@ -5,7 +5,7 @@
 //! claim reads a state: what held once holds. So a value the program built is asked down to the first of them only, and
 //! what grows by one record a step costs one record a step.
 
-use crate::display::{show, show_ty};
+use crate::display::{show, show_as, show_ty};
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::Interp;
@@ -27,23 +27,38 @@ enum Made {
     Outside,
 }
 
+/// A value that is asked.
+#[derive(Clone, Copy)]
+struct Asked {
+    made: Made,
+    /// The labels of the places it is in: a reason does not say it then.
+    labels: LabelSet,
+}
+
+impl Asked {
+    fn within(self, labels: &[Label]) -> Asked {
+        Asked { labels: self.labels.join(LabelSet::of(labels)), ..self }
+    }
+}
+
 impl Interp<'_> {
-    /// `Ok(None)` when `v`, which the program built, is a `ty`; `Ok(Some(reason))` when it is not.
-    pub fn conform(&mut self, v: &Value, ty: &Ty) -> Halted<Option<String>> {
-        self.held(v, ty, Made::Here)
+    /// `Ok(None)` when `v`, which the program built, is a `ty`; `Ok(Some(reason))` when it is not. `v` is in a place with
+    /// these labels.
+    pub fn conform(&mut self, v: &Value, ty: &Ty, labels: LabelSet) -> Halted<Option<String>> {
+        self.held(v, ty, Asked { made: Made::Here, labels })
     }
 
-    /// The same of a value from outside of the program: every record in it is asked too.
+    /// The same of a value from outside of the program, for who only asks whether it is: every record in it is asked too.
     pub fn conform_whole(&mut self, v: &Value, ty: &Ty) -> Halted<Option<String>> {
-        self.held(v, ty, Made::Outside)
+        self.held(v, ty, Asked { made: Made::Outside, labels: LabelSet::NONE })
     }
 
-    fn held(&mut self, v: &Value, ty: &Ty, made: Made) -> Halted<Option<String>> {
-        self.nest(None, |it| it.held_kind(v, ty, made))
+    fn held(&mut self, v: &Value, ty: &Ty, asked: Asked) -> Halted<Option<String>> {
+        self.nest(None, |it| it.held_kind(v, ty, asked))
     }
 
-    fn held_kind(&mut self, v: &Value, ty: &Ty, made: Made) -> Halted<Option<String>> {
-        let no = |what: &str| Ok(Some(format!("{} is not {what}", show(self.prog, v))));
+    fn held_kind(&mut self, v: &Value, ty: &Ty, asked: Asked) -> Halted<Option<String>> {
+        let no = |what: &str| Ok(Some(format!("{} is not {what}", show_as(self.prog, asked.labels, v))));
         match (ty, v) {
             (Ty::Unit, Value::Unit)
             | (Ty::Bool, Value::Bool(_))
@@ -81,7 +96,7 @@ impl Interp<'_> {
             }
             (Ty::Range(r), _) if r.base == Ty::Int => no("an Int"),
             (Ty::Range(r), _) => {
-                if let Some(other) = self.held(v, &r.base, made)? {
+                if let Some(other) = self.held(v, &r.base, asked)? {
                     return Ok(Some(other));
                 }
                 let number = if let Value::Qty(x, _) = v { &**x } else { v };
@@ -99,7 +114,7 @@ impl Interp<'_> {
             (Ty::Option(inner), Value::Variant(t, tag, fields)) if *t == self.prog.option_type => {
                 if *tag == SOME_TAG {
                     match fields.first() {
-                        Some(x) => self.held(x, inner, made),
+                        Some(x) => self.held(x, inner, asked),
                         None => Ok(Some("Some without a value".into())),
                     }
                 } else {
@@ -107,20 +122,20 @@ impl Interp<'_> {
                 }
             }
             (Ty::Option(_), _) => no("an Option"),
-            (Ty::List(t), Value::List(xs)) => self.all_held(xs.iter(), t, made),
-            (Ty::Set(t), Value::Set(xs)) => self.all_held(xs.iter(), t, made),
+            (Ty::List(t), Value::List(xs)) => self.all_held(xs.iter(), t, asked),
+            (Ty::Set(t), Value::Set(xs)) => self.all_held(xs.iter(), t, asked),
             (Ty::Map(k, t), Value::Map(m)) => {
-                if let Some(r) = self.all_held(m.keys(), k, made)? {
+                if let Some(r) = self.all_held(m.keys(), k, asked)? {
                     return Ok(Some(r));
                 }
-                self.all_held(m.values(), t, made)
+                self.all_held(m.values(), t, asked)
             }
             (Ty::List(_), _) => no("a List"),
             (Ty::Set(_), _) => no("a Set"),
             (Ty::Map(..), _) => no("a Map"),
             (Ty::Tuple(ts), Value::Tuple(xs)) if ts.len() == xs.len() => {
                 for (t, x) in ts.iter().zip(xs.iter()) {
-                    if let Some(r) = self.held(x, t, made)? {
+                    if let Some(r) = self.held(x, t, asked)? {
                         return Ok(Some(r));
                     }
                 }
@@ -128,29 +143,29 @@ impl Interp<'_> {
             }
             (Ty::Tuple(ts), _) => no(&format!("a tuple of {}", ts.len())),
             (Ty::Where(base, claim), _) => {
-                if let Some(r) = self.held(v, base, made)? {
+                if let Some(r) = self.held(v, base, asked)? {
                     return Ok(Some(r));
                 }
-                self.claim(v, claim)
+                self.claim(v, claim, asked.labels)
             }
             (Ty::Named(t, args), Value::Record(u, _) | Value::Variant(u, ..))
-                if u == t && args.is_empty() && made == Made::Here =>
+                if u == t && args.is_empty() && asked.made == Made::Here =>
             {
                 // Whoever compares, prints or drops it nests as deep as it does.
                 let ends = !self.shapes.nests(*t) || v.nests_within(self.depth_left);
                 if ends { Ok(None) } else { Err(self.too_deep(None)) }
             }
             (Ty::Named(t, args), _) => match &self.prog.ty(*t).def {
-                TypeDef::Alias(a) => self.held(v, &a.subst(args), made),
+                TypeDef::Alias(a) => self.held(v, &a.subst(args), asked.within(&self.prog.ty(*t).info.labels)),
                 TypeDef::Record(fields) => match v {
-                    Value::Record(u, vals) if u == t => self.fields_held(fields, args, vals, made),
+                    Value::Record(u, vals) if u == t => self.fields_held(fields, args, vals, asked),
                     _ => no(&format!("a {}", self.prog.ty(*t).info.name)),
                 },
                 TypeDef::Sum(variants) => match v {
                     Value::Variant(u, tag, vals) if u == t => match variants.get(*tag as usize) {
                         // Option and Result carry the type of their payload in the use site, not here.
                         Some(var) if *t != self.prog.option_type && *t != self.prog.result_type => {
-                            self.fields_held(&var.fields, args, vals, made)
+                            self.fields_held(&var.fields, args, vals, asked)
                         }
                         Some(_) => Ok(None),
                         None => no("a declared variant"),
@@ -167,7 +182,7 @@ impl Interp<'_> {
             (Ty::Func(..), Value::Func(_)) | (Ty::RangeOf(_), Value::Range(..)) => Ok(None),
             (Ty::Func(..), _) => no("a function"),
             (Ty::RangeOf(_), _) => no("a range"),
-            (Ty::Atomic(inner) | Ty::Replicated(inner, _), _) => self.held(v, inner, made),
+            (Ty::Atomic(inner) | Ty::Replicated(inner, _), _) => self.held(v, inner, asked),
             (Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Id(_) | Ty::Len(..) | Ty::Array(..), _) => {
                 self.conform_value(v, ty)
             }
@@ -187,15 +202,17 @@ impl Interp<'_> {
     }
 
     /// Whether a claim holds of `v`: `Ok(None)` when it does.
-    pub(crate) fn claim(&mut self, v: &Value, of: &ClaimUse) -> Halted<Option<String>> {
+    pub(crate) fn claim(&mut self, v: &Value, of: &ClaimUse, labels: LabelSet) -> Halted<Option<String>> {
         let claim = self.prog.claim(of.id);
         let mut env = Env::of(&of.args);
         env.push(Name::new("self"), v.clone());
         match self.eval(&mut env, &claim.expr) {
             Ok(Value::Bool(true)) => Ok(None),
-            Ok(Value::Bool(false)) => {
-                Ok(Some(format!("`{}` is false for {}", self.prog.snippet(claim.expr.span), show(self.prog, v))))
-            }
+            Ok(Value::Bool(false)) => Ok(Some(format!(
+                "`{}` is false for {}",
+                self.prog.snippet(claim.expr.span),
+                show_as(self.prog, labels, v)
+            ))),
             Ok(other) => Ok(Some(format!("the claim gave {} instead of a Bool", show(self.prog, &other)))),
             Err(Halt::Fail(f)) => Ok(Some(format!("the claim failed with {}", f.name))),
             Err(h) => Err(h),
@@ -203,18 +220,24 @@ impl Interp<'_> {
     }
 
     /// Every field of a record or variant, claims included.
-    fn fields_held(&mut self, fields: &[Field], args: &[TyArg], vals: &[Value], made: Made) -> Halted<Option<String>> {
+    fn fields_held(
+        &mut self,
+        fields: &[Field],
+        args: &[TyArg],
+        vals: &[Value],
+        asked: Asked,
+    ) -> Halted<Option<String>> {
         for (f, x) in fields.iter().zip(vals) {
-            if let Some(r) = self.held(x, &f.ty.subst(args), made)? {
+            if let Some(r) = self.held(x, &f.ty.subst(args), asked.within(&f.labels))? {
                 return Ok(Some(format!("field `{}`: {r}", f.name)));
             }
         }
         Ok(None)
     }
 
-    fn all_held<'a>(&mut self, xs: impl Iterator<Item = &'a Value>, t: &Ty, made: Made) -> Halted<Option<String>> {
+    fn all_held<'a>(&mut self, xs: impl Iterator<Item = &'a Value>, t: &Ty, asked: Asked) -> Halted<Option<String>> {
         for x in xs {
-            if let Some(r) = self.held(x, t, made)? {
+            if let Some(r) = self.held(x, t, asked)? {
                 return Ok(Some(r));
             }
         }

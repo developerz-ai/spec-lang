@@ -350,20 +350,6 @@ pub fn notes(lir: &Lir) -> Vec<Diag> {
     declared_so(lir, |i| (!i.notes.is_empty()).then_some("a note of a library on a declaration"))
 }
 
-/// `@pii`, `@secret`, `@tenant` and row access.
-pub fn labels(lir: &Lir) -> Vec<Diag> {
-    let of_type = |t: &TypeDecl| match &t.def {
-        TypeDef::Record { fields } => fields.iter().any(|f| !f.labels.is_empty()),
-        TypeDef::Sum { variants } => variants.iter().flat_map(|v| &v.fields).any(|f| !f.labels.is_empty()),
-        TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => false,
-    };
-    let labelled = |ps: &[Param]| ps.iter().any(|p| !p.labels.is_empty());
-    let types = lir.types.iter().filter(|t| of_type(t)).map(|t| &t.info);
-    let fns = lir.fns.iter().filter(|f| labelled(&f.params)).map(|f| &f.info);
-    let rules = lir.rules.iter().filter(|r| labelled(&r.params)).map(|r| &r.info);
-    types.chain(fns).chain(rules).map(|i| of(i, "a label")).collect()
-}
-
 /// `@pre`, `@post`, `old`.
 pub fn contracts(lir: &Lir) -> Vec<Diag> {
     let fns = lir.fns.iter().flat_map(|f| f.pre.iter().chain(&f.post));

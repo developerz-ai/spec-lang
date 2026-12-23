@@ -359,7 +359,7 @@ rt::Text code_text(slg_program::sheet::formula::Code c) {
       return "#N/A"s;
     }
   }
-  rt::no_arm(rt::str(c));
+  rt::no_arm();
 }
 
 // fn sheet.formula.sign (sheet/formula.slg:36)
@@ -413,7 +413,7 @@ rt::Text sign(const slg_program::sheet::formula::Op& op) {
           slg_program::sheet::formula::Comparing::AtLeast) {
     return ">="s;
   }
-  rt::no_arm(rt::str(op));
+  rt::no_arm();
 }
 
 // which sign takes its operands first; all of them group from the left, `^` too
@@ -445,7 +445,7 @@ rt::Int strength(const slg_program::sheet::formula::Op& op) {
   if (std::holds_alternative<slg_program::sheet::formula::Op::Compare>(op.alt)) {
     return 1_i;
   }
-  rt::no_arm(rt::str(op));
+  rt::no_arm();
 }
 
 // fn sheet.formula.func_text (sheet/formula.slg:69)
@@ -473,7 +473,7 @@ rt::Text func_text(slg_program::sheet::formula::Func f) {
       return "IF"s;
     }
   }
-  rt::no_arm(rt::str(f));
+  rt::no_arm();
 }
 
 // fn sheet.formula.func_named (sheet/formula.slg:79)
@@ -630,7 +630,7 @@ rt::List<slg_program::sheet::cell::Block> reads(const slg_program::sheet::formul
   if (std::holds_alternative<slg_program::sheet::formula::Expr::Named>(e.alt)) {
     return rt::List<slg_program::sheet::cell::Block>{};
   }
-  rt::no_arm(rt::str(e));
+  rt::no_arm();
 }
 
 }  // namespace slg_program::sheet::formula

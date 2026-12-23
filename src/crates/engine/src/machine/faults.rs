@@ -1,7 +1,7 @@
 //! What a test makes go wrong (card, Tests).
 
 use super::policy::Outside;
-use crate::display::show;
+use crate::display::show_param;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::{Event, Value};
@@ -39,7 +39,7 @@ impl Interp<'_> {
         };
         let more = if let Value::Int(n) = n { u32::try_from(*n).ok() } else { None };
         let more = more.ok_or_else(|| {
-            let what = format!("`{}({})`: a number from 0 to {}", op.symbol(), show(self.prog, n), u32::MAX);
+            let what = format!("`{}` takes a number from 0 to {}", op.symbol(), u32::MAX);
             Diag::error("E-CLAIM", span, what)
         })?;
         *hits = hits.saturating_add(more);
@@ -59,7 +59,8 @@ impl Interp<'_> {
     pub(crate) fn outside(&mut self, e: Effect, op: &HandlerOp, args: Vec<Value>, span: Span) -> Halted<Value> {
         let fate = self.fate(op.fails.is_some());
         if fate != Fate::Answered && self.machine.log.is_some() {
-            let args: Vec<String> = args.iter().map(|v| show(self.prog, v)).collect();
+            let params = op.params.iter().flatten();
+            let args: Vec<String> = params.zip(&args).map(|(p, v)| show_param(self.prog, p, v)).collect();
             let call = format!("{}({})", self.prog.effect_name(e), args.join(", "));
             self.machine.wrong.push(Wrong { call, fate });
         }

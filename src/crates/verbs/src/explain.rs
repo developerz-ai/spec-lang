@@ -342,7 +342,7 @@ fn said(project: &Project, code: &str) -> Option<String> {
     let mut suite = Suite::of(loaded, false);
     let config = Config::default();
     let mut tested = suite.run_some(&test::all(&suite.loaded), config, &Store::Off);
-    suite.explain(project, &mut tested, config, &Store::Off);
+    suite.explain(project, &mut tested, config, &Store::Off, true);
     let found: Vec<Diag> = tested.report.checks.into_iter().filter_map(|c| c.diag).chain(suite.warnings).collect();
     first(&found, &suite.loaded.program.prog.sources)
 }

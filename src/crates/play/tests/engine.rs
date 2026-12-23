@@ -219,3 +219,21 @@ fn every_break_is_an_edit_after_which_the_program_still_loads() {
     }
     assert_eq!(breaks(&files("rule x( = {}")), Json::Arr(Vec::new()));
 }
+
+/// The programs of `hidden/` make values with a label when they run: `zzqq` and `62710561` stand in no line of theirs.
+#[test]
+fn a_value_with_a_label_is_not_on_the_page() {
+    let marked = |json: &Json| ["zzqq", "6271056"].iter().any(|mark| json.to_string().contains(mark));
+    for src in [
+        include_str!("../../cli/tests/hidden/inside/main.slg"),
+        include_str!("../../cli/tests/hidden/outside/main.slg"),
+    ] {
+        let hidden = session(src);
+        let plain = session(&src.replace("@secret", "").replace("@pii", ""));
+        let all = |s: &Session| (0..s.units()).flat_map(|u| [s.run(u, Some(8)), s.replay(u)]).collect::<Vec<_>>();
+        assert!(all(&plain).iter().any(marked));
+        for json in all(&hidden) {
+            assert!(!marked(&json), "{json}");
+        }
+    }
+}

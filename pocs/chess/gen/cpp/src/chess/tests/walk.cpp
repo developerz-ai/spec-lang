@@ -51,7 +51,7 @@ slg_program::chess::position::Position wander(slg_program::chess::tests::walk::N
       const auto m = *subject;
       return slg_program::chess::moves::after(p, m);
     }
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }();
 }
 

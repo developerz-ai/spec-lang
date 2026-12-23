@@ -70,7 +70,6 @@ const FORMS: &[(&str, Form)] = forms![
     map_entries,
     places,
     notes,
-    labels,
     contracts,
     access,
     edges,
@@ -439,7 +438,6 @@ fn what_a_declaration_has_is_named_by_its_form() {
         ("notes", |l| {
             l.fns[0].info.notes.push(Note { library: "lib".into(), name: "n".into(), args: Vec::new() });
         }),
-        ("labels", |l| l.fns[0].params[0].labels.push(LabelKind::Pii)),
         ("contracts", |l| l.fns[0].pre.push(contract())),
         ("contracts", |l| l.rules[0].post.push(contract())),
         ("access", |l| l.rules[0].guards.push(guard(GuardKind::Access, Vec::new()))),

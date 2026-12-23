@@ -41,7 +41,7 @@ rt::Int count(const rt::Map<slg_program::together::model::Site, slg_program::tog
   if (!subject.has_value()) {
     return 0_i;
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // fn together.shared.has (together/shared.slg:29)
@@ -66,7 +66,7 @@ rt::List<slg_program::together::model::Key> listed(const rt::Option<slg_program:
     if (!key.has_value()) {
       return rt::List<slg_program::together::model::Key>{};
     }
-    rt::no_arm(rt::str(key));
+    rt::no_arm();
   }();
   rt::claim(std::ranges::all_of(result, [](const auto& item) { return valid(item); }), "the result");
   return result;
@@ -88,7 +88,7 @@ rt::List<slg_program::together::model::Key> names(const slg_program::together::m
   if (std::holds_alternative<slg_program::together::model::Act::Redo>(a.alt)) {
     return rt::List<slg_program::together::model::Key>{};
   }
-  rt::no_arm(rt::str(a));
+  rt::no_arm();
 }
 
 // a change can be taken in when what it speaks of is there, and the change before it by the same hand
@@ -237,7 +237,7 @@ slg_program::together::shared::Shared take_in(const slg_program::together::share
         return changed;
       }();
     }
-    rt::no_arm(rt::str(c.act));
+    rt::no_arm();
   }();
 }
 

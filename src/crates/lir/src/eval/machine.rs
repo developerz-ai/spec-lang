@@ -222,7 +222,7 @@ impl<'l> Machine<'l> {
             states.push(v);
         }
         for (i, s) in lir.states.iter().enumerate() {
-            if let Some(reason) = m.conform(&states[i], &s.check)? {
+            if let Some(reason) = m.conform(&states[i], &s.check, set_of(&s.info.labels))? {
                 return Err(Diag::error(
                     "E-CLAIM",
                     s.info.span,
@@ -375,7 +375,7 @@ impl<'l> Machine<'l> {
             vals.push(v);
         }
         for (p, v) in params.iter().zip(&vals) {
-            if let Some(reason) = self.conform(v, &p.check)? {
+            if let Some(reason) = self.conform(v, &p.check, set_of(&p.labels))? {
                 let what = if p.trusted { format!("{TRUSTED} argument") } else { "argument".into() };
                 return Err(Diag::error("E-CLAIM", span, format!("{what} `{}`: {reason}", p.name))
                     .with_decl(decl)
@@ -413,7 +413,7 @@ impl<'l> Machine<'l> {
         v: &Value<'l>,
     ) -> Halted<'l, ()> {
         if let Some(ty) = check
-            && let Some(reason) = self.conform(v, ty)?
+            && let Some(reason) = self.conform(v, ty, set_of(&decl.labels))?
         {
             return Err(Diag::error(
                 "E-CLAIM",
@@ -544,7 +544,7 @@ impl<'l> Machine<'l> {
             return Err(Diag::error("E-UNSUPPORTED", span, format!("`{name}`: its pretend has no arm")).into());
         };
         for (p, a) in o.params.iter().flatten().zip(&args) {
-            if let Some(reason) = self.conform(a, &p.check)? {
+            if let Some(reason) = self.conform(a, &p.check, set_of(&p.labels))? {
                 return Err(Diag::error("E-CLAIM", span, format!("argument `{}` of `{name}`: {reason}", p.name)).into());
             }
         }

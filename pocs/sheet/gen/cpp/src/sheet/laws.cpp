@@ -40,7 +40,7 @@ bool hangs_together(const slg_program::sheet::laws::Sheet& cells, const rt::List
       } else if (!subject.has_value()) {
         now.erase(at);
       } else {
-        rt::no_arm(rt::str(subject));
+        rt::no_arm();
       }
     }
   }

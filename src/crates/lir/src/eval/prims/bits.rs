@@ -58,8 +58,8 @@ pub(super) fn apply<'l>(op: Prim, a: &[Value<'l>], span: Span) -> Halted<'l, Val
             w.read(w.low(i128::from(w.low(*x)) << n))
         }
         (Prim::IntWrapShr, [V::Int(x), V::Int(n), V::Int(bits)]) if (0..*bits).contains(n) => x >> n,
-        (Prim::IntWrapShl | Prim::IntWrapShr, [V::Int(_), V::Int(n), V::Int(bits), ..]) => {
-            return Err(claim(span, format!("a shift by {n} of {bits} bits")));
+        (Prim::IntWrapShl | Prim::IntWrapShr, [V::Int(_), V::Int(_), V::Int(bits), ..]) => {
+            return Err(claim(span, format!("a shift of {bits} bits by more or by less than none")));
         }
         (Prim::IntTrailingZeros, [V::Int(n), V::Int(bits)]) => {
             let w = wide(bits, false)?;

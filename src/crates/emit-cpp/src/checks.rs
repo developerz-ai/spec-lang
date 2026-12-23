@@ -561,6 +561,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         }
     }
 
+    let hides = lir.has_labels();
     let mut text = banner("every check of the program");
     text.push_str("// Each check as `spec-lang test` runs it; one JSON line per check on standard output.\n#include \"program/machine.hpp\"\n#include \"rt/suite.hpp\"\n");
     let mut used = reach::of_program(lir);
@@ -584,7 +585,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     tests.iter().for_each(|(_, def)| text.push_str(def));
     let _ = writeln!(
         text,
-        "\nvoid run(const rt::test::Config& config) {{\nSuite suite{{config}};\n{rule_names}{world}{drivers}{laws}\n{main}}}\n\n}}  // namespace\n\nint main(int argc, char** argv) {{\nreturn rt::test::run_checks(argc, argv, run);\n}}"
+        "\nvoid run(const rt::test::Config& config) {{\nSuite suite{{config}};\n{rule_names}{world}{drivers}{laws}\n{main}}}\n\n}}  // namespace\n\nint main(int argc, char** argv) {{\nreturn rt::test::run_checks(argc, argv, run, {hides});\n}}"
     );
     Unit { path: "tests/checks.cpp".into(), text }
 }

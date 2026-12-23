@@ -148,9 +148,10 @@ impl Halt {
         }
     }
 
+    /// What ended it, for whoever runs the program: an error by its name only, for what it carries may be nobody's to read.
     pub fn message(&self) -> String {
         match self.why() {
-            Why::Fail(f) => format!("failed with {}", f.show()),
+            Why::Fail(f) => format!("failed with {}", f.name),
             Why::Check(m) | Why::Stop { message: m, .. } | Why::Blocked { message: m, .. } => m.clone(),
         }
     }

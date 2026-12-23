@@ -72,7 +72,7 @@ fn the_same_failure_is_said_in_the_same_words() {
         // Without a cache there is one thing less to say: the handle of the case.
         let mut unnamed = first;
         let d = unnamed.diag.as_mut().unwrap();
-        let handle = d.counterexample.as_mut().and_then(|c| c.replay.take());
+        let handle = d.counterexample.as_mut().and_then(|c| std::mem::take(&mut c.replay).handle().map(str::to_string));
         let handle = handle.or_else(|| d.notes.pop()).unwrap();
         assert!(handle.contains("c:"), "{handle}");
         assert_eq!(said(&unnamed), said(&check(text, FEW, &Store::Off)));

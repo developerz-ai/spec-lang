@@ -8,6 +8,7 @@ use super::value::{Value, new_type};
 use crate::program::{Field, Lir, TypeDecl, TypeDef, Variant};
 use crate::ty::DTy;
 use spec_lang_diag::Diag;
+use spec_lang_ir::LabelSet;
 use spec_lang_ir::Mentions;
 use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_syntax::Span;
@@ -263,7 +264,7 @@ fn part<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
             Some(v) => other_field(m, draw, ty, v)?,
             None => base(m, draw, ty)?,
         };
-        if m.conform(&v, ty)?.is_none() {
+        if m.conform(&v, ty, LabelSet::NONE)?.is_none() {
             if repeats {
                 draw.drawn.push((ty, v.clone()));
             }

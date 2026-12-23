@@ -162,7 +162,7 @@ void best(program::Machine& ctx, slg_program::chess::search::Depth depth, const 
     ctx.use(ctx.out).line(rt::concat(
         {slg_program::chess::notation::by_squares(m), " ", rt::str(slg_program::chess::search::worth(p, depth))}));
   } else {
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }
 }
 

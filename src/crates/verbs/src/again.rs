@@ -55,7 +55,7 @@ pub(crate) fn help(
         }
     }
     if times >= 4 {
-        let handle = d.counterexample.as_ref().and_then(|c| c.replay.as_deref());
+        let handle = d.counterexample.as_ref().and_then(|c| c.replay.handle());
         let shows = handle.map(|h| format!(": `spec-lang test --replay {h}` shows them this run")).unwrap_or_default();
         d.notes.push(format!("stop here and ask whoever says what `{}` is to hold{shows}", known.decl));
     }

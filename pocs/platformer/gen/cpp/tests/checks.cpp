@@ -2359,5 +2359,5 @@ void run(const rt::test::Config& config) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  return rt::test::run_checks(argc, argv, run);
+  return rt::test::run_checks(argc, argv, run, false);
 }

@@ -18,7 +18,6 @@ pub const PENDING: &[Form] = &[
     map_entries,
     places,
     notes,
-    labels,
     limits,
     contracts,
     machine_bodies,

@@ -4,7 +4,7 @@
 
 use crate::explain;
 use crate::shape::{arr, place, world};
-use spec_lang_engine::display::{call, show};
+use spec_lang_engine::display::{call, show, show_as, show_param};
 use spec_lang_engine::{Env, Event, Flow, Halt, Halted, Interp, Step, Trace, Value};
 use spec_lang_ir::*;
 use spec_lang_testing::{BrokenTrace, Counterexample, Runner};
@@ -38,9 +38,9 @@ struct Reply {
 
 impl Reply {
     /// `None` when evaluation stopped for another reason than a refusal.
-    fn of(p: &Program, r: &Halted<Value>) -> Option<Reply> {
+    fn of(p: &Program, labels: LabelSet, r: &Halted<Value>) -> Option<Reply> {
         match r {
-            Ok(v) => Some(Reply { ok: true, text: show(p, v) }),
+            Ok(v) => Some(Reply { ok: true, text: show_as(p, labels, v) }),
             Err(Halt::Fail(f)) => Some(Reply { ok: false, text: show(p, &Value::Failure(f.clone())) }),
             Err(_) => None,
         }
@@ -87,8 +87,12 @@ fn replay(from: &str, start: Json, steps: Vec<Shown>, with: Json, why: Option<Ob
         .set_opt("why", why)
 }
 
-fn named(p: &Program, values: &[(String, Value)]) -> Json {
-    arr(values, |(name, v)| Object::new().set("name", name).set("text", show(p, v)))
+fn named(p: &Program, params: &[Param], values: &[(String, Value)]) -> Json {
+    let text = |name: &str, v: &Value| match params.iter().find(|x| x.name == name) {
+        Some(x) => show_param(p, x, v),
+        None => show(p, v),
+    };
+    arr(values, |(name, v)| Object::new().set("name", name).set("text", text(name, v)))
 }
 
 /// The counterexample of a law, from the world it starts in to the step that breaks it.
@@ -127,7 +131,7 @@ fn trace(program: &Checked, law: &LawDecl, t: &BrokenTrace) -> Option<Object> {
     }
     let why = explain::why(&mut it, law, seen, &t.others, t.prefix.len());
     let from = if t.start.is_some() { "allowed" } else { "initial" };
-    Some(replay(from, start, shown, named(p, &t.others), why))
+    Some(replay(from, start, shown, named(p, &law.params, &t.others), why))
 }
 
 /// Run one call of a trace, and give its reply as the law sees it.
@@ -137,7 +141,7 @@ fn event(it: &mut Interp<'_>, e: &Event, lead: bool) -> Option<(Shown, Value)> {
     let rule = e.rule()?;
     let inside = inside(it, rule, args.clone());
     let result = it.call_rule(rule, args);
-    let reply = Reply::of(p, &result)?;
+    let reply = Reply::of(p, it.labels.at(p.rule(rule).info.name_span), &result)?;
     let (tag, v) = match result {
         Ok(v) => (OK_TAG, v),
         Err(Halt::Fail(f)) => (ERR_TAG, Value::Failure(f)),
@@ -190,7 +194,7 @@ fn test(mut it: Interp<'_>, t: TestId, args: &[Value]) -> Option<Object> {
         }
     }
     let from = if test.given.is_empty() { "initial" } else { "given" };
-    Some(replay(from, start, shown, named(p, &with), None))
+    Some(replay(from, start, shown, named(p, &test.params, &with), None))
 }
 
 /// The reply of the rule a test statement calls, and what happened inside it:
@@ -205,7 +209,7 @@ fn called(it: &Interp<'_>, env: &Env, s: &Stmt) -> (Option<Reply>, Vec<Object>) 
         args.iter().map(|a| a.as_ref().map(|a| copy.eval_in(&mut env, a)).transpose()).collect();
     let Ok(args) = args else { return (None, Vec::new()) };
     let inside = inside(&copy, *r, args.clone());
-    (Reply::of(it.prog, &copy.call_rule(*r, args)), inside)
+    (Reply::of(it.prog, it.labels.at(e.span), &copy.call_rule(*r, args)), inside)
 }
 
 /// `{text, place, bound?, failed?, world}` for each statement of a rule's body,
@@ -223,7 +227,7 @@ fn inside(it: &Interp<'_>, r: RuleId, args: Vec<Option<Value>>) -> Vec<Object> {
     for s in &body.stmts {
         let end = copy.exec(&mut env, s);
         let bound = match &s.kind {
-            StmtKind::Let { name, .. } => env.get(*name).map(|v| format!("{name} = {}", show(p, v))),
+            StmtKind::Let { name, .. } => env.get(*name).map(|v| format!("{name} = {}", copy.told(s.span, v))),
             _ => None,
         };
         let failed = match &end {

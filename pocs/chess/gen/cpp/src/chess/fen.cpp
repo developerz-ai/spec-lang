@@ -33,7 +33,7 @@ rt::Text kind_letter(slg_program::chess::board::Kind k) {
       return "K"s;
     }
   }
-  rt::no_arm(rt::str(k));
+  rt::no_arm();
 }
 
 // white is written large
@@ -59,7 +59,7 @@ rt::Text right_letter(slg_program::chess::position::Right r) {
       return "q"s;
     }
   }
-  rt::no_arm(rt::str(r));
+  rt::no_arm();
 }
 
 // fn chess.fen.square_name (chess/fen.slg:41)
@@ -83,7 +83,7 @@ rt::Text row_text(const slg_program::chess::board::Board& b, rt::Int rank) {
         const auto piece = *subject;
         return slg_program::chess::fen::piece_letter(piece);
       }
-      rt::no_arm(rt::str(subject));
+      rt::no_arm();
     }();
   }),
                              ""s);
@@ -116,7 +116,7 @@ rt::Text write(const slg_program::chess::position::Position& p) {
       const auto s = *p.passed;
       return slg_program::chess::fen::square_name(s);
     }
-    rt::no_arm(rt::str(p.passed));
+    rt::no_arm();
   }();
   return rt::concat({rows, " ", turn, " ", rights, " ", passed, " ", rt::str(p.quiet), " ", rt::str(p.round)});
 }
@@ -184,7 +184,7 @@ slg_program::chess::position::Position read(const rt::Text& t) {
       rt::claim(slg_program::chess::board::valid_square(s), "a write to b");
       b.insert_or_assign(s, std::move(value));
     } else {
-      rt::no_arm(rt::str(subject));
+      rt::no_arm();
     }
   }
   rt::Set<slg_program::chess::position::Right> rights = rt::Set<slg_program::chess::position::Right>{};

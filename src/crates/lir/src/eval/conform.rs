@@ -3,11 +3,11 @@
 //! keys, then its values); records and variants field by field. What was found of a record or a variant is remembered.
 
 use super::machine::{Env, Halt, Halted, Machine};
-use super::show::show;
+use super::show::{said, show};
 use super::value::{Value, new_type};
-use crate::program::{Field, TypeDef};
+use crate::program::{Field, TypeDef, set_of};
 use crate::ty::{ClaimId, DTy};
-use spec_lang_ir::{TypeId, dim_text};
+use spec_lang_ir::{LabelSet, TypeId, dim_text};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
@@ -48,14 +48,14 @@ fn is_deep(fields: &[Value<'_>]) -> bool {
 }
 
 impl<'l> Machine<'l> {
-    /// `Ok(None)`: it is; `Ok(Some(reason))`: it is not.
-    pub fn conform(&mut self, v: &Value<'l>, ty: &DTy) -> Halted<'l, Option<String>> {
-        self.nest(None, |m| m.conform_kind(v, ty))
+    /// `Ok(None)`: it is; `Ok(Some(reason))`: it is not. `v` is in a place with these labels, so a reason does not say it.
+    pub fn conform(&mut self, v: &Value<'l>, ty: &DTy, labels: LabelSet) -> Halted<'l, Option<String>> {
+        self.nest(None, |m| m.conform_kind(v, ty, labels))
     }
 
-    fn conform_kind(&mut self, v: &Value<'l>, ty: &DTy) -> Halted<'l, Option<String>> {
+    fn conform_kind(&mut self, v: &Value<'l>, ty: &DTy, labels: LabelSet) -> Halted<'l, Option<String>> {
         let lir = self.lir;
-        let no = |what: &str| Ok(Some(format!("{} is not {what}", show(lir, v))));
+        let no = |what: &str| Ok(Some(format!("{} is not {what}", said(lir, labels, v))));
         match (ty, v) {
             (DTy::Unit, Value::Unit)
             | (DTy::Bool, Value::Bool(_))
@@ -71,9 +71,9 @@ impl<'l> Machine<'l> {
             (DTy::Decimal { scale }, Value::Decimal(_, s)) if s == scale => Ok(None),
             (DTy::Exact, Value::Exact(_)) => Ok(None),
             (DTy::Word(w), Value::Word(v, _)) if v == w => Ok(None),
-            (DTy::Qty(of, unit), Value::Qty(x, other)) if **other == *unit => self.conform(x, of),
+            (DTy::Qty(of, unit), Value::Qty(x, other)) if **other == *unit => self.conform(x, of, labels),
             (DTy::Between { of, lo, hi, inclusive }, _) => {
-                if let Some(other) = self.conform(v, of)? {
+                if let Some(other) = self.conform(v, of, labels)? {
                     return Ok(Some(other));
                 }
                 let inside =
@@ -81,7 +81,7 @@ impl<'l> Machine<'l> {
                 if inside { Ok(None) } else { no("in its range") }
             }
             (DTy::FloatRange { of, lo, hi, inclusive }, _) => {
-                if let Some(other) = self.conform(v, of)? {
+                if let Some(other) = self.conform(v, of, labels)? {
                     return Ok(Some(other));
                 }
                 let inside =
@@ -110,7 +110,7 @@ impl<'l> Machine<'l> {
             (DTy::Option(inner), Value::Variant(t, tag, fields)) if *t == lir.option_type => {
                 if *tag == spec_lang_ir::SOME_TAG {
                     match fields.first() {
-                        Some(x) => self.conform(x, inner),
+                        Some(x) => self.conform(x, inner, labels),
                         None => Ok(Some("Some without a value".into())),
                     }
                 } else {
@@ -118,20 +118,20 @@ impl<'l> Machine<'l> {
                 }
             }
             (DTy::Option(_), _) => no("an Option"),
-            (DTy::List(t), Value::List(xs)) => self.all(xs.iter(), t),
-            (DTy::Set(t), Value::Set(xs)) => self.all(xs.iter(), t),
+            (DTy::List(t), Value::List(xs)) => self.all(xs.iter(), t, labels),
+            (DTy::Set(t), Value::Set(xs)) => self.all(xs.iter(), t, labels),
             (DTy::Map(k, t), Value::Map(m)) => {
-                if let Some(r) = self.all(m.keys(), k)? {
+                if let Some(r) = self.all(m.keys(), k, labels)? {
                     return Ok(Some(r));
                 }
-                self.all(m.values(), t)
+                self.all(m.values(), t, labels)
             }
             (DTy::List(_), _) => no("a List"),
             (DTy::Set(_), _) => no("a Set"),
             (DTy::Map(..), _) => no("a Map"),
             (DTy::Tuple(ts), Value::Tuple(xs)) if ts.len() == xs.len() => {
                 for (t, x) in ts.iter().zip(xs.iter()) {
-                    if let Some(r) = self.conform(x, t)? {
+                    if let Some(r) = self.conform(x, t, labels)? {
                         return Ok(Some(r));
                     }
                 }
@@ -139,24 +139,24 @@ impl<'l> Machine<'l> {
             }
             (DTy::Tuple(ts), _) => no(&format!("a tuple of {}", ts.len())),
             (DTy::Where(base, claim), _) => {
-                if let Some(r) = self.conform(v, base)? {
+                if let Some(r) = self.conform(v, base, labels)? {
                     return Ok(Some(r));
                 }
-                self.claim(v, *claim)
+                self.claim(v, *claim, labels)
             }
             (DTy::Named(t), _) => {
                 let decl = lir.ty(*t);
                 match &decl.def {
-                    TypeDef::Alias { of } => self.conform(v, of),
+                    TypeDef::Alias { of } => self.conform(v, of, labels.join(set_of(&decl.info.labels))),
                     TypeDef::Record { fields } => match v {
-                        Value::Record(u, vals) if u == t => self.fields(*t, 0, fields, vals),
+                        Value::Record(u, vals) if u == t => self.fields(*t, 0, fields, vals, labels),
                         _ => no(&format!("a {}", self.lir.written(&decl.info))),
                     },
                     TypeDef::Sum { variants } => match v {
                         Value::Variant(u, tag, vals) if u == t => match variants.get(*tag as usize) {
                             // Option and Result carry their payload's type at the use site.
                             Some(_) if decl.builtin => Ok(None),
-                            Some(var) => self.fields(*t, *tag, &var.fields, vals),
+                            Some(var) => self.fields(*t, *tag, &var.fields, vals, labels),
                             None => no("a declared variant"),
                         },
                         _ => no(&format!("a {}", self.lir.written(&decl.info))),
@@ -176,13 +176,20 @@ impl<'l> Machine<'l> {
     }
 
     /// What a record or a variant of type `t` holds, each value of the type of its field.
-    fn fields(&mut self, t: TypeId, tag: u32, fields: &[Field], vals: &Rc<Fields<'l>>) -> Halted<'l, Option<String>> {
+    fn fields(
+        &mut self,
+        t: TypeId,
+        tag: u32,
+        fields: &[Field],
+        vals: &Rc<Fields<'l>>,
+        labels: LabelSet,
+    ) -> Halted<'l, Option<String>> {
         let deep = is_deep(vals);
         if deep && self.found.has(t, tag, vals) {
             return Ok(None);
         }
         for (f, x) in fields.iter().zip(vals.iter()) {
-            if let Some(r) = self.conform(x, &f.check)? {
+            if let Some(r) = self.conform(x, &f.check, labels.join(set_of(&f.labels)))? {
                 return Ok(Some(format!("field `{}`: {r}", f.name)));
             }
         }
@@ -193,26 +200,31 @@ impl<'l> Machine<'l> {
     }
 
     /// Whether a claim holds of a value: `Ok(None)` when it does.
-    pub fn claim(&mut self, v: &Value<'l>, claim: ClaimId) -> Halted<'l, Option<String>> {
+    pub fn claim(&mut self, v: &Value<'l>, claim: ClaimId, labels: LabelSet) -> Halted<'l, Option<String>> {
         let lir = self.lir;
         let c = lir.claim(claim);
         let mut env = Env::default();
         env.push("self", v.clone());
         match self.eval(&mut env, &c.body) {
             Ok(Value::Bool(true)) => Ok(None),
-            Ok(Value::Bool(false)) => Ok(Some(format!("`{}` is false for {}", c.text, show(lir, v)))),
+            Ok(Value::Bool(false)) => Ok(Some(format!("`{}` is false for {}", c.text, said(lir, labels, v)))),
             Ok(other) => Ok(Some(format!("the claim gave {} instead of a Bool", show(lir, &other)))),
             Err(Halt::Fail(f)) => Ok(Some(format!("the claim failed with {}", f.name))),
             Err(h) => Err(h),
         }
     }
 
-    fn all<'a>(&mut self, xs: impl Iterator<Item = &'a Value<'l>>, t: &DTy) -> Halted<'l, Option<String>>
+    fn all<'a>(
+        &mut self,
+        xs: impl Iterator<Item = &'a Value<'l>>,
+        t: &DTy,
+        labels: LabelSet,
+    ) -> Halted<'l, Option<String>>
     where
         'l: 'a,
     {
         for x in xs {
-            if let Some(r) = self.conform(x, t)? {
+            if let Some(r) = self.conform(x, t, labels)? {
                 return Ok(Some(r));
             }
         }

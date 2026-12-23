@@ -29,7 +29,7 @@ impl Place {
         let mut suite = Suite::of(project.check(&Overlay::new()).unwrap(), false);
         let config = Config { jobs: 2, ..Config::default() };
         let mut tested = suite.run(config, &store);
-        suite.explain(&project, &mut tested, config, &store);
+        suite.explain(&project, &mut tested, config, &store, true);
         let special = suite.warnings.iter().filter(|d| d.code == "E-SPECIAL");
         special.map(|d| (d.span.unwrap().lo, d.message.clone())).collect()
     }

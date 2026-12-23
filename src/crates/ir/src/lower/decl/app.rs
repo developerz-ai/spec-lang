@@ -1,6 +1,5 @@
 //! `app`: its rules, or the shape and notes one of its module's libraries declares.
 
-use super::params::without_notes;
 use crate::error::IrError;
 use crate::ids::*;
 use crate::lower::Lowerer;
@@ -51,7 +50,9 @@ impl Lowerer {
                 return Err(IrError::error("E-TYPE-ARITY", p.span, format!("`{name}` is given twice")));
             }
             seen.push(name);
-            without_notes(p)?;
+            if let Some(n) = p.notes.first() {
+                return Err(IrError::unsupported(n.span, "a note on a parameter of an app"));
+            }
             if let Some(d) = &p.default {
                 let what = format!("`{name}` is given one value: `{name}: ..`");
                 return Err(IrError::error("E-KIND-FORM", d.span, what));

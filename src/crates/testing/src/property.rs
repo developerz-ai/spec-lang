@@ -11,7 +11,7 @@ use crate::report::Status;
 use crate::scenario::Ctx;
 use crate::shrink::candidates;
 use spec_lang_diag::Diag;
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::{exact, show_param};
 use spec_lang_engine::{Env, Interp, Value};
 use spec_lang_ir::*;
 use spec_lang_world::parallel::{RunResult, decide};
@@ -82,7 +82,7 @@ fn law_of(ctx: &Ctx<'_>, l: LawId, args: &[Value]) -> Ran {
     for (p, v) in law.params.iter().zip(args) {
         env.push(p.name, v.clone());
         if ctx.cfg.digests {
-            record.value(&p.name, &show(ctx.prog, v));
+            record.value(&p.name, &exact(ctx.prog, v));
         }
     }
     let left = it.steps_left();
@@ -154,7 +154,7 @@ pub(crate) fn run_with(ctx: &mut Ctx<'_>, subject: Subject, args: &[Value]) {
 
 fn broken(ctx: &Ctx<'_>, subject: Subject, args: Vec<Value>, d: Diag, how: String) -> Ended {
     let (params, name) = (subject.params(ctx.prog), &ctx.prog.info(subject.decl()).name);
-    let shown = params.iter().zip(&args).map(|(p, v)| format!("{}: {}", p.name, show(ctx.prog, v)));
+    let shown = params.iter().zip(&args).map(|(p, v)| format!("{}: {}", p.name, show_param(ctx.prog, p, v)));
     let shown = shown.collect::<Vec<_>>().join(", ");
     let d = d.with_note(format!("counterexample: {name}({shown})")).with_note(&how);
     Ended::broken_by(d, Found { case: Counterexample::Args(args), how, from: 0 })

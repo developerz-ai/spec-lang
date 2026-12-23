@@ -33,6 +33,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-NOTE-ARG` | what stands in the parentheses of a note or a trigger: an argument that is missing, given twice, of no parameter or not of its type, claims included; a clause of a core note in another form | `30` section 9 |
 | `E-NOTE-DUP` | a note that may appear once appears twice | `30` section 9, N-Once |
 | `E-TYPE-ARITY` | a call or case gives too many, too few, unknown or repeated arguments; an item of a tuple, or an argument of a type, has a name | `30` section 4, T-Call |
+| `E-LABEL-FLOW` | a `@pii` or `@secret` value goes to a place that does not say so: a state, a field, a parameter of an event, a task or a library, the data of an error, a text; or a write runs only under a condition made of one | `05` Confidentiality labels |
 | `E-MATCH-DEAD` | an arm of a `match` never runs: those before it take all its values, `_` or a new name (a misspelt variant) every value, or no value of the type is like that; a statement never runs: the ones before it always leave | `30` section 4, T-Match |
 | `E-MATCH-MISSING` | a value that no arm of a `match` takes; the arms to write are the edit | `30` section 6 |
 | `E-TYPE-MISMATCH` | a value, a pattern or an operand is of another type than belongs there; a statement that does nothing: it gives a value, writes nothing, has no effect and cannot fail; a statement of a test says something and nothing asks whether it holds | `30` sections 3 and 4 |
@@ -124,7 +125,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 
 | Code | Means | Owner |
 |---|---|---|
-| `E-LABEL-FLOW` | a labelled value reaches a place that does not admit the label | types |
 | `E-HOLE` | a hole in something that is built or landed | verbs |
 | `E-NOTE-CLASH` | two notes that exclude each other | types |
 | `W-LINT-CONTAINS` | `xs.contains(x)` where `x in xs` is the one spelling | types |

@@ -41,7 +41,7 @@ rt::Text end_text(const rt::Option<slg_program::together::model::Key>& k) {
   if (!k.has_value()) {
     return "-"s;
   }
-  rt::no_arm(rt::str(k));
+  rt::no_arm();
 }
 
 // fn together.wire.keys_text (together/wire.slg:37)
@@ -76,7 +76,7 @@ rt::Text say(const slg_program::together::model::Change& c) {
     const auto no = std::get<slg_program::together::model::Act::Redo>(c.act.alt).no;
     return rt::concat({slg_program::together::wire::name_text(c.name), " redo ", rt::str(no)});
   }
-  rt::no_arm(rt::str(c.act));
+  rt::no_arm();
 }
 
 // fn together.wire.number (together/wire.slg:62)

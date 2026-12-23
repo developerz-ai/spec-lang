@@ -274,7 +274,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 return;
             }
         }
-        let _ = writeln!(out, "rt::no_arm(rt::str({}));", scrut.at(2));
+        let _ = writeln!(out, "rt::no_arm();");
     }
 
     /// A `match` whose arms are statements: a `return` in one leaves the function the match is in.
@@ -359,11 +359,11 @@ impl<'g, 'a> Fx<'g, 'a> {
         let TypeDef::Sum { variants } = &self.g.lir.ty(*sum).def else { return true };
         let covered = cases.contains(&None) || seen.len() == variants.len();
         if !covered && !tail {
-            let _ = writeln!(out, "default:\nrt::no_arm(rt::str({}));", scrut.at(2));
+            let _ = writeln!(out, "default:\nrt::no_arm();");
         }
         out.push_str("}\n");
         if tail && !cases.contains(&None) {
-            let _ = writeln!(out, "rt::no_arm(rt::str({}));", scrut.at(2));
+            let _ = writeln!(out, "rt::no_arm();");
         }
         true
     }
@@ -394,7 +394,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
         }
         if !total {
-            let _ = writeln!(out, "}} else {{\nrt::no_arm(rt::str({}));", scrut.at(2));
+            let _ = writeln!(out, "}} else {{\nrt::no_arm();");
         }
         out.push_str("}\n");
     }

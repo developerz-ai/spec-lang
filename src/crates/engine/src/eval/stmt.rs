@@ -1,7 +1,7 @@
 //! Statements and test steps.
 
 use super::{Env, runtime};
-use crate::display::{show, show_ty};
+use crate::display::{exact, show, show_as, show_ty};
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::{Failure, Value};
@@ -46,7 +46,7 @@ impl Interp<'_> {
             StmtKind::Let { name, ty, value, .. } => {
                 let v = self.eval(env, value)?;
                 if let Some(ty) = ty.as_ref().map(|t| env.ty(t))
-                    && let Some(reason) = self.conform(&v, &ty)?
+                    && let Some(reason) = self.conform(&v, &ty, self.labels.at(s.span))?
                 {
                     return Err(Diag::error(
                         "E-CLAIM",
@@ -91,8 +91,7 @@ impl Interp<'_> {
                 self.premise(e.span, true);
                 let mut seen = Vec::new();
                 if !self.judge(env, e, false, &mut seen)? {
-                    let prog = self.prog;
-                    let d = Diag::assert_failed(e.span, seen, |at| prog.snippet(at), |v| show(prog, v));
+                    let d = Diag::assert_failed(e.span, seen, |at| self.prog.snippet(at), |(at, v)| self.told(*at, v));
                     return Err(Halt::Check(Box::new(d)));
                 }
             }
@@ -165,7 +164,7 @@ impl Interp<'_> {
             }
             env.truncate(mark);
         }
-        Err(runtime(scrutinee.span, format!("no arm matches {}", show(self.prog, &v))))
+        Err(runtime(scrutinee.span, format!("no arm matches {}", self.told(scrutinee.span, &v))))
     }
 
     /// The elements a `for` visits, computed once before the loop.
@@ -195,9 +194,9 @@ impl Interp<'_> {
     /// A test step `subject -> value;` or `subject -> fail E;`.
     fn expect(&mut self, env: &mut Env, subject: &Expr, expect: &Expect, span: spec_lang_syntax::Span) -> Halted<()> {
         let prog = self.prog;
-        let text = |r: &Result<Value, Rc<Failure>>| match r {
-            Ok(v) => show(prog, v),
-            Err(f) => show(prog, &Value::Failure(f.clone())),
+        let whole = |r: &Result<Value, Rc<Failure>>| match r {
+            Ok(v) => exact(prog, v),
+            Err(f) => exact(prog, &Value::Failure(f.clone())),
         };
         let got = match self.eval(env, subject) {
             Ok(v) => Ok(v),
@@ -205,7 +204,7 @@ impl Interp<'_> {
             Err(h) => return Err(h),
         };
         if let Some(record) = &mut self.record {
-            record.line(&text(&got));
+            record.line(&whole(&got));
         }
         let wanted = match expect {
             Expect::Value(e) => Ok(self.eval(env, e)?),
@@ -219,13 +218,19 @@ impl Interp<'_> {
         if ok {
             return Ok(());
         }
+        let wants = if let Expect::Value(e) = expect { self.labels.at(e.span) } else { LabelSet::NONE };
+        let gives = self.labels.at(subject.span);
+        let text = |labels: LabelSet, r: &Result<Value, Rc<Failure>>| match r {
+            Ok(v) => show_as(prog, labels, v),
+            Err(f) => show(prog, &Value::Failure(f.clone())),
+        };
         let d = Diag::new(
             spec_lang_diag::Severity::Failure,
             "F-TEST",
-            format!("{} gave {}", self.prog.snippet(subject.span), text(&got)),
+            format!("{} gave {}", self.prog.snippet(subject.span), text(gives, &got)),
         )
         .with_span(span)
-        .with_expected(text(&wanted), text(&got));
+        .with_sides(text(wants, &wanted), text(gives, &got));
         let d = if let Err(f) = &got { self.why_refused(d, f) } else { d };
         Err(Halt::Check(Box::new(d)))
     }

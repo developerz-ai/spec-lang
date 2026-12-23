@@ -1,0 +1,18 @@
+// A text says all that is in it, and nobody who gets one knows what that was.
+type User(@pii name: Text, @secret key: Text);
+@secret type Pin = Text where self.size == 4;
+state users: Map[Int, User];
+
+fn line(u: User) -> Text = "{u.key}"; //~ E-LABEL-FLOW
+fn whole(u: User) -> Text = "{u}"; //~ E-LABEL-FLOW
+fn known(@secret t: Text) -> Text = "it is {t}"; //~ E-LABEL-FLOW
+fn four(p: Pin) -> Text = "{p}"; //~ E-LABEL-FLOW
+fn drawn(us: List[User]) -> List[Text] = us.map(u => "{u.key.size}"); //~ E-LABEL-FLOW
+
+// A name may stand in one. The text is as private as the name.
+fn hello(u: User) -> Text = "hello {u.name}";
+state greeted: List[Text];
+@uses(greeted.write, users.read)
+rule greet(id: Int) = {
+  greeted.push(hello(users[id])); //~ E-LABEL-FLOW
+}

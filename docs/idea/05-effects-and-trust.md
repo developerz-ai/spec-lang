@@ -62,6 +62,17 @@ On overrun the default only reports; `over: stop` or `over: refuse` acts. A gent
 
 `@pii`, `@secret` and `@tenant(x)` are lattice grades. Every operation joins the labels of its inputs, including the condition of any branch it sits under. Every exit (a reply, a log line, an outgoing request, a model prompt) has a maximum label. The check is structural, decidable and conservative.
 
+**What holds a value says its label.** A state, a field, a parameter of an event, of a task or of a library, what a pretend keeps and the answers of its handler, the data of an error: a labelled value goes there when the label is written on the place, else it is `E-LABEL-FLOW` where it goes, with the steps it took and the edit that labels the place. So whoever shows a place knows from its declaration what not to show.
+
+| Case | Rule |
+|---|---|
+| `let`, a private `fn`, its result | inferred: two calls of one `fn` do not share their labels |
+| `"{x}"` | takes a `@pii` value, and the text is `@pii`; never a `@secret` one |
+| what runs under a condition | tells of it: a write under `if door.code == code` needs the label of `code` |
+| `@guard`, `@access`, `fail` | let one bit through: whoever is refused learns that the condition did not hold. A program that compares a secret writes it there |
+| `==`, `sort`, `distinct` | look at all that is in a value, so what they give has the labels of every field |
+| a value shown to somebody, in a report, a counterexample or a log | is the hole `?secret` or `?pii`. That is still source: a test pasted from it stops there and asks for the value |
+
 ```slg
 use web;
 
@@ -174,6 +185,9 @@ Determinism is a run-pair claim: equal inputs and equal handler replies give equ
 
 - **Labels ignore side channels.** Timing, response size, cache behaviour and anything inside foreign code are outside the label check. The isolation claim covers explicit and implicit flows in spec-lang source only.
 - **Guards must be pure and atomic with their use.** That holds inside one rule. A check in one rule and a use in another is a time-of-check gap unless a `law` connects them.
+- **A label covers the whole of what it is on.** A `Map` with a `@secret` type in it is `@secret` as one: its size too.
+- **A secret written as a literal is in the source.** The line of the program that a report quotes shows it.
+- **A drawn value may repeat one with a label.** Where the parameter it is drawn for has none, a counterexample shows it.
 - **`@within` on managed and GPU targets is a measurement.**
 - **The prompt-integrity rule is conservative.** Almost every useful model call mixes trusted instructions with untrusted text, so almost every output is untrusted and must be guarded. That is the intent, and it will feel heavy.
 - **Uncheckable semantics stay uncheckable.** No guard decides whether a summary is faithful; that claim stays statistical.

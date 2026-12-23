@@ -13,7 +13,7 @@ use super::machine::Env;
 use super::pair::Pair;
 use super::reach::Around;
 use super::run::{Ctx, Ended, args_of, halt_diag, passed, stopped, world};
-use super::show::show;
+use super::show::exact;
 use super::trace::{TraceRun, generate};
 use super::value::{Step, Trace, Value};
 use crate::program::{CheckWhat, Law, Lir, StateRole};
@@ -250,7 +250,7 @@ fn recorded(lir: &Lir, law: &Law, runs: &Runs<'_>, sets: &[Vec<Value<'_>>]) -> R
     let mut record = Record::default();
     for run in runs.all() {
         for step in &run.steps {
-            record.line(&format!("{} -> {}", show(lir, &Value::Event(step.event.clone())), show(lir, &step.reply)));
+            record.line(&format!("{} -> {}", exact(lir, &Value::Event(step.event.clone())), exact(lir, &step.reply)));
         }
         world(lir, run.steps.last().map_or(&run.start, |s| &s.world), &mut record);
     }
@@ -260,7 +260,7 @@ fn recorded(lir: &Lir, law: &Law, runs: &Runs<'_>, sets: &[Vec<Value<'_>>]) -> R
 
 /// The values of the law's parameters beside its traces.
 fn with(lir: &Lir, law: &Law, set: &[Value<'_>], record: &mut Record) {
-    law.others().zip(set).for_each(|(p, v)| record.value(&p.name, &show(lir, v)));
+    law.others().zip(set).for_each(|(p, v)| record.value(&p.name, &exact(lir, v)));
 }
 
 fn one_trace<'l>(ctx: &Ctx<'l>, l: LawId, i: u32) -> Result<(Runs<'l>, Vec<Vec<Value<'l>>>), Diag> {

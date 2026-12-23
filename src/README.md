@@ -128,6 +128,8 @@ An edit with which it passes is held against every check that could read it, tho
 
 A law that passes because a rule refuses everybody is not mended: that edit is dropped. No edit is offered in an `@access`, in an `@edge` or in a `fn` that one of them comes to: a check that turns green because somebody may do more is no mend. The search ends when each check has 3 mends that hold, when each has one and as much again has been spent on others, or after 60 million evaluation steps for all checks of a `test` together, 20 million for those of an `edit`, where loading a program counts as 20,000 and 4 for each byte of it; holding what mends the check may take as much again. An edit may take 5 million steps, and in one run 20 times those of the longest run without it. The bounds count and do not measure time, so the answer is the same on every machine, with any `--jobs` and whatever the cache holds: a pass it knows counts the steps it took; `untried` counts what that left open.
 
+`--no-mends` leaves the search out: a red check of a big program is said as soon as it has run, and the search may take many times as long.
+
 An edit that a diagnostic offers for an error or a warning (`edits`, `alternatives`) is not run when it is offered: `crates/verbs/tests/offered.rs` tries each one that the programs of `golden/` get.
 
 ### What two programs do differently
@@ -317,7 +319,7 @@ Every command reports every syntax error of a file: after one the parser goes on
 | Stage | Does | Fails on | Codes |
 |---|---|---|---|
 | parse | the grammar of `docs/idea/25-grammar.md`, exactly | text not in the grammar | `E-PARSE*`, `E-LOAD` |
-| check | modules by path, `use` (no cycles), every name resolved, another module's names `pub` (tests and states excepted), every note known and in its place, `@guard` clauses are `cond else Error`, a rule that a trigger or an app opens to the outside and that takes `by` says in `@access` who may call it, a clause of which only reads, every move of a `flow` that a rule writes out has an `@edge`, call and `@cases` arity, state written only by its own module's rules, `@given` setting only its own module's state, a core free name not called where a local has taken it, every expression, pattern and place of the type its place needs ([Types](#types)), a written `@uses` covers the effects inferred from the body (transitively), also of a private rule and when it lists nothing, and where it names entries of a state every write is seen to go to one of them, or is asked when it runs ([011](../docs/decisions/011-writes-name-their-entries.md)), and names only effects there are; a `pub` rule with an effect and a `pub fn` with a world effect write one, a `fn` never writes the world, a `foreign` declaration states only effects a loaded library declares, a library note or trigger has arguments of the types its library declares, an app with a library's shape names a declaration of the right kind for each parameter and the trigger the shape asks for, defaults and constants of their declared types, no alias, constant or type that needs itself, no `match` arm that never runs | any error; the pipeline stops | `E-NAME-*`, `E-DECL-CYCLE`, `E-MATCH-DEAD`, `E-NOTE-*`, `E-TYPE-*`, `E-LIB-FORM`, `E-STATE-FOREIGN`, `E-EFFECT-*`, `E-APP-TRIGGER`, `E-GUARD-FORM`, `E-ACCESS-*`, `E-FLOW-*`, `E-UNSUPPORTED` |
+| check | modules by path, `use` (no cycles), every name resolved, another module's names `pub` (tests and states excepted), every note known and in its place, `@guard` clauses are `cond else Error`, a rule that a trigger or an app opens to the outside and that takes `by` says in `@access` who may call it, a clause of which only reads, every move of a `flow` that a rule writes out has an `@edge`, call and `@cases` arity, state written only by its own module's rules, `@given` setting only its own module's state, a core free name not called where a local has taken it, every expression, pattern and place of the type its place needs ([Types](#types)), a written `@uses` covers the effects inferred from the body (transitively), also of a private rule and when it lists nothing, and where it names entries of a state every write is seen to go to one of them, or is asked when it runs ([011](../docs/decisions/011-writes-name-their-entries.md)), and names only effects there are; a `pub` rule with an effect and a `pub fn` with a world effect write one, a `fn` never writes the world, a `foreign` declaration states only effects a loaded library declares, a library note or trigger has arguments of the types its library declares, an app with a library's shape names a declaration of the right kind for each parameter and the trigger the shape asks for, defaults and constants of their declared types, a `@pii` or `@secret` value goes only where its label is written, no alias, constant or type that needs itself, no `match` arm that never runs | any error; the pipeline stops | `E-NAME-*`, `E-DECL-CYCLE`, `E-MATCH-DEAD`, `E-NOTE-*`, `E-TYPE-*`, `E-LIB-FORM`, `E-STATE-FOREIGN`, `E-EFFECT-*`, `E-LABEL-FLOW`, `E-APP-TRIGGER`, `E-GUARD-FORM`, `E-ACCESS-*`, `E-FLOW-*`, `E-UNSUPPORTED` |
 | lint | `pub` rule without `@why`, unused `use` and private declarations, a `let`, a `var` or a parameter nothing reads, two arguments of one type without names, a test with no `assert` and no `->`, an `@uses` effect the body never has or could name by its entries, a law whose trace names rules that write none of the states it reads | only with `--deny warnings` | `W-LINT-*` |
 | test | every `@cases` row, scenario, property and law | any failure; a check blocked by a `foreign` body is listed, not failed | `F-*`, `B-FOREIGN`, `E-CLAIM`, `E-RUNTIME`, `E-OPEN`, `E-GEN` |
 
@@ -351,7 +353,7 @@ One read of a diagnostic says where, what and what to do:
 | `edits` | span plus replacement text, when the fix is mechanical (a misspelt name, a missing `@why`) |
 | `alternatives` | each possible fix when two exist (`E-OPEN`: `/` on `Int` floors or truncates) |
 | `lesson` | the line of the card that applies and one minimal correct form; the first diagnostic of each code in a reply has it |
-| `counterexample` | of a law: `start` and the calls that lead there, `trace`, the call it broke at, the state entries that call changed, `shrunk` from how many calls to how many, a `test` to paste, and the handle `replay` |
+| `counterexample` | of a law: `start` and the calls that lead there, `trace`, the call it broke at, the state entries that call changed, `shrunk` from how many calls to how many, a `test` to paste, and the handle `replay`, or `kept` that is false where a value in it is not shown |
 | `fixes`, `refused`, `related`, `cost` | what was tried to mend it: [above](#what-mends-it) |
 | `whole`, `steps` | what an error says when it comes [again](#the-same-error-again) |
 | `notes` | the arguments that break a property, the run and its seed |
@@ -371,6 +373,16 @@ The values are those the condition was judged on: nothing is evaluated a second 
 | anything else | `holds`, only for a part | `even(n + 1): false` |
 
 A value of more than 200 characters is cut and says its size; of two that begin alike the cut begins shortly before they part. `expected` and `found` are whole. The printed programs say only that an `assert` is false: their code hands the runtime one Bool, and to say more it would have to be longer for every `assert`.
+
+### What is not shown
+
+A value with a label is the hole `?pii` or `?secret` wherever a value is said: in a report and its `--json`, a counterexample and the test it is pasted from, the steps of a run, what `prove`, `diff`, `story`, `edges` and `run` say, the editor and the playground. `display::show` hides by the declaration: a field, a parameter, a state, a type. What an expression gives is hidden by `Labels`, which `spec_lang_types::labels` infers: `Interp::told(span, value)` asks it. `display::exact` says all of a value; only `"{x}"`, a digest and a seed are made of it. Where both sides of a check then read alike, the report says that they differ in what is not shown.
+
+A counterexample with such a value is written into no file, so it has no handle for `--replay`, and the report says so where the handle would stand. The next run finds it again by its seed. `crates/cli/tests/hidden.rs` runs every verb on programs that make labelled values only when they run, and looks for them in all that is said and kept.
+
+A printed program that has a label anywhere says of a check that failed only its code. A claim that broke while it runs is named without the value, and an error that ends a command by its name.
+
+**Limit.** A drawn argument may repeat a value that is there already, also one that has a label. Where the argument has none, it is shown.
 
 ### The reply
 
@@ -409,7 +421,7 @@ With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `story` and `ed
 | `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |
 | `diff` | `old`, `new`: `name` and `program` of each; `changed` and `through`, the declarations that say something else and those that only answer differently: `decl`, `kind`, `at`, `through` (what they lean on that changed), `shape` (fields, variants and parameters that are new, gone or taken to be renamed), `witnesses`, how many `runs` there were, how many were `silent` and `why`; `leaning`, how many others lean on a change and showed nothing; `renamed`, `added`, `gone`; `whole`: the `traces` and `steps` of whole programs. A witness: what it `asks` (`was`, where the old program writes that otherwise), the answers `old` and `new`, the `start` as in a counterexample, the `trace` of a law, and what `differs` in the world after it. On a program with errors `side` says which |
 | `story` | `stories`, of each check: `check`, `kind`, `title`, `whys` (`of`, `why`), `claims`, `lines` (`word`, `text`, `depth`, and `broke` on the one that went wrong), `status`, `ends` in words, `diagram` in Mermaid |
-| `edges` | `decl`, `kind`, `at`; `choices`: `kind` (`access`, `guard`, `if`, `while`, `arm`, `compare`), `asks` as it is written, `at`, `holds` and `fails` (`asks`, `gives`, `world`: absent when no call was found), `edge` when nothing is between the two; `table`, the texts to paste; `outOfReach`, the states of other modules that some calls need; `runs`, `seed` |
+| `edges` | `decl`, `kind`, `at`; `choices`: `kind` (`access`, `guard`, `if`, `while`, `arm`, `compare`), `asks` as it is written, `at`, `holds` and `fails` (`asks`, `gives`, `world`: absent when no call was found), `edge` when nothing is between the two; `table`, the texts to paste; `outOfReach`, the states of other modules that some calls need; `hidden`, how many calls have a value that is not shown and are not in the table; `runs`, `seed` |
 | `view`, `build`, `diff`, `story`, `edges`, asked for what the program does not have | `why` |
 
 `lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
@@ -514,7 +526,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 
 ### Types
 
-`spec_lang_check::check(program)` types the program before anything else reads it, and gives `Checked { prog, typed }`: what the engine, the tests, the LIR and the editor take. `spec_lang_types::infer(&prog)` is the typing alone.
+`spec_lang_check::check(program)` types the program before anything else reads it, and gives `Checked { prog, typed, labels }`: what the engine, the tests, the LIR and the editor take. `spec_lang_types::infer(&prog)` is the typing alone, `labels(&prog, &typed)` the flow of `@pii` and `@secret` through a program that types ([05](../docs/idea/05-effects-and-trust.md#confidentiality-labels)).
 
 | `Typed` | Says |
 |---|---|
@@ -534,6 +546,8 @@ What `init` prints as the next step is true: without the guard it names, the law
 ## What the engine runs
 
 `type` (alias, range, record with defaults, sum, `T where claim`, rule set), `const`, `state`, `fn`, type parameters of a `type` and a `fn`, `rule`, `test`, `law`, `app`; `use` of a module, of a declaration (a sum type brings its variants), of a library; `@why @guard @fails @pre @post` with `result` and `old(..)`, `@uses @on(<a library's trigger>) @cases @given @target`, a library's or a module's notes on any kind, `@uses` on a `fn`; `note`, `handler` and pretends declared by a program, `@given(Late(by: 3))`; calls and reads of a library handler's operations, run by its pretend; `foreign` bodies on `fn` and `rule` (accepted, kept for printers, never run: a check that reaches one is blocked with `B-FOREIGN` and evidence `assumed`); apps with a library's shape (`game`: `app A(start: .., tick: .., input: .., frame: .., dump: .., report: ..)`); `let var = for while if match return assert`, `x else v`, `x else fail E`, `fail E`, `try_call(f(x))` and `Err(E)` in a pattern, lambdas with `it`, text interpolation and escapes, `== != < <= > >= in and or not implies`, `+ - * mod ^ band bor bxor shl shr`, ranges, tuples, `List Set Map Option`, `.is(pattern)`, `.with(...)`, and the library names `size bytes first last keys values entries list get filter map flat_map fold sum min max all any find position contains distinct sort reversed take drop zip group_by join trim lower starts_with split replace abs clamp push insert remove`. A trace gives `t.steps` (`event`, `reply`, `before`, `after`) and `t.states`; `s.event.no` reads an argument by name.
+
+`@pii` and `@secret` stand on a type, a state, a field or a parameter: [what is not shown](#what-is-not-shown).
 
 Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED` for a form, `E-NAME-UNKNOWN` for a core name (`now`, `clock`, `random`), `E-OPEN` for `/` on `Int`. No target prints a `Time` yet: `spec-lang build` refuses it. Every `E-UNSUPPORTED` has a program in [`golden/`](golden/README.md) and a row in [the status](../docs/idea/README.md#what-runs).
 

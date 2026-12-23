@@ -47,7 +47,7 @@ export function wrapPow(a: Int, n: Int, bits: number, signed: boolean): Int {
 
 /** `n`, which must number one of the `bits` bits of a word. */
 function place(n: Int, bits: number): Int {
-  return n >= 0n && n < BigInt(bits) ? n : stop("E-CLAIM", `a shift by ${n} in a word of ${bits} bits`);
+  return n >= 0n && n < BigInt(bits) ? n : stop("E-CLAIM", `a shift that is none for a word of ${bits} bits`);
 }
 
 /** The low `bits` bits of `a * 2^b`. */

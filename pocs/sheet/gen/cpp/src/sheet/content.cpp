@@ -105,7 +105,7 @@ rt::Text text(const slg_program::sheet::content::Content& c) {
     const auto t = std::get<slg_program::sheet::content::Content::Unread>(c.alt).typed;
     return t;
   }
-  rt::no_arm(rt::str(c));
+  rt::no_arm();
 }
 
 // what a content that reads nothing is worth by itself
@@ -132,7 +132,7 @@ slg_program::sheet::value_::Value alone(const slg_program::sheet::content::Conte
     return rt::checked(slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Bad{
         .is = slg_program::sheet::value_::Trouble{slg_program::sheet::value_::Trouble::Unreadable{}}}});
   }
-  rt::no_arm(rt::str(c));
+  rt::no_arm();
 }
 
 }  // namespace slg_program::sheet::content

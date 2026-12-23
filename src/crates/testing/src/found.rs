@@ -4,6 +4,7 @@ use crate::codec::{decode, encode};
 use crate::counterexample::{BrokenPair, BrokenTrace, Counterexample};
 use crate::plan::Check;
 use crate::trace::{Choice, Turn};
+use spec_lang_engine::display::is_said;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::*;
 use spec_lang_wire::{Json, Object};
@@ -28,6 +29,34 @@ pub enum Since {
 }
 
 impl Found {
+    /// Whether a reader may have all of it. One with a value whose place has a label is written into no file: the check is
+    /// run again, and its seed finds the same.
+    pub fn is_said(&self, p: &Program, check: Check) -> bool {
+        let said = |labels: LabelSet, v: &Value| is_said(p, labels, v);
+        let param = |x: &Param, v| said(p.labels_of(&x.labels, &x.ty), v);
+        let params: &[Param] = match check {
+            Check::Law(l) => &p.law(l).params,
+            Check::Property(t) | Check::Test(t) => &p.test(t).params,
+            Check::Row(..) => &[],
+        };
+        let (start, others, calls): (_, _, Vec<&Choice>) = match &self.case {
+            Counterexample::Args(args) => return params.iter().zip(args).all(|(x, v)| param(x, v)),
+            Counterexample::Trace(t) => (&t.start, &t.others, t.prefix.iter().chain(&t.steps).collect()),
+            Counterexample::Pair(t) => {
+                let turns = t.turns.iter().flat_map(|t| t.first.iter().chain(&t.second));
+                (&t.start, &t.others, t.prefix.iter().chain(turns).collect())
+            }
+        };
+        let mut events = calls.into_iter().filter_map(|c| Some(Value::Event(c.call()?.clone())));
+        let mut states = p.states.iter().zip(start.iter().flat_map(|w| &w.states));
+        let mut owned = start.iter().flat_map(|w| w.live.iter());
+        let mut others = others.iter().filter_map(|(name, v)| Some((params.iter().find(|x| x.name == *name)?, v)));
+        events.all(|e| said(LabelSet::NONE, &e))
+            && states.all(|(s, v)| said(p.labels_of(&s.info.labels, &s.ty), v))
+            && owned.all(|(t, live)| live.iter().all(|v| said(LabelSet::of(&p.ty(*t).info.labels), v)))
+            && others.all(|(x, v)| param(x, v))
+    }
+
     /// `None` when it holds a value that has no JSON.
     pub fn json(&self, p: &Program) -> Option<Json> {
         let json = Object::new().set("how", &self.how).set("from", self.from);

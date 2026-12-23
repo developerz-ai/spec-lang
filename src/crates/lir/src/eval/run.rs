@@ -6,7 +6,7 @@ use super::asked::{Asked, Notes, text};
 use super::generate::{Draw, value};
 use super::machine::{Env, Flow, Halt, Halted, Machine};
 use super::reach::Around;
-use super::show::show;
+use super::show::{exact, said, show};
 use super::value::{Failure, Value};
 use crate::node::Expected;
 use crate::program::*;
@@ -246,7 +246,7 @@ impl<'l> Ctx<'l> {
                         continue;
                     };
                     let v = m.eval(&mut Env::default(), value).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
-                    match m.conform(&v, &lir.state(state).check) {
+                    match m.conform(&v, &lir.state(state).check, set_of(&lir.state(state).info.labels)) {
                         Ok(None) => {
                             m.world[state.index()] = v;
                             m.placed(state).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
@@ -355,7 +355,7 @@ impl<'l> Ctx<'l> {
 /// [`Ctx::run_test`] in the world `m` is at. Only this run is on the record: `m` has none before and after.
 pub(super) fn run_from<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>, cfg: Config) -> Ran<'l> {
     if m.kernel().is_some() {
-        let shown = args.iter().map(|a| a.as_ref().map_or("_".into(), |v| show(m.lir, v)));
+        let shown = args.iter().map(|a| a.as_ref().map_or("_".into(), |v| exact(m.lir, v)));
         let run = format!("{}({})", m.lir.test(t).info.qualified, shown.collect::<Vec<_>>().join(", "));
         m.seed(seed_for(cfg.seed, &format!("{run}#world"), 0));
         m.around.order = Some(Rng::new(seed_for(cfg.seed, &format!("{run}#order"), 0)));
@@ -378,7 +378,7 @@ pub(crate) fn seen<'l>(lir: &Lir, states: &[Value<'l>]) -> Vec<Value<'l>> {
 /// A world as a record has it: every state that a program can see, in the LIR's order.
 pub(crate) fn world(lir: &Lir, states: &[Value<'_>], record: &mut Record) {
     for (state, v) in lir.states.iter().zip(states).filter(|(s, _)| s.role != StateRole::Kernel) {
-        record.value(&state.info.qualified, &show(lir, v));
+        record.value(&state.info.qualified, &exact(lir, v));
     }
 }
 
@@ -399,7 +399,7 @@ fn run_body<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>) ->
     };
     if let Some(record) = &mut m.record {
         for (p, v) in test.params.iter().filter_map(|p| Some((p, env.get(&p.name)?))) {
-            record.value(&p.name, &show(lir, v));
+            record.value(&p.name, &exact(lir, v));
         }
     }
     let mut value = Value::Unit;
@@ -465,7 +465,7 @@ fn run_case<'l>(
         Expected::Value(e) => {
             let want = closed(&mut m, e)?;
             let same = matches!(&got, Ok(v) if *v == want);
-            (show(lir, &want), same)
+            (said(lir, lir.labels.at(e.span), &want), same)
         }
         Expected::Fail { name, args } => {
             let data = args.iter().map(|e| closed(&mut m, e)).collect::<Result<Vec<_>, _>>()?;
@@ -474,18 +474,24 @@ fn run_case<'l>(
             (show(lir, &Value::Failure(Rc::new(Failure { name: name.clone(), data }))), same)
         }
     };
-    let shown = || match &got {
-        Ok(v) => show(lir, v),
-        Err(f) => show(lir, &Value::Failure(f.clone())),
-    };
     if same {
         if let Some(record) = &mut record {
-            record.line(&shown());
+            record.line(&match &got {
+                Ok(v) => exact(lir, v),
+                Err(f) => exact(lir, &Value::Failure(f.clone())),
+            });
         }
         return Ok(record);
     }
-    let got = shown();
-    Err(Diag::new(Severity::Failure, "F-CASE", format!("the case gave {got}")).with_expected(want, got))
+    let info = match target {
+        CaseTarget::Fn(f) => &lir.func(f).info,
+        CaseTarget::Test(t) => &lir.test(t).info,
+    };
+    let got = match &got {
+        Ok(v) => said(lir, set_of(&info.labels), v),
+        Err(f) => show(lir, &Value::Failure(f.clone())),
+    };
+    Err(Diag::new(Severity::Failure, "F-CASE", format!("the case gave {got}")).with_sides(want, got))
 }
 
 /// A property: `runs` runs, each with arguments drawn from seed

@@ -129,7 +129,7 @@ void run(program::Machine& ctx, const rt::Text& input, const rt::List<rt::Text>&
     } else if (std::holds_alternative<slg_program::sheet::command::Command::Redo>(subject.alt)) {
       slg_program::sheet::book::redo(ctx);
     } else {
-      rt::no_arm(rt::str(subject));
+      rt::no_arm();
     }
   }
   ctx.use(ctx.out).write(rt::size(answers) > 0_i

@@ -4,7 +4,7 @@
 use super::draw::{Draw, Mentions, Seen};
 use super::program::{Body, Given, Program, What};
 use super::rng::{Rng, seed_for};
-use super::{Halt, R, Why, budget, digest};
+use super::{Halt, R, Show, Why, budget, digest};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -52,7 +52,11 @@ impl Note {
     }
 
     pub(super) fn of(h: &Halt) -> Self {
-        Note { code: h.code(), message: h.message() }
+        let message = match h.why() {
+            Why::Fail(f) => format!("failed with {}", f.show()),
+            _ => h.message(),
+        };
+        Note { code: h.code(), message }
     }
 
     /// A halt while generating: a failure there is an unmet claim.

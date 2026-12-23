@@ -35,8 +35,9 @@ struct Config {
 };
 
 // The body of `main`: reads the options, runs `checks` where deep calls have room, and gives the exit code: 0,
-// 1 when a check failed, 2 for options that are none.
-int run_checks(int argc, char** argv, const std::function<void(const Config&)>& checks);
+// 1 when a check failed, 2 for options that are none. With `hides` a failure does not say what it saw: a value in it may
+// have a label.
+int run_checks(int argc, char** argv, const std::function<void(const Config&)>& checks, bool hides);
 
 // Why a check did not pass, with the toolchain's diagnostic code.
 struct Diag {

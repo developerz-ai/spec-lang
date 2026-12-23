@@ -1,13 +1,13 @@
 //! `@pre`, `@post` and `old`: what a call needs and what it promises (card, Notes).
 
 use super::Env;
-use crate::display::show;
+use crate::display::show_as;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::walk_expr;
-use spec_lang_ir::{Contract, DeclInfo, Expr, ExprKind, Name};
+use spec_lang_ir::{Contract, DeclInfo, Expr, ExprKind, Name, Param};
 
 impl Interp<'_> {
     /// Every `@pre` holds of the arguments, or the caller broke it.
@@ -81,16 +81,27 @@ impl Interp<'_> {
             Err(Halt::Fail(f)) => format!("fails {}", f.name),
             Err(h) => return Err(h),
         };
-        let args = env.named().filter(|(name, _)| result.is_none() || *name != "result");
-        let args: Vec<String> = args.map(|(name, v)| format!("{name}: {}", show(self.prog, v))).collect();
-        let call = format!("{}({})", decl.name, args.join(", "));
+        let call = format!("{}({})", decl.name, self.given(env, decl).join(", "));
         let (note, text) = match result {
             None => ("pre", format!("in the call {call}")),
-            Some(v) => ("post", format!("{call} gave {}", show(self.prog, v))),
+            Some(v) => ("post", format!("{call} gave {}", self.told(decl.name_span, v))),
         };
         Err(Diag::error(code, c.span, format!("a `@{note}` of `{}` {what}", decl.name))
             .with_decl(self.prog.qualified(decl))
             .with_note(text)
             .into())
+    }
+
+    /// The arguments of a call of `decl`, each said as its parameter lets it.
+    fn given(&self, env: &Env, decl: &DeclInfo) -> Vec<String> {
+        let p = self.prog;
+        let fns = p.fns.iter().map(|f| (&f.info, &f.params));
+        let mut all = fns.chain(p.rules.iter().map(|r| (&r.info, &r.params)));
+        let params = all.find(|(info, _)| info.name_span == decl.name_span).map(|(_, params)| &params[..]);
+        let one = |x: &Param| {
+            let labels = p.labels_of(&x.labels, &x.ty).join(self.labels.at(x.span));
+            Some(format!("{}: {}", x.name, show_as(p, labels, env.get(x.name)?)))
+        };
+        params.unwrap_or_default().iter().filter_map(one).collect()
     }
 }

@@ -1,10 +1,11 @@
 //! Statements, places and test steps.
 
 use super::machine::{Env, Flow, Halt, Halted, Machine, TRUSTED, mismatch, runtime};
-use super::show::show;
+use super::show::{exact, said, show};
 use super::value::{Failure, Value};
 use crate::node::*;
 use spec_lang_diag::{Diag, Severity};
+use spec_lang_ir::LabelSet;
 use spec_lang_syntax::Span;
 use std::rc::Rc;
 
@@ -45,7 +46,7 @@ impl<'l> Machine<'l> {
             StmtKind::Let { name, check, value, .. } => {
                 let v = self.eval(env, value)?;
                 if let Some(ty) = check
-                    && let Some(reason) = self.conform(&v, ty)?
+                    && let Some(reason) = self.conform(&v, ty, self.lir.labels.at(s.span))?
                 {
                     return Err(Diag::error("E-CLAIM", s.span, format!("`{name}`: {reason}")).into());
                 }
@@ -79,7 +80,12 @@ impl<'l> Machine<'l> {
                 let mut seen = Vec::new();
                 if !self.judge(env, e, false, &mut seen)? {
                     let lir = self.lir;
-                    let d = Diag::assert_failed(e.span, seen, |at| lir.sources.slice(at), |v| show(lir, v));
+                    let d = Diag::assert_failed(
+                        e.span,
+                        seen,
+                        |at| lir.sources.slice(at),
+                        |(at, v)| said(lir, lir.labels.at(*at), v),
+                    );
                     return Err(Halt::Check(Box::new(d)));
                 }
             }
@@ -128,7 +134,10 @@ impl<'l> Machine<'l> {
                     }
                     env.truncate(mark);
                 }
-                return Err(runtime(s.span, format!("no arm matches {}", show(self.lir, &v))));
+                return Err(runtime(
+                    s.span,
+                    format!("no arm matches {}", said(self.lir, self.lir.labels.at(scrutinee.span), &v)),
+                ));
             }
             StmtKind::Expect { subject, expect } => {
                 self.notes.premise(subject.span, true);
@@ -141,8 +150,14 @@ impl<'l> Machine<'l> {
     /// `subject -> value;` or `subject -> fail E;`.
     fn expect(&mut self, env: &mut Env<'l>, subject: &'l Expr, expect: &'l Expected, span: Span) -> Halted<'l, ()> {
         let lir = self.lir;
-        let text = |r: &Result<Value<'l>, Rc<Failure<'l>>>| match r {
-            Ok(v) => show(lir, v),
+        let whole = |r: &Result<Value<'l>, Rc<Failure<'l>>>| match r {
+            Ok(v) => exact(lir, v),
+            Err(f) => exact(lir, &Value::Failure(f.clone())),
+        };
+        let wants = if let Expected::Value(e) = expect { lir.labels.at(e.span) } else { LabelSet::NONE };
+        let gives = lir.labels.at(subject.span);
+        let text = |labels: LabelSet, r: &Result<Value<'l>, Rc<Failure<'l>>>| match r {
+            Ok(v) => said(lir, labels, v),
             Err(f) => show(lir, &Value::Failure(f.clone())),
         };
         let got = match self.eval(env, subject) {
@@ -151,7 +166,7 @@ impl<'l> Machine<'l> {
             Err(h) => return Err(h),
         };
         if let Some(record) = &mut self.record {
-            record.line(&text(&got));
+            record.line(&whole(&got));
         }
         let wanted = match expect {
             Expected::Value(e) => Ok(self.eval(env, e)?),
@@ -167,9 +182,9 @@ impl<'l> Machine<'l> {
         if ok {
             return Ok(());
         }
-        let (w, g) = (text(&wanted), text(&got));
+        let (w, g) = (text(wants, &wanted), text(gives, &got));
         Err(Halt::Check(Box::new(
-            Diag::new(Severity::Failure, "F-TEST", format!("the step gave {g}")).with_span(span).with_expected(w, g),
+            Diag::new(Severity::Failure, "F-TEST", format!("the step gave {g}")).with_span(span).with_sides(w, g),
         )))
     }
 
@@ -213,14 +228,15 @@ impl<'l> Machine<'l> {
     /// Write `v` at a place: the value and the key meet their declared types,
     /// and the value made holds the claims around the place; then it is stored.
     fn write(&mut self, env: &mut Env<'l>, p: &'l Place, keys: &[Key<'l>], v: Value<'l>, span: Span) -> Halted<'l, ()> {
+        let labels = self.lir.labels.at(span);
         if let Some(ty) = &p.check
-            && let Some(reason) = self.conform(&v, ty)?
+            && let Some(reason) = self.conform(&v, ty, labels)?
         {
             let reason = if p.trusted { format!("{TRUSTED}: {reason}") } else { reason };
             return Err(self.broken(p, &reason, span));
         }
         if let (Some(ty), Some(Key::Map(k))) = (&p.key, keys.last())
-            && let Some(reason) = self.conform(k, ty)?
+            && let Some(reason) = self.conform(k, ty, labels)?
         {
             return Err(self.broken(p, &format!("the key: {reason}"), span));
         }
@@ -228,7 +244,7 @@ impl<'l> Machine<'l> {
         let new = if keys.is_empty() { v } else { update(self.root(env, p, span)?, keys, v, span)? };
         for (depth, claim) in &p.around {
             let part = read(new.clone(), &keys[..*depth as usize], span)?;
-            if let Some(reason) = self.claim(&part, *claim)? {
+            if let Some(reason) = self.claim(&part, *claim, labels)? {
                 return Err(self.broken(p, &reason, span));
             }
         }

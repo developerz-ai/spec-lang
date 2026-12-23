@@ -49,7 +49,7 @@ impl Interp<'_> {
             return Err(Diag::error("E-UNSUPPORTED", span, format!("`{name}`: its pretend has no arm")).into());
         };
         for (p, a) in op.params.iter().flatten().zip(&args) {
-            if let Some(reason) = self.conform(a, &p.ty)? {
+            if let Some(reason) = self.conform(a, &p.ty, LabelSet::of(&p.labels))? {
                 return Err(Diag::error("E-CLAIM", span, format!("argument `{}` of `{name}`: {reason}", p.name)).into());
             }
         }

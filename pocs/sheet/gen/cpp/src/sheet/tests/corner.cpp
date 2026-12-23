@@ -133,7 +133,7 @@ rt::Text typed(const slg_program::sheet::tests::corner::Typed& what) {
                        slg_program::sheet::tests::corner::name(yes), ",", slg_program::sheet::tests::corner::name(no),
                        ")"});
   }
-  rt::no_arm(rt::str(what));
+  rt::no_arm();
 }
 
 // fn sheet.tests.corner.line (sheet/tests/corner.slg:45)
@@ -147,7 +147,7 @@ slg_program::sheet::cell::Line line(const slg_program::sheet::tests::corner::Nea
     const auto col = std::get<slg_program::sheet::tests::corner::Near::Across>(n.alt).col;
     return rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{.col = col}});
   }
-  rt::no_arm(rt::str(n));
+  rt::no_arm();
 }
 
 // something is typed into a cell of the corner

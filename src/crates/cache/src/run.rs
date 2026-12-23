@@ -276,11 +276,11 @@ impl<'a> Runs<'a> {
         kept.unwrap_or_else(|| self.runner.check(check)).found.map(|found| found.case)
     }
 
-    /// Keep the case that broke a check where its handle finds it, and say the handle.
+    /// Keep the case that broke a check where its handle finds it, and say the handle, or why there is none.
     fn name(&self, cache: &Cache, check: Check, result: &mut CheckResult, found: &Found) {
-        let handle = replay::keep(cache, &self.program.prog, check, found);
-        if let (Some(handle), Some(d)) = (handle, &mut result.diag) {
-            replay::name(d, handle);
+        let replay = replay::keep(cache, &self.program.prog, check, found);
+        if let (Some(replay), Some(d)) = (replay, &mut result.diag) {
+            replay::name(d, replay);
         }
     }
 

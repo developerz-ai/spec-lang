@@ -1,0 +1,24 @@
+// A function gives on what it gets. What it gives has the labels of what it is made of, call by call.
+type User(@pii name: Text, @secret key: Text);
+state users: Map[Int, User];
+state sizes: List[Int];
+
+fn first(a: Text, b: Text) -> Text = if a.size > 0 then a else "none";
+fn size(t: Text) -> Int = t.size;
+fn deep(t: Text) -> Int = size(t) + 1;
+fn same[T](x: T) -> T = x;
+fn apply(f: Text -> Int, t: Text) -> Int = f(t);
+
+@uses(users.read, sizes.write)
+rule measure(id: Int) = {
+  sizes.push(size("abc"));
+  sizes.push(first("abc", users[id].key).size);
+  sizes.push(first(users[id].key, "abc").size); //~ E-LABEL-FLOW
+  sizes.push(deep(users[id].key)); //~ E-LABEL-FLOW
+  sizes.push(same(users[id].key).size); //~ E-LABEL-FLOW
+  sizes.push(apply(t => t.size, users[id].key)); //~ E-LABEL-FLOW
+  sizes.push(users.values.map(it.key).size); //~ E-LABEL-FLOW
+  sizes.push(users.values.fold(0, (n, u) => n + u.key.size)); //~ E-LABEL-FLOW
+  sizes.push(users.values.filter(it.key == "").size); //~ E-LABEL-FLOW
+  sizes.push(users.size);
+}

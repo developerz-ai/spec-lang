@@ -137,18 +137,18 @@ impl Interp<'_> {
         env: &mut Env,
         first: &Expr,
         rest: &[(CmpOp, Expr)],
-        mut see: impl FnMut(CmpOp, &Value, &Value, bool),
+        mut see: impl FnMut(CmpOp, (Span, &Value), (Span, &Value), bool),
     ) -> Halted<Value> {
-        let mut left = self.eval(env, first)?;
+        let (mut left, mut at) = (self.eval(env, first)?, first.span);
         for (op, e) in rest {
             let right = self.eval(env, e)?;
             let holds = self.compare_one(*op, &left, &right, e.span)?;
             self.watch.iter().for_each(|w| w.part(e.span, holds));
-            see(*op, &left, &right, holds);
+            see(*op, (at, &left), (e.span, &right), holds);
             if !holds {
                 return Ok(Value::Bool(false));
             }
-            left = right;
+            (left, at) = (right, e.span);
         }
         Ok(Value::Bool(true))
     }

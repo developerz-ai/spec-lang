@@ -395,7 +395,8 @@ fn info(i: &Info) -> Object {
         .set_opt("args", some(&i.args, lty))
         .set_opt("place", i.place.as_ref())
         .set_opt("assume", i.assume.as_ref())
-        .set_opt("notes", some(&i.notes, note));
+        .set_opt("notes", some(&i.notes, note))
+        .set_opt("labels", labels(&i.labels));
     via(o, i.via)
 }
 

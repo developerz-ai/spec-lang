@@ -5,7 +5,7 @@ use crate::law::render::{changed, changes};
 use crate::runner::Runner;
 use crate::scenario::halt_diag;
 use spec_lang_diag::Diag;
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::{show, show_as};
 use spec_lang_engine::{Env, Flow, Halt, Interp, Value};
 use spec_lang_ir::{DeclRef, Stmt, StmtKind, TestId};
 use spec_lang_types::Checked;
@@ -62,12 +62,14 @@ fn told(it: &Interp<'_>, before: &[Vec<Value>]) -> Vec<String> {
         let name = &it.prog.info(DeclRef::Handler(*handler)).name;
         let (Some(b), Some(a)) = (before.get(handler.index()), it.handlers.get(handler.index())) else { continue };
         for (param, (b, a)) in it.prog.pretend(installed.pretend).state.iter().zip(b.iter().zip(a)) {
+            let labels = it.prog.labels_of(&param.labels, &param.ty);
             match (b, a) {
                 _ if b == a => {}
                 (Value::List(b), Value::List(a)) if a.starts_with(b) => {
-                    out.extend(a.iter().skip(b.len()).map(|v| format!("{name}.{}: {}", param.name, show(it.prog, v))));
+                    let told = |v| format!("{name}.{}: {}", param.name, show_as(it.prog, labels, v));
+                    out.extend(a.iter().skip(b.len()).map(told));
                 }
-                _ => out.extend(changed(it.prog, &format!("{name}.{}", param.name), b, a)),
+                _ => out.extend(changed(it.prog, &format!("{name}.{}", param.name), labels, b, a)),
             }
         }
     }
@@ -76,7 +78,7 @@ fn told(it: &Interp<'_>, before: &[Vec<Value>]) -> Vec<String> {
 
 /// What a statement gives, and whether the next one runs.
 fn step(it: &mut Interp<'_>, env: &mut Env, s: &Stmt) -> Result<(Option<String>, bool), Halt> {
-    let shown = |it: &Interp<'_>, v: &Value| (*v != Value::Unit).then(|| show(it.prog, v));
+    let shown = |it: &Interp<'_>, at, v: &Value| (*v != Value::Unit).then(|| it.told(at, v));
     if let StmtKind::Expr(e) = &s.kind {
         // Beside the run: as a statement it says nothing of what it gives.
         let gives = it.fork().eval_in(&mut env.clone(), e);
@@ -85,13 +87,13 @@ fn step(it: &mut Interp<'_>, env: &mut Env, s: &Stmt) -> Result<(Option<String>,
             Err(h) => return Err(h),
             Ok(v) => {
                 let flow = it.exec(env, s)?;
-                return Ok((shown(it, &v), matches!(flow, Flow::Normal)));
+                return Ok((shown(it, e.span, &v), matches!(flow, Flow::Normal)));
             }
         }
     }
     let flow = it.exec(env, s)?;
     let bound = match &s.kind {
-        StmtKind::Let { name, .. } => env.get(*name).and_then(|v| shown(it, v)),
+        StmtKind::Let { name, .. } => env.get(*name).and_then(|v| shown(it, s.span, v)),
         _ => None,
     };
     Ok((bound, matches!(flow, Flow::Normal)))

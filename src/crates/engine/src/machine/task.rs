@@ -417,11 +417,11 @@ impl Interp<'_> {
         let text = |s: String| Value::Text(s.into());
         let one = |dead: &crate::world::Dead| {
             let key = match &dead.run.id {
-                RunId::Keyed(v) => crate::display::show(p, v),
+                RunId::Keyed(v) => crate::display::exact(p, v),
                 RunId::Fresh(n) => format!("#{n}"),
             };
             let task = p.qualified(&p.rule(dead.run.task).info);
-            let error = crate::display::show(p, &Value::Failure(dead.error.clone()));
+            let error = crate::display::exact(p, &Value::Failure(dead.error.clone()));
             // As it stands behind `fail`.
             let error = error.strip_prefix("fail ").unwrap_or(&error).to_string();
             let fields =

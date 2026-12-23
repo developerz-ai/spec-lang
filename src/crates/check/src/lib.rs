@@ -38,7 +38,7 @@ pub use defaults::valued;
 use dropped::Acts;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Expr, ExprKind, Program};
-use spec_lang_types::{Checked, Typed, infer_and_settle, settle_owned};
+use spec_lang_types::{Checked, Labels, Typed, infer_and_settle, settle_owned};
 use spec_lang_world::stack::with_stack;
 
 /// The check stage: every error, those of one step in declaration order. A program whose types or effects are wrong
@@ -72,7 +72,11 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     let acts = Acts { p: &prog, typed: &typed, fns: &fns, rules: &rules, fails: &fails };
     errors.extend(dropped::check_dropped(&acts, &errors));
     errors.extend(vacuous::check_vacuous(&acts));
-    passed(Checked::new(prog, typed), errors)
+    let mut labels = Labels::default();
+    if errors.is_empty() {
+        (labels, errors) = with_stack(|| spec_lang_types::labels(&prog, &typed));
+    }
+    passed(Checked::new(prog, typed, labels), errors)
 }
 
 /// The second part: the initial world, the constants, the defaults and the arguments of notes, each evaluated. What it

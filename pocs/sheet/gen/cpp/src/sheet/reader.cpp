@@ -277,7 +277,7 @@ slg_program::sheet::reader::Read call(const rt::List<slg_program::sheet::reader:
               slg_program::sheet::formula::Expr::Unknown{.name = word, .args = args.exprs}}),
           .next = args.next});
     }
-    rt::no_arm(rt::str(subject));
+    rt::no_arm();
   }();
 }
 

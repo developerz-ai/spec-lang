@@ -6,6 +6,7 @@ use super::runner::{Config, Shard, Verdict, run};
 use std::io::Write;
 use std::process::ExitCode;
 
+const HIDDEN: &str = "not said, for the program has values with a label: `spec-lang test` says it without them";
 const USAGE: &str = "usage: test [--shard I/N] [--seed N] [--runs N] [--traces N] [--steps N] [--prefix N]";
 
 fn quoted(s: &str) -> String {
@@ -22,11 +23,14 @@ fn quoted(s: &str) -> String {
     out
 }
 
-/// `{"check": .., "status": .., ..}`.
-fn line(name: &str, verdict: &Verdict) -> String {
+/// `{"check": .., "status": .., ..}`. With `hides` a failure does not say what it saw: a value in it may have a label.
+fn line(name: &str, verdict: &Verdict, hides: bool) -> String {
     let (status, rest) = match verdict {
         Verdict::Pass { digest } => ("pass", format!("\"digest\": \"{digest:016x}\"")),
-        Verdict::Fail(n) => ("fail", format!("\"code\": {}, \"message\": {}", quoted(n.code), quoted(&n.message))),
+        Verdict::Fail(n) => {
+            let message = if hides { HIDDEN } else { &n.message };
+            ("fail", format!("\"code\": {}, \"message\": {}", quoted(n.code), quoted(message)))
+        }
         Verdict::Blocked(n) => {
             ("blocked", format!("\"code\": {}, \"message\": {}", quoted(n.code), quoted(&n.message)))
         }
@@ -58,7 +62,7 @@ fn options(args: &[String]) -> Option<(Config, Shard)> {
 }
 
 /// Exit 1 when a check fails or a blocked check is not blocked by a foreign body, 2 on usage.
-pub fn main<P: Program>() -> ExitCode {
+pub fn main<P: Program>(hides: bool) -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((cfg, part)) = options(&args) else {
         eprintln!("{USAGE}");
@@ -69,7 +73,7 @@ pub fn main<P: Program>() -> ExitCode {
         run::<P>(cfg, part, |name, verdict| {
             green &= verdict.is_green();
             // A reader that has gone away has seen all it wanted.
-            green &= std::io::stdout().write_all(line(name, &verdict).as_bytes()).is_ok();
+            green &= std::io::stdout().write_all(line(name, &verdict, hides).as_bytes()).is_ok();
         });
         green
     });
@@ -100,12 +104,14 @@ mod tests {
     fn a_line_is_json() {
         let n = super::super::runner::Note { code: "F-TEST", message: "gave \"a\\b\"\n".into() };
         assert_eq!(
-            line("m.t case[0]", &Verdict::Fail(n)),
+            line("m.t case[0]", &Verdict::Fail(n.clone()), false),
             "{\"check\": \"m.t case[0]\", \"status\": \"fail\", \"code\": \"F-TEST\", \"message\": \"gave \\\"a\\\\b\\\"\\u000a\"}\n"
         );
         assert_eq!(
-            line("m.t", &Verdict::Pass { digest: 0xab }),
+            line("m.t", &Verdict::Pass { digest: 0xab }, true),
             "{\"check\": \"m.t\", \"status\": \"pass\", \"digest\": \"00000000000000ab\"}\n"
         );
+        let hidden = line("m.t", &Verdict::Fail(n), true);
+        assert!(hidden.contains("\"code\": \"F-TEST\"") && !hidden.contains("gave"), "{hidden}");
     }
 }

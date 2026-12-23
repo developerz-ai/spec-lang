@@ -4,11 +4,13 @@
 use crate::manifest::{KindUse, Manifest, Note};
 use crate::node::{Block, Expected, Expr, Place, Via};
 use crate::ty::{ClaimId, DTy, LTy};
+use spec_lang_ir::LabelSet;
 use spec_lang_ir::{
     Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, LibFrom, Listener, Mentions,
     ModuleId, Over, PretendId, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
 };
 use spec_lang_syntax::{SourceMap, Span};
+use spec_lang_types::Labels;
 use spec_lang_world::Automaton;
 use std::collections::BTreeSet;
 
@@ -57,9 +59,22 @@ pub struct Lir {
     pub libraries: Vec<Library>,
     /// Every file read, so a printer can name `path:line` for a span.
     pub sources: SourceMap,
+    /// The labels of the values a check looks at, by the place of the expression.
+    pub labels: Labels,
 }
 
 impl Lir {
+    /// Whether some value has a label. What a printed program says of its own checks then says no value.
+    pub fn has_labels(&self) -> bool {
+        let fields = |fields: &[Field]| fields.iter().any(|f| !f.labels.is_empty());
+        let of_type = |t: &TypeDecl| match &t.def {
+            TypeDef::Record { fields: of } => fields(of),
+            TypeDef::Sum { variants } => variants.iter().any(|v| fields(&v.fields)),
+            TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => false,
+        };
+        !self.labels.is_empty() || self.types.iter().any(|t| !t.info.labels.is_empty() || of_type(t))
+    }
+
     /// `under`, and then `strategy`: why something that a pass makes stands where it does.
     pub fn via(&mut self, under: Via, strategy: &str) -> Via {
         let mut chain = self.vias.get(usize::from(under.0)).cloned().unwrap_or_default();
@@ -213,6 +228,8 @@ pub struct Info {
     pub assume: Option<String>,
     /// The notes of libraries a runtime reads.
     pub notes: Vec<Note>,
+    /// Of what a state holds, of what a function, a rule or a test gives, of every value of a type.
+    pub labels: Vec<LabelKind>,
     pub via: Via,
 }
 
@@ -223,6 +240,24 @@ pub enum LabelKind {
     Secret,
     Tenant,
     Readers,
+}
+
+/// What stands where a value with these labels would, for a reader.
+pub fn hole(labels: &[LabelKind]) -> Option<&'static str> {
+    set_of(labels).hole()
+}
+
+pub fn set_of(labels: &[LabelKind]) -> LabelSet {
+    let has = |kind| labels.contains(&kind);
+    LabelSet { pii: has(LabelKind::Pii), secret: has(LabelKind::Secret) }
+}
+
+/// As a program keeps them.
+pub(crate) fn kinds(set: LabelSet) -> Vec<LabelKind> {
+    [(set.pii, LabelKind::Pii), (set.secret, LabelKind::Secret)]
+        .into_iter()
+        .filter_map(|(has, k)| has.then_some(k))
+        .collect()
 }
 
 impl LabelKind {

@@ -177,7 +177,7 @@ slg_program::raft::cluster::World after(const slg_program::raft::cluster::World&
     turn =
         rt::checked(slg_program::raft::server::Turn{.now = slg_program::raft::server::restart(rt::at(w.servers, no))});
   } else {
-    rt::no_arm(rt::str(move));
+    rt::no_arm();
   }
   const auto now = turn.now;
   const auto term = now.kept.term;

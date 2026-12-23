@@ -26,7 +26,7 @@ slg_program::chess::position::Right right(slg_program::chess::position::Right r)
       return slg_program::chess::position::Right::WhiteLong;
     }
   }
-  rt::no_arm(rt::str(r));
+  rt::no_arm();
 }
 
 // fn chess.tests.mirror.move (chess/tests/mirror.slg:20)

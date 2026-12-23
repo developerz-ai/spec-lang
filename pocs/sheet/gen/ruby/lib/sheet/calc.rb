@@ -215,7 +215,7 @@ module Sheet
         by2 = subject[2].by
         Sheet::Value::Value::Flag.new(is: compared(by2, a, b))
       else
-        Spec.stop!("E-RUNTIME", "no arm matches #{Spec.show(subject)}")
+        Spec.stop!("E-RUNTIME", "no arm matches #{Spec.said(Spec.show(subject))}")
       end
     end
 

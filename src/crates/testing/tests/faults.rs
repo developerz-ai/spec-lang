@@ -171,3 +171,22 @@ fn the_verdict_does_not_hang_on_the_number_of_threads() {
     };
     assert_eq!(of(1), of(8));
 }
+
+/// The call that is lost is shown as its operation declares it.
+#[test]
+fn what_went_out_with_a_label_is_not_said() {
+    let text = |label: &str| {
+        format!(
+            "handler post {{ @fails(Lost) task send({label} key: Text, n: Int); }}
+            handler PretendPost({label} sent: mut List[Text] = []) = {{ post.send(key, n) -> sent.push(key); }}
+            state done: Set[Int]; rule note(n: Int) = {{ done.insert(n); }}
+            task deliver({label} key: Text, n: Int) = {{ post.send(key, n: n); note(n); }}
+            law law_(t: Trace[deliver], n: Int) =
+                t.steps.any(it.event.is(deliver(_, n))) implies t.eventually(n in it.done);"
+        )
+    };
+    let (test, _) = broken(&text("@secret"));
+    assert!(test.contains("`post.send(?secret, "), "{test}");
+    let (test, _) = broken(&text(""));
+    assert!(test.contains("`post.send(\""), "{test}");
+}

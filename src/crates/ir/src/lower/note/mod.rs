@@ -93,6 +93,7 @@ impl Lowerer {
         let info = self.prog.info_mut(d);
         (info.why, info.why_span) = why.unzip();
         info.assume = assume.map(|(reason, span)| Assume { reason, span });
+        info.labels = label::labels(&decl.notes);
         Ok(())
     }
 

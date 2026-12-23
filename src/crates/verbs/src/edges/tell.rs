@@ -47,6 +47,10 @@ impl Choice {
     }
 }
 
+fn calls(n: usize) -> String {
+    if n == 1 { "1 call".to_string() } else { format!("{n} calls") }
+}
+
 impl Edges {
     pub fn text(&self) -> String {
         let mut out = format!("{}  {}  {}\n", self.decl, self.kind, self.at);
@@ -54,8 +58,7 @@ impl Edges {
             return out + "  it chooses nothing: every call goes one way\n";
         }
         out.extend(self.choices.iter().map(Choice::text));
-        let calls = if self.runs == 1 { "1 call".to_string() } else { format!("{} calls", self.runs) };
-        out += &format!("  begun from {calls}, seed {}\n", self.seed);
+        out += &format!("  begun from {}, seed {}\n", calls(self.runs as usize), self.seed);
         if !self.out_of_reach.is_empty() {
             let states = self.out_of_reach.join(", ");
             out +=
@@ -63,6 +66,9 @@ impl Edges {
         }
         if let Some(of) = &self.part_of {
             out += &format!("  no table: it is what `{of}` stands for, and its text is the kind's\n");
+        }
+        if self.hidden > 0 {
+            out += &format!("  not in the table: {} with a value that is not shown\n", calls(self.hidden));
         }
         out.extend(self.table.iter().map(|text| format!("\n{text}")));
         out
@@ -77,6 +83,7 @@ impl Edges {
             .set("table", &self.table)
             .set_opt("partOf", self.part_of.as_ref())
             .set("outOfReach", &self.out_of_reach)
+            .set("hidden", self.hidden)
             .set("runs", self.runs)
             .set("seed", self.seed);
         Reply::about(loaded, "edges", true, result, Diagnostics::default())

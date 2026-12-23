@@ -2,6 +2,7 @@
 
 use crate::{Cache, Shelf, Store};
 use spec_lang_diag::Diag;
+use spec_lang_diag::contract::Replay;
 use spec_lang_ident::{Hash, Prefix, Space};
 use spec_lang_ir::Program;
 use spec_lang_testing::{Check, Config, Found, Runner, Since, checks};
@@ -9,20 +10,28 @@ use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object, sha256};
 use spec_lang_world::stack::with_stack;
 
-/// Keep what broke `check`, and give its handle: the same for the same case, whichever run found it.
-pub(crate) fn keep(cache: &Cache, p: &Program, check: Check, found: &Found) -> Option<String> {
+/// Keep what broke `check`, and give its handle: the same for the same case, whichever run found it. One that nobody is
+/// shown whole is not kept.
+pub(crate) fn keep(cache: &Cache, p: &Program, check: Check, found: &Found) -> Option<Replay> {
+    if !found.is_said(p, check) {
+        return Some(Replay::Hidden);
+    }
     let of = Object::new().set("kind", check.kind().as_str()).set("check", check.name(p));
     let case = Found { how: String::new(), from: 0, ..found.clone() };
     let hash = Hash(sha256(&[Json::from(of.clone().set("found", case.json(p)?)).to_string().as_bytes()]));
     cache.put(Shelf::Replays, &hash, of.set("found", found.json(p)?));
-    Some(Space::Replay.of(hash).to_string())
+    Some(Replay::By(Space::Replay.of(hash).to_string()))
 }
 
-/// `d` with the handle of its case.
-pub(crate) fn name(d: &mut Diag, handle: String) {
-    match &mut d.counterexample {
-        Some(c) => c.replay = Some(handle),
-        None => d.notes.push(format!("again: spec-lang test --replay {handle}")),
+/// `d` with how to run its case again.
+pub(crate) fn name(d: &mut Diag, replay: Replay) {
+    match (&mut d.counterexample, replay) {
+        (Some(c), replay) => c.replay = replay,
+        (None, Replay::By(handle)) => d.notes.push(format!("again: spec-lang test --replay {handle}")),
+        (None, Replay::Hidden) => {
+            d.notes.push("no --replay: it has a value that is not shown, so it is not kept".into());
+        }
+        (None, Replay::Unasked) => {}
     }
 }
 

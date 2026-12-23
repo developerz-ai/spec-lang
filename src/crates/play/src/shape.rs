@@ -2,9 +2,9 @@
 //! and worlds. Offsets are UTF-16 code units, the unit of a browser's strings.
 
 use spec_lang_diag::{Diag, Edit, Saw};
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::{show, show_as};
 use spec_lang_engine::{Interp, Value};
-use spec_lang_ir::{Program, TypeDef};
+use spec_lang_ir::{LabelSet, Program, TypeDef};
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_wire::{Json, Object};
 
@@ -64,8 +64,11 @@ fn does(map: &SourceMap, edits: &[Edit]) -> String {
 
 /// A value: its text, and for a record or a variant with fields each field
 /// by name, so that the page can mark the one that changed.
-pub fn value(p: &Program, v: &Value) -> Object {
-    let text = Object::new().set("text", show(p, v));
+pub fn value(p: &Program, labels: LabelSet, v: &Value) -> Object {
+    let text = Object::new().set("text", show_as(p, labels, v));
+    if !labels.is_empty() {
+        return text;
+    }
     let (head, names, fields) = match v {
         Value::Record(t, fields) => match &p.ty(*t).def {
             TypeDef::Record(declared) => (&p.ty(*t).info.name, declared, fields),
@@ -80,8 +83,9 @@ pub fn value(p: &Program, v: &Value) -> Object {
         },
         _ => return text,
     };
-    let field =
-        |(f, v): (&spec_lang_ir::Field, &Value)| Object::new().set("name", f.name.as_str()).set("text", show(p, v));
+    let field = |(f, v): (&spec_lang_ir::Field, &Value)| {
+        Object::new().set("name", f.name.as_str()).set("text", show_as(p, p.labels_of(&f.labels, &f.ty), v))
+    };
     text.set("head", head).set("fields", arr(names.iter().zip(fields.iter()), field))
 }
 
@@ -89,11 +93,17 @@ pub fn value(p: &Program, v: &Value) -> Object {
 /// pretends of its libraries hold (`out.sent`), once they hold something.
 pub fn world(it: &Interp<'_>) -> Json {
     let p = it.prog;
-    let states =
-        p.states.iter().zip(&it.world.states).map(|(s, v)| cell(p, &p.module(s.info.module).name, &s.info.name, v));
+    let states = p
+        .states
+        .iter()
+        .zip(&it.world.states)
+        .map(|(s, v)| cell(p, &p.module(s.info.module).name, &s.info.name, p.labels_of(&s.info.labels, &s.ty), v));
     let outside = p.handlers.iter().zip(&it.handlers).flat_map(|(h, held)| {
         let params = h.pretend.into_iter().flat_map(|x| &p.pretend(x).state);
-        params.zip(held).filter(|(_, v)| !is_empty(v)).map(|(x, v)| cell(p, &h.info.name, &x.name, v))
+        params
+            .zip(held)
+            .filter(|(_, v)| !is_empty(v))
+            .map(|(x, v)| cell(p, &h.info.name, &x.name, p.labels_of(&x.labels, &x.ty), v))
     });
     states.chain(outside).collect()
 }
@@ -109,9 +119,10 @@ fn is_empty(v: &Value) -> bool {
 }
 
 /// `{owner, name, holds, rows: [{key?, value}]}`: one place.
-fn cell(p: &Program, owner: &str, name: &str, v: &Value) -> Object {
-    let row = |key: Option<String>, v: &Value| Object::new().set_opt("key", key).set("value", value(p, v));
+fn cell(p: &Program, owner: &str, name: &str, labels: LabelSet, v: &Value) -> Object {
+    let row = |key: Option<String>, v: &Value| Object::new().set_opt("key", key).set("value", value(p, labels, v));
     let (holds, rows) = match v {
+        v if !labels.is_empty() => ("one", vec![row(None, v)]),
         Value::Map(m) => ("map", m.iter().map(|(k, v)| row(Some(show(p, k)), v)).collect()),
         Value::Set(xs) => ("set", xs.iter().map(|x| row(None, x)).collect()),
         Value::List(xs) => ("list", xs.iter().enumerate().map(|(i, x)| row(Some(i.to_string()), x)).collect()),

@@ -16,7 +16,7 @@ module Spec
 
     # The item at an index from 0; an index outside is no index of the type.
     def at(items, index)
-      Spec.stop!("E-CLAIM", "the index #{index} is not in 0..<#{items.size}") unless index >= 0 && index < items.size
+      Spec.stop!("E-CLAIM", "the index #{Spec.said(index.to_s)} is not in 0..<#{items.size}") unless index >= 0 && index < items.size
       items.fetch(index)
     end
 

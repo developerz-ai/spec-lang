@@ -219,3 +219,25 @@ fn every_check_of_the_corpus_is_told() {
     }
     assert!(told > 300, "{told}");
 }
+
+/// Whoever approves reads it anywhere.
+#[test]
+fn what_is_secret_is_not_told() {
+    let text = "\
+type User(@pii name: Text, @secret key: Text, tries: Int = 0);
+state users: Map[Int, User];
+@secret state last: Text = \"\";
+rule add(@pii name: Text, @secret key: Text) -> User = { last = key; users[1] = User(name, key: key); return users[1]; }
+test one(@secret key: Text where self.size == 5) = { assert key != key; }
+law nobody(t: Trace[add]) = t.steps.all(s => s.after.users.size == 0);
+";
+    let law = of("hidden", text, "m.nobody");
+    let shown = "  When     somebody adds a private value, with key a secret
+  Then     it gives user (name a private value, key a secret, tries 0)
+  And      user 1 has name a private value, key a secret and tries 0
+";
+    let told = law.markdown() + &law.text();
+    assert!(told.contains(shown), "{told}");
+    assert!(told.contains("caller->>m_m: add(?pii, key: ?secret)"), "{told}");
+    assert!(of("hidden", text, "m.one").text().contains("Where    key is a secret\n"));
+}

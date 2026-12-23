@@ -88,6 +88,20 @@ fn a_branch_for_an_example_among_some_checks() {
     assert_eq!(codes(&place.reply(&["puts"]).1), [""; 0], "the law was not asked");
 }
 
+#[test]
+fn a_red_check_without_what_mends_it() {
+    let place =
+        Place::new("mends", "fn low(n: Int) -> Bool = n <= 3;\ntest t = { assert not low(3); assert low(2); }\n");
+    let fixes = |args: &[&str]| {
+        let (code, reply) = place.reply(args);
+        assert_eq!(code, Some(1));
+        let [d] = at(&reply, "diagnostics").as_arr().unwrap() else { panic!("{reply:?}") };
+        d.get("fixes").and_then(Json::as_arr).map_or(0, <[Json]>::len)
+    };
+    assert!(fixes(&[]) > 0);
+    assert_eq!(fixes(&["--no-mends"]), 0);
+}
+
 /// Seeds are tried in their order until one shows something, and what it shows is not lost to the next run.
 #[test]
 fn many_seeds() {

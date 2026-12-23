@@ -37,14 +37,14 @@ impl Interp<'_> {
         }
         for (p, a) in params.iter().zip(&vals) {
             let ty = env.ty(&p.ty);
-            if let Some(reason) = self.conform(a, &ty)? {
+            if let Some(reason) = self.conform(a, &ty, self.labels.at(p.span))? {
                 return Err(Diag::error(
                     "E-CLAIM",
                     p.span,
                     format!("argument `{}` is not a {}: {reason}", p.name, crate::display::show_ty(self.prog, &ty)),
                 )
                 .with_decl(self.prog.qualified(decl))
-                .with_expected(crate::display::show_ty(self.prog, &ty), crate::display::show(self.prog, a))
+                .with_expected(crate::display::show_ty(self.prog, &ty), self.told(p.span, a))
                 .into());
             }
         }
@@ -54,14 +54,14 @@ impl Interp<'_> {
     /// Whether `v` is of the declared result type, claims included.
     pub fn check_result(&mut self, env: &Env, decl: &DeclInfo, result: &Option<Ty>, v: &Value) -> Halted<()> {
         let Some(ty) = result.as_ref().map(|t| env.ty(t)) else { return Ok(()) };
-        if let Some(reason) = self.conform(v, &ty)? {
+        if let Some(reason) = self.conform(v, &ty, self.labels.at(decl.name_span))? {
             return Err(Diag::error(
                 "E-CLAIM",
                 decl.name_span,
                 format!("the result is not a {}: {reason}", crate::display::show_ty(self.prog, &ty)),
             )
             .with_decl(self.prog.qualified(decl))
-            .with_expected(crate::display::show_ty(self.prog, &ty), crate::display::show(self.prog, v))
+            .with_expected(crate::display::show_ty(self.prog, &ty), self.told(decl.name_span, v))
             .into());
         }
         Ok(())
@@ -76,7 +76,7 @@ impl Interp<'_> {
         self.check_pre(&mut env, &d.info, &d.pre)?;
         self.cached(&mut env, d, |it, env| {
             it.save_old(env, &d.info, &d.post)?;
-            let v = it.body(env, &d.info, &d.body)?;
+            let v = it.body(env, &d.info, &d.params, &d.body)?;
             it.check_result(env, &d.info, &d.result, &v)?;
             it.check_post(env, &d.info, &d.post, &v)?;
             Ok(v)
@@ -91,11 +91,11 @@ impl Interp<'_> {
     }
 
     /// What the body of `decl` gives, in whichever form it is written.
-    pub(crate) fn body(&mut self, env: &mut Env, decl: &DeclInfo, body: &Body) -> Halted<Value> {
+    pub(crate) fn body(&mut self, env: &mut Env, decl: &DeclInfo, params: &[Param], body: &Body) -> Halted<Value> {
         self.went(decl.name_span, &Value::Bool(true));
-        self.enters(decl, env);
+        self.enters(decl, params, env);
         let gave = self.run_body(env, decl, body);
-        self.leaves(&gave);
+        self.leaves(decl, &gave);
         gave
     }
 

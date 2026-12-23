@@ -53,6 +53,14 @@ module Spec
 
   def self.stop!(code, message) = raise(Stop.new(code, message))
 
+  # From here on no message says a value: the program has some with a label.
+  def self.hide_values!
+    @hides = true
+  end
+
+  # `text`, which says a value; where values are hidden, that there is one.
+  def self.said(text) = @hides ? "not said, for the program has values with a label" : text
+
   def self.hole!(name) = raise(Blocked.new("F-BLOCKED", "reached ?#{name}"))
 
   # `assert cond;`: false ends the check that reached it.

@@ -436,9 +436,9 @@ exec target/release/checks \"$@\"
 ";
 
 /// The binary that runs every check of the program in the crate `lib`.
-pub fn checks_main(lib: &str) -> String {
+pub fn checks_main(lib: &str, hides: bool) -> String {
     format!(
-        "//! Runs every check of the program: `bin/test`.\n\nfn main() -> std::process::ExitCode {{\n    {lib}::rt::report::main::<{lib}::machine::Machine>()\n}}\n"
+        "//! Runs every check of the program: `bin/test`.\n\nfn main() -> std::process::ExitCode {{\n    {lib}::rt::report::main::<{lib}::machine::Machine>({hides})\n}}\n"
     )
 }
 
@@ -483,7 +483,7 @@ pub fn tests(lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
     let mut cx = Cx::new(lir, Mode::Tests);
     let mut out = program(&mut cx, Runtime::Module, |_| Vec::new())?;
     out.project.text("Cargo.toml", cargo_toml("spec-program", &[("checks", "src/bin/checks.rs")], false));
-    out.project.text("src/bin/checks.rs", checks_main("program"));
+    out.project.text("src/bin/checks.rs", checks_main("program", cx.lir.has_labels()));
     out.project.script("bin/test", TEST_SCRIPT);
     limits(&cx).into_iter().for_each(|text| out.project.text("clippy.toml", text));
     out.finish()
@@ -561,7 +561,7 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
             manifest.qualified, libs.runner.library,
         ),
     );
-    project.text("src/bin/checks.rs", checks_main("program"));
+    project.text("src/bin/checks.rs", checks_main("program", cx.lir.has_labels()));
     if !builds.is_empty() {
         let mods = builds.iter().map(|l| format!("#[path = \"link/{}.rs\"]\nmod {l};\n", bare(l)));
         let calls = builds.iter().map(|l| format!("    {l}::link();\n"));

@@ -19,7 +19,8 @@ fn fields<'p>(low: &mut Lowerer<'p>, decl: &str, fs: &'p [ir::Field]) -> R<Vec<F
             Some(d) => Some(Code::new(low, decl.to_string()).expr(d)?),
             None => None,
         };
-        out.push(Field { name: f.name.to_string(), ty, check, default, labels: Vec::new() });
+        let labels = kinds(low.prog.labels_of(&f.labels, &f.ty));
+        out.push(Field { name: f.name.to_string(), ty, check, default, labels });
     }
     Ok(out)
 }
@@ -119,7 +120,8 @@ pub(super) fn params<'p>(t: &mut Code<'_, 'p>, ps: &'p [ir::Param]) -> R<Vec<Par
             None => None,
         };
         t.bind(&p.name, ty.clone());
-        out.push(Param { name: p.name.to_string(), ty, check, default, labels: Vec::new(), trusted: false });
+        let labels = kinds(t.low.labels.at(p.span));
+        out.push(Param { name: p.name.to_string(), ty, check, default, labels, trusted: false });
     }
     Ok(out)
 }

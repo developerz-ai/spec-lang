@@ -311,7 +311,7 @@ fn part(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
             Some(v) => other_field(it, draw, ty, v)?,
             None => base(it, draw, ty)?,
         };
-        if known || it.conform(&v, ty)?.is_none() {
+        if known || it.conform(&v, ty, LabelSet::NONE)?.is_none() {
             if repeats {
                 draw.keep(ty, &v);
             }

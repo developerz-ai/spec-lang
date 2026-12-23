@@ -1,0 +1,4 @@
+vault.wrong_value	fail	F-TEST
+vault.wrong_refusal	fail	F-TEST
+vault.no_pin	fail	E-CLAIM
+vault.shown case[0]	fail	F-CASE

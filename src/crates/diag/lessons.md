@@ -293,6 +293,29 @@ test keeps_the_last = {
 }
 ```
 
+## `E-LABEL-FLOW`
+
+> labels on a type, state, field or parameter: a value keeps them, and goes only where they are written
+
+```slg
+type Door(@secret code: Text, open: Bool = false);
+state doors: Map[Int, Door];
+
+@why("whoever is refused learns that this was not the code, and no more")
+@uses(doors.write)
+@guard(id in doors and doors[id].code == code else NotFound)
+pub rule enter(id: Int, @secret code: Text) = {
+  doors[id].open = true;
+}
+
+@given(doors -> Map(1 -> Door("1234")))
+test opens = {
+  enter(1, code: "0000") -> fail NotFound;
+  enter(1, code: "1234");
+  assert doors[1].open;
+}
+```
+
 ## `E-EFFECT-KIND`
 
 > writes nothing; may read state. Pure, for `@memo` and the build, means it reads none

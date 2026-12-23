@@ -1,7 +1,7 @@
 //! The test to paste: the run that breaks a law, written with the names of the law's own module, and at its end an
 //! `assert` of what the law asks of that step or state, so the test is red until the law holds of this run.
 
-use super::render::{lines, step_line};
+use super::render::{lines, reply_labels, step_line};
 use super::runs::Runs;
 use super::{Law, Others};
 use crate::owned::Names;
@@ -13,6 +13,7 @@ use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::laws::{self, asks_each, is_local};
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::*;
+use spec_lang_types::Checked;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -39,7 +40,7 @@ pub(super) fn tests(ctx: &Ctx<'_>, law: &Law<'_>, runs: &Runs, others: &Others) 
 /// in it.
 fn test(ctx: &Ctx<'_>, law: &Law<'_>, first: &TraceRun, run: &TraceRun, others: &Others, name: &str) -> String {
     let (p, info) = (ctx.prog, &law.decl.info);
-    let home = Home { p, module: info.module };
+    let home = Home { p, program: ctx.program, module: info.module };
     let (mut given, mut body) = (Vec::new(), Vec::new());
     if let Some(start) = &first.start {
         let initial = ctx.interp().map(|it| it.world).unwrap_or_default();
@@ -78,7 +79,11 @@ fn test(ctx: &Ctx<'_>, law: &Law<'_>, first: &TraceRun, run: &TraceRun, others: 
     }
     match asks {
         Some(Some(asks)) => {
-            body.extend(others.iter().map(|(name, v)| format!("let {name} = {};", show_in(p, v, info.module))));
+            body.extend(others.iter().map(|(name, v)| {
+                let param = law.decl.params.iter().find(|x| x.name == *name);
+                let labels = param.map_or(LabelSet::NONE, |x| p.labels_of(&x.labels, &x.ty));
+                format!("let {name} = {};", show_in(p, labels, v, info.module))
+            }));
             body.push(format!("assert {};", asks.claim));
         }
         Some(None) => body.push("// what the law asks here has no short form in a test: say it with `assert`".into()),
@@ -111,6 +116,7 @@ struct Asks {
 /// The module whose names a test is written with.
 struct Home<'p> {
     p: &'p Program,
+    program: &'p Checked,
     module: ModuleId,
 }
 
@@ -120,7 +126,7 @@ impl Home<'_> {
         for (i, (s, v)) in self.p.states.iter().zip(&world.states).enumerate() {
             let v = match initial.states.get(i) {
                 Some(first) if first == v => continue,
-                _ => show_in(self.p, v, self.module),
+                _ => show_in(self.p, self.p.labels_of(&s.info.labels, &s.ty), v, self.module),
             };
             if s.info.module == self.module {
                 given.push(format!("  {} -> {v},", s.info.name));
@@ -140,13 +146,14 @@ impl Home<'_> {
 
     /// A call with the names of the module, and in a comment one that has none there or that no call of a test is.
     fn step(&self, what: &str, event: &Event, reply: &Value, names: &mut Names) -> String {
+        let labels = reply_labels(self.program, event);
         let named = event.rule().is_some_and(|r| self.p.name_in(self.module, DeclRef::Rule(r)).is_some());
         let call = |names: Named<'_>| match (what, named) {
             ("", true) => made_in(self.p, event, self.module, names).unwrap_or_default(),
             ("", false) => made(self.p, event, names),
             _ => call_with(self.p, event, names),
         };
-        let line = step_line(self.p, (event, reply), names, call, |v| show_in(self.p, v, self.module));
+        let line = step_line(self.p, (event, reply), names, call, |v| show_in(self.p, labels, v, self.module));
         match (what, named) {
             ("", false) => format!("// {} has no name in this module: {line}", self.rule(event)),
             _ => format!("{what}{line}"),

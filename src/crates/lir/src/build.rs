@@ -7,6 +7,7 @@ use crate::program::*;
 use crate::{DTy, LTy, Prim};
 use spec_lang_ir::{ModuleId, RuleKind, TypeId};
 use spec_lang_syntax::{FileId, SourceMap, Span};
+use spec_lang_types::Labels;
 
 pub(crate) fn nowhere() -> Span {
     Span { file: FileId(0), lo: 0, hi: 0 }
@@ -55,6 +56,7 @@ pub fn info(name: &str) -> Info {
         place: None,
         assume: None,
         notes: Vec::new(),
+        labels: Vec::new(),
         via: Via::default(),
     }
 }
@@ -139,5 +141,6 @@ pub fn lir(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
         result_type: TypeId(1),
         libraries: Vec::new(),
         sources: SourceMap::new(),
+        labels: Labels::default(),
     }
 }

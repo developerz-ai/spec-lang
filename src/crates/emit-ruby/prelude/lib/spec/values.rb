@@ -35,7 +35,7 @@ module Spec
     # The value, or E-CLAIM: a value outside its type reached a place of that type.
     def check(value, what = "a value")
       reason = reject(value)
-      Spec.stop!("E-CLAIM", "#{what}: #{reason}") if reason
+      Spec.stop!("E-CLAIM", "#{what}: #{Spec.said(reason)}") if reason
       value
     end
 
@@ -92,7 +92,7 @@ module Spec
     def claim!(record)
       strict_fields.each do |name, member, type|
         reason = type.reject(record.public_send(member))
-        Spec.stop!("E-CLAIM", "field `#{name}`: #{reason}") if reason
+        Spec.stop!("E-CLAIM", "field `#{name}`: #{Spec.said(reason)}") if reason
       end
     end
 
@@ -101,7 +101,7 @@ module Spec
 
       strict_fields.each do |name, member, type|
         reason = type.reject(value.public_send(member))
-        return "field `#{name}`: #{reason}" if reason
+        return "field `#{name}`: #{Spec.said(reason)}" if reason
       end
       nil
     end
@@ -202,7 +202,7 @@ module Spec
       def reject_fields(value)
         strict_fields.each do |name, member, type|
           reason = type.reject(value.public_send(member))
-          return "field `#{name}`: #{reason}" if reason
+          return "field `#{name}`: #{Spec.said(reason)}" if reason
         end
         nil
       end
@@ -236,7 +236,7 @@ module Spec
   # `value.name` on a sum: `members` has the member of each variant, nil for one without such a field.
   def self.field(value, name, members)
     member = members[value.spec_tag]
-    stop!("E-TYPE-MISMATCH", "#{show(value)} has no field `#{name}`") if member.nil?
+    stop!("E-TYPE-MISMATCH", "#{said(show(value))} has no field `#{name}`") if member.nil?
     value.public_send(member)
   end
 

@@ -2,7 +2,7 @@
 //! line for each thing the diagnostic knows, longer ones indented below it.
 
 use super::range;
-use crate::contract::{Cost, Counterexample, Evidence, Fix, Hole, Reached};
+use crate::contract::{Cost, Counterexample, Evidence, Fix, Hole, Reached, Replay};
 use crate::{Diag, Edit, Saw};
 use spec_lang_syntax::{SourceMap, Span};
 use std::fmt;
@@ -183,8 +183,10 @@ fn calls(n: usize) -> String {
 
 fn counterexample(c: &Counterexample) -> String {
     let mut out = format!("counterexample, shrunk from {} to {}", calls(c.shrunk.0), calls(c.shrunk.1));
-    if let Some(handle) = &c.replay {
-        out.push_str(&format!(", {handle}"));
+    match &c.replay {
+        Replay::By(handle) => out.push_str(&format!(", {handle}")),
+        Replay::Hidden => out.push_str(", no --replay: it has a value that is not shown, so it is not kept"),
+        Replay::Unasked => {}
     }
     out + &c.steps()
 }

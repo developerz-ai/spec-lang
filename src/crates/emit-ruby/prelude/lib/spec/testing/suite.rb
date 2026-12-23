@@ -198,7 +198,7 @@ module Spec
       end
 
       def expect(got, expected, type)
-        raise CheckFailed, "the case gave #{Spec.show(got, type)}" unless expected.meets?(got)
+        raise CheckFailed, Spec.said("the case gave #{Spec.show(got, type)}") unless expected.meets?(got)
       end
 
       # The block gives the Digest of what a passing check saw.
@@ -251,7 +251,7 @@ module Spec
         run = run_test(test, digest) { args }
         return run.machine.world unless run.reply.is_a?(Failure)
 
-        raise Ended.new("F-TEST", "this step was refused: #{Spec.show(run.reply)}")
+        raise Ended.new("F-TEST", Spec.said("this step was refused: #{Spec.show(run.reply)}"))
       end
 
       # The end world of a test without parameters and the digest of its run; run once and remembered, also when it

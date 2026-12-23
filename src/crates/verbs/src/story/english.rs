@@ -141,7 +141,7 @@ impl<'p> English<'p> {
     pub(super) fn by_itself(&self, e: &Event) -> String {
         let Source::Rule(r) = e.source else { return self.event(e) };
         let rule = self.p.rule(r);
-        let given = rule.params.iter().zip(&e.args).map(|(x, v)| (x.name.as_str(), self.value(v)));
+        let given = rule.params.iter().zip(&e.args).map(|(x, v)| (x.name.as_str(), self.given_to(x, v)));
         format!("{} runs by itself{}", words(&rule.info.name), with(given))
     }
 
@@ -151,7 +151,7 @@ impl<'p> English<'p> {
             Source::Rule(r) => {
                 let rule = self.p.rule(r);
                 let given = rule.params.iter().zip(&e.args);
-                let given = given.map(|(x, v)| (x.name.as_str(), self.who(x, self.value(v))));
+                let given = given.map(|(x, v)| (x.name.as_str(), self.who(x, self.given_to(x, v))));
                 self.act(&rule.info.name, given.collect())
             }
             Source::Deadline { flow, .. } => format!("the time of {} runs out", words(&self.p.flow(flow).info.name)),
@@ -168,7 +168,36 @@ impl<'p> English<'p> {
     }
 
     pub(super) fn failure(&self, f: &Failure) -> String {
-        self.refused(&f.name, &f.data.iter().map(|v| self.value(v)).collect::<Vec<_>>())
+        let fields: &[Field] = match f.ty.map(|t| &self.p.ty(t).def) {
+            Some(TypeDef::Record(fields)) => fields,
+            _ => &[],
+        };
+        self.refused(&f.name, &self.each(fields, &f.data))
+    }
+
+    /// A value from where these labels are, as [`Self::value`]: of a labelled one only that it is.
+    pub(super) fn value_as(&self, labels: LabelSet, v: &Value) -> String {
+        match labels {
+            LabelSet { secret: true, .. } => "a secret".into(),
+            LabelSet { pii: true, .. } => "a private value".into(),
+            LabelSet::NONE => self.value(v),
+        }
+    }
+
+    /// The argument for `x`.
+    pub(super) fn given_to(&self, x: &Param, v: &Value) -> String {
+        self.value_as(self.p.labels_of(&x.labels, &x.ty), v)
+    }
+
+    /// The value of each of these fields.
+    fn each(&self, fields: &[Field], xs: &[Value]) -> Vec<String> {
+        let labels = |i: usize| fields.get(i).map_or(LabelSet::NONE, |f| self.p.labels_of(&f.labels, &f.ty));
+        xs.iter().enumerate().map(|(i, x)| self.value_as(labels(i), x)).collect()
+    }
+
+    /// The labels of the type of a record or a variant.
+    fn type_of(&self, t: TypeId) -> LabelSet {
+        LabelSet::of(&self.p.ty(t).info.labels)
     }
 
     /// A value as somebody says it.
@@ -186,8 +215,11 @@ impl<'p> English<'p> {
                 let each = xs.iter().map(|(k, x)| format!("{}: {}", self.value(k), self.value(x)));
                 format!("[{}]", each.collect::<Vec<_>>().join("; "))
             }
+            Value::Record(t, _) | Value::Variant(t, ..) if !self.type_of(*t).is_empty() => {
+                self.value_as(self.type_of(*t), v)
+            }
             Value::Record(t, xs) => match &self.p.ty(*t).def {
-                TypeDef::Record(fields) => held(&self.p.ty(*t).info.name, fields, all(&mut xs.iter())),
+                TypeDef::Record(fields) => held(&self.p.ty(*t).info.name, fields, self.each(fields, xs)),
                 _ => quoted(&show(self.p, v)),
             },
             Value::Variant(t, tag, xs) if *t == self.p.option_type => {
@@ -200,7 +232,7 @@ impl<'p> English<'p> {
             Value::Variant(t, tag, xs) => match &self.p.ty(*t).def {
                 TypeDef::Sum(vs) => vs
                     .get(*tag as usize)
-                    .map_or_else(|| quoted(&show(self.p, v)), |v| held(&v.name, &v.fields, all(&mut xs.iter()))),
+                    .map_or_else(|| quoted(&show(self.p, v)), |v| held(&v.name, &v.fields, self.each(&v.fields, xs))),
                 _ => quoted(&show(self.p, v)),
             },
             Value::Failure(f) => self.failure(f),
@@ -231,8 +263,9 @@ impl<'p> English<'p> {
         if let Value::Record(t, xs) = v
             && let TypeDef::Record(fields) = &self.p.ty(*t).def
             && !xs.is_empty()
+            && self.type_of(*t).is_empty()
         {
-            return has(what, fields.iter().map(|f| f.name.as_str()).zip(xs.iter().map(|x| self.value(x))).collect());
+            return has(what, fields.iter().map(|f| f.name.as_str()).zip(self.each(fields, xs)).collect());
         }
         format!("{what} {is} {}", self.value(v))
     }

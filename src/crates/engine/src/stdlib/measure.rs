@@ -3,7 +3,7 @@
 use super::Args;
 use super::bytes::bytes_of;
 use crate::error::{Halt, Halted};
-use crate::eval::{decimal, exact, fitting, runtime, with_unit};
+use crate::eval::{decimal, exact, runtime, with_unit};
 use crate::interp::Interp;
 use crate::value::{Dec, Value};
 use spec_lang_diag::Diag;
@@ -53,12 +53,12 @@ impl Interp<'_> {
         Ok(match (name, args.as_slice()) {
             ("div", [Some(Value::Word(v, b)), Some(mode)]) if *v == w => match self.rounding(mode) {
                 Some(mode) => match quotient(n, *b, mode, span)? {
-                    Value::Int(n) => Some(fitting(w, n, span)?),
+                    Value::Int(n) => Some(self.fitting(w, n, span)?),
                     _ => None,
                 },
                 None => None,
             },
-            ("abs", []) => Some(fitting(w, n.abs(), span)?),
+            ("abs", []) => Some(self.fitting(w, n.abs(), span)?),
             ("to_bytes", [Some(e)]) => self.little(e).map(|little| Value::Bytes(bytes_of(w, n, little).into())),
             ("invert", []) => Some(Value::Word(w, w.wrap(!n))),
             ("trailing_zeros", []) => count(low.trailing_zeros().min(w.bits())),

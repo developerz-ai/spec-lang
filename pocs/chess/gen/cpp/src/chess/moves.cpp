@@ -28,7 +28,7 @@ bool free_or_taken(const slg_program::chess::position::Position& p, slg_program:
     const auto piece = *subject;
     return piece.side != p.turn;
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // fn chess.moves.pawn_targets (chess/moves.slg:25)
@@ -129,7 +129,7 @@ rt::List<slg_program::chess::moves::Move> tries_of(const slg_program::chess::pos
         return rt::at(slg_program::chess::board::kings(), from);
       }
     }
-    rt::no_arm(rt::str(kind));
+    rt::no_arm();
   }();
   const auto goes =
       rt::map(rt::filter(to, [&](rt::Int it) { return slg_program::chess::moves::free_or_taken(p, it); }),
@@ -162,7 +162,7 @@ slg_program::chess::board::Board moved(const slg_program::chess::position::Posit
         const auto kind = *m.promotion;
         return slg_program::chess::board::Piece{.side = p.turn, .kind = kind};
       }
-      rt::no_arm(rt::str(m.promotion));
+      rt::no_arm();
     }());
     if (slg_program::chess::moves::in_passing(p, m)) {
       b.erase(m.to - 8_i * slg_program::chess::board::ahead(p.turn));
@@ -241,7 +241,7 @@ rt::List<slg_program::chess::moves::Move> legal(const slg_program::chess::positi
              slg_program::chess::moves::safe(p, m);
     });
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // one move asked about by itself: what `legal` would say of it, without working out the others

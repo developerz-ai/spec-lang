@@ -39,7 +39,7 @@ module Spec
     # The value, or E-CLAIM: a value outside its type reached a place of that type.
     def check(value, what = "a value")
       reason = reject(value)
-      Spec.stop!("E-CLAIM", "#{what}: #{reason}") if reason
+      Spec.stop!("E-CLAIM", "#{what}: #{Spec.said(reason)}") if reason
       value
     end
 

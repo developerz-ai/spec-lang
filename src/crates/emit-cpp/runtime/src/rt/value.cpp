@@ -163,8 +163,8 @@ Never missing() {
 Never hole(const char* name) {
   throw Blocked{"F-BLOCKED", Text{"reached ?"} + name};
 }
-Never no_arm(const Text& shown) {
-  throw Stop{"E-RUNTIME", "no arm matches " + shown};
+Never no_arm() {
+  throw Stop{"E-RUNTIME", "no arm matches"};
 }
 Never foreign(const char* decl, const char* written) {
   throw Blocked{"B-FOREIGN",

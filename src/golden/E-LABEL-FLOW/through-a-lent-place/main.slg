@@ -1,0 +1,62 @@
+// What a rule leaves in a place that it is lent is written there: in a state, a part of one or a local, by a member of
+// its type, and where it lends the place on.
+type Row(@secret key: Text, note: Text = "") {
+  rule tells(r: mut Row) = {
+    r.note = r.key;
+  }
+
+  rule clears(r: mut Row) = {
+    r.note = "";
+  }
+}
+
+state rows: Map[Int, Row];
+state said: Text = "";
+state count: Int = 0;
+
+rule puts(to: mut Text, t: Text) = {
+  to = t;
+}
+
+rule puts_on(to: mut Text, t: Text) = {
+  puts(mut to, t);
+}
+
+rule counts(n: mut Int, t: Text) = {
+  if t == "1234" { n = n + 1; }
+}
+
+@uses(rows.read, said.write)
+rule to_a_state(id: Int) = {
+  puts(mut said, rows[id].key); //~ E-LABEL-FLOW
+}
+
+@uses(rows.read, said.write)
+rule lent_on(id: Int) = {
+  puts_on(mut said, rows[id].key); //~ E-LABEL-FLOW
+}
+
+@uses(rows[id].write)
+rule by_a_member(id: Int) = {
+  rows[id].tells(); //~ E-LABEL-FLOW
+}
+
+@uses(rows.read, said.write)
+rule by_a_local(id: Int) = {
+  var t = "";
+  puts(mut t, rows[id].key);
+  said = t; //~ E-LABEL-FLOW
+}
+
+@uses(rows.read, count.write)
+rule by_a_condition(id: Int) = {
+  counts(mut count, rows[id].key); //~ E-LABEL-FLOW
+}
+
+// These say the label, or leave nothing that has one.
+@uses(rows[id].write, said.write)
+rule open(id: Int) = {
+  puts(mut rows[id].key, said);
+  puts(mut said, rows[id].note);
+  rows[id].clears();
+}

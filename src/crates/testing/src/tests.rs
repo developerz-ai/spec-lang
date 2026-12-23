@@ -4,7 +4,7 @@
 use crate::law::first_records;
 use crate::property::{Subject, args_of};
 use crate::scenario::Ctx;
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::exact;
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
 use spec_lang_world::{Config, Record};
@@ -41,7 +41,7 @@ fn a_seed_draws_what_another_program_says() {
                 let ctx = Ctx::new(&program, cfg).studied(&mentions(prog, DeclRef::Test(t)));
                 let args = args_of(&ctx, Subject::Test(t), &check, run).unwrap();
                 let mut got = Record::default();
-                prog.test(t).params.iter().zip(&args).for_each(|(p, v)| got.value(&p.name, &show(prog, v)));
+                prog.test(t).params.iter().zip(&args).for_each(|(p, v)| got.value(&p.name, &exact(prog, v)));
                 got
             }
             DeclRef::Law(l) => first_records(&program, cfg, l, run),

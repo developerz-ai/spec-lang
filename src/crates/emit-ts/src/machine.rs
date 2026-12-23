@@ -18,6 +18,10 @@ pub fn handler_type(name: &str) -> String {
 
 pub fn machine_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     let mut out = Out::new(plan, "src/machine.ts", ": the world of the program, every state and effect handler.", None);
+    if plan.lir.has_labels() {
+        let hide = out.rt("hideValues");
+        out.file.line(format!("{hide}();"));
+    }
     out.handlers();
     out.world_value();
     out.world_class();

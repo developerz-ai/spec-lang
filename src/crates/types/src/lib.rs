@@ -11,6 +11,7 @@ mod dim;
 mod divisor;
 mod exhaust;
 mod infer;
+mod labels;
 mod oblige;
 mod offer;
 mod settle;
@@ -18,6 +19,7 @@ mod solve;
 mod text;
 mod ty;
 
+pub use labels::Labels;
 pub use oblige::{Fact, Goal, ObKind, Obligation};
 pub use offer::{Offer, members_of};
 pub use settle::{Owned, settle, settle_owned};
@@ -46,6 +48,11 @@ pub fn infer_and_settle(prog: &mut Program) -> (Typed, Vec<Diag>) {
         settle(prog, &mut typed);
     }
     (typed, errors)
+}
+
+/// The labels of every value of a program that types, and where one goes to a place that does not say its label.
+pub fn labels(prog: &Program, typed: &Typed) -> (Labels, Vec<Diag>) {
+    labels::labels(prog, typed)
 }
 
 /// What typing learned, by expression.
@@ -167,6 +174,7 @@ pub enum ElseKind {
 pub struct Checked {
     pub prog: Program,
     pub typed: Typed,
+    pub labels: Labels,
     found: OnceLock<Box<dyn Any + Send + Sync>>,
 }
 
@@ -177,8 +185,8 @@ impl Borrow<Program> for Checked {
 }
 
 impl Checked {
-    pub fn new(prog: Program, typed: Typed) -> Checked {
-        Checked { prog, typed, found: OnceLock::new() }
+    pub fn new(prog: Program, typed: Typed, labels: Labels) -> Checked {
+        Checked { prog, typed, labels, found: OnceLock::new() }
     }
 
     /// What whoever runs the program finds out and keeps with it, so that nobody has to do it again. It is of the type
@@ -190,6 +198,10 @@ impl Checked {
     /// `prog` with its types, none of the other rules of the check stage applied: for the test of a later one.
     pub fn typed(mut prog: Program) -> Result<Checked, Vec<Diag>> {
         let (typed, errors) = infer_and_settle(&mut prog);
-        if errors.is_empty() { Ok(Checked::new(prog, typed)) } else { Err(errors) }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        let (labels, errors) = labels::labels(&prog, &typed);
+        if errors.is_empty() { Ok(Checked::new(prog, typed, labels)) } else { Err(errors) }
     }
 }

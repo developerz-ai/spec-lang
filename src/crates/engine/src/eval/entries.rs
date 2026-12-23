@@ -3,7 +3,7 @@
 
 use super::Env;
 use super::place::Key;
-use crate::display::show;
+use crate::display::show_as;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
@@ -25,7 +25,7 @@ impl<'p> Interp<'p> {
     pub(crate) fn named_body(&mut self, env: &mut Env, r: &'p RuleDecl) -> Halted<Value> {
         let names = self.names(env, r)?;
         let callers = std::mem::replace(&mut self.names, names);
-        let gave = self.body(env, &r.info, &r.body);
+        let gave = self.body(env, &r.info, &r.params, &r.body);
         self.names = callers;
         gave
     }
@@ -96,16 +96,22 @@ impl<'p> Interp<'p> {
         if of.clone().any(|name| path.starts_with(name)) {
             return Ok(());
         }
-        let state = &self.prog.state(asked.state).info.name;
+        let p = self.prog;
+        let d = p.state(asked.state);
+        let state = &d.info.name;
+        // The keys come from the arguments of the call, or stand at the write, where its place has their labels.
+        let given = asked.through.map_or(&[][..], |r| &p.rule(r).params);
+        let of_place = self.labels.at(at).join(p.labels_of(&d.info.labels, &d.ty));
+        let labels = given.iter().fold(of_place, |out, x| out.join(self.labels.at(x.span)));
         let shown = |path: &[Key]| {
             let step = |k: &Key| match k {
                 Key::Field(f) => format!(".{f}"),
-                Key::Index(k) => format!("[{}]", show(self.prog, k)),
+                Key::Index(k) => format!("[{}]", show_as(p, labels, k)),
             };
             format!("{state}{}", path.iter().map(step).collect::<String>())
         };
         let named = of.by_ref().map(|name| shown(name)).collect::<Vec<_>>().join(", ");
         let what = format!("a write to `{}`, which the rule's `@uses` does not name", shown(path));
-        Err(Diag::error("E-CLAIM", at, what).with_expected(named, shown(path)).into())
+        Err(Diag::error("E-CLAIM", at, what).with_sides(named, shown(path)).into())
     }
 }

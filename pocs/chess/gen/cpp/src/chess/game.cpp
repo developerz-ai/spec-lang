@@ -36,7 +36,7 @@ slg_program::chess::ending::Verdict verdict(program::Machine& ctx) {
   if (!ctx.world.claimed.has_value()) {
     return slg_program::chess::ending::judge(slg_program::chess::game::line(ctx));
   }
-  rt::no_arm(rt::str(ctx.world.claimed));
+  rt::no_arm();
 }
 
 // what the side to move may play; nothing once the game is over

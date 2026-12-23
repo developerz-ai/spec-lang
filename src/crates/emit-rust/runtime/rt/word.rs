@@ -5,7 +5,7 @@ use super::{Int, R, Show, stop};
 
 /// `u8(n)`: `n` fits, or the claim is broken.
 pub fn fit<W: TryFrom<Int>>(n: Int) -> R<W> {
-    W::try_from(n).map_err(|_| stop("E-CLAIM", format!("{n} does not fit in {}", std::any::type_name::<W>())))
+    W::try_from(n).map_err(|_| stop("E-CLAIM", format!("a number that does not fit in {}", std::any::type_name::<W>())))
 }
 
 /// How many bits a word of `width` is moved by; none or as many as it has stops `E-CLAIM`.

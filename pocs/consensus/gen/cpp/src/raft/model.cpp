@@ -181,7 +181,7 @@ bool agrees(const rt::List<slg_program::raft::model::Entry>& log, const slg_prog
   if (!subject.has_value()) {
     return false;
   }
-  rt::no_arm(rt::str(subject));
+  rt::no_arm();
 }
 
 // the latest configuration in the log counts, committed or not (D§4.1)
@@ -197,7 +197,7 @@ rt::Set<slg_program::raft::model::ServerNo> members(const rt::List<slg_program::
       latest = of;
     } else if (std::holds_alternative<slg_program::raft::model::What::Put>(e.what.alt)) {
     } else {
-      rt::no_arm(rt::str(e.what));
+      rt::no_arm();
     }
   }
   return latest;

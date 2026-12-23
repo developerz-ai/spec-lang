@@ -13,7 +13,7 @@ pub fn values(program: Checked, index: &Index, store: &Store) -> Result<Checked,
     let key = key(&program, index);
     let from = [b"values".as_slice(), &key.0];
     if let Some(starts) = store.known(&from).as_ref().and_then(Json::as_bool) {
-        Interp::told(&program, starts);
+        Interp::tell_starts(&program, starts);
         return Ok(program);
     }
     let program = check_values(program)?;

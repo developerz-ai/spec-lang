@@ -41,7 +41,7 @@ module Spec
     end
 
     def clamp(number, lo, hi)
-      Spec.stop!("E-TYPE-MISMATCH", "a clamp from #{text(lo)} to #{text(hi)}, which is below it") if lo > hi
+      Spec.stop!("E-TYPE-MISMATCH", "a clamp whose upper end is below its lower: #{Spec.said("#{text(lo)} and #{text(hi)}")}") if lo > hi
       number.clamp(lo, hi)
     end
 

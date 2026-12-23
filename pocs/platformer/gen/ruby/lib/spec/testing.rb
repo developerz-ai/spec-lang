@@ -34,7 +34,7 @@ module Spec
       wanted = yield
       return if !got.is_a?(Failure) && same?(got, wanted)
 
-      raise CheckFailed, "the step gave #{Spec.show(got, type)}, expected #{Spec.show(wanted, type)}"
+      raise CheckFailed, Spec.said("the step gave #{Spec.show(got, type)}, expected #{Spec.show(wanted, type)}")
     end
 
     # `subject -> fail Name;`: the step must be refused by that name, and with that data when data is given.
@@ -43,7 +43,7 @@ module Spec
       data = block_given? ? yield : []
       return if refused?(got, name, data)
 
-      raise CheckFailed, "the step gave #{Spec.show(got, type)}, expected #{Spec.show(Failure.new(name, data))}"
+      raise CheckFailed, Spec.said("the step gave #{Spec.show(got, type)}, expected #{Spec.show(Failure.new(name, data))}")
     end
 
     # The one NaN is one object, which Ruby's `==` does not find equal to itself.

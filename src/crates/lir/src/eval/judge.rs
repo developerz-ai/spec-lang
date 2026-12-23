@@ -6,6 +6,10 @@ use super::value::Value;
 use crate::node::{Expr, ExprKind, Logic};
 use crate::prim::Prim;
 use spec_lang_diag::{Seen, Was};
+use spec_lang_syntax::Span;
+
+/// A value and what in the source it is of.
+type Told<'l> = (Span, Value<'l>);
 
 impl<'l> Machine<'l> {
     /// Whether `e` holds. When that is as `told`, what made it so is added to `seen`.
@@ -14,7 +18,7 @@ impl<'l> Machine<'l> {
         env: &mut Env<'l>,
         e: &'l Expr,
         told: bool,
-        seen: &mut Vec<Seen<Value<'l>>>,
+        seen: &mut Vec<Seen<Told<'l>>>,
     ) -> Halted<'l, bool> {
         let before = seen.len();
         self.tick(e.span)?;
@@ -32,7 +36,7 @@ impl<'l> Machine<'l> {
         env: &mut Env<'l>,
         e: &'l Expr,
         told: bool,
-        seen: &mut Vec<Seen<Value<'l>>>,
+        seen: &mut Vec<Seen<Told<'l>>>,
     ) -> Halted<'l, bool> {
         let v = match &e.kind {
             ExprKind::Prim { op: Prim::Not, args, .. } if args.len() == 1 => {
@@ -51,7 +55,8 @@ impl<'l> Machine<'l> {
                     if holds == told
                         && let Some(sign) = op.sign()
                     {
-                        let was = Was::Compared { left: left.clone(), sign, right: right.clone() };
+                        let [left, right] = [left, right].map(|(at, v)| (at, v.clone()));
+                        let was = Was::Compared { left, sign, right };
                         seen.push(Seen { part: e.span, was });
                     }
                 });
@@ -60,11 +65,12 @@ impl<'l> Machine<'l> {
                 let v = self.eval(env, value)?;
                 let holds = self.is(env, &v, pat)?;
                 if holds == told {
-                    seen.push(Seen { part: e.span, was: Was::LookedAt(v) });
+                    seen.push(Seen { part: e.span, was: Was::LookedAt((value.span, v)) });
                 }
                 return Ok(holds);
             }
             ExprKind::Prim { op: op @ (Prim::ListAll | Prim::ListAny), args, .. } => {
+                let from = args.first().map_or(e.span, |a| a.span);
                 let args = self.eval_all(env, args)?;
                 let items = args.first().cloned();
                 let v = self.apply_prim(*op, args, e.span)?;
@@ -74,7 +80,7 @@ impl<'l> Machine<'l> {
                     && let Some(Value::List(xs)) = items
                     && let Some(item) = xs.get(self.stopped)
                 {
-                    let was = Was::Item { item: item.clone(), holds: *op == Prim::ListAny };
+                    let was = Was::Item { item: (from, item.clone()), holds: *op == Prim::ListAny };
                     seen.push(Seen { part: e.span, was });
                 }
                 v

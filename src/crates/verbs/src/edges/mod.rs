@@ -10,13 +10,13 @@ mod points;
 mod table;
 mod tell;
 
-use crate::Loaded;
 use crate::test::declarations;
+use crate::{Loaded, gave};
 use look::{Look, Shown, Sides};
 pub use points::Kind;
 use points::{Point, points};
 use spec_lang_engine::Value;
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::{show, show_state};
 use spec_lang_ir::*;
 use spec_lang_testing::Config;
 use spec_lang_types::Checked;
@@ -34,6 +34,8 @@ pub struct Edges {
     pub part_of: Option<String>,
     /// The states of other modules without which some of the calls are not made: no test beside it can give them.
     pub out_of_reach: Vec<String>,
+    /// How many of the calls have a `@pii` or a `@secret` value: they are not in the table either.
+    pub hidden: usize,
     /// The calls it began from, and what they were drawn with.
     pub runs: u32,
     pub seed: u64,
@@ -98,11 +100,12 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
     let look = Look::of(program, d, params, config).map_err(|d| d.message)?;
     let (sides, runs) = look.sides(program, &points, config);
     let shown = told(&points, &sides);
+    let reply = gave::labels(program, d);
     let call = |s: &Shown| Call {
         asks: table::call(p, d, &s.case.args),
-        gives: s.gave.text(p),
+        gives: s.gave.text(p, reply),
         now: s.case.now.as_ref().filter(|now| **now != Value::Time(0)).map(|now| show(p, now)),
-        world: look.world(&s.case).into_iter().map(|(s, v)| (table::state(p, d, s), show(p, v))).collect(),
+        world: look.world(&s.case).into_iter().map(|(s, v)| (table::state(p, d, s), show_state(p, s, v))).collect(),
     };
     let choice = |i: &usize| {
         let (point, sides) = (&points[*i], &sides[*i]);
@@ -117,15 +120,16 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
     };
     let part_of = p.part_of(d);
     let rows = if part_of.is_some() { Vec::new() } else { rows_of(&shown, &sides) };
-    let (table, out_of_reach) = table::of(p, d, params, &rows, &|case| look.world(case));
+    let table = table::of(p, d, params, reply, &rows, &|case| look.world(case));
     Ok(Edges {
         decl: p.qualified(p.info(d)),
         kind: p.kind_of(d),
         at: p.location(p.info(d).span).to_string(),
         choices: shown.iter().map(choice).collect(),
-        table,
+        table: table.texts,
         part_of,
-        out_of_reach,
+        out_of_reach: table.out_of_reach,
+        hidden: table.hidden,
         runs,
         seed: config.seed,
     })

@@ -45,7 +45,16 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
             Command {
                 name: "test",
                 help: include_str!("help/test.txt"),
-                switches: &["--json", "--stream", "--digests", "--no-cache", "--watch", "--mutate", "--coverage"],
+                switches: &[
+                    "--json",
+                    "--stream",
+                    "--digests",
+                    "--no-cache",
+                    "--no-mends",
+                    "--watch",
+                    "--mutate",
+                    "--coverage",
+                ],
                 options: &[&SAMPLING, &["--deny", "--since", "--seeds", "--on", "--find", "--in", "--replay"]],
                 run: test_cmd::run,
             },

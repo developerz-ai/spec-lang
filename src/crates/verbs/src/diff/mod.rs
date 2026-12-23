@@ -32,7 +32,7 @@ use look::{Found, Looked, callable, look, study, trace};
 use pair::Pairs;
 use smaller::smallest;
 use spec_lang_diag::Diag;
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::{show, show_as, show_state};
 use spec_lang_ident::DeclEntry;
 use spec_lang_ir::*;
 use spec_lang_testing::Config;
@@ -250,14 +250,19 @@ fn compare(duo: &mut Duo<'_>, item: &Item<'_>, config: Config) -> Compared {
         (DeclRef::Const(a), DeclRef::Const(b)) => {
             let of = |w: Which, e: &Expr| duo.interp(w).ok()?.eval_closed(e).ok();
             let values = [of(Which::Old, &p.constant(a).value), of(Which::New, &q.constant(b).value)];
-            match there(duo, &values, "is ") {
+            match there(duo, [DeclRef::Const(a), DeclRef::Const(b)], &values, "is ") {
                 Ok(witnesses) => Compared { witnesses, runs: 1, ..Compared::new(is) },
                 Err(why) => Compared::not(is, why),
             }
         }
         (DeclRef::State(a), DeclRef::State(b)) => {
             let at_first = |w: Which, s: StateId| duo.interp(w).ok()?.world.states.get(s.index()).cloned();
-            let begins = there(duo, &[at_first(Which::Old, a), at_first(Which::New, b)], "begins as ");
+            let begins = there(
+                duo,
+                [DeclRef::State(a), DeclRef::State(b)],
+                &[at_first(Which::Old, a), at_first(Which::New, b)],
+                "begins as ",
+            );
             let (a, b) = (p.state(a), q.state(b));
             let mut compared = taken(duo, [&a.ty, &b.ty], is, item.entry.r, config);
             compared.runs += 1;
@@ -304,12 +309,13 @@ fn params_said(p: &Program, old: &[Param], q: &Program, new: &[Param]) -> Vec<St
 
 /// A type, or what a state may hold.
 fn taken(duo: &Duo<'_>, types: [&Ty; 2], is: Named, d: DeclRef, config: Config) -> Compared {
-    let at = duo.pairs.program(Which::New).info(d).name_span;
-    let values::Taken { only, runs, why } = values::taken(duo, types, &is.decl, at, config);
+    let DeclInfo { name_span: at, labels: on, .. } = duo.pairs.program(Which::New).info(d);
+    let values::Taken { only, runs, why } = values::taken(duo, types, &is.decl, *at, config);
     let witness = |x: &values::Only| {
         let not = x.why.as_ref().map_or_else(|| "not allowed".to_string(), |why| format!("not allowed: {why}"));
         let (old, new) = if x.side == Which::Old { ("allowed".into(), not) } else { (not, "allowed".into()) };
-        Witness { asks: show(duo.pairs.program(x.side), &x.v), old, new, ..Witness::default() }
+        let labels = duo.pairs.program(x.side).labels_of(on, types[x.side.i()]);
+        Witness { asks: show_as(duo.pairs.program(x.side), labels, &x.v), old, new, ..Witness::default() }
     };
     let witnesses = only.iter().map(witness).collect();
     let why = if runs == 0 { why } else { None };
@@ -317,14 +323,19 @@ fn taken(duo: &Duo<'_>, types: [&Ty; 2], is: Named, d: DeclRef, config: Config) 
 }
 
 /// What is simply there, on each side.
-fn there(duo: &Duo<'_>, values: &[Option<spec_lang_engine::Value>; 2], asks: &str) -> Result<Vec<Witness>, String> {
+fn there(
+    duo: &Duo<'_>,
+    [d, e]: [DeclRef; 2],
+    values: &[Option<spec_lang_engine::Value>; 2],
+    asks: &str,
+) -> Result<Vec<Witness>, String> {
     let [Some(a), Some(b)] = values else { return Err("its value stops with an error".into()) };
     let shared = |w: Which, v| duo.shapes.shared(w, v).map_err(|why| why.0);
     if shared(Which::Old, a)? == shared(Which::New, b)? {
         return Ok(Vec::new());
     }
-    let [p, q] = duo.pairs.programs;
-    Ok(vec![Witness { asks: asks.trim().into(), old: show(p, a), new: show(q, b), ..Witness::default() }])
+    let (old, new) = (duo.standing(Which::Old, d, a), duo.standing(Which::New, e, b));
+    Ok(vec![Witness { asks: asks.trim().into(), old, new, ..Witness::default() }])
 }
 
 fn witness(duo: &Duo<'_>, f: &Found) -> Witness {
@@ -345,13 +356,13 @@ fn witness(duo: &Duo<'_>, f: &Found) -> Witness {
         given: calls(&f.case.given),
         after: calls(&f.case.before),
         now: (f.case.now != 0).then(|| show(q, &spec_lang_engine::Value::Time(f.case.now))),
-        world: states.map(|(s, (v, _))| (s.info.name.clone(), show(q, v))).collect(),
+        world: states.map(|(s, (v, _))| (s.info.name.clone(), show_state(q, s, v))).collect(),
         drawn: f.case.world.is_some(),
         trace: if let ask::Asks::Law { calls: all, .. } = &f.case.asks { calls(all) } else { Vec::new() },
         was: Some(was).filter(|was| *was != asks),
         asks,
-        old: duo.text(Which::Old, &f.apart.gave[0]),
-        new: duo.text(Which::New, &f.apart.gave[1]),
+        old: duo.text(Which::Old, duo.gives(Which::Old, &f.case), &f.apart.gave[0]),
+        new: duo.text(Which::New, duo.gives(Which::New, &f.case), &f.apart.gave[1]),
         differs: f.apart.differs.iter().map(|d| (d.what.clone(), d.old.clone(), d.new.clone())).collect(),
     }
 }

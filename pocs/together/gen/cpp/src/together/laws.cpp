@@ -40,7 +40,7 @@ bool match_act(const rt::List<slg_program::together::model::Change>& log,
       return it.name.no == no && std::holds_alternative<slg_program::together::model::Act::Edit>(it.act.alt);
     });
   }
-  rt::no_arm(rt::str(a));
+  rt::no_arm();
 }
 
 // fn together.laws.typed_it (together/laws.slg:35)
@@ -55,7 +55,7 @@ bool typed_it(const slg_program::together::model::Change& c, const slg_program::
   if (std::holds_alternative<slg_program::together::model::Act::Redo>(c.act.alt)) {
     return false;
   }
-  rt::no_arm(rt::str(c.act));
+  rt::no_arm();
 }
 
 // fn together.laws.typed_by (together/laws.slg:66)
@@ -71,7 +71,7 @@ rt::Text typed_by(const slg_program::together::model::Change& c) {
   if (std::holds_alternative<slg_program::together::model::Act::Redo>(c.act.alt)) {
     return ""s;
   }
-  rt::no_arm(rt::str(c.act));
+  rt::no_arm();
 }
 
 // fn together.laws.is_from (together/laws.slg:72)
@@ -96,7 +96,7 @@ bool is_from(const slg_program::together::model::Cell& c, const slg_program::tog
     if (std::holds_alternative<slg_program::together::model::Act::Redo>(change.act.alt)) {
       return false;
     }
-    rt::no_arm(rt::str(change.act));
+    rt::no_arm();
   }();
 }
 
@@ -135,7 +135,7 @@ rt::List<slg_program::together::model::Key> erased_in(const slg_program::togethe
   if (std::holds_alternative<slg_program::together::model::Act::Redo>(c.act.alt)) {
     return rt::List<slg_program::together::model::Key>{};
   }
-  rt::no_arm(rt::str(c.act));
+  rt::no_arm();
 }
 
 // the edits whose last word is that they are undone
@@ -153,7 +153,7 @@ rt::Set<slg_program::together::model::Name> undone(const rt::List<slg_program::t
       const auto no = std::get<slg_program::together::model::Act::Redo>(c.act.alt).no;
       gone.erase(rt::checked(slg_program::together::model::Name{.by = c.name.by, .no = no}));
     } else {
-      rt::no_arm(rt::str(c.act));
+      rt::no_arm();
     }
   }
   return gone;
@@ -254,7 +254,7 @@ rt::Int start_of(const rt::List<slg_program::together::model::Cell>& line,
   if (!key.has_value()) {
     return -1_i;
   }
-  rt::no_arm(rt::str(key));
+  rt::no_arm();
 }
 
 // typed behind `from`, or behind something that was, and so on

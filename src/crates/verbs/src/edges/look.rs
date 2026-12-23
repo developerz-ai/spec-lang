@@ -6,7 +6,7 @@ use crate::gave::{EACH, Gave, Kind as How, made};
 use crate::less::{instead, is_simple, less};
 use crate::numbers::steps;
 use spec_lang_diag::Diag;
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::exact;
 use spec_lang_engine::watch::{Allowance, Came};
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::*;
@@ -245,7 +245,7 @@ impl<'p> Look<'p> {
     fn size(&self, case: &Case) -> (usize, String) {
         let world = self.world(case).into_iter().map(|(_, v)| v);
         let now = case.now.iter().filter(|now| **now != Value::Time(0));
-        let text: String = case.args.iter().chain(now).chain(world).map(|v| show(self.p, v)).collect();
+        let text: String = case.args.iter().chain(now).chain(world).map(|v| exact(self.p, v)).collect();
         let text = text.replace("true", "truth");
         (text.len(), text)
     }

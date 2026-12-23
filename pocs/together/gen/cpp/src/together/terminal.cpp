@@ -17,7 +17,7 @@ slg_program::together::desk::Desk here(program::Machine& ctx) {
     if (!ctx.world.mine.has_value()) {
       return rt::fail("NotOpen");
     }
-    rt::no_arm(rt::str(ctx.world.mine));
+    rt::no_arm();
   }();
   rt::claim(valid(result), "the result");
   return result;

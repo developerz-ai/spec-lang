@@ -38,7 +38,7 @@ module Spec
     when Sum::Constant then a.spec_tag <=> b.spec_tag
     when ::Range then compare_items([a.begin, a.end, a.exclude_end? ? 0 : 1], [b.begin, b.end, b.exclude_end? ? 0 : 1])
     when Failure then compare_items([a.name, a.data], [b.name, b.data])
-    else Spec.stop!("E-TYPE-MISMATCH", "#{show(a)} has no order")
+    else Spec.stop!("E-TYPE-MISMATCH", "#{said(show(a))} has no order")
     end
   end
 

@@ -73,7 +73,7 @@ rt::Text trouble_text(const slg_program::sheet::value_::Trouble& t) {
                  " > "s);
     return rt::concat({"#CIRC! ", way});
   }
-  rt::no_arm(rt::str(t));
+  rt::no_arm();
 }
 
 // fn sheet.value.flag_text (sheet/value.slg:29)
@@ -103,7 +103,7 @@ rt::Text text(const slg_program::sheet::value_::Value& v) {
     const auto t = std::get<slg_program::sheet::value_::Value::Bad>(v.alt).is;
     return slg_program::sheet::value_::trouble_text(t);
   }
-  rt::no_arm(rt::str(v));
+  rt::no_arm();
 }
 
 }  // namespace slg_program::sheet::value_
