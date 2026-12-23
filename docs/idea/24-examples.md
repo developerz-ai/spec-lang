@@ -164,7 +164,7 @@ A page is a value ([015](../decisions/015-a-page-is-a-value.md)), and so is what
 
 What laws over presses are for: take the line with `NoTitle` out, and the law of every entity, that a new row changes no other, finds it. On its way it presses `Create("")`, which breaks the claim of `create`: whoever sends the form empty would meet a crash and no answer.
 
-Refused today: `@tenant`, the types `Date` and `Text[1..=200]`, and `User`, which the program does not declare. With `Time`, a `where` and `@access(true)` in their places its tests and laws pass in the engine. No target prints `@post`; without it the program runs as Rust, TypeScript and Ruby too: [`vocab-web-todo`](../../src/corpus/vocab-web-todo/todo.slg).
+Refused today: `@tenant`, the type `Date`, and `User`, which the program does not declare. Without the first, and with `Time` and `@access(true)` in place of the others, its tests and laws pass in the engine. No target prints `@post`; without it the program runs as Rust, TypeScript and Ruby too: [`vocab-web-todo`](../../src/corpus/vocab-web-todo/todo.slg).
 
 ## Webhooks: tasks, retries, signing
 
