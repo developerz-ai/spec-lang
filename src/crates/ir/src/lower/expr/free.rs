@@ -5,7 +5,6 @@ use crate::expr::{Expr, ExprKind};
 use crate::ids::DeclRef;
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
-use crate::lower::names::{Core, Named};
 use crate::lower::scope::Binding;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
@@ -42,14 +41,6 @@ impl Lowerer {
         span: Span,
     ) -> R<Option<Expr>> {
         let AK::Field(of, op) = &callee.kind else { return Ok(None) };
-        if let AK::Name(n) = &of.kind
-            && let Ok(Named::Core(Core::Id)) = self.resolve(cx, n, of.span)
-        {
-            return Err(IrError::unsupported(
-                span,
-                format!("`Id.{}(..)`: no program asks the world for an id", op.name),
-            ));
-        }
         match self.binding_of(cx, of) {
             Some(Ok(Binding::Decl(DeclRef::Event(e)))) => self.lower_emit(cx, e, op, args, span).map(Some),
             Some(Ok(Binding::Decl(DeclRef::Rule(r)))) => self.lower_start(cx, r, op, args, span).map(Some),

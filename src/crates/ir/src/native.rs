@@ -88,7 +88,7 @@ impl EngineOp {
         use EngineOp::*;
         let clock = matches!(self, ClockNow | ClockAt | ClockAdvance);
         let faults = matches!(self, StoreConflict | NetDrop | NetDuplicate | Crash);
-        clock || faults || matches!(self, RandomInt | RandomSeed | TasksDrain | TasksDead)
+        clock || faults || matches!(self, IdFresh | RandomInt | RandomSeed | TasksDrain | TasksDead)
     }
 }
 

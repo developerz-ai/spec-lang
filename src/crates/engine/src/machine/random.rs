@@ -20,6 +20,16 @@ impl Interp<'_> {
     /// `Id.fresh()`, `random.int(r)`, `random.token()`, `random.seed(n)`.
     pub(crate) fn random(&mut self, op: EngineOp, args: Vec<Value>, span: Span) -> Halted<Value> {
         match (op, args.as_slice()) {
+            (EngineOp::IdFresh, []) => {
+                let drawn = &mut Rc::make_mut(&mut self.world.flight).drawn;
+                if drawn.ids >= 1 << 32 {
+                    return Err(Diag::error("E-RUNTIME", span, "2^32 fresh ids were taken").into());
+                }
+                // Above every id that a test writes by hand, and in no order.
+                let mixed = (drawn.ids ^ (drawn.seed & 0xFFFF_FFFF)).wrapping_mul(0x9E37_79B1) & 0xFFFF_FFFF;
+                drawn.ids += 1;
+                Ok(Value::Id(i128::from((1_u64 << 32) + mixed)))
+            }
             (EngineOp::RandomInt, [Value::Range(r)]) => match (&r.lo, &r.hi) {
                 (Value::Int(lo), Value::Int(hi)) if r.holds(&r.lo) => {
                     let hi = if r.inclusive { *hi } else { *hi - 1 };

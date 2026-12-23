@@ -85,7 +85,7 @@ struct Infer<'p> {
     errors_named: Option<BTreeSet<String>>,
     /// Every use of a generic declaration. What its parameters stand for is known at the end.
     instances: Vec<Instance<'p>>,
-    /// Each `Id(1)`, what it is of, and the declaration it stands in.
+    /// Each `Id(1)` and `Id.fresh()`, what it is of, and the declaration it stands in.
     ids: Vec<(Span, Type, String)>,
     /// Every `match`. Whether its arms are enough is known when its value's type is.
     matches: Vec<Arms<'p>>,
@@ -104,7 +104,7 @@ impl<'p> Infer<'p> {
             if is_new && !errors.iter().any(|d: &Diag| d.decl.as_ref() == Some(&decl)) {
                 errors.push(
                     Diag::error("E-TYPE-AMBIG", span, "nothing here says what this is an id of")
-                        .with_note("write its type: `let ana: Id[User] = Id(1);`")
+                        .with_note(format!("write its type: `let ana: Id[User] = {};`", p.snippet(span)))
                         .with_decl(decl),
                 );
             }

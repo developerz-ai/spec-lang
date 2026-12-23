@@ -48,8 +48,12 @@ impl<'p> Body<'_, 'p> {
                 let Some(op) = p.effect_op(e) else {
                     return self.unsupported(span, "an operation its handler does not have");
                 };
-                self.args(args, params(&op.name, op.params.as_deref().unwrap_or_default()), &[], span);
-                op.result.as_ref().map_or(Type::Unit, |t| erase(p, t, &[]))
+                // Only core has an operation with type parameters: `Id.fresh() -> Id[T]`.
+                let own: Vec<Type> = op.generics.iter().map(|_| self.fresh()).collect();
+                own.iter().for_each(|of| self.it.ids.push((span, of.clone(), p.qualified(self.decl))));
+                let own: Vec<TypeArg> = own.into_iter().map(TypeArg::Ty).collect();
+                self.args(args, params(&op.name, op.params.as_deref().unwrap_or_default()), &own, span);
+                op.result.as_ref().map_or(Type::Unit, |t| erase(p, t, &own))
             }
             Callee::Word(word) | Callee::OnType(word, OnType::Wrap) => {
                 for x in args.iter().flatten() {

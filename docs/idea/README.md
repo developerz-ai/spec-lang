@@ -118,7 +118,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `/` on `Int` | refused | E-OPEN/division |
 | `now()`, `clock.at`, `clock.advance`; TypeScript prints them, the other printers refuse them | yes | world-clock |
 | `Id[T]`, `Id(1)` in tests and constants | yes | types-ids |
-| `Id.fresh()` | refused | E-UNSUPPORTED/id-fresh |
+| `Id.fresh()`; every target refuses it | yes | world-ids |
 | `random.int`, `random.seed`, and in a test `store.conflict`; C++ refuses them | yes | world-random |
 | `random.token` | refused | E-UNSUPPORTED/core-token |
 | `Decimal` `Decimal[2]` `Money[USD]`, `split`, `round(half_even)`, `19%` | yes | num-money |

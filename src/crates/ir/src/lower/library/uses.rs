@@ -6,7 +6,7 @@ use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::core::CORE;
 use crate::lower::cx::{BodyKind, Cx, R};
-use crate::lower::names::{Named, nearest};
+use crate::lower::names::{Core, Named, nearest};
 use crate::lower::note::core_notes;
 use crate::lower::scope::{Binding, LookupError};
 use crate::names::NameTarget;
@@ -30,7 +30,10 @@ impl Lowerer {
         let AK::Name(h) = &recv.kind else { return Ok(None) };
         let visible = match self.resolve(cx, h, recv.span) {
             Ok(Named::Bind(Binding::Decl(DeclRef::Handler(own)))) => Some(own),
-            Err(LookupError::Unknown) => self.visible_handler(self.home(cx.module, recv.span), h, recv.span)?,
+            // `Id` is a type and a handler of core.
+            Err(LookupError::Unknown) | Ok(Named::Core(Core::Id)) => {
+                self.visible_handler(self.home(cx.module, recv.span), h, recv.span)?
+            }
             // The module `mail` and the handler `mail` it declares: what one does not have is of the other.
             Ok(Named::Bind(Binding::Module(m))) => {
                 let handler = self.visible_handler(self.home(cx.module, recv.span), h, recv.span)?;
