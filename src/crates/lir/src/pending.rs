@@ -315,6 +315,11 @@ pub fn date_prims(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| p.name().starts_with("date."))
 }
 
+/// `url.*`.
+pub fn url_prims(lir: &Lir) -> Vec<Diag> {
+    prims(lir, |p| p.name().starts_with("url."))
+}
+
 /// `array.*`.
 pub fn array_prims(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| p.name().starts_with("array."))

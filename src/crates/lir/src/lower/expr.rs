@@ -94,6 +94,7 @@ impl<'p> Code<'_, 'p> {
             K::Text(t) => ExprKind::Text(t.clone()),
             K::Lit(ir::Lit::Bytes(bytes)) => ExprKind::Bytes(bytes.clone()),
             K::Lit(ir::Lit::Date(day)) => ExprKind::Int(day.days()),
+            K::Lit(ir::Lit::Url(t)) => ExprKind::Text(t.clone()),
             K::Interp(parts) => {
                 let mut out = Vec::new();
                 for p in parts {

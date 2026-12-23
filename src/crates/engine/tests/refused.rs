@@ -46,7 +46,7 @@ fn expressions(state: StateId) -> Vec<Expr> {
     let kinds = [
         ExprKind::Num(half),
         ExprKind::Quant(Box::new(one()), num::Dim::default()),
-        ExprKind::Lit(Lit::Url("https://a.example".into())),
+        ExprKind::Lit(Lit::Regex("^a+$".into())),
         call(Callee::Id),
         call(Callee::Token),
         call(Callee::OnType(Word::U8, OnType::OfBytes)),

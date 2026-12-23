@@ -320,7 +320,7 @@ fn part<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
 /// without data every value comes soon anyway.
 fn repeats(lir: &Lir, ty: &DTy) -> bool {
     match ty {
-        DTy::Text | DTy::Token | DTy::Where(..) | DTy::Len { .. } => true,
+        DTy::Text | DTy::Token | DTy::Url | DTy::Where(..) | DTy::Len { .. } => true,
         _ if is_number(ty) => true,
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(lir, of),
@@ -374,6 +374,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         DTy::Bool => Value::Bool(draw.rng.chance(1, 2)),
         DTy::Int => Value::Int(draw.int(lir)),
         DTy::Text => Value::text(&draw.text(lir)),
+        DTy::Url => Value::Url(draw::url(draw.rng, &draw.mentions.urls).as_str().into()),
         DTy::Token => Value::Token(draw.text(lir).as_str().into()),
         DTy::Range { lo, hi, inclusive } => {
             Value::Int(draw.range(*lo, last(*hi, *inclusive), |draw| draw.near_whole(lir)))
@@ -440,9 +441,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         }
         // Few, so that two are often one.
         DTy::Id(_) => Value::Id(draw.rng.between(1, 9)),
-        DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
-            return Err(new_type(ty).into());
-        }
+        DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => return Err(new_type(ty).into()),
         DTy::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
     })
 }

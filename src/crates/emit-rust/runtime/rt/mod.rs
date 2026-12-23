@@ -33,6 +33,7 @@ pub mod draw_amount;
 pub mod draw_date;
 pub mod draw_float;
 pub mod draw_time;
+pub mod draw_url;
 pub mod exact;
 pub mod float;
 pub mod id;

@@ -62,6 +62,7 @@ impl<'g, 'a> Gens<'g, 'a> {
             DTy::Bool => "return g.rng.chance(1, 2);".into(),
             DTy::Text => "return g.text();".into(),
             DTy::Token => "return rt::Token{g.text()};".into(),
+            DTy::Url => format!("return rt::test::draw_url(g.rng, g.mentions.of.{});", Pool::Addresses.member()),
             DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => format!("return {};", number(d, None).s),
             DTy::Time | DTy::Date => format!("return {};", number(d, None).s),
             DTy::Decimal { .. } | DTy::Exact | DTy::Float => format!("return {};", number(d, None).s),
@@ -135,7 +136,7 @@ impl<'g, 'a> Gens<'g, 'a> {
                 }
             },
             DTy::Id(_) => format!("return {ty}{{g.rng.between(rt::Int{{1}}, rt::Int{{9}})}};"),
-            DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
+            DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
                 format!("return {UNPRINTED};")
             }
             DTy::Trace(_) => "rt::stop(\"E-GEN\", \"no value of `Trace` can be drawn\");".into(),

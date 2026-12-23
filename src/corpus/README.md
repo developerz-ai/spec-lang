@@ -92,8 +92,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `draws-of-time` | 4 | what a seed draws of a `Time` and of ranges of one; its digests are worked out by `times.py` beside it |
 | `num-sizes` | 13 | the ends of a range type from constants: declared later, of another module, below zero, computed; the same constant in a type and in a body |
 | `draws-of-numbers` | 7 | what a seed draws of `Decimal`, `Decimal[s]`, `Money`, `Float`, ranges of the last two and machine words; its digests are worked out by `amounts.py` beside it |
+| `types-url` | 255 | a `Url`: its scheme, host, port, path, query and fragment, for the addresses of the URL standard's own test data that can be one; the host behind an `@`; as a text and as source, equality, a key; a guard and a claim over its parts; a hook that goes over `https` alone |
 | `types-date` | 109 | a `Date`: days after a day and between two, its year, month, day and weekday, by Python's calendar, above all around a February that is long, is not, or would be without the rule of 100; `<`, `sort`, a key; as a text and as source; a loan that is late |
 | `types-token` | 4 | a `Token`: made of a text in a test and a constant, kept in a state and in a record, given to a rule and compared, its text and its source, a key of a map; an invitation that takes the right one once and says the same of a wrong one as of none |
+| `draws-of-urls` | 3 | what a seed draws of a `Url`; its digests are worked out by `urls.py` beside it |
 | `draws-of-dates` | 3 | what a seed draws of a `Date`; its digests are worked out by `dates.py` beside it |
 | `draws-of-tokens` | 3 | what a seed draws of a `Token`; its digests are worked out by `tokens.py` beside it |
 | `draws-from-a-given` | 4 | what a seed draws of a law with a `@given`: nothing for the start, every trace is in that world, and what the law mentions leaves the start rules out; its digests are worked out by `given.py` beside it. The engine and the LIR evaluator alone run it |

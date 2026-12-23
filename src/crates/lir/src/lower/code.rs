@@ -201,6 +201,7 @@ impl Lowerer<'_> {
             Type::Tuple(ts) => LTy::Tuple(ts.iter().map(one).collect::<Option<_>>()?),
             Type::Time => LTy::Time,
             Type::Date => LTy::Date,
+            Type::Url => LTy::Url,
             Type::Bytes => LTy::Bytes,
             Type::Token => LTy::Token,
             Type::Word(w) => LTy::Word(*w),
@@ -219,7 +220,6 @@ impl Lowerer<'_> {
             Type::Never => LTy::Never,
             Type::Int(_)
             | Type::Regex
-            | Type::Url
             | Type::Data
             | Type::Brand(_)
             | Type::Atomic(_)

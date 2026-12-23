@@ -55,6 +55,11 @@ fn so_do_lengths_of_time() {
 }
 
 #[test]
+fn so_do_addresses() {
+    agree(drawn!("draws-of-urls"));
+}
+
+#[test]
 fn so_do_values_under_labels() {
     agree(drawn!("draws-of-labels"));
 }

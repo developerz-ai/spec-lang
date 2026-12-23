@@ -2803,6 +2803,60 @@ show	Token	"https://a.example/b?c=1"	"Token(\"https://a.example/b?c=1\")"
 print	Token	"https://a.example/b?c=1"	"https://a.example/b?c=1"
 show	Token	"x\"\\{\n"	"Token(\"x\\\"\\\\\\{\\n\")"
 print	Token	"x\"\\{\n"	"x\"\\{\n"
+url.scheme	"https://a.example/"	"https"
+url.host	"https://a.example/"	"a.example"
+url.port	"https://a.example/"	none
+url.path	"https://a.example/"	"/"
+url.query	"https://a.example/"	none
+url.fragment	"https://a.example/"	none
+url.scheme	"https://ada:pw@a.example:8443/x/y?q=1#z"	"https"
+url.host	"https://ada:pw@a.example:8443/x/y?q=1#z"	"a.example"
+url.port	"https://ada:pw@a.example:8443/x/y?q=1#z"	8443
+url.path	"https://ada:pw@a.example:8443/x/y?q=1#z"	"/x/y"
+url.query	"https://ada:pw@a.example:8443/x/y?q=1#z"	"q=1"
+url.fragment	"https://ada:pw@a.example:8443/x/y?q=1#z"	"z"
+url.scheme	"http://[2001:db8::1]:8080/"	"http"
+url.host	"http://[2001:db8::1]:8080/"	"[2001:db8::1]"
+url.port	"http://[2001:db8::1]:8080/"	8080
+url.path	"http://[2001:db8::1]:8080/"	"/"
+url.query	"http://[2001:db8::1]:8080/"	none
+url.fragment	"http://[2001:db8::1]:8080/"	none
+url.scheme	"http://[::1]/"	"http"
+url.host	"http://[::1]/"	"[::1]"
+url.port	"http://[::1]/"	none
+url.path	"http://[::1]/"	"/"
+url.query	"http://[::1]/"	none
+url.fragment	"http://[::1]/"	none
+url.scheme	"postgres://ada@db.example"	"postgres"
+url.host	"postgres://ada@db.example"	"db.example"
+url.port	"postgres://ada@db.example"	none
+url.path	"postgres://ada@db.example"	""
+url.query	"postgres://ada@db.example"	none
+url.fragment	"postgres://ada@db.example"	none
+url.scheme	"git://a.example:0?q#h"	"git"
+url.host	"git://a.example:0?q#h"	"a.example"
+url.port	"git://a.example:0?q#h"	0
+url.path	"git://a.example:0?q#h"	""
+url.query	"git://a.example:0?q#h"	"q"
+url.fragment	"git://a.example:0?q#h"	"h"
+url.scheme	"https://a.example//b//?#"	"https"
+url.host	"https://a.example//b//?#"	"a.example"
+url.port	"https://a.example//b//?#"	none
+url.path	"https://a.example//b//?#"	"//b//"
+url.query	"https://a.example//b//?#"	""
+url.fragment	"https://a.example//b//?#"	""
+url.scheme	"https://a.example/#a?b#c/d@e:1"	"https"
+url.host	"https://a.example/#a?b#c/d@e:1"	"a.example"
+url.port	"https://a.example/#a?b#c/d@e:1"	none
+url.path	"https://a.example/#a?b#c/d@e:1"	"/"
+url.query	"https://a.example/#a?b#c/d@e:1"	none
+url.fragment	"https://a.example/#a?b#c/d@e:1"	"a?b#c/d@e:1"
+url.scheme	"https://a.example/@b:1?c@d:2/?e://f"	"https"
+url.host	"https://a.example/@b:1?c@d:2/?e://f"	"a.example"
+url.port	"https://a.example/@b:1?c@d:2/?e://f"	none
+url.path	"https://a.example/@b:1?c@d:2/?e://f"	"/@b:1"
+url.query	"https://a.example/@b:1?c@d:2/?e://f"	"c@d:2/?e://f"
+url.fragment	"https://a.example/@b:1?c@d:2/?e://f"	none
 show	Bytes	0x	"b\"\""
 show	Bytes	0x616200	"b\"ab\\x00\""
 show	Bytes	0x225c0a090d7b7d	"b\"\\\"\\\\\\n\\t\\x0d{}\""

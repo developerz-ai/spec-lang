@@ -101,6 +101,10 @@ export class Draw implements Digits {
     this.drawn = new Sights(source.repeats);
   }
 
+  get mentions(): Mentioned {
+    return this.source.mentions;
+  }
+
   /** Whether a state of a start world stays as it is in the initial one. */
   keeps(): boolean {
     return this.rng.chance(1, 2);

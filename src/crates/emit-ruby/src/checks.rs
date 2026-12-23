@@ -175,8 +175,9 @@ fn mentions(g: &Gen<'_>, m: &Mentions) -> R<String> {
     };
     let times = more("times", m.times.iter().map(i128::to_string).collect());
     let dates = more("dates", m.dates.iter().map(|d| d.days().to_string()).collect());
+    let urls = more("urls", m.urls.iter().map(|t| code::string(t)).collect());
     let decimals = more("decimals", m.decimals.iter().map(|d| rational(d.num(), d.den())).collect());
-    let head = format!("SUITE.mentions([{}], [{}]{times}{dates}{decimals})", ints.join(", "), texts.join(", "));
+    let head = format!("SUITE.mentions([{}], [{}]{times}{dates}{urls}{decimals})", ints.join(", "), texts.join(", "));
     if consts.is_empty() {
         return Ok(head);
     }

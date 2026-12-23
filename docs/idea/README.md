@@ -165,7 +165,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `Time`: `90s`, `1.5h`, `t in 9h..<17h`, `t.div(1min, floor)` | yes | num-time |
 | `Float[m/s²]`, `3kg`, `9.81[m/s²]`, `4KiB`, `x ± 2%` | yes | num-units |
 | `Date`: `date"2026-12-23"`, `due + 3`, `late - due`, `<`, `due.weekday` | yes | types-date, draws-of-dates |
-| `re".."` `url".."` | refused | E-UNSUPPORTED/text-prefix |
+| `Url`: `url"https://a.example/x"`, `u.host`, `u.port`, `u.query` | yes | types-url, draws-of-urls |
+| a `Url` whose host is not ASCII or has `xn--`, or with a `\` in it | refused | E-UNSUPPORTED/url-host, E-UNSUPPORTED/url-backslash |
+| `re".."` | refused | E-UNSUPPORTED/text-prefix |
 | an escape that no text and no `Bytes` has: `"\q"`, `b"\q"` | refused | E-UNSUPPORTED/bytes-escape |
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |

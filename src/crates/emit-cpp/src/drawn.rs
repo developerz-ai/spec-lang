@@ -8,23 +8,25 @@ use spec_lang_lir::program::{CheckWhat, StateRole};
 use spec_lang_lir::{DTy, Info, Lir, TypeDef};
 use std::collections::BTreeSet;
 
-/// The numbers that are no `Int`, by what they lean on in a draw.
+/// What is neither an `Int` nor a `Text`, by what it leans on in a draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Pool {
     Lengths,
     Days,
     Amounts,
     Floats,
+    Addresses,
 }
 
 impl Pool {
-    /// That of the numbers of a declared type, whatever their unit.
+    /// That of the values of a declared type, a number whatever its unit.
     pub fn of(d: &DTy) -> Option<Pool> {
         match d {
             DTy::Time => Some(Pool::Lengths),
             DTy::Date => Some(Pool::Days),
             DTy::Decimal { .. } | DTy::Exact => Some(Pool::Amounts),
             DTy::Float => Some(Pool::Floats),
+            DTy::Url => Some(Pool::Addresses),
             DTy::Qty(of, _) | DTy::Between { of, .. } | DTy::FloatRange { of, .. } => Pool::of(of),
             _ => None,
         }
@@ -37,6 +39,7 @@ impl Pool {
             Pool::Days => "days",
             Pool::Amounts => "amounts",
             Pool::Floats => "floats",
+            Pool::Addresses => "addresses",
         }
     }
 
@@ -45,6 +48,7 @@ impl Pool {
             Pool::Lengths | Pool::Days => "rt::Int",
             Pool::Amounts => "rt::Exact",
             Pool::Floats => "rt::Float",
+            Pool::Addresses => "rt::Url",
         }
     }
 
@@ -54,6 +58,7 @@ impl Pool {
             Pool::Days => Family::DrawDate,
             Pool::Amounts => Family::DrawAmount,
             Pool::Floats => Family::DrawFloat,
+            Pool::Addresses => Family::DrawUrl,
         }
     }
 }
@@ -94,7 +99,7 @@ pub fn refused(lir: &Lir) -> Vec<Diag> {
     found
 }
 
-/// The kinds of number that the checks draw.
+/// The pools that the checks draw from.
 pub fn pools(lir: &Lir) -> BTreeSet<Pool> {
     let (mut pools, mut seen) = (BTreeSet::new(), BTreeSet::new());
     each(lir, &mut |_, t| pools_in(lir, t, &mut seen, &mut pools));
@@ -122,7 +127,6 @@ fn pools_in(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>, out: &mut BTreeSet<
 /// What in the type the runner cannot draw.
 fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static str> {
     match t {
-        DTy::Url => Some("Url"),
         DTy::Regex => Some("Regex"),
         DTy::Bytes => Some("Bytes"),
         DTy::Data => Some("Data"),

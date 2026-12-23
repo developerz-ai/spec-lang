@@ -62,6 +62,7 @@ const FORMS: &[(&str, Form)] = forms![
     rates,
     bytes_prims,
     date_prims,
+    url_prims,
     array_prims,
     matches_prim,
     range_has,

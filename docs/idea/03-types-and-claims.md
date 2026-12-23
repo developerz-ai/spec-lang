@@ -24,7 +24,7 @@ The subjects are not interchangeable: one run cannot refute a run-pair claim, an
 
 | In the core | In the library or a vocabulary | Excluded |
 |---|---|---|
-| carriers: `Bool`, `Int`, `u8 ... i64`, `Decimal`, `Money`, `Float`, `Time`, `Date`, `Text`, `Bytes`, `Token`, records, sums, functions, `List`, `Set`, `Map`, `Option`, `Id[T]`; the unit symbols a literal may carry, currencies included | vectors | type-level computation |
+| carriers: `Bool`, `Int`, `u8 ... i64`, `Decimal`, `Money`, `Float`, `Time`, `Date`, `Text`, `Bytes`, `Token`, `Url`, records, sums, functions, `List`, `Set`, `Map`, `Option`, `Id[T]`; the unit symbols a literal may carry, currencies included | vectors | type-level computation |
 | `where` claims; `@pre`, `@post`, `@guard`; `law`; `flow` | `entity`, `layout`, `system`, `controller` | full dependent types |
 | three grade algebras: group, lattice, ordered monoid; the labels `@pii`, `@secret`, `@tenant`; the budgets `@within`, `@alloc` | token and money budgets | inheritance |
 | effect rows, handlers | consistency levels, CRDT laws | implicit conversion, null, exceptions |

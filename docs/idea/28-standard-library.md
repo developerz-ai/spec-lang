@@ -145,6 +145,23 @@ A day of the Gregorian calendar, which counts back to days before it was in use 
 
 There is no "a month later". One month after 31 January is 28 February, 3 March or nothing, and each is right in some contract, so the program says which it means.
 
+## Url
+
+An address that says where something is: `url"https://a.example/x?y=1"`. It has a scheme and a host, and it is in the normal form of the [URL standard](https://url.spec.whatwg.org/), so two addresses are equal when they are the same text. A literal in another form is `E-CLAIM`, with the normal form as the edit: `url"HTTPS://A.example:443/x/../y"` is `url"https://a.example/y"`. What has no host, `mailto:a@b.example` or `file:///tmp`, is `E-CLAIM` too.
+
+| Signature | Fails | Means |
+|---|---|---|
+| `scheme -> Text` | - | `https`, without its `:` |
+| `host -> Text` | - | `a.example`, what stands behind a user and its `@`; `[::1]` with its brackets |
+| `port -> Option[Int]` | - | `none` where the address has none: `:443` of `https` is not part of the normal form |
+| `path -> Text` | - | `/x`; empty for `postgres://db.example`, whose scheme does not ask for one |
+| `query -> Option[Text]` | - | `y=1`; `Some("")` where the address ends in `?` |
+| `fragment -> Option[Text]` | - | what stands behind `#` |
+
+`"{u}"` is its text, and a `Url` can be a key. It has no `<` and no `+`: a program that joins texts to an address is one that somebody else's text can lead elsewhere. The parts are what is written, `%20` is not read as a space.
+
+Refused today: a host outside of ASCII and one with `xn--`, because which of them there are is in tables of Unicode that are not here, and one with a `\` in its query (both `E-UNSUPPORTED`); a user or a password as a part; and a `Url` from a `Text`. So a printed app neither takes one as an argument nor stores one, as with a `Date`.
+
 ## Text, Bytes
 
 | Signature | Fails | Means |

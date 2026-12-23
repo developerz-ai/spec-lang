@@ -517,6 +517,24 @@ test three_weeks = {
 }
 ```
 
+## `Url`
+
+> `url"https://a.example/x?y=1"` is a `Url`: an address with a host, in the one form that the URL standard gives it, so equal ones are one text. `u.scheme`, `u.host` and `u.path` are `Text`; `u.port`, `u.query` and `u.fragment` are there or `none`.
+
+```slg
+type Hook(to: Url, seen: Int = 0);
+
+const home: Url = url"https://hooks.example.com/shop/1";
+
+fn is_safe(to: Url) -> Bool = to.scheme == "https" and to.host != "localhost" and to.port == none;
+
+test goes_where_it_says = {
+  assert is_safe(home) and Hook(home).to.path == "/shop/1";
+  assert not is_safe(url"https://localhost/") and not is_safe(url"https://a.example:8443/");
+  assert url"https://shop.example@other.example/".host == "other.example";
+}
+```
+
 ## `Bool` `and` `or` `not`
 
 > `and or not implies`; `a <= b <= c` means both

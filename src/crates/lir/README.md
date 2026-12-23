@@ -142,7 +142,7 @@ A unit is its powers above 0 joined by `*`, or `1`, then `/` before each one bel
 
 ## Primitives
 
-140, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
+171, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
 
 Where one that gives an `Int` stands at a `Word`, a result outside of the word stops `E-CLAIM`, as a `Cast` into it does; after an `int.wrap..` there is none. Where one that gives a `List[Int]` stands at a List of something else, each item is what the node says: `int.split` of an amount, `bytes.list` as `List[u8]`.
 
@@ -295,7 +295,7 @@ The next ones are for the numbers beyond `Int`.
 | `float.sum` | `(List[Float]) -> Float` | 0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length |
 | `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
 
-The last ones are for `Bytes`, dates, patterns over text, arrays, data and the times of a trace. Of these the lowering makes only `bytes.*`, `date.*`, `step.at` and `world.at`; the evaluator runs these and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
+The last ones are for `Bytes`, dates, addresses, patterns over text, arrays, data and the times of a trace. Of these the lowering makes only `bytes.*`, `date.*`, `url.*`, `step.at` and `world.at`; the evaluator runs these and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
 
 | Primitive | Signature | Meaning |
 |---|---|---|
@@ -318,6 +318,12 @@ The last ones are for `Bytes`, dates, patterns over text, arrays, data and the t
 | `date.month` | `(Date) -> Int` | the month, 1 to 12 |
 | `date.day` | `(Date) -> Int` | the day of the month, 1 to 31 |
 | `date.weekday` | `(Date) -> Int` | 1 for Monday to 7 for Sunday |
+| `url.scheme` | `(Url) -> Text` | `https`, without its `:` |
+| `url.host` | `(Url) -> Text` | between the `//` or the `@` and the port or the path; `[::1]` with its brackets |
+| `url.port` | `(Url) -> Option[Int]` | none where it is not written |
+| `url.path` | `(Url) -> Text` | `/a/b`, up to the first `?` or `#`; empty where nothing follows the host |
+| `url.query` | `(Url) -> Option[Text]` | from behind the first `?` to the first `#`; none without a `?` before it |
+| `url.fragment` | `(Url) -> Option[Text]` | behind the first `#` |
 | `array.index` | `(List[T], Int) -> T` | the item at i of an array; outside stops E-CLAIM |
 | `array.fill` | `(T, n: Int) -> List[T]` | n times the value; `n` is a literal |
 | `data.field` | `(Data, Text) -> Data` | the field or named argument; absent fails Missing |
@@ -331,6 +337,7 @@ A primitive computes with the number that is stored, whatever the type of its ar
 | Written | Lowered |
 |---|---|
 | `Date`: days from 1970-01-01 | `<` and `late - due` as an `Int`; `due + 3` and `due - 3` are the sum as an `Int` and a `Cast` of it: a day the calendar does not have, before 0001-01-01 or after 9999-12-31, -719162 to 2932896, stops `E-CLAIM` there |
+| `Url` | a text in the normal form of the URL standard, which the front end has seen to: `==` is that of the texts, and `url.*` only cut it |
 | `Time` | `+ - * <` and `min max clamp abs` as an `Int`; `a / b` is `float.ratio`; beside a `Float` it is `float.ratio(t, 1000000000)`, its seconds |
 | `Decimal[s]`, `Money`: whole numbers of the last digit | as an `Int` where both have one scale, and times an `Int`. A sum of two scales first brings the one with fewer digits to the other by `int.mul` with a power of ten; a comparison of two scales, any other product, `/` and `^` take both as fractions by `exact.of` |
 | `Decimal`: a fraction | `exact.*`. `.round(mode)` is `exact.round` to the digits its place keeps; `a.div(b, mode)` is `int.div_round` of two amounts of one scale, else `exact.round` of the quotient to no digit; `split` is `int.split` |
@@ -689,7 +696,7 @@ Settled and not lowered yet, refused the same way: a call, from a task, of a tas
 | File | Holds | Read by |
 |---|---|---|
 | `draws.tsv` | functions: a name, its arguments, its result. `word(seed, k)` the k-th of SplitMix64 · `seed_for(base, name, index)` · `between(seed, lo, hi)` · `one_of(seed, n)`, which is `pick` · `id(seed, n)` · `every(after, d)` · `tick(after, rate)` · `choice(seed, calls, ready, advance, again, crash)` · `duration(seed, lengths)` | the unit tests of every runtime |
-| `values.tsv` | every primitive on numbers and bytes that is not in `src/corpus`: its name, its arguments, what it gives, `fail NAME` or `stop CODE`; `show` and `print` (which is `"{x}"`), a type, a stored value, its text. `Int` in decimal, a fraction `n/d`, a `Float` the 16 hex digits of its bits, `Bytes` `0x..`, a `Text` as JSON, a list `[a,b]`. `eq` and `list.sort` take `Float`s. `python3 vectors/values.py` writes it, by definition on whole numbers of any size | the unit tests of every runtime; `values::program` makes a program of its lines, for a printer's tests |
+| `values.tsv` | every primitive on numbers and bytes that is not in `src/corpus`: its name, its arguments, what it gives, `fail NAME` or `stop CODE`; `show` and `print` (which is `"{x}"`), a type, a stored value, its text. `Int` in decimal, a fraction `n/d`, a `Float` the 16 hex digits of its bits, `Bytes` `0x..`, a `Text` as JSON, a list `[a,b]`, an `Option` `none` or what it holds. `eq` and `list.sort` take `Float`s. `python3 vectors/values.py` writes it, by definition on whole numbers of any size | the unit tests of every runtime; `values::program` makes a program of its lines, for a printer's tests |
 | `world/<paragraph>.slg` | a program and its tests, each step with the reply and the lines of `log` it must give; laws that hold, most of them there for their digest | the engine; every side once the lowering has the form |
 | `world/<paragraph>.json` | the same program as data, for a side that makes its LIR by hand | `lir` and the printers' tests |
 | `digests.tsv` | per check its digest at `--traces 1`, other options as they come; `fail <code>` where the check must stop. That is trace 0, which starts where calls have led. Every law of `world/` holds, so a side runs them once more with `--traces 50`, whose others start in a drawn world | whoever runs either |
@@ -734,7 +741,7 @@ What a draw knows:
 
 | | Holds |
 |---|---|
-| `mentions` | of the check (`Test.mentions`, `Law.mentions`): written in it, its `@given` too, and in all it reaches, for a law what its trace causes and its start rules, which one with a `@given` has none of, the rows of `@cases` apart; in a condition or a key of a note as in a body, but not in how often a task tries: the whole numbers, the lengths of time in nanoseconds, the dates in days from 1970-01-01, every other number as an exact fraction in base units (the ends of ranges as they are written, one after `-` with its sign and without; none past 128 bits) and the texts of 1 to 24 code points, those between the holes of a text included, each once and ascending; and the constants with a written type, in the order of the program (`spec_lang_ir::mentions`) |
+| `mentions` | of the check (`Test.mentions`, `Law.mentions`): written in it, its `@given` too, and in all it reaches, for a law what its trace causes and its start rules, which one with a `@given` has none of, the rows of `@cases` apart; in a condition or a key of a note as in a body, but not in how often a task tries: the whole numbers, the lengths of time in nanoseconds, the dates in days from 1970-01-01, the addresses as they are written, every other number as an exact fraction in base units (the ends of ranges as they are written, one after `-` with its sign and without; none past 128 bits) and the texts of 1 to 24 code points, those between the holes of a text included, each once and ascending; and the constants with a written type, in the order of the program (`spec_lang_ir::mentions`) |
 | the values in reach | those of the world the draw is for, a state after the other in the order of the program, each value before what it holds, an entry's key before its value; where a call led to that world, its arguments before them; a deadline and a crash add none |
 | the values drawn | since the arguments of this call, this start world, this run or this set of parameters began: of a type that repeats, those that met it, in the order they were done |
 
@@ -747,7 +754,7 @@ What a draw knows:
 
 **Labels.** A place has the labels that are on it: those of a state's and a constant's `info`, of a `Param` and of a `Field`; and what is in it stands under them too. Of the values in reach, of those drawn and of those in the constants a draw knows only the ones under no label that its own place is not under: a text for a place without one never repeats a text of `@secret`, nor is it drawn near one. What it does not know is in none of its lists, and the rest keep their order. The mentioned numbers and texts are in the source, and every draw knows them.
 
-**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. A number, a `Time`, a `Date`, `Text`, a text by its size, a `Token`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
+**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. A number, a `Time`, a `Date`, `Text`, a text by its size, a `Token`, a `Url`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
 
 | `below(8)` | Takes |
 |---|---|
@@ -840,6 +847,18 @@ What falls outside it is one drawn inside. Of `lo..<hi` the last one is the `Flo
 
 **Near a known number.** Known are the mentioned numbers, those in reach and those drawn, of the types `Int`, `Word` and range. For a `Time` and a range of them the lengths of time are known instead, in nanoseconds: the two never lean on each other. `below(4)` says where to look first: 0 and 1 the mentioned, 2 in reach, 3 the drawn; the first of the three, from there round, that has any gives one by `pick`. Then `below(8)`: 0 is that number minus another known one, found the same way; 1 times `between(2, 50)`; 2 to 4 itself; 5 one less; 6 and 7 one more. Outside 128 bits it is no number.
 
+**A `Url`.** By `below(16)` 0 to 4 a mentioned one, by `pick`; without any, and by 5 to 15, one made of these parts from left to right, each by `pick`. Before a part that is not always there stands `chance` with its odds.
+
+| Part | Odds | One of |
+|---|---|---|
+| scheme | always | `https://` `https://` `https://` `http://` `wss://` `postgres://` |
+| user | 1 of 8 | `ada@` `ada:pw@` |
+| host | always | `a.example` `b.example` `www.a.example` `localhost` `127.0.0.1` `10.0.0.1` `[::1]` `[2001:db8::1]` |
+| port | 1 of 4 | `:1` `:8080` `:8443` `:65535` |
+| path | always | `/` `/` `/a` `/a/b` `/a/` `/a%20b` `//a` `/a@b:1` |
+| query | 1 of 4 | `?a=1` `?a=1&b=%26` `?` `?a=/?@:` |
+| fragment | 1 of 8 | `#a` `#` `#a?b/c` `#a#b` |
+
 **Near a known date.** Known are the mentioned dates, those in reach and those drawn, at `Date`; `below(4)` chooses among them as above. Then `below(8)`: 0 is `between(2, 400)` days earlier and 1 that many later; 2 to 4 itself; 5 the day before; 6 and 7 the day after. A day outside the calendar is none.
 
 **Near a known amount.** For decimals and money the mentioned fractions are known and after them the mentioned whole numbers; in reach and drawn are those of the types `Decimal`, `Decimal[s]`, `Money` and range of `Money`, whatever their scale and currency. The same two draws choose, and the third is the same but for its step: one less and one more is a unit of the last digit, of a `Decimal` without a scale a hundredth. The answer is cut to its digits, downwards.
@@ -907,7 +926,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 1. Types: a record per `Record`, a tagged union per `Sum` (`Option` and trace replies included), aliases as their base with a checked constructor; `conform` per `DTy`, claims as functions of `self`.
 2. A runtime: exact `Int` that stops on overflow, Text by code point with the 25-point `trim`, ordered `Set` and `Map` with the value order, structural equality, `show`.
-3. The 140 primitives above, each once.
+3. The 171 primitives above, each once.
 4. Every `ExprKind`, `StmtKind`, `Place` and `PatStep`, in the order "What each node means" gives. What it does not print yet stands in its `PENDING` list; `build.rs` makes a program with one node, for its tests.
 5. Rules: the prologue, guards in order, the snapshot of world and handler state, restore on failure.
 6. Each library's handler: the runtime's real operation for the app, the pretend for tests; `Extern` calls bound to `library#symbol` in `libs/<library>/real/<lang>`.

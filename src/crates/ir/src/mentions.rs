@@ -1,5 +1,6 @@
-//! What a declaration mentions: the constants it reaches, the whole numbers, the lengths of time, the dates and the texts written in
-//! it and in everything it reaches. A program breaks near the values it is written with, so a check draws near them.
+//! What a declaration mentions: the constants it reaches, the whole numbers, the lengths of time, the dates, the
+//! addresses and the texts written in it and in everything it reaches. A program breaks near the values it is written
+//! with, so a check draws near them.
 
 use crate::date::Date;
 use crate::expr::*;
@@ -21,6 +22,8 @@ pub struct Mentions {
     /// Lengths of time, in nanoseconds.
     pub times: Vec<i128>,
     pub dates: Vec<Date>,
+    /// Addresses, as they are written.
+    pub urls: Vec<String>,
     /// Every other number, a quantity in base units: `0.5`, `70%`, `19.99USD`, `36[km/h]`, which is 10. None is past
     /// 128 bits.
     pub decimals: Vec<Ratio>,
@@ -39,6 +42,7 @@ impl Mentions {
             ints: all(self.ints, other.ints),
             times: all(self.times, other.times),
             dates: all(self.dates, other.dates),
+            urls: all(self.urls, other.urls),
             decimals: all(self.decimals, other.decimals),
             texts: all(self.texts, other.texts),
         }
@@ -57,6 +61,7 @@ pub fn mentions(p: &Program, d: DeclRef) -> Mentions {
         ints: BTreeSet::new(),
         times: BTreeSet::new(),
         dates: BTreeSet::new(),
+        urls: BTreeSet::new(),
         decimals: BTreeSet::new(),
         texts: BTreeSet::new(),
     };
@@ -90,6 +95,7 @@ pub fn mentions(p: &Program, d: DeclRef) -> Mentions {
         ints: found.ints.into_iter().collect(),
         times: found.times.into_iter().collect(),
         dates: found.dates.into_iter().collect(),
+        urls: found.urls.into_iter().collect(),
         decimals: found.decimals.into_iter().collect(),
         texts: found.texts.into_iter().collect(),
     }
@@ -100,6 +106,7 @@ struct Found<'p> {
     ints: BTreeSet<i128>,
     times: BTreeSet<i128>,
     dates: BTreeSet<Date>,
+    urls: BTreeSet<String>,
     decimals: BTreeSet<Ratio>,
     texts: BTreeSet<String>,
 }
@@ -160,6 +167,7 @@ impl Found<'_> {
                 _ => {}
             },
             ExprKind::Lit(Lit::Date(d)) => _ = self.dates.insert(*d),
+            ExprKind::Lit(Lit::Url(t)) => _ = self.urls.insert(t.clone()),
             ExprKind::Text(t) => self.text(t),
             ExprKind::Interp(parts) => parts.iter().for_each(|part| {
                 if let InterpPart::Lit(t) = part {

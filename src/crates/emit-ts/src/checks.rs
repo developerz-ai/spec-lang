@@ -175,13 +175,17 @@ impl Out<'_, '_> {
             format!("[{}]", places.collect::<Vec<_>>().join(", "))
         });
         let mut numbers = format!("ints: [{}],", whole(&m.ints));
-        // Few programs mention a length of time or a date.
+        // Few programs mention a length of time, a date or an address.
         if !m.times.is_empty() {
             numbers.push_str(&format!(" times: [{}],", whole(&m.times)));
         }
         if !m.dates.is_empty() {
             let days: Vec<i128> = m.dates.iter().map(|d| d.days()).collect();
             numbers.push_str(&format!(" dates: [{}],", whole(&days)));
+        }
+        if !m.urls.is_empty() {
+            let urls: Vec<String> = m.urls.iter().map(|t| string_literal(t)).collect();
+            numbers.push_str(&format!(" urls: [{}],", urls.join(", ")));
         }
         // Any number written without a unit may be an amount or a float, whole ones last.
         let every: Vec<Ratio> = m.decimals.iter().copied().chain(m.ints.iter().copied().map(Ratio::from)).collect();

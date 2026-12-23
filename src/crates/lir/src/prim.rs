@@ -207,6 +207,13 @@ prims! {
     DateDay = "date.day", "(Date) -> Int", "the day of the month, 1 to 31";
     DateWeekday = "date.weekday", "(Date) -> Int", "1 for Monday to 7 for Sunday";
 
+    UrlScheme = "url.scheme", "(Url) -> Text", "`https`, without its `:`";
+    UrlHost = "url.host", "(Url) -> Text", "between the `//` or the `@` and the port or the path; `[::1]` with its brackets";
+    UrlPort = "url.port", "(Url) -> Option[Int]", "none where it is not written";
+    UrlPath = "url.path", "(Url) -> Text", "`/a/b`, up to the first `?` or `#`; empty where nothing follows the host";
+    UrlQuery = "url.query", "(Url) -> Option[Text]", "from behind the first `?` to the first `#`; none without a `?` before it";
+    UrlFragment = "url.fragment", "(Url) -> Option[Text]", "behind the first `#`";
+
     ArrayIndex = "array.index", "(List[T], Int) -> T", "the item at i of an array; outside stops E-CLAIM";
     ArrayFill = "array.fill", "(T, n: Int) -> List[T]", "n times the value; `n` is a literal";
     RangeHasOf = "range.has_of", "(Range[T], T) -> Bool", "`x in lo..=hi` over any ordered type but Int, by the value order";

@@ -1,3 +1,2 @@
 const word: Text = re"^a+$"; //~ E-UNSUPPORTED
-const home: Text = url"https://example.com"; //~ E-UNSUPPORTED
 fn shown(n: Int) -> Text = f"n is {n}"; //~ E-UNSUPPORTED

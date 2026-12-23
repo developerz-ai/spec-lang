@@ -1,0 +1,7 @@
+// A `Url` is no `Text`: nobody makes one by joining texts. `"{home}"` is its text.
+const home: Url = url"https://a.example/";
+fn joined(at: Url) -> Url = at + "x"; //~ E-TYPE-MISMATCH
+fn as_a_text(at: Url) -> Bool = at == "https://a.example/"; //~ E-TYPE-MISMATCH
+fn in_order(at: Url) -> Bool = at < home; //~ E-TYPE-MISMATCH
+fn port_of(at: Url) -> Int = at.port; //~ E-TYPE-MISMATCH
+fn good(at: Url) -> Text = "{at}x";

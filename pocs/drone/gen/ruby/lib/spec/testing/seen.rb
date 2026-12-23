@@ -7,13 +7,14 @@ module Spec
   module Testing
     # What a check and all it reaches is written with. `consts` gives [type, value] for each constant with a written type.
     # `decimals` are its other numbers, each a Rational.
-    Mentions = Struct.new(:ints, :texts, :times, :dates, :decimals, :consts, keyword_init: true)
+    Mentions = Struct.new(:ints, :texts, :times, :dates, :urls, :decimals, :consts, keyword_init: true)
 
     # Whether a value of the type may be drawn again: a number, a text, a record, a sum with data, under any name and
     # claim. Of the others every value comes soon, or what they hold is drawn again.
     def self.repeats?(type)
       case type.kind
-      when :int, :range, :time, :date, :text, :sized, :token, :where, :record, :word, :decimal, :exact, :float then true
+      when :int, :range, :time, :date, :word, :decimal, :exact, :float,
+           :text, :sized, :token, :url, :where, :record then true
       when :alias, :between, :measured then repeats?(type.of)
       when :sum then type.variants.any?(Class)
       else false

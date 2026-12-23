@@ -586,6 +586,7 @@ pub(crate) fn head(t: &Type) -> Option<CoreHead> {
         Type::Float(_) => CoreHead::Float,
         Type::Time => CoreHead::Time,
         Type::Date => CoreHead::Date,
+        Type::Url => CoreHead::Url,
         Type::Text => CoreHead::Text,
         Type::Bytes => CoreHead::Bytes,
         Type::List(_) => CoreHead::List,

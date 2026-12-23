@@ -479,7 +479,7 @@ What a lost node costs is easy to guess wrong. `Api.failing(over: 60s) < 0.1%` l
 
 A node that is taken away on purpose is another matter: nobody asks its pods any more, and `@drain` lets them end what they have begun. One that dies ends nothing.
 
-`@cpu` and `@memory` are said for the cluster and change nothing in a test. Refused today: `@slo`, because nothing here measures a latency, `Url`, and a size as `256MiB` in a note. Without these the program runs: [`vocab-infra-cluster`](../../src/corpus/vocab-infra-cluster/shop.slg) has the same service.
+`@cpu` and `@memory` are said for the cluster and change nothing in a test. Refused today: `@slo`, because nothing here measures a latency, and a size as `256MiB` in a note. Without these the program runs: [`vocab-infra-cluster`](../../src/corpus/vocab-infra-cluster/shop.slg) has the same service.
 
 ## PID controller
 

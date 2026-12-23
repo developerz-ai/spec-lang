@@ -16,6 +16,17 @@ LEAST_INT, MOST_INT = -(1 << 127), (1 << 127) - 1
 EPOCH = date(1970, 1, 1)
 
 
+URL = [
+    (1, ["https://", "https://", "https://", "http://", "wss://", "postgres://"]),
+    (8, ["ada@", "ada:pw@"]),
+    (1, ["a.example", "b.example", "www.a.example", "localhost", "127.0.0.1", "10.0.0.1", "[::1]", "[2001:db8::1]"]),
+    (4, [":1", ":8080", ":8443", ":65535"]),
+    (1, ["/", "/", "/a", "/a/b", "/a/", "/a%20b", "//a", "/a@b:1"]),
+    (4, ["?a=1", "?a=1&b=%26", "?", "?a=/?@:"]),
+    (8, ["#a", "#", "#a?b/c", "#a#b"]),
+]
+
+
 def days(year, month, day):
     return (date(year, month, day) - EPOCH).days
 
@@ -152,6 +163,16 @@ class Date(Type):
 
     def show(self, v):
         return f'date"{(EPOCH + timedelta(v)).isoformat()}"'
+
+
+class Url(Type):
+    repeats = True
+
+    def fresh(self, d):
+        return d.url()
+
+    def show(self, v):
+        return f'url"{v}"'
 
 
 class Text(Type):
@@ -363,8 +384,9 @@ EDGES = [1 << 7, 1 << 8, 1 << 15, 1 << 16, 1 << 31, 1 << 32, 1 << 53, 1 << 63, 1
 
 
 class Mentions:
-    def __init__(self, ints, texts=(), consts=(), times=(), dates=()):
+    def __init__(self, ints, texts=(), consts=(), times=(), dates=(), urls=()):
         self.ints, self.texts, self.consts = sorted(set(ints)), sorted(set(texts)), consts
+        self.urls = sorted(set(urls))
         self.counts = {"int": self.ints, "time": sorted(set(times)), "date": sorted(set(dates))}
 
 
@@ -545,6 +567,12 @@ class Draw:
         if way < 14:
             return self.few()
         return -self.few() if way == 14 else self.magnitude()
+
+    def url(self):
+        if self.rng.below(16) < 5 and self.mentions.urls:
+            return self.rng.pick(self.mentions.urls)
+        parts = [part for odds, some in URL if odds == 1 or self.rng.chance(1, odds) for part in [self.rng.pick(some)]]
+        return "".join(parts)
 
     def day(self):
         return self.rng.between(days(2020, 1, 1), days(2031, 12, 31))

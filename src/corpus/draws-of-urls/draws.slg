@@ -1,0 +1,23 @@
+// draws-of-urls pins: what a seed draws of a `Url`: one that the program mentions or holds, or one made of parts that are
+// easily taken for others. `digests.tsv` has what each check sees from `urls.py`, which shares no code with any side.
+
+type Hook(to: Url, seen: Int = 0);
+
+const home: Url = url"https://hooks.example.com/shop/1";
+
+state hooks: List[Hook] = [];
+
+rule add(to: Url) = {
+  if to != url"http://localhost/" { hooks = hooks + [Hook(to)]; }
+}
+
+test one(u: Url, t: Text) = {
+  assert u == u and t == t;
+}
+
+test one_that_is_known(u: Url, h: Hook) = {
+  assert u == home or u != home or h.to == u;
+}
+
+law nobody_is_forgotten(t: Trace[add], u: Url) =
+  t.steps.all(s => s.after.hooks.size >= s.before.hooks.size) or u == home;

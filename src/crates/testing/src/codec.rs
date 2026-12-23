@@ -20,6 +20,7 @@ use std::rc::Rc;
 /// | `1.50` `1/3` | `{"decimal": "1.50"}`, all its digits; `{"fraction": [1, 3]}`, a decimal without a scale |
 /// | `200u8` | `{"word": "u8", "value": 200}` |
 /// | `19.90USD` `9.81[m/s^2]` | what its number is, with `"unit": {"USD": 1}`, `{"m": 1, "s": -2}` |
+/// | `url"https://a.example/"` | `{"url": "https://a.example/"}` |
 /// | `Token("t1")` | `{"token": "t1"}` |
 /// | `b"a\x00"` | `{"bytes": "6100"}`, two lower-case hexadecimal digits for each |
 /// | `0.1` as a `Float` | `{"float": "0.1"}`, the shortest digits that read back |
@@ -43,6 +44,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         Value::Time(n) => one("time", (*n).into()),
         Value::Date(d) => one("date", d.to_string().into()),
         Value::Float(x) => one("float", x.to_string().into()),
+        Value::Url(t) => one("url", (&**t).into()),
         Value::Token(t) => one("token", (&**t).into()),
         Value::Bytes(b) => one("bytes", b.iter().map(|x| format!("{x:02x}")).collect::<String>().into()),
         Value::Word(w, n) => Some(Object::default().set("word", w.name()).set("value", *n).into()),
@@ -82,7 +84,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         | Value::Step(_)
         | Value::Trace(_) => None,
         // What a literal with a suffix or a prefix stands for: these have no JSON yet, and no program makes one.
-        Value::Url(_) | Value::Regex(_) => None,
+        Value::Regex(_) => None,
     }
 }
 
@@ -109,6 +111,9 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
     }
     if let Some(text) = j.get("date") {
         return Date::read(text.as_str()?).ok().map(Value::Date);
+    }
+    if let Some(text) = j.get("url") {
+        return text.as_str().filter(|t| Address::as_written(t).is_ok()).map(|t| Value::Url(t.into()));
     }
     if let Some(text) = j.get("token") {
         return text.as_str().map(|t| Value::Token(t.into()));

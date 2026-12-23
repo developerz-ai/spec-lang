@@ -275,7 +275,7 @@ So a step under `@retry` must be safe to repeat. `record` is (an order is captur
 ```slg
 use http;
 
-const provider: Url = url"https://pay.example.com";
+const provider: Url = url"https://pay.example.com/";
 event ordered(order: Id[Order]);
 state captured: Set[Id[Order]];
 state failed: Set[Id[Order]];

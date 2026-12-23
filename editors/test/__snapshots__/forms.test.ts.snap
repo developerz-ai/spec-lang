@@ -976,7 +976,7 @@ const hook: Url = url"https://example.com/{id}";
     const  storage.type.kind.slg
     hook  variable.other.constant.slg constant.other.slg
     :  punctuation.separator.type.slg
-    Url  entity.name.type.class.slg
+    Url  entity.name.type.slg support.type.core.slg
     =  keyword.operator.assignment.slg
     url  string.quoted.double.slg storage.type.string.slg
     "  string.quoted.double.slg punctuation.definition.string.begin.slg
@@ -1709,7 +1709,7 @@ web.route home(at: Url) = Home("hi");
     (  punctuation.section.parens.begin.slg
     at  variable.parameter.slg
     :  punctuation.separator.type.slg
-    Url  entity.name.type.class.slg
+    Url  entity.name.type.slg support.type.core.slg
     )  punctuation.section.parens.end.slg
     =  keyword.operator.assignment.slg
     Home  entity.name.type.class.slg

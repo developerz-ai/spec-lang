@@ -36,6 +36,8 @@ def bits(x):
 
 
 def written(v):
+    if v is None:
+        return "none"
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int):
@@ -608,6 +610,21 @@ for ty, open_, close in [("Url", "url", ""), ("Token", "Token(", ")")]:
     for t in ["https://a.example/b?c=1", 'x"\\{\n']:
         shown(ty, t, open_ + quoted(t) + close)
         line("print", Raw(ty), t, gives=lambda: t)
+# Text, scheme, host, port, path, query and fragment, taken apart by hand.
+URLS = [
+    ("https://a.example/", "https", "a.example", None, "/", None, None),
+    ("https://ada:pw@a.example:8443/x/y?q=1#z", "https", "a.example", 8443, "/x/y", "q=1", "z"),
+    ("http://[2001:db8::1]:8080/", "http", "[2001:db8::1]", 8080, "/", None, None),
+    ("http://[::1]/", "http", "[::1]", None, "/", None, None),
+    ("postgres://ada@db.example", "postgres", "db.example", None, "", None, None),
+    ("git://a.example:0?q#h", "git", "a.example", 0, "", "q", "h"),
+    ("https://a.example//b//?#", "https", "a.example", None, "//b//", "", ""),
+    ("https://a.example/#a?b#c/d@e:1", "https", "a.example", None, "/", None, "a?b#c/d@e:1"),
+    ("https://a.example/@b:1?c@d:2/?e://f", "https", "a.example", None, "/@b:1", "c@d:2/?e://f", None),
+]
+for whole, *parts in URLS:
+    for name, part in zip(["scheme", "host", "port", "path", "query", "fragment"], parts):
+        line(f"url.{name}", whole, gives=lambda: part)
 for b in [b"", b"ab\x00", b'"\\\n\t\r{}', bytes([0x7E, 0x7F, 0x80, 0xFF, 0x1F, 0x20])]:
     shown("Bytes", b, bytes_text(b))
 TEXTS = [0.0, 1.0, -1.0, 0.1, 0.5, 100.0, 1e20, 1e21, 123456789012345680000.0, 1.5e21, 1e-6, 1.5e-6, 9.99e-7, 1e-7,

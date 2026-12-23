@@ -209,6 +209,12 @@ impl<'l> Encoder<'l> {
             | Prim::DateMonth
             | Prim::DateDay
             | Prim::DateWeekday
+            | Prim::UrlScheme
+            | Prim::UrlHost
+            | Prim::UrlPort
+            | Prim::UrlPath
+            | Prim::UrlQuery
+            | Prim::UrlFragment
             | Prim::BytesIndex
             | Prim::BytesTake
             | Prim::BytesDrop

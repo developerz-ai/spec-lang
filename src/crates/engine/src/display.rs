@@ -101,10 +101,10 @@ impl<'p> Names<'p> {
     }
 }
 
-/// A value as `"{x}"` prints it: a text and a date as they are, anything else as [`exact`].
+/// A value as `"{x}"` prints it: a text, an address and a date as they are, anything else as [`exact`].
 pub fn interpolate(p: &Program, v: &Value) -> String {
     match v {
-        Value::Text(t) | Value::Token(t) => t.to_string(),
+        Value::Text(t) | Value::Url(t) | Value::Token(t) => t.to_string(),
         Value::Date(d) => d.to_string(),
         _ => exact(p, v),
     }
@@ -144,7 +144,11 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
             out.push(')');
         }
         Value::Date(d) => out.push_str(&format!("date\"{d}\"")),
-        Value::Url(_) | Value::Regex(_) => out.push_str(&format!("<{}>", literal(v))),
+        Value::Url(t) => {
+            out.push_str("url");
+            quote(t, out);
+        }
+        Value::Regex(_) => out.push_str(&format!("<{}>", literal(v))),
         Value::Group(xs) => list(xs.iter().map(|(name, x)| format!("{name}: {}", show(x))), "all(", ")", out),
         Value::List(xs) | Value::Array(xs) => list(xs.iter().map(show), "[", "]", out),
         Value::Set(xs) => list(xs.iter().map(show), "Set(", ")", out),
@@ -203,7 +207,6 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
 fn literal(v: &Value) -> &'static str {
     match v {
         Value::Word(w, _) => w.name(),
-        Value::Url(_) => "Url",
         Value::Regex(_) => "Regex",
         _ => "number",
     }

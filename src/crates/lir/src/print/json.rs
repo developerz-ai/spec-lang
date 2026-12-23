@@ -15,11 +15,12 @@ fn arr<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Json {
 }
 
 fn mentions(m: &Mentions) -> Object {
-    let Mentions { ints, times, dates, decimals, texts, consts } = m;
+    let Mentions { ints, times, dates, urls, decimals, texts, consts } = m;
     Object::new()
         .set("ints", arr(ints, |n| *n))
         .set("times", arr(times, |n| *n))
         .set("dates", arr(dates, |d| d.days()))
+        .set("urls", arr(urls, |t| t.clone()))
         .set("decimals", arr(decimals, |n| n.text(None)))
         .set("texts", arr(texts, |t| t.clone()))
         .set("consts", arr(consts, |c| c.0))

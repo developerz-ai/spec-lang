@@ -61,6 +61,8 @@ pub struct Mentions<P: Program> {
     pub times: &'static [Int],
     /// Dates, in days from 1970-01-01.
     pub dates: &'static [Int],
+    /// Addresses.
+    pub urls: &'static [&'static str],
     /// Every other number, as a numerator and a denominator.
     pub fractions: &'static [(Int, Int)],
     pub texts: &'static [&'static str],
@@ -70,7 +72,7 @@ pub struct Mentions<P: Program> {
 
 impl<P: Program> Mentions<P> {
     pub const NONE: Self =
-        Mentions { ints: &[], times: &[], dates: &[], fractions: &[], texts: &[], consts: |_, _| Ok(()) };
+        Mentions { ints: &[], times: &[], dates: &[], urls: &[], fractions: &[], texts: &[], consts: |_, _| Ok(()) };
 }
 
 thread_local! {

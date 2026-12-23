@@ -2,8 +2,9 @@
 //! and shrinking repeats from it.
 
 use spec_lang_engine::{Dec, Value};
-use spec_lang_ir::Date;
 use spec_lang_ir::num::{F64, Ratio, Rounding};
+use spec_lang_ir::url::Path;
+use spec_lang_ir::{Address, Date};
 use spec_lang_world::draw::UNITS;
 use std::rc::Rc;
 
@@ -22,6 +23,7 @@ pub fn candidates(v: &Value) -> Vec<Value> {
             ints(*n).into_iter().filter(|x| *x <= w.max()).map(|x| Value::Word(w, x)).collect()
         }
         Value::Time(n) => times(*n).into_iter().map(Value::Time).collect(),
+        Value::Url(t) => urls(t).iter().map(|t| Value::Url(t.as_str().into())).collect(),
         Value::Date(d) => dates(*d).into_iter().map(Value::Date).collect(),
         Value::Dec(x) => {
             decimals(x.value, x.scale).into_iter().map(|value| Value::Dec(Dec { value, scale: x.scale })).collect()
@@ -113,7 +115,6 @@ pub fn candidates(v: &Value) -> Vec<Value> {
         Value::Unit
         | Value::Bool(false)
         | Value::Id(_)
-        | Value::Url(_)
         | Value::Token(_)
         | Value::Bytes(_)
         | Value::Regex(_)
@@ -127,6 +128,21 @@ pub fn candidates(v: &Value) -> Vec<Value> {
         | Value::Step(_)
         | Value::Trace(_) => Vec::new(),
     }
+}
+
+/// The same address with less behind its host, and one that nobody chose.
+fn urls(t: &str) -> Vec<String> {
+    let plain = "https://a.example/".to_string();
+    let Ok(url) = Address::read(t) else { return Vec::new() };
+    let less = [
+        Address { fragment: None, ..url.clone() },
+        Address { query: None, fragment: None, ..url.clone() },
+        Address { path: Path::Segments(vec![String::new()]), ..url.clone() },
+        Address { port: None, ..url.clone() },
+        Address { user: String::new(), password: String::new(), ..url },
+    ];
+    let shorter = less.iter().map(Address::to_string).filter(|x| x.len() < t.len());
+    std::iter::once(plain).filter(|x| x.len() < t.len()).chain(shorter).collect()
 }
 
 /// Days nearer to 2000-01-01, a day that says of itself that nobody chose it.
@@ -193,4 +209,30 @@ fn times(n: i128) -> Vec<i128> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_loses_what_stands_behind_its_host_first() {
+        let smaller = |t: &str| {
+            let of = |v: &Value| if let Value::Url(t) = v { t.to_string() } else { String::new() };
+            candidates(&Value::Url(t.into())).iter().map(of).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            smaller("postgres://ada:pw@b.example:81/x?y#z"),
+            [
+                "https://a.example/",
+                "postgres://ada:pw@b.example:81/x?y",
+                "postgres://ada:pw@b.example:81/x",
+                "postgres://ada:pw@b.example:81/?y#z",
+                "postgres://ada:pw@b.example/x?y#z",
+                "postgres://b.example:81/x?y#z",
+            ]
+        );
+        assert_eq!(smaller("https://a.example/"), Vec::<String>::new());
+        assert_eq!(smaller("http://[::1]/"), Vec::<String>::new());
+    }
 }
