@@ -65,6 +65,9 @@ export const COMPILER_INPUTS = [
 
 const GRAMMAR = "docs/idea/25-grammar.md";
 
+/** Two landings that each take their own side out of a program's `refused` leave a file that refuses nothing. */
+const WITHOUT_EMPTY_REFUSED = "find src/corpus libs -name refused ! -exec grep -q '^[a-z]' {} ';' -delete";
+
 export const PRINTERS = { rust: "emit-rust", ts: "emit-ts", ruby: "emit-ruby", cpp: "emit-cpp" };
 
 /**
@@ -85,8 +88,9 @@ function corpus(target: keyof typeof PRINTERS, tools: Tool[], seconds: number, s
     inputs: [...compilerWithout([...others, ...SERVERS]), "src/bin/corpus", "scripts/corpus/**", "src/corpus/**", "pocs/*/src/**"],
     tools: ["compiler", ...tools],
     run: [`src/bin/corpus --target ${target} --times \${SHARD:+--shard "$SHARD"}`],
-    // Every program is asked again in one language when the toolchain changes, in the others when their printer does.
-    landing: target === "ts" ? true : [`src/crates/${PRINTERS[target]}/**`, `libs/*/real/${target}/**`],
+    fix: [WITHOUT_EMPTY_REFUSED],
+    // A program whose text is printed as before is not run again, so this costs what the landing has changed.
+    landing: true,
     seconds,
     shards,
   };
@@ -125,13 +129,24 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
     {
       name: `${name}-spec`,
       area: "pocs",
-      about: `${name}: the program parses, checks and tests green; gen/ is current; its scripts lint and pass`,
+      about: `${name}: the program parses, gen/ is what it builds to, its scripts lint and pass`,
       inputs: [...COMPILER_INPUTS, GRAMMAR, "scripts/slg/**", "scripts/lib/*.sh", `${dir}/**`, `!${dir}/out/**`],
       tools: ["compiler"],
-      run: [`${dir}/bin/check spec`],
+      run: [`${dir}/bin/check printed`],
       fix: [`${dir}/bin/regen`],
       landing: true,
-      seconds: 15,
+      seconds: 8,
+    },
+    {
+      name: `${name}-checks`,
+      area: "pocs",
+      about: `${name}: its checks are green, warn of nothing and take less than a minute of processor time`,
+      inputs: [...compilerWithout([...Object.values(PRINTERS), ...SERVERS]), `${dir}/{src,bin}/**`, "scripts/lib/*.sh"],
+      tools: ["compiler"],
+      run: [`${dir}/bin/check checks`],
+      // The judge asks every program's checks, these too, when the toolchain changes.
+      landing: [`${dir}/src/**`],
+      seconds: 12,
     },
     {
       name: `${name}-apps`,
@@ -157,6 +172,8 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
       : []),
   ];
 }
+
+const TEMPLATE = [...COMPILER_INPUTS, GRAMMAR, "bin/new-poc", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"];
 
 /** Tests of the scripts that run whole landings and tries, and read nothing of this repository but the scripts. */
 const ON_TOYS = ["queue/", "try/"];
@@ -189,7 +206,7 @@ export const LEGS: Leg[] = [
     tools: [],
     run: [`cd scripts && bun install --frozen-lockfile --silent && bun test --timeout 120000 ${ON_TOYS.join(" ")}`],
     landing: true,
-    seconds: 15,
+    seconds: 36,
   },
   {
     name: "scripts",
@@ -305,13 +322,24 @@ export const LEGS: Leg[] = [
   corpus("ruby", ["ruby"], 100, 2),
   corpus("cpp", ["cpp"], 90, 3),
   ...pocs().flatMap(poc),
+  // As poc() has it for the ones that are there: a change of the language that the template does not follow is seen before it lands.
   {
-    name: "poc-template",
+    name: "poc-template-spec",
     area: "pocs",
-    about: "what bin/new-poc writes is green before a word of it is changed",
-    inputs: [...COMPILER_INPUTS, GRAMMAR, "bin/new-poc", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"],
+    about: "what bin/new-poc writes checks, tests and prints before a word of it is changed",
+    inputs: TEMPLATE,
+    tools: ["compiler"],
+    run: ["bin/new-poc --try spec"],
+    landing: true,
+    seconds: 5,
+  },
+  {
+    name: "poc-template-apps",
+    area: "pocs",
+    about: "every backend of what bin/new-poc writes passes its own gate and gives the known answers",
+    inputs: TEMPLATE,
     tools: ["compiler", "rust", "ruby", "cpp"],
-    run: ["bin/new-poc --try"],
+    run: ["bin/new-poc --try apps"],
     seconds: 45,
   },
   {

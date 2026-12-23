@@ -82,8 +82,9 @@ describe("proofs of concept", () => {
     expect(folders.length).toBeGreaterThan(1);
     expect(pocs().map((p) => p.name)).toEqual(folders);
     for (const name of folders) {
-      expect(select([`${name}-spec`, `${name}-apps`]).map((l) => l.run)).toEqual([
-        [`pocs/${name}/bin/check spec`],
+      expect(select([`${name}-spec`, `${name}-checks`, `${name}-apps`]).map((l) => l.run)).toEqual([
+        [`pocs/${name}/bin/check printed`],
+        [`pocs/${name}/bin/check checks`],
         [`pocs/${name}/bin/check apps`],
       ]);
       expect(statSync(join(ROOT, "pocs", name, "bin/check")).mode & 0o111).not.toBe(0);
@@ -93,7 +94,7 @@ describe("proofs of concept", () => {
   it("a poc.json names tools the gate can install, and nothing else", () => {
     const write = (text: string) => writeFileSync(join(dir, "poc.json"), text);
     write('{"tools": ["rust", "raylib"], "programs": {"rust": "gen/rust/target/release/x"}}');
-    expect(poc(readPoc(dir)).map((l) => l.tools)).toEqual([["compiler"], ["rust", "raylib"]]);
+    expect(poc(readPoc(dir)).map((l) => l.tools)).toEqual([["compiler"], ["compiler"], ["rust", "raylib"]]);
     write('{"tools": ["cobol"]}');
     expect(() => poc(readPoc(dir))).toThrow("no tool cobol");
     write('{"tools": "rust"}');

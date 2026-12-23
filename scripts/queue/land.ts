@@ -3,25 +3,39 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
 import { home } from "./home.ts";
+import { clock, RESERVED_MIN } from "./queue.ts";
 import { take } from "./take.ts";
 
 const HELP = `Usage: bin/land "<message>"      in a copy that bin/take made
        bin/land -F <file>        the message from a file
-       bin/land --status         who is being checked, and who waits
+       bin/land --undo ..        it means to take back what others landed: without, more than a few such files are refused
+       bin/land --status         who is being checked, who waits, and who has a reservation
+       bin/land --reserve        until this copy has landed or was refused, for ${RESERVED_MIN} minutes at most, nobody lands
+                                 what would conflict with it; everybody else goes on
+       bin/land --release        gives that back
 
 Hands in the copy as it is now: go on working in it while this waits. It is merged with what others landed, the tools
-mend what they can (layouts, printed code), and \`bin/check --landing\` is asked of the result, with up to four others that
-wait along. When nothing is red that was not red before, the branch of the queue takes it as one commit with this message,
+mend what they can (layouts, printed code), and \`bin/check --landing\` is asked of the result, with up to seven others
+that wait along. When nothing is red that was not red before, the branch of the queue takes it as one commit with this message,
 and the copy is brought up to date. Else it says what is red or which files conflict, and nothing has changed.
 
 What git does not ignore in the copy is handed in: keep notes and logs under tmp/.
+
+Reserve when a large copy conflicts again because others landed while you merged: then bin/take, solve, bin/land.
 
 Exit 0 when it has landed and the copy is up to date, 1 when not, 2 on usage.`;
 
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { help: { type: "boolean", short: "h" }, file: { type: "string", short: "F" }, status: { type: "boolean" } },
+    options: {
+      help: { type: "boolean", short: "h" },
+      file: { type: "string", short: "F" },
+      undo: { type: "boolean" },
+      status: { type: "boolean" },
+      reserve: { type: "boolean" },
+      release: { type: "boolean" },
+    },
   });
   if (values.help) {
     console.log(HELP);
@@ -32,17 +46,28 @@ async function main(): Promise<number> {
     console.log(queue.status());
     return 0;
   }
+  if (copy === undefined) throw new Error("this folder is no copy: bin/take <name>, in the repository, makes a copy to work and land in");
+  if (values.release) {
+    console.log(queue.release(copy) ? "given back" : "it was not reserved for this copy");
+    return 0;
+  }
+  if (values.reserve) {
+    const { name, at } = await queue.reserve(copy, ROOT);
+    console.log(`reserved for ${name} since ${clock(at)}, until it has landed or was refused, for ${RESERVED_MIN} minutes at most`);
+    if (name === copy) console.log(`now: ${queue.status()}\nWhen no run is left: bin/take, solve what conflicts, bin/land.`);
+    return name === copy ? 0 : 1;
+  }
   if (values.file && !existsSync(values.file)) throw new Error(`${values.file}: no such file`);
   const message = (values.file ? readFileSync(values.file, "utf8") : (positionals[0] ?? "")).trim();
   if (message === "" || positionals.length > (values.file ? 0 : 1)) {
     console.error(HELP);
     return 2;
   }
-  if (copy === undefined) throw new Error("this is the repository itself; bin/take <name> makes a copy to work and land in");
   const { landed, says } = await queue.land(
     copy,
     ROOT,
     trailer && !message.includes(trailer) ? `${message}\n\n${trailer}\n` : `${message}\n`,
+    values.undo,
   );
   console.log(says);
   return landed ? take(ROOT, []) : 1;

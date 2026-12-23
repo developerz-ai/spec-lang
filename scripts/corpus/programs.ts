@@ -10,8 +10,6 @@ export type Program = {
   name: string;
   /** Its source directory, from the repository root. */
   path: string;
-  /** `spec-lang test`'s options for it: a corpus program has no warning but those it names. */
-  flags: string[];
   /** Checks that must not be green. */
   expected: Expected;
   /** Sides that must refuse it, and the code they must give. */
@@ -21,6 +19,9 @@ export type Program = {
   /** What its app does at a shell, when it says so. */
   runs?: Runs;
 };
+
+/** `spec-lang test`'s options for every program: it has no warning but those it names. */
+export const STRICT = ["--deny", "warnings"];
 
 /** The lines of a small table that say something: not blank, not a `#` comment. */
 function rows(text: string): string[] {
@@ -49,6 +50,7 @@ export function parseRefused(text: string, sides: string[]): Map<string, string>
       throw new Error(`refused: ${JSON.stringify(line)} is not <side> <code>, a side once, one of ${sides.join(", ")}`);
     refused.set(side, code);
   }
+  if (refused.size === 0) throw new Error("refused: no side is left in it, remove the file");
   return refused;
 }
 
@@ -63,17 +65,16 @@ export function parseWarns(text: string): Set<string> {
   return warns;
 }
 
-function read(name: string, path: string, flags: string[], sides: string[]): Program {
+function read(name: string, path: string, sides: string[]): Program {
   const file = (f: string) => (existsSync(join(ROOT, path, f)) ? readFileSync(join(ROOT, path, f), "utf8") : "");
   try {
-    const refused = parseRefused(file("refused"), sides);
+    const refused = existsSync(join(ROOT, path, "refused")) ? parseRefused(file("refused"), sides) : new Map<string, string>();
     // The LIR evaluator prints no app, and neither does a target that refuses the program.
     const targets = sides.filter((s) => s !== "lir" && !refused.has(s));
     const runs = file("runs.txt");
     return {
       name,
       path,
-      flags,
       expected: parseExpected(file("expected.tsv")),
       refused,
       warns: parseWarns(file("warns")),
@@ -96,13 +97,12 @@ function dirs(path: string): string[] {
  * POC, by name. `sides` are the names a `refused` file may use.
  */
 export function programs(sides: string[]): Program[] {
-  const strict = ["--deny", "warnings"];
   const suites = dirs("libs").filter((name) => existsSync(join(ROOT, "libs", name, "tests")));
   const pocs = dirs("pocs").filter((name) => existsSync(join(ROOT, "pocs", name, "src")));
   return [
-    ...dirs("src/corpus").map((name) => read(name, `src/corpus/${name}`, strict, sides)),
-    ...suites.map((name) => read(`libs-${name}`, `libs/${name}/tests`, strict, sides)),
-    ...pocs.map((name) => read(name, `pocs/${name}/src`, [], sides)),
+    ...dirs("src/corpus").map((name) => read(name, `src/corpus/${name}`, sides)),
+    ...suites.map((name) => read(`libs-${name}`, `libs/${name}/tests`, sides)),
+    ...pocs.map((name) => read(name, `pocs/${name}/src`, sides)),
   ].sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 

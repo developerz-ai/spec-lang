@@ -17,10 +17,13 @@ parity() {
   step "vectors: every program gives the known answers" bun ../../scripts/poc/vectors.ts
 }
 
-# gate [spec|assets|apps]: one part of the gate, or all it has.
+# gate [spec|assets|apps]: one part of the gate, or all it has. The two halves of `spec` are legs of their own: `printed`, which
+# the queue asks before every landing, and `checks`.
 gate() {
   case "${1:-all}" in
     spec) poc_spec ;;
+    printed) poc_printed ;;
+    checks) poc_checks ;;
     assets) poc_assets ;;
     apps) poc_apps ;;
     all) poc_spec; [ ! -x assets/bin/check ] || poc_assets; poc_apps ;;
@@ -28,22 +31,31 @@ gate() {
   esac
 }
 
-poc_spec() {
-  local slg texts=(src README.md findings.md)
-  slg=$(../../bin/toolchain)
+poc_spec() { poc_printed; poc_checks; }
+
+poc_printed() {
+  local texts=(src README.md findings.md)
   [ ! -d docs ] || texts+=(docs)
   step "spec parses" ../../bin/slg-check "${texts[@]}"
-  step "spec checks, lints and tests, in a minute" checks "$slg"
   [ ! -x bin/regen ] || step "generated code is current" bin/regen --check
+  # Two seconds, and most of what a change of the printer gets wrong; the other languages wait for `apps`.
+  [ ! -f gen/bun/package.json ] || step "generated TypeScript passes its linter and its compiler" \
+    bash -c 'cd gen/bun && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc --noEmit -p .'
   [ -f scripts/package.json ] || return 0
   step "scripts: deps" bash -c 'cd scripts && bun install --frozen-lockfile --silent'
   together "scripts" "cd scripts && bunx biome check ." "cd scripts && bunx tsc -p ." "cd scripts && bun test --timeout 60000"
 }
 
+poc_checks() {
+  local slg
+  slg=$(../../bin/toolchain)
+  step "spec checks, lints and tests, in a minute" in_a_minute "$slg" test src --deny warnings
+}
+
 # Somebody waits for these checks after every change, so they get a minute of processor time.
-checks() {
+in_a_minute() {
   local code=0
-  (ulimit -t 60 && exec "$1" test src --deny warnings) || code=$?
+  (ulimit -t 60 && exec "$@") || code=$?
   [ "$code" -lt 128 ] || echo "the checks were ended: they take more than 60 seconds of processor time" >&2
   return "$code"
 }

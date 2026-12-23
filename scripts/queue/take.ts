@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { ROOT } from "../lib/files.ts";
-import { home, mark } from "./home.ts";
+import { home } from "./home.ts";
 
 const HELP = `Usage: bin/take <name> [folder]   in the repository: makes the copy, in tmp/copies/<name>/ or in the folder, or brings it
                                   up to date, wherever it lies
@@ -31,11 +31,11 @@ export function take(root = ROOT, args = process.argv.slice(2)): number {
     return 2;
   }
   const known = queue.folder(name);
-  const at = elsewhere === undefined ? (known ?? join(folder, "tmp/copies", name)) : resolve(elsewhere);
-  if (known !== undefined && at !== known) throw new Error(`the copy ${name} lies in ${known}`);
+  // In a copy it is this one, also when that is a copy somebody made of the one the queue knows.
+  const at = copy !== undefined ? root : elsewhere === undefined ? (known ?? join(folder, "tmp/copies", name)) : resolve(elsewhere);
+  if (copy === undefined && known !== undefined && at !== known) throw new Error(`the copy ${name} lies in ${known}`);
   const fresh = !existsSync(at);
-  const conflicts = queue.take(name, at);
-  mark(at, folder, name);
+  const conflicts = queue.take(name, at, folder);
   console.log(`${fresh ? "made" : "up to date"}: ${relative(process.cwd(), at) || "."}, on ${queue.head().slice(0, 9)} of ${queue.branch}`);
   if (conflicts.length === 0) return 0;
   console.log(`CONFLICTS, marked in these files:\n  ${conflicts.join("\n  ")}`);

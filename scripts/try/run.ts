@@ -8,7 +8,8 @@ import { ROOT } from "../lib/files.ts";
 import { lock } from "../lib/lock.ts";
 import { jobLog } from "../pr/gh.ts";
 import { failure } from "../pr/state.ts";
-import { home, isCopy } from "../queue/home.ts";
+import { readCopy } from "../queue/copy.ts";
+import { home } from "../queue/home.ts";
 import { cancel, dispatch, jobs, POLL_MS, pullRef, type Run, runOf, runs } from "./github.ts";
 
 /** GitHub runs 60 jobs of this repository at once. Tries together get this many, a run of a pull request takes up to 25. */
@@ -149,7 +150,7 @@ async function main(): Promise<number> {
     return 0;
   }
   let { repo, name, commit } = values;
-  if (repo === undefined && isCopy(ROOT)) {
+  if (repo === undefined && readCopy(ROOT) !== undefined) {
     const { queue, folder, copy = "" } = home(ROOT);
     const { commit: merged, conflicts } = queue.merged(copy, ROOT);
     if (conflicts.length > 0) {

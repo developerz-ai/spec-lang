@@ -50,7 +50,7 @@ runs:
     # The projects of a proof of concept install gems (scripts/lib/steps.sh): 16 seconds, or one from here.
     - name: gems of earlier runs
       id: gems
-      if: contains(inputs.name, '-apps') || contains(inputs.name, 'poc-template')
+      if: contains(inputs.name, '-apps')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

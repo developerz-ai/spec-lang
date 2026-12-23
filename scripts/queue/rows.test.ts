@@ -67,6 +67,15 @@ describe("two sides of a table", () => {
     expect(merge(["=======", x], ["=======", x, "one"], ["=======", x, "two"])).toBe(1);
   });
 
+  it("of a program's `refused` are its sides: each language takes out its own", () => {
+    const [why, ts, ruby] = ["# Two languages lack decimals.", "ts E-UNSUPPORTED", "ruby E-UNSUPPORTED"];
+    const path = "src/corpus/f01-records/refused";
+    expect(merge([why, ts, ruby], [why, ruby], [why, ts], path)).toEqual([why]);
+    expect(merge([ts, ruby], ["ts E-PENDING", ruby], [ts], path)).toEqual(["ts E-PENDING"]);
+    expect(merge([ts, ruby], ["ts E-PENDING", ruby], ["ts E-LAYOUT", ruby], path)).toBe(1);
+    expect(merge([ts, ruby], [ruby], [ts], "src/corpus/f01-records/warns")).toBe(1);
+  });
+
   it("of a .tsv have tabs between their cells", () => {
     expect(merge(["x\t1"], ["x\t1", "a\t2"], ["x\t1", "b\t3"], "expected.tsv")).toEqual(["x\t1", "a\t2", "b\t3"]);
     expect(merge(["x\t1"], ["x\t1", "a\t2"], ["x\t1", "b\t3"], "x.md")).toBe(1);

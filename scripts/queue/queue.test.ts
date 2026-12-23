@@ -2,47 +2,81 @@
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { LEGS } from "../gate/legs.ts";
 import { ROOT } from "../lib/files.ts";
+import { readCopy } from "./copy.ts";
 import { withoutGit } from "./git.ts";
-import { home as homeOf, isCopy } from "./home.ts";
-import { refusal } from "./queue.ts";
+import { home as homeOf } from "./home.ts";
+import { refusal } from "./red.ts";
 
 const all = mkdtempSync(join(tmpdir(), "queue-"));
 afterAll(() => rmSync(all, { recursive: true, force: true }));
 
-/** Two spaces are a layout to mend. BAD is red, UGLY already in the quick part, ONE and TWO only together; SLOW takes for ever.
- * Leg far is asked for changes of far.txt only, and when nobody says what changes. */
-const CHECK = `#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")/.."
-fix= quick= result= changed=
-while [ $# -gt 0 ]; do case $1 in --fix) fix=1 ;; --quick) quick=1 ;; --result) result=$2; shift ;; --changed) changed=$2; cp "$2" ../changed; shift ;; --known) cp "$2" ../known; shift ;; esac; shift; done
-[ -z "$fix" ] || sed -i 's/  */ /g' *.txt
-word() { grep -l "$1" *.txt || true; }
-[ -z "$(word STOP)" ] || { echo "no space left"; exit 1; }
-red=()
-for f in $(word UGLY); do red+=("ugly $f"); done
-if [ -z "$quick" ]; then
-  echo "run" >> ../runs
-  for f in $(word BAD); do red+=("bad $f"); done
-  for f in pocs/*/; do mkdir -p "$f/tmp"; echo "built" > "$f/tmp/x"; done
-  [ -z "$(word ONE)" ] || [ -z "$(word TWO)" ] || red+=("one and two")
-  [ -z "$(word SLOW)" ] || { sleep 300 & echo $! > ../slow; wait; }
-fi
-mkdir -p tmp
-asked='"toy"' far=
-if [ -z "$changed" ] || grep -qx far.txt "$changed"; then
-  asked='"toy", "far"'
-  ! grep -qs FAR far.txt || far=', {"leg": "far", "failed": [], "log": "'"$PWD/tmp/log"'"}'
-fi
-{ [ \${#red[@]} -eq 0 ] || printf 'wrong: %s\\n' "\${red[@]}"; } | tee tmp/log
-failed=$( { [ \${#red[@]} -eq 0 ] || printf '"%s",' "\${red[@]}"; } | sed 's/,$//')
-reds=
-[ -z "$failed" ] || reds=', {"leg": "toy", "failed": ['"$failed"'], "log": "'"$PWD/tmp/log"'"}'
-reds=$reds$far
-echo '{"asked": ['"$asked"'], "red": ['"\${reds#, }"'], "flaky": ['"$([ -z "$(word FLAKY)" ] || echo '"x::y a_test"')"']}' > "$result"
-[ -z "$reds" ]
+/**
+ * Two spaces are a layout to mend. BAD is red, UGLY already in the quick part, ONE and TWO only together; EARLY is red as a
+ * lint is, by the file's name in the log alone; WRONG is red in the program of the corpus it is of. SLOW takes for ever, STOP
+ * ends without an answer. Leg far is asked for changes of far.txt only, or when nobody says what changes.
+ */
+const CHECK = `
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+const flags = Object.fromEntries(["landing", "fix", "quick", "front"].map((f) => [f, { type: "boolean" }]));
+const files = Object.fromEntries(["changed", "known", "result"].map((f) => [f, { type: "string" }]));
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { ...flags, ...files } });
+const list = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
+const texts = list(".").filter((f) => f.endsWith(".txt"));
+if (values.fix) {
+  for (const f of texts) writeFileSync(f, readFileSync(f, "utf8").replace(/ {2,}/g, " "));
+  if (existsSync("src")) Bun.spawnSync(["bash", "-c", ${JSON.stringify(LEGS.find((l) => l.name === "corpus-ts")?.fix?.[0])}]);
+}
+const word = (w) => texts.filter((f) => readFileSync(f, "utf8").includes(w));
+if (word("STOP").length > 0) {
+  console.log("no space left");
+  process.exit(1);
+}
+const changed = values.changed && readFileSync(values.changed, "utf8").split("\\n");
+if (values.changed) copyFileSync(values.changed, "../changed");
+if (!values.quick) {
+  appendFileSync("../runs", positionals.join(" ") + "\\n");
+  while (existsSync("../hold")) await Bun.sleep(10);
+  for (const f of list("pocs")) {
+    mkdirSync(\`pocs/\${f}/tmp\`, { recursive: true });
+    writeFileSync(\`pocs/\${f}/tmp/x\`, "built");
+  }
+}
+const wrong = list("src/corpus").filter((p) => readFileSync(\`src/corpus/\${p}/main.slg\`, "utf8").includes("WRONG"));
+const together = word("ONE").length > 0 && word("TWO").length > 0 ? ["one and two"] : [];
+const ugly = word("UGLY").map((f) => "ugly " + f);
+const legs = {
+  early: () => ({ red: word("EARLY").length > 0, failed: [], says: word("EARLY").map((f) => f + ":1: a layout") }),
+  toy: () => ({ failed: [...word("BAD").map((f) => "bad " + f), ...together, ...ugly] }),
+  corpus: () => ({ failed: wrong.map((p) => p + " on cpp"), says: ["longest runs: every program there is"] }),
+  far: () => ({ red: word("FAR").includes("far.txt"), failed: [] }),
+};
+if (values.quick) for (const l of ["early", "corpus", "far"]) delete legs[l];
+if (values.quick) legs.toy = () => ({ failed: ugly });
+if (changed && !changed.includes("far.txt")) delete legs.far;
+const known = values.known && JSON.parse(readFileSync(values.known, "utf8"));
+const [asked, red] = [[], []];
+mkdirSync("tmp", { recursive: true });
+for (const [leg, run] of Object.entries(legs)) {
+  if (positionals.length > 0 && !positionals.includes(leg)) continue;
+  if (leg === "toy" && !values.quick && word("SLOW").length > 0) {
+    const child = Bun.spawn(["sleep", "300"]);
+    writeFileSync("../slow", String(child.pid));
+    await child.exited;
+  }
+  const { failed, red: isRed = failed.length > 0, says = [] } = run();
+  asked.push(leg);
+  if (!isRed) continue;
+  const log = process.cwd() + "/tmp/" + leg + ".log";
+  writeFileSync(log, [...failed.map((f) => "wrong: " + f), ...says].join("\\n") + "\\n");
+  red.push({ leg, failed, log });
+  if (known && (failed.length > 0 ? failed.map((f) => leg + ": " + f) : [leg]).some((name) => !known.includes(name))) break;
+}
+writeFileSync(values.result, JSON.stringify({ asked, red, flaky: word("FLAKY").length > 0 ? ["x::y a_test"] : [] }));
+process.exit(red.length > 0 ? 1 : 0);
 `;
 
 let home = "";
@@ -76,11 +110,21 @@ function start(folder: string, command: string, ...args: string[]) {
 const take = (name: string) => start(home, "take", name).done;
 const land = (name: string, message = `from ${name}`) => start(copy(name), "land", message).done;
 
-/** Copies with one file each, handed in while a lock of our own holds the queue, so that they meet in one run. */
+const waits = (name: string) => until(() => existsSync(join(home, `tmp/queue/tickets/${name}.json`)));
+const write = (name: string, files: Record<string, string>) => {
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(copy(name), file)), { recursive: true });
+    writeFileSync(join(copy(name), file), text);
+  }
+};
+/** What the gate was asked in each run, by the names of the legs; an empty line is all of them. */
+const runs = (): string[] => read(join(home, "tmp/queue/runs")).split("\n").slice(0, -1);
+
+/** Copies with files of their own, handed in one after the other while a lock of our own holds the queue, so that they meet in one run. */
 async function together(files: Record<string, Record<string, string>>) {
   for (const [name, own] of Object.entries(files)) {
     if (!existsSync(copy(name))) await take(name);
-    for (const [file, text] of Object.entries(own)) writeFileSync(join(copy(name), file), text);
+    write(name, own);
   }
   const lock = join(home, "tmp/queue/lock");
   mkdirSync(join(home, "tmp/queue"), { recursive: true });
@@ -91,18 +135,26 @@ async function together(files: Record<string, Record<string, string>>) {
     lock,
   ]);
   await until(() => existsSync(lock));
-  const answers = Object.keys(files).map(async (name) => ({ name, ...(await land(name)) }));
-  for (const name of Object.keys(files)) await until(() => existsSync(join(home, `tmp/queue/tickets/${name}.json`)));
+  const answers = [];
+  for (const name of Object.keys(files)) {
+    answers.push(land(name).then((a) => ({ name, ...a })));
+    await waits(name);
+  }
   holder.kill();
   return Object.fromEntries((await Promise.all(answers)).map((a) => [a.name, a]));
 }
+const says = (answers: Record<string, { out: string }>): string =>
+  Object.values(answers)
+    .map((a) => a.out)
+    .join("");
 
 beforeEach(async () => {
   home = join(all, String(n++));
   mkdirSync(join(home, "bin"), { recursive: true });
   for (const file of ["bin/take", "bin/land", "scripts/queue", "scripts/tidy.ts", "scripts/gate/again.ts", "scripts/lib"])
     cpSync(join(ROOT, file), join(home, file), { recursive: true });
-  writeFileSync(join(home, "bin/check"), CHECK);
+  writeFileSync(join(home, "bin/check.ts"), CHECK);
+  writeFileSync(join(home, "bin/check"), '#!/bin/sh\ncd "$(dirname "$0")/.." && exec bun bin/check.ts "$@"\n');
   chmodSync(join(home, "bin/check"), 0o755);
   writeFileSync(join(home, ".gitignore"), "tmp/\n");
   writeFileSync(join(home, "base.txt"), "1\n2\n3\n4\n5\n");
@@ -139,14 +191,12 @@ describe("a landing", () => {
   });
 
   it("finds no folder that one before it left behind with nothing but what was built there", async () => {
+    await together({ b: { "b.txt": "b\n" } }); // so that a's red run is the last that anybody asks
     await take("a");
-    await take("b");
-    mkdirSync(join(copy("a"), "pocs/new"), { recursive: true });
-    writeFileSync(join(copy("a"), "pocs/new/a.txt"), "a\n");
-    writeFileSync(join(copy("a"), "a.txt"), "BAD\n");
+    write("a", { "pocs/new/a.txt": "a\n", "a.txt": "BAD\n" });
     expect((await land("a")).code).toBe(1);
     expect(existsSync(join(home, "tmp/queue/ground/pocs/new/tmp/x"))).toBe(true);
-    writeFileSync(join(copy("b"), "b.txt"), "b\n");
+    writeFileSync(join(copy("b"), "b.txt"), "b2\n");
     expect((await land("b")).code).toBe(0);
     expect(existsSync(join(home, "tmp/queue/ground/pocs/new"))).toBe(false);
   });
@@ -174,6 +224,7 @@ describe("a landing", () => {
     const { code, out } = await land("a");
     expect([code, titles()[0]]).toEqual([0, "from a"]);
     expect(out).toContain("red already: toy: bad base.txt; toy: ugly base.txt");
+    expect(out).toContain("red on queue before it and still: toy: bad base.txt; toy: ugly base.txt");
     // Known now: the next one is told of its own at once, and of nothing else.
     writeFileSync(join(copy("b"), "b.txt"), "BAD\n");
     const told = await land("b");
@@ -200,6 +251,27 @@ describe("a landing", () => {
     expect([code, out.includes("red already: far")]).toEqual([0, true]);
   });
 
+  it("knows what is red on the branch until that was asked and is green", async () => {
+    writeFileSync(join(home, "far.txt"), "FAR\n");
+    git("add", "far.txt");
+    git("commit", "-qm", "red, past the queue");
+    git("update-ref", "refs/heads/queue", "HEAD");
+    const far = async (text: string) => {
+      await take("a");
+      write("a", { "far.txt": text });
+      return land("a");
+    };
+    expect((await far("FAR 1\n")).out).toContain("red already: far");
+    await take("b");
+    write("b", { "b.txt": "b\n" });
+    expect((await land("b")).code).toBe(0); // which asks nothing of far
+    const again = await far("FAR 2\n");
+    expect([again.code, again.out.includes("asked now")]).toEqual([0, false]);
+    expect((await far("mended\n")).code).toBe(0);
+    const broken = await far("FAR 3\n");
+    expect([broken.code, broken.out.includes("green without it:\n  far")]).toEqual([1, true]);
+  });
+
   it("is shown the logs of what is newly red, not of what was red before", () => {
     const red = ["old", "new"].map((leg) => {
       const log = join(home, `${leg}.log`);
@@ -220,13 +292,29 @@ describe("a landing", () => {
     expect(out).not.toContain("green without it");
   });
 
+  it("reads a copy again when it could not be read, and says in the end that something writes in it", async () => {
+    await take("a");
+    const file = join(copy("a"), "a.txt");
+    writeFileSync(file, "a\n");
+    chmodSync(file, 0);
+    const { code, out } = await land("a");
+    expect([code, titles()]).toEqual([1, ["start"]]);
+    expect(out).toContain("the copy a could not be read, 3 times over: does something write in it");
+    expect(existsSync(join(home, "tmp/queue/tickets/a.json"))).toBe(false);
+    const said = join(home, "said");
+    const child = Bun.spawn([join(copy("a"), "bin/land"), "from a"], { env, stdout: Bun.file(said) });
+    await until(() => existsSync(said) && read(said).includes("it is read again"));
+    chmodSync(file, 0o644);
+    expect(await child.exited).toBe(0);
+  });
+
   it("of nothing says so", async () => {
     await take("a");
     expect(await land("a")).toMatchObject({ code: 1, out: expect.stringContaining("nothing to land") });
   });
 
   it("needs a copy, and a branch nobody has checked out", async () => {
-    expect((await start(home, "land", "x").done).out).toContain("bin/take <name> makes a copy");
+    expect((await start(home, "land", "x").done).out).toContain("bin/take <name>, in the repository, makes a copy");
     git("config", "queue.branch", "main");
     expect((await take("a")).out).toContain("main is checked out");
   });
@@ -262,12 +350,54 @@ describe("a copy", () => {
     expect((await start(home, "take", "a", join(all, "third")).done).out).toContain(`the copy a lies in ${elsewhere}`);
   });
 
+  it("made of a copy stands on what that one stood on then: handing it in takes back nothing that has landed since", async () => {
+    await take("a");
+    const second = join(all, `second-${n}`);
+    cpSync(copy("a"), second, { recursive: true });
+    write("a", { "a.txt": "a\n" });
+    expect((await land("a")).code).toBe(0);
+    await together({ b: { "base.txt": "of b\n", "b.txt": "b\n" } });
+    await take("a"); // the first stands on that now
+    writeFileSync(join(second, "second.txt"), "second\n");
+    expect((await start(second, "land", "from the second").done).code).toBe(0);
+    expect(git("show", "--name-only", "--format=", "queue")).toBe("second.txt");
+    expect(["a.txt", "b.txt", "base.txt", "second.txt"].map((f) => read(join(second, f)))).toEqual(["a\n", "b\n", "of b\n", "second\n"]);
+    rmSync(join(second, ".git/queue.json"));
+    writeFileSync(join(second, "third.txt"), "third\n");
+    expect(await start(second, "land", "of nobody knows what").done).toMatchObject({ code: 1, out: expect.stringContaining("is no copy") });
+  });
+
+  it("with old files in it is refused, by what each of them would take back; --undo means it", async () => {
+    const files = (text: string) => Object.fromEntries([1, 2, 3, 4].map((i) => [`${i}.txt`, `${text} ${i}\n`]));
+    await together({ a: files("old") });
+    await together({ a: files("new") });
+    await take("b");
+    write("b", { ...files("old"), "b.txt": "b\n" });
+    const { code, out } = await land("b");
+    expect([code, out]).toEqual([1, expect.stringMatching(/4 files would go back to exactly .*\n {2}1\.txt, which \S+ from a changed\n/)]);
+    write("b", { "4.txt": "new 4\n" });
+    expect((await land("b")).code).toBe(0); // three may
+    write("b", files("new"));
+    write("b", { "4.txt": "old 4\n" });
+    expect((await land("b")).code).toBe(1);
+    expect((await start(copy("b"), "land", "--undo", "back").done).code).toBe(0);
+  });
+
+  it("is handed in once at a time", async () => {
+    await take("slow");
+    write("slow", { "slow.txt": "SLOW\n" });
+    const first = start(copy("slow"), "land", "never");
+    await waits("slow");
+    expect(await land("slow")).toMatchObject({ code: 1, out: expect.stringContaining("slow has handed in already") });
+    first.child.kill("SIGKILL");
+  });
+
   it("is tried as a landing would check it: with what others landed, and as it is itself", async () => {
     await together({ a: { "a.txt": "a\n" }, b: { "b.txt": "b\n" } });
     writeFileSync(join(copy("b"), "b.txt"), "b2\n");
     writeFileSync(join(copy("a"), "a.txt"), "a2\n");
     await land("a", "more");
-    expect([isCopy(copy("b")), isCopy(home)]).toEqual([true, false]);
+    expect([readCopy(copy("b"))?.name, readCopy(home)]).toEqual(["b", undefined]);
     const { commit, conflicts } = homeOf(copy("b")).queue.merged("b", copy("b"));
     expect([conflicts, git("show", `${commit}:a.txt`), git("show", `${commit}:b.txt`)]).toEqual([[], "a2", "b2"]);
     expect(onBranch("b.txt")).toBe("b");
@@ -289,6 +419,20 @@ describe("a copy", () => {
     expect(`${onBranch("index.md")}\n`).toBe(table("x | 1", "a | 2", "d | 4", "c | 3"));
   });
 
+  it("that takes its own side out of a program's `refused` goes with one that takes out another; the last takes the file", async () => {
+    const [program, refused] = ["src/corpus/f01-records/main.slg", "src/corpus/f01-records/refused"];
+    await together({ a: { [program]: "good\n", [refused]: "# why\nts E-X\nruby E-X\ncpp E-X\n", "libs/core.slg": "good\n" } });
+    await take("b");
+    write("a", { [refused]: "# why\nruby E-X\ncpp E-X\n" });
+    write("b", { [refused]: "# why\nts E-X\ncpp E-X\n" });
+    const first = await together({ a: {}, b: {} });
+    expect([first.a?.code, first.b?.code, onBranch(refused)]).toEqual([0, 0, "# why\ncpp E-X"]);
+    write("a", { [refused]: "# why\n" });
+    expect((await land("a")).code).toBe(0);
+    expect(git("ls-tree", "--name-only", "-r", "queue", "src").split("\n")).toEqual([program]);
+    expect(existsSync(join(copy("a"), refused))).toBe(false);
+  });
+
   it("that conflicts is refused, and marked by take", async () => {
     await together({ a: { "base.txt": "A\n2\n3\n4\n5\n" } });
     await take("b"); // on what a landed
@@ -304,6 +448,25 @@ describe("a copy", () => {
     expect(onBranch("base.txt")).toStartWith("AB");
   });
 
+  it("that conflicts is told so at once, while others are checked", async () => {
+    for (const name of ["near", "later", "slow"]) await take(name);
+    write("near", { "base.txt": "near\n" });
+    write("later", { "base.txt": "later\n" });
+    write("slow", { "slow.txt": "SLOW\n" });
+    mkdirSync(join(home, "tmp/queue"), { recursive: true });
+    writeFileSync(join(home, "tmp/queue/hold"), "");
+    const first = together({ a: { "base.txt": "A\n" } });
+    await until(() => existsSync(join(home, "tmp/queue/runs")));
+    const slow = start(copy("slow"), "land", "never");
+    await waits("slow");
+    const near = land("near");
+    await waits("near");
+    rmSync(join(home, "tmp/queue/hold"));
+    expect((await first).a?.code).toBe(0);
+    for (const told of [near, land("later")]) expect(await told).toMatchObject({ code: 1, out: expect.stringContaining("base.txt") });
+    slow.child.kill("SIGKILL");
+  });
+
   it("takes the layout the queue gave it, and what is written while it waits is kept for later", async () => {
     await take("a");
     await take("slow");
@@ -317,13 +480,94 @@ describe("a copy", () => {
   });
 });
 
+describe("a reservation", () => {
+  const reserve = (name: string, flag = "--reserve") => start(copy(name), "land", flag).done;
+  const own = (name: string, text = `${name}\n`) => writeFileSync(join(copy(name), `${name}.txt`), text);
+  const file = () => join(home, "tmp/queue/reserved.json");
+
+  const lines = (first: string, last = "5") => ({ "base.txt": `${first}\n2\n3\n4\n${last}\n` });
+
+  it("lets everybody land but the one that changes the same lines, which is told of it when the holder has landed", async () => {
+    for (const name of ["a", "near", "b"]) await take(name);
+    write("a", lines("A"));
+    expect((await reserve("a")).code).toBe(0);
+    const refused = await reserve("b");
+    expect([refused.code, refused.out]).toEqual([1, expect.stringMatching(/^reserved for a since \d\d:\d\d:\d\d/)]);
+    expect((await reserve("b", "--release")).out).toContain("not reserved for this copy");
+    write("near", lines("near"));
+    const near = land("near");
+    await waits("near");
+    write("b", lines("1", "five"));
+    expect((await land("b")).code).toBe(0);
+    expect([titles(), existsSync(file())]).toEqual([["from b", "start"], true]);
+    expect((await land("a")).code).toBe(0);
+    const { code, out } = await near;
+    expect([code, out.includes("conflict with what landed since"), out.includes("near changes what a has reserved")]).toEqual([
+      1,
+      true,
+      true,
+    ]);
+    expect([titles(), onBranch("base.txt"), existsSync(file())]).toEqual([["from a", "from b", "start"], "A\n2\n3\n4\nfive", false]);
+  });
+
+  it("of a copy that conflicts with the branch already keeps others from those files alone", async () => {
+    for (const name of ["a", "b"]) await take(name);
+    write("a", lines("A"));
+    await together({ c: lines("C") });
+    await reserve("a");
+    await take("near");
+    write("near", lines("C", "near"));
+    const near = land("near");
+    await waits("near");
+    own("b");
+    expect((await land("b")).code).toBe(0);
+    expect(titles()).toEqual(["from b", "from c", "start"]);
+    await reserve("a", "--release");
+    expect((await near).code).toBe(0);
+  });
+
+  it("puts the one that has it first in the run it is in", async () => {
+    await take("a");
+    await reserve("a");
+    expect(says(await together({ b: { "b.txt": "b\n" }, a: { "a.txt": "a\n" } }))).toContain("in one run: a, b");
+  });
+
+  it("ends when its copy is refused, when it is given back, and when it is too old", async () => {
+    for (const name of ["a", "b"]) await take(name);
+    await reserve("a");
+    own("a", "BAD\n");
+    expect([(await land("a")).code, existsSync(file())]).toEqual([1, false]);
+    await reserve("a");
+    expect([(await reserve("a", "--release")).out, existsSync(file())]).toEqual(["given back\n", false]);
+    write("a", lines("A"));
+    write("b", lines("B"));
+    writeFileSync(file(), JSON.stringify({ name: "a", folder: copy("a"), at: Date.now() - 16 * 60_000 }));
+    expect((await land("b")).code).toBe(0);
+    expect((await reserve("b")).code).toBe(0);
+  });
+
+  it("ends with its owner when that is killed while it lands", async () => {
+    for (const name of ["a", "b"]) await take(name);
+    await reserve("a");
+    own("a", "SLOW\n");
+    const a = start(copy("a"), "land", "from a");
+    await until(() => existsSync(join(home, "tmp/queue/slow")));
+    own("b");
+    const b = land("b");
+    await waits("b");
+    a.child.kill("SIGKILL");
+    expect((await b).code).toBe(0);
+    expect(titles()).toEqual(["from b", "start"]);
+  });
+});
+
 describe("one run", () => {
   it("lands those that wait together, a commit each", async () => {
     const answers = await together({ a: { "a.txt": "a\n" }, b: { "b.txt": "b\n" }, c: { "c.txt": "c\n" } });
     expect(Object.values(answers).map((a) => a.code)).toEqual([0, 0, 0]);
     expect(titles().sort()).toEqual(["from a", "from b", "from c", "start"]);
     expect(answers.a?.out).toContain("in one run with");
-    expect(read(join(home, "tmp/queue/runs")).split("\n").filter(Boolean)).toHaveLength(1);
+    expect(runs()).toEqual([""]);
     for (const name of ["a", "b", "c"]) expect(existsSync(join(copy(name), "a.txt")) && existsSync(join(copy(name), "c.txt"))).toBe(true);
   });
 
@@ -333,6 +577,72 @@ describe("one run", () => {
     expect(answers.guilty?.out).toContain("Without your copy these are green");
     expect(answers.guilty?.out).toContain("wrong: bad guilty.txt"); // its own log, not that of the run after it
     expect(titles().sort()).toEqual(["from a", "from c", "start"]);
+  });
+
+  it("of one that ends it before the others are asked, asks every leg again without that one, and finds the next", async () => {
+    const answers = await together({ early: { "early.txt": "EARLY\n" }, b: { "b.txt": "b\n" }, hidden: { "hidden.txt": "BAD\n" } });
+    expect([answers.early?.code, answers.b?.code, answers.hidden?.code]).toEqual([1, 0, 1]);
+    expect(answers.early?.out).toContain("green without it:\n  early\n---");
+    expect(answers.hidden?.out).toContain("green without it:\n  toy: bad hidden.txt\n---");
+    expect(says(answers)).not.toContain("each runs alone");
+    expect(titles()).toEqual(["from b", "start"]);
+    // All; what is red of the branch, which nobody has asked yet, and without the first; all; the same for the second.
+    expect(runs()).toEqual(["", "early", "early", "", "toy", "toy", ""]);
+  });
+
+  it("with two that are red in one leg tells each its own", async () => {
+    const answers = await together({ one: { "first.txt": "BAD\n" }, b: { "b.txt": "b\n" }, two: { "second.txt": "BAD\n" } });
+    expect([answers.one?.code, answers.b?.code, answers.two?.code]).toEqual([1, 0, 1]);
+    expect(answers.one?.out).toContain("green without it:\n  toy: bad first.txt\n---");
+    expect(answers.two?.out).toContain("green without it:\n  toy: bad second.txt\n---");
+    expect(says(answers)).not.toContain("each runs alone");
+  });
+
+  it("tells the one whose files alone ask for the leg that is red", async () => {
+    const answers = await together({ a: { "a.txt": "a\n" }, b: { "far.txt": "FAR\n" } });
+    expect([answers.a?.code, answers.b?.code]).toEqual([0, 1]);
+  });
+
+  it("asks first the one whose program the judge names", async () => {
+    const judged = await together({
+      a: { "a.txt": "a\n" },
+      b: { "b.txt": "b\n" },
+      guilty: { "src/corpus/f01-records/main.slg": "WRONG\n", "libs/core.slg": "good\n" },
+    });
+    expect(judged.guilty?.out).toContain("corpus: f01-records on cpp");
+    expect(says(judged).match(/without .*\?/g)).toEqual(["without guilty?"]);
+  });
+
+  it("asks first the one whose file a log names, where no test is red", async () => {
+    const linted = await together({ a: { "a.txt": "a\n" }, b: { "b.txt": "b\n" }, early: { "layout.txt": "EARLY\n" } });
+    expect(says(linted).match(/without .*\?/g)).toEqual(["without early?"]);
+  });
+
+  it("goes by a copy as it was handed in, also when its team mends it in the middle", async () => {
+    mkdirSync(join(home, "tmp/queue"), { recursive: true });
+    writeFileSync(join(home, "tmp/queue/hold"), "");
+    const answers = together({ a: { "a.txt": "a\n" }, c: { "c.txt": "c\n" }, guilty: { "g.txt": "BAD\n" } }); // so short a name leads nobody to it
+    await until(() => existsSync(join(home, "tmp/queue/runs")));
+    write("guilty", { "g.txt": "mended\n" });
+    rmSync(join(home, "tmp/queue/hold"));
+    const { a, guilty, c } = await answers;
+    expect([a?.code, guilty?.code, c?.code]).toEqual([0, 1, 0]);
+    expect(guilty?.out).toContain("toy: bad g.txt");
+    expect((await land("guilty")).code).toBe(0);
+  });
+
+  it("begins with the one that has waited longest, whoever leads it", async () => {
+    const answers = await together({ z: { "base.txt": "Z\n" }, a: { "base.txt": "A\n" }, b: { "b.txt": "b\n" } });
+    expect([answers.z?.code, answers.a?.code, answers.b?.code]).toEqual([0, 1, 0]);
+    expect(titles()).toEqual(["from b", "from z", "start"]);
+  });
+
+  it("takes eight along, and the ninth comes next", async () => {
+    const nine = Object.fromEntries([..."abcdefghi"].map((name) => [name, { [`${name}.txt`]: "good\n" }]));
+    const answers = await together(nine);
+    expect(Object.values(answers).map((a) => a.code)).toEqual(Array(9).fill(0));
+    expect(says(answers)).toContain("in one run: a, b, c, d, e, f, g, h\n");
+    expect(runs()).toEqual(["", ""]);
   });
 
   it("leaves out one that is red in seconds before it costs the others anything", async () => {

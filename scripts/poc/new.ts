@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
 
 const HELP = `Usage: bin/new-poc <name>
-       bin/new-poc --try
+       bin/new-poc --try spec|apps
 
 Writes pocs/<name>/: a small program with a rule, a state, a test and a law, its four printed backends (gen/), answers
 known from outside (vectors/), poc.json, and the gate (bin/check). It is green as written; the repository's bin/check and
@@ -14,7 +14,7 @@ CI find it by its folder. <name> is lower case words with a hyphen between them.
 
 SPEC_LANG=<path> prints gen/ with that toolchain; without it bin/toolchain builds one when src/ has changed.
 
-  --try   the template's own test: the same in tmp/new-poc/, then its whole gate`;
+  --try   the template's own test: the same in tmp/new-poc-<part>/, then this part of its gate`;
 
 const TEMPLATE = join(import.meta.dir, "template");
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -55,19 +55,20 @@ function print(dir: string): void {
 function main(): number {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { help: { type: "boolean", short: "h" }, try: { type: "boolean" } },
+    options: { help: { type: "boolean", short: "h" }, try: { type: "string" } },
   });
   if (values.help) {
     console.log(HELP);
     return 0;
   }
-  if (values.try) {
-    const dir = join(ROOT, "tmp/new-poc"); // two folders deep, like pocs/<name>: its scripts look for the root from there
+  if (values.try !== undefined) {
+    if (values.try !== "spec" && values.try !== "apps") throw new Error(`--try ${values.try}: one of spec, apps`);
+    const dir = join(ROOT, `tmp/new-poc-${values.try}`); // two folders deep, like pocs/<name>: its scripts look for the root from there
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(join(ROOT, "tmp"), { recursive: true });
     write(dir, "new-poc");
     print(dir);
-    run(dir, ["bin/check"]);
+    run(dir, ["bin/check", values.try]);
     return 0;
   }
   const [name = ""] = positionals;
@@ -82,7 +83,7 @@ function main(): number {
   console.log(`
 pocs/${name} is ready. Next:
   write the program   pocs/${name}/src/, then pocs/${name}/bin/regen
-  its gate            pocs/${name}/bin/check, or bin/check ${name}-spec ${name}-apps from the root
+  its gate            pocs/${name}/bin/check, or bin/check ${name} from the root
   its row             docs/pocs/README.md, which also says what findings.md holds`);
   return 0;
 }

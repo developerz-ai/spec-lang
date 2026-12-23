@@ -28,7 +28,7 @@ the one command that repeats it. CI runs the same legs from the same table (scri
   --changed F the files the landing changes, a line each in F: legs that are asked for some files only
   --quick     those that take seconds and build nothing, of those named
   --known F   stop at the first leg with something red that F, a list in JSON, does not name; the shortest legs first
-  --result F  also write to F, as JSON, which legs were asked and what is red:
+  --result F  also write to F, as JSON, which legs came to their end and what is red:
               {"asked": [leg..], "red": [{"leg": .., "failed": [..], "log": ..}]}
 
 Exit 0 when every leg is green, 1 when one is red, 2 on usage.`;
@@ -150,11 +150,12 @@ async function main(): Promise<number> {
   const red: Red[] = [];
   const reds: Result[] = [];
   const flaky: string[] = [];
+  const answered = new Set(unchanged.map((l) => l.name));
   let latest = "";
   const finish = (): number => {
     // Whoever reads the end of the log, a person or bin/try, finds there what is red, not what was green after it.
     if (values.verbose) for (const r of reds.filter((r) => r.leg.name !== latest)) console.log(report(r, false));
-    if (values.result) writeFileSync(values.result, JSON.stringify({ asked: legs.map((l) => l.name), red, flaky }));
+    if (values.result) writeFileSync(values.result, JSON.stringify({ asked: [...answered], red, flaky }));
     if (red.length > 0) console.log(bold(`red: ${red.map((r) => r.leg).join(", ")}`));
     return red.length > 0 ? 1 : 0;
   };
@@ -178,6 +179,7 @@ async function main(): Promise<number> {
     latest = leg.name;
     const r = await runLeg(leg, env, values.verbose);
     progress.end(leg.name, report(r, values.verbose));
+    answered.add(leg.name);
     const log = plain(r.log);
     flaky.push(...secondTry(log));
     if (r.failed !== undefined) {

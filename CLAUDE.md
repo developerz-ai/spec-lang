@@ -64,9 +64,11 @@ bin/take ana                    # in the repository: makes tmp/copies/ana/, whic
 bin/land "fix(x): what and why" # in the copy: hands it in as it is and waits; lands as one commit, or says what is red
 bin/take                        # in the copy: merges what others have landed; conflicts are marked in the files and listed
 bin/land --status               # who is being checked, and who waits
+bin/land --reserve              # others land faster than you can merge: for 15 minutes nobody lands what would conflict with you
 ```
 
 - Land small and whole: a step with its tests and docs. Go on working in the copy while it waits; what you write then stays yours.
+- A copy knows which commit it stands on (`.git/queue.json`), and so does a copy of it. Never bring files over from an older copy by hand: that takes back what others landed, and is refused.
 - What waits together is checked in one run, with the legs that have `landing` in `legs.ts`; layouts and printed code (`fix`) the queue mends itself. Whoever makes the run red is told, the others land. CI asks the rest.
 - Nobody commits to `queue` by hand (`git config queue.branch` names another), and nobody has it checked out. Whoever leads merges it and pushes: the queue never touches the checkout or a remote.
 - What git does not ignore is handed in: notes and logs go under `tmp/`.

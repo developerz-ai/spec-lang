@@ -1,7 +1,7 @@
 // Git for the queue: on the repository whose branch it lands on, with a folder and an index of their own for every call.
 // Nothing here touches that repository's checkout, its index or its HEAD.
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 export type Answer = { ok: boolean; out: string; err: string };
 
@@ -95,6 +95,24 @@ export class Git {
     const [tree = "", ...conflicts] = out.trim().split("\n");
     if (!/^[0-9a-f]{40,}$/.test(tree)) throw new Error(`git merge-tree: ${err || out}`);
     return { tree, conflicts: ok ? [] : [...new Set(conflicts.filter(Boolean))] };
+  }
+
+  /**
+   * The files that a commit sets back to exactly what they were before one of the last commits changed them, and which one
+   * did. Not those it takes away, nor a program's `refused`: a line or two, which come and go.
+   */
+  undone(commit: string): { file: string; by: string }[] {
+    const log = this.run(["log", "-150", "--raw", "--no-abbrev", "--no-renames", "--format=@%h %s", commit]);
+    const [own = "", ...earlier] = log.split(/^@/m).slice(1);
+    const changes = (entry: string) =>
+      [...entry.matchAll(/^:\S+ \S+ (\S+) (\S+) \S+\t(.+)$/gm)].map(([, old, now, file]) => ({ old, now, file }));
+    const set = new Map(changes(own).map(({ now, file }) => [file as string, now as string]));
+    for (const [file, now] of set) if (/^0+$/.test(now) || basename(file) === "refused") set.delete(file);
+    const undone = new Map<string, string>();
+    for (const entry of earlier)
+      for (const { old, file = "" } of changes(entry))
+        if (old === set.get(file) && !undone.has(file)) undone.set(file, entry.split("\n")[0] as string);
+    return [...undone].map(([file, by]) => ({ file, by }));
   }
 
   /** The files that differ between two commits. */

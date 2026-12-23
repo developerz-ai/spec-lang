@@ -13,7 +13,7 @@ import { keep } from "./files.ts";
 import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
 import { Pool } from "./pool.ts";
 import { capture, endAll, type Ran } from "./process.ts";
-import { type Program, part, programs } from "./programs.ts";
+import { type Program, part, programs, STRICT } from "./programs.ts";
 import { replyOf, stoppedBy } from "./reply.ts";
 import { against, type Engine, judgeTarget, type Side, TARGETS, toolchainOf, unjudged } from "./target.ts";
 import { Times } from "./times.ts";
@@ -158,7 +158,7 @@ async function main(): Promise<number> {
     spec === binaryPath(tree.compiler())
       ? tree.hash(compilerWithout([...Object.values(PRINTERS), ...SERVERS]))
       : new Bun.CryptoHasher("sha256").update(readFileSync(spec)).digest("hex");
-  const sourceKey = (p: Program) => tree.hash([`${p.path}/**`, "libs/*/*.slg"], [compiler, "--digests", ...p.flags]);
+  const sourceKey = (p: Program) => tree.hash([`${p.path}/**`, "libs/*/*.slg"], [compiler, "--digests", ...STRICT]);
 
   const times = new Times();
   const pool = new Pool(jobs);
@@ -178,7 +178,7 @@ async function main(): Promise<number> {
         "engine",
         sourceKey(p),
         force,
-        () => ask("engine", p, ["test", p.path, "--json", "--digests", ...p.flags]),
+        () => ask("engine", p, ["test", p.path, "--json", "--digests", ...STRICT]),
         (r) => (replyOf(r.out)?.result.checks?.length ?? 0) > 0,
       ).then(({ out, err, busy }) => {
         if (busy) return { checks: undefined, red: lastLines(err, 15) };

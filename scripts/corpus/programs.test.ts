@@ -22,7 +22,8 @@ describe("refused", () => {
       ["ts", "E-PLAN-REFUSED"],
       ["ruby", "E-PLAN-REFUSED"],
     ]);
-    for (const text of ["go E-X", "ts", "ts E-X\nts E-X", "ts E-X because"]) expect(() => parseRefused(text, ["ts"])).toThrow("refused");
+    for (const text of ["go E-X", "ts", "ts E-X\nts E-X", "ts E-X because", "# why\n", ""])
+      expect(() => parseRefused(text, ["ts"])).toThrow("refused");
   });
 });
 
