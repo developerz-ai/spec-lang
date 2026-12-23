@@ -15,6 +15,7 @@ mod number;
 mod pattern;
 mod refuse;
 mod stmt;
+mod worlds;
 
 use crate::eval::value::Value;
 use crate::eval::{Env, Machine};
@@ -144,6 +145,9 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         sources: copy_sources(&prog.sources),
     };
     expand(&mut lir, ticks)?;
+    if lir.tests.iter().any(|t| t.given.len() > 1) {
+        worlds::settle(&mut lir)?;
+    }
     if lir.laws.iter().any(|l| l.timed) {
         lir.durations = durations(prog, &lir);
     }

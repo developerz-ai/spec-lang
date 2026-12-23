@@ -1,0 +1,193 @@
+//! `@given(a, b)`: a test behind another item. A rule puts the end of that test over the world that stands there
+//! (`README.md`, Given worlds), so a runtime only runs the test and calls it.
+
+use super::make::{At, Making, Named, id32, place};
+use crate::node::*;
+use crate::program::*;
+use crate::{LTy, Lir, Prim};
+use spec_lang_ir::{EngineOp, ModuleId, StateId};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The first item that says something of the world: a pretend is installed before all of them.
+fn first(given: &[Given]) -> usize {
+    given.iter().take_while(|g| matches!(g, Given::Install { .. })).count()
+}
+
+fn is_test(g: &Given) -> bool {
+    matches!(g, Given::Test(_))
+}
+
+pub(super) fn is_joined(lir: &Lir) -> bool {
+    lir.tests.iter().any(|t| t.given.iter().skip(first(&t.given) + 1).any(is_test))
+}
+
+/// What the items before a test have settled, as far as the program says it.
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Before {
+    /// The modules with a state that one of them wrote.
+    modules: BTreeSet<ModuleId>,
+    /// One of them set the clock.
+    clock: bool,
+}
+
+/// `replies`: the tables of kept replies.
+pub(super) fn join(m: &mut Making<'_>, replies: &[StateId]) {
+    let mut made: BTreeMap<Before, (Expr, Vec<(String, StateId)>)> = BTreeMap::new();
+    for t in 0..m.lir.tests.len() {
+        let mut before = Before::default();
+        let first = first(&m.lir.tests[t].given);
+        for i in first..m.lir.tests[t].given.len() {
+            match &m.lir.tests[t].given[i] {
+                Given::Place { place, .. } => {
+                    if let PlaceRoot::State(s) = &place.root {
+                        before.modules.insert(m.lir.state(*s).info.module);
+                    }
+                }
+                Given::Do(call) => {
+                    let sets = [EngineOp::ClockAt, EngineOp::ClockAdvance];
+                    before.clock |= matches!(&call.kind, ExprKind::Engine { op, .. } if sets.contains(op));
+                }
+                Given::Test(test) if i > first => {
+                    let test = *test;
+                    if !made.contains_key(&before) {
+                        let at = m.at(m.lir.tests[t].info.span, "given");
+                        let call = over(m, at, &before, replies);
+                        made.insert(before.clone(), call);
+                    }
+                    let (call, takes) = made[&before].clone();
+                    m.lir.tests[t].given[i] = Given::Join { test, takes, call };
+                }
+                Given::Test(_) | Given::Join { .. } | Given::Install { .. } => {}
+            }
+        }
+    }
+}
+
+/// What a rule for one [`Before`] is made of.
+struct Over<'a> {
+    at: At,
+    lir: &'a Lir,
+    params: Vec<Named>,
+    takes: Vec<StateId>,
+    /// How its parameters begin.
+    end: String,
+}
+
+impl Over<'_> {
+    /// What the test left in `s`.
+    fn end(&mut self, s: StateId) -> Expr {
+        let i = self.takes.iter().position(|t| *t == s).unwrap_or_else(|| {
+            self.params.push((format!("{}{}", self.end, self.takes.len()), self.lir.state(s).ty.clone()));
+            self.takes.push(s);
+            self.takes.len() - 1
+        });
+        self.at.local(&self.params[i])
+    }
+    fn stands(&self, s: StateId) -> Expr {
+        self.at.state(s, &self.lir.state(s).ty)
+    }
+    /// What `s` is in a world that begins.
+    fn began(&self, s: StateId) -> Expr {
+        let (at, state) = (self.at, self.lir.state(s));
+        let kind = match (&state.init, &state.ty) {
+            (Some(init), _) => return init.clone(),
+            (None, LTy::Set(_)) => ExprKind::SetOf(Vec::new()),
+            (None, LTy::Map(..)) => ExprKind::MapOf(Vec::new()),
+            (None, LTy::List(_)) => ExprKind::List(Vec::new()),
+            (None, _) => ExprKind::None,
+        };
+        at.e(kind, state.ty.clone())
+    }
+    fn write(&self, s: StateId, value: Expr) -> Stmt {
+        self.at.assign(place(PlaceRoot::State(s), Vec::new(), value.ty.clone()), value)
+    }
+    /// Two items say different things, and nothing says which is meant.
+    fn clash(&self, when: Expr) -> Stmt {
+        self.at.when(when, vec![self.at.s(StmtKind::Expr(self.at.fail("Twice")))])
+    }
+    fn differ(&self, pairs: Vec<(Expr, Expr)>) -> Expr {
+        let mut pairs = pairs.into_iter().map(|(a, b)| self.at.not(self.at.eq(a, b)));
+        let first = pairs.next().unwrap_or_else(|| self.at.bool(false));
+        pairs.fold(first, |a, b| self.at.logic(Logic::Or, a, b))
+    }
+}
+
+/// A rule of the end of some states, which fails where the test and an item before it say different things: its call, and
+/// the state behind each of the names there.
+fn over(m: &mut Making<'_>, at: At, before: &Before, replies: &[StateId]) -> (Expr, Vec<(String, StateId)>) {
+    let end = m.unused("end");
+    let key = (m.unused("key"), LTy::Never);
+    let mut o = Over { at, lir: m.lir, params: Vec::new(), takes: Vec::new(), end };
+    let mut body = Vec::new();
+
+    // Every module that the test left other than it began.
+    let mut modules: BTreeMap<ModuleId, Vec<StateId>> = BTreeMap::new();
+    for (i, s) in o.lir.states.iter().enumerate().filter(|(_, s)| s.role != StateRole::Kernel) {
+        modules.entry(s.info.module).or_default().push(StateId(id32(i)));
+    }
+    for (module, own) in modules {
+        let ends: Vec<Expr> = own.iter().map(|s| o.end(*s)).collect();
+        let with = |of: &dyn Fn(StateId) -> Expr| own.iter().map(|s| of(*s)).zip(ends.iter().cloned()).collect();
+        let began: Vec<(Expr, Expr)> = with(&|s| o.began(s));
+        let clash = o.differ(with(&|s| o.stands(s)));
+        let given = own.iter().map(|s| (o.stands(*s), o.began(*s))).collect();
+        let given = if before.modules.contains(&module) { at.bool(true) } else { o.differ(given) };
+        let mut then = vec![o.clash(at.logic(Logic::And, given, clash))];
+        then.extend(own.iter().zip(&ends).map(|(s, end)| o.write(*s, end.clone())));
+        let since = o.lir.kernel.iter().flat_map(|k| &k.since).filter(|s| own.contains(&s.state)).map(|s| s.since);
+        for s in since.collect::<Vec<_>>() {
+            let end = o.end(s);
+            then.push(o.write(s, end));
+        }
+        body.push(at.when(o.differ(began), then));
+    }
+
+    // The replies that a rule has kept go with what its calls did.
+    for s in replies {
+        let LTy::Map(of, kept) = o.lir.state(*s).ty.clone() else { continue };
+        let (end, stands) = (o.end(*s), o.stands(*s));
+        let k = (key.0.clone(), *of);
+        let ends = at.prim(Prim::MapIndex, vec![end.clone(), at.local(&k)], (*kept).clone());
+        let one = at.prim(Prim::MapIndex, vec![stands.clone(), at.local(&k)], (*kept).clone());
+        let entry = place(PlaceRoot::State(*s), vec![PlaceStep::MapKey(at.local(&k))], (*kept).clone());
+        let known = at.prim(Prim::MapHas, vec![stands, at.local(&k)], LTy::Bool);
+        let keep = StmtKind::If {
+            cond: known,
+            then: at.block(vec![o.clash(o.differ(vec![(one, ends.clone())]))]),
+            els: Some(at.block(vec![at.assign(entry, ends)])),
+        };
+        let keys = at.prim(Prim::MapKeys, vec![end], LTy::list(k.1.clone()));
+        body.push(at.for_(&k, keys, vec![at.s(keep)]));
+    }
+
+    // The clock, when the test moved it.
+    if let Some((now, set, counters)) = o.lir.kernel.as_ref().map(|k| (k.now, k.set, k.counters)) {
+        let (end, stands, zero) = (o.end(now), o.stands(now), at.e(ExprKind::Int(0), LTy::Time));
+        let moved = o.differ(vec![(end.clone(), zero.clone())]);
+        let moved = at.logic(Logic::And, moved, o.differ(vec![(end.clone(), stands.clone())]));
+        let given = if before.clock { at.bool(true) } else { o.differ(vec![(stands, zero)]) };
+        let to = at.s(StmtKind::Expr(at.call_rule(set, vec![end], LTy::Unit)));
+        body.push(at.when(moved, vec![o.clash(given), to]));
+        body.extend(commits(&mut o, counters));
+    }
+    let Over { params, takes, .. } = o;
+    let rule = m.rule(at, "joined", &params, at.value(body, LTy::Unit));
+    let names = params.iter().map(|(name, _)| name.clone());
+    (at.call_rule(rule, at.locals(&params), LTy::Unit), names.zip(takes).collect())
+}
+
+/// The number of the next commit is the larger one.
+fn commits(o: &mut Over<'_>, counters: StateId) -> Option<Stmt> {
+    let LTy::Named(ty) = o.lir.state(counters).ty else { return None };
+    let TypeDef::Record { fields } = &o.lir.ty(ty).def else { return None };
+    let index = id32(fields.iter().position(|f| f.name == "commits")?);
+    let at = o.at;
+    let commits = |recv: Expr| {
+        let kind = ExprKind::Field { recv: Box::new(recv), ty, index, name: "commits".into() };
+        at.e(kind, LTy::Int)
+    };
+    let (end, stands) = (o.end(counters), o.stands(counters));
+    let most = at.prim(Prim::IntMax, vec![commits(stands), commits(end)], LTy::Int);
+    let path = vec![PlaceStep::Field { ty, index }];
+    Some(at.assign(place(PlaceRoot::State(counters), path, LTy::Int), most))
+}

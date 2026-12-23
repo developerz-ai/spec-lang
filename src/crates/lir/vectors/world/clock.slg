@@ -62,6 +62,13 @@ test at_fires_nothing = {
   log.drop(1) -> ["slow 30000000000", "beat 30000000000"];
 }
 
+test at_the_beginning = {
+  clock.at(0ns);
+  log.size -> 0;
+  tell() -> ();
+  log.drop(0) -> ["now 0"];
+}
+
 test at_goes_back = {
   clock.at(25000000000ns);
   log.size -> 0;

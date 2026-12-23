@@ -68,7 +68,7 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; `labels`; the `role` and `level` of a state |
 | `Lir` | `flows` · `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
-| `Test`, `Law` | `Given::{Place, Do}`: a place inside a state, a call · a law with deadlines, a crash, `eventually` |
+| `Test`, `Law` | `Given::{Place, Do, Join}`: a place inside a state, a call, a test behind another item · a law with deadlines, a crash, `eventually` |
 
 `plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. `needs` finds them in what an app reaches, listeners and started tasks included; the checks of a program need nothing. No source lowers to a program with a need yet, so a refusal is `E-UNSUPPORTED`, and `E-PLAN-REFUSED` stays reserved in `codes.md` until one does.
 
@@ -424,7 +424,7 @@ A **place** of a flow is a record of its type inside a state, under fields, map 
 
 A **run** is one start of a task, with one key. An **attempt** is one pass over its steps, from the first. Its **journal** holds what each step gave.
 
-1. **To start** (`t.start(args)`, a delivery to a task, a timer on a task) is a part of the commit it stands in: arguments and defaults `conform`; the key is `@idempotent`'s, evaluated now, else `#` and the number of the start. When the key is known:
+1. **To start** (`t.start(args)`, a delivery to a task, a timer on a task) is a part of the commit it stands in: arguments and defaults `conform`; then `@access`, asked now: a no fails the start as `KeyReused` does, takes no key and says nothing of one; the key is `@idempotent`'s, evaluated now, else `#` and the number of the start. When the key is known:
 
    | The run under that key | The start |
    |---|---|
@@ -474,6 +474,26 @@ A **run** is one start of a task, with one key. An **attempt** is one pass over 
 | `net.drop(n, leg: request)` | is not made, and fails |
 | `net.drop(n)` | is made; its reply is lost, and it fails |
 | `net.duplicate(n)` | is made twice; the first reply counts |
+
+### Given worlds
+
+The items of a `@given` are put together from left to right, each into the world that the ones before it left. The pretends are installed before all of them.
+
+| Item | Does |
+|---|---|
+| `Place` | writes the value to the place after `conform` of the value and of its key; then `since` as for any write from outside every rule ("Flows"). The rest of the state stays |
+| `Do` | performs an operation of a test: `clock.at(9h)`, `random.seed(7)` |
+| `Test`, the first of them | the world that the test ended in, all of it: what waits, the clock, the numbers to come |
+| `Join`, a test behind another item | runs the test as `Test` does, binds each name of `takes` to what its state holds at that end, and evaluates `call` as a rule would: it is no commit |
+
+`Join` is made by `expand` (`expand/given.rs`), and the rule it calls has the whole meaning, so a runtime has nothing to compare:
+
+- A module that the test left other than it began is written, all its states and their `since`. When an item before it gave that module too and it stands otherwise, the rule fails.
+- The replies that rules have kept are added; two replies for one key have to be the same.
+- The clock is set when the test moved it. When an item before it set the clock to another time, the rule fails.
+- What waits at the end of that test stays behind; the number of the next commit is the larger of the two.
+
+A `Join` whose call fails ends the test `E-WORLD`, at the test: neither item is overruled without a word.
 
 ### Traces
 
@@ -574,7 +594,7 @@ A pass holds a path, `[]` at first, and in it a count of steps and one of looks,
 
 ### Not settled
 
-Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` that leave the same module; a flow over records in a `List` or a `Set`; a call, from a task, of a task with `@retry` or `@idempotent`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task; `eventually` and `within` over a trace (what the engine takes for their fair end: `crates/testing/src/tail.rs`).
+Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `List` or a `Set`; a call, from a task, of a task with `@retry` or `@idempotent`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task; `eventually` and `within` over a trace (what the engine takes for their fair end: `crates/testing/src/tail.rs`).
 
 ### Vectors
 

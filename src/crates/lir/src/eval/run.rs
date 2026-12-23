@@ -8,10 +8,10 @@ use super::machine::{Env, Flow, Halt, Halted, Machine};
 use super::reach::Around;
 use super::show::show;
 use super::value::{Failure, Value};
-use crate::node::{Expected, ExprKind};
+use crate::node::Expected;
 use crate::program::*;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{EngineOp, Mentions, TestId};
+use spec_lang_ir::{Mentions, TestId};
 use spec_lang_syntax::Span;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::stack::with_stack;
@@ -242,7 +242,8 @@ impl<'l> Ctx<'l> {
             match g {
                 Given::Place { place, value } => {
                     let Some(state) = place.whole_state() else {
-                        return Err(refused(value.span, "a place inside a state in `@given`"));
+                        m.give(place, value).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
+                        continue;
                     };
                     let v = m.eval(&mut Env::default(), value).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
                     match m.conform(&v, &lir.state(state).check) {
@@ -260,55 +261,29 @@ impl<'l> Ctx<'l> {
                         Err(h) => return Err(Run::Fail(halt_diag(h, lir))),
                     }
                 }
-                Given::Do(call)
-                    if matches!(call.kind, ExprKind::Engine { op: EngineOp::ClockAt | EngineOp::RandomSeed, .. }) =>
-                {
+                Given::Do(call) => {
                     m.eval(&mut Env::default(), call).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
                 }
-                Given::Do(call) => return Err(refused(call.span, "a call in `@given`")),
                 // Before the rest.
                 Given::Install { .. } => {}
-                Given::Test(parent) => {
-                    if self.running.contains(parent) || *parent == t {
-                        return Err(Run::Fail(Diag::error(
-                            "E-TYPE-MISMATCH",
-                            lir.test(t).info.span,
-                            "`@given` tests form a cycle",
-                        )));
+                Given::Test(test) => {
+                    m.world = self.parent(t, *test)?;
+                    m.around.goes_on = true;
+                }
+                Given::Join { test, takes, call } => {
+                    let end = self.parent(t, *test)?;
+                    let mut env = Env::default();
+                    for (name, s) in takes {
+                        env.push(name, end.get(s.index()).cloned().unwrap_or(Value::Unit));
                     }
-                    if !lir.test(*parent).params.is_empty() {
-                        return Err(Run::Fail(Diag::error(
-                            "E-TYPE-MISMATCH",
-                            lir.test(t).info.span,
-                            "`@given` names a test with parameters; it has no one end world",
-                        )));
-                    }
-                    self.running.push(t);
-                    let r = self.end_of(*parent).run;
-                    self.running.pop();
-                    let name = &lir.test(*parent).info.qualified;
-                    match r {
-                        Run::Pass { world, .. } => {
-                            m.world = world;
-                            m.around.goes_on = true;
+                    match m.as_a_rule(&mut env, call) {
+                        Ok(_) => {}
+                        Err(Halt::Fail(_)) => {
+                            let name = &lir.test(*test).info.qualified;
+                            let what = format!("`{name}` and an item of the `@given` before it leave different worlds");
+                            return Err(Run::Fail(Diag::error("E-WORLD", lir.test(t).info.span, what)));
                         }
-                        Run::Blocked(pd) if pd.code == "B-FOREIGN" => {
-                            let mut d = Diag::new(
-                                Severity::Blocked,
-                                "B-FOREIGN",
-                                format!("blocked by {name}, which reached a foreign body"),
-                            );
-                            d.expected = pd.expected.clone();
-                            d.found = pd.found.clone();
-                            return Err(Run::Blocked(d));
-                        }
-                        Run::Refused(..) | Run::Fail(_) | Run::Blocked(_) => {
-                            return Err(Run::Blocked(Diag::new(
-                                Severity::Failure,
-                                "F-BLOCKED",
-                                format!("blocked by {name}"),
-                            )));
-                        }
+                        Err(h) => return Err(Run::Fail(halt_diag(h, lir))),
                     }
                 }
             }
@@ -316,12 +291,41 @@ impl<'l> Ctx<'l> {
         Ok(m)
     }
 
-    /// The pretends of a test: those of the test it starts from, then its own in their place, each at its starting state.
+    /// The end world of a test that `t` starts from.
+    fn parent(&mut self, t: TestId, parent: TestId) -> Result<Vec<Value<'l>>, Run<'l>> {
+        let lir = self.lir;
+        let wrong = |what: &str| Err(Run::Fail(Diag::error("E-TYPE-MISMATCH", lir.test(t).info.span, what)));
+        if self.running.contains(&parent) || parent == t {
+            return wrong("`@given` tests form a cycle");
+        }
+        if !lir.test(parent).params.is_empty() {
+            return wrong("`@given` names a test with parameters; it has no one end world");
+        }
+        self.running.push(t);
+        let r = self.end_of(parent).run;
+        self.running.pop();
+        let name = &lir.test(parent).info.qualified;
+        match r {
+            Run::Pass { world, .. } => Ok(world),
+            Run::Blocked(pd) if pd.code == "B-FOREIGN" => {
+                let what = format!("blocked by {name}, which reached a foreign body");
+                let mut d = Diag::new(Severity::Blocked, "B-FOREIGN", what);
+                d.expected.clone_from(&pd.expected);
+                d.found.clone_from(&pd.found);
+                Err(Run::Blocked(d))
+            }
+            Run::Refused(..) | Run::Fail(_) | Run::Blocked(_) => {
+                Err(Run::Blocked(Diag::new(Severity::Failure, "F-BLOCKED", format!("blocked by {name}"))))
+            }
+        }
+    }
+
+    /// The pretends of a test: those of the tests it starts from, then its own in their place, each at its starting state.
     fn installs(&self, m: &mut Machine<'l>, t: TestId, met: &mut BTreeSet<TestId>) -> Halted<'l, ()> {
         met.insert(t);
         let lir = self.lir;
         for g in &lir.test(t).given {
-            if let Given::Test(parent) = g
+            if let Given::Test(parent) | Given::Join { test: parent, .. } = g
                 && !met.contains(parent)
             {
                 self.installs(m, *parent, met)?;
@@ -522,10 +526,6 @@ pub(crate) fn args_of<'l>(
     let mut m = ctx.machine()?;
     let mut draw = Draw::new(&mut rng, Around::default(), mentions);
     params.iter().map(|p| value(&mut m, &mut draw, &p.check).map_err(|e| e.into_diag(info.span))).collect()
-}
-
-fn refused<'l>(span: Span, form: &str) -> Run<'l> {
-    Run::Fail(Diag::unsupported(span, form))
 }
 
 #[cfg(test)]

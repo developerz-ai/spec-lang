@@ -9,7 +9,8 @@ use spec_lang_syntax::Span;
 use std::rc::Rc;
 
 /// One step into a place, its key evaluated.
-enum Key<'l> {
+#[derive(PartialEq, Eq)]
+pub(crate) enum Key<'l> {
     Field(u32),
     Map(Value<'l>),
     List(Value<'l>),
@@ -172,7 +173,7 @@ impl<'l> Machine<'l> {
         )))
     }
 
-    fn keys(&mut self, env: &mut Env<'l>, p: &'l Place) -> Halted<'l, Vec<Key<'l>>> {
+    pub(crate) fn keys(&mut self, env: &mut Env<'l>, p: &'l Place) -> Halted<'l, Vec<Key<'l>>> {
         let mut out = Vec::with_capacity(p.path.len());
         for step in &p.path {
             out.push(match step {
@@ -198,6 +199,15 @@ impl<'l> Machine<'l> {
             PlaceRoot::Local(n) => n,
         };
         Diag::error("E-CLAIM", span, format!("a write to {name} breaks its type: {reason}")).into()
+    }
+
+    /// `@given(seats[1] -> v)`: the place holds it from here on, whatever a flow says of the move.
+    pub(super) fn give(&mut self, p: &'l Place, value: &'l Expr) -> Halted<'l, ()> {
+        let mut env = Env::default();
+        let v = self.eval(&mut env, value)?;
+        let keys = self.keys(&mut env, p)?;
+        self.write(&mut env, p, &keys, v, value.span)?;
+        if let PlaceRoot::State(s) = p.root { self.placed(s) } else { Ok(()) }
     }
 
     /// Write `v` at a place: the value and the key meet their declared types,

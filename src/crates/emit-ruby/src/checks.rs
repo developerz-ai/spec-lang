@@ -82,6 +82,9 @@ fn test(g: &Gen<'_>, t: &Test) -> R<String> {
                     let call = f.scoped(|f| f.value_lines(call))?;
                     code::block("SUITE.does", &[], &call).s
                 }
+                Given::Join { call, .. } => {
+                    return Err(g.unsupported(call.span, "a test after another item of a `@given`"));
+                }
                 Given::Install { pretend, args } => {
                     let head = format!("SUITE.with({})", code::string(&pretend_name(g.lir, *pretend)));
                     let absent =

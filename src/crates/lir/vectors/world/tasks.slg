@@ -244,6 +244,21 @@ test access_before_the_key = {
   log.size -> 1;
 }
 
+test access_at_a_start = {
+  denied.start(3) -> fail NotFound;
+  log.size -> 0;
+  denied.start(1) -> ();
+  log.size -> 0;
+  sums.start(1, n: 9) -> fail NotFound;
+  log.size -> 0;
+  sums.start(1, n: 2) -> ();
+  log.size -> 0;
+  sums.start(1, n: 9) -> fail NotFound;
+  log.size -> 0;
+  sums.start(1, n: 3) -> fail KeyReused;
+  log.size -> 0;
+}
+
 test conflicts_hit_steps = {
   store.conflict(6);
   log.size -> 0;

@@ -7,7 +7,7 @@ use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_ir::laws::{binds_stored, narrowing, start_rules, whole_decides};
-use spec_lang_ir::{DeclRef, EngineOp, LawId, Mentions, TestId, mentions};
+use spec_lang_ir::{DeclRef, LawId, Mentions, TestId, mentions};
 
 pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     let prog = low.prog;
@@ -16,22 +16,13 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
     refuse::params(&d.params)?;
     let info = low.info(&d.info);
     let mut given = Vec::new();
-    // The engine puts such worlds together; no backend does. A pretend is installed before all of them, wherever it is.
-    let mut worlds = d.given.iter().filter(|g| !matches!(g, ir::Given::Install { .. })).skip(1);
-    let after = worlds.find_map(|g| if let ir::Given::Test { span, .. } = g { Some(*span) } else { None });
-    if let Some(span) = after {
-        return Err(Diag::unsupported(span, "a test after another item of a `@given`"));
-    }
     for g in &d.given {
         given.push(match g {
             ir::Given::Place { place, value, .. } => {
                 let ir::PlaceRoot::State(state) = &place.root else {
                     return Err(Diag::unsupported(place.span, "a place that is no state in `@given`"));
                 };
-                if !place.path.is_empty() {
-                    return Err(Diag::unsupported(place.span, "a place inside a state in `@given`"));
-                }
-                let place = Place {
+                let whole = place.path.is_empty().then(|| Place {
                     root: PlaceRoot::State(*state),
                     path: Vec::new(),
                     ty: low.erase(&prog.state(*state).ty),
@@ -39,13 +30,15 @@ pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
                     trusted: false,
                     key: None,
                     around: Vec::new(),
-                };
-                Given::Place { place, value: Code::new(low, info.qualified.clone()).expr(value)? }
+                });
+                let mut code = Code::new(low, info.qualified.clone());
+                let place = whole.map_or_else(|| code.place(place), Ok)?;
+                Given::Place { place, value: code.expr(value)? }
             }
             ir::Given::Test { test, .. } => Given::Test(*test),
             ir::Given::Do { call, span } => {
                 let call = Code::new(low, info.qualified.clone()).expr(call)?;
-                let ExprKind::Engine { op: EngineOp::ClockAt | EngineOp::RandomSeed, .. } = call.kind else {
+                let ExprKind::Engine { .. } = call.kind else {
                     return Err(Diag::unsupported(*span, "a call in `@given`"));
                 };
                 Given::Do(call)

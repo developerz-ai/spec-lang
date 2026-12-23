@@ -316,6 +316,15 @@ impl Runs {
         for (p, (check, default)) in m.lir.rules[r.index()].params.iter_mut().zip(params) {
             (p.check, p.default, p.trusted) = (check, default, false);
         }
+        // Who may not start it takes no key and learns of none. Each attempt asks again, as one look.
+        let mut access = m.lir.rule(self.task).guards.clone();
+        access.retain(|g| g.kind == GuardKind::Access);
+        for g in &mut access {
+            if let ExprKind::Look { value, .. } = &g.cond.kind {
+                g.cond = (**value).clone();
+            }
+        }
+        m.lir.rules[r.index()].guards = access;
         r
     }
 

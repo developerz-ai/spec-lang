@@ -6,7 +6,7 @@
 use spec_lang_ir::LibPath;
 use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::node::{ExprKind, PatStep};
-use spec_lang_lir::{Body, DTy, LTy, Lir, Prim, TypeDef};
+use spec_lang_lir::{Body, DTy, Given, LTy, Lir, Prim, TypeDef};
 use spec_lang_types::Checked;
 use std::collections::BTreeMap;
 
@@ -392,4 +392,40 @@ fn the_text_and_json_renderings_are_stable() {
     assert_eq!(spec_lang_lir::print::text::program(&l), spec_lang_lir::print::text::program(&l));
     let j = spec_lang_lir::print::json::program(&l).to_string();
     assert!(j.contains("\"check\":\"m.f case[0]\""));
+}
+
+/// The programs of `src/golden/E-WORLD` that need no run to be wrong.
+#[test]
+fn two_items_of_a_given_that_say_one_thing_twice_are_refused() {
+    for (name, line) in [("seat-twice", 2), ("two-pretends", 22)] {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../golden/E-WORLD").join(name);
+        let program = Checked::typed(spec_lang_ir::load_project(&dir).unwrap()).unwrap();
+        let errors = spec_lang_lir::lower(&program).unwrap_err();
+        let at = |d: &spec_lang_diag::Diag| program.prog.sources.location(d.span.unwrap()).line;
+        let found: Vec<_> = errors.iter().map(|d| (d.code, at(d))).collect();
+        assert_eq!(found, [("E-WORLD", line)], "{name}");
+    }
+}
+
+/// Two parents that ran one pretend alike agree, a test may choose for itself, and a parent that named the pretend that
+/// answers anyhow says nothing against one that ran another.
+#[test]
+fn a_test_has_the_pretends_of_all_it_starts_from() {
+    let (_, l) = lir("@uses(mail.write) handler mail { @uses(mail.write) rule send(n: Int); }
+handler Lost(after: Int = 0) = { mail.send(n) -> hold(n, after: after); }
+fn hold(n: Int, after: Int) = { if n > after { fail Unreachable; } }
+state told: Int = 0;
+@uses(mail.write, told.write) rule tell(n: Int) = { mail.send(n); told = n; }
+@given(Lost(after: 1)) test one = { tell(2) -> fail Unreachable; }
+@given(Lost(after: 1 + 0)) test one_too = { tell(1); }
+@given(Lost()) test none_at_all = { tell(1) -> fail Unreachable; }
+@given(Lost(after: 9)) test nine = { tell(10) -> fail Unreachable; }
+@given(one, one_too) test alike = { tell(2) -> fail Unreachable; assert told == 1; }
+@given(one, none_at_all) test the_other_one = { tell(1); tell(2) -> fail Unreachable; }
+@given(nine, one, Lost(after: 3)) test its_own = { tell(3); tell(4) -> fail Unreachable; }
+@given(the_other_one, one_too) test further_on = { tell(1); tell(2) -> fail Unreachable; }");
+    green(&l);
+    let test = |name: &str| l.tests.iter().find(|t| t.info.name == name).unwrap();
+    let installs = |name| test(name).given.iter().filter(|g| matches!(g, Given::Install { .. })).count();
+    assert_eq!(["alike", "the_other_one", "its_own", "further_on"].map(installs), [1; 4]);
 }

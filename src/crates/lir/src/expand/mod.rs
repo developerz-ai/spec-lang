@@ -7,10 +7,12 @@
 //! | `runs` | tasks | a table of runs, and the rules from a start to an end |
 //! | `flows` | flows | a check after every write that can move one, and a rule for its deadlines |
 //! | `replay` | `Rule.replay` of a rule | a rule that keeps replies around one that acts |
+//! | `given` | a test behind another item of a `@given` | a rule that puts its end over the world that stands |
 //! | `kernel` | events, timers | the queue, and what is ready and due |
 //! | `mod` | `Emit`, `Start`, reads of the clock | calls of those rules, reads of those states |
 
 mod flows;
+mod given;
 mod kernel;
 mod make;
 mod replay;
@@ -39,7 +41,7 @@ pub struct Tick {
 /// Makes ordinary code of every form above. What a program has no meaning for yet is refused at its place.
 pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
     let waits = waits(lir, &ticks);
-    if !waits && lir.flows.is_empty() && lir.rules.iter().all(|r| r.replay.is_none()) {
+    if !waits && !given::is_joined(lir) && lir.flows.is_empty() && lir.rules.iter().all(|r| r.replay.is_none()) {
         return Ok(());
     }
     let module = ModuleId(id32(lir.modules.len()));
@@ -55,7 +57,8 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
     if !waits {
         let mut places = flows::make(&mut m, None)?;
         flows::guard_writes(&mut m, &mut places);
-        replay::split(&mut m);
+        let replies = replay::split(&mut m);
+        given::join(&mut m, &replies);
         return Ok(());
     }
 
@@ -70,18 +73,19 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
     let runs: Vec<runs::Runs> = tasks.into_iter().map(|t| runs::make(&mut m, t, &shared)).collect();
     let mut places = flows::make(&mut m, Some(&clock))?;
     flows::guard_writes(&mut m, &mut places);
-    replay::split(&mut m);
+    let replies = replay::split(&mut m);
     let emits = queue.emits(&mut m);
     let starts = runs.iter().map(|r| (r.task, r.start, m.lir.rule(r.start).result.clone())).collect();
     let mut calls = Calls { emits, starts, clock, dead };
     rewrite::program(m.lir, &mut calls);
     let expired: Vec<_> = places.iter().filter_map(|p| Some((p.flow, p.expire?))).collect();
     let kernel = kernel::make(&mut m, at, &queue, runs, &places, ticks, entry);
-    for r in lir.rules.iter_mut().filter(|r| r.kind == RuleKind::Task) {
+    for r in m.lir.rules.iter_mut().filter(|r| r.kind == RuleKind::Task) {
         (r.replay, r.task) = (None, None);
     }
     let crash = kernel.crash;
-    lir.kernel = Some(kernel);
+    m.lir.kernel = Some(kernel);
+    given::join(&mut m, &replies);
     let Lir { laws, rules, .. } = lir;
     laws.iter_mut().for_each(|l| trace_steps(l, rules, &expired, crash));
     Ok(())

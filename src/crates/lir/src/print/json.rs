@@ -779,6 +779,13 @@ pub fn program(lir: &Lir) -> Object {
                                 node("install").set("pretend", pretend.0).set("args", arr(args, opt))
                             }
                             Given::Test(id) => node("test").set("test", id.0),
+                            Given::Join { test, takes, call } => node("join")
+                                .set("test", test.0)
+                                .set(
+                                    "takes",
+                                    arr(takes, |(n, s)| node("take").set("name", n.as_str()).set("state", s.0)),
+                                )
+                                .set("call", expr(call)),
                         }),
                     )
                     .set("body", block(&t.body))

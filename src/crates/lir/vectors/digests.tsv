@@ -2,6 +2,7 @@ clock.starts_at_zero	c21166dbdcacc098
 clock.the_end_is_included	ce3db272a095da85
 clock.in_time_order_then_source_order	1e4e16e56224bc4b
 clock.at_fires_nothing	fbe8e41d3c24928c
+clock.at_the_beginning	48a8e25b3caa35e9
 clock.at_goes_back	b13c235c442d1f3f
 clock.a_refused_timer_goes_on	659032a0822df1db
 clock.a_child_goes_on_in_time	5f4a219f3bd97a70
@@ -141,6 +142,7 @@ tasks.guards_of_a_task	6fd7505d04c3e18e
 tasks.a_guard_reads_the_clock	aa360a1f7cd443aa
 tasks.the_time_of_a_step	c7326168fde1dc8d
 tasks.access_before_the_key	3e9646d38f175ad0
+tasks.access_at_a_start	bc564bb189481010
 tasks.conflicts_hit_steps	b00547a4095c8ccb
 tasks.a_read_is_no_commit	838db0d69ffa39bd
 tasks.w1	ad35323fa8915994

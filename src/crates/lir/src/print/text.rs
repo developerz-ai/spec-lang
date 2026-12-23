@@ -244,6 +244,12 @@ impl Printer<'_> {
                         format!("  given pretend {}({})", lir.pretends[pretend.index()].name, self.opt_args(args, 2))
                     }
                     Given::Test(id) => format!("  given test {}", lir.test(*id).info.qualified),
+                    Given::Join { test, takes, call } => {
+                        let name = |(n, s): &(String, StateId)| format!("{n} = {}", lir.state(*s).info.qualified);
+                        let takes: Vec<String> = takes.iter().map(name).collect();
+                        let test = &lir.test(*test).info.qualified;
+                        format!("  given test {test}, with {}: {}", takes.join(", "), self.expr(call, 2))
+                    }
                 };
                 self.line(&s);
             }

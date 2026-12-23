@@ -24,6 +24,7 @@ pub const PENDING: &[Form] = &[
     devices,
     replicated,
     given_places,
+    given_joins,
     given_calls,
     laws,
     operations,

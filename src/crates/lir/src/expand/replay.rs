@@ -5,22 +5,24 @@ use super::make::{Making, Named, all_of, flat, id32, named, place};
 use crate::node::*;
 use crate::program::*;
 use crate::{LTy, Prim};
-use spec_lang_ir::{RuleId, RuleKind};
+use spec_lang_ir::{RuleId, RuleKind, StateId};
 
 /// Splits every such rule. `r` stays what is called: its parameters and its access, then the key; what it did runs in a
-/// rule of the kernel, the first time.
-pub(super) fn split(m: &mut Making<'_>) {
+/// rule of the kernel, the first time. The tables of what is kept.
+pub(super) fn split(m: &mut Making<'_>) -> Vec<StateId> {
+    let mut tables = Vec::new();
     for r in 0..m.lir.rules.len() {
         let d = &mut m.lir.rules[r];
         if d.kind == RuleKind::Rule
             && let Some(replay) = d.replay.take()
         {
-            one(m, RuleId(id32(r)), replay.key);
+            tables.extend(one(m, RuleId(id32(r)), replay.key));
         }
     }
+    tables
 }
 
-fn one(m: &mut Making<'_>, id: RuleId, key_of: Expr) {
+fn one(m: &mut Making<'_>, id: RuleId, key_of: Expr) -> Option<StateId> {
     let at = m.at(m.lir.rule(id).info.span, "idempotent");
     let locals = ["key", "known", "kept", "reply"].map(|n| m.unused(n));
     let [key, known, kept, reply] = locals;
@@ -40,7 +42,7 @@ fn one(m: &mut Making<'_>, id: RuleId, key_of: Expr) {
 
     // What the rule did, but for its access, which stays with it.
     let first = m.rule(at, &format!("{name}_first"), &params, at.unit());
-    let Ok([d, f]) = m.lir.rules.get_disjoint_mut([id.index(), first.index()]) else { return };
+    let Ok([d, f]) = m.lir.rules.get_disjoint_mut([id.index(), first.index()]) else { return None };
     f.result = result.clone();
     f.result_check = d.result_check.take();
     f.guards = d.guards.extract_if(.., |g| g.kind != GuardKind::Access).collect();
@@ -63,4 +65,5 @@ fn one(m: &mut Making<'_>, id: RuleId, key_of: Expr) {
     let answer = at.if_some(m.lir.option_type, at.local(&known), &old.0, answer, run);
     let body = at.value(vec![bind_key, bind, at.ret(answer)], result);
     m.lir.rules[id.index()].body = Body::Expr(body);
+    Some(replies)
 }

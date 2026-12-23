@@ -449,6 +449,11 @@ pub fn given_places(lir: &Lir) -> Vec<Diag> {
     )
 }
 
+/// `@given(two_lamps, front_door)`: a test behind another item.
+pub fn given_joins(lir: &Lir) -> Vec<Diag> {
+    given(lir, "a test after another item of a `@given`", |g| matches!(g, Given::Join { .. }))
+}
+
 /// `@given(add(1))`.
 pub fn given_calls(lir: &Lir) -> Vec<Diag> {
     given(lir, "a call in `@given`", |g| matches!(g, Given::Do(_)))

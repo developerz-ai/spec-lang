@@ -161,7 +161,7 @@ impl<'p> Code<'_, 'p> {
     /// The place a statement writes, with every declared type and claim on
     /// the way to it. A record's field has the field's type wherever the
     /// record is; the root has the one its `state` or `var` writes.
-    fn place(&mut self, p: &'p ir::Place) -> R<Place> {
+    pub(super) fn place(&mut self, p: &'p ir::Place) -> R<Place> {
         let prog = self.low.prog;
         let (root, mut ty, mut decl): (PlaceRoot, LTy, Option<Cow<'p, Ty>>) = match &p.root {
             ir::PlaceRoot::State(s) => {

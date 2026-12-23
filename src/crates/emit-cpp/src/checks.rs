@@ -343,7 +343,7 @@ fn given(g: &Gen<'_>, t: TestId) -> String {
                 }
                 let _ = writeln!(out, "ctx.world.{} = std::move({v});", g.state_field(state));
             }
-            Given::Do(_) => out.push_str(UNPRINTED),
+            Given::Do(_) | Given::Join { .. } => out.push_str(UNPRINTED),
             // Before the rest.
             Given::Install { .. } => {}
             Given::Test(parent) if !lir.test(*parent).params.is_empty() => {

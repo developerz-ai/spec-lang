@@ -167,6 +167,7 @@ fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
                 items.push(function(&doc, &f, "()", &lines));
                 given.push(format!("Given::Answer({f})"));
             }
+            Given::Join { .. } => given.push(UNPRINTED.into()),
         }
     }
     let path = cx.names.path(None, t.info.module, &ident(&t.info.name));

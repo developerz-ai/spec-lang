@@ -499,7 +499,7 @@ pub struct Rule {
     pub task: Option<Task>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Guard {
     pub cond: Expr,
     pub error: Refusal,
@@ -509,7 +509,7 @@ pub struct Guard {
 }
 
 /// What a guard that does not hold fails with: `Closed(at: now())`.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Refusal {
     pub name: String,
     /// The record its data has, when the error is declared with one.
@@ -712,6 +712,10 @@ pub enum Given {
     Place { place: Place, value: Expr },
     /// The end world of another test (run once, remembered).
     Test(TestId),
+    /// The same behind another item. Each name of `takes` is what the state holds at that end; `call`, of a rule of the
+    /// kernel and part of no commit, puts it over the world that stands. It fails where an item before says otherwise:
+    /// `E-WORLD`. Made by `expand`.
+    Join { test: TestId, takes: Vec<(String, StateId)>, call: Expr },
     /// A call, and what it changes.
     Do(Expr),
     /// Another pretend of a handler, with its configuration: `None` for a parameter that takes its default.

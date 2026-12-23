@@ -13,6 +13,7 @@ use spec_lang_ir::num::{F64, Ratio};
 use spec_lang_ir::{Mentions, ModuleId};
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
+use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef};
 use std::collections::BTreeSet;
 
@@ -228,6 +229,7 @@ impl Out<'_, '_> {
                 });
                 format!("{{ answers: {answers} }}")
             }
+            Given::Join { .. } => UNPRINTED.into(),
         }
     }
 

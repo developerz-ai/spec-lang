@@ -633,6 +633,8 @@ class World:
         """In a commit. ("ok", reply) when it is done already, ("began",) or ("joined",)."""
         d = self.decls[name]
         env = self.bound(d, args)
+        # Who may not start it takes no key, and learns of none.
+        self.admit(d, env, "access")
         number, attempt = self.starts, 1
         key = self.key(d, env) if "key" in d else f"#{number}"
         known = self.runs.get(name, {}).get(key)

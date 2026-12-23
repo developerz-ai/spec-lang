@@ -88,6 +88,8 @@ fn run(lir: &mut Lir, seen: Option<Seen<'_>>) {
         for g in &mut t.given {
             match g {
                 Given::Place { value, .. } | Given::Do(value) => drop(b.known(value)),
+                // The rule it calls is trusted, and its arguments are of the types of the states.
+                Given::Join { .. } => {}
                 Given::Test(_) | Given::Install { .. } => {}
             }
         }

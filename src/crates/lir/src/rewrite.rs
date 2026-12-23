@@ -219,7 +219,11 @@ pub fn program<R: Rewrite + ?Sized>(lir: &mut Lir, r: &mut R) {
     for t in &mut lir.tests {
         for g in &mut t.given {
             match g {
-                Given::Place { value, .. } | Given::Do(value) => r.expr(value),
+                Given::Place { place, value } => {
+                    keys(place, r);
+                    r.expr(value);
+                }
+                Given::Do(value) | Given::Join { call: value, .. } => r.expr(value),
                 Given::Test(_) | Given::Install { .. } => {}
             }
         }

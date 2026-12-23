@@ -139,6 +139,14 @@ impl<'l> Machine<'l> {
         given
     }
 
+    /// `e` as a rule has it: what it calls is part of no commit of its own.
+    pub(super) fn as_a_rule(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
+        let frame = std::mem::replace(&mut self.around.frame, Frame::Rule);
+        let given = self.eval(env, e);
+        self.around.frame = frame;
+        given
+    }
+
     /// A call from outside every rule: one commit, or nothing at all.
     pub(super) fn outside(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         self.around.bound = None;

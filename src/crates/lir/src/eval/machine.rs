@@ -7,7 +7,7 @@ use crate::node::Expr;
 use crate::program::*;
 use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId};
+use spec_lang_ir::{ConstId, FnId, HandlerId, PretendId, RuleId, StateId};
 use spec_lang_syntax::Span;
 use spec_lang_world::{Record, stack};
 use std::collections::{BTreeMap, BTreeSet};
@@ -376,6 +376,13 @@ impl<'l> Machine<'l> {
         self.handlers[handler.index()] = values(&env, state);
         self.installed[handler.index()] = Some((pretend, told));
         Ok(())
+    }
+
+    /// The pretend that answers for `h`, and what it was told.
+    pub(crate) fn answering(&self, h: HandlerId) -> Option<(PretendId, &Vec<Value<'l>>)> {
+        let (pretend, told) = self.installed[h.index()].as_ref()?;
+        let id = self.lir.pretends.iter().position(|p| std::ptr::eq(p, *pretend))?;
+        Some((PretendId(u32::try_from(id).ok()?), told))
     }
 
     /// `trusted`: a printer leaves this check out.

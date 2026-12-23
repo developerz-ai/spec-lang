@@ -5,7 +5,7 @@
 use spec_lang_ir::num::{Dim, F64, Word};
 use spec_lang_ir::{
     Brand, EngineOp, EventId, FlowId, FnId, HandlerId, Level, Mentions, Over, PretendId, RuleId, RuleKind, StateId,
-    TypeId,
+    TestId, TypeId,
 };
 use spec_lang_lir::build::*;
 use spec_lang_lir::eval::{Halt, Machine};
@@ -83,6 +83,7 @@ const FORMS: &[(&str, Form)] = forms![
     devices,
     replicated,
     given_places,
+    given_joins,
     given_calls,
     installs,
     value_laws,
@@ -458,6 +459,9 @@ fn what_a_declaration_has_is_named_by_its_form() {
         ("given_places", |l| {
             let place = Place { path: vec![PlaceStep::Field { ty: TypeId(2), index: 0 }], ..whole() };
             l.tests[0].given = vec![Given::Place { place, value: *one() }];
+        }),
+        ("given_joins", |l| {
+            l.tests[0].given.push(Given::Join { test: TestId(0), takes: Vec::new(), call: *one() });
         }),
         ("given_calls", |l| l.tests[0].given.push(Given::Do(*one()))),
         ("installs", |l| {

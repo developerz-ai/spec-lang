@@ -372,6 +372,7 @@ pub fn program_exprs<'a>(lir: &'a Lir, f: &mut dyn FnMut(&'a Expr)) {
                     exprs(value, f);
                 }
                 Given::Test(_) => {}
+                Given::Join { call, .. } => exprs(call, f),
                 Given::Do(call) => exprs(call, f),
                 Given::Install { args, .. } => args.iter().flatten().for_each(|a| exprs(a, f)),
             }
