@@ -3,7 +3,7 @@
 
 use super::Body;
 use super::say::Why;
-use crate::ty::{Type, erase};
+use crate::ty::{Type, TypeArg, erase};
 use crate::{Called, Member};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Arg, DeclRef, Expr, Mode, MutOp, Param, Place, Ty, TypeId, slots_of};
@@ -26,17 +26,20 @@ impl<'p> Body<'_, 'p> {
         args: &'p [Arg],
     ) -> Type {
         let call = Span { lo: recv.span.hi, ..e.span };
-        match self.takes_first(d, t, args, call) {
+        let own = match self.takes_first(d, t, args, call) {
             None => return Type::Error,
-            Some(Mode::Mut) => {
+            Some((Mode::Mut, _)) => {
                 let text = format!("`{}` changes the place it is called on: use it as a statement", self.short(d));
                 return self.wrong(Diag::error("E-PLACE-ASSIGN", call, text));
             }
-            Some(Mode::Val | Mode::Own | Mode::Ref) => {}
-        }
+            Some((Mode::Val | Mode::Own | Mode::Ref, own)) => own,
+        };
         self.set_member(e, Member::Decl(d));
+        if !own.is_empty() {
+            self.it.typed.insts.insert(e.id, own.clone());
+        }
         let (_, result) = signature(self.p, d);
-        self.it.result(d, result, &[])
+        self.gives(d, result, &own, call)
     }
 
     /// `place.name(args);`.
@@ -47,12 +50,12 @@ impl<'p> Body<'_, 'p> {
         if let Some(d) = self.member_of(&t, name) {
             match self.takes_first(d, &t, args, span) {
                 None => {}
-                Some(Mode::Mut) => {
+                Some((Mode::Mut, own)) => {
                     let (_, result) = signature(self.p, d);
-                    let gives = self.it.result(d, result, &[]);
-                    self.it.typed.calls.insert((span.file, span.lo), Called { decl: d, on: t, gives });
+                    let gives = self.gives(d, result, &own, span);
+                    self.it.typed.calls.insert((span.file, span.lo), Called { decl: d, on: t, own, gives });
                 }
-                Some(Mode::Val | Mode::Own | Mode::Ref) => {
+                Some((Mode::Val | Mode::Own | Mode::Ref, _)) => {
                     let text = format!("`{name}` changes nothing, and nobody takes what it gives");
                     self.wrong(Diag::error("E-TYPE-MISMATCH", span, text));
                 }
@@ -80,11 +83,20 @@ impl<'p> Body<'_, 'p> {
         self.mutate(place, &t, op, args.iter().map(|a| &a.value).collect(), span);
     }
 
-    /// How the member `d` takes the value it is called on, a `t`; its other arguments are typed. `None` when it cannot
-    /// be called on one, or an argument is wrong.
-    fn takes_first(&mut self, d: DeclRef, t: &Type, args: &'p [Arg], call: Span) -> Option<Mode> {
+    /// How the member `d` takes the value it is called on, a `t`, and what its type parameters stand for; its other
+    /// arguments are typed. `None` when it cannot be called on one, or an argument is wrong.
+    fn takes_first(&mut self, d: DeclRef, t: &Type, args: &'p [Arg], call: Span) -> Option<(Mode, Vec<TypeArg>)> {
         let (params, _) = signature(self.p, d);
-        let on = params.first().filter(|x| erase(self.p, &x.ty, &[]) == *t);
+        let generics = match d {
+            DeclRef::Fn(f) => &self.p.func(f).generics[..],
+            DeclRef::Rule(r) => &self.p.rule(r).generics[..],
+            _ => &[],
+        };
+        let own = self.type_args(d, generics, &[], call);
+        let on = params.first().filter(|x| {
+            let first = erase(self.p, &x.ty, &own);
+            self.unify(&first, t)
+        });
         let Some(on) = on else {
             args.iter().for_each(|a| {
                 self.synth(&a.value);
@@ -94,11 +106,11 @@ impl<'p> Body<'_, 'p> {
             self.wrong(Diag::error("E-TYPE-MISMATCH", call, text).with_note(format!("write `{}(..)`", info.name)));
             return None;
         };
-        self.others(&self.p.info(d).name, &params[1..], args, call).then_some(on.mode)
+        self.others(&self.p.info(d).name, &params[1..], args, &own, call).then_some((on.mode, own))
     }
 
     /// The arguments behind the first one; whether each is right.
-    fn others(&mut self, of: &'p str, params: &'p [Param], args: &'p [Arg], call: Span) -> bool {
+    fn others(&mut self, of: &'p str, params: &'p [Param], args: &'p [Arg], own: &[TypeArg], call: Span) -> bool {
         let names: Vec<&str> = params.iter().map(|x| x.name.as_str()).collect();
         let slots = match slots_of(&names, args.iter().map(|a| (a.name.as_deref(), a.span))) {
             Ok(slots) => slots,
@@ -110,8 +122,9 @@ impl<'p> Body<'_, 'p> {
         let errors = self.it.errors.len();
         for (a, slot) in args.iter().zip(&slots) {
             let x = &params[*slot];
-            let want = erase(self.p, &x.ty, &[]);
-            self.check(&a.value, &want, Why::Argument { name: &x.name, of });
+            let why = Why::Argument { name: &x.name, of };
+            let want = self.wanted(&x.ty, own, why, a.value.span);
+            self.check(&a.value, &want, why);
         }
         for (i, x) in params.iter().enumerate() {
             if x.default.is_none() && !slots.contains(&i) {

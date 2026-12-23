@@ -121,6 +121,8 @@ pub struct Called {
     pub decl: DeclRef,
     /// The type of the place.
     pub on: Type,
+    /// What the type parameters of the member stand for.
+    pub own: Vec<TypeArg>,
     pub gives: Type,
 }
 

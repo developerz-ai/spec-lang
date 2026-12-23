@@ -143,7 +143,11 @@ impl Interp<'_> {
             }
             ExprKind::Around { x, by } => self.around(env, x, by, e.span),
             ExprKind::Tuple(xs) => Ok(Value::Tuple(Rc::new(self.eval_all(env, xs)?))),
-            ExprKind::List(xs) => Ok(Value::list(self.eval_all(env, xs)?)),
+            ExprKind::List(xs) => {
+                let items = self.eval_all(env, xs)?;
+                let is_array = matches!(self.typed.ty(e), Some(Type::Array(..)));
+                Ok(if is_array { Value::Array(Rc::new(items)) } else { Value::list(items) })
+            }
             ExprKind::SetOf(xs) => {
                 let vals = self.eval_all(env, xs)?;
                 for v in &vals {
@@ -161,7 +165,7 @@ impl Interp<'_> {
                 }
                 Ok(Value::Map(Rc::new(m)))
             }
-            ExprKind::ArrayFill(x) => self.array_fill(env, x, e.span),
+            ExprKind::ArrayFill(x) => self.array_fill(env, e, x),
             ExprKind::Lambda(id) => {
                 let (captured, targs, olds) = (env.all(), env.targs.clone(), env.olds.clone());
                 Ok(Value::Func(Rc::new(Closure { lambda: *id, captured, targs, olds })))

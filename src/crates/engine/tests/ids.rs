@@ -18,7 +18,7 @@ fn program() -> Checked {
 }
 
 fn one(it: &mut Interp<'_>) -> i128 {
-    match it.call_rule(RuleId(0), Vec::new()) {
+    match it.call_rule(RuleId(0), &[], Vec::new()) {
         Ok(Value::Id(n)) => n,
         other => panic!("{other:?}"),
     }
@@ -49,6 +49,6 @@ fn a_failed_rule_gives_its_id_back() {
     let p = program();
     let mut it = Interp::new(&p).unwrap();
     it.seed(SEED);
-    assert!(matches!(it.call_rule(RuleId(1), Vec::new()), Err(Halt::Fail(f)) if f.name == "No"));
+    assert!(matches!(it.call_rule(RuleId(1), &[], Vec::new()), Err(Halt::Fail(f)) if f.name == "No"));
     assert_eq!(one(&mut it), 5_644_215_119);
 }

@@ -1,0 +1,8 @@
+type Ring[n: Int](slots: Array[Int, n * 2] = Array(fill: 0));
+fn halves[n: Int](xs: Array[Int, n * 2]) -> Int = n;
+
+test nobody_says = {
+  let a = Array(fill: 0);     //~ E-TYPE-AMBIG
+  assert Ring() == Ring();    //~ E-TYPE-AMBIG E-TYPE-AMBIG
+  assert halves([1, 2]) == 1; //~ E-TYPE-AMBIG E-TYPE-AMBIG
+}

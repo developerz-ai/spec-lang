@@ -8,9 +8,9 @@ use crate::stdlib::word_of;
 use crate::value::{Dec, RangeValue, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{ArithError, Base, Dim, DimAtom, F64, Num, Ratio, Suffix, Word};
-use spec_lang_ir::{BinOp, Expr, Lit, OnType, UnOp, relative};
+use spec_lang_ir::{BinOp, Expr, Lit, MOST_ITEMS, OnType, Size, TyArg, UnOp, relative};
 use spec_lang_syntax::Span;
-use spec_lang_types::Type;
+use spec_lang_types::{Type, TypeArg};
 use std::cmp::Ordering;
 use std::rc::Rc;
 
@@ -319,7 +319,20 @@ impl Interp<'_> {
     }
 
     /// `Array(fill: x)`: `x` as often as the type says.
-    pub(super) fn array_fill(&mut self, _env: &mut Env, _x: &Expr, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "`Array(fill: ..)`"))
+    pub(super) fn array_fill(&mut self, env: &mut Env, e: &Expr, x: &Expr) -> Halted<Value> {
+        let size = match self.typed.ty(e) {
+            Some(Type::Array(_, n)) => env.found(&[TypeArg::Ty((**n).clone())]).pop(),
+            _ => None,
+        };
+        let Some(TyArg::Size(Size::Is(n))) = size else {
+            return Err(runtime(e.span, "nobody says how many items the array has"));
+        };
+        // Computed from a value parameter, it was not known before.
+        let Some(n) = usize::try_from(n).ok().filter(|_| n <= MOST_ITEMS) else {
+            let what = format!("an array holds 0 to {MOST_ITEMS} items, and this one {n}");
+            return Err(Diag::error("E-CLAIM", e.span, what).into());
+        };
+        let v = self.eval(env, x)?;
+        Ok(Value::Array(Rc::new(vec![v; n])))
     }
 }

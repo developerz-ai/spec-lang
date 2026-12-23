@@ -96,6 +96,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `num-units` | 38 | quantities: literals in any unit, products, quotients and roots of units, a `Time` beside one, a rate between currencies, byte sizes, `±`, a quantity as a range, a field and state |
 | `num-time` | 46 | `Time`: literals in every unit and their text, sums, multiples, order, the members, `div` beside a state that is called `floor`, ranges, a pattern, a key, a state, a law |
 | `machine-members` | 6 | `machine` bodies and `mut` parameters: a local, a field, an item is changed where it stands, lent on from rule to rule, as it was when the call fails; members that change their value; the printers refuse it |
+| `machine-arrays` | 8 | `Array[T, n]` and value parameters: zeros at the start, items as places, read as a list, sizes computed in the type of a field, a bitmap whose rules and functions stand in the braces of its type; the printers refuse it |
 | `machine-own` | 8 | owned values: handed on, given back, read to their end, given back by a refused call; `s.live(T)` in laws whose traces call with what somebody owns; the printers refuse it |
 | `notes-budgets` | 3 | `@alloc(none)` on a `fn` and a rule that look at collections, write places and read the clock, and keep nothing of unknown size; `@within` of both, stated; the printers refuse it |
 | `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |

@@ -133,7 +133,7 @@ pub(crate) fn made(it: &mut Interp<'_>, to: DeclRef, args: Vec<Option<Value>>) -
         DeclRef::Fn(f) => it.call_fn(f, &[], bound.into_iter().map(Some).collect()).map(Gave::Ok),
         // A step of a trace only starts it: what it gives is the reply to a test.
         DeclRef::Rule(r) if p.rule(r).kind == RuleKind::Task => {
-            it.rule_called(r, bound.into_iter().map(Some).collect()).map(Gave::Ok)
+            it.rule_called(r, &[], bound.into_iter().map(Some).collect()).map(Gave::Ok)
         }
         DeclRef::Rule(r) => it.step(r, bound).map(|out| match out {
             Outcome::Ok(v) => Gave::Ok(with_places(it, v)),

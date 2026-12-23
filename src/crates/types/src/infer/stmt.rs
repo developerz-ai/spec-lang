@@ -238,7 +238,7 @@ impl<'p> Body<'_, 'p> {
     fn item_of(&mut self, iter: &'p Expr) -> Type {
         let t = self.synth(iter);
         match self.known(&t) {
-            Type::List(item) | Type::Set(item) => *item,
+            Type::List(item) | Type::Set(item) | Type::Array(item, _) => *item,
             Type::RangeOf(of) if matches!(*of, Type::Int(_)) => *of,
             Type::Never | Type::Error => Type::Error,
             Type::Var(_) => self.ambiguous(iter.span, "`for`"),
@@ -290,7 +290,7 @@ impl<'p> Body<'_, 'p> {
                     self.check(k, &key, Why::Key);
                     *item
                 }
-                (PlaceStep::Index(k), Type::List(item)) => {
+                (PlaceStep::Index(k), Type::List(item) | Type::Array(item, _)) => {
                     self.count(k, Why::Position);
                     *item
                 }

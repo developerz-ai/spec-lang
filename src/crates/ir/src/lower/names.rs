@@ -11,7 +11,7 @@ use crate::expr::*;
 use crate::ids::*;
 use crate::names::{NameTarget, NameUse};
 use crate::program::{ERR_TAG, OK_TAG, SOME_TAG, TypeDef};
-use crate::ty::Ty;
+use crate::ty::{Bound, Ty};
 use spec_lang_diag::Edit;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
@@ -104,6 +104,12 @@ impl Lowerer {
         (offered && self.prog.info(d).is_pub).then_some(d)
     }
 
+    /// The value parameter `name` of the declaration, the `n` of `[n: Int]`, by its place among the type parameters.
+    pub(crate) fn value_param(&self, name: &str) -> Option<(u32, Span)> {
+        let at = self.generics.iter().position(|g| g.name == name && g.bound == Bound::Int)?;
+        Some((next_id(at), self.generics[at].span))
+    }
+
     /// What `name` means in a module; between the braces of a type, the declarations beside it too.
     fn in_module(&self, m: ModuleId, name: &str, span: Span) -> Result<Binding, LookupError> {
         let beside = self.owner.and_then(|t| self.prog.member(t, name)).map(Binding::Decl);
@@ -140,8 +146,9 @@ impl Lowerer {
             Binding::Decl(d) => Some(Some(self.prog.info(d).name_span)),
             _ => Some(None),
         };
+        let param = || self.value_param(name).map(|(_, at)| Some(at));
         if name != "_"
-            && let Some(first) = cx.local(name, word).map(|l| Some(l.bound)).or_else(own)
+            && let Some(first) = cx.local(name, word).map(|l| Some(l.bound)).or_else(param).or_else(own)
         {
             let what = format!("`{name}` is already a name here; nothing shadows, so pick another");
             let d = IrError::error("E-NAME-SHADOW", word, what);

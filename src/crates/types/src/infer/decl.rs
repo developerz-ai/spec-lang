@@ -71,7 +71,7 @@ impl<'p> Infer<'p> {
             }
             DeclRef::Rule(r) => {
                 let r = p.rule(r);
-                let mut b = self.body(&r.info);
+                let mut b = self.body(&r.info).with_generics(&r.generics);
                 b.params(&r.params);
                 for timer in r.triggers.iter().filter_map(Trigger::timer) {
                     // The first is the time after which it is due.

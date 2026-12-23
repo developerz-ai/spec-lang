@@ -20,7 +20,6 @@ impl Lowerer {
         let params = self.lower_params(m, decl)?;
         let (result, result_own) = self.lower_owned_result(m, decl)?;
         let x = &mut self.prog.rules[r.index()];
-        x.generics.clone_from(&self.generics);
         x.params = params;
         x.result = result;
         x.result_own = result_own;

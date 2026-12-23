@@ -5,7 +5,7 @@ use crate::error::{Halt, Halted};
 use crate::interp::{Interp, Outcome};
 use crate::value::{Event, Value};
 use crate::world::World;
-use spec_lang_ir::{ERR_TAG, OK_TAG, RuleId, RuleKind};
+use spec_lang_ir::{ERR_TAG, OK_TAG, RuleId, RuleKind, TyArg};
 use std::rc::Rc;
 
 /// How often a commit may lose before the store gives up on it: the card's "retry bound".
@@ -14,9 +14,9 @@ const CONFLICT_BOUND: u32 = 5;
 impl Interp<'_> {
     /// `r(args)` in a body. A rule's call joins its commit; a test's is a commit of its own, and all it caused has
     /// happened before the test goes on.
-    pub fn rule_called(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
+    pub fn rule_called(&mut self, r: RuleId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
         match self.machine.frame {
-            Frame::Rule(_) | Frame::Read => self.call_rule(r, args),
+            Frame::Rule(_) | Frame::Read => self.call_rule(r, targs, args),
             Frame::Outside if self.prog.rule(r).kind == RuleKind::Task => {
                 let gave = self.direct(r, args);
                 // What the steps of a failed attempt committed stays, and what they caused happens.
@@ -24,14 +24,14 @@ impl Interp<'_> {
                 gave
             }
             Frame::Outside => {
-                let reply = self.commit(r, args)?;
+                let reply = self.commit(r, targs, args)?;
                 let left = self.take_left();
                 self.settle()?;
                 self.machine.left = left;
                 Ok(reply)
             }
             Frame::Task(_) => match self.prog.rule(r).kind {
-                RuleKind::Rule => self.step_of_task(|it| it.commit(r, args)),
+                RuleKind::Rule => self.step_of_task(|it| it.commit(r, targs, args)),
                 RuleKind::Task => self.inline(r, args),
             },
         }
@@ -62,20 +62,20 @@ impl Interp<'_> {
 
     /// [`Self::commit`], with a refusal as an answer.
     pub(super) fn outcome_of(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Outcome> {
-        match self.commit(r, args) {
+        match self.commit(r, &[], args) {
             Ok(v) => Ok(Outcome::Ok(v)),
             Err(Halt::Fail(f)) => Ok(Outcome::Refused(f)),
             Err(h) => Err(h),
         }
     }
 
-    fn commit(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
+    fn commit(&mut self, r: RuleId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
         let given: Vec<Value> = args.iter().map_while(Option::clone).collect();
         let before = self.machine.log.is_some().then(|| self.world.clone());
         let frame = std::mem::replace(&mut self.machine.frame, Frame::Rule(r));
         self.machine.bound = None;
         self.machine.unowed = false;
-        let result = self.ordered(|it| it.call_rule(r, args.clone()));
+        let result = self.ordered(|it| it.call_rule(r, targs, args.clone()));
         self.machine.frame = frame;
         if self.world.flight.queue.last().is_some_and(|i| i.commit == self.world.flight.commits) {
             Rc::make_mut(&mut self.world.flight).commits += 1;

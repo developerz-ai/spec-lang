@@ -553,7 +553,8 @@ pub(crate) fn head(t: &Type) -> Option<CoreHead> {
 /// What the type parameters of a row are for a value of type `t`: `Self`, then the arguments of the type.
 pub(crate) fn arguments(t: &Type) -> Vec<TypeArg> {
     let inside = match t {
-        Type::List(_) | Type::Set(_) | Type::Map(..) | Type::Atomic(_) | Type::Array(..) => t.inside(),
+        Type::List(_) | Type::Set(_) | Type::Map(..) | Type::Atomic(_) => t.inside(),
+        Type::Array(item, _) => vec![&**item],
         _ => Vec::new(),
     };
     [t].into_iter().chain(inside).cloned().map(TypeArg::Ty).collect()

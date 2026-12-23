@@ -12,6 +12,7 @@ use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::UnOp;
 use crate::ids::*;
+use crate::names::NameTarget;
 use crate::num::{ArithError, Num, Rounding, Suffix};
 use crate::program::TypeDef;
 use crate::ty::{Bound, Size, SizeOp};
@@ -133,9 +134,11 @@ impl<'l> Reader<'l> {
     }
 
     fn named(&mut self, m: ModuleId, e: &ast::Expr) -> R<Size> {
+        // The text of a constant stands in no declaration that has parameters.
         if let AK::Name(n) = &e.kind
-            && let Some(i) = self.lw.generics.iter().position(|g| g.name == *n)
+            && let Some(i) = self.lw.generics.iter().position(|g| g.name == *n && self.way.is_empty())
         {
+            self.lw.record(e.span, NameTarget::Local(self.lw.generics[i].span));
             return match self.lw.generics[i].bound {
                 Bound::Int => Ok(Size::Param(next_id(i))),
                 _ => Err(IrError::error("E-NAME-KIND", e.span, format!("`{n}` is a type, not a number"))),

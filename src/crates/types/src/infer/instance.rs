@@ -6,7 +6,7 @@ use crate::solve::Solver;
 use crate::ty::{Type, TypeArg, arg};
 use spec_lang_diag::Diag;
 use spec_lang_ir::refs::{Target, refs_of};
-use spec_lang_ir::{DeclInfo, DeclRef, Generic, Program, Ty, TyArg, TypeId};
+use spec_lang_ir::{Bound, DeclInfo, DeclRef, Generic, Param, Program, Size, Ty, TyArg, TypeId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
 
@@ -75,6 +75,7 @@ impl Instance<'_> {
         let info = p.info(self.of);
         let declared = match self.of {
             DeclRef::Fn(f) => &p.func(f).generics,
+            DeclRef::Rule(r) => &p.rule(r).generics,
             DeclRef::Type(t) => &p.ty(t).generics,
             _ => return None,
         };
@@ -86,15 +87,20 @@ impl Instance<'_> {
         let d = (0..).zip(&args).find_map(|(i, (g, t))| {
             let open = t.any(&|t| matches!(t, Type::Var(_)));
             // Of a value it is what `[]` leaves open: nobody asked.
-            if let DeclRef::Fn(f) = self.of
-                && (open || !(self.written || p.func(f).params.iter().any(|x| mentions(&x.ty, i))))
-            {
+            let params = match self.of {
+                DeclRef::Fn(f) => Some(&p.func(f).params),
+                DeclRef::Rule(r) => Some(&p.rule(r).params),
+                _ => None,
+            };
+            let unsaid = |params: &Vec<Param>| !self.written && !params.iter().any(|x| mentions(&x.ty, i));
+            // The number a type has says what its values are.
+            if open && g.bound == Bound::Int || params.is_some_and(|params| open || unsaid(params)) {
                 let text = format!("no argument says what `{}` of `{}` stands for", g.name, info.name);
                 let all = declared.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", ");
                 let note = format!("write it: `{}[{all}](..)`", info.name);
                 return Some(Diag::error("E-TYPE-AMBIG", self.span, text).with_note(note));
             }
-            if !open && (t.holds_function() || t.written().is_none()) {
+            if !open && g.bound != Bound::Int && (t.holds_function() || t.written().is_none()) {
                 let text = format!("`{}` of `{}` stands for data", g.name, info.name);
                 let found = t.in_words(p, &names);
                 return Some(Diag::error("E-TYPE-MISMATCH", self.span, text).with_expected("data", found));
@@ -102,7 +108,9 @@ impl Instance<'_> {
             None
         });
         let d = d.or_else(|| {
-            let grows = |t: &Type| !matches!(t, Type::Param(_)) && t.any(&|t| matches!(t, Type::Param(_)));
+            let is_param = |t: &Type| matches!(t, Type::Param(_) | Type::Size(Size::Param(_)));
+            let computed = |t: &Type| matches!(t, Type::Size(Size::Op(..)));
+            let grows = |t: &Type| computed(t) || !is_param(t) && t.any(&is_param);
             if !args.iter().any(|(_, t)| grows(t)) || !reaches(p, self.of, self.decl) {
                 return None;
             }
@@ -117,7 +125,14 @@ impl Instance<'_> {
 
 /// Whether a value of type `t` says what the type parameter `i` stands for.
 fn mentions(t: &Ty, i: u32) -> bool {
-    *t == Ty::Param(i) || t.inside().into_iter().any(|t| mentions(t, i))
+    let is = |n: &Size| *n == Size::Param(i);
+    let says = match t {
+        Ty::Param(j) => *j == i,
+        Ty::Array(_, n) => is(n),
+        Ty::Named(_, args) => args.iter().any(|a| matches!(a, TyArg::Size(n) if is(n))),
+        _ => false,
+    };
+    says || t.inside().into_iter().any(|t| mentions(t, i))
 }
 
 /// Whether `from`, or what it names, names the declaration `to`.

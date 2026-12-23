@@ -152,6 +152,7 @@ fn from_outside(p: &Program, d: DeclRef) -> Vec<Diag> {
         match (place, owned) {
             (Some(x), _) => Some(format!("no place to lend it as `{}`", x.name)),
             (None, Some(x)) => Some(format!("no owned value to hand it as `{}`", x.name)),
+            (None, None) if !r.generics.is_empty() => Some(format!("no type for its `{}`", r.generics[0].name)),
             (None, None) => (r.result_own && !trace).then(|| "nothing that would own what it gives".to_string()),
         }
     };

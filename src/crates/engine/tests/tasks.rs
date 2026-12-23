@@ -36,7 +36,7 @@ fn step(p: &Checked, it: &mut Interp<'_>, name: &str, args: &[i128]) -> Outcome 
 
 /// `name(args)` as a test calls it.
 fn call(p: &Checked, it: &mut Interp<'_>, name: &str, args: &[i128]) -> Result<Value, String> {
-    match it.rule_called(rule(p, name), args.iter().map(|n| Some(Value::Int(*n))).collect()) {
+    match it.rule_called(rule(p, name), &[], args.iter().map(|n| Some(Value::Int(*n))).collect()) {
         Ok(v) => Ok(v),
         Err(Halt::Fail(f)) => Err(f.name.to_string()),
         Err(h) => panic!("{h:?}"),

@@ -133,7 +133,11 @@ impl Change for Calls<'_> {
         self.named.push((Span { lo: at.hi, ..s.span }, called.decl));
         let first = self.made(ExprKind::Borrow { mutable: true, place }, at, called.on);
         if let Some(call) = self.call(called.decl, first, args) {
-            s.kind = StmtKind::Expr(self.made(call, s.span, called.gives));
+            let call = self.made(call, s.span, called.gives);
+            if !called.own.is_empty() {
+                self.typed.insts.insert(call.id, called.own);
+            }
+            s.kind = StmtKind::Expr(call);
         }
     }
 }

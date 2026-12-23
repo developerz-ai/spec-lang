@@ -140,7 +140,7 @@ fn event(it: &mut Interp<'_>, e: &Event, lead: bool) -> Option<(Shown, Value)> {
     let args: Vec<Option<Value>> = e.args.iter().cloned().map(Some).collect();
     let rule = e.rule()?;
     let inside = inside(it, rule, args.clone());
-    let result = it.call_rule(rule, args);
+    let result = it.call_rule(rule, &[], args);
     let reply = Reply::of(p, it.labels.at(p.rule(rule).info.name_span), &result)?;
     let (tag, v) = match result {
         Ok(v) => (OK_TAG, v),
@@ -209,7 +209,7 @@ fn called(it: &Interp<'_>, env: &Env, s: &Stmt) -> (Option<Reply>, Vec<Object>) 
         args.iter().map(|a| a.as_ref().map(|a| copy.eval_in(&mut env, a)).transpose()).collect();
     let Ok(args) = args else { return (None, Vec::new()) };
     let inside = inside(&copy, *r, args.clone());
-    (Reply::of(it.prog, it.labels.at(e.span), &copy.call_rule(*r, args)), inside)
+    (Reply::of(it.prog, it.labels.at(e.span), &copy.call_rule(*r, &[], args)), inside)
 }
 
 /// `{text, place, bound?, failed?, world}` for each statement of a rule's body,

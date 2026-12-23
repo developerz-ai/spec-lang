@@ -70,8 +70,8 @@ impl Lowerer {
             self.err(IrError::unsupported(decl.span, format!("a {kind} inside a type")));
             return None;
         }
-        if of.generics.is_some() {
-            self.err(IrError::unsupported(decl.span, "a member of a type with type parameters"));
+        if of.generics.is_some() && !matches!(kind.as_str(), "fn" | "rule") {
+            self.err(IrError::unsupported(decl.span, format!("a {kind} inside a type with type parameters")));
             return None;
         }
         let taken = if of.params.iter().flatten().any(|p| p.name.name == own.name) {
@@ -88,6 +88,13 @@ impl Lowerer {
         let name = format!("{}.{}", of.name.name, own.name);
         let d = self.declare(m, decl, name.clone())?;
         self.prog.info_mut(d).owner = Some(t);
+        // What the type is of, each member of it may name.
+        let of_type = self.generics_of(of).unwrap_or_default();
+        match d {
+            DeclRef::Fn(f) => drop(self.prog.fns[f.index()].generics.splice(..0, of_type)),
+            DeclRef::Rule(r) => self.prog.rules[r.index()].generics = of_type,
+            _ => {}
+        }
         if self.scopes.own[m.index()].insert(name.clone(), Binding::Decl(d)).is_some() {
             self.err(IrError::error("E-NAME-AMBIG", own.span, format!("{name} is declared twice")));
         }
@@ -236,7 +243,7 @@ impl Lowerer {
 
     /// Pass 6: types of fields, parameters, states, results and words, and defaults.
     pub(super) fn lower_signature(&mut self, d: DeclRef, decl: &ast::Decl) {
-        let r = self.generics_of(decl).and_then(|generics| {
+        let r = self.generics_in(d, decl).and_then(|generics| {
             self.generics = generics;
             self.signature(d, decl)
         });
@@ -284,7 +291,7 @@ impl Lowerer {
 
     /// Pass 7: notes and bodies.
     pub(super) fn lower_decl_body(&mut self, d: DeclRef, decl: &ast::Decl) {
-        let r = self.generics_of(decl).and_then(|generics| {
+        let r = self.generics_in(d, decl).and_then(|generics| {
             self.generics = generics;
             self.decl_body(d, decl)
         });

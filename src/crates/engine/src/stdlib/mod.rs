@@ -2,7 +2,6 @@
 //! read without parentheses (`xs.size`), methods called with them
 //! (`xs.reversed()`). A name used the other way round is an error that says so.
 
-mod array;
 mod bytes;
 mod id;
 mod int;
@@ -55,7 +54,8 @@ impl Interp<'_> {
             Value::Step(s) => world::step_prop(s, &name),
             Value::Trace(t) => world::trace_prop(t, &name),
             Value::Text(t) => text::text_prop(t, &name),
-            Value::List(xs) => list::list_prop(xs, &name)?,
+            Value::Array(xs) if name == "list" => Some(Value::List(xs.clone())),
+            Value::List(xs) | Value::Array(xs) => list::list_prop(xs, &name)?,
             Value::Set(xs) => set::set_prop(xs, &name),
             Value::Map(m) => self.map_prop(m, &name),
             Value::Range(_) => self.range_prop(&v, &name, span)?,
@@ -63,7 +63,6 @@ impl Interp<'_> {
             Value::Int(n) if name == "float" => Some(Value::Float(F64::ratio(*n, 1))),
             v if v.is_measure() => self.measure_prop(v, &name, span)?,
             Value::Bytes(b) => bytes::bytes_prop(b, &name),
-            Value::Array(_) => self.array_prop(&v, &name, span)?,
             Value::Group(items) => items.iter().find(|(n, _)| *n == name).map(|(_, x)| x.clone()),
             _ => None,
         };
@@ -89,6 +88,8 @@ impl Interp<'_> {
         call: &Expr,
     ) -> Halted<Value> {
         let span = call.span;
+        // An array is read as a list; what changes one the typer lets through for a list alone.
+        let v = if let Value::Array(xs) = v { Value::List(xs) } else { v };
         let args = self.by_parameter(&v, name, args, span)?;
         let r = match &v {
             Value::List(_) | Value::Set(_) | Value::Range(_) if name == "sum" => Some(self.sum(&v, &args, call)?),
@@ -111,7 +112,6 @@ impl Interp<'_> {
             Value::Int(n) => int::int_method(*n, name, &args),
             v if v.is_measure() => self.measure_method(v, name, args, call)?,
             Value::Bytes(b) => bytes::bytes_method(b, name, &args)?,
-            Value::Array(_) => self.array_method(&v, name, args, span)?,
             _ => None,
         };
         r.ok_or_else(|| self.no_member(&v, name, true, span))

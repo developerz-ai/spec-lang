@@ -11,7 +11,7 @@ mod size;
 mod subst;
 mod text;
 
-pub use size::{Size, SizeOp};
+pub use size::{MOST_ITEMS, Size, SizeOp};
 pub use text::{TyText, dim_text};
 
 use crate::expr::Expr;

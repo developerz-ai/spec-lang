@@ -74,7 +74,7 @@ impl Interp<'_> {
             Callee::Fn(f) => self.call_fn(f, targs, vals),
             Callee::Rule(r) => {
                 self.ask_call(r, &vals, span)?;
-                self.rule_called(r, vals)
+                self.rule_called(r, targs, vals)
             }
             Callee::Record(t) => {
                 let TypeDef::Record(fields) = &self.prog.ty(t).def else {

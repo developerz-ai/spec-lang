@@ -130,6 +130,12 @@ impl Interp<'_> {
                 }
                 self.all_held(m.values(), t, asked)
             }
+            (Ty::Array(t, n), Value::Array(xs)) => match n.known() {
+                Some(n) if n == xs.len() as i128 => self.all_held(xs.iter(), t, asked),
+                Some(n) => no(&format!("an array of {n}")),
+                None => Err(self.untyped(ty)),
+            },
+            (Ty::Array(..), _) => no("an array"),
             (Ty::List(_), _) => no("a List"),
             (Ty::Set(_), _) => no("a Set"),
             (Ty::Map(..), _) => no("a Map"),
@@ -183,9 +189,7 @@ impl Interp<'_> {
             (Ty::Func(..), _) => no("a function"),
             (Ty::RangeOf(_), _) => no("a range"),
             (Ty::Atomic(inner) | Ty::Replicated(inner, _), _) => self.held(v, inner, asked),
-            (Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Id(_) | Ty::Len(..) | Ty::Array(..), _) => {
-                self.conform_value(v, ty)
-            }
+            (Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Id(_) | Ty::Len(..), _) => self.conform_value(v, ty),
             // The body of a generic declaration run by itself: any value is one.
             (Ty::Param(_), _) => Ok(None),
         }

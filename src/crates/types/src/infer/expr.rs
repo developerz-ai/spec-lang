@@ -9,7 +9,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::num::{Dim, Word};
 use spec_lang_ir::{
     Arm, Branch, Callee, CmpOp, DeclRef, Expr, ExprKind as K, Failure, InterpPart, LambdaBody, LambdaId, Lit, NONE_TAG,
-    Name, Pattern, Program, SOME_TAG, Scale, Ty, TypeDef, TypeId, UnOp, nearest, relative,
+    Name, Pattern, Program, SOME_TAG, Scale, Size, Ty, TypeDef, TypeId, UnOp, nearest, relative,
 };
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -74,11 +74,11 @@ impl<'p> Body<'_, 'p> {
             K::Call { callee: Callee::Variant(ty, tag), args, .. } if *ty == p.option_type && *tag == SOME_TAG => {
                 self.some(args, goal)
             }
-            K::Call { callee, targs, args } => self.call(e, *callee, targs, args),
+            K::Call { callee, targs, args } => self.call(e, *callee, targs, args, goal),
             K::CallValue { callee, args } => self.call_value(callee, args, e.span),
             K::Emit { event, args } => self.emit(p.event(*event), args, e.span),
             K::Start { task, args } => {
-                self.call(e, Callee::Rule(*task), &[], args);
+                self.call(e, Callee::Rule(*task), &[], args, None);
                 Type::Unit
             }
             K::Method { recv, name, args } => self.method(e, recv, name, args, goal),
@@ -127,6 +127,8 @@ impl<'p> Body<'_, 'p> {
             K::All { branches } => self.all(branches),
             K::Race { branches, timeout } => self.race(branches, timeout.as_deref(), goal),
             K::Borrow { place, .. } => self.place(place),
+            K::Generic(_) => Type::int(),
+            K::ArrayFill(x) => self.array_fill(x, goal, e.span),
             K::LiveValues { world, ty } => self.live_values(world, *ty),
             // [`crate::settle_owned`] writes them, into a program that is typed.
             K::Take { name, .. } => self.local(name).cloned().unwrap_or(Type::Error),
@@ -141,13 +143,9 @@ impl<'p> Body<'_, 'p> {
                 None => self.unsupported(e.span, e.kind.form()),
             },
             K::Lit(Lit::Bytes(_)) => Type::Bytes,
-            K::Quant(..)
-            | K::Lit(_)
-            | K::Generic(_)
-            | K::ArrayFill(_)
-            | K::Atomic { .. }
-            | K::Device { .. }
-            | K::DeviceWrites(_) => self.unsupported(e.span, e.kind.form()),
+            K::Quant(..) | K::Lit(_) | K::Atomic { .. } | K::Device { .. } | K::DeviceWrites(_) => {
+                self.unsupported(e.span, e.kind.form())
+            }
         }
     }
 
@@ -240,11 +238,35 @@ impl<'p> Body<'_, 'p> {
 
     #[inline(never)]
     fn list(&mut self, items: &'p [Expr], goal: Goal<'_, 'p>) -> Type {
-        let wanted = goal.and_then(|(want, _)| match self.it.solver.shallow(want) {
-            Type::List(t) => Some((**t).clone()),
-            _ => None,
-        });
-        Type::list(self.items(items, wanted))
+        let (wanted, size) = match goal.map(|(want, _)| self.it.solver.known(want)) {
+            Some(Type::List(t)) => (Some(*t), None),
+            // Where an array belongs, as many items as it has are one. An error in its size is said where the size is.
+            Some(Type::Array(t, n)) if *n == Type::Size(Size::Is(items.len() as i128)) || *n == Type::Error => {
+                (Some(*t), Some(n))
+            }
+            _ => (None, None),
+        };
+        let item = self.items(items, wanted);
+        match size {
+            Some(n) => Type::Array(Box::new(item), n),
+            None => Type::list(item),
+        }
+    }
+
+    /// `Array(fill: x)`: its place says how many.
+    #[inline(never)]
+    fn array_fill(&mut self, x: &'p Expr, goal: Goal<'_, 'p>, span: Span) -> Type {
+        match goal.map(|(want, _)| self.it.solver.known(want)) {
+            Some(Type::Array(item, n)) => {
+                self.check(x, &item, Why::Item);
+                Type::Array(item, n)
+            }
+            _ => {
+                self.synth(x);
+                let d = Diag::error("E-TYPE-AMBIG", span, "how many items the array has is not known here");
+                self.wrong(d.with_note("write the type where it goes: `let a: Array[u8, 4] = Array(fill: 0);`"))
+            }
+        }
     }
 
     #[inline(never)]
@@ -357,7 +379,7 @@ impl<'p> Body<'_, 'p> {
                 self.check(key, &k, Why::Key);
                 *v
             }
-            Type::List(item) => {
+            Type::List(item) | Type::Array(item, _) => {
                 self.count(key, Why::Position);
                 *item
             }

@@ -22,7 +22,7 @@ use std::rc::Rc;
 /// | `Token("t1")` | `{"token": "t1"}` |
 /// | `b"a\x00"` | `{"bytes": "6100"}`, two lower-case hexadecimal digits for each |
 /// | `0.1` as a `Float` | `{"float": "0.1"}`, the shortest digits that read back |
-/// | list, tuple, set, range | `{"list": [..]}` `{"tuple": [..]}` `{"set": [..]}` `{"range": [lo, hi, inclusive]}` |
+/// | list, array, tuple, set, range | `{"list": [..]}` `{"array": [..]}` `{"tuple": [..]}` `{"set": [..]}` `{"range": [lo, hi, inclusive]}` |
 /// | map | `{"map": [[key, value], ..]}` |
 /// | record | `{"type": "todo.model.Task", "fields": {"no": 1}}` |
 /// | variant | the same with `"variant": "Held"`, its type `Option` or `Result` for the language's own |
@@ -54,6 +54,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
             Some(number.set("unit", unit.powers().map(power).collect::<Option<Object>>()?).into())
         }
         Value::List(xs) => one("list", all(&mut xs.iter())?.into()),
+        Value::Array(xs) => one("array", all(&mut xs.iter())?.into()),
         Value::Tuple(xs) => one("tuple", all(&mut xs.iter())?.into()),
         Value::Set(xs) => one("set", all(&mut xs.iter())?.into()),
         Value::Range(r) => one("range", vec![encode(p, &r.lo)?, encode(p, &r.hi)?, r.inclusive.into()].into()),
@@ -79,7 +80,7 @@ pub(crate) fn encode(p: &Program, v: &Value) -> Option<Json> {
         | Value::Step(_)
         | Value::Trace(_) => None,
         // What a literal with a suffix or a prefix stands for: these have no JSON yet, and no program makes one.
-        Value::Date(_) | Value::Url(_) | Value::Regex(_) | Value::Array(_) => None,
+        Value::Date(_) | Value::Url(_) | Value::Regex(_) => None,
     }
 }
 
@@ -127,6 +128,9 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
     }
     if let Some(xs) = j.get("list") {
         return Some(Value::list(all(xs)?));
+    }
+    if let Some(xs) = j.get("array") {
+        return Some(Value::Array(Rc::new(all(xs)?)));
     }
     if let Some(xs) = j.get("tuple") {
         return Some(Value::Tuple(Rc::new(all(xs)?)));

@@ -2,11 +2,13 @@
 //! the declaration.
 
 use super::Body;
+use super::expr::Goal;
 use super::say::Why;
 use crate::ty::{Type, TypeArg, erase};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{
-    Callee, CoreHead, DeclRef, EventDecl, Expr, Field, OnType, Param, Pretend, Program, Ty, TyArg, TypeDef, TypeId,
+    Bound, Callee, CoreHead, DeclRef, EventDecl, Expr, Field, OnType, Param, Pretend, Program, Ty, TyArg, TypeDef,
+    TypeId,
 };
 use spec_lang_syntax::Span;
 
@@ -19,7 +21,14 @@ struct Slot<'p> {
 
 impl<'p> Body<'_, 'p> {
     #[inline(never)]
-    pub(super) fn call(&mut self, e: &'p Expr, callee: Callee, targs: &'p [TyArg], args: &'p [Option<Expr>]) -> Type {
+    pub(super) fn call(
+        &mut self,
+        e: &'p Expr,
+        callee: Callee,
+        targs: &'p [TyArg],
+        args: &'p [Option<Expr>],
+        goal: Goal<'_, 'p>,
+    ) -> Type {
         let (p, span) = (self.p, e.span);
         match callee {
             Callee::Fn(f) => {
@@ -33,14 +42,19 @@ impl<'p> Body<'_, 'p> {
             }
             Callee::Rule(r) => {
                 let rule = p.rule(r);
-                self.args(args, params(&rule.info.name, &rule.params), &[], span);
-                self.it.result(DeclRef::Rule(r), rule.result.as_ref(), &[])
+                let own = self.type_args(DeclRef::Rule(r), &rule.generics, targs, span);
+                if !own.is_empty() {
+                    self.it.typed.insts.insert(e.id, own.clone());
+                }
+                self.args(args, params(&rule.info.name, &rule.params), &own, span);
+                self.gives(DeclRef::Rule(r), rule.result.as_ref(), &own, span)
             }
             Callee::Record(ty) | Callee::Variant(ty, _) => {
                 let Some((of, fields)) = built(p, callee) else {
                     return self.unsupported(span, "building this value");
                 };
                 let own = self.type_args(DeclRef::Type(ty), &p.ty(ty).generics, targs, span);
+                self.sizes_of(ty, &own, goal);
                 self.args(args, slots(of, fields), &own, span);
                 Type::Named(ty, own)
             }
@@ -83,6 +97,17 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
+    /// How many a value of `ty` has where a value of the type `goal` belongs: a size that is computed from the number
+    /// tells it to nobody.
+    fn sizes_of(&mut self, ty: TypeId, own: &[TypeArg], goal: Goal<'_, 'p>) {
+        let Some(Type::Named(wanted, args)) = goal.map(|(want, _)| self.it.solver.known(want)) else { return };
+        if wanted == ty {
+            let sizes = self.p.ty(ty).generics.iter().zip(own.iter().zip(&args)).filter(|(g, _)| g.bound == Bound::Int);
+            // One that is written and is another is told as every other type that does not fit.
+            sizes.filter_map(|(_, (a, b))| Some((a.ty()?, b.ty()?))).for_each(|(a, b)| _ = self.it.solver.unify(a, b));
+        }
+    }
+
     /// The data of an error that the record type `ty` declares.
     pub(super) fn data(&mut self, ty: TypeId, args: &'p [Option<Expr>], span: Span) {
         if let Some((of, fields)) = built(self.p, Callee::Record(ty)) {
@@ -91,7 +116,8 @@ impl<'p> Body<'_, 'p> {
     }
 
     /// What a call of `d` with these type arguments gives.
-    fn gives(&mut self, d: DeclRef, written: Option<&Ty>, own: &[TypeArg], span: Span) -> Type {
+    pub(super) fn gives(&mut self, d: DeclRef, written: Option<&Ty>, own: &[TypeArg], span: Span) -> Type {
+        let own = &self.found(own);
         let t = self.it.result(d, written, own);
         if own.is_empty() || written.is_some() {
             return t;
@@ -123,7 +149,7 @@ impl<'p> Body<'_, 'p> {
         for (arg, slot) in args.iter().zip(slots) {
             match arg {
                 Some(x) => {
-                    let want = erase(self.p, slot.ty, own);
+                    let want = self.wanted(slot.ty, own, slot.why, x.span);
                     self.check(x, &want, slot.why);
                 }
                 None if slot.optional => {}
@@ -132,6 +158,28 @@ impl<'p> Body<'_, 'p> {
                 }
             }
         }
+    }
+}
+
+impl<'p> Body<'_, 'p> {
+    /// The type arguments `own`, with what is known of them so far.
+    pub(super) fn found(&self, own: &[TypeArg]) -> Vec<TypeArg> {
+        own.iter().map(|a| a.ty().map_or_else(|| a.clone(), |t| TypeArg::Ty(self.it.solver.known(t)))).collect()
+    }
+
+    /// What an argument at `span` has to be for a parameter written `ty`. A size computed from a value parameter that
+    /// no argument before it has told is nothing to compare with.
+    pub(super) fn wanted(&mut self, ty: &Ty, own: &[TypeArg], why: Why<'_>, span: Span) -> Type {
+        let own = self.found(own);
+        let is_error = |t: &Type| t.any(&|t| *t == Type::Error);
+        let want = erase(self.p, ty, &own);
+        if is_error(&want) && !own.iter().filter_map(TypeArg::ty).any(is_error) {
+            let (Why::Argument { name, of } | Why::Field { name, of }) = why else { return want };
+            let text = format!("how many items `{name}` of `{of}` has is not known here");
+            let note = format!("write what the numbers of `{of}` are: `{of}[..](..)`");
+            self.wrong(Diag::error("E-TYPE-AMBIG", span, text).with_note(note));
+        }
+        want
     }
 }
 

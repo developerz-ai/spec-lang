@@ -6,6 +6,9 @@ use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_world::draw::UNITS;
 use std::rc::Rc;
 
+/// How many items of an array are made smaller one by one.
+const SHRUNK_ITEMS: usize = 64;
+
 /// Candidates smaller than `v`, smallest first. The caller keeps only those
 /// that still meet the type.
 pub fn candidates(v: &Value) -> Vec<Value> {
@@ -78,6 +81,21 @@ pub fn candidates(v: &Value) -> Vec<Value> {
             }
             c
         }
+        Value::Array(xs) => {
+            // All of them as small as the first can be, then one after the other.
+            let small = |x: &Value| candidates(x).into_iter().next();
+            let all = || Some(xs.iter().map(|x| small(x).unwrap_or_else(|| x.clone())).collect::<Vec<_>>());
+            let mut c: Vec<Value> =
+                all().filter(|all| *all != **xs).map(|all| Value::Array(Rc::new(all))).into_iter().collect();
+            for (i, x) in xs.iter().enumerate().take(SHRUNK_ITEMS) {
+                for s in candidates(x) {
+                    let mut items = (**xs).clone();
+                    items[i] = s;
+                    c.push(Value::Array(Rc::new(items)));
+                }
+            }
+            c
+        }
         Value::Record(t, fields) => {
             let mut c = Vec::new();
             for (i, f) in fields.iter().enumerate() {
@@ -98,7 +116,6 @@ pub fn candidates(v: &Value) -> Vec<Value> {
         | Value::Token(_)
         | Value::Bytes(_)
         | Value::Regex(_)
-        | Value::Array(_)
         | Value::Tuple(_)
         | Value::Group(_)
         | Value::Range(_)

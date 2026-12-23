@@ -10,7 +10,7 @@ use crate::expr::{ExprKind, UnOp};
 use crate::ids::*;
 use crate::names::NameTarget;
 use crate::num::{Currency, Num, Ratio, Suffix, Word};
-use crate::ty::{Brand, Claim, ClaimUse, RangeTy, Scale, TraceSet, Ty, TyArg, dim_text};
+use crate::ty::{Bound, Brand, Claim, ClaimUse, Generic, MOST_ITEMS, RangeTy, Scale, TraceSet, Ty, TyArg, dim_text};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
 
@@ -67,6 +67,19 @@ impl Lowerer {
                     let what = format!("the arguments of `{name}` have no names: `{name}[...]` takes them by position");
                     return Err(IrError::error("E-TYPE-ARITY", n.span, what));
                 }
+                if name == "Array" {
+                    return self.array_ty(m, e, args);
+                }
+                if CoreHead::named(name).is_none() && name != "Option" {
+                    return match self.named_ty(m, base)? {
+                        // A name for the type before it, an alias, takes arguments like any other.
+                        Ty::Named(t, _) => {
+                            let generics = self.prog.ty(t).generics.clone();
+                            Ok(Ty::Named(t, self.type_args(m, &generics, args, base, e.span)?))
+                        }
+                        _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
+                    };
+                }
                 let mut tys = Vec::new();
                 for a in args {
                     tys.push(self.lower_ty(m, &a.value)?);
@@ -89,17 +102,7 @@ impl Lowerer {
                         Ty::Map(k, next())
                     }),
                     // A type the language has, with arguments that do not run: a size, a brand, the digits kept.
-                    _ if CoreHead::named(name).is_some() => {
-                        Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span))))
-                    }
-                    _ => match self.named_ty(m, base)? {
-                        // A name for the type before it, an alias, takes arguments like any other.
-                        Ty::Named(t, _) => {
-                            self.type_arity(self.prog.ty(t).generics.len(), tys.len(), base, e.span)?;
-                            Ok(Ty::Named(t, tys.into_iter().map(TyArg::Ty).collect()))
-                        }
-                        _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
-                    },
+                    _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
                 }
             }
             AK::Arrow(..) if !(self.core || self.functions) => {
@@ -223,6 +226,39 @@ impl Lowerer {
         }
         let what = format!("`{}` takes {takes} type argument(s)", self.prog.snippet(of.span));
         Err(IrError::error("E-TYPE-ARITY", span, what))
+    }
+
+    /// What is written for the type parameters `generics` of `of`: types, and numbers for those that are an `Int`.
+    pub(crate) fn type_args(
+        &mut self,
+        m: ModuleId,
+        generics: &[Generic],
+        args: &[ast::Arg],
+        of: &ast::Expr,
+        span: Span,
+    ) -> R<Vec<TyArg>> {
+        self.type_arity(generics.len(), args.len(), of, span)?;
+        let one = |(g, a): (&Generic, &ast::Arg)| match g.bound {
+            Bound::Int => Ok(TyArg::Size(self.const_size(m, &a.value)?)),
+            _ => Ok(TyArg::Ty(self.lower_ty(m, &a.value)?)),
+        };
+        generics.iter().zip(args).map(one).collect()
+    }
+
+    /// `Array[u64, 2]`: a size below the type's own bounds, or left open by a value parameter.
+    fn array_ty(&mut self, m: ModuleId, e: &ast::Expr, args: &[ast::Arg]) -> R<Ty> {
+        let [item, size] = args else {
+            let what = "`Array[..]` takes what it holds and how many: `Array[u8, 16]`";
+            return Err(IrError::error("E-TYPE-ARITY", e.span, what));
+        };
+        let (item, n) = (self.lower_ty(m, &item.value)?, self.const_size(m, &size.value)?);
+        match n.known() {
+            Some(..0) => Err(IrError::error("E-CLAIM", size.span, "an array holds none or more, never fewer")),
+            Some(n) if n > MOST_ITEMS => {
+                Err(IrError::unsupported(size.span, format!("an array of more than {MOST_ITEMS} items")))
+            }
+            _ => Ok(Ty::Array(Box::new(item), n)),
+        }
     }
 
     /// The type called `e`, which takes no type arguments.

@@ -14,7 +14,7 @@ use crate::native::{CheckOp, Native};
 use crate::num::Word;
 use crate::program::Program;
 use crate::shape::open;
-use crate::ty::{Ty, TyArg};
+use crate::ty::Ty;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -108,6 +108,16 @@ impl Lowerer {
             }
             if n == "old" {
                 return self.lower_old(cx, args, span);
+            }
+            if n == "Array" {
+                return match args {
+                    [one] if one.name.as_ref().is_some_and(|n| n.name == "fill") => {
+                        let x = Box::new(self.lower_expr(cx, &one.value)?);
+                        Ok(Expr::new(ExprKind::ArrayFill(x), span))
+                    }
+                    _ => Err(IrError::error("E-TYPE-ARITY", span, "an array starts with one value everywhere")
+                        .with_expected("Array(fill: x)", self.prog.snippet(span))),
+                };
             }
             return match Word::named(n) {
                 Some(word) => self.of_word(cx, Callee::Word(word), args, span),
@@ -237,19 +247,20 @@ impl Lowerer {
         args: &[ast::Arg],
         span: Span,
     ) -> R<Expr> {
-        let (callee, takes) = match d {
-            DeclRef::Fn(f) => (Callee::Fn(f), self.prog.func(f).generics.len()),
+        let (callee, generics) = match d {
+            DeclRef::Fn(f) => (Callee::Fn(f), self.prog.func(f).generics.clone()),
+            DeclRef::Rule(r) => (Callee::Rule(r), self.prog.rule(r).generics.clone()),
             DeclRef::Type(t) if self.sigs.contains_key(&Callee::Record(t)) => {
-                (Callee::Record(t), self.prog.ty(t).generics.len())
+                (Callee::Record(t), self.prog.ty(t).generics.clone())
             }
             DeclRef::Type(_) => return Err(IrError::error("E-NAME-KIND", of.span, "this cannot be called")),
             _ => return Err(IrError::unsupported(span, "calling the value of an expression")),
         };
         no_item_names(targs)?;
-        self.type_arity(takes, targs.len(), of, of.span)?;
-        let written = targs.iter().map(|a| Ok(TyArg::Ty(self.lower_ty(cx.module, &a.value)?))).collect::<R<_>>()?;
-        let args = self.bind_args(cx, callee, args, span)?;
-        Ok(Expr::new(ExprKind::Call { callee, targs: written, args }, span))
+        let targs = self.type_args(cx.module, &generics, targs, of, of.span)?;
+        let call = self.bound_call(cx, callee, args, span)?;
+        let ExprKind::Call { callee, args, .. } = call.kind else { return Ok(call) };
+        Ok(Expr::new(ExprKind::Call { callee, targs, args }, span))
     }
 
     fn lower_map(&mut self, cx: &mut Cx, args: &[ast::Arg], span: Span) -> R<Expr> {

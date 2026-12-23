@@ -4,8 +4,9 @@ use crate::note_args::{check_note_args, given};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show_ty;
 use spec_lang_engine::{Halt, Halted, Interp, Value};
+use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::*;
-use spec_lang_types::Checked;
+use spec_lang_types::{Checked, Type};
 
 /// The code of a value that is not of its declared type.
 const MISFIT: &str = "E-TYPE-MISMATCH";
@@ -51,7 +52,7 @@ pub(crate) fn check_defaults(program: &Checked) -> Vec<Diag> {
                 Err(h) => halt(h, MISFIT, Some(e.span)),
             },
             // A default that reads parameters cannot be evaluated alone; the test stage checks it on use.
-            Err(Halt::Fatal(_)) if crate::mentions_local(p, e) => None,
+            Err(Halt::Fatal(_)) if crate::mentions_local(p, e) || is_sized_by_use(program, e) => None,
             Err(h) => halt(h, MISFIT, Some(e.span)),
         };
         if let Some(d) = d {
@@ -92,6 +93,17 @@ pub(crate) fn check_defaults(program: &Checked) -> Vec<Diag> {
     }
     out.extend(check_note_args(program, &mut it));
     out
+}
+
+/// Whether `e` leans on a number that whoever uses the declaration says: `Array(fill: 0)` for a field of
+/// `type Ring[n: Int]`.
+fn is_sized_by_use(program: &Checked, e: &Expr) -> bool {
+    let open = |t: &Type| matches!(t, Type::Size(n) if n.known().is_none());
+    let mut found = false;
+    walk_expr(&program.prog, e, &mut |x| {
+        found |= matches!(x.kind, ExprKind::Generic(_)) || program.typed.ty(x).is_some_and(|t| t.any(&open));
+    });
+    found
 }
 
 /// A value that could not be computed; `None` when it reaches a `foreign`

@@ -10,3 +10,4 @@ cli
 scientific
 devops
 web
+robotics

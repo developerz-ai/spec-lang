@@ -39,7 +39,10 @@ pub enum Type {
     RangeOf(Box<Type>),
     Func(Vec<Type>, Box<Type>),
     Atomic(Box<Type>),
-    Array(Box<Type>, Size),
+    /// What it holds, and how many: a [`Type::Size`].
+    Array(Box<Type>, Box<Type>),
+    /// A number that stands where a type does: what a value parameter is. No expression is of it.
+    Size(Size),
     /// `try_call(x)`, and the reply of a step.
     Result(Box<Type>),
     /// What a `try_call` caught.
@@ -61,9 +64,9 @@ pub enum Type {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TypeArg {
+    /// A type, or the number of a value parameter: then a [`Type::Size`], so that both are found the same way.
     Ty(Type),
     Dim(Dim),
-    Size(Size),
 }
 
 impl Type {
@@ -103,7 +106,7 @@ impl Type {
             Type::RangeOf(t) => Type::RangeOf(one(t)),
             Type::Func(params, result) => Type::Func(all(params), one(result)),
             Type::Atomic(t) => Type::Atomic(one(t)),
-            Type::Array(t, n) => Type::Array(one(t), n.clone()),
+            Type::Array(t, n) => Type::Array(one(t), one(n)),
             Type::Result(t) => Type::Result(one(t)),
             other => other.clone(),
         }
@@ -114,6 +117,7 @@ impl Type {
         self.map(&|t| match t {
             Type::Param(i) => args.get(*i as usize)?.ty().cloned(),
             Type::Id(of) => Some(Type::Id(Box::new(branded(of.subst(args))))),
+            Type::Size(n) => Some(size_in(n, args)),
             _ => None,
         })
     }
@@ -148,7 +152,10 @@ impl Type {
             Type::RangeOf(t) => Ty::RangeOf(one(t)?),
             Type::Func(params, result) => Ty::Func(all(params)?, one(result)?),
             Type::Atomic(t) => Ty::Atomic(one(t)?),
-            Type::Array(t, n) => Ty::Array(one(t)?, n.clone()),
+            Type::Array(t, n) => match &**n {
+                Type::Size(n) => Ty::Array(one(t)?, n.clone()),
+                _ => return None,
+            },
             Type::Group(_)
             | Type::Result(_)
             | Type::Failure
@@ -159,6 +166,7 @@ impl Type {
             | Type::World(_)
             | Type::Brand(_)
             | Type::Never
+            | Type::Size(_)
             | Type::Var(_)
             | Type::Error => return None,
         })
@@ -175,7 +183,7 @@ impl Type {
     }
 
     /// Whether `is` holds of this type or of one inside it.
-    pub(crate) fn any(&self, is: &dyn Fn(&Type) -> bool) -> bool {
+    pub fn any(&self, is: &dyn Fn(&Type) -> bool) -> bool {
         is(self) || self.inside().into_iter().any(|t| t.any(is))
     }
 
@@ -205,6 +213,7 @@ impl Type {
             | Type::Trace(_)
             | Type::World(_)
             | Type::Never
+            | Type::Size(_)
             | Type::Var(_)
             | Type::Error => Vec::new(),
             Type::Named(_, args) => args.iter().filter_map(TypeArg::ty).collect(),
@@ -214,9 +223,8 @@ impl Type {
             | Type::Set(t)
             | Type::RangeOf(t)
             | Type::Atomic(t)
-            | Type::Array(t, _)
             | Type::Result(t) => vec![t],
-            Type::Map(k, v) => vec![k, v],
+            Type::Map(k, v) | Type::Array(k, v) => vec![k, v],
             Type::Tuple(ts) => ts.iter().collect(),
             Type::Group(ts) => ts.iter().map(|(_, t)| t).collect(),
             Type::Func(params, result) => params.iter().chain([&**result]).collect(),
@@ -238,36 +246,36 @@ impl TypeArg {
     fn map(&self, f: &dyn Fn(&Type) -> Option<Type>) -> TypeArg {
         match self {
             TypeArg::Ty(t) => TypeArg::Ty(t.map(f)),
-            TypeArg::Dim(_) | TypeArg::Size(_) => self.clone(),
+            TypeArg::Dim(_) => self.clone(),
         }
     }
 
     pub fn subst(&self, args: &[TypeArg]) -> TypeArg {
         match self {
             TypeArg::Ty(t) => TypeArg::Ty(t.subst(args)),
-            TypeArg::Dim(_) | TypeArg::Size(_) => self.clone(),
+            TypeArg::Dim(_) => self.clone(),
         }
     }
 
     pub fn written(&self) -> Option<TyArg> {
         Some(match self {
+            TypeArg::Ty(Type::Size(n)) => TyArg::Size(n.clone()),
             TypeArg::Ty(t) => TyArg::Ty(t.written()?),
             TypeArg::Dim(d) => TyArg::Dim(d.clone()),
-            TypeArg::Size(n) => TyArg::Size(n.clone()),
         })
     }
 
     pub(crate) fn ty_mut(&mut self) -> Option<&mut Type> {
         match self {
             TypeArg::Ty(t) => Some(t),
-            TypeArg::Dim(_) | TypeArg::Size(_) => None,
+            TypeArg::Dim(_) => None,
         }
     }
 
     pub fn ty(&self) -> Option<&Type> {
         match self {
             TypeArg::Ty(t) => Some(t),
-            TypeArg::Dim(_) | TypeArg::Size(_) => None,
+            TypeArg::Dim(_) => None,
         }
     }
 }
@@ -340,7 +348,7 @@ pub fn erase(p: &Program, t: &Ty, args: &[TypeArg]) -> Type {
         Ty::Func(params, result) => Type::Func(params.iter().map(|t| erase(p, t, args)).collect(), of(result)),
         Ty::Trace(set) => Type::Trace(steps_of(p, set)),
         Ty::Atomic(t) => Type::Atomic(of(t)),
-        Ty::Array(t, n) => Type::Array(of(t), n.clone()),
+        Ty::Array(t, n) => Type::Array(of(t), Box::new(size_in(n, args))),
     }
 }
 
@@ -360,7 +368,23 @@ pub fn arg(p: &Program, a: &TyArg, args: &[TypeArg]) -> TypeArg {
     match a {
         TyArg::Ty(t) => TypeArg::Ty(erase(p, t, args)),
         TyArg::Dim(d) => TypeArg::Dim(dim(d, args)),
-        TyArg::Size(n) => TypeArg::Size(n.clone()),
+        TyArg::Size(n) => TypeArg::Ty(size_in(n, args)),
+    }
+}
+
+/// `n` where the value parameters are `args`: the number, or what stands for it until it is known. What is computed from
+/// one that is not known is no type anybody could compare: [`Type::Error`], which whoever asks reports.
+fn size_in(n: &Size, args: &[TypeArg]) -> Type {
+    match n {
+        Size::Is(_) => Type::Size(n.clone()),
+        Size::Param(i) => match args.get(*i as usize) {
+            Some(TypeArg::Ty(t)) => t.clone(),
+            _ => Type::Size(n.clone()),
+        },
+        Size::Op(op, a, b) => match (size_in(a, args), size_in(b, args)) {
+            (Type::Size(a), Type::Size(b)) => Type::Size(Size::op(*op, a, b)),
+            _ => Type::Error,
+        },
     }
 }
 

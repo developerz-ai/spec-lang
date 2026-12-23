@@ -2,11 +2,13 @@
 
 use super::params::body_value;
 use crate::error::IrError;
+use crate::expr::{Args, Callee, Expr, ExprKind};
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::program::*;
 use crate::ty::Ty;
+use spec_lang_syntax::Span;
 use spec_lang_syntax::ast;
 
 impl Lowerer {
@@ -55,5 +57,53 @@ impl Lowerer {
             self.prog.states[s.index()].init = Some(self.lower_value(&mut Cx::new(m, BodyKind::Value), v)?);
         }
         Ok(())
+    }
+
+    /// Pass 8: what each state starts as whose declaration says nothing. No type goes round in a circle any more.
+    pub(crate) fn start_states(&mut self) {
+        for i in 0..self.prog.states.len() {
+            let s = &self.prog.states[i];
+            if s.init.is_none() {
+                self.prog.states[i].init = self.start_of(&s.ty, s.info.name_span);
+            }
+        }
+    }
+
+    /// What a state of this type starts as when nobody says: a record whose every field has a default that record, an
+    /// array zeros. `None`: empty, if it can be.
+    fn start_of(&self, ty: &Ty, span: Span) -> Option<Expr> {
+        let made = |kind| Some(Expr::new(kind, span));
+        match ty {
+            Ty::Where(t, _) => self.start_of(t, span),
+            Ty::Named(t, args) => match &self.prog.ty(*t).def {
+                TypeDef::Alias(of) => self.start_of(&of.subst(args), span),
+                TypeDef::Record(fields) if fields.iter().all(|f| f.default.is_some()) => {
+                    let (callee, args_of) = (Callee::Record(*t), Args::none(fields.len()));
+                    made(ExprKind::Call { callee, targs: args.clone(), args: args_of })
+                }
+                TypeDef::Record(_) | TypeDef::Sum(_) | TypeDef::Rules(_) => None,
+            },
+            Ty::Array(item, _) => {
+                let zero = self.zero_of(item, span).or_else(|| self.start_of(item, span));
+                made(ExprKind::ArrayFill(Box::new(zero?)))
+            }
+            _ => None,
+        }
+    }
+
+    /// The zero of a type whose values are one number or a `Bool`. Whether its claim holds of it is asked where the state
+    /// starts.
+    fn zero_of(&self, ty: &Ty, span: Span) -> Option<Expr> {
+        match ty {
+            Ty::Bool => Some(Expr::new(ExprKind::Bool(false), span)),
+            Ty::Int | Ty::Word(_) | Ty::Float => Some(Expr::new(ExprKind::Int(0), span)),
+            Ty::Where(t, _) => self.zero_of(t, span),
+            Ty::Range(r) => self.zero_of(&r.base, span),
+            Ty::Named(t, args) => match &self.prog.ty(*t).def {
+                TypeDef::Alias(of) => self.zero_of(&of.subst(args), span),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 }

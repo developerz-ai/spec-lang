@@ -1,5 +1,6 @@
 //! Places: reading what one holds, and writing it as an obligation of every type around it.
 
+use super::ops::{outside, place_of};
 use super::{Env, runtime};
 use crate::display::{show, show_ty};
 use crate::error::{Halt, Halted};
@@ -216,6 +217,10 @@ fn part_mut<'v>(prog: &Program, v: &'v mut Value, keys: &[Key], span: spec_lang_
                 let i = usize::try_from(*i).ok().filter(|i| *i < xs.len()).ok_or_else(Halt::missing)?;
                 &mut Rc::make_mut(xs)[i]
             }
+            (Value::Array(xs), Key::Index(Value::Int(i) | Value::Word(_, i))) => {
+                let i = place_of(*i, xs.len()).ok_or_else(|| outside(*i, xs.len(), span))?;
+                &mut Rc::make_mut(xs)[i]
+            }
             (Value::Record(t, fs), Key::Field(f)) => {
                 let i = field_index(prog, *t, *f).ok_or_else(|| runtime(span, format!("no field `{f}`")))?;
                 &mut Rc::make_mut(fs)[i]
@@ -292,6 +297,7 @@ pub(crate) fn part(prog: &Program, v: &Value, k: &Key) -> Option<Value> {
         (Value::Record(t, xs), Key::Field(f)) => xs.get(field_index(prog, *t, *f)?).cloned(),
         (Value::Map(m), Key::Index(k)) => m.get(k).cloned(),
         (Value::List(xs), Key::Index(Value::Int(i))) => xs.get(usize::try_from(*i).ok()?).cloned(),
+        (Value::Array(xs), Key::Index(Value::Int(i) | Value::Word(_, i))) => xs.get(place_of(*i, xs.len())?).cloned(),
         _ => None,
     }
 }

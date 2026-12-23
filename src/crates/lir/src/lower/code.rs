@@ -212,6 +212,7 @@ impl Lowerer<'_> {
             | Type::Brand(_)
             | Type::Atomic(_)
             | Type::Array(..)
+            | Type::Size(_)
             | Type::Var(_)
             | Type::Error => return None,
         })

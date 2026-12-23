@@ -1,0 +1,94 @@
+// machine-arrays pins: `Array[T, n]` and value parameters. An array starts at zeros or at what fills it, is written as
+// its items where its type is known, read as a list, changed in place by an `Int` or a word, and compared item by item;
+// a size is computed from a value parameter, also in the type of a field; two sizes are two types; a rule and a `fn` in
+// the braces of a generic type take what its values are; an item keeps its claim.
+
+use bits.Bitmap;
+
+const SEATS: Int = 70;
+
+state taken: Bitmap[SEATS];
+state numbers: Set[0..<SEATS] = Set();
+state cells: Array[0..=9, 4];
+state flags: Array[Bool, 3];
+state even: Array[Even, 2];
+
+type Even = Int where self mod 2 == 0;
+type Grid[w: Int, h: Int](cells: Array[Array[Int, w], h] = Array(fill: Array(fill: 1)));
+
+fn total[n: Int](xs: Array[Int, n]) -> Int = xs.sum() + n;
+
+fn twice[n: Int](x: u8) -> Array[u8, n * 2] = Array(fill: x);
+
+@guard(not taken.test(i) else Taken)
+rule take(i: 0..<SEATS) = {
+  taken.set(i);
+  numbers.insert(i);
+}
+
+rule leave(i: 0..<SEATS) = {
+  taken.clear(i);
+  if i in numbers { numbers.remove(i); }
+}
+
+rule bump(i: 0..<4) = {
+  if cells[i] < 9 { cells[i] = cells[i] + 1; }
+}
+
+test it_starts_at_zeros = {
+  assert cells == [0, 0, 0, 0] and flags == [false, false, false] and even == [0, 0];
+  assert taken == Bitmap[SEATS]() and taken.words.size == 2 and taken.count() == 0;
+  assert Bitmap[64]().words.size == 1 and Bitmap[65]().words.size == 2;
+}
+
+test an_item_is_a_place = {
+  var a: Array[Int, 3] = [5, 6, 7];
+  a[1] = 60;
+  a[2u8] = 70;
+  assert a == [5, 60, 70] and a[0] == 5 and a[1u8] == 60;
+  let b = a;
+  a[0] = 0;
+  assert b[0] == 5 and a != b;
+}
+
+test read_as_a_list = {
+  let a: Array[Int, 4] = [3, 1, 2, 1];
+  assert a.size == 4 and a.first == 3 and a.last == 1 and a.sum() == 7;
+  assert a.map(x => x * 2) == [6, 2, 4, 2] and a.filter(x => x > 1) == [3, 2];
+  assert a.position(x => x == 2) == Some(2) and a.find(x => x > 5) == none;
+  assert a.min() == 1 and a.max() == 3 and a.contains(2) and a.get(4) == none;
+  assert a.list == [3, 1, 2, 1] and a.all(x => x > 0) and a.any(x => x == 3);
+  var sum = 0;
+  for x in a { sum = sum + x; }
+  assert sum == a.fold(0, (s, x) => s + x);
+}
+
+test a_size_is_a_number = {
+  let a: Array[Int, 2] = [10, 20];
+  assert total(a) == 32;
+  assert twice[3](7) == [7, 7, 7, 7, 7, 7];
+  assert Grid[2, 3]().cells.map(row => row.sum()) == [2, 2, 2];
+}
+
+test over_two_words = {
+  take(0);
+  take(69);
+  take(69) -> fail Taken;
+  assert taken.words == [1, 32] and taken.room() == 68;
+  leave(69);
+  assert taken.words == [1, 0] and not taken.test(69);
+}
+
+test a_set_bit_is_the_one_that_is_read(i: 0..<SEATS, j: 0..<SEATS) = {
+  var b = Bitmap[SEATS]();
+  b.set(i);
+  assert b.test(j) == (i == j) and b.count() == 1;
+  b.clear(i);
+  assert b == Bitmap[SEATS]();
+}
+
+law nine_at_most(t: Trace[bump]) =
+  t.states.all(s => s.cells.all(c => c <= 9));
+
+law as_many_as_marked(t: Trace[take | leave]) =
+  t.states.all(s => s.taken.count() == s.numbers.size and s.numbers.all(i => s.taken.test(i)));

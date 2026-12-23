@@ -424,6 +424,11 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
             }
         }
         Ty::List(t) => Value::list(draw.items(|draw| part(it, draw, t))?),
+        Ty::Array(t, n) => {
+            let n = n.known().and_then(|n| usize::try_from(n).ok());
+            let n = n.ok_or_else(|| GenError::Undrawn(show_ty(prog, ty)))?;
+            Value::Array(Rc::new((0..n).map(|_| part(it, draw, t)).collect::<Result<_, _>>()?))
+        }
         Ty::Set(t) => Value::Set(Rc::new(draw.items(|draw| part(it, draw, t))?.into_iter().collect::<BTreeSet<_>>())),
         Ty::Map(k, v) => {
             let entries = draw.items(|draw| Ok((part(it, draw, k)?, part(it, draw, v)?)))?;
@@ -444,7 +449,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         },
         Ty::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
         Ty::Func(..) | Ty::RangeOf(_) => return Err(GenError::Exhausted(show_ty(prog, ty))),
-        Ty::Bytes | Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Param(_) | Ty::Len(..) | Ty::Array(..) => {
+        Ty::Bytes | Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Param(_) | Ty::Len(..) => {
             return Err(GenError::Undrawn(show_ty(prog, ty)));
         }
     })

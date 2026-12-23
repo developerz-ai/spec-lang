@@ -117,6 +117,7 @@ impl<'p> Infer<'p> {
         }
         for c in typed.calls.values_mut() {
             (c.on, c.gives) = (solver.closed(&c.on), solver.closed(&c.gives));
+            c.own.iter_mut().filter_map(TypeArg::ty_mut).for_each(|t| *t = solver.closed(t));
         }
         errors.extend(written.into_iter().filter_map(|n| Written { ty: solver.closed(&n.ty), ..n }.mistake(p)));
         errors.sort_by_key(|d| d.span.map(|s| (s.file, s.lo)));

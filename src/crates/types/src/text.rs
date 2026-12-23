@@ -44,7 +44,6 @@ impl Type {
                 let arg = |a: &TypeArg| match a {
                     TypeArg::Ty(t) => one(t),
                     TypeArg::Dim(d) => argument(p, TyArg::Dim(d.clone())),
-                    TypeArg::Size(n) => argument(p, TyArg::Size(n.clone())),
                 };
                 match args.as_slice() {
                     [] => name.clone(),
@@ -66,7 +65,8 @@ impl Type {
                 _ => format!("({}) -> {}", all(params), one(result)),
             },
             Type::Atomic(t) => of("Atomic", t),
-            Type::Array(t, n) => format!("Array[{}, {}]", one(t), argument(p, TyArg::Size(n.clone()))),
+            Type::Array(t, n) => format!("Array[{}, {}]", one(t), one(n)),
+            Type::Size(n) => argument(p, TyArg::Size(n.clone())),
             Type::Result(t) => of("Result", t),
             Type::Failure => "an error".into(),
             Type::Event(set) => format!("a call of {}", rules(set)),

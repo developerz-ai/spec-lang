@@ -88,7 +88,7 @@ fn fields(p: &Program, ty: TypeId) -> Vec<Offer> {
 
 /// What the braces of a type declare that is called on a value of it.
 fn declared(p: &Program, ty: TypeId) -> Vec<Offer> {
-    let on = |t: &Ty| erase(p, t, &[]) == Type::Named(ty, Vec::new());
+    let on = |t: &Ty| matches!(erase(p, t, &[]), Type::Named(of, _) if of == ty);
     let members = p.members.iter().filter(|((t, _), _)| *t == ty);
     let one = |((_, name), d): (&(TypeId, String), &DeclRef)| {
         let (params, result) = signature(p, *d);

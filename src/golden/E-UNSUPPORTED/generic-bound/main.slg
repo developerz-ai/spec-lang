@@ -1,2 +1,2 @@
-type Bits[n: Int](set: List[Int]); //~ E-UNSUPPORTED
+type Bits[K: Key](set: List[K]); //~ E-UNSUPPORTED
 rule swap[T](a: T, b: T) = { return; } //~ E-UNSUPPORTED

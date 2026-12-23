@@ -136,7 +136,9 @@ fn each<'v>(p: &Program, ty: &Ty, v: &'v Value, f: &mut dyn FnMut(&Ty, &'v Value
     match (ty, v) {
         (Ty::Where(t, _) | Ty::Len(t, ..) | Ty::Atomic(t) | Ty::Replicated(t, _), v) => each(p, t, v, f),
         (Ty::Option(t), Value::Variant(_, _, xs)) => xs.iter().for_each(|x| each(p, t, x, f)),
-        (Ty::List(t), Value::List(xs)) => xs.iter().for_each(|x| each(p, t, x, f)),
+        (Ty::List(t), Value::List(xs)) | (Ty::Array(t, _), Value::Array(xs)) => {
+            xs.iter().for_each(|x| each(p, t, x, f))
+        }
         (Ty::Set(t), Value::Set(xs)) => xs.iter().for_each(|x| each(p, t, x, f)),
         (Ty::Map(k, t), Value::Map(m)) => {
             for (key, x) in m.iter() {

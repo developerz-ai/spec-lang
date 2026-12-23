@@ -171,8 +171,8 @@ impl Lowerer {
         let written = d.generics.as_deref().unwrap_or(&[]);
         for (i, g) in written.iter().enumerate() {
             let name = &g.name;
-            if let Some(t) = g.ty.as_ref().filter(|_| !self.core) {
-                return Err(IrError::unsupported(t.span, "a type parameter with a bound"));
+            if let Some(t) = g.ty.as_ref().filter(|t| !self.core && t.as_name() != Some("Int")) {
+                return Err(IrError::unsupported(t.span, "a type parameter with this bound"));
             }
             if !matches!(d.kind.dotted().as_str(), "type" | "fn") {
                 return Err(IrError::unsupported(name.span, format!("a type parameter of a {}", d.kind.dotted())));
@@ -183,6 +183,13 @@ impl Lowerer {
             self.record(name.span, NameTarget::Local(name.span));
         }
         self.generics_of(d)
+    }
+
+    /// The type parameters that `d` may name: its own, behind those of the type in whose braces it stands.
+    pub(super) fn generics_in(&self, d: DeclRef, decl: &ast::Decl) -> R<Vec<Generic>> {
+        let mut all = self.prog.info(d).owner.map_or(Vec::new(), |t| self.prog.ty(t).generics.clone());
+        all.extend(self.generics_of(decl)?);
+        Ok(all)
     }
 
     /// `[T]`, `[K: Key]`, `[n: Int]`.

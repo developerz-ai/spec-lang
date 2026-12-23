@@ -213,10 +213,25 @@ impl Interp<'_> {
                 let byte = usize::try_from(*i).ok().and_then(|i| b.get(i)).ok_or_else(Halt::missing)?;
                 Ok(Value::Word(Word::U8, i128::from(*byte)))
             }
+            (Value::Array(xs), Value::Int(i) | Value::Word(_, i)) => {
+                place_of(*i, xs.len()).and_then(|i| xs.get(i)).cloned().ok_or_else(|| outside(*i, xs.len(), span))
+            }
             (Value::Text(_), _) => {
                 Err(Diag::error("E-TYPE-MISMATCH", span, "Text has no index").with_note("use `take` and `drop`").into())
             }
             _ => Err(Diag::error("E-TYPE-MISMATCH", span, format!("{} has no index", show(self.prog, c))).into()),
         }
     }
+}
+
+/// The place `i` in something of this size.
+pub(super) fn place_of(i: i128, size: usize) -> Option<usize> {
+    usize::try_from(i).ok().filter(|i| *i < size)
+}
+
+/// An index of an array is an obligation: one outside is no failure that somebody handles.
+pub(super) fn outside(i: i128, size: usize, span: Span) -> Halt {
+    Diag::error("E-CLAIM", span, format!("the index {i} is outside of an array of {size}"))
+        .with_expected(format!("0..<{size}"), i.to_string())
+        .into()
 }

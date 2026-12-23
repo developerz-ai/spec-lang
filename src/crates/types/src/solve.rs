@@ -177,8 +177,9 @@ impl Solver {
             | (Type::RangeOf(x), Type::RangeOf(y))
             | (Type::Atomic(x), Type::Atomic(y))
             | (Type::Result(x), Type::Result(y)) => self.make_one(x, y),
-            (Type::Array(x, n), Type::Array(y, m)) => n == m && self.make_one(x, y),
-            (Type::Map(k, v), Type::Map(l, w)) => self.make_one(k, l) && self.make_one(v, w),
+            (Type::Map(k, v), Type::Map(l, w)) | (Type::Array(k, v), Type::Array(l, w)) => {
+                self.make_one(k, l) && self.make_one(v, w)
+            }
             (Type::Tuple(xs), Type::Tuple(ys)) => self.each(xs, ys),
             (Type::Group(xs), Type::Group(ys)) => {
                 xs.len() == ys.len() && xs.iter().zip(ys).all(|((n, x), (m, y))| n == m && self.make_one(x, y))

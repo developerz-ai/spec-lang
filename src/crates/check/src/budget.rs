@@ -249,8 +249,8 @@ impl<'p> Walk<'p> {
             | Type::Never
             | Type::Var(_)
             | Type::Error => t.inside().into_iter().find_map(|t| self.sizeless_in(t, met)),
-            // An id is a number, whatever it is of.
-            Type::Id(_) | Type::Brand(_) => None,
+            // An id is a number, whatever it is of, and so is how many items an array has.
+            Type::Id(_) | Type::Brand(_) | Type::Size(_) => None,
         }
     }
 

@@ -99,7 +99,10 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Func(..)
         | Ty::Where(..)
         | Ty::Trace(_) => true,
-        Ty::Named(_, args) => !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t)),
+        Ty::Named(_, args) => {
+            let sized = args.iter().any(|a| matches!(a, ir::TyArg::Size(_)));
+            !sized && !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t))
+        }
         Ty::Regex
         | Ty::Url
         | Ty::Date
@@ -113,6 +116,11 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
     if taken { t.inside().into_iter().find_map(|t| ty(prog, t)) } else { Some(t) }
 }
 
+/// `[n: Int]`: the name of an instance does not say a number yet.
+fn sized(generics: &[ir::Generic]) -> R<()> {
+    none(generics.iter().find(|g| g.bound == ir::Bound::Int).map(|g| g.span), "a value parameter")
+}
+
 /// Nothing written, or the first of what is.
 fn none(written: Option<Span>, form: &str) -> R<()> {
     written.map_or(Ok(()), |span| Err(Diag::unsupported(span, form)))
@@ -121,7 +129,7 @@ fn none(written: Option<Span>, form: &str) -> R<()> {
 pub(super) fn func(d: &ir::FnDecl) -> R<()> {
     let ir::FnDecl {
         info,
-        generics: _,
+        generics,
         params,
         result: _,
         result_own,
@@ -136,6 +144,7 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         budget,
         memo,
     } = d;
+    sized(generics)?;
     header(info, params, *result_own)?;
     none(access.first().map(|g| g.span), "`@access` on a `fn`")?;
     contracts(pre, post)?;
@@ -147,8 +156,7 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
     let ir::RuleDecl {
         info,
         kind,
-        // `ir` gives no rule any.
-        generics: _,
+        generics,
         params,
         result: _,
         result_own,
@@ -168,6 +176,7 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         // [`super::flows::edge_guards`].
         entry_moves: _,
     } = d;
+    none(generics.first().map(|g| g.span), "a rule with type parameters")?;
     header(info, params, *result_own)?;
     contracts(pre, post)?;
     none(

@@ -268,6 +268,7 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `read() -> T` | - | on an `@mmio` field; effect `Uart.read`, named by the layout |
 | `write(x: T)` | - | on an `@mmio` field; effect `Uart.write` |
 | `size: Int` | - | on `Array[T, n]`, known at build |
+| `list first last get filter map fold sum min max all any find position contains` | as on `List` | on `Array[T, n]`: read as a list; `list` is that list |
 
 `T` in `Atomic[T]` is a sized integer or `Bool`. Atomic read-modify-write is the one exception to the rule that a name never both changes and returns: the old value is the operation, so `fetch_add` returns it. Loop around `replace_if`; a backend may emit the single instruction. `Array(fill: 0)` takes `n` from the type; an index is an obligation, never a hidden check, so outside the array is a broken claim and not a `Missing` to handle.
 

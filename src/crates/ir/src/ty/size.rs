@@ -2,6 +2,9 @@
 
 use crate::num::{ArithError, Rounding};
 
+/// The most items of an array. A world is copied for each step of a trace, its arrays with it.
+pub const MOST_ITEMS: i128 = 1 << 20;
+
 /// A literal, a generic parameter, or arithmetic on them.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Size {

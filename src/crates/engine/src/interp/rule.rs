@@ -15,7 +15,7 @@ impl Interp<'_> {
     /// call, so a caller that handles the failure goes on without them; a
     /// success inside a rule joins the caller, whose own failure undoes both.
     /// Who calls from outside a rule commits ([`Self::rule_called`]).
-    pub fn call_rule(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
+    pub fn call_rule(&mut self, r: RuleId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
         let (world, handlers) = (self.world.clone(), self.handlers.clone());
         let asked = std::mem::take(&mut self.machine.asked);
         let frame = self.machine.frame.clone();
@@ -23,7 +23,7 @@ impl Interp<'_> {
         if let Frame::Rule(_) = frame {
             self.machine.frame = Frame::Rule(r);
         }
-        let result = self.rule_body(r, args);
+        let result = self.rule_body(r, targs, args);
         (self.machine.asked, self.machine.frame) = (asked, frame);
         if result.is_err() {
             self.world = world;
@@ -33,9 +33,9 @@ impl Interp<'_> {
     }
 
     /// The parts of a call in the order of [`RuleDecl`]: the first that does not hold ends it.
-    fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
+    fn rule_body(&mut self, r: RuleId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.rule(r);
-        let mut env = self.bind(&d.info, &d.params, args)?;
+        let mut env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
         self.made(DeclRef::Rule(r), &env);
         let is_from_outside = self.machine.bound.is_none();
         self.machine.bound.get_or_insert_with(|| env.values());

@@ -11,8 +11,8 @@
 //!    last what a note means, which can be a function;
 //! 7. lower bodies and notes;
 //! 8. check what needs every body: an app field that names a rule has the
-//!    trigger its library's shape asks for, and no declaration needs itself; and find the moves of a flow that a rule
-//!    is known to try before it runs.
+//!    trigger its library's shape asks for, and no declaration needs itself; find the moves of a flow that a rule is
+//!    known to try before it runs; and give a state that says no start the one that its type has.
 //!
 //! The declarations of a module come first in each pass, then those of the files of words, then `libs/core`
 //! ([`core`]), so that no id of a program depends on what it uses.
@@ -170,7 +170,7 @@ pub(crate) struct Lowerer {
     /// The rules of each rule set. A signature may name a set that is declared after it, so all are known before any
     /// signature is read ([`Lowerer::resolve_rule_sets`]).
     pub(crate) rule_sets: BTreeMap<TypeId, Vec<RuleId>>,
-    /// The generic parameters of the declaration being lowered.
+    /// The generic parameters of the declaration being lowered, those of the type it is a member of first.
     pub(crate) generics: Vec<Generic>,
     /// Whether it may write the type of a function: a `fn` may, whose values nobody stores, compares or draws.
     pub(crate) functions: bool,
@@ -290,6 +290,9 @@ impl Lowerer {
             self.check_decl_cycles();
             self.find_entry_moves();
         }
+        if self.errors.is_empty() {
+            self.start_states();
+        }
     }
 
     /// Each use of a kind opened, before anything is declared ([`crate::expand`]).
@@ -390,7 +393,7 @@ impl Lowerer {
         for e in entries {
             self.core = self.decl_module(e.d) == CORE;
             // `declare` has refused those that are none.
-            self.generics = self.generics_of(e.decl).unwrap_or_default();
+            self.generics = self.generics_in(e.d, e.decl).unwrap_or_default();
             self.functions = matches!(e.d, DeclRef::Fn(_));
             self.of_use = e.of_use;
             self.owner = self.prog.info(e.d).owner;

@@ -3,5 +3,6 @@ type Shape(side: Int) {
 }
 
 type Pair[T](a: T, b: T) {
-  fn first(p: Pair[T]) -> T = p.a; //~ E-UNSUPPORTED
+  fn first(p: Pair[T]) -> T = p.a;
+  test nobody_says_what_t_is = { assert true; } //~ E-UNSUPPORTED
 }

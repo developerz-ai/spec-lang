@@ -50,7 +50,6 @@ fn expressions(state: StateId) -> Vec<Expr> {
         call(Callee::Id),
         call(Callee::Token),
         call(Callee::OnType(Word::U8, OnType::OfBytes)),
-        ExprKind::ArrayFill(Box::new(one())),
         ExprKind::Atomic { place: place(), op: AtomicOp::Load, args: Vec::new(), order: Order::Seq },
         ExprKind::Device { device: DeviceId(0), field: 0, op: DevOp::Read, value: None },
         ExprKind::DeviceWrites(DeviceId(0)),

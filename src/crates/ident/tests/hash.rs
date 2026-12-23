@@ -5,7 +5,7 @@
 mod support;
 
 use spec_lang_ident::{Index, Moves};
-use spec_lang_ir::{DeclRef, LibPath, NameTarget, Program, load_sources_with};
+use spec_lang_ir::{DeclRef, LibPath, Mode, NameTarget, Program, load_sources_with};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{Decl, Tail};
 use std::collections::HashSet;
@@ -227,8 +227,11 @@ fn renamed_declarations_change_no_hash_but_that_of_their_text() {
         let p = load(&dir);
         // A part of a use of a kind is called as its kind says, behind the name of the use.
         let own = |d: &DeclRef| p.module(p.info(*d).module).library.is_none() && !p.is_part(*d);
+        // `b.set(i)` changes `b` when a rule called `set` does, and that this is the rule only the typer knows: the call
+        // keeps the name, so the rule does.
+        let called_on = |d: &DeclRef| matches!(d, DeclRef::Rule(r) if p.info(*d).owner.is_some() && p.rule(*r).params.iter().any(|x| x.mode == Mode::Mut));
         let new = renamed(&dir, &p, |to, word| match to {
-            NameTarget::Decl(d) if own(d) => Some(format!("{}_new", p.snippet(word))),
+            NameTarget::Decl(d) if own(d) && !called_on(d) => Some(format!("{}_new", p.snippet(word))),
             _ => None,
         });
         let old = index(&p);
@@ -236,7 +239,11 @@ fn renamed_declarations_change_no_hash_but_that_of_their_text() {
         for d in old.decls.iter().filter(|d| own(&d.r)) {
             // A member has the name of its type in its own.
             let info = p.info(d.r);
-            let new = info.name.split('.').map(|part| format!("{part}_new")).collect::<Vec<_>>().join(".");
+            let new = match info.name.split_once('.') {
+                Some((of, name)) if called_on(&d.r) => format!("{of}_new.{name}"),
+                Some((of, name)) => format!("{of}_new.{name}_new"),
+                None => format!("{}_new", info.name),
+            };
             moves.moved(&d.name, &format!("{}.{new}", p.module(info.module).name));
         }
         let new = Index::of(&new, &moves);

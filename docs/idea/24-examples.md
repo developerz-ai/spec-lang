@@ -486,7 +486,7 @@ app Drive(rules: [Speed.sample]);
 
 What the controller remembers is a value: it is given a `Memory` and gives the next one back, so a law can run it. A `mut` parameter would need a place to lend, and a law has none. `k` and `tau` are parameters of the laws, so each holds for every motor of the series and a counterexample names the motor. `settles` starts at 1 rad/s, because 2% of the smallest set points is less than a `Float` can tell apart. That a hot motor gets no current is a branch of the controller, where a law sees it.
 
-It runs but for two things: `@within` and `@alloc` on a function, and `Speed.sample`, the rule that a platform calls once a period and that keeps the memory in between ([`libs/control`](../../libs/control/README.md#limits)).
+It runs but for `Speed.sample`, the rule that a platform calls once a period and that keeps the memory in between ([`libs/control`](../../libs/control/README.md#limits)).
 
 ## Kernel page allocator
 

@@ -215,6 +215,32 @@ type Atomic[T] {
   rule replace_if(old: T, new: T, o: Ordering);
 }
 
+// Read as a list, never longer or shorter. An index outside is `E-CLAIM`, no failure.
 type Array[T] {
   fn size -> Int;
+  fn list -> List[T];
+
+  @fails(Missing)
+  fn first -> T;
+
+  @fails(Missing)
+  fn last -> T;
+
+  fn get(i: Int) -> Option[T];
+  fn filter(p: T -> Bool) -> List[T];
+  fn map[U](f: T -> U) -> List[U];
+  fn fold[A](start: A, f: (A, T) -> A) -> A;
+  fn sum[N: Number](f: T -> N = it) -> N;
+
+  @fails(Missing)
+  fn min[K: Key](f: T -> K = it) -> T;
+
+  @fails(Missing)
+  fn max[K: Key](f: T -> K = it) -> T;
+
+  fn all(p: T -> Bool) -> Bool;
+  fn any(p: T -> Bool) -> Bool;
+  fn find(p: T -> Bool) -> Option[T];
+  fn position(p: T -> Bool) -> Option[Int];
+  fn contains(x: T) -> Bool;
 }

@@ -170,7 +170,7 @@ impl Interp<'_> {
     /// The elements a `for` visits, computed once before the loop.
     pub(crate) fn items(&self, v: Value, span: spec_lang_syntax::Span) -> Halted<Vec<Value>> {
         match v {
-            Value::List(xs) => Ok((*xs).clone()),
+            Value::List(xs) | Value::Array(xs) => Ok((*xs).clone()),
             Value::Set(xs) => Ok(xs.iter().cloned().collect()),
             Value::Range(r) => {
                 let (Value::Int(lo), Value::Int(hi)) = (&r.lo, &r.hi) else {

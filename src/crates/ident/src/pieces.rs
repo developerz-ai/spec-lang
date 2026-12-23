@@ -43,6 +43,8 @@ impl<'p> Context<'p> {
 struct Group {
     /// `f(...)`, `rule add(...)`, `@note(...)`.
     arguments: bool,
+    /// `[n: Int]`: in a head, type parameters, which nobody calls by their name.
+    square: bool,
     /// A comma has stood in it.
     comma: bool,
 }
@@ -57,6 +59,7 @@ struct Place {
     /// The name of a note of the language: `@fails` is no test called `fails`. Any other note is recorded.
     in_note: bool,
     in_head: bool,
+    in_square: bool,
     /// Behind the word of its kind, `law unique`: what is declared there, which names nothing else.
     is_declared: bool,
 }
@@ -96,6 +99,7 @@ impl<'l, 'p> Reader<'l, 'p> {
                 in_hole: matches!(&toks[..at], [before @ .., mark]
                     if mark.kind == TokenKind::Punct(Punct::Question) && !self.is_whole(before)),
                 in_head,
+                in_square: open.last().is_some_and(|group| group.square),
                 is_declared: matches!(&toks[..at], [.., kind] if kind.kind == TokenKind::Word
                     && !is_reserved(self.lexed.text(kind.span))),
             };
@@ -124,8 +128,9 @@ impl<'l, 'p> Reader<'l, 'p> {
                 }
                 TokenKind::Punct(p) => {
                     match p {
-                        Punct::LParen => open.push(Group { arguments: self.is_whole(&toks[..at]), comma: false }),
-                        Punct::LBracket | Punct::LBrace => open.push(Group::default()),
+                        Punct::LParen => open.push(Group { arguments: self.is_whole(&toks[..at]), ..Group::default() }),
+                        Punct::LBracket => open.push(Group { square: true, ..Group::default() }),
+                        Punct::LBrace => open.push(Group::default()),
                         Punct::RParen | Punct::RBracket | Punct::RBrace => {
                             open.pop();
                         }
@@ -177,7 +182,7 @@ impl<'l, 'p> Reader<'l, 'p> {
             Some(NameTarget::Variant(t, tag)) => self.out.push(self.variant(*t, *tag, text)),
             Some(NameTarget::Local(bound)) => {
                 // Callers and traces name a parameter: where it is declared, its name counts.
-                if place.in_head && place.before_colon {
+                if place.in_head && place.before_colon && !place.in_square {
                     self.push(text.into());
                 }
                 let next = self.locals.len();
