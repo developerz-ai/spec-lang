@@ -9,21 +9,28 @@ use spec_lang_lir::program::{CheckWhat, TypeDef};
 use spec_lang_lir::{DTy, Info, Param};
 use std::collections::BTreeSet;
 
+/// The draws that lean on other numbers than whole ones, which `Mentions` has to hold for them.
+pub const AMOUNTS: &str = "amounts";
+pub const FLOATS: &str = "floats";
+
 /// How the runner draws a type that few programs have.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Rare {
-    /// By this value of this file.
-    Drawn { file: &'static str, name: &'static str },
+    /// By this one.
+    Drawn(Drawing),
     /// Not at all: what it is, for the refusal.
     Undrawn(&'static str),
 }
 
-/// The files that draw what the checks draw of such types, and the value each is used by.
-pub fn drawings(plan: &Plan<'_>) -> BTreeSet<(&'static str, &'static str)> {
+/// A file that draws the values of such a type, and the value it is used by.
+pub type Drawing = (&'static str, &'static str);
+
+/// Those of what the checks draw.
+pub fn drawings(plan: &Plan<'_>) -> BTreeSet<Drawing> {
     let mut found = BTreeSet::new();
     each(plan, |_, types| {
         found.extend(types.iter().filter_map(|r| match r {
-            Rare::Drawn { file, name } => Some((*file, *name)),
+            Rare::Drawn(drawing) => Some(*drawing),
             Rare::Undrawn(_) => None,
         }));
     });
@@ -78,15 +85,16 @@ fn checks(params: &[Param]) -> Vec<&DTy> {
 /// What is rare in the type.
 fn rare(plan: &Plan<'_>, t: &DTy, seen: &mut BTreeSet<TypeId>, found: &mut Vec<Rare>) {
     let one = match t {
-        DTy::Time => Rare::Drawn { file: "draw-time.ts", name: "times" },
-        DTy::Decimal { .. } | DTy::Exact => Rare::Undrawn("Decimal"),
-        DTy::Word(w) => Rare::Undrawn(w.name()),
+        DTy::Time => Rare::Drawn(("draw-time.ts", "times")),
+        DTy::Decimal { .. } | DTy::Exact => Rare::Drawn(("draw-decimal.ts", AMOUNTS)),
+        DTy::Float => Rare::Drawn(("draw-float.ts", FLOATS)),
+        DTy::Word(_) => Rare::Drawn(("draw-word.ts", "words")),
+        DTy::Between { of, .. } if matches!(**of, DTy::Word(_)) => Rare::Undrawn("range of machine words"),
         DTy::Id(_) => Rare::Undrawn("Id"),
         DTy::Date => Rare::Undrawn("Date"),
         DTy::Url => Rare::Undrawn("Url"),
         DTy::Token => Rare::Undrawn("Token"),
         DTy::Regex => Rare::Undrawn("Regex"),
-        DTy::Float => Rare::Undrawn("Float"),
         DTy::Bytes => Rare::Undrawn("Bytes"),
         DTy::Data => Rare::Undrawn("Data"),
         DTy::Len { .. } => Rare::Undrawn("value of a given size"),

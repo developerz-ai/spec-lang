@@ -13,6 +13,7 @@ pub enum Prec {
     Equality,
     /// `<` and its like, and `as`.
     Relation,
+    Shift,
     Sum,
     Product,
     Unary,
@@ -25,6 +26,7 @@ pub fn binding(op: &str) -> Option<Prec> {
         "&&" => Prec::And,
         "===" | "!==" => Prec::Equality,
         "<" | "<=" | ">" | ">=" => Prec::Relation,
+        "<<" | ">>" => Prec::Shift,
         "+" | "-" => Prec::Sum,
         "*" | "/" => Prec::Product,
         _ => return None,
@@ -100,26 +102,39 @@ impl<'t> Parser<'t> {
     fn binary(&mut self, min: Prec) -> Parsed<Expr<'t>> {
         let mut left = self.unary()?;
         loop {
-            let token = self.token();
             if min <= Prec::Relation && self.is("as") {
                 self.next();
                 left = Expr::As { value: Box::new(left), ty: Box::new(self.ty()?) };
                 continue;
             }
-            let Some(prec) = binding(token.text).filter(|p| token.kind == Kind::Punct && *p >= min) else {
-                return Ok(left);
-            };
+            let op = self.operator();
+            let Some(prec) = binding(op).filter(|p| *p >= min) else { return Ok(left) };
             self.next();
+            if prec == Prec::Shift {
+                self.next();
+            }
             let tighter = match prec {
                 Prec::Or => Prec::And,
                 Prec::And => Prec::Equality,
                 Prec::Equality => Prec::Relation,
-                Prec::Relation => Prec::Sum,
+                Prec::Relation => Prec::Shift,
+                Prec::Shift => Prec::Sum,
                 Prec::Sum => Prec::Product,
                 _ => Prec::Unary,
             };
             let right = self.binary(tighter)?;
-            left = joined(token.text, left, right);
+            left = joined(op, left, right);
+        }
+    }
+
+    /// The operator here. The two signs of a shift are two tokens, for `>>` also closes two lists of types.
+    fn operator(&self) -> &'t str {
+        let (token, next) = (self.token(), self.peek(1));
+        match (token.text, next.text) {
+            ("<", "<") if token.end() == next.at => "<<",
+            (">", ">") if token.end() == next.at => ">>",
+            (text, _) if token.kind == Kind::Punct => text,
+            _ => "",
         }
     }
 

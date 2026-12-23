@@ -93,6 +93,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `names-of-rust` | 3 | names that Rust, its prelude and a printed runtime own, for a module, types, variants, constants, functions and what a traced rule takes |
 | `holes-in-lambdas` | 3 | a lambda whose whole body is a hole or a failure: it has no type of its own to give. `holes.reaches` is `F-BLOCKED` |
 | `patterns-name-twice` | 3 | a name twice in one pattern, of a tuple, of a variant and across both: the second place must hold what the first does |
+| `patterns-error-data` | 1 | what an error carries is matched as any value is: an Option, a List, a tuple, a literal beside a name |
+| `patterns-call-args` | 3 | what a traced call was given is matched as any value is: an Option, a tuple, a range, a literal beside a name |
 | `order-of-ends` | 4 | which of two ends is reached, left to right: a refusal, an overflow, a recursion without end |
 | `state-undeclared-writes` | 3 | a rule that writes without saying so is undone like any other when it ends without a value |
 | `overflow-everywhere` | 26 | an `Int` that passes 128 bits stops where it is computed, in every position a value can stand, before what follows it can refuse |

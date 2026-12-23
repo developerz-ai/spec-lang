@@ -34,6 +34,12 @@ export function minFloat(a: number, b: number): number {
   return float.compare(b, a) < 0 ? b : a;
 }
 
+/** The value pulled into `lo..=hi`; a NaN is the greatest number. */
+export function clampFloat(x: number, lo: number, hi: number): number {
+  if (float.compare(lo, hi) > 0) stop("E-TYPE-MISMATCH", "`clamp` with lo above hi");
+  return minFloat(Math.max(x, lo), hi);
+}
+
 /** `x` multiplied `n` times, each product rounded. */
 export function powFloat(x: number, n: Int): number {
   if (n < 0n) stop("E-CLAIM", "a negative exponent");

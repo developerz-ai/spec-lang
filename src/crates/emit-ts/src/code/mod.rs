@@ -9,6 +9,7 @@ mod compare;
 mod expr;
 mod known;
 mod number;
+mod parts;
 mod pattern;
 mod place;
 pub mod prec;

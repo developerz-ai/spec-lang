@@ -2,7 +2,7 @@
 
 import { withPoint } from "./decimal.ts";
 import { fail, stop } from "./failure.ts";
-import { fits, type Int } from "./int.ts";
+import { fits, type Int, isInt } from "./int.ts";
 import { divRound, type Mode } from "./rounding.ts";
 import { Type } from "./types.ts";
 
@@ -20,14 +20,29 @@ export class Exact {
   ) {}
 
   /** `num / den`, `den` not 0. */
-  private static of(num: bigint, den: bigint): Exact {
+  static of(num: bigint, den: bigint): Exact {
+    return Exact.within(num, den) ?? stop("E-RUNTIME", "a fraction with a part that does not fit an Int");
+  }
+
+  /** `num / den`, `den` not 0; none when a part is no Int. */
+  static within(num: bigint, den: bigint): Exact | undefined {
     const common = den < 0n ? -gcd(num, -den) : gcd(num, den);
-    return new Exact(fits(num / common), fits(den / common));
+    const [n, d] = [num / common, den / common];
+    return isInt(n) && isInt(d) ? new Exact(n, d) : undefined;
   }
 
   /** `n / 10^scale`: a decimal with that many digits. */
   static decimal(n: Int, scale: number): Exact {
     return Exact.of(n, 10n ** BigInt(scale));
+  }
+
+  /** The value of a Float, to its last digit; a NaN or an infinity fails `NotFinite`. */
+  static float(x: number): Exact {
+    if (!Number.isFinite(x)) fail("NotFinite");
+    let [whole, places] = [x, 0n];
+    // Twice a Float with digits behind its point is one with a binary digit less there.
+    for (; !Number.isInteger(whole); places++) whole *= 2;
+    return Exact.of(BigInt(whole), 1n << places);
   }
 
   plus(other: Exact): Exact {
@@ -69,6 +84,12 @@ export class Exact {
 
   max(other: Exact): Exact {
     return other.compare(this) > 0 ? other : this;
+  }
+
+  /** The value pulled into `lo..=hi`. */
+  clamp(lo: Exact, hi: Exact): Exact {
+    if (lo.compare(hi) > 0) stop("E-TYPE-MISMATCH", "`clamp` with lo above hi");
+    return this.max(lo).min(hi);
   }
 
   /** By value: negative, zero or positive. */

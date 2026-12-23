@@ -1,6 +1,7 @@
 // Draws of lengths of time, and of ranges of them.
 
 import * as rt from "../../src/runtime/index.ts";
+import { bare } from "./bare.ts";
 import type { Digits, Drawing } from "./seen.ts";
 
 /** Nanoseconds in the units a length of time is written with, ascending. */
@@ -14,18 +15,13 @@ const UNITS: readonly bigint[] = [
   86_400_000_000_000n,
 ];
 
-export const times: Drawing = {
-  numbers: (type) => (type instanceof rt.TimeType || rangeOf(type) !== undefined ? "times" : undefined),
-  fresh(type, draw) {
-    const range = rangeOf(type);
-    return range === undefined ? time(draw) : draw.range(range.lo, range.inclusive ? range.hi : range.hi - 1n, "times");
-  },
+export const times: Drawing<"times"> = {
+  kind: "times",
+  draws: (type) => bare(type) instanceof rt.TimeType,
+  number: (_, v) => v as bigint,
+  fresh: (type, draw) =>
+    type instanceof rt.BoundedType ? draw.range(type.range, () => draw.near("times")) : time(draw),
 };
-
-function rangeOf(type: rt.Type): rt.RangeOf<bigint> | undefined {
-  if (!(type instanceof rt.BoundedType && type.range.of instanceof rt.TimeType)) return undefined;
-  return type.range as rt.RangeOf<bigint>;
-}
 
 /** None, one near a known one, a few of a unit, before the beginning, or of any magnitude. */
 function time(draw: Digits): bigint {

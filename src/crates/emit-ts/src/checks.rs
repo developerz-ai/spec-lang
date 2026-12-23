@@ -3,17 +3,19 @@
 
 use crate::code::{Caller, Code, Sink, prec};
 use crate::decl::{Body, Function};
-use crate::drawn;
+use crate::drawn::{self, AMOUNTS, Drawing, FLOATS};
 use crate::file::Printed;
-use crate::names::string_literal;
+use crate::names::{float_literal, string_literal};
 use crate::out::Out;
 use crate::plan::Plan;
 use spec_lang_diag::Diag;
+use spec_lang_ir::num::{F64, Ratio};
 use spec_lang_ir::{Mentions, ModuleId};
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef};
+use std::collections::BTreeSet;
 
 /// The type of a printed check, a printed test and the suite.
 const RUNNER: &str = "test/support/checks.ts";
@@ -62,13 +64,14 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     lir.tests.iter().for_each(|t| out.test(t));
     out.file.line("};");
 
+    let drawings = drawn::drawings(plan);
     out.file.blank();
     out.file.line("/** What each property and each law is written with: the draws lean on it. */");
     out.file.line(format!("const mentions: Readonly<Record<string, check.Mentions<{world}>>> = {{"));
     for c in &lir.checks {
         match &c.what {
-            CheckWhat::Property(t) => out.mentions(&lir.test(*t).info.qualified, &lir.test(*t).mentions),
-            CheckWhat::Law(l) => out.mentions(&lir.law(*l).info.qualified, &lir.law(*l).mentions),
+            CheckWhat::Property(t) => out.mentions(&lir.test(*t).info.qualified, &lir.test(*t).mentions, &drawings),
+            CheckWhat::Law(l) => out.mentions(&lir.law(*l).info.qualified, &lir.law(*l).mentions, &drawings),
             CheckWhat::Case { .. } | CheckWhat::Test(_) => {}
         }
     }
@@ -87,7 +90,6 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     }
     out.file.line("states: program.states,\nvalue: program.value,\ntests,\nlaws: program.laws,");
     out.file.line(format!("recursive: {{ {} }},\nmentions,", recursive(plan).join(", ")));
-    let drawings = drawn::drawings(plan);
     if !drawings.is_empty() {
         drawings.iter().for_each(|(file, name)| out.file.value(&format!("test/support/{file}"), name));
         let names: Vec<&str> = drawings.iter().map(|(_, name)| *name).collect();
@@ -145,9 +147,9 @@ impl Out<'_, '_> {
     }
 
     /// `"todo.laws.grows": { ints: [..], texts: [..], consts: (w) => [[type, value], ..] },`.
-    fn mentions(&mut self, id: &str, m: &Mentions) {
+    fn mentions(&mut self, id: &str, m: &Mentions, drawings: &BTreeSet<Drawing>) {
         let plan = self.plan;
-        let ints: Vec<String> = m.ints.iter().map(|n| format!("{n}n")).collect();
+        let whole = |ns: &[i128]| ns.iter().map(|n| format!("{n}n")).collect::<Vec<String>>().join(", ");
         let texts: Vec<String> = m.texts.iter().map(|t| string_literal(t)).collect();
         let consts = m.consts.iter().map(|id| (*id, plan.lir.constant(*id)));
         let consts: Vec<(String, Expr)> = consts
@@ -160,13 +162,27 @@ impl Out<'_, '_> {
             let places = consts.iter().map(|(ty, value)| format!("[{ty}, {}]", code.expr(value).at(prec::ARROW)));
             format!("[{}]", places.collect::<Vec<_>>().join(", "))
         });
+        let mut numbers = format!("ints: [{}],", whole(&m.ints));
         // Few programs mention a length of time.
-        let times: Vec<String> = m.times.iter().map(|n| format!("{n}n")).collect();
-        let times = if times.is_empty() { String::new() } else { format!(" times: [{}],", times.join(", ")) };
+        if !m.times.is_empty() {
+            numbers.push_str(&format!(" times: [{}],", whole(&m.times)));
+        }
+        // Any number written without a unit may be an amount or a float, whole ones last.
+        let every: Vec<Ratio> = m.decimals.iter().copied().chain(m.ints.iter().copied().map(Ratio::from)).collect();
+        for (_, name) in drawings {
+            let each: Vec<String> = match *name {
+                AMOUNTS => {
+                    let of = self.rt("Exact.of");
+                    every.iter().map(|x| format!("{of}({}n, {}n)", x.num(), x.den())).collect()
+                }
+                FLOATS => every.iter().map(|x| float_literal(F64::ratio(x.num(), x.den()))).collect(),
+                _ => continue,
+            };
+            numbers.push_str(&format!(" {name}: [{}],", each.join(", ")));
+        }
         self.file.line(format!(
-            "{}: {{ ints: [{}],{times} texts: [{}], consts: {consts} }},",
+            "{}: {{ {numbers} texts: [{}], consts: {consts} }},",
             string_literal(id),
-            ints.join(", "),
             texts.join(", ")
         ));
     }

@@ -1,0 +1,30 @@
+// What an error carries is matched as any value is: an Option, a tuple in a List's place, literals beside names.
+
+type Refused(by: Option[Int], tried: List[Int], at: (Int, Text));
+
+fn ask(n: Int) -> Int =
+  if n != 0 then (if n > 0 then small(n) else fail Refused(Some(-n), [n, 1], (n, "late")))
+  else fail Refused(none, [], (0, "nobody"));
+
+fn small(n: Int) -> Int = if n <= 9 then n else fail Other;
+
+fn said(n: Int) -> Text = match try_call(ask(n)) {
+  Ok(m) => "{m}";
+  Err(Refused(Some(1), _, _)) => "just late";
+  Err(Refused(Some(by), tried, (at, name))) => "{by} late: {tried} {at} {name}";
+  Err(Refused(none, tried, (0, name))) => "lost {tried} {name}";
+  Err(Refused(_, _, _)) => "refused";
+  Err(e) => "{e}";
+}
+
+fn asked(n: Int) -> Text =
+  if try_call(ask(n)).is(Err(Refused(_, _, (_, name)))) then name else "nobody asked";
+
+test what_was_said = {
+  assert said(4) == "4";
+  assert said(-1) == "just late";
+  assert said(-5) == "5 late: [-5, 1] -5 late";
+  assert said(0) == "lost [] nobody";
+  assert said(12) == "fail Other";
+  assert asked(0) == "nobody" and asked(-2) == "late" and asked(3) == "nobody asked";
+}

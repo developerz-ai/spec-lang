@@ -45,6 +45,22 @@ export function wrapPow(a: Int, n: Int, bits: number, signed: boolean): Int {
   return signed ? BigInt.asIntN(bits, power) : BigInt.asUintN(bits, power);
 }
 
+/** `n`, which must number one of the `bits` bits of a word. */
+function place(n: Int, bits: number): Int {
+  return n >= 0n && n < BigInt(bits) ? n : stop("E-CLAIM", `a shift by ${n} in a word of ${bits} bits`);
+}
+
+/** The low `bits` bits of `a * 2^b`. */
+export function wrapShl(a: Int, b: Int, bits: number, signed: boolean): Int {
+  const moved = a << place(b, bits);
+  return signed ? BigInt.asIntN(bits, moved) : BigInt.asUintN(bits, moved);
+}
+
+/** `floor(a / 2^b)`. */
+export function wrapShr(a: Int, b: Int, bits: number): Int {
+  return a >> place(b, bits);
+}
+
 /** The low `bits` bits as digits, the highest first. */
 function digits(n: Int, bits: number): string {
   return BigInt.asUintN(bits, n).toString(2).padStart(bits, "0");

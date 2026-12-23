@@ -296,6 +296,7 @@ function numbers(a: number, b: number): number {
   const sum = a * b + (a / b) * 2 - (a * b) / b / 2 - -a - -(-b);
   const product = (a + 1.5) * (b - 1) * -a * (a / b) + a * (b * 2);
   const low = BigInt.asUintN(8, a + b) === xs[0].size && a * b < 1.5;
+  const moved = BigInt.asIntN(32, (a + b) << 7n) + (a >> 1n) < ((a * b) >> 2n) >> 3n;
   const long =
     aVeryLongNameOfAValue * anotherVeryLongNameOfAValue + (aThirdVeryLongNameOfAValue / theFourthValue) * aFifthValue1;
   return rt.sumFloats([0.1, -0.25, 1e-7]) * half;

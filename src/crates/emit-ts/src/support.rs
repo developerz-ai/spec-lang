@@ -1,6 +1,6 @@
 //! The checks' runner in a project: of its files those that the printed checks import, and those that these files
-//! import. Only a program whose checks draw a `Time` has `draw-time.ts`, and only one in which something waits or falls
-//! due has `waiting.ts` and what that takes.
+//! import. Only a program whose checks draw a `Time` has `draw-time.ts`, as with every `draw-*.ts`, and only one in
+//! which something waits or falls due has `waiting.ts` and what that takes.
 
 use crate::runtime::need;
 use spec_lang_emit::Project;
@@ -9,10 +9,14 @@ use std::collections::BTreeSet;
 const DIR: &str = "test/support";
 
 const FILES: &[(&str, &str)] = &[
+    ("bare.ts", include_str!("../runtime/test/support/bare.ts")),
     ("checks.ts", include_str!("../runtime/test/support/checks.ts")),
     ("claims.ts", include_str!("../runtime/test/support/claims.ts")),
     ("digest.ts", include_str!("../runtime/test/support/digest.ts")),
+    ("draw-decimal.ts", include_str!("../runtime/test/support/draw-decimal.ts")),
+    ("draw-float.ts", include_str!("../runtime/test/support/draw-float.ts")),
     ("draw-time.ts", include_str!("../runtime/test/support/draw-time.ts")),
+    ("draw-word.ts", include_str!("../runtime/test/support/draw-word.ts")),
     ("ends.ts", include_str!("../runtime/test/support/ends.ts")),
     ("generate.ts", include_str!("../runtime/test/support/generate.ts")),
     ("laws.ts", include_str!("../runtime/test/support/laws.ts")),
@@ -61,6 +65,24 @@ mod tests {
         let runner = files_for("import type * as check from \"./support/checks.ts\";");
         assert!(runner.contains(&"laws.ts") && !runner.contains(&"draw-time.ts"), "{runner:?}");
         assert!(files_for("import { times } from \"./support/draw-time.ts\";").contains(&"seen.ts"));
+    }
+
+    /// The runner names no value of the runtime that only some programs hold: a program pays for its own numbers.
+    #[test]
+    fn a_project_has_no_decimals_for_its_runner_alone() {
+        let runtime_for = |text: &str| {
+            let mut project = Project::new();
+            project.text("test/checks.ts", text);
+            add(&mut project);
+            crate::runtime::add(&mut project);
+            project.files().map(|f| f.path.clone()).filter(|p| p.starts_with("src/runtime/")).collect::<Vec<_>>()
+        };
+        let plain = runtime_for("import type * as check from \"./support/checks.ts\";");
+        for file in ["bounds.ts", "decimal.ts", "exact.ts", "float.ts", "unit.ts", "word.ts"] {
+            assert!(!plain.contains(&format!("src/runtime/{file}")), "{file} is there");
+        }
+        let amounts = runtime_for("import { amounts } from \"./support/draw-decimal.ts\";");
+        assert!(amounts.contains(&"src/runtime/exact.ts".to_string()), "{amounts:?}");
     }
 
     #[test]

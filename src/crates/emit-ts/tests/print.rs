@@ -312,3 +312,23 @@ fn a_hundred_nested_lambdas_are_printed_at_once() {
     let m = deep.expect("a thread").join().expect("it prints");
     assert_eq!(body(&m, "deep").matches("const _a").count(), 100, "{m}");
 }
+
+/// Two modules may each declare the data of an error by the same name: a pattern into it goes by the one it fits.
+#[test]
+fn a_pattern_into_an_error_says_the_types_of_the_record_it_fits() {
+    let bank = "type Refused(by: Option[Int]);
+        fn take(n: Int) -> Int = if n > 0 then n else fail Refused(Some(n));
+        fn who(n: Int) -> Int = match try_call(take(n)) { Err(Refused(Some(by))) => by; _ => 0; }";
+    let door = "type Refused(why: Text, at: (Int, Text));
+        fn enter(n: Int) -> Int = if n > 0 then n else fail Refused(\"closed\", (n, \"door\"));
+        fn told(n: Int) -> Text = match try_call(enter(n)) { Err(Refused(why, (0, _))) => why; _ => \"\"; }";
+    let source = |name: &str, text: &str| (name.to_string(), format!("{name}.slg"), text.to_string());
+    let lir = lower(spec_lang_ir::load_sources(vec![source("bank", bank), source("door", door)]));
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
+    for (file, types) in
+        [("src/bank.ts", "[rt.Option<bigint>]"), ("src/door.ts", "[string, readonly [bigint, string]]")]
+    {
+        let text = text(&files, file);
+        assert!(text.contains(&format!("rt.isError<readonly {types}>(")), "{text}");
+    }
+}

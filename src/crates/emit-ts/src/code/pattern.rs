@@ -44,6 +44,8 @@ impl Code<'_, '_, '_> {
     /// from the subject.
     pub(super) fn pattern(&mut self, subject: &str, pat: &Pat) -> Matched {
         let mut out = Matched { tests: Vec::new(), bindings: Vec::new() };
+        // The calls and the failures whose parts have a type from their test on.
+        let mut typed: Vec<&[PathStep]> = Vec::new();
         for step in &pat.steps {
             match step {
                 PatStep::Tag { path, ty, tag } => {
@@ -52,8 +54,9 @@ impl Code<'_, '_, '_> {
                     out.tests.push(Text::new(test, prec::EQ));
                 }
                 PatStep::Event { path, rule } => {
-                    let id = string_literal(&self.out.plan.lir.rule(*rule).info.qualified);
-                    out.tests.push(Text::new(format!("{}.rule.id === {id}", self.path(subject, path)), prec::EQ));
+                    let (test, says_types) = self.is_call(subject, pat, path, *rule);
+                    out.tests.push(test);
+                    typed.extend(says_types.then_some(path.as_slice()));
                 }
                 PatStep::Equals { path, value } => {
                     let at = Text::new(self.path(subject, path), prec::CALL);
@@ -65,16 +68,17 @@ impl Code<'_, '_, '_> {
                     out.tests.extend(self.within(at, lo, hi, *inclusive));
                 }
                 PatStep::Error { path, name } => {
-                    let test = format!("{}.name === {}", self.path(subject, path), string_literal(name));
-                    out.tests.push(Text::new(test, prec::EQ));
+                    let (test, says_types) = self.is_error(subject, pat, path, name);
+                    out.tests.push(test);
+                    typed.extend(says_types.then_some(path.as_slice()));
                 }
                 PatStep::Never => out.tests.push(Text::atom("false")),
                 PatStep::Bind { name, path, ty } => {
                     let at = self.path(subject, path);
                     // A traced call's arguments and a failure's data have no type of their own.
                     let untyped = |s: &PathStep| matches!(s, PathStep::EventArg { .. } | PathStep::ErrorData(_));
-                    let value =
-                        if path.iter().any(untyped) { format!("({at} as {})", self.out.type_text(ty)) } else { at };
+                    let is_typed = !path.iter().any(untyped) || typed.iter().any(|whole| path.starts_with(whole));
+                    let value = if is_typed { at } else { format!("({at} as {})", self.out.type_text(ty)) };
                     self.bind_as(name, &value, false);
                     out.bindings.push(Binding { name: name.clone(), value });
                 }
@@ -207,7 +211,7 @@ impl Code<'_, '_, '_> {
 
 /// The type of what a step leads to from a value of the type `of`; an argument of a traced call and the data of a failure
 /// have none of their own.
-fn part(lir: &Lir, of: &LTy, step: &PathStep) -> Option<LTy> {
+pub(super) fn part(lir: &Lir, of: &LTy, step: &PathStep) -> Option<LTy> {
     let field = |ty: TypeId, tag: u32, index: u32| {
         let fields = match &lir.ty(ty).def {
             TypeDef::Record { fields } => fields,

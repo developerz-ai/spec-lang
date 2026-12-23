@@ -118,6 +118,19 @@ export function replied<W>(rule: RuleInfo<W>, reply: Reply): Reply {
   return reply;
 }
 
+/** Whether the call is one of the rule with this id, whose parameters have the types `A`. */
+export function isCall<A extends readonly unknown[]>(e: Event, id: string): e is Event & { readonly args: A } {
+  return e.rule.id === id;
+}
+
+/** Whether the failure has this name, and so data of the types `D`. */
+export function isError<D extends readonly unknown[]>(
+  e: FailureValue,
+  name: string,
+): e is FailureValue & { readonly data: D } {
+  return e.name === name;
+}
+
 /** The types of a failure's data, by the data. */
 const dataTypes = new WeakMap<readonly unknown[], readonly Type[]>();
 

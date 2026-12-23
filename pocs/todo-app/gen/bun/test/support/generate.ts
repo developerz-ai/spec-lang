@@ -3,7 +3,17 @@
 
 import * as rt from "../../src/runtime/index.ts";
 import type { Rng } from "./rng.ts";
-import { type Digits, type Drawing, type Mentions, type Numbers, repeats, Seen } from "./seen.ts";
+import {
+  type Digits,
+  type Drawing,
+  type Kind,
+  type Known,
+  type Mentions,
+  type Numbers,
+  repeats,
+  Seen,
+  type Whole,
+} from "./seen.ts";
 
 /** Tries per value before a claim counts as unmet. */
 const TRIES = 400;
@@ -141,7 +151,7 @@ export class Draw<W> implements Digits {
     const end = this.left === 0 && this.source.recursion.holds(type);
     if (type instanceof rt.UnitType) return null;
     if (type instanceof rt.BoolType) return rng.chance(1, 2);
-    if (type instanceof rt.RangeType) return this.range(type.lo, type.inclusive ? type.hi : type.hi - 1n, "ints");
+    if (type instanceof rt.RangeType) return this.range(type, () => this.near("ints"));
     if (type instanceof rt.IntType) return this.int();
     if (type instanceof rt.TextType) return this.text();
     if (type instanceof rt.OptionType) return end || rng.chance(1, 3) ? rt.none : rt.some(this.value(type.of));
@@ -169,7 +179,7 @@ export class Draw<W> implements Digits {
       const v = rng.pick(open);
       return this.fields({ kind: v?.name ?? "" }, v?.fields ?? [], least !== undefined);
     }
-    const drawing = this.source.drawings.find((d) => d.numbers(type) !== undefined);
+    const drawing = this.source.drawings.find((d) => d.draws(type));
     if (drawing !== undefined) return drawing.fresh(type, this);
     throw new Exhausted(`no generator for \`${type.key}\``);
   }
@@ -207,22 +217,22 @@ export class Draw<W> implements Digits {
     return Math.min(near === undefined ? 4 + rng.below(5) : Number(near) + rng.below(3) - 1, most);
   }
 
-  /** A number the program mentions, one of the world, or one drawn a moment ago. */
-  private known(of: Numbers): bigint | undefined {
-    const from = [this.source.mentions[of] ?? [], this.there.numbersOf(of), this.drawn.numbersOf(of)];
+  known<K extends Kind>(of: K): Numbers[K] | undefined {
+    const mentioned: Known = this.source.mentions;
+    const from = [mentioned[of] ?? [], this.there.numbersOf(of), this.drawn.numbersOf(of)];
     const first = [0, 0, 1, 2][this.rng.below(4)] ?? 0;
     const numbers = [...from.slice(first), ...from.slice(0, first)].find((xs) => xs.length > 0);
     return numbers && this.rng.pick(numbers);
   }
 
   /** A number a program may treat in a way of its own: one that is known, one beside it, a multiple, a distance. */
-  near(of: Numbers): bigint | undefined {
+  near(of: "ints" | "times"): bigint | undefined {
     const n = this.known(of);
     if (n === undefined) return undefined;
     const way = this.rng.below(8);
     const near =
       way === 0 ? n - (this.known(of) ?? 0n) : way === 1 ? n * this.rng.between(2n, 50n) : n + (BESIDE[way] ?? 0n);
-    return BigInt.asIntN(128, near) === near ? near : undefined;
+    return rt.isInt(near) ? near : undefined;
   }
 
   /** A small number, one of any magnitude, one where a machine word breaks, one near a known one. */
@@ -252,12 +262,13 @@ export class Draw<W> implements Digits {
     return this.rng.between(top, 2n * top - 1n);
   }
 
-  /** A number of `lo..=hi`: an end, one beside an end, one near a known one, one of any distance from the end closest to zero, or any. */
-  range(lo: bigint, hi: bigint, of: Numbers): bigint {
+  /** A number of a range: an end, one beside an end, one near a known one, one of any distance from the end closest to zero, or any. */
+  range(of: Whole, near: () => bigint | undefined): bigint {
+    const [lo, hi] = [of.lo, of.inclusive ? of.hi : of.hi - 1n];
     const way = this.rng.below(16);
     let n: bigint | undefined;
     if (way < 3) n = this.rng.pick([lo, hi, lo + 1n, hi - 1n]);
-    else if (way < 7) n = this.near(of);
+    else if (way < 7) n = near();
     else if (way < 10) {
       const away = this.ofBits(Math.min((hi - lo).toString(2).length, 126));
       n = hi <= 0n ? hi - away : (lo > 0n ? lo : 0n) + away;

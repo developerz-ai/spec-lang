@@ -146,3 +146,26 @@ fn a_list_of_a_size_stays_one() {
     };
     give("sizes", vec![(pushes(2), "[1, 2]"), (pushes(3), "E-CLAIM")]);
 }
+
+/// A shift by a literal is an operator of JavaScript, one by any other number a call of the runtime.
+#[test]
+fn a_shift_by_a_number_found_at_run_time_is_the_same() {
+    let whole = |n| int(n, LTy::Int);
+    let shift = |op, a, by, signed: Option<bool>| {
+        let bits = signed.map(|s| node(ExprKind::Bool(s), LTy::Bool));
+        let args = [whole(a), local("by", LTy::Int), whole(8)].into_iter().chain(bits).collect();
+        let by = StmtKind::Let { name: "by".into(), mutable: false, ty: LTy::Int, check: None, value: whole(by) };
+        let gives = StmtKind::Return(Some(shown(prim(op, args, LTy::Int))));
+        block(vec![stmt(by), stmt(gives)], LTy::Text)
+    };
+    let (left, right) = (Prim::IntWrapShl, Prim::IntWrapShr);
+    let wanted = vec![
+        (shift(right, -7, 2, None), "-2"),
+        (shift(right, -7, 7, None), "-1"),
+        (shift(right, -7, 8, None), "E-CLAIM"),
+        (shift(left, 100, 1, Some(true)), "-56"),
+        (shift(left, 200, 1, Some(false)), "144"),
+        (shift(left, 1, -1, Some(false)), "E-CLAIM"),
+    ];
+    give("shifts", wanted);
+}

@@ -8,6 +8,7 @@ pub const OR: u8 = 5;
 pub const AND: u8 = 6;
 pub const EQ: u8 = 8;
 pub const REL: u8 = 9;
+pub const SHIFT: u8 = 10;
 pub const SUM: u8 = 11;
 pub const PRODUCT: u8 = 12;
 /// As tight as a product, and in parentheses beside one: `(a / b) * c`, as the formatter wants it.

@@ -48,7 +48,7 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 |---|---|
 | `Int` | `bigint` of 128 bits. Every result is checked where it is computed, `rt.add(no, 1n)`, and one that does not fit stops the check with `E-RUNTIME` before anything after it runs; comparisons are native |
 | `Text`, `Url`, `Token` | `string`, counted and ordered by code point in `runtime/` |
-| `Time`, `Decimal[s]`, `Money[C]`, `Id`, `Date`, `u8` to `i64` | the `bigint` they are stored as. What is written differently is the type value: `rt.time`, `rt.money(rt.decimal(2), "USD")`, `rt.u8`. Sums of words use the native operator, inside `BigInt.asUintN(8, a + b)` |
+| `Time`, `Decimal[s]`, `Money[C]`, `Id`, `Date`, `u8` to `i64` | the `bigint` they are stored as. What is written differently is the type value: `rt.time`, `rt.money(rt.decimal(2), "USD")`, `rt.u8`. Sums of words use the native operator, inside `BigInt.asUintN(8, a + b)`, and so does a shift by a literal number of bits |
 | `Float` | `number`. `+`, `-`, `*` and `Math.sqrt` are the native ones; order is `rt.float`'s, one NaN after every number, native next to a literal |
 | a decimal nobody rounded | `rt.Exact`: an immutable reduced fraction, `price.times(rate).round(2, "half_even")` |
 | `Bytes` | `Uint8Array`, which nothing writes to |
@@ -64,7 +64,6 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 | `@memo(size: n)` | `rt.memo`, the last n results by the text of the arguments. A `fn` that takes a function has none and is refused |
 | a write to a part | a new value of the root: `w.tasks = w.tasks.update(no, (task) => ({ ...task, title }))`. Each claimed value around the place is asked with `rt.keep`, innermost first |
 | refusal, stop, blocked | exceptions `Failure`, `Stop`, `Blocked`; only `Failure` is handled |
-
 | `task` | a function like a rule's, never atomic. Each step goes through the engine: `w.engine.step("Site0", orders.mark, no)`, `w.engine.look(..)`, `all`, `race` |
 | a call in a test, where something waits | `engine(w).call(() => orders.place(w, 1n))`: a commit, and then everything it causes |
 
@@ -126,6 +125,7 @@ The platformer's checks take 26 s of CPU time (`user`, three runs: 25.7, 26.9 an
 |---|---|
 | A loop that does not end | 3,000,000 `while` turns per check, then `E-RUNTIME`; no limit in an app |
 | `if` over a literal, `1 < 2`, `x < x` | the branch taken; a call of the runtime's comparison: the linter refuses the plain form |
+| A `Float` near π or √2 | the digits the program has: the linter's `noApproximativeNumericConstant` is off, since they are no slip |
 | What TypeScript knows of a value | recorded generously: a cast too many, never a program that does not type-check |
 | A name TypeScript or the output needs | a word of TypeScript gets `_` after it (`new_`); a name the output uses for itself (`w`, `rt`, `check`; `plan.rs` lists them) or one already in sight gets a number (`w2`) |
 
@@ -137,7 +137,7 @@ The platformer's checks take 26 s of CPU time (`user`, three runs: 25.7, 26.9 an
 - Biome 2.3.8 says of a few `number` literals, `5.684341886080802e-14` among them, that they lose precision. They read back exactly.
 - A recursion that does not end stops at JavaScript's own stack, not at the engine's depth.
 - Every `+`, `-` and `*` on `Int` is a call that checks its result, unless the optimiser says that it fits (`Prim.fits`) or both sides are words.
-- The forms of `src/pending.rs` are refused by name. A check that would have to draw a `Float`, a `Decimal` or another undrawn type of `src/drawn.rs` is refused at the declaration it would draw for.
+- The forms of `src/pending.rs` are refused by name. A check that would have to draw an `Id`, `Bytes` or another undrawn type of `src/drawn.rs` is refused at the declaration it would draw for.
 - JavaScript has a zero with a sign. No operation of the language shows it, and none is taken off a value that leaves the program for a library's runtime.
 - A parameter default that writes a state or sends an effect, and a constant or a claim that reads the world, are `E-UNSUPPORTED`.
 - The world is in memory and rules are synchronous; foreign bindings are one process-wide table.

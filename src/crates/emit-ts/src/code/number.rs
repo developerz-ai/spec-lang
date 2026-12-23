@@ -10,7 +10,7 @@ use spec_lang_lir::{LTy, Prim};
 
 /// Whether what the operation gives of machine words may be none: a number that nothing cuts to one.
 pub(super) fn may_leave(op: Prim) -> bool {
-    let cut = matches!(op, Prim::IntWrap | Prim::IntWrapMul | Prim::IntWrapPow);
+    let cut = matches!(op, Prim::IntWrap | Prim::IntWrapMul | Prim::IntWrapPow | Prim::IntWrapShl | Prim::IntWrapShr);
     !cut && op.signature().ends_with("-> Int")
 }
 
@@ -19,7 +19,7 @@ impl Code<'_, '_, '_> {
     pub(super) fn argument(&mut self, op: Prim, i: usize, e: &Expr) -> Text {
         match (op, i) {
             (Prim::IntDivRound | Prim::ExactRound, 2) | (Prim::FloatRound, 1) => self.mode(e),
-            (Prim::IntWrapMul | Prim::IntWrapPow, 2)
+            (Prim::IntWrapMul | Prim::IntWrapPow | Prim::IntWrapShl | Prim::IntWrapShr, 2)
             | (
                 Prim::IntWrap
                 | Prim::IntTrailingZeros
@@ -79,9 +79,16 @@ impl Code<'_, '_, '_> {
         let literal = |i: usize| written.get(i).is_some_and(|e| is_literal(e));
         Some(match op {
             Prim::IntDivRound => Runtime("divRound"),
+            Prim::IntSplit => Runtime("shares"),
             Prim::IntWrap => Whole(wrapped(&arg(0).s, &arg(1), written.get(2).copied())?),
             Prim::IntWrapMul => Whole(wrapped(&arithmetic(&arg(0), '*', &arg(1)).s, &arg(2), written.get(3).copied())?),
             Prim::IntWrapPow => Runtime("wrapPow"),
+            Prim::IntWrapShl if one_of_the_bits(written) => {
+                Whole(wrapped(&shift(&arg(0), "<<", &arg(1)).s, &arg(2), written.get(3).copied())?)
+            }
+            Prim::IntWrapShl => Runtime("wrapShl"),
+            Prim::IntWrapShr if one_of_the_bits(written) => Whole(shift(&arg(0), ">>", &arg(1))),
+            Prim::IntWrapShr => Runtime("wrapShr"),
             Prim::IntTrailingZeros => Runtime("trailingZeros"),
             Prim::IntLeadingZeros => Runtime("leadingZeros"),
             Prim::IntCountOnes => Runtime("countOnes"),
@@ -96,6 +103,7 @@ impl Code<'_, '_, '_> {
             Prim::ExactAbs => Method("abs"),
             Prim::ExactMin => Method("min"),
             Prim::ExactMax => Method("max"),
+            Prim::ExactClamp => Method("clamp"),
             Prim::ExactLt => Ordered("exact", "<"),
             Prim::ExactLe => Ordered("exact", "<="),
             Prim::ExactGt => Ordered("exact", ">"),
@@ -116,6 +124,8 @@ impl Code<'_, '_, '_> {
             Prim::FloatSqrt => Call("Math.sqrt"),
             Prim::FloatMin => Runtime("minFloat"),
             Prim::FloatMax => Call("Math.max"),
+            Prim::FloatClamp => Runtime("clampFloat"),
+            Prim::FloatExact => Runtime("Exact.float"),
             // A NaN is above every number, and JavaScript's comparisons with one are false: right on this side of a
             // literal, which is none.
             Prim::FloatLt if literal(1) => Compared("<", "float"),
@@ -150,6 +160,21 @@ impl Code<'_, '_, '_> {
             _ => return None,
         })
     }
+}
+
+/// Whether a shift of a word goes by a literal number of places that the word has.
+fn one_of_the_bits(written: &[&Expr]) -> bool {
+    match written {
+        [_, by, bits, ..] => {
+            matches!((&by.kind, &bits.kind), (ExprKind::Int(n), ExprKind::Int(b)) if (0..*b).contains(n))
+        }
+        _ => false,
+    }
+}
+
+/// `a << b` or `a >> b`. The formatter wants an operator beside a shift in parentheses.
+fn shift(a: &Text, sign: &str, b: &Text) -> Text {
+    Text::new(format!("{} {sign} {}", a.at(prec::UNARY), b.at(prec::UNARY)), prec::SHIFT)
 }
 
 /// `BigInt.asUintN(8, x)`: the low bits of a whole number of any size.

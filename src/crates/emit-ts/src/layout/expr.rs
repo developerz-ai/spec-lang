@@ -137,7 +137,7 @@ fn needs_parens(e: &Expr<'_>, place: Place<'_>) -> bool {
 /// Whether `inner` needs parentheses as an operand of `outer`.
 fn under(inner: &str, outer: &str, right: bool) -> bool {
     let (Some(a), Some(b)) = (binding(inner), binding(outer)) else { return false };
-    a < b || (a == b && (right || !flattens(outer, inner))) || (a, b) == (Prec::And, Prec::Or)
+    a < b || (a == b && (right || !flattens(outer, inner))) || b == Prec::Shift || (a, b) == (Prec::And, Prec::Or)
 }
 
 /// Whether `a inner b outer c` is laid out as one row of three operands.
@@ -145,7 +145,7 @@ fn flattens(outer: &str, inner: &str) -> bool {
     let prec = binding(outer);
     prec == binding(inner)
         && match prec {
-            Some(Prec::Equality) => false,
+            Some(Prec::Equality | Prec::Shift) => false,
             // `(a * b) / c`
             Some(Prec::Product) => inner == outer,
             _ => true,

@@ -1,0 +1,25 @@
+// patterns-call-args pins: what a traced call was given is matched as any value is: an Option, a tuple, a range, a
+// literal beside a name.
+
+state total: Int = 0;
+state last: Option[Int] = none;
+state place: (Int, Text) = (0, "");
+
+rule mark(by: Option[Int], at: (Int, Text), size: 1..=9) = {
+  total = total + size;
+  last = by;
+  place = at;
+}
+
+law a_small_one_adds_little(t: Trace[mark]) =
+  t.steps.all(
+    it.event.is(mark(Some(_), (_, _), 1..=5)) implies it.after.total <= it.before.total + 5,
+  );
+
+law the_last_is_nobody_or_somebody(t: Trace[mark]) =
+  t.steps.all(s => s.event.is(mark(none, _, _)) and s.after.last == none
+    or s.event.is(mark(Some(by), _, _)) and s.after.last == Some(by));
+
+law the_place_is_where_it_was(t: Trace[mark]) =
+  t.steps.all(s => s.event.is(mark(_, (0, name), size)) implies
+    s.after.place == (0, name) and s.after.total == s.before.total + size);
