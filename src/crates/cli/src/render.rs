@@ -1,6 +1,6 @@
 //! Writing the answers of the verbs: as a person reads them, or one JSON object on one line.
 
-use crate::colour;
+use crate::{colour, screen};
 use spec_lang_cache::{State, Tested};
 use spec_lang_diag::Diag;
 use spec_lang_ir::Program;
@@ -19,8 +19,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// Whether the reader of standard output went away.
 static GONE: AtomicBool = AtomicBool::new(false);
 
-/// Write to standard output; a reader that went away (`| head`) is not an error.
+/// Say `s` on standard output, on the [`screen`] where there is one.
 pub fn emit(s: &str) {
+    if !screen::add(s) {
+        write(s);
+    }
+}
+
+/// Write to standard output; a reader that went away (`| head`) is not an error.
+pub fn write(s: &str) {
     let mut out = std::io::stdout().lock();
     if out.write_all(s.as_bytes()).and_then(|()| out.flush()).is_err() {
         GONE.store(true, Ordering::Relaxed);
@@ -32,15 +39,11 @@ pub fn tell(s: &str) {
     emit(&colour::on(&std::io::stdout(), s));
 }
 
-/// Say on standard error what went wrong, in colours on a terminal.
+/// Say on standard error what went wrong, in colours on a terminal; on the [`screen`] where there is one.
 pub fn complain(s: &str) {
-    eprint!("{}", colour::on(&std::io::stderr(), s));
-}
-
-/// Begin a report that takes the place of the one before it: on a terminal the screen is empty then.
-pub fn anew() {
-    if std::io::stdout().is_terminal() && std::env::var("TERM").is_ok_and(|term| term != "dumb") {
-        emit("\x1b[H\x1b[2J\x1b[3J");
+    let s = colour::on(&std::io::stderr(), s);
+    if !screen::add(&s) {
+        eprint!("{s}");
     }
 }
 
@@ -76,7 +79,7 @@ pub fn unanswered(why: &str, loaded: &Loaded<impl Borrow<Program>>, verb: &'stat
     if json {
         reply(Reply::unanswered(loaded, verb, why));
     } else {
-        eprintln!("error: {why}");
+        complain(&format!("error: {why}\n"));
     }
     1
 }
@@ -118,10 +121,12 @@ pub fn counts(t: &Tested, p: &Program) -> String {
             )
         }
     }
-    let State { homeless, trouble } = &t.cache;
-    if let Some(why) = homeless {
-        out += &format!("no result is kept: {why}\n");
-    }
+    out + &trouble(&t.cache)
+}
+
+/// Why results could not be kept, or read.
+pub fn trouble(State { homeless, trouble }: &State) -> String {
+    let mut out = homeless.iter().map(|why| format!("no result is kept: {why}\n")).collect::<String>();
     if trouble.damaged > 0 {
         out += &format!("{} damaged results are gone\n", trouble.damaged);
     }

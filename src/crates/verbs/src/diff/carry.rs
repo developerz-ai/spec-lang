@@ -235,12 +235,14 @@ pub(super) fn said(what: &str, old: &[Part<'_>], new: &[Part<'_>]) -> Vec<String
     let names = |all: &[Part<'_>]| all.iter().map(|x| x.name.to_string()).collect::<Vec<_>>();
     let same = matched(old, new);
     let mut out = in_words(what, &names(old), &names(new), &same);
-    for (i, j) in same {
-        if old[i].ty != new[j].ty {
-            out.push(format!("{what} `{}` is {}, it was {}", new[j].name, new[j].ty, old[i].ty));
-        }
-    }
+    out.extend(retyped(what, old, new, &same));
     out
+}
+
+/// What has another type among parts of which `same` are the same.
+pub(super) fn retyped(what: &str, old: &[Part<'_>], new: &[Part<'_>], same: &[(usize, usize)]) -> Vec<String> {
+    let differ = same.iter().filter(|(i, j)| old[*i].ty != new[*j].ty);
+    differ.map(|(i, j)| format!("{what} `{}` is {}, it was {}", new[*j].name, new[*j].ty, old[*i].ty)).collect()
 }
 
 /// What is new, gone and renamed among parts, by their names and which of them are the same.

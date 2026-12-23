@@ -72,7 +72,7 @@ module Spec
         when :where then within(type.base, value)
         when :alias, :sized then within(type.of, value)
         when :option then within(type.of, value.value) if value.is_a?(Some)
-        when :list, :set then value.each { |item| within(type.of, item) }
+        when :list, :array, :set then value.each { |item| within(type.of, item) }
         when :map then value.each { |key, item| parts([type.key, type.of], [key, item]) }
         when :tuple then parts(type.items, value)
         when :record then fields(type, value.deconstruct)

@@ -115,6 +115,23 @@ pub fn not_read(project: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(found.into_iter().map(|d| d.strip_prefix(project).map(Path::to_path_buf).unwrap_or(d)).collect())
 }
 
+/// The directories in which [`read_project`] looks for the files of a project, its own first; of one file, the one it is
+/// in.
+pub fn source_dirs(project: &Path) -> std::io::Result<Vec<PathBuf>> {
+    fn below(dir: PathBuf, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        let inner = entries(&dir)?;
+        found.push(dir);
+        inner.into_iter().filter(|e| !is_no_source(e) && e.is_dir()).try_for_each(|e| below(e, found))
+    }
+    if project.is_file() {
+        // Of `shop.slg` the parent is the empty path.
+        return Ok(project.parent().map(|dir| Path::new(".").join(dir)).into_iter().collect());
+    }
+    let mut found = Vec::new();
+    below(project.to_path_buf(), &mut found)?;
+    Ok(found)
+}
+
 fn is_hidden(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.'))
 }

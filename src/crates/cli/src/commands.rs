@@ -1,9 +1,10 @@
 //! The commands, one row each: what `spec-lang` runs, what its help says, what a shell completes.
 
-use crate::args::{Args, SAMPLING};
+use crate::args::{Args, SAMPLING, Wrong};
 use crate::{
     bench_cmd, build_cmd, completions_cmd, diff_cmd, doctor_cmd, edges_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd,
-    lir_cmd, lsp_cmd, mcp_cmd, parse_cmd, prove_cmd, questions_cmd, repl_cmd, run_cmd, story_cmd, test_cmd, view_cmd,
+    land_cmd, lir_cmd, lsp_cmd, mcp_cmd, parse_cmd, prove_cmd, questions_cmd, repl_cmd, run_cmd, story_cmd, test_cmd,
+    view_cmd,
 };
 use spec_lang_ir::nearest;
 
@@ -19,9 +20,9 @@ pub struct Command {
 }
 
 /// What people come for, and the commands that do it.
-pub static GROUPS: [(&str, &[Command]); 4] = [
+pub static GROUPS: [(&str, &[Command]); 6] = [
     (
-        "Begin",
+        "Write it",
         &[
             Command {
                 name: "init",
@@ -30,18 +31,6 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 options: &[&["--app", "--target"]],
                 run: init_cmd::run,
             },
-            Command {
-                name: "explain",
-                help: include_str!("help/explain.txt"),
-                switches: &["--write", "--json"],
-                options: &[],
-                run: explain_cmd::run,
-            },
-        ],
-    ),
-    (
-        "Every day",
-        &[
             Command {
                 name: "test",
                 help: include_str!("help/test.txt"),
@@ -59,13 +48,6 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 run: test_cmd::run,
             },
             Command {
-                name: "prove",
-                help: include_str!("help/prove.txt"),
-                switches: &["--json", "--check", "--all"],
-                options: &[&["--budget", "--runs", "--seed", "--jobs"]],
-                run: prove_cmd::run,
-            },
-            Command {
                 name: "run",
                 help: include_str!("help/run.txt"),
                 switches: &["--json"],
@@ -80,13 +62,6 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 run: repl_cmd::run,
             },
             Command {
-                name: "view",
-                help: include_str!("help/view.txt"),
-                switches: &["--json"],
-                options: &[&["--as", "--kind", "--format"]],
-                run: view_cmd::run,
-            },
-            Command {
                 name: "edit",
                 help: include_str!("help/edit.txt"),
                 switches: &["--json", "--dry-run", "--no-cache"],
@@ -94,11 +69,30 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 run: edit_cmd::run,
             },
             Command {
-                name: "diff",
-                help: include_str!("help/diff.txt"),
-                switches: &["--json", "--markdown", "--story", "--no-cache"],
-                options: &[&SAMPLING, &["--only"]],
-                run: diff_cmd::run,
+                name: "fmt",
+                help: include_str!("help/fmt.txt"),
+                switches: &["--check"],
+                options: &[],
+                run: fmt_cmd::run,
+            },
+        ],
+    ),
+    (
+        "Read it",
+        &[
+            Command {
+                name: "view",
+                help: include_str!("help/view.txt"),
+                switches: &["--json"],
+                options: &[&["--as", "--kind", "--format"]],
+                run: view_cmd::run,
+            },
+            Command {
+                name: "explain",
+                help: include_str!("help/explain.txt"),
+                switches: &["--write", "--json"],
+                options: &[],
+                run: explain_cmd::run,
             },
             Command {
                 name: "story",
@@ -114,6 +108,25 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 options: &[&SAMPLING],
                 run: edges_cmd::run,
             },
+        ],
+    ),
+    (
+        "Before it goes in",
+        &[
+            Command {
+                name: "diff",
+                help: include_str!("help/diff.txt"),
+                switches: &["--json", "--markdown", "--story", "--no-cache"],
+                options: &[&SAMPLING, &["--only"]],
+                run: diff_cmd::run,
+            },
+            Command {
+                name: "land",
+                help: include_str!("help/land.txt"),
+                switches: &["--json", "--markdown"],
+                options: &[&SAMPLING],
+                run: land_cmd::run,
+            },
             Command {
                 name: "ask",
                 help: include_str!("help/ask.txt"),
@@ -122,12 +135,17 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 run: questions_cmd::run,
             },
             Command {
-                name: "fmt",
-                help: include_str!("help/fmt.txt"),
-                switches: &["--check"],
-                options: &[],
-                run: fmt_cmd::run,
+                name: "prove",
+                help: include_str!("help/prove.txt"),
+                switches: &["--json", "--check", "--all"],
+                options: &[&["--budget", "--runs", "--seed", "--jobs"]],
+                run: prove_cmd::run,
             },
+        ],
+    ),
+    (
+        "Print it",
+        &[
             Command {
                 name: "build",
                 help: include_str!("help/build.txt"),
@@ -141,6 +159,13 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 switches: &["--json"],
                 options: &[&["--target", "--times", "--out", "--seed", "--runs", "--traces", "--steps"]],
                 run: bench_cmd::run,
+            },
+            Command {
+                name: "doctor",
+                help: include_str!("help/doctor.txt"),
+                switches: &["--json"],
+                options: &[],
+                run: doctor_cmd::run,
             },
         ],
     ),
@@ -160,13 +185,6 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
                 switches: &["--no-cache", "--stdio"],
                 options: &[],
                 run: lsp_cmd::run,
-            },
-            Command {
-                name: "doctor",
-                help: include_str!("help/doctor.txt"),
-                switches: &["--json"],
-                options: &[],
-                run: doctor_cmd::run,
             },
             Command {
                 name: "completions",
@@ -198,6 +216,21 @@ pub static GROUPS: [(&str, &[Command]); 4] = [
     ),
 ];
 
+/// The words a flag takes, where they are few.
+const VALUES: [(&str, &[&str]); 6] = [
+    ("--as", &["pseudo", "diagram"]),
+    ("--deny", &["warnings"]),
+    ("--format", &["markdown", "mermaid", "plantuml", "json"]),
+    ("--kind", &["class", "state", "sequence", "modules", "effects", "calls", "impact"]),
+    ("--on", &["rust", "ts", "ruby", "cpp"]),
+    ("--target", &["rust", "ts", "ruby", "cpp"]),
+];
+
+/// The words that `flag` takes; `None` for one that takes any text, or none.
+pub fn values(flag: &str) -> Option<&'static [&'static str]> {
+    VALUES.iter().find(|(f, _)| *f == flag).map(|(_, words)| *words)
+}
+
 /// What other tools call it, and what it is called here.
 const ALSO: &[(&str, &str)] = &[
     ("new", "init"),
@@ -211,6 +244,8 @@ const ALSO: &[(&str, &str)] = &[
     ("ls", "view"),
     ("rename", "edit --rename"),
     ("compare", "diff"),
+    ("merge", "land"),
+    ("gate", "land"),
     ("exec", "run"),
     ("eval", "run"),
     ("try", "run"),
@@ -230,9 +265,6 @@ const ALSO: &[(&str, &str)] = &[
     ("info", "doctor"),
 ];
 
-/// The verb of the language that this toolchain does not have.
-const PLANNED: &str = "land";
-
 pub fn all() -> impl Iterator<Item = &'static Command> {
     GROUPS.iter().flat_map(|(_, commands)| *commands)
 }
@@ -240,8 +272,8 @@ pub fn all() -> impl Iterator<Item = &'static Command> {
 pub fn named(name: &str) -> Result<&'static Command, String> {
     all().find(|c| c.name == name).ok_or_else(|| {
         let said = format!("there is no command `{name}`");
-        if name == PLANNED {
-            return format!("`{name}` is a verb of the language that this toolchain does not have yet");
+        if name.starts_with('-') {
+            return format!("{said}: what a command takes stands behind it, `spec-lang test {name}`");
         }
         let names: Vec<String> = all().map(|c| c.name.to_string()).collect();
         let also = ALSO.iter().find(|(other, _)| *other == name).map(|(_, ours)| ours.to_string());
@@ -263,25 +295,46 @@ impl Command {
 
     /// The arguments after its name.
     pub fn read<'a>(&self, args: &'a [String]) -> Result<Args<'a>, String> {
-        Args::read(args, self.switches, &self.options.concat())
+        Args::read(args, self.switches, &self.options.concat()).map_err(|Wrong { why, unknown }| {
+            let flag = unknown.map(|flag| flag.split('=').next().unwrap_or_default());
+            let others = all().filter(|c| flag.is_some_and(|flag| c.flags().any(|f| f == flag)));
+            let others: Vec<String> = others.map(|c| format!("`{}`", c.name)).collect();
+            if others.is_empty() || others.len() > 3 {
+                why
+            } else {
+                format!("{why}; it is one of {}", others.join(", "))
+            }
+        })
     }
 }
 
-/// What `spec-lang --help` says.
+/// What `spec-lang --help` says: how to begin, and what there is, on one screen.
 pub fn overview() -> String {
-    let mut out = "spec-lang: write rules, tests and laws; run them at once; print the software from them\n\n\
-                   usage: spec-lang <command> [<project>] [options]\n"
-        .to_string();
-    for (group, commands) in &GROUPS {
+    let mut out = "\
+spec-lang: say what must hold, see at once what breaks it, print the software from it
+
+  spec-lang init hello      a small program, with a test and a law
+  spec-lang test --watch    run them again at every save, what is wrong first (in `hello/`)
+  spec-lang explain 1       the language, in ten short lessons
+
+usage: spec-lang <command> [<project>] [options]
+"
+    .to_string();
+    let (own, groups) = GROUPS.split_last().map_or((&[][..], &[][..]), |((_, own), groups)| (*own, groups));
+    for (group, commands) in groups {
         out += &format!("\n{group}\n");
         for c in *commands {
             out += &format!("  {:<12} {}\n", c.name, c.does());
         }
     }
-    out + "\n\
-           `spec-lang help <command>` says what one takes, with examples; `spec-lang --version` which one this is.\n\
-           A project is a directory, or one .slg file. A command that names none means the nearest directory upward that\n\
-           holds a spec-lang.lock, else the current one. A first time: `spec-lang init hello`.\n"
+    let own: Vec<&str> = own.iter().map(|c| c.name).collect();
+    out + &format!(
+        "\n\
+         `spec-lang help <command>` says what one takes, with examples. A project is a directory, or one .slg file; without\n\
+         one it is the nearest directory upward with a spec-lang.lock, else the current one. For work on the toolchain\n\
+         itself: {}.\n",
+        own.join(", ")
+    )
 }
 
 #[cfg(test)]
@@ -317,6 +370,25 @@ mod tests {
     }
 
     #[test]
+    fn the_overview_fits_a_screen() {
+        let lines = overview().lines().count();
+        assert!(lines <= 45, "{lines} lines");
+    }
+
+    /// A shell offers what the help of each command says, and the command takes.
+    #[test]
+    fn the_words_of_a_flag_are_in_the_help() {
+        for (c, flag) in all().flat_map(|c| c.flags().map(move |flag| (c, flag))) {
+            for word in values(flag).unwrap_or_default() {
+                assert!(c.help.contains(word), "{} {flag} {word}", c.name);
+            }
+        }
+        for target in values("--target").unwrap_or_default() {
+            assert!(spec_lang_verbs::build::Target::named(target).is_ok(), "{target}");
+        }
+    }
+
+    #[test]
     fn a_word_of_another_tool_finds_the_command() {
         let why = |name: &str| named(name).err().unwrap_or_default();
         for (other, ours) in ALSO {
@@ -324,7 +396,6 @@ mod tests {
             assert!(why(other).ends_with(&format!("did you mean `spec-lang {ours}`?")), "{}", why(other));
         }
         assert!(why("tset").ends_with("did you mean `spec-lang test`?"), "{}", why("tset"));
-        assert!(why("land").contains("does not have yet"));
         assert!(why("frobnicate").ends_with("`spec-lang --help` lists them"));
     }
 }

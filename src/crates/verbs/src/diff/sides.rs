@@ -77,11 +77,11 @@ impl NoSides {
         }
     }
 
-    pub fn reply(&self) -> Reply {
+    pub fn reply(&self, verb: &'static str) -> Reply {
         let (side, reply) = match self {
-            NoSides::Asked(why) => return Reply::none("diff", why),
-            NoSides::Stopped(Which::Old, stopped) => ("old", stopped.reply("diff")),
-            NoSides::Stopped(Which::New, stopped) => ("new", stopped.reply("diff")),
+            NoSides::Asked(why) => return Reply::none(verb, why),
+            NoSides::Stopped(Which::Old, stopped) => ("old", stopped.reply(verb)),
+            NoSides::Stopped(Which::New, stopped) => ("new", stopped.reply(verb)),
         };
         reply.with("side", side)
     }

@@ -229,6 +229,13 @@ impl<'p> Identities<'p> {
         }
     }
 
+    /// Those that `index` gives the declarations of its program.
+    pub(crate) fn known(p: &'p Program, index: &Index) -> Self {
+        let decls = p.modules.iter().flat_map(|m| m.decls.iter().copied());
+        let id = |d: DeclRef| index.id_of(d).map_or_else(|| p.qualified(p.info(d)), str::to_string);
+        Identities { ids: decls.map(|d| (d, id(d))).collect(), ..Identities::of(p, &Moves::default()) }
+    }
+
     pub(crate) fn id(&self, d: DeclRef) -> &str {
         self.ids.get(&d).map_or("", String::as_str)
     }

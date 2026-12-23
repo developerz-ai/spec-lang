@@ -10,6 +10,7 @@ use spec_lang_verbs::diff::{diff, sides};
 use spec_lang_verbs::edges;
 use spec_lang_verbs::edit::Request;
 use spec_lang_verbs::explain::explain;
+use spec_lang_verbs::land::land;
 use spec_lang_verbs::session::{Asked, Session};
 use spec_lang_verbs::story::{self, stories};
 use spec_lang_verbs::test::{Suite, declarations};
@@ -87,7 +88,8 @@ impl Tools {
         }
         let reply = reply?;
         // An edit that was refused, a question the program has no answer to.
-        let failed = !reply.ok && reply.result.get("stage").is_none() && reply.result.get("checks").is_none();
+        let has_answer = ["stage", "checks", "verdict"].iter().any(|key| reply.result.get(key).is_some());
+        let failed = !reply.ok && !has_answer;
         Ok((brief(reply, args.flag("all").unwrap_or(false), &mut self.long), failed))
     }
 
@@ -135,7 +137,7 @@ impl Tools {
             },
             "diff" => {
                 match sides(&self.dir, &self.dir, args.text("old").unwrap_or_default(), args.text("new"), &unwritten) {
-                    Err(why) => why.reply(),
+                    Err(why) => why.reply("diff"),
                     Ok(sides) => {
                         let new = &sides.loaded[1];
                         let only = args.texts("only");
@@ -152,6 +154,13 @@ impl Tools {
                             Err(why) => Reply::unanswered(new, "diff", &why),
                         }
                     }
+                }
+            }
+            "land" => {
+                let base = args.text("base").unwrap_or_default();
+                match land(&self.dir, base, &unwritten, args.config()) {
+                    Err(why) => why.reply("land"),
+                    Ok(landing) => landing.reply(),
                 }
             }
             "story" => match project.check(&unwritten) {
@@ -203,7 +212,10 @@ impl Tools {
 }
 
 fn verb(tool: &str) -> &'static str {
-    ["view", "edit", "test", "diff", "story", "edges", "ask"].into_iter().find(|verb| *verb == tool).unwrap_or("build")
+    ["view", "edit", "test", "diff", "land", "story", "edges", "ask"]
+        .into_iter()
+        .find(|verb| *verb == tool)
+        .unwrap_or("build")
 }
 
 /// Arguments of the right types.

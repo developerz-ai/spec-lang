@@ -118,6 +118,25 @@
     "annotations": {"readOnlyHint": true, "openWorldHint": false}
   },
   {
+    "name": "land",
+    "title": "Whether the change may go in",
+    "description": "The gate of a pull request, before you say that you are done: every check runs, and what the program guaranteed where the change left `base` is held against what it guarantees now. `verdict`: `lands`; `red`, a check fails; or `weaker`: something is gone or looser (a law, a test, a case, a guard, an `@access`, a claim) and no commit says why. `weaker` lists each with the smallest input that passes now and did not. Either it was not meant, then mend it; or it was, then a commit of the change ends with the line `Weakens: <decl>: <why>`. Never write such a line for something nobody asked for: whoever approves reads it.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base"],
+      "properties": {
+        "base": {"type": "string", "description": "the branch or commit the change goes into: `main`; `HEAD` for what is not committed yet"},
+        "session": {"type": "string", "description": "what this session has, unwritten edits included, is the change"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {"type": "integer", "minimum": 1, "description": "of a property and of a lot of questions, 100 when absent"},
+        "traces": {"type": "integer", "minimum": 1, "description": "of a law, 200 when absent"},
+        "steps": {"type": "integer", "minimum": 1, "description": "the most calls of a trace, 40 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
     "name": "story",
     "title": "Tell a check in plain words",
     "description": "A check as given, when and then, for a person who approves and does not read code: made of the program's names and `@why` texts, with a sequence diagram in Mermaid. Of a law or a property that breaks, the smallest run that breaks it. What has no plain words is quoted as it is written, so nothing is made up; show it unchanged.",

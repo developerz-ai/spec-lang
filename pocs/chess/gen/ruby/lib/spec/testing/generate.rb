@@ -135,6 +135,7 @@ module Spec
         when :sum then variant(type)
         when :option then ends?(type) || @rng.chance(1, 3) ? NONE : Some.new(draw(type.of))
         when :list then items(type) { draw(type.of) }
+        when :array then Array.new(type.size) { draw(type.of) }
         when :set then Sets.of(items(type) { draw(type.of) })
         when :map then Maps.of(items(type) { [draw(type.key), draw(type.of)] })
         when :tuple then Tuple.new(type.items.map { |item| draw(item) })

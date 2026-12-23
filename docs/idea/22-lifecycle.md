@@ -84,7 +84,7 @@ Obligations, checked like any other: every old value maps or is quarantined; the
 
 ## Release
 
-`build` is a function of source, lock file, compiler, vocabularies and targets. Same inputs, same bytes. `land` writes an attestation into one committed file beside the source, `spec-lang.landing.json`, whose earlier versions are in git: authenticated principal, model and session when supplied (marked self-reported otherwise), base and head, approval, obligations met, hashes of inputs and outputs. No prompts and no reasoning text are stored.
+`build` is a function of source, lock file, compiler, vocabularies and targets. Same inputs, same bytes. `land` is to write an attestation, which it does not yet ([08](08-approval-and-anti-cheating.md#what-land-does)), into one committed file beside the source, `spec-lang.landing.json`, whose earlier versions are in git: authenticated principal, model and session when supplied (marked self-reported otherwise), base and head, approval, obligations met, hashes of inputs and outputs. No prompts and no reasoning text are stored.
 
 Generated software is never edited; a tree that differs from its attestation fails the gate. An error from a target's own compiler is `BACKEND.BUG`: a defect in the backend, with a minimal source reproduction, never work for the author.
 
@@ -95,7 +95,7 @@ Cheap truth first. Each stage runs only if the one before is green, and only for
 | Stage | Runs | Red means |
 |---|---|---|
 | 1. Logic | types, tests, laws in the interpreter; nothing is built | the logic is wrong |
-| 2. Guarantees | the guarantee diff against the base commit's policy | something got weaker and nobody approved it |
+| 2. Guarantees | `spec-lang land <base>`: the guarantee diff against the base commit, one day by its policy | something got weaker and nobody said why |
 | 3. Generate | the compiler emits only changed targets; same source, same bytes | the plan refused, or a backend cannot keep a guarantee |
 | 4. Build | the target toolchains compile what changed | a compiler or backend bug, not author work |
 | 5. Parity | the **same tests** on the built software, plus what the model cannot see: real database, real device, load, screens | the backend diverged from the meaning |

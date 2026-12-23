@@ -9,7 +9,7 @@ What to run
   --no-cache          every check, and keep no result; else one that passed runs again only when something it reads
                       has changed
   --no-mends          do not look for what mends a red check: that may take longer than the checks
-  --watch             again at every change of the project's files: what is not green, and how many are
+  --watch             again at every save, until you stop it: what is not green, what was red first
   --deny <warnings>   lint warnings fail the run
 
 How hard to try
@@ -21,7 +21,7 @@ How hard to try
   --jobs <n>          worker threads (every core); the output does not depend on it
 
 What else to ask
-  --on <target>       then the same checks as that language's code, and where the two differ
+  --on <target>       then the same checks as code: rust, ts, ruby or cpp, and where the two differ
   --mutate            then small mistakes in what is named, or everywhere: which does no check notice?
   --coverage          every way through the program that no check went
   --find <condition>  no checks: calls after which this is true of the trace `t`, as few as they get
@@ -30,7 +30,8 @@ What else to ask
 
 For tools
   --json              one JSON object on one line (src/README.md, The reply)
-  --stream            with --json: before it one object for each check, as soon as it has ended
+  --stream            with --json: before it one object for each check, as soon as it has ended; with --watch one
+                      reply a run, and before each what changed
   --digests           with --json: each passing check has a hash of what it saw
 
 Examples

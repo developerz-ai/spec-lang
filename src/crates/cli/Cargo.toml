@@ -22,6 +22,10 @@ spec-lang-cache.workspace = true
 spec-lang-verbs.workspace = true
 spec-lang-mcp.workspace = true
 spec-lang-lsp.workspace = true
+# `test --watch`: what the system says of files that change, how large the terminal is, how wide a text is on it.
+notify = "9"
+terminal_size = "0.4"
+unicode-width = "0.2"
 
 [dev-dependencies]
 spec-lang-check.workspace = true

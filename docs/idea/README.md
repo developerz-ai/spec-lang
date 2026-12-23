@@ -195,12 +195,12 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `t.eventually`, `t.within`; `at` of a state of a trace; the engine and the evaluator run them, the printers refuse them | yes | world-liveness |
 | `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index, E-UNSUPPORTED/liveness-of-two-traces |
 | **Verbs** | | |
-| `test` | yes | spec-lang test |
+| `test`; with `--watch` again at every save, what is red first | yes | spec-lang test |
 | `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |
 | `build` into Rust, TypeScript, Ruby and C++ | yes | spec-lang build |
 | `bench`: the time of the checks in the interpreter and in each printed language, where the answers are equal | yes | spec-lang bench |
 | `view` of a declaration, as pseudocode, as a diagram | yes | spec-lang view |
-| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff, spec-lang story, spec-lang edges, spec-lang ask |
+| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff, spec-lang land, spec-lang story, spec-lang edges, spec-lang ask |
 | `edit`: a change by name, several at once or none, with the outcome of every check it touches | yes | spec-lang edit |
 | `diff`: what two folders, files or commits do differently, by the smallest input or the shortest run that shows it; as text, Markdown or JSON; `--story` tells each as given, when and then, with the test that says it | yes | spec-lang diff |
 | `run`, `repl`: what a call answers and changes, from the initial world on | yes | spec-lang run, spec-lang repl |
@@ -209,9 +209,9 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion by type, each check run from its line | yes | spec-lang lsp |
 | `edges`: of each guard and branch of a `fn` or a rule the two calls beside it, and the `@cases` rows that pin them | yes | spec-lang edges |
 | `ask`: each small mistake that no check notices as a question to a person, with the smallest input and the answers as edits | yes | spec-lang ask |
-| `init`; `mcp`: `view`, `edit`, `test`, `build`, `diff`, `story`, `edges` and `ask` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
 | `prove`: the claims of types, operations, indexes, `@pre` and `@post` in the bodies of functions and rules, each looked at alone; no law | yes | spec-lang prove |
-| `land` | refused | spec-lang land |
+| `init`; `mcp`: `view`, `edit`, `test`, `build`, `diff`, `land`, `story`, `edges` and `ask` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
+| `land`: whether a change may go in: every check passes, and what is weaker than where the change left its branch is said in words, with the smallest input that passes now and did not, and needs a line `Weakens:` in a commit; no policy, no signature, no attestation | yes | spec-lang land |
 
 A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `prove` alone, of a claim whose certificate the kernel accepted; nothing prints `bounded`. A mistyped expression is refused before anything runs, and so are two units or two currencies that do not agree. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 

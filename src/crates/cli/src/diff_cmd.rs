@@ -29,7 +29,7 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
         Ok(sides) => sides,
         Err(why) => {
             match &why {
-                _ if json => render::reply(why.reply()),
+                _ if json => render::reply(why.reply("diff")),
                 NoSides::Asked(why) => eprintln!("error: {why}"),
                 NoSides::Stopped(_, stopped) => {
                     complain(&format!("{}\n{}", why.whose(), render::diags(stopped.errors(), stopped.sources())));

@@ -3,39 +3,55 @@
 use crate::args::Args;
 use crate::ask;
 use crate::render::{self, emit, tell};
+use crate::screen;
+use crate::watch::Watch;
 use spec_lang_cache::{Store, Tested};
-use spec_lang_testing::{CheckResult, Config, Listing, Status};
+use spec_lang_ir::DeclRef;
+use spec_lang_testing::{Check, CheckResult, Config, Coverage, Listing, Status};
 use spec_lang_verbs::build::Target;
-use spec_lang_verbs::test::{self, NoParity, Parity, Suite};
-use spec_lang_verbs::{Overlay, Project, Stage, Stopped};
+use spec_lang_verbs::reading::{Places, Reading};
+use spec_lang_verbs::test::{self, Mutants, NoParity, Parity, Suite};
+use spec_lang_verbs::{Overlay, Project, Reply, Stage, Stopped};
 use spec_lang_wire::Json;
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
-
-/// How often `--watch` looks at the files.
-const LOOK: Duration = Duration::from_millis(250);
 
 pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let asked = Asked::of(args)?;
-    if !asked.watch {
-        return Ok(asked.answer(Project::open(&asked.root)));
-    }
-    loop {
-        let project = Project::open(&asked.root);
-        let texts = project.as_ref().ok().map(Project::as_read);
-        if !asked.json {
-            render::anew();
-        }
-        asked.answer(project);
-        while Project::open(&asked.root).ok().as_ref().map(Project::as_read) == texts {
-            if render::nobody_reads() {
-                return Ok(0);
-            }
-            std::thread::sleep(LOOK);
-        }
-    }
+    Ok(if asked.watch { asked.keep_watch() } else { u8::from(!asked.answer(Project::open(&asked.root)).green) })
+}
+
+/// How a run ended.
+struct Ended {
+    green: bool,
+    /// For whoever watches: its last line.
+    says: String,
+    /// And what stands with it on a screen.
+    body: String,
+}
+
+/// Who reads the answer as text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reader {
+    /// It is asked for once: all of it is said.
+    Once,
+    /// Again at every change, what is not green: each run stands behind the one before.
+    Log,
+    /// The same, each in the place of the one before.
+    Screen,
+}
+
+/// What came of the checks, and of what else was asked.
+struct Outcome {
+    tested: Tested,
+    /// The names of the checks that were said when they ended, in that order.
+    said: Vec<String>,
+    /// What is known of them since.
+    mends: String,
+    coverage: Option<Coverage>,
+    on: Option<(Target, Result<Parity, NoParity>)>,
+    mutants: Option<Mutants>,
 }
 
 /// What a command line asks for.
@@ -61,8 +77,9 @@ struct Asked<'a> {
     json: bool,
     /// Say each check as soon as it has ended, before the reply. As text it is always so.
     stream: bool,
-    /// Again at every change: a report has only what is not green.
+    /// Again at every change.
     watch: bool,
+    reader: Reader,
 }
 
 impl<'a> Asked<'a> {
@@ -82,8 +99,8 @@ impl<'a> Asked<'a> {
         }
         // The first of each cannot be asked for together with the others.
         for (one, others) in [
-            ("--find", &["--replay", "--mutate", "--coverage", "--since", "--seeds", "--on"][..]),
-            ("--replay", &["--mutate", "--coverage", "--since", "--seeds", "--on", "--no-cache"]),
+            ("--find", &["--replay", "--mutate", "--coverage", "--since", "--seeds", "--on", "--watch"][..]),
+            ("--replay", &["--mutate", "--coverage", "--since", "--seeds", "--on", "--no-cache", "--watch"]),
             ("--mutate", &["--coverage", "--since", "--seeds", "--on"]),
             ("--coverage", &["--seeds"]),
             ("--stream", &["--find", "--replay", "--coverage", "--seeds"]),
@@ -120,29 +137,61 @@ impl<'a> Asked<'a> {
             json: args.has("--json"),
             stream: args.has("--stream"),
             watch: args.has("--watch"),
+            reader: match args.has("--watch") {
+                false => Reader::Once,
+                true if screen::is_one() && !args.has("--json") => Reader::Screen,
+                true => Reader::Log,
+            },
         })
     }
 
-    /// Say how the program does, and give the exit code.
-    fn answer(&self, project: Result<Project, Stopped>) -> u8 {
+    /// Say how the program does, and say it again whenever a file of it says something else. It ends when nobody reads.
+    fn keep_watch(&self) -> u8 {
+        let mut files = Watch::default();
+        let mut before: Option<Reading> = None;
+        let mut number = 0;
+        while !render::nobody_reads() {
+            // Watched first and read then: what changes between the two is heard of.
+            files.follow(Places::of(&self.root));
+            let project = Project::open(&self.root);
+            let now = Reading::of(&self.root, &project);
+            if before.as_ref() == Some(&now) {
+                files.wait();
+                continue;
+            }
+            let changed = before.map(|before| now.changed(&before)).unwrap_or_default();
+            before = Some(now);
+            number += 1;
+            let run = title(number, &changed);
+            match self.reader {
+                _ if self.json && !self.stream => {}
+                _ if self.json => emit(&format!("{}\n", Json::from(test::begins(number, &changed)))),
+                Reader::Screen => screen::begin(&run),
+                _ => emit(&format!("{run}\n")),
+            }
+            let Ended { green, says, body } = self.answer(project);
+            match self.reader {
+                _ if self.json => {}
+                Reader::Screen => screen::end(&format!("{run}: {says}"), green, &body),
+                _ => emit(&format!("{says}\n")),
+            }
+        }
+        0
+    }
+
+    /// Say how the program does.
+    fn answer(&self, project: Result<Project, Stopped>) -> Ended {
         let read = project.and_then(|p| Ok((p.check_and_advise(&Overlay::new(), self.config, &self.store)?, p)));
         let (mut suite, project) = match read {
             Ok((loaded, project)) => (Suite::of(loaded, self.deny_warnings), project),
-            Err(stopped) => {
-                if self.json {
-                    render::reply(stopped.reply("test"));
-                } else {
-                    tell(&stages_to(&stopped));
-                    render::more(stopped.errors());
-                }
-                return 1;
-            }
+            Err(stopped) => return self.stopped(&stopped),
         };
+        let code = |code: u8| Ended { green: code == 0, says: String::new(), body: String::new() };
         if let Some((question, module)) = self.find {
-            return ask::find(&project, &suite, question, module, self.config, self.json);
+            return code(ask::find(&project, &suite, question, module, self.config, self.json));
         }
         if let Some(handle) = self.replay {
-            return ask::again(&suite, handle, self.config, &self.store, self.json);
+            return code(ask::again(&suite, handle, self.config, &self.store, self.json));
         }
         let chosen = if self.mutate {
             test::declarations(&suite.loaded, &self.names).map(|targets| (test::all(&suite.loaded), targets))
@@ -151,85 +200,119 @@ impl<'a> Asked<'a> {
         };
         let (chosen, targets) = match chosen {
             Ok(chosen) => chosen,
-            Err(why) => return render::unanswered(&why, &suite.loaded, "test", self.json),
+            Err(why) if self.json || self.reader == Reader::Once => {
+                return code(render::unanswered(&why, &suite.loaded, "test", self.json));
+            }
+            Err(why) => return Ended { green: false, says: format!("error: {why}"), body: String::new() },
         };
-        if !self.json && (!self.watch || !suite.warnings.is_empty()) {
+        // The warnings of the lint; whoever waits for the first mistake gets them after it.
+        let mut warned = 0;
+        if !self.json && self.reader == Reader::Once {
             tell(&stages_of(&suite));
+            warned = suite.warnings.len();
         }
-        let list = Mutex::new(Listing::of(&suite.loaded.program.prog, &chosen));
+        let outcome = self.outcome(&project, &mut suite, &chosen, &targets);
+        let green = suite.green(&outcome.tested) && outcome.on.as_ref().is_none_or(|(_, on)| test::agree(on));
+        let ended = if self.json {
+            render::reply(outcome.reply(&suite));
+            Ended { green, says: String::new(), body: String::new() }
+        } else {
+            self.tell(&suite, &chosen, &outcome, warned, green)
+        };
+        if self.reader == Reader::Once {
+            // The process ends here, and takes the program with it as a whole.
+            std::mem::forget(suite);
+        }
+        ended
+    }
+
+    /// The answer for a program with errors.
+    fn stopped(&self, stopped: &Stopped) -> Ended {
+        let errors = render::diags(stopped.errors(), stopped.sources());
+        match self.reader {
+            _ if self.json => render::reply(stopped.reply("test")),
+            Reader::Once => {
+                tell(&stages_to(stopped));
+                render::more(stopped.errors());
+            }
+            Reader::Log => tell(&errors),
+            Reader::Screen => {}
+        }
+        Ended { green: false, says: render::count(stopped.errors().len(), "error"), body: errors }
+    }
+
+    /// Run the checks, say each when it ends, and find what else is asked for.
+    fn outcome(&self, project: &Project, suite: &mut Suite, chosen: &[Check], targets: &[DeclRef]) -> Outcome {
+        let list = Mutex::new((Listing::of(&suite.loaded.program.prog, chosen), Vec::new()));
         let say = |c: &CheckResult| {
             let sources = &suite.loaded.program.prog.sources;
-            if self.watch && c.status == Status::Pass {
-                return;
-            }
-            if !self.json {
-                tell(&list.lock().unwrap_or_else(PoisonError::into_inner).line(c, sources));
-            } else if self.stream {
+            if self.stream {
                 emit(&format!("{}\n", Json::from(test::ended(c, sources))));
+            } else if !self.json && (self.reader == Reader::Once || c.status != Status::Pass) {
+                let (list, said) = &mut *list.lock().unwrap_or_else(PoisonError::into_inner);
+                said.push(c.name.clone());
+                tell(&list.line(c, sources));
             }
         };
         let (mut tested, coverage) = match &self.seeds {
             _ if self.coverage => {
-                let (tested, coverage) = suite.run_watched(&chosen, self.config);
+                let (tested, coverage) = suite.run_watched(chosen, self.config);
                 (tested, Some(coverage))
             }
-            Some(seeds) => (suite.run_seeds(&chosen, self.config, seeds.clone(), &self.store), None),
-            None => (suite.run_heard(&chosen, self.config, &self.store, &say), None),
+            Some(seeds) => (suite.run_seeds(chosen, self.config, seeds.clone(), &self.store), None),
+            None => (suite.run_heard(chosen, self.config, &self.store, &say), None),
         };
         // Which seed or which run is the last is known at the end.
         if self.coverage || self.seeds.is_some() {
             tested.report.checks.iter().for_each(say);
         }
-        let list = list.into_inner().unwrap_or_else(PoisonError::into_inner);
-        let before = suite.warnings.len();
-        suite.explain(&project, &mut tested, self.config, &self.store, self.mends);
-        let on = self.on.map(|target| (target, test::on(&project, &suite, &tested, target)));
-        let green = suite.green(&tested) && on.as_ref().is_none_or(|(_, on)| test::agree(on));
+        let (list, said) = list.into_inner().unwrap_or_else(PoisonError::into_inner);
+        suite.explain(project, &mut tested, self.config, &self.store, self.mends);
+        let mends = list.since(&tested.report.checks, &suite.loaded.program.prog.sources);
+        let on = self.on.map(|target| (target, test::on(project, suite, &tested, target)));
         // Where a check is red without a change, red says nothing of one.
         let mutants = (self.mutate && tested.report.green())
-            .then(|| test::mutants(&project, &suite.loaded, &targets, self.config, &self.store));
-        if self.json {
-            let mut reply = suite.reply(&tested);
-            if let Some((target, on)) = &on {
-                reply = test::with_parity(reply, *target, on, &suite.loaded.program.prog.sources);
+            .then(|| test::mutants(project, &suite.loaded, targets, self.config, &self.store));
+        Outcome { tested, said, mends, coverage, on, mutants }
+    }
+
+    /// Say as text what was not said while the checks ran. The first `warned` warnings were.
+    fn tell(&self, suite: &Suite, chosen: &[Check], outcome: &Outcome, warned: usize, green: bool) -> Ended {
+        let Outcome { tested, said, mends, coverage, on, mutants } = outcome;
+        let prog = &suite.loaded.program.prog;
+        let warnings = render::diags(&suite.warnings[warned..], &prog.sources);
+        let parity = on.as_ref().map(|(target, on)| parity(suite, *target, on)).unwrap_or_default();
+        let mut looked = coverage.as_ref().map(|c| render::coverage(c, prog)).unwrap_or_default();
+        looked += &mutants.as_ref().map(render::mutants).unwrap_or_default();
+        let mends = if mends.is_empty() { String::new() } else { format!("mends\n{mends}") };
+        let mut ended = Ended { green, says: tested.report.summary(), body: String::new() };
+        if !suite.warnings.is_empty() {
+            ended.says += &format!(", {}", render::count(suite.warnings.len(), "warning"));
+        }
+        match self.reader {
+            Reader::Once => {
+                tell(&mends);
+                self.show(suite, tested);
+                tell(&(warnings + &parity));
+                emit(&looked);
             }
-            if let Some(coverage) = &coverage {
-                reply = test::with_coverage(reply, coverage, &suite.loaded.program.prog);
+            Reader::Log => {
+                tell(&(mends + &render::trouble(&tested.cache) + &warnings + &parity));
+                emit(&looked);
             }
-            if let Some(mutants) = &mutants {
-                reply = mutants.tell(reply);
-            }
-            render::reply(reply);
-        } else {
-            self.show(&suite, &tested, &list);
-            tell(&render::diags(&suite.warnings[before..], &suite.loaded.program.prog.sources));
-            if let Some((target, on)) = &on {
-                tell(&parity(&suite, *target, on));
-            }
-            if let Some(coverage) = &coverage {
-                emit(&render::coverage(coverage, &suite.loaded.program.prog));
-            }
-            if let Some(mutants) = &mutants {
-                emit(&render::mutants(mutants));
+            Reader::Screen => {
+                // As they were said, so that none moves, each now with what mends it.
+                let mut list = Listing::of(prog, chosen);
+                let named = |name: &String| tested.report.checks.iter().find(|c| c.name == *name);
+                ended.body = said.iter().filter_map(named).map(|c| list.line(c, &prog.sources)).collect();
+                ended.body += &(render::trouble(&tested.cache) + &warnings + &parity + &looked);
             }
         }
-        if !self.watch {
-            // The process ends here, and takes the program with it as a whole.
-            std::mem::forget(suite);
-        }
-        u8::from(!green)
+        ended
     }
 
     /// How the checks ended, after their lines.
-    fn show(&self, suite: &Suite, tested: &Tested, list: &Listing) {
-        let mends = list.since(&tested.report.checks, &suite.loaded.program.prog.sources);
-        if !mends.is_empty() {
-            tell(&format!("mends\n{mends}"));
-        }
-        if self.watch {
-            tell(&format!("{}\n", tested.report.summary()));
-            return;
-        }
+    fn show(&self, suite: &Suite, tested: &Tested) {
         let status = if tested.report.green() { "ok" } else { "failure" };
         tell(&render::stage("test", status, &tested.report.settings()));
         tell(&render::counts(tested, &suite.loaded.program.prog));
@@ -242,6 +325,32 @@ impl<'a> Asked<'a> {
             0 => {}
             n => emit(&format!("{n} more checks were not asked for\n")),
         }
+    }
+}
+
+impl Outcome {
+    fn reply(&self, suite: &Suite) -> Reply {
+        let prog = &suite.loaded.program.prog;
+        let mut reply = suite.reply(&self.tested);
+        if let Some((target, on)) = &self.on {
+            reply = test::with_parity(reply, *target, on, &prog.sources);
+        }
+        if let Some(coverage) = &self.coverage {
+            reply = test::with_coverage(reply, coverage, prog);
+        }
+        if let Some(mutants) = &self.mutants {
+            reply = mutants.tell(reply);
+        }
+        reply
+    }
+}
+
+/// `run 3 (shop.slg)`: which run it is, and what changed since the one before.
+fn title(number: u32, changed: &[String]) -> String {
+    match changed {
+        [] => format!("run {number}"),
+        [a, b, c, more @ ..] if !more.is_empty() => format!("run {number} ({a}, {b}, {c} and {} more)", more.len()),
+        few => format!("run {number} ({})", few.join(", ")),
     }
 }
 

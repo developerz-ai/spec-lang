@@ -192,11 +192,17 @@ impl Suite {
 /// has no mends yet.
 pub fn ended(c: &CheckResult, sources: &SourceMap) -> Object {
     Object::new()
+        .set("event", "check")
         .set("check", &c.name)
         .set("kind", c.kind.as_str())
         .set("status", c.status.as_str().to_lowercase())
         .set_opt("vacuous", c.vacuous.then_some(true))
         .set_opt("diagnostic", c.diag.as_ref().map(|d| d.json(sources)))
+}
+
+/// A run that begins because these files say something else than in the one before.
+pub fn begins(number: u32, changed: &[String]) -> Object {
+    Object::new().set("event", "run").set("number", number).set("changed", changed.iter().collect::<Json>())
 }
 
 /// What a law was judged on, and the other laws its start worlds rest on.

@@ -182,9 +182,13 @@ function conformItems<T>(t: (i: number) => Type<T>, xs: Iterable<T>): string | u
 export class ListType<T> extends Type<readonly T[]> {
   readonly key: string;
   private readonly known = new Known();
-  constructor(readonly of: Type<T>) {
+  /** `size`: how many items an `Array[T, n]` has. */
+  constructor(
+    readonly of: Type<T>,
+    readonly size?: number,
+  ) {
     super();
-    this.key = `List[${of.key}]`;
+    this.key = size === undefined ? `List[${of.key}]` : `Array[${of.key}, ${size}]`;
   }
   compare(a: readonly T[], b: readonly T[]): number {
     return compareItems(() => this.of, a, b);
@@ -586,6 +590,10 @@ export function once<T extends Type>(key: string, make: () => T): T {
 
 export function list<T>(of: Type<T>): ListType<T> {
   return once(`List[${of.key}]`, () => new ListType(of));
+}
+
+export function array<T>(of: Type<T>, size: number): ListType<T> {
+  return once(`Array[${of.key}, ${size}]`, () => new ListType(of, size));
 }
 
 export function set<T>(of: Type<T>): SetType<T> {

@@ -42,14 +42,35 @@ On a terminal reports have colours; with `NO_COLOR` set, with `TERM=dumb` and in
 | `--coverage` | every check is run, and what of the program none of them came to is said: [below](#what-no-check-came-to) |
 | `--find '<Bool over t>'` `[--in <module>]` | no checks: calls of the module's rules, from the initial world on, after which this is true of the trace `t`, as short as they get, or `none in 200 traces of up to 40 steps`. Where the question has no value, as `t.states[9]` of a shorter trace, it is not true. The exit code is 0 when there are some. `--in` can be left out where one module has rules |
 | `--replay c:<digits>` | no checks: the counterexample with that handle, on the program as it is. The exit code is 1 when it breaks its check still. A report gives the handle; the case is in the cache |
-| `--watch` | again at every change of the project's files, until it is stopped. The report has the checks that are not green and how many are; on a terminal it takes the place of the one before |
+| `--watch` | again at every save, until it is stopped: [below](#again-at-every-save) |
 | `--no-cache` | run every check and keep nothing. Whoever compares two toolchains or two seeds needs it: a counterexample of the one would be tried by the other |
 | `--deny warnings` | lint warnings fail the run |
 | `--json` | the answer as [one object](#the-reply) |
-| `--stream` | with `--json`: before the reply one object for each check, `{check, kind, status, vacuous?, diagnostic?}`, as soon as it has ended. First come those a kept case broke, then those of which nothing is known, a row and a test before a property and a law, then the kept passes; a diagnostic has no mends yet, the reply has them. As text the lines always come so, and what mends the red ones stands under `mends` after them |
+| `--stream` | with `--json`: before the reply one object for each check, `{event: "check", check, kind, status, vacuous?, diagnostic?}`, as soon as it has ended. A line with `verb` is a reply, any other has `event`. First come those a kept case broke, then those of which nothing is known, a row and a test before a property and a law, then the kept passes; a diagnostic has no mends yet, the reply has them. As text the lines always come so, and what mends the red ones stands under `mends` after them |
 | `--digests` | with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares ([definition](../scripts/corpus/README.md#the-digest)); nothing is kept |
 
 Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
+
+### Again at every save
+
+`spec-lang test --watch` runs whenever a file of the program says something else than before: a source, `spec-lang.lock`, a file of a library that it could `use` from a disk. [What passed and reads nothing that changed](#what-is-not-run-again) does not run again; what was red comes first.
+
+| Where it goes | What a run is |
+|---|---|
+| a terminal | the checks that are not green, each with what mends it, from the top of the screen on. The report of the run before stands until there is something else to say, so a mistake that is there still does not move; the title says which files changed, that a run goes on, and how it ended. What does not fit is counted, and nothing scrolls |
+| a file or a pipe | `run 2 (shop.slg)`, the same checks, and last a line with the counts, or with how many errors the program has. No line is written over and none has an escape in it |
+| `--json` | one reply a line, a run each |
+| `--json --stream` | `{"event":"run","number":2,"changed":["shop.slg"]}` where a run begins, a line for each check, the reply |
+
+| Rule | Means |
+|---|---|
+| The system says that something changed | inotify, FSEvents, `ReadDirectoryChangesW`, by the directories that hold sources, never one below `out`, `target` or `node_modules`. Where it does not, for want of a watch or of support, the files are read every 250 ms |
+| A save is over when nothing is written for 15 ms | or after 250 ms, whatever still comes. A file that is read half written gives the errors it has, and the next run is of the rest |
+| The files decide, not the events | what was read is compared with what was read before: a save that changes nothing is no run |
+| A file may be replaced | by a rename, as many editors save; a folder too, or the project as a whole. A project that is not there is waited for |
+| It ends | when somebody ends it, or nobody reads its output any more |
+
+A disk of the network, or of Windows seen from WSL, may keep its changes to itself: then nothing runs until something else is saved.
 
 ### What is not run again
 
@@ -198,6 +219,52 @@ whole programs: 200 traces of up to 40 calls on both, seed 0
 A commit is read as `git` has it, the libraries as they are on disk now. The exit code is 0 whatever is found, and 1 when one of the programs has errors. `crates/verbs/src/diff/` is a function of two loaded programs, for whoever has them from elsewhere.
 
 `crates/verbs/tests/diff_mutants.rs` plants the mistakes of `--mutate` in the programs of the corpus and both POCs: each that a check notices must have a witness. A run takes about one in 97 of them, `DIFF_EVERY=1` all. All of them, on 2026-12-22 with 60 runs and 60 traces of 20 steps: 3,467 mistakes, 2,533 noticed by a check. Of 6 of those `diff` says that it does not compare the declaration, for its type parameters or a `foreign` body; all the others have a witness. The other 934 are refused by the type checker, noticed by no check, or took too many steps. Renamed and moved declarations must have none.
+
+### Whether a change may go in
+
+`land` is the gate of a pull request: every check passes, and nothing that the program guaranteed before is weaker without a word.
+
+```bash
+spec-lang land main                       # the change since the history left `main`, and what is not committed yet
+spec-lang land main --markdown > comment.md
+```
+
+```text
+weaker, and no commit says why
+  shop.refund  rule  ./shop.slg:9:1
+    `@guard(not late(today - orders[no].day) else Expired)` is `@guard(today - orders[no].day <= 60 else Expired)` now
+    passes now, and did not: refund(1, today: 31): fail Expired -> ok
+      after shop.place(1, day: 0)
+      orders[1]: Order(0, paid: true) -> nothing
+```
+
+| Of | Weaker is |
+|---|---|
+| a rule, a `fn`, a type, a state | an input that was refused and passes now, or passed and is refused, found as `diff` finds it, also for something the declaration leans on; a clause of `@access`, `@guard`, `@pre`, `@post`, `@within`, `@alloc`, `@idempotent`, `@pii`, `@secret` or `@tenant` that is gone or another; one of the first three, or an `@assume`, that is new; a parameter that has another type; a body that is `foreign` now |
+| a law | it is gone, or another, unless a run was found that only the new one refuses and none that only the old one does |
+| a test, a row of `@cases` | it is gone, or another, unless every step it had is there still |
+| a flow | an `@edge` that is new, another or gone |
+| a pretend | it is another: what tests say stands on it |
+| a `pub` rule or `fn`, one with `@cases`, a flow | it is gone |
+| anything new or changed | `E-VACUOUS`: it asks for nothing; `E-SPECIAL`: a branch that only an example needs |
+
+| Rule | Means |
+|---|---|
+| A check of before is asked again | a law, a test or a row that is gone or another is put into the program as it is, and run: either the program does what it asked for still, as far as was looked, or here is the run on which it does not |
+| Undecided is weaker | a guard that says something else is listed also when no input was found that shows it, with how many were tried |
+| A word lets it in | a line `Weakens: shop.refund: <why>` at the end of a message of a commit of the change, once for each declaration; one for a module is for all that is gone from it. The report prints the command. A word for something that is not weaker is said to be, since a name in it may be mistyped. Nobody checks who wrote a word: the report shows it to whoever approves |
+| Renamed is not weaker | a declaration and a parameter are known again, as `diff` knows them |
+| Nothing kept is believed | every check runs, without the cache: whoever made the change could have written that too |
+| It writes nothing | not in git, and no file. The base is where the history left the branch, `git merge-base`; a clone needs all of it (`fetch-depth: 0` of `actions/checkout`) |
+
+| Exit code | Is |
+|---|---|
+| 0 | it may go in |
+| 1 | a check is red, or a program has errors |
+| 2 | the command line is wrong |
+| 3 | the checks pass, and something is weaker that no commit says a word of: a person has to |
+
+It does not look at what a rule replies or keeps where neither refuses, which is for `diff` and the checks to show, at the first value of a state, the default of a field, the text of `@uses` and `@fails`, the list of an `app`, or a library that changed. A program at the base that does not check, for an error or for a stricter toolchain, cannot be compared: that is one thing more to say a word of, `Weakens: all: <why>`.
 
 ### A check in plain words
 
@@ -444,7 +511,7 @@ A drawn value is told by its own place, so it must not repeat what another place
 
 ### The reply
 
-With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges` and `ask` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `story`, `edges` and `ask` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
 
 ```json
 {"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
@@ -478,10 +545,11 @@ With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges
 | `edit` | `written`; `changed`: `decl`, `handle` and, when a part of it was changed, its whole `text`; `moved`: `from`, `to`; `removed`; `follow`: those that only call something by its new name; `taken`: when a sum has a new `variant`, each `arm` that takes it without naming it, with its `decl` and where it is; `checks`: how many were `affected`, `passed`, `failed`, `blocked`, the `red` ones each with its `diagnostic`, and what is known of the `others`. Refused: `current`, the texts that have to be read again, and `instead`, a request that does what this one meant. Stopped by an error: `stage` |
 | `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |
 | `diff` | `old`, `new`: `name` and `program` of each; `changed` and `through`, the declarations that say something else and those that only answer differently: `decl`, `kind`, `at`, `through` (what they lean on that changed), `shape` (fields, variants and parameters that are new, gone or taken to be renamed, and what it promises otherwise), `witnesses`, how many `runs` there were, how many were `silent` and `why`; `leaning`, how many others lean on a change and showed nothing; `renamed`, `added`, `gone`; `whole`: the `traces` and `steps` of whole programs. A witness: what it `asks` (`was`, where the old program writes that otherwise), the answers `old` and `new`, the `start` as in a counterexample, the `trace` of a law, what `differs` in the world after it, and with `--story` its `story`: `lines`, what happens `now`, what `was`, and the `test` for `edit`; `untold` counts those without one. On a program with errors `side` says which |
+| `land` | `verdict`: `lands`, `weaker` or `red`; `base`: `name`, and `program`, `null` where there is none that checks; `weaker`, of each declaration `decl`, `kind`, `at`, whether it is `gone`, `what` is not as it was in words, the witnesses `passesNow` and `refusedNow` as in a `diff`, how hard anybody `looked` where there is none, and what was `said`: `commit`, `of`, `why`, or `null`; `stronger`: `how`; how many others `answers` counts that answer otherwise; `unheard`: words about nothing that is weaker; the `counts` of a `test`; `red`: the names of the checks that do not pass |
 | `story` | `stories`, of each check: `check`, `kind`, `title`, `whys` (`of`, `why`), `claims`, `lines` (`word`, `text`, `depth`, and `broke` on the one that went wrong), `status`, `ends` in words, `diagram` in Mermaid |
 | `edges` | `decl`, `kind`, `at`; `choices`: `kind` (`access`, `guard`, `if`, `while`, `arm`, `compare`), `asks` as it is written, `at`, `holds` and `fails` (`asks`, `gives`, `world`: absent when no call was found), `edge` when nothing is between the two; `table`, the texts to paste; `drawn`: there is none, since what it does hangs on numbers or ids that it draws, and a test draws others; `outOfReach`, the states of other modules that some calls need; `hidden`, how many calls have a value that is not shown and are not in the table; `runs`, `seed` |
 | `ask` | `questions`: `about` (what a wrong answer costs), `decl`, `lines` as in a story, `today`, `otherwise`, the change (`op`, `at`, `was`, `is`), `yes`, `no` and `mend` as requests to `edit`, `settles`; how many changes were `tried`, are `waiting`, were `unnoticed`, and of those `alike`, `unsaid`, `hidden`; how many were `undecided`, for the steps they took |
-| `view`, `build`, `diff`, `story`, `edges`, `ask`, asked for what the program does not have; `ask` of a program with a red check | `why` |
+| `view`, `build`, `diff`, `land`, `story`, `edges`, `ask`, asked for what the program does not have; `ask` of a program with a red check | `why` |
 
 `lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
 
@@ -518,7 +586,7 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 
 ### Tools for an agent
 
-`spec-lang mcp [<project>]` serves `view`, `edit`, `test`, `build`, `diff`, `story`, `edges` and `ask` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
+`spec-lang mcp [<project>]` serves `view`, `edit`, `test`, `build`, `diff`, `land`, `story`, `edges` and `ask` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
 
 | It | Does |
 |---|---|
@@ -567,7 +635,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds |
 | `prove` | what a body claims of its values as terms of the kernel, the search for certificates, and the audit that holds the terms against runs of the LIR evaluator |
-| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges`, `ask` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
+| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `story`, `edges`, `ask` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
 | `lsp` | the language server of the editors: the open documents over the files, what is asked about a place in one. What it gives: [`editors/README.md`](../editors/README.md#the-language-server) |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |

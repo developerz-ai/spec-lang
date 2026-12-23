@@ -172,9 +172,16 @@ impl Project {
         &self.libs
     }
 
-    /// All that was read, to compare with another reading.
-    pub fn as_read(&self) -> (Texts, Lock) {
-        (self.texts.clone(), self.lock.clone())
+    /// There is no source file.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.texts.is_empty()
+    }
+
+    /// The text of every file that was read, the lock file too.
+    pub(crate) fn files(&self) -> Texts {
+        let mut files = self.texts.clone();
+        files.insert(PathBuf::from(Lock::FILE), self.lock.to_string());
+        files
     }
 
     /// Where it is on this machine, whatever it was called by.

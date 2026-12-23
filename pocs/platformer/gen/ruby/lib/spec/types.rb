@@ -84,13 +84,14 @@ module Spec
       end
     end
 
-    # `Option[T]`, `List[T]`, `Set[T]`.
+    # `Option[T]`, `List[T]`, `Set[T]`, and an `Array[T, n]` with its size.
     class Of < Type
-      attr_reader :of
+      attr_reader :of, :size
 
-      def initialize(kind, of)
+      def initialize(kind, of, size = nil)
         super(kind)
         @of = of
+        @size = size
       end
 
       def parts = [of]
@@ -251,6 +252,8 @@ module Spec
       def option(of) = made([:option, of]) { Of.new(:option, of) }
 
       def list(of) = made([:list, of]) { Of.new(:list, of) }
+
+      def array(of, size) = made([:array, of, size]) { Of.new(:array, of, size) }
 
       def set(of) = made([:set, of]) { Of.new(:set, of) }
 

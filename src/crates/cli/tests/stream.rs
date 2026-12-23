@@ -40,6 +40,7 @@ fn streamed(dir: &Path) -> (Vec<String>, String) {
     let say = |line: &&str| {
         let check = Json::parse(line).unwrap_or_else(|e| panic!("{line}: {e:?}"));
         let of = |key: &str| check.get(key).and_then(Json::as_str).unwrap().to_string();
+        assert_eq!(of("event"), "check", "{line}");
         assert_eq!(check.get("diagnostic").is_some(), of("status") != "pass", "{line}");
         format!("{} {}", of("check"), of("status"))
     };

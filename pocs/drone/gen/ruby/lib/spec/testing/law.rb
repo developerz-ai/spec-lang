@@ -5,10 +5,13 @@
 
 module Spec
   module Testing
-    # A law over a trace holds on every prefix of `traces` random traces of `steps` calls. Trace `i` comes from the seed of (law, i):
-    # an odd `i` starts at a drawn world that the laws allow, an even one at the initial world after up to `prefix`
-    # random calls. Each trace is judged with several sets of the law's other parameters. The engine draws the same from
-    # the same seed.
+    # One thing that happened in a trace, and the world after it.
+    Happened = Data.define(:event, :reply, :at, :world)
+
+    # A law over a trace holds on every prefix of `traces` random traces of `steps` calls. Trace `i` comes from the seed of
+    # (law, i): an odd `i` starts at a drawn world that the laws allow, an even one at the initial world after up to
+    # `prefix` random calls, and every one of a law with a `@given` in the world that it makes. Each trace is judged with
+    # several sets of the law's other parameters. The engine draws the same from the same seed.
     class LawRun
       WORLD_TRIES = 200
       # With how many sets of its other parameters a law is asked.
@@ -26,7 +29,9 @@ module Spec
 
       # A trace: its calls, the start world and the world after each, and the error of the call that has no reply.
       Walk = Data.define(:steps, :worlds, :stopped) do
-        def self.at(world) = new(steps: [], worlds: [world], stopped: nil)
+        def self.at(world) = new(steps: [], worlds: [world])
+
+        def initialize(stopped: nil, **) = super
 
         def prefix(count) = Trace.new(steps: steps.first(count), states: worlds.first(count + 1))
       end
@@ -45,16 +50,19 @@ module Spec
       # A drawn world, and the other parameters with which the law itself stops on it.
       Start = Data.define(:world, :stops_with)
 
-      def initialize(suite, law, mentions)
+      # `given`: the items of a `@given`, whose world every trace starts from.
+      def initialize(suite, law, mentions, given)
         @suite = suite
         @program = suite.program
         @config = suite.config
         @law = law
         @mentions = mentions
+        @given = given
         @digest = Digest.new
       end
 
       def outcome
+        @begin = given_machine if @given.any?
         broken = Testing.heaviest(@config.traces) { |index| Testing.stopped { judge(index) } }
         broken ? Outcome.of(broken) : Outcome.pass(@digest)
       end
@@ -65,19 +73,32 @@ module Spec
       def judge(index)
         @index = index
         @rng = Rng.new(Rng.seed_for(@config.seed, @law.name, index))
-        start = index.odd? ? lawful_start : nil
+        start = @begin.nil? && index.odd? ? lawful_start : nil
         runs = runs_from(start&.world)
         first = runs.walks.first
         sets = start&.stops_with ? [start.stops_with] : Array.new(sets_of(@law)) { other_params(@law, first, @rng) }
+        ask_with(runs, sets, drawn: !start.nil?)
+      end
+
+      # The law of these runs, with each set of its other parameters. `drawn`: they start in a drawn world.
+      def ask_with(runs, sets, drawn: false)
         record(runs.walks, sets)
         broke = sets.map { |others| shortest_break(runs, others) }
-        return if start && broke.any? { |error| never_allowed?(error) }
+        return if drawn && broke.any? { |error| never_allowed?(error) }
 
         worst = Testing.heaviest(broke.size) { |set| broke[set] }
         raise worst if worst
         # Of a trace that stopped nothing more is known.
         stopped = runs.walks.filter_map(&:stopped).first
         raise stopped if stopped
+      end
+
+      # The machine in the world of the `@given`, once for all traces. No law that the starts are under is false of it.
+      def given_machine
+        machine = @suite.begin_at(@given)
+        return machine if start_at(machine.seen, Rng.new(0))
+
+        raise Ended.new("E-WORLD", "a law that the starts are under is false of the world this `@given` makes")
       end
 
       def runs_from(start) = Runs.one(walk_from(start))
@@ -172,8 +193,10 @@ module Spec
         Sights.new(arguments + Seen.places(@program, world))
       end
 
-      # The machine where a trace starts: at a drawn world, or where random calls lead.
+      # The machine where a trace starts: in the world of the `@given`, at a drawn world, or where random calls lead.
       def begun(start)
+        return @begin.dup if @begin
+
         machine = @suite.machine
         Spec.on(machine) { start ? machine.world = start : reach_a_start(machine) }
         machine
@@ -181,29 +204,31 @@ module Spec
 
       def walk_from(start)
         machine = begun(start)
+        first = machine.seen
+        rows = []
+        stopped = nil
         Spec.on(machine) do
-          steps = []
-          worlds = [machine.world]
-          stopped = nil
           @config.steps.times do
             break if stopped
 
-            event = random_event(machine, @law.traced)
-            stopped = Testing.stopped do
-              step = made(machine, event, worlds.last)
-              next if step.nil?
-
-              steps << step
-              worlds << step.after
-            end
+            stopped = Testing.stopped { rows.concat([made(machine, random_event(machine, @law.traced))].compact) }
           end
-          Walk.new(steps:, worlds:, stopped:)
         end
+        walked(first, rows, stopped)
       end
 
-      # A call from outside, as the step that it is; nil when it was not made.
-      def made(machine, event, before)
-        machine.drawn(event.rule) { Step.new(event:, reply: call(event), before:, after: machine.world) }
+      # The trace of what happened since the world was `first`.
+      def walked(first, rows, stopped)
+        worlds = [first, *rows.map(&:world)]
+        steps = rows.zip(worlds).map do |row, before|
+          Step.new(event: row.event, reply: row.reply, before:, after: row.world, at: row.at)
+        end
+        Walk.new(steps:, worlds:, stopped:)
+      end
+
+      # A call from outside, and what it did; nil when it was not made.
+      def made(machine, event)
+        machine.drawn(event.rule) { Happened.new(event:, reply: call(event), at: machine.now, world: machine.seen) }
       end
 
       # Random calls from the initial world. Where every rule of the modules reaches a foreign body, only the initial

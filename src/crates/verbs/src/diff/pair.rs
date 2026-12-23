@@ -32,7 +32,7 @@ impl Which {
 
 /// Two programs, the old one first.
 #[derive(Debug)]
-pub(super) struct Pairs<'p> {
+pub(crate) struct Pairs<'p> {
     pub(super) programs: [&'p Program; 2],
     /// A declaration has the same identity in both, also one that somebody renamed without a word in the lock file.
     pub(super) indexes: [Index; 2],
@@ -40,7 +40,7 @@ pub(super) struct Pairs<'p> {
 }
 
 impl<'p> Pairs<'p> {
-    pub(super) fn of(programs: [&'p Program; 2], old: &Index, new: &Index) -> Self {
+    pub(crate) fn of(programs: [&'p Program; 2], old: &Index, new: &Index) -> Self {
         let found = Moves::found(old, new);
         let new = if found.is_empty() {
             new.clone()
@@ -61,17 +61,21 @@ impl<'p> Pairs<'p> {
         Pairs { programs, indexes, there: [there, back] }
     }
 
-    pub(super) fn program(&self, which: Which) -> &'p Program {
+    pub(crate) fn program(&self, which: Which) -> &'p Program {
         self.programs[which.i()]
     }
 
+    pub(crate) fn index(&self, which: Which) -> &Index {
+        &self.indexes[which.i()]
+    }
+
     /// What `d` of one program is in the other.
-    pub(super) fn there(&self, from: Which, d: DeclRef) -> Option<DeclRef> {
+    pub(crate) fn there(&self, from: Which, d: DeclRef) -> Option<DeclRef> {
         self.there[from.i()].get(&d).copied()
     }
 
     /// Every declaration that is in both, in the order of the old one's tables.
-    pub(super) fn all(&self) -> impl Iterator<Item = [DeclRef; 2]> {
+    pub(crate) fn all(&self) -> impl Iterator<Item = [DeclRef; 2]> {
         self.there[0].iter().map(|(a, b)| [*a, *b])
     }
 

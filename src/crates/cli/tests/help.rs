@@ -18,8 +18,9 @@ fn said(args: &[&str]) -> String {
 
 fn commands() -> Vec<String> {
     let overview = said(&["--help"]);
-    let names = overview.lines().filter_map(|line| line.strip_prefix("  ")?.split(' ').next());
-    names.map(str::to_string).collect()
+    let lines = overview.lines().filter_map(|line| line.strip_prefix("  ")).filter(|l| !l.starts_with("spec-lang "));
+    let own = overview.split("itself: ").nth(1).unwrap().trim_end().trim_end_matches('.').split(", ");
+    lines.filter_map(|line| line.split(' ').next()).chain(own).map(str::to_string).collect()
 }
 
 #[test]
@@ -65,7 +66,7 @@ fn commit(dir: &Path) {
     git(&["commit", "-q", "--allow-empty", "-m", "two"]);
 }
 
-/// Each in a project as `init` makes it; those of `diff` in one that has commits.
+/// Each in a project as `init` makes it; those of `diff` and `land` in one that has commits.
 #[test]
 fn every_example_runs() {
     let mut tried = 0;
@@ -77,7 +78,7 @@ fn every_example_runs() {
             if command != "init" {
                 assert!(run(&dir, &["init".into()]).status.success());
             }
-            if command == "diff" {
+            if ["diff", "land"].contains(&command.as_str()) {
                 commit(&dir);
             }
             let out = run(&dir, args);
@@ -102,4 +103,25 @@ fn the_app_in_the_help_is_built() {
     let out = run(&dir, &["build".into()]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(dir.join("out/Cafe/bin/build").is_file());
+}
+
+/// Bash reads the completions, and offers what the table has: a command, its flags, and the words a flag takes.
+#[test]
+fn a_shell_completes_commands_flags_and_their_words() {
+    let script = said(&["completions", "bash"]);
+    let offers = |line: &[&str]| {
+        let words = line.iter().map(|w| format!("'{w}'")).collect::<Vec<_>>().join(" ");
+        let ask = format!(
+            "{script}\nCOMP_WORDS=({words}); COMP_CWORD={}; _spec_lang; echo \"${{COMPREPLY[*]}}\"",
+            line.len() - 1
+        );
+        let out = Command::new("bash").args(["--norc", "-c", &ask]).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{line:?}");
+        String::from_utf8(out.stdout).unwrap().trim_end().to_string()
+    };
+    assert_eq!(offers(&["spec-lang", "la"]), "land");
+    assert_eq!(offers(&["spec-lang", "test", "--wa"]), "--watch");
+    assert_eq!(offers(&["spec-lang", "test", "--on", "r"]), "rust ruby");
+    assert_eq!(offers(&["spec-lang", "test", "--seed", ""]), "", "the shell offers files");
+    assert_eq!(offers(&["spec-lang", "help", "comp"]), "completions");
 }

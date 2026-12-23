@@ -15,6 +15,33 @@ pub(crate) fn commit(dir: &Path, rev: &str) -> Result<String, String> {
     Ok(text(hash)?.trim().to_string())
 }
 
+/// The commit where the history of what is checked out left `rev`, a branch or a commit: what somebody else put into
+/// that branch since is no change of who works here.
+pub(crate) fn fork(dir: &Path, rev: &str) -> Result<String, String> {
+    let of = commit(dir, rev)?;
+    let base = ask(dir, ["merge-base", &of, "HEAD"], b"").map_err(|why| match why.is_empty() {
+        true => format!(
+            "`{rev}` and what is checked out have no commit in common here; a clone that is not deep enough has not \
+             all of them: `git fetch --unshallow`"
+        ),
+        false => why,
+    })?;
+    Ok(text(base)?.trim().to_string())
+}
+
+/// The trailers `key: ...` of the messages of the commits since `commit`, the first commit first, each with the short
+/// name of its commit.
+pub(crate) fn trailers(dir: &Path, commit: &str, key: &str) -> Result<Vec<(String, String)>, String> {
+    let format = format!("--format=%h%x1f%(trailers:key={key},valueonly,unfold,separator=%x1f)%x1e");
+    let log = text(ask(dir, ["log", "--reverse", &format, &format!("{commit}..HEAD")], b"")?)?;
+    let of = |entry: &str| {
+        let mut parts = entry.trim_start().split('\x1f');
+        let commit = parts.next().unwrap_or_default().to_string();
+        parts.filter(|said| !said.trim().is_empty()).map(|said| (commit.clone(), said.trim().to_string())).collect()
+    };
+    Ok(log.split('\x1e').flat_map(|entry| -> Vec<(String, String)> { of(entry) }).collect())
+}
+
 /// The files under `dir` that `wanted` picks by their path from it.
 pub(crate) fn files(
     dir: &Path,

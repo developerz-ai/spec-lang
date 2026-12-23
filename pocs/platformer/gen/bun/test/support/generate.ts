@@ -168,7 +168,10 @@ export class Draw implements Digits {
     if (type instanceof rt.IntType) return this.int();
     if (type instanceof rt.TextType) return this.text();
     if (type instanceof rt.OptionType) return end || rng.chance(1, 3) ? rt.none : rt.some(this.value(type.of));
-    if (type instanceof rt.ListType) return this.items(end, () => this.value(type.of));
+    if (type instanceof rt.ListType) {
+      const one = () => this.value(type.of);
+      return type.size === undefined ? this.items(end, one) : Array.from({ length: type.size }, one);
+    }
     if (type instanceof rt.SetType) {
       return rt.OrdSet.of(
         type.of,

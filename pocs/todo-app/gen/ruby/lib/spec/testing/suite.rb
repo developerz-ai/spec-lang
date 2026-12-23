@@ -180,14 +180,8 @@ module Spec
         end
       end
 
-      def law(name, mentions)
-        traced = @program.schedule ? ScheduledRun : LawRun
-        add(name, :law) do
-          law = @program.laws.find { |it| it.name == name }
-          run = (law.trace ? traced : ClaimRun).new(self, law, mentions)
-          run.extend(Paired) if law.beside
-          run.outcome
-        end
+      def law(name, mentions, given: [])
+        add(name, :law) { law_run(@program.laws.find { |law| law.name == name }, mentions, given).outcome }
       end
 
       # What run number `run` of a property or of a law over values draws for its parameters.
@@ -196,9 +190,37 @@ module Spec
         Spec.on(machine) { of.params.map { |param| generator.draw(param.type, param.labels) } }
       end
 
+      # A machine in the world that these items of a `@given` make, those of the test `of` or of a law.
+      def begin_at(items, of = nil)
+        at = machine
+        install(at, items, [of])
+        items.each do |item|
+          case item
+          when Answers then next
+          when SetState then set_state(at, item)
+          when Put then put_inside(at, item)
+          when Does then Spec.on(at, &item.call)
+          else start_from(at, item, parent_world(of, item.test))
+          end
+        end
+        at
+      rescue Ended
+        raise
+      rescue StandardError, SystemStackError => e
+        raise Ended.new(Testing.code_of(e), e.message)
+      end
+
       def machine = (@program.schedule ? Scheduler : Machine).new(@program, turns: TURNS)
 
       private
+
+      def law_run(law, mentions, given)
+        return ClaimRun.new(self, law, mentions) unless law.trace
+
+        run = (@program.schedule ? ScheduledRun : LawRun).new(self, law, mentions, given)
+        run.extend(Paired) if law.beside
+        run
+      end
 
       def add(name, kind, &run) = @checks << Check.new(name:, kind:, run:)
 
@@ -220,7 +242,7 @@ module Spec
       # One run of a test, from its `@given` world, in which the block gives its arguments. Raises Ended when it reached
       # no end; a refusal is an end.
       def run_test(test, digest)
-        at = given(test)
+        at = begin_at(test.given, test.name)
         Spec.on(at) do
           values = guarded do
             args = yield
@@ -278,30 +300,15 @@ module Spec
         ended
       end
 
-      def given(test)
-        at = machine
-        install(at, test)
-        test.given.each do |item|
-          case item
-          when Answers then next
-          when SetState then set_state(at, item)
-          when Put then put_inside(at, item)
-          when Does then Spec.on(at, &item.call)
-          else start_from(at, item, parent_world(test, item.test))
-          end
-        end
-        at
-      rescue Ended
-        raise
-      rescue StandardError, SystemStackError => e
-        raise Ended.new(Testing.code_of(e), e.message)
-      end
+      # The pretends of a `@given`: those of the tests that it names, then its own in their place, each at its start.
+      def install(at, items, met)
+        items.grep(After) do |item|
+          next if met.include?(item.test)
 
-      # The pretends of a test: those of the tests it starts from, then its own in their place, each at its start.
-      def install(at, test, met = [])
-        met << test.name
-        test.given.grep(After) { |item| install(at, @tests.fetch(item.test), met) unless met.include?(item.test) }
-        test.given.grep(Answers) do |item|
+          met << item.test
+          install(at, @tests.fetch(item.test).given, met)
+        end
+        items.grep(Answers) do |item|
           Spec.on(at) { at.install(@program.pretends.fetch(item.pretend), item.args.call) }
         end
       end
@@ -330,15 +337,15 @@ module Spec
         raise Ended.new("E-WORLD", "`#{item.test}` and an item of the `@given` before it leave different worlds")
       end
 
-      def parent_world(test, parent)
-        if @running.include?(parent) || parent == test.name
+      def parent_world(name, parent)
+        if @running.include?(parent) || parent == name
           raise Ended.new("E-TYPE-MISMATCH", "`@given` tests form a cycle")
         end
         unless @tests.fetch(parent).params.empty?
           raise Ended.new("E-TYPE-MISMATCH", "`@given` names a test with parameters; it has no one end world")
         end
 
-        @running.push(test.name)
+        @running.push(name)
         begin
           end_of(parent).first
         rescue Ended => e

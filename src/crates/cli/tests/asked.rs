@@ -1,13 +1,11 @@
-//! What `spec-lang test` can be asked besides whether all is well: some checks, many seeds, another language, again at
-//! every change.
+//! What `spec-lang test` can be asked besides whether all is well: some checks, many seeds, another language.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_wire::Json;
 use std::fs;
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 /// A directory of its own, with a program and a cache.
 struct Place(PathBuf);
@@ -139,46 +137,6 @@ echo '{"check":"main.ones","status":"pass","digest":"0000000000000000"}'"#;
     let (code, reply) = place.reply(&["ones", "--on", "ruby"]);
     assert_eq!((code, at(&reply, "result.on.same").as_int()), (Some(0), Some(1)), "a changed file is printed again");
     assert_eq!(fs::read_to_string(&suite).unwrap(), real);
-}
-
-#[test]
-fn again_at_every_change() {
-    let place = Place::new("watch", "test a = { assert 1 == 1; }");
-    let mut test = place.test(&["--watch", "--json"]).stdout(Stdio::piped()).spawn().unwrap();
-    let mut lines = BufReader::new(test.stdout.take().unwrap()).lines();
-    let mut next = || Json::parse(&lines.next().unwrap().unwrap()).unwrap();
-    assert_eq!(at(&next(), "ok").as_bool(), Some(true));
-    place.write("test a = { assert 1 == 2; }");
-    assert_eq!(at(&next(), "ok").as_bool(), Some(false));
-    place.write("test a = ");
-    assert_eq!(at(&next(), "result.stage").as_str(), Some("parse"));
-    place.write("test a = { assert 2 == 2; }");
-    assert_eq!(at(&next(), "ok").as_bool(), Some(true));
-    test.kill().unwrap();
-    test.wait().unwrap();
-}
-
-/// For whoever looks on: what is not green, and how many are.
-#[test]
-fn a_watch_leaves_out_what_passes() {
-    let place = Place::new("watch-text", "test a = { assert 1 == 2; }\ntest b = { assert 1 == 1; }");
-    let mut test = place.test(&["--watch"]).stdout(Stdio::piped()).spawn().unwrap();
-    let mut lines = BufReader::new(test.stdout.take().unwrap()).lines().map(Result::unwrap);
-    let mut round = || {
-        let mut said = String::new();
-        while !said.contains("blocked in") {
-            said += &(lines.next().unwrap() + "\n");
-        }
-        said
-    };
-    let first = round();
-    assert!(first.starts_with("  main\n    FAIL    test     a"), "{first}");
-    assert!(!first.contains("pass  ") && first.contains("2 checks: 1 passed, 1 failed"), "{first}");
-    place.write("test a = { assert 2 == 2; }\ntest b = { assert 1 == 1; }");
-    let second = round();
-    assert!(!second.contains("FAIL") && second.contains("2 checks: 2 passed"), "{second}");
-    test.kill().unwrap();
-    test.wait().unwrap();
 }
 
 /// Seats that count every member as an owner: too rare a mistake for one seed to be sure of.
