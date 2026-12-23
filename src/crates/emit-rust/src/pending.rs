@@ -8,6 +8,7 @@ use spec_lang_lir::pending::*;
 use spec_lang_lir::{CheckWhat, DTy, Given, Info, Lir, TypeDef};
 use std::collections::BTreeSet;
 
+#[rustfmt::skip] // One name a line, also when they would fit on one: scripts/corpus/pending.test.ts says why.
 pub const PENDING: &[Form] = &[
     conversions,
     data,

@@ -6,6 +6,7 @@ use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::pending::*;
 use spec_lang_lir::{Lir, walk};
 
+#[rustfmt::skip] // One name a line, also when they would fit on one: scripts/corpus/pending.test.ts says why.
 pub const PENDING: &[Form] = &[
     conversions,
     data,

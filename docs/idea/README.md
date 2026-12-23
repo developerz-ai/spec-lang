@@ -101,7 +101,6 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
 | `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)` | yes | world-given, world-clock |
-| `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)`; Ruby refuses them | yes | world-given, world-clock |
 | `@given` a pretend, told how to behave | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | an app in which something waits: each command does what fell due, `serve` stays; Rust, Ruby and C++ refuse it | yes | app-remind, app-offers, app-parcels |
@@ -117,7 +116,6 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `per:` of `@within`; `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-per, E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
 | `@retry` on a `task` | yes | world-retry |
 | `@idempotent`, on a `rule` and on a `task` | yes | world-idempotent, world-retry |
-| `@idempotent` | yes | world-idempotent, world-retry |
 | `run.attempt`, `run.due`, `run.key` of `jobs` in the body of a `task`; the engine runs them, the printers refuse them | yes | world-run-facts |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
@@ -140,7 +138,6 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `entries` of a `Map` | yes | map-entries |
 | `/` on `Int` | refused | E-OPEN/division |
 | `now()`, `clock.at`, `clock.advance` | yes | world-clock |
-| `now()`, `clock.at`, `clock.advance`; Ruby refuses them | yes | world-clock |
 | `Id[T]`, `Id(1)` in tests and constants | yes | types-ids |
 | `Id.fresh()` | yes | world-ids |
 | `random.token` | yes | world-token |

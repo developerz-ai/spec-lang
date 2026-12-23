@@ -1,6 +1,7 @@
 // How the queue merges tables: by their rows. Agents that add a row to one index each write in the same place, which is a
 // conflict for a merge by lines. Where that merge has one, and every line on all sides is a row, the rows are merged by
 // their first cell: what one side alone added, changed or took away is taken, and what both changed stays a conflict.
+// A row whose first cell both sides wrote anew is one of those: by its name alone it would be kept twice, saying two things.
 // A corpus program's `refused` is such a table too: each language takes its own line out.
 // So is a printer's list of the forms it does not print yet, in its `pending.rs`. There the place of a name says nothing, so
 // the list is merged as a whole and before the text around it: a name that one side moved is not lost and not kept twice.
@@ -35,10 +36,31 @@ function rows(lines: string[], path: string): Map<string, string> | undefined {
   return named;
 }
 
+/** The new rows of a side and the rows that both took away, by the last row before them that all three have. */
+function places(side: Iterable<string>, kept: Set<string>, wanted: (name: string) => boolean): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  let behind = "";
+  for (const name of side) {
+    if (kept.has(name)) behind = name;
+    else if (wanted(name)) found.set(behind, [...(found.get(behind) ?? []), name]);
+  }
+  return found;
+}
+
+/** Whether both sides took a row away and each put another in its place: one row, named anew in two ways. */
+function namedTwice(b: Map<string, string>, o: Map<string, string>, t: Map<string, string>): boolean {
+  const kept = new Set([...b.keys()].filter((name) => o.has(name) && t.has(name)));
+  const gone = places(b.keys(), kept, (name) => !o.has(name) && !t.has(name));
+  const our = places(o.keys(), kept, (name) => !b.has(name) && !t.has(name));
+  const their = places(t.keys(), kept, (name) => !b.has(name) && !o.has(name));
+  return [...gone.keys()].some((behind) => our.has(behind) && their.has(behind));
+}
+
 /** The rows of both sides; nothing when both changed one, or it is no table. */
 function mergeRows(base: string[], ours: string[], theirs: string[], path: string): string[] | undefined {
   const [b, o, t] = [rows(base, path), rows(ours, path), rows(theirs, path)];
   if (!b || !o || !t) return undefined;
+  if (!isPending(path) && namedTwice(b, o, t)) return undefined;
   // A row that only they have stands behind the one it stood behind, and behind what landed there before it.
   const order = [...o.keys()];
   let at = order.length;

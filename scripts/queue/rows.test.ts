@@ -49,6 +49,14 @@ describe("two sides of a table", () => {
     expect(merge([], ["| new | 8 |"], ["| new | 9 |"])).toBe(1);
   });
 
+  it("that name one row anew in two ways conflict: it would be kept twice, saying two things", () => {
+    const [none, ruby, ts] = ["| f; no printer | yes |", "| f; Ruby alone | yes |", "| f; TypeScript alone | yes |"];
+    expect(merge([x, none, y], [x, ruby, y], [x, ts, y])).toBe(1);
+    expect(merge([none], [ruby, a], [ts])).toBe(1);
+    expect(merge([x, none, y], [x, ruby, y], [x, ruby, y, b])).toEqual([x, ruby, y, b]);
+    expect(merge([x, none, y], [x, ruby, y], [x, none, "| y | 9 |"])).toEqual([x, ruby, "| y | 9 |"]);
+  });
+
   it("that change one row alike, or both take it away, agree", () => {
     expect(merge([x], ["| x | 9 |", a], ["| x | 9 |", b])).toEqual(["| x | 9 |", a, b]);
     expect(merge([x, y], [y, a], [y, b])).toEqual([y, a, b]);
