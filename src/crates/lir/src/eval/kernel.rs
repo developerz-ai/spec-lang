@@ -464,11 +464,17 @@ impl<'l> Machine<'l> {
         }
     }
 
-    /// What is drawn from here on begins at `seed`.
-    pub(super) fn words_from(&mut self, seed: u64) {
+    /// What is drawn from here on begins at `seed`, and identities are counted from `ids`.
+    pub(super) fn chance_from(&mut self, seed: u64, ids: u64) {
         if let Some(k) = self.kernel() {
             self.count(k, WORDS, |_| i128::from(seed));
+            self.count(k, IDS, |_| i128::from(ids));
         }
+    }
+
+    /// How many identities were made.
+    pub(super) fn ids(&mut self) -> u64 {
+        self.kernel().map_or(0, |k| u64::try_from(self.count(k, IDS, |n| n)).unwrap_or(0))
     }
 
     fn word(&mut self, k: &Kernel) -> u64 {

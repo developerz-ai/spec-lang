@@ -92,20 +92,50 @@ pub(crate) struct Beside {
 
 /// The chance of two runs that are compared: a call draws from a row of its own, which is given by the call and by how
 /// many like it came before. So what one organisation is answered does not hang on what the others did.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Chances {
     /// How often each call was made, as text.
     made: BTreeMap<String, u64>,
+    /// The number of each choice of either run, by what it is and how many like it came before, in the order they were
+    /// made, those of the first run first. Its identities are counted from there.
+    numbers: BTreeMap<(String, u64), u64>,
+    /// The number of the first.
+    from: u64,
+}
+
+/// How many identities one choice can make where two runs are compared.
+const IDS: u64 = 1 << 20;
+
+/// Where the chance of a choice begins.
+#[derive(Clone, Copy)]
+struct Row {
+    entropy: u64,
+    ids: u64,
 }
 
 impl Chances {
-    /// Where the numbers of `choice` begin in a world of `seed`.
-    fn of(&mut self, prog: &Program, seed: u64, choice: &Choice) -> u64 {
-        let Some(e) = choice.call() else { return choice.order };
-        let call = show(prog, &Value::Event(e.clone()));
-        let before = self.made.entry(call.clone()).or_default();
+    /// Of the runs that begin in `w`.
+    fn at(w: &World) -> Self {
+        Chances { made: BTreeMap::new(), numbers: BTreeMap::new(), from: w.flight.drawn.ids / IDS + 1 }
+    }
+
+    /// Of the run beside this one, which is over: what both do has one number.
+    fn beside(&self) -> Self {
+        Chances { made: BTreeMap::new(), ..self.clone() }
+    }
+
+    /// Where the chance of `choice` begins in a world of `seed`.
+    fn of(&mut self, prog: &Program, seed: u64, choice: &Choice) -> Row {
+        let what = match choice.call() {
+            Some(e) => show(prog, &Value::Event(e.clone())),
+            None => choice.order.to_string(),
+        };
+        let before = self.made.entry(what.clone()).or_default();
         *before += 1;
-        seed_for(seed, &call, *before - 1)
+        let like = *before - 1;
+        let entropy = if choice.call().is_some() { seed_for(seed, &what, like) } else { choice.order };
+        let next = self.from + self.numbers.len() as u64;
+        Row { entropy, ids: *self.numbers.entry((what, like)).or_insert(next) * IDS }
     }
 }
 
@@ -207,10 +237,15 @@ impl TraceRun {
     fn step(&mut self, ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: Choice) -> Result<bool, Diag> {
         let began = it.world.now;
         let chance = self.chances.as_mut().map(|chances| chances.of(ctx.prog, self.seed, &choice));
-        if let Some(chance) = chance {
-            Rc::make_mut(&mut it.world.flight).drawn.entropy = chance;
+        if let Some(Row { entropy, ids }) = chance {
+            let drawn = &mut Rc::make_mut(&mut it.world.flight).drawn;
+            (drawn.entropy, drawn.ids) = (entropy, ids);
         }
-        let done = perform(ctx, it, &choice);
+        let mut done = perform(ctx, it, &choice);
+        if chance.is_some_and(|row| it.world.flight.drawn.ids > row.ids + IDS) {
+            let what = format!("one call took more than {IDS} fresh ids, where two runs are compared");
+            done = Err(Diag::new(Severity::Error, "E-RUNTIME", what));
+        }
         for r in it.machine.log.take().into_iter().flatten() {
             self.steps.push((Rc::new(r.event), r.reply));
             self.worlds.push(r.after);
@@ -218,7 +253,7 @@ impl TraceRun {
         it.machine.log = Some(Vec::new());
         let done = done?;
         if done {
-            let drew = chance.filter(|chance| it.world.flight.drawn.entropy != *chance);
+            let drew = chance.map(|row| row.entropy).filter(|from| it.world.flight.drawn.entropy != *from);
             let (ties, wrong) = (std::mem::take(&mut it.machine.ties), std::mem::take(&mut it.machine.wrong));
             self.after.did(choice, self.steps.len(), Beside { by: it.world.now - began, ties, wrong, drew });
         }
@@ -305,7 +340,7 @@ impl TraceRun {
         self.prefix = std::mem::take(&mut self.steps);
         self.before = std::mem::take(&mut self.after);
         self.worlds = vec![it.world.clone()];
-        self.chances = moves.by_call.then(Chances::default);
+        self.chances = moves.by_call.then(|| Chances::at(&it.world));
     }
 }
 

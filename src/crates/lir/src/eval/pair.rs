@@ -8,7 +8,7 @@ use super::show::show;
 use super::trace::{TraceRun, random_event};
 use super::value::{Event, Value};
 use crate::program::Law;
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Severity};
 use spec_lang_world::beside::{Beside, places};
 use spec_lang_world::{Rng, seed_for};
 use std::collections::BTreeMap;
@@ -16,25 +16,48 @@ use std::rc::Rc;
 
 /// The chance of two runs that are compared: a call draws from a row of its own, which is given by the call and by how
 /// many like it came before. So what one caller is answered does not hang on what the others did.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug)]
 pub(super) struct Chances {
     /// Of the world of both.
     seed: u64,
     /// How often each call was made, as text.
     made: BTreeMap<String, u64>,
+    /// The number of each call of either run, in the order they were made, those of the first run first. Its identities
+    /// are counted from there.
+    numbers: BTreeMap<(String, u64), u64>,
+    /// The number of the first.
+    from: u64,
 }
 
+/// How many identities one call can make here.
+const IDS: u64 = 1 << 20;
+
 impl Chances {
-    pub(super) fn of(seed: u64) -> Self {
-        Chances { seed, made: BTreeMap::new() }
+    /// Of the runs that begin where `m` stands.
+    pub(super) fn at(m: &mut Machine<'_>, seed: u64) -> Self {
+        Chances { seed, made: BTreeMap::new(), numbers: BTreeMap::new(), from: m.ids() / IDS + 1 }
     }
 
-    /// Before `event` is called in `m`.
-    pub(super) fn begin<'l>(&mut self, m: &mut Machine<'l>, event: &Event<'l>) {
+    /// Of the run beside this one, which is over: a call that both make has one number.
+    fn beside(self) -> Self {
+        Chances { made: BTreeMap::new(), ..self }
+    }
+
+    /// `event` in `m`, as a step from outside.
+    pub(super) fn call<'l>(&mut self, m: &mut Machine<'l>, event: &Event<'l>) -> Result<(), Diag> {
         let call = show(m.lir, &Value::Event(Rc::new(event.clone())));
         let before = self.made.entry(call.clone()).or_default();
-        m.words_from(seed_for(self.seed, &call, *before));
+        let entropy = seed_for(self.seed, &call, *before);
+        let next = self.from + self.numbers.len() as u64;
+        let ids = *self.numbers.entry((call, *before)).or_insert(next) * IDS;
         *before += 1;
+        m.chance_from(entropy, ids);
+        m.happens(event).map_err(|h| halt_diag(h, m.lir))?;
+        if m.ids() > ids + IDS {
+            let what = format!("one call took more than {IDS} fresh ids, where two runs are compared");
+            return Err(Diag::new(Severity::Error, "E-RUNTIME", what));
+        }
+        Ok(())
     }
 }
 
@@ -63,8 +86,7 @@ impl<'l> Second<'l> {
             self.parted.get_or_insert(self.ends.len());
         }
         if let Some(event) = &second {
-            self.chances.begin(&mut self.m, event);
-            self.stopped = self.m.happens(event).err().map(|h| halt_diag(h, self.m.lir));
+            self.stopped = self.chances.call(&mut self.m, event).err();
         }
         let steps = self.m.around.traced.as_ref().map_or(0, |t| t.log.len());
         self.ends.push([done, steps]);
@@ -72,17 +94,17 @@ impl<'l> Second<'l> {
 }
 
 impl<'l> Pair<'l> {
-    /// The run beside `first` in `m`, a machine that stands where `first` began. `seed` is that of its world.
+    /// The run beside `first`, which had these `chances`, in `m`, a machine that stands where `first` began.
     pub(super) fn draw(
         ctx: &Ctx<'l>,
         rng: &mut Rng,
         law: &'l Law,
         first: &TraceRun<'l>,
         mut m: Machine<'l>,
-        seed: u64,
+        chances: Chances,
     ) -> Result<Self, Diag> {
         m.around.traced = Some(Traced::default());
-        let mut run = Second { m, chances: Chances::of(seed), stopped: None, ends: vec![[0, 0]], parted: None };
+        let mut run = Second { m, chances: chances.beside(), stopped: None, ends: vec![[0, 0]], parted: None };
         'run: for (at, place) in places(rng, first.steps.len()).into_iter().enumerate() {
             for _ in 0..place.own {
                 let own = random_event(ctx, &mut run.m, rng, &law.traced, &law.mentions)?;

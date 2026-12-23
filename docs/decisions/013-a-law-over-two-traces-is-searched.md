@@ -26,7 +26,7 @@ law isolated(a: Trace[bill | open], b: Trace[bill | open], o: Org) =
 | what `b` is | `a` from the same start, with one to four of its choices left out, changed in one argument, or others added between them |
 | why not two traces of their own | the left side of `implies` would nearly never hold: two histories drawn apart look alike to nobody |
 | where the law is asked | of the two as far as they had come after each choice, the start included, so of the empty pair too |
-| chance | a call draws the same numbers in both, whatever was called before it |
+| chance | a call draws the same numbers and makes the same fresh ids in both, whatever was called before it |
 | what the report says | `sampled(200 pairs of traces of up to 44 steps, the premise held of 195, 100 from lawful worlds)`. The premise is counted only once the two have parted: a run is always like itself. Held of none, it is `E-VACUOUS` |
 | what is shown | the two side by side, shrunk together until what is left of the difference is what it takes, and a test for each |
 | other rules in `b` than in `a` | refused with `E-TYPE-MISMATCH`, which names the rule; so is a third trace |

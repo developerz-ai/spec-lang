@@ -152,6 +152,31 @@ fn what_others_draw_changes_no_draw() {
     assert!(c.trace.iter().any(|line| line.contains("random.seed(")), "{:?}", c.trace);
 }
 
+/// `Id.fresh()` counts what a world has made, so with one count for all the ids of one would tell how many the others took.
+#[test]
+fn a_fresh_id_is_the_same_in_both_runs_and_no_other_is_it() {
+    let desk = "
+        type Row(by: 1..=3);
+        state rows: Map[Id[Row], Row];
+        @uses(rows.write, random.read)
+        rule make(by: 1..=3, twice: Bool) -> Id[Row] = {
+          let id = Id.fresh();
+          rows[id] = Row(by);
+          if twice { rows[Id.fresh()] = Row(by); }
+          return id;
+        }
+        law own_ids(a: Trace[make], b: Trace[make], o: 1..=3) =
+          a.steps.filter(it.event.by == o).map(it.event) == b.steps.filter(it.event.by == o).map(it.event) implies
+          a.steps.filter(it.event.by == o).map(it.reply) == b.steps.filter(it.event.by == o).map(it.reply);
+        law none_twice(a: Trace[make], b: Trace[make]) =
+          a.steps.all(s => s.after.rows.size == s.before.rows.size + (if s.event.twice then 2 else 1)) and
+          b.steps.all(s => s.after.rows.size == s.before.rows.size + (if s.event.twice then 2 else 1));";
+    for c in run_all(&program(desk), Config::default()).checks {
+        assert_eq!(c.status, Status::Pass, "{}: {:?}", c.decl, c.diag);
+        assert_eq!(pairs(&c).0, 200);
+    }
+}
+
 /// What was kept of a counterexample says the same again, and nothing once the program is mended.
 #[test]
 fn a_kept_pair_is_tried_again() {

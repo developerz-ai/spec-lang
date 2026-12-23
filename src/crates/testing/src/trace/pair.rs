@@ -2,7 +2,7 @@
 //! between them. Two traces drawn apart from each other hardly ever look alike to anybody, and what a law over two of
 //! them asks begins with that.
 
-use super::{Choice, Moves, Next, TraceRun, lead, next, random_event, traced};
+use super::{Chances, Choice, Moves, Next, TraceRun, lead, next, random_event, traced};
 use crate::owned;
 use crate::scenario::Ctx;
 use spec_lang_diag::Diag;
@@ -53,12 +53,13 @@ impl Reached {
 }
 
 impl Pair {
-    /// Two runs that stand in one world, and the interpreter the second goes on in.
+    /// A run and one that stands where it began, and the interpreter this one goes on in.
     fn beside<'p>(ctx: &Ctx<'p>, moves: &Moves, first: TraceRun) -> Result<(Pair, Interp<'p>), Diag> {
         let mut it = traced(ctx, moves, &None, first.seed)?;
         it.world = first.worlds.first().cloned().unwrap_or_default();
         let mut second = TraceRun { start: first.start.clone(), seed: first.seed, ..TraceRun::default() };
         second.starts(&mut it, moves);
+        second.chances = first.chances.as_ref().map(Chances::beside);
         Ok((Pair { first, second, turns: Vec::new(), ends: Vec::new() }, it))
     }
 
@@ -101,14 +102,17 @@ impl Pair {
         prefix: &[Choice],
         turns: &[Turn],
     ) -> Result<Pair, Diag> {
-        let (first, mut it) = lead(ctx, moves, start, seed, None, prefix)?;
-        let (mut pair, mut beside) = Pair::beside(ctx, moves, first)?;
+        let (mut first, mut it) = lead(ctx, moves, start, seed, None, prefix)?;
+        let mut ends = Vec::new();
         for turn in turns {
             if let Some(c) = &turn.first {
-                pair.first.step(ctx, &mut it, c.clone())?;
+                first.step(ctx, &mut it, c.clone())?;
             }
-            let done = Reached::of(&pair.first);
-            pair.turn(ctx, &mut beside, turn.clone(), done);
+            ends.push(Reached::of(&first));
+        }
+        let (mut pair, mut it) = Pair::beside(ctx, moves, first)?;
+        for (turn, done) in turns.iter().zip(ends) {
+            pair.turn(ctx, &mut it, turn.clone(), done);
             if let Some(d) = pair.second.stopped {
                 return Err(d);
             }

@@ -80,7 +80,7 @@ pub(super) fn generate<'l>(
     }
     m.around.traced = Some(Traced { fires: law.fires.clone(), lossy: Some(law.crash), ..Traced::default() });
     let mut run = TraceRun { lawful_start, start: m.seen(), steps: Vec::new(), stopped: None };
-    let mut compared = law.beside.map(|_| (m.fork(), Chances::of(seed)));
+    let mut compared = law.beside.map(|_| (m.fork(), Chances::at(&mut m, seed)));
     for _ in 0..ctx.cfg.steps {
         match next(ctx, &mut m, rng, law, compared.as_mut().map(|(_, chances)| chances)) {
             Ok(true) => {}
@@ -92,7 +92,7 @@ pub(super) fn generate<'l>(
         }
     }
     run.steps = m.around.traced.take().unwrap_or_default().log;
-    let pair = compared.map(|(m, _)| Pair::draw(ctx, rng, law, &run, m, seed)).transpose()?;
+    let pair = compared.map(|(m, chances)| Pair::draw(ctx, rng, law, &run, m, chances)).transpose()?;
     Ok((run, pair))
 }
 
@@ -131,10 +131,10 @@ fn next<'l>(
     let Some(kind) = choice::draw(rng, &view) else { return Ok(false) };
     if kind == Kind::Call {
         let event = random_event(ctx, m, rng, &law.traced, &law.mentions)?;
-        if let Some(chances) = chances {
-            chances.begin(m, &event);
+        match chances {
+            Some(chances) => chances.call(m, &event)?,
+            None => drawing(m, rng, |m| m.happens(&event)).map_err(stopped)?,
         }
-        drawing(m, rng, |m| m.happens(&event)).map_err(stopped)?;
         return Ok(true);
     }
     let how_far = match kind {

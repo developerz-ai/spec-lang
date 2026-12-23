@@ -770,7 +770,7 @@ What falls outside it is one drawn inside. Of `lo..<hi` the last one is the `Flo
 
 A **turn** is a call of the first run with what the second does there, or a call that only the second makes. The law is asked at the start and after each turn, of the two as far as they had come: never `whole_decides`. What is asked before the turn at which the two part first counts for no premise, for a run is always like itself. A second run that stopped ends the check as a first one does.
 
-**Chance.** From its start on, a call of either run draws from a row of its own: before it, what `random` draws from is set to `seed_for(<the seed of the world>, <the call, as `show` prints it>, k)`, where `k` counts the calls like it that the run has made. So the numbers of one caller do not hang on what the others did.
+**Chance.** From its start on, a call of either run draws from a row of its own: before it, what `random` draws from is set to `seed_for(<the seed of the world>, <the call, as `show` prints it>, k)`, where `k` counts the calls like it that the run has made. And `ids`, what `Id.fresh()` counts, is set to `(f + j) * 2^20`: `j` is the number of this pair of call and `k` among those that the first run made, in its order from 0, then those that the second run added to them; `f` is 1 more than `ids` at the start, over `2^20`, rounded down. A call that takes more than `2^20` stops `E-RUNTIME`. So the numbers and the identities of one caller do not hang on what the others did.
 
 The digest has the steps of the first run and its last world, those of the second, then the sets.
 
