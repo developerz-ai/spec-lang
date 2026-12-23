@@ -51,6 +51,7 @@ fn a_seed_draws_what_another_program_says() {
 #[test]
 fn so_do_lengths_of_time() {
     agree(drawn!("draws-of-time"));
+    agree(drawn!("draws-of-tokens"));
 }
 
 #[test]

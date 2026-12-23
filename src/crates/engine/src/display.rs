@@ -47,7 +47,7 @@ fn text(n: &Names<'_>, v: &Value) -> String {
 /// A value as `"{x}"` prints it: text raw, anything else as [`show`].
 pub fn interpolate(p: &Program, v: &Value) -> String {
     match v {
-        Value::Text(t) => t.to_string(),
+        Value::Text(t) | Value::Token(t) => t.to_string(),
         _ => show(p, v),
     }
 }
@@ -80,9 +80,12 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
         }
         Value::Word(w, n) => out.push_str(&format!("{n}{}", w.name())),
         Value::Bytes(b) => out.push_str(&quote_bytes(b)),
-        Value::Date(_) | Value::Url(_) | Value::Token(_) | Value::Regex(_) => {
-            out.push_str(&format!("<{}>", literal(v)))
+        Value::Token(t) => {
+            out.push_str("Token(");
+            quote(t, out);
+            out.push(')');
         }
+        Value::Date(_) | Value::Url(_) | Value::Regex(_) => out.push_str(&format!("<{}>", literal(v))),
         Value::Group(xs) => list(xs.iter().map(|(name, x)| format!("{name}: {}", show(x))), "all(", ")", out),
         Value::List(xs) | Value::Array(xs) => list(xs.iter().map(show), "[", "]", out),
         Value::Set(xs) => list(xs.iter().map(show), "Set(", ")", out),
@@ -150,7 +153,6 @@ fn literal(v: &Value) -> &'static str {
         Value::Word(w, _) => w.name(),
         Value::Date(_) => "Date",
         Value::Url(_) => "Url",
-        Value::Token(_) => "Token",
         Value::Regex(_) => "Regex",
         _ => "number",
     }

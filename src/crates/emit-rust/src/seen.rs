@@ -132,16 +132,11 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
         | DTy::Float
         | DTy::Qty(..)
         | DTy::Between { .. }
-        | DTy::FloatRange { .. } => {}
-        DTy::Id(_)
-        | DTy::Date
-        | DTy::Url
-        | DTy::Token
-        | DTy::Regex
-        | DTy::Bytes
-        | DTy::Data
-        | DTy::Len { .. }
-        | DTy::Func(..) => out.push(UNPRINTED.into()),
+        | DTy::FloatRange { .. }
+        | DTy::Token => {}
+        DTy::Id(_) | DTy::Date | DTy::Url | DTy::Regex | DTy::Bytes | DTy::Data | DTy::Len { .. } | DTy::Func(..) => {
+            out.push(UNPRINTED.into())
+        }
     }
     out.join(" ")
 }

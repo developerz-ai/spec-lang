@@ -12,7 +12,7 @@ type Sale(price: Money[USD], at: Time);
 const values = (
   (true, 7, -7, "a\"b"),
   (90s, 1.50, 19.90USD, 0.1[m], 9.81[m/s^2]),
-  (200u8, -5i64, b"", b"a\x00\xff"),
+  (200u8, -5i64, b"", b"a\x00\xff", Token("t\"1")),
   ([b"b", b"a"], Set(1u16, 2u16), Map(b"k" -> 1)),
   (Sale(price: 0.99USD, at: 1ms), 1..=5),
 );

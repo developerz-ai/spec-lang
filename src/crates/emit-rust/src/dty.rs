@@ -202,7 +202,7 @@ fn is_recursive(cx: &Cx<'_>, d: &DTy) -> bool {
 /// the others every value comes soon, or what they hold is drawn again.
 pub fn repeats(cx: &Cx<'_>, d: &DTy) -> bool {
     match d {
-        DTy::Text | DTy::Where(..) => true,
+        DTy::Text | DTy::Token | DTy::Where(..) => true,
         _ if Number::of(d).is_some() => true,
         DTy::Named(t) => match &cx.lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(cx, of),
@@ -340,6 +340,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
         DTy::Unit => "()".into(),
         DTy::Bool => "draw.rng.chance(1, 2)".into(),
         DTy::Text => "draw.text()".into(),
+        DTy::Token => Fx::new(cx, None, false).named(Code::val("draw.text()"), &LTy::Token).text,
         DTy::Option(x) => {
             let some = draw(cx, x);
             let ended = if lir.holds_recursive(d) { "draw.ended() || " } else { "" };
@@ -413,7 +414,6 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
         DTy::Id(_)
         | DTy::Date
         | DTy::Url
-        | DTy::Token
         | DTy::Regex
         | DTy::Bytes
         | DTy::Data

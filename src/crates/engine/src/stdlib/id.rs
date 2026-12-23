@@ -15,7 +15,10 @@ impl Interp<'_> {
     }
 
     /// `Token("t1")`.
-    pub(crate) fn token_of(&mut self, _args: Vec<Option<Value>>, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "`Token(..)`"))
+    pub(crate) fn token_of(&mut self, args: Vec<Option<Value>>, span: Span) -> Halted<Value> {
+        match args.as_slice() {
+            [Some(Value::Text(t))] => Ok(Value::Token(t.clone())),
+            _ => Err(Halt::unsupported(span, "`Token(..)` of this value")),
+        }
     }
 }

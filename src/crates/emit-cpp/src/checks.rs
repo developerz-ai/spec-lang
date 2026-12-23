@@ -49,6 +49,7 @@ impl<'g, 'a> Gens<'g, 'a> {
             DTy::Unit => "return rt::unit;".into(),
             DTy::Bool => "return g.rng.chance(1, 2);".into(),
             DTy::Text => "return g.text();".into(),
+            DTy::Token => "return rt::Token{g.text()};".into(),
             DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => format!("return {};", number(d, None).s),
             DTy::Time | DTy::Decimal { .. } | DTy::Exact | DTy::Float => format!("return {};", number(d, None).s),
             DTy::Between { .. } | DTy::FloatRange { .. } => format!("return {};", number(d, None).s),
@@ -120,7 +121,6 @@ impl<'g, 'a> Gens<'g, 'a> {
             DTy::Id(_)
             | DTy::Date
             | DTy::Url
-            | DTy::Token
             | DTy::Regex
             | DTy::Bytes
             | DTy::Data

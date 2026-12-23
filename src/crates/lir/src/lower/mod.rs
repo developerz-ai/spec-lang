@@ -298,6 +298,7 @@ impl<'p> Lowerer<'p> {
             Ty::Text => DTy::Text,
             Ty::Time => DTy::Time,
             Ty::Bytes => DTy::Bytes,
+            Ty::Token => DTy::Token,
             Ty::Float => DTy::Float,
             Ty::Word(w) => DTy::Word(*w),
             Ty::Decimal(_) => number::digits(t).map_or(DTy::Exact, |scale| DTy::Decimal { scale }),
@@ -334,7 +335,6 @@ impl<'p> Lowerer<'p> {
             Ty::Regex
             | Ty::Url
             | Ty::Date
-            | Ty::Token
             | Ty::Data
             | Ty::Id(_)
             | Ty::RangeOf(_)

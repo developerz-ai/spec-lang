@@ -19,22 +19,20 @@ use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
 impl Lowerer {
-    /// `Id(1)`, in tests and constants. A program asks the world for one: `Id.fresh()`.
-    fn lower_id(&mut self, cx: &mut Cx, args: &[ast::Arg], span: Span) -> R<Expr> {
-        if !matches!(cx.body, BodyKind::Test | BodyKind::Value) {
-            return Err(IrError::error(
-                "E-EFFECT-KIND",
-                span,
-                "`Id(..)` makes an id up: only a test or a constant may",
-            )
-            .with_note("take it as a parameter, or from a `state`"));
-        }
-        slots_of(&["n"], written(args))?;
-        let [n] = args else {
-            return Err(IrError::error("E-TYPE-ARITY", span, "`Id(..)` takes one number: `Id(1)`"));
+    /// `Id(1)`, `Token("t1")`, in tests and constants. A program asks the world for one: `Id.fresh()`, `random.token()`.
+    fn lower_made(&mut self, cx: &mut Cx, callee: Callee, args: &[ast::Arg], span: Span) -> R<Expr> {
+        let (makes, param, takes) = match callee {
+            Callee::Id => ("`Id(..)` makes an id up", "n", "`Id(..)` takes one number: `Id(1)`"),
+            _ => ("`Token(..)` makes a token up", "text", "`Token(..)` takes one text: `Token(\"t1\")`"),
         };
-        let args = Args::positional(vec![self.lower_expr(cx, &n.value)?]);
-        Ok(Expr::new(ExprKind::Call { callee: Callee::Id, targs: Vec::new(), args }, span))
+        if !matches!(cx.body, BodyKind::Test | BodyKind::Value) {
+            let d = IrError::error("E-EFFECT-KIND", span, format!("{makes}: only a test or a constant may"));
+            return Err(d.with_note("take it as a parameter, or from a `state`"));
+        }
+        slots_of(&[param], written(args))?;
+        let [x] = args else { return Err(IrError::error("E-TYPE-ARITY", span, takes)) };
+        let args = Args::positional(vec![self.lower_expr(cx, &x.value)?]);
+        Ok(Expr::new(ExprKind::Call { callee, targs: Vec::new(), args }, span))
     }
 
     pub(super) fn lower_call(&mut self, cx: &mut Cx, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> R<Expr> {
@@ -61,11 +59,12 @@ impl Lowerer {
                     let args = self.lower_positional(cx, args)?;
                     return Ok(Expr::new(ExprKind::CallValue { callee: f, args }, span));
                 }
+                Ok(Named::Core(Core::Token)) => return self.lower_made(cx, Callee::Token, args, span),
                 Ok(Named::Core(Core::Set)) => {
                     return Ok(Expr::new(ExprKind::SetOf(self.lower_positional(cx, args)?), span));
                 }
                 Ok(Named::Core(Core::Map)) => return self.lower_map(cx, args, span),
-                Ok(Named::Core(Core::Id)) => return self.lower_id(cx, args, span),
+                Ok(Named::Core(Core::Id)) => return self.lower_made(cx, Callee::Id, args, span),
                 Ok(Named::Core(k @ (Core::Some | Core::Ok | Core::Err))) => {
                     return self.bound_call(cx, self.core_variant(k), args, span);
                 }

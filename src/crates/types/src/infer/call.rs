@@ -66,7 +66,12 @@ impl<'p> Body<'_, 'p> {
                 self.args(args, params("of_bytes", row.unwrap_or_default()), &[], span);
                 Type::Word(word)
             }
-            Callee::Token => self.unsupported(span, callee.form()),
+            Callee::Token => {
+                for text in args.iter().flatten() {
+                    self.check(text, &Type::Text, Why::Argument { name: "text", of: "Token" });
+                }
+                Type::Token
+            }
             Callee::Id => {
                 args.iter()
                     .flatten()

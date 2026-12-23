@@ -149,7 +149,7 @@ export class Seen {
   /** A value alone, not what it holds. */
   add(type: rt.Type, v: unknown): void {
     if (type instanceof rt.IntType) push(this.numbers, "ints", v);
-    else if (type instanceof rt.TextType) this.text.push(v as string);
+    else if (type === rt.text) this.text.push(v as string);
     else {
       const drawing = this.repeats.drawings.find((d) => d.draws(type));
       const number = drawing?.number(type, v);

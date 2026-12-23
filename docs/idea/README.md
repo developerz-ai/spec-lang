@@ -126,7 +126,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `Float`, `sqrt` | yes | num-float |
 | `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps | yes | num-words |
 | `Bytes`, `b"a\x00"`, `b[i]`, `x.to_bytes(little)`, `u16.of_bytes(b, big)` | yes | num-bytes |
-| `Token` | refused | E-NAME-UNKNOWN/type-token |
+| `Token`, `Token("t1")` in tests and constants | yes | types-token, draws-of-tokens |
 | `Replicated[T, how]` | refused | E-NAME-UNKNOWN/type-replicated |
 | **Expressions** | | |
 | `if`, `match`, `and or not implies`, chained comparison, `in` | yes | f02-sums, f20-conditions-logic |

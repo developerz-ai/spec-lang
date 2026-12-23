@@ -1,5 +1,5 @@
 //! What a seed draws is a promise: every counterexample in a report, a document or an issue names a seed, and every side
-//! draws the same values (`crates/lir/README.md`, Generation). Three programs of `src/corpus` have checks that between
+//! draws the same values (`crates/lir/README.md`, Generation). Four programs of `src/corpus` have checks that between
 //! them take every way a value is drawn, and what each of their runs and traces saw as digests that another program worked
 //! out. The judge holds the printed runners to the engine's; `lir/tests/digest.rs` the evaluator.
 
@@ -42,6 +42,11 @@ fn so_do_those_of_lengths_of_time() {
 #[test]
 fn so_do_those_of_every_other_number() {
     agree(drawn!("draws-of-numbers"), 4);
+}
+
+#[test]
+fn so_do_those_of_tokens() {
+    agree(drawn!("draws-of-tokens"), 4);
 }
 
 /// A law over values draws what a test of its name with its parameters draws. Without a state both see those alone.

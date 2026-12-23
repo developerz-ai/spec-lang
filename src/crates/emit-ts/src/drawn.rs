@@ -93,7 +93,6 @@ fn rare(plan: &Plan<'_>, t: &DTy, seen: &mut BTreeSet<TypeId>, found: &mut Vec<R
         DTy::Id(_) => Rare::Undrawn("Id"),
         DTy::Date => Rare::Undrawn("Date"),
         DTy::Url => Rare::Undrawn("Url"),
-        DTy::Token => Rare::Undrawn("Token"),
         DTy::Regex => Rare::Undrawn("Regex"),
         DTy::Bytes => Rare::Undrawn("Bytes"),
         DTy::Data => Rare::Undrawn("Data"),

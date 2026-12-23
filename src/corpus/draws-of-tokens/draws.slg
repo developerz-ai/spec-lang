@@ -1,0 +1,32 @@
+// draws-of-tokens pins: a `Token` is drawn as a `Text` is, one that is there at a `Token` comes again, and one that stands
+// at a `Text` is none. `digests.tsv` has what each check sees from `tokens.py`, which shares no code with any side.
+
+type Status = Pending | Used;
+type Invite(email: Text, token: Token, status: Status = Pending);
+
+state invites: Map[1..=3, Invite];
+state seats: Set[Text];
+
+@guard(not (id in invites) else Taken)
+rule invite(id: 1..=3, email: Text, token: Token) = {
+  invites[id] = Invite(email, token);
+}
+
+@guard(id in invites and invites[id].token == token else NotFound)
+@guard(invites[id].status == Pending else Gone)
+rule accept(id: 1..=3, token: Token) = {
+  invites[id].status = Used;
+  seats.insert(invites[id].email);
+}
+
+test a_token_is_itself(t: Token, u: Token) = {
+  assert t == t;
+  assert (t == u) == ("{t}" == "{u}");
+}
+
+law only_an_invited_one_sits(t: Trace[invite | accept]) =
+  t.states.all(w => w.seats.all(s => w.invites.values.any(i => i.email == s)));
+
+law a_used_one_stays_used(t: Trace[invite | accept]) =
+  t.steps.all(s => s.before.invites.keys.all(k => s.before.invites[k].status == Used implies
+    s.after.invites[k].status == Used));

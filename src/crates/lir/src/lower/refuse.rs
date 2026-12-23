@@ -80,6 +80,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Text
         | Ty::Time
         | Ty::Bytes
+        | Ty::Token
         | Ty::Float
         | Ty::Word(_)
         | Ty::Decimal(_)
@@ -98,7 +99,6 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         Ty::Regex
         | Ty::Url
         | Ty::Date
-        | Ty::Token
         | Ty::Data
         | Ty::Id(_)
         | Ty::RangeOf(_)

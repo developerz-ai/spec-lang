@@ -45,7 +45,6 @@ fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static s
         DTy::Id(_) => Some("Id"),
         DTy::Date => Some("Date"),
         DTy::Url => Some("Url"),
-        DTy::Token => Some("Token"),
         DTy::Regex => Some("Regex"),
         DTy::Bytes => Some("Bytes"),
         DTy::Data => Some("Data"),

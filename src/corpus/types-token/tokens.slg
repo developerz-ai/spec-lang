@@ -1,0 +1,51 @@
+// types-token pins: `Token`. Made of a text in tests and constants, kept in a state and in a record, given as a parameter,
+// compared, read in a text, a key of a map; an invitation that takes the right one once and says the same of a wrong one
+// as of none. `draws-of-tokens` draws them.
+
+type Status = Pending | Used;
+type Invite(email: Text, token: Token, status: Status = Pending);
+
+const guess: Token = Token("guess");
+
+state invites: Map[Int, Invite];
+state seats: Set[Text];
+
+@guard(not (id in invites) else Taken)
+rule invite(id: 1..=3, email: Text, token: Token) = {
+  invites[id] = Invite(email, token);
+}
+
+@why("a wrong token and a missing invite give the same answer")
+@guard(id in invites and invites[id].token == token else NotFound)
+@guard(invites[id].status == Pending else Gone)
+rule accept(id: Int, token: Token) = {
+  invites[id].status = Used;
+  seats.insert(invites[id].email);
+}
+
+@given(invites -> Map(1 -> Invite("ana@example.com", token: Token("t1"))))
+test the_right_one_works_once = {
+  accept(1, token: Token("t1"));
+  assert seats == Set("ana@example.com");
+  accept(1, token: Token("t1")) -> fail Gone;
+}
+
+@given(invites -> Map(1 -> Invite("ana@example.com", token: Token("t1"))))
+test a_wrong_one_looks_like_none = {
+  accept(1, token: guess) -> fail NotFound;
+  accept(2, token: Token("t1")) -> fail NotFound;
+  assert seats == Set() and invites[1].status == Pending;
+}
+
+test text_and_source_are_two_ways_to_write_it = {
+  let t = Token("a\"b\{c}");
+  assert "{t}" == "a\"b\{c}";
+  assert "{[t]}" == "[Token(\"a\\\"b\\\{c}\")]";
+}
+
+test equal_is_equal_text = {
+  assert Token("a") == Token("a") and Token("a") != Token("A") and Token("") != Token(" ");
+  assert Set(Token("b"), Token("a"), Token("b")).size == 2;
+  assert Map(Token("a") -> 1)[Token("a")] == 1;
+  assert Some(guess) == Some(Token("guess"));
+}

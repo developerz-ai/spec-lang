@@ -17,7 +17,7 @@ use std::fmt::Write;
 /// the others every value comes soon, or what they hold is drawn again.
 pub fn repeats(g: &Gen<'_>, d: &DTy) -> bool {
     match d {
-        DTy::Text | DTy::Where(..) => true,
+        DTy::Text | DTy::Token | DTy::Where(..) => true,
         DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => true,
         DTy::Time | DTy::Decimal { .. } | DTy::Exact | DTy::Float => true,
         DTy::Between { .. } | DTy::FloatRange { .. } => true,
@@ -138,6 +138,7 @@ impl<'g, 'a> Sees<'g, 'a> {
             DTy::Between { .. } | DTy::FloatRange { .. } => self.note(d),
             // What the kernel holds is in nobody's reach.
             DTy::Unit | DTy::Bool | DTy::Trace(_) | DTy::Unchecked(_) => String::new(),
+            DTy::Token => String::new(),
             DTy::Where(x, _) => self.call(x, "value"),
             DTy::Option(x) => match self.call(x, "*value") {
                 none if none.is_empty() => none,
@@ -172,7 +173,6 @@ impl<'g, 'a> Sees<'g, 'a> {
             DTy::Id(_)
             | DTy::Date
             | DTy::Url
-            | DTy::Token
             | DTy::Regex
             | DTy::Bytes
             | DTy::Data

@@ -249,7 +249,7 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `net.drop(n: Int, leg: Leg = reply)` | test | loses the next `n`; `request` **new** |
 | `net.duplicate(n: Int)` | test | **new**; delivers the next `n` twice |
 | `random.int(r: Range) -> Int` | `random.read` | |
-| `random.token() -> Token` | `random.read` | unguessable in software, seeded in tests. A `Token` prints as text; `Token("t1")` builds one in tests |
+| `random.token() -> Token` | `random.read` | unguessable in software, seeded in tests. A `Token` has `==` and no order, and prints as text; `Token("t1")` builds one in tests and constants |
 | `random.seed(n: Int)` | test | **new** |
 | `store.conflict(n: Int)` | test | **new**; the next `n` commits lose a race and rerun |
 | `crash()` | test | **new**; stop and restart here; in a `Trace`, anywhere |

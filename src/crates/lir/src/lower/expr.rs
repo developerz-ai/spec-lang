@@ -353,7 +353,11 @@ impl<'p> Code<'_, 'p> {
             Callee::Word(w) => self.of_word(w, false, args, span)?,
             Callee::OnType(w, ir::OnType::Wrap) => self.of_word(w, true, args, span)?,
             Callee::OnType(w, ir::OnType::OfBytes) => self.of_bytes(w, args, span)?.kind,
-            Callee::Id | Callee::Token => {
+            Callee::Token => match &args[..] {
+                [Some(text)] => ExprKind::Cast(self.boxed(text)?),
+                _ => return Err(self.unsupported(span, callee.form())),
+            },
+            Callee::Id => {
                 return Err(self.unsupported(span, callee.form()));
             }
         })
