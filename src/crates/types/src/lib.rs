@@ -20,7 +20,7 @@ mod ty;
 
 pub use oblige::{Fact, Goal, ObKind, Obligation};
 pub use offer::{Offer, members_of};
-pub use settle::settle;
+pub use settle::{Owned, settle, settle_owned};
 pub use ty::{Type, TypeArg, arg, erase};
 
 use spec_lang_diag::Diag;

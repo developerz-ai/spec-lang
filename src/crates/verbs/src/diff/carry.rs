@@ -145,7 +145,12 @@ impl<'p> Shapes<'p> {
                 }
             }
         }
-        Ok(World::new(states))
+        let mut world = World::new(states);
+        for (ty, owned) in w.live.iter() {
+            let to = self.pairs.type_of(from, *ty).ok_or_else(|| self.no_type(from, *ty))?;
+            owned.iter().try_for_each(|v| self.carry(from, v).map(|v| world.owns(to, v)))?;
+        }
+        Ok(world)
     }
 
     /// `Option` and `Result`, which every program has alike.

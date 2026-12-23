@@ -1,0 +1,1 @@
+app Crate(start: rule, others: [rule] = []);

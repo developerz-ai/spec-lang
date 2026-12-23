@@ -102,6 +102,15 @@ pub(crate) fn made(it: &mut Interp<'_>, to: DeclRef, args: Vec<Option<Value>>) -
             Err(h) => return Some(halted(it, h)),
         }
     }
+    if let DeclRef::Rule(_) = to {
+        let own = params.iter().zip(&bound).filter(|(x, _)| x.mode == Mode::Own);
+        for (ty, v) in own.filter_map(|(x, v)| if let Ty::Named(ty, _) = x.ty { Some((ty, v)) } else { None }) {
+            // Whoever calls it owns what it hands on.
+            if !it.world.live.get(&ty).is_some_and(|live| live.contains(v)) {
+                it.world.owns(ty, v.clone());
+            }
+        }
+    }
     let gave = match to {
         DeclRef::Fn(f) => it.call_fn(f, &[], bound.into_iter().map(Some).collect()).map(Gave::Ok),
         // A step of a trace only starts it: what it gives is the reply to a test.

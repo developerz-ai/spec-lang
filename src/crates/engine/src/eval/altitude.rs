@@ -1,10 +1,11 @@
 //! What only a `machine` body may say (card, Machine altitude), and what a test says of a device.
 
-use super::Env;
+use super::{Env, runtime};
+use crate::display::show;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
-use spec_lang_ir::{AtomicOp, DevOp, DeviceId, Expr, Order, Place, Take, TypeId};
+use spec_lang_ir::{AtomicOp, DevOp, DeviceId, Expr, Name, Order, Place, Take, TypeId};
 use spec_lang_syntax::Span;
 
 impl Interp<'_> {
@@ -16,14 +17,23 @@ impl Interp<'_> {
         self.read(root, &keys, place.span)
     }
 
-    /// A use of a local that owns its value: after it the local holds nothing.
-    pub(super) fn take(&mut self, _env: &mut Env, _name: &str, _how: Take, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "a use of an owned value"))
+    /// A use of a local that owns its value, which the checker allows once. Handed on, the value lives on.
+    pub(super) fn take(&mut self, env: &mut Env, name: Name, how: Take, span: Span) -> Halted<Value> {
+        let v = env.get(name).cloned().ok_or_else(|| runtime(span, format!("`{name}` has no value")))?;
+        if let Take::Consume(ty) = how
+            && !self.world.ends(ty, &v)
+        {
+            return Err(runtime(span, format!("`{name}` ends a value that nobody owns")));
+        }
+        Ok(v)
     }
 
-    /// A plain value becomes the one owned value of its type with that content.
-    pub(super) fn mint(&mut self, _env: &mut Env, _ty: TypeId, _value: &Expr, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "a value that becomes owned"))
+    /// A plain value becomes an owned one of its type. Another with the same content may live: that nobody made two is
+    /// for a law to say.
+    pub(super) fn mint(&mut self, env: &mut Env, ty: TypeId, value: &Expr) -> Halted<Value> {
+        let v = self.eval(env, value)?;
+        self.world.owns(ty, v.clone());
+        Ok(v)
     }
 
     /// `p.load(o)`, `p.store(x, o)`, `p.replace_if(old, new, o)`, `p.fetch_add(n, o)`.
@@ -68,7 +78,10 @@ impl Interp<'_> {
     }
 
     /// `s.live(Frame)`: the owned values of a type in a world, ascending.
-    pub(super) fn live_values(&mut self, _env: &mut Env, _world: &Expr, _ty: TypeId, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "`live`"))
+    pub(super) fn live_values(&mut self, env: &mut Env, world: &Expr, ty: TypeId, span: Span) -> Halted<Value> {
+        match self.eval(env, world)? {
+            Value::World(s) => Ok(Value::list(s.world.live.get(&ty).cloned().unwrap_or_default())),
+            other => Err(runtime(span, format!("`live` asks a world, found {}", show(self.prog, &other)))),
+        }
     }
 }

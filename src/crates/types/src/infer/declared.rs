@@ -6,7 +6,7 @@ use super::say::Why;
 use crate::ty::{Type, erase};
 use crate::{Called, Member};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{Arg, DeclRef, Expr, Mode, MutOp, Param, Place, Ty, slots_of};
+use spec_lang_ir::{Arg, DeclRef, Expr, Mode, MutOp, Param, Place, Ty, TypeId, slots_of};
 use spec_lang_syntax::Span;
 
 impl<'p> Body<'_, 'p> {
@@ -119,6 +119,18 @@ impl<'p> Body<'_, 'p> {
             }
         }
         self.it.errors.len() == errors
+    }
+
+    /// `s.live(Frame)`.
+    pub(super) fn live_values(&mut self, world: &'p Expr, ty: TypeId) -> Type {
+        let t = self.synth(world);
+        let t = self.known(&t);
+        if !matches!(t, Type::World(_) | Type::Error) {
+            let what = "`live` asks a world of a trace: `t.states.all(s => s.live(T) ..)`";
+            return self
+                .wrong(Diag::error("E-TYPE-MISMATCH", world.span, what).with_expected("a world", self.text(&t)));
+        }
+        Type::List(Box::new(Type::Named(ty, Vec::new())))
     }
 
     /// `count` of `Bitmap.count`.

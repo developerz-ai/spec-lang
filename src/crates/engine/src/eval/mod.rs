@@ -223,8 +223,8 @@ impl Interp<'_> {
                 self.liveness(env, *trace, *here, within.as_deref(), pred, e.span)
             }
             ExprKind::Borrow { place, .. } => self.borrow(env, place),
-            ExprKind::Take { name, how } => self.take(env, name, *how, e.span),
-            ExprKind::Mint { ty, value } => self.mint(env, *ty, value, e.span),
+            ExprKind::Take { name, how } => self.take(env, *name, *how, e.span),
+            ExprKind::Mint { ty, value } => self.mint(env, *ty, value),
             ExprKind::Atomic { place, op, args, order } => self.atomic(env, place, *op, args, *order, e.span),
             ExprKind::Device { device, field, op, value } => {
                 self.device(env, *device, *field, *op, value.as_deref(), e.span)

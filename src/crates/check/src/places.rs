@@ -142,36 +142,42 @@ fn overlap(p: &Program, a: &Place, b: &Place) -> bool {
     one_root && !a.path.iter().zip(&b.path).any(apart)
 }
 
-/// Nobody outside of the program has a place to lend: a rule that takes one is called by rules and tests alone.
+/// Nobody outside of the program has a place to lend or a value to hold: a rule that wants one of them is called by
+/// rules and tests alone. A trace hands on what an owner in its world holds.
 fn from_outside(p: &Program, d: DeclRef) -> Vec<Diag> {
-    let takes = |r: RuleId| p.rule(r).params.iter().find(|x| x.mode == Mode::Mut || x.mode == Mode::Ref);
-    let wrong = |at, r: RuleId, who: &str| {
-        let x = takes(r)?;
-        let what = format!("{who} calls `{}`, and has no place to lend it as `{}`", p.rule(r).info.name, x.name);
+    let wants = |r: RuleId, trace: bool| {
+        let r = p.rule(r);
+        let place = r.params.iter().find(|x| matches!(x.mode, Mode::Mut | Mode::Ref));
+        let owned = r.params.iter().find(|x| x.mode == Mode::Own).filter(|_| !trace);
+        match (place, owned) {
+            (Some(x), _) => Some(format!("no place to lend it as `{}`", x.name)),
+            (None, Some(x)) => Some(format!("no owned value to hand it as `{}`", x.name)),
+            (None, None) => (r.result_own && !trace).then(|| "nothing that would own what it gives".to_string()),
+        }
+    };
+    let wrong = |at, r: RuleId, who: &str, trace: bool| {
+        let what = format!("{who} calls `{}`, and has {}", p.rule(r).info.name, wants(r, trace)?);
         Some(Diag::error("E-PLACE-ESCAPE", at, what))
     };
     match d {
         DeclRef::Rule(r) if !p.rule(r).triggers.is_empty() => {
-            wrong(p.rule(r).info.name_span, r, "what `@on` names").into_iter().collect()
+            wrong(p.rule(r).info.name_span, r, "what `@on` names", false).into_iter().collect()
         }
-        DeclRef::Rule(r) if let Some(key) = &p.rule(r).idempotent => takes(r)
-            .map(|x| {
-                let what = format!("a call that comes again gets the reply that was kept, and nothing of `{}`", x.name);
-                Diag::error("E-PLACE-ESCAPE", key.span, what)
-            })
-            .into_iter()
-            .collect(),
+        DeclRef::Rule(r) if let Some(key) = &p.rule(r).idempotent => {
+            let what = "a call that comes again gets the reply that was kept: whoever";
+            wrong(key.span, r, what, false).into_iter().collect()
+        }
         DeclRef::Law(l) => {
             let traced = p.law(l).params.iter().filter_map(|x| match &x.ty {
                 Ty::Trace(set) => Some((x.span, &set.rules)),
                 _ => None,
             });
-            traced.flat_map(|(at, rules)| rules.iter().filter_map(move |r| wrong(at, *r, "a trace"))).collect()
+            traced.flat_map(|(at, rules)| rules.iter().filter_map(move |r| wrong(at, *r, "a trace", true))).collect()
         }
         DeclRef::App(a) => {
             let named = p.app(a).named();
             let rules = named.into_iter().filter_map(|d| if let DeclRef::Rule(r) = d { Some(r) } else { None });
-            rules.filter_map(|r| wrong(p.app(a).info.name_span, r, "who uses the app")).collect()
+            rules.filter_map(|r| wrong(p.app(a).info.name_span, r, "who uses the app", false)).collect()
         }
         _ => Vec::new(),
     }

@@ -4,6 +4,7 @@
 //! and a clause that nobody wrote for the fifth is found only there.
 
 use crate::law::Law;
+use crate::owned;
 use crate::scenario::Ctx;
 use crate::trace::{Next, TraceRun, random_event, traced};
 use spec_lang_diag::Diag;
@@ -108,6 +109,7 @@ fn follow(ctx: &Ctx<'_>, law: &Law<'_>, point: Point) -> Result<(TraceRun, Vec<b
     }
     let leads = |r: &RuleId| calls_out(p, &TraceSet { rules: vec![*r], ..TraceSet::default() });
     let calls: Vec<RuleId> = moves.calls.iter().copied().filter(leads).collect();
+    let calls = owned::callable(p, &calls, &it.world);
     // Where only time starts the run nobody calls.
     let call = if calls.is_empty() { None } else { Some(random_event(ctx, &mut it, &mut rng, &calls)?) };
     let mut goes_on = run.goes(ctx, &mut it, call.clone().map_or(Next::Due(0), Next::Call), &mut rng);

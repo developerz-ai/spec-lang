@@ -151,7 +151,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
 | `mut` on a parameter of a rule, `mut place` at the call, `ref` into a `machine` body; the engine runs them, the printers refuse them | yes | machine-members |
-| `own` | refused | E-UNSUPPORTED/ownership |
+| `own T` into and out of a `machine` rule, `s.live(T)` in a law; the engine runs them, the printers refuse them | yes | machine-own |
 | **Modules** | | |
 | path is the module, `use`, `pub`, a module owns its `state` | yes | f26-state-ownership, f33-modules-consts |
 | **Tests** | | |

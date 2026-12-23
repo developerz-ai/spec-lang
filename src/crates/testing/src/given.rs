@@ -3,7 +3,7 @@
 
 use spec_lang_diag::Diag;
 use spec_lang_engine::world::FlowPlace;
-use spec_lang_engine::{Key, World};
+use spec_lang_engine::{Key, Value, World};
 use spec_lang_ir::{ModuleId, Program, StateId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeMap;
@@ -97,6 +97,17 @@ impl Stated {
                 flight.timers.clone_from(&end.flight.timers);
             }
             flight.commits = flight.commits.max(end.flight.commits);
+            // Two that own equal values own the same ones, as they agree on the states that say so.
+            let live = Rc::make_mut(&mut world.live);
+            for (ty, theirs) in end.live.iter() {
+                let ours = live.entry(*ty).or_default();
+                for v in theirs {
+                    let times = |xs: &[Value]| xs.iter().filter(|x| *x == v).count();
+                    if times(ours) < times(theirs) {
+                        ours.insert(ours.partition_point(|x| x <= v), v.clone());
+                    }
+                }
+            }
             // The replies a rule has kept go with what its calls did.
             for (key, kept) in &end.flight.replies {
                 let rule = &prog.rule(key.0).info;

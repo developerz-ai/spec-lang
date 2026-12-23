@@ -15,7 +15,7 @@ pub struct World {
     /// Since the world began, in nanoseconds.
     pub now: i128,
     pub flight: Rc<Flight>,
-    /// The values of each owned type that nobody has consumed, ascending; equal ones each count.
+    /// The values of each owned type that nobody has consumed, ascending; equal ones each count. No list is empty.
     pub live: Rc<BTreeMap<TypeId, Vec<Value>>>,
     /// The registers, by device, by field.
     pub devices: Rc<Vec<Vec<Value>>>,
@@ -25,6 +25,24 @@ impl World {
     /// A world that begins with these states.
     pub fn new(states: Vec<Value>) -> World {
         World { states, ..World::default() }
+    }
+
+    /// `v` is owned from now on. An equal one that is owned already stays another.
+    pub fn owns(&mut self, ty: TypeId, v: Value) {
+        let live = Rc::make_mut(&mut self.live).entry(ty).or_default();
+        live.insert(live.partition_point(|x| *x <= v), v);
+    }
+
+    /// One owned `v` ends. `false`: there is none.
+    pub(crate) fn ends(&mut self, ty: TypeId, v: &Value) -> bool {
+        let all = Rc::make_mut(&mut self.live);
+        let Some(live) = all.get_mut(&ty) else { return false };
+        let Ok(at) = live.binary_search(v) else { return false };
+        live.remove(at);
+        if live.is_empty() {
+            all.remove(&ty);
+        }
+        true
     }
 }
 

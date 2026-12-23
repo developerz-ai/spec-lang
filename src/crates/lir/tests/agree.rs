@@ -130,7 +130,7 @@ fn every_corpus_program_agrees_with_the_engine() {
     assert!(programs.len() >= 39, "found only {} programs", programs.len());
     for dir in programs {
         let prog = spec_lang_ir::load_project(&dir).unwrap_or_else(|f| panic!("{}", f.render()));
-        let program = Checked::typed(prog).unwrap();
+        let program = spec_lang_check::check(prog).unwrap();
         let engine = run_all(&program, Config::default());
         assert_eq!(not_green(&engine), expected(&dir), "{}\n{}", dir.display(), engine.human(&program.prog.sources));
         agrees(&dir, &program, &engine);

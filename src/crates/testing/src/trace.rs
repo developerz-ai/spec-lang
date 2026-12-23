@@ -5,6 +5,7 @@
 mod pair;
 
 use crate::generate::{Draw, value};
+use crate::owned;
 use crate::reach::Around;
 use crate::scenario::{Ctx, halt_diag};
 use crate::tail::tail;
@@ -255,7 +256,11 @@ impl TraceRun {
         // reached.
         let calls = if moves.prefix.is_empty() { 0 } else { calls };
         for _ in 0..calls {
-            let e = random_event(ctx, it, rng, &moves.prefix)?;
+            let prefix = owned::callable(ctx.prog, &moves.prefix, &it.world);
+            if prefix.is_empty() {
+                break;
+            }
+            let e = random_event(ctx, it, rng, &prefix)?;
             self.step(ctx, it, Choice::calls(e))?;
             self.settle(ctx, it, rng)?;
         }
@@ -323,6 +328,9 @@ fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, 
             let Some(rule) = e.rule() else {
                 return Err(Diag::new(Severity::Error, "E-UNSUPPORTED", format!("unsupported: {call}")));
             };
+            if !owned::are_owned(ctx.prog, rule, &e.args, &it.world) {
+                return Ok(false);
+            }
             let span = ctx.prog.rule(rule).info.name_span;
             let done = it.step(rule, e.args.clone()).map(|_| true);
             done.map_err(|h| halt_diag(ctx.prog, h, Some(span)).with_note(format!("while running {call}")))
@@ -395,6 +403,7 @@ pub(crate) fn traced<'p>(ctx: &Ctx<'p>, moves: &Moves, start: &Option<World>, se
     Ok(it)
 }
 
+/// A call of one of `rules`, each of which can be called in the world as it is ([`owned::callable`]).
 pub(crate) fn random_event(
     ctx: &Ctx<'_>,
     it: &mut Interp<'_>,
@@ -405,10 +414,14 @@ pub(crate) fn random_event(
         return Err(Diag::new(Severity::Error, "E-GEN", "a trace with no rules"));
     };
     let (world, known) = (it.world.clone(), ctx.known()?);
+    let mut owned = owned::draw(ctx.prog, rule, &world, rng);
     let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, &known);
     let mut args = Vec::new();
-    for p in &ctx.prog.rule(rule).params {
-        args.push(value(it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span))?);
+    for (i, p) in ctx.prog.rule(rule).params.iter().enumerate() {
+        args.push(match owned.remove(&i) {
+            Some(v) => v,
+            None => value(it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span))?,
+        });
     }
     Ok(Rc::new(Event::call(rule, args)))
 }
@@ -419,8 +432,9 @@ fn count(n: usize) -> u32 {
 
 /// What happens next in `it`.
 fn next(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, moves: &Moves) -> Result<Option<Next>, Diag> {
+    let calls = owned::callable(ctx.prog, &moves.calls, &it.world);
     let view = View {
-        calls: !moves.calls.is_empty(),
+        calls: !calls.is_empty(),
         ready: count(it.waiting()),
         timed: moves.timed,
         again: count(it.repeatable()),
@@ -428,7 +442,7 @@ fn next(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, moves: &Moves) -> Res
     };
     let Some(kind) = choice::draw(rng, &view) else { return Ok(None) };
     Ok(match kind {
-        Kind::Call => Some(Next::Call(random_event(ctx, it, rng, &moves.calls)?)),
+        Kind::Call => Some(Next::Call(random_event(ctx, it, rng, &calls)?)),
         Kind::Ready(n) => Some(Next::Ready(n)),
         Kind::Again(n) => Some(Next::Again(n)),
         Kind::Advance => Some(passes(ctx, it, rng)?),

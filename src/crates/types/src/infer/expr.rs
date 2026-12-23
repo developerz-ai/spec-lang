@@ -127,6 +127,10 @@ impl<'p> Body<'_, 'p> {
             K::All { branches } => self.all(branches),
             K::Race { branches, timeout } => self.race(branches, timeout.as_deref(), goal),
             K::Borrow { place, .. } => self.place(place),
+            K::LiveValues { world, ty } => self.live_values(world, *ty),
+            // [`crate::settle_owned`] writes them, into a program that is typed.
+            K::Take { name, .. } => self.local(name).cloned().unwrap_or(Type::Error),
+            K::Mint { value, .. } => self.expr(value, goal),
             K::Around { x, by } => {
                 let t = self.number(x, Why::Bound);
                 self.spread(&t, x, by)
@@ -141,12 +145,9 @@ impl<'p> Body<'_, 'p> {
             | K::Generic(_)
             | K::ArrayFill(_)
             | K::Old(_)
-            | K::Take { .. }
-            | K::Mint { .. }
             | K::Atomic { .. }
             | K::Device { .. }
-            | K::DeviceWrites(_)
-            | K::LiveValues { .. } => self.unsupported(e.span, e.kind.form()),
+            | K::DeviceWrites(_) => self.unsupported(e.span, e.kind.form()),
         }
     }
 

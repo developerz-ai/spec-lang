@@ -6,7 +6,7 @@ use crate::infer::signature;
 use crate::{Member, Type, Typed};
 use spec_lang_ir::{
     Arg, Args, Callee, Change, DeclRef, Expr, ExprId, ExprKind, MutOp, Name, NameTarget, NameUse, Program, Stmt,
-    StmtKind, change, slots_of,
+    StmtKind, Take, TypeId, change, slots_of,
 };
 use spec_lang_syntax::Span;
 use spec_lang_syntax::lexer::lex_from;
@@ -33,6 +33,42 @@ pub fn settle(p: &mut Program, typed: &mut Typed) {
     p.names.extend(words);
     p.names.sort_by_key(|n| (n.span.file, n.span.lo));
     p.names.dedup_by_key(|n| (n.span.file, n.span.lo));
+}
+
+/// What a checked program owns, by expression: the uses of locals that end or hand on what they own, and the values that
+/// become owned by a `return`.
+#[derive(Debug, Default)]
+pub struct Owned {
+    pub takes: BTreeMap<ExprId, Take>,
+    pub mints: BTreeMap<ExprId, TypeId>,
+}
+
+/// Writes that into the program.
+pub fn settle_owned(p: &mut Program, typed: &mut Typed, owned: Owned) {
+    let mut owns = Owns { owned, typed, next: p.expr_count };
+    change(p, &mut owns);
+    p.expr_count = owns.next;
+}
+
+struct Owns<'t> {
+    owned: Owned,
+    typed: &'t mut Typed,
+    next: u32,
+}
+
+impl Change for Owns<'_> {
+    fn expr(&mut self, e: &mut Expr) {
+        if let Some(ty) = self.owned.mints.remove(&e.id) {
+            let id = ExprId(self.next);
+            self.next += 1;
+            self.typed.types.push(Type::Named(ty, Vec::new()));
+            let span = e.span;
+            let value = Box::new(std::mem::replace(e, Expr::new(ExprKind::Unit, span)));
+            *e = Expr { id, kind: ExprKind::Mint { ty, value }, span };
+        } else if let (Some(how), ExprKind::Local(name)) = (self.owned.takes.remove(&e.id), &mut e.kind) {
+            e.kind = ExprKind::Take { name: *name, how };
+        }
+    }
 }
 
 struct Calls<'t> {

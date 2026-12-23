@@ -296,6 +296,13 @@ impl<'p> Duo<'p> {
                 look(&name, its[0].world.states.get(a.index()), its[1].world.states.get(b.index()))?;
             }
         }
+        let owned = |w: Which, ty| Value::list(its[w.i()].world.live.get(&ty).cloned().unwrap_or_default());
+        for [a, b] in self.pairs.all().filter(|_| its.iter().any(|it| !it.world.live.is_empty())) {
+            if let (DeclRef::Type(a), DeclRef::Type(b)) = (a, b) {
+                let name = || format!("every owned {}", self.pairs.program(Which::New).ty(b).info.name);
+                look(&name, Some(&owned(Which::Old, a)), Some(&owned(Which::New, b)))?;
+            }
+        }
         for s in &self.sent {
             let at = |w: Which| {
                 let ((pretend, i), it) = (s.at[w.i()], &its[w.i()]);

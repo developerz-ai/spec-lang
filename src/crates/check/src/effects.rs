@@ -128,9 +128,7 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
                 if *mutable { &mut e.writes } else { &mut e.reads }.insert(s);
             }
         }
-        ExprKind::Take { .. }
-        | ExprKind::Mint { .. }
-        | ExprKind::Atomic { .. }
+        ExprKind::Atomic { .. }
         | ExprKind::Device { .. }
         | ExprKind::DeviceWrites(_) => e.unknown.push((x.span, x.kind.form())),
         ExprKind::Unit
@@ -176,6 +174,8 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
         // Their branches are looked at as any other part.
         | ExprKind::All { .. }
         | ExprKind::Race { .. }
+        | ExprKind::Take { .. }
+        | ExprKind::Mint { .. }
         | ExprKind::Liveness { .. }
         | ExprKind::LiveValues { .. } => {}
     }

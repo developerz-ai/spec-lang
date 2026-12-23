@@ -718,12 +718,14 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 57. **What stands in the braces of a type.** Chosen: `fn`, `rule`, `law` and `test`, of a record, by one name each; a program's own come before those of the language, so a type with a rule `insert` has that one. The typer finds the member and writes the call into the program (`crates/types/src/settle.rs`), so nobody behind it asks what stands after a dot.
 58. **When a lent place changes.** Chosen: when the call has succeeded, one place after the other; `E-PLACE-ALIAS` keeps anybody from seeing the difference to a change in place (`crates/check/src/places.rs`). Two indexes are two places only where both are literals that differ. A rule with a `mut` parameter is in no trace and behind no `@on` or `@idempotent`.
 59. **What a `machine` body means to the interpreter.** Chosen: what its text means as a block, on values: every width, claim and index is checked, and no address is ever read. What a chip adds stays `assumed`.
+60. **When a value is owned.** Chosen: from the `return` of a plain value in a rule that gives `own T`, which the world counts by type and content (`World::live`); two with one content are two. In a `machine` body, what reads an owned local ends it; above, reading does not, and a value may stay with nobody. A call that fails gives back what it was handed. A trace hands on only what is owned in its world, and a rule that wants more than there is is not called (`crates/check/src/own.rs`, `crates/testing/src/owned.rs`).
 
 ## Limits
 
 - Of the numbers, only `Int` is typed. That the arms of a `match` leave no value out is checked against the type that is written: a claim `where` narrows nothing, so a value it rules out needs an arm too, and so does each number of a range that was bound to a name on the way.
 - A type is spelled out wherever it is stored, so a text that nests pairs of pairs of pairs takes twice the time for each level. Written types and lists do not.
 - Sampling, not proof: 200 traces of 40 steps found every mutant above that a law can see, and nothing says they would find a deeper one. The two surviving mutants show what the suite does not cover.
+- A drawn start world has no owned values, so a law that counts them admits only worlds that owe nobody any.
 - Lawful worlds come from rejection sampling: a law that few random worlds meet leaves most odd traces starting reached (the count is in the evidence, and the laws that rejected them all when it is 0). The missing-law offer knows one shape of law.
 - Parallelism is inside a check (its traces or runs), not across checks; a program with many small checks gains little.
 - Property reports do not count runs that returned early (`unknown_numbers_are_refused` returns for `no <= 4`).

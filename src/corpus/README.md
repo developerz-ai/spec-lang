@@ -92,6 +92,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `num-units` | 38 | quantities: literals in any unit, products, quotients and roots of units, a `Time` beside one, a rate between currencies, byte sizes, `±`, a quantity as a range, a field and state |
 | `num-time` | 46 | `Time`: literals in every unit and their text, sums, multiples, order, the members, `div` beside a state that is called `floor`, ranges, a pattern, a key, a state, a law |
 | `machine-members` | 6 | `machine` bodies and `mut` parameters: a local, a field, an item is changed where it stands, lent on from rule to rule, as it was when the call fails; members that change their value; the printers refuse it |
+| `machine-own` | 8 | owned values: handed on, given back, read to their end, given back by a refused call; `s.live(T)` in laws whose traces call with what somebody owns; the printers refuse it |
 | `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |
 | `defaults-that-end` | 9 | a default or a constant that is refused or passes 128 bits, and what `else` can handle of it |
 | `names-of-a-runtime` | 1 | names C++ or a printed runtime owns, beside the names they become |

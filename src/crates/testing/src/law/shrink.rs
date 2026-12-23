@@ -10,7 +10,7 @@ use crate::shrink::candidates;
 use crate::trace::{Choice, Next, Turn};
 use spec_lang_engine::machine::faults::Planned;
 use spec_lang_engine::{Event, Value};
-use spec_lang_ir::Ty;
+use spec_lang_ir::{Mode, Ty};
 use spec_lang_world::Rng;
 use std::rc::Rc;
 
@@ -185,7 +185,8 @@ impl Shrinker<'_, '_, '_> {
             match choice.next {
                 Next::Call(event) => {
                     let params = event.rule().map_or(&[][..], |r| &self.ctx.prog.rule(r).params);
-                    for (a, p) in params.iter().enumerate() {
+                    // Another value than the one that is owned would be nobody's.
+                    for (a, p) in params.iter().enumerate().filter(|(_, p)| p.mode != Mode::Own) {
                         changed |= self.shrink_argument(slot, a, &p.ty);
                     }
                 }

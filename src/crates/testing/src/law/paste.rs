@@ -4,9 +4,10 @@
 use super::render::{lines, step_line};
 use super::runs::Runs;
 use super::{Law, Others};
+use crate::owned::Names;
 use crate::scenario::Ctx;
 use crate::trace::{Beside, Choice, Part, TraceRun};
-use spec_lang_engine::display::{call, made, made_in, show_in};
+use spec_lang_engine::display::{Named, call_with, made, made_in, show_in};
 use spec_lang_engine::machine::faults::Fate;
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::laws::{self, asks_each, is_local};
@@ -48,11 +49,12 @@ fn test(ctx: &Ctx<'_>, law: &Law<'_>, first: &TraceRun, run: &TraceRun, others: 
         // The test's own world would draw other numbers.
         body.push(format!("random.seed({});", run.seed));
     }
-    body.extend(home.lines(&first.before, &first.prefix));
+    let mut names = Names::default();
+    body.extend(home.lines(&first.before, &first.prefix, &mut names));
     body.push("// the trace starts here".to_string());
     let dropped = dropped(run);
     body.extend(dropped.clone());
-    let steps = home.lines(&run.after, &run.steps);
+    let steps = home.lines(&run.after, &run.steps, &mut names);
     // A test settles after each call, so the pasted one goes further than the run it shows.
     let waits = run.worlds.last().map_or(0, |w| w.flight.ready());
     let is_said = |(choice, made, beside): (&Choice, std::ops::Range<usize>, &Beside)| {
@@ -132,19 +134,22 @@ impl Home<'_> {
         }
     }
 
-    fn lines(&self, part: &Part, steps: &[(Rc<Event>, Value)]) -> Vec<String> {
-        lines(self.p, part, steps, |what, event, reply| self.step(what, event, reply)).0
+    fn lines(&self, part: &Part, steps: &[(Rc<Event>, Value)], names: &mut Names) -> Vec<String> {
+        lines(self.p, part, steps, |what, event, reply| self.step(what, event, reply, names)).0
     }
 
     /// A call with the names of the module, and in a comment one that has none there or that no call of a test is.
-    fn step(&self, what: &str, event: &Event, reply: &Value) -> String {
-        let line = |call: String| step_line(&call, reply, |v| show_in(self.p, v, self.module));
-        match made_in(self.p, event, self.module) {
-            Some(call) if what.is_empty() => line(call),
-            None if what.is_empty() => {
-                format!("// {} has no name in this module: {}", self.rule(event), line(made(self.p, event)))
-            }
-            _ => format!("{what}{}", line(call(self.p, event))),
+    fn step(&self, what: &str, event: &Event, reply: &Value, names: &mut Names) -> String {
+        let named = event.rule().is_some_and(|r| self.p.name_in(self.module, DeclRef::Rule(r)).is_some());
+        let call = |names: Named<'_>| match (what, named) {
+            ("", true) => made_in(self.p, event, self.module, names).unwrap_or_default(),
+            ("", false) => made(self.p, event, names),
+            _ => call_with(self.p, event, names),
+        };
+        let line = step_line(self.p, (event, reply), names, call, |v| show_in(self.p, v, self.module));
+        match (what, named) {
+            ("", false) => format!("// {} has no name in this module: {line}", self.rule(event)),
+            _ => format!("{what}{line}"),
         }
     }
 

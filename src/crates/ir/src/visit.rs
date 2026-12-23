@@ -9,7 +9,11 @@ use crate::ty::{Ty, TyArg};
 /// are followed through the program's lambda table; types' claims are not.
 pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
     f(e);
-    let mut go = |x: &'a Expr| walk_expr(p, x, f);
+    inside(p, e, &mut |x| walk_expr(p, x, f));
+}
+
+/// Call `go` on each expression that `e` is made of, in the order they stand, and on none inside those.
+pub fn inside<'a>(p: &'a Program, e: &'a Expr, go: &mut dyn FnMut(&'a Expr)) {
     match &e.kind {
         ExprKind::Unit
         | ExprKind::Bool(_)
@@ -53,7 +57,7 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         }
         ExprKind::Is { value, pattern, .. } => {
             go(value);
-            walk_pattern(pattern, &mut go);
+            walk_pattern(pattern, go);
         }
         ExprKind::Unary(_, x)
         | ExprKind::Quant(x, _)
@@ -78,7 +82,7 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         }
         ExprKind::Borrow { place, .. } => keys(place).for_each(go),
         ExprKind::Atomic { place, args, .. } => {
-            keys(place).for_each(&mut go);
+            keys(place).for_each(&mut *go);
             args.iter().for_each(go);
         }
         ExprKind::Device { value, .. } => value.iter().for_each(|x| go(x)),
@@ -101,7 +105,7 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         }),
         ExprKind::Lambda(id) => match &p.lambda(*id).body {
             LambdaBody::Expr(x) => go(x),
-            LambdaBody::Block(b) => walk_block(p, b, f),
+            LambdaBody::Block(b) => in_block(b, go),
         },
         ExprKind::If { cond, then, els } => {
             go(cond);
@@ -116,11 +120,11 @@ pub fn walk_expr<'a>(p: &'a Program, e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         ExprKind::Match { scrutinee, arms } => {
             go(scrutinee);
             for a in arms {
-                walk_pattern(&a.pattern, &mut go);
+                walk_pattern(&a.pattern, go);
                 go(&a.value);
             }
         }
-        ExprKind::Block(b) => walk_block(p, b, f),
+        ExprKind::Block(b) => in_block(b, go),
     }
 }
 
@@ -139,55 +143,63 @@ fn walk_pattern<'a>(pat: &'a Pattern, f: &mut dyn FnMut(&'a Expr)) {
 
 /// Every expression in a block's statements, places' indexes included.
 pub fn walk_block<'a>(p: &'a Program, b: &'a Block, f: &mut dyn FnMut(&'a Expr)) {
-    for s in &b.stmts {
-        walk_stmt(p, s, f);
-    }
+    in_block(b, &mut |x| walk_expr(p, x, f));
 }
 
 pub fn walk_stmt<'a>(p: &'a Program, s: &'a Stmt, f: &mut dyn FnMut(&'a Expr)) {
+    in_stmt(s, &mut |x| walk_expr(p, x, f));
+}
+
+/// [`inside`] of a block: the expressions its statements are made of, those of the blocks in them too.
+fn in_block<'a>(b: &'a Block, go: &mut dyn FnMut(&'a Expr)) {
+    b.stmts.iter().for_each(|s| in_stmt(s, go));
+}
+
+fn in_stmt<'a>(s: &'a Stmt, go: &mut dyn FnMut(&'a Expr)) {
     match &s.kind {
-        StmtKind::Let { value, .. } => walk_expr(p, value, f),
+        StmtKind::Let { value, .. } => go(value),
         StmtKind::Assign { place, value } => {
-            keys(place).for_each(|x| walk_expr(p, x, f));
-            walk_expr(p, value, f);
+            keys(place).for_each(&mut *go);
+            go(value);
         }
         StmtKind::Mutate { place, args, .. } => {
-            keys(place).for_each(|x| walk_expr(p, x, f));
-            args.iter().for_each(|x| walk_expr(p, x, f));
+            keys(place).for_each(&mut *go);
+            args.iter().for_each(go);
         }
         StmtKind::MemberCall { place, args, .. } => {
-            keys(place).for_each(|x| walk_expr(p, x, f));
-            args.iter().for_each(|a| walk_expr(p, &a.value, f));
+            keys(place).for_each(&mut *go);
+            args.iter().for_each(|a| go(&a.value));
         }
         StmtKind::Match { scrutinee, arms } => {
-            walk_expr(p, scrutinee, f);
+            go(scrutinee);
             for a in arms {
-                walk_pattern(&a.pattern, &mut |x| walk_expr(p, x, f));
-                walk_block(p, &a.body, f);
+                walk_pattern(&a.pattern, go);
+                in_block(&a.body, go);
             }
         }
-        StmtKind::Expr(e) | StmtKind::Assert(e) => walk_expr(p, e, f),
-        StmtKind::Return(e) => e.iter().for_each(|x| walk_expr(p, x, f)),
-        StmtKind::For { iter, body, .. } => {
-            walk_expr(p, iter, f);
-            walk_block(p, body, f);
-        }
-        StmtKind::While { cond, body } => {
-            walk_expr(p, cond, f);
-            walk_block(p, body, f);
+        StmtKind::Expr(e) | StmtKind::Assert(e) => go(e),
+        StmtKind::Return(e) => e.iter().for_each(go),
+        StmtKind::For { iter: e, body, .. } | StmtKind::While { cond: e, body } => {
+            go(e);
+            in_block(body, go);
         }
         StmtKind::If { cond, then, els } => {
-            walk_expr(p, cond, f);
-            walk_block(p, then, f);
-            els.iter().for_each(|b| walk_block(p, b, f));
+            go(cond);
+            in_block(then, go);
+            els.iter().for_each(|b| in_block(b, go));
         }
         StmtKind::Expect { subject, expect } => {
-            walk_expr(p, subject, f);
-            match expect {
-                Expect::Value(e) => walk_expr(p, e, f),
-                Expect::Fail(fl) => fl.args.iter().flatten().for_each(|x| walk_expr(p, x, f)),
-            }
+            go(subject);
+            in_expect(expect, go);
         }
+    }
+}
+
+/// [`inside`] of what a test expects of a call.
+pub fn in_expect<'a>(expect: &'a Expect, go: &mut dyn FnMut(&'a Expr)) {
+    match expect {
+        Expect::Value(e) => go(e),
+        Expect::Fail(fl) => fl.args.iter().flatten().for_each(go),
     }
 }
 

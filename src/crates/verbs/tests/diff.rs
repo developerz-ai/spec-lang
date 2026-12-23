@@ -84,6 +84,19 @@ fn what_is_left_in_a_lent_place_is_part_of_the_answer() {
     assert!(["add(0, by: 1): 1 -> -1", "add(0, by: -1): -1 -> 1"].contains(&line.as_str()), "{line}");
 }
 
+/// Two frames of one number are two owners of it, also where the replies are alike.
+#[test]
+fn who_owns_what_is_part_of_the_world() {
+    let old = "type Page(n: Int);\nstate free: List[Int] = [1, 2];\n\
+               @guard(free.size > 0 else None_)\n\
+               rule take() -> own Page = machine { let n = free[0]; free.remove(0); return Page(n); }\n\
+               rule give(p: own Page) = machine { free.push(p.n); }\n";
+    let d = between("owned", old, &old.replace("free.push(p.n);", "free.push(p.n); free.remove(0);"));
+    let give = of(&d, "m.give");
+    assert!(!give.witnesses.is_empty(), "{give:#?}");
+    assert!(give.witnesses.iter().all(|w| w.differs.iter().all(|(what, ..)| what == "free")), "{give:#?}");
+}
+
 /// `finish(1)` is to finish task 1. An update without its `where` is green in every test with one row.
 #[test]
 fn a_rule_that_writes_more_than_its_entry_shows_with_two() {

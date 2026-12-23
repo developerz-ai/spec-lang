@@ -8,7 +8,7 @@ use spec_lang_ir::*;
 use spec_lang_syntax::{FileId, Span};
 use spec_lang_types::Checked;
 
-const PROGRAM: &str = "type T(a: Int);\nstate n: Int = 0;\nrule r() = {\n  n = n + 1;\n}\n";
+const PROGRAM: &str = "state n: Int = 0;\nrule r() = {\n  n = n + 1;\n}\n";
 
 const fn at(lo: u32) -> Span {
     Span { file: FileId(1), lo, hi: lo + 1 }
@@ -40,7 +40,7 @@ fn block(kind: StmtKind) -> Expr {
 }
 
 /// Each expression that is refused. A test per form would say no more than its name here.
-fn expressions(state: StateId, ty: TypeId) -> Vec<Expr> {
+fn expressions(state: StateId) -> Vec<Expr> {
     let half = Num { mant: 5, scale: 1, suffix: Suffix::None };
     let place = || Place { root: PlaceRoot::State(state), path: Vec::new(), span: HERE };
     let kinds = [
@@ -51,12 +51,9 @@ fn expressions(state: StateId, ty: TypeId) -> Vec<Expr> {
         call(Callee::Token),
         call(Callee::OnType(Word::U8, OnType::OfBytes)),
         ExprKind::ArrayFill(Box::new(one())),
-        ExprKind::Take { name: "x".into(), how: Take::Move },
-        ExprKind::Mint { ty, value: Box::new(one()) },
         ExprKind::Atomic { place: place(), op: AtomicOp::Load, args: Vec::new(), order: Order::Seq },
         ExprKind::Device { device: DeviceId(0), field: 0, op: DevOp::Read, value: None },
         ExprKind::DeviceWrites(DeviceId(0)),
-        ExprKind::LiveValues { world: Box::new(one()), ty },
     ];
     let mut all: Vec<Expr> = kinds.into_iter().map(expr).collect();
     for e in &all {
@@ -78,10 +75,9 @@ fn a_form_nobody_runs_yet_is_refused_where_it_stands() {
     let prog = load_sources(vec![("m".into(), "m.slg".into(), PROGRAM.into())]).expect("a program");
     let checked = Checked::typed(prog).expect("types");
     let prog = &checked.prog;
-    let ty = prog.types.iter().rposition(|t| t.info.name == "T").unwrap();
     let state = prog.states.iter().rposition(|s| s.info.name == "n").unwrap();
     let id = |i: usize| u32::try_from(i).unwrap();
-    for e in expressions(StateId(id(state)), TypeId(id(ty))) {
+    for e in expressions(StateId(id(state))) {
         let mut interp = Interp::new(&checked).unwrap_or_else(|_| panic!("a world"));
         match interp.eval_closed(&e) {
             Err(Halt::Fatal(d)) => {

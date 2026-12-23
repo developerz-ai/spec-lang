@@ -98,12 +98,17 @@ fn an_arm_has_the_values_beside_it() {
 #[test]
 fn what_has_no_edges_says_why() {
     let shop = format!(
-        "{SHOP}fn key() -> Int = foreign c \"key\";\nfn two() -> Int = 2;\nrule add(n: mut Int) = {{ n = n + 1; }}\n"
+        "{SHOP}fn key() -> Int = foreign c \"key\";\nfn two() -> Int = 2;\nrule add(n: mut Int) = {{ n = n + 1; }}\n\
+         type Page(n: Int);\nrule take() -> own Page = machine {{ return Page(1); }}\n\
+         rule give(p: own Page) = machine {{ add_to(p.n); }}\nrule add_to(n: Int) = {{ }}\n"
     );
     let loaded = load("none", &shop);
     let why = |name: &str| of(&loaded, name, Config::default()).unwrap_err();
     assert_eq!(why("m.key"), "the body of `key` is `foreign`: only a backend runs it");
     assert_eq!(why("m.add"), "`add` changes the place `n` that it is lent: a row has none to lend");
+    for name in ["take", "give"] {
+        assert_eq!(why(&format!("m.{name}")), format!("`{name}` hands on what somebody owns: a row owns nothing"));
+    }
     assert_eq!(why("m.orders"), "`orders` is a state: edges are of a fn or a rule");
     assert_eq!(why("m"), "`m` is more than one declaration: name a fn or a rule");
     assert!(of(&loaded, "m.two", Config::default()).unwrap().choices.is_empty());

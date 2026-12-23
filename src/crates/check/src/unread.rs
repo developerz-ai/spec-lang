@@ -30,8 +30,9 @@ pub(crate) fn unread(p: &Program, out: &mut Vec<Diag>) {
             _ => &[],
         };
         let on_edge = matches!(d, DeclRef::Rule(r) if asked_on_an_edge(p, *r));
-        // What a parameter that is a place becomes, the caller reads.
-        for x in params.iter().filter(|x| x.mode != Mode::Mut && !(on_edge && x.name == CALLER)) {
+        // What a parameter that is a place becomes, the caller reads; an owned value ends here, which `own` says.
+        let looked_at = |x: &&Param| matches!(x.mode, Mode::Val | Mode::Ref) && !(on_edge && x.name == CALLER);
+        for x in params.iter().filter(looked_at) {
             let Some(at) = binder(p, x.span, &x.name) else { continue };
             if !read.contains(&word(at)) {
                 let what = format!("`{}` is asked for, and nothing asks about it", x.name);
@@ -67,6 +68,15 @@ fn binder(p: &Program, within: Span, name: &str) -> Option<Span> {
     binders.into_iter().find(|s| p.snippet(*s) == name)
 }
 
+fn gives_owned(p: &Program, e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Call { callee: Callee::Rule(r), .. } => p.rule(*r).result_own,
+        ExprKind::Else { value, .. } => gives_owned(p, value),
+        ExprKind::Take { how: Take::Move, .. } => true,
+        _ => false,
+    }
+}
+
 /// What the bodies of a declaration bind and write.
 struct Body<'p> {
     d: DeclRef,
@@ -82,6 +92,8 @@ impl<'p> Body<'p> {
     fn of(p: &'p Program, d: DeclRef) -> Self {
         let mut body = Body { d, lets: Vec::new(), writes: Vec::new(), open: false };
         let mut met = |s: &'p Stmt| match &s.kind {
+            // An owned value is held, whoever reads it.
+            StmtKind::Let { value, .. } if gives_owned(p, value) => {}
             StmtKind::Let { name, .. } => body.lets.push((name, s.span)),
             StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } | StmtKind::MemberCall { place, .. } => {
                 body.writes.push(word(place.span))

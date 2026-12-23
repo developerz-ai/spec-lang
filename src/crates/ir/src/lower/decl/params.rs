@@ -52,6 +52,9 @@ impl Lowerer {
             let (mode, ty) = mode_of(ty);
             may_be(decl, p, mode)?;
             let ty = self.lower_ty(m, ty)?;
+            if mode == Mode::Own {
+                ownable(&ty, p.span)?;
+            }
             let default = match &p.default {
                 Some(d) => Some(self.lower_default(&mut cx, d)?),
                 None => None,
@@ -63,15 +66,35 @@ impl Lowerer {
         Ok(out)
     }
 
+    /// The type of the result, and whether the caller owns it (`-> own T`).
+    pub(crate) fn lower_owned_result(&mut self, m: ModuleId, decl: &ast::Decl) -> R<(Option<Ty>, bool)> {
+        let Some(r) = decl.result.as_ref().filter(|r| r.sep == ast::ResultSep::Arrow) else {
+            return Ok((self.lower_result(m, decl)?, false));
+        };
+        let (Mode::Own, of) = mode_of(&r.ty) else { return Ok((self.lower_result(m, decl)?, false)) };
+        if !is_lent(decl) {
+            return Err(altitude(r.ty.span, "gives back a value"));
+        }
+        let ty = self.lower_ty(m, of)?;
+        ownable(&ty, r.ty.span)?;
+        Ok((Some(ty), true))
+    }
+
     pub(crate) fn lower_result(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Option<Ty>> {
         match &decl.result {
             None => Ok(None),
-            Some(r) if r.sep == ast::ResultSep::Arrow => {
-                if let (mode @ (Mode::Own | Mode::Ref | Mode::Mut), _) = mode_of(&r.ty) {
-                    return Err(no_result(mode, r.ty.span));
+            Some(r) if r.sep == ast::ResultSep::Arrow => match mode_of(&r.ty).0 {
+                Mode::Val => Ok(Some(self.lower_ty(m, &r.ty)?)),
+                Mode::Own => {
+                    let what =
+                        format!("only a rule gives an owned value, and this is of kind `{}`", decl.kind.dotted());
+                    Err(IrError::error("E-EFFECT-KIND", r.ty.span, what))
                 }
-                Ok(Some(self.lower_ty(m, &r.ty)?))
-            }
+                Mode::Ref | Mode::Mut => {
+                    let what = "a borrow ends with its call, so no call gives one back";
+                    Err(IrError::error("E-PLACE-ESCAPE", r.ty.span, what))
+                }
+            },
             Some(r) => {
                 Err(IrError::error("E-TYPE-MISMATCH", r.ty.span, "a result is written `-> T`").with_expected("->", ":"))
             }
@@ -134,13 +157,23 @@ impl Lowerer {
     }
 }
 
-/// `-> ref T`, `-> mut T`, and `-> own T`, which is not built.
-fn no_result(mode: Mode, span: Span) -> IrError {
-    match mode {
-        Mode::Own | Mode::Val => IrError::unsupported(span, "`own` on a result"),
-        Mode::Ref | Mode::Mut => {
-            IrError::error("E-PLACE-ESCAPE", span, "a borrow ends with its call, so no call gives one back")
-        }
+/// Whether the body of `decl` may be handed places and owned values: the ones a backend answers for.
+fn is_lent(decl: &ast::Decl) -> bool {
+    matches!(decl.tail, Tail::Body(ast::Body::Machine(_) | ast::Body::Foreign { .. }))
+}
+
+fn altitude(span: Span, does: &str) -> IrError {
+    let what = format!("`own` and `ref` are of `machine` and `foreign` bodies: this one {does}");
+    IrError::error("E-ALTITUDE", span, what)
+}
+
+/// What is owned is counted by its type, so that has a name.
+fn ownable(ty: &Ty, span: Span) -> R<()> {
+    match ty {
+        Ty::Named(_, args) if args.is_empty() => Ok(()),
+        Ty::Named(..) => Err(IrError::unsupported(span, "`own` of a type with type arguments")),
+        _ => Err(IrError::error("E-TYPE-MISMATCH", span, "`own` is of a type that a `type` declares")
+            .with_note("name it: `type Frame = u64;`")),
     }
 }
 
@@ -157,7 +190,6 @@ fn mode_of(ty: &ast::Expr) -> (Mode, &ast::Expr) {
 /// Whether the parameter `p` of `decl` may take its argument as `mode` says (card, Ownership).
 fn may_be(decl: &ast::Decl, p: &ast::Param, mode: Mode) -> R<()> {
     let kind = decl.kind.dotted();
-    let lent = matches!(decl.tail, Tail::Body(ast::Body::Machine(_) | ast::Body::Foreign { .. }));
     let wrong = |code, what: &str| Err(IrError::error(code, p.span, what));
     match (mode, kind.as_str()) {
         (Mode::Val, _) => Ok(()),
@@ -166,12 +198,9 @@ fn may_be(decl: &ast::Decl, p: &ast::Param, mode: Mode) -> R<()> {
         }
         (Mode::Mut, "rule") => Ok(()),
         (Mode::Mut, "fn") => wrong("E-EFFECT-KIND", "a fn changes nothing, so it takes no `mut`: a rule does"),
-        (Mode::Ref, "rule" | "fn") if lent => Ok(()),
-        (Mode::Own, "rule") if lent => Err(IrError::unsupported(p.span, "`own` on a parameter")),
+        (Mode::Ref, "rule" | "fn") | (Mode::Own, "rule") if is_lent(decl) => Ok(()),
         (Mode::Own, "fn") => wrong("E-EFFECT-KIND", "a fn keeps nothing, so it takes no `own`: a rule does"),
-        (Mode::Own | Mode::Ref, "rule" | "fn") => {
-            wrong("E-ALTITUDE", "`own` and `ref` are of `machine` and `foreign` bodies: this one takes the value")
-        }
+        (Mode::Own | Mode::Ref, "rule" | "fn") => Err(altitude(p.span, "takes the value")),
         _ => {
             let what = format!("`own`, `ref` and `mut` are of the parameters of a rule, and this is of kind `{kind}`");
             wrong("E-KIND-FORM", &what)

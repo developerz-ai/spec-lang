@@ -1,3 +1,0 @@
-type Page(no: Int);
-pub rule drop(p: own Page) = machine { assert p.no == 0; } //~ E-UNSUPPORTED
-pub rule make(no: Int) -> own Page = machine { return Page(no: no); } //~ E-UNSUPPORTED

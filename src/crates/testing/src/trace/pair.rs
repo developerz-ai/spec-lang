@@ -3,6 +3,7 @@
 //! them asks begins with that.
 
 use super::{Choice, Moves, Next, TraceRun, lead, next, random_event, traced};
+use crate::owned;
 use crate::scenario::Ctx;
 use spec_lang_diag::Diag;
 use spec_lang_engine::{Event, Interp, Trace, World};
@@ -188,6 +189,9 @@ impl Pair {
 fn changed(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, choice: &Choice) -> Result<Option<Choice>, Diag> {
     let Some((event, rule)) = choice.call().and_then(|e| Some((e, e.rule()?))) else { return Ok(None) };
     if event.args.is_empty() {
+        return Ok(None);
+    }
+    if owned::callable(ctx.prog, &[rule], &it.world).is_empty() {
         return Ok(None);
     }
     let other = random_event(ctx, it, rng, &[rule])?;

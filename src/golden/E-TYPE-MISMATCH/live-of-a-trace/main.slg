@@ -1,0 +1,3 @@
+type Page(no: Int);
+rule made() -> own Page = machine { return Page(no: 1); }
+law no_world(t: Trace[made]) = t.live(Page).size == 0; //~ E-TYPE-MISMATCH

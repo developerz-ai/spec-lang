@@ -141,6 +141,14 @@ impl Lowerer {
                 }
                 Ok(Expr::new(ExprKind::With { recv, fields }, span))
             }
+            "live"
+                if let [one] = args
+                    && one.name.is_none()
+                    && let Some(Ok(Binding::Decl(DeclRef::Type(ty)))) = self.binding_of(cx, &one.value) =>
+            {
+                let world = Box::new(self.lower_expr(cx, recv)?);
+                Ok(Expr::new(ExprKind::LiveValues { world, ty }, span))
+            }
             m if self.prog.core.members.changes_place(m) => Err(IrError::error(
                 "E-PLACE-ASSIGN",
                 span,

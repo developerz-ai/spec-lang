@@ -3,23 +3,38 @@
 use super::runs::Runs;
 use super::verdict::{Break, How};
 use super::{Law, Others, paste};
+use crate::owned::Names;
 use crate::scenario::Ctx;
 use crate::trace::{Beside, Choice, Next, Pair, Part, TraceRun};
 use spec_lang_diag::contract::{Counterexample, Reached, Start};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_engine::display::{call, made, show};
+use spec_lang_engine::display::{Named, call_with, made, show};
 use spec_lang_engine::machine::clock::{Tie, Waits};
 use spec_lang_engine::machine::faults::{Fate, Wrong};
 use spec_lang_engine::{Event, Tail, Value, World};
 use spec_lang_ir::*;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
-/// A step as a test writes it: `call;`, `call -> v;` or `call -> fail E;`.
-pub(super) fn step_line(call: &str, reply: &Value, show: impl Fn(&Value) -> String) -> String {
-    let inner = match reply {
-        Value::Variant(_, _, xs) => xs.first().cloned().unwrap_or(Value::Unit),
-        other => other.clone(),
+/// A step as a test writes it: `call;`, `call -> v;`, `call -> fail E;` or, where the caller owns the result,
+/// `let x = call;`. `call` writes the call, and what is owned by its name.
+pub(super) fn step_line(
+    p: &Program,
+    (e, reply): (&Event, &Value),
+    names: &mut Names,
+    call: impl FnOnce(Named<'_>) -> String,
+    show: impl Fn(&Value) -> String,
+) -> String {
+    let (tag, inner) = match reply {
+        Value::Variant(_, tag, xs) => (*tag, xs.first().cloned().unwrap_or(Value::Unit)),
+        other => (OK_TAG, other.clone()),
     };
+    // A refused call takes nothing.
+    let rule = e.rule().filter(|_| tag == OK_TAG);
+    let call = call(&mut |i, v| names.hand_on(p, rule?, i, v));
+    if let Some(name) = rule.and_then(|r| names.hold(p, r, &inner)) {
+        return format!("let {name} = {call}; // {}", show(&inner));
+    }
     match inner {
         Value::Unit => format!("{call};"),
         v => format!("{call} -> {};", show(&v)),
@@ -39,7 +54,7 @@ fn choices(
     prog: &Program,
     part: &Part,
     steps: &[(Rc<Event>, Value)],
-    step: impl Fn(&str, &Event, &Value) -> String,
+    mut step: impl FnMut(&str, &Event, &Value) -> String,
 ) -> Vec<Shown> {
     let shown = |(choice, made, beside): (&Choice, std::ops::Range<usize>, &Beside)| {
         let (mut lines, mut at) = (Vec::new(), Vec::new());
@@ -79,7 +94,7 @@ pub(super) fn lines(
     prog: &Program,
     part: &Part,
     steps: &[(Rc<Event>, Value)],
-    step: impl Fn(&str, &Event, &Value) -> String,
+    step: impl FnMut(&str, &Event, &Value) -> String,
 ) -> (Vec<String>, Vec<usize>) {
     let (mut lines, mut at) = (Vec::new(), Vec::new());
     for shown in choices(prog, part, steps, step) {
@@ -90,14 +105,8 @@ pub(super) fn lines(
 }
 
 /// Two runs side by side, each line behind the names of the traces that have it: one line where both made a call and got
-/// the same reply.
-fn side_by_side(
-    prog: &Program,
-    [a, b]: [&str; 2],
-    pair: &Pair,
-    step: impl Fn(&str, &Event, &Value) -> String,
-) -> Vec<String> {
-    let of = |run: &TraceRun| choices(prog, &run.after, &run.steps, &step);
+/// the same reply. `of` shows the choices of a run.
+fn side_by_side([a, b]: [&str; 2], pair: &Pair, of: impl Fn(&TraceRun) -> Vec<Shown>) -> Vec<String> {
     let shown = [of(&pair.first), of(&pair.second)];
     let mut lines = Vec::new();
     for (from, to) in pair.ends().zip(pair.ends().skip(1)) {
@@ -157,22 +166,32 @@ pub(super) fn counterexample(
 ) -> Diag {
     let (prog, name, run) = (ctx.prog, &law.decl.info.name, runs.first());
     let states = |w: &World| -> Vec<(String, String)> {
-        prog.states.iter().zip(&w.states).map(|(s, v)| (prog.qualified(&s.info), show(prog, v))).collect()
+        let states = prog.states.iter().zip(&w.states).map(|(s, v)| (prog.qualified(&s.info), show(prog, v)));
+        states.chain(w.live.iter().map(|(ty, live)| (owned_as(prog, *ty), listed(prog, live)))).collect()
     };
-    let step = |what: &str, e: &Event, r: &Value| {
-        let call = if what.is_empty() { made(prog, e) } else { call(prog, e) };
-        format!("{what}{}", step_line(&call, r, |v| show(prog, v)))
-    };
-    let (prefix, _) = lines(prog, &run.before, &run.prefix, step);
+    // What is owned has the names that `names` gave it so far.
+    fn step<'a>(prog: &'a Program, names: &'a mut Names) -> impl FnMut(&str, &Event, &Value) -> String + 'a {
+        move |what, e, r| {
+            let call = |named: Named<'_>| match what {
+                "" => made(prog, e, named),
+                _ => call_with(prog, e, named),
+            };
+            format!("{what}{}", step_line(prog, (e, r), names, call, |v| show(prog, v)))
+        }
+    }
+    let mut names = Names::default();
+    let (prefix, _) = lines(prog, &run.before, &run.prefix, step(prog, &mut names));
     // The line of the step it broke at, counted from 1; 0 is the start.
     let (trace, broke_at) = match runs {
         Runs::One(run) => {
-            let (trace, stands) = lines(prog, &run.after, &run.steps, step);
+            let (trace, stands) = lines(prog, &run.after, &run.steps, step(prog, &mut names));
             let at = broke.at.checked_sub(1).and_then(|i| stands.get(i)).map_or(0, |line| line + 1);
             (trace, at)
         }
         Runs::Two(pair) => {
-            let trace = side_by_side(prog, law.names(), pair, step);
+            let trace = side_by_side(law.names(), pair, |run| {
+                choices(prog, &run.after, &run.steps, step(prog, &mut names.clone()))
+            });
             let at = if broke.at == 0 { 0 } else { trace.len() };
             (trace, at)
         }
@@ -258,7 +277,14 @@ pub(crate) fn changes(
     name: impl Fn(&StateDecl) -> String,
 ) -> Vec<String> {
     let states = prog.states.iter().zip(before.states.iter().zip(&after.states));
-    states.flat_map(|(s, (b, a))| if b == a { Vec::new() } else { changed(prog, &name(s), b, a) }).collect()
+    let states = states.flat_map(|(s, (b, a))| if b == a { Vec::new() } else { changed(prog, &name(s), b, a) });
+    let types: BTreeSet<TypeId> = before.live.keys().chain(after.live.keys()).copied().collect();
+    let owned = types.into_iter().filter_map(|ty| {
+        let of = |w: &World| w.live.get(&ty).map_or("[]".to_string(), |live| listed(prog, live));
+        let (b, a) = (of(before), of(after));
+        (a != b).then(|| format!("{}: {b} -> {a}", owned_as(prog, ty)))
+    });
+    states.chain(owned).collect()
 }
 
 /// What is not the same in two values of one place: each entry of a map, or the whole.
@@ -267,7 +293,16 @@ pub(crate) fn changed(prog: &Program, name: &str, before: &Value, after: &Value)
         return vec![format!("{name}: {} -> {}", show(prog, before), show(prog, after))];
     };
     let entry = |v: Option<&Value>| v.map_or("absent".to_string(), |v| show(prog, v));
-    let keys: std::collections::BTreeSet<&Value> = b.keys().chain(a.keys()).collect();
+    let keys: BTreeSet<&Value> = b.keys().chain(a.keys()).collect();
     let differ = keys.into_iter().map(|k| (k, b.get(k), a.get(k))).filter(|(_, x, y)| x != y);
     differ.map(|(k, x, y)| format!("{name}[{}]: {} -> {}", show(prog, k), entry(x), entry(y))).collect()
+}
+
+/// `live(m.Frame)`: what stands for the owned values of a type.
+fn owned_as(prog: &Program, ty: TypeId) -> String {
+    format!("live({})", prog.qualified(&prog.ty(ty).info))
+}
+
+fn listed(prog: &Program, live: &[Value]) -> String {
+    show(prog, &Value::list(live.to_vec()))
 }

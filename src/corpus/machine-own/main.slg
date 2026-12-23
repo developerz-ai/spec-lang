@@ -1,0 +1,108 @@
+// machine-own pins: values that are owned. A rule gives one with `return`, its caller hands it on or gives it back
+// once; a call that is refused gives it back; whatever reads it in a `machine` body ends it; `s.live(T)` counts the
+// ones that are left, also while a trace runs; two of one content are two.
+
+type Slot(no: 0..<4);
+type Ticket = Int;
+
+state free: Set[0..<4] = Set(0, 1, 2, 3);
+state next: Int = 0;
+
+@guard(free != Set() else Full)
+rule claim() -> own Slot = machine {
+  let no = free.list.min() else fail Full;
+  free.remove(no);
+  return Slot(no: no);
+}
+
+rule release(s: own Slot) = machine {
+  free.insert(s.no);
+}
+
+@guard(s.no != 0 else Fixed)
+rule release_later_one(s: own Slot) = machine {
+  release(s);
+}
+
+// Handed on from owner to owner: in, through a name, out.
+rule through(s: own Slot) -> own Slot = machine {
+  let same = s;
+  return same;
+}
+
+// On every way both of them end once: one is given on, the other back.
+rule either(s: own Slot, other: own Slot, first: Bool) -> own Slot = machine {
+  if first {
+    release(other);
+    return s;
+  }
+  release(s);
+  return other;
+}
+
+rule issue() -> own Ticket = machine {
+  next = next + 1;
+  return next.div(2, floor);
+}
+
+rule punch(t: own Ticket) -> Int = machine {
+  return t * 10;
+}
+
+// Above a machine body an owned value is read as any other, and may stay with nobody.
+rule claim_two() -> Int = {
+  let a = claim();
+  let b = claim();
+  let sum = a.no + b.no;
+  release(a);
+  return sum;
+}
+
+test in_and_out = {
+  let a = claim();
+  let b = claim();
+  assert a != b and a.no == 0 and b == Slot(no: 1);
+  release(a);
+  let c = claim();
+  assert c.no == 0;
+  let d = claim();
+  let e = either(through(c), other: d, first: false);
+  assert e.no == 2 and free == Set(0, 3);
+  release(e);
+  release(b);
+  assert free.size == 4;
+}
+
+test a_refused_call_gives_it_back = {
+  let a = claim();
+  release_later_one(a) -> fail Fixed;
+  release(a);
+  let xs = [claim(), claim(), claim(), claim()];
+  assert xs.map(it.no) == [0, 1, 2, 3];
+  claim() -> fail Full;
+}
+
+test read_where_nobody_must_release = {
+  assert claim_two() == 1;
+  assert free == Set(0, 2, 3);
+}
+
+test equal_ones_are_two = {
+  let a = issue();
+  let b = issue();
+  let c = issue();
+  assert a == 0 and b == 1 and c == 1;
+  assert punch(b) == 10 and punch(c) == 10 and punch(a) == 0;
+}
+
+law held_or_free(t: Trace[claim | release | release_later_one]) =
+  t.states.all(s => s.free.size + s.live(Slot).size == 4);
+
+law held_are_not_free(t: Trace[claim | release]) =
+  t.states.all(s => s.live(Slot).all(x => not (x.no in s.free)));
+
+law nobody_twice(t: Trace[claim | release | through]) =
+  t.states.all(s => s.live(Slot).distinct().size == s.live(Slot).size);
+
+law a_ticket_ends_when_punched(t: Trace[issue | punch]) =
+  t.states.all(s => s.live(Ticket) == s.live(Ticket).sort());

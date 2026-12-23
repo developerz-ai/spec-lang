@@ -161,23 +161,31 @@ fn tuple_end(n: usize) -> &'static str {
     if n == 1 { ",)" } else { ")" }
 }
 
+/// Asked for each argument of a call: what it is written as, where that is not its value.
+pub type Named<'a> = &'a mut dyn FnMut(usize, &Value) -> Option<String>;
+
 /// `board.done(2)`: a rule call, its module's last word before it, named arguments after the first.
 pub fn call(p: &Program, e: &crate::value::Event) -> String {
-    called(&Names { p, from: None }, e, |r| by_module(p, r))
+    call_with(p, e, &mut |_, _| None)
+}
+
+/// [`call`], an argument for which `named` has a name written as that.
+pub fn call_with(p: &Program, e: &crate::value::Event, named: Named<'_>) -> String {
+    called(&Names { p, from: None }, e, |r| by_module(p, r), named)
 }
 
 /// The same as a test makes it: `mail.deliver.start(2)`, for a trace does not wait for a task.
-pub fn made(p: &Program, e: &crate::value::Event) -> String {
-    called(&Names { p, from: None }, e, |r| by_module(p, r) + begins(r))
+pub fn made(p: &Program, e: &crate::value::Event, named: Named<'_>) -> String {
+    called(&Names { p, from: None }, e, |r| by_module(p, r) + begins(r), named)
 }
 
 /// [`made`] as the module `from` writes it; `None` where the rule has no name there.
-pub fn made_in(p: &Program, e: &crate::value::Event, from: ModuleId) -> Option<String> {
+pub fn made_in(p: &Program, e: &crate::value::Event, from: ModuleId, named: Named<'_>) -> Option<String> {
     let name = match e.source {
         Source::Rule(r) => p.name_in(from, DeclRef::Rule(r))?,
         Source::Deadline { .. } => return None,
     };
-    Some(called(&Names { p, from: Some(from) }, e, |r| format!("{name}{}", begins(r))))
+    Some(called(&Names { p, from: Some(from) }, e, |r| format!("{name}{}", begins(r)), named))
 }
 
 fn begins(r: &RuleDecl) -> &'static str {
@@ -189,16 +197,16 @@ fn by_module(p: &Program, r: &RuleDecl) -> String {
     format!("{module}.{}", r.info.name)
 }
 
-fn called(n: &Names<'_>, e: &crate::value::Event, name: impl Fn(&RuleDecl) -> String) -> String {
+fn called(n: &Names<'_>, e: &crate::value::Event, name: impl Fn(&RuleDecl) -> String, named: Named<'_>) -> String {
     let r = match e.source {
         Source::Rule(r) => n.p.rule(r),
         Source::Deadline { flow, stand, .. } => return expired(n, flow, stand, &e.args),
     };
-    let arg = |(i, a): (usize, &Value)| match i {
-        0 => text(n, a),
-        _ => format!("{}: {}", r.params.get(i).map_or("?", |x| x.name.as_str()), text(n, a)),
+    let mut arg = |(i, a): (usize, &Value)| {
+        let a = named(i, a).unwrap_or_else(|| text(n, a));
+        if i == 0 { a } else { format!("{}: {a}", r.params.get(i).map_or("?", |x| x.name.as_str())) }
     };
-    let args: Vec<String> = e.args.iter().enumerate().map(arg).collect();
+    let args: Vec<String> = e.args.iter().enumerate().map(&mut arg).collect();
     format!("{}({})", name(r), args.join(", "))
 }
 
