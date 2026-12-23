@@ -12,15 +12,11 @@ pub const PENDING: &[Form] = &[
     data,
     data_field,
     devices,
-    ledgers,
-    liveness,
     note_values,
     notes,
     operations,
     passes,
     places,
-    planned_faults,
-    replays,
     replicated,
 ];
 

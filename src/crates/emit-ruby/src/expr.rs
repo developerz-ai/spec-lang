@@ -20,7 +20,7 @@ impl Fx<'_> {
             // An index into the program's patterns.
             ExprKind::Int(n) if e.ty == LTy::Regex => Text::atom(format!("Spec::Patterns.at({n})")),
             ExprKind::Int(n) if *n < 0 => Text::new(n.to_string(), UNARY),
-            ExprKind::Int(n) => Text::atom(int(*n)),
+            ExprKind::Int(n) => Text::atom(code::int(*n)),
             ExprKind::Text(t) => Text::atom(code::string(t)),
             ExprKind::Float(x) if x.get() < 0.0 => Text::new(code::float(*x), UNARY),
             ExprKind::Float(x) => Text::atom(code::float(*x)),
@@ -69,15 +69,7 @@ impl Fx<'_> {
             ExprKind::EventArg { recv, name, .. } => {
                 Text::atom(format!("{}.arg({})", self.expr(recv)?.at(ATOM), code::string(name)))
             }
-            ExprKind::With { recv, ty, changes } => {
-                let recv = self.expr(recv)?.at(ATOM);
-                let mut items = Vec::new();
-                for (i, x) in changes {
-                    let member = self.member(*ty, None, *i);
-                    items.push(keyword(&member, &self.expr(x)?.s));
-                }
-                code::call(&format!("{recv}.with"), &items)
-            }
+            ExprKind::With { recv, ty, changes } => self.with(recv, *ty, changes)?,
             ExprKind::Is { value, pat } => self.is(value, pat)?,
             ExprKind::If { .. } | ExprKind::Match { .. } | ExprKind::Block(_) | ExprKind::Else { .. } => {
                 let lines = self.value_lines(e)?;
@@ -96,14 +88,7 @@ impl Fx<'_> {
                 Text::new(code::chain(&operands, word), prec)
             }
             ExprKind::Compare { first, links } => self.compare(first, links)?,
-            ExprKind::Fail { name, args, .. } => {
-                let mut all = vec![code::string(name)];
-                all.extend(self.exprs(args)?);
-                if let Some(types) = self.types_of(args) {
-                    all.push(format!("types: {types}"));
-                }
-                code::call("Spec.fail!", &all)
-            }
+            ExprKind::Fail { name, args, .. } => self.fail(name, args)?,
             ExprKind::Hole(h) => code::call("Spec.hole!", &[code::string(h)]),
             ExprKind::Tuple(xs) => Text::atom(code::list("Spec::Tuple", "[", &self.exprs(xs)?, "]")),
             ExprKind::List(xs) => Text::atom(code::list("", "[", &self.exprs(xs)?, "]")),
@@ -129,13 +114,9 @@ impl Fx<'_> {
                 Text::atom(self.access(&value, path))
             }
             ExprKind::Engine { op, args } => self.engine(e.span, *op, args)?,
-            ExprKind::Cast(x) => {
-                let given = self.expr(x)?;
-                match &e.ty {
-                    LTy::Word(w) if x.ty != e.ty => Text::atom(self.checked(&DTy::Word(*w), given.s, "a number")?),
-                    LTy::Date => code::call("Spec::Type::DATE.check", &[given.s, code::string("a sum")]),
-                    _ => given,
-                }
+            ExprKind::Cast(x) => self.cast(x, &e.ty)?,
+            ExprKind::Liveness { trace, here, within, pred } => {
+                self.liveness(trace, here.as_deref(), within.as_deref(), pred)?
             }
             ExprKind::TryCall(x) => {
                 let tried = self.in_block(|fx| fx.value_lines(x))?;
@@ -143,11 +124,51 @@ impl Fx<'_> {
             }
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Liveness { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => return Err(self.g.unsupported(e.span, pending::name(&e.kind))),
         })
+    }
+
+    /// `r.with(x: 1)`.
+    fn with(&mut self, recv: &Expr, ty: TypeId, changes: &[(u32, Expr)]) -> R<Text> {
+        let recv = self.expr(recv)?.at(ATOM);
+        let mut items = Vec::new();
+        for (i, x) in changes {
+            let member = self.member(ty, None, *i);
+            items.push(keyword(&member, &self.expr(x)?.s));
+        }
+        Ok(code::call(&format!("{recv}.with"), &items))
+    }
+
+    /// `x` as a value of the type `to`.
+    fn cast(&mut self, x: &Expr, to: &LTy) -> R<Text> {
+        let given = self.expr(x)?;
+        Ok(match to {
+            LTy::Word(w) if x.ty != *to => Text::atom(self.checked(&DTy::Word(*w), given.s, "a number")?),
+            LTy::Date => code::call("Spec::Type::DATE.check", &[given.s, code::string("a sum")]),
+            _ => given,
+        })
+    }
+
+    fn fail(&mut self, name: &str, args: &[Expr]) -> R<Text> {
+        let mut all = vec![code::string(name)];
+        all.extend(self.exprs(args)?);
+        all.extend(self.types_of(args).map(|types| format!("types: {types}")));
+        Ok(code::call("Spec.fail!", &all))
+    }
+
+    /// `Spec.within(5_000_000_000, t, from: s) { |w| w.is_open }`, `Spec.eventually(t) { .. }`.
+    fn liveness(&mut self, trace: &Expr, here: Option<&Expr>, within: Option<&Expr>, pred: &Expr) -> R<Text> {
+        let head = if within.is_some() { "Spec.within" } else { "Spec.eventually" };
+        let mut args = Vec::new();
+        for x in within.into_iter().chain([trace]) {
+            args.push(self.expr(x)?.s);
+        }
+        if let Some(from) = here {
+            args.push(format!("from: {}", self.expr(from)?.s));
+        }
+        self.with_block(&code::call(head, &args).s, pred)
     }
 
     /// `lo..=hi` or `lo..<hi`. Ruby has no Range of what does not always compare, as a Float does not.
@@ -470,20 +491,4 @@ pub(crate) fn wrap(lines: Vec<String>) -> Text {
 /// Whether evaluating `e` twice gives the same value with no effect: a literal or a local.
 pub(crate) fn repeatable(e: &Expr) -> bool {
     matches!(e.kind, ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Bool(_) | ExprKind::Local(_) | ExprKind::Unit)
-}
-
-/// `1_000_000` for a long literal.
-fn int(n: i128) -> String {
-    let digits = n.to_string();
-    if digits.len() < 5 {
-        return digits;
-    }
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('_');
-        }
-        out.push(c);
-    }
-    out
 }

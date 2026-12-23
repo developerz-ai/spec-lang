@@ -8,6 +8,10 @@ module Spec
     # One thing that happened in a trace, and the world after it.
     Happened = Data.define(:event, :reply, :at, :world)
 
+    # What comes after the last step of a trace when nobody calls any more and nothing goes wrong: the world after each
+    # thing that happens, the time before which `worlds` has them all, and whether nothing would change any more.
+    Tail = Data.define(:worlds, :until, :rest)
+
     # A law over a trace holds on every prefix of `traces` random traces of `steps` calls. Trace `i` comes from the seed of
     # (law, i): an odd `i` starts at a drawn world that the laws allow, an even one at the initial world after up to
     # `prefix` random calls, and every one of a law with a `@given` in the world that it makes. Each trace is judged with
@@ -27,13 +31,14 @@ module Spec
         end
       end
 
-      # A trace: its calls, the start world and the world after each, and the error of the call that has no reply.
-      Walk = Data.define(:steps, :worlds, :stopped) do
+      # A trace: its calls, the start world and the world after each, the error of the call that has no reply, and what
+      # comes after the last step where the law asks for it (Tail).
+      Walk = Data.define(:steps, :worlds, :stopped, :tail) do
         def self.at(world) = new(steps: [], worlds: [world])
 
-        def initialize(stopped: nil, **) = super
+        def initialize(stopped: nil, tail: nil, **) = super
 
-        def prefix(count) = Trace.new(steps: steps.first(count), states: worlds.first(count + 1))
+        def prefix(count) = Trace.new(steps: steps.first(count), states: worlds.first(count + 1), tail:)
       end
 
       # What a law is judged on: a run, or two that begin in one world. `ends` has how many steps each has wherever the law
@@ -63,11 +68,14 @@ module Spec
 
       def outcome
         @begin = given_machine if @given.any?
-        broken = Testing.heaviest(@config.traces) { |index| Testing.stopped { judge(index) } }
+        broken = Testing.heaviest(count) { |index| Testing.stopped { judge(index) } }
         broken ? Outcome.of(broken) : Outcome.pass(@digest)
       end
 
       private
+
+      # How many traces the law is asked of.
+      def count = @config.traces
 
       # Raises what breaks the law on a trace, or what stopped the trace.
       def judge(index)
@@ -86,11 +94,13 @@ module Spec
         broke = sets.map { |others| shortest_break(runs, others) }
         return if drawn && broke.any? { |error| never_allowed?(error) }
 
+        open, broke = broke.partition { |error| error.is_a?(Open) }
         worst = Testing.heaviest(broke.size) { |set| broke[set] }
         raise worst if worst
         # Of a trace that stopped nothing more is known.
         stopped = runs.walks.filter_map(&:stopped).first
         raise stopped if stopped
+        raise open.first if open.any?
       end
 
       # The machine in the world of the `@given`, once for all traces. No law that the starts are under is false of it.
@@ -107,8 +117,10 @@ module Spec
       # other parameters. Where one set refutes it, that world was never allowed, and nothing that came of it counts.
       def never_allowed?(broke) = broke.is_a?(False) && broke.steps.zero? && @law.starts_under.include?(@law.name)
 
-      # The law at every place, the start included. Of what breaks it the heaviest, then the first.
+      # The law at every place, the start included. Of what breaks it the heaviest, then the first. What comes after a prefix
+      # nobody watched, so a law that asks for it is asked of the whole alone.
       def shortest_break(runs, others)
+        return ask(@law, runs.whole, others) if @law.ahead
         return if @law.whole_decides && ask(@law, runs.whole, others).nil?
 
         Testing.heaviest(runs.ends.size) { |place| ask(@law, runs.at(runs.ends[place]), others) }
@@ -146,17 +158,17 @@ module Spec
         nil
       end
 
-      # Every state drawn, or some of them as they are in the initial world.
+      # Every state drawn, or some of them as they are in the initial world. Nobody owns anything where no call has led.
       def draw_world(generator, initial, whole:)
         states = @program.states.zip(initial.deconstruct).map do |state, at_first|
-          state.hidden? || (!whole && generator.keeps?) ? at_first : generator.draw(state.type, state.labels)
+          state.hidden? || state.ledger? || (!whole && generator.keeps?) ? at_first : generator.draw(state.type, state.labels)
         end
         @program.world_class.new(*states)
       end
 
       def start_at(world, rng)
         stops_with = nil
-        alone = Walk.at(world)
+        alone = Walk.at(@program.moment(world, 0, 0))
         @law.starts_under.each do |name|
           law = @program.laws.find { |other| other.name == name }
           sets_of(law).times do
@@ -164,7 +176,7 @@ module Spec
             broke = ask(law, [alone.prefix(0)], others)
             return nil if broke.is_a?(False)
 
-            stops_with ||= others if broke && law == @law
+            stops_with ||= others if broke && !broke.is_a?(Open) && law == @law
           end
         end
         Start.new(world:, stops_with:)
@@ -202,28 +214,35 @@ module Spec
         machine
       end
 
+      # How many choices a trace has at most. What a law asks of the time after a trace is asked of a short one too.
+      def choices = @law.ahead ? @rng.below(@config.steps + 1) : @config.steps
+
       def walk_from(start)
         machine = begun(start)
         first = machine.seen
+        begins = machine.now
         rows = []
         stopped = nil
         Spec.on(machine) do
-          @config.steps.times do
-            break if stopped
+          choices.times do
+            rules = callable(machine, @law.traced)
+            break if stopped || rules.empty?
 
-            stopped = Testing.stopped { rows.concat([made(machine, random_event(machine, @law.traced))].compact) }
+            stopped = Testing.stopped { rows.concat([made(machine, random_event(machine, rules))].compact) }
           end
         end
-        walked(first, rows, stopped)
+        # Nothing happens here but calls.
+        walked(first, begins, rows, stopped:, tail: @law.ahead ? Tail.new(worlds: [], until: 0, rest: true) : nil)
       end
 
-      # The trace of what happened since the world was `first`.
-      def walked(first, rows, stopped)
-        worlds = [first, *rows.map(&:world)]
-        steps = rows.zip(worlds).map do |row, before|
-          Step.new(event: row.event, reply: row.reply, before:, after: row.world, at: row.at)
+      # The trace of what happened since `begins`, when the world was `first`.
+      def walked(first, begins, rows, **)
+        worlds = [@program.moment(first, begins, 0)]
+        steps = rows.each_with_index.map do |row, index|
+          worlds << @program.moment(row.world, row.at, index + 1)
+          Step.new(event: row.event, reply: row.reply, before: worlds[-2], after: worlds.last, at: row.at)
         end
-        Walk.new(steps:, worlds:, stopped:)
+        Walk.new(steps:, worlds:, **)
       end
 
       # A call from outside, and what it did; nil when it was not made.
@@ -236,17 +255,28 @@ module Spec
       def reach_a_start(machine)
         calls = @rng.below(@config.prefix + 1)
         calls = 0 if @law.start.empty?
-        calls.times { lead(machine, random_event(machine, @law.start)) }
+        calls.times do
+          rules = callable(machine, @law.start)
+          break if rules.empty?
+
+          lead(machine, random_event(machine, rules))
+        end
       end
 
       # A call that leads to a start.
       def lead(machine, event) = machine.drawn(event.rule) { call(event) }
 
+      # Which of the rules can be called in the world as it is.
+      def callable(_machine, rules) = rules
+
       def random_event(machine, rules)
-        Spec.stop!("E-GEN", "a trace with no rules") if rules.empty?
         rule = @program.rules.fetch(@rng.pick(rules))
+        Event.new(rule:, args: random_args(machine, rule))
+      end
+
+      def random_args(machine, rule)
         generator = Generator.new(@rng, @mentions, rule.params.empty? ? Sights.new : in_reach(machine.world))
-        Event.new(rule:, args: rule.params.map { |param| generator.draw(param.type, param.labels) })
+        rule.params.map { |param| generator.draw(param.type, param.labels) }
       end
 
       # One call from outside: its value, or the refusal it gave.

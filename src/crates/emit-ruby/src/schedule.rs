@@ -31,7 +31,10 @@ pub(crate) fn entry(g: &Gen<'_>, k: &Kernel) -> R<String> {
         };
         format!("Spec::Schedule::Fall.new({kind}, {of})")
     });
-    let timers = k.timers.iter().map(|t| format!("Spec::Schedule::Timer.new({}, {})", rule(t.rule), rule(t.fired)));
+    let timers = k
+        .timers
+        .iter()
+        .map(|t| format!("Spec::Schedule::Timer.new({}, {}, {})", rule(t.rule), rule(t.fired), t.timeless));
     let since = k
         .since
         .iter()

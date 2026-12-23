@@ -12,7 +12,7 @@ use spec_lang_ir::{PretendId, RuleId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::StateRole;
-use spec_lang_lir::{Handler, Info, LabelKind, Lir, Manifest, OpKind, Param, Pretend, set_of};
+use spec_lang_lir::{DTy, Handler, Info, LabelKind, Lir, Manifest, OpKind, Param, Pretend, set_of};
 
 pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     let lir = g.lir;
@@ -32,8 +32,10 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
         };
         let mut args =
             vec![code::string(&s.info.qualified), format!(":{}", g.names.world[i]), thunk(&ty), thunk(&init)];
-        if s.role == StateRole::Kernel {
-            args.push("hidden: true".into());
+        match s.role {
+            StateRole::Program => {}
+            StateRole::Kernel | StateRole::Device => args.push("hidden: true".into()),
+            StateRole::Ledger(_) => args.push("ledger: true".into()),
         }
         args.extend(labels(&s.info.labels));
         entries.push(code::call("p.state", &args).s);
@@ -94,7 +96,10 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             args.extend(l.crash.then(|| "crash: true".to_string()));
             // Asked only of a world that something may be under way in.
             args.extend((!l.given.is_empty()).then(|| format!("caused: {}", names_of(&l.caused))));
+            args.extend((!l.calls_out.is_empty()).then(|| format!("calls_out: {}", names_of(&l.calls_out))));
         }
+        args.extend(l.ahead.then(|| "ahead: true".to_string()));
+        args.extend(l.horizon.map(|d| format!("horizon: {}", code::int(d))));
         entries.push(code::call("p.law", &args).s);
     }
     for h in &lir.handlers {
@@ -153,7 +158,13 @@ fn params(fx: &mut Fx<'_>, params: &[Param]) -> R<String> {
 
 fn param(fx: &mut Fx<'_>, params: &[&Param], at: usize, filled: bool) -> R<String> {
     let p = params[at];
-    let mut args = vec![code::string(&p.name), thunk(&fx.dty(&p.check)?)];
+    let ty = match &p.check {
+        // The machine hands it on: nobody checks or draws it, but a trace shows it.
+        DTy::Unchecked(of) => fx.shown_as(of).map(|t| format!("Spec::Type.shown_as({t})")),
+        _ => None,
+    };
+    let ty = ty.map_or_else(|| fx.dty(&p.check), Ok)?;
+    let mut args = vec![code::string(&p.name), thunk(&ty)];
     if p.default.is_some() {
         args.push("optional: true".into());
         if filled {
@@ -161,6 +172,7 @@ fn param(fx: &mut Fx<'_>, params: &[&Param], at: usize, filled: bool) -> R<Strin
         }
     }
     args.extend(labels(&p.labels));
+    args.extend(p.owned.map(|ledger| format!("owned: :{}", fx.g.names.world[ledger.index()])));
     Ok(code::call("p.param", &args).s)
 }
 

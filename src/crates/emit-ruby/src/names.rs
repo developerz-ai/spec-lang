@@ -122,6 +122,11 @@ fn method(name: &str) -> String {
     unreserved(local(name), METHODS)
 }
 
+/// A qualified name as one word: `todo.board` is `todo_board`, `live(ring.Slot)` is `live_ring_Slot`.
+fn member(qualified: &str) -> String {
+    qualified.trim_end_matches(')').replace(['.', '('], "_")
+}
+
 /// The parameters of one declaration, as its signature and its calls by keyword name them.
 pub(crate) fn params<'a>(params: impl IntoIterator<Item = &'a Param>) -> Vec<String> {
     let mut names = Unique::new("_");
@@ -236,7 +241,7 @@ impl Names {
             taken.extend(t.variants.iter().map(|v| format!("{path}::{v}")));
             taken.insert(path);
         }
-        Names { modules, types, world: state_names(lir, "_", |n| method(&n.replace('.', "_"))), taken }
+        Names { modules, types, world: state_names(lir, "_", |n| method(&member(n))), taken }
     }
 
     pub(crate) fn module(&self, m: ModuleId) -> &[String] {

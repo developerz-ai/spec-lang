@@ -47,6 +47,12 @@ module Spec
     end
   end
 
+  # What comes after a trace was watched for as long as anybody looks, and neither shows nor rules out what a law asks of
+  # it: the law is not broken, and does not hold either.
+  class Open < Blocked
+    def initialize = super("F-BLOCKED", "what the law asks of the time after a trace is neither shown nor ruled out")
+  end
+
   # A test step or an assert that did not hold (F-TEST).
   class CheckFailed < StandardError; end
 

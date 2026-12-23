@@ -26,8 +26,8 @@ module Spec
     # What falls due: number `of` of the timers, the deadline with the rule `of`, number `of` of the runs that sleep.
     Fall = Data.define(:kind, :of)
 
-    # `fired` says when `rule` is due next.
-    Timer = Data.define(:rule, :fired)
+    # `fired` says when `rule` is due next. `timeless`: a call that changes nothing would change nothing later either.
+    Timer = Data.define(:rule, :fired, :timeless)
 
     # The runs of a task and the rules from a start to an end. `within` is how long an attempt may take and what happens
     # past it (:stop, :refuse, :report), or nil; `access` asks who may call it, or is nil.

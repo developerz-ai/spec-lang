@@ -52,8 +52,9 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | a loop's turn, a call of a recursive `fn` or rule | `Spec.turn`: 20,000,000 of them end a check with `E-RUNTIME` |
 | a call from outside every rule, in such a program | `Spec.call("shop.pay", 1)`: the machine makes a commit of it, and in a test does all that it causes. Inside a rule a call is a call |
 | the body of a task | its method. `Spec.step(3) { .. }` is done once in a run, `Spec.look(4) { .. }` read once; `Spec.all`, `Spec.race` and `Spec.inline` are what they say. A pass runs the method from its beginning, and what the journal has is not done again; one that may go no further leaves it by `throw` |
+| `t.eventually(p)`, `t.within(5s, p)` | `Spec.eventually(t, from: s) { .. }`, `Spec.within(5_000_000_000, t, from: s) { .. }`. The worlds of a trace know their time and their number (`Spec::Program#moment`); what comes after the last one is `Spec::Testing::FairEnd`; a law that is neither shown nor ruled out ends in `Spec::Open` |
 | `@given` | items in order: `SUITE.set("shop.open") { true }`, `SUITE.put("shop.seats") { .. }` for a place inside a state, `SUITE.does { .. }` for a call, `SUITE.after("shop.sells")` for the end of a test, `SUITE.join("shop.pays") { \|ended\| .. }` for one behind another item. On a law too, whose traces all start from a copy of that machine |
-| what comes next | `Spec::Testing::Scheduler`, a `Spec::Machine`: commits and lost races, the queue, what falls due, chance, lost calls (`scheduler.rb`), runs of tasks (`passes.rb`), the choices of a trace (`choices.rb`). Which state and rule is what is `p.schedule` in `lib/program.rb` |
+| what comes next | `Spec::Testing::Scheduler`, a `Spec::Machine`: commits and lost races, the queue, what falls due, chance, lost calls (`scheduler.rb`), runs of tasks (`passes.rb`), the choices of a trace (`choices.rb`), the faults that nobody lists (`faults.rb`), the values that somebody owns (`owned.rb`). Which state and rule is what is `p.schedule` in `lib/program.rb` |
 | failure, stop, blocked | exceptions `Spec::Failure`, `Spec::Stop(code)`, `Spec::Blocked(code)` |
 
 Which effects a rule has, what is recursive and which rules need an undo are read from `lir::facts`, never worked out here. Names come from the crate `emit`, so a name Ruby needs never meets a declared one.
@@ -66,8 +67,8 @@ Method: `wc -l`; `time` of one `spec-lang build`, release build, one loaded mach
 
 | | Lines |
 |---|---|
-| this printer, `src/*.rs` | 3983 |
-| its runtime, `prelude/` | 4473 |
+| this printer, `src/*.rs` | 4199 |
+| its runtime, `prelude/` | 5435 |
 | `libs/cli/real/ruby` (lib, tests) | 999, 181 |
 | `libs/game/real/ruby` | 479, 93 |
 | `libs/raylib/real/ruby` | 431, 85 |

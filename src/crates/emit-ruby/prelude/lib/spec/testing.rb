@@ -13,9 +13,12 @@ require_relative "testing/numbers"
 require_relative "testing/suite"
 require_relative "testing/law"
 require_relative "testing/pair"
+require_relative "testing/owned"
 require_relative "testing/claim"
 require_relative "testing/scheduler"
 require_relative "testing/choices"
+require_relative "testing/ahead"
+require_relative "testing/faults"
 require_relative "testing/runner"
 
 module Spec

@@ -53,6 +53,7 @@ const FAMILIES: &[Family] = &[
     (file!("regex.rb"), &["Spec::Patterns", "Spec::Type::REGEX"]),
     (file!("memo.rb"), &["Spec.memo"]),
     (file!("contract.rb"), &["Spec.pre", "Spec.post"]),
+    (file!("live.rb"), &["Spec.eventually", "Spec.within"]),
     (file!("schedule.rb"), &["Spec::Schedule"]),
 ];
 
@@ -64,10 +65,16 @@ const TESTING: &[Family] = &[
     (file!("testing/passes.rb"), &["schedule.rb"]),
     (file!("testing/scheduler.rb"), &["schedule.rb"]),
     (file!("testing/choices.rb"), &["schedule.rb"]),
+    (file!("testing/ahead.rb"), &["live.rb"]),
 ];
 
-/// What the declaration of a law over two traces says, and the file of the tests' runtime that runs one.
-const BESIDE: (&str, (&str, &str)) = ("beside:", file!("testing/pair.rb"));
+/// What the declaration of a law or a state says, and the file of the tests' runtime that goes with it: a law over two
+/// traces, one whose tasks call the outside, values that somebody owns.
+const DECLARED: &[(&str, (&str, &str))] = &[
+    ("beside:", file!("testing/pair.rb")),
+    ("calls_out:", file!("testing/faults.rb")),
+    ("ledger:", file!("testing/owned.rb")),
+];
 
 /// Adds the files of the runtime that the project's other files need: the last step before it is finished.
 pub(crate) fn add(project: &mut Project) {
@@ -79,9 +86,7 @@ pub(crate) fn add(project: &mut Project) {
                 need(family, &mut needed);
             }
         }
-        if names(&text, BESIDE.0) {
-            needed.insert(BESIDE.1.0);
-        }
+        needed.extend(DECLARED.iter().filter(|(says, _)| names(&text, says)).map(|(_, (file, _))| *file));
     }
     for ((file, _), families) in TESTING {
         if families.iter().any(|family| needed.contains(family)) {
@@ -102,7 +107,7 @@ pub(crate) fn add(project: &mut Project) {
 
 /// The files that not every project has.
 fn not_everywhere() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    FAMILIES.iter().chain(TESTING).map(|(file, _)| file).chain([&BESIDE.1])
+    FAMILIES.iter().chain(TESTING).map(|(file, _)| file).chain(DECLARED.iter().map(|(_, file)| file))
 }
 
 /// The family and what its file requires.

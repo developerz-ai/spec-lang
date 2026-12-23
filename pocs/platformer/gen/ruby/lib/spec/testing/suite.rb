@@ -219,6 +219,8 @@ module Spec
 
         run = (@program.schedule ? ScheduledRun : LawRun).new(self, law, mentions, given)
         run.extend(Paired) if law.beside
+        run.extend(Planned) if law.calls_out.any?
+        run.extend(Owned) if @program.states.any?(&:ledger?)
         run
       end
 

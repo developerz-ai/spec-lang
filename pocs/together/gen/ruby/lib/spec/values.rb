@@ -264,6 +264,9 @@ module Spec
     def initialize(at: 0, **) = super
   end
 
-  # A trace: its steps, and the start world followed by the world after each step.
-  Trace = Data.define(:steps, :states)
+  # A trace: its steps, and the start world followed by the world after each step. `tail` is what comes after the last one,
+  # nil where nobody looked.
+  Trace = Data.define(:steps, :states, :tail) do
+    def initialize(tail: nil, **) = super
+  end
 end

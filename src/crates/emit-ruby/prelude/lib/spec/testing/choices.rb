@@ -23,12 +23,21 @@ module Spec
       end
 
       def begun(start)
+        seed = Rng.seed_for(@config.seed, "#{@law.name}#world", @index)
+        machine_at(seed, Chance.new(crash: @law.crash)) do |machine|
+          start ? machine.stand(start) : reach_a_start(machine)
+        end
+      end
+
+      # The machine where a trace starts, whose world has this seed: in the world of the `@given`, or where the block leads.
+      # `outside` says from there on what becomes of the calls to the outside.
+      def machine_at(seed, outside)
         @machine = @begin ? @begin.dup : @suite.machine
         Spec.on(@machine) do
-          @machine.seed(Rng.seed_for(@config.seed, "#{@law.name}#world", @index))
+          @machine.seed(seed)
           @machine.trail = Trail.begin
-          start ? @machine.stand(start) : reach_a_start(@machine) unless @begin
-          @machine.trail = Trail.begin(fires: @law.fires, lossy: @law.crash ? :crash : :lost)
+          yield @machine unless @begin
+          @machine.trail = Trail.begin(fires: @law.fires, outside:)
         end
         @machine
       end
@@ -42,12 +51,21 @@ module Spec
 
       def walk_from(start)
         begun(start)
+        followed do
+          choices.times { break unless choose }
+        end
+      end
+
+      # The trace of what the block makes happen, and what comes after it where the law asks for that.
+      def followed(&)
         first = @machine.seen
+        begins = @machine.now
         Spec.on(@machine) do
-          stopped = Testing.stopped do
-            @config.steps.times { break unless choose }
-          end
-          walked(first, @machine.trail.steps, stopped)
+          stopped = Testing.stopped(&)
+          rows = @machine.trail.steps
+          tail = nil
+          stopped ||= Testing.stopped { tail = FairEnd.new(@machine, @law, rows.size).tail } if @law.ahead
+          walked(first, begins, rows, stopped:, tail:)
         end
       end
 
@@ -82,10 +100,11 @@ module Spec
       # One choice. False when nothing can happen.
       def choose
         waiting = @machine.ready
-        case kind(waiting)
+        rules = callable(@machine, @law.traced)
+        case kind(rules, waiting)
         when nil then return false
         when :call
-          event = random_event(@machine, @law.traced)
+          event = random_event(@machine, rules)
           in_order { happens(event) }
         when :ready
           turn = waiting[one_of(waiting.size)]
@@ -101,9 +120,9 @@ module Spec
       end
 
       # Which kind of choice, by weight among those that are possible. Where only a call is, nothing is drawn.
-      def kind(waiting)
+      def kind(rules, waiting)
         possible = [
-          [:call, 4, @law.traced.any?], [:ready, 4, waiting.any?], [:advance, 2, @law.timed],
+          [:call, 4, rules.any?], [:ready, 4, waiting.any?], [:advance, 2, @law.timed],
           [:again, 1, @machine.trail.again.any?], [:crash, 1, @law.crash]
         ].select(&:last)
         return possible.first&.first if possible.empty? || possible.map(&:first) == [:call]

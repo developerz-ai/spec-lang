@@ -51,22 +51,23 @@ module Spec
       def runs_from(start)
         machine = begun(start)
         world = machine.seen
+        begins = machine.now
         first, second = [machine, twin(machine)].map { |one| Side.new(one, [], nil) }
         chances = Chances.new(Rng.seed_for(@config.seed, "#{@law.name}#world", @index), (made_by(machine) / IDS) + 1)
         @config.steps.times do
-          break if first.stopped
+          break if first.stopped || callable(first.machine, @law.traced).empty?
 
           first.stopped = Testing.stopped { make(first, chances, drawn(first, @law.traced)) }
         end
         ends = beside(first.rows, second, chances.beside)
-        walks = [first, second].map { |side| walked(world, side.rows, side.stopped) }
+        walks = [first, second].map { |side| walked(world, begins, side.rows, stopped: side.stopped) }
         LawRun::Runs.new(walks:, ends:)
       end
 
       # Another machine that stands where this one does.
       def twin(machine)
         machine.dup.tap do |twin|
-          twin.trail = Trail.begin(fires: machine.trail.fires, lossy: machine.trail.lossy) if @program.schedule
+          twin.trail = Trail.begin(fires: machine.trail.fires, outside: machine.trail.outside) if @program.schedule
         end
       end
 
@@ -83,6 +84,8 @@ module Spec
         end
         places(rows.size).each_with_index do |place, at|
           place.own.times do
+            next if callable(second.machine, @law.traced).empty?
+
             own = drawn(second, @law.traced)
             # The order in which what a call causes would come.
             @rng.next_u64
@@ -116,7 +119,7 @@ module Spec
       # rule, drawn where the second run is.
       def event_beside(way, second, event)
         return event if way.nil?
-        return if way == :without || event.args.empty?
+        return if way == :without || event.args.empty? || callable(second.machine, [event.rule.name]).empty?
 
         other = drawn(second, [event.rule.name])
         at = @rng.below(event.args.size)
@@ -125,7 +128,9 @@ module Spec
         event.with(args:)
       end
 
-      def drawn(side, rules) = Spec.on(side.machine) { random_event(side.machine, rules) }
+      def drawn(side, rules)
+        Spec.on(side.machine) { random_event(side.machine, callable(side.machine, rules)) }
+      end
 
       # A call from outside, and what it did.
       def make(side, chances, event)

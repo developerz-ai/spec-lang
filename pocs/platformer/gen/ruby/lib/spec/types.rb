@@ -240,6 +240,17 @@ module Spec
       end
     end
 
+    # Of what the machine itself hands on, a key of a place to its deadline: nobody checks or draws it, but a trace shows
+    # it as a value of the type.
+    class Shown < Type
+      def initialize(of)
+        super(:plain)
+        @of = of
+      end
+
+      def shown = @of.shown
+    end
+
     TRACE = new(:trace)
 
     # Of a part whose value says itself how it is shown, beside one that does not.
@@ -249,6 +260,8 @@ module Spec
 
     class << self
       def range(lo, hi, exclusive: false) = made([:range, lo, hi, exclusive]) { Range.new(lo, hi, !exclusive) }
+
+      def shown_as(of) = made([:shown_as, of]) { Shown.new(of) }
 
       def option(of) = made([:option, of]) { Of.new(:option, of) }
 
