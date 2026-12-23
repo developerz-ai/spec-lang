@@ -257,3 +257,21 @@ test nobody = { call(1); }
     let pretend = std::fs::read_to_string(dir.join("test/pretend.ts")).expect("the pretends");
     assert!(pretend.contains("constructor(_why: string)"), "{pretend}");
 }
+
+/// A draw takes one value in eight from the constants its check mentions: they are the same at each.
+#[test]
+fn the_constants_a_check_draws_from_are_looked_at_once() {
+    let source = "type Room(no: Int, name: Text);
+const HALL: Room = Room(1, name: \"hall\");
+test some(rooms: List[Room]) = { assert HALL.no == 1 and rooms.size >= 0; }";
+    let script = r#"
+import { suite } from "./test/checks.ts";
+import { Runner } from "./test/support/checks.ts";
+let looked = 0;
+const mentions = Object.fromEntries(
+  Object.entries(suite.mentions).map(([id, m]) => [id, { ...m, consts: (w) => (looked++, m.consts(w)) }]),
+);
+console.log(new Runner({ ...suite, mentions }).property("m.some"), looked);
+"#;
+    assert_eq!(support::script(&project("constants", source), "looked.ts", script), ["pass 1"]);
+}

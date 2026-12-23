@@ -5,12 +5,11 @@ import * as rt from "../../src/runtime/index.ts";
 import type { Rng } from "./rng.ts";
 import {
   type Digits,
-  type Drawing,
   type Kind,
   type Known,
-  type Mentions,
+  type Mentioned,
   type Numbers,
-  repeats,
+  type Repeats,
   Seen,
   type Whole,
 } from "./seen.ts";
@@ -75,15 +74,16 @@ const DEEP = 2;
 const LONGEST = 1000;
 
 /** What every draw of a check leans on. */
-export interface Source<W> {
+export interface Source {
   readonly recursion: Recursion;
-  readonly mentions: Mentions<W>;
-  readonly drawings: readonly Drawing[];
-  readonly fresh: () => W;
+  readonly mentions: Mentioned;
+  /** What the constants hold that the check mentions. */
+  readonly constants: () => Seen;
+  readonly repeats: Repeats;
 }
 
 /** The draws of one call, one start world, one run or one set of a law's parameters. */
-export class Draw<W> implements Digits {
+export class Draw implements Digits {
   /** What was drawn so far. */
   private readonly drawn: Seen;
   private left = NESTED;
@@ -92,11 +92,11 @@ export class Draw<W> implements Digits {
 
   constructor(
     readonly rng: Rng,
-    private readonly source: Source<W>,
+    private readonly source: Source,
     /** The values in reach. */
-    private readonly there: Seen = new Seen(source.drawings),
+    private readonly there: Seen = new Seen(source.repeats),
   ) {
-    this.drawn = new Seen(source.drawings);
+    this.drawn = new Seen(source.repeats);
   }
 
   /** Whether a state of a start world stays as it is in the initial one. */
@@ -106,7 +106,7 @@ export class Draw<W> implements Digits {
 
   /** A value of `type`: one that is there already or a fresh one, kept when it conforms. */
   value(type: rt.Type): unknown {
-    const again = repeats(type, this.source.drawings);
+    const again = this.source.repeats.is(type);
     for (let i = 0; i < TRIES; i++) {
       // Inside a value of a recursive type one that can hold another is always fresh: each would nest what the last one
       // nests, and no count would end it.
@@ -127,10 +127,7 @@ export class Draw<W> implements Digits {
     const one = (values: readonly unknown[]) => (values.length === 0 ? undefined : { value: rng.pick(values) });
     const way = rng.below(8);
     if (way > 4) return undefined;
-    if (way === 4) {
-      const { mentions, drawings, fresh } = this.source;
-      return one(Seen.all(drawings, mentions.consts(fresh())).of(type));
-    }
+    if (way === 4) return one(this.source.constants().of(type));
     const there = this.there.of(type);
     if (way < 3 && there.length > 0) return one(there);
     const drawn = this.drawn.of(type);
@@ -179,7 +176,7 @@ export class Draw<W> implements Digits {
       const v = rng.pick(open);
       return this.fields({ kind: v?.name ?? "" }, v?.fields ?? [], least !== undefined);
     }
-    const drawing = this.source.drawings.find((d) => d.draws(type));
+    const drawing = this.source.repeats.drawings.find((d) => d.draws(type));
     if (drawing !== undefined) return drawing.fresh(type, this);
     throw new Exhausted(`no generator for \`${type.key}\``);
   }

@@ -25,10 +25,14 @@ export type Kind = keyof Numbers;
 /** Numbers by what a draw may take them as. */
 export type Known = { readonly [K in Kind]?: readonly Numbers[K][] };
 
-/** What a check and all it reaches is written with. */
-export interface Mentions<W> extends Known {
+/** The numbers and the texts that a check and all it reaches is written with. */
+export interface Mentioned extends Known {
   readonly ints: readonly bigint[];
   readonly texts: readonly string[];
+}
+
+/** What a check and all it reaches is written with. */
+export interface Mentions<W> extends Mentioned {
   /** The constants with a written type. */
   readonly consts: (w: W) => readonly Place[];
 }
@@ -61,36 +65,93 @@ export interface Whole {
   readonly inclusive: boolean;
 }
 
+/** Which values of a program are drawn again. Each type is looked at once. */
+export class Repeats {
+  private readonly itself = new Map<rt.Type, boolean>();
+  private readonly somewhere = new Map<rt.Type, boolean>();
+
+  constructor(readonly drawings: readonly Drawing[]) {}
+
+  /**
+   * Whether a value of `type` may be: a number, a text, a record, a sum with data, under any name and claim. Of the
+   * others every value comes soon, or what they hold is drawn again.
+   */
+  is(type: rt.Type): boolean {
+    return once(this.itself, type, () => {
+      if (type instanceof rt.AliasType) return this.is(type.of);
+      if (type instanceof rt.SumType) return !type.builtin && type.variants.some((v) => v.fields.length > 0);
+      return (
+        type instanceof rt.IntType ||
+        type instanceof rt.TextType ||
+        type instanceof rt.WhereType ||
+        type instanceof rt.RecordType ||
+        this.drawings.some((d) => d.draws(type))
+      );
+    });
+  }
+
+  /** Whether one may be, or one in it. A type that holds itself does so in a record or a sum with data. */
+  reaches(type: rt.Type): boolean {
+    return once(this.somewhere, type, () => {
+      if (this.is(type)) return true;
+      if (type instanceof rt.AliasType) return this.reaches(type.of);
+      if (type instanceof rt.MapType) return this.reaches(type.keys) || this.reaches(type.values);
+      if (type instanceof rt.TupleType) return type.items.some((t) => this.reaches(t));
+      const collects = type instanceof rt.OptionType || type instanceof rt.ListType || type instanceof rt.SetType;
+      return collects && this.reaches(type.of);
+    });
+  }
+}
+
+function once(known: Map<rt.Type, boolean>, type: rt.Type, find: () => boolean): boolean {
+  let is = known.get(type);
+  if (is === undefined) {
+    is = find();
+    known.set(type, is);
+  }
+  return is;
+}
+
 /** Values by the type they stand at, in the order they were seen. */
 export class Seen {
-  /** Those that stand at `Text`. */
-  readonly texts: string[] = [];
+  private readonly text: string[] = [];
   private readonly numbers = new Map<Kind, unknown[]>();
   private readonly typed = new Map<string, unknown[]>();
 
-  constructor(private readonly drawings: readonly Drawing[]) {}
+  constructor(
+    private readonly repeats: Repeats,
+    /** Where the first of them stand, each before what it holds: gone through when somebody asks, which many draws do not. */
+    private places: Iterable<Place> = [],
+  ) {}
 
-  /** The value at each place, then what it holds, in order. */
-  static all(drawings: readonly Drawing[], places: Iterable<Place>): Seen {
-    const seen = new Seen(drawings);
-    for (const [type, v] of places) seen.within(type, v);
-    return seen;
+  private look(): void {
+    const places = this.places;
+    this.places = [];
+    for (const [type, v] of places) this.within(type, v);
+  }
+
+  /** Those that stand at `Text`. */
+  get texts(): readonly string[] {
+    this.look();
+    return this.text;
   }
 
   numbersOf<K extends Kind>(of: K): readonly Numbers[K][] {
+    this.look();
     return (this.numbers.get(of) ?? []) as readonly Numbers[K][];
   }
 
   of(type: rt.Type): readonly unknown[] {
+    this.look();
     return this.typed.get(type.key) ?? [];
   }
 
   /** A value alone, not what it holds. */
   add(type: rt.Type, v: unknown): void {
     if (type instanceof rt.IntType) push(this.numbers, "ints", v);
-    else if (type instanceof rt.TextType) this.texts.push(v as string);
+    else if (type instanceof rt.TextType) this.text.push(v as string);
     else {
-      const drawing = this.drawings.find((d) => d.draws(type));
+      const drawing = this.repeats.drawings.find((d) => d.draws(type));
       const number = drawing?.number(type, v);
       if (drawing !== undefined && number !== undefined) push(this.numbers, drawing.kind, number);
     }
@@ -98,7 +159,8 @@ export class Seen {
   }
 
   private within(type: rt.Type, v: unknown): void {
-    if (repeats(type, this.drawings)) this.add(type, v);
+    if (!this.repeats.reaches(type)) return;
+    if (this.repeats.is(type)) this.add(type, v);
     if (type instanceof rt.WhereType) this.within(type.base, v);
     else if (type instanceof rt.AliasType) this.within(type.of, v);
     else if (type instanceof rt.OptionType) {
@@ -128,20 +190,4 @@ function push<K, V>(lists: Map<K, V[]>, key: K, v: V): void {
   const values = lists.get(key);
   if (values === undefined) lists.set(key, [v]);
   else values.push(v);
-}
-
-/**
- * Whether a value of `type` may be drawn again: a number, a text, a record, a sum with data, under any name and claim.
- * Of the others every value comes soon, or what they hold is drawn again.
- */
-export function repeats(type: rt.Type, drawings: readonly Drawing[]): boolean {
-  if (type instanceof rt.AliasType) return repeats(type.of, drawings);
-  if (type instanceof rt.SumType) return !type.builtin && type.variants.some((v) => v.fields.length > 0);
-  return (
-    type instanceof rt.IntType ||
-    type instanceof rt.TextType ||
-    type instanceof rt.WhereType ||
-    type instanceof rt.RecordType ||
-    drawings.some((d) => d.draws(type))
-  );
 }

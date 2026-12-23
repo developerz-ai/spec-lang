@@ -117,7 +117,7 @@ One machine under other load, `bun` 1.5.0. A write is wall time over 20,000 writ
 | 10,000 entries | 35.95 µs | 5.25 µs |
 | 100,000 entries | 210.78 µs | 8.47 µs |
 
-The platformer's checks take 26 s of CPU time (`user`, three runs: 25.7, 26.9 and 27.1 s). About a third of it draws random numbers, by `bun --cpu-prof`: a law tries up to 200 worlds before it has one to start from.
+The platformer's checks take 13 s of CPU time (`user`, three runs on a busy machine: 12.2, 12.6 and 13.5 s). A third of it draws values, by `bun --cpu-prof`, and most of that goes through the world for one to draw again; what the constants hold is gone through once for a check.
 
 ## Open choices
 

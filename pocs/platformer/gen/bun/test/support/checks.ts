@@ -5,10 +5,10 @@ import * as rt from "../../src/runtime/index.ts";
 import { judgeClaim } from "./claims.ts";
 import { record, recording } from "./digest.ts";
 import { CheckFailed, type End, heaviest } from "./ends.ts";
-import { Draw, Recursion } from "./generate.ts";
+import { Draw, Recursion, type Source } from "./generate.ts";
 import { judgeTrace } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
-import { type Drawing, type Mentions, type Place, Seen } from "./seen.ts";
+import { type Drawing, type Mentions, type Place, Repeats, Seen } from "./seen.ts";
 
 export type { Mentions } from "./seen.ts";
 
@@ -177,9 +177,11 @@ class ParentFailed extends rt.Blocked {
 
 export class Runner<W extends rt.Machine, V> {
   readonly recursion: Recursion;
-  readonly drawings: readonly Drawing[];
+  readonly repeats: Repeats;
   /** Of the tests a `@given` names. */
   private readonly ends = new Map<string, EndWorld<W>>();
+  /** Of the properties and the laws that drew something. */
+  private readonly sources = new Map<string, Source>();
   private readonly running: string[] = [];
 
   constructor(
@@ -187,7 +189,7 @@ export class Runner<W extends rt.Machine, V> {
     readonly config: Config = DEFAULTS,
   ) {
     this.recursion = new Recursion(program.recursive);
-    this.drawings = program.drawings ?? [];
+    this.repeats = new Repeats(program.drawings ?? []);
   }
 
   /** One check's verdict: a stop nothing else caught is a verdict too, never the end of the run. */
@@ -216,16 +218,26 @@ export class Runner<W extends rt.Machine, V> {
   }
 
   /** Draws for the property or the law `id`, with the values `there` in reach. */
-  draw(rng: Rng, id: string, there?: Seen): Draw<W> {
+  draw(rng: Rng, id: string, there?: Seen): Draw {
+    let source = this.sources.get(id);
+    if (source === undefined) {
+      source = this.source(id);
+      this.sources.set(id, source);
+    }
+    return new Draw(rng, source, there);
+  }
+
+  private source(id: string): Source {
     const mentions = this.program.mentions[id];
     if (mentions === undefined) throw new Error(`no mentions of ${id}`);
-    const { recursion, drawings } = this;
-    return new Draw(rng, { recursion, mentions, drawings, fresh: () => this.fresh() }, there);
+    const { recursion, repeats } = this;
+    const constants = rt.lazy(() => this.seen(mentions.consts(this.fresh())));
+    return { recursion, mentions, constants, repeats };
   }
 
   /** The values at these places and in them. */
   seen(places: Iterable<Place>): Seen {
-    return Seen.all(this.drawings, places);
+    return new Seen(this.repeats, places);
   }
 
   /** The lines that say a world. */
