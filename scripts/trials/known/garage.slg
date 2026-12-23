@@ -1,0 +1,38 @@
+const places: Int = 2;
+
+state inside: Map[Text, Time];
+
+@cases(
+  (15min) -> 0,
+  (15min + 1ms) -> 250,
+  (1h) -> 250,
+  (1h + 1ms) -> 500,
+  (24h) -> 2000,
+  (24h + 1ms) -> 4000,
+)
+fn price(stay: Time) -> Int = {
+  if stay <= 15min { return 0; }
+  return (stay.div(1h, ceil) * 250).min(stay.div(24h, ceil) * 2000);
+}
+
+@why("a car stands in one place, and there are only so many")
+@guard(not (plate in inside) else Inside)
+@guard(inside.size < places else Full)
+@uses(clock.read, inside[plate].write)
+pub rule enter(plate: Text) = {
+  inside[plate] = now();
+}
+
+@why("who leaves pays for the hours that have begun")
+@guard(plate in inside else NotInside)
+@uses(clock.read, inside[plate].write)
+pub rule leave(plate: Text) -> Int = {
+  let since = inside[plate];
+  inside.remove(plate);
+  return price(now() - since);
+}
+
+pub fn free() -> Int = places - inside.size;
+
+law never_too_full(t: Trace[enter | leave]) =
+  t.states.all(s => s.inside.size <= places);

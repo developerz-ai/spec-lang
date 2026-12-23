@@ -1,6 +1,6 @@
 # Density and experiments
 
-> **Design.** What of it runs: [status](README.md#what-runs). No experiment below has been run. What "concise and sufficient" means, how to measure it, and the outcomes that stop the project.
+> **Design.** What of it runs: [status](README.md#what-runs). No experiment below has been run; a harness for the first of them is [there](#e0-comes-before-the-compiler). What "concise and sufficient" means, how to measure it, and the outcomes that stop the project.
 
 **Rule.** The metric must be able to say that the language lost. Two halves, and neither may buy the other: fewer tokens per accepted change, and **zero undecided behaviours**.
 
@@ -82,6 +82,8 @@ SD = probes decided by 1 / (source tokens + package tokens amortised over its us
 | asked of models | author from a requirement; edit; predict a reply; find the wrong line; fill a hole from its failing tests |
 | asked of people | spot a planted weakening from a projection and from a PR diff |
 | blind authors | fresh sessions given the card and nothing else; the card is fixed where they fail, at most twice |
+
+**The harness is there, and no result is.** [`bin/trial`](../../scripts/trials/README.md) puts a model behind a command of your choice on five small tasks: it gets the card and the task, each turn sends back what `spec-lang test` says, and at the end checks the author never saw are run. The control writes plain TypeScript, checked by `tsc` and `bun test`. Turns, tokens as the command counts them, and the result are one JSON record a trial. Only a scripted model has been through it.
 
 E0 can only stop the project or continue it. It cannot confirm the thesis.
 

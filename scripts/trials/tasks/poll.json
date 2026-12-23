@@ -1,0 +1,52 @@
+{
+  "module": "poll",
+  "says": [
+    "One poll with the options 1, 2 and 3. Everybody has one vote and may change it until the poll is closed.",
+    "A vote for another number: `NoSuchOption`. A vote after the poll is closed: `Closed`. If both are true, it is `Closed`.",
+    "Only `ana` may close it, anybody else: `NotYours`. It is closed once: `Closed`. If both are true, it is `NotYours`.",
+    "`count` is how many votes an option has now; of a number that is no option, 0.",
+    "`winner` is the option with the most votes, of several with equally many the smallest number. With no vote at all it is refused: `NoVotes`."
+  ],
+  "calls": {
+    "vote": { "takes": { "who": "Text", "option": "Int" } },
+    "close": { "takes": { "who": "Text" } },
+    "count": { "takes": { "option": "Int" }, "gives": "Int" },
+    "winner": { "takes": {}, "gives": "Int" }
+  },
+  "hidden": {
+    "one_vote_each": [
+      { "call": "vote", "with": ["ana", 1] },
+      { "call": "vote", "with": ["ana", 1] },
+      { "call": "vote", "with": ["bob", 2] },
+      { "call": "count", "with": [1], "gives": 1 },
+      { "call": "vote", "with": ["bob", 1] },
+      { "call": "count", "with": [1], "gives": 2 },
+      { "call": "count", "with": [2], "gives": 0 }
+    ],
+    "the_options_are_three": [
+      { "call": "vote", "with": ["ana", 0], "fails": "NoSuchOption" },
+      { "call": "vote", "with": ["ana", 4], "fails": "NoSuchOption" },
+      { "call": "vote", "with": ["ana", 3] },
+      { "call": "count", "with": [4], "gives": 0 }
+    ],
+    "closed_is_closed": [
+      { "call": "vote", "with": ["bob", 2] },
+      { "call": "close", "with": ["bob"], "fails": "NotYours" },
+      { "call": "close", "with": ["ana"] },
+      { "call": "vote", "with": ["bob", 1], "fails": "Closed" },
+      { "call": "vote", "with": ["bob", 9], "fails": "Closed" },
+      { "call": "close", "with": ["ana"], "fails": "Closed" },
+      { "call": "close", "with": ["bob"], "fails": "NotYours" },
+      { "call": "winner", "with": [], "gives": 2 }
+    ],
+    "the_smallest_of_equals_wins": [
+      { "call": "winner", "with": [], "fails": "NoVotes" },
+      { "call": "vote", "with": ["ana", 3] },
+      { "call": "winner", "with": [], "gives": 3 },
+      { "call": "vote", "with": ["bob", 2] },
+      { "call": "winner", "with": [], "gives": 2 },
+      { "call": "vote", "with": ["cleo", 3] },
+      { "call": "winner", "with": [], "gives": 3 }
+    ]
+  }
+}

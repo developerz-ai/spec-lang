@@ -1,0 +1,58 @@
+type Status = Placed | Paid | Shipped | Cancelled;
+type Order(status: Status = Placed);
+
+state orders: Map[Int, Order];
+
+@edge(Placed -> Paid, via: pay)
+@edge(Placed -> Cancelled, after: 30min)
+@edge(Placed -> Cancelled, via: cancel)
+@edge(Paid -> Cancelled, via: cancel)
+@edge(Paid -> Shipped, via: ship)
+flow Life(at: Order.status);
+
+fn status(id: Int) -> Status = (orders[id] else fail NoSuchOrder).status;
+
+@why("a number is one order")
+@guard(not (id in orders) else Taken)
+@uses(orders[id].write)
+pub rule place(id: Int) = {
+  orders[id] = Order();
+}
+
+@why("what is paid in time is sent")
+@guard(id in orders else NoSuchOrder)
+@guard(status(id) == Placed else NotNow)
+@uses(orders[id].write)
+pub rule pay(id: Int) = {
+  orders[id].status = Paid;
+}
+
+@why("nothing leaves unpaid")
+@guard(id in orders else NoSuchOrder)
+@guard(status(id) == Paid else NotNow)
+@uses(orders[id].write)
+pub rule ship(id: Int) = {
+  orders[id].status = Shipped;
+}
+
+@why("until it is sent anybody may think again")
+@guard(id in orders else NoSuchOrder)
+@guard(status(id) in Set(Placed, Paid) else NotNow)
+@uses(orders[id].write)
+pub rule cancel(id: Int) = {
+  orders[id].status = Cancelled;
+}
+
+@fails(NoSuchOrder)
+pub fn stands(id: Int) -> Text = match status(id) {
+  Placed => "placed";
+  Paid => "paid";
+  Shipped => "shipped";
+  Cancelled => "cancelled";
+}
+
+test nobody_paid = {
+  place(1);
+  clock.advance(30min);
+  stands(1) -> "cancelled";
+}

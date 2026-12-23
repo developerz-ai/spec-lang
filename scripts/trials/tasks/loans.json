@@ -1,0 +1,61 @@
+{
+  "module": "loans",
+  "says": [
+    "A library lends its books, one copy of each, for 14 days.",
+    "A book that is out cannot be lent: `OutAlready`. Who has three books gets no fourth: `TooMany`.",
+    "Who has a book for longer than 14 days gets no other until it is back: `Overdue`. On the last day it is not overdue yet: only later than 14 days after it was lent.",
+    "If several of these are true, the refusal is the first of them in this order: `OutAlready`, `Overdue`, `TooMany`.",
+    "A book that is not out cannot be given back: `NotOut`.",
+    "`held` is how many books somebody has now."
+  ],
+  "calls": {
+    "lend": { "takes": { "book": "Int", "who": "Text" } },
+    "give_back": { "takes": { "book": "Int" } },
+    "held": { "takes": { "who": "Text" }, "gives": "Int" }
+  },
+  "hidden": {
+    "a_book_is_out_once": [
+      { "call": "lend", "with": [1, "ana"] },
+      { "call": "lend", "with": [1, "bob"], "fails": "OutAlready" },
+      { "call": "lend", "with": [1, "ana"], "fails": "OutAlready" },
+      { "call": "give_back", "with": [1] },
+      { "call": "lend", "with": [1, "bob"] },
+      { "call": "held", "with": ["ana"], "gives": 0 },
+      { "call": "held", "with": ["bob"], "gives": 1 }
+    ],
+    "three_books_and_no_more": [
+      { "call": "lend", "with": [1, "ana"] },
+      { "call": "lend", "with": [2, "ana"] },
+      { "call": "lend", "with": [3, "ana"] },
+      { "call": "lend", "with": [4, "ana"], "fails": "TooMany" },
+      { "call": "lend", "with": [4, "bob"] },
+      { "call": "give_back", "with": [2] },
+      { "call": "lend", "with": [2, "ana"] },
+      { "call": "held", "with": ["ana"], "gives": 3 }
+    ],
+    "the_last_day_is_in_time": [
+      { "call": "lend", "with": [1, "ana"] },
+      { "after": "14d" },
+      { "call": "lend", "with": [2, "ana"] },
+      { "after": "1ms" },
+      { "call": "lend", "with": [3, "ana"], "fails": "Overdue" },
+      { "call": "lend", "with": [3, "bob"] },
+      { "call": "give_back", "with": [1] },
+      { "call": "lend", "with": [4, "ana"] }
+    ],
+    "the_first_refusal_is_said": [
+      { "call": "lend", "with": [1, "ana"] },
+      { "call": "lend", "with": [2, "ana"] },
+      { "call": "lend", "with": [3, "ana"] },
+      { "after": "15d" },
+      { "call": "lend", "with": [4, "ana"], "fails": "Overdue" },
+      { "call": "lend", "with": [1, "ana"], "fails": "OutAlready" }
+    ],
+    "nothing_comes_back_twice": [
+      { "call": "give_back", "with": [1], "fails": "NotOut" },
+      { "call": "lend", "with": [1, "ana"] },
+      { "call": "give_back", "with": [1] },
+      { "call": "give_back", "with": [1], "fails": "NotOut" }
+    ]
+  }
+}

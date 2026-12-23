@@ -1,0 +1,34 @@
+type Loan(who: Text, due: Time);
+
+state loans: Map[Int, Loan];
+
+fn of(who: Text) -> List[Loan] = loans.values.filter(it.who == who);
+
+@why("a book is with one reader at a time, for two weeks")
+@guard(not (book in loans) else OutAlready)
+@guard(not of(who).any(it.due < now()) else Overdue)
+@guard(of(who).size < 3 else TooMany)
+@uses(clock.read, loans[book].write)
+pub rule lend(book: Int, who: Text) = {
+  loans[book] = Loan(who, due: now() + 14d);
+}
+
+@why("a book that is back can go out again")
+@guard(book in loans else NotOut)
+@uses(loans[book].write)
+pub rule give_back(book: Int) = {
+  loans.remove(book);
+}
+
+@why("how many books somebody has")
+pub fn held(who: Text) -> Int = of(who).size;
+
+law nobody_has_more_than_three(t: Trace[lend | give_back], who: Text) =
+  t.states.all(s => s.loans.values.filter(it.who == who).size <= 3);
+
+test a_book_is_out_once = {
+  lend(1, who: "ana");
+  lend(1, who: "bob") -> fail OutAlready;
+  give_back(1);
+  lend(1, who: "bob");
+}

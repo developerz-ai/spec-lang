@@ -1,0 +1,54 @@
+{
+  "module": "orders",
+  "says": [
+    "An order has a number that whoever places it chooses. It is placed, then paid, then shipped; or it is cancelled.",
+    "A number is used once: `Taken`. Whatever is asked of a number that nobody placed: `NoSuchOrder`.",
+    "An order that is not paid within 30 minutes is cancelled by itself. At exactly 30 minutes it is cancelled.",
+    "Only a placed order can be paid, only a paid one shipped; a placed or a paid one can be cancelled. Anything else is refused: `NotNow`.",
+    "`stands` says how an order stands: `placed`, `paid`, `shipped` or `cancelled`."
+  ],
+  "calls": {
+    "place": { "takes": { "id": "Int" } },
+    "pay": { "takes": { "id": "Int" } },
+    "ship": { "takes": { "id": "Int" } },
+    "cancel": { "takes": { "id": "Int" } },
+    "stands": { "takes": { "id": "Int" }, "gives": "Text" }
+  },
+  "hidden": {
+    "one_after_the_other": [
+      { "call": "place", "with": [1] },
+      { "call": "stands", "with": [1], "gives": "placed" },
+      { "call": "ship", "with": [1], "fails": "NotNow" },
+      { "call": "pay", "with": [1] },
+      { "call": "pay", "with": [1], "fails": "NotNow" },
+      { "call": "ship", "with": [1] },
+      { "call": "stands", "with": [1], "gives": "shipped" },
+      { "call": "cancel", "with": [1], "fails": "NotNow" }
+    ],
+    "a_deadline_for_who_does_not_pay": [
+      { "call": "place", "with": [1] },
+      { "call": "place", "with": [2] },
+      { "after": "1799999ms" },
+      { "call": "pay", "with": [1] },
+      { "after": "1ms" },
+      { "call": "stands", "with": [2], "gives": "cancelled" },
+      { "call": "pay", "with": [2], "fails": "NotNow" },
+      { "after": "30d" },
+      { "call": "stands", "with": [1], "gives": "paid" }
+    ],
+    "cancelled_is_over": [
+      { "call": "place", "with": [1] },
+      { "call": "pay", "with": [1] },
+      { "call": "cancel", "with": [1] },
+      { "call": "ship", "with": [1], "fails": "NotNow" },
+      { "call": "cancel", "with": [1], "fails": "NotNow" },
+      { "call": "place", "with": [1], "fails": "Taken" }
+    ],
+    "a_number_nobody_placed": [
+      { "call": "pay", "with": [7], "fails": "NoSuchOrder" },
+      { "call": "ship", "with": [7], "fails": "NoSuchOrder" },
+      { "call": "cancel", "with": [7], "fails": "NoSuchOrder" },
+      { "call": "stands", "with": [7], "fails": "NoSuchOrder" }
+    ]
+  }
+}

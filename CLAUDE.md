@@ -48,6 +48,7 @@ bin/programs              # how far each example program of docs/ gets: what is 
 bin/slg-check <path>      # parse .slg files and slg fences
 bin/new-poc <name>        # a proof of concept in pocs/<name>/, green as written; the gate finds it by its folder
 bin/tidy                  # what the project holds on the disk, and frees what nothing reads any more; `--all` all that can be built again
+bin/trial --model <cmd>   # a model writes programs from the card alone, checked by tests it never sees (scripts/trials/)
 bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first
 bin/take, bin/land        # a copy for one of many agents, and handing it in: Many agents, below
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`

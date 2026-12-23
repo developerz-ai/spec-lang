@@ -195,6 +195,8 @@ const TEMPLATE = [...COMPILER_INPUTS, GRAMMAR, "bin/{new-poc,slg-check}", "scrip
 
 /** Tests of the scripts that run whole landings and tries, and read nothing of this repository but the scripts. */
 const ON_TOYS = ["queue/", "try/"];
+/** Tests that ask a built compiler, or the leg would say nothing of half of them. */
+const TRIALS = "trials/";
 
 export const LEGS: Leg[] = [
   {
@@ -251,10 +253,26 @@ export const LEGS: Leg[] = [
     tools: [],
     run: [
       "cd scripts && bun install --frozen-lockfile --silent && bun test --parallel=4 --timeout 60000 " +
-        ON_TOYS.map((dir) => `--path-ignore-patterns '${dir}**'`).join(" "),
+        [...ON_TOYS, TRIALS].map((dir) => `--path-ignore-patterns '${dir}**'`).join(" "),
     ],
     landing: true,
     seconds: 12,
+  },
+  {
+    name: "trials",
+    area: "scripts",
+    about: "the harness of the author trials, with a scripted model: each task has an answer in both languages (scripts/trials/)",
+    inputs: [
+      ...compilerWithout([...Object.values(PRINTERS), ...SERVERS]),
+      "scripts/trials/**",
+      "scripts/{package.json,bun.lock}",
+      "scripts/lib/help.sh",
+      "bin/trial",
+      "docs/idea/01-language-card.md",
+    ],
+    tools: ["compiler"],
+    run: [`cd scripts && bun install --frozen-lockfile --silent && bun test --timeout 60000 ${TRIALS}`],
+    seconds: 15,
   },
   {
     name: "programs",
