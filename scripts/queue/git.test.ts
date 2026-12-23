@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Git, makeRepository } from "./git.ts";
+import { Git, makeRepository, withoutGit } from "./git.ts";
 
 const all = mkdtempSync(join(tmpdir(), "git-"));
 afterAll(() => rmSync(all, { recursive: true, force: true }));
@@ -49,6 +49,28 @@ describe("a merge", () => {
     const { exitCode, stderr } = Bun.spawnSync([process.execPath, join(import.meta.dir, "rows.ts"), none, none, none, "a.md"]);
     expect(exitCode).toBeGreaterThan(128);
     expect(stderr.toString()).toContain("rows.ts: a.md:");
+  });
+
+  it("that is killed leaves nothing in the repository, its checkout, or the folder it was called from", async () => {
+    const sides = ["one", "two"].map((side) => commit({ "a.md": table("x", side) }, start)) as [string, string];
+    const [bin, core, tmp, from] = ["bin", "core", "tmp", "from"].map((name) => {
+      mkdirSync(join(all, name));
+      return join(all, name);
+    }) as [string, string, string, string];
+    // The driver's own merge of a file never ends: the `git` that git gives a driver is that of its GIT_EXEC_PATH.
+    const there = join(all, "there");
+    writeFileSync(join(bin, "git"), `#!/bin/sh\nGIT_EXEC_PATH='${core}' exec '${Bun.which("git")}' "$@"\n`, { mode: 0o755 });
+    writeFileSync(join(core, "git"), `#!/bin/sh\ntouch '${there}'\nexec sleep 60\n`, { mode: 0o755 });
+    const merge = `new (await import(${JSON.stringify(join(import.meta.dir, "git.ts"))})).Git(process.argv[1]).merge(...process.argv.slice(2))`;
+    const env = { ...withoutGit(), PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp };
+    const child = Bun.spawn([process.execPath, "-e", merge, join(folder, ".git"), ...sides], { cwd: from, env, detached: true });
+    for (const end = Date.now() + 30_000; !existsSync(there); await Bun.sleep(20)) if (Date.now() > end) throw new Error("no merge");
+    process.kill(-child.pid, "SIGKILL");
+    await child.exited;
+    const left = [folder, join(folder, ".git"), from].flatMap((dir) => readdirSync(dir).filter((f) => f.startsWith(".merge_file")));
+    expect(left).toEqual([]);
+    const [own = "", ...more] = readdirSync(tmp);
+    expect([more, readdirSync(join(tmp, own)).length]).toEqual([[], 3]); // where the system clears up
   });
 
   it("by a queue whose own folder is gone throws, before new rows of a table look like a conflict", async () => {

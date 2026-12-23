@@ -8,9 +8,9 @@ use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
 use spec_lang_emit::provenance;
 use spec_lang_lir::{Keeps, OutFile};
-use std::path::{Path, PathBuf};
+use spec_lang_wire::Scratch;
+use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The style every generated file is formatted with; also the project's `.clang-format`.
 /// `LambdaBodyIndentation: OuterScope` is what keeps `clang-format` about linear: a body indented from where its lambda
@@ -79,27 +79,6 @@ fn runtime_file(path: &str, text: &str) -> OutFile {
     )
 }
 
-/// A directory of this process, gone when dropped.
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new() -> std::io::Result<Scratch> {
-        static MADE: AtomicU32 = AtomicU32::new(0);
-        let name = format!("spec-lang-cpp-{}-{}", std::process::id(), MADE.fetch_add(1, Ordering::Relaxed));
-        let dir = std::env::temp_dir().join(name);
-        // It must be ours: a directory somebody else made is an error, not a place to write.
-        std::fs::create_dir(&dir)?;
-        Ok(Scratch(dir))
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        // Nothing reads what is left of it.
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 /// One `clang-format` over some files, each rewritten where it stands.
 fn clang_format(dir: &Path, paths: &[&str]) -> Result<(), String> {
     let out = Command::new("clang-format")
@@ -144,8 +123,8 @@ fn formatter() -> Option<Vec<u8>> {
 
 /// The layout of these units, all of them given to `clang-format`.
 fn laid_out(units: &[&Unit]) -> Result<Vec<String>, Vec<Diag>> {
-    let scratch = Scratch::new().map_err(|e| fail("a directory for clang-format", e.to_string()))?;
-    let dir = &scratch.0;
+    let scratch = Scratch::new("cpp").map_err(|e| fail("a directory for clang-format", e.to_string()))?;
+    let dir = &*scratch;
     for u in units {
         let path = dir.join(&u.path);
         let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);

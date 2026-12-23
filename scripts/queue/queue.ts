@@ -30,8 +30,8 @@ export type Ticket = {
   alone?: true;
   after?: number;
 };
-/** How it ended, in words for whoever handed it in. */
-export type Verdict = { landed: boolean; says: string };
+/** How it ended, in words for whoever handed it in. `dropped`: nobody waited for that any more, so `status` says it. */
+export type Verdict = { landed: boolean; says: string; dropped?: true };
 /** What the copy in `folder` has changed, nobody else changes meanwhile. `by`: the process that hands it in, once there is one. */
 export type Reservation = { name: string; folder: string; at: number; by?: string };
 type Member = { ticket: Ticket; commit: string };
@@ -43,6 +43,8 @@ const READS = 3;
 const UNDONE = 3;
 /** So many files a landing may take away without a word: more is a folder that was copied by halves, or is empty. */
 const GONE = 200;
+/** How long a test may take: of src/.config/nextest.toml. */
+export const PROFILE = "landing";
 const RESULT = "tmp/queue-result.json";
 const CHANGED = "tmp/queue-changed";
 const KNOWN = "tmp/queue-known.json";
@@ -69,13 +71,32 @@ export class Queue {
     return this.git.run(["rev-parse", "--verify", `refs/heads/${this.branch}`]);
   }
 
-  /** Those who wait, the first first. A ticket whose owner is gone waits for nobody. */
-  waiting(): Ticket[] {
+  /** Those who wait, the first first. Who no longer does is dropped, and `say` is told. */
+  waiting(say = this.say): Ticket[] {
     const dir = join(this.state, "tickets");
     const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")) : [];
     const tickets = files.flatMap((f) => readJson<Ticket>(join(dir, f)) ?? []);
-    for (const t of tickets.filter((t) => !alive(t.by))) rmSync(this.path("tickets", t.name), { force: true });
+    for (const t of tickets.filter((t) => !alive(t.by))) this.drop(t, say);
     return tickets.filter((t) => alive(t.by)).sort((a, b) => a.at - b.at || (a.name < b.name ? -1 : 1));
+  }
+
+  /** What was handed in by a process that has ended would land with nobody there to be told, or to mend it. */
+  private drop({ name, by, at }: Ticket, say: (text: string) => void): void {
+    if (readJson<Ticket>(this.path("tickets", name))?.at !== at) return; // another one dropped it
+    const says = `dropped at ${clock()}: its bin/land, process ${by.split(" ")[0]}, has ended, and nobody waits for the answer; hand it in again`;
+    writeJson(this.path("verdicts", name), { landed: false, says, dropped: true } satisfies Verdict);
+    rmSync(this.path("tickets", name), { force: true });
+    say(`${name} was ${says}`);
+  }
+
+  /** Those that were dropped, and have neither been handed in again nor taken back. */
+  private dropped(): string[] {
+    const dir = join(this.state, "verdicts");
+    const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")) : [];
+    return files.sort().flatMap((f) => {
+      const verdict = readJson<Verdict>(join(dir, f));
+      return verdict?.dropped ? [`${f.slice(0, -".json".length)} was ${verdict.says}`] : [];
+    });
   }
 
   // --- a copy ---
@@ -261,7 +282,11 @@ export class Queue {
     const settled = await this.settling();
     try {
       const ticket = this.waiting().find((t) => t.name === name);
-      if (ticket === undefined) return `${name} has nothing handed in`;
+      if (ticket === undefined) {
+        const verdict = this.path("verdicts", name);
+        if (readJson<Verdict>(verdict)?.dropped) rmSync(verdict, { force: true });
+        return `${name} has nothing handed in`;
+      }
       this.answer(ticket, { landed: false, says: "withdrawn" });
       const others = this.running()?.of ?? [];
       if (!others.includes(name)) return "withdrawn before its turn";
@@ -274,10 +299,11 @@ export class Queue {
   status(): string {
     const run = this.running();
     const lines = run ? [`${run.of.join(", ")} in one run since ${run.since}`] : ["no run"];
-    const rest = this.waiting().filter((t) => !run?.of.includes(t.name));
+    const rest = this.waiting(() => {}).filter((t) => !run?.of.includes(t.name)); // `dropped` says who is not there
     if (rest.length > 0) lines.push(`then ${rest.map((t) => t.name).join(", ")}`);
     const r = this.reserved();
     if (r) lines.push(`reserved for ${r.name} since ${clock(r.at)}: who changes the same lines comes after it`);
+    lines.push(...this.dropped());
     return lines.join("; ");
   }
 
@@ -318,6 +344,7 @@ export class Queue {
 
     let result = await this.whole(head, members);
     for (;;) {
+      this.waiting(); // says whose process has ended meanwhile
       const still = members.filter((m) => this.waits(m.ticket));
       if (still.length === 0) return true;
       if (still.length < members.length) {
@@ -464,7 +491,7 @@ export class Queue {
       cwd: this.ground,
       // A test that is red once and then green is the doing of a machine with much else to do; the landing says which.
       // No server compiles for it: that would run outside the group in front.
-      env: { ...env, [MARK]: run, NEXTEST_RETRIES: "1", RUSTC_WRAPPER: "" },
+      env: { ...env, [MARK]: run, NEXTEST_PROFILE: PROFILE, NEXTEST_RETRIES: "1", RUSTC_WRAPPER: "" },
       stdin: "ignore",
       stdout: Bun.file(log),
       stderr: Bun.file(log),

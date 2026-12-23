@@ -4,7 +4,7 @@ use super::*;
 use crate::Overlay;
 use spec_lang_diag::contract::Cost;
 use spec_lang_testing::Runner;
-use std::path::PathBuf;
+use spec_lang_wire::Scratch;
 
 /// What a search comes to: the fixes of each red check, what it cost, and the steps of the first of them alone.
 struct Told {
@@ -15,13 +15,11 @@ struct Told {
 
 /// What mends the red checks of a program, after so many edits at the most.
 fn search(name: &str, program: &str, edits: u64) -> Told {
-    let dir: PathBuf = std::env::temp_dir().join(format!("spec-lang-search-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = Scratch::new(&format!("search-{name}")).unwrap();
     std::fs::write(dir.join("m.slg"), program).unwrap();
     let project = Project::open(&dir).unwrap();
     let loaded = project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors()));
-    std::fs::remove_dir_all(&dir).unwrap();
+    drop(dir);
     let trial = Trial::of(&project, &loaded, Config::default(), &Store::Off);
     let p = &loaded.program.prog;
     let mut runner = Runner::allowed(&loaded.program, trial.config, ALLOWED);

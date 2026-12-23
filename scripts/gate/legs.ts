@@ -220,6 +220,7 @@ export const LEGS: Leg[] = [
       "scripts/{queue,try,pr,lib}/**",
       "scripts/{tidy.ts,package.json,bun.lock,docs/private.ts,gate/again.ts}",
       "bin/{take,land,try}",
+      "src/.config/nextest.toml",
     ],
     tools: [],
     run: [`cd scripts && bun install --frozen-lockfile --silent && bun test --parallel=4 --timeout 120000 ${ON_TOYS.join(" ")}`],

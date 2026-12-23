@@ -7,7 +7,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/help.sh"
 # Prints gen/<backend> again with the compiler built from src/: every backend, or those named. src/apps/<backend>.slg holds
 # the app it prints. Build output inside the folders and lock files stay; a lock file that is missing is made. With
 # --check it writes nothing and fails if a committed file differs from a fresh print.
-regen() {
+regen() (
   local check=0
   if [ "${1:-}" = --check ]; then check=1; shift; fi
   local -A app=()
@@ -25,6 +25,7 @@ regen() {
 
   slg=$(../../bin/toolchain) || return 1
   scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT # of this function, which is a shell of its own
   local outside=() unnamed=()
   for k in target build node_modules dist .bundle vendor '*.lock'; do
     outside+=(-x "$k")
@@ -45,9 +46,8 @@ regen() {
       echo "gen/$b printed"
     fi
   done
-  rm -rf "$scratch"
   return "$stale"
-}
+)
 
 # lock_versions <project>: writes the lock file a printed project lacks.
 lock_versions() {

@@ -9,6 +9,7 @@ import { each } from "./each.ts";
 import { Tree } from "./inputs.ts";
 import { asked, isQuick, type Leg, select, shardOf, UsageError } from "./legs.ts";
 import { Progress } from "./progress.ts";
+import { leftBehind, Scratch } from "./scratch.ts";
 import { type Item, redOf, together } from "./together.ts";
 import { toolchain } from "./toolchain.ts";
 import { isGreen, lastGreen, markGreen, noteGreen, why } from "./verdicts.ts";
@@ -35,7 +36,11 @@ the one command that repeats it. CI runs the same legs from the same table (scri
 Exit 0 when every leg is green, 1 when one is red, 2 on usage.`;
 
 const LOGS = join(ROOT, "tmp/gate/logs");
+/** What node compiled of its programs, tsc among them: a cache that is meant to stay, and would else lie in TMPDIR. */
+const NODE_CACHE = join(ROOT, "tmp/gate/node");
 const TAIL = 60;
+/** What is asked after the last command of a leg. */
+const IS_EMPTY = '[ -z "$(ls -A "$TMPDIR")" ]';
 
 const bold = (s: string) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
@@ -48,9 +53,10 @@ type Env = Record<string, string | undefined>;
 
 const logOf = ({ name }: Item): string => join(LOGS, `${name}.log`);
 
-async function run(item: Item, env: Env, verbose: boolean): Promise<Result> {
+export async function run(item: Item, env: Env, scratch: Scratch, verbose: boolean): Promise<Result> {
   const started = performance.now();
   const log = logOf(item);
+  mkdirSync(LOGS, { recursive: true });
   writeFileSync(log, "");
   const keep = async (from: ReadableStream<Uint8Array>) => {
     for await (const chunk of from) {
@@ -58,15 +64,23 @@ async function run(item: Item, env: Env, verbose: boolean): Promise<Result> {
       if (verbose) process.stdout.write(chunk);
     }
   };
-  const own = { ...env, SHARD: shardOf(item.legs[0] as Leg) };
+  const own = { ...env, SHARD: shardOf(item.legs[0] as Leg), TMPDIR: scratch.of(item.name), NODE_COMPILE_CACHE: NODE_CACHE };
+  const ended = (failed?: string): Result => ({ item, failed, ms: performance.now() - started, log });
   for (const command of item.run) {
     appendFileSync(log, `$ ${command}\n`);
     if (verbose) console.log(bold(`$ ${command}`));
     const child = Bun.spawn(["bash", "-c", `set -euo pipefail; ${command}`], { cwd: ROOT, env: own, stdout: "pipe", stderr: "pipe" });
     await Promise.all([keep(child.stdout), keep(child.stderr)]);
-    if ((await child.exited) !== 0) return { item, failed: command, ms: performance.now() - started, log };
+    if ((await child.exited) === 0) continue;
+    scratch.end(item.name);
+    return ended(command);
   }
-  return { item, ms: performance.now() - started, log };
+  const left = scratch.end(item.name);
+  if (left.length === 0) return ended();
+  const told = leftBehind(left);
+  appendFileSync(log, told);
+  if (verbose) process.stdout.write(told);
+  return ended(IS_EMPTY);
 }
 
 /** A log without the colours of the tools. */
@@ -171,10 +185,10 @@ async function main(): Promise<number> {
     console.log(`▸ ${l.name.padEnd(width)}  ${last ? `${seconds(last.ms)} last time, for ` : ""}${reason(l)}`);
   }
 
-  mkdirSync(LOGS, { recursive: true });
   const env: Env = { ...process.env, FIX: values.fix ? "1" : undefined };
   if (due.some((l) => l.tools.includes("compiler"))) env.SPEC_LANG = toolchain(tree);
 
+  const scratch = new Scratch();
   const items = together(due);
   const progress = new Progress(items.length, values.verbose);
   const known = values.known === undefined ? undefined : new Set(JSON.parse(readFileSync(values.known, "utf8")) as string[]);
@@ -184,7 +198,7 @@ async function main(): Promise<number> {
   await each(order, jobs, async (item) => {
     progress.start(item.name, logOf(item), item.legs.length > 1 ? undefined : lastGreen(item.name)?.ms);
     latest = item.name;
-    const r = await run(item, env, streams);
+    const r = await run(item, env, scratch, streams);
     if (values.verbose && !streams) progress.say(readFileSync(r.log, "utf8"));
     progress.end(item.name, report(r, values.verbose));
     const log = plain(r.log);

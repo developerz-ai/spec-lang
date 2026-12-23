@@ -7,6 +7,7 @@ use spec_lang_diag::Diag;
 use spec_lang_emit_rust::PRINTER;
 use spec_lang_ir::LibPath;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
+use spec_lang_wire::Scratch;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -155,7 +156,7 @@ fn provenance_names_real_lines() {
 
 #[test]
 fn a_library_without_a_rust_runtime_is_unsupported() {
-    let dir = std::env::temp_dir().join(format!("spec-lang-emit-rust-{}", std::process::id()));
+    let dir = Scratch::new("emit-rust").unwrap_or_else(|e| panic!("{e}"));
     let lib = dir.join("libs/cli");
     let src = dir.join("src");
     let made = std::fs::create_dir_all(&lib).and_then(|()| std::fs::create_dir_all(&src)).and_then(|()| {
@@ -169,7 +170,6 @@ fn a_library_without_a_rust_runtime_is_unsupported() {
     });
     assert!(made.is_ok(), "{made:?}");
     let printed = lowered(&src).map(|lir| PRINTER.app(&lir, "Hello"));
-    let _ = std::fs::remove_dir_all(&dir);
     let codes = |ds: &[Diag]| ds.iter().map(|d| d.code).collect::<Vec<_>>();
     match printed {
         Ok(Err(ds)) => assert_eq!(codes(&ds), ["E-UNSUPPORTED"], "{ds:?}"),

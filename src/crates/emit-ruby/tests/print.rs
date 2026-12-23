@@ -6,6 +6,7 @@
 use spec_lang_emit_ruby::PRINTER;
 use spec_lang_lir::eval::Config;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
+use spec_lang_wire::Scratch;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -37,10 +38,8 @@ fn write(dir: &Path, files: &[OutFile]) {
     }
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("emit-ruby-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+fn scratch(name: &str) -> Scratch {
+    Scratch::new(&format!("ruby-{name}")).expect("a folder")
 }
 
 /// Whether `ruby` runs here; without it the tests that run Ruby say so and stop.
@@ -121,7 +120,6 @@ fn an_app_computes_before_it_has_a_world() {
     assert_eq!(up("3"), ("8\n".into(), Some(0)));
     assert_eq!(up("4"), ("12\n".into(), Some(0)));
     assert_eq!(up("101"), ("error: <steps>: not a Small\n".into(), Some(2)));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -156,12 +154,11 @@ fn every_printed_file_parses_without_a_warning() {
         let out = Command::new("ruby").arg("-wc").args(&ruby_files).output().expect("ruby runs");
         let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         assert!(out.status.success() && !said.contains("warning"), "{name}: {said}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
 /// The project printed for `project`, in a scratch directory.
-fn printed(name: &str, project: &Path) -> PathBuf {
+fn printed(name: &str, project: &Path) -> Scratch {
     let dir = scratch(name);
     write(&dir, &PRINTER.tests(&lower(project), &TestsMode::default()).expect("prints"));
     dir
@@ -198,7 +195,6 @@ fn agrees(name: &str) {
         .map(|l| (field(l, "check").expect("a name").to_string(), field(l, "status").expect("a status")))
         .collect();
     assert_eq!(got, expected, "{lines:#?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -223,7 +219,6 @@ fn a_handler_nobody_answers_for_stops_the_check() {
     let codes: Vec<Option<String>> = lines.iter().map(code).collect();
     let want = [Some("E-NAME-AMBIG"), Some("E-UNSUPPORTED"), None, Some("E-UNSUPPORTED"), None];
     assert_eq!(codes, want.map(|code| code.map(str::to_string)), "{lines:#?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -248,7 +243,6 @@ fn a_check_line_has_a_status_and_when_it_passes_a_digest() {
     for wrong in ["2/2", "0/0", "1", "-1/2"] {
         assert_eq!(run(&dir, &["--shard", wrong]), (Vec::new(), Some(2)), "{wrong}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The vectors of `scripts/corpus/README.md`.
@@ -282,7 +276,6 @@ puts most <= 3 * 12 ? "few" : "#{most} looks"
 "##;
     let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "few\n", "{}", String::from_utf8_lossy(&out.stderr));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Whatever was added or taken out before, a Set and a Map say what a table that is sorted each time says, and what they
@@ -328,7 +321,6 @@ puts "#{wrong} of #{made.size} wrong"
 "##;
     let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "0 of 2400 wrong\n", "{}", String::from_utf8_lossy(&out.stderr));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -345,7 +337,6 @@ fn a_digest_is_fnv_1a_over_lines() {
     let said = String::from_utf8_lossy(&out.stdout);
     let expected = ["cbf29ce484222325", "8c178da7271cb65d", "ac781f2d3272f319", "c3246ce1a0f63f07"];
     assert_eq!(said.lines().collect::<Vec<_>>(), expected, "{}", String::from_utf8_lossy(&out.stderr));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

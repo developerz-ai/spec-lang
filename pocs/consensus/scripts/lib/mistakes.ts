@@ -1,5 +1,5 @@
 // The planted mistakes of mistakes/: each a program with one line of src/ changed, printed by the toolchain like any other.
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Program } from "./replay.ts";
@@ -32,9 +32,18 @@ export function lawText(name: string): string {
   return said;
 }
 
-/** Writes the program with a mistake planted into a new folder, printed as TypeScript; gives the folder of its modules. */
-export function plant(m: Mistake): string {
+/** The program with a mistake planted, printed as TypeScript. Its folder is gone once its modules are loaded. */
+export async function planted(m: Mistake): Promise<Program> {
   const dir = mkdtempSync(join(tmpdir(), `raft-${m.name}-`));
+  try {
+    return await load(plant(m, dir));
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
+/** Writes it into `dir`; gives the folder of its modules. */
+function plant(m: Mistake, dir: string): string {
   const src = join(dir, "src");
   cpSync(join(POC, "src"), src, { recursive: true });
   cpSync(join(POC, "libs"), join(dir, "libs"), { recursive: true });
@@ -47,7 +56,7 @@ export function plant(m: Mistake): string {
   return join(dir, "out/src/raft");
 }
 
-/** The printed program itself, or the one in a folder that `plant` gave. */
+/** The printed program itself, or the one in a folder. */
 export async function load(dir = join(POC, "gen/bun/src/raft")): Promise<Program> {
   if (!existsSync(dir)) throw new Error(`${dir} is not printed: run bin/regen`);
   const [cluster, laws, wire] = await Promise.all(["cluster", "laws", "wire"].map((m) => import(join(dir, `${m}.ts`))));

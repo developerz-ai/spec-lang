@@ -269,6 +269,7 @@ mod tests {
 
     use super::*;
     use crate::{Overlay, Project};
+    use spec_lang_wire::Scratch;
 
     #[test]
     fn what_bash_says_is_read() {
@@ -313,8 +314,7 @@ mod tests {
     /// What is started here is what `bin/test` starts, in every language.
     #[test]
     fn each_language_starts_as_its_script_does() {
-        let dir = std::env::temp_dir().join(format!("spec-lang-bench-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = Scratch::new("bench").unwrap();
         std::fs::write(dir.join("m.slg"), "@cases(1 -> 2)\nfn next(n: Int) -> Int = n + 1;\n").unwrap();
         let loaded = Project::open(&dir).and_then(|p| p.check(&Overlay::new())).unwrap();
         for target in Target::all() {
@@ -325,6 +325,5 @@ mod tests {
             let is_script = script.starts_with(&format!("#!/usr/bin/env {}\n", start[0])) && start[1..] == ["bin/test"];
             assert!(is_script || script.contains(&start.join(" ")), "{}: {script}", target.name);
         }
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

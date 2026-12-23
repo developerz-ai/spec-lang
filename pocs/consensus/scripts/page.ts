@@ -1,14 +1,14 @@
 // Writes the page that replays every history of mistakes/, one file that needs nothing else: bun scripts/page.ts [file]
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { history, lawText, load, mistakes, POC, plant } from "./lib/mistakes.ts";
+import { history, lawText, load, mistakes, POC, planted } from "./lib/mistakes.ts";
 import { frames } from "./lib/replay.ts";
 import type { History } from "./page/page.ts";
 
 const at = join(import.meta.dir, "page");
 const histories = await Promise.all(
   mistakes.map(async (m): Promise<History> => {
-    const all = frames(await load(plant(m)), history(m.name));
+    const all = frames(await planted(m), history(m.name));
     const laws = (all.at(-1)?.broken ?? []).map((name) => ({ name, text: lawText(name) }));
     return { name: m.name, about: m.about, known: m.known, laws, frames: all };
   }),

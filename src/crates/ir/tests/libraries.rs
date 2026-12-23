@@ -5,15 +5,12 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_ir::*;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use spec_lang_wire::Scratch;
+use std::path::Path;
 
-/// A fresh library root holding the given `<lib>/<file>` texts, one per call: tests run in parallel.
-fn root(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    static CALLS: AtomicUsize = AtomicUsize::new(0);
-    let call = CALLS.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("slg-libs-{name}-{}-{call}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+/// A library root holding the given `<lib>/<file>` texts, for as long as its owner keeps it.
+fn root(files: &[(&str, &str)]) -> Scratch {
+    let dir = Scratch::new("libs").unwrap();
     for (path, text) in files {
         let p = dir.join(path);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -33,8 +30,8 @@ const BELL_VOCAB: &str = "@allows(on)\nnote ring(times: 1..=3);\n\
     @uses(bell.write)\nhandler bell {\n  @uses(bell.write)\n  rule ding(n: Int);\n  test count -> Int;\n}\n";
 const BELL_PRETEND: &str = "handler PretendBell(rung: mut List[Int] = []) = {\n  bell.ding(n) -> rung.push(n);\n  bell.count -> rung.sum();\n}\n";
 
-fn bell() -> PathBuf {
-    root("bell", &[("bell/vocab.slg", BELL_VOCAB), ("bell/pretend.slg", BELL_PRETEND)])
+fn bell() -> Scratch {
+    root(&[("bell/vocab.slg", BELL_VOCAB), ("bell/pretend.slg", BELL_PRETEND)])
 }
 
 #[test]
@@ -70,9 +67,9 @@ fn a_library_use_is_checked_against_its_declarations() {
 
 #[test]
 fn a_vocabulary_declares_only_what_a_library_may_add() {
-    let libs = root("bad", &[("bad/vocab.slg", "rule r() = { }\n")]);
+    let libs = root(&[("bad/vocab.slg", "rule r() = { }\n")]);
     assert_eq!(load(&libs, "use bad;\n").unwrap_err()[0].code, "E-LIB-FORM");
-    let libs = root("bad2", &[("bad2/vocab.slg", "note n(x: Text);\n")]);
+    let libs = root(&[("bad2/vocab.slg", "note n(x: Text);\n")]);
     assert_eq!(load(&libs, "use bad2;\n").unwrap_err()[0].code, "E-LIB-FORM");
 }
 
@@ -114,7 +111,7 @@ fn a_library_without_a_contract_is_a_module_of_words() {
 
 #[test]
 fn the_search_path_finds_libs_beside_the_project_first() {
-    let dir = root("walk", &[("libs/bell/vocab.slg", BELL_VOCAB), ("app/src/m.slg", "use bell;\n")]);
+    let dir = root(&[("libs/bell/vocab.slg", BELL_VOCAB), ("app/src/m.slg", "use bell;\n")]);
     let path = LibPath::for_project(&dir.join("app/src"));
     assert_eq!(path.find("bell"), Some(LibFrom::Dir(dir.canonicalize().unwrap().join("libs/bell"))));
     assert_eq!(path.find("cli"), Some(LibFrom::Bundled), "the toolchain's own come last");
@@ -125,7 +122,7 @@ fn the_search_path_finds_libs_beside_the_project_first() {
 fn a_handler_two_libraries_offer_is_ambiguous() {
     let gong = BELL_VOCAB.split("handler").nth(1).unwrap();
     let gong = format!("@uses(bell.write)\nhandler{gong}");
-    let libs = root("two", &[("bell/vocab.slg", BELL_VOCAB), ("gong/vocab.slg", &gong)]);
+    let libs = root(&[("bell/vocab.slg", BELL_VOCAB), ("gong/vocab.slg", &gong)]);
     let ding = "rule r() = { bell.ding(1); }\n";
     let e = load(&libs, &format!("use bell;\nuse gong;\n{ding}")).unwrap_err();
     assert_eq!(e[0].code, "E-NAME-AMBIG", "{e:?}");

@@ -9,7 +9,7 @@ import { take } from "./take.ts";
 const HELP = `Usage: bin/land "<message>"      in a copy that bin/take made
        bin/land -F <file>        the message from a file
        bin/land --undo ..        it means to take back what others landed, or hundreds of files away: refused without
-       bin/land --status         who is being checked, who waits, and who has a reservation
+       bin/land --status         who is being checked, who waits, who has a reservation, and what was dropped
        bin/land --reserve        until this copy has landed or was refused, for ${RESERVED_MIN} minutes at most, nobody lands
                                  what would conflict with it; everybody else goes on
        bin/land --release        gives that back
@@ -19,6 +19,7 @@ Hands in the copy as it is now: go on working in it while this waits. It is merg
 mend what they can (layouts, printed code), and \`bin/check --landing\` is asked of the result, with up to seven others
 that wait along. When nothing is red that was not red before, the branch of the queue takes it as one commit with this message,
 and the copy is brought up to date. Else it says what is red or which files conflict, and nothing has changed.
+It waits as long as this command runs: end that, and the landing is dropped, which \`--status\` says until you hand in again or withdraw.
 
 What git does not ignore in the copy is handed in: keep notes and logs under tmp/.
 

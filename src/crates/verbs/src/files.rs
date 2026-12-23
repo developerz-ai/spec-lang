@@ -65,6 +65,7 @@ fn make_executable(_path: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spec_lang_wire::Scratch;
 
     fn file(path: &str, text: &str) -> OutFile {
         OutFile::new(path, text, path.starts_with("bin/"))
@@ -72,7 +73,7 @@ mod tests {
 
     #[test]
     fn a_file_with_the_same_bytes_is_not_written_again() {
-        let dir = std::env::temp_dir().join(format!("spec-lang-files-{}", std::process::id()));
+        let dir = Scratch::new("files").unwrap();
         let files = [file("lib/a.rb", "a"), file("bin/test", "b")];
         assert_eq!(write(&dir, &files).unwrap(), Written { files: 2, changed: 2 });
         let modified = |p: &str| fs::metadata(dir.join(p)).unwrap().modified().unwrap();
@@ -82,6 +83,5 @@ mod tests {
         assert_eq!(modified("lib/a.rb"), a, "an unchanged file keeps its time");
         assert!(modified("bin/test") >= b);
         assert_eq!(fs::read(dir.join("bin/test")).unwrap(), b"c");
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

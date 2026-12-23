@@ -1,7 +1,7 @@
 // Projected by hand from "load before the rule, one lock around it, an atomic replace after it" (docs/cli-vocabulary.md, docs/contract.md section 3). Stand-in for spec-lang build output; change the spec, not this file.
 
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { add } from "../../src/board/add.ts";
 import { EMPTY_WORLD, worldEquals } from "../../src/board/world.ts";
@@ -60,7 +60,8 @@ describe("store session", () => {
   });
 
   test("a directory where the store should be is unreadable", () => {
-    const path = dir();
+    const path = join(dir(), "store"); // whose lock lies beside it, and goes with the folder
+    mkdirSync(path);
     expect(withStore(path, "shared", () => ({ commit: undefined, value: null }))).toEqual({
       ok: false,
       error: "unreadable",

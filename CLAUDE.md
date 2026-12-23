@@ -54,7 +54,7 @@ bin/help                  # every command
 ```
 Skill `slg` · commands `/decision`, `/poc`, `/fix-ci` · agent `doc-reviewer`. Run `bin/check` before every commit.
 
-**The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow; a POC is no row, its `poc.json` names its tools. A leg is trusted green by the hash of its `inputs`, so they must name everything its commands read: after a change of them, `bun scripts/gate/audit.ts <leg>` lists every file a leg opens and does not name.
+**The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow; a POC is no row, its `poc.json` names its tools. A leg is trusted green by the hash of its `inputs`, so they must name everything its commands read: after a change of them, `bun scripts/gate/audit.ts <leg>` lists every file a leg opens and does not name. A leg has a `TMPDIR` of its own and is red when something is left in it.
 
 ## Many agents
 More than four agents writing into one checkout keep it red for each other. Each gets a copy and a name:
@@ -63,7 +63,7 @@ More than four agents writing into one checkout keep it red for each other. Each
 bin/take ana                    # in the repository: makes tmp/copies/ana/, which stands on the branch `queue`
 bin/land "fix(x): what and why" # in the copy: hands it in as it is and waits; lands as one commit, or says what is red
 bin/take                        # in the copy: merges what others have landed; conflicts are marked in the files and listed
-bin/land --status               # who is being checked, and who waits
+bin/land --status               # who is being checked, who waits, and whose landing was dropped, for its `bin/land` had ended
 bin/land --withdraw             # in the copy: takes back what it handed in, also while it is checked
 bin/land --reserve              # others land faster than you can merge: for 15 minutes nobody lands what would conflict with you
 ```

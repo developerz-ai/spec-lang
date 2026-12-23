@@ -4,7 +4,7 @@
 //   --step      waits for Enter before each move
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { history, lawText, load, mistakes, plant } from "./lib/mistakes.ts";
+import { history, lawText, load, mistakes, planted } from "./lib/mistakes.ts";
 import { type Frame, frames, type ServerView } from "./lib/replay.ts";
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { step: { type: "boolean", default: false } } });
@@ -28,7 +28,7 @@ const text = ({ what, world }: Frame, i: number): string =>
   ].join("\n");
 
 if (mistake) console.log(`${mistake.about}\n${mistake.known}\n`);
-const all = frames(await load(mistake && plant(mistake)), mistake ? history(name) : readFileSync(name, "utf8"));
+const all = frames(await (mistake ? planted(mistake) : load()), mistake ? history(name) : readFileSync(name, "utf8"));
 for (const [i, frame] of all.entries()) {
   if (i > 0 && values.step) prompt("");
   console.log(text(frame, i));

@@ -8,6 +8,7 @@ import { ROOT } from "../lib/files.ts";
 import { readCopy } from "./copy.ts";
 import { withoutGit } from "./git.ts";
 import { home as homeOf } from "./home.ts";
+import { PROFILE } from "./queue.ts";
 import { refusal } from "./red.ts";
 
 const all = mkdtempSync(join(tmpdir(), "queue-"));
@@ -94,6 +95,7 @@ const env = {
   GIT_AUTHOR_EMAIL: "a@example.com",
   GIT_COMMITTER_NAME: "a",
   GIT_COMMITTER_EMAIL: "a@example.com",
+  TMPDIR: all, // whoever is killed here leaves what it had there
 };
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: home, env })
@@ -592,6 +594,10 @@ describe("a reservation", () => {
 });
 
 describe("one run", () => {
+  it("gives a test the time that the profile of landings gives it", () => {
+    expect(read(join(ROOT, "src/.config/nextest.toml"))).toContain(`\n[profile.${PROFILE}]\nslow-timeout = `);
+  });
+
   it("does not land what is taken back before its turn or while it is checked, and lands the others", async () => {
     const back = (name: string) => start(copy(name), "land", "--withdraw").done;
     await take("a");
@@ -629,7 +635,31 @@ describe("one run", () => {
     b.child.kill("SIGKILL");
     await b.done;
     rmSync(join(home, "tmp/queue/hold"));
-    expect([(await a.done).code, titles()]).toEqual([0, ["from a", "start"]]);
+    const { code, out } = await a.done;
+    expect([code, titles()]).toEqual([0, ["from a", "start"]]);
+    const why = `b was dropped at .*: its bin/land, process ${b.child.pid}, has ended, .*; hand it in again`;
+    expect(out).toMatch(new RegExp(`${why}\nno longer handed in: b; once more without`));
+    const status = async () => (await start(home, "land", "--status").done).out;
+    expect(await status()).toMatch(new RegExp(`^no run; ${why}\n$`));
+    expect((await land("b")).code).toBe(0);
+    expect(await status()).toBe("no run\n");
+  });
+
+  it("begins without what waits for nobody any more, and says so", async () => {
+    await take("a");
+    write("a", { "a.txt": "a\n" });
+    const release = await hold();
+    const a = start(copy("a"), "land", "never");
+    await waits("a");
+    a.child.kill("SIGKILL");
+    await a.done;
+    const told = async () => (await start(home, "land", "--status").done).out.split("a was dropped at ").length - 1;
+    expect([await told(), await told()]).toEqual([1, 1]);
+    release();
+    const run = await together({ b: { "b.txt": "b\n" } });
+    expect([run.b?.code, titles()]).toEqual([0, ["from b", "start"]]);
+    expect((await start(copy("a"), "land", "--withdraw").done).out).toBe("a has nothing handed in\n");
+    expect(await told()).toBe(0);
   });
 
   it("ends when the only one in it is taken back, and the next one is checked", async () => {

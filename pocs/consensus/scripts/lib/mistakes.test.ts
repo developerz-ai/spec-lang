@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { history, load, mistakes, plant } from "./mistakes.ts";
+import { history, load, mistakes, planted } from "./mistakes.ts";
 import { type Frame, frames } from "./replay.ts";
 
 const right = await load();
@@ -7,7 +7,7 @@ const end = (all: Frame[]): string[] => all.at(-1)?.broken ?? [];
 
 for (const m of mistakes) {
   test(`${m.name} breaks ${m.law}, and the program without it does not`, async () => {
-    expect(end(frames(await load(plant(m)), history(m.name)))).toContain(m.law);
+    expect(end(frames(await planted(m), history(m.name)))).toContain(m.law);
     expect(end(frames(right, history(m.name)))).toEqual([]);
   }, 60_000);
 }

@@ -1,6 +1,7 @@
 // Git for the queue: on the repository whose branch it lands on, with a folder and an index of their own for every call.
 // Nothing here touches that repository's checkout, its index or its HEAD.
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 export type Answer = { ok: boolean; code: number | null; out: string; err: string };
@@ -39,6 +40,19 @@ export class Git {
       stdin: Buffer.from(more.input ?? ""),
     });
     return { ok: r.exitCode === 0, code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString().trim() };
+  }
+
+  /**
+   * In a folder of its own, gone afterwards: for a driver git writes the three sides of a file, `.merge_file_*`, into the
+   * folder it runs in, and one that is killed leaves them there.
+   */
+  private apart(args: string[]): Answer {
+    const cwd = mkdtempSync(join(tmpdir(), "merge-"));
+    try {
+      return this.ask(args, { cwd });
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   }
 
   /** The answer of a command that has no reason to fail. */
@@ -105,7 +119,7 @@ export class Git {
     const from = base ? [`--merge-base=${base}`] : [];
     // Git says nothing when they are missing, and calls each new row of a table a conflict.
     if (!existsSync(ATTRIBUTES)) throw new Error(`${import.meta.dir}, which this runs from, is gone`);
-    const { ok, code, out, err } = this.ask(["merge-tree", "--write-tree", "--name-only", "--no-messages", ...from, one, other]);
+    const { ok, code, out, err } = this.apart(["merge-tree", "--write-tree", "--name-only", "--no-messages", ...from, one, other]);
     const [tree = "", ...conflicts] = out.trim().split("\n");
     if (!/^[0-9a-f]{40,}$/.test(tree) || (code !== 0 && (code !== 1 || conflicts.length === 0)))
       throw new Error(`git merge-tree ended with ${code}: ${err || out}`);
