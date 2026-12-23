@@ -117,7 +117,7 @@ With `@unique(row, number) table Seat(row: Int, number: Int);` the name `Seat` i
 
 **A name belongs to the file it is written in.** One of the template means what it means in the library, one of the use what it means in the program; neither can take the other's by accident. What a part calls when it runs is in the library's `contract.slg`, an ordinary module: `status_of` above.
 
-**Notes.** One that `@allows` the kind is read by the template. Any other goes to the child named `this`, if it may stand there: `@why` always, `@uses` on a kind whose use is a function. Else it is `E-NOTE-PLACE`.
+**Notes.** One that `@allows` the kind is read by the template. Any other goes to the child named `this`, if it may stand there: `@why` always, `@uses` on a kind whose use is a function. `@pre`, `@post`, `@within` and `@alloc` speak of the code that the use writes, so they go to each child that is this code, `rule one(data) = body;`, where the kind has one. A note that may stand on neither is `E-NOTE-PLACE`.
 
 **Errors.** One inside what a use stands for is told at the use, with the line of the template in a note: whoever wrote the use never saw the template.
 
@@ -148,7 +148,7 @@ note twice[T]() -> T {
 }
 ```
 
-`@retain(30days, by: at) state lines: Map[Int, Line];` has the rule `lines.purge` too. In such a template `this`, `data` and `body` are of the declaration it stands on, `[T] .. -> T` names its type, and the arguments of the note go by the names of its parameters. A child `rule this;` is no part: its notes go to the declaration. Two notes, or a kind and a note, that give one declaration a part of one name are `E-NAME-AMBIG`. A note like this is for those who `use` its module, as a kind is.
+`@retain(30days, by: at) state lines: Map[Int, Line];` has the rule `lines.purge` too. In such a template `this`, `data` and `body` are of the declaration it stands on, `[T] .. -> T` names its type, and the arguments of the note go by the names of its parameters. A child `rule this;` is no part: its notes go to the declaration. The declaration may be a use of a kind, `@allows(query)`: then these are of the use as it is written, and `this` is called as the use is. Two notes, or a kind and a note, that give one declaration a part of one name are `E-NAME-AMBIG`. A note like this is for those who `use` its module, as a kind is.
 
 **Words made of words.** A template may use the kinds and the notes of the modules that its own module uses, so a part has parts: with `kind room { switch lamp; }` and `room Kitchen;` there is `Kitchen.lamp.flip()`. A vocabulary offers a word of another library to whoever uses it, `use base.lamp;`: a kind, a note or a handler. A template never uses those of its own module (`E-KIND-LOCAL`), and `use` has no cycle, so the depth is that of the `use` items. More than 4096 declarations from one use are refused.
 

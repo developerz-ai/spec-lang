@@ -11,6 +11,7 @@ use crate::lower::expr::call::{slots_of, written};
 use crate::lower::expr::parse_int;
 use crate::lower::text::note_text;
 use crate::names::NameTarget;
+use crate::num::{Num, Suffix};
 use crate::program::{NoteArg, NoteParam, NoteTy, NoteUse, NoteValue, NoteVariant, forms};
 use crate::ty::Ty;
 use spec_lang_syntax::ast::{self, ExprKind as AK, UnOp as AU};
@@ -176,17 +177,20 @@ fn literal(t: &ast::TextLit) -> R<String> {
     note_text(&t.raw).map_err(|what| IrError::unsupported(t.span, format!("{what} in a note's text")))
 }
 
-/// `1Hz` as `(1, Some("Hz"))`, `-5` as `(-5, None)`: a whole number, and the unit it is written with.
+/// `1Hz` as `(1, Some("Hz"))`, `-5` as `(-5, None)`: a whole number, and the unit it is written with. A byte size has
+/// none: `4KiB` is 4096, here as in an expression.
 pub(crate) fn num_of(e: &ast::Expr) -> Option<(i128, Option<String>)> {
     match &e.kind {
         AK::Num(s) => {
+            if let Ok(n) = Num::parse(s)
+                && matches!(n.suffix, Suffix::None | Suffix::Bytes(_))
+            {
+                return n.whole().ok().map(|value| (value, None));
+            }
             let digits = s.find(|c: char| !(c.is_ascii_digit() || c == '_')).unwrap_or(s.len());
             let (value, unit) = s.split_at(digits);
-            let value = parse_int(value)?;
-            match unit {
-                "" => Some((value, None)),
-                unit => unit.chars().all(char::is_alphabetic).then(|| (value, Some(unit.to_string()))),
-            }
+            let unit = unit.chars().all(char::is_alphabetic).then(|| unit.to_string())?;
+            Some((parse_int(value)?, Some(unit)))
         }
         AK::Unary(AU::Neg, x) => num_of(x).map(|(v, u)| (-v, u)),
         _ => None,

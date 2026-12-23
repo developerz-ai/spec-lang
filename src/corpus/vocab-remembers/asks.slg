@@ -20,6 +20,11 @@ kind asked(data: List[Field]) -> Int {
     this.kept.m = to;
   }
 
+  @why("it is that value from then on")
+  @each(m in data.filter(f => f.optional))
+  law kept_from_then_on(t: Trace[this.remember.m]) =
+    t.steps.all(s => s.after.this.kept.m == s.event.to);
+
   @why("the answer now, and none changes what it remembers")
   @uses(data.filter(f => f.optional).map(m => this.kept.m.read))
   pub rule ask(@each(f in data.filter(f => not f.optional)) f: f.type) -> Int =

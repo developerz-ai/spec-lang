@@ -78,7 +78,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | in the template of a `kind`: a `handler`, type parameters, copies of copies, a local called as one in a use | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies, E-UNSUPPORTED/local-of-a-template |
 | in the template of a `kind`: `@each` on a parameter, `this.kept.f`, `f.lent`; `@requires` on a kind | yes | vocab-remembers, vocab-systems, vocab-lent |
 | a kind that the toolchain opens, `foreign expand "layout"` | refused | E-UNSUPPORTED/kind-of-the-toolchain |
-| a note that stands for declarations beside the one it is on | yes | vocab-notes |
+| a note that stands for declarations beside the one it is on, a use of a kind too | yes | vocab-notes, vocab-systems |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
 | `entity` of `libs/web`, `@on(http.post(..))`, `payments.charge`; nothing listens on the path | yes | vocab-web-order |

@@ -12,27 +12,11 @@ use spec_lang_syntax::ast;
 use std::collections::BTreeSet;
 
 impl Lowerer {
-    /// Pass 3: bind every `use`. Of the vocabularies first, and of one after those it uses: what a vocabulary offers is of
-    /// another, which may have it of a third.
+    /// Pass 3: bind every `use`. Of the vocabularies first, for a word that one offers may be of another, which stands
+    /// before it ([`find_libraries`](super::library::find_libraries)).
     pub(super) fn resolve_uses(&mut self, trees: &[Tree]) {
-        let mut todo: Vec<&Tree> = trees.iter().filter(|t| t.is == Role::Vocabulary).collect();
-        while !todo.is_empty() {
-            let open: BTreeSet<&str> = todo.iter().filter_map(|t| self.library_of(t)).collect();
-            let waits = |t: &&Tree| {
-                let used = t.file.uses.iter().filter_map(|u| u.path.segments.first());
-                used.map(|s| s.name.as_str()).any(|used| open.contains(used) && self.library_of(t) != Some(used))
-            };
-            let (later, now): (Vec<&Tree>, Vec<&Tree>) = todo.iter().copied().partition(waits);
-            // Those that use each other in a circle are told of it by `check_use_cycles`.
-            let (later, now) = if now.is_empty() { (now, later) } else { (later, now) };
-            now.into_iter().for_each(|tree| self.bind_uses(tree));
-            todo = later;
-        }
-        trees.iter().filter(|t| t.is != Role::Vocabulary).for_each(|tree| self.bind_uses(tree));
-    }
-
-    fn library_of(&self, tree: &Tree) -> Option<&str> {
-        self.prog.module(tree.module).library.as_deref()
+        let (words, others): (Vec<&Tree>, Vec<&Tree>) = trees.iter().partition(|t| t.is == Role::Vocabulary);
+        words.into_iter().chain(others).for_each(|tree| self.bind_uses(tree));
     }
 
     fn bind_uses(&mut self, tree: &Tree) {

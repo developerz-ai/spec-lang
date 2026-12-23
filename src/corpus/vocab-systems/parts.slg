@@ -20,3 +20,13 @@ kind system(parts: List[Field]) -> () {
     }
   }
 }
+
+@why("done several times, one after the other")
+@allows(system)
+note again(times: 1..=9 = 2) {
+  pub rule again() = {
+    for _ in 1..=times { this(); }
+  }
+
+  pub const times: Int = times;
+}

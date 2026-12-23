@@ -27,23 +27,26 @@ pub(crate) struct Piece {
     pub(crate) decl: Decl,
 }
 
-/// A use of a kind inside the template of another word.
+/// A use of a kind: the one that the program wrote, or one inside the template of another word.
 #[derive(Debug)]
-pub(crate) struct Inner {
+pub(crate) struct UseOfKind {
     /// The module it is written in.
     pub(crate) module: ModuleId,
     pub(crate) decl: Decl,
     /// Which of its notes the kind reads, by their places.
     pub(crate) read: Vec<usize>,
+    /// How many of its notes, the first ones, the program wrote. The others came of templates.
+    pub(crate) own: usize,
 }
 
 /// What a declaration of a file came to.
 #[derive(Debug, Default)]
 pub(super) struct Stood {
     pub(super) pieces: Vec<Piece>,
-    /// Of a use of a kind: who declares that, and which notes it reads.
-    pub(super) kind: Option<(ModuleId, Vec<usize>)>,
-    pub(super) inner: Vec<Inner>,
+    /// Of a use of a kind: who declares that.
+    pub(super) kind: Option<ModuleId>,
+    /// The uses of kinds, each before those inside it.
+    pub(super) uses: Vec<UseOfKind>,
     pub(super) natives: Vec<(Span, Native)>,
 }
 
@@ -61,16 +64,15 @@ impl<'w, 't> Standing<'w, 't> {
     pub(super) fn of(words: &'w Words<'t>, m: ModuleId, decl: &Decl) -> R<Option<Stood>> {
         let mut standing = Standing { words, within: Vec::new(), made: 0, out: Stood::default() };
         let this = Expr::new(ExprKind::Name(decl.name.name.clone()), decl.name.span);
-        if CORE_KINDS.contains(&decl.kind.dotted().as_str()) {
-            let mut has = decl.notes.iter().filter(|n| words.template_of(m, n, decl).transpose().is_some());
-            if has.next().is_none() {
-                return Ok(None);
-            }
-            standing.settle(m, Piece { role: String::new(), word: String::new(), decl: decl.clone() }, &this)?;
+        let is_itself = if CORE_KINDS.contains(&decl.kind.dotted().as_str()) {
+            decl.notes.iter().all(|n| matches!(words.template_of(m, n, decl), Ok(None)))
         } else {
-            let Some((by, read)) = standing.use_of_kind(m, decl, &this, "")? else { return Ok(None) };
-            standing.out.kind = Some((by, read));
+            words.kind(m, &decl.kind.dotted(), decl.kind.span)?.is_none()
+        };
+        if is_itself {
+            return Ok(None);
         }
+        standing.settle(m, Piece { role: String::new(), word: String::new(), decl: decl.clone() }, &this)?;
         Ok(Some(standing.out))
     }
 
@@ -94,13 +96,7 @@ impl<'w, 't> Standing<'w, 't> {
     /// `piece`, written in a file of `m` or in the use, with what it stands for itself.
     fn settle(&mut self, m: ModuleId, mut piece: Piece, this: &Expr) -> R<()> {
         self.count(piece.decl.name.span)?;
-        if !CORE_KINDS.contains(&piece.decl.kind.dotted().as_str()) {
-            let Some((_, read)) = self.use_of_kind(m, &piece.decl, this, &piece.role)? else {
-                return Err(unknown(&piece.decl));
-            };
-            self.out.inner.push(Inner { module: m, decl: piece.decl, read });
-            return Ok(());
-        }
+        let written = piece.decl.notes.len();
         let mut more = Vec::new();
         let mut at = 0;
         // A child `rule this;` of a note brings notes of its own, which are read like the others.
@@ -122,7 +118,19 @@ impl<'w, 't> Standing<'w, 't> {
             self.within.pop();
         }
         let role = piece.role.clone();
-        self.push(piece)?;
+        if CORE_KINDS.contains(&piece.decl.kind.dotted().as_str()) {
+            self.push(piece)?;
+        } else {
+            let at = self.out.uses.len();
+            let Some((by, read)) = self.use_of_kind(m, &piece.decl, this, &role)? else {
+                return Err(unknown(&piece.decl));
+            };
+            let own = if self.within.is_empty() { written } else { 0 };
+            if self.within.is_empty() {
+                self.out.kind = Some(by);
+            }
+            self.out.uses.insert(at, UseOfKind { module: m, decl: piece.decl, read, own });
+        }
         for (template, n, part, at, d) in more {
             self.enter(template, n.path.span)?;
             let word = format!("@{}", n.path.dotted());

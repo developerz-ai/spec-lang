@@ -325,3 +325,64 @@ fn where_an_error_is_raised_is_known() {
     assert_eq!(raised("m.C"), Vec::<String>::new(), "a test says what it expects");
     assert_eq!(raised("m.D"), ["fail", "guard"]);
 }
+
+#[test]
+fn a_contract_goes_to_the_child_that_is_what_the_use_writes() {
+    let house = "use vocab;\n@allows(module)\nkind runs(data: List[Field]) -> () {\n\
+        rule one(data) = body;\n  pub rule this() = { this.one(data.map(f => f.default)); }\n}\n";
+    let hall = "use house;\nstate n: Int = 0;\n@why(\"on\") @pre(by < 9) @post(n >= by) @uses(n.write)\n\
+        pub runs step(by: Int = 1) = { n = n + by; }\n";
+    let p = load(&[("house", house), ("hall", hall)]);
+    let rule = |name: &str| match p.find_decl(name) {
+        Ok(DeclRef::Rule(r)) => p.rule(r),
+        other => panic!("{name}: {other:?}"),
+    };
+    let (this, one) = (rule("step"), rule("step.one"));
+    assert_eq!((one.pre.len(), one.post.len(), this.pre.len(), this.post.len()), (1, 1, 0, 0));
+    assert_eq!((this.info.why.as_deref(), one.info.why.as_deref()), (Some("on"), None));
+
+    // Where the code stands twice, the contract is of both.
+    let house = "use vocab;\n@allows(module)\nkind runs(data: List[Field]) -> () {\n\
+        rule one(data) = body;\n  rule other(data) = body;\n  pub rule this() = { }\n}\n";
+    let p = load(&[("house", house), ("hall", hall)]);
+    let pre = |name: &str| match p.find_decl(name) {
+        Ok(DeclRef::Rule(r)) => p.rule(r).pre.len(),
+        other => panic!("{name}: {other:?}"),
+    };
+    assert_eq!([pre("step.one"), pre("step.other"), pre("step")], [1, 1, 0]);
+}
+
+#[test]
+fn a_note_stands_for_declarations_beside_a_use_of_a_kind() {
+    let keep = "use vocab;\n\
+        @allows(module) kind query[T](data: List[Field]) -> T { pub fn this(data) -> T = body; }\n\
+        @allows(query) note cached(size: 1..=9 = 1);\n\
+        @allows(query) note both[T](most: 1..=9) -> T {\n\
+          @cached(3) query this;\n  pub fn twice(data) -> List[T] = [this(data), body];\n  pub const most: Int = most;\n}\n";
+    let yard =
+        "use keep;\n@allows(module) kind store { state this: Int = 0; @both(2) query size(n: Int) -> Int = n; }\n";
+    let p = load(&[
+        ("keep", keep),
+        ("yard", yard),
+        ("hall", "use keep;\nuse yard;\n@both(4) pub query up(n: Int) -> Int = n + 1;\nstore Box;\n"),
+    ]);
+    let all = [
+        "fn up",
+        "fn up.twice",
+        "const up.most",
+        "state Box",
+        "fn Box.size",
+        "fn Box.size.twice",
+        "const Box.size.most",
+    ];
+    assert_eq!(declared(&p, "hall"), all);
+    let up = p.expansion(p.find_decl("up").unwrap()).unwrap();
+    assert_eq!(up.notes.iter().map(NoteUse::to_string).collect::<Vec<_>>(), ["both(4)"]);
+    let wrong = |src: &str| {
+        let src = format!("use keep;\n{src}\n");
+        try_load(&[("keep", keep), ("hall", &src)]).map(|_| ()).unwrap_err().errors[0].code
+    };
+    assert_eq!(wrong("@both(0) query up(n: Int) -> Int = n;"), "E-NOTE-ARG");
+    // It names one note twice, its own and the added one.
+    assert_eq!(wrong("@both(1) @cached query up(n: Int) -> Int = n;"), "E-NOTE-DUP");
+}

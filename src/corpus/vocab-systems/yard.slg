@@ -8,6 +8,7 @@ state total: Int = 0;
 
 @why("the weights by how far out they are")
 @uses(total.write, Place.read, Weight.read)
+@again(3)
 pub system weigh(place: Place, weight: Weight) = {
   total = total + place.x * weight.of;
 }
@@ -19,6 +20,12 @@ pub system weigh(place: Place, weight: Weight) = {
 test only_what_has_all_the_parts = {
   weigh();
   assert total == 92;
+}
+
+@given(Place -> Map(1 -> Place(2)), Weight -> Map(1 -> Weight(5)))
+test a_note_on_it_stands_for_a_rule_that_calls_it = {
+  weigh.again();
+  assert total == weigh.times * 10;
 }
 
 test a_part_of_a_rule_is_called_by_its_name = {

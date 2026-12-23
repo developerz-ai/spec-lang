@@ -21,7 +21,7 @@ mod template;
 use self::fold::stands_on;
 use self::reach::Reach;
 pub(crate) use self::stand::Piece;
-use self::stand::{Inner, Standing};
+use self::stand::{Standing, UseOfKind};
 use self::template::Template;
 pub(crate) use self::template::article;
 use crate::error::IrError;
@@ -44,12 +44,11 @@ pub const CORE_KINDS: [&str; 14] =
 #[derive(Debug)]
 pub(crate) struct Opened {
     pub(crate) expansion: ExpansionId,
-    /// Of a use of a kind: the module that declares it, and which notes of the use it reads, by their places. The others
-    /// are on the part named as the use.
-    pub(crate) kind: Option<(ModuleId, Vec<usize>)>,
+    /// Of a use of a kind: the module that declares it.
+    pub(crate) kind: Option<ModuleId>,
     pub(crate) pieces: Vec<Piece>,
-    /// The uses of kinds inside the templates.
-    pub(crate) inner: Vec<Inner>,
+    /// The use of a kind that it is, if it is one, and those inside the templates.
+    pub(crate) uses: Vec<UseOfKind>,
 }
 
 /// Every use of a word that stands for declarations in `trees`, by the tree and by its place in it.
@@ -112,7 +111,7 @@ pub(crate) fn open(trees: &[Tree], modules: &[Module], sources: &SourceMap) -> O
                         notes: Vec::new(),
                     });
                     out.natives.extend(stood.natives.into_iter().map(|(at, native)| ((at.file, at.lo), native)));
-                    let opened = Opened { expansion, kind: stood.kind, pieces: stood.pieces, inner: stood.inner };
+                    let opened = Opened { expansion, kind: stood.kind, pieces: stood.pieces, uses: stood.uses };
                     out.opened.insert((t, i), opened);
                 }
                 Err(e) => {

@@ -311,7 +311,7 @@ impl Lowerer {
     /// The kind of each use, now that the kinds are declared.
     fn kinds_of_uses(&mut self, trees: &[Tree]) {
         for (tree, (i, opened)) in trees.iter().flat_map(|t| t.opened.iter().map(move |o| (t, o))) {
-            let Some((by, _)) = &opened.kind else { continue };
+            let Some(by) = &opened.kind else { continue };
             let word = &tree.file.decls[*i].kind;
             let mut kinds = self.prog.module(*by).words.kinds.iter().copied();
             let Some(kind) = kinds.find(|k| self.prog.kind(*k).info.name == word.dotted()) else { continue };
@@ -322,22 +322,19 @@ impl Lowerer {
 
     /// The notes of each use that its kind reads: they are on none of the declarations it stands for.
     fn read_uses_of_kinds(&mut self, tree: &Tree) {
-        for (i, opened) in &tree.opened {
+        for opened in tree.opened.values() {
             let x = &self.prog.expansions[opened.expansion.index()];
             let name = format!("{}.{}", self.prog.module(x.module).name, x.name);
-            let decl = &tree.file.decls[*i];
-            let of = opened.kind.as_ref().map(|(_, read)| (tree.module, decl, read));
-            let inner = opened.inner.iter().map(|x| (x.module, &x.decl, &x.read));
-            for (at, (module, decl, read)) in of.into_iter().chain(inner).enumerate() {
-                let word = decl.kind.dotted();
-                let read: Vec<ast::Note> = read.iter().map(|n| decl.notes[*n].clone()).collect();
-                let notes = self.notes_of_use(module, &word, decl, &read);
-                match notes {
-                    // What a template writes on a use of its own is the same in every use of it.
-                    Ok(notes) if at == 0 && opened.kind.is_some() => {
-                        self.prog.expansions[opened.expansion.index()].notes = notes;
+            for used in &opened.uses {
+                let word = used.decl.kind.dotted();
+                let read: Vec<ast::Note> = used.read.iter().map(|n| used.decl.notes[*n].clone()).collect();
+                let own = &used.decl.notes[..used.own];
+                match self.notes_of_use(used.module, &word, &used.decl, &read) {
+                    // What a template writes is the same in every use of its word: a use says what its author wrote.
+                    Ok(notes) => {
+                        let notes = notes.into_iter().filter(|n| own.iter().any(|o| o.span == n.span));
+                        self.prog.expansions[opened.expansion.index()].notes.extend(notes);
                     }
-                    Ok(_) => {}
                     Err(e) => self.err(e.in_decl(&name)),
                 }
             }

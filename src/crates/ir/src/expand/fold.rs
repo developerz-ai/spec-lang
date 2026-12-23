@@ -36,6 +36,9 @@ const CHILDREN: [&str; 9] = ["type", "const", "state", "fn", "rule", "task", "la
 
 const EACH: Native = Native::Expand(ExpandOp::Each);
 
+/// The notes that speak of the code a use writes, its parameters and its result among them.
+const OF_THE_CODE: [&str; 4] = ["pre", "post", "within", "alloc"];
+
 /// `Pos` of `mut Pos`.
 fn lent(ty: &Expr) -> Option<&Expr> {
     match &ty.kind {
@@ -169,12 +172,17 @@ impl<'a, 't> Opening<'a, 't> {
     pub(super) fn parts(self) -> R<Opened> {
         self.has_what_it_needs()?;
         let mut parts: Vec<(String, Span, Decl)> = Vec::new();
+        // The parts that are what the use writes, `rule one(data) = body;`.
+        let mut written = Vec::new();
         for (child, role, decl) in self.children()? {
             if parts.iter().any(|(r, _, d)| *r == role && declares_twice(d, &decl)) {
                 return Err(form(
                     child.name.span,
                     format!("two declarations of this kind are called `{}`", child.name.name),
                 ));
+            }
+            if matches!(&child.tail, Tail::Body(Body::Value(Value::Expr(e))) if e.as_name() == Some("body")) {
+                written.push(parts.len());
             }
             parts.push((role, child.name.span, decl));
         }
@@ -194,15 +202,23 @@ impl<'a, 't> Opening<'a, 't> {
                 (None, None) => vec!["*".into()],
             };
             let fits = |d: &Decl| places.iter().any(|p| p == "*" || *p == d.kind.dotted());
-            let Some((_, _, part)) = parts.iter_mut().find(|(role, _, d)| role.is_empty() && fits(d)) else {
+            let mut on: Vec<usize> = written.clone();
+            on.retain(|i| OF_THE_CODE.contains(&name.as_str()) && fits(&parts[*i].2));
+            if on.is_empty() {
+                on.extend(parts.iter().position(|(role, _, d)| role.is_empty() && fits(d)));
+            }
+            if on.is_empty() {
                 let kind = self.template.name();
                 let what = format!("`@{name}` does not belong on {} `{kind}`", article(kind));
                 let e = IrError::error("E-NOTE-PLACE", n.span, what);
                 return Err(e.with_expected(places.join(", "), kind));
             };
-            // What the use says of itself counts more than what its kind says of every use.
-            part.notes.retain(|own| own.path.dotted() != name || name != "why");
-            part.notes.push(n.clone());
+            for i in on {
+                let notes = &mut parts[i].2.notes;
+                // What the use says of itself counts more than what its kind says of every use.
+                notes.retain(|own| own.path.dotted() != name || name != "why");
+                notes.push(n.clone());
+            }
         }
         Ok(Opened { parts, read: self.read, natives: self.natives.into_inner() })
     }
@@ -560,7 +576,9 @@ impl<'a, 't> Opening<'a, 't> {
     /// `this.kept.f`, where `f` is an item and the child `kept` has a copy for each: the part `kept_row`.
     fn copy_named(&self, of: &Expr, name: &Ident) -> Option<Expr> {
         let ExprKind::Field(this, child) = &of.kind else { return None };
-        let item = self.item(&name.name).filter(|_| this.as_name() == Some("this"))?;
+        // `s.this.kept.f` too, in a world.
+        let is_this = this.as_name() == Some("this") || matches!(&this.kind, ExprKind::Field(_, x) if x.name == "this");
+        let item = self.item(&name.name).filter(|_| is_this)?;
         let is_each = |n: &Note| self.words.native(self.template.module, &n.path.dotted()) == Some(EACH);
         let has = |d: &&Decl| d.name.name == child.name && d.notes.iter().any(is_each);
         self.template.children.iter().find(has)?;

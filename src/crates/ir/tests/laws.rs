@@ -385,6 +385,10 @@ fn a_trace_of_a_state_is_every_rule_from_outside_that_writes_it() {
         let text = format!("state n: Int = 0; state k: Int = 0; {rules} law l(t: Trace[n]) = t.states.all(it.n < 9);");
         assert_eq!(traced(&program(&[("m", &text)])).join(" "), want, "{rules}");
     }
+    // Two states stand for the rules of both.
+    let both = "state n: Int = 0; state k: Int = 0; rule a() = { n = 1; } rule b() = { k = 1; } rule c() = { k = n; }";
+    let p = program(&[("m", &format!("{both} law l(t: Trace[k | n]) = t.steps.size >= 0;"))]);
+    assert_eq!(traced(&p).len(), 3);
     // Rules that call each other end, and a circle that nobody enters has no step.
     let circle =
         "state n: Int = 0; rule a(k: Int) = { n = k; if k > 0 { b(k - 1); } } rule b(k: Int) = { n = n + 1; a(k); }";

@@ -6,6 +6,8 @@ part Speed(up: Int, along: Int = 0);
 
 part Fixed(since: Int = 0);
 
+@pre(speed.up >= 0)
+@post(place.y == old(place.y) + speed.up)
 system move(place: mut Place, speed: Speed) = {
   place.x = place.x + speed.along;
   place.y = place.y + speed.up;
@@ -33,6 +35,13 @@ test a_part_of_a_rule_is_called_by_its_name = {
   var place = Place(0, y: 0);
   move.one(mut place, speed: Speed(3));
   assert place == Place(0, y: 3);
+}
+
+@why("the contract is of what the use writes, not of the rule that calls it for each key")
+test what_the_contract_asks_for = {
+  var place = Place(0, y: 0);
+  move.one(mut place, speed: Speed(-1));
+  assert place.y == 0;
 }
 
 test nothing_has_them = {
