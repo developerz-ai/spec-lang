@@ -803,6 +803,9 @@ pub struct Law {
     pub deadlines: Vec<(FlowId, u32)>,
     /// `crash` is among what it traces.
     pub crash: bool,
+    /// Of the rules the law names, those that lead to a call to the outside: a task that they cause makes one. Where there
+    /// is one the law is asked of traces with planned faults too (`README.md`, Planned faults).
+    pub calls_out: Vec<RuleId>,
     /// Time passes in its trace.
     pub timed: bool,
     /// The largest `within`, in nanoseconds.

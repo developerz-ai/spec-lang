@@ -3,7 +3,6 @@
 use super::{Code, Lowerer, R, decls, refuse};
 use crate::program::*;
 use crate::ty::LTy;
-use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 
 /// Whether the toolchain performs all of it. Like the handlers of core it has no operation here, and a use of one is
@@ -31,17 +30,17 @@ pub(super) fn lower_handler(low: &mut Lowerer<'_>, id: ir::HandlerId) -> R<Handl
             ir::OpKind::Rule => OpKind::Rule,
             ir::OpKind::Fn => OpKind::Fn,
             ir::OpKind::Test => OpKind::Test,
-            ir::OpKind::Task => return Err(Diag::unsupported(o.span, "a `task` operation")),
+            ir::OpKind::Task => OpKind::Task,
         };
         let result = o.result.as_ref().map_or(LTy::Unit, |t| low.erase(t));
-        // `refuse::handler` lets through no operation that would fill the last three.
+        // `refuse::handler` lets through no operation that would fill the last two.
         ops.push(HandlerOp {
             name: o.name.clone(),
             kind,
             params,
             result,
             uses: o.uses.clone(),
-            fails: None,
+            fails: o.fails.clone(),
             open: false,
             native: None,
             span: o.span,

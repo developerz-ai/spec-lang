@@ -8,6 +8,7 @@
 mod asked;
 mod conform;
 mod expr;
+mod faults;
 mod generate;
 mod heard;
 mod judge;

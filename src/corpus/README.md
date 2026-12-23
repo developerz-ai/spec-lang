@@ -159,7 +159,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `world-task-entries` | 3 (1 fail) | a task whose `@uses` names an entry by a state: the key is read before the first step and stays that while the body runs again; a call for another entry stops |
 | `world-retry` | 17 (2 fail) | `@retry` after a wait, fixed or doubled, with a clause for each failure; the rule after the last try; `tasks.drain` and `tasks.dead`; one run through all tries of a key |
 | `world-all-race` | 12 (2 fail) | `all` gives what each gave or the first failure of the text, `race` the first that ends well, `timeout` when none did in time; one inside the other |
-| `world-crash` | 18 (4 fail) | a call to the outside that is lost on its way there or back, or made twice; a run that goes on after a crash and does no finished step again; `@within` |
+| `world-crash` | 19 (4 fail) | a call to the outside that is lost on its way there or back, or made twice, also from the world of a `@given`; a run that goes on after a crash and does no finished step again; `@within` |
 | `world-run-facts` | 7 | `run.attempt`, `run.due` and `run.key` in the body of a task: through its tries, calls and starts, for a timer, without a key, and `@idempotent(run.due)` |
 | `world-faults` | 6 (4 fail) | what goes wrong with a task and nobody listed: a lost reply, a lost request, an outage and a crash at each call to the outside, and a start that comes twice |
 | `world-liveness` | 12 (5 fail) | `t.eventually` and `t.within`: from the step or the state they are written in; what still waits after the last step, a timer that turns idle, one that reads the clock, a run after a crash; `at` of a state |

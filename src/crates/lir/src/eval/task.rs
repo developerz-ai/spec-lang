@@ -150,8 +150,7 @@ impl<'l> Machine<'l> {
     }
 
     fn look(&mut self, env: &mut Env<'l>, site: u32, value: &'l Expr) -> Halted<'l, Reply<'l>> {
-        // The access of a task is asked before a direct call has a run.
-        let Frame::Run(s) = &mut self.around.frame else { return reply(self.eval(env, value)) };
+        let Frame::Run(s) = &mut self.around.frame else { return Err(runtime(value.span, "a look outside of a run")) };
         s.looks += 1;
         let number = -s.looks;
         if let Some(entry) = self.noted(&[number], value.span)? {
@@ -337,7 +336,6 @@ impl<'l> Machine<'l> {
         let Some(t) = self.kernel().and_then(|k| k.runs.iter().find(|t| t.task == r)) else {
             return Err(runtime(span, "a task without a table of its runs"));
         };
-        self.access(r, args.clone())?;
         let (tag, of) = match self.joined(t.start, args)? {
             Value::Variant(_, tag, of) => (tag, of),
             _ => return Err(runtime(span, "a start that gave nothing")),
@@ -388,13 +386,23 @@ impl<'l> Machine<'l> {
     }
 
     fn answer(&mut self, can_fail: bool) -> Answer {
-        if let Some(crash) = self.around.traced.as_ref().and_then(|t| t.lossy) {
-            return match self.pick(8) {
-                5 if can_fail => Answer::LosesReply,
-                6 if can_fail => Answer::LosesRequest,
-                7 if crash => Answer::Crashes,
-                _ => Answer::Replies,
-            };
+        match self.around.traced.as_mut().and_then(|t| t.outside.as_mut()) {
+            Some(&mut Outside::Drawn { crash }) => {
+                return match self.pick(8) {
+                    5 if can_fail => Answer::LosesReply,
+                    6 if can_fail => Answer::LosesRequest,
+                    7 if crash => Answer::Crashes,
+                    _ => Answer::Replies,
+                };
+            }
+            Some(Outside::Planned { plan, made }) => {
+                let n = made.len();
+                made.push(can_fail);
+                let is_hit = n == plan.from || plan.on && n > plan.from;
+                let is_possible = can_fail || plan.how == Answer::Crashes;
+                return if is_hit && is_possible { plan.how } else { Answer::Replies };
+            }
+            None => {}
         }
         if !can_fail {
             return Answer::Replies;
@@ -414,8 +422,31 @@ impl<'l> Machine<'l> {
     }
 }
 
+/// What becomes of the calls to the outside in a trace.
+#[derive(Clone, Debug)]
+pub(crate) enum Outside {
+    /// Now and then one is lost, or cut off by a crash.
+    Drawn { crash: bool },
+    /// It is written down. `made`: of each so far, whether it can be lost.
+    Planned { plan: Planned, made: Vec<bool> },
+}
+
+/// Which calls to the outside go wrong, counted from the first one of the trace.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Planned {
+    pub(crate) from: usize,
+    /// And every one after it.
+    pub(crate) on: bool,
+    pub(crate) how: Answer,
+}
+
+impl Planned {
+    /// Every call is answered.
+    pub(crate) const NOTHING: Planned = Planned { from: 0, on: false, how: Answer::Replies };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Answer {
+pub(crate) enum Answer {
     Replies,
     LosesReply,
     LosesRequest,

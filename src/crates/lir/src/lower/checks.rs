@@ -73,6 +73,12 @@ pub(super) fn traces_crash(prog: &ir::Program, law: &ir::LawDecl) -> bool {
     law.trace().is_some_and(|(_, set)| set.rules.contains(&prog.core.ids.crash))
 }
 
+/// Whether a call of `r` leads to a task that waits for a reply from outside.
+fn calls_out(prog: &ir::Program, r: ir::RuleId) -> bool {
+    let set = ir::TraceSet { rules: vec![r], ..ir::TraceSet::default() };
+    prog.caused_by(&set).into_iter().any(|r| prog.rule(r).kind == ir::RuleKind::Task && prog.calls_out(r))
+}
+
 pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
     let prog = low.prog;
     let d = prog.law(id);
@@ -95,7 +101,7 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         trace: traced.map(|(i, _)| i),
         beside: d.traces().nth(1).map(|(i, _)| i),
         given,
-        traced: called,
+        traced: called.clone(),
         fires: Vec::new(),
         start_rules: traced.filter(|_| d.given.is_empty()).map(|(_, set)| start_rules(prog, set)).unwrap_or_default(),
         whole_decides: whole_decides(prog, id),
@@ -104,6 +110,7 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         caused,
         deadlines: if timed { deadlines(prog) } else { Vec::new() },
         crash: traces_crash(prog, d),
+        calls_out: called.iter().copied().filter(|r| calls_out(prog, *r)).collect(),
         timed,
         horizon: None,
         eventually: false,

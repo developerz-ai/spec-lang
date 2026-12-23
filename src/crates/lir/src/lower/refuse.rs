@@ -197,10 +197,9 @@ pub(super) fn handler(h: &ir::Handler) -> R<()> {
         return Ok(());
     }
     for op in ops {
-        let ir::HandlerOp { name: _, kind: _, generics, params, result: _, uses: _, fails, open, native, span } = op;
+        let ir::HandlerOp { name: _, kind: _, generics, params, result: _, uses: _, fails: _, open, native, span } = op;
         none(generics.first().map(|g| g.span), "generic parameters")?;
         params.iter().try_for_each(|x| self::params(x))?;
-        none(fails.as_ref().map(|_| *span), "an operation that can be lost")?;
         none(open.then_some(*span), "an operation that takes any argument")?;
         none(native.map(|_| *span), "an operation of the toolchain")?;
     }

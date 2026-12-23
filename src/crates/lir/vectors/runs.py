@@ -3,6 +3,7 @@
 from model import Draw, Fail, Rng, Stop, World, choice, duration, fnv, seed_for
 
 PREFIX, STEPS, SETTLED = 10, 40, 100
+SCENES, SPOILT, FOLLOWED = 4, 8, 200
 
 
 # ---- how a value is written ----
@@ -147,23 +148,11 @@ def trace_zero(prog, law, seed=0):
     rng = Rng(seed_for(seed, path, 0))
     w = World(prog, seed_for(seed, f"{path}#world", 0))
     w.whole = False
-    rules = starts(prog, law)
-    not_called = timers(prog) | listeners(prog, caused(prog, set(law["trace"]) - {"crash"}))
-    calls = [name for name in law["trace"] if name not in not_called]
-    led, ints = rng.below(PREFIX + 1), mentioned(prog, law)
-    for _ in range(led if rules else 0):
-        call(w, draw_call(rng, w, rules, ints))
-        for _ in range(SETTLED):
-            ready = w.ready()
-            if not ready:
-                break
-            w.perform(ready[rng.one_of(len(ready))], rng.one_of)
-    w.queue, w.again, w.steps = [], [], []
-    w.runs = {t: {k: r for k, r in by_key.items() if r.ended} for t, by_key in w.runs.items()}
-    w.fires = {name for name in law["trace"] if name in timers(prog)}
-    w.answers = lambda: answer(rng, "crash" in law["trace"])
-    calls = [name for name in calls if name != "crash"]
-    passes, near = timed(prog, law), lengths(prog)
+    ints = mentioned(prog, law)
+    lead(prog, law, rng, w, ints)
+    begins(prog, law, w)
+    w.answers = lambda _: answer(rng, "crash" in law["trace"])
+    calls, passes, near = called(prog, law), timed(prog, law), lengths(prog)
     for _ in range(STEPS):
         view = {
             "call": len(calls),
@@ -190,8 +179,109 @@ def trace_zero(prog, law, seed=0):
                 w.first_due(due, rng.one_of)
             else:
                 w.advance(max(1, duration(rng, near)), rng.one_of)
+    return trace_lines(prog, w)
+
+
+def lead(prog, law, rng, w, ints):
+    """The calls that lead to where a trace starts."""
+    rules, led = starts(prog, law), rng.below(PREFIX + 1)
+    for _ in range(led if rules else 0):
+        call(w, draw_call(rng, w, rules, ints))
+        for _ in range(SETTLED):
+            ready = w.ready()
+            if not ready:
+                break
+            w.perform(ready[rng.one_of(len(ready))], rng.one_of)
+
+
+def begins(prog, law, w):
+    """From here on a step is one of the trace, and nothing is under way."""
+    w.queue, w.again, w.steps = [], [], []
+    w.runs = {t: {k: r for k, r in by_key.items() if r.ended} for t, by_key in w.runs.items()}
+    w.fires = {name for name in law["trace"] if name in timers(prog)}
+
+
+def called(prog, law):
+    """What a trace of the law calls itself."""
+    not_called = timers(prog) | listeners(prog, caused(prog, set(law["trace"]) - {"crash"})) | {"crash"}
+    return [name for name in law["trace"] if name not in not_called]
+
+
+def trace_lines(prog, w):
     steps = [f"{show_call(prog, name, args)} -> {show_reply(end)}" for name, args, end in w.steps]
     return steps + world_lines(prog, w)
+
+
+# ---- planned faults ----
+
+
+def calls_out(prog, law):
+    """Of what the law names, that which leads to a task that calls the outside."""
+    outside = {d["name"] for d in prog["decls"] if d["kind"] == "task" and {"send", "ask", "sure"} & {*map(str, atoms(d["body"]))}}
+    return [name for name in law["trace"] if name != "crash" and caused(prog, {name}) & outside]
+
+
+def planned(prog, law, seed=0):
+    """The lines of every trace of a law whose faults are planned, one trace after the other."""
+    lines = []
+    for scene in range(SCENES if calls_out(prog, law) else 0):
+        number = seed_for(seed, f"{prog['name']}.{law['name']}#fault", scene)
+        _, made = follow(prog, law, scene, number)
+        plans = []
+        for n, loses in enumerate(made[:SPOILT]):
+            if loses:
+                plans += [("lose reply", n, False), ("lose request", n, False), ("lose reply", n, True)]
+            if "crash" in law["trace"]:
+                plans.append(("crash", n, False))
+        for plan in plans:
+            lines += follow(prog, law, scene, number, plan)[0]
+        if made:
+            lines += follow(prog, law, scene, number, twice=True)[0]
+    return lines
+
+
+def follow(prog, law, scene, number, plan=("reply", 0, False), twice=False):
+    """The lines of one scene, and of each call to the outside whether it can be lost."""
+    rng, w, made = Rng(number), World(prog, number), []
+    w.whole = False
+    ints = mentioned(prog, law)
+    if scene > 0:
+        lead(prog, law, rng, w, ints)
+    begins(prog, law, w)
+    how, at, on = plan
+
+    def answers(loses):
+        made.append(loses)
+        n = len(made) - 1
+        return how if n == at or on and n > at else "reply"
+
+    w.answers = answers
+    names = [name for name in called(prog, law) if name in calls_out(prog, law)]
+    first = draw_call(rng, w, names, ints) if names else None
+    if first:
+        call(w, first)
+    elif w.due():
+        w.first_due(w.due(), lambda _: 0)
+    ends(w, rng)
+    if twice and first and w.decls[first[0]]["kind"] == "task":
+        call(w, first)
+        ends(w, rng)
+    elif twice and w.again:
+        w.deliver(w.again.pop())
+        ends(w, rng)
+    return trace_lines(prog, w), made
+
+
+def ends(w, rng):
+    """What is ready runs, the first first, and what sleeps goes on at its time, until no run is left."""
+    for _ in range(FOLLOWED):
+        ready = w.ready()
+        if ready:
+            w.perform(ready[0], rng.one_of)
+        elif any(r.wakes is not None and not r.ended for by_key in w.runs.values() for r in by_key.values()):
+            w.first_due(w.due(), lambda _: 0)
+        else:
+            return
 
 
 def timers(prog):

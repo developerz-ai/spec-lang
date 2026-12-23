@@ -93,33 +93,49 @@ fn every_check_ends_as_the_model_says() {
     assert!(wanted.keys().any(|(seed, _)| *seed > 0) || asked == wanted.len(), "{asked} of {}", wanted.len());
 }
 
-/// The same programs as source: the front end and the lowering make of them what the model says. A program with a form
-/// that one of the two refuses is named here, and leaves the list with that form.
+/// The same programs as source: the front end and the lowering make of them what the model says.
 #[test]
 fn every_program_ends_the_same_from_its_source() {
-    const REFUSED: &[&str] = &["outside"];
     let wanted = digests(&vectors().join("digests.tsv"));
     let libs = LibPath { dirs: vec![vectors().join("libs")], ..LibPath::default() };
-    let (mut refused, mut wrong, mut asked) = (Vec::new(), Vec::new(), 0);
+    let (mut wrong, mut asked) = (Vec::new(), 0);
     let paths = std::fs::read_dir(vectors().join("world")).unwrap().map(|e| e.unwrap().path());
     let mut paths: Vec<PathBuf> = paths.filter(|p| p.extension().is_some_and(|e| e == "slg")).collect();
     paths.sort();
     for path in paths {
         let name = path.file_stem().unwrap().to_str().unwrap().to_string();
         let source = (name.clone(), format!("{name}.slg"), std::fs::read_to_string(&path).unwrap());
-        let program = load_sources_with(vec![source], &libs).map_err(|f| f.errors);
-        match program.and_then(Checked::typed).and_then(|p| lower(&p)) {
-            Ok(lir) => {
-                let (more, checks) = judged(&lir, &wanted);
-                wrong.extend(more);
-                asked += checks;
-            }
-            Err(ds) => {
-                assert!(ds.iter().all(|d| d.code == "E-UNSUPPORTED"), "{name}: {ds:?}");
-                refused.push(name);
-            }
-        }
+        let program = load_sources_with(vec![source], &libs).unwrap_or_else(|f| panic!("{}", f.render()));
+        let lir = Checked::typed(program).and_then(|p| lower(&p));
+        let mut lir = lir.unwrap_or_else(|ds| panic!("{name}: {ds:?}"));
+        // What is said of a law's planned faults stands in a table of its own.
+        lir.laws.iter_mut().for_each(|l| l.calls_out.clear());
+        let (more, checks) = judged(&lir, &wanted);
+        wrong.extend(more);
+        asked += checks;
     }
     assert!(wrong.is_empty(), "{} of {asked}\n{}", wrong.len(), wrong.join("\n"));
-    assert_eq!(refused, REFUSED);
+}
+
+/// A law whose trace has a task that calls out is asked of planned faults too. `planned.tsv` has such a law, what of its
+/// trace leads there, and the digest of its first trace and all the planned ones.
+#[test]
+fn faults_are_planned_as_the_model_says() {
+    let text = std::fs::read_to_string(vectors().join("planned.tsv")).unwrap();
+    let said = text.lines().map(|l| l.split('\t').collect::<Vec<_>>()).map(|row| (row[0], (row[1], row[2])));
+    let mut said: BTreeMap<&str, (&str, &str)> = said.collect();
+    let libs = LibPath { dirs: vec![vectors().join("libs")], ..LibPath::default() };
+    for name in ["outside", "retry", "tasks"] {
+        let text = std::fs::read_to_string(vectors().join(format!("world/{name}.slg"))).unwrap();
+        let program = load_sources_with(vec![(name.into(), format!("{name}.slg"), text)], &libs).unwrap();
+        let lir = lower(&Checked::typed(program).unwrap()).unwrap();
+        let ends = run_all(&lir, Config { traces: 1, digests: true, ..Config::default() });
+        for law in lir.laws.iter().filter(|l| !l.calls_out.is_empty()) {
+            let leads: Vec<&str> = law.calls_out.iter().map(|r| lir.rule(*r).info.name.as_str()).collect();
+            let end = ends.iter().find(|c| c.name == law.info.qualified).and_then(|c| c.digest).map(|d| d.to_string());
+            let (names, digest) = said.remove(law.info.qualified.as_str()).unwrap();
+            assert_eq!((leads.join(" ").as_str(), end.as_deref()), (names, Some(digest)), "{}", law.info.qualified);
+        }
+    }
+    assert!(said.is_empty(), "not asked: {said:?}");
 }

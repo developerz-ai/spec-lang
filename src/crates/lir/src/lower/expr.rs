@@ -299,6 +299,8 @@ impl<'p> Code<'_, 'p> {
                 | EngineOp::RandomToken
                 | EngineOp::RandomSeed
                 | EngineOp::StoreConflict
+                | EngineOp::NetDrop
+                | EngineOp::NetDuplicate
                 | EngineOp::TasksDrain
                 | EngineOp::TasksDead),
             ) => Ok(Some(op)),

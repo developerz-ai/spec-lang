@@ -10,7 +10,8 @@ import re
 
 from model import Rng, choice, duration, fresh_id, next_every, next_tick, seed_for
 from programs import PROGRAMS
-from runs import STEPS, Tests, atoms, digest, lengths, mentioned, reads_clock, said, show, show_rows, starts, timed, trace_zero, uses_rows
+from runs import (STEPS, Tests, atoms, calls_out, digest, lengths, mentioned, planned, reads_clock, said, show, show_rows,
+                  starts, timed, trace_zero, uses_rows)
 
 HERE = pathlib.Path(__file__).parent
 WRITES = {"log", "put", "move", "drop", "emit"}
@@ -293,7 +294,7 @@ def main():
     (HERE / "world").mkdir(exist_ok=True)
     rows = ["\t".join([name, *map(str, args), str(result)]) for name, args, result in draws()]
     (HERE / "draws.tsv").write_text("\n".join(rows) + "\n")
-    digests = []
+    digests, faults = [], []
     for prog in PROGRAMS:
         checks = Tests(prog)
         source = Source(prog)
@@ -307,7 +308,11 @@ def main():
             digests.append(f"{prog['name']}.{t['name']}\t{end}")
         for law in prog.get("laws", []):
             digests.append(f"{prog['name']}.{law['name']}\t{digest(trace_zero(prog, law))}")
+            if out := calls_out(prog, law):
+                both = digest(trace_zero(prog, law) + planned(prog, law))
+                faults.append(f"{prog['name']}.{law['name']}\t{' '.join(out)}\t{both}")
     (HERE / "digests.tsv").write_text("\n".join(digests) + "\n")
+    (HERE / "planned.tsv").write_text("\n".join(faults) + "\n")
 
 
 def as_json(prog, checks):

@@ -9,6 +9,7 @@
 //! A false law is reported, not shrunk (the engine's shrinking changes the message, never the verdict).
 
 use super::asked::{Asked, text};
+use super::faults::{Point, follow, points};
 use super::generate::{Draw, value};
 use super::machine::Env;
 use super::pair::Pair;
@@ -20,7 +21,7 @@ use super::value::{Step, Trace, Value};
 use crate::program::{CheckWhat, Law, Lir, StateRole};
 use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{ERR_TAG, LawId, Mentions};
+use spec_lang_ir::{ERR_TAG, LabelSet, LawId, Mentions};
 use spec_lang_world::draw::SETS;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
@@ -215,10 +216,12 @@ fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
     let cfg = ctx.cfg;
     let law = lir.law(l);
     let assumed = law.starts_under.contains(&l);
-    let one = |ctx: &mut Ctx<'_>, i| {
+    let points = points(ctx, law);
+    let one = |ctx: &mut Ctx<'_>, i: u32| {
         // The law may be asked while a start is looked for. Only a trace that counts meets its premises.
         let own = ctx.notes.read(None);
-        let made = one_trace(ctx, l, i);
+        let planned = i.checked_sub(cfg.traces).and_then(|at| points.get(at as usize));
+        let made = planned.map_or_else(|| one_trace(ctx, l, i), |point| planned_trace(ctx, l, *point, i));
         ctx.notes.read(own);
         let (runs, sets) = match made {
             Ok(t) => t,
@@ -273,7 +276,8 @@ fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
         ctx.notes.add(own);
         ctx
     };
-    let merged = decide(cfg.traces, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
+    let planned = u32::try_from(points.len()).unwrap_or(u32::MAX);
+    let merged = decide(cfg.traces.saturating_add(planned), cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
     match merged.first {
         None => passed(merged.digest, merged.tally),
         Some((_, d)) => stopped(d),
@@ -297,6 +301,27 @@ fn recorded(lir: &Lir, law: &Law, runs: &Runs<'_>, sets: &[Vec<Value<'_>>]) -> R
 /// The values of the law's parameters beside its traces.
 fn with(lir: &Lir, law: &Law, set: &[Value<'_>], record: &mut Record) {
     law.others().zip(set).for_each(|(p, v)| record.value(&p.name, &exact(lir, v)));
+}
+
+/// The trace of a point. The first set of the other parameters has what the call was given, each argument for the first
+/// parameter that is left and that it is a value of.
+fn planned_trace<'l>(ctx: &Ctx<'l>, l: LawId, point: Point, i: u32) -> Result<(Runs<'l>, Vec<Vec<Value<'l>>>), Diag> {
+    let law = ctx.lir.law(l);
+    let followed = follow(ctx, law, point)?;
+    // Not from the seed of the scene, which drew the arguments of the call: these would be the same again.
+    let mut rng = Rng::new(seed_for(ctx.cfg.seed, &format!("{}#asked", law.info.qualified), u64::from(i)));
+    let drawn = (0..sets(law)).map(|_| other_params(ctx, law, &followed.run, &law.mentions, &mut rng));
+    let mut sets = drawn.collect::<Result<Vec<_>, _>>()?;
+    if let (Some(first), Some(call)) = (sets.first_mut(), followed.call) {
+        let mut m = ctx.machine()?;
+        let mut left = call.args;
+        for (p, drawn) in law.others().zip(first) {
+            if let Some(at) = left.iter().position(|v| matches!(m.conform(v, &p.check, LabelSet::NONE), Ok(None))) {
+                *drawn = left.remove(at);
+            }
+        }
+    }
+    Ok((Runs { first: followed.run, pair: None }, sets))
 }
 
 fn one_trace<'l>(ctx: &Ctx<'l>, l: LawId, i: u32) -> Result<(Runs<'l>, Vec<Vec<Value<'l>>>), Diag> {

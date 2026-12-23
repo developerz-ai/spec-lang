@@ -743,7 +743,7 @@ class World:
 
     def outside(self, n, what):
         kept, loses = what == "send", what != "sure"
-        how = self.answers() if self.answers else self.fault() if loses else "reply"
+        how = self.answers(loses) if self.answers else self.fault() if loses else "reply"
         if how.startswith("lose") and not loses:
             how = "reply"
         if how == "lose request":

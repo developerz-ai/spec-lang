@@ -811,6 +811,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("caused", (l.caused != l.traced).then(|| rules(&l.caused)))
                     .set_opt("deadlines", some(&l.deadlines, |(f, e)| Object::new().set("flow", f.0).set("edge", *e)))
                     .set_opt("crash", l.crash.then_some(true))
+                    .set_opt("calls_out", some(&l.calls_out, |r| r.0))
                     .set_opt("timed", l.timed.then_some(true))
                     .set_opt("horizon", l.horizon)
                     .set_opt("eventually", l.eventually.then_some(true))

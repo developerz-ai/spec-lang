@@ -900,6 +900,7 @@ impl<'j> Reader<'j> {
                 caused,
                 deadlines,
                 crash,
+                calls_out: Vec::new(),
                 timed,
                 mentions: Mentions { ints, ..Mentions::default() },
                 horizon: None,

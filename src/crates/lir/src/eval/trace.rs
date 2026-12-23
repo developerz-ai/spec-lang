@@ -6,6 +6,7 @@ use super::machine::{Halted, Machine};
 use super::pair::{Chances, Pair};
 use super::reach::Around;
 use super::run::{Ctx, halt_diag};
+use super::task::Outside;
 use super::value::{Event, Value};
 use crate::node::ExprKind;
 use crate::program::{Given, Law, StateRole};
@@ -59,41 +60,17 @@ pub(super) fn generate<'l>(
     start: Start<'l>,
 ) -> Result<(TraceRun<'l>, Option<Pair<'l>>), Diag> {
     let stopped = |h| halt_diag(h, ctx.lir);
-    let mut m = if let Start::Given = start { ctx.at_the_given()? } else { ctx.machine()? };
     let lawful_start = matches!(start, Start::Drawn(_));
-    let is_seed = |g: &Given| matches!(g, Given::Do(call) if matches!(call.kind, ExprKind::Engine { op: EngineOp::RandomSeed, .. }));
-    m.around.seeded = law.given.iter().any(is_seed);
     let seed = seed_for(ctx.cfg.seed, &format!("{}#world", law.info.qualified), u64::from(i));
-    m.seed(seed);
-    m.around.traced = Some(Traced::default());
+    let mut m = begun(ctx, law, seed)?;
     match start {
         // What is under way there goes on in the trace.
         Start::Given => {}
         Start::Drawn(world) => m.stand(world).map_err(stopped)?,
-        Start::Reached => {
-            let calls = rng.below(u64::from(ctx.cfg.prefix) + 1);
-            // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be
-            // reached.
-            for _ in 0..if law.start_rules.is_empty() { 0 } else { calls } {
-                let event = random_event(ctx, &mut m, rng, &law.start_rules, &law.mentions)?;
-                drawing(&mut m, rng, |m| {
-                    m.happens(&event)?;
-                    for _ in 0..SETTLED {
-                        let ready = m.ready()?;
-                        if ready.is_empty() {
-                            break;
-                        }
-                        let n = m.pick(ready.len());
-                        m.perform(&ready[n])?;
-                    }
-                    Ok(())
-                })
-                .map_err(stopped)?;
-            }
-            m.forget().map_err(stopped)?;
-        }
+        Start::Reached => lead(ctx, &mut m, rng, law)?,
     }
-    m.around.traced = Some(Traced { fires: law.fires.clone(), lossy: Some(law.crash), ..Traced::default() });
+    let outside = Some(Outside::Drawn { crash: law.crash });
+    m.around.traced = Some(Traced { fires: law.fires.clone(), outside, ..Traced::default() });
     let mut run = TraceRun { lawful_start, start: m.seen(), steps: Vec::new(), stopped: None };
     let mut compared = law.beside.map(|_| (m.fork(), Chances::at(&mut m, seed)));
     for _ in 0..ctx.cfg.steps {
@@ -111,8 +88,42 @@ pub(super) fn generate<'l>(
     Ok((run, pair))
 }
 
+/// A machine for a trace of `law` whose chance is `seed`: in the world of its `@given`, or in the initial one.
+pub(super) fn begun<'l>(ctx: &Ctx<'l>, law: &Law, seed: u64) -> Result<Machine<'l>, Diag> {
+    let mut m = if law.given.is_empty() { ctx.machine()? } else { ctx.at_the_given()? };
+    let is_seed = |g: &Given| matches!(g, Given::Do(call) if matches!(call.kind, ExprKind::Engine { op: EngineOp::RandomSeed, .. }));
+    m.around.seeded = law.given.iter().any(is_seed);
+    m.seed(seed);
+    m.around.traced = Some(Traced::default());
+    Ok(m)
+}
+
+/// Leads `m` to where a trace starts: what up to `prefix` random calls make of the initial world, with nothing under way.
+pub(super) fn lead<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, rng: &mut Rng, law: &'l Law) -> Result<(), Diag> {
+    let stopped = |h| halt_diag(h, ctx.lir);
+    let calls = rng.below(u64::from(ctx.cfg.prefix) + 1);
+    // Where every rule of the modules reaches a foreign body, the initial world is the one that is known to be reached.
+    for _ in 0..if law.start_rules.is_empty() { 0 } else { calls } {
+        let event = random_event(ctx, m, rng, &law.start_rules, &law.mentions)?;
+        drawing(m, rng, |m| {
+            m.happens(&event)?;
+            for _ in 0..SETTLED {
+                let ready = m.ready()?;
+                if ready.is_empty() {
+                    break;
+                }
+                let n = m.pick(ready.len());
+                m.perform(&ready[n])?;
+            }
+            Ok(())
+        })
+        .map_err(stopped)?;
+    }
+    m.forget().map_err(stopped)
+}
+
 /// Runs `f` with the trace's own stream for every order that it draws.
-fn drawing<'l, T>(
+pub(super) fn drawing<'l, T>(
     m: &mut Machine<'l>,
     rng: &mut Rng,
     f: impl FnOnce(&mut Machine<'l>) -> Halted<'l, T>,
@@ -230,7 +241,7 @@ impl<'l> Machine<'l> {
     }
 
     /// The deliveries that may come once more.
-    fn again(&mut self) -> &mut Vec<Value<'l>> {
+    pub(super) fn again(&mut self) -> &mut Vec<Value<'l>> {
         &mut self.around.traced.get_or_insert_default().again
     }
 

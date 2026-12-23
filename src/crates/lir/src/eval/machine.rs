@@ -498,13 +498,6 @@ impl<'l> Machine<'l> {
         Ok(v)
     }
 
-    /// Only who may call `r`, with these arguments.
-    pub(super) fn access(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, ()> {
-        let d = self.lir.rule(r);
-        let mut env = self.prologue(&d.info, &d.params, args)?;
-        self.guards(&mut env, d.guards.iter().filter(|g| g.kind == GuardKind::Access))
-    }
-
     fn guards(&mut self, env: &mut Env<'l>, guards: impl IntoIterator<Item = &'l Guard>) -> Halted<'l, ()> {
         for g in guards {
             match self.eval(env, &g.cond) {

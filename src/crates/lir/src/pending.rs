@@ -459,6 +459,12 @@ pub fn value_laws(lir: &Lir) -> Vec<Diag> {
     lir.laws.iter().filter(|l| l.trace.is_none()).map(|l| of(&l.info, "a law without a trace")).collect()
 }
 
+/// A law that is asked of traces with planned faults too.
+pub fn planned_faults(lir: &Lir) -> Vec<Diag> {
+    let what = "a law whose tasks call the outside: its traces with planned faults";
+    lir.laws.iter().filter(|l| !l.calls_out.is_empty()).map(|l| of(&l.info, what)).collect()
+}
+
 /// A law about time or a crash.
 pub fn laws(lir: &Lir) -> Vec<Diag> {
     let what = |l: &Law| {

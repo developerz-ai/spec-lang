@@ -155,6 +155,7 @@ impl Facts {
                 let answers = lir.answers(HandlerId(id32(h)));
                 let arms = answers.iter().filter_map(|p| p.arms.get(k)).flatten();
                 arms.for_each(|arm| new.add(&self.effects(&arm.body)));
+                op.fails.iter().for_each(|name| new.fail(name));
                 new.ops.insert((HandlerId(id32(h)), id32(k)));
                 set(&mut self.ops[h][k], new);
             }

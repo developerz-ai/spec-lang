@@ -19,7 +19,15 @@ impl<'p> Infer<'p> {
             self.notes(d);
         }
         self.callers();
-        // Words, those of a library too. The toolchain performs those of core.
+        // The toolchain performs what core's handlers say, but an argument that a call leaves out is an expression there.
+        for h in self.p.handlers.iter().filter(|h| self.p.is_core(&h.info)) {
+            for ps in h.ops.iter().filter_map(|op| op.params.as_deref()) {
+                if ps.iter().any(|x| x.default.is_some()) {
+                    self.body(&h.info).params(ps);
+                }
+            }
+        }
+        // Words, those of a library too.
         for sig in self.p.notes.iter().filter(|sig| !self.p.is_core(&sig.info)) {
             self.note(sig);
         }

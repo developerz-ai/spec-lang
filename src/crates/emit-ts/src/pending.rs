@@ -21,6 +21,7 @@ pub const PENDING: &[Form] = &[
     pairs,
     passes,
     places,
+    planned_faults,
     replicated,
 ];
 

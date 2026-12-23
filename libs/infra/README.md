@@ -101,4 +101,4 @@ A test says how large the cluster is and what it bears, `@given(Cluster(nodes: 3
 - A pod that has to go is not asked from that moment on. In Kubernetes [load balancers do not use it for regular traffic any more](https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/), and the time until each of them knows is not in this model. Without `@drain` a pod here ends nothing, where Kubernetes [waits 30 seconds](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/) and then kills it.
 - Every request takes the same time. There is no latency, so there is no `@slo`.
 - A simulated cloud shows that the logic is right, not the account: quotas and drift are only in the real one. There is no runtime for one yet.
-- The engine alone runs it: the LIR and the printers refuse an operation whose call can be lost.
+- The engine and the LIR run it. The printers refuse it: `Cluster` reads the clock, which nothing printed does in a pretend.

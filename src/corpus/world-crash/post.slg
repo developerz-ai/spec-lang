@@ -149,6 +149,11 @@ law a_step_is_done_once(t: Trace[plain | crash], n: 0..=5) =
 law a_receipt_is_noted_after_it_began(t: Trace[deliver | crash], n: 0..=5) =
   t.steps.all(s => s.event.is(note(n)) implies n in s.before.begun);
 
+// What goes wrong is planned from there too, where both letters have arrived.
+@given(well)
+law a_noted_letter_stays_noted(t: Trace[deliver | crash]) =
+  t.states.all(w => 1 in w.noted and 2 in w.noted);
+
 @idempotent(n)
 @retry(2, on: Lost, exhausted: give_up)
 task insist(n: 0..=5) = {

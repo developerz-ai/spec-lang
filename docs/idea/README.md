@@ -64,7 +64,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values |
 | `app` | yes | pocs/todo-app, pocs/platformer |
-| `task`: its steps, `start`, `all`, `race` with `timeout`; C++ refuses it | yes | world-task-steps, world-all-race |
+| `task`: its steps, `start`, `all`, `race` with `timeout` | yes | world-task-steps, world-all-race |
 | a task that calls one with a key or with tries of its own | refused | E-UNSUPPORTED/task-in-task |
 | a call of a `task` in a test while the run of its key waits for its next try | refused | E-UNSUPPORTED/call-of-a-waiting-run |
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace | yes | world-events |
@@ -102,12 +102,12 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
 | `@pre` `@post`, `result`, `old(..)`; the engine runs them, the printers refuse them | yes | contracts |
 | `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
-| `@within(d, over: stop)`, `over: refuse`, on a `task`; C++ refuses it | yes | world-crash |
-| `@idempotent`; C++ refuses it | yes | world-idempotent, world-retry |
-| `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time; the printers refuse it | yes | world-crash |
+| `@within(d, over: stop)`, `over: refuse`, on a `task` | yes | world-crash |
+| `@idempotent` | yes | world-idempotent, world-retry |
+| `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time | yes | world-crash |
 | `@within(d)` on a `rule` or a `fn`: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one; the printers refuse both | yes | notes-budgets |
 | `per:` of `@within`; `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-per, E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
-| `@retry` on a `task`; C++ refuses it | yes | world-retry |
+| `@retry` on a `task` | yes | world-retry |
 | `@idempotent`; the printers refuse it on a `task` | yes | world-idempotent, world-retry |
 | `run.attempt`, `run.due`, `run.key` of `jobs` in the body of a `task`; the engine runs them, the printers refuse them | yes | world-run-facts |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
@@ -173,10 +173,10 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a `law` over `Trace[lines]` of a state: every rule that writes it | yes | laws-of-a-state, vocab-table |
 | `Trace[lines]` that is no parameter of a law or a `fn`; a state in a named set of rules | refused | E-UNSUPPORTED/trace-of-a-state, E-UNSUPPORTED/state-in-a-rule-set |
 | a `law` over two traces of the same rules; the engine and the evaluator run it, the printers refuse it; where more happens than calls the evaluator refuses it too | yes | laws-over-two-traces |
-| `tasks.drain`, `tasks.dead`; C++ refuses them | yes | world-retry |
-| `crash`, `net.drop`, `net.duplicate`; the engine runs them, the printers refuse them | yes | world-crash |
+| `tasks.drain`, `tasks.dead` | yes | world-retry |
+| `crash`, `net.drop`, `net.duplicate`; the printers refuse a law whose tasks call the outside | yes | world-crash |
 | time that passes in a trace, `at` of a step | yes | world-clock, world-timers |
-| faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine runs them, the printers refuse such a law | yes | world-faults |
+| faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine and the evaluator run them, the printers refuse such a law | yes | world-faults |
 | `@given` on a law: every trace starts in that world; the engine runs it, the printers refuse it | yes | laws-given-a-world, draws-from-a-given |
 | `t.eventually`, `t.within`; `at` of a state of a trace; the engine runs them, the printers refuse them | yes | world-liveness |
 | `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index, E-UNSUPPORTED/liveness-of-two-traces |

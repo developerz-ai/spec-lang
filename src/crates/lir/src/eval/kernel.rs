@@ -5,6 +5,7 @@
 use super::expr::unsupported;
 use super::machine::{Env, Halt, Halted, Machine, mismatch, runtime};
 use super::show::show;
+use super::task::Outside;
 use super::value::{Event, Failure, Value};
 use crate::node::{Expr, ExprKind};
 use crate::program::{Fall, Kernel, TaskRuns};
@@ -62,8 +63,8 @@ pub(crate) struct Traced<'l> {
     pub(crate) log: Vec<Happened<'l>>,
     /// The timers that fire.
     pub(crate) fires: Vec<RuleId>,
-    /// Calls to the outside may be lost, or cut off by a crash.
-    pub(crate) lossy: Option<bool>,
+    /// Which calls to the outside go wrong; `None`: what a test asked for.
+    pub(crate) outside: Option<Outside>,
     /// Deliveries that may come once more.
     pub(crate) again: Vec<Value<'l>>,
 }
@@ -391,6 +392,19 @@ impl<'l> Machine<'l> {
         let tied = due.iter().take_while(|(at, _, _)| at == first).count();
         let n = if self.around.traced.is_some() { self.pick(tied) } else { 0 };
         self.fall(k, due.swap_remove(n))
+    }
+
+    /// The same, of several at one time the first in the source: nothing is drawn.
+    pub(super) fn next_due(&mut self) -> Halted<'l, ()> {
+        let Some(k) = self.kernel() else { return Ok(()) };
+        let mut due = self.due(k)?;
+        if due.is_empty() { Ok(()) } else { self.fall(k, due.swap_remove(0)) }
+    }
+
+    /// Whether a run goes on at a time that is still to come.
+    pub(super) fn is_a_run_asleep(&mut self) -> Halted<'l, bool> {
+        let Some(k) = self.kernel() else { return Ok(false) };
+        Ok(self.due(k)?.iter().any(|(_, fall, _)| matches!(fall, Fall::Wake(_))))
     }
 
     /// The same as a choice of a trace: what else is due waits, and so does what this one causes.
