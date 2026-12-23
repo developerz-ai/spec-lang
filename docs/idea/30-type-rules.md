@@ -113,6 +113,8 @@ T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the 
           one text, nor are the place and the value of `n = n;`: either says nothing            E-VACUOUS
 T-Is      e ⇒ T ,  p ⇐ T ⊣ Γ';φ                       ⊢ e.is(p) ⇒ Bool ; where it holds, Γ' and φ are in scope
 T-Match   every arm p_i ⇐ T ; arms exhaustive and none dead (§6) ; result is the join
+          p | q => e  is  p => e ; q => e , at any depth of the pattern ; dom of both the same, else E-NAME-UNKNOWN ;
+          a.is(p | q)  is  a.is(p) or a.is(q) with a worked out once, and binds nothing
 T-Lam     checked against (x: S) -> R ;  `it` is the one parameter of an unnested lambda ;
           a parameter may be a pattern p ⇐ S that every value of S fits: `_`, a new name, a tuple or a record of
           such. One that leaves a value out: E-MATCH-MISSING. `(a, b) => e` has two parameters, `((a, b)) => e` one
@@ -181,13 +183,13 @@ U-Money  Money[c] is a Decimal of unit c at the currency's scale. * and / by a n
 ## 6. Patterns
 
 ```text
-p ::= _ | x | literal | lo..=hi | lo..<hi | C(p, ...) | C(f: p, ...) | (p, ...)
+p ::= _ | x | literal | lo..=hi | lo..<hi | C(p, ...) | C(f: p, ...) | (p, ...) | p "|" p
 
 P-Bind    x ∉ dom(Γ)                 ⊢ x ⇐ T ⊣ x : T ; true
 P-Same    x ∈ dom(Γ) , Γ(x) ~ T      ⊢ x ⇐ T ⊣ · ; self == x          never both: nothing shadows
 P-Ctor    C a variant of T, or the record T, with fields T_i ,  p_i ⇐ T_i
                                                                        ⊢ C(p...) ⇐ T ⊣ ∪Γ_i ; self is C ∧ φ_i
-P-Range   T an ordered type with literals                              ⊢ lo..=hi ⇐ T ⊣ · ; lo <= self <= hi
+P-Range   lo, hi whole numbers known at build                           ⊢ lo..=hi ⇐ Int ⊣ · ; lo <= self <= hi
 ```
 
 Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer intervals, a literal being an interval of one: `1`, `2`, `3` complete a `1..=3`. A `P-Same` arm completes nothing. `P-Ctor` reads its fields as `T-Call` reads arguments: fields may be left out, and one that is unknown, repeated or too many is `E-TYPE-ARITY`. Missing case: `E-MATCH-MISSING` with a witness; the edit adds an arm for each, `Held(by, until) => ?on_held;`, so that only the checks that reach one are blocked. Dead arm: `E-MATCH-DEAD`. A name found twice in scope is `E-NAME-AMBIG`, never a new binding.

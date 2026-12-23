@@ -509,6 +509,8 @@ pub enum StmtKind {
 pub struct StmtArm {
     pub pattern: Pattern,
     pub body: Block,
+    /// Which arm of the source it is: each side of `0 | 1 => ..` is one here.
+    pub of: usize,
     pub span: Span,
 }
 
@@ -580,6 +582,8 @@ pub enum LambdaBody {
 pub struct Arm {
     pub pattern: Pattern,
     pub value: Expr,
+    /// Which arm of the source it is: each side of `0 | 1 => ..` is one here.
+    pub of: usize,
     pub span: Span,
 }
 

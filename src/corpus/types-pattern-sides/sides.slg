@@ -1,0 +1,85 @@
+// types-pattern-sides pins: an arm with `|` takes what any of its sides takes, in the order they are written, at the top and
+// inside a variant, a record and a tuple; its sides bind the same names, each at its own place. `.is(a | b)` asks the same. An
+// end of a range may be a constant.
+
+type Shape = Dot | Circle(r: Int) | Square(side: Int) | Box(w: Int, h: Int);
+type Line(kind: Text, at: (Int, Int));
+
+const FIRST: Int = 1;
+const LAST: Int = 9;
+
+@cases(0 -> "round", 10 -> "round", 100 -> "round", 7 -> "small", 55 -> "other", -3 -> "small")
+pub fn size_of(n: Int) -> Text = match n {
+  0 | 10 | 100 => "round";
+  FIRST..=LAST | -LAST..=-FIRST => "small";
+  _ => "other";
+}
+
+@cases(Dot -> 0, Circle(3) -> 3, Square(4) -> 4, Box(2, h: 5) -> 10)
+pub fn extent(s: Shape) -> Int = match s {
+  Dot => 0;
+  Circle(n) | Square(n) => n;
+  Box(w, h) => w * h;
+}
+
+@cases((7, 2) -> 2, (2, 7) -> 2, (7, 7) -> 7, (1, 1) -> -1)
+pub fn beside_a_seven(p: (Int, Int)) -> Int = match p {
+  (7, n) | (n, 7) => n;
+  _ => -1;
+}
+
+@cases(
+  Line("move", at: (0, 5)) -> "edge",
+  Line("draw", at: (5, 9)) -> "edge",
+  Line("draw", at: (5, 5)) -> "inside",
+  Line("text", at: (0, 0)) -> "no line",
+)
+pub fn place_of(l: Line) -> Text = match l {
+  Line("move" | "draw", at: (0 | 9, _) | (_, 0 | 9)) => "edge";
+  Line("move" | "draw") => "inside";
+  _ => "no line";
+}
+
+@cases([Some(1), Some(2), Some(3), none] -> 2)
+pub fn ones_and_twos(xs: List[Option[Int]]) -> Int = xs.filter(it.is(Some(1 | 2))).size;
+
+fn pay(n: Int) -> Int = {
+  if n > 10 { fail TooMuch; }
+  if n < 0 { fail Negative; }
+  return n;
+}
+
+@cases(5 -> "paid 5", 11 -> "refused", -1 -> "refused")
+pub fn paid(n: Int) -> Text = match try_call(pay(n)) {
+  Ok(m) => "paid {m}";
+  Err(TooMuch | Negative) => "refused";
+  Err(_) => "failed";
+}
+
+state log: List[Text];
+
+@why("a side with data is read where a rule writes, too")
+@uses(log.write)
+pub rule note(s: Shape) = {
+  match s {
+    Dot | Circle(0) => { log.push("nothing"); }
+    Circle(n) | Square(n) => {
+      let doubled = [n].map(x => x * 2).sum();
+      log.push("{doubled}");
+    }
+    Box(_, _) => { return; }
+  }
+}
+
+test each_side_is_an_arm = {
+  note(Dot);
+  note(Circle(0));
+  note(Circle(4));
+  note(Square(5));
+  note(Box(1, h: 1));
+  assert log == ["nothing", "nothing", "8", "10"];
+}
+
+test asked_with_is(n: Int) = {
+  assert n.is(1 | 2 | 5..=7) == (n in [1, 2, 5, 6, 7]);
+}

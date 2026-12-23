@@ -59,7 +59,8 @@ impl Lowerer {
                 Ok(Pattern::Tuple(items.collect::<R<_>>()?, e.span))
             }
             AK::Binary(op @ (AB::RangeIncl | AB::RangeExcl), lo, hi) => {
-                Ok(Pattern::Range { lo: end_of(lo)?, hi: end_of(hi)?, inclusive: *op == AB::RangeIncl, span: e.span })
+                let (lo, hi) = (self.end_of(cx, lo)?, self.end_of(cx, hi)?);
+                Ok(Pattern::Range { lo, hi, inclusive: *op == AB::RangeIncl, span: e.span })
             }
             AK::Fail(x) => Err(self.fail_pattern(e, x.span)),
             AK::Call(callee, args) => {
@@ -159,6 +160,18 @@ impl Lowerer {
         })
     }
 
+    /// An end of a range in a pattern: a number that is written, or one made of constants.
+    fn end_of(&self, cx: &Cx, e: &ast::Expr) -> R<Num> {
+        let parsed = match &e.kind {
+            AK::Num(text) => Num::parse(text),
+            AK::Unary(AU::Neg, x) if let AK::Num(text) = &x.kind => {
+                Num::parse(text).map(|n| Num { mant: -n.mant, ..n })
+            }
+            _ => return self.const_int(cx.module, e).map(Num::from),
+        };
+        parsed.map_err(|_| IrError::error("E-CLAIM", e.span, "a number beyond 128 bits"))
+    }
+
     fn no_variant(&self, cx: &Cx, name: &str, at: Span) -> IrError {
         let d = IrError::error("E-NAME-UNKNOWN", at, format!("no variant `{name}` in scope"));
         match self.nearest_variant(cx, name) {
@@ -216,14 +229,38 @@ impl Lowerer {
     }
 }
 
-/// An end of a range in a pattern: a number that is written.
-fn end_of(e: &ast::Expr) -> R<Num> {
-    let parsed = match &e.kind {
-        AK::Num(text) => Num::parse(text),
-        AK::Unary(AU::Neg, x) if let AK::Num(text) = &x.kind => Num::parse(text).map(|n| Num { mant: -n.mant, ..n }),
-        _ => return Err(IrError::unsupported(e.span, "an end of a range in a pattern that is not a number")),
+/// How many ways through its `|` one pattern has at most.
+const MOST_SIDES: usize = 256;
+
+/// The patterns that `e` stands for, one for each way through its `|`: `Some(1 | 2)` is `Some(1)` and `Some(2)`.
+pub(super) fn sides_of(e: &ast::Expr) -> R<Vec<ast::Expr>> {
+    let of_args = |args: &[ast::Arg]| {
+        args.iter().try_fold(vec![Vec::new()], |ways: Vec<Vec<ast::Arg>>, a| {
+            let sides = sides_of(&a.value)?;
+            if ways.len() * sides.len() > MOST_SIDES {
+                let what = format!("this pattern has more than {MOST_SIDES} ways through its `|`");
+                return Err(
+                    IrError::error("E-KIND-FORM", e.span, what).with_note("ask one part of the value at a time")
+                );
+            }
+            let with = |way: &Vec<ast::Arg>, value: &ast::Expr| {
+                way.iter().cloned().chain([ast::Arg { value: value.clone(), ..a.clone() }]).collect()
+            };
+            Ok(ways.iter().flat_map(|way| sides.iter().map(move |value| with(way, value))).collect())
+        })
     };
-    parsed.map_err(|_| IrError::unsupported(e.span, "this number"))
+    Ok(match &e.kind {
+        AK::Binary(AB::Bar, l, r) => sides_of(l)?.into_iter().chain(sides_of(r)?).collect(),
+        AK::Call(callee, args) => {
+            let ways = of_args(args)?.into_iter();
+            ways.map(|args| ast::Expr { kind: AK::Call(callee.clone(), args), span: e.span }).collect()
+        }
+        AK::Group { args, trailing_comma } => {
+            let of = |args| AK::Group { args, trailing_comma: *trailing_comma };
+            of_args(args)?.into_iter().map(|args| ast::Expr { kind: of(args), span: e.span }).collect()
+        }
+        _ => vec![e.clone()],
+    })
 }
 
 /// `(x: a)`: an item of a tuple has a position, not a name.

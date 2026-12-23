@@ -96,8 +96,19 @@ fn passed(program: Checked, mut errors: Vec<Diag>) -> Result<Checked, Box<CheckF
     if errors.is_empty() {
         return Ok(program);
     }
+    each_once(&mut errors);
     errors.iter_mut().for_each(|e| program.prog.blame(e));
     Err(Box::new(CheckFailure { prog: program.prog, errors }))
+}
+
+/// The value of an arm with `|` is looked at once for each side, and says the same every time.
+fn each_once(said: &mut Vec<Diag>) {
+    let mut told: Vec<Diag> = Vec::new();
+    said.retain(|d| {
+        let new = !told.contains(d);
+        told.extend(new.then(|| d.clone()));
+        new
+    });
 }
 
 /// A program with errors. It is still there to be shown.
@@ -111,6 +122,7 @@ pub struct CheckFailure {
 pub fn lint(prog: &Program, typed: &Typed) -> Vec<Diag> {
     let mut out = lint::lint(prog);
     settled::settled(prog, typed, &mut out);
+    each_once(&mut out);
     out
 }
 

@@ -152,7 +152,7 @@ fn behind(apart: Vec<(Name, Span, Pattern)>, body: LambdaBody) -> LambdaBody {
         };
         let span = value.span;
         let scrutinee = Box::new(Expr::new(ExprKind::Local(name), at));
-        let arms = vec![Arm { pattern, value, span: at.to(span) }];
+        let arms = vec![Arm { pattern, value, of: 0, span: at.to(span) }];
         LambdaBody::Expr(Expr::new(ExprKind::Match { scrutinee, arms }, span))
     })
 }

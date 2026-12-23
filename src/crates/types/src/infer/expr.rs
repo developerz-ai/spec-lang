@@ -892,9 +892,9 @@ impl<'p> Body<'_, 'p> {
         let mut t = Type::Never;
         // A hole is of the type that the other arms have, also where it stands before them.
         let (holes, others): (Vec<_>, Vec<_>) =
-            arms.iter().enumerate().partition(|(_, arm)| matches!(arm.value.kind, K::Hole { ty: None, .. }));
-        for (i, arm) in others.into_iter().chain(holes) {
-            t = self.part(super::Part::Arm(i), |b| {
+            arms.iter().partition(|arm| matches!(arm.value.kind, K::Hole { ty: None, .. }));
+        for arm in others.into_iter().chain(holes) {
+            t = self.part(super::Part::Arm(arm.of), |b| {
                 b.scope(|b| {
                     sound &= b.is_sound(|b| b.pattern(&arm.pattern, &value));
                     b.branch(t, &arm.value, goal)

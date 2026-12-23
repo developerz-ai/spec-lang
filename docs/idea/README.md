@@ -165,6 +165,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | patterns: literal, variant, tuple, name, `_` | yes | f02-sums, f21-tuples |
 | a `.is(...)` that binds a name | yes | types-is-bindings |
 | patterns: a range of `Int`, a record; every value has an arm and every arm a value | yes | types-patterns |
+| alternatives in a pattern, `0 \| 10 => ..`, `Some(1 \| 2) => ..`, `n.is(0 \| 1)`; a constant as an end of its range | yes | types-pattern-sides |
 | a pattern as a parameter of a lambda: `((a, b), n) => ..`, `Line(sku, qty) => ..` | yes | types-patterns-in-lambdas |
 | a pattern that is a range of another type | refused | E-UNSUPPORTED/pattern-range-of-text |
 | `"hi {name}"` | yes | f09-text-interpolation |

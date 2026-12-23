@@ -4,14 +4,18 @@ use super::Lowerer;
 use super::cx::{BodyKind, Cx, R};
 use super::expr::looped;
 use super::names::Named;
+use super::pattern::sides_of;
 use super::scope::Binding;
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::{DeclRef, RuleId};
 use crate::name::Name;
+use crate::names::NameTarget;
 use crate::program::Mode;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, StmtKind as SK};
+
+const SIDES: &str = "each side of `|` is an arm with the same value, so all bind the same names";
 
 impl Lowerer {
     pub(crate) fn lower_block(&mut self, cx: &mut Cx, b: &ast::Block) -> R<Block> {
@@ -43,7 +47,7 @@ impl Lowerer {
     fn lower_match(&mut self, cx: &mut Cx, m: &ast::Match) -> R<Expr> {
         let scrutinee = Box::new(self.lower_expr(cx, &m.scrutinee)?);
         let arms = self.lower_arms(cx, m, |lw, cx, value| lw.lower_value(cx, value))?;
-        let arms = arms.into_iter().map(|(pattern, value, span)| Arm { pattern, value, span }).collect();
+        let arms = arms.into_iter().map(|(pattern, value, of, span)| Arm { pattern, value, of, span }).collect();
         Ok(Expr::new(ExprKind::Match { scrutinee, arms }, m.span))
     }
 
@@ -55,42 +59,83 @@ impl Lowerer {
             ast::Value::Match(m) => Ok(Block { stmts: vec![lw.lower_match_stmt(cx, m, m.span)?], span: m.span }),
             ast::Value::Expr(e) => Ok(Block { stmts: vec![lw.lower_expr_stmt(cx, e, e.span)?], span: e.span }),
         })?;
-        let arms = arms.into_iter().map(|(pattern, body, span)| StmtArm { pattern, body, span }).collect();
+        let arms = arms.into_iter().map(|(pattern, body, of, span)| StmtArm { pattern, body, of, span }).collect();
         Ok(Stmt { kind: StmtKind::Match { scrutinee, arms }, span })
     }
 
-    /// The arms of a `match`, each with what `value` makes of its value where the names of its pattern are in scope.
+    /// The arms of a `match`, each with what `value` makes of its value where the names of its pattern are in scope. A
+    /// side of `0 | 1 => ..` is an arm by itself, with the value of both.
     fn lower_arms<T>(
         &mut self,
         cx: &mut Cx,
         m: &ast::Match,
         mut value: impl FnMut(&mut Self, &mut Cx, &ast::Value) -> R<T>,
-    ) -> R<Vec<(Pattern, T, Span)>> {
-        let mut arms: Vec<(Pattern, T, Span)> = Vec::new();
+    ) -> R<Vec<(Pattern, T, usize, Span)>> {
+        let mut arms: Vec<(Pattern, T, usize, Span)> = Vec::new();
+        let mut before = None;
         for (i, a) in m.arms.iter().enumerate() {
-            if let Some((before, last)) = i.checked_sub(1).and_then(|i| Some((m.arms.get(i)?, arms.last()?))) {
-                self.reachable(cx, a, before, &last.0)?;
+            let sides = sides_of(&a.pattern)?;
+            let last = sides.len() - 1;
+            let mut names: Option<Vec<(String, Span)>> = None;
+            for (k, side) in sides.iter().enumerate() {
+                let span = match k {
+                    _ if last == 0 => a.span,
+                    // What is put behind the last arm stands behind its value.
+                    _ if k == last => Span { hi: a.span.hi, ..side.span },
+                    _ => side.span,
+                };
+                if let (Some(at), Some((all, ..))) = (before, arms.last()) {
+                    self.reachable(cx, span, at, all)?;
+                }
+                before = Some(side.span);
+                let mark = cx.mark();
+                let pattern = self.lower_pattern(cx, side, &mut Vec::new());
+                let arm = pattern.and_then(|pattern| {
+                    self.same_names(cx, mark, side.span, &mut names)?;
+                    Ok((pattern, value(self, cx, &a.value)?, i, span))
+                });
+                cx.pop_to(mark);
+                arms.push(arm?);
             }
-            let mark = cx.mark();
-            let pattern = self.lower_pattern(cx, &a.pattern, &mut Vec::new());
-            let arm = pattern.and_then(|pattern| Ok((pattern, value(self, cx, &a.value)?, a.span)));
-            cx.pop_to(mark);
-            arms.push(arm?);
         }
         Ok(arms)
     }
 
+    /// Whether the side at `side` binds the `names` that the first one did, so that each of them is there in the value of
+    /// the arm. A name is one local, whichever side gave it.
+    fn same_names(&self, cx: &mut Cx, mark: usize, side: Span, names: &mut Option<Vec<(String, Span)>>) -> R<()> {
+        let here: Vec<(String, Span)> = cx.locals[mark..].iter().map(|l| (l.name.clone(), l.bound)).collect();
+        let Some(first) = names else {
+            *names = Some(here);
+            return Ok(());
+        };
+        let lacks = |of: &[(String, Span)], (name, _): &&(String, Span)| of.iter().all(|(n, _)| n != name);
+        if let Some((name, at)) = here.iter().find(|n| lacks(first, n)) {
+            let what = format!("only this side of `|` binds `{name}`");
+            return Err(IrError::error("E-NAME-UNKNOWN", *at, what).with_note(SIDES));
+        }
+        if let Some((name, _)) = first.iter().find(|n| lacks(&here, n)) {
+            let what = format!("this side of `|` does not bind `{name}`");
+            return Err(IrError::error("E-NAME-UNKNOWN", side, what).with_note(SIDES));
+        }
+        for l in &mut cx.locals[mark..] {
+            if let Some((_, bound)) = first.iter().find(|(n, _)| *n == l.name) {
+                self.record(l.bound, NameTarget::Local(*bound));
+                l.bound = *bound;
+            }
+        }
+        Ok(())
+    }
+
     /// `arm` runs for some value: the arm before it does not match every one.
-    fn reachable(&self, cx: &Cx, arm: &ast::Arm, before: &ast::Arm, last: &Pattern) -> R<()> {
-        let dead = |why: String| IrError::error("E-MATCH-DEAD", arm.span, format!("this arm never runs: {why}"));
+    fn reachable(&self, cx: &Cx, arm: Span, before: Span, last: &Pattern) -> R<()> {
+        let dead = |why: String| IrError::error("E-MATCH-DEAD", arm, format!("this arm never runs: {why}"));
         match last {
             Pattern::Wild => Err(dead("`_` matches every value".to_string())),
             Pattern::Bind(n, _) => {
                 let d = dead(format!("`{n}` is a new name, which binds every value"));
                 Err(match self.nearest_variant(cx, n) {
-                    Some(v) => d
-                        .with_edit(before.pattern.span, v.clone())
-                        .with_note(format!("did you mean the variant `{v}`?")),
+                    Some(v) => d.with_edit(before, v.clone()).with_note(format!("did you mean the variant `{v}`?")),
                     None => d,
                 })
             }

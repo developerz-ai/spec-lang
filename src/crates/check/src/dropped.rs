@@ -168,6 +168,8 @@ fn values<'p>(s: &'p Stmt, out: &mut Vec<Given<'p>>) {
 fn of_arm<'p>(value: &'p Expr, arm: Span, out: &mut Vec<Given<'p>>) {
     match &value.kind {
         ExprKind::Match { arms, .. } => arms.iter().for_each(|a| of_arm(&a.value, a.span, out)),
+        // `0 | 1 => value;`: the last side has the value behind it.
+        _ if arm.hi < value.span.lo => {}
         _ => out.push(Given { value, whole: Span { lo: value.span.lo, ..arm }, without: "{}" }),
     }
 }

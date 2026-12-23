@@ -210,7 +210,7 @@ app Site(rules: [deliver, sweep]);
 | Type arguments, index | `List[Int]`, `seats[n]` (`<` is only comparison) |
 | Ranges | `1..=200`, `0..<n` (bare `..` is illegal); a range is also a type; `Text[1..=200]`, `Text[6]`: a text by its size, which counts code points; `Bytes[16]` counts bytes |
 | Lambda | `it` for one unnested argument, else `x => ...`; `(sum, x) => ...` takes two; `((a, b)) => ...` and `Line(sku, qty) => ...` take one and give its parts names |
-| Choice | `if c then a else if d then b else e` as a value; `if c { } else { }` as a statement; `match x { A => 1; B(n) => n; }`; an arm with statements is a block: `A => { assert ok; }` |
+| Choice | `if c then a else if d then b else e` as a value; `if c { } else { }` as a statement; `match x { A => 1; B(n) => n; C | D => 0; }`, where each side of `|` binds the same names; an arm with statements is a block: `A => { assert ok; }` |
 | Test a variant | `x.is(Held(by, _))`: in a pattern, a name already in scope compares, a new one binds (nothing shadows, so never both). Variants begin with a capital letter, names that a pattern binds with a small one |
 | Fail | `fail Err`; `x else fail Err`; a failure passes up by itself. What stands right of `x else` is one value or a `fail`; an operator there needs brackets: `(m[k] else 0) + 1` |
 | Logic | `and or not implies`; `a <= b <= c` means both, and a chain runs one way, without `!=`; a guard's clauses `@guard(p else X, q else Y)` run in order; `s.all(p)`, `s.any(p)`, `s.sum()`, `s.sum(f)` |

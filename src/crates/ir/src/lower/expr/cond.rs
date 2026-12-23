@@ -4,6 +4,7 @@ use crate::error::IrError;
 use crate::expr::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
+use crate::lower::pattern::sides_of;
 use spec_lang_diag::Edit;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
@@ -89,11 +90,36 @@ impl Lowerer {
         Ok(ExprKind::If { cond, then: Box::new(then?), els: Box::new(self.lower_expr(cx, b)?) })
     }
 
+    /// `n.is(0 | 1)`: a `match` with an arm for each side.
+    fn lower_is_one_of(&mut self, cx: &mut Cx, scrutinee: Box<Expr>, sides: &[ast::Expr], span: Span) -> R<Expr> {
+        let mut arms = Vec::new();
+        for side in sides {
+            let mark = cx.mark();
+            let mut binds = Vec::new();
+            let pattern = self.lower_pattern(cx, side, &mut binds);
+            cx.pop_to(mark);
+            let pattern = pattern?;
+            if let Some(name) = binds.first() {
+                let what = format!("`.is` with `|` only asks, so it cannot give `{name}`: write `_`");
+                return Err(IrError::error("E-NAME-KIND", side.span, what)
+                    .with_note("a `match` has an arm for each, with its names"));
+            }
+            arms.push(Arm { pattern, value: Expr::new(ExprKind::Bool(true), side.span), of: 0, span: side.span });
+        }
+        let value = Expr::new(ExprKind::Bool(false), span);
+        arms.push(Arm { pattern: Pattern::Wild, value, of: 1, span });
+        Ok(Expr::new(ExprKind::Match { scrutinee, arms }, span))
+    }
+
     pub(super) fn lower_is(&mut self, cx: &mut Cx, recv: &ast::Expr, args: &[ast::Arg], span: Span) -> R<Expr> {
         let [arg] = args else {
             return Err(IrError::error("E-TYPE-ARITY", span, "`.is` takes one pattern"));
         };
         let value = Box::new(self.lower_expr(cx, recv)?);
+        let sides = sides_of(&arg.value)?;
+        if sides.len() > 1 {
+            return self.lower_is_one_of(cx, value, &sides, span);
+        }
         let mut binds = Vec::new();
         let pattern = self.lower_pattern(cx, &arg.value, &mut binds)?;
         Ok(Expr::new(ExprKind::Is { value, pattern: Box::new(pattern), binds }, span))
