@@ -111,3 +111,93 @@ kind database(data: List[Field]) {
     infra.destroy(this.name, from: copy.from);
   }
 }
+
+@why("how many of it run: never fewer than `least`, never more than `most`")
+@allows(service)
+note replicas(least: 1..=1000, most: 1..=1000);
+
+@why("as many as keep each at this share of what it can carry, between the bounds of `@replicas`")
+@allows(service)
+note scale(percent: 1..=100);
+
+@why("the requests that one of it answers in a second")
+@allows(service)
+note carries(per_second: 1..=1_000_000);
+
+@why("how long a dead one is still asked, and how long after that another one answers")
+@allows(service)
+note ready(notice: Time, start: Time);
+
+@why("how long one that has to go may take to end what it has begun; without it, what is under way is lost. One that dies ends nothing")
+@allows(service)
+note drain(longest: Time);
+
+@why("said for the cluster, which finds a node with that much to spare, in processors; nothing here changes with it")
+@allows(service)
+note cpu(least: Decimal, most: Decimal);
+
+@why("said for the cluster, which finds a node with that much to spare; nothing here changes with it")
+@allows(service)
+note memory(least: Int, most: Int);
+
+@uses(cluster.read)
+handler cluster {
+  @why("requests in a second")
+  @uses(cluster.read)
+  fn load -> Int;
+
+  @why("the share of the requests of the last `over` that nobody answered")
+  @uses(cluster.read)
+  fn failing(service: Stand, over: Time) -> Decimal;
+
+  @why("this node dies, with all that runs on it: what was begun there is lost, and it is asked until somebody notices")
+  test kill(node: Int);
+
+  @why("this node is taken away on purpose, for repair or for a new version: it is not asked any more, and ends what it has begun as far as `@drain` lets it")
+  test retire(node: Int);
+}
+
+@why("a program that answers requests, in as many copies as its load asks for, spread over the nodes of a cluster")
+@allows(module)
+kind service(data: List[Field]) {
+  pub type this(data);
+
+  @why("what a network calls it")
+  pub const name: Text = path(this);
+
+  const size: Size = Bounds(replicas.least, most: replicas.most);
+
+  @why("how many run under the load of now")
+  @uses(cluster.read)
+  pub fn pods() -> Int = wanted(
+    cluster.load,
+    each: carries.per_second,
+    percent: if given(scale) then scale.percent else 100,
+    size: this.size,
+  );
+
+  @why("the share of the requests of the last `over` that nobody answered")
+  @uses(cluster.read)
+  pub fn failing(over: Time) -> Decimal = cluster.failing(
+    Stand(
+      this.pods(),
+      each: carries.per_second,
+      notice: ready.notice,
+      start: ready.start,
+      ends: if given(drain) then drain.longest else 0s,
+    ),
+    over: over,
+  );
+}
+
+@why("who may call whom; what it does not name is denied")
+@allows(module)
+kind network -> List[(Text, Text)] {
+  pub const this: List[(Text, Text)] = body;
+
+  @why("each way from one to the other that passes nobody twice, both ends included")
+  pub fn paths(from: Text, to: Text) -> List[List[Text]] = ways(this, from: from, to: to);
+}
+
+@why("what an app puts on a cluster, and who may call whom there")
+app Infra(services: [service] = [], networks: [network] = []);

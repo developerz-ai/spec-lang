@@ -1,0 +1,123 @@
+use infra;
+
+const API: infra.Stand = infra.Stand(4, each: 250, notice: 10s, start: 20s);
+
+test a_node_is_lost = {
+  let out = infra.outages(API, nodes: 2, losses: [infra.Loss(1, at: 60s)]);
+  assert out.map(it.pod) == [0, 2];
+  assert infra.failing_at(API, load: 500, out: out, t: 59s) == 0%;
+  // Half of the four are dead and still asked.
+  assert infra.failing_at(API, load: 500, out: out, t: 60s) == 50%;
+  // The two that are left carry all of it.
+  assert infra.failing_at(API, load: 500, out: out, t: 70s) == 0%;
+  assert infra.failing_at(API, load: 1000, out: out, t: 70s) == 50%;
+  assert infra.failing_at(API, load: 1000, out: out, t: 90s) == 0%;
+  assert infra.failing(API, load: 500, out: out, from: 60s, to: 120s) == 50% * 10.0 / 60.0;
+  assert infra.failing(API, load: 1000, out: out, from: 60s, to: 120s) == 25%;
+}
+
+type Second = 0..=60;
+
+type Case(
+  pods: 1..=5,
+  each: 1..=300,
+  notice: 0..=20,
+  start: 0..=30,
+  ends: 0..=5,
+  nodes: 1..=3,
+  load: 1..=600,
+  takes: 0..=5,
+);
+
+type Gone(node: 1..=3, at: Second, on_purpose: Bool);
+
+fn stand(c: Case) -> infra.Stand =
+  infra.Stand(c.pods, each: c.each, notice: c.notice * 1s, start: c.start * 1s, ends: c.ends * 1s);
+
+fn lost(c: Case, gone: List[Gone]) -> List[infra.Outage] = infra.outages(
+  stand(c),
+  nodes: c.nodes,
+  losses: gone.map(g => infra.Loss(g.node, at: g.at * 1s, on_purpose: g.on_purpose)).sort(it.at),
+  takes: c.takes * 1s,
+);
+
+fn failing_at(c: Case, out: List[infra.Outage], t: Int) -> Decimal =
+  infra.failing_at(stand(c), load: c.load, out: out, t: t * 1s);
+
+@why("a span in one go is its seconds one after the other")
+law a_span_is_its_seconds(c: Case, gone: List[Gone], from: Second, long: 1..=40) =
+  infra.failing(
+      stand(c),
+      load: c.load,
+      out: lost(c, gone: gone),
+      from: from * 1s,
+      to: (from + long) * 1s,
+    )
+    * long == (from..<from + long).map(t => failing_at(c, out: lost(c, gone: gone), t: t)).sum();
+
+law it_is_a_share(c: Case, gone: List[Gone], t: Second) =
+  0% <= failing_at(c, out: lost(c, gone: gone), t: t)
+  and failing_at(c, out: lost(c, gone: gone), t: t) <= 100%;
+
+@why("as long as a node is left, what was lost stands again")
+law it_heals_while_a_node_is_left(c: Case, gone: Gone) =
+  c.nodes > 1 implies
+  failing_at(c, out: lost(c, gone: [gone]), t: gone.at + c.notice + c.start)
+    == failing_at(c, out: [], t: 0);
+
+law nobody_answers_without_a_node(c: Case, at: Second, t: Second, on_purpose: Bool) =
+  t >= at implies
+  failing_at(
+    c,
+    out: lost(c, gone: [1, 2, 3].map(n => Gone(n, at: at, on_purpose: on_purpose))),
+    t: t,
+  ) == 100%;
+
+fn over_all(c: Case, gone: List[Gone]) -> Decimal =
+  infra.failing(stand(c), load: c.load, out: lost(c, gone: gone), from: -10s, to: 200s);
+
+@why("the share of the pods that node 1 has, which are dealt out in turn")
+fn on_the_first(c: Case) -> Decimal = (c.pods).div(c.nodes, ceil) * 1.0 / (c.pods * 1.0) else 0%;
+
+@why("the same with two nodes or more, and so little to do that those who are left can carry it")
+fn roomy(c: Case) -> Case = c.with(pods: c.pods.max(2), nodes: c.nodes.max(2), load: 1);
+
+@why("with time to end what it has begun, and others that carry the rest, nobody notices that it went")
+law who_goes_on_purpose_costs_nothing(c: Case, at: Second) =
+  c.takes <= c.ends implies over_all(roomy(c), gone: [Gone(1, at: at, on_purpose: true)]) == 0%;
+
+@why("what takes longer than it may is cut, and no more than that")
+law what_is_not_ended_is_lost(c: Case, at: Second, before: 1..=6, on_purpose: Bool) =
+  failing_at(
+    roomy(c),
+    out: lost(roomy(c), gone: [Gone(1, at: at, on_purpose: on_purpose)]),
+    t: at - before,
+  ) == (if before <= c.takes - (if on_purpose then c.ends else 0) then on_the_first(roomy(c))
+    else 0%);
+
+law who_dies_costs_no_less(c: Case, node: 1..=3, at: Second) =
+  over_all(c, gone: [Gone(node, at: at, on_purpose: false)])
+    >= over_all(c, gone: [Gone(node, at: at, on_purpose: true)]);
+
+fn size(least: Int, most: Int) -> infra.Size = infra.Bounds(least, most: most);
+
+@why("each is kept at the share it is asked to be kept at, with none to spare, as far as the bounds let it")
+law as_many_as_it_takes(
+  load: 0..=5000,
+  each: 1..=300,
+  percent: 1..=100,
+  least: 1..=5,
+  more: 0..=20,
+) = {
+  let n = infra.wanted(load, each: each, percent: percent, size: size(least, most: least + more));
+  return least <= n
+    and n <= least + more
+    and (n == least + more or n * each * percent >= load * 100)
+    and (n == least or (n - 1) * each * percent < load * 100);
+}
+
+@why("the example of the Kubernetes documentation: at twice what is asked for, the number doubles")
+test twice_the_load = {
+  assert infra.wanted(200, each: 100, percent: 100, size: size(1, most: 10)) == 2;
+  assert infra.wanted(800, each: 100, percent: 100, size: size(1, most: 10)) == 8;
+}

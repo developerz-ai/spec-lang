@@ -178,6 +178,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-game` | 3 | `component` of `libs/game`: a type and its rows under one name, keyed by an `Id[Entity]`; a rule moves what has a place and a speed, a law that nothing passes through the ground, a fall of 60 steps against its closed form |
 | `vocab-jobs-calendar` | 3 | `daily` and `cron` of `libs/jobs`: when they are due in a week, in other zones and over months, each time once, in one step of the clock or in many |
 | `vocab-infra-drill` | 7 | `database` of `libs/infra`: a backup that the clock takes holds what was there then, one that is spoilt is found when it is read back, every one that is kept can be, and no copy stays when calls get lost |
+| `vocab-infra-cluster` | 8 | `service` and `network` of `libs/infra`: how many pods a load asks for, what fails when a node dies and for how long, what one that is retired may still end, and which ways lead to the database |
 | `vocab-storage-log` | 4 | `log` of `libs/storage`: an order is told as done only when it is on the disk, and after a power cut the balances are worked out from the log alone |
 | `vocab-web-order` | 6 | `entity`, `http.post` and `payments.charge` of `libs/`: an order is told as paid only when money was taken, two orders are two payments, and a receipt that fails after the order is settled does not settle it twice |
 

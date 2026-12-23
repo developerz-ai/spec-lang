@@ -393,31 +393,48 @@ A place is its two fields and each is moved by itself, because `+` on a record w
 ```slg
 use infra;
 
-@replicas(2..=20)
-@scale(cpu.mean(60s) > 70% -> up, cpu.mean(5min) < 30% -> down)
-@cpu(0.25..=1)
-@memory(256MiB..=512MiB)
-@ready(http.get("/ready") -> 200)
+@replicas(least: 2, most: 20)
+@scale(percent: 70)
+@carries(100)
+@cpu(least: 0.25, most: 1.0)
+@memory(least: 256MiB, most: 512MiB)
+@ready(notice: 10s, start: 20s)
 @drain(30s)
 @slo(p99(latency) <= 200ms, availability >= 99.9%)
-service Api(image: Image = build("api"), @secret db: Url, port: Port = 8080);
+service Api(image: Text = "api", @secret db: Url, port: 1..=65_535 = 8080);
 
-@flow(Internet -> Gateway -> Api -> Postgres)
-@deny(rest)
-network Edge;
+network Edge = [("internet", "gateway"), ("gateway", Api.name), (Api.name, "postgres")];
 
-law no_direct_db = Edge.paths(Internet, Postgres).all(Api in it);
+law no_direct_db =
+  Edge.paths("internet", to: "postgres").all(Api.name in it);
 
-@given(cluster.sim(nodes: 3), load(500Hz))
+@given(Cluster(nodes: 3, load: 500))
 test survives_node_loss = {
+  assert Api.pods() == 8;
   cluster.kill(node: 1);
   clock.advance(60s);
-  assert Api.errors.rate(60s) < 0.1%;
+  assert Api.failing(over: 60s) == 6.25%;
+  assert Api.failing(over: 50s) == 0%;
+}
+
+@why("a new version of the machine: what is under way there is ended first")
+@given(Cluster(nodes: 3, load: 500, takes: 2s))
+test nobody_notices_a_node_that_is_retired = {
+  clock.advance(60s);
+  cluster.retire(node: 1);
+  clock.advance(60s);
+  assert Api.failing(over: 2min) == 0%;
 }
 
 @target(k8s)
-app Cluster(services: [Api], networks: [Edge]);
+app Shop(services: [Api], networks: [Edge]);
 ```
+
+What a lost node costs is easy to guess wrong. `Api.failing(over: 60s) < 0.1%` looks modest, and it is false: three of eight pods stood on that node, and until somebody notices, after 10 s, they are asked and do not answer. That is 37.5% of the requests for 10 s, 6.25% of the minute. To get under 0.1% a dead pod has to be noticed within 160 ms, or a pod may be one of 167, each on a node of its own.
+
+A node that is taken away on purpose is another matter: nobody asks its pods any more, and `@drain` lets them end what they have begun. One that dies ends nothing.
+
+`@cpu` and `@memory` are said for the cluster and change nothing in a test. Refused today: `@slo`, because nothing here measures a latency, `Url`, and a size as `256MiB` in a note. Without these the program runs: [`vocab-infra-cluster`](../../src/corpus/vocab-infra-cluster/shop.slg) has the same service.
 
 ## PID controller
 
@@ -605,4 +622,4 @@ law durable(t: Trace[put | commit | evict | crash]) =
 
 ## Limits
 
-All designer-written. But for the PID controller none has run, so an example may hold a logic error that a test would find at once. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.
+All designer-written. But for the PID controller none has run as it stands, so an example may hold a logic error that a test would find at once. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.

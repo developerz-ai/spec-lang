@@ -12,3 +12,22 @@ handler Cloud(log: mut List[Did] = []) = {
   infra.spoil(of, at) -> log.push(Spoilt(of, at: at));
   infra.copies -> undestroyed(log);
 }
+
+@why("nodes that run until a test takes one away, under a load that stays the same; a request `takes` that long to answer")
+handler Cluster(
+  nodes: 1..=1000 = 3,
+  load: Int = 0,
+  takes: Time where self >= 0s = 0s,
+  lost: mut List[Loss] = [],
+) = {
+  cluster.load -> load;
+  cluster.failing(service, over) -> failing(
+    service,
+    load: load,
+    out: outages(service, nodes: nodes, losses: lost, takes: takes),
+    from: now() - over,
+    to: now(),
+  );
+  cluster.kill(node) -> lost.push(Loss(node, at: now()));
+  cluster.retire(node) -> lost.push(Loss(node, at: now(), on_purpose: true));
+}

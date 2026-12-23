@@ -1,0 +1,101 @@
+// vocab-infra-cluster pins: `service` and `network` of libs/infra. How many run under a load, what fails while a lost node
+// is not yet noticed and not yet replaced, what one that is taken away on purpose may still end, and who can reach whom.
+use infra;
+
+@replicas(least: 2, most: 20)
+@scale(percent: 70)
+@carries(100)
+@ready(notice: 10s, start: 20s)
+@drain(30s)
+@cpu(least: 0.25, most: 1.0)
+@memory(least: 268_435_456, most: 536_870_912)
+service Api(image: Text = "api", port: 1..=65_535 = 8080);
+
+@why("one of them, and all it can do")
+@replicas(least: 1, most: 1)
+@carries(500)
+@ready(notice: 10s, start: 20s)
+service Mail(image: Text);
+
+network Edge = [
+  ("internet", "gateway"),
+  ("gateway", Api.name),
+  (Api.name, "postgres"),
+  (Api.name, Mail.name),
+  (Mail.name, "postgres"),
+];
+
+law no_direct_db =
+  Edge.paths("internet", to: "postgres").all(Api.name in it);
+
+test each_way_in = {
+  assert Edge.paths("internet", to: "postgres") == [
+    ["internet", "gateway", "shop.Api", "postgres"],
+    ["internet", "gateway", "shop.Api", "shop.Mail", "postgres"],
+  ];
+  assert Edge.paths("postgres", to: "internet") == [];
+}
+
+@why("500 a second at 70 of 100 each are 7.1, so eight")
+@given(Cluster(nodes: 3, load: 500))
+test a_node_is_lost_and_replaced = {
+  assert Api.pods() == 8;
+  clock.advance(1min);
+  assert Api.failing(over: 1min) == 0%;
+  cluster.kill(node: 1);
+  clock.advance(10s);
+  // Three of eight stood there, and were asked all the while.
+  assert Api.failing(over: 10s) == 37.5%;
+  clock.advance(50s);
+  // Five are left for 500 a second, and each answers 100.
+  assert Api.failing(over: 50s) == 0% and Api.failing(over: 1min) == 6.25%;
+}
+
+@given(Cluster(nodes: 3, load: 500, takes: 2s))
+test one_that_is_retired_ends_what_it_has_begun = {
+  clock.advance(1min);
+  cluster.retire(node: 1);
+  clock.advance(1min);
+  assert Api.failing(over: 2min) == 0%;
+}
+
+@given(Cluster(nodes: 3, load: 500, takes: 2s))
+test one_that_dies_does_not = {
+  clock.advance(1min);
+  cluster.kill(node: 1);
+  clock.advance(1min);
+  // Three of eight, for the 2 s before and the 10 s until it was noticed: 37.5% of 12 s in 120.
+  assert Api.failing(over: 2min) == 3.75%;
+}
+
+@why("without `@drain` nobody waits for what is under way")
+@given(Cluster(nodes: 2, load: 100, takes: 6s))
+test one_that_may_not_end_it = {
+  clock.advance(1min);
+  cluster.retire(node: 1);
+  assert Mail.failing(over: 1min) == 10%;
+}
+
+@why("what runs once is gone with its node, and a second node is what brings it back")
+@given(Cluster(nodes: 2, load: 100))
+test one_of_it_is_none_when_it_falls = {
+  assert Mail.pods() == 1;
+  cluster.kill(node: 1);
+  clock.advance(30s);
+  assert Mail.failing(over: 30s) == 100%;
+  clock.advance(30s);
+  assert Mail.failing(over: 30s) == 0%;
+  cluster.kill(node: 2);
+  clock.advance(1h);
+  assert Mail.failing(over: 30min) == 100%;
+}
+
+@given(Cluster(nodes: 3, load: 5000))
+test more_than_all_of_them_carry = {
+  assert Api.pods() == 20;
+  clock.advance(1min);
+  assert Api.failing(over: 1min) == 60%;
+}
+
+@target(k8s)
+app Shop(services: [Api, Mail], networks: [Edge]);
