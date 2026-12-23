@@ -1,0 +1,30 @@
+use fs;
+
+@uses(fs.read)
+task lines(file: Path) -> Int = {
+  let text = fs.read(file) else "";
+  return text.split("\n").size;
+}
+
+@uses(fs.read)
+task all_of(file: Path) -> Text = {
+  return fs.read(file);
+}
+
+test none_without_a_word = {
+  all_of("a.log") -> fail Missing;
+  lines("a.log") -> 1;
+}
+
+@given(Files(Map("a.log" -> "x\ny", "b.log" -> "")))
+test what_it_is_told = {
+  all_of("a.log") -> "x\ny";
+  all_of("b.log") -> "";
+  lines("a.log") -> 2;
+  all_of("a.logs") -> fail Missing;
+}
+
+@given(Locked("no right to it"))
+test one_that_gives_no_text = {
+  all_of("c.bin") -> fail Unreadable;
+}

@@ -1,0 +1,13 @@
+// fs: the files of whoever runs the program. One effect, read when it is asked for; never grammar.
+
+@why("a file as whoever runs the program names it: from the working directory, or a whole path")
+pub type Path = Text;
+
+@why("what stands in files that others write, so two reads may differ")
+@uses(fs.read)
+handler fs {
+  @why("the whole file, as UTF-8; `Missing` where there is none, `Unreadable` where there is one and it gives no text")
+  @uses(fs.read)
+  @fails(Unreadable)
+  task read(file: Path) -> Text;
+}

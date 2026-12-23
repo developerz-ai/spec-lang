@@ -1,6 +1,6 @@
 # Domain tour
 
-> **Design.** `desktop` and `compiler-pass` run; each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. `bin/programs` says how far each gets. One short program per domain, to show what one declaration shape covers and where it stops.
+> **Design.** `desktop`, `distributed`, `compiler-pass` and `cli` run in the engine; each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. `bin/programs` says how far each gets. One short program per domain, to show what one declaration shape covers and where it stops.
 
 Every program is rules over state, plus tasks where it must wait on the outside ([card](01-language-card.md)). A domain adds kinds, notes and effects through `use`; it never adds grammar. Each program below parses. Kinds, notes and library names that are not on the card (`database`, `plant`, `@sync`, `@connect`) are **proposals** for that vocabulary; their rules live in [09](09-vocabularies.md).
 
@@ -293,8 +293,6 @@ law energy_holds(a: 0.1rad..=1rad, l: 0.5m..=2m) = {
 ## Distributed: a lease with fencing
 
 ```slg
-use cluster;
-
 type Lease(holder: Id[Node], token: Int = 0, until: Time = 0s);
 state lease: Lease = Lease(Id(0));
 state accepted: Int = 0;
@@ -375,9 +373,11 @@ law meaning_kept(e: Expr, env: Map[Text, Int]) = eval(simplify(e), env) == eval(
 
 ```slg
 use cli;
+use fs;
 
 @on(cli("top-errors"))
 @uses(fs.read, out.write)
+@fails(Unreadable)
 pub task top(file: Path, n: 1..=100 = 10) = {
   let errors = fs.read(file).split("\n").filter(it.starts_with("ERROR "));
   for e in errors.group_by(it).entries.sort((-it.value.size, it.key)).take(n) {
@@ -385,7 +385,7 @@ pub task top(file: Path, n: 1..=100 = 10) = {
   }
 }
 
-@given(fs.file("a.log" -> "ERROR x\nok\nERROR y\nERROR x"))
+@given(Files(Map("a.log" -> "ERROR x\nok\nERROR y\nERROR x")))
 test counts_and_sorts = {
   top("a.log");
   assert out.text == "2 ERROR x\n1 ERROR y\n";

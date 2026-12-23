@@ -12,6 +12,7 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | [`vocab`](vocab/README.md) | what the template of a kind is written with: `given`, `path`, `raised`, `@when` |
 | [`control`](control/README.md) | the kind `controller` with `@period`, and the run of a plant under one: `control.simulate` |
 | [`science`](science/README.md) | what moves by a law of motion: `science.solve` with a step of `verlet` or `rk4`, and `sin` and `cos` |
+| [`fs`](fs/README.md) | the files of whoever runs the program: handler `fs`, pretends `Files` `Locked` |
 | [`text`](text/README.md) | parts of a `Text` by position: `text.slice`, `text.splice` |
 | [`desktop`](desktop/README.md) | a program in a window of its platform: trigger `key` |
 | [`raylib`](raylib/README.md) | raylib 5.5's calls as `foreign` declarations; offers `game`'s `screen` and `keys` |
@@ -46,7 +47,7 @@ Nothing else is ever read: no install step, no code runs at load.
 ## Limits
 
 - Steps 1 and 2 are a stopgap. A lock file with a commit and a hash per library ([35](../docs/idea/35-packages.md)) replaces them; until then, two checkouts can see different libraries under one name.
-- `cli`, `game` and `raylib` are written for two POCs, `text` and `desktop` for one example of the docs. A second program of each kind will find what they lack.
-- `cli` and `game` have a runtime for Rust, TypeScript, Ruby and C++, lifted from one POC's hand-written backends; `desktop` has none.
+- `cli`, `game` and `raylib` are written for two POCs, `text`, `desktop` and `fs` for one example of the docs. A second program of each kind will find what they lack.
+- `cli` and `game` have a runtime for Rust, TypeScript, Ruby and C++, lifted from one POC's hand-written backends; `desktop` and `fs` have none.
 - A note may say that it stands on any kind. Only a runtime reads what it says, and the four that exist read the notes of an `app` alone.
 - A note that stands for declarations (`note retain(...) { ... }`) is refused (`E-UNSUPPORTED`), as are a kind in the template of another, a trigger that falls due by itself and `@exposed` in an app shape.

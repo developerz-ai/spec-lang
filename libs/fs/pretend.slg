@@ -1,0 +1,11 @@
+// fs in tests: the files a test names, and no other.
+
+@why("a test that names no file finds none")
+handler Files(held: Map[Path, Text] = Map()) = {
+  fs.read(file) -> held[file];
+}
+
+@why("files that are there and may not be read")
+handler Locked(why: Text) = {
+  fs.read(_) -> fail Unreadable;
+}
