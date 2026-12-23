@@ -1,0 +1,54 @@
+// drone.air: the wind. It turns to a new strength once a second and gets there bit by bit. Where it turns to is drawn
+// from a seed, by the generator of Park and Miller, so the same seed is the same wind in every language.
+use drone.body.Wind;
+
+pub type Seed = 1..=2_147_483_646;
+
+const SECOND: Int = 50;
+
+@why("how much of the way to its next strength the wind goes in one period")
+const SHARE: Float = 0.1;
+
+@why("`left` periods until it turns; with a seed to a strength it draws, without one to `steady`")
+pub type Air(
+  seed: Option[Seed] = none,
+  steady: Wind = Wind(),
+  left: 0..=50 = 0,
+  toward: Wind = Wind(),
+  now: Wind = Wind(),
+);
+
+@why("the minimal standard generator: Park and Miller, Communications of the ACM 31 (1988)")
+pub fn drawn(s: Seed) -> Seed = s * 16807 mod 2_147_483_647;
+
+@why("a seed as a number from -1 to 1")
+fn swing(s: Seed) -> Float = 2 * s.float / 2_147_483_647 - 1;
+
+@why("the air one period later")
+pub fn blown(a: Air) -> Air = {
+  let to = if a.left > 0 then a else turned(a);
+  return to.with(
+    left: to.left - 1,
+    now: Wind(
+      a.now.along + (to.toward.along - a.now.along) * SHARE,
+      up: a.now.up + (to.toward.up - a.now.up) * SHARE,
+    ),
+  );
+}
+
+fn turned(a: Air) -> Air = match a.seed {
+  none => a.with(left: SECOND, toward: a.steady);
+  Some(s) => {
+    let along = drawn(s);
+    let up = drawn(along);
+    let toward = Wind(6[m/s] * swing(along), up: 2[m/s] * swing(up));
+    return a.with(seed: Some(up), left: SECOND, toward: toward);
+  }
+}
+
+@why("the check that its authors give: from 1, the 10,000th number is 1043618065")
+test as_published = {
+  var s: Seed = 1;
+  for _ in 1..=10_000 { s = drawn(s); }
+  assert s == 1_043_618_065;
+}

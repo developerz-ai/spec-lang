@@ -1,0 +1,9 @@
+{
+  "tools": ["rust", "ruby", "cpp"],
+  "programs": {
+    "rust": "gen/rust/target/release/drone",
+    "bun": "gen/bun/dist/drone",
+    "ruby": "gen/ruby/exe/drone",
+    "cpp": "gen/cpp/build/drone"
+  }
+}

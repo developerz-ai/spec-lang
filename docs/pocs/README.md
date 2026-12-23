@@ -1,6 +1,6 @@
 # Proofs of concept
 
-> **Design.** 08 to 13 run, and 01, 02, 04 and 05 in the engine; of 03, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
+> **Design.** 08 to 14 run, and 01, 02, 04 and 05 in the engine; of 03, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
 
 | # | POC | Drives | Needs a backend |
 |---|---|---|---|
@@ -17,6 +17,7 @@
 | 11 | [together, four backends and a page](../../pocs/together/README.md) | a text that several people edit with no server: every order of messages is a trace, the laws of a published paper, five published algorithms asked the same questions, four languages at one text | yes, four |
 | 12 | [consensus](../../pocs/consensus/README.md) | Raft: the network and the crashes as moves, the paper's guarantees as laws, known mistakes planted | yes, four |
 | 13 | [sheet](../../pocs/sheet/README.md) | a spreadsheet: a small language of its own, a graph recalculated in the right order, undo; laws against a plain second definition | yes, four |
+| 14 | [drone](../../pocs/drone/README.md) | a small aircraft in a wind: physics in units, a controller from `libs/control`, the laws an engineer asks for, each found by a planted mistake; the same bits in four languages, and the same flight by an independent program | yes, four |
 
 Do them in order. Stop after any of them if its stop rule is met.
 
@@ -48,4 +49,4 @@ They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05
 
 ## Limits
 
-Thirteen small programs show what is possible in small programs. Size, teams and years are not tested here.
+Fourteen small programs show what is possible in small programs. Size, teams and years are not tested here.

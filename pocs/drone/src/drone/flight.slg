@@ -1,0 +1,47 @@
+// drone.flight: a whole flight, sample by sample, and what is known of motion without a pilot.
+use control;
+use drone.air.Air;
+use drone.body.Body;
+use drone.pilot.Memory;
+use drone.pilot.Pilot;
+use drone.pilot.Point;
+use drone.world.World;
+use drone.world.asked;
+use drone.world.carried;
+use drone.world.seen;
+use drone.world.sloped;
+
+pub fn flight(from: World, plan: List[Point], span: Time) -> List[control.Sample[World]] =
+  control.simulate(
+    from,
+    memory: Memory(),
+    control: (w, m) => Pilot(plan, seen: seen(w), m: m),
+    act: (w, ask) => asked(w, ask: ask),
+    slope: w => sloped(w),
+    along: (w, d, dt) => carried(w, d: d, dt: dt),
+    every: Pilot.period,
+    span: span,
+  );
+
+// Where another program says that it is, second by second: `model/flight.py`, plain Python, which solves the motion in forty
+// steps for each one here. Over the 33 s of this flight they stay within 11 thousandths of a millimetre.
+const ELSEWHERE: List[(Int, Float[m], Float[m])] = [
+  (3, 5.689925840515186m, 9.978937041598757m),
+  (6, 20.03286101475721m, 10.139270531892704m),
+  (9, 20.118400000693295m, 18.57986604985434m),
+  (12, 17.73955255907609m, 14.642383959712374m),
+  (18, -0.3019333393538033m, 11.981987238512113m),
+];
+
+test as_another_program_flies_it = {
+  let plan = [Point(0m, z: 10m), Point(20m, z: 10m), Point(20m, z: 20m), Point(0m, z: 12m)];
+  let run = flight(World(Body(z: 10m), air: Air(seed: Some(7))), plan: plan, span: 18s);
+  for there in ELSEWHERE {
+    match there {
+      (second, x, z) => {
+        let here = run[50 * second].plant.body;
+        assert here.x in x ± 0.000011m and here.z in z ± 0.000011m;
+      }
+    }
+  }
+}

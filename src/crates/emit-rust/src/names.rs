@@ -179,6 +179,12 @@ fn functions(lir: &Lir) -> Vec<String> {
     lir.fns.iter().map(|f| name(&f.info)).collect()
 }
 
+/// A state by its own name. One that a kind which is called remembers has a type's before it: `Lower.kept` is `lower_kept`.
+fn state(name: &str) -> String {
+    let part = |p: &str| if p.starts_with(char::is_uppercase) { snake(p) } else { p.to_string() };
+    ident(&name.split('.').map(part).collect::<Vec<_>>().join("_"))
+}
+
 impl Names {
     pub fn new(lir: &Lir) -> Self {
         let module = |m: &Module| match is_made(m) {
@@ -229,7 +235,7 @@ impl Names {
             claims,
             fns: functions(lir),
             rules: rules.collect(),
-            states: state_names(lir, "_", |n| ident(&n.replace('.', "_"))),
+            states: state_names(lir, "_", state),
             events: distinct(lir.rules.iter().map(|r| &r.info), "", variant),
             outs,
             handlers: handlers.collect(),

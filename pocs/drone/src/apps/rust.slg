@@ -1,0 +1,7 @@
+use cli;
+use drone.log;
+
+@why("the rust program")
+@target(rust)
+@bin("drone")
+app DroneRust(rules: [log.fly]);

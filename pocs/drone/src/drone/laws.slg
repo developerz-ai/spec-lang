@@ -1,0 +1,139 @@
+// drone.laws: what an engineer asks of the machine before it may fly. The laws over a flight start it in the middle of
+// one, at any speed and lean that it may have there, in any wind.
+use control.Sample;
+use drone.air.Air;
+use drone.air.Seed;
+use drone.body.Body;
+use drone.body.MOST;
+use drone.body.Motors;
+use drone.body.Push;
+use drone.body.Wind;
+use drone.flight.flight;
+use drone.pilot.Memory;
+use drone.pilot.Pilot;
+use drone.pilot.Point;
+use drone.pilot.Reading;
+use drone.world.World;
+
+const CEILING: Float[m] = 120m;
+
+type Lean = -0.35rad..=0.35rad;
+type Speed = -6[m/s]..=6[m/s];
+type Climb = -3[m/s]..=3[m/s];
+
+fn midway(z: Float[m], lean: Lean, vx: Speed, vz: Climb, seed: Seed) -> World =
+  World(Body(z: z, lean: lean, vx: vx, vz: vz), air: Air(seed: Some(seed)));
+
+@why("whatever the plan says, and however it comes to be so low")
+law never_below_the_ground(
+  z: 2m..=6m,
+  lean: Lean,
+  vx: Speed,
+  vz: Climb,
+  goal: -100m..=20m,
+  seed: Seed,
+) =
+  flight(
+    midway(z, lean: lean, vx: vx, vz: vz, seed: seed),
+    plan: [Point(5m, z: goal)],
+    span: 1500ms,
+  ).all(it.plant.body.z > 0m);
+
+law never_above_the_ceiling(
+  z: 114m..=118m,
+  lean: Lean,
+  vx: Speed,
+  vz: Climb,
+  goal: 100m..=300m,
+  seed: Seed,
+) =
+  flight(
+    midway(z, lean: lean, vx: vx, vz: vz, seed: seed),
+    plan: [Point(5m, z: goal)],
+    span: 1500ms,
+  ).all(it.plant.body.z < CEILING);
+
+type Seen(
+  x: -50m..=50m,
+  z: 0m..=120m,
+  lean: -3rad..=3rad,
+  vx: -20[m/s]..=20[m/s],
+  vz: -20[m/s]..=20[m/s],
+  turn: -10[rad/s]..=10[rad/s],
+);
+
+type Learned(front: Push, rear: Push, along: -5[m/s²]..=5[m/s²], up: -5[m/s²]..=5[m/s²]);
+
+fn asked(s: Seen, l: Learned) -> (Motors, Memory) = Pilot(
+  [Point(0m, z: 10m)],
+  seen: Some(Reading(s.x, z: s.z, lean: s.lean, vx: s.vx, vz: s.vz, turn: s.turn)),
+  m: memory(l),
+);
+
+fn memory(l: Learned) -> Memory =
+  Memory(ask: Motors(l.front, rear: l.rear), along: l.along, up: l.up);
+
+@why("nobody asks a motor for more than it has, or to push backwards, even where the machine should never be")
+law within_what_the_motors_give(s: Seen, l: Learned) = match asked(s, l: l) {
+  (ask, _) => 0N <= ask.front <= MOST and 0N <= ask.rear <= MOST;
+}
+
+@why("what cannot be had is not wished for harder each time: nothing builds up while a motor is at its limit")
+law nothing_builds_up(s: Seen, l: Learned) = match asked(s, l: l) {
+  (ask, next) => {
+    let at_a_limit = [ask.front, ask.rear].any(it == 0N or it == MOST);
+    return at_a_limit implies next.along == l.along and next.up == l.up;
+  }
+}
+
+@why("a second of the strongest gust, and two seconds later it is back: 10 cm in height, half a metre along")
+law back_after_a_gust(along: -8[m/s]..=8[m/s], up: -4[m/s]..=4[m/s]) = {
+  let gust = Wind(along, up: up);
+  let from = World(Body(z: 10m), air: Air(left: 50, toward: gust, now: gust));
+  return flight(from, plan: [Point(0m, z: 10m)], span: 3300ms).all(s => s.at < 3s
+    or (s.plant.body.z in 10m ± 0.1m and s.plant.body.x in 0m ± 0.5m));
+}
+
+@why("from rest to a height 2 m off: within 10 cm of it after a second and a half, and never past it by more than a twentieth")
+@cases((2m) -> (), (-2m) -> ())
+test reaches_a_new_height(by: Float[m]) = {
+  let run = flight(World(Body(z: 10m)), plan: [Point(0m, z: 10m + by)], span: 3s);
+  assert run.all(it.at < 1500ms or it.plant.body.z in 10m + by ± 0.1m);
+  assert run.all((it.plant.body.z - 10m) / by <= 1.05);
+}
+
+@why("a steady wind is learned: after eight seconds in the strongest it stands within 15 cm of its place again")
+@cases(
+  (6[m/s], 2[m/s]) -> (),
+  (6[m/s], -2[m/s]) -> (),
+  (-6[m/s], 0[m/s]) -> (),
+)
+test holds_its_place(along: Float[m/s], up: Float[m/s]) = {
+  let wind = Wind(along, up: up);
+  let from = World(Body(z: 10m), air: Air(steady: wind, toward: wind, now: wind));
+  let end = flight(from, plan: [Point(0m, z: 10m)], span: 8s).last.plant.body;
+  assert end.x in 0m ± 0.15m and end.z in 10m ± 0.05m;
+}
+
+@why("without a reading the motors go on as asked, and the pilot is the same as before: the next period knows nothing of it")
+law a_lost_reading_is_over_with_its_period(l: Learned, next: 0..=3) = {
+  let m = memory(l).with(next: next);
+  return Pilot([Point(0m, z: 10m)], seen: none, m: m) == (m.ask, m);
+}
+
+@why("one lost reading, but for the very first, moves the path by less than 5 cm in a second of any wind")
+law a_lost_reading_is_no_matter(lean: Lean, vx: Speed, vz: Climb, seed: Seed, when: 1..=40) = {
+  let from = midway(50m, lean: lean, vx: vx, vz: vz, seed: seed);
+  let plan = [Point(5m, z: 52m)];
+  let whole = flight(from, plan: plan, span: 1s);
+  let blind = flight(from.with(lost: Some(when)), plan: plan, span: 1s);
+  return whole.zip(blind).all(both => apart(both) < 5cm) else false;
+}
+
+fn apart(both: (Sample[World], Sample[World])) -> Float[m] = match both {
+  (one, other) => {
+    let a = one.plant.body;
+    let b = other.plant.body;
+    return ((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)).sqrt();
+  }
+}

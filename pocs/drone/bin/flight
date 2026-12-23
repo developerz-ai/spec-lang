@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# The flight of README.md, 33 s in a wind: is it the same to the last digit?
+#   bin/flight             every built program flies it, and prints the bytes that flight.sha256 names; the independent model
+#                          and the picture agree with them
+#   bin/flight interpreter spec-lang flies it from src/, without a program
+#   bin/flight write       flight.sha256 and flight.svg as the interpreter has them now
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/lib/poc.sh
+source ../../scripts/lib/poc.sh
+
+plan="0,10 20,10 20,20 0,12"
+wind=7
+logs=$(mktemp -d)
+trap 'rm -r "$logs"' EXIT
+
+interpreter() {
+  "$(../../bin/toolchain)" run src "fly(\"$plan\", wind: Some($wind))" --in drone.log | sed -n 's/^  out.sent: "\(.*\)"$/\1/p'
+}
+
+hash() {
+  sha256sum "$1" | cut -d' ' -f1
+}
+
+# What made a program, by its own name and version.
+maker() {
+  case "$1" in
+    rust) rustc --version ;;
+    bun) echo "bun $(bun --version)" ;;
+    ruby) ruby --version ;;
+    cpp) "$(sed -n 's/^CMAKE_CXX_COMPILER:[A-Z]*=//p' gen/cpp/build/CMakeCache.txt)" --version | head -1 ;;
+    interpreter) echo "spec-lang run" ;;
+  esac
+}
+
+# same <name> <log>: says whose log it is; where it is another flight, the first lines that differ from `$first`.
+first=
+same() {
+  local is
+  is=$(hash "$2")
+  echo "  $is  $1, $(maker "$1")"
+  : "${first:=$2}"
+  [ "$is" != "$(<flight.sha256)" ] || return 0
+  echo "$1 flies another flight than flight.sha256 names" >&2
+  diff "$first" "$2" | head -6 >&2 || true
+  return 1
+}
+
+programs() {
+  local name failed=0
+  for name in $(bun -e 'console.log(Object.keys(require("./poc.json").programs).join(" "))'); do
+    "$(program . "$name")" fly "$plan" --wind "$wind" >"$logs/$name"
+    same "$name" "$logs/$name" || failed=1
+  done
+  python3 model/flight.py "$plan" "$wind" --against "$first"
+  python3 model/picture.py "$plan" <"$first" | cmp - flight.svg
+  return "$failed"
+}
+
+case "${1:-programs}" in
+  programs) programs ;;
+  interpreter | write)
+    interpreter >"$logs/interpreter"
+    if [ "$1" = write ]; then
+      hash "$logs/interpreter" >flight.sha256
+      python3 model/picture.py "$plan" <"$logs/interpreter" >flight.svg
+    fi
+    same interpreter "$logs/interpreter"
+    ;;
+  *) echo "usage: bin/flight [interpreter|write]" >&2; exit 2 ;;
+esac

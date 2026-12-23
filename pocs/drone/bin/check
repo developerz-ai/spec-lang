@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# The gate: bin/check [spec|apps], both when none is named. The repository's bin/check and CI run these two parts.
+#   spec   the program parses, checks and tests green, gen/ is what it builds to, and the interpreter flies the flight of
+#          flight.sha256
+#   apps   every backend passes its own gate, and all fly that flight, to the last digit
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/lib/poc.sh
+source ../../scripts/lib/poc.sh
+
+parity() {
+  step "one flight: the same bytes from every program, near the independent model, and drawn as committed" bin/flight
+}
+gate "$@"
+case "${1:-all}" in
+  all | spec | printed) step "the interpreter flies the flight of flight.sha256" bin/flight interpreter ;;
+esac

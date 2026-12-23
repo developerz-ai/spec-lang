@@ -1,0 +1,7 @@
+use cli;
+use drone.log;
+
+@why("the cpp program")
+@target(cpp)
+@bin("drone")
+app DroneCpp(rules: [log.fly]);

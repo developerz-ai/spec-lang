@@ -1,0 +1,128 @@
+// drone.body: the aircraft and how it moves. Newton's laws in a vertical plane: two motors push along the axis of the
+// machine and turn it by their difference, the air drags it along, and a motor follows its command late.
+use science.cos;
+use science.rk4;
+use science.sin;
+use science.solve;
+
+pub const GRAVITY: Float[m/s²] = 9.81[m/s²];
+pub const MASS: Float[kg] = 0.5kg;
+
+@why("from the middle to each motor")
+pub const ARM: Float[m] = 12cm;
+
+pub const INERTIA: Float[kg*m²] = 0.004[kg*m²];
+
+@why("a motor has made 63% of a change after this time")
+const LAG: Time = 40ms;
+
+@why("what the air pulls for each metre a second between it and the machine")
+pub const DRAG: Float[kg/s] = 0.2[kg/s];
+
+@why("what a motor can give: nothing backwards, and no more than this")
+pub type Push = 0N..=5N;
+
+pub const MOST: Float[N] = 5N;
+
+pub type Motors(front: Push, rear: Push);
+
+@why("half of the weight on each motor")
+pub const HOVER: Motors = Motors(2.4525N, rear: 2.4525N);
+
+@why("what the air does: along the ground, and upwards")
+pub type Wind(along: -8[m/s]..=8[m/s] = 0[m/s], up: -4[m/s]..=4[m/s] = 0[m/s]);
+
+pub type Body(
+  x: Float[m] = 0m,
+  z: Float[m],
+  lean: Float[rad] = 0rad,
+  vx: Float[m/s] = 0[m/s],
+  vz: Float[m/s] = 0[m/s],
+  turn: Float[rad/s] = 0[rad/s],
+  push: Motors = HOVER,
+);
+
+pub type Slope(
+  vx: Float[m/s],
+  vz: Float[m/s],
+  turn: Float[rad/s],
+  ax: Float[m/s²],
+  az: Float[m/s²],
+  spin: Float[rad/s²],
+  front: Float[N/s],
+  rear: Float[N/s],
+);
+
+@why("how fast each part of `b` changes, with the motors asked for `ask`")
+pub fn slope(b: Body, ask: Motors, wind: Wind = Wind(), drag: Float[kg/s] = DRAG) -> Slope = {
+  let lift = (b.push.front + b.push.rear) / MASS;
+  return Slope(
+    vx: b.vx,
+    vz: b.vz,
+    turn: b.turn,
+    ax: lift * sin(b.lean) - (b.vx - wind.along) * drag / MASS,
+    az: lift * cos(b.lean) - (b.vz - wind.up) * drag / MASS - GRAVITY,
+    spin: (b.push.rear - b.push.front) * ARM / INERTIA * 1rad,
+    front: (ask.front - b.push.front) / LAG,
+    rear: (ask.rear - b.push.rear) / LAG,
+  );
+}
+
+@why("`b` a time `dt` further along a slope")
+pub fn along(b: Body, d: Slope, dt: Float[s]) -> Body = Body(
+  x: b.x + d.vx * dt,
+  z: b.z + d.vz * dt,
+  lean: b.lean + d.turn * dt,
+  vx: b.vx + d.ax * dt,
+  vz: b.vz + d.az * dt,
+  turn: b.turn + d.spin * dt,
+  push: Motors(b.push.front + d.front * dt, rear: b.push.rear + d.rear * dt),
+);
+
+fn left_alone(b: Body, drag: Float[kg/s], span: Time) -> Body = solve(
+  b,
+  method: (s, dt) => rk4(
+    s,
+    slope: a => slope(a, ask: b.push, drag: drag),
+    along: (a, d, t) => along(a, d: d, dt: t),
+    dt: dt,
+  ),
+  step: 20ms,
+  span: span,
+).last else b;
+
+@why("without air and with steady motors its path is a parabola, tilted by its lean")
+law a_parabola(
+  lean: -1rad..=1rad,
+  push: Push,
+  vx: -10[m/s]..=10[m/s],
+  vz: -10[m/s]..=10[m/s],
+  n: 0..=50,
+) = {
+  let t = n * 20ms;
+  let from = Body(z: 50m, lean: lean, vx: vx, vz: vz, push: Motors(push, rear: push));
+  let end = left_alone(from, drag: 0[kg/s], span: t);
+  let lift = 2 * push / MASS;
+  let x = vx * t + lift * sin(lean) * t * t / 2;
+  let z = 50m + vz * t + (lift * cos(lean) - GRAVITY) * t * t / 2;
+  return end.x in x ± 0.000000001m and end.z in z ± 0.000000001m and end.lean == lean;
+}
+
+@why("one motor stronger than the other turns it ever faster: its lean grows with the square of the time")
+law a_steady_twist(front: Push, rear: Push, n: 0..=25) = {
+  let t = n * 20ms;
+  let end = left_alone(Body(z: 50m, push: Motors(front, rear: rear)), drag: DRAG, span: t);
+  let lean = (rear - front) * ARM / INERTIA * 1rad * t * t / 2;
+  return end.lean in lean ± 0.000000001rad;
+}
+
+// Falling through still air: m g / c * (1 - exp(-c t / m)), by Python's math.exp.
+@cases(
+  (500ms, -4.445628280762495[m/s]) -> (),
+  (1s, -8.085400870975946[m/s]) -> (),
+  (3s, -17.138211952853247[m/s]) -> (),
+)
+test falls_against_the_air(t: Time, vz: Float[m/s]) = {
+  let off = Motors(0N, rear: 0N);
+  assert left_alone(Body(z: 100m, push: off), drag: DRAG, span: t).vz in vz ± 0.00001%;
+}

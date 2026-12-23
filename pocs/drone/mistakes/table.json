@@ -1,0 +1,143 @@
+[
+  {
+    "name": "no_floor",
+    "about": "the plan is followed however low it leads",
+    "file": "drone/pilot.slg",
+    "from": "p.z.clamp(LOWEST, hi: HIGHEST)",
+    "to": "p.z.min(HIGHEST)",
+    "checks": [
+      "drone.laws.never_below_the_ground"
+    ]
+  },
+  {
+    "name": "no_roof",
+    "about": "the plan is followed however high it leads",
+    "file": "drone/pilot.slg",
+    "from": "p.z.clamp(LOWEST, hi: HIGHEST)",
+    "to": "p.z.max(LOWEST)",
+    "checks": [
+      "drone.laws.never_above_the_ceiling"
+    ]
+  },
+  {
+    "name": "more_than_all",
+    "about": "the rear motor is asked for what it does not have",
+    "file": "drone/pilot.slg",
+    "from": "rear: rear.clamp(0N, hi: MOST)",
+    "to": "rear: rear.max(0N)",
+    "checks": [
+      "drone.laws.within_what_the_motors_give"
+    ]
+  },
+  {
+    "name": "builds_up",
+    "about": "the pilot goes on learning while a motor is at its limit",
+    "file": "drone/pilot.slg",
+    "from": "let free = 0N < front < MOST and 0N < rear < MOST and lean == wish;",
+    "to": "let free = lean == wish;",
+    "checks": [
+      "drone.laws.nothing_builds_up"
+    ]
+  },
+  {
+    "name": "no_brake",
+    "about": "the pilot does not look at how fast it climbs already",
+    "file": "drone/pilot.slg",
+    "from": "hi: CLIMB) - r.vz;",
+    "to": "hi: CLIMB);",
+    "checks": [
+      "drone.laws.back_after_a_gust"
+    ]
+  },
+  {
+    "name": "slow_to_rise",
+    "about": "height is corrected at half the speed",
+    "file": "drone/pilot.slg",
+    "from": "* 1.6[1/s])",
+    "to": "* 0.8[1/s])",
+    "checks": [
+      "drone.laws.reaches_a_new_height"
+    ]
+  },
+  {
+    "name": "never_learns",
+    "about": "the pilot does not learn the wind",
+    "file": "drone/pilot.slg",
+    "from": "let free = 0N < front",
+    "to": "let free = false and 0N < front",
+    "checks": [
+      "drone.laws.holds_its_place"
+    ]
+  },
+  {
+    "name": "starts_again",
+    "about": "without a reading the pilot forgets what it knew",
+    "file": "drone/pilot.slg",
+    "from": "none => (m.ask, m);",
+    "to": "none => (m.ask, Memory());",
+    "checks": [
+      "drone.laws.a_lost_reading_is_over_with_its_period"
+    ]
+  },
+  {
+    "name": "lets_go",
+    "about": "without a reading the motors go back to hovering",
+    "file": "drone/pilot.slg",
+    "from": "none => (m.ask, m);",
+    "to": "none => (HOVER, m);",
+    "checks": [
+      "drone.laws.a_lost_reading_is_over_with_its_period",
+      "drone.laws.a_lost_reading_is_no_matter"
+    ]
+  },
+  {
+    "name": "leans_too_far",
+    "about": "the pilot leans as much as it likes",
+    "file": "drone/pilot.slg",
+    "from": "let lean = wish.clamp(-LEAN, hi: LEAN);",
+    "to": "let lean = wish;",
+    "checks": [
+      "drone.laws.never_below_the_ground"
+    ]
+  },
+  {
+    "name": "falls_over",
+    "about": "the machine turns away from the stronger motor",
+    "file": "drone/body.slg",
+    "from": "(b.push.rear - b.push.front) * ARM",
+    "to": "(b.push.front - b.push.rear) * ARM",
+    "checks": [
+      "drone.body.a_steady_twist"
+    ]
+  },
+  {
+    "name": "no_weight_when_leaning",
+    "about": "the lift of a leaning machine is taken as if it stood upright",
+    "file": "drone/body.slg",
+    "from": "az: lift * cos(b.lean)",
+    "to": "az: lift",
+    "checks": [
+      "drone.body.a_parabola"
+    ]
+  },
+  {
+    "name": "no_air",
+    "about": "the air does not hold back a fall",
+    "file": "drone/body.slg",
+    "from": "(b.vz - wind.up) * drag / MASS",
+    "to": "wind.up * drag / MASS",
+    "checks": [
+      "drone.body.falls_against_the_air"
+    ]
+  },
+  {
+    "name": "other_dice",
+    "about": "the wind is drawn by a generator with one digit wrong",
+    "file": "drone/air.slg",
+    "from": "16807",
+    "to": "16087",
+    "checks": [
+      "drone.air.as_published"
+    ]
+  }
+]

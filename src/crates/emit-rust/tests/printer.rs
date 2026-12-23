@@ -939,3 +939,22 @@ fn an_app_calls_a_kind_by_the_name_of_a_function_and_takes_a_reply_of_nothing_as
     let import = manifest.lines().find(|l| l.starts_with("use crate::rt::data")).unwrap_or_default();
     assert!(import.contains("AsData"), "{manifest}");
 }
+
+const LEVEL: &str = r#"
+use control;
+
+pub type Seen(last: Int = 0);
+
+@period(10ms)
+pub controller Level(n: Int, m: Seen = Seen()) -> (Int, Seen) = (n - m.last, Seen(n));
+
+test two_samples = { assert Level.sample(3) == Level(3); assert Level.sample(5) == Level(5, m: Seen(3)); }
+"#;
+
+#[test]
+fn what_a_kind_remembers_is_a_field_like_any_other() {
+    let program = vec![("demo".into(), "demo.slg".into(), LEVEL.to_string())];
+    let lir = sources(program, &LibPath::for_project(&root().join("pocs/todo-app/src")));
+    let machine = module(&lir, "machine");
+    assert!(machine.contains("pub level_kept_m: crate::demo::Seen,") && !machine.contains("Level_"), "{machine}");
+}

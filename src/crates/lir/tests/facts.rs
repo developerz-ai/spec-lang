@@ -598,11 +598,13 @@ fn a_pub_declaration_names_what_the_facts_say_it_fails_with() {
             let guards = guards.into_iter().flatten().map(|g| g.error.error.name.as_str());
             let guards: BTreeSet<&str> = guards.chain(keyed.then_some("KeyReused")).collect();
             let says: BTreeSet<&str> = says.iter().map(|e| e.name.as_str()).collect();
+            // One that calls what it was handed is given the errors of every function value of the program.
+            let applies = can.applies;
             let can: BTreeSet<&str> = can.fails.iter().map(String::as_str).collect();
             asked += 1;
             named += says.len();
-            let unsaid: Vec<_> =
-                can.iter().filter(|e| !settled.contains(*e) && !guards.contains(*e) && !says.contains(*e)).collect();
+            let owed = |e: &str| !applies && !settled.contains(e) && !guards.contains(e) && !says.contains(e);
+            let unsaid: Vec<_> = can.iter().filter(|e| owed(e)).collect();
             let never: Vec<_> = says.difference(&can).collect();
             if !unsaid.is_empty() || !never.is_empty() {
                 wrong.push(format!(
