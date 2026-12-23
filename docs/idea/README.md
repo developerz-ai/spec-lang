@@ -6,7 +6,7 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 
 | Doc | Hook |
 |---|---|
-| [`00-thesis.md`](00-thesis.md) | The AI writes logic and tests, the interpreter runs them, the compiler generates the software. Ten axioms, and what would prove it wrong. |
+| [`00-thesis.md`](00-thesis.md) | The AI writes logic and tests, the interpreter runs them, the compiler generates the software. Ten axioms, where it fits and where not, and what would prove it wrong. |
 | [`01-language-card.md`](01-language-card.md) | The whole language on one page. What a model gets before it writes. The charter: it wins over every other doc. |
 | [`02-syntax.md`](02-syntax.md) | Why it looks like this: token counts on nine tokenizers, fault probes, blind-author trials. |
 | [`03-types-and-claims.md`](03-types-and-claims.md) | A type is a kind of value plus claims. Units, money, states and budgets from one mechanism. |
@@ -25,7 +25,7 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 | [`16-corpus.md`](16-corpus.md) | Where small ideas became large code, counted, and eight cases where a language would not help. |
 | [`17-inspirations.md`](17-inspirations.md) | What other languages do best and regret: each idea, what became of it here, and what was turned away. |
 | [`18-prior-art.md`](18-prior-art.md) | Who tried, what happened, and the parts nobody seems to be doing. |
-| [`19-density-and-experiments.md`](19-density-and-experiments.md) | The metric, the control arms and the kill criteria. |
+| [`19-density-and-experiments.md`](19-density-and-experiments.md) | The metric, what is measured so far, the control arms and the kill criteria. |
 | [`20-roadmap.md`](20-roadmap.md) | Cheapest disproof first. |
 | [`21-risks.md`](21-risks.md) | Twelve ways this dies, each with a trip-wire. |
 | [`22-lifecycle.md`](22-lifecycle.md) | Schema evolution, migration, production feedback, adopting it in an existing app. |
@@ -210,7 +210,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `prove`: the claims of types, operations, indexes, `@pre` and `@post` in the bodies of functions and rules, each looked at alone; no law | yes | spec-lang prove |
 | `land` | refused | spec-lang land |
 
-A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `prove` alone, of a claim whose certificate the kernel accepted; nothing prints `bounded`. A mistyped expression is refused before anything runs; units and decimals are not typed yet. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
+A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `prove` alone, of a claim whose certificate the kernel accepted; nothing prints `bounded`. A mistyped expression is refused before anything runs, and so are two units or two currencies that do not agree. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 
 ## Reading paths
 

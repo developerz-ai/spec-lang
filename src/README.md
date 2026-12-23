@@ -810,7 +810,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 
 ## Limits
 
-- Of the numbers, only `Int` is typed. That the arms of a `match` leave no value out is checked against the type that is written: a claim `where` narrows nothing, so a value it rules out needs an arm too, and so does each number of a range that was bound to a name on the way.
+- That the arms of a `match` leave no value out is checked against the type that is written: a claim `where` narrows nothing, so a value it rules out needs an arm too, and so does each number of a range that was bound to a name on the way.
 - A type is spelled out wherever it is stored, so a text that nests pairs of pairs of pairs takes twice the time for each level. Written types and lists do not.
 - Sampling, not proof: 200 traces of 40 steps found every mutant above that a law can see, and nothing says they would find a deeper one. The two surviving mutants show what the suite does not cover.
 - A drawn start world has no owned values, so a law that counts them admits only worlds that owe nobody any.

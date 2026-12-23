@@ -261,18 +261,18 @@ Each is one program in spec-lang, printed in Rust, TypeScript, Ruby and C++; its
 <tr>
 <td width="33%" valign="top"><a href="pocs/platformer/README.md"><img src="pocs/platformer/assets/out/preview-large.png" alt="A small 3D platform game: the hero, a crawler, gems and a flag"></a><br><strong><a href="pocs/platformer/README.md">platformer</a></strong>: a 3D game with a fixed tick over raylib, a C library, compared pixel by pixel</td>
 <td width="33%" valign="top"><a href="pocs/drone/README.md"><img src="pocs/drone/flight.svg" alt="The height of a drone over 33 seconds, and the wind"></a><br><strong><a href="pocs/drone/README.md">drone</a></strong>: physics in units, a controller, and a flight in the wind that is the same to the last bit in four languages</td>
-<td width="33%" valign="top"><strong><a href="pocs/consensus/README.md">consensus</a></strong>: Raft. The network and the crashes are moves of the program, the five guarantees of the paper are its laws, and thirteen known mistakes are planted and found</td>
+<td width="33%" valign="top"><a href="pocs/consensus/README.md"><img src="pocs/consensus/page.png" alt="Five servers with their logs after 21 moves; under them, in red, the guarantee of the paper that is broken"></a><br><strong><a href="pocs/consensus/README.md">consensus</a></strong>: Raft. The network and the crashes are moves of the program, the five guarantees of the paper are its laws, and thirteen known mistakes are planted and noticed</td>
 </tr>
 </table>
 
 ## Why
 
-Coding agents should work on logic. Before one rule can be checked, most projects need compilers, packages, a database and a server. The same rule is written again in schema, service, route, client and job, and a missed case shows in CI or later.
+Coding agents should work on logic. Before one rule can be checked, many projects need compilers, packages, a database and a server. The same rule is written again in schema, service, route, client and job, and a missed case shows in CI or later.
 
 spec-lang virtualises the world. The engine stands in for the database, the disk, the network, the clock and everyone else, so the logic meets the real world once, on the way to production:
 
 ```text
-idea (human or AI) -> logic in spec-lang, checked in memory -> CI builds it and tests the real thing -> production
+idea -> logic in spec-lang, checked in memory -> CI builds and tests the real thing -> production
 ```
 
 It is a language because that logic needs one meaning: two possible behaviours are a question of the compiler, never a guess. The compiler is deterministic, and no model runs in it. The whole argument, and what would prove it wrong: [the thesis](docs/idea/00-thesis.md).

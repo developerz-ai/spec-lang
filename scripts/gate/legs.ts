@@ -193,6 +193,9 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
 
 const TEMPLATE = [...COMPILER_INPUTS, GRAMMAR, "bin/{new-poc,slg-check}", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"];
 
+/** The pages with quotes that scripts/docs/quotes.ts renews. */
+const QUOTING = ["README.md", "pocs/todo-app/README.md"];
+
 /** Tests of the scripts that run whole landings and tries, and read nothing of this repository but the scripts. */
 const ON_TOYS = ["queue/", "try/"];
 /** Tests that ask a built compiler, or the leg would say nothing of half of them. */
@@ -379,19 +382,19 @@ export const LEGS: Leg[] = [
   {
     name: "quotes",
     area: "src",
-    about: "what the front page quotes is what the tool prints and the files hold",
+    about: "what a README quotes is what the tool prints and the files hold; the programs in those of libs/ are green",
     inputs: [
       ...compilerWithout([...Object.values(PRINTERS), ...SERVERS]),
-      "README.md",
-      "scripts/docs/quotes.ts",
+      ...QUOTING,
+      "scripts/docs/{quotes,whole}.ts",
       "play/examples/*.slg",
       "pocs/todo-app/{src,gen}/**",
     ],
     tools: ["compiler"],
-    run: ["bun scripts/docs/quotes.ts README.md"],
-    fix: ["bun scripts/docs/quotes.ts --write README.md"],
+    run: [`bun scripts/docs/quotes.ts ${QUOTING.join(" ")}`, "bun scripts/docs/whole.ts libs/*/README.md"],
+    fix: [`bun scripts/docs/quotes.ts --write ${QUOTING.join(" ")}`],
     landing: true,
-    seconds: 1,
+    seconds: 3,
   },
   // As poc() has it for the ones that are there: a change of the language that the template does not follow is seen before it lands.
   {

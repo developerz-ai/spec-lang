@@ -22,7 +22,7 @@ bin/toolchain      # builds spec-lang once and prints where it is
 bin/check docs     # one area; `bin/check --list` says what each leg proves
 ```
 
-`bin/setup` asks for every tool of the whole gate: Bun, uv, Rust, Ruby, CMake, a C++ compiler, raylib's headers. You need only those of what you change, and CI runs the rest: prose needs Bun and uv, the toolchain Rust as well.
+`bin/setup` asks for every tool of the whole gate: Bun, uv, Rust, Ruby, CMake, a C++ compiler, raylib's headers. It ends with an error while one is missing; go on without those that your change does not need, and CI runs the rest. Prose needs Bun and uv, the toolchain Rust as well.
 
 ## Make a change
 

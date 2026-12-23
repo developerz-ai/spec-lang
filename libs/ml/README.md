@@ -13,6 +13,11 @@ task train(d: Data[Reviews], seed: Int) -> Model[Text, Bool] = foreign python "t
 
 fn score(m: Model[Text, Bool], rows: List[Reviews]) -> Decimal =
   accuracy(m, on: Reviews.test(rows).map(r => Example(r.text, label: r.good)));
+
+test a_model_that_knows_nothing = {
+  let rows = (1..=20).map(n => Reviews(n, text: "review {n}", good: true));
+  score(Model(Map()), rows: rows) -> 0%;
+}
 ```
 
 | Word | Is |

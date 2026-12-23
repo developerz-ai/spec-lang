@@ -9,6 +9,11 @@ use errors;
 @fix("wait until {until}, or hold another seat")
 @retryable
 error Taken(seat: Int, until: Time) = "seat {seat} is held until {until}";
+
+test whoever_is_refused_knows_what_to_do = {
+  assert Taken.fix(7, until: 10min) == "wait until 10min, or hold another seat";
+  assert Taken.status == 409 and Taken.retryable;
+}
 ```
 
 `fail Taken(7, until: 10min)` raises it, and one whose data may be left out stands behind the `else` of a guard: `@guard(open else Closed)`. Whoever answers with it asks:

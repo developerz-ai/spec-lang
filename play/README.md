@@ -61,7 +61,7 @@ As of 2026-12-21, one 8-core laptop shared with other builds (load average about
 | ledger: from an edit to the broken law, drawn | 26 ms | 33 ms |
 | todo, five files: from an edit to the answer of parse, check and lint | 63 ms | 103 ms |
 
-Method: 40 edits of one character at the end of the first file, 400 ms apart; the page's own `performance.measure` entries `play:first-answer` and `play:first-broken`, which start in the editor's `input` event. The key press before that event and the paint after the last one are not in it. The interpreter is 902 kB, 343 kB gzipped; the page that holds it, with the fonts, is 593 kB.
+Method: 40 edits of one character at the end of the first file, 400 ms apart; the page's own `performance.measure` entries `play:first-answer` and `play:first-broken`, which start in the editor's `input` event. The key press before that event and the paint after the last one are not in it. On 2026-12-23 `play/bin/build` says: the interpreter 3,432 kB, 1,328 kB gzipped; the page that holds it, with the fonts, 1,917 kB. The times above are from before it grew.
 
 ## Limits
 
