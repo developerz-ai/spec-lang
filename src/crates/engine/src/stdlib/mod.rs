@@ -105,9 +105,6 @@ impl Interp<'_> {
             Value::Map(m) => self.map_method(m, name, &args),
             Value::Int(n) if name == "div" => self.int_div(*n, &args, span)?,
             Value::Int(n) => int::int_method(*n, name, &args),
-            Value::Trace(_) if matches!(name, "eventually" | "within") => {
-                return Err(Diag::unsupported(span, format!("`t.{name}`: liveness over traces")).into());
-            }
             v if v.is_measure() => self.measure_method(v, name, args, call)?,
             Value::Bytes(_) | Value::Array(_) => self.array_method(&v, name, args, span)?,
             _ => None,

@@ -1,0 +1,102 @@
+//! What comes after a trace, for a law that asks: `t.eventually(..)`, `t.within(..)`.
+
+#![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
+
+use spec_lang_ir::load_sources;
+use spec_lang_testing::{CheckResult, Config, Status, run_all};
+use spec_lang_types::Checked;
+
+fn program(text: &str) -> Checked {
+    let p = load_sources(vec![("m".into(), "m.slg".into(), text.into())]).unwrap_or_else(|e| panic!("{}", e.render()));
+    Checked::typed(p).unwrap()
+}
+
+fn all(text: &str, config: Config) -> Vec<CheckResult> {
+    run_all(&program(text), config).checks
+}
+
+const SHOP: &str = "
+handler post { @fails(Lost) task send(n: Int); }
+handler PretendPost(posted: mut List[Int] = []) = { post.send(n) -> posted.push(n); }
+state sent: Set[Int];
+rule note(n: Int) = { sent.insert(n); }
+task deliver(n: Int) = { post.send(n); note(n); }
+rule order(n: Int) = { deliver.start(n); }
+law it_arrives(t: Trace[order], n: Int) = t.steps.all(s => s.event.is(order(n)) implies t.eventually(n in it.sent));
+";
+
+/// In a trace of one call the run goes on after it, and there nothing is lost. In a longer one it may be.
+#[test]
+fn nothing_goes_wrong_after_the_trace() {
+    let of = |steps| all(SHOP, Config { steps, ..Config::default() })[0].status;
+    assert_eq!([of(1), of(40)], [Status::Pass, Status::Fail]);
+}
+
+/// The one step only starts the run, and nothing was called before it: what stops is what comes after.
+#[test]
+fn a_run_that_stops_after_the_trace_is_red() {
+    let text = "type Digit = 0..=9; state n: Int = 0; state d: Digit = 0; rule carry() = { d = n + 10; }
+        rule go() = { bad.start(); } task bad() = { carry(); }
+        law fine(t: Trace[go]) = t.steps.all(s => t.eventually(it.n > 0));";
+    let config = Config { steps: 1, prefix: 0, reached_only: true, ..Config::default() };
+    let diag = all(text, config)[0].diag.clone().unwrap();
+    assert!(diag.notes.iter().any(|n| n.contains("comes after the trace")), "{diag:?}");
+}
+
+/// The world of the step itself counts, those before it do not; one that begins at the last moment does.
+#[test]
+fn it_starts_where_it_is_written() {
+    let text = "state n: Int = 0; rule up() = { n = n + 1; } @on(every(10s)) rule down() = { n = 0; }
+        law here(t: Trace[up]) = t.steps.all(s => t.within(0s, it.n == s.after.n));
+        law not_before(t: Trace[up]) = t.steps.all(s => t.eventually(it.n == s.before.n));
+        law from_the_start(t: Trace[up]) = t.eventually(it.n == t.states.first.n);
+        law at_the_last_moment(t: Trace[down]) = t.states.first.n == 0 or t.within(10s, it.n == 0);
+        law just_too_early(t: Trace[down]) = t.states.first.n == 0 or t.within(10s - 1ns, it.n == 0);";
+    let status: Vec<Status> = all(text, Config::default()).iter().map(|c| c.status).collect();
+    assert_eq!(status, [Status::Pass, Status::Fail, Status::Pass, Status::Pass, Status::Fail]);
+}
+
+/// An hour of a timer that rings each second is seen to its end, since the law says how long it asks.
+#[test]
+fn a_stated_time_is_watched_to_its_end() {
+    let text = "type Count = Int where self >= 0; state n: Count = 0; @on(every(1s)) rule tick() = { n = n + 1; }
+        law an_hour(t: Trace[tick]) = t.within(1h, it.n >= t.states.first.n + 3600);
+        law less(t: Trace[tick]) = t.within(1h - 1ns, it.n >= t.states.first.n + 3600);";
+    let config = Config { traces: 4, steps: 2, ..Config::default() };
+    let status: Vec<Status> = all(text, config).iter().map(|c| c.status).collect();
+    assert_eq!(status, [Status::Pass, Status::Fail]);
+}
+
+const LEASES: &str = "
+const LEASE: Time = 5min; const LONG: Time = 1h;
+type Life = Free | Held(by: Int, until: Time);
+type Seat(life: Life = Free);
+state seats: Map[Int, Seat];
+rule hold(n: Int) = { seats[n] = Seat(Held(1, until: now() + LEASE)); }
+@on(every(1min)) rule expire() = {
+  for n in seats.keys { if seats[n].life.is(Held(_, until)) and until <= now() { seats[n] = Seat(); } }
+}
+law it_is_free_again(t: Trace[hold | expire], n: Int) = t.states.all(s =>
+  n in s.seats and s.seats[n].life.is(Held(_, until)) implies t.within(6min, not it.seats[n].life.is(Held(_, until))));
+";
+
+/// A drawn world has a lease that ends in years, and no rule gives one. The offer says how far ahead a rule may put it,
+/// and with the law in the program nothing is false any more.
+#[test]
+fn a_time_far_ahead_is_answered_with_the_law_that_is_missing() {
+    let found = all(LEASES, Config::default()).pop().unwrap().diag.unwrap();
+    let offered = found.alternatives.iter().flat_map(|a| &a.edits).next().unwrap_or_else(|| panic!("{found:?}"));
+    let law = "t.states.all(w => w.seats.values.all(v => v.life.is(Held(until: when)) implies when <= w.at + LEASE))";
+    assert!(offered.text.contains(law), "{}", offered.text);
+    let with = all(&format!("{LEASES}{}", offered.text), Config::default());
+    assert!(with.iter().all(|c| c.status == Status::Pass), "{:?}", with.iter().map(|c| &c.diag).collect::<Vec<_>>());
+}
+
+#[test]
+fn the_verdict_does_not_hang_on_the_number_of_threads() {
+    let of = |jobs| {
+        let checks = all(SHOP, Config { jobs, digests: true, ..Config::default() });
+        checks.iter().map(|c| (c.status, c.digest, format!("{:?}", c.diag))).collect::<Vec<_>>()
+    };
+    assert_eq!(of(1), of(8));
+}

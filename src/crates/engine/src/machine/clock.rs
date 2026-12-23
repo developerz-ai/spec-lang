@@ -125,6 +125,12 @@ impl<'p> Interp<'p> {
         self.fall_due(&due, n)
     }
 
+    /// Whether nothing is still to come but timers, each of them one that `is_idle`, by its rule and its place there.
+    pub fn only_rings(&self, is_idle: impl Fn(RuleId, u32) -> bool) -> bool {
+        let sleeps = self.world.flight.runs.values().any(|run| run.due.is_some());
+        !sleeps && self.timers().iter().all(|(rule, n, _)| is_idle(*rule, *n))
+    }
+
     /// The timers that fire here, in the order of the source.
     fn timers(&self) -> Vec<Timed<'p>> {
         let mut all = self.prog.timers();

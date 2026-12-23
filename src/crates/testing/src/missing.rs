@@ -6,6 +6,8 @@
 //! it is false on the counterexample's start world and true on every world
 //! a sample of reached traces visited. Sampling, not proof: the offer says so.
 
+mod not_later;
+
 use crate::scenario::Ctx;
 use crate::trace::{Moves, generate};
 use spec_lang_diag::{Diag, Edit};
@@ -92,7 +94,8 @@ pub(crate) fn offer(ctx: &Ctx<'_>, law: LawId, start: &World, d: Diag) -> Diag {
     let law = prog.law(law);
     let Some((_, set)) = law.trace() else { return d };
     let worlds = reached_worlds(ctx, law, set);
-    let fit = key_fields(prog).into_iter().find(|c| !(c.holds)(start) && worlds.iter().all(|w| (c.holds)(w)));
+    let mut candidates = key_fields(prog).into_iter().chain(not_later::not_later(ctx, law.info.module));
+    let fit = candidates.find(|c| !(c.holds)(start) && worlds.iter().all(|w| (c.holds)(w)));
     let end = Span::new(law.info.span.file, law.info.span.hi, law.info.span.hi);
     let bug = "a rule is wrong: change it so the law holds from this world too";
     match fit {

@@ -5,9 +5,12 @@ mod cond;
 mod free;
 mod lambda;
 mod literal;
+mod live;
 mod name;
 
 pub(crate) use literal::parse_int;
+
+pub(crate) use live::looped;
 
 use super::Lowerer;
 use super::cx::{Cx, R};

@@ -4,7 +4,7 @@ use super::{Law, Others};
 use crate::scenario::{Ctx, halt_diag};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show;
-use spec_lang_engine::{Env, Halt, Interp, Trace, Value};
+use spec_lang_engine::{Env, Halt, Halted, Interp, Trace, Value};
 use spec_lang_ir::{LawDecl, Ty};
 use spec_lang_world::Weight;
 use std::rc::Rc;
@@ -61,8 +61,13 @@ pub(super) struct Break {
 }
 
 /// The law on every prefix of the trace, the empty one included: a trace is any finite one. Of the prefixes that break
-/// it the heaviest is given, then the shortest.
+/// it the heaviest is given, then the shortest. One that asks what comes after the trace is asked of all of it: what
+/// comes after a prefix was not watched, and such traces are drawn short and long.
 pub(super) fn judge(ctx: &Ctx<'_>, law: &Law<'_>, trace: &Trace, others: &Others) -> Option<Break> {
+    if law.moves.ahead.is_some() {
+        let how = ask(ctx, law.decl, Value::Trace(Rc::new(trace.clone())), others)?;
+        return Some(Break { at: trace.steps.len(), how });
+    }
     let prefix = |n: usize| Trace {
         steps: trace.steps[..n].to_vec(),
         states: trace.states[..=n].to_vec(),
@@ -85,12 +90,23 @@ pub(super) fn judge(ctx: &Ctx<'_>, law: &Law<'_>, trace: &Trace, others: &Others
     found
 }
 
+/// Whether what comes after the trace was watched for as long as anybody looks, and neither shows nor rules out what the
+/// law asks of it.
+pub(super) fn is_open(ctx: &Ctx<'_>, law: &Law<'_>, trace: &Trace, others: &Others) -> bool {
+    matches!(answer(ctx, law.decl, Value::Trace(Rc::new(trace.clone())), others), Ok(None))
+}
+
 /// Why the law does not hold of a trace, the other parameters fixed.
 pub(super) fn ask(ctx: &Ctx<'_>, law: &LawDecl, trace: Value, others: &Others) -> Option<How> {
-    let mut it = match ctx.interp() {
-        Ok(it) => it,
-        Err(d) => return Some(How::Stopped(d)),
-    };
+    match answer(ctx, law, trace, others) {
+        Ok(answer) => how(ctx, law, answer?),
+        Err(d) => Some(How::Stopped(d)),
+    }
+}
+
+/// What the law says of a trace; `None` where the trace leaves it open.
+fn answer(ctx: &Ctx<'_>, law: &LawDecl, trace: Value, others: &Others) -> Result<Option<Halted<Value>>, Diag> {
+    let mut it = ctx.interp()?;
     let mut env = Env::default();
     let mut others = others.iter();
     for p in &law.params {
@@ -100,13 +116,20 @@ pub(super) fn ask(ctx: &Ctx<'_>, law: &LawDecl, trace: Value, others: &Others) -
             env.push(p.name, v.clone());
         }
     }
-    claim(ctx, law, &mut it, &mut env)
+    Ok(match it.eval_in(&mut env, &law.body) {
+        Err(Halt::Unknown) => None,
+        answer => Some(answer),
+    })
 }
 
 /// Why the claim of a law does not hold where its parameters are bound.
 pub(crate) fn claim(ctx: &Ctx<'_>, law: &LawDecl, it: &mut Interp<'_>, env: &mut Env) -> Option<How> {
+    how(ctx, law, it.eval_in(env, &law.body))
+}
+
+fn how(ctx: &Ctx<'_>, law: &LawDecl, answer: Halted<Value>) -> Option<How> {
     let body = &law.body;
-    match it.eval_in(env, body) {
+    match answer {
         Ok(Value::Bool(true)) => None,
         Ok(Value::Bool(false)) => Some(How::False),
         Ok(v) => Some(How::Stopped(
@@ -116,9 +139,6 @@ pub(crate) fn claim(ctx: &Ctx<'_>, law: &LawDecl, it: &mut Interp<'_>, env: &mut
             Diag::new(Severity::Failure, "F-LAW", format!("the law failed with {} instead of giving a Bool", f.name))
                 .with_span(body.span),
         )),
-        Err(Halt::Unknown) => {
-            Some(How::Stopped(Diag::unsupported(body.span, "a law that a trace neither shows nor rules out")))
-        }
         Err(h) => Some(How::Stopped(halt_diag(ctx.prog, h, Some(body.span)))),
     }
 }

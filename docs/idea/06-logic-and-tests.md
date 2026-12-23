@@ -77,6 +77,8 @@ A world that calls lead to is reached the way a caller of the program reaches it
 
 **A law speaks of every finite trace.** The empty one is a trace, and so is every prefix of a longer one: `t.steps.size == 40` is false, and `t.steps.first` without a guard has no answer on the trace without steps.
 
+**A law may ask what comes after a trace.** `t.eventually(p)`: some state from here on satisfies `p`; `t.within(d, p)`: one no later than `d`. Here is the step or the state in whose function it is written, else the start, and the state there counts. A trace has a last step, and what it led to may still be on its way. So such a trace gets a fair end: nobody calls any more, no call to the outside is lost, no delivery repeated and the process does not stop; what waits runs, and what falls due happens at its time, until nothing can change. The evidence says that the law rests on it. Only these two see that end; `t.steps` and `t.states` stop with the trace. Where a timer never rests, `eventually` may be neither shown nor ruled out: the law is then blocked, which is not green, and `within` says by when.
+
 **A law without a trace speaks of values.** `law undo_restores(t: Text, e: Edit) = ...` is a property in one claim: it holds of every value its parameters may have, and it is drawn, shrunk and reported as a `test` with parameters is. It reads no state. One without a parameter says something of constants, and is asked once.
 
 **A false law makes no other pass.** Only a clean `false` of a state law keeps a trace from starting somewhere, and only when no rule outside that law's trace could have led there. A law that stops with an error on a start world is red by itself, at that world, and excludes it for nobody.

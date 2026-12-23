@@ -5,6 +5,7 @@ use crate::expr::*;
 use crate::ids::{LambdaId, next_id};
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
+use crate::lower::expr::live::is_live;
 use crate::lower::text::Piece;
 use crate::name::Name;
 use spec_lang_syntax::Span;
@@ -111,7 +112,7 @@ impl Lowerer {
             AK::Text(_) => false,
             AK::Call(callee, args) => {
                 if let AK::Field(recv, m) = &callee.kind
-                    && self.prog.core.members.takes_fn(&m.name)
+                    && (self.prog.core.members.takes_fn(&m.name) || is_live(&m.name))
                 {
                     return self.mentions_it(recv);
                 }

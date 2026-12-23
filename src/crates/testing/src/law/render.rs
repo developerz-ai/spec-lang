@@ -8,7 +8,7 @@ use spec_lang_diag::contract::{Counterexample, Reached, Start};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{call, made, show};
 use spec_lang_engine::machine::clock::Tie;
-use spec_lang_engine::{Event, Value, World};
+use spec_lang_engine::{Event, Tail, Value, World};
 use spec_lang_ir::*;
 use std::rc::Rc;
 
@@ -112,6 +112,9 @@ pub(super) fn counterexample(
         (Some(_), [.., before, after]) => diff(prog, before, after),
         _ => Vec::new(),
     };
+    if law.moves.ahead.is_some() && matches!(broke.how, How::False) {
+        d = d.with_note(after(prog, &run.tail));
+    }
     d.counterexample = Some(Counterexample {
         replay: None,
         start: Start {
@@ -132,6 +135,17 @@ pub(super) fn counterexample(
         }
         _ => d,
     }
+}
+
+/// What came after the trace, for whoever wonders why it is too late.
+fn after(prog: &Program, tail: &Tail) -> String {
+    let time = |t: i128| show(prog, &Value::Time(t));
+    let made = match tail.worlds.last() {
+        None => "nothing happens".to_string(),
+        Some(last) => format!("{} more, the last at {}", tail.worlds.len(), time(last.world.now)),
+    };
+    let end = if tail.rest { "and nothing changes any more".to_string() } else { format!("before {}", time(tail.end)) };
+    format!("after the trace, when nobody calls and nothing goes wrong: {made}, {end}")
 }
 
 /// The state entries a step changed: `board.tasks[2]: absent -> Task(...)`.

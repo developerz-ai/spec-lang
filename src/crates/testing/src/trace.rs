@@ -5,12 +5,13 @@
 use crate::generate::{Draw, value};
 use crate::reach::Around;
 use crate::scenario::{Ctx, halt_diag};
+use crate::tail::tail;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::machine::clock::Tie;
 use spec_lang_engine::machine::policy::{Policy, Timers};
 use spec_lang_engine::world::RunState;
 use spec_lang_engine::{Event, Halted, Interp, Snapshot, Step, Tail, Trace, Value, World};
-use spec_lang_ir::laws::{called, start_rules};
+use spec_lang_ir::laws::{called, looks_ahead, start_rules};
 use spec_lang_ir::*;
 use spec_lang_world::Rng;
 use spec_lang_world::choice::{self, Kind, Picks, View};
@@ -124,6 +125,8 @@ pub(crate) struct TraceRun {
     pub(crate) steps: Vec<(Rc<Event>, Value)>,
     /// The start world, then the world after each step.
     pub(crate) worlds: Vec<World>,
+    /// What comes after the last step, where the law asks for it.
+    pub(crate) tail: Tail,
     /// Why the call after the last step has no reply. The steps before it are a trace all the same.
     pub(crate) stopped: Option<Diag>,
 }
@@ -150,13 +153,14 @@ impl TraceRun {
                 after: after.clone(),
             }))
         });
-        Trace { steps: steps.collect(), states, tail: Tail::default() }
+        Trace { steps: steps.collect(), states, tail: self.tail.clone() }
     }
 
     /// The run up to its first `n` steps. It did not stop there.
     pub(crate) fn cut(mut self, n: usize) -> Self {
         if n < self.steps.len() {
             self.stopped = None;
+            self.tail = Tail::default();
             self.steps.truncate(n);
             self.worlds.truncate(n + 1);
             self.after.cut(n);
@@ -205,6 +209,17 @@ impl TraceRun {
         Ok(())
     }
 
+    /// Watches what comes after the last step, where the law asks for it. A run that stops on the way says why, as one
+    /// that stops in the trace does.
+    fn look_ahead(&mut self, ctx: &Ctx<'_>, it: &mut Interp<'_>, moves: &Moves) {
+        let Some(law) = moves.ahead.filter(|_| self.stopped.is_none()) else { return };
+        let horizon = longest(ctx, law).map(|d| it.world.now.saturating_add(d));
+        match tail(ctx, it, self.steps.len(), horizon) {
+            Ok(tail) => self.tail = tail,
+            Err(d) => self.stopped = Some(d.with_note("in what comes after the trace, when nobody calls any more")),
+        }
+    }
+
     /// Take what happened so far as what led to the start, which is where `it` is. A delivery made before it does not
     /// come again after it: no step of the trace caused that one. From here on the outside may fail.
     fn starts(&mut self, it: &mut Interp<'_>) {
@@ -217,6 +232,16 @@ impl TraceRun {
         self.before = std::mem::take(&mut self.after);
         self.worlds = vec![it.world.clone()];
     }
+}
+
+/// How long after a trace the law asks for at most; `None` where it says no time that is known here.
+fn longest(ctx: &Ctx<'_>, law: LawId) -> Option<i128> {
+    let mut it = ctx.interp().ok()?;
+    let times = looks_ahead(ctx.prog, law).into_iter().map(|d| match it.eval_closed(d?) {
+        Ok(Value::Time(d)) => Some(d),
+        _ => None,
+    });
+    times.collect::<Option<Vec<i128>>>()?.into_iter().max()
 }
 
 fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, Diag> {
@@ -253,6 +278,8 @@ pub(crate) struct Moves {
     timed: bool,
     /// The process may stop: the law traces `crash`.
     crash: bool,
+    /// The law, where it asks what comes after the last step.
+    pub(crate) ahead: Option<LawId>,
 }
 
 impl Moves {
@@ -260,7 +287,12 @@ impl Moves {
         let timers = prog.timers().into_iter().map(|(r, ..)| r).filter(|r| set.rules.contains(r)).collect();
         let (calls, prefix) = (called(prog, set), start_rules(prog, set));
         let crash = set.rules.contains(&prog.core.ids.crash);
-        Moves { calls, prefix, timers, timed: prog.is_timed(set), crash }
+        Moves { calls, prefix, timers, timed: prog.is_timed(set), crash, ahead: None }
+    }
+
+    /// Those of the traces that `l` is judged on: what comes after one is watched where the law asks for it.
+    pub(crate) fn judged_by(self, prog: &Program, l: LawId) -> Self {
+        Moves { ahead: (!looks_ahead(prog, l).is_empty()).then_some(l), ..self }
     }
 }
 
@@ -354,13 +386,16 @@ pub(crate) fn generate(
         run.settle(ctx, &mut it, rng)?;
     }
     run.starts(&mut it);
-    for _ in 0..ctx.cfg.steps {
+    // What a law asks of the time after a trace is asked of a short one too.
+    let steps = if moves.ahead.is_some() { rng.below(u64::from(ctx.cfg.steps) + 1) } else { ctx.cfg.steps.into() };
+    for _ in 0..steps {
         let Some(next) = next(ctx, &mut it, rng, moves)? else { break };
         if let Err(d) = run.draw(ctx, &mut it, next, rng) {
             run.stopped = Some(d);
             break;
         }
     }
+    run.look_ahead(ctx, &mut it, moves);
     Ok(run)
 }
 
@@ -383,5 +418,6 @@ pub(crate) fn replay(
     for c in choices {
         run.step(ctx, &mut it, c.clone())?;
     }
+    run.look_ahead(ctx, &mut it, moves);
     Ok(run)
 }

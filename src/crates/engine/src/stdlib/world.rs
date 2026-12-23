@@ -29,6 +29,7 @@ impl Interp<'_> {
             self.prog.states.iter().enumerate().filter(|(_, s)| s.info.name == name).map(|(i, _)| i).collect();
         Ok(match ids.as_slice() {
             [i] => w.world.states.get(*i).cloned(),
+            [] if name == "at" => Some(Value::Time(w.world.now)),
             [] => None,
             _ => return Err(runtime(span, format!("several modules have a state `{name}`"))),
         })

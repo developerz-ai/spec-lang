@@ -1,0 +1,10 @@
+// In the text of the law the step is the one of the function around it. Here it would silently be the start.
+state n: Int = 0;
+
+rule up() = {
+  n = n + 1;
+}
+
+fn arrives(t: Trace[up]) -> Bool = t.eventually(w => w.n > 3); //~ E-UNSUPPORTED
+
+law each_step_arrives(t: Trace[up]) = t.steps.all(s => s.after.n >= 0 implies arrives(t));

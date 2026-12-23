@@ -565,7 +565,7 @@ A pass holds a path, `[]` at first, and in it a count of steps and one of looks,
 
 ### Not settled
 
-Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` that leave the same module; a flow over records in a `List` or a `Set`; a call, from a task, of a task with `@retry` or `@idempotent`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task; `eventually` and `within` over a trace, and the fair end they need.
+Refused with `E-UNSUPPORTED` until somebody decides: two items of one `@given` that leave the same module; a flow over records in a `List` or a `Set`; a call, from a task, of a task with `@retry` or `@idempotent`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task; `eventually` and `within` over a trace (what the engine takes for their fair end: `crates/testing/src/tail.rs`).
 
 ### Vectors
 

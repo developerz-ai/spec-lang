@@ -2,6 +2,7 @@
 
 use super::Lowerer;
 use super::cx::{BodyKind, Cx, R};
+use super::expr::looped;
 use super::names::Named;
 use super::scope::Binding;
 use crate::error::IrError;
@@ -134,9 +135,13 @@ impl Lowerer {
                 StmtKind::Assign { place, value: self.lower_value(cx, value)? }
             }
             SK::For { var, iter, body } => {
+                let around = cx.visits.len();
+                let visit = looped(cx, iter, &var.name);
                 let iter = self.lower_expr(cx, iter)?;
                 let mark = cx.mark();
+                cx.visits.extend(visit);
                 let body = self.bind_local(cx, &var.name, false, var.span).and_then(|()| self.lower_block(cx, body));
+                cx.visits.truncate(around);
                 cx.pop_to(mark);
                 StmtKind::For { var: Name::new(&var.name), iter, body: body? }
             }

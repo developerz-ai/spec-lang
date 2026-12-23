@@ -1,0 +1,11 @@
+// A state of a trace has a time, and here the one state it stands for has an `at` of its own.
+type Lift(at: Int = 1);
+state lift: Lift = Lift();
+
+rule up() = {
+  lift.at = lift.at + 1;
+}
+
+law which(t: Trace[up]) = t.states.all(w => w.at >= 0); //~ E-NAME-AMBIG
+
+law the_floor(t: Trace[up]) = t.states.all(w => w.lift.at >= t.states.first.lift.at);

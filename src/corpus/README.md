@@ -130,6 +130,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `world-retry` | 17 (2 fail) | `@retry` after a wait, fixed or doubled, with a clause for each failure; the rule after the last try; `tasks.drain` and `tasks.dead`; one run through all tries of a key |
 | `world-all-race` | 12 (2 fail) | `all` gives what each gave or the first failure of the text, `race` the first that ends well, `timeout` when none did in time; one inside the other |
 | `world-crash` | 17 (4 fail) | a call to the outside that is lost on its way there or back, or made twice; a run that goes on after a crash and does no finished step again; `@within` |
+| `world-liveness` | 12 (5 fail) | `t.eventually` and `t.within`: from the step or the state they are written in; what still waits after the last step, a timer that turns idle, one that reads the clock, a run after a crash; `at` of a state |
 | `vocab-handler` | 7 | a handler and its pretends that a module declares: configuration in order, by name and by default, a start that reads it, which pretend answers, a parent's pretend and one in its place, a refusal inside a pretend |
 | `vocab-note-values` | 2 | notes and triggers that a module declares, one parameter of each type, its arguments in order, by name and left out: a note is data and changes nothing that runs |
 | `vocab-pretend-told` | 6 (1 fails) | what a pretend is told is held to its claims, a default reads what stands before it, what a refused rule changed in a pretend goes back, two pretends in one `@given` |

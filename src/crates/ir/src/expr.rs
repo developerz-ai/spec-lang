@@ -211,8 +211,8 @@ pub enum ExprKind {
     /// `t.eventually(p)`, `t.within(d, p)`, on the trace in the local `trace`, from the step or the world in the local
     /// `here`, else from the start.
     Liveness {
-        trace: String,
-        here: Option<String>,
+        trace: Name,
+        here: Option<Name>,
         within: Option<Box<Expr>>,
         pred: Box<Expr>,
     },

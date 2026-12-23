@@ -217,10 +217,10 @@ The first matching arm wins. Arms must cover every value; an arm that can never 
 |---|---|---|
 | `steps: List[Step]` | - | `event reply at before after`; refused calls too, with `before == after` |
 | `states: List[World]` | - | the start, then after each step |
-| `eventually(p: World -> Bool) -> Bool` | - | some state from here on |
+| `eventually(p: World -> Bool) -> Bool` | - | some state from here on, the one here included, up to the [fair end](06-logic-and-tests.md#where-a-trace-starts) of the trace |
 | `within(d: Time, p: World -> Bool) -> Bool` | - | the same, no later than `d` |
 
-`reply` is a `Result`. "Here" is the step or state being visited when the call is inside `t.steps` or `t.states`, otherwise the start. `world.name` is a `state`; an `Atomic` field reads as its plain value.
+`reply` is a `Result`. "Here" is the step or state being visited when the call is inside `t.steps` or `t.states`, otherwise the start. In a `fn`, and for something made of the steps (`t.steps.map(..)`, an index), nothing says which it is, and the two are refused. `world.name` is a `state`; an `Atomic` field reads as its plain value.
 
 ## Id
 

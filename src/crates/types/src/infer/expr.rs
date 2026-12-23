@@ -111,6 +111,15 @@ impl<'p> Body<'_, 'p> {
             }
             K::Match { scrutinee, arms } => self.matched(scrutinee, arms, goal),
             K::Block(b) => self.value_block(b, goal),
+            K::Liveness { within, pred, .. } => {
+                if let Some(d) = within {
+                    self.check(d, &Type::Time, Why::Argument { name: "d", of: "within" });
+                }
+                let of = if within.is_some() { "within" } else { "eventually" };
+                let world = Type::World(self.decl.module);
+                self.check(pred, &Type::Func(vec![world], Box::new(Type::Bool)), Why::Argument { name: "p", of });
+                Type::Bool
+            }
             K::All { branches } => self.all(branches),
             K::Race { branches, timeout } => self.race(branches, timeout.as_deref(), goal),
             K::Around { x, by } => {
@@ -126,7 +135,6 @@ impl<'p> Body<'_, 'p> {
             | K::Generic(_)
             | K::ArrayFill(_)
             | K::Old(_)
-            | K::Liveness { .. }
             | K::Borrow { .. }
             | K::Take { .. }
             | K::Mint { .. }

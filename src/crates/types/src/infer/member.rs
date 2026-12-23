@@ -6,6 +6,7 @@ use super::expr::Goal;
 use super::say::Why;
 use crate::Member;
 use crate::dim;
+use crate::offer::members_of;
 use crate::ty::{Type, TypeArg, erase};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::Dim;
@@ -43,7 +44,12 @@ impl<'p> Body<'_, 'p> {
         let t = self.synth(recv);
         let t = self.known(&t);
         let t = match t {
-            Type::World(m) if self.states_named(m, name).is_empty() => self.only_state(recv, t),
+            Type::World(m) if self.states_named(m, name).is_empty() => {
+                if name == "at" {
+                    return self.time_of(e, m);
+                }
+                self.only_state(recv, t)
+            }
             t => t,
         };
         let found = match &t {
@@ -136,6 +142,21 @@ impl<'p> Body<'_, 'p> {
             Some(own) => vec![*own],
             None => all.to_vec(),
         }
+    }
+
+    /// `w.at` of a world of the module `m`, which has no state `at`: when it began. Where the world stands for its one
+    /// state and that has an `at` too, nothing says which is meant.
+    fn time_of(&mut self, e: &'p Expr, m: ModuleId) -> Type {
+        if let Some(s) = self.p.only_state(m).map(|s| self.p.state(s)) {
+            let own = members_of(self.p, &erase(self.p, &s.ty, &[]));
+            if own.iter().any(|x| x.name == "at") {
+                let what = format!("`at` is the time of this state of the trace, and a field of `{}`", s.info.name);
+                let d = Diag::error("E-NAME-AMBIG", e.span, what);
+                return self.wrong(d.with_note(format!("the field is `w.{}.at`", s.info.name)));
+            }
+        }
+        self.set_member(e, Member::Trace);
+        Type::Time
     }
 
     /// The type of `recv`, a `t`, for what a world does not have itself: a world seen from a module with one state
@@ -256,9 +277,6 @@ impl<'p> Body<'_, 'p> {
             return match &t {
                 Type::Never | Type::Error => t,
                 Type::Var(_) => self.ambiguous(recv.span, format!("`.{name}(..)`")),
-                Type::Trace(_) if matches!(name, "eventually" | "within") => {
-                    self.unsupported(e.span, format!("`t.{name}`: liveness over traces"))
-                }
                 _ => self.no_member(e, recv, &t, name),
             };
         };

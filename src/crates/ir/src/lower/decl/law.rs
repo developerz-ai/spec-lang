@@ -42,6 +42,7 @@ impl Lowerer {
         }
         self.prog.laws[l.index()].given = given;
         let mut cx = self.params_cx(m, BodyKind::Law, &decl.params);
+        cx.traces(&self.prog.laws[l.index()].params);
         let v = body_value(decl).ok_or_else(|| IrError::error("E-TYPE-MISMATCH", decl.span, "a law needs a body"))?;
         self.prog.laws[l.index()].body = self.lower_value(&mut cx, v)?;
         Ok(())

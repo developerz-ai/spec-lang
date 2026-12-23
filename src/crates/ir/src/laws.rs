@@ -190,6 +190,18 @@ pub enum Part {
     States,
 }
 
+/// What a law asks of the time after the last step of its trace: for how long each `t.within(d, ..)` looks, and `None`
+/// for each `t.eventually(..)`, which looks until nothing can change any more. Empty: it asks nothing.
+pub fn looks_ahead(p: &Program, l: LawId) -> Vec<Option<&Expr>> {
+    let mut found = Vec::new();
+    walk_expr(p, &p.law(l).body, &mut |x| {
+        if let ExprKind::Liveness { within, .. } = &x.kind {
+            found.push(within.as_deref());
+        }
+    });
+    found
+}
+
 /// What a law asks of each step and of each state, when it asks nothing else and that does not mention the trace.
 pub fn asks_each<'p>(p: &'p Program, law: &'p LawDecl) -> Option<Vec<(Part, &'p Lambda)>> {
     let trace = &law.params[law.trace()?.0].name;
@@ -208,7 +220,9 @@ pub fn asks_each<'p>(p: &'p Program, law: &'p LawDecl) -> Option<Vec<(Part, &'p 
                 let ([Arg { value, .. }], true) = (&args[..], is_local(recv, trace)) else { return None };
                 let ExprKind::Lambda(asks) = &value.kind else { return None };
                 let mut mentioned = false;
-                walk_expr(p, value, &mut |x| mentioned |= is_local(x, trace));
+                walk_expr(p, value, &mut |x| {
+                    mentioned |= is_local(x, trace) || matches!(x.kind, ExprKind::Liveness { .. });
+                });
                 if mentioned {
                     return None;
                 }

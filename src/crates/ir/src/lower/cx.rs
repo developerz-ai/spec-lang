@@ -4,6 +4,7 @@ use crate::error::IrError;
 use crate::expr::PlaceRoot;
 use crate::ids::ModuleId;
 use crate::name::Name;
+use crate::program::Param;
 use crate::ty::Ty;
 use spec_lang_syntax::Span;
 
@@ -48,11 +49,33 @@ pub(crate) struct Cx {
     old: Vec<(String, Span)>,
     /// The statement being lowered, where something may be put before it.
     pub(super) stmt: Option<Span>,
+    /// The functions and loops around this place, the outermost first, that take something of the law's trace: each by
+    /// the name of what it takes.
+    pub(super) visits: Vec<Visit>,
+}
+
+/// What a function or a loop takes one after the other.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Visit {
+    /// The steps or the states of the trace, by this name.
+    Here(Name),
+    /// Something that is made of them, and is none.
+    Made,
 }
 
 impl Cx {
     pub(crate) fn new(module: ModuleId, body: BodyKind) -> Self {
-        Cx { module, body, locals: Vec::new(), inner: 0, kept: 0, at_once: false, old: Vec::new(), stmt: None }
+        Cx {
+            module,
+            body,
+            locals: Vec::new(),
+            inner: 0,
+            kept: 0,
+            at_once: false,
+            old: Vec::new(),
+            stmt: None,
+            visits: Vec::new(),
+        }
     }
 
     pub(crate) fn mark(&self) -> usize {
@@ -121,6 +144,13 @@ impl Cx {
 
     pub(crate) fn is_local(&self, name: &str, word: Span) -> bool {
         self.local(name, word).is_some()
+    }
+
+    /// Which of the parameters is a trace: `t.eventually(..)` is no member of another value.
+    pub(super) fn traces(&mut self, params: &[Param]) {
+        for x in params.iter().filter(|x| matches!(x.ty, Ty::Trace(_))) {
+            self.locals.iter_mut().filter(|l| l.name == x.name).for_each(|l| l.ty = Some(x.ty.clone()));
+        }
     }
 
     /// Write a type on the innermost local.

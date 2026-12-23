@@ -49,7 +49,7 @@ impl Seen {
     }
 
     pub fn json(&self) -> Object {
-        let Traces { judged, steps, lawful, refused_by, calls } = &self.traces;
+        let Traces { judged, steps, lawful, fair: _, refused_by, calls } = &self.traces;
         let refused_by: Vec<Json> = refused_by.iter().map(|law| Json::from(law.as_str())).collect();
         let counted = Object::new().set("judged", *judged).set("steps", *steps).set("lawful", *lawful);
         let of_rule =
@@ -81,6 +81,7 @@ impl Seen {
             judged: counted("judged")?,
             steps: counted("steps")?,
             lawful: counted("lawful")?,
+            fair: false,
             refused_by: refused_by.collect::<Option<_>>()?,
             calls: calls.collect::<Option<_>>()?,
         };

@@ -277,11 +277,11 @@ fn a_name_is_offered_where_it_means_something() {
     has(&offered(BOARD_AT, &typing("let n = tasks."), "tasks.|\n"), &["keys", "size"], &["title", "trim", "let"]);
     has(&offered(BOARD_AT, &typing("count(task.ti"), "task.ti|\n"), &["title"], &["size", "keys"]);
     has(&offered(BOARD_AT, &typing("task.title."), "title.|\n"), &["trim", "size"], &["title", "keys"]);
-    // Without a mistake in the other file.
+    // Without a mistake in the other file. A state of a trace has its time beside the states of the program.
     offered(BOARD_AT, BOARD, "state |tasks");
     assert_eq!(
         offered(LAWS_AT, &LAWS.replace("w.tasks.keys.all(n => w.tasks[n].no == n)", "w."), "w => w.|"),
-        ["tasks"]
+        ["at", "tasks"]
     );
     has(&offered(BOARD_AT, &BOARD.replace("@uses(", "@u("), "@u|("), &["why", "uses", "guard"], &["tasks"]);
     has(

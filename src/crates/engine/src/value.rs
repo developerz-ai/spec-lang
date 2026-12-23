@@ -160,12 +160,13 @@ pub struct Trace {
     pub tail: Tail,
 }
 
-/// What happens after the last step of a trace when nobody calls and nothing goes wrong. Only `eventually` and `within`
-/// read it.
+/// What happens after the last step of a trace when nobody calls and nothing goes wrong. It is no part of the steps or
+/// the states: only `eventually` and `within` read it.
 #[derive(Clone, Debug, Default)]
 pub struct Tail {
+    /// The world after each commit.
     pub worlds: Vec<Snapshot>,
-    /// How long it was watched, since the world began.
+    /// Everything before this time, since the world began, has happened.
     pub end: i128,
     /// It came to rest: nothing can change any more.
     pub rest: bool,

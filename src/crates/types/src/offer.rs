@@ -28,13 +28,21 @@ pub fn members_of(p: &Program, t: &Type) -> Vec<Offer> {
             };
             // The states come first: a member of the one the world stands for does not hide a state of its name.
             let only = p.only_state(*m).map(|s| members_of(p, &erase(p, &p.state(s).ty, &[])));
-            p.states.iter().enumerate().map(state).chain(only.into_iter().flatten()).collect()
+            let at = offer("at", colon(p, &Ty::Time), Member::Trace);
+            p.states.iter().enumerate().map(state).chain(only.into_iter().flatten()).chain([at]).collect()
         }
         Type::Event(rules) => arguments_of(p, rules),
         Type::Step(_) => {
             ["event", "reply", "at", "before", "after"].map(|n| offer(n, String::new(), Member::Trace)).into()
         }
-        Type::Trace(_) => ["steps", "states"].map(|n| offer(n, String::new(), Member::Trace)).into(),
+        Type::Trace(_) => [
+            ("steps", ""),
+            ("states", ""),
+            ("eventually", "(p: World -> Bool) -> Bool"),
+            ("within", "(d: Time, p: World -> Bool) -> Bool"),
+        ]
+        .map(|(n, form)| offer(n, form.to_string(), Member::Trace))
+        .into(),
         Type::Group(parts) => {
             let part = |(i, (name, t)): (usize, &(String, Type))| {
                 offer(name, format!(": {}", t.text(p)), Member::GroupItem(u32::try_from(i).unwrap_or(u32::MAX)))

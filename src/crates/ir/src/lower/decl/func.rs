@@ -27,6 +27,7 @@ impl Lowerer {
 
     pub(super) fn fn_body(&mut self, f: FnId, m: ModuleId, decl: &ast::Decl) -> R<()> {
         let mut cx = self.params_cx(m, BodyKind::Fn, &decl.params);
+        cx.traces(&self.prog.fns[f.index()].params);
         // A `fn` writes nothing, so an entry in its note is refused as an effect it cannot have.
         let (uses, _) = self.uses_of(m, &mut cx, &decl.notes)?;
         let fails = self.errors_of(m, &decl.notes)?;

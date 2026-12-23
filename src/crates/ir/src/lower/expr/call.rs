@@ -147,6 +147,10 @@ impl Lowerer {
                 format!("`{m}` changes a place and returns nothing: use it as a statement"),
             )),
             m => {
+                if let Some(live) = self.liveness(cx, recv, name, args, span) {
+                    return live;
+                }
+                let of = recv;
                 let recv = Box::new(self.lower_expr(cx, recv)?);
                 let takes_fn = self.prog.core.members.takes_fn(m);
                 let mut out = Vec::new();
@@ -154,13 +158,17 @@ impl Lowerer {
                     if takes_fn && (matches!(a.value.kind, AK::Lambda(..)) || self.mentions_it(&a.value)) {
                         cx.runs_the_next_lambda();
                     }
+                    let around = cx.visits.len();
+                    cx.visits.extend(self.visit(cx, of, &a.value).filter(|_| takes_fn));
                     let value = if let Some(choice) = self.member_choice(m, i, a) {
-                        choice
+                        Ok(choice)
                     } else if takes_fn && self.mentions_it(&a.value) {
-                        self.implicit_lambda(cx, &a.value)?
+                        self.implicit_lambda(cx, &a.value)
                     } else {
-                        self.lower_expr(cx, &a.value)?
+                        self.lower_expr(cx, &a.value)
                     };
+                    cx.visits.truncate(around);
+                    let value = value?;
                     out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value, span: a.span });
                 }
                 Ok(Expr::new(ExprKind::Method { recv, name: Name::new(m), args: out }, span))

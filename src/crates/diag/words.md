@@ -632,6 +632,27 @@ test all_waits_for_each_and_race_for_one = {
 }
 ```
 
+## `eventually` `within`
+
+> Liveness: `t.eventually(p)`, `t.within(5s, p)`; they assume fair scheduling and say so
+
+```slg
+state is_lit: Bool = false;
+
+rule light() = {
+  is_lit = true;
+}
+
+@on(every(10s))
+rule turn_off() = {
+  is_lit = false;
+}
+
+law it_goes_out(t: Trace[light | turn_off]) =
+  t.steps.all(s => s.event.is(light()) implies t.within(10s, not it.is_lit))
+  and t.eventually(not it.is_lit);
+```
+
 ## `crash`
 
 > After a crash, finished steps of the attempt are not run again

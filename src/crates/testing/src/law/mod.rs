@@ -30,7 +30,7 @@ use spec_lang_world::{Record, Rng, Weight, seed_for};
 use start::{Admitted, admits, lawful_world, other_params, sets};
 use std::collections::BTreeSet;
 pub(crate) use verdict::claim;
-use verdict::{Break, How, judge};
+use verdict::{Break, How, is_open, judge};
 
 /// A law, and what its form says of how to judge it.
 pub(crate) struct Law<'p> {
@@ -51,7 +51,7 @@ impl<'p> Law<'p> {
     pub(crate) fn new(prog: &'p Program, id: LawId) -> Option<Self> {
         let decl = prog.law(id);
         let (_, traced) = decl.trace()?;
-        let moves = Moves::of(prog, traced);
+        let moves = Moves::of(prog, traced).judged_by(prog, id);
         let (whole_decides, mentions) = (whole_decides(prog, id), mentions(prog, DeclRef::Law(id)));
         Some(Law { id, decl, moves, whole_decides, starts_under: narrowing(prog, id), mentions })
     }
@@ -128,7 +128,8 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
             Judged::Broke(set, b) => (t.tally(ctx.prog, &law), t.refused_by, Some(Failure::Law(set, b.how.weight()))),
             // Of a trace that stopped nothing more is known.
             Judged::Held => {
-                let stopped = t.run.stopped.as_ref().map(|d| Failure::Stopped(d.clone().with_note(t.at())));
+                let stopped = t.run.stopped.clone().or_else(|| t.is_open(ctx, &law).then(|| undecided(&law)));
+                let stopped = stopped.map(|d| Failure::Stopped(d.with_note(t.at())));
                 (t.tally(ctx.prog, &law), t.refused_by, stopped)
             }
         };
@@ -154,6 +155,16 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
             Err(d) => Ended::stopped(d),
         },
     }
+}
+
+/// Of a trace after which something goes on for ever: what the law asks for may still come, so it is neither shown nor
+/// ruled out.
+fn undecided(law: &Law<'_>) -> Diag {
+    let what = format!("what law {} asks of the time after a trace is neither shown nor ruled out", law.decl.info.name);
+    Diag::new(Severity::Failure, "F-BLOCKED", what)
+        .with_span(law.decl.body.span)
+        .with_note("things went on falling due after it for as long as anybody looks, and something may still change")
+        .with_note("where that is a timer that never rests, say by when it has to be so: `t.within(d, ..)`")
 }
 
 /// How the check of a law ends on a run that breaks it: with that run, shrunk. `how` says which run it is, `from` how
@@ -266,6 +277,11 @@ impl OneTrace {
             }
         }
         worst.map_or(Judged::Held, |(set, found)| Judged::Broke(set, found))
+    }
+
+    /// With one of the sets the trace neither shows nor rules out what the law asks of the time after it.
+    fn is_open(&self, ctx: &Ctx<'_>, law: &Law<'_>) -> bool {
+        law.moves.ahead.is_some() && self.sets.iter().any(|others| is_open(ctx, law, &self.run.trace(), others))
     }
 
     fn tally(&self, prog: &Program, law: &Law<'_>) -> Traces {

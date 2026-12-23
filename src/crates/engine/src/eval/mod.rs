@@ -216,7 +216,7 @@ impl Interp<'_> {
             ExprKind::All { branches } => self.all(env, branches, e.span),
             ExprKind::Race { branches, timeout } => self.race(env, branches, timeout.as_deref(), e.span),
             ExprKind::Liveness { trace, here, within, pred } => {
-                self.liveness(env, trace, here.as_deref(), within.as_deref(), pred, e.span)
+                self.liveness(env, *trace, *here, within.as_deref(), pred, e.span)
             }
             ExprKind::Borrow { mutable, place } => self.borrow(env, *mutable, place, e.span),
             ExprKind::Take { name, how } => self.take(env, name, *how, e.span),

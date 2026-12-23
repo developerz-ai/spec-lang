@@ -696,6 +696,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 52. **What a test sees of a run.** Chosen: a call of a task is one try, and its failure is the reply; a run that was started fails for nobody, and `tasks.dead` has it. A test may end while a run waits for its next try, with the warning `E-PENDING` when it does not ask about its tasks; one that starts from it goes on with that run.
 53. **`@within` of a task.** Counted for each try, from its first turn, and asked before each new step; `over: stop` ends a task without a result. The default, which only reports, is refused until a report says it (`crates/ir/src/lower/decl/task.rs`).
 54. **The numbers of runs.** A run without a key is called `#n` in `tasks.dead`, by the number of its start among all starts, those of calls in a test included.
+55. **What a fair end is.** The card says that `eventually` and `within` assume fair scheduling. Chosen: after the last step nobody calls, no fault comes and of several things the first runs; the watch ends when nothing can change, after 1000 things that fell due, or 10,000 where the law says for how long it asks (`crates/testing/src/tail.rs`). A law that is open then is `F-BLOCKED`. It is asked of the whole trace and not of each prefix, so its traces are drawn with any length up to `--steps`.
 
 ## Limits
 

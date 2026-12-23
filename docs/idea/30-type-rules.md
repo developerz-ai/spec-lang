@@ -369,7 +369,9 @@ Ts-Blocked  reaching ?h ends the test as Blocked
 Ts-Prop     parameters are generated from types and claims; failures are shrunk and stored
 ```
 
-**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr`, the one without steps included, produced from a start world by choosing any enabled step each time, so it holds every prefix of each `tr` in it: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, time that passes (`Tm-Advance`, `Tm-Trace`) where the trace depends on it, or a handler event such as `crash`. The start world is the test's `@given`, or for a `law` any world satisfying the types, the flows and the state laws that may be assumed there (section 5). A state law is assumed of its own start (so `O-Law` is an induction step): a start on which it is false was never allowed, and is dropped. A law of any other form that is false of an allowed start is refuted there. A law without an answer on a start (a failure, an error) is red with that start as its counterexample, and allows it for every other law. In a `law`, a failure on the left of `implies` makes that implication true. `t.eventually` and `t.within` use fair traces only.
+**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr`, the one without steps included, produced from a start world by choosing any enabled step each time, so it holds every prefix of each `tr` in it: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, time that passes (`Tm-Advance`, `Tm-Trace`) where the trace depends on it, or a handler event such as `crash`. The start world is the test's `@given`, or for a `law` any world satisfying the types, the flows and the state laws that may be assumed there (section 5). A state law is assumed of its own start (so `O-Law` is an induction step): a start on which it is false was never allowed, and is dropped. A law of any other form that is false of an allowed start is refuted there. A law without an answer on a start (a failure, an error) is red with that start as its counterexample, and allows it for every other law. In a `law`, a failure on the left of `implies` makes that implication true.
+
+`t.eventually(p)` and `t.within(d, p)` are judged on `tr` followed by its fair end: `Ev-Deliver`, the steps of runs and `Tm-Advance` to what is due next, of several things the first, with no call, no fault and no `Ev-Again`, until `rest`. `rest` holds when nothing waits, no run sleeps, and each timer of the trace has rung once and changed nothing since the last change, by a rule that asks no handler. With `w_h` the world here, `eventually` is `∃ w ≥ w_h. p(w)` over `tr` and its end, and `within` the same over the worlds that begin no later than `at(w_h) + d`. Where neither a world shows it nor `rest`, or the time `at(w_h) + d` passed, rules it out, the law has no answer on `tr` and is `F-BLOCKED`. Such a law is judged on `tr` whole: a prefix of it is another trace, with an end of its own.
 
 ## 11. What is decidable
 
@@ -382,7 +384,8 @@ Ts-Prop     parameters are generated from types and claims; failures are shrunk 
 | obligations in linear arithmetic, equality, bit-vectors, finite sums and records, bounded quantifiers | decidable; may exhaust the step budget, which reports `open` |
 | obligations with nonlinear arithmetic, text, unbounded quantifiers, recursion | undecidable; `open` is expected |
 | `O-Law` | the induction step is an obligation as above; reachability-exact checking is bounded only |
-| liveness, cost on real hardware, side channels | not decided here |
+| liveness, `eventually` and `within` | decided for one trace whose fair end rests, or whose stated time passes; else no answer |
+| cost on real hardware, side channels | not decided here |
 | termination of `fn` | syntactic: structural recursion or bounded loops; otherwise the `fn` may not appear in a claim |
 
 ## 12. Error codes

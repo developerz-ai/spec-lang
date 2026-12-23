@@ -6,6 +6,7 @@ use crate::premises::{Premise, premises};
 use spec_lang_diag::Diag;
 use spec_lang_engine::watch::Took;
 use spec_lang_ir::Program;
+use spec_lang_ir::laws::looks_ahead;
 use spec_lang_syntax::SourceMap;
 use spec_lang_world::parallel::Tally;
 use spec_lang_world::{Config, Digest, Weight};
@@ -75,10 +76,13 @@ pub enum Evidence {
 pub struct Traces {
     /// Those it was judged on. One whose start world the law's own parameters refute is not.
     pub judged: u32,
-    /// The steps of the longest: the law was judged on every prefix of each.
+    /// The steps of the longest: the law was judged on every prefix of each, or on all of it where it asks what comes
+    /// after.
     pub steps: u32,
     /// Those that started from a random world the types and laws allow; the others from one the rules reached.
     pub lawful: u32,
+    /// The law asks what comes after a trace, and rests on a fair end: nobody calls, nothing goes wrong.
+    pub fair: bool,
     /// The laws that were false of drawn worlds until a trace had none left to start from, by path.
     pub(crate) refused_by: BTreeSet<String>,
     /// What came of the calls of each rule the law's trace names, in that order.
@@ -141,7 +145,7 @@ impl Evidence {
     pub(crate) fn of(prog: &Program, check: Check, c: &Config, traces: Traces) -> Evidence {
         match (check.of_values(prog), check) {
             (Some(subject), _) if subject.is_drawn(prog) => Evidence::Sampled(c.runs),
-            (None, Check::Law(_)) => Evidence::Traces(traces),
+            (None, Check::Law(l)) => Evidence::Traces(Traces { fair: !looks_ahead(prog, l).is_empty(), ..traces }),
             _ => Evidence::Example,
         }
     }
@@ -156,12 +160,13 @@ impl std::fmt::Display for Evidence {
                 let Traces { judged, steps, lawful, .. } = traces;
                 write!(f, "sampled({judged} traces of up to {steps} steps, ")?;
                 let closed_by = traces.closed_by();
+                let end = if traces.fair { ", each with a fair end)" } else { ")" };
                 if closed_by.is_empty() {
-                    return write!(f, "{lawful} from lawful worlds)");
+                    return write!(f, "{lawful} from lawful worlds{end}");
                 }
                 let names: Vec<String> =
                     closed_by.iter().map(|law| format!("`{}`", law.rsplit('.').next().unwrap_or(law))).collect();
-                write!(f, "judged only from reached worlds: no drawn one satisfies {})", names.join(" and "))
+                write!(f, "judged only from reached worlds: no drawn one satisfies {}{end}", names.join(" and "))
             }
             Evidence::Assumed(foreign) => write!(f, "assumed ({foreign}: runs only on a backend)"),
         }

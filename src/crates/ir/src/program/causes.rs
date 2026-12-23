@@ -111,15 +111,26 @@ impl Program {
         by_timer || self.caused_by(set).into_iter().any(|r| self.rule(r).kind == RuleKind::Task || self.reads_clock(r))
     }
 
+    /// Whether a call of `r` that changes nothing changes nothing at any other time either, in the same states: neither
+    /// it nor anything it reaches asks a handler, the clock and chance among them.
+    pub fn is_the_same_at_any_time(&self, r: RuleId) -> bool {
+        !self.asks(r, |_| true)
+    }
+
     /// Whether `r`, or anything it reaches, reads the time.
     pub fn reads_clock(&self, r: RuleId) -> bool {
+        self.asks(r, |op| op == Some(EngineOp::ClockNow))
+    }
+
+    /// Whether `r`, or anything it reaches, does an operation of a handler that `is` one of those.
+    fn asks(&self, r: RuleId, is: impl Fn(Option<EngineOp>) -> bool) -> bool {
         let (mut seen, mut todo) = (BTreeSet::from([DeclRef::Rule(r)]), vec![DeclRef::Rule(r)]);
         while let Some(d) = todo.pop() {
             let mut found = false;
             for e in exprs_of(self, d) {
                 walk_expr(self, e, &mut |x| {
-                    if let ExprKind::EffectRead(e) = &x.kind {
-                        found |= self.effect_op(*e).and_then(|o| o.native) == Some(EngineOp::ClockNow);
+                    if let ExprKind::EffectRead(e) | ExprKind::Call { callee: Callee::Effect(e), .. } = &x.kind {
+                        found |= is(self.effect_op(*e).and_then(|o| o.native));
                     }
                 });
             }

@@ -36,6 +36,7 @@ mod scenario;
 mod seen;
 mod shrink;
 mod steps;
+mod tail;
 #[cfg(test)]
 mod tests;
 mod trace;
