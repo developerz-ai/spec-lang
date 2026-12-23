@@ -7,11 +7,11 @@ import { privateIn } from "../docs/private.ts";
 import { gateOf } from "../gate/legs.ts";
 import { ROOT } from "../lib/files.ts";
 import { lock } from "../lib/lock.ts";
-import { jobLog } from "../pr/gh.ts";
+import { jobLog, POLL_MS } from "../pr/gh.ts";
 import { failure } from "../pr/state.ts";
 import { readCopy } from "../queue/copy.ts";
 import { home } from "../queue/home.ts";
-import { cancel, dispatch, jobs, POLL_MS, pullRef, type Run, runOf, runs } from "./github.ts";
+import { cancel, dispatch, jobs, pullRef, type Run, runOf, runs } from "./github.ts";
 
 /** GitHub runs 60 jobs of this repository at once. Tries together get this many, a run of a pull request takes up to 28. */
 const MACHINES = 31;
@@ -27,7 +27,8 @@ reads. The files are PUBLIC from then on: they are scanned for anything private 
 the branch try/<name>, and the branch is deleted at the end. In a copy of bin/take they are merged with what others have
 landed first, and the name is the copy's. A red job is shown at once, with the end of its log.
 Tries share ${MACHINES} machines and stand in line for them, so name the legs you need: a whole gate takes ${WHOLE}. None starts while
-jobs of a pull request wait for one.
+jobs of a pull request wait for one. Where GitHub's limit of questions an hour is used up, it says so and waits for the
+next hour's.
 
   --name N       whose try it is; a new one of the same name ends the one before (default: the current branch)
   --onto BRANCH  a published branch the work stands on, whose green verdicts count (default: the current one, else main)
@@ -87,25 +88,39 @@ function scan(git: Git, published: string, commit: string): string[] {
     .flatMap((file) => privateIn(file, git.bytes(["cat-file", "blob", `${commit}:${file}`])));
 }
 
-/** Why no try that takes so many machines may start now; nothing when one may. */
-async function why(own: string, machines: number): Promise<string | undefined> {
+/** Why no try that takes so many machines may start now, nothing when one may; and how many questions it took to know. */
+async function why(own: string, machines: number): Promise<{ reason?: string; asked: number }> {
   const tries: string[] = [];
   let taken = 0;
+  let asked = 1;
   for (const r of (await runs()).filter((r) => !r.done && r.branch !== own)) {
     const all = await jobs(r.id);
+    asked++;
     const open = all.filter((j) => j.status !== "completed");
     if (r.branch.startsWith("try/")) {
       tries.push(r.branch);
       // The first job says which others there are.
       taken += all.some((j) => j.name === "scope" && j.status === "completed") ? open.length : WHOLE;
     } else if (open.some((j) => j.status === "queued" && Date.now() - j.since > PATIENCE_MS))
-      return `jobs of ${r.branch} wait for a machine`;
+      return { reason: `jobs of ${r.branch} wait for a machine`, asked };
   }
-  if (tries.length > 0 && taken + machines > MACHINES) return `${tries.join(", ")} ${tries.length > 1 ? "have" : "has"} the machines`;
+  if (tries.length === 0 || taken + machines <= MACHINES) return { asked };
+  return { reason: `${tries.join(", ")} ${tries.length > 1 ? "have" : "has"} the machines`, asked };
+}
+
+/** Ends when a try that takes so many machines may start. */
+async function turn(own: string, machines: number): Promise<void> {
+  for (let told = ""; ; ) {
+    const { reason, asked } = await why(own, machines);
+    if (!reason) return;
+    if (reason !== told) console.log(`waiting: ${reason}`);
+    told = reason;
+    await Bun.sleep(asked * POLL_MS);
+  }
 }
 
 async function found(sha: string): Promise<Run> {
-  for (const end = Date.now() + 90_000; Date.now() < end; await Bun.sleep(POLL_MS / 5)) {
+  for (let left = 15; left > 0; left--, await Bun.sleep(POLL_MS / 5)) {
     const run = (await runs()).find((r) => r.sha === sha);
     if (run) return run;
   }
@@ -194,7 +209,11 @@ async function main(): Promise<number> {
   };
   for (const signal of ["SIGINT", "SIGTERM"] as const)
     process.on(signal, () => {
-      if (run) cancel(run.id);
+      try {
+        if (run) cancel(run.id);
+      } catch (e) {
+        console.error(`the run goes on, ${run?.url}: ${(e as Error).message}`);
+      }
       end();
       process.exit(130);
     });
@@ -204,15 +223,10 @@ async function main(): Promise<number> {
       console.log("in line"),
     );
     try {
-      const machines = legs.length > 0 ? Math.min(WHOLE, legs.length * A_LEG) : WHOLE;
-      for (let told = "", reason = await why(branch, machines); reason; reason = await why(branch, machines)) {
-        if (reason !== told) console.log(`waiting: ${reason}`);
-        told = reason;
-        await Bun.sleep(POLL_MS);
-      }
+      await turn(branch, legs.length > 0 ? Math.min(WHOLE, legs.length * A_LEG) : WHOLE);
       git.run("push", "--quiet", "--force", "origin", `${sha}:${ref}`);
       pushed = true;
-      await dispatch(branch, { scratch: "false", legs: legs.join(" "), verdicts: pullRef(onto) });
+      await dispatch(branch, { scratch: "false", legs: legs.join(" "), verdicts: await pullRef(onto) });
       run = await found(sha);
     } finally {
       line();

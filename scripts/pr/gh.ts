@@ -2,11 +2,48 @@
 import { ROOT } from "../lib/files.ts";
 import { type Check, type Pull, type Review, severity, type Thread } from "./state.ts";
 
+/** How often GitHub is asked while something is waited for, one question each time; the tests have no time to lose. */
+export const POLL_MS = Number(process.env.GH_POLL_MS ?? 30_000);
+
+// Without `env` Bun gives a child the environment it was started with, not what this process has set since: GH_REPO.
+const spawn = (args: string[]) => Bun.spawnSync(["gh", ...args], { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "pipe" });
+
 export function gh(...args: string[]): string {
-  // Without `env` Bun gives a child the environment it was started with, not what this process has set since: GH_REPO.
-  const r = Bun.spawnSync(["gh", ...args], { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "pipe" });
+  const r = spawn(args);
   if (r.exitCode !== 0) throw new Error(`gh ${args.slice(0, 2).join(" ")}: ${r.stderr.toString().trim()}`);
   return r.stdout.toString();
+}
+
+/**
+ * Asks GitHub. The questions of an hour are counted for everybody who has this login. Where they are used up, that is no
+ * answer: it says so, and asks again when there are new ones.
+ */
+export async function ask(...args: string[]): Promise<string> {
+  for (;;) {
+    try {
+      return gh(...args);
+    } catch (e) {
+      const { message } = e as Error;
+      if (!/rate limit/i.test(message)) throw e;
+      // Too many at once is another limit, which has no end to ask for.
+      const until = Math.max(/secondary/i.test(message) ? 0 : renewed(args), Date.now() + 2 * POLL_MS);
+      const clock = new Date(until).toTimeString().slice(0, 8);
+      console.error(`GitHub's limit of questions for this login is used up: waiting until ${clock}`);
+      await Bun.sleep(until - Date.now());
+    }
+  }
+}
+
+/**
+ * When the limit that a question counts against begins anew. A refusal says so in its headers; `gh api rate_limit` has
+ * been seen to name thousands of questions that were left while each was refused.
+ */
+function renewed(args: string[]): number {
+  // `gh pr` and `gh repo` ask by GraphQL, which is counted apart.
+  const isRest = args[0] === "api" && args[1] !== "graphql";
+  const answer = spawn(["api", "-i", ...(isRest ? ["repos/{owner}/{repo}"] : ["graphql", "-f", "query={viewer{login}}"])]).stdout;
+  const says = (header: string) => new RegExp(`^x-ratelimit-${header}: (\\d+)`, "im").exec(answer.toString())?.[1];
+  return says("remaining") === "0" ? Number(says("reset")) * 1000 : 0;
 }
 
 /** What a runner says last of every job. */
@@ -15,7 +52,7 @@ const WHOLE = "Cleaning up orphan processes";
 /** The job's own log. For some seconds after a job has ended GitHub has only the beginning of it. */
 export async function jobLog(job: number | string, wait = 3000): Promise<string> {
   for (let left = 10; ; left--) {
-    const log = gh("api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${job}/logs`);
+    const log = await ask("api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${job}/logs`);
     if (left === 0 || log.includes(WHOLE)) return log;
     await Bun.sleep(wait);
   }
@@ -85,16 +122,24 @@ function check(c: Context): Check {
   return { name: c.name, state, url: c.detailsUrl };
 }
 
-/** The pull request named, or the current branch's. */
-export function pull(number?: string): Pull {
-  const [owner, name] = gh("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner").trim().split("/") as [string, string];
-  const n = number ?? gh("pr", "view", "--json", "number", "--jq", ".number").trim();
+/** A pull request by its number, as every question about it names it. */
+export type Named = { owner: string; name: string; number: string };
+
+/** The pull request of this number, or the current branch's. */
+export async function named(number?: string): Promise<Named> {
+  const repo = await ask("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner");
+  const [owner, name] = repo.trim().split("/") as [string, string];
+  return { owner, name, number: number ?? (await ask("pr", "view", "--json", "number", "--jq", ".number")).trim() };
+}
+
+/** How it stands now: one question, unless it has more than 100 threads. */
+export async function pull({ owner, name, number }: Named): Promise<Pull> {
   const threads: Thread[] = [];
   let cursor: string | undefined;
   for (;;) {
     const page = cursor === undefined ? [] : ["-f", `threads=${cursor}`];
     const { data } = JSON.parse(
-      gh("api", "graphql", "-f", `query=${QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${n}`, ...page),
+      await ask("api", "graphql", "-f", `query=${QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`, ...page),
     ) as Answer;
     const pr = data.repository.pullRequest;
     for (const t of pr.reviewThreads.nodes) {

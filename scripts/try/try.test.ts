@@ -22,6 +22,17 @@ appendFileSync(dir + "/asked", args.join(" ") + "\\n");
 if (process.env.GH_REPO !== "ana/toy") { console.error("unable to expand placeholder in path: failed to run git"); process.exit(1); }
 const lost = dir + "/lost";
 if (existsSync(lost)) { rmSync(lost); console.error("gh: Bad Gateway (HTTP 502)"); process.exit(1); }
+const spent = dir + "/spent"; // the hour's questions are used up, until somebody has asked when there are new ones: in a second or two
+if (existsSync(spent)) {
+  if (args[1] === "-i") {
+    const reset = Math.ceil(Date.now() / 1000) + 1;
+    console.log("HTTP/2.0 403 Forbidden\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: " + reset + "\\r\\n");
+    writeFileSync(dir + "/reset", String(reset));
+    rmSync(spent);
+  }
+  console.error("gh: API rate limit exceeded for user ID 1. (HTTP 403)");
+  process.exit(1);
+}
 if (args[0] === "pr") console.log("7");
 else if (url.endsWith("/dispatches")) {
   const ref = args.find((a) => a.startsWith("ref=")).slice(4);
@@ -78,7 +89,7 @@ const others = (...runs: object[]): void => {
 
 function start(...args: string[]) {
   const child = Bun.spawn([process.execPath, join(ROOT, "scripts/try/run.ts"), "--repo", work(), ...args], {
-    env: { ...process.env, FAKE: dir, PATH: `${dir}/bin:${process.env.PATH}`, TRY_POLL_MS: "50" },
+    env: { ...process.env, FAKE: dir, PATH: `${dir}/bin:${process.env.PATH}`, GH_POLL_MS: "50" },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -144,6 +155,33 @@ describe("a try", () => {
     const { code, out } = await start("--name", "ana").done;
     expect([code, out.includes("failed to run git"), asked().split("\n").length]).toEqual([1, true, before + 1]);
     expect(branches()).toEqual(["feat"]);
+  }, 30_000);
+
+  it("asks one question a round while it runs", async () => {
+    expect((await start("--name", "ana").done).code).toBe(0);
+    const [, since = ""] = asked().split("/dispatches");
+    const questions = since.split("\n").flatMap((line) => /\/(runs\?|runs\/100$|jobs\?)/.exec(line)?.[1] ?? []);
+    expect(questions).toEqual(["runs?", "jobs?", "jobs?", "jobs?", "runs/100"]);
+  }, 30_000);
+
+  it("waits for the next hour's questions where this hour's are used up, and says so", async () => {
+    writeFileSync(join(dir, "spent"), "");
+    const { code, out } = await start("--name", "ana").done;
+    expect([code, Date.now() >= 1000 * Number(readFileSync(join(dir, "reset"), "utf8"))]).toEqual([0, true]);
+    expect(out.split("limit of questions for this login is used up: waiting until ").length).toBe(2);
+    expect(asked().split("/runs?")[0]).toBe("api repos/{owner}/{repo}/actions/workflows/ci.yml");
+    expect(asked().split("api -i ").length).toBe(2);
+  }, 30_000);
+
+  it("that is interrupted takes its branch away also where GitHub does not answer", async () => {
+    write("a.txt", "2\n");
+    const { child, done } = start("--name", "ana");
+    await until(() => branches().includes("try/ana") && asked().includes("/jobs?"));
+    writeFileSync(join(dir, "spent"), "");
+    child.kill("SIGINT");
+    const { code, out } = await done;
+    expect([code, branches()]).toEqual([130, ["feat"]]);
+    expect(out).toContain("the run goes on, https://ci/0: gh api --method: gh: API rate limit exceeded");
   }, 30_000);
 
   it("with anything private or secret in it is not pushed", async () => {
