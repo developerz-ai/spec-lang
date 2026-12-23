@@ -14,10 +14,13 @@ use crate::value::{Val, val};
 use spec_lang_diag::Diag;
 use spec_lang_ir::Mentions;
 use spec_lang_lir::LTy;
-use spec_lang_lir::eval::Machine;
 use spec_lang_lir::eval::value::Value;
+use spec_lang_lir::eval::{Call, Machine};
 use spec_lang_proof::TermId;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// How many times as many starts are drawn while no run has come to a claim that has a proof.
+const MORE: u32 = 20;
 
 /// What the runs of one declaration showed.
 #[derive(Clone, Debug, Default)]
@@ -41,6 +44,8 @@ pub struct Seen<'l> {
     /// Runs that came to it: they got past it, or it ended them.
     pub reached: u32,
     pub broken: Option<Broken<'l>>,
+    /// Of one that a run breaks: how many calls of the program's tests get past it.
+    pub own: usize,
 }
 
 /// A run that breaks a claim.
@@ -92,8 +97,15 @@ impl Look {
 }
 
 impl<'l> Auditor<'_, 'l> {
-    /// `runs` drawn runs. The answer is by the place of a claim in the log.
-    pub fn run(&mut self, mentions: &'l Mentions, seed: u64, runs: u32) -> (Audit, BTreeMap<usize, Seen<'l>>) {
+    /// `runs` drawn runs. Then, for the claims `proved` that none of them came to, the calls that the tests of the
+    /// program make, `heard`, and more draws, until some run comes. The answer is by the place of a claim in the log.
+    pub fn run(
+        &mut self,
+        (mentions, heard): (&'l Mentions, &[Call<'l>]),
+        proved: &BTreeSet<usize>,
+        seed: u64,
+        runs: u32,
+    ) -> (Audit, BTreeMap<usize, Seen<'l>>) {
         let mut audit = Audit::default();
         let claims = self.enc.log.iter().enumerate().filter(|(_, e)| matches!(e, Entry::Claim(_)));
         let mut seen: BTreeMap<usize, Seen<'l>> = claims.map(|(n, _)| (n, Seen::default())).collect();
@@ -103,43 +115,85 @@ impl<'l> Auditor<'_, 'l> {
                 audit.undecided += 1;
                 continue;
             };
-            let look = self.look(&start);
-            tried.extend(look.facts.keys().copied());
-            if look.ended || look.stopped.is_some() {
-                audit.runs += 1;
-            } else {
-                audit.undecided += 1;
+            self.weigh(start, &mut audit, &mut seen, &mut tried);
+        }
+        let places = |s: &Self, at: usize| match &s.enc.log[at] {
+            Entry::Claim(c) => Some((at, (c.span.file.0, c.span.lo, c.span.hi))),
+            Entry::Fact { .. } => None,
+        };
+        let mut left: BTreeMap<usize, (u32, u32, u32)> = proved.iter().filter_map(|&at| places(self, at)).collect();
+        left.retain(|at, _| seen[at].reached == 0);
+        let (at, decl) = (self.at, self.decl);
+        let own = heard.iter().map(|c| Some(Start { world: c.world.clone(), args: c.args.clone() }));
+        let more = (runs..runs.saturating_mul(MORE)).map(|n| draw::start(at, decl, mentions, seed, n));
+        for start in own.clone().chain(more).flatten() {
+            if left.is_empty() {
+                break;
             }
-            for w in &look.wrong {
-                if audit.wrong.len() < 3 {
-                    audit.wrong.push(format!("{}: {w}", draw::call(self.at.lir, self.decl, &start)));
-                }
+            let ran = draw::run(at, decl, &start);
+            // One that is stopped may be stopped by such a claim, whatever its proof says.
+            if matches!(ran.ended, Ended::Stops(_)) || left.values().any(|place| ran.past.contains(place)) {
+                self.weigh(start, &mut audit, &mut seen, &mut tried);
+                left.retain(|at, _| seen[at].reached == 0);
             }
-            for (&at, (came, _)) in &look.claims {
-                if let (true, Some(s)) = (came, seen.get_mut(&at)) {
-                    s.reached += 1;
+        }
+        let mut broken: Vec<_> = seen.iter_mut().filter(|(_, s)| s.broken.is_some()).collect();
+        if !broken.is_empty() {
+            for start in own.flatten() {
+                let ran = draw::run(at, decl, &start);
+                let ended = matches!(ran.ended, Ended::Gives(_) | Ended::Fails(_));
+                for (n, s) in &mut broken {
+                    s.own +=
+                        usize::from(ended && places(self, **n).is_some_and(|(_, place)| ran.past.contains(&place)));
                 }
-            }
-            match self.broken(&look) {
-                Some(at) if seen.get(&at).is_some_and(|s| s.broken.is_none()) => {
-                    let broken = self.smallest(start, at);
-                    if let Some(s) = seen.get_mut(&at) {
-                        s.broken = Some(broken);
-                    }
-                }
-                Some(_) => {}
-                None if self.enc.hidden == 0 && !self.others_end_so(&look) => {
-                    let maybe: Vec<usize> = look.that(Bears::Maybe).collect();
-                    if !maybe.is_empty() {
-                        audit.one_of.insert(maybe);
-                    }
-                }
-                None => {}
             }
         }
         let facts = self.enc.log.iter().enumerate().filter(|(_, e)| matches!(e, Entry::Fact { .. }));
         audit.untried = u32::try_from(facts.filter(|(n, _)| !tried.contains(n)).count()).unwrap_or(u32::MAX);
         (audit, seen)
+    }
+
+    /// Holds one run against the terms.
+    fn weigh(
+        &mut self,
+        start: Start<'l>,
+        audit: &mut Audit,
+        seen: &mut BTreeMap<usize, Seen<'l>>,
+        tried: &mut BTreeSet<usize>,
+    ) {
+        let look = self.look(&start);
+        tried.extend(look.facts.keys().copied());
+        if look.ended || look.stopped.is_some() {
+            audit.runs += 1;
+        } else {
+            audit.undecided += 1;
+        }
+        for w in &look.wrong {
+            if audit.wrong.len() < 3 {
+                audit.wrong.push(format!("{}: {w}", draw::call(self.at.lir, self.decl, &start)));
+            }
+        }
+        for (&at, (came, _)) in &look.claims {
+            if let (true, Some(s)) = (came, seen.get_mut(&at)) {
+                s.reached += 1;
+            }
+        }
+        match self.broken(&look) {
+            Some(at) if seen.get(&at).is_some_and(|s| s.broken.is_none()) => {
+                let broken = self.smallest(start, at);
+                if let Some(s) = seen.get_mut(&at) {
+                    s.broken = Some(broken);
+                }
+            }
+            Some(_) => {}
+            None if self.enc.hidden == 0 && !self.others_end_so(&look) => {
+                let maybe: Vec<usize> = look.that(Bears::Maybe).collect();
+                if !maybe.is_empty() {
+                    audit.one_of.insert(maybe);
+                }
+            }
+            None => {}
+        }
     }
 
     fn smallest(&mut self, start: Start<'l>, claim: usize) -> Broken<'l> {

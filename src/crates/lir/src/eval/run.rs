@@ -234,7 +234,7 @@ impl<'l> Ctx<'l> {
     }
 
     /// A fresh machine at a test's `@given` world.
-    fn given(&mut self, t: TestId) -> Result<Machine<'l>, Run<'l>> {
+    pub(super) fn given(&mut self, t: TestId) -> Result<Machine<'l>, Run<'l>> {
         let lir = self.lir;
         let mut m = self.machine().map_err(Run::Fail)?;
         self.installs(&mut m, t, &mut BTreeSet::new()).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
@@ -353,7 +353,7 @@ impl<'l> Ctx<'l> {
 }
 
 /// [`Ctx::run_test`] in the world `m` is at. Only this run is on the record: `m` has none before and after.
-fn run_from<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>, cfg: Config) -> Ran<'l> {
+pub(super) fn run_from<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>, cfg: Config) -> Ran<'l> {
     if m.kernel().is_some() {
         let shown = args.iter().map(|a| a.as_ref().map_or("_".into(), |v| show(m.lir, v)));
         let run = format!("{}({})", m.lir.test(t).info.qualified, shown.collect::<Vec<_>>().join(", "));

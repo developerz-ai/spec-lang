@@ -84,7 +84,7 @@ fn claim(r: &Report, c: &Ruling, sources: &SourceMap) -> String {
                 if *never { "no run comes here".into() } else { count(c.reached as usize, "run") + " came here" };
             format!("{head}           {tried}; trusts {}\n", trusts())
         }
-        Level::Refuted(k) => head + &broken(k),
+        Level::Refuted(k) => format!("{head}{}           {}\n", broken(k), r.who(k)),
         Level::Unknown { why, counter } => {
             let tried = match (counter, c.reached) {
                 (Some(k), _) => broken(k),

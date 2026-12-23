@@ -4,7 +4,7 @@
 //! **What "proven" takes**: the kernel accepted a certificate (`solve::solve`), no run of the audit differs from the
 //! terms, at least one came to the claim, and none broke it.
 
-use crate::audit::{Audit, Auditor, Broken, Seen};
+use crate::audit::{Audit, Auditor, Seen};
 use crate::claim::{Claim, Kind};
 use crate::draw::{self, Decl};
 use crate::encode::{Encoder, Entry, Gone, NotSeen, Since};
@@ -13,13 +13,13 @@ use crate::term::Terms;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, Mentions, Program, mentions};
 use spec_lang_ir::{FnId, RuleId, RuleKind};
-use spec_lang_lir::eval::{Halt, Machine};
+use spec_lang_lir::eval::{Call, Callee, Halt, Heard, Machine};
 use spec_lang_lir::{Body, Lir};
 use spec_lang_proof::{Fault, TermId};
 use spec_lang_syntax::Span;
 use spec_lang_world::outcome::Weight;
 use spec_lang_world::parallel::{RunResult, Tally, decide};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug)]
@@ -67,6 +67,38 @@ pub struct Counter {
     /// The states that are not as the program starts with them.
     pub world: Vec<(String, String)>,
     pub says: String,
+    /// Calls the tests of the program make that get past the claim, of those that were kept (`eval::Heard`).
+    pub own: usize,
+}
+
+/// Who can call a declaration, and so make a call that breaks it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Caller {
+    /// Whoever uses the program, by this door: a trigger or an app.
+    User(String),
+    /// Code only: it is `pub`, and nothing opens it to the outside.
+    Code,
+    /// The code of its own module.
+    #[default]
+    Module,
+}
+
+impl Caller {
+    fn of(prog: &Program, d: DeclRef) -> Caller {
+        match prog.door(d) {
+            Some(door) => Caller::User(door),
+            None if prog.info(d).is_pub => Caller::Code,
+            None => Caller::Module,
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Caller::User(_) => "user",
+            Caller::Code => "code",
+            Caller::Module => "module",
+        }
+    }
 }
 
 /// One claim, and what was found out.
@@ -85,7 +117,7 @@ pub struct Ruling {
 pub struct Report {
     pub decl: Decl,
     pub name: String,
-    pub is_pub: bool,
+    pub caller: Caller,
     pub span: Span,
     pub claims: Vec<Ruling>,
     /// Pieces nothing was said about; claims in them are not listed.
@@ -102,6 +134,24 @@ pub struct Report {
 impl Report {
     pub fn count(&self, level: &str) -> usize {
         self.claims.iter().filter(|c| c.level.as_str() == level).count()
+    }
+
+    /// Who can make the call that breaks a claim, and whether the program's own tests ever came near it.
+    pub fn who(&self, broken: &Counter) -> String {
+        let who = match &self.caller {
+            Caller::User(door) => format!("a user can make this call: {door} lets them"),
+            Caller::Code => {
+                "no user can make this call, the next code that calls it can: it is `pub`, and no `@on` or \
+                             app opens it"
+                    .into()
+            }
+            Caller::Module => "only code of its module can make this call".into(),
+        };
+        match broken.own {
+            0 => who,
+            1 => format!("{who}; 1 call of the program's tests gets past here"),
+            n => format!("{who}; {n} calls of the program's tests get past here"),
+        }
     }
 
     /// The defects of this toolchain that showed, and the promises a run breaks.
@@ -122,6 +172,7 @@ impl Report {
                 for (state, value) in &counter.world {
                     d = d.with_note(format!("with {state} = {value}"));
                 }
+                d = d.with_note(self.who(counter));
                 out.push(d);
             }
         }
@@ -187,12 +238,16 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
     }
     let texts: Vec<Written> = decls.iter().map(|d| Written::of(prog, lir, *d)).collect();
     let n = u32::try_from(decls.len()).unwrap_or(u32::MAX);
-    let one = |(): &mut (), i: u32| {
+    let one = |heard: &mut Heard<'_>, i: u32| {
         let i = i as usize;
-        let done = Reports(vec![report(lir, decls[i], &texts[i], options)]);
+        let who = match decls[i] {
+            Decl::Fn(f) => Callee::Fn(f),
+            Decl::Rule(r) => Callee::Rule(r),
+        };
+        let done = Reports(vec![report(lir, decls[i], &texts[i], heard.calls(who), options)]);
         RunResult::<(), Reports> { tally: done, failure: None, record: None }
     };
-    Ok(decide(n, options.jobs.max(1), |()| Weight::Failed, || (), one).tally.0)
+    Ok(decide(n, options.jobs.max(1), |()| Weight::Failed, || Heard::of(lir), one).tally.0)
 }
 
 /// What the text of a declaration says beside its LIR.
@@ -200,22 +255,24 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
 struct Written {
     mentions: Mentions,
     elsewhere: Option<&'static str>,
+    caller: Caller,
 }
 
 impl Written {
     fn of(prog: &Program, lir: &Lir, d: Decl) -> Written {
-        let of = |d| Written { mentions: mentions(prog, d), elsewhere: elsewhere(prog, d) };
+        let of =
+            |d| Written { mentions: mentions(prog, d), elsewhere: elsewhere(prog, d), caller: Caller::of(prog, d) };
         written(prog, lir, d).map(of).unwrap_or_default()
     }
 }
 
-fn report(lir: &Lir, decl: Decl, text: &Written, options: Options) -> Report {
+fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], options: Options) -> Report {
     let from = Instant::now();
     let info = decl.info(lir);
     let mut report = Report {
         decl,
         name: info.qualified.clone(),
-        is_pub: info.is_pub,
+        caller: text.caller.clone(),
         span: info.span,
         claims: Vec::new(),
         not_seen: Vec::new(),
@@ -250,19 +307,26 @@ fn report(lir: &Lir, decl: Decl, text: &Written, options: Options) -> Report {
             (enc.inputs.clone(), None)
         }
     };
+    let log = std::mem::take(&mut enc.log);
+    let claims =
+        || log.iter().enumerate().filter_map(|(n, e)| if let Entry::Claim(c) = e { Some((n, c)) } else { None });
+    let mut found: BTreeMap<usize, Result<Found, Fault>> =
+        claims().map(|(n, c)| (n, asked(&mut enc, &log[..n], c, options.steps))).collect();
+    let proved = found.iter().filter(|(_, f)| matches!(f, Ok(Found::Proved { goal: true, .. }))).map(|(&n, _)| n);
+    let proved: BTreeSet<usize> = proved.collect();
+    enc.log = log;
     let mut auditor = Auditor { enc: &mut enc, at: &at, decl, inputs: &inputs, outcome: outcome.as_ref() };
-    let (audit, seen) = auditor.run(&text.mentions, options.seed, options.runs);
+    let (audit, seen) = auditor.run((&text.mentions, heard), &proved, options.seed, options.runs);
     let log = std::mem::take(&mut enc.log);
     for (n, entry) in log.iter().enumerate() {
-        let Entry::Claim(c) = entry else { continue };
-        let found = asked(&mut enc, &log[..n], c, options.steps);
+        let (Entry::Claim(c), Some(found)) = (entry, found.remove(&n)) else { continue };
         let seen = seen.get(&n).cloned().unwrap_or_default();
         match (&found, &seen.broken) {
             (Ok(Found::Proved { .. }), Some(_)) => report.unsound.push(c.key.clone()),
             (Ok(Found::Open(Why::Refused(f))), _) => report.refused.push(format!("{}: {f}", c.key)),
             _ => {}
         }
-        let level = level(&enc, &at, decl, &audit, c, found, &seen);
+        let level = level(&enc, &at, (decl, &text.caller), &audit, c, found, &seen);
         report.claims.push(Ruling { key: c.key.clone(), kind: c.kind, span: c.span, level, reached: seen.reached });
     }
     contradicted(&mut report, &log, &audit.one_of);
@@ -294,7 +358,7 @@ fn contradicted(report: &mut Report, log: &[Entry], one_of: &BTreeSet<Vec<usize>
 fn level<'l>(
     enc: &Encoder<'l>,
     at: &Machine<'l>,
-    decl: Decl,
+    (decl, caller): (Decl, &Caller),
     audit: &Audit,
     c: &Claim,
     found: Result<Found, Fault>,
@@ -302,10 +366,15 @@ fn level<'l>(
 ) -> Level {
     let unknown = |why: &str, counter| Level::Unknown { why: why.to_string(), counter };
     if let Some(broken) = &seen.broken {
-        let run = counter(at, decl, broken);
+        let run = Counter {
+            call: draw::call(at.lir, decl, &broken.start),
+            world: draw::world(at, &broken.start),
+            says: broken.says.clone(),
+            own: seen.own,
+        };
         return if !broken.from_the_start {
             unknown("a run breaks it from a world that no call may ever lead to", Some(run))
-        } else if !decl.info(at.lir).is_pub {
+        } else if *caller == Caller::Module {
             unknown("a call breaks it that the program may never make: it is private", Some(run))
         } else {
             Level::Refuted(run)
@@ -344,10 +413,6 @@ fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32) -> Resu
     known.retain(|&t| t != Terms::TRUE);
     let goal = enc.terms.implies(c.path, c.goal)?;
     Ok(solve(&Asked { bank: &enc.terms.bank, known: &known, goal }, steps))
-}
-
-fn counter<'l>(at: &Machine<'l>, decl: Decl, b: &Broken<'l>) -> Counter {
-    Counter { call: draw::call(at.lir, decl, &b.start), world: draw::world(at, &b.start), says: b.says.clone() }
 }
 
 /// What a proof would have needed, as far as it shows.

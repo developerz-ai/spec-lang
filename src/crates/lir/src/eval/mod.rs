@@ -9,6 +9,7 @@ mod asked;
 mod conform;
 mod expr;
 mod generate;
+mod heard;
 mod judge;
 mod kernel;
 mod law;
@@ -24,6 +25,7 @@ mod trace;
 pub mod value;
 
 pub use generate::{Draw, GenError, value as draw};
+pub use heard::{Call, Callee, Heard};
 #[cfg(test)]
 pub(crate) use machine::TRUSTED;
 pub use machine::{Env, Flow, Halt, Halted, Machine};

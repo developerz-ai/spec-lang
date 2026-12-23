@@ -180,7 +180,7 @@ impl<'l> Encoder<'l> {
             }
             ExprKind::CallFn { func, args } => {
                 let Some(given) = self.given(fl, args)? else { return Ok(Sv::Dead) };
-                self.call_fn(fl, *func, given)
+                self.call_fn(fl, *func, given, span)
             }
             ExprKind::CallRule { rule, args } => {
                 let Some(given) = self.given(fl, args)? else { return Ok(Sv::Dead) };

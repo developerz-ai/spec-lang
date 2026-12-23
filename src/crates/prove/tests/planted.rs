@@ -203,23 +203,25 @@ fn values_of_two_variants() {
     proven(text, "f#result");
 }
 
-/// A proof counts where a run came to the claim. One run takes one of the two ways.
+/// A proof counts where a run came to the claim. The first run takes one of the two ways, and more are drawn until one
+/// takes the other; to a number that no draw gives and no test names, none ever comes.
 #[test]
 fn a_claim_no_run_came_to() {
-    let text = "pub fn f(n: Int) -> Int = {\n\
-                if n > 5 { let big: 6..=9 = n.min(9); return big; }\n\
-                let small: 0..=5 = n.max(0);\n\
-                return small; }";
-    let known = |runs| {
-        let done = reports_of(text, Options { runs, ..Options::default() });
+    let known = |only: &str, runs| {
+        let text = format!(
+            "pub fn f(n: Int) -> Int = {{\n\
+             if {only} {{ let big: 6..=9 = n.clamp(6, hi: 9); return big; }}\n\
+             let small: 0..=5 = n.clamp(0, hi: 5);\n\
+             return small; }}"
+        );
+        let done = reports_of(&text, Options { runs, ..Options::default() });
         let lets =
             done.into_iter().flat_map(|r| r.claims).filter(|c| c.key.ends_with("big") || c.key.ends_with("small"));
         lets.map(|c| (matches!(c.level, Level::Proven { .. }), c.reached > 0)).collect::<Vec<_>>()
     };
-    let mut one = known(1);
-    one.sort_unstable();
-    assert_eq!(one, [(false, false), (true, true)]);
-    assert_eq!(known(100), [(true, true), (true, true)]);
+    assert_eq!(known("n > 5", 1), [(true, true), (true, true)]);
+    let never_drawn = "n mod 1_000_003 == 77_777 and n > 1_000_003";
+    assert_eq!(known(never_drawn, 100), [(false, false), (true, true)]);
 }
 
 /// A claim about a member of a list is tried by the runs that come to it.
@@ -286,4 +288,50 @@ fn what_the_lir_adds_is_not_asked_about() {
     lir.fns.push(next);
     let names: Vec<_> = declarations(&checked.prog, &lir).iter().map(|d| d.info(&lir).qualified.clone()).collect();
     assert_eq!(names, ["m.f"]);
+}
+
+/// An argument is owed where the call is, and a run that gets past the call came to it: also inside a lambda, which the
+/// terms look at with any member.
+#[test]
+fn an_argument_is_owed_at_the_call() {
+    let text = "fn twice(n: 0..=9) -> Int = n * 2;\n\
+                pub fn f(xs: List[0..=9]) -> List[Int] = xs.map(x => twice(x));";
+    let of: Vec<_> = reports(text).into_iter().flat_map(|r| r.claims).filter(|c| c.key == "m.f#arg:twice.n").collect();
+    assert!(matches!(of[0].level, Level::Proven { .. }) && of[0].reached > 0, "{of:?}");
+    assert_eq!(&text[of[0].span.lo as usize..of[0].span.hi as usize], "twice(x)");
+}
+
+/// No drawn text is such a word: the test of the program has one.
+#[test]
+fn the_calls_of_the_tests_are_runs_too() {
+    let of = |test: &str| {
+        let text = format!(
+            "pub fn f(word: Text) -> Int = {{\n\
+             if word.size == 6 and word.take(3) == \"abc\" and word.drop(3) == \"def\" {{ let small: 0..=9 = word.size; return small; }}\n\
+             return 0; }}\n{test}"
+        );
+        let mut all = reports(&text).into_iter().flat_map(|r| r.claims);
+        all.find(|c| c.key == "m.f#small").unwrap().level
+    };
+    assert!(matches!(of(""), Level::Unknown { .. }));
+    assert!(matches!(of("test one = { f(\"abcdef\") -> 6; }"), Level::Proven { .. }));
+}
+
+/// Who can make the call that breaks a promise: a user where a trigger opens the rule, `pub` or not, the next code where
+/// it is only `pub`. Of a private one no call may ever be made, so nothing is refuted.
+#[test]
+fn who_can_make_the_call() {
+    let of = |head: &str| {
+        let text =
+            format!("use cli;\n{head} twice(n: Int) -> 0..=9 = {{ return n.max(0); }}\ntest t = {{ twice(4) -> 4; }}");
+        let r = reports(&text).remove(0);
+        let run = r.claims.iter().find_map(|c| if let Level::Refuted(k) = &c.level { Some(r.who(k)) } else { None });
+        (r.caller.as_str(), run.unwrap_or_default())
+    };
+    let (user, says) = of("@on(cli(\"twice\"))\nrule");
+    assert!(user == "user" && says.starts_with("a user can make this call: `@on(cli"), "{says}");
+    let (code, says) = of("@why(\"for others\")\npub rule");
+    assert!(code == "code" && says.starts_with("no user can make this call, the next code"), "{says}");
+    assert!(says.ends_with("; 1 call of the program's tests gets past here"), "{says}");
+    assert_eq!(of("rule"), ("module", String::new()));
 }

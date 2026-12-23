@@ -1,6 +1,7 @@
 //! One evaluator over one world: calls, atomic rules, effects.
 
 use super::asked::Notes;
+use super::heard::{Callee, Heard};
 use super::kernel::Around;
 use super::value::{Failure, Value};
 use crate::node::Expr;
@@ -164,6 +165,8 @@ pub struct Machine<'l> {
     pub(super) around: Around<'l>,
     /// Where its runs write down what a check waits for; its forks write there too.
     pub(crate) notes: Rc<Notes>,
+    /// The calls of a run, kept while somebody listens (`heard.rs`); a fork has none.
+    pub(super) heard: Option<Box<Heard<'l>>>,
     /// The places a run got past, by file, first and last byte, kept while somebody asks for them; a fork has none.
     pub past: Option<BTreeSet<(u32, u32, u32)>>,
     /// The place of the item at which the last `list.all` or `list.any` that stopped did so.
@@ -188,6 +191,7 @@ impl<'l> Machine<'l> {
             record: None,
             around: Around::default(),
             notes: Rc::default(),
+            heard: None,
             past: None,
             stopped: 0,
             #[cfg(test)]
@@ -240,6 +244,7 @@ impl<'l> Machine<'l> {
             record: None,
             around: Around::default(),
             notes: self.notes.clone(),
+            heard: None,
             past: None,
             stopped: 0,
             #[cfg(test)]
@@ -249,7 +254,11 @@ impl<'l> Machine<'l> {
 
     /// The same for one of many short runs: with so many steps, and no list longer than that made of a range.
     pub fn fork_within(&self, steps: u64) -> Self {
-        Machine { steps_left: steps, counts_items: true, ..self.fork() }
+        self.fork().within(steps)
+    }
+
+    pub(super) fn within(self, steps: u64) -> Self {
+        Machine { steps_left: steps, counts_items: true, ..self }
     }
 
     /// Whether a range of so many numbers is too long for what is left of a short run.
@@ -424,6 +433,7 @@ impl<'l> Machine<'l> {
     pub fn call_fn(&mut self, f: FnId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         let d = self.lir.func(f);
         let mut env = self.prologue(&d.info, &d.params, args)?;
+        self.is_called(Callee::Fn(f), &env);
         self.guards(&mut env, &d.guards)?;
         contracts(&d.pre, &d.post)?;
         if d.memo.is_some() {
@@ -459,6 +469,7 @@ impl<'l> Machine<'l> {
     pub(super) fn rule_body(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         let d = self.lir.rule(r);
         let mut env = self.prologue(&d.info, &d.params, args)?;
+        self.is_called(Callee::Rule(r), &env);
         if let Some(r) = &d.replay {
             return Err(Diag::unsupported(r.key.span, "`@idempotent`").into());
         }

@@ -178,7 +178,7 @@ impl Proved {
         let sources = &loaded.program.prog.sources;
         let counter = |c: &Counter| {
             let world: Object = c.world.iter().fold(Object::new(), |o, (state, value)| o.set(state, value));
-            Object::new().set("call", &c.call).set("world", world).set("says", &c.says)
+            Object::new().set("call", &c.call).set("world", world).set("says", &c.says).set("own", c.own)
         };
         let claim = |c: &Ruling| {
             let (why, broken) = match &c.level {
@@ -208,6 +208,7 @@ impl Proved {
             });
             Object::new()
                 .set("name", &r.name)
+                .set("caller", r.caller.as_str())
                 .set("claims", r.claims.iter().map(claim).collect::<Json>())
                 .set("notSeen", not_seen.collect::<Json>())
                 .set("runs", r.audit.runs)

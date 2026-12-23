@@ -1,6 +1,6 @@
 //! Apps: what a program exposes, and for which target.
 
-use super::{DeclInfo, NoteUse};
+use super::{DeclInfo, NoteUse, Program, Trigger};
 use crate::ids::*;
 use spec_lang_syntax::Span;
 
@@ -69,4 +69,18 @@ pub struct ShapeParam {
     pub exposed: bool,
     /// `@on(tick)`: the rule it names carries this trigger of the library.
     pub trigger: Option<String>,
+}
+
+impl Program {
+    /// What lets the outside call `d`: a trigger that somebody pulls, or an app that offers it. A timer and an event have
+    /// no caller.
+    pub fn door(&self, d: DeclRef) -> Option<String> {
+        let triggers = if let DeclRef::Rule(r) = d { &self.rule(r).triggers[..] } else { &[] };
+        let pulled = triggers.iter().find_map(|t| match t {
+            Trigger::Word { word, timer: None } => Some(format!("`@on({word})`")),
+            Trigger::Word { .. } | Trigger::Event { .. } => None,
+        });
+        let offers = |a: &&AppDecl| a.named().contains(&d);
+        pulled.or_else(|| self.apps.iter().find(offers).map(|a| format!("the app `{}`", a.info.name)))
+    }
 }

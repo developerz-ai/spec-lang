@@ -19,7 +19,7 @@ fn unsaid(p: &Program, r: RuleId) -> Option<Diag> {
     if !rule.access.is_empty() || !rule.params.iter().any(|x| x.name == CALLER) {
         return None;
     }
-    let door = door(p, r)?;
+    let door = p.door(DeclRef::Rule(r))?;
     let what = format!("{door} lets the outside call this, and no `@access` says who may");
     let at = Span::new(rule.info.span.file, rule.info.span.lo, rule.info.span.lo);
     let d = Diag::error("E-ACCESS-MISSING", rule.info.name_span, what)
@@ -30,17 +30,6 @@ fn unsaid(p: &Program, r: RuleId) -> Option<Diag> {
     Some(subjects.into_iter().fold(d, |d, s| {
         d.with_alternative(format!("only where `{s}`"), vec![Edit { span: at, text: format!("@access({s})\n") }])
     }))
-}
-
-/// What lets the outside call `r`: a trigger that somebody pulls, or an app that offers it. A timer and an event have no
-/// caller.
-fn door(p: &Program, r: RuleId) -> Option<String> {
-    let pulled = p.rule(r).triggers.iter().find_map(|t| match t {
-        Trigger::Word { word, timer: None } => Some(format!("`@on({word})`")),
-        Trigger::Word { .. } | Trigger::Event { .. } => None,
-    });
-    let offers = |a: &&AppDecl| a.named().contains(&DeclRef::Rule(r));
-    pulled.or_else(|| p.apps.iter().find(offers).map(|a| format!("the app `{}`", a.info.name)))
 }
 
 /// Calls of the subjects this module may name: a `fn` that is asked about `by`, the rest of what it takes being

@@ -19,9 +19,9 @@ impl<'l> Encoder<'l> {
         self.unfolded <= UNFOLD && !self.calls.contains(&c)
     }
 
-    pub(super) fn call_fn(&mut self, fl: &mut Flow<'l>, f: FnId, args: Given<'l>) -> R<Sv<'l>> {
+    pub(super) fn call_fn(&mut self, fl: &mut Flow<'l>, f: FnId, args: Given<'l>, span: Span) -> R<Sv<'l>> {
         let d = self.lir.func(f);
-        let Some(params) = self.prologue(fl, &d.info, &d.params, args)? else { return Ok(Sv::Dead) };
+        let Some(params) = self.prologue(fl, &d.info, &d.params, args, span)? else { return Ok(Sv::Dead) };
         let own = std::mem::replace(&mut self.own, false);
         let (path, handled, unknowns) = (self.path.len(), self.handled, self.unknowns);
         let (log, calls, under) = (self.log.len(), self.calls.len(), self.under.len());
@@ -87,13 +87,14 @@ impl<'l> Encoder<'l> {
     }
 
     /// The parameters as locals: absent ones by their defaults, which see those before them, then the check of each. The
-    /// caller answers for all of them.
+    /// caller answers for all of them, at `span`; the evaluator says it where the parameters are declared.
     fn prologue(
         &mut self,
         fl: &mut Flow<'l>,
         info: &'l Info,
         params: &'l [Param],
         args: Given<'l>,
+        span: Span,
     ) -> R<Option<Vec<Local<'l>>>> {
         let own = std::mem::replace(&mut self.own, false);
         let (around, mark) = (std::mem::take(&mut fl.locals), fl.fails.len());
@@ -125,7 +126,7 @@ impl<'l> Encoder<'l> {
             if !self.says_nothing(&p.check) {
                 let v = self.term(&l.value)?;
                 let end = End::Stop { code: "E-CLAIM", span: info.span, says: format!("argument `{}`: ", p.name) };
-                self.owed(fl, v, &p.check, info.span, end, &format!("arg:{}.{}", info.name, p.name))?;
+                self.owed(fl, v, &p.check, span, end, &format!("arg:{}.{}", info.name, p.name))?;
             }
         }
         Ok(Some(locals))
@@ -219,7 +220,7 @@ impl<'l> Encoder<'l> {
         if d.kind == RuleKind::Task {
             return lost(span, "a call of a task");
         }
-        let Some(params) = self.prologue(fl, &d.info, &d.params, args)? else { return Ok(Sv::Dead) };
+        let Some(params) = self.prologue(fl, &d.info, &d.params, args, span)? else { return Ok(Sv::Dead) };
         if self.unfolds(Callee::Rule(r)) {
             let (own, locals) = (std::mem::replace(&mut self.own, false), fl.locals.clone());
             let (path, handled, calls, under) = (self.path.len(), self.handled, self.calls.len(), self.under.len());
