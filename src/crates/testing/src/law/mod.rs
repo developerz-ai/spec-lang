@@ -352,7 +352,8 @@ fn trace_of(ctx: &Ctx<'_>, law: &Law<'_>, points: &[Point], i: u32) -> Result<On
 fn planned_trace(ctx: &Ctx<'_>, law: &Law<'_>, point: Point, index: u32) -> Result<OneTrace, Diag> {
     let (seed, decl) = (faults::seed(ctx, law, point), ctx.prog.qualified(&law.decl.info));
     let run = faults::run(ctx, law, point).map_err(|d| d.in_decl(&decl))?;
-    let mut rng = Rng::new(seed);
+    // Not from the seed of the scene, which drew the arguments of the call: these would be the same again.
+    let mut rng = Rng::new(seed_for(ctx.cfg.seed, &format!("{decl}#asked"), u64::from(index)));
     let drawn = (0..sets(law.decl)).map(|_| other_params(ctx, law.decl, &run, &mut rng));
     let mut sets = drawn.collect::<Result<Vec<_>, _>>().map_err(|d| d.in_decl(&decl))?;
     if let (Some(first), Some(call)) = (sets.first_mut(), run.after.choices().iter().find_map(Choice::call)) {

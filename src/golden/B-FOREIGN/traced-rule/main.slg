@@ -1,0 +1,4 @@
+// The only rule of the trace is foreign: the law was asked of nothing, so it does not pass.
+rule poke(v: Int) = foreign c "poke"; //~ B-FOREIGN
+
+law it_is_quiet(t: Trace[poke]) = t.steps.size < 1000;

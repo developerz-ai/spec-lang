@@ -108,6 +108,40 @@ fn a_timer_that_did_nothing_is_asked_again_after_a_change() {
     assert_eq!(found.status, Status::Pass, "{:?}", found.diag);
 }
 
+/// What changed nothing once may do so the next time: it asks more than the clock, for it draws another number.
+#[test]
+fn a_timer_that_draws_is_asked_until_it_does_something() {
+    let text = "state won: Bool = false; rule lose() = { won = false; }
+        @on(every(1h)) rule try_luck() = { if random.int(1..=6) == 6 { won = true; } }
+        law law_(t: Trace[lose | try_luck]) = t.eventually(it.won);";
+    assert_eq!(all(text, Config::default())[0].status, Status::Pass);
+}
+
+/// A timer that rings for ever and changes nothing keeps nobody waiting: the law is false, and that is no open question.
+#[test]
+fn a_timer_that_does_nothing_lets_the_world_rest() {
+    let text = "state n: Int = 0; @on(every(1s)) rule tidy() = { if n < 0 { n = 0; } }
+        law law_(t: Trace[tidy]) = t.eventually(it.n > 5);";
+    let found = all(text, Config { reached_only: true, ..Config::default() })[0].diag.clone().unwrap();
+    assert_eq!(found.code, "F-LAW", "{found:?}");
+}
+
+/// Also when a trace is run again to make it smaller: one call is enough, whatever was drawn on the way. Were the order
+/// drawn there, seed 59 would keep two.
+#[test]
+fn the_first_comes_first_when_a_trace_is_run_again() {
+    let text = "state log: List[Int]; rule add(k: Int) = { log.push(k); } task both() = { all(add(1), add(2)); }
+        rule go() = { both.start(); }
+        law law_(t: Trace[go]) = t.steps.all(s => s.event.is(go()) implies
+          t.eventually(it.log.size >= 2 and it.log.drop(it.log.size - 2) == [2, 1]));";
+    for seed in 56..60 {
+        let config = Config { seed, steps: 6, prefix: 0, reached_only: true, ..Config::default() };
+        let found = all(text, config)[0].diag.clone().unwrap();
+        let test = found.counterexample.unwrap().test;
+        assert_eq!(test.matches("go();").count(), 1, "seed {seed}: {test}");
+    }
+}
+
 /// In the trace either branch may come first, after it the first one does.
 #[test]
 fn of_two_things_the_first_comes_first_after_the_trace() {

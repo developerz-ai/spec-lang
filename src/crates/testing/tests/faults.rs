@@ -137,15 +137,17 @@ fn what_cannot_be_lost_is_not_lost_in_an_outage() {
     assert_eq!((found.status, planned(&found)), (Status::Pass, 4 * 4), "{:?}", found.diag);
 }
 
-/// A law about the run asks with what the run was given: five numbers are not drawn alike by chance.
+/// A law about the run asks with what the run was given: so many numbers are not drawn alike by chance.
 #[test]
 fn the_law_is_asked_with_the_arguments_of_the_call() {
-    let five = "a: Int, b: Int, c: Int, d: Int, e: Int";
+    let names = (0..30).map(|i| format!("a{i}")).collect::<Vec<_>>();
+    let params = names.iter().map(|name| format!("{name}: Int")).collect::<Vec<_>>().join(", ");
+    let args = names.join(", ");
     let text = format!(
         "{SHOP} state noted: Int = 0; rule note() = {{ noted = noted + 1; }}
-        @retry(2) task capture({five}) = {{ bank.charge(a + b + c + d + e); note(); }}
-        law law_(t: Trace[capture], {five}) =
-          t.steps.any(it.event.is(capture(a, b, c, d, e))) implies t.states.last.noted > t.states.first.noted;"
+        @retry(2) task capture({params}) = {{ bank.charge(a0); note(); }}
+        law law_(t: Trace[capture], {params}) =
+          t.steps.any(it.event.is(capture({args}))) implies t.states.last.noted > t.states.first.noted;"
     );
     let (test, _) = broken(&text);
     assert!(test.contains("net.drop(2);"), "{test}");
