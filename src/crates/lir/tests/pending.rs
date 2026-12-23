@@ -37,6 +37,7 @@ const FORMS: &[(&str, Form)] = forms![
     ranges,
     ranged,
     unrounded,
+    large_arrays,
     sized,
     functions,
     try_calls,

@@ -31,7 +31,7 @@ impl Plan<'_> {
 /// The type of an item of the list that a function without parameters gives.
 fn item_type(lir: &Lir, f: FnId) -> &LTy {
     match &lir.func(f).result {
-        LTy::List(item) => item,
+        LTy::List(item) | LTy::Array(item, _) => item,
         other => other,
     }
 }

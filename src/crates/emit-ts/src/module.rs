@@ -32,7 +32,9 @@ pub fn module_file(plan: &Plan<'_>, m: ModuleId) -> Result<Printed, Vec<Diag>> {
     for (f, does) in lir.fns.iter().zip(&plan.facts.fns).filter(|(f, _)| here(&f.info) && !f.is_generic()) {
         out.func(f, does.needs_machine());
     }
-    for (r, id) in lir.rules.iter().zip((0..).map(spec_lang_ir::RuleId)).filter(|(r, _)| here(&r.info)) {
+    for (r, id) in
+        lir.rules.iter().zip((0..).map(spec_lang_ir::RuleId)).filter(|(r, _)| here(&r.info) && !r.is_generic())
+    {
         // The steps of a task are commits of their own: what they did stays when it fails.
         out.rule(r, if r.kind == RuleKind::Task { Commit::NoUndo } else { plan.facts.commit(id) });
     }

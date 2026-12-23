@@ -122,6 +122,8 @@ impl Code<'_, '_, '_> {
             Prim::ListInsert => Runtime("insert"),
             Prim::ListRemove => Runtime("removeAt"),
             Prim::SetList | Prim::RangeList => Method("list"),
+            // Both are an array of TypeScript.
+            Prim::ArrayList => Whole(arg(0)),
             Prim::SetOfList => {
                 let of = self.out.type_value(item);
                 return self.runtime("OrdSet.of", &[of, arg(0).s]);
@@ -208,7 +210,7 @@ pub(super) fn is_native(t: &LTy) -> bool {
 
 fn item_type(t: &LTy) -> &LTy {
     match t {
-        LTy::List(x) | LTy::Set(x) => x,
+        LTy::List(x) | LTy::Array(x, _) | LTy::Set(x) => x,
         _ => &LTy::Unit,
     }
 }

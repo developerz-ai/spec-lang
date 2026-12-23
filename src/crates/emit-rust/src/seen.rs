@@ -87,7 +87,7 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
         DTy::Option(x) => {
             out.extend(see(cx, x, "x").map(|s| format!("if let Opt::Some(x) = v {{ {s} }}")));
         }
-        DTy::List(x) | DTy::Set(x) => {
+        DTy::List(x) | DTy::Array(x, _) | DTy::Set(x) => {
             out.extend(see(cx, x, "x").map(|s| format!("for x in v {{ {s} }}")));
         }
         DTy::Map(k, x) => {

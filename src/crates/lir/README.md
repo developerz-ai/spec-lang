@@ -52,7 +52,7 @@ Two kinds of type. `LTy` is every expression's: claims erased (an alias is its b
 
 ### Instances
 
-A generic declaration is `TypeDef::Template` or `Body::Template` under its id, and holds nothing. Each list of type arguments it is used with gives a declaration of its own, behind those of the program, in the order they are first named; `Lir` holds no parameter anywhere else. `Info.name` is what a printer calls it, one name in its module: the generic's and a word for each argument, `PairIntText`, `swap_int_text`, with a number where the module has that name (`names.rs`). `Info.qualified` is unique too, `shop.Pair[Int, Text]`; `Info.args` are the arguments; `Lir::written` is the name in the source, `Pair`, which `show` writes. A printer has nothing to do for generics but print these, and pass over what is a `Template`. The typer refuses the recursion that would need instances without end.
+A generic declaration, a type, a `fn` or a rule, is `TypeDef::Template` or `Body::Template` under its id, and holds nothing. Each list of arguments it is used with gives a declaration of its own, behind those of the program, in the order they are first named; `Lir` holds no parameter anywhere else. `Info.name` is what a printer calls it, one name in its module: the generic's and a word for each argument, `PairIntText`, `swap_int_text`, with a number where the module has that name (`names.rs`). `Info.qualified` is unique too, `shop.Pair[Int, Text]`; `Info.args` are the arguments, types and the numbers of value parameters: `Bitmap[70]` is `Bitmap70`, and what reads `n` in it reads the literal 70; `Lir::written` is the name in the source, `Pair`, which `show` writes. A printer has nothing to do for generics but print these, and pass over what is a `Template`. The typer refuses the recursion that would need instances without end.
 
 An instance is one declaration for all claims its arguments could have, so `Tree[SeatNo]` with `type SeatNo = 1..=3` is E-UNSUPPORTED here: a value of it would be checked for being an `Int` only. The engine runs it.
 
@@ -84,7 +84,6 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 |---|---|
 | `LTy`, `DTy` | `Id Date Url Regex Data`. A `Len` is of `Text` or `Bytes`: `Text[1..=200]`, its size in code points, `Bytes[16]`, in bytes; the evaluator and the printers take it. `Id` and `Date` are whole numbers at run time, as `Time`, `Decimal` and `Word` are: the type is what `show`, `conform` and a draw go by |
 | `ExprKind` | `Project` · `Start`, which `expand` takes away as it does `Emit` · of a task `Step Look All Race` · `Engine` of a task, an outage, an `Id` or a token · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
-| `Place` | `PlaceStep::ArrayIndex` |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; the `role` and `level` of a state |
 | `Lir` | `flows` · `rows`, `queries` · `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
@@ -142,7 +141,7 @@ A unit is its powers above 0 joined by `*`, or `1`, then `/` before each one bel
 
 ## Primitives
 
-171, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
+172, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
 
 Where one that gives an `Int` stands at a `Word`, a result outside of the word stops `E-CLAIM`, as a `Cast` into it does; after an `int.wrap..` there is none. Where one that gives a `List[Int]` stands at a List of something else, each item is what the node says: `int.split` of an amount, `bytes.list` as `List[u8]`.
 
@@ -295,7 +294,7 @@ The next ones are for the numbers beyond `Int`.
 | `float.sum` | `(List[Float]) -> Float` | 0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length |
 | `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
 
-The last ones are for `Bytes`, dates, addresses, patterns over text, arrays, data and the times of a trace. Of these the lowering makes only `bytes.*`, `date.*`, `url.*`, `step.at` and `world.at`; the evaluator runs these and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
+The last ones are for `Bytes`, dates, addresses, patterns over text, arrays, data and the times of a trace. Of these the lowering makes only `bytes.*`, `date.*`, `url.*`, `array.*`, `step.at` and `world.at`; the evaluator runs these and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
 
 | Primitive | Signature | Meaning |
 |---|---|---|
@@ -324,8 +323,9 @@ The last ones are for `Bytes`, dates, addresses, patterns over text, arrays, dat
 | `url.path` | `(Url) -> Text` | `/a/b`, up to the first `?` or `#`; empty where nothing follows the host |
 | `url.query` | `(Url) -> Option[Text]` | from behind the first `?` to the first `#`; none without a `?` before it |
 | `url.fragment` | `(Url) -> Option[Text]` | behind the first `#` |
-| `array.index` | `(List[T], Int) -> T` | the item at i of an array; outside stops E-CLAIM |
-| `array.fill` | `(T, n: Int) -> List[T]` | n times the value; `n` is a literal |
+| `array.index` | `(Array[T, n], Int) -> T` | the item at i from 0; outside stops E-CLAIM |
+| `array.fill` | `(T, n: Int) -> Array[T, n]` | n times the value; `n` is a literal |
+| `array.list` | `(Array[T, n]) -> List[T]` | its items in order; what a `list.*` reads of an array |
 | `data.field` | `(Data, Text) -> Data` | the field or named argument; absent fails Missing |
 | `step.at` | `(Step[R]) -> Time` | the time of the step |
 | `world.at` | `(World) -> Time` | when a world of a trace came to be |
@@ -926,7 +926,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 1. Types: a record per `Record`, a tagged union per `Sum` (`Option` and trace replies included), aliases as their base with a checked constructor; `conform` per `DTy`, claims as functions of `self`.
 2. A runtime: exact `Int` that stops on overflow, Text by code point with the 25-point `trim`, ordered `Set` and `Map` with the value order, structural equality, `show`.
-3. The 171 primitives above, each once.
+3. The 172 primitives above, each once.
 4. Every `ExprKind`, `StmtKind`, `Place` and `PatStep`, in the order "What each node means" gives. What it does not print yet stands in its `PENDING` list; `build.rs` makes a program with one node, for its tests.
 5. Rules: the prologue, guards in order, the snapshot of world and handler state, restore on failure.
 6. Each library's handler: the runtime's real operation for the app, the pretend for tests; `Extern` calls bound to `library#symbol` in `libs/<library>/real/<lang>`.
@@ -936,7 +936,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 ## Not lowered
 
-Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); a type argument with a claim, since an instance is one declaration for all of them; an error whose declared data has a claim or takes a default; a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; of a `machine` body arrays, value parameters, layouts, devices and atomic places. An ill-typed program never gets here: `lower` takes a `Checked`.
+Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); a type argument with a claim, since an instance is one declaration for all of them; an error whose declared data has a claim or takes a default; a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; of a `machine` body layouts, devices and atomic places. An ill-typed program never gets here: `lower` takes a `Checked`.
 
 ## Where the LIR differs from the engine
 

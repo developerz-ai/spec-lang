@@ -128,7 +128,7 @@ fn ways(
         LTy::Option(t) => on(Hop::Some, t, inside),
         LTy::Map(k, v) => on(Hop::MapValue, v, inside) && !reaches(lir, k, of, &mut Vec::new()),
         LTy::Tuple(ts) => (0..).zip(ts).fold(true, |fine, (i, t)| on(Hop::TupleItem(i), t, inside) && fine),
-        LTy::List(t) | LTy::Set(t) => !reaches(lir, t, of, &mut Vec::new()),
+        LTy::List(t) | LTy::Array(t, _) | LTy::Set(t) => !reaches(lir, t, of, &mut Vec::new()),
         _ => true,
     }
 }
@@ -652,7 +652,7 @@ fn checked(lir: &Lir, state: StateId, path: Vec<PlaceStep>, ty: LTy) -> Place {
                 key = Some(*k);
                 *v
             }
-            (_, DTy::List(t)) => *t,
+            (_, DTy::List(t) | DTy::Array(t, _)) => *t,
             (_, other) => other,
         };
     }
@@ -697,12 +697,14 @@ pub(super) fn guard_writes(m: &mut Making<'_>, places: &mut [Places]) {
         if m.lir.rules[r].info.module == m.module || places.iter().any(|p| p.expire == Some(RuleId(id32(r)))) {
             continue;
         }
-        let Body::Expr(e) = &mut m.lir.rules[r].body else { continue };
+        let Some(e) = m.lir.rules[r].body.expr_mut() else { continue };
         let mut body = std::mem::replace(e, Expr::new(ExprKind::Unit, LTy::Unit, e.span));
         let by = m.lir.rules[r].params.iter().find(|p| p.name == "by").map(|p| named("by", p.ty.clone()));
         let [kept, was, no] = [&kept, &was, &no].map(String::clone);
         Writes { m, places, via: id32(r), by, kept, was, no, names: 0 }.expr(&mut body);
-        m.lir.rules[r].body = Body::Expr(body);
+        if let Some(e) = m.lir.rules[r].body.expr_mut() {
+            *e = body;
+        }
     }
 }
 
@@ -846,9 +848,8 @@ impl Writes<'_, '_> {
             e = match (s, e.ty.clone()) {
                 (PlaceStep::Field { ty, index }, _) => field_of(self.m.lir, at, e, *ty, *index),
                 (PlaceStep::MapKey(k), LTy::Map(_, v)) => at.prim(Prim::MapIndex, vec![e, k.clone()], *v),
-                (PlaceStep::ListIndex(k) | PlaceStep::ArrayIndex(k), LTy::List(t)) => {
-                    at.prim(Prim::ListIndex, vec![e, k.clone()], *t)
-                }
+                (PlaceStep::ListIndex(k), LTy::List(t)) => at.prim(Prim::ListIndex, vec![e, k.clone()], *t),
+                (PlaceStep::ArrayIndex(k), LTy::Array(t, _)) => at.prim(Prim::ArrayIndex, vec![e, k.clone()], *t),
                 (_, _) => e,
             };
         }

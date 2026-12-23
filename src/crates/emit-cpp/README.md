@@ -47,6 +47,7 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | `Time`, `Decimal[s]`, `Id`, `Date`, `Url`, `Token` | a struct around the `Int` or the `Text` it is stored as: `rt::Time`, `rt::Decimal<2>`. No larger, and no other type is taken for it |
 | a unit | a part of the type: `rt::Quantity<rt::Decimal<2>, "USD">` |
 | `u8` .. `i64` | `std::uint8_t` .. `std::int64_t`. `+` goes through `Int` and back through `rt::to_word`, which stops `E-CLAIM`; `+%`, `-%`, `*%`, and `&`, `\|`, `^` of unsigned words, stay on the machine's own |
+| `Array[T, n]` | `rt::Array<T, n>`, which is `std::array`: its items lie in the value itself. A `list.*` reads a copy of them as a `rt::List`. One of more than 64KiB is refused, for a local of it lies on the stack |
 | `Float` | a `double` with one NaN and one zero, ordered by `std::strong_order`; its digits are `std::to_chars`'s. A project with one is compiled with `-ffp-contract=off`, so no product and sum are fused |
 | a decimal nobody has rounded | `rt::Exact`, a reduced fraction; what stands between two of them has 256 bits |
 | a language failure, a stop | the exceptions `rt::Failure` and `rt::Stop`; only the first is ever handled |

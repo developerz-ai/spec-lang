@@ -94,6 +94,7 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Id(_)
         | Ty::Option(_)
         | Ty::List(_)
+        | Ty::Array(..)
         | Ty::Set(_)
         | Ty::Map(..)
         | Ty::Tuple(_)
@@ -102,18 +103,10 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Where(..)
         | Ty::Len(..)
         | Ty::Trace(_) => true,
-        Ty::Named(_, args) => {
-            let sized = args.iter().any(|a| matches!(a, ir::TyArg::Size(_)));
-            !sized && !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t))
-        }
-        Ty::Regex | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) | Ty::Array(..) => false,
+        Ty::Named(_, args) => !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t)),
+        Ty::Regex | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) => false,
     };
     if taken { t.inside().into_iter().find_map(|t| ty(prog, t)) } else { Some(t) }
-}
-
-/// `[n: Int]`: the name of an instance does not say a number yet.
-fn sized(generics: &[ir::Generic]) -> R<()> {
-    none(generics.iter().find(|g| g.bound == ir::Bound::Int).map(|g| g.span), "a value parameter")
 }
 
 /// Nothing written, or the first of what is.
@@ -124,7 +117,7 @@ fn none(written: Option<Span>, form: &str) -> R<()> {
 pub(super) fn func(d: &ir::FnDecl) -> R<()> {
     let ir::FnDecl {
         info,
-        generics,
+        generics: _,
         params,
         result: _,
         // `ir` lets no `fn` give one.
@@ -141,7 +134,6 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         budget,
         memo: _,
     } = d;
-    sized(generics)?;
     header(info, params)?;
     cost(budget)
 }
@@ -150,7 +142,7 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
     let ir::RuleDecl {
         info,
         kind,
-        generics,
+        generics: _,
         params,
         result: _,
         // Its `return`s enter it in a ledger.
@@ -171,7 +163,6 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         // [`super::flows::edge_guards`].
         entry_moves: _,
     } = d;
-    none(generics.first().map(|g| g.span), "a rule with type parameters")?;
     header(info, params)?;
     // How long a task may take, and what happens then, is of the kernel; `ir` refuses `@retry` on a rule.
     let task = *kind == ir::RuleKind::Task;

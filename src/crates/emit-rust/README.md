@@ -35,6 +35,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | Of | Taken |
 |---|---|
 | `Int` | `i128`, every operation checked: outside it stops `E-RUNTIME`, as the engine does |
+| `Array[T, n]` | `[T; n]`, its items in the value itself, and a `list.*` reads it as a slice. One of more than 64KiB is refused, for a local of it lies on the stack |
 | Values | a struct per record, an enum per sum, `String`, `Vec`, `BTreeSet`, `BTreeMap`; a field that would contain its own type is a `Box`. Derived `Ord` is the value order |
 | A number or a text under a name | a type of its own around what it holds: `Time(pub Int)`, `Decimal<2>`, `Url(pub String)`; a machine word is Rust's, `u8` to `i64`. A unit is a struct printed into `units.rs`: `Usd`, `FloatMPerS2`. Text and order go by the type; arithmetic is on what is inside: `Time(rt::int::add(a.0, b.0)?)` |
 | A machine word | `+%` is `a.wrapping_add(b)`, low bits are `n as u8`. What comes from an `Int` by any other way is checked: `rt::word::fit::<u8>(n)?` stops `E-CLAIM` |

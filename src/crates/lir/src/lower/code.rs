@@ -5,11 +5,11 @@ use super::entries::Names;
 use super::lent::changed;
 use super::number::{decimal, with_unit};
 use crate::node::{Block, Expr, ExprKind, Stmt, StmtKind};
-use crate::ty::LTy;
+use crate::ty::{GenericArg, LTy};
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_syntax::Span;
-use spec_lang_types::Type;
+use spec_lang_types::{Type, TypeArg};
 
 pub(crate) type R<T> = Result<T, Diag>;
 
@@ -177,6 +177,24 @@ impl<'l, 'p> Code<'l, 'p> {
 }
 
 impl Lowerer<'_> {
+    /// How many items an array has: `n` is a number wherever the declaration that writes it is an instance.
+    fn size(&mut self, n: &Type) -> Option<u64> {
+        let Type::Size(n) = n.subst(&self.targs) else { return None };
+        let n = n.known()?;
+        let size = u64::try_from(n).ok().filter(|_| n <= ir::MOST_ITEMS);
+        if size.is_none() {
+            self.sizeless = Some(format!("an array of {n} items"));
+        }
+        size
+    }
+
+    pub(crate) fn generic_arg(&mut self, a: &TypeArg) -> Option<GenericArg> {
+        match a.ty()? {
+            Type::Size(n) => n.known().map(GenericArg::Size),
+            t => self.lty(t).map(GenericArg::Ty),
+        }
+    }
+
     /// `None`: no backend has a value of it.
     pub(crate) fn lty(&mut self, t: &Type) -> Option<LTy> {
         let mut one = |t: &Type| self.lty(t);
@@ -196,6 +214,7 @@ impl Lowerer<'_> {
             }
             Type::Option(t) => LTy::option(one(t)?),
             Type::List(t) => LTy::list(one(t)?),
+            Type::Array(t, n) => LTy::Array(Box::new(one(t)?), self.size(n)?),
             Type::Set(t) => LTy::set(one(t)?),
             Type::Map(k, v) => LTy::map(one(k)?, one(v)?),
             Type::Tuple(ts) => LTy::Tuple(ts.iter().map(one).collect::<Option<_>>()?),
@@ -223,7 +242,6 @@ impl Lowerer<'_> {
             | Type::Data
             | Type::Brand(_)
             | Type::Atomic(_)
-            | Type::Array(..)
             | Type::Size(_)
             | Type::Var(_)
             | Type::Error => return None,

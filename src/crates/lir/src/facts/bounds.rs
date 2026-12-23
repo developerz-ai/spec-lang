@@ -121,7 +121,7 @@ fn declared(types: &[TypeDecl], d: &DTy) -> Known {
             TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => Known::Any,
         },
         DTy::Option(t) => Known::option(declared(types, t)),
-        DTy::List(t) | DTy::Set(t) => Known::items(declared(types, t)),
+        DTy::List(t) | DTy::Array(t, _) | DTy::Set(t) => Known::items(declared(types, t)),
         DTy::Map(k, v) => Known::map(declared(types, k), declared(types, v)),
         DTy::Tuple(ts) => Known::tuple(ts.iter().map(|t| declared(types, t)).collect()),
         _ => Known::Any,

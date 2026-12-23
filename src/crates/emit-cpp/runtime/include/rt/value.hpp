@@ -3,6 +3,7 @@
 // code point, records field by field, sums by declared variant then fields, collections as their sequences.
 #pragma once
 
+#include <array>
 #include <compare>
 #include <concepts>
 #include <cstddef>
@@ -31,6 +32,9 @@ inline constexpr Unit unit{};
 using Text = std::string;
 template <class T>
 using List = std::vector<T>;
+// `Array[T, n]`: its items lie in the value itself.
+template <class T, std::size_t n>
+using Array = std::array<T, n>;
 template <class T>
 using Set = std::set<T>;
 template <class K, class V>
@@ -138,6 +142,8 @@ template <class T>
 Text show(const Box<T>& value);
 template <class T>
 Text show(const std::vector<T>& value);
+template <class T, std::size_t n>
+Text show(const std::array<T, n>& value);
 template <class T>
 Text show(const std::set<T>& value);
 template <class K, class V>
@@ -175,6 +181,10 @@ Text show(const Box<T>& value) {
 }
 template <class T>
 Text show(const std::vector<T>& value) {
+  return detail::joined("[", value, "]", [](const T& x) { return show(x); });
+}
+template <class T, std::size_t n>
+Text show(const std::array<T, n>& value) {
   return detail::joined("[", value, "]", [](const T& x) { return show(x); });
 }
 template <class T>

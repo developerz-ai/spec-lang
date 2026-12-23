@@ -406,6 +406,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
             }
         }
         DTy::List(t) => Value::list(items(m, draw, end, |m, draw| part(m, draw, t))?),
+        DTy::Array(t, n) => Value::list((0..*n).map(|_| part(m, draw, t)).collect::<Result<_, _>>()?),
         DTy::Set(t) => {
             let items = items(m, draw, end, |m, draw| part(m, draw, t))?;
             Value::Set(Rc::new(items.into_iter().collect::<BTreeSet<_>>()))

@@ -30,6 +30,7 @@ impl<'l> Encoder<'l> {
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
             | DTy::Len { .. }
+            | DTy::Array(..)
             | DTy::Date
             | DTy::Where(..) => false,
             DTy::Named(id) => {
@@ -111,6 +112,13 @@ impl<'l> Encoder<'l> {
                 };
                 let within = self.terms.between(i128::from(*lo), size, i128::from(*hi))?;
                 Ok(self.terms.and(&[inside, within])?)
+            }
+            DTy::Array(t, n) => {
+                let n = i128::from(*n);
+                let size = self.size(v)?;
+                let size = self.terms.between(n, size, n)?;
+                let items = self.conform(v, &DTy::List(t.clone()))?;
+                Ok(self.terms.and(&[size, items])?)
             }
             DTy::Where(base, claim) => {
                 let base = self.conform(v, base)?;

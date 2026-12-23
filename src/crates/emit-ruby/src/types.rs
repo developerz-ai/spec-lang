@@ -40,7 +40,7 @@ impl Fx<'_> {
             | DTy::Len { .. }
             | DTy::Word(_)
             | DTy::Where(..) => true,
-            DTy::Option(t) | DTy::List(t) | DTy::Set(t) | DTy::Qty(t, _) => self.strict_in(t, seen),
+            DTy::Option(t) | DTy::List(t) | DTy::Array(t, _) | DTy::Set(t) | DTy::Qty(t, _) => self.strict_in(t, seen),
             DTy::Map(k, v) => self.strict_in(k, seen) || self.strict_in(v, seen),
             DTy::Tuple(ts) => ts.iter().any(|t| self.strict_in(t, seen)),
             DTy::Named(id) => match &self.g.lir.ty(*id).def {
@@ -86,6 +86,7 @@ impl Fx<'_> {
             DTy::Named(id) => self.type_ref(*id),
             DTy::Option(t) => format!("Spec::Type.option({})", self.dty(t)?),
             DTy::List(t) => format!("Spec::Type.list({})", self.dty(t)?),
+            DTy::Array(t, n) => format!("Spec::Type.array({}, {n})", self.dty(t)?),
             DTy::Set(t) => format!("Spec::Type.set({})", self.dty(t)?),
             DTy::Map(k, v) => format!("Spec::Type.map({}, {})", self.dty(k)?, self.dty(v)?),
             DTy::Tuple(ts) => {
@@ -132,7 +133,7 @@ impl Fx<'_> {
                 Some(measured(&self.shown_as(of).unwrap_or_else(|| "Spec::Type::PLAIN".into()), unit))
             }
             LTy::Option(t) => of("option", t),
-            LTy::List(t) => of("list", t),
+            LTy::List(t) | LTy::Array(t, _) => of("list", t),
             LTy::Set(t) => of("set", t),
             LTy::Outcome(t) => of("outcome", t),
             LTy::Range(t) => of("interval", t),

@@ -65,7 +65,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a bound on a type parameter, one on a `rule`, a function type outside a `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-growing |
 | `fn` `rule` `law` `test` in the braces of a type: `s.end()`, `Span.until(3)` | yes | types-members |
 | `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; the engine runs them one after the other, the printers refuse them | yes | machine-ring |
-| `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type; the engine runs them, the printers refuse them | yes | machine-arrays |
+| `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type | yes | machine-arrays |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values |
 | `app` | yes | pocs/todo-app, pocs/platformer |

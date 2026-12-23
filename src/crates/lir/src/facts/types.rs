@@ -67,7 +67,7 @@ pub(super) fn is_trivial(types: &[bool], d: &DTy) -> bool {
         | DTy::FloatRange { .. }
         | DTy::Len { .. } => false,
         DTy::Named(t) => types[t.index()],
-        DTy::Option(t) | DTy::List(t) | DTy::Set(t) | DTy::Qty(t, _) => is_trivial(types, t),
+        DTy::Option(t) | DTy::List(t) | DTy::Array(t, _) | DTy::Set(t) | DTy::Qty(t, _) => is_trivial(types, t),
         DTy::Map(k, v) => is_trivial(types, k) && is_trivial(types, v),
         DTy::Tuple(ts) => ts.iter().all(|t| is_trivial(types, t)),
     }
@@ -79,7 +79,7 @@ fn in_place(t: &LTy, out: &mut BTreeSet<TypeId>) {
         LTy::Named(id) => {
             out.insert(*id);
         }
-        LTy::Option(x) | LTy::Outcome(x) => in_place(x, out),
+        LTy::Option(x) | LTy::Outcome(x) | LTy::Array(x, _) => in_place(x, out),
         LTy::Tuple(xs) => xs.iter().for_each(|x| in_place(x, out)),
         LTy::Unit
         | LTy::Bool

@@ -1,7 +1,7 @@
 //! Names: spec-lang's to a language's case, words a language reserves, names that must differ in one place, and those of
 //! the instances, which no source has. Which words are reserved is each printer's to know.
 
-use crate::{DTy, Info, LTy, Lir};
+use crate::{DTy, GenericArg, Info, LTy, Lir};
 use spec_lang_ir::{Brand, ModuleId, TypeId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -163,6 +163,7 @@ pub fn type_word(lir: &Lir, d: &DTy) -> String {
         DTy::Named(t) => snake(&lir.ty(*t).info.name),
         DTy::Option(x) => format!("option_{}", word(x)),
         DTy::List(x) => format!("list_{}", word(x)),
+        DTy::Array(x, n) => format!("array_{n}_{}", word(x)),
         DTy::Set(x) => format!("set_{}", word(x)),
         DTy::Map(k, v) => format!("map_{}_{}", word(k), word(v)),
         DTy::Tuple(xs) => joined("tuple", xs.iter().map(word)),
@@ -208,6 +209,7 @@ pub fn value_word(lir: &Lir, t: &LTy) -> String {
         LTy::Named(id) => snake(&lir.ty(*id).info.name),
         LTy::Option(x) => format!("option_{}", word(x)),
         LTy::List(x) => format!("list_{}", word(x)),
+        LTy::Array(x, n) => format!("array_{n}_{}", word(x)),
         LTy::Set(x) => format!("set_{}", word(x)),
         LTy::Map(k, v) => format!("map_{}_{}", word(k), word(v)),
         LTy::Tuple(xs) => joined("tuple", xs.iter().map(word)),
@@ -224,6 +226,13 @@ pub fn value_word(lir: &Lir, t: &LTy) -> String {
     }
 }
 
+fn arg_word(lir: &Lir, a: &GenericArg) -> String {
+    match a {
+        GenericArg::Ty(t) => value_word(lir, t),
+        GenericArg::Size(n) => number(*n),
+    }
+}
+
 fn joined(head: &str, rest: impl Iterator<Item = String>) -> String {
     std::iter::once(head.to_string()).chain(rest).collect::<Vec<_>>().join("_")
 }
@@ -235,7 +244,7 @@ fn number(n: i128) -> String {
 // ---- instances ----
 
 /// Gives each instance of a generic declaration a name of its own: `Pair[Int, Text]` is `PairIntText`, `swap[Int, Text]`
-/// is `swap_int_text`, with a number where the module has that name.
+/// is `swap_int_text`, `Bitmap[70]` is `Bitmap70`, with a number where the module has that name.
 pub(crate) fn instances(lir: &mut Lir) {
     let mut types = Instances { taken: BTreeMap::new(), named: BTreeSet::new() };
     for t in lir.types.iter().filter(|t| t.info.args.is_empty()) {
@@ -245,17 +254,24 @@ pub(crate) fn instances(lir: &mut Lir) {
         types.name(lir, t);
     }
     let mut taken: BTreeMap<ModuleId, Unique> = BTreeMap::new();
-    let others = lir.rules.iter().map(|r| &r.info).chain(lir.consts.iter().map(|c| &c.info));
+    let others = lir.consts.iter().map(|c| &c.info);
     let others = others.chain(lir.states.iter().map(|s| &s.info)).chain(lir.tests.iter().map(|t| &t.info));
-    let own = lir.fns.iter().map(|f| &f.info).filter(|i| i.args.is_empty());
+    let own = lir.fns.iter().map(|f| &f.info).chain(lir.rules.iter().map(|r| &r.info)).filter(|i| i.args.is_empty());
     for i in own.chain(others).chain(lir.laws.iter().map(|l| &l.info)) {
         taken.entry(i.module).or_insert_with(|| Unique::new("_")).reserve(snake(&i.name));
     }
+    let mut name = |lir: &Lir, info: &Info| {
+        let name = joined(&snake(&info.name), info.args.iter().map(|a| arg_word(lir, a)));
+        (!info.args.is_empty()).then(|| taken.entry(info.module).or_insert_with(|| Unique::new("_")).take(&name))
+    };
     for f in 0..lir.fns.len() {
-        let info = &lir.fns[f].info;
-        if !info.args.is_empty() {
-            let name = joined(&snake(&info.name), info.args.iter().map(|a| value_word(lir, a)));
-            lir.fns[f].info.name = taken.entry(info.module).or_insert_with(|| Unique::new("_")).take(&name);
+        if let Some(name) = name(lir, &lir.fns[f].info) {
+            lir.fns[f].info.name = name;
+        }
+    }
+    for r in 0..lir.rules.len() {
+        if let Some(name) = name(lir, &lir.rules[r].info) {
+            lir.rules[r].info.name = name;
         }
     }
 }
@@ -276,7 +292,7 @@ impl Instances {
         if args.is_empty() || !self.named.insert(t) {
             return;
         }
-        let mut inside: Vec<&LTy> = args.iter().collect();
+        let mut inside: Vec<&LTy> = args.iter().filter_map(GenericArg::ty).collect();
         while let Some(x) = inside.pop() {
             if let LTy::Named(TypeId(i)) = x {
                 self.name(lir, *i as usize);
@@ -284,7 +300,7 @@ impl Instances {
             inside.extend(x.inside());
         }
         let info = &lir.types[t].info;
-        let name = pascal(&joined(&snake(&info.name), args.iter().map(|a| value_word(lir, a))));
+        let name = pascal(&joined(&snake(&info.name), args.iter().map(|a| arg_word(lir, a))));
         lir.types[t].info.name = self.of(info.module, "").take(&name);
     }
 }

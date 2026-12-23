@@ -3,7 +3,7 @@
 
 use crate::manifest::{KindUse, Manifest, Note};
 use crate::node::{Block, Expected, Expr, Place, Via};
-use crate::ty::{ClaimId, DTy, LTy};
+use crate::ty::{ClaimId, DTy, GenericArg, LTy};
 use spec_lang_ir::LabelSet;
 use spec_lang_ir::{
     Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, LibFrom, Listener, Mentions,
@@ -225,7 +225,7 @@ pub struct Info {
     pub why: Option<String>,
     pub span: Span,
     /// The arguments of an instance of a generic declaration: `Tree[Int]`.
-    pub args: Vec<LTy>,
+    pub args: Vec<GenericArg>,
     /// `@place(x)`.
     pub place: Option<String>,
     /// Why, where `@assume` admits it.
@@ -294,6 +294,13 @@ impl TypeDecl {
 }
 
 impl Func {
+    /// As [`TypeDecl::is_generic`].
+    pub fn is_generic(&self) -> bool {
+        matches!(self.body, Body::Template)
+    }
+}
+
+impl Rule {
     /// As [`TypeDecl::is_generic`].
     pub fn is_generic(&self) -> bool {
         matches!(self.body, Body::Template)

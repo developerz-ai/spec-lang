@@ -161,7 +161,7 @@ impl<'g, 'a> Sees<'g, 'a> {
                 none if none.is_empty() => none,
                 sees => format!("if (value.has_value()) {sees}"),
             },
-            DTy::List(x) | DTy::Set(x) => each(self.call(x, "item"), "item"),
+            DTy::List(x) | DTy::Array(x, _) | DTy::Set(x) => each(self.call(x, "item"), "item"),
             DTy::Map(k, x) => each(self.call(k, "entry.first") + &self.call(x, "entry.second"), "entry"),
             DTy::Tuple(xs) => {
                 xs.iter().enumerate().map(|(i, x)| self.call(x, &format!("std::get<{i}>(value)"))).collect()

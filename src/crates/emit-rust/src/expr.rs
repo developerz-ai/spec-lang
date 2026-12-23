@@ -297,6 +297,9 @@ impl Fx<'_, '_> {
                 }
                 .with(&items.iter().collect::<Vec<_>>())
             }
+            ExprKind::List(xs) if matches!(e.ty, LTy::Array(..)) => {
+                self.collection(xs, &e.ty, "[{}]", "<[{}; 0]>::default()")
+            }
             ExprKind::List(xs) => self.collection(xs, &e.ty, "vec![{}]", "Vec::<{}>::new()"),
             ExprKind::SetOf(xs) => self.collection(xs, &e.ty, "BTreeSet::from([{}])", "BTreeSet::<{}>::new()"),
             ExprKind::MapOf(pairs) => {
@@ -365,7 +368,7 @@ impl Fx<'_, '_> {
     fn collection(&mut self, xs: &[Expr], ty: &LTy, full: &str, empty: &str) -> Code {
         if xs.is_empty() {
             let item = match ty {
-                LTy::List(t) | LTy::Set(t) => self.ty(t),
+                LTy::List(t) | LTy::Array(t, _) | LTy::Set(t) => self.ty(t),
                 _ => "()".into(),
             };
             return Code::val(empty.replace("{}", &item));

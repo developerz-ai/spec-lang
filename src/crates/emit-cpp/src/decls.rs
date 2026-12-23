@@ -44,7 +44,9 @@ impl ModuleDecls {
                 .collect(),
             consts: (0..lir.consts.len()).filter(|i| lir.consts[*i].info.module == m).collect(),
             fns: (0..lir.fns.len()).filter(|i| lir.fns[*i].info.module == m && !lir.fns[*i].is_generic()).collect(),
-            rules: (0..lir.rules.len()).filter(|i| lir.rules[*i].info.module == m).collect(),
+            rules: (0..lir.rules.len())
+                .filter(|i| lir.rules[*i].info.module == m && !lir.rules[*i].is_generic())
+                .collect(),
         }
     }
 

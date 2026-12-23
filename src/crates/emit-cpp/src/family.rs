@@ -135,7 +135,7 @@ impl Family {
             | Prim::IntTrailingZeros
             | Prim::IntLeadingZeros
             | Prim::IntCountOnes => Family::Word,
-            Prim::ArrayIndex => Family::Array,
+            Prim::ArrayIndex | Prim::ArrayFill | Prim::ArrayList => Family::Array,
             _ => return None,
         })
     }

@@ -15,6 +15,7 @@ pub const PENDING: &[Form] = &[
     devices,
     draws,
     given_calls_of_rules,
+    large_arrays,
     limits,
     liveness,
     note_values,

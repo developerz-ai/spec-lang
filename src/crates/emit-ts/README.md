@@ -56,7 +56,7 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 | what `try_call` gives | `rt.Attempt<T>`, told apart by `kind`: `Ok` with a `value`, `Err` with an `error` |
 | a range of anything but `Int` | `rt.RangeOf<T>`, which knows its type's order |
 | record, sum, `Option` | a plain object; a union told apart by `kind`. Variants that share a field share its property |
-| `List`, tuple | a `readonly` array |
+| `List`, `Array[T, n]`, tuple | a `readonly` array; an index outside an `Array[T, n]` stops `E-CLAIM` |
 | `Set`, `Map` | `rt.OrdSet`, `rt.OrdMap`: immutable, ascending, in runs of at most 128 items |
 | a declared type | a TypeScript type and, under the same name, an `rt.Type` value: order, show, conform, structure |
 | `T where p` | `rt.where(T, claim)`; the claim is a constant, so a write asks for it by name |

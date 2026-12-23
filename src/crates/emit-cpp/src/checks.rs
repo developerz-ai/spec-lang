@@ -77,6 +77,9 @@ impl<'g, 'a> Gens<'g, 'a> {
             DTy::List(t) => {
                 format!("return rt::test::draw_list<{}>(g, [&] {{ return {}; }});", g.dty(t), self.call(t))
             }
+            DTy::Array(t, _) => {
+                format!("return rt::test::draw_array<{ty}>([&] {{ return {}; }});", self.call(t))
+            }
             DTy::Set(t) => {
                 format!("return rt::test::draw_set<{}>(g, [&] {{ return {}; }});", g.dty(t), self.call(t))
             }

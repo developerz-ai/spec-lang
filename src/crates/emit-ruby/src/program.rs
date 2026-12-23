@@ -38,7 +38,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
         args.extend(labels(&s.info.labels));
         entries.push(code::call("p.state", &args).s);
     }
-    for (i, r) in lir.rules.iter().enumerate() {
+    for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| !r.is_generic()) {
         let mut args = callable(&mut fx, &r.info, &r.params)?;
         if !r.triggers.is_empty() {
             let notes: Vec<String> = r.triggers.iter().map(note).collect();

@@ -280,6 +280,13 @@ List<T> draw_list(Draws& g, F&& item) {
   g.close();
   return out;
 }
+// An `Array[T, n]`: every item, for it has no size to draw.
+template <class A, class F>
+A draw_array(F&& item) {
+  A out{};
+  for (auto& x : out) x = item();
+  return out;
+}
 template <class T, class F>
 Set<T> draw_set(Draws& g, F&& item) {
   Set<T> out;

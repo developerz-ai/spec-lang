@@ -202,7 +202,7 @@ impl Code<'_, '_, '_> {
         let Some(check) = check else { return self.applied(now, op, args) };
         let (claims, base) = changed_claims(lir, check);
         let item = match base {
-            DTy::List(x) | DTy::Set(x) => Some(&**x).filter(|x| !facts.check_is_trivial(x)),
+            DTy::List(x) | DTy::Array(x, _) | DTy::Set(x) => Some(&**x).filter(|x| !facts.check_is_trivial(x)),
             DTy::Map(..) => None,
             // A size is one of the whole.
             _ => {

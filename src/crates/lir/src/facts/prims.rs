@@ -174,7 +174,8 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::BytesGe
         | Prim::RangeHasOf
         | Prim::StepAt
-        | Prim::WorldAt => {}
+        | Prim::WorldAt
+        | Prim::ArrayFill => {}
         Prim::IntWrapPow
         | Prim::IntWrapShl
         | Prim::IntWrapShr
@@ -225,7 +226,7 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::UrlPath
         | Prim::UrlQuery
         | Prim::UrlFragment
-        | Prim::ArrayFill => fx.allocates = true,
+        | Prim::ArrayList => fx.allocates = true,
     }
     fx
 }

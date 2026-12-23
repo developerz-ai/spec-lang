@@ -166,7 +166,10 @@ impl<'g, 'a> Fx<'g, 'a> {
                     ExprKind::Tuple(_) => self.together(&xs.iter().collect::<Vec<_>>()),
                     _ => xs.iter().map(|x| self.expr(x).at(2)).collect(),
                 };
-                Code::atom(format!("{}{{{}}}", self.g.ty(&e.ty), items.join(", ")))
+                let items = items.join(", ");
+                // The braces of the array in a `std::array` too: left out, some compilers warn.
+                let items = if let LTy::Array(..) = e.ty { format!("{{{items}}}") } else { items };
+                Code::atom(format!("{}{{{items}}}", self.g.ty(&e.ty)))
             }
             ExprKind::MapOf(pairs) => {
                 let items: Vec<String> =

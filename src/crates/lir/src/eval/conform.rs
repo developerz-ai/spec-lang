@@ -119,6 +119,7 @@ impl<'l> Machine<'l> {
             }
             (DTy::Option(_), _) => no("an Option"),
             (DTy::List(t), Value::List(xs)) => self.all(xs.iter(), t, labels),
+            (DTy::Array(t, n), Value::List(xs)) if xs.len() as u64 == *n => self.all(xs.iter(), t, labels),
             (DTy::Set(t), Value::Set(xs)) => self.all(xs.iter(), t, labels),
             (DTy::Map(k, t), Value::Map(m)) => {
                 if let Some(r) = self.all(m.keys(), k, labels)? {
@@ -127,6 +128,7 @@ impl<'l> Machine<'l> {
                 self.all(m.values(), t, labels)
             }
             (DTy::List(_), _) => no("a List"),
+            (DTy::Array(_, n), _) => no(&format!("an array of {n}")),
             (DTy::Set(_), _) => no("a Set"),
             (DTy::Map(..), _) => no("a Map"),
             (DTy::Tuple(ts), Value::Tuple(xs)) if ts.len() == xs.len() => {

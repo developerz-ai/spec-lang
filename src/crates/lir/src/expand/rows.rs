@@ -188,13 +188,15 @@ fn writes(m: &mut Making<'_>, tables: &[Table]) -> Result<(), Vec<Diag>> {
             None => (quiet.contains(&r) && !told.is_empty()).then_some(By::Told),
         };
         let Some(by) = by else { continue };
-        let Body::Expr(e) = &mut m.lir.rules[r].body else { continue };
+        let Some(e) = m.lir.rules[r].body.expr_mut() else { continue };
         let mut body = std::mem::replace(e, Expr::new(ExprKind::Unit, LTy::Unit, e.span));
         let quietly = caller.as_ref().and_then(|ty| told.iter().position(|(t, _)| t == ty));
         let (made, told) = (&made, &told);
         let names = (kept.clone(), who.clone(), row.clone());
         Asks { m, tables, by, told, made, quietly, names, kept: 0 }.expr(&mut body);
-        m.lir.rules[r].body = Body::Expr(body);
+        if let Some(e) = m.lir.rules[r].body.expr_mut() {
+            *e = body;
+        }
     }
     Ok(())
 }

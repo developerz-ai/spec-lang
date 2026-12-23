@@ -68,7 +68,7 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
         }
         decls.push((f.info.span.lo, file.declared("fn", &f.info, &text)));
     }
-    for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| r.info.module == m) {
+    for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| r.info.module == m && !r.is_generic()) {
         let id = RuleId(crate::id32(i));
         let task = r.kind == RuleKind::Task;
         // Whoever calls a rule that keeps its replies calls the one that acts.

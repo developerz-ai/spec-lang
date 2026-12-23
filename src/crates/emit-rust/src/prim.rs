@@ -21,6 +21,9 @@ struct Arg {
     closure: bool,
 }
 
+/// How an array is read as a list.
+const AS_SLICE: &str = ".as_slice()";
+
 impl Fx<'_, '_> {
     /// The value for one who only looks at it: `&x`, or `x` when it is behind that reference; a literal as Rust borrows
     /// one.
@@ -75,7 +78,7 @@ impl Fx<'_, '_> {
 
     /// Whether it is a text or a list that is lent as a slice, which a `String` or a `Vec` is not.
     fn is_slice(&self, c: &Code) -> bool {
-        c.text.strip_prefix('*').is_some_and(|n| self.lent.get(n) == Some(&As::Slice))
+        c.text.strip_prefix('*').is_some_and(|n| n.ends_with(AS_SLICE) || self.lent.get(n) == Some(&As::Slice))
     }
 
     /// `fits` says that the result of an operation on whole numbers is one.
@@ -398,7 +401,15 @@ impl Fx<'_, '_> {
             Prim::BytesOfInt => pure(format!("rt::bytes::of_int({}, {}, {})", o(0), o(1), o(2))),
             Prim::BytesInt => pure(format!("rt::bytes::int({}, {}, {})", r(0), o(1), o(2))),
             Prim::ArrayIndex => of_place(format!("rt::array::at({}, {})?", r(0), o(1))),
-            Prim::ArrayFill => pure(format!("vec![{}; {}]", o(0), o(1))),
+            Prim::ArrayFill => match ty {
+                LTy::Array(item, n) if self.cx.copy(item) => pure(format!("[{}; {n}]", o(0))),
+                LTy::Array(_, n) => pure(format!("rt::array::filled::<_, {n}>({})", o(0))),
+                _ => pure(UNPRINTED.into()),
+            },
+            // All of it as a slice, which is copied where somebody keeps the list.
+            Prim::ArrayList => {
+                Code { place: true, atomic: false, ..Code::val(format!("*{}{AS_SLICE}", args[0].code.receiver())) }
+            }
             Prim::TraceSteps
             | Prim::TraceStates
             | Prim::StepEvent

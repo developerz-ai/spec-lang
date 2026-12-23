@@ -5,7 +5,7 @@
 use super::{Lowerer, id32};
 use crate::ty::LTy;
 use spec_lang_ir as ir;
-use spec_lang_ir::{Brand, FnId, Ty, TyArg, TypeId};
+use spec_lang_ir::{Brand, FnId, RuleId, Ty, TyArg, TypeId};
 use spec_lang_types::{Type, TypeArg, erase};
 use std::collections::BTreeMap;
 
@@ -17,13 +17,17 @@ const MOST: usize = 10_000;
 pub(crate) struct Instances {
     pub(crate) types: Vec<(TypeId, Vec<TypeArg>)>,
     pub(crate) fns: Vec<(FnId, Vec<TypeArg>)>,
+    pub(crate) rules: Vec<(RuleId, Vec<TypeArg>)>,
+    /// The id of the first rule among them.
+    pub(crate) first_rule: u32,
     type_ids: BTreeMap<(TypeId, Vec<TypeArg>), TypeId>,
     fn_ids: BTreeMap<(FnId, Vec<TypeArg>), FnId>,
+    rule_ids: BTreeMap<(RuleId, Vec<TypeArg>), RuleId>,
 }
 
 impl Instances {
     pub(crate) fn too_many(&self) -> bool {
-        self.types.len() + self.fns.len() > MOST
+        self.types.len() + self.fns.len() + self.rules.len() > MOST
     }
 }
 
@@ -65,6 +69,25 @@ impl Lowerer<'_> {
             made.fns.push(key.clone());
             FnId(first.0 + id32(made.fns.len() - 1))
         })
+    }
+
+    pub(crate) fn rule_instance(&mut self, r: RuleId, args: Vec<TypeArg>) -> RuleId {
+        if args.is_empty() {
+            return r;
+        }
+        let made = &mut self.instances;
+        *made.rule_ids.entry((r, args)).or_insert_with_key(|key| {
+            made.rules.push(key.clone());
+            RuleId(made.first_rule + id32(made.rules.len() - 1))
+        })
+    }
+
+    /// `f` with these arguments for the parameters of the declaration that is read.
+    pub(crate) fn with_args<T>(&mut self, args: Vec<TypeArg>, f: impl FnOnce(&mut Self) -> T) -> T {
+        let own = std::mem::replace(&mut self.targs, args);
+        let out = f(self);
+        self.targs = own;
+        out
     }
 
     /// The program's declaration of a type here, and its arguments.

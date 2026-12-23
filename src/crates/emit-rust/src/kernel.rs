@@ -31,7 +31,8 @@ pub fn is_made(m: &Module) -> bool {
 /// Whether a call of the rule can be a step of a trace: those of the program, a deadline, a crash.
 pub fn is_event(lir: &Lir, r: RuleId) -> bool {
     let deadline = |k: &Kernel| k.falls.contains(&Fall::Deadline(r));
-    !is_made(&lir.modules[lir.rule(r).info.module.index()]) || lir.kernel.as_ref().is_some_and(deadline)
+    let rule = lir.rule(r);
+    !rule.is_generic() && !is_made(&lir.modules[rule.info.module.index()]) || lir.kernel.as_ref().is_some_and(deadline)
 }
 
 /// The variants of the sum that `t` names.
@@ -59,7 +60,7 @@ fn field<'l>(lir: &'l Lir, t: &LTy, name: &str) -> &'l LTy {
 
 fn item_of(t: &LTy) -> &LTy {
     match t {
-        LTy::List(x) => x,
+        LTy::List(x) | LTy::Array(x, _) => x,
         _ => t,
     }
 }

@@ -598,7 +598,7 @@ pub fn module_file(cx: &mut Cx<'_>, module: ModuleId) -> String {
         let item = fn_item(cx, module, FnId(i));
         out.push(cx.marked("fn", &f.info, &item));
     }
-    let printed = |i: u32, r: &Rule| here(&r.info) && !crate::kernel::is_idle(lir, RuleId(i));
+    let printed = |i: u32, r: &Rule| here(&r.info) && !r.is_generic() && !crate::kernel::is_idle(lir, RuleId(i));
     for (i, r) in (0..).zip(&lir.rules).filter(|(i, r)| printed(*i, r)) {
         let item = rule_item(cx, module, RuleId(i));
         out.push(cx.marked("rule", &r.info, &item));

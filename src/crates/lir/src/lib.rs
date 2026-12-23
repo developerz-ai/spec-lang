@@ -46,4 +46,4 @@ pub use manifest::{KindUse, Manifest};
 pub use prim::Prim;
 pub use program::*;
 pub use target::{EmitSpan, Grain, Keeps, OutFile, Printer, TestsMode};
-pub use ty::{ClaimId, DTy, LTy};
+pub use ty::{ClaimId, DTy, GenericArg, LTy};

@@ -54,7 +54,7 @@ module Spec
       end
     end
 
-    # `Text[1..=500]`, `Bytes[16]`, `Array[T, n]`: a size from `lo` to `hi`.
+    # `Text[1..=500]`, `Bytes[16]`: a size from `lo` to `hi`.
     class Sized < Type
       attr_reader :of, :lo, :hi
 

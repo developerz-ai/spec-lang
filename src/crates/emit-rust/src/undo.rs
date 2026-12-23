@@ -185,7 +185,7 @@ fn types(cx: &Cx<'_>, w: &Write) -> (LTy, Vec<LTy>) {
                 keys.push(*k);
                 *v
             }
-            (Step::Index | Step::ArrayIndex, LTy::List(x)) => {
+            (Step::Index, LTy::List(x)) | (Step::ArrayIndex, LTy::Array(x, _)) => {
                 keys.push(LTy::Int);
                 *x
             }

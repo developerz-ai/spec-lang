@@ -270,6 +270,8 @@ impl Fx<'_> {
             (BytesInt, _) => helper("Spec::Bytes.int", &a),
             (ArrayIndex, _) => helper("Spec::Arrays.at", &a),
             (ArrayFill, _) => helper("Spec::Arrays.fill", &a),
+            // Both are Ruby's Array, and nobody changes one.
+            (ArrayList, [x]) => (*x).clone(),
             (RangeHasOf, _) => helper("Spec::Intervals.has?", &a),
             _ => return Err(wrong(op)),
         })

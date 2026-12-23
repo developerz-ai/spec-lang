@@ -38,7 +38,7 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | an unrounded number | `Rational`, reduced, both parts held to 128 bits by `Spec.exact` |
 | `Float` | `Float`. `Spec.float` makes every NaN the one object `Float::NAN` and `-0.0` zero; the value order puts NaN last, and `Spec::Testing.same?` finds it equal to itself |
 | `Bytes` | a frozen binary `String` |
-| `Array[T, n]` | an `Array`; an index outside it stops with E-CLAIM |
+| `Array[T, n]` | an `Array` of that size; an index outside it stops with E-CLAIM |
 | a range of what is not stored as an `Int` | `Spec::Interval`, by the value order; else a `Range` |
 | `re"[a-z]+"` | a number into `Spec::Patterns`, which walks the compiler's own table: Ruby's `Regexp` is another language |
 | record, sum | `Data.define` extended with `Spec::Record`; a module of variants (`Spec::Sum`): one frozen value, or a `Data` class when it has fields |
@@ -88,8 +88,8 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 
 ## Limits
 
-- No program reaches an array or a pattern over text yet, for no source lowers to them: the lines of [`values.tsv`](../lir/vectors/values.tsv) and the cases of `lir/src/values/by_hand.rs`, printed and run by `tests/values.rs`, are all that has judged them.
-- A property or a law that draws one of those, `Bytes`, or a text or a list of a given size, is refused by name (`src/drawn.rs`).
+- No program reaches a pattern over text yet, for no source lowers to one: the lines of [`values.tsv`](../lir/vectors/values.tsv) and the cases of `lir/src/values/by_hand.rs`, printed and run by `tests/values.rs`, are all that has judged it.
+- A property or a law that draws a pattern, `Bytes`, or a text or a list of a given size, is refused by name (`src/drawn.rs`).
 - An app that stores a `Time`, a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
 - An app in which something waits or falls due is refused: `Spec::Testing::Scheduler` has a clock that only a test moves. `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md) too, and each check ends as the model of the vectors says, by its digest.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.

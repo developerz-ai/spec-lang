@@ -151,7 +151,8 @@ pub fn path(module: &str) -> String {
 
 /// `todo.board.add` as `todo_board_add`.
 fn flat(qualified: &str) -> String {
-    ident(&qualified.replace('.', "_"))
+    let words = qualified.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|word| !word.is_empty());
+    ident(&words.collect::<Vec<_>>().join("_"))
 }
 
 /// The C++ name of every declaration and every part of one. A name C++ or the printer owns gets `_` after it, and a

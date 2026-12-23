@@ -216,6 +216,11 @@ impl<'p> Code<'_, 'p> {
                         ty = *v;
                         decl = inner.as_ref().and_then(|t| within(t, Ty::item));
                     }
+                    LTy::Array(v, _) => {
+                        path.push(PlaceStep::ArrayIndex(count(self.expr(k)?)));
+                        ty = *v;
+                        decl = inner.as_ref().and_then(|t| within(t, Ty::item));
+                    }
                     _ => return Err(self.unsupported(p.span, "a write inside this value")),
                 },
             }

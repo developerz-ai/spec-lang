@@ -263,7 +263,7 @@ impl Facts {
                 fx.add(&self.claim(*claim));
             }
             DTy::Named(t) => fx = self.types[t.index()].check.clone(),
-            DTy::Option(t) | DTy::List(t) | DTy::Set(t) => fx = self.check(t),
+            DTy::Option(t) | DTy::List(t) | DTy::Array(t, _) | DTy::Set(t) => fx = self.check(t),
             DTy::Map(k, v) => {
                 fx = self.check(k);
                 fx.add(&self.check(v));

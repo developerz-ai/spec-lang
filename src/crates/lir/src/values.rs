@@ -220,7 +220,7 @@ fn value(ty: &LTy, written: &str) -> Result<Expr, String> {
             node(ExprKind::Bytes((0..digits.len()).step_by(2).map(byte).collect::<Result<_, _>>()?), LTy::Bytes)
         }
         LTy::Text | LTy::Url | LTy::Token => Expr { ty: ty.clone(), ..text(&unquoted(written)?) },
-        LTy::List(of) => {
+        LTy::List(of) | LTy::Array(of, _) => {
             let items = written.strip_prefix('[').and_then(|w| w.strip_suffix(']')).ok_or_else(bad)?;
             let items = items.split(',').filter(|s| !s.is_empty()).map(|x| value(of, x));
             node(ExprKind::List(items.collect::<Result<_, _>>()?), ty.clone())
@@ -348,6 +348,7 @@ fn dty_of(t: &LTy) -> DTy {
         LTy::Bytes => DTy::Bytes,
         LTy::Named(id) => DTy::Named(*id),
         LTy::List(of) => DTy::List(boxed(of)),
+        LTy::Array(of, n) => DTy::Array(boxed(of), *n),
         LTy::Qty(of, unit) if **of != LTy::Exact => DTy::Qty(boxed(of), unit.clone()),
         // Nothing declares a number that nobody has rounded.
         _ => DTy::Unit,

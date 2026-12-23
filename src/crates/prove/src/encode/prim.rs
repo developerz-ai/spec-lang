@@ -41,6 +41,11 @@ impl<'l> Encoder<'l> {
             );
         }
         match op {
+            // Both are the sequence of the items.
+            Prim::ArrayList => match args.into_iter().next() {
+                Some(items) => Ok(items),
+                None => lost(span, "an operation on too few values"),
+            },
             Prim::Eq | Prim::Ne | Prim::Not => {
                 let args = self.terms_of(&args)?;
                 let r = match (op, &args[..]) {

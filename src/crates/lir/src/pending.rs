@@ -10,7 +10,7 @@ use crate::program::*;
 use crate::ty::{DTy, LTy};
 use crate::walk;
 use spec_lang_diag::Diag;
-use spec_lang_ir::RuleKind;
+use spec_lang_ir::{RuleKind, TypeId};
 use spec_lang_syntax::Span;
 
 /// One form: where a program uses it.
@@ -156,7 +156,39 @@ pub fn unrounded(lir: &Lir) -> Vec<Diag> {
     declared(lir, "a place for a `Decimal` that nobody rounds", |t| matches!(t, DTy::Exact))
 }
 
-/// `Text[1..=500]`, `Bytes[16]`, `Array[T, n]`.
+/// An array of more bytes than [`MOST_IN_PLACE`], for a language that lays its items out in the value itself: there a
+/// local of it lies on the stack.
+pub fn large_arrays(lir: &Lir) -> Vec<Diag> {
+    let what = format!("an array of more than {}KiB, which would lie on the stack", MOST_IN_PLACE / 1024);
+    typed(lir, &what, |t| matches!(t, LTy::Array(..)) && in_place(lir, t, &mut Vec::new()) > MOST_IN_PLACE)
+}
+
+const MOST_IN_PLACE: u64 = 64 * 1024;
+
+/// How many bytes a value of `t` takes where it stands, about: what it holds elsewhere counts as what points there.
+fn in_place(lir: &Lir, t: &LTy, inside: &mut Vec<TypeId>) -> u64 {
+    match t {
+        LTy::Unit | LTy::Bool => 1,
+        LTy::Word(w) => u64::from(w.bits() / 8),
+        LTy::Array(of, n) => in_place(lir, of, inside).saturating_mul(*n),
+        LTy::Tuple(ts) => ts.iter().fold(0, |sum, t| in_place(lir, t, inside).saturating_add(sum)),
+        LTy::Named(id) if !inside.contains(id) => {
+            inside.push(*id);
+            let mut fields =
+                |fs: &[Field]| fs.iter().fold(0, |sum, f| in_place(lir, &f.ty, inside).saturating_add(sum));
+            let size = match &lir.ty(*id).def {
+                TypeDef::Record { fields: fs } => fields(fs),
+                TypeDef::Sum { variants } => variants.iter().map(|v| fields(&v.fields)).max().unwrap_or(0),
+                TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => 0,
+            };
+            inside.pop();
+            size
+        }
+        _ => 32,
+    }
+}
+
+/// `Text[1..=500]`, `Bytes[16]`.
 pub fn sized(lir: &Lir) -> Vec<Diag> {
     declared(lir, "a type with a size", |t| matches!(t, DTy::Len { .. }))
 }
@@ -545,18 +577,18 @@ fn refused(span: Span, what: &str) -> Diag {
 }
 
 /// The first expression of each declaration of a type like this, and each declaration that holds one.
-fn typed(lir: &Lir, what: &str, is: fn(&LTy) -> bool) -> Vec<Diag> {
-    fn inside(t: &LTy, is: fn(&LTy) -> bool) -> bool {
+fn typed(lir: &Lir, what: &str, is: impl Fn(&LTy) -> bool) -> Vec<Diag> {
+    fn inside(t: &LTy, is: &dyn Fn(&LTy) -> bool) -> bool {
         is(t) || t.inside().into_iter().any(|t| inside(t, is))
     }
     let mut out = Vec::new();
     declarations(lir, &mut |at, decl, t, _| {
-        if t.is_some_and(|t| inside(t, is)) {
+        if t.is_some_and(|t| inside(t, &is)) {
             out.push(refused(at, what).with_decl(decl));
         }
     });
     walk::program_exprs(lir, &mut |e| {
-        if inside(&e.ty, is) {
+        if inside(&e.ty, &is) {
             out.push(refused(e.span, what));
         }
     });

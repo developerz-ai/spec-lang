@@ -77,7 +77,7 @@ fn conform_body(cx: &mut Cx<'_>, d: &DTy) -> Vec<String> {
                 out.push(format!("if let Opt::Some(x) = v && {c}"));
             }
         }
-        DTy::List(x) | DTy::Set(x) => {
+        DTy::List(x) | DTy::Array(x, _) | DTy::Set(x) => {
             if let Some(c) = sub_check(cx, x, "x") {
                 out.push(format!("for x in v {{ {c} }}"));
             }
@@ -364,6 +364,10 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
         DTy::List(x) => {
             let item = draw(cx, x);
             or_empty(cx, "Vec::new()", items("Vec::new()", format!("xs.push({item});")))
+        }
+        DTy::Array(x, n) => {
+            let item = draw(cx, x);
+            format!("let mut xs = Vec::new(); for _ in 0..{n} {{ xs.push({item}); }} rt::array::of(xs)?")
         }
         DTy::Set(x) => {
             let item = draw(cx, x);

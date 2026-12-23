@@ -51,6 +51,7 @@ pub fn is_named(t: &LTy) -> bool {
         | LTy::Named(_)
         | LTy::Option(_)
         | LTy::List(_)
+        | LTy::Array(..)
         | LTy::Set(_)
         | LTy::Map(..)
         | LTy::Tuple(_)
@@ -588,6 +589,7 @@ pub fn lty(lir: &Lir, d: &DTy) -> LTy {
         },
         DTy::Option(x) => LTy::option(of(x)),
         DTy::List(x) => LTy::list(of(x)),
+        DTy::Array(x, n) => LTy::Array(Box::new(of(x)), *n),
         DTy::Set(x) => LTy::set(of(x)),
         DTy::Map(k, v) => LTy::map(of(k), of(v)),
         DTy::Tuple(xs) => LTy::Tuple(xs.iter().map(of).collect()),

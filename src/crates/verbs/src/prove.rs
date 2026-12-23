@@ -9,7 +9,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_ident::Space;
 use spec_lang_ir::{DeclRef, Program, nearest};
 use spec_lang_ledger::{Ledger, Level as Known, Row, With};
-use spec_lang_lir::{LTy, Lir, lower};
+use spec_lang_lir::{GenericArg, LTy, Lir, lower};
 use spec_lang_prove::draw::Decl;
 use spec_lang_prove::run;
 use spec_lang_types::Checked;
@@ -103,14 +103,14 @@ fn ledger(loaded: &Loaded<Checked>, lir: &Lir, reports: &[Report], options: Opti
 /// What a claim of `d` hangs on in the text: the declaration and, of an instance, the types it is made for.
 fn said(loaded: &Loaded<Checked>, lir: &Lir, d: Decl) -> Vec<DeclRef> {
     let mut out: Vec<DeclRef> = run::written(&loaded.program.prog, lir, d).into_iter().collect();
-    let mut open: Vec<&LTy> = d.info(lir).args.iter().collect();
+    let mut open: Vec<&LTy> = d.info(lir).args.iter().filter_map(GenericArg::ty).collect();
     while let Some(t) = open.pop() {
         open.extend(t.inside());
         if let LTy::Named(id) = t {
             let info = &lir.ty(*id).info;
             let name = info.qualified.split('[').next().unwrap_or(&info.qualified);
             out.extend(loaded.index().by_name(name).map(|d| d.r));
-            open.extend(&info.args);
+            open.extend(info.args.iter().filter_map(GenericArg::ty));
         }
     }
     out

@@ -1,6 +1,7 @@
 //! Statements, places and test steps.
 
 use super::machine::{Env, Flow, Halt, Halted, Machine, TRUSTED, mismatch, runtime};
+use super::prims::item;
 use super::show::{exact, said, show};
 use super::value::{Failure, Value};
 use crate::node::*;
@@ -15,6 +16,8 @@ pub(crate) enum Key<'l> {
     Field(u32),
     Map(Value<'l>),
     List(Value<'l>),
+    /// Outside is no failure.
+    Array(Value<'l>),
 }
 
 impl<'l> Machine<'l> {
@@ -195,7 +198,7 @@ impl<'l> Machine<'l> {
                 PlaceStep::Field { index, .. } => Key::Field(*index),
                 PlaceStep::MapKey(k) => Key::Map(self.eval(env, k)?),
                 PlaceStep::ListIndex(k) => Key::List(self.eval(env, k)?),
-                PlaceStep::ArrayIndex(k) => return Err(Diag::unsupported(k.span, "a write inside an array").into()),
+                PlaceStep::ArrayIndex(k) => Key::Array(self.eval(env, k)?),
             });
         }
         Ok(out)
@@ -269,6 +272,7 @@ fn read<'l>(mut v: Value<'l>, keys: &[Key<'l>], span: Span) -> Halted<'l, Value<
             (Key::List(Value::Int(i)), Value::List(xs)) => {
                 usize::try_from(*i).ok().and_then(|i| xs.get(i)).cloned().ok_or_else(Halt::missing)?
             }
+            (Key::Array(Value::Int(i)), Value::List(xs)) => item(xs, *i, span)?.1.clone(),
             _ => return Err(runtime(span, "cannot read inside this value")),
         };
     }
@@ -291,6 +295,12 @@ fn update<'l>(cur: Value<'l>, keys: &[Key<'l>], v: Value<'l>, span: Span) -> Hal
         (Value::List(mut xs), Key::List(Value::Int(i))) => {
             let i = usize::try_from(*i).ok().filter(|i| *i < xs.len()).ok_or_else(Halt::missing)?;
             let inner = update(xs[i].clone(), rest, v, span)?;
+            Rc::make_mut(&mut xs)[i] = inner;
+            Ok(Value::List(xs))
+        }
+        (Value::List(mut xs), Key::Array(Value::Int(i))) => {
+            let (i, old) = item(&xs, *i, span)?;
+            let inner = update(old.clone(), rest, v, span)?;
             Rc::make_mut(&mut xs)[i] = inner;
             Ok(Value::List(xs))
         }
