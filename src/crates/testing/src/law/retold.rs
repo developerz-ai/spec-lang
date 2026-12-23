@@ -1,9 +1,9 @@
 //! The run that broke a law, step by step, for whoever tells it.
 
 use super::Law;
-use crate::counterexample::BrokenTrace;
+use crate::counterexample::Counterexample;
 use crate::scenario::Ctx;
-use crate::trace::{Beside, Choice, Part, replay};
+use crate::trace::{Beside, Choice, Pair, Part, TraceRun, replay};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::LawId;
@@ -33,16 +33,28 @@ pub struct RetoldStep {
     pub passed: i128,
 }
 
-/// `t` on the program it was found in, where it breaks `law`.
-pub fn retold(program: &Checked, cfg: Config, law: LawId, t: &BrokenTrace) -> Result<Retold, Diag> {
+/// The runs of `case` on the program it was found in, where they break `law`: one, or two that begin alike. What led to
+/// their start is told of the first.
+pub fn retold(program: &Checked, cfg: Config, law: LawId, case: &Counterexample) -> Result<Vec<Retold>, Diag> {
     let ctx = Ctx::new(program, cfg);
     let initial = ctx.interp()?.world;
     let moves = Law::new(&program.prog, law).map(|l| l.moves).ok_or_else(|| {
         let what = format!("`{}` is of no trace", program.prog.law(law).info.name);
         Diag::new(Severity::Error, "E-RUNTIME", what)
     })?;
-    let run = replay(&ctx, &moves, &t.start, t.seed, t.faults, &t.prefix, &t.steps)?;
-    let told = |part: &Part, all: &[(Rc<Event>, Value)]| {
+    let runs = match case {
+        Counterexample::Args(_) => Vec::new(),
+        Counterexample::Trace(t) => vec![replay(&ctx, &moves, &t.start, t.seed, t.faults, &t.prefix, &t.steps)?],
+        Counterexample::Pair(t) => {
+            let Pair { first, second, .. } = Pair::replay(&ctx, &moves, &t.start, t.seed, &t.prefix, &t.turns)?;
+            vec![first, second]
+        }
+    };
+    Ok(runs.into_iter().map(|run| told(run, &initial)).collect())
+}
+
+fn told(run: TraceRun, initial: &World) -> Retold {
+    let part = |part: &Part, all: &[(Rc<Event>, Value)]| {
         let of = |(choice, made, beside): (&Choice, std::ops::Range<usize>, &Beside)| {
             let (caused, first, by) = (choice.call().is_none(), made.start, beside.by);
             let steps = made.clone().zip(all.get(made).unwrap_or_default());
@@ -55,10 +67,10 @@ pub fn retold(program: &Checked, cfg: Config, law: LawId, t: &BrokenTrace) -> Re
         };
         part.turns().flat_map(of).collect::<Vec<_>>()
     };
-    let (before, mut steps) = (told(&run.before, &run.prefix), told(&run.after, &run.steps));
+    let (before, mut steps) = (part(&run.before, &run.prefix), part(&run.after, &run.steps));
     // Of several things that fell due on one way each has its own time.
     for (step, around) in steps.iter_mut().zip(run.worlds.windows(2)) {
         step.passed = around[1].now - around[0].now;
     }
-    Ok(Retold { before, steps, worlds: run.worlds, initial })
+    Retold { before, steps, worlds: run.worlds, initial: initial.clone() }
 }

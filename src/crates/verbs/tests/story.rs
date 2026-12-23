@@ -100,6 +100,27 @@ fn a_law_by_the_run_that_breaks_it() {
 
 /// Without a rule that places orders only a drawn world has one.
 #[test]
+fn a_law_over_two_traces_by_the_two_runs_that_break_it() {
+    let law = "
+        state n: Int = 0;
+        rule up() = { n = n + 1; }
+        rule read(by: 1..=1) -> Int = n;
+        law same(a: Trace[up | read], b: Trace[up | read]) =
+          a.steps.filter(it.event.is(read(_))).map(it.event) == b.steps.filter(it.event.is(read(_))).map(it.event)
+            implies a.steps.filter(it.event.is(read(_))).map(it.reply)
+              == b.steps.filter(it.event.is(read(_))).map(it.reply);";
+    let story = of("two-runs", law, "m.same");
+    let told: Vec<(&str, &str)> = story.lines.iter().map(|l| (l.word.as_str(), &*l.text)).collect();
+    let second = told.iter().position(|line| *line == ("given", "the same beginning a second time")).unwrap();
+    // One of them counts first, and both read.
+    let says = |run: &[(&str, &str)], what: &str| run.iter().any(|(_, text)| text.contains(what));
+    let (one, other) = (&told[..second], &told[second + 1..]);
+    let (more, less) = if says(one, "1") && one.len() > other.len() { (one, other) } else { (other, one) };
+    assert!(says(more, "it gives 1") && says(less, "it gives 0"), "{told:?}");
+    assert_eq!(story.diagram, None);
+}
+
+#[test]
 fn a_run_that_begins_in_a_drawn_world_says_so() {
     let (rest, _) = SHOP.split_once("rule place").unwrap();
     let text = format!("{rest}law none(t: Trace[refund]) = t.steps.all(s => s.before.orders.size == 0);\n");

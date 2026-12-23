@@ -90,6 +90,14 @@ pub struct Traces {
     pub(crate) refused_by: BTreeSet<String>,
     /// What came of the calls of each rule the law's trace names, in that order.
     pub calls: Vec<Calls>,
+    /// Of a law that compares two traces: all the above counts pairs of them, and this what only pairs have.
+    pub pairs: Option<Pairs>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pairs {
+    /// In how many a left side of `implies` in the law was true once the two had parted; `None` for a law without one.
+    pub met: Option<u32>,
 }
 
 /// What came of the calls of one rule.
@@ -134,6 +142,10 @@ impl Tally for Traces {
         self.lawful += later.lawful;
         self.faults += later.faults;
         self.refused_by.extend(later.refused_by);
+        self.pairs = match (self.pairs, later.pairs) {
+            (Some(a), Some(b)) => Some(Pairs { met: a.met.zip(b.met).map(|(a, b)| a + b) }),
+            (one, other) => one.or(other),
+        };
         let most = self.calls.len().max(later.calls.len());
         self.calls.resize(most, Calls::default());
         for (mine, more) in self.calls.iter_mut().zip(later.calls) {
@@ -161,8 +173,12 @@ impl std::fmt::Display for Evidence {
             Evidence::Example => write!(f, "example"),
             Evidence::Sampled(n) => write!(f, "sampled({n})"),
             Evidence::Traces(traces) => {
-                let Traces { judged, steps, lawful, .. } = traces;
-                write!(f, "sampled({judged} traces of up to {steps} steps, ")?;
+                let Traces { judged, steps, lawful, pairs, .. } = traces;
+                let of = if pairs.is_some() { "pairs of traces" } else { "traces" };
+                write!(f, "sampled({judged} {of} of up to {steps} steps, ")?;
+                if let Some(met) = pairs.and_then(|pairs| pairs.met) {
+                    write!(f, "the premise held of {met}, ")?;
+                }
                 let closed_by = traces.closed_by();
                 let faults = match traces.faults {
                     0 => String::new(),

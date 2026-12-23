@@ -17,7 +17,7 @@ use spec_lang_ir::*;
 use spec_lang_testing::{Check, Config, Counterexample, Evidence, Judged, Runner, Status, Table, retold};
 use spec_lang_types::Checked;
 use spec_lang_view::facts::Facts;
-use spec_lang_view::sequence::{test_sequence, trace_sequence};
+use spec_lang_view::sequence::test_sequence;
 pub use tell::reply;
 
 /// How a line goes on from the one before it.
@@ -123,12 +123,10 @@ fn story(program: &Checked, check: Check, judged: &Judged, config: Config) -> St
             let law = p.law(l);
             out.claims = claims(e, law);
             rules = law.trace().map(|(_, set)| set.rules.clone()).unwrap_or_default();
-            if let Some(Counterexample::Trace(t)) = judged.found.as_ref().map(|f| &f.case) {
-                match retold(program, config, l, t) {
-                    Ok(run) => {
-                        let told = run::told(p, l, &run, &t.others);
-                        (out.lines, out.diagram) = (told.lines, Some(trace_sequence(&told.trace).to_mermaid()));
-                    }
+            let case = judged.found.as_ref().map(|f| &f.case);
+            if let Some(case @ (Counterexample::Trace(_) | Counterexample::Pair(_))) = case {
+                match retold(program, config, l, case) {
+                    Ok(runs) => (out.lines, out.diagram) = run::lines(p, l, &runs, case),
                     Err(why) => {
                         let text = format!("the run that breaks it stops: {}", why.message);
                         out.lines.push(Line { depth: 0, word: Word::Then, text, step: None });
@@ -151,8 +149,9 @@ fn ends(judged: &Judged) -> String {
             Evidence::Example => "It holds.".into(),
             Evidence::Sampled(n) => format!("It held in all {n} runs that were tried. That is no proof."),
             Evidence::Traces(t) => {
+                let of = if t.pairs.is_some() { "pairs of runs" } else { "runs" };
                 format!(
-                    "It held in all {} runs of up to {} steps that were tried. That is no proof.",
+                    "It held in all {} {of} of up to {} steps that were tried. That is no proof.",
                     t.judged, t.steps
                 )
             }
@@ -165,7 +164,7 @@ fn ends(judged: &Judged) -> String {
     };
     let how = if c.status == Status::Blocked { "Nobody knows yet" } else { "It does not hold" };
     let from = match judged.found.as_ref().map(|f| &f.case) {
-        Some(Counterexample::Trace(t)) if t.start.is_some() => " Nobody looked whether calls lead to where it begins.",
+        Some(case) if case.drawn_start().is_some() => " Nobody looked whether calls lead to where it begins.",
         _ => "",
     };
     format!("{how}: {}{but}.{from}", d.message)
@@ -194,14 +193,15 @@ fn with(e: English<'_>, params: &[Param], case: &Case) -> Vec<String> {
 /// What a law says, of each step or each moment where it is written so. A law that speaks of a trace as a whole is shown
 /// as it is written.
 fn claims(e: English<'_>, law: &LawDecl) -> Vec<String> {
-    let named = law.params.iter().filter(|x| !matches!(x.ty, Ty::Trace(_)));
-    let mut out: Vec<String> = named.map(|x| format!("for {} {}", words(&x.name), e.any(&x.ty))).collect();
+    let mut out: Vec<String> = law.others().map(|x| format!("for {} {}", words(&x.name), e.any(&x.ty))).collect();
     let mut parts = vec![&law.body];
     while let Some(part) = parts.pop() {
         if let ExprKind::Binary(BinOp::And, a, b) = &part.kind {
             parts.extend([&**b, &**a]);
         } else {
-            out.push(each_moment(e, part).unwrap_or_else(|| english::quoted(e.p.snippet(part.span))));
+            // Of two runs it says which of them it means.
+            let each = each_moment(e, part).filter(|_| !law.is_of_pairs());
+            out.push(each.unwrap_or_else(|| english::quoted(e.p.snippet(part.span))));
         }
     }
     out

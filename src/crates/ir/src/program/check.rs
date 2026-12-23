@@ -55,8 +55,8 @@ impl Given {
 #[derive(Debug)]
 pub struct LawDecl {
     pub info: DeclInfo,
-    /// Every parameter; at most one has type [`Ty::Trace`]. Without one the law is checked on drawn values and one
-    /// world.
+    /// Every parameter; at most two have type [`Ty::Trace`], and those name the same rules. Without one the law is checked
+    /// on drawn values and one world.
     pub params: Vec<Param>,
     /// The world every trace starts from. Empty: any that the types, the flows and the laws allow.
     pub given: Vec<Given>,
@@ -64,11 +64,26 @@ pub struct LawDecl {
 }
 
 impl LawDecl {
-    /// The trace parameter's index and the rules it names.
+    /// The first trace parameter's index and the rules it names, which a second one names too.
     pub fn trace(&self) -> Option<(usize, &TraceSet)> {
-        self.params.iter().enumerate().find_map(|(i, p)| match &p.ty {
+        self.traces().next()
+    }
+
+    /// Every trace parameter's index and rules.
+    pub fn traces(&self) -> impl Iterator<Item = (usize, &TraceSet)> {
+        self.params.iter().enumerate().filter_map(|(i, p)| match &p.ty {
             Ty::Trace(set) => Some((i, set)),
             _ => None,
         })
+    }
+
+    /// Whether the law compares two runs, `a: Trace[..], b: Trace[..]`.
+    pub fn is_of_pairs(&self) -> bool {
+        self.traces().count() == 2
+    }
+
+    /// The parameters that are no trace.
+    pub fn others(&self) -> impl Iterator<Item = &Param> {
+        self.params.iter().filter(|p| !matches!(p.ty, Ty::Trace(_)))
     }
 }

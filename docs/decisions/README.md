@@ -14,3 +14,4 @@ One record per one-way door: what was chosen, what was rejected, when to reopen.
 - [010 A built-in prover, checked by a small kernel](010-built-in-prover.md)
 - [011 Writes name their entries](011-writes-name-their-entries.md)
 - [012 A kind is a template](012-a-kind-is-a-template.md)
+- [013 A law over two traces is searched](013-a-law-over-two-traces-is-searched.md)

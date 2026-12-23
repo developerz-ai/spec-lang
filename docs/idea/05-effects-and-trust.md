@@ -81,7 +81,7 @@ law isolated(a: Trace[bill | unpaid], b: Trace[bill | unpaid], o: Id[Org]) =
     implies seen(a, o).map(it.reply) == seen(b, o).map(it.reply);
 ```
 
-`isolated` is a run-pair claim: two histories that look the same to one organisation give it the same replies, whatever the others did. It is what `@tenant(org)` means; nobody writes it by hand, and it is not established by searching pairs of traces.
+`isolated` is a run-pair claim: two histories that look the same to one organisation give it the same replies, whatever the others did. It is what `@tenant(org)` means. The note is proven by the labels, in the steps below. The law is searched: `b` is `a` with a few calls left out, changed or added, and a leak is shown as the two runs and the reply that differs ([013](../decisions/013-a-law-over-two-traces-is-searched.md)). That refutes and never proves, so its evidence is `sampled`. A program without the note can write it, and beside the note it is a second opinion on the label check. A number made of everybody's rows, such as the next free one, breaks it, and rightly.
 
 | Step | Mechanism |
 |---|---|

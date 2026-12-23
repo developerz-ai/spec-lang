@@ -81,7 +81,8 @@ fn trace_of(prog: &Program, law: &LawDecl, traced: &[RuleId], state: StateId) ->
     rules.extend(writers(prog, &BTreeSet::from([state])).into_iter().filter(|r| !traced.contains(r)));
     if rules.len() == traced.len() {
         let (i, _) = law.trace()?;
-        return Some(prog.snippet(law.params[i].span).to_string());
+        let (_, traced) = prog.snippet(law.params[i].span).split_once(':')?;
+        return Some(format!("t:{traced}"));
     }
     let names: Option<Vec<String>> = rules.iter().map(|r| prog.name_in(law.info.module, DeclRef::Rule(*r))).collect();
     names.map(|names| format!("t: Trace[{}]", names.join(" | ")))

@@ -50,7 +50,8 @@ impl Point {
 /// The traces of `law` whose faults are planned: none where no task of it calls out.
 pub(crate) fn points(ctx: &Ctx<'_>, law: &Law<'_>) -> Vec<Point> {
     let mut out = Vec::new();
-    if !leads_out(ctx.prog, law) {
+    // Where two runs are compared, what goes wrong is drawn, for both.
+    if law.decl.is_of_pairs() || !leads_out(ctx.prog, law) {
         return out;
     }
     for scene in 0..SCENES {
@@ -101,7 +102,7 @@ fn follow(ctx: &Ctx<'_>, law: &Law<'_>, point: Point) -> Result<(TraceRun, Vec<b
     let mut it = traced(ctx, moves, &None, seed)?;
     let mut run = TraceRun { seed, faults: Some(point.plan), ..TraceRun::default() };
     if point.scene == 0 {
-        run.starts(&mut it);
+        run.starts(&mut it, moves);
     } else {
         run.is_led_to(ctx, &mut it, &mut rng, moves)?;
     }

@@ -1,4 +1,8 @@
+// A law compares two runs of the same rules, and no more than two.
 state n: Int = 0;
 rule up() = { n = n + 1; }
 rule down() = { n = n - 1; }
 law agree(a: Trace[up], b: Trace[down]) = a.states.size == b.states.size; //~ E-TYPE-MISMATCH
+law fewer(a: Trace[up | down], b: Trace[down]) = a.states.size == b.states.size; //~ E-TYPE-MISMATCH
+law three(a: Trace[up], b: Trace[up], c: Trace[up]) = a.states.size == b.states.size; //~ E-TYPE-MISMATCH
+law any_order(a: Trace[up | down], b: Trace[down | up]) = a.states.size > 0 and b.states.size > 0;

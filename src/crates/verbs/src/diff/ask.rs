@@ -436,7 +436,7 @@ pub(super) fn params_of(p: &Program, d: DeclRef) -> Option<&[Param]> {
 /// The parameters that somebody draws: all, and of a law all but its trace.
 pub(super) fn drawn_of(p: &Program, d: DeclRef) -> Option<Vec<&Param>> {
     match d {
-        DeclRef::Law(l) => Some(p.law(l).params.iter().filter(|x| !matches!(x.ty, Ty::Trace(_))).collect()),
+        DeclRef::Law(l) => Some(p.law(l).others().collect()),
         d => params_of(p, d).map(|all| all.iter().collect()),
     }
 }

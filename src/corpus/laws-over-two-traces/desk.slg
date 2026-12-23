@@ -1,0 +1,65 @@
+// A law that names two traces compares two runs from one start: `b` is `a` with a few calls left out, changed or
+// added. What it says is asked of both as far as they had come, and the premise counts from where they part.
+
+pub type Org = 1..=4;
+pub type No = 1..=9;
+type Ref(org: Org, no: No);
+
+state totals: Map[Ref, 1..=99];
+
+@guard(not (Ref(by, no: no) in totals) else Taken)
+rule bill(by: Org, no: No, total: 1..=99) = {
+  totals[Ref(by, no: no)] = total;
+}
+
+@guard(Ref(by, no: no) in totals else NotFound)
+rule pay(by: Org, no: No) = {
+  totals.remove(Ref(by, no: no));
+}
+
+rule open(by: Org) -> Int = totals.keys.filter(it.org == by).size;
+
+rule open_beside(by: Org) -> Int = totals.keys.filter(it.org != by).size;
+
+fn same_calls(a: Trace[bill | pay | open], b: Trace[bill | pay | open], o: Org) -> Bool =
+  a.steps.filter(it.event.by == o).map(it.event) == b.steps.filter(it.event.by == o).map(it.event);
+
+fn same_replies(a: Trace[bill | pay | open], b: Trace[bill | pay | open], o: Org) -> Bool =
+  a.steps.filter(it.event.by == o).map(it.reply) == b.steps.filter(it.event.by == o).map(it.reply);
+
+@why("two histories that look the same to one organisation give it the same replies")
+law isolated(a: Trace[bill | pay | open], b: Trace[bill | pay | open], o: Org) =
+  same_calls(a, b: b, o: o) implies same_replies(a, b: b, o: o);
+
+// False: how many the others have says what they did.
+law isolated_beside(
+  a: Trace[bill | pay | open_beside],
+  b: Trace[bill | pay | open_beside],
+  o: Org,
+) =
+  a.steps.filter(it.event.by == o).map(it.event)
+    == b.steps.filter(it.event.by == o).map(it.event) implies
+  a.steps.filter(it.event.by == o).map(it.reply) == b.steps.filter(it.event.by == o).map(it.reply);
+
+// The two begin in one world, whichever it is, and the order in which they name the rules is nothing.
+law one_start(a: Trace[bill | pay], b: Trace[pay | bill]) =
+  a.states.first.totals == b.states.first.totals;
+
+// False without a call: any two finite runs are two, those that did nothing too.
+law always_busy(a: Trace[bill], b: Trace[bill]) =
+  a.steps.size > 0 or b.steps.size > 0;
+
+// False: the second run does part from the first.
+law no_difference(a: Trace[bill], b: Trace[bill]) =
+  a.steps.map(it.event) == b.steps.map(it.event);
+
+test billed = {
+  bill(1, no: 1, total: 5);
+  bill(1, no: 1, total: 6) -> fail Taken;
+  open(1) -> 1;
+  open(2) -> 0;
+  open_beside(2) -> 1;
+  pay(2, no: 1) -> fail NotFound;
+  pay(1, no: 1);
+  open_beside(2) -> 0;
+}

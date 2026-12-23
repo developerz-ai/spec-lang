@@ -2,7 +2,7 @@
 
 use crate::pending::Pending;
 use crate::plan::Check;
-use crate::report::{Calls, CheckResult, Evidence, Traces};
+use crate::report::{Calls, CheckResult, Evidence, Pairs, Traces};
 use spec_lang_engine::watch::Took;
 use spec_lang_ir::Program;
 use spec_lang_wire::{Json, Object};
@@ -49,7 +49,7 @@ impl Seen {
     }
 
     pub fn json(&self) -> Object {
-        let Traces { judged, steps, lawful, faults, fair: _, refused_by, calls } = &self.traces;
+        let Traces { judged, steps, lawful, faults, fair: _, refused_by, calls, pairs } = &self.traces;
         let refused_by: Vec<Json> = refused_by.iter().map(|law| Json::from(law.as_str())).collect();
         let counted =
             Object::new().set("judged", *judged).set("steps", *steps).set("lawful", *lawful).set("faults", *faults);
@@ -57,6 +57,7 @@ impl Seen {
             |c: &Calls| -> Json { std::iter::once(&c.accepted).chain(&c.refused).map(|n| Json::from(*n)).collect() };
         let calls: Json = calls.iter().map(of_rule).collect();
         let counted = counted.set("refusedBy", refused_by).set("calls", calls);
+        let counted = counted.set_opt("pairs", pairs.map(|pairs| Object::new().set_opt("met", pairs.met)));
         let unmet: Vec<Json> = self.unmet.iter().map(|i| Json::from(*i)).collect();
         let took = vec![self.took.steps, self.took.longest];
         let seen = Object::new().set("traces", counted).set("unmet", unmet).set("vacuous", self.vacuous);
@@ -86,6 +87,13 @@ impl Seen {
             fair: false,
             refused_by: refused_by.collect::<Option<_>>()?,
             calls: calls.collect::<Option<_>>()?,
+            pairs: match traces.get("pairs") {
+                Some(pairs) => {
+                    let met = pairs.get("met").map(|met| u32::try_from(met.as_int()?).ok());
+                    Some(Pairs { met: if let Some(met) = met { Some(met?) } else { None } })
+                }
+                None => None,
+            },
         };
         let unmet = json.get("unmet")?.as_arr()?.iter().map(|i| i.as_int()?.try_into().ok());
         let vacuous = json.get("vacuous")?.as_bool()?;

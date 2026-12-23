@@ -1,53 +1,80 @@
 //! A counterexample of an earlier run, on the program as it is.
 
+use super::runs::{Runs, Script};
 use super::start::{Admitted, admits};
 use super::verdict::judge;
-use super::{Law, broken, never_allowed, shown};
-use crate::counterexample::{BrokenTrace, Counterexample, Ended};
+use super::{Law, Others, broken, never_allowed, shown};
+use crate::counterexample::{Counterexample, Ended};
 use crate::found::{Found, Since};
-use crate::report::Traces;
+use crate::report::{Pairs, Traces};
 use crate::scenario::Ctx;
-use crate::trace::{Choice, replay};
+use crate::trace::{Choice, Turn};
 use spec_lang_engine::{Interp, Value};
 use spec_lang_ir::*;
 use spec_lang_world::{Rng, Weight};
 
-/// What `found` shows of the law, and the one trace it was judged on. `None` when the law holds of it, or when it is
+/// What `found` shows of the law, and the one trace or pair it was judged on. `None` when the law holds of it, or when it is
 /// no trace of this law any more: a rule that is not traced, a value of another type, a start the laws rule out.
 pub(crate) fn again(ctx: &Ctx<'_>, l: LawId, found: Found, since: Since) -> Option<(Ended, Traces)> {
     let law = Law::new(ctx.prog, l)?;
-    let Counterexample::Trace(t) = found.case else { return None };
-    if !fits(ctx, &law, &t)? {
+    let case = Case::of(&law, found.case)?;
+    if !fits(ctx, &law, &case)? {
         return None;
     }
-    let run = replay(ctx, &law.moves, &t.start, t.seed, t.faults, &t.prefix, &t.steps).ok()?;
-    let broke = judge(ctx, &law, &run.trace(), &t.others)?;
-    if broke.how.weight() != Weight::Failed || never_allowed(&law, &run, &broke) {
+    let runs = Runs::replay(ctx, &law, &case.script).ok()?;
+    let broke = judge(ctx, &law, &runs.places(), &case.others)?;
+    if broke.how.weight() != Weight::Failed || never_allowed(&law, &runs, &broke) {
         return None;
     }
-    let traces = Traces::one(run.steps.len(), run.start.is_some());
+    let pairs = law.decl.is_of_pairs().then(Pairs::default);
+    let traces = Traces { pairs, ..Traces::one(runs.steps(), runs.first().start.is_some()) };
     let ended = match since {
-        Since::Nothing => shown(ctx, &law, run, t.others, &broke, found.how, found.from),
-        Since::Edits => broken(ctx, &law, run, t.others, found.how, found.from),
+        Since::Nothing => shown(ctx, &law, runs, case.others, &broke, found.how, found.from),
+        Since::Edits => broken(ctx, &law, runs, case.others, found.how, found.from),
     };
     Some((ended, traces))
 }
 
-fn fits(ctx: &Ctx<'_>, law: &Law<'_>, t: &BrokenTrace) -> Option<bool> {
+/// A counterexample as its runs are made again.
+struct Case {
+    script: Script,
+    others: Others,
+}
+
+impl Case {
+    /// `None` when it shows another number of traces than the law compares.
+    fn of(law: &Law<'_>, found: Counterexample) -> Option<Case> {
+        match found {
+            Counterexample::Trace(t) if !law.decl.is_of_pairs() => {
+                let turns = t.steps.into_iter().map(|c| Turn { first: Some(c), second: None }).collect();
+                let script = Script { start: t.start, seed: t.seed, faults: t.faults, prefix: t.prefix, turns };
+                Some(Case { script, others: t.others })
+            }
+            Counterexample::Pair(t) if law.decl.is_of_pairs() => {
+                let script = Script { start: t.start, seed: t.seed, faults: None, prefix: t.prefix, turns: t.turns };
+                Some(Case { script, others: t.others })
+            }
+            _ => None,
+        }
+    }
+}
+
+fn fits(ctx: &Ctx<'_>, law: &Law<'_>, case: &Case) -> Option<bool> {
     let p = ctx.prog;
     let mut it = ctx.interp().ok()?;
     let mut conform = |vs: &[&Value], tys: &[&Ty]| conforms(&mut it, vs, tys);
-    let mut calls = |choices: &[Choice], rules: &[RuleId]| {
-        choices.iter().filter_map(Choice::call).all(|e| {
+    let mut calls = |choices: &mut dyn Iterator<Item = &Choice>, rules: &[RuleId]| {
+        choices.filter_map(Choice::call).all(|e| {
             let Some(rule) = e.rule().filter(|r| rules.contains(r)) else { return false };
             let tys: Vec<&Ty> = p.rule(rule).params.iter().map(|q| &q.ty).collect();
             conform(&e.args.iter().collect::<Vec<_>>(), &tys)
         })
     };
-    let called = calls(&t.prefix, &law.moves.prefix) && calls(&t.steps, &law.moves.calls);
-    let others: Vec<&Value> = t.others.iter().map(|(_, v)| v).collect();
-    let asked: Vec<&Ty> = law.decl.params.iter().map(|q| &q.ty).filter(|ty| !matches!(ty, Ty::Trace(_))).collect();
-    let starts = match &t.start {
+    let mut made = case.script.turns.iter().flat_map(|t| t.first.iter().chain(&t.second));
+    let called = calls(&mut case.script.prefix.iter(), &law.moves.prefix) && calls(&mut made, &law.moves.calls);
+    let others: Vec<&Value> = case.others.iter().map(|(_, v)| v).collect();
+    let asked: Vec<&Ty> = law.decl.others().map(|q| &q.ty).collect();
+    let starts = match &case.script.start {
         None => true,
         Some(w) => {
             let tys: Vec<&Ty> = p.states.iter().map(|s| &s.ty).collect();

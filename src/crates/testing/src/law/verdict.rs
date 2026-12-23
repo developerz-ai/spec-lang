@@ -1,13 +1,13 @@
-//! What a law says of one trace, and the shortest prefix that breaks it.
+//! What a law says of its runs, and the shortest that break it.
 
+use super::runs::Places;
 use super::{Law, Others};
 use crate::scenario::{Ctx, halt_diag};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show;
-use spec_lang_engine::{Env, Halt, Halted, Interp, Trace, Value};
+use spec_lang_engine::{Env, Halt, Halted, Interp, Value};
 use spec_lang_ir::{LawDecl, Ty};
 use spec_lang_world::Weight;
-use std::rc::Rc;
 
 /// Why a law does not hold.
 #[derive(Clone, Debug)]
@@ -52,33 +52,36 @@ impl How {
     }
 }
 
-/// A prefix that breaks a law.
+/// The place where a law breaks.
 #[derive(Clone, Debug)]
 pub(super) struct Break {
-    /// How many steps it has.
+    /// Its number: of one run how many steps it has there, of two how many turns there were.
     pub(super) at: usize,
     pub(super) how: How,
 }
 
-/// The law on every prefix of the trace, the empty one included: a trace is any finite one. Of the prefixes that break
-/// it the heaviest is given, then the shortest. One that asks what comes after the trace is asked of all of it: what
-/// comes after a prefix was not watched, and such traces are drawn short and long.
-pub(super) fn judge(ctx: &Ctx<'_>, law: &Law<'_>, trace: &Trace, others: &Others) -> Option<Break> {
+/// The law on every prefix of the trace, the empty one included: a trace is any finite one. Two runs are asked about as
+/// far as they had come after each turn. Of the places that break it the heaviest is given, then the first.
+///
+/// One that asks what comes after the trace is asked of all of it: what comes after a prefix was not watched, and such
+/// traces are drawn short and long.
+///
+/// What is asked before two runs part is no case of a premise: anything is like itself.
+pub(super) fn judge(ctx: &Ctx<'_>, law: &Law<'_>, places: &Places, others: &Others) -> Option<Break> {
     if law.moves.ahead.is_some() {
-        let how = ask(ctx, law.decl, Value::Trace(Rc::new(trace.clone())), others)?;
-        return Some(Break { at: trace.steps.len(), how });
+        let at = places.last();
+        let how = ask(ctx, law.decl, &places.at(at), others)?;
+        return Some(Break { at, how });
     }
-    let prefix = |n: usize| Trace {
-        steps: trace.steps[..n].to_vec(),
-        states: trace.states[..=n].to_vec(),
-        tail: trace.tail.clone(),
+    let ask = |at| {
+        let asked = || ask(ctx, law.decl, &places.at(at), others);
+        if at < places.parted { ctx.watched.by.apart(asked) } else { asked() }
     };
-    let ask = |n| ask(ctx, law.decl, Value::Trace(Rc::new(prefix(n))), others);
-    if law.whole_decides && ask(trace.steps.len()).is_none() {
+    if law.whole_decides && ask(places.last()).is_none() {
         return None;
     }
     let mut found: Option<Break> = None;
-    for at in 0..=trace.steps.len() {
+    for at in 0..=places.last() {
         let Some(how) = ask(at) else { continue };
         if found.as_ref().is_none_or(|b| b.how.weight() < how.weight()) {
             found = Some(Break { at, how });
@@ -92,29 +95,26 @@ pub(super) fn judge(ctx: &Ctx<'_>, law: &Law<'_>, trace: &Trace, others: &Others
 
 /// Whether what comes after the trace was watched for as long as anybody looks, and neither shows nor rules out what the
 /// law asks of it.
-pub(super) fn is_open(ctx: &Ctx<'_>, law: &Law<'_>, trace: &Trace, others: &Others) -> bool {
-    matches!(answer(ctx, law.decl, Value::Trace(Rc::new(trace.clone())), others), Ok(None))
+pub(super) fn is_open(ctx: &Ctx<'_>, law: &Law<'_>, places: &Places, others: &Others) -> bool {
+    matches!(answer(ctx, law.decl, &places.at(places.last()), others), Ok(None))
 }
 
-/// Why the law does not hold of a trace, the other parameters fixed.
-pub(super) fn ask(ctx: &Ctx<'_>, law: &LawDecl, trace: Value, others: &Others) -> Option<How> {
-    match answer(ctx, law, trace, others) {
+/// Why the law does not hold of its traces, the other parameters fixed.
+pub(super) fn ask(ctx: &Ctx<'_>, law: &LawDecl, traces: &[Value], others: &Others) -> Option<How> {
+    match answer(ctx, law, traces, others) {
         Ok(answer) => how(ctx, law, answer?),
         Err(d) => Some(How::Stopped(d)),
     }
 }
 
-/// What the law says of a trace; `None` where the trace leaves it open.
-fn answer(ctx: &Ctx<'_>, law: &LawDecl, trace: Value, others: &Others) -> Result<Option<Halted<Value>>, Diag> {
+/// What the law says of its traces; `None` where they leave it open.
+fn answer(ctx: &Ctx<'_>, law: &LawDecl, traces: &[Value], others: &Others) -> Result<Option<Halted<Value>>, Diag> {
     let mut it = ctx.interp()?;
     let mut env = Env::default();
-    let mut others = others.iter();
+    let (mut traces, mut others) = (traces.iter(), others.iter());
     for p in &law.params {
-        if matches!(p.ty, Ty::Trace(_)) {
-            env.push(p.name, trace.clone());
-        } else if let Some((_, v)) = others.next() {
-            env.push(p.name, v.clone());
-        }
+        let given = if matches!(p.ty, Ty::Trace(_)) { traces.next() } else { others.next().map(|(_, v)| v) };
+        given.iter().for_each(|v| env.push(p.name, (*v).clone()));
     }
     Ok(match it.eval_in(&mut env, &law.body) {
         Err(Halt::Unknown) => None,

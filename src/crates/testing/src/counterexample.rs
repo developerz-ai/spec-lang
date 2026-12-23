@@ -4,7 +4,7 @@
 use crate::found::Found;
 use crate::pending::Pending;
 use crate::report::{CheckResult, Status};
-use crate::trace::{Choice, TraceRun};
+use crate::trace::{Choice, Turn};
 use spec_lang_diag::Diag;
 use spec_lang_engine::machine::faults::Planned;
 use spec_lang_engine::watch::Came;
@@ -27,6 +27,19 @@ pub enum Counterexample {
     Args(Vec<Value>),
     /// The trace of a law.
     Trace(BrokenTrace),
+    /// The two of a law that compares them.
+    Pair(BrokenPair),
+}
+
+impl Counterexample {
+    /// The drawn world its traces begin in, when they do not begin where calls lead.
+    pub fn drawn_start(&self) -> Option<&World> {
+        match self {
+            Counterexample::Args(_) => None,
+            Counterexample::Trace(t) => t.start.as_ref(),
+            Counterexample::Pair(t) => t.start.as_ref(),
+        }
+    }
 }
 
 /// A trace on which a law is false.
@@ -48,11 +61,19 @@ pub struct BrokenTrace {
     pub broke_at: usize,
 }
 
-impl BrokenTrace {
-    pub(crate) fn of(run: TraceRun, others: Vec<(String, Value)>, broke_at: usize) -> Self {
-        let (prefix, steps) = (run.before.choices().to_vec(), run.after.choices().to_vec());
-        BrokenTrace { seed: run.seed, faults: run.faults, start: run.start, prefix, steps, others, broke_at }
-    }
+/// Two traces from one start on which a law is false.
+#[derive(Clone, Debug)]
+pub struct BrokenPair {
+    /// As of a [`BrokenTrace`], for both.
+    pub start: Option<World>,
+    pub seed: u64,
+    pub prefix: Vec<Choice>,
+    /// What makes the traces, side by side.
+    pub turns: Vec<Turn>,
+    /// The law's other parameters.
+    pub others: Vec<(String, Value)>,
+    /// The fewest turns after which the law is false; 0: at the start.
+    pub broke_at: usize,
 }
 
 /// How a check ended, before it has its place in a report.

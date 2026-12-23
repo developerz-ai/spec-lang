@@ -202,8 +202,12 @@ pub fn looks_ahead(p: &Program, l: LawId) -> Vec<Option<&Expr>> {
     found
 }
 
-/// What a law asks of each step and of each state, when it asks nothing else and that does not mention the trace.
+/// What a law asks of each step and of each state, when it asks nothing else and that does not mention the trace. `None`
+/// for one that compares two runs, whatever it asks.
 pub fn asks_each<'p>(p: &'p Program, law: &'p LawDecl) -> Option<Vec<(Part, &'p Lambda)>> {
+    if law.is_of_pairs() {
+        return None;
+    }
     let trace = &law.params[law.trace()?.0].name;
     let mut asked = Vec::new();
     let mut parts = vec![&law.body];

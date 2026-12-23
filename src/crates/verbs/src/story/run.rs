@@ -5,17 +5,32 @@ use super::{Line, Word};
 use spec_lang_engine::display::show;
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::*;
-use spec_lang_testing::{Retold, RetoldStep};
-use spec_lang_view::sequence::{Trace, TraceReply, TraceStep};
+use spec_lang_testing::{Counterexample, Retold, RetoldStep};
+use spec_lang_view::sequence::{Trace, TraceReply, TraceStep, trace_sequence};
 use std::collections::BTreeSet;
 
-pub(super) struct Told {
-    pub(super) lines: Vec<Line>,
-    pub(super) trace: Trace,
+struct Told {
+    lines: Vec<Line>,
+    trace: Trace,
+}
+
+/// The runs that break `law` line by line, and a diagram of one. Two begin alike, so the second is told from there.
+pub(super) fn lines(p: &Program, law: LawId, runs: &[Retold], case: &Counterexample) -> (Vec<Line>, Option<String>) {
+    let others = match case {
+        Counterexample::Args(_) => &[][..],
+        Counterexample::Trace(t) => &t.others,
+        Counterexample::Pair(t) => &t.others,
+    };
+    let mut told = runs.iter().map(|run| told(p, law, run, others));
+    let Some(Told { mut lines, trace }) = told.next() else { return (Vec::new(), None) };
+    let Some(second) = told.next() else { return (lines, Some(trace_sequence(&trace).to_mermaid())) };
+    lines.push(Line { depth: 0, word: Word::Given, text: "the same beginning a second time".into(), step: None });
+    lines.extend(second.lines.into_iter().filter(|line| matches!(line.word, Word::When | Word::Then)));
+    (lines, None)
 }
 
 /// What a trace that starts at a drawn world finds as every program begins goes without saying.
-pub(super) fn told(p: &Program, law: LawId, run: &Retold, others: &[(String, Value)]) -> Told {
+fn told(p: &Program, law: LawId, run: &Retold, others: &[(String, Value)]) -> Told {
     let e = English::of(p);
     let info = &p.law(law).info;
     let mut lines = Vec::new();

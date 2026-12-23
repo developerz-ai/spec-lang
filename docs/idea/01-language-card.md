@@ -124,7 +124,7 @@ rule pay(id: Id[Account], n: Cents) = {
 10. On an exposed rule, `Missing` and a denied `@access` give the same `NotFound`, so existence does not leak. A direct call in a test sees `Missing`.
 11. The local disk, clock and device registers are part of the world; another machine or person is outside.
 
-**Traces.** `t.steps` gives `event`, `reply`, `at`, `before`, `after`; with one state in the module `it.before[k]` reads it, with several write `it.before.accounts[k]`. In a `law`, a failure on the left of `implies` makes that implication true. `event` is the call: `s.event.no` reads an argument, `s.event.is(board.clear())` matches one; `reply` is `Ok(v)` or `Err(e)`. A rule's name is also its event type, so `type Change = board.add | board.done;` names a set of events for `Trace[Change]`. `t.states` gives whole states, each with `at`. Liveness: `t.eventually(p)`, `t.within(5s, p)`; they assume fair scheduling and say so.
+**Traces.** `t.steps` gives `event`, `reply`, `at`, `before`, `after`; with one state in the module `it.before[k]` reads it, with several write `it.before.accounts[k]`. In a `law`, a failure on the left of `implies` makes that implication true. `event` is the call: `s.event.no` reads an argument, `s.event.is(board.clear())` matches one; `reply` is `Ok(v)` or `Err(e)`. A rule's name is also its event type, so `type Change = board.add | board.done;` names a set of events for `Trace[Change]`. `t.states` gives whole states, each with `at`. A law with two, `a: Trace[R], b: Trace[R]`, compares two runs of the same rules from one start: `b` is `a` with a few calls left out, changed or added. It is sampled, never proven. Liveness: `t.eventually(p)`, `t.within(5s, p)`; they assume fair scheduling and say so.
 
 ## Each remaining form, once
 

@@ -153,13 +153,13 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | **Tests** | | |
 | table, property, scenario, nested context | yes | f20-conditions-logic, f29-properties, f28-scenarios, f27-given-chains |
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
-| a `law` over two traces | refused | E-TYPE-MISMATCH/law-over-two-traces |
 | time that passes in a trace, `at` of a step; C++ refuses it | yes | world-clock, world-timers |
+| a `law` over two traces of the same rules; the engine runs it, the printers refuse it | yes | laws-over-two-traces |
 | `crash`, `net.drop`, `net.duplicate`, `tasks.drain`, `tasks.dead`; the engine runs them, the printers refuse them | yes | world-crash, world-retry |
 | faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine runs them, the printers refuse such a law | yes | world-faults |
 | `@given` on a law | refused | E-UNSUPPORTED/given-on-a-law |
 | `t.eventually`, `t.within`; `at` of a state of a trace; the engine runs them, the printers refuse them | yes | world-liveness |
-| `t.eventually` in a `fn`, or for something made of the steps | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index |
+| `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index, E-UNSUPPORTED/liveness-of-two-traces |
 | **Verbs** | | |
 | `test` | yes | spec-lang test |
 | `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |

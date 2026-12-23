@@ -8,7 +8,7 @@ use crate::scenario::Ctx;
 use crate::trace::TraceRun;
 use spec_lang_diag::Diag;
 use spec_lang_engine::{Value, World};
-use spec_lang_ir::{LawDecl, LawId, Ty};
+use spec_lang_ir::{LawDecl, LawId};
 use spec_lang_world::Rng;
 use spec_lang_world::draw::SETS;
 use std::collections::BTreeSet;
@@ -78,12 +78,12 @@ pub(super) fn lawful_world(
 pub(super) fn admits(ctx: &Ctx<'_>, law: &Law<'_>, world: &World, rng: &mut Rng) -> Result<Admitted, Diag> {
     let alone = TraceRun::at(world.clone());
     let mut breaks = None;
-    let still = Value::Trace(Rc::new(alone.trace()));
+    let still = [Value::Trace(Rc::new(alone.trace()))];
     for l in &law.starts_under {
         let asked = ctx.prog.law(*l);
         for _ in 0..sets(asked) {
             let others = other_params(ctx, asked, &alone, rng)?;
-            match ask(ctx, asked, still.clone(), &others) {
+            match ask(ctx, asked, &still, &others) {
                 None => {}
                 Some(How::False) => return Ok(Admitted::No(*l)),
                 Some(How::Stopped(_)) if *l == law.id && breaks.is_none() => breaks = Some(others),
@@ -96,13 +96,13 @@ pub(super) fn admits(ctx: &Ctx<'_>, law: &Law<'_>, world: &World, rng: &mut Rng)
 
 /// How many sets of its other parameters a law is asked with. Without any there is one way to ask.
 pub(super) fn sets(law: &LawDecl) -> usize {
-    if law.params.len() == 1 { 1 } else { SETS }
+    if law.others().next().is_none() { 1 } else { SETS }
 }
 
 /// One set of the parameters besides the trace, generated after it, all with one of its worlds in reach and the call
 /// that led there: what a law says of a user and an order it says of two that belong together.
 pub(super) fn other_params(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, rng: &mut Rng) -> Result<Others, Diag> {
-    if law.params.len() == 1 {
+    if law.others().next().is_none() {
         return Ok(Vec::new());
     }
     let at = usize::try_from(rng.below(run.worlds.len() as u64)).unwrap_or(0);
@@ -111,7 +111,7 @@ pub(super) fn other_params(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, rng: &m
     let mut draw = Draw::new(rng, Around { call, world: run.worlds.get(at) }, &ctx.shapes, &known);
     let mut it = ctx.interp()?;
     let mut out = Vec::new();
-    for p in law.params.iter().filter(|p| !matches!(p.ty, Ty::Trace(_))) {
+    for p in law.others() {
         out.push((p.name.to_string(), value(&mut it, &mut draw, &p.ty).map_err(|e| e.into_diag(p.span))?));
     }
     Ok(out)
@@ -121,8 +121,7 @@ pub(super) fn other_params(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, rng: &m
 pub(super) fn with_arguments(ctx: &Ctx<'_>, law: &LawDecl, mut set: Others, args: &[Value]) -> Others {
     let Ok(mut it) = ctx.interp() else { return set };
     let mut left: Vec<&Value> = args.iter().collect();
-    let asked = law.params.iter().filter(|p| !matches!(p.ty, Ty::Trace(_)));
-    for (p, (_, drawn)) in asked.zip(&mut set) {
+    for (p, (_, drawn)) in law.others().zip(&mut set) {
         if let Some(at) = left.iter().position(|v| matches!(it.conform_whole(v, &p.ty), Ok(None))) {
             *drawn = left.remove(at).clone();
         }

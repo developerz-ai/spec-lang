@@ -2,11 +2,16 @@
 //! of the traced rules, every argument generated from its parameter's type.
 //! What those calls cause happens too, in any order the language allows and between them: a run is a list of choices.
 
+mod pair;
+
 use crate::generate::{Draw, value};
 use crate::reach::Around;
 use crate::scenario::{Ctx, halt_diag};
 use crate::tail::tail;
+pub(crate) use pair::Pair;
+pub use pair::Turn;
 use spec_lang_diag::{Diag, Severity};
+use spec_lang_engine::display::show;
 use spec_lang_engine::machine::clock::Tie;
 use spec_lang_engine::machine::faults::{Planned, Wrong};
 use spec_lang_engine::machine::policy::{Outside, Policy, Timers};
@@ -14,8 +19,9 @@ use spec_lang_engine::world::RunState;
 use spec_lang_engine::{Event, Halted, Interp, Snapshot, Step, Tail, Trace, Value, World};
 use spec_lang_ir::laws::{called, looks_ahead, start_rules};
 use spec_lang_ir::*;
-use spec_lang_world::Rng;
 use spec_lang_world::choice::{self, Kind, Picks, View};
+use spec_lang_world::{Rng, seed_for};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// One thing that happens next, and the row of numbers that says which of several comes first while it does.
@@ -79,6 +85,27 @@ pub(crate) struct Beside {
     pub(crate) ties: Vec<Tie>,
     /// The calls to the outside that went wrong.
     pub(crate) wrong: Vec<Wrong>,
+    /// Where the numbers begin that it drew, when it drew some from a row of its own ([`Chances`]).
+    pub(crate) drew: Option<u64>,
+}
+
+/// The chance of two runs that are compared: a call draws from a row of its own, which is given by the call and by how
+/// many like it came before. So what one organisation is answered does not hang on what the others did.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Chances {
+    /// How often each call was made, as text.
+    made: BTreeMap<String, u64>,
+}
+
+impl Chances {
+    /// Where the numbers of `choice` begin in a world of `seed`.
+    fn of(&mut self, prog: &Program, seed: u64, choice: &Choice) -> u64 {
+        let Some(e) = choice.call() else { return choice.order };
+        let call = show(prog, &Value::Event(e.clone()));
+        let before = self.made.entry(call.clone()).or_default();
+        *before += 1;
+        seed_for(seed, &call, *before - 1)
+    }
 }
 
 impl Part {
@@ -134,6 +161,8 @@ pub(crate) struct TraceRun {
     pub(crate) tail: Tail,
     /// Why the call after the last step has no reply. The steps before it are a trace all the same.
     pub(crate) stopped: Option<Diag>,
+    /// From the start on, of a run that is compared with another.
+    pub(crate) chances: Option<Chances>,
 }
 
 impl TraceRun {
@@ -176,6 +205,10 @@ impl TraceRun {
     /// Does what `choice` says in `it`, and keeps the steps it made. `false`: it is not possible there.
     fn step(&mut self, ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: Choice) -> Result<bool, Diag> {
         let began = it.world.now;
+        let chance = self.chances.as_mut().map(|chances| chances.of(ctx.prog, self.seed, &choice));
+        if let Some(chance) = chance {
+            Rc::make_mut(&mut it.world.flight).drawn.entropy = chance;
+        }
         let done = perform(ctx, it, &choice);
         for r in it.machine.log.take().into_iter().flatten() {
             self.steps.push((Rc::new(r.event), r.reply));
@@ -184,8 +217,9 @@ impl TraceRun {
         it.machine.log = Some(Vec::new());
         let done = done?;
         if done {
+            let drew = chance.filter(|chance| it.world.flight.drawn.entropy != *chance);
             let (ties, wrong) = (std::mem::take(&mut it.machine.ties), std::mem::take(&mut it.machine.wrong));
-            self.after.did(choice, self.steps.len(), Beside { by: it.world.now - began, ties, wrong });
+            self.after.did(choice, self.steps.len(), Beside { by: it.world.now - began, ties, wrong, drew });
         }
         Ok(done)
     }
@@ -225,7 +259,7 @@ impl TraceRun {
             self.step(ctx, it, Choice::calls(e))?;
             self.settle(ctx, it, rng)?;
         }
-        self.starts(it);
+        self.starts(it, moves);
         Ok(())
     }
 
@@ -257,7 +291,7 @@ impl TraceRun {
 
     /// Take what happened so far as what led to the start, which is where `it` is. A delivery made before it does not
     /// come again after it: no step of the trace caused that one. From here on the outside may fail.
-    pub(crate) fn starts(&mut self, it: &mut Interp<'_>) {
+    pub(crate) fn starts(&mut self, it: &mut Interp<'_>, moves: &Moves) {
         let flight = Rc::make_mut(&mut it.world.flight);
         flight.again.clear();
         flight.queue.clear();
@@ -266,6 +300,7 @@ impl TraceRun {
         self.prefix = std::mem::take(&mut self.steps);
         self.before = std::mem::take(&mut self.after);
         self.worlds = vec![it.world.clone()];
+        self.chances = moves.by_call.then(Chances::default);
     }
 }
 
@@ -315,19 +350,24 @@ pub(crate) struct Moves {
     pub(crate) crash: bool,
     /// The law, where it asks what comes after the last step.
     pub(crate) ahead: Option<LawId>,
+    /// Each call draws from a row of its own.
+    by_call: bool,
 }
 
 impl Moves {
+    /// Those of the traces that `l` is judged on; `None` for a law without. What comes after one is watched where the law
+    /// asks for it.
+    pub(crate) fn of_law(prog: &Program, l: LawId) -> Option<Self> {
+        let (_, set) = prog.law(l).trace()?;
+        let ahead = (!looks_ahead(prog, l).is_empty()).then_some(l);
+        Some(Moves { ahead, by_call: prog.law(l).is_of_pairs() && prog.draws(), ..Moves::of(prog, set) })
+    }
+
     pub(crate) fn of(prog: &Program, set: &TraceSet) -> Self {
         let timers = prog.timers().into_iter().map(|(r, ..)| r).filter(|r| set.rules.contains(r)).collect();
         let (calls, prefix) = (called(prog, set), start_rules(prog, set));
         let crash = set.rules.contains(&prog.core.ids.crash);
-        Moves { calls, prefix, timers, timed: prog.is_timed(set), crash, ahead: None }
-    }
-
-    /// Those of the traces that `l` is judged on: what comes after one is watched where the law asks for it.
-    pub(crate) fn judged_by(self, prog: &Program, l: LawId) -> Self {
-        Moves { ahead: (!looks_ahead(prog, l).is_empty()).then_some(l), ..self }
+        Moves { calls, prefix, timers, timed: prog.is_timed(set), crash, ahead: None, by_call: false }
     }
 }
 
@@ -440,16 +480,29 @@ pub(crate) fn replay(
     prefix: &[Choice],
     choices: &[Choice],
 ) -> Result<TraceRun, Diag> {
+    let (mut run, mut it) = lead(ctx, moves, start, seed, faults, prefix)?;
+    for c in choices {
+        run.step(ctx, &mut it, c.clone())?;
+    }
+    run.look_ahead(ctx, &mut it, moves);
+    Ok(run)
+}
+
+/// A run that stands where its trace starts: in `start`, or where `prefix` leads.
+fn lead<'p>(
+    ctx: &Ctx<'p>,
+    moves: &Moves,
+    start: &Option<World>,
+    seed: u64,
+    faults: Option<Planned>,
+    prefix: &[Choice],
+) -> Result<(TraceRun, Interp<'p>), Diag> {
     let mut it = traced(ctx, moves, start, seed)?;
     let mut run = TraceRun { start: start.clone(), seed, faults, ..TraceRun::default() };
     for c in prefix {
         run.step(ctx, &mut it, c.clone())?;
     }
     run.settle(ctx, &mut it, &mut Rng::new(0))?;
-    run.starts(&mut it);
-    for c in choices {
-        run.step(ctx, &mut it, c.clone())?;
-    }
-    run.look_ahead(ctx, &mut it, moves);
-    Ok(run)
+    run.starts(&mut it, moves);
+    Ok((run, it))
 }

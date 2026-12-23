@@ -2,6 +2,7 @@
 //! `assert` of what the law asks of that step or state, so the test is red until the law holds of this run.
 
 use super::render::{lines, step_line};
+use super::runs::Runs;
 use super::{Law, Others};
 use crate::scenario::Ctx;
 use crate::trace::{Beside, Choice, Part, TraceRun};
@@ -14,20 +15,39 @@ use spec_lang_ir::*;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-/// Its text. What a test there cannot say is a comment in it.
-pub(super) fn test(ctx: &Ctx<'_>, law: &Law<'_>, run: &TraceRun, others: &Others) -> String {
+/// The test, or one for each of two runs. No test compares two of them, so both hold as the program is, and the law says
+/// that one of them should not.
+pub(super) fn tests(ctx: &Ctx<'_>, law: &Law<'_>, runs: &Runs, others: &Others) -> String {
+    let name = format!("{}_counterexample", law.decl.info.name);
+    match runs {
+        Runs::One(run) => test(ctx, law, run, run, others, &name),
+        Runs::Two(pair) => {
+            let [a, b] = law.names();
+            let of = |run, side: &str| test(ctx, law, &pair.first, run, others, &format!("{name}_{side}"));
+            let (first, second) = (of(&pair.first, a), of(&pair.second, b));
+            format!(
+                "// Both hold as the program is, and `{}` says that one should not.\n{first}\n\n{second}",
+                law.decl.info.name
+            )
+        }
+    }
+}
+
+/// The text of one, called `name`: what led to the start of `first`, then `run`. What a test there cannot say is a comment
+/// in it.
+fn test(ctx: &Ctx<'_>, law: &Law<'_>, first: &TraceRun, run: &TraceRun, others: &Others, name: &str) -> String {
     let (p, info) = (ctx.prog, &law.decl.info);
     let home = Home { p, module: info.module };
     let (mut given, mut body) = (Vec::new(), Vec::new());
-    if let Some(start) = &run.start {
-        let first = ctx.interp().map(|it| it.world).unwrap_or_default();
-        home.start(start, &first, &mut given, &mut body);
+    if let Some(start) = &first.start {
+        let initial = ctx.interp().map(|it| it.world).unwrap_or_default();
+        home.start(start, &initial, &mut given, &mut body);
     }
     if ctx.draws {
         // The test's own world would draw other numbers.
         body.push(format!("random.seed({});", run.seed));
     }
-    body.extend(home.lines(&run.before, &run.prefix));
+    body.extend(home.lines(&first.before, &first.prefix));
     body.push("// the trace starts here".to_string());
     let dropped = dropped(run);
     body.extend(dropped.clone());
@@ -61,7 +81,7 @@ pub(super) fn test(ctx: &Ctx<'_>, law: &Law<'_>, run: &TraceRun, others: &Others
     }
     let given = if given.is_empty() { String::new() } else { format!("@given(\n{}\n)\n", given.join("\n")) };
     let body: String = body.iter().map(|line| format!("  {line}\n")).collect();
-    format!("{given}test {}_counterexample = {{\n{body}}}", info.name)
+    format!("{given}test {name} = {{\n{body}}}")
 }
 
 /// What loses the calls of the run in a test: it can say so of the next ones, and only of those.

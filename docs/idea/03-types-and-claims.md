@@ -181,7 +181,7 @@ law kernel_half_shared(t: Trace[map | unmap], a: Asid, b: Asid, va: KernelPage) 
 
 ## Trace, run-pair and distribution claims
 
-A `law` whose parameter is a `Trace` quantifies over every reachable interleaving of the named rules. Faults are events like any other: `Trace[put | commit | crash]`. A law with **two** traces is a run-pair claim, which is how isolation and determinism are stated; `@tenant` and `@idempotent` are the named shorthands. A law over an eval set is a distribution claim. Worked cases: crash consistency in [04-evidence](04-evidence.md), tenant isolation and model output in [05-effects-and-trust](05-effects-and-trust.md).
+A `law` whose parameter is a `Trace` quantifies over every reachable interleaving of the named rules. Faults are events like any other: `Trace[put | commit | crash]`. A law with **two** traces is a run-pair claim, which is how isolation is stated: a search for two runs that break it, and never a proof ([013](../decisions/013-a-law-over-two-traces-is-searched.md)). `@tenant` and `@idempotent` are the named shorthands. A law over an eval set is a distribution claim. Worked cases: crash consistency in [04-evidence](04-evidence.md), tenant isolation and model output in [05-effects-and-trust](05-effects-and-trust.md).
 
 ## Written and inferred
 

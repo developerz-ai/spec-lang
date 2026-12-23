@@ -4,7 +4,7 @@ use crate::counterexample::Counterexample;
 use crate::plan::{Check, at_row};
 use crate::property::run_with;
 use crate::scenario::{Ctx, run_case};
-use crate::trace::{Moves, replay};
+use crate::trace::{Moves, Pair, replay};
 use crate::watched::Together;
 use spec_lang_types::Checked;
 use spec_lang_world::Config;
@@ -28,6 +28,10 @@ pub fn steps(program: &Checked, config: Config, check: Check, case: Option<&Coun
         (Check::Law(l), Some(Counterexample::Trace(t))) => {
             let moves = Moves::of(ctx.prog, ctx.prog.law(l).trace()?.1);
             drop(replay(&ctx, &moves, &t.start, t.seed, t.faults, &t.prefix, &t.steps));
+        }
+        (Check::Law(l), Some(Counterexample::Pair(t))) => {
+            let moves = Moves::of_law(ctx.prog, l)?;
+            drop(Pair::replay(&ctx, &moves, &t.start, t.seed, &t.prefix, &t.turns));
         }
         _ => return None,
     }

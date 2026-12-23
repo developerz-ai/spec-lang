@@ -1,0 +1,22 @@
+parse   ok       
+check   error    3 errors
+  error[E-TYPE-MISMATCH]: `a` traces `up` and `b` does not
+    --> <dir>/main.slg:5:25-5:39  in main.agree
+    |
+  5 | law agree(a: Trace[up], b: Trace[down]) = a.states.size == b.states.size; //~ E-TYPE-MISMATCH
+    |                         ^^^^^^^^^^^^^^
+     = expected b: Trace[up], found b: Trace[down]
+     = a law over two traces compares two runs of the same rules
+  error[E-TYPE-MISMATCH]: `a` traces `up` and `b` does not
+    --> <dir>/main.slg:6:32-6:46  in main.fewer
+    |
+  6 | law fewer(a: Trace[up | down], b: Trace[down]) = a.states.size == b.states.size; //~ E-TYPE-MISMATCH
+    |                                ^^^^^^^^^^^^^^
+     = expected b: Trace[up | down], found b: Trace[down]
+     = a law over two traces compares two runs of the same rules
+  error[E-TYPE-MISMATCH]: a law takes two `Trace[...]` parameters at most
+    --> <dir>/main.slg:7:39-7:51  in main.three
+    |
+  7 | law three(a: Trace[up], b: Trace[up], c: Trace[up]) = a.states.size == b.states.size; //~ E-TYPE-MISMATCH
+    |                                       ^^^^^^^^^^^^
+     = expected at most 2 trace parameters, found 3
