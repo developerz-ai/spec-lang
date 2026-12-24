@@ -92,7 +92,9 @@ bin/corpus --target cpp                # the judge
 ../bin/test emit-cpp                   # needs clang-format, cmake and c++
 ```
 
-`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the programs of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md): every digest is the model's, and past the first trace the evaluator's; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang. What `values`, `agree` and `world` print is built in one project, so its runtime is compiled once.
+One build at a time runs in a folder, and a second waits for its end: `bin/build.cmake`, which every script of a project calls, holds a lock of the system on `build.lock` for as long as it runs. Two at once would overwrite the precompiled header that the other's compilers are reading. `CMAKE_BUILD_PARALLEL_LEVEL` says how many compilers run; without it, as many as there are cores.
+
+`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the programs of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md): every digest is the model's, and past the first trace the evaluator's; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang; `tests/build.rs` starts two builds at once, ends one in the middle, and counts how many steps run beside each other. What `values`, `agree` and `world` print is built in one project, so its runtime is compiled once.
 
 ## Measured
 

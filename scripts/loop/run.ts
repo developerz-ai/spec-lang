@@ -1,6 +1,7 @@
 // From a save to the first error: the same mistakes in the to-do app as spec-lang and as four projects written by hand.
 // Usage: bin/loop --help. What is measured and what the numbers do not say: README.md.
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Tree } from "../gate/inputs.ts";
@@ -24,6 +25,8 @@ type Project = { from: string; ready: Step[]; after: Step[]; says: RegExp; env?:
 
 const COPIES = join(ROOT, "tmp/loop");
 const OUT = "pocs/todo-app/out";
+/** Without a number `make` starts a compiler for every file there is. */
+const JOBS = process.env.CMAKE_BUILD_PARALLEL_LEVEL || String(availableParallelism());
 const RUBY_TESTS = 'Dir["test/**/*_test.rb"].sort.each { |file| require File.expand_path(file) }';
 
 function projects(binary: string): Record<Side, Project> {
@@ -62,7 +65,7 @@ function projects(binary: string): Record<Side, Project> {
       from: `${OUT}/cpp`,
       ready: [["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Debug"]],
       after: [
-        ["cmake", "--build", "build", "--parallel"],
+        ["cmake", "--build", "build", "--parallel", JOBS],
         ["ctest", "--test-dir", "build", "--output-on-failure"],
       ],
       says: /error:|\*\*\*Failed/,

@@ -3,8 +3,7 @@
 # The gate: format, build with every warning an error, every test.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mapfile -t sources < <(find include src tests lib -name '*.hpp' -o -name '*.cpp' | sort)
-clang-format --dry-run --Werror "${sources[@]}"
+find include src tests lib \( -name '*.hpp' -o -name '*.cpp' \) -print0 | xargs -0 clang-format --dry-run --Werror
 bin/build
 # A test that opens a window needs a display: a virtual one is started when there is none.
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then

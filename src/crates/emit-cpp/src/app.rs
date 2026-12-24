@@ -663,10 +663,8 @@ const BUILD_SCRIPT: &str = "#!/usr/bin/env bash
 # Builds the app's executable and its tests into build/.
 set -euo pipefail
 cd \"$(dirname \"$0\")/..\"
-generator=()
-command -v ninja >/dev/null && generator=(-G Ninja)
-cmake -S . -B build \"${generator[@]}\" -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
+# Not by `exec`: when this script alone is ended, the build goes on and keeps its lock.
+cmake -P bin/build.cmake
 ";
 
 const CHECK_SCRIPT: &str = "#!/usr/bin/env bash
@@ -674,8 +672,7 @@ const CHECK_SCRIPT: &str = "#!/usr/bin/env bash
 # The gate: format, build with every warning an error, every test.
 set -euo pipefail
 cd \"$(dirname \"$0\")/..\"
-mapfile -t sources < <(find include src tests lib -name '*.hpp' -o -name '*.cpp' | sort)
-clang-format --dry-run --Werror \"${sources[@]}\"
+find include src tests lib \\( -name '*.hpp' -o -name '*.cpp' \\) -print0 | xargs -0 clang-format --dry-run --Werror
 bin/build
 # A test that opens a window needs a display: a virtual one is started when there is none.
 if [ -z \"${DISPLAY:-}\" ] && command -v xvfb-run >/dev/null; then
