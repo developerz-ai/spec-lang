@@ -1,0 +1,3 @@
+// A record is somebody's; a rule and a state are not.
+@tenant(org) //~ E-NOTE-PLACE
+rule open(org: Int) = {}

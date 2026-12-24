@@ -1,0 +1,84 @@
+// A board of several organisations as somebody would write it, with nothing in it for the check alone.
+type Role = Admin | Member;
+
+@tenant(org)
+type User(org: Id[Org], name: Text, role: Role = Member);
+
+@tenant(org)
+type Project(id: Id[Project], org: Id[Org], name: Text, archived: Bool = false);
+
+@tenant(org)
+type Issue(
+  id: Id[Issue],
+  org: Id[Org],
+  project: Id[Project],
+  title: Text,
+  author: Id[User],
+  assignee: Option[Id[User]] = none,
+  votes: Int = 0,
+);
+
+state users: Map[Id[User], User];
+state projects: Map[Id[Project], Project];
+state issues: Map[Id[Issue], Issue];
+
+fn admin(by: Id[User]) -> Bool = by in users and users[by].role == Admin;
+
+fn sees(by: Id[User], id: Id[Project]) -> Bool =
+  by in users and id in projects and projects[id].org == users[by].org;
+
+fn knows(who: Id[User], id: Id[Issue]) -> Bool =
+  who in users and id in issues and issues[id].org == users[who].org;
+
+@access(by in users)
+fn colleagues(by: Id[User]) -> List[Text] =
+  users.values.filter(it.org == users[by].org).sort(it.name).map(it.name);
+
+@access(by in users)
+fn board(by: Id[User]) -> Map[Id[Project], Int] = {
+  let me = users[by];
+  var out: Map[Id[Project], Int] = Map();
+  for p in projects.values.filter(it.org == me.org and not it.archived) {
+    out[p.id] = issues.values.filter(it.org == me.org and it.project == p.id).size;
+  }
+  return out;
+}
+
+@access(sees(by, id: project))
+@uses(users.read, projects.read, issues[Id.fresh()].write, random.read)
+rule open_issue(by: Id[User], project: Id[Project], title: Text) -> Id[Issue] = {
+  let id = Id.fresh();
+  issues[id] = Issue(id, org: projects[project].org, project: project, title: title, author: by);
+  return id;
+}
+
+@access(knows(by, id: id))
+@guard(who in users and users[who].org == users[by].org else NoColleague)
+@uses(users.read, issues[id].write)
+rule assign(by: Id[User], id: Id[Issue], who: Id[User]) -> Issue = {
+  issues[id].assignee = Some(who);
+  return issues[id];
+}
+
+@access(knows(by, id: id))
+@uses(issues[id].write)
+rule vote(by: Id[User], id: Id[Issue]) -> Int = {
+  issues[id].votes = issues[id].votes + 1;
+  return issues[id].votes;
+}
+
+@access(admin(by) and sees(by, id: id))
+@uses(projects[id].write, issues.write)
+rule archive(by: Id[User], id: Id[Project]) = {
+  projects[id].archived = true;
+  for i in issues.values.filter(it.project == id and it.org == projects[id].org) {
+    issues.remove(i.id);
+  }
+}
+
+@access(knows(by, id: id) and sees(by, id: issues[id].project))
+fn title_and_project(by: Id[User], id: Id[Issue]) -> Text = {
+  let issue = issues[id];
+  let project = projects[issue.project];
+  return "{project.name}: {issue.title}";
+}

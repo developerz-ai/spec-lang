@@ -1,0 +1,39 @@
+// What is made of a row of one goes into no row of another, and a row that changes hands takes all of it along.
+@tenant(owner)
+type Task(owner: Id[User], title: Text);
+
+@tenant(owner)
+type Copy(owner: Id[User], title: Text);
+
+state tasks: Map[Int, Task];
+state copies: Map[Int, Copy];
+
+@access(tasks[id].owner == by)
+@uses(tasks.read, copies.write)
+rule copy(by: Id[User], id: Int) = {
+  copies[id] = Copy(by, title: tasks[id].title);
+}
+
+@access(tasks[id].owner == by)
+@uses(tasks.read, copies.write)
+rule send(by: Id[User], id: Int, to: Id[User]) = {
+  copies[id] = Copy(to, title: tasks[id].title); //~ E-LABEL-FLOW
+}
+
+@access(tasks[id].owner == by)
+@uses(tasks.write)
+rule give(by: Id[User], id: Int, to: Id[User]) = {
+  tasks[id].owner = to; //~ E-LABEL-FLOW
+}
+
+@access(tasks[from].owner == by and tasks[to].owner == by)
+@uses(tasks.write)
+rule same(by: Id[User], from: Int, to: Int) = {
+  tasks[to].title = tasks[from].title;
+}
+
+@access(tasks[from].owner == by)
+@uses(tasks.write)
+rule other(by: Id[User], from: Int, to: Int) = {
+  tasks[to].title = tasks[from].title; //~ E-LABEL-FLOW
+}

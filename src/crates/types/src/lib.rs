@@ -17,6 +17,8 @@ mod oblige;
 mod offer;
 mod settle;
 mod solve;
+mod steps;
+mod tenants;
 mod text;
 mod ty;
 
@@ -55,6 +57,11 @@ pub fn infer_and_settle(prog: &mut Program) -> (Typed, Vec<Diag>) {
 /// The labels of every value of a program that types, and where one goes to a place that does not say its label.
 pub fn labels(prog: &Program, typed: &Typed) -> (Labels, Vec<Diag>) {
     labels::labels(prog, typed)
+}
+
+/// Where what is made of a row with `@tenant` goes to somebody it is not of, in a program that types.
+pub fn tenants(prog: &Program, typed: &Typed) -> Vec<Diag> {
+    tenants::tenants(prog, typed)
 }
 
 /// What typing learned, by expression.

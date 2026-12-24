@@ -84,6 +84,7 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     let mut labels = Labels::default();
     if errors.is_empty() {
         (labels, errors) = with_stack(|| spec_lang_types::labels(&prog, &typed));
+        errors.extend(with_stack(|| spec_lang_types::tenants(&prog, &typed)));
     }
     passed(Checked::new(prog, typed, labels), errors)
 }

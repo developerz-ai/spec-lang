@@ -1,0 +1,246 @@
+//! What is said of a row that goes too far, and the edit that leaves the rows of others out.
+
+use super::body::Walk;
+use super::caller::{Theirs, said};
+use super::flow::{Flow, Items, Whose, Why};
+use super::place::Sink;
+use super::term::Term;
+use spec_lang_diag::{Diag, Edit};
+use spec_lang_ir::{BinOp, DeclRef, Expr, ExprKind, Guard, LambdaBody, Program, StateId, TypeDef, TypeId};
+use spec_lang_syntax::Span;
+
+/// Where the source can leave rows out of a collection.
+#[derive(Clone, Debug)]
+pub(super) struct Mend {
+    decl: DeclRef,
+    from: StateId,
+    ty: TypeId,
+    items: Items,
+    /// Where text goes, and what a filter there calls an item; `None` where there is no filter yet.
+    at: Span,
+    asks: Option<Asks>,
+}
+
+#[derive(Clone, Debug)]
+struct Asks {
+    item: String,
+    /// What it asks needs brackets behind an `and`.
+    is_loose: bool,
+    end: Span,
+}
+
+impl Mend {
+    pub(super) fn behind(decl: DeclRef, from: StateId, ty: TypeId, items: Items, at: Span) -> Mend {
+        Mend { decl, from, ty, items, at: Span { lo: at.hi, ..at }, asks: None }
+    }
+
+    /// The same behind `at`, which gives `items`.
+    pub(super) fn of(&self, items: Items, at: Span) -> Mend {
+        Mend { items, at: Span { lo: at.hi, ..at }, ..self.clone() }
+    }
+
+    /// The same where a filter asks `p` already.
+    pub(super) fn asked(&self, p: &Expr, prog: &Program) -> Mend {
+        let ExprKind::Lambda(l) = &p.kind else { return self.clone() };
+        let l = prog.lambda(*l);
+        let (LambdaBody::Expr(body), [item]) = (&l.body, l.params.as_slice()) else { return self.clone() };
+        let is_loose = matches!(&body.kind, ExprKind::Binary(BinOp::Or | BinOp::Implies, ..));
+        let at = Span { hi: body.span.lo, ..body.span };
+        let end = Span { lo: body.span.hi, ..body.span };
+        Mend { at, asks: Some(Asks { item: item.to_string(), is_loose, end }), ..self.clone() }
+    }
+}
+
+impl<'p> Walk<'_, 'p> {
+    /// Rows of others are told to whoever called, by `what`.
+    pub(super) fn leaked(&mut self, wrong: &Flow, at: Span, what: &str) {
+        let Some((group, whose, why)) = wrong.rows().next() else { return };
+        let (p, answers) = (self.pass.p, self.pass.answers.get(&self.decl).cloned());
+        let theirs = answers.as_ref().and_then(|a| a.theirs(group));
+        if let Some(Theirs::Unsaid(found)) = theirs {
+            return self.unsaid(group, found);
+        }
+        let cause = (group, whose.clone());
+        if *whose != Whose::Any && self.said.contains(&cause) {
+            return;
+        }
+        let (row, name) = (&p.ty(why.ty).info.name, &p.info(self.decl).name);
+        let to = if theirs.is_some() { "`by`" } else { "somebody nobody knows" };
+        let which = match (whose, theirs) {
+            (_, None) => format!("rows of `{row}`"),
+            (Whose::Any, _) => format!("rows of any `{row}`"),
+            _ => format!("a row of `{row}` that is not known to be theirs"),
+        };
+        let d = Diag::error("E-LABEL-FLOW", at, format!("`{name}` tells {to} of {which}, by {what}"));
+        let mut d = self.with_path(d, why);
+        if let Some(theirs) = theirs
+            && let Some((does, edits)) = self.left_out(whose, why, theirs)
+        {
+            if self.offered.contains(&edits) {
+                return;
+            }
+            self.offered.push(edits.clone());
+            d = d.with_alternative(does, edits);
+        }
+        self.said.push(cause);
+        self.report(d);
+    }
+
+    /// Rows go to a place that does not say so.
+    pub(super) fn misplaced(&mut self, wrong: &Flow, sink: &Sink, at: Span, what: &str) {
+        let Some((_, whose, why)) = wrong.rows().next() else { return };
+        // That the row there is not known to be the caller's was said.
+        if let Sink::Tenant(of, Some(t)) = sink
+            && self.said.contains(&(*of, self.stand.facts.whose(t)))
+        {
+            return;
+        }
+        let row = &self.pass.p.ty(why.ty).info.name;
+        let which = if *whose == Whose::Any { format!("rows of any `{row}`") } else { format!("a row of `{row}`") };
+        let where_to = match sink {
+            Sink::Tenant(..) => "which is not known to be of the same",
+            Sink::Place(_) => "which does not say whose it is",
+        };
+        let d = Diag::error("E-LABEL-FLOW", at, format!("what is made of {which} goes to {what}, {where_to}"));
+        let d = self.with_path(d, why);
+        self.report(d);
+    }
+
+    fn with_path(&self, mut d: Diag, why: &Why) -> Diag {
+        for (at, how) in self.pass.steps.to(why.path) {
+            d = d.with_note(format!("{how} ({})", self.pass.p.location(at)));
+        }
+        d
+    }
+
+    fn report(&mut self, d: Diag) {
+        let d = d.with_decl(self.pass.p.qualified(self.pass.p.info(self.decl)));
+        // The body of a loop is read more than once, and what is wrong at a place is mended there.
+        if self.pass.errors.iter().all(|e| (e.span, e.code) != (d.span, d.code)) {
+            self.pass.errors.push(d);
+        }
+    }
+
+    /// Whose rows a caller may have is a question: nothing answers it, or `found` do.
+    fn unsaid(&mut self, group: super::Group, found: &[Term]) {
+        let p = self.pass.p;
+        let of = &self.pass.groups[group];
+        let d = p.ty(of.ty);
+        let Some(note) = d.tenant else { return };
+        let TypeDef::Record(fields) = &d.def else { return };
+        let field = &fields[note.field as usize];
+        let (row, name) = (&d.info.name, &p.info(self.decl).name);
+        let what = format!("whose rows of `{row}` the caller of `{name}` may have: nothing says it");
+        let several = format!("whose rows of `{row}` the caller of `{name}` may have: more than one place says it");
+        let what = if found.len() > 1 { several } else { what };
+        let mut out = Diag::error("E-OPEN", note.span, what);
+        let caller = self.caller().map(|t| said(p, t)).unwrap_or_default();
+        let gives = said(p, &field.ty);
+        for t in found {
+            let Some(theirs) = self.text(t) else { continue };
+            let f = format!("{}s_of", field.name);
+            let decl = format!("fn {f}(by: {caller}) -> Set[{gives}] = Set({theirs});\n\n");
+            let (before, end) =
+                (Span { hi: d.info.span.lo, ..d.info.span }, Span { lo: note.span.hi - 1, ..note.span });
+            let edits = vec![
+                Edit { span: before, text: decl },
+                Edit { span: Span { hi: end.lo, ..end }, text: format!(", of: {f}") },
+            ];
+            out = out.with_alternative(format!("those of `{theirs}`"), edits);
+        }
+        let form = format!(
+            "a `fn` says it: `@tenant({}, of: theirs)`, with `fn theirs(by: {caller}) -> Set[{gives}]`",
+            field.name
+        );
+        self.report(out.with_note(form));
+    }
+
+    fn caller(&self) -> Option<&'p spec_lang_ir::Ty> {
+        let p = self.pass.p;
+        let params = match self.decl {
+            DeclRef::Fn(f) => &p.func(f).params,
+            DeclRef::Rule(r) => &p.rule(r).params,
+            _ => return None,
+        };
+        params.iter().find(|x| x.name == "by").map(|x| &x.ty)
+    }
+
+    /// What leaves the rows out that are not `theirs`, and the edits that do.
+    fn left_out(&self, whose: &Whose, why: &Why, theirs: &Theirs) -> Option<(String, Vec<Edit>)> {
+        let p = self.pass.p;
+        let is_theirs = match theirs {
+            Theirs::One(t) => format!("== {}", self.text(t)?),
+            Theirs::In(t) => format!("in {}", self.text(t)?),
+            Theirs::Unsaid(_) => return None,
+        };
+        let one = if let Whose::One(t) = whose { self.text(t) } else { None };
+        if let (None, Some(mend)) = (&one, &why.mend) {
+            let (_, x) = *self.pass.of.get(&mend.ty)?;
+            let field = self.fields_of(mend.ty).get(x as usize)?.to_string();
+            if mend.decl != self.decl || !p.info(self.decl).wrote(mend.at) {
+                return None;
+            }
+            let item = mend.asks.as_ref().map_or("it", |a| a.item.as_str());
+            let of = match mend.items {
+                Items::Rows => format!("{item}.{field}"),
+                Items::Keys => format!("{}[{item}].{field}", p.state(mend.from).info.name),
+                Items::Entries => format!("{item}.value.{field}"),
+            };
+            let does = "only the rows of `by`".to_string();
+            let edits = match &mend.asks {
+                None => vec![Edit { span: mend.at, text: format!(".filter({of} {is_theirs})") }],
+                Some(a) if a.is_loose => vec![
+                    Edit { span: mend.at, text: format!("{of} {is_theirs} and (") },
+                    Edit { span: a.end, text: ")".into() },
+                ],
+                Some(_) => vec![Edit { span: mend.at, text: format!("{of} {is_theirs} and ") }],
+            };
+            return Some((does, edits));
+        }
+        let asks = format!("{} {is_theirs}", one?);
+        let (info, access): (_, &[Guard]) = match self.decl {
+            DeclRef::Fn(f) => (&p.func(f).info, &p.func(f).access),
+            DeclRef::Rule(r) => (&p.rule(r).info, &p.rule(r).access),
+            _ => return None,
+        };
+        let does = format!("only where `{asks}`");
+        let Some(first) = access.first() else {
+            let at = Span { hi: info.span.lo, ..info.span };
+            return Some((does, vec![Edit { span: at, text: format!("@access({asks})\n") }]));
+        };
+        let at = first.cond.span;
+        Some(match &first.cond.kind {
+            _ if !info.wrote(at) => return None,
+            ExprKind::Bool(true) => (does, vec![Edit { span: at, text: asks }]),
+            ExprKind::Binary(BinOp::Or | BinOp::Implies, ..) => {
+                let text = format!("{asks} and ({})", p.snippet(at));
+                (does, vec![Edit { span: at, text }])
+            }
+            _ => (does, vec![Edit { span: Span { hi: at.lo, ..at }, text: format!("{asks} and ") }]),
+        })
+    }
+
+    /// `t` as this declaration would write it where a call begins.
+    fn text(&self, t: &Term) -> Option<String> {
+        let p = self.pass.p;
+        Some(match t {
+            Term::Param(i) => {
+                let params = match self.decl {
+                    DeclRef::Fn(f) => &p.func(f).params,
+                    DeclRef::Rule(r) => &p.rule(r).params,
+                    _ => return None,
+                };
+                params.get(*i as usize)?.name.to_string()
+            }
+            Term::Const(c) => p.constant(*c).info.name.clone(),
+            Term::Row(s, 0, key) => format!("{}[{}]", p.state(*s).info.name, self.text(key)?),
+            Term::Whole(s, 0) => p.state(*s).info.name.clone(),
+            Term::Field(of, ty, i, 0) => format!("{}.{}", self.text(of)?, self.fields_of(*ty).get(*i as usize)?),
+            Term::Call(f, 0, args) => {
+                let args: Option<Vec<String>> = args.iter().map(|a| self.text(a)).collect();
+                format!("{}({})", p.func(*f).info.name, args?.join(", "))
+            }
+            _ => return None,
+        })
+    }
+}

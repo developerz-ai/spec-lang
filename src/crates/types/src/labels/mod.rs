@@ -23,9 +23,10 @@ mod pattern;
 mod place;
 
 use crate::Typed;
+use crate::steps::Steps;
 use crate::ty::Type;
 use body::Walk;
-use flow::{Flow, Steps};
+use flow::Flow;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{
     ConstId, DeclRef, EngineOp, FlowDecl, FnId, HandlerId, LabelSet, LawId, Param, PretendId, Program, RuleId, StateId,

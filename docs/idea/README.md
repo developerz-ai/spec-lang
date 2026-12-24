@@ -130,9 +130,9 @@ A fence in the colours of the language is a program in every page here: it check
 | `@access` on a `task`, asked at each start and call | yes | access-task |
 | `@memo(size: n)` on a `fn` that reads no state | yes | notes-memo |
 | `@assume` on anything else, `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-place |
-| `@pii` `@secret` `@tenant`, any note on a parameter or a field | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
 | `@pii` `@secret` on a type, a state, a field, a parameter; the reply of a rule may still have one | yes | types-labels, draws-of-labels |
-| `@tenant`; a note on a parameter of an `app` | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
+| `@tenant(x)`, `@tenant(x, of: f)` on a record or an `entity`: a check before anything runs, which refuses a row that goes to somebody else and offers the filter | yes | types-tenants |
+| a note on a parameter of an `app` | refused | E-UNSUPPORTED/note-on-parameter |
 | **Data** | | |
 | `Bool` `Int` `Text` `List` `Map` `Set` `Option`, tuples, ranges as values | yes | f04-int-edges, f11-list-access, f14-set, f15-map, f16-option-else, f21-tuples, f22-range-values |
 | construct, defaults, `.with`, `m[k] = v`, `m[k].f = v` | yes | f01-records, f15-map |

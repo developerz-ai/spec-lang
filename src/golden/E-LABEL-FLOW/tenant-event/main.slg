@@ -1,0 +1,43 @@
+// Whoever listens to an event is not told whose it is, unless it is given the row itself.
+@tenant(owner)
+type Note(owner: Id[User], text: Text);
+
+state notes: Map[Int, Note];
+state log: Map[Int, Note];
+state texts: List[Text];
+state heard: Int = 0;
+
+event told(text: Text);
+event kept(note: Note);
+event went(id: Int);
+
+@access(notes[id].owner == by)
+rule tells(by: Id[User], id: Int) = {
+  told.emit(notes[id].text); //~ E-LABEL-FLOW
+  kept.emit(notes[id]);      //~ E-LABEL-FLOW
+  went.emit(id);
+}
+
+// The number is the caller's; that it is sent hangs on a note.
+@access(notes[id].owner == by)
+rule sends(by: Id[User], id: Int) = {
+  if notes[id].text == "" { went.emit(id); } //~ E-LABEL-FLOW
+}
+
+@on(kept)
+@uses(log.write)
+rule keeps(note: Note) = {
+  log[log.size] = note; //~ E-LABEL-FLOW
+}
+
+@on(kept)
+@uses(texts.write)
+rule writes(note: Note) = {
+  texts.push(note.text);
+}
+
+@on(went)
+@uses(heard.write)
+rule counts() = {
+  heard = heard + 1;
+}

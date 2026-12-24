@@ -91,12 +91,12 @@ The caller is the `by` of the call under way, or, where that names none, of the 
 |---|---|---|
 | question | where may this data flow | who may make this call |
 | kind of claim | run-pair (no interference between tenants) | value claim checked at run time |
-| checked | by label typing, before running | at step 3, every call |
+| checked | by label typing, before running; nothing at run time | at step 3, every call |
 | best evidence | `proven`, with transfer to the backend | `proven` that the check runs; whether the predicate is the right one is tests and laws |
-| can `admin -> all` cross it | no: `all` means all rows of the caller's tenant | not applicable |
+| can `admin -> all` cross it | no: a reply with a row of another tenant is refused before anything runs | not applicable |
 | way out | a listed declassification | another clause |
 
-They compose: tenancy narrows the store to the caller's tenant, then access decides inside it.
+They compose: access decides at run time who may do what with a row, and tenancy refuses the program in which a row of one tenant could reach another, whatever the access says. Neither stands in for the other: the filter that the `@access` of a state puts before a `fn` is no reason for the tenancy check, since a rule with the same line reads every row ([018](../decisions/018-a-tenant-is-checked-never-filtered.md)).
 
 ## Moves: flow `by:`
 
@@ -155,6 +155,17 @@ Each item is covered by parity tests ([11-backends-and-parity](11-backends-and-p
 
 ## A worked module
 
+<!-- slg
+type Kind = Person | Agent(owner: Id[User]) | Key(owner: Id[User]);
+type User(id: Id[User], org: Id[Org], kind: Kind, admin: Bool = false);
+state users: Map[Id[User], User];
+
+fn member(by: Id[User]) -> Bool = by in users;
+fn admin(by: Id[User]) -> Bool = member(by) and users[by].admin;
+fn person(by: Id[User]) -> Bool = member(by) and users[by].kind == Person;
+fn acts_for(by: Id[User], u: Id[User]) -> Bool =
+  by == u or users[by].kind.is(Agent(u)) or users[by].kind.is(Key(u));
+-->
 ```slg
 use web;
 
@@ -182,22 +193,23 @@ entity Doc(
 flow DocLife(at: Doc.status);
 
 @uses(Doc[id].write)
-@access(acts_for(by, Doc[id].owner))
+@access(Doc[id].org == users[by].org and acts_for(by, Doc[id].owner))
 pub rule publish(by: Id[User], id: Id[Doc]) = { Doc[id].status = Published; }
 
 @uses(Doc[id].write)
-@access(acts_for(by, Doc[id].owner) or admin(by))
+@access(Doc[id].org == users[by].org and (acts_for(by, Doc[id].owner) or admin(by)))
 pub rule archive(by: Id[User], id: Id[Doc]) = { Doc[id].status = Archived; }
 
 @why("handing out access is done in person, never by a key or an agent")
 @uses(Doc[id].write)
-@access(Doc[id].owner == by and person(by))
+@access(Doc[id].org == users[by].org and Doc[id].owner == by and person(by))
 @guard(member(to) else NoSuchUser)
 pub rule share(by: Id[User], id: Id[Doc], to: Id[User]) = { Doc[id].readers.insert(to); }
 
 @uses(Doc.read)
 @access(member(by))
-pub query visible(by: Id[User]) -> List[Doc] = Doc.values.filter(it.status != Archived).sort(it.title);
+pub query visible(by: Id[User]) -> List[Doc] =
+  Doc.values.filter(it.org == users[by].org and it.status != Archived).sort(it.title);
 
 const ana: Id[User] = Id(1);
 const bot: Id[User] = Id(2);
@@ -234,7 +246,7 @@ law only_readers_see(t: Trace[share | publish | visible], by: Id[User]) =
 | `archive(ana, d1)` fails `Forbidden` | Ana passes the rule's access; the `Published -> Archived` edge needs `admin` |
 | the 365-day edge | no caller, no access; it is a deadline of the flow |
 
-What the author did not write: a route guard, a query filter, a serializer field list, a policy file, a tool manifest, or a test helper that logs in.
+What the author did not write: a route guard, the filter by readers, a serializer field list, a policy file, a tool manifest, or a test helper that logs in.
 
 ## Evidence
 

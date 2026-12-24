@@ -360,12 +360,13 @@ pub fn types_of(p: &Program, d: DeclRef) -> Vec<&Ty> {
 /// Every expression `d` holds, but the claims of its types and the steps of a test's body.
 pub fn exprs_of(p: &Program, d: DeclRef) -> Vec<&Expr> {
     let info = p.info(d);
-    let mut out: Vec<&Expr> = info.labels.iter().filter_map(label).collect();
-    out.extend(info.words.iter().flat_map(NoteUse::exprs));
+    let mut out: Vec<&Expr> = info.words.iter().flat_map(NoteUse::exprs).collect();
     match d {
         DeclRef::Type(t) => match &p.ty(t).def {
-            TypeDef::Record(fields) => fields.iter().for_each(|f| field(f, &mut out)),
-            TypeDef::Sum(variants) => variants.iter().flat_map(|v| &v.fields).for_each(|f| field(f, &mut out)),
+            TypeDef::Record(fields) => out.extend(fields.iter().filter_map(|f| f.default.as_ref())),
+            TypeDef::Sum(variants) => {
+                out.extend(variants.iter().flat_map(|v| &v.fields).filter_map(|f| f.default.as_ref()));
+            }
             TypeDef::Alias(_) | TypeDef::Rules(_) => {}
         },
         DeclRef::Const(c) => out.push(&p.constant(c).value),
@@ -431,24 +432,8 @@ fn guard(g: &Guard) -> impl Iterator<Item = &Expr> {
     std::iter::once(&g.cond).chain(g.error.args.iter().flatten())
 }
 
-/// The expression a label holds.
-pub(crate) fn label(l: &Label) -> Option<&Expr> {
-    match l {
-        Label::Tenant(of) => of.as_ref(),
-        Label::Pii | Label::Secret | Label::Readers(_) => None,
-    }
-}
-
-fn field<'a>(f: &'a Field, out: &mut Vec<&'a Expr>) {
-    out.extend(&f.default);
-    out.extend(f.labels.iter().filter_map(label));
-}
-
 fn params<'a>(params: &'a [Param], out: &mut Vec<&'a Expr>) {
-    for x in params {
-        out.extend(&x.default);
-        out.extend(x.labels.iter().filter_map(label));
-    }
+    out.extend(params.iter().filter_map(|x| x.default.as_ref()));
 }
 
 fn givens<'a>(given: &'a [Given], out: &mut Vec<&'a Expr>) {

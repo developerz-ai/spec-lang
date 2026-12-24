@@ -57,6 +57,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f28-scenarios` | 5 | `call;`, `call -> value;`, `call -> fail E;` for guards, `fail`, `Missing`, `Uneven`, `DivByZero` |
 | `f29-properties` | 14 | generation from every type form, early return, a fresh world per run, `@given` and `@cases` on a test |
 | `f30-laws-traces` | 15 | `t.states`, `t.steps` with `before after event reply`, `s.event.n`, `s.event.is(rule(..))`, event sets, a law parameter |
+| `types-tenants` | 6 | `@tenant` changes nothing that runs: a filter and an `@access` by the caller, by the caller's own row and by a set, through a loop, a `fn`, a rule and a lent place; two histories that look alike to one organisation give it the same replies |
 | `laws-over-two-traces` | 7 (4 fail) | a law that compares two runs: what each organisation is told hangs on its own calls alone; a count of the others' is found out; one start for both, the empty pair asked too, and the second run does part from the first; a call that ends in an error is one of the law |
 | `laws-over-two-traces-that-draw` | 4 (1 fail) | the numbers a call draws and the ids it makes are the same in both runs, whatever was called before it, and no two ids are one |
 | `laws-over-values` | 16 (5 fail, 2 blocked) | a law without a `Trace`: its values are drawn as those of a property are; false in one run of many, without an answer, at a hole, at a `foreign` body, and without a parameter |

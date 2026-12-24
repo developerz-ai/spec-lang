@@ -1,0 +1,38 @@
+// A row leaves with the reply of whatever takes `by`: a rule, a `fn` it calls, a part of the row, and whether there is one.
+@tenant(owner)
+type Note(owner: Id[User], text: Text, seen: Bool = false);
+
+state notes: Map[Int, Note];
+
+fn text_of(id: Int) -> Text = notes[id].text;
+
+@uses(notes.write)
+rule read(by: Id[User], id: Int) -> Text = {
+  notes[id].seen = true; //~ E-LABEL-FLOW
+  return notes[id].text;
+}
+
+rule by_way(by: Id[User], id: Int) -> Text = text_of(id); //~ E-LABEL-FLOW
+
+fn is_there(by: Id[User], id: Int) -> Bool = id in notes; //~ E-LABEL-FLOW
+
+fn text_or(by: Id[User], id: Int) -> Text = notes[id].text else "none"; //~ E-LABEL-FLOW
+
+fn first(by: Id[User], id: Int) -> Text = {
+  let note = notes.get(id);
+  return match note { //~ E-LABEL-FLOW
+    Some(n) => if n.owner == by then n.text else "";
+    none => "";
+  }
+}
+
+// One that asks first gives the same for a note of somebody else as for none.
+@access(notes[id].owner == by)
+@uses(notes.write)
+rule reads(by: Id[User], id: Int) -> Text = {
+  notes[id].seen = true;
+  return text_of(id);
+}
+
+fn asks(by: Id[User], id: Int) -> Text =
+  if id in notes and notes[id].owner == by then notes[id].text else "none";

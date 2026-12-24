@@ -31,6 +31,7 @@ test one_is_pinned = {
 | `@access(owner -> all)` on an entity | whoever is not the `owner` of a row finds none to write there: `Missing` |
 | `@unique(book, no)` on an entity | a law: no two rows are alike in all of these fields, whichever rule wrote them. It refuses nothing: a rule that could break it needs a `@guard` |
 | `@append` on an entity | a law: a row that is there stays as it is, whichever rule comes |
+| `@tenant(owner)` on an entity | what is made of a row goes to its `owner` alone, or the program is refused: a query without `it.owner == by` is offered it ([018](../../docs/decisions/018-a-tenant-is-checked-never-filtered.md)) |
 | `@index(a, b, c)` on an entity, `@live` on a query | said for a store and for a page, up to three fields; what a program does is the same without them |
 
 Rows change by the rules of the module that declares the entity, and by nothing else; another module can read them. Every entity brings two laws: `add` makes one row more and changes none that is there, and each row has the id it stands under. A request from outside comes by a trigger of [`http`](../http/README.md), and who may do what is the `@access` of a rule.
@@ -99,6 +100,6 @@ A page that hides a button protects nothing: a client can send any act of the ty
 
 - The two laws that every entity has run `add` alone. What a module's own rules do to the rows is for its own laws, for `@append` and for `@unique`.
 - `add` takes the fields as its parameters, so a field cannot have the name of something else in its module (`E-NAME-SHADOW`).
-- `@tenant` and `@cascade` on an entity, and cursors for `@page`, of [29](../../docs/idea/29-first-vocabularies.md#web) are not here.
+- `@cascade` on an entity, and cursors for `@page`, of [29](../../docs/idea/29-first-vocabularies.md#web) are not here.
 - No database stands behind it: the rows are a state of the program. No browser shows a page, nobody types into a form, and no session is there: a test says who pressed.
 - A page may take `by` without an `@access`: what it shows is what its queries give. With one, `@access(by == ana)`, it is `NotFound` for everybody else.

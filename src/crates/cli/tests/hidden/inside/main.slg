@@ -22,12 +22,12 @@ state codes: List[Int];
 state ways: List[Way];
 state by_key: Map[Secret, Int];
 
-fn mark(n: Int) -> Secret = ["zz", "qq{n}"].join("");
+fn mark(n: Int) -> Secret = ["zz", "qq{n}", "{7919 * 7919}"].join("");
 
 @pii
 type Who = Text;
 
-fn who(n: Int) -> Who = ["zz", "qq{n}"].join("");
+fn who(n: Int) -> Who = ["zz", "qq{n}", "{7919 * 7919}"].join("");
 fn code() -> Code = 7919 * 7919;
 fn user(n: Int) -> User = User(who(n), key: mark(n), no: n);
 fn key_of(u: User) -> Text = u.key;
@@ -196,12 +196,40 @@ law l_users(t: Trace[fill | set]) =
 law l_reply(t: Trace[fill | set], u: User) =
   t.steps.all(s => s.after.users.size < 2 or u.key == "");
 
-// Green for as long as nothing without a label is drawn from what has one, or near it: a failure would show it.
+// Green for as long as nothing without a label is drawn from what has one, or near it: a failure would show it. The digits
+// are in every text with a label, and no chance makes them of what stands in this file.
+fn is_plain(t: Text) -> Bool = not t.contains("{7919 * 7919}".take(7));
+fn is_far(n: Int) -> Bool = n < 7919 * 7919 - 9 or n > 7919 * 7919 + 9;
+
 law l_drawn(t: Trace[fill], x: Text) =
-  not x.contains(["zz", "qq"].join(""));
+  is_plain(x);
 
 law l_near(t: Trace[fill], n: Int) =
-  n < 7919 * 7919 - 9 or n > 7919 * 7919 + 9;
+  is_far(n);
+
+// The same of an argument in a trace, of a property beside a constant, and of the second of two runs.
+const spare: Secret = mark(9);
+const count: Code = code();
+
+state notes: Set[Text];
+state marks: Set[Int];
+
+@uses(notes.write, marks.write)
+rule jot(text: Text, no: Int) = {
+  notes.insert(text);
+  marks.insert(no);
+}
+
+law l_argument(t: Trace[fill | jot]) =
+  t.states.all(s => s.notes.all(is_plain(it)) and s.marks.all(is_far(it)));
+
+test p_beside(t: Text, n: Int, u: User) = {
+  assert spare == spare and count == count and u.no == u.no;
+  assert is_plain(t) and is_far(n) and is_far(u.no);
+}
+
+law l_second(a: Trace[fill | jot], b: Trace[fill | jot], t: Text) =
+  is_plain(t) and b.states.all(s => s.notes.all(is_plain(it)));
 
 type Even = Int where self mod 2 == 0;
 type Pos = 0..=9;

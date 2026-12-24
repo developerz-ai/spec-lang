@@ -1,0 +1,53 @@
+// Through a `fn`, a rule, a lent place and a variable a row is still of whoever it is of.
+@tenant(owner)
+type Task(owner: Id[User], title: Text, note: Text = "");
+
+state tasks: Map[Int, Task];
+
+fn owns(who: Id[User], id: Int) -> Bool = tasks[id].owner == who;
+
+fn those_of(who: Id[User]) -> List[Task] = tasks.values.filter(it.owner == who);
+
+fn finished(t: Task) -> Task = t.with(note: "done");
+
+@uses(tasks.write)
+rule put(id: Int, title: Text) = {
+  tasks[id].title = title;
+}
+
+rule note(into: mut Text, text: Text) = {
+  into = text;
+}
+
+@access(owns(by, id: id))
+@uses(tasks.write)
+rule finish(by: Id[User], id: Int) -> Task = {
+  tasks[id] = finished(tasks[id]);
+  return tasks[id];
+}
+
+fn mine(by: Id[User]) -> List[Text] = {
+  let all = those_of(by);
+  return all.map(it.title);
+}
+
+fn theirs(by: Id[User], who: Id[User]) -> List[Task] = those_of(who); //~ E-LABEL-FLOW
+
+@access(owns(by, id: from))
+@uses(tasks.write)
+rule puts(by: Id[User], from: Int, id: Int) = {
+  put(id, title: tasks[from].title); //~ E-LABEL-FLOW
+}
+
+@access(owns(by, id: from) and owns(by, id: id))
+@uses(tasks.write)
+rule lends(by: Id[User], from: Int, id: Int) = {
+  put(id, title: tasks[from].title);
+  note(mut tasks[id].note, text: tasks[from].title);
+}
+
+@access(owns(by, id: from))
+@uses(tasks.write)
+rule lends_away(by: Id[User], from: Int, id: Int) = {
+  note(mut tasks[id].note, text: tasks[from].title); //~ E-LABEL-FLOW
+}

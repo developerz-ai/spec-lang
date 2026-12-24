@@ -1,6 +1,4 @@
 docs/idea/01-language-card.md 1
-docs/idea/05-effects-and-trust.md 1
 docs/idea/23-memory-concurrency-distribution.md 2
 docs/idea/27-authorization.md 1
-docs/idea/29-first-vocabularies.md 1
 docs/idea/33-data-structures-and-algorithms.md 1

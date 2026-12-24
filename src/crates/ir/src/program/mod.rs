@@ -566,7 +566,7 @@ pub struct DeclInfo {
     pub uses_span: Option<Span>,
     /// `@assume("reason")`.
     pub assume: Option<Assume>,
-    /// `@pii @secret @tenant(x)` on the declaration.
+    /// `@pii @secret` on the declaration.
     pub labels: Vec<Label>,
     /// `@place(client)`.
     pub place: Option<Placed>,

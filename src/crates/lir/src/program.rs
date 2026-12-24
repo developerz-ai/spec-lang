@@ -242,7 +242,6 @@ pub struct Info {
 pub enum LabelKind {
     Pii,
     Secret,
-    Tenant,
     Readers,
 }
 
@@ -269,7 +268,6 @@ impl LabelKind {
         match self {
             LabelKind::Pii => "pii",
             LabelKind::Secret => "secret",
-            LabelKind::Tenant => "tenant",
             LabelKind::Readers => "readers",
         }
     }

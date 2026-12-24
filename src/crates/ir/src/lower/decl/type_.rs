@@ -23,17 +23,27 @@ pub(crate) fn add_core(prog: &mut Program) {
     let field = |name: &str| Field { name: name.into(), ty: Ty::Unit, default: None, labels: Vec::new(), span };
     let some = Variant { name: "Some".into(), fields: vec![field("value")], span };
     let none = Variant { name: "none".into(), fields: Vec::new(), span };
-    prog.types.push(TypeDecl { info: info("Option"), generics: Vec::new(), def: TypeDef::Sum(vec![some, none]) });
+    prog.types.push(TypeDecl {
+        info: info("Option"),
+        generics: Vec::new(),
+        def: TypeDef::Sum(vec![some, none]),
+        tenant: None,
+    });
     prog.option_type = TypeId(0);
     let ok = Variant { name: "Ok".into(), fields: vec![field("value")], span };
     let err = Variant { name: "Err".into(), fields: vec![field("error")], span };
-    prog.types.push(TypeDecl { info: info("Result"), generics: Vec::new(), def: TypeDef::Sum(vec![ok, err]) });
+    prog.types.push(TypeDecl {
+        info: info("Result"),
+        generics: Vec::new(),
+        def: TypeDef::Sum(vec![ok, err]),
+        tenant: None,
+    });
     prog.result_type = TypeId(1);
 }
 
 impl Lowerer {
     pub(super) fn declare_type(&mut self, info: DeclInfo) -> DeclRef {
-        self.prog.types.push(TypeDecl { info, generics: Vec::new(), def: TypeDef::Alias(Ty::Unit) });
+        self.prog.types.push(TypeDecl { info, generics: Vec::new(), def: TypeDef::Alias(Ty::Unit), tenant: None });
         DeclRef::Type(TypeId(next_id(self.prog.types.len() - 1)))
     }
 
@@ -185,6 +195,7 @@ impl Lowerer {
             },
         };
         self.prog.types[t.index()].def = def;
+        self.prog.types[t.index()].tenant = self.tenant_of(t, m, decl)?;
         Ok(())
     }
 }

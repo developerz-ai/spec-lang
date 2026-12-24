@@ -12,7 +12,7 @@ These vocabularies exist as files and load today: [`libs/errors`](../../libs/err
 |---|---|---|---|
 | `entity Name(fields)` in a module | a record `type` with a field `id: Id[Name]` before its own, and `state Name: Map[Id[Name], Name]`, owned by the module; `Name.add(fields)` puts a row under an id that nothing has or had, and gives it back | not readable from outside until `@access` says so | what is read back equals what was written; no path reads it without `@access` |
 | `@access(owner -> all, admin -> read)` on an entity | the same Bool on every derived read and write | absent: denied | every surface evaluates the same predicate |
-| `@tenant(field)` on an entity | that field added to every filter and every insert | none; cross-tenant reads need a listed declassification ([05](05-effects-and-trust.md)) | no reply carries a row of another tenant |
+| `@tenant(field)` on an entity | nothing: it is checked, and a query without the filter is refused with the filter as the edit ([018](../decisions/018-a-tenant-is-checked-never-filtered.md)) | none; there is no way out yet ([05](05-effects-and-trust.md)) | no reply carries a row of another tenant |
 | `@unique(fields)` on an entity | a law; a rule that could break it guards itself | none | no two rows agree on the fields, in any interleaving |
 | `@append` on an entity | a law over every rule that writes the rows | rows are mutable | a row once written never changes |
 | `@cascade` on an `Id[X]` field | removing the `X` removes these rows in the same commit | none: a rule that removes a referenced `X` is `E-OPEN` (cascade, keep or refuse) | no dangling id after any commit |

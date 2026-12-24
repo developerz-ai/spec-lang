@@ -64,7 +64,8 @@ Callers never change when the body does.
 | `@cases(args -> value, ...)` | table test on a `fn` or parameterised `test` |
 | `@given(state -> value, handler, other_test)` | starting world of a test or a law; a test name starts from its end state |
 | `@retry(n, on: E, exhausted: rule)` `@idempotent(key)` | delivery policy; `exhausted` runs when the last try fails |
-| `@pii` `@secret` `@tenant(x)` | labels on a type, state, field or parameter: a value keeps them, and goes only where they are written |
+| `@pii` `@secret` | labels on a type, state, field or parameter: a value keeps them, and goes only where they are written |
+| `@tenant(x)` | on a record: each is of whoever its field `x` names, and what is made of it goes to them alone. It filters nothing: a reply to `by` that may have a row of somebody else is an error, and the filter is the edit. Theirs is `x == by`, or the one field of that type in the caller's row, or `x in f(by)` with `of: f` |
 | `@access(p else Err)` | may this caller call at all: a Bool over `by` and the parameters, default `NotFound`. On a `state` of rows, or an entity: `@access(owner -> all, admin -> read)`; a row the caller may not write is `Missing`, one they may not read is in no answer of a `fn` with `@access`. Absent where someone can call in: **denied**. What it reads is not in `@uses`. Whether the call is legal now is a `@guard` |
 | `@edge(A -> B, via: rule, by: who, after: t)` | one legal move of a `flow`; any other fails `IllegalMove`; a self-move restarts `after`; `by` names a subject `fn` and adds to `@access` |
 | `@assume("reason")` | admits a claim unproven; always listed in reports |
@@ -259,7 +260,7 @@ No step definitions: scenarios call rules directly. Given/when/then English is a
 
 ## Minimal and sufficient
 
-Leave a word out only if one visible rule recovers it: a type, inference, a named default policy. If two behaviours remain, the compiler asks (`E-OPEN`) and never guesses. Plumbing is never written: storage, routes, clients, parsing, scoping, pagination, retries, error mapping, wiring.
+Leave a word out only if one visible rule recovers it: a type, inference, a named default policy. If two behaviours remain, the compiler asks (`E-OPEN`) and never guesses. Plumbing is never written: storage, routes, clients, parsing, pagination, retries, error mapping, wiring.
 
 ## A whole module
 
