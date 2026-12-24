@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { drawn, heard, madeTwice, parseKills, Shell } from "./kills.ts";
+import { askedAgain, drawn, heard, parseKills, Shell, worldOf } from "./kills.ts";
 
 describe("kills.txt", () => {
   it("has calls and questions, each as a shell and as a test says it", () => {
@@ -44,14 +44,76 @@ describe("what waited", () => {
   });
 });
 
-it("what the outside is asked twice needs a kill in between, or a second attempt", () => {
-  const twice = (...lines: string[]) => madeTwice(lines, new Map([["m.again", 2]]));
-  expect(twice("ask a m.t/1", "end a m.t/1", "ask a m.t/2", "")).toBeUndefined();
-  expect(twice("ask a m.t/1", "ask a m.t/2", "ask a m.t/1")).toBe("ask a m.t/1");
-  expect(twice("ask a m.t/1", "kill", "ask a m.t/1", "ask a m.t/1", "dead", "ask a m.t/1")).toBeUndefined();
-  expect(twice("kill", "dead", "ask a m.t/1", "ask a m.t/1")).toBe("ask a m.t/1");
-  expect(twice("ask a m.again/1", "ask a m.again/1")).toBeUndefined();
-  expect(twice("ask a m.again/1", "ask a m.again/1", "ask a m.again/1")).toBe("ask a m.again/1");
+describe("what the outside is asked again", () => {
+  const again = (...lines: string[]) => askedAgain(lines, new Map([["m.again", 2]]));
+  it("needs a kill in between, or a second attempt", () => {
+    expect(again("ask a m.t/1 x", "end a m.t/1", "ask a m.t/2 x", "")).toBeUndefined();
+    expect(again("ask a m.t/1 x", "ask a m.t/2 x", "ask a m.t/1 x")).toBe("asked twice, and nobody was killed: ask a m.t/1 x");
+    expect(again("ask a m.t/1 x", "kill", "ask a m.t/1 x", "ask a m.t/1 x", "dead", "ask a m.t/1 x")).toBeUndefined();
+    expect(again("kill", "dead", "ask a m.t/1 x", "ask a m.t/1 x")).toBe("asked twice, and nobody was killed: ask a m.t/1 x");
+    expect(again("ask a m.again/1 x", "ask a m.again/1 y")).toBeUndefined();
+    expect(again("ask a m.again/1 x", "ask a m.again/1 x", "ask a m.again/1 x")).toContain("asked twice");
+  });
+  it("was out in the file when somebody was killed", () => {
+    const asked = ["ask a m.t/1 x", "ask a m.t/2 x", "kill", "dead"];
+    expect(again(...asked, "out m.t/2", "ask a m.t/2 x")).toBeUndefined();
+    expect(again(...asked, "out m.t/2", "ask a m.t/1 x")).toBe("asked again, and its reply was in the file: ask a m.t/1 x");
+    expect(again(...asked, "out ", "ask a m.t/2 x")).toBe("asked again, and its reply was in the file: ask a m.t/2 x");
+    // A later kill does not excuse it either, and what was asked first when the file was read may not be in it.
+    expect(again(...asked, "out m.t/2", "kill", "dead", "out m.t/1 m.t/2", "ask a m.t/1 x")).toContain("its reply was in the file");
+    expect(again(...asked, "ask a m.t/3 x", "out m.t/1 m.t/2", "kill", "dead", "out m.t/3", "ask a m.t/3 x")).toBeUndefined();
+    expect(again("ask a m.again/1 x", "kill", "dead", "out ", "ask a m.again/1 y")).toBeUndefined();
+  });
+  it("is asked with the same arguments", () => {
+    expect(again("ask a m.t/1 5 x", "kill", "dead", "out m.t/1", "ask a m.t/1 6 x")).toBe(
+      "asked again with something else: ask a m.t/1 5 x, then ask a m.t/1 6 x",
+    );
+  });
+});
+
+describe("the world an app is in", () => {
+  const dir = mkdtempSync(join(tmpdir(), "corpus-world-"));
+  afterAll(() => rmSync(dir, { recursive: true }));
+  const kills = parseKills('rounds 1\ncall ["add"] add()\nask ["list"] list()\n');
+  const engine = [{ asks: [["1"]], fell: [], done: true }];
+  /** What is wrong with an app that begins with this in its file, and is this program. */
+  const wrongOf = async (name: string, calls: unknown[], program: string, most: { ms: number; looks: number }) => {
+    const app = join(dir, name);
+    const file =
+      'const file = JSON.parse(readFileSync("s.json", "utf8"));\nconst put = () => writeFileSync("s.json", JSON.stringify(file));';
+    writeFileSync(app, `#!/usr/bin/env bun\nimport { readFileSync, writeFileSync } from "node:fs";\n${file}\n${program}\n`, {
+      mode: 0o755,
+    });
+    const shell = new Shell([app], { bin: "app", store: "s.json" }, () => 0);
+    try {
+      writeFileSync(shell.store, JSON.stringify({ words: 0, kernel: { calls } }));
+      const is = await worldOf(kills, shell, engine, most);
+      return typeof is === "string" ? is : undefined;
+    } finally {
+      await shell.close();
+    }
+  };
+  const OUT = [{ run: ["m.t", 0], step: [1] }];
+  const PATIENT = { ms: 60_000, looks: 1_000 };
+
+  it("may come after an answer, however long that one took", async () => {
+    const finishes =
+      "console.log(file.words);\nif (file.kernel.calls.length > 0) { await Bun.sleep(50); file.words = 1; file.kernel.calls = []; put(); }";
+    expect(await wrongOf("finishes", OUT, finishes, { ms: 1, looks: 1_000 })).toBeUndefined();
+  });
+  it("is another when nothing is out and it says the same again", async () => {
+    expect(await wrongOf("wrong", [], "console.log(file.words);", PATIENT)).toBe('the app says [["0"]]');
+    expect(await wrongOf("fails", [], 'console.log(1);\nconsole.error("lost");\nprocess.exit(3);', PATIENT)).toBe(
+      '["list"] ends with 3: lost\n',
+    );
+  });
+  it("is not known while a call is out, or while its file changes", async () => {
+    expect(await wrongOf("waits", OUT, "console.log(file.words);", { ms: 50, looks: 1_000 })).toBe(
+      'no answer within 0.05 s: 1 calls are out, and the app says [["0"]]',
+    );
+    const goesOn = "console.log(0);\nfile.words += 1;\nput();";
+    expect(await wrongOf("goes-on", [], goesOn, { ms: 60_000, looks: 3 })).toBe("no rest: the file of the app has changed at 3 looks");
+  });
 });
 
 it("a seed decides what is drawn", () => {

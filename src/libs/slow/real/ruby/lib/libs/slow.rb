@@ -11,7 +11,7 @@ module Libs
     # The answer to a call, a value of the type `gives`, or nil when it is lost.
     def self.call(name, key, args, gives)
       asked, time = args
-      log("ask #{name} #{key}\n")
+      log("ask #{name} #{key} #{time} #{Array(asked).join(" ")}\n")
       sleep(time.abs / 1000.0)
       log("end #{name} #{key}\n")
       return if time.negative?

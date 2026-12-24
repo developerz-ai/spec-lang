@@ -38,7 +38,7 @@ export async function playEveryKill(
   const one = async (which: number): Promise<string[]> => {
     let turn = which;
     // The one that is killed, then the others in turn.
-    const shell = new Shell(executables, app, () => turn++);
+    const shell = new Shell(executables, app, () => turn++, kills);
     try {
       const began = await shell.call(first.args);
       if (began.code !== 0) return [`${JSON.stringify(first.args)} ends with ${began.code}: ${began.err}`];
@@ -50,13 +50,17 @@ export async function playEveryKill(
       /** Kills it there; what is wrong, or whether it was killed at all. */
       const kill = async (write: string, n: number): Promise<string | boolean> => {
         writeFileSync(shell.store, store);
+        shell.forget();
         const said = shell.lines().length;
         turn = which;
         const { code, err } = await shell.call(first.args, undefined, killedAt(write, n));
         if (code !== null && code !== 0) return `under strace it ends with ${code}: ${err}`;
         const isKilled = code === null;
+        if (isKilled) shell.died();
         const is = await worldOf(kills, shell, isKilled ? [done, without] : [done]);
-        if (Array.isArray(is)) return `the app says ${JSON.stringify(is)}`;
+        if (typeof is === "string") return is;
+        const again = shell.askedAgain(kills.attempts);
+        if (again !== undefined) return `the outside is ${again}`;
         return heard(waited(shell.lines().slice(said)), is.fell.slice(early), isKilled ? 1 : 0) ?? isKilled;
       };
       for (const write of WRITES)

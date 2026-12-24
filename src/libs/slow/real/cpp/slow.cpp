@@ -18,14 +18,22 @@ void log(const std::string& line) {
   if (const char* path = std::getenv("SLOW_LOG")) std::ofstream{path, std::ios::app} << line << std::flush;
 }
 
+// What is asked, as the log has it: a word, or several with a space between them.
+std::string said(const rt::Data& asked, bool is_word) {
+  if (is_word) return asked.text();
+  std::string all;
+  for (const auto& word : asked.items()) all += (all.empty() ? "" : " ") + word.text();
+  return all;
+}
+
 }  // namespace
 
 std::optional<rt::Data> call(std::string_view name, std::string_view key, const std::vector<rt::Data>& args) {
   const auto ms = static_cast<long long>(args.at(1).integer().value());
-  const std::string said = std::string{name} + " " + std::string{key} + "\n";
-  log("ask " + said);
+  const std::string call = std::string{name} + " " + std::string{key};
+  log("ask " + call + " " + std::to_string(ms) + " " + said(args[0], name == "slow.say") + "\n");
   std::this_thread::sleep_for(std::chrono::milliseconds{ms < 0 ? -ms : ms});
-  log("end " + said);
+  log("end " + call + "\n");
   if (ms < 0) return std::nullopt;
   if (name == "slow.say") return rt::Data{args[0].text() + "!"};
   rt::Int letters{0};

@@ -1,6 +1,6 @@
 // `kills.txt`: an app that is killed at drawn moments, and that the engine calls the same all the same (README.md: an
 // app that is killed). The app is asked from outside only, so any target's can be, and one can go on where another was.
-import { appendFileSync, closeSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { takeFile } from "../lib/flock.ts";
@@ -85,8 +85,11 @@ const FAR_MS = 1_500;
 /** How far it is moved at the end, and how long `serve` may then take. */
 const LAST_MS = 60_000;
 const PATIENCE_S = 60;
-/** How long a call to the outside may be out that was made again after a kill. */
-const REST_MS = 10_000;
+/** How long an app is asked while calls are out and nothing changes, and how often while its file does. */
+const REST = { ms: PATIENCE_S * 1000, looks: 1_000 };
+
+/** When a call is killed: after so many milliseconds, or as soon as one more call to the outside is out. */
+type When = number | "asked";
 
 /** What a call came to: the lines that were said while it ran, and its exit code, none when it was killed first. */
 export type Told = { code: number | null; said: string[]; err: string; ms: number };
@@ -96,7 +99,7 @@ export class Shell {
   private readonly dir = mkdtempSync(join(tmpdir(), "corpus-kills-"));
   private readonly clock = join(this.dir, ".clock");
   private readonly log = join(this.dir, ".lines");
-  /** What the outside was asked, and between `kill` and `dead` the time of a kill. */
+  /** What the outside was asked, between `kill` and `dead` the time of a kill, and after `out` the calls that were out then. */
   private readonly asked = join(this.dir, ".asked");
   readonly store: string;
   /** The lock of whoever sends the lines of what waits. */
@@ -145,9 +148,27 @@ export class Shell {
     return readFileSync(this.log, "utf8").split("\n").slice(0, -1);
   }
 
-  /** The first call to the outside that was made more often than its run has attempts, though nobody was killed in between. */
-  twice(attempts: Kills["attempts"]): string | undefined {
-    return madeTwice(readFileSync(this.asked, "utf8").split("\n"), attempts);
+  /** The first call to the outside that no kill excuses, and why. */
+  askedAgain(attempts: Kills["attempts"]): string | undefined {
+    return askedAgain(readFileSync(this.asked, "utf8").split("\n"), attempts);
+  }
+
+  /** Begins anew with what the outside was asked, as the store does that the judge puts back. */
+  forget(): void {
+    writeFileSync(this.asked, "");
+  }
+
+  /** What is in the store, nothing while there is none. */
+  file(): string {
+    return existsSync(this.store) ? readFileSync(this.store, "utf8") : "";
+  }
+
+  /** The keys of the calls to the outside that are out in the store. Its tasks have no key of their own. */
+  calls(): string[] {
+    const text = this.file();
+    type Out = { run: [task: string, number: number]; step: number[] };
+    const { kernel } = (text === "" ? {} : JSON.parse(text)) as { kernel?: { calls?: Out[] } };
+    return (kernel?.calls ?? []).map(({ run: [task, number], step }) => `${task}/#${number}/${step.join(".")}`);
   }
 
   /** How many calls to the outside have no answer. */
@@ -161,7 +182,28 @@ export class Shell {
   private kill(child: ReturnType<typeof Bun.spawn>): Promise<void> {
     appendFileSync(this.asked, "kill\n");
     child.kill("SIGKILL");
-    return child.exited.then(() => appendFileSync(this.asked, "dead\n"));
+    return child.exited.then(() => this.died());
+  }
+
+  /** One was killed and is gone: whose reply is in the file now is asked no more. */
+  died(): void {
+    appendFileSync(this.asked, "dead\n");
+    appendFileSync(this.asked, `out ${this.calls().join(" ")}\n`);
+  }
+
+  /** Does it then; what is given back says that nobody waits for it any more. */
+  private at(when: When, what: () => void): () => void {
+    if (when !== "asked") {
+      const timer = setTimeout(what, when);
+      return () => clearTimeout(timer);
+    }
+    const before = this.open();
+    const look = setInterval(() => {
+      if (this.open() <= before) return;
+      clearInterval(look);
+      what();
+    }, 1);
+    return () => clearInterval(look);
   }
 
   private spawn(args: string[], under: string[] = []): ReturnType<typeof Bun.spawn> {
@@ -174,20 +216,20 @@ export class Shell {
     }
   }
 
-  /** A call, killed after so many milliseconds when it has not ended by itself. `under` is a command that runs it. */
-  async call(args: string[], kill?: number, under: string[] = []): Promise<Told> {
+  /** A call, killed at that time when it has not ended by itself. `under` is a command that runs it. */
+  async call(args: string[], kill?: When, under: string[] = []): Promise<Told> {
     const before = this.lines().length;
     const began = performance.now();
     const child = this.spawn(args, under);
     let killed: Promise<void> | undefined;
-    const timer =
+    const over =
       kill === undefined
         ? undefined
-        : setTimeout(() => {
+        : this.at(kill, () => {
             killed = this.kill(child);
-          }, kill);
+          });
     const [err] = await Promise.all([new Response(child.stderr as ReadableStream).text(), child.exited]);
-    clearTimeout(timer);
+    over?.();
     await killed;
     // 137 is what a shell says that starts the app, and whose own child was killed.
     const code = child.signalCode === null && child.exitCode !== 137 ? child.exitCode : null;
@@ -201,17 +243,14 @@ export class Shell {
     this.address = addressIn(this.server.stderr as ReadableStream<Uint8Array>);
   }
 
-  /** A request to `serve`, which is killed after so many milliseconds when it has not answered by then. */
-  async request([method, path, body]: string[], kill?: number): Promise<Told> {
+  /** A request to `serve`, which is killed at that time when it has not answered by then. */
+  async request([method, path, body]: string[], kill?: When): Promise<Told> {
     const began = performance.now();
     const server = this.server;
     let killed: Promise<void> | undefined;
-    const timer = setTimeout(
-      () => {
-        if (server !== undefined) killed = this.kill(server);
-      },
-      kill ?? PATIENCE_S * 1000,
-    );
+    const over = this.at(kill ?? PATIENCE_S * 1000, () => {
+      if (server !== undefined) killed = this.kill(server);
+    });
     const told = async (): Promise<Pick<Told, "code" | "err">> => {
       const address = await this.address;
       if (address === undefined) return { code: null, err: "nobody listens" };
@@ -223,7 +262,7 @@ export class Shell {
       }
     };
     const { code, err } = await told();
-    clearTimeout(timer);
+    over();
     await killed;
     // Without a kill nothing excuses a server that gives no answer.
     return { code: code === null && killed === undefined ? 1 : code, said: [], err, ms: performance.now() - began };
@@ -286,18 +325,36 @@ function addressIn(said: ReadableStream<Uint8Array>): Promise<string | undefined
   });
 }
 
-/** Of the lines of what the outside was asked the first call that one attempt makes twice with no kill in between. */
-export function madeTwice(lines: string[], attempts: Kills["attempts"]): string | undefined {
+/**
+ * Of the lines of what the outside was asked the first that should not be there, and why. One attempt makes a call once; after
+ * a kill it is made again when it was out in the file, with the same arguments, and not when its reply was in the file.
+ */
+export function askedAgain(lines: string[], attempts: Kills["attempts"]): string | undefined {
   let since: Map<string, number> | undefined = new Map();
+  const first = new Map<string, string>();
+  let known: string[] = [];
+  const answered = new Set<string>();
   for (const line of lines) {
+    const [word, , key = ""] = line.split(" ");
     // Meanwhile nobody can say whether it was the one that dies.
-    if (line === "kill") since = undefined;
-    else if (line === "dead") since = new Map();
-    else if (line.startsWith("ask ") && since !== undefined) {
-      const [, , key = ""] = line.split(" ");
-      const times = (since.get(line) ?? 0) + 1;
-      if (times > (attempts.get(key.slice(0, key.indexOf("/"))) ?? 1)) return line;
-      since.set(line, times);
+    if (word === "kill") since = undefined;
+    else if (word === "dead") {
+      since = new Map();
+      known = [...first.keys()];
+    } else if (word === "out") {
+      // The file was read after those that were known: a newer call may not have been in it yet.
+      const out = new Set(line.split(" "));
+      for (const k of known) if (!out.has(k)) answered.add(k);
+    } else if (word === "ask") {
+      const most = attempts.get(key.slice(0, key.indexOf("/"))) ?? 1;
+      const times = (since?.get(key) ?? 0) + 1;
+      if (times > most) return `asked twice, and nobody was killed: ${line}`;
+      since?.set(key, times);
+      const before = first.get(key);
+      // A later attempt asks everything again, and with what there is then.
+      if (most === 1 && answered.has(key)) return `asked again, and its reply was in the file: ${line}`;
+      if (most === 1 && before !== undefined && before !== line) return `asked again with something else: ${before}, then ${line}`;
+      if (before === undefined) first.set(key, line);
     }
   }
   return undefined;
@@ -340,17 +397,35 @@ function answers(kills: Kills, engine: Asked, told: Told[]): boolean {
 }
 
 /**
- * The first of these worlds of the engine that the app is in, asked again and again: a call to the outside that was out
- * when its maker was killed is made by another, and takes its time. Else what the app said last.
+ * The first of these worlds of the engine that the app is in, else what is wrong. A call to the outside that was out when its
+ * maker was killed is made by whoever comes next, and may be over only after they have answered: so the app is wrong when
+ * it says the same again, nothing is out and its file stands still, however long that took. Else it is asked again, and one
+ * that still waits when nothing has changed for so many milliseconds gives no answer, which is not a wrong one.
  */
-export async function worldOf(kills: Kills, shell: Shell, worlds: Asked[]): Promise<Asked | string[][]> {
-  for (const began = performance.now(); ; ) {
+export async function worldOf(kills: Kills, shell: Shell, worlds: Asked[], most = REST): Promise<Asked | string> {
+  let last = "";
+  let changed = performance.now();
+  for (let look = 0; look < most.looks; look++) {
     const told: Told[] = [];
-    for (const a of kills.asks) told.push(await shell.call(a.args));
+    for (const a of kills.asks) {
+      const t = await shell.call(a.args, PATIENCE_S * 1000);
+      if (t.code === null) return `${JSON.stringify(a.args)} gives no answer within ${PATIENCE_S} s`;
+      told.push(t);
+    }
     const found = worlds.find((world) => answers(kills, world, told));
     if (found !== undefined) return found;
-    if (performance.now() - began > REST_MS) return told.map((t) => t.said);
+    const failed = told.findIndex((t) => t.code !== 0);
+    const says =
+      failed < 0
+        ? `the app says ${JSON.stringify(told.map((t) => t.said))}`
+        : `${JSON.stringify(kills.asks[failed]?.args)} ends with ${told[failed]?.code}: ${told[failed]?.err}`;
+    const now = `${says} ${shell.file()}`;
+    const out = shell.calls().length;
+    if (now !== last) [last, changed] = [now, performance.now()];
+    else if (out === 0) return says;
+    else if (performance.now() - changed > most.ms) return `no answer within ${most.ms / 1000} s: ${out} calls are out, and ${says}`;
   }
+  return `no rest: the file of the app has changed at ${most.looks} looks`;
 }
 
 /** Plays drawn calls and kills, each by a drawn one of the apps; what is not as in the engine's world, a line each. */
@@ -399,7 +474,8 @@ export async function playKills(
       // One call, that may be killed, or two at once.
       const fate = round === 0 ? 0 : draw(5);
       const calls = Array.from({ length: fate === 4 ? 2 : 1 }, () => kills.calls[draw(kills.calls.length)] as Spoken);
-      const kill = fate === 1 || fate === 2 ? draw(usual * 1.5) : undefined;
+      const drawnMs = draw(usual * 1.5);
+      const kill = fate === 1 ? drawnMs : fate !== 2 ? undefined : kills.outside === undefined ? drawnMs : "asked";
       if (calls.some((call) => call.isRequest) && !shell.isServed()) await shell.serve();
       const told = await Promise.all(calls.map((call) => (call.isRequest ? shell.request : shell.call).call(shell, call.args, kill)));
       const were: string[] = [];
@@ -419,10 +495,8 @@ export async function playKills(
       if (orders.length > 1) {
         const worlds = await Promise.all(orders.map((order) => engine([...statements, ...order])));
         const is = await worldOf(kills, shell, worlds);
-        if (Array.isArray(is))
-          return wrong(
-            `after ${JSON.stringify(calls.map((c) => c.args))}, ${were.length === 0 ? "killed" : "at once"}, the app says ${JSON.stringify(is)}`,
-          );
+        if (typeof is === "string")
+          return wrong(`after ${JSON.stringify(calls.map((c) => c.args))}, ${were.length === 0 ? "killed" : "at once"}: ${is}`);
         found = orders[worlds.indexOf(is)] as string[];
       }
       statements.push(...found);
@@ -438,15 +512,15 @@ export async function playKills(
     const waited = () => heard(shell.lines().filter(isDue), fell, killed + 1);
     for (let i = 0; waited() !== undefined && i < PATIENCE_S * 10; i++) await Bun.sleep(100);
     const missing = waited();
-    if (missing !== undefined) return wrong(missing);
+    if (missing !== undefined) return wrong(`${missing}, and ${PATIENCE_S} s have passed`);
     // One that still starts ends as any process does.
-    if (!(await shell.stands())) return wrong("`serve` does not take its place");
+    if (!(await shell.stands())) return wrong(`\`serve\` does not take its place within ${PATIENCE_S} s`);
     const ended = await shell.end("SIGTERM");
     if (ended !== 0) return wrong(`\`serve\` ends with ${ended} when it is asked to`);
     const is = await worldOf(kills, shell, [await engine(statements)]);
-    if (Array.isArray(is)) return wrong(`the app says ${JSON.stringify(is)}`);
-    const twice = shell.twice(kills.attempts);
-    return twice === undefined ? [] : wrong(`the outside is asked twice, and nobody was killed: ${twice}`);
+    if (typeof is === "string") return wrong(is);
+    const again = shell.askedAgain(kills.attempts);
+    return again === undefined ? [] : wrong(`the outside is ${again}`);
   } finally {
     await shell.close();
   }

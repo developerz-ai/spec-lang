@@ -106,9 +106,9 @@ async function playEnds(kills: Kills, executables: string[], runs: Runs, world: 
       if (shell.open() !== 0) wrong.push(`${which} ends before ${shell.open()} of its calls are answered`);
     }
     const is = await worldOf(kills, shell, [await asked(kills, world, Array(executables.length).fill(request.says))]);
-    if (Array.isArray(is)) wrong.push(`after servers that ended while calls were out, the app says ${JSON.stringify(is)}`);
-    const twice = shell.twice(kills.attempts);
-    return twice === undefined ? wrong : [...wrong, `the outside is asked twice, and nobody was killed: ${twice}`];
+    if (typeof is === "string") wrong.push(`after servers that ended while calls were out: ${is}`);
+    const again = shell.askedAgain(kills.attempts);
+    return again === undefined ? wrong : [...wrong, `the outside is ${again}`];
   } finally {
     await shell.close();
   }

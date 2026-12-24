@@ -10,7 +10,7 @@ use std::time::Duration;
 /// The answer to a call, or nothing when it is lost.
 pub fn call(name: &str, key: &str, args: Vec<Data>) -> Option<Data> {
     let [asked, Data::Int(ms)] = args.as_slice() else { return None };
-    log(&format!("ask {name} {key}\n"));
+    log(&format!("ask {name} {key} {ms} {}\n", said(asked)));
     thread::sleep(Duration::from_millis(u64::try_from(ms.unsigned_abs()).unwrap_or(u64::MAX)));
     log(&format!("end {name} {key}\n"));
     match asked {
@@ -22,6 +22,15 @@ pub fn call(name: &str, key: &str, args: Vec<Data>) -> Option<Data> {
             Some(Data::Record(vec![("words", count(words.len())), ("letters", count(letters.sum()))]))
         }
         _ => None,
+    }
+}
+
+/// What is asked, as the log has it: a word, or several with a space between them.
+fn said(asked: &Data) -> String {
+    match asked {
+        Data::Text(word) => word.to_string(),
+        Data::List(words) => words.iter().map(said).collect::<Vec<_>>().join(" "),
+        _ => String::new(),
     }
 }
 
