@@ -38,14 +38,17 @@ pub struct Tie {
 }
 
 /// A timer: its rule and its place among the triggers of the rule.
-type Timed<'p> = (RuleId, u32, &'p Timer);
+pub(super) type Timed<'p> = (RuleId, u32, &'p Timer);
 
 impl<'p> Interp<'p> {
     /// `clock.now`, `clock.at(t)`, `clock.advance(d)`.
     pub(crate) fn clock(&mut self, op: EngineOp, args: Vec<Value>, span: Span) -> Halted<Value> {
         let no = |what: &str| Err(Diag::error("E-CLAIM", span, what).into());
         match (op, args.as_slice()) {
-            (EngineOp::ClockNow, _) => return Ok(Value::Time(self.world.now)),
+            (EngineOp::ClockNow, _) => {
+                self.reads_the_clock();
+                return Ok(Value::Time(self.world.now));
+            }
             (EngineOp::ClockAt, [Value::Time(..0)]) => return no("`clock.at` before the world began"),
             (EngineOp::ClockAt, [Value::Time(t)]) => {
                 self.world.now = *t;
@@ -128,11 +131,11 @@ impl<'p> Interp<'p> {
 
     /// The timers that fire here, in the order of the source.
     fn timers(&self) -> Vec<Timed<'p>> {
-        let mut all = self.prog.timers();
-        if let Timers::Only(rules) = &self.machine.policy.timers {
-            all.retain(|(rule, ..)| rules.contains(rule));
-        }
-        all
+        let fires = |(rule, ..): &&Timed<'p>| match &self.machine.policy.timers {
+            Timers::All => true,
+            Timers::Only(rules) => rules.contains(rule),
+        };
+        self.rings.all.iter().filter(fires).copied().collect()
     }
 
     fn first_of(&mut self, timers: &[Timed<'p>]) -> Halted<Vec<Due>> {
@@ -172,21 +175,25 @@ impl<'p> Interp<'p> {
 
     /// The timer is due next at its first time after `after`.
     fn set_timer(&mut self, rule: RuleId, i: u32, timer: &'p Timer, after: i128) -> Halted<i128> {
+        let at = self.next_ring((rule, i, after), |it| it.first_after(timer, after))?;
+        Rc::make_mut(&mut self.world.flight).timers.insert((rule, i), at);
+        Ok(at)
+    }
+
+    fn first_after(&mut self, timer: &'p Timer, after: i128) -> Halted<i128> {
         let mut args = vec![Some(Value::Time(after))];
         for a in &timer.args {
             args.push(Some(self.eval_closed(a)?));
         }
         let next = self.prog.func(timer.next);
-        let at = match self.call_fn(timer.next, &[], args)? {
-            Value::Time(at) if at > after => at,
+        match self.call_fn(timer.next, &[], args)? {
+            Value::Time(at) if at > after => Ok(at),
             other => {
                 let [got, after] = [other, Value::Time(after)].map(|t| crate::display::show(self.prog, &t));
                 let what = format!("`{}` gave {got} as the next time after {after}: it is not later", next.info.name);
-                return Err(Diag::error("E-RUNTIME", next.info.name_span, what).into());
+                Err(Diag::error("E-RUNTIME", next.info.name_span, what).into())
             }
-        };
-        Rc::make_mut(&mut self.world.flight).timers.insert((rule, i), at);
-        Ok(at)
+        }
     }
 
     /// The `n`-th of what is due happens now, or at its time when that is still ahead. A rule that refuses is not called
@@ -208,12 +215,16 @@ impl<'p> Interp<'p> {
             }
             Waits::Deadline(place, edge) => return self.expire(place, *edge).map(|()| true),
         };
-        if let Some((_, _, timer)) = self.prog.timers().into_iter().find(|(r, j, _)| (*r, *j) == (rule, i)) {
+        let timer = self.rings.all.iter().find(|(r, j, _)| (*r, *j) == (rule, i)).copied();
+        if let Some((_, _, timer)) = timer {
             self.set_timer(rule, i, timer, due.at)?;
+        }
+        if self.is_still(rule) {
+            return Ok(true);
         }
         let noted = self.machine.log.as_ref().map(Vec::len);
         let under_way = self.under_way();
-        self.call_by_itself(rule, vec![None; self.prog.rule(rule).params.len()])?;
+        self.rings(rule, |it| it.call_by_itself(rule, vec![None; it.prog.rule(rule).params.len()]))?;
         // A timer that finds nothing to do is no step: five minutes of `every(1s)` would be 300 of nothing. One whose rule
         // changes no state and makes something else run has done something.
         if self.prog.rule(rule).kind == RuleKind::Rule

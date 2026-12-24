@@ -1009,11 +1009,15 @@ In each part the check nearest to the change comes first: the one from which the
 | what a member of an expression names stands in a table by the expression's number (`types/src/by_expr.rs`) | a search in a tree |
 | a draw goes only into those parts of a world whose type can hold what it looks for (`testing/src/reach.rs`) | a walk through all of it |
 | in the runs of a property or a law, a call of a `fn` that looks at nothing but its arguments gets the answer of the last call with the same ones (`engine/src/interp/recall.rs`): a law asks one thing of every world of a trace, and most differ in little from the one before | the call |
+| a timer that found nothing to do is not run again when it rings, while the states are the same and none of its comparisons with `now()` can go another way: `it.until <= now()` turns at a time that is known (`engine/src/machine/still.rs`). `every(1h)` rings a thousand times in six weeks, and in most of those hours no hold has ended. A rule that does anything else with the time, as `late(at: now())`, runs each time | the call of its rule |
+| after which time a timer rings next is kept for all traces of a law (`engine/src/machine/still.rs`) | the call of the `fn` behind `every`, `tick` or `cron` |
 | a record, a variant or a tuple is one piece of memory, and the locals of a call stand where an earlier call had its own | two pieces for each of them, and one for each call |
 | values that share what they hold are equal (`engine/src/value.rs`) | a comparison of all of it |
 | in the runs of a property or a law, the body of a `fn` that only looks, a claim and an expression of a rule are made into closures once they were evaluated twelve times (`engine/src/interp/code/`): a local is a place, a whole number stays one, and the steps are spent many at a time | a walk of the tree, with a look at each name. Where the closures come to anything but a value or a failure of the language, all is put back and the tree says what is wrong |
 
 Measured on 2026-12-24, processor seconds of `spec-lang test pocs/<name>/src --no-cache --jobs 1`, development build, before all of it and after: sheet 26.8 and 14.4, platformer 15.9 and 6.5, chess 4.6 and 2.4. One run each on a busy machine; `src/bin/same` shows that the replies are the same.
+
+The two rows on timers, measured apart on 2026-12-24: `spec-lang test --no-cache --no-mends` of a program of 456 lines with a timer that rings each hour and holds of two days took 4.29 processor seconds before and 1.32 after, one of 170 lines 0.52 and 0.23. Released binary, medians of three runs on a runner of GitHub with four cores. A program without a timer, or whose timers do something each time, gains nothing by them.
 
 ## `spec-lang prove`
 

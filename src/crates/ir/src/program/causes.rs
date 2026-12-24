@@ -1,13 +1,13 @@
 //! What runs because something else did: a listener after the rule that emitted its event.
 
 use super::{Backoff, HandlerOp, OpKind, Program, RuleKind, Timer};
-use crate::expr::{Callee, ExprKind};
+use crate::expr::{BinOp, Callee, Expr, ExprKind};
 use crate::ids::*;
 use crate::native::EngineOp;
 use crate::num::Suffix;
 use crate::refs::{RefKind, Target, refs_of};
 use crate::stands::Stand;
-use crate::ty::TraceSet;
+use crate::ty::{TraceSet, Ty};
 use crate::visit::{exprs_of, walk_expr};
 use std::collections::BTreeSet;
 
@@ -122,6 +122,42 @@ impl Program {
     /// it nor anything it reaches asks a handler, the clock and chance among them.
     pub fn is_the_same_at_any_time(&self, r: RuleId) -> bool {
         !self.asks(vec![r], |_| true)
+    }
+
+    /// Whether the time is all that a call of `r` asks for: neither it nor anything it reaches asks another handler, or
+    /// keeps what it gave for the next call.
+    pub fn asks_only_the_time(&self, r: RuleId) -> bool {
+        let keeps = |d| match d {
+            DeclRef::Rule(r) => self.rule(r).idempotent.is_some(),
+            DeclRef::Fn(f) => self.func(f).memo.is_some(),
+            _ => false,
+        };
+        !self.asks(vec![r], |op| !is_clock(op)) && !self.reach(vec![r], keeps)
+    }
+
+    /// Whether the value of `e` moves with the clock, as `now()`, `now() - since` and `end - now()` do: by as much as time
+    /// passes, forward (`true`) or back. `None` where the text does not say so.
+    pub fn moves_with_the_clock(&self, e: &Expr) -> Option<bool> {
+        match &e.kind {
+            ExprKind::EffectRead(x) => is_clock(self.effect_op(*x)).then_some(true),
+            // `now` of core, whose body is `clock.now`. A claim about what it gives could look at the time as well.
+            ExprKind::Call { callee: Callee::Fn(f), .. } => {
+                let f = self.func(*f);
+                let is_plain = f.params.is_empty() && f.pre.is_empty() && f.post.is_empty() && f.access.is_empty();
+                match f.body.expr().filter(|_| is_plain && f.result == Some(Ty::Time))?.kind {
+                    ExprKind::EffectRead(x) => is_clock(self.effect_op(x)).then_some(true),
+                    _ => None,
+                }
+            }
+            ExprKind::Binary(op @ (BinOp::Add | BinOp::Sub), l, r) => {
+                match (self.moves_with_the_clock(l), self.moves_with_the_clock(r)) {
+                    (Some(forward), None) => Some(forward),
+                    (None, Some(forward)) => Some(forward == (*op == BinOp::Add)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
     }
 
     /// Whether `r`, or anything it reaches, reads the time.

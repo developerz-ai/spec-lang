@@ -59,6 +59,12 @@ struct Answer {
     of: FnId,
     args: Vec<Value>,
     gave: Value,
+    paid: Paid,
+}
+
+/// What a piece of a run took that is not made again where its end is known ([`Interp::pays_again`]).
+#[derive(Clone, Debug)]
+pub(crate) struct Paid {
     /// Its evaluation steps, but for those of the constants that were read for the first time.
     steps: u64,
     /// The depth that was left where it began.
@@ -106,7 +112,7 @@ impl Recall {
         let pays = &self.pays[answer.of.index()];
         let mut now = pays.get();
         now.unknown += 1;
-        let is_short = answer.steps < WORTH_KEEPING;
+        let is_short = answer.paid.steps < WORTH_KEEPING;
         if is_short || now.unknown >= TRIAL {
             let rests = if is_short || now.known < PAID { REST } else { 0 };
             now = Pays { rests, ..Pays::default() };
@@ -135,24 +141,32 @@ impl<'p> Interp<'p> {
 
     /// A call of `f` whose arguments are all that `env` has, and nobody has looked at them yet.
     pub(crate) fn call_bound(&mut self, f: FnId, env: Env) -> Halted<Value> {
-        let is_told = self.watch.as_ref().is_some_and(|w| w.is_told_all() || w.is_told_calls());
-        let Some(recall) = self.recall.clone().filter(|_| !is_told && !self.constants.is_making()) else {
+        let Some(recall) = self.recall.clone().filter(|_| self.may_leave_out()) else {
             return self.call_anew(f, env);
         };
         let Some(place) = recall.place(f, &env) else { return self.call_now(f, env) };
-        let known = recall.known(place, f, &env, |answer| {
-            let is_read = |c: &ConstId| self.constants.read[c.index()];
-            let fits = self.depth_left >= answer.depth_left && answer.reads.iter().all(is_read);
-            (fits && self.fuel.spend(answer.steps)).then(|| (answer.gave.clone(), answer.reads.clone()))
-        });
-        if let Some((gave, reads)) = known {
-            self.constants.heard.extend(reads);
+        let known = |answer: &Answer| self.pays_again(&answer.paid).then(|| answer.gave.clone());
+        if let Some(gave) = recall.known(place, f, &env, known) {
             return Ok(gave);
         }
-        let (args, depth_left) = (env.values(), self.depth_left);
+        let args = env.values();
+        let (gave, paid) = self.metered(|it| it.call_now(f, env))?;
+        recall.keep(place, Answer { of: f, args, gave: gave.clone(), paid });
+        Ok(gave)
+    }
+
+    /// Whether nobody hears of it when something is not run whose end is known.
+    pub(crate) fn may_leave_out(&self) -> bool {
+        let is_told = self.watch.as_ref().is_some_and(|w| w.is_told_all() || w.is_told_calls());
+        !is_told && !self.constants.is_making()
+    }
+
+    /// What `run` gives, and what it took.
+    pub(crate) fn metered<T>(&mut self, run: impl FnOnce(&mut Self) -> Halted<T>) -> Halted<(T, Paid)> {
+        let depth_left = self.depth_left;
         let (before, paid, from) = (self.steps_left(), self.constants.paid, self.constants.heard.len());
         self.constants.listens += 1;
-        let gave = self.call_now(f, env);
+        let gave = run(self);
         self.constants.listens -= 1;
         let mut reads = self.constants.heard[from..].to_vec();
         if self.constants.listens == 0 {
@@ -162,14 +176,29 @@ impl<'p> Interp<'p> {
         reads.dedup();
         let gave = gave?;
         let steps = before - self.steps_left() - (self.constants.paid - paid);
-        recall.keep(place, Answer { of: f, args, gave: gave.clone(), steps, depth_left, reads });
-        Ok(gave)
+        Ok((gave, Paid { steps, depth_left, reads }))
+    }
+
+    /// Spends what `paid` took, as if it were run here. `false`, and nothing is spent, where it could end otherwise: with
+    /// too few steps, at too little depth, or by reading a constant that this run has not read yet.
+    pub(crate) fn pays_again(&mut self, paid: &Paid) -> bool {
+        let is_read = |c: &ConstId| self.constants.read[c.index()];
+        let pays = self.depth_left >= paid.depth_left && paid.reads.iter().all(is_read) && self.fuel.spend(paid.steps);
+        if pays && self.constants.listens > 0 {
+            self.constants.heard.extend(&paid.reads);
+        }
+        pays
     }
 
     /// The same, made in any case: by closures if there are some, else by the tree.
     fn call_now(&mut self, f: FnId, env: Env) -> Halted<Value> {
         self.enter(f, env).unwrap_or_else(|env| self.call_anew(f, env))
     }
+}
+
+/// Whether the values are the same, one by one, as far as a look tells: `false` says nothing.
+pub(crate) fn are_same(a: &[Value], b: &[Value]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| is_same(a, b, DEEP))
 }
 
 /// Whether two values are the same, as far as a look tells: `false` says nothing.

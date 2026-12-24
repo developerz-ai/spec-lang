@@ -150,6 +150,7 @@ impl Interp<'_> {
         rest: &[(CmpOp, Expr)],
         mut see: impl FnMut(CmpOp, (Span, &Value), (Span, &Value), bool),
     ) -> Halted<Value> {
+        let open = self.open_readings();
         let mut left = match self.glance(env, first) {
             Some(left) => {
                 // Most are of two sides, both to be looked at.
@@ -168,6 +169,9 @@ impl Interp<'_> {
         for (op, e) in rest {
             let right = self.eval(env, e)?;
             let holds = self.link(*op, &left, &right, e.span)?;
+            if let (Some(open), [_]) = (open, rest) {
+                self.compares_with_the_clock((first, &left), (e, &right), open);
+            }
             see(*op, (at, &left), (e.span, &right), holds);
             if !holds {
                 return Ok(Value::Bool(false));

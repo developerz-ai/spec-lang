@@ -126,6 +126,20 @@ fn a_timer_that_does_nothing_lets_the_world_rest() {
     assert_eq!(found.code, "F-LAW", "{found:?}");
 }
 
+/// The rings that find nothing to do before are not run (`still.rs` of the engine), and the one that does is, at its time.
+#[test]
+fn a_timer_that_waits_for_two_days_rings_when_they_are_over() {
+    let text = "state since: Time = 0s; state open: Bool = false; type Error = IsOpen | IsShut;
+        @guard(not open else IsOpen) rule begin() = { since = now(); open = true; }
+        @on(every(1h)) rule close() = { if open and now() - since >= 48h { open = false; } }
+        law closed(t: Trace[begin | close]) = t.steps.all(s =>
+          not s.before.open and s.after.open implies t.within(49h, not it.open));
+        law too_early(t: Trace[begin | close]) = t.steps.all(s =>
+          not s.before.open and s.after.open implies t.within(48h - 1ns, not it.open));";
+    let status: Vec<Status> = all(text, Config::default()).iter().map(|c| c.status).collect();
+    assert_eq!(status, [Status::Pass, Status::Fail]);
+}
+
 /// Also when a trace is run again to make it smaller: one call is enough, whatever was drawn on the way. Were the order
 /// drawn there, seed 59 would keep two.
 #[test]

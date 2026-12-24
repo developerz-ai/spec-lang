@@ -7,6 +7,7 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::fill::Fills;
 use crate::machine::Machine;
+use crate::machine::still::Rings;
 use crate::value::Value;
 use crate::watch::Fuel;
 use crate::world::World;
@@ -88,6 +89,7 @@ impl<'p> Interp<'p> {
             fills,
             names: None,
             memos: Vec::new(),
+            rings: Rc::new(Rings::of(prog)),
         }
     }
 

@@ -6,7 +6,7 @@ mod constants;
 mod effect;
 mod install;
 mod log;
-mod recall;
+pub(crate) mod recall;
 mod rule;
 mod shared;
 mod start;
@@ -18,6 +18,7 @@ use crate::eval::entries::Names;
 use crate::eval::{Env, Room};
 use crate::fill::Fills;
 use crate::machine::Machine;
+use crate::machine::still::Rings;
 use crate::memo::Memos;
 use crate::value::{Failure, Snapshot, Value};
 use crate::watch::{Fuel, Watch};
@@ -109,6 +110,8 @@ pub struct Interp<'p> {
     pub(crate) names: Option<Names<'p>>,
     /// The results that a `fn` with `@memo` keeps; a fork has none.
     pub(crate) memos: Memos,
+    /// The timers of the program, and when each is due next; a fork has the same.
+    pub(crate) rings: Rc<Rings<'p>>,
 }
 
 impl<'p> Interp<'p> {
@@ -147,6 +150,7 @@ impl<'p> Interp<'p> {
             fills: self.fills.clone(),
             names: None,
             memos: Memos::new(),
+            rings: self.rings.clone(),
         }
     }
 
