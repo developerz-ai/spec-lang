@@ -141,6 +141,31 @@ fn every_header_has_a_guard_of_its_own() {
     }
 }
 
+/// A lambda refers to the locals around it only where a helper calls it and forgets it. Kept, it would read them when they
+/// are gone, and may well read what was there: the answers of a program do not show it.
+#[test]
+fn a_function_that_is_kept_has_copies_of_its_locals() {
+    let program = r#"
+fn twice(f: Int -> Int) -> (Int -> Int) = x => f(f(x));
+fn given_back(n: Int) -> (Int -> Int) = { let m = n * 2; return twice(x => x + m); }
+fn in_a_list(n: Int) -> List[Int -> Int] = {
+  var fs: List[Int -> Int] = [];
+  let m = n * 2;
+  fs.push(x => x + m);
+  return fs;
+}
+fn in_an_option(n: Int) -> Option[Int -> Int] = { let m = n * 2; return Some(x => x + m); }
+fn only_called(xs: List[Int], n: Int) -> List[Int] = { let m = n * 2; return xs.map(x => x + m); }
+"#;
+    let files = printed(PRINTER.tests(&module(program), &TestsMode::default()));
+    let source = text(&files, "src/m.cpp");
+    for kept in ["given_back", "in_a_list", "in_an_option"] {
+        let body = body(source, &format!("fn m.{kept}"));
+        assert!(body.contains("[=](rt::Int x)") && !body.contains("[&]"), "{body}");
+    }
+    assert!(body(source, "fn m.only_called").contains("[&](rt::Int x)"), "{source}");
+}
+
 /// The runtime and the libraries go into a project as they are written, and the gate of a printed project asks
 /// `clang-format` about every file.
 #[test]

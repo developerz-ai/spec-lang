@@ -87,7 +87,7 @@ fn install(g: &Gen<'_>, fx: &mut Fx<'_, '_>, pretend: PretendId, args: &[Option<
     let Some(at) = g.lir.answers(p.handler).iter().position(|x| std::ptr::eq(*x, p)) else { return };
     let new = format!("ctx.{} = std::make_unique<program::{}>", names.field, names.pretends[at].class);
     if let Some(exprs) = fx.handed_over(&p.config, args) {
-        let args = fx.siblings(&exprs, "told", &Effects::default(), &Effects::default(), out);
+        let args = fx.siblings(&exprs, None, "told", &Effects::default(), &Effects::default(), out);
         let _ = writeln!(out, "{new}({});", args.iter().map(|a| a.at(2)).collect::<Vec<_>>().join(", "));
     } else {
         let mut steps = String::new();

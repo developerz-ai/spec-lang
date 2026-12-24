@@ -1,7 +1,8 @@
 //! Statements, places, and bodies that end by giving a value.
 
 use super::expr::{needs_statements, refers, stands};
-use super::{Code, Declared, Fx, prims};
+use super::prims::{self, Helper};
+use super::{Code, Declared, Fx};
 use crate::names::string_literal;
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::*;
@@ -345,10 +346,12 @@ impl<'g, 'a> Fx<'g, 'a> {
             None
         };
         let (v, mut key_codes) = match &named {
-            Some(name) => (format!("std::move({name})"), self.siblings(&keys, "key", &then, &Effects::default(), out)),
+            Some(name) => {
+                (format!("std::move({name})"), self.siblings(&keys, None, "key", &then, &Effects::default(), out))
+            }
             None => {
                 let parts: Vec<&Expr> = std::iter::once(value).chain(keys.iter().copied()).collect();
-                let mut codes = self.siblings(&parts, "value", &then, &Effects::default(), out);
+                let mut codes = self.siblings(&parts, None, "value", &then, &Effects::default(), out);
                 (codes.remove(0).at(2), codes)
             }
         };
@@ -390,7 +393,9 @@ impl<'g, 'a> Fx<'g, 'a> {
         let (args, order) = prims::taken(op, args);
         let keys: Vec<&Expr> = walk::keys(p).collect();
         let parts: Vec<&Expr> = args.iter().chain(keys.iter().copied()).collect();
-        let mut codes = self.siblings(&parts, "arg", &Self::finding(p), &Effects::default(), out);
+        // The place itself is the first argument.
+        let lent = prims::lent(Helper::Op(op)).and_then(|i| i.checked_sub(1));
+        let mut codes = self.siblings(&parts, lent, "arg", &Self::finding(p), &Effects::default(), out);
         let mut key_codes = codes.split_off(args.len());
         let checked = p.asks().filter(|c| self.g.checks(c));
         let is_state = matches!(p.root, PlaceRoot::State(_));

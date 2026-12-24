@@ -191,6 +191,37 @@ pub fn wrapping<'e>(args: &'e [Expr], ty: &LTy) -> Option<(&'static str, [&'e Ex
     [&left.ty, &right.ty, ty].iter().all(|t| **t == word).then_some((name, [left, right]))
 }
 
+/// Who is handed a function.
+#[derive(Clone, Copy, Debug)]
+pub enum Helper {
+    Op(Prim),
+    /// `rt::comes`, which looks for a world.
+    Comes,
+}
+
+/// The helpers of the runtime that call the function they are handed and forget it, each with the place of that function
+/// among its arguments. A lambda there refers to the locals around it; one handed to anything else, a new helper too, is
+/// kept until this list says otherwise: it has copies.
+pub fn lent(to: Helper) -> Option<usize> {
+    let Helper::Op(op) = to else { return Some(3) };
+    match op {
+        Prim::ListFold => Some(2),
+        Prim::ListFilter
+        | Prim::ListMap
+        | Prim::ListFlatMap
+        | Prim::ListAll
+        | Prim::ListAny
+        | Prim::ListFind
+        | Prim::ListPosition
+        | Prim::ListSumBy
+        | Prim::ListMinBy
+        | Prim::ListMaxBy
+        | Prim::ListSortBy
+        | Prim::ListGroupBy => Some(1),
+        _ => None,
+    }
+}
+
 /// A primitive applied to printed arguments, each of the very type its signature says.
 pub fn apply(op: Prim, a: &[Code]) -> Code {
     // Comparisons do not chain in C++: both sides bind tighter.

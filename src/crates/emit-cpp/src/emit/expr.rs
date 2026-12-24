@@ -3,7 +3,8 @@
 //! temporaries in order first.
 
 use super::pattern::is_place;
-use super::{Caller, Code, Declared, Fx, Ret, prims, value};
+use super::prims::{self, Helper};
+use super::{Caller, Code, Declared, Fx, Ret, value};
 use crate::headers::Apart;
 use crate::names::string_literal;
 use spec_lang_ir::{HandlerId, TypeId};
@@ -71,7 +72,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let refs: Vec<&Expr> = args.iter().collect();
                 let void = o.result == LTy::Unit;
                 let lead = self.g.op_ctx(*handler, *op).then(|| self.ctx(e.span));
-                let call = self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| {
+                let call = self.ordered(&refs, None, &e.ty, &self.g.facts.expr(e), |a| {
                     let args: Vec<String> = lead.into_iter().chain(a.iter().map(|x| x.at(2))).collect();
                     let call = format!("{target}({})", args.join(", "));
                     if void { Code::new(format!("{call}, rt::unit"), 1) } else { Code::atom(call) }
@@ -85,11 +86,13 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::Prim { op, args, .. } => {
                 if let (Prim::IntWrap, Some((name, sides))) = (op, prims::wrapping(args, &e.ty)) {
                     let call = |a: &[Code]| Code::atom(format!("rt::{name}({}, {})", a[0].at(2), a[1].at(2)));
-                    return self.ordered(&sides, &e.ty, &Effects::default(), call);
+                    return self.ordered(&sides, None, &e.ty, &Effects::default(), call);
                 }
                 let refs: Vec<&Expr> = args.iter().collect();
                 let g = self.g;
-                self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| prims::on(g, *op, &refs, a, &e.ty))
+                self.ordered(&refs, prims::lent(Helper::Op(*op)), &e.ty, &self.g.facts.expr(e), |a| {
+                    prims::on(g, *op, &refs, a, &e.ty)
+                })
             }
             ExprKind::Cast(x) => {
                 let given = value::inside(&self.expr(x), &x.ty);
@@ -98,11 +101,12 @@ impl<'g, 'a> Fx<'g, 'a> {
                     _ => value::named(given, &e.ty),
                 }
             }
-            ExprKind::Lambda(l) => self.lambda(l, false),
+            // Kept, a function has the type that is written for it: no two lambdas of C++ have one type.
+            ExprKind::Lambda(l) => Code::atom(format!("{}{{{}}}", self.g.ty(&e.ty), self.lambda(l, false).at(2))),
             ExprKind::CallLambda { callee, args } => {
                 let mut refs: Vec<&Expr> = vec![callee];
                 refs.extend(args.iter());
-                self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| {
+                self.ordered(&refs, None, &e.ty, &self.g.facts.expr(e), |a| {
                     Code::atom(format!(
                         "{}({})",
                         a[0].at(16),
@@ -155,7 +159,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::Fail { name, args, .. } => {
                 let refs: Vec<&Expr> = args.iter().collect();
                 let name = string_literal(name);
-                self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| {
+                self.ordered(&refs, None, &e.ty, &self.g.facts.expr(e), |a| {
                     let mut all = vec![name.clone()];
                     all.extend(a.iter().map(|x| x.at(2)));
                     Code::atom(format!("rt::fail({})", all.join(", ")))
@@ -232,7 +236,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             None => format!("{trace}.states.front()"),
         };
         let within = within.map_or("{}".to_string(), |d| self.expr(d).at(2));
-        let pred = self.arg(pred).at(2);
+        let pred = self.arg(pred, prims::lent(Helper::Comes).is_some()).at(2);
         Code::atom(format!("rt::comes({trace}, {from}.moment, {within}, {pred})"))
     }
 
@@ -242,10 +246,11 @@ impl<'g, 'a> Fx<'g, 'a> {
         format!("{ctx}.use({ctx}.{})", self.g.names.handlers[h.index()].field)
     }
 
-    fn arg(&mut self, e: &Expr) -> Code {
+    /// `lent`: to a helper that calls a function and forgets it ([`prims::lent`]), so a lambda may refer to the locals around
+    /// it. Any other is kept.
+    fn arg(&mut self, e: &Expr, lent: bool) -> Code {
         match &e.kind {
-            // A lambda handed straight to a call does not outlive it.
-            ExprKind::Lambda(l) => self.lambda(l, true),
+            ExprKind::Lambda(l) if lent => self.lambda(l, true),
             _ => self.expr(e),
         }
     }
@@ -270,10 +275,17 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     /// Siblings in the language's order: plain when C++ may pick any order, else through temporaries. `fx` is
     /// what evaluating all of it does.
-    fn ordered(&mut self, parts: &[&Expr], ty: &LTy, fx: &Effects, build: impl FnOnce(&[Code]) -> Code) -> Code {
+    fn ordered(
+        &mut self,
+        parts: &[&Expr],
+        lent: Option<usize>,
+        ty: &LTy,
+        fx: &Effects,
+        build: impl FnOnce(&[Code]) -> Code,
+    ) -> Code {
         self.push_scope();
         let mut body = String::new();
-        let codes = self.siblings(parts, "arg", &Effects::default(), fx, &mut body);
+        let codes = self.siblings(parts, lent, "arg", &Effects::default(), fx, &mut body);
         let built = build(&codes);
         self.pop_scope();
         if body.is_empty() {
@@ -288,6 +300,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     pub fn siblings(
         &mut self,
         parts: &[&Expr],
+        lent: Option<usize>,
         name: &str,
         then: &Effects,
         meanwhile: &Effects,
@@ -297,7 +310,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         fx.push(then.clone());
         let mut codes = Vec::new();
         for (i, p) in parts.iter().enumerate() {
-            let code = self.arg(p);
+            let code = self.arg(p, lent == Some(i));
             codes.push(if fx[i + 1..].iter().all(|later| fx[i].commutes(later)) {
                 if !self.g.by_value(&p.ty) && refers(p) && self.writes_to(meanwhile, p) { copied(&code) } else { code }
             } else {
@@ -375,7 +388,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             if *ty == LTy::Unit { Code::new(format!("{call}, rt::unit"), 1) } else { Code::atom(call) }
         };
         if let Some(exprs) = self.handed_over(params, args) {
-            return self.ordered(&exprs, ty, fx, |a| finish(a.iter().map(|x| x.at(2)).collect()));
+            return self.ordered(&exprs, None, ty, fx, |a| finish(a.iter().map(|x| x.at(2)).collect()));
         }
         let mut body = String::new();
         let names = self.in_steps(params, args, &mut body);
@@ -417,7 +430,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         names
     }
 
-    /// A lambda. Captured locals are copied when it is made; one handed straight to a call may refer to them.
+    /// A lambda. Captured locals are copied when it is made; one that is only lent to a call may refer to them.
     fn lambda(&mut self, l: &Lambda, immediate: bool) -> Code {
         self.push_scope();
         let params: Vec<String> = l
@@ -484,7 +497,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             if op.is_containment() { prims::apply(op, &[right, left]) } else { prims::apply(op, &[left, right]) }
         };
         if let [(op, right)] = links {
-            return self.ordered(&[first, right], &whole.ty, &self.g.facts.expr(whole), |a| {
+            return self.ordered(&[first, right], None, &whole.ty, &self.g.facts.expr(whole), |a| {
                 link(*op, a[0].clone(), a[1].clone())
             });
         }
