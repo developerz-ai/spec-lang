@@ -1,0 +1,97 @@
+// Each form that the encoder has terms for, once. `version.rs` holds what it makes of this against the version it has.
+type Cents = Int where self >= 0;
+type Small = 0..=9;
+type Name = Text[1..=9];
+type Seat = Free | Held(by: Id[User], until: Time) | Sold(to: Id[User]);
+type Account(owner: Name, balance: Cents = 0);
+type Tree = Leaf | Node(left: Tree, value: Int, right: Tree);
+
+state accounts: Map[Small, Account];
+state seats: Map[1..=20, Seat];
+state open: Set[Small];
+state log: List[Int];
+state n: Int = 0;
+
+fn unlike(a: Bool, b: Bool) -> Bool = (a or b) and not (a and b) and (a implies not b);
+
+@pre(b != 0)
+@post(result * b <= a.abs() + b.abs())
+fn numbers(a: Int, b: Int) -> Int = (a.max(b).min(9) - a.abs()) mod b + (if a < b then -a else 2 * b);
+
+@pre(k >= 0)
+@post(result == k)
+fn down(k: Int) -> Int = if k == 0 then 0 else down(k - 1) + 1;
+
+fn free(s: Seat, t: Time) -> Bool = match s {
+  Free => true;
+  Held(_, until) => t >= until;
+  Sold(_) => false;
+}
+
+fn weight(t: Tree) -> Int = match t {
+  Leaf => 0;
+  Node(l, v, r) => weight(l) + v + weight(r);
+}
+
+fn lists(xs: List[Int], k: Int) -> Int = {
+  let kept = xs.filter(it > k).map(it + 1);
+  let first = xs.first else 0;
+  if xs.all(it >= 0) and xs.any(it == k) and kept.size > 0 { return kept.sum(); }
+  return first + (xs.find(it == k) else xs.max() else 0) + xs.take(1).size;
+}
+
+fn unwritten(k: Int) -> Int = if k > 0 then k else ?unwritten;
+
+fn texts(name: Name, amount: Cents) -> Text = "{name}: {amount}";
+
+fn shares(all: Decimal[2], part: Decimal[2]) -> Decimal[2] = all - part;
+
+@why("w")
+@uses(accounts.write)
+@guard(from in accounts and to in accounts else NoAccount)
+@guard(from != to and amount > 0 else Wrong)
+@guard(accounts[from].balance >= amount else Insufficient(accounts[from].balance))
+@post(accounts[from].balance == old(accounts[from].balance) - amount)
+rule transfer(from: Small, to: Small, amount: Cents) = {
+  accounts[from].balance = accounts[from].balance - amount;
+  accounts[to].balance = accounts[to].balance + amount;
+}
+
+@why("w")
+@uses(accounts.write, n.write, log.write, open.write)
+pub rule pay(from: Small, to: Small, amounts: List[Cents]) -> Int = {
+  var paid = 0;
+  for a in amounts {
+    transfer(from, to, a) else ();
+    paid = paid + a;
+  }
+  while n > 0 { n = n - 1; }
+  for k in [1, 2] { n = n + k; }
+  log.push(paid);
+  open.insert(from);
+  accounts.remove(to);
+  if paid > 9 { fail TooMuch(paid); }
+  return paid;
+}
+
+@why("w")
+@uses(seats[no].write, clock.read)
+@guard(free(seats[no] else Free, now()) else Taken)
+pub rule hold(by: Id[User], no: 1..=20) -> Time = {
+  let until = now() + 10min;
+  seats[no] = Held(by, until);
+  return until;
+}
+
+law sold_is_final(t: Trace[hold], no: 1..=20) =
+  t.steps.all(no in it.before.seats and it.before.seats[no].is(Sold(_))
+    implies it.after.seats[no] == it.before.seats[no]);
+
+law refused(t: Trace[pay]) = t.steps.all(s => s.reply.is(Err(_)) implies s.before == s.after);
+
+law asked(t: Trace[pay]) = t.steps.all(s => s.event.is(pay(from, _, _)) implies from in s.after.open or s.reply.is(Err(_)));
+
+law nobody_owes(t: Trace[pay]) =
+  t.states.all(s => s.accounts.values.all(it.balance >= 0) and s.accounts.values.sum(it.balance) >= 0);
+
+law over_values(a: Small, xs: List[Small]) = xs.contains(a) implies xs.size >= 1;

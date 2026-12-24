@@ -532,3 +532,15 @@ fn a_choice_against_a_choice() {
     assert!(r.not_seen.is_empty(), "{:?}", r.not_seen);
     proven(&text, "f#result");
 }
+
+/// What is proven around a hole is proven of the runs that do not come there, and the report says that there is one.
+#[test]
+fn a_body_that_nobody_wrote_yet() {
+    let pieces = |rest: &str| {
+        let text = format!("@post(result > 5)\npub fn f(n: Int) -> Int = if n > 0 then 6 else {rest};");
+        proven(&text, "f#post");
+        reports(&text).into_iter().flat_map(|r| r.not_seen).map(|n| n.what).collect::<Vec<_>>()
+    };
+    assert_eq!(pieces("7"), Vec::<String>::new());
+    assert_eq!(pieces("?rest"), ["a `?hole`"]);
+}

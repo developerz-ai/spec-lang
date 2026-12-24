@@ -22,6 +22,7 @@ mod slice;
 mod write;
 
 use spec_lang_proof::{Budget, Cert, Fault, Problem, Used, check};
+use std::collections::BTreeMap;
 
 pub use slice::Asked;
 
@@ -37,7 +38,25 @@ pub enum Found {
         /// Its size, in steps.
         steps: usize,
     },
-    Open(Why),
+    Open(Stop),
+}
+
+/// Where the search ended without an answer.
+#[derive(Clone, Debug)]
+pub struct Stop {
+    pub why: Why,
+    /// Of a case that nothing known rules out, the variables that are integers, each by its number with a value. It may be
+    /// one that no run comes to: what the case says of maps, of products and of what has no terms is not looked at.
+    pub case: Case,
+}
+
+/// Integer variables with a value.
+pub type Case = BTreeMap<u32, i128>;
+
+impl From<Why> for Stop {
+    fn from(why: Why) -> Stop {
+        Stop { why, case: Case::new() }
+    }
 }
 
 /// Why there is no answer.
@@ -65,7 +84,7 @@ impl From<Fault> for Why {
 /// before it has half of what the next one has. Every term that is looked at is taken from `looks`: a step costs as many
 /// as its branch knows of.
 pub fn solve(asked: &Asked<'_>, steps: u32, looks: &mut u64) -> Found {
-    let mut why = Why::Stuck;
+    let mut stop = Stop::from(Why::Stuck);
     let mut before = 0;
     let rounds = asked.rounds(looks);
     let last = rounds.len() - 1;
@@ -77,11 +96,11 @@ pub fn solve(asked: &Asked<'_>, steps: u32, looks: &mut u64) -> Found {
         before = round.len();
         let (problem, known) = match asked.problem(&round) {
             Ok(made) => made,
-            Err(f) => return Found::Open(f.into()),
+            Err(f) => return Found::Open(Why::from(f).into()),
         };
         *looks = looks.saturating_sub(problem.bank.size() as u64);
         if *looks == 0 {
-            return Found::Open(Why::Looks);
+            return Found::Open(Why::Looks.into());
         }
         match search::search(&problem, (steps >> (last - n)).max(1), looks) {
             Ok(cert) => match accepted(&problem, &cert) {
@@ -89,11 +108,11 @@ pub fn solve(asked: &Asked<'_>, steps: u32, looks: &mut u64) -> Found {
                     let known = used.hyps.iter().filter_map(|&h| known.get(h as usize).copied()).collect();
                     return Found::Proved { goal: used.goal, known, steps: cert.steps.len() };
                 }
-                Err(f) => why = f.into(),
+                Err(f) => stop = Why::from(f).into(),
             },
-            Err(stop) => {
-                if !matches!(why, Why::Refused(_)) {
-                    why = stop;
+            Err(later) => {
+                if !matches!(stop.why, Why::Refused(_)) {
+                    stop = later;
                 }
                 if *looks == 0 {
                     break;
@@ -101,7 +120,7 @@ pub fn solve(asked: &Asked<'_>, steps: u32, looks: &mut u64) -> Found {
             }
         }
     }
-    Found::Open(why)
+    Found::Open(stop)
 }
 
 /// The only place that says "proved".

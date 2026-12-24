@@ -240,8 +240,8 @@ Early. What is written here runs; what the design wants beyond it is in [the doc
 | | Today | Not yet |
 |---|---|---|
 | **Language** | types with claims, rules, tests, laws, tasks that wait, events, timers, deadlines, units, money, dates, libraries; [form by form](docs/idea/README.md#what-runs) | what is missing is refused with a code and its place, never guessed |
-| **Laws** | random sequences of calls, cut down to a short one that breaks the law; the report says `sampled` | a law that is proven |
-| **Proof** | `prove`: the claims of types, operations and indexes in one body at a time, and `@post` from `@pre` and the guards, checked by a small kernel | laws |
+| **Laws** | `test`: random sequences of calls, cut down to a short one that breaks the law; it reports `sampled`. `prove`: a law that asks something of every state or of every step is proven for every trace, where the prover finds how; where a program's types have few values, any law over calls alone is run on every trace up to a length, and reported as `bounded` | a proof of a law about a trace as a whole, about two traces, with a crash, or where something happens that nobody calls |
+| **Proof** | `prove`: types, operations, indexes, `@pre` and `@post` of one body at a time, a call by the contract of what it calls; and laws. A small kernel checks each proof | what a loop keeps from round to round; `Float` and bytes |
 | **Backends** | Rust, TypeScript on Bun, Ruby and C++: command-line apps and a game on raylib | a web server, SQL, phones |
 | **For people** | `run`, `repl`, `view`, `story`, `diff`, `explain`, `fmt`; a [language server and grammars](editors/README.md) for editors; the [playground](play/README.md) | |
 | **For models** | `edit` by name with the checks it broke, `ask`, `edges`, `mcp`, with [a skill and a plugin](plugins/spec-lang/README.md); replies as `--json` | a trial that measures whether it helps; the [harness](scripts/trials/README.md) for it is there |

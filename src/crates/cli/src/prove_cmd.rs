@@ -3,7 +3,9 @@
 use crate::args::Args;
 use crate::render::{self, count, emit};
 use spec_lang_syntax::SourceMap;
-use spec_lang_verbs::prove::{self, Counter, Kept, Level, Options, Proved, Report, Ruling};
+use spec_lang_verbs::prove::{
+    self, Counter, Kept, LawReport, Level, Open, Options, Proved, Report, Ruling, Standing, Where,
+};
 use spec_lang_verbs::{Overlay, Project};
 
 pub fn run(args: &Args<'_>) -> Result<u8, String> {
@@ -68,6 +70,56 @@ fn told(proved: &Proved, sources: &SourceMap, all: bool) -> String {
             out += &format!("  not looked into: {}{at}\n", n.what);
         }
     }
+    let laws = proved.laws.iter().filter(|l| all || !matches!(l.standing, Standing::Proven { .. }));
+    laws.for_each(|l| out += &law(l, sources));
+    out
+}
+
+fn law(l: &LawReport, sources: &SourceMap) -> String {
+    let level = match &l.standing {
+        Standing::Bounded { bound, .. } => bound.to_string(),
+        other => other.as_str().to_string(),
+    };
+    let mut out = format!("law {}  {level}  {}\n", l.name, sources.location(l.span));
+    let of_rules = || if l.rules.is_empty() { String::new() } else { format!(" of {}", l.rules.join(", ")) };
+    let held = format!("held on {}", count(l.held as usize, "run"));
+    match &l.standing {
+        Standing::Proven { by, leans, .. } => {
+            let leans = if leans.is_empty() { String::new() } else { format!("; leans on {}", leans.join(", ")) };
+            out += &format!("  by {}{}{leans}\n  {held}; trusts {}\n", by.as_str(), of_rules(), trusts());
+        }
+        Standing::Refuted(b) => {
+            let with: String = b.with.iter().chain(&b.world).map(|(k, v)| format!(" with {k} = {v}")).collect();
+            out += &format!("  it {}{with}\n  {}\n", b.says(), b.start());
+        }
+        Standing::Bounded { bound, why, open: all } => {
+            out += "  every trace of so many calls was run from every start\n";
+            if bound.closed && bound.steps > 0 {
+                out += "  a longer one comes to no other world\n";
+            }
+            out += &open(&format!("not proven: {why}"), all);
+        }
+        Standing::Unknown { why, open: all } => out += &format!("{}  {held}\n", open(why, all)),
+    }
+    out
+}
+
+/// What a proof of a law is missing.
+fn open(why: &str, all: &[Open]) -> String {
+    let mut out = format!("  {why}\n");
+    for o in all {
+        let at = match &o.at {
+            Where::Start => "where the program starts",
+            Where::World => "any world",
+            Where::Step(rule) => rule,
+            Where::Values => "any values",
+        };
+        let ways = if o.ways.is_empty() { String::new() } else { format!(", where {}", o.ways.join(" and ")) };
+        out += &format!("  open: {at}{ways}: {}\n", o.why);
+        if !o.without.is_empty() {
+            out += &format!("    it follows from {}, which is not shown to be kept\n", o.without.join(" and "));
+        }
+    }
     out
 }
 
@@ -104,8 +156,14 @@ fn ending(proved: &Proved, kept: Option<Kept>) -> String {
     let claims: usize = proved.reports.iter().map(|r| r.claims.len()).sum();
     let not_seen: usize = proved.reports.iter().map(|r| r.not_seen.len()).sum();
     let [proven, refuted, unknown] = ["proven", "refuted", "unknown"].map(|l| proved.count(l));
+    let [law, broken, bounded, open] = ["proven", "refuted", "bounded", "unknown"]
+        .map(|l| proved.laws.iter().filter(|r| r.standing.as_str() == l).count());
+    let laws = match proved.laws.len() {
+        0 => String::new(),
+        n => format!("{}: {law} proven, {broken} refuted, {bounded} bounded, {open} unknown\n", count(n, "law")),
+    };
     let mut out = format!(
-        "{}: {proven} proven, {refuted} refuted, {unknown} unknown; {} not looked into\n\
+        "{}: {proven} proven, {refuted} refuted, {unknown} unknown; {} not looked into\n{laws}\
          proven trusts {}, and speaks of the meaning only, of no backend\n",
         count(claims, "claim"),
         count(not_seen, "piece"),

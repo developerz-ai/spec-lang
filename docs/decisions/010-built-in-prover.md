@@ -1,6 +1,6 @@
 # 010 A built-in prover, checked by a small kernel
 
-**Status:** accepted, 2026-12-21. Built: the kernel, `src/crates/proof`, with certificates written by hand for 19 obligations, most of them laws of the todo app and the corpus. And `spec-lang prove`, `src/crates/prove`: the translation of a body into the kernel's terms and the search, for the claims of types, operations, indexes and contracts. Not built: loop invariants, laws and bounded search.
+**Status:** accepted, 2026-12-21. Built: the kernel, `src/crates/proof`, with certificates written by hand for 19 obligations, most of them laws of the todo app and the corpus. And `spec-lang prove`, `src/crates/prove`: the translation of a body into the kernel's terms and the search, for the claims of types, operations, indexes and contracts, and for laws over values, over each state and over each step. Beside it, for a law whose space is small, a search of every trace up to a length, which is no proof and is printed as `bounded`. Not built: loop invariants, and proofs of laws over a trace as a whole.
 
 **Decision.** `proven` means one thing: the kernel accepted a certificate. The work is split by who must be trusted:
 
@@ -32,4 +32,4 @@ The review found that a certificate of some hundred kilobytes could take gigabyt
 
 **Revisit when** laws people write often need a theory the kernel lacks. The first answer is then a rule, with its test in the model. Another solver may also be used to search, as long as its result is a certificate for this kernel; it is never asked to be believed.
 
-**Not claimed.** How many laws will be proven without help, or how long that takes: no law is asked about yet. That the kernel is free of mistakes: its rules are tested over small domains and by random attempts, which is evidence and not a proof. That a law's hypotheses can hold: when a proof does not lean on the negated goal they contradict each other, but when it does, that shows nothing about them.
+**Not claimed.** How many of the laws people write will be proven without help: `src/crates/prove/tests/laws.tsv` has the answer for the corpus only. That the kernel is free of mistakes: its rules are tested over small domains and by random attempts, which is evidence and not a proof. That a law's hypotheses can hold: when a proof does not lean on the negated goal they contradict each other, but when it does, that shows nothing about them.

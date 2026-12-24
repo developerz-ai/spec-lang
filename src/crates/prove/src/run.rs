@@ -8,7 +8,7 @@ use crate::audit::{Audit, Auditor, Seen};
 use crate::claim::{Claim, Kind};
 use crate::draw::{self, Decl};
 use crate::encode::{Encoder, Entry, Gone, NotSeen, Since};
-use crate::solve::{Asked, Found, Why, solve};
+use crate::solve::{Asked, Found, Stop, Why, solve};
 use crate::term::Terms;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, Mentions, Program, mentions};
@@ -38,7 +38,7 @@ pub struct Options {
 /// is a term that is looked at, or a step of a run. So `prove` ends, on every machine after the same claim.
 pub const LOOKS: u64 = 5_000;
 /// The part of them that one claim may use, so that a hard one leaves enough for those behind it.
-const SHARE: u64 = 8;
+pub(crate) const SHARE: u64 = 8;
 
 impl Default for Options {
     fn default() -> Options {
@@ -341,10 +341,10 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
         let seen = seen.get(&n).cloned().unwrap_or_default();
         match (&found, &seen.broken) {
             (Ok(Found::Proved { .. }), Some(_)) => report.unsound.push(c.key.clone()),
-            (Ok(Found::Open(Why::Refused(f))), _) => report.refused.push(format!("{}: {f}", c.key)),
+            (Ok(Found::Open(Stop { why: Why::Refused(f), .. })), _) => report.refused.push(format!("{}: {f}", c.key)),
             _ => {}
         }
-        if matches!(found, Ok(Found::Open(Why::Looks))) && seen.broken.is_none() {
+        if matches!(found, Ok(Found::Open(Stop { why: Why::Looks, .. }))) && seen.broken.is_none() {
             let twice = options.steps.saturating_mul(2);
             let what = format!(
                 "`{}`: the looks are used up, {looks} for a declaration and {} for a claim; `--budget {twice}` gives \
@@ -421,7 +421,7 @@ fn level<'l>(
             unknown("proved, but no drawn run came here to try it on", None)
         }
         Ok(Found::Proved { goal, steps, .. }) => Level::Proven { steps, never: !goal },
-        Ok(Found::Open(why)) => unknown(&missing(enc, c, why), None),
+        Ok(Found::Open(Stop { why, .. })) => unknown(&missing(enc, &[c.path, c.goal], why), None),
         Err(f) => unknown(&format!("a term that could not be made: {f:?}"), None),
     }
 }
@@ -429,7 +429,7 @@ fn level<'l>(
 /// Asks whether a claim follows from what is known when a run comes to it.
 fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32, looks: &mut u64) -> Result<Found, Fault> {
     if *looks == 0 {
-        return Ok(Found::Open(Why::Looks));
+        return Ok(Found::Open(Why::Looks.into()));
     }
     let mut known: Vec<TermId> = Vec::new();
     for entry in before {
@@ -452,8 +452,8 @@ fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32, looks: 
 }
 
 /// What a proof would have needed, as far as it shows.
-fn missing(enc: &Encoder<'_>, c: &Claim, why: Why) -> String {
-    let opaque = enc.opaque(&[c.path, c.goal]);
+pub(crate) fn missing(enc: &Encoder<'_>, of: &[TermId], why: Why) -> String {
+    let opaque = enc.opaque(of);
     let of = if opaque.is_empty() { String::new() } else { format!(": nothing is known of {}", opaque.join(", ")) };
     match why {
         Why::Stuck => format!("it does not follow from what is known{of}"),

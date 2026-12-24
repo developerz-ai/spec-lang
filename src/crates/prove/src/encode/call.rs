@@ -36,16 +36,14 @@ impl<'l> Encoder<'l> {
         let callee = Callee::Fn(f);
         let Some(params) = self.prologue(fl, callee, args, span)? else { return Ok(Sv::Dead) };
         let by = By { span, own: std::mem::replace(&mut self.own, false) };
-        let mark = fl.fails.len();
-        let mut entry = fl.clone();
-        entry.locals.clone_from(&params);
+        let mut entry = Flow { locals: params.clone(), ..fl.place() };
         let says = self.may_ask(callee, by, (&d.info, !d.pre.is_empty() || !d.post.is_empty()));
         self.before_fn(&mut entry, f, says.then_some(by))?;
         let (path, handled, unknowns) = (self.path.len(), self.handled, self.unknowns);
         let (log, calls, under) = (self.log.len(), self.calls.len(), self.under.len());
         let unfolded = if self.unfolds(callee) && !matches!(d.body, Body::Extern(_)) {
             self.calls.push(callee);
-            let mut inner = entry.clone();
+            let mut inner = entry.place();
             Some(self.run(&mut inner, &d.info, &d.body, d.result_check.as_ref()).map(|v| (inner, v)))
         } else {
             None
@@ -54,23 +52,25 @@ impl<'l> Encoder<'l> {
         self.path.truncate(path);
         self.under.truncate(under);
         self.handled = handled;
-        let (mut end, v) = match unfolded {
-            Some(Ok(done)) if self.unknowns == unknowns => done,
+        let v = match unfolded {
+            Some(Ok((inner, v))) if self.unknowns == unknowns => {
+                entry.go_on(inner);
+                v
+            }
             Some(Err(fault @ super::Gone::Fault(_))) => return Err(fault),
             Some(_) | None => {
                 // What was learned of a body that is not kept is not kept either.
                 self.log.truncate(log);
                 self.unknowns = unknowns;
-                let v = self.named_call(&mut entry, f, &params)?;
-                (entry, v)
+                self.named_call(&mut entry, f, &params)?
             }
         };
         if says {
-            self.promised(&mut end, callee, &d.info, &d.post, &v)?;
+            self.promised(&mut entry, callee, &d.info, &d.post, &v)?;
         }
         self.own = by.own;
-        self.back_out(&mut end, mark, fl.locals.clone());
-        *fl = end;
+        self.back_out(&mut entry, 0, fl.locals.clone());
+        fl.go_on(entry);
         Ok(v)
     }
 
@@ -368,9 +368,7 @@ impl<'l> Encoder<'l> {
         let callee = Callee::Rule(r);
         let Some(params) = self.prologue(fl, callee, args, span)? else { return Ok(Sv::Dead) };
         let by = By { span, own: std::mem::replace(&mut self.own, false) };
-        let (before, mark) = (fl.world.clone(), fl.fails.len());
-        let mut entry = fl.clone();
-        entry.locals = params;
+        let mut entry = Flow { locals: params, ..fl.place() };
         let says = d.replay.is_none() && self.may_ask(callee, by, (&d.info, !d.pre.is_empty() || !d.post.is_empty()));
         if d.replay.is_none() {
             self.before_rule(&mut entry, r, says.then_some(by))?;
@@ -379,7 +377,7 @@ impl<'l> Encoder<'l> {
         if d.replay.is_none() && self.unfolds(callee) {
             let (path, handled, calls, under) = (self.path.len(), self.handled, self.calls.len(), self.under.len());
             self.calls.push(callee);
-            let mut inner = entry.clone();
+            let mut inner = entry.place();
             let v = self.run(&mut inner, &d.info, &d.body, d.result_check.as_ref());
             self.calls.truncate(calls);
             self.path.truncate(path);
@@ -391,8 +389,11 @@ impl<'l> Encoder<'l> {
                 Err(fault) => return Err(fault),
             };
         }
-        let (mut end, v) = match unfolded {
-            Some(done) => done,
+        let v = match unfolded {
+            Some((inner, v)) => {
+                entry.go_on(inner);
+                v
+            }
             None => {
                 // What it may write has any value of its type; where it fails, nothing has changed.
                 self.hidden += 1;
@@ -405,16 +406,16 @@ impl<'l> Encoder<'l> {
                     let is = self.conform(value, t)?;
                     self.fact(is, Since::Always);
                 }
-                (entry, Sv::T(value))
+                Sv::T(value)
             }
         };
         if says {
-            self.promised(&mut end, callee, &d.info, &d.post, &v)?;
+            self.promised(&mut entry, callee, &d.info, &d.post, &v)?;
         }
         self.own = by.own;
-        self.back_out(&mut end, mark, fl.locals.clone());
-        all_or_nothing(&mut end, mark, &before);
-        *fl = end;
+        self.back_out(&mut entry, 0, fl.locals.clone());
+        all_or_nothing(&mut entry, 0, &fl.world);
+        fl.go_on(entry);
         Ok(v)
     }
 }

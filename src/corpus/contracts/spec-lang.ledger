@@ -1,0 +1,17 @@
+{"ledger":1,"kernel":2,"encode":2,"steps":4000,"runs":100,"seed":0}
+{"claim":"contracts.money_stays","kind":"law","static":"proven","count":1,"hash":"p:d608460c12b3","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"contracts.next_number#claims","kind":"claims","static":"proven","count":2,"hash":"p:857ddfd1415c","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"contracts.nobody_pays_himself","kind":"law","static":"proven","count":1,"hash":"p:65c740c5d34d","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"contracts.pay#claims","kind":"claims","static":"proven","count":10,"hash":"p:1a07bd7814b3","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"contracts.root#claims","kind":"claims","static":"proven","count":1,"hash":"p:77263d1af2a7","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"contracts.root#post","kind":"post","static":"sampled","runs":76,"hash":"p:77263d1af2a7","trusts":[]}
+{"claim":"contracts.sorted#claims","kind":"claims","static":"proven","count":4,"hash":"p:e94a025632aa","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"lending.double#post","kind":"post","static":"stated","hash":"p:4ea14ae35991","trusts":[]}
+{"claim":"lending.raise#claims","kind":"claims","static":"proven","count":8,"hash":"p:32d7e3cfc947","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"owing.a_body_that_owes","kind":"law","static":"proven","count":1,"hash":"p:407645fbfdf4","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"owing.fill#claims","kind":"claims","static":"proven","count":1,"hash":"p:95dce3e4be6d","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"owing.fill_on#claims","kind":"claims","static":"proven","count":1,"hash":"p:3e9babe876c6","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"owing.fill_on#pre:fill","kind":"pre","static":"stated","hash":"p:3e9babe876c6","trusts":[]}
+{"claim":"serving.nobody_serves_no_guest","kind":"law","static":"sampled","runs":1595,"hash":"p:1aa1febf10bf","trusts":[]}
+{"claim":"serving.serve#claims","kind":"claims","static":"proven","count":1,"hash":"p:dc022b3754b9","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"serving.serve#pre:serving_serve_first","kind":"pre","static":"stated","hash":"p:dc022b3754b9","trusts":[]}

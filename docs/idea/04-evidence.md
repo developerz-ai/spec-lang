@@ -40,7 +40,7 @@ meet(e1, e2) = (min static, min monitored, union of trust)
 
 `bounded` levels compare only for the same scope shape; `sampled` levels from different generators do not compare. The report prints both verbatim.
 
-**Trust tokens** are content-addressed names for things outside the proof: `kernel@2` (the checker of certificates), `encode@1` (the translation from source to obligations), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
+**Trust tokens** are content-addressed names for things outside the proof: `kernel@2` (the checker of certificates), `encode@2` (the translation from source to obligations), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
 
 | Transfer | Means |
 |---|---|
@@ -49,6 +49,8 @@ meet(e1, e2) = (min static, min monitored, union of trust)
 | `assumed` | no parity test can exercise it on this backend |
 
 **Monitored** is a separate axis because it answers a different question: if the claim breaks in production, will anyone know? It never raises the static level.
+
+`bounded` says what was covered in numbers that were counted while it ran. Of a law over traces they are `bounded(n steps, k values)`: every trace of up to `n` calls, from `k` starts, each with each value of the law's other parameters. It is printed only when all of them were run. Where a type of the space has no end, or the budget ends inside a length, nothing is said of that length. Neither level is given to a law while a call of its rules may be stopped, by a broken promise, a hole or a loop nobody shows to end: such a call is no step, so what is shown of steps leaves it out.
 
 ## A guard is a proof rule, not a level
 

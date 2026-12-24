@@ -1,6 +1,6 @@
-Prove what the program claims of its values, or break it with a run.
+Prove what the program claims of its values and its laws, or break it with a run.
 
-usage: spec-lang prove [<project>] [<declaration>...] [options]
+usage: spec-lang prove [<project>] [<declaration or law>...] [options]
 
   --budget <n>   steps of the search for each question; 4000 when it is left out
   --runs <n>     drawn runs that each declaration is held against
@@ -20,9 +20,14 @@ the `@post` of the declaration.
             be there and a sum that may be too large are no broken promise
             It says who can make the call: a user, where `@on` or an app opens the rule, or only the next code to do so
   unknown   neither, with what was missing
+  bounded   of a law only: no proof, but every trace of up to n calls was run, from every start and with every value of
+            its parameters, k together. Only where the types have few values
 
-Each function and rule is looked at alone, for every argument its types allow. The evidence of the whole program goes
-into `spec-lang.ledger` in the project; with a declaration named, or with an error, nothing is written.
+Each function and rule is looked at alone, for every argument its types allow. A law is proven when every state or every
+step it asks about keeps it, from any world that the laws over states allow, and every call of its rules ends in a step:
+none meets a broken promise, a hole or a loop nobody shows to end. A rule or a case that stays open is named.
+The evidence of the whole program goes into `spec-lang.ledger` in the project; with a declaration named, or with an
+error, nothing is written.
 
 Examples
   spec-lang prove                 the project here

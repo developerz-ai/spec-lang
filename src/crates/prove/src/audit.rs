@@ -390,8 +390,19 @@ pub fn ends_so(end: &End, d: &Diag) -> bool {
     matches!(end, End::Stop { code, span, says } if d.code == *code && d.span == Some(*span) && d.message.starts_with(says.as_str()))
 }
 
+/// Every fact is true of a run that ended.
+pub(crate) fn truth_of_facts(model: &mut Model<'_, '_>, log: &[Entry], wrong: &mut Vec<String>) {
+    for (n, entry) in log.iter().enumerate() {
+        if let Entry::Fact { term, .. } = entry
+            && model.truth(*term) == Some(false)
+        {
+            wrong.push(format!("fact {n} is false: {}", model.show(*term)));
+        }
+    }
+}
+
 /// Holds how a run ended against what the terms say. With `hides` what is wrong says no value: one may have a label.
-fn same(
+pub(crate) fn same(
     model: &mut Model<'_, '_>,
     o: &Outcome,
     ended: &Ended<'_>,

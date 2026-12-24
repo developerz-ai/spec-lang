@@ -40,6 +40,14 @@ impl<'l> Encoder<'l> {
                 format!("`{}` that gives a machine word: one that is too large stops the run", op.name()),
             );
         }
+        if let Some(of_trace) = self.of_trace(op, &args) {
+            return of_trace;
+        }
+        if let (Prim::Eq | Prim::Ne, [a, b]) = (op, &args[..])
+            && let Some(same) = self.same_keys(a, b)?
+        {
+            return Ok(Sv::T(if op == Prim::Eq { same } else { self.terms.not(same)? }));
+        }
         match op {
             // Both are the sequence of the items.
             Prim::ArrayList => match args.into_iter().next() {

@@ -11,11 +11,13 @@
 //! | `spec-lang-proof` | checks the certificate | yes: decision 010 |
 //! | `model` `audit` `draw` | holds the terms against runs of the evaluator, and tries to break every claim | no |
 //! | `run` | one declaration after the other | that "proven" takes all three |
+//! | `law` | the laws, each step of each rule | the same |
 
 pub mod audit;
 pub mod claim;
 pub mod draw;
 pub mod encode;
+pub mod law;
 pub mod model;
 pub mod run;
 pub mod solve;

@@ -1,0 +1,36 @@
+// No call oversells: `hold` counts both. But no law says so of the states, and from a world where it is not so, `buy` does.
+type Count = Int where self >= 0;
+state held: Count = 0;
+state sold: Count = 0;
+
+@uses(held.write, sold.read)
+@guard(held + sold < 200 else Full)
+pub rule hold() = { held = held + 1; }
+
+@uses(held.write, sold.write)
+@guard(held > 0 else NotHeld)
+pub rule buy() = {
+  held = held - 1;
+  sold = sold + 1;
+}
+
+law no_sale_beyond(t: Trace[hold | buy]) = //~ F-LAW
+  t.steps.all(it.reply.is(Ok(_)) implies it.after.sold <= 200);
+
+law a_sale_stays(t: Trace[hold | buy]) = t.steps.all(it.after.sold >= it.before.sold);
+
+type Color = Red | Green | Amber;
+state color: Color = Red;
+
+fn after(c: Color) -> Color = match c {
+  Red => Green;
+  Green => Amber;
+  Amber => Red;
+}
+
+@uses(color.write)
+pub rule next(by: 1..=2) = {
+  for _ in 0..<by { color = after(color); }
+}
+
+law it_moves(t: Trace[next]) = t.steps.all(it.before.color != it.after.color);

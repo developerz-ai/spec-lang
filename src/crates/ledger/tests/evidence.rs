@@ -13,11 +13,12 @@ fn ledger(rows: Vec<(&str, Row)>) -> Ledger {
     Ledger { with, rows: rows.into_iter().map(|(claim, row)| (claim.to_string(), row)).collect() }
 }
 
-fn three() -> Ledger {
+fn four() -> Ledger {
     ledger(vec![
         ("m.b#at", row("type", Level::Sampled { runs: 55 }, &[])),
         ("m.a#claims", row("claims", Level::Proven { count: 3 }, &["kernel@2:assumed", "encode@1:sampled"])),
         ("m.b#to", row("need", Level::Stated, &[])),
+        ("m.turns", row("law", Level::Bounded { steps: 4, values: 12 }, &[])),
     ])
 }
 
@@ -25,16 +26,17 @@ const TEXT: &str = r#"{"ledger":1,"kernel":2,"encode":1,"steps":4000,"runs":100,
 {"claim":"m.a#claims","kind":"claims","static":"proven","count":3,"hash":"p:9f","trusts":["encode@1:sampled","kernel@2:assumed"]}
 {"claim":"m.b#at","kind":"type","static":"sampled","runs":55,"hash":"p:9f","trusts":[]}
 {"claim":"m.b#to","kind":"need","static":"stated","hash":"p:9f","trusts":[]}
+{"claim":"m.turns","kind":"law","static":"bounded","steps":4,"values":12,"hash":"p:9f","trusts":[]}
 "#;
 
 #[test]
 fn a_claim_has_a_line_of_its_own_in_the_order_of_the_names() {
-    assert_eq!(three().to_string(), TEXT);
+    assert_eq!(four().to_string(), TEXT);
 }
 
 #[test]
 fn what_is_written_is_read_back() {
-    for l in [three(), ledger(vec![])] {
+    for l in [four(), ledger(vec![])] {
         assert_eq!(Ledger::read(&l.to_string()), Ok(l));
     }
 }
@@ -50,7 +52,8 @@ fn what_is_no_ledger_is_refused_with_its_line() {
     refused(&TEXT.replace("\"ledger\":1", "\"ledger\":2"), "reads ledger 1");
     refused(&TEXT.replace("\"static\":\"stated\"", "\"static\":\"certain\""), "line 4: `certain` is no level");
     refused(&TEXT.replace("\"count\":3,", ""), "line 2: no number `count`");
+    refused(&TEXT.replace("\"values\":12,", ""), "line 5: no number `values`");
     refused(&TEXT.replace("m.b#to", "m.b#at"), "line 4: `m.b#at` stands here twice");
     refused(&TEXT.replace("\"runs\":55", "\"runs\":-1"), "line 3: `runs` is out of range");
-    refused(&format!("{TEXT}<<<<<<< ours\n"), "line 5");
+    refused(&format!("{TEXT}<<<<<<< ours\n"), "line 6");
 }

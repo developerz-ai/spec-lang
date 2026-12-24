@@ -1,6 +1,7 @@
 //! Expressions. Every form of the LIR has an arm: one that another team adds does not compile here until somebody says
 //! what it is, or that nobody knows.
 
+use super::pattern::Of;
 use super::prim::is_word;
 use super::{Encoder, Flow, Fun, Gone, Left, Local, Meaning, NotSeen, R, Sv, lost};
 use crate::claim::{End, Kind};
@@ -252,8 +253,31 @@ impl<'l> Encoder<'l> {
                 self.opens(part, &e.ty)?;
                 t(part)
             }
-            ExprKind::WorldState { .. } => lost(span, "a world as a value"),
-            ExprKind::EventArg { .. } => lost(span, "a call as a value"),
+            ExprKind::WorldState { recv, state } => match self.expr(fl, recv)? {
+                Sv::World(w) => t(self.state_of(&w, *state)?),
+                Sv::Dead => Ok(Sv::Dead),
+                _ => lost(span, "a world as a value"),
+            },
+            ExprKind::EventArg { recv, name, by_rule } => {
+                let call = match self.expr(fl, recv)? {
+                    Sv::Event(call) => call,
+                    Sv::Dead => return Ok(Sv::Dead),
+                    _ => return lost(span, "a call as a value"),
+                };
+                let index = by_rule.iter().find(|(r, _)| *r == call.rule).and_then(|(_, index)| *index);
+                match index.and_then(|i| call.args.get(i as usize)) {
+                    Some(&arg) => {
+                        self.opens(arg, &e.ty)?;
+                        t(arg)
+                    }
+                    None => {
+                        let end = End::Stop { code: "E-TYPE-MISMATCH", span, says: String::new() };
+                        self.claim(fl, Terms::FALSE, Kind::Arm, span, end, &format!("part:{name}"))?;
+                        fl.live = Terms::FALSE;
+                        Ok(Sv::Dead)
+                    }
+                }
+            }
             ExprKind::With { recv, ty, changes } => {
                 let Some(r) = self.value(fl, recv)? else { return Ok(Sv::Dead) };
                 let mut vals = Vec::new();
@@ -277,9 +301,13 @@ impl<'l> Encoder<'l> {
                 t(self.terms.con(con, &parts)?)
             }
             ExprKind::Is { value, pat } => {
-                let Some(v) = self.value(fl, value)? else { return Ok(Sv::Dead) };
+                let v = self.expr(fl, value)?;
+                if fl.live == Terms::FALSE {
+                    return Ok(Sv::Dead);
+                }
+                let of = self.looked_at(&v, &value.ty)?;
                 let mark = fl.locals.len();
-                let r = self.matches(fl, v, &value.ty, pat);
+                let r = self.matches(fl, &of, pat);
                 fl.locals.truncate(mark);
                 t(r?.0)
             }
@@ -297,8 +325,8 @@ impl<'l> Encoder<'l> {
                 self.choose(fl, when, |s, fl| s.expr(fl, right), |_, _| Ok(Sv::T(decided)))
             }
             ExprKind::Compare { first, links } => {
-                let Some(left) = self.value(fl, first)? else { return Ok(Sv::Dead) };
-                self.links(fl, left, &first.ty, links)
+                let left = self.expr(fl, first)?;
+                if fl.live == Terms::FALSE { Ok(Sv::Dead) } else { self.links(fl, left, &first.ty, links) }
             }
             ExprKind::Else { value, fallback, unwrap } => self.or_else(fl, value, fallback, *unwrap),
             ExprKind::Fail { name, args, .. } => {
@@ -326,13 +354,19 @@ impl<'l> Encoder<'l> {
                 })
             }
             ExprKind::Match { scrutinee, arms } => {
-                let Some(v) = self.value(fl, scrutinee)? else { return Ok(Sv::Dead) };
-                self.opens(v, &scrutinee.ty)?;
-                self.arms(fl, v, &scrutinee.ty, arms, span)
+                let v = self.expr(fl, scrutinee)?;
+                if fl.live == Terms::FALSE {
+                    return Ok(Sv::Dead);
+                }
+                let of = self.looked_at(&v, &scrutinee.ty)?;
+                self.arms(fl, &of, arms, span)
             }
             ExprKind::Block(b) => self.block(fl, b),
+            // Who asks for an answer gets none.
+            ExprKind::Hole(_) if self.asked.is_some() => lost(span, "a `?hole`"),
             ExprKind::Hole(_) => {
-                // A run ends here, and nothing was claimed.
+                // A run ends here, and nobody knows what will be claimed.
+                self.not_seen(Some(span), "a `?hole`".into());
                 fl.live = Terms::FALSE;
                 Ok(Sv::Dead)
             }
@@ -412,7 +446,7 @@ impl<'l> Encoder<'l> {
     fn links(
         &mut self,
         fl: &mut Flow<'l>,
-        left: TermId,
+        left: Sv<'l>,
         ty: &LTy,
         links: &'l [(spec_lang_lir::Prim, Expr)],
     ) -> R<Sv<'l>> {
@@ -422,15 +456,15 @@ impl<'l> Encoder<'l> {
             return Ok(Sv::Dead);
         }
         let held = if op.is_containment() {
-            self.apply_prim(fl, *op, vec![v.clone(), Sv::T(left)], &[x.ty.clone(), ty.clone()], &LTy::Bool, x.span)?
+            self.apply_prim(fl, *op, vec![v.clone(), left], &[x.ty.clone(), ty.clone()], &LTy::Bool, x.span)?
         } else {
-            self.apply_prim(fl, *op, vec![Sv::T(left), v.clone()], &[ty.clone(), x.ty.clone()], &LTy::Bool, x.span)?
+            self.apply_prim(fl, *op, vec![left, v.clone()], &[ty.clone(), x.ty.clone()], &LTy::Bool, x.span)?
         };
         if rest.is_empty() || fl.live == Terms::FALSE {
             return Ok(held);
         }
-        let (held, right) = (self.term(&held)?, self.term(&v)?);
-        self.choose(fl, held, |s, fl| s.links(fl, right, &x.ty, rest), |_, _| Ok(Sv::T(Terms::FALSE)))
+        let held = self.term(&held)?;
+        self.choose(fl, held, |s, fl| s.links(fl, v, &x.ty, rest), |_, _| Ok(Sv::T(Terms::FALSE)))
     }
 
     fn or_else(&mut self, fl: &mut Flow<'l>, value: &'l Expr, fallback: &'l Expr, unwrap: bool) -> R<Sv<'l>> {
@@ -485,7 +519,7 @@ impl<'l> Encoder<'l> {
         Ok(v)
     }
 
-    fn arms(&mut self, fl: &mut Flow<'l>, v: TermId, ty: &LTy, arms: &'l [Arm], span: Span) -> R<Sv<'l>> {
+    fn arms(&mut self, fl: &mut Flow<'l>, of: &Of, arms: &'l [Arm], span: Span) -> R<Sv<'l>> {
         let Some((arm, rest)) = arms.split_first() else {
             let end = End::Stop { code: "E-RUNTIME", span, says: "no arm matches".into() };
             self.claim(fl, Terms::FALSE, Kind::Arm, span, end, "match")?;
@@ -493,7 +527,7 @@ impl<'l> Encoder<'l> {
             return Ok(Sv::Dead);
         };
         let mark = fl.locals.len();
-        let (hit, bound) = self.matches(fl, v, ty, &arm.pat)?;
+        let (hit, bound) = self.matches(fl, of, &arm.pat)?;
         fl.locals.truncate(mark);
         self.choose(
             fl,
@@ -504,7 +538,7 @@ impl<'l> Encoder<'l> {
                 fl.locals.truncate(mark);
                 r
             },
-            |s, fl| if fl.live == Terms::FALSE { Ok(Sv::Dead) } else { s.arms(fl, v, ty, rest, span) },
+            |s, fl| if fl.live == Terms::FALSE { Ok(Sv::Dead) } else { s.arms(fl, of, rest, span) },
         )
     }
 

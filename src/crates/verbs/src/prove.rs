@@ -7,17 +7,18 @@ use crate::reply::{Diagnostics, Reply};
 use crate::{Loaded, Project};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ident::Space;
-use spec_lang_ir::{DeclRef, Program, nearest};
+use spec_lang_ir::{DeclRef, LawId, Program, nearest};
 use spec_lang_ledger::{Ledger, Level as Known, Row, With};
 use spec_lang_lir::{GenericArg, LTy, Lir, lower};
 use spec_lang_prove::draw::Decl;
-use spec_lang_prove::run;
+use spec_lang_prove::{law, run};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
+pub use spec_lang_prove::law::{Bound, Break, LawReport, Open, Standing, Where};
 pub use spec_lang_prove::run::{Counter, Level, Options, Report, Ruling};
 pub use spec_lang_prove::{ENCODE, KERNEL};
 
@@ -25,60 +26,62 @@ pub use spec_lang_prove::{ENCODE, KERNEL};
 #[derive(Debug, Default)]
 pub struct Proved {
     pub reports: Vec<Report>,
-    /// Promises that a run breaks, and defects of the toolchain.
+    pub laws: Vec<LawReport>,
+    /// Promises and laws that a run breaks, and defects of the toolchain.
     pub errors: Vec<Diag>,
     /// The evidence of the whole program; `None` when only some of it was asked about, or something is wrong.
     pub ledger: Option<Ledger>,
 }
 
-/// The claims of every function and rule, or of those `named`. The error is that there is no such declaration.
+/// The claims of every function and rule and every law, or those `named`. The error is that there is no such declaration.
 pub fn prove(loaded: &Loaded<Checked>, named: &[&str], options: Options) -> Result<Proved, String> {
     let lir = match lower(&loaded.program) {
         Ok(lir) => lir,
         Err(errors) => return Ok(Proved { errors, ..Proved::default() }),
     };
-    let decls = wanted(&loaded.program.prog, &lir, named)?;
-    let reports = match run::prove(&loaded.program.prog, &lir, &decls, options) {
+    let prog = &loaded.program.prog;
+    let (decls, laws) = wanted(prog, &lir, named)?;
+    let reports = match run::prove(prog, &lir, &decls, options) {
         Ok(reports) => reports,
         Err(d) => return Ok(Proved { errors: vec![d], ..Proved::default() }),
     };
-    let errors: Vec<Diag> = reports.iter().flat_map(Report::errors).collect();
-    let ledger = (errors.is_empty() && named.is_empty()).then(|| ledger(loaded, &lir, &reports, options));
-    Ok(Proved { reports, errors, ledger })
+    let laws = law::prove(prog, &lir, &laws, &reports, options);
+    let errors: Vec<Diag> =
+        reports.iter().flat_map(Report::errors).chain(laws.iter().flat_map(LawReport::errors)).collect();
+    let ledger = (errors.is_empty() && named.is_empty()).then(|| ledger(loaded, &lir, (&reports, &laws), options));
+    Ok(Proved { reports, laws, errors, ledger })
 }
 
-/// The declarations with these names, whole or without the module.
-fn wanted(prog: &Program, lir: &Lir, named: &[&str]) -> Result<Vec<Decl>, String> {
-    let all = run::declarations(prog, lir);
+/// The declarations with these names, whole or without the module, and the laws. Without a name, all of them.
+fn wanted(prog: &Program, lir: &Lir, named: &[&str]) -> Result<(Vec<Decl>, Vec<LawId>), String> {
+    let (decls, laws) = (run::declarations(prog, lir), law::laws(prog, lir));
     if named.is_empty() {
-        return Ok(all);
+        return Ok((decls, laws));
     }
-    let mut out = BTreeSet::new();
+    let of_decl = |d: &Decl| &d.info(lir).qualified;
+    let of_law = |l: &LawId| &lir.law(*l).info.qualified;
+    let (mut some, mut some_laws) = (BTreeSet::new(), BTreeSet::new());
     for name in named {
-        let is = |d: &&Decl| d.info(lir).qualified == **name || d.info(lir).qualified.ends_with(&format!(".{name}"));
-        let found: Vec<Decl> = all.iter().filter(is).copied().collect();
-        if found.is_empty() {
-            let names: Vec<String> = all.iter().map(|d| d.info(lir).qualified.clone()).collect();
-            let near = nearest(name, names.iter()).map(|n| format!(": did you mean `{n}`?"));
-            return Err(format!("no function and no rule is called `{name}`{}", near.unwrap_or_default()));
+        let is = |qualified: &String| qualified == name || qualified.ends_with(&format!(".{name}"));
+        let found: Vec<Decl> = decls.iter().filter(|d| is(of_decl(d))).copied().collect();
+        let found_laws: Vec<LawId> = laws.iter().filter(|l| is(of_law(l))).copied().collect();
+        if found.is_empty() && found_laws.is_empty() {
+            let near = nearest(name, decls.iter().map(of_decl).chain(laws.iter().map(of_law)));
+            let near = near.map(|n| format!(": did you mean `{n}`?")).unwrap_or_default();
+            return Err(format!("no function, no rule and no law is called `{name}`{near}"));
         }
-        out.extend(found);
+        some.extend(found);
+        some_laws.extend(found_laws);
     }
-    Ok(out.into_iter().collect())
+    Ok((some.into_iter().collect(), some_laws.into_iter().collect()))
 }
 
-fn ledger(loaded: &Loaded<Checked>, lir: &Lir, reports: &[Report], options: Options) -> Ledger {
-    let index = loaded.index();
+fn ledger(loaded: &Loaded<Checked>, lir: &Lir, (reports, laws): (&[Report], &[LawReport]), options: Options) -> Ledger {
     let with = With { kernel: KERNEL, encode: ENCODE, steps: options.steps, runs: options.runs, seed: options.seed };
     let trusts: BTreeSet<String> = [format!("kernel@{KERNEL}:assumed"), format!("encode@{ENCODE}:sampled")].into();
     let mut rows = BTreeMap::new();
     for r in reports {
-        let mut all = Sha256::new();
-        for (id, hash) in index.closure(&said(loaded, lir, r.decl)) {
-            all.part(id.as_bytes());
-            all.bytes(&hash.0);
-        }
-        let hash = Space::Claim.of(spec_lang_ident::Hash(all.finish())).to_string();
+        let hash = hash(loaded, &said(loaded, lir, r.decl));
         // An index that may not be there breaks no promise, and neither does a sum that may take more than 128 bits.
         let promised = || r.claims.iter().filter(|c| c.kind.promised());
         let proven = promised().filter(|c| matches!(c.level, Level::Proven { .. })).count();
@@ -97,7 +100,31 @@ fn ledger(loaded: &Loaded<Checked>, lir: &Lir, reports: &[Report], options: Opti
             rows.insert(c.key.clone(), row);
         }
     }
+    for l in laws {
+        // With the rules a caller may have called before, and the laws it leans on: what they say is a part of the proof.
+        let (level, leans, trusts) = match &l.standing {
+            Standing::Proven { leans, .. } => (Known::Proven { count: 1 }, &leans[..], trusts.clone()),
+            Standing::Bounded { bound: Bound { steps, values, .. }, .. } => {
+                (Known::Bounded { steps: *steps, values: *values }, &[][..], BTreeSet::new())
+            }
+            Standing::Unknown { .. } if l.held > 0 => (Known::Sampled { runs: l.held }, &[][..], BTreeSet::new()),
+            Standing::Unknown { .. } | Standing::Refuted(_) => (Known::Stated, &[][..], BTreeSet::new()),
+        };
+        let beside = l.rules.iter().chain(leans).filter_map(|name| loaded.index().by_name(name)).map(|d| d.r);
+        let hash = hash(loaded, &std::iter::once(DeclRef::Law(l.law)).chain(beside).collect::<Vec<_>>());
+        rows.insert(l.name.clone(), Row { kind: "law".into(), level, hash, trusts });
+    }
     Ledger { with, rows }
+}
+
+/// Of these declarations and all they lean on.
+fn hash(loaded: &Loaded<Checked>, of: &[DeclRef]) -> String {
+    let mut all = Sha256::new();
+    for (id, hash) in loaded.index().closure(of) {
+        all.part(id.as_bytes());
+        all.bytes(&hash.0);
+    }
+    Space::Claim.of(spec_lang_ident::Hash(all.finish())).to_string()
 }
 
 /// What a claim of `d` hangs on in the text: the declaration and, of an instance, the types it is made for.
@@ -169,7 +196,7 @@ pub(crate) fn differs(kept: &str, ledger: &Ledger) -> Option<String> {
 }
 
 impl Proved {
-    /// How many claims are known so.
+    /// How many claims of functions and rules are known so.
     pub fn count(&self, level: &str) -> usize {
         self.reports.iter().map(|r| r.count(level)).sum()
     }
@@ -214,11 +241,50 @@ impl Proved {
                 .set("runs", r.audit.runs)
                 .set("untried", r.audit.untried)
         };
+        let pairs =
+            |of: &[(String, String)]| -> Object { of.iter().fold(Object::new(), |o, (name, v)| o.set(name, v)) };
+        let broken = |b: &Break| {
+            let o = Object::new().set("calls", b.calls.clone()).set("fails", b.fails).set("world", pairs(&b.world));
+            o.set("with", pairs(&b.with)).set("reached", b.reached)
+        };
+        let open = |o: &Open| {
+            let (at, rule) = match &o.at {
+                Where::Start => ("start", None),
+                Where::World => ("world", None),
+                Where::Step(rule) => ("step", Some(rule)),
+                Where::Values => ("values", None),
+            };
+            let to = Object::new().set("at", at).set_opt("rule", rule).set("ways", o.ways.clone()).set("why", &o.why);
+            to.set("without", o.without.clone())
+        };
+        let law = |l: &LawReport| {
+            let o = Object::new()
+                .set("name", &l.name)
+                .set("at", sources.location(l.span).to_string())
+                .set("level", l.standing.as_str())
+                .set("rules", l.rules.clone())
+                .set("held", l.held);
+            match &l.standing {
+                Standing::Proven { by, steps, leans } => {
+                    o.set("by", by.as_str()).set("certificate", *steps).set("leans", leans.clone())
+                }
+                Standing::Refuted(b) => o.set("run", broken(b)),
+                Standing::Bounded { bound, why, open: all } => {
+                    let of = Object::new().set("steps", bound.steps).set("values", i128::from(bound.values));
+                    let of = of.set("closed", bound.closed);
+                    o.set("bound", of).set("why", why).set("open", all.iter().map(open).collect::<Json>())
+                }
+                Standing::Unknown { why, open: all } => {
+                    o.set("why", why).set("open", all.iter().map(open).collect::<Json>())
+                }
+            }
+        };
         let counts = ["proven", "refuted", "unknown"].iter().fold(Object::new(), |o, l| o.set(*l, self.count(l)));
         let result = Object::new()
             .set("counts", counts)
             .set("trusts", vec![format!("kernel@{KERNEL}:assumed"), format!("encode@{ENCODE}:sampled")])
             .set("declarations", self.reports.iter().map(report).collect::<Json>())
+            .set("laws", self.laws.iter().map(law).collect::<Json>())
             .set("ledger", kept.map(|k| if k == Kept::Written { "written" } else { "unchanged" }));
         Reply::about(loaded, "prove", self.errors.is_empty(), result, Diagnostics::of(&self.errors, sources))
     }

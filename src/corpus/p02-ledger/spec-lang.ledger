@@ -1,0 +1,7 @@
+{"ledger":1,"kernel":2,"encode":2,"steps":4000,"runs":100,"seed":0}
+{"claim":"ledger.conserved","kind":"law","static":"proven","count":1,"hash":"p:f989b52fd6b5","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"ledger.history_explains","kind":"law","static":"proven","count":1,"hash":"p:afb2b0b2c3c7","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"ledger.history_is_of_open_accounts","kind":"law","static":"proven","count":1,"hash":"p:afb2b0b2c3c7","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"ledger.open#claims","kind":"claims","static":"proven","count":5,"hash":"p:d577f5a407c7","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"ledger.opened_is_written_down","kind":"law","static":"proven","count":1,"hash":"p:afb2b0b2c3c7","trusts":["encode@2:sampled","kernel@2:assumed"]}
+{"claim":"ledger.transfer#claims","kind":"claims","static":"proven","count":7,"hash":"p:32b69f34eab7","trusts":["encode@2:sampled","kernel@2:assumed"]}

@@ -1,6 +1,6 @@
 //! Patterns: when one matches, and what it binds then.
 
-use super::{Encoder, Flow, Local, R, Sv, lost};
+use super::{Encoder, Flow, Local, R, Sv, law, lost};
 use crate::term::Terms;
 use spec_lang_ir::OK_TAG;
 use spec_lang_lir::node::{Pat, PatStep, PathStep};
@@ -9,26 +9,44 @@ use spec_lang_proof::TermId;
 use spec_lang_syntax::Span;
 use std::rc::Rc;
 
+/// What a pattern looks at.
+#[derive(Clone, Debug)]
+pub(crate) enum Of {
+    Value(TermId, LTy),
+    Event(Rc<law::Event>),
+}
+
 impl<'l> Encoder<'l> {
+    /// What a pattern looks at when it looks at this, which has the type `ty` in the program.
+    pub(super) fn looked_at(&mut self, v: &Sv<'l>, ty: &LTy) -> R<Of> {
+        Ok(match v {
+            Sv::Event(e) => Of::Event(e.clone()),
+            // The reply of a step: of which rule is known here, and so its type.
+            Sv::Reply(t, ty) => Of::Value(*t, (**ty).clone()),
+            v => {
+                let t = self.term(v)?;
+                self.opens(t, ty)?;
+                Of::Value(t, ty.clone())
+            }
+        })
+    }
+
     /// When the value matches, and the locals bound where it does.
-    pub(super) fn matches(
-        &mut self,
-        fl: &mut Flow<'l>,
-        v: TermId,
-        ty: &LTy,
-        pat: &'l Pat,
-    ) -> R<(TermId, Vec<Local<'l>>)> {
+    pub(super) fn matches(&mut self, fl: &mut Flow<'l>, of: &Of, pat: &'l Pat) -> R<(TermId, Vec<Local<'l>>)> {
         let nowhere = Span { file: spec_lang_syntax::FileId(0), lo: 0, hi: 0 };
         let mut hit = Terms::TRUE;
         let mut bound = Vec::new();
         for step in &pat.steps {
+            if hit == Terms::FALSE {
+                return Ok((hit, Vec::new()));
+            }
             let holds = match step {
-                PatStep::Tag { path, ty: of, tag } => {
-                    let (part, is, there) = self.part(v, ty, path, nowhere)?;
+                PatStep::Tag { path, ty: named, tag } => {
+                    let (part, is, there) = self.part_of(of, path, nowhere)?;
                     // A value of a built-in sum has the type of its payload, not the one the pattern names.
                     let whole = match &is {
                         LTy::Option(_) | LTy::Outcome(_) => is,
-                        _ => LTy::Named(*of),
+                        _ => LTy::Named(*named),
                     };
                     self.opens(part, &whole)?;
                     let con = self.sorts.con(&mut self.terms, &whole, *tag)?;
@@ -36,7 +54,7 @@ impl<'l> Encoder<'l> {
                     self.terms.and(&[there, is])?
                 }
                 PatStep::Error { path, name } => {
-                    let (part, _, there) = self.part(v, ty, path, nowhere)?;
+                    let (part, _, there) = self.part_of(of, path, nowhere)?;
                     let cons: Vec<_> = self.sorts.failures_named(name).into_iter().map(|(c, _)| c).collect();
                     let mut any = Vec::new();
                     for con in cons {
@@ -46,7 +64,7 @@ impl<'l> Encoder<'l> {
                     self.terms.and(&[there, is])?
                 }
                 PatStep::Equals { path, value } => {
-                    let (part, _, there) = self.part(v, ty, path, value.span)?;
+                    let (part, _, there) = self.part_of(of, path, value.span)?;
                     let before = self.terms.and(&[hit, there])?;
                     let equal = self.choose(
                         fl,
@@ -67,11 +85,14 @@ impl<'l> Encoder<'l> {
                         v => self.term(&v)?,
                     }
                 }
-                PatStep::Event { .. } => return lost(nowhere, "a pattern of a call"),
+                PatStep::Event { path, rule } => match of {
+                    Of::Event(e) if path.is_empty() => self.terms.truth(e.rule == *rule),
+                    Of::Event(_) | Of::Value(..) => return lost(nowhere, "a call inside a value"),
+                },
                 PatStep::Within { lo, .. } => return lost(lo.span, "a pattern that is a range"),
                 PatStep::Never => Terms::FALSE,
                 PatStep::Bind { name, path, .. } => {
-                    let (part, is, there) = self.part(v, ty, path, nowhere)?;
+                    let (part, is, there) = self.part_of(of, path, nowhere)?;
                     self.opens(part, &is)?;
                     bound.push(Local { name: Rc::from(name.as_str()), value: Sv::T(part), check: None });
                     there
@@ -80,6 +101,21 @@ impl<'l> Encoder<'l> {
             hit = self.terms.and(&[hit, holds])?;
         }
         Ok((hit, bound))
+    }
+
+    /// The part of it a path leads to, its type, and when there is one.
+    fn part_of(&mut self, of: &Of, path: &[PathStep], span: Span) -> R<(TermId, LTy, TermId)> {
+        match (of, path) {
+            (Of::Value(v, ty), path) => self.part(*v, ty, path, span),
+            (Of::Event(e), [PathStep::EventArg { rule, index }, rest @ ..]) if e.rule == *rule => {
+                let param = self.lir.rule(*rule).params.get(*index as usize);
+                match param.zip(e.args.get(*index as usize)) {
+                    Some((p, &arg)) => self.part(arg, &p.ty, rest, span),
+                    None => lost(span, "an argument that is not there"),
+                }
+            }
+            (Of::Event(_), _) => lost(span, "a part of a call"),
+        }
     }
 
     /// The part a path leads to, its type, and when the value has it.
