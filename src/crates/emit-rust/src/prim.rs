@@ -2,6 +2,7 @@
 //! numbers and texts works on what they hold, whatever they are called (`value.rs`).
 
 use crate::code::{As, Code, Fx};
+use crate::expr::spelled_int;
 use crate::value::on_stored;
 use spec_lang_ir::num::Word;
 use spec_lang_lir::node::{Expr, ExprKind};
@@ -84,7 +85,7 @@ impl Fx<'_, '_> {
     /// `fits` says that the result of an operation on whole numbers is one.
     pub fn prim(&mut self, op: Prim, args: &[Expr], fits: bool, ty: &LTy) -> Code {
         if let Some(n) = crate::names::negative(op, args, ty) {
-            return self.int(n, ty);
+            return if self.spells_ints { spelled_int(n) } else { self.int(n, ty) };
         }
         let known = if fits { self.fitting(op, args, ty) } else { None };
         if let Some(c) = known.or_else(|| self.on_words(op, args, ty)).or_else(|| self.in_range(op, args)) {

@@ -1,0 +1,62 @@
+// The declarations of `timers`, and laws that compare two traces of one world.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+event rang(n: Int);
+
+event lost(n: Int);
+
+@on(rang)
+rule mark(n: 0..=1000000000000000000) = {
+  log.push("mark {n}");
+}
+
+@on(every(2000000000ns))
+rule loud() = {
+  rang.emit(1);
+}
+
+@on(every(3000000000ns))
+rule unheard() = {
+  lost.emit(1);
+}
+
+@idempotent(n)
+@retry(3, backoff: 100000000000ns)
+task sleeps(n: 0..=3) = {
+  fail Never;
+}
+
+@on(every(5000000000ns))
+rule starts() = {
+  sleeps.start(1);
+}
+
+law two_loud_1a(t: Trace[loud], u: Trace[loud]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_loud_2a(t: Trace[loud], u: Trace[loud]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_unheard_1a(t: Trace[unheard], u: Trace[unheard]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_starts_1a(t: Trace[starts], u: Trace[starts]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_starts_2a(t: Trace[starts], u: Trace[starts]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w1a(t: Trace[loud | unheard | starts], u: Trace[loud | unheard | starts]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w2a(t: Trace[loud | unheard | starts], u: Trace[loud | unheard | starts]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;

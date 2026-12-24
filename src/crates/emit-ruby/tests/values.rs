@@ -123,7 +123,13 @@ fn trip() -> TypeDecl {
         |name: &str, ty: LTy, check: DTy| Field { name: name.into(), ty, check, default: None, labels: Vec::new() };
     let fields =
         vec![field("at", LTy::Time, DTy::Time), field("cost", LTy::Decimal { scale: 2 }, DTy::Decimal { scale: 2 })];
-    TypeDecl { info: build::info("Trip"), builtin: false, recursive: false, def: TypeDef::Record { fields } }
+    TypeDecl {
+        info: build::info("Trip"),
+        builtin: false,
+        recursive: false,
+        view_of: None,
+        def: TypeDef::Record { fields },
+    }
 }
 
 /// A number does not say what it is of: its type goes with it into a collection, a record and a refusal.
@@ -318,7 +324,7 @@ fn a_seed_draws_the_lengths_of_time_that_it_draws_everywhere() {
     let times = vec![-5 * MIN, 0, 10 * MS, 11 * MS, 5 * MIN, 60 * MIN];
     let mut lir = property("draws.lengths", params, Mentions { times, ..Mentions::default() });
     let def = TypeDef::Alias { of: within(0, 60 * MIN, true) };
-    lir.types.push(TypeDecl { info: build::info("Wait"), builtin: false, recursive: false, def });
+    lir.types.push(TypeDecl { info: build::info("Wait"), builtin: false, recursive: false, view_of: None, def });
     let wait = DTy::Named(TypeId(2));
     let states = [
         ("next", DTy::Time, LTy::Time, int(0, LTy::Time)),
@@ -382,7 +388,8 @@ fn a_seed_draws_the_numbers_that_it_draws_everywhere() {
         let decimals = decimals.iter().map(|n| Ratio::new(*n, 1).unwrap()).collect();
         let mentions = Mentions { ints: ints.to_vec(), decimals, ..Mentions::default() };
         let mut lir = property(&format!("draws.{name}"), params, mentions);
-        let declared = |(name, def)| TypeDecl { info: build::info(name), builtin: false, recursive: false, def };
+        let declared =
+            |(name, def)| TypeDecl { info: build::info(name), builtin: false, recursive: false, view_of: None, def };
         lir.types.extend(types().map(declared));
         let drawn = drawn(name, &lir, 4);
         for (run, drawn) in drawn.chunks(count).enumerate() {

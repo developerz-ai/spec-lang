@@ -6,16 +6,15 @@
 //! | `<state>_may_become` | the same of every row that a write of the whole state changes |
 //! | `<state>_seen` | the rows that the caller may read |
 //! | `<fn>_seen` | a `fn` that another with an `@access` calls, over the rows that its caller may read |
-//! | `called_by`, `<rule>_for` | who calls, for a rule that does not say it and writes rows for whoever called |
+//! | `called_by`, `<rule>_for` | who calls, for a rule that does not say it and writes rows for whoever called; of a task whose steps are its caller's a copy that is told |
 
 use super::make::{At, Making, Named, flat, id32, named, place};
 use crate::node::*;
 use crate::program::*;
 use crate::rewrite::{Rewrite, inside, statements};
 use crate::{LTy, Lir, Prim, walk};
-use spec_lang_diag::Diag;
 use spec_lang_ir::{FnId, RowGrant, RowOp, RowOps, RuleId, RuleKind, StateId, Who};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// The parameter that is the caller.
 const CALLER: &str = "by";
@@ -34,13 +33,13 @@ struct Table {
     seen: FnId,
 }
 
-pub(super) fn make(m: &mut Making<'_>) -> Result<(), Vec<Diag>> {
+pub(super) fn make(m: &mut Making<'_>) {
     if m.lir.rows.is_empty() {
-        return Ok(());
+        return;
     }
     let tables = (0..m.lir.rows.len()).filter_map(|i| table(m, i)).collect::<Vec<_>>();
-    writes(m, &tables)?;
-    queries(m, &tables)
+    writes(m, &tables);
+    queries(m, &tables);
 }
 
 fn table(m: &mut Making<'_>, i: usize) -> Option<Table> {
@@ -138,102 +137,124 @@ fn seen(m: &mut Making<'_>, at: At, name: &str, t: &Table, read: FnId) -> FnId {
 // ---- writes ----
 
 /// Before each write of a row, in a rule for which somebody calls: may they?
-fn writes(m: &mut Making<'_>, tables: &[Table]) -> Result<(), Vec<Diag>> {
+fn writes(m: &mut Making<'_>, tables: &[Table]) {
     let of: Vec<StateId> = tables.iter().map(|t| t.state).collect();
-    let direct: Vec<BTreeSet<StateId>> = m.lir.rules.iter().map(|r| written(r, &of)).collect();
-    let calls: Vec<BTreeSet<RuleId>> = m.lir.rules.iter().map(called).collect();
-    let says = |r: usize| m.lir.rules[r].params.iter().find(|p| p.name == CALLER).map(|p| p.ty.clone());
-    // The rules that name no caller and write rows, by themselves or by such a rule.
-    let mut quiet: BTreeSet<usize> =
-        (0..direct.len()).filter(|r| !direct[*r].is_empty() && says(*r).is_none()).collect();
-    while let Some(r) = (0..calls.len())
-        .find(|r| !quiet.contains(r) && says(*r).is_none() && calls[*r].iter().any(|c| quiet.contains(&c.index())))
-    {
-        quiet.insert(r);
+    let all: Vec<RuleId> = (0..m.lir.rules.len()).map(|r| RuleId(id32(r))).collect();
+    let says: Vec<Option<LTy>> = m.lir.rules.iter().map(says).collect();
+    let writes: Vec<bool> = m.lir.rules.iter().map(|r| is_written(r, &of)).collect();
+    let calls: Vec<BTreeSet<RuleId>> = m.lir.rules.iter().map(|r| called(m.lir, r)).collect();
+    // Those that name no caller and write rows, by themselves or by such a rule.
+    let mut quiet: BTreeSet<RuleId> = BTreeSet::new();
+    let is_quiet = |r: &RuleId, quiet: &BTreeSet<RuleId>| {
+        says[r.index()].is_none() && (writes[r.index()] || !calls[r.index()].is_disjoint(quiet))
+    };
+    while let Some(r) = all.iter().find(|r| !quiet.contains(r) && is_quiet(r, &quiet)) {
+        quiet.insert(*r);
     }
-    // Who calls one of them, for the type that this caller has.
-    let mut callers: BTreeMap<usize, LTy> = BTreeMap::new();
-    let mut errors = Vec::new();
-    for (r, calls) in calls.iter().enumerate() {
-        let Some(ty) = says(r).filter(|_| calls.iter().any(|c| quiet.contains(&c.index()))) else { continue };
-        if m.lir.rules[r].kind == RuleKind::Task {
-            let what = "a step of a task that writes rows for who called it, and names no caller itself";
-            let info = &m.lir.rules[r].info;
-            errors.push(Diag::unsupported(info.span, what).with_decl(info.qualified.clone()));
-        }
-        callers.insert(r, ty);
-    }
-    if !errors.is_empty() {
-        return Err(errors);
-    }
+    let quietly = |r: RuleId| calls[r.index()].intersection(&quiet).copied();
+
+    // Who calls one of them, by the types that they have.
     let mut told: Vec<(LTy, StateId)> = Vec::new();
-    for ty in callers.values() {
-        if told.iter().all(|(t, _)| t != ty) {
+    for r in &all {
+        let Some(ty) = says[r.index()].clone().filter(|_| quietly(*r).next().is_some()) else { continue };
+        if told.iter().all(|(t, _)| *t != ty) {
             let at = m.at(m.lir.state(of[0]).info.span, "access");
-            told.push((ty.clone(), m.state(at, "called_by", LTy::option(ty.clone()), Some(at.none(ty.clone())))));
+            let nobody = at.none(ty.clone());
+            told.push((ty.clone(), m.state(at, "called_by", LTy::option(ty), Some(nobody))));
         }
     }
-    let mut made: BTreeMap<(usize, usize), RuleId> = BTreeMap::new();
-    let (kept, who, row) = (m.unused("asked"), m.unused("who"), m.unused("row"));
-    for r in 0..direct.len() {
-        let caller = says_of(m.lir, r);
-        if let (Some(ty), Some(_)) = (&caller, callers.get(&r)) {
-            let i = told.iter().position(|(t, _)| t == ty).unwrap_or(0);
-            for q in calls[r].iter().map(|c| c.index()).filter(|c| quiet.contains(c)) {
-                made.entry((q, i)).or_insert_with(|| on_behalf(m, RuleId(id32(q)), &told[i]));
+    let place = |ty: &LTy| told.iter().position(|(t, _)| t == ty);
+    let mut made: BTreeMap<(RuleId, usize), RuleId> = BTreeMap::new();
+    let mut tasks: Vec<(RuleId, Named, usize)> = Vec::new();
+    for r in &all {
+        let Some(i) = says[r.index()].as_ref().and_then(place) else { continue };
+        let mut todo: VecDeque<RuleId> = quietly(*r).collect();
+        while let Some(q) = todo.pop_front() {
+            if made.contains_key(&(q, i)) {
+                continue;
             }
+            let copy = if m.lir.rule(q).kind == RuleKind::Task {
+                let by = named(&m.unused(CALLER), told[i].0.clone());
+                let copy = task_for(m, q, &by);
+                tasks.push((copy, by, i));
+                todo.extend(quietly(q));
+                copy
+            } else {
+                rule_for(m, q, &told[i])
+            };
+            made.insert((q, i), copy);
         }
-        let by = match &caller {
-            Some(ty) => Some(By::Said(ty.clone())),
-            None => (quiet.contains(&r) && !told.is_empty()).then_some(By::Told),
-        };
-        let Some(by) = by else { continue };
-        let Some(e) = m.lir.rules[r].body.expr_mut() else { continue };
+    }
+
+    let names = (m.unused("asked"), m.unused("who"), m.unused("row"));
+    let mut ask = |r: RuleId, by: By, quietly: Option<usize>| {
+        let Some(e) = m.lir.rules[r.index()].body.expr_mut() else { return };
         let mut body = std::mem::replace(e, Expr::new(ExprKind::Unit, LTy::Unit, e.span));
-        let quietly = caller.as_ref().and_then(|ty| told.iter().position(|(t, _)| t == ty));
-        let (made, told) = (&made, &told);
-        let names = (kept.clone(), who.clone(), row.clone());
-        Asks { m, tables, by, told, made, quietly, names, kept: 0 }.expr(&mut body);
-        if let Some(e) = m.lir.rules[r].body.expr_mut() {
+        Asks { m, tables, by, told: &told, made: &made, quietly, names: names.clone(), kept: 0 }.expr(&mut body);
+        if let Some(e) = m.lir.rules[r.index()].body.expr_mut() {
             *e = body;
         }
-    }
-    Ok(())
-}
-
-fn says_of(lir: &Lir, r: usize) -> Option<LTy> {
-    lir.rules[r].params.iter().find(|p| p.name == CALLER).map(|p| p.ty.clone())
-}
-
-/// Which of these states the body of `r` writes itself.
-fn written(r: &Rule, of: &[StateId]) -> BTreeSet<StateId> {
-    let mut out = BTreeSet::new();
-    let Some(body) = r.body.expr() else { return out };
-    walk::stmts(body, &mut |s| {
-        if let StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } = &s.kind
-            && let PlaceRoot::State(state) = place.root
-            && of.contains(&state)
-        {
-            out.insert(state);
+    };
+    for r in all {
+        match &says[r.index()] {
+            Some(ty) => ask(r, By::Said(named(CALLER, ty.clone())), place(ty)),
+            None if quiet.contains(&r) && !told.is_empty() => ask(r, By::Told, None),
+            None => {}
         }
+    }
+    tasks.into_iter().for_each(|(copy, by, i)| ask(copy, By::Said(by), Some(i)));
+}
+
+/// The type of the caller that `r` names.
+fn says(r: &Rule) -> Option<LTy> {
+    r.params.iter().find(|p| p.name == CALLER).map(|p| p.ty.clone())
+}
+
+/// Whether the body of `r` writes one of these states itself.
+fn is_written(r: &Rule, of: &[StateId]) -> bool {
+    let mut found = false;
+    r.body.expr().into_iter().for_each(|body| {
+        walk::stmts(body, &mut |s| {
+            let (StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. }) = &s.kind else { return };
+            found |= matches!(place.root, PlaceRoot::State(state) if of.contains(&state));
+        });
+    });
+    found
+}
+
+/// What the body of `r` calls and does for whoever called it: a task with a run of its own does its steps for nobody but
+/// its own caller.
+fn called(lir: &Lir, r: &Rule) -> BTreeSet<RuleId> {
+    let mut out = BTreeSet::new();
+    r.body.expr().into_iter().for_each(|body| {
+        walk::exprs(body, &mut |e| {
+            if let ExprKind::CallRule { rule, .. } = &e.kind
+                && !lir.rule(*rule).has_own_run()
+            {
+                out.insert(*rule);
+            }
+        });
     });
     out
 }
 
-fn called(r: &Rule) -> BTreeSet<RuleId> {
-    let mut out = BTreeSet::new();
-    if let Some(body) = r.body.expr() {
-        walk::exprs(body, &mut |e| {
-            if let ExprKind::CallRule { rule, .. } = &e.kind {
-                out.insert(*rule);
-            }
-        });
-    }
-    out
+/// `task t_for(by, ..)`: the steps of `t`, a task that another calls, each done for `by`.
+fn task_for(m: &mut Making<'_>, t: RuleId, by: &Named) -> RuleId {
+    let of = m.lir.rule(t);
+    let (span, name, budget) = (of.info.span, flat(&of.info), of.budget.clone());
+    let (result, check, body) = (of.result.clone(), of.result_check.clone(), of.body.expr().cloned());
+    let (params, guards) = (of.params.clone(), of.guards.clone());
+    let at = m.at(span, "access");
+    let made = m.rule(at, &format!("{name}_for"), std::slice::from_ref(by), body.unwrap_or_else(|| at.unit()));
+    let d = &mut m.lir.rules[made.index()];
+    d.params.extend(params);
+    (d.kind, d.task, d.on_behalf) = (RuleKind::Task, Some(Task { retry: Vec::new() }), Some(t));
+    (d.guards, d.result, d.result_check, d.budget) = (guards, result, check, budget);
+    made
 }
 
 /// `rule r_for(by, ..)`: `r`, with `called_by` set to `by` while it runs. A refusal undoes that with everything else.
-fn on_behalf(m: &mut Making<'_>, r: RuleId, (ty, told): &(LTy, StateId)) -> RuleId {
+fn rule_for(m: &mut Making<'_>, r: RuleId, (ty, told): &(LTy, StateId)) -> RuleId {
     let of = m.lir.rule(r);
     let (span, result, name) = (of.info.span, of.result.clone(), flat(&of.info));
     let params: Vec<Named> = of.params.iter().map(|p| named(&p.name, p.ty.clone())).collect();
@@ -256,12 +277,13 @@ fn on_behalf(m: &mut Making<'_>, r: RuleId, (ty, told): &(LTy, StateId)) -> Rule
     for (p, default) in m.lir.rules[rule.index()].params.iter_mut().skip(1).zip(defaults) {
         p.default = default;
     }
+    m.lir.rules[rule.index()].on_behalf = Some(r);
     rule
 }
 
 enum By {
-    /// The rule has a parameter for it.
-    Said(LTy),
+    /// The rule has this parameter for it.
+    Said(Named),
     /// Whoever called says it, if anybody did.
     Told,
 }
@@ -272,7 +294,7 @@ struct Asks<'a, 'b> {
     tables: &'a [Table],
     by: By,
     told: &'a [(LTy, StateId)],
-    made: &'a BTreeMap<(usize, usize), RuleId>,
+    made: &'a BTreeMap<(RuleId, usize), RuleId>,
     /// Which of `told` this rule sets for those that it calls.
     quietly: Option<usize>,
     /// The beginnings of the names it gives.
@@ -284,11 +306,10 @@ impl Rewrite for Asks<'_, '_> {
     fn expr(&mut self, e: &mut Expr) {
         inside(e, self);
         let ExprKind::CallRule { rule, args } = &mut e.kind else { return };
-        let to = self.quietly.and_then(|i| Some((i, *self.made.get(&(rule.index(), i))?)));
-        if let (Some((i, to)), By::Said(_)) = (to, &self.by) {
-            *rule = to;
-            let at = At { span: e.span, via: e.via };
-            args.insert(0, Some(at.local(&named(CALLER, self.told[i].0.clone()))));
+        let to = self.quietly.and_then(|i| self.made.get(&(*rule, i)));
+        if let (Some(to), By::Said(by)) = (to, &self.by) {
+            *rule = *to;
+            args.insert(0, Some(At { span: e.span, via: e.via }.local(by)));
         }
     }
 
@@ -329,7 +350,7 @@ impl Asks<'_, '_> {
             PlaceStep::MapKey(k) | PlaceStep::ListIndex(k) | PlaceStep::ArrayIndex(k) => keep(k),
         });
         let may = match &self.by {
-            By::Said(ty) => self.may(at, t, &s, &at.local(&named(CALLER, ty.clone()))),
+            By::Said(by) => self.may(at, t, &s, &at.local(by)),
             By::Told => match self.told.iter().find(|(ty, _)| *ty == t.caller) {
                 Some((ty, told)) => {
                     let who = named(&self.names.1, ty.clone());
@@ -374,10 +395,10 @@ impl Asks<'_, '_> {
 // ---- answers ----
 
 /// Every `fn` with an `@access` sees of a state the rows that its caller may read, and so does what it calls.
-fn queries(m: &mut Making<'_>, tables: &[Table]) -> Result<(), Vec<Diag>> {
+fn queries(m: &mut Making<'_>, tables: &[Table]) {
     let queries = m.lir.queries.clone();
-    let (reach, made, views, refused) = (BTreeMap::new(), BTreeMap::new(), Vec::new(), Vec::new());
-    let mut sees = Sees { m, tables, queries: &queries, reach, made, views, refused };
+    let (reach, made) = (BTreeMap::new(), BTreeMap::new());
+    let mut sees = Sees { m, tables, queries: &queries, reach, made, views: Vec::new() };
     for f in queries.iter().copied() {
         let views = sees.reach(f);
         let Some(by) = sees.m.lir.func(f).params.iter().find(|p| p.name == CALLER).map(|p| named(CALLER, p.ty.clone()))
@@ -387,23 +408,74 @@ fn queries(m: &mut Making<'_>, tables: &[Table]) -> Result<(), Vec<Diag>> {
         if views.is_empty() {
             continue;
         }
-        sees.no_contracts(f);
         let at = sees.m.at(sees.m.lir.func(f).info.span, "access");
-        let Body::Expr(e) = &mut sees.m.lir.fns[f.index()].body else { continue };
-        let mut body = std::mem::replace(e, Expr::new(ExprKind::Unit, LTy::Unit, e.span));
         sees.views.clone_from(&views);
-        sees.expr(&mut body);
-        let ty = body.ty.clone();
-        let mut stmts: Vec<Stmt> = Vec::new();
-        for i in views {
-            let t = &tables[i];
-            let rows = at.call_fn(t.seen, vec![at.local(&by)], t.ty.clone());
-            stmts.push(at.let_(&sees.view(i).0, rows).1);
-        }
-        stmts.push(at.ret(body));
-        sees.m.lir.fns[f.index()].body = Body::Expr(at.value(stmts, ty));
+        // Each part looks for itself: a contract stands outside of the body.
+        let looks = |sees: &mut Sees<'_, '_>, e: &mut Expr| {
+            sees.expr(e);
+            let mut stmts: Vec<Stmt> = Vec::new();
+            for i in &views {
+                let (t, view) = (&tables[*i], sees.view(*i));
+                if reads(e, &view.0) {
+                    let rows = at.call_fn(t.seen, vec![at.local(&by)], t.ty.clone());
+                    stmts.push(at.let_(&view.0, rows).1);
+                }
+            }
+            if !stmts.is_empty() {
+                let whole = std::mem::replace(e, at.unit());
+                let ty = whole.ty.clone();
+                stmts.push(at.ret(whole));
+                *e = at.value(stmts, ty);
+            }
+        };
+        let mut parts = Parts::take(&mut sees.m.lir.fns[f.index()]);
+        parts.each(&mut |e| looks(&mut sees, e));
+        parts.give(&mut sees.m.lir.fns[f.index()]);
     }
-    if sees.refused.is_empty() { Ok(()) } else { Err(sees.refused) }
+}
+
+/// Whether `e` reads the local `name`.
+fn reads(e: &Expr, name: &str) -> bool {
+    let mut found = false;
+    walk::exprs(e, &mut |x| found |= matches!(&x.kind, ExprKind::Local(n) if n == name));
+    found
+}
+
+/// All of a `fn` that is evaluated when it is called, but the defaults of its parameters.
+struct Parts {
+    pre: Vec<Contract>,
+    olds: Vec<(String, Expr)>,
+    body: Body,
+    post: Vec<Contract>,
+}
+
+impl Parts {
+    /// They are gone from `d` until they are given back.
+    fn take(d: &mut Func) -> Parts {
+        let nothing = Body::Expr(Expr::new(ExprKind::Unit, LTy::Unit, d.info.span));
+        let (pre, post) = (std::mem::take(&mut d.pre), std::mem::take(&mut d.post));
+        Parts { pre, olds: std::mem::take(&mut d.olds), body: std::mem::replace(&mut d.body, nothing), post }
+    }
+
+    fn of(d: &Func) -> Parts {
+        let body = match &d.body {
+            Body::Expr(e) => Body::Expr(e.clone()),
+            Body::Machine(e) => Body::Machine(e.clone()),
+            Body::Extern(_) | Body::Template => Body::Expr(Expr::new(ExprKind::Unit, LTy::Unit, d.info.span)),
+        };
+        Parts { pre: d.pre.clone(), olds: d.olds.clone(), body, post: d.post.clone() }
+    }
+
+    fn give(self, d: &mut Func) {
+        (d.pre, d.olds, d.body, d.post) = (self.pre, self.olds, self.body, self.post);
+    }
+
+    fn each(&mut self, f: &mut dyn FnMut(&mut Expr)) {
+        self.pre.iter_mut().for_each(|c| f(&mut c.cond));
+        self.olds.iter_mut().for_each(|(_, e)| f(e));
+        self.body.expr_mut().into_iter().for_each(&mut *f);
+        self.post.iter_mut().for_each(|c| f(&mut c.cond));
+    }
 }
 
 struct Sees<'a, 'b> {
@@ -415,7 +487,6 @@ struct Sees<'a, 'b> {
     made: BTreeMap<FnId, FnId>,
     /// The tables that the body under way has as locals.
     views: Vec<usize>,
-    refused: Vec<Diag>,
 }
 
 impl Sees<'_, '_> {
@@ -442,20 +513,13 @@ impl Sees<'_, '_> {
                 });
             };
             d.body.expr().into_iter().for_each(&mut look);
+            d.pre.iter().chain(&d.post).for_each(|c| look(&c.cond));
+            d.olds.iter().for_each(|(_, e)| look(e));
             d.params.iter().filter_map(|p| p.default.as_ref()).for_each(&mut look);
         }
         let out: Vec<usize> = out.into_iter().collect();
         self.reach.insert(f, out.clone());
         out
-    }
-
-    /// A contract sees the same rows as the body it stands around, and stands outside of it here.
-    fn no_contracts(&mut self, f: FnId) {
-        let d = self.m.lir.func(f);
-        if let Some(c) = d.pre.first().or(d.post.first()) {
-            let what = "`@pre` and `@post` of a `fn` that sees only the rows its caller may read";
-            self.refused.push(Diag::unsupported(c.span, what).with_decl(d.info.qualified.clone()));
-        }
     }
 
     /// `f` over what its caller has seen: the views first, then its own parameters.
@@ -464,24 +528,24 @@ impl Sees<'_, '_> {
             return *made;
         }
         let views = self.reach(f);
-        self.no_contracts(f);
         let d = self.m.lir.func(f);
         let (span, name) = (d.info.span, format!("{}_seen", flat(&d.info)));
         let (own, result, check) = (d.params.clone(), d.result.clone(), d.result_check.clone());
-        let mut body = d.body.expr().cloned().unwrap_or_else(|| Expr::new(ExprKind::Unit, LTy::Unit, span));
+        let mut parts = Parts::of(d);
         let at = self.m.at(span, "access");
         let params: Vec<Named> = views.iter().map(|i| self.view(*i)).collect();
         // It is there before its body is, which may call it again.
         let made = self.m.func(at, &name, &params, at.e(ExprKind::Unit, result));
         self.made.insert(f, made);
         let outer = std::mem::replace(&mut self.views, views);
-        self.expr(&mut body);
+        parts.each(&mut |e| self.expr(e));
         let mut own = own;
         own.iter_mut().filter_map(|p| p.default.as_mut()).for_each(|e| self.expr(e));
         self.views = outer;
         let d = &mut self.m.lir.fns[made.index()];
         d.params.extend(own);
-        (d.body, d.result_check) = (Body::Expr(body), check);
+        d.result_check = check;
+        parts.give(d);
         made
     }
 }

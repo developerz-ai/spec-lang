@@ -302,7 +302,7 @@ pub fn bodies() -> (Lir, Vec<End<'static>>) {
     let next = field("next", LTy::option(LTy::Named(LINK)), of);
     let record = |name: &str, recursive, fields| {
         let def = TypeDef::Record { fields };
-        TypeDecl { info: info(name), builtin: false, recursive, def }
+        TypeDecl { info: info(name), builtin: false, recursive, view_of: None, def }
     };
     lir.types.push(record("Point", false, vec![number("x"), number("y")]));
     lir.types.push(record("Link", true, vec![number("value"), next]));

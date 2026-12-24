@@ -278,7 +278,7 @@ fn a_type_without_a_value() {
     let mut lir = spec_lang_lir::lower(&checked).unwrap();
     let none = spec_lang_ir::TypeId(u32::try_from(lir.types.len()).unwrap());
     let (info, def) = (lir.fns[0].info.clone(), TypeDef::Sum { variants: Vec::new() });
-    lir.types.push(TypeDecl { info, builtin: false, recursive: false, def });
+    lir.types.push(TypeDecl { info, builtin: false, recursive: false, view_of: None, def });
     lir.states[0].ty = LTy::list(LTy::Named(none));
     lir.states[0].check = DTy::List(Box::new(DTy::Named(none)));
     let done = prove(&checked.prog, &lir, &declarations(&checked.prog, &lir), Options::default()).unwrap();

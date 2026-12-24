@@ -1,0 +1,33 @@
+{
+ "name": "outside_twice",
+ "about": "The declarations of `outside`, and laws that compare two traces of one world.",
+ "decls": [
+  {"kind": "rule", "name": "mark", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "mark {n}"]]},
+  {"kind": "task", "name": "asks", "params": [["n", [0, 9]]], "body": [["do", ["send", "n"]], ["let", "a", ["ask", "n"]], ["do", ["call", "got", ["a"]]], ["return", "a"]]},
+  {"kind": "rule", "name": "got", "params": [["a", [0, 1000000000000000000]]], "body": [["log", "got {a}"]]},
+  {"kind": "task", "name": "asks_twice", "params": [["n", [0, 9]]], "body": [["let", "a", ["else", ["ask", "n"], 0]], ["do", ["send", "n"]], ["do", ["call", "got", ["a"]]], ["do", ["send", ["add", "n", 1]]]]},
+  {"kind": "task", "name": "insists", "params": [["n", [0, 9]]], "body": [["do", ["send", "n"]], ["let", "a", ["ask", "n"]], ["do", ["call", "got", ["a"]]]], "retry": [{"tries": 3, "on": "Unreachable", "backoff": 1000000000}], "key": "n"},
+  {"kind": "task", "name": "asks_surely", "params": [["n", [0, 9]]], "body": [["let", "a", ["sure", "n"]], ["do", ["call", "got", ["a"]]], ["let", "b", ["ask", "a"]], ["do", ["call", "got", ["b"]]]]},
+  {"kind": "rule", "name": "jots", "params": [["n", [0, 9]]], "body": [["do", ["jot", "n"]], ["if", ["lt", "n", 5], [["fail", "Small"]], []]]},
+  {"kind": "rule", "name": "jots_two", "params": [["n", [0, 9]]], "body": [["let", "a", ["else", ["call", "jots_well", ["n"]], 0]], ["do", ["jot", "a"]]]},
+  {"kind": "rule", "name": "jots_well", "params": [["n", [0, 9]]], "body": [["do", ["call", "jots", ["n"]]], ["return", 1]]}
+ ],
+ "durations": [0, 1000000000],
+ "laws": [
+  {"name": "two_w1a", "trace": ["asks", "asks_twice"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_w2a", "trace": ["asks", "asks_twice"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_w3a", "trace": ["asks", "asks_twice"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_w4a", "trace": ["asks", "asks_twice"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_c1a", "trace": ["asks", "insists", "crash"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_c2a", "trace": ["asks", "insists", "crash"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_c3a", "trace": ["asks", "insists", "crash"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_c4a", "trace": ["asks", "insists", "crash"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_s1a", "trace": ["asks_surely"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_s2a", "trace": ["asks_surely"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_s3a", "trace": ["asks_surely"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_s4a", "trace": ["asks_surely"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_s5a", "trace": ["asks_surely", "crash"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]},
+  {"name": "two_s6a", "trace": ["asks_surely", "crash"], "says": "counts", "beside": true, "timed": true, "starts": ["mark", "jots_two"], "mentions": [0, 1, 5, 9, 1000000000000000000]}
+ ],
+ "tests": []
+}

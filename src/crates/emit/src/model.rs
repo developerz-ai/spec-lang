@@ -514,13 +514,13 @@ impl Builder<'_> {
             | DTy::Func(..) => return None,
             DTy::Named(t) => match &lir.ty(*t).def {
                 TypeDef::Alias { of } => self.shape(of)?,
-                TypeDef::Record { fields } => Shape::Record { ty: *t, fields: self.fields(fields)? },
+                TypeDef::Record { fields } => Shape::Record { ty: lir.values_of(*t), fields: self.fields(fields)? },
                 TypeDef::Sum { variants } => {
                     let variant = |b: &mut Self, v: &spec_lang_lir::Variant| {
                         Some(VariantShape { name: v.name.clone(), fields: b.fields(&v.fields)? })
                     };
                     let variants = variants.iter().map(|v| variant(self, v)).collect::<Option<_>>()?;
-                    Shape::Sum { ty: *t, variants }
+                    Shape::Sum { ty: lir.values_of(*t), variants }
                 }
                 TypeDef::RuleSet { .. } | TypeDef::Template => return None,
             },

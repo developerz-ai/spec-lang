@@ -4,7 +4,6 @@
 
 use super::R;
 use super::handlers::is_of_the_engine;
-use super::instance::is_claimed;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
 use spec_lang_syntax::Span;
@@ -64,7 +63,7 @@ fn says(prog: &ir::Program, d: ir::DeclRef) -> Vec<Diag> {
 /// The types that `d` names and the LIR has no form for.
 fn names(prog: &ir::Program, d: ir::DeclRef) -> Vec<Diag> {
     let info = prog.info(d);
-    let types = ir::visit::types_of(prog, d).into_iter().filter_map(|t| ty(prog, t));
+    let types = ir::visit::types_of(prog, d).into_iter().filter_map(ty);
     types.map(|t| no_type(prog, info.name_span, t).with_decl(prog.qualified(info))).collect()
 }
 
@@ -74,7 +73,7 @@ fn no_type(prog: &ir::Program, at: Span, t: &ir::Ty) -> Diag {
 }
 
 /// The first type in `t` that the lowering does not take.
-fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
+fn ty(t: &ir::Ty) -> Option<&ir::Ty> {
     use ir::Ty;
     let taken = match t {
         Ty::Unit
@@ -103,11 +102,11 @@ fn ty<'t>(prog: &ir::Program, t: &'t ir::Ty) -> Option<&'t ir::Ty> {
         | Ty::Func(..)
         | Ty::Where(..)
         | Ty::Len(..)
-        | Ty::Trace(_) => true,
-        Ty::Named(_, args) => !args.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t)),
+        | Ty::Trace(_)
+        | Ty::Named(..) => true,
         Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) => false,
     };
-    if taken { t.inside().into_iter().find_map(|t| ty(prog, t)) } else { Some(t) }
+    if taken { t.inside().into_iter().find_map(ty) } else { Some(t) }
 }
 
 /// Nothing written, or the first of what is.
@@ -132,11 +131,11 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         uses: _,
         // What it may fail with is checked before anything is lowered.
         fails: _,
-        budget,
+        // Data in a check: `check/src/budget.rs` has asked the body what `@alloc(none)` says of it.
+        budget: _,
         memo: _,
     } = d;
-    header(info, params)?;
-    cost(budget)
+    header(info, params)
 }
 
 pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
@@ -160,17 +159,17 @@ pub(super) fn rule(d: &ir::RuleDecl) -> R<()> {
         fails: _,
         triggers: _,
         retry,
-        budget,
+        // How long a task may take, and what happens then, is of the kernel; of a rule it is data, as of a `fn`.
+        budget: _,
         // [`super::flows::edge_guards`].
         entry_moves: _,
     } = d;
     header(info, params)?;
-    // How long a task may take, and what happens then, is of the kernel; `ir` refuses `@retry` on a rule.
+    // `ir` refuses `@retry` on a rule.
     let task = *kind == ir::RuleKind::Task;
     let contract = pre.first().or(post.first()).filter(|_| task);
     none(contract.map(|c| c.span), "`@pre` and `@post` of a task")?;
-    none(retry.first().filter(|_| !task).map(|r| r.span), "`@retry`")?;
-    if task { none(budget.no_alloc, "`@alloc`") } else { cost(budget) }
+    none(retry.first().filter(|_| !task).map(|r| r.span), "`@retry`")
 }
 
 pub(super) fn handler(h: &ir::Handler) -> R<()> {
@@ -218,9 +217,4 @@ pub(super) fn params(params: &[ir::Param]) -> R<()> {
 
 pub(super) fn fields(fields: &[ir::Field]) -> R<()> {
     none(fields.iter().find(|f| other(&f.labels)).map(|f| f.span), "a label")
-}
-
-fn cost(b: &ir::Budget) -> R<()> {
-    none(b.within.as_ref().map(|w| w.span), "`@within`")?;
-    none(b.no_alloc, "`@alloc`")
 }

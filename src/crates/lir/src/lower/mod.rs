@@ -32,12 +32,12 @@ use spec_lang_ir as ir;
 use spec_lang_ir::num::F64;
 use spec_lang_ir::{ConstId, DeclRef, EventId, FnId, RangeTy, RuleId, StateId, Ty, TyArg};
 use spec_lang_syntax::Span;
-use spec_lang_types::{Checked, Labels, TypeArg, Typed};
+use spec_lang_types::{Checked, Labels, Typed};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) use code::{Code, R};
-use instance::Instances;
+use instance::{Args, Instances};
 
 /// Lower a whole program. Every error found is returned, deduplicated.
 pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
@@ -53,7 +53,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         shapes: ir::Shapes::of(prog),
         claims: Vec::new(),
         instances: Instances::default(),
-        targs: Vec::new(),
+        targs: Args::default(),
         flat: flat_names(prog),
         owned: owned::types(prog),
         ticks: Vec::new(),
@@ -82,7 +82,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     // An arm takes what its operation does, so a handler that did not lower leaves its pretends unread.
     let read = if handlers.len() == own.first_handler.index() { prog.pretends.len() } else { 0 };
     let pretends = each(&mut errors, read, |i| handlers::lower_pretend(&mut low, ir::PretendId(i), &handlers));
-    let flows = each(&mut errors, prog.flows.len(), |i| flows::lower_flow(&mut low, ir::FlowId(i)));
+    let mut flows = each(&mut errors, prog.flows.len(), |i| flows::lower_flow(&mut low, ir::FlowId(i)));
     let asks = (0..).map(ir::StateId).zip(&prog.states).filter(|(_, s)| !s.access.is_empty());
     let rows = asks.map(|(state, s)| Rows { state, grants: s.access.clone() }).collect();
     let queries = (0..).map(ir::FnId).zip(&prog.fns).filter(|(_, f)| !f.access.is_empty()).map(|(id, _)| id).collect();
@@ -132,6 +132,9 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
             ));
             break;
         }
+    }
+    for (flow, d) in flows.iter_mut().zip(&prog.flows) {
+        flow.records = low.instances_of(d.record);
     }
     let made = types.iter_mut().skip(own.first_type.index()).map(|t| &mut t.info);
     let made = made.chain(fns.iter_mut().skip(own.first_fn.index()).map(|f| &mut f.info));
@@ -188,10 +191,6 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     };
     expand(&mut lir, ticks)?;
     let mut errors: Vec<Diag> = Vec::new();
-    for l in lir.laws.iter().filter(|l| l.beside.is_some() && !l.only_calls()) {
-        let what = "a law over two traces in which more happens than calls";
-        errors.push(Diag::unsupported(l.info.span, what).with_decl(l.info.qualified.clone()));
-    }
     if lir.tests.iter().any(|t| t.given.len() > 1) {
         worlds::settle(&mut lir)?;
     }
@@ -328,7 +327,7 @@ pub(crate) struct Lowerer<'p> {
     pub(crate) claims: Vec<ClaimSlot<'p>>,
     pub(crate) instances: Instances,
     /// What the type parameters of the declaration being lowered stand for; none of a generic one, which is no body.
-    pub(crate) targs: Vec<TypeArg>,
+    pub(crate) targs: Args,
     /// A size that an instance gave an array and none can have, as it is said.
     pub(crate) sizeless: Option<String>,
     /// The types with a ledger.
@@ -358,13 +357,12 @@ impl<'p> Lowerer<'p> {
     pub(crate) fn info(&mut self, i: &ir::DeclInfo) -> Info {
         let prog = self.prog;
         let targs = self.targs.clone();
-        let args: Vec<GenericArg> = targs.iter().filter_map(|a| self.generic_arg(a)).collect();
+        let args: Vec<GenericArg> = targs.of.iter().filter_map(|a| self.generic_arg(a)).collect();
         let mut qualified = prog.qualified(i);
         if !args.is_empty() {
             let named = |d: DeclRef| prog.qualified(prog.info(d));
             let text = ir::TyText { p: prog, name: &named, claim: &str::to_string };
-            let written = self.written_args();
-            let written = written.iter().filter_map(|a| match a {
+            let written = targs.said.iter().filter_map(|a| match a {
                 TyArg::Ty(t) => Some(text.ty(t)),
                 TyArg::Size(n) => n.known().map(|n| n.to_string()),
                 TyArg::Dim(_) => None,
@@ -391,7 +389,7 @@ impl<'p> Lowerer<'p> {
 
     /// A declared type with its claims erased.
     pub(crate) fn erase(&mut self, t: &Ty) -> LTy {
-        let t = spec_lang_types::erase(self.prog, t, &self.targs);
+        let t = spec_lang_types::erase(self.prog, t, &self.targs.of);
         // `refuse::types` lets through none that is no type here.
         self.lty(&t).unwrap_or(LTy::Never)
     }
@@ -420,11 +418,11 @@ impl<'p> Lowerer<'p> {
                 DTy::Qty(Box::new(of), unit.clone())
             }
             Ty::Named(id, args) => {
-                let args = args.iter().map(|a| spec_lang_types::arg(self.prog, a, &self.targs)).collect();
+                let args = self.given(args);
                 DTy::Named(self.type_instance(*id, args))
             }
-            Ty::Param(i) => match self.written_args().get(*i as usize).and_then(TyArg::ty) {
-                Some(t) => self.dty(t),
+            Ty::Param(i) => match self.targs.said.get(*i as usize).and_then(TyArg::ty).cloned() {
+                Some(t) => self.dty(&t),
                 None => DTy::Unit,
             },
             Ty::Func(params, result) => {
@@ -482,8 +480,8 @@ impl<'p> Lowerer<'p> {
 
     /// A claim of the program, interned: one of a generic declaration once for each instance.
     fn claim(&mut self, of: &ir::ClaimUse) -> ClaimId {
-        let own = self.written_args();
-        let of = ir::ClaimUse { id: of.id, args: of.args.iter().map(|a| a.subst(&own)).collect() };
+        let args = of.args.iter().map(|a| a.subst(&self.targs.said)).collect();
+        let of = ir::ClaimUse { id: of.id, args };
         let i = self.claims.iter().position(|s| s.of == of).unwrap_or_else(|| {
             let src = self.prog.claim(of.id);
             let self_ty = self.erase(&src.self_ty.subst(&of.args));

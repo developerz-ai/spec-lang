@@ -159,13 +159,15 @@ fn reach(parts: &[Vec<TypeId>], from: usize) -> Vec<bool> {
 }
 
 /// Whether a value of the right shape can still fail to be a `ty`: a range, a size or a claim is left to check. What a
-/// record or a sum holds is not looked at: its fields were checked when it was built, and at every write since.
+/// record or a sum holds is not looked at: its fields were checked when it was built, and at every write since; what its
+/// arguments ask was not, for `Page(xs)` is built as a `Page[Int]` also where a `Page[Score]` is wanted.
 pub fn is_refined(p: &Program, ty: &Ty) -> bool {
     match ty {
         Ty::Range(_) | Ty::Len(..) | Ty::Where(..) | Ty::Word(_) | Ty::Array(..) => true,
         Ty::Named(id, args) => match &p.ty(*id).def {
             TypeDef::Alias(a) => is_refined(p, &a.subst(args)),
-            TypeDef::Record(_) | TypeDef::Sum(_) | TypeDef::Rules(_) => false,
+            TypeDef::Record(_) | TypeDef::Sum(_) => ty.inside().into_iter().any(|t| is_refined(p, t)),
+            TypeDef::Rules(_) => false,
         },
         _ => ty.inside().into_iter().any(|t| is_refined(p, t)),
     }

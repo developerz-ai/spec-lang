@@ -92,14 +92,17 @@ pub(super) fn follow<'l>(ctx: &Ctx<'l>, law: &'l Law, point: Point) -> Result<Fo
 
 impl<'l> Machine<'l> {
     fn scene(&mut self, call: Option<&Event<'l>>, twice: bool) -> Halted<'l, ()> {
-        match call {
-            Some(call) => self.happens(call)?,
-            None => self.next_due()?,
+        if let Some(call) = call {
+            self.happens(call)?;
+        } else {
+            self.next_due()?;
         }
         self.runs_end()?;
         match call {
             _ if !twice => return Ok(()),
-            Some(call) if self.lir.rule(call.rule).kind == RuleKind::Task => self.happens(call)?,
+            Some(call) if self.lir.rule(call.rule).kind == RuleKind::Task => {
+                self.happens(call)?;
+            }
             _ => {
                 let Some(last) = self.again().pop() else { return Ok(()) };
                 self.deliver(&last)?;

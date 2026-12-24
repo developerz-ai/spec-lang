@@ -181,7 +181,7 @@ impl<'v> Made<'v> {
 pub fn rounding() -> TypeDecl {
     let info = Info { module: ModuleId(0), qualified: "core.Rounding".into(), ..info("Rounding") };
     let variants = MODES.map(|m| Variant { name: m.into(), fields: Vec::new(), height: 1 }).into();
-    TypeDecl { info, builtin: false, recursive: false, def: TypeDef::Sum { variants } }
+    TypeDecl { info, builtin: false, recursive: false, view_of: None, def: TypeDef::Sum { variants } }
 }
 
 /// A function of the only argument.

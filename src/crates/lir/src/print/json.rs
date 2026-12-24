@@ -266,6 +266,9 @@ pub fn expr(e: &Expr) -> Object {
         ExprKind::Emit { event, args } => node("emit").set("event", event.0).set("args", arr(args, opt)),
         ExprKind::Start { task, args } => node("start").set("task", task.0).set("args", arr(args, opt)),
         ExprKind::Step { site, call } => node("step").set("site", *site).set("call", expr(call)),
+        ExprKind::Await { site, task, start } => {
+            node("await").set("site", *site).set("task", task.0).set("start", expr(start))
+        }
         ExprKind::Look { site, value } => node("look").set("site", *site).set("value", expr(value)),
         ExprKind::All { site, branches } => node("all").set("site", *site).set("branches", arr(branches, expr)),
         ExprKind::Race { site, branches, timeout } => node("race")
@@ -522,7 +525,7 @@ fn flow(f: &Flow) -> Object {
     };
     Object::new()
         .set("info", info(&f.info))
-        .set("record", f.record.0)
+        .set("records", arr(&f.records, |t| t.0))
         .set("field", f.field)
         .set("edges", arr(&f.edges, edge))
 }
@@ -547,6 +550,9 @@ fn kernel(k: &Kernel) -> Object {
             .set("wake", t.wake.0)
             .set("well", t.well.0)
             .set("failed", t.failed.0)
+            .set_opt("facts", t.facts.map(|f| f.0))
+            .set_opt("called", t.called.map(|c| Object::new().set("waits", c.waits.0).set("ended", c.ended.0)))
+            .set_opt("hold", t.hold.map(|h| h.0))
     };
     let since = |s: &Since| Object::new().set("state", s.state.0).set("since", s.since.0).set("stays", s.stays.0);
     Object::new()
@@ -558,6 +564,7 @@ fn kernel(k: &Kernel) -> Object {
         .set("ready", k.ready.0)
         .set("take", k.take.0)
         .set("due", k.due.0)
+        .set("sites", arr(&k.sites, |(r, n)| Object::new().set("task", r.0).set("number", *n)))
         .set("falls", arr(&k.falls, fall))
         .set(
             "timers",
@@ -713,6 +720,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set("info", info(&t.info))
                     .set("builtin", t.builtin)
                     .set("recursive", t.recursive)
+                    .set("view_of", t.view_of.map(|of| of.0))
                     .set("def", def)
             }),
         )

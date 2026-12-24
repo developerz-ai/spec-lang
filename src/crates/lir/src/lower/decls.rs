@@ -1,7 +1,8 @@
 //! Types, claims, constants, states, functions and rules.
 
+use super::instance::Args;
 use super::lent::{self, Gives};
-use super::{Code, Lowerer, R, refuse};
+use super::{ClaimSlot, Code, Lowerer, R, refuse};
 use crate::expand::Tick;
 use crate::node::{Expr, ExprKind, Via};
 use crate::program::*;
@@ -68,17 +69,18 @@ pub(super) fn lower_type(low: &mut Lowerer<'_>, id: TypeId) -> R<TypeDecl> {
         }
         ir::TypeDef::Rules(set) => TypeDef::RuleSet { rules: set.rules.clone() },
     };
-    Ok(TypeDecl { info, builtin, recursive: low.shapes.is_recursive(id), def })
+    let is_view = matches!(def, TypeDef::Record { .. } | TypeDef::Sum { .. }) && !low.targs.is_plain();
+    let view_of = is_view.then(|| low.type_instance(id, Args::plain(low.targs.of.clone())));
+    Ok(TypeDecl { info, builtin, recursive: low.shapes.is_recursive(id), view_of, def })
 }
 
 pub(super) fn lower_claim(low: &mut Lowerer<'_>, id: ClaimId) -> R<Claim> {
     let prog = low.prog;
-    let (src, self_ty, targs) = {
-        let s = &low.claims[id.index()];
-        (s.src, s.self_ty.clone(), s.of.args.iter().map(|a| spec_lang_types::arg(prog, a, &[])).collect())
-    };
-    low.targs = targs;
-    let whole = ir::Ty::Where(Box::new(src.self_ty.clone()), low.claims[id.index()].of.clone());
+    let ClaimSlot { src, self_ty, of } = &low.claims[id.index()];
+    let (src, self_ty) = (*src, self_ty.clone());
+    let whole = ir::Ty::Where(Box::new(src.self_ty.clone()), of.clone());
+    // Nothing in them is a parameter any more.
+    low.targs = low.given(&of.args);
     let texts = match prog.fitting(&whole) {
         Some(ir::Patterned::Texts(texts)) => Some(texts),
         // The check stage lets no type through that is empty.
@@ -262,7 +264,7 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
         post: contracts.post,
         olds: contracts.olds,
         uses: d.uses.clone(),
-        budget: Budget::default(),
+        budget: budget(&d.budget),
         memo: d.memo.filter(|_| !template).map(|m| m.size),
     })
 }
@@ -294,11 +296,15 @@ fn nothing(info: Info, span: Span) -> Rule {
         budget: Budget::default(),
         task: None,
         first_of: None,
+        on_behalf: None,
+        asked: Vec::new(),
     }
 }
 
-fn within(w: &ir::Within) -> Within {
-    Within { limit: w.limit, per: w.per, over: w.over }
+fn budget(b: &ir::Budget) -> Budget {
+    let ir::Budget { within, no_alloc } = b;
+    let within = within.as_ref().map(|w| Within { limit: w.limit, per: w.per, over: w.over });
+    Budget { within, no_alloc: no_alloc.is_some() }
 }
 
 fn retry(r: &ir::Retry) -> Retry {
@@ -338,7 +344,8 @@ pub(super) fn lower_rule<'p>(low: &mut Lowerer<'p>, id: RuleId) -> R<Rule> {
     let replay = d.idempotent.as_ref().map(|key| t.expr(key)).transpose()?.map(|key| Replay { key });
     let written: Vec<&ir::Guard> = d.guards.iter().collect();
     let mut guards = access(&mut t, &d.access)?;
-    guards.append(&mut super::flows::edge_guards(&mut t, id, &d.entry_moves)?);
+    let (mut edges, asked) = super::flows::edge_guards(&mut t, id, &d.entry_moves)?;
+    guards.append(&mut edges);
     for (i, g) in d.guards.iter().enumerate() {
         guards.push(guard(&mut t, &written[..i], g, GuardKind::Guard)?);
     }
@@ -363,7 +370,7 @@ pub(super) fn lower_rule<'p>(low: &mut Lowerer<'p>, id: RuleId) -> R<Rule> {
             ir::Trigger::Word { word, timer: None } => triggers.push(crate::manifest_of::note(word)?),
             // The kernel calls the rule.
             ir::Trigger::Word { timer: Some(timer), .. } => {
-                let next = t.low.fn_instance(timer.next, Vec::new());
+                let next = t.low.fn_instance(timer.next, Args::default());
                 let args = t.exprs(&timer.args)?;
                 let timeless = t.low.prog.is_the_same_at_any_time(id);
                 t.low.ticks.push(Tick { rule: id, next, args, timeless });
@@ -386,8 +393,10 @@ pub(super) fn lower_rule<'p>(low: &mut Lowerer<'p>, id: RuleId) -> R<Rule> {
         olds: contracts.olds,
         uses: d.uses.clone(),
         triggers,
-        budget: Budget { within: d.budget.within.as_ref().map(within), no_alloc: false },
+        budget: budget(&d.budget),
         task: (d.kind == RuleKind::Task).then(|| Task { retry: d.retry.iter().map(retry).collect() }),
         first_of: None,
+        on_behalf: None,
+        asked,
     })
 }

@@ -2,6 +2,7 @@
 
 use super::Lowerer;
 use super::entries::Names;
+use super::instance::Args;
 use super::lent::changed;
 use super::number::{decimal, with_unit};
 use crate::node::{Block, Expr, ExprKind, Stmt, StmtKind};
@@ -179,7 +180,7 @@ impl<'l, 'p> Code<'l, 'p> {
 impl Lowerer<'_> {
     /// How many items an array has: `n` is a number wherever the declaration that writes it is an instance.
     fn size(&mut self, n: &Type) -> Option<u64> {
-        let Type::Size(n) = n.subst(&self.targs) else { return None };
+        let Type::Size(n) = n.subst(&self.targs.of) else { return None };
         let n = n.known()?;
         let size = u64::try_from(n).ok().filter(|_| n <= ir::MOST_ITEMS);
         if size.is_none() {
@@ -205,11 +206,11 @@ impl Lowerer<'_> {
             Type::Text => LTy::Text,
             Type::Id(of) => LTy::Id(self.brand(of)),
             Type::Named(id, args) => {
-                let args = self.closed(args);
+                let args = Args::plain(self.closed(args));
                 LTy::Named(self.type_instance(*id, args))
             }
             Type::Param(i) => {
-                let known = self.targs.get(*i as usize)?.ty()?.clone();
+                let known = self.targs.of.get(*i as usize)?.ty()?.clone();
                 self.lty(&known)?
             }
             Type::Option(t) => LTy::option(one(t)?),

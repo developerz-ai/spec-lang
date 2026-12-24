@@ -124,6 +124,7 @@ impl Fx<'_> {
             }
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
+            | ExprKind::Await { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => return Err(self.g.unsupported(e.span, pending::name(&e.kind))),

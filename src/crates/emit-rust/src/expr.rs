@@ -2,7 +2,8 @@
 
 use crate::code::{As, Code, Fx, Target};
 use crate::kernel::Caller;
-use crate::names::{ident, is_literal};
+use crate::names::{ident, is_literal, negative};
+use crate::value::on_stored;
 use spec_lang_lir::node::{Expr, ExprKind, Lambda, LambdaBody, Part};
 use spec_lang_lir::pending::{self, UNPRINTED};
 use spec_lang_lir::{LTy, TypeDef};
@@ -90,7 +91,7 @@ impl Fx<'_, '_> {
 
     pub fn expr(&mut self, e: &Expr) -> Code {
         let around = self.spells_ints;
-        self.spells_ints &= is_made_of_parts(&e.kind);
+        self.spells_ints &= is_made_of_parts(e);
         let c = self.printed(e);
         self.spells_ints = around;
         c
@@ -358,6 +359,7 @@ impl Fx<'_, '_> {
             }
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
+            | ExprKind::Await { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => {
@@ -699,9 +701,9 @@ pub fn tuple_text(items: Vec<String>) -> String {
 }
 
 /// Whether the type of its value is that of its parts, and no declaration's.
-fn is_made_of_parts(kind: &ExprKind) -> bool {
-    match kind {
-        ExprKind::Prim { op, .. } => !crate::value::on_stored(*op),
+fn is_made_of_parts(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Prim { op, args, .. } => !on_stored(*op) || negative(*op, args, &e.ty).is_some(),
         ExprKind::Int(_)
         | ExprKind::Some(_)
         | ExprKind::Tuple(_)
@@ -717,7 +719,7 @@ fn is_made_of_parts(kind: &ExprKind) -> bool {
 }
 
 /// `n` with its type.
-fn spelled_int(n: i128) -> Code {
+pub fn spelled_int(n: i128) -> Code {
     let c = int_lit(n);
     Code { text: spelled(&c.text), ..c }
 }

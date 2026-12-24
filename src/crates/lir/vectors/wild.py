@@ -4,8 +4,8 @@
     python3 wild.py <dir> <from> <to> [seeds] [ahead]
 
 `<dir>` must be new. Program `g<n>` is the same in every run. `<dir>/digests.tsv` has `seed TAB check TAB digest` for
-each seed below `seeds` (1 when left out). With `ahead` its tasks call any task, also one that has a run of its own, which
-only the engine does so far. A program that stops, or that the model needs more than a few seconds for, is left out.
+each seed below `seeds` (1 when left out). With `ahead` it has what not every printer prints: its tasks call any task, also
+one that has a run of its own, and two of its laws are over two traces. A program that stops, or that the model needs more than a few seconds for, is left out.
 """
 import json
 import pathlib
@@ -272,6 +272,8 @@ class Wild:
                     prog["flow"].append({"from": self.r.choice("ABC"), "to": to, "via": via})
         prog["tests"] = [self.test(n) for n in range(4)]
         prog["laws"] = [self.law(n) for n in range(5)]
+        if self.ahead:
+            prog["laws"] += [{**law, "name": f"two_{law['name']}", "beside": True} for law in prog["laws"][:2]]
         return prog
 
 

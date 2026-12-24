@@ -118,8 +118,8 @@ fn is_settled(e: &Expr, changed: &[String]) -> bool {
 impl<'p> Code<'_, 'p> {
     /// The call that `e` is, when it changes a place.
     fn lends(&mut self, e: &'p ir::Expr) -> R<Option<Lending<'p>>> {
-        let K::Call { callee: Callee::Rule(of), args, .. } = &e.kind else { return Ok(None) };
-        let own = self.low.closed(self.low.typed.inst(e));
+        let K::Call { callee: Callee::Rule(of), targs, args } = &e.kind else { return Ok(None) };
+        let own = self.low.called(e, targs);
         let gives = self.low.with_args(own.clone(), |low| low.gives(*of))?;
         Ok(gives.map(|gives| Lending { of: *of, rule: self.low.rule_instance(*of, own), args, gives }))
     }

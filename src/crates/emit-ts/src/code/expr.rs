@@ -133,6 +133,7 @@ impl Code<'_, '_, '_> {
             }
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
+            | ExprKind::Await { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => {

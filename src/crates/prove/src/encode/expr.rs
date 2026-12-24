@@ -432,9 +432,11 @@ impl<'l> Encoder<'l> {
             }
             ExprKind::Emit { .. } => lost(span, "an event sent"),
             ExprKind::Start { .. } => lost(span, "a task started"),
-            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
-                lost(span, "a step of a task")
-            }
+            ExprKind::Step { .. }
+            | ExprKind::Await { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. } => lost(span, "a step of a task"),
             ExprKind::Engine { .. } => lost(span, "an operation of the kernel"),
             ExprKind::Liveness { .. } => lost(span, "what a trace comes to"),
             ExprKind::ToData(_) | ExprKind::FromData { .. } => lost(span, "a value of any type"),

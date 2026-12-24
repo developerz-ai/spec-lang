@@ -202,7 +202,12 @@ class Source:
         out += [self.test(t, checks) for t in prog["tests"]]
         for law in prog.get("laws", []):
             named = " | ".join(law["trace"])
-            out.append(f"law {law['name']}(t: Trace[{named}]) = {LAWS[law['says']]};\n")
+            says = LAWS[law["says"]]
+            if law.get("beside"):
+                said = f"{says} and\n  {says.replace('t.', 'u.')}"
+                out.append(f"law {law['name']}(t: Trace[{named}], u: Trace[{named}]) =\n  {said};\n")
+            else:
+                out.append(f"law {law['name']}(t: Trace[{named}]) = {says};\n")
         return "\n".join(out)
 
     def flow(self):
@@ -314,7 +319,7 @@ def write_programs(programs, folder, table, of_faults):
             digests.append(f"{prog['name']}.{t['name']}\t{end}")
         for law in prog.get("laws", []):
             digests.append(f"{prog['name']}.{law['name']}\t{digest(trace_zero(prog, law))}")
-            if out := calls_out(prog, law):
+            if out := not law.get("beside") and calls_out(prog, law):
                 both = digest(trace_zero(prog, law) + planned(prog, law))
                 faults.append(f"{prog['name']}.{law['name']}\t{' '.join(out)}\t{both}")
     table.write_text("\n".join(digests) + "\n")

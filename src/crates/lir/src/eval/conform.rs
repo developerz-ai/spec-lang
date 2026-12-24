@@ -153,11 +153,11 @@ impl<'l> Machine<'l> {
                 match &decl.def {
                     TypeDef::Alias { of } => self.conform(v, of, labels.join(set_of(&decl.info.labels))),
                     TypeDef::Record { fields } => match v {
-                        Value::Record(u, vals) if u == t => self.fields(*t, 0, fields, vals, labels),
+                        Value::Record(u, vals) if *u == lir.values_of(*t) => self.fields(*t, 0, fields, vals, labels),
                         _ => no(&format!("a {}", self.lir.written(&decl.info))),
                     },
                     TypeDef::Sum { variants } => match v {
-                        Value::Variant(u, tag, vals) if u == t => match variants.get(*tag as usize) {
+                        Value::Variant(u, tag, vals) if *u == lir.values_of(*t) => match variants.get(*tag as usize) {
                             // Option and Result carry their payload's type at the use site.
                             Some(_) if decl.builtin => Ok(None),
                             Some(var) => self.fields(*t, *tag, &var.fields, vals, labels),

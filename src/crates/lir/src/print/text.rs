@@ -313,13 +313,18 @@ impl<'l> Printer<'l> {
             self.line(&format!("event {}({}) to {}", e.info.qualified, self.params(&e.params), to.join(", ")));
         }
         for f in &lir.flows {
+            // The field has the same type in each.
+            let field = f.records.first().map(|r| &lir.ty(*r).def);
+            let Some(TypeDef::Record { fields }) = field else { continue };
+            let Some(LTy::Named(status)) = fields.get(f.field as usize).map(|f| &f.ty) else { continue };
             let edge = |e: &Edge| {
                 let via = e.via.map(|r| format!(" via {}", lir.rule(r).info.qualified)).unwrap_or_default();
                 let after = e.after.map(|d| format!(" after {d}ns")).unwrap_or_default();
-                format!("{} -> {}{via}{after}", self.variant(f.record, e.from), self.variant(f.record, e.to))
+                format!("{} -> {}{via}{after}", self.variant(*status, e.from), self.variant(*status, e.to))
             };
             let edges: Vec<String> = f.edges.iter().map(edge).collect();
-            self.line(&format!("flow {} of {}#{}", f.info.qualified, self.name(f.record), f.field));
+            let of: Vec<String> = f.records.iter().map(|r| format!("{}#{}", self.name(*r), f.field)).collect();
+            self.line(&format!("flow {} of {}", f.info.qualified, of.join(", ")));
             edges.iter().for_each(|e| self.line(&format!("  {e}")));
         }
         for r in &lir.rows {
@@ -456,7 +461,8 @@ impl<'l> Printer<'l> {
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        match &t.def {
+        let of = t.view_of.map(|of| format!(", values of {}", self.lir.ty(of).info.qualified)).unwrap_or_default();
+        let said = match &t.def {
             TypeDef::Template => format!("type {}, generic", t.info.qualified),
             TypeDef::Alias { of } => format!("type {} = {}", t.info.qualified, self.dty(of)),
             TypeDef::Record { fields: fs } => format!("type {}({})", t.info.qualified, fields(fs)),
@@ -474,7 +480,8 @@ impl<'l> Printer<'l> {
                 t.info.qualified,
                 rules.iter().map(|r| self.lir.rule(*r).info.qualified.clone()).collect::<Vec<_>>().join(" | ")
             ),
-        }
+        };
+        said + &of
     }
 
     fn params(&self, ps: &[Param]) -> String {
@@ -684,6 +691,7 @@ impl<'l> Printer<'l> {
                 format!("{}.start({})", self.lir.rule(*task).info.qualified, self.opt_args(args, d))
             }
             ExprKind::Step { site, call } => format!("step{}({})", self.site(*site), self.expr(call, d)),
+            ExprKind::Await { site, start, .. } => format!("await{}({})", self.site(*site), self.expr(start, d)),
             ExprKind::Look { site, value } => format!("look{}({})", self.site(*site), self.expr(value, d)),
             ExprKind::All { site, branches } => format!("all{}({})", self.site(*site), self.args(branches, d)),
             ExprKind::Race { site, branches, timeout } => {

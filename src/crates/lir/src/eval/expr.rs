@@ -257,9 +257,11 @@ impl<'l> Machine<'l> {
                 };
                 Ok(Value::Variant(self.lir.result_type, tag, Rc::new(vec![v])))
             }
-            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
-                self.task_node(env, e)
-            }
+            ExprKind::Step { .. }
+            | ExprKind::Await { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. } => self.task_node(env, e),
             ExprKind::Engine { .. } => self.kernel_node(env, e),
             ExprKind::Liveness { trace, here, within, pred } => {
                 self.liveness(env, [trace, pred], here.as_deref(), within.as_deref(), span)

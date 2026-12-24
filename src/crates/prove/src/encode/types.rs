@@ -205,7 +205,7 @@ impl<'l> Encoder<'l> {
 
     /// The fields of a record or a sum are of their types.
     fn fields_conform(&mut self, v: TermId, id: TypeId) -> R {
-        let whole = LTy::Named(id);
+        let whole = LTy::Named(self.lir.values_of(id));
         let mut all = Vec::new();
         match &self.lir.ty(id).def {
             TypeDef::Record { fields } => {

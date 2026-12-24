@@ -62,6 +62,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `type` with a range end that a call gives, a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
 | a value of `Bytes` or of `Bytes[16]` drawn for a parameter of a test or a law | refused | E-UNSUPPORTED/draw-of-bytes |
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
+| an argument of either that has a claim, `Page[Score]` with `type Score = 0..=100`: asked of what is written, built and drawn; the printers refuse a record or a sum with one | yes | types-generics-claimed |
 | `@cases` of a generic `fn`: each row at the types of its own arguments | yes | types-generics-rows |
 | a call of what an expression gives: `adder(2)(n)`, `(x => x + 1)(n)`, `steps[i](n)` | yes | types-called-results |
 | a bound on a type parameter, one on a `rule`, a function type outside a `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-growing |
@@ -72,18 +73,18 @@ A fence in the colours of the language is a program in every page here: it check
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values |
 | `app` | yes | pocs/todo-app, pocs/platformer |
 | `task`: its steps, `start`, `all`, `race` with `timeout` | yes | world-task-steps, world-all-race |
-| a task that calls one with a key, with tries or with a budget that ends it, and waits for how that run ends; the engine runs it, the LIR and the printers refuse it | yes | world-called |
-| a call of a `task` in a test while the run of its key waits for its next try: it joins that run; the engine alone | yes | world-called |
+| a task that calls one with a key, with tries or with a budget that ends it, and waits for how that run ends; the engine and the LIR run it, the printers refuse it | yes | world-called |
+| a call of a `task` in a test while the run of its key waits for its next try: it joins that run; the engine and the LIR, a printed test stops with `E-UNSUPPORTED` | yes | world-called |
 | a task that waits for its own run | refused | E-DECL-CYCLE/a-task-that-waits-for-itself |
 | two runs that wait for each other, by keys that are computed: only a run finds them, and says who waits for whom | yes | F-BLOCKED/two-runs-that-wait |
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace | yes | world-events |
 | `kind`: a library's, or of a module of the program | yes | vocab-errors, vocab-own-kind |
 | `flow` with `@edge`, `via:` and `by:` | yes | access-flow-edges |
 | `after:` on an `@edge`, a length of time or a constant that is one: the record takes the edge by itself | yes | access-flow-deadline |
-| a `by:` that only the write can ask about; the printers refuse a rule that is asked about one move at its start and makes others | yes | access-flow-asked |
 | an `after:` of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/after-inside-an-option, E-UNSUPPORTED/flow-in-a-list |
 | in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list; kinds and notes of the modules it uses; locals of its own beside those of a use | yes | vocab-type-and-state, vocab-lists, vocab-nested, vocab-locals |
 | in the template of a `kind`: a `handler`, type parameters, copies of copies | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies |
+| a `by:` that only the write can ask about, also in a rule that is asked about one move at its start and makes others | yes | access-flow-asked |
 | in the template of a `kind`: `@each` on a parameter, `this.kept.f`, `f.lent`; `@requires` on a kind | yes | vocab-remembers, vocab-systems, vocab-lent |
 | `@mmio(addr) layout` of `use kernel;`, a kind that the toolchain opens (`foreign expand "layout"`): registers, `.read()`, `.write(x)`, `@ro` `@wo` `@at`, `Uart.writes` in a test; the engine runs them, the printers refuse them | yes | machine-uart |
 | a `layout` that is no device: `encode`, `decode`, bits | refused | E-UNSUPPORTED/layout-in-memory |
@@ -116,11 +117,11 @@ A fence in the colours of the language is a program in every page here: it check
 | `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
 | `@within(d, over: stop)`, `over: refuse`, on a `task` | yes | world-crash |
 | `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time | yes | world-crash |
-| `@within(d)` on a `rule` or a `fn`, `@within(d, per: 10_000)` for so many calls together: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one; the printers refuse both | yes | notes-budgets |
+| `@within(d)` on a `rule` or a `fn`, `@within(d, per: 10_000)` for so many calls together: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one. An app that comes to any of them is refused, for no target measures it | yes | notes-budgets |
 | `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
 | `@retry` on a `task` | yes | world-retry |
 | `@idempotent`, on a `rule` and on a `task` | yes | world-idempotent, world-retry |
-| `run.attempt`, `run.due`, `run.key` of `jobs` in the body of a `task`; the engine runs them, the printers refuse them | yes | world-run-facts |
+| `run.attempt`, `run.due`, `run.key` of `jobs` in the body of a `task`; the engine and the LIR run them, the printers refuse them | yes | world-run-facts |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
 | `@access` on a `rule`, over `by`, the parameters, states and `fn`s | yes | access-rules |
@@ -192,7 +193,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `Trace[lines]` that is no parameter of a law or a `fn`; a state in a named set of rules | refused | E-UNSUPPORTED/trace-of-a-state, E-UNSUPPORTED/state-in-a-rule-set |
 | `tasks.drain`, `tasks.dead` | yes | world-retry |
 | `crash`, `net.drop`, `net.duplicate` | yes | world-crash |
-| a `law` over two traces of the same rules; the engine runs it; the evaluator and the printers run it where nothing happens but calls | yes | laws-over-two-traces, laws-over-two-traces-that-draw |
+| a `law` over two traces of the same rules, also where time passes and events are heard; the printers run it where nothing happens but calls | yes | laws-over-two-traces, laws-over-two-traces-that-draw, laws-over-two-traces-in-a-world |
 | time that passes in a trace, `at` of a step | yes | world-clock, world-timers |
 | `@given` on a law: every trace starts in that world | yes | laws-given-a-world, draws-from-a-given |
 | faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice | yes | world-faults |

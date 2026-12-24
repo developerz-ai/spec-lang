@@ -340,6 +340,7 @@ fn called(e: &Expr, rules: &mut BTreeSet<RuleId>, all: &mut bool) {
         ExprKind::Emit { .. }
         | ExprKind::Start { .. }
         | ExprKind::Step { .. }
+        | ExprKind::Await { .. }
         | ExprKind::Look { .. }
         | ExprKind::All { .. }
         | ExprKind::Race { .. }

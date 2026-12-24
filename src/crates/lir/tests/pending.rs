@@ -4,7 +4,7 @@
 
 use spec_lang_ir::num::{Dim, F64, Word};
 use spec_lang_ir::{
-    Brand, EngineOp, EventId, FlowId, FnId, HandlerId, Level, Mentions, Over, RuleId, RuleKind, StateId, TestId, TypeId,
+    Brand, EngineOp, EventId, FlowId, FnId, HandlerId, Level, Mentions, RuleId, RuleKind, StateId, TestId, TypeId,
 };
 use spec_lang_lir::build::*;
 use spec_lang_lir::eval::{Halt, Machine};
@@ -44,7 +44,12 @@ const FORMS: &[(&str, Form)] = forms![
     projections,
     casts,
     steps,
+    awaits,
+    compared_worlds,
+    views,
     engine,
+    run_facts,
+    steps_on_behalf,
     liveness,
     conversions,
     passes,
@@ -78,7 +83,6 @@ const FORMS: &[(&str, Form)] = forms![
     guard_data,
     replays,
     memos,
-    budgets,
     kernel,
     devices,
     ledgers,
@@ -124,6 +128,7 @@ fn form_of(e: &ExprKind) -> Option<&'static str> {
         ExprKind::TryCall(_) => Some("try_calls"),
         ExprKind::Project { .. } => Some("projections"),
         ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => Some("steps"),
+        ExprKind::Await { .. } => Some("awaits"),
         ExprKind::Cast(_) => Some("casts"),
         ExprKind::Engine { .. } | ExprKind::Emit { .. } | ExprKind::Start { .. } => Some("engine"),
         ExprKind::Liveness { .. } => Some("liveness"),
@@ -186,6 +191,7 @@ fn nodes() -> Vec<Expr> {
         ExprKind::Emit { event: EventId(0), args: Vec::new() },
         ExprKind::Start { task: RuleId(0), args: Vec::new() },
         ExprKind::Step { site: 0, call: one() },
+        ExprKind::Await { site: 0, task: RuleId(0), start: one() },
         ExprKind::Look { site: 0, value: one() },
         ExprKind::All { site: 0, branches: vec![*one()] },
         ExprKind::Race { site: 0, branches: vec![*one()], timeout: Some(one()) },
@@ -217,6 +223,21 @@ fn a_node_is_named_by_its_form() {
     }
 }
 
+/// What a task asks of its run, and a step that is done for whoever called it, have a form beside that of their node.
+#[test]
+fn a_node_of_a_run_is_named_by_its_own_form() {
+    for op in [EngineOp::RunAttempt, EngineOp::RunDue, EngineOp::RunKey] {
+        let lir = gives(node(ExprKind::Engine { op, args: Vec::new() }, LTy::Int));
+        assert_eq!(named(&lir), ["engine", "run_facts"], "{op:?}");
+    }
+    let call = node(ExprKind::CallRule { rule: RuleId(0), args: Vec::new() }, LTy::Int);
+    let mut lir = gives(node(ExprKind::Step { site: 0, call: Box::new(call) }, LTy::Int));
+    lir.rules.push(rule("r", Vec::new(), *one()));
+    assert_eq!(named(&lir), ["steps"]);
+    lir.rules[0].on_behalf = Some(RuleId(0));
+    assert_eq!(named(&lir), ["steps", "steps_on_behalf"]);
+}
+
 /// The evaluator answers a node it does not have, or a step where no run is, at its place, and never with a value.
 #[test]
 fn a_node_the_evaluator_does_not_have_is_refused() {
@@ -226,7 +247,8 @@ fn a_node_the_evaluator_does_not_have_is_refused() {
     };
     for e in nodes().into_iter().filter(|e| !has(e)) {
         let what = pending::name(&e.kind);
-        let code = if form_of(&e.kind) == Some("steps") { "E-RUNTIME" } else { "E-UNSUPPORTED" };
+        let is_of_a_run = matches!(form_of(&e.kind), Some("steps" | "awaits"));
+        let code = if is_of_a_run { "E-RUNTIME" } else { "E-UNSUPPORTED" };
         let lir = gives(node(e.kind, LTy::Int));
         let Ok(mut m) = Machine::new(&lir) else { panic!("no machine for {what}") };
         match m.call_fn(FnId(0), Vec::new()) {
@@ -313,7 +335,7 @@ fn plain() -> Lir {
     let mut l = lir(vec![func("f", vec![param("x", LTy::Int, DTy::Int)], *one())], vec![rule("r", Vec::new(), *one())]);
     let field = Field { name: "n".into(), ty: LTy::Int, check: DTy::Int, default: None, labels: Vec::new() };
     let def = TypeDef::Record { fields: vec![field] };
-    l.types.push(TypeDecl { info: info("T"), builtin: false, recursive: false, def });
+    l.types.push(TypeDecl { info: info("T"), builtin: false, recursive: false, view_of: None, def });
     l.states.push(State {
         info: info("n"),
         ty: LTy::Int,
@@ -410,7 +432,7 @@ fn event() -> Event {
 fn flow() -> Flow {
     let span = one().span;
     let edges = vec![Edge { from: 0, to: 1, via: None, by: None, after: Some(5), span }];
-    Flow { info: info("w"), record: TypeId(2), field: 0, edges }
+    Flow { info: info("w"), records: vec![TypeId(2)], field: 0, edges }
 }
 
 fn kernel() -> Kernel {
@@ -430,6 +452,7 @@ fn kernel() -> Kernel {
         crash: None,
         runs: Vec::new(),
         entry: TypeId(2),
+        sites: Vec::new(),
         since: Vec::new(),
     }
 }
@@ -450,14 +473,13 @@ fn what_a_declaration_has_is_named_by_its_form() {
         ("guard_data", |l| l.rules[0].guards.push(guard(GuardKind::Guard, vec![*one()]))),
         ("replays", |l| l.rules[0].replay = Some(Replay { key: *one() })),
         ("memos", |l| l.fns[0].memo = Some(8)),
-        ("budgets", |l| l.fns[0].budget.no_alloc = true),
-        ("budgets", |l| l.rules[0].budget.within = Some(Within { limit: 5, per: None, over: Over::Stop })),
         ("kernel", |l| l.events.push(event())),
         ("kernel", |l| l.flows.push(flow())),
         ("kernel", |l| (l.rules[0].kind, l.rules[0].task) = (RuleKind::Task, Some(task()))),
         ("kernel", |l| l.kernel = Some(kernel())),
         ("devices", |l| l.states[0].role = StateRole::Device),
         ("ledgers", |l| l.states[0].role = StateRole::Ledger(TypeId(2))),
+        ("views", |l| l.types[2].view_of = Some(TypeId(1))),
         ("replicated", |l| l.states[0].level = Some(Level::Eventual)),
         ("given_places", |l| {
             let place = Place { path: vec![PlaceStep::Field { ty: TypeId(2), index: 0 }], ..whole() };
@@ -470,6 +492,7 @@ fn what_a_declaration_has_is_named_by_its_form() {
         ("law_starts", |l| l.laws[0].given.push(Given::Test(TestId(0)))),
         ("value_laws", |l| l.laws[0].trace = None),
         ("planned_faults", |l| l.laws[0].calls_out.push(RuleId(0))),
+        ("compared_worlds", |l| (l.laws[0].beside, l.laws[0].fires) = (Some(0), vec![RuleId(0)])),
         ("laws", |l| l.laws[0].crash = true),
         ("laws", |l| l.laws[0].deadlines.push((FlowId(0), 0))),
         ("operations", |l| l.handlers[0].ops[0].open = true),

@@ -450,6 +450,11 @@ impl Facts {
             ExprKind::Hole(_) => fx.blocks = true,
             ExprKind::Cast(_) => fx.stops |= matches!(e.ty, LTy::Word(_) | LTy::Date),
             ExprKind::Project { .. } => fx.stops = true,
+            // It fails as that run ends, which is nobody it calls.
+            ExprKind::Await { task, .. } => {
+                fx.fails.extend(self.callee(Callee::Rule(*task)).fails.iter().cloned());
+                fx.add(&self.anything);
+            }
             // Not looked into: never too little.
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }

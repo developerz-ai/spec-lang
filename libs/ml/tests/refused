@@ -1,5 +1,4 @@
-# `Example[Digit, Bool]`: a type argument with a claim is not lowered.
-lir E-UNSUPPORTED
+# `Example[Digit, Bool]`: a type with an argument that has a claim is not printed.
 rust E-UNSUPPORTED
 ts E-UNSUPPORTED
 ruby E-UNSUPPORTED

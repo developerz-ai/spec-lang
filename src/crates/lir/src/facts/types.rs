@@ -137,12 +137,13 @@ pub(super) fn boxed(lir: &Lir) -> BTreeSet<(TypeId, u32, u32)> {
         }
     }
     let mut out = BTreeSet::new();
-    for i in 0..lir.types.len() {
+    // The values of a view are held as those of what it is of.
+    for (i, of) in (0..lir.types.len()).map(|i| (i, lir.values_of(id(i)))) {
         for (tag, fields) in (0..).zip(shapes(lir, id(i))) {
             for (index, f) in (0..).zip(fields) {
                 let mut direct = BTreeSet::new();
                 in_place(&f.ty, &mut direct);
-                if direct.iter().any(|t| *t == id(i) || holds[t.index()].contains(&id(i))) {
+                if direct.iter().any(|t| *t == of || holds[t.index()].contains(&of)) {
                     out.insert((id(i), tag, index));
                 }
             }

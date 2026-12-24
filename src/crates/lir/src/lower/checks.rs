@@ -1,5 +1,6 @@
 //! Tests, laws, and the list of checks in the order `spec-lang test` runs them.
 
+use super::instance::Args;
 use super::{Code, Lowerer, R, decls, refuse};
 use crate::node::{ExprKind, Place, PlaceRoot};
 use crate::program::*;
@@ -110,7 +111,8 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         caused,
         deadlines: if timed { deadlines(prog) } else { Vec::new() },
         crash: traces_crash(prog, d),
-        calls_out: called.iter().copied().filter(|r| calls_out(prog, *r)).collect(),
+        // Two runs are compared as they are drawn, and no fault is planned in either.
+        calls_out: called.iter().copied().filter(|r| !d.is_of_pairs() && calls_out(prog, *r)).collect(),
         timed,
         // [`super::horizons`] says how far.
         ahead: false,
@@ -150,7 +152,7 @@ pub(super) fn checks(low: &mut Lowerer<'_>) -> R<Vec<Check>> {
                 ir::DeclRef::Fn(f) => {
                     let decl = prog.qualified(&prog.func(f).info);
                     for (i, c) in prog.func(f).cases.iter().enumerate() {
-                        let called = low.fn_instance(f, low.typed.row(f, i).to_vec());
+                        let called = low.fn_instance(f, Args::plain(low.typed.row(f, i).to_vec()));
                         let what = case(low, &decl, CaseTarget::Fn(called), c)?;
                         push(&mut out, format!("{decl} case[{i}]"), CheckKind::Case, &decl, what);
                     }

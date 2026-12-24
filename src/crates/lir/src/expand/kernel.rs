@@ -7,7 +7,7 @@ use super::runs::{self, Runs};
 use crate::node::*;
 use crate::program::*;
 use crate::{LTy, Prim};
-use spec_lang_ir::{EventId, FnId, RuleId, StateId, TypeId};
+use spec_lang_ir::{EventId, Exhausted, FnId, RuleId, StateId, TypeId};
 
 /// The time of the world.
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +43,11 @@ struct Asks {
     wait: Wait,
 }
 
+/// The rule of a call that a run leaves behind, and which of its parameters the task gives: the others take their defaults.
+fn told(x: &Exhausted) -> (RuleId, Vec<bool>) {
+    (x.rule, x.args.iter().map(Option::is_some).collect())
+}
+
 impl Queue {
     /// One variant of an item for each listener of each event, then one for each rule that a run leaves behind.
     pub(super) fn make(m: &mut Making<'_>, at: At, clock: Clock) -> Queue {
@@ -59,12 +64,12 @@ impl Queue {
                 asks.push((l.rule, wait));
             }
         }
-        let mut left: Vec<RuleId> = Vec::new();
+        // Two tasks may tell one rule different things.
+        let mut left: Vec<(RuleId, Vec<bool>)> = Vec::new();
         for retry in m.lir.rules.iter().filter_map(|r| r.task.as_ref()).flat_map(|t| &t.retry) {
-            left.extend(retry.exhausted.as_ref().map(|x| x.rule).filter(|r| !left.contains(r)));
+            left.extend(retry.exhausted.as_ref().map(told).filter(|x| !left.contains(x)));
         }
-        for rule in left {
-            let given = vec![true; m.lir.rule(rule).params.len()];
+        for (rule, given) in left {
             asks.push((rule, Wait { event: None, rule, given }));
         }
         let asks: Vec<Asks> = asks
@@ -78,7 +83,12 @@ impl Queue {
             let from = a.wait.event.map_or("left".to_string(), |e| flat(&m.lir.event(e).info));
             format!("{from}_{}", flat(&m.lir.rule(a.rule).info))
         };
-        let variants: Vec<_> = asks.iter().map(|a| (upper(&name(a)), a.params.clone())).collect();
+        let mut variants: Vec<(String, Vec<Named>)> = Vec::new();
+        for a in &asks {
+            let name = upper(&name(a));
+            let same = variants.iter().filter(|(n, _)| n.trim_end_matches('_') == name).count();
+            variants.push((name + &"_".repeat(same), a.params.clone()));
+        }
         let item = m.sum(at, "Item", variants);
         let queued = m.record(at, "Queued", vec![named("commit", LTy::Int), named("item", item.ty())]);
         let queue = m.state(at, "queue", LTy::list(queued.ty()), None);
@@ -101,9 +111,10 @@ impl Queue {
         at.mutate(self.all(), Prim::ListPush, vec![queued])
     }
 
-    /// Leaves a call of `rule` behind.
-    pub(super) fn leave(&self, at: At, rule: RuleId, args: Vec<Expr>) -> Option<Stmt> {
-        let wait = self.waits.iter().position(|w| w.event.is_none() && w.rule == rule)?;
+    /// Leaves the call `x` behind, with those arguments that it is told.
+    pub(super) fn leave(&self, at: At, x: &Exhausted, args: Vec<Expr>) -> Option<Stmt> {
+        let (rule, given) = told(x);
+        let wait = self.waits.iter().position(|w| w.event.is_none() && w.rule == rule && w.given == given)?;
         Some(self.push(at, wait, args))
     }
 
@@ -375,6 +386,8 @@ pub(super) fn make(
         crash,
         runs: runs.into_iter().map(runs::table).collect(),
         entry,
+        // [`super::expand`] knows them.
+        sites: Vec::new(),
         since: places.iter().filter_map(Places::stays).collect(),
     }
 }

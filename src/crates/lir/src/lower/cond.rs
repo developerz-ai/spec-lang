@@ -139,6 +139,7 @@ impl<'l, 'p> Code<'l, 'p> {
                     ir::Body::Define(_) => {}
                     _ => found = true,
                 },
+                K::Call { callee: Callee::Rule(_) | Callee::Effect(_), .. } => found = true,
                 K::Lambda(l) => found |= matches!(p.lambda(*l).body, ir::LambdaBody::Block(_)),
                 _ => {}
             });

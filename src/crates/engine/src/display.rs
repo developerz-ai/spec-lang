@@ -258,7 +258,8 @@ fn called(n: &Names<'_>, e: &Event, name: impl Fn(&RuleDecl) -> String, named: N
     format!("{}({})", name(r), args.join(", "))
 }
 
-/// `m.Life(1, to: Expired)`.
+/// `m.Life(1, to: Expired)`, and `m.Life(Expired)` where no key leads to the record: as in any call the first argument
+/// stands without its name.
 fn expired(n: &Names<'_>, flow: FlowId, stand: u32, args: &[Value]) -> String {
     let info = &n.p.flow(flow).info;
     let module = n.p.module(info.module).name.rsplit('.').next().unwrap_or("");
@@ -266,7 +267,9 @@ fn expired(n: &Names<'_>, flow: FlowId, stand: u32, args: &[Value]) -> String {
     let Some((to, key)) = args.split_last() else { return format!("{module}.{name}()") };
     let labels = n.p.labels_of_stand(stand);
     let key = key.iter().map(|k| n.labelled(labels, k));
-    let args: Vec<String> = key.chain([format!("to: {}", n.text(to))]).collect();
+    let mut args: Vec<String> = key.collect();
+    let label = if args.is_empty() { "" } else { "to: " };
+    args.push(format!("{label}{}", n.text(to)));
     format!("{module}.{name}({})", args.join(", "))
 }
 

@@ -2,7 +2,7 @@
 //! `TypeId` here names the same type as in `spec_lang_ir::Program`.
 
 use crate::manifest::{KindUse, Manifest, Note};
-use crate::node::{Block, Expected, Expr, Place, Via};
+use crate::node::{Block, Expected, Expr, Place, PlaceStep, Via};
 use crate::ty::{ClaimId, DTy, GenericArg, LTy};
 use spec_lang_ir::LabelSet;
 use spec_lang_ir::{
@@ -133,6 +133,10 @@ impl Lir {
 
     pub fn law(&self, id: LawId) -> &Law {
         &self.laws[id.index()]
+    }
+    /// The type of the values of `id`: itself, unless it asks more of the values of another.
+    pub fn values_of(&self, id: TypeId) -> TypeId {
+        self.ty(id).view_of.unwrap_or(id)
     }
     pub fn event(&self, id: EventId) -> &Event {
         &self.events[id.index()]
@@ -281,6 +285,9 @@ pub struct TypeDecl {
     /// A record or a sum that can hold a value of its own type: a generator
     /// counts how deep it is inside one (`README.md`, Generation).
     pub recursive: bool,
+    /// Of `Page[Score]`, where `Score` has a claim: `Page[Int]`, whose values are those of this one. It stands only in a
+    /// [`DTy`], where its fields say what is asked and what is drawn; a printer declares no type for it.
+    pub view_of: Option<TypeId>,
     pub def: TypeDef,
 }
 
@@ -461,7 +468,7 @@ pub struct Extern {
 }
 
 /// `@pre`, `@post`: true, or the call stops `E-CLAIM-PRE` or `E-CLAIM-POST` at `span`. Never a refusal.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Contract {
     pub cond: Expr,
     pub span: Span,
@@ -557,9 +564,32 @@ pub struct Rule {
     pub task: Option<Task>,
     /// The rule with `@idempotent` whose guards, contracts and body this one has. It runs where no reply is kept yet.
     pub first_of: Option<RuleId>,
+    /// The rule that this one calls for whoever its first parameter is, or the task whose steps it has. In a trace a call
+    /// of it is one of that rule, by the other arguments.
+    pub on_behalf: Option<RuleId>,
+    /// What its `Edge` guards ask about. `expand` takes it: a write that moves a record from there is asked no more.
+    pub asked: Vec<Asked>,
+}
+
+/// A place that somebody is asked about before a body runs, by keys that are the same in it.
+#[derive(Clone, Debug)]
+pub struct Asked {
+    pub state: StateId,
+    /// To the flow's field.
+    pub path: Vec<PlaceStep>,
+    /// The variants out of which the rule has an edge that this move may take.
+    pub from: Vec<u32>,
 }
 
 impl Rule {
+    /// Whether it promises something of its runs, a key, tries or a budget that ends one: then it has a run whoever calls
+    /// it. The steps of any other task are steps of the one that calls it.
+    pub fn has_own_run(&self) -> bool {
+        let ends = self.budget.within.is_some_and(|w| w.over != Over::Report);
+        let tries = self.task.as_ref().is_some_and(|t| !t.retry.is_empty());
+        self.kind == RuleKind::Task && (self.replay.is_some() || tries || ends)
+    }
+
     /// The guards that are asked before `pre`, which are access and the edges of flows, and those behind it.
     pub fn around_pre(&self) -> (&[Guard], &[Guard]) {
         let late = |g: &Guard| g.kind == GuardKind::Guard;
@@ -641,7 +671,8 @@ pub struct Event {
 #[derive(Debug)]
 pub struct Flow {
     pub info: Info,
-    pub record: TypeId,
+    /// One type, or of a generic type each that the program has with some arguments.
+    pub records: Vec<TypeId>,
     pub field: u32,
     pub edges: Vec<Edge>,
 }
@@ -693,8 +724,11 @@ pub struct Kernel {
     pub crash: Option<RuleId>,
     /// One per task.
     pub runs: Vec<TaskRuns>,
-    /// What a step gave: one variant for each site, `(gave: Outcome)`, then the last, `(at: Time)`, when a block began.
+    /// What a step gave: one variant for each site, `(gave: Outcome)`, and the last, `(at: Time)`, when a block began. Before
+    /// that one, where a task can wait for a run, `Waits(site: Int, on: Waited)`: the call at that site waits for it.
     pub entry: TypeId,
+    /// Where site `i` is: the task that has it, and its number among those of that task, its guards before its body.
+    pub sites: Vec<(RuleId, u32)>,
     /// One per state that holds places of a flow with an edge that has `after`.
     pub since: Vec<Since>,
 }
@@ -735,9 +769,10 @@ pub struct Timer {
 pub struct TaskRuns {
     pub task: RuleId,
     /// `Map[key, Run(number, key, args, attempt, tries, began, sleeps, journal, end)]`, with `end` one of
-    /// `Live | Well(reply) | Failed`.
+    /// `Live | Well(reply) | Failed`; then `due`, when it was started, where there are `facts`; and `waits`, where the task
+    /// can wait for a run: for which it does.
     pub runs: StateId,
-    /// `rule (the task's parameters) -> Started`: `Began(key) | Joined | Known(reply)`.
+    /// `rule (the task's parameters) -> Started`: `Began(key) | Joined(key) | Known(reply)`.
     pub start: RuleId,
     /// `rule (key)`: the attempt begins now.
     pub began: RuleId,
@@ -745,12 +780,29 @@ pub struct TaskRuns {
     pub noted: FnId,
     /// `rule (key, path, entry)`.
     pub note: RuleId,
-    /// `rule (key)`: it sleeps no more.
+    /// `rule (key)`: it sleeps no more, and waits for nobody.
     pub wake: RuleId,
     /// `rule (key, reply)`: the run ended well.
     pub well: RuleId,
     /// `rule (key, error, shown, direct) -> Bool`: an attempt failed. True: so did the run.
     pub failed: RuleId,
+    /// `fn (key) -> Facts(attempt: Int, due: Time, key: Text)`: what `run.attempt`, `run.due` and `run.key` give in a body
+    /// whose steps are of this run. Only in a program where a body asks.
+    pub facts: Option<FnId>,
+    /// Of a task that others call, and that has a run of its own then.
+    pub called: Option<Called>,
+    /// `rule (key, on: List[Waited], until: Option[Time]) -> Bool`: a pass came to where it can only wait, for these runs, and
+    /// until then at most. True: nothing is left that could end one of them. Of a task that can come to it.
+    pub hold: Option<RuleId>,
+}
+
+/// What stands between a run and those that wait for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Called {
+    /// `fn (site: Int, key) -> Entry`: what a journal has at a call until that run has ended, `Waits(site, on)`.
+    pub waits: FnId,
+    /// `rule (key, gave: Outcome)`: the run ended so. That stands where a journal had it wait, and who waited goes on.
+    pub ended: RuleId,
 }
 
 /// `stays(value of state, now)` is what `since` holds when `state` is written from outside every rule: each place took its

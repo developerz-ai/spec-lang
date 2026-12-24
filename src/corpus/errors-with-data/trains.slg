@@ -1,0 +1,18 @@
+// Data of an error that nobody gives has the default of its field, in a guard as in `fail`.
+use errors;
+
+error Late(by: Int, why: Text = "the train") = "{by} minutes late: {why}";
+
+@guard(late < 10 else Late(late))
+rule arrive(late: Int) = {
+  if late > 5 { fail Late(late, why: "the bus"); }
+}
+
+fn waited(late: Int) -> Int = if late == 0 then late else fail Late(late);
+
+test why_it_was_late = {
+  arrive(3);
+  arrive(12) -> fail Late(12, why: "the train");
+  arrive(7) -> fail Late(7, why: "the bus");
+  waited(4) -> fail Late(4, why: "the train");
+}

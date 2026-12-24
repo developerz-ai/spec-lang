@@ -229,6 +229,13 @@ pub enum ExprKind {
         site: u32,
         call: Box<Expr>,
     },
+    /// A call of a task that has a run of its own: a step that ends when that run does. `start` calls the rule that starts
+    /// it, or finds it; the journal has what the end of the run gave, and until then for which run this one waits.
+    Await {
+        site: u32,
+        task: RuleId,
+        start: Box<Expr>,
+    },
     /// A read of state in the body of a task: journalled, so that a replay takes the same branches. Not a step.
     Look {
         site: u32,

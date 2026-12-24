@@ -1,0 +1,23 @@
+{
+ "name": "chance_twice",
+ "about": "The declarations of `chance`, and laws that compare two traces of one world.",
+ "decls": [
+  {"kind": "rule", "name": "new", "params": [], "body": [["let", "a", ["id"]], ["let", "b", ["id"]], ["log", "id {a} {b}"]]},
+  {"kind": "rule", "name": "roll", "params": [], "body": [["let", "a", ["int", 1, 6]], ["let", "b", ["int", -5, 5]], ["let", "c", ["int", 4, 4]], ["log", "roll {a} {b} {c}"]]},
+  {"kind": "rule", "name": "under", "params": [], "body": [["let", "a", ["under", 0, 2]], ["let", "b", ["under", 3, 4]], ["log", "under {a} {b}"]]},
+  {"kind": "rule", "name": "secret", "params": [], "body": [["let", "a", ["token"]], ["log", "token {a}"]]},
+  {"kind": "rule", "name": "wasted", "params": [], "body": [["let", "a", ["id"]], ["let", "b", ["int", 1, 6]], ["fail", "No"]]}
+ ],
+ "durations": [0],
+ "laws": [
+  {"name": "two_w1a", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "beside": true, "timed": false, "starts": ["new", "roll", "under", "secret", "wasted"], "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]},
+  {"name": "two_w1b", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "beside": true, "timed": false, "starts": ["new", "roll", "under", "secret", "wasted"], "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]},
+  {"name": "two_w1c", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "beside": true, "timed": false, "starts": ["new", "roll", "under", "secret", "wasted"], "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]},
+  {"name": "two_w1d", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "beside": true, "timed": false, "starts": ["new", "roll", "under", "secret", "wasted"], "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]},
+  {"name": "two_w2a", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "beside": true, "timed": false, "starts": ["new", "roll", "under", "secret", "wasted"], "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]},
+  {"name": "two_w2b", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "beside": true, "timed": false, "starts": ["new", "roll", "under", "secret", "wasted"], "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]},
+  {"name": "two_w2c", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "beside": true, "timed": false, "starts": ["new", "roll", "under", "secret", "wasted"], "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]},
+  {"name": "two_w2d", "trace": ["new", "roll", "secret", "wasted"], "says": "counts", "beside": true, "timed": false, "starts": ["new", "roll", "under", "secret", "wasted"], "mentions": [-5, 0, 1, 2, 3, 4, 5, 6]}
+ ],
+ "tests": []
+}

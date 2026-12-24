@@ -368,7 +368,7 @@ fn other_field<'l>(
     let i = usize::try_from(draw.rng.below(fields.len() as u64)).unwrap_or(0);
     let mut xs = xs.to_vec();
     xs[i] = parts(m, draw, lir.ty(*t), &fields[i..=i])?.swap_remove(0);
-    Ok(Value::Record(*t, Rc::new(xs)))
+    Ok(Value::Record(lir.values_of(*t), Rc::new(xs)))
 }
 
 /// The items of a collection, as many as its size says; none where what they hold may not nest any more.
@@ -450,7 +450,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
             let decl = lir.ty(*t);
             match &decl.def {
                 TypeDef::Alias { of } => part(m, draw, of)?,
-                TypeDef::Record { fields } => Value::Record(*t, Rc::new(parts(m, draw, decl, fields)?)),
+                TypeDef::Record { fields } => Value::Record(lir.values_of(*t), Rc::new(parts(m, draw, decl, fields)?)),
                 TypeDef::Sum { variants } if !decl.builtin => {
                     let least = variants.iter().map(|v| v.height).min();
                     let ends = |v: &Variant| !(end && decl.recursive) || Some(v.height) == least;
@@ -458,7 +458,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
                     let Some((tag, v)) = draw.rng.pick(&open).copied() else {
                         return Err(GenError::Exhausted("a sum without variants".into()));
                     };
-                    Value::Variant(*t, tag, Rc::new(parts(m, draw, decl, &v.fields)?))
+                    Value::Variant(lir.values_of(*t), tag, Rc::new(parts(m, draw, decl, &v.fields)?))
                 }
                 TypeDef::Sum { .. } => return Err(GenError::Exhausted("a built-in sum".into())),
                 TypeDef::RuleSet { .. } => return Err(GenError::Exhausted("a rule set".into())),

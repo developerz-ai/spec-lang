@@ -34,3 +34,100 @@ test a_step_is_asked_at_its_write = {
   close(Ann) -> 1;
   assert tickets[1].status == Shut;
 }
+
+// ---- a move that is asked about before the body, and others ----
+
+type Stage = Draft | Sent | Paid | Void;
+type Bill(owner: Person, stage: Stage = Draft, stamps: Int = 0);
+
+state bills: Map[1..=2, Bill];
+
+fn holds(by: Person, b: Bill) -> Bool = b.owner == by;
+
+fn unstamped(by: Person, b: Bill) -> Bool = b.owner == by and b.stamps == 0;
+
+@edge(Draft -> Sent, via: send_and_pay, by: holds)
+@edge(Sent -> Paid, via: send_and_pay, by: unstamped)
+@edge(Draft -> Sent, via: turn, by: unstamped)
+@edge(Sent -> Draft, via: turn, by: holds)
+@edge(Draft -> Sent, via: send_opened, by: holds)
+@edge(Paid -> Draft, via: open_again)
+@edge(Draft -> Void, via: void_all, by: holds)
+flow Billing(at: Bill.stage);
+
+rule bill(owner: Person, id: 1..=2) = {
+  bills[id] = Bill(owner: owner);
+}
+
+// The second move is asked about where it is made: with the stamp that the rule itself has set.
+@access(true)
+rule send_and_pay(by: Person, id: 1..=2, stamp: Bool) = {
+  bills[id].stage = Sent;
+  if stamp { bills[id].stamps = bills[id].stamps + 1; }
+  bills[id].stage = Paid;
+}
+
+// Asked at the start about leaving `Draft`, so it is not asked again when it leaves it once more, stamped.
+@access(true)
+rule turn(by: Person, id: 1..=2) = {
+  bills[id].stage = Sent;
+  bills[id].stamps = bills[id].stamps + 1;
+  bills[id].stage = Draft;
+  bills[id].stage = Sent;
+}
+
+rule open_again(id: 1..=2) = {
+  if bills[id].stage == Paid { bills[id].stage = Draft; }
+}
+
+// At the start the bill may be one that nobody can send: then it is the write that asks, of what it is by then.
+@access(true)
+rule send_opened(by: Person, id: 1..=2) = {
+  open_again(id);
+  bills[id].stage = Sent;
+}
+
+// One is asked about before, and the whole map after it: the first is void by then and has not moved.
+@access(true)
+rule void_all(by: Person, id: 1..=2) = {
+  bills[id].stage = Void;
+  bills = Map(1 -> bills[1].with(stage: Void), 2 -> bills[2].with(stage: Void));
+}
+
+test each_further_move_is_asked_about = {
+  bill(Ann, id: 1);
+  send_and_pay(Bob, id: 1, stamp: false) -> fail Forbidden;
+  send_and_pay(Ann, id: 1, stamp: true) -> fail Forbidden;
+  assert bills[1] == Bill(owner: Ann);
+  send_and_pay(Ann, id: 1, stamp: false);
+  assert bills[1].stage == Paid;
+}
+
+test one_answer_is_for_every_time_it_leaves = {
+  bill(Ann, id: 1);
+  turn(Ann, id: 1);
+  assert bills[1] == Bill(owner: Ann, stage: Sent, stamps: 1);
+  bill(Ann, id: 2);
+  turn(Bob, id: 2) -> fail Forbidden;
+}
+
+test what_another_rule_moved_there_is_asked_about = {
+  bill(Ann, id: 1);
+  send_opened(Bob, id: 1) -> fail Forbidden;
+  send_and_pay(Ann, id: 1, stamp: false);
+  send_opened(Bob, id: 1) -> fail Forbidden;
+  assert bills[1].stage == Paid;
+  send_opened(Ann, id: 1);
+  assert bills[1].stage == Sent;
+}
+
+test the_rest_of_a_map_is_asked_about = {
+  bill(Ann, id: 1);
+  bill(Bob, id: 2);
+  void_all(Ann, id: 1) -> fail Forbidden;
+  void_all(Bob, id: 1) -> fail Forbidden;
+  assert bills.values.all(it.stage == Draft);
+  bill(Ann, id: 2);
+  void_all(Ann, id: 1);
+  assert bills.values.all(it.stage == Void);
+}

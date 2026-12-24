@@ -34,25 +34,27 @@ pub enum Halt<'l> {
     /// A `?hole` (`F-BLOCKED`) or a foreign body (`B-FOREIGN`).
     Blocked(Box<Diag>),
     /// Of the body of a task: this pass over it ends here. Never handled inside of it.
-    Pass(PassEnd),
+    Pass(PassEnd<'l>),
     /// What a law asks of the time after a trace is neither shown nor ruled out. Only the judge of the law handles it.
     Open,
 }
 
 /// Why a pass over a task ended before its body did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PassEnd {
+#[derive(Clone, Debug)]
+pub enum PassEnd<'l> {
     /// The next step is not for this pass, or the process stopped: the run goes on from its journal.
     Paused,
+    /// Nothing is left to do before one of these runs has ended, or before `until`.
+    Held { on: Vec<Value<'l>>, until: Option<i128> },
     /// `@within(d, over: stop)`: the attempt ends well.
     Enough,
     /// `@within(d, over: refuse)`: the attempt fails.
     Overrun,
 }
 
-impl PassEnd {
+impl PassEnd<'_> {
     /// It reached somebody who runs no task.
-    pub(super) fn outside(self) -> Diag {
+    pub(super) fn outside(&self) -> Diag {
         Diag::new(Severity::Error, "E-RUNTIME", "a step of a task outside of a run")
     }
 }

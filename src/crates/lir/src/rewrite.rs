@@ -46,6 +46,7 @@ pub fn inside<R: Rewrite + ?Sized>(e: &mut Expr, r: &mut R) {
         | ExprKind::ToData(x)
         | ExprKind::Project { value: x, .. }
         | ExprKind::Step { call: x, .. }
+        | ExprKind::Await { start: x, .. }
         | ExprKind::Look { value: x, .. }
         | ExprKind::FromData { value: x, .. }
         | ExprKind::Field { recv: x, .. }

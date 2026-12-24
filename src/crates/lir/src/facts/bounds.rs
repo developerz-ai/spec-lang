@@ -423,7 +423,8 @@ impl Bounds<'_, '_> {
             | ExprKind::Effect { .. }
             | ExprKind::Engine { .. }
             | ExprKind::CallLambda { .. }
-            | ExprKind::Step { .. } => {
+            | ExprKind::Step { .. }
+            | ExprKind::Await { .. } => {
                 inside(e, self);
                 self.forget_states();
                 Known::Any
@@ -754,6 +755,7 @@ fn may_write(e: &Expr) -> bool {
             | ExprKind::Effect { .. }
             | ExprKind::Engine { .. }
             | ExprKind::Step { .. }
+            | ExprKind::Await { .. }
             | ExprKind::All { .. }
             | ExprKind::Race { .. }
     )

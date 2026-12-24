@@ -2,7 +2,6 @@
 //! A form leaves the list with the code that prints it.
 
 use spec_lang_diag::Diag;
-use spec_lang_ir::RuleKind;
 use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::pending::*;
 use spec_lang_lir::{CheckWhat, DTy, Given, Info, Lir, TypeDef};
@@ -10,6 +9,8 @@ use std::collections::BTreeSet;
 
 #[rustfmt::skip] // One name a line, also when they would fit on one: scripts/corpus/pending.test.ts says why.
 pub const PENDING: &[Form] = &[
+    awaits,
+    compared_worlds,
     conversions,
     data,
     data_field,
@@ -17,22 +18,16 @@ pub const PENDING: &[Form] = &[
     draws,
     given_calls_of_rules,
     large_arrays,
-    limits,
     note_values,
     notes,
     odd_operations,
     passes,
     places,
     replicated,
+    run_facts,
+    steps_on_behalf,
+    views,
 ];
-
-/// A budget that the pass over a run does not watch: `@within` of what is no task, `@alloc`.
-fn limits(lir: &Lir) -> Vec<Diag> {
-    let fns = lir.fns.iter().map(|f| (&f.info, &f.budget, false));
-    let rules = lir.rules.iter().map(|r| (&r.info, &r.budget, r.kind == RuleKind::Task));
-    let unwatched = fns.chain(rules).filter(|(_, b, task)| b.no_alloc || b.within.is_some() && !task);
-    unwatched.map(|(i, ..)| said(i, "a budget")).collect()
-}
 
 fn said(i: &Info, what: &str) -> Diag {
     Diag::unsupported(i.span, format!("this printer does not print {what}")).with_decl(i.qualified.clone())

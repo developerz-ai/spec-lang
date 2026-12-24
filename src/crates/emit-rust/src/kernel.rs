@@ -535,7 +535,7 @@ fn task(cx: &mut Cx<'_>, t: &TaskRuns) -> String {
     let LTy::Named(started) = &lir.rule(t.start).result else { return UNPRINTED.into() };
     let did = |tag: u32| format!("{}::{}", cx.type_path(*started, None), cx.names.variant(*started, tag));
     let start = format!(
-        "Ok(match {}? {{ {} {{ key }} => rt::task::Started::Began(key), {} => rt::task::Started::Joined, {} {{ reply }} => rt::task::Started::Known(reply), }})",
+        "Ok(match {}? {{ {} {{ key }} => rt::task::Started::Began(key), {} {{ .. }} => rt::task::Started::Joined, {} {{ reply }} => rt::task::Started::Known(reply), }})",
         call_rule(cx, t.start, &given),
         did(0),
         did(1),

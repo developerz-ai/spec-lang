@@ -74,6 +74,7 @@ pub fn name(e: &ExprKind) -> &'static str {
         ExprKind::Emit { .. } => "an `emit`",
         ExprKind::Start { .. } => "the start of a task",
         ExprKind::Step { .. } => "a step of a task",
+        ExprKind::Await { .. } => "a call of a task that has a run of its own",
         ExprKind::Look { .. } => "a read of state in a task",
         ExprKind::All { .. } => "`all`",
         ExprKind::Race { .. } => "`race`",
@@ -217,6 +218,11 @@ pub fn steps(lir: &Lir) -> Vec<Diag> {
     })
 }
 
+/// A call, by a task, of one that has a run of its own.
+pub fn awaits(lir: &Lir) -> Vec<Diag> {
+    nodes(lir, |e| matches!(e, ExprKind::Await { .. }))
+}
+
 /// The same number or text under another type.
 pub fn casts(lir: &Lir) -> Vec<Diag> {
     nodes(lir, |e| matches!(e, ExprKind::Cast(_)))
@@ -225,6 +231,26 @@ pub fn casts(lir: &Lir) -> Vec<Diag> {
 /// Operations of core, which the kernel performs, and an `emit` or a `start` that nobody expanded.
 pub fn engine(lir: &Lir) -> Vec<Diag> {
     nodes(lir, |e| matches!(e, ExprKind::Engine { .. } | ExprKind::Emit { .. } | ExprKind::Start { .. }))
+}
+
+/// `run.attempt`, `run.due`, `run.key`.
+pub fn run_facts(lir: &Lir) -> Vec<Diag> {
+    let is = |e: &Expr| matches!(e.kind, ExprKind::Engine { op, .. } if op.is_of_a_run());
+    exprs(lir, "what a task asks of its run", is)
+}
+
+/// A step of a task that is done for whoever called the task, and names no caller itself.
+pub fn steps_on_behalf(lir: &Lir) -> Vec<Diag> {
+    exprs(lir, "a step of a task that writes rows for who called it", |e| match &e.kind {
+        ExprKind::Step { call, .. } => {
+            matches!(call.kind, ExprKind::CallRule { rule, .. } if lir.rule(rule).on_behalf.is_some())
+        }
+        ExprKind::CallRule { rule, .. } => {
+            let called = lir.rule(*rule);
+            called.kind == RuleKind::Task && called.on_behalf.is_some()
+        }
+        _ => false,
+    })
 }
 
 /// `eventually` and `within`, and the time of a state of a trace.
@@ -426,14 +452,6 @@ pub fn memos(lir: &Lir) -> Vec<Diag> {
     lir.fns.iter().filter(|f| f.memo.is_some()).map(|f| of(&f.info, "`@memo`")).collect()
 }
 
-/// `@alloc`, and `@within` of anything but a task, whose runtime watches it.
-pub fn budgets(lir: &Lir) -> Vec<Diag> {
-    let fns = lir.fns.iter().map(|f| (&f.info, &f.budget, false));
-    let rules = lir.rules.iter().map(|r| (&r.info, &r.budget, r.kind == RuleKind::Task));
-    let costs = fns.chain(rules).filter(|(_, b, is_task)| b.no_alloc || b.within.is_some() && !is_task);
-    costs.map(|(i, ..)| of(i, "a budget")).collect()
-}
-
 /// Events, timers, deadlines and tasks: whatever waits.
 pub fn kernel(lir: &Lir) -> Vec<Diag> {
     let events = lir.events.iter().map(|e| of(&e.info, "an `event`"));
@@ -498,6 +516,18 @@ pub fn value_laws(lir: &Lir) -> Vec<Diag> {
 pub fn planned_faults(lir: &Lir) -> Vec<Diag> {
     let what = "a law whose tasks call the outside: its traces with planned faults";
     lir.laws.iter().filter(|l| !l.calls_out.is_empty()).map(|l| of(&l.info, what)).collect()
+}
+
+/// A law over two traces in which not only calls happen: what waits, falls due, comes twice or stops is in both.
+pub fn compared_worlds(lir: &Lir) -> Vec<Diag> {
+    let what = "a law over two traces in which more happens than calls";
+    lir.laws.iter().filter(|l| l.beside.is_some() && !l.only_calls()).map(|l| of(&l.info, what)).collect()
+}
+
+/// `Page[Score]`, where `Score` has a claim: it asks more of the values of `Page[Int]` ([`TypeDecl::view_of`]).
+pub fn views(lir: &Lir) -> Vec<Diag> {
+    let views = lir.types.iter().filter(|t| t.view_of.is_some());
+    views.map(|t| of(&t.info, "a generic type with an argument that has a claim")).collect()
 }
 
 /// A law about time or a crash.
@@ -668,6 +698,13 @@ fn nodes(lir: &Lir, is: fn(&ExprKind) -> bool) -> Vec<Diag> {
             out.push(refused(e.span, name(&e.kind)));
         }
     });
+    once(out)
+}
+
+/// Where an expression like this is.
+fn exprs(lir: &Lir, what: &str, is: impl Fn(&Expr) -> bool) -> Vec<Diag> {
+    let mut out = Vec::new();
+    walk::program_exprs(lir, &mut |e| out.extend(is(e).then(|| refused(e.span, what))));
     once(out)
 }
 

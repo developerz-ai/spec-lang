@@ -1,0 +1,66 @@
+// The declarations of `chance`, and laws that compare two traces of one world.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+rule new() = {
+  let a: Id[Thing] = Id.fresh();
+  let b: Id[Thing] = Id.fresh();
+  log.push("id {a} {b}");
+}
+
+rule roll() = {
+  let a = random.int(1..=6);
+  let b = random.int(-5..=5);
+  let c = random.int(4..=4);
+  log.push("roll {a} {b} {c}");
+}
+
+rule under() = {
+  let a = random.int(0..<2);
+  let b = random.int(3..<4);
+  log.push("under {a} {b}");
+}
+
+rule secret() = {
+  let a = random.token();
+  log.push("token {a}");
+}
+
+rule wasted() = {
+  let a: Id[Thing] = Id.fresh();
+  let b = random.int(1..=6);
+  fail No;
+}
+
+law two_w1a(t: Trace[new | roll | secret | wasted], u: Trace[new | roll | secret | wasted]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w1b(t: Trace[new | roll | secret | wasted], u: Trace[new | roll | secret | wasted]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w1c(t: Trace[new | roll | secret | wasted], u: Trace[new | roll | secret | wasted]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w1d(t: Trace[new | roll | secret | wasted], u: Trace[new | roll | secret | wasted]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w2a(t: Trace[new | roll | secret | wasted], u: Trace[new | roll | secret | wasted]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w2b(t: Trace[new | roll | secret | wasted], u: Trace[new | roll | secret | wasted]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w2c(t: Trace[new | roll | secret | wasted], u: Trace[new | roll | secret | wasted]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w2d(t: Trace[new | roll | secret | wasted], u: Trace[new | roll | secret | wasted]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;

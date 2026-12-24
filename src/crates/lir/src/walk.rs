@@ -78,6 +78,7 @@ fn children<'a>(e: &'a Expr, f: &mut dyn FnMut(Child<'a>)) {
         | ExprKind::ToData(x)
         | ExprKind::Project { value: x, .. }
         | ExprKind::Step { call: x, .. }
+        | ExprKind::Await { start: x, .. }
         | ExprKind::Look { value: x, .. }
         | ExprKind::FromData { value: x, .. } => f(Child::Expr(x)),
         ExprKind::Construct { args, .. }

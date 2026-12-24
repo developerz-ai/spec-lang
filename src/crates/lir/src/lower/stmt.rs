@@ -3,7 +3,7 @@
 use super::cond::binds;
 use super::member::items;
 use super::number::count;
-use super::{Code, R, id32, instance};
+use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::ty::{ClaimId, LTy};
@@ -151,13 +151,7 @@ impl<'p> Code<'_, 'p> {
     pub(crate) fn expected(&mut self, e: &'p ir::Expect) -> R<Expected> {
         Ok(match e {
             ir::Expect::Value(x) => Expected::Value(self.expr(x)?),
-            ir::Expect::Fail(f) => {
-                let args = self.failure(f)?;
-                if !self.first.is_empty() {
-                    return Err(self.unsupported(f.error.span, "computed data of an expected error out of order"));
-                }
-                Expected::Fail { name: f.error.name.clone(), args }
-            }
+            ir::Expect::Fail(f) => self.expected_failure(f)?,
         })
     }
 
@@ -201,7 +195,11 @@ impl<'p> Code<'_, 'p> {
                         return Err(self.unsupported(p.span, format!("`.{f}` of a value that is not a record")));
                     };
                     ty = self.low.field(t, &fs[i].ty);
-                    decl = Some(fs[i].ty.subst(&instance::written(self.low.declared(t).1)));
+                    let args = match inner.as_deref() {
+                        Some(Ty::Named(_, args)) => args.clone(),
+                        _ => self.low.declared(t).1.map(|args| args.said.clone()).unwrap_or_default(),
+                    };
+                    decl = Some(fs[i].ty.subst(&args));
                     path.push(PlaceStep::Field { ty: t, index: id32(i) });
                 }
                 ir::PlaceStep::Index(k) => match ty {
