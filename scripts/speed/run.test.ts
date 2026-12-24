@@ -6,10 +6,15 @@ test("the count is read from what cachegrind says", () => {
   expect(counted("valgrind: no such file")).toBeUndefined();
 });
 
-test("above its budget and far below it a program is named, near it none is", () => {
+test("above its budget and far below it a program does not hold, near it it does, and each is told", () => {
   const budget = { chess: 100, sheet: 100, todo: 100 };
-  expect(judged(budget, { chess: 110, sheet: 80, todo: 100 })).toEqual([]);
-  expect(judged(budget, { chess: 111 })).toEqual(["chess: 111 M instructions, 111 % of its budget of 100 M: it costs more"]);
-  expect(judged(budget, { sheet: 79 })).toEqual(["sheet: 79 M instructions, 79 % of its budget of 100 M: it costs less, so hold that"]);
-  expect(judged(budget, { other: 5 })).toEqual(["other: 5 M instructions, and no budget"]);
+  expect(judged(budget, { chess: 110, sheet: 80 })).toEqual([
+    { line: "chess: 110 M instructions, 110 % of its budget of 100 M", holds: true },
+    { line: "sheet: 80 M instructions, 80 % of its budget of 100 M", holds: true },
+  ]);
+  expect(judged(budget, { chess: 111, sheet: 79, other: 5 })).toEqual([
+    { line: "chess: 111 M instructions, 111 % of its budget of 100 M: it costs more", holds: false },
+    { line: "sheet: 79 M instructions, 79 % of its budget of 100 M: it costs less, so hold that", holds: false },
+    { line: "other: 5 M instructions, and no budget", holds: false },
+  ]);
 });

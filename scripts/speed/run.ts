@@ -31,15 +31,31 @@ export function counted(report: string): number | undefined {
   return digits === undefined ? undefined : Number(digits.replaceAll(",", ""));
 }
 
-/** One line for each program that is outside of its budget, and one for each that has none. */
-export function judged(budget: Budget, cost: Budget): string[] {
-  return Object.entries(cost).flatMap(([name, now]) => {
+/** A line for each program, and whether it is inside of its budget. One that has none is not. */
+export function judged(budget: Budget, cost: Budget): { line: string; holds: boolean }[] {
+  return Object.entries(cost).map(([name, now]) => {
     const most = budget[name];
-    if (most === undefined) return [`${name}: ${now} M instructions, and no budget`];
+    if (most === undefined) return { line: `${name}: ${now} M instructions, and no budget`, holds: false };
     const share = `${name}: ${now} M instructions, ${((100 * now) / most).toFixed(0)} % of its budget of ${most} M`;
-    if (now > most * MARGIN) return [`${share}: it costs more`];
-    return now < most * LOOSE ? [`${share}: it costs less, so hold that`] : [];
+    if (now > most * MARGIN) return { line: `${share}: it costs more`, holds: false };
+    return now < most * LOOSE ? { line: `${share}: it costs less, so hold that`, holds: false } : { line: share, holds: true };
   });
+}
+
+/** The binary that is counted, built as CI builds it. Why another build says nothing: README.md. */
+async function binary(): Promise<string> {
+  if (process.env.SPEC_LANG || process.env.CARGO_INCREMENTAL === "0") return toolchain(new Tree());
+  // Where bin/tidy finds it.
+  const target = join(ROOT, "src/target/tmp/speed/target");
+  console.error("building spec-lang as CI does ...");
+  const build = Bun.spawn(["cargo", "build", "--quiet", "-p", "spec-lang-cli", "--target-dir", target], {
+    cwd: join(ROOT, "src"),
+    env: { ...process.env, CARGO_INCREMENTAL: "0" },
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  if ((await build.exited) !== 0) throw new Error("the toolchain does not build");
+  return join(target, "debug/spec-lang");
 }
 
 async function cost(binary: string, name: string): Promise<number> {
@@ -60,17 +76,18 @@ async function cost(binary: string, name: string): Promise<number> {
 
 async function main(): Promise<number> {
   const budget = JSON.parse(readFileSync(TABLE, "utf8")) as Budget;
-  const binary = await toolchain(new Tree());
-  const costs = await Promise.all(Object.keys(COUNTS).map(async (name) => [name, await cost(binary, name)] as const));
+  const built = await binary();
+  const costs = await Promise.all(Object.keys(COUNTS).map(async (name) => [name, await cost(built, name)] as const));
   const now = Object.fromEntries(costs);
   if (process.argv.includes("--fix")) {
     writeFileSync(TABLE, `${JSON.stringify(now, null, 2)}\n`);
     return 0;
   }
-  const wrong = judged(budget, now);
-  for (const line of wrong) console.error(line);
-  if (wrong.length > 0) console.error("what it costs now becomes the budget with: bun scripts/speed/run.ts --fix");
-  return wrong.length === 0 ? 0 : 1;
+  const all = judged(budget, now);
+  for (const { line } of all) console.log(line);
+  if (all.every(({ holds }) => holds)) return 0;
+  console.error("what it costs now becomes the budget with: bun scripts/speed/run.ts --fix");
+  return 1;
 }
 
 if (import.meta.main) {

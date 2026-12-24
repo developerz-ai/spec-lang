@@ -9,6 +9,8 @@ The leg `speed` of the gate counts the instructions that the processor carries o
 
 `valgrind --tool=cachegrind --cache-sim=no` counts. Seconds hang on what else the machine does; instructions of one binary on one program do not: of the same binary the counts of two runs differed by two thousandths at most.
 
+The binary is built as CI builds it, with `CARGO_INCREMENTAL=0`, wherever the leg runs: elsewhere in `src/target/tmp/speed/`, beside the incremental build that everything else there uses. An incremental build cuts the crates into more pieces, and less is inlined between them: on one machine on 2026-12-24 such a build took 1,674 M instructions for `platformer` and 3,941 M for `sheet`, where the other took 1,503 M and 3,654 M, one run each. So `--fix` with one would write up to a tenth too much. A binary named with `SPEC_LANG` is counted as it is.
+
 A change that is meant to cost more, or that costs less, writes the counts of now with `bun scripts/speed/run.ts --fix`, and its message says why. `bin/check --fix` does not do it: nobody would hear of it.
 
 ## Limits
