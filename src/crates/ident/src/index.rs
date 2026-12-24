@@ -159,16 +159,33 @@ impl Index {
 
     /// Everything that leans on `d`, itself included: whatever has it among what it [`Index::reached`].
     pub fn leaning_on(&self, d: DeclRef) -> BTreeSet<DeclRef> {
-        let named_by = self.named_by.get_or_init(|| {
+        let mut found = BTreeSet::new();
+        self.walk(&[d], self.named_by(), |at| found.extend([self.decls[at].r]));
+        found
+    }
+
+    /// By its place, how many names lead at least from each declaration to one of `places`: 0 from that one itself.
+    /// `None`: nothing it leans on is among them.
+    pub fn steps_to(&self, places: &[usize]) -> Vec<Option<u32>> {
+        let mut steps = vec![None; self.decls.len()];
+        let (mut open, mut n) = (places.to_vec(), 0);
+        while !open.is_empty() {
+            open.retain(|at| steps[*at].is_none());
+            open.iter().for_each(|at| steps[*at] = Some(n));
+            open = open.iter().flat_map(|at| &self.named_by()[*at]).copied().collect();
+            n += 1;
+        }
+        steps
+    }
+
+    fn named_by(&self) -> &[Vec<usize>] {
+        self.named_by.get_or_init(|| {
             let mut named_by = vec![Vec::new(); self.decls.len()];
             for (from, to) in self.reach.iter().enumerate() {
                 to.iter().for_each(|to| named_by[*to].push(from));
             }
             named_by
-        });
-        let mut found = BTreeSet::new();
-        self.walk(&[d], named_by, |at| found.extend([self.decls[at].r]));
-        found
+        })
     }
 
     /// Meets each place once that `roots` lead to, themselves included.

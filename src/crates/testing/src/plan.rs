@@ -90,6 +90,11 @@ impl Check {
         }
     }
 
+    /// Whether it is run many times over, and what it gives is put together from those runs.
+    pub(crate) fn is_sampled(self) -> bool {
+        matches!(self, Check::Property(_) | Check::Law(_))
+    }
+
     pub fn kind(self) -> Kind {
         match self {
             Check::Row(..) => Kind::Case,

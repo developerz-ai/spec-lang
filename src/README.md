@@ -46,14 +46,14 @@ On a terminal reports have colours; with `NO_COLOR` set, with `TERM=dumb` and in
 | `--no-cache` | run every check and keep nothing. Whoever compares two toolchains or two seeds needs it: a counterexample of the one would be tried by the other |
 | `--deny warnings` | lint warnings fail the run |
 | `--json` | the answer as [one object](#the-reply) |
-| `--stream` | with `--json`: before the reply one object for each check, `{event: "check", check, kind, status, vacuous?, diagnostic?}`, as soon as it has ended. A line with `verb` is a reply, any other has `event`. First come those a kept case broke, then those of which nothing is known, a row and a test before a property and a law, then the kept passes; a diagnostic has no mends yet, the reply has them. As text the lines always come so, and what mends the red ones stands under `mends` after them |
+| `--stream` | with `--json`: before the reply one object for each check, `{event: "check", check, kind, status, vacuous?, diagnostic?}`, a red one the moment it is known, [the nearest to what was changed first](#which-check-runs-first), and the green ones at the end. A line with `verb` is a reply, any other has `event`. A diagnostic has no mends yet, the reply has them. As text the lines always come so, and what mends the red ones stands under `mends` after them |
 | `--digests` | with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares ([definition](../scripts/corpus/README.md#the-digest)); nothing is kept |
 
 Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
 
 ### Again at every save
 
-`spec-lang test --watch` runs whenever a file of the program says something else than before: a source, `spec-lang.lock`, a file of a library that it could `use` from a disk. [What passed and reads nothing that changed](#what-is-not-run-again) does not run again; what was red comes first.
+`spec-lang test --watch` runs whenever a file of the program says something else than before: a source, `spec-lang.lock`, a file of a library that it could `use` from a disk. [What passed and reads nothing that changed](#what-is-not-run-again) does not run again; [what was red comes first](#which-check-runs-first).
 
 | Where it goes | What a run is |
 |---|---|
@@ -67,6 +67,7 @@ Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a
 | The system says that something changed | inotify, FSEvents, `ReadDirectoryChangesW`, by the directories that hold sources, never one below `out`, `target` or `node_modules`. Where it does not, for want of a watch or of support, the files are read every 250 ms |
 | A save is over when nothing is written for 15 ms | or after 250 ms, whatever still comes. A file that is read half written gives the errors it has, and the next run is of the rest |
 | The files decide, not the events | what was read is compared with what was read before: a save that changes nothing is no run |
+| A save ends the run that goes on | when a file says something else, no other trace is begun and that run says no more: no reply, no counts. In a stream the next line begins the next run. What a check that had ended showed is kept |
 | A file may be replaced | by a rename, as many editors save; a folder too, or the project as a whole. A project that is not there is waited for |
 | It ends | when somebody ends it, or nobody reads its output any more |
 
@@ -768,7 +769,7 @@ Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED
 
 No check reports `proven`: that is what `spec-lang prove` says of claims (below). Seeds derive from `--seed` and the check's name (FNV-1a, SplitMix64), so adding a check never changes another's inputs, and every run is reproducible. A law counterexample is shrunk by dropping calls, then a smaller start world, then smaller arguments, and printed as a `test` with the start-building calls above `// the trace starts here`, or with the start world as `@given`. The message says which start found it (`from a reached world` or `from a random lawful world`). From a lawful world, no rule may reach the start, so the diagnostic offers both answers (`E-OPEN` style): a state law that excludes the world, with the edit that adds it, or a wrong rule. A law is offered only when it is false on the start world and held on every world of 40 reached traces; the catalogue has one shape so far, "a map's records sit under their own key field" (`crates/testing/src/missing.rs`).
 
-**One world per worker thread** (decision 006). The traces of a law and the runs of a property are spread over `--jobs` threads, each with its own interpreter and world. Each run is a pure function of the base seed, the check's name and the run's number; results are merged by number, never by thread, so the report is byte-identical for any `--jobs` (`crates/cli/tests/jobs.rs` compares 1 and 16 workers on the todo program and on a failing law). Runs numbered above a known failure are skipped; the failing run is then replayed on the calling thread and shrunk there. Checks themselves still run one after another.
+**One world per worker thread** (decision 006). The traces of a law and the runs of a property are spread over `--jobs` threads, each with its own interpreter and world. Each run is a pure function of the base seed, the check's name and the run's number; results are merged by number, never by thread, so the report is byte-identical for any `--jobs` (`crates/cli/tests/jobs.rs` compares 1 and 16 workers on the todo program and on a failing law). Runs numbered above a known failure are skipped; the failing run is then replayed on the calling thread and shrunk there.
 
 **Measured** (method: `hyperfine -N -r 10` of `target/release/spec-lang test ../pocs/todo-app/src`, release build, 16 hardware threads; caveat: one machine, one program, no other load controlled): 35 checks (18 `@cases` rows, 9 scenarios, 1 property, 7 laws), all green.
 
@@ -778,6 +779,19 @@ No check reports `proven`: that is what `spec-lang prove` says of claims (below)
 | `--jobs` = 16 (default here) | 180.2 ms ± 15.8 ms | 1.835 s |
 
 The extra user time is the cost of a fresh interpreter per run and of threads; it was not profiled. A world is a vector of shared roots, so copying one per step costs a few pointer copies; that was left as is.
+
+### Which check runs first
+
+Whoever has just saved a file wants to know the first thing that is wrong with it. All open checks share the `--jobs` threads (`crates/testing/src/pool.rs`), and no thread waits for a check to end:
+
+1. what a kept case broke is tried on that case, for it tells at once whether an edit has helped;
+2. rows and tests, which run once;
+3. the first eight runs of each property and each law: most of what is wrong shows there;
+4. their other runs.
+
+In each part the check nearest to the change comes first: the one from which the fewest names lead to a declaration that is not as it was when the project was last green (`crates/cache/src/near.rs`). A check that is red is told the moment it is known, a row or a test in its turn; the green ones are told when all have ended, in the order of the report. The report and the time it stands for hang on none of this: each run is a function of its number.
+
+`run_heard` of the crate `cache` asks its caller between two runs whether anybody still wants the answers. Where nobody does it begins no other run, and says that it was stopped (`Tested::stopped`).
 
 **What evaluation does not do twice.** Nobody can tell any of it: each takes the evaluation steps and the depth of the long way, so a run comes to the end of its budget at the same place, and the digests are the same.
 
@@ -966,7 +980,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - Sampling, not proof: 200 traces of 40 steps found every mutant above that a law can see, and nothing says they would find a deeper one. The two surviving mutants show what the suite does not cover.
 - A drawn start world has no owned values, so a law that counts them admits only worlds that owe nobody any.
 - Lawful worlds come from rejection sampling: a law that few random worlds meet leaves most odd traces starting reached (the count is in the evidence, and the laws that rejected them all when it is 0). The missing-law offer knows one shape of law.
-- Parallelism is inside a check (its traces or runs), not across checks; a program with many small checks gains little.
+- Checks that a kept case broke are tried one after another before the others share the threads. Tests that start from the end of another test are run by one thread.
 - Property reports do not count runs that returned early (`unknown_numbers_are_refused` returns for `no <= 4`).
 - Name resolution of `NAME` characters follows Python's tables only as of Unicode 17.0.0.
 - The effect inference covers state reads and writes, the `@uses` a library declares on a handler's operation (`out.line` has `out.write`), and the effects a `foreign` declaration states (`screen.write`, `keys.read`), taken on trust; other effects are not modelled.
@@ -983,5 +997,5 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - `--coverage` sees no choice in an `and` or `or`, in a loop over nothing or in a lambda nobody calls, and does not list what stands behind one. It lists an edge only where both sides of the comparison are `Int`. An edge that no value can come nearer to is listed all the same.
 - A mend is one edit of a known kind in one place. What needs two, or a new clause, is not found, but for `@guard(a != b else ..)` of two parameters of one type. With all its samples a check can still break a mend that held with a tenth of them.
 - The note that says where a wrong value is made tries only the constants that the check spells out and a few common ones, so a value that is neither is not found.
-- `--watch` looks at the files of the project, not at those of its libraries.
+- A run under `--watch` with `--seeds`, `--coverage`, `--mutate` or `--on` goes to its end, whatever is saved meanwhile.
 - Numbers about speed come from one machine and one program.

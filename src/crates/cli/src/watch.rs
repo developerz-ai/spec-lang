@@ -1,10 +1,12 @@
 //! When the files of a program may say something else: the system tells it, where it can.
 
 use notify::{Config, Event, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
+use spec_lang_cache::Stops;
 use spec_lang_verbs::reading::Places;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// A save is several writes, and somebody may save many files at once: they are over when nothing came for so long.
@@ -30,6 +32,8 @@ pub struct Watch {
 #[derive(Debug)]
 struct Told {
     watcher: RecommendedWatcher,
+    /// Something happened to these paths. None: nobody has to wait any more.
+    tell: Sender<Vec<PathBuf>>,
     heard: Receiver<Vec<PathBuf>>,
     watched: BTreeSet<PathBuf>,
 }
@@ -53,22 +57,46 @@ impl Watch {
             std::thread::sleep(LOOK);
         }
     }
+
+    /// Do `work`, and let it ask at any time whether `is_other` was true of the files since it began.
+    pub fn during<T>(&mut self, is_other: impl Fn() -> bool + Sync, work: impl FnOnce(Stops<'_>) -> T) -> T {
+        let (over, other) = (AtomicBool::new(false), AtomicBool::new(false));
+        let wake = self.told.as_ref().map(|told| told.tell.clone());
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                while !over.load(Ordering::Relaxed) && !other.load(Ordering::Relaxed) {
+                    self.wait();
+                    if !over.load(Ordering::Relaxed) && is_other() {
+                        other.store(true, Ordering::Relaxed);
+                    }
+                }
+            });
+            let done = work(&|| other.load(Ordering::Relaxed));
+            over.store(true, Ordering::Relaxed);
+            if let Some(wake) = wake {
+                // It may have ended by itself.
+                let _ = wake.send(Vec::new());
+            }
+            done
+        })
+    }
 }
 
 impl Told {
     fn begin() -> notify::Result<Told> {
         let (tell, heard) = channel();
+        let telling = tell.clone();
         let hear = move |event: notify::Result<Event>| {
             // After an error, and where some were left out, anything may have changed: the empty path begins them all.
             let paths = event.ok().filter(|e| !e.need_rescan()).map_or_else(|| vec![PathBuf::new()], |e| e.paths);
             if paths.iter().any(|path| matters(path)) {
                 // Nobody waits any more when this fails.
-                let _ = tell.send(paths);
+                let _ = telling.send(paths);
             }
         };
         // Reading the files is no change of them.
         let config = Config::default().with_event_kinds(EventKindMask::CORE);
-        Ok(Told { watcher: RecommendedWatcher::new(hear, config)?, heard, watched: BTreeSet::new() })
+        Ok(Told { watcher: RecommendedWatcher::new(hear, config)?, tell, heard, watched: BTreeSet::new() })
     }
 
     fn follow(&mut self, Places { mut dirs, trees }: Places) -> notify::Result<()> {
@@ -92,6 +120,9 @@ impl Told {
 
     fn wait(&mut self) -> Result<(), RecvTimeoutError> {
         let first = self.heard.recv().map_err(|_| RecvTimeoutError::Disconnected)?;
+        if first.is_empty() {
+            return Ok(());
+        }
         self.forget(&first);
         let latest = Instant::now() + LONGEST;
         loop {

@@ -25,7 +25,7 @@ use vacuous::vacuous;
 use crate::repair::{Among, repair};
 use crate::reply::{Diagnostics, Reply};
 use crate::{Loaded, Project, Stage};
-use spec_lang_cache::{Hears, Replayed, Store, Tested, run_heard};
+use spec_lang_cache::{Hears, Replayed, Stops, Store, Tested, run_heard};
 use spec_lang_diag::Diag;
 use spec_lang_ir::laws::Narrowing;
 use spec_lang_ir::{DeclRef, LawId, Program};
@@ -78,12 +78,20 @@ impl Suite {
     }
 
     pub fn run_some(&self, chosen: &[Check], config: Config, store: &Store) -> Tested {
-        self.run_heard(chosen, config, store, &|_| {})
+        self.run_heard(chosen, config, store, &|_| {}, &|| false)
     }
 
     /// [`Suite::run_some`], and `hears` is told of each check when it ends ([`spec_lang_cache::run`]).
-    pub fn run_heard(&self, chosen: &[Check], config: Config, store: &Store, hears: Hears<'_>) -> Tested {
-        run_heard(&self.loaded.program, self.loaded.index(), chosen, config, store, hears)
+    /// Where `stops` says so, the run ends early.
+    pub fn run_heard(
+        &self,
+        chosen: &[Check],
+        config: Config,
+        store: &Store,
+        hears: Hears<'_>,
+        stops: Stops<'_>,
+    ) -> Tested {
+        run_heard(&self.loaded.program, self.loaded.index(), chosen, config, store, hears, stops)
     }
 
     /// The checks that `names` name, or all without any; with a commit, those of them that could read something that is

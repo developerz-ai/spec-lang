@@ -240,6 +240,7 @@ impl<'p> Ctx<'p> {
         // What a counterexample came to that broke nothing is not this check's.
         self.watched.take();
         self.counted.clear();
+        self.known = Ok(Rc::default());
     }
 
     /// A check is counted for the tests it starts from, also where one before it has run them: what it takes does not

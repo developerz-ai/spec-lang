@@ -9,8 +9,9 @@
 use crate::digest::{Digest, Record};
 use crate::outcome::Weight;
 use crate::stack::{spawn, with_stack};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::collections::BTreeMap;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// What the runs of a check count together: how many started lawful, what they reached.
 pub trait Tally: Default + Send {
@@ -42,6 +43,13 @@ pub struct Merged<F, T = u32> {
     pub digest: Option<Digest>,
 }
 
+impl<F, T: Tally> Merged<F, T> {
+    /// Of no runs.
+    fn none() -> Self {
+        Merged { first: None, tally: T::default(), digest: Some(Digest::default()) }
+    }
+}
+
 /// [`decide`] where every failure weighs the same.
 pub fn first_failure<S, F: Send>(
     n: u32,
@@ -62,66 +70,162 @@ pub fn decide<S, F: Send, T: Tally>(
     start: impl Fn() -> S + Sync,
     work: impl Fn(&mut S, u32) -> RunResult<F, T> + Sync,
 ) -> Merged<F, T> {
-    let next = AtomicU32::new(0);
-    let bound = AtomicU32::new(u32::MAX);
-    let slots: Mutex<Vec<Option<RunResult<F, T>>>> = Mutex::new((0..n).map(|_| None).collect());
+    let search = Search::of(n);
     let worker = || {
         let mut state = start();
-        loop {
-            let i = next.fetch_add(1, Ordering::Relaxed);
-            if i >= n || i > bound.load(Ordering::Relaxed) {
-                break;
-            }
-            let r = work(&mut state, i);
-            if r.failure.as_ref().is_some_and(|f| weigh(f) == Weight::Failed) {
-                bound.fetch_min(i, Ordering::Relaxed);
-            }
-            if let Ok(mut s) = slots.lock() {
-                s[i as usize] = Some(r);
-            }
+        while let Some(i) = search.take(n) {
+            search.ends(i, work(&mut state, i), &weigh);
         }
     };
-    let jobs = jobs.clamp(1, n.max(1) as usize);
-    if jobs == 1 {
-        with_stack(worker);
-    } else {
-        // A worker the host has no thread for is one fewer; with none at all the runs happen here.
-        let started = std::thread::scope(|s| (0..jobs).filter(|_| spawn(s, worker).is_ok()).count());
-        if started == 0 {
-            worker();
+    spread(jobs.min(n as usize), worker);
+    search.merged()
+}
+
+/// `worker` on so many threads at once, one at least, each with the deep stack.
+pub fn spread(threads: usize, worker: impl Fn() + Sync) {
+    if threads <= 1 {
+        return with_stack(worker);
+    }
+    // A worker the host has no thread for is one fewer; with none at all the work is done here.
+    let started = std::thread::scope(|s| (0..threads).filter(|_| spawn(s, &worker).is_ok()).count());
+    if started == 0 {
+        worker();
+    }
+}
+
+/// `worker` on so many threads at once, one at least, each with the deep stack; `hears` is told here, on this one, what
+/// they say, as it comes.
+pub fn listen<T: Send>(threads: usize, worker: impl Fn(Sender<T>) + Sync, hears: impl FnMut(T)) {
+    let (says, heard) = channel();
+    std::thread::scope(|s| {
+        let worker = &worker;
+        let begin = |_: &usize| {
+            let says = says.clone();
+            spawn(s, move || worker(says)).is_ok()
+        };
+        // As above. What is said on this thread is heard when all of it is said.
+        if (0..threads.max(1)).filter(begin).count() == 0 {
+            worker(says.clone());
+        }
+        drop(says);
+        heard.into_iter().for_each(hears);
+    });
+}
+
+/// The numbered runs of one check, for whoever has time for one of them. They are handed out in order, and so many as it
+/// takes to know how the check ends.
+#[derive(Debug)]
+pub struct Search<F, T>(Mutex<Runs<F, T>>);
+
+#[derive(Debug)]
+struct Runs<F, T> {
+    count: u32,
+    next: u32,
+    /// Taken, and not ended yet.
+    open: u32,
+    /// The lowest run that nothing can outweigh: none above it is begun.
+    bound: Option<u32>,
+    /// Those that ended before one below them did. Nothing is held for a run that nobody has begun.
+    early: BTreeMap<u32, RunResult<F, T>>,
+    /// What the runs below this number gave together.
+    until: u32,
+    merged: Merged<F, T>,
+}
+
+impl<F, T: Tally> Runs<F, T> {
+    /// The run that would be taken next, if one is left.
+    fn left(&self) -> Option<u32> {
+        let is_left = self.next < self.count && self.bound.is_none_or(|bound| self.next <= bound);
+        is_left.then_some(self.next)
+    }
+
+    /// Takes in every run that has none open below it, up to the first that nothing can outweigh.
+    fn merge(&mut self, weigh: impl Fn(&F) -> Weight) {
+        while self.bound.is_none_or(|bound| self.until <= bound)
+            && let Some(run) = self.early.remove(&self.until)
+        {
+            let merged = &mut self.merged;
+            merged.tally.add(run.tally);
+            merged.digest = merged.digest.take().zip(run.record).map(|(mut digest, record)| {
+                digest.add(&record);
+                digest
+            });
+            if let Some(f) = run.failure
+                && merged.first.as_ref().is_none_or(|(_, heaviest)| weigh(&f) > weigh(heaviest))
+            {
+                merged.first = Some((self.until, f));
+            }
+            self.until += 1;
         }
     }
-    let slots = slots.into_inner().unwrap_or_else(|e| e.into_inner());
-    let mut tally = T::default();
-    let mut digest = Some(Digest::default());
-    let mut first: Option<(u32, F)> = None;
-    for (i, slot) in (0..).zip(slots) {
-        // Every run below the first that failed was taken and finished: runs
-        // are handed out in order and only runs above it are skipped.
-        let Some(r) = slot else { break };
-        tally.add(r.tally);
-        if let Some(f) = r.failure {
-            let weight = weigh(&f);
-            if first.as_ref().is_none_or(|(_, heaviest)| weight > weigh(heaviest)) {
-                first = Some((i, f));
-            }
-            if weight == Weight::Failed {
-                break;
-            }
-        }
-        digest = digest.zip(r.record).map(|(mut digest, record)| {
-            digest.add(&record);
-            digest
-        });
+}
+
+impl<F, T: Tally> Search<F, T> {
+    /// Of so many runs, none of them begun.
+    pub fn of(count: u32) -> Self {
+        let (early, merged) = (BTreeMap::new(), Merged::none());
+        Search(Mutex::new(Runs { count, next: 0, open: 0, bound: None, early, until: 0, merged }))
     }
-    let digest = digest.filter(|_| first.is_none());
-    Merged { first, tally, digest }
+
+    fn runs(&self) -> MutexGuard<'_, Runs<F, T>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The next run for whoever asks, if there is one below `end`.
+    pub fn take(&self, end: u32) -> Option<u32> {
+        let mut runs = self.runs();
+        let i = runs.left().filter(|i| *i < end)?;
+        (runs.next, runs.open) = (i + 1, runs.open + 1);
+        Some(i)
+    }
+
+    /// Run `i`, which was taken, gave this. `true` for the one that ends the search: every run that counts has ended, and
+    /// no other is begun.
+    pub fn ends(&self, i: u32, gave: RunResult<F, T>, weigh: impl Fn(&F) -> Weight) -> bool {
+        let is_last = gave.failure.as_ref().is_some_and(|f| weigh(f) == Weight::Failed);
+        let mut runs = self.runs();
+        if is_last {
+            runs.bound = Some(runs.bound.map_or(i, |bound| bound.min(i)));
+        }
+        runs.early.insert(i, gave);
+        runs.merge(weigh);
+        runs.open -= 1;
+        runs.open == 0 && runs.left().is_none()
+    }
+
+    /// What all of them gave, once the search has ended. Nothing is left in it.
+    pub fn merged(&self) -> Merged<F, T> {
+        let mut merged = std::mem::replace(&mut self.runs().merged, Merged::none());
+        merged.digest = merged.digest.filter(|_| merged.first.is_none());
+        merged
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::stack::{MAX_DEPTH, depth_limit};
+
+    /// Runs that end in any order, by hand: the search is over once, when the last that counts has ended.
+    #[test]
+    fn a_search_ends_with_the_last_run_that_counts() {
+        let gave = |failure| RunResult::<Weight> { tally: 1, failure, record: None };
+        let ends = |search: &Search<Weight, u32>, i, failure| search.ends(i, gave(failure), |w| *w);
+        let search = Search::of(6);
+        assert_eq!(
+            [2, 2, 2].map(|end| search.take(end)),
+            [Some(0), Some(1), None],
+            "none past the end that is asked for"
+        );
+        assert_eq!([6, 6, 6].map(|end| search.take(end)), [Some(2), Some(3), Some(4)]);
+        assert!(!ends(&search, 3, Some(Weight::Failed)));
+        assert_eq!(search.take(6), None, "5 is above one that nothing can outweigh");
+        assert!(!ends(&search, 0, None) && !ends(&search, 4, None));
+        assert!(!ends(&search, 2, Some(Weight::Failed)));
+        assert!(ends(&search, 1, Some(Weight::Hole)), "every run up to the second has ended");
+        let merged = search.merged();
+        assert_eq!((merged.first, merged.tally), (Some((2, Weight::Failed)), 3));
+    }
 
     #[test]
     fn the_lowest_failure_wins_whatever_the_threads() {

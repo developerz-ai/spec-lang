@@ -5,7 +5,7 @@ use crate::ask;
 use crate::render::{self, emit, tell};
 use crate::screen;
 use crate::watch::Watch;
-use spec_lang_cache::{Store, Tested};
+use spec_lang_cache::{Stops, Store, Tested};
 use spec_lang_ir::DeclRef;
 use spec_lang_testing::{Check, CheckResult, Config, Coverage, Listing, Status};
 use spec_lang_verbs::build::Target;
@@ -19,7 +19,11 @@ use std::sync::{Mutex, PoisonError};
 
 pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let asked = Asked::of(args)?;
-    Ok(if asked.watch { asked.keep_watch() } else { u8::from(!asked.answer(Project::open(&asked.root)).green) })
+    Ok(if asked.watch {
+        asked.keep_watch()
+    } else {
+        asked.answer(Project::open(&asked.root), &|| false).map_or(1, |ended| u8::from(!ended.green))
+    })
 }
 
 /// How a run ended.
@@ -159,8 +163,8 @@ impl<'a> Asked<'a> {
                 files.wait();
                 continue;
             }
-            let changed = before.map(|before| now.changed(&before)).unwrap_or_default();
-            before = Some(now);
+            let changed = before.take().map(|before| now.changed(&before)).unwrap_or_default();
+            let now = before.insert(now);
             number += 1;
             let run = title(number, &changed);
             match self.reader {
@@ -169,7 +173,10 @@ impl<'a> Asked<'a> {
                 Reader::Screen => screen::begin(&run),
                 _ => emit(&format!("{run}\n")),
             }
-            let Ended { green, says, body } = self.answer(project);
+            let is_other = || Reading::of(&self.root, &Project::open(&self.root)) != *now;
+            let ended = files.during(is_other, |stops| self.answer(project, stops));
+            // One that a save has ended says nothing: the next one is about the files as they are.
+            let Some(Ended { green, says, body }) = ended else { continue };
             match self.reader {
                 _ if self.json => {}
                 Reader::Screen => screen::end(&format!("{run}: {says}"), green, &body),
@@ -179,14 +186,14 @@ impl<'a> Asked<'a> {
         0
     }
 
-    /// Say how the program does.
-    fn answer(&self, project: Result<Project, Stopped>) -> Ended {
+    /// Say how the program does. `None`: `stops` has ended it.
+    fn answer(&self, project: Result<Project, Stopped>, stops: Stops<'_>) -> Option<Ended> {
         let read = project.and_then(|p| Ok((p.check_and_advise(&Overlay::new(), self.config, &self.store)?, p)));
         let (mut suite, project) = match read {
             Ok((loaded, project)) => (Suite::of(loaded, self.deny_warnings), project),
-            Err(stopped) => return self.stopped(&stopped),
+            Err(stopped) => return Some(self.stopped(&stopped)),
         };
-        let code = |code: u8| Ended { green: code == 0, says: String::new(), body: String::new() };
+        let code = |code: u8| Some(Ended { green: code == 0, says: String::new(), body: String::new() });
         if let Some((question, module)) = self.find {
             return code(ask::find(&project, &suite, question, module, self.config, self.json));
         }
@@ -203,7 +210,7 @@ impl<'a> Asked<'a> {
             Err(why) if self.json || self.reader == Reader::Once => {
                 return code(render::unanswered(&why, &suite.loaded, "test", self.json));
             }
-            Err(why) => return Ended { green: false, says: format!("error: {why}"), body: String::new() },
+            Err(why) => return Some(Ended { green: false, says: format!("error: {why}"), body: String::new() }),
         };
         // The warnings of the lint; whoever waits for the first mistake gets them after it.
         let mut warned = 0;
@@ -211,7 +218,7 @@ impl<'a> Asked<'a> {
             tell(&stages_of(&suite));
             warned = suite.warnings.len();
         }
-        let outcome = self.outcome(&project, &mut suite, &chosen, &targets);
+        let outcome = self.outcome(&project, &mut suite, &chosen, &targets, stops)?;
         let green = suite.green(&outcome.tested) && outcome.on.as_ref().is_none_or(|(_, on)| test::agree(on));
         let ended = if self.json {
             render::reply(outcome.reply(&suite));
@@ -223,7 +230,7 @@ impl<'a> Asked<'a> {
             // The process ends here, and takes the program with it as a whole.
             std::mem::forget(suite);
         }
-        ended
+        Some(ended)
     }
 
     /// The answer for a program with errors.
@@ -241,8 +248,15 @@ impl<'a> Asked<'a> {
         Ended { green: false, says: render::count(stopped.errors().len(), "error"), body: errors }
     }
 
-    /// Run the checks, say each when it ends, and find what else is asked for.
-    fn outcome(&self, project: &Project, suite: &mut Suite, chosen: &[Check], targets: &[DeclRef]) -> Outcome {
+    /// Run the checks, say each when it ends, and find what else is asked for. `None`: `stops` has ended it.
+    fn outcome(
+        &self,
+        project: &Project,
+        suite: &mut Suite,
+        chosen: &[Check],
+        targets: &[DeclRef],
+        stops: Stops<'_>,
+    ) -> Option<Outcome> {
         let list = Mutex::new((Listing::of(&suite.loaded.program.prog, chosen), Vec::new()));
         let say = |c: &CheckResult| {
             let sources = &suite.loaded.program.prog.sources;
@@ -260,8 +274,11 @@ impl<'a> Asked<'a> {
                 (tested, Some(coverage))
             }
             Some(seeds) => (suite.run_seeds(chosen, self.config, seeds.clone(), &self.store), None),
-            None => (suite.run_heard(chosen, self.config, &self.store, &say), None),
+            None => (suite.run_heard(chosen, self.config, &self.store, &say, stops), None),
         };
+        if tested.stopped || stops() {
+            return None;
+        }
         // Which seed or which run is the last is known at the end.
         if self.coverage || self.seeds.is_some() {
             tested.report.checks.iter().for_each(say);
@@ -273,7 +290,7 @@ impl<'a> Asked<'a> {
         // Where a check is red without a change, red says nothing of one.
         let mutants = (self.mutate && tested.report.green())
             .then(|| test::mutants(project, &suite.loaded, targets, self.config, &self.store));
-        Outcome { tested, said, mends, coverage, on, mutants }
+        Some(Outcome { tested, said, mends, coverage, on, mutants })
     }
 
     /// Say as text what was not said while the checks ran. The first `warned` warnings were.

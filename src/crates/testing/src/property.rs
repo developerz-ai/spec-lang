@@ -2,19 +2,20 @@
 //! their types, failures shrunk.
 
 use crate::counterexample::{Counterexample, Ended};
+use crate::drawn::{Drawn, Question};
 use crate::found::{Found, Since};
 use crate::generate::{Draw, value};
 use crate::law::claim;
 use crate::pending::{FirstPending, Pending};
 use crate::reach::Around;
-use crate::report::Status;
+use crate::report::{Status, Traces};
 use crate::scenario::Ctx;
 use crate::shrink::candidates;
 use spec_lang_diag::Diag;
 use spec_lang_engine::display::{exact, show_param};
 use spec_lang_engine::{Env, Interp, Value};
 use spec_lang_ir::*;
-use spec_lang_world::parallel::{RunResult, decide};
+use spec_lang_world::parallel::{Merged, RunResult};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
 
 /// Reruns allowed while shrinking one failure, and the evaluation steps they may take together: a run that has no end
@@ -92,41 +93,73 @@ fn law_of(ctx: &Ctx<'_>, l: LawId, args: &[Value]) -> Ran {
 }
 
 pub(crate) fn run_property(ctx: &mut Ctx<'_>, subject: Subject) -> Ended {
-    let program = ctx.program;
-    let decl = ctx.prog.qualified(ctx.prog.info(subject.decl()));
-    let cfg = ctx.cfg;
-    let mentions = mentions(ctx.prog, subject.decl());
-    ctx.study(&mentions);
-    let one = |ctx: &mut Ctx<'_>, run| {
-        let (failure, record, pending) = match args_of(ctx, subject, &decl, run) {
+    let asks = OverValues::of(ctx, subject);
+    Drawn::of(ctx, asks).run(ctx, &mut Traces::default())
+}
+
+/// A test with parameters or a law of values, and the values that it is asked of.
+pub(crate) struct OverValues {
+    subject: Subject,
+    /// The path of its declaration.
+    decl: String,
+    mentions: Mentions,
+    runs: u32,
+}
+
+impl OverValues {
+    pub(crate) fn of(ctx: &Ctx<'_>, subject: Subject) -> Self {
+        let decl = ctx.prog.qualified(ctx.prog.info(subject.decl()));
+        let runs = if subject.is_drawn(ctx.prog) { ctx.cfg.runs } else { 1 };
+        OverValues { subject, decl, mentions: mentions(ctx.prog, subject.decl()), runs }
+    }
+}
+
+impl<'p> Question<'p> for OverValues {
+    type Failure = Diag;
+    type Tally = FirstPending;
+
+    fn size(&self) -> u32 {
+        self.runs
+    }
+
+    fn prepare(&self, ctx: &mut Ctx<'p>) {
+        ctx.study(&self.mentions);
+    }
+
+    fn one(&self, ctx: &mut Ctx<'p>, i: u32) -> RunResult<Diag, FirstPending> {
+        let (failure, record, pending) = match args_of(ctx, self.subject, &self.decl, i) {
             Err(d) => (Some(d), None, Vec::new()),
             Ok(args) => {
-                let ran = subject.with(ctx, args);
+                let ran = self.subject.with(ctx, args);
                 (ran.failure, ran.record, ran.pending)
             }
         };
         RunResult { tally: FirstPending(pending), failure, record }
-    };
-    let together = ctx.together();
-    let start = || Ctx::watching(program, cfg, &together).studied(&mentions);
-    let runs = if subject.is_drawn(ctx.prog) { cfg.runs } else { 1 };
-    let merged = decide(runs, cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
-    let Some((run, d)) = merged.first else {
-        return Ended::pass(merged.digest).leaving(merged.tally.0);
-    };
-    // Without arguments that fail there is nothing to shrink.
-    if Status::of(&d) != Status::Fail || d.code == "E-GEN" || !subject.is_drawn(ctx.prog) {
-        return Ended::stopped(d);
     }
-    // Generate that run's arguments again here and shrink them.
-    let args = match args_of(ctx, subject, &decl, run) {
-        Ok(a) => a,
-        Err(d) => return Ended::stopped(d),
-    };
-    let seed = seed_for(cfg.seed, &decl, u64::from(run));
-    let how = format!("run {run} of {runs}, seed {seed} (base seed {})", cfg.seed);
-    let (args, d) = if cfg.verdict_only { (args, d) } else { shrink(ctx, subject, args, d) };
-    broken(ctx, subject, args, d, how)
+
+    fn weigh(failure: &Diag) -> Weight {
+        Weight::of(failure.code)
+    }
+
+    fn end(&self, ctx: &mut Ctx<'p>, merged: Merged<Diag, FirstPending>, _: &mut Traces) -> Ended {
+        let (subject, cfg) = (self.subject, ctx.cfg);
+        let Some((run, d)) = merged.first else {
+            return Ended::pass(merged.digest).leaving(merged.tally.0);
+        };
+        // Without arguments that fail there is nothing to shrink.
+        if Status::of(&d) != Status::Fail || d.code == "E-GEN" || !subject.is_drawn(ctx.prog) {
+            return Ended::stopped(d);
+        }
+        self.prepare(ctx);
+        let args = match args_of(ctx, subject, &self.decl, run) {
+            Ok(a) => a,
+            Err(d) => return Ended::stopped(d),
+        };
+        let seed = seed_for(cfg.seed, &self.decl, u64::from(run));
+        let how = format!("run {run} of {}, seed {seed} (base seed {})", self.runs, cfg.seed);
+        let (args, d) = if cfg.verdict_only { (args, d) } else { shrink(ctx, subject, args, d) };
+        broken(ctx, subject, args, d, how)
+    }
 }
 
 /// What `found` shows of the property; `None` when it holds there, or takes no such arguments.

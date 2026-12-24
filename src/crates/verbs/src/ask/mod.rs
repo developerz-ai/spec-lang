@@ -128,7 +128,7 @@ pub fn ask(
     config: Config,
     store: &Store,
 ) -> Result<Asked, String> {
-    let checks = run_heard(&loaded.program, loaded.index(), &all(loaded), config, store, &|_| {});
+    let checks = run_heard(&loaded.program, loaded.index(), &all(loaded), config, store, &|_| {}, &|| false);
     if let Some(red) = checks.report.checks.iter().find(|c| is_red(c)) {
         return Err(format!("{} is red: what the program should do there is said, and it does not", red.name));
     }

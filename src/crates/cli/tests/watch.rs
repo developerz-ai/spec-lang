@@ -98,6 +98,21 @@ impl Drop for Watched {
     }
 }
 
+/// So many traces take longer than anybody waits here.
+#[test]
+fn a_save_ends_the_run_before_it() {
+    let place = Place::new("ends");
+    let long = "state n: Int = 0;\nrule up() = { n = n + 1; }\nlaw some(t: Trace[up]) = t.states.all(w => w.n >= 0);\n";
+    place.put("src/main.slg", long);
+    let watched = place.watch(&["--json", "--stream", "--traces", "100000000"]);
+    let event = |line: &Json| line.get("event").and_then(Json::as_str).map(str::to_string);
+    assert_eq!(event(&watched.json()).as_deref(), Some("run"));
+    place.put("src/main.slg", GREEN);
+    let next = watched.json();
+    assert_eq!((event(&next).as_deref(), next.get("number")), (Some("run"), Some(&Json::Int(2))), "{next}");
+    watched.until(true);
+}
+
 const RED: &str = "test a = { assert 1 == 2; }\n";
 const GREEN: &str = "test a = { assert 1 == 1; }\n";
 

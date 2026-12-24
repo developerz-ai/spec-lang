@@ -2,7 +2,6 @@ parse   ok       1 file
 check   ok       names, types, notes, effects
 lint    ok       0 warnings
   main
-    pass    test     takes                                                                  example
     FAIL    law      isolated (a: Trace[take | mine], b: Trace[take | mine], o: Guest)      sampled(8 pairs of traces of up to 41 steps, the premise held of 8, 4 from lawful worlds)
         failure[F-LAW]: law isolated is false of two traces, one of 2 calls and one of 1 call, from a random lawful world
           --> <dir>/main.slg:11:3-12:109  in main.isolated
@@ -34,6 +33,7 @@ lint    ok       0 warnings
            = at the end, from `a` to `b`: main.taken[6]: 1 -> 3
            = no candidate state law from the catalogue excludes this start world
            = trace 7 of 200, seed 10168103651625494910 (base seed 0)
+    pass    test     takes                                                                  example
 mends
   main.isolated
     --> <dir>/main.slg:11:3-12:109
