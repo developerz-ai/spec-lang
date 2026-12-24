@@ -1,6 +1,12 @@
+<p align="center"><picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+<img src="docs/assets/logo.svg" width="132" height="132" alt="The logo of spec-lang: two curly braces as the halves of a loop, and a check mark that shoots out of it">
+</picture></p>
+
 <h1 align="center">spec-lang</h1>
 
-<p align="center"><strong>A programming language for AI authors: write rules, tests and laws, see what breaks them before anything is built, and let the compiler print the software.</strong></p>
+<p align="center"><strong>The instant feedback loop for AI authors.</strong><br>
+A programming language: change a rule and see at once which test or law it breaks, before anything is built. What holds, the compiler prints as software.</p>
 
 <p align="center">
 <a href="https://github.com/developerz-ai/spec-lang/actions/workflows/ci.yml"><img src="https://github.com/developerz-ai/spec-lang/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
@@ -20,9 +26,13 @@
 
 <p align="center"><img src="play/page.png" width="900" alt="The playground: a ledger program on the left; on the right the law that a transfer neither makes money nor loses it, false after two calls, with the guard that mends it, every step, and the balance before and after"></p>
 
+<p align="center"><sub>From an edit of this ledger to the broken law on the page: 10 ms, the median of 40 edits on an idle runner of GitHub (<a href="play/README.md#numbers">how it was measured</a>). Larger programs take longer.</sub></p>
+
 > **If you are a coding agent**, read the [language card](docs/idea/01-language-card.md) to write a program, or [AGENTS.md](CLAUDE.md) to work on this repository. [llms.txt](llms.txt) lists what to read, in order, with sizes.
 
-## Errors caught before anything is built
+## The loop
+
+Write, check, read the one thing that is wrong, take the line that mends it, and again. Nothing is compiled, started or installed on the way, so an agent asks after every change and not at the end.
 
 This program moves money. Three tests of it pass, and it reads fine:
 
