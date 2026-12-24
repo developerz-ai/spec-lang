@@ -110,7 +110,7 @@ What a passing check waited for in vain is said without being asked for, as the 
 | the left of an `implies` | it was true in no run |
 | an `assert`, or a step with `->` | no run came to it |
 
-A law that asks nothing of a rule has thin starts more often than a wrong guard. So it is started at the end of each test of the program, and where one lets a call of the rule in, `@given(<that test>)` is offered as an edit, with how many calls were let in; a trace from there that breaks the law comes first. `--no-mends` leaves that out (`crates/verbs/src/test/given.rs`).
+A law that asks nothing of a rule has thin starts more often than a wrong guard. So it is started at the end of each test of the program, and where one lets a call of the rule in, `@given(<that test>)` is offered as an edit, with how many calls were let in; a trace from there that breaks the law comes first. Where no test was a start for a law, another that lacks the same rules and calls no others is told the same and does not try them again. `--no-mends` leaves that out (`crates/verbs/src/test/given.rs`).
 
 What stands behind one of these is not said again, so an `implies` or an `assert` inside something that was always empty is said where it stands. An `.all(..)` over nothing with a plain claim inside is not found. When nothing else was asked either, the check is **vacuous**: every call of its trace was refused, or no premise led to a claim. Its line says `vacuous` in place of `pass`, the last line counts it, and in `--json` the check has `"vacuous": true` and `counts` has `vacuous`. The `status` stays `pass`, because nothing was found false. The LIR evaluator works the same out for itself (`lir --eval`), and `crates/lir/tests/agree.rs` compares the two.
 

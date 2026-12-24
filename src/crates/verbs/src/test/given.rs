@@ -11,6 +11,7 @@ use spec_lang_syntax::Span;
 use spec_lang_testing::{Calls, CheckResult, Config, Evidence, Status, Stops};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
+use std::collections::BTreeSet;
 
 /// More tests than so many are not tried for one law.
 const TESTS: usize = 24;
@@ -92,16 +93,49 @@ pub(super) fn starts(
     if let Some(known) = store.known(&from) {
         return known.as_arr().unwrap_or_default().iter().map(Came::read).collect();
     }
-    let trial = Trial::of(project, loaded, config, store);
-    let (mut came, mut work, mut last) = (Vec::new(), 0, None);
-    for t in thin {
-        came.push((work < WORK && !stops()).then(|| look(&trial, t, &mut last, &mut work)));
-    }
+    let came = look_for(&Trial::of(project, loaded, config, store), thin, stops);
     // Whoever has ended the search has no answer to keep.
     if !stops() {
         store.keep(&from, came.iter().map(|c| c.as_ref().map(Came::json)).collect::<Json>());
     }
     came
+}
+
+/// What there is for each of the laws, in their order.
+fn look_for(trial: &Trial<'_>, thin: &[Thin], stops: Stops<'_>) -> Vec<Option<Came>> {
+    let p = &trial.base.program.prog;
+    let (mut came, mut work, mut last) = (Vec::new(), 0, None);
+    // The laws that no test was a start for, and how many were tried.
+    let mut in_vain: Vec<(&Thin, usize)> = Vec::new();
+    for t in thin {
+        let known = in_vain.iter().find(|(wider, _)| does_no_more(p, t, wider)).map(|(_, tried)| *tried);
+        let one = match known {
+            Some(tried) => Some(Came::None { tried }),
+            None => (work < WORK && !stops()).then(|| look(trial, t, &mut last, &mut work)),
+        };
+        if let (None, Some(Came::None { tried: tried @ 1.. })) = (known, &one) {
+            in_vain.push((t, *tried));
+        }
+        came.push(one);
+    }
+    came
+}
+
+/// Whether the traces of `t` do nothing from the end of a test that those of `wider` do not: they call no rule that the
+/// others do not call, and lack none that the others do not lack. Where each of the two starts now is no matter, for from
+/// there it has been asked, and in vain.
+fn does_no_more(p: &Program, t: &Thin, wider: &Thin) -> bool {
+    let (law, other) = (p.law(t.law), p.law(wider.law));
+    let calls = |law: &LawDecl| law.traces().flat_map(|(_, set)| set.rules.clone()).collect::<BTreeSet<RuleId>>();
+    let lacks = |t: &Thin| {
+        let named = p.law(t.law).trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
+        t.dead.iter().filter_map(|i| named.get(*i).copied()).collect::<BTreeSet<RuleId>>()
+    };
+    let can_start_elsewhere = matches!(law.given[..], [] | [Given::Test { .. }]);
+    can_start_elsewhere
+        && law.info.module == other.info.module
+        && calls(law).is_subset(&calls(other))
+        && lacks(t).is_subset(&lacks(wider))
 }
 
 /// The best of the tests for one law. `last` is the one that was it for the law before.
@@ -204,5 +238,73 @@ impl Came {
             let_in: j.get("letIn")?.as_arr()?.iter().map(pair).collect::<Option<_>>()?,
             is_false: j.get("isFalse")?.as_bool()?,
         }))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::Overlay;
+    use crate::test::vacuous::thin;
+    use spec_lang_testing::Runner;
+    use spec_lang_wire::Scratch;
+    use std::sync::atomic::Ordering;
+
+    /// `open` lets nobody in, `begin` only where `full` ends: no trace fills forty seats.
+    const PROGRAM: &str = "type Seat = 1..=40;
+state sold: Map[Seat, Bool];
+state level: Int = 0;
+@guard(x > 5 and x < 3 else Never)
+rule open(x: 0..=9) = { level = x; }
+@guard(sold.size == 40 else NotFull)
+rule begin() = { sold = Map(); }
+rule sell(n: Seat) = { sold[n] = true; }
+rule leave() = { level = 0; }
+test one = { sell(1); }
+test full = { for n in 1..=40 { sell(n); } }
+law wide(t: Trace[open | sell]) = t.states.all(w => w.sold.size >= 0);
+law narrow(t: Trace[open]) = t.states.all(w => w.sold.size >= 0);
+@given(one)
+law from_a_test(t: Trace[sell | open]) = t.states.all(w => w.sold.size >= 0);
+law wider(t: Trace[open | sell | leave]) = t.states.all(w => w.sold.size >= 0);
+law of_both(t: Trace[open | begin]) = t.states.all(w => w.sold.size >= 0);
+";
+
+    /// How many tests were tried in vain for each of these laws, and how often a program was asked for all of them.
+    fn looked(laws: &[&str]) -> (Vec<Option<usize>>, u32) {
+        let dir = Scratch::new(&format!("starts-{}", laws.join("-"))).unwrap();
+        std::fs::write(dir.join("m.slg"), PROGRAM).unwrap();
+        let project = Project::open(&dir).unwrap();
+        let loaded = project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors()));
+        let p = &loaded.program.prog;
+        let trial = Trial::of(&project, &loaded, Config::default(), &Store::Off);
+        let mut runner = Runner::new(&loaded.program, trial.config);
+        let thin = laws.iter().map(|name| {
+            let check = all(&loaded).into_iter().find(|c| c.name(p) == format!("m.{name}")).unwrap();
+            thin(check, &runner.check(check).check).unwrap()
+        });
+        let came = look_for(&trial, &thin.collect::<Vec<_>>(), &|| false);
+        let vain = |c: Option<Came>| match c.unwrap() {
+            Came::None { tried } => Some(tried),
+            Came::Start(_) => None,
+        };
+        (came.into_iter().map(vain).collect(), u32::try_from(trial.begun.load(Ordering::Relaxed)).unwrap())
+    }
+
+    /// Many laws lack the same call as a rule, for one rule refuses everybody. The tests are tried for one of them.
+    #[test]
+    fn a_start_that_is_not_there_is_looked_for_once() {
+        assert_eq!(looked(&["wide"]), (vec![Some(2)], 2));
+        assert_eq!(looked(&["wide", "narrow", "from_a_test"]), (vec![Some(2); 3], 2));
+    }
+
+    /// A law that calls another rule, or lacks another one, may find what the first did not.
+    #[test]
+    fn a_law_that_can_do_more_is_looked_at() {
+        assert_eq!(looked(&["narrow", "wide"]), (vec![Some(2); 2], 4));
+        assert_eq!(looked(&["wide", "wider"]), (vec![Some(2); 2], 4));
+        // One of the two tests lets `begin` in, and is asked again with all the traces.
+        assert_eq!(looked(&["wide", "of_both"]), (vec![Some(2), None], 2 + 2 + 1));
     }
 }

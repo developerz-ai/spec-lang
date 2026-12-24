@@ -45,7 +45,7 @@ pub fn vacuous(
 }
 
 /// The rules that a law that passed traces and that refused every call.
-fn thin(check: Check, result: &CheckResult) -> Option<Thin> {
+pub(super) fn thin(check: Check, result: &CheckResult) -> Option<Thin> {
     let (Check::Law(law), Evidence::Traces(traces)) = (check, &result.evidence) else { return None };
     let dead: Vec<usize> = (0..traces.calls.len()).filter(|i| traces.calls[*i].all_refused()).collect();
     (!dead.is_empty()).then_some(Thin { law, dead })
