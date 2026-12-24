@@ -378,6 +378,92 @@ spec-lang ask seats.remove
 
 It is a search, as `diff` is: `answer alike as far as was looked` may mean the same or hide a difference. Only small changes are tried, so a rule that is missing altogether is no question here.
 
+### A body for a hole
+
+Types, `@cases` and laws come first, and often they leave little to write. `fill` looks for the short bodies that pass every check. No model is asked, and nothing is written unless somebody says which.
+
+```slg
+@cases((3, 5) -> 5)
+fn top(a: Int, b: Int) -> Int = ?top;
+```
+
+```bash
+spec-lang fill top
+```
+
+```text
+?top: Int in shop.top  shop.slg:2:33
+  locals   a: Int, b: Int
+
+1. b
+   1 check passes: 1 example
+2. b.abs()
+   1 check passes: 1 example
+3. a.max(b)
+   1 check passes: 1 example
+4. b.max(0)
+   1 check passes: 1 example
+5. b.max(1)
+   1 check passes: 1 example
+
+what is meant? shop.top
+   where  a is 0
+   where  b is -1
+   top is -1: that is 1; add to the `@cases` of shop.top
+            (0, b: -1) -> -1
+   top is 1: that is 2 and 5; add to the `@cases` of shop.top
+            (0, b: -1) -> 1
+   top is 0: that is 3 and 4; add to the `@cases` of shop.top
+            (0, b: -1) -> 0
+
+what is meant? shop.top
+   where  a is 0
+   where  b is 0
+   top is 0: that is 1, 2, 3 and 4; add to the `@cases` of shop.top
+            (0, b: 0) -> 0
+   top is 1: that is 5; add to the `@cases` of shop.top
+            (0, b: 0) -> 1
+
+what is meant? shop.top
+   where  a is 1
+   where  b is 0
+   top is 1: that is 3 and 5; add to the `@cases` of shop.top
+            (1, b: 0) -> 1
+   top is 0: that is 1, 2 and 4; add to the `@cases` of shop.top
+            (1, b: 0) -> 0
+
+every body of up to 3 words was looked at, 60 that give something else, in 8,181 steps; 3 more pass and answer like one of these as far as was looked
+to take one: spec-lang fill top --write 1
+```
+
+`--write 1` puts the first one there, as an edit by name. A row that answers a question leaves fewer bodies, so the next `fill` asks something else, or nothing.
+
+| Rule | Means |
+|---|---|
+| What is made | every term of the hole's type from the names in scope, the operations and members of the core library, the program's own `fn`s, and the numbers and texts that it names; the lightest first, a name, a number and an operation each weighing one. Of those that give the same wherever a check comes to the hole, and in some drawn calls, one is kept |
+| What is put together | `if`, `and`, `or` and `match`, from terms that are right for a part of the examples; a record from its fields, a sum or a product from its terms and a text from the values it shows, each looked for by itself. One `sum`, `filter`, `map`, `any` or `all` over a list, with a function of its item |
+| What a row says | is held against the terms at once. What only a test, a property or a law says is asked by running it with the body in the hole's place, a tenth of the samples first and all of them for what is shown |
+| `no check looks at it` | the body has the right type, and nothing says more |
+| `it has a value in it that only an example names` | it may have learned the example by heart. A body that reads nothing and is the answer of the only row comes last |
+| Two that differ are a question | the smallest input on which they do, and a row for each answer, made and tried as [`ask`](#what-nobody-has-said) does it. What answers like a shorter one as far as was looked is counted and not shown |
+| It gives up | after `--budget` steps of the search, not after a time, so the answer is the same on every machine and for every `--jobs`; or when eight bodies passed the rows and each failed another check, for then a row more says more than going on. The whole checks of the bodies that passed the rows, fewer than forty, are not in the steps, so with slow tests it takes longer than the budget says. It says how far it looked, and shows the body that came nearest with the check that it fails |
+
+How often it finds what somebody wrote was tried on every `fn` with `@cases` of the [corpus](corpus/README.md), the proofs of concept and [the examples](../docs/idea/24-examples.md): its body is cut out, `fill` looks for one with its usual budget, and `diff` compares what it offers with what was there. On 2026-12-24, on a runner of CI, built as the gate builds it and four searches beside each other, the whole of `fill` timed with its questions:
+
+| Cut out of | Bodies | The first one offered does the same | Another one offered does | Something else passes | Nothing passes | Half of them took at most | Nine of ten at most |
+|---|---|---|---|---|---|---|---|
+| the corpus | 361 | 144 | 19 | 100 | 98 | 0.8 s | 2.5 s |
+| the proofs of concept | 82 | 6 | 0 | 7 | 69 | 1.0 s | 3.3 s |
+| the examples | 1 | 0 | 0 | 1 | 0 | 1.6 s | 1.6 s |
+
+So it writes the small helpers and not yet the program: of what the corpus tries one form at a time it finds 163 of 361, of the bodies of real programs 6 of 82, `"{letters(at.col)}{at.row}"` and `n * (wood.b + 4)` among them. Of the 69 where nothing passes 43 have a `let`, a loop or a call of themselves, which it does not write; 26 are one expression that is too long for the budget. Where the first body is the one that was cut, it took 0.6 s and 300,533 steps in half the cases.
+
+Where something else passes the program says too little. 92 of those 108 times there was a question too. **16 times one body alone was offered, and it was not the one that was cut**: then nothing asks, and only a reader can tell. In the proofs of concept these pass all that is checked: `is_tag(t.take(2))` for `todo.model.is_title`, `(n - (t - n).abs()).abs()` for `hop.geom.triangle`, which is right from `-n` to `3 * n` and wrong beyond, and others for `todo.model.is_tag`, `hop.physics.facing`, `hop.render.bob`, `hop.render.draw_text` and `sheet.calc.as_flag`.
+
+Not in the table: five functions of a type parameter, for which `fill` refuses to look, and the example `webhooks`, which does not check by itself. A body counts as the same when `diff` finds no difference in 200 drawn calls.
+
+`crates/verbs/tests/fill_again.rs` prints the list with `FILL_EVERY=1 FILL_ALL=1`; the gate tries one of thirteen from the corpus and two of the proofs of concept, and fails when it finds fewer than half of them or needs more than a million steps for each on the average.
+
 ### The same error again
 
 A [session](#editing) counts how many edits in a row ended with one error: the same code, declaration and place, and a counterexample that calls the same rules. Another counterexample is progress and starts the count again.
@@ -562,7 +648,7 @@ A drawn value is told by its own place, so it must not repeat what another place
 
 ### The reply
 
-With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges` and `ask` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges`, `fill` and `ask` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
 
 ```json
 {"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
@@ -599,9 +685,10 @@ With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrac
 | `land` | `verdict`: `lands`, `weaker` or `red`; `base`: `name`, and `program`, `null` where there is none that checks; `weaker`, of each declaration `decl`, `kind`, `at`, whether it is `gone`, `what` is not as it was in words, the witnesses `passesNow` and `refusedNow` as in a `diff`, how hard anybody `looked` where there is none, and what was `said`: `commit`, `of`, `why`, or `null`; `stronger`: `how`; how many others `answers` counts that answer otherwise; `unheard`: words about nothing that is weaker; the `counts` of a `test`; `red`: the names of the checks that do not pass |
 | `retrace` | `verdict`: `agrees`, `wrong` or `partly`; how many `calls` the log has, and how many were `made` again; `differs`: `line`, `call`, what the `app` replied and what the `program` does, `test`, a request to `edit`, absent where none can say it; `laws`: how many were `asked` and `unasked`; `broken`: `law`, `line`, `call`, `null` where the store of the line breaks it, and the diagnostic of each beside; `gaps`: `line`, `why`, how many `calls` were not made for it; whether the last line was `cut`, and whether the laws `ranOut` of steps |
 | `story` | `stories`, of each check: `check`, `kind`, `title`, `whys` (`of`, `why`), `claims`, `lines` (`word`, `text`, `depth`, and `broke` on the one that went wrong), `status`, `ends` in words, `diagram` in Mermaid |
+| `fill` | `hole`: `hole` as it is written, `name` that means it alone, `decl`, `at`, `type`, and what a body may use, each with its type: `locals`, `names`, `members`; `checks`, how many read the declaration. `bodies`: `body`, `passed` in words, `checks` (`check`, `evidence`), `special` when a value in it stands in an example alone, `edit`, a request. `questions`: `decl`, `lines`, `choices` (`then`, `bodies` by their number, `check`, a request). `alike`, `looked` (`words`, `terms`, `steps`, `budget`, `ended`: `enough`, `budget`, `refused` after eight that passed the rows alone, or `all` when there is no other body), `nearest` without a body (`body`, `passes`, `of`, `fails`), `written` after `--write`; or `holes`, when no one of several is named |
 | `edges` | `decl`, `kind`, `at`; `choices`: `kind` (`access`, `guard`, `if`, `while`, `arm`, `compare`), `asks` as it is written, `at`, `holds` and `fails` (`asks`, `gives`, `world`: absent when no call was found), `edge` when nothing is between the two; `table`, the texts to paste; `drawn`: there is none, since what it does hangs on numbers or ids that it draws, and a test draws others; `outOfReach`, the states of other modules that some calls need; `hidden`, how many calls have a value that is not shown and are not in the table; `runs`, `seed` |
 | `ask` | `questions`: `about` (what a wrong answer costs), `decl`, `lines` as in a story, `today`, `otherwise`, the change (`op`, `at`, `was`, `is`), `yes`, `no` and `mend` as requests to `edit`, `settles`; how many changes were `tried`, are `waiting`, were `unnoticed`, and of those `alike`, `unsaid`, `hidden`; how many were `undecided`, for the steps they took |
-| `view`, `build`, `diff`, `land`, `story`, `edges`, `ask`, asked for what the program does not have; `ask` of a program with a red check | `why` |
+| `view`, `build`, `diff`, `land`, `story`, `edges`, `fill`, `ask`, asked for what the program does not have; `ask` of a program with a red check | `why` |
 
 `lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
 
@@ -646,6 +733,7 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | `view` | instead of reading files |
 | `edit` | to change declarations by name, or to take the `fix` of a reply |
 | `test` | after a file was written |
+| `fill` | before a small `fn` is written: its types and `@cases` are there, and `= ?name` for its body |
 | `edges`, `ask` | when a rule works: the rows at its limits, and what nobody has decided |
 | `diff`, `story` | to review a change, and to show a check to somebody who does not read code |
 | `land` | before saying that it is done: whether the change may go into `base`, and what it guarantees less |
@@ -699,13 +787,14 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
 | `cache` | which checks need no run: the hash of all a check could read, the kept results, and running the rest |
 | `mutate` | small changes of a declaration, each as a piece of text in place of another |
+| `fill` | bodies for a hole: every term of a type by its size, one for each way to answer the examples, what an `if` and a `match` make of them, and the checks run with one of them in the hole's place |
 | `lir` | the typed, language-neutral lowering printers read, app manifests, and an evaluator of it judged against the engine (decision 009): [`README`](crates/lir/README.md) |
 | `emit` | what is the same for every printer: printed text with its precedence, names that must differ, the locals of a body |
 | `emit-rust` `emit-ts` `emit-ruby` `emit-cpp` | one printer per language over the LIR; each reads library runtimes from `libs/<name>/real/<lang>/`; each has a `README.md` |
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds |
 | `prove` | what a body claims of its values as terms of the kernel, the search for certificates, and the audit that holds the terms against runs of the LIR evaluator |
-| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges`, `ask` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
+| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges`, `fill`, `ask` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
 | `lsp` | the language server of the editors: the open documents over the files, what is asked about a place in one. What it gives: [`editors/README.md`](../editors/README.md#the-language-server) |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |
@@ -1003,6 +1092,9 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 73. **How many a layout may count.** Chosen: `Array[T, n]` and `Bytes[n]` take an unsigned word that stands before them, by its name, and a list has no other bound than that word; one inside another layout is refused, for the outer one would not know where it ends.
 74. **Whose note a name is.** Chosen: the language's where that may stand, as `@size` on a `layout`; on any other kind a program's own note of the name counts, so a language with one more note takes no word from anybody (`E-NOTE-ARG/over-parameters`).
 75. **When a law gets more traces than it was given.** Chosen: when all of them passed and every call of some traced rule was refused; then as many again, up to four times, until a call of each such rule was accepted (`crates/lir/README.md`, Going on). Every backend does it, for a counterexample found there counts as any other; the digest is of the first ones alone. The alternatives, a warning at once or more traces for every law, leave an honest program red or make each run slower.
+76. **A constant that comes to a hole.** Chosen: it is no error of the check stage, like one that comes to a `foreign` body; each check that reads it is blocked. Else a program with a hole in a `fn` that a constant calls would not check, and nobody could ask what fits there.
+77. **When two bodies for a hole are the same.** Nothing decides it. Chosen: when `diff` finds no drawn call on which they differ, the longer one is counted and not shown; it can still differ on a call that was not drawn.
+78. **What a member pays that makes many values.** Chosen: a step for each before they are made, for the parts of `split` and for a range that becomes a list, as for `.list` and `.sum()`. A `for`, a `fold` and a method with a function written there take the numbers of a range one by one and pay for their rounds alone. So the limit of steps holds for all of them.
 
 ## Limits
 
@@ -1027,6 +1119,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - `--find` answers from sampled traces: none among them is not none at all. It searches from the initial world on, with one module's rules.
 - `--coverage` sees no choice in an `and` or `or`, in a loop over nothing or in a lambda nobody calls, and does not list what stands behind one. It lists an edge only where both sides of the comparison are `Int`. An edge that no value can come nearer to is listed all the same.
 - A mend is one edit of a known kind in one place. What needs two, or a new clause, is not found, but for `@guard(a != b else ..)` of two parameters of one type. With all its samples a check can still break a mend that held with a tenth of them.
+- `fill` finds short bodies. It writes no loop, no `let`, no `fail` but behind an `else` and no recursion, and fills no statement of a rule. Whether a body is what was meant it cannot say: with few rows many are right, and a question is asked only where the drawn calls show a difference.
 - The note that says where a wrong value is made tries only the constants that the check spells out and a few common ones, so a value that is neither is not found.
 - A run under `--watch` with `--seeds`, `--coverage`, `--mutate` or `--on` goes to its end, whatever is saved meanwhile.
 - `retrace` keeps the log, its calls and a few stores, not a store for each call. But each call that changes a state copies the entries of that state, compares them and hashes the store again from the first change on, so its time grows with the calls times the entries. Over a map that gets an entry with every second call, 1,000 calls took 0.05 s of processor time and 16 MB, 4,000 took 0.9 s and 20 MB, 16,000 took 22 s and 38 MB; with two laws, 4,000 took 11 s and 47 MB (a release build, the median of three runs, with laws one run, on a machine busy with other work, 2026-12-24).

@@ -59,7 +59,7 @@ pub use premises::{Premise, Waits};
 pub use reads::Reads;
 pub use report::{Begun, Calls, CheckResult, Evidence, Kind, Listing, Pairs, Report, Status, Traces};
 pub use runner::{Runner, run_all};
-pub use sampler::{Place, Sampler, examples};
+pub use sampler::{Place, Sampler, examples, reaching};
 pub use seen::Seen;
 pub use spec_lang_engine::watch::{Allowance, Came, Made, Took, Ways, place};
 pub use spec_lang_world::Config;

@@ -14,12 +14,14 @@ use crate::trace::Start;
 use crate::watched::Together;
 use spec_lang_diag::Diag;
 use spec_lang_engine::Interp;
+use spec_lang_engine::fill::Fills;
 use spec_lang_engine::watch::{Allowance, Came, Meter, Took};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
 use spec_lang_world::{Config, Digest, Stopwatch};
 use std::ops::Range;
+use std::sync::Arc;
 
 pub fn run_all(program: &Checked, cfg: Config) -> Report {
     with_stack(|| {
@@ -67,6 +69,17 @@ impl<'p> Runner<'p> {
     /// [`Runner::allowed`], and [`Runner::watching`].
     pub fn tracing(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
         Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::of(true, Meter::of(steps))) }
+    }
+
+    /// [`Runner::allowed`], where `fills` stand at the holes of the program. Whoever puts another expression there says so
+    /// ([`Runner::refilled`]).
+    pub fn filled(program: &'p Checked, cfg: Config, steps: Allowance, fills: Arc<Fills>) -> Self {
+        Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::filled(Meter::of(steps), fills)) }
+    }
+
+    /// Something else stands at the holes than before: what is known of runs is known no more.
+    pub fn refilled(&mut self) {
+        self.ctx.forget();
     }
 
     /// Take a pass that is known, which took so much, instead of the check: what the others may take is the same. `false`

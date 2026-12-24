@@ -1,0 +1,18 @@
+Look for bodies for a hole: the short ones that the types, the cases and the laws leave.
+
+usage: spec-lang fill [<project>] [<hole>] [options]
+
+A hole is a `?name`. Without its name it is the only one, or the answer is a list of them. Every body made of the names
+in scope is looked at, the shortest first, and held against each check that reads it. Up to five are shown. Where two of
+them differ, the program does not say which is meant: the smallest input on which they do is a question, with a row for
+each answer. Nothing is written without --write.
+
+  --write <n>         put body <n> in the place of the hole
+  --budget <n>        evaluation steps the search may take, 5000000 when absent; no clock ends it
+  --json              one JSON object on one line: `edit` and `check` are requests that `spec-lang edit -` takes
+  --no-cache          every check, and keep no result
+  --seed, --runs, --traces, --steps, --jobs: as `spec-lang test` takes them
+
+Examples
+  spec-lang fill                        the holes there are, or bodies for the only one
+  spec-lang fill price --write 1        the first body found for ?price

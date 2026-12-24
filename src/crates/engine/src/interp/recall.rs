@@ -370,7 +370,6 @@ fn stays_inside(e: &Expr, states: bool) -> bool {
         | ExprKind::Const(_)
         | ExprKind::Variant { .. }
         | ExprKind::Generic(_)
-        | ExprKind::Hole { .. }
         | ExprKind::CallValue { .. }
         | ExprKind::Method { .. }
         | ExprKind::Prop { .. }
@@ -396,6 +395,8 @@ fn stays_inside(e: &Expr, states: bool) -> bool {
         | ExprKind::Match { .. }
         | ExprKind::Block(_)
         | ExprKind::Old(_) => true,
+        // Now one body stands there and now another ([`crate::fill`]).
+        ExprKind::Hole { .. } => false,
         ExprKind::State(_) => states,
         ExprKind::EffectRead(_)
         | ExprKind::Emit { .. }
@@ -435,6 +436,8 @@ fn reads() -> Int = seen;
 fn reads_too() -> Int = reads() + 1;
 fn asks(f: (Int) -> Int) -> Int = f(1);
 fn picks[T](xs: List[T]) -> Int = xs.size;
+fn missing(n: Int) -> Int = ?missing;
+fn misses(n: Int) -> Int = missing(n) + 1;
 "#;
 
     fn program() -> Checked {
@@ -452,7 +455,8 @@ fn picks[T](xs: List[T]) -> Int = xs.size;
     #[test]
     fn only_a_function_of_its_arguments_is_closed_and_one_that_reads_states_only_looks() {
         let p = program();
-        let names = ["total", "within", "near", "far", "worst", "reads", "reads_too", "asks", "picks"];
+        let names =
+            ["total", "within", "near", "far", "worst", "reads", "reads_too", "asks", "picks", "missing", "misses"];
         let found = |which: Vec<bool>| -> Vec<&str> {
             names.into_iter().filter(|n| which[named(&p.prog, n).index()]).collect()
         };

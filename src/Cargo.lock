@@ -370,6 +370,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-lang-fill"
+version = "0.1.0"
+dependencies = [
+ "spec-lang-check",
+ "spec-lang-diag",
+ "spec-lang-engine",
+ "spec-lang-ir",
+ "spec-lang-syntax",
+ "spec-lang-testing",
+ "spec-lang-types",
+ "spec-lang-world",
+]
+
+[[package]]
 name = "spec-lang-ident"
 version = "0.1.0"
 dependencies = [
@@ -522,6 +536,7 @@ dependencies = [
  "spec-lang-emit-rust",
  "spec-lang-emit-ts",
  "spec-lang-engine",
+ "spec-lang-fill",
  "spec-lang-ident",
  "spec-lang-ir",
  "spec-lang-ledger",

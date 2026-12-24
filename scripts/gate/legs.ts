@@ -410,7 +410,7 @@ export const LEGS: Leg[] = [
     [],
     60,
   ),
-  tests("engine", ["types", "check", "engine", "testing"], PROGRAMS, [], 60),
+  tests("engine", ["types", "check", "engine", "testing", "fill"], PROGRAMS, [], 60),
   tests("lir", ["lir"], [...PROGRAMS, GOLDEN, "pocs/*/{src,libs}/**"], [], 200, 2),
   // Its tables have a row for every program of the corpus.
   { ...tests("proof", ["proof", "prove"], PROGRAMS, [], 45), landing: ["src/crates/{proof,prove,wire}/**", "src/corpus/**"] },
@@ -433,7 +433,7 @@ export const LEGS: Leg[] = [
     ...tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 240, 3),
     landing: ["src/crates/{cache,ident,verbs}/**"],
   },
-  tests("verbs", ["verbs"], [...PROGRAMS, GOLDEN, "src/README.md"], ["ruby"], 200, 2),
+  tests("verbs", ["verbs"], [...PROGRAMS, GOLDEN, "src/README.md", "docs/idea/24-examples.md"], ["ruby"], 200, 2),
   tests("cli", ["cli", "mcp", "lsp", "play"], [...PROGRAMS, GOLDEN, "docs/learn/**", "pocs/chess/src/**", "src/README.md"], ["ruby"], 95),
   {
     name: "parser-diff",

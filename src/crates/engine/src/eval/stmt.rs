@@ -169,30 +169,6 @@ impl Interp<'_> {
         Err(runtime(scrutinee.span, format!("no arm matches {}", self.told(scrutinee.span, &v))))
     }
 
-    /// The elements a `for` visits, computed once before the loop.
-    pub(crate) fn items(&self, v: Value, span: spec_lang_syntax::Span) -> Halted<Vec<Value>> {
-        match v {
-            Value::List(xs) | Value::Array(xs) => Ok(Rc::unwrap_or_clone(xs)),
-            Value::Set(xs) => Ok(xs.iter().cloned().collect()),
-            Value::Range(r) => {
-                let (Value::Int(lo), Value::Int(hi)) = (&r.lo, &r.hi) else {
-                    return Err(Halt::unsupported(span, "the elements of a range that is not of Int"));
-                };
-                let (lo, end) = (*lo, if r.inclusive { *hi } else { hi - 1 });
-                if end.saturating_sub(lo) > 10_000_000 {
-                    return Err(runtime(span, "a range of more than ten million numbers"));
-                }
-                Ok((lo..=end).map(Value::Int).collect())
-            }
-            other => Err(Diag::error(
-                "E-TYPE-MISMATCH",
-                span,
-                format!("`for` needs a List, Set or range, found {}", show(self.prog, &other)),
-            )
-            .into()),
-        }
-    }
-
     /// A test step `subject -> value;` or `subject -> fail E;`.
     fn expect(&mut self, env: &mut Env, subject: &Expr, expect: &Expect, span: spec_lang_syntax::Span) -> Halted<()> {
         let prog = self.prog;

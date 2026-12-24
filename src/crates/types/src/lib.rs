@@ -22,6 +22,7 @@ mod tenants;
 mod text;
 mod ty;
 
+pub use infer::{arguments, head};
 pub use labels::Labels;
 pub use oblige::{Fact, Goal, ObKind, Obligation};
 pub use offer::{Offer, members_of};

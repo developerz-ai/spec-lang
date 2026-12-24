@@ -6,6 +6,7 @@ mod contract;
 pub(crate) mod entries;
 mod env;
 mod glance;
+mod items;
 mod judge;
 mod number;
 mod ops;
@@ -27,6 +28,7 @@ use std::rc::Rc;
 
 pub use env::Env;
 pub(crate) use env::Room;
+pub(crate) use items::MOST;
 pub(crate) use number::{decimal, exact, with_unit};
 pub use place::Key;
 pub(crate) use place::{mutated, part, part_mut, put, within_type};
@@ -226,7 +228,7 @@ impl Interp<'_> {
                 Flow::Normal => Ok(Value::Unit),
             },
             ExprKind::EffectRead(x) => self.run_effect(*x, Vec::new(), e.span),
-            ExprKind::Hole { name, .. } => Err(Halt::hole(name, e.span)),
+            ExprKind::Hole { name, .. } => self.at_hole(env, name, e.span),
             ExprKind::Old(x) => self.old(env, x),
             ExprKind::Emit { event, args } => self.emit(env, *event, args, e.span),
             ExprKind::Start { task, args } => self.start(env, *task, args, e.span),

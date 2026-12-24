@@ -10,6 +10,7 @@ use crate::scenario::{Ctx, run_case};
 use crate::shrink::candidates;
 use crate::watched::Together;
 use spec_lang_diag::Diag;
+use spec_lang_engine::fill::Reached;
 use spec_lang_engine::watch::{Allowance, Came, Made, Meter};
 use spec_lang_engine::{Event, Interp, Value, World};
 use spec_lang_ir::laws::of_every_world;
@@ -55,23 +56,49 @@ pub fn examples(
     let mut ctx = Ctx::watching(program, cfg, &Together::calling(of.clone(), CALLS, Meter::of(steps)));
     let p = ctx.prog;
     for check in checks(p).into_iter().filter(|c| asks(c.decl())) {
-        let decl = p.qualified(p.info(check.decl()));
-        // How it ends is a check's to say.
-        match check {
-            Check::Row(table, i) => drop(run_case(&mut ctx, table, i, &decl)),
-            Check::Test(t) => drop(ctx.run_test(t, Vec::new())),
-            Check::Property(_) | Check::Law(_) => {
-                let Some(subject) = check.of_values(p) else { continue };
-                ctx.study(&mentions(p, subject.decl()));
-                for run in 0..if subject.is_drawn(p) { DRAWS } else { 1 } {
-                    if let Ok(args) = args_of(&ctx, subject, &decl, run) {
-                        run_with(&mut ctx, subject, &args);
-                    }
+        run_some(&mut ctx, check);
+    }
+    ctx.watched.by.made()
+}
+
+/// Where the runs of each check are that come to the hole at `hole`, each run up to there and no further, the first `most`
+/// of a check. Of a property and of a law over values the first few runs are made; a law of a trace has none here.
+pub fn reaching(
+    program: &Checked,
+    cfg: Config,
+    steps: Allowance,
+    hole: Span,
+    most: usize,
+) -> Vec<(Check, Vec<Reached>)> {
+    let mut ctx = Ctx::watching(program, cfg, &Together::at_hole(hole, most, Meter::of(steps)));
+    let mut found = Vec::new();
+    for check in checks(ctx.prog) {
+        run_some(&mut ctx, check);
+        let reached = ctx.watched.by.reached();
+        if !reached.is_empty() {
+            found.push((check, reached));
+        }
+    }
+    found
+}
+
+/// Runs a check, of one that draws its values the first few runs. How it ends is a check's to say.
+fn run_some(ctx: &mut Ctx<'_>, check: Check) {
+    let p = ctx.prog;
+    let decl = p.qualified(p.info(check.decl()));
+    match check {
+        Check::Row(table, i) => drop(run_case(ctx, table, i, &decl)),
+        Check::Test(t) => drop(ctx.run_test(t, Vec::new())),
+        Check::Property(_) | Check::Law(_) => {
+            let Some(subject) = check.of_values(p) else { return };
+            ctx.study(&mentions(p, subject.decl()));
+            for run in 0..if subject.is_drawn(p) { DRAWS } else { 1 } {
+                if let Ok(args) = args_of(ctx, subject, &decl, run) {
+                    run_with(ctx, subject, &args);
                 }
             }
         }
     }
-    ctx.watched.by.made()
 }
 
 /// What a value is drawn for.

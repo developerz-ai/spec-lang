@@ -50,7 +50,7 @@ fn every_verb_answers_in_one_form() {
     let dir = dir.to_str().unwrap();
     /// Verb, project and arguments; whether all is well; the keys of the result.
     type Asked<'a> = (&'a str, &'a str, &'a [&'a str], bool, &'a [&'a str]);
-    let asked: [Asked<'_>; 22] = [
+    let asked: [Asked<'_>; 25] = [
         ("test", TODO, &["--runs", "1", "--traces", "1"], true, &["stage", "settings", "counts", "checks", "cost"]),
         ("test", "src/golden/F-CASE/refusal", &[], false, &["stage", "settings", "counts", "checks", "cost"]),
         ("test", PARSE, &[], false, &["stage"]),
@@ -87,6 +87,15 @@ fn every_verb_answers_in_one_form() {
             &["questions", "tried", "waiting", "unnoticed", "alike", "unsaid", "hidden", "undecided"],
         ),
         ("ask", "src/golden/F-CASE/refusal", &[], false, &["why"]),
+        (
+            "fill",
+            "src/golden/F-BLOCKED/hole",
+            &["--budget", "300000"],
+            true,
+            &["hole", "bodies", "questions", "alike", "looked"],
+        ),
+        ("fill", TODO, &[], true, &["holes"]),
+        ("fill", TODO, &["nowhere"], false, &["why"]),
         ("build", TODO, &["--app", "TodoRuby", "--out", dir], true, &["outputs"]),
         ("build", TODO, &["--target", "ruby", "--tests", "--out", dir], true, &["outputs"]),
         ("build", TODO, &["--app", "Nowhere", "--out", dir], false, &["why"]),

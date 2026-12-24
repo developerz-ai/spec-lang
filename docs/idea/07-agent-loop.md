@@ -13,6 +13,7 @@
 | `test` | run, replay, explore seeds, mutate; `--watch`: again at every save, what is red first |
 | `diff` | what two programs do differently: for each declaration that changed the smallest input on which they answer differently, or how many runs saw none ([08](08-approval-and-anti-cheating.md)) |
 | `story` | a check as given, when, then in plain words and as a sequence diagram, for whoever approves and does not read code; of a law that breaks, the run that breaks it |
+| `fill` | the short bodies that the types, the cases and the laws leave for a hole, and where two of them differ the smallest input on which they do, with a row for each answer |
 | `edges` | of each guard and branch the last call that holds and the first that does not, with the rows of a `@cases` table to paste |
 | `ask` | what the program does that no check says, as questions to whoever approves: the smallest input, what happens there today, and each answer as an edit ([08](08-approval-and-anti-cheating.md#approving)) |
 | `prove` | climb the evidence ladder under a deterministic step budget |

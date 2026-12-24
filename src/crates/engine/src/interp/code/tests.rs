@@ -116,6 +116,9 @@ fn fills(n: Int) -> Map[Int, List[Int]] = {
   by[0][1] = 70;
   return by;
 }
+fn counted(n: Int) -> Int = (1..=n).fold(1, (sum, i) => sum * i) + (1..=n).size + (1..=n).sum();
+fn listed(n: Int) -> List[Int] = (1..=n).list + (2..<n).filter(it mod 2 == 0);
+fn is_square(n: Int) -> Bool = (1..=n).any(it * it == n);
 fn rows(n: Int) -> Map[Small, Row] = {
   var all: Map[Small, Row] = Map(n -> Row(n));
   all[n].tags.push(n);
@@ -204,6 +207,10 @@ const CALLS: &[&str] = &[
     "ways([Off, On(Spot(1), by: 7), Both([]), Off])",
     "fills(7)",
     "fills(1)",
+    "counted(5)",
+    "listed(6)",
+    "is_square(9)",
+    "is_square(7)",
     "rows(5)",
     "rows(99)",
     "loose(3)",

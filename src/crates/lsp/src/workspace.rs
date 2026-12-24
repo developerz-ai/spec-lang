@@ -138,6 +138,12 @@ impl Workspace {
         self.state_of(uri)?.begin(|loaded| Run::edges(loaded, decl.to_string(), tell))
     }
 
+    /// Look for bodies for a hole. The answer comes later.
+    pub(crate) fn run_fill(&mut self, uri: &str, name: &str) -> Result<(), String> {
+        let (store, tell) = (Arc::clone(&self.store), self.tell.clone());
+        self.state_of(uri)?.run_fill(name, &store, &tell)
+    }
+
     /// What was found out for those who asked, each with its project.
     pub(crate) fn answers(&mut self) -> Vec<(PathBuf, Answer)> {
         let of =

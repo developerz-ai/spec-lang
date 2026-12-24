@@ -81,7 +81,7 @@ impl<'p> Interp<'p> {
             }
             Value::Range(_) => self.in_place(env, id, value.span, |it, f| {
                 let items = it.items(of.clone(), call.span)?;
-                it.of_each(Seq::Range, items.into_iter(), way, call, f)
+                it.of_each(Seq::Range, items, way, call, f)
             }),
             _ => return None,
         };

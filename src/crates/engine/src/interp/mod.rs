@@ -15,6 +15,7 @@ use crate::display::show_as;
 use crate::error::{Halt, Halted};
 use crate::eval::entries::Names;
 use crate::eval::{Env, Room};
+use crate::fill::Fills;
 use crate::machine::Machine;
 use crate::memo::Memos;
 use crate::value::{Failure, Snapshot, Value};
@@ -31,6 +32,7 @@ use spec_lang_world::{Record, stack};
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// The default evaluation budget per run: steps of the evaluator.
 pub const DEFAULT_BUDGET: u64 = 20_000_000;
@@ -96,6 +98,8 @@ pub struct Interp<'p> {
     pub(crate) stopped: usize,
     /// Who notes which way each choice goes; a fork tells the same one.
     pub watch: Option<Rc<Watch>>,
+    /// What stands at the holes, while somebody looks for what could; a fork has the same.
+    pub fills: Option<Arc<Fills>>,
     /// What the note of the rule that runs names, while it has to ask.
     pub(crate) names: Option<Names<'p>>,
     /// The results that a `fn` with `@memo` keeps; a fork has none.
@@ -133,6 +137,7 @@ impl<'p> Interp<'p> {
             record: None,
             stopped: 0,
             watch: self.watch.clone(),
+            fills: self.fills.clone(),
             names: None,
             memos: Memos::new(),
         }
@@ -141,6 +146,11 @@ impl<'p> Interp<'p> {
     /// A fork for what is no part of a run: nobody hears of it, and its steps count for nobody.
     pub fn aside(&self) -> Self {
         Interp { watch: None, fuel: Fuel::of(None), ..self.fork() }
+    }
+
+    /// The same, with so many steps and no more: what somebody tries may take for ever.
+    pub fn at_most(self, steps: u64) -> Self {
+        Interp { fuel: Fuel::no_more_than(steps), ..self }
     }
 
     /// `v`, the value of what stands at `at`, for a reader.
@@ -164,6 +174,11 @@ impl<'p> Interp<'p> {
 
     pub(crate) fn tick(&mut self, span: spec_lang_syntax::Span) -> Halted<()> {
         if self.fuel.spend(1) { Ok(()) } else { Err(out_of_steps(span)) }
+    }
+
+    /// Pay for `n` values that are made at once, a step for each, before they are.
+    pub(crate) fn pays_for(&self, n: u64, span: spec_lang_syntax::Span) -> Halted<()> {
+        if self.fuel.spend(n) { Ok(()) } else { Err(out_of_steps(span)) }
     }
 
     /// Spend so many steps, each nested in the one before it, on what is only looked at. `false`, and nothing is spent,

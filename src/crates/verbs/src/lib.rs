@@ -2,8 +2,9 @@
 //!
 //! A [`Project`] is a program on disk. Loaded, it is what every verb works on:
 //! [`test`], [`prove`], [`view`], [`build`], [`bench`], [`diff`] with another program, [`land`] into one, [`story`] for
-//! whoever does not read code, the [`edges`] of a rule, and [`batch`] for many programs at once. A verb prints nothing and ends no process; its
-//! answer turns into a [`Reply`], which has one form whatever the verb.
+//! whoever does not read code, the [`edges`] of a rule, bodies to [`fill`] a hole, and [`batch`] for many programs at
+//! once. A verb prints nothing and ends no process; its answer turns into a [`Reply`], which has one form whatever the
+//! verb.
 
 mod again;
 pub mod ask;
@@ -18,6 +19,7 @@ pub mod edges;
 pub mod edit;
 pub mod explain;
 mod files;
+pub mod fill;
 pub mod fix;
 mod gave;
 mod git;

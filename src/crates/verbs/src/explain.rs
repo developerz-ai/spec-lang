@@ -298,6 +298,9 @@ fn of_word(topic: &str) -> Option<Page> {
         if let Some(first) = in_lessons.first() {
             page = page.and(format!("in the lessons {}: `spec-lang explain {first}`", in_lessons.join(", ")));
         }
+        if topic == "hole" || topic == "?" {
+            page = page.and("short bodies that pass every check: `spec-lang fill`");
+        }
         return Some(page);
     }
     None

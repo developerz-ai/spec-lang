@@ -12,6 +12,7 @@ use spec_lang_verbs::diff::{diff, sides};
 use spec_lang_verbs::edges;
 use spec_lang_verbs::edit::Request;
 use spec_lang_verbs::explain::explain;
+use spec_lang_verbs::fill;
 use spec_lang_verbs::land::land;
 use spec_lang_verbs::session::{Asked, Session};
 use spec_lang_verbs::story::{self, stories};
@@ -92,7 +93,7 @@ impl Tools {
         }
         let reply = reply?;
         // An edit that was refused, a question the program has no answer to.
-        let has_answer = ["stage", "checks", "verdict"].iter().any(|key| reply.result.get(key).is_some());
+        let has_answer = ["stage", "checks", "verdict", "looked"].iter().any(|key| reply.result.get(key).is_some());
         let failed = !reply.ok && !has_answer;
         // The program as it is after the call: a fix is of what is said to be wrong now.
         let said = match Project::open(&self.dir) {
@@ -191,6 +192,23 @@ impl Tools {
                     Ok(found) => found.reply(&loaded),
                 },
             },
+            "fill" => match project.check(&unwritten) {
+                Err(stopped) => stopped.reply("fill"),
+                Ok(loaded) => {
+                    let (hole, holes) = (args.text("hole"), fill::missing(&loaded));
+                    let tries = fill::Tries::default();
+                    let steps = args.number("budget").unwrap_or(tries.steps);
+                    let tries = fill::Tries { steps, config: args.config(), ..tries };
+                    if hole.is_none() && holes.len() != 1 {
+                        fill::reply_of(&loaded, &holes)
+                    } else {
+                        match fill::fill(&project, &unwritten, &loaded, hole, tries, &self.store) {
+                            Err(why) => Reply::unanswered(&loaded, "fill", &why),
+                            Ok(filled) => filled.reply(&loaded, None),
+                        }
+                    }
+                }
+            },
             "ask" => match project.check(&unwritten) {
                 Err(stopped) => stopped.reply("ask"),
                 Ok(loaded) => {
@@ -243,7 +261,7 @@ fn said_of_none(stopped: &Stopped) -> String {
 }
 
 fn verb(tool: &str) -> &'static str {
-    ["view", "edit", "test", "diff", "land", "story", "edges", "ask"]
+    ["view", "edit", "test", "diff", "land", "story", "edges", "fill", "ask"]
         .into_iter()
         .find(|verb| *verb == tool)
         .unwrap_or("build")

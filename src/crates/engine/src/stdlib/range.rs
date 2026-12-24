@@ -9,7 +9,7 @@ impl Interp<'_> {
     pub(super) fn range_prop(&self, v: &Value, name: &str, span: Span) -> Halted<Option<Value>> {
         Ok(match name {
             "size" => Some(Value::Int(self.items(v.clone(), span)?.len() as i128)),
-            "list" => Some(Value::list(self.items(v.clone(), span)?)),
+            "list" => Some(Value::list(self.all_items(v.clone(), span)?)),
             _ => None,
         })
     }

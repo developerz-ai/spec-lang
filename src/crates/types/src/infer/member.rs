@@ -531,7 +531,7 @@ impl<'p> Body<'_, 'p> {
 }
 
 /// The row group of a built-in type.
-pub(crate) fn head(t: &Type) -> Option<CoreHead> {
+pub fn head(t: &Type) -> Option<CoreHead> {
     Some(match t {
         Type::Int(_) => CoreHead::Int,
         Type::Word(_) => CoreHead::Word,
@@ -555,7 +555,7 @@ pub(crate) fn head(t: &Type) -> Option<CoreHead> {
 }
 
 /// What the type parameters of a row are for a value of type `t`: `Self`, then the arguments of the type.
-pub(crate) fn arguments(t: &Type) -> Vec<TypeArg> {
+pub fn arguments(t: &Type) -> Vec<TypeArg> {
     let inside = match t {
         Type::List(_) | Type::Set(_) | Type::Map(..) | Type::Atomic(_) => t.inside(),
         Type::Array(item, _) => vec![&**item],

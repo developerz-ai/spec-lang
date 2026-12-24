@@ -86,6 +86,13 @@ fn every_example_runs() {
             if command == "retrace" {
                 std::fs::write(dir.join("calls.jsonl"), "{\"world\":{\"version\":1}}\n").unwrap();
             }
+            if command == "fill" {
+                std::fs::write(
+                    dir.join("till.slg"),
+                    "@cases((2) -> 4, (5) -> 10)\nfn price(n: Int) -> Int = ?price;\n",
+                )
+                .unwrap();
+            }
             let out = run(&dir, args);
             let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
             assert!(out.status.success(), "spec-lang {args:?}\n{}{}", text(&out.stdout), text(&out.stderr));

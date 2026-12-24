@@ -6,9 +6,10 @@ use spec_lang_diag::Diag;
 use spec_lang_testing::{Check, CheckResult, Config, Coverage, Status, checks, covered};
 use spec_lang_types::Checked;
 use spec_lang_verbs::edges::{Edges, edges};
+use spec_lang_verbs::fill::{Filled, Tries, fill};
 use spec_lang_verbs::repair::{Among, repair};
 use spec_lang_verbs::story::{Story, told};
-use spec_lang_verbs::{Loaded, Project};
+use spec_lang_verbs::{Loaded, Overlay, Project};
 use spec_lang_world::stack::with_stack;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -48,6 +49,8 @@ pub(crate) enum News {
     Covered(Coverage),
     /// The calls at the edges of a declaration, or why there are none.
     Pinned(Result<Edges, String>),
+    /// The bodies for a hole, or why nobody could look for one.
+    Filled(Result<Box<Filled>, String>),
 }
 
 #[derive(Default)]
@@ -151,6 +154,21 @@ impl Run {
         Run::begin(tell, move |desk| {
             let found = program.program.prog.find_decl(&decl).map_err(|_| format!("nothing is called {decl}"));
             desk.put(News::Pinned(found.and_then(|d| edges(&program, d, Config::default()))));
+        })
+    }
+
+    /// Look for bodies for the hole `name` of the program that `project` is.
+    pub(crate) fn fill(
+        project: Project,
+        program: Arc<Loaded<Checked>>,
+        name: String,
+        store: Arc<Store>,
+        tell: Sender<Option<String>>,
+    ) -> Run {
+        Run::begin(tell, move |desk| {
+            let tries = Tries { stops: &|| desk.is_unwanted(), ..Tries::default() };
+            let found = fill(&project, &Overlay::new(), &program, Some(&name), tries, &store);
+            desk.put(News::Filled(found.map(Box::new)));
         })
     }
 

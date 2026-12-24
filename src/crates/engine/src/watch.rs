@@ -10,6 +10,7 @@
 //! | an arm of a `match` | it is taken | |
 //! | two `Int`s compared by `<` `<=` `>` `>=` | nearest on the side that holds | nearest on the side that does not |
 
+use crate::fill::{AtHole, Reached};
 use crate::interp::DEFAULT_BUDGET;
 use crate::machine::Installed;
 use crate::value::Value;
@@ -41,6 +42,7 @@ pub struct Watch {
     /// The run in words, when somebody wants to read it.
     pub(crate) log: Option<RefCell<Log>>,
     calls: Option<RefCell<Calls>>,
+    pub(crate) at_hole: Option<AtHole>,
 }
 
 /// One call as it was made: its arguments, those it left to their defaults too, the world it was made in, the time it was
@@ -197,6 +199,11 @@ impl Fuel {
         Fuel { left: Cell::new(full), full, meter, beside }
     }
 
+    /// So many steps, which nobody counts.
+    pub(crate) fn no_more_than(steps: u64) -> Fuel {
+        Fuel { left: Cell::new(steps), full: steps, meter: None, beside: None }
+    }
+
     /// `false`, and nothing is spent, where there is not so much.
     #[inline]
     pub(crate) fn spend(&self, steps: u64) -> bool {
@@ -269,6 +276,16 @@ impl Watch {
     /// Whether it wants to hear of calls.
     pub(crate) fn is_told_calls(&self) -> bool {
         self.calls.is_some()
+    }
+
+    /// One that keeps where the first `most` runs were that came to `hole`.
+    pub fn at_hole(hole: Place, meter: Meter, most: usize) -> Watch {
+        Watch { meter, at_hole: Some(AtHole { hole, most, reached: RefCell::default() }), ..Watch::default() }
+    }
+
+    /// Take the runs that came to the hole since somebody last asked.
+    pub fn reached(&self) -> Vec<Reached> {
+        self.at_hole.as_ref().map(|at| at.reached.take()).unwrap_or_default()
     }
 
     /// The calls that were made so far.

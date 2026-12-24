@@ -90,6 +90,18 @@ impl Interp<'_> {
         Ok(with_unit(Value::Float(F64::sum(&floats)), unit))
     }
 
+    /// What `f` makes of the start value and one item after another.
+    pub(super) fn fold(&mut self, items: impl Iterator<Item = Value>, args: &Args, span: Span) -> Halted<Value> {
+        let [Some(start), Some(f)] = args.as_slice() else {
+            return Err(wrong_args(span, "fold", "a start value and a function"));
+        };
+        let mut acc = start.clone();
+        for x in items {
+            acc = self.apply(f, [acc, x], span)?;
+        }
+        Ok(acc)
+    }
+
     pub(crate) fn seq_method(
         &mut self,
         kind: Seq,
@@ -115,16 +127,7 @@ impl Interp<'_> {
             return self.of_each(kind, items.iter().cloned(), way, call, asks).map(Some);
         }
         let v = match name {
-            "fold" => {
-                let [start, f] = given.as_slice() else {
-                    return Err(wrong_args(span, name, "a start value and a function"));
-                };
-                let mut acc = (*start).clone();
-                for x in items {
-                    acc = self.apply(f, [acc, x.clone()], span)?;
-                }
-                acc
-            }
+            "fold" => self.fold(items.iter().cloned(), &args, span)?,
             "contains" => match given.as_slice() {
                 [x] => Value::Bool(items.contains(x)),
                 _ => return Err(wrong_args(span, name, "one value")),

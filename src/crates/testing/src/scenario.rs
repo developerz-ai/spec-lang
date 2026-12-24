@@ -171,7 +171,12 @@ impl<'p> Ctx<'p> {
 
     fn base(&self) -> &Result<Interp<'p>, Diag> {
         self.base.get_or_init(|| {
-            let mut base = Interp::new(self.program).map_err(|h| halt_diag(self.prog, h, None));
+            // What a constant is can hang on what stands at a hole, so nobody else is told.
+            let made = match &self.watched.fills {
+                Some(fills) => Interp::with_fills(self.program, fills.clone()),
+                None => Interp::new(self.program),
+            };
+            let mut base = made.map_err(|h| halt_diag(self.prog, h, None));
             base.iter_mut().for_each(|it| it.watch = Some(self.watched.by.clone()));
             base
         })
@@ -228,6 +233,14 @@ impl<'p> Ctx<'p> {
             Ok(base) => Ok(base.fork()),
             Err(d) => Err(d.clone()),
         }
+    }
+
+    /// Forgets the initial world and the ends of tests: the program is not what it was.
+    pub(crate) fn forget(&mut self) {
+        self.base = OnceCell::new();
+        self.end_worlds.clear();
+        self.counted.clear();
+        self.durations = OnceCell::new();
     }
 
     /// The end of a parameterless test, run once and remembered.

@@ -3,6 +3,7 @@
 
 use crate::kept::Kept;
 use crate::lay::{block, lay};
+use spec_lang_verbs::edit::Request;
 use spec_lang_verbs::{Overlay, Project, Reply, fix};
 use spec_lang_wire::{Json, Object};
 
@@ -65,6 +66,10 @@ impl About<'_> {
         let is_said = |key: &str| {
             IN_THE_HEAD.contains(&key) && !(verb == "view" && key == "checks" || verb == "diff" && key == "changed")
         };
+        if result.get("looked").is_some() {
+            self.filled(&result, &mut out);
+            return self.kept.page(out);
+        }
         for (key, value) in result.iter().filter(|(key, _)| !is_said(key)) {
             lay(&mut out, key, value, 0);
         }
@@ -81,6 +86,39 @@ impl About<'_> {
     fn offer(&mut self, word: &str, does: &str, edits: &[&Json], out: &mut String) {
         if let Some(call) = self.fix(edits.iter().copied()) {
             out.push_str(&format!("  {word}: {call}  {does}\n"));
+        }
+    }
+
+    /// The bodies for a hole, each with the call that writes it, and where they differ the row for each answer.
+    fn filled(&mut self, result: &Object, out: &mut String) {
+        let hole = result.get("hole").unwrap_or(&Json::Null);
+        out.push_str(&format!("{}: {} in {}\n", text(hole, "hole"), text(hole, "type"), text(hole, "decl")));
+        let all = |key: &str| result.get(key).and_then(Json::as_arr).unwrap_or_default();
+        for (i, body) in all("bodies").iter().enumerate() {
+            out.push_str(&format!("{}. {}\n  {}\n", i + 1, text(body, "body"), text(body, "passed")));
+            self.request(body.get("edit"), "", out);
+        }
+        for question in all("questions") {
+            out.push_str(&format!("\nwhat is meant? {}\n", text(question, "decl")));
+            for line in list(question, "lines") {
+                out.push_str(&format!("  {} {}\n", text(line, "word"), text(line, "text")));
+            }
+            for choice in list(question, "choices") {
+                let of: Vec<String> = list(choice, "bodies").iter().map(Json::to_string).collect();
+                out.push_str(&format!("  {}: that is {}\n", text(choice, "then"), of.join(", ")));
+                self.request(choice.get("check"), "  to say so: ", out);
+            }
+        }
+        for (key, word) in [("nearest", "nearest"), ("names", "in scope"), ("looked", "looked at")] {
+            let value = if key == "names" { hole.get(key) } else { result.get(key) };
+            value.filter(|_| key != "names" || all("bodies").is_empty()).into_iter().for_each(|v| lay(out, word, v, 0));
+        }
+    }
+
+    /// The call that carries out a request of a reply.
+    fn request(&mut self, request: Option<&Json>, word: &str, out: &mut String) {
+        if let Some(request) = request.and_then(Json::as_obj).and_then(|r| Request::read(r).ok()) {
+            out.push_str(&format!("  {word}edit {{\"fix\":\"{}\"}}\n", self.kept.offer(request)));
         }
     }
 

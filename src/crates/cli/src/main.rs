@@ -16,6 +16,7 @@ mod doctor_cmd;
 mod edges_cmd;
 mod edit_cmd;
 mod explain_cmd;
+mod fill_cmd;
 mod fmt_cmd;
 mod init_cmd;
 mod land_cmd;

@@ -106,8 +106,9 @@ impl Interp<'_> {
                 let items: Vec<Value> = xs.iter().cloned().collect();
                 self.seq_method(Seq::Set, &items, name, args, call)?
             }
+            Value::Range(_) if name == "fold" => Some(self.fold(self.items(v.clone(), span)?, &args, span)?),
             Value::Range(_) => {
-                let items = self.items(v.clone(), span)?;
+                let items = self.all_items(v.clone(), span)?;
                 self.seq_method(Seq::Range, &items, name, args, call)?
             }
             Value::Map(m) => self.map_method(m, name, args, call)?,

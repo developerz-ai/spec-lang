@@ -5,6 +5,7 @@ use super::make::{Held, Made, Maker};
 use super::number::Num;
 use super::{Op, Ran, Stop, ran};
 use crate::error::Halt;
+use crate::eval::MOST;
 use crate::interp::Interp;
 use crate::stdlib::{Seq, Way, writes_locals};
 use crate::value::Value;
@@ -12,9 +13,6 @@ use spec_lang_ir::{Arg, Expr, ExprKind, Lambda, LambdaBody, Name};
 use spec_lang_types::Type;
 use std::collections::BTreeSet;
 use std::rc::Rc;
-
-/// More numbers than this in a range nobody goes through.
-const MOST: i128 = 10_000_000;
 
 /// Gives `take` one item of `of` after another, until it says that it needs no more.
 pub(super) fn items(

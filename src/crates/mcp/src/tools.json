@@ -101,6 +101,21 @@
     "annotations": {"readOnlyHint": true, "openWorldHint": false}
   },
   {
+    "name": "fill",
+    "title": "Find bodies for a hole",
+    "description": "Before you write a small fn: give its types and `@cases`, `= ?price` for its body, and let this look. It answers with up to five bodies that pass every check, the shortest first, each with the `edit` that writes it. Where two of them differ, the smallest input on which they do is a question: decide it by what you were asked, or ask the person you work for, and write the row for it; never take the first because it is first. Nothing found: the nearest one, and the case it fails.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hole": {"type": "string", "description": "a hole by its name, or by that of its declaration; the only one when absent"},
+        "session": {"type": "string", "description": "with the edits this session has not written"},
+        "budget": {"type": "integer", "minimum": 1, "description": "evaluation steps the search may take, 5000000 when absent"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
     "name": "ask",
     "title": "Ask a person what no check says",
     "description": "Before you call it done: what the program does that no test or law says, as questions for the person you work for, the smallest input for each, ten at a time. Show `lines`, `today` and `otherwise` unchanged and do not answer for them; `yes` and `no` are the calls of `edit` that pin the answer.",

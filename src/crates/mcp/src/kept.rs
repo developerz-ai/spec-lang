@@ -40,8 +40,10 @@ impl Kept {
     /// Keep a request, and give its handle.
     pub(crate) fn offer(&mut self, request: Request) -> String {
         let rewrites = request.rewrites.iter();
-        let whole: Vec<String> =
-            rewrites.map(|(path, r)| format!("{}\0{:?}\0{:?}", path.display(), r.from, r.to)).collect();
+        let whole: Vec<String> = rewrites
+            .map(|(path, r)| format!("{}\0{:?}\0{:?}", path.display(), r.from, r.to))
+            .chain([request.json().to_string()])
+            .collect();
         let handle = handle(whole.join("\0").as_bytes());
         self.fixes.insert(handle.clone(), request);
         handle

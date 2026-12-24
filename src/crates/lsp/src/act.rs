@@ -10,6 +10,7 @@ use spec_lang_ir::{DeclRef, NameTarget};
 use spec_lang_verbs::Overlay;
 use spec_lang_verbs::edges::Edges;
 use spec_lang_verbs::edit::{Change, Edit, Place, Request, propose};
+use spec_lang_verbs::fill;
 use spec_lang_verbs::names::{Named, at};
 use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
@@ -17,6 +18,8 @@ use std::path::PathBuf;
 
 /// The command that writes the rows of `edges`: they are looked for when somebody asks, and that can take a while.
 pub(crate) const PIN: &str = "spec-lang.pin";
+/// The command that looks for bodies for a hole. What it finds is offered at the hole, until the text changes.
+pub(crate) const FILL: &str = "spec-lang.fill";
 /// The command that puts a declaration into another module, with every word that names it.
 pub(crate) const TO_MODULE: &str = "spec-lang.move";
 /// More modules than this are no choice: `spec-lang edit --move` takes any.
@@ -61,6 +64,7 @@ pub(crate) fn actions(w: &Workspace, doc: &Doc, asked: &Asked<'_>) -> Json {
     });
     let mut out = Vec::new();
     if asked.wants(QUICK) {
+        out.extend(filling(w, state, doc, asked));
         let mut alike: Vec<&str> = Vec::new();
         for f in there {
             out.extend(f.fixes.iter().map(|fix| mending(w, f, fix)));
@@ -150,6 +154,30 @@ fn are_apart(a: &Object, b: &Object) -> bool {
 fn edit(w: &Workspace, edits: BTreeMap<PathBuf, Vec<Object>>) -> Object {
     let changes = edits.into_iter().filter_map(|(path, edits)| Some((w.text(&path)?.0, Json::from(edits))));
     Object::new().set("changes", changes.collect::<Object>())
+}
+
+/// The bodies that were found for the hole that stands here, and a row for each answer where they differ; before
+/// somebody has looked, the command that does.
+fn filling(w: &Workspace, state: &State, doc: &Doc, asked: &Asked<'_>) -> Vec<Object> {
+    let hole = || {
+        let here = w.here(&doc.uri, asked.lo)?;
+        fill::at(&state.sound().ok()?.program, here.file, asked.lo, asked.hi)
+    };
+    let Some(name) = hole() else { return Vec::new() };
+    let Some(found) = state.filled.get(&name) else {
+        let title = format!("Look for bodies for `{name}`");
+        return vec![action(&title, QUICK).set("command", command(&title, FILL, &[&doc.uri, &name]))];
+    };
+    let is_only = found.bodies.len() == 1;
+    let bodies = found.bodies.iter().map(|b| (format!("Write `{}`: {}", b.body, b.passed()), &b.edit, is_only));
+    let choices = found.questions.iter().flat_map(|q| &q.choices);
+    let rows = choices.map(|c| (format!("Say what is meant: `{}`", c.row()), &c.check, false));
+    // One that the texts leave no place for is not offered.
+    let one = |(title, request, is_sure): (String, &Request, bool)| {
+        let edit = write(w, state, request.edits.clone()).ok()?;
+        Some(action(title.replace('\n', " "), QUICK).set("isPreferred", is_sure).set("edit", edit))
+    };
+    bodies.chain(rows).filter_map(one).collect()
 }
 
 /// How the check came to be red, where the editor can show it.

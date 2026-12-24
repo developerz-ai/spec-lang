@@ -34,7 +34,7 @@ mod sized;
 mod stmt;
 
 pub(crate) use declared::signature;
-pub(crate) use member::{arguments, head};
+pub use member::{arguments, head};
 
 use crate::solve::Solver;
 use crate::ty::{Type, TypeArg, erase};
