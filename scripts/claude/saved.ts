@@ -57,9 +57,9 @@ export function placeOf(file: string): { root: string; path: string } {
   return { root, path: relative(root, file) };
 }
 
-/** What is wrong with a file that was just written; it may have been written anew, in its layout. */
-export function saved(file: string): string | undefined {
-  const { root, path } = placeOf(file);
+/** What is wrong with the file at `path` in `root`, which was just written; it may have been written anew, in its layout. */
+export function saved(root: string, path: string): string | undefined {
+  const file = join(root, path);
   if (path.startsWith("..") || /(^|\/)(node_modules|target|gen|tmp)\//.test(path) || !existsSync(file)) return;
   if (path.endsWith(".slg")) return slg(root, path);
   if (path.endsWith(".md")) return readFileSync(file, "utf8").includes("```slg") ? slg(root, path) : undefined;
@@ -74,9 +74,10 @@ export function saved(file: string): string | undefined {
 if (import.meta.main) {
   const event = await Bun.stdin.json();
   const file: unknown = event.tool_response?.filePath ?? event.tool_input?.file_path;
-  const wrong = typeof file === "string" ? saved(file) : undefined;
+  const { root, path } = placeOf(typeof file === "string" ? file : ROOT);
+  const wrong = saved(root, path);
   if (wrong) {
-    console.error(`${placeOf(file as string).path} is saved, and this is wrong with it:\n${wrong.slice(0, 4000)}`);
+    console.error(`${path} is saved, and this is wrong with it:\n${wrong.slice(0, 4000)}`);
     process.exit(2); // shown to the agent, which goes on
   }
 }
