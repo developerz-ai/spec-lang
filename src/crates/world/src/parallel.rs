@@ -8,7 +8,7 @@
 
 use crate::digest::{Digest, Record};
 use crate::outcome::Weight;
-use crate::stack::{spawn, with_stack};
+use crate::stack::{join, spawn, with_stack};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -88,7 +88,12 @@ pub fn spread(threads: usize, worker: impl Fn() + Sync) {
         return with_stack(worker);
     }
     // A worker the host has no thread for is one fewer; with none at all the work is done here.
-    let started = std::thread::scope(|s| (0..threads).filter(|_| spawn(s, &worker).is_ok()).count());
+    let started = std::thread::scope(|s| {
+        let begun: Vec<_> = (0..threads).filter_map(|_| spawn(s, &worker).ok()).collect();
+        let started = begun.len();
+        begun.into_iter().for_each(join);
+        started
+    });
     if started == 0 {
         worker();
     }
@@ -124,16 +129,18 @@ pub fn listen<T: Send>(threads: usize, worker: impl Fn(Sender<T>) + Sync, hears:
     let (says, heard) = channel();
     std::thread::scope(|s| {
         let worker = &worker;
-        let begin = |_: &usize| {
+        let begin = |_: usize| {
             let says = says.clone();
-            spawn(s, move || worker(says)).is_ok()
+            spawn(s, move || worker(says)).ok()
         };
+        let begun: Vec<_> = (0..threads.max(1)).filter_map(begin).collect();
         // As above. What is said on this thread is heard when all of it is said.
-        if (0..threads.max(1)).filter(begin).count() == 0 {
+        if begun.is_empty() {
             worker(says.clone());
         }
         drop(says);
         heard.into_iter().for_each(hears);
+        begun.into_iter().for_each(join);
     });
 }
 

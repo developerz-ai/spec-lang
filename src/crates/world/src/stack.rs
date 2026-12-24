@@ -43,12 +43,19 @@ pub fn with_stack<T: Send>(f: impl Fn() -> T + Sync) -> T {
         return f();
     }
     scope(|s| match spawn(s, &f) {
-        Ok(thread) => thread.join().unwrap_or_else(|panic| resume_unwind(panic)),
+        Ok(thread) => join(thread),
         Err(_) => f(),
     })
 }
 
-/// A thread of `s` with the deep stack.
+/// What a thread of [`spawn`] gave; its panic goes on here.
+pub(crate) fn join<T>(thread: ScopedJoinHandle<'_, T>) -> T {
+    thread.join().unwrap_or_else(|panic| resume_unwind(panic))
+}
+
+/// A thread of `s` with the deep stack. Whoever begins one keeps it and [`join`]s it, also where the scope would wait:
+/// to drop it detaches the thread, and glibc then reads from the thread's own memory, which is gone when it has just
+/// ended (sourceware bug 19951). A stack of this size is given back at once, so that was a crash without a word.
 pub(crate) fn spawn<'s, T: Send + 's>(
     s: &'s Scope<'s, '_>,
     f: impl FnOnce() -> T + Send + 's,
