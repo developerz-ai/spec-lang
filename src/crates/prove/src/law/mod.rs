@@ -227,7 +227,9 @@ fn needs(lir: &Lir, l: LawId) -> Result<Needs, String> {
     if !law.given.is_empty() {
         return Err("a law whose traces start from its `@given`".into());
     }
-    if law.crash || !law.deadlines.is_empty() || !law.fires.is_empty() || law.caused != law.traced {
+    // A timer that fires is a call of its rule: one more kind of step. The time that passes before it is no state.
+    let steps: BTreeSet<RuleId> = law.traced.iter().chain(&law.fires).copied().collect();
+    if law.crash || !law.deadlines.is_empty() || law.caused.iter().any(|r| !steps.contains(r)) {
         return Err("a trace in which something happens that nobody calls".into());
     }
     // What a call leaves behind runs before a trace starts, too.
@@ -244,8 +246,8 @@ fn needs(lir: &Lir, l: LawId) -> Result<Needs, String> {
     Ok(Needs {
         by: if inductive { By::Induction } else { By::Steps },
         together,
-        rules: law.start_rules.iter().chain(&law.traced).copied().collect(),
-        traced: if of_steps { law.traced.iter().copied().collect() } else { BTreeSet::new() },
+        rules: law.start_rules.iter().chain(&steps).copied().collect(),
+        traced: if of_steps { steps } else { BTreeSet::new() },
         of_any_world: of_states && !inductive,
         ..nothing(By::Steps)
     })
@@ -273,9 +275,13 @@ impl Known {
     /// What is known of a law at a place where `under` are known to hold.
     fn of(&self, stage: Stage, l: LawId, under: &BTreeSet<LawId>) -> Option<&Answer> {
         let all = self.answers.get(&(stage, l))?;
-        // A proof stands as long as what it leans on does; what was not found with more is not found with less.
+        // A proof stands as long as what it leans on does. What does not follow from more does not follow from less; but
+        // a search that ran out is asked again.
         let proof = all.iter().find(|a| a.proof.as_ref().is_ok_and(|p| p.leans.is_subset(under)));
-        proof.or_else(|| all.iter().find(|a| a.proof.is_err() && under.is_subset(&a.under)))
+        proof.or_else(|| {
+            all.iter()
+                .find(|a| a.proof.is_err() && if a.ran_out { *under == a.under } else { under.is_subset(&a.under) })
+        })
     }
 
     /// The laws beside `under` with which it was shown there, the fewest.
@@ -375,7 +381,17 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
                                 waits = true;
                                 asked.entry(stage).or_default().insert(Asked { law: l, under });
                             }
-                            Some(a) if a.proof.is_err() => _ = open.insert(l),
+                            Some(a) if a.proof.is_err() => {
+                                // With so many laws the search ran out. Before what leans on this one is dropped with
+                                // it, it is asked with none but itself.
+                                let alone: BTreeSet<LawId> = under.iter().copied().filter(|k| *k == l).collect();
+                                if a.ran_out && known.of(stage, l, &alone).is_none() {
+                                    waits = true;
+                                    asked.entry(stage).or_default().insert(Asked { law: l, under: alone });
+                                } else {
+                                    open.insert(l);
+                                }
+                            }
                             Some(_) => {}
                         }
                     }
@@ -439,7 +455,18 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
             if let Standing::Unknown { why, open } = &report.standing {
                 match search(lir, &facts, l, options) {
                     Some(Searched::Held(bound)) => {
-                        report.standing = Standing::Bounded { bound, why: why.clone(), open: open.clone() };
+                        // The calls it traces were run. Those that only build a start were not.
+                        let law = lir.law(l);
+                        let others = law.start_rules.iter().filter(|r| !law.traced.contains(r)).copied().collect();
+                        report.standing = match ends.not_shown(&others) {
+                            None => Standing::Bounded { bound, why: why.clone(), open: open.clone() },
+                            Some(why) => Standing::Unknown {
+                                why: format!(
+                                    "{bound} is what was run, and a call that builds a start may not end: {why}"
+                                ),
+                                open: open.clone(),
+                            },
+                        };
                     }
                     Some(Searched::Broken(b)) => report.standing = Standing::Refuted(b),
                     None => {}

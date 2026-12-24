@@ -20,10 +20,10 @@ impl<'l> Encoder<'l> {
         }
         self.room(e.span)?;
         let (path, under, calls) = (self.path.len(), self.under.len(), self.calls.len());
-        let (handled, own) = (self.handled, self.own);
+        let (handled, own, caller) = (self.handled, self.own, self.caller);
         match self.expr_kind(fl, e) {
             Err(Gone::Lost { span, what }) if self.asked.is_none() => {
-                (self.handled, self.own) = (handled, own);
+                (self.handled, self.own, self.caller) = (handled, own, caller);
                 self.path.truncate(path);
                 self.under.truncate(under);
                 self.calls.truncate(calls);

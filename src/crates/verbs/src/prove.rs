@@ -154,11 +154,12 @@ pub enum Kept {
 /// Writes the evidence beside the source.
 pub fn keep(project: &Project, ledger: &Ledger) -> Result<Kept, Diag> {
     let path = project.dir().join(Ledger::FILE);
-    let text = ledger.to_string();
-    if fs::read_to_string(&path).is_ok_and(|old| old == text) {
+    // One that another version wrote stays as it is while it says the same.
+    let old = fs::read_to_string(&path).ok().and_then(|old| Ledger::read(&old).ok());
+    if old.is_some_and(|old| old == *ledger) {
         return Ok(Kept::Unchanged);
     }
-    match fs::write(&path, text) {
+    match fs::write(&path, ledger.to_string()) {
         Ok(()) => Ok(Kept::Written),
         Err(e) => Err(Diag::load(format!("{}: {e}", path.display()))),
     }

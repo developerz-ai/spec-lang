@@ -8,10 +8,14 @@ use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
 
 fn reports(text: &str) -> Vec<LawReport> {
+    reports_with(text, Options::default())
+}
+
+fn reports_with(text: &str, options: Options) -> Vec<LawReport> {
     let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]);
     let checked = Checked::typed(loaded.unwrap_or_else(|f| panic!("{text}\n{}", f.render()))).unwrap();
     let lir = spec_lang_lir::lower(&checked).unwrap();
-    let done = with_stack(|| prove(&checked.prog, &lir, &laws(&checked.prog, &lir), &[], Options::default()));
+    let done = with_stack(|| prove(&checked.prog, &lir, &laws(&checked.prog, &lir), &[], options));
     for r in &done {
         assert_eq!(r.wrong, Vec::<String>::new(), "{text}");
         assert_eq!(r.refused, Vec::<String>::new(), "{text}");
@@ -524,4 +528,104 @@ fn a_device_beside_the_calls() {
                 law still(t: Trace[look]) = t.steps.all(s => s.before == s.after);";
     let (why, _) = open(read, "still");
     assert!(why.contains("a device"), "{why}");
+}
+
+/// A call that comes again gives the first reply and moves nothing, so it is a step of its own kind.
+#[test]
+fn a_call_that_comes_again() {
+    let paid = |again: &str, law: &str| {
+        format!(
+            "state n: 0..=99 = 0;\nstate most: 0..=99 = 0;\n@why(\"w\")\n{again}@uses(n.write, most.write)\n\
+             @guard(n < 99 else Full)\n@post(result == n)\n\
+             rule add(key: Int, by: 0..=9) -> Int = {{ n = (n + by).min(99); most = most.max(n); return n; }}\n\
+             law of_all(t: Trace[add]) = {law};"
+        )
+    };
+    let below = "t.states.all(s => s.n <= s.most)";
+    proven(&paid("", below), "of_all");
+    proven(&paid("@idempotent(key)\n", below), "of_all");
+    // True of a rule that does its work each time.
+    let moves = "t.steps.all(s => s.reply.is(Ok(_)) implies s.before.n < 99)";
+    proven(&paid("", moves), "of_all");
+    let r = of(&paid("@idempotent(key)\n", moves), "of_all");
+    assert!(!matches!(r.standing, Standing::Proven { .. } | Standing::Bounded { .. }), "{:?}", r.standing);
+}
+
+/// What a timer starts is a step too.
+#[test]
+fn a_rule_that_a_tick_starts() {
+    let clock = |by: &str| {
+        format!(
+            "state n: Int = 0;\nstate m: Int = 0;\n@why(\"w\") @uses(n.write)\nrule up() = {{ n = n + 1; }}\n\
+             @why(\"w\") @on(tick(1Hz)) @uses(m.write)\nrule beat() = {{ m = {by}; }}\n\
+             law ordered(t: Trace[up | beat]) = t.states.all(s => s.m <= s.n);"
+        )
+    };
+    let r = proven(&clock("n"), "ordered");
+    assert_eq!(r.rules, ["m.up", "m.beat"]);
+    assert!(refuted(&clock("n + 1"), "ordered").reached);
+}
+
+/// A rule that the law does not trace may build a start, from the first world on. That it breaks the law in a world that
+/// nobody comes to is no trace.
+#[test]
+fn a_step_that_no_trace_has() {
+    let shop = |first: i32| {
+        format!(
+            "state n: 0..=9 = 0;\nstate extra: 0..=9 = {first};\n@why(\"w\") @uses(n.write)\nrule none() = {{ n = 0; }}\n\
+             @why(\"w\") @uses(n.write)\npub rule fill() = {{ n = extra; }}\n\
+             law few(t: Trace[none]) = t.states.all(s => s.n <= 1);"
+        )
+    };
+    let r = of(&shop(0), "few");
+    assert!(!matches!(r.standing, Standing::Refuted(_)), "{:?}", r.standing);
+    let b = refuted(&shop(5), "few");
+    assert!(b.reached, "{b:?}");
+}
+
+/// What breaks its promise while it builds a start is no start, and `test` is red there.
+#[test]
+fn a_start_that_a_broken_promise_ends() {
+    let lamp = |least: u32| {
+        format!(
+            "state on: Bool = false;\nstate n: 0..=3 = 0;\n@pre(k >= {least})\nfn some(k: 0..=3) -> 0..=3 = k;\n\
+             @why(\"w\") @uses(on.write)\nrule turn() = {{ on = not on; }}\n\
+             @why(\"w\") @uses(n.write)\npub rule set(k: 0..=3) = {{ n = some(k); }}\n\
+             law small(t: Trace[turn]) = t.steps.filter(s => s.after.on == s.before.on).size == 0;"
+        )
+    };
+    assert!(matches!(of(&lamp(0), "small").standing, Standing::Bounded { .. }));
+    let (why, _) = open(&lamp(1), "small");
+    assert!(why.contains("`m.set#pre:some` is not proven"), "{why}");
+}
+
+/// No answer depends on what else is asked, so a law with many beside it is as easy as it is alone. The last one takes more
+/// steps than a question has, and says how to give it more.
+#[test]
+fn a_law_beside_others() {
+    let with = |steps: u32| reports_with(include_str!("ledger.slg"), Options { steps, ..Options::default() });
+    let shown = |r: &&LawReport| matches!(r.standing, Standing::Proven { .. });
+    let names = |all: &[LawReport]| all.iter().filter(shown).map(|r| r.name.clone()).collect::<Vec<_>>();
+    let four = ["m.conserved", "m.history_explains", "m.opened_is_written_down", "m.history_is_of_open_accounts"];
+    assert_eq!(names(&with(8_000)), four);
+    let few = with(4_000);
+    assert_eq!(names(&few), [four[0], four[2], four[3]]);
+    let Standing::Unknown { open, .. } = &few[1].standing else { panic!("{:?}", few[1].standing) };
+    assert!(open.iter().all(|o| o.why.contains("`--budget 8000`")), "{open:?}");
+}
+
+/// Of a law over a trace as a whole every step counts, from the start on and in its order.
+#[test]
+fn every_step_of_a_long_trace() {
+    let lock = |last: &str| {
+        format!(
+            "state on: Bool = false;\n@why(\"w\") @uses(on.write)\nrule turn(to: Bool) = {{ on = to; }}\n\
+             law never(t: Trace[turn]) =\n  t.steps.filter(s => s.after.on).size < 3\n  \
+             or t.steps.filter(s => s.before.on and not s.after.on).size < {last};"
+        )
+    };
+    let b = refuted(&lock("2"), "never");
+    let on = |c: &&String| *c == "turn(true)";
+    assert_eq!(b.calls.iter().filter(on).count(), 3, "{b:?}");
+    assert_eq!(b.calls.len(), 5, "{b:?}");
 }

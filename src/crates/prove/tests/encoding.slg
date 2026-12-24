@@ -11,6 +11,7 @@ state seats: Map[1..=20, Seat];
 state open: Set[Small];
 state log: List[Int];
 state n: Int = 0;
+state held: Atomic[Bool];
 
 fn unlike(a: Bool, b: Bool) -> Bool = (a or b) and not (a and b) and (a implies not b);
 
@@ -81,6 +82,26 @@ pub rule hold(by: Id[User], no: 1..=20) -> Time = {
   let until = now() + 10min;
   seats[no] = Held(by, until);
   return until;
+}
+
+@why("w")
+@idempotent(key)
+@uses(n.write)
+@pre(by > 0)
+@post(result >= by)
+rule once(key: Int, by: Int) -> Int = {
+  n = n.max(by);
+  return n;
+}
+
+@why("w")
+@uses(n.write)
+pub rule twice(key: Int) -> Int = once(key, by: 1) else 0;
+
+@why("w")
+@uses(held.write)
+rule unlock() = machine {
+  held.store(false, release);
 }
 
 law sold_is_final(t: Trace[hold], no: 1..=20) =

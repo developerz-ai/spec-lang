@@ -46,7 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// The version of the encoding, part of every `proven` row as `encode@VERSION`.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// How many calls may be unfolded for one declaration.
 const UNFOLD: u32 = 400;
@@ -219,6 +219,8 @@ pub struct Encoder<'l> {
     under: Vec<TermId>,
     /// What is being unfolded around here.
     calls: Vec<Callee>,
+    /// Who called the rule whose body this is; `None` in the declaration that is looked at.
+    caller: Option<call::By>,
     /// Whose defaults are worked out around here.
     defaults: Vec<Callee>,
     /// Whose contracts are.
@@ -237,9 +239,15 @@ pub struct Encoder<'l> {
     names: BTreeMap<String, u32>,
     /// The declaration that is looked at.
     decl: String,
+    stated: Stated,
+    writes: BTreeMap<RuleId, BTreeSet<StateId>>,
+}
+
+/// What was said of values and their types. Its facts are in the log, once.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Stated {
     conforming: BTreeMap<(TermId, DTy), TermId>,
     unfolded_types: BTreeSet<(TermId, TypeId)>,
-    writes: BTreeMap<RuleId, BTreeSet<StateId>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -286,6 +294,7 @@ impl<'l> Encoder<'l> {
             path: Vec::new(),
             under: Vec::new(),
             calls: Vec::new(),
+            caller: None,
             defaults: Vec::new(),
             asking: Vec::new(),
             unfolded: 0,
@@ -296,10 +305,19 @@ impl<'l> Encoder<'l> {
             unknowns: 0,
             names: BTreeMap::new(),
             decl: decl.to_string(),
-            conforming: BTreeMap::new(),
-            unfolded_types: BTreeSet::new(),
+            stated: Stated::default(),
             writes: BTreeMap::new(),
         })
+    }
+
+    /// What was stated up to here.
+    pub(crate) fn stated(&self) -> Stated {
+        self.stated.clone()
+    }
+
+    /// Goes on as if no more was stated: the facts of anything else are written again where they are needed.
+    pub(crate) fn state_again(&mut self, from: &Stated) {
+        self.stated.clone_from(from);
     }
 
     /// The claims of a function, for any arguments of its types in any world of its types.

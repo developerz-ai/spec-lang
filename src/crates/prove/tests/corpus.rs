@@ -34,9 +34,10 @@ fn programs() -> Vec<(String, PathBuf)> {
     all
 }
 
-/// A program, lowered; `None` for one that the LIR refuses.
+/// A program as the command has it, through the whole check stage: that settles where a value becomes somebody's own.
+/// `None` for one that the check or the LIR refuses.
 fn lowered(dir: &Path) -> Option<(Checked, Lir)> {
-    let checked = Checked::typed(spec_lang_ir::load_project(dir).ok()?).ok()?;
+    let checked = spec_lang_check::check(spec_lang_ir::load_project(dir).ok()?).ok()?;
     let lir = spec_lang_lir::lower(&checked).ok()?;
     Some((checked, lir))
 }
@@ -160,6 +161,9 @@ fn every_law_is_known_as_the_table_says() {
         print!("{}", law_row(name, l));
         if let Standing::Unknown { why, open } | Standing::Bounded { why, open, .. } = &l.standing {
             println!("    {why} {open:?}");
+        }
+        if let Standing::Refuted(broken) = &l.standing {
+            println!("    {broken:?}");
         }
     }
     let wrong = all.iter().flat_map(|(name, (_, wrong))| wrong.iter().map(move |d| format!("{name}: {d}")));

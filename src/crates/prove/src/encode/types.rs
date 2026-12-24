@@ -81,11 +81,11 @@ impl<'l> Encoder<'l> {
             return Ok(Terms::TRUE);
         }
         let key = (v, t.clone());
-        if let Some(&known) = self.conforming.get(&key) {
+        if let Some(&known) = self.stated.conforming.get(&key) {
             return Ok(known);
         }
         let term = self.conform_kind(v, t)?;
-        self.conforming.insert(key, term);
+        self.stated.conforming.insert(key, term);
         Ok(term)
     }
 
@@ -242,7 +242,9 @@ impl<'l> Encoder<'l> {
 
     /// What it means that a value of a type that can hold itself is of it, one level down.
     fn unfold(&mut self, v: TermId, id: TypeId) -> R<()> {
-        if self.says_nothing(&DTy::Named(id)) || !self.unfolded_types.insert((v, id)) || self.unfolded_types.len() > 200
+        if self.says_nothing(&DTy::Named(id))
+            || !self.stated.unfolded_types.insert((v, id))
+            || self.stated.unfolded_types.len() > 200
         {
             return Ok(());
         }

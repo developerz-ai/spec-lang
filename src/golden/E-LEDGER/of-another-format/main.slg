@@ -1,0 +1,4 @@
+// The ledger is of an earlier format, so nobody can say what its rows mean.
+pub fn next(n: 0..=8) -> 0..=9 = n + 1;
+
+test the_first = { next(0) -> 1; }

@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use spec_lang_verbs::prove::{Options, prove};
+use spec_lang_verbs::prove::{Kept, Options, compare, keep, prove};
 use spec_lang_verbs::{Overlay, Project};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -60,4 +60,26 @@ fn a_line_about_a_law_changes_with_its_rules_and_the_laws_it_leans_on() {
     let law = hashes("law-law", &of(9, 10, "a"));
     assert!(first["m.low"] != law["m.low"] && first["m.near"] != law["m.near"]);
     assert_eq!(first, hashes("law-other", &of(9, 9, "a + 1")));
+}
+
+/// Another version of the toolchain wrote the same evidence: the file stays as it is, and `--check` passes.
+#[test]
+fn a_new_version_leaves_a_ledger_that_says_the_same() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("prove-by");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("m.slg"), "pub fn next(n: 0..=8) -> 0..=9 = n + 1;\n").unwrap();
+    let project = Project::open(&dir).unwrap();
+    let loaded = project.check(&Overlay::new()).unwrap();
+    let ledger = prove(&loaded, &[], Options::default()).unwrap().ledger.unwrap();
+    let file = dir.join("spec-lang.ledger");
+    let own = format!("\"by\":\"{}\"", env!("CARGO_PKG_VERSION"));
+    let by_another = ledger.to_string().replace(&own, "\"by\":\"0.0.1\"");
+    assert_ne!(by_another, ledger.to_string());
+    std::fs::write(&file, &by_another).unwrap();
+    assert_eq!(keep(&project, &ledger).unwrap(), Kept::Unchanged);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), by_another);
+    compare(&project, &ledger).unwrap();
+    std::fs::write(&file, by_another.replace("\"proven\"", "\"stated\"")).unwrap();
+    assert_eq!(keep(&project, &ledger).unwrap(), Kept::Written);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), ledger.to_string());
 }

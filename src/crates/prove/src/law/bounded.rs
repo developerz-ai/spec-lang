@@ -68,7 +68,8 @@ struct Node<'l> {
     from: Option<usize>,
     /// The world its steps start from: the start, or the one before the last step where a law asks of each step alone.
     base: Rc<Vec<Value<'l>>>,
-    steps: Vec<Made<'l>>,
+    /// Its last step. Those before it are the last steps of what it goes on from.
+    made: Option<Made<'l>>,
     world: Rc<Vec<Value<'l>>>,
 }
 
@@ -84,6 +85,8 @@ struct Search<'l> {
     law: LawId,
     looks: u64,
     others: Vec<Vec<Value<'l>>>,
+    /// The law asks of each state and each step alone, so it says the same of a step wherever that stands in a trace.
+    alone: bool,
     nodes: Vec<Node<'l>>,
 }
 
@@ -107,7 +110,7 @@ pub fn search(lir: &Lir, facts: &Facts, l: LawId, options: Options) -> Option<Se
     let others = sets(&mut m, law.others())?;
     let calls = calls(&mut m, &law.traced)?;
     let looks = u64::from(options.steps) * LOOKS;
-    let mut search = Search { at, law: l, looks, others, nodes: Vec::new() };
+    let mut search = Search { at, law: l, looks, others, alone: parts(law).is_some(), nodes: Vec::new() };
     let starts = search.starts(facts, &states)?;
     let runs = starts.len().checked_mul(search.others.len())?.checked_mul(calls.len().max(1))?;
     if u64::try_from(runs).ok()?.checked_mul(COST)? > search.looks {
@@ -199,7 +202,7 @@ impl<'l> Search<'l> {
             for w in allowed {
                 let mut no = false;
                 for with in &others {
-                    no = no || self.ask(k, &w, &[], with)? == Verdict::False;
+                    no = no || self.ask(k, &w, with)? == Verdict::False;
                 }
                 if !no {
                     kept.push(w);
@@ -261,24 +264,22 @@ impl<'l> Search<'l> {
         Some(())
     }
 
-    /// What the law says; `None` when nobody can say.
-    fn ask(&mut self, l: LawId, base: &[Value<'l>], steps: &[Made<'l>], with: &[Value<'l>]) -> Option<Verdict> {
-        let (said, took) = verdict(&self.at, l, base, steps, with);
+    /// What the law says of a trace without steps; `None` when nobody can say.
+    fn ask(&mut self, l: LawId, world: &[Value<'l>], with: &[Value<'l>]) -> Option<Verdict> {
+        let (said, took) = verdict(&self.at, l, world, &[], with);
         self.spend(took)?;
         (said != Verdict::None).then_some(said)
     }
 
     fn run(mut self, starts: Vec<Begin<'l>>, calls: &[Calling<'l>]) -> Option<Searched> {
         let law = self.at.lir.law(self.law);
-        // A law of each state and each step alone says the same of a step wherever it stands in a trace.
-        let alone = parts(law).is_some();
         let mut bound = Bound { steps: 0, values: 0, closed: false };
         let mut seen: BTreeSet<Rc<Vec<Value<'l>>>> = BTreeSet::new();
         let mut level = Vec::new();
         for b in &starts {
             let w = Rc::new(b.world.clone());
             seen.insert(w.clone());
-            self.nodes.push(Node { from: None, base: w.clone(), steps: Vec::new(), world: w });
+            self.nodes.push(Node { from: None, base: w.clone(), made: None, world: w });
             level.push(self.nodes.len() - 1);
         }
         for &n in &level {
@@ -290,7 +291,7 @@ impl<'l> Search<'l> {
             }
         }
         while bound.steps < LONGEST && !level.is_empty() && law.trace.is_some() {
-            let Some(next) = self.longer(&level, calls, alone.then_some(&mut seen)) else { break };
+            let Some(next) = self.longer(&level, calls, self.alone.then_some(&mut seen)) else { break };
             match next {
                 Ok(next) => level = next,
                 Err(broken) => return self.broken(broken, &starts),
@@ -316,14 +317,8 @@ impl<'l> Search<'l> {
                 let made = self.call(&before, call)?;
                 let world = Rc::new(made.after.clone());
                 let new = seen.as_mut().is_none_or(|seen| seen.insert(world.clone()));
-                let node = if seen.is_some() {
-                    Node { from: Some(n), base: before, steps: vec![made], world }
-                } else {
-                    let of = &self.nodes[n];
-                    let steps = of.steps.iter().cloned().chain([made]).collect();
-                    Node { from: Some(n), base: of.base.clone(), steps, world }
-                };
-                self.nodes.push(node);
+                let base = if self.alone { before } else { self.nodes[n].base.clone() };
+                self.nodes.push(Node { from: Some(n), base, made: Some(made), world });
                 let id = self.nodes.len() - 1;
                 for i in 0..self.others.len() {
                     if let Some(broken) = self.breaks(id, i)? {
@@ -340,10 +335,21 @@ impl<'l> Search<'l> {
         Some(Ok(next))
     }
 
+    /// The steps from its base on.
+    fn steps(&self, n: usize) -> Vec<&Made<'l>> {
+        let mut steps: Vec<&Made<'l>> = Vec::new();
+        let mut at = Some(n);
+        while let Some(node) = at.map(|n| &self.nodes[n]) {
+            steps.extend(&node.made);
+            at = node.from.filter(|_| !self.alone);
+        }
+        steps.reverse();
+        steps
+    }
+
     /// The trace and the values with which the law does not hold of it, if it does not.
     fn breaks(&mut self, n: usize, i: usize) -> Option<Option<Found>> {
-        let node = &self.nodes[n];
-        let (said, took) = verdict(&self.at, self.law, &node.base, &node.steps, &self.others[i]);
+        let (said, took) = verdict(&self.at, self.law, &self.nodes[n].base, &self.steps(n), &self.others[i]);
         self.spend(took)?;
         match said {
             Verdict::True => Some(None),
@@ -359,7 +365,7 @@ impl<'l> Search<'l> {
         // The starts are the first nodes, in their order.
         let mut n = found.node;
         while let (node, Some(from)) = (&self.nodes[n], self.nodes[n].from) {
-            if let Some(made) = node.steps.last() {
+            if let Some(made) = &node.made {
                 let start = Start { world: Vec::new(), args: made.args.clone() };
                 calls.push(draw::call(lir, Decl::Rule(made.rule), &start));
             }

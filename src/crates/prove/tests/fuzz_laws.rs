@@ -76,7 +76,8 @@ fn program(w: &mut Writer) -> String {
     };
     let bump = format!("n = ({}).max(0).min(4);", w.sum(&["a", "n"], 1, false));
     let bump = rule("pub rule bump", guard(w), bump);
-    let r = rule("pub rule r", guard(w), statements(w, 1));
+    let again = w.one(&["@idempotent(a)\n", "", "", ""]).to_string();
+    let r = rule("pub rule r", again + &guard(w), statements(w, 1));
     let traced = |w: &mut Writer| w.one(&["bump", "r", "bump | r", "bump | r"]).to_string();
     let mut out = format!("state n: 0..=4 = {};\nstate m: Map[0..=2, 0..=2];\n{bump}{r}", w.below(3));
     out += "fn later(a: Int) -> 0..=4 = ?later;\n@pre(a > 0)\nfn some(a: Int) -> Int = a;\n";

@@ -4,6 +4,10 @@
 //! **Contracts.** `@pre` is owed by whoever calls, and known in the body. `@post` is owed by the body, and known behind
 //! every call, also of one that is a name: so what a function promises is shown of its body with the promise known of the
 //! calls that come back to it. A run that ends has finitely many of them, and the innermost leans on none.
+//!
+//! **A rule with `@idempotent`** is two in the LIR: one that keeps the replies, and one that it calls the first time
+//! (`Rule.first_of`), with the guards, the contract and the body. Here they are one again: what the second claims is
+//! claimed by the rule in the text, and its `@pre` is owed by whoever called that.
 
 use super::{Callee, Encoder, Entry, Flow, Local, Meaning, NotSeen, R, Since, Sv, UNFOLD, lost};
 use crate::claim::{End, Kind};
@@ -294,9 +298,10 @@ impl<'l> Encoder<'l> {
             }
             let holds = self.of_contract(callee, |s| s.holds(fl, &c.cond))?;
             let end = End::Stop { code: "E-CLAIM-PRE", span: c.span, says: format!("a `@pre` of `{}`", info.name) };
+            let called = self.in_text(callee).unwrap_or(&info.name);
             if let Some(by) = by {
                 let own = std::mem::replace(&mut self.own, by.own);
-                self.claim(fl, holds, Kind::Pre, by.span, end, &format!("pre:{}", info.name))?;
+                self.claim(fl, holds, Kind::Pre, by.span, end, &format!("pre:{called}"))?;
                 self.own = own;
             } else {
                 let here = self.here(fl)?;
@@ -305,6 +310,12 @@ impl<'l> Encoder<'l> {
             }
         }
         Ok(())
+    }
+
+    /// The name of the rule that a caller knows, where `callee` is a part of it.
+    fn in_text(&self, callee: Callee) -> Option<&'l str> {
+        let Callee::Rule(r) = callee else { return None };
+        self.lir.rule(r).first_of.map(|whole| self.lir.rule(whole).info.name.as_str())
     }
 
     /// Each `old(..)` as a local. One that fails before the body breaks the promise it is in.
@@ -366,12 +377,20 @@ impl<'l> Encoder<'l> {
             return lost(span, "a call of a task");
         }
         let callee = Callee::Rule(r);
-        let Some(params) = self.prologue(fl, callee, args, span)? else { return Ok(Sv::Dead) };
-        let by = By { span, own: std::mem::replace(&mut self.own, false) };
+        let own = self.own;
+        // The arguments are those that the rule in the text was called with, and were looked at there.
+        self.own = own && d.first_of.is_none();
+        let params = self.prologue(fl, callee, args, span);
+        self.own = own;
+        let Some(params) = params? else { return Ok(Sv::Dead) };
+        let by = By { span, own };
+        self.own = own && d.first_of.is_some();
+        let owes = if d.first_of.is_some() { self.caller } else { Some(by) };
+        let around = self.caller.replace(by);
         let mut entry = Flow { locals: params, ..fl.place() };
         let says = d.replay.is_none() && self.may_ask(callee, by, (&d.info, !d.pre.is_empty() || !d.post.is_empty()));
         if d.replay.is_none() {
-            self.before_rule(&mut entry, r, says.then_some(by))?;
+            self.before_rule(&mut entry, r, owes.filter(|_| says))?;
         }
         let mut unfolded = None;
         if d.replay.is_none() && self.unfolds(callee) {
@@ -379,16 +398,22 @@ impl<'l> Encoder<'l> {
             self.calls.push(callee);
             let mut inner = entry.place();
             let v = self.run(&mut inner, &d.info, &d.body, d.result_check.as_ref());
+            self.own = own && d.first_of.is_some();
             self.calls.truncate(calls);
             self.path.truncate(path);
             self.under.truncate(under);
             self.handled = handled;
             unfolded = match v {
                 Ok(v) => Some((inner, v)),
-                Err(super::Gone::Lost { .. }) => None,
+                Err(super::Gone::Lost { span: at, what }) => {
+                    // Listed here for a rule in two parts; for any other where the callee itself is looked at.
+                    self.not_seen(at.or(Some(span)), what);
+                    None
+                }
                 Err(fault) => return Err(fault),
             };
         }
+        self.caller = around;
         let v = match unfolded {
             Some((inner, v)) => {
                 entry.go_on(inner);

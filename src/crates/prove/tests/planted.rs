@@ -544,3 +544,19 @@ fn a_body_that_nobody_wrote_yet() {
     assert_eq!(pieces("7"), Vec::<String>::new());
     assert_eq!(pieces("?rest"), ["a `?hole`"]);
 }
+
+/// The body of a rule with `@idempotent` is looked at like any other, and whoever calls it owes its `@pre`.
+#[test]
+fn a_rule_that_answers_twice() {
+    let pay = |least: u32, calls: u32| {
+        format!(
+            "state n: Int = 0;\n@why(\"w\")\n@idempotent(key)\n@uses(n.write)\n@pre(by > 0)\n@post(result > {least})\n\
+             rule pay(key: Int, by: Int) -> Int = {{ n = by; return by; }}\n\
+             @why(\"w\")\n@uses(n.write)\npub rule both(key: Int) -> Int = pay(key, by: {calls}) else 0;"
+        )
+    };
+    proven(&pay(0, 1), "pay#post");
+    open(&pay(1, 1), "pay#post");
+    proven(&pay(0, 1), "both#pre:pay");
+    refuted(&pay(0, 0), "both#pre:pay");
+}
