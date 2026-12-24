@@ -9,7 +9,7 @@ Parts of a `Text`, for editors, diffs and whatever reads a file of its own form.
 | `chars(t)` | its letters, each a text of one code point: what a loop over a text goes over |
 | `lines(t)` | its lines, whether `\n` or `\r\n` parts them; the break at the end begins no line |
 | `ends_with(t, end:)` | whether it ends so; `starts_with` is a member of `Text` |
-| `int(t)` | the whole number that is written there, `Some(-7)`; `none` for anything but digits and a `-` before them |
+| `int(t)` | the whole number that is written there, `Some(-7)`; `none` for anything but digits and a `-` before them, and for a number past the ends of an `Int` |
 
 A position counts code points from 0, as `size`, `take` and `drop` do. What lies past the end is not there: a slice gives what there is, and a splice behind the end appends. A negative position or size is refused by its type (`E-CLAIM`).
 
