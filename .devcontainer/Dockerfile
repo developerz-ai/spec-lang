@@ -5,7 +5,7 @@ FROM ghcr.io/astral-sh/uv:0.9 AS uv
 
 FROM ruby:4.0-trixie
 RUN apt-get update -qq \
-  && apt-get install -y -qq --no-install-recommends ccache clang cmake gh git jq ninja-build shellcheck strace sudo xvfb \
+  && apt-get install -y -qq --no-install-recommends ccache chromium clang cmake gh git jq ninja-build shellcheck strace sudo xvfb \
     libgl-dev libgl1-mesa-dri libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev \
   && rm -rf /var/lib/apt/lists/* \
   && useradd --create-home --shell /bin/bash dev \
