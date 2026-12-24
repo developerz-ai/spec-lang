@@ -1,0 +1,7 @@
+cells.placed	fail	E-CLAIM
+cells.named	fail	E-CLAIM
+cells.with_a_part	fail	E-CLAIM
+cells.is_no_answer	fail	E-CLAIM
+cells.placed_late	fail	E-CLAIM
+cells.named_late	fail	E-CLAIM
+cells.changed_late	fail	E-CLAIM

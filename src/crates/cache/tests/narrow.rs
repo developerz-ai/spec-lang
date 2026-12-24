@@ -18,6 +18,7 @@ const FEW: Config = Config {
     reached_only: false,
     verdict_only: false,
     jobs: 1,
+    closures_after: Some(12),
     digests: false,
 };
 

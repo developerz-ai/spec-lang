@@ -1,6 +1,7 @@
 //! Methods as closures. One that asks a function of item after item runs what is written there among the locals that are
 //! there, as [`crate::stdlib::each`] does.
 
+use super::expr::shell;
 use super::make::{Held, Made, Maker};
 use super::number::Num;
 use super::{Op, Ran, Stop, ran};
@@ -265,11 +266,6 @@ impl<'p> Maker<'p> {
         self.leave(scope);
         Some(made)
     }
-}
-
-/// The call `e` for who asks of it where it stands and what type it has.
-fn shell(e: &Expr) -> Expr {
-    Expr { id: e.id, kind: ExprKind::Unit, span: e.span }
 }
 
 /// What a method gives of a collection of this kind.

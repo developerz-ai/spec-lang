@@ -5,7 +5,7 @@ use super::number::Num;
 use super::{Code, Op, Ran, Stop};
 use crate::interp::Interp;
 use crate::value::Value;
-use spec_lang_ir::{Expr, ExprId, LabelSet, Name, Program, Shapes, Ty};
+use spec_lang_ir::{Expr, LabelSet, Name, Program, Shapes, Ty};
 use spec_lang_types::{Labels, Type, Typed};
 use std::rc::Rc;
 
@@ -128,8 +128,9 @@ pub(super) struct Maker<'p> {
     owed: u64,
     /// How many of the closures so far can fail.
     fails: u32,
-    /// The last expression that is left to the tree.
-    pub(super) tree: ExprId,
+    /// Whether something came that has no closure. Then the whole body is the tree's: what a part of it binds, others
+    /// read.
+    is_the_trees: bool,
 }
 
 impl<'p> Maker<'p> {
@@ -147,12 +148,20 @@ impl<'p> Maker<'p> {
             need: 0,
             owed: 0,
             fails: 0,
-            tree: ExprId::NONE,
+            is_the_trees: false,
         }
     }
 
-    pub(super) fn code(self, args: Vec<(usize, Check)>, body: Branch<Value>, result: Option<Check>) -> Code {
-        Code { args, pre: Vec::new(), body, result, post: (0, Vec::new()), size: self.size, need: self.need }
+    /// `None` where not all of it has closures.
+    pub(super) fn code(self, args: Vec<(usize, Check)>, body: Branch<Value>, result: Option<Check>) -> Option<Code> {
+        let (pre, post, size, need) = (Vec::new(), (0, Vec::new()), self.size, self.need);
+        (!self.is_the_trees).then_some(Code { args, pre, body, result, post, size, need })
+    }
+
+    /// Where a form stands that has no closure.
+    pub(super) fn leaves<T>(&mut self) -> Op<T> {
+        self.is_the_trees = true;
+        Box::new(|_| Err(Stop::Trouble))
     }
 
     /// A place for a local that is bound here.
@@ -173,23 +182,13 @@ impl<'p> Maker<'p> {
         self.names.iter().rev().find(|(n, _)| *n == name).map(|(_, slot)| *slot)
     }
 
-    /// The locals as the tree has them: names and places, in the order they were bound.
-    pub(super) fn locals(&self) -> Rc<[(Name, usize)]> {
-        self.names.as_slice().into()
+    /// The locals that are there: names and places, in the order they were bound.
+    pub(super) fn locals(&self) -> &[(Name, usize)] {
+        &self.names
     }
 
     pub(super) fn scope(&self) -> Scope {
         Scope { names: self.names.len(), next: self.next }
-    }
-
-    /// How it stands, for [`Self::back`]: before something that may turn out to be left to the tree.
-    pub(super) fn now(&self) -> (Scope, u32, u64, u32) {
-        (self.scope(), self.level, self.owed, self.fails)
-    }
-
-    pub(super) fn back(&mut self, (scope, level, owed, fails): (Scope, u32, u64, u32)) {
-        self.leave(scope);
-        (self.level, self.owed, self.fails) = (level, owed, fails);
     }
 
     pub(super) fn fails(&self) -> u32 {
@@ -242,10 +241,6 @@ impl<'p> Maker<'p> {
     /// The closures of `e`, for whoever takes a `T`.
     pub(super) fn get<T: Held>(&mut self, e: &'p Expr) -> Op<T> {
         T::op(self.expr(e))
-    }
-
-    pub(super) fn is_left_to_the_tree(&self, e: &Expr) -> bool {
-        self.tree == e.id
     }
 
     pub(super) fn is_int(&self, e: &Expr) -> bool {

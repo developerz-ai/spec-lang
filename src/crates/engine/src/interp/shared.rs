@@ -10,6 +10,7 @@ use super::recall::{closed, quiet};
 use crate::machine::Installed;
 use crate::value::{RangeValue, Value};
 use spec_lang_ir::{ConstId, HandlerId, PretendId, Program};
+use spec_lang_types::Typed;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -70,8 +71,8 @@ impl Shared {
         self.known().begins = Some(begins);
     }
 
-    pub(super) fn lookers(&self, p: &Program) -> Lookers {
-        let find = || Lookers { closed: closed(p).into(), quiet: quiet(p).into() };
+    pub(super) fn lookers(&self, p: &Program, typed: &Typed) -> Lookers {
+        let find = || Lookers { closed: closed(p, typed).into(), quiet: quiet(p, typed).into() };
         self.known().lookers.get_or_insert_with(find).clone()
     }
 

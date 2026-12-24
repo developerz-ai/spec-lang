@@ -2,6 +2,7 @@
 //! (`docs/idea/28-standard-library.md`).
 
 use super::{Env, runtime};
+use crate::display::show;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::stdlib::word_of;
@@ -99,7 +100,7 @@ fn words(op: BinOp, a: &Value, b: &Value, span: Span, told: impl Fn(&Value) -> S
 }
 
 /// The value of a literal with a prefix.
-pub(super) fn literal(l: &Lit) -> Value {
+pub(crate) fn literal(l: &Lit) -> Value {
     match l {
         Lit::Bytes(bytes) => Value::Bytes(bytes.as_slice().into()),
         Lit::Date(d) => Value::Date(*d),
@@ -111,7 +112,7 @@ pub(super) fn literal(l: &Lit) -> Value {
 impl Interp<'_> {
     /// `5`, `0.5`, `10ms`, `19.99USD`: a value of the type that its place made of it. In a body of core, which has none,
     /// the suffix says it.
-    pub(super) fn number(&mut self, e: &Expr, n: &Num) -> Halted<Value> {
+    pub(crate) fn number(&mut self, e: &Expr, n: &Num) -> Halted<Value> {
         let span = e.span;
         match (self.typed.ty(e), &n.suffix) {
             (Some(Type::Decimal(scale, unit)), _) => Ok(with_unit(decimal(n.ratio(), scale.digits(unit), span)?, unit)),
@@ -257,12 +258,16 @@ impl Interp<'_> {
         std::mem::discriminant(x) == std::mem::discriminant(y) && u == v
     }
 
-    /// `lo..=hi` over numbers that are no plain `Int`.
-    pub(super) fn range(&mut self, lo: Value, hi: Value, inclusive: bool, span: Span) -> Halted<Value> {
-        if self.one_kind(&lo, &hi) {
-            Ok(Value::Range(Rc::new(RangeValue { lo, hi, inclusive })))
-        } else {
-            Err(self.not_one_kind(&lo, &hi, span))
+    /// `lo..=hi`.
+    pub(crate) fn range(&mut self, lo: Value, hi: Value, inclusive: bool, span: Span) -> Halted<Value> {
+        match (&lo, &hi) {
+            (Value::Int(_), Value::Int(_)) => Ok(Value::Range(Rc::new(RangeValue { lo, hi, inclusive }))),
+            (a, b) if !a.is_measure() || !b.is_measure() => {
+                let [a, b] = [a, b].map(|v| show(self.prog, v));
+                Err(runtime(span, format!("a range needs Int bounds, found {a} and {b}")))
+            }
+            (a, b) if self.one_kind(a, b) => Ok(Value::Range(Rc::new(RangeValue { lo, hi, inclusive }))),
+            (a, b) => Err(self.not_one_kind(a, b, span)),
         }
     }
 
@@ -297,7 +302,7 @@ impl Interp<'_> {
     }
 
     /// `u8(n)`: `n` fits, or the claim is broken.
-    pub(super) fn word(&mut self, w: Word, args: Vec<Option<Value>>, span: Span) -> Halted<Value> {
+    pub(crate) fn word(&mut self, w: Word, args: Vec<Option<Value>>, span: Span) -> Halted<Value> {
         match args.as_slice() {
             [Some(Value::Int(n))] => self.fitting(w, *n, span),
             _ => Err(Halt::unsupported(span, "a conversion of no Int to a machine word")),
@@ -305,7 +310,7 @@ impl Interp<'_> {
     }
 
     /// `u8.wrap(n)`, `u32.of_bytes(b, e)`.
-    pub(super) fn on_type(&mut self, w: Word, op: OnType, args: Vec<Option<Value>>, span: Span) -> Halted<Value> {
+    pub(crate) fn on_type(&mut self, w: Word, op: OnType, args: Vec<Option<Value>>, span: Span) -> Halted<Value> {
         match (op, args.as_slice()) {
             (OnType::Wrap, [Some(Value::Int(n))]) => Ok(Value::Word(w, w.wrap(*n))),
             (OnType::OfBytes, [Some(Value::Bytes(b)), Some(e)]) => match self.little(e) {

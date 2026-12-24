@@ -1,12 +1,14 @@
-//! Expressions as closures. What is not here the tree evaluates where it stands ([`Maker::tree`]).
+//! Expressions as closures. Where one is not here, the whole body is the tree's ([`Maker::leaves`]).
 
 use super::make::{Branch, Held, Made, Maker};
 use super::number::{Num, compared, holds};
 use super::{Op, Ran, Stop, ran};
 use crate::display::interpolate;
-use crate::eval::Env;
+use crate::error::Halt;
+use crate::eval::{Env, literal};
 use crate::interp::Interp;
-use crate::value::{RangeValue, Value};
+use crate::value::{Closure, Failure, RangeValue, Value};
+use spec_lang_ir::num::Num as Written;
 use spec_lang_ir::*;
 use spec_lang_types::{ElseKind, Member, Type};
 use std::cell::OnceCell;
@@ -96,13 +98,11 @@ fn choice<T: 'static>(cond: Op<bool>, mut then: Branch<T>, mut els: Branch<T>, b
 
 impl<'p> Maker<'p> {
     pub(super) fn expr(&mut self, e: &'p Expr) -> Made {
-        let before = self.now();
         self.owes(1);
-        if let Some(made) = self.deeper(|m| m.kind(e)) {
-            return self.paid(e, made);
+        match self.deeper(|m| m.kind(e)) {
+            Some(made) => self.paid(e, made),
+            None => Made::Value(self.leaves()),
         }
-        self.back(before);
-        self.tree(e)
     }
 
     /// What is made of whole texts and collections is paid by its size, as in the tree. No other type has any.
@@ -121,7 +121,7 @@ impl<'p> Maker<'p> {
         }))
     }
 
-    /// `None` of a form that is left to the tree.
+    /// `None` of a form that has no closure.
     fn kind(&mut self, e: &'p Expr) -> Option<Made> {
         let here = self.level;
         Some(match &e.kind {
@@ -131,7 +131,10 @@ impl<'p> Maker<'p> {
                 Made::Bool(Box::new(move |_| Ok(b)))
             }
             ExprKind::Int(n) if matches!(self.typed.ty(e), None | Some(Type::Int(_))) => Made::Int(Num::Is(*n)),
+            ExprKind::Int(n) => self.number(e, Written::from(*n)),
+            ExprKind::Num(n) => self.number(e, n.clone()),
             ExprKind::Text(t) => is(Value::text(t)),
+            ExprKind::Lit(l) => is(literal(l)),
             ExprKind::Variant { ty, tag } => is(Value::Variant(*ty, *tag, self.nothing.clone())),
             ExprKind::Local(name) => {
                 let slot = self.place(*name)?;
@@ -189,7 +192,7 @@ impl<'p> Maker<'p> {
                 })
             }
             ExprKind::With { recv, fields } => return self.with(e, recv, fields),
-            ExprKind::Is { value, pattern, .. } if self.has_patterns(pattern) => {
+            ExprKind::Is { value, pattern, .. } => {
                 let v = self.get::<Value>(value);
                 let steps = self.so_far();
                 let pattern = self.pattern(pattern);
@@ -257,6 +260,15 @@ impl<'p> Maker<'p> {
                     Ok(Value::Range(Rc::new(RangeValue { lo, hi, inclusive })))
                 }))
             }
+            ExprKind::Range { lo, hi, inclusive } => {
+                let (lo, hi, inclusive) = (self.get::<Value>(lo), self.get::<Value>(hi), *inclusive);
+                let (steps, span) = (self.owes_all(), e.span);
+                Made::Value(Box::new(move |it| {
+                    let (lo, hi) = (lo(it)?, hi(it)?);
+                    it.charge(steps)?;
+                    ran(it.range(lo, hi, inclusive, span))
+                }))
+            }
             ExprKind::Tuple(xs) => {
                 let xs = self.all(xs);
                 Made::Value(Box::new(move |it| Ok(Value::Tuple(parts(it, &xs)?))))
@@ -300,7 +312,7 @@ impl<'p> Maker<'p> {
                     Value::made(self.otherwise(value, fallback, kind))
                 }
             }
-            ExprKind::Match { scrutinee, arms } if arms.iter().all(|arm| self.has_patterns(&arm.pattern)) => {
+            ExprKind::Match { scrutinee, arms } => {
                 if self.is_int(e) {
                     i128::made(self.arms(scrutinee, arms))
                 } else if self.is_bool(e) {
@@ -313,8 +325,51 @@ impl<'p> Maker<'p> {
                 let run = self.block(b);
                 self.held(e, move |it| if run(it)? { Ok(it.take_gave()) } else { Ok(Value::Unit) })
             }
+            ExprKind::Premise(x) => {
+                let (x, after) = (self.get::<bool>(x), self.so_far());
+                Made::Bool(Box::new(move |it| Ok(caught(it, &x, after)?.unwrap_or(false))))
+            }
+            ExprKind::TryCall(x) => {
+                let (x, after) = (self.get::<Value>(x), self.so_far());
+                Made::Value(Box::new(move |it| {
+                    let result = caught(it, &x, after)?.map_err(Halt::Fail);
+                    it.reply(&result).ok_or(Stop::Trouble)
+                }))
+            }
+            ExprKind::Fail(f) => return self.fail(f),
+            ExprKind::Lambda(id) => {
+                let (lambda, locals) = (*id, self.locals().to_vec());
+                Made::Value(Box::new(move |it| {
+                    let captured = locals.iter().map(|(name, slot)| (*name, it.local(*slot).clone())).collect();
+                    let (targs, olds) = (Vec::new(), Vec::new());
+                    Ok(Value::Func(Rc::new(Closure { lambda, captured: Rc::new(captured), targs, olds })))
+                }))
+            }
             _ => return None,
         })
+    }
+
+    /// A number that is no plain `Int`.
+    fn number(&mut self, e: &Expr, n: Written) -> Made {
+        let (steps, at) = (self.owes_all(), shell(e));
+        self.held(e, move |it| {
+            it.charge(steps)?;
+            ran(it.number(&at, &n))
+        })
+    }
+
+    /// `fail Taken(n)`.
+    fn fail(&mut self, f: &'p spec_lang_ir::Failure) -> Option<Made> {
+        let data = match f.error.ty.map(|t| &self.prog.ty(t).def) {
+            Some(TypeDef::Record(fields)) if !f.args.is_empty() => self.fields(fields, &[], &f.args)?,
+            _ => self.given(vec![None; f.args.len()], &f.args)?.together(),
+        };
+        let (steps, name, ty) = (self.owes_all(), f.error.name.clone(), f.error.ty);
+        Some(Made::Value(Box::new(move |it| {
+            let data = data(it)?.to_vec();
+            it.charge(steps)?;
+            Err(Stop::Fail(Rc::new(Failure { name: name.clone(), ty, data })))
+        })))
     }
 
     /// What `op` gives, which is the value of `e`.
@@ -347,16 +402,6 @@ impl<'p> Maker<'p> {
 
     pub(super) fn all(&mut self, xs: &'p [Expr]) -> Vec<Op<Value>> {
         xs.iter().map(|x| self.get(x)).collect()
-    }
-
-    /// Evaluates `e` by the tree, among the locals as they are.
-    pub(super) fn tree(&mut self, e: &'p Expr) -> Made {
-        let (locals, steps, here, own) = (self.locals(), self.owes_all(), self.level, e.clone());
-        self.tree = e.id;
-        self.held(e, move |it| {
-            it.charge(steps)?;
-            it.among(&locals, here, |it, env| it.eval(env, &own))
-        })
     }
 
     /// Where `e` stands, if it is a local or a field of one. Its steps are owed then.
@@ -438,27 +483,13 @@ impl<'p> Maker<'p> {
         let after = self.so_far();
         let fallback = self.apart(|m| m.get::<T>(fallback));
         let option = self.prog.option_type;
-        Box::new(move |it| {
-            let at = it.slots.len();
-            match v(it) {
-                Ok(v) => {
-                    it.charge(after)?;
-                    match v {
-                        Value::Variant(t, SOME_TAG, xs) if t == option && kind == ElseKind::Unwrap => {
-                            T::of(xs.first().cloned().unwrap_or(Value::Unit))
-                        }
-                        Value::Variant(t, NONE_TAG, _) if t == option && kind != ElseKind::Handle => fallback.run(it),
-                        v => T::of(v),
-                    }
-                }
-                Err(Stop::Fail(_)) => {
-                    // The arguments of calls that did not come to be made.
-                    it.slots.truncate(at);
-                    it.missed = None;
-                    fallback.run(it)
-                }
-                Err(Stop::Trouble) => Err(Stop::Trouble),
+        Box::new(move |it| match caught(it, &v, after)? {
+            Ok(Value::Variant(t, SOME_TAG, xs)) if t == option && kind == ElseKind::Unwrap => {
+                T::of(xs.first().cloned().unwrap_or(Value::Unit))
             }
+            Ok(Value::Variant(t, NONE_TAG, _)) if t == option && kind != ElseKind::Handle => fallback.run(it),
+            Ok(v) => T::of(v),
+            Err(_) => fallback.run(it),
         })
     }
 
@@ -548,10 +579,8 @@ impl<'p> Maker<'p> {
         })
     }
 
-    /// `f(a, b)`, `Row(a, b: c)`, `Some(a)`. Every argument is evaluated in the order in which it is written, and what
-    /// is left out after them.
+    /// `f(a, b)`, `Row(a, b: c)`, `Some(a)`, `u8(n)`.
     fn call(&mut self, e: &'p Expr, callee: Callee, targs: &[TyArg], args: &'p Args) -> Option<Made> {
-        let lends = args.iter().flatten().any(|x| matches!(x.kind, ExprKind::Borrow { mutable: true, .. }));
         let none = Env::default();
         let targs = match callee {
             _ if !targs.is_empty() => none.args(targs),
@@ -562,21 +591,63 @@ impl<'p> Maker<'p> {
             },
         };
         let prog = self.prog;
-        let (defaults, fields): (Vec<Option<&'p Expr>>, &'p [Field]) = match callee {
+        let made = match callee {
             Callee::Fn(f) if targs.is_empty() => {
-                (prog.func(f).params.iter().map(|p| p.default.as_ref()).collect(), &[])
+                let defaults = prog.func(f).params.iter().map(|p| p.default.as_ref()).collect();
+                let given = self.given(defaults, args)?;
+                let level = self.level;
+                let is_sure = self.typed.fails.get(&DeclRef::Fn(f)).is_none_or(|fails| fails.is_empty());
+                let steps = if is_sure { 0 } else { self.owes_all() };
+                return Some(self.held(e, move |it| {
+                    let at = given.places(it)?;
+                    it.charge(steps)?;
+                    match it.call_code(f, at, level) {
+                        // Its steps are not spent.
+                        Err(Stop::Fail(_)) if is_sure => Err(Stop::Trouble),
+                        gave => gave,
+                    }
+                }));
             }
-            Callee::Variant(t, _) if t == prog.option_type => (vec![None; args.len()], &[]),
-            Callee::Record(t) | Callee::Variant(t, _) => {
-                let fields = match (&prog.ty(t).def, callee) {
-                    (TypeDef::Record(fields), Callee::Record(_)) => fields.as_slice(),
-                    (TypeDef::Sum(variants), Callee::Variant(_, tag)) => variants.get(tag as usize)?.fields.as_slice(),
-                    _ => return None,
-                };
-                (fields.iter().map(|f| f.default.as_ref()).collect(), fields)
+            Callee::Word(_) | Callee::OnType(..) => {
+                let given = self.given(vec![None; args.len()], args)?;
+                let (steps, span) = (self.owes_all(), e.span);
+                return Some(self.held(e, move |it| {
+                    let at = given.places(it)?;
+                    it.charge(steps)?;
+                    let args = it.slots.drain(at..).map(Some).collect();
+                    ran(match callee {
+                        Callee::Word(word) => it.word(word, args, span),
+                        Callee::OnType(word, op) => it.on_type(word, op, args, span),
+                        _ => return Err(Stop::Trouble),
+                    })
+                }));
             }
+            Callee::Variant(t, _) if t == prog.option_type => self.given(vec![None; args.len()], args)?.together(),
+            // Its parts have to come to its size too.
+            Callee::Record(t) if prog.layout_of(t).is_some() => return None,
+            Callee::Record(t) | Callee::Variant(t, _) => match (&prog.ty(t).def, callee) {
+                (TypeDef::Record(fields), Callee::Record(_)) => self.fields(fields, &targs, args)?,
+                (TypeDef::Sum(variants), Callee::Variant(_, tag)) => {
+                    self.fields(&variants.get(tag as usize)?.fields, &targs, args)?
+                }
+                _ => return None,
+            },
             _ => return None,
         };
+        Some(Made::Value(Box::new(move |it| {
+            let made = made(it)?;
+            match callee {
+                Callee::Record(t) => Ok(Value::Record(t, made)),
+                Callee::Variant(t, tag) => Ok(Value::Variant(t, tag, made)),
+                _ => Err(Stop::Trouble),
+            }
+        })))
+    }
+
+    /// The values that `args` give, `defaults` those of what is left out. Each is evaluated in the order in which it is
+    /// written, and what is left out after them.
+    fn given(&mut self, defaults: Vec<Option<&'p Expr>>, args: &'p Args) -> Option<Given> {
+        let lends = args.iter().flatten().any(|x| matches!(x.kind, ExprKind::Borrow { mutable: true, .. }));
         let is_whole = args.iter().zip(&defaults).all(|(arg, default)| match (arg, default) {
             (Some(_), _) => true,
             // One that looks at an argument before it is left to the tree.
@@ -587,52 +658,41 @@ impl<'p> Maker<'p> {
             return None;
         }
         let count = args.len();
-        let mut given: Vec<(usize, Op<Value>)> = Vec::with_capacity(count);
+        let mut ops: Vec<(usize, Op<Value>)> = Vec::with_capacity(count);
         for i in args.written().iter().map(|i| *i as usize) {
             if let Some(x) = args[i].as_ref() {
-                given.push((i, self.get(x)));
+                ops.push((i, self.get(x)));
             }
         }
         let fails = self.fails();
         for (i, default) in defaults.into_iter().enumerate().filter(|(i, _)| args[*i].is_none()) {
-            given.extend(default.map(|x| (i, self.get(x))));
+            ops.extend(default.map(|x| (i, self.get(x))));
         }
+        let are_written = ops.iter().enumerate().all(|(n, (i, _))| n == *i);
+        Some(Given { ops, count, are_written, defaults_fail: self.fails() != fails })
+    }
+
+    /// The values of `fields`, each asked whether it is of its type.
+    fn fields(&mut self, fields: &'p [Field], targs: &[TyArg], args: &'p Args) -> Option<Op<Rc<[Value]>>> {
+        let given = self.given(fields.iter().map(|f| f.default.as_ref()).collect(), args)?;
         // What is asked of the fields before it comes first, and takes steps.
-        if self.fails() != fails && !fields.is_empty() {
+        if given.defaults_fail {
             return None;
-        }
-        let level = self.level;
-        if let Callee::Fn(f) = callee {
-            let is_sure = self.typed.fails.get(&DeclRef::Fn(f)).is_none_or(|fails| fails.is_empty());
-            let steps = if is_sure { 0 } else { self.owes_all() };
-            return Some(self.held(e, move |it| {
-                let at = arguments(it, &given, count)?;
-                it.charge(steps)?;
-                match it.call_code(f, at, level) {
-                    // Its steps are not spent.
-                    Err(Stop::Fail(_)) if is_sure => Err(Stop::Trouble),
-                    gave => gave,
-                }
-            }));
         }
         let mut checks = Vec::new();
         for (i, field) in fields.iter().enumerate() {
-            let check = self.check(&field.ty.subst(&targs), LabelSet::of(&field.labels));
+            let check = self.check(&field.ty.subst(targs), LabelSet::of(&field.labels));
             checks.extend(check.map(|check| (i, check)));
         }
-        Some(Made::Value(Box::new(move |it| {
-            let at = arguments(it, &given, count)?;
+        let level = self.level;
+        Some(Box::new(move |it| {
+            let at = given.places(it)?;
             for (i, check) in &checks {
                 let v = it.slots[at + i].clone();
                 check.ask(it, &v, level)?;
             }
-            let made: Rc<[Value]> = it.slots.drain(at..).collect();
-            match callee {
-                Callee::Record(t) => Ok(Value::Record(t, made)),
-                Callee::Variant(t, tag) => Ok(Value::Variant(t, tag, made)),
-                _ => Err(Stop::Trouble),
-            }
-        })))
+            Ok(it.slots.drain(at..).collect())
+        }))
     }
 
     /// Whether `e` names no local that is not its own.
@@ -646,6 +706,10 @@ impl<'p> Maker<'p> {
     fn with(&mut self, e: &'p Expr, recv: &'p Expr, fields: &'p [(Name, Expr)]) -> Option<Made> {
         let Some(Type::Named(ty, targs)) = self.typed.ty(e) else { return None };
         let TypeDef::Record(declared) = &self.prog.ty(*ty).def else { return None };
+        // Its parts have to come to its size too.
+        if self.prog.layout_of(*ty).is_some() {
+            return None;
+        }
         let places: Vec<usize> =
             fields.iter().map(|(name, _)| declared.iter().position(|f| f.name == *name)).collect::<Option<_>>()?;
         let targs = Env::default().found(targs);
@@ -719,47 +783,67 @@ fn parts(it: &mut Interp<'_>, xs: &[Op<Value>]) -> Ran<Rc<[Value]>> {
     Ok(it.slots.drain(at..).collect())
 }
 
-/// Evaluates arguments into the places from the first free one on, which it gives.
-fn arguments(it: &mut Interp<'_>, given: &[(usize, Op<Value>)], count: usize) -> Ran<usize> {
+/// What `op` gives, or the failure that it ends with. `after` are the steps it owes when it has ended well.
+fn caught<T>(it: &mut Interp<'_>, op: &Op<T>, after: u64) -> Ran<Result<T, Rc<Failure>>> {
     let at = it.slots.len();
-    if given.iter().enumerate().all(|(n, (i, _))| n == *i) {
-        for (_, x) in given {
-            let v = x(it)?;
-            it.slots.push(v);
+    match op(it) {
+        Ok(v) => {
+            it.charge(after)?;
+            Ok(Ok(v))
         }
-        return Ok(at);
+        Err(Stop::Fail(f)) => {
+            // The arguments of calls that did not come to be made.
+            it.slots.truncate(at);
+            it.missed = None;
+            Ok(Err(f))
+        }
+        Err(Stop::Trouble) => Err(Stop::Trouble),
     }
-    it.slots.resize(at + count, Value::Unit);
-    for (i, x) in given {
-        let v = x(it)?;
-        it.slots[at + i] = v;
+}
+
+/// The arguments of a call, by the places of the parameters and in the order in which they are evaluated.
+struct Given {
+    ops: Vec<(usize, Op<Value>)>,
+    count: usize,
+    /// Whether that is the order of the parameters.
+    are_written: bool,
+    defaults_fail: bool,
+}
+
+impl Given {
+    /// Evaluates them into the places from the first free one on, which it gives.
+    fn places(&self, it: &mut Interp<'_>) -> Ran<usize> {
+        let at = it.slots.len();
+        if self.are_written {
+            for (_, x) in &self.ops {
+                let v = x(it)?;
+                it.slots.push(v);
+            }
+            return Ok(at);
+        }
+        it.slots.resize(at + self.count, Value::Unit);
+        for (i, x) in &self.ops {
+            let v = x(it)?;
+            it.slots[at + i] = v;
+        }
+        Ok(at)
     }
-    Ok(at)
+
+    /// All of them as they are.
+    fn together(self) -> Op<Rc<[Value]>> {
+        Box::new(move |it| {
+            let at = self.places(it)?;
+            Ok(it.slots.drain(at..).collect())
+        })
+    }
+}
+
+/// The expression `e` for who asks of it where it stands and what type it has.
+pub(super) fn shell(e: &Expr) -> Expr {
+    Expr { id: e.id, kind: ExprKind::Unit, span: e.span }
 }
 
 impl Interp<'_> {
-    /// `run` by the tree, among the locals of the code that runs, whose names and places are `locals`.
-    pub(super) fn among<T>(
-        &mut self,
-        locals: &[(Name, usize)],
-        level: u32,
-        run: impl FnOnce(&mut Self, &mut Env) -> crate::error::Halted<T>,
-    ) -> Ran<T> {
-        let mut room = self.rooms.pop().unwrap_or_default();
-        for (name, slot) in locals {
-            let at = self.base + slot;
-            room.push((*name, std::mem::replace(&mut self.slots[at], Value::Unit)));
-        }
-        let mut env = Env::for_call(Vec::new(), room);
-        let gave = self.aloud(level, |it| run(it, &mut env));
-        let mut room = env.into_vars();
-        for ((_, slot), (_, v)) in locals.iter().zip(room.drain(..)) {
-            self.set(*slot, v);
-        }
-        self.rooms.push(room);
-        gave
-    }
-
     pub(super) fn take_gave(&mut self) -> Value {
         std::mem::replace(&mut self.gave, Value::Unit)
     }

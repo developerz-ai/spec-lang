@@ -308,14 +308,29 @@ fn undecided(law: &Law<'_>) -> Diag {
 /// How the check of a law ends on runs that break it: with those, shrunk. `how` says which trace it is, `from` how many
 /// calls it had when it was found.
 fn broken(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, how: String, from: usize) -> Ended {
-    let Some(first) = judge(ctx, law, &runs.places(), &others) else { return Ended::pass(None) };
+    let Some(first) = judge(ctx, law, &runs.places(), &others) else {
+        return Ended::stopped(two_answers(ctx, law, &how));
+    };
     let (runs, broke) = shrink(ctx, law, runs, &others, first);
     shown(ctx, law, runs, others, &broke, how, from)
 }
 
+/// Of a run that broke the law, and holds when it is made again: nothing is known of the law then, and least of all that
+/// it holds.
+fn two_answers(ctx: &Ctx<'_>, law: &Law<'_>, how: &str) -> Diag {
+    let info = &law.decl.info;
+    let what =
+        format!("law {} is false on {how}, and holds when that is run again, a bug of the interpreter", info.name);
+    Diag::error("E-RUNTIME", law.decl.body.span, what)
+        .with_note("one run has one answer, whatever the program is: please report it with the program")
+        .in_decl(&ctx.prog.qualified(info))
+}
+
 /// How it ends on a run that nobody will read: in a few words, with the run as it was drawn.
 fn as_drawn(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, how: String, from: usize) -> Ended {
-    let Some(broke) = judge(ctx, law, &runs.places(), &others) else { return Ended::pass(None) };
+    let Some(broke) = judge(ctx, law, &runs.places(), &others) else {
+        return Ended::stopped(two_answers(ctx, law, &how));
+    };
     let info = &law.decl.info;
     let d = Diag::new(Severity::Failure, "F-LAW", format!("law {} is false on {how}", info.name));
     let d = d.with_span(law.decl.body.span).in_decl(&ctx.prog.qualified(info));
@@ -597,6 +612,7 @@ pub(crate) fn first_records(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Status;
     use spec_lang_types::Checked;
     use spec_lang_world::Config;
 
@@ -657,6 +673,25 @@ mod tests {
             broke += found.iter().filter(|b| b.as_ref().is_some_and(|(at, _)| *at > 0)).count();
         }
         assert!(held > 300 && broke > 300, "{held} traces held and {broke} broke after a step");
+    }
+
+    /// A run that broke the law is made again to be shown. One that holds then is never a pass.
+    #[test]
+    fn a_law_that_holds_when_it_is_asked_again_is_a_fault_of_the_toolchain() {
+        let p = program("law l(t: Trace[up]) = t.states.all(it.n < 1_000_000);");
+        let law = Law::new(&p.prog, LawId(0)).unwrap();
+        let ctx = Ctx::new(&p, Config::default());
+        for end in [broken, as_drawn] {
+            let mut t = one_trace(&ctx, &law, 0).unwrap();
+            let ended = end(&ctx, &law, t.runs, t.sets.swap_remove(0), "trace 0 of 200".into(), 40);
+            let d = ended.diag.unwrap();
+            assert_eq!((ended.status, d.code), (Status::Fail, "E-RUNTIME"));
+            assert!(
+                d.message.contains("trace 0 of 200") && d.message.contains("a bug of the interpreter"),
+                "{}",
+                d.message
+            );
+        }
     }
 
     /// The laws the form leaves out are left out for a reason.

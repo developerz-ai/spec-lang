@@ -18,7 +18,7 @@ use crate::display::{interpolate, show};
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::machine::Frame;
-use crate::value::{Closure, Failure, RangeValue, Value};
+use crate::value::{Closure, Failure, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::Num;
 use spec_lang_ir::{Arg, Expr, ExprKind, InterpPart, LambdaBody, NONE_TAG, SOME_TAG};
@@ -30,7 +30,7 @@ use std::rc::Rc;
 pub use env::Env;
 pub(crate) use env::Room;
 pub(crate) use items::MOST;
-pub(crate) use number::{decimal, exact, with_unit};
+pub(crate) use number::{decimal, exact, literal, with_unit};
 pub use place::Key;
 pub(crate) use place::{mutated, part, part_mut, put, within_type};
 pub use stmt::Flow;
@@ -150,16 +150,7 @@ impl Interp<'_> {
             ExprKind::Range { lo, hi, inclusive } => {
                 let lo = self.eval(env, lo)?;
                 let hi = self.eval(env, hi)?;
-                match (&lo, &hi) {
-                    (Value::Int(_), Value::Int(_)) => {
-                        Ok(Value::Range(Rc::new(RangeValue { lo, hi, inclusive: *inclusive })))
-                    }
-                    (a, b) if a.is_measure() && b.is_measure() => self.range(lo, hi, *inclusive, e.span),
-                    (a, b) => Err(runtime(
-                        e.span,
-                        format!("a range needs Int bounds, found {} and {}", show(self.prog, a), show(self.prog, b)),
-                    )),
-                }
+                self.range(lo, hi, *inclusive, e.span)
             }
             ExprKind::Around { x, by } => self.around(env, x, by, e.span),
             ExprKind::Tuple(xs) => Ok(Value::Tuple(self.parts(env, xs)?)),

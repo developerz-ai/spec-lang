@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { ROOT, treeFiles } from "../lib/files.ts";
@@ -277,12 +277,14 @@ describe("a leg in parts", () => {
 const testedBy = (l: Leg): string[] => l.run.filter((r) => r.includes("nextest")).flatMap((r) => r.match(/(?<=-p spec-lang-)\S+/g) ?? []);
 
 describe("the crates", () => {
-  it("are tested by one leg each, but for the runtimes of the printers", () => {
-    expect(
-      LEGS.filter((l) => l.name !== "rust-runtimes")
-        .flatMap(testedBy)
-        .sort(),
-    ).toEqual(CRATES);
+  it("are tested by one leg each, but for a test program with a leg of its own, which the other leaves out", () => {
+    const all = LEGS.filter((l) => l.tests?.only === undefined);
+    expect(all.flatMap(testedBy).sort()).toEqual(CRATES);
+    const has = (crate: string, program?: string) => existsSync(join(ROOT, `src/crates/${crate}/tests/${program}.rs`));
+    const pairs = (which: "only" | "but") =>
+      LEGS.flatMap(({ tests: t }) => (t?.crates ?? []).filter((c) => has(c, t?.[which])).map((c) => `${c} ${t?.[which]}`));
+    expect(pairs("only").sort()).toEqual(["emit-cpp runtime", "emit-rust runtime", "testing closures"]);
+    expect(pairs("but").sort()).toEqual(pairs("only").sort());
   });
 
   it("know what they are built from, of their tests too", () => {
@@ -306,19 +308,18 @@ describe("the crates", () => {
     const files = treeFiles();
     const texts = files.filter((f) => /\.(slg|json|md)$/.test(f) && !f.startsWith("src/crates/") && !f.endsWith("README.md"));
     const inside = (path: string) => texts.filter((f) => f === path || (f.startsWith(`${path.replace(/\/$/, "")}/`) && f.endsWith(".slg")));
-    /** By crate: what its sources call by a path from the repository's root, `"../../../pocs/todo-app/src"`. */
-    const opened = new Map(CRATES.map((crate) => [crate, new Set<string>()]));
-    for (const source of files.filter((f) => f.endsWith(".rs"))) {
-      const crate = opened.get(/^src\/crates\/([^/]+)\//.exec(source)?.[1] ?? "");
-      const paths = readFileSync(join(ROOT, source), "utf8").matchAll(/"(?:\.\.\/)*((?:src|docs|pocs|libs)\/[\w./-]+)"/g);
-      for (const [, path = ""] of crate ? paths : []) for (const f of inside(path)) crate?.add(f);
-    }
-    expect(opened.get("cli")).toContain("pocs/chess/src/chess/board.slg");
+    /** What a source of a crate calls by a path from the repository's root, `"../../../pocs/todo-app/src"`. */
+    const opened = files.flatMap((source) => {
+      const [, crate, program] = /^src\/crates\/([^/]+)\/(?:tests\/([^/]+)|.*)\.rs$/.exec(source) ?? [];
+      const paths = crate ? readFileSync(join(ROOT, source), "utf8").matchAll(/"(?:\.\.\/)*((?:src|docs|pocs|libs)\/[\w./-]+)"/g) : [];
+      return [...paths].map(([, path = ""]) => ({ crate, program, files: inside(path) }));
+    });
+    expect(opened.filter((o) => o.crate === "cli").flatMap((o) => o.files)).toContain("pocs/chess/src/chess/board.slg");
     // Those of the runtimes read no program: `testedBy` says the crates, not that it is one of their test programs.
-    for (const l of LEGS.filter((l) => testedBy(l).length > 0 && !l.tests?.runtime)) {
+    for (const l of LEGS.filter((l) => testedBy(l).length > 0 && l.tests?.only !== "runtime")) {
       const named = new Set(matching(reads(l), texts));
-      const missed = testedBy(l).flatMap((crate) => [...(opened.get(crate) ?? [])].filter((f) => !named.has(f)));
-      expect([l.name, ...new Set(missed)]).toEqual([l.name]);
+      const own = opened.filter((o) => testedBy(l).includes(o.crate as string) && (o.program === undefined || o.program !== l.tests?.but));
+      expect([l.name, ...new Set(own.flatMap((o) => o.files).filter((f) => !named.has(f)))]).toEqual([l.name]);
     }
   });
 

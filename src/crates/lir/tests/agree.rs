@@ -103,11 +103,7 @@ fn agrees(dir: &Path, program: &Checked, engine: &Report) {
 
 /// The LIR's checks of the same run with what its red asserts say, or why it does not take the program.
 fn lir(program: &Checked, cfg: Config) -> Result<(Statuses, BTreeMap<String, String>), Vec<Diag>> {
-    let Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests } = cfg;
-    let checks = eval::run_all(
-        &spec_lang_lir::lower(program)?,
-        eval::Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests },
-    );
+    let checks = eval::run_all(&spec_lang_lir::lower(program)?, cfg);
     for c in &checks {
         let wrong = c.diag.as_ref().filter(|d| d.message.contains("trusted"));
         assert!(wrong.is_none(), "{}: no printed program would see this: {wrong:?}", c.name);

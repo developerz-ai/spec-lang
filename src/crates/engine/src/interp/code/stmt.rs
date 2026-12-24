@@ -62,24 +62,11 @@ impl<'p> Maker<'p> {
     }
 
     fn stmt(&mut self, s: &'p Stmt) -> Said {
-        let before = self.now();
         self.owes(1);
-        if let Some(said) = self.deeper(|m| m.stmt_kind(s)) {
-            return said;
-        }
-        self.back(before);
-        let (locals, steps, here, own) = (self.locals(), self.owes_all(), self.level, s.clone());
-        let run = Box::new(move |it: &mut Interp<'_>| {
-            it.charge(steps)?;
-            match it.among(&locals, here, |it, env| it.exec(env, &own))? {
-                crate::eval::Flow::Normal => Ok(false),
-                crate::eval::Flow::Return(v) => it.gives(v),
-            }
-        });
-        Said { run, parts: true }
+        self.deeper(|m| m.stmt_kind(s)).unwrap_or_else(|| Said { run: self.leaves(), parts: true })
     }
 
-    /// `None` of a form that is left to the tree. One that binds a local never is.
+    /// `None` of a form that has no closure.
     fn stmt_kind(&mut self, s: &'p Stmt) -> Option<Said> {
         let here = self.level;
         let says = |run: Op<bool>| Some(Said { run, parts: false });
@@ -195,7 +182,7 @@ impl<'p> Maker<'p> {
                 });
                 Some(Said { run, parts: a || b })
             }
-            StmtKind::Match { scrutinee, arms } if arms.iter().all(|arm| self.has_patterns(&arm.pattern)) => {
+            StmtKind::Match { scrutinee, arms } => {
                 let v = self.get::<Value>(scrutinee);
                 let before = self.so_far();
                 let mut parts = false;
@@ -262,9 +249,7 @@ impl<'p> Maker<'p> {
                 });
                 Some(Said { run, parts })
             }
-            StmtKind::Match { .. } | StmtKind::MemberCall { .. } | StmtKind::Assert(_) | StmtKind::Expect { .. } => {
-                None
-            }
+            StmtKind::MemberCall { .. } | StmtKind::Assert(_) | StmtKind::Expect { .. } => None,
         }
     }
 

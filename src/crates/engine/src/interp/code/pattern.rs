@@ -1,4 +1,4 @@
-//! Patterns as closures. Those of failures and calls are left to the tree.
+//! Patterns as closures.
 
 use super::make::Maker;
 use super::{Ran, Stop};
@@ -10,18 +10,6 @@ use spec_lang_ir::{Field, PatArg, Pattern, TypeDef};
 pub(super) type Matches = Box<dyn Fn(&mut Interp<'_>, &Value) -> Ran<bool>>;
 
 impl<'p> Maker<'p> {
-    pub(super) fn has_patterns(&self, p: &Pattern) -> bool {
-        match p {
-            Pattern::Wild | Pattern::Bind(..) | Pattern::Value(_) => true,
-            Pattern::Variant { args, .. } | Pattern::Record { args, .. } => {
-                args.iter().all(|a| self.has_patterns(&a.pattern))
-            }
-            Pattern::Tuple(ps, _) => ps.iter().all(|p| self.has_patterns(p)),
-            Pattern::Range { lo, hi, .. } => lo.whole().is_ok() && hi.whole().is_ok(),
-            Pattern::Failure { .. } | Pattern::Call { .. } => false,
-        }
-    }
-
     /// `p`, where no steps are owed: it spends its own as it comes to them, for how far it goes hangs on the value.
     pub(super) fn pattern(&mut self, p: &'p Pattern) -> Matches {
         match p {
@@ -42,7 +30,7 @@ impl<'p> Maker<'p> {
                     TypeDef::Sum(variants) => variants.get(*tag as usize).map_or(&[][..], |v| &v.fields),
                     _ => &[],
                 };
-                let (ty, tag, args) = (*ty, *tag, self.pattern_args(declared, args));
+                let (ty, tag, args) = (*ty, *tag, self.pattern_args(|n| place_in(declared, n), args));
                 Box::new(move |it, v| match v {
                     Value::Variant(t, g, fields) if *t == ty && *g == tag => all_match(it, fields, &args),
                     _ => Ok(false),
@@ -53,7 +41,7 @@ impl<'p> Maker<'p> {
                     TypeDef::Record(fields) => fields.as_slice(),
                     _ => &[],
                 };
-                let (ty, args) = (*ty, self.pattern_args(declared, args));
+                let (ty, args) = (*ty, self.pattern_args(|n| place_in(declared, n), args));
                 Box::new(move |it, v| match v {
                     Value::Record(t, fields) if *t == ty => all_match(it, fields, &args),
                     _ => Ok(false),
@@ -68,30 +56,58 @@ impl<'p> Maker<'p> {
             }
             Pattern::Range { lo, hi, inclusive, .. } => {
                 let (Ok(lo), Ok(hi), inclusive) = (lo.whole(), hi.whole(), *inclusive) else {
-                    return Box::new(|_, _| Err(Stop::Trouble));
+                    let left = self.leaves();
+                    return Box::new(move |it, _| left(it));
                 };
                 Box::new(move |_, v| match v {
                     Value::Int(n) => Ok(lo <= *n && if inclusive { *n <= hi } else { *n < hi }),
                     _ => Err(Stop::Trouble),
                 })
             }
-            Pattern::Failure { .. } | Pattern::Call { .. } => Box::new(|_, _| Err(Stop::Trouble)),
+            Pattern::Failure { error, args, .. } => {
+                let declared = match error.ty.map(|t| &self.prog.ty(t).def) {
+                    Some(TypeDef::Record(fields)) => fields.as_slice(),
+                    _ => &[],
+                };
+                let (name, args) = (error.name.clone(), self.pattern_args(|n| place_in(declared, n), args));
+                Box::new(move |it, v| match v {
+                    Value::Failure(f) if f.name == name => all_match(it, &f.data, &args),
+                    _ => Ok(false),
+                })
+            }
+            Pattern::Call { rule, args, .. } => {
+                let params = &self.prog.rule(*rule).params;
+                let named = |n: &str| params.iter().position(|p| p.name == *n);
+                let (rule, args) = (*rule, self.pattern_args(named, args));
+                Box::new(move |it, v| match v {
+                    Value::Event(event) if event.rule() == Some(rule) => all_match(it, &event.args, &args),
+                    _ => Ok(false),
+                })
+            }
         }
     }
 
     /// Positional patterns match fields in order; named ones by name.
-    fn pattern_args(&mut self, declared: &[Field], args: &'p [PatArg]) -> Vec<(Option<usize>, Matches)> {
+    fn pattern_args(
+        &mut self,
+        named: impl Fn(&str) -> Option<usize>,
+        args: &'p [PatArg],
+    ) -> Vec<(Option<usize>, Matches)> {
         args.iter()
             .enumerate()
             .map(|(i, a)| {
                 let at = match &a.name {
-                    Some(name) => declared.iter().position(|f| f.name == **name),
+                    Some(name) => named(name),
                     None => Some(i),
                 };
                 (at, self.pattern(&a.pattern))
             })
             .collect()
     }
+}
+
+fn place_in(declared: &[Field], name: &str) -> Option<usize> {
+    declared.iter().position(|f| f.name == *name)
 }
 
 fn all_match(it: &mut Interp<'_>, fields: &[Value], args: &[(Option<usize>, Matches)]) -> Ran<bool> {

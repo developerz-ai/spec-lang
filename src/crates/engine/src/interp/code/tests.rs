@@ -1,7 +1,6 @@
 //! Closures against the tree, over every number of steps and every depth that ends a call early.
 
 use super::super::Interp;
-use super::OFTEN;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::value::Value;
@@ -157,6 +156,22 @@ fn promised(n: Int) -> Int = { let x = n * 2; return x + 1; }
 fn unanswered(n: Int) -> Int = n;
 @pre(mean([]) < n)
 fn no_answer(n: Int) -> Int = n;
+
+fn either(a: Option[Int], b: Option[Int]) -> Int = if a.is(Some(y)) then y else if b.is(Some(y)) then y * 10 else 0;
+fn blamed(a: Option[Text], n: Int) -> Text = {
+  let b = a.is(Some(y));
+  if try_call(strict(n)).is(Err(Bad(why: y))) { return y; }
+  if b or try_call(strict(n)).is(Ok(y)) and y > 1 { return "well"; }
+  return "ill";
+}
+fn tried(n: Int) -> Text = match try_call(strict(n)) { Ok(v) => "ok {v}"; Err(Bad(why)) => why; Err(_) => "else"; }
+fn taken(n: Int) -> Int = { if n > 5 { fail Taken(n, n + 1); } return n; }
+fn near(xs: List[Int], by: Int) -> List[Int] = { let off = by + 1; return xs.sort(key: x => (x - off).abs()); }
+fn written(n: Int) -> Text = "{n * 0.5} {n * 2s + 1min} {u8.wrap(n) + 200u8} {day + n}";
+const day: Date = date"2026-01-30";
+const note: Text = "a";
+fn word(n: Int) -> u8 = u8(n);
+fn late(t: Time) -> Bool = t in 1s..=3s;
 "##;
 
 /// Calls, as they are written, each alone.
@@ -252,6 +267,26 @@ const CALLS: &[&str] = &[
     "promised(15) + promised(7)",
     "unanswered(4)",
     "no_answer(4)",
+    "either(Some(1), b: Some(2))",
+    "either(none, b: Some(2))",
+    "either(none, b: none)",
+    "blamed(Some(note), n: 9)",
+    "blamed(Some(note), n: 1)",
+    "blamed(none, n: 9)",
+    "blamed(none, n: 2)",
+    "blamed(none, n: 1)",
+    "tried(3)",
+    "tried(4)",
+    "taken(5)",
+    "taken(6)",
+    "taken(6) else 7",
+    "near([1, 5, 9], by: 5)",
+    "written(3)",
+    "written(300)",
+    "word(255)",
+    "word(256)",
+    "late(2s)",
+    "late(4s)",
 ];
 
 fn program() -> Checked {
@@ -263,7 +298,7 @@ fn program() -> Checked {
     let loaded = loaded.unwrap_or_else(|f| panic!("{}", f.render()));
     let mut p = Checked::typed(loaded).unwrap_or_else(|e| panic!("{e:#?}"));
     // What the crate `check` says of a program.
-    for name in ["mean", "nth", "strict", "spread", "fills"] {
+    for name in ["mean", "nth", "strict", "spread", "fills", "taken"] {
         p.typed.fails.insert(DeclRef::Fn(named(&p.prog, name)), BTreeSet::from([ErrorName::Name("Some".into())]));
     }
     p
@@ -292,18 +327,11 @@ fn run(base: &Interp<'_>, f: FnId, steps: u64, depth: u32) -> (String, u64, Vec<
     (gave, it.steps_left(), read)
 }
 
-/// One that makes closures and knows no answer from before.
-fn makes(p: &Checked) -> Interp<'_> {
+/// One that makes closures of what is called for the `after`th time, and knows no answer from before.
+fn makes(p: &Checked, after: u32) -> Interp<'_> {
     let mut it = Interp::new(p).unwrap();
-    it.recalls();
+    it.recalls(after);
     it.recall = Some(std::rc::Rc::new(super::super::recall::Recall::new(vec![false; p.prog.fns.len()].into())));
-    it
-}
-
-/// The same, whose calls go through closures from the first.
-fn eager(p: &Checked) -> Interp<'_> {
-    let it = makes(p);
-    it.codes.as_ref().unwrap().fns.iter().for_each(|known| known.calls.set(OFTEN));
     it
 }
 
@@ -313,7 +341,7 @@ const DEPTH: u32 = 200;
 #[test]
 fn closures_give_what_the_tree_gives_wherever_it_ends() {
     let p = program();
-    let (tree, codes) = (Interp::new(&p).unwrap(), eager(&p));
+    let (tree, codes) = (Interp::new(&p).unwrap(), makes(&p, 1));
     for (i, call) in CALLS.iter().enumerate() {
         let f = named(&p.prog, &format!("call_{i}"));
         let whole = run(&tree, f, STEPS, DEPTH);
@@ -332,7 +360,7 @@ fn closures_give_what_the_tree_gives_wherever_it_ends() {
 #[test]
 fn every_body_here_is_made_into_closures() {
     let p = program();
-    let codes = eager(&p);
+    let codes = makes(&p, 1);
     for (i, call) in CALLS.iter().enumerate() {
         run(&codes, named(&p.prog, &format!("call_{i}")), STEPS, DEPTH);
         let known = codes.codes.as_ref().unwrap();
@@ -354,6 +382,7 @@ fn every_body_here_is_made_into_closures() {
             "promised(-1",
             "promised(30",
             "no_answer(",
+            "word(256",
         ]
         .iter()
         .any(|bad| call.contains(bad));
@@ -371,7 +400,7 @@ fn every_body_here_is_made_into_closures() {
 fn what_comes_to_trouble_is_left_to_the_tree() {
     let p = program();
     let mut it = Interp::new(&p).unwrap();
-    it.recalls();
+    it.recalls(12);
     let codes = it.codes.clone().unwrap();
     let (f, known) = (named(&p.prog, "large"), &codes.fns[named(&p.prog, "large").index()]);
     let call = |n: i128| {
@@ -379,7 +408,7 @@ fn what_comes_to_trouble_is_left_to_the_tree() {
         env.push(p.prog.func(f).params[0].name, Value::Int(n));
         said(it.fork().call_bound(f, env))
     };
-    for n in 1..i128::from(OFTEN) {
+    for n in 1..12 {
         call(n);
     }
     assert!(known.code.get().is_none());
@@ -395,11 +424,11 @@ fn what_comes_to_trouble_is_left_to_the_tree() {
 #[test]
 fn what_writes_a_local_around_it_is_the_trees() {
     let p = program();
-    let (tree, it) = (Interp::new(&p).unwrap(), makes(&p));
+    let (tree, it) = (Interp::new(&p).unwrap(), makes(&p, 12));
     for call in ["ones([1, 2, 1])", "ways([Off, On(Spot(1), by: 7), Both([]), Off])"] {
         let f = named(&p.prog, &format!("call_{}", CALLS.iter().position(|c| *c == call).unwrap()));
         let whole = run(&tree, f, STEPS, DEPTH);
-        for time in 1..=2 * OFTEN {
+        for time in 1..=24 {
             assert_eq!(run(&it, f, STEPS, DEPTH), whole, "{call}, time {time}");
         }
     }

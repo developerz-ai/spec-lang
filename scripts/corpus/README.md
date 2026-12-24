@@ -135,7 +135,7 @@ A program can behave right and still be one that nobody would take. So a target 
 
 ## Whether an engine answers as before
 
-`src/bin/same <binary>` asks another binary of the toolchain, one built before a change, and the one of now to test every program of the corpus, every POC and every program of `golden/`, and compares the whole replies byte for byte, digests and diagnostics with them. The one of now is asked once with one thread and once with four. It is no leg of the gate, for nothing there has the binary from before: whoever makes the interpreter faster runs it. It samples a fifth of what `test` does; `--full` samples all of it.
+`src/bin/same <binary>` asks another binary of the toolchain, one built before a change, and the one of now to test every program of the corpus, every POC and every program of `golden/`, and compares the whole replies byte for byte, digests and diagnostics with them. The one of now is asked once with one thread and once with four. It is no leg of the gate, for nothing there has the binary from before: whoever makes the interpreter faster runs it. That one binary says the same however it works something out is asked by the leg `rust-closures`. It samples a fifth of what `test` does; `--full` samples all of it.
 
 ## Limits
 

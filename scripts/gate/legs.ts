@@ -64,8 +64,8 @@ export type Leg = {
   shards?: number;
 };
 
-/** The tests of crates; `runtime`: only the test program of that name, or all but it. */
-export type Tests = { crates: string[]; runtime?: boolean };
+/** The tests of crates; `only` the test program of that name, or all `but` it. */
+export type Tests = { crates: string[]; only?: string; but?: string };
 
 const GRAMMAR = "docs/idea/25-grammar.md";
 
@@ -122,6 +122,8 @@ function tests(part: string, crates: string[], reads: string[], tools: Tool[], s
   };
 }
 
+const ENGINE = ["types", "check", "engine", "testing", "fill"];
+
 /** The tests about the files a printer carries into every app, some of them under sanitizers: a binary of its own in each crate. */
 const RUNTIMES = ["emit-rust", "emit-cpp"];
 
@@ -132,7 +134,7 @@ function printer(target: Language, crates: string[], tools: Tool[], seconds: num
   return {
     // The lints of clippy.toml are asked of what is printed as Rust, too.
     ...tests(`emit-${target}`, crates, [...PROGRAMS, "src/clippy.toml", ...others], tools, seconds, shards),
-    tests: { crates, runtime: false },
+    tests: { crates, but: "runtime" },
     run: [nextest(crates, ` -E 'not binary(runtime)'${shards ? PART : ""}`)],
   };
 }
@@ -450,7 +452,17 @@ export const LEGS: Leg[] = [
     [],
     60,
   ),
-  tests("engine", ["types", "check", "engine", "testing", "fill"], PROGRAMS, [], 60),
+  {
+    ...tests("engine", ENGINE, PROGRAMS, [], 60),
+    tests: { crates: ENGINE, but: "closures" },
+    run: [nextest(ENGINE, " -E 'not binary(closures)'")],
+  },
+  {
+    ...tests("closures", ["testing"], [...PROGRAMS, GOLDEN, "pocs/*/{src,libs}/**"], [], 120),
+    about: "the interpreter answers the same by closures and from memory as by the tree, on every program",
+    tests: { crates: ["testing"], only: "closures" },
+    run: [nextest(["testing"], " --test closures")],
+  },
   tests("lir", ["lir"], [...PROGRAMS, GOLDEN, "pocs/*/{src,libs}/**"], [], 200, 2),
   // Its tables have a row for every program of the corpus.
   { ...tests("proof", ["proof", "prove"], PROGRAMS, [], 45), landing: ["src/crates/{proof,prove,wire}/**", "src/corpus/**"] },
@@ -465,7 +477,7 @@ export const LEGS: Leg[] = [
   {
     ...tests("runtimes", RUNTIMES, ["!libs/*/real/{ts,ruby}/**"], ["cpp"], 60),
     about: `what the printers of ${RUNTIMES.join(" and ")} carry into every app, by itself`,
-    tests: { crates: RUNTIMES, runtime: true },
+    tests: { crates: RUNTIMES, only: "runtime" },
     run: [nextest(RUNTIMES, " --test runtime")],
     landing: RUNTIMES.map((crate) => `src/crates/${crate}/**`),
   },

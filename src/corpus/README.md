@@ -43,6 +43,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f16-option-else` | 34 | `Some` and `none`, `x else v` on a failure and on an Option, `else fail E`, the right side run only when needed |
 | `f17-equality-order` | 16 | structural `==`; the one order of Bool, Int, Text, records, sums, lists, tuples, options, sets |
 | `f18-lambdas` | 23 | `it`, also in the holes of a text, named and two-argument lambdas, block bodies, captured locals, parameters and state, nesting |
+| `functions-that-write` | 8 (2 fail) | a function value that writes a state writes once for each call: beside a call that fails, in a list, calling a rule, making an id, before a claim that breaks |
 | `f19-loops-var-return` | 52 | `let var for while`, the looped collection read once, `return` from nested loops, `return;` in a rule, recursion, a `Bool` of a loop in a closure |
 | `f20-conditions-logic` | 58 | `if then else` as a value, `and or not implies` precedence and short circuit, chained comparisons, `in` |
 | `f21-tuples` | 30 | tuples as values, keys and sort keys, `match` on a tuple, nested tuples, `()` |
@@ -135,6 +136,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `machine-ring` | 7 | `Atomic[T]` in a state, in a record and lent: `load` `store` `replace_if` `fetch_add` in their orders, past the largest number, a queue between a writer and a reader, `s.head` in laws |
 | `machine-uart` | 9 | a device: registers at their places, each access once and in order, a test that plays the device, a trace in which it changes what can be read, and a law that breaks for it |
 | `machine-layouts` | 13 | `layout` in memory: words in both byte orders, bits that share bytes, `Bytes[n]`, arrays, one layout inside another, `@size` and `@at`; the bytes of each written out, `decode` takes back what `encode` gives, and fails on another length and on a part that is no value of its type |
+| `layouts-that-do-not-fit` | 8 (7 fail) | a record of a layout whose parts say how large others are comes to what it says, or is `E-CLAIM`: made by place, by name and changed with `.with` |
 | `machine-measured` | 12 | a `layout` whose parts say how large others are: `Array[T, n]` and `Bytes[n]` of a field before them, `Rest`; a page drawn as large as it says, cells one behind the other, numbers of bits beside a part of any size, a page that grows until it is full |
 | `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |
 | `defaults-that-end` | 9 | a default or a constant that is refused or passes 128 bits, and what `else` can handle of it |
@@ -144,6 +146,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `lists-looked-at` | 7 (1 fails) | a loop goes over a state's list as it was when the loop began, also where its body adds to it or is undone; what a filter picked stays what it was when its list changes; numbers of a declared range at both ends of 64 bits, and one past the end |
 | `holes-in-lambdas` | 3 | a lambda whose whole body is a hole or a failure: it has no type of its own to give. `holes.reaches` is `F-BLOCKED` |
 | `patterns-name-twice` | 3 | a name twice in one pattern, of a tuple, of a variant and across both: the second place must hold what the first does |
+| `names-bound-again` | 12 (7 fail) | a name that patterns bind in two places of one body, the second where the first is out of scope: behind a `let`, in the other way of an `if`, in a function, in a `@pre` and a `@post`, behind a premise and an event; each is what its own pattern matched |
 | `patterns-error-data` | 1 | what an error carries is matched as any value is: an Option, a List, a tuple, a literal beside a name |
 | `patterns-call-args` | 3 | what a traced call was given is matched as any value is: an Option, a tuple, a range, a literal beside a name |
 | `order-of-ends` | 4 | which of two ends is reached, left to right: a refusal, an overflow, a recursion without end |

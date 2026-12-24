@@ -16,8 +16,9 @@ use crate::value::Value;
 use spec_lang_ir::refs::{Phase, Target, refs_of};
 use spec_lang_ir::visit::{claims_in, exprs_of, inside, types_of, walk_expr, walk_stmts_in_expr};
 use spec_lang_ir::{
-    BinOp, Body, Callee, ConstId, DeclRef, Expr, ExprKind, FnId, Mode, PlaceRoot, Program, StmtKind, Ty, TypeId,
+    BinOp, Body, Callee, ConstId, DeclRef, Expr, ExprKind, FnId, Mode, PlaceRoot, Program, StmtKind, TypeId,
 };
+use spec_lang_types::{Type, Typed};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -126,11 +127,11 @@ impl Recall {
 
 impl<'p> Interp<'p> {
     /// From here on this one and its forks look up whether a call was made before. Not for a check of a `fn` itself, whose
-    /// premises are told where they are met.
-    pub fn recalls(&mut self) {
-        let Lookers { closed, quiet } = self.constants.shared.lookers(self.prog);
-        self.codes = Some(Rc::new(Codes::new(self.prog, quiet)));
-        self.recall = Some(Rc::new(Recall::new(closed)));
+    /// premises are told where they are met. A body that is called for the `after`th time is made into closures.
+    pub fn recalls(&mut self, after: u32) {
+        let lookers = self.constants.shared.lookers(self.prog, self.typed);
+        self.recall = Some(Rc::new(Recall::new(lookers.closed.clone())));
+        self.codes = Some(Rc::new(Codes::new(self.prog, lookers, after)));
     }
 
     /// The same, and what `other` has looked up is known here.
@@ -274,22 +275,22 @@ impl Hash {
 }
 
 /// Which functions look at nothing but their arguments, by [`FnId`]: neither they nor what they lean on names a state, a
-/// rule or anything outside, makes an identity, or is given a function, which may look at anything.
-pub(super) fn closed(p: &Program) -> Vec<bool> {
-    lookers(p, false)
+/// rule or anything outside, makes an identity, or has a function that is not written there, which may do anything.
+pub(super) fn closed(p: &Program, typed: &Typed) -> Vec<bool> {
+    lookers(p, typed, false)
 }
 
 /// Which functions only look, at states too.
-pub(super) fn quiet(p: &Program) -> Vec<bool> {
-    lookers(p, true)
+pub(super) fn quiet(p: &Program, typed: &Typed) -> Vec<bool> {
+    lookers(p, typed, true)
 }
 
 /// `states`: they may look at those.
-fn lookers(p: &Program, states: bool) -> Vec<bool> {
+fn lookers(p: &Program, typed: &Typed, states: bool) -> Vec<bool> {
     let fns = (0u32..).zip(&p.fns).map(|(i, _)| DeclRef::Fn(FnId(i)));
     let types = (0u32..).zip(&p.types).map(|(i, _)| DeclRef::Type(TypeId(i)));
     let mut leans: BTreeMap<DeclRef, BTreeSet<DeclRef>> =
-        fns.chain(types).filter_map(|d| Some((d, leans_on(p, d, states)?))).collect();
+        fns.chain(types).filter_map(|d| Some((d, leans_on(p, typed, d, states)?))).collect();
     loop {
         let may = |d: &DeclRef| match d {
             DeclRef::Const(_) => true,
@@ -304,16 +305,23 @@ fn lookers(p: &Program, states: bool) -> Vec<bool> {
     }
 }
 
-/// Whether `e`, an expression of a rule or a law, only looks: `quiet` says which functions do.
-pub(super) fn is_quiet(p: &Program, quiet: &[bool], e: &Expr) -> bool {
+/// Whether `e`, an expression of a rule or a law, only looks.
+pub(super) fn is_quiet(p: &Program, typed: &Typed, lookers: &Lookers, e: &Expr) -> bool {
     let mut is_quiet = !writes_states(p, e);
     walk_expr(p, e, &mut |x| {
-        is_quiet &= stays_inside(x, true);
+        is_quiet &= stays_inside(x, true) && !takes_a_function(typed, x);
         if let ExprKind::Call { callee: Callee::Fn(f), .. } = &x.kind {
-            is_quiet &= quiet[f.index()];
+            is_quiet &= lookers.quiet[f.index()];
         }
     });
     is_quiet
+}
+
+/// Whether `e` gives a function from elsewhere, or something with one in it: whoever has it can call it, and it may write.
+/// What one that is written there does stands there. An expression whose type nobody knows may give anything.
+fn takes_a_function(typed: &Typed, e: &Expr) -> bool {
+    let holds = |t: &Type| matches!(t, Type::Func(..) | Type::Param(_) | Type::Var(_) | Type::Error);
+    !matches!(e.kind, ExprKind::Lambda(_)) && typed.ty(e).is_none_or(|t| t.any(&holds))
 }
 
 fn writes_states(p: &Program, e: &Expr) -> bool {
@@ -350,7 +358,7 @@ pub(super) fn binds(p: &Program, e: &Expr) -> bool {
 }
 
 /// What `d` names. `None` where it does more than look, whatever that is.
-fn leans_on(p: &Program, d: DeclRef, states: bool) -> Option<BTreeSet<DeclRef>> {
+fn leans_on(p: &Program, typed: &Typed, d: DeclRef, states: bool) -> Option<BTreeSet<DeclRef>> {
     if let DeclRef::Fn(f) = d {
         let f = p.func(f);
         let is_plain = f.generics.is_empty() && f.access.is_empty() && f.memo.is_none() && !f.result_own;
@@ -359,11 +367,10 @@ fn leans_on(p: &Program, d: DeclRef, states: bool) -> Option<BTreeSet<DeclRef>> 
             return None;
         }
     }
-    let types = types_of(p, d);
     let mut claims = Vec::new();
-    types.iter().for_each(|t| claims_in(t, &mut claims));
-    let mut only_looks = !types.into_iter().any(takes_a_function);
-    let mut look = |e: &Expr| only_looks &= stays_inside(e, states);
+    types_of(p, d).into_iter().for_each(|t| claims_in(t, &mut claims));
+    let mut only_looks = true;
+    let mut look = |e: &Expr| only_looks &= stays_inside(e, states) && !takes_a_function(typed, e);
     exprs_of(p, d).into_iter().for_each(|e| walk_expr(p, e, &mut look));
     claims.into_iter().for_each(|c| walk_expr(p, &p.claim(c).expr, &mut look));
     if !only_looks || exprs_of(p, d).into_iter().any(|e| writes_states(p, e)) {
@@ -373,10 +380,6 @@ fn leans_on(p: &Program, d: DeclRef, states: bool) -> Option<BTreeSet<DeclRef>> 
     let refs = refs_of(p, d).into_iter().filter(|r| r.phase != Phase::Cases);
     let named = refs.map(|r| if let Target::Decl(to) = r.to { Some(to) } else { None });
     named.filter(|to| *to != Some(d)).collect()
-}
-
-fn takes_a_function(t: &Ty) -> bool {
-    matches!(t, Ty::Func(..)) || t.inside().into_iter().any(takes_a_function)
 }
 
 /// Whether `e`, but for its parts and what it names, is worked out from the locals alone, or from `states` too, and leaves
@@ -466,6 +469,15 @@ fn asks(f: (Int) -> Int) -> Int = f(1);
 fn picks[T](xs: List[T]) -> Int = xs.size;
 fn missing(n: Int) -> Int = ?missing;
 fn misses(n: Int) -> Int = missing(n) + 1;
+fn by_name(n: Int) -> Int = { let next = x => x + 1; return next(n); }
+fn in_place(xs: List[Int]) -> Int = xs.map(x => x + 1).sort(key: x => 0 - x).size;
+rule writes(k: Int) = {
+  let next = x => { seen = seen + x; return seen; };
+  let called = [next(k), 0][0];
+  let given = [k].map(next).size;
+  let kept = [next].size;
+  let there = [k].map(x => x + seen).sort(key: x => 0 - x).size;
+}
 "#;
 
     fn program() -> Checked {
@@ -483,13 +495,46 @@ fn misses(n: Int) -> Int = missing(n) + 1;
     #[test]
     fn only_a_function_of_its_arguments_is_closed_and_one_that_reads_states_only_looks() {
         let p = program();
-        let names =
-            ["total", "within", "near", "far", "worst", "reads", "reads_too", "asks", "picks", "missing", "misses"];
+        let names = [
+            "total",
+            "within",
+            "near",
+            "far",
+            "worst",
+            "reads",
+            "reads_too",
+            "asks",
+            "picks",
+            "missing",
+            "misses",
+            "by_name",
+            "in_place",
+        ];
         let found = |which: Vec<bool>| -> Vec<&str> {
             names.into_iter().filter(|n| which[named(&p.prog, n).index()]).collect()
         };
-        assert_eq!(found(closed(&p.prog)), ["total", "within", "near", "far", "worst"]);
-        assert_eq!(found(quiet(&p.prog)), ["total", "within", "near", "far", "worst", "reads", "reads_too"]);
+        let alone = ["total", "within", "near", "far", "worst", "in_place"];
+        assert_eq!(found(closed(&p.prog, &p.typed)), alone);
+        let look = ["total", "within", "near", "far", "worst", "reads", "reads_too", "in_place"];
+        assert_eq!(found(quiet(&p.prog, &p.typed)), look);
+    }
+
+    /// Nobody knows what a function from elsewhere does: what calls it, or gives it to somebody who can, may write.
+    #[test]
+    fn an_expression_with_a_function_from_elsewhere_does_more_than_look() {
+        let p = program();
+        let it = Interp::new(&p).unwrap();
+        let lookers = it.constants.shared.lookers(&p.prog, &p.typed);
+        let rule = p.prog.rules.iter().find(|r| r.info.name == "writes").unwrap();
+        let mut quiet = Vec::new();
+        walk_stmts_in_expr(&p.prog, rule.body.expr().unwrap(), &mut |s| {
+            if let StmtKind::Let { name, value, .. } = &s.kind
+                && is_quiet(&p.prog, &p.typed, &lookers, value)
+            {
+                quiet.push(name.to_string());
+            }
+        });
+        assert_eq!(quiet, ["there"]);
     }
 
     fn call(it: &mut Interp<'_>, f: FnId, args: &[Value]) -> Halted<Value> {
@@ -524,7 +569,7 @@ fn misses(n: Int) -> Int = missing(n) + 1;
         let all = |recalls: bool, steps: u64, depth: u32| -> Vec<(Result<String, String>, u64)> {
             let mut base = Interp::new(&p).unwrap();
             if recalls {
-                base.recalls();
+                base.recalls(12);
             }
             let mut said = Vec::new();
             for _ in 0..3 {
@@ -557,7 +602,7 @@ fn misses(n: Int) -> Int = missing(n) + 1;
     fn what_does_not_pay_rests() {
         let p = program();
         let mut it = Interp::new(&p).unwrap();
-        it.recalls();
+        it.recalls(12);
         let recall = it.recall.clone().unwrap();
         let f = named(&p.prog, "worst");
         let rests = || recall.pays[f.index()].get().rests;

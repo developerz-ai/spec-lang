@@ -21,6 +21,7 @@ const CONFIG: Config = Config {
     reached_only: false,
     verdict_only: false,
     jobs: 4,
+    closures_after: Some(12),
     digests: false,
 };
 

@@ -5,7 +5,8 @@
 //! Nobody can tell. The closures know only how a body ends well, or with a failure of the language; the evaluation steps
 //! they spend and the depth they need are those of the tree ([`make::Maker`]). Whatever else happens, too few steps, too
 //! little depth, a number past 128 bits, a claim or a contract that does not hold, is [`Stop::Trouble`]: everything is put back as it
-//! was, and the tree says what is wrong. A form that has no closure of its own is evaluated by the tree where it stands.
+//! was, and the tree says what is wrong. So nothing that writes is made into closures: it would be done twice. A body with
+//! one form that has no closure is the tree's as a whole.
 
 mod check;
 mod each;
@@ -20,6 +21,7 @@ mod tests;
 use super::Interp;
 use super::constants::Read;
 use super::recall::{binds, is_quiet, writes};
+use super::shared::Lookers;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::machine::Frame;
@@ -30,10 +32,7 @@ use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{Body, ClaimId, Contract, Expr, ExprId, ExprKind, FnId, Name, PlaceRoot, Program};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
-use std::sync::Arc;
 
-/// So many calls go through the tree before a body is made into closures.
-const OFTEN: u32 = 12;
 /// A body whose closures come to trouble in one of so many calls is left to the tree, once there were enough to tell.
 const SELDOM: u32 = 8;
 
@@ -97,10 +96,11 @@ fn kept(it: &mut Interp<'_>, all: &[Branch<bool>]) -> Ran<()> {
 
 /// The closures of one thread, for all runs of a check.
 pub(crate) struct Codes {
-    /// The functions that only look.
-    quiet: Arc<[bool]>,
+    lookers: Lookers,
+    /// The call at which a body is made into closures.
+    often: u32,
     fns: Vec<Known>,
-    claims: Vec<OnceCell<Rc<Code>>>,
+    claims: Vec<OnceCell<Option<Rc<Code>>>>,
     /// By [`ExprId`].
     exprs: RefCell<Vec<Option<Rc<Known<Often>>>>>,
 }
@@ -124,12 +124,12 @@ impl<T> Default for Known<T> {
 }
 
 impl<T> Known<T> {
-    /// What `make` gives, once it is asked for often, and as long as it does not come to trouble too often.
-    fn get(&self, make: impl FnOnce() -> Option<T>) -> Option<Rc<T>> {
+    /// What `make` gives, once it is asked for as `often` as that, and as long as it does not come to trouble too often.
+    fn get(&self, often: u32, make: impl FnOnce() -> Option<T>) -> Option<Rc<T>> {
         let calls = self.calls.get().saturating_add(1);
         self.calls.set(calls);
         let troubles = self.troubles.get();
-        if calls < OFTEN || troubles >= SELDOM && troubles > calls / SELDOM {
+        if calls < often || troubles >= SELDOM && troubles > calls / SELDOM {
             return None;
         }
         self.code.get_or_init(|| make().map(Rc::new)).clone()
@@ -148,10 +148,11 @@ impl std::fmt::Debug for Codes {
 }
 
 impl Codes {
-    /// `quiet` are the functions that only look: of the others there are no closures.
-    pub(crate) fn new(p: &Program, quiet: Arc<[bool]>) -> Codes {
+    /// Of what does more than look there are no closures.
+    pub(super) fn new(p: &Program, lookers: Lookers, often: u32) -> Codes {
         Codes {
-            quiet,
+            lookers,
+            often,
             fns: p.fns.iter().map(|_| Known::default()).collect(),
             claims: p.claims.iter().map(|_| OnceCell::new()).collect(),
             exprs: RefCell::default(),
@@ -160,7 +161,7 @@ impl Codes {
 
     /// The closures of `f`, once it is called often.
     fn of(&self, it: &Interp<'_>, f: FnId) -> Option<Rc<Code>> {
-        self.fns[f.index()].get(|| self.quiet[f.index()].then(|| code_of(it, f))?)
+        self.fns[f.index()].get(self.often, || self.lookers.quiet[f.index()].then(|| code_of(it, f))?)
     }
 
     fn expr(&self, e: ExprId) -> Rc<Known<Often>> {
@@ -171,12 +172,13 @@ impl Codes {
         exprs[e.index()].get_or_insert_default().clone()
     }
 
-    fn claim(&self, it: &Interp<'_>, c: ClaimId) -> Rc<Code> {
+    /// `None` of a claim that the tree asks.
+    fn claim(&self, it: &Interp<'_>, c: ClaimId) -> Option<Rc<Code>> {
         let make = || {
             let mut maker = Maker::new(it);
             maker.bind(it.itself);
             let body = maker.apart(|m| m.get(&it.prog.claim(c).expr));
-            Rc::new(maker.code(Vec::new(), body, None))
+            maker.code(Vec::new(), body, None).map(Rc::new)
         };
         self.claims[c.index()].get_or_init(make).clone()
     }
@@ -205,7 +207,7 @@ fn code_of(it: &Interp<'_>, f: FnId) -> Option<Code> {
     let result = d.result.as_ref().and_then(|ty| maker.check(ty, it.labels.at(d.info.name_span)));
     let gave = maker.bind(Name::new("result"));
     let post = (gave, conditions(&mut maker, &d.post));
-    Some(Code { pre, post, ..maker.code(args, body, result) })
+    Some(Code { pre, post, ..maker.code(args, body, result)? })
 }
 
 /// What one of them binds is gone with it.
@@ -223,7 +225,7 @@ fn conditions<'p>(maker: &mut Maker<'p>, all: &'p [Contract]) -> Vec<Branch<bool
 /// writes one of those around it: what it is given are copies.
 fn often(it: &Interp<'_>, codes: &Codes, env: &Env, e: &Expr) -> Option<Often> {
     let is_around = |root: &PlaceRoot| matches!(root, PlaceRoot::Local { name, .. } if env.get(*name).is_some());
-    if !is_quiet(it.prog, &codes.quiet, e) || binds(it.prog, e) || writes(it.prog, e, is_around) {
+    if !is_quiet(it.prog, it.typed, &codes.lookers, e) || binds(it.prog, e) || writes(it.prog, e, is_around) {
         return None;
     }
     let mut maker = Maker::new(it);
@@ -240,10 +242,7 @@ fn often(it: &Interp<'_>, codes: &Codes, env: &Env, e: &Expr) -> Option<Often> {
         maker.bind(*name);
     }
     let body = maker.apart(|m| m.get(e));
-    if maker.is_left_to_the_tree(e) {
-        return None;
-    }
-    Some(Often { code: maker.code(Vec::new(), body, None), reads })
+    Some(Often { code: maker.code(Vec::new(), body, None)?, reads })
 }
 
 impl Interp<'_> {
@@ -296,7 +295,7 @@ impl Interp<'_> {
             return None;
         }
         let known = codes.expr(e.id);
-        let often = known.get(|| often(self, codes, env, e))?;
+        let often = known.get(codes.often, || often(self, codes, env, e))?;
         let before = Before::of(self);
         let at = self.slots.len();
         for name in &often.reads {

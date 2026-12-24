@@ -208,7 +208,10 @@ impl<'p> Code<'_, 'p> {
                 if let Some(call) = self.lending_expr(e)? {
                     return Ok(call);
                 }
-                let call = self.as_written(|t| Ok(Expr::new(t.call(e, *callee, targs, args)?, t.ty(e)?, span)))?;
+                let call = self.as_written(|t| {
+                    let made = Expr::new(t.call(e, *callee, targs, args)?, t.ty(e)?, span);
+                    Ok(t.whole(made))
+                })?;
                 return Ok(self.built(*callee, targs, call));
             }
             K::Borrow { mutable: false, place } => {

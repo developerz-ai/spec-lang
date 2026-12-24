@@ -200,9 +200,10 @@ impl<'p> Ctx<'p> {
 
     /// What its runs call with the same arguments is looked up from here on.
     pub(crate) fn recalls(&mut self) {
+        let Some(after) = self.cfg.closures_after else { return };
         self.base();
         if let Some(Ok(base)) = self.base.get_mut() {
-            base.recalls();
+            base.recalls(after);
         }
     }
 

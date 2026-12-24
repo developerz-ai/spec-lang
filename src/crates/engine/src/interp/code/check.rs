@@ -4,7 +4,7 @@ use super::make::Maker;
 use super::{Ran, Stop};
 use crate::interp::Interp;
 use crate::value::Value;
-use spec_lang_ir::{ClaimId, LabelSet, Ty, TypeDef, TypeId};
+use spec_lang_ir::{ClaimId, ClaimUse, LabelSet, Ty, TypeDef, TypeId};
 
 /// What is left to ask of a value whose kind is known. One that does not hold is trouble.
 pub(super) enum Check {
@@ -119,7 +119,10 @@ impl Interp<'_> {
     /// Whether a claim holds of `v`. One that fails does not.
     fn claimed(&mut self, claim: ClaimId, v: &Value, level: u32) -> Ran<()> {
         let codes = self.codes.clone().ok_or(Stop::Trouble)?;
-        let code = codes.claim(self, claim);
+        let Some(code) = codes.claim(self, claim) else {
+            let of = ClaimUse { id: claim, args: Vec::new() };
+            return is_so(self.aloud(level, |it| it.claim(v, &of, LabelSet::NONE))?.is_none());
+        };
         let at = self.slots.len();
         self.slots.push(v.clone());
         match self.within(&code, at, level) {

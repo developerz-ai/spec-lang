@@ -59,7 +59,7 @@ impl<'p> Interp<'p> {
                 self.check_field(f, &targs, v, span)?;
             }
             match callee {
-                Callee::Record(t) => return Ok(Value::Record(t, parts)),
+                Callee::Record(t) => return self.whole_record(t, parts, span),
                 Callee::Variant(t, tag) => return Ok(Value::Variant(t, tag, parts)),
                 _ => {}
             }
@@ -188,6 +188,9 @@ impl<'p> Interp<'p> {
     /// `try_call(f(x))`: `Ok` of the result, or `Err` of the failure.
     pub(super) fn try_call(&mut self, env: &mut Env, call: &Expr) -> Halted<Value> {
         let result = self.eval(env, call);
+        if let Err(Halt::Fail(_)) = &result {
+            self.missed = None;
+        }
         match self.reply(&result) {
             Some(reply) => Ok(reply),
             None => result,

@@ -21,6 +21,9 @@ pub struct Config {
     /// Worker threads for the runs of one law or property. Results never
     /// depend on it: runs are merged by number, not by thread.
     pub jobs: usize,
+    /// So often a body goes through its tree before it is made into closures, and calls are looked up among those that
+    /// were made; `None`: every time, and none is. Results never depend on it: a check that they do not sets it.
+    pub closures_after: Option<u32>,
     /// Give each passing check the digest of what it saw ([`crate::digest`]); without it nothing is kept.
     pub digests: bool,
 }
@@ -37,6 +40,7 @@ impl Default for Config {
             reached_only: false,
             verdict_only: false,
             jobs,
+            closures_after: Some(12),
             digests: false,
         }
     }

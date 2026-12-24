@@ -98,6 +98,13 @@ f31-foreign/edge.a_law_that_asks_the_library_is_blocked	unknown
 f35-recursive-types/trees.the_tallest_never_shrinks	unknown
 f35-recursive-types/trees.a_garden_only_grows	unknown
 f35-recursive-types/trees.no_rose_outgrows_its_place	unknown
+functions-that-write/writes.a_condition	unknown
+functions-that-write/writes.a_list	unknown
+functions-that-write/writes.a_failure	unknown
+functions-that-write/writes.a_rule	unknown
+functions-that-write/writes.an_id	unknown
+functions-that-write/writes.a_claim_late	unknown
+functions-that-write/writes.a_claim_soon	unknown
 laws-beside-claims/beats.adding_nothing	proven by values
 laws-beside-claims/beats.beats_are_counted	proven by steps
 laws-beside-claims/beats.a_call_is_no_beat	proven by steps
@@ -192,6 +199,9 @@ laws-with-a-premise-that-fails/premises.not_right_of_a_name	refuted
 laws-with-a-premise-that-fails/premises.false_where_it_does_not_fail	refuted
 laws-with-a-premise-that-fails/premises.not_a_hole	unknown
 laws-with-a-premise-that-fails/premises.false_for_a_name_it_binds	refuted
+layouts-that-do-not-fit/cells.placed_late	unknown
+layouts-that-do-not-fit/cells.named_late	unknown
+layouts-that-do-not-fit/cells.changed_late	unknown
 ledger/ledger.money_is_conserved	proven by steps
 limits-no-end/ends.none_is_lost	unknown
 list-of-bools/flags.a_turn_says_what_was	proven by steps
@@ -227,6 +237,16 @@ machine-uart/main.nothing_moves	unknown
 map-entries/entries.keys_and_values_side_by_side	unknown
 map-entries/entries.each_is_the_value_of_its_key	unknown
 map-entries/entries.as_many_as_there_are	unknown
+names-bound-again/names.of_values	refuted
+names-bound-again/names.of_a_let	refuted
+names-bound-again/names.of_an_else	refuted
+names-bound-again/names.of_a_function	refuted
+names-bound-again/names.of_a_text	refuted
+names-bound-again/names.of_a_premise	refuted
+names-bound-again/names.of_an_event	bounded(2 steps, 1 value)
+names-bound-again/names.of_an_event_that_is_wrong	refuted
+names-bound-again/names.of_conditions	unknown
+names-bound-again/names.of_both_ways	bounded(16 steps, 1 value)
 names-left-out/names.drawn	proven by values
 names-left-out/names.every_sale_counts	unknown
 names-of-rust/rt.last_is_small	proven by induction

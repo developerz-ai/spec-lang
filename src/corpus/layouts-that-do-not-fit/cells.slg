@@ -1,0 +1,48 @@
+// layouts-that-do-not-fit pins: whoever makes a record of a layout whose parts say how large others are, or changes a part
+// of one, has to come to what it says, however that is written: by the places of the parts, by their names, by `.with`.
+
+use storage.layout;
+
+layout Cell(size: u8, key: Bytes[size]);
+
+state n: Int = 0;
+
+@uses(n.write)
+rule add() = {
+  n = n + 1;
+}
+
+fn by_place(size: Int) -> Cell = Cell(u8(size), key: b"a");
+fn by_name(size: Int) -> Cell = Cell(key: b"a", size: u8(size));
+fn changed(size: Int) -> Cell = Cell(1, key: b"a").with(size: u8(size));
+fn grown(key: Bytes) -> Cell = Cell(1, key: b"a").with(key: key, size: u8(key.size));
+
+test that_fit = {
+  assert by_place(1) == by_name(1) and changed(1) == by_place(1);
+  assert grown(b"abc") == Cell(3, key: b"abc");
+}
+
+test placed = {
+  assert by_place(3).size == 3u8;
+}
+
+test named = {
+  assert by_name(3).size == 3u8;
+}
+
+test with_a_part = {
+  assert changed(3).size == 3u8;
+}
+
+test is_no_answer = {
+  assert by_place(3) == by_place(3);
+}
+
+law placed_late(t: Trace[add]) =
+  t.states.all(by_place(if it.n > 14 then 3 else 1).key.size == 1);
+
+law named_late(t: Trace[add]) =
+  t.states.all(by_name(if it.n > 14 then 3 else 1).key.size == 1);
+
+law changed_late(t: Trace[add]) =
+  t.states.all(changed(if it.n > 14 then 3 else 1).key.size == 1);
