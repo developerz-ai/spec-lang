@@ -8,6 +8,11 @@ module Spec
     # One thing that happened in a trace, and the world after it.
     Happened = Data.define(:event, :reply, :at, :world)
 
+    # What happens next in a trace: a :call, whose Event is `of`; number `of` of what is :ready, of the deliveries that can
+    # come :again or of what is :due next; :advance, so many nanoseconds pass; or a :crash. The numbers that say which of
+    # several things comes first meanwhile begin at `order`.
+    Choice = Data.define(:kind, :of, :order)
+
     # What comes after the last step of a trace when nobody calls any more and nothing goes wrong: the world after each
     # thing that happens, the time before which `worlds` has them all, and whether nothing would change any more.
     Tail = Data.define(:worlds, :until, :rest)
@@ -219,20 +224,48 @@ module Spec
 
       def walk_from(start)
         machine = begun(start)
-        first = machine.seen
-        begins = machine.now
-        rows = []
-        stopped = nil
-        Spec.on(machine) do
+        followed(machine) do |rows|
           choices.times do
-            rules = callable(machine, @law.traced)
-            break if stopped || rules.empty?
+            choice = next_choice(machine)
+            break if choice.nil?
 
-            stopped = Testing.stopped { rows.concat([made(machine, random_event(machine, rules))].compact) }
+            does(machine, choice, rows, @rng)
           end
         end
-        # Nothing happens here but calls.
-        walked(first, begins, rows, stopped:, tail: @law.ahead ? Tail.new(worlds: [], until: 0, rest: true) : nil)
+      end
+
+      # The trace of what the block makes happen, and what comes after it where the law asks for that.
+      def followed(machine)
+        first = machine.seen
+        begins = machine.now
+        rows = rows_of(machine)
+        Spec.on(machine) do
+          stopped = Testing.stopped { yield rows }
+          tail = nil
+          stopped ||= Testing.stopped { tail = tail_of(machine, rows.size) } if @law.ahead
+          walked(first, begins, rows, stopped:, tail:)
+        end
+      end
+
+      # Where what happens on the machine is written down.
+      def rows_of(_machine) = []
+
+      # Nothing happens here but calls.
+      def tail_of(_machine, _steps) = Tail.new(worlds: [], until: 0, rest: true)
+
+      # What a trace does next, nil when nothing can happen.
+      def next_choice(machine)
+        rules = callable(machine, @law.traced)
+        choice(:call, random_event(machine, rules)) if rules.any?
+      end
+
+      def choice(kind, of = nil) = Choice.new(kind:, of:, order: @rng.state)
+
+      # Makes it happen; `rng` says what comes first. False when it is not possible here.
+      def does(machine, choice, rows, _rng)
+        row = made(machine, choice.of)
+        rows << row if row
+        !row.nil?
       end
 
       # The trace of what happened since `begins`, when the world was `first`.

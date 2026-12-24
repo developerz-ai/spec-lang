@@ -258,7 +258,7 @@ module Spec
       def variant(type)
         variants = @left.zero? && type.recursive? ? type.shortest : type.variants
         chosen = variants.fetch(@rng.below(variants.size))
-        return chosen unless chosen.is_a?(Class)
+        return chosen if chosen.is_a?(Sum::Constant)
 
         inside(type) { chosen.new(*fields(chosen)) }
       end

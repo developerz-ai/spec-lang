@@ -63,7 +63,7 @@ A line that starts with `#` is a comment. Any other key is `E-UNSUPPORTED`. So a
 `files(into)` leaves out `runtime.conf`, dotfiles, every `README.md` and the directory `waits`, and keeps the executable bit. `files_waiting(into)` has that directory too. `takes` refuses two rules with one command, and a parameter of a command that no word says: a record, a list, a sum with data. An app in which something waits it refuses where the runtime that runs it has no `waits`, a rule has the command of `stays`, or a task has no note of `keeps`.
 
 ### The app as data
-`AppModel::of` has `waits` for an app in which something waits, falls due, reads the clock, takes from chance or keeps a reply: the kernel's states, which a store keeps beside the app's, `falls`, whether the app can stay, and for each task the hash of what a pass evaluates by itself ([what waits](../../../libs/cli/real/README.md#what-waits)). It refuses a task that a command calls, and a timer that the app does not name.
+`AppModel::of` has `waits` for an app in which something waits, falls due, reads the clock, takes from chance or keeps a reply: the kernel's states, which a store keeps beside the app's, `falls`, whether the app can stay, and for each task the hash of what a pass evaluates by itself ([what waits](../../../libs/cli/real/README.md#what-waits)). It refuses a task that a command calls, one that waits for the run of another, and a timer that the app does not name.
 
 `AppModel` holds only plain data: no event and no trace. A rule the app names, or one with a trigger, must take and give plain data, and so must every state: otherwise `E-UNSUPPORTED` at the declaration. A rule that only other rules call is left out instead.
 

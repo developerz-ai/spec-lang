@@ -173,6 +173,22 @@ task work() = { one(); }
 }
 
 #[test]
+fn no_task_of_an_app_waits_for_the_run_of_another() {
+    let text = "state n: Int = 0;
+rule one() -> Int = { n = n + 1; return n; }
+@idempotent(key)
+task paid(key: Text) -> Int = { return one(); }
+task ship(key: Text) = { paid(key); }
+rule ask(key: Text) = { ship.start(key); }
+@bin(\"a\") app A(rules: [ask]);";
+    let p = over_shell("task_waits", &[("m", text)]);
+    let refused = AppModel::of(&p.lir, &p.facts, p.app()).expect_err("a refusal");
+    let said: Vec<_> = refused.iter().map(|d| (d.decl.as_deref(), d.message.as_str())).collect();
+    let why = "unsupported: a task that waits for the run of another: a store keeps no journal of a run";
+    assert_eq!(said, [(Some("m.ship"), why)]);
+}
+
+#[test]
 fn a_reply_that_is_kept_is_kept_between_two_runs() {
     let kept = "state n: Int = 0;
 @idempotent(key)

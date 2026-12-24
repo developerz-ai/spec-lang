@@ -86,7 +86,7 @@ SIGINT and SIGTERM end `serve` with exit code 0, after the turn under way and it
 
 **Without `@store`** all of it is in memory, as long as the process lives.
 
-**Refused** when the app is built, `E-UNSUPPORTED` at file and line: a timer whose rule is not among the app's, since the app moves the time past it; a command `serve` of the program's own; a task in an app without `@store`, since a kill would lose which of its steps were done; a command that is a task, since nobody says what it answers while its run sleeps.
+**Refused** when the app is built, `E-UNSUPPORTED` at file and line: a timer whose rule is not among the app's, since the app moves the time past it; a command `serve` of the program's own; a task in an app without `@store`, since a kill would lose which of its steps were done; a command that is a task, since nobody says what it answers while its run sleeps; a task that waits for the run of another, which can take longer than a turn, since the store has no journal.
 
 **In a test from outside**, `<BIN>_CLOCK` names a file that says the time in place of the system's clock: milliseconds since 1970 in digits, read at each look. The corpus judge [kills an app](../../../scripts/corpus/README.md#an-app-that-is-killed) at drawn moments by it, and asks the engine for the same world.
 

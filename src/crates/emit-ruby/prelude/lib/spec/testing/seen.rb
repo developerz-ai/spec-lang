@@ -16,7 +16,7 @@ module Spec
       when :int, :range, :time, :date, :word, :decimal, :exact, :float,
            :text, :bytes, :sized, :token, :url, :where, :record then true
       when :alias, :between, :measured then repeats?(type.of)
-      when :sum then type.variants.any?(Class)
+      when :sum then type.data?
       else false
       end
     end
@@ -77,7 +77,7 @@ module Spec
         when :map then value.each { |key, item| parts([type.key, type.of], [key, item]) }
         when :tuple then parts(type.items, value)
         when :record then fields(type, value.deconstruct)
-        when :sum then fields(value.class, value.spec_fields) unless value.is_a?(Sum::Constant)
+        when :sum then fields(type.variants[value.spec_tag], value.spec_fields) unless value.is_a?(Sum::Constant)
         end
       end
 

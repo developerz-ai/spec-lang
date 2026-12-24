@@ -38,6 +38,7 @@ const BASE: &[(&str, &str)] = &[
 type Family = ((&'static str, &'static str), &'static [&'static str]);
 
 const FAMILIES: &[Family] = &[
+    (file!("views.rb"), &["Spec::View"]),
     (file!("scalar.rb"), &["Spec::Type.between", "Spec::Type.sized", "Spec::Type.outcome", "Spec::Type.interval"]),
     (file!("rounding.rb"), &["Spec::Rounding"]),
     (file!("word.rb"), &["Spec::Words", "Spec::Type.word"]),

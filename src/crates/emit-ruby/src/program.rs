@@ -59,6 +59,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             args.push(format!("short: {}", code::string(&lir.called(RuleId(i as u32)))));
         }
         args.extend(foreign(&r.body));
+        args.extend(r.on_behalf.map(|of| format!("on_behalf: {}", code::string(&lir.rule(of).info.qualified))));
         entries.push(code::call("p.rule", &args).s);
     }
     for f in lir.fns.iter().filter(|f| !f.is_generic()) {

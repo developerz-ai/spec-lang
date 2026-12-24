@@ -46,7 +46,7 @@ module Libs
 
       # A sum's variants by their lower-case names; only a sum with no data has a form.
       def words(type)
-        raise NoForm, "a sum with data has no command-line form" if type.variants.any?(Class)
+        raise NoForm, "a sum with data has no command-line form" if type.data?
 
         type.variants.to_h { |variant| [variant.variant_name.downcase, variant] }
       end

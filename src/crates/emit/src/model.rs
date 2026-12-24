@@ -412,6 +412,11 @@ impl Builder<'_> {
                 refuse(*r, "a task that a command calls: let a rule start it");
             }
         }
+        // Such a run waits longer than a turn, and what it has done so far is in its journal.
+        let waiting = lir.kernel.iter().flat_map(|k| &k.runs).filter(|t| t.hold.is_some()).map(|t| t.task);
+        for r in waiting.filter(|r| runs.contains(r)) {
+            refuse(r, "a task that waits for the run of another: a store keeps no journal of a run");
+        }
         let timers = lir.kernel.iter().flat_map(|k| &k.timers).map(|t| t.rule);
         for r in timers.filter(|r| !runs.contains(r)) {
             refuse(r, &format!("a timer that the app `{}` does not name: its times would pass unseen", app.name));

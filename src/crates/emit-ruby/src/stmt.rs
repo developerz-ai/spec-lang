@@ -163,6 +163,7 @@ impl Fx<'_> {
             | ExprKind::CallLambda { .. }
             | ExprKind::Effect { .. }
             | ExprKind::Step { .. }
+            | ExprKind::Await { .. }
             | ExprKind::Look { .. }
             | ExprKind::All { .. }
             | ExprKind::Race { .. }

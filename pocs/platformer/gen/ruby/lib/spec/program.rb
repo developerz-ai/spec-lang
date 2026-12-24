@@ -42,10 +42,13 @@ module Spec
 
   # A rule or a fn as a library's runtime and the trace generator see it. `call` takes every argument, in order.
   class Callable
-    # `writes` names every state a call can write, itself or through a rule it calls.
-    attr_reader :id, :name, :params, :triggers, :why, :writes, :extern
+    # `writes` names every state a call can write, itself or through a rule it calls. `on_behalf` names the rule that this
+    # one calls for whoever its first parameter is: a trace shows a call of that, by the other arguments.
+    attr_reader :id, :name, :params, :triggers, :why, :writes, :extern, :on_behalf
 
-    def initialize(id, name, params, body, short: nil, result: nil, triggers: [], why: nil, writes: [], extern: nil)
+    def initialize(
+      id, name, params, body, short: nil, result: nil, triggers: [], why: nil, writes: [], extern: nil, on_behalf: nil
+    )
       @id = id
       @name = name
       @short = short
@@ -56,6 +59,7 @@ module Spec
       @why = why
       @writes = writes
       @extern = extern
+      @on_behalf = on_behalf
     end
 
     def call(args) = @body.call(args)

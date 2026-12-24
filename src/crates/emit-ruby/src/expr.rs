@@ -106,9 +106,11 @@ impl Fx<'_> {
                 code::call("Spec::Maps.of", &[code::list("", "[", &items, "]")])
             }
             ExprKind::Range { lo, hi, inclusive } => self.range(lo, hi, *inclusive)?,
-            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
-                self.task_node(e)?
-            }
+            ExprKind::Step { .. }
+            | ExprKind::Await { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. } => self.task_node(e)?,
             ExprKind::Project { value, path } => {
                 let value = self.expr(value)?.at(ATOM);
                 Text::atom(self.access(&value, path))
@@ -124,7 +126,6 @@ impl Fx<'_> {
             }
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Await { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => return Err(self.g.unsupported(e.span, pending::name(&e.kind))),

@@ -146,7 +146,7 @@ module Libs
         def decode_variant(type, json)
           name, fields = json.is_a?(Hash) && json.size == 1 ? json.first : [json, nil]
           variant = type.variants.find { |v| v.variant_name == name } or malformed("variant")
-          malformed("variant") unless variant.is_a?(Class) == !fields.nil?
+          malformed("variant") unless variant.is_a?(Spec::Sum::Constant) == fields.nil?
           fields.nil? ? variant : variant.new(*decode_fields(variant_fields(variant), fields))
         end
 

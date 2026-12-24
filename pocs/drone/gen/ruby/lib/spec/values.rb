@@ -41,6 +41,9 @@ module Spec
 
     def conforms?(value) = reject(value).nil?
 
+    # The type whose values are those of this one: another where this is a view of it (spec/views.rb).
+    def plain = self
+
     # As a Spec::Type: a value with fields knows their types.
     def shown = nil
 
@@ -106,8 +109,11 @@ module Spec
       end
     end
 
+    # Whether it is a value of this class, whatever its fields hold.
+    def value?(value) = value.is_a?(self)
+
     def reject(value)
-      return "#{Spec.show(value)} is not a #{spec_name}" unless value.is_a?(self)
+      return "#{Spec.show(value)} is not a #{spec_name}" unless value?(value)
 
       strict_fields.each do |name, member, type|
         reason = type.reject(value.public_send(member))
@@ -136,7 +142,10 @@ module Spec
 
     def shortest = @shortest ||= variants.select { |v| @shortest_names.include?(v.variant_name) }
 
-    def part_types = variants.grep(Class).flat_map(&:field_types)
+    # Whether a variant has fields.
+    def data? = !variants.all?(Constant)
+
+    def part_types = variants.grep_v(Constant).flat_map(&:field_types)
 
     # A variant without fields is one frozen value; one with fields is a Data class.
     # `claims`: the type of one of its fields can refuse a value. `labels`: as those of a record.
@@ -154,10 +163,13 @@ module Spec
       @strict = part_types.any?(&:strict?)
     end
 
-    def reject(value)
-      return "#{Spec.show(value)} is not a #{spec_name}" unless value.respond_to?(:spec_sum) && value.spec_sum.equal?(self)
+    # Whether it is one of the variants, whatever its fields hold.
+    def value?(value) = value.respond_to?(:spec_sum) && value.spec_sum.equal?(self)
 
-      value.is_a?(Constant) ? nil : value.class.reject_fields(value)
+    def reject(value)
+      return "#{Spec.show(value)} is not a #{spec_name}" unless value?(value)
+
+      value.is_a?(Constant) ? nil : variants[value.spec_tag].reject_fields(value)
     end
 
     private

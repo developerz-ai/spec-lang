@@ -19,7 +19,9 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
     let facts = &g.facts;
     let mut file = ModuleFile::new(g, m);
     let mut decls: Vec<(u32, String)> = Vec::new();
-    for (i, t) in lir.types.iter().enumerate() {
+    // A view stands behind the type whose values it has: both are of one declaration.
+    let (views, types): (Vec<_>, Vec<_>) = lir.types.iter().enumerate().partition(|(_, t)| t.view_of.is_some());
+    for (i, t) in types.into_iter().chain(views) {
         if t.info.module == m && (m != CORE || !t.info.args.is_empty()) && !t.is_generic() {
             let text = type_decl(g, TypeId(crate::id32(i)), t)?;
             decls.push((t.info.span.lo, file.declared("type", &t.info, &text)));
@@ -301,6 +303,9 @@ fn extern_call(info: &Info, params: &[Param], x: &Extern) -> String {
 fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
     let m = t.info.module;
     let name = g.names.type_const(id).to_string();
+    if let Some(of) = t.view_of {
+        return view(g, &name, of, t);
+    }
     let spec_name = code::string(g.lir.written(&t.info));
     Ok(match &t.def {
         TypeDef::Template => String::new(),
@@ -349,6 +354,24 @@ fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
             format!("module {name}\n{}\nend", code::indent_lines(&lines))
         }
     })
+}
+
+/// `PageInt2 = Spec::View.of(PageInt, "Page") { .. }`: what a type asks of the values of another.
+fn view(g: &Gen<'_>, name: &str, of: TypeId, t: &TypeDecl) -> R<String> {
+    let mut fx = Fx::method(g, t.info.module);
+    let types = match &t.def {
+        TypeDef::Record { fields } => field_types(&mut fx, fields)?,
+        TypeDef::Sum { variants } => {
+            let with_fields = variants.iter().filter(|v| !v.fields.is_empty());
+            let types =
+                with_fields.map(|v| Ok(format!("{} => {}", code::string(&v.name), field_types(&mut fx, &v.fields)?)));
+            code::list("", "{", &types.collect::<R<Vec<_>>>()?, "}")
+        }
+        _ => return Err(g.unsupported(t.info.span, "a view of what is neither a record nor a sum")),
+    };
+    let args = [fx.type_ref(of), code::string(g.lir.written(&t.info))];
+    let head = code::call(&format!("{name} = Spec::View.of"), &args).s;
+    Ok(code::block(&head, &[], &[types]).s)
 }
 
 /// The fields as the program names them, when a member had to be called something else.

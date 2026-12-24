@@ -87,31 +87,31 @@ module Spec
         machine = machine_at(seed, plan) { |at| reach_a_start(at) if point.scene.positive? }
         rules = callable(machine, @law.traced & @law.calls_out)
         call = Spec.on(machine) { random_event(machine, rules) } if rules.any?
-        walk = followed { in_order { scene(call, point.twice) } }
+        walk = followed(machine) { in_order(machine, @rng) { scene(machine, call, point.twice) } }
         [walk, call, plan.made]
       end
 
-      def scene(call, twice)
-        call ? happens(call) : @machine.next_due
-        runs_end
+      def scene(machine, call, twice)
+        call ? made(machine, call) : machine.next_due
+        runs_end(machine)
         return unless twice
 
-        if call && @program.schedule.runs_of(call.rule.name) then happens(call)
+        if call && @program.schedule.runs_of(call.rule.name) then made(machine, call)
         else
-          last = @machine.trail.again.pop
+          last = machine.trail.again.pop
           return if last.nil?
 
-          @machine.deliver(last)
+          machine.deliver(last)
         end
-        runs_end
+        runs_end(machine)
       end
 
       # What waits runs and what sleeps goes on at its time, until no run is left.
-      def runs_end
+      def runs_end(machine)
         FOLLOWED.times do
-          first = @machine.ready.first
-          if first then @machine.perform(first)
-          elsif @machine.asleep? then @machine.next_due
+          first = machine.ready.first
+          if first then machine.perform(first)
+          elsif machine.asleep? then machine.next_due
           else break
           end
         end
@@ -138,6 +138,7 @@ module Spec
       when :alias, :between, :sized then bare(type.of)
       when :where then bare(type.base)
       when :range then Type::INT
+      when :record, :sum then type.plain
       else type
       end
     end
