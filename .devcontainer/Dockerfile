@@ -1,7 +1,7 @@
 # What `bin/setup` looks for, on Debian 13: GCC 14 and CMake 3.31 are its own, Ruby is that of the image. The leg `devcontainer`
 # of bin/check builds it and asks bin/setup in it.
 FROM oven/bun:1.5.0 AS bun
-FROM ghcr.io/astral-sh/uv:0.9 AS uv
+FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
 FROM ruby:4.0-trixie
 RUN apt-get update -qq \
