@@ -121,6 +121,18 @@ No database, container, network or target compiler took part. The interpreter ho
 | `spec-lang prove` | a value outside its claim, for every input and not only the drawn ones | nothing |
 | CI | the rest: a printed program that answers otherwise than the interpreter, a toolchain, a device | the software |
 
+How long after a save the first error shows, in seconds: the same mistake planted in the [todo app](pocs/todo-app/README.md) and in the four projects that say the same by hand.
+
+| Mistake | spec-lang | TypeScript | Ruby | Rust | C++ |
+|---|---|---|---|---|---|
+| an operand is missing | 0.002 | 0.51 | 0.43 | 0.05 | 0.28 |
+| a name that nothing has | 0.004 | 1.18 | 1.99 | 0.08 | 0.29 |
+| a number for a status | 0.005 | 1.17 | 2.58 | 0.10 | 0.28 |
+| a counter that does not move | 0.007 | 1.20 | 2.23 | 0.85 | 1.04 |
+| a rule that does nothing | 0.007 | 1.19 | 3.33 | 0.84 | 0.28 |
+
+Measured on 2026-12-24 on a runner of GitHub with four threads, `spec-lang` as it is released, medians of three. One small app: [what is run on each side, and what this does not show](scripts/loop/README.md).
+
 ## Try it
 
 With Rust 1.100 or newer, and [Bun](https://bun.sh) for the last line, since this app is printed as TypeScript:
@@ -256,7 +268,6 @@ Early. What is written here runs; what the design wants beyond it is in [the doc
 | **For people** | `run`, `repl`, `view`, `story`, `diff`, `explain`, `fmt`; a [language server and grammars](editors/README.md) for editors; the [playground](play/README.md) | |
 | **For models** | `edit` by name with the checks it broke, `ask`, `edges`, `fill`, `mcp`, with [a skill and a plugin](plugins/spec-lang/README.md); replies as `--json` | a trial that measures whether it helps; the [harness](scripts/trials/README.md) for it is there |
 | **Packages** | the [libraries](libs/README.md) of this repository | a way to add one of somebody else |
-| **Speed of the loop** | nothing is claimed until it is measured beside hand-written projects | |
 
 ## Proofs of concept
 

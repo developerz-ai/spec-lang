@@ -49,6 +49,7 @@ src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program
 bin/programs              # how far each example program of docs/ gets: what is left to build
 bin/slg-check <path>      # parse .slg files and slg fences
 bin/new-poc <name>        # a proof of concept in pocs/<name>/, green as written; the gate finds it by its folder
+bin/loop                  # from a save to the first error, for the same mistake in the to-do app here and written by hand in four languages
 bin/tidy                  # what the project holds on the disk, and frees what nothing reads any more; `--all` all that can be built again
 bin/trial --model <cmd>   # a model writes programs from the card alone, checked by tests it never sees (scripts/trials/)
 bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first; `--release` rehearses one

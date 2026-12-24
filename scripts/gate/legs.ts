@@ -18,12 +18,13 @@ export const TOOLS = [
   "clang", // Clang beside GCC, one that knows std::expected
   "raylib", // raylib in pocs/platformer/vendor, a virtual X server, software GL
   "docker",
+  "valgrind", // counts the instructions of a run (scripts/speed/)
   "chrome", // Chrome or Chromium without a screen; the image of CI has it
 ] as const;
 export type Tool = (typeof TOOLS)[number];
 
 /** What a machine has on its PATH when it has the tool. Of the others bin/setup says that there is no gate without. */
-const COMMANDS: Partial<Record<Tool, string>> = { ruby: "ruby", cpp: "cmake", raylib: "Xvfb", docker: "docker" };
+const COMMANDS: Partial<Record<Tool, string>> = { ruby: "ruby", cpp: "cmake", raylib: "Xvfb", docker: "docker", valgrind: "valgrind" };
 
 /** The command that a leg asks and this machine lacks: bin/check leaves the leg to CI then, unless it is asked for by its name. */
 export const lacking = ({ tools }: Pick<Leg, "tools">, has = Bun.which as (command: string) => string | null): string | undefined =>
@@ -133,7 +134,7 @@ const PROGRAMS = ["src/corpus/**", "libs/**/*.slg", "pocs/{todo-app,platformer}/
 const GOLDEN = "src/golden/**";
 
 /** What a poc.json may name: the gates of a printed program ask nothing of src/. */
-const POC_TOOLS = TOOLS.filter((t) => !["compiler", "target", "docker"].includes(t));
+const POC_TOOLS = TOOLS.filter((t) => !["compiler", "target", "docker", "valgrind"].includes(t));
 
 /** The legs of a proof of concept; `assets`: it has models, sounds or pictures, with a gate of their own. An exclusion may name nothing: not every one has a hand-written out/. */
 export function poc({ name, tools, assets }: Poc): Leg[] {
@@ -358,6 +359,20 @@ export const LEGS: Leg[] = [
     fix: ["cd src && cargo fmt --all"],
     landing: true,
     seconds: 11,
+  },
+  {
+    name: "speed",
+    area: "src",
+    about: "what `test` costs on two proofs of concept, in instructions of the processor, is inside its budget (scripts/speed/budget.json)",
+    inputs: [
+      ...compilerWithout([...Object.values(PRINTERS), ...APART]),
+      "scripts/speed/**",
+      "scripts/corpus/process.ts",
+      "pocs/{platformer,sheet}/{src,libs}/**",
+    ],
+    tools: ["compiler", "valgrind"],
+    run: ["bun scripts/speed/run.ts"],
+    seconds: 40,
   },
   {
     name: "deny",
