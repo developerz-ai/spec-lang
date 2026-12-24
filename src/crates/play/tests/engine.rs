@@ -3,7 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_play::breaks::breaks;
+use spec_lang_play::breaks::{breaks, tried};
 use spec_lang_play::mends::mends;
 use spec_lang_play::session::{Session, Source, open};
 use spec_lang_wire::Json;
@@ -196,29 +196,42 @@ fn a_test_that_holds_can_be_stepped_through() {
     assert_eq!(session("law none(t: Trace[a]) = true;\nrule a() = { }").replay(0), Json::Null);
 }
 
+/// The checks that do not pass: the name of the unit, and which of its checks.
+fn red(session: &Session, opened: &Json) -> Vec<(String, usize)> {
+    let of = |(i, unit): (usize, &Json)| {
+        let ran = session.run(i, None);
+        let statuses: Vec<_> = list(&ran, "checks").iter().map(|c| text(c, "status") != "pass").collect();
+        let is_red = statuses.into_iter().enumerate().filter(|(_, is_red)| *is_red);
+        is_red.map(|(n, _)| (text(unit, "name").to_string(), n)).collect::<Vec<_>>()
+    };
+    list(opened, "units").iter().enumerate().flat_map(of).collect()
+}
+
 #[test]
-fn every_break_is_an_edit_after_which_the_program_still_loads() {
-    let json = breaks(&files(PURSE));
-    let Json::Arr(all) = &json else { panic!("{json}") };
-    let does: Vec<_> = all.iter().map(|b| text(b, "does")).collect();
-    // One of each kind first, so that the first few differ.
-    assert_eq!(
-        does[..3],
-        [
-            "the guard `from in purse and to in purse else NoPurse` is gone",
-            "the statement `purse[who] = n;` is gone",
-            "`from in purse and to in purse` has `or` for `and`",
-        ]
-    );
-    for b in all {
-        let Json::Int(from) = at(b, "edits.0.place.from") else { panic!("{b}") };
-        let Json::Int(to) = at(b, "edits.0.place.to") else { panic!("{b}") };
-        let mut edited = PURSE.to_string();
-        edited.replace_range(*from as usize..*to as usize, text(b, "edits.0.text"));
-        assert_ne!(edited, PURSE);
-        assert!(open(&files(&edited)).0.is_some(), "{b}");
+fn a_wrong_edit_is_caught_when_a_check_that_was_green_fails() {
+    // With `or` for `and` nothing says what `x` is.
+    const LARGE: &str =
+        "fn large(n: Option[Int]) -> Bool = n.is(Some(x)) and x > 1;\ntest two = { assert large(Some(2)); }\n";
+    for (src, want) in [
+        (LARGE, vec!["refused", "unseen"]),
+        (PURSE, vec!["unseen", "unseen", "unseen", "caught", "unseen", "unseen", "caught", "caught"]),
+    ] {
+        let (Some(before), opened) = open(&files(src)) else { panic!("it loads") };
+        let was_red = red(&before, &opened);
+        let Json::Arr(all) = breaks(&before) else { panic!("a list") };
+        let truth = |b: &Json| {
+            let Json::Int(from) = at(b, "edits.0.place.from") else { panic!("{b}") };
+            let Json::Int(to) = at(b, "edits.0.place.to") else { panic!("{b}") };
+            let mut edited = src.to_string();
+            edited.replace_range(*from as usize..*to as usize, text(b, "edits.0.text"));
+            let (Some(after), opened) = open(&files(&edited)) else { return "refused" };
+            if red(&after, &opened).iter().any(|check| !was_red.contains(check)) { "caught" } else { "unseen" }
+        };
+        let came: Vec<_> = (0..all.len()).map(|i| tried(&files(src), &before, i)).collect();
+        assert_eq!(came, want.into_iter().map(Json::from).collect::<Vec<_>>());
+        assert_eq!(came, all.iter().map(|b| truth(b).into()).collect::<Vec<Json>>());
+        assert_eq!(tried(&files(src), &before, all.len()), Json::Null);
     }
-    assert_eq!(breaks(&files("rule x( = {}")), Json::Arr(Vec::new()));
 }
 
 /// The programs of `hidden/` make values with a label when they run: `zzqq` and `62710561` stand in no line of theirs.

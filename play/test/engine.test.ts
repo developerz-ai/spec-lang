@@ -1,9 +1,10 @@
 // The threads: which question goes when, and what a new program does to the ones before it.
 
 import { afterAll, describe, expect, test } from "bun:test";
+import { Breaks } from "../src/engine/breaks.ts";
 import { Checker, FIRST_TRACES, type Listener } from "../src/engine/checker.ts";
-import { Pool, type Program, Stopped, type Thread } from "../src/engine/pool.ts";
-import type { Fix, Opened, Ran, Source, Unit } from "../src/engine/protocol.ts";
+import { type Maybe, Pool, type Program, Stopped, type Thread } from "../src/engine/pool.ts";
+import type { Break, Fix, Opened, Ran, Source, Tried, Unit } from "../src/engine/protocol.ts";
 import { type Answer, type Ask, serve, type ToWorker } from "../src/engine/worker.ts";
 import { LESSONS } from "../src/page/lessons.ts";
 import { wasm } from "./wasm.ts";
@@ -191,6 +192,49 @@ describe("the checker", () => {
   });
 });
 
+const wrong = (n: number): Break => ({ decl: "m.f", does: `edit ${n}`, edits: [] });
+
+describe("the wrong edits", () => {
+  /** As many as there are answers, in the order 2, 0, 3, 1, and which of them were tried. */
+  function drawn(answers: Maybe<Tried>[]) {
+    const tried: number[] = [];
+    const lots = [0.2, 0.4, 0.1, 0.3];
+    const answer = async (n: number) => {
+      tried.push(n);
+      return answers[n];
+    };
+    const edits = new Breaks(
+      answers.map((_, n) => wrong(n)),
+      answer,
+      () => lots.shift() ?? 1,
+    );
+    return { edits, tried };
+  }
+
+  test("are tried in the order that was drawn, up to the first that a check catches", async () => {
+    const { edits, tried } = drawn(["unseen", "caught", "refused", "caught"]);
+    expect(await edits.next()).toEqual(wrong(3));
+    expect(tried).toEqual([2, 0, 3]);
+    // The next press goes on from there, and comes round to those alone that a check catches.
+    expect([await edits.next(), await edits.next(), await edits.next()]).toEqual([wrong(1), wrong(3), wrong(1)]);
+    expect(tried).toEqual([2, 0, 3, 1, 3, 1]);
+    expect(edits.unseen).toBe(1);
+  });
+
+  test("give the one that a button names before the others", async () => {
+    const { edits, tried } = drawn(["caught", "caught", "caught", "caught"]);
+    expect(await edits.next("edit 1")).toEqual(wrong(1));
+    expect(await edits.next()).toEqual(wrong(2));
+    expect(tried).toEqual([1, 2]);
+  });
+
+  test("say that no check sees any, and nothing when a newer program came", async () => {
+    const { edits, tried } = drawn(["unseen", "refused", "unseen", "unseen"]);
+    expect([await edits.next(), edits.unseen, tried.length]).toEqual([null, 3, 4]);
+    expect(await drawn([undefined]).edits.next()).toBeUndefined();
+  });
+});
+
 describe("with one worker, what a person asks for", () => {
   const opened: Opened = { stage: "ready", diagnostics: [], units: [unit("a", "law"), unit("b", "law")] };
   const questions: [string, (checker: Checker) => Promise<unknown>, Ask][] = [
@@ -231,8 +275,8 @@ describe("with one worker, what a person asks for", () => {
       const answer = question(checker);
       expect(threads[0]?.ended).toBe(true);
       expect(asks(threads[1])).toEqual([ask]);
-      threads[1]?.answer("the answer");
-      expect(await answer).toBe("the answer");
+      threads[1]?.answer([]);
+      expect(await answer).toBeDefined();
       for (const _ of next) {
         await settle();
         threads[1]?.answer(what === "a check" ? ran("fail") : [mend]);
@@ -244,14 +288,21 @@ describe("with one worker, what a person asks for", () => {
     });
   }
 
-  test("leads to a new program, whose check finds the worker free", async () => {
-    const { threads, checker } = await busy([opened, ran("fail"), ran("fail")]);
-    const edited = checker.breaks().then(() => void checker.check([], listener([])));
-    threads[1]?.answer([]);
-    await edited;
-    await settle();
+  test("leads to a new program, whose check finds the worker free, and nothing of the page comes between", async () => {
+    const { threads, checker } = await busy([opened]);
+    const press = async () => {
+      expect(await (await checker.breaks())?.next()).toBeDefined();
+      void checker.check([], listener([]));
+    };
+    const pressed = press();
+    for (const answer of [[wrong(0), wrong(1), wrong(2)], "unseen", "caught"]) {
+      threads[1]?.answer(answer);
+      await settle();
+    }
+    await pressed;
     expect(threads[1]?.ended).toBe(false);
-    expect(asks(threads[1])).toEqual([{ do: "breaks" }, { do: "open" }]);
+    // The third edit is not tried: the second is the answer.
+    expect(asks(threads[1])?.map((ask) => ask.do)).toEqual(["breaks", "try", "try", "open"]);
   });
 
   test("waits for what was asked before it, and ends nothing where a worker is free", async () => {

@@ -8,7 +8,8 @@ export type Ask =
   | { do: "run"; unit: number; traces: number }
   | { do: "replay"; unit: number }
   | { do: "mends"; unit: number }
-  | { do: "breaks" };
+  | { do: "breaks" }
+  | { do: "try"; edit: number };
 
 /** A question about a program. Two jobs with the same `program` number hold the same files. */
 export type Job = { id: number; program: number; files: Source[]; ask: Ask };
@@ -51,5 +52,7 @@ function answer(interpreter: Interpreter, ask: Ask, opened: unknown): unknown {
       return interpreter.mends(ask.unit);
     case "breaks":
       return interpreter.breaks();
+    case "try":
+      return interpreter.tried(ask.edit);
   }
 }

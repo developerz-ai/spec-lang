@@ -203,6 +203,11 @@ describe("the playground", () => {
     await until(says("#stage h2", "Nothing broke it"));
     await press("b");
     await until(says("#stage .broken", "Caught by money_is_conserved"));
+    const first = await text("#stage .broken p");
+    await press("b");
+    await until(
+      `${says("#stage .broken", "Caught by")} && document.querySelector("#stage .broken p").textContent !== ${JSON.stringify(first)}`,
+    );
     await press("u");
     await until(says("#stage h2", "Nothing broke it"));
   });

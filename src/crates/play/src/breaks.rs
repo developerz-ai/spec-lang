@@ -6,17 +6,21 @@
 //! | a statement is gone | the body of a rule |
 //! | an operator is its neighbour: `<` for `<=`, `-` for `+`, `!=` for `==`, `or` for `and` | a rule or a `fn`, its guards included |
 //!
-//! Only edits after which the program still loads and checks are given: one
-//! the compiler refuses says nothing about the tests.
+//! To load a program with an edit and to run its checks takes long beside making
+//! the edit, so all are given untried, and one is tried when somebody wants it.
 
-use crate::session::{Source, edited, load};
+use crate::session::{Session, Source, edited};
 use crate::shape::{arr, place};
+use crate::trial::{STEPS, at_stake, few, keyed};
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
+use spec_lang_testing::{Check, Config, Runner, Status, checks};
+use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 
 /// One wrong edit: what it does, and the text it replaces.
+#[derive(Clone)]
 struct Break {
     decl: String,
     does: String,
@@ -24,27 +28,35 @@ struct Break {
     text: &'static str,
 }
 
-/// `[{decl, does, edits: [{place, text}]}]`: every edit, the kinds taking turns so that the first few differ.
-pub fn breaks(sources: &[Source]) -> Json {
-    let Ok(p) = load(sources) else { return Json::Arr(Vec::new()) };
-    let mut kinds = [guards(&p), statements(&p), operators(&p)].map(Vec::into_iter);
-    let mut turns = Vec::new();
-    loop {
-        let round: Vec<Break> = kinds.iter_mut().filter_map(Iterator::next).collect();
-        if round.is_empty() {
-            break;
-        }
-        turns.extend(round);
-    }
-    arr(turns.into_iter().filter(|b| still_a_program(&p, sources, b)), |b| {
+/// `[{decl, does, edits: [{place, text}]}]`: every edit, whether or not the program loads with it.
+pub fn breaks(session: &Session) -> Json {
+    let p = &session.program.prog;
+    arr(wrong(p), |b| {
         let edit = Object::new().set("place", place(&p.sources, b.span)).set("text", b.text);
         Object::new().set("decl", b.decl).set("does", b.does).set("edits", vec![edit])
     })
 }
 
-/// Whether the program loads and checks after the edit.
-fn still_a_program(p: &Program, sources: &[Source], b: &Break) -> bool {
-    edited(p, sources, b.span, b.text).is_some()
+/// What comes of the edit with this number: `"refused"`, the program does not load with it, which says nothing about
+/// its checks; `"caught"`, a check fails that passes without it; or `"unseen"`. `null` when there is no such edit.
+pub fn tried(sources: &[Source], session: &Session, edit: usize) -> Json {
+    let p = &session.program.prog;
+    let Some(b) = wrong(p).into_iter().nth(edit) else { return Json::Null };
+    let Some(broken) = edited(p, sources, b.span, b.text) else { return "refused".into() };
+    let mut stake: Vec<Check> = at_stake(&keyed(p, checks(p)), &broken.prog).collect();
+    stake.sort_by_key(|check| check.kind());
+    let catches = |check| says(&broken, check, Status::Fail) && says(&session.program, check, Status::Pass);
+    if stake.into_iter().any(catches) { "caught".into() } else { "unseen".into() }
+}
+
+/// Whether a check ends so on a few samples. One that comes to the end of its steps says nothing.
+fn says(program: &Checked, check: Check, status: Status) -> bool {
+    let mut runner = Runner::allowed(program, Config { verdict_only: true, ..few() }, STEPS);
+    runner.check(check).check.status == status && !runner.ran_out()
+}
+
+fn wrong(p: &Program) -> Vec<Break> {
+    [guards(p), statements(p), operators(p)].concat()
 }
 
 /// The program's own rules, not those of a library.

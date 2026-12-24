@@ -18,7 +18,7 @@ play/bin/check                 # the gate: build, types, lint, tests, every exam
 | step through what broke a law | `←` `→`, or choose a call or a statement; the editor marks its line |
 | step through a test that holds | choose it under "Every check" |
 | take an edit that mends it | the button at the end of the line, or on the right: small edits are tried until one makes the check green and breaks no other |
-| see whether the checks notice a mistake | "Break it for me" (`b`): one small wrong edit, and who caught it, or that nobody did; `u` puts it back |
+| see whether the checks notice a mistake | "Break it for me" (`b`): a small wrong edit that a check catches, another one with each press, and which check it was, or that none catches any; `u` puts it back |
 | send a program | "Copy a link" (`s`): the program is in the fragment of the link, which a browser never sends to a server |
 | leave the editor, and return | `Esc`, `e` |
 
@@ -66,7 +66,7 @@ As of 2026-12-23, a runner of GitHub with 4 cores and no other job on it, headle
 
 Method: [`bun play/scripts/measure.ts`](scripts/measure.ts), one run. 40 edits of one character at the end of the first file, 400 ms apart, for todo 700 ms; the page's own `performance.measure` entries `play:first-answer` and `play:first-broken`, which start in the editor's `input` event. The key press before that event and the paint after the last one are not in it. A machine that is busy takes many times as long.
 
-The interpreter is about 4.2 MB, 1.6 MB gzipped; the page that holds it, with the fonts, is 2.3 MB.
+The interpreter is about 4.5 MB, 1.7 MB gzipped; the page that holds it, with the fonts, is 2.5 MB.
 
 ## Limits
 
@@ -75,7 +75,7 @@ The interpreter is about 4.2 MB, 1.6 MB gzipped; the page that holds it, with th
 - Evaluations nest 150 deep, against 30,000 on the command line, because a browser gives a worker a small stack. A program that recurses deeper fails here with `E-RUNTIME` and can pass there.
 - A cut-down trace is short, not proven shortest: shrinking stops after 400 tries.
 - What mends a check is looked for among one sign, number, name or order for another, and a guard that two parameters are not the same: 60 edits at the most. That none is offered does not say that there is none.
-- "Break it for me" knows five kinds of edit: a guard gone, a write gone, `+` `-`, a comparison's neighbour, `and` `or`. A break nobody catches can also be one that changes nothing.
+- "Break it for me" knows five kinds of edit: a guard gone, a write gone, `+` `-`, a comparison's neighbour, `and` `or`. Each is tried on 20 runs of every check that reads it, in a drawn order, until one turns a check red; one that no check sees is passed over, for it can also be one that changes nothing.
 - It needs a browser that has `DecompressionStream` and `Map.groupBy`: the big ones do since the spring of 2024.
 - A reload loses edits that were not put in a link. Files cannot be added, renamed or removed.
 - The tests cover the interpreter, the workers and what the page computes. The [site](../site/README.md) presses its keys and buttons in Chrome; what it looks like was judged by eye, in Chrome too. No other browser was tried.
