@@ -9,7 +9,7 @@ import { tryLock } from "./lib/lock.ts";
 const HELP = `Usage: bin/tidy [--minutes N] [--dry-run]
        bin/tidy --all [--dry-run]
 
-Says what this project holds on the disk and can build again: here, in the queue (tmp/queue) and in its copies (tmp/copies).
+Says what this project holds on the disk and can build again: here, in the queue (tmp/queue) and in the worktrees of agents (.claude/worktrees).
 Then it frees what nothing reads any more. Cargo keeps every unit it ever built, and after a change of a profile or of
 Rust each stands there twice; tests leave their folders in src/target/tmp. The newest of each product stays, and all that was
 written in the last N minutes (default 45).
@@ -202,7 +202,7 @@ async function main(): Promise<number> {
   const dryRun = values["dry-run"] ?? false;
   const how: How = { dryRun, ...(values.minutes ? { minutes: Number(values.minutes) } : {}) };
   const ground = join(ROOT, "tmp/queue/ground");
-  const roots = [ROOT, ground, ...folders(join(ROOT, "tmp/copies"))].filter((dir) => existsSync(join(dir, ".git")));
+  const roots = [ROOT, ground, ...folders(join(ROOT, ".claude/worktrees"))].filter((dir) => existsSync(join(dir, ".git")));
   const release = existsSync(ground) ? await tryLock(join(ROOT, "tmp/queue/lock")) : undefined;
   const busy: string[] = [];
   let freed = 0;

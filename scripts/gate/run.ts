@@ -4,6 +4,7 @@ import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
 import { inFront } from "../lib/front.ts";
+import { goesFirst } from "../lib/memory.ts";
 import { again, redIn, triedTwice } from "./again.ts";
 import { annotation } from "./annotation.ts";
 import { each } from "./each.ts";
@@ -251,6 +252,7 @@ async function main(): Promise<number> {
 }
 
 if (import.meta.main) {
+  goesFirst();
   try {
     process.exit(await main());
   } catch (e) {

@@ -36,6 +36,9 @@ coverage/
 !.env.example
 .claude/settings.local.json
 
+# A worktree for each agent: bin/take
+.claude/worktrees/
+
 # Tools
 .codegraph/
 tmp/

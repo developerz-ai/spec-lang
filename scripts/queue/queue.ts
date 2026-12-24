@@ -104,7 +104,8 @@ export class Queue {
   /** The copy as a commit on the one it stands on. */
   private snapshot(name: string, folder: string, index = name): { commit: string; copy: Copy } {
     const copy = readCopy(folder);
-    if (copy?.name !== name) throw new Error(`${folder} does not say that it is the copy ${name}: bin/take, in the repository, makes one`);
+    if (copy?.name !== name)
+      throw new Error(`${folder} does not say that it is the worktree ${name}: bin/take, in the repository, makes one`);
     const tree = this.readable(name, folder, index);
     return { commit: this.git.carry(tree, copy.base, `copy of ${name}`), copy };
   }
@@ -117,9 +118,9 @@ export class Queue {
       } catch (e) {
         if (left === 0)
           throw new Error(
-            `the copy ${name} could not be read, ${READS} times over: does something write in it, a build, a test, a formatter?\n${(e as Error).message}`,
+            `the worktree ${name} could not be read, ${READS} times over: does something write in it, a build, a test, a formatter?\n${(e as Error).message}`,
           );
-        this.say(`something writes in the copy ${name}: it is read again`);
+        this.say(`something writes in the worktree ${name}: it is read again`);
         Bun.sleepSync(1000);
       }
     }
@@ -134,13 +135,13 @@ export class Queue {
   take(name: string, folder: string, home: string): string[] {
     const head = this.head();
     const standsOnHead = () => {
+      this.git.stand(folder, head);
       writeCopy(folder, { home, name, base: head });
       writeJson(this.path("copies", name), { at: folder });
     };
     const index = this.path("index", name);
     if (!existsSync(folder)) {
-      mkdirSync(folder, { recursive: true });
-      this.git.write(folder, index, head);
+      this.git.worktree(folder, head);
       standsOnHead();
       return [];
     }
@@ -221,12 +222,12 @@ export class Queue {
     if (this.waiting().some((t) => t.name === name)) throw new Error(`${name} has handed in already: ${this.status()}`);
     const { commit, copy } = this.snapshot(name, folder);
     if (this.git.treeOf(commit) === this.git.treeOf(copy.base))
-      return { landed: false, says: "nothing to land: the copy is what it stands on" };
+      return { landed: false, says: "nothing to land: the worktree is what it stands on" };
     const gone = undo ? 0 : this.git.gone(copy.base, commit);
     if (gone > GONE)
       return {
         landed: false,
-        says: `NOT landed: ${gone} files are missing in the copy. Hand in with --undo when you mean to take them away.`,
+        says: `NOT landed: ${gone} files are missing in the worktree. Hand in with --undo when you mean to take them away.`,
       };
     let on: string | undefined | null = null; // the commit it was last held against
     const verdict = this.path("verdicts", name);
@@ -544,7 +545,7 @@ export class Queue {
       if (now.red.some((r) => r.leg === STOPPED)) continue;
       const its = added.filter((name) => name === STOPPED || isGreenIn(now, name));
       if (its.length === 0) continue;
-      this.answer(suspect.ticket, { landed: false, says: `${refusal(its, red)}\nWithout your copy these are green.` });
+      this.answer(suspect.ticket, { landed: false, says: `${refusal(its, red)}\nWithout yours these are green.` });
       return { members: rest, result: this.newly(now).length > 0 ? now : await this.whole(head, rest) };
     }
     return undefined;

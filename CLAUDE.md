@@ -18,7 +18,7 @@ Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End s
 | Honesty | no invented number; a measured one carries method and caveat; every doc ends with Limits |
 | Private stays private | no private repo, client, person, host or local path in any file; corpus cases stay generic |
 | One path | no shims, no parallel syntaxes; replace completely |
-| No worktrees | big work: a team in this checkout, disjoint file sets; more than four agents: [a copy each, and the queue](#many-agents) |
+| Always worktrees | whoever writes, one agent or twenty, has [a git worktree of its own](#many-agents) in `.claude/worktrees/`; nobody writes in the checkout |
 
 ## Map
 | Path | Holds |
@@ -53,7 +53,7 @@ bin/loop                  # from a save to the first error, for the same mistake
 bin/tidy                  # what the project holds on the disk, and frees what nothing reads any more; `--all` all that can be built again
 bin/trial --model <cmd>   # a model writes programs from the card alone, checked by tests it never sees (scripts/trials/)
 bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first; `--release` rehearses one
-bin/take, bin/land        # a copy for one of many agents, and handing it in: Many agents, below
+bin/take, bin/land        # a worktree for an agent, and handing it in: Many agents, below
 bin/slot bin/test engine  # a build or a test in line with those of the other agents on this machine
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`
 bin/help                  # every command
@@ -65,20 +65,20 @@ Before you write spec-lang read `.claude/skills/slg/SKILL.md`; `.claude/commands
 **The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow; a POC is no row, its `poc.json` names its tools. A leg is trusted green by the hash of its own row and its `inputs`, so they must name everything its commands read: after a change of them, `bun scripts/gate/audit.ts <leg>` lists every file a leg opens and does not name. A leg has a `TMPDIR` of its own and is red when something is left in it.
 
 ## Many agents
-More than four agents writing into one checkout keep it red for each other. Each gets a copy and a name:
+Agents writing into one checkout keep it red for each other. Each gets a git worktree and a name:
 
 ```bash
-bin/take ana                    # in the repository: makes tmp/copies/ana/, which stands on the branch `queue`
-bin/land "fix(x): what and why" # in the copy: hands it in as it is and waits; lands as one commit, or says what is red
-bin/take                        # in the copy: merges what others have landed; conflicts are marked in the files and listed
+bin/take ana                    # in the repository: makes .claude/worktrees/ana/, which stands on the head of `queue`
+bin/land "fix(x): what and why" # in the worktree: hands it in as it is and waits; lands as one commit, or says what is red
+bin/take                        # in the worktree: merges what others have landed; conflicts are marked in the files and listed
 bin/land --status               # who is being checked, who waits, and whose landing was dropped, for its `bin/land` had ended
-bin/land --withdraw             # in the copy: takes back what it handed in, also while it is checked
+bin/land --withdraw             # in the worktree: takes back what it handed in, also while it is checked
 bin/land --reserve              # others land faster than you can merge: for 15 minutes nobody lands what would conflict with you
 ```
 
 - Every build and test goes through `bin/slot`, one command a call; whole legs go to GitHub with `bin/try`.
-- Land whole: a step with its tests and docs, and what was tested together in one landing. Go on working in the copy while it waits; what you write then stays yours.
-- A copy knows which commit it stands on (`.git/queue.json`), and so does a copy of it. Never bring files over from an older copy by hand: that takes back what others landed, and is refused.
+- Land whole: a step with its tests and docs, and what was tested together in one landing. Go on working in the worktree while it waits; what you write then stays yours.
+- `git status` and `git diff` in a worktree show what its agent has changed since it last took. Never bring files over from an older one by hand: that takes back what others landed, and is refused. When all of it has landed: `git worktree remove .claude/worktrees/ana`, which refuses while something has not.
 - What waits together is checked in one run, with the legs that have `landing` in `legs.ts`; layouts and printed code (`fix`) the queue mends itself. Whoever makes the run red is told, the others land. CI asks the rest.
 - Nobody commits to `queue` by hand (`git config queue.branch` names another), and nobody has it checked out. Whoever leads merges it and pushes: the queue never touches the checkout or a remote.
 - What git does not ignore is handed in: notes and logs go under `tmp/`.

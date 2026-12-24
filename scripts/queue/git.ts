@@ -62,6 +62,23 @@ export class Git {
     return out.trim();
   }
 
+  /** Makes the folder a worktree with the files of a commit, on no branch: git lets nobody else have one that is checked out. */
+  worktree(folder: string, commit: string): void {
+    // Forced: a worktree whose folder somebody deleted is still on git's list.
+    this.run(["worktree", "add", "--quiet", "--force", "--detach", folder, commit]);
+  }
+
+  /** Puts a worktree on a commit and leaves its files alone: what `git status` says there is what its agent has changed. */
+  stand(folder: string, commit: string): void {
+    for (let left = 20; ; left--) {
+      const r = Bun.spawnSync(["git", "reset", "--quiet", "--mixed", commit], { cwd: folder, env: withoutGit() });
+      if (r.exitCode === 0) return;
+      const err = r.stderr.toString().trim();
+      if (left === 0 || !err.includes("index.lock")) throw new Error(`git reset in ${folder}: ${err}`);
+      Bun.sleepSync(100); // its agent asks git something at this moment
+    }
+  }
+
   commit(tree: string, parent: string, message: string): string {
     return this.run(["commit-tree", tree, "-p", parent], { input: message });
   }

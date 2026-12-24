@@ -87,7 +87,7 @@ describe("a leg's inputs", () => {
     expect(new Set([of({}), ...others.map(of)]).size).toBe(others.length + 1);
   });
 
-  it("holds every module that runs a leg; those that only show, choose or remember are named here", () => {
+  it("holds every module that runs a leg; those that only show, choose, remember or say which build ends first are named here", () => {
     const seen = new Set<string>();
     const follow = (file: string) => {
       if (seen.has(file)) return;
@@ -99,7 +99,13 @@ describe("a leg's inputs", () => {
     const outside = [...seen].filter((f) => matching(COMMON_INPUTS, [f]).length === 0);
     // The table and what it is made from are in every hash as the rows that come out of them.
     const table = ["scripts/corpus/refused.ts", "scripts/gate/crates.ts", "scripts/gate/legs.ts", "scripts/lib/pocs.ts"];
-    const shown = ["scripts/gate/annotation.ts", "scripts/gate/progress.ts", "scripts/gate/verdicts.ts", "scripts/lib/front.ts"];
+    const shown = [
+      "scripts/gate/annotation.ts",
+      "scripts/gate/progress.ts",
+      "scripts/gate/verdicts.ts",
+      "scripts/lib/front.ts",
+      "scripts/lib/memory.ts",
+    ];
     expect(outside.sort()).toEqual([...table, ...shown].sort());
   });
 

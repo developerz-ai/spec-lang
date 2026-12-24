@@ -69,6 +69,6 @@ export function refusal(added: string[], red: Red[]): string {
     });
   const why = red.some((r) => r.leg === STOPPED)
     ? "NOT landed: bin/check stopped before it could say what is red, by the copy or by this machine:"
-    : "NOT landed, red with your copy and green without it:";
+    : "NOT landed, red with your change and green without it:";
   return [why, ...added.map((a) => `  ${a}`), ...logs].join("\n");
 }
