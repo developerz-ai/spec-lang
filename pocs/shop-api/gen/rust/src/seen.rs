@@ -277,7 +277,7 @@ fn see_text(v: &str, seen: &mut Seen<Typed>) {
 fn see_line(v: &crate::shop::Line, seen: &mut Seen<Typed>) {
     seen.of.line.push(v.to_owned());
     see_sku(&v.sku, seen);
-    see_range_1_99(&v.count, seen);
+    see_range_1_99(&Int::from(v.count), seen);
 }
 
 /// A value of `Text[1..=200]`, and what it holds.

@@ -57,7 +57,7 @@ pub enum Undo {
     SetTasksAtStatus(Int, crate::todo::model::Status),
     SetTasksAtTitle(Int, String),
     RemoveTasks((Int, crate::todo::model::Task)),
-    SetOutSent(Vec<String>),
+    PushOutSent,
 }
 
 impl Machine {
@@ -98,10 +98,10 @@ impl Machine {
         let Some(old) = self.world.tasks.remove_entry(&value) else { return };
         self.log.push(Undo::RemoveTasks(old));
     }
-    /// `out.sent = value`
-    pub fn set_out_sent(&mut self, value: Vec<String>) {
-        let old = std::mem::replace(&mut self.handlers.out.sent, value);
-        self.log.push(Undo::SetOutSent(old));
+    /// `out.sent.push(value)`
+    pub fn push_out_sent(&mut self, value: String) {
+        self.handlers.out.sent.push(value);
+        self.log.push(Undo::PushOutSent);
     }
 }
 
@@ -158,8 +158,8 @@ impl Program for Machine {
             Undo::RemoveTasks(old) => {
                 self.world.tasks.insert(old.0, old.1);
             }
-            Undo::SetOutSent(old) => {
-                self.handlers.out.sent = old;
+            Undo::PushOutSent => {
+                self.handlers.out.sent.pop();
             }
         }
         Ok(())
@@ -298,9 +298,7 @@ impl Program for Machine {
 
 /// `out.line` of library `cli`: in checks, its pretend runs.
 pub fn out_line(m: &mut Machine, text: String) -> R<()> {
-    let mut sent = m.handlers.out.sent.clone();
-    sent.push(text.clone());
-    m.set_out_sent(sent);
+    m.push_out_sent(text.clone());
     Ok(())
 }
 

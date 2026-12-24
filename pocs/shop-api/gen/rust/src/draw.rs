@@ -485,7 +485,9 @@ pub fn line(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::shop::Line> {
         Some(mut v) => {
             match draw.other_field(2) {
                 Some(0) => v.sku = crate::draw::sku(m, draw)?,
-                Some(1) => v.count = crate::draw::range_1_99(m, draw)?,
+                Some(1) => {
+                    v.count = rt::word::fit::<i64>(crate::draw::range_1_99(m, draw)?)?;
+                }
                 _ => {}
             }
             v
@@ -493,7 +495,7 @@ pub fn line(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::shop::Line> {
         None => {
             crate::shop::Line {
                 sku: crate::draw::sku(m, draw)?,
-                count: crate::draw::range_1_99(m, draw)?,
+                count: rt::word::fit::<i64>(crate::draw::range_1_99(m, draw)?)?,
             }
         }
     };

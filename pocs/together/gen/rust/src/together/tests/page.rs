@@ -12,8 +12,8 @@ pub type Side = Int;
 /// Record `together.tests.page.Stroke`, `together/tests/page.slg:9`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Stroke {
-    pub side: Int,
-    pub at: Int,
+    pub side: i64,
+    pub at: i64,
     pub add: String,
     pub plug: bool,
 }
@@ -23,8 +23,8 @@ impl Show for Stroke {
         rt::show::record(
             "Stroke",
             &[
-                ("side", self.side.show()),
-                ("at", self.at.show()),
+                ("side", Int::from(self.side).show()),
+                ("at", Int::from(self.at).show()),
                 ("add", self.add.show()),
                 ("plug", self.plug.show()),
             ],
@@ -38,7 +38,12 @@ impl Stroke {
         rt::claim(crate::conform::side_2(&side)?, "field `side`")?;
         rt::claim(crate::conform::range_0_5(&at)?, "field `at`")?;
         rt::claim(crate::conform::few(&add)?, "field `add`")?;
-        Ok(Stroke { side, at, add, plug })
+        Ok(Stroke {
+            side: rt::word::fit::<i64>(side)?,
+            at: rt::word::fit::<i64>(at)?,
+            add,
+            plug,
+        })
     }
 }
 
@@ -51,17 +56,17 @@ pub fn joined_they_read_the_same(m: &mut Machine, strokes: Vec<Stroke>) -> R<()>
         if s.plug {
             crate::together::page::flip(m)?;
         }
-        let was: String = crate::together::page::text(m, s.side)?;
-        let at: Int = s.at.min(rt::text::size(&was));
+        let was: String = crate::together::page::text(m, Int::from(s.side))?;
+        let at: Int = Int::from(s.at).min(rt::text::size(&was));
         if s.add.is_empty() {
-            match rt::handled(crate::together::page::undo(m, s.side))? {
+            match rt::handled(crate::together::page::undo(m, Int::from(s.side)))? {
                 Some(x) => x,
                 None => crate::together::page::flip(m)?,
             };
         } else {
             crate::together::page::typed(
                 m,
-                s.side,
+                Int::from(s.side),
                 &format!(
                     "{}{}{}",
                     rt::text::take(&was, at),

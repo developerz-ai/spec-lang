@@ -260,7 +260,9 @@ pub fn score(m: &mut Machine) -> R<()> {
     rt::undo::atomic(
         m,
         |m| {
-            for ply in m.world.past.clone() {
+            let mut tmp1 = 0;
+            while let Some(ply) = m.world.past.get(tmp1).cloned() {
+                tmp1 += 1;
                 let said: String = crate::chess::notation::said(
                     &ply.before,
                     &crate::chess::moves::legal(&ply.before)?,

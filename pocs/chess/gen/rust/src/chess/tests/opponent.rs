@@ -30,10 +30,10 @@ pub fn full(p: &crate::chess::position::Position, depth: Int) -> R<Int> {
     let may: Vec<crate::chess::moves::Move> = crate::chess::moves::legal(p)?;
     if depth == 0 {
         return rt::list::fold(
-            &rt::list::filter(
+            &rt::list::those(
                 &may,
                 |it: &crate::chess::moves::Move| -> R<bool> {
-                    Ok(p.board.contains_key(&it.to))
+                    Ok(p.board.contains_key(&Int::from(it.to)))
                 },
             )?,
             crate::chess::search::weigh(p)?,

@@ -63,13 +63,13 @@ impl AsData for crate::raft::model::What {
         match *name {
             "Put" => {
                 Some(crate::raft::model::What::Put {
-                    value: AsData::from_data(d.field("value")?)
+                    value: AsData::from_data(d.field_at(0, "value")?)
                         .filter(|v: &Int| crate::conform::value(v).unwrap_or(false))?,
                 })
             }
             "Cluster" => {
                 Some(crate::raft::model::What::Cluster {
-                    of: AsData::from_data(d.field("of")?)
+                    of: AsData::from_data(d.field_at(0, "of")?)
                         .filter(|v: &BTreeSet<Int>| {
                             crate::conform::members(v).unwrap_or(false)
                         })?,
@@ -89,9 +89,9 @@ impl AsData for crate::raft::model::Entry {
             return None;
         }
         Some(crate::raft::model::Entry {
-            term: AsData::from_data(d.field("term")?)
+            term: AsData::from_data(d.field_at(0, "term")?)
                 .filter(|v: &Int| crate::conform::term(v).unwrap_or(false))?,
-            what: AsData::from_data(d.field("what")?)?,
+            what: AsData::from_data(d.field_at(1, "what")?)?,
         })
     }
 }
@@ -107,9 +107,9 @@ impl AsData for crate::raft::model::Place {
             return None;
         }
         Some(crate::raft::model::Place {
-            term: AsData::from_data(d.field("term")?)
+            term: AsData::from_data(d.field_at(0, "term")?)
                 .filter(|v: &Int| crate::conform::term(v).unwrap_or(false))?,
-            index: AsData::from_data(d.field("index")?)
+            index: AsData::from_data(d.field_at(1, "index")?)
                 .filter(|v: &Int| crate::conform::index(v).unwrap_or(false))?,
         })
     }
@@ -130,13 +130,13 @@ impl AsData for crate::raft::model::Kept {
             return None;
         }
         Some(crate::raft::model::Kept {
-            term: AsData::from_data(d.field("term")?)
+            term: AsData::from_data(d.field_at(0, "term")?)
                 .filter(|v: &Int| crate::conform::term(v).unwrap_or(false))?,
-            vote: AsData::from_data(d.field("vote")?)
+            vote: AsData::from_data(d.field_at(1, "vote")?)
                 .filter(|v: &Opt<Int>| {
                     crate::conform::option_server_no(v).unwrap_or(false)
                 })?,
-            log: AsData::from_data(d.field("log")?)?,
+            log: AsData::from_data(d.field_at(2, "log")?)?,
         })
     }
 }
@@ -162,7 +162,7 @@ impl AsData for crate::raft::model::Role {
             "Follower" => Some(crate::raft::model::Role::Follower),
             "Candidate" => {
                 Some(crate::raft::model::Role::Candidate {
-                    votes: AsData::from_data(d.field("votes")?)
+                    votes: AsData::from_data(d.field_at(0, "votes")?)
                         .filter(|v: &BTreeSet<Int>| {
                             crate::conform::set_server_no(v).unwrap_or(false)
                         })?,
@@ -170,11 +170,11 @@ impl AsData for crate::raft::model::Role {
             }
             "Leader" => {
                 Some(crate::raft::model::Role::Leader {
-                    next: AsData::from_data(d.field("next")?)
+                    next: AsData::from_data(d.field_at(0, "next")?)
                         .filter(|v: &BTreeMap<Int, Int>| {
                             crate::conform::map_server_no_index(v).unwrap_or(false)
                         })?,
-                    held: AsData::from_data(d.field("held")?)
+                    held: AsData::from_data(d.field_at(1, "held")?)
                         .filter(|v: &BTreeMap<Int, Int>| {
                             crate::conform::map_server_no_index(v).unwrap_or(false)
                         })?,
@@ -200,9 +200,9 @@ impl AsData for crate::raft::model::Server {
             return None;
         }
         Some(crate::raft::model::Server {
-            kept: AsData::from_data(d.field("kept")?)?,
-            role: AsData::from_data(d.field("role")?)?,
-            commit: AsData::from_data(d.field("commit")?)
+            kept: AsData::from_data(d.field_at(0, "kept")?)?,
+            role: AsData::from_data(d.field_at(1, "role")?)?,
+            commit: AsData::from_data(d.field_at(2, "commit")?)
                 .filter(|v: &Int| crate::conform::index(v).unwrap_or(false))?,
         })
     }
@@ -237,25 +237,25 @@ impl AsData for crate::raft::model::Says {
         match *name {
             "AskVote" => {
                 Some(crate::raft::model::Says::AskVote {
-                    last: AsData::from_data(d.field("last")?)?,
+                    last: AsData::from_data(d.field_at(0, "last")?)?,
                 })
             }
             "Vote" => {
                 Some(crate::raft::model::Says::Vote {
-                    yes: AsData::from_data(d.field("yes")?)?,
+                    yes: AsData::from_data(d.field_at(0, "yes")?)?,
                 })
             }
             "Append" => {
                 Some(crate::raft::model::Says::Append {
-                    after: AsData::from_data(d.field("after")?)?,
-                    entries: AsData::from_data(d.field("entries")?)?,
-                    commit: AsData::from_data(d.field("commit")?)
+                    after: AsData::from_data(d.field_at(0, "after")?)?,
+                    entries: AsData::from_data(d.field_at(1, "entries")?)?,
+                    commit: AsData::from_data(d.field_at(2, "commit")?)
                         .filter(|v: &Int| crate::conform::index(v).unwrap_or(false))?,
                 })
             }
             "Appended" => {
                 Some(crate::raft::model::Says::Appended {
-                    upto: AsData::from_data(d.field("upto")?)
+                    upto: AsData::from_data(d.field_at(0, "upto")?)
                         .filter(|v: &Opt<Int>| {
                             crate::conform::option_index(v).unwrap_or(false)
                         })?,
@@ -270,8 +270,8 @@ impl AsData for crate::raft::model::Message {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("from", self.from.to_data()),
-                ("to", self.to.to_data()),
+                ("from", Int::from(self.from).to_data()),
+                ("to", Int::from(self.to).to_data()),
                 ("term", self.term.to_data()),
                 ("says", self.says.to_data()),
             ],
@@ -282,13 +282,15 @@ impl AsData for crate::raft::model::Message {
             return None;
         }
         Some(crate::raft::model::Message {
-            from: AsData::from_data(d.field("from")?)
-                .filter(|v: &Int| crate::conform::server_no(v).unwrap_or(false))?,
-            to: AsData::from_data(d.field("to")?)
-                .filter(|v: &Int| crate::conform::server_no(v).unwrap_or(false))?,
-            term: AsData::from_data(d.field("term")?)
+            from: AsData::from_data(d.field_at(0, "from")?)
+                .filter(|v: &Int| crate::conform::server_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            to: AsData::from_data(d.field_at(1, "to")?)
+                .filter(|v: &Int| crate::conform::server_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            term: AsData::from_data(d.field_at(2, "term")?)
                 .filter(|v: &Int| crate::conform::term(v).unwrap_or(false))?,
-            says: AsData::from_data(d.field("says")?)?,
+            says: AsData::from_data(d.field_at(3, "says")?)?,
         })
     }
 }
@@ -302,8 +304,8 @@ impl AsData for crate::raft::server::Turn {
             return None;
         }
         Some(crate::raft::server::Turn {
-            now: AsData::from_data(d.field("now")?)?,
-            says: AsData::from_data(d.field("says")?)?,
+            now: AsData::from_data(d.field_at(0, "now")?)?,
+            says: AsData::from_data(d.field_at(1, "says")?)?,
         })
     }
 }

@@ -108,8 +108,9 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => out.extend(see(cx, of, "v")),
             TypeDef::Record { fields } => {
-                for f in fields {
-                    out.extend(see_in(cx, &f.labels, &f.check, &format!("&v.{}", ident(&f.name))));
+                for (i, f) in (0..).zip(fields) {
+                    let at = format!("&{}", crate::dty::read(cx, *t, i, f));
+                    out.extend(see_in(cx, &f.labels, &f.check, &at));
                 }
             }
             TypeDef::Sum { variants } => {

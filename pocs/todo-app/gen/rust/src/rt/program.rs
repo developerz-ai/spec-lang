@@ -123,8 +123,9 @@ pub type Body<P> = Box<dyn FnOnce(&mut P) -> R<()>>;
 /// beside it, an empty one where the law compares no two.
 pub type LawBody<P> = Box<dyn Fn(&mut P, TraceOf<P>, TraceOf<P>) -> R<bool>>;
 
-/// Two runs that begin where a machine stands, of a law, of that many calls, in a world of that seed (`pair.rs`).
-pub type Compares<P> = fn(P, &mut Rng, &LawDecl<P>, u32, u64) -> Result<Runs<P>, Note>;
+/// Two runs that begin where a machine stands, of a law by its number, of so many choices, in a world of that seed
+/// (`pair.rs`).
+pub type Compares<P> = fn(P, &mut Rng, usize, u32, u64) -> Result<Runs<P>, Note>;
 
 /// The traces of a law, by its number, in which something is planned to go wrong (`faults.rs`).
 pub type Planned<P> = fn(&Laws<'_, P>, usize) -> Vec<Follow<P>>;

@@ -10,16 +10,16 @@ pub fn cell(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::cell::Cell>
     let v = match draw.again(m, |of| &of.cell)? {
         Some(mut v) => {
             match draw.other_field(2) {
-                Some(0) => v.row = crate::draw::row_no(m, draw)?,
-                Some(1) => v.col = crate::draw::col_no(m, draw)?,
+                Some(0) => v.row = rt::word::fit::<i64>(crate::draw::row_no(m, draw)?)?,
+                Some(1) => v.col = rt::word::fit::<i64>(crate::draw::col_no(m, draw)?)?,
                 _ => {}
             }
             v
         }
         None => {
             crate::sheet::cell::Cell {
-                row: crate::draw::row_no(m, draw)?,
-                col: crate::draw::col_no(m, draw)?,
+                row: rt::word::fit::<i64>(crate::draw::row_no(m, draw)?)?,
+                col: rt::word::fit::<i64>(crate::draw::col_no(m, draw)?)?,
             }
         }
     };
@@ -478,16 +478,20 @@ pub fn spot(
     let v = match draw.again(m, |of| &of.spot)? {
         Some(mut v) => {
             match draw.other_field(2) {
-                Some(0) => v.row = crate::draw::range_1_4(m, draw)?,
-                Some(1) => v.col = crate::draw::range_1_3(m, draw)?,
+                Some(0) => {
+                    v.row = rt::word::fit::<i64>(crate::draw::range_1_4(m, draw)?)?;
+                }
+                Some(1) => {
+                    v.col = rt::word::fit::<i64>(crate::draw::range_1_3(m, draw)?)?;
+                }
                 _ => {}
             }
             v
         }
         None => {
             crate::sheet::tests::corner::Spot {
-                row: crate::draw::range_1_4(m, draw)?,
-                col: crate::draw::range_1_3(m, draw)?,
+                row: rt::word::fit::<i64>(crate::draw::range_1_4(m, draw)?)?,
+                col: rt::word::fit::<i64>(crate::draw::range_1_3(m, draw)?)?,
             }
         }
     };
@@ -657,23 +661,33 @@ pub fn literal(
         Some(mut v) => {
             match draw.other_field(2) {
                 Some(0) => {
-                    v.digits = crate::draw::range_minus999999999999999999_999999999999999999(
-                        m,
-                        draw,
+                    v.digits = rt::word::fit::<
+                        i64,
+                    >(
+                        crate::draw::range_minus999999999999999999_999999999999999999(
+                            m,
+                            draw,
+                        )?,
                     )?;
                 }
-                Some(1) => v.places = crate::draw::range_0_18(m, draw)?,
+                Some(1) => {
+                    v.places = rt::word::fit::<i64>(crate::draw::range_0_18(m, draw)?)?;
+                }
                 _ => {}
             }
             v
         }
         None => {
             crate::sheet::number::Literal {
-                digits: crate::draw::range_minus999999999999999999_999999999999999999(
-                    m,
-                    draw,
+                digits: rt::word::fit::<
+                    i64,
+                >(
+                    crate::draw::range_minus999999999999999999_999999999999999999(
+                        m,
+                        draw,
+                    )?,
                 )?,
-                places: crate::draw::range_0_18(m, draw)?,
+                places: rt::word::fit::<i64>(crate::draw::range_0_18(m, draw)?)?,
             }
         }
     };
@@ -727,8 +741,8 @@ pub fn r#ref(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::formula::R
     let v = match draw.again(m, |of| &of.r#ref)? {
         Some(mut v) => {
             match draw.other_field(4) {
-                Some(0) => v.row = crate::draw::row_no(m, draw)?,
-                Some(1) => v.col = crate::draw::col_no(m, draw)?,
+                Some(0) => v.row = rt::word::fit::<i64>(crate::draw::row_no(m, draw)?)?,
+                Some(1) => v.col = rt::word::fit::<i64>(crate::draw::col_no(m, draw)?)?,
                 Some(2) => v.row_fixed = crate::draw::bool(m, draw)?,
                 Some(3) => v.col_fixed = crate::draw::bool(m, draw)?,
                 _ => {}
@@ -737,8 +751,8 @@ pub fn r#ref(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::formula::R
         }
         None => {
             crate::sheet::formula::Ref {
-                row: crate::draw::row_no(m, draw)?,
-                col: crate::draw::col_no(m, draw)?,
+                row: rt::word::fit::<i64>(crate::draw::row_no(m, draw)?)?,
+                col: rt::word::fit::<i64>(crate::draw::col_no(m, draw)?)?,
                 row_fixed: crate::draw::bool(m, draw)?,
                 col_fixed: crate::draw::bool(m, draw)?,
             }
@@ -956,20 +970,22 @@ pub fn block(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::cell::Bloc
     let v = match draw.again(m, |of| &of.block)? {
         Some(mut v) => {
             match draw.other_field(4) {
-                Some(0) => v.top = crate::draw::row_no(m, draw)?,
-                Some(1) => v.left = crate::draw::col_no(m, draw)?,
-                Some(2) => v.bottom = crate::draw::row_no(m, draw)?,
-                Some(3) => v.right = crate::draw::col_no(m, draw)?,
+                Some(0) => v.top = rt::word::fit::<i64>(crate::draw::row_no(m, draw)?)?,
+                Some(1) => v.left = rt::word::fit::<i64>(crate::draw::col_no(m, draw)?)?,
+                Some(2) => {
+                    v.bottom = rt::word::fit::<i64>(crate::draw::row_no(m, draw)?)?;
+                }
+                Some(3) => v.right = rt::word::fit::<i64>(crate::draw::col_no(m, draw)?)?,
                 _ => {}
             }
             v
         }
         None => {
             crate::sheet::cell::Block {
-                top: crate::draw::row_no(m, draw)?,
-                left: crate::draw::col_no(m, draw)?,
-                bottom: crate::draw::row_no(m, draw)?,
-                right: crate::draw::col_no(m, draw)?,
+                top: rt::word::fit::<i64>(crate::draw::row_no(m, draw)?)?,
+                left: rt::word::fit::<i64>(crate::draw::col_no(m, draw)?)?,
+                bottom: rt::word::fit::<i64>(crate::draw::row_no(m, draw)?)?,
+                right: rt::word::fit::<i64>(crate::draw::col_no(m, draw)?)?,
             }
         }
     };
@@ -1272,16 +1288,16 @@ pub fn number(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::number::N
     let v = match draw.again(m, |of| &of.number)? {
         Some(mut v) => {
             match draw.other_field(2) {
-                Some(0) => v.top = crate::draw::top(m, draw)?,
-                Some(1) => v.under = crate::draw::under(m, draw)?,
+                Some(0) => v.top = rt::word::fit::<i64>(crate::draw::top(m, draw)?)?,
+                Some(1) => v.under = rt::word::fit::<i64>(crate::draw::under(m, draw)?)?,
                 _ => {}
             }
             v
         }
         None => {
             crate::sheet::number::Number {
-                top: crate::draw::top(m, draw)?,
-                under: crate::draw::under(m, draw)?,
+                top: rt::word::fit::<i64>(crate::draw::top(m, draw)?)?,
+                under: rt::word::fit::<i64>(crate::draw::under(m, draw)?)?,
             }
         }
     };

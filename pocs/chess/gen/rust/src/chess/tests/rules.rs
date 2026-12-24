@@ -93,16 +93,14 @@ pub fn said(_m: &mut Machine, t: String, r#move: String) -> R<String> {
     crate::chess::notation::said(
         &p,
         &all,
-        &match rt::handled(
-            rt::catch(|| rt::list::find(
-                &all,
-                |it: &crate::chess::moves::Move| -> R<bool> {
-                    Ok(crate::chess::notation::by_squares(it)? == r#move)
-                },
-            )),
+        &match rt::list::find(
+            &all,
+            |it: &crate::chess::moves::Move| -> R<bool> {
+                Ok(crate::chess::notation::by_squares(it)? == r#move)
+            },
         )? {
-            Some(Opt::Some(x)) => x,
-            _ => return Err(rt::fail("NoMove", vec![])),
+            Opt::Some(x) => x,
+            Opt::None => return Err(rt::fail("NoMove", vec![])),
         },
     )
 }

@@ -74,15 +74,18 @@ pub type Board = BTreeMap<Int, Piece>;
 /// Record `chess.board.Step`, `chess/board.slg:15`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Step {
-    pub files: Int,
-    pub ranks: Int,
+    pub files: i64,
+    pub ranks: i64,
 }
 
 impl Show for Step {
     fn show(&self) -> String {
         rt::show::record(
             "Step",
-            &[("files", self.files.show()), ("ranks", self.ranks.show())],
+            &[
+                ("files", Int::from(self.files).show()),
+                ("ranks", Int::from(self.ranks).show()),
+            ],
         )
     }
 }
@@ -92,7 +95,10 @@ impl Step {
     pub fn new(files: Int, ranks: Int) -> R<Self> {
         rt::claim(crate::conform::range_minus2_2(&files)?, "field `files`")?;
         rt::claim(crate::conform::range_minus2_2(&ranks)?, "field `ranks`")?;
-        Ok(Step { files, ranks })
+        Ok(Step {
+            files: rt::word::fit::<i64>(files)?,
+            ranks: rt::word::fit::<i64>(ranks)?,
+        })
     }
 }
 
@@ -305,8 +311,8 @@ pub fn room(place: Int, by: Int) -> R<Int> {
 pub fn line(from: Int, by: &Step, most: Int) -> R<Vec<Int>> {
     rt::claim(crate::conform::square(&from)?, "argument `from` of chess.board.line")?;
     let result: Vec<Int> = {
-        let steps: Int = room(file_of(from)?, by.files)?
-            .min(room(rank_of(from)?, by.ranks)?)
+        let steps: Int = room(file_of(from)?, Int::from(by.files))?
+            .min(room(rank_of(from)?, Int::from(by.ranks))?)
             .min(most);
         rt::list::map(
             &(Range {
@@ -316,7 +322,10 @@ pub fn line(from: Int, by: &Step, most: Int) -> R<Vec<Int>> {
             })
                 .list()?,
             |&it: &Int| -> R<Int> {
-                rt::int::add(from, rt::int::mul(it, (by.ranks * 8) + by.files)?)
+                rt::int::add(
+                    from,
+                    rt::int::mul(it, (Int::from(by.ranks) * 8) + Int::from(by.files))?,
+                )
             },
         )?
     };

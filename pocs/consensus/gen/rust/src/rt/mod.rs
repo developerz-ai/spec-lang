@@ -24,6 +24,7 @@ pub mod undo;
 
 // A program has those of these that it uses.
 pub mod memo;
+pub mod word;
 
 use std::any::Any;
 use std::cmp::Ordering;

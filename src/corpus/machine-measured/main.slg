@@ -25,6 +25,9 @@ layout Page(
 // A key and a value with their lengths before them, and what stands behind both.
 layout Cell(klen: u8, vlen: u16, key: Bytes[klen], value: Bytes[vlen], rest: Rest);
 
+// Numbers of bits beside a part that a field measures.
+layout Packet(version: Bits[4], words: Bits[4], size: u8, body: Bytes[size]);
+
 layout Path(count: u8 where self <= 4, steps: Array[Step, count]);
 
 layout Step(dx: i8, dy: i8);
@@ -80,6 +83,9 @@ test a_page_grows_until_it_is_full = {
 
 law a_cell_comes_back(c: Cell) =
   Cell.decode(c.encode()) == c;
+
+law a_packet_comes_back(p: Packet) =
+  Packet.decode(p.encode()) == p;
 
 law a_path_comes_back(p: Path) =
   Path.decode(p.encode()) == p;

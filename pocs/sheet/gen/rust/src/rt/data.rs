@@ -31,6 +31,19 @@ pub enum Data {
 }
 
 impl Data {
+    /// A record's or variant's field number `at`, which has this name; or the one that has it, where they stand in another
+    /// order.
+    pub fn field_at(&self, at: usize, name: &str) -> Option<&Data> {
+        match self {
+            Data::Record(fs) | Data::Variant(_, fs) => match fs.get(at) {
+                // A name is most often the same text in the same place.
+                Some((n, d)) if std::ptr::eq(*n, name) || *n == name => Some(d),
+                _ => self.field(name),
+            },
+            _ => None,
+        }
+    }
+
     /// A record's or variant's field by name.
     pub fn field(&self, name: &str) -> Option<&Data> {
         match self {

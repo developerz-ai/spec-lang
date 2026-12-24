@@ -1,6 +1,6 @@
 //! Module `chess.tests.games`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
-use crate::rt::{self, Opt, R};
+use crate::rt::{self, Int, Opt, R};
 use crate::machine::Machine;
 
 /// Fn `chess.tests.games.move_of`, `chess/tests/games.slg:11`.
@@ -131,7 +131,15 @@ pub fn fifty_moves(m: &mut Machine) -> R<()> {
     let tmp3 = rt::settle(
         rt::catch(|| crate::chess::game::claim_draw(
             m,
-            Some(Opt::Some(crate::chess::moves::Move::new(last.to, last.from, None)?)),
+            Some(
+                Opt::Some(
+                    crate::chess::moves::Move::new(
+                        Int::from(last.to),
+                        Int::from(last.from),
+                        None,
+                    )?,
+                ),
+            ),
         )),
     )?;
     rt::expect_fail(tmp3, "Illegal", vec![])?;

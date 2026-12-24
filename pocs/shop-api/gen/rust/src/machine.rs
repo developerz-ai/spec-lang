@@ -104,7 +104,7 @@ pub enum Undo {
     SetNow(Time),
     SetDueNext(Vec<Time>),
     SetQueue(Vec<crate::kernel::Queued>),
-    SetOrderAt(Id, Box<Option<crate::shop::Order>>),
+    SetOrderAt(Id, Option<crate::shop::Order>),
     SetKeysAt(String, Option<Id>),
     SetCardsAt(Id, Option<crate::units::Eur>),
     SetGoodsAt(String, Option<crate::shop::Good>),
@@ -113,9 +113,9 @@ pub enum Undo {
     SetOrderAtStatus(Id, crate::shop::Status),
     SetOrderAtNote(Id, Opt<String>),
     SetCounters(crate::kernel::Counters),
-    SetOutSent(Vec<String>),
-    SetHttpCame(Vec<crate::http::Call>),
-    SetHttpSaid(Vec<crate::http::Reply>),
+    PushOutSent,
+    PushHttpCame,
+    PushHttpSaid,
 }
 
 impl Machine {
@@ -194,7 +194,7 @@ impl Machine {
     /// `shop.Order[..] = value`
     pub fn set_order_at(&mut self, k0: Id, value: crate::shop::Order) {
         let old = self.world.order.insert(k0, value);
-        self.log.push(Undo::SetOrderAt(k0, Box::new(old)));
+        self.log.push(Undo::SetOrderAt(k0, old));
     }
     /// `shop.keys[..] = value`
     pub fn set_keys_at(&mut self, k0: String, value: Id) {
@@ -248,20 +248,20 @@ impl Machine {
         let old = std::mem::replace(&mut self.kernel.counters, value);
         self.log.push(Undo::SetCounters(old));
     }
-    /// `out.sent = value`
-    pub fn set_out_sent(&mut self, value: Vec<String>) {
-        let old = std::mem::replace(&mut self.handlers.out.sent, value);
-        self.log.push(Undo::SetOutSent(old));
+    /// `out.sent.push(value)`
+    pub fn push_out_sent(&mut self, value: String) {
+        self.handlers.out.sent.push(value);
+        self.log.push(Undo::PushOutSent);
     }
-    /// `http.came = value`
-    pub fn set_http_came(&mut self, value: Vec<crate::http::Call>) {
-        let old = std::mem::replace(&mut self.handlers.http.came, value);
-        self.log.push(Undo::SetHttpCame(old));
+    /// `http.came.push(value)`
+    pub fn push_http_came(&mut self, value: crate::http::Call) {
+        self.handlers.http.came.push(value);
+        self.log.push(Undo::PushHttpCame);
     }
-    /// `http.said = value`
-    pub fn set_http_said(&mut self, value: Vec<crate::http::Reply>) {
-        let old = std::mem::replace(&mut self.handlers.http.said, value);
-        self.log.push(Undo::SetHttpSaid(old));
+    /// `http.said.push(value)`
+    pub fn push_http_said(&mut self, value: crate::http::Reply) {
+        self.handlers.http.said.push(value);
+        self.log.push(Undo::PushHttpSaid);
     }
 }
 
@@ -378,7 +378,6 @@ impl Program for Machine {
                 self.kernel.queue = old;
             }
             Undo::SetOrderAt(k0, old) => {
-                let old = *old;
                 rt::undo::entry(&mut self.world.order, k0, old);
             }
             Undo::SetKeysAt(k0, old) => {
@@ -405,14 +404,14 @@ impl Program for Machine {
             Undo::SetCounters(old) => {
                 self.kernel.counters = old;
             }
-            Undo::SetOutSent(old) => {
-                self.handlers.out.sent = old;
+            Undo::PushOutSent => {
+                self.handlers.out.sent.pop();
             }
-            Undo::SetHttpCame(old) => {
-                self.handlers.http.came = old;
+            Undo::PushHttpCame => {
+                self.handlers.http.came.pop();
             }
-            Undo::SetHttpSaid(old) => {
-                self.handlers.http.said = old;
+            Undo::PushHttpSaid => {
+                self.handlers.http.said.pop();
             }
         }
         Ok(())
@@ -652,9 +651,7 @@ impl Program for Machine {
 
 /// `out.line` of library `cli`: in checks, its pretend runs.
 pub fn out_line(m: &mut Machine, text: String) -> R<()> {
-    let mut sent = m.handlers.out.sent.clone();
-    sent.push(text.clone());
-    m.set_out_sent(sent);
+    m.push_out_sent(text.clone());
     Ok(())
 }
 
@@ -669,9 +666,7 @@ pub fn out_text(m: &mut Machine) -> R<String> {
 
 /// `http.send` of library `http`: in checks, its pretend runs.
 pub fn http_send(m: &mut Machine, request: crate::http::Call) -> R<()> {
-    let mut came = m.handlers.http.came.clone();
-    came.push(request.clone());
-    m.set_http_came(came);
+    m.push_http_came(request.clone());
     Ok(())
 }
 
@@ -698,9 +693,7 @@ pub fn http_calls(m: &mut Machine) -> R<Vec<crate::http::Call>> {
 /// `http.reply` of library `http`: in checks, its pretend runs.
 pub fn http_reply(m: &mut Machine, status: Int, body: String) -> R<()> {
     rt::claim(crate::conform::status(&status)?, "argument `status` of `http.reply`")?;
-    let mut said = m.handlers.http.said.clone();
-    said.push(crate::http::Reply::new(status, Some(body.clone()))?);
-    m.set_http_said(said);
+    m.push_http_said(crate::http::Reply::new(status, Some(body.clone()))?);
     Ok(())
 }
 

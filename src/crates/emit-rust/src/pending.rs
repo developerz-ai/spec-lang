@@ -9,8 +9,6 @@ use std::collections::BTreeSet;
 
 #[rustfmt::skip] // One name a line, also when they would fit on one: scripts/corpus/pending.test.ts says why.
 pub const PENDING: &[Form] = &[
-    awaits,
-    compared_worlds,
     conversions,
     data,
     data_field,
@@ -23,9 +21,6 @@ pub const PENDING: &[Form] = &[
     passes,
     places,
     replicated,
-    run_facts,
-    steps_on_behalf,
-    views,
 ];
 
 fn said(i: &Info, what: &str) -> Diag {

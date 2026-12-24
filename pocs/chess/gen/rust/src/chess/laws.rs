@@ -11,7 +11,7 @@ pub fn men(
 ) -> R<Int> {
     Ok(
         rt::int::count(
-            rt::list::filter(
+            rt::list::those(
                     &b.values().cloned().collect::<Vec<_>>(),
                     |it: &crate::chess::board::Piece| -> R<bool> { Ok(it.side == *side) },
                 )?
@@ -151,20 +151,31 @@ pub fn only_knights_jump(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
         &may,
         |it: &crate::chess::moves::Move| -> R<bool> {
             Ok(
-                rt::list::map_at(&p.board, &it.from)?.kind
+                rt::list::map_at(&p.board, &Int::from(it.from))?.kind
                     != crate::chess::board::Kind::Knight,
             )
         },
     )? {
-        rt::assert(crate::chess::tests::reach::clear(&p.board, m_.from, m_.to)?)?;
-        if rt::list::map_at(&p.board, &m_.from)?.kind == crate::chess::board::Kind::King
-            && rt::int::abs(m_.to - m_.from)? == 2
+        rt::assert(
+            crate::chess::tests::reach::clear(
+                &p.board,
+                Int::from(m_.from),
+                Int::from(m_.to),
+            )?,
+        )?;
+        if rt::list::map_at(&p.board, &Int::from(m_.from))?.kind
+            == crate::chess::board::Kind::King
+            && rt::int::abs(Int::from(m_.to) - Int::from(m_.from))? == 2
         {
             rt::assert(
                 crate::chess::tests::reach::clear(
                     &p.board,
-                    m_.from,
-                    if m_.to > m_.from { m_.from + 3 } else { m_.from - 4 },
+                    Int::from(m_.from),
+                    if m_.to > m_.from {
+                        Int::from(m_.from) + 3
+                    } else {
+                        Int::from(m_.from) - 4
+                    },
                 )?,
             )?;
             rt::assert(!crate::chess::position::in_check(&p.board, &p.turn)?)?;
@@ -172,8 +183,8 @@ pub fn only_knights_jump(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
                 may
                     .contains(
                         &crate::chess::moves::Move::new(
-                            m_.from,
-                            rt::int::shr(m_.from + m_.to, 1)?,
+                            Int::from(m_.from),
+                            rt::int::shr(Int::from(m_.from) + Int::from(m_.to), 1)?,
                             None,
                         )?,
                     ),
@@ -203,7 +214,7 @@ pub fn a_man_takes_what_it_attacks(_m: &mut Machine, n: Int, pick: Int) -> R<()>
     )?;
     let goes: Vec<Int> = rt::list::map(
         &crate::chess::moves::tries(&p)?,
-        |it: &crate::chess::moves::Move| -> R<Int> { Ok(it.to) },
+        |it: &crate::chess::moves::Move| -> R<Int> { Ok(Int::from(it.to)) },
     )?;
     for s in rt::list::filter(
         &p.board.keys().cloned().collect::<Vec<_>>(),
@@ -239,7 +250,7 @@ pub fn what_a_move_leaves_behind(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
             &p,
             &m_,
         )?;
-        let takes: bool = p.board.contains_key(&m_.to)
+        let takes: bool = p.board.contains_key(&Int::from(m_.to))
             || crate::chess::moves::in_passing(&p, &m_)?;
         rt::assert(crate::chess::position::lawful(&next)?)?;
         rt::assert(men(&next.board, &p.turn)? == men(&p.board, &p.turn)?)?;
@@ -290,7 +301,7 @@ pub fn texts_say_one_thing(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
     for rivals in rt::list::filter(
         &rt::list::group_by(
                 &may,
-                |it: &crate::chess::moves::Move| -> R<Int> { Ok(it.to) },
+                |it: &crate::chess::moves::Move| -> R<Int> { Ok(Int::from(it.to)) },
             )?
             .values()
             .cloned()

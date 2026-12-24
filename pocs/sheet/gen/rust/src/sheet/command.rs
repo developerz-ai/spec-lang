@@ -91,24 +91,30 @@ pub fn command(word: &str) -> R<Command> {
     Ok(
         if tmp1.0 == "put" {
             Command::Put {
-                at: match rt::handled(crate::sheet::cell::named(&place))? {
-                    Some(Opt::Some(x)) => x,
-                    _ => return Err(rt::fail("NotAnEdit", vec![word.to_owned().show()])),
+                at: match crate::sheet::cell::named(&place)? {
+                    Opt::Some(x) => x,
+                    Opt::None => {
+                        return Err(rt::fail("NotAnEdit", vec![word.to_owned().show()]));
+                    }
                 },
                 typed: rt::list::drop(&parts, 2)?.join(" "),
             }
         } else if tmp1.0 == "insert" && tmp1.1 == 2 {
             Command::Insert {
-                line: match rt::handled(line_named(&place))? {
-                    Some(Opt::Some(x)) => x,
-                    _ => return Err(rt::fail("NotAnEdit", vec![word.to_owned().show()])),
+                line: match line_named(&place)? {
+                    Opt::Some(x) => x,
+                    Opt::None => {
+                        return Err(rt::fail("NotAnEdit", vec![word.to_owned().show()]));
+                    }
                 },
             }
         } else if tmp1.0 == "delete" && tmp1.1 == 2 {
             Command::Delete {
-                line: match rt::handled(line_named(&place))? {
-                    Some(Opt::Some(x)) => x,
-                    _ => return Err(rt::fail("NotAnEdit", vec![word.to_owned().show()])),
+                line: match line_named(&place)? {
+                    Opt::Some(x) => x,
+                    Opt::None => {
+                        return Err(rt::fail("NotAnEdit", vec![word.to_owned().show()]));
+                    }
                 },
             }
         } else if tmp1.0 == "undo" && tmp1.1 == 1 {

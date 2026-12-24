@@ -2,7 +2,7 @@
 //! property, a law or a trace draws from (`draw.rs`), the engine's algorithm draw for draw. What a world holds of these
 //! types is `seen.rs`.
 
-use crate::code::{Code, Fx, match_stmt};
+use crate::code::{Code, Fx, match_stmt, of_word, word};
 use crate::cx::Cx;
 use crate::expr::int_lit;
 use crate::names::ident;
@@ -11,7 +11,7 @@ use spec_lang_emit::model::shown;
 use spec_lang_ir::num::Word;
 use spec_lang_ir::{Open, TypeId};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{DTy, Field, LTy, LabelKind, Layout, TypeDecl, TypeDef, set_of};
+use spec_lang_lir::{DTy, Field, LTy, LabelKind, Layout, Lir, TypeDecl, TypeDef, set_of};
 use std::fmt::Write;
 
 /// The name of the function in `conform.rs` checking a value against `d` (never asked for a trivial `d`).
@@ -121,8 +121,8 @@ fn conform_body(cx: &mut Cx<'_>, d: &DTy) -> Vec<String> {
                 return out;
             }
             TypeDef::Record { fields } => {
-                for f in fields {
-                    if let Some(c) = sub_check(cx, &f.check, &format!("&v.{}", ident(&f.name))) {
+                for (i, f) in (0..).zip(fields) {
+                    if let Some(c) = sub_check(cx, &f.check, &format!("&{}", read(cx, *t, i, f))) {
                         out.push(c);
                     }
                 }
@@ -203,6 +203,25 @@ pub fn draw_for(cx: &mut Cx<'_>, labels: &[LabelKind], d: &DTy) -> String {
 /// The draw of one parameter or one state, for the body of a function that has `m` and `draw`.
 pub fn draw(cx: &mut Cx<'_>, d: &DTy) -> String {
     format!("crate::draw::{}(m, draw)?", gen_fn(cx, d))
+}
+
+/// The field of the record `v` as a place, or the number that it holds.
+pub fn read(cx: &Cx<'_>, ty: TypeId, index: u32, f: &Field) -> String {
+    let field = format!("v.{}", ident(&f.name));
+    if cx.is_word(ty, index) { of_word(&field) } else { field }
+}
+
+/// The least and the greatest whole number of a range, under whatever name and claim.
+pub fn ends(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
+    match d {
+        DTy::Range { lo, hi, inclusive } => Some((*lo, if *inclusive { *hi } else { hi.checked_sub(1)? })),
+        DTy::Where(of, _) => ends(lir, of),
+        DTy::Named(t) => match &lir.ty(*t).def {
+            TypeDef::Alias { of } => ends(lir, of),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// Whether the type itself can hold a value of its own type: what is inside one is a level further in.
@@ -330,7 +349,11 @@ fn fields(cx: &mut Cx<'_>, t: TypeId, tag: Option<u32>, path: &str, fields: &[Fi
         .zip(fields)
         .map(|(i, f)| {
             let v = draw_for(cx, &f.labels, &f.check);
-            let v = if cx.is_boxed(t, tag, i) { format!("Box::new({v})") } else { v };
+            let v = match tag {
+                _ if cx.is_boxed(t, tag, i) => format!("Box::new({v})"),
+                None if cx.is_word(t, i) => word(&v),
+                _ => v,
+            };
             format!("{}: {v}", ident(&f.name))
         })
         .collect();
@@ -339,7 +362,7 @@ fn fields(cx: &mut Cx<'_>, t: TypeId, tag: Option<u32>, path: &str, fields: &[Fi
 
 /// A record of a layout some of whose parts say how large others are, each field a local until all are there. One that
 /// is not of its type has all drawn again.
-fn measured(cx: &mut Cx<'_>, d: &DTy, path: &str, layout: &Layout, fields: &[Field]) -> String {
+fn measured(cx: &mut Cx<'_>, d: &DTy, (t, path): (TypeId, &str), layout: &Layout, fields: &[Field]) -> String {
     let lir = cx.lir;
     let counts = (0..).zip(fields).any(|(i, _)| layout.counts(i).is_some());
     let mut out = match layout.room {
@@ -349,7 +372,7 @@ fn measured(cx: &mut Cx<'_>, d: &DTy, path: &str, layout: &Layout, fields: &[Fie
         None => String::new(),
     };
     let mut asks = false;
-    let word = |i: u32| match lir.unclaimed(&fields[i as usize].check) {
+    let count_of = |i: u32| match lir.unclaimed(&fields[i as usize].check) {
         DTy::Word(Word::U64) => format!("f{i}"),
         _ => format!("u64::from(f{i})"),
     };
@@ -365,7 +388,7 @@ fn measured(cx: &mut Cx<'_>, d: &DTy, path: &str, layout: &Layout, fields: &[Fie
                     "draw.enclose(); let mut xs = Vec::new(); for _ in 0..f{count} {{ xs.push({item}); }} draw.close(); xs"
                 )
             }
-            (Some(Open::Counted { count, .. }), ..) => bytes(cx, &word(count)),
+            (Some(Open::Counted { count, .. }), ..) => bytes(cx, &count_of(count)),
             (Some(Open::Rest), ..) if layout.room.is_some() => bytes(cx, "left"),
             (None, Some(each), DTy::Word(w)) => {
                 let (ty, most) = (cx.ty(&LTy::Word(*w), None), u64::try_from((*w).max()).unwrap_or(u64::MAX));
@@ -387,8 +410,11 @@ fn measured(cx: &mut Cx<'_>, d: &DTy, path: &str, layout: &Layout, fields: &[Fie
             let _ = write!(out, " if !crate::conform::{check}({m}&f{i})? {{ continue; }}");
         }
     }
-    let made: Vec<String> = (0..).zip(fields).map(|(i, f): (u32, _)| format!("{}: f{i}", ident(&f.name))).collect();
-    let made = format!("{path} {{ {} }}", made.join(", "));
+    let made = |(i, f): (u32, &Field)| {
+        let v = format!("f{i}");
+        format!("{}: {}", ident(&f.name), if cx.is_word(t, i) { word(&v) } else { v })
+    };
+    let made = format!("{path} {{ {} }}", (0..).zip(fields).map(made).collect::<Vec<_>>().join(", "));
     if !asks {
         return format!("{out} {made}");
     }
@@ -463,7 +489,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
                 TypeDef::Record { fields: fs } => {
                     let path = cx.type_path(*t, None);
                     match &decl.layout {
-                        Some(layout) => measured(cx, d, &path, layout, fs),
+                        Some(layout) => measured(cx, d, (*t, &path), layout, fs),
                         None => {
                             let value = fields(cx, *t, None, &path, fs);
                             within(cx, d, value)
@@ -529,7 +555,11 @@ fn again(cx: &mut Cx<'_>, d: &DTy, name: &str, fresh: &str) -> String {
     {
         let one = |(i, f): (u32, &Field)| {
             let v = draw_for(cx, &f.labels, &f.check);
-            let v = if cx.is_boxed(*t, None, i) { format!("Box::new({v})") } else { v };
+            let v = match () {
+                () if cx.is_boxed(*t, None, i) => format!("Box::new({v})"),
+                () if cx.is_word(*t, i) => word(&v),
+                () => v,
+            };
             (format!("Some({i})"), format!("v.{} = {v}", ident(&f.name)))
         };
         let arms: Vec<(String, String)> = (0..).zip(fields).map(one).collect();

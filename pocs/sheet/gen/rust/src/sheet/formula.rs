@@ -133,8 +133,8 @@ pub type Stranger = String;
 /// Record `sheet.formula.Ref`, `sheet/formula.slg:107`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Ref {
-    pub row: Int,
-    pub col: Int,
+    pub row: i64,
+    pub col: i64,
     pub row_fixed: bool,
     pub col_fixed: bool,
 }
@@ -144,8 +144,8 @@ impl Show for Ref {
         rt::show::record(
             "Ref",
             &[
-                ("row", self.row.show()),
-                ("col", self.col.show()),
+                ("row", Int::from(self.row).show()),
+                ("col", Int::from(self.col).show()),
                 ("row_fixed", self.row_fixed.show()),
                 ("col_fixed", self.col_fixed.show()),
             ],
@@ -166,8 +166,8 @@ impl Ref {
         let row_fixed = row_fixed.unwrap_or_default();
         let col_fixed = col_fixed.unwrap_or_default();
         Ok(Ref {
-            row,
-            col,
+            row: rt::word::fit::<i64>(row)?,
+            col: rt::word::fit::<i64>(col)?,
             row_fixed,
             col_fixed,
         })
@@ -486,14 +486,14 @@ pub fn in_name(code: Int) -> R<bool> {
 pub fn is_name(typed: &str) -> R<bool> {
     let tmp1 = 1;
     Ok(
-        (((({
+        ((((({
             let tmp2 = rt::text::size(typed);
             tmp1 <= tmp2
                 && {
                     let tmp3 = 100;
                     tmp2 <= tmp3
                 }
-        }
+        })
             && rt::list::all(
                 &rt::text::bytes(typed),
                 |&it: &Int| -> R<bool> { in_name(it) },
@@ -535,16 +535,16 @@ pub fn between(a: &Ref, b: &Ref) -> R<Corners> {
             break 'b1 Corners { from, to };
         }
         let mut tmp1 = from.clone();
-        let tmp2 = to.col;
+        let tmp2 = Int::from(to.col);
         rt::claim(crate::conform::col_no(&tmp2)?, "field `col`")?;
-        tmp1.col = tmp2;
+        tmp1.col = rt::word::fit::<i64>(tmp2)?;
         let tmp3 = to.col_fixed;
         tmp1.col_fixed = tmp3;
         let tmp7 = tmp1;
         let mut tmp4 = to;
-        let tmp5 = from.col;
+        let tmp5 = Int::from(from.col);
         rt::claim(crate::conform::col_no(&tmp5)?, "field `col`")?;
-        tmp4.col = tmp5;
+        tmp4.col = rt::word::fit::<i64>(tmp5)?;
         let tmp6 = from.col_fixed;
         tmp4.col_fixed = tmp6;
         Corners { from: tmp7, to: tmp4 }
@@ -555,18 +555,28 @@ pub fn between(a: &Ref, b: &Ref) -> R<Corners> {
 
 /// Fn `sheet.formula.cell_of`, `sheet/formula.slg:147`.
 pub fn cell_of(r: &Ref) -> R<crate::sheet::cell::Cell> {
-    crate::sheet::cell::Cell::new(r.row, r.col)
+    crate::sheet::cell::Cell::new(Int::from(r.row), Int::from(r.col))
 }
 
 /// Fn `sheet.formula.just`, `sheet/formula.slg:149`.
 pub fn just(r: &Ref) -> R<crate::sheet::cell::Block> {
-    crate::sheet::cell::Block::new(r.row, r.col, r.row, r.col)
+    crate::sheet::cell::Block::new(
+        Int::from(r.row),
+        Int::from(r.col),
+        Int::from(r.row),
+        Int::from(r.col),
+    )
 }
 
 /// Fn `sheet.formula.block_of`, `sheet/formula.slg:151`.
 pub fn block_of(a: &Corners) -> R<crate::sheet::cell::Block> {
     rt::claim(crate::conform::area(a)?, "argument `a` of sheet.formula.block_of")?;
-    crate::sheet::cell::Block::new(a.from.row, a.from.col, a.to.row, a.to.col)
+    crate::sheet::cell::Block::new(
+        Int::from(a.from.row),
+        Int::from(a.from.col),
+        Int::from(a.to.row),
+        Int::from(a.to.col),
+    )
 }
 
 /// the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today

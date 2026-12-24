@@ -154,11 +154,11 @@ pub fn ready(m: &mut Machine) -> R<Vec<Turn>> {
     let first: Vec<Turn> = Vec::<Turn>::new();
     let mut live: Vec<Turn> = Vec::<Turn>::new();
     for run in m.kernel.http_call_runs.values().cloned().collect::<Vec<_>>() {
-        if match &run.end {
+        if (match &run.end {
             HttpCallEnd::Live => true,
             HttpCallEnd::Well { .. } => false,
             HttpCallEnd::Failed => false,
-        }
+        })
             && match &run.sleeps {
                 Opt::Some(_) => false,
                 Opt::None => true,

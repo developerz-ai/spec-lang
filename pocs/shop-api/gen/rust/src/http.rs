@@ -56,7 +56,7 @@ pub type Status = Int;
 /// Record `http.Reply`, `http/contract.slg:17`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Reply {
-    pub status: Int,
+    pub status: i64,
     pub body: String,
 }
 
@@ -64,7 +64,7 @@ impl Show for Reply {
     fn show(&self) -> String {
         rt::show::record(
             "Reply",
-            &[("status", self.status.show()), ("body", self.body.show())],
+            &[("status", Int::from(self.status).show()), ("body", self.body.show())],
         )
     }
 }
@@ -74,7 +74,10 @@ impl Reply {
     pub fn new(status: Int, body: Option<String>) -> R<Self> {
         rt::claim(crate::conform::status(&status)?, "field `status`")?;
         let body = body.unwrap_or_default();
-        Ok(Reply { status, body })
+        Ok(Reply {
+            status: rt::word::fit::<i64>(status)?,
+            body,
+        })
     }
 }
 
@@ -434,16 +437,14 @@ pub fn number(t: &str, base: Int) -> R<Int> {
                 .list()?,
             |&at: &Int| -> R<Int> {
                 Ok(
-                    match rt::handled(
-                        rt::catch(|| rt::list::position(
-                            digits()?,
-                            |d: &String| -> R<bool> {
-                                Ok(*d == rt::text::take(&rt::text::drop(t, at), 1))
-                            },
-                        )),
+                    match rt::list::position(
+                        digits()?,
+                        |d: &String| -> R<bool> {
+                            Ok(*d == rt::text::take(&rt::text::drop(t, at), 1))
+                        },
                     )? {
-                        Some(Opt::Some(x)) => x,
-                        _ => 0,
+                        Opt::Some(x) => x,
+                        Opt::None => 0,
                     },
                 )
             },

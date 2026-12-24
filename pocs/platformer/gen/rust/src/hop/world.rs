@@ -37,7 +37,7 @@ impl Show for View {
 
 /// Fn `hop.world.far`, `hop/world.slg:157`.
 pub fn far(at: &crate::hop::geom::Vec3) -> R<Int> {
-    Ok(rt::int::abs(at.x)?.max(rt::int::abs(at.z)?))
+    Ok(rt::int::abs(Int::from(at.x))?.max(rt::int::abs(Int::from(at.z))?))
 }
 
 /// Fn `hop.world.may_jump`, `hop/world.slg:164`.
@@ -53,16 +53,16 @@ pub fn on_beat(
     let mut tmp1 = c.to_owned();
     let tmp2 = home.at.clone();
     tmp1.at = tmp2;
-    let tmp3 = home.dir;
+    let tmp3 = Int::from(home.dir);
     rt::claim(crate::conform::range_minus1_1(&tmp3)?, "field `dir`")?;
-    tmp1.dir = tmp3;
+    tmp1.dir = rt::word::fit::<i64>(tmp3)?;
     Ok(
         (tmp1 == *home
             && {
                 let mut tmp4 = c.at.clone();
-                let tmp5 = home.at.x;
+                let tmp5 = Int::from(home.at.x);
                 rt::claim(crate::conform::sub(&tmp5)?, "field `x`")?;
-                tmp4.x = tmp5;
+                tmp4.x = rt::word::fit::<i64>(tmp5)?;
                 tmp4 == home.at
             }) && c.lo <= c.at.x && c.at.x <= c.hi,
     )
@@ -243,8 +243,8 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
             } else {
                 crate::hop::physics::AIR_ACCEL
             };
-            let mut vy: Int = was.vel.y;
-            let mut coyote: Int = was.coyote;
+            let mut vy: Int = Int::from(was.vel.y);
+            let mut coyote: Int = Int::from(was.coyote);
             if pad.jump && !was.jump_held && (was.grounded || was.coyote > 0) {
                 vy = crate::hop::physics::JUMP_SPEED;
                 coyote = 0;
@@ -256,23 +256,31 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                 .max(0 - crate::hop::physics::MAX_FALL);
             let sx: crate::hop::physics::Axis = crate::hop::physics::slide_x(
                 &at,
-                crate::hop::geom::approach(was.vel.x, target.x, accel)?,
+                crate::hop::geom::approach(
+                    Int::from(was.vel.x),
+                    Int::from(target.x),
+                    accel,
+                )?,
                 &m.world.stage.solids,
             )?;
             let mut tmp1 = at;
             let tmp2 = sx.pos;
             rt::claim(crate::conform::sub(&tmp2)?, "field `x`")?;
-            tmp1.x = tmp2;
+            tmp1.x = rt::word::fit::<i64>(tmp2)?;
             at = tmp1;
             let sz: crate::hop::physics::Axis = crate::hop::physics::slide_z(
                 &at,
-                crate::hop::geom::approach(was.vel.z, target.z, accel)?,
+                crate::hop::geom::approach(
+                    Int::from(was.vel.z),
+                    Int::from(target.z),
+                    accel,
+                )?,
                 &m.world.stage.solids,
             )?;
             let mut tmp3 = at;
             let tmp4 = sz.pos;
             rt::claim(crate::conform::sub(&tmp4)?, "field `z`")?;
-            tmp3.z = tmp4;
+            tmp3.z = rt::word::fit::<i64>(tmp4)?;
             at = tmp3;
             let f: crate::hop::physics::Fall = crate::hop::physics::fall(
                 &at,
@@ -283,7 +291,7 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
             let mut tmp5 = at;
             let tmp6 = f.y;
             rt::claim(crate::conform::sub(&tmp6)?, "field `y`")?;
-            tmp5.y = tmp6;
+            tmp5.y = rt::word::fit::<i64>(tmp6)?;
             at = tmp5;
             if f.grounded && !was.grounded {
                 crate::machine::out_line(m, format!("{} land", t.show()))?;
@@ -302,14 +310,16 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                     ),
                     Some(pad.jump),
                     Some(f.riding),
-                    Some(crate::hop::physics::facing(pad, was.yaw)?),
+                    Some(crate::hop::physics::facing(pad, Int::from(was.yaw))?),
                 )?,
             );
             for c in m.world.crawlers.values().cloned().collect::<Vec<_>>() {
                 m.set_crawlers_at(c.no, crate::hop::physics::patrol(&c)?);
             }
             let hero: crate::hop::geom::Box_ = crate::hop::physics::body(&at)?;
-            for g in m.world.stage.gems.clone() {
+            let mut tmp7 = 0;
+            while let Some(g) = m.world.stage.gems.get(tmp7).cloned() {
+                tmp7 += 1;
                 if !m.world.taken.contains(&g.no)
                     && crate::hop::geom::touches(
                         &hero,
@@ -334,21 +344,21 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                         &crate::hop::physics::crawler_box(&c)?,
                     )?
                 {
-                    if crate::hop::physics::stomps(at.y, vy, &c)? {
+                    if crate::hop::physics::stomps(Int::from(at.y), vy, &c)? {
                         m.remove_crawlers(c.no);
-                        let tmp9 = m.world.player.clone();
-                        let mut tmp7 = m.world.player.vel.clone();
-                        let tmp8 = crate::hop::physics::STOMP_BOUNCE;
-                        rt::claim(crate::conform::sub(&tmp8)?, "field `y`")?;
-                        tmp7.y = tmp8;
-                        let mut tmp10 = tmp9;
-                        let tmp11 = tmp7;
-                        tmp10.vel = tmp11;
-                        let tmp12 = false;
-                        tmp10.grounded = tmp12;
-                        let tmp13 = Opt::None;
-                        tmp10.riding = tmp13;
-                        m.set_player(tmp10);
+                        let tmp10 = m.world.player.clone();
+                        let mut tmp8 = m.world.player.vel.clone();
+                        let tmp9 = crate::hop::physics::STOMP_BOUNCE;
+                        rt::claim(crate::conform::sub(&tmp9)?, "field `y`")?;
+                        tmp8.y = rt::word::fit::<i64>(tmp9)?;
+                        let mut tmp11 = tmp10;
+                        let tmp12 = tmp8;
+                        tmp11.vel = tmp12;
+                        let tmp13 = false;
+                        tmp11.grounded = tmp13;
+                        let tmp14 = Opt::None;
+                        tmp11.riding = tmp14;
+                        m.set_player(tmp11);
                         crate::machine::out_line(
                             m,
                             format!("{} stomp {}", t.show(), c.no.show()),
@@ -359,7 +369,7 @@ pub fn step(m: &mut Machine, pad: &crate::hop::model::Pad) -> R<()> {
                     }
                 }
             }
-            if alive && at.y < crate::hop::physics::KILL_Y {
+            if alive && Int::from(at.y) < crate::hop::physics::KILL_Y {
                 lose(m, "fall")?;
                 alive = false;
             }
@@ -473,13 +483,13 @@ pub fn a_fall_ends_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
         &t.states,
         |w: &crate::machine::Moment| -> R<bool> {
             Ok(
-                w.player.at.y >= crate::hop::physics::KILL_Y
+                Int::from(w.player.at.y) >= crate::hop::physics::KILL_Y
                     && rt::int::add(
                         rt::int::add(
                             rt::int::mul(3, far(&w.player.at)?)?,
-                            w.player.at.y,
+                            Int::from(w.player.at.y),
                         )?,
-                        45 * w.player.vel.y,
+                        45 * Int::from(w.player.vel.y),
                     )? <= 24576,
             )
         },
@@ -498,11 +508,13 @@ pub fn a_jump_starts_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool>
                     || (far(&w.player.at)?
                         <= (6464
                             + (24
-                                * (crate::hop::physics::COYOTE_TICKS - w.player.coyote)))
-                        && w.player.at.y
+                                * (crate::hop::physics::COYOTE_TICKS
+                                    - Int::from(w.player.coyote))))
+                        && Int::from(w.player.at.y)
                             <= (512
                                 + (48
-                                    * (crate::hop::physics::COYOTE_TICKS - w.player.coyote)))),
+                                    * (crate::hop::physics::COYOTE_TICKS
+                                        - Int::from(w.player.coyote))))),
             )
         },
     )
@@ -563,10 +575,12 @@ pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
         &t.states,
         |w: &crate::machine::Moment| -> R<bool> {
             Ok(
-                rt::int::abs(w.player.vel.x)? <= crate::hop::physics::RUN_SPEED
-                    && rt::int::abs(w.player.vel.z)? <= crate::hop::physics::RUN_SPEED
-                    && (0 - crate::hop::physics::MAX_FALL) <= w.player.vel.y
-                    && w.player.vel.y <= crate::hop::physics::JUMP_SPEED,
+                rt::int::abs(Int::from(w.player.vel.x))?
+                    <= crate::hop::physics::RUN_SPEED
+                    && rt::int::abs(Int::from(w.player.vel.z))?
+                        <= crate::hop::physics::RUN_SPEED
+                    && (0 - crate::hop::physics::MAX_FALL) <= Int::from(w.player.vel.y)
+                    && Int::from(w.player.vel.y) <= crate::hop::physics::JUMP_SPEED,
             )
         },
     )

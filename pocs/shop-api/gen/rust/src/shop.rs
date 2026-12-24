@@ -53,14 +53,14 @@ impl Good {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Line {
     pub sku: String,
-    pub count: Int,
+    pub count: i64,
 }
 
 impl Show for Line {
     fn show(&self) -> String {
         rt::show::record(
             "Line",
-            &[("sku", self.sku.show()), ("count", self.count.show())],
+            &[("sku", self.sku.show()), ("count", Int::from(self.count).show())],
         )
     }
 }
@@ -70,7 +70,10 @@ impl Line {
     pub fn new(sku: String, count: Int) -> R<Self> {
         rt::claim(crate::conform::sku(&sku)?, "field `sku`")?;
         rt::claim(crate::conform::range_1_99(&count)?, "field `count`")?;
-        Ok(Line { sku, count })
+        Ok(Line {
+            sku,
+            count: rt::word::fit::<i64>(count)?,
+        })
     }
 }
 
@@ -320,7 +323,7 @@ pub fn held(orders: &BTreeMap<Id, Order>, sku: &str) -> R<Int> {
     rt::list::sum_by(
         &rt::list::filter(
             &rt::list::flat_map(
-                &rt::list::filter(
+                &rt::list::those(
                     &orders.values().cloned().collect::<Vec<_>>(),
                     |it: &Order| -> R<bool> {
                         Ok([Status::Open, Status::Paid].contains(&it.status))
@@ -330,7 +333,7 @@ pub fn held(orders: &BTreeMap<Id, Order>, sku: &str) -> R<Int> {
             )?,
             |it: &Line| -> R<bool> { Ok(it.sku == *sku) },
         )?,
-        |it: &Line| -> R<Int> { Ok(it.count) },
+        |it: &Line| -> R<Int> { Ok(Int::from(it.count)) },
     )
 }
 
@@ -498,7 +501,7 @@ pub fn place(
                     Some(x) => x,
                     None => return Err(rt::fail("NoSuchGood", vec![])),
                 };
-                if good.stock < line.count {
+                if good.stock < Int::from(line.count) {
                     return Err(
                         rt::fail_with(
                             "Short",
@@ -513,12 +516,15 @@ pub fn place(
                         ),
                     );
                 }
-                let tmp1 = rt::int::sub(good.stock, line.count)?;
+                let tmp1 = rt::int::sub(good.stock, Int::from(line.count))?;
                 let tmp2 = line.sku.clone();
                 rt::claim(crate::conform::int_where1(&tmp1)?, "a write to shop.goods")?;
                 m.set_goods_at_stock(tmp2, tmp1)?;
                 total = crate::units::Eur(
-                    rt::int::add(total.0, rt::int::mul(good.price.0, line.count)?)?,
+                    rt::int::add(
+                        total.0,
+                        rt::int::mul(good.price.0, Int::from(line.count))?,
+                    )?,
                 );
             }
             let id: Id = rt::chance::id(m)?;
@@ -699,7 +705,7 @@ pub fn back_on_the_shelf(m: &mut Machine, lines: &[Line]) -> R<()> {
             for line in lines {
                 let tmp1 = rt::int::add(
                     rt::list::map_at(&m.world.goods, &line.sku)?.stock,
-                    line.count,
+                    Int::from(line.count),
                 )?;
                 let tmp2 = line.sku.clone();
                 rt::claim(crate::conform::int_where1(&tmp1)?, "a write to shop.goods")?;

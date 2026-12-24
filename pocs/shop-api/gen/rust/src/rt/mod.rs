@@ -40,6 +40,7 @@ pub mod time;
 pub mod token;
 pub mod url;
 pub mod wide;
+pub mod word;
 pub mod world;
 
 use std::any::Any;

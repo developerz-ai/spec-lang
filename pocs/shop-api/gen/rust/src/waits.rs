@@ -165,6 +165,8 @@ impl rt::choice::Passes for Machine {
 
 impl rt::task::Tasks for Machine {
     type Entry = crate::kernel::Entry;
+    type Waited = rt::Never;
+    type Facts = rt::Never;
     fn strand(&mut self) -> &mut Option<rt::task::Strand<Machine>> {
         &mut self.strand
     }
@@ -187,6 +189,7 @@ impl rt::task::Task<Machine> for Call {
     type Key = Int;
     type Args = (Url, String, BTreeMap<String, String>, Opt<Token>);
     type Reply = crate::http::Reply;
+    const NAME: &'static str = "call";
     const WITHIN: Option<rt::task::Within<Self::Reply>> = None;
     fn event((url, body, headers, sign): Self::Args) -> crate::machine::Event {
         crate::machine::Event::Call {
@@ -217,8 +220,8 @@ impl rt::task::Task<Machine> for Call {
                 crate::kernel::HttpCallStarted::Began { key } => {
                     rt::task::Started::Began(key)
                 }
-                crate::kernel::HttpCallStarted::Joined { .. } => {
-                    rt::task::Started::Joined
+                crate::kernel::HttpCallStarted::Joined { key } => {
+                    rt::task::Started::Joined(key)
                 }
                 crate::kernel::HttpCallStarted::Known { reply } => {
                     rt::task::Started::Known(reply)

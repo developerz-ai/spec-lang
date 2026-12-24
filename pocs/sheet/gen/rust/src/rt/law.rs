@@ -410,7 +410,7 @@ impl<P: Program> Laws<'_, P> {
         }
         m.start_trace(l).map_err(stopped)?;
         if let Some(compares) = law.compares {
-            return compares(m, rng, law, self.cfg.steps, seed);
+            return compares(m, rng, l, self.cfg.steps, seed);
         }
         let mut run = Executed::at(m.world().clone(), m.clock());
         // What a law asks of the time after a trace is asked of a short one too.
@@ -468,13 +468,31 @@ fn sets<P: Program>(law: &LawDecl<P>) -> usize {
     if law.has_params { SETS } else { 1 }
 }
 
-/// A call that is drawn, and the step that it is when somebody may make it.
-pub(super) fn step<P: Program>(m: &mut P, event: P::Event, run: &mut Executed<P>) -> Result<(), Note> {
+/// What happens next in a trace.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Next<E> {
+    /// A rule is called.
+    Call(E),
+    /// The n-th of the things that wait runs.
+    Ready(usize),
+    /// The n-th delivery that was made comes once more.
+    Again(usize),
+    /// The n-th of the things that are due next happens at its time, and nothing that it causes.
+    Due(usize),
+    /// So many nanoseconds pass, and what falls due on the way happens with all that it causes.
+    Advance(Int),
+    /// The process stops.
+    Crash,
+}
+
+/// A call that is drawn, and the step that it is; false when nobody may make it.
+pub(super) fn step<P: Program>(m: &mut P, event: P::Event, run: &mut Executed<P>) -> Result<bool, Note> {
     let made = m.drawn(event, |m, event| Ok((m.call(&event)?, event))).map_err(|h| Note::of(&h))?;
+    let is_made = made.is_some();
     if let Some((reply, event)) = made {
         run.push(event, reply, 0, m.world().clone());
     }
-    Ok(())
+    Ok(is_made)
 }
 
 /// Those of `rules` of which there is a call in the world as it is.

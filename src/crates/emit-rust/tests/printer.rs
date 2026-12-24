@@ -640,6 +640,63 @@ law of_two_runs(a: Trace[claim | release], b: Trace[claim | release]) =
   a.states.first == b.states.first and b.states.all(s => s.free.size + s.live(Slot).size == 4);
 "#;
 
+/// Tasks that a task calls and what they ask of their runs, a step done for whoever called, and two runs of them.
+const CALLED: &str = r#"use jobs;
+
+type Who = Ann | Bob;
+type Note(owner: Who, tries: Int, key: Text, due: Time);
+
+@access(owner -> all)
+state notes: Map[0..=3, Note];
+state opens: Time = 0s;
+
+@access(true)
+rule write(by: Who, id: 0..=3, tries: Int, key: Text, due: Time) = {
+  notes[id] = Note(by, tries: tries, key: key, due: due);
+}
+
+rule wipe(id: 0..=3, key: Text = "none") = {
+  notes[id].key = key;
+}
+
+rule close(until: Time) = {
+  opens = until;
+}
+
+rule look() = {
+  if now() < opens { fail Closed; }
+}
+
+@idempotent(id)
+@retry(3, backoff: 5s)
+task fill(id: 0..=3, by: Who, times: Int = 1) -> Text = {
+  look();
+  write(by, id: id, tries: run.attempt + times, key: run.key, due: run.due);
+  return "{id}";
+}
+
+@access(true)
+task wipe_both(by: Who, a: 0..=3, b: 0..=3) = {
+  let told = fill(a, by: by);
+  wipe(a, key: told);
+  let first = race(fill(b, by: by, times: 2), timeout(7s)) else "late";
+  wipe(b, key: first);
+}
+
+test it_waits = {
+  close(5s);
+  wipe_both(Ann, a: 0, b: 1);
+  assert now() == 5s and notes[0].tries == 3;
+}
+
+law whoever_wrote(t: Trace[wipe_both | close], who: Who) =
+  t.steps.all(s => s.event.is(wipe_both(who, a, b)) and s.reply.is(Ok(_)) implies a in s.after.notes or b in s.after.notes);
+
+law told_alike(a: Trace[close | fill], b: Trace[close | fill], id: 0..=3) =
+  id in a.states.last.notes and id in b.states.last.notes implies
+  a.states.last.notes[id].key == b.states.last.notes[id].key;
+"#;
+
 /// Writes a printed workspace over the one of an earlier run, whose build it goes on with. The workspace takes every folder
 /// in it as a member, so a program that is not printed any more has to go: it would be linted beside a runtime of today.
 fn write_workspace(dir: &Path, files: Vec<OutFile>) {
@@ -673,6 +730,54 @@ fn a_program_that_is_not_printed_any_more_leaves_the_workspace() {
     assert!(!dir.join("first").exists() && dir.join("second").is_dir() && built.is_dir());
 }
 
+/// What filters pick out: looked at, kept, given back, and picked from once more.
+const PICKED: &str = r#"type Row(no: Int, name: Text, at: Option[Int] = none);
+type Table(rows: List[Row], limit: Int);
+
+state table: Table = Table([], limit: 3);
+state seen: Set[Int];
+
+fn low(rows: List[Row], under: Int) -> Int = {
+  let hits = rows.filter(it.no < under);
+  if hits.size == 0 { return 0; }
+  var sum = 0;
+  for r in hits { sum = sum + r.no; }
+  return hits.map(it.no).min() + sum;
+}
+
+fn names(t: Table) -> List[Text] = {
+  let named = t.rows.filter(r => r.name != "");
+  let first = named.find(it.at != none);
+  let late = named.filter(it.no > t.limit);
+  return late.map(it.name) + [(first else Row(0, name: "nobody")).name];
+}
+
+fn kept(rows: List[Row]) -> List[Row] = {
+  let all = rows.filter(it.no > 0);
+  return all;
+}
+
+rule add(no: Int, name: Text) = {
+  table.rows.push(Row(no, name: name));
+}
+
+rule look() = {
+  for r in table.rows {
+    if r.no in seen { fail Seen(r.name); }
+    seen.insert(r.no);
+  }
+}
+"#;
+
+/// Numbers of literals alone, and values that end in a block before an operator.
+const BLOCKS: &str = r#"fn odd(n: Int) -> Int = if n == 0 then (fail Held(9 + 3)) else n;
+fn told(b: Bool) -> Text = "{1 + 2} {(if b then 2 else 3) * 2} {2000000000 * 2 > 1}";
+fn less(xs: List[Time], b: Bool) -> Bool = if b then ((xs.max() else 40h) < 0s) else false;
+fn minus(x: Option[Float], b: Bool) -> Float = if b then ((x else 1.5) - 2.0) else 0.0;
+fn inside(xs: List[Int], b: Bool) -> Bool = if b then ((xs[0] else 3) in Set(3, 4)) and b else false;
+fn plus(a: 0..=9, b: Bool) -> Int = if b then ((if a > 4 then a else 1) + a) else 0;
+"#;
+
 #[test]
 fn what_is_printed_passes_the_linter() {
     let programs = [
@@ -687,6 +792,9 @@ fn what_is_printed_passes_the_linter() {
         ("owed", OWED),
         ("ahead", AHEAD),
         ("held", HELD),
+        ("called", CALLED),
+        ("picked", PICKED),
+        ("blocks", BLOCKS),
     ];
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
@@ -1052,7 +1160,7 @@ fn a_last_read_gives_the_value_and_no_other_does() {
         // A function that runs later has read it before.
         ("changed", "Ok(vec![tmp1, row])"),
         // The fallback comes when the value is known not to be there.
-        ("or_else", "_ => row,"),
+        ("or_else", "Opt::None => row,"),
     ];
     for (name, text) in shown {
         assert!(function(&printed, name).contains(text), "{name}: no `{text}` in\n{}", function(&printed, name));
@@ -1067,6 +1175,9 @@ type Few = 0..=100;
 fn third(_: Few, _: Few, n: Int) -> Int = n;
 
 fn skipped(xs: List[Int]) -> Int = xs.fold(0, (_, _) => 1) + thrice((a, _, _) => a);
+
+// What a fold begins with is a function, and the one that it goes on with is another.
+fn begun(xs: List[Int]) -> List[Int] = xs.filter([7, 8].fold(n => n > 1, (f, _) => f));
 
 state sold: Int = 0;
 

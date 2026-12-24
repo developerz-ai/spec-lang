@@ -92,13 +92,13 @@ pub fn gain(
     p: &crate::chess::position::Position,
     m_: &crate::chess::moves::Move,
 ) -> R<Int> {
-    let tmp1 = rt::list::map_get(&p.board, &m_.to);
+    let tmp1 = rt::list::map_get(&p.board, &Int::from(m_.to));
     let taken: Int = match &tmp1 {
         Opt::None => 0,
         Opt::Some(piece) => {
             rt::int::sub(
                 rt::int::mul(10, price(&piece.kind)?)?,
-                price(&rt::list::map_at(&p.board, &m_.from)?.kind)?,
+                price(&rt::list::map_at(&p.board, &Int::from(m_.from))?.kind)?,
             )?
         }
     };
@@ -135,7 +135,7 @@ pub fn quiet_value(p: &crate::chess::position::Position, low: Int, high: Int) ->
         &rt::list::filter(
             &crate::chess::moves::legal(p)?,
             |it: &crate::chess::moves::Move| -> R<bool> {
-                Ok(p.board.contains_key(&it.to))
+                Ok(p.board.contains_key(&Int::from(it.to)))
             },
         )?,
     )?;

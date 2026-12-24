@@ -194,7 +194,7 @@ impl<'a> Cx<'a> {
     }
 
     pub fn type_path(&self, id: TypeId, from: Option<ModuleId>) -> String {
-        let d = self.lir.ty(id);
+        let d = self.lir.ty(self.lir.values_of(id));
         if let Some(own) = of_core(d) {
             return self.runtime_type(own);
         }
@@ -217,8 +217,12 @@ impl<'a> Cx<'a> {
     pub fn size(&self, t: &LTy) -> usize {
         let whole = |n: usize| n.next_multiple_of(16);
         let fields = |fields: &[Field], ty: TypeId, tag: Option<u32>| {
-            let one = |(i, f): (u32, &Field)| if self.is_boxed(ty, tag, i) { 16 } else { whole(self.size(&f.ty)) };
-            (0..).zip(fields).map(one).sum::<usize>()
+            let one = |(i, f): (u32, &Field)| match () {
+                () if self.is_boxed(ty, tag, i) => 16,
+                () if tag.is_none() && self.is_word(ty, i) => 8,
+                () => whole(self.size(&f.ty)),
+            };
+            whole((0..).zip(fields).map(one).sum::<usize>())
         };
         match t.bare() {
             LTy::Unit | LTy::Never => 0,
@@ -253,13 +257,28 @@ impl<'a> Cx<'a> {
         self.facts.is_boxed(ty, tag, field)
     }
 
+    /// Whether the record keeps the field, an `Int`, in 64 bits: its declared type lets no wider number in. Who reads it
+    /// has an `Int` again, so what is worked out of it is as wide as ever.
+    pub fn is_word(&self, ty: TypeId, field: u32) -> bool {
+        let decl = self.lir.ty(self.lir.values_of(ty));
+        let TypeDef::Record { fields } = &decl.def else { return false };
+        if decl.builtin || of_core(decl).is_some() {
+            return false;
+        }
+        let ends = |f: &Field| crate::dty::ends(self.lir, &f.check).filter(|_| f.ty == LTy::Int);
+        let word = |n: i128| i64::try_from(n).is_ok();
+        fields.get(field as usize).and_then(ends).is_some_and(|(lo, hi)| word(lo) && word(hi))
+    }
+
     /// Whether checking a value of `d`'s Rust type against `d` is needless: for `Int` and `List[Text]`, and for a record
     /// or a sum, because each field was checked when the value was made, at every write into it, and when it came from
-    /// a library (`AsData`). Only a claim that reads a state can have become false since.
+    /// a library (`AsData`). Only a claim that reads a state can have become false since. A view, `Page[Score]`, asks more of
+    /// the values of `Page[Int]` than was asked of their fields.
     pub fn trivial(&self, d: &DTy) -> bool {
         match d {
             DTy::Named(t) => match &self.lir.ty(*t).def {
                 TypeDef::Alias { of } => self.trivial(of),
+                _ if self.lir.ty(*t).view_of.is_some() => false,
                 TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => {
                     !self.dty_m(d)
                 }

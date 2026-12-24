@@ -193,8 +193,10 @@ impl Names {
             true => vec![m.name.clone()],
             false => m.name.split('.').map(|s| apart(&ident(s), |n| ROOT.contains(&n))).collect(),
         };
-        let types = lir.types.iter().map(|t| ident(&apart(&t.info.name, |n| TYPES.contains(&n)))).collect();
-        let variants = lir.types.iter().map(|t| match &t.def {
+        // A view goes by the names of the type that its values have.
+        let of_values = || (0..lir.types.len()).map(|i| lir.ty(lir.values_of(TypeId(i as u32))));
+        let types = of_values().map(|t| ident(&apart(&t.info.name, |n| TYPES.contains(&n)))).collect();
+        let variants = of_values().map(|t| match &t.def {
             // The runtime's own.
             TypeDef::Sum { variants } if of_core(t).is_some() => {
                 variants.iter().map(|v| spec_lang_emit::names::pascal(&v.name)).collect()

@@ -334,21 +334,19 @@ pub fn caret_at(m: &mut Machine, side: Int) -> R<Int> {
         Opt::None => 0,
         Opt::Some(k) => {
             let line: Vec<crate::together::model::Cell> = pane(m, side)?.desk.text.line;
-            let upto: Int = match rt::handled(
-                rt::list::position(
-                    &line,
-                    |it: &crate::together::model::Cell| -> R<bool> { Ok(it.key == *k) },
-                ),
+            let upto: Int = match rt::list::position(
+                &line,
+                |it: &crate::together::model::Cell| -> R<bool> { Ok(it.key == *k) },
             )? {
-                Some(Opt::Some(x)) => x,
-                _ => return Err(rt::fail("NotThere", vec![])),
+                Opt::Some(x) => x,
+                Opt::None => return Err(rt::fail("NotThere", vec![])),
             };
             let taken_back: BTreeSet<crate::together::model::Name> = pane(m, side)?
                 .desk
                 .text
                 .taken_back;
             rt::int::count(
-                rt::list::filter(
+                rt::list::those(
                         &rt::list::take(&line, upto + 1)?,
                         |it: &crate::together::model::Cell| -> R<bool> {
                             crate::together::shared::is_shown(&taken_back, it)

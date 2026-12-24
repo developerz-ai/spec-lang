@@ -122,9 +122,9 @@ impl AsData for crate::hop::geom::Vec3 {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("x", self.x.to_data()),
-                ("y", self.y.to_data()),
-                ("z", self.z.to_data()),
+                ("x", Int::from(self.x).to_data()),
+                ("y", Int::from(self.y).to_data()),
+                ("z", Int::from(self.z).to_data()),
             ],
         )
     }
@@ -133,12 +133,15 @@ impl AsData for crate::hop::geom::Vec3 {
             return None;
         }
         Some(crate::hop::geom::Vec3 {
-            x: AsData::from_data(d.field("x")?)
-                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
-            y: AsData::from_data(d.field("y")?)
-                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
-            z: AsData::from_data(d.field("z")?)
-                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
+            x: AsData::from_data(d.field_at(0, "x")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            y: AsData::from_data(d.field_at(1, "y")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            z: AsData::from_data(d.field_at(2, "z")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -152,8 +155,8 @@ impl AsData for crate::hop::geom::Box_ {
             return None;
         }
         Some(crate::hop::geom::Box_ {
-            lo: AsData::from_data(d.field("lo")?)?,
-            hi: AsData::from_data(d.field("hi")?)?,
+            lo: AsData::from_data(d.field_at(0, "lo")?)?,
+            hi: AsData::from_data(d.field_at(1, "hi")?)?,
         })
     }
 }
@@ -175,11 +178,11 @@ impl AsData for crate::hop::model::Pad {
             return None;
         }
         Some(crate::hop::model::Pad {
-            left: AsData::from_data(d.field("left")?)?,
-            right: AsData::from_data(d.field("right")?)?,
-            forward: AsData::from_data(d.field("forward")?)?,
-            back: AsData::from_data(d.field("back")?)?,
-            jump: AsData::from_data(d.field("jump")?)?,
+            left: AsData::from_data(d.field_at(0, "left")?)?,
+            right: AsData::from_data(d.field_at(1, "right")?)?,
+            forward: AsData::from_data(d.field_at(2, "forward")?)?,
+            back: AsData::from_data(d.field_at(3, "back")?)?,
+            jump: AsData::from_data(d.field_at(4, "jump")?)?,
         })
     }
 }
@@ -188,9 +191,9 @@ impl AsData for crate::hop::model::Rgb {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("r", self.r.to_data()),
-                ("g", self.g.to_data()),
-                ("b", self.b.to_data()),
+                ("r", Int::from(self.r).to_data()),
+                ("g", Int::from(self.g).to_data()),
+                ("b", Int::from(self.b).to_data()),
             ],
         )
     }
@@ -199,12 +202,15 @@ impl AsData for crate::hop::model::Rgb {
             return None;
         }
         Some(crate::hop::model::Rgb {
-            r: AsData::from_data(d.field("r")?)
-                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))?,
-            g: AsData::from_data(d.field("g")?)
-                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))?,
-            b: AsData::from_data(d.field("b")?)
-                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))?,
+            r: AsData::from_data(d.field_at(0, "r")?)
+                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            g: AsData::from_data(d.field_at(1, "g")?)
+                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            b: AsData::from_data(d.field_at(2, "b")?)
+                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -220,8 +226,8 @@ impl AsData for crate::hop::model::Solid {
             return None;
         }
         Some(crate::hop::model::Solid {
-            r#box: AsData::from_data(d.field("box")?)?,
-            color: AsData::from_data(d.field("color")?)?,
+            r#box: AsData::from_data(d.field_at(0, "box")?)?,
+            color: AsData::from_data(d.field_at(1, "color")?)?,
         })
     }
 }
@@ -233,7 +239,7 @@ impl AsData for crate::hop::model::Mover {
                 ("no", self.no.to_data()),
                 ("home", self.home.to_data()),
                 ("step", self.step.to_data()),
-                ("span", self.span.to_data()),
+                ("span", Int::from(self.span).to_data()),
                 ("color", self.color.to_data()),
             ],
         )
@@ -243,12 +249,13 @@ impl AsData for crate::hop::model::Mover {
             return None;
         }
         Some(crate::hop::model::Mover {
-            no: AsData::from_data(d.field("no")?)?,
-            home: AsData::from_data(d.field("home")?)?,
-            step: AsData::from_data(d.field("step")?)?,
-            span: AsData::from_data(d.field("span")?)
-                .filter(|v: &Int| crate::conform::range_1_1024(v).unwrap_or(false))?,
-            color: AsData::from_data(d.field("color")?)?,
+            no: AsData::from_data(d.field_at(0, "no")?)?,
+            home: AsData::from_data(d.field_at(1, "home")?)?,
+            step: AsData::from_data(d.field_at(2, "step")?)?,
+            span: AsData::from_data(d.field_at(3, "span")?)
+                .filter(|v: &Int| crate::conform::range_1_1024(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            color: AsData::from_data(d.field_at(4, "color")?)?,
         })
     }
 }
@@ -262,8 +269,8 @@ impl AsData for crate::hop::model::Gem {
             return None;
         }
         Some(crate::hop::model::Gem {
-            no: AsData::from_data(d.field("no")?)?,
-            at: AsData::from_data(d.field("at")?)?,
+            no: AsData::from_data(d.field_at(0, "no")?)?,
+            at: AsData::from_data(d.field_at(1, "at")?)?,
         })
     }
 }
@@ -274,10 +281,10 @@ impl AsData for crate::hop::model::Crawler {
             vec![
                 ("no", self.no.to_data()),
                 ("at", self.at.to_data()),
-                ("lo", self.lo.to_data()),
-                ("hi", self.hi.to_data()),
-                ("dir", self.dir.to_data()),
-                ("speed", self.speed.to_data()),
+                ("lo", Int::from(self.lo).to_data()),
+                ("hi", Int::from(self.hi).to_data()),
+                ("dir", Int::from(self.dir).to_data()),
+                ("speed", Int::from(self.speed).to_data()),
             ],
         )
     }
@@ -286,16 +293,20 @@ impl AsData for crate::hop::model::Crawler {
             return None;
         }
         Some(crate::hop::model::Crawler {
-            no: AsData::from_data(d.field("no")?)?,
-            at: AsData::from_data(d.field("at")?)?,
-            lo: AsData::from_data(d.field("lo")?)
-                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
-            hi: AsData::from_data(d.field("hi")?)
-                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
-            dir: AsData::from_data(d.field("dir")?)
-                .filter(|v: &Int| crate::conform::range_minus1_1(v).unwrap_or(false))?,
-            speed: AsData::from_data(d.field("speed")?)
-                .filter(|v: &Int| crate::conform::range_1_8(v).unwrap_or(false))?,
+            no: AsData::from_data(d.field_at(0, "no")?)?,
+            at: AsData::from_data(d.field_at(1, "at")?)?,
+            lo: AsData::from_data(d.field_at(2, "lo")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            hi: AsData::from_data(d.field_at(3, "hi")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            dir: AsData::from_data(d.field_at(4, "dir")?)
+                .filter(|v: &Int| crate::conform::range_minus1_1(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            speed: AsData::from_data(d.field_at(5, "speed")?)
+                .filter(|v: &Int| crate::conform::range_1_8(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -319,13 +330,13 @@ impl AsData for crate::hop::model::Level {
             return None;
         }
         Some(crate::hop::model::Level {
-            name: AsData::from_data(d.field("name")?)?,
-            start: AsData::from_data(d.field("start")?)?,
-            solids: AsData::from_data(d.field("solids")?)?,
-            movers: AsData::from_data(d.field("movers")?)?,
-            gems: AsData::from_data(d.field("gems")?)?,
-            crawlers: AsData::from_data(d.field("crawlers")?)?,
-            goal: AsData::from_data(d.field("goal")?)?,
+            name: AsData::from_data(d.field_at(0, "name")?)?,
+            start: AsData::from_data(d.field_at(1, "start")?)?,
+            solids: AsData::from_data(d.field_at(2, "solids")?)?,
+            movers: AsData::from_data(d.field_at(3, "movers")?)?,
+            gems: AsData::from_data(d.field_at(4, "gems")?)?,
+            crawlers: AsData::from_data(d.field_at(5, "crawlers")?)?,
+            goal: AsData::from_data(d.field_at(6, "goal")?)?,
         })
     }
 }
@@ -356,10 +367,10 @@ impl AsData for crate::hop::model::Player {
                 ("at", self.at.to_data()),
                 ("vel", self.vel.to_data()),
                 ("grounded", self.grounded.to_data()),
-                ("coyote", self.coyote.to_data()),
+                ("coyote", Int::from(self.coyote).to_data()),
                 ("jump_held", self.jump_held.to_data()),
                 ("riding", self.riding.to_data()),
-                ("yaw", self.yaw.to_data()),
+                ("yaw", Int::from(self.yaw).to_data()),
             ],
         )
     }
@@ -368,15 +379,17 @@ impl AsData for crate::hop::model::Player {
             return None;
         }
         Some(crate::hop::model::Player {
-            at: AsData::from_data(d.field("at")?)?,
-            vel: AsData::from_data(d.field("vel")?)?,
-            grounded: AsData::from_data(d.field("grounded")?)?,
-            coyote: AsData::from_data(d.field("coyote")?)
-                .filter(|v: &Int| crate::conform::range_0_6(v).unwrap_or(false))?,
-            jump_held: AsData::from_data(d.field("jump_held")?)?,
-            riding: AsData::from_data(d.field("riding")?)?,
-            yaw: AsData::from_data(d.field("yaw")?)
-                .filter(|v: &Int| crate::conform::range_0_359(v).unwrap_or(false))?,
+            at: AsData::from_data(d.field_at(0, "at")?)?,
+            vel: AsData::from_data(d.field_at(1, "vel")?)?,
+            grounded: AsData::from_data(d.field_at(2, "grounded")?)?,
+            coyote: AsData::from_data(d.field_at(3, "coyote")?)
+                .filter(|v: &Int| crate::conform::range_0_6(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            jump_held: AsData::from_data(d.field_at(4, "jump_held")?)?,
+            riding: AsData::from_data(d.field_at(5, "riding")?)?,
+            yaw: AsData::from_data(d.field_at(6, "yaw")?)
+                .filter(|v: &Int| crate::conform::range_0_359(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }

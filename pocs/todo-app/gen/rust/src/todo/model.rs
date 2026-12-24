@@ -134,14 +134,14 @@ pub fn is_title(t: &str) -> R<bool> {
 pub fn is_tag(t: &str) -> R<bool> {
     let tmp1 = 1;
     Ok(
-        ({
+        (({
             let tmp2 = rt::text::size(t);
             tmp1 <= tmp2
                 && {
                     let tmp3 = 32;
                     tmp2 <= tmp3
                 }
-        }
+        })
             && rt::list::all(
                 &rt::text::bytes(t),
                 |&it: &Int| -> R<bool> {

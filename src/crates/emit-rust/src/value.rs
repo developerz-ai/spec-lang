@@ -2,7 +2,7 @@
 //! is shown and ordered goes by the type. A primitive works on the number or the text inside, and what it gives is named
 //! again.
 
-use crate::code::{Code, Fx};
+use crate::code::{Code, Fx, before};
 use crate::cx::Cx;
 use crate::decls::VALUE;
 use crate::expr::{int_lit, spelled};
@@ -218,7 +218,7 @@ impl Fx<'_, '_> {
         let (pre, items) = self.bare_args(&args.iter().collect::<Vec<_>>());
         let text = match items.as_slice() {
             [a] => format!("{sign}{}", a.operand()),
-            [a, b] => format!("{} {sign} {}", a.operand(), b.operand()),
+            [a, b] => format!("{} {sign} {}", before(a.operand()), b.operand()),
             _ => return None,
         };
         let c = Code { pre, ..Code::op(text) }.with(&items.iter().collect::<Vec<_>>());
@@ -285,7 +285,7 @@ impl Fx<'_, '_> {
                 };
                 let items = vec![self.value(a), self.value(b)];
                 let (pre, items) = self.args(items, false);
-                let text = format!("{} {sign} {}", items[0].operand(), items[1].operand());
+                let text = format!("{} {sign} {}", before(items[0].operand()), items[1].operand());
                 (Code { pre, ..Code::op(text) }.with(&[&items[0], &items[1]]), w)
             }
             _ => return None,
@@ -313,7 +313,7 @@ impl Fx<'_, '_> {
             }
         };
         let (pre, items) = self.args(vec![a, by], false);
-        let text = format!("{} {sign} {}", items[0].operand(), items[1].text);
+        let text = format!("{} {sign} {}", before(items[0].operand()), items[1].text);
         Code { pre, ..Code::op(text) }.with(&[&items[0], &items[1]])
     }
 
@@ -383,7 +383,13 @@ fn literal(x: &Expr) -> Option<i128> {
 
 /// Its low bits, as Rust's `as` takes them.
 fn cast(c: &Code, w: Word) -> Code {
-    Code { text: format!("{} as {}", c.operand(), w.name()), atomic: false, place: false, simple: false, ..c.clone() }
+    Code {
+        text: format!("{} as {}", before(c.operand()), w.name()),
+        atomic: false,
+        place: false,
+        simple: false,
+        ..c.clone()
+    }
 }
 
 /// The units a program counts in, each a type of its own, by its name.
@@ -606,7 +612,7 @@ pub fn lty(lir: &Lir, d: &DTy) -> LTy {
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of: x } => of(x),
             TypeDef::RuleSet { rules } => LTy::Event(rules.clone()),
-            _ => LTy::Named(*t),
+            _ => LTy::Named(lir.values_of(*t)),
         },
         DTy::Option(x) => LTy::option(of(x)),
         DTy::List(x) => LTy::list(of(x)),

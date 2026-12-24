@@ -1,6 +1,6 @@
 //! Patterns: the LIR's steps become an `if let` chain over references into the scrutinee, then bindings.
 
-use crate::code::{As, Code, Fx, uses};
+use crate::code::{As, Code, Fx, as_words, of_word, uses};
 use crate::cx::given_anew;
 use crate::names::{self, ident};
 use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, LambdaBody, Pat, PatStep, PathStep, Stmt, StmtKind};
@@ -285,6 +285,10 @@ impl Fx<'_, '_> {
                         };
                         let (name, ty_of) = field.map_or(("x".into(), None), |f| (ident(&f.name), Some(f.ty.clone())));
                         let base = format!("{}.{name}", parent.base);
+                        if self.cx.is_word(*ty, *index) {
+                            let base = of_word(&base);
+                            return Node { refx: format!("&{base}"), base, ty: ty_of };
+                        }
                         let held = if self.cx.is_boxed(*ty, None, *index) { "*" } else { "" };
                         Node { refx: format!("&{held}{base}"), base, ty: ty_of }
                     }
@@ -444,7 +448,11 @@ impl Fx<'_, '_> {
                     ch.fail |= v.fail;
                     ch.links.push(Link::Cond(match crate::prim::str_literal(&v.text) {
                         Some(text) => format!("{} == {text}", n.base),
-                        None => format!("{} == {}", n.deref(), v.sealed().operand()),
+                        None => {
+                            let (a, b) = (n.deref(), v.sealed().operand());
+                            let (a, b) = as_words(&a, &b).unwrap_or((a, b));
+                            format!("{a} == {b}")
+                        }
                     }));
                 }
                 PatStep::Within { path, lo, hi, inclusive, .. } => {
@@ -539,7 +547,7 @@ impl Fx<'_, '_> {
             }
             _ => None,
         };
-        let known = lir.types.iter().filter_map(one);
+        let known = lir.types.iter().filter(|t| t.view_of.is_none()).filter_map(one);
         let known: Vec<(bool, LTy)> =
             known.filter(|(_, ty)| pat.steps.iter().all(|s| fits(lir, s, path, ty))).collect();
         if let Some((_, ty)) = known.iter().find(|(own, _)| *own) {
@@ -596,6 +604,8 @@ impl Fx<'_, '_> {
 
     /// The first arm whose pattern holds.
     pub fn arms(&mut self, scrutinee: &Expr, arms: &[(&Pat, Does<'_>)]) -> Code {
+        let as_statements: Vec<_> = arms.iter().map(|(pat, does)| (*pat, does.as_statements())).collect();
+        let arms = if is_alone(&as_statements) { &as_statements } else { arms };
         let runs = arms.iter().any(|(_, does)| matches!(does, Does::Run(_) | Does::End(_)));
         let ends = arms.iter().any(|(_, does)| matches!(does, Does::End(_)));
         let mut pre = Vec::new();
@@ -605,14 +615,29 @@ impl Fx<'_, '_> {
         let stays = local_of(scrutinee).is_none_or(|n| !changed.contains(n));
         // Each arm: its chain, then its bindings and value.
         let mut printed = Vec::new();
+        let alone = is_alone(arms);
         for (pat, does) in arms {
+            let mut does = *does;
             let own = does.given_anew();
             let bound =
                 pat.steps.iter().filter_map(|s| if let PatStep::Bind { name, .. } = s { Some(name) } else { None });
             let lent: BTreeSet<String> = bound.filter(|n| stays && !own.contains(*n)).cloned().collect();
-            let ch = self.chain(&root, pat, &does.reads(), &lent, scrutinee.span);
+            let mut ch = self.chain(&root, pat, &does.reads(), &lent, scrutinee.span);
             let around = self.lent.clone();
             self.lent.extend(lent.iter().map(|n| (ident(n), As::Whole)));
+            // `if x.is(Some(n)) and n > 0 { .. }` is one question.
+            if let (true, Does::Run(Block { stmts, .. })) = (alone && printed.is_empty(), does)
+                && let [Stmt { kind: StmtKind::If { cond, then, els: None }, .. }] = &stmts[..]
+            {
+                let c = self.condition(cond);
+                let is_named = ch.binds.iter().all(|(n, part)| n == part || !uses(&c.text, n));
+                if c.pre.is_empty() && is_named {
+                    let is_or = c.text.contains(" || ");
+                    ch.links.push(Link::Cond(if is_or { c.operand() } else { c.text }));
+                    (ch.m, ch.fail) = (ch.m || c.m, ch.fail || c.fail);
+                    does = Does::Run(then);
+                }
+            }
             let v = match does {
                 Does::Give(value) => self.value(value),
                 Does::Run(block) | Does::End(block) => {
@@ -632,8 +657,11 @@ impl Fx<'_, '_> {
                     vec![part.clone()]
                 }
                 [(n, part)] if n != part && v.pre.is_empty() && v.text == format!("{n}.to_owned()") => {
-                    let of =
-                        part.strip_prefix('&').map_or_else(|| format!("{part}.to_owned()"), |p| format!("{p}.clone()"));
+                    let of = match part.strip_prefix('&') {
+                        Some(held) if held.starts_with('*') => format!("({held}).clone()"),
+                        Some(place) => format!("{place}.clone()"),
+                        None => format!("{part}.to_owned()"),
+                    };
                     vec![of]
                 }
                 [(n, part)] if n != part && v.pre.is_empty() && v.text == format!("*{n}") => {
@@ -657,6 +685,13 @@ impl Fx<'_, '_> {
             && (yes.as_str(), no.as_str()) == ("true", "false")
         {
             return Code { pre, text: answered(links), atomic: false, m, fail, ..Code::default() };
+        }
+        // Nothing to do for any other value.
+        if let (true, [(links, body), (rest, _)]) = (alone, &printed[..])
+            && rest.is_empty()
+        {
+            let text = format!("if {} {{ {} }}", chain_text(links), body.join(" "));
+            return Code { pre, text, atomic: true, m, fail, ..Code::default() };
         }
         let none = if ends { crate::code::ok(NO_ARM) } else { NO_ARM.to_string() };
         let variants = match &scrutinee.ty {
@@ -693,10 +728,24 @@ const NO_ARM: &str = "return Err(rt::stop(\"E-RUNTIME\", \"no arm matches\"))";
 type Printed = (Vec<Link>, Vec<String>);
 
 /// What an arm does: gives a value, runs statements, or runs those that a function ends with.
+#[derive(Clone, Copy, Debug)]
 pub enum Does<'a> {
     Give(&'a Expr),
     Run(&'a Block),
     End(&'a Block),
+}
+
+/// Whether one pattern has something to do, and any other value has nothing: an `if let`.
+fn is_alone(arms: &[(&Pat, Does<'_>)]) -> bool {
+    let is_nothing = |does: &Does<'_>| match does {
+        Does::Run(b) => b.stmts.is_empty(),
+        Does::Give(e) => matches!(e.kind, ExprKind::Unit),
+        Does::End(_) => false,
+    };
+    match arms {
+        [(_, one @ Does::Run(_)), (rest, other)] => rest.steps.is_empty() && !is_nothing(one) && is_nothing(other),
+        _ => false,
+    }
 }
 
 /// The local that the value is, or is a part of.
@@ -709,6 +758,14 @@ fn local_of(e: &Expr) -> Option<&str> {
 }
 
 impl Does<'_> {
+    /// A block that gives nothing as the statements that it is, unless a `return` leaves it.
+    fn as_statements(self) -> Self {
+        let Does::Give(Expr { kind: ExprKind::Block(b), ty: LTy::Unit, .. }) = self else { return self };
+        let mut leaves = false;
+        walk::stmts(&b.stmts[..], &mut |s| leaves |= matches!(s.kind, StmtKind::Return(_)));
+        if leaves { self } else { Does::Run(b) }
+    }
+
     /// The locals it assigns.
     fn changes(&self) -> BTreeSet<String> {
         match self {

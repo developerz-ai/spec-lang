@@ -2,7 +2,7 @@
 //! the runtimes of the libraries the app uses, copied from `libs/<name>/real/rust/` into `src/libs/<name>/`.
 //! What an app is and which runtimes it needs is `spec_lang_emit`'s to say; here it is spelled as Rust.
 
-use crate::code::{Fx, params};
+use crate::code::{Fx, of_word, params};
 use crate::cx::{Cx, doc};
 use crate::dty::conform_fn;
 use crate::expr::int_lit;
@@ -171,9 +171,10 @@ fn as_data(path: &str, to: &str, from: &str) -> String {
 }
 
 /// The fields of a value read from data, each checked against its declared type: nothing after it asks again.
-fn read_fields(cx: &mut Cx<'_>, app: &AppModel, fields: &[FieldShape]) -> String {
+/// `of`: the record that they are of, if it is one.
+fn read_fields(cx: &mut Cx<'_>, app: &AppModel, of: Option<TypeId>, fields: &[FieldShape]) -> String {
     let mut out = Vec::new();
-    for f in fields {
+    for (at, f) in fields.iter().enumerate() {
         let d = &app.types[f.ty].declared;
         let checked = if cx.trivial(d) || cx.dty_m(d) {
             String::new()
@@ -181,7 +182,9 @@ fn read_fields(cx: &mut Cx<'_>, app: &AppModel, fields: &[FieldShape]) -> String
             let ty = cx.ty(&cx.lty(d), None);
             format!(".filter(|v: &{ty}| crate::conform::{}(v).unwrap_or(false))", conform_fn(cx, d))
         };
-        out.push(format!("{}: AsData::from_data(d.field({:?})?){checked}?", ident(&f.name), f.name));
+        let word =
+            if of.is_some_and(|ty| cx.is_word(ty, at as u32)) { ".and_then(|v| i64::try_from(v).ok())" } else { "" };
+        out.push(format!("{}: AsData::from_data(d.field_at({at}, {:?})?){checked}{word}?", ident(&f.name), f.name));
     }
     out.join(", ")
 }
@@ -193,11 +196,14 @@ fn as_data_items(cx: &mut Cx<'_>, app: &AppModel) -> BTreeMap<TypeId, String> {
         match &t.shape {
             Shape::Record { ty, fields } => {
                 let path = cx.type_path(*ty, None);
-                let to = fields.iter().map(|f| format!("({:?}, self.{}.to_data())", f.name, ident(&f.name)));
+                let to = (0..).zip(fields).map(|(i, f)| {
+                    let field = format!("self.{}", ident(&f.name));
+                    format!("({:?}, {}.to_data())", f.name, if cx.is_word(*ty, i) { of_word(&field) } else { field })
+                });
                 let to = format!("Data::Record(vec![{}])", to.collect::<Vec<_>>().join(", "));
                 let from = format!(
                     "if !matches!(d, Data::Record(_)) {{ return None; }} Some({path} {{ {} }})",
-                    read_fields(cx, app, fields)
+                    read_fields(cx, app, Some(*ty), fields)
                 );
                 out.insert(*ty, as_data(&path, &to, &from));
             }
@@ -225,7 +231,7 @@ fn as_data_items(cx: &mut Cx<'_>, app: &AppModel) -> BTreeMap<TypeId, String> {
                     let pairs = pairs.collect::<Vec<_>>().join(", ");
                     let names = names.join(", ");
                     to.push(format!("{head} {{ {names} }} => Data::Variant({:?}, vec![{pairs}]),", v.name));
-                    from.push(format!("{:?} => Some({head} {{ {} }}),", v.name, read_fields(cx, app, &v.fields)));
+                    from.push(format!("{:?} => Some({head} {{ {} }}),", v.name, read_fields(cx, app, None, &v.fields)));
                 }
                 let to = format!("match self {{ {} }}", to.join(" "));
                 let from = format!(

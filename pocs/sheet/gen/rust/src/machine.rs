@@ -70,9 +70,9 @@ pub enum Undo {
     TakeReadersAt(crate::sheet::cell::Block, crate::sheet::cell::Cell),
     RemoveReaders((crate::sheet::cell::Block, BTreeSet<crate::sheet::cell::Cell>)),
     SetReadersAt(crate::sheet::cell::Block, Option<BTreeSet<crate::sheet::cell::Cell>>),
-    SetCellsAt(crate::sheet::cell::Cell, Box<Option<crate::sheet::content::Content>>),
+    SetCellsAt(crate::sheet::cell::Cell, Option<crate::sheet::content::Content>),
     RemoveCells((crate::sheet::cell::Cell, crate::sheet::content::Content)),
-    SetOutSent(Vec<String>),
+    PushOutSent,
 }
 
 impl Machine {
@@ -155,17 +155,17 @@ impl Machine {
         value: crate::sheet::content::Content,
     ) {
         let old = self.world.cells.insert(k0.clone(), value);
-        self.log.push(Undo::SetCellsAt(k0, Box::new(old)));
+        self.log.push(Undo::SetCellsAt(k0, old));
     }
     /// `sheet.book.cells.remove(value)`
     pub fn remove_cells(&mut self, value: crate::sheet::cell::Cell) {
         let Some(old) = self.world.cells.remove_entry(&value) else { return };
         self.log.push(Undo::RemoveCells(old));
     }
-    /// `out.sent = value`
-    pub fn set_out_sent(&mut self, value: Vec<String>) {
-        let old = std::mem::replace(&mut self.handlers.out.sent, value);
-        self.log.push(Undo::SetOutSent(old));
+    /// `out.sent.push(value)`
+    pub fn push_out_sent(&mut self, value: String) {
+        self.handlers.out.sent.push(value);
+        self.log.push(Undo::PushOutSent);
     }
 }
 
@@ -236,14 +236,13 @@ impl Program for Machine {
                 rt::undo::entry(&mut self.world.readers, k0, old);
             }
             Undo::SetCellsAt(k0, old) => {
-                let old = *old;
                 rt::undo::entry(&mut self.world.cells, k0, old);
             }
             Undo::RemoveCells(old) => {
                 self.world.cells.insert(old.0, old.1);
             }
-            Undo::SetOutSent(old) => {
-                self.handlers.out.sent = old;
+            Undo::PushOutSent => {
+                self.handlers.out.sent.pop();
             }
         }
         Ok(())
@@ -427,9 +426,7 @@ impl Program for Machine {
 
 /// `out.write` of library `pipe`: in checks, its pretend runs.
 pub fn out_write(m: &mut Machine, text: String) -> R<()> {
-    let mut sent = m.handlers.out.sent.clone();
-    sent.push(text.clone());
-    m.set_out_sent(sent);
+    m.push_out_sent(text.clone());
     Ok(())
 }
 

@@ -121,14 +121,12 @@ pub fn number(t: &str) -> R<Int> {
         return Err(rt::fail("NotAChange", vec![]));
     }
     for c in crate::together::shared::chars(t)? {
-        let digit: Int = match rt::handled(
-            rt::catch(|| rt::list::position(
-                digits()?,
-                |it: &String| -> R<bool> { Ok(*it == c) },
-            )),
+        let digit: Int = match rt::list::position(
+            digits()?,
+            |it: &String| -> R<bool> { Ok(*it == c) },
         )? {
-            Some(Opt::Some(x)) => x,
-            _ => return Err(rt::fail("NotAChange", vec![])),
+            Opt::Some(x) => x,
+            Opt::None => return Err(rt::fail("NotAChange", vec![])),
         };
         n = rt::int::add(rt::int::mul(n, 10)?, digit)?;
     }

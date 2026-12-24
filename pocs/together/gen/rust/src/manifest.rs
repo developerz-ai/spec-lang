@@ -64,13 +64,13 @@ impl AsData for crate::together::desk::Desk {
             return None;
         }
         Some(crate::together::desk::Desk {
-            site: AsData::from_data(d.field("site")?)
+            site: AsData::from_data(d.field_at(0, "site")?)
                 .filter(|v: &Int| crate::conform::site(v).unwrap_or(false))?,
-            done: AsData::from_data(d.field("done")?)
+            done: AsData::from_data(d.field_at(1, "done")?)
                 .filter(|v: &Vec<Int>| crate::conform::list_no(v).unwrap_or(false))?,
-            undone: AsData::from_data(d.field("undone")?)
+            undone: AsData::from_data(d.field_at(2, "undone")?)
                 .filter(|v: &Vec<Int>| crate::conform::list_no(v).unwrap_or(false))?,
-            text: AsData::from_data(d.field("text")?)?,
+            text: AsData::from_data(d.field_at(3, "text")?)?,
         })
     }
 }
@@ -84,9 +84,9 @@ impl AsData for crate::together::model::Name {
             return None;
         }
         Some(crate::together::model::Name {
-            by: AsData::from_data(d.field("by")?)
+            by: AsData::from_data(d.field_at(0, "by")?)
                 .filter(|v: &Int| crate::conform::site(v).unwrap_or(false))?,
-            no: AsData::from_data(d.field("no")?)
+            no: AsData::from_data(d.field_at(1, "no")?)
                 .filter(|v: &Int| crate::conform::no(v).unwrap_or(false))?,
         })
     }
@@ -101,8 +101,8 @@ impl AsData for crate::together::model::Key {
             return None;
         }
         Some(crate::together::model::Key {
-            of: AsData::from_data(d.field("of")?)?,
-            nth: AsData::from_data(d.field("nth")?)
+            of: AsData::from_data(d.field_at(0, "of")?)?,
+            nth: AsData::from_data(d.field_at(1, "nth")?)
                 .filter(|v: &Int| crate::conform::int_where2(v).unwrap_or(false))?,
         })
     }
@@ -125,12 +125,12 @@ impl AsData for crate::together::model::Cell {
             return None;
         }
         Some(crate::together::model::Cell {
-            key: AsData::from_data(d.field("key")?)?,
-            char: AsData::from_data(d.field("char")?)
+            key: AsData::from_data(d.field_at(0, "key")?)?,
+            char: AsData::from_data(d.field_at(1, "char")?)
                 .filter(|v: &String| crate::conform::text_where3(v).unwrap_or(false))?,
-            after: AsData::from_data(d.field("after")?)?,
-            before: AsData::from_data(d.field("before")?)?,
-            erased_by: AsData::from_data(d.field("erased_by")?)?,
+            after: AsData::from_data(d.field_at(2, "after")?)?,
+            before: AsData::from_data(d.field_at(3, "before")?)?,
+            erased_by: AsData::from_data(d.field_at(4, "erased_by")?)?,
         })
     }
 }
@@ -162,21 +162,21 @@ impl AsData for crate::together::model::Act {
         match *name {
             "Edit" => {
                 Some(crate::together::model::Act::Edit {
-                    erased: AsData::from_data(d.field("erased")?)?,
-                    typed: AsData::from_data(d.field("typed")?)?,
-                    after: AsData::from_data(d.field("after")?)?,
-                    before: AsData::from_data(d.field("before")?)?,
+                    erased: AsData::from_data(d.field_at(0, "erased")?)?,
+                    typed: AsData::from_data(d.field_at(1, "typed")?)?,
+                    after: AsData::from_data(d.field_at(2, "after")?)?,
+                    before: AsData::from_data(d.field_at(3, "before")?)?,
                 })
             }
             "Undo" => {
                 Some(crate::together::model::Act::Undo {
-                    no: AsData::from_data(d.field("no")?)
+                    no: AsData::from_data(d.field_at(0, "no")?)
                         .filter(|v: &Int| crate::conform::no(v).unwrap_or(false))?,
                 })
             }
             "Redo" => {
                 Some(crate::together::model::Act::Redo {
-                    no: AsData::from_data(d.field("no")?)
+                    no: AsData::from_data(d.field_at(0, "no")?)
                         .filter(|v: &Int| crate::conform::no(v).unwrap_or(false))?,
                 })
             }
@@ -194,8 +194,8 @@ impl AsData for crate::together::model::Change {
             return None;
         }
         Some(crate::together::model::Change {
-            name: AsData::from_data(d.field("name")?)?,
-            act: AsData::from_data(d.field("act")?)?,
+            name: AsData::from_data(d.field_at(0, "name")?)?,
+            act: AsData::from_data(d.field_at(1, "act")?)?,
         })
     }
 }
@@ -216,13 +216,13 @@ impl AsData for crate::together::shared::Shared {
             return None;
         }
         Some(crate::together::shared::Shared {
-            line: AsData::from_data(d.field("line")?)?,
-            taken_back: AsData::from_data(d.field("taken_back")?)?,
-            heard: AsData::from_data(d.field("heard")?)
+            line: AsData::from_data(d.field_at(0, "line")?)?,
+            taken_back: AsData::from_data(d.field_at(1, "taken_back")?)?,
+            heard: AsData::from_data(d.field_at(2, "heard")?)
                 .filter(|v: &BTreeMap<Int, Int>| {
                     crate::conform::map_site_no(v).unwrap_or(false)
                 })?,
-            waiting: AsData::from_data(d.field("waiting")?)?,
+            waiting: AsData::from_data(d.field_at(3, "waiting")?)?,
         })
     }
 }

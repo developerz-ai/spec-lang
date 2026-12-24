@@ -30,6 +30,7 @@ pub mod memo;
 pub mod rounding;
 pub mod time;
 pub mod wide;
+pub mod word;
 
 use std::any::Any;
 use std::cmp::Ordering;

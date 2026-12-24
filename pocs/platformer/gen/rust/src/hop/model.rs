@@ -56,16 +56,20 @@ impl Pad {
 /// Record `hop.model.Rgb`, `hop/model.slg:16`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Rgb {
-    pub r: Int,
-    pub g: Int,
-    pub b: Int,
+    pub r: i64,
+    pub g: i64,
+    pub b: i64,
 }
 
 impl Show for Rgb {
     fn show(&self) -> String {
         rt::show::record(
             "Rgb",
-            &[("r", self.r.show()), ("g", self.g.show()), ("b", self.b.show())],
+            &[
+                ("r", Int::from(self.r).show()),
+                ("g", Int::from(self.g).show()),
+                ("b", Int::from(self.b).show()),
+            ],
         )
     }
 }
@@ -76,7 +80,11 @@ impl Rgb {
         rt::claim(crate::conform::range_0_255(&r)?, "field `r`")?;
         rt::claim(crate::conform::range_0_255(&g)?, "field `g`")?;
         rt::claim(crate::conform::range_0_255(&b)?, "field `b`")?;
-        Ok(Rgb { r, g, b })
+        Ok(Rgb {
+            r: rt::word::fit::<i64>(r)?,
+            g: rt::word::fit::<i64>(g)?,
+            b: rt::word::fit::<i64>(b)?,
+        })
     }
 }
 
@@ -104,7 +112,7 @@ pub struct Mover {
     pub no: Int,
     pub home: crate::hop::geom::Box_,
     pub step: crate::hop::geom::Vec3,
-    pub span: Int,
+    pub span: i64,
     pub color: Rgb,
 }
 
@@ -116,7 +124,7 @@ impl Show for Mover {
                 ("no", self.no.show()),
                 ("home", self.home.show()),
                 ("step", self.step.show()),
-                ("span", self.span.show()),
+                ("span", Int::from(self.span).show()),
                 ("color", self.color.show()),
             ],
         )
@@ -137,7 +145,7 @@ impl Mover {
             no,
             home,
             step,
-            span,
+            span: rt::word::fit::<i64>(span)?,
             color,
         })
     }
@@ -163,10 +171,10 @@ impl Show for Gem {
 pub struct Crawler {
     pub no: Int,
     pub at: crate::hop::geom::Vec3,
-    pub lo: Int,
-    pub hi: Int,
-    pub dir: Int,
-    pub speed: Int,
+    pub lo: i64,
+    pub hi: i64,
+    pub dir: i64,
+    pub speed: i64,
 }
 
 impl Show for Crawler {
@@ -176,10 +184,10 @@ impl Show for Crawler {
             &[
                 ("no", self.no.show()),
                 ("at", self.at.show()),
-                ("lo", self.lo.show()),
-                ("hi", self.hi.show()),
-                ("dir", self.dir.show()),
-                ("speed", self.speed.show()),
+                ("lo", Int::from(self.lo).show()),
+                ("hi", Int::from(self.hi).show()),
+                ("dir", Int::from(self.dir).show()),
+                ("speed", Int::from(self.speed).show()),
             ],
         )
     }
@@ -202,10 +210,10 @@ impl Crawler {
         Ok(Crawler {
             no,
             at,
-            lo,
-            hi,
-            dir,
-            speed,
+            lo: rt::word::fit::<i64>(lo)?,
+            hi: rt::word::fit::<i64>(hi)?,
+            dir: rt::word::fit::<i64>(dir)?,
+            speed: rt::word::fit::<i64>(speed)?,
         })
     }
 }
@@ -291,10 +299,10 @@ pub struct Player {
     pub at: crate::hop::geom::Vec3,
     pub vel: crate::hop::geom::Vec3,
     pub grounded: bool,
-    pub coyote: Int,
+    pub coyote: i64,
     pub jump_held: bool,
     pub riding: Opt<Int>,
-    pub yaw: Int,
+    pub yaw: i64,
 }
 
 impl Show for Player {
@@ -305,10 +313,10 @@ impl Show for Player {
                 ("at", self.at.show()),
                 ("vel", self.vel.show()),
                 ("grounded", self.grounded.show()),
-                ("coyote", self.coyote.show()),
+                ("coyote", Int::from(self.coyote).show()),
                 ("jump_held", self.jump_held.show()),
                 ("riding", self.riding.show()),
-                ("yaw", self.yaw.show()),
+                ("yaw", Int::from(self.yaw).show()),
             ],
         )
     }
@@ -340,10 +348,10 @@ impl Player {
             at,
             vel,
             grounded,
-            coyote,
+            coyote: rt::word::fit::<i64>(coyote)?,
             jump_held,
             riding,
-            yaw,
+            yaw: rt::word::fit::<i64>(yaw)?,
         })
     }
 }

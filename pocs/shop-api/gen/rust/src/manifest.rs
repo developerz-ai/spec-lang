@@ -123,17 +123,17 @@ impl AsData for crate::shop::Good {
             return None;
         }
         Some(crate::shop::Good {
-            sku: AsData::from_data(d.field("sku")?)
+            sku: AsData::from_data(d.field_at(0, "sku")?)
                 .filter(|v: &String| crate::conform::sku(v).unwrap_or(false))?,
-            name: AsData::from_data(d.field("name")?)
+            name: AsData::from_data(d.field_at(1, "name")?)
                 .filter(|v: &String| {
                     crate::conform::text_of_1_to_80(v).unwrap_or(false)
                 })?,
-            price: AsData::from_data(d.field("price")?)
+            price: AsData::from_data(d.field_at(2, "price")?)
                 .filter(|v: &crate::units::Eur| {
                     crate::conform::decimal_2_with_unit_where0(v).unwrap_or(false)
                 })?,
-            stock: AsData::from_data(d.field("stock")?)
+            stock: AsData::from_data(d.field_at(3, "stock")?)
                 .filter(|v: &Int| crate::conform::int_where1(v).unwrap_or(false))?,
         })
     }
@@ -141,17 +141,20 @@ impl AsData for crate::shop::Good {
 
 impl AsData for crate::shop::Line {
     fn to_data(&self) -> Data {
-        Data::Record(vec![("sku", self.sku.to_data()), ("count", self.count.to_data())])
+        Data::Record(
+            vec![("sku", self.sku.to_data()), ("count", Int::from(self.count).to_data())],
+        )
     }
     fn from_data(d: &Data) -> Option<Self> {
         if !matches!(d, Data::Record(_)) {
             return None;
         }
         Some(crate::shop::Line {
-            sku: AsData::from_data(d.field("sku")?)
+            sku: AsData::from_data(d.field_at(0, "sku")?)
                 .filter(|v: &String| crate::conform::sku(v).unwrap_or(false))?,
-            count: AsData::from_data(d.field("count")?)
-                .filter(|v: &Int| crate::conform::range_1_99(v).unwrap_or(false))?,
+            count: AsData::from_data(d.field_at(1, "count")?)
+                .filter(|v: &Int| crate::conform::range_1_99(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -188,8 +191,8 @@ impl AsData for crate::shop::Payment {
             return None;
         }
         Some(crate::shop::Payment {
-            order: AsData::from_data(d.field("order")?)?,
-            amount: AsData::from_data(d.field("amount")?)?,
+            order: AsData::from_data(d.field_at(0, "order")?)?,
+            amount: AsData::from_data(d.field_at(1, "amount")?)?,
         })
     }
 }
@@ -213,13 +216,13 @@ impl AsData for crate::shop::Order {
             return None;
         }
         Some(crate::shop::Order {
-            id: AsData::from_data(d.field("id")?)?,
-            owner: AsData::from_data(d.field("owner")?)?,
-            lines: AsData::from_data(d.field("lines")?)?,
-            total: AsData::from_data(d.field("total")?)?,
-            until: AsData::from_data(d.field("until")?)?,
-            status: AsData::from_data(d.field("status")?)?,
-            note: AsData::from_data(d.field("note")?)
+            id: AsData::from_data(d.field_at(0, "id")?)?,
+            owner: AsData::from_data(d.field_at(1, "owner")?)?,
+            lines: AsData::from_data(d.field_at(2, "lines")?)?,
+            total: AsData::from_data(d.field_at(3, "total")?)?,
+            until: AsData::from_data(d.field_at(4, "until")?)?,
+            status: AsData::from_data(d.field_at(5, "status")?)?,
+            note: AsData::from_data(d.field_at(6, "note")?)
                 .filter(|v: &Opt<String>| {
                     crate::conform::option_text_of_1_to_200(v).unwrap_or(false)
                 })?,
@@ -230,7 +233,10 @@ impl AsData for crate::shop::Order {
 impl AsData for crate::http::Reply {
     fn to_data(&self) -> Data {
         Data::Record(
-            vec![("status", self.status.to_data()), ("body", self.body.to_data())],
+            vec![
+                ("status", Int::from(self.status).to_data()),
+                ("body", self.body.to_data()),
+            ],
         )
     }
     fn from_data(d: &Data) -> Option<Self> {
@@ -238,9 +244,10 @@ impl AsData for crate::http::Reply {
             return None;
         }
         Some(crate::http::Reply {
-            status: AsData::from_data(d.field("status")?)
-                .filter(|v: &Int| crate::conform::status(v).unwrap_or(false))?,
-            body: AsData::from_data(d.field("body")?)?,
+            status: AsData::from_data(d.field_at(0, "status")?)
+                .filter(|v: &Int| crate::conform::status(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            body: AsData::from_data(d.field_at(1, "body")?)?,
         })
     }
 }
@@ -262,11 +269,11 @@ impl AsData for crate::kernel::Counters {
             return None;
         }
         Some(crate::kernel::Counters {
-            commits: AsData::from_data(d.field("commits")?)?,
-            starts: AsData::from_data(d.field("starts")?)?,
-            ids: AsData::from_data(d.field("ids")?)?,
-            seed: AsData::from_data(d.field("seed")?)?,
-            words: AsData::from_data(d.field("words")?)?,
+            commits: AsData::from_data(d.field_at(0, "commits")?)?,
+            starts: AsData::from_data(d.field_at(1, "starts")?)?,
+            ids: AsData::from_data(d.field_at(2, "ids")?)?,
+            seed: AsData::from_data(d.field_at(3, "seed")?)?,
+            words: AsData::from_data(d.field_at(4, "words")?)?,
         })
     }
 }
@@ -291,8 +298,8 @@ impl AsData for crate::kernel::Queued {
             return None;
         }
         Some(crate::kernel::Queued {
-            commit: AsData::from_data(d.field("commit")?)?,
-            item: AsData::from_data(d.field("item")?)?,
+            commit: AsData::from_data(d.field_at(0, "commit")?)?,
+            item: AsData::from_data(d.field_at(1, "item")?)?,
         })
     }
 }
@@ -316,17 +323,17 @@ impl AsData for crate::kernel::Entry {
         match *name {
             "Site0" => {
                 Some(crate::kernel::Entry::Site0 {
-                    gave: AsData::from_data(d.field("gave")?)?,
+                    gave: AsData::from_data(d.field_at(0, "gave")?)?,
                 })
             }
             "Site1" => {
                 Some(crate::kernel::Entry::Site1 {
-                    gave: AsData::from_data(d.field("gave")?)?,
+                    gave: AsData::from_data(d.field_at(0, "gave")?)?,
                 })
             }
             "Since" => {
                 Some(crate::kernel::Entry::Since {
-                    at: AsData::from_data(d.field("at")?)?,
+                    at: AsData::from_data(d.field_at(0, "at")?)?,
                 })
             }
             _ => None,
@@ -351,11 +358,11 @@ impl AsData for crate::kernel::Dead {
             return None;
         }
         Some(crate::kernel::Dead {
-            task: AsData::from_data(d.field("task")?)?,
-            key: AsData::from_data(d.field("key")?)?,
-            attempt: AsData::from_data(d.field("attempt")?)?,
-            error: AsData::from_data(d.field("error")?)?,
-            at: AsData::from_data(d.field("at")?)?,
+            task: AsData::from_data(d.field_at(0, "task")?)?,
+            key: AsData::from_data(d.field_at(1, "key")?)?,
+            attempt: AsData::from_data(d.field_at(2, "attempt")?)?,
+            error: AsData::from_data(d.field_at(3, "error")?)?,
+            at: AsData::from_data(d.field_at(4, "at")?)?,
         })
     }
 }
@@ -376,7 +383,7 @@ impl AsData for crate::kernel::HttpCallEnd {
             "Live" => Some(crate::kernel::HttpCallEnd::Live),
             "Well" => {
                 Some(crate::kernel::HttpCallEnd::Well {
-                    reply: AsData::from_data(d.field("reply")?)?,
+                    reply: AsData::from_data(d.field_at(0, "reply")?)?,
                 })
             }
             "Failed" => Some(crate::kernel::HttpCallEnd::Failed),
@@ -406,15 +413,15 @@ impl AsData for crate::kernel::HttpCallRun {
             return None;
         }
         Some(crate::kernel::HttpCallRun {
-            number: AsData::from_data(d.field("number")?)?,
-            key: AsData::from_data(d.field("key")?)?,
-            args: AsData::from_data(d.field("args")?)?,
-            attempt: AsData::from_data(d.field("attempt")?)?,
-            tries: AsData::from_data(d.field("tries")?)?,
-            began: AsData::from_data(d.field("began")?)?,
-            sleeps: AsData::from_data(d.field("sleeps")?)?,
-            journal: AsData::from_data(d.field("journal")?)?,
-            end: AsData::from_data(d.field("end")?)?,
+            number: AsData::from_data(d.field_at(0, "number")?)?,
+            key: AsData::from_data(d.field_at(1, "key")?)?,
+            args: AsData::from_data(d.field_at(2, "args")?)?,
+            attempt: AsData::from_data(d.field_at(3, "attempt")?)?,
+            tries: AsData::from_data(d.field_at(4, "tries")?)?,
+            began: AsData::from_data(d.field_at(5, "began")?)?,
+            sleeps: AsData::from_data(d.field_at(6, "sleeps")?)?,
+            journal: AsData::from_data(d.field_at(7, "journal")?)?,
+            end: AsData::from_data(d.field_at(8, "end")?)?,
         })
     }
 }

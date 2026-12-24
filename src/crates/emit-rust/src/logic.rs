@@ -1,6 +1,6 @@
 //! Questions as Rust asks them: comparisons in a row, `and`, `or`, `not`, a value or another in its place.
 
-use crate::code::{Code, Fx, caught};
+use crate::code::{Code, Fx, before, caught};
 use spec_lang_lir::node::{Expr, ExprKind, Logic, Stmt, StmtKind};
 use spec_lang_lir::{LTy, Prim};
 
@@ -59,12 +59,12 @@ fn compares(op: syn::BinOp) -> bool {
 
 /// `l && r` or `l || r`, two questions of where one local lies as one.
 fn joined(sign: &str, l: &Code, r: &Code) -> Code {
-    let (left, right) = (beside(l, sign), beside(r, sign));
+    let (left, right) = (before(beside(l, sign)), beside(r, sign));
     let with = format!(" {sign} ");
-    let (before, last) = left.rsplit_once(&with).map_or((None, left.as_str()), |(b, last)| (Some(b), last));
+    let (others, last) = left.rsplit_once(&with).map_or((None, left.as_str()), |(b, last)| (Some(b), last));
     let one = between(sign, last, &right).or_else(|| between(sign, &right, last));
-    let (text, one) = match (before, one) {
-        (Some(before), Some(one)) => (format!("{before}{with}{one}"), false),
+    let (text, one) = match (others, one) {
+        (Some(others), Some(one)) => (format!("{others}{with}{one}"), false),
         (None, Some(one)) => (one, true),
         (_, None) => (format!("{left}{with}{right}"), false),
     };
@@ -238,11 +238,13 @@ impl Fx<'_, '_> {
         let v = self.value(value);
         let f = self.value(fallback);
         let is_opt = unwrap && matches!(value.ty, LTy::Option(_));
-        if !v.fail && !is_opt {
+        // What cannot be refused may still stop, and then nothing takes its place.
+        let fails = v.fail && self.cx.facts.expr(value).can_fail();
+        if !fails && !is_opt {
             return v;
         }
         let other = f.seal();
-        let c = match (v.fail, is_opt) {
+        let c = match (fails, is_opt) {
             (false, true) => Code::val(format!("match {} {{ Opt::Some(x) => x, Opt::None => {other} }}", v.seal())),
             (true, true) => {
                 Code::val(format!("match rt::handled({})? {{ Some(Opt::Some(x)) => x, _ => {other} }}", caught(&v)))

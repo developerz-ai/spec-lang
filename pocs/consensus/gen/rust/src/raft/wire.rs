@@ -9,8 +9,8 @@ pub fn written(m_: &crate::raft::model::Message) -> R<String> {
     Ok(
         format!(
             "{} {} {} {}",
-            m_.from.show(),
-            m_.to.show(),
+            Int::from(m_.from).show(),
+            Int::from(m_.to).show(),
             m_.term.show(),
             said(&m_.says)?,
         ),

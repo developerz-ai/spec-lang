@@ -1,0 +1,87 @@
+// What a printed language reads otherwise when it stands alone: a number worked out of literals, which nothing gives a
+// type, a value that ends in a block where an operator follows, a cast that is lent, a function that is only handed on.
+
+state told: List[Text];
+
+type Chain = End(name: Text) | Link(by: Int, next: Chain);
+
+// ---- numbers of literals ----
+
+fn odd(n: Int) -> Int = if n == 0 then (fail Held(9 + 3)) else n;
+
+rule tell(n: Int) = {
+  let got = try_call(odd(n));
+  told.push("{got}");
+}
+
+test a_sum_in_an_error = {
+  tell(0);
+  assert told == ["Err(fail Held(12))"];
+}
+
+test a_sum_in_a_text = {
+  let t = (1 + 2, [4 * 5]);
+  assert "{1 + 2} {(3 + 4, true)} {t} {Some(2 - 5)} {[-8]}"
+    == "3 (7, true) (3, [20]) Some(-3) [-8]";
+}
+
+fn chosen(b: Bool) -> Text = "{if b then 1 + 1 else 7} {(if b then 2 else 3) * 2}";
+
+test a_choice_between_literals = {
+  assert (chosen(true), chosen(false)) == ("2 4", "7 6");
+}
+
+test past_32_bits = {
+  assert 2000000000 * 2 > 1 and "{2000000000 * 2}" == "4000000000";
+}
+
+// Of a cast the sign and the width stay together where it is lent.
+test a_word_among_others = {
+  assert 0i8.invert() in [-1i8] and not (0i8.invert() in []);
+}
+
+// ---- functions that a list function is not called with ----
+
+fn lends[A, B](x: A, f: A -> B) -> B = f(x);
+fn next_one(n: Int) -> Text = "{lends(n, x => x + 1)}";
+fn calm() -> Text = "calm";
+fn calm_or_next() -> Text = calm() else next_one(1);
+
+test a_fallback_nobody_needs = {
+  assert (calm_or_next(), next_one(1)) == ("calm", "2");
+}
+
+// ---- a block before an operator ----
+
+fn first_or(xs: List[Int], n: Int) -> Bool = if n > 0 then ((xs.first else n) != 0) else false;
+fn less(xs: List[Time], b: Bool) -> Bool = if b then ((xs.max() else 40h) < 0s) else false;
+fn minus(x: Option[Float], b: Bool) -> Float = if b then ((x else 1.5) - 2.0) else 0.0;
+
+fn inside(xs: List[Int], b: Bool) -> Bool =
+  if b then ((xs[0] else 3) in Set(3, 4)) and b else false;
+
+fn plus(a: 0..=9, b: Bool) -> Int = if b then ((if a > 4 then a else 1) + a) else 0;
+fn named(x: Option[Text], b: Bool) -> Bool = if b then ((x else "none") < "o") else false;
+
+test a_value_in_its_place = {
+  assert first_or([], n: 1) and not first_or([0], n: 1);
+  assert less([-1s], b: true) and not less([], b: true);
+  assert minus(none, b: true) == -0.5;
+  assert inside([], b: true) and not inside([5], b: true);
+  assert (plus(3, b: true), plus(5, b: true), plus(5, b: false)) == (4, 10, 0);
+  assert named(none, b: true) and not named(Some("p"), b: true);
+}
+
+// ---- a part of what holds itself ----
+
+fn next(c: Chain) -> Chain = {
+  let n: Chain = match Link(1, next: c) {
+    End(_) => c;
+    Link(_, p) => p;
+  }
+  return n;
+}
+
+test one_further = {
+  assert next(End("a")) == End("a");
+}

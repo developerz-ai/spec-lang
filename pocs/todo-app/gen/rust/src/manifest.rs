@@ -107,13 +107,13 @@ impl AsData for crate::todo::model::Task {
             return None;
         }
         Some(crate::todo::model::Task {
-            no: AsData::from_data(d.field("no")?)
+            no: AsData::from_data(d.field_at(0, "no")?)
                 .filter(|v: &Int| crate::conform::task_no(v).unwrap_or(false))?,
-            title: AsData::from_data(d.field("title")?)
+            title: AsData::from_data(d.field_at(1, "title")?)
                 .filter(|v: &String| crate::conform::title(v).unwrap_or(false))?,
-            status: AsData::from_data(d.field("status")?)?,
-            priority: AsData::from_data(d.field("priority")?)?,
-            tags: AsData::from_data(d.field("tags")?)
+            status: AsData::from_data(d.field_at(2, "status")?)?,
+            priority: AsData::from_data(d.field_at(3, "priority")?)?,
+            tags: AsData::from_data(d.field_at(4, "tags")?)
                 .filter(|v: &BTreeSet<String>| {
                     crate::conform::set_tag(v).unwrap_or(false)
                 })?,

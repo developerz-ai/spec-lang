@@ -283,30 +283,30 @@ pub fn hear(
     Ok(
         match &m_.says {
             crate::raft::model::Says::AskVote { last, .. } => {
-                vote(me, &now, m_.from, last, timely)?
+                vote(me, &now, Int::from(m_.from), last, timely)?
             }
             crate::raft::model::Says::Vote { yes, .. } => {
                 if timely && *yes {
-                    voted(me, &now, m_.from)?
+                    voted(me, &now, Int::from(m_.from))?
                 } else {
                     Turn::new(now, None)?
                 }
             }
             crate::raft::model::Says::Append { after, entries, commit, .. } => {
                 if timely {
-                    follow(me, &now, m_.from, after, entries, *commit)?
+                    follow(me, &now, Int::from(m_.from), after, entries, *commit)?
                 } else {
                     answer(
                         me,
                         &now,
-                        m_.from,
+                        Int::from(m_.from),
                         &crate::raft::model::Says::new_appended(Opt::None)?,
                     )?
                 }
             }
             crate::raft::model::Says::Appended { upto, .. } => {
                 if timely {
-                    told(me, &now, m_.from, upto)?
+                    told(me, &now, Int::from(m_.from), upto)?
                 } else {
                     Turn::new(now, None)?
                 }
@@ -341,10 +341,10 @@ pub fn vote(
     timely: bool,
 ) -> R<Turn> {
     let yes: bool = (timely
-        && (match s.kept.vote.clone() {
+        && ((match s.kept.vote.clone() {
             Opt::Some(x) => x,
             Opt::None => asks,
-        } == asks))
+        }) == asks))
         && crate::raft::model::up_to_date(last, &crate::raft::model::end(&s.kept.log)?)?;
     let now: crate::raft::model::Server = if yes {
         {

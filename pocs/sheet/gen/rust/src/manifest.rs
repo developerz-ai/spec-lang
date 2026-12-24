@@ -64,8 +64,8 @@ impl AsData for crate::sheet::book::Change {
             return None;
         }
         Some(crate::sheet::book::Change {
-            was: AsData::from_data(d.field("was")?)?,
-            now: AsData::from_data(d.field("now")?)?,
+            was: AsData::from_data(d.field_at(0, "was")?)?,
+            now: AsData::from_data(d.field_at(1, "now")?)?,
         })
     }
 }
@@ -85,7 +85,7 @@ impl AsData for crate::sheet::book::Move {
         match *name {
             "Do" => {
                 Some(crate::sheet::book::Move::Do {
-                    step: AsData::from_data(d.field("step")?)?,
+                    step: AsData::from_data(d.field_at(0, "step")?)?,
                 })
             }
             "Back" => Some(crate::sheet::book::Move::Back),
@@ -97,17 +97,24 @@ impl AsData for crate::sheet::book::Move {
 
 impl AsData for crate::sheet::cell::Cell {
     fn to_data(&self) -> Data {
-        Data::Record(vec![("row", self.row.to_data()), ("col", self.col.to_data())])
+        Data::Record(
+            vec![
+                ("row", Int::from(self.row).to_data()),
+                ("col", Int::from(self.col).to_data()),
+            ],
+        )
     }
     fn from_data(d: &Data) -> Option<Self> {
         if !matches!(d, Data::Record(_)) {
             return None;
         }
         Some(crate::sheet::cell::Cell {
-            row: AsData::from_data(d.field("row")?)
-                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))?,
-            col: AsData::from_data(d.field("col")?)
-                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))?,
+            row: AsData::from_data(d.field_at(0, "row")?)
+                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            col: AsData::from_data(d.field_at(1, "col")?)
+                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -116,10 +123,10 @@ impl AsData for crate::sheet::cell::Block {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("top", self.top.to_data()),
-                ("left", self.left.to_data()),
-                ("bottom", self.bottom.to_data()),
-                ("right", self.right.to_data()),
+                ("top", Int::from(self.top).to_data()),
+                ("left", Int::from(self.left).to_data()),
+                ("bottom", Int::from(self.bottom).to_data()),
+                ("right", Int::from(self.right).to_data()),
             ],
         )
     }
@@ -128,14 +135,18 @@ impl AsData for crate::sheet::cell::Block {
             return None;
         }
         Some(crate::sheet::cell::Block {
-            top: AsData::from_data(d.field("top")?)
-                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))?,
-            left: AsData::from_data(d.field("left")?)
-                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))?,
-            bottom: AsData::from_data(d.field("bottom")?)
-                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))?,
-            right: AsData::from_data(d.field("right")?)
-                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))?,
+            top: AsData::from_data(d.field_at(0, "top")?)
+                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            left: AsData::from_data(d.field_at(1, "left")?)
+                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            bottom: AsData::from_data(d.field_at(2, "bottom")?)
+                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            right: AsData::from_data(d.field_at(3, "right")?)
+                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -156,13 +167,13 @@ impl AsData for crate::sheet::cell::Line {
         match *name {
             "Row" => {
                 Some(crate::sheet::cell::Line::Row {
-                    row: AsData::from_data(d.field("row")?)
+                    row: AsData::from_data(d.field_at(0, "row")?)
                         .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))?,
                 })
             }
             "Col" => {
                 Some(crate::sheet::cell::Line::Col {
-                    col: AsData::from_data(d.field("col")?)
+                    col: AsData::from_data(d.field_at(0, "col")?)
                         .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))?,
                 })
             }
@@ -196,27 +207,27 @@ impl AsData for crate::sheet::content::Content {
         match *name {
             "Figure" => {
                 Some(crate::sheet::content::Content::Figure {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Words" => {
                 Some(crate::sheet::content::Content::Words {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Answer" => {
                 Some(crate::sheet::content::Content::Answer {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Formula" => {
                 Some(crate::sheet::content::Content::Formula {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Unread" => {
                 Some(crate::sheet::content::Content::Unread {
-                    typed: AsData::from_data(d.field("typed")?)?,
+                    typed: AsData::from_data(d.field_at(0, "typed")?)?,
                 })
             }
             _ => None,
@@ -324,13 +335,13 @@ impl AsData for crate::sheet::formula::Op {
         match *name {
             "Reckon" => {
                 Some(crate::sheet::formula::Op::Reckon {
-                    by: AsData::from_data(d.field("by")?)?,
+                    by: AsData::from_data(d.field_at(0, "by")?)?,
                 })
             }
             "Join" => Some(crate::sheet::formula::Op::Join),
             "Compare" => {
                 Some(crate::sheet::formula::Op::Compare {
-                    by: AsData::from_data(d.field("by")?)?,
+                    by: AsData::from_data(d.field_at(0, "by")?)?,
                 })
             }
             _ => None,
@@ -369,8 +380,8 @@ impl AsData for crate::sheet::formula::Ref {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("row", self.row.to_data()),
-                ("col", self.col.to_data()),
+                ("row", Int::from(self.row).to_data()),
+                ("col", Int::from(self.col).to_data()),
                 ("row_fixed", self.row_fixed.to_data()),
                 ("col_fixed", self.col_fixed.to_data()),
             ],
@@ -381,12 +392,14 @@ impl AsData for crate::sheet::formula::Ref {
             return None;
         }
         Some(crate::sheet::formula::Ref {
-            row: AsData::from_data(d.field("row")?)
-                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))?,
-            col: AsData::from_data(d.field("col")?)
-                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))?,
-            row_fixed: AsData::from_data(d.field("row_fixed")?)?,
-            col_fixed: AsData::from_data(d.field("col_fixed")?)?,
+            row: AsData::from_data(d.field_at(0, "row")?)
+                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            col: AsData::from_data(d.field_at(1, "col")?)
+                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            row_fixed: AsData::from_data(d.field_at(2, "row_fixed")?)?,
+            col_fixed: AsData::from_data(d.field_at(3, "col_fixed")?)?,
         })
     }
 }
@@ -400,8 +413,8 @@ impl AsData for crate::sheet::formula::Corners {
             return None;
         }
         Some(crate::sheet::formula::Corners {
-            from: AsData::from_data(d.field("from")?)?,
-            to: AsData::from_data(d.field("to")?)?,
+            from: AsData::from_data(d.field_at(0, "from")?)?,
+            to: AsData::from_data(d.field_at(1, "to")?)?,
         })
     }
 }
@@ -465,7 +478,7 @@ impl AsData for crate::sheet::formula::Expr {
         match *name {
             "Amount" => {
                 Some(crate::sheet::formula::Expr::Amount {
-                    is: AsData::from_data(d.field("is")?)
+                    is: AsData::from_data(d.field_at(0, "is")?)
                         .filter(|v: &crate::sheet::number::Literal| {
                             crate::conform::unsigned(v).unwrap_or(false)
                         })?,
@@ -473,27 +486,27 @@ impl AsData for crate::sheet::formula::Expr {
             }
             "Quote" => {
                 Some(crate::sheet::formula::Expr::Quote {
-                    text: AsData::from_data(d.field("text")?)?,
+                    text: AsData::from_data(d.field_at(0, "text")?)?,
                 })
             }
             "Truth" => {
                 Some(crate::sheet::formula::Expr::Truth {
-                    on: AsData::from_data(d.field("on")?)?,
+                    on: AsData::from_data(d.field_at(0, "on")?)?,
                 })
             }
             "Fault" => {
                 Some(crate::sheet::formula::Expr::Fault {
-                    code: AsData::from_data(d.field("code")?)?,
+                    code: AsData::from_data(d.field_at(0, "code")?)?,
                 })
             }
             "At" => {
                 Some(crate::sheet::formula::Expr::At {
-                    cell: AsData::from_data(d.field("cell")?)?,
+                    cell: AsData::from_data(d.field_at(0, "cell")?)?,
                 })
             }
             "Many" => {
                 Some(crate::sheet::formula::Expr::Many {
-                    area: AsData::from_data(d.field("area")?)
+                    area: AsData::from_data(d.field_at(0, "area")?)
                         .filter(|v: &crate::sheet::formula::Corners| {
                             crate::conform::area(v).unwrap_or(false)
                         })?,
@@ -501,39 +514,39 @@ impl AsData for crate::sheet::formula::Expr {
             }
             "Negated" => {
                 Some(crate::sheet::formula::Expr::Negated {
-                    of: AsData::from_data(d.field("of")?)?,
+                    of: AsData::from_data(d.field_at(0, "of")?)?,
                 })
             }
             "Percent" => {
                 Some(crate::sheet::formula::Expr::Percent {
-                    of: AsData::from_data(d.field("of")?)?,
+                    of: AsData::from_data(d.field_at(0, "of")?)?,
                 })
             }
             "Two" => {
                 Some(crate::sheet::formula::Expr::Two {
-                    op: AsData::from_data(d.field("op")?)?,
-                    left: AsData::from_data(d.field("left")?)?,
-                    right: AsData::from_data(d.field("right")?)?,
+                    op: AsData::from_data(d.field_at(0, "op")?)?,
+                    left: AsData::from_data(d.field_at(1, "left")?)?,
+                    right: AsData::from_data(d.field_at(2, "right")?)?,
                 })
             }
             "Call" => {
                 Some(crate::sheet::formula::Expr::Call {
-                    func: AsData::from_data(d.field("func")?)?,
-                    args: AsData::from_data(d.field("args")?)?,
+                    func: AsData::from_data(d.field_at(0, "func")?)?,
+                    args: AsData::from_data(d.field_at(1, "args")?)?,
                 })
             }
             "Unknown" => {
                 Some(crate::sheet::formula::Expr::Unknown {
-                    name: AsData::from_data(d.field("name")?)
+                    name: AsData::from_data(d.field_at(0, "name")?)
                         .filter(|v: &String| {
                             crate::conform::stranger(v).unwrap_or(false)
                         })?,
-                    args: AsData::from_data(d.field("args")?)?,
+                    args: AsData::from_data(d.field_at(1, "args")?)?,
                 })
             }
             "Named" => {
                 Some(crate::sheet::formula::Expr::Named {
-                    name: AsData::from_data(d.field("name")?)
+                    name: AsData::from_data(d.field_at(0, "name")?)
                         .filter(|v: &String| crate::conform::name(v).unwrap_or(false))?,
                 })
             }
@@ -544,17 +557,24 @@ impl AsData for crate::sheet::formula::Expr {
 
 impl AsData for crate::sheet::number::Number {
     fn to_data(&self) -> Data {
-        Data::Record(vec![("top", self.top.to_data()), ("under", self.under.to_data())])
+        Data::Record(
+            vec![
+                ("top", Int::from(self.top).to_data()),
+                ("under", Int::from(self.under).to_data()),
+            ],
+        )
     }
     fn from_data(d: &Data) -> Option<Self> {
         if !matches!(d, Data::Record(_)) {
             return None;
         }
         Some(crate::sheet::number::Number {
-            top: AsData::from_data(d.field("top")?)
-                .filter(|v: &Int| crate::conform::top(v).unwrap_or(false))?,
-            under: AsData::from_data(d.field("under")?)
-                .filter(|v: &Int| crate::conform::under(v).unwrap_or(false))?,
+            top: AsData::from_data(d.field_at(0, "top")?)
+                .filter(|v: &Int| crate::conform::top(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            under: AsData::from_data(d.field_at(1, "under")?)
+                .filter(|v: &Int| crate::conform::under(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -562,7 +582,10 @@ impl AsData for crate::sheet::number::Number {
 impl AsData for crate::sheet::number::Literal {
     fn to_data(&self) -> Data {
         Data::Record(
-            vec![("digits", self.digits.to_data()), ("places", self.places.to_data())],
+            vec![
+                ("digits", Int::from(self.digits).to_data()),
+                ("places", Int::from(self.places).to_data()),
+            ],
         )
     }
     fn from_data(d: &Data) -> Option<Self> {
@@ -570,13 +593,15 @@ impl AsData for crate::sheet::number::Literal {
             return None;
         }
         Some(crate::sheet::number::Literal {
-            digits: AsData::from_data(d.field("digits")?)
+            digits: AsData::from_data(d.field_at(0, "digits")?)
                 .filter(|v: &Int| {
                     crate::conform::range_minus999999999999999999_999999999999999999(v)
                         .unwrap_or(false)
-                })?,
-            places: AsData::from_data(d.field("places")?)
-                .filter(|v: &Int| crate::conform::range_0_18(v).unwrap_or(false))?,
+                })
+                .and_then(|v| i64::try_from(v).ok())?,
+            places: AsData::from_data(d.field_at(1, "places")?)
+                .filter(|v: &Int| crate::conform::range_0_18(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -600,13 +625,13 @@ impl AsData for crate::sheet::value::Trouble {
         match *name {
             "Known" => {
                 Some(crate::sheet::value::Trouble::Known {
-                    code: AsData::from_data(d.field("code")?)?,
+                    code: AsData::from_data(d.field_at(0, "code")?)?,
                 })
             }
             "Unreadable" => Some(crate::sheet::value::Trouble::Unreadable),
             "Circle" => {
                 Some(crate::sheet::value::Trouble::Circle {
-                    through: AsData::from_data(d.field("through")?)?,
+                    through: AsData::from_data(d.field_at(0, "through")?)?,
                 })
             }
             _ => None,
@@ -638,22 +663,22 @@ impl AsData for crate::sheet::value::Value {
             "Empty" => Some(crate::sheet::value::Value::Empty),
             "Num" => {
                 Some(crate::sheet::value::Value::Num {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Str" => {
                 Some(crate::sheet::value::Value::Str {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Flag" => {
                 Some(crate::sheet::value::Value::Flag {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Bad" => {
                 Some(crate::sheet::value::Value::Bad {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             _ => None,

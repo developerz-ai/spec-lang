@@ -285,7 +285,8 @@ fn pairs(cx: &Cx<'_>) -> Option<String> {
          fn ids(&self) -> u64 { u64::try_from(rt::world::Waits::counters(self).ids).unwrap_or(0) }
 
 \
-         fn step(&mut self, event: Event, run: &mut rt::law::Executed<Machine>) -> Result<(), rt::runner::Note> { rt::choice::step(self, event, run) }"
+         fn chosen(&mut self, rng: &mut rt::rng::Rng, law: usize) -> Result<Option<rt::law::Next<Event>>, rt::runner::Note> { rt::choice::chosen(self, rng, law) }\n\n\
+         fn happens(&mut self, rng: &mut rt::rng::Rng, next: &rt::law::Next<Event>, run: &mut rt::law::Executed<Machine>) -> Result<bool, rt::runner::Note> { rt::choice::happens(self, rng, next, run) }"
     } else {
         ""
     };

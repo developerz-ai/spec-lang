@@ -140,8 +140,8 @@ impl AsData for crate::chess::board::Piece {
             return None;
         }
         Some(crate::chess::board::Piece {
-            side: AsData::from_data(d.field("side")?)?,
-            kind: AsData::from_data(d.field("kind")?)?,
+            side: AsData::from_data(d.field_at(0, "side")?)?,
+            kind: AsData::from_data(d.field_at(1, "kind")?)?,
         })
     }
 }
@@ -194,11 +194,11 @@ impl AsData for crate::chess::game::Ply {
             return None;
         }
         Some(crate::chess::game::Ply {
-            before: AsData::from_data(d.field("before")?)
+            before: AsData::from_data(d.field_at(0, "before")?)
                 .filter(|v: &crate::chess::position::Position| {
                     crate::conform::lawful(v).unwrap_or(false)
                 })?,
-            r#move: AsData::from_data(d.field("move")?)?,
+            r#move: AsData::from_data(d.field_at(1, "move")?)?,
         })
     }
 }
@@ -207,8 +207,8 @@ impl AsData for crate::chess::moves::Move {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("from", self.from.to_data()),
-                ("to", self.to.to_data()),
+                ("from", Int::from(self.from).to_data()),
+                ("to", Int::from(self.to).to_data()),
                 ("promotion", self.promotion.to_data()),
             ],
         )
@@ -218,11 +218,13 @@ impl AsData for crate::chess::moves::Move {
             return None;
         }
         Some(crate::chess::moves::Move {
-            from: AsData::from_data(d.field("from")?)
-                .filter(|v: &Int| crate::conform::square(v).unwrap_or(false))?,
-            to: AsData::from_data(d.field("to")?)
-                .filter(|v: &Int| crate::conform::square(v).unwrap_or(false))?,
-            promotion: AsData::from_data(d.field("promotion")?)
+            from: AsData::from_data(d.field_at(0, "from")?)
+                .filter(|v: &Int| crate::conform::square(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            to: AsData::from_data(d.field_at(1, "to")?)
+                .filter(|v: &Int| crate::conform::square(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            promotion: AsData::from_data(d.field_at(2, "promotion")?)
                 .filter(|v: &Opt<crate::chess::board::Kind>| {
                     crate::conform::option_officer(v).unwrap_or(false)
                 })?,
@@ -277,19 +279,19 @@ impl AsData for crate::chess::position::Position {
             return None;
         }
         Some(crate::chess::position::Position {
-            board: AsData::from_data(d.field("board")?)
+            board: AsData::from_data(d.field_at(0, "board")?)
                 .filter(|v: &BTreeMap<Int, crate::chess::board::Piece>| {
                     crate::conform::board(v).unwrap_or(false)
                 })?,
-            turn: AsData::from_data(d.field("turn")?)?,
-            rights: AsData::from_data(d.field("rights")?)?,
-            passed: AsData::from_data(d.field("passed")?)
+            turn: AsData::from_data(d.field_at(1, "turn")?)?,
+            rights: AsData::from_data(d.field_at(2, "rights")?)?,
+            passed: AsData::from_data(d.field_at(3, "passed")?)
                 .filter(|v: &Opt<Int>| {
                     crate::conform::option_square(v).unwrap_or(false)
                 })?,
-            quiet: AsData::from_data(d.field("quiet")?)
+            quiet: AsData::from_data(d.field_at(4, "quiet")?)
                 .filter(|v: &Int| crate::conform::int_where2(v).unwrap_or(false))?,
-            round: AsData::from_data(d.field("round")?)
+            round: AsData::from_data(d.field_at(5, "round")?)
                 .filter(|v: &Int| crate::conform::int_where3(v).unwrap_or(false))?,
         })
     }

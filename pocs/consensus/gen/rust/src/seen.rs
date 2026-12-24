@@ -307,8 +307,8 @@ fn see_set_server_no_where3(v: &BTreeSet<Int>, seen: &mut Seen<Typed>) {
 /// A value of `Message`, and what it holds.
 fn see_message(v: &crate::raft::model::Message, seen: &mut Seen<Typed>) {
     seen.of.message.push(v.to_owned());
-    see_server_no(&v.from, seen);
-    see_server_no(&v.to, seen);
+    see_server_no(&Int::from(v.from), seen);
+    see_server_no(&Int::from(v.to), seen);
     see_term(&v.term, seen);
     see_says(&v.says, seen);
 }

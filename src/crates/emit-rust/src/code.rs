@@ -4,6 +4,7 @@
 
 use crate::cx::Cx;
 use crate::kernel::Caller;
+use crate::undo::Root;
 use spec_lang_ir::ModuleId;
 use spec_lang_lir::LTy;
 use std::collections::{BTreeMap, BTreeSet};
@@ -155,6 +156,8 @@ pub struct Fx<'c, 'a> {
     pub targets: Vec<Target>,
     /// The locals that are lent, by their Rust names.
     pub lent: BTreeMap<String, As>,
+    /// The locals that hold references to the items of a list (`picks.rs`), by their Rust names.
+    pub picks: BTreeSet<String>,
     /// Whether what the function gives is what its value holds: a `Time` as its `Int` (`value.rs`).
     pub gives_stored: bool,
     /// The statement being printed is the last of a function: what it gives is the value, without `return`.
@@ -162,6 +165,8 @@ pub struct Fx<'c, 'a> {
     /// Whether an `Int` literal says its type, for nothing around it does: `(2_i128, true).show()`.
     pub spells_ints: bool,
     pub caller: Caller,
+    /// The local that stands for a part of a pretend's state and is not copied: what is written to it is written there.
+    pub kept: Option<(String, Root)>,
     tmp: usize,
     label: usize,
 }
@@ -175,11 +180,13 @@ impl<'c, 'a> Fx<'c, 'a> {
             has_m,
             locals: BTreeSet::new(),
             lent: BTreeMap::new(),
+            picks: BTreeSet::new(),
             targets,
             gives_stored: false,
             ends: false,
             spells_ints: false,
             caller: Caller::default(),
+            kept: None,
             tmp: 0,
             label: 0,
         }
@@ -257,6 +264,43 @@ impl<'c, 'a> Fx<'c, 'a> {
             fail: true,
             ..Code::default()
         }
+    }
+}
+
+/// The text before an operator, or before a `[`. After a `match`, an `if` or a block Rust ends the statement that begins
+/// with one, so there it stands in parentheses.
+pub fn before(text: String) -> String {
+    let is_block = text.ends_with('}') && ["match ", "if ", "{"].iter().any(|start| text.starts_with(start));
+    if is_block { format!("({text})") } else { text }
+}
+
+/// An `Int` as a field of 64 bits keeps it (`Cx::is_word`): what the type of the field lets in fits.
+pub fn word(value: &str) -> String {
+    format!("rt::word::fit::<i64>({value})?")
+}
+
+/// The `Int` that such a field holds.
+pub fn of_word(field: &str) -> String {
+    format!("Int::from({field})")
+}
+
+/// The two sides of a comparison as words, where one is the `Int` of such a field and the other is one too, or a literal.
+pub fn as_words(a: &str, b: &str) -> Option<(String, String)> {
+    let field = |text: &str| {
+        let field = text.strip_prefix("Int::from(")?.strip_suffix(')')?;
+        let is_place = field.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '#'));
+        is_place.then(|| field.to_string())
+    };
+    // A literal past 32 bits says that it is an `Int`.
+    let literal = |text: &str| {
+        let digits = text.strip_prefix('-').unwrap_or(text);
+        (!digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())).then(|| text.to_string())
+    };
+    match (field(a), field(b)) {
+        (Some(a), Some(b)) => Some((a, b)),
+        (Some(a), None) => Some((a, literal(b)?)),
+        (None, Some(b)) => Some((literal(a)?, b)),
+        (None, None) => None,
     }
 }
 

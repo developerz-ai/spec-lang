@@ -257,7 +257,7 @@ pub fn after(w: &World, r#move: &Move) -> R<World> {
                     let tmp11 = rt::list::remove(&tmp10, tmp9)?;
                     net = tmp11;
                 }
-                no = m_.to;
+                no = Int::from(m_.to);
                 turn = crate::raft::server::hear(
                     no,
                     rt::list::map_at(&w.servers, &no)?,

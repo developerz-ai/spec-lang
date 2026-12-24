@@ -18,13 +18,16 @@ pub type ColNo = Int;
 /// Record `sheet.cell.Cell`, `sheet/cell.slg:13`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Cell {
-    pub row: Int,
-    pub col: Int,
+    pub row: i64,
+    pub col: i64,
 }
 
 impl Show for Cell {
     fn show(&self) -> String {
-        rt::show::record("Cell", &[("row", self.row.show()), ("col", self.col.show())])
+        rt::show::record(
+            "Cell",
+            &[("row", Int::from(self.row).show()), ("col", Int::from(self.col).show())],
+        )
     }
 }
 
@@ -33,7 +36,10 @@ impl Cell {
     pub fn new(row: Int, col: Int) -> R<Self> {
         rt::claim(crate::conform::row_no(&row)?, "field `row`")?;
         rt::claim(crate::conform::col_no(&col)?, "field `col`")?;
-        Ok(Cell { row, col })
+        Ok(Cell {
+            row: rt::word::fit::<i64>(row)?,
+            col: rt::word::fit::<i64>(col)?,
+        })
     }
 }
 
@@ -42,10 +48,10 @@ impl Cell {
 /// Record `sheet.cell.Block`, `sheet/cell.slg:16`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Block {
-    pub top: Int,
-    pub left: Int,
-    pub bottom: Int,
-    pub right: Int,
+    pub top: i64,
+    pub left: i64,
+    pub bottom: i64,
+    pub right: i64,
 }
 
 impl Show for Block {
@@ -53,10 +59,10 @@ impl Show for Block {
         rt::show::record(
             "Block",
             &[
-                ("top", self.top.show()),
-                ("left", self.left.show()),
-                ("bottom", self.bottom.show()),
-                ("right", self.right.show()),
+                ("top", Int::from(self.top).show()),
+                ("left", Int::from(self.left).show()),
+                ("bottom", Int::from(self.bottom).show()),
+                ("right", Int::from(self.right).show()),
             ],
         )
     }
@@ -69,7 +75,12 @@ impl Block {
         rt::claim(crate::conform::col_no(&left)?, "field `left`")?;
         rt::claim(crate::conform::row_no(&bottom)?, "field `bottom`")?;
         rt::claim(crate::conform::col_no(&right)?, "field `right`")?;
-        Ok(Block { top, left, bottom, right })
+        Ok(Block {
+            top: rt::word::fit::<i64>(top)?,
+            left: rt::word::fit::<i64>(left)?,
+            bottom: rt::word::fit::<i64>(bottom)?,
+            right: rt::word::fit::<i64>(right)?,
+        })
     }
 }
 
@@ -135,14 +146,14 @@ pub fn col_named(typed: &str) -> R<Opt<Int>> {
     let result: Opt<Int> = 'b1: {
         let codes: Vec<Int> = rt::text::bytes(&rt::text::lower(typed));
         let tmp1 = 1;
-        if !({
+        if !(({
             let tmp2 = rt::text::size(typed);
             tmp1 <= tmp2
                 && {
                     let tmp3 = 2;
                     tmp2 <= tmp3
                 }
-        }
+        })
             && rt::list::all(
                 &codes,
                 |&it: &Int| -> R<bool> { Ok((97..=122).contains(&it)) },
@@ -172,14 +183,14 @@ pub fn row_named(typed: &str) -> R<Opt<Int>> {
     let result: Opt<Int> = 'b1: {
         let codes: Vec<Int> = rt::text::bytes(typed);
         let tmp1 = 1;
-        if (!({
+        if (!(({
             let tmp2 = rt::text::size(typed);
             tmp1 <= tmp2
                 && {
                     let tmp3 = 5;
                     tmp2 <= tmp3
                 }
-        }
+        })
             && rt::list::all(
                 &codes,
                 |&it: &Int| -> R<bool> { Ok((48..=57).contains(&it)) },
@@ -205,21 +216,19 @@ pub fn row_named(typed: &str) -> R<Opt<Int>> {
 
 /// Fn `sheet.cell.name`, `sheet/cell.slg:64`.
 pub fn name(at: &Cell) -> R<String> {
-    Ok(format!("{}{}", letters(at.col)?, at.row.show()))
+    Ok(format!("{}{}", letters(Int::from(at.col))?, Int::from(at.row).show()))
 }
 
 /// the letters end where the digits begin
 ///
 /// Fn `sheet.cell.named`, `sheet/cell.slg:67`.
 pub fn named(typed: &str) -> R<Opt<Cell>> {
-    let split: Int = match rt::handled(
-        rt::list::position(
-            &rt::text::bytes(typed),
-            |&it: &Int| -> R<bool> { Ok((48..=57).contains(&it)) },
-        ),
+    let split: Int = match rt::list::position(
+        &rt::text::bytes(typed),
+        |&it: &Int| -> R<bool> { Ok((48..=57).contains(&it)) },
     )? {
-        Some(Opt::Some(x)) => x,
-        _ => rt::text::size(typed),
+        Opt::Some(x) => x,
+        Opt::None => rt::text::size(typed),
     };
     let tmp1 = (
         row_named(&rt::text::drop(typed, split))?,
@@ -236,7 +245,12 @@ pub fn named(typed: &str) -> R<Opt<Cell>> {
 
 /// Fn `sheet.cell.just`, `sheet/cell.slg:85`.
 pub fn just(at: &Cell) -> R<Block> {
-    Block::new(at.row, at.col, at.row, at.col)
+    Block::new(
+        Int::from(at.row),
+        Int::from(at.col),
+        Int::from(at.row),
+        Int::from(at.col),
+    )
 }
 
 /// Fn `sheet.cell.holds`, `sheet/cell.slg:87`.
@@ -246,7 +260,10 @@ pub fn holds(b: &Block, at: &Cell) -> R<bool> {
 
 /// Fn `sheet.cell.size_of`, `sheet/cell.slg:90`.
 pub fn size_of(b: &Block) -> R<Int> {
-    Ok(((b.bottom - b.top) + 1) * ((b.right - b.left) + 1))
+    Ok(
+        ((Int::from(b.bottom) - Int::from(b.top)) + 1)
+            * ((Int::from(b.right) - Int::from(b.left)) + 1),
+    )
 }
 
 /// row by row, as a person reads
@@ -255,16 +272,16 @@ pub fn size_of(b: &Block) -> R<Int> {
 pub fn cells_of(b: &Block) -> R<Vec<Cell>> {
     rt::list::flat_map(
         &(Range {
-            lo: b.top,
-            hi: b.bottom,
+            lo: Int::from(b.top),
+            hi: Int::from(b.bottom),
             inclusive: true,
         })
             .list()?,
         |&row: &Int| -> R<Vec<Cell>> {
             rt::list::map(
                 &(Range {
-                    lo: b.left,
-                    hi: b.right,
+                    lo: Int::from(b.left),
+                    hi: Int::from(b.right),
                     inclusive: true,
                 })
                     .list()?,

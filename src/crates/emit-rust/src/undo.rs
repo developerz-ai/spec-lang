@@ -143,6 +143,11 @@ fn ends_boxed(cx: &Cx<'_>, path: &[Step]) -> bool {
     matches!(path.last(), Some(Step::Field(ty, i)) if cx.is_boxed(*ty, None, *i))
 }
 
+/// Whether the path leads to a field of 64 bits.
+pub fn ends_in_word(cx: &Cx<'_>, path: &[Step]) -> bool {
+    matches!(path.last(), Some(Step::Field(ty, i)) if cx.is_word(*ty, *i))
+}
+
 impl Writes {
     /// The method for this write, and whether it can fail (`Missing`).
     pub fn method(cx: &mut Cx<'_>, root: Root, path: Vec<Step>, change: Change) -> (String, bool) {
@@ -205,8 +210,9 @@ fn types(cx: &Cx<'_>, w: &Write) -> (LTy, Vec<LTy>) {
     (at, keys)
 }
 
-/// From this size, in bytes, an old value is not kept in the entry itself.
-const LARGE: usize = 128;
+/// From this size, in bytes, an old value is not kept in the entry itself: what clippy lets the variants of a sum differ
+/// by. Below it the copy costs less than a place on the heap.
+const LARGE: usize = 200;
 
 /// The `Undo` enum, and the machine's methods that log and take back: `(enum, methods, arms of put_back)`.
 pub fn items(cx: &Cx<'_>) -> (String, String, String) {
@@ -258,9 +264,10 @@ pub fn items(cx: &Cx<'_>) -> (String, String, String) {
                     (at, true) => at,
                     (_, false) => format!("&mut {place}"),
                 };
+                let ty = if ends_in_word(cx, &w.path) { "i64".into() } else { cx.ty(&at, None) };
                 (
-                    Some(cx.ty(&at, None)),
-                    Some(cx.ty(&at, None)),
+                    Some(ty.clone()),
+                    Some(ty),
                     format!("let old = std::mem::replace({target}, value);"),
                     format!("{place} = old;"),
                 )
