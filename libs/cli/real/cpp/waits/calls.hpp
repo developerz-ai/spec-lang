@@ -82,6 +82,13 @@ class Calls {
     }
   };
 
+  // A call to be made, with its name for whoever reads that it could not be.
+  struct Order {
+    std::uint64_t ticket;
+    std::string name;
+    std::function<void()> make;
+  };
+
   // Takes the replies that the threads have put down.
   void hear();
   [[nodiscard]] bool has_room() const;
@@ -97,7 +104,7 @@ class Calls {
   std::optional<Lock> held_;
   std::vector<Flight> out_;
   // What the last turn took, to be made when it is written.
-  std::vector<std::function<void()>> taken_;
+  std::vector<Order> taken_;
   // The numbers of others by whom a call is out.
   std::vector<rt::Int> others_;
   std::uint64_t last_ = 0;
@@ -106,7 +113,7 @@ class Calls {
 
 struct Calls::State {
   std::vector<Flight> out;
-  std::vector<std::function<void()>> taken;
+  std::vector<Order> taken;
   std::vector<rt::Int> others;
 };
 

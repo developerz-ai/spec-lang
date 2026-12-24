@@ -12,10 +12,11 @@
 #include <exception>
 #include <map>
 #include <mutex>
-#include <thread>
+#include <system_error>
 #include <utility>
 
 #include "lib/cli/shell.hpp"
+#include "lib/cli/waits/threads.hpp"
 #include "lib/cli/waits/turn.hpp"
 #include "rt/text.hpp"
 
@@ -192,8 +193,8 @@ void Calls::take(rt::Tasks& world) {
     std::string key = task.qualified + "/" + world.said(*call) + "/";
     for (std::size_t i = 0; i < call->step.size(); ++i) key += (i > 0 ? "." : "") + rt::to_string(call->step[i]);
     out_.push_back({++last_, call->run, call->step});
-    taken_.emplace_back([post = post_, ticket = last_, name = call->name, make = ask.make, key = std::move(key),
-                         args = ask.data_of(call->args)] {
+    auto made = [post = post_, ticket = last_, name = call->name, make = ask.make, key = std::move(key),
+                 args = ask.data_of(call->args)] {
       std::optional<rt::Data> reply;
       // One that throws says why, and gave no reply.
       try {
@@ -202,12 +203,20 @@ void Calls::take(rt::Tasks& world) {
         write_all(STDERR_FILENO, "error: " + name + ": " + why.what() + "\n");
       }
       post->bring(ticket, std::move(reply));
-    });
+    };
+    taken_.push_back({.ticket = last_, .name = call->name, .make = std::move(made)});
   }
 }
 
 void Calls::go_out() {
-  for (auto& make : std::exchange(taken_, {})) std::thread{std::move(make)}.detach();
+  for (auto& [ticket, name, make] : std::exchange(taken_, {})) {
+    try {
+      start_thread(std::move(make));
+    } catch (const std::system_error& why) {
+      write_all(STDERR_FILENO, "error: " + name + ": " + why.what() + "\n");
+      post_->bring(ticket, std::nullopt);
+    }
+  }
 }
 
 }  // namespace lib::cli::waits

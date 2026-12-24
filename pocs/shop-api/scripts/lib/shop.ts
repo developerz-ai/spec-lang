@@ -1,6 +1,6 @@
 // A shop on its own store: its commands, and its server while it runs.
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import poc from "../../poc.json" with { type: "json" };
@@ -135,6 +135,16 @@ export class Server {
     for (let next = await from.read(); !next.done; next = await from.read()) {
       this.log += text.decode(next.value, { stream: true });
     }
+  }
+
+  /**
+   * How many threads it runs, and how many pieces of memory it has: the stack of a thread is one of them. Undefined where
+   * the system does not say (it has no `/proc`).
+   */
+  holds(): { threads: number; pieces: number } | undefined {
+    const of = `/proc/${this.child.pid}`;
+    if (!existsSync(of)) return undefined;
+    return { threads: readdirSync(`${of}/task`).length, pieces: readFileSync(`${of}/maps`, "utf8").split("\n").length };
   }
 
   async ask(method: string, path: string, key?: string, body?: unknown): Promise<Reply> {

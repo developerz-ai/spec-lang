@@ -22,6 +22,7 @@
 
 #include "lib/cli/waits/main.hpp"
 #include "lib/cli/waits/signals.hpp"
+#include "lib/cli/waits/threads.hpp"
 #include "lib/http/desk.hpp"
 #include "lib/http/log.hpp"
 
@@ -279,7 +280,7 @@ void turn_away(const cli::UniqueFd& socket) {
 }
 
 void connect(cli::UniqueFd socket, const std::shared_ptr<Shared>& shared) {
-  std::thread{[socket = std::move(socket), shared]() mutable {
+  cli::waits::start_thread([socket = std::move(socket), shared]() mutable {
     const Counted one{shared->connections};
     try {
       talk(Wire{std::move(socket)}, *shared);
@@ -290,7 +291,7 @@ void connect(cli::UniqueFd socket, const std::shared_ptr<Shared>& shared) {
       // No memory for it, or nobody has the world any more: its connection ends, and no other.
       return;
     }
-  }}.detach();
+  });
 }
 
 void listen(const cli::UniqueFd& listener, const std::shared_ptr<Shared>& shared) {
@@ -331,15 +332,15 @@ cli::Output serve(const cli::waits::App& app, const std::vector<std::string_view
   cli::UniqueFd listener = listen_at(at);
   const std::string shown = at.host.contains(':') ? "[" + at.host + "]" : at.host;
   cli::write_all(STDERR_FILENO, "listening on http://" + shown + ":" + port_of(listener) + "\n");
-  std::thread{[listener = std::move(listener), shared] { listen(listener, shared); }}.detach();
+  cli::waits::start_thread([listener = std::move(listener), shared] { listen(listener, shared); });
   // A signal and a reply from the outside ring; whoever waits for requests hears of both.
-  std::thread{[bell, signals, shared] {
+  cli::waits::start_thread([bell, signals, shared] {
     for (;;) {
       bell->wait(std::chrono::hours{1});
       if (signals.came()) shared->is_closing = true;
       shared->inbox.wake();
     }
-  }}.detach();
+  });
 
   cli::waits::Late late;
   auto& turns = desk.sender().turns();

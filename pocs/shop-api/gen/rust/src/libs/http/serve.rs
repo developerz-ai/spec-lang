@@ -11,6 +11,7 @@ use crate::libs::cli::shell::{Failure, emit};
 use crate::libs::cli_waits::calls::Ticket;
 use crate::libs::cli_waits::sender::Sender;
 use crate::libs::cli_waits::signal;
+use crate::libs::cli_waits::threads;
 use crate::libs::cli_waits::turn::{App, Turns};
 use crate::libs::cli_waits::{LAST, Late};
 use crate::rt::live::Came;
@@ -21,7 +22,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::thread;
+use std::thread::{self, Builder};
 use std::time::{Duration, Instant, SystemTime};
 
 pub const USAGE: &str = "serve [--host <address>] [--port <number>]";
@@ -103,7 +104,8 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
     emit(&mut io::stderr(), &format!("listening on http://{shown}:{port}\n"));
     {
         let shared = Arc::clone(&shared);
-        thread::spawn(move || listen(&listener, &shared));
+        threads::begin(Builder::new(), move || listen(&listener, &shared))
+            .map_err(|why| Failure::Stopped(format!("cannot listen on {host}:{port}: {why}")))?;
     }
 
     let mut late = Late::default();
@@ -203,7 +205,7 @@ fn listen<P: Program>(listener: &TcpListener, shared: &Arc<Shared<P>>) {
         }
         let shared = Arc::clone(shared);
         // One that no thread is there for is closed.
-        let _ = thread::Builder::new().stack_size(STACK).spawn(move || {
+        let _ = threads::begin(Builder::new().stack_size(STACK), move || {
             let _one = Counted::in_(&shared.connections);
             if let Ok(wire) = Wire::of(stream) {
                 talk(wire, &shared);

@@ -20,6 +20,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/lib/cli/waits)
     lib/cli/waits/main.cpp
     lib/cli/waits/sender.cpp
     lib/cli/waits/signals.cpp
+    lib/cli/waits/threads.cpp
     lib/cli/waits/turn.cpp
   )
 endif()

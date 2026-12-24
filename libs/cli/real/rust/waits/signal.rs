@@ -1,11 +1,12 @@
 //! SIGINT and SIGTERM as something to wait for: they end an app that stays, between two turns.
 
+use super::threads;
 use std::ffi::c_void;
 use std::io::{self, Read};
 use std::os::fd::IntoRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::thread;
+use std::thread::Builder;
 
 const SIGINT: i32 = 2;
 const SIGTERM: i32 = 15;
@@ -39,10 +40,9 @@ pub fn hear(told: impl FnOnce() + Send + 'static) -> io::Result<()> {
         // SAFETY: `came` does only what a handler may, and what it reads was set above.
         unsafe { signal(number, came) };
     }
-    thread::spawn(move || {
+    threads::begin(Builder::new(), move || {
         if pipe.read_exact(&mut [0]).is_ok() {
             told();
         }
-    });
-    Ok(())
+    })
 }

@@ -55,7 +55,7 @@ $ kill %1
 | Judge | Asks | Of |
 |---|---|---|
 | [`same.ts`](scripts/same.ts) | 400 steps drawn from a seed: orders, payments, refusals, requests that are none, time that goes by. Each answer is the engine's own, in the words of `spec-lang run`; each server's bytes are the others'; each is an answer that [`openapi.json`](openapi.json) has, which all print | the engine, each server, and all in turns, 20 steps each, on one store |
-| [`wire.ts`](scripts/wire.ts) | 52 things that an attacker sends, as bytes: lengths in two ways, headers and bodies that never end, paths that lead up, values that want to be a header, 10,000 levels | each server |
+| [`wire.ts`](scripts/wire.ts) | 53 things that an attacker sends, as bytes: lengths in two ways, headers and bodies that never end, thousands of connections that are closed at once, paths that lead up, values that want to be a header, 10,000 levels | each server |
 | [`crowd.ts`](scripts/crowd.ts) | 600 requests of 50 customers at once for more than there is; then `kill -9` in the middle, eight times. The file is held against the laws, and against every answer that came. Then requests behind up to 20,000 things that are due: each has its answer | each server |
 | [`readme.ts`](scripts/readme.ts) | the lines above | each server |
 

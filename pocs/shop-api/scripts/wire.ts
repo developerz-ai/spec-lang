@@ -228,6 +228,29 @@ const silent: Case = [
   },
 ];
 
+/** By itself, for it counts what the server holds: nothing of a connection that is over. */
+const knocks: Case = [
+  "4,000 connections that are closed at once, from four processes",
+  async (server) => {
+    const before = server.holds();
+    const knock = () => Bun.spawn(["bun", `${import.meta.dir}/lib/knock.ts`, `${server.port}`, "1000"]).exited;
+    const codes = await Promise.all([knock(), knock(), knock(), knock()]);
+    if (codes.some((code) => code !== 0)) return "not every connection was taken";
+    const end = performance.now() + PATIENCE;
+    for (;;) {
+      // Each connection may be the one at which it looks what is over.
+      const { status } = await server.ask("GET", "/goods");
+      if (status !== 200) return `the next is answered with ${status}`;
+      const now = server.holds();
+      if (!before || !now) return undefined;
+      if (now.threads <= before.threads + 8 && now.pieces <= before.pieces + 500) return undefined;
+      if (performance.now() > end)
+        return `it holds ${now.threads} threads, ${now.pieces} pieces of memory; before ${before.threads}, ${before.pieces}`;
+      await Bun.sleep(200);
+    }
+  },
+];
+
 function range(n: number, of: (i: number) => string): string {
   return Array.from({ length: n }, (_, i) => of(i)).join("");
 }
@@ -257,6 +280,9 @@ function body(name: string, sent: string | Uint8Array, why: string): Case[] {
   ];
 }
 
+const alone = [knocks, silent];
+const all = cases.length + alone.length;
+
 async function judge(language: string): Promise<number> {
   using shop = new Shop(programOf(language));
   const { key } = shop.invite("100EUR");
@@ -270,10 +296,10 @@ async function judge(language: string): Promise<number> {
     console.error(`${language}: ${name}: ${why}`);
   };
   await Promise.all(cases.map(attack));
-  await attack(silent);
+  for (const one of alone) await attack(one);
   if (server.log.includes(key)) throw new Error(`${language}: the log has the key of a customer`);
   await server.end();
-  console.log(`${language}: ${cases.length + 1 - wrong} of ${cases.length + 1} attacks end as they should`);
+  console.log(`${language}: ${all - wrong} of ${all} attacks end as they should`);
   return wrong;
 }
 

@@ -3,7 +3,7 @@
 ## Result
 
 - **Green:** `bin/check spec`: 10 checks, three laws of the shop among them, each from a world with goods, cards and two orders; `gen/` is what the source prints.
-- **Green:** `bin/check apps`: the four servers give the engine's answers to 400 steps, alone and in turns on one store; 52 attacks; fifty customers at once; eight kills.
+- **Green:** `bin/check apps`: the four servers give the engine's answers to 400 steps, alone and in turns on one store; 53 attacks; fifty customers at once; eight kills.
 
 ## Spec errors
 

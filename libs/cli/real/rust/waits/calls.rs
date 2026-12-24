@@ -1,6 +1,7 @@
 //! The calls to the outside that this process makes, each on a thread of its own: made when the turn that wrote them has
 //! let go, and answered in a later one. `libs/cli/real/README.md` says it for every language.
 
+use super::threads;
 use super::turn::Held;
 use crate::libs::cli::shell::Failure;
 use crate::libs::cli::store::lock::Lock;
@@ -12,7 +13,7 @@ use crate::rt::{Int, stop};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use std::thread;
+use std::thread::Builder;
 
 /// How many calls of one process are out at a time.
 const MOST: usize = 32;
@@ -204,11 +205,16 @@ impl<P: Program> Calls<P> {
     pub fn go_out(&mut self) {
         for Order { ticket, ask, key, args } in self.taken.drain(..) {
             let told = Arc::clone(&self.told);
-            thread::spawn(move || {
+            let lost = Arc::clone(&self.told);
+            let begun = threads::begin(Builder::new(), move || {
                 // One that panics has said why, and gave no reply.
                 let came = catch_unwind(AssertUnwindSafe(|| (ask.make)(ask.name, &key, args))).unwrap_or(None);
                 told(ticket, came);
             });
+            if let Err(why) = begun {
+                eprintln!("{}: {why}", ask.name);
+                lost(ticket, None);
+            }
         }
     }
 }
