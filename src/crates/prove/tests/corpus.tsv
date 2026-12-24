@@ -11,10 +11,13 @@ access-rows-contracts	4	0	3	0
 access-rows-steps	5	0	3	1
 access-rules	30	0	4	0
 access-task	2	0	1	1
+app-accounts	14	0	5	0
 app-bills	4	0	2	1
+app-calls	1	0	2	7
 app-offers	5	0	2	4
 app-parcels	9	0	5	1
 app-remind	10	0	5	0
+app-serves	0	0	1	1
 app-store	8	1	6	0
 app-visits	12	0	3	2
 app-without-store	0	0	1	0

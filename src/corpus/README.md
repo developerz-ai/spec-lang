@@ -21,7 +21,7 @@ The engine says what a check answers; a side agrees or the run exits 1. What a s
 
 ## Feature programs
 
-One per feature of the card the engine runs. Each file starts with a comment that says what it pins; this table is the index. A check that must not be green is named, with its code, in the program's `expected.tsv`.
+One per feature of the card the engine runs. Each file starts with a comment that says what it pins; this table is the index. A check that must not be green is named, with its code, in the program's `expected.tsv`. What the prover knows of each program and of each law is a row in `src/crates/prove/tests/*.tsv`; for a new one `BLESS=1 cargo test -p spec-lang-prove --test corpus` in `src/` writes it, and a landing without it is red.
 
 | Program | Checks | Pins |
 |---|---|---|

@@ -149,9 +149,18 @@ describe("proofs of concept", () => {
   });
 
   it("one with a gate in assets/ has a leg for it, which needs what draws them", () => {
-    const assets = poc({ name: "x", tools: ["rust", "raylib"], programs: {}, assets: true }).find((l) => l.name === "x-assets");
+    const assets = poc({ name: "x", tools: ["rust", "raylib"], programs: {}, assets: true, runtimes: false }).find(
+      (l) => l.name === "x-assets",
+    );
     expect([assets?.run, assets?.tools]).toEqual([["pocs/x/bin/check assets"], ["raylib"]]);
     expect(LEGS.filter((l) => l.name.endsWith("-assets")).map((l) => l.name)).toEqual(["platformer-assets"]);
+  });
+
+  it("one with library runtimes of its own has its Rust and C++ type-checked before every landing that prints them anew", () => {
+    const own = new Set(matching(["pocs/*/libs/*/real/**"], treeFiles()).map((f) => f.split("/")[1]));
+    const types = LEGS.filter((l) => l.name.endsWith("-types"));
+    expect(types.map((l) => l.name)).toEqual([...own].sort().map((name) => `${name}-types`));
+    for (const l of types) expect([l.landing, l.tools]).toEqual([true, ["rust", "cpp"]]);
   });
 });
 

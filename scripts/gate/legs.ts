@@ -144,8 +144,8 @@ const GOLDEN = "src/golden/**";
 /** What a poc.json may name: the gates of a printed program ask nothing of src/. */
 const POC_TOOLS = TOOLS.filter((t) => !["compiler", "target", "docker", "valgrind"].includes(t));
 
-/** The legs of a proof of concept; `assets`: it has models, sounds or pictures, with a gate of their own. An exclusion may name nothing: not every one has a hand-written out/. */
-export function poc({ name, tools, assets }: Poc): Leg[] {
+/** The legs of a proof of concept; `assets`: it has models, sounds or pictures, with a gate of their own; `runtimes`: it has library runtimes of its own. An exclusion may name nothing: not every one has a hand-written out/. */
+export function poc({ name, tools, assets, runtimes }: Poc): Leg[] {
   const dir = `pocs/${name}`;
   const known = POC_TOOLS.filter((t) => tools.includes(t));
   const unknown = tools.filter((t) => !(known as string[]).includes(t));
@@ -190,6 +190,23 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
       run: [`${dir}/bin/check apps`],
       seconds: 80,
     },
+    // Its own runtimes call those of libs/ by name, and no landing builds an app: without this, whoever changes a function
+    // there hears of it from CI. The other languages have their compiler in `-spec` or none. Half a minute of processor
+    // time for the two that have one, and only when what is printed has changed.
+    ...(runtimes
+      ? [
+          {
+            name: `${name}-types`,
+            area: "pocs" as const,
+            about: `${name}: its printed Rust and C++, with the runtimes of its own libraries, pass the type checkers`,
+            inputs: [`${dir}/gen/{rust,cpp}/**`, `${dir}/bin/check`, "rust-toolchain.toml", "scripts/lib/*.sh"],
+            tools: known.filter((t) => t === "rust" || t === "cpp"),
+            run: [`${dir}/bin/check types`],
+            landing: true as const,
+            seconds: 15,
+          },
+        ]
+      : []),
     ...(assets
       ? [
           {

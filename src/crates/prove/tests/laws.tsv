@@ -24,12 +24,19 @@ app-store/shelf.tests.walk.every_step_is_counted	proven by steps
 claims-that-loop/loops.the_area_is_a_square	unknown
 conditions-decided/lamps.a_reply_asked_twice	proven by steps
 conditions-decided/lamps.a_world_asked_twice	proven by steps
+constants-nobody-reads/limits.of_what_is_no_number	proven by values
+constants-nobody-reads/limits.of_numbers	bounded(0 steps, 4 values)
+constants-nobody-reads/limits.it_is_read	unknown
 contracts/contracts.money_stays	proven by induction
 contracts/contracts.nobody_pays_himself	proven by steps
 contracts/descending.it_stops_in_time	unknown
 contracts/owing.a_body_that_owes	unknown
 contracts/serving.nobody_serves_no_guest	unknown
 contracts/too_far.it_goes_too_far	unknown
+contracts-asked-each-time/scale.a_price_of_each	unknown
+contracts-asked-each-time/scale.rounding_in_a_trace	unknown
+contracts-asked-each-time/scale.a_total_of_all	unknown
+contracts-asked-each-time/scale.a_wrapping_is_heavier	unknown
 draws-from-a-given/draws.who_sits_stays	unknown
 draws-from-a-given/draws.an_empty_seat_was_released	unknown
 draws-from-a-given/draws.nobody_is_twice	unknown
@@ -107,6 +114,7 @@ laws-given-a-world/tank.never_below_nothing	refuted
 laws-given-a-world/tank.nobody_looks_before_nine	unknown
 laws-given-a-world/tank.several_items	unknown
 laws-given-a-world/tank.it_looks_only_once	unknown
+laws-given-a-world/tickets.every_ticket_is_kept	unknown
 laws-of-a-hundred-beats/heart.on_the_beat	unknown
 laws-of-a-run-that-stops/ticks.seldom	refuted
 laws-of-a-run-that-stops/ticks.the_first_ones	refuted
@@ -198,6 +206,7 @@ machine-measured/main.Page.it_fits	unknown
 machine-measured/main.Page.comes_back	unknown
 machine-measured/main.Page.its_size	unknown
 machine-measured/main.a_cell_comes_back	unknown
+machine-measured/main.a_packet_comes_back	unknown
 machine-measured/main.a_path_comes_back	unknown
 machine-measured/main.a_page_stays_one	unknown
 machine-members/main.as_many_as_are_taken	unknown
@@ -271,6 +280,7 @@ traces-in-vain/bell.a_ring_opens_nothing	unknown
 traces-in-vain/door.each_is_counted	unknown
 traces-in-vain/door.nobody_comes_in	unknown
 traces-in-vain/door.nobody_breaks_in	unknown
+traces-in-vain/night.nobody_meets	unknown
 types-generics/claims.few_stay_few	unknown
 types-generics/trees.shelf_is_counted	unknown
 types-generics-claimed/drawn.levels_stay_levels	unknown
