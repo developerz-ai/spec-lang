@@ -119,6 +119,11 @@ runs:
         sudo apt-get update -qq
         sudo apt-get install -y -qq --no-install-recommends libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev libgl1-mesa-dri xvfb
 
+    - name: Chrome, as the image has it
+      if: contains(inputs.tools, ',chrome,')
+      shell: bash
+      run: google-chrome --version
+
     # What each printed program answered, by the hash of its files (scripts/corpus/run.ts). Which languages are judged differs
     # from run to run, which programs a part has does not: the entry has the name of the part.
     - id: corpus

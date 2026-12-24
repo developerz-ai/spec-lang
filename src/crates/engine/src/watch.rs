@@ -14,9 +14,10 @@ use crate::interp::DEFAULT_BUDGET;
 use crate::machine::Installed;
 use crate::value::Value;
 use crate::world::World;
-use spec_lang_ir::{CmpOp, DeclRef, HandlerId};
+use spec_lang_ir::{CmpOp, DeclRef, HandlerId, Program, RuleDecl};
 use spec_lang_syntax::Span;
 use std::cell::{Cell, RefCell};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -380,6 +381,20 @@ impl Came {
     pub fn but(mut self, text: Option<Span>) -> Came {
         self.choices.retain(|at, _| text.is_none_or(|text| !is_in(*at, text)));
         self
+    }
+
+    /// The program's own `fn`s and rules that ran, the one that was called last first: what is wrong at the end of a run
+    /// is seldom far from there.
+    pub fn reached(&self, p: &Program) -> Vec<DeclRef> {
+        let last = |d: DeclRef| {
+            let rule = if let DeclRef::Rule(r) = d { Some(p.rule(r)) } else { None };
+            let clauses = rule.into_iter().flat_map(RuleDecl::clauses).map(|(_, g)| g.cond.span);
+            let places = std::iter::once(p.info(d).name_span).chain(clauses);
+            places.filter_map(|at| Some(self.choices.get(&place(at))?.last)).max()
+        };
+        let mut called: Vec<(Reverse<u64>, DeclRef)> = p.own().filter_map(|d| Some((Reverse(last(d)?), d))).collect();
+        called.sort_by_key(|(last, _)| *last);
+        called.into_iter().map(|(_, d)| d).collect()
     }
 
     /// This and what another run came to.

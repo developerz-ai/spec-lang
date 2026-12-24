@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { matching } from "./gate/inputs.ts";
 import { ROOT, treeFiles } from "./lib/files.ts";
 
-const files = matching(["bin/*", "src/bin/*", "pocs/*/bin/*", "editors/bin/*", "play/bin/*"], treeFiles());
+const files = matching(["bin/*", "src/bin/*", "pocs/*/bin/*", "editors/bin/*", "play/bin/*", "site/bin/*"], treeFiles());
 
 describe("every command", () => {
   it("starts with one line that says what it is, for bin/help", () => {

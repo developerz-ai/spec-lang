@@ -5,7 +5,7 @@ use crate::replay;
 use crate::shape::{arr, diagnostic, place};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, LibPath, Program, load_sources_with};
-use spec_lang_syntax::SourceMap;
+use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_testing::{Config, Judged, Runner, plan};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
@@ -16,8 +16,8 @@ pub type Source = (String, String);
 /// A program without errors, and the declarations that check it.
 #[derive(Debug)]
 pub struct Session {
-    program: Checked,
-    plan: Vec<DeclRef>,
+    pub(crate) program: Checked,
+    pub(crate) plan: Vec<DeclRef>,
 }
 
 /// What opening a program gives: a session when it has no errors, and always
@@ -49,6 +49,15 @@ pub(crate) fn load(sources: &[Source]) -> Result<Program, (SourceMap, Vec<Diag>)
     let module = |path: &str| path.trim_end_matches(".slg").replace('/', ".");
     let sources = sources.iter().map(|(path, text)| (module(path), path.clone(), text.clone())).collect();
     load_sources_with(sources, &LibPath::bundled()).map_err(|f| (f.sources, f.errors))
+}
+
+/// The program with `text` in the place of what stands at `span`; `None` when it has errors then.
+pub(crate) fn edited(p: &Program, sources: &[Source], span: Span, text: &str) -> Option<Checked> {
+    let file = p.sources.get(span.file)?;
+    let mut sources = sources.to_vec();
+    let (_, own) = sources.iter_mut().find(|(path, _)| *path == file.path)?;
+    own.replace_range(span.lo as usize..span.hi as usize, text);
+    spec_lang_check::check(load(&sources).ok()?).ok()
 }
 
 fn opened(stage: &str, map: &SourceMap, diags: &[Diag], units: Json) -> Json {
@@ -109,7 +118,7 @@ impl Session {
 }
 
 /// The defaults of `spec-lang test`, on one thread: a page's worker has no others, and results never depend on the number.
-fn config() -> Config {
+pub(crate) fn config() -> Config {
     Config { jobs: 1, ..Config::default() }
 }
 

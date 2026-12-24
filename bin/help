@@ -4,7 +4,7 @@ set -euo pipefail
 # shellcheck source=scripts/lib/help.sh
 source "$(dirname "$0")/../scripts/lib/help.sh"
 cd "$(dirname "$0")/.."
-for dir in bin src/bin pocs/*/bin editors/bin play/bin; do
+for dir in bin src/bin pocs/*/bin editors/bin play/bin site/bin; do
   printf '\n%s/\n' "$dir"
   for f in "$dir"/*; do
     printf '  %-10s %s\n' "$(basename "$f")" "$(sed -n '2s/^# *//p' "$f")"

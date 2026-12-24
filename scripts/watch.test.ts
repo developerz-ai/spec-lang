@@ -9,6 +9,7 @@ describe("bin/watch without a command", () => {
     expect(printer).not.toContain("corpus-ruby");
     expect(printer).not.toContain("rust-lir");
     expect(printer.indexOf("rust-lint")).toBeLessThan(printer.indexOf("rust-verbs"));
-    expect(legsFor(["docs/idea/18-prior-art.md"])).toEqual(["docs", "parser-diff", "scripts-tests", "editors", "fences", "rust-texts"]);
+    const prose = ["docs", "parser-diff", "scripts-tests", "editors", "fences", "rust-texts", "site"];
+    expect(legsFor(["docs/idea/18-prior-art.md"])).toEqual(prose);
   });
 });

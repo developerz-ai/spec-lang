@@ -113,6 +113,15 @@ impl Mutant {
         p.snippet(self.span)
     }
 
+    /// What it does, for whoever is offered it: `` `>=` for `>` in ledger.transfer ``.
+    pub fn does(&self, p: &Program) -> String {
+        let decl = p.qualified(p.info(self.decl));
+        match self.op {
+            Op::GuardNew => format!("`{}`, a new clause of {decl}", self.text.trim()),
+            _ => format!("`{}` for `{}` in {decl}", self.text, self.was(p)),
+        }
+    }
+
     /// The text of the file it changes, with the change.
     pub fn apply(&self, file: &str) -> Option<String> {
         let (before, after) = (file.get(..self.span.lo as usize)?, file.get(self.span.hi as usize..)?);

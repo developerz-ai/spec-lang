@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Shows site/dist/ at http://127.0.0.1:4321/spec-lang/ as GitHub Pages does; another port as its argument.
+set -euo pipefail
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../../scripts/lib/help.sh"
+cd "$(dirname "$0")/.."
+
+[ -d dist ] || bin/build
+exec bun scripts/serve.ts "$@"

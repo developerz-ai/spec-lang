@@ -12,11 +12,14 @@ export const COMMON_INPUTS = [
   ".bun-version",
 ];
 
+/** No binary comes from them, but pages do. */
+export const READMES = "!src/crates/*/README.md";
+
 /** What a `spec-lang` binary is built from: the key of toolchain.ts. */
 export const COMPILER_INPUTS = [
   "src/crates/**",
   "!src/crates/*/tests/**",
-  "!src/crates/*/README.md",
+  READMES,
   "libs/**",
   "docs/learn/*.slg",
   "docs/idea/01-language-card.md",

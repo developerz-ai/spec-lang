@@ -1,6 +1,6 @@
 // protocol.ts at run time: throws where the JSON of the crate is not what the page's types say.
 
-import type { Break, Opened, Ran, Replay } from "../src/engine/protocol.ts";
+import type { Break, Fix, Opened, Ran, Replay } from "../src/engine/protocol.ts";
 
 type Shape = (value: unknown, at: string) => void;
 
@@ -50,6 +50,7 @@ const pair: Shape = (value, at) => {
 
 const place = record({ file: text, from: is("number"), to: is("number") });
 const edits = list(record({ place, text }));
+const fix = record({ does: text, edits });
 const kind = one("case", "test", "property", "law");
 const diagnostic = record({
   severity: one("error", "warning", "failure", "blocked"),
@@ -62,7 +63,7 @@ const diagnostic = record({
   "found?": text,
   "saw?": list(text),
   "counterexample?": record({ shrunk: pair }),
-  fixes: list(record({ does: text, edits })),
+  fixes: list(fix),
   notes: list(text),
 });
 const named = list(record({ name: text, text }));
@@ -98,6 +99,9 @@ export function checkRan(ran: Ran): void {
 }
 export function checkReplay(value: Replay | null): void {
   maybe(replay)(value, "replay");
+}
+export function checkMends(mends: Fix[]): void {
+  list(fix)(mends, "mends");
 }
 export function checkBreaks(breaks: Break[]): void {
   list(record({ decl: text, does: text, edits }))(breaks, "breaks");

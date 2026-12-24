@@ -4,7 +4,7 @@
 // A proof of concept is found by its folder: pocs/<name>/poc.json names its tools, and nothing here names it.
 import { type Poc, pocs } from "../lib/pocs.ts";
 import { packages, testInputs } from "./crates.ts";
-import { APART, compilerWithout, PRINTERS, SERVERS } from "./sources.ts";
+import { APART, COMPILER_INPUTS, compilerWithout, PRINTERS, READMES, SERVERS } from "./sources.ts";
 
 /** What a leg needs installed beyond bun and uv. CI's leg action installs exactly these. */
 export const TOOLS = [
@@ -17,6 +17,7 @@ export const TOOLS = [
   "clang", // Clang beside GCC, one that knows std::expected
   "raylib", // raylib in pocs/platformer/vendor, a virtual X server, software GL
   "docker",
+  "chrome", // Chrome or Chromium without a screen; the image of CI has it
 ] as const;
 export type Tool = (typeof TOOLS)[number];
 
@@ -30,7 +31,7 @@ export const lacking = ({ tools }: Pick<Leg, "tools">, has = Bun.which as (comma
 export type Leg = {
   name: string;
   /** `bin/check <area>` runs every leg of the area. */
-  area: "docs" | "scripts" | "queue" | "src" | "pocs" | "editors" | "play";
+  area: "docs" | "scripts" | "queue" | "src" | "pocs" | "editors" | "play" | "site";
   /** One line for `bin/check --list`. */
   about: string;
   /** Globs over tracked and new files, from the repository root. A leading `!` takes files out again. */
@@ -522,14 +523,51 @@ export const LEGS: Leg[] = [
     area: "play",
     about: "the playground builds to WebAssembly, and every example ends there as in the native binary, check by check",
     inputs: [
-      ...compilerWithout([...Object.values(PRINTERS), ...APART.filter((crate) => crate !== "play"), "mutate"]),
+      ...compilerWithout([...Object.values(PRINTERS), ...APART.filter((crate) => crate !== "play")]),
       "play/**",
       "pocs/todo-app/src/**",
+      "src/corpus/ledger/**",
       "scripts/lib/*.sh",
     ],
     tools: ["rust", "target", "compiler"],
     run: ["play/bin/check"],
     seconds: 37,
+  },
+  {
+    name: "site",
+    area: "site",
+    about:
+      "the public site builds from the repository alone; no dead link, every program as its page says, light enough, and it works in Chrome",
+    inputs: [
+      // The interpreter it runs is that of `play`; its pages are the Markdown, also of the crates, with its pictures, and
+      // the programs of everything else.
+      ...COMPILER_INPUTS.filter((glob) => glob !== READMES),
+      "!src/crates/{emit*,lsp,mcp,view,prove,proof}/{src,runtime}/**",
+      "site/**",
+      "play/**",
+      "editors/vscode/syntaxes/slg.tmLanguage.json",
+      "pocs/todo-app/src/**",
+      "src/{golden,corpus}/**",
+      "llms.txt",
+      "docs/assets/**",
+      "**/*.md",
+      "pocs/**/*.{png,svg}",
+      "scripts/lib/markdown.ts",
+    ],
+    tools: ["rust", "target", "chrome"],
+    run: ["site/bin/check"],
+    seconds: 80,
+  },
+  {
+    name: "site-printed",
+    area: "src",
+    about: "the ledger on the front page is what the toolchain prints it as, in every language",
+    inputs: [...compilerWithout(SERVERS), "src/corpus/ledger/**", "site/bin/print", "site/printed/**", "scripts/lib/help.sh"],
+    tools: ["compiler"],
+    run: ["site/bin/print --check"],
+    fix: ["site/bin/print"],
+    landing: true,
+    seconds: 3,
   },
 ];
 

@@ -2,7 +2,7 @@
 // tests and properties, then every law on a few traces, then every law that held on as many as the command line tries.
 
 import { type Maybe, type Pool, type Program, Stopped } from "./pool.ts";
-import type { Break, Opened, Ran, Replay, Source, Unit } from "./protocol.ts";
+import type { Break, Fix, Opened, Ran, Replay, Source, Unit } from "./protocol.ts";
 
 /** Traces of the first pass over the laws. A law that breaks mostly breaks within a few. */
 export const FIRST_TRACES = 8;
@@ -45,6 +45,11 @@ export class Checker {
   /** Step through a test of the program last checked. */
   replay(unit: number): Promise<Maybe<Replay | null>> {
     return this.#pool.ask(this.#program, { do: "replay", unit });
+  }
+
+  /** What mends the red check of a unit of the program last checked. */
+  mends(unit: number): Promise<Maybe<Fix[]>> {
+    return this.#pool.ask(this.#program, { do: "mends", unit });
   }
 
   /** The small wrong edits to the program last checked. */

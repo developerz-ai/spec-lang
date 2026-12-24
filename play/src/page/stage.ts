@@ -14,6 +14,9 @@ export type Tour = { verdict: Verdict; replay: Replay };
 /** A wrong edit: what it does, the text that was there, and where in which file. */
 export type Broke = { does: string; was: string; place: Place };
 
+/** The first wrong edit, where the page asks the reader to make it, and what its button says. */
+export type Invite = { does: string; place: Place };
+
 export type View = {
   results: Results;
   /** The broken unit the reader chose. */
@@ -23,6 +26,7 @@ export type View = {
   moment: number;
   /** The wrong edit the page made, when it was asked to. */
   broke: Broke | null;
+  invite: Invite | null;
   /** From the last edit to the first broken check, in milliseconds. */
   found: number | null;
 };
@@ -48,7 +52,7 @@ export function drawStage(view: View, act: Actions): Node[] {
   const shown = onStage(view);
   const parts: (Node | null)[] = [view.broke ? drawBroke(view.broke.does, results, act) : null];
   if (shown) parts.push(...drawCase(view, shown, act));
-  else if (!view.broke) parts.push(drawHolds(results, act));
+  else if (!view.broke) parts.push(drawHolds(view, act));
   parts.push(drawChecks(results, shown?.verdict.unit.decl, act.look), drawWarnings(results.opened.diagnostics, act.fix));
   return parts.filter((p) => p !== null);
 }
@@ -77,7 +81,7 @@ function drawBroke(does: string, results: Results, act: Actions): HTMLElement {
 }
 
 /** Nothing is broken: what that rests on, and the way to test it. */
-function drawHolds(results: Results, act: Actions): HTMLElement {
+function drawHolds({ results, invite }: View, act: Actions): HTMLElement {
   const { verdicts, finished } = results;
   if (verdicts.length === 0) {
     return h(
@@ -110,7 +114,7 @@ function drawHolds(results: Results, act: Actions): HTMLElement {
       h(
         "p",
         { class: "actions" },
-        h("button", { type: "button", class: "loud", click: act.breakIt }, "Break it for me ", h("kbd", {}, "b")),
+        h("button", { type: "button", class: "loud", click: act.breakIt }, invite?.does ?? "Break it for me", " ", h("kbd", {}, "b")),
       ),
   );
 }

@@ -7,12 +7,11 @@ use crate::Loaded;
 use crate::test::{Trial, like};
 use spec_lang_diag::contract::{Checked as Counted, Effect, Fix};
 use spec_lang_diag::{Diag, Edit};
-use spec_lang_ir::{DeclRef, RuleDecl};
+use spec_lang_ir::DeclRef;
 use spec_lang_mutate::{Mutant, Op, repairs, wanted};
-use spec_lang_testing::{Allowance, Came, Check, Found, Judged, Runner, Since, Status, checks, place};
+use spec_lang_testing::{Allowance, Came, Check, Found, Judged, Runner, Since, Status, checks};
 use spec_lang_types::Checked;
 use spec_lang_wire::Json;
-use std::cmp::Reverse;
 
 pub(super) struct Red<'a> {
     trial: &'a Trial<'a>,
@@ -52,19 +51,9 @@ impl<'a> Red<'a> {
         reached.flat_map(|d| repairs(p, d)).filter(could_change).collect()
     }
 
-    /// The program's own `fn`s and rules that the check calls, the one it called last first: what is wrong at the end
-    /// of a run is seldom far from there.
+    /// The program's own `fn`s and rules that the check calls ([`Came::reached`]).
     pub(super) fn reached(&self) -> Vec<DeclRef> {
-        let p = &self.trial.base.program.prog;
-        let last = |d: DeclRef| {
-            let rule = if let DeclRef::Rule(r) = d { Some(p.rule(r)) } else { None };
-            let clauses = rule.into_iter().flat_map(RuleDecl::clauses).map(|(_, g)| g.cond.span);
-            let places = std::iter::once(p.info(d).name_span).chain(clauses);
-            places.filter_map(|at| Some(self.came.choices.get(&place(at))?.last)).max()
-        };
-        let mut called: Vec<(Reverse<u64>, DeclRef)> = p.own().filter_map(|d| Some((Reverse(last(d)?), d))).collect();
-        called.sort_by_key(|(last, _)| *last);
-        called.into_iter().map(|(_, d)| d).collect()
+        self.came.reached(&self.trial.base.program.prog)
     }
 
     /// Whether the check passes with the edit.

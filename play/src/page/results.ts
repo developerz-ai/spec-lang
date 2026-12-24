@@ -1,6 +1,6 @@
 // What is known about the program at this moment: how far it got, and what each of its units came to.
 
-import type { Diagnostic, Opened, Ran, Replay, Unit } from "../engine/protocol.ts";
+import type { Diagnostic, Fix, Opened, Ran, Replay, Unit } from "../engine/protocol.ts";
 
 export type Verdict = {
   unit: Unit;
@@ -8,6 +8,8 @@ export type Verdict = {
   /** Nothing yet, held on the first few traces only, or the last word. */
   state: "waiting" | "holding" | "done";
   ran: Ran | null;
+  /** Of a broken one: the edits that were tried and mend it, once they were looked for. */
+  mends?: Fix[];
 };
 
 export type Results = { opened: Opened; verdicts: Verdict[]; finished: boolean };

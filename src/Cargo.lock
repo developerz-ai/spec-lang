@@ -414,6 +414,7 @@ dependencies = [
  "spec-lang-diag",
  "spec-lang-engine",
  "spec-lang-ir",
+ "spec-lang-mutate",
  "spec-lang-syntax",
  "spec-lang-testing",
  "spec-lang-types",

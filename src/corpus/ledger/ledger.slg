@@ -1,3 +1,5 @@
+// A ledger: money moves from one account to another, and none is made on the way.
+
 type Person = Ana | Bob | Cleo;
 type Cents = Int where self >= 0;
 

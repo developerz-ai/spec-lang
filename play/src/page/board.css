@@ -1,251 +1,22 @@
-/* A whiteboard by day, a blackboard by night: marker or chalk on a plain surface, no boxes around things that a line
-   can separate. Red is only ever "false", yellow only ever "changed". */
-
-@font-face {
-  font-family: "Board Mono";
-  src: url("../../fonts/mono.woff2") format("woff2");
-  font-weight: 400;
-}
-@font-face {
-  font-family: "Board Mono";
-  src: url("../../fonts/mono-bold.woff2") format("woff2");
-  font-weight: 650;
-}
-@font-face {
-  font-family: "Board Sans";
-  src: url("../../fonts/sans.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Board Hand";
-  src: url("../../fonts/hand.woff2") format("woff2");
-}
-
-:root {
-  --board: #f6f8f8;
-  --sheet: #ffffff;
-  --ink: #1b2226;
-  --soft: #56636a;
-  --line: #d3dbde;
-  --red: #c02a24;
-  --green: #1b7746;
-  --blue: #1d4fae;
-  --brown: #8a5a00;
-  --changed: #ffe680;
-  --now: #dfeafb;
-  --wrong: #fbe4e1;
-  --mono: "Board Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --sans: "Board Sans", system-ui, sans-serif;
-  --hand: "Board Hand", "Board Sans", system-ui, sans-serif;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --board: #1f2b28;
-    --sheet: #1a2421;
-    --ink: #ece8da;
-    --soft: #a5b3ab;
-    --line: #3a4a45;
-    --red: #ff9888;
-    --green: #97d8a6;
-    --blue: #a3cdf2;
-    --brown: #edca72;
-    --changed: #6b5a1f;
-    --now: #2c4350;
-    --wrong: #4a2f2c;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --board: #1f2b28;
-  --sheet: #1a2421;
-  --ink: #ece8da;
-  --soft: #a5b3ab;
-  --line: #3a4a45;
-  --red: #ff9888;
-  --green: #97d8a6;
-  --blue: #a3cdf2;
-  --brown: #edca72;
-  --changed: #6b5a1f;
-  --now: #2c4350;
-  --wrong: #4a2f2c;
-  color-scheme: dark;
-}
-
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-body {
-  background: var(--board);
-  color: var(--ink);
-  font: 15px / 1.5 var(--sans);
-  -webkit-text-size-adjust: 100%;
-}
-code,
-textarea,
-.paint,
-.gutter,
-kbd {
-  font-family: var(--mono);
-  font-variant-ligatures: none;
-}
-code {
-  font-size: 0.93em;
-  overflow-wrap: anywhere;
-}
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  text-align: inherit;
-}
-button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 2px;
-}
-kbd {
-  font-size: 0.8em;
-  color: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  padding: 0 0.35em;
-}
-ul,
-ol {
-  list-style: none;
-}
-del {
-  color: var(--soft);
-}
-ins {
-  text-decoration: none;
-  background: var(--changed);
-  border-radius: 2px;
-  padding: 0 0.2em;
-  margin: 0 -0.1em;
-}
-
-/* Source text. */
-.t-comment {
-  color: var(--soft);
-}
-.t-text {
-  color: var(--green);
-}
-.t-number {
-  color: var(--brown);
-}
-.t-note {
-  color: var(--brown);
-}
-.t-word {
-  color: var(--blue);
-}
-.t-type {
-  font-weight: 650;
-}
-
-.unseen {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-/* The page. */
-.top {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem 1.5rem;
-  padding: 0.7rem 1.25rem;
-  border-bottom: 1px solid var(--line);
-}
-.top h1 {
-  font: 1.15rem var(--hand);
-  white-space: nowrap;
-}
-.top h1 span {
-  color: var(--soft);
-}
-.top p {
-  flex: 1;
-  color: var(--soft);
-}
-#theme,
-.actions button,
-.tools button {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 0.25rem 0.7rem;
-  background: var(--sheet);
-  white-space: nowrap;
-}
-#theme:hover,
-.actions button:not(:disabled):hover,
-.tools button:hover {
-  border-color: var(--ink);
-}
-main {
-  display: grid;
-  grid-template: "pick stage" auto "program stage" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.12fr);
-}
-.pick {
-  grid-area: pick;
-  padding: 0.75rem 1.25rem 0.6rem;
-}
-#examples,
-#lessons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 1.1rem;
-}
-#lessons {
-  align-items: baseline;
-  color: var(--soft);
-}
-#examples button,
-#lessons button,
-#files button {
-  padding: 0.15rem 0;
-  color: var(--soft);
-  border-bottom: 2px solid transparent;
-}
-#examples button:hover,
-#lessons button:hover,
-#files button:hover {
-  color: var(--ink);
-}
-#examples [aria-pressed="true"],
-#lessons [aria-pressed="true"],
-#files [aria-pressed="true"] {
-  color: var(--ink);
-  border-color: var(--ink);
-}
-#prompt {
-  margin-top: 0.5rem;
-  max-width: 62ch;
-}
-.program {
-  grid-area: program;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding-bottom: 0.75rem;
-}
+/* The files of the program, when there are several. */
 #files {
   display: flex;
   gap: 0 1rem;
   padding: 0 1.25rem 0.4rem;
   font-family: var(--mono);
   font-size: 0.87rem;
+}
+#files button {
+  padding: 0.15rem 0;
+  color: var(--soft);
+  border-bottom: 2px solid transparent;
+}
+#files button:hover {
+  color: var(--ink);
+}
+#files [aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--ink);
 }
 #files:empty {
   display: none;
@@ -254,20 +25,13 @@ main {
   content: " ✗";
   color: var(--red);
 }
-.tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1.25rem 0;
-}
-#editor-help {
-  margin-left: auto;
-  color: var(--soft);
-  font-size: 0.87rem;
-}
 
 /* The editor. The textarea and its painted copy share every rule that moves a character. */
+#editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
 .editor {
   flex: 1;
   min-height: 12rem;
@@ -610,12 +374,17 @@ main {
   margin-top: 1.1rem;
 }
 .fixes li + li {
-  margin-top: 0.3rem;
+  margin-top: 0.4rem;
 }
 .fixes button {
+  padding: 0.25rem 0.7rem;
   color: var(--blue);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: var(--sheet);
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+.fixes button:hover {
+  border-color: var(--ink);
 }
 .errors .error {
   margin-top: 1rem;
@@ -683,67 +452,12 @@ main {
 .warnings li + li {
   margin-top: 0.7rem;
 }
-#said {
-  position: fixed;
-  left: 50%;
-  bottom: 1.2rem;
-  max-width: calc(100vw - 2rem);
-  padding: 0.5rem 1rem;
-  border-radius: 4px;
-  background: var(--ink);
-  color: var(--board);
-  transform: translateX(-50%);
-  opacity: 0;
-  pointer-events: none;
-}
-#said.shown {
-  animation: said 4s;
-}
-@keyframes said {
-  0%,
-  90% {
-    opacity: 1;
-  }
-}
 
-/* Wide: each side scrolls by itself, so the claim and the line it speaks of stay in sight together. */
-@media (min-width: 60rem) {
-  body {
-    display: flex;
-    flex-direction: column;
-    height: 100dvh;
-  }
-  main {
-    flex: 1;
-    min-height: 0;
-  }
-  #stage {
-    overflow: auto;
-  }
-}
-
-/* Narrow: what was found comes before the program it was found in. */
 @media (max-width: 60rem) {
-  .top {
-    flex-wrap: wrap;
-  }
-  .top p {
-    order: 3;
-    flex-basis: 100%;
-  }
-  #theme {
-    margin-left: auto;
-  }
-  main {
-    grid-template: "pick" auto "stage" auto "program" auto / minmax(0, 1fr);
-  }
   #stage {
     border: solid var(--line);
     border-width: 1px 0;
     padding: 1.1rem 1.25rem 1.6rem;
-  }
-  .program {
-    padding-top: 0.75rem;
   }
 }
 @media (max-width: 40rem) {
@@ -753,8 +467,6 @@ main {
   #stage h2 {
     font-size: 1.5rem;
   }
-  #examples button,
-  #lessons button,
   #files button {
     padding: 0.4rem 0;
   }
@@ -764,8 +476,14 @@ main {
   .moment.call::before {
     padding-top: 0.4rem;
   }
+  .checks li > * {
+    grid-template-columns: 1.3rem minmax(0, 1fr);
+  }
+  .checks .says {
+    grid-column: 2;
+    text-align: left;
+  }
   .lens,
-  #editor-help,
   kbd {
     display: none;
   }

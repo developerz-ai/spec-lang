@@ -5,7 +5,8 @@ import type { Edit } from "../engine/protocol.ts";
 import { h } from "./dom.ts";
 import { lines, type Token } from "./highlight.ts";
 
-export type Tone = "bad" | "warn" | "good" | "busy" | "blocked";
+/** `ask`: nothing was found; the page asks the reader for an edit. */
+export type Tone = "bad" | "warn" | "good" | "busy" | "blocked" | "ask";
 
 /** A stretch of the text to underline, or to show as running or just edited. */
 export type Mark = { from: number; to: number; tone: "bad" | "warn" | "now" | "edited" };
@@ -18,7 +19,7 @@ export type Status = { at: number; tone: Tone; title: string };
 
 export type Notes = { marks: Mark[]; lenses: Lens[]; statuses: Status[] };
 
-const SIGN: Record<Tone, string> = { bad: "✗", warn: "!", good: "✓", busy: "…", blocked: "–" };
+const SIGN: Record<Tone, string> = { bad: "✗", warn: "!", good: "✓", busy: "…", blocked: "–", ask: "" };
 
 export class Editor {
   readonly element: HTMLElement;
@@ -170,7 +171,7 @@ function drawLens(lens: Lens): HTMLElement {
   return h(
     "span",
     { class: `lens ${lens.tone}` },
-    h("span", { class: "says" }, lens.text),
+    lens.text && h("span", { class: "says" }, lens.text),
     fix && h("button", { type: "button", tabindex: -1, title: fix.title, click: fix.apply }, fix.does),
   );
 }

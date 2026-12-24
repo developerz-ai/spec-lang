@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Prints the ledger of the front page into site/printed/ again, in every language: site/bin/print [--check]
+# With --check it writes nothing, and fails when a file there is not what the toolchain prints today.
+set -euo pipefail
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../../scripts/lib/help.sh"
+cd "$(dirname "$0")/.."
+
+slg=${SPEC_LANG:-$(../bin/toolchain)}
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir "$scratch/printed"
+for file in rust/src/ledger.rs ts/src/ledger.ts ruby/lib/ledger.rb cpp/src/ledger.cpp; do
+  target=${file%%/*}
+  "$slg" build ../src/corpus/ledger --tests --target "$target" --out "$scratch/$target" > /dev/null
+  cp "$scratch/$file" "$scratch/printed/"
+done
+if [ "${1:-}" = --check ]; then
+  diff -r printed "$scratch/printed" || { echo "site/printed is stale: run site/bin/print" >&2; exit 1; }
+else
+  cp "$scratch"/printed/* printed/
+fi

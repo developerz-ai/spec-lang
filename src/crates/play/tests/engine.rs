@@ -1,9 +1,10 @@
-//! What the page is told about a program: stages, results, replays and
-//! breaks, asserted on the JSON it reads.
+//! What the page is told about a program: stages, results, replays, mends
+//! and breaks, asserted on the JSON it reads.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_play::breaks::breaks;
+use spec_lang_play::mends::mends;
 use spec_lang_play::session::{Session, Source, open};
 use spec_lang_wire::Json;
 
@@ -221,6 +222,32 @@ fn every_break_is_an_edit_after_which_the_program_still_loads() {
 }
 
 /// The programs of `hidden/` make values with a label when they run: `zzqq` and `62710561` stand in no line of theirs.
+/// The edits that `mends` offers for the unit called `name`, each as what it does and the text it leaves.
+fn mended(src: &str, name: &str) -> Vec<(String, String)> {
+    let (session, opened) = open(&files(src));
+    let unit = list(&opened, "units").iter().position(|u| text(u, "name") == name).unwrap();
+    let found = mends(&files(src), &session.unwrap(), unit);
+    let Json::Arr(found) = found else { panic!("{found}") };
+    let applied = |fix: &Json| {
+        let offset = |key: &str| at(fix, &format!("edits.0.place.{key}")).to_string().parse::<usize>().unwrap();
+        [&src[..offset("from")], text(fix, "edits.0.text"), &src[offset("to")..]].concat()
+    };
+    found.iter().map(|fix| (text(fix, "does").to_string(), applied(fix))).collect()
+}
+
+#[test]
+fn a_mend_makes_the_check_green_and_breaks_nothing() {
+    let guard = mended(PURSE, "kept");
+    assert_eq!(guard.len(), 1, "{guard:?}");
+    assert_eq!(guard[0].0, "`@guard(from != to else SameWho)`, a new clause of purse.move");
+    assert!(run(&guard[0].1, "kept").to_string().contains("\"status\":\"pass\""), "{}", guard[0].1);
+    // Both rows of the table are of `n + 1`, and one of them holds.
+    assert_eq!(mended(PURSE, "next"), []);
+    assert_eq!(mended(PURSE, "one_coin_moves"), [], "it holds");
+    let off = "fn past(n: Int) -> Bool = n > 9;\ntest ten = { assert past(10) and not past(8); assert past(9); }\n";
+    assert_eq!(mended(off, "ten")[0].0, "`>=` for `>` in purse.past");
+}
+
 #[test]
 fn a_value_with_a_label_is_not_on_the_page() {
     let marked = |json: &Json| ["zzqq", "6271056"].iter().any(|mark| json.to_string().contains(mark));

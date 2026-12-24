@@ -13,8 +13,10 @@ export function message(d: Diagnostic): (Node | string)[] {
 
 /** `a transfer makes no money` as a sentence of its own. Source at the start keeps its case. */
 export function sentence(text: string): string {
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}`;
+  return `${upper(text)}${/[.!?]$/.test(text) ? "" : "."}`;
 }
+
+const upper = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 export function drawErrors({ stage, diagnostics }: Opened, mend: Mend): HTMLElement {
   return h(
@@ -41,12 +43,20 @@ export function drawWarnings(diagnostics: Diagnostic[], mend: Mend): HTMLElement
 }
 
 export function drawFixes(d: Diagnostic, mend: Mend): HTMLElement | null {
-  if (d.fixes.length === 0) return null;
+  // Several answers are a question the interpreter cannot settle.
+  return drawList(d.fixes, d.fixes.length > 1 ? "Which is it?" : "", mend);
+}
+
+/** Edits that were tried: the check passes with each, and no other one fails. */
+export function drawMends(mends: Fix[], mend: Mend): HTMLElement | null {
+  return drawList(mends, `${mends.length > 1 ? "Each of these mends it" : "This mends it"}, and every other check stays green`, mend);
+}
+
+function drawList(fixes: Fix[], title: string, mend: Mend): HTMLElement | null {
+  if (fixes.length === 0) return null;
   const fix = (f: Fix) =>
     f.edits.length === 0
-      ? h("li", {}, ...prose(f.does))
-      : h("li", {}, h("button", { type: "button", click: () => mend(f) }, ...prose(f.does)));
-  const list = h("ul", {}, ...d.fixes.map(fix));
-  // Several answers are a question the interpreter cannot settle.
-  return h("div", { class: "fixes" }, d.fixes.length > 1 && h("h3", {}, "Which is it?"), list);
+      ? h("li", {}, ...prose(sentence(f.does)))
+      : h("li", {}, h("button", { type: "button", click: () => mend(f) }, ...prose(upper(f.does))));
+  return h("div", { class: "fixes" }, title && h("h3", {}, title), h("ul", {}, ...fixes.map(fix)));
 }

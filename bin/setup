@@ -35,6 +35,7 @@ some clang-format "printed C++" "uv tool install clang-format==22.1.8"
 some Xvfb "the platformer" "apt install xvfb"
 some strace "the leg \`one-store\`" "apt install strace"
 some docker "the leg \`devcontainer\`" "https://docs.docker.com/engine/install"
+some google-chrome "the leg \`site\`: it shows its pages in one" "https://www.google.com/chrome"
 some ccache "speed: with it the judge of C++ compiles only what changed" "apt install ccache"
 pkg-config --exists xrandr xinerama xcursor xi gl 2>/dev/null ||
   echo "!  no X11 and GL headers, for the platformer: apt install libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev"
@@ -45,7 +46,7 @@ formatter=$(clang-format --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]
 ok "toolchains"
 
 # Every folder of tooling with a lock file; the printed and hand-written backends install in their own gates.
-mapfile -t folders < <(compgen -G 'scripts/bun.lock'; compgen -G 'editors/bun.lock'; compgen -G 'play/bun.lock'; compgen -G 'pocs/*/*/bun.lock')
+mapfile -t folders < <(compgen -G 'scripts/bun.lock'; compgen -G 'editors/bun.lock'; compgen -G 'play/bun.lock'; compgen -G 'site/bun.lock'; compgen -G 'pocs/*/*/bun.lock')
 for lock in "${folders[@]}"; do
   (cd "$(dirname "$lock")" && bun install --frozen-lockfile --silent) || { echo "✗  bun install in $(dirname "$lock")"; exit 1; }
 done

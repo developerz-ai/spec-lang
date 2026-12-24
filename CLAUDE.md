@@ -34,14 +34,15 @@ Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End s
 | `editors/` | a VS Code extension with test explorer and diagrams, a tree-sitter grammar, and what Neovim, Helix and Zed need for it |
 | `plugins/spec-lang/` | the Claude Code plugin; its skill is the one source, `.claude/skills/slg` and `.agents/skills/slg` are links to it |
 | `play/` | the playground: the interpreter as WebAssembly in one page, laws breaking as you type; `play/bin/build` writes it |
+| `site/` | the public site: a program to break, the lessons, these docs, a page for every message; `site/bin/build` writes it from the repository alone |
 
-Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `plugins/`, `play/` and the repo tooling in `bin/` and `scripts/`: one gate, `bin/check`, runs all of it.
+Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `plugins/`, `play/`, `site/` and the repo tooling in `bin/` and `scripts/`: one gate, `bin/check`, runs all of it.
 
 ## Commands
 ```bash
 bin/setup                 # are the tools there, and what the scripts need; builds nothing. `--hooks`: a second of lint before each commit
 bin/check                 # the gate: every leg whose inputs changed since it was last green; CI runs the same legs
-bin/check docs            # one area (docs, scripts, queue, src, pocs, editors, play) or leg; `--list` names them, `--force` reruns green ones
+bin/check docs            # one area (docs, scripts, queue, src, pocs, editors, play, site) or leg; `--list` names them, `--force` reruns green ones
 bin/test engine atomic    # one crate's tests, filtered
 bin/watch                 # on every save the legs that read the file, the shortest first; or a command: bin/watch bin/test engine
 src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program

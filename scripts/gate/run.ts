@@ -17,7 +17,7 @@ import { isGreen, lastGreen, markGreen, noteGreen, why } from "./verdicts.ts";
 
 const HELP = `Usage: bin/check [leg|area]... [--fix] [--list] [--force] [--jobs N] [--verbose]
 
-The gate. Runs every leg, or the legs and areas (docs, scripts, queue, src, pocs, editors, play) named, and skips a leg whose inputs
+The gate. Runs every leg, or the legs and areas (docs, scripts, queue, src, pocs, editors, play, site) named, and skips a leg whose inputs
 have not changed since it was last green. It says first what will run and which files are the reason, and at a failure
 the one command that repeats it. The shortest legs run first, beside the longest one, and the toolchain is built meanwhile.
 CI runs the same legs from the same table (scripts/gate/legs.ts); one that needs a tool this machine lacks is left to it,

@@ -9,7 +9,7 @@ import type { Interpreter } from "../src/engine/interpreter.ts";
 import type { Check, Edit, Source } from "../src/engine/protocol.ts";
 import { EXAMPLES } from "../src/page/examples.ts";
 import { LESSONS } from "../src/page/lessons.ts";
-import { checkBreaks, checkOpened, checkRan, checkReplay } from "./shapes.ts";
+import { checkBreaks, checkMends, checkOpened, checkRan, checkReplay } from "./shapes.ts";
 import { interpreter } from "./wasm.ts";
 
 const SLOW = 120_000;
@@ -139,6 +139,17 @@ describe("each example makes its point", () => {
     const { replay } = engine.run(opened.units.findIndex((u) => u.kind === "law"));
     expect(replay?.steps.map((s) => s.call)).toEqual(["open(Bob, amount: 1)", "transfer(Bob, to: Bob, amount: 1)"]);
     expect(replay?.why?.sides.map((s) => s.value)).toEqual(["2", "1"]);
+  });
+
+  test.each([
+    ["ledger", "`@guard(from != to else SamePerson)`, a new clause of ledger.transfer"],
+    ["lesson-9", "`@guard(from != to else SamePerson)`, a new clause of two_cards.join"],
+  ])("%s: the guard that is missing is found, and mends it", (id, does) => {
+    const files = [...EXAMPLES, ...LESSONS].find((e) => e.id === id)?.files ?? [];
+    const mends = engine.mends(engine.open(files).units.findIndex((u) => u.kind === "law"));
+    checkMends(mends);
+    expect(mends.map((m) => m.does)).toEqual([does]);
+    expect(broken(apply(files, mends[0]?.edits ?? []))).toEqual([]);
   });
 
   test("ledger-guarded: only the law sees the guard go", () => {

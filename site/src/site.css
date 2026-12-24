@@ -1,0 +1,447 @@
+/* Every page: the bar, the foot, text to read, the search. The board and its colours come from the playground. */
+
+.js-only,
+html:not(.js) :is(.find, #theme) {
+  display: none;
+}
+a {
+  color: var(--blue);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+.skip {
+  position: absolute;
+  left: -100vw;
+  z-index: 9;
+  padding: 0.5rem 1rem;
+  background: var(--sheet);
+}
+.skip:focus {
+  left: 0.5rem;
+  top: 0.5rem;
+}
+
+/* The bar. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.6rem;
+  padding: 0.7rem 2rem;
+  border-bottom: 1px solid var(--line);
+}
+.bar .name {
+  font: 1.25rem var(--hand);
+  color: var(--ink);
+  text-decoration: none;
+}
+.bar nav {
+  display: flex;
+  gap: 1.3rem;
+  flex: 1;
+}
+.bar nav a {
+  padding: 0.2rem 0;
+  color: var(--soft);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.bar nav a:hover {
+  color: var(--ink);
+}
+.bar nav [aria-current] {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* The search. */
+.find {
+  position: relative;
+}
+.find input {
+  width: 15rem;
+  padding: 0.25rem 2rem 0.25rem 0.7rem;
+  font: inherit;
+  color: inherit;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.find input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.find kbd {
+  position: absolute;
+  right: 0.6rem;
+  top: 0.42rem;
+}
+.find input:focus + kbd {
+  visibility: hidden;
+}
+#found {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 8;
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: min(34rem, 75vh);
+  overflow: auto;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.18);
+}
+#found a {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.55rem 0.9rem;
+  color: inherit;
+  text-decoration: none;
+}
+#found b {
+  font-weight: 650;
+}
+#found .heading::before {
+  content: "# ";
+  color: var(--soft);
+}
+#found .around {
+  font-size: 0.87rem;
+  color: var(--soft);
+}
+#found [aria-selected="true"] {
+  background: var(--now);
+}
+#found .none {
+  padding: 0.7rem 0.9rem;
+  color: var(--soft);
+}
+mark {
+  color: inherit;
+  background: var(--changed);
+  border-radius: 2px;
+}
+
+/* Text to read. */
+.prose {
+  font-size: 1.05rem;
+  line-height: 1.62;
+}
+.prose.alone {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 4rem;
+}
+.prose :is(p, ul, ol, blockquote, .table, .source) {
+  margin-top: 1rem;
+}
+.prose h1 {
+  font: 2.4rem / 1.15 var(--hand);
+  text-wrap: balance;
+}
+.prose h2 {
+  margin-top: 2.8rem;
+  font: 1.55rem / 1.25 var(--hand);
+}
+.prose h3 {
+  margin-top: 1.9rem;
+  font: 1.2rem / 1.3 var(--hand);
+}
+.prose h4 {
+  margin-top: 1.5rem;
+  font-size: 1.05rem;
+}
+.prose :is(h1, h2, h3, h4) code {
+  font-size: 0.9em;
+}
+.prose :is(ul, ol) {
+  padding-left: 1.4rem;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li + li {
+  margin-top: 0.3rem;
+}
+.prose li > :is(ul, ol) {
+  margin-top: 0.3rem;
+}
+.prose li::marker {
+  color: var(--soft);
+}
+.prose blockquote {
+  padding-left: 1rem;
+  border-left: 3px solid var(--line);
+  color: var(--soft);
+}
+.prose blockquote p:first-child {
+  margin-top: 0;
+}
+.prose img {
+  max-width: 100%;
+  height: auto;
+}
+.prose hr {
+  margin: 2rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.prose .table {
+  overflow-x: auto;
+}
+.prose table {
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.prose :is(th, td) {
+  padding: 0.45rem 1.4rem 0.45rem 0;
+  vertical-align: top;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.prose td code {
+  overflow-wrap: normal;
+}
+.prose code.whole {
+  white-space: nowrap;
+}
+.prose :is(th, td).right {
+  text-align: right;
+}
+.prose :is(th, td).center {
+  text-align: center;
+}
+.prose th:empty {
+  padding: 0;
+}
+.here {
+  margin-left: 0.4em;
+  color: var(--soft);
+  text-decoration: none;
+  opacity: 0;
+}
+:is(h2, h3, h4, h5):hover .here,
+.here:focus-visible {
+  opacity: 1;
+}
+
+/* A program that stands still. */
+.source pre {
+  overflow-x: auto;
+  padding: 0.8rem 1rem;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.source code {
+  font-size: inherit;
+  overflow-wrap: normal;
+}
+.source figcaption {
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+.source .sign {
+  display: inline-block;
+  width: 1.2em;
+  font-weight: 650;
+}
+.source .sign.good {
+  color: var(--green);
+}
+.source .sign.bad {
+  color: var(--red);
+}
+.marked {
+  text-decoration: underline wavy var(--red) 1px;
+  text-underline-offset: 3px;
+}
+.mark {
+  display: inline-block;
+  max-width: 80ch;
+  padding: 0 0 0.3rem 2ch;
+  color: var(--red);
+  font-family: var(--sans);
+  white-space: normal;
+}
+.mark::before {
+  content: "✗ ";
+}
+
+/* The documents: all of them, the one, what is on it. */
+.book {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 47rem) 14rem;
+  gap: 0 3.5rem;
+  justify-content: center;
+  padding: 0 2rem;
+}
+.book > .prose {
+  padding: 2.5rem 0 4rem;
+}
+.shelf,
+.contents {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow-y: auto;
+  padding: 2.4rem 0 3rem;
+  font-size: 0.92rem;
+}
+.shelf summary {
+  padding: 0.35rem 0;
+  font: 1rem var(--hand);
+  cursor: pointer;
+}
+.shelf ol {
+  margin-bottom: 0.8rem;
+}
+.shelf li {
+  display: flex;
+}
+.shelf li i {
+  flex: none;
+  width: 1.9rem;
+  padding: 0.16rem 0.6rem 0 0;
+  text-align: right;
+  font: 0.8rem / 1.6 var(--mono);
+  color: var(--soft);
+}
+.shelf a,
+.contents a {
+  flex: 1;
+  padding: 0.16rem 0.5rem;
+  color: var(--soft);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.contents a {
+  display: block;
+  padding-left: 0;
+}
+:is(.shelf, .contents) a:hover {
+  color: var(--ink);
+}
+.shelf [aria-current] {
+  color: var(--ink);
+  background: var(--now);
+  border-radius: 3px;
+}
+.contents h2 {
+  margin-bottom: 0.3rem;
+  font: 1rem var(--hand);
+}
+.neighbours {
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-top: 3.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.neighbours [rel="prev"]::before {
+  content: "← ";
+}
+.neighbours [rel="next"] {
+  text-align: right;
+}
+.neighbours [rel="next"]::after {
+  content: " →";
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.3rem 2rem;
+  padding: 1.2rem 2rem 1.6rem;
+  border-top: 1px solid var(--line);
+  color: var(--soft);
+  font-size: 0.92rem;
+}
+.foot a {
+  color: inherit;
+}
+
+@media (max-width: 84rem) {
+  .book {
+    grid-template-columns: 16rem minmax(0, 47rem);
+  }
+  .contents {
+    display: none;
+  }
+}
+@media (max-width: 60rem) {
+  .bar {
+    padding: 0.6rem 1.25rem;
+  }
+  .bar nav {
+    order: 3;
+    flex-basis: 100%;
+    gap: 1.1rem;
+  }
+  .find {
+    margin-left: auto;
+  }
+  .find input {
+    width: 9.5rem;
+  }
+  /* The document first; all the others after it. */
+  .book {
+    display: flex;
+    flex-direction: column;
+    padding: 0 1.25rem;
+  }
+  .book > .prose {
+    padding: 1.8rem 0 2rem;
+  }
+  .shelf {
+    order: 2;
+    position: static;
+    align-self: stretch;
+    max-height: none;
+    padding: 1rem 0 2rem;
+    border-top: 1px solid var(--line);
+  }
+  .shelf a {
+    padding-block: 0.4rem;
+  }
+  .prose h1 {
+    font-size: 2rem;
+  }
+  .foot {
+    padding: 1.2rem 1.25rem;
+  }
+}
+@media (max-width: 40rem) {
+  .find kbd {
+    display: none;
+  }
+  .bar {
+    gap: 0.4rem 0.8rem;
+  }
+  /* As wide as the name and the theme leave it, whichever of the two words that says. */
+  .find {
+    flex: 1 1 5rem;
+  }
+  .find input {
+    width: 100%;
+    padding-right: 0.5rem;
+  }
+  .bar nav {
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+}
