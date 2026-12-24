@@ -35,22 +35,20 @@ describe("a diagram", () => {
     expect(text).not.toMatch(/<script|<img|<link|\son\w+=|url\((?!#)/);
   });
 
-  it.each([
-    "modules",
-    "calls",
-    "effects",
-    "class",
-  ])("of %s has a box for each node, apart from every other, and a line for each edge", (kind) => {
-    const { nodes, edges } = view(kind) as Graph;
-    const svg = graph({ nodes, edges }, link);
-    const all = boxes(svg);
-    expect(all.length).toBe(nodes.length);
-    expect(all.filter((a, i) => all.slice(i + 1).some((b) => overlap(a, b)))).toEqual([]);
-    expect(svg.split('class="line ').length - 1).toBe(
-      edges.filter((e) => nodes.some((n) => n.id === e.from) && nodes.some((n) => n.id === e.to)).length,
-    );
-    for (const n of nodes) expect(svg).toContain(`>${n.label}</text>`);
-  });
+  it.each(["modules", "calls", "effects", "class"])(
+    "of %s has a box for each node, apart from every other, and a line for each edge",
+    (kind) => {
+      const { nodes, edges } = view(kind) as Graph;
+      const svg = graph({ nodes, edges }, link);
+      const all = boxes(svg);
+      expect(all.length).toBe(nodes.length);
+      expect(all.filter((a, i) => all.slice(i + 1).some((b) => overlap(a, b)))).toEqual([]);
+      expect(svg.split('class="line ').length - 1).toBe(
+        edges.filter((e) => nodes.some((n) => n.id === e.from) && nodes.some((n) => n.id === e.to)).length,
+      );
+      for (const n of nodes) expect(svg).toContain(`>${n.label}</text>`);
+    },
+  );
 
   it("leads from a box to its declaration", () => {
     const { nodes, edges } = view("calls") as Graph;

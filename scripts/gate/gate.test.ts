@@ -481,6 +481,32 @@ describe("the workflows", () => {
         expect([label, glob, matching([glob], tree).length > 0]).toEqual([label, glob, true]);
   });
 
+  it("build the devcontainer on images named by what is in them", () => {
+    const from = [...readFileSync(join(ROOT, ".devcontainer/Dockerfile"), "utf8").matchAll(/^FROM (\S+)/gm)].map((m) => m[1] as string);
+    expect(from.length).toBeGreaterThan(0);
+    expect(from.filter((image) => !/:[^@]+@sha256:[0-9a-f]{64}$/.test(image))).toEqual([]);
+  });
+
+  it("have Dependabot look into every folder of our own tools, which hold one version of each", () => {
+    type Update = { "package-ecosystem": string; directories?: string[] };
+    const { updates } = Bun.YAML.parse(readFileSync(join(ROOT, ".github/dependabot.yml"), "utf8")) as { updates: Update[] };
+    const folders = matching(["*/bun.lock"], treeFiles()).map(dirname).sort();
+    expect(
+      updates
+        .find((u) => u["package-ecosystem"] === "bun")
+        ?.directories?.map((d) => d.slice(1))
+        .sort(),
+    ).toEqual(folders);
+    const versions = new Map<string, Set<string>>();
+    for (const folder of folders) {
+      const { devDependencies } = JSON.parse(readFileSync(join(ROOT, folder, "package.json"), "utf8")) as {
+        devDependencies: Record<string, string>;
+      };
+      for (const [name, version] of Object.entries(devDependencies)) versions.set(name, (versions.get(name) ?? new Set()).add(version));
+    }
+    expect([...versions].filter(([, of]) => of.size > 1).map(([name]) => name)).toEqual([]);
+  });
+
   it("install every tool a leg can ask for", () => {
     const tools = new Set(LEGS.flatMap((l) => l.tools));
     expect([...tools].filter((t) => !text.includes(`',${t},'`))).toEqual([]);

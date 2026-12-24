@@ -62,12 +62,13 @@ describe("the queries", () => {
   // Most stand in several places and are one file; the highlights have tests of their own.
   const files = new Set(queries.map((q) => realpathSync(join(EDITORS, q))));
 
-  it.each(
-    [...files].filter((f) => !f.endsWith("/highlights.scm")),
-  )("%s fits the grammar, and finds something in the texts of the repository", (query) => {
-    const found = [...captures(parsed, query).values()].flat();
-    expect(found.length).toBeGreaterThan(0);
-  });
+  it.each([...files].filter((f) => !f.endsWith("/highlights.scm")))(
+    "%s fits the grammar, and finds something in the texts of the repository",
+    (query) => {
+      const found = [...captures(parsed, query).values()].flat();
+      expect(found.length).toBeGreaterThan(0);
+    },
+  );
 });
 
 describe("what they say of a program", () => {
