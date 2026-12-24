@@ -86,6 +86,13 @@ fn tuple(n: Int) -> (Int, Text) = match (n mod 3, n > 4) {
 fn deep(n: Int) -> Int = if n == 0 then 0 else deep(n - 1) + 1;
 fn grown(n: Int) -> Tree = if n == 0 then Leaf else Node(grown(n - 1), n: n, right: Leaf);
 fn height(t: Tree) -> Int = match t { Leaf => 0; Node(l, _, r) => height(l).max(height(r)) + 1; }
+fn sunk(n: Int, t: Tree) -> Int = if n == 0 then 0 else sunk(n - 1, t: t) + 1;
+fn wood(n: Small, high: Int) -> Map[Small, Tree] = Map(n -> grown(high), n + 1 -> Leaf);
+fn felled(all: Map[Small, Tree], some: Set[Small]) -> Set[Small] = {
+  var left: Set[Small] = Set();
+  for no in all.keys { if not (no in some) and height(all[no] else Leaf) < 4 { left.insert(no + 1); } }
+  return left;
+}
 fn table(n: Int) -> Map[Int, Text] = Map(n -> "a", n + 1 -> "b");
 fn looks(m: Map[Int, Text], n: Int) -> Text = (m[n] else "nothing").trim();
 fn large(n: Int) -> Int = n * 1_000_000_000_000_000_000_000 * 1_000_000_000_000_000_000;
@@ -179,6 +186,12 @@ const CALLS: &[&str] = &[
     "tuple(3)",
     "deep(9)",
     "height(grown(4))",
+    "sunk(9, t: grown(7))",
+    "wood(3, high: 3)",
+    "wood(99, high: 1)",
+    "felled(wood(3, high: 5), some: Set(4))",
+    "felled(wood(3, high: 2), some: Set())",
+    "felled(wood(98, high: 2), some: Set(98))",
     "looks(table(4), n: 5)",
     "looks(table(4), n: 7)",
     "large(3)",
@@ -282,9 +295,10 @@ fn every_body_here_is_made_into_closures() {
         run(&codes, named(&p.prog, &format!("call_{i}")), STEPS, DEPTH);
         let known = codes.codes.as_ref().unwrap();
         let troubles = known.fns[named(&p.prog, &format!("call_{i}")).index()].troubles.get();
-        let ends_badly = ["bits(-1", "col: 98", "spots(60", "pair(7", "large(", "rows(99", "loose(100", "tight(5"]
-            .iter()
-            .any(|bad| call.contains(bad));
+        let ends_badly =
+            ["bits(-1", "col: 98", "spots(60", "pair(7", "large(", "rows(99", "loose(100", "tight(5", "wood(9"]
+                .iter()
+                .any(|bad| call.contains(bad));
         assert_eq!(troubles, u32::from(ends_badly), "{call}");
     }
     let known = codes.codes.as_ref().unwrap();

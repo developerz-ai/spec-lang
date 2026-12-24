@@ -12,9 +12,13 @@ use spec_lang_testing::{
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object, sha256};
 use spec_lang_world::Stopwatch;
+use spec_lang_world::parallel::each;
 use spec_lang_world::stack::with_stack;
 use std::collections::BTreeMap;
 use std::ops::Range;
+
+/// To look up so many checks takes about as long as to begin a thread.
+const LOT: usize = 16;
 
 /// Whether a run may lean on earlier ones. Without a cache every check runs and nothing is kept.
 #[derive(Debug)]
@@ -245,7 +249,7 @@ impl<'a> Runs<'a> {
     pub fn known(&mut self, check: Check) -> Option<CheckResult> {
         let (cache, key) = self.kept.place(check)?;
         let passed = self.passed(cache, check, &key)?;
-        (passed.tried == self.kept.open(cache, check).stamp()).then(|| self.kept.report(check, &passed.seen))?
+        self.kept.holds(cache, check, &passed)
     }
 
     /// Whether a kept case broke the check, of this program or of an earlier state of it.
@@ -274,8 +278,9 @@ impl<'a> Runs<'a> {
             hears(at, result);
         };
         let mut open = Vec::new();
-        for (at, check) in checks.iter().enumerate() {
-            match self.known(*check) {
+        let plain = each(checks, LOT, |check| self.kept.known(*check));
+        for ((at, check), plain) in checks.iter().enumerate().zip(plain) {
+            match plain.or_else(|| self.known(*check)) {
                 Some(result) => {
                     self.cost.cached += 1;
                     hears(at, result);
@@ -364,6 +369,17 @@ impl<'a> Runs<'a> {
 }
 
 impl<'a> Kept<'a> {
+    /// [`Runs::known`], where the pass was kept of all that the check reads.
+    fn known(&self, check: Check) -> Option<CheckResult> {
+        let (cache, key) = self.place(check)?;
+        self.holds(cache, check, &Passed::of(cache, &key)?)
+    }
+
+    /// What a pass says of the check, unless a case has been found since that it was not tried on.
+    fn holds(&self, cache: &Cache, check: Check, passed: &Passed) -> Option<CheckResult> {
+        (passed.tried == self.open(cache, check).stamp()).then(|| self.report(check, &passed.seen))?
+    }
+
     /// Keep what a run gave, where there is a place for it.
     fn keep_run(&self, check: Check, now: Judged) -> CheckResult {
         match self.place(check) {

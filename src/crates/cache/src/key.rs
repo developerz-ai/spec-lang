@@ -6,8 +6,19 @@ use spec_lang_ir::visit::{exprs_of, named_types, walk_expr};
 use spec_lang_ir::{DeclRef, ExprKind, InterpPart, Program, RuleKind, Ty, TypeDef};
 use spec_lang_testing::{Check, Config, Reads, Table};
 use spec_lang_wire::{Sha256, sha256};
-use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, OnceLock, PoisonError};
+
+/// The hash of `which`, worked out by `make` where nobody has yet. Two threads may both do so: it is the same one.
+fn once<K: Ord>(known: &Mutex<BTreeMap<K, Hash>>, which: K, make: impl FnOnce() -> Hash) -> Hash {
+    let all = || known.lock().unwrap_or_else(PoisonError::into_inner);
+    let there = all().get(&which).copied();
+    there.unwrap_or_else(|| {
+        let now = make();
+        all().insert(which, now);
+        now
+    })
+}
 
 /// The hash of all a check could read. Equal keys, equal results.
 pub type Key = Hash;
@@ -28,9 +39,11 @@ pub struct Keys<'a> {
     /// whoever uses them.
     begun: Sha256,
     /// Of each declaration, by its place in the index, all that counts where another one is checked.
-    of_decls: Vec<OnceCell<[Hash; 2]>>,
+    of_decls: Vec<OnceLock<[Hash; 2]>>,
     /// Of each declaration, all that a row of its table comes to: the same for every one of them.
-    of_rows: RefCell<BTreeMap<DeclRef, Hash>>,
+    of_rows: Mutex<BTreeMap<DeclRef, Hash>>,
+    /// Of each check, once it was asked for.
+    of_checks: Mutex<BTreeMap<Check, Key>>,
 }
 
 impl<'a> Keys<'a> {
@@ -43,13 +56,14 @@ impl<'a> Keys<'a> {
             begun.part(&library.hash);
         }
         begun.part(b"");
-        let of_decls = vec![OnceCell::new(); index.decls.len()];
-        Keys { p, index, config: *config, reads: Reads::of(p, config), begun, of_decls, of_rows: RefCell::default() }
+        let of_decls = vec![OnceLock::new(); index.decls.len()];
+        let (of_rows, of_checks) = (Mutex::default(), Mutex::default());
+        Keys { p, index, config: *config, reads: Reads::of(p, config), begun, of_decls, of_rows, of_checks }
     }
 
     /// The key of `check`.
     pub fn key(&self, check: Check) -> Key {
-        self.of_reads(check, &self.reads.by(check), true)
+        once(&self.of_checks, check, || self.of_reads(check, &self.reads.by(check), true))
     }
 
     /// Where the reading of `check` starts: itself, and what it draws on without a name.
@@ -105,12 +119,7 @@ impl<'a> Keys<'a> {
         if !matches!(check, Check::Row(..)) {
             return self.reached(check, roots);
         }
-        let known = self.of_rows.borrow().get(&check.decl()).copied();
-        known.unwrap_or_else(|| {
-            let now = self.reached(check, roots);
-            self.of_rows.borrow_mut().insert(check.decl(), now);
-            now
-        })
+        once(&self.of_rows, check.decl(), || self.reached(check, roots))
     }
 
     fn reached(&self, check: Check, roots: &BTreeSet<DeclRef>) -> Hash {

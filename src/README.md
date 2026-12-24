@@ -81,6 +81,8 @@ A check that failed runs every time. What broke it is tried first, whichever bui
 
 The results are files of the user's: in `$SPEC_LANG_CACHE`, else `spec-lang` in `$XDG_CACHE_HOME`, else in `~/.cache`. Nothing is written into a project. Any number of processes may share them, a damaged file is a result that is not there, and they are bounded: 256 directories of at most 64 files a kind, the oldest leaving first. What a target's toolchain built for `--on` is there too, one directory a project and target. Deleting all of it costs a run.
 
+What is left of a run in which nothing changed is reading, typing and hashing the program, and looking each check up. The hashing and the looking up, about half of it, are shared by the cores (`world::parallel::each`), whatever `--jobs` says. Measured on 2026-12-24 on a runner of GitHub with four threads of the processor, development build, medians of 30 runs by the clock, before that and after: sheet 92 and 77 ms, chess 56 and 45, platformer 49 and 40, todo-app 16 and 16. The instructions are the same to half a percent; the seconds of the processor grow by about a third. The binary as it is released takes 35 ms there for sheet, 22 for chess, 20 for platformer and 8 for todo-app; with a mistake planted in a rule of sheet `test --no-mends` tells the first red check after 38 ms, the median of three runs, and ends after 0.8 s.
+
 `crates/cache/tests/sound.rs` compares: it edits every program of the corpus and both POCs at random, step after step, and after each step the kept results must say what a run without them says, down to the digest of what a check saw.
 
 ### What no check notices

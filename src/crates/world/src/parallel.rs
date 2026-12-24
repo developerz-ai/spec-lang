@@ -10,6 +10,7 @@ use crate::digest::{Digest, Record};
 use crate::outcome::Weight;
 use crate::stack::{spawn, with_stack};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -91,6 +92,30 @@ pub fn spread(threads: usize, worker: impl Fn() + Sync) {
     if started == 0 {
         worker();
     }
+}
+
+/// What `of` gives for every item, in the items' order, on every core. A thread takes a lot of so many items at once, and
+/// where there is no more than one lot no thread is begun.
+pub fn each<T: Sync, U: Send>(items: &[T], lot: usize, of: impl Fn(&T) -> U + Sync) -> Vec<U> {
+    let lots: Vec<&[T]> = items.chunks(lot.max(1)).collect();
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    if cores.min(lots.len()) <= 1 {
+        return with_stack(|| items.iter().map(&of).collect());
+    }
+    let next = AtomicUsize::new(0);
+    let done: Mutex<Vec<(usize, Vec<U>)>> = Mutex::new(Vec::with_capacity(lots.len()));
+    spread(cores.min(lots.len()), || {
+        while let Some((at, items)) = {
+            let at = next.fetch_add(1, Ordering::Relaxed);
+            lots.get(at).map(|items| (at, items))
+        } {
+            let gave = items.iter().map(&of).collect();
+            done.lock().unwrap_or_else(PoisonError::into_inner).push((at, gave));
+        }
+    });
+    let mut done = done.into_inner().unwrap_or_else(PoisonError::into_inner);
+    done.sort_unstable_by_key(|(at, _)| *at);
+    done.into_iter().flat_map(|(_, gave)| gave).collect()
 }
 
 /// `worker` on so many threads at once, one at least, each with the deep stack; `hears` is told here, on this one, what
@@ -225,6 +250,15 @@ mod tests {
         assert!(ends(&search, 1, Some(Weight::Hole)), "every run up to the second has ended");
         let merged = search.merged();
         assert_eq!((merged.first, merged.tally), (Some((2, Weight::Failed)), 3));
+    }
+
+    #[test]
+    fn what_each_item_gives_stands_in_the_order_of_the_items() {
+        for lot in [0, 1, 7, 100, 101] {
+            let items: Vec<usize> = (0..100).collect();
+            assert_eq!(each(&items, lot, |i| i * 2), (0..100).map(|i| i * 2).collect::<Vec<_>>());
+            assert_eq!(each(&[], lot, |i: &usize| *i), Vec::<usize>::new());
+        }
     }
 
     #[test]

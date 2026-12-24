@@ -377,6 +377,7 @@ dependencies = [
  "spec-lang-ir",
  "spec-lang-syntax",
  "spec-lang-wire",
+ "spec-lang-world",
 ]
 
 [[package]]

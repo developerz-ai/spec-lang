@@ -10,10 +10,13 @@ use spec_lang_ir::{ClaimId, LabelSet, Ty, TypeDef};
 pub(super) enum Check {
     /// A whole number between these two.
     Whole(i128, i128),
-    /// What `Some` holds, each item, each part.
+    /// What `Some` holds, each item, each key and each value, each part.
     Option(Box<Check>),
     Items(Box<Check>),
+    Entries(Option<Box<Check>>, Option<Box<Check>>),
     Parts(Vec<Option<Check>>),
+    /// Of a type whose values can hold others of it: whether whoever compares, prints or drops this one has the depth.
+    Nested,
     /// What an alias stands for: it is asked one evaluation further inside.
     Inside(Box<Check>),
     /// The base first, `None` where there is nothing to ask of it. The claim is asked one evaluation further inside.
@@ -39,14 +42,13 @@ impl Check {
             },
             Ty::Option(t) => inside(t, Check::Option),
             Ty::List(t) => inside(t, Check::Items),
-            Ty::Set(t) => match inside(t, Check::Items) {
-                (None, more) => (None, more),
-                _ => tree(),
-            },
-            Ty::Map(k, t) => match (Check::of(m, k, labels), Check::of(m, t, labels)) {
-                ((None, keys), (None, items)) => (None, keys.max(items) + 1),
-                _ => tree(),
-            },
+            Ty::Set(t) => inside(t, Check::Items),
+            Ty::Map(k, t) => {
+                let ((keys, inside_keys), (values, inside_values)) = (Check::of(m, k, labels), Check::of(m, t, labels));
+                let asks = keys.is_some() || values.is_some();
+                let entries = asks.then(|| Check::Entries(keys.map(Box::new), values.map(Box::new)));
+                (entries, inside_keys.max(inside_values) + 1)
+            }
             Ty::Tuple(ts) => {
                 let (parts, more): (Vec<_>, Vec<_>) = ts.iter().map(|t| Check::of(m, t, labels)).unzip();
                 let more = more.into_iter().max().unwrap_or(0) + 1;
@@ -57,7 +59,7 @@ impl Check {
                 (Some(Check::Claim(base.map(Box::new), claim.id)), more + 1)
             }
             Ty::Named(t, args) if args.is_empty() => match &m.prog.ty(*t).def {
-                TypeDef::Record(_) | TypeDef::Sum(_) if !m.shapes.nests(*t) => (None, 1),
+                TypeDef::Record(_) | TypeDef::Sum(_) => (m.shapes.nests(*t).then_some(Check::Nested), 1),
                 TypeDef::Alias(inner) => match Check::of(m, inner, labels) {
                     (Some(Check::Whole(lo, hi)), more) => (Some(Check::Whole(lo, hi)), more + 1),
                     (check, more) => (check.map(|c| Check::Inside(Box::new(c))), more + 1),
@@ -83,6 +85,14 @@ impl Check {
             (Check::Whole(lo, hi), Value::Int(n)) => is_so(lo <= n && n <= hi),
             (Check::Option(check), Value::Variant(_, _, xs)) => xs.iter().try_for_each(|x| check.ask(it, x, level + 1)),
             (Check::Items(check), Value::List(xs)) => xs.iter().try_for_each(|x| check.ask(it, x, level + 1)),
+            (Check::Items(check), Value::Set(xs)) => xs.iter().try_for_each(|x| check.ask(it, x, level + 1)),
+            (Check::Entries(keys, values), Value::Map(m)) => {
+                if let Some(check) = keys {
+                    m.keys().try_for_each(|x| check.ask(it, x, level + 1))?;
+                }
+                values.iter().try_for_each(|check| m.values().try_for_each(|x| check.ask(it, x, level + 1)))
+            }
+            (Check::Nested, _) => is_so(it.depth_left.checked_sub(level + 1).is_some_and(|left| v.nests_within(left))),
             (Check::Parts(checks), Value::Tuple(xs)) => {
                 let parts = checks.iter().zip(xs.iter()).filter_map(|(check, x)| Some((check.as_ref()?, x)));
                 parts.into_iter().try_for_each(|(check, x)| check.ask(it, x, level + 1))
