@@ -145,6 +145,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `counts-past-a-word` | 9 | a count or an index wider than a machine's sizes: `take` and `drop` give what there is, `get`, `[i]`, `insert` and `remove` find nothing there, a shift leaves 0, below zero stops |
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
+| `contracts-asked-each-time` | 5 (3 fail) | `@pre` and `@post` of a `fn` that is called often: asked at the hundredth call as at the first, in a property, in a trace and in a fold |
 | `types-generics` | 7 | types and functions with type parameters, each used at several types: a tree, a pair, claims, defaults and an alias on a parameter, functions as arguments, writes inside a generic record |
 | `types-generics-claimed` | 16 (12 fail) | `Page[Score]` with `type Score = 0..=100`: the claim is asked at a write, of a state and of a local, inside it, under a key, of a value inside another, of one that is added to a list, under an alias, of an argument and where the value is built; a law draws a box, a chain and a pair from the claims of their arguments |
 | `types-generics-rows` | 27 | `@cases` of a generic `fn`: each row at the types of its own arguments, an empty list, a refusal, a default, two parameters, a type that holds itself |

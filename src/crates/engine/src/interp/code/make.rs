@@ -152,7 +152,7 @@ impl<'p> Maker<'p> {
     }
 
     pub(super) fn code(self, args: Vec<(usize, Check)>, body: Branch<Value>, result: Option<Check>) -> Code {
-        Code { args, body, result, size: self.size, need: self.need }
+        Code { args, pre: Vec::new(), body, result, post: (0, Vec::new()), size: self.size, need: self.need }
     }
 
     /// A place for a local that is bound here.

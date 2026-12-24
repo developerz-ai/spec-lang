@@ -4,7 +4,7 @@
 //!
 //! Nobody can tell. The closures know only how a body ends well, or with a failure of the language; the evaluation steps
 //! they spend and the depth they need are those of the tree ([`make::Maker`]). Whatever else happens, too few steps, too
-//! little depth, a number past 128 bits, a claim that does not hold, is [`Stop::Trouble`]: everything is put back as it
+//! little depth, a number past 128 bits, a claim or a contract that does not hold, is [`Stop::Trouble`]: everything is put back as it
 //! was, and the tree says what is wrong. A form that has no closure of its own is evaluated by the tree where it stands.
 
 mod check;
@@ -27,7 +27,7 @@ use crate::value::{Failure, Value};
 use check::Check;
 use make::{Branch, Maker};
 use spec_lang_ir::visit::walk_expr;
-use spec_lang_ir::{Body, ClaimId, Expr, ExprId, ExprKind, FnId, Name, PlaceRoot, Program};
+use spec_lang_ir::{Body, ClaimId, Contract, Expr, ExprId, ExprKind, FnId, Name, PlaceRoot, Program};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -60,8 +60,12 @@ fn ran<T>(gave: Halted<T>) -> Ran<T> {
 pub(crate) struct Code {
     /// What each argument is asked, by its place.
     args: Vec<(usize, Check)>,
+    /// Its `@pre`, each asked of the arguments.
+    pre: Vec<Branch<bool>>,
     body: Branch<Value>,
     result: Option<Check>,
+    /// Its `@post`, and the place that has the result for them.
+    post: (usize, Vec<Branch<bool>>),
     /// How many places its locals take, the arguments first.
     size: usize,
     /// The depth that all of it may take.
@@ -73,10 +77,22 @@ impl Code {
         for (slot, check) in &self.args {
             check.ask_slot(it, *slot, 0)?;
         }
+        kept(it, &self.pre)?;
         let gave = self.body.run(it)?;
         self.result.iter().try_for_each(|check| check.ask(it, &gave, 0))?;
+        let (slot, post) = &self.post;
+        if !post.is_empty() {
+            let at = it.base + slot;
+            it.slots[at] = gave.clone();
+            kept(it, post)?;
+        }
         Ok(gave)
     }
+}
+
+/// Of a condition that does not hold, or has no answer, the tree speaks.
+fn kept(it: &mut Interp<'_>, all: &[Branch<bool>]) -> Ran<()> {
+    all.iter().try_for_each(|c| if let Ok(true) = c.run(it) { Ok(()) } else { Err(Stop::Trouble) })
 }
 
 /// The closures of one thread, for all runs of a check.
@@ -166,20 +182,41 @@ impl Codes {
     }
 }
 
-/// `None` for a body that is no expression.
+/// `None` for a body that is no expression, and where a `@post` asks for what was there before.
 fn code_of(it: &Interp<'_>, f: FnId) -> Option<Code> {
     let d = it.prog.func(f);
     let Body::Define(e) = &d.body else { return None };
+    let mut asks_before = false;
+    let mut look = |x: &Expr| asks_before |= matches!(x.kind, ExprKind::Old(_));
+    d.post.iter().for_each(|c| walk_expr(it.prog, &c.cond, &mut look));
+    if asks_before {
+        return None;
+    }
     let mut maker = Maker::new(it);
     let mut args = Vec::new();
     for p in &d.params {
         let slot = maker.bind(p.name);
         args.extend(maker.check(&p.ty, it.labels.at(p.span)).map(|check| (slot, check)));
     }
+    let pre = conditions(&mut maker, &d.pre);
+    let scope = maker.scope();
     let body = maker.apart(|m| m.get(e));
+    maker.leave(scope);
     let result = d.result.as_ref().and_then(|ty| maker.check(ty, it.labels.at(d.info.name_span)));
-    let code = maker.code(args, body, result);
-    Some(code)
+    let gave = maker.bind(Name::new("result"));
+    let post = (gave, conditions(&mut maker, &d.post));
+    Some(Code { pre, post, ..maker.code(args, body, result) })
+}
+
+/// What one of them binds is gone with it.
+fn conditions<'p>(maker: &mut Maker<'p>, all: &'p [Contract]) -> Vec<Branch<bool>> {
+    let one = |c: &'p Contract| {
+        let scope = maker.scope();
+        let holds = maker.apart(|m| m.get(&c.cond));
+        maker.leave(scope);
+        holds
+    };
+    all.iter().map(one).collect()
 }
 
 /// `None` for an expression that does more than look, and for one that binds a local for whoever stands behind it or

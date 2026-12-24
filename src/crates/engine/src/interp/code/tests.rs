@@ -137,6 +137,14 @@ fn tight(n: Int) -> Few = {
   xs[0] = n;
   return xs;
 }
+@pre(n != 3 and n < few.sum() * 9, [n, 40].find(it > 10).is(Some(x)) and x mod 5 == 0)
+fn asked(n: Int) -> Int = { let x = n + 1; return x * 2; }
+@post(result > n and result.is(1..=60), result.clamp(0, 30) != 22)
+fn promised(n: Int) -> Int = { let x = n * 2; return x + 1; }
+@pre(mean([n]) < 5)
+fn unanswered(n: Int) -> Int = n;
+@pre(mean([]) < n)
+fn no_answer(n: Int) -> Int = n;
 "##;
 
 /// Calls, as they are written, each alone.
@@ -217,6 +225,17 @@ const CALLS: &[&str] = &[
     "loose(100)",
     "tight(1)",
     "tight(5)",
+    "asked(4)",
+    "asked(20) + asked(1)",
+    "asked(3)",
+    "asked(12)",
+    "asked(9999)",
+    "promised(4)",
+    "promised(-1)",
+    "promised(30)",
+    "promised(15) + promised(7)",
+    "unanswered(4)",
+    "no_answer(4)",
 ];
 
 fn program() -> Checked {
@@ -302,10 +321,25 @@ fn every_body_here_is_made_into_closures() {
         run(&codes, named(&p.prog, &format!("call_{i}")), STEPS, DEPTH);
         let known = codes.codes.as_ref().unwrap();
         let troubles = known.fns[named(&p.prog, &format!("call_{i}")).index()].troubles.get();
-        let ends_badly =
-            ["bits(-1", "col: 98", "spots(60", "pair(7", "large(", "rows(99", "loose(100", "tight(5", "wood(9"]
-                .iter()
-                .any(|bad| call.contains(bad));
+        let ends_badly = [
+            "bits(-1",
+            "col: 98",
+            "spots(60",
+            "pair(7",
+            "large(",
+            "rows(99",
+            "loose(100",
+            "tight(5",
+            "wood(9",
+            "asked(3",
+            "asked(12",
+            "asked(9999",
+            "promised(-1",
+            "promised(30",
+            "no_answer(",
+        ]
+        .iter()
+        .any(|bad| call.contains(bad));
         assert_eq!(troubles, u32::from(ends_badly), "{call}");
     }
     let known = codes.codes.as_ref().unwrap();
