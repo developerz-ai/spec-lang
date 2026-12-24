@@ -177,7 +177,9 @@ impl<'p> Walk<'_, 'p> {
         if let (None, Some(mend)) = (&one, &why.mend) {
             let (_, x) = *self.pass.of.get(&mend.ty)?;
             let field = self.fields_of(mend.ty).get(x as usize)?.to_string();
-            if mend.decl != self.decl || !p.info(self.decl).wrote(mend.at) {
+            let (Theirs::One(says) | Theirs::In(says)) = theirs else { return None };
+            // Behind a write to it the same text says something else, and the filter would leave the rows of another.
+            if mend.decl != self.decl || !p.info(self.decl).wrote(mend.at) || !self.is_as_it_was(says) {
                 return None;
             }
             let item = mend.asks.as_ref().map_or("it", |a| a.item.as_str());
@@ -196,6 +198,9 @@ impl<'p> Walk<'_, 'p> {
                 Some(_) => vec![Edit { span: mend.at, text: format!("{of} {is_theirs} and ") }],
             };
             return Some((does, edits));
+        }
+        if self.is_unasked {
+            return None;
         }
         let asks = format!("{} {is_theirs}", one?);
         let (info, access): (_, &[Guard]) = match self.decl {
@@ -218,6 +223,18 @@ impl<'p> Walk<'_, 'p> {
             }
             _ => (does, vec![Edit { span: Span { hi: at.lo, ..at }, text: format!("{asks} and ") }]),
         })
+    }
+
+    /// Whether nothing that `t`, a term of the world as the call begins, was read from has been written since.
+    fn is_as_it_was(&self, t: &Term) -> bool {
+        let (log, now) = (&self.stand.log, self.now());
+        let own = match t {
+            Term::Row(s, ..) | Term::Whole(s, _) => log.entries_at(*s, now) == 0,
+            Term::Field(of, ty, i, _) => !of.is_of_a_place() || log.field_at(*ty, *i, now) == 0,
+            Term::Call(f, ..) => self.as_of(*f) == 0,
+            Term::Param(_) | Term::Const(_) | Term::Local(_) | Term::Item => true,
+        };
+        own && t.parts().iter().all(|t| self.is_as_it_was(t))
     }
 
     /// `t` as this declaration would write it where a call begins.

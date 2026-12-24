@@ -126,11 +126,11 @@ law isolated(a: Trace[bill | unpaid], b: Trace[bill | unpaid], o: Id[Org]) =
 
 | Where a row goes | It is refused unless |
 |---|---|
-| the reply of what takes `by`, a page too, and whether it is refused | it is known to be of `by` |
+| the reply of what takes `by`, a page too, and whether it is refused: by a guard, by a contract or by a claim of a type | it is known to be of `by` |
 | the reply of what the outside may call and that takes no `by` | never: nobody knows who asks |
 | a field of another row with a `@tenant` | both are known to be of the same |
 | a parameter of an event or a task | the parameter is the row itself |
-| any other state, a handler, a `foreign` body, the error of a task | never: the place does not say whose it is |
+| any other state, a handler, a `foreign` body, the error of a task, an `@idempotent` key and what is kept under it | never: the place does not say whose it is |
 
 What is known comes from `@access`, `@guard`, `if`, `and`, the predicate of a filter, and the `fn`s they call. The filter that the `@access` of a state puts before a `fn` is no reason: the same line in a rule reads every row.
 

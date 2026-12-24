@@ -4,6 +4,7 @@ use super::body::Walk;
 use super::flow::{Flow, Val, Whose, Why};
 use super::term::{Fact, Facts, Term};
 use super::{Group, Holds};
+use crate::ty::erase;
 use spec_lang_ir::{DeclRef, Name, StateId, Subject, TypeDef, TypeId};
 use spec_lang_syntax::Span;
 use std::rc::Rc;
@@ -29,6 +30,17 @@ impl<'p> Walk<'_, 'p> {
             TypeDef::Record(fields) => fields.iter().map(|f| &f.name).collect(),
             _ => Vec::new(),
         }
+    }
+
+    /// `v` by the names that are known here.
+    pub(super) fn named(&self, mut v: Val) -> Val {
+        v.flow = self.settled(v.flow);
+        if let Some(rows) = &mut v.apart
+            && let Whose::One(t) = &rows.whose
+        {
+            rows.whose = self.stand.facts.whose(t);
+        }
+        v
     }
 
     pub(super) fn stepped(&mut self, mut v: Val, at: Span, how: &str) -> Val {
@@ -82,6 +94,12 @@ impl<'p> Walk<'_, 'p> {
         out
     }
 
+    /// Rows of anybody, of all that can stand in `s`.
+    pub(super) fn anybodys_in(&mut self, s: StateId, at: Span) -> Flow {
+        let ty = erase(self.pass.p, &self.pass.p.state(s).ty, &[]);
+        self.anybodys(self.pass.groups_in(&ty), at)
+    }
+
     /// What stands in `s` under `key`, read at `at`.
     pub(super) fn entry(&mut self, s: StateId, key: &Val, at: Span) -> Val {
         self.known.reads.insert(s);
@@ -107,12 +125,9 @@ impl<'p> Walk<'_, 'p> {
         let (own, mut out) = (v.all(), Flow::default());
         for subject in subjects {
             let args = [Val::default(), v.clone()].into_iter().take(1 + usize::from(subject.takes_row));
-            self.caught.push(Flow::default());
-            let hang = self.stand.hang.clone();
-            let says =
-                self.run_of(DeclRef::Fn(subject.f), args.map(Some).collect(), self.pass.p.state(s).info.name_span);
-            self.stand.hang = hang;
-            out.add(says.all().join(self.caught.pop().unwrap_or_default()));
+            let at = self.pass.p.state(s).info.name_span;
+            let (says, failed) = self.handled(|w| w.run_of(DeclRef::Fn(subject.f), args.map(Some).collect(), at));
+            out.add(says.all().join(failed));
         }
         out.each(|group, whose| own.rows().all(|(g, w, _)| (g, w) != (group, &whose)).then_some(whose))
     }

@@ -4,9 +4,10 @@ use super::Holds;
 use super::body::Walk;
 use super::branch::Writes;
 use super::flow::{Flow, Val, Whose, Why};
+use super::held::Change;
 use super::term::{Fact, Term};
 use super::{Group, caller::Theirs};
-use spec_lang_ir::{Expr, FlowDecl, Place, PlaceRoot, PlaceStep, StateId, TypeId};
+use spec_lang_ir::{FlowDecl, MutOp, Place, PlaceRoot, PlaceStep, StateId, TypeId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
 
@@ -65,6 +66,11 @@ impl<'p> Walk<'_, 'p> {
 
     /// `v` is assigned to `place`, or with `whole` false left in it by whoever it was lent to.
     pub(super) fn write(&mut self, place: &'p Place, v: Val, at: Span, whole: bool) {
+        self.keeps(place, &Change::To(&v));
+        self.store(place, v, at, whole);
+    }
+
+    fn store(&mut self, place: &'p Place, v: Val, at: Span, whole: bool) {
         let s = match &place.root {
             PlaceRoot::State(s) => *s,
             PlaceRoot::Local { name, .. } => {
@@ -147,10 +153,12 @@ impl<'p> Walk<'_, 'p> {
         self.changed(s, place);
     }
 
-    /// A member that changes `place`: `push`, `insert`, or `remove` of the entry under `gone`.
-    pub(super) fn mutate(&mut self, place: &'p Place, gone: Option<&'p Expr>, flow: Flow, at: Span) {
-        let one = match (&place.root, gone) {
-            (PlaceRoot::State(s), Some(key)) if place.path.is_empty() => Some((*s, key)),
+    /// A member that changes `place`: `push`, `insert` or `remove`, with `args`.
+    pub(super) fn mutate(&mut self, place: &'p Place, op: MutOp, args: &[Val], at: Span) {
+        self.keeps(place, &Change::By(op, args));
+        let flow = args.iter().fold(Flow::default(), |out, v| out.join(v.all()));
+        let one = match (&place.root, op, args) {
+            (PlaceRoot::State(s), MutOp::Remove, [key]) if place.path.is_empty() => Some((*s, key)),
             _ => None,
         };
         let rows = one.and_then(|(s, key)| match self.pass.states[s.index()] {
@@ -158,10 +166,9 @@ impl<'p> Walk<'_, 'p> {
             _ => None,
         });
         let Some((s, key, ty)) = rows else {
-            return self.write(place, Val::of(flow), at, false);
+            return self.store(place, Val::of(flow), at, false);
         };
-        let key = self.expr(key);
-        let old = self.at_place(s, Some(&key), at);
+        let old = self.at_place(s, Some(key), at);
         let Some((group, whose)) = self.tenant(&old, ty) else { return };
         let flow = flow.join(self.asked_of(s, &old));
         let what = format!("a row of the state `{}`", self.pass.p.state(s).info.name);
@@ -181,7 +188,7 @@ impl<'p> Walk<'_, 'p> {
         }
     }
 
-    fn keys(&mut self, place: &'p Place) -> Flow {
+    pub(super) fn keys(&mut self, place: &'p Place) -> Flow {
         let keys = place.path.iter().filter_map(|step| if let PlaceStep::Index(k) = step { Some(k) } else { None });
         self.all(keys)
     }

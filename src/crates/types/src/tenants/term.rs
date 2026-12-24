@@ -31,7 +31,7 @@ pub(super) enum Term {
 }
 
 impl Term {
-    fn parts(&self) -> &[Term] {
+    pub(super) fn parts(&self) -> &[Term] {
         match self {
             Term::Param(_) | Term::Const(_) | Term::Local(_) | Term::Item | Term::Whole(..) => &[],
             Term::Row(_, _, t) | Term::Field(t, ..) => std::slice::from_ref(&**t),

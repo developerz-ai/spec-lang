@@ -1,0 +1,66 @@
+// A value that is none of its type stops the run: where a row decides that, the caller is told of the row.
+type Few = Int where self < 3;
+type Low = 0..=9;
+type Box(few: Few);
+
+@tenant(owner)
+type Task(owner: Id[User], title: Text, rank: Low = 0);
+
+state tasks: Map[Int, Task];
+
+fn half(n: Few) -> Int = 0;
+
+fn how_many() -> Few = tasks.size;
+
+fn by_argument(by: Id[User]) -> Int = {
+  let n = half(tasks.size); //~ E-LABEL-FLOW
+  return 0;
+}
+
+// Nothing handles a broken claim: it is a mistake and no failure.
+fn by_argument_handled(by: Id[User]) -> Int = {
+  let n = half(tasks.size) else 0; //~ E-LABEL-FLOW
+  return 0;
+}
+
+fn by_result(by: Id[User]) -> Int = {
+  let n = how_many(); //~ E-LABEL-FLOW
+  return 0;
+}
+
+fn by_name(by: Id[User]) -> Int = {
+  let n: Few = tasks.size; //~ E-LABEL-FLOW
+  return 0;
+}
+
+fn by_field(by: Id[User]) -> Int = {
+  let box = Box(tasks.size); //~ E-LABEL-FLOW
+  return 0;
+}
+
+fn by_word(by: Id[User]) -> Int = {
+  let n = u8(tasks.size); //~ E-LABEL-FLOW
+  return 0;
+}
+
+@guard(id in tasks and tasks[id].owner != by else NotTheirs) //~ E-LABEL-FLOW
+rule not_mine(by: Id[User], id: Int) = {}
+
+@uses(tasks.write)
+rule by_write(by: Id[User]) = {
+  for id in tasks.keys { tasks[id].rank = tasks[id].rank + 1; } //~ E-LABEL-FLOW
+}
+
+// What was held to a type when it was written is one when it is read.
+fn is_high(rank: Low) -> Bool = rank > 5;
+
+fn high(by: Id[User]) -> List[Text] =
+  tasks.values.filter(is_high(it.rank)).filter(it.owner == by).map(it.title);
+
+fn mine(by: Id[User]) -> Few = tasks.values.filter(it.owner == by).size;
+
+@access(tasks[id].owner == by)
+@uses(tasks.write)
+rule raise(by: Id[User], id: Int) = {
+  tasks[id].rank = tasks[id].rank + 1;
+}

@@ -1,0 +1,16 @@
+// A claim on the whole of a state is asked at every write to it, and is made of everybody's rows.
+@tenant(owner)
+type Task(owner: Id[User], title: Text);
+
+state few: Map[Int, Task] where self.size < 100;
+state tasks: Map[Int, Task];
+
+@uses(few.write)
+rule add(by: Id[User], id: Int) = {
+  few[id] = Task(by, title: ""); //~ E-LABEL-FLOW
+}
+
+@uses(tasks.write)
+rule adds(by: Id[User], id: Int) = {
+  tasks[id] = Task(by, title: "");
+}

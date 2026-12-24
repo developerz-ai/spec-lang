@@ -1,0 +1,40 @@
+// What a call looks at before its body: the data of a refusal, the key of its runs, the entry that it names.
+type Full(rows: Int);
+
+@tenant(owner)
+type Task(owner: Id[User], title: Text, done: Bool = false);
+
+state tasks: Map[Int, Task];
+state is_open: Bool = true;
+
+@guard(is_open else Full(tasks.size)) //~ E-LABEL-FLOW
+rule add(by: Id[User]) = {}
+
+@guard(is_open else Full(tasks.values.filter(it.owner == by).size))
+rule adds(by: Id[User]) = {}
+
+@idempotent(tasks.size) //~ E-LABEL-FLOW
+rule once(by: Id[User]) = {}
+
+// A second call with the key fails where it is given something else, so what it is given is kept and told.
+@idempotent(id)
+rule note(id: Int, title: Text) = {}
+
+@access(true)
+rule notes(id: Int) = {
+  note(1, title: tasks[id].title else ""); //~ E-LABEL-FLOW
+}
+
+@idempotent((by, id))
+rule twice(by: Id[User], id: Int) = {}
+
+@uses(tasks[tasks.size].write) //~ E-LABEL-FLOW
+rule next(by: Id[User]) = {
+  tasks[tasks.size] = Task(by, title: ""); //~ E-LABEL-FLOW
+}
+
+@access(tasks[id].owner == by)
+@uses(tasks[id].write)
+rule finish(by: Id[User], id: Int) = {
+  tasks[id].done = true;
+}
