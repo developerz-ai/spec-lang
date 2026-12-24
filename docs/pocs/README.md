@@ -1,6 +1,6 @@
 # Proofs of concept
 
-> **Design.** 08 to 14 run, and so do 01 to 05, of 03 [the invites](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
+> **Design.** 08 to 15 run, and so do 01 to 05, of 03 [the invites](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
 
 | # | POC | Drives | Needs a backend |
 |---|---|---|---|
@@ -18,6 +18,7 @@
 | 12 | [consensus](../../pocs/consensus/README.md) | Raft: the network and the crashes as moves, the paper's guarantees as laws, known mistakes planted | yes, four |
 | 13 | [sheet](../../pocs/sheet/README.md) | a spreadsheet: a small language of its own, a graph recalculated in the right order, undo; laws against a plain second definition | yes, four |
 | 14 | [drone](../../pocs/drone/README.md) | a small aircraft in a wind: physics in units, a controller from `libs/control`, the laws an engineer asks for, each found by a planted mistake; the same bits in four languages, and the same flight by an independent program | yes, four |
+| 15 | [shop-api](../../pocs/shop-api/README.md) | a shop that listens: requests as calls, refusals as statuses, who may see what; four servers that answer as the engine does, attacked, crowded and killed | yes, four |
 
 Do them in order. Stop after any of them if its stop rule is met.
 

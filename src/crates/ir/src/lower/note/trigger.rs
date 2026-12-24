@@ -17,8 +17,8 @@ pub(super) const SPECS: &[NoteSpec] = &[
     NoteSpec {
         name: "on",
         takes: Takes::one("a trigger"),
-        on: &["rule", "task"],
-        means_on: &["rule", "task"],
+        on: &["rule", "task", "fn"],
+        means_on: &["rule", "task", "fn"],
         repeats: true,
     },
     NoteSpec {
@@ -43,6 +43,9 @@ pub(super) const SPECS: &[NoteSpec] = &[
         repeats: false,
     },
 ];
+
+/// What a trigger calls that does not say so itself.
+const CALLED: &[&str] = &["rule", "task"];
 
 impl Lowerer {
     /// `@idempotent(key)`: the key, over the parameters of the rule.
@@ -81,6 +84,7 @@ impl Lowerer {
                     let what = format!("an event is named alone: `@on({name})`");
                     return Err(IrError::error("E-NOTE-ARG", on.span, what).with_edit(on.span, name));
                 }
+                self.calls(decl, on, None)?;
                 out.push(Trigger::Event { event, span: on.span });
                 continue;
             }
@@ -89,6 +93,7 @@ impl Lowerer {
                 let what = format!("no trigger `{}`{hint}", self.prog.snippet(word.span));
                 return Err(IrError::error("E-NOTE-UNKNOWN", on.span, what));
             };
+            self.calls(decl, on, Some(note))?;
             let next = match self.prog.note(note).meaning {
                 Meaning::Data => None,
                 Meaning::Timer(next) => Some(next),
@@ -97,7 +102,8 @@ impl Lowerer {
                     return Err(IrError::error("E-NOTE-ARG", on.span, what));
                 }
             };
-            let word = self.note_use(NoteScope { module: m, decl: Some(decl) }, note, args, on.span)?;
+            let word =
+                self.note_use(NoteScope { module: m, decl: Some(decl), is_matched: true }, note, args, on.span)?;
             let timer = next.map(|next| timer_of(next, &word)).transpose()?;
             if timer.is_some() {
                 nothing_to_give(decl, on)?;
@@ -105,6 +111,22 @@ impl Lowerer {
             out.push(Trigger::Word { word, timer });
         }
         Ok(out)
+    }
+
+    /// Whether the trigger, an event where there is no `note`, may call a declaration of this kind: a rule or a task,
+    /// unless the note names others, `@allows(on, fn)`.
+    fn calls(&self, decl: &ast::Decl, on: &ast::Expr, note: Option<NoteId>) -> R<()> {
+        let named = note.into_iter().flat_map(|n| &self.prog.note(n).allows).map(String::as_str);
+        let named: Vec<&str> = named.filter(|place| *place != "on").collect();
+        let places = if named.is_empty() { CALLED } else { named.as_slice() };
+        let kind = decl.kind.dotted();
+        if places.contains(&kind.as_str()) {
+            return Ok(());
+        }
+        let places = places.iter().map(|p| format!("a `{p}`")).collect::<Vec<_>>().join(" or ");
+        let what = format!("`{}` calls {places}, and this is a `{kind}`", self.prog.snippet(on.span));
+        let d = IrError::error("E-NOTE-PLACE", on.span, what).with_expected(places, format!("a `{kind}`"));
+        Err(if kind == "fn" { d.with_note("a `fn` changes nothing, so it can only be asked") } else { d })
     }
 
     /// The event `word` names: one of this module, one bound by `use`, or `module.event`.

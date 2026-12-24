@@ -191,6 +191,7 @@ impl Collector<'_> {
                 let f = p.func(id);
                 self.params(&f.params);
                 f.result.iter().for_each(|t| self.ty(t));
+                f.triggers.iter().for_each(|t| self.trigger(t));
                 self.phase = Phase::Guard;
                 self.guards(&f.access);
                 self.contracts(&f.pre);

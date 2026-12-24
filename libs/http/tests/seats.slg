@@ -1,0 +1,58 @@
+// What a request calls is a rule or a `fn` like any other: a test calls it, and asks who somebody is.
+use http;
+
+type Seat = 1..=40;
+
+state seats: Map[Seat, Id[User]];
+state keys: Map[Text, Id[User]] = Map("k1" -> Id(1), "k2" -> Id(2));
+
+@why("whoever holds a key is its user")
+@on(http.bearer())
+@on(http.cookie("key"))
+fn who(key: Text) -> Option[Id[User]] = keys.get(key);
+
+@why("one seat, once")
+@on(http.post("/seats/{no}"))
+@access(true)
+@uses(seats[no].write)
+@guard(not (no in seats) else Taken)
+pub rule take(by: Id[User], no: Seat) = {
+  seats[no] = by;
+}
+
+@why("only whoever has a seat gives it back")
+@on(http.delete("/seats/{no}"))
+@access(seats[no] == by)
+@uses(seats[no].write)
+pub rule leave(by: Id[User], no: Seat) = {
+  seats.remove(no);
+}
+
+@why("the seats of whoever asks, from a row on")
+@on(http.get("/seats"))
+@access(true)
+pub fn mine(by: Id[User], from: Seat = 1) -> List[Seat] =
+  seats.keys.filter(it >= from and seats.get(it) == Some(by));
+
+@on(http.get("/seats/free"))
+pub fn free() -> Int = 40 - seats.size;
+
+const ana: Id[User] = Id(1);
+const bob: Id[User] = Id(2);
+
+test a_key_is_somebodys_or_nobodys = {
+  assert who("k1") == Some(ana) and who("k3") == none;
+}
+
+test a_seat_is_taken_once_and_given_back_by_its_owner = {
+  take(ana, no: 3);
+  take(bob, no: 3) -> fail Taken;
+  leave(bob, no: 3) -> fail NotFound;
+  assert mine(ana) == [3] and mine(ana, from: 4) == [] and mine(bob) == [];
+  leave(ana, no: 3);
+  assert free() == 40;
+}
+
+law nobody_loses_a_seat_to_another(t: Trace[take | leave], no: Seat) =
+  t.steps.all(s => no in s.before.seats and no in s.after.seats implies
+    s.after.seats[no] == s.before.seats[no]);

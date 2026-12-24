@@ -16,12 +16,12 @@ void Sender::stay() {
   stays_ = true;
   if (!app_.path) return;
   auto place = acquire(*app_.path + ".out.lock", LockMode::Exclusive);
-  if (!place) throw Ended{store_failure(place.error(), *app_.path)};
+  if (!place) throw Unstored{place.error()};
   place_ = *std::move(place);
 }
 
-Left Sender::turn(Request* request) {
-  return turns_.take(request, [&](const Left& left) {
+Left Sender::turn(const std::vector<Request*>& requests) {
+  return turns_.take(requests, [&](const Left& left) {
     if (!app_.path || place_ || left.lines.empty()) return;
     if (auto place = acquire(*app_.path + ".out.lock", LockMode::Exclusive, std::chrono::milliseconds{0})) {
       place_ = *std::move(place);
@@ -45,9 +45,9 @@ std::vector<std::string> Sender::sent(std::size_t count) {
         // Under the store's lock: whoever leaves a line after this finds the place free.
         if (left.lines.empty() && !stays_) place_.reset();
       }).lines;
-    } catch (const Contended&) {
+    } catch (const Unstored& unstored) {
       // They were sent, so they have to go, however long others are at the store.
-      continue;
+      if (unstored.error != StoreError::Contended) throw;
     }
   }
 }

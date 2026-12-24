@@ -8,15 +8,17 @@ use crate::dty::conform_fn;
 use crate::expr::int_lit;
 use crate::names::{bare, ident};
 use spec_lang_emit::model::{
-    AppModel, Callable, CallableIndex, FieldShape, ParamShape, Shape, StateShape, TypeIndex, Waits,
+    Answers, AppModel, Asked, Callable, CallableIndex, ErrorAnswer, FieldShape, ParamShape, Shape, StateShape,
+    TypeIndex, TypeShape, Waits,
 };
 use spec_lang_emit::names::snake;
 use spec_lang_emit::{Runtime, Runtimes};
-use spec_lang_ir::{HandlerId, TypeId};
+use spec_lang_ir::{HandlerId, TypeId, dim_text};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
+use spec_lang_lir::program::StateRole;
 use spec_lang_lir::{Extern, LTy};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A call into a library's adapter: the statement that binds its reply, and the reply as an `R` of the result's type.
 pub struct Given {
@@ -37,17 +39,22 @@ pub fn extern_call(fx: &mut Fx<'_, '_>, x: &Extern, result: &LTy, params: &[Stri
     }
 }
 
+const MODULE: &str = "mod.rs";
+
 /// `src/libs/mod.rs`: the runtimes, and under the name of a role one requires the one that fills it.
 pub fn libs_file(libs: &Runtimes, waits: bool) -> String {
     let mut out: Vec<String> = libs.all().map(|l| format!("pub mod {};", ident(&l.library))).collect();
-    for (l, dir) in libs.all().filter_map(|l| Some((l, l.get("waits")?))).filter(|_| waits) {
+    for l in libs.all().filter(|_| waits) {
         let library = ident(&l.library);
-        out.push(format!(
-            "\n/// What of `{}` only an app has in which something waits.\n#[path = \"{}/{dir}/mod.rs\"]\npub mod {};",
-            l.library,
-            bare(&library),
-            waiting(&library)
-        ));
+        let file = l.of_waits(MODULE).filter(|file| file != MODULE);
+        out.extend(file.map(|file| {
+            format!(
+                "\n/// What of `{}` only an app has in which something waits.\n#[path = \"{}/{file}\"]\npub mod {};",
+                l.library,
+                bare(&library),
+                waiting(&library)
+            )
+        }));
     }
     let mut roles: BTreeMap<&str, &Runtime> = BTreeMap::new();
     for role in libs.all().flat_map(|l| l.all("requires")) {
@@ -75,8 +82,9 @@ fn waiting(library: &str) -> String {
 pub fn run(runner: &Runtime, waits: bool) -> String {
     let library = ident(&runner.library);
     if waits {
-        let main = format!("program::libs::{}::main", waiting(&library));
-        return format!("{main}(&program::manifest::APP, &program::manifest::WAITS)");
+        // All of a runtime for apps that stay is in its own module.
+        let module = if runner.of_waits(MODULE).is_some_and(|f| f != MODULE) { waiting(&library) } else { library };
+        return format!("program::libs::{module}::main(&program::manifest::APP, &program::manifest::WAITS)");
     }
     format!("program::libs::{library}::main(&program::manifest::APP)")
 }
@@ -144,10 +152,11 @@ fn ty_items(cx: &mut Cx<'_>, app: &AppModel) -> Vec<String> {
             None => "None".into(),
         };
         out.push(format!(
-            "{}pub static {}: Ty = Ty {{ name: {:?}, shape: {}, range: {range}, admits: |d| rt::data::admits::<{rust}>(d, {check}) }};",
+            "{}pub static {}: Ty = Ty {{ name: {:?}, wanted: {:?}, shape: {}, range: {range}, admits: |d| rt::data::admits::<{rust}>(d, {check}) }};",
             doc(&format!("`{}`.", t.shown)),
             ty_name(app, i),
             t.shown,
+            t.wanted,
             shape_text(app, &t.shape)
         ));
     }
@@ -248,7 +257,7 @@ fn world_items(cx: &Cx<'_>, app: &AppModel) -> [String; 2] {
     let to: Vec<String> = fields.iter().map(|(f, key)| format!("({key:?}, w.{f}.to_data())")).collect();
     let mut from: Vec<String> =
         fields.iter().map(|(f, key)| format!("{f}: AsData::from_data(d.field({key:?})?)?")).collect();
-    if fields.len() < cx.lir.states.len() {
+    if fields.len() < cx.lir.states.iter().filter(|s| s.role != StateRole::Kernel).count() {
         from.push("..w".into());
     }
     let to = format!("Data::Record(vec![{}])", to.join(", "));
@@ -328,6 +337,7 @@ fn call_item(cx: &Cx<'_>, app: &AppModel, c: &Callable, name: &str) -> String {
 fn has_data(t: &LTy, known: &BTreeMap<TypeId, String>) -> bool {
     match t {
         LTy::Unit | LTy::Bool | LTy::Int | LTy::Text | LTy::Time | LTy::Date | LTy::Url => true,
+        LTy::Id(_) | LTy::Word(_) | LTy::Token | LTy::Decimal { .. } => true,
         LTy::Named(id) => known.contains_key(id),
         LTy::Option(x) | LTy::List(x) | LTy::Set(x) => has_data(x, known),
         LTy::Map(k, v) => has_data(k, known) && has_data(v, known),
@@ -392,6 +402,52 @@ fn waits_items(cx: &Cx<'_>, app: &AppModel, w: &Waits) -> [String; 3] {
     ]
 }
 
+/// What somebody outside can be told of the app.
+fn answers_item(cx: &Cx<'_>, app: &AppModel, answers: &Answers) -> String {
+    let texts = |all: &mut dyn Iterator<Item = &String>| slice(all.map(|t| format!("{t:?}")));
+    let error = |e: &ErrorAnswer| {
+        let datum = |(i, f): (usize, &FieldShape)| {
+            let ty = cx.ty(&cx.lty(&app.types[f.ty].declared), None);
+            format!("f.datum::<{ty}>({i})?.to_data()")
+        };
+        let data = e.data.iter().enumerate().map(datum).collect::<Vec<_>>().join(", ");
+        let failure = if data.is_empty() { "_" } else { "f" };
+        format!(
+            "ErrorInfo {{ name: {:?}, status: {:?}, fields: {}, schema: {:?}, data: |{failure}| Some(vec![{data}]) }}",
+            e.name,
+            e.status,
+            fields_text(app, &e.data),
+            e.schema
+        )
+    };
+    let call = |(name, c): (&String, &Asked)| {
+        let (fails, params) = (texts(&mut c.fails.iter()), texts(&mut c.params.iter()));
+        format!("Asked {{ qualified: {name:?}, fails: {fails}, params: {params}, result: {:?} }}", c.result)
+    };
+    format!(
+        "/// What somebody outside can be told of the app.\npub static ANSWERS: Answers = Answers {{ errors: {}, calls: {}, schemas: {:?} }};",
+        slice(answers.errors.iter().map(error)),
+        slice(answers.calls.iter().map(call)),
+        answers.schemas
+    )
+}
+
+/// An amount in the one currency of its type, written as in a literal: `19.99USD`.
+fn money_items(cx: &Cx<'_>, app: &AppModel) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let one = |t: &TypeShape| {
+        let LTy::Qty(of, unit) = cx.lty(&t.declared) else { return None };
+        let LTy::Decimal { scale } = *of else { return None };
+        let (path, code) = (cx.ty(&cx.lty(&t.declared), None), dim_text(&unit));
+        let to = format!("Data::Text(format!(\"{{}}{code}\", rt::decimal::text(self.0, {scale})))");
+        let from = format!(
+            "if let Data::Text(t) = d {{ rt::decimal::read(t.strip_suffix({code:?})?, {scale}).map(Self) }} else {{ None }}"
+        );
+        seen.insert(path.clone()).then(|| as_data(&path, &to, &from))
+    };
+    app.types.iter().filter_map(one).collect()
+}
+
 /// `src/manifest.rs`.
 pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
     let mut items = Vec::new();
@@ -405,9 +461,10 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
     let (rule_calls, fn_calls) = (calls(cx, &app.rules, "call"), calls(cx, &app.fns, "fn"));
     let rules = app.rules.iter().zip(rule_calls).map(|(r, call)| {
         format!(
-            "Rule {{ name: {:?}, qualified: {:?}, params: {}, result: {}, triggers: {}, uses: {}, writes: {}, call: {call} }}",
+            "Rule {{ name: {:?}, qualified: {:?}, why: {:?}, params: {}, result: {}, triggers: {}, uses: {}, writes: {}, call: {call} }}",
             r.info.name,
             r.info.qualified,
+            r.info.why,
             params_text(app, &r.params),
             ty_ref(app, r.result),
             slice(r.triggers.iter().map(note_text)),
@@ -417,12 +474,13 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
     });
     let fns = app.fns.iter().zip(fn_calls).map(|(f, call)| {
         format!(
-            "Func {{ name: {:?}, qualified: {:?}, why: {:?}, params: {}, result: {}, call: {call} }}",
+            "Func {{ name: {:?}, qualified: {:?}, why: {:?}, params: {}, result: {}, triggers: {}, call: {call} }}",
             f.info.name,
             f.info.qualified,
             f.info.why,
             params_text(app, &f.params),
-            ty_ref(app, f.result)
+            ty_ref(app, f.result),
+            slice(f.triggers.iter().map(note_text))
         )
     });
     let externs = app.externs.iter().map(|x| {
@@ -439,7 +497,7 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
     let as_data = as_data_items(cx, app);
     let written = |t: &Option<String>| t.as_ref().map_or("None".into(), |t| format!("Some({t:?})"));
     let table = format!(
-        "/// The app `{}`: what its libraries' runtimes read.\npub static APP: App<Machine> = App {{ name: {:?}, qualified: {:?}, module: {:?}, target: {}, shape: {}, notes: {}, params: {}, rules: {}, fns: {}, externs: {}, states: {}, reads: {}, world_data, data_world }};",
+        "/// The app `{}`: what its libraries' runtimes read.\npub static APP: App<Machine> = App {{ name: {:?}, qualified: {:?}, module: {:?}, target: {}, shape: {}, notes: {}, params: {}, rules: {}, fns: {}, externs: {}, states: {}, reads: {}, answers: {}, world_data, data_world }};",
         app.qualified,
         app.name,
         app.qualified,
@@ -452,13 +510,18 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
         slice(fns),
         slice(externs),
         states_text(app, &app.states),
-        slice(reads(cx, &as_data))
+        slice(reads(cx, &as_data)),
+        if app.answers.is_some() { "Some(&ANSWERS)" } else { "None" }
     );
     items.extend(as_data.into_values());
+    items.extend(money_items(cx, app));
     items.extend(world_items(cx, app));
     items.push(table);
     if let Some(w) = &app.waits {
         items.extend(waits_items(cx, app, w));
+    }
+    if let Some(answers) = &app.answers {
+        items.push(answers_item(cx, app, answers));
     }
     items.extend(ty_items(cx, app));
     items.join("\n\n")

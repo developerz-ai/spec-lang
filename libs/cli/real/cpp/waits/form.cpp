@@ -162,7 +162,7 @@ std::string dump(const App& app, Held& held) {
   try {
     return write(app, held, layout(app.waits.states));
   } catch (const Full&) {
-    throw Ended{store_failure(StoreError::Full, *app.path)};
+    throw Unstored{StoreError::Full};
   }
 }
 
@@ -186,9 +186,10 @@ std::optional<std::string> beside(const App& app, Held& held) {
 
 void load(const App& app, Held& held, const std::string& bytes) {
   const std::string& path = *app.path;
-  const auto json = rt::unicode::is_well_formed(bytes) ? read_json(bytes) : std::nullopt;
   try {
-    if (json) return read(app, held, *json);
+    if (rt::unicode::is_well_formed(bytes)) {
+      if (const auto json = read_json(bytes)) return read(app, held, *json);
+    }
   } catch (const OtherStates& other) {
     throw Ended{failure("store " + path + ": unreadable: " + other.why, kStore)};
   } catch (const OtherVersion& other) {
@@ -197,7 +198,7 @@ void load(const App& app, Held& held, const std::string& bytes) {
   } catch (const rt::Failure&) {
   } catch (const rt::Stop&) {
   }
-  throw Ended{store_failure(StoreError::Unreadable, path)};
+  throw Unstored{StoreError::Unreadable};
 }
 
 }  // namespace lib::cli::waits

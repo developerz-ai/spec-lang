@@ -43,10 +43,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     }
     for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| !r.is_generic()) {
         let mut args = callable(&mut fx, &r.info, &r.params)?;
-        if !r.triggers.is_empty() {
-            let notes: Vec<String> = r.triggers.iter().map(note).collect();
-            args.push(format!("triggers: {}", code::list("", "[", &notes, "]")));
-        }
+        args.extend(triggers(&r.triggers));
         // How a trace shows the reply, where the value does not say it.
         args.extend(fx.shown_as(&r.result).map(|t| format!("result: {}", thunk(&t))));
         args.extend(why(&r.info));
@@ -68,6 +65,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
         if let Some(t) = &f.result_check {
             args.push(format!("result: {}", thunk(&fx.dty(t)?)));
         }
+        args.extend(triggers(&f.triggers));
         args.extend(why(&f.info));
         args.extend(foreign(&f.body));
         entries.push(code::call("p.fn", &args).s);
@@ -128,6 +126,12 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     out.push_str("\n# Every state, rule, fn, law, handler and app of the program, by name.\n");
     out.push_str(&format!("PROGRAM = Spec::Program.new do |p|\n{}\nend\n", code::indent_lines(&entries)));
     Ok(out)
+}
+
+/// `triggers: [p.note("http", "http.get", path: "/orders")]`.
+fn triggers(all: &[Note]) -> Option<String> {
+    let notes: Vec<String> = all.iter().map(note).collect();
+    (!notes.is_empty()).then(|| format!("triggers: {}", code::list("", "[", &notes, "]")))
 }
 
 /// `extern: "raylib#DrawCube"` for a foreign body.

@@ -1,0 +1,11 @@
+// What a `get` asks is asked again by whoever likes: only a `fn` is sure to change nothing.
+use http;
+
+state seen: Int = 0;
+
+@on(http.get("/seen")) //~ E-NOTE-PLACE
+@uses(seen.write)
+pub rule look() -> Int = {
+  seen = seen + 1;
+  return seen;
+}

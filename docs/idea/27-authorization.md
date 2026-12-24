@@ -102,6 +102,10 @@ They compose: access decides at run time who may do what with a row, and tenancy
 
 `@edge(Published -> Archived, via: archive, by: admin)` adds `admin(by)` to what `archive` requires **for that move**. The source state picks the edge. If one rule can make several moves from the same state with different `by`, the edge is not determined at entry and the compiler reports `E-OPEN`. Where the parameters do not say which place moves, or the body may not come to the write, `by` is asked at the write, of the record as it was. Failing an edge's `by` is `Forbidden`, not `NotFound`: the caller already passed the rule's `@access`, so existence is known to them.
 
+## Who the caller is
+
+The language does not say how somebody proves who they are; a server asks the program. In [`libs/http`](../../libs/http/README.md#who-asks) that is a `fn` with `@on(http.bearer())`, `http.cookie(..)` or `http.header(..)`: it is given a key and gives an `Option[Id[User]]`, and `none` is told as nobody. No request can say `by` itself, and an app that takes one and names no such `fn` is refused when it is built.
+
 ## Callers that are not people
 
 | Caller | Model |

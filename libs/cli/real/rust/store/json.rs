@@ -3,6 +3,7 @@
 
 use crate::rt::Int;
 use crate::rt::data::{Data, Shape, Ty};
+use std::collections::HashSet;
 
 /// The largest integer the store carries: 2^53.
 pub const LIMIT: Int = 1 << 53;
@@ -21,9 +22,18 @@ pub enum Json {
     Object(Vec<(String, Json)>),
 }
 
+/// What is wrong with a text that is no document: it is none of JSON, one object has a key twice, or it nests too deep.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Problem {
+    Syntax,
+    Duplicate,
+    Deep,
+}
+
 struct Reader<'a> {
     text: &'a [u8],
     at: usize,
+    problem: Problem,
 }
 
 impl Reader<'_> {
@@ -48,6 +58,7 @@ impl Reader<'_> {
 
     fn value(&mut self, depth: usize) -> Option<Json> {
         if depth > MAX_DEPTH {
+            self.problem = Problem::Deep;
             return None;
         }
         self.white();
@@ -75,13 +86,18 @@ impl Reader<'_> {
             b'{' => {
                 self.at += 1;
                 let mut members: Vec<(String, Json)> = Vec::new();
+                let mut keys = HashSet::new();
                 if self.eat(b'}') {
                     return Some(Json::Object(members));
                 }
                 loop {
                     self.white();
                     let key = self.string()?;
-                    if members.iter().any(|(k, _)| *k == key) || !self.eat(b':') {
+                    if !keys.insert(key.clone()) {
+                        self.problem = Problem::Duplicate;
+                        return None;
+                    }
+                    if !self.eat(b':') {
                         return None;
                     }
                     members.push((key, self.value(depth + 1)?));
@@ -203,11 +219,11 @@ impl Reader<'_> {
 pub type Members = [(String, Json)];
 
 /// The whole of a document.
-pub fn parse(bytes: &[u8]) -> Option<Json> {
-    let mut r = Reader { text: bytes, at: 0 };
-    let v = r.value(0)?;
+pub fn parse(bytes: &[u8]) -> Result<Json, Problem> {
+    let mut r = Reader { text: bytes, at: 0, problem: Problem::Syntax };
+    let v = r.value(0).ok_or(r.problem)?;
     r.white();
-    (r.at == bytes.len()).then_some(v)
+    if r.at == bytes.len() { Ok(v) } else { Err(Problem::Syntax) }
 }
 
 impl Json {
@@ -225,76 +241,159 @@ fn whole(text: &str) -> Option<Int> {
     text.parse().ok().filter(|n: &Int| n.to_string() == text)
 }
 
-fn int(literal: &str) -> Option<Int> {
-    // With a fraction or an exponent it does not parse.
-    let n: Int = literal.parse().ok()?;
-    (n.abs() <= LIMIT).then_some(n)
+/// Why JSON is no value of a type, and at which part of what was read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unfit {
+    pub why: String,
+    pub at: String,
+}
+
+/// How a value is read, and where it stands in what was read: `lines[2].sku`.
+#[derive(Clone, Debug)]
+pub struct Reading {
+    at: String,
+    /// From somebody who asks: what it claims is checked where it stands, and an `Option` that is left out is `none`. A
+    /// store has every field, and its states are checked whole.
+    is_asked: bool,
+}
+
+impl Reading {
+    /// Of a parameter that somebody outside says.
+    pub fn asked(name: &str) -> Self {
+        Reading { at: name.to_string(), is_asked: true }
+    }
+
+    fn under(&self, name: &str) -> Self {
+        let at = if self.at.is_empty() { name.to_string() } else { format!("{}.{name}", self.at) };
+        Reading { at, ..*self }
+    }
+
+    fn item(&self, i: usize) -> Self {
+        Reading { at: format!("{}[{i}]", self.at), ..*self }
+    }
+
+    pub fn unfit(&self, why: impl Into<String>) -> Unfit {
+        Unfit { why: why.into(), at: self.at.clone() }
+    }
+
+    fn not_a(&self, ty: &Ty) -> Unfit {
+        self.unfit(format!("expected {}", ty.wanted))
+    }
+}
+
+/// The value of `ty` that a store holds as this.
+pub fn decode(v: &Json, ty: &'static Ty) -> Option<Data> {
+    read(v, ty, &Reading { at: String::new(), is_asked: false }).ok()
 }
 
 /// The value of `ty` that it is written as.
-pub fn decode(v: &Json, ty: &'static Ty) -> Option<Data> {
-    let d = match (&ty.shape, v) {
+pub fn read(v: &Json, ty: &'static Ty, from: &Reading) -> Result<Data, Unfit> {
+    let d = value(v, ty, from)?;
+    if from.is_asked && !(ty.admits)(&d) { Err(from.not_a(ty)) } else { Ok(d) }
+}
+
+fn value(v: &Json, ty: &'static Ty, from: &Reading) -> Result<Data, Unfit> {
+    let no = || from.not_a(ty);
+    let items = |xs: &[Json], t: &'static Ty| -> Result<Vec<Data>, Unfit> {
+        xs.iter().enumerate().map(|(i, x)| read(x, t, &from.item(i))).collect()
+    };
+    Ok(match (&ty.shape, v) {
         (Shape::Unit, Json::Null) => Data::Unit,
         (Shape::Bool, Json::Bool(b)) => Data::Bool(*b),
-        (Shape::Int, Json::Number(n)) => Data::Int(int(n)?),
+        (Shape::Int, Json::Number(n)) => {
+            // One with a fraction or an exponent is none.
+            if n.contains(['.', 'e', 'E']) {
+                return Err(no());
+            }
+            let whole = n.parse().ok().filter(|n: &Int| n.abs() <= LIMIT);
+            Data::Int(whole.ok_or_else(|| from.unfit("an integer beyond 2^53"))?)
+        }
         (Shape::Text, Json::Text(t)) => Data::Text(t.clone()),
-        (Shape::Time(_), Json::Text(t)) => Data::Time(whole(t)?),
+        (Shape::Time(_), Json::Text(t)) => Data::Time(whole(t).ok_or_else(no)?),
         (Shape::Option(_), Json::Null) => Data::None,
         (Shape::Option(t), Json::Object(members)) if nullable(t) => match members.as_slice() {
-            [(some, v)] if some == SOME => Data::Some(Box::new(decode(v, t)?)),
-            _ => return None,
+            [(some, v)] if some == SOME => Data::Some(Box::new(read(v, t, from)?)),
+            _ => return Err(no()),
         },
-        (Shape::Option(t), v) if !nullable(t) => Data::Some(Box::new(decode(v, t)?)),
-        (Shape::List(t), Json::Array(xs)) => Data::List(xs.iter().map(|x| decode(x, t)).collect::<Option<_>>()?),
-        (Shape::Set(t), Json::Array(xs)) => Data::Set(xs.iter().map(|x| decode(x, t)).collect::<Option<_>>()?),
+        (Shape::Option(t), v) if !nullable(t) => Data::Some(Box::new(read(v, t, from)?)),
+        (Shape::List(t), Json::Array(xs)) => Data::List(items(xs, t)?),
+        (Shape::Set(t), Json::Array(xs)) => {
+            let all = items(xs, t)?;
+            if from.is_asked && !is_each_once(all.iter(), t) {
+                return Err(from.unfit("an element twice"));
+            }
+            Data::Set(all)
+        }
         (Shape::Tuple(ts), Json::Array(xs)) if ts.len() == xs.len() => {
-            Data::Tuple(ts.iter().zip(xs).map(|(t, x)| decode(x, t)).collect::<Option<_>>()?)
+            let each = ts.iter().zip(xs).enumerate();
+            Data::Tuple(each.map(|(i, (t, x))| read(x, t, &from.item(i))).collect::<Result<_, _>>()?)
         }
-        (Shape::Map(k, val), Json::Array(xs)) => {
-            let entry = |x: &Json| match x {
-                Json::Array(kv) if kv.len() == 2 => Some((decode(&kv[0], k)?, decode(&kv[1], val)?)),
-                Json::Object(_) => {
-                    let d = decode(x, val)?;
-                    Some((d.field(key_field(k, val)?)?.clone(), d))
-                }
-                _ => None,
-            };
-            Data::Map(xs.iter().map(entry).collect::<Option<_>>()?)
+        (Shape::Map(k, val), Json::Array(xs)) => map(k, val, xs, from)?,
+        (Shape::Record(fields), Json::Object(members)) => Data::Record(record(fields, members, from)?),
+        (Shape::Sum(variants), Json::Text(name)) => match variants.iter().find(|(n, _)| n == name) {
+            Some((n, [])) => Data::Variant(n, Vec::new()),
+            _ => return Err(no()),
+        },
+        (Shape::Sum(variants), Json::Object(members)) => {
+            let [(name, Json::Object(inner))] = members.as_slice() else { return Err(no()) };
+            let of = variants.iter().find(|(n, fields)| n == name && !fields.is_empty());
+            let (n, fields) = of.ok_or_else(no)?;
+            Data::Variant(n, record(fields, inner, &from.under(name))?)
         }
-        (Shape::Record(fields), Json::Object(members)) => {
-            if members.len() != fields.len() {
-                return None;
+        _ => return Err(no()),
+    })
+}
+
+fn record(
+    fields: &'static [(&'static str, &'static Ty)],
+    members: &Members,
+    from: &Reading,
+) -> Result<Vec<(&'static str, Data)>, Unfit> {
+    if let Some((name, _)) = members.iter().find(|(k, _)| fields.iter().all(|(name, _)| name != k)) {
+        return Err(from.under(name).unfit("no field of this record"));
+    }
+    let mut out = Vec::with_capacity(fields.len());
+    for (name, t) in fields {
+        let at = from.under(name);
+        out.push((
+            *name,
+            match member(members, name) {
+                Some(x) => read(x, t, &at)?,
+                None if from.is_asked && matches!(t.shape, Shape::Option(_)) => Data::None,
+                None => return Err(at.unfit(format!("missing: {}", t.wanted))),
+            },
+        ));
+    }
+    Ok(out)
+}
+
+fn map(key: &'static Ty, val: &'static Ty, xs: &[Json], from: &Reading) -> Result<Data, Unfit> {
+    let mut out = Vec::with_capacity(xs.len());
+    for (i, x) in xs.iter().enumerate() {
+        let at = from.item(i);
+        out.push(match (x, key_field(key, val)) {
+            (Json::Array(kv), _) if kv.len() == 2 => (read(&kv[0], key, &at.item(0))?, read(&kv[1], val, &at.item(1))?),
+            (Json::Object(_), Some(field)) => {
+                let d = read(x, val, &at)?;
+                (d.field(field).cloned().ok_or_else(|| at.unfit("not an entry"))?, d)
             }
-            let mut out = Vec::new();
-            for (name, t) in *fields {
-                let (_, x) = members.iter().find(|(k, _)| k == name)?;
-                out.push((*name, decode(x, t)?));
-            }
-            Data::Record(out)
-        }
-        (Shape::Sum(variants), Json::Text(name)) => {
-            let (n, fields) = variants.iter().find(|(n, _)| n == name)?;
-            if !fields.is_empty() {
-                return None;
-            }
-            Data::Variant(n, Vec::new())
-        }
-        (Shape::Sum(variants), Json::Object(members)) if members.len() == 1 => {
-            let (name, Json::Object(inner)) = &members[0] else { return None };
-            let (n, fields) = variants.iter().find(|(n, _)| n == name)?;
-            if inner.len() != fields.len() || fields.is_empty() {
-                return None;
-            }
-            let mut out = Vec::new();
-            for (f, t) in *fields {
-                let (_, x) = inner.iter().find(|(k, _)| k == f)?;
-                out.push((*f, decode(x, t)?));
-            }
-            Data::Variant(n, out)
-        }
-        _ => return None,
-    };
-    Some(d)
+            _ => return Err(at.unfit("not an entry")),
+        });
+    }
+    if from.is_asked && !is_each_once(out.iter().map(|(k, _)| k), key) {
+        return Err(from.unfit("a key twice"));
+    }
+    Ok(Data::Map(out))
+}
+
+/// Whether no two are the same, by how they are written.
+fn is_each_once<'d>(all: impl Iterator<Item = &'d Data>, ty: &'static Ty) -> bool {
+    let mut seen = HashSet::new();
+    all.into_iter().all(|d| {
+        let mut out = String::new();
+        encode_whole(&mut out, d, ty);
+        seen.insert(out)
+    })
 }
 
 /// Whether a value of the type can be `null`, so that `Some` of it has to say that it is there.
@@ -334,11 +433,21 @@ pub fn is_readable(document: &str) -> bool {
 
 /// Writes `d`, a value of `ty`, canonically.
 pub fn encode(out: &mut String, d: &Data, ty: &'static Ty) -> Result<(), Full> {
+    write(out, d, ty, LIMIT)
+}
+
+/// The same with all digits of every `Int`, for an answer: a store takes none that a reader of JSON may round.
+pub fn encode_whole(out: &mut String, d: &Data, ty: &'static Ty) {
+    // No `Int` is beyond its own limit.
+    let _ = write(out, d, ty, Int::MAX);
+}
+
+fn write(out: &mut String, d: &Data, ty: &'static Ty, limit: Int) -> Result<(), Full> {
     match (&ty.shape, d) {
         (_, Data::Unit | Data::None) => out.push_str("null"),
         (_, Data::Bool(b)) => out.push_str(if *b { "true" } else { "false" }),
         (_, Data::Int(n)) => {
-            if n.abs() > LIMIT {
+            if *n > limit || *n < -limit {
                 return Err(Full);
             }
             out.push_str(&n.to_string());
@@ -346,23 +455,23 @@ pub fn encode(out: &mut String, d: &Data, ty: &'static Ty) -> Result<(), Full> {
         (_, Data::Text(t)) => text(out, t),
         // Its nanoseconds have more digits than most readers of JSON keep of a number.
         (_, Data::Time(t)) => text(out, &t.to_string()),
-        (Shape::Option(t), Data::Some(v)) if nullable(t) => object(out, &[(SOME, *t)], [&**v])?,
-        (Shape::Option(t), Data::Some(v)) => encode(out, v, t)?,
+        (Shape::Option(t), Data::Some(v)) if nullable(t) => object(out, &[(SOME, *t)], [&**v], limit)?,
+        (Shape::Option(t), Data::Some(v)) => write(out, v, t, limit)?,
         (Shape::List(t) | Shape::Set(t), Data::List(xs) | Data::Set(xs)) => {
-            array(out, xs.iter(), |out, x| encode(out, x, t))?
+            array(out, xs.iter(), |out, x| write(out, x, t, limit))?
         }
-        (Shape::Tuple(ts), Data::Tuple(xs)) => array(out, ts.iter().zip(xs), |out, (t, x)| encode(out, x, t))?,
+        (Shape::Tuple(ts), Data::Tuple(xs)) => array(out, ts.iter().zip(xs), |out, (t, x)| write(out, x, t, limit))?,
         (Shape::Map(k, v), Data::Map(entries)) => {
             let holds = |f: &str| entries.iter().all(|(kx, vx)| vx.field(f) == Some(kx));
             if key_field(k, v).is_some_and(holds) {
-                array(out, entries.iter(), |out, (_, x)| encode(out, x, v))?;
+                array(out, entries.iter(), |out, (_, x)| write(out, x, v, limit))?;
             } else {
                 array(out, entries.iter(), |out, (kx, vx)| {
-                    array(out, [(kx, k), (vx, v)].into_iter(), |out, (x, t)| encode(out, x, t))
+                    array(out, [(kx, k), (vx, v)].into_iter(), |out, (x, t)| write(out, x, t, limit))
                 })?;
             }
         }
-        (Shape::Record(fields), Data::Record(values)) => object(out, fields, values.iter().map(|(_, v)| v))?,
+        (Shape::Record(fields), Data::Record(values)) => object(out, fields, values.iter().map(|(_, v)| v), limit)?,
         (Shape::Sum(variants), Data::Variant(name, values)) => {
             let fields = variants.iter().find(|(n, _)| n == name).map_or(&[][..], |(_, f)| *f);
             if values.is_empty() {
@@ -371,7 +480,7 @@ pub fn encode(out: &mut String, d: &Data, ty: &'static Ty) -> Result<(), Full> {
                 out.push('{');
                 text(out, name);
                 out.push(':');
-                object(out, fields, values.iter().map(|(_, v)| v))?;
+                object(out, fields, values.iter().map(|(_, v)| v), limit)?;
                 out.push('}');
             }
         }
@@ -380,10 +489,12 @@ pub fn encode(out: &mut String, d: &Data, ty: &'static Ty) -> Result<(), Full> {
     Ok(())
 }
 
-fn object<'a>(
+/// Writes these values under their fields' names.
+pub fn object<'a>(
     out: &mut String,
     fields: &[(&str, &'static Ty)],
     values: impl IntoIterator<Item = &'a Data>,
+    limit: Int,
 ) -> Result<(), Full> {
     out.push('{');
     for (i, ((name, t), v)) in fields.iter().zip(values).enumerate() {
@@ -392,7 +503,7 @@ fn object<'a>(
         }
         text(out, name);
         out.push(':');
-        encode(out, v, t)?;
+        write(out, v, t, limit)?;
     }
     out.push('}');
     Ok(())

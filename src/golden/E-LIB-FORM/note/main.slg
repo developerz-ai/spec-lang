@@ -4,7 +4,7 @@ note nowhere(size: Int); //~ E-LIB-FORM
 @allows(rul) //~ E-LIB-FORM
 note misspelt(size: Int);
 
-@allows(rule, on)
+@allows(app, on)
 note both(size: Int); //~ E-LIB-FORM
 
 @allows(rule)

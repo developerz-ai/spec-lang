@@ -346,6 +346,7 @@ fn first(of: List[Text]) -> Text = of[0];
 fn is_first(t: Text) -> Bool = DIGITS.sort()[0] == t;
 fn joined(t: Text, by: Text) -> Text = [t, first(DIGITS)].join(by);
 fn has(n: Int) -> Bool = [1, 2].contains(n);
+fn first_or_none(of: List[Text]) -> Text = of.first else \"\";
 
 fn named(t: Text) -> Int = match t {
   \"one\" => 1;
@@ -411,6 +412,9 @@ pub fn low(n: Int) -> Int = {
 }
 
 pub fn inside(n: Int, t: Bool) -> Bool = t and n >= 1 and n < 5;
+
+pub fn only(n: Option[Int], of: List[Int]) -> Bool =
+  n.is(Some(x)) and of.any(it == x) and not of.any(it > x);
 
 pub fn asks(verb: Text) -> Bool = {
   if verb == "ask" { return true; }

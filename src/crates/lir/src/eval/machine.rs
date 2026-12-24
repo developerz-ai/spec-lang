@@ -363,7 +363,7 @@ impl<'l> Machine<'l> {
         self.world.get(s.index()).cloned().ok_or_else(|| runtime(span, "a state read before the world exists"))
     }
 
-    pub(crate) fn constant(&mut self, c: ConstId) -> Halted<'l, Value<'l>> {
+    pub fn constant(&mut self, c: ConstId) -> Halted<'l, Value<'l>> {
         if let Some(v) = &self.consts[c.index()] {
             return Ok(v.clone());
         }

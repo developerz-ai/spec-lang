@@ -51,6 +51,7 @@ pub fn change(p: &mut Program, by: &mut dyn Change) {
     for f in &mut p.fns {
         n.info(&mut f.info);
         n.params(&mut f.params);
+        n.triggers(&mut f.triggers);
         n.guards(&mut f.access);
         n.contracts(&mut f.pre);
         n.body(&mut f.body);

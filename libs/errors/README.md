@@ -22,7 +22,7 @@ test whoever_is_refused_knows_what_to_do = {
 |---|---|---|
 | `Taken(seat, until: ..)` | the error, a record of its data | |
 | `Taken.code` | `"seats.Taken"`, the module and the name | |
-| `Taken.status` | what `@status` says, 400 to 599 | by where the program raises it: 404 for an `@access`, 409 for a guard, 500 for a `fail` in a body |
+| `Taken.status` | what `@status` says, 400 to 599 | by where the program raises it: 404 for an `@access`, 409 for a guard and for a `fail` in a body |
 | `Taken.retryable` | whether it has `@retryable` | `false` |
 | `Taken.cause(7, until: ..)` | the text behind the `=` | |
 | `Taken.fix(7, until: ..)` | the text of `@fix` | not there |
@@ -31,6 +31,6 @@ test whoever_is_refused_knows_what_to_do = {
 
 ## Limits
 
-- No surface answers with these parts yet: `cli` prints an error by its name.
+- [`http`](../http/README.md) answers with the status, the name and the data, not with `code`, `cause` or `fix`; `cli` prints an error by its name.
 - `@retry` does not read `@retryable`; a program writes `on:`.
 - The code has the name in it, so a rename changes it. Nothing keeps the old one as an alias.

@@ -304,19 +304,29 @@ fn due(
     let what = m.sum(at, "What", variants);
     let due = m.record(at, "Due", vec![named("at", LTy::Time), named("what", what.ty())]);
     let ty = LTy::list(due.ty());
-    let (found, start) = at.var("found", at.e(ExprKind::List(Vec::new()), ty.clone()));
+    // Timers are always there; the others are met one by one.
+    let times = LTy::list(LTy::Time);
+    let timer = |(n, (_, f)): (usize, &(_, Falls<'_>))| {
+        let Falls::Timer(i) = f else { return None };
+        let when = at.prim(Prim::ListIndex, vec![at.state(due_next, &times), at.int(id32(*i))], LTy::Time);
+        Some(at.record(&due, vec![when, at.variant(&what, n, Vec::new())]))
+    };
+    let timers: Vec<Expr> = all.iter().enumerate().filter_map(timer).collect();
+    let sorted = |all: Expr| at.ret(at.prim(Prim::ListSort, vec![all, at.bool(false)], ty.clone()));
+    let is_all = timers.len() == all.len();
+    let timers = at.e(ExprKind::List(timers), ty.clone());
+    if is_all {
+        return (m.func(at, "due", &[], at.value(vec![sorted(timers)], ty)), falls);
+    }
+    let (found, start) = at.var("found", timers);
     let mut stmts = vec![start];
     let push = |when: Expr, what: Expr| {
         let to = place(PlaceRoot::Local(found.0.clone()), Vec::new(), ty.clone());
         at.mutate(to, Prim::ListPush, vec![at.record(&due, vec![when, what])])
     };
-    let times = LTy::list(LTy::Time);
     for (n, (_, f)) in all.iter().enumerate() {
         stmts.push(match f {
-            Falls::Timer(i) => {
-                let when = vec![at.state(due_next, &times), at.int(id32(*i))];
-                push(at.prim(Prim::ListIndex, when, LTy::Time), at.variant(&what, n, Vec::new()))
-            }
+            Falls::Timer(_) => continue,
             Falls::Deadline(d) => {
                 let since = at.state(d.since, &m.lir.state(d.since).ty);
                 let key = named("place", d.places.key());
@@ -337,7 +347,7 @@ fn due(
             }),
         });
     }
-    stmts.push(at.ret(at.prim(Prim::ListSort, vec![at.local(&found), at.bool(false)], ty.clone())));
+    stmts.push(sorted(at.local(&found)));
     (m.func(at, "due", &[], at.value(stmts, ty)), falls)
 }
 

@@ -12,6 +12,8 @@ module Libs
       # The lines are in the store until they were sent, and one process sends at a time: none is lost, and one comes twice
       # only when its sender is killed between the two.
       class Sender
+        attr_reader :out
+
         # `path` is where the store is, nil without one.
         def initialize(path, turns, out)
           @path = path
@@ -31,8 +33,8 @@ module Libs
         end
 
         # A turn of the app; it is the sender after it when there is something to send and nobody else is.
-        def turn(call)
-          @turns.take(call) do |left|
+        def turn(calls)
+          @turns.take(calls) do |left|
             next if @path.nil? || @place || left.lines.empty?
 
             @place = begin

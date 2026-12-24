@@ -92,7 +92,8 @@ A fence in the colours of the language is a program in every page here: it check
 | a note that stands for declarations beside the one it is on, a use of a kind too | yes | vocab-notes, vocab-systems |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
-| `entity`, `query` and `page` of `libs/web`, `@on(http.post(..))`, `payments.charge`; nothing listens on a path, and no browser shows a page | yes | vocab-web-order, vocab-web-todo |
+| `entity`, `query` and `page` of `libs/web`, `payments.charge`; no browser shows a page | yes | vocab-web-order, vocab-web-todo |
+| `@on(http.get("/orders/{id}"))` and its like on a rule or a `fn`: an app answers there over a socket, `<bin> serve` | yes | pocs/shop-api |
 | `http.call` of `libs/http`, from a `task`, and in a test `http.reply` and `http.calls`; no runtime sends anything | yes | vocab-http-hooks |
 | a kind of a library that the module does not use | refused | E-KIND-UNKNOWN/domain-kind |
 | **Bodies** | | |
@@ -109,7 +110,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `@given` a pretend, told how to behave | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | an app in which something waits: each command does what fell due, `serve` stays | yes | app-remind, app-offers, app-parcels |
-| an app that takes or stores a `Date`, a `Url` or a `Time`: the text of a literal without its frame | yes | app-visits |
+| an app that takes or stores a `Date`, a `Url` or a `Time`, an `Id`, a `Token`, a `Decimal`, `Money`, a `u8`, a `Text[1..=80]`: the text of a literal without its frame | yes | app-visits, app-bills |
 | `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library | yes | world-timers |
 | `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")` | yes | vocab-jobs-calendar |

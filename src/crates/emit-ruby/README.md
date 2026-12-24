@@ -19,7 +19,7 @@ spec-lang build <project> --app <name> --out <dir>            # then <dir>/bin/b
 | `lib/kernel.rb` | the queue, the clock and the runs of a program in which something waits: states, `fn`s and rules like any other, made by `expand`. In a test `Spec::Testing::Scheduler` moves them, in an app `Spec::AppWorld`, by the system's clock |
 | `lib/patterns.rb` | the table of each pattern over text, when the program has one |
 | app only: `lib/libs/<library>/`, `test/libs/<library>/` | copied from `libs/<library>/real/ruby/` for each library the app uses |
-| app only: `lib/app.rb`, `exe/<bin>`, `bin/build`, `bin/check`, `Gemfile` | the glue: `PROGRAM.apps`' manifest handed to the first library's `run` |
+| app only: `lib/app.rb`, `exe/<bin>`, `bin/build`, `bin/check`, `Gemfile` | the glue: `PROGRAM.apps`' manifest handed to the first library's `run`; `WAITS` says what falls due, `ANSWERS` what whoever asks from outside is told (`answers.rs`) |
 
 A library's `real/ruby/runtime.conf` says what the printer needs of it: `entry` (the file to require), `module`, `executable = <note>.<param>` when it can run an app, `package = <name> <version>` per run-time gem.
 

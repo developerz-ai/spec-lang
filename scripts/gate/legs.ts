@@ -208,7 +208,7 @@ const TEMPLATE = [
 ];
 
 /** The pages with quotes that scripts/docs/quotes.ts renews. */
-const QUOTING = ["README.md", "pocs/todo-app/README.md"];
+const QUOTING = ["README.md", "pocs/todo-app/README.md", "pocs/shop-api/README.md"];
 
 /** Tests of the scripts that run whole landings and tries, and read nothing of this repository but the scripts. */
 const ON_TOYS = ["queue/", "try/"];
@@ -508,7 +508,7 @@ export const LEGS: Leg[] = [
       ...QUOTING,
       "scripts/docs/{quotes,whole}.ts",
       "play/examples/*.slg",
-      "pocs/todo-app/{src,gen}/**",
+      "pocs/{todo-app,shop-api}/{src,gen}/**",
     ],
     tools: ["compiler"],
     run: [`bun scripts/docs/quotes.ts ${QUOTING.join(" ")}`, "bun scripts/docs/whole.ts libs/*/README.md"],

@@ -8,7 +8,7 @@ use crate::names::{bare, ident};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use spec_lang_diag::Diag;
 use spec_lang_emit::marks::Lines;
-use spec_lang_emit::{AppModel, Project, Runtimes, provenance};
+use spec_lang_emit::{Project, Runtimes, provenance};
 use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
 use spec_lang_lir::facts::Callee;
 use spec_lang_lir::{Field, LTy, Lir, OutFile, TypeDef};
@@ -131,9 +131,12 @@ const IMPORTS: &[(&str, &[&str])] = &[
     (
         "crate::rt::app",
         &[
+            "Answers",
             "App",
             "AppParam",
+            "Asked",
             "Decl",
+            "ErrorInfo",
             "Extern",
             "Func",
             "Note",
@@ -560,8 +563,10 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
     };
     let mut cx = Cx::new(lir, Mode::App);
     let libs = Runtimes::of(lir, &cx.facts, manifest, "rust")?;
-    let model = AppModel::of(lir, &cx.facts, manifest)?;
-    libs.takes(lir, &cx.facts, manifest, &model)?;
+    let model = libs.model(lir, &cx.facts, manifest)?;
+    // Whoever answers with an error says its data too.
+    let said = model.answers.iter().flat_map(|a| &a.errors).filter(|e| !e.data.is_empty());
+    cx.errors.extend(said.map(|e| e.name.clone()));
     let waits = model.waits.is_some();
     let exe = &libs.executable;
     if exe == "checks" {

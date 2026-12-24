@@ -80,6 +80,7 @@ pub fn func(name: &str, params: Vec<Param>, body: Expr) -> Func {
         post: Vec::new(),
         olds: Vec::new(),
         uses: Vec::new(),
+        triggers: Vec::new(),
         budget: Budget::default(),
         memo: None,
     }

@@ -29,8 +29,8 @@ export class Sender<W extends rt.Machine, V> {
   }
 
   /** A turn of the app; it is the sender after it when there is something to send and nobody else is. */
-  turn(call: Call<W> | undefined): Session<Left> {
-    return this.turns.take(call, 0, ({ lines }) => {
+  turn(calls: readonly Call<W>[]): Session<Left> {
+    return this.turns.take(calls, 0, ({ lines }) => {
       if (this.path === undefined || this.release !== undefined || lines.length === 0) return;
       const held = lock(`${this.path}.out`, "exclusive", 0);
       if (held.ok) this.release = held.release;
@@ -52,7 +52,7 @@ export class Sender<W extends rt.Machine, V> {
   /** Takes the lines out that were sent; those that are left. */
   private sent(count: number): Session<readonly string[]> {
     while (true) {
-      const left = this.turns.take(undefined, count, ({ lines }) => {
+      const left = this.turns.take([], count, ({ lines }) => {
         // Under the store's lock: whoever leaves a line after this finds the place free.
         if (lines.length > 0 || this.stays) return;
         this.release?.();

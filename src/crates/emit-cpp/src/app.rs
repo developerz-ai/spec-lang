@@ -8,10 +8,12 @@ use crate::names::{comment, path, string_literal};
 use crate::project::{self, file, script};
 use spec_lang_diag::Diag;
 use spec_lang_emit::library::{Runtime, Runtimes};
-use spec_lang_emit::model::{AppModel, Callable, FieldShape, Shape, StateShape, TypeIndex, TypeShape, Waits};
+use spec_lang_emit::model::{
+    Answers, AppModel, Asked, Callable, ErrorAnswer, FieldShape, Shape, StateShape, TypeIndex, TypeShape, Waits, shown,
+};
 use spec_lang_emit::names::snake;
 use spec_lang_emit::project::Project;
-use spec_lang_ir::TypeId;
+use spec_lang_ir::{TypeId, dim_text};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::print::text::note as written;
@@ -30,7 +32,7 @@ fn data(g: &Gen<'_>, model: &AppModel) -> Vec<Unit> {
     let about = banner("the program's types")
         + "// The records and sums of the app's rules, states and foreign declarations as rt::Data and back: how a library's\n// runtime reads and makes the program's values.\n";
     let mut h = String::from("#include \"rt/data.hpp\"\n#include \"rt/prelude.hpp\"\n");
-    h.push_str(&of_runtime(model));
+    h.push_str(&of_runtime(g, model));
     let mut c = banner("the program's types");
     c.push_str("#include \"program/data.hpp\"\n\n");
     for m in &lir.modules {
@@ -122,39 +124,67 @@ fn data(g: &Gen<'_>, model: &AppModel) -> Vec<Unit> {
     vec![Unit::header("program/data.hpp", &about, &h), Unit { path: "src/program/data.cpp".into(), text: c }]
 }
 
-/// A type of the runtime that a library meets as another, as `rt::Data` and back: its header, what the data is made of,
-/// and what reads a word that a shell has.
+/// A type of the runtime that a library meets as another, as `rt::Data` and back: its C++ type and header, what the data
+/// is made of, and what reads the word that it is.
 struct Worded {
-    of: DTy,
-    name: &'static str,
-    header: &'static str,
-    data: &'static str,
-    back: &'static str,
+    ty: String,
+    headers: &'static [&'static str],
+    data: String,
+    back: String,
+    /// `std::optional` of the value of `text`. None: every data of the kind is one.
+    read: Option<String>,
 }
 
-const WORDED: [Worded; 3] = [
-    Worded { of: DTy::Time, name: "Time", header: "time", data: "value.n", back: "value = Time{data.integer()};" },
-    Worded {
-        of: DTy::Date,
-        name: "Date",
-        header: "date",
-        data: "written(value)",
-        back: "const auto read = read_date(data.text());\nif (!read) mismatch(\"a Date\");\nvalue = *read;",
-    },
-    Worded { of: DTy::Url, name: "Url", header: "url", data: "value.text", back: "value = Url{data.text()};" },
-];
+/// The statements that read a word which no value of the type may be.
+fn read_or(read: &str, value: &str, wanted: &str) -> String {
+    format!("const auto read = {read};\nif (!read) mismatch(\"{wanted}\");\nvalue = {value};")
+}
 
-fn of_runtime(model: &AppModel) -> String {
-    let met = |w: &&Worded| model.types.iter().any(|t| t.declared == w.of);
-    let (mut out, mut bodies) = (String::new(), String::new());
-    for Worded { name, header, data, back, .. } in WORDED.iter().filter(met) {
-        let _ = writeln!(out, "#include \"rt/{header}.hpp\"");
-        let _ = writeln!(
-            bodies,
-            "inline Data to_data(const {name}& value) {{\nreturn Data{{{data}}};\n}}\ninline void from_data(const Data& data, {name}& value) {{\n{back}\n}}"
-        );
+fn worded(g: &Gen<'_>, d: &DTy) -> Option<Worded> {
+    let d = base(g.lir, d);
+    let ty = g.dty(d);
+    let (headers, data, back, read): (&'static [_], _, _, _) = match d {
+        DTy::Time => {
+            (&["time"], "value.n".into(), "value = Time{data.integer()};".into(), Some("read_time(text)".to_string()))
+        }
+        DTy::Date => (
+            &["date"],
+            "written(value)".into(),
+            read_or("read_date(data.text())", "*read", "a Date"),
+            Some("read_date(text)".into()),
+        ),
+        DTy::Url => (&["url"], "value.text".into(), "value = Url{data.text()};".into(), Some("read_url(text)".into())),
+        DTy::Id(_) => (&["id"], "value.n".into(), "value = Id{data.integer()};".into(), None),
+        DTy::Token => (&["token"], "value.text".into(), "value = Token{data.text()};".into(), None),
+        DTy::Word(_) => (&["word"], "Int{value}".into(), format!("value = to_word<{ty}>(data.integer());"), None),
+        DTy::Decimal { scale } => {
+            let read = |text: &str| format!("read_decimal<{scale}>({text})");
+            let back = read_or(&read("data.text()"), "*read", "a Decimal");
+            (&["decimal"], "show(value)".into(), back, Some(read("text")))
+        }
+        // Money: no other quantity is plain data.
+        DTy::Qty(of, unit) => {
+            let DTy::Decimal { scale } = &**of else { return None };
+            let unit = string_literal(&dim_text(unit));
+            let read = |text: &str| format!("read_amount<{scale}>({text}, {unit})");
+            let back = read_or(&read("data.text()"), &format!("{ty}{{*read}}"), "money");
+            (&["decimal", "quantity"], "show(value)".into(), back, Some(read("text")))
+        }
+        _ => return None,
+    };
+    Some(Worded { ty, headers, data, back, read })
+}
+
+fn of_runtime(g: &Gen<'_>, model: &AppModel) -> String {
+    let (mut included, mut bodies) = (BTreeSet::new(), BTreeSet::new());
+    for Worded { ty, headers, data, back, .. } in model.types.iter().filter_map(|t| worded(g, &t.declared)) {
+        included.extend(headers.iter().map(|header| format!("#include \"rt/{header}.hpp\"\n")));
+        bodies.insert(format!(
+            "inline Data to_data(const {ty}& value) {{\nreturn Data{{{data}}};\n}}\ninline void from_data(const Data& data, {ty}& value) {{\n{back}\n}}\n"
+        ));
     }
-    if bodies.is_empty() { out } else { format!("{out}\nnamespace rt {{\n{bodies}}}  // namespace rt\n\n") }
+    let (headers, bodies): (String, String) = (included.into_iter().collect(), bodies.into_iter().collect());
+    if bodies.is_empty() { headers } else { format!("{headers}\nnamespace rt {{\n{bodies}}}  // namespace rt\n\n") }
 }
 
 fn type_ref(model: &AppModel, t: TypeIndex) -> String {
@@ -194,19 +224,28 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
             }
         };
         let mut all = vec![format!(".kind = rt::meta::Kind::{kind}")];
-        let word = WORDED.iter().find(|w| w.of == *base(g.lir, &t.declared));
-        let name = declared_name(g.lir, &t.declared).or(word.map(|w| w.name));
-        all.extend(name.map(|n| format!(".name = {}", string_literal(n))));
+        let word = worded(g, &t.declared);
+        all.extend(name_of(g, &t.declared).map(|n| format!(".name = {}", string_literal(&n))));
+        all.push(format!(".wanted = {}", string_literal(&t.wanted)));
         all.extend(parts);
-        all.extend(word.map(|w| {
-            format!(".read = [](std::string_view text) -> std::optional<rt::Data> {{\nconst auto value = rt::read_{}(text);\nreturn value ? std::optional{{rt::to_data(*value)}} : std::nullopt;\n}}", w.header)
+        all.extend(word.and_then(|w| Some((w.ty, w.read?))).map(|(ty, read)| {
+            format!(".read = [](std::string_view text) -> std::optional<rt::Data> {{\nconst auto value = rt::{read};\nreturn value ? std::optional{{rt::to_data({ty}{{*value}})}} : std::nullopt;\n}}")
         }));
-        if let Some(c) = g.conform(&t.declared, "value", no_span()) {
-            all.push(format!(
-                ".conforms = [](const rt::Data& data) {{\nconst auto value = rt::from<{}>(data);\nreturn {c};\n}}",
-                g.dty(&t.declared)
-            ));
-        }
+        // A number that is none of a machine word has no value to ask the claim about.
+        let fits = if let DTy::Word(w) = *base(g.lir, &t.declared) {
+            let (lo, hi) = (crate::emit::int_literal(w.min()).s, crate::emit::int_literal(w.max()).s);
+            Some(format!("data.integer() >= {lo} && data.integer() <= {hi}"))
+        } else {
+            None
+        };
+        let claim = g.conform(&t.declared, "value", no_span());
+        let claim = claim.map(|c| format!("const auto value = rt::from<{}>(data);\nreturn {c};\n", g.dty(&t.declared)));
+        let conforms = match (fits, claim) {
+            (Some(fits), Some(claim)) => Some(format!("if (!({fits})) return false;\n{claim}")),
+            (Some(fits), None) => Some(format!("return {fits};\n")),
+            (None, claim) => claim,
+        };
+        all.extend(conforms.map(|body| format!(".conforms = [](const rt::Data& data) {{\n{body}}}")));
         let name = type_ref(model, i);
         let _ = writeln!(out, "const rt::meta::Type& {name}();  // {}", g.dty(&t.declared));
         let _ = writeln!(
@@ -218,10 +257,10 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
     out + "\n" + &bodies
 }
 
-/// The type under its names and claims.
+/// The type under its names, sizes and claims.
 fn base<'a>(lir: &'a Lir, d: &'a DTy) -> &'a DTy {
     match d {
-        DTy::Where(of, _) => base(lir, of),
+        DTy::Where(of, _) | DTy::Len { of, .. } => base(lir, of),
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => base(lir, of),
             _ => d,
@@ -230,12 +269,14 @@ fn base<'a>(lir: &'a Lir, d: &'a DTy) -> &'a DTy {
     }
 }
 
-/// The name a message uses: the outermost declared one.
-fn declared_name<'a>(lir: &'a Lir, d: &DTy) -> Option<&'a str> {
+/// The name a message uses: the outermost declared one, or what is written of a type that is one word. The kind of any
+/// other says it.
+fn name_of(g: &Gen<'_>, d: &DTy) -> Option<String> {
     match d {
-        DTy::Named(t) => Some(&lir.ty(*t).info.name),
-        DTy::Where(base, _) => declared_name(lir, base),
-        _ => None,
+        DTy::Named(t) => Some(g.lir.ty(*t).info.name.clone()),
+        DTy::Where(base, _) => name_of(g, base),
+        DTy::Len { .. } => Some(shown(g.lir, d)),
+        _ => worded(g, d).map(|_| shown(g.lir, d)),
     }
 }
 
@@ -386,6 +427,35 @@ fn waits(g: &Gen<'_>, model: &AppModel, w: &Waits) -> String {
     )
 }
 
+/// What whoever asks the app from outside is told.
+fn answers(g: &Gen<'_>, model: &AppModel, answers: &Answers) -> String {
+    let texts = |all: &mut dyn Iterator<Item = &String>| all.map(|t| string_literal(t)).collect::<Vec<_>>().join(", ");
+    let error = |e: &ErrorAnswer| {
+        let field = |f: &FieldShape| format!("{{{}, &{}}}", string_literal(&f.name), type_ref(model, f.ty));
+        let datum = |(i, f): (usize, &FieldShape)| {
+            format!("to_data(failure.data.at({i}).as<{}>())", g.dty(&model.types[f.ty].declared))
+        };
+        format!(
+            "{{{}, {}, {{{}}}, {}, []([[maybe_unused]] const rt::Failure& failure) -> std::vector<rt::Data> {{ return {{{}}}; }}}}",
+            string_literal(&e.name),
+            e.status.and_then(|n| u16::try_from(n).ok()).map_or("std::nullopt".to_string(), |n| n.to_string()),
+            e.data.iter().map(field).collect::<Vec<_>>().join(", "),
+            string_literal(&e.schema),
+            e.data.iter().enumerate().map(datum).collect::<Vec<_>>().join(", ")
+        )
+    };
+    let call = |(name, c): (&String, &Asked)| {
+        let (fails, params) = (texts(&mut c.fails.iter()), texts(&mut c.params.iter()));
+        format!("{{{}, {{{fails}}}, {{{params}}}, {}}}", string_literal(name), string_literal(&c.result))
+    };
+    format!(
+        "rt::meta::Answers{{\n.errors = {{{}}},\n.calls = {{{}}},\n.schemas = {}}}",
+        answers.errors.iter().map(error).collect::<Vec<_>>().join(", "),
+        answers.calls.iter().map(call).collect::<Vec<_>>().join(", "),
+        string_literal(&answers.schemas)
+    )
+}
+
 /// `include/program/manifest.hpp` and its source.
 fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     let lir = g.lir;
@@ -436,7 +506,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     }
     let _ = writeln!(
         c,
-        "const rt::meta::App& app() {{\nstatic const rt::meta::App app{{\n.name = {},\n.qualified = {},\n.module = {},\n.target = {},\n.shape = {},\n.notes = {{{}}},\n.params = {{{}}},\n.rules = {{\n{rules}}},\n.fns = {{\n{fns}}},\n.states = {},\n.world = {},\n.set_world = {},\n.lawful = [](const Machine& ctx) {{\nconst rt::Trace<World> still{{{{}}, {{ctx.world}}}};\ntry {{\nfor (const auto law : laws) {{\nMachine fresh;\nif (!law(fresh, still)) {{\nreturn false;\n}}\n}}\n}} catch (const rt::Failure&) {{\nreturn false;\n}} catch (const rt::Stop&) {{\nreturn false;\n}}\nreturn true;\n}},\n}};\nreturn app;\n}}\n",
+        "const rt::meta::App& app() {{\nstatic const rt::meta::App app{{\n.name = {},\n.qualified = {},\n.module = {},\n.target = {},\n.shape = {},\n.notes = {{{}}},\n.params = {{{}}},\n.rules = {{\n{rules}}},\n.fns = {{\n{fns}}},\n.states = {},\n.world = {},\n.set_world = {},\n.lawful = [](const Machine& ctx) {{\nconst rt::Trace<World> still{{{{}}, {{ctx.world}}}};\ntry {{\nfor (const auto law : laws) {{\nMachine fresh;\nif (!law(fresh, still)) {{\nreturn false;\n}}\n}}\n}} catch (const rt::Failure&) {{\nreturn false;\n}} catch (const rt::Stop&) {{\nreturn false;\n}}\nreturn true;\n}},\n{}}};\nreturn app;\n}}\n",
         string_literal(&model.name),
         string_literal(&model.qualified),
         string_literal(&model.module),
@@ -447,6 +517,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
         kept.states,
         kept.get,
         kept.set,
+        model.answers.iter().map(|a| format!(".answers = {},\n", answers(g, model, a))).collect::<String>(),
     );
     model.waits.iter().for_each(|w| c.push_str(&waits(g, model, w)));
     c.push_str("}  // namespace program\n");
@@ -492,6 +563,26 @@ fn needed<'r>(app: &Manifest, runner: &'r Runtime, key: &str) -> Result<&'r str,
     })
 }
 
+/// The arguments of a call from outside are read before it, so a default cannot read one of them.
+fn expect_closed_defaults(g: &Gen<'_>, app: &Manifest, model: &AppModel) -> Result<(), Vec<Diag>> {
+    let mut errors = Vec::new();
+    for c in model.named() {
+        let params = match c.decl {
+            Named::Rule(r) => &g.lir.rule(r).params,
+            Named::Fn(f) => &g.lir.func(f).params,
+            Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => continue,
+        };
+        for p in params.iter().filter(|p| p.default.as_ref().is_some_and(|d| !closed(d))) {
+            let what = format!(
+                "`{}` of {} in app {}: a default that reads another parameter, of a call from outside, for cpp",
+                p.name, c.info.qualified, app.name
+            );
+            errors.push(Diag::unsupported(c.info.span, what).with_decl(c.info.qualified.clone()));
+        }
+    }
+    if errors.is_empty() { Ok(()) } else { Err(errors) }
+}
+
 /// `src/main.cpp`: the runner's `main` with the manifest.
 fn main(g: &Gen<'_>, runner: &Runtime, entry: &str, module: &str, waits: bool, what: &str) -> Unit {
     let library = &runner.library;
@@ -503,7 +594,7 @@ fn main(g: &Gen<'_>, runner: &Runtime, entry: &str, module: &str, waits: bool, w
         if deep { "#include \"rt/budget.hpp\"\n" } else { "" }
     );
     let run = if waits {
-        format!("{module}::waits::main(program::app(), program::waits(), argc, argv)")
+        format!("{module}::main(program::app(), program::waits(), argc, argv)")
     } else {
         format!("{module}::main(program::app(), argc, argv)")
     };
@@ -575,15 +666,22 @@ pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFi
     };
     let g = Gen::new(lir);
     let libs = Runtimes::of(lir, &g.facts, app, "cpp")?;
-    let model = AppModel::of(lir, &g.facts, app)?;
-    libs.takes(lir, &g.facts, app, &model)?;
+    let model = libs.model(lir, &g.facts, app)?;
     let mut entry = needed(app, &libs.runner, "entry")?.to_string();
+    let mut module = needed(app, &libs.runner, "module")?.to_string();
     let waits = model.waits.is_some();
     if waits {
-        // Beside what every app has, the directory of what waits has an entry of the same name.
-        entry = format!("{}/{entry}", needed(app, &libs.runner, "waits")?);
+        // Beside what every app has, the directory of what waits has an entry of the same name, and a namespace. A runner
+        // whose every app stays has one of each.
+        let dir = needed(app, &libs.runner, "waits")?;
+        if dir != "." {
+            entry = format!("{dir}/{entry}");
+            module += "::waits";
+        }
     }
-    let module = needed(app, &libs.runner, "module")?;
+    if model.answers.is_some() {
+        expect_closed_defaults(&g, app, &model)?;
+    }
     let mut copied = Vec::new();
     for r in libs.all() {
         let into = format!("lib/{}", r.library);
@@ -595,7 +693,7 @@ pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFi
     let mut printed = crate::program(&g, true);
     printed.units.extend(data(&g, &model));
     printed.units.extend(manifest(&g, &model, &what));
-    printed.units.push(main(&g, &libs.runner, &entry, module, waits, &what));
+    printed.units.push(main(&g, &libs.runner, &entry, &module, waits, &what));
     printed.plain.extend(project::runtime_files(project::APP_RUNTIME));
     if waits {
         printed.plain.extend(project::runtime_files(project::LIVE_RUNTIME));

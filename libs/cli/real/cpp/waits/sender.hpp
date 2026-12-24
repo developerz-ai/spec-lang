@@ -14,12 +14,12 @@ namespace lib::cli::waits {
 
 class Sender {
  public:
-  explicit Sender(const App& app) : app_(app), turns_(app) {}
+  explicit Sender(const App& app, std::chrono::milliseconds patience = kPatience) : app_(app), turns_(app, patience) {}
 
   // Takes the place, `<path>.out.lock`, for as long as the process lives.
   void stay();
   // A turn of the app; it is the sender after it when there is something to send and nobody else is.
-  Left turn(Request* request);
+  Left turn(const std::vector<Request*>& requests);
   // Sends what the last turn left, and what others left meanwhile, unless another process does.
   void send(std::vector<std::string> lines);
 

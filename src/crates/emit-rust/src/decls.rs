@@ -3,7 +3,7 @@
 use crate::code::{As, Fx};
 use crate::cx::{Cx, Mode, doc};
 use crate::kernel::Caller;
-use crate::names::{self, bare, ident, is_literal, of_core};
+use crate::names::{self, bare, ident, is_literal, member, of_core};
 use spec_lang_emit::model::shown;
 use spec_lang_emit::names::snake;
 use spec_lang_ir::{ConstId, FnId, ModuleId, RuleId, RuleKind, TypeId};
@@ -571,7 +571,7 @@ fn test_item(cx: &mut Cx<'_>, module: ModuleId, t: &Test) -> String {
     lines.extend(named.map(|(p, name)| format!("rt::digest::value({:?}, &{name});", p.name)));
     let gives = Gives { ty: &t.result, check: t.result_check.as_ref(), post: &[] };
     lines.extend(body(&mut fx, &t.info, &t.params, &steps, gives));
-    function(&head, &ident(&t.info.name), &params, &ret, &lines.join(" "))
+    function(&head, &member(&t.info.name), &params, &ret, &lines.join(" "))
 }
 
 fn law_item(cx: &mut Cx<'_>, module: ModuleId, l: &Law) -> String {
@@ -579,7 +579,7 @@ fn law_item(cx: &mut Cx<'_>, module: ModuleId, l: &Law) -> String {
     let params = with_machine(true, sig(cx, &l.params, &[], Some(module)));
     let v = fx_for(cx, module, true, &l.params, &[&l.body]).value(&l.body);
     let body = format!("{} {}", v.pre.join(" "), crate::code::ok(&v.text));
-    function(&head, &ident(&l.info.name), &params, "bool", &body)
+    function(&head, &member(&l.info.name), &params, "bool", &body)
 }
 
 /// Every declaration of a module, in the LIR's order, each marked as the lines printed for it.

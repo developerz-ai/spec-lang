@@ -17,6 +17,7 @@ import {
   quote,
   setStates,
   unfit,
+  worldForm,
 } from "../store/codec.ts";
 import type { Json } from "../store/json-reader.ts";
 
@@ -58,6 +59,15 @@ export function formOf<W extends rt.Machine, V>(
   held: Kept,
 ): KernelForm<W> {
   const own = layout(program, manifest);
+  // Nothing waits in the program: a store as any other.
+  if (waits.states.length === 0) {
+    const plain = worldForm(own);
+    const decode = (json: Json, w: W) => {
+      plain.decode(json, w);
+      held.begins = false;
+    };
+    return { encode: plain.encode, beside: plain.encode, decode };
+  }
   const kernel = inOrder(waits.states.map((state) => ({ key: state.name, state })));
   const resting = kernel.filter((s) => !MOVING.includes(s.key));
   const lines = new rt.ListType(rt.text);

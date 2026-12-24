@@ -1,0 +1,8 @@
+// What stands in braces in a trigger is a parameter of what it calls.
+use http;
+
+state seats: Set[1..=40];
+
+@on(http.put("/seats/{nr}")) //~ E-NOTE-ARG
+@uses(seats.write)
+pub rule take(no: 1..=40) = { seats.insert(no); }

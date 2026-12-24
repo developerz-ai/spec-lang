@@ -68,7 +68,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `laws-where-they-start` | 14 (4 fail) | which laws keep a trace from starting in a drawn world: not one that leaves out a rule that writes what it reads, not one of another module's rules, not one that stops; a law that is not over each state is refuted by a drawn start it is false of; a rule that only rules call leads to no start, and is no writer that a law has to trace |
 | `laws-of-a-state` | 3 | `Trace[lines]` of a state: a rule that writes it, one that does so through a private rule, one that emits what a listener writes, and the listener |
 | `map-entries` | 12 | `m.entries`: records of the core in key order, sorted, looped over, after `group_by` |
-| `laws-given-a-world` | 11 (5 fail) | a `@given` on a law: every trace starts there and none elsewhere, with the clock it sets and the runs it left waiting; false there without a step; it keeps no trace of another law from starting where it is false |
+| `laws-given-a-world` | 13 (5 fail) | a `@given` on a law: every trace starts there and none elsewhere, with a seed of its own, with the clock it sets and the runs it left waiting; false there without a step; it keeps no trace of another law from starting where it is false |
 | `laws-that-stop` | 6 (3 fail, 1 blocked) | a law without an answer on a drawn world is red by itself and hides no world from the laws beside it |
 | `runs-of-a-check` | 13 (8 fail, 5 blocked) | what a property or a law says when some of its runs fail and others meet a hole or a `foreign` body; a trace that a call stops half way |
 | `f31-foreign` | 20 (8 blocked) | a check that reaches a `foreign` body is blocked, one that does not runs; guards first; blocked parents and laws |
@@ -87,6 +87,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `app-parcels` | 2 | a run of a task that sleeps between two attempts lives in the app's file: a parcel is brought again until somebody is at home, and goes back after the fourth try. A run that another version of the task began is refused by name. `runs.txt` and `kills.txt` as above |
 | `writes-name-entries` | 8 (4 fail) | `@uses(cells[no].write)`: which writes the text tells to be to the named entry, and which the run has to ask about, at the write, at a call, for an item of a set, after the state the key is read from has moved |
 | `app-visits` | 2 | what a shell and a store have as one word: days, addresses, lengths of time, numbers, a yes, each as in a literal without its frame. `runs.txt` has what is one and what is none, 40 addresses and 46 texts that are no address among them |
+| `app-bills` | 2 | the rest of what is one word there: ids, tokens, decimals, amounts of money, words of a machine, texts of a size; an amount has the digits of its currency, and a number beyond 2^53 is not written. `runs.txt` has what is one and what is none |
 | `app-without-store` | 1 | an app that names no `@store`: each run begins at the first value of every state, and `<BIN>_STORE` makes no store. `runs.txt` plays it in every target |
 | `names-that-collide` | 4 | names a target language reserves, beside names that are what those become |
 | `limits-no-end` | 5 | a loop and a recursion without end stop; a long loop and values of recursive types finish |

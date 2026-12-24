@@ -11,7 +11,8 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
                     program/foreign    one function per `foreign` symbol: blocked for tests, bound to lib::<library> for an app
     ──checks.rs───> tests/checks.cpp   every check and its generators; given.rs: where it starts; laws.rs: what a trace is made of; seen.rs: what a draw takes again
     ──app.rs──────> program/data       every record and sum as rt::Data and back
-                    program/manifest   the app as rt::meta::App: notes, rules, parameters, triggers, states, laws of one world
+                    program/manifest   the app as rt::meta::App: notes, rules, parameters, triggers, states, laws of one world, and for a
+                                       library with `paths` what whoever asks from outside is told (rt::meta::Answers)
                     lib/<library>/     libs/<library>/real/cpp/, as its runtime.conf says
     + runtime/ (verbatim), CMakeLists.txt, bin/, .clang-format, provenance.json
 ```

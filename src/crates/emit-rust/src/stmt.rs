@@ -7,7 +7,7 @@ use crate::cx::given_anew;
 use crate::names::{bare, ident};
 use crate::pat::Does;
 use crate::undo::{Change, Root, Step, Writes, assignable, field_name, walk_into};
-use spec_lang_lir::node::{Block, Expected, Expr, ExprKind, Logic, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
+use spec_lang_lir::node::{Block, Expected, Expr, ExprKind, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
 use spec_lang_lir::{DTy, LTy, Prim, TypeDef, walk};
 
 impl Fx<'_, '_> {
@@ -217,12 +217,17 @@ impl Fx<'_, '_> {
                 out.push(format!("{head} {{ rt::budget::turn()?; {body} }}"));
             }
             StmtKind::If { cond, then, els } => {
-                // `if a { if b { .. } }` is one question.
-                if let (None, [Stmt { kind: StmtKind::If { cond: inner, then, els: None }, .. }]) =
+                // `if a { if b { .. } }` is one question, and so is a third in it.
+                let (mut asked, mut then) = (vec![cond], then);
+                while let (None, [Stmt { kind: StmtKind::If { cond, then: inner, els: None }, .. }]) =
                     (els, &then.stmts[..])
-                    && self.value(inner).pre.is_empty()
+                    && self.value(cond).pre.is_empty()
                 {
-                    let c = self.logic(Logic::And, cond, inner);
+                    asked.push(cond);
+                    then = inner;
+                }
+                if asked.len() > 1 {
+                    let c = self.all(&asked);
                     out.extend(c.pre.iter().cloned());
                     out.push(format!("if {} {{ {} }}", c.text, self.nested(then)));
                     return;

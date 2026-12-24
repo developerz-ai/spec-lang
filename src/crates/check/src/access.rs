@@ -15,9 +15,10 @@ pub(crate) fn check_access(p: &Program, fns: &[Effects]) -> Vec<Diag> {
     let own = |d| match d {
         DeclRef::Rule(r) => {
             let orphan = || nobody(p, d, &p.rule(r).access, &p.rule(r).params);
-            unsaid(p, r).or_else(orphan).or_else(|| asks_in_a_task(p, r))
+            unsaid(p, d, p.door(d)).or_else(orphan).or_else(|| asks_in_a_task(p, r))
         }
-        DeclRef::Fn(f) => nobody(p, d, &p.func(f).access, &p.func(f).params),
+        // What an app shows of its own accord, a page, gives what its queries give.
+        DeclRef::Fn(f) => unsaid(p, d, p.pulled(d)).or_else(|| nobody(p, d, &p.func(f).access, &p.func(f).params)),
         DeclRef::State(s) => busy_subject(p, fns, p.state(s)),
         _ => None,
     };
@@ -74,19 +75,24 @@ fn busy_subject(p: &Program, fns: &[Effects], s: &StateDecl) -> Option<Diag> {
     })
 }
 
-/// A rule that is called from outside and is told by whom says who that may be. It is never open without a word.
-fn unsaid(p: &Program, r: RuleId) -> Option<Diag> {
-    let rule = p.rule(r);
-    if !rule.access.is_empty() || !rule.params.iter().any(|x| x.name == CALLER) {
+/// What is called from outside, through `door`, and is told by whom says who that may be. It is never open without a
+/// word.
+fn unsaid(p: &Program, d: DeclRef, door: Option<String>) -> Option<Diag> {
+    let (access, params) = match d {
+        DeclRef::Rule(r) => (&p.rule(r).access, &p.rule(r).params),
+        DeclRef::Fn(f) => (&p.func(f).access, &p.func(f).params),
+        _ => return None,
+    };
+    if !access.is_empty() || !params.iter().any(|x| x.name == CALLER) {
         return None;
     }
-    let door = p.door(DeclRef::Rule(r))?;
+    let (door, info) = (door?, p.info(d));
     let what = format!("{door} lets the outside call this, and no `@access` says who may");
-    let at = Span::new(rule.info.span.file, rule.info.span.lo, rule.info.span.lo);
-    let d = Diag::error("E-ACCESS-MISSING", rule.info.name_span, what)
+    let at = Span::new(info.span.file, info.span.lo, info.span.lo);
+    let d = Diag::error("E-ACCESS-MISSING", info.name_span, what)
         .with_expected("@access(condition)", "no `@access`")
         .with_note("where someone can call in, a call without `@access` is denied; `@access(true)` lets everybody in");
-    let mut subjects = subjects(p, rule);
+    let mut subjects = subjects(p, info.module, params);
     subjects.sort();
     Some(subjects.into_iter().fold(d, |d, s| {
         d.with_alternative(format!("only where `{s}`"), vec![Edit { span: at, text: format!("@access({s})\n") }])
@@ -94,13 +100,13 @@ fn unsaid(p: &Program, r: RuleId) -> Option<Diag> {
 }
 
 /// Calls of the subjects this module may name: a `fn` that is asked about `by`, the rest of what it takes being
-/// parameters of the rule.
-fn subjects(p: &Program, rule: &RuleDecl) -> Vec<String> {
-    let mine = |x: &Param| rule.params.iter().any(|y| y.name == x.name && y.ty == x.ty);
+/// parameters of what is called.
+fn subjects(p: &Program, module: ModuleId, params: &[Param]) -> Vec<String> {
+    let mine = |x: &Param| params.iter().any(|y| y.name == x.name && y.ty == x.ty);
     let fns = p.own().filter_map(|d| if let DeclRef::Fn(f) = d { Some(p.func(f)) } else { None });
     let fits = |f: &&FnDecl| {
         let asked = f.params.first().is_some_and(|x| x.name == CALLER) && f.result == Some(Ty::Bool);
-        f.info.module == rule.info.module && asked && f.params.iter().all(mine)
+        f.info.module == module && asked && f.params.iter().all(mine)
     };
     let call = |f: &FnDecl| {
         let rest = f.params.iter().skip(1).map(|x| format!(", {}: {}", x.name, x.name));

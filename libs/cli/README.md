@@ -14,12 +14,14 @@ A program its user runs from a shell: one command per rule, its parameters the a
 
 ## What a user writes
 
-An argument is a literal of the parameter's type without its frame, no quotes, no `date".."`. It is the same in every language, and a `Date` and a `Url` have the same text in the file.
+An argument is a literal of the parameter's type without its frame, no quotes, no `date".."`. It is the same in every language, and a `Date`, a `Url`, a `Decimal` and an amount of money have the same text in the file.
 
 | Type | Argument | None of it |
 |---|---|---|
-| `Int`, a range | `12`, `-3`, `007`: digits, and a `-` before them | `+1`, `1e3`, what is beyond an `Int` |
-| `Text` | as it is given | what is not UTF-8 |
+| `Int`, a range, `u8` to `i64`, `Id[Order]` | `12`, `-3`, `007`: digits, and a `-` before them | `+1`, `1e3`, what is beyond an `Int` or the word |
+| `Text`, one of a size, `Token` | as it is given | what is not UTF-8, or has another size |
+| `Decimal[2]` | `19.90`, `19.9`, `-20` | `1.234`, whose last digit has no place; `.5`, `+1`, `01`; more than 38 digits, zeros at the end counted |
+| `Money[EUR]` | `19.90EUR`, `20EUR` | `20`, `20USD`, `20 EUR` |
 | `Bool` | `true`, `false`; one with a default is a flag, `--early` | `yes`, `True` |
 | `Time` | `90s`, `-1500ms`: one whole number and one unit of `d h min s ms us ns` | `90`, `1.5h`, `1h30min` |
 | `Date` | `2026-12-23`, from `0001-01-01` to `9999-12-31` | `2026-2-3`, `2026-02-29`, which no calendar has |

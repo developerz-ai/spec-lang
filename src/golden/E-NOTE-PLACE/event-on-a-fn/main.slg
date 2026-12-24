@@ -1,0 +1,6 @@
+event told(n: Int);
+
+rule tell(n: Int) = { told.emit(n); }
+
+@on(told) //~ E-NOTE-PLACE
+fn twice(n: Int) -> Int = 2 * n;

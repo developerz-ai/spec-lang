@@ -1,0 +1,338 @@
+// The spec-lang runtime of the TypeScript printer: what happens between commits. The states and most of what changes
+// them are the program's own, in its module `kernel`; here is what no function of a program says: what is one commit,
+// and what comes next.
+
+import { type Attempt, tryCall, unwrap } from "./attempt.ts";
+import type { Range } from "./collections.ts";
+import { fail, stop } from "./failure.ts";
+import { Passes, type TaskRuns } from "./task.ts";
+import { equal } from "./values.ts";
+import type { Event, Machine, RuleInfo } from "./world.ts";
+
+/** A state of the module `kernel`. */
+export interface Cell<W, T> {
+  get(w: W): T;
+  set(w: W, v: T): void;
+}
+
+export interface Counters {
+  readonly commits: bigint;
+  readonly starts: bigint;
+  readonly ids: bigint;
+  readonly seed: bigint;
+  readonly words: bigint;
+}
+
+/** A value of a sum, whose fields are read by the names the table has for them. */
+export interface Tagged {
+  readonly kind: string;
+}
+
+/** Whom an item of the queue calls. */
+export interface Wait<W> {
+  readonly rule: RuleInfo<W>;
+  /** It is a delivery of an event; else a call that a run left behind. */
+  readonly event: boolean;
+  /** For each parameter the item's field that it takes, none for its default. */
+  readonly args: readonly (string | undefined)[];
+}
+
+export interface Queued {
+  readonly commit: bigint;
+  readonly item: Tagged;
+}
+
+/** Something that falls due. */
+export type Fall<W> =
+  | {
+      readonly kind: "timer";
+      readonly rule: RuleInfo<W>;
+      fired(w: W): unknown;
+      /** What changes nothing now changes nothing at a later time either, in the same states. */
+      readonly timeless: boolean;
+    }
+  | { readonly kind: "deadline"; readonly rule: RuleInfo<W>; readonly args: readonly string[] }
+  | { readonly kind: "wake"; readonly runs: TaskRuns<W> };
+
+export interface Due {
+  readonly at: bigint;
+  readonly what: Tagged;
+}
+
+/** Which state, function and rule of the module `kernel` is what. */
+export interface Kernel<W> {
+  readonly now: Cell<W, bigint>;
+  readonly counters: Cell<W, Counters>;
+  /** What may run now, in order: `Asked(at)` in the queue, or `(number, key)` of a run. */
+  ready(w: W): readonly Tagged[];
+  /** Takes one out of the queue. */
+  take(w: W, at: bigint): Queued;
+  /** By the kind of an item. */
+  readonly waits: Readonly<Record<string, Wait<W>>>;
+  /** What falls due, the first first. */
+  due(w: W): readonly Due[];
+  /** By the kind of what falls due. */
+  readonly falls: Readonly<Record<string, Fall<W>>>;
+  /** Sets the time: each timer is due next at its first time after it. */
+  set(w: W, to: bigint): unknown;
+  /** Whatever is still under way is gone. */
+  forget(w: W): unknown;
+  /** The call that a crash is in a trace. */
+  readonly crash: RuleInfo<W> | undefined;
+  /** By the kind of a turn. */
+  readonly tasks: Readonly<Record<string, TaskRuns<W>>>;
+  /** The rules that a task calls, by the function that each is. */
+  readonly called: ReadonlyMap<unknown, RuleInfo<W>>;
+  /** The state `state` was written from outside every rule: each place in it is where it is since `now`. */
+  readonly placed: readonly { readonly state: string; settle(w: W, now: bigint): void }[];
+  /** The lengths of time that the program names. */
+  readonly durations: readonly bigint[];
+}
+
+/** A call to the outside that can be lost, and what it fails with then. */
+export type Fails = string | undefined;
+
+/** How a call to the outside ends. */
+export type Answer = "replies" | "loses the request" | "loses the reply" | "comes twice" | "crashes";
+
+/** How much may follow one call before it is taken for a circle. */
+const SETTLE = 100_000;
+
+const HALF = (1n << 32n) - 1n;
+
+/** The property that a table names. */
+const read = (v: Tagged, name: string): unknown => (v as unknown as Record<string, unknown>)[name];
+
+/** The run whose end a call from outside waits for. */
+interface Awaited<W> {
+  readonly of: TaskRuns<W>;
+  readonly key: unknown;
+  /** The call began it: it is one attempt, and nobody else hears of it. */
+  readonly direct: boolean;
+  end?: Attempt<unknown>;
+}
+
+/** Calls a program from outside and performs what waits, in one world. */
+export abstract class Engine<W extends Machine> extends Passes<W> {
+  private awaited: Awaited<W> | undefined;
+
+  constructor(
+    w: W,
+    readonly kernel: Kernel<W>,
+  ) {
+    super(w);
+  }
+
+  /** What a call from outside came to; only a trace keeps it. */
+  protected happened(_event: Event, _reply: Attempt<unknown>): void {}
+
+  /** An item left the queue. */
+  protected taken(_item: Queued): void {}
+
+  /** How the next call to the outside ends. */
+  protected answer(_canFail: boolean): Answer {
+    return "replies";
+  }
+
+  /** How many new steps one turn of a run makes. */
+  protected newSteps(): number {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  now(): bigint {
+    return this.kernel.now.get(this.w);
+  }
+
+  /** `random.int(lo..=hi)`. */
+  abstract randomInt(range: Range): bigint;
+  /** `random.token()`. */
+  abstract randomToken(): string;
+
+  /** `Id.fresh()`: of one seed no two are equal, and their order says nothing. */
+  freshId(): bigint {
+    const n = this.count("ids", (ids) => ids + 1n);
+    if (n > HALF) stop("E-RUNTIME", "2^32 fresh ids were taken");
+    const low = this.kernel.counters.get(this.w).seed & HALF;
+    return HALF + 1n + (((n ^ low) * 0x9e3779b1n) & HALF);
+  }
+
+  // ---- calls ----
+
+  /** A call from outside every rule: one commit, or nothing at all. */
+  commit<T>(call: () => T): T {
+    const value = call();
+    this.committed();
+    return value;
+  }
+
+  private committed(): void {
+    this.count("commits", (n) => n + 1n);
+  }
+
+  protected called<A extends readonly unknown[], T>(rule: (w: W, ...args: A) => T, args: A): T {
+    const event = this.event(this.kernel.called.get(rule) as RuleInfo<W>, args);
+    const reply = tryCall(() => this.commit(() => rule(this.w, ...args)));
+    this.happened(event, reply);
+    return unwrap(reply);
+  }
+
+  /** The rule called from outside, and what it came to. */
+  protected outside(rule: RuleInfo<W>, args: readonly unknown[]): Attempt<unknown> {
+    const event = this.event(rule, args);
+    const reply = tryCall(() => this.commit(() => rule.call(this.w, args)));
+    this.happened(event, reply);
+    return reply;
+  }
+
+  /** The start of a task from outside; its step in a trace, when a kept reply answers it or it is refused. */
+  protected begin(of: TaskRuns<W>, args: readonly unknown[]): Attempt<unknown> {
+    const event = this.event(of.task, args);
+    const started = tryCall(() => this.commit(() => of.start(this.w, args)));
+    if (started.kind === "Err") {
+      this.happened(event, started);
+    } else if (started.value.kind === "Known") {
+      this.happened(event, { kind: "Ok", value: started.value.reply });
+    }
+    return started;
+  }
+
+  /** A rule from outside, or the start of a task. */
+  callOrBegin(rule: RuleInfo<W>, args: readonly unknown[]): void {
+    const task = Object.values(this.kernel.tasks).find((t) => t.task === rule);
+    if (task === undefined) this.outside(rule, args);
+    else this.begin(task, args);
+  }
+
+  /** A call as a trace records it, before it is made: the default of what is not given may read the world. */
+  private event(rule: RuleInfo<W>, given: readonly unknown[]): Event {
+    const args: unknown[] = [];
+    for (const [i, p] of rule.params.entries()) {
+      args.push(given[i] === undefined ? (p.default ?? p.fills)?.(this.w, args) : given[i]);
+    }
+    // For whom a task does a step is no part of the call.
+    const step = rule.onBehalf === undefined ? { rule, args } : { rule: rule.onBehalf, args: args.slice(1) };
+    return step as unknown as Event;
+  }
+
+  /** Changes a number of the world; gives what it was. */
+  protected count(which: keyof Counters, change: (n: bigint) => bigint): bigint {
+    const { counters } = this.kernel;
+    const old = counters.get(this.w);
+    counters.set(this.w, { ...old, [which]: change(old[which]) });
+    return old[which];
+  }
+
+  /** A call to the outside: its request or its reply may be lost, and it may arrive twice. */
+  send<T>(fails: Fails, call: () => T): T {
+    const how = this.answer(fails !== undefined);
+    if (how === "loses the request") fail(fails ?? "Lost");
+    const reply = call();
+    if (how === "comes twice") call();
+    if (how === "loses the reply") fail(fails ?? "Lost");
+    if (how === "crashes") this.pause();
+    return reply;
+  }
+
+  // ---- the queue ----
+
+  /** Runs what waits, and what that causes, until nothing does. */
+  settle(): void {
+    for (let i = 0; i < SETTLE; i++) {
+      const ready = this.kernel.ready(this.w);
+      if (ready.length === 0) return;
+      this.perform(ready[this.pick(ready.length)] as Tagged);
+    }
+    stop("E-RUNTIME", `${SETTLE} deliveries followed one call: an event that causes itself?`);
+  }
+
+  /** Runs one of what is ready. */
+  perform(turn: Tagged): void {
+    const of = this.kernel.tasks[turn.kind];
+    if (of !== undefined) {
+      this.goOn(of, read(turn, "key"));
+      return;
+    }
+    const item = this.kernel.take(this.w, read(turn, "at") as bigint);
+    this.taken(item);
+    this.deliver(item);
+  }
+
+  /** Calls whom an item waits for. When that refuses, the delivery was made all the same. */
+  deliver({ item }: Queued): void {
+    const wait = this.kernel.waits[item.kind] as Wait<W>;
+    this.callOrBegin(
+      wait.rule,
+      wait.args.map((name) => (name === undefined ? undefined : read(item, name))),
+    );
+  }
+
+  /** Goes on with a run, and ends it when its attempt was the last. */
+  private goOn(of: TaskRuns<W>, key: unknown): void {
+    const ended = this.pass(of, key, this.newSteps());
+    const awaited = this.awaited?.of === of && equal(this.awaited.key, key) ? this.awaited : undefined;
+    const direct = awaited?.direct === true;
+    if (ended === undefined || !this.over(of, key, ended.reply, direct)) return;
+    if (awaited !== undefined) awaited.end = ended.reply;
+    if (direct) return;
+    this.committed();
+    this.happened(this.event(of.task, ended.args), ended.reply);
+  }
+
+  /**
+   * A task called from outside: one attempt, to its end, or what the run of its key comes to when that lives. `access`
+   * asks who may.
+   */
+  protected attempt(of: TaskRuns<W>, args: readonly unknown[]): unknown {
+    of.access?.(this.w, args);
+    const started = of.start(this.w, args);
+    if (started.kind === "Known") return started.reply;
+    const direct = started.kind === "Began";
+    const ended = direct ? this.pass(of, started.key, Number.POSITIVE_INFINITY) : undefined;
+    if (ended === undefined) return unwrap(this.endOf({ of, key: started.key, direct }));
+    this.over(of, started.key, ended.reply, true);
+    return unwrap(ended.reply);
+  }
+
+  /** All that waits runs, and when nothing does, the first thing that is due happens, until the run has ended. */
+  private endOf(run: Awaited<W>): Attempt<unknown> {
+    this.awaited = run;
+    this.settle();
+    while (run.end === undefined) {
+      this.fall(this.due()[0] ?? stop("E-RUNTIME", "a run that nothing ends"));
+      this.settle();
+    }
+    this.awaited = undefined;
+    return run.end;
+  }
+
+  // ---- time ----
+
+  /** What falls due and may, the first first. */
+  protected due(): readonly Due[] {
+    return this.kernel.due(this.w);
+  }
+
+  /** Does something that is due. */
+  protected fall({ at, what }: Due): void {
+    const now = this.now();
+    this.kernel.now.set(this.w, now < at ? at : now);
+    const fall = this.kernel.falls[what.kind] as Fall<W>;
+    if (fall.kind === "wake") {
+      fall.runs.wake(this.w, read(what, "key"));
+    } else if (fall.kind === "deadline") {
+      const args = fall.args.map((name) => read(what, name));
+      // Nobody calls it, so it loses no race.
+      const value = fall.rule.call(this.w, args);
+      this.committed();
+      this.happened(this.event(fall.rule, args), { kind: "Ok", value });
+    } else {
+      fall.fired(this.w);
+      this.fire(fall.rule);
+    }
+  }
+
+  /** The time of a timer came. */
+  protected fire(rule: RuleInfo<W>): void {
+    this.callOrBegin(rule, []);
+  }
+}

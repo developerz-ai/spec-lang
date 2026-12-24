@@ -14,7 +14,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 /// A part of a text as it is written.
-pub(super) enum Piece {
+pub(crate) enum Piece {
     Lit(String),
     Expr(ast::Expr),
 }
@@ -60,7 +60,7 @@ impl Lowerer {
     }
 
     /// The parts of a text without a prefix, none of them empty.
-    pub(super) fn pieces(&self, t: &TextLit) -> R<Vec<Piece>> {
+    pub(crate) fn pieces(&self, t: &TextLit) -> R<Vec<Piece>> {
         let file = t.span.file;
         let src = self.prog.sources.get(file).map_or("", |f| f.text.as_str());
         let at = |i: usize| t.raw_offset as usize + i;

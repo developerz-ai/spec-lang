@@ -44,6 +44,8 @@ struct Variant {
 struct Type {
   Kind kind = Kind::Unit;
   std::string name = {};
+  // As whoever has to send a value of it reads it, its names taken apart: `Text[1..=20]`.
+  std::string wanted = {};
   // Option, List, Set: the item; Map: key and value; Tuple: each item.
   std::vector<TypeRef> args = {};
   // Record.
@@ -126,6 +128,35 @@ struct State {
   TypeRef type;
 };
 
+// An error that says more than its name.
+struct ErrorInfo {
+  std::string name;
+  // The constant `status` of the kind that declares it.
+  std::optional<int> status;
+  // What `fail` gives it, in order, and the schema of an object with that.
+  std::vector<Field> fields;
+  std::string schema;
+  // Those values of a failure with this name.
+  std::vector<Data> (*data)(const Failure&);
+};
+
+// A rule or a `fn` for whoever may call it: the names of the errors that a call can end with, and the schemas of its
+// parameters and of what it gives.
+struct Asked {
+  std::string qualified;
+  std::vector<std::string> fails;
+  std::vector<std::string> params;
+  std::string result;
+};
+
+// What somebody outside can be told of an app. A schema is a JSON Schema, written, of what a store writes.
+struct Answers {
+  std::vector<ErrorInfo> errors;
+  std::vector<Asked> calls;
+  // One object of those that others refer to, `#/components/schemas/Order`.
+  std::string schemas;
+};
+
 // One `app`.
 struct App {
   std::string name;
@@ -148,6 +179,8 @@ struct App {
   std::function<void(program::Machine&, const Data&)> set_world;
   // Whether the machine's world meets every law that binds a stored one.
   std::function<bool(const program::Machine&)> lawful;
+  // For a library that answers whoever asks from outside.
+  std::optional<Answers> answers = {};
 
   const Note* note(std::string_view library, std::string_view name) const;
   // A rule or a fn by its qualified name.

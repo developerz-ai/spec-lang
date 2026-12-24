@@ -554,7 +554,7 @@ pub struct Func {
     /// Whatever the body gives comes from where it was held to `result_check` already, so a printer leaves the check out
     /// ([`Func::asks`]). The evaluator keeps it.
     pub result_trusted: bool,
-    /// Of a `query`: who may ask.
+    /// Who may ask.
     pub guards: Vec<Guard>,
     pub pre: Vec<Contract>,
     pub body: Body,
@@ -563,6 +563,8 @@ pub struct Func {
     pub olds: Vec<(String, Expr)>,
     /// `@uses` as written.
     pub uses: Vec<String>,
+    /// `@on(...)`: how somebody outside asks it, for a library's runtime.
+    pub triggers: Vec<Note>,
     pub budget: Budget,
     /// `@memo(n)`: how many results are kept.
     pub memo: Option<u64>,

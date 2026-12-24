@@ -16,7 +16,7 @@ use spec_lang_ir::entries::Named;
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{
     Body, Contract, DeclInfo, DeclRef, EntryMove, Exhausted, Expr, ExprKind, FnDecl, Guard, Mode, NoteUse, Param,
-    Retry, RuleDecl, RuleKind, Ty,
+    Retry, RuleDecl, RuleKind, Trigger, Ty,
 };
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
@@ -100,6 +100,7 @@ impl<'a, 'p> Walk<'a, 'p> {
             // The check stage has held the body to these.
             uses: _,
             fails: _,
+            triggers,
             // How long it takes is not looked at.
             budget: _,
             // It is of a `fn` that reads no state: whether a result was kept says nothing of a row.
@@ -107,11 +108,18 @@ impl<'a, 'p> Walk<'a, 'p> {
         } = d;
         self.defaults(params);
         self.notes(info);
+        self.triggers(triggers);
         self.is_unasked = false;
         self.guards(access);
         self.contracts(pre, "whether the call is refused");
         self.olds(post);
         self.answer(info, params, result.as_ref(), body, post);
+    }
+
+    fn triggers(&mut self, all: &'p [Trigger]) {
+        for x in all.iter().flat_map(Trigger::exprs) {
+            self.kept(x, "what calls it");
+        }
     }
 
     fn rule(&mut self, r: DeclRef, d: &'p RuleDecl) {
@@ -142,9 +150,7 @@ impl<'a, 'p> Walk<'a, 'p> {
         } = d;
         self.defaults(params);
         self.notes(info);
-        for x in triggers.iter().flat_map(spec_lang_ir::Trigger::exprs) {
-            self.kept(x, "what calls it");
-        }
+        self.triggers(triggers);
         self.is_unasked = false;
         self.guards(access);
         if let Some(key) = idempotent {

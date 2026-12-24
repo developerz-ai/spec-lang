@@ -551,6 +551,26 @@ impl Printer<'_, '_> {
         }
     }
 
+    /// `on command "add"`: each argument of a trigger after its parameter's name.
+    fn triggers(&mut self, d: DeclRef) {
+        let f = self.f;
+        for t in f.p.triggers(d) {
+            let text = match t {
+                Trigger::Event { event, .. } => self.name(DeclRef::Event(*event)),
+                Trigger::Word { word, .. } if word.args.is_empty() => word.name.clone(),
+                Trigger::Word { word, .. } => {
+                    let args = word.args.iter().map(|a| match &a.value {
+                        NoteValue::Text(s) => format!("{} {}", a.param, quote(s)),
+                        NoteValue::Value(e) | NoteValue::Expr(e) => format!("{} {}", a.param, f.src(e.span)),
+                        v => format!("{} {v}", a.param),
+                    });
+                    args.collect::<Vec<_>>().join(", ")
+                }
+            };
+            self.line(&format!("on {text}"));
+        }
+    }
+
     fn decl(&mut self, i: usize) {
         let f = self.f;
         let d = &f.decls[i];
@@ -561,6 +581,7 @@ impl Printer<'_, '_> {
                 self.line(&format!("function {}({}){result}", d.name, params_text(&x.params, f)));
                 self.depth += 1;
                 self.why(i);
+                self.triggers(d.r);
                 self.run(&x.body, &x.info.name);
                 self.depth -= 1;
                 self.line("end");
@@ -571,21 +592,7 @@ impl Printer<'_, '_> {
                 self.line(&format!("{} {}({}){result}", x.kind.as_str(), d.name, params_text(&x.params, f)));
                 self.depth += 1;
                 self.why(i);
-                for t in &x.triggers {
-                    let text = match t {
-                        Trigger::Event { event, .. } => self.name(DeclRef::Event(*event)),
-                        // `on command "add"`: each argument after its parameter's name.
-                        Trigger::Word { word, .. } => {
-                            let args = word.args.iter().map(|a| match &a.value {
-                                NoteValue::Text(s) => format!("{} {}", a.param, quote(s)),
-                                NoteValue::Value(e) | NoteValue::Expr(e) => format!("{} {}", a.param, f.src(e.span)),
-                                v => format!("{} {v}", a.param),
-                            });
-                            args.collect::<Vec<_>>().join(", ")
-                        }
-                    };
-                    self.line(&format!("on {text}"));
-                }
+                self.triggers(d.r);
                 if !x.uses.is_empty() {
                     self.line(&format!("uses {}", x.uses.join(", ")));
                 }

@@ -4,12 +4,14 @@
 
 use crate::error::IrError;
 use crate::expand::CORE_KINDS;
+use crate::expr::{Expr, ExprKind};
 use crate::ids::{ModuleId, NoteId, next_id};
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::expr::call::{slots_of, written};
 use crate::lower::expr::parse_int;
-use crate::lower::text::note_literal;
+use crate::lower::names::nearest;
+use crate::lower::text::{Piece, note_literal};
 use crate::names::NameTarget;
 use crate::num::{Num, Suffix};
 use crate::program::{NoteArg, NoteParam, NoteTy, NoteUse, NoteValue, NoteVariant, forms};
@@ -198,6 +200,9 @@ pub(crate) fn num_of(e: &ast::Expr) -> Option<(i128, Option<String>)> {
 pub(crate) struct NoteScope<'a> {
     pub(crate) module: ModuleId,
     pub(crate) decl: Option<&'a ast::Decl>,
+    /// Of a trigger: its texts are held against what comes from outside, `"/orders/{id}"`. A name in braces is a parameter
+    /// of the declaration, which gets what stands there.
+    pub(crate) is_matched: bool,
 }
 
 impl Lowerer {
@@ -252,6 +257,39 @@ impl Lowerer {
         bound.collect()
     }
 
+    /// `"/orders/{id}"` in a trigger of `decl`, as it is written: a constant, whose names are parameters.
+    fn matched(&mut self, decl: &ast::Decl, t: &ast::TextLit) -> R<Expr> {
+        let mut text = String::new();
+        let mut seen = Vec::new();
+        for piece in self.pieces(t)? {
+            let e = match piece {
+                Piece::Lit(lit) => {
+                    text.push_str(&lit);
+                    continue;
+                }
+                Piece::Expr(e) => e,
+            };
+            let params = || decl.params.iter().flatten();
+            let name = self.prog.snippet(e.span).to_string();
+            let Some(p) = e.as_name().and_then(|n| params().find(|p| p.name.name == n)) else {
+                let what = format!("`{{{name}}}` in a trigger names a parameter of `{}`", decl.name.name);
+                let d = wrong(e.span, what);
+                let known: Vec<String> = params().map(|p| p.name.name.clone()).collect();
+                return Err(match nearest(&name, known.iter()) {
+                    Some(near) => d.with_edit(e.span, near.clone()).with_note(format!("did you mean `{near}`?")),
+                    None => d.with_expected(known.join(", "), name),
+                });
+            };
+            if seen.contains(&name) {
+                return Err(wrong(e.span, format!("`{{{name}}}` stands twice, and a parameter has one value")));
+            }
+            self.record(e.span, NameTarget::Local(p.name.span));
+            text.push_str(&format!("{{{name}}}"));
+            seen.push(name);
+        }
+        Ok(Expr::new(ExprKind::Text(text), t.span))
+    }
+
     /// `e` as an argument for `p`, or for one item of it, of type `ty`.
     pub(crate) fn note_value(&mut self, at: NoteScope<'_>, p: &NoteParam, ty: &NoteTy, e: &ast::Expr) -> R<NoteValue> {
         let misfit = |lw: &Self| {
@@ -300,7 +338,13 @@ impl Lowerer {
                 Ok(NoteValue::Variant { name: name.clone(), args })
             }
             NoteTy::Name => e.as_name().map_or_else(|| misfit(self), |n| Ok(NoteValue::Name(n.to_string()))),
-            NoteTy::Value(_) => self.lower_expr(&mut Cx::new(at.module, BodyKind::Value), e).map(NoteValue::Value),
+            NoteTy::Value(_) => {
+                let value = match (&e.kind, at.decl.filter(|_| at.is_matched)) {
+                    (AK::Text(t), Some(decl)) if t.prefix.is_none() => self.matched(decl, t),
+                    _ => self.lower_expr(&mut Cx::new(at.module, BodyKind::Value), e),
+                };
+                value.map(NoteValue::Value)
+            }
             NoteTy::Expr(_) => {
                 let mut cx = Cx::new(at.module, BodyKind::Fn);
                 // The others have no parameters, or fields in their place.

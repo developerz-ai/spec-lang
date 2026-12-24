@@ -1,0 +1,13 @@
+use cli;
+use http;
+use shop;
+
+@why("the shop as a C++ program")
+@target(cpp)
+@bin("shop")
+@store(file(".shop.json"))
+app ShopCpp(
+  rules: [shop.invite, shop.supply, shop.place, shop.pay, shop.cancel, shop.expire, shop.remark],
+  queries: [shop.shelf, shop.order, shop.mine, shop.card],
+  callers: [shop.who],
+);

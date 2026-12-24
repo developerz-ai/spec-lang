@@ -95,7 +95,8 @@ impl Lowerer {
     /// takes. Gives `d` what they say of it.
     pub(crate) fn read_notes(&mut self, d: DeclRef, kind: &str, decl: &ast::Decl) -> R<()> {
         let module = self.decl_module(d);
-        let Notes { why, assume, words } = self.notes(NoteScope { module, decl: Some(decl) }, kind, &decl.notes)?;
+        let Notes { why, assume, words } =
+            self.notes(NoteScope { module, decl: Some(decl), is_matched: false }, kind, &decl.notes)?;
         if let DeclRef::App(a) = d {
             self.prog.apps[a.index()].notes = words;
         } else {
@@ -116,12 +117,12 @@ impl Lowerer {
         decl: &ast::Decl,
         read: &[ast::Note],
     ) -> R<Vec<NoteUse>> {
-        self.notes(NoteScope { module, decl: Some(decl) }, kind, read).map(|notes| notes.words)
+        self.notes(NoteScope { module, decl: Some(decl), is_matched: false }, kind, read).map(|notes| notes.words)
     }
 
     /// The notes of what is no declaration of its own, an operation of a handler: none of a library.
     pub(crate) fn check_notes(&mut self, module: ModuleId, kind: &str, notes: &[ast::Note]) -> R<()> {
-        self.notes(NoteScope { module, decl: None }, kind, notes).map(|_| ())
+        self.notes(NoteScope { module, decl: None, is_matched: false }, kind, notes).map(|_| ())
     }
 
     /// `@requires(p, "..")`: `p` is over the parts of a use, and asked when one is opened.

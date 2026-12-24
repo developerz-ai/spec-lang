@@ -204,11 +204,19 @@ impl Program {
         }
     }
 
+    /// `@on(...)` of `d`, in written order.
+    pub fn triggers(&self, d: DeclRef) -> &[Trigger] {
+        match d {
+            DeclRef::Rule(r) => &self.rule(r).triggers,
+            DeclRef::Fn(f) => &self.func(f).triggers,
+            _ => &[],
+        }
+    }
+
     /// Every note of a library or a program on `d`, in written order: what calls it (`@on`), then the others.
     pub fn note_uses(&self, d: DeclRef) -> Vec<&NoteUse> {
-        let triggers = if let DeclRef::Rule(r) = d { self.rule(r).triggers.as_slice() } else { &[] };
         let app = if let DeclRef::App(a) = d { self.app(a).notes.as_slice() } else { &[] };
-        triggers.iter().filter_map(Trigger::word).chain(app).chain(&self.info(d).words).collect()
+        self.triggers(d).iter().filter_map(Trigger::word).chain(app).chain(&self.info(d).words).collect()
     }
 
     /// The kind a source declares it with: `rule`, `task`, `layout`.

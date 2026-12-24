@@ -41,11 +41,12 @@ fn brings(project: &Project, edits: &Overlay, file: &SourceFile, error: &Diag, n
     text.insert_str(first as usize, &line);
     let mut changed = edits.clone();
     changed.insert(project.path_of(&file.path)?, Some(text));
-    let moved = Span::new(at.file, at.lo + u32::try_from(line.len()).ok()?, at.hi + u32::try_from(line.len()).ok()?);
+    // A library that has a neighbour of the word is refused for more of the line: where it begins is what stays.
+    let moved = at.lo + u32::try_from(line.len()).ok()?;
     let is_there = match project.load(&changed) {
         Ok(_) => false,
         Err(stopped) => {
-            let same = |d: &Diag| d.code == error.code && d.span.is_some_and(|s| (s.lo, s.hi) == (moved.lo, moved.hi));
+            let same = |d: &Diag| d.code == error.code && d.span.is_some_and(|s| s.file == at.file && s.lo == moved);
             // Without a place in the file nobody can see which error it is.
             stopped.errors().iter().any(|d| same(d) || d.span.is_none())
         }

@@ -9,9 +9,18 @@ require_relative "form"
 module Libs
   module Cli
     module Waits
-      # A call that the user makes: its lines, which are the answer to it, once a turn got to it, and the name of its
-      # refusal.
-      Call = Struct.new(:rule, :args, :answer, :refused)
+      # A call that the user of a shell makes: its lines, which are the answer to it, once a turn got to it, and the name of
+      # its refusal. Whatever else a turn is given has `make(held)`, and `stopped(code)` when a stop undoes it alone.
+      Call = Struct.new(:rule, :args, :answer, :refused) do
+        def make(held)
+          self.refused = nil
+          held.call(rule, args)
+        rescue Spec::Failure => e
+          self.refused = e.name
+        ensure
+          self.answer = held.said
+        end
+      end
 
       # What a turn leaves. `more`: something is ready or due that it had no room for; `next`: when the next thing falls
       # due, or nil; `lines`: those that nobody has sent yet; `fell` and `since`: how many things fell due in it, and when
@@ -54,13 +63,26 @@ module Libs
         # What was said since the last look is kept until somebody has sent it.
         def keep_lines = @lines += @out.take
 
-        def answer(call)
-          call.refused = nil
-          @live ? @live.outside(call.rule, call.args) : call.rule.call(call.args)
-        rescue Spec::Failure => e
-          call.refused = e.name
-        ensure
-          call.answer = @out.take
+        # One commit, or nothing at all and the refusal.
+        def call(rule, args) = @live ? @live.outside(rule, args) : rule.call(args)
+
+        # The lines since the last look, which nobody but the caller is to have.
+        def said = @out.take
+
+        # Makes the call, then what the block does behind it. One that is told of a stop is undone by it, and nothing else
+        # is.
+        def attempt(call)
+          lines = @lines
+          @machine.atomic do
+            call.make(self)
+            keep_lines
+            yield
+          end
+        rescue Spec::Stop, Spec::Blocked, SystemStackError => e
+          raise unless call.respond_to?(:stopped)
+
+          @lines = lines
+          call.stopped(e.is_a?(SystemStackError) ? "E-RUNTIME" : e.code)
         end
 
         def left(fell = 0, since = nil)
@@ -80,9 +102,9 @@ module Libs
           @clock = clock
         end
 
-        # Does what is due, then the call, then what is ready. The block runs before the lock is let go, and is told what
-        # is left.
-        def take(call, &) = hold(true, ->(held) { perform(held, call) }, &)
+        # Does what is due, then each of the calls with what it makes ready. The block runs before the lock is let go, and is
+        # told what is left.
+        def take(calls, &) = hold(true, ->(held) { perform(held, calls) }, &)
 
         # Takes out so many lines, for they were sent, and does nothing else.
         def sent(count, &)
@@ -92,13 +114,13 @@ module Libs
           }, &)
         end
 
-        # A call of a rule that only reads. Without an answer something is due, ready or not sent, which goes first.
+        # A call that only reads. One that was not made is behind something that is due, ready or not sent.
         def look(call)
           hold(false, lambda { |held|
             next if held.live&.busy?(held.now) || held.lines.any?
 
             held.live&.reach(held.now)
-            held.answer(call)
+            held.attempt(call) {}
           })
         end
 
@@ -121,14 +143,17 @@ module Libs
           given
         end
 
-        def perform(held, call)
+        def perform(held, calls)
           since = held.live&.falls_at
           room, fell = go_on(held, MOST)
-          if room.positive?
-            held.live&.reach(held.now)
-            if call && call.answer.nil?
-              held.answer(call)
-              fell += go_on(held, room - 1).last
+          held.live&.reach(held.now) if room.positive?
+          calls.each do |call|
+            break unless room.positive?
+
+            room -= 1
+            held.attempt(call) do
+              room, more = go_on(held, room)
+              fell += more
             end
           end
           held.left(fell, since)

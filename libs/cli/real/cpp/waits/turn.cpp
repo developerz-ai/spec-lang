@@ -21,63 +21,136 @@ constexpr std::size_t kMost = 10'000;
 // How long the store may be behind when nothing but the time changed: that will be done again, the same.
 constexpr rt::Time kBehind = 1_min;
 
-void expect(const std::expected<void, StoreError>& done, const std::string& path) {
-  if (!done) throw Ended{store_failure(done.error(), path)};
+Left left_of(Held& held, rt::Time now) {
+  Left left;
+  left.lines = held.lines;
+  if (auto* world = held.live()) {
+    left.more = rt::live::is_busy(*world, now);
+    left.next = rt::live::next(*world);
+  }
+  return left;
 }
 
-}  // namespace
-
-Held::Held() {
-  machine.out = std::make_unique<BufferedOut>();
-}
-
-rt::Waiting* Turns::live(Held& held) const {
-  return app_.waits.live ? &app_.waits.live(held.machine) : nullptr;
-}
-
-rt::Time Turns::time_of(Held& held) const {
-  const auto* world = live(held);
-  return world == nullptr ? 0_s : world->now();
-}
-
-rt::Time Turns::now(Held& held) const {
-  const rt::Time now = app_.clock.now();
-  auto* world = live(held);
+// The time of a turn: the clock's, and never less than the world has seen.
+rt::Time now_of(Held& held) {
+  const rt::Time now = held.app.clock.now();
+  auto* world = held.live();
   if (world == nullptr) return now;
   world->between.is_app = true;
   if (held.begins) {
     rt::live::start(*world, now);
-    app_.waits.settle(held.machine);
+    held.app.waits.settle(held.machine);
   }
   return std::max(now, world->now());
 }
 
-Left Turns::take(Request* request, const Last& last) {
+// What was said is kept until somebody has sent it.
+void keep_lines(Held& held) {
+  std::ranges::move(take_lines(held.machine), std::back_inserter(held.lines));
+}
+
+// How much a turn may still do, and what it did.
+struct Room {
+  std::size_t left = kMost;
+  std::size_t fell = 0;
+};
+
+// Does what is ready and what is due while there is room.
+void go_on(Held& held, rt::Time now, Room& room) {
+  auto* world = held.live();
+  while (world != nullptr && room.left > 0) {
+    const auto did = rt::live::advance(*world, now);
+    if (did == rt::live::Did::nothing) return;
+    --room.left;
+    if (did == rt::live::Did::fell) ++room.fell;
+    keep_lines(held);
+  }
+}
+
+// Makes the call, then what it makes ready. One that takes a stop as its reply is undone by it, and nothing else is.
+void attempt(Held& held, Request& request, const std::function<void()>& then) {
+  const std::size_t lines = held.lines.size();
+  const auto undone = [&](const std::string& code) {
+    held.lines.resize(lines);
+    return request.stopped(code);
+  };
+  try {
+    const auto step = held.machine.atomic();
+    request.make(held);
+    keep_lines(held);
+    then();
+  } catch (const rt::Stop& stopped) {
+    if (!undone(stopped.code)) throw;
+  } catch (const rt::Blocked& blocked) {
+    if (!undone(blocked.code)) throw;
+  }
+}
+
+Left perform(Held& held, const std::vector<Request*>& requests) {
+  const rt::Time now = now_of(held);
+  auto* world = held.live();
+  const auto since = world == nullptr ? std::nullopt : rt::live::next(*world);
+  Room room;
+  go_on(held, now, room);
+  if (world != nullptr && room.left > 0) world->set_time(now);
+  for (Request* request : requests) {
+    if (room.left == 0) break;
+    --room.left;
+    attempt(held, *request, [&] { go_on(held, now, room); });
+  }
+  Left left = left_of(held, now);
+  left.fell = room.fell;
+  left.since = since;
+  return left;
+}
+
+}  // namespace
+
+Held::Held(const App& of) : app(of) {
+  machine.out = std::make_unique<BufferedOut>();
+}
+
+rt::Waiting* Held::live() {
+  return app.waits.live ? &app.waits.live(machine) : nullptr;
+}
+
+rt::Time Held::time() {
+  const auto* world = live();
+  return world == nullptr ? 0_s : world->now();
+}
+
+rt::Data Held::call(const rt::meta::Callable& callable, const std::vector<rt::Data>& values) {
+  auto* world = live();
+  if (world == nullptr || !callable.rule) return callable.call(machine, values);
+  return world->commit([&] { return callable.call(machine, values); });
+}
+
+Left Turns::take(const std::vector<Request*>& requests, const Last& last) {
   Left left;
-  hold(true, [&](Held& held) { left = perform(held, request); }, [&] { last(left); });
+  hold(true, [&](Held& held) { left = perform(held, requests); }, [&] { last(left); });
   return left;
 }
 
 Left Turns::sent(std::size_t count, const Last& last) {
-  Left rest;
+  Left left;
   const auto body = [&](Held& held) {
-    const rt::Time time = now(held);
+    const rt::Time now = now_of(held);
     held.lines.erase(held.lines.begin(), held.lines.begin() + static_cast<std::ptrdiff_t>(count));
-    rest = left(held, time);
+    left = left_of(held, now);
   };
-  hold(true, body, [&] { last(rest); });
-  return rest;
+  hold(true, body, [&] { last(left); });
+  return left;
 }
 
 void Turns::look(Request& request) {
   const auto body = [&](Held& held) {
-    const rt::Time time = now(held);
+    const rt::Time now = now_of(held);
     if (!held.lines.empty()) return;
-    if (auto* world = live(held)) {
-      if (rt::live::is_busy(*world, time)) return;
-      world->set_time(time);
+    if (auto* world = held.live()) {
+      if (rt::live::is_busy(*world, now)) return;
+      world->set_time(now);
     }
-    answer(held, request);
+    attempt(held, request, [] {});
   };
   hold(false, body, [] {});
 }
@@ -88,93 +161,63 @@ bool Turns::changed() const {
 
 // The lock from before the read until after the write, which only a turn that has it for itself makes.
 void Turns::hold(bool writes, const std::function<void(Held&)>& body, const std::function<void()>& last) {
+  // Gone until the turn has come to its end: what throws on the way leaves a world that nobody knows.
+  std::unique_ptr<Known> known = std::move(known_);
   if (!app_.path) {
-    if (!own_) own_.emplace();
-    body(*own_);
-    own_->begins = false;
+    if (known == nullptr) known = std::make_unique<Known>(app_);
+    body(known->held);
+    known->held.begins = false;
+    known_ = std::move(known);
     return;
   }
   const std::string& path = *app_.path;
-  const auto lock = acquire(path + ".lock", writes ? LockMode::Exclusive : LockMode::Shared);
-  if (!lock && lock.error() == StoreError::Contended) throw Contended{};
-  if (!lock) throw Ended{store_failure(lock.error(), path)};
-  const auto old = read_file(path);
-  if (!old) throw Ended{store_failure(old.error(), path)};
-  Held held;
-  if (*old) load(app_, held, **old);
-  const rt::Time at = time_of(held);
-  const auto before = held.begins ? std::nullopt : beside(app_, held);
-  body(held);
-  const bool is_late = time_of(held) - at >= kBehind;
-  if (writes && (is_late || !before || before != beside(app_, held))) {
-    const std::string bytes = dump(app_, held);
-    if (*old != bytes) expect(replace_atomically(path, bytes), path);
+  std::optional<Lock> lock;
+  // The file is replaced whole, so whoever only reads needs nobody to wait while it is the same.
+  if (writes || known == nullptr || changed()) {
+    auto taken = acquire(path + ".lock", writes ? LockMode::Exclusive : LockMode::Shared, patience_);
+    if (!taken) {
+      known_ = std::move(known);
+      throw Unstored{taken.error()};
+    }
+    lock = *std::move(taken);
+  }
+  if (known == nullptr || changed()) known = read(path);
+  {
+    auto step = known->held.machine.atomic();
+    body(known->held);
+    if (!writes || !write(path, *known)) step.cancel();
+  }
+  if (writes) last();
+  // A world that has not begun in the store begins anew.
+  if (!known->held.begins) known_ = std::move(known);
+}
+
+std::unique_ptr<Turns::Known> Turns::read(const std::string& path) {
+  auto known = std::make_unique<Known>(app_);
+  mark_ = mark_of(path);
+  auto bytes = read_file(path);
+  if (!bytes) throw Unstored{bytes.error()};
+  if (*bytes) load(app_, known->held, **bytes);
+  known->bytes = *std::move(bytes);
+  known->at = known->held.time();
+  if (!known->held.begins) known->beside = beside(app_, known->held);
+  return known;
+}
+
+bool Turns::write(const std::string& path, Known& known) {
+  Held& held = known.held;
+  auto now = beside(app_, held);
+  if (now && now == known.beside && held.time() - known.at < kBehind) return false;
+  std::string bytes = dump(app_, held);
+  if (known.bytes != bytes) {
+    if (const auto done = replace_atomically(path, bytes); !done) throw Unstored{done.error()};
   }
   mark_ = mark_of(path);
-  if (writes) last();
-}
-
-Left Turns::perform(Held& held, Request* request) const {
-  const rt::Time time = now(held);
-  auto* world = live(held);
-  const auto since = world == nullptr ? std::nullopt : rt::live::next(*world);
-  std::size_t room = kMost;
-  std::size_t fell = go_on(held, time, room);
-  if (room > 0) {
-    if (world != nullptr) world->set_time(time);
-    if (request != nullptr && !request->reply) {
-      answer(held, *request);
-      --room;
-      fell += go_on(held, time, room);
-    }
-  }
-  Left rest = left(held, time);
-  rest.fell = fell;
-  rest.since = since;
-  return rest;
-}
-
-std::size_t Turns::go_on(Held& held, rt::Time now, std::size_t& room) const {
-  auto* world = live(held);
-  std::size_t fell = 0;
-  while (world != nullptr && room > 0) {
-    const auto did = rt::live::advance(*world, now);
-    if (did == rt::live::Did::nothing) break;
-    --room;
-    if (did == rt::live::Did::fell) ++fell;
-    // What was said is kept until somebody has sent it.
-    std::ranges::move(take_lines(held.machine), std::back_inserter(held.lines));
-  }
-  return fell;
-}
-
-void Turns::answer(Held& held, Request& request) const {
-  const Call& call = request.call;
-  Reply reply;
-  const auto run = [&] {
-    static_cast<void>(call.command->rule->call(held.machine, call.values));
-  };
-  try {
-    if (auto* world = live(held)) {
-      world->commit(run);
-    } else {
-      run();
-    }
-  } catch (const rt::Failure& refused) {
-    reply.refused = refused.name;
-  }
-  reply.answer = take_lines(held.machine);
-  request.reply = std::move(reply);
-}
-
-Left Turns::left(Held& held, rt::Time now) const {
-  Left rest;
-  rest.lines = held.lines;
-  if (auto* world = live(held)) {
-    rest.more = rt::live::is_busy(*world, now);
-    rest.next = rt::live::next(*world);
-  }
-  return rest;
+  held.begins = false;
+  known.bytes = std::move(bytes);
+  known.at = held.time();
+  known.beside = std::move(now);
+  return true;
 }
 
 }  // namespace lib::cli::waits

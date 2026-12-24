@@ -2,6 +2,7 @@
 #ifndef RT_DECIMAL_HPP
 #define RT_DECIMAL_HPP
 
+#include <optional>
 #include <string_view>
 
 #include "rt/value.hpp"
@@ -28,6 +29,7 @@ struct Decimal {
 
 namespace detail {
 Text decimal(Int n, int scale);
+std::optional<Int> read_decimal(std::string_view text, int scale);
 
 // How many of the characters stand after the point.
 consteval int scale_of(std::string_view digits) {
@@ -49,6 +51,20 @@ constexpr auto operator""_dec() {
 template <int Scale>
 Text show(Decimal<Scale> value) {
   return detail::decimal(value.n, Scale);
+}
+
+// `19.9` and `20` are what `19.90` and `20.00` are; a digit that has no place is none.
+template <int Scale>
+std::optional<Decimal<Scale>> read_decimal(std::string_view text) {
+  const auto number = detail::read_decimal(text, Scale);
+  return number ? std::optional{Decimal<Scale>{*number}} : std::nullopt;
+}
+
+// The number of `19.99USD`, whose currency stands right behind it.
+template <int Scale>
+std::optional<Decimal<Scale>> read_amount(std::string_view text, std::string_view currency) {
+  if (!text.ends_with(currency)) return std::nullopt;
+  return read_decimal<Scale>(text.substr(0, text.size() - currency.size()));
 }
 
 }  // namespace rt

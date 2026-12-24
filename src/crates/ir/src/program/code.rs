@@ -93,6 +93,8 @@ pub struct FnDecl {
     pub uses: Vec<String>,
     /// `@fails(...)` as written.
     pub fails: Vec<ErrorRef>,
+    /// `@on(...)`, in written order: words of a library, by which somebody outside asks it.
+    pub triggers: Vec<Trigger>,
     pub budget: Budget,
     pub memo: Option<Memo>,
 }
@@ -113,6 +115,7 @@ impl FnDecl {
             cases: Vec::new(),
             uses: Vec::new(),
             fails: Vec::new(),
+            triggers: Vec::new(),
             budget: Budget::default(),
             memo: None,
         }
@@ -219,7 +222,7 @@ impl RuleDecl {
     }
 }
 
-/// What calls a rule or a task from outside: `@on(...)`.
+/// What calls a rule or a task, or asks a `fn`, from outside: `@on(...)`.
 #[derive(Clone, Debug)]
 pub enum Trigger {
     Event {

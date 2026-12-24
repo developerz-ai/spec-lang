@@ -1,5 +1,6 @@
 //! SIGINT and SIGTERM as something to wait for: they end an app that stays, between two turns.
 
+use std::ffi::c_void;
 use std::io::{self, ErrorKind, Read};
 use std::os::fd::IntoRawFd;
 use std::os::unix::net::UnixStream;
@@ -15,14 +16,14 @@ static PIPE: AtomicI32 = AtomicI32::new(-1);
 
 unsafe extern "C" {
     fn signal(number: i32, handler: extern "C" fn(i32)) -> usize;
-    fn write(fd: i32, bytes: *const u8, count: usize) -> isize;
+    fn write(fd: i32, bytes: *const c_void, count: usize) -> isize;
 }
 
 extern "C" fn came(_: i32) {
     CAME.store(true, Ordering::SeqCst);
     // SAFETY: `write` may be called in a handler, with one byte that lives for ever. When it cannot take one, there is
     // one to read already.
-    unsafe { write(PIPE.load(Ordering::SeqCst), b"!".as_ptr(), 1) };
+    unsafe { write(PIPE.load(Ordering::SeqCst), b"!".as_ptr().cast(), 1) };
 }
 
 /// Both signals from here on.

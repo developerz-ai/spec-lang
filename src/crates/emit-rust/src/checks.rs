@@ -4,7 +4,7 @@
 use crate::code::{As, Fx, params};
 use crate::cx::Cx;
 use crate::dty::{draw_for, draw_params};
-use crate::names::ident;
+use crate::names::{ident, member};
 use crate::seen::mentions;
 use spec_lang_ir::{LawId, TestId};
 use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
@@ -20,7 +20,7 @@ fn test_call(cx: &Cx<'_>, t: &Test, args: &[Option<String>]) -> String {
         (None, _) => "None".into(),
     });
     let args: Vec<String> = std::iter::once("m".to_string()).chain(given).collect();
-    format!("{}({})", cx.names.path(None, t.info.module, &ident(&t.info.name)), args.join(", "))
+    format!("{}({})", cx.names.path(None, t.info.module, &member(&t.info.name)), args.join(", "))
 }
 
 /// A test's steps where nobody asks what they give.
@@ -126,7 +126,7 @@ pub fn file(cx: &mut Cx<'_>) -> String {
 fn test_item(cx: &mut Cx<'_>, id: TestId, items: &mut Vec<String>) -> String {
     let t = cx.lir.test(id);
     let given = given_items(cx, &t.info.qualified, &format!("given_{}", id.index()), &t.given, items);
-    let path = cx.names.path(None, t.info.module, &ident(&t.info.name));
+    let path = cx.names.path(None, t.info.module, &member(&t.info.name));
     let run = match (t.params.is_empty(), &t.result) {
         (true, LTy::Unit) => path,
         (true, _) => format!("|m| {path}(m).map(|_| ())"),
@@ -235,7 +235,7 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
     }
     lines.extend(taken);
     lines.extend(seen);
-    let path = cx.names.path(None, l.info.module, &ident(&l.info.name));
+    let path = cx.names.path(None, l.info.module, &member(&l.info.name));
     let drawn = lines.join(" ");
     lines.push(format!("Ok(Box::new(move |m: &mut Machine, t: Trace, {beside}: Trace| {path}({})))", args.join(", ")));
     items.push(format!(
@@ -278,7 +278,7 @@ fn claim_item(cx: &mut Cx<'_>, id: LawId, items: &mut Vec<String>) -> String {
         args.push(format!("a{pi}"));
     }
     let drawn = lines.join(" ");
-    let path = cx.names.path(None, l.info.module, &ident(&l.info.name));
+    let path = cx.names.path(None, l.info.module, &member(&l.info.name));
     lines.push(format!("Ok(Box::new(move |m: &mut Machine| {path}({})))", args.join(", ")));
     items.push(format!(
         "/// The parameters of `{}`.\nfn {f}({}) -> R<Claim<Machine>> {{ {} }}",

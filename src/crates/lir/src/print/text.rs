@@ -369,6 +369,9 @@ impl<'l> Printer<'l> {
             self.result(&f.result, &f.result_check)
         );
         self.line(&head);
+        for t in &f.triggers {
+            self.line(&format!("  on {}", note(t)));
+        }
         self.guards(&f.guards);
         self.contracts(&f.pre, &f.olds, &f.post);
         self.budget(&f.budget);

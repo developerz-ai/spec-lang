@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# The gate: bin/check [spec|apps], both when none is named. The repository's bin/check and CI run these two parts.
+#   spec   the program parses, checks and tests green, gen/ is what it builds to, the scripts lint
+#   apps   every backend passes its own gate; its server answers as the engine does, stands what an attacker sends, and
+#          keeps the laws with fifty customers at once and killed in between
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/lib/poc.sh
+source ../../scripts/lib/poc.sh
+
+parity() {
+  local slg
+  slg=$(../../bin/toolchain)
+  step "scripts: deps" bash -c 'cd scripts && bun install --frozen-lockfile --silent'
+  step "400 steps: the engine, each server, and all in turns on one store" env SPEC_LANG="$slg" bun scripts/same.ts rust bun ruby cpp
+  step "what an attacker sends" bun scripts/wire.ts rust bun ruby cpp
+  step "fifty customers at once, then killed in between" bun scripts/crowd.ts rust bun ruby cpp
+  step "the lines of README.md answer as written" bun scripts/readme.ts rust bun ruby cpp
+}
+
+gate "$@"

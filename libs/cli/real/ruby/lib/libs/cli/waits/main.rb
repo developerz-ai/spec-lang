@@ -15,21 +15,25 @@ module Libs
       SERVE = "serve"
       SECOND = 1_000_000_000
 
-      # `falls` says whether something can fall due, `tasks` the hash of each task's body by its name.
-      def self.run(program, app, argv, falls:, tasks:, out:, err:, env:, **)
+      # `falls` says whether something can fall due, `tasks` the hash of each task's body by its name. `own`: for each
+      # command that a library brings its usage and what does it, given the shell and the arguments.
+      def self.run(program, app, argv, falls:, tasks:, out:, err:, env:, own: nil, patience: Store::Lock::TIMEOUT, **)
         path = Cli.store_path(app, env)
         form = Form.new(program, app, tasks)
-        store = path ? Store::FileStore.new(path, form) : Memory.new(form)
+        store = path ? Store::FileStore.new(path, form, lock_timeout: patience) : Memory.new(form)
         turns = Turns.new(program, form, store, clock = Clock.new(Cli.told(app, "CLOCK", env)))
         shell = Shell.new(turns, Sender.new(path, turns, out), clock, err)
-        table = Table.new(program, app, own: falls ? [SERVE] : [])
-        Cli.answer(table, argv, out:, err:, stays: (SERVE if falls)) do |invocation|
-          invocation ? shell.call(invocation) : shell.serve
+        own ||= falls ? { SERVE => [SERVE, ->(it, args) { it.serve(args) }] } : {}
+        table = Table.new(program, app, own: own.values.map(&:first))
+        Cli.answer(table, argv, out:, err:, own: own.keys) do |asked, args|
+          asked.is_a?(String) ? own.fetch(asked).last.call(shell, args) : shell.call(asked)
         end
       end
 
       # What a user of the shell sees of the turns.
       class Shell
+        attr_reader :turns, :sender, :clock, :err
+
         def initialize(turns, sender, clock, err)
           @turns = turns
           @sender = sender
@@ -48,14 +52,16 @@ module Libs
         end
 
         # Turns whenever something is due or another process wrote, until a signal ends it between two of them.
-        def serve
+        def serve(args)
+          raise UsageError, "unexpected argument \"#{args.first}\"" if args.any?
+
           reporting do
             @sender.stay
             signals = Signals.new
             late = Late.new(@err)
             until signals.came?
               left = begin
-                @sender.turn(nil)
+                @sender.turn([])
               rescue Store::Contended
                 next
               end
@@ -67,33 +73,7 @@ module Libs
           end
         end
 
-        private
-
-        def finish(call)
-          late = Late.new(@err)
-          is_answered = false
-          loop do
-            left = @sender.turn(call)
-            late.say(left)
-            if call.answer && !is_answered
-              is_answered = true
-              @sender.say(call.answer)
-            end
-            @sender.send_all(left.lines)
-            break unless left.more || call.answer.nil?
-          end
-        end
-
-        # Until the next thing is due, one second at most; then a look at the clock and the file again.
-        def rest(signals, due)
-          until signals.came? || @turns.changed?
-            wait = [due ? due - @clock.now : SECOND, SECOND].min
-            break unless wait.positive?
-
-            signals.sleep(wait)
-          end
-        end
-
+        # What a store or a program says that ends the process, as a message and an exit code.
         def reporting
           # A reader of our output that has gone away is said: lines are kept that were not sent.
           Signal.trap("PIPE", "IGNORE")
@@ -109,6 +89,36 @@ module Libs
         end
 
         def refuse(message, code) = Cli.say(@err, "error: #{message}\n", code)
+
+        # How long until the next thing is due, one second at most: then the clock and the file are looked at.
+        def wait(due) = [due ? due - @clock.now : SECOND, SECOND].min
+
+        private
+
+        def finish(call)
+          late = Late.new(@err)
+          is_answered = false
+          loop do
+            left = @sender.turn(call.answer ? [] : [call])
+            late.say(left)
+            if call.answer && !is_answered
+              is_answered = true
+              @sender.say(call.answer)
+            end
+            @sender.send_all(left.lines)
+            break unless left.more || call.answer.nil?
+          end
+        end
+
+        # Until the next thing is due, one second at most; then a look at the clock and the file again.
+        def rest(signals, due)
+          until signals.came? || @turns.changed?
+            left = wait(due)
+            break unless left.positive?
+
+            signals.sleep(left)
+          end
+        end
       end
 
       # SIGINT and SIGTERM from here on, as something to wait for.

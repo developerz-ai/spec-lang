@@ -101,6 +101,41 @@ fn an_app_that_did_what_the_program_says() {
     assert_eq!(out, "4 calls made again: every reply is the program's, 3 laws held\n");
 }
 
+/// Every type that a store holds beside the plain ones, as `libs/cli/real/README.md` writes it.
+#[test]
+fn a_store_with_ids_days_and_amounts() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("retrace").join("typed");
+    std::fs::create_dir_all(&dir).unwrap();
+    let shop = "\
+type Sold(id: Id[Order], on: Date, at: Url, sum: Money[EUR], rate: Decimal[3], seat: u8);
+state sold: Map[Id[Order], Sold];
+
+rule sell(id: Id[Order], sum: Money[EUR]) -> Sold = {
+  sold[id] = Sold(id, on: date\"2026-12-24\", at: url\"https://a.example/\", sum: sum, rate: 0.125, seat: 7);
+  return sold[id];
+}
+
+rule price(id: Id[Order]) -> Money[EUR] = sold[id].sum;
+";
+    std::fs::write(dir.join("shop.slg"), shop).unwrap();
+    let one = |id: u32, sum: &str| {
+        format!(r#"{{"id":{id},"on":"2026-12-24","at":"https://a.example/","sum":"{sum}","rate":"0.125","seat":7}}"#)
+    };
+    let calls = |sum: &str| {
+        [
+            format!(r#"{{"world":{{"version":1,"sold":[{}]}}}}"#, one(3, "-0.05EUR")),
+            r#"{"rule":"shop.price","args":{"id":3},"ok":"-0.05EUR"}"#.into(),
+            format!(r#"{{"rule":"shop.sell","args":{{"id":4,"sum":"19.90EUR"}},"ok":{}}}"#, one(4, sum)),
+        ]
+        .join("\n")
+    };
+    for (sum, code) in [("19.90EUR", 0), ("19.91EUR", 1)] {
+        std::fs::write(dir.join("calls.jsonl"), calls(sum) + "\n").unwrap();
+        let (got, out, err) = run(&dir, &["calls.jsonl"]);
+        assert_eq!((got, err.as_str()), (Some(code), ""), "{out}");
+    }
+}
+
 /// It says so with a test of what the program does, with the calls that it takes and no other.
 #[test]
 fn a_reply_that_is_not_the_program_s() {

@@ -32,7 +32,7 @@ What was promised and does not run has gone one of two ways.
 | `"a"..="m"` in a pattern | `if` | which texts lie between two is the order of code points, and nobody means that |
 | `Err(Taken(n))` where `Taken` is only a name | `type Taken(n: Int);` | nothing says what type `n` has |
 | `Int[m]` | `Float[m]`, `Decimal[2]` | a measure is not whole |
-| `{x}` in a note's text | plain text; `\{` for the sign | a reason is said and not computed |
+| `{x}` in a note's text | plain text; `\{` for the sign. In the path of a trigger, `@on(http.get("/orders/{id}"))`, it names a parameter ([021](021-a-request-is-a-call.md)) | a reason is said and not computed |
 | an escape nobody knows, `\q` | the sign itself, `\\` for a backslash, `\u{71}` in a text, `\x71` in `Bytes` | a guess would keep or drop the backslash |
 | `fn f[T: Ord]`, a type parameter of a `rule` | no bound; the type | every value is compared and ordered, so a bound says nothing |
 | a function in a record, a `state` or a `rule`'s parameter | an argument or the result of a `fn`; a variant for each choice | what is kept is compared, shown, drawn and written down, and a function is none of these |

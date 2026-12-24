@@ -14,13 +14,17 @@
 //! | `package` | a package of the language's registry and its version: `ffi 1.17.4` |
 //! | `build` | a file the build runs or includes |
 //! | `commands` | the trigger whose rules a shell calls, each by the text of its first argument: `cli` |
-//! | `waits` | the directory of what only an app needs in which something waits: a printed project has it then alone |
+//! | `paths` | the triggers whose argument is the path that a request asks for, and `words` those of them whose other
+//!   parameters stand in a query string |
+//! | `callers` | the triggers of a `fn` that is given what a request carries, and says who `by` is |
+//! | `waits` | the directory of what only an app needs in which something waits: a printed project has it then alone. `.`: an
+//!   app that this library runs stays, whether or not something waits in it |
 //! | `stays` | `trigger.text`: the command of such an app that is the runtime's own, `cli.serve` |
 //! | `keeps` | the app note without which nothing is kept between two runs: `store` |
 //!
 //! `requires`, `provides` and `package` may stand on several lines. Any other key is an error.
 
-use crate::model::{AppModel, Callable, ParamShape, Shape, TypeIndex, Waits};
+use crate::model::{AppModel, Callable, ParamShape, Shape, TypeIndex};
 use crate::names::kebab;
 use crate::real::{CONF, Real};
 use spec_lang_diag::{Diag, Severity};
@@ -31,8 +35,9 @@ use spec_lang_lir::plan;
 use spec_lang_lir::{Body, Info, Lir, OutFile};
 use std::collections::{BTreeMap, BTreeSet};
 
-const ONCE: &[&str] = &["entry", "module", "executable", "link", "build", "commands", "waits", "stays", "keeps"];
-const REPEATED: &[&str] = &["requires", "provides", "package"];
+const ONCE: &[&str] =
+    &["entry", "module", "executable", "link", "build", "commands", "paths", "words", "callers", "waits", "keeps"];
+const REPEATED: &[&str] = &["requires", "provides", "package", "stays"];
 
 /// A library's runtime for one language.
 #[derive(Clone, Debug)]
@@ -62,6 +67,16 @@ impl Runtime {
     /// Every value of a key, in order.
     pub fn all(&self, key: &str) -> impl Iterator<Item = &str> {
         self.conf.get(key).into_iter().flatten().map(String::as_str)
+    }
+
+    /// The names behind a key that takes several, `paths = http.get http.post`.
+    pub(crate) fn list(&self, key: &str) -> impl Iterator<Item = &str> {
+        self.get(key).unwrap_or("").split_whitespace()
+    }
+
+    /// The file of its directory `waits` with this name, from the root of the runtime.
+    pub fn of_waits(&self, file: &str) -> Option<String> {
+        self.get("waits").map(|dir| if dir == "." { file.to_string() } else { format!("{dir}/{file}") })
     }
 
     /// Where it is, for a message.
@@ -129,9 +144,12 @@ impl Runtimes {
         if !errors.is_empty() {
             return Err(errors);
         }
+        // One that builds on another which could run it too does what that does, and more.
+        let is_built_on =
+            |r: &Runtime| all.iter().any(|o| o.get("executable").is_some() && o.all("requires").any(|x| r.fills(x)));
         let runs = |r: &Runtime| match &app.shape {
             Some(shape) => r.library == *shape,
-            None => r.get("executable").is_some(),
+            None => r.get("executable").is_some() && !is_built_on(r),
         };
         let Some(runner) = all.iter().position(runs) else {
             return Err(vec![refuse(app, format!("it uses no library whose {lang} runtime runs an app"))]);
@@ -146,48 +164,37 @@ impl Runtimes {
         std::iter::once(&self.runner).chain(&self.others)
     }
 
-    /// Refuses what the app cannot have of its runner.
+    /// Whether an app of its runner stays though nothing waits in it.
+    pub fn stays(&self) -> bool {
+        self.runner.get("waits") == Some(".")
+    }
+
+    /// The app as its runtimes read it.
+    pub fn model(&self, lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
+        let answers = self.all().any(|r| r.get("paths").is_some());
+        let mut model = if answers { AppModel::answering(lir, facts, app) } else { AppModel::of(lir, facts, app) }?;
+        self.takes(lir, facts, app, &model)?;
+        if self.stays() {
+            model.waits.get_or_insert_default();
+        }
+        Ok(model)
+    }
+
+    /// Refuses what the app cannot have of its runtimes.
     pub fn takes(&self, lir: &Lir, facts: &Facts, app: &Manifest, model: &AppModel) -> Result<(), Vec<Diag>> {
-        let mut refused = self.commands(app, model);
-        if let Some(waits) = &model.waits {
-            refused.extend(self.takes_waits(lir, facts, app, waits));
+        let mut refused: Vec<Diag> = self.all().flat_map(|r| commands(r, app, model)).collect();
+        refused.extend(self.all().flat_map(|r| crate::paths::refused(r, app, model)));
+        if model.waits.is_some() {
+            refused.extend(self.takes_waits(lir, facts, app));
+        }
+        if self.stays() || model.waits.as_ref().is_some_and(|w| w.falls) {
+            refused.extend(self.own_command(lir, app));
         }
         if refused.is_empty() { Ok(()) } else { Err(refused) }
     }
 
-    /// Two rules with one command, of which nobody could call the second, and a parameter that a shell has no words for.
-    fn commands(&self, app: &Manifest, model: &AppModel) -> Vec<Diag> {
-        let Some(trigger) = self.runner.get("commands") else { return Vec::new() };
-        let is_command = |n: &&Note| n.library == self.runner.library && n.name == trigger;
-        let name = |n: &Note| if let NoteValue::Text(t) = &n.args.first()?.value { Some(t.clone()) } else { None };
-        let named = model.rules.iter().filter(|c| matches!(c.decl, Named::Rule(r) if app.rules.contains(&r)));
-        let mut known: BTreeMap<String, &Callable> = BTreeMap::new();
-        let mut refused = Vec::new();
-        for c in named {
-            let commands: Vec<String> = c.triggers.iter().filter(is_command).filter_map(name).collect();
-            let mut no = |what: String| {
-                refused.push(Diag::unsupported(c.info.span, what).with_decl(&c.info.qualified));
-            };
-            for p in c.params.iter().filter(|p| !commands.is_empty() && !is_said(model, p)) {
-                let shown = &model.types[p.ty].shown;
-                no(format!("the parameter `{}` of a command, a `{shown}`: a shell has no word for one", p.name));
-            }
-            for command in commands {
-                if let Some(first) = known.get(&command) {
-                    no(format!(
-                        "a second rule with the command `{command}`, which is that of `{}`",
-                        first.info.qualified
-                    ));
-                } else {
-                    known.insert(command, c);
-                }
-            }
-        }
-        refused
-    }
-
     /// What an app in which something waits cannot have of its runner.
-    fn takes_waits(&self, lir: &Lir, facts: &Facts, app: &Manifest, waits: &Waits) -> Vec<Diag> {
+    fn takes_waits(&self, lir: &Lir, facts: &Facts, app: &Manifest) -> Vec<Diag> {
         if self.runner.get("waits").is_none() {
             let what = format!(
                 "an app in which something waits, falls due or is answered once: the runtime of `{}` calls a rule and ends",
@@ -195,14 +202,13 @@ impl Runtimes {
             );
             return vec![Diag::unsupported(app.span, what).with_decl(&app.qualified)];
         }
-        let mut refused = if waits.falls { self.own_command(lir, app) } else { Vec::new() };
-        refused.extend(self.unkept_tasks(lir, facts, app));
-        refused
+        self.unkept_tasks(lir, facts, app)
     }
 
     /// A task of an app that keeps nothing.
     fn unkept_tasks(&self, lir: &Lir, facts: &Facts, app: &Manifest) -> Vec<Diag> {
-        if self.runner.get("keeps").is_none_or(|note| app.notes.iter().any(|n| n.name == note)) {
+        let mut keeps = self.all().filter_map(|r| r.get("keeps")).peekable();
+        if keeps.peek().is_none() || keeps.any(|note| app.notes.iter().any(|n| n.name == note)) {
             return Vec::new();
         }
         let what = "a task in an app that keeps nothing: a kill would lose which of its steps were done";
@@ -211,26 +217,56 @@ impl Runtimes {
         tasks.map(|r| Diag::unsupported(r.info.span, what).with_decl(&r.info.qualified)).collect()
     }
 
-    /// A rule whose command the runner has itself in an app that stays: `@on(cli("serve"))`.
+    /// A rule whose command an app that stays has itself: `@on(cli("serve"))`.
     fn own_command(&self, lir: &Lir, app: &Manifest) -> Vec<Diag> {
-        let Some((trigger, own)) = self.runner.get("stays").and_then(|s| s.split_once('.')) else {
-            return Vec::new();
-        };
-        let is_own = |n: &Note| {
+        let own: Vec<(&str, &str)> =
+            self.all().flat_map(|r| r.all("stays")).filter_map(|s| s.split_once('.')).collect();
+        let is_own = |n: &Note, (trigger, own): (&str, &str)| {
             let text = n.args.first().map(|a| &a.value);
-            n.library == self.runner.library
-                && n.name == trigger
-                && matches!(text, Some(NoteValue::Text(t)) if t == own)
+            n.name == trigger && matches!(text, Some(NoteValue::Text(t)) if t == own)
         };
-        let taken = app.rules.iter().map(|r| lir.rule(*r)).filter(|r| r.triggers.iter().any(is_own));
-        let what = format!("the command `{own}`, which an app has itself when something falls due in it");
-        taken.map(|r| Diag::unsupported(r.info.span, &what).with_decl(&r.info.qualified)).collect()
+        let mut taken = Vec::new();
+        for r in app.rules.iter().map(|r| lir.rule(*r)) {
+            for (trigger, own) in own.iter().filter(|own| r.triggers.iter().any(|n| is_own(n, **own))) {
+                let what = format!("the command `{own}`, which an app has itself that stays: `{trigger}(\"{own}\")`");
+                taken.push(Diag::unsupported(r.info.span, what).with_decl(&r.info.qualified));
+            }
+        }
+        taken
     }
 
     /// The runtime that fills a role: its library is called that, or it `provides` it.
     pub fn provider(&self, role: &str) -> Option<&Runtime> {
         self.all().find(|r| r.fills(role))
     }
+}
+
+/// Two rules with one command, of which nobody could call the second, and a parameter that a shell has no words for.
+fn commands(runtime: &Runtime, app: &Manifest, model: &AppModel) -> Vec<Diag> {
+    let Some(trigger) = runtime.get("commands") else { return Vec::new() };
+    let is_command = |n: &&Note| n.library == runtime.library && n.name == trigger;
+    let name = |n: &Note| if let NoteValue::Text(t) = &n.args.first()?.value { Some(t.clone()) } else { None };
+    let named = model.rules.iter().filter(|c| matches!(c.decl, Named::Rule(r) if app.rules.contains(&r)));
+    let mut known: BTreeMap<String, &Callable> = BTreeMap::new();
+    let mut refused = Vec::new();
+    for c in named {
+        let commands: Vec<String> = c.triggers.iter().filter(is_command).filter_map(name).collect();
+        let mut no = |what: String| {
+            refused.push(Diag::unsupported(c.info.span, what).with_decl(&c.info.qualified));
+        };
+        for p in c.params.iter().filter(|p| !commands.is_empty() && !is_said(model, p)) {
+            let shown = &model.types[p.ty].shown;
+            no(format!("the parameter `{}` of a command, a `{shown}`: a shell has no word for one", p.name));
+        }
+        for command in commands {
+            if let Some(first) = known.get(&command) {
+                no(format!("a second rule with the command `{command}`, which is that of `{}`", first.info.qualified));
+            } else {
+                known.insert(command, c);
+            }
+        }
+    }
+    refused
 }
 
 /// Whether a shell can say the parameter: one word, or a flag with one; a set is a flag that may stand again.
@@ -271,7 +307,12 @@ fn needed(lir: &Lir, facts: &Facts, app: &Manifest, errors: &mut Vec<Diag>) -> V
     app.shape.iter().for_each(|s| add(s));
     // A note of the program's own is data.
     app.notes.iter().filter(|n| !is_module(lir, &n.library)).for_each(|n| add(&n.library));
-    let triggers = app.rules.iter().flat_map(|r| &lir.rule(*r).triggers).map(|t| (&t.library, &t.name));
+    let asked = app.params.iter().flat_map(|p| &p.decls).filter_map(|d| match d {
+        Named::Fn(f) => Some(&lir.func(*f).triggers),
+        _ => None,
+    });
+    let called = app.rules.iter().map(|r| &lir.rule(*r).triggers);
+    let triggers = called.chain(asked).flatten().map(|t| (&t.library, &t.name));
     let ops = facts.rules.iter().chain(&facts.fns).flat_map(|fx| &fx.ops).map(|(h, _)| lir.handler(*h));
     let mut without = BTreeSet::new();
     for (library, word) in triggers.chain(ops.map(|h| (&h.library, &h.name))) {

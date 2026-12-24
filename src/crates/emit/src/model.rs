@@ -1,11 +1,13 @@
 //! An app as data: what every printed manifest says, whatever the language. A printer walks an [`AppModel`] and
 //! spells it; the runtimes of the app's libraries read the result.
 //!
-//! What crosses to a library is plain data: `Int`, `Bool`, `Text`, `Time`, `Date`, `Url`, `()`, collections, tuples, records and sums. A
-//! rule the app names or a trigger calls must take and give only that; so must every state the app stores.
+//! What crosses to a library is plain data: `Int`, a machine word, `Id`, `Bool`, `Text`, `Token`, `Time`, `Date`, `Url`,
+//! `Decimal[s]`, `Money[C]`, `()`, collections, tuples, records and sums. A rule the app names or a trigger calls must take
+//! and give only that; so must every state the app stores.
 
 use crate::names::{Unique, distinct, type_word};
 use spec_lang_diag::Diag;
+use spec_lang_ir::num::Dim;
 use spec_lang_ir::{Brand, FnId, RuleId, RuleKind, StateId, TypeId, dim_text};
 use spec_lang_lir::facts::{Callee, Effects, Facts};
 use spec_lang_lir::manifest::{Manifest, Named, Note};
@@ -44,10 +46,44 @@ pub struct AppModel {
     pub waits: Option<Waits>,
     /// `rules: [...]`, then the shape's parameters.
     pub params: Vec<AppParam>,
+    /// For a runtime that answers whoever asks from outside: [`AppModel::answering`].
+    pub answers: Option<Answers>,
+}
+
+/// What somebody outside can be told of an app: schemas are JSON, of what a store writes (`schema.rs`).
+#[derive(Clone, Debug)]
+pub struct Answers {
+    /// The errors that say more than their name, of those that a call of what the app names can end with.
+    pub errors: Vec<ErrorAnswer>,
+    /// What the app names, by its qualified name.
+    pub calls: BTreeMap<String, Asked>,
+    /// One object of the schemas that the others refer to by a name.
+    pub schemas: String,
+}
+
+/// A rule or a `fn` for whoever may call it.
+#[derive(Clone, Debug)]
+pub struct Asked {
+    /// The names of the errors that a call can end with.
+    pub fails: BTreeSet<String>,
+    /// The schemas of its parameters and of what it gives.
+    pub params: Vec<String>,
+    pub result: String,
+}
+
+/// An error whose name does not say all of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ErrorAnswer {
+    pub name: String,
+    /// The constant `status` of the kind that declares it, `Taken.status`.
+    pub status: Option<i128>,
+    /// What `fail` gives it, in order, and the schema of an object with that.
+    pub data: Vec<FieldShape>,
+    pub schema: String,
 }
 
 /// What the app's store keeps for the kernel, and whether the app can stay (`libs/cli/real/README.md`, What waits).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Waits {
     /// The states of the kernel, by id, each under its name.
     pub states: Vec<StateShape>,
@@ -74,6 +110,8 @@ pub struct TypeShape {
     pub declared: DTy,
     /// Its name in the program (`Title`), or how it is written: `List[Task]`. For messages.
     pub shown: String,
+    /// For whoever has to send a value of it, its aliases taken apart: `Text where self.size > 0`, `Open | Paid`.
+    pub wanted: String,
     /// Words for a name, different for each type: `list_task`.
     pub word: String,
     /// Its form under aliases and claims.
@@ -130,16 +168,24 @@ pub struct Callable {
     pub info: Info,
     pub params: Vec<ParamShape>,
     pub result: TypeIndex,
-    /// `@on(...)`, for a rule.
+    /// `@on(...)`.
     pub triggers: Vec<Note>,
     /// `@uses` as written: for a message, never to decide something. What it does is in the next two.
     pub uses: Vec<String>,
+    /// The names of the errors that a call can end with.
+    pub fails: BTreeSet<String>,
     /// The states a call can read and write, itself or through anything it calls.
     pub reads: BTreeSet<StateId>,
     pub writes: BTreeSet<StateId>,
     /// A call needs the world or a handler. Always true of a rule.
     pub needs_machine: bool,
     pub foreign: Option<Extern>,
+}
+
+impl Callable {
+    pub fn is_fn(&self) -> bool {
+        matches!(self.decl, Named::Fn(_))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -204,6 +250,28 @@ pub enum CallableIndex {
 
 impl AppModel {
     pub fn of(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
+        Self::build(lir, facts, app, false)
+    }
+
+    /// For a runtime that tells whoever calls what an error says beside its name.
+    pub fn answering(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
+        Self::build(lir, facts, app, true)
+    }
+
+    /// The rules and `fn`s that the app names, each once.
+    pub fn named(&self) -> Vec<&Callable> {
+        let mut out: Vec<&Callable> = Vec::new();
+        for d in self.params.iter().flat_map(|p| &p.decls) {
+            let c = match d {
+                CallableIndex::Rule(i) => self.rules.get(*i),
+                CallableIndex::Fn(i) => self.fns.get(*i),
+            };
+            out.extend(c.filter(|c| out.iter().all(|o| o.decl != c.decl)));
+        }
+        out
+    }
+
+    fn build(lir: &Lir, facts: &Facts, app: &Manifest, answers: bool) -> Result<AppModel, Vec<Diag>> {
         let mut b = Builder { lir, facts, types: Vec::new(), index: BTreeMap::new(), words: Unique::new("_") };
         let mut errors = Vec::new();
         let named: Vec<Named> = app.params.iter().flat_map(|p| &p.decls).copied().collect();
@@ -240,6 +308,10 @@ impl AppModel {
             }
         }
         let waits = plays(lir, facts, app).then(|| b.waits(app, &mut errors));
+        let answers = answers.then(|| {
+            let called = rules.iter().chain(&fns).filter(|c| named.contains(&c.decl)).collect();
+            crate::errors::answers(&mut b, called, &mut errors)
+        });
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -268,6 +340,7 @@ impl AppModel {
             states,
             waits,
             params,
+            answers,
         })
     }
 }
@@ -321,10 +394,10 @@ fn not_data(info: &Info, what: &str) -> Diag {
     Diag::unsupported(info.span, what).with_decl(info.qualified.clone())
 }
 
-struct Builder<'a> {
-    lir: &'a Lir,
+pub(crate) struct Builder<'a> {
+    pub(crate) lir: &'a Lir,
     facts: &'a Facts,
-    types: Vec<TypeShape>,
+    pub(crate) types: Vec<TypeShape>,
     index: BTreeMap<DTy, TypeIndex>,
     words: Unique,
 }
@@ -343,7 +416,10 @@ impl Builder<'_> {
     fn func(&mut self, id: FnId) -> Option<Callable> {
         let f = self.lir.func(id);
         let (params, result) = self.signature(&f.params, &f.result, f.result_check.as_ref())?;
-        Some(self.callable(Named::Fn(id), &f.info, params, result, &f.uses, &f.body))
+        Some(Callable {
+            triggers: f.triggers.clone(),
+            ..self.callable(Named::Fn(id), &f.info, params, result, &f.uses, &f.body)
+        })
     }
 
     fn callable(
@@ -369,6 +445,7 @@ impl Builder<'_> {
             result,
             triggers: Vec::new(),
             uses: uses.to_vec(),
+            fails: fx.fails.clone(),
             reads: fx.reads.clone(),
             writes: fx.writes.clone(),
             needs_machine: fx.needs_machine(),
@@ -454,7 +531,7 @@ impl Builder<'_> {
     }
 
     /// The type's place in the table, `None` when it is not plain data.
-    fn ty(&mut self, d: &DTy) -> Option<TypeIndex> {
+    pub(crate) fn ty(&mut self, d: &DTy) -> Option<TypeIndex> {
         // One type is one place, also where the kernel keeps a value of it.
         if let DTy::Unchecked(of) = d
             && let Some(d) = declared(of)
@@ -473,6 +550,7 @@ impl Builder<'_> {
         self.types.push(TypeShape {
             declared: d.clone(),
             shown: shown(self.lir, d),
+            wanted: wanted(self.lir, d),
             word,
             // In its place before what it holds, which can be itself.
             shape: Shape::Unit,
@@ -489,10 +567,11 @@ impl Builder<'_> {
         Some(match d {
             DTy::Unit => Shape::Unit,
             DTy::Bool => Shape::Bool,
-            DTy::Int | DTy::Range { .. } => Shape::Int,
-            DTy::Text => Shape::Text,
+            DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Id(_) => Shape::Int,
+            DTy::Text | DTy::Token => Shape::Text,
             DTy::Time => Shape::Time,
-            DTy::Date | DTy::Url => Shape::Word,
+            DTy::Date | DTy::Url | DTy::Decimal { .. } => Shape::Word,
+            DTy::Qty(of, unit) if is_money(of, unit) => Shape::Word,
             DTy::Unchecked(of) if matches!(**of, LTy::Outcome(_)) => Shape::Outcome,
             DTy::Unchecked(_) => return None,
             DTy::Where(base, _) | DTy::Len { of: base, .. } => self.shape(base)?,
@@ -503,11 +582,7 @@ impl Builder<'_> {
             DTy::Tuple(xs) => Shape::Tuple(xs.iter().map(|x| self.ty(x)).collect::<Option<_>>()?),
             DTy::Trace(_) => return None,
             // No runtime has a shape for these: `spec_lang_lir::pending` refuses a program with one.
-            DTy::Decimal { .. }
-            | DTy::Exact
-            | DTy::Word(_)
-            | DTy::Id(_)
-            | DTy::Token
+            DTy::Exact
             | DTy::Regex
             | DTy::Float
             | DTy::Bytes
@@ -538,26 +613,27 @@ impl Builder<'_> {
     }
 }
 
+/// `Money[USD]`: an amount in one currency.
+fn is_money(of: &DTy, unit: &Dim) -> bool {
+    matches!(of, DTy::Decimal { .. }) && unit.currency().is_some()
+}
+
 /// Whether every value of the type is plain data: no event and no trace inside.
 fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
     match d {
         DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Time | DTy::Date | DTy::Url => true,
-        DTy::Range { .. } => true,
+        DTy::Range { .. } | DTy::Word(_) | DTy::Id(_) | DTy::Token | DTy::Decimal { .. } => true,
+        DTy::Qty(of, unit) => is_money(of, unit),
         DTy::Unchecked(of) => matches!(**of, LTy::Outcome(_)) || declared(of).is_some_and(|d| is_data(lir, &d, seen)),
         DTy::Trace(_) => false,
         // Not until a [`Shape`] says how a library sees one.
-        DTy::Decimal { .. }
-        | DTy::Exact
-        | DTy::Word(_)
-        | DTy::Id(_)
-        | DTy::Token
+        DTy::Exact
         | DTy::Regex
         | DTy::Float
         | DTy::Bytes
         | DTy::Data
         | DTy::Array(..)
         | DTy::Atomic(_)
-        | DTy::Qty(..)
         | DTy::Between { .. }
         | DTy::FloatRange { .. }
         | DTy::Func(..) => false,
@@ -665,6 +741,29 @@ fn bounds(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
     }
 }
 
+/// [`TypeShape::wanted`].
+fn wanted(lir: &Lir, d: &DTy) -> String {
+    let one = |d: &DTy| wanted(lir, d);
+    match d {
+        DTy::Named(t) => match &lir.ty(*t).def {
+            TypeDef::Alias { of } => one(of),
+            TypeDef::Sum { variants } if variants.iter().all(|v| v.fields.is_empty()) => {
+                variants.iter().map(|v| v.name.as_str()).collect::<Vec<_>>().join(" | ")
+            }
+            _ => shown(lir, d),
+        },
+        DTy::Where(base, claim) => format!("{} where {}", one(base), lir.claim(*claim).text),
+        DTy::Len { of, lo, hi } if lo == hi => format!("{}[{lo}]", one(of)),
+        DTy::Len { of, lo, hi } => format!("{}[{lo}..={hi}]", one(of)),
+        DTy::Option(x) => format!("Option[{}]", one(x)),
+        DTy::List(x) => format!("List[{}]", one(x)),
+        DTy::Set(x) => format!("Set[{}]", one(x)),
+        DTy::Map(k, v) => format!("Map[{}, {}]", one(k), one(v)),
+        DTy::Tuple(xs) => format!("({})", xs.iter().map(one).collect::<Vec<_>>().join(", ")),
+        _ => shown(lir, d),
+    }
+}
+
 /// A declared type as the program writes it: `List[Task]`, `1..=5`, `Text where self.size > 0`.
 pub fn shown(lir: &Lir, d: &DTy) -> String {
     let one = |d: &DTy| shown(lir, d);
@@ -687,6 +786,7 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Float => "Float".into(),
         DTy::Bytes => "Bytes".into(),
         DTy::Data => "Data".into(),
+        DTy::Qty(of, unit) if is_money(of, unit) => format!("Money[{}]", dim_text(unit)),
         DTy::Qty(x, unit) => format!("{}[{}]", one(x), dim_text(unit)),
         DTy::Named(t) => {
             let info = &lir.ty(*t).info;

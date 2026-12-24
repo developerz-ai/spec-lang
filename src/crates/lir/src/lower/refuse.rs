@@ -130,6 +130,7 @@ pub(super) fn func(d: &ir::FnDecl) -> R<()> {
         uses: _,
         // What it may fail with is checked before anything is lowered.
         fails: _,
+        triggers: _,
         // Data in a check: `check/src/budget.rs` has asked the body what `@alloc(none)` says of it.
         budget: _,
         memo: _,

@@ -269,6 +269,7 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
         post: contracts.post,
         olds: contracts.olds,
         uses: d.uses.clone(),
+        triggers: d.triggers.iter().filter_map(ir::Trigger::word).map(crate::manifest_of::note).collect::<R<_>>()?,
         budget: budget(&d.budget),
         memo: d.memo.filter(|_| !template).map(|m| m.size),
     })

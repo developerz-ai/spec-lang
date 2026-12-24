@@ -31,6 +31,7 @@ impl Lowerer {
         // A `fn` writes nothing, so an entry in its note is refused as an effect it cannot have.
         let (uses, _) = self.uses_of(m, &mut cx, &decl.notes)?;
         let mut fails = self.errors_of(m, &decl.notes)?;
+        let triggers = self.triggers_of(m, decl)?;
         let (pre, post) = (self.pre_of(&mut cx, &decl.notes)?, self.post_of(&mut cx, &decl.notes)?);
         let budget = self.budget_of(m, decl)?;
         let memo = self.memo_of(m, decl)?;
@@ -54,6 +55,7 @@ impl Lowerer {
         x.cases = cases;
         x.uses = uses;
         x.fails = fails;
+        x.triggers = triggers;
         x.budget = budget;
         x.memo = memo;
         Ok(())

@@ -243,7 +243,7 @@ fn a_word_that_two_libraries_have_names_both() {
     let bin = page("@bin");
     assert_eq!(bin.says, "in cli: the executable's name\nin game: the executable's name");
     assert!(
-        ["in cli: `use cli;` brings it", "in game: `use game;` brings it"]
+        ["in cli: `use cli;` brings it, and so does `use http;`", "in game: `use game;` brings it"]
             .iter()
             .all(|line| bin.more.iter().any(|m| m == line))
     );

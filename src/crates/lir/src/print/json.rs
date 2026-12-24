@@ -802,6 +802,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("olds", olds(&f.olds))
                     .set_opt("budget", budget(&f.budget))
                     .set_opt("memo", f.memo)
+                    .set_opt("triggers", some(&f.triggers, note))
             }),
         )
         .set(

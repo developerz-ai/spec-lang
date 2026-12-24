@@ -47,8 +47,9 @@ impl Lowerer {
             }
         }
         let trigger = allows.iter().any(|a| a == "on");
-        if trigger && allows.len() > 1 {
-            return Err(form(decl.name.span, "a trigger stands in `@on` alone: `@allows(on)`"));
+        if trigger && allows.iter().any(|a| !matches!(a.as_str(), "on" | "rule" | "task" | "fn")) {
+            let what = "a trigger stands in `@on`, and calls a `rule`, a `task` or a `fn`: `@allows(on, fn)`";
+            return Err(form(decl.name.span, what));
         }
         let note = &mut self.prog.notes[id.index()];
         (note.allows, note.params) = (allows, params);
@@ -94,7 +95,8 @@ impl Lowerer {
             }
             let ty = param.ty.clone();
             // It stands for an argument of every use, whose declaration it does not know.
-            param.default = Some(self.note_value(NoteScope { module: m, decl: None }, &param, &ty, d)?);
+            param.default =
+                Some(self.note_value(NoteScope { module: m, decl: None, is_matched: false }, &param, &ty, d)?);
         }
         Ok(param)
     }

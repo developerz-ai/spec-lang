@@ -72,7 +72,10 @@ impl Out<'_, '_> {
 
     fn fn_info(&mut self, id: FnId, f: &Func) {
         let plan = self.plan;
-        let all = self.callable(&f.info, &f.params, &f.result, plan.worlds.is_given_to(id));
+        let mut all = self.callable(&f.info, &f.params, &f.result, plan.worlds.is_given_to(id));
+        if !f.triggers.is_empty() {
+            all.push(format!("triggers: [{}]", f.triggers.iter().map(note).collect::<Vec<_>>().join(", ")));
+        }
         self.info(plan.fn_info(id), "FnInfo", &all);
     }
 

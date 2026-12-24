@@ -76,7 +76,7 @@ fn joined(sign: &str, l: &Code, r: &Code) -> Code {
 pub fn or(found: &str, other: &str) -> Code {
     let empty = ["Vec::<", "BTreeSet::<", "BTreeMap::<"].iter().any(|t| other.starts_with(t))
         && other.strip_suffix(">::new()").is_some_and(|t| !t.contains('('));
-    if empty || ["0", "false", "String::new()"].contains(&other) {
+    if empty || ["0", "false", "String::from(\"\")"].contains(&other) {
         return Code::val(format!("{found}.unwrap_or_default()"));
     }
     if other == "()" || other.chars().all(|c| c.is_ascii_alphanumeric() || "_:-".contains(c)) {
@@ -94,6 +94,14 @@ fn answer(stmts: &[Stmt]) -> Option<bool> {
 }
 
 impl Fx<'_, '_> {
+    /// `a && b && c`.
+    pub fn all(&mut self, asked: &[&Expr]) -> Code {
+        let mut all =
+            asked.iter().enumerate().map(|(i, x)| if i == 0 { self.value(x) } else { self.value(x).sealed() });
+        let first = all.next().unwrap_or_else(|| Code::val("true"));
+        all.fold(first, |l, r| joined("&&", &l, &r))
+    }
+
     pub fn logic(&mut self, op: Logic, left: &Expr, right: &Expr) -> Code {
         let l = if op == Logic::Implies { self.not(left) } else { self.value(left) };
         let r = self.value(right).sealed();
@@ -110,6 +118,8 @@ impl Fx<'_, '_> {
         match (&then.kind, &els.kind) {
             (ExprKind::Bool(true), ExprKind::Bool(false)) => return self.value(cond),
             (ExprKind::Bool(false), ExprKind::Bool(true)) => return self.not(cond),
+            (_, ExprKind::Bool(false)) => return self.logic(Logic::And, cond, then),
+            (ExprKind::Bool(true), _) => return self.logic(Logic::Or, cond, els),
             _ => {}
         }
         let (c, t, f) = (self.condition(cond), self.value(then), self.value(els));

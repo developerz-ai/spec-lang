@@ -264,7 +264,7 @@ Early. What is written here runs; what the design wants beyond it is in [the doc
 | **Language** | types with claims, rules, tests, laws, tasks that wait, events, timers, deadlines, units, money, dates, libraries; [form by form](docs/idea/README.md#what-runs) | what is missing is refused with a code and its place, never guessed |
 | **Laws** | `test`: random sequences of calls, cut down to a short one that breaks the law; it reports `sampled`. `prove`: a law that asks something of every state or of every step is proven for every trace, where the prover finds how; where a program's types have few values, any law over calls alone is run on every trace up to a length, and reported as `bounded` | a proof of a law about a trace as a whole, about two traces, with a crash, or where a deadline, a task or an event makes something happen that nobody calls |
 | **Proof** | `prove`: types, operations, indexes, `@pre` and `@post` of one body at a time, a call by the contract of what it calls; and laws. A small kernel checks each proof | what a loop keeps from round to round; `Float` and bytes |
-| **Backends** | Rust, TypeScript on Bun, Ruby and C++: command-line apps and a game on raylib | a web server, SQL, phones |
+| **Backends** | Rust, TypeScript on Bun, Ruby and C++: command-line apps and a game on raylib; and [a server](libs/http/README.md) that keeps its data in a file | SQL, phones |
 | **For people** | `run`, `repl`, `view`, `story`, `diff`, `explain`, `fmt`; a [language server and grammars](editors/README.md) for editors; the [playground](play/README.md) | |
 | **For models** | `edit` by name with the checks it broke, `ask`, `edges`, `fill`, `mcp`, with [a skill and a plugin](plugins/spec-lang/README.md); replies as `--json` | a trial that measures whether it helps; the [harness](scripts/trials/README.md) for it is there |
 | **Packages** | the [libraries](libs/README.md) of this repository | a way to add one of somebody else |
@@ -285,6 +285,8 @@ Each is one program in spec-lang, printed in Rust, TypeScript, Ruby and C++; its
 <td width="33%" valign="top"><a href="pocs/consensus/README.md"><img src="pocs/consensus/page.png" alt="Five servers with their logs after 21 moves; under them, in red, the guarantee of the paper that is broken"></a><br><strong><a href="pocs/consensus/README.md">consensus</a></strong>: Raft. The network and the crashes are moves of the program, the five guarantees of the paper are its laws, and thirteen known mistakes are planted and noticed</td>
 </tr>
 </table>
+
+[shop-api](pocs/shop-api/README.md) has no picture and is a shop that listens. 400 requests get the engine's own answers from each, and what was answered is there after a `kill -9`.
 
 ## Why
 

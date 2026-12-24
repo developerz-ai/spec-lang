@@ -142,7 +142,8 @@ fn made_up(lir: &Lir, module: ModuleId, consts: &mut [String], claims: &mut [Str
     let mut taken = Unique::new("_");
     let functions = lir.fns.iter().map(|f| &f.info).chain(lir.rules.iter().map(|r| &r.info));
     let checks = lir.tests.iter().map(|t| &t.info).chain(lir.laws.iter().map(|l| &l.info));
-    functions.chain(checks).filter(here).for_each(|i| taken.reserve(ident(&i.name)));
+    functions.filter(here).for_each(|i| taken.reserve(ident(&i.name)));
+    checks.filter(here).for_each(|i| taken.reserve(member(&i.name)));
 
     let own: Vec<(usize, &Info)> = lir.consts.iter().map(|c| &c.info).enumerate().filter(|(_, i)| here(i)).collect();
     let (literal, computed): (Vec<_>, Vec<_>) = own.into_iter().partition(|(i, _)| is_literal(lir, ConstId(*i as u32)));
@@ -179,8 +180,9 @@ fn functions(lir: &Lir) -> Vec<String> {
     lir.fns.iter().map(|f| name(&f.info)).collect()
 }
 
-/// A state by its own name. One that a kind which is called remembers has a type's before it: `Lower.kept` is `lower_kept`.
-fn state(name: &str) -> String {
+/// A state or a check by its own name. What a kind or a type has in its braces has that name before it: `Lower.kept` is
+/// `lower_kept`.
+pub fn member(name: &str) -> String {
     let part = |p: &str| if p.starts_with(char::is_uppercase) { snake(p) } else { p.to_string() };
     ident(&name.split('.').map(part).collect::<Vec<_>>().join("_"))
 }
@@ -235,7 +237,7 @@ impl Names {
             claims,
             fns: functions(lir),
             rules: rules.collect(),
-            states: state_names(lir, "_", state),
+            states: state_names(lir, "_", member),
             events: distinct(lir.rules.iter().map(|r| &r.info), "", variant),
             outs,
             handlers: handlers.collect(),

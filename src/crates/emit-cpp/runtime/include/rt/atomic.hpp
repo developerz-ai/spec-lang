@@ -40,7 +40,7 @@ class Atomic {
       machine_.open();
     }
     ~Step() {
-      if (std::uncaught_exceptions() > thrown_) {
+      if (is_cancelled_ || std::uncaught_exceptions() > thrown_) {
         machine_.take_back();
       } else {
         machine_.keep();
@@ -49,9 +49,15 @@ class Atomic {
     Step(const Step&) = delete;
     Step& operator=(const Step&) = delete;
 
+    // It ends well, and what it wrote is taken back all the same.
+    void cancel() {
+      is_cancelled_ = true;
+    }
+
    private:
     Atomic& machine_;
     int thrown_;
+    bool is_cancelled_ = false;
   };
 
   [[nodiscard]] Step atomic() {

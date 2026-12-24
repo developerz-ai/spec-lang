@@ -12,11 +12,12 @@ use crate::rt::program::Program;
 /// The states of the kernel that move with the time: how late it is, when each timer is due next, and the count.
 const MOVING: [&str; 3] = ["now", "due_next", "counters"];
 
-static INT: Ty = Ty { name: "Int", shape: Shape::Int, range: None, admits: |_| true };
-static TEXT: Ty = Ty { name: "Text", shape: Shape::Text, range: None, admits: |_| true };
-static LINES: Ty = Ty { name: "List[Text]", shape: Shape::List(&TEXT), range: None, admits: |_| true };
+static INT: Ty = Ty { name: "Int", shape: Shape::Int, range: None, wanted: "", admits: |_| true };
+static TEXT: Ty = Ty { name: "Text", shape: Shape::Text, range: None, wanted: "", admits: |_| true };
+static LINES: Ty = Ty { name: "List[Text]", shape: Shape::List(&TEXT), range: None, wanted: "", admits: |_| true };
 /// The hash of what a pass evaluates by itself, and the first run that began with it.
-static BEGUN: Ty = Ty { name: "(Text, Int)", shape: Shape::Tuple(&[&TEXT, &INT]), range: None, admits: |_| true };
+static BEGUN: Ty =
+    Ty { name: "(Text, Int)", shape: Shape::Tuple(&[&TEXT, &INT]), range: None, wanted: "", admits: |_| true };
 
 /// The bytes of a world and of what waits in it.
 pub fn dump<P: Program>(app: &App<P>, waits: &Waits<P>, held: &Held<P>) -> Result<Vec<u8>, StoreError> {
@@ -70,7 +71,7 @@ fn write<P: Program>(
 
 /// Reads the store's bytes into a machine that is at its beginning.
 pub fn load<P: Program>(app: &App<P>, waits: &Waits<P>, held: &mut Held<P>, bytes: &[u8]) -> Result<(), StoreError> {
-    let document = json::parse(bytes).ok_or(StoreError::Unreadable)?;
+    let document = json::parse(bytes).map_err(|_| StoreError::Unreadable)?;
     let entries = store::entries(&document)?;
     let kernel = json::member(entries, "kernel").ok_or(StoreError::NoState("kernel"))?;
     let kernel = kernel.members().ok_or(StoreError::Unreadable)?;

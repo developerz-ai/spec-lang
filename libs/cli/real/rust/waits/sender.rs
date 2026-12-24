@@ -31,9 +31,9 @@ impl<'a, P: Program> Sender<'a, P> {
     }
 
     /// A turn of the app; it is the sender after it when there is something to send and nobody else is.
-    pub fn turn(&mut self, call: Option<&mut Call<P>>) -> Result<Left, Failure> {
+    pub fn turn(&mut self, calls: &mut [&mut dyn Call<P>]) -> Result<Left, Failure> {
         let (store, place) = (self.store, &mut self.place);
-        self.turns.take(call, |left| {
+        self.turns.take(calls, |left| {
             if let Some(store) = store.filter(|_| place.is_none() && !left.lines.is_empty()) {
                 *place = store.sender(Duration::ZERO).ok();
             }

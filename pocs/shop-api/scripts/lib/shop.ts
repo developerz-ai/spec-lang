@@ -1,0 +1,165 @@
+// A shop on its own store: its commands, and its server while it runs.
+
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import poc from "../../poc.json" with { type: "json" };
+
+const HERE = join(import.meta.dir, "../..");
+
+/** The built programs, by the name of their language. */
+export const programs: ReadonlyMap<string, string> = new Map(
+  Object.entries(poc.programs).map(([language, path]) => [language, join(HERE, path)]),
+);
+
+export function programOf(language: string): string {
+  const path = programs.get(language);
+  if (path === undefined) throw new Error(`no backend ${language}: one of ${[...programs.keys()].join(", ")}`);
+  return path;
+}
+
+export interface Reply {
+  readonly status: number;
+  readonly body: string;
+}
+
+export interface Customer {
+  readonly id: number;
+  readonly key: string;
+}
+
+/** What the store holds, as every language writes it. */
+export interface Store {
+  readonly Order: readonly Order[];
+  readonly goods: readonly { readonly sku: string; readonly name: string; readonly price: string; readonly stock: number }[];
+  readonly cards: readonly (readonly [number, string])[];
+  readonly payments: readonly { readonly order: number; readonly amount: string }[];
+  readonly keys: readonly (readonly [string, number])[];
+}
+
+export interface Order {
+  readonly id: number;
+  readonly owner: number;
+  readonly lines: readonly { readonly sku: string; readonly count: number }[];
+  readonly total: string;
+  /** In nanoseconds. */
+  readonly until: string;
+  readonly status: "Open" | "Paid" | "Cancelled" | "Expired";
+}
+
+/** `12.50EUR` in cents. */
+export function cents(amount: string): number {
+  const [, whole = "", part = ""] = /^([0-9]+)\.([0-9]{2})EUR$/.exec(amount) ?? [];
+  if (part === "") throw new Error(`no amount: ${amount}`);
+  return Number(whole) * 100 + Number(part);
+}
+
+/** One store and its clock, whoever serves it. */
+export class Shop {
+  private readonly dir = mkdtempSync(join(tmpdir(), "shop-"));
+  private readonly path = join(this.dir, "shop.json");
+  private readonly clock = join(this.dir, "clock");
+  private minutes = 0;
+
+  constructor(private program: string) {
+    this.wait(0);
+  }
+
+  [Symbol.dispose](): void {
+    rmSync(this.dir, { recursive: true, force: true });
+  }
+
+  /** From here on another language's program has the store. */
+  use(program: string): void {
+    this.program = program;
+  }
+
+  /** The time goes on, for whoever has the store. */
+  wait(minutes: number): void {
+    this.minutes += minutes;
+    writeFileSync(this.clock, String(this.minutes * 60_000));
+  }
+
+  private get env() {
+    return { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, SHOP_STORE: this.path, SHOP_CLOCK: this.clock };
+  }
+
+  /** A command of whoever runs the shop; it answers with what it printed. */
+  run(...args: readonly string[]): string {
+    const { exitCode, stdout, stderr } = Bun.spawnSync([this.program, ...args], { env: this.env });
+    if (exitCode !== 0) throw new Error(`shop ${args.join(" ")}: exit ${exitCode}: ${stderr.toString()}`);
+    return stdout.toString();
+  }
+
+  invite(money: string): Customer {
+    const key = this.run("invite", "--money", money).trim();
+    const [, id] = this.store().keys.find(([k]) => k === key) ?? [];
+    if (id === undefined) throw new Error("the key that was printed is not in the store");
+    return { id, key };
+  }
+
+  store(): Store {
+    return JSON.parse(readFileSync(this.path, "utf8")) as Store;
+  }
+
+  async serve(): Promise<Server> {
+    const child = Bun.spawn([this.program, "serve", "--port", "0"], { env: this.env, stdout: "ignore", stderr: "pipe" });
+    const log = child.stderr.getReader();
+    const text = new TextDecoder();
+    let said = "";
+    while (!said.includes("\n")) {
+      const { value, done } = await log.read();
+      if (done) throw new Error(`no server: ${said}`);
+      said += text.decode(value, { stream: true });
+    }
+    const [, port] = /^listening on http:\/\/127\.0\.0\.1:([0-9]+)\n/.exec(said) ?? [];
+    if (port === undefined) throw new Error(`no server: ${said}`);
+    const server = new Server(Number(port), child, said.slice(said.indexOf("\n") + 1));
+    void server.hear(log, text);
+    return server;
+  }
+}
+
+/** A request that has no answer after so long is lost: a server gives up on its store after ten seconds. */
+const ANSWER_MS = 60_000;
+
+export class Server {
+  constructor(
+    readonly port: number,
+    private readonly child: Bun.Subprocess,
+    /** The lines it wrote on standard error. */
+    public log: string,
+  ) {}
+
+  async hear(from: { read(): Promise<{ value?: Uint8Array; done: boolean }> }, text: TextDecoder): Promise<void> {
+    for (let next = await from.read(); !next.done; next = await from.read()) {
+      this.log += text.decode(next.value, { stream: true });
+    }
+  }
+
+  async ask(method: string, path: string, key?: string, body?: unknown): Promise<Reply> {
+    const headers: Record<string, string> = key === undefined ? {} : { authorization: `Bearer ${key}` };
+    if (body !== undefined) headers["content-type"] = "application/json";
+    const sent = body === undefined ? undefined : JSON.stringify(body);
+    const reply = await fetch(`http://127.0.0.1:${this.port}${path}`, {
+      method,
+      headers,
+      body: sent,
+      signal: AbortSignal.timeout(ANSWER_MS),
+    });
+    return { status: reply.status, body: await reply.text() };
+  }
+
+  /** Ends it as whoever runs it does; every request has its answer first. */
+  async end(): Promise<void> {
+    this.child.kill("SIGTERM");
+    const code = await this.child.exited;
+    if (code !== 0) throw new Error(`the server ended with ${code}: ${this.log.slice(-500)}`);
+  }
+
+  /** Ends it in the middle of whatever it does. */
+  async kill(): Promise<void> {
+    this.child.kill("SIGKILL");
+    await this.child.exited;
+  }
+}

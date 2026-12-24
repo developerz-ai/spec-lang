@@ -389,6 +389,7 @@ impl Making<'_> {
             post: Vec::new(),
             olds: Vec::new(),
             uses: Vec::new(),
+            triggers: Vec::new(),
             budget: Budget::default(),
             memo: None,
         });
