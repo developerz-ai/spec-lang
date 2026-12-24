@@ -70,6 +70,8 @@ export interface Program<W extends rt.Machine, V> {
   ) => readonly (() => Planned<V>)[];
   /** Only of a program in which a value is owned. */
   readonly owners?: Owners;
+  /** What the devices have changed by the time of a drawn call: of each register that can be read, every other time, any word. */
+  readonly registers?: (w: W, draw: Draw) => void;
   readonly states: readonly rt.StateInfo<W>[];
   /** Every state's value now. */
   readonly value: (w: W) => V;

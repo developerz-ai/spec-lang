@@ -400,7 +400,9 @@ export function randomEvent<W extends rt.Machine, V>(
   const world = r.program.value(w);
   const owned = r.program.owners?.draw(rule, world as object, rng);
   const draw = r.draw(rng, law.id, r.seen(r.places(world)));
-  return { rule, args: rule.params.map((p, i) => (owned?.has(i) ? owned.get(i) : draw.at(p.type, p.labels))) };
+  const args = rule.params.map((p, i) => (owned?.has(i) ? owned.get(i) : draw.at(p.type, p.labels)));
+  r.program.registers?.(w, r.draw(rng, law.id, r.seen(r.places(world))));
+  return { rule, args };
 }
 
 /** What a drawn call came to. Whoever draws one is its caller, and does not make one that the rule's own `@pre` rules out. */

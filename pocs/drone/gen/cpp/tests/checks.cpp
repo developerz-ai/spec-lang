@@ -707,12 +707,14 @@ void steps_drone_log_how_long_it_flies([[maybe_unused]] program::Machine& ctx) {
 // a point counts when those before it have been reached, and only near it
 // test drone.log.counts_points_in_their_order (drone/log.slg:83)
 void steps_drone_log_counts_points_in_their_order([[maybe_unused]] program::Machine& ctx) {
-  const auto at = [=](rt::Quantity<rt::Float, "m"> x, rt::Quantity<rt::Float, "m"> z) {
+  const auto at =
+      std::function<slg_program::control::SampleWorld(rt::Quantity<rt::Float, "m">, rt::Quantity<rt::Float, "m">)>{
+          [=](rt::Quantity<rt::Float, "m"> x, rt::Quantity<rt::Float, "m"> z) {
     return rt::checked(slg_program::control::SampleWorld{
         .at = 0_s,
         .plant = rt::checked(
             slg_program::drone::world::World{.body = rt::checked(slg_program::drone::body::Body{.x = x, .z = z})})});
-  };
+  }};
   const auto points = rt::List<slg_program::drone::pilot::Point>{
       slg_program::drone::pilot::Point{.x = rt::quantity<"m">(rt::Float{3.0}), .z = rt::quantity<"m">(rt::Float{10.0})},
       slg_program::drone::pilot::Point{.x = rt::quantity<"m">(rt::Float{5.0}), .z = rt::quantity<"m">(rt::Float{10.0})},
