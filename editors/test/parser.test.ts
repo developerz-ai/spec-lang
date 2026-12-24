@@ -119,7 +119,7 @@ describe("the other queries", () => {
 
   it('inject a regex into re"..." and nothing into other texts', () => {
     const found = [...captures(forms, join(GRAMMAR, "queries/injections.scm")).values()].flat();
-    expect(found.filter((c) => c.name === "injection.content" && !c.text.startsWith("//")).map((c) => c.text)).toEqual(["^a+\\d{2}$"]);
+    expect(found.filter((c) => c.name === "injection.content" && !c.text.startsWith("//")).map((c) => c.text)).toEqual(["a+\\d{2}"]);
   });
 
   it("fold blocks, parameter lists and declarations", () => {

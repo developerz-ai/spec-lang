@@ -7,6 +7,7 @@ use crate::plan::{Check, checks};
 use crate::property::{args_of, run_with};
 use crate::reach::Around;
 use crate::scenario::{Ctx, run_case};
+use crate::shrink::candidates;
 use crate::watched::Together;
 use spec_lang_diag::Diag;
 use spec_lang_engine::watch::{Allowance, Came, Made, Meter};
@@ -201,6 +202,12 @@ impl<'p> Sampler<'p> {
             Some(law) => says(&self.ctx, law, start, calls, others),
             None => says_of_values(&self.ctx, self.ctx.prog.law(l), start, others),
         }
+    }
+
+    /// Values smaller than `v`, the smallest first. A text that a pattern of the program takes has some among them that it
+    /// takes too; the others may be of no type that `v` is of.
+    pub fn smaller(&self, v: &Value) -> Vec<Value> {
+        candidates(v, self.ctx.fits.tables())
     }
 
     /// Whether `v` is of the type `ty`, claims included.

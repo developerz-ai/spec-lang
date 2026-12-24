@@ -294,7 +294,7 @@ impl<'p> Look<'p> {
             with(Case { world: None, ..case.clone() }, None);
             let others = world.states.iter().zip(&self.initial.states).enumerate();
             for (i, (v, at_first)) in others.filter(|(_, (v, at_first))| v != at_first) {
-                for v in std::iter::once(at_first.clone()).chain(less(v)) {
+                for v in std::iter::once(at_first.clone()).chain(less(&self.sampler, v)) {
                     let mut world = world.clone();
                     world.states[i] = v;
                     let less = self.case(case.args.clone(), world, 0);
@@ -302,18 +302,18 @@ impl<'p> Look<'p> {
                 }
             }
         }
-        for now in case.now.iter().flat_map(less) {
+        for now in case.now.iter().flat_map(|now| less(&self.sampler, now)) {
             with(Case { now: Some(now), ..case.clone() }, Some(Of::Now));
         }
         for (i, v) in case.args.iter().enumerate() {
-            for v in less(v) {
+            for v in less(&self.sampler, v) {
                 let mut args = case.args.clone();
                 args[i] = v;
                 with(Case { args, ..case.clone() }, Some(Of::Arg(i)));
             }
         }
         for from in case.args.iter().filter(|v| is_simple(v)) {
-            for to in less(from) {
+            for to in less(&self.sampler, from) {
                 let all = |xs: &[Value]| xs.iter().map(|x| instead(x, from, &to)).collect::<Vec<_>>();
                 let world = case.world.as_ref().map(|w| World::new(all(&w.states)));
                 with(Case { args: all(&case.args), world, now: case.now.clone() }, None);

@@ -61,7 +61,6 @@ pub use report::{Begun, Calls, CheckResult, Evidence, Kind, Listing, Pairs, Repo
 pub use runner::{Runner, run_all};
 pub use sampler::{Place, Sampler, examples};
 pub use seen::Seen;
-pub use shrink::smaller;
 pub use spec_lang_engine::watch::{Allowance, Came, Made, Took, Ways, place};
 pub use spec_lang_world::Config;
 pub use steps::steps;

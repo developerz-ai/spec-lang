@@ -201,6 +201,15 @@ fn small(xs: List[Int]) -> Bool = xs.all(x => x < 5);
     assert_eq!(all("m.small").len(), 1);
 }
 
+/// A text that a pattern takes is made smaller, and is one still.
+#[test]
+fn a_text_with_a_pattern_is_as_small_as_that_lets_it_be() {
+    let text = "type Slug = Text where self.matches(re\"[a-z]+-[0-9]{2}\");\n\
+                fn fee(of: Slug, days: Int) -> Int = if days > 30 then 5 else 0;\n";
+    let all: Vec<_> = found("pattern", text, "m.fee").choices.iter().map(sides).collect();
+    assert_eq!(all, [("fee(\"a-00\", days: 31) -> 5 | fee(\"a-00\", days: 30) -> 0".to_string(), true)]);
+}
+
 /// The time is a number like the others.
 #[test]
 fn a_guard_on_the_time_has_its_edge() {

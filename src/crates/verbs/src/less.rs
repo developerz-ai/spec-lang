@@ -2,7 +2,7 @@
 
 use crate::numbers::{of_steps, steps};
 use spec_lang_engine::Value;
-use spec_lang_testing::smaller;
+use spec_lang_testing::Sampler;
 use std::rc::Rc;
 
 /// `v` with `to` wherever it holds `from`.
@@ -29,10 +29,11 @@ pub(crate) fn is_simple(v: &Value) -> bool {
 }
 
 /// Smaller values, the smallest first. A number comes nearer to where the two stop differing by half of the way at a
-/// time, one step last, so the last of them is right beside it.
-pub(crate) fn less(v: &Value) -> Vec<Value> {
-    let Some(n) = steps(v) else { return smaller(v) };
-    let first = if let Value::Int(_) = v { [0, 1, n.saturating_neg()].map(Value::Int).to_vec() } else { smaller(v) };
+/// time, one step last, so the last of them is right beside it. Some of those of a text are taken by the patterns that
+/// take it, in the program of `by`.
+pub(crate) fn less(by: &Sampler<'_>, v: &Value) -> Vec<Value> {
+    let Some(n) = steps(v) else { return by.smaller(v) };
+    let first = if let Value::Int(_) = v { [0, 1, n.saturating_neg()].map(Value::Int).to_vec() } else { by.smaller(v) };
     let nearer = std::iter::successors(Some(n / 2), |far| Some(far / 2)).take_while(|far| *far != 0).map(|far| n - far);
     let is_less = |x: &Value| {
         let size = steps(x).map(i128::unsigned_abs);

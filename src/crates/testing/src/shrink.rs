@@ -14,11 +14,6 @@ use std::rc::Rc;
 /// How many items of an array are made smaller one by one.
 const SHRUNK_ITEMS: usize = 64;
 
-/// [`candidates`], of a value of which no pattern says anything.
-pub fn smaller(v: &Value) -> Vec<Value> {
-    candidates(v, &[])
-}
-
 /// Candidates smaller than `v`, smallest first. The caller keeps only those
 /// that still meet the type. `tables`: of the texts that the types of the program leave.
 pub(crate) fn candidates(v: &Value, tables: &[Automaton]) -> Vec<Value> {
@@ -267,7 +262,7 @@ mod tests {
     fn an_address_loses_what_stands_behind_its_host_first() {
         let less = |t: &str| {
             let of = |v: &Value| if let Value::Url(t) = v { t.to_string() } else { String::new() };
-            smaller(&Value::Url(t.into())).iter().map(of).collect::<Vec<_>>()
+            candidates(&Value::Url(t.into()), &[]).iter().map(of).collect::<Vec<_>>()
         };
         assert_eq!(
             less("postgres://ada:pw@b.example:81/x?y#z"),

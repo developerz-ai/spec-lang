@@ -98,6 +98,20 @@ fn two_numbers_come_down_together_where_their_distance_counts() {
     }
 }
 
+/// Half of a text that a pattern takes is seldom one: it gets smaller along the pattern.
+#[test]
+fn a_text_with_a_pattern_is_as_small_as_that_lets_it_be() {
+    let old = "type Slug = Text where self.matches(re\"[a-z]+-[0-9]{2}\");\nstate paid: Map[Slug, Int];\n\
+               fn fee(of: Slug, days: Int) -> Int = if days > 30 then 5 else 0;\n\
+               rule pay(of: Slug, days: 0..=99) = { paid[of] = fee(of, days: days); }\n";
+    let d = between("pattern", old, &old.replace("> 30", "> 60"));
+    assert_eq!(lines(of(&d, "m.fee")), ["fee(\"a-00\", days: 31): 5 -> 0"]);
+    let pay = &of(&d, "m.pay").witnesses[0];
+    assert_eq!((pay.line(), &pay.world[..]), ("pay(\"a-00\", days: 31): ok".to_string(), &[][..]), "{pay:#?}");
+    let d = between("pattern-type", old, &old.replace("{2}", "{2,3}"));
+    assert_eq!(lines(of(&d, "m.Slug")), ["\"a-000\": not allowed -> allowed"]);
+}
+
 /// Nobody sees what a rule leaves in a place but whoever lent it.
 #[test]
 fn what_is_left_in_a_lent_place_is_part_of_the_answer() {
